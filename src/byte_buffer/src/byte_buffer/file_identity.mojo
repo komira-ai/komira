@@ -139,7 +139,7 @@ struct FileIdentity(ImplicitlyCopyable, Movable):
         # the call (`out`, `p`); neither is stored. No allocation on either
         # side. The pointer does not leave this function.
         var rc = external_call["komira_stat_identity", Int32](
-            p.as_c_string_slice().unsafe_ptr(),
+            p.as_c_string_slice().ptr(),
             Pointer(to=out).unsafe_bitcast[Int64](),
         )
         var ident = FileIdentity()
@@ -223,7 +223,7 @@ def set_file_mtime_ns(path: String, mtime_ns: Int) -> Bool:
     # SAFETY (FFI-BOUNDARY): the shim reads the NUL-terminated path from a
     # stack local that outlives the call and stores no pointer.
     var rc = external_call["komira_set_mtime_ns", Int32](
-        p.as_c_string_slice().unsafe_ptr(),
+        p.as_c_string_slice().ptr(),
         Int64(mtime_ns),
     )
     return Int(rc) == 0

@@ -120,7 +120,7 @@ def test_encode_decode_metadata_round_trip() raises:
     assert_true(d_values[1] == String(""), "value[1] empty preserved")
     assert_true(d_keys[2] == String("user_key"), "key[2] preserved")
     assert_true(d_values[2] == String("user_value"), "value[2] preserved")
-    encoded.free()
+    encoded.unsafe_free()
 
 
 def test_encode_empty_metadata_returns_null() raises:
@@ -157,7 +157,7 @@ def test_decode_metadata_with_long_value() raises:
     assert_equal(len(d_keys), 1, "1 entry")
     assert_equal(d_values[0].byte_length(), 200, "value bytes preserved")
     assert_true(d_values[0] == big, "value content preserved")
-    encoded.free()
+    encoded.unsafe_free()
 
 
 # --- Dictionary C-Data round-trip ------------------------------------------

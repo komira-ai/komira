@@ -74,7 +74,7 @@ def main() raises:
     var sums = List[Int]()
     for t in range(N_THREADS):
         sums.append(slots_u[t])
-    slots.free()
+    slots.unsafe_free()
     assert_equal(started, N_THREADS, "pthread_create failed")
     # Per thread: N_CALLS / 4 calls return 2, N_CALLS / 4 return 1.
     for t in range(N_THREADS):

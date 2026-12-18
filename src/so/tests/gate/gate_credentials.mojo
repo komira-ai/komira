@@ -67,8 +67,8 @@ def _last_error(lib: OwnedDLHandle, ctx: Int) raises -> String:
     var text = List[UInt8]()
     for i in range(Int(out_len[0])):
         text.append(buf[i])
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return String(unsafe_from_utf8=Span(text))
 
 
@@ -218,6 +218,6 @@ def main() raises:
     _expect(_add(lib, ctx, CRED_AWS_KEYS, name_c, id_p) == 0, "an add after a refusal was refused")
     _expect(_last_error(lib, ctx) == "", "the earlier error was not cleared")
 
-    id_slot.free()
+    id_slot.unsafe_free()
     lib.call["komira_ctx_free", NoneType](ctx)
     print("ok")

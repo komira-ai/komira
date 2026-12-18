@@ -239,7 +239,7 @@ struct _Arena(Movable):
 
     def free_all(mut self):
         for k in range(len(self.blocks)):
-            self.blocks[k].unsafe_bitcast[Int64]().free()
+            self.blocks[k].unsafe_bitcast[Int64]().unsafe_free()
         self.blocks = List[Void]()
 
 

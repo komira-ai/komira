@@ -107,8 +107,8 @@ def _last_error(lib: OwnedDLHandle, ctx: Int) raises -> List[UInt8]:
     var text = List[UInt8]()
     for i in range(Int(out_len[0])):
         text.append(buf[i])
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return text^
 
 comptime PARQUET_HEX = "504152311504193c35001806736368656d6115040015042502180369363400150c250218017325004c1c0000001600191c192c26001c150419150619180369363415021600160016002600490c000026001c150c1915061918017315021600160016002600490c0000160016002600160000191c180c4152524f573a736368656d6118ec012f2f2f2f2f36674141414151414141414141414b41417741426741464141674143674141414141424241414d41414141434141494141414142414149414141414241414141414941414142414141414142414141414e6a2f2f2f3841414145464541414141426741414141454141414141414141414145414141427a41414141424141454141514141414151414251414341414741416341444141414142414145414141414141414151495141414141484141414141514141414141414141414177414141476b324e414149414177414341414841416741414141414141414251414141414141414141413d001820706172717565742d6370702d6172726f772076657273696f6e2032342e302e30192c1c00001c0000009901000050415231"
@@ -164,8 +164,8 @@ def _check_protocol(
 
     # A call that succeeded leaves no error behind from an earlier refusal.
     _expect(len(_last_error(lib, ctx)) == 0, "a good call left an error")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return first^
 
 
@@ -205,8 +205,8 @@ def _check_refusals(
     _expect(rc == -3, "a bad input returned " + String(rc) + ", want -3")
     _expect(len(_last_error(lib, ctx)) > 0, "a bad input stored no error")
     _expect(out_len[0] == 77, "a refused call set the length")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
 
 
 def main() raises:
@@ -223,7 +223,7 @@ def main() raises:
     var rc = _call(lib, ctx, text_c, UInt64(0), 0, UInt64(0), Int(out_len))
     _expect(rc == -3, "a non-Parquet file returned " + String(rc) + ", want -3")
     _expect(len(_last_error(lib, ctx)) > 0, "a non-Parquet file stored no error")
-    out_len.free()
+    out_len.unsafe_free()
     # A path with bytes that are not UTF-8 is refused, with a message.
     # SAFETY: allocated here and freed below; NUL-terminated, read to the NUL.
     var bad_utf8 = unsafe_alloc[UInt8](4)
@@ -238,8 +238,8 @@ def main() raises:
         _contains(_last_error(lib, ctx), String("UTF-8")),
         "a non-UTF-8 path's last error does not say UTF-8",
     )
-    bad_utf8.free()
-    out_len2.free()
+    bad_utf8.unsafe_free()
+    out_len2.unsafe_free()
     _ = _check_protocol(lib, ctx, good_c, UInt64(0), String("i64"))
     lib.call["komira_ctx_free", NoneType](ctx)
     print("ok")

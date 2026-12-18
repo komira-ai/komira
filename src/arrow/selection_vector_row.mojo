@@ -233,7 +233,7 @@ struct RowSelectionVector(Movable):
         # store goes through a bitcast on the local pointer (no new
         # field-level Pointer). The origin of the local pointer is
         # `origin_of(self)` via `self._data.unsafe_ptr()`.
-        var base = self._data.unsafe_ptr() + self._align_offset
+        var base = self._data.ptr() + self._align_offset
         var typed = base.unsafe_bitcast[UInt32]()
         (typed + self._len)[] = idx
         self._len += 1
@@ -306,7 +306,7 @@ struct RowSelectionVector(Movable):
         # wildcard origin. The bitcast from UInt8 base to UInt32 typed is
         # the established pattern used by `append()` / `get()` /
         # `_unsafe_typed_ptr_ro` above.
-        var base = self._data.unsafe_ptr() + self._align_offset
+        var base = self._data.ptr() + self._align_offset
         var typed = base.unsafe_bitcast[UInt32]()
         var dst = typed + self._len
         # Comptime-unrolled per-lane store with runtime `lane < k` guard.
@@ -338,7 +338,7 @@ struct RowSelectionVector(Movable):
         )
         # SAFETY: bounds-checked above. Local pointer arithmetic only —
         # no Pointer crosses the public boundary.
-        var base = self._data.unsafe_ptr() + self._align_offset
+        var base = self._data.ptr() + self._align_offset
         var typed = base.unsafe_bitcast[UInt32]()
         return (typed + k)[]
 
@@ -384,9 +384,9 @@ struct RowSelectionVector(Movable):
         # `append_vec_first_k`. SIMD load[W] on the typed pointer is the
         # canonical stdlib bulk-load (NEON: 2-cycle ld1; AVX-512: 1-cycle
         # vmovdqu).
-        var base = self._data.unsafe_ptr() + self._align_offset
+        var base = self._data.ptr() + self._align_offset
         var typed = base.unsafe_bitcast[UInt32]()
-        return (typed + k).load[width=W]()
+        return (typed + k).unsafe_load[width=W]()
 
     # --- Identity selection (the 0.95-selectivity escape primitive) --------
 
@@ -457,7 +457,7 @@ struct RowSelectionVector(Movable):
         The single in-tree consumer is the `load_via_sel` free function
         below; do not propagate this pointer across module boundaries.
         """
-        var base_byte = self._data.unsafe_ptr() + self._align_offset
+        var base_byte = self._data.ptr() + self._align_offset
         return base_byte.unsafe_bitcast[UInt32]().unsafe_origin_cast[o]()
 
 

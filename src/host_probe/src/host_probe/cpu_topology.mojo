@@ -1633,7 +1633,7 @@ def pin_current_thread_to(cpu: Int) -> Bool:
         var ret = external_call["sched_setaffinity", c_int](
             c_int(0), _CPU_SET_BYTES, mask
         )
-        mask.free()
+        mask.unsafe_free()
         return ret == 0
     else:
         return False
@@ -1689,14 +1689,14 @@ def confine_current_thread_to(cpus: List[Int]) -> Bool:
             mask[byte_i] = mask[byte_i] | (UInt8(1) << UInt8(bit_i))
             n_set += 1
         if n_set == 0:
-            mask.free()
+            mask.unsafe_free()
             return False
         # FFI-BOUNDARY: sched_setaffinity(pid_t, size_t, cpu_set_t*) -> int.
         # Library: libc.so.6. pid=0 means "the calling thread".
         var ret = external_call["sched_setaffinity", c_int](
             c_int(0), _CPU_SET_BYTES, mask
         )
-        mask.free()
+        mask.unsafe_free()
         return ret == 0
     else:
         return False
@@ -1730,7 +1730,7 @@ def reset_current_thread_affinity_to_all() -> Bool:
         var ret = external_call["sched_setaffinity", c_int](
             c_int(0), _CPU_SET_BYTES, mask
         )
-        mask.free()
+        mask.unsafe_free()
         return ret == 0
     else:
         return False
@@ -2238,7 +2238,7 @@ def _probe_allowed_cpus_uncached() -> List[Int]:
         # Failure is a NEGATIVE return (errno). Success is 0 (glibc wrapper)
         # OR a positive byte-count (raw syscall) -- accept both via `< 0`.
         if Int(ret) < 0:
-            mask.free()
+            mask.unsafe_free()
             return List[Int]()
         var out = List[Int]()
         for byte_i in range(_CPU_SET_BYTES):
@@ -2248,7 +2248,7 @@ def _probe_allowed_cpus_uncached() -> List[Int]:
             for bit_i in range(8):
                 if (b & (1 << bit_i)) != 0:
                     out.append(byte_i * 8 + bit_i)
-        mask.free()
+        mask.unsafe_free()
         # A "success with an empty mask" is degenerate -- treat as a probe
         # failure so the caller falls back to num_physical_cores().
         return out^
@@ -2453,9 +2453,9 @@ def _read_small_file(var path: String) -> String:
           C-string pointer is valid until the call returns.
     """
     comptime if CompilationTarget.is_linux():
-        var c_path = path.as_c_string_slice().unsafe_ptr()
+        var c_path = path.as_c_string_slice().ptr()
         var mode_str = String("rb")
-        var c_mode = mode_str.as_c_string_slice().unsafe_ptr()
+        var c_mode = mode_str.as_c_string_slice().ptr()
         # FFI-BOUNDARY: libc fopen. Library: libc.so.6.
         var fp = external_call["fopen", Int64](c_path, c_mode)
         if fp == 0:
@@ -2467,7 +2467,7 @@ def _read_small_file(var path: String) -> String:
         )
         _ = external_call["fclose", Int32](fp)
         if n_read <= 0:
-            buf.free()
+            buf.unsafe_free()
             return String("")
         var n_int = Int(n_read)
         # Collect the BYTES and decode once: `chr` takes a code point, so
@@ -2476,7 +2476,7 @@ def _read_small_file(var path: String) -> String:
         var bytes = List[UInt8](capacity=n_int)
         for i in range(n_int):
             bytes.append(buf[i])
-        buf.free()
+        buf.unsafe_free()
         var s = String(StringSlice(unsafe_from_utf8=Span[UInt8](bytes)))
         return s^
     else:

@@ -328,7 +328,7 @@ def run_nested_frame(
     var failed = Int32(_pipe_value(pipe, 0))
     var by_scalar = _pipe_value(pipe, 6) == 1
     var nest_v = nest.unsafe_take_pointee()
-    nest.free()
+    nest.unsafe_free()
     var run = out.copy()
     if failed != OK and by_scalar and nest_v.first:
         # The nested call_batch's own outcome: its row, trace, fault, shape.

@@ -156,7 +156,7 @@ def test_thread_self_differs_across_threads() raises:
     var seen = List[UInt64]()
     for i in range(N_WORKERS):
         seen.append(slots_u[i])
-    slots.free()
+    slots.unsafe_free()
 
     # A thread that never STARTED must never be silently mistaken for a thread
     # that did no work — that is the one failure mode that would turn this

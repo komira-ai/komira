@@ -124,9 +124,9 @@ def _releases(stream: _STP) -> Int:
 def _free(stream: _STP):
     """Free the wrapper, its private block and the inner stream struct."""
     var words = stream[].private_data.unsafe_bitcast[Int]()
-    _inner_of(stream.unsafe_bitcast[NoneType]()).free()
-    words.free()
-    stream.free()
+    _inner_of(stream.unsafe_bitcast[NoneType]()).unsafe_free()
+    words.unsafe_free()
+    stream.unsafe_free()
 
 
 def _schema(with_list: Bool = False) raises -> Schema:

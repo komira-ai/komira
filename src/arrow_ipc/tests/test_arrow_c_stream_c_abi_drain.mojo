@@ -131,7 +131,7 @@ def test_drain_returns_every_batch_and_releases() raises:
     var sp = _export(batches^, _schema())
     var out = _drain(sp)
     assert_true(sp[].is_released())
-    sp.free()
+    sp.unsafe_free()
     assert_equal(len(out), 2)
     assert_equal(out[0].num_rows(), 2)
     assert_equal(out[1].schema.field_name(1), String("s"))
@@ -145,7 +145,7 @@ def test_drain_of_an_empty_stream_is_empty_and_releases() raises:
     var out = _drain(sp)
     assert_equal(len(out), 0)
     assert_true(sp[].is_released())
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_a_failing_get_schema_releases_and_names_the_step() raises:
@@ -158,7 +158,7 @@ def test_a_failing_get_schema_releases_and_names_the_step() raises:
     )
     assert_true(msg.byte_length() > 46, msg)
     assert_true(sp[].is_released())
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_a_root_the_import_refuses_releases() raises:
@@ -182,7 +182,7 @@ def test_a_root_the_import_refuses_releases() raises:
         " got 'i'",
     )
     assert_true(sp[].is_released())
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_a_failing_get_next_releases_and_names_the_step() raises:
@@ -202,7 +202,7 @@ def test_a_failing_get_next_releases_and_names_the_step() raises:
         msg,
     )
     assert_true(sp[].is_released())
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_a_chunk_the_import_refuses_releases() raises:
@@ -219,7 +219,7 @@ def test_a_chunk_the_import_refuses_releases() raises:
         " supported",
     )
     assert_true(sp[].is_released())
-    sp.free()
+    sp.unsafe_free()
 
 
 def main() raises:

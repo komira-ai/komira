@@ -101,9 +101,9 @@ def _read_small_file_to_string(var path: String) -> String:
           of the frame (after fopen returns).
     """
     comptime if CompilationTarget.is_linux():
-        var c_path = path.as_c_string_slice().unsafe_ptr()
+        var c_path = path.as_c_string_slice().ptr()
         var mode_str = String("rb")
-        var c_mode = mode_str.as_c_string_slice().unsafe_ptr()
+        var c_mode = mode_str.as_c_string_slice().ptr()
         var fp = external_call["fopen", Int64](c_path, c_mode)
         if fp == 0:
             return String("")
@@ -115,7 +115,7 @@ def _read_small_file_to_string(var path: String) -> String:
         )
         _ = external_call["fclose", Int32](fp)
         if n_read <= 0:
-            buf.free()
+            buf.unsafe_free()
             return String("")
         # Build a String from the bytes. Strip a trailing newline if
         # present (sysfs almost always emits one).
@@ -128,7 +128,7 @@ def _read_small_file_to_string(var path: String) -> String:
         var bytes = List[UInt8](capacity=n_int)
         for i in range(n_int):
             bytes.append(buf[i])
-        buf.free()
+        buf.unsafe_free()
         var s = String(StringSlice(unsafe_from_utf8=Span[UInt8](bytes)))
         return s^
     else:

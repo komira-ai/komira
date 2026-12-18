@@ -141,8 +141,8 @@ def _read(lib: OwnedDLHandle, ctx: Int, code: Bool) raises -> String:
     var text = List[UInt8]()
     for i in range(Int(out_len[0])):
         text.append(buf[i])
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return String(unsafe_from_utf8=text)
 
 

@@ -291,7 +291,7 @@ struct _Foreign(Movable):
         keeps the falsifier legible is worth more than a tidy teardown that
         hides it.
         """
-        self.stream.free()
+        self.stream.unsafe_free()
 
 
 def _make_foreign_stream() raises -> _Foreign:
@@ -404,7 +404,7 @@ def test_foreign_array_private_data_is_not_freed_by_us() raises:
             collided = True
         probes.append(q)
     for i in range(len(probes)):
-        probes[i].free()
+        probes[i].unsafe_free()
 
     assert_false(
         collided,

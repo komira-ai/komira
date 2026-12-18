@@ -51,7 +51,7 @@ def open_library(path: String) raises -> Word:
     try:
         lib.unsafe_write(OwnedDLHandle(path, RTLD.NOW | RTLD.LOCAL))
     except e:
-        lib.free()
+        lib.unsafe_free()
         raise Error("UDF_RUNTIME_OPEN_FAILED: " + path + ": " + String(e))
     if not lib[].check_symbol(INIT_SYMBOL):
         raise Error("UDF_RUNTIME_MISSING_SYMBOL: " + path + " has no " + INIT_SYMBOL)

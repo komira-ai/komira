@@ -43,8 +43,8 @@ def main() raises:
     rc = lib.call["komira_last_error", Int32](b, Int(0), UInt64(0), len_b)
     if rc != 0 or len_b[0] != 0:
         raise Error("a refusal on one context showed in the other")
-    len_a.free()
-    len_b.free()
+    len_a.unsafe_free()
+    len_b.unsafe_free()
     lib.call["komira_ctx_free", NoneType](a)
     lib.call["komira_ctx_free", NoneType](b)
     # NULL is a no-op, not a crash.

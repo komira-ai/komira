@@ -291,24 +291,24 @@ def _copy_small(
     """
     if n >= 16:
         # 16..31 — two overlapping 16 B vectors.
-        var a = s.load[width=16, alignment=1](0)
-        var b = s.load[width=16, alignment=1](n - 16)
-        d.store[alignment=1](0, a)
-        d.store[alignment=1](n - 16, b)
+        var a = s.unsafe_load[width=16, alignment=1](0)
+        var b = s.unsafe_load[width=16, alignment=1](n - 16)
+        d.unsafe_store[alignment=1](0, a)
+        d.unsafe_store[alignment=1](n - 16, b)
         return
     if n >= 8:
         # 8..15 — two overlapping u64.
-        var a = s.unsafe_bitcast[UInt64]().load[alignment=1](0)
-        var b = (s + (n - 8)).unsafe_bitcast[UInt64]().load[alignment=1](0)
-        d.unsafe_bitcast[UInt64]().store[alignment=1](0, a)
-        (d + (n - 8)).unsafe_bitcast[UInt64]().store[alignment=1](0, b)
+        var a = s.unsafe_bitcast[UInt64]().unsafe_load[alignment=1](0)
+        var b = (s + (n - 8)).unsafe_bitcast[UInt64]().unsafe_load[alignment=1](0)
+        d.unsafe_bitcast[UInt64]().unsafe_store[alignment=1](0, a)
+        (d + (n - 8)).unsafe_bitcast[UInt64]().unsafe_store[alignment=1](0, b)
         return
     if n >= 4:
         # 4..7 — two overlapping u32.
-        var a = s.unsafe_bitcast[UInt32]().load[alignment=1](0)
-        var b = (s + (n - 4)).unsafe_bitcast[UInt32]().load[alignment=1](0)
-        d.unsafe_bitcast[UInt32]().store[alignment=1](0, a)
-        (d + (n - 4)).unsafe_bitcast[UInt32]().store[alignment=1](0, b)
+        var a = s.unsafe_bitcast[UInt32]().unsafe_load[alignment=1](0)
+        var b = (s + (n - 4)).unsafe_bitcast[UInt32]().unsafe_load[alignment=1](0)
+        d.unsafe_bitcast[UInt32]().unsafe_store[alignment=1](0, a)
+        (d + (n - 4)).unsafe_bitcast[UInt32]().unsafe_store[alignment=1](0, b)
         return
     if n <= 0:
         return
@@ -334,19 +334,19 @@ def _copy_mid(
     by overlap.
     """
     if n <= 64:
-        var a = s.load[width=32, alignment=1](0)
-        var b = s.load[width=32, alignment=1](n - 32)
-        d.store[alignment=1](0, a)
-        d.store[alignment=1](n - 32, b)
+        var a = s.unsafe_load[width=32, alignment=1](0)
+        var b = s.unsafe_load[width=32, alignment=1](n - 32)
+        d.unsafe_store[alignment=1](0, a)
+        d.unsafe_store[alignment=1](n - 32, b)
         return
-    var a = s.load[width=32, alignment=1](0)
-    var b = s.load[width=32, alignment=1](32)
-    var c = s.load[width=32, alignment=1](n - 64)
-    var e = s.load[width=32, alignment=1](n - 32)
-    d.store[alignment=1](0, a)
-    d.store[alignment=1](32, b)
-    d.store[alignment=1](n - 64, c)
-    d.store[alignment=1](n - 32, e)
+    var a = s.unsafe_load[width=32, alignment=1](0)
+    var b = s.unsafe_load[width=32, alignment=1](32)
+    var c = s.unsafe_load[width=32, alignment=1](n - 64)
+    var e = s.unsafe_load[width=32, alignment=1](n - 32)
+    d.unsafe_store[alignment=1](0, a)
+    d.unsafe_store[alignment=1](32, b)
+    d.unsafe_store[alignment=1](n - 64, c)
+    d.unsafe_store[alignment=1](n - 32, e)
 
 
 @always_inline
@@ -369,28 +369,28 @@ def _copy_large_unrolled[
     """
     # --- Head: one unaligned 32 B store, then advance to the 32 B boundary.
     # `n` > 128 guarantees this 32 B store is fully in range.
-    d.store[alignment=1](0, s.load[width=32, alignment=1](0))
+    d.unsafe_store[alignment=1](0, s.unsafe_load[width=32, alignment=1](0))
     var head = (32 - (Int(d) & 31)) & 31
     var off = head
     var remaining = n - off
 
     # --- Main loop: 128 B/iter, destination-aligned stores.
     while remaining >= 128:
-        var v0 = s.load[width=32, alignment=1](off)
-        var v1 = s.load[width=32, alignment=1](off + 32)
-        var v2 = s.load[width=32, alignment=1](off + 64)
-        var v3 = s.load[width=32, alignment=1](off + 96)
+        var v0 = s.unsafe_load[width=32, alignment=1](off)
+        var v1 = s.unsafe_load[width=32, alignment=1](off + 32)
+        var v2 = s.unsafe_load[width=32, alignment=1](off + 64)
+        var v3 = s.unsafe_load[width=32, alignment=1](off + 96)
 
         comptime if nt:
-            d.store[alignment=32, non_temporal=True](off, v0)
-            d.store[alignment=32, non_temporal=True](off + 32, v1)
-            d.store[alignment=32, non_temporal=True](off + 64, v2)
-            d.store[alignment=32, non_temporal=True](off + 96, v3)
+            d.unsafe_store[alignment=32, non_temporal=True](off, v0)
+            d.unsafe_store[alignment=32, non_temporal=True](off + 32, v1)
+            d.unsafe_store[alignment=32, non_temporal=True](off + 64, v2)
+            d.unsafe_store[alignment=32, non_temporal=True](off + 96, v3)
         else:
-            d.store[alignment=32](off, v0)
-            d.store[alignment=32](off + 32, v1)
-            d.store[alignment=32](off + 64, v2)
-            d.store[alignment=32](off + 96, v3)
+            d.unsafe_store[alignment=32](off, v0)
+            d.unsafe_store[alignment=32](off + 32, v1)
+            d.unsafe_store[alignment=32](off + 64, v2)
+            d.unsafe_store[alignment=32](off + 96, v3)
 
         off += 128
         remaining -= 128
@@ -398,7 +398,7 @@ def _copy_large_unrolled[
     # --- Drain whole 32 B blocks (always cached stores; the residue is small
     # and a consumer that reads it is served from L1 rather than DRAM).
     while remaining >= 32:
-        d.store[alignment=32](off, s.load[width=32, alignment=1](off))
+        d.unsafe_store[alignment=32](off, s.unsafe_load[width=32, alignment=1](off))
         off += 32
         remaining -= 32
 
@@ -407,7 +407,7 @@ def _copy_large_unrolled[
     # bytes with identical values. `n` > 128 => `n - 32` >= 96 >= head, so the
     # store never precedes the region this call owns.
     if remaining > 0:
-        d.store[alignment=1](n - 32, s.load[width=32, alignment=1](n - 32))
+        d.unsafe_store[alignment=1](n - 32, s.unsafe_load[width=32, alignment=1](n - 32))
 
     comptime if nt:
         # Non-temporal stores are weakly ordered; fence before any consumer

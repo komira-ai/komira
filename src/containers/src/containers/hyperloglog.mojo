@@ -293,9 +293,9 @@ struct HyperLogLog(Movable, Copyable):
             # module never resizes it (asserted above in debug builds).
             # 4096 is divisible by W=16, so every load and store is in
             # bounds.
-            var s = (s_ptr + i).load[width=W]()
-            var o = (o_ptr + i).load[width=W]()
-            (s_ptr + i).store(max(s, o))
+            var s = (s_ptr + i).unsafe_load[width=W]()
+            var o = (o_ptr + i).unsafe_load[width=W]()
+            (s_ptr + i).unsafe_store(max(s, o))
 
     # -------------------------------------------------------------------------
     # Estimate

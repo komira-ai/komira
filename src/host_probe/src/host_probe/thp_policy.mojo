@@ -368,9 +368,9 @@ def _read_small_file(var path: String) -> String:
           C-string pointer is valid until the call returns.
     """
     comptime if CompilationTarget.is_linux():
-        var c_path = path.as_c_string_slice().unsafe_ptr()
+        var c_path = path.as_c_string_slice().ptr()
         var mode_str = String("rb")
-        var c_mode = mode_str.as_c_string_slice().unsafe_ptr()
+        var c_mode = mode_str.as_c_string_slice().ptr()
         # FFI-BOUNDARY: libc fopen. Library: libc.so.6.
         var fp = external_call["fopen", Int64](c_path, c_mode)
         if fp == 0:
@@ -382,7 +382,7 @@ def _read_small_file(var path: String) -> String:
         )
         _ = external_call["fclose", Int32](fp)
         if n_read <= 0:
-            buf.free()
+            buf.unsafe_free()
             return String("")
         var n_int = Int(n_read)
         # ⚠ NOT `s += chr(Int(buf[i]))`. `chr` takes a CODE POINT, so handing
@@ -393,7 +393,7 @@ def _read_small_file(var path: String) -> String:
         var bytes = List[UInt8](capacity=n_int)
         for i in range(n_int):
             bytes.append(buf[i])
-        buf.free()
+        buf.unsafe_free()
         var s = String(StringSlice(unsafe_from_utf8=Span[UInt8](bytes)))
         return s^
     else:

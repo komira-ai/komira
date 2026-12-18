@@ -349,7 +349,7 @@ def test_owned_array_steal_slab() raises:
     # Slab destructor handles cleanup
     _ = slab^
     assert_equal(ctr[], 3)
-    ctr.free()
+    ctr.unsafe_free()
 
 
 # =============================================================================
@@ -382,7 +382,7 @@ def test_owned_array_destructor_on_drop() raises:
     arr.append(TrackedValue(3, ctr))
     _ = arr^  # explicit drop
     assert_equal(ctr[], 3)
-    ctr.free()
+    ctr.unsafe_free()
 
 def test_owned_array_destructor_on_pop() raises:
     """Pop moves element out; caller owns it. Original not double-destroyed."""
@@ -399,7 +399,7 @@ def test_owned_array_destructor_on_pop() raises:
     # Drop arr -- TrackedValue(1) destroyed
     _ = arr^
     assert_equal(ctr[], 2)  # 1 from popped + 1 from arr drop
-    ctr.free()
+    ctr.unsafe_free()
 
 def test_owned_array_destructor_on_set() raises:
     """Set destroys old element, new element lives until drop."""
@@ -412,7 +412,7 @@ def test_owned_array_destructor_on_set() raises:
     assert_equal(ctr[], 1)  # old TrackedValue(1) destroyed
     _ = arr^  # drop destroys TrackedValue(99) and TrackedValue(2)
     assert_equal(ctr[], 3)
-    ctr.free()
+    ctr.unsafe_free()
 
 def test_owned_array_destructor_on_clear() raises:
     """Clear destroys all elements; drop after clear adds nothing."""
@@ -425,7 +425,7 @@ def test_owned_array_destructor_on_clear() raises:
     assert_equal(ctr[], 3)  # all 3 destroyed by clear
     _ = arr^  # drop -- no extra from drop
     assert_equal(ctr[], 3)
-    ctr.free()
+    ctr.unsafe_free()
 
 def test_owned_array_destructor_on_swap_remove() raises:
     """Swap_remove moves element out; only remaining destroyed on drop."""
@@ -441,7 +441,7 @@ def test_owned_array_destructor_on_swap_remove() raises:
     assert_equal(ctr[], 1)
     _ = arr^  # arr has [3, 2] left, drop destroys both
     assert_equal(ctr[], 3)
-    ctr.free()
+    ctr.unsafe_free()
 
 def test_owned_array_destructor_on_extend() raises:
     """Extend moves elements; source array drop is a no-op."""
@@ -460,7 +460,7 @@ def test_owned_array_destructor_on_extend() raises:
     assert_equal(ctr[], 0)
     _ = a^  # a drop -- 3 elements destroyed
     assert_equal(ctr[], 3)
-    ctr.free()
+    ctr.unsafe_free()
 
 def test_owned_array_destructor_growth() raises:
     """Elements survive reallocation without double-free."""
@@ -473,7 +473,7 @@ def test_owned_array_destructor_growth() raises:
     assert_equal(len(arr), 5)
     _ = arr^
     assert_equal(ctr[], 5)  # all 5 destroyed on drop
-    ctr.free()
+    ctr.unsafe_free()
 
 
 # =============================================================================
@@ -651,7 +651,7 @@ def test_owned_array_nested_destructor() raises:
 
     _ = outer^
     assert_equal(ctr[], 3)
-    ctr.free()
+    ctr.unsafe_free()
 
 
 # =============================================================================

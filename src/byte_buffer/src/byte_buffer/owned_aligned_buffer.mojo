@@ -556,7 +556,7 @@ struct OwnedAlignedBuffer(
         return (
             (self._ptr + byte_offset)
             .unsafe_bitcast[Scalar[T]]()
-            .load[width=width, alignment=1]()
+            .unsafe_load[width=width, alignment=1]()
         )
 
     @always_inline
@@ -570,7 +570,7 @@ struct OwnedAlignedBuffer(
             and byte_offset + lane_bytes <= Int(self._length),
             "OwnedAlignedBuffer.store_simd: byte_offset+lanes > _length",
         )
-        (self._ptr + byte_offset).unsafe_bitcast[Scalar[T]]().store[alignment=1](
+        (self._ptr + byte_offset).unsafe_bitcast[Scalar[T]]().unsafe_store[alignment=1](
             val
         )
 
@@ -590,7 +590,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 2 <= Int(self._length),
             "OwnedAlignedBuffer.read_u16_le_at: offset+2 > _length",
         )
-        return (self._ptr + offset).unsafe_bitcast[UInt16]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[UInt16]().unsafe_load[alignment=1]()
 
     @always_inline
     def read_u32_le_at(self, offset: Int) -> UInt32:
@@ -598,7 +598,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 4 <= Int(self._length),
             "OwnedAlignedBuffer.read_u32_le_at: offset+4 > _length",
         )
-        return (self._ptr + offset).unsafe_bitcast[UInt32]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[UInt32]().unsafe_load[alignment=1]()
 
     @always_inline
     def read_u64_le_at(self, offset: Int) -> UInt64:
@@ -606,7 +606,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 8 <= Int(self._length),
             "OwnedAlignedBuffer.read_u64_le_at: offset+8 > _length",
         )
-        return (self._ptr + offset).unsafe_bitcast[UInt64]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[UInt64]().unsafe_load[alignment=1]()
 
     @always_inline
     def read_i32_le_at(self, offset: Int) -> Int32:
@@ -614,7 +614,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 4 <= Int(self._length),
             "OwnedAlignedBuffer.read_i32_le_at: offset+4 > _length",
         )
-        return (self._ptr + offset).unsafe_bitcast[Int32]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[Int32]().unsafe_load[alignment=1]()
 
     @always_inline
     def read_i64_le_at(self, offset: Int) -> Int64:
@@ -622,7 +622,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 8 <= Int(self._length),
             "OwnedAlignedBuffer.read_i64_le_at: offset+8 > _length",
         )
-        return (self._ptr + offset).unsafe_bitcast[Int64]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[Int64]().unsafe_load[alignment=1]()
 
     # ---- Byte-offset typed writes (LE) ----
 
@@ -640,7 +640,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 2 <= Int(self._length),
             "OwnedAlignedBuffer.write_u16_le_at: offset+2 > _length",
         )
-        (self._ptr + offset).unsafe_bitcast[UInt16]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[UInt16]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_u32_le_at(mut self, offset: Int, val: UInt32):
@@ -648,7 +648,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 4 <= Int(self._length),
             "OwnedAlignedBuffer.write_u32_le_at: offset+4 > _length",
         )
-        (self._ptr + offset).unsafe_bitcast[UInt32]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[UInt32]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_u64_le_at(mut self, offset: Int, val: UInt64):
@@ -656,7 +656,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 8 <= Int(self._length),
             "OwnedAlignedBuffer.write_u64_le_at: offset+8 > _length",
         )
-        (self._ptr + offset).unsafe_bitcast[UInt64]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[UInt64]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_i32_le_at(mut self, offset: Int, val: Int32):
@@ -664,7 +664,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 4 <= Int(self._length),
             "OwnedAlignedBuffer.write_i32_le_at: offset+4 > _length",
         )
-        (self._ptr + offset).unsafe_bitcast[Int32]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[Int32]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_i64_le_at(mut self, offset: Int, val: Int64):
@@ -672,7 +672,7 @@ struct OwnedAlignedBuffer(
             offset >= 0 and offset + 8 <= Int(self._length),
             "OwnedAlignedBuffer.write_i64_le_at: offset+8 > _length",
         )
-        (self._ptr + offset).unsafe_bitcast[Int64]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[Int64]().unsafe_store[alignment=1](val)
 
     # ---- Bulk copy helpers ----
 

@@ -191,7 +191,7 @@ struct RawWriteFd(Movable):
         var fd = external_call["komira_openat_creat", Int32](
             _at_fdcwd(),
             # SAFETY: `p` owns this NUL-terminated buffer and outlives the call.
-            p.as_c_string_slice().unsafe_ptr(),
+            p.as_c_string_slice().ptr(),
             flags,
             _DEFAULT_MODE,
         )
@@ -234,7 +234,7 @@ struct RawWriteFd(Movable):
         var fd = external_call["komira_openat_creat", Int32](
             _at_fdcwd(),
             # SAFETY: `p` owns this NUL-terminated buffer and outlives the call.
-            p.as_c_string_slice().unsafe_ptr(),
+            p.as_c_string_slice().ptr(),
             flags,
             _DEFAULT_MODE,
         )
@@ -267,7 +267,7 @@ struct RawWriteFd(Movable):
         var fd = external_call["komira_openat_creat", Int32](
             _at_fdcwd(),
             # SAFETY: `p` owns this NUL-terminated buffer and outlives the call.
-            p.as_c_string_slice().unsafe_ptr(),
+            p.as_c_string_slice().ptr(),
             flags,
             _DEFAULT_MODE,
         )
@@ -736,7 +736,7 @@ def prefetch_file_into_page_cache(path: String, max_bytes: Int):
     # SAFETY: the NUL-terminated view is owned by the local `p`, held alive
     # across the synchronous shim call.
     var rc = external_call["komira_prefetch_file", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int64(max_bytes)
+        p.as_c_string_slice().ptr(), Int64(max_bytes)
     )
     _ = rc
 
@@ -764,7 +764,7 @@ def fsync_dir(dir: String) raises:
     var fd = external_call["komira_openat_creat", Int32](
         _at_fdcwd(),
         # SAFETY: `p` owns this NUL-terminated buffer and outlives the call.
-        p.as_c_string_slice().unsafe_ptr(),
+        p.as_c_string_slice().ptr(),
         _O_RDONLY,
         _DEFAULT_MODE,
     )

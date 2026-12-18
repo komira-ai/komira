@@ -196,7 +196,7 @@ struct KeyColumnView[
         # SAFETY: internal pointer arithmetic bounded by caller's
         # row-loop precondition. `_ptr` is non-null when `_num_rows > 0`
         # and the parametric origin pins the batch lifetime.
-        return self._ptr.load(row)
+        return self._ptr.unsafe_load(row)
 
     @always_inline
     def get_ref(self, row: Int) -> ref [Self.batch_origin] Scalar[Self.dtype]:

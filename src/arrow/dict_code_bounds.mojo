@@ -109,24 +109,24 @@ def validate_dict_codes[
     var p = codes._unsafe_ptr().unsafe_bitcast[Scalar[code_dt]]()
 
     comptime W: Int = simd_width_of[code_dt]()
-    var min_code = p.load[width=1](0)
+    var min_code = p.unsafe_load[width=1](0)
     var max_code = min_code
     var i = 1
     var simd_end = (n // W) * W
     if simd_end > 0:
-        var first = p.load[width=W](0)
+        var first = p.unsafe_load[width=W](0)
         var min_acc = first
         var max_acc = first
         i = W
         while i < simd_end:
-            var chunk = p.load[width=W](i)
+            var chunk = p.unsafe_load[width=W](i)
             min_acc = (min_acc.lt(chunk)).select(min_acc, chunk)
             max_acc = (max_acc.gt(chunk)).select(max_acc, chunk)
             i += W
         min_code = min_acc.reduce_min()
         max_code = max_acc.reduce_max()
     while i < n:
-        var v = p.load[width=1](i)
+        var v = p.unsafe_load[width=1](i)
         if v < min_code:
             min_code = v
         if v > max_code:

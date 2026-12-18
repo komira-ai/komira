@@ -365,16 +365,16 @@ def test_nested_export_schema() raises:
     _check(_k(r, 8), "c", "n8", _F, 0)
     _check(_k(r, 9), "tin", "iv", 0, 0)
     release_c_schema(r)
-    r.free()
+    r.unsafe_free()
     _ = drain_record_batch_stream(sp)
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_nested_round_trip_values() raises:
     var sp = _batch_stream()
     var out = drain_record_batch_stream(sp)
     assert_true(sp[].is_released())
-    sp.free()
+    sp.unsafe_free()
     assert_equal(len(out), 1)
     ref b = out[0]
     assert_equal(b.num_rows(), _N)
@@ -492,9 +492,9 @@ def test_zero_row_nested_shapes() raises:
     assert_equal(Int(_k(r, 1)[].children), 0)
     _check(_k(_k(r, 2), 0), "+ud:", "uz", _F, 0)
     release_c_schema(r)
-    r.free()
+    r.unsafe_free()
     var out = drain_record_batch_stream(sp)
-    sp.free()
+    sp.unsafe_free()
     ref b = out[0]
     assert_equal(b.num_rows(), 0)
     assert_equal(b.column_at(0).num_children(), 0)

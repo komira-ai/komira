@@ -1225,7 +1225,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 2 <= Int(self._length),
             "SharedAlignedBuffer.read_u16_le_at: offset+2 > length",
         )
-        return (self._ptr + offset).unsafe_bitcast[UInt16]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[UInt16]().unsafe_load[alignment=1]()
 
     @always_inline
     def read_u32_le_at(self, offset: Int) -> UInt32:
@@ -1234,7 +1234,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 4 <= Int(self._length),
             "SharedAlignedBuffer.read_u32_le_at: offset+4 > length",
         )
-        return (self._ptr + offset).unsafe_bitcast[UInt32]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[UInt32]().unsafe_load[alignment=1]()
 
     @always_inline
     def read_u64_le_at(self, offset: Int) -> UInt64:
@@ -1243,7 +1243,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 8 <= Int(self._length),
             "SharedAlignedBuffer.read_u64_le_at: offset+8 > length",
         )
-        return (self._ptr + offset).unsafe_bitcast[UInt64]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[UInt64]().unsafe_load[alignment=1]()
 
     @always_inline
     def read_i32_le_at(self, offset: Int) -> Int32:
@@ -1252,7 +1252,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 4 <= Int(self._length),
             "SharedAlignedBuffer.read_i32_le_at: offset+4 > length",
         )
-        return (self._ptr + offset).unsafe_bitcast[Int32]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[Int32]().unsafe_load[alignment=1]()
 
     @always_inline
     def read_i64_le_at(self, offset: Int) -> Int64:
@@ -1261,7 +1261,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 8 <= Int(self._length),
             "SharedAlignedBuffer.read_i64_le_at: offset+8 > length",
         )
-        return (self._ptr + offset).unsafe_bitcast[Int64]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[Int64]().unsafe_load[alignment=1]()
 
     @always_inline
     def read_f32_le_at(self, offset: Int) -> Float32:
@@ -1270,7 +1270,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 4 <= Int(self._length),
             "SharedAlignedBuffer.read_f32_le_at: offset+4 > length",
         )
-        return (self._ptr + offset).unsafe_bitcast[Float32]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[Float32]().unsafe_load[alignment=1]()
 
     @always_inline
     def read_f64_le_at(self, offset: Int) -> Float64:
@@ -1279,7 +1279,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 8 <= Int(self._length),
             "SharedAlignedBuffer.read_f64_le_at: offset+8 > length",
         )
-        return (self._ptr + offset).unsafe_bitcast[Float64]().load[alignment=1]()
+        return (self._ptr + offset).unsafe_bitcast[Float64]().unsafe_load[alignment=1]()
 
     @always_inline
     def read_i128_le_at(self, offset: Int) -> SIMD[DType.int128, 1]:
@@ -1289,7 +1289,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 16 <= Int(self._length),
             "SharedAlignedBuffer.read_i128_le_at: offset+16 > length",
         )
-        return (self._ptr + offset).unsafe_bitcast[SIMD[DType.int128, 1]]().load[
+        return (self._ptr + offset).unsafe_bitcast[SIMD[DType.int128, 1]]().unsafe_load[
             alignment=1
         ]()
 
@@ -1301,7 +1301,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 32 <= Int(self._length),
             "SharedAlignedBuffer.read_i256_le_at: offset+32 > length",
         )
-        return (self._ptr + offset).unsafe_bitcast[SIMD[DType.int256, 1]]().load[
+        return (self._ptr + offset).unsafe_bitcast[SIMD[DType.int256, 1]]().unsafe_load[
             alignment=1
         ]()
 
@@ -1325,7 +1325,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 2 <= Int(self._length),
             "SharedAlignedBuffer.write_u16_le_at: offset+2 > length",
         )
-        (self._ptr + offset).unsafe_bitcast[UInt16]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[UInt16]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_u32_le_at(mut self, offset: Int, val: UInt32):
@@ -1334,7 +1334,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 4 <= Int(self._length),
             "SharedAlignedBuffer.write_u32_le_at: offset+4 > length",
         )
-        (self._ptr + offset).unsafe_bitcast[UInt32]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[UInt32]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_u64_le_at(mut self, offset: Int, val: UInt64):
@@ -1343,7 +1343,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 8 <= Int(self._length),
             "SharedAlignedBuffer.write_u64_le_at: offset+8 > length",
         )
-        (self._ptr + offset).unsafe_bitcast[UInt64]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[UInt64]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_i32_le_at(mut self, offset: Int, val: Int32):
@@ -1352,7 +1352,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 4 <= Int(self._length),
             "SharedAlignedBuffer.write_i32_le_at: offset+4 > length",
         )
-        (self._ptr + offset).unsafe_bitcast[Int32]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[Int32]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_i64_le_at(mut self, offset: Int, val: Int64):
@@ -1361,7 +1361,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 8 <= Int(self._length),
             "SharedAlignedBuffer.write_i64_le_at: offset+8 > length",
         )
-        (self._ptr + offset).unsafe_bitcast[Int64]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[Int64]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_f32_le_at(mut self, offset: Int, val: Float32):
@@ -1370,7 +1370,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 4 <= Int(self._length),
             "SharedAlignedBuffer.write_f32_le_at: offset+4 > length",
         )
-        (self._ptr + offset).unsafe_bitcast[Float32]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[Float32]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_f64_le_at(mut self, offset: Int, val: Float64):
@@ -1379,7 +1379,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 8 <= Int(self._length),
             "SharedAlignedBuffer.write_f64_le_at: offset+8 > length",
         )
-        (self._ptr + offset).unsafe_bitcast[Float64]().store[alignment=1](val)
+        (self._ptr + offset).unsafe_bitcast[Float64]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_i128_le_at(
@@ -1391,7 +1391,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 16 <= Int(self._length),
             "SharedAlignedBuffer.write_i128_le_at: offset+16 > length",
         )
-        (self._ptr + offset).unsafe_bitcast[SIMD[DType.int128, 1]]().store[
+        (self._ptr + offset).unsafe_bitcast[SIMD[DType.int128, 1]]().unsafe_store[
             alignment=1
         ](val)
 
@@ -1405,7 +1405,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             offset >= 0 and offset + 32 <= Int(self._length),
             "SharedAlignedBuffer.write_i256_le_at: offset+32 > length",
         )
-        (self._ptr + offset).unsafe_bitcast[SIMD[DType.int256, 1]]().store[
+        (self._ptr + offset).unsafe_bitcast[SIMD[DType.int256, 1]]().unsafe_store[
             alignment=1
         ](val)
 
@@ -1587,7 +1587,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
         return (
             (self._ptr + byte_offset)
             .unsafe_bitcast[Scalar[T]]()
-            .load[width=width, alignment=1]()
+            .unsafe_load[width=width, alignment=1]()
         )
 
     @always_inline
@@ -1603,7 +1603,7 @@ struct SharedAlignedBuffer[K: MemoryRegion = HeapRegion](
             and byte_offset + lane_bytes <= Int(self._length),
             "SharedAlignedBuffer.store_simd: byte_offset+lanes > length",
         )
-        (self._ptr + byte_offset).unsafe_bitcast[Scalar[T]]().store[alignment=1](
+        (self._ptr + byte_offset).unsafe_bitcast[Scalar[T]]().unsafe_store[alignment=1](
             val
         )
 

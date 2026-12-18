@@ -196,7 +196,7 @@ def test_fixed_array_destructor_on_drop() raises:
     arr.append(TrackedValue(3, ctr))
     _ = arr^  # explicit drop
     assert_equal(ctr[], 3)
-    ctr.free()
+    ctr.unsafe_free()
 
 def test_fixed_array_destructor_on_clear() raises:
     """Clear destroys all elements, then dropping destroys nothing extra."""
@@ -210,7 +210,7 @@ def test_fixed_array_destructor_on_clear() raises:
     assert_equal(ctr[], 3)  # all 3 destroyed by clear
     _ = arr^  # drop -- destructor runs but _size == 0
     assert_equal(ctr[], 3)  # no additional destructions
-    ctr.free()
+    ctr.unsafe_free()
 
 def test_fixed_array_destructor_on_set() raises:
     """Set destroys the old element."""
@@ -224,7 +224,7 @@ def test_fixed_array_destructor_on_set() raises:
     assert_equal(ctr[], 1)  # one destruction from set
     _ = arr^  # drop -- 2 remaining elements destroyed
     assert_equal(ctr[], 3)  # 1 from set + 2 from drop
-    ctr.free()
+    ctr.unsafe_free()
 
 def test_fixed_array_destructor_empty_array() raises:
     """Dropping an empty Slab calls no destructors."""
@@ -232,7 +232,7 @@ def test_fixed_array_destructor_empty_array() raises:
     var arr = Slab[TrackedValue].create(10)
     _ = arr^  # drop
     assert_equal(ctr[], 0)
-    ctr.free()
+    ctr.unsafe_free()
 
 def test_fixed_array_destructor_zero_capacity() raises:
     """Dropping a zero-capacity Slab is a no-op."""
@@ -240,7 +240,7 @@ def test_fixed_array_destructor_zero_capacity() raises:
     var arr = Slab[TrackedValue]()
     _ = arr^
     assert_equal(ctr[], 0)
-    ctr.free()
+    ctr.unsafe_free()
 
 
 # =============================================================================
@@ -269,7 +269,7 @@ def test_fixed_array_steal_slab() raises:
     # Drop stolen -- destroys the 2 elements
     _ = stolen^
     assert_equal(ctr[], 2)
-    ctr.free()
+    ctr.unsafe_free()
 
 
 # =============================================================================
@@ -389,7 +389,7 @@ def test_fixed_array_nested_destructor() raises:
 
     _ = outer^  # drop -- destroys 2 inner arrays, each destroys elements
     assert_equal(ctr[], 5)
-    ctr.free()
+    ctr.unsafe_free()
 
 
 # =============================================================================

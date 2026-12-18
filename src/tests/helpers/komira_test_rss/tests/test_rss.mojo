@@ -49,7 +49,7 @@ def test_touched_pages_raise_the_resident_set_and_its_peak() raises:
     var sum = 0
     for i in range(0, _TOUCH_BYTES, 4096):
         sum += Int(p[i])
-    p.free()
+    p.unsafe_free()
     assert_equal(sum, _TOUCH_BYTES // 4096)
     assert_true(
         after - before >= _GROWTH_KIB,

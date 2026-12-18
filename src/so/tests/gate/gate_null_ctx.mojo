@@ -29,6 +29,6 @@ def main() raises:
     rc = lib.call["komira_last_error", Int32](Int(0), Int(0), UInt64(0), Int(0))
     if rc != -1:
         raise Error("NULL ctx and NULL out_len returned " + String(rc) + ", want -1")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     print("ok")

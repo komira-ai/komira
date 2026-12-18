@@ -178,7 +178,7 @@ def test_dict_concat_probe_bound_streaming_fold() raises:
     reset_dict_merge_probe_count()
     var out = _concat_variable_width_batches(staging, N_BATCHES)
     var probes = dict_merge_probe_count()
-    staging.free()
+    staging.unsafe_free()
 
     assert_equal(
         out.num_rows(), N_BATCHES * DICT_D, "fold must preserve row count"
@@ -462,8 +462,8 @@ def test_dict_concat_matches_plain_control() raises:
 
     var dict_out = _concat_variable_width_batches(dict_staging, n)
     var plain_out = _concat_variable_width_batches(plain_staging, n)
-    dict_staging.free()
-    plain_staging.free()
+    dict_staging.unsafe_free()
+    plain_staging.unsafe_free()
 
     var got_dict = _resolve_dict_column(dict_out.column_at(0))
     var got_plain = _resolve_string_column(plain_out.column_at(0))

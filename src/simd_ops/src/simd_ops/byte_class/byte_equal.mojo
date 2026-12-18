@@ -198,8 +198,8 @@ def bytes_equal[
 
     var i = 0
     while i + W <= n:
-        var av = (ap + i).load[width=W, alignment=1]()
-        var bv = (bp + i).load[width=W, alignment=1]()
+        var av = (ap + i).unsafe_load[width=W, alignment=1]()
+        var bv = (bp + i).unsafe_load[width=W, alignment=1]()
         if _any_lane_differs[W](av, bv):
             return False
         i += W
@@ -214,45 +214,45 @@ def bytes_equal[
     # exactly `[i, n)`.
     comptime if W >= 64:
         if rem >= 32:
-            var a0 = (ap + i).load[width=32, alignment=1]()
-            var b0 = (bp + i).load[width=32, alignment=1]()
+            var a0 = (ap + i).unsafe_load[width=32, alignment=1]()
+            var b0 = (bp + i).unsafe_load[width=32, alignment=1]()
             if _any_lane_differs[32](a0, b0):
                 return False
-            var a1 = (ap + n - 32).load[width=32, alignment=1]()
-            var b1 = (bp + n - 32).load[width=32, alignment=1]()
+            var a1 = ap.unsafe_offset(n - 32).unsafe_load[width=32, alignment=1]()
+            var b1 = bp.unsafe_offset(n - 32).unsafe_load[width=32, alignment=1]()
             return not _any_lane_differs[32](a1, b1)
     comptime if W >= 32:
         if rem >= 16:
-            var a0 = (ap + i).load[width=16, alignment=1]()
-            var b0 = (bp + i).load[width=16, alignment=1]()
+            var a0 = (ap + i).unsafe_load[width=16, alignment=1]()
+            var b0 = (bp + i).unsafe_load[width=16, alignment=1]()
             if _any_lane_differs[16](a0, b0):
                 return False
-            var a1 = (ap + n - 16).load[width=16, alignment=1]()
-            var b1 = (bp + n - 16).load[width=16, alignment=1]()
+            var a1 = ap.unsafe_offset(n - 16).unsafe_load[width=16, alignment=1]()
+            var b1 = bp.unsafe_offset(n - 16).unsafe_load[width=16, alignment=1]()
             return not _any_lane_differs[16](a1, b1)
     comptime if W >= 16:
         if rem >= 8:
-            var a0 = (ap + i).load[width=8, alignment=1]()
-            var b0 = (bp + i).load[width=8, alignment=1]()
+            var a0 = (ap + i).unsafe_load[width=8, alignment=1]()
+            var b0 = (bp + i).unsafe_load[width=8, alignment=1]()
             if _any_lane_differs[8](a0, b0):
                 return False
-            var a1 = (ap + n - 8).load[width=8, alignment=1]()
-            var b1 = (bp + n - 8).load[width=8, alignment=1]()
+            var a1 = ap.unsafe_offset(n - 8).unsafe_load[width=8, alignment=1]()
+            var b1 = bp.unsafe_offset(n - 8).unsafe_load[width=8, alignment=1]()
             return not _any_lane_differs[8](a1, b1)
     if rem >= 4:
-        var a0 = (ap + i).load[width=4, alignment=1]()
-        var b0 = (bp + i).load[width=4, alignment=1]()
+        var a0 = (ap + i).unsafe_load[width=4, alignment=1]()
+        var b0 = (bp + i).unsafe_load[width=4, alignment=1]()
         if _any_lane_differs[4](a0, b0):
             return False
-        var a1 = (ap + n - 4).load[width=4, alignment=1]()
-        var b1 = (bp + n - 4).load[width=4, alignment=1]()
+        var a1 = ap.unsafe_offset(n - 4).unsafe_load[width=4, alignment=1]()
+        var b1 = bp.unsafe_offset(n - 4).unsafe_load[width=4, alignment=1]()
         return not _any_lane_differs[4](a1, b1)
     if rem >= 2:
-        var a0 = (ap + i).load[width=2, alignment=1]()
-        var b0 = (bp + i).load[width=2, alignment=1]()
+        var a0 = (ap + i).unsafe_load[width=2, alignment=1]()
+        var b0 = (bp + i).unsafe_load[width=2, alignment=1]()
         if _any_lane_differs[2](a0, b0):
             return False
-        var a1 = (ap + n - 2).load[width=2, alignment=1]()
-        var b1 = (bp + n - 2).load[width=2, alignment=1]()
+        var a1 = ap.unsafe_offset(n - 2).unsafe_load[width=2, alignment=1]()
+        var b1 = bp.unsafe_offset(n - 2).unsafe_load[width=2, alignment=1]()
         return not _any_lane_differs[2](a1, b1)
     return (ap + i)[] == (bp + i)[]

@@ -83,6 +83,6 @@ def main() raises:
         raise Error("the call wrote past the reported length")
 
     lib.call["komira_ctx_free", NoneType](ctx)
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     print("ok")

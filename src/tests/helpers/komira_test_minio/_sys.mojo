@@ -32,6 +32,6 @@ def _chmod(path: String, mode: Int) -> Bool:
     # SAFETY: `p` owns the NUL-terminated buffer and lives to the end of this
     # function, past the synchronous call; the pointer does not escape.
     var rc = external_call["chmod", Int32](
-        p.as_c_string_slice().unsafe_ptr(), UInt32(mode)
+        p.as_c_string_slice().ptr(), UInt32(mode)
     )
     return rc == 0

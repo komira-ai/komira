@@ -281,7 +281,7 @@ def test_noop_destroy_touches_nothing() raises:
     var bytes = List[UInt8](capacity=16)
     for i in range(16):
         bytes.append(buf[i])
-    buf.free()
+    buf.unsafe_free()
     for i in range(16):
         assert_equal(bytes[i], UInt8(0xAB))
     print("    PASS test_noop_destroy_touches_nothing")

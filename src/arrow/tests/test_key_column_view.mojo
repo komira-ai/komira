@@ -84,7 +84,7 @@ struct ColumnFixture[dtype: DType](Deinitable):
 
     def __deinit__(deinit self):
         if Int(self._buf) != 0:
-            self._buf.unsafe_bitcast[UInt8]().free()
+            self._buf.unsafe_bitcast[UInt8]().unsafe_free()
 
 
 # =============================================================================

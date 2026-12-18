@@ -128,8 +128,8 @@ def _last_error(lib: OwnedDLHandle, ctx: Int) raises -> List[UInt8]:
     var text = List[UInt8]()
     for i in range(Int(out_len[0])):
         text.append(buf[i])
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return text^
 
 
@@ -183,8 +183,8 @@ def _check_protocol(
 
     # A call that succeeded leaves no error behind from an earlier refusal.
     _expect(len(_last_error(lib, ctx)) == 0, "a good call left an error")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return first^
 
 
@@ -224,8 +224,8 @@ def _check_refusals(
     _expect(rc == -3, "a bad input returned " + String(rc) + ", want -3")
     _expect(len(_last_error(lib, ctx)) > 0, "a bad input stored no error")
     _expect(out_len[0] == 77, "a refused call set the length")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
 
 
 def _stream_bytes() -> List[UInt8]:
@@ -272,8 +272,8 @@ def main() raises:
         == "arrow ipc: '" + stream + "' is not an Arrow IPC file (it does not start and end with ARROW1); an Arrow IPC stream is not read",
         "a stream's last error is not the not-an-IPC-file message",
     )
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
 
     var bytes = _check_protocol(lib, ctx, good_c, UInt64(0), good)
     _expect(_contains(bytes, String("komira.arrow.ipc")), "the binding does not name the Arrow IPC kind")

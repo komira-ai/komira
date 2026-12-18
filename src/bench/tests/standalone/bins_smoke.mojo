@@ -55,8 +55,8 @@ def _run(command: String) raises -> _Ran:
     # address); fread fills `buf`, a local that outlives the call; pclose closes
     # the stream and returns the wait status. All three are owned here.
     var fp = external_call["popen", Int64](
-        cmd.as_c_string_slice().unsafe_ptr(),
-        mode.as_c_string_slice().unsafe_ptr(),
+        cmd.as_c_string_slice().ptr(),
+        mode.as_c_string_slice().ptr(),
     )
     if fp == 0:
         raise Error("popen failed for " + command)

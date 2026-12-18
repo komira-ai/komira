@@ -990,9 +990,9 @@ struct BloomFilter(Movable):
             # sides have the same `num_bytes` per the docstring's SAFETY
             # invariant. Unaligned 64-bit lane loads/stores at full
             # throughput on x86 and ARM.
-            var d_vec = (dst_u64 + u64_start + i).load[width=W](0)
-            var s_vec = (src_u64 + u64_start + i).load[width=W](0)
-            (dst_u64 + u64_start + i).store[width=W](0, d_vec | s_vec)
+            var d_vec = (dst_u64 + u64_start + i).unsafe_load[width=W](0)
+            var s_vec = (src_u64 + u64_start + i).unsafe_load[width=W](0)
+            (dst_u64 + u64_start + i).unsafe_store[width=W](0, d_vec | s_vec)
             i += W
         # Scalar tail: u64s past `simd_end` (count = u64_count % W).
         while i < u64_count:

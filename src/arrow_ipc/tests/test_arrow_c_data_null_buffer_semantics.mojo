@@ -316,18 +316,18 @@ struct _Fixture(Movable):
 
     def free_all(self):
         var slots = _slots(self.priv)
-        slots[_P_SCH_ROOT].unsafe_bitcast[CArrowSchema]().free()
-        slots[_P_SCH_CHILD].unsafe_bitcast[CArrowSchema]().free()
-        slots[_P_SCH_KIDS].unsafe_bitcast[_CSchemaPtr]().free()
-        slots[_P_ARR_CHILD].unsafe_bitcast[CArrowArray]().free()
-        slots[_P_ARR_KIDS].unsafe_bitcast[_CArrayPtr]().free()
-        slots[_P_ROOT_BUFS].unsafe_bitcast[_OpaquePtr]().free()
-        slots[_P_CHILD_BUFS].unsafe_bitcast[_OpaquePtr]().free()
-        slots[_P_OFFSETS].unsafe_bitcast[Int32]().free()
-        slots[_P_DATA].unsafe_bitcast[UInt8]().free()
-        slots[_P_VALIDITY].unsafe_bitcast[UInt8]().free()
-        self.priv.free()
-        self.stream.free()
+        slots[_P_SCH_ROOT].unsafe_bitcast[CArrowSchema]().unsafe_free()
+        slots[_P_SCH_CHILD].unsafe_bitcast[CArrowSchema]().unsafe_free()
+        slots[_P_SCH_KIDS].unsafe_bitcast[_CSchemaPtr]().unsafe_free()
+        slots[_P_ARR_CHILD].unsafe_bitcast[CArrowArray]().unsafe_free()
+        slots[_P_ARR_KIDS].unsafe_bitcast[_CArrayPtr]().unsafe_free()
+        slots[_P_ROOT_BUFS].unsafe_bitcast[_OpaquePtr]().unsafe_free()
+        slots[_P_CHILD_BUFS].unsafe_bitcast[_OpaquePtr]().unsafe_free()
+        slots[_P_OFFSETS].unsafe_bitcast[Int32]().unsafe_free()
+        slots[_P_DATA].unsafe_bitcast[UInt8]().unsafe_free()
+        slots[_P_VALIDITY].unsafe_bitcast[UInt8]().unsafe_free()
+        self.priv.unsafe_free()
+        self.stream.unsafe_free()
 
 
 def _c_string(s: String) -> Pointer[Int8, MutUntrackedOrigin]:
@@ -547,9 +547,9 @@ def test_zero_length_string_column_with_null_offsets_is_accepted() raises:
     )
 
     release_c_array(arr)
-    arr.free()
+    arr.unsafe_free()
     release_c_stream(out)
-    out.free()
+    out.unsafe_free()
     fx.free_all()
 
 

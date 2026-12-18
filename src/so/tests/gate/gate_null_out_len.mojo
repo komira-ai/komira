@@ -30,5 +30,5 @@ def main() raises:
     if buf[0] != 5:
         raise Error("a refused call wrote into the buffer")
     lib.call["komira_ctx_free", NoneType](ctx)
-    buf.free()
+    buf.unsafe_free()
     print("ok")

@@ -338,7 +338,7 @@ def _copy_string_to_c(s: String) -> Pointer[Int8, MutUntrackedOrigin]:
     var buf = unsafe_alloc[Int8](n + 1)
     # memcpy from the String's underlying storage instead of byte-by-byte loop
     var s_ref = s
-    var src = s_ref.as_c_string_slice().unsafe_ptr()
+    var src = s_ref.as_c_string_slice().ptr()
     if n > 0:
         unsafe_memcpy(dest=buf, src=src, count=n)
     (buf + n).unsafe_write(Int8(0))
@@ -424,13 +424,13 @@ def _release_schema(sch_ptr: _SchemaPtrRel) -> None:
     if _is_null(s.release):
         return
     if _non_null(s.format):
-        s.format.free()
+        s.format.unsafe_free()
         s.format = _null_ptr[Int8, MutUntrackedOrigin]()
     if _non_null(s.name):
-        s.name.free()
+        s.name.unsafe_free()
         s.name = _null_ptr[Int8, MutUntrackedOrigin]()
     if _non_null(s.metadata):
-        s.metadata.free()
+        s.metadata.unsafe_free()
         s.metadata = _null_ptr[Int8, MutUntrackedOrigin]()
     if s.n_children > 0 and _non_null(s.children):
         var child_arr = s.children.unsafe_bitcast[_SchemaPtrRel]()
@@ -438,12 +438,12 @@ def _release_schema(sch_ptr: _SchemaPtrRel) -> None:
             var c = (child_arr + i)[]
             if _non_null(c):
                 _release_schema(c)
-                c.free()
-        s.children.free()
+                c.unsafe_free()
+        s.children.unsafe_free()
         s.children = _null_ptr[Pointer[CArrowSchema, MutUntrackedOrigin], MutUntrackedOrigin]()
     if _non_null(s.dictionary):
         _release_schema(s.dictionary)
-        s.dictionary.free()
+        s.dictionary.unsafe_free()
         s.dictionary = _null_ptr[CArrowSchema, MutUntrackedOrigin]()
     s.n_children = 0
     # "Released structure": the spec REQUIRES the callback to null its own
@@ -472,15 +472,15 @@ def _release_array(arr_ptr: _ArrayPtrRel) -> None:
             var c = (child_arr + i)[]
             if _non_null(c):
                 _release_array(c)
-                c.free()
-        a.children.free()
+                c.unsafe_free()
+        a.children.unsafe_free()
         a.children = _null_ptr[Pointer[CArrowArray, MutUntrackedOrigin], MutUntrackedOrigin]()
     if _non_null(a.dictionary):
         _release_array(a.dictionary)
-        a.dictionary.free()
+        a.dictionary.unsafe_free()
         a.dictionary = _null_ptr[CArrowArray, MutUntrackedOrigin]()
     if _non_null(a.buffers):
-        a.buffers.free()
+        a.buffers.unsafe_free()
         a.buffers = _null_ptr[Pointer[NoneType, MutUntrackedOrigin], MutUntrackedOrigin]()
     a.n_children = 0
     a.n_buffers = 0
@@ -692,14 +692,14 @@ def encode_metadata(
         cursor = cursor + 4
         if klen > 0:
             var k_ref = k
-            var k_src = k_ref.as_c_string_slice().unsafe_ptr()
+            var k_src = k_ref.as_c_string_slice().ptr()
             unsafe_memcpy(dest=cursor, src=k_src, count=klen)
             cursor = cursor + klen
         _i32_to_bytes(Int32(vlen), cursor)
         cursor = cursor + 4
         if vlen > 0:
             var v_ref = v
-            var v_src = v_ref.as_c_string_slice().unsafe_ptr()
+            var v_src = v_ref.as_c_string_slice().ptr()
             unsafe_memcpy(dest=cursor, src=v_src, count=vlen)
             cursor = cursor + vlen
     return buf

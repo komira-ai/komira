@@ -75,7 +75,7 @@ def test_factory_frees_nothing_planted_in_the_slot() raises:
     for w in range(len(header)):
         words[w] = header[w]
     words[buf_word] = Int(victim)
-    dirty.free()
+    dirty.unsafe_free()
 
     var m = new_owned_metrics_set()
 
@@ -90,7 +90,7 @@ def test_factory_frees_nothing_planted_in_the_slot() raises:
             break
     _ = probes^
     if not victim_freed:
-        victim.free()
+        victim.unsafe_free()
     assert_true(
         not victim_freed,
         "new_owned_metrics_set freed a buffer named by its fresh slot's bytes",

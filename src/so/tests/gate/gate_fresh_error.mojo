@@ -43,6 +43,6 @@ def main() raises:
         raise Error("zero-capacity probe: rc " + String(rc) + ", len " + String(out_len[0]))
 
     lib.call["komira_ctx_free", NoneType](ctx)
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     print("ok")

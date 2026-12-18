@@ -101,7 +101,7 @@ def test_schema_release_frees_metadata_children_and_dictionary() raises:
     # Idempotent: a second release frees nothing twice.
     release_c_schema(sp)
     assert_true(sp[].is_released())
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_schema_release_with_children_count_but_no_array() raises:
@@ -112,7 +112,7 @@ def test_schema_release_with_children_count_but_no_array() raises:
     release_c_schema(sp)
     assert_true(sp[].is_released())
     assert_equal(sp[].n_children, 0)
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_array_release_frees_children_and_dictionary() raises:
@@ -141,7 +141,7 @@ def test_array_release_frees_children_and_dictionary() raises:
     assert_equal(ap[].n_buffers, 0)
     release_c_array(ap)
     assert_true(ap[].is_released())
-    ap.free()
+    ap.unsafe_free()
 
 
 def test_release_of_a_null_pointer_is_a_no_op() raises:
@@ -173,7 +173,7 @@ def _decode_error(var words: List[Int32]) -> String:
         _ = decode_metadata(p)
     except e:
         msg = String(e)
-    p.free()
+    p.unsafe_free()
     return msg
 
 
@@ -225,7 +225,7 @@ def test_decode_metadata_accepts_empty_key_and_value() raises:
     decodes to one empty pair."""
     var p = _packed(_w(1, 0, 0))
     var kv = decode_metadata(p)
-    p.free()
+    p.unsafe_free()
     assert_equal(len(kv[0]), 1)
     assert_equal(kv[0][0], String(""))
     assert_equal(kv[1][0], String(""))

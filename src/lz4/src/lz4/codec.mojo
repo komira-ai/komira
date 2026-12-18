@@ -182,13 +182,13 @@ def lz4_compress(input: Span[UInt8, _]) raises -> List[UInt8]:
     try:
         written = _lz4_compress_ffi(out_buf, cap, input.unsafe_ptr(), n)
     except e:
-        out_buf.free()
+        out_buf.unsafe_free()
         raise e^
 
     var out = List[UInt8](capacity=written)
     for i in range(written):
         out.append(out_buf[i])
-    out_buf.free()
+    out_buf.unsafe_free()
     return out^
 
 
@@ -231,10 +231,10 @@ def lz4_decompress(
             out_buf, uncompressed_len, compressed.unsafe_ptr(), n
         )
     except e:
-        out_buf.free()
+        out_buf.unsafe_free()
         raise e^
     if written != uncompressed_len:
-        out_buf.free()
+        out_buf.unsafe_free()
         raise Error(
             "lz4_decompress: produced " + String(written)
             + " bytes, expected " + String(uncompressed_len)
@@ -244,7 +244,7 @@ def lz4_decompress(
     var out = List[UInt8](capacity=uncompressed_len)
     for i in range(uncompressed_len):
         out.append(out_buf[i])
-    out_buf.free()
+    out_buf.unsafe_free()
     return out^
 
 

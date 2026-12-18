@@ -439,7 +439,7 @@ def _copy_string_to_c_int8(s: String) -> Pointer[Int8, MutUntrackedOrigin]:
     var n = s.byte_length()
     var buf = unsafe_alloc[Int8](n + 1).unsafe_origin_cast[MutUntrackedOrigin]()
     var s_ref = s
-    var src = s_ref.as_c_string_slice().unsafe_ptr()
+    var src = s_ref.as_c_string_slice().ptr()
     if n > 0:
         unsafe_memcpy(dest=buf, src=src, count=n)
     (buf + n).unsafe_write(Int8(0))
@@ -642,18 +642,18 @@ def _release_array(arr_ptr: _ArrayPtr) -> None:
             var c = (child_arr + i)[]
             if _non_null(c):
                 _release_array(c)
-                c.free()
-        a.children.free()
+                c.unsafe_free()
+        a.children.unsafe_free()
         a.children = _null_ptr[Pointer[CArrowArray, MutUntrackedOrigin], MutUntrackedOrigin]()
     # Release the dictionary CArrowArray (if
     # non-NULL).  Recursive — `dictionary` itself owns a buffers array.
     if _non_null(a.dictionary):
         _release_array(a.dictionary)
-        a.dictionary.free()
+        a.dictionary.unsafe_free()
         a.dictionary = _null_ptr[CArrowArray, MutUntrackedOrigin]()
     # Buffers array (the void* slots, not the bytes they point at).
     if _non_null(a.buffers):
-        a.buffers.free()
+        a.buffers.unsafe_free()
         a.buffers = _null_ptr[Pointer[NoneType, MutUntrackedOrigin], MutUntrackedOrigin]()
     a.n_children = 0
     a.n_buffers = 0
@@ -666,7 +666,7 @@ def _release_array(arr_ptr: _ArrayPtr) -> None:
     if _non_null(a.private_data):
         var st = a.private_data.unsafe_bitcast[_CArrayState]()
         st.unsafe_deinit_pointee()
-        st.free()
+        st.unsafe_free()
         a.private_data = _null_ptr[NoneType, MutUntrackedOrigin]()
     # "Released structure": the spec REQUIRES the callback to null its own
     # `release` member. Arrow's C helpers abort() if it does not.
@@ -683,13 +683,13 @@ def _release_schema(sch_ptr: _SchemaPtr) -> None:
     if _is_null(s.release):
         return
     if _non_null(s.format):
-        s.format.free()
+        s.format.unsafe_free()
         s.format = _null_ptr[Int8, MutUntrackedOrigin]()
     if _non_null(s.name):
-        s.name.free()
+        s.name.unsafe_free()
         s.name = _null_ptr[Int8, MutUntrackedOrigin]()
     if _non_null(s.metadata):
-        s.metadata.free()
+        s.metadata.unsafe_free()
         s.metadata = _null_ptr[Int8, MutUntrackedOrigin]()
     if s.n_children > 0 and _non_null(s.children):
         var child_arr = s.children.unsafe_bitcast[_SchemaPtr]()
@@ -697,14 +697,14 @@ def _release_schema(sch_ptr: _SchemaPtr) -> None:
             var c = (child_arr + i)[]
             if _non_null(c):
                 _release_schema(c)
-                c.free()
-        s.children.free()
+                c.unsafe_free()
+        s.children.unsafe_free()
         s.children = _null_ptr[Pointer[CArrowSchema, MutUntrackedOrigin], MutUntrackedOrigin]()
     # Release the dictionary value-type schema
     # (if non-NULL).  Recursive.
     if _non_null(s.dictionary):
         _release_schema(s.dictionary)
-        s.dictionary.free()
+        s.dictionary.unsafe_free()
         s.dictionary = _null_ptr[CArrowSchema, MutUntrackedOrigin]()
     s.n_children = 0
     # "Released structure": the spec REQUIRES the callback to null its own
@@ -794,7 +794,7 @@ def _release_stream(
     if _non_null(st.private_data):
         var sp = st.private_data.unsafe_bitcast[_CStreamState]()
         sp.unsafe_deinit_pointee()
-        sp.free()
+        sp.unsafe_free()
         st.private_data = _null_ptr[NoneType, MutUntrackedOrigin]()
     st.get_schema = _stub_get_schema
     st.get_next = _stub_get_next
@@ -1682,8 +1682,8 @@ def _build_record_batch_array(ref batch: RecordBatch, schema: Schema) raises -> 
             var c = (child_arr + j)[]
             if _non_null(c):
                 _release_array(c)
-                c.free()
-        child_arr.free()
+                c.unsafe_free()
+        child_arr.unsafe_free()
         raise e^
     # A zero-column batch leaves `children` NULL: `_alloc_array_ptr_array(0)`
     # returns NULL, so there is nothing to attach and nothing to free.
@@ -3053,7 +3053,7 @@ def _drain_stream(
     if rc != 0:
         var msg = _stream_error_text(stream)
         consumer_release_c_schema(sch_box)
-        sch_box.free()
+        sch_box.unsafe_free()
         consumer_release_c_stream(stream)
         raise Error("from_arrow_c_stream: get_schema failed (rc=" + String(Int(rc)) + "): " + msg)
     var info: _ImportedSchemaInfo
@@ -3062,7 +3062,7 @@ def _drain_stream(
         schema = _build_schema_from_info(info)
     except e:
         consumer_release_c_schema(sch_box)
-        sch_box.free()
+        sch_box.unsafe_free()
         consumer_release_c_stream(stream)
         raise e^
     # Keep `sch_box` LIVE through the
@@ -3080,14 +3080,14 @@ def _drain_stream(
         if rc2 != 0:
             var msg = _stream_error_text(stream)
             consumer_release_c_array(arr_box)
-            arr_box.free()
+            arr_box.unsafe_free()
             consumer_release_c_schema(sch_box)
-            sch_box.free()
+            sch_box.unsafe_free()
             consumer_release_c_stream(stream)
             raise Error("from_arrow_c_stream: get_next failed (rc=" + String(Int(rc2)) + "): " + msg)
         if arr_box[].is_released():
             # End of stream.
-            arr_box.free()
+            arr_box.unsafe_free()
             break
         # Build a fresh Schema for this batch (Schema is Movable, copy per
         # batch so RecordBatch can own it).
@@ -3097,20 +3097,20 @@ def _drain_stream(
             batch = _import_record_batch(arr_box, info, batch_schema^, sch_box)
         except e:
             consumer_release_c_array(arr_box)
-            arr_box.free()
+            arr_box.unsafe_free()
             consumer_release_c_schema(sch_box)
-            sch_box.free()
+            sch_box.unsafe_free()
             consumer_release_c_stream(stream)
             raise e^
         out.append(batch^)
         # Release the consumed array struct (consumer obligation) then free
         # the box.
         consumer_release_c_array(arr_box)
-        arr_box.free()
+        arr_box.unsafe_free()
 
     # --- release the schema + stream ---
     consumer_release_c_schema(sch_box)
-    sch_box.free()
+    sch_box.unsafe_free()
     consumer_release_c_stream(stream)
     return out^
 
@@ -3230,7 +3230,7 @@ def drain_c_abi_record_batch_stream(
     if rc != 0:
         var msg = _c_abi_error_text(self_ptr, get_last_error)
         consumer_release_c_schema(sch_box)
-        sch_box.free()
+        sch_box.unsafe_free()
         release(self_ptr)
         raise Error(
             "c_abi_scan_stream: get_schema failed (rc="
@@ -3243,7 +3243,7 @@ def drain_c_abi_record_batch_stream(
         info = _read_root_schema(sch_box)
     except e:
         consumer_release_c_schema(sch_box)
-        sch_box.free()
+        sch_box.unsafe_free()
         release(self_ptr)
         raise e^
 
@@ -3258,9 +3258,9 @@ def drain_c_abi_record_batch_stream(
         if rc2 != 0:
             var msg2 = _c_abi_error_text(self_ptr, get_last_error)
             consumer_release_c_array(arr_box)
-            arr_box.free()
+            arr_box.unsafe_free()
             consumer_release_c_schema(sch_box)
-            sch_box.free()
+            sch_box.unsafe_free()
             release(self_ptr)
             raise Error(
                 "c_abi_scan_stream: get_next failed (rc="
@@ -3269,7 +3269,7 @@ def drain_c_abi_record_batch_stream(
                 + msg2
             )
         if arr_box[].is_released():
-            arr_box.free()
+            arr_box.unsafe_free()
             break
         var batch_schema = _build_schema_from_info(info)
         var batch: RecordBatch
@@ -3277,17 +3277,17 @@ def drain_c_abi_record_batch_stream(
             batch = _import_record_batch(arr_box, info, batch_schema^, sch_box)
         except e:
             consumer_release_c_array(arr_box)
-            arr_box.free()
+            arr_box.unsafe_free()
             consumer_release_c_schema(sch_box)
-            sch_box.free()
+            sch_box.unsafe_free()
             release(self_ptr)
             raise e^
         out.append(batch^)
         consumer_release_c_array(arr_box)
-        arr_box.free()
+        arr_box.unsafe_free()
 
     consumer_release_c_schema(sch_box)
-    sch_box.free()
+    sch_box.unsafe_free()
     release(self_ptr)
     return out^
 
@@ -3316,7 +3316,7 @@ def c_abi_stream_schema(
     if rc != 0:
         var msg = _c_abi_error_text(self_ptr, get_last_error)
         consumer_release_c_schema(sch_box)
-        sch_box.free()
+        sch_box.unsafe_free()
         raise Error(
             "c_abi_scan_stream: get_schema failed (rc="
             + String(Int(rc))
@@ -3328,9 +3328,9 @@ def c_abi_stream_schema(
         info = _read_root_schema(sch_box)
     except e:
         consumer_release_c_schema(sch_box)
-        sch_box.free()
+        sch_box.unsafe_free()
         raise e^
     var s = _build_schema_from_info(info)
     consumer_release_c_schema(sch_box)
-    sch_box.free()
+    sch_box.unsafe_free()
     return s^

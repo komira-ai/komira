@@ -134,7 +134,7 @@ def test_schema_release_slot_is_callable_and_nulls_itself() raises:
     # And it actually freed what it owns, rather than merely nulling a marker.
     assert_equal(Int(sp[].format), 0)
     assert_equal(Int(sp[].name), 0)
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_schema_release_slot_repeated_cycles() raises:
@@ -148,7 +148,7 @@ def test_schema_release_slot_repeated_cycles() raises:
         assert_false(sp[].is_released())
         _as_schema_release_fn(sp[].release)(sp)
         assert_true(sp[].is_released())
-    sp.free()
+    sp.unsafe_free()
 
 
 # =============================================================================
@@ -175,7 +175,7 @@ def test_array_release_slot_is_callable_and_nulls_itself() raises:
     assert_true(ap[].is_released())
     assert_equal(Int(ap[].release), 0)
     assert_equal(Int(ap[].buffers), 0)
-    ap.free()
+    ap.unsafe_free()
 
 
 def test_array_release_slot_repeated_cycles() raises:
@@ -190,7 +190,7 @@ def test_array_release_slot_repeated_cycles() raises:
         assert_false(ap[].is_released())
         _as_array_release_fn(ap[].release)(ap)
         assert_true(ap[].is_released())
-    ap.free()
+    ap.unsafe_free()
 
 
 # =============================================================================
@@ -242,7 +242,7 @@ def test_stream_release_slot_is_callable_and_nulls_itself() raises:
     # The producer-private `_CStreamState` (which owns the batches' heap) is
     # freed and the slot nulled — otherwise the batches leak.
     assert_equal(Int(stp[].private_data), 0)
-    stp.free()
+    stp.unsafe_free()
 
 
 # =============================================================================
@@ -284,12 +284,12 @@ def test_stream_chunk_array_release_slot_recurses_into_children() raises:
     assert_true(ap[].is_released())
     assert_equal(Int(ap[].n_children), 0)
     assert_equal(Int(ap[].children), 0)
-    ap.free()
+    ap.unsafe_free()
 
     # Then release the stream itself, through its own slot.
     _as_stream_release_fn(stp[].release)(stp)
     assert_true(stp[].is_released())
-    stp.free()
+    stp.unsafe_free()
 
 
 # =============================================================================
@@ -336,10 +336,10 @@ def test_release_slot_is_a_constant_address_not_a_fresh_allocation() raises:
     _as_schema_release_fn(s2[].release)(s2)
     _as_array_release_fn(p1[].release)(p1)
     _as_array_release_fn(p2[].release)(p2)
-    s1.free()
-    s2.free()
-    p1.free()
-    p2.free()
+    s1.unsafe_free()
+    s2.unsafe_free()
+    p1.unsafe_free()
+    p2.unsafe_free()
 
 
 def main() raises:

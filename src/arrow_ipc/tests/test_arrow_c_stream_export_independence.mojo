@@ -349,14 +349,14 @@ def test_every_buffer_survives_stream_release() raises:
 
     release_c_stream(sp)
     assert_true(sp[].is_released(), "stream released")
-    sp.free()
+    sp.unsafe_free()
 
     # THE ASSERTION THAT MATTERS. Same reads, stream gone.
     _assert_wide_chunk(cp[])
 
     release_c_array(cp)
     assert_true(cp[].is_released(), "chunk released")
-    cp.free()
+    cp.unsafe_free()
 
 
 def test_dictionary_value_table_survives_stream_release() raises:
@@ -371,7 +371,7 @@ def test_dictionary_value_table_survives_stream_release() raises:
 
     release_c_stream(sp)
     assert_true(sp[].is_released(), "stream released")
-    sp.free()
+    sp.unsafe_free()
 
     var c = _child(cp[], 0)
     # Parent: i32 dictionary codes.
@@ -393,7 +393,7 @@ def test_dictionary_value_table_survives_stream_release() raises:
     assert_equal(_utf8_at(doff, ddat, 2), String("SHIP"), "dict[2]")
 
     release_c_array(cp)
-    cp.free()
+    cp.unsafe_free()
 
 
 def test_nested_struct_children_survive_stream_release() raises:
@@ -408,7 +408,7 @@ def test_nested_struct_children_survive_stream_release() raises:
 
     release_c_stream(sp)
     assert_true(sp[].is_released(), "stream released")
-    sp.free()
+    sp.unsafe_free()
 
     var st = _child(cp[], 0)
     assert_equal(Int(st[].n_children), 2, "struct has 2 children")
@@ -425,7 +425,7 @@ def test_nested_struct_children_survive_stream_release() raises:
     assert_equal(_utf8_at(boff, bdat, 2), String("six"), "st.b[2]")
 
     release_c_array(cp)
-    cp.free()
+    cp.unsafe_free()
 
 
 def test_sibling_chunks_are_independent() raises:
@@ -450,14 +450,14 @@ def test_sibling_chunks_are_independent() raises:
     assert_equal(Int(c1[].length), _N, "chunk 1 rows")
 
     release_c_array(c0)
-    c0.free()
+    c0.unsafe_free()
     release_c_stream(sp)
-    sp.free()
+    sp.unsafe_free()
 
     _assert_wide_chunk(c1[])
 
     release_c_array(c1)
-    c1.free()
+    c1.unsafe_free()
 
 
 def test_release_chunk_before_stream_is_safe_and_idempotent() raises:
@@ -475,17 +475,17 @@ def test_release_chunk_before_stream_is_safe_and_idempotent() raises:
     assert_true(cp[].is_released(), "chunk released first")
     release_c_array(cp)  # idempotent
     assert_true(cp[].is_released(), "chunk still released")
-    cp.free()
+    cp.unsafe_free()
 
     # The stream is still usable: EOF on the next pull, then a clean release.
     var cp2 = _pull(sp)
     assert_true(cp2[].is_released(), "second pull is end-of-stream")
-    cp2.free()
+    cp2.unsafe_free()
     release_c_stream(sp)
     assert_true(sp[].is_released(), "stream released after its chunk")
     release_c_stream(sp)  # idempotent
     assert_true(sp[].is_released(), "stream still released")
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_export_import_cycles_do_not_leak() raises:
@@ -500,10 +500,10 @@ def test_export_import_cycles_do_not_leak() raises:
         var sp = _export(_wide_batch(), _wide_schema())
         var cp = _pull(sp)
         release_c_stream(sp)
-        sp.free()
+        sp.unsafe_free()
         _assert_wide_chunk(cp[])
         release_c_array(cp)
-        cp.free()
+        cp.unsafe_free()
 
 
 def main() raises:

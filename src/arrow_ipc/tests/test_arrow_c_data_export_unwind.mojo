@@ -194,7 +194,7 @@ def _get_schema_rc(sp: Pointer[CArrowArrayStream, MutUntrackedOrigin]) -> Int:
     sb.unsafe_write(CArrowSchema())
     var rc = Int(sp[].get_schema(sp.unsafe_bitcast[NoneType](), sb))
     release_c_schema(sb)
-    sb.free()
+    sb.unsafe_free()
     return rc
 
 
@@ -206,7 +206,7 @@ def test_a_refused_root_schema_frees_the_columns_before_it() raises:
         _ = _get_schema_rc(sp)
     var g = _resident_bytes() - before
     release_c_stream(sp)
-    sp.free()
+    sp.unsafe_free()
     assert_true(g < _BOUND_BYTES, "root schema builder grew by " + String(g))
 
 

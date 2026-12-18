@@ -1078,7 +1078,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
             )
             slab._len_t = size
         if capacity > 0:
-            data.free()
+            data.unsafe_free()
         return slab^
 
     @staticmethod

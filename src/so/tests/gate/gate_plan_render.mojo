@@ -111,8 +111,8 @@ def _last_error(lib: OwnedDLHandle, ctx: Int) raises -> List[UInt8]:
     var text = List[UInt8]()
     for i in range(Int(out_len[0])):
         text.append(buf[i])
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return text^
 
 comptime SCAN_PLAN_HEX = "080412a903124c0a200a0161100518052000280030003a00400450005a04756e6974620563656e74730a130a0162100518052001280030003a00400450000a130a0173100d18002001280030003a004004500022d8020af90112f60108c0c2d2f703120a6b6f6d6972612e6f72631a066f7264657273221b0a0a6861735f666f6f74657210051a00200129000000000000000022250a047061746810011a102f646174612f6f72646572732e6f72632000290000000000000000221d0a0c7374726970655f636f756e7410021a0020072900000000000000002a4c0a200a0161100518052000280030003a00400450005a04756e6974620563656e74730a130a0162100518052001280030003a00400450000a130a0173100d18002001280030003a004004500030effdb6f50d38cef5b7f70f420a0803103f180120012801500258d285d8cc04600180010068007008780010011a4c0a200a0161100518052000280030003a00400450005a04756e6974620563656e74730a130a0162100518052001280030003a00400450000a130a0173100d18002001280030003a0040045000200030004000480050015800"
@@ -168,8 +168,8 @@ def _check_protocol(
 
     # A call that succeeded leaves no error behind from an earlier refusal.
     _expect(len(_last_error(lib, ctx)) == 0, "a good call left an error")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return first^
 
 
@@ -209,8 +209,8 @@ def _check_refusals(
     _expect(rc == -3, "a bad input returned " + String(rc) + ", want -3")
     _expect(len(_last_error(lib, ctx)) > 0, "a bad input stored no error")
     _expect(out_len[0] == 77, "a refused call set the length")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
 
 
 comptime MAX_INPUT = 64 * 1024 * 1024
@@ -236,9 +236,9 @@ def _check_cap(lib: OwnedDLHandle, ctx: Int, plan: Int) raises:
         big[i] = UInt8(0xFF)
     var rc = _call(lib, ctx, Int(big), UInt64(MAX_INPUT), Int(buf), UInt64(CAP), Int(out_len))
     _expect(rc == -3, "an exactly-64-MiB garbage plan returned " + String(rc) + ", want -3")
-    big.free()
-    buf.free()
-    out_len.free()
+    big.unsafe_free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
 
 
 def main() raises:
@@ -260,6 +260,6 @@ def main() raises:
     _expect(_contains(text, String('Scan(path="orders"')), "the text does not start with the scan")
     _expect(text[0] == UInt8(ord("S")), "the text does not start with the scan")
     lib.call["komira_ctx_free", NoneType](ctx)
-    plan_p.free()
-    garbage_p.free()
+    plan_p.unsafe_free()
+    garbage_p.unsafe_free()
     print("ok")

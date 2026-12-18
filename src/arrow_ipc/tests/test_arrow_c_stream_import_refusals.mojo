@@ -680,13 +680,13 @@ def test_export_format_of_a_type_outside_the_subset() raises:
     assert_equal(_c_str_to_mojo(fc.format), String("n"))
     var fcp = _hs(fc^)
     release_c_schema(fcp)
-    fcp.free()
+    fcp.unsafe_free()
     var s = _build_column_schema_from_field(Field("z", ArrowType.NULL, True))
     assert_equal(_c_str_to_mojo(s.format), String("n"))
     var sp = _hs(s^)
     release_c_schema(sp)
     assert_true(sp[].is_released())
-    sp.free()
+    sp.unsafe_free()
 
 
 def _dec_array(width: Int) -> CArrowArray:

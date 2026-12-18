@@ -362,7 +362,7 @@ def test_release_callback_null_out() raises:
     assert_true(
         stream_ptr[].is_released(), "still released after second release call"
     )
-    stream_ptr.free()
+    stream_ptr.unsafe_free()
 
 
 def test_eof_protocol() raises:

@@ -121,8 +121,8 @@ def _last_error(lib: OwnedDLHandle, ctx: Int) raises -> List[UInt8]:
     var text = List[UInt8]()
     for i in range(Int(out_len[0])):
         text.append(buf[i])
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return text^
 
 comptime PARQUET_HEX = "504152311504193c35001806736368656d6115040015042502180369363400150c250218017325004c1c0000001600191c192c26001c150419150619180369363415021600160016002600490c000026001c150c1915061918017315021600160016002600490c0000160016002600160000191c180c4152524f573a736368656d6118ec012f2f2f2f2f36674141414151414141414141414b41417741426741464141674143674141414141424241414d41414141434141494141414142414149414141414241414141414941414142414141414142414141414e6a2f2f2f3841414145464541414141426741414141454141414141414141414145414141427a41414141424141454141514141414151414251414341414741416341444141414142414145414141414141414151495141414141484141414141514141414141414141414177414141476b324e414149414177414341414841416741414141414141414251414141414141414141413d001820706172717565742d6370702d6172726f772076657273696f6e2032342e302e30192c1c00001c0000009901000050415231"
@@ -178,8 +178,8 @@ def _source(lib: OwnedDLHandle, ctx: Int, path: Int, hive: Int32) raises -> List
         _expect(buf[i] == first[i], "byte " + String(i) + " differs on the second call")
 
     _expect(len(_last_error(lib, ctx)) == 0, "a good call left an error")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return first^
 
 
@@ -196,7 +196,7 @@ def _expect_refused(
     _expect(out_len[0] == 77, "a refused call set the length")
     var error = _last_error(lib, ctx)
     _expect(_contains(error, want), "the last error does not hold `" + want + "`: " + String(from_utf8=Span(error)))
-    out_len.free()
+    out_len.unsafe_free()
 
 
 def main() raises:
@@ -231,8 +231,8 @@ def main() raises:
     rc = _call(lib, ctx, glob_c, HIVE_OFF, Int(buf), UInt64(CAP), 0)
     _expect(rc == -2, "NULL out_len returned " + String(rc) + ", want -2")
     _expect(out_len[0] == 77, "a refused call set the length")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
 
     var no_match = "PARQUET_GLOB_NO_MATCH: no file matches '" + none_pattern + "'"
     _expect_refused(lib, ctx, none_c, HIVE_OFF, no_match)

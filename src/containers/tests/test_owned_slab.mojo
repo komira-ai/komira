@@ -208,7 +208,7 @@ def test_destructor_runs_on_all_live_elements() raises:
     # TrackedValues had __del__ run.
     assert_equal(counter[], 3)
     counter.unsafe_deinit_pointee()
-    counter.free()
+    counter.unsafe_free()
 
 
 def _build_grow_five(counter: Pointer[Int, MutUntrackedOrigin]) raises:
@@ -233,7 +233,7 @@ def test_destructor_runs_after_grow() raises:
     # All 5 live elements destroyed on slab drop.
     assert_equal(counter[], 5)
     counter.unsafe_deinit_pointee()
-    counter.free()
+    counter.unsafe_free()
 
 
 def _build_set_replace(counter: Pointer[Int, MutUntrackedOrigin]) raises:
@@ -254,7 +254,7 @@ def test_set_destroys_replaced_slot() raises:
     # Slab drop runs destructors for the 2 remaining live slots (net: 1 + 2 = 3).
     assert_equal(counter[], 3)
     counter.unsafe_deinit_pointee()
-    counter.free()
+    counter.unsafe_free()
 
 
 # =============================================================================
@@ -292,7 +292,7 @@ def test_move_populated_slab() raises:
     # If the moved-from `src` had also run destructors, this would be > 3.
     assert_equal(counter[], 3)
     counter.unsafe_deinit_pointee()
-    counter.free()
+    counter.unsafe_free()
 
 
 # =============================================================================

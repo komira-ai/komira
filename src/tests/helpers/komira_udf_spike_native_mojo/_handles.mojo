@@ -114,7 +114,7 @@ def _unbox[T: Movable & Deinitable](host: Void, p: Void):
     # SAFETY: `p` came from _box[T] and is freed once, by its close entry.
     var q = p.unsafe_bitcast[T]()
     q.unsafe_deinit_pointee()
-    q.free()
+    q.unsafe_free()
     _release(host, size_of[T]())
 
 

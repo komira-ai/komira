@@ -195,7 +195,7 @@ def build_structural_index(bytes: Span[UInt8, _]) raises -> StructuralIndex:
     # Hot SIMD loop: 16-byte chunks. Inlined emit avoids
     # the List.append cost (~6.5M list ops on 10MB; 2× slowdown vs raw).
     while i + 16 <= n:
-        var chunk = (base_ptr + i).load[width=16](0)
+        var chunk = (base_ptr + i).unsafe_load[width=16](0)
         var result = scan_chunk(chunk, in_string, escape_carry)
         var structural_bits = result[0]
         var in_string_bits = result[1]

@@ -335,7 +335,7 @@ def _zlib_deflate_ffi[
         _Z_DEFAULT_STRATEGY, version, Int32(_Z_STREAM_BYTES),
     )
     if Int(init_rc) != Int(_Z_OK):
-        strm.free()
+        strm.unsafe_free()
         raise Error(
             "libz deflateInit2_ failed (rc=" + String(Int(init_rc))
             + ", level=" + String(Int(level))
@@ -363,7 +363,7 @@ def _zlib_deflate_ffi[
             break
     if Int(rc) != Int(_Z_STREAM_END):
         _ = handle_ptr[].call["deflateEnd", Int32](strm)
-        strm.free()
+        strm.unsafe_free()
         raise Error(
             "libz deflate(Z_FINISH) failed (rc=" + String(Int(rc))
             + ", input_len=" + String(src_size)
@@ -372,7 +372,7 @@ def _zlib_deflate_ffi[
 
     var written = _z_stream_total_out(strm)
     var _end_rc = handle_ptr[].call["deflateEnd", Int32](strm)
-    strm.free()
+    strm.unsafe_free()
     return written
 
 
@@ -408,7 +408,7 @@ def _zlib_compress_bound_ffi(src_size: Int, window_bits: Int32) raises -> Int:
         _Z_DEFAULT_STRATEGY, version, Int32(_Z_STREAM_BYTES),
     )
     if Int(init_rc) != Int(_Z_OK):
-        strm.free()
+        strm.unsafe_free()
         raise Error(
             "libz deflateInit2_ (for bound) failed (rc="
             + String(Int(init_rc)) + ")"
@@ -418,7 +418,7 @@ def _zlib_compress_bound_ffi(src_size: Int, window_bits: Int32) raises -> Int:
         strm, Int64(src_size)
     )
     var _end_rc = handle_ptr[].call["deflateEnd", Int32](strm)
-    strm.free()
+    strm.unsafe_free()
     return Int(bound)
 
 
@@ -498,7 +498,7 @@ def _zlib_inflate_once[
         strm, window_bits, version, Int32(_Z_STREAM_BYTES),
     )
     if Int(init_rc) != Int(_Z_OK):
-        strm.free()
+        strm.unsafe_free()
         raise Error(
             "libz inflateInit2_ failed (rc=" + String(Int(init_rc))
             + ", window_bits=" + String(Int(window_bits)) + ")"
@@ -510,7 +510,7 @@ def _zlib_inflate_once[
     var unread = _z_stream_avail_in(strm)
     var unwritten = _z_stream_avail_out(strm)
     var _end_rc = handle_ptr[].call["inflateEnd", Int32](strm)
-    strm.free()
+    strm.unsafe_free()
     return ZlibInflateOutcome(rc, written, unread, unwritten)
 
 
@@ -570,8 +570,8 @@ def _zlib_skip_stream_ffi[
         strm, window_bits, version, Int32(_Z_STREAM_BYTES),
     )
     if Int(init_rc) != Int(_Z_OK):
-        strm.free()
-        scratch.free()
+        strm.unsafe_free()
+        scratch.unsafe_free()
         raise Error(
             "libz inflateInit2_ failed in skip (rc=" + String(Int(init_rc))
             + ", window_bits=" + String(Int(window_bits)) + ")"
@@ -589,8 +589,8 @@ def _zlib_skip_stream_ffi[
         if Int(rc) != Int(_Z_OK) and Int(rc) != Int(_Z_BUF_ERROR):
             var consumed_err = _z_stream_total_in(strm)
             _ = handle_ptr[].call["inflateEnd", Int32](strm)
-            strm.free()
-            scratch.free()
+            strm.unsafe_free()
+            scratch.unsafe_free()
             raise Error(
                 "libz inflate failed in skip (rc=" + String(Int(rc))
                 + ", input_len=" + String(src_size)
@@ -602,8 +602,8 @@ def _zlib_skip_stream_ffi[
         # and is handled by re-pointing the scratch at the top of the loop.)
         if _z_stream_avail_in(strm) == 0:
             _ = handle_ptr[].call["inflateEnd", Int32](strm)
-            strm.free()
-            scratch.free()
+            strm.unsafe_free()
+            scratch.unsafe_free()
             raise Error(
                 "libz inflate: truncated deflate stream in skip (input_len="
                 + String(src_size) + ")"
@@ -611,8 +611,8 @@ def _zlib_skip_stream_ffi[
         guard += 1
         if guard > _SKIP_MAX_ROUNDS:
             _ = handle_ptr[].call["inflateEnd", Int32](strm)
-            strm.free()
-            scratch.free()
+            strm.unsafe_free()
+            scratch.unsafe_free()
             raise Error(
                 "libz inflate: skip exceeded " + String(_SKIP_MAX_ROUNDS)
                 + " rounds (" + String(_SKIP_MAX_ROUNDS * _SKIP_SCRATCH_BYTES)
@@ -621,8 +621,8 @@ def _zlib_skip_stream_ffi[
 
     var consumed = _z_stream_total_in(strm)
     _ = handle_ptr[].call["inflateEnd", Int32](strm)
-    strm.free()
-    scratch.free()
+    strm.unsafe_free()
+    scratch.unsafe_free()
     return consumed
 
 

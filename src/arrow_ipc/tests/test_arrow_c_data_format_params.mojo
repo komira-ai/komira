@@ -239,7 +239,7 @@ def _round_trip(var col: Column[HeapRegion], rows: Int) raises -> Slab[RecordBat
     sp.unsafe_write(CArrowArrayStream())
     build_record_batch_stream(bs^, schema^, sp)
     var out = drain_record_batch_stream(sp)
-    sp.free()
+    sp.unsafe_free()
     return out^
 
 

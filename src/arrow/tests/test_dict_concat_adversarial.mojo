@@ -188,7 +188,7 @@ def _run_position_case(dict_pos: Int) raises:
         (staging + k).unsafe_write(Optional[RecordBatch](batch^))
 
     var out = _concat_variable_width_batches(staging, N_B)
-    staging.free()
+    staging.unsafe_free()
 
     var expect = _expected_all()
     assert_equal(out.num_rows(), len(expect), "row count")
@@ -267,7 +267,7 @@ def test_two_dictionary_columns_merge_independently() raises:
         (staging + k).unsafe_write(Optional[RecordBatch](batch^))
 
     var out = _concat_variable_width_batches(staging, N_B)
-    staging.free()
+    staging.unsafe_free()
 
     var expect = _expected_all()
     var g1 = _resolve_dict(out.column_at(0))
@@ -314,7 +314,7 @@ def test_bool_column_triggers_slow_path_and_stays_correct() raises:
         (staging + k).unsafe_write(Optional[RecordBatch](batch^))
 
     var out = _concat_variable_width_batches(staging, N_B)
-    staging.free()
+    staging.unsafe_free()
 
     var expect = _expected_all()
     var ba = out.column_at(0).as_boolean()
@@ -345,7 +345,7 @@ def test_bool_and_dictionary_in_one_batch() raises:
         (staging + k).unsafe_write(Optional[RecordBatch](batch^))
 
     var out = _concat_variable_width_batches(staging, N_B)
-    staging.free()
+    staging.unsafe_free()
 
     var expect = _expected_all()
     var ba = out.column_at(0).as_boolean()
@@ -397,8 +397,8 @@ def test_overlapping_dicts_match_plain_string_path() raises:
 
     var dout = _concat_variable_width_batches(dict_staging, N_B)
     var pout = _concat_variable_width_batches(plain_staging, N_B)
-    dict_staging.free()
-    plain_staging.free()
+    dict_staging.unsafe_free()
+    plain_staging.unsafe_free()
 
     var gd = _resolve_dict(dout.column_at(0))
     var gp = _resolve_str(pout.column_at(0))

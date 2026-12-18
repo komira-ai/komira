@@ -97,7 +97,7 @@ def test_multi_way_string_concat() raises:
     (staging + 3).unsafe_write(Optional[RecordBatch](b3^))
 
     var out = _concat_variable_width_batches(staging, 4)
-    staging.free()
+    staging.unsafe_free()
 
     assert_equal(out.num_rows(), 1000, "concat of 4x250 -> 1000 rows")
     assert_equal(out.num_columns(), 1, "one column")
@@ -129,7 +129,7 @@ def test_multi_way_mixed_string_f64() raises:
     (staging + 2).unsafe_write(Optional[RecordBatch](b2^))
 
     var out = _concat_variable_width_batches(staging, 3)
-    staging.free()
+    staging.unsafe_free()
 
     assert_equal(out.num_rows(), 300, "concat of 3x100 -> 300")
     assert_equal(out.num_columns(), 2, "two columns")
@@ -173,7 +173,7 @@ def test_multi_way_skips_none_slots() raises:
     (staging + 2).unsafe_write(Optional[RecordBatch](b2^))
 
     var out = _concat_variable_width_batches(staging, 3)
-    staging.free()
+    staging.unsafe_free()
 
     assert_equal(out.num_rows(), 100, "50 + 0 + 50 = 100 rows")
     var expected = _make_strings(0, 100)
@@ -190,7 +190,7 @@ def test_multi_way_all_empty() raises:
     (staging + 0).unsafe_write(Optional[RecordBatch](None))
     (staging + 1).unsafe_write(Optional[RecordBatch](None))
     var out = _concat_variable_width_batches(staging, 2)
-    staging.free()
+    staging.unsafe_free()
     assert_equal(out.num_rows(), 0, "empty -> 0 rows")
 
 
@@ -203,7 +203,7 @@ def test_multi_way_zero_columns_sum_rows() raises:
     (staging + 2).unsafe_write(Optional[RecordBatch](RecordBatch.count_only(3)))
     (staging + 3).unsafe_write(Optional[RecordBatch](RecordBatch.count_only(0)))
     var out = _concat_variable_width_batches(staging, 4)
-    staging.free()
+    staging.unsafe_free()
     assert_equal(out.num_columns(), 0, "zero columns stay zero")
     assert_equal(out.num_rows(), 5, "rows are summed")
 

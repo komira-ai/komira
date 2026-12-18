@@ -228,7 +228,7 @@ def _chmod(path: String, mode: Int) raises:
     # SAFETY: `p` pins the NUL-terminated path for the synchronous call;
     # chmod keeps no pointer.
     var rc = external_call["chmod", Int32](
-        p.as_c_string_slice().unsafe_ptr(), UInt32(mode)
+        p.as_c_string_slice().ptr(), UInt32(mode)
     )
     if rc != 0:
         raise Error("test: chmod failed for '" + path + "'")
@@ -272,7 +272,7 @@ def _mkfifo(path: String) raises:
     # SAFETY: `p` pins the NUL-terminated path for the synchronous call;
     # mkfifo keeps no pointer.
     var rc = external_call["mkfifo", Int32](
-        p.as_c_string_slice().unsafe_ptr(), UInt32(0o600)
+        p.as_c_string_slice().ptr(), UInt32(0o600)
     )
     if rc != 0:
         raise Error("test: mkfifo failed for '" + path + "'")
@@ -562,7 +562,7 @@ def test_a_made_directory_is_in_the_hooks_group_not_its_parents() raises:
     # SAFETY: `p` pins the NUL-terminated path for the synchronous call;
     # chown keeps no pointer. An owner of -1 leaves the owner as it is.
     var rc = external_call["chown", Int32](
-        p.as_c_string_slice().unsafe_ptr(), UInt32(0xFFFFFFFF), UInt32(other)
+        p.as_c_string_slice().ptr(), UInt32(0xFFFFFFFF), UInt32(other)
     )
     assert_equal(rc, Int32(0))
     _chmod(parent, 0o2755)

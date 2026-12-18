@@ -64,7 +64,7 @@ def test_export_schema_release_is_live_post_export() raises:
 
     # Cleanup so the test itself does not leak.
     release_c_schema(sp)
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_export_schema_release_nulls_format_and_name() raises:
@@ -86,7 +86,7 @@ def test_export_schema_release_nulls_format_and_name() raises:
     assert_equal(Int(sp[].release), 0)
     assert_equal(Int(sp[].format), 0)
     assert_equal(Int(sp[].name), 0)
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_export_schema_release_idempotent() raises:
@@ -101,7 +101,7 @@ def test_export_schema_release_idempotent() raises:
     # Second release: must be a no-op (no double-free).
     release_c_schema(sp)
     assert_true(sp[].is_released())
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_export_primitive_release_is_live_post_export() raises:
@@ -115,7 +115,7 @@ def test_export_primitive_release_is_live_post_export() raises:
     assert_true(Int(ap[].release) != 0)
 
     release_c_array(ap)
-    ap.free()
+    ap.unsafe_free()
 
 
 def test_export_primitive_release_frees_buffers_array() raises:
@@ -136,7 +136,7 @@ def test_export_primitive_release_frees_buffers_array() raises:
     assert_true(ap[].is_released())
     assert_equal(Int(ap[].release), 0)
     assert_equal(Int(ap[].buffers), 0)
-    ap.free()
+    ap.unsafe_free()
 
 
 def test_export_primitive_release_idempotent() raises:
@@ -151,7 +151,7 @@ def test_export_primitive_release_idempotent() raises:
     # Second release: must be a no-op (no double-free).
     release_c_array(ap)
     assert_true(ap[].is_released())
-    ap.free()
+    ap.unsafe_free()
 
 
 # =============================================================================
@@ -181,7 +181,7 @@ def test_export_schema_release_cycle_1000_iterations() raises:
         assert_false(sp[].is_released())
         release_c_schema(sp)
         assert_true(sp[].is_released())
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_export_primitive_release_cycle_1000_iterations() raises:
@@ -193,7 +193,7 @@ def test_export_primitive_release_cycle_1000_iterations() raises:
         assert_false(ap[].is_released())
         release_c_array(ap)
         assert_true(ap[].is_released())
-    ap.free()
+    ap.unsafe_free()
 
 
 def test_export_primitive_nullable_release_cycle() raises:
@@ -211,7 +211,7 @@ def test_export_primitive_nullable_release_cycle() raises:
         assert_true(Int(validity_ptr) != 0)
         release_c_array(ap)
         assert_true(ap[].is_released())
-    ap.free()
+    ap.unsafe_free()
 
 
 def main() raises:

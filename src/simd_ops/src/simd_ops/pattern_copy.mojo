@@ -109,7 +109,7 @@ def _store_u8x16_unaligned[o: Origin[mut=True]](
     """Unaligned 16-byte store. SAFETY: caller guarantees 16 bytes of
     valid writable memory at `dst`.
     """
-    dst.store[width=16](0, v)
+    dst.unsafe_store[width=16](0, v)
 
 
 @always_inline
@@ -119,7 +119,7 @@ def _load_u8x16_unaligned[o: Origin[mut=True]](
     """Unaligned 16-byte load (mutable-origin source). SAFETY: caller
     guarantees 16 bytes of valid readable memory at `src`.
     """
-    return src.load[width=16](0)
+    return src.unsafe_load[width=16](0)
 
 
 @always_inline
@@ -134,8 +134,8 @@ def _scalar_pattern_copy[o: Origin[mut=True]](
     length >= 0).
     """
     for k in range(length):
-        out_buf.store[width=1](
-            out_pos + k, out_buf.load[width=1](out_pos - offset + k)
+        out_buf.unsafe_store[width=1](
+            out_pos + k, out_buf.unsafe_load[width=1](out_pos - offset + k)
         )
 
 

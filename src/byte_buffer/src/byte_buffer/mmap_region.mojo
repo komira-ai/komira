@@ -275,7 +275,7 @@ struct MmapRegion(MemoryRegion, Movable, Deinitable):
         # write path's komira_openat_creat).
         var p = path
         var fd = external_call["komira_open_ro", Int32](
-            p.as_c_string_slice().unsafe_ptr(),
+            p.as_c_string_slice().ptr(),
         )
         if Int(fd) < 0:
             raise Error(

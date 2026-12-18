@@ -140,7 +140,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
         )
         # SAFETY: offset is bounds-checked; unaligned load is sound on x86/arm.
         return (
-            (self._data + offset).unsafe_bitcast[UInt16]().load[alignment=1]()
+            (self._data + offset).unsafe_bitcast[UInt16]().unsafe_load[alignment=1]()
         )
 
     @always_inline
@@ -151,7 +151,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             "ByteView.read_u32_le_at: offset+4 > len",
         )
         return (
-            (self._data + offset).unsafe_bitcast[UInt32]().load[alignment=1]()
+            (self._data + offset).unsafe_bitcast[UInt32]().unsafe_load[alignment=1]()
         )
 
     @always_inline
@@ -162,7 +162,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             "ByteView.read_u64_le_at: offset+8 > len",
         )
         return (
-            (self._data + offset).unsafe_bitcast[UInt64]().load[alignment=1]()
+            (self._data + offset).unsafe_bitcast[UInt64]().unsafe_load[alignment=1]()
         )
 
     @always_inline
@@ -173,7 +173,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             "ByteView.read_i32_le_at: offset+4 > len",
         )
         return (
-            (self._data + offset).unsafe_bitcast[Int32]().load[alignment=1]()
+            (self._data + offset).unsafe_bitcast[Int32]().unsafe_load[alignment=1]()
         )
 
     @always_inline
@@ -184,7 +184,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             "ByteView.read_i64_le_at: offset+8 > len",
         )
         return (
-            (self._data + offset).unsafe_bitcast[Int64]().load[alignment=1]()
+            (self._data + offset).unsafe_bitcast[Int64]().unsafe_load[alignment=1]()
         )
 
     # =========================================================================
@@ -337,7 +337,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
         return (
             (self._data + byte_offset)
             .unsafe_bitcast[Scalar[T]]()
-            .load[width=width, alignment=1]()
+            .unsafe_load[width=width, alignment=1]()
         )
 
     # =========================================================================
@@ -405,7 +405,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             offset >= 0 and offset + 2 <= self._len,
             "ByteView.write_u16_le_at: offset+2 > len",
         )
-        (self._mut_data() + offset).unsafe_bitcast[UInt16]().store[alignment=1](val)
+        (self._mut_data() + offset).unsafe_bitcast[UInt16]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_u32_le_at(
@@ -416,7 +416,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             offset >= 0 and offset + 4 <= self._len,
             "ByteView.write_u32_le_at: offset+4 > len",
         )
-        (self._mut_data() + offset).unsafe_bitcast[UInt32]().store[alignment=1](val)
+        (self._mut_data() + offset).unsafe_bitcast[UInt32]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_u64_le_at(
@@ -427,7 +427,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             offset >= 0 and offset + 8 <= self._len,
             "ByteView.write_u64_le_at: offset+8 > len",
         )
-        (self._mut_data() + offset).unsafe_bitcast[UInt64]().store[alignment=1](val)
+        (self._mut_data() + offset).unsafe_bitcast[UInt64]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_i32_le_at(
@@ -438,7 +438,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             offset >= 0 and offset + 4 <= self._len,
             "ByteView.write_i32_le_at: offset+4 > len",
         )
-        (self._mut_data() + offset).unsafe_bitcast[Int32]().store[alignment=1](val)
+        (self._mut_data() + offset).unsafe_bitcast[Int32]().unsafe_store[alignment=1](val)
 
     @always_inline
     def write_i64_le_at(
@@ -449,7 +449,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             offset >= 0 and offset + 8 <= self._len,
             "ByteView.write_i64_le_at: offset+8 > len",
         )
-        (self._mut_data() + offset).unsafe_bitcast[Int64]().store[alignment=1](val)
+        (self._mut_data() + offset).unsafe_bitcast[Int64]().unsafe_store[alignment=1](val)
 
     def write_bytes_at(
         self, offset: Int, src: ByteView[_]
@@ -536,7 +536,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             byte_offset >= 0 and byte_offset + lane_bytes <= self._len,
             "ByteView.store_simd: byte_offset + width*size_of[T] > len",
         )
-        (self._mut_data() + byte_offset).unsafe_bitcast[Scalar[T]]().store[
+        (self._mut_data() + byte_offset).unsafe_bitcast[Scalar[T]]().unsafe_store[
             alignment=1
         ](val)
 

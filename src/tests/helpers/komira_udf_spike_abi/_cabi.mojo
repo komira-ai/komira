@@ -328,7 +328,7 @@ def free_zeroed(p: Void):
 
     # SAFETY: `p` came from `zeroed` (an Int64 allocation) and is freed once.
     """
-    p.unsafe_bitcast[Int64]().free()
+    p.unsafe_bitcast[Int64]().unsafe_free()
 
 
 def read_cstr(p: Void, limit: Int = 1 << 20) -> String:

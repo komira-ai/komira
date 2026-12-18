@@ -42,12 +42,12 @@ def _simd_sum[dtype: DType](ptr: Pointer[Scalar[dtype], _], n: Int) -> Scalar[dt
     var simd_end = (n // width) * width
     var i = 0
     while i < simd_end:
-        simd_acc += ptr.load[width=width](i)
+        simd_acc += ptr.unsafe_load[width=width](i)
         i += width
     var acc = simd_acc.reduce_add()
     # Scalar tail
     while i < n:
-        acc += ptr.load[width=1](i)
+        acc += ptr.unsafe_load[width=1](i)
         i += 1
     return acc
 
@@ -59,7 +59,7 @@ def _simd_min[dtype: DType](ptr: Pointer[Scalar[dtype], _], n: Int) -> Scalar[dt
     Undefined behavior if n == 0.
     """
     comptime width = simd_width_of[dtype]()
-    var first_val = ptr.load[width=1](0)
+    var first_val = ptr.unsafe_load[width=1](0)
     if n == 1:
         return first_val
 
@@ -67,15 +67,15 @@ def _simd_min[dtype: DType](ptr: Pointer[Scalar[dtype], _], n: Int) -> Scalar[dt
     var simd_end = (n // width) * width
     var i = 0
     if simd_end > 0:
-        simd_acc = ptr.load[width=width](0)
+        simd_acc = ptr.unsafe_load[width=width](0)
         i = width
         while i < simd_end:
-            var chunk = ptr.load[width=width](i)
+            var chunk = ptr.unsafe_load[width=width](i)
             simd_acc = (simd_acc.lt(chunk)).select(simd_acc, chunk)
             i += width
     var result = simd_acc.reduce_min()
     while i < n:
-        var v = ptr.load[width=1](i)
+        var v = ptr.unsafe_load[width=1](i)
         if v < result:
             result = v
         i += 1
@@ -89,7 +89,7 @@ def _simd_max[dtype: DType](ptr: Pointer[Scalar[dtype], _], n: Int) -> Scalar[dt
     Undefined behavior if n == 0.
     """
     comptime width = simd_width_of[dtype]()
-    var first_val = ptr.load[width=1](0)
+    var first_val = ptr.unsafe_load[width=1](0)
     if n == 1:
         return first_val
 
@@ -97,15 +97,15 @@ def _simd_max[dtype: DType](ptr: Pointer[Scalar[dtype], _], n: Int) -> Scalar[dt
     var simd_end = (n // width) * width
     var i = 0
     if simd_end > 0:
-        simd_acc = ptr.load[width=width](0)
+        simd_acc = ptr.unsafe_load[width=width](0)
         i = width
         while i < simd_end:
-            var chunk = ptr.load[width=width](i)
+            var chunk = ptr.unsafe_load[width=width](i)
             simd_acc = (simd_acc.gt(chunk)).select(simd_acc, chunk)
             i += width
     var result = simd_acc.reduce_max()
     while i < n:
-        var v = ptr.load[width=1](i)
+        var v = ptr.unsafe_load[width=1](i)
         if v > result:
             result = v
         i += 1
@@ -139,7 +139,7 @@ def _simd_min_max[dtype: DType](ptr: Pointer[Scalar[dtype], _], n: Int) -> Tuple
     Returns (min, max) tuple. Undefined behavior if n == 0.
     SAFETY: Caller must ensure ptr points to at least n valid elements.
     """
-    var first_val = ptr.load[width=1](0)
+    var first_val = ptr.unsafe_load[width=1](0)
     if n == 1:
         return (first_val, first_val)
 
@@ -150,12 +150,12 @@ def _simd_min_max[dtype: DType](ptr: Pointer[Scalar[dtype], _], n: Int) -> Tuple
     var max_val = first_val
 
     if simd_end > 0:
-        var first_chunk = ptr.load[width=width](0)
+        var first_chunk = ptr.unsafe_load[width=width](0)
         var min_acc = first_chunk
         var max_acc = first_chunk
         i = width
         while i < simd_end:
-            var chunk = ptr.load[width=width](i)
+            var chunk = ptr.unsafe_load[width=width](i)
             # Branchless min/max via select — this is the pattern shown to
             # survive Mojo's codegen into NEON smin/umin (or PMIN on x86).
             min_acc = (min_acc.lt(chunk)).select(min_acc, chunk)
@@ -166,7 +166,7 @@ def _simd_min_max[dtype: DType](ptr: Pointer[Scalar[dtype], _], n: Int) -> Tuple
 
     # Scalar tail — at most width-1 rows.
     while i < n:
-        var v = ptr.load[width=1](i)
+        var v = ptr.unsafe_load[width=1](i)
         if v < min_val:
             min_val = v
         if v > max_val:
@@ -190,12 +190,12 @@ def _simd_count_if[dtype: DType](ptr: Pointer[Scalar[dtype], _], n: Int, thresho
 
     var i = 0
     while i < simd_end:
-        var chunk = ptr.load[width=width](i)
+        var chunk = ptr.unsafe_load[width=width](i)
         var mask = chunk.gt(thresh_vec)
         count += Int(mask.cast[DType.uint8]().reduce_add())
         i += width
     while i < n:
-        if ptr.load[width=1](i) > threshold:
+        if ptr.unsafe_load[width=1](i) > threshold:
             count += 1
         i += 1
     return count
@@ -224,10 +224,10 @@ def _simd_fill[dtype: DType, o: Origin[mut=True]](
 
     var i = 0
     while i < simd_end:
-        ptr.store[width=width](i, val_vec)
+        ptr.unsafe_store[width=width](i, val_vec)
         i += width
     while i < n:
-        ptr.store[width=1](i, value)
+        ptr.unsafe_store[width=1](i, value)
         i += 1
 
 
@@ -255,13 +255,13 @@ def _simd_iota[dtype: DType, o: Origin[mut=True]](
 
     var i = 0
     while i < simd_end:
-        ptr.store[width=width](i, base)
+        ptr.unsafe_store[width=width](i, base)
         base += stride_vec
         i += width
     # Scalar tail
     var scalar_val = start + Scalar[dtype](simd_end)
     while i < n:
-        ptr.store[width=1](i, scalar_val)
+        ptr.unsafe_store[width=1](i, scalar_val)
         scalar_val += Scalar[dtype](1)
         i += 1
 
@@ -292,14 +292,14 @@ def simd_add_arrays[
 
     var i = 0
     while i < simd_end:
-        var d = dst.load[width=width](i)
-        var s = src.load[width=width](i)
-        dst.store[width=width](i, d + s)
+        var d = dst.unsafe_load[width=width](i)
+        var s = src.unsafe_load[width=width](i)
+        dst.unsafe_store[width=width](i, d + s)
         i += width
     while i < n:
-        var d = dst.load[width=1](i)
-        var s = src.load[width=1](i)
-        dst.store[width=1](i, d + s)
+        var d = dst.unsafe_load[width=1](i)
+        var s = src.unsafe_load[width=1](i)
+        dst.unsafe_store[width=1](i, d + s)
         i += 1
 
 
@@ -322,15 +322,15 @@ def simd_min_arrays[
 
     var i = 0
     while i < simd_end:
-        var d = dst.load[width=width](i)
-        var s = src.load[width=width](i)
-        dst.store[width=width](i, (d.lt(s)).select(d, s))
+        var d = dst.unsafe_load[width=width](i)
+        var s = src.unsafe_load[width=width](i)
+        dst.unsafe_store[width=width](i, (d.lt(s)).select(d, s))
         i += width
     while i < n:
-        var d = dst.load[width=1](i)
-        var s = src.load[width=1](i)
+        var d = dst.unsafe_load[width=1](i)
+        var s = src.unsafe_load[width=1](i)
         if s < d:
-            dst.store[width=1](i, s)
+            dst.unsafe_store[width=1](i, s)
         i += 1
 
 
@@ -353,13 +353,13 @@ def simd_max_arrays[
 
     var i = 0
     while i < simd_end:
-        var d = dst.load[width=width](i)
-        var s = src.load[width=width](i)
-        dst.store[width=width](i, (d.gt(s)).select(d, s))
+        var d = dst.unsafe_load[width=width](i)
+        var s = src.unsafe_load[width=width](i)
+        dst.unsafe_store[width=width](i, (d.gt(s)).select(d, s))
         i += width
     while i < n:
-        var d = dst.load[width=1](i)
-        var s = src.load[width=1](i)
+        var d = dst.unsafe_load[width=1](i)
+        var s = src.unsafe_load[width=1](i)
         if s > d:
-            dst.store[width=1](i, s)
+            dst.unsafe_store[width=1](i, s)
         i += 1
