@@ -143,6 +143,7 @@ Run by nobody:
 | [`fuse`](../src/fuse/README.md) | no | no | mojo_library | yes | build gate |
 | [`gcp_apigateway`](../src/gcp_apigateway/README.md) | no | no | mojo_library | yes | build gate |
 | [`gcp_artifactregistry`](../src/gcp_artifactregistry/README.md) | no | no | mojo_library | yes | build gate |
+| [`gcp_cloudbilling`](../src/gcp_cloudbilling/README.md) | no | no | mojo_library | yes | build gate |
 | [`gcp_cloudresourcemanager`](../src/gcp_cloudresourcemanager/README.md) | no | no | mojo_library | yes | build gate |
 | [`gcp_cloudscheduler`](../src/gcp_cloudscheduler/README.md) | no | no | mojo_library | yes | build gate |
 | [`gcp_compute`](../src/gcp_compute/README.md) | no | no | mojo_library | yes | build gate |
