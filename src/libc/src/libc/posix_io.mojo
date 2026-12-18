@@ -177,7 +177,7 @@ struct RawWriteFd(Movable):
         """
         var p = path
         var flags = _O_WRONLY | _o_creat() | _o_trunc()
-        # SAFETY: `as_c_string_slice()` returns a NUL-terminated view
+        # SAFETY: `as_c_string_span()` returns a NUL-terminated view
         # whose underlying buffer is owned by `p` (held alive across the
         # syscall by the local var). The kernel reads the path string
         # and copies what it needs; the pointer does not escape.
@@ -191,7 +191,7 @@ struct RawWriteFd(Movable):
         var fd = external_call["komira_openat_creat", Int32](
             _at_fdcwd(),
             # SAFETY: `p` owns this NUL-terminated buffer and outlives the call.
-            p.as_c_string_slice().unsafe_ptr(),
+            p.as_c_string_span().ptr(),
             flags,
             _DEFAULT_MODE,
         )
@@ -234,7 +234,7 @@ struct RawWriteFd(Movable):
         var fd = external_call["komira_openat_creat", Int32](
             _at_fdcwd(),
             # SAFETY: `p` owns this NUL-terminated buffer and outlives the call.
-            p.as_c_string_slice().unsafe_ptr(),
+            p.as_c_string_span().ptr(),
             flags,
             _DEFAULT_MODE,
         )
@@ -267,7 +267,7 @@ struct RawWriteFd(Movable):
         var fd = external_call["komira_openat_creat", Int32](
             _at_fdcwd(),
             # SAFETY: `p` owns this NUL-terminated buffer and outlives the call.
-            p.as_c_string_slice().unsafe_ptr(),
+            p.as_c_string_span().ptr(),
             flags,
             _DEFAULT_MODE,
         )
@@ -736,7 +736,7 @@ def prefetch_file_into_page_cache(path: String, max_bytes: Int):
     # SAFETY: the NUL-terminated view is owned by the local `p`, held alive
     # across the synchronous shim call.
     var rc = external_call["komira_prefetch_file", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int64(max_bytes)
+        p.as_c_string_span().ptr(), Int64(max_bytes)
     )
     _ = rc
 
@@ -757,14 +757,14 @@ def fsync_dir(dir: String) raises:
     non-zero.
     """
     var p = dir
-    # SAFETY: `as_c_string_slice()` returns a NUL-terminated view owned by
+    # SAFETY: `as_c_string_span()` returns a NUL-terminated view owned by
     # the local `p`, held alive across the synchronous openat(2). The kernel
     # copies the path; no pointer escapes. O_RDONLY (flags=0), no O_CREAT —
     # the directory must already exist; the mode arg is ignored.
     var fd = external_call["komira_openat_creat", Int32](
         _at_fdcwd(),
         # SAFETY: `p` owns this NUL-terminated buffer and outlives the call.
-        p.as_c_string_slice().unsafe_ptr(),
+        p.as_c_string_span().ptr(),
         _O_RDONLY,
         _DEFAULT_MODE,
     )

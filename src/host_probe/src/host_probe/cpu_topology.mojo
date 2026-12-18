@@ -2448,13 +2448,13 @@ def _read_small_file(var path: String) -> String:
       (a) `buf` is heap-allocated and freed before return; valid for the
           whole frame.
       (b) `fopen` returns FILE* as Int64; 0 = null-on-failure; we branch.
-      (c) `path` is by-value so `.as_c_string_slice()` may NUL-append; the
+      (c) `path` is by-value so `.as_c_string_span()` may NUL-append; the
           C-string pointer is valid until the call returns.
     """
     comptime if CompilationTarget.is_linux():
-        var c_path = path.as_c_string_slice().unsafe_ptr()
+        var c_path = path.as_c_string_span().ptr()
         var mode_str = String("rb")
-        var c_mode = mode_str.as_c_string_slice().unsafe_ptr()
+        var c_mode = mode_str.as_c_string_span().ptr()
         # FFI-BOUNDARY: libc fopen. Library: libc.so.6.
         var fp = external_call["fopen", Int64](c_path, c_mode)
         if fp == 0:

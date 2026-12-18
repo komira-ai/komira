@@ -172,7 +172,7 @@ struct ErasedServiceLogSearch(ServiceLogSearch, Movable, Deinitable):
         expects) and invoke `_search_fn`, which reinterprets the byte ptr back to
         the SAME S bound at `erase[S]` time and drives it in-place (not
         moved/freed). The wildcard origin is confined to this cast-site body."""
-        var p = self._home.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+        var p = self._home.ptr().unsafe_origin_cast[MutUntrackedOrigin]()
         return self._search_fn(p, q)
 
     def __deinit__(deinit self):

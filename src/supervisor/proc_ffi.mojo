@@ -113,7 +113,7 @@ def proc_spawn(
     mut out_stderr_fd: Int32,
     mut out_pid: Int32,
 ) -> Int32:
-    # SAFETY: path_local / cwd_local are rebound to `var` so as_c_string_slice()
+    # SAFETY: path_local / cwd_local are rebound to `var` so as_c_string_span()
     # (a mutating method) can be called — the same constraint s2n_shim.mojo
     # documents. Each `.unsafe_ptr()` yields a NUL-terminated Int8* the shim
     # reads synchronously (posix_spawn copies argv/env strings before return).
@@ -121,14 +121,14 @@ def proc_spawn(
     # them during the call only. out_* are stack slots the shim writes. Nothing
     # escapes this function; all sources are anchored past the call below.
     var path_local = path
-    var path_ptr = path_local.as_c_string_slice().unsafe_ptr()
+    var path_ptr = path_local.as_c_string_span().ptr()
 
     # Always pass a VALID cwd pointer (an empty String still yields a
     # NUL-terminated C string); the C shim applies it only when has_cwd!=0.
     # This sidesteps building a null UnsafePointer[Int8] (no default null ctor)
     # and keeps the FFI surface pointer-typed-uniform.
     var cwd_local = cwd
-    var cwd_ptr = cwd_local.as_c_string_slice().unsafe_ptr()
+    var cwd_ptr = cwd_local.as_c_string_span().ptr()
 
     var argv_ptr = argv_blob.unsafe_ptr()
     var env_ptr = env_blob.unsafe_ptr()
@@ -191,9 +191,9 @@ def proc_spawn_stdin(
     # during the call only; out_* are stack slots the shim writes. Nothing
     # escapes; every source is anchored past the call below.
     var path_local = path
-    var path_ptr = path_local.as_c_string_slice().unsafe_ptr()
+    var path_ptr = path_local.as_c_string_span().ptr()
     var cwd_local = cwd
-    var cwd_ptr = cwd_local.as_c_string_slice().unsafe_ptr()
+    var cwd_ptr = cwd_local.as_c_string_span().ptr()
     var argv_ptr = argv_blob.unsafe_ptr()
     var env_ptr = env_blob.unsafe_ptr()
     var sout_ptr = UnsafePointer(to=out_stdout_fd)
@@ -259,14 +259,14 @@ def proc_spawn_detached(
     envc: Int,
     mut out_pid: Int32,
 ) -> Int32:
-    # SAFETY: path_local is rebound to `var` so as_c_string_slice() (a mutating
+    # SAFETY: path_local is rebound to `var` so as_c_string_span() (a mutating
     # method) can be called; its `.unsafe_ptr()` yields a NUL-terminated Int8*
     # the shim reads synchronously (posix_spawn copies argv/env strings before
     # return). argv/env blobs are function-LOCAL Lists the shim reads bytes from
     # during the call only. out_pid is a stack slot the shim writes. Nothing
     # escapes this function; all sources are anchored past the call below.
     var path_local = path
-    var path_ptr = path_local.as_c_string_slice().unsafe_ptr()
+    var path_ptr = path_local.as_c_string_span().ptr()
     var argv_ptr = argv_blob.unsafe_ptr()
     var env_ptr = env_blob.unsafe_ptr()
     var pid_ptr = UnsafePointer(to=out_pid)

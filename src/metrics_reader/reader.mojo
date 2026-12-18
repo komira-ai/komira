@@ -136,7 +136,7 @@ struct ErasedMetricsReader(MetricsReader, Movable, Deinitable):
 
         SAFETY: `_home` owns R's home for this facade's lifetime; the
         trampoline reads it in place for the same R bound at `erase`."""
-        var p = self._home.unsafe_ptr().unsafe_origin_cast[ImmUntrackedOrigin]()
+        var p = self._home.ptr().unsafe_origin_cast[ImmUntrackedOrigin]()
         return self._refusal_fn(p, q)
 
     def read(mut self, q: MetricsQuery) raises -> MetricsPage:
@@ -144,7 +144,7 @@ struct ErasedMetricsReader(MetricsReader, Movable, Deinitable):
 
         SAFETY: as `refusal`; the trampoline drives R in place and neither
         moves nor frees it."""
-        var p = self._home.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+        var p = self._home.ptr().unsafe_origin_cast[MutUntrackedOrigin]()
         return self._read_fn(p, q)
 
     def __deinit__(deinit self):

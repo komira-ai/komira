@@ -175,7 +175,7 @@ def test_above_int_max_payload_reaches_a_real_fd() raises:
     var sink_path = String("/dev/null")
     var sink = external_call["komira_openat_creat", Int32](
         _at_fdcwd(),
-        sink_path.as_c_string_slice().unsafe_ptr(),
+        sink_path.as_c_string_span().ptr(),
         Int32(1),
         Int32(420),
     )

@@ -407,7 +407,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
         mutable cast is required by the vtable's single pointer type; every
         trampoline calls only a `read self` method of R, so nothing writes
         through it. The wildcard origin is confined to this cast-site body."""
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         return self._epoch_fn(p)
@@ -416,7 +416,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
         """A foreign kind is never bound here. SAFETY: as `epoch`."""
         if kind_id != self._descriptor.kind_id:
             return False
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         return self._is_bound_fn(p, kind_id, handle)
@@ -425,7 +425,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
         """Re-read the CURRENT snapshot token for `binding`. Refuses a foreign
         kind. SAFETY: as `epoch`."""
         self._refuse_foreign(binding, String("resolve"))
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         return self._resolve_snapshot_fn(p, binding)
@@ -456,7 +456,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
                 + params.render()
                 + String("}")
             )
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         var b = self._build_binding_fn(p, params)
@@ -467,7 +467,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
         """Drain the scan `req.binding` names. Refuses a foreign kind.
         SAFETY: as `epoch`."""
         self._refuse_foreign(req.binding, String("open"))
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         return self._open_scan_fn(p, req)

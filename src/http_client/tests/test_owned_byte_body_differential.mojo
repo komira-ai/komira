@@ -400,7 +400,6 @@ def test_differential_single_byte_body() raises:
 # =============================================================================
 
 
-@parameter
 def _conforms_response_body[RB: ResponseBody]() -> Bool:
     return True
 
