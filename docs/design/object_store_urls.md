@@ -191,10 +191,12 @@ What a user meets today:
 - **Listing:** none. The SQL parser knows no `glob` table function (`sql_parser.mojo` lists
   `read_parquet`, `read_csv`, `read_csv_auto`, `read_json`, `read_json_auto`, `read_ndjson`,
   `read_avro` and `iceberg_scan`).
-- **The plan wire** carries no remote scan: the codec refuses one with
-  `PLAN_WIRE_UNSUPPORTED_REMOTE_FS` (`plan_wire_codec.mojo`). The DataFrame readers build a plan and
-  send it through `komira_plan_stream`, so they cannot read a URL until the wire can say how to reach
-  it. `WireParquetSource` has no `access` field and `WireWriteTarget` has `path`, `format` and
+- **The plan wire** carries no remote scan by location: the codec refuses one with
+  `PLAN_WIRE_UNSUPPORTED_REMOTE_FS` (`plan_wire_codec.mojo`). A scan of a source bound on the session
+  is carried by its binding's name (`WireParquetSource.bound_source`) and read through the session's
+  store by `komira_plan_stream`. The DataFrame readers build a plan and send it through
+  `komira_plan_stream`, so they cannot read a URL they have not bound until the wire can say how to
+  reach it. `WireParquetSource` has no `access` field and `WireWriteTarget` has `path`, `format` and
   `codec` only ([src/plan_proto/plan.proto](../../src/plan_proto/plan.proto)). The envelope format
   versions accepted are 4 and 5.
 - **CSV and JSON scans** read a local file by path. `CsvSourceSpec` and the JSONL spec carry no file

@@ -225,6 +225,7 @@ mojo_library(
     test_srcs = [
         "tests/test_add_sql_binding.mojo",
         "tests/test_arrow_binding.mojo",
+        "tests/test_bind_source.mojo",
         "tests/test_credentials.mojo",
         "tests/test_credentials_reveal.mojo",
         "tests/test_gcs_binding.mojo",
@@ -279,7 +280,7 @@ mojo_library(
 # then reads them through the object store.
 # It is published only if every gate driver passes, each of which dlopens it
 # with RTLD_NOW and calls it as a foreign host would:
-#   gate_version       the version is 1013 (1.13);
+#   gate_version       the version is 1014 (1.14);
 #   gate_new_free      handles are non-NULL, distinct and hold separate sessions,
 #                      freeing NULL is a no-op, and a context (with its
 #                      engine's workers) is created and freed again;
@@ -326,7 +327,8 @@ mojo_library(
 #                      with TABLE_NAME_EMPTY, a name that is not UTF-8 -3;
 #                      NULL ctx -1, NULL name or stream -2 with the named last
 #                      error; each refusal leaves the name free.
-#   gate_add_sql_binding  a local Parquet file is bound by name, and again
+#   gate_add_sql_binding  through komira_bind_source and then
+#                      komira_add_sql_binding: a local Parquet file is bound by name, and again
 #                      under the same name; NULL ctx -1, NULL name or source -2
 #                      with the named last error; source_len 64 MiB plus one
 #                      -5; scope 2, an empty name, a name that is not UTF-8, a
@@ -373,6 +375,7 @@ _LIBKOMIRA = dict(
         "komira_plan_stream",
         "komira_plan_stream_run",
         "komira_register_arrow_stream",
+        "komira_bind_source",
         "komira_add_sql_binding",
         "komira_arrow_binding",
     ],
