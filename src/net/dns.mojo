@@ -361,7 +361,7 @@ def _getaddrinfo_collect(host: String, port: UInt16) raises -> List[IpAddr]:
 
     # Build the service string (decimal port). getaddrinfo accepts a NULL
     # service, but passing the port populates the hints correctly. We always
-    # pass a non-null node (host) and a non-null service (port). `as_c_string_slice`
+    # pass a non-null node (host) and a non-null service (port). `as_c_string_span`
     # is a MUTATING method (NUL-terminates in place), so we materialize owned
     # mutable locals first — matches local_fs.mojo / glob.mojo. The C strings are
     # backed by THESE locals and outlive the external_call (which only reads).
@@ -386,8 +386,8 @@ def _getaddrinfo_collect(host: String, port: UInt16) raises -> List[IpAddr]:
         fill=_null_ext_byte()
     )
 
-    var c_host = host_local.as_c_string_slice().unsafe_ptr()
-    var c_service = service.as_c_string_slice().unsafe_ptr()
+    var c_host = host_local.as_c_string_span().ptr()
+    var c_service = service.as_c_string_span().ptr()
     var rc = external_call["getaddrinfo", Int32](
         c_host,
         c_service,

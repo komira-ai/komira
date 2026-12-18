@@ -57,7 +57,7 @@ def _begin_capture(path: String) raises -> Int32:
     # `creat` is open(O_WRONLY|O_CREAT|O_TRUNC) under a symbol the stdlib's
     # `open` does not also declare.
     var fd = external_call["creat", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int32(0o644)
+        p.as_c_string_span().ptr(), Int32(0o644)
     )
     if fd < Int32(0):
         raise Error("creat(capture) failed")

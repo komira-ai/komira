@@ -12,7 +12,7 @@ def _self_exe() -> String:
     for _ in range(4096):
         buf.append(UInt8(0))
     var n = external_call["readlink", Int](
-        link.as_c_string_slice().unsafe_ptr(), buf.unsafe_ptr(), UInt(4095)
+        link.as_c_string_span().ptr(), buf.unsafe_ptr(), UInt(4095)
     )
     var out = String("")
     for i in range(n):

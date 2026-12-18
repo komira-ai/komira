@@ -60,8 +60,8 @@ def _poison_init_env() raises:
     var key_str = String("KOMIRA_S2N_INIT_DONE")
     var val_str = String("1")
     var rc = external_call["setenv", Int32](
-        key_str.as_c_string_slice().unsafe_ptr(),
-        val_str.as_c_string_slice().unsafe_ptr(),
+        key_str.as_c_string_span().ptr(),
+        val_str.as_c_string_span().ptr(),
         Int32(1),  # overwrite=1
     )
     if rc != Int32(0):

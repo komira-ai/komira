@@ -189,7 +189,7 @@ struct ThriftCompactWriter(Movable):
     def write_string_field(mut self, field_id: Int, value: String):
         """Write a string field (Thrift BINARY with UTF-8 content)."""
         self.write_field_header(field_id, _COMPACT_BINARY)
-        # MOJO 1.0.0: `as_c_string_slice()` forms a SECOND view over the same
+        # MOJO 1.0.0: `as_c_string_span()` forms a SECOND view over the same
         # String and invalidates the `as_bytes()` span. The pointer walk was
         # never needed -- index the byte span we already hold. Same bytes,
         # same order, one borrow.

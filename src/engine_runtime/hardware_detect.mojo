@@ -527,7 +527,7 @@ def _sysctl_u64(var name: String) -> Int:
     is absent and `external_call` will fail at runtime, causing a non-zero
     return -- `detect()` then falls back to `defaults()`. `name` is taken by
     value so the ownership / null-termination guarantee held by
-    `as_c_string_slice()` is local to this frame.
+    `as_c_string_span()` is local to this frame.
 
     SAFETY:
       (a) `val_buf` and `len_buf` are heap-allocated via `alloc[UInt8]` and
@@ -547,7 +547,7 @@ def _sysctl_u64(var name: String) -> Int:
           alignment-trap risk on aarch64).
       (d) `len_buf` holds the single `size_t` = 8 that sysctl may shrink on
           return. We ignore the post-call value.
-      (e) `name` is null-terminated via `as_c_string_slice()` which
+      (e) `name` is null-terminated via `as_c_string_span()` which
           guarantees a '\\0' byte within the referenced bytes; the pointer
           remains valid until `name` is destroyed (end of this frame, after
           the call returns).
@@ -572,7 +572,7 @@ def _sysctl_u64(var name: String) -> Int:
     # See docs Group E (Linux compat audit) and the audit's
     # canonical CompilationTarget.is_macos() comptime-if guidance.
     comptime if CompilationTarget.is_macos():
-        var name_ptr = name.as_c_string_slice().unsafe_ptr()
+        var name_ptr = name.as_c_string_span().ptr()
         # FFI-BOUNDARY: libc sysctl(3) -- darwin sysctlbyname().
         # Library: /usr/lib/libSystem.dylib (man 3 sysctl)
         # Contract:

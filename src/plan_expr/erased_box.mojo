@@ -137,7 +137,7 @@ struct ErasedBox(Movable):
         # view of our bytes and returns the raw home of an independent clone,
         # which we immediately place under a single-owner `OwnedPointer`. The
         # borrowed view never escapes this body."""
-        var src = self._home.unsafe_ptr().unsafe_origin_cast[ImmUntrackedOrigin]()
+        var src = self._home.ptr().unsafe_origin_cast[ImmUntrackedOrigin]()
         var fresh = self._copy(src)
         return Self(
             OwnedPointer[UInt8](unsafe_from_raw_pointer=fresh),
@@ -162,7 +162,7 @@ struct ErasedBox(Movable):
         # SAFETY: `_home` owns a valid `T` for this box's lifetime when the tag
         # matches. The returned `ref` is origin-tied to `_home`, so it cannot
         # outlive the box, and no pointer leaves this body."""
-        return self._home.unsafe_ptr().bitcast[T]()[]
+        return self._home.ptr().bitcast[T]()[]
 
     def __deinit__(deinit self):
         """Destroy the value AND free its home in ONE tracked consume.

@@ -210,7 +210,7 @@ def _sysctl_u64(var name: String) -> Int:
           freed before return. Pointers stay valid for the full call.
       (b) Return value is read little-endian byte-by-byte from `val_buf`
           (no aliasing cast, no alignment trap on arm64).
-      (c) `name.as_c_string_slice()` guarantees a trailing `\\0` in the
+      (c) `name.as_c_string_span()` guarantees a trailing `\\0` in the
           referenced bytes; the pointer is valid until `name` drops at
           end-of-frame (after the call returns).
     """
@@ -228,7 +228,7 @@ def _sysctl_u64(var name: String) -> Int:
     # static linker fails before runtime gets a chance to fall through.
     # Both branches type-check; only the host's branch enters codegen.
     comptime if CompilationTarget.is_macos():
-        var name_ptr = name.as_c_string_slice().unsafe_ptr()
+        var name_ptr = name.as_c_string_span().ptr()
         # FFI-BOUNDARY: libc sysctl(3) -- darwin sysctlbyname(). See
         # engine/hardware.mojo for the full SAFETY block; same pattern.
         var null_ptr = _ffi_null_byte()

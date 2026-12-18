@@ -337,7 +337,7 @@ def _copy_string_to_c(s: String) -> UnsafePointer[Int8, MutUntrackedOrigin]:
     var buf = alloc[Int8](n + 1)
     # memcpy from the String's underlying storage instead of byte-by-byte loop
     var s_ref = s
-    var src = s_ref.as_c_string_slice().unsafe_ptr()
+    var src = s_ref.as_c_string_span().ptr()
     if n > 0:
         unsafe_memcpy(dest=buf, src=src, count=n)
     (buf + n).unsafe_write(Int8(0))
@@ -691,14 +691,14 @@ def encode_metadata(
         cursor = cursor + 4
         if klen > 0:
             var k_ref = k
-            var k_src = k_ref.as_c_string_slice().unsafe_ptr()
+            var k_src = k_ref.as_c_string_span().ptr()
             unsafe_memcpy(dest=cursor, src=k_src, count=klen)
             cursor = cursor + klen
         _i32_to_bytes(Int32(vlen), cursor)
         cursor = cursor + 4
         if vlen > 0:
             var v_ref = v
-            var v_src = v_ref.as_c_string_slice().unsafe_ptr()
+            var v_src = v_ref.as_c_string_span().ptr()
             unsafe_memcpy(dest=cursor, src=v_src, count=vlen)
             cursor = cursor + vlen
     return buf

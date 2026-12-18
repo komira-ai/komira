@@ -55,11 +55,11 @@ def _chmod(path: String, mode: Int32) raises:
     """chmod(2) `path` to `mode`; raises on a non-zero return. `chmod` is
     fixed-arity (not variadic), so a direct external_call is ABI-safe."""
     var p = path
-    # SAFETY: `as_c_string_slice()` is a NUL-terminated view of `p`'s buffer,
+    # SAFETY: `as_c_string_span()` is a NUL-terminated view of `p`'s buffer,
     # which this local keeps alive across the synchronous call; the kernel
     # copies the path and the pointer does not escape this function.
     var rc = external_call["chmod", Int32](
-        p.as_c_string_slice().unsafe_ptr(), mode
+        p.as_c_string_span().ptr(), mode
     )
     if Int(rc) != 0:
         raise Error(

@@ -12,8 +12,8 @@ def _open_devnull() -> Int32:
     var mode = String("r")
     # SAFETY: `path` and `mode` own their NUL-terminated buffers past the call.
     var fp = external_call["fopen", Int64](
-        path.as_c_string_slice().unsafe_ptr(),
-        mode.as_c_string_slice().unsafe_ptr(),
+        path.as_c_string_span().ptr(),
+        mode.as_c_string_span().ptr(),
     )
     if fp == 0:
         return Int32(-1)

@@ -529,7 +529,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
 
     def epoch(self) -> UInt64:
         # SAFETY: as the `_home` field note (a read-only in-place use of R).
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         return self._epoch_fn(p)
@@ -539,7 +539,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
         if kind_id != self._descriptor.kind_id:
             return False
         # SAFETY: as the `_home` field note (a read-only in-place use of R).
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         return self._is_bound_fn(p, kind_id, handle)
@@ -549,7 +549,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
         kind."""
         self._refuse_foreign(binding, String("resolve"))
         # SAFETY: as the `_home` field note (a read-only in-place use of R).
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         return self._resolve_snapshot_fn(p, binding)
@@ -584,7 +584,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
                 + String("}")
             )
         # SAFETY: as the `_home` field note (a read-only in-place use of R).
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         var b = self._build_binding_fn(p, params)
@@ -596,7 +596,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
         foreign or mis-versioned position on the way out."""
         self._refuse_foreign(req.binding, String("plan"))
         # SAFETY: as the `_home` field note (a read-only in-place use of R).
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         var plan = self._plan_splits_fn(p, req)
@@ -610,7 +610,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
         """As `plan_splits`, for splits discovered since."""
         self._refuse_foreign(req.binding, String("discover splits of"))
         # SAFETY: as the `_home` field note (a read-only in-place use of R).
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         var delta = self._discover_splits_fn(p, req, known)
@@ -624,7 +624,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
         self._refuse_foreign(req.binding, String("open"))
         self._refuse_foreign_split(split)
         # SAFETY: as the `_home` field note (a read-only in-place use of R).
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         return self._open_split_fn(
@@ -654,7 +654,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
                 String("drained '") + stopped[i].split_key + String("'"),
             )
         # SAFETY: as the `_home` field note (a read-only in-place use of R).
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         return self._resolve_drained_fn(p, req, resolved, stopped)
