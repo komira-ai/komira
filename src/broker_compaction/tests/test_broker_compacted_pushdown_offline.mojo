@@ -75,11 +75,11 @@ def _make_two_col_batch(
     var id_arr = PrimitiveArray[DType.int64].allocate(n)
     var id_p = id_arr._typed_ptr_mut()
     for i in range(n):
-        id_p.store[width=1](i, id_base + Int64(i))
+        id_p.unsafe_store[width=1](i, id_base + Int64(i))
     var amt_arr = PrimitiveArray[DType.int64].allocate(n)
     var amt_p = amt_arr._typed_ptr_mut()
     for i in range(n):
-        amt_p.store[width=1](i, amount_base + Int64(i))
+        amt_p.unsafe_store[width=1](i, amount_base + Int64(i))
     var id_col = Column.from_primitive[DType.int64](id_arr^)
     var amt_col = Column.from_primitive[DType.int64](amt_arr^)
     return RecordBatch.from_typed_columns_2(schema^, id_col^, amt_col^)

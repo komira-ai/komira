@@ -228,7 +228,7 @@ def _dense_minmax[
         # here rather than by the `nan_count = seed` start.
         nan_count = 0
         while i < simd_end:
-            var chunk = p.load[width=W](i)
+            var chunk = p.unsafe_load[width=W](i)
             # A lane is NaN iff it is not equal to itself. `eq` is the
             # ORDERED compare (false for NaN); `ne` is ordered too, so
             # `chunk.ne(chunk)` is false on a NaN lane and counts nothing.

@@ -193,10 +193,10 @@ def _make(codes: List[Int32], caps: Int64, open_rc: Int32 = KOMIRA_SCAN_OK) -> _
 
 
 def _free(s: _SPtr):
-    s[].codes.free()
-    s[].data.free()
-    s[].colp.free()
-    s.free()
+    s[].codes.unsafe_free()
+    s[].data.unsafe_free()
+    s[].colp.unsafe_free()
+    s.unsafe_free()
 
 
 def _vt(s: _SPtr) -> KomiraScanVTable:

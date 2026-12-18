@@ -189,7 +189,7 @@ def test_n_key() raises:
     assert_equal(agg.get_key(g1, 2), Int64(3))
     assert_equal(agg.get_key(g1, 3), Int64(4))
 
-    keys_buf.free()
+    keys_buf.unsafe_free()
     _ = agg
     print("  PASS")
 
@@ -416,7 +416,7 @@ def test_two_key_hash_matches_n_key() raises:
 
     assert_equal(agg2.num_groups(), 50)
 
-    keys_buf.free()
+    keys_buf.unsafe_free()
     _ = agg
     _ = agg2
     print("  PASS")

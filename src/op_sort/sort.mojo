@@ -148,7 +148,7 @@ def _identity_indices(n: Int) -> PrimitiveArray[DType.int32]:
     var simd_end = (n // _W) * _W
     var i = 0
     while i < simd_end:
-        idx_ptr.store[width=_W](i, base)
+        idx_ptr.unsafe_store[width=_W](i, base)
         base += stride
         i += _W
     while i < n:
@@ -176,7 +176,7 @@ def _sort_indices[dt: DType](
     # and `key_ptr` borrow `indices` and `keys`, which outlive the sort.
     var tmp = unsafe_alloc[Scalar[DType.int32]](n)
     _merge_sort(idx_ptr, tmp, key_ptr, 0, n, descending)
-    tmp.free()
+    tmp.unsafe_free()
     return indices^
 
 

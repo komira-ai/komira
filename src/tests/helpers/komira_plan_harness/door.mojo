@@ -291,7 +291,7 @@ struct PlanDoor(Movable):
             # SAFETY: `lib` is a fresh one-element allocation; written once.
             lib.unsafe_write(OwnedDLHandle(path))
         except e:
-            lib.free()
+            lib.unsafe_free()
             raise Error(String("PLAN_DOOR_OPEN_FAILED: ") + path + ": " + String(e))
         if not lib[].check_symbol("komira_abi_version"):
             raise Error(
@@ -378,7 +378,7 @@ struct PlanDoor(Movable):
             for i in range(_STREAM_WORDS):
                 if words[i] != _SENTINEL:
                     touched = True
-            box.free()
+            box.unsafe_free()
             if touched:
                 raise Error(
                     "PLAN_DOOR_OUT_TOUCHED_ON_REFUSAL: komira_plan_stream returned "
@@ -395,13 +395,13 @@ struct PlanDoor(Movable):
             if words[i] == _SENTINEL:
                 unwritten = True
         if unwritten:
-            box.free()
+            box.unsafe_free()
             raise Error(
                 "PLAN_DOOR_OUT_NOT_WRITTEN: komira_plan_stream returned DOOR_OK and"
                 " left out_stream (or a slot of it) as the caller wrote it"
             )
         if box[].is_released():
-            box.free()
+            box.unsafe_free()
             raise Error(
                 "PLAN_DOOR_STREAM_RELEASED_ON_RETURN: komira_plan_stream returned"
                 " DOOR_OK with a released out_stream (release is NULL)"
@@ -418,7 +418,7 @@ struct PlanDoor(Movable):
             )
         except e:
             consumer_release_c_stream(box)
-            box.free()
+            box.unsafe_free()
             raise e^
         var batches: Slab[RecordBatch]
         try:
@@ -427,7 +427,7 @@ struct PlanDoor(Movable):
             # SAFETY: the box is still allocated; after the drain it holds the
             # struct the release callback left (only `release` is read).
             var live = not box[].is_released()
-            box.free()
+            box.unsafe_free()
             if live:
                 raise Error(
                     String("PLAN_DOOR_STREAM_NOT_RELEASED: the drain failed and left the stream live: ")
@@ -436,7 +436,7 @@ struct PlanDoor(Movable):
             raise e^
         # SAFETY: as above; the box is freed right after this read.
         var released = box[].is_released()
-        box.free()
+        box.unsafe_free()
         if not released:
             raise Error(
                 "PLAN_DOOR_STREAM_NOT_RELEASED: the stream's release callback ran"

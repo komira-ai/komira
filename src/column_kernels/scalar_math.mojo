@@ -388,10 +388,10 @@ def eval_math_unary(
         # itself is harmless on garbage, so the stored value is still computed
         # — only the SQL question "should this refuse?" is skipped, because for
         # a NULL row SQL's answer is NULL and not an error.
-        var x = Float64(src_ptr.load[width=1](i))
+        var x = Float64(src_ptr.unsafe_load[width=1](i))
         if not arr.is_null(i):
             check_unary_domain(op, x)
-        dst_ptr.store[width=1](i, Scalar[DType.float64](_apply_unary(op, x)))
+        dst_ptr.unsafe_store[width=1](i, Scalar[DType.float64](_apply_unary(op, x)))
     clone_array_validity[DType.float64, DType.float64](arr, result)
     return result^
 
@@ -430,9 +430,9 @@ def eval_math_binary(
     var d_view = result.view_mut()
     var d_ptr = d_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     for i in range(n):
-        var yv = Float64(l_ptr.load[width=1](i))
-        var xv = Float64(r_ptr.load[width=1](i))
-        d_ptr.store[width=1](i, Scalar[DType.float64](_apply_binary(op, yv, xv)))
+        var yv = Float64(l_ptr.unsafe_load[width=1](i))
+        var xv = Float64(r_ptr.unsafe_load[width=1](i))
+        d_ptr.unsafe_store[width=1](i, Scalar[DType.float64](_apply_binary(op, yv, xv)))
     # Null propagation: a row is valid iff BOTH operands are valid. We
     # compute the AND of the two validity bitmaps by walking per-bit. If
     # neither input has a validity bitmap, the output is all-valid.

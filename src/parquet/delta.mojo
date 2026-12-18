@@ -475,15 +475,15 @@ struct DeltaDecoder(Movable):
         var simd_end = (decoded // WN) * WN
         var i = 0
         while i < simd_end:
-            var i64_vec = (i64_buf + i).load[width=WN]()
+            var i64_vec = (i64_buf + i).unsafe_load[width=WN]()
             var i32_vec = i64_vec.cast[DType.int32]()
-            (output + i).store[width=WN](i32_vec)
+            (output + i).unsafe_store[width=WN](i32_vec)
             i += WN
         while i < decoded:
             (output + i)[] = Int32((i64_buf + i)[])
             i += 1
 
-        i64_buf.free()
+        i64_buf.unsafe_free()
         return decoded
 
     # =========================================================================
@@ -646,7 +646,7 @@ struct DeltaDecoder(Movable):
         var i = 0
         while i < simd_end:
             var v64 = (tmp.unsafe_ptr() + i).load[width=WN]()
-            (out + i).store[width=WN](v64.cast[DType.int32]())
+            (out + i).unsafe_store[width=WN](v64.cast[DType.int32]())
             i += WN
         while i < n:
             (out + i)[] = Int32(tmp[i])

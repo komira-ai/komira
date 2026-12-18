@@ -289,7 +289,7 @@ def _server_entry(
     var key_ptr = arg[].key_ptr
     var key_len = arg[].key_len
     var done_flag_ptr = arg[].done_flag_ptr
-    arg.unsafe_bitcast[UInt8]().free()
+    arg.unsafe_bitcast[UInt8]().unsafe_free()
 
     var ok = _run_server(server_fd, cert_ptr, cert_len, key_ptr, key_len)
     if ok:
@@ -587,8 +587,8 @@ def test_s2n_send_answers_departed_peer_with_blocked_on_write() raises:
         _close_fd(server_fd)
         _close_fd(client_fd)
         if spawned:
-            cert_buf.free()
-            key_buf.free()
+            cert_buf.unsafe_free()
+            key_buf.unsafe_free()
 
     _ = client_config^
     _ = cert^
@@ -714,8 +714,8 @@ def _drive_against_departed_peer_raises() raises -> String:
         _close_fd(server_fd)
         _close_fd(client_fd)
         if spawned:
-            cert_buf.free()
-            key_buf.free()
+            cert_buf.unsafe_free()
+            key_buf.unsafe_free()
 
     assert_true(
         raised,

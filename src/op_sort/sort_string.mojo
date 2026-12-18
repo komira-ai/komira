@@ -119,7 +119,7 @@ def sort_indices_string(
             idx_ptr, tmp, offsets_ptr, data_ptr, col_offset,
             0, n, descending,
         )
-    tmp.free()
+    tmp.unsafe_free()
     return indices^
 
 # =============================================================================
@@ -796,5 +796,5 @@ def _sort_indices_string_prefix_key(
         unsafe_memcpy(dest=tmp + n_null, src=idx_ptr, count=n_valid)
         unsafe_memcpy(dest=idx_ptr, src=tmp, count=n)
 
-    tmp.free()
+    tmp.unsafe_free()
     return indices^

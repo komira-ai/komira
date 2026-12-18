@@ -362,7 +362,7 @@ def decode_delta_byte_array[
 
         # Update prev_value for next iteration.
         if val_len > prev_value_cap:
-            prev_value.free()
+            prev_value.unsafe_free()
             prev_value_cap = val_len * 2
             prev_value = unsafe_alloc[UInt8](prev_value_cap)
         # Copy the reconstructed value into prev_value.
@@ -382,7 +382,7 @@ def decode_delta_byte_array[
     data_buf.set_length(Int64(total_out_len))
 
 
-    prev_value.free()
+    prev_value.unsafe_free()
     # keepalive: suffix_arr must stay alive until after we've read its data.
     _ = suffix_arr
 

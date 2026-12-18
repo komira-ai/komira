@@ -173,14 +173,14 @@ def compact_codes_by_lut(
     comptime W = 16
     var r = 0
     while r + W <= n:
-        var v = cp.load[width=W](r)
+        var v = cp.unsafe_load[width=W](r)
         var uv = v.cast[DType.uint32]()
         var lo = uv.reduce_min()
         var hi = uv.reduce_max()
         mx = max(mx, hi)
         if lo == hi:
             if (lp + Int(min(lo, ud)))[] != 0:
-                op.store(w, v)
+                op.unsafe_store(w, v)
                 w += W
         else:
             for j in range(W):

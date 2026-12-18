@@ -306,7 +306,7 @@ def _server_entry(
     var key_ptr = arg[].key_ptr
     var key_len = arg[].key_len
     var done_flag_ptr = arg[].done_flag_ptr
-    arg.unsafe_bitcast[UInt8]().free()
+    arg.unsafe_bitcast[UInt8]().unsafe_free()
 
     var ok = _run_server(server_fd, cert_ptr, cert_len, key_ptr, key_len)
     if ok:
@@ -723,8 +723,8 @@ def test_h2_over_tls_readobject_completes_no_wedge() raises:
         _close_fd(client_fd)
         if spawned:
             # Both cert/key heap buffers were allocated iff the thread spawned.
-            cert_buf.free()
-            key_buf.free()
+            cert_buf.unsafe_free()
+            key_buf.unsafe_free()
 
     _ = client_config^
     _ = cert^

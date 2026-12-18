@@ -72,7 +72,7 @@ def _simd_delta_subtract_into[
     var simd_end = (num_deltas // W) * W
     var i = 0
     while i < simd_end:
-        dp.store[width=W](i, up.load[width=W](i + 1) - up.load[width=W](i))
+        dp.unsafe_store[width=W](i, up.unsafe_load[width=W](i + 1) - up.unsafe_load[width=W](i))
         i += W
     while i < num_deltas:
         dp[i] = up[i + 1] - up[i]
@@ -218,11 +218,11 @@ def _minmax_i64(values: List[Int64]) -> Tuple[Int64, Int64]:
     var simd_end = (n // W) * W
     var i = 0
     if simd_end >= W:
-        var vmin = p.load[width=W](0)
+        var vmin = p.unsafe_load[width=W](0)
         var vmax = vmin
         i = W
         while i < simd_end:
-            var chunk = p.load[width=W](i)
+            var chunk = p.unsafe_load[width=W](i)
             vmin = vmin.lt(chunk).select(vmin, chunk)
             vmax = vmax.gt(chunk).select(vmax, chunk)
             i += W

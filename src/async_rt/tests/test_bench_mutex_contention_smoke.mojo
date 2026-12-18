@@ -50,7 +50,7 @@ def _worker_entry(
     var typed_arg = arg.unsafe_bitcast[_SmokeMutexArg]()
     var mutex_addr = typed_arg[].mutex_addr
     var n_cycles = typed_arg[].n_cycles
-    typed_arg.unsafe_bitcast[UInt8]().free()
+    typed_arg.unsafe_bitcast[UInt8]().unsafe_free()
 
     var mutex_ptr = Pointer[AsyncMutex[Int], MutUntrackedOrigin](
         unsafe_from_address=mutex_addr,

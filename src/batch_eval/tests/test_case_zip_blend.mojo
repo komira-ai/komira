@@ -61,7 +61,7 @@ def _make_int64_col(values: List[Int]) -> Column[HeapRegion]:
     var a = PrimitiveArray[DType.int64].allocate(n)
     var p = a._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, Scalar[DType.int64](values[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.int64](values[i]))
     return Column.from_primitive[DType.int64](a)
 
 
@@ -71,7 +71,7 @@ def _make_int64_col_with_nulls(values: List[Int], nulls: List[Bool]) -> Column[H
     var p = a._typed_ptr_mut()
     var null_count = 0
     for i in range(n):
-        p.store[width=1](i, Scalar[DType.int64](values[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.int64](values[i]))
         if nulls[i]:
             a.validity.value().clear(i)
             null_count += 1
@@ -84,7 +84,7 @@ def _make_float64_col(values: List[Float64]) -> Column[HeapRegion]:
     var a = PrimitiveArray[DType.float64].allocate(n)
     var p = a._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, Scalar[DType.float64](values[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.float64](values[i]))
     return Column.from_primitive[DType.float64](a)
 
 
@@ -122,8 +122,8 @@ def test_blend_into_int64_all_then() raises:
     var else_arr = PrimitiveArray[DType.int64].allocate(n)
     var out_arr = PrimitiveArray[DType.int64].allocate(n)
     for i in range(n):
-        then_arr._typed_ptr_mut().store[width=1](i, Scalar[DType.int64](100 + i))
-        else_arr._typed_ptr_mut().store[width=1](i, Scalar[DType.int64](-1))
+        then_arr._typed_ptr_mut().unsafe_store[width=1](i, Scalar[DType.int64](100 + i))
+        else_arr._typed_ptr_mut().unsafe_store[width=1](i, Scalar[DType.int64](-1))
     var mask = Bitmap.create_all_valid(n)  # all 1
     blend_into[DType.int64](out_arr.data, then_arr.data, else_arr.data, mask, n)
     for i in range(n):
@@ -137,8 +137,8 @@ def test_blend_into_int64_all_else() raises:
     var else_arr = PrimitiveArray[DType.int64].allocate(n)
     var out_arr = PrimitiveArray[DType.int64].allocate(n)
     for i in range(n):
-        then_arr._typed_ptr_mut().store[width=1](i, Scalar[DType.int64](-1))
-        else_arr._typed_ptr_mut().store[width=1](i, Scalar[DType.int64](200 + i))
+        then_arr._typed_ptr_mut().unsafe_store[width=1](i, Scalar[DType.int64](-1))
+        else_arr._typed_ptr_mut().unsafe_store[width=1](i, Scalar[DType.int64](200 + i))
     var mask = Bitmap.create(n)  # all 0
     blend_into[DType.int64](out_arr.data, then_arr.data, else_arr.data, mask, n)
     for i in range(n):
@@ -152,8 +152,8 @@ def test_blend_into_int64_alternating() raises:
     var else_arr = PrimitiveArray[DType.int64].allocate(n)
     var out_arr = PrimitiveArray[DType.int64].allocate(n)
     for i in range(n):
-        then_arr._typed_ptr_mut().store[width=1](i, Scalar[DType.int64](i + 1))
-        else_arr._typed_ptr_mut().store[width=1](i, Scalar[DType.int64](-(i + 1)))
+        then_arr._typed_ptr_mut().unsafe_store[width=1](i, Scalar[DType.int64](i + 1))
+        else_arr._typed_ptr_mut().unsafe_store[width=1](i, Scalar[DType.int64](-(i + 1)))
     var mask = Bitmap.create(n)
     for i in range(n):
         if i % 2 == 0:
@@ -174,8 +174,8 @@ def test_blend_into_float64_alternating() raises:
     var else_arr = PrimitiveArray[DType.float64].allocate(n)
     var out_arr = PrimitiveArray[DType.float64].allocate(n)
     for i in range(n):
-        then_arr._typed_ptr_mut().store[width=1](i, Scalar[DType.float64](Float64(i) + 0.5))
-        else_arr._typed_ptr_mut().store[width=1](i, Scalar[DType.float64](-(Float64(i) + 0.5)))
+        then_arr._typed_ptr_mut().unsafe_store[width=1](i, Scalar[DType.float64](Float64(i) + 0.5))
+        else_arr._typed_ptr_mut().unsafe_store[width=1](i, Scalar[DType.float64](-(Float64(i) + 0.5)))
     var mask = Bitmap.create(n)
     for i in range(n):
         if i % 2 == 0:
@@ -198,8 +198,8 @@ def test_blend_into_boundary_sizes() raises:
         var else_arr = PrimitiveArray[DType.int64].allocate(n)
         var out_arr = PrimitiveArray[DType.int64].allocate(n)
         for i in range(n):
-            then_arr._typed_ptr_mut().store[width=1](i, Scalar[DType.int64](1000 + i))
-            else_arr._typed_ptr_mut().store[width=1](i, Scalar[DType.int64](2000 + i))
+            then_arr._typed_ptr_mut().unsafe_store[width=1](i, Scalar[DType.int64](1000 + i))
+            else_arr._typed_ptr_mut().unsafe_store[width=1](i, Scalar[DType.int64](2000 + i))
         var mask = Bitmap.create(n)
         # All-true
         for i in range(n):

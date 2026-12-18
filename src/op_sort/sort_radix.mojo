@@ -55,13 +55,13 @@ def radix_sort_int64(
     var simd_end = (n // _WK) * _WK
     var i = 0
     while i < simd_end:
-        (ukeys + i).store[width=_WK](key_ptr.load[width=_WK](i) ^ mask_vec)
+        (ukeys + i).unsafe_store[width=_WK](key_ptr.unsafe_load[width=_WK](i) ^ mask_vec)
         i += _WK
     while i < n:
         ukeys[i] = (key_ptr + i)[] ^ _SIGN_BIT_MASK
         i += 1
     var result = _radix_sort_u64(ukeys, n)
-    ukeys.free()
+    ukeys.unsafe_free()
     return result^
 
 
@@ -79,7 +79,7 @@ def radix_sort_u64_keys(
     var key_ptr = keys_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint64]]()
     unsafe_memcpy(dest=ukeys, src=key_ptr, count=n)
     var result = _radix_sort_u64(ukeys, n)
-    ukeys.free()
+    ukeys.unsafe_free()
     return result^
 
 
@@ -114,8 +114,8 @@ def _radix_sort_u64[
 
     if in_tmp:
         unsafe_memcpy(dest=idx_ptr, src=tmp, count=n)
-    counts.free()
-    tmp.free()
+    counts.unsafe_free()
+    tmp.unsafe_free()
     return indices^
 
 

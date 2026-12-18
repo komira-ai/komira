@@ -160,7 +160,7 @@ struct Counters(Copyable, Movable, Writable):
             result.user_time_us = utime_sec * 1_000_000 + utime_usec
             result.system_time_us = stime_sec * 1_000_000 + stime_usec
 
-        ru_buf.free()
+        ru_buf.unsafe_free()
         return result^
 
     # --- Delta computation ---------------------------------------------------

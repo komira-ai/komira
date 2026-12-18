@@ -898,7 +898,7 @@ def _read_small_file(var path: String) -> String:
         )
         _ = external_call["fclose", Int32](fp)
         if n_read <= 0:
-            buf.free()
+            buf.unsafe_free()
             return String("")
         var n_int = Int(n_read)
         # ⛔ DO NOT REWRITE THIS AS `s += chr(Int(buf[i]))` PER BYTE. That was
@@ -925,7 +925,7 @@ def _read_small_file(var path: String) -> String:
         var s = String(
             StringSlice(unsafe_from_utf8=Span(unsafe_ptr=buf, length=n_int))
         )
-        buf.free()
+        buf.unsafe_free()
         return s
     else:
         return String("")
@@ -965,6 +965,6 @@ def _sysctl_u64(var name: String) -> Int:
             result = Int(acc)
     else:
         result = 0
-    val_buf.free()
-    len_buf.free()
+    val_buf.unsafe_free()
+    len_buf.unsafe_free()
     return result

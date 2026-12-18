@@ -427,11 +427,11 @@ def _counted_release(stream_ptr: _StreamPtr) -> None:
     var cs = _counted(stream_ptr.unsafe_bitcast[NoneType]())
     var keep_slot = cs[].keep_slot
     _release_inner(cs)
-    cs[].inner.free()
+    cs[].inner.unsafe_free()
     # SAFETY: `cs` was allocated and initialised by `_export_counted`; this is
     # its one destruction, guarded by the two slots checked above.
     cs.unsafe_deinit_pointee()
-    cs.free()
+    cs.unsafe_free()
     # SAFETY: the consumer's struct, rewritten as released (all callbacks the
     # no-op stubs, release and private_data NULL)...
     stream_ptr.unsafe_write(CArrowArrayStream())
@@ -459,7 +459,7 @@ def _export_counted(
     try:
         build_record_batch_stream(batches^, _schema(), inner)
     except e:
-        inner.free()
+        inner.unsafe_free()
         raise e^
     var cs = unsafe_alloc[_CountedStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     cs.unsafe_write(_CountedStream(inner, session, keep_slot))
@@ -510,7 +510,7 @@ def komira_ctx_new() abi("C") -> _VoidPtr:
     except e:
         print("plan_door_stub: komira_ctx_new: " + String(e))
         p.unsafe_deinit_pointee()
-        p.free()
+        p.unsafe_free()
         return _null_void()
     return p.unsafe_bitcast[NoneType]()
 
@@ -526,7 +526,7 @@ def komira_ctx_free(ctx: _VoidPtr) abi("C"):
         print("plan_door_stub: komira_ctx_free: " + String(e))
     # SAFETY: the one destruction of the session komira_ctx_new made.
     s.unsafe_deinit_pointee()
-    s.free()
+    s.unsafe_free()
 
 
 @export

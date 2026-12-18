@@ -87,7 +87,7 @@ def _producer_entry(
     var sender_addr = typed_arg[].sender_addr
     var atomics_addr = typed_arg[].atomics_addr
     var n_items = typed_arg[].n_items
-    typed_arg.unsafe_bitcast[UInt8]().free()
+    typed_arg.unsafe_bitcast[UInt8]().unsafe_free()
 
     var sender_ptr = Pointer[MpscSender[Int], MutUntrackedOrigin](
         unsafe_from_address=sender_addr,
@@ -114,7 +114,7 @@ def _consumer_entry(
     var typed_arg = arg.unsafe_bitcast[_SmokeConsArg]()
     var receiver_addr = typed_arg[].receiver_addr
     var total_items = typed_arg[].total_items
-    typed_arg.unsafe_bitcast[UInt8]().free()
+    typed_arg.unsafe_bitcast[UInt8]().unsafe_free()
 
     var receiver_ptr = Pointer[MpscReceiver[Int], MutUntrackedOrigin](
         unsafe_from_address=receiver_addr,

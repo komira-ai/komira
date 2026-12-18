@@ -121,7 +121,7 @@ def test_owning_handle_runs_and_frees() raises:
     _ = got^
 
     assert_equal(sink_raw[], Int64(15))
-    sink_raw.free()
+    sink_raw.unsafe_free()
 
 
 # =============================================================================
@@ -152,7 +152,7 @@ def test_borrowed_handle_runs_pool_owned_no_double_free() raises:
     var staging = unsafe_alloc[_ProbeWork](1)
     Pointer(to=staging[]).unsafe_write(w^)
     unsafe_memcpy(dest=pool, src=staging.unsafe_bitcast[UInt8](), count=WSize)
-    staging.unsafe_bitcast[UInt8]().free()  # free staging as raw bytes; bits live in pool
+    staging.unsafe_bitcast[UInt8]().unsafe_free()  # free staging as raw bytes; bits live in pool
 
     var pair = mpsc_channel[ErasedHandle](UInt(8))
     var sender = pair.take_sender()
@@ -184,8 +184,8 @@ def test_borrowed_handle_runs_pool_owned_no_double_free() raises:
     var pool_typed = pool.unsafe_bitcast[_ProbeWork]()
     var reclaimed = Pointer(to=pool_typed[]).unsafe_take_pointee()
     _ = reclaimed^  # runs _ProbeWork.__del__ (the List dtor) exactly once
-    pool.free()
-    sink_raw.free()
+    pool.unsafe_free()
+    sink_raw.unsafe_free()
 
 
 # =============================================================================
@@ -204,7 +204,7 @@ def test_owning_and_borrowed_interleaved_one_channel() raises:
     var staging = unsafe_alloc[_ProbeWork](1)
     Pointer(to=staging[]).unsafe_write(w_pool^)
     unsafe_memcpy(dest=pool, src=staging.unsafe_bitcast[UInt8](), count=WSize)
-    staging.unsafe_bitcast[UInt8]().free()
+    staging.unsafe_bitcast[UInt8]().unsafe_free()
 
     var pair = mpsc_channel[ErasedHandle](UInt(8))
     var sender = pair.take_sender()
@@ -236,8 +236,8 @@ def test_owning_and_borrowed_interleaved_one_channel() raises:
     var pool_typed = pool.unsafe_bitcast[_ProbeWork]()
     var reclaimed = Pointer(to=pool_typed[]).unsafe_take_pointee()
     _ = reclaimed^
-    pool.free()
-    sink_raw.free()
+    pool.unsafe_free()
+    sink_raw.unsafe_free()
 
 
 def main() raises:

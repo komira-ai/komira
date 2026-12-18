@@ -548,7 +548,7 @@ def _load_u8x32(bytes: Span[UInt8, _], pos: Int) -> SIMD[DType.uint8, 32]:
     to AVX2 width.
     """
     var base_ptr = bytes.unsafe_ptr()
-    return (base_ptr + pos).load[width=32](0)
+    return (base_ptr + pos).unsafe_load[width=32](0)
 
 
 def scan_csv_phase2_movemask[
@@ -871,7 +871,7 @@ def _load_u8x64(bytes: Span[UInt8, _], pos: Int) -> SIMD[DType.uint8, 64]:
     Mirror of `_load_u8x32`, scaled to AVX-512 BW width.
     """
     var base_ptr = bytes.unsafe_ptr()
-    return (base_ptr + pos).load[width=64](0)
+    return (base_ptr + pos).unsafe_load[width=64](0)
 
 
 @always_inline

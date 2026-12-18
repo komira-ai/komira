@@ -176,7 +176,7 @@ def _make_int64_batch_from_values(values: List[Int64]) raises -> RecordBatch:
     var arr = PrimitiveArray[DType.int64].allocate(len(values))
     var p = arr._typed_ptr_mut()
     for i in range(len(values)):
-        p.store[width=1](i, values[i])
+        p.unsafe_store[width=1](i, values[i])
     var col = Column.from_primitive[DType.int64](arr^)
     return RecordBatch.from_typed_columns_1(schema^, col^)
 

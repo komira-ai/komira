@@ -923,7 +923,7 @@ struct RowBlock(Movable, Deinitable):
         # typed accessors already apply. Negligible cost for the fast subset
         # (scalar unaligned loads on an aligned address are free on x86/NEON).
         var p = self._row_base_ptr_ro(row) + col_offset_in_row
-        return p.unsafe_bitcast[Scalar[DT]]().load[alignment=1]()
+        return p.unsafe_bitcast[Scalar[DT]]().unsafe_load[alignment=1]()
 
     @always_inline
     def write_fixed[
@@ -939,7 +939,7 @@ struct RowBlock(Movable, Deinitable):
         # 16-misaligned byte offset never lowers to an aligned `vmovdqa`
         # store that faults.
         var p = self._row_base_ptr_mut(row) + col_offset_in_row
-        p.unsafe_bitcast[Scalar[DT]]().store[alignment=1](value)
+        p.unsafe_bitcast[Scalar[DT]]().unsafe_store[alignment=1](value)
 
     def append_rows_from(
         mut self, imm src: RowBlock, src_start: Int, n_take: Int
@@ -1059,7 +1059,7 @@ struct RowBlock(Movable, Deinitable):
                 # ALIGNMENT-SAFETY (see `read_fixed`): force unaligned store so
                 # a 16-byte DT at a 16-misaligned byte offset never lowers to an
                 # aligned `vmovdqa` that #GP-faults.
-                p.unsafe_bitcast[Scalar[DT]]().store[alignment=1](lanes[lane])
+                p.unsafe_bitcast[Scalar[DT]]().unsafe_store[alignment=1](lanes[lane])
         # Tail (scalar for n % W rows).
         var tail_start = n_chunks * W
         for row in range(tail_start, n):
@@ -1277,7 +1277,7 @@ struct RowBlock(Movable, Deinitable):
                     self._row_base_ptr_mut(base_row + lane) + col_offset_in_row
                 )
                 # ALIGNMENT-SAFETY (see `read_fixed`): unaligned store.
-                p.unsafe_bitcast[Scalar[DType.int64]]().store[alignment=1](
+                p.unsafe_bitcast[Scalar[DType.int64]]().unsafe_store[alignment=1](
                     lanes[lane].cast[DType.int64]()
                 )
         var tail_start = n_chunks * W

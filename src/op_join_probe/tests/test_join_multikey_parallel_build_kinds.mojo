@@ -91,7 +91,7 @@ def _i64_arr(imm values: List[Int64]) -> PrimitiveArray[I64]:
     var arr = PrimitiveArray[I64].allocate(len(values))
     var p = arr._typed_ptr_mut()
     for i in range(len(values)):
-        p.store[width=1](i, values[i])
+        p.unsafe_store[width=1](i, values[i])
     return arr^
 
 
@@ -418,10 +418,10 @@ def _dict_column(
         if nulls[i]:
             null_count += 1
             idx.validity.value().clear(i)
-            p.store[width=1](i, Scalar[DType.int32](0))
+            p.unsafe_store[width=1](i, Scalar[DType.int32](0))
         else:
             idx.validity.value().set(i)
-            p.store[width=1](i, Scalar[DType.int32](indices[i]))
+            p.unsafe_store[width=1](i, Scalar[DType.int32](indices[i]))
     idx.null_count = null_count
     var dict_arr = StringDictionaryArray.from_parts(
         idx^, StringArray.from_strings(dictionary)

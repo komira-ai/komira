@@ -145,13 +145,13 @@ def _pack_group8_simd[
         # SAFETY: PW contiguous Int64s at values+c; bitcast to u64 reinterprets
         # the same bytes (values are pre-masked below). c+PW <= 8 always (8 is a
         # multiple of PW for PW in {2,4,8}).
-        var v = (values + c).unsafe_bitcast[UInt64]().load[width=PW](0)
+        var v = (values + c).unsafe_bitcast[UInt64]().unsafe_load[width=PW](0)
         var masked = v & SIMD[DType.uint64, PW](mask)
         var lo = masked << shifts_lo
 
         # SAFETY: lane_words is 8 contiguous UInt64 (stack-owned); this store
         # writes lanes [c, c+PW) which are in-bounds (c+PW <= 8).
-        (lane_ptr + c).store[width=PW](0, lo)
+        (lane_ptr + c).unsafe_store[width=PW](0, lo)
         c += PW
 
     # Zero the bw output bytes first (the OR-merge accumulates into them).
@@ -166,8 +166,8 @@ def _pack_group8_simd[
         # SAFETY: boff <= ((7*bw) >> 3) <= bw-1 for bw>=1; dst has bw bytes
         # plus >=8 slack (caller guarantee), so [boff, boff+8) is writable.
         # lane_ptr[k] is in-bounds (k in [0,8)).
-        var cur = (dst + boff).unsafe_bitcast[UInt64]().load[width=1](0)
-        (dst + boff).unsafe_bitcast[UInt64]().store[width=1](0, cur | lane_ptr[k])
+        var cur = (dst + boff).unsafe_bitcast[UInt64]().unsafe_load[width=1](0)
+        (dst + boff).unsafe_bitcast[UInt64]().unsafe_store[width=1](0, cur | lane_ptr[k])
 
 
 @always_inline

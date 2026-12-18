@@ -115,18 +115,18 @@ def _block_in_bounds[
     if n <= 0:
         return True
 
-    var min_code = idx_ptr.load[width=1](start)
+    var min_code = idx_ptr.unsafe_load[width=1](start)
     var max_code = min_code
     var i = start + 1
 
     var simd_end = start + (n // W) * W
     if simd_end > start:
-        var first = idx_ptr.load[width=W](start)
+        var first = idx_ptr.unsafe_load[width=W](start)
         var min_acc = first
         var max_acc = first
         i = start + W
         while i < simd_end:
-            var chunk = idx_ptr.load[width=W](i)
+            var chunk = idx_ptr.unsafe_load[width=W](i)
             min_acc = (min_acc.lt(chunk)).select(min_acc, chunk)
             max_acc = (max_acc.gt(chunk)).select(max_acc, chunk)
             i += W
@@ -134,7 +134,7 @@ def _block_in_bounds[
         max_code = max_acc.reduce_max()
 
     while i < end:
-        var v = idx_ptr.load[width=1](i)
+        var v = idx_ptr.unsafe_load[width=1](i)
         if v < min_code:
             min_code = v
         if v > max_code:
@@ -177,18 +177,18 @@ def _gather_range_flat[
     var i = start
     var unroll_end = start + ((end - start) >> 2 << 2)
     while i < unroll_end:
-        var c0 = Int(idx_ptr.load[width=1](i))
-        var c1 = Int(idx_ptr.load[width=1](i + 1))
-        var c2 = Int(idx_ptr.load[width=1](i + 2))
-        var c3 = Int(idx_ptr.load[width=1](i + 3))
-        out_ptr.store[width=1](i, dict_ptr.load[width=1](c0))
-        out_ptr.store[width=1](i + 1, dict_ptr.load[width=1](c1))
-        out_ptr.store[width=1](i + 2, dict_ptr.load[width=1](c2))
-        out_ptr.store[width=1](i + 3, dict_ptr.load[width=1](c3))
+        var c0 = Int(idx_ptr.unsafe_load[width=1](i))
+        var c1 = Int(idx_ptr.unsafe_load[width=1](i + 1))
+        var c2 = Int(idx_ptr.unsafe_load[width=1](i + 2))
+        var c3 = Int(idx_ptr.unsafe_load[width=1](i + 3))
+        out_ptr.unsafe_store[width=1](i, dict_ptr.unsafe_load[width=1](c0))
+        out_ptr.unsafe_store[width=1](i + 1, dict_ptr.unsafe_load[width=1](c1))
+        out_ptr.unsafe_store[width=1](i + 2, dict_ptr.unsafe_load[width=1](c2))
+        out_ptr.unsafe_store[width=1](i + 3, dict_ptr.unsafe_load[width=1](c3))
         i += 4
     while i < end:
-        var c = Int(idx_ptr.load[width=1](i))
-        out_ptr.store[width=1](i, dict_ptr.load[width=1](c))
+        var c = Int(idx_ptr.unsafe_load[width=1](i))
+        out_ptr.unsafe_store[width=1](i, dict_ptr.unsafe_load[width=1](c))
         i += 1
 
 
@@ -225,22 +225,22 @@ def _gather_range_prefetched[
     var unroll_end = start + ((end - start) >> 2 << 2)
     while i < unroll_end:
         if i + _DICT_PF_DISTANCE < pf_limit:
-            var pf_idx = Int(idx_ptr.load[width=1](i + _DICT_PF_DISTANCE))
+            var pf_idx = Int(idx_ptr.unsafe_load[width=1](i + _DICT_PF_DISTANCE))
             prefetch[
                 params = PrefetchOptions().for_read().high_locality()
             ]((dict_ptr + pf_idx))
-        var c0 = Int(idx_ptr.load[width=1](i))
-        var c1 = Int(idx_ptr.load[width=1](i + 1))
-        var c2 = Int(idx_ptr.load[width=1](i + 2))
-        var c3 = Int(idx_ptr.load[width=1](i + 3))
-        out_ptr.store[width=1](i, dict_ptr.load[width=1](c0))
-        out_ptr.store[width=1](i + 1, dict_ptr.load[width=1](c1))
-        out_ptr.store[width=1](i + 2, dict_ptr.load[width=1](c2))
-        out_ptr.store[width=1](i + 3, dict_ptr.load[width=1](c3))
+        var c0 = Int(idx_ptr.unsafe_load[width=1](i))
+        var c1 = Int(idx_ptr.unsafe_load[width=1](i + 1))
+        var c2 = Int(idx_ptr.unsafe_load[width=1](i + 2))
+        var c3 = Int(idx_ptr.unsafe_load[width=1](i + 3))
+        out_ptr.unsafe_store[width=1](i, dict_ptr.unsafe_load[width=1](c0))
+        out_ptr.unsafe_store[width=1](i + 1, dict_ptr.unsafe_load[width=1](c1))
+        out_ptr.unsafe_store[width=1](i + 2, dict_ptr.unsafe_load[width=1](c2))
+        out_ptr.unsafe_store[width=1](i + 3, dict_ptr.unsafe_load[width=1](c3))
         i += 4
     while i < end:
-        var c = Int(idx_ptr.load[width=1](i))
-        out_ptr.store[width=1](i, dict_ptr.load[width=1](c))
+        var c = Int(idx_ptr.unsafe_load[width=1](i))
+        out_ptr.unsafe_store[width=1](i, dict_ptr.unsafe_load[width=1](c))
         i += 1
 
 
@@ -416,30 +416,30 @@ def gather_flat_clamped[
             var i = blk
             var unroll_end = blk + ((end - blk) >> 2 << 2)
             while i < unroll_end:
-                var c0 = Int(cptr.load[width=1](i))
-                var c1 = Int(cptr.load[width=1](i + 1))
-                var c2 = Int(cptr.load[width=1](i + 2))
-                var c3 = Int(cptr.load[width=1](i + 3))
-                out_ptr.store[width=1](i, col_dict[c0])
-                out_ptr.store[width=1](i + 1, col_dict[c1])
-                out_ptr.store[width=1](i + 2, col_dict[c2])
-                out_ptr.store[width=1](i + 3, col_dict[c3])
+                var c0 = Int(cptr.unsafe_load[width=1](i))
+                var c1 = Int(cptr.unsafe_load[width=1](i + 1))
+                var c2 = Int(cptr.unsafe_load[width=1](i + 2))
+                var c3 = Int(cptr.unsafe_load[width=1](i + 3))
+                out_ptr.unsafe_store[width=1](i, col_dict[c0])
+                out_ptr.unsafe_store[width=1](i + 1, col_dict[c1])
+                out_ptr.unsafe_store[width=1](i + 2, col_dict[c2])
+                out_ptr.unsafe_store[width=1](i + 3, col_dict[c3])
                 i += 4
             while i < end:
-                out_ptr.store[width=1](i, col_dict[Int(cptr.load[width=1](i))])
+                out_ptr.unsafe_store[width=1](i, col_dict[Int(cptr.unsafe_load[width=1](i))])
                 i += 1
         else:
             # SLOW: byte-for-byte the legacy per-value clamping loop, so a
             # malformed row group produces IDENTICAL output.
             for r in range(blk, end):
-                var code = Int(cptr.load[width=1](r))
+                var code = Int(cptr.unsafe_load[width=1](r))
                 if code < 0 or code >= dict_size:
                     code = 0
-                out_ptr.store[width=1](r, col_dict[code] if dict_size > 0 else Scalar[T](0))
+                out_ptr.unsafe_store[width=1](r, col_dict[code] if dict_size > 0 else Scalar[T](0))
         blk = end
 
     for r in range(nv, n_rows):
-        out_ptr.store[width=1](r, fill)
+        out_ptr.unsafe_store[width=1](r, fill)
 
     _ = cview^
     _ = out_view^

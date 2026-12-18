@@ -667,7 +667,7 @@ def encode_metadata(
     round-trip behavior with no-metadata producers stable).
 
     Caller owns the returned pointer; the matching release callback should
-    free it via `.free()` when releasing the schema.
+    free it via `.unsafe_free()` when releasing the schema.
 
 
     """

@@ -318,4 +318,4 @@ struct NestedBorrowBundle[
         heap-owning interior, so no destructor needs to run on the three borrow
         pointers (they are machine words borrowing caller-owned memory). Runs
         exactly once per bundle."""
-        self._home.free()
+        self._home.unsafe_free()

@@ -122,7 +122,7 @@ def test_touching_fresh_memory_raises_the_minor_fault_count() raises:
     var checksum = 0
     for i in range(0, n, 1048576):
         checksum += Int(buf[i])
-    buf.free()
+    buf.unsafe_free()
     assert_equal(checksum, 64)
     assert_true(
         after.delta_from(before).minor_page_faults >= 1,

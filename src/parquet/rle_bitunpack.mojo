@@ -192,7 +192,7 @@ def _unpack_bitwidth4[
         # SAFETY: byte_idx + W_BYTES <= full_byte_count <= pack_len.
         # dest + byte_idx*2 + W_VALS - 1 < max_values by
         # `simd_end_bytes <= max_values // 2`.
-        var bytes_u8 = (pack_data + byte_idx).load[width=W_BYTES]()
+        var bytes_u8 = (pack_data + byte_idx).unsafe_load[width=W_BYTES]()
         # Low nibbles: byte_k & 0x0F, then widen u8 -> i32.
         var lo_u8 = bytes_u8 & LO_MASK
         var lo_i32 = lo_u8.cast[DType.int32]()
@@ -246,7 +246,7 @@ def _unpack_bitwidth8[
     var simd_end = (count // W) * W
     var i = 0
     while i < simd_end:
-        var u8_vec = (pack_data + i).load[width=W]()
+        var u8_vec = (pack_data + i).unsafe_load[width=W]()
         var i32_vec = u8_vec.cast[DType.int32]()
         (dest + i).store[width=W](i32_vec)
         i += W
@@ -365,7 +365,7 @@ def _unpack_generic_simd[
             # SAFETY: byte_idx + 8 <= pack_len by the safe_byte_limit
             # guard. `pack_data` is bounded by the caller (module
             # docstring). Cast preserves origin.
-            var word = (pack_data + byte_idx).unsafe_bitcast[UInt64]().load[width=1]()
+            var word = (pack_data + byte_idx).unsafe_bitcast[UInt64]().unsafe_load[width=1]()
 
             # Verify all W lanes are inside this word's available bits:
             # we need `bit_offset + W*BW <= 64`. By construction of W
@@ -383,7 +383,7 @@ def _unpack_generic_simd[
             var lanes_u64 = SIMD[DType.uint64, W](shifted) >> SHIFTS
             var masked_u64 = lanes_u64 & MASK_VEC
             var lanes_i32 = masked_u64.cast[DType.int32]()
-            (output + out_offset + written).store[width=W](lanes_i32)
+            (output + out_offset + written).unsafe_store[width=W](lanes_i32)
             written += W
             bit_pos += W_BITS
 
@@ -398,7 +398,7 @@ def _unpack_generic_simd[
         var bit_offset = bit_pos & 7
 
         # SAFETY: same as above.
-        var word = (pack_data + byte_idx).unsafe_bitcast[UInt64]().load[width=1]()
+        var word = (pack_data + byte_idx).unsafe_bitcast[UInt64]().unsafe_load[width=1]()
 
         var avail = (64 - bit_offset) // BW
         var to_extract = min(avail, max_values - written)
@@ -469,7 +469,7 @@ def _unpack_generic_runtime[
         var bit_offset = bit_pos & 7
 
         # SAFETY: byte_idx + 8 <= pack_len by the safe_byte_limit guard.
-        var word = (pack_data + byte_idx).unsafe_bitcast[UInt64]().load[width=1]()
+        var word = (pack_data + byte_idx).unsafe_bitcast[UInt64]().unsafe_load[width=1]()
 
         var avail = (64 - bit_offset) // bit_width
         var to_extract = min(avail, max_values - written)

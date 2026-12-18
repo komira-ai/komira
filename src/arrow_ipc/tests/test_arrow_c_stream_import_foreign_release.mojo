@@ -389,7 +389,7 @@ def test_foreign_array_private_data_is_not_freed_by_us() raises:
     list and comes back. Addresses are only COMPARED, never read through, so
     this test is sound whichever way it goes.
 
-    A `_release_array` that does `st.free()` on the producer's block hands it
+    A `_release_array` that does `st.unsafe_free()` on the producer's block hands it
     straight back.
     """
     var fx = _make_foreign_stream()

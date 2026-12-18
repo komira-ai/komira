@@ -274,8 +274,8 @@ struct NarrowMatchSink(Movable):
         var vacc = SIMD[DType.int64, W](0)
         var i = 0
         while i + W <= count:
-            var pv = (ps + i).load[width=W]()
-            var bv = (bs + i).load[width=W]()
+            var pv = (ps + i).unsafe_load[width=W]()
+            var bv = (bs + i).unsafe_load[width=W]()
             vacc |= pv | bv
             (pd + i).store(pv.cast[DType.int32]())
             (bd + i).store(bv.cast[DType.int32]())

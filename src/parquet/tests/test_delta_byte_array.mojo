@@ -69,7 +69,7 @@ def _pack_miniblock_values(
     var result: List[UInt8] = []
     for i in range(total_bytes):
         result.append((packed + i)[])
-    packed.free()
+    packed.unsafe_free()
     return result^
 
 
@@ -221,7 +221,7 @@ def _encode_delta_byte_array(strings: List[String]) raises -> List[UInt8]:
             unsafe_memcpy(dest=suffix_buf, src=cur_ptr + plen, count=cur.byte_length() - plen)
             (suffix_buf + cur.byte_length() - plen).unsafe_write(UInt8(0))
             var suffix = String(unsafe_from_utf8_ptr=suffix_buf)
-            suffix_buf.free()
+            suffix_buf.unsafe_free()
             suffixes.append(suffix^)
         else:
             suffixes.append(String(""))

@@ -205,7 +205,7 @@ def decode_int32_buf_to_decimal128(
         # SAFETY: extent checked directly above; alignment-1 load handles
         # unaligned Parquet INT32 data.
         var v32 = (
-            (src + i * 4).unsafe_bitcast[Scalar[DType.int32]]().load[alignment=1]()
+            (src + i * 4).unsafe_bitcast[Scalar[DType.int32]]().unsafe_load[alignment=1]()
         )
         var v128 = SIMD[DType.int128, 1](Int64(v32))
         arr.data.write_i128_le_at(i * DECIMAL128_BYTE_WIDTH, v128)
@@ -230,7 +230,7 @@ def decode_int64_buf_to_decimal128(
         # SAFETY: extent checked directly above; alignment-1 load handles
         # unaligned Parquet INT64 data.
         var v64 = (
-            (src + i * 8).unsafe_bitcast[Scalar[DType.int64]]().load[alignment=1]()
+            (src + i * 8).unsafe_bitcast[Scalar[DType.int64]]().unsafe_load[alignment=1]()
         )
         var v128 = SIMD[DType.int128, 1](Int64(v64))
         arr.data.write_i128_le_at(i * DECIMAL128_BYTE_WIDTH, v128)

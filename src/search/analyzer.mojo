@@ -611,12 +611,12 @@ def _simd_classify_into[
     var simd_end = (n // W) * W
     var i = 0
     while i < simd_end:
-        var v = src.load[width=W](i)
+        var v = src.unsafe_load[width=W](i)
         # ASCII-lowercase: is_upper lane-mask -> select(b + 32, b). Byte-identical
         # to _to_lower (A..Z -> a..z; every other byte unchanged, incl. >= 0x80).
         var is_upper = v.ge(upper_lo) & v.le(upper_hi)
         var lowered_v = is_upper.select(v + plus32, v)
-        lo_ptr.store[width=W](i, lowered_v)
+        lo_ptr.unsafe_store[width=W](i, lowered_v)
         # whitespace lane-mask (6-way OR of equality compares) -> 0/1 byte.
         var is_ws = (
             v.eq(ws_space)
@@ -626,7 +626,7 @@ def _simd_classify_into[
             | v.eq(ws_vt)
             | v.eq(ws_ff)
         )
-        ws_ptr.store[width=W](i, is_ws.select(one8, zero8))
+        ws_ptr.unsafe_store[width=W](i, is_ws.select(one8, zero8))
         # First non-ASCII (>= 0x80) byte in this chunk, if any (cold for OTLP).
         if first_nonascii == n:
             var nonascii = (v & high_bit).ne(zero8)

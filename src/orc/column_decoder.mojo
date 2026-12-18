@@ -1245,7 +1245,7 @@ def _bulk_fill_int[
     var i = 0
     var limit = n - (n % W)
     while i < limit:
-        var v64 = src.load[width=W](i)
+        var v64 = src.unsafe_load[width=W](i)
         var narrow = v64.cast[dt]()
         # A value outside `dt` would be truncated by the cast: refuse it.
         # The round trip back to int64 differs exactly when it does not fit.
@@ -1303,7 +1303,7 @@ def _bulk_fill_same[
     var i = 0
     var limit = n - (n % W)
     while i < limit:
-        arr.store[W](i, src.load[width=W](i))
+        arr.store[W](i, src.unsafe_load[width=W](i))
         i += W
     while i < n:
         arr.store[1](i, SIMD[dt, 1](vals[i]))

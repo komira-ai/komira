@@ -311,11 +311,11 @@ def _unpack_w8_simd[
     var i = 0
     var limit = count - (count % W)
     while i < limit:
-        var raw = src.load[width=W](i)  # SIMD[uint8, W]
-        dst.store[width=W](i, raw.cast[DType.uint64]().cast[DType.int64]())
+        var raw = src.unsafe_load[width=W](i)  # SIMD[uint8, W]
+        dst.unsafe_store[width=W](i, raw.cast[DType.uint64]().cast[DType.int64]())
         i += W
     while i < count:
-        dst.store(i, Int64(Int(src[i])))
+        dst.unsafe_store(i, Int64(Int(src[i])))
         i += 1
 
 
@@ -335,15 +335,15 @@ def _unpack_w16_simd[
     var limit = count - (count % W)
     while i < limit:
         # Load W*2 input bytes, reinterpret as W uint16 lanes, byte-swap.
-        var raw = src.load[width = W * 2](i * 2)  # SIMD[uint8, W*2]
+        var raw = src.unsafe_load[width = W * 2](i * 2)  # SIMD[uint8, W*2]
         var u16 = bitcast[DType.uint16, W](raw)
         var sw = _bswap16(u16)
-        dst.store[width=W](i, sw.cast[DType.uint64]().cast[DType.int64]())
+        dst.unsafe_store[width=W](i, sw.cast[DType.uint64]().cast[DType.int64]())
         i += W
     while i < count:
         var hi = UInt64(Int(src[i * 2]))
         var lo = UInt64(Int(src[i * 2 + 1]))
-        dst.store(i, Int64((hi << 8) | lo))
+        dst.unsafe_store(i, Int64((hi << 8) | lo))
         i += 1
 
 
@@ -362,16 +362,16 @@ def _unpack_w32_simd[
     var i = 0
     var limit = count - (count % W)
     while i < limit:
-        var raw = src.load[width = W * 4](i * 4)  # SIMD[uint8, W*4]
+        var raw = src.unsafe_load[width = W * 4](i * 4)  # SIMD[uint8, W*4]
         var u32 = bitcast[DType.uint32, W](raw)
         var sw = _bswap32(u32)
-        dst.store[width=W](i, sw.cast[DType.uint64]().cast[DType.int64]())
+        dst.unsafe_store[width=W](i, sw.cast[DType.uint64]().cast[DType.int64]())
         i += W
     while i < count:
         var v: UInt64 = 0
         comptime for k in range(4):
             v = (v << 8) | UInt64(Int(src[i * 4 + k]))
-        dst.store(i, Int64(v))
+        dst.unsafe_store(i, Int64(v))
         i += 1
 
 
@@ -391,24 +391,24 @@ def _unpack_w4_simd[
     var i = 0
     var limit = pairs - (pairs % W)
     while i < limit:
-        var raw = src.load[width=W](i)  # SIMD[uint8, W]: W bytes = 2W nibbles
+        var raw = src.unsafe_load[width=W](i)  # SIMD[uint8, W]: W bytes = 2W nibbles
         var hi = (raw >> 4).cast[DType.uint64]().cast[DType.int64]()
         var lo = (raw & 0x0F).cast[DType.uint64]().cast[DType.int64]()
         # Output order is hi(byte0), lo(byte0), hi(byte1), lo(byte1), ...
         # Interleave hi/lo into the 2W output slots scalar (cheap vs the load).
         comptime for k in range(W):
-            dst.store(2 * (i + k), hi[k])
-            dst.store(2 * (i + k) + 1, lo[k])
+            dst.unsafe_store(2 * (i + k), hi[k])
+            dst.unsafe_store(2 * (i + k) + 1, lo[k])
         i += W
     while i < pairs:
         var b = Int(src[i])
-        dst.store(2 * i, Int64((b >> 4) & 0x0F))
-        dst.store(2 * i + 1, Int64(b & 0x0F))
+        dst.unsafe_store(2 * i, Int64((b >> 4) & 0x0F))
+        dst.unsafe_store(2 * i + 1, Int64(b & 0x0F))
         i += 1
     # Trailing odd value (count odd): high nibble of the last byte.
     if (count & 1) != 0:
         var b = Int(src[pairs])
-        dst.store(count - 1, Int64((b >> 4) & 0x0F))
+        dst.unsafe_store(count - 1, Int64((b >> 4) & 0x0F))
 
 
 def _unpack_scalar_into[
@@ -422,7 +422,7 @@ def _unpack_scalar_into[
     """
     if bits == 0:
         for i in range(count):
-            dst.store(i, Int64(0))
+            dst.unsafe_store(i, Int64(0))
         return
     # Fast scalar bit-cursor: bounds-check the whole packed run ONCE, then read
     # bytes through a raw pointer (no per-byte bounds check / pos increment).
@@ -451,7 +451,7 @@ def _unpack_scalar_into[
                 value = (value << UInt64(take)) | chunk
                 bits_left -= take
                 need -= take
-            dst.store(idx, Int64(value))
+            dst.unsafe_store(idx, Int64(value))
         reader.pos += n_bytes
         return
     # Truncated-stream fallback: per-byte path raises on overrun.
@@ -471,7 +471,7 @@ def _unpack_scalar_into[
             value = (value << UInt64(take)) | chunk
             bits_left -= take
             need -= take
-        dst.store(idx, Int64(value))
+        dst.unsafe_store(idx, Int64(value))
 
 
 def _unpack_bits_into[
@@ -838,11 +838,11 @@ def _decode_short_repeat[
     var i = 0
     var limit = run_len - (run_len % 4)
     while i < limit:
-        dst.store[width=2](i, vec)
-        dst.store[width=2](i + 2, vec)
+        dst.unsafe_store[width=2](i, vec)
+        dst.unsafe_store[width=2](i + 2, vec)
         i += 4
     while i < run_len:
-        dst.store(i, value)
+        dst.unsafe_store(i, value)
         i += 1
 
 
@@ -891,13 +891,13 @@ def _zigzag_decode_inplace[
     var i = 0
     var limit = count - (count % W)
     while i < limit:
-        var u = dst.load[width=W](i).cast[DType.uint64]()
+        var u = dst.unsafe_load[width=W](i).cast[DType.uint64]()
         # (u >> 1) ^ -(u & 1)
         var v = (u >> 1) ^ (~(u & 1) + 1)
-        dst.store[width=W](i, v.cast[DType.int64]())
+        dst.unsafe_store[width=W](i, v.cast[DType.int64]())
         i += W
     while i < count:
-        dst.store(i, zigzag_decode(UInt64(dst[i])))
+        dst.unsafe_store(i, zigzag_decode(UInt64(dst[i])))
         i += 1
 
 
@@ -1010,7 +1010,7 @@ def _decode_patched_base[
             )
         # OR the patch high bits above the W-bit data value, then add base.
         var raw = UInt64(dst[idx]) | (patch << UInt64(bits))
-        dst.store(idx, Int64(raw))
+        dst.unsafe_store(idx, Int64(raw))
 
     # Add base to every value in the run (SIMD broadcast-add).
     comptime Wb = simd_width_of[DType.int64]()
@@ -1018,10 +1018,10 @@ def _decode_patched_base[
     var i = 0
     var limit = run_len - (run_len % Wb)
     while i < limit:
-        dst.store[width=Wb](i, dst.load[width=Wb](i) + base_vec)
+        dst.unsafe_store[width=Wb](i, dst.unsafe_load[width=Wb](i) + base_vec)
         i += Wb
     while i < run_len:
-        dst.store(i, dst[i] + base)
+        dst.unsafe_store(i, dst[i] + base)
         i += 1
 
 
@@ -1072,11 +1072,11 @@ def _decode_delta[
     var dst = dst_base + cursor
     cursor += run_len
     var prev = base
-    dst.store(0, prev)
+    dst.unsafe_store(0, prev)
     if run_len == 1:
         return
     prev = prev + delta_base
-    dst.store(1, prev)
+    dst.unsafe_store(1, prev)
     if run_len == 2:
         return
 
@@ -1095,14 +1095,14 @@ def _decode_delta[
         var i = 0
         var limit = n_deltas - (n_deltas % W)
         while i < limit:
-            dst.store[width=W](2 + i, cur)
+            dst.unsafe_store[width=W](2 + i, cur)
             cur += bump
             i += W
         # Scalar tail.
         var tail_prev = prev + delta_base * Int64(i)
         while i < n_deltas:
             tail_prev = tail_prev + delta_base
-            dst.store(2 + i, tail_prev)
+            dst.unsafe_store(2 + i, tail_prev)
             i += 1
         return
 
@@ -1119,7 +1119,7 @@ def _decode_delta[
             prev = prev + d
         else:
             prev = prev - d
-        dst.store(2 + i, prev)
+        dst.unsafe_store(2 + i, prev)
 
 
 # =============================================================================

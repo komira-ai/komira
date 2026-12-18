@@ -577,7 +577,7 @@ def _squeeze_sndbuf(fd: Int32, want: Int32) raises:
     var rc = external_call["setsockopt", Int32](
         fd, _sol_socket(), _so_sndbuf(), val_buf, Int32(4)
     )
-    val_buf.free()
+    val_buf.unsafe_free()
     if rc != Int32(0):
         raise Error(
             "PRECONDITION: setsockopt(level="
@@ -616,8 +616,8 @@ def _squeeze_sndbuf(fd: Int32, want: Int32) raises:
         + " granted="
         + String(Int(out_buf.unsafe_bitcast[Int32]()[]))
     )
-    out_buf.free()
-    len_buf.free()
+    out_buf.unsafe_free()
+    len_buf.unsafe_free()
 
 
 def _build_client_config() raises -> TlsConfig:
@@ -726,7 +726,7 @@ def _server_entry(
     var key_ptr = arg[].key_ptr
     var key_len = arg[].key_len
     var done_flag_ptr = arg[].done_flag_ptr
-    arg.unsafe_bitcast[UInt8]().free()
+    arg.unsafe_bitcast[UInt8]().unsafe_free()
 
     var ok = _run_server(
         server_fd, cert_ptr, cert_len, key_ptr, key_len, done_flag_ptr
@@ -918,8 +918,8 @@ def test_s2n_send_reports_zero_accepted_while_the_wire_advances() raises:
                 _ = external_call["usleep", Int32](UInt32(5000))
         _close_fd(server_fd)
         if spawned:
-            cert_buf.free()
-            key_buf.free()
+            cert_buf.unsafe_free()
+            key_buf.unsafe_free()
 
     assert_true(
         blocked_probes > 0,

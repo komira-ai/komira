@@ -106,7 +106,7 @@ trait Route(Movable, Deinitable):
 # Mojo 1.0.0b2. `AppRouter`'s ctor needs to accept the variadic route pack,
 # so the routes are pre-wrapped in this one-pack block. `Optional`-wraps the
 # inner `Tuple[*Routes]` so it lifts out via `.take()` — NEVER via
-# `Pointer.take_pointee`, which is a banned partial move. This is the
+# `Pointer.unsafe_take_pointee`, which is a banned partial move. This is the
 # one-pack payload-block pattern for variadic constructors.
 
 
@@ -123,7 +123,7 @@ struct RouteBlock[*Routes: Route](Movable):
     @always_inline
     def take(mut self) -> Tuple[*Self.Routes]:
         """Lift the route Tuple out (one-shot consume — Optional.take, NOT
-        Pointer.take_pointee)."""
+        Pointer.unsafe_take_pointee)."""
         return self._routes.take()
 
 
@@ -200,7 +200,7 @@ struct AppRouter[*Routes: Route](Movable, RequestDispatcher):
         `Optional` up front; the matched arm does `slot.take()` (leaving the
         Optional in `None` state for every other arm) so the borrow checker
         sees exactly one move. (`Optional.take()`, NOT
-        `Pointer.take_pointee`, a banned partial move.)"""
+        `Pointer.unsafe_take_pointee`, a banned partial move.)"""
         # PASS 1 — resolve the pack index (borrow; fills req.path_params).
         var hid = self._table.match_route(req.method, req.path, req.path_params)
         if not hid:

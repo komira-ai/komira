@@ -85,8 +85,8 @@ def _simd_dot_and_norms(
     var simd_end = (n // width) * width
     var i = 0
     while i < simd_end:
-        var av = a.load[width=width](i)
-        var bv = b.load[width=width](i)
+        var av = a.unsafe_load[width=width](i)
+        var bv = b.unsafe_load[width=width](i)
         dot_v += av * bv
         na_v += av * av
         nb_v += bv * bv
@@ -97,8 +97,8 @@ def _simd_dot_and_norms(
     var nb = nb_v.reduce_add()
 
     while i < n:
-        var av = a.load[width=1](i)
-        var bv = b.load[width=1](i)
+        var av = a.unsafe_load[width=1](i)
+        var bv = b.unsafe_load[width=1](i)
         dot += av * bv
         na += av * av
         nb += bv * bv

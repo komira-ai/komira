@@ -466,8 +466,8 @@ def _string_eqne_kernel_w[
     # computed ONCE here. `tail` is 0 when `val_len == W`, in which case the
     # second block re-reads the first — correct, branchless, and an L1 hit.
     var tail = val_len - W
-    var nv0 = val_ptr.load[width=W, alignment=1]()
-    var nv1 = (val_ptr + tail).load[width=W, alignment=1]()
+    var nv0 = val_ptr.unsafe_load[width=W, alignment=1]()
+    var nv1 = (val_ptr + tail).unsafe_load[width=W, alignment=1]()
 
     var full_bytes = length >> 3
     for byte_idx in range(full_bytes):
@@ -481,8 +481,8 @@ def _string_eqne_kernel_w[
             var end = Int(offsets_view.get_typed[Scalar[OffsetType]](idx + 1))
             var hit = (end - start) == val_len
             if hit:
-                var b0 = (data_ptr + start).load[width=W, alignment=1]()
-                var b1 = (data_ptr + start + tail).load[width=W, alignment=1]()
+                var b0 = (data_ptr + start).unsafe_load[width=W, alignment=1]()
+                var b1 = (data_ptr + start + tail).unsafe_load[width=W, alignment=1]()
                 hit = not (any_true(b0.ne(nv0)) or any_true(b1.ne(nv1)))
             comptime if Negate:
                 hit = not hit
@@ -500,8 +500,8 @@ def _string_eqne_kernel_w[
             var end = Int(offsets_view.get_typed[Scalar[OffsetType]](idx + 1))
             var hit = (end - start) == val_len
             if hit:
-                var b0 = (data_ptr + start).load[width=W, alignment=1]()
-                var b1 = (data_ptr + start + tail).load[width=W, alignment=1]()
+                var b0 = (data_ptr + start).unsafe_load[width=W, alignment=1]()
+                var b1 = (data_ptr + start + tail).unsafe_load[width=W, alignment=1]()
                 hit = not (any_true(b0.ne(nv0)) or any_true(b1.ne(nv1)))
             comptime if Negate:
                 hit = not hit
@@ -1279,7 +1279,7 @@ def _string_ends_with_kernel[
             var start = Int(offsets_view.get_typed[Scalar[OffsetType]](idx))
             var end = Int(offsets_view.get_typed[Scalar[OffsetType]](idx + 1))
             var elem_len = end - start
-            if elem_len >= suf_len and (suf_len == 0 or _bytes_eq(data_ptr + end - suf_len, suf_ptr, suf_len)):
+            if elem_len >= suf_len and (suf_len == 0 or _bytes_eq(data_ptr.unsafe_offset(end - suf_len), suf_ptr, suf_len)):
                 byte_val = byte_val | (UInt8(1) << UInt8(bit))
         bm_view.write_u8_at(byte_idx, byte_val)
 
@@ -1292,7 +1292,7 @@ def _string_ends_with_kernel[
             var start = Int(offsets_view.get_typed[Scalar[OffsetType]](idx))
             var end = Int(offsets_view.get_typed[Scalar[OffsetType]](idx + 1))
             var elem_len = end - start
-            if elem_len >= suf_len and (suf_len == 0 or _bytes_eq(data_ptr + end - suf_len, suf_ptr, suf_len)):
+            if elem_len >= suf_len and (suf_len == 0 or _bytes_eq(data_ptr.unsafe_offset(end - suf_len), suf_ptr, suf_len)):
                 byte_val = byte_val | (UInt8(1) << UInt8(bit))
         bm_view.write_u8_at(full_bytes, byte_val)
 

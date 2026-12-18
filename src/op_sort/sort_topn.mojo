@@ -107,8 +107,8 @@ def _topn_indices[dt: DType](
             j -= 1
         (result_ptr + j)[] = idx_i
 
-    heap_keys.free()
-    heap_idx.free()
+    heap_keys.unsafe_free()
+    heap_idx.unsafe_free()
     return result^
 
 

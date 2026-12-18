@@ -138,7 +138,7 @@ def test_commit_batch_min_max_float_order() raises:
         var h = agg.find_or_create_1(Int64(c))
         assert_equal(agg.get_count(h, 0), 4 if c == 4 else (2 if c == 3 else 1))
         _check(c, agg.get_min(h, 0), agg.get_max(h, 0), "commit_batch")
-    col_buf.free()
+    col_buf.unsafe_free()
     _ = plan^
 
 
@@ -170,7 +170,7 @@ def test_commit_batch_partitioned_min_max_float_order() raises:
         var hit = pagg.find_or_create_1_prehashed(Int64(c), _fib_hash_1(Int64(c)))
         ref sub = pagg.partition(hit[0])
         _check(c, sub.get_min(hit[1], 0), sub.get_max(hit[1], 0), "partitioned")
-    col_buf.free()
+    col_buf.unsafe_free()
     _ = plan^
 
 
@@ -211,7 +211,7 @@ def test_commit_batch_indexed_min_max_float_order() raises:
         var hit = pagg.find_or_create_1_prehashed(Int64(c), _fib_hash_1(Int64(c)))
         ref sub = pagg.partition(hit[0])
         _check(c, sub.get_min(hit[1], 0), sub.get_max(hit[1], 0), "indexed")
-    col_buf.free()
+    col_buf.unsafe_free()
     _ = plan^
 
 

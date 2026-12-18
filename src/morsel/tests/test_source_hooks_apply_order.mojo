@@ -258,7 +258,7 @@ def test_setters_fill_their_own_field() raises:
     assert_equal(len(before.projection), 0)
     assert_false(Bool(before.expr_pool))
     assert_equal(before.morsel_rows, 0)
-    _ = flag.load()
+    _ = flag.unsafe_load()
     _ = len(pool)
     _ = df.has_bloom()
 
@@ -309,7 +309,7 @@ def test_full_payload_applies_in_documented_order() raises:
     var src2 = RecordingSource()
     apply_source_hooks(src2, h)
     assert_equal(len(src2.log), 11)
-    _ = flag.load()
+    _ = flag.unsafe_load()
     _ = len(pool)
     _ = df.has_bloom()
 
@@ -393,7 +393,7 @@ def test_each_hook_alone() raises:
         ["dictFalse", "dyn@" + String(Int(Pointer(to=df))) + ":id"],
         "dynamic filter only",
     )
-    _ = flag.load()
+    _ = flag.unsafe_load()
     _ = len(pool)
     _ = df.has_bloom()
 
@@ -479,7 +479,7 @@ def test_trait_defaults() raises:
     h.set_dynamic_filter(Pointer(to=df), "k")
     apply_source_hooks(src, h)
     assert_false(src.has_decode_filter())
-    assert_equal(flag.load(), Int8(0))
+    assert_equal(flag.unsafe_load(), Int8(0))
     assert_equal(src.n, 0)
     _ = len(pool)
     _ = df.has_bloom()

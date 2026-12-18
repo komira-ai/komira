@@ -136,8 +136,8 @@ def _sockbuf_grant(fd: Int32, opt: Int32) raises -> Int32:
         fd, _sol_socket(), opt, out_buf, len_buf
     )
     var got = out_buf.unsafe_bitcast[Int32]()[]
-    out_buf.free()
-    len_buf.free()
+    out_buf.unsafe_free()
+    len_buf.unsafe_free()
     if grc != Int32(0):
         raise Error(
             "getsockopt(opt=" + String(Int(opt)) + ") failed rc="
@@ -169,7 +169,7 @@ def _set_sockbuf(fd: Int32, opt: Int32, want: Int32, tag: String) raises -> Int3
     var rc = external_call["setsockopt", Int32](
         fd, _sol_socket(), opt, val_buf, UInt32(4),
     )
-    val_buf.free()
+    val_buf.unsafe_free()
     if rc < Int32(0):
         raise Error(
             "PRECONDITION: setsockopt(level=" + String(Int(_sol_socket()))

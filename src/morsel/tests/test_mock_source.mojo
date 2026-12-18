@@ -66,7 +66,7 @@ struct MockMorselSource(MorselSourceImpl):
 
     def __deinit__(deinit self):
         if Int(self._counters) != 0:
-            self._counters.free()
+            self._counters.unsafe_free()
 
     def next_morsel(self, worker_id: Int) raises -> Optional[Morsel]:
         # Claim next morsel id via atomic fetch_add. Immutable-borrow safe.
@@ -105,7 +105,7 @@ struct ConstantMorselSource(MorselSourceImpl):
 
     def __deinit__(deinit self):
         if Int(self._counters) != 0:
-            self._counters.free()
+            self._counters.unsafe_free()
 
     def next_morsel(self, worker_id: Int) raises -> Optional[Morsel]:
         var c = Int(self._counters[].calls.fetch_add(Int64(1))) + 1

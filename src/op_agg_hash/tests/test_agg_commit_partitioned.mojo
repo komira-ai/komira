@@ -80,7 +80,7 @@ def test_commit_batch_partitioned() raises:
         assert_equal(sub.get_count(hit[1], 0), ocount)
         assert_equal(sub.get_min(hit[1], 0), omin)
         assert_equal(sub.get_max(hit[1], 0), omax)
-    col_buf.free()
+    col_buf.unsafe_free()
     _ = plan^
 
 
@@ -132,7 +132,7 @@ def test_commit_batch_indexed() raises:
         ref sub = pagg.partition(hit[0])
         assert_equal(sub.get_sum(hit[1], 0), osum)
         assert_equal(sub.get_count(hit[1], 0), ocount)
-    col_buf.free()
+    col_buf.unsafe_free()
     _ = plan^
 
 
@@ -163,7 +163,7 @@ def test_commit_row_ph() raises:
         assert_equal(via_plan.get_min(slot, 0), direct.get_min(slot, 0))
         assert_equal(via_plan.get_max(slot, 0), direct.get_max(slot, 0))
         assert_equal(via_plan.get_count(slot, 1), num_rows // 16)
-    col_buf.free()
+    col_buf.unsafe_free()
     _ = plan^
 
 

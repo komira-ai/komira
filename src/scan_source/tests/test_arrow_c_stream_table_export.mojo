@@ -104,7 +104,7 @@ def test_three_chunks_arrive_as_three_stream_chunks_in_row_order() raises:
     var sp = _out_ptr()
     export_table_as_c_stream(t^, sp)
     var got = drain_record_batch_stream(sp)
-    sp.free()
+    sp.unsafe_free()
 
     assert_equal(len(got), 3, "the stream carries one chunk per table chunk")
     assert_equal(got[0].num_rows(), 2, "chunk 0 rows")
@@ -136,7 +136,7 @@ def test_one_chunk_is_what_the_open_coded_block_produced() raises:
     var sp = _out_ptr()
     export_table_as_c_stream(t^, sp)
     var got = drain_record_batch_stream(sp)
-    sp.free()
+    sp.unsafe_free()
 
     assert_equal(len(got), 1, "one chunk in, one chunk out")
     assert_equal(got[0].num_rows(), 3, "row count")
@@ -180,12 +180,12 @@ def test_a_chunkless_table_still_exports_its_schema() raises:
     )
     # Release the schema the producer allocated — the consumer's obligation.
     release_c_schema(cs)
-    cs.free()
+    cs.unsafe_free()
 
     # The drain is still exercised, but only as the second leg: it must accept
     # a chunkless stream rather than raise.
     var got = drain_record_batch_stream(sp)
-    sp.free()
+    sp.unsafe_free()
     assert_equal(len(got), 0, "no chunks to deliver")
 
 

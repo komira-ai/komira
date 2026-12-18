@@ -42,7 +42,7 @@ def _worker_entry(
     var typed_arg = arg.unsafe_bitcast[_SmokeSemArg]()
     var sem_addr = typed_arg[].sem_addr
     var n_cycles = typed_arg[].n_cycles
-    typed_arg.unsafe_bitcast[UInt8]().free()
+    typed_arg.unsafe_bitcast[UInt8]().unsafe_free()
 
     var sem_ptr = Pointer[Semaphore, MutUntrackedOrigin](
         unsafe_from_address=sem_addr,

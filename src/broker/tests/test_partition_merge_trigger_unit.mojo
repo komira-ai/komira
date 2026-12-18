@@ -275,7 +275,7 @@ def _make_int64_batch(value: Int64) raises -> RecordBatch:
     )
     var arr = PrimitiveArray[DType.int64].allocate(1)
     var p = arr._typed_ptr_mut()
-    p.store[width=1](0, value)
+    p.unsafe_store[width=1](0, value)
     var col = Column.from_primitive[DType.int64](arr^)
     return RecordBatch.from_typed_columns_1(schema^, col^)
 

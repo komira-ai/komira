@@ -2744,7 +2744,7 @@ struct LocalDispatcher[
         # use_pool is POD; safe to leave in place. Free the heap stash without
         # running destructors over the moved-out fields (each was take_pointee'd
         # out, so the stash bytes hold no live owner).
-        buf.unsafe_bitcast[UInt8]().free()
+        buf.unsafe_bitcast[UInt8]().unsafe_free()
 
         var body_back = body_handle^.into_inner()
         _ = _morsels_handle^

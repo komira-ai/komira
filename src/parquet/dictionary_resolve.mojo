@@ -103,24 +103,24 @@ def _validate_dict_indices(
     var p = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
 
     comptime W: Int = simd_width_of[DType.int32]()
-    var min_code = p.load[width=1](0)
+    var min_code = p.unsafe_load[width=1](0)
     var max_code = min_code
     var i = 1
     var simd_end = (n // W) * W
     if simd_end > 0:
-        var first = p.load[width=W](0)
+        var first = p.unsafe_load[width=W](0)
         var min_acc = first
         var max_acc = first
         i = W
         while i < simd_end:
-            var chunk = p.load[width=W](i)
+            var chunk = p.unsafe_load[width=W](i)
             min_acc = (min_acc.lt(chunk)).select(min_acc, chunk)
             max_acc = (max_acc.gt(chunk)).select(max_acc, chunk)
             i += W
         min_code = min_acc.reduce_min()
         max_code = max_acc.reduce_max()
     while i < n:
-        var v = p.load[width=1](i)
+        var v = p.unsafe_load[width=1](i)
         if v < min_code:
             min_code = v
         if v > max_code:
@@ -194,7 +194,7 @@ struct _Gathers:
             while i < simd_end:
                 # Prefetch dict_values for the row _DICT_PF_INT32 ahead.
                 if i + _DICT_PF_INT32 < num_values:
-                    var pf_idx = Int(idx_typed_ptr.load[width=1](i + _DICT_PF_INT32))
+                    var pf_idx = Int(idx_typed_ptr.unsafe_load[width=1](i + _DICT_PF_INT32))
                     # SAFETY: prefetch is a hint; OOB addresses silently ignored.
                     prefetch[params = PrefetchOptions().for_read().high_locality()](
                         (dict_typed_ptr + pf_idx).unsafe_bitcast[Scalar[DType.int32]]()
@@ -202,12 +202,12 @@ struct _Gathers:
                 var lanes = SIMD[DType.int32, W](0)
 
                 comptime for k in range(W):
-                    var idx_k = Int(idx_typed_ptr.load[width=1](i + k))
+                    var idx_k = Int(idx_typed_ptr.unsafe_load[width=1](i + k))
                     # SAFETY: idx in [0, dict_len) — ENFORCED by the
                     # `_validate_dict_indices` pass at the top of this
                     # function, not assumed from the file being parsed.
-                    lanes[k] = dict_typed_ptr.load[width=1](idx_k)
-                out_ptr.store[width=W](i, lanes)
+                    lanes[k] = dict_typed_ptr.unsafe_load[width=1](idx_k)
+                out_ptr.unsafe_store[width=W](i, lanes)
                 i += W
 
         # Scalar tail (also serves the W < 4 case via comptime DCE).
@@ -286,7 +286,7 @@ struct _Gathers:
                     # `_validate_dict_indices` pass at the top of this
                     # function, not assumed from the file being parsed.
                     lanes[k] = (dict_ptr + idx_k)[]
-                out_ptr.store[width=W](i, lanes)
+                out_ptr.unsafe_store[width=W](i, lanes)
                 i += W
 
         # Scalar tail (also serves the W < 4 case via comptime DCE).
@@ -342,10 +342,10 @@ struct _Gathers:
                 var lanes = SIMD[DType.float32, W](0)
 
                 comptime for k in range(W):
-                    var idx_k = Int(idx_typed_ptr.load[width=1](i + k))
+                    var idx_k = Int(idx_typed_ptr.unsafe_load[width=1](i + k))
                     # SAFETY: idx in [0, dict_size).
-                    lanes[k] = dict_typed_ptr.load[width=1](idx_k)
-                out_ptr.store[width=W](i, lanes)
+                    lanes[k] = dict_typed_ptr.unsafe_load[width=1](idx_k)
+                out_ptr.unsafe_store[width=W](i, lanes)
                 i += W
 
         while i < num_values:
@@ -416,7 +416,7 @@ struct _Gathers:
                     # `_validate_dict_indices` pass at the top of this
                     # function, not assumed from the file being parsed.
                     lanes[k] = (dict_ptr + idx_k)[]
-                out_ptr.store[width=W](i, lanes)
+                out_ptr.unsafe_store[width=W](i, lanes)
                 i += W
 
         # Scalar tail (also serves the W < 4 case via comptime DCE).
@@ -556,15 +556,15 @@ struct _Gathers:
             while i < simd_end:
                 var raw = SIMD[DType.uint64, W](0)
                 comptime for k in range(W):
-                    var idx_k = Int(idx_typed_ptr.load[width=1](i + k))
+                    var idx_k = Int(idx_typed_ptr.unsafe_load[width=1](i + k))
                     var lane_ptr = dict_data_ptr + idx_k * 16 + 8
                     # SAFETY: idx in [0, dict_size); 16-byte stride
                     # bound-checked by the dict invariant.
-                    raw[k] = lane_ptr.unsafe_bitcast[Scalar[DType.uint64]]().load[width=1]()
+                    raw[k] = lane_ptr.unsafe_bitcast[Scalar[DType.uint64]]().unsafe_load[width=1]()
                 var be_swapped = _simd_bswap_u64[W](raw)
                 var as_i64 = be_swapped.cast[DType.int64]()
                 var as_f64 = as_i64.cast[DType.float64]() * SIMD[DType.float64, W](inv_divisor)
-                out_ptr.store[width=W](i, as_f64)
+                out_ptr.unsafe_store[width=W](i, as_f64)
                 i += W
             # Scalar tail.
             while i < num_values:
@@ -582,13 +582,13 @@ struct _Gathers:
             while i < simd_end:
                 var raw = SIMD[DType.uint64, W](0)
                 comptime for k in range(W):
-                    var idx_k = Int(idx_typed_ptr.load[width=1](i + k))
+                    var idx_k = Int(idx_typed_ptr.unsafe_load[width=1](i + k))
                     var lane_ptr = dict_data_ptr + idx_k * 8
-                    raw[k] = lane_ptr.unsafe_bitcast[Scalar[DType.uint64]]().load[width=1]()
+                    raw[k] = lane_ptr.unsafe_bitcast[Scalar[DType.uint64]]().unsafe_load[width=1]()
                 var be_swapped = _simd_bswap_u64[W](raw)
                 var as_i64 = be_swapped.cast[DType.int64]()
                 var as_f64 = as_i64.cast[DType.float64]() * SIMD[DType.float64, W](inv_divisor)
-                out_ptr.store[width=W](i, as_f64)
+                out_ptr.unsafe_store[width=W](i, as_f64)
                 i += W
             while i < num_values:
                 var idx = Int(indices.get_typed[Scalar[DType.int32]](i))

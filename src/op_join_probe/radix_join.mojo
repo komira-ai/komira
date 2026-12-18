@@ -241,11 +241,11 @@ struct RadixPartitionedHashJoin(Movable):
         var simd_end = (n // W) * W
         var ri = 0
         while ri < simd_end:
-            var keys_u64 = key_ptr.unsafe_bitcast[Scalar[DType.uint64]]().load[width=W](ri)
+            var keys_u64 = key_ptr.unsafe_bitcast[Scalar[DType.uint64]]().unsafe_load[width=W](ri)
             var h = keys_u64 * fib_vec
             h = h ^ (h >> 32)
             h = (h.eq(zero_vec)).select(one_vec, h)
-            hashes.unsafe_bitcast[Scalar[DType.uint64]]().store[width=W](ri, h)
+            hashes.unsafe_bitcast[Scalar[DType.uint64]]().unsafe_store[width=W](ri, h)
             ri += W
         while ri < n:
             (hashes + ri)[] = _hash_key(Int64((key_ptr + ri)[]))
@@ -275,9 +275,9 @@ struct RadixPartitionedHashJoin(Movable):
             var pid = (part_ids + i)[]
             (parts_ptr + pid)[].insert(key, i, h)
 
-        histogram.free()
-        hashes.free()
-        part_ids.free()
+        histogram.unsafe_free()
+        hashes.unsafe_free()
+        part_ids.unsafe_free()
 
         _ = keys  # keepalive
 
@@ -365,13 +365,13 @@ struct RadixPartitionedHashJoin(Movable):
                     probe_key, probe_idx, h, build_matches, probe_matches,
                 )
 
-        flat_probe_idx.free()
-        flat_probe_hash.free()
-        write_cursors.free()
-        part_offsets.free()
-        histogram.free()
-        hashes.free()
-        part_ids.free()
+        flat_probe_idx.unsafe_free()
+        flat_probe_hash.unsafe_free()
+        write_cursors.unsafe_free()
+        part_offsets.unsafe_free()
+        histogram.unsafe_free()
+        hashes.unsafe_free()
+        part_ids.unsafe_free()
 
         _ = probe_keys  # keepalive
 
@@ -411,11 +411,11 @@ struct RadixPartitionedHashJoin(Movable):
         var _se = (n // W) * W
         var _ri = 0
         while _ri < _se:
-            var _ku = probe_key_ptr.unsafe_bitcast[Scalar[DType.uint64]]().load[width=W](_ri)
+            var _ku = probe_key_ptr.unsafe_bitcast[Scalar[DType.uint64]]().unsafe_load[width=W](_ri)
             var _hv = _ku * _fib_v
             _hv = _hv ^ (_hv >> 32)
             _hv = (_hv.eq(_z_v)).select(_o_v, _hv)
-            hashes_buf.unsafe_bitcast[Scalar[DType.uint64]]().store[width=W](_ri, _hv)
+            hashes_buf.unsafe_bitcast[Scalar[DType.uint64]]().unsafe_store[width=W](_ri, _hv)
             _ri += W
         while _ri < n:
             (hashes_buf + _ri)[] = _hash_key(Int64((probe_key_ptr + _ri)[]))
@@ -465,13 +465,13 @@ struct RadixPartitionedHashJoin(Movable):
                 if pt_ptr[].probe_semi_into(probe_key, h):
                     result.append(probe_idx)
 
-        flat_probe_idx.free()
-        flat_probe_hash.free()
-        write_cursors.free()
-        part_offsets.free()
-        histogram.free()
-        hashes_buf.free()
-        part_ids_buf.free()
+        flat_probe_idx.unsafe_free()
+        flat_probe_hash.unsafe_free()
+        write_cursors.unsafe_free()
+        part_offsets.unsafe_free()
+        histogram.unsafe_free()
+        hashes_buf.unsafe_free()
+        part_ids_buf.unsafe_free()
 
         _ = probe_keys  # keepalive
         return result^
@@ -497,11 +497,11 @@ struct RadixPartitionedHashJoin(Movable):
         var _se = (n // W) * W
         var _ri = 0
         while _ri < _se:
-            var _ku = probe_key_ptr.unsafe_bitcast[Scalar[DType.uint64]]().load[width=W](_ri)
+            var _ku = probe_key_ptr.unsafe_bitcast[Scalar[DType.uint64]]().unsafe_load[width=W](_ri)
             var _hv = _ku * _fib_v
             _hv = _hv ^ (_hv >> 32)
             _hv = (_hv.eq(_z_v)).select(_o_v, _hv)
-            hashes_buf.unsafe_bitcast[Scalar[DType.uint64]]().store[width=W](_ri, _hv)
+            hashes_buf.unsafe_bitcast[Scalar[DType.uint64]]().unsafe_store[width=W](_ri, _hv)
             _ri += W
         while _ri < n:
             (hashes_buf + _ri)[] = _hash_key(Int64((probe_key_ptr + _ri)[]))
@@ -552,13 +552,13 @@ struct RadixPartitionedHashJoin(Movable):
                 if not pt_ptr[].probe_semi_into(probe_key, h):
                     result.append(probe_idx)
 
-        flat_probe_idx.free()
-        flat_probe_hash.free()
-        write_cursors.free()
-        part_offsets.free()
-        histogram.free()
-        hashes_buf.free()
-        part_ids_buf.free()
+        flat_probe_idx.unsafe_free()
+        flat_probe_hash.unsafe_free()
+        write_cursors.unsafe_free()
+        part_offsets.unsafe_free()
+        histogram.unsafe_free()
+        hashes_buf.unsafe_free()
+        part_ids_buf.unsafe_free()
 
         _ = probe_keys  # keepalive
         return result^
@@ -643,13 +643,13 @@ struct RadixPartitionedHashJoin(Movable):
                     build_matches.append(-1)
                     probe_matches.append(probe_idx)
 
-        flat_probe_idx.free()
-        flat_probe_hash.free()
-        write_cursors.free()
-        part_offsets.free()
-        histogram.free()
-        hashes_buf.free()
-        part_ids_buf.free()
+        flat_probe_idx.unsafe_free()
+        flat_probe_hash.unsafe_free()
+        write_cursors.unsafe_free()
+        part_offsets.unsafe_free()
+        histogram.unsafe_free()
+        hashes_buf.unsafe_free()
+        part_ids_buf.unsafe_free()
 
         _ = probe_keys  # keepalive
 

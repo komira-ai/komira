@@ -302,7 +302,7 @@ def _fork_join_drive(
         _ = external_call["pthread_join", Int32](
             tids[i], _null_ptr[UInt8, MutUntrackedOrigin]()
         )
-    args.free()
+    args.unsafe_free()
     if rc != Int32(0):
         raise Error(
             "pthread_create failed (rc="

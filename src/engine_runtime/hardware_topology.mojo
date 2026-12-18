@@ -245,6 +245,6 @@ def _sysctl_u64(var name: String) -> Int:
         # Linux / other: existing fallback contract -- function returns 0
         # on probe failure; callers fall back to `num_physical_cores()`.
         result = 0
-    val_buf.free()
-    len_buf.free()
+    val_buf.unsafe_free()
+    len_buf.unsafe_free()
     return result

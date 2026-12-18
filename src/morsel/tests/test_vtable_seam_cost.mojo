@@ -234,9 +234,9 @@ def _sc_make(mt_safe: Bool) -> _SCConnPtr:
 
 
 def _sc_free(s: _SCConnPtr):
-    s[].data.free()
-    s[].colp.free()
-    s.free()
+    s[].data.unsafe_free()
+    s[].colp.unsafe_free()
+    s.unsafe_free()
 
 
 def _sc_vtable(s: _SCConnPtr) -> KomiraScanVTable:
@@ -287,7 +287,7 @@ struct _MonoSource(MorselSourceImpl):
 
     def __deinit__(deinit self):
         if Int(self._c) != 0:
-            self._c.free()
+            self._c.unsafe_free()
 
     def next_morsel(self, worker_id: Int) raises -> Optional[Morsel]:
         var base = self._c[].cursor.fetch_add(_SC_BATCH)
@@ -354,9 +354,9 @@ struct _MonoCopySource(MorselSourceImpl):
 
     def __deinit__(deinit self):
         if Int(self._c) != 0:
-            self._c.free()
+            self._c.unsafe_free()
         if Int(self._scratch) != 0:
-            self._scratch.free()
+            self._scratch.unsafe_free()
 
     def next_morsel(self, worker_id: Int) raises -> Optional[Morsel]:
         var base = self._c[].cursor.fetch_add(_SC_BATCH)

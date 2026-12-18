@@ -61,7 +61,7 @@ def _alloc_bytes_from_int32(values: List[Int32]) -> List[UInt8]:
     var buf = List[UInt8](length=max(n * sz, 1), fill=0)
     var typed = buf.unsafe_ptr().unsafe_bitcast[Int32]()
     for i in range(n):
-        typed.store[width=1](i, values[i])
+        typed.unsafe_store[width=1](i, values[i])
     return buf^
 
 
@@ -71,7 +71,7 @@ def _alloc_bytes_from_int64(values: List[Int64]) -> List[UInt8]:
     var buf = List[UInt8](length=max(n * sz, 1), fill=0)
     var typed = buf.unsafe_ptr().unsafe_bitcast[Int64]()
     for i in range(n):
-        typed.store[width=1](i, values[i])
+        typed.unsafe_store[width=1](i, values[i])
     return buf^
 
 
@@ -81,7 +81,7 @@ def _alloc_bytes_from_float32(values: List[Float32]) -> List[UInt8]:
     var buf = List[UInt8](length=max(n * sz, 1), fill=0)
     var typed = buf.unsafe_ptr().unsafe_bitcast[Float32]()
     for i in range(n):
-        typed.store[width=1](i, values[i])
+        typed.unsafe_store[width=1](i, values[i])
     return buf^
 
 
@@ -91,7 +91,7 @@ def _alloc_bytes_from_float64(values: List[Float64]) -> List[UInt8]:
     var buf = List[UInt8](length=max(n * sz, 1), fill=0)
     var typed = buf.unsafe_ptr().unsafe_bitcast[Float64]()
     for i in range(n):
-        typed.store[width=1](i, values[i])
+        typed.unsafe_store[width=1](i, values[i])
     return buf^
 
 

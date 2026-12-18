@@ -343,7 +343,7 @@ def _server_entry(
     var key_len = arg[].key_len
     var done_flag_ptr = arg[].done_flag_ptr
     var send_prefix = arg[].send_prefix
-    arg.unsafe_bitcast[UInt8]().free()
+    arg.unsafe_bitcast[UInt8]().unsafe_free()
 
     var ok = _run_server(
         server_fd, cert_ptr, cert_len, key_ptr, key_len, send_prefix,
@@ -711,8 +711,8 @@ def test_s2n_recv_answers_abrupt_peer_close_with_blocked_on_read() raises:
         _close_fd(server_fd)
         _close_fd(client_fd)
         if spawned:
-            cert_buf.free()
-            key_buf.free()
+            cert_buf.unsafe_free()
+            key_buf.unsafe_free()
 
     _ = client_config^
     _ = cert^
@@ -837,8 +837,8 @@ def _drive_until_peer_close_raises(send_prefix: Int32) raises -> String:
         _close_fd(server_fd)
         _close_fd(client_fd)
         if spawned:
-            cert_buf.free()
-            key_buf.free()
+            cert_buf.unsafe_free()
+            key_buf.unsafe_free()
 
     assert_true(
         raised,

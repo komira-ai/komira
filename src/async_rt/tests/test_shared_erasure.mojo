@@ -235,7 +235,7 @@ def test_erased_handle_result_arm_heap_result_roundtrip() raises -> None:
     # Drop the work home (its destructor frees the work's List), bypassing
     # double-destruction of the moved-out result (already owned by `result`).
     work_home.unsafe_deinit_pointee()
-    work_home.unsafe_bitcast[UInt8]().free()
+    work_home.unsafe_bitcast[UInt8]().unsafe_free()
     _ = result^
 
 

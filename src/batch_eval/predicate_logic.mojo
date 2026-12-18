@@ -295,7 +295,7 @@ def _broadcast_to_array_int64(value: Int64, n: Int) -> PrimitiveArray[DType.int6
     var arr_view = arr.view_mut()
     var ptr = arr_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     for i in range(n):
-        ptr.store[width=1](i, value)
+        ptr.unsafe_store[width=1](i, value)
     return arr^
 
 
@@ -306,7 +306,7 @@ def _broadcast_to_array_float64(value: Float64, n: Int) -> PrimitiveArray[DType.
     var arr_view = arr.view_mut()
     var ptr = arr_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     for i in range(n):
-        ptr.store[width=1](i, value)
+        ptr.unsafe_store[width=1](i, value)
     return arr^
 
 

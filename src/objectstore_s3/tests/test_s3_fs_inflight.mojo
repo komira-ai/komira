@@ -646,7 +646,7 @@ def _run(n_jobs: Int, bound: Int) raises -> Tuple[Int, List[Int]]:
         n_jobs,
     )
     run_bounded_inflight(store, n_jobs, bound)
-    return (Int(peak.load()), ran_on^)
+    return (Int(peak.unsafe_load()), ran_on^)
 
 
 def test_the_workers() raises:

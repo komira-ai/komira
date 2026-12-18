@@ -42,5 +42,5 @@ def process_faults() -> Optional[FaultCount]:
     var rc = external_call["getrusage", c_int](c_int(_RUSAGE_SELF), buf)
     if rc == 0:
         out = Optional[FaultCount](FaultCount(_read_i64(buf, _OFF_MINFLT), _read_i64(buf, _OFF_MAJFLT)))
-    buf.free()
+    buf.unsafe_free()
     return out^

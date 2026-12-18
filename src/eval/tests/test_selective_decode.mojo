@@ -69,7 +69,7 @@ def test_selective_decode_int64() raises:
     assert_equal(Int((res_ptr + 1)[]), 50)
     assert_equal(Int((res_ptr + 2)[]), 80)
 
-    buf.free()
+    buf.unsafe_free()
 
 
 def test_selective_decode_int32() raises:
@@ -97,7 +97,7 @@ def test_selective_decode_int32() raises:
     assert_equal(Int((res_ptr + 1)[]), 103)
     assert_equal(Int((res_ptr + 2)[]), 107)
 
-    buf.free()
+    buf.unsafe_free()
 
 
 def test_selective_decode_float64() raises:
@@ -127,7 +127,7 @@ def test_selective_decode_float64() raises:
     assert_true(Float64((res_ptr + 1)[]) > 5.9)
     assert_true(Float64((res_ptr + 1)[]) < 6.1)
 
-    buf.free()
+    buf.unsafe_free()
 
 
 def test_selective_decode_empty_selection() raises:
@@ -145,7 +145,7 @@ def test_selective_decode_empty_selection() raises:
 
     assert_equal(result.length, 0)
 
-    buf.free()
+    buf.unsafe_free()
 
 
 def test_selective_decode_boolean() raises:
@@ -177,7 +177,7 @@ def test_selective_decode_boolean() raises:
     assert_true(result.get(2))   # row 6 was True
     assert_true(result.get(3))   # row 9 was True
 
-    buf.free()
+    buf.unsafe_free()
 
 
 def test_selective_decode_boolean_mixed() raises:
@@ -202,7 +202,7 @@ def test_selective_decode_boolean_mixed() raises:
     assert_false(result.get(1))  # row 4 was False
     assert_true(result.get(2))   # row 8 was True
 
-    buf.free()
+    buf.unsafe_free()
 
 
 def test_selective_decode_string() raises:
@@ -246,7 +246,7 @@ def test_selective_decode_string() raises:
     assert_equal(result.get(0), "aa")
     assert_equal(result.get(1), "dd")
 
-    buf.free()
+    buf.unsafe_free()
 
 
 def test_gather_strings_basic() raises:

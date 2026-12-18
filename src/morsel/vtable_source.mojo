@@ -506,8 +506,8 @@ struct VTableMorselSource(MorselSourceImpl):
         if Int(self._vt.handle) != 0:
             self._vt.close(self._vt.handle)
         if Int(self._counters) != 0:
-            self._counters[].slots.free()
-            self._counters.free()
+            self._counters[].slots.unsafe_free()
+            self._counters.unsafe_free()
 
     # ---------------------------------------------------------------- hot path
 

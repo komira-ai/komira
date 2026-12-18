@@ -54,7 +54,7 @@ def read_in_c(
     try:
         build_record_batch_stream(batches^, schema^, stream)
     except e:
-        stream.free()
+        stream.unsafe_free()
         raise e^
     var text = List[UInt8](length=_TEXT_CAP, fill=0)
     var text_len = Int64(0)
@@ -71,7 +71,7 @@ def read_in_c(
     # A consumer that failed part way may return with the stream live.
     if not stream[].is_released():
         release_c_stream(stream)
-    stream.free()
+    stream.unsafe_free()
     text.resize(Int(text_len), 0)
     var out = String(unsafe_from_utf8=Span(text))
     if rc != 0:

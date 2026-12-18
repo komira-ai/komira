@@ -73,7 +73,7 @@ def _encode_bitpacked_group(values: List[Int], bit_width: Int) -> List[UInt8]:
 
     for i in range(total_bytes):
         result.append((packed + i)[])
-    packed.free()
+    packed.unsafe_free()
 
     return result^
 

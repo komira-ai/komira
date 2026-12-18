@@ -140,7 +140,7 @@ def test_commit_batch_sum_f64() raises:
         var e = agg.find_or_create_1(Int64(g))
         assert_equal(agg.get_sum(e, 0), oracle)
 
-    col_buf.free()
+    col_buf.unsafe_free()
     _ = plan^
     _ = agg^
 
@@ -193,7 +193,7 @@ def test_commit_batch_sum_count_f64() raises:
         assert_equal(agg.get_count(e, 0), ocount)
         assert_equal(agg.get_sum(e, 0), osum)
 
-    col_buf.free()
+    col_buf.unsafe_free()
     _ = plan^
     _ = agg^
 
@@ -256,7 +256,7 @@ def test_commit_batch_quartet() raises:
         assert_equal(agg.get_min(e, 0), omin)
         assert_equal(agg.get_max(e, 0), omax)
 
-    col_buf.free()
+    col_buf.unsafe_free()
     _ = plan^
     _ = agg^
 
@@ -310,7 +310,7 @@ def test_commit_batch_i64_sum() raises:
         assert_equal(agg.get_count(e, 0), ocount)
         assert_equal(agg.get_sum(e, 0), osum)
 
-    col_buf.free()
+    col_buf.unsafe_free()
     _ = plan^
     _ = agg^
 

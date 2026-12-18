@@ -571,7 +571,7 @@ struct PrimitiveArray[dtype: DType, K: MemoryRegion = HeapRegion](Movable):
     ](self, byte_offset: Int) -> SIMD[T, width]:
         """SIMD bulk load at a raw byte-offset (origin-preserving).
 
-        Drop-in for `_unsafe_data_ptr().unsafe_bitcast[Scalar[T]]().load[width]
+        Drop-in for `_unsafe_data_ptr().unsafe_bitcast[Scalar[T]]().unsafe_load[width]
         (byte_offset / sizeof(T))` at callers that still think in byte
         offsets. `load[width]` (element-index, offset-aware) is the
         preferred form for new code.

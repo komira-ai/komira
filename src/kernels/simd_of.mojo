@@ -140,56 +140,56 @@ struct SimdOf[T: AnyType & Copyable & Movable, W: Int](Copyable, Movable):
         """Load the W-lane Float64 vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.float64]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        return (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Float64]().load[width=Self.W]()
+        return (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Float64]().unsafe_load[width=Self.W]()
 
     @always_inline
     def set_f64[i: Int](mut self, v: SIMD[DType.float64, Self.W]):
         """Store the W-lane Float64 vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.float64]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Float64]().store(v)
+        (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Float64]().unsafe_store(v)
 
     @always_inline
     def get_f32[i: Int](self) -> SIMD[DType.float32, Self.W]:
         """Load the W-lane Float32 vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.float32]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        return (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Float32]().load[width=Self.W]()
+        return (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Float32]().unsafe_load[width=Self.W]()
 
     @always_inline
     def set_f32[i: Int](mut self, v: SIMD[DType.float32, Self.W]):
         """Store the W-lane Float32 vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.float32]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Float32]().store(v)
+        (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Float32]().unsafe_store(v)
 
     @always_inline
     def get_i64[i: Int](self) -> SIMD[DType.int64, Self.W]:
         """Load the W-lane Int64 vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.int64]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        return (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Int64]().load[width=Self.W]()
+        return (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Int64]().unsafe_load[width=Self.W]()
 
     @always_inline
     def set_i64[i: Int](mut self, v: SIMD[DType.int64, Self.W]):
         """Store the W-lane Int64 vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.int64]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Int64]().store(v)
+        (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Int64]().unsafe_store(v)
 
     @always_inline
     def get_i32[i: Int](self) -> SIMD[DType.int32, Self.W]:
         """Load the W-lane Int32 vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.int32]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        return (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Int32]().load[width=Self.W]()
+        return (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Int32]().unsafe_load[width=Self.W]()
 
     @always_inline
     def set_i32[i: Int](mut self, v: SIMD[DType.int32, Self.W]):
         """Store the W-lane Int32 vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.int32]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Int32]().store(v)
+        (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Int32]().unsafe_store(v)
 
     @always_inline
     def get_bool[i: Int](self) -> SIMD[DType.bool, Self.W]:
@@ -206,14 +206,14 @@ struct SimdOf[T: AnyType & Copyable & Movable, W: Int](Copyable, Movable):
         """
         comptime_field_validation[Self.T, i, DType.bool]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        return (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Scalar[DType.bool]]().load[width=Self.W]()
+        return (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Scalar[DType.bool]]().unsafe_load[width=Self.W]()
 
     @always_inline
     def set_bool[i: Int](mut self, v: SIMD[DType.bool, Self.W]):
         """Store the W-lane Bool vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.bool]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Scalar[DType.bool]]().store(v)
+        (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Scalar[DType.bool]]().unsafe_store(v)
 
     # ---- Mask helper — zero non-passing lanes across every field ----
 

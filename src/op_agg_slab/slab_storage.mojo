@@ -650,7 +650,7 @@ struct SlabStorage(Movable, Deinitable):
         var fp_base = self._fingerprints._unsafe_ptr()
         var keys_base_i64 = self._key_bytes._unsafe_ptr().unsafe_bitcast[Int64]()
         for _ in range(self._capacity >> 4):
-            var fp_vec = (fp_base + base_slot).load[width=_SIMD_GROUP]()
+            var fp_vec = (fp_base + base_slot).unsafe_load[width=_SIMD_GROUP]()
             var match_mask = fp_vec.eq(target_fp)
             var empty_mask = fp_vec.eq(empty_fp)
             for lane in range(_SIMD_GROUP):
@@ -719,7 +719,7 @@ struct SlabStorage(Movable, Deinitable):
             probe_key_i64_lo = key_ptr.unsafe_bitcast[Int64]()[]
             probe_key_i64_hi = (key_ptr + 8).unsafe_bitcast[Int64]()[]
         for _ in range(self._capacity >> 4):
-            var fp_vec = (fp_base + base_slot).load[width=_SIMD_GROUP]()
+            var fp_vec = (fp_base + base_slot).unsafe_load[width=_SIMD_GROUP]()
             var match_mask = fp_vec.eq(target_fp)
             var empty_mask = fp_vec.eq(empty_fp)
             for lane in range(_SIMD_GROUP):
@@ -766,7 +766,7 @@ struct SlabStorage(Movable, Deinitable):
         var base_slot = (Int(h) & mask) & ~(_SIMD_GROUP - 1)
         var empty_fp = SIMD[DType.uint8, _SIMD_GROUP](_FP_EMPTY)
         for _ in range(capacity >> 4):
-            var fp_vec = (fp_base + base_slot).load[width=_SIMD_GROUP]()
+            var fp_vec = (fp_base + base_slot).unsafe_load[width=_SIMD_GROUP]()
             var empty_mask = fp_vec.eq(empty_fp)
             if Bool(empty_mask.cast[DType.uint8]().reduce_max()):
                 for lane in range(_SIMD_GROUP):

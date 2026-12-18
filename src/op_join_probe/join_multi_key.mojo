@@ -75,17 +75,17 @@ def _fnv1a_hash_bytes[
     var h1 = _FNV1A_64_OFFSET_BASIS ^ UInt64(0x9E3779B97F4A7C15)
     var i = 0
     while i + 16 <= length:
-        var w0 = (data_ptr + i).unsafe_bitcast[Scalar[DType.uint64]]().load[
+        var w0 = (data_ptr + i).unsafe_bitcast[Scalar[DType.uint64]]().unsafe_load[
             alignment=1
         ]()
-        var w1 = (data_ptr + i + 8).unsafe_bitcast[Scalar[DType.uint64]]().load[
+        var w1 = (data_ptr + i + 8).unsafe_bitcast[Scalar[DType.uint64]]().unsafe_load[
             alignment=1
         ]()
         h0 = (h0 ^ UInt64(w0)) * _FNV1A_64_PRIME
         h1 = (h1 ^ UInt64(w1)) * _FNV1A_64_PRIME
         i += 16
     if i + 8 <= length:
-        var w = (data_ptr + i).unsafe_bitcast[Scalar[DType.uint64]]().load[
+        var w = (data_ptr + i).unsafe_bitcast[Scalar[DType.uint64]]().unsafe_load[
             alignment=1
         ]()
         h0 = (h0 ^ UInt64(w)) * _FNV1A_64_PRIME

@@ -279,9 +279,9 @@ def _vtp_make_state(
 
 
 def _vtp_free_state(s: _ConnPtr):
-    s[].data.free()
-    s[].colp.free()
-    s.free()
+    s[].data.unsafe_free()
+    s[].colp.unsafe_free()
+    s.unsafe_free()
 
 
 def _vtp_vtable(s: _ConnPtr) -> KomiraScanVTable:
@@ -340,7 +340,7 @@ struct _DirectSource(MorselSourceImpl):
 
     def __deinit__(deinit self):
         if Int(self._c) != 0:
-            self._c.free()
+            self._c.unsafe_free()
 
     def next_morsel(self, worker_id: Int) raises -> Optional[Morsel]:
         var base = self._c[].cursor.fetch_add(_VTP_BATCH)

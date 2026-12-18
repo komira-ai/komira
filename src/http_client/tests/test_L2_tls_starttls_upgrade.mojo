@@ -282,7 +282,7 @@ def _server_entry(
     var key_ptr = arg[].key_ptr
     var key_len = arg[].key_len
     var done_flag_ptr = arg[].done_flag_ptr
-    arg.unsafe_bitcast[UInt8]().free()
+    arg.unsafe_bitcast[UInt8]().unsafe_free()
     done_flag_ptr[] = _run_server(
         server_fd, cert_ptr, cert_len, key_ptr, key_len,
     )
@@ -484,8 +484,8 @@ def test_upgrade_completes_and_carries_tls_application_data() raises:
         "server thread: 1 = request matched and reply sent, 2 = error,"
         " 3 = decrypted request differed",
     )
-    bufs[0].free()
-    bufs[1].free()
+    bufs[0].unsafe_free()
+    bufs[1].unsafe_free()
     _ = tls^
     print("    OK: upgraded on the same socket; request and reply round-trip")
 

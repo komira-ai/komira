@@ -483,7 +483,7 @@ def write_string_escaped(mut buf: List[UInt8], s: String):
     # safe (no-escape) prefixes; single-steps escape bytes through
     # `_write_escaped_byte`.
     while i + 16 <= n:
-        var chunk = (src_ptr + i).load[width=16](0)
+        var chunk = (src_ptr + i).unsafe_load[width=16](0)
         var mask = _escape_mask_u8x16(chunk)
         if mask == UInt32(0):
             # Fast path: 16-byte safe run; bulk-extend via one memcpy.

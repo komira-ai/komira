@@ -159,7 +159,7 @@ def _worker_pthread_entry[
     var lane_index = Int(typed_arg[].lane_index)
     var placement = typed_arg[].placement
     # Free the heap arg now — we've extracted the data.
-    typed_arg.unsafe_bitcast[UInt8]().free()
+    typed_arg.unsafe_bitcast[UInt8]().unsafe_free()
 
     # Compute/IO affinity pinning. Gated by
     # `placement.pin_workers` (default OFF -> the OS scheduler migrates

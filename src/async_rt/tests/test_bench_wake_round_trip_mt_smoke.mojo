@@ -75,7 +75,7 @@ def _producer_entry(
     var typed_arg = arg.unsafe_bitcast[_SmokeArg]()
     var state_addr = typed_arg[].state_addr
     var n = typed_arg[].n
-    typed_arg.unsafe_bitcast[UInt8]().free()
+    typed_arg.unsafe_bitcast[UInt8]().unsafe_free()
 
     var state_ptr = Pointer[_SmokeSharedState, MutUntrackedOrigin](
         unsafe_from_address=state_addr,
@@ -114,7 +114,7 @@ def _consumer_entry(
     var typed_arg = arg.unsafe_bitcast[_SmokeArg]()
     var state_addr = typed_arg[].state_addr
     var n = typed_arg[].n
-    typed_arg.unsafe_bitcast[UInt8]().free()
+    typed_arg.unsafe_bitcast[UInt8]().unsafe_free()
 
     var state_ptr = Pointer[_SmokeSharedState, MutUntrackedOrigin](
         unsafe_from_address=state_addr,

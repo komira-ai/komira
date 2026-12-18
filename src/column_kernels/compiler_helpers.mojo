@@ -2830,7 +2830,7 @@ def gather_batch_by_sort_indices(batch: RecordBatch, sort_idx: PrimitiveArray[DT
     # bounds growth) — measurable on 30M-element sort permutations.
     var indices = List[Int](capacity=n)
     for i in range(n):
-        indices.append(Int(sort_ptr.load[width=1](i)))
+        indices.append(Int(sort_ptr.unsafe_load[width=1](i)))
     _ = sort_view
 
     return gather_batch(batch, indices)
@@ -3021,7 +3021,7 @@ def int64_to_float64(arr: PrimitiveArray[DType.int64]) raises -> PrimitiveArray[
     var dst_view = result.view_mut()
     var dst_ptr = dst_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     for i in range(arr.length):
-        dst_ptr.store[width=1](i, Scalar[DType.float64](Float64(Int(src_ptr.load[width=1](i)))))
+        dst_ptr.unsafe_store[width=1](i, Scalar[DType.float64](Float64(Int(src_ptr.unsafe_load[width=1](i)))))
     clone_array_validity[DType.int64, DType.float64](arr, result)
     return result^
 
@@ -3049,7 +3049,7 @@ def float64_to_int64(arr: PrimitiveArray[DType.float64]) raises -> PrimitiveArra
     var dst_view = result.view_mut()
     var dst_ptr = dst_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     for i in range(arr.length):
-        dst_ptr.store[width=1](i, Scalar[DType.int64](Int(src_ptr.load[width=1](i))))
+        dst_ptr.unsafe_store[width=1](i, Scalar[DType.int64](Int(src_ptr.unsafe_load[width=1](i))))
     clone_array_validity[DType.float64, DType.int64](arr, result)
     return result^
 
@@ -3106,7 +3106,7 @@ def broadcast_scalar(
         var d_ptr = d_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         var d_val = Scalar[DType.int32](Int32(Int(sv.date32_val)))
         for i in range(num_rows):
-            d_ptr.store[width=1](i, d_val)
+            d_ptr.unsafe_store[width=1](i, d_val)
         var d_col = Column.from_primitive[DType.int32](arr_d)
         d_col.arrow_type = ArrowType.DATE32
         return d_col^
@@ -3126,7 +3126,7 @@ def broadcast_scalar(
         var t_ptr = t_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         var t_val = Scalar[DType.int64](Int64(Int(sv.ts_micros)))
         for i in range(num_rows):
-            t_ptr.store[width=1](i, t_val)
+            t_ptr.unsafe_store[width=1](i, t_val)
         var t_col = Column.from_primitive[DType.int64](arr_t)
         t_col.arrow_type = ArrowType.TIMESTAMP_US
         return t_col^
@@ -3155,7 +3155,7 @@ def broadcast_scalar(
         var ptr = arr_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         var val = Scalar[DType.int64](sv.int_val)
         for i in range(num_rows):
-            ptr.store[width=1](i, val)
+            ptr.unsafe_store[width=1](i, val)
         return Column.from_primitive[DType.int64](arr)
     elif sv.dtype == DType.float64:
         var arr = PrimitiveArray[DType.float64].allocate(num_rows)
@@ -3164,7 +3164,7 @@ def broadcast_scalar(
         var ptr = arr_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
         var val = Scalar[DType.float64](sv.float_val)
         for i in range(num_rows):
-            ptr.store[width=1](i, val)
+            ptr.unsafe_store[width=1](i, val)
         return Column.from_primitive[DType.float64](arr)
     elif sv.dtype == DType.int32:
         var arr = PrimitiveArray[DType.int32].allocate(num_rows)
@@ -3173,7 +3173,7 @@ def broadcast_scalar(
         var ptr = arr_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         var val = Scalar[DType.int32](Int32(Int(sv.int_val)))
         for i in range(num_rows):
-            ptr.store[width=1](i, val)
+            ptr.unsafe_store[width=1](i, val)
         return Column.from_primitive[DType.int32](arr)
     elif sv.dtype == DType.float32:
         var arr = PrimitiveArray[DType.float32].allocate(num_rows)
@@ -3182,7 +3182,7 @@ def broadcast_scalar(
         var ptr = arr_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float32]]()
         var val = Scalar[DType.float32](Float32(sv.float_val))
         for i in range(num_rows):
-            ptr.store[width=1](i, val)
+            ptr.unsafe_store[width=1](i, val)
         return Column.from_primitive[DType.float32](arr)
     elif sv.dtype == DType.bool:
         # ★ THE BOOL ARM. Without it a bool literal falls to the `else` tail

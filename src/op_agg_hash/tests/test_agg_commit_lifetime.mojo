@@ -94,7 +94,7 @@ def test_commit_row_10k_iterations_with_4_f64_aggs() raises:
         assert_equal(agg.get_count(entry, a), num_rows)
         assert_equal(agg.get_sum(entry, a), Float64(num_rows))
 
-    col_bufs.free()
+    col_bufs.unsafe_free()
     _ = plan^
     _ = agg^
 
@@ -164,8 +164,8 @@ def test_commit_row_all_bucket_types() raises:
     assert_equal(agg.get_sum(entry, 2), Float64(3.0) * Float64(num_rows))
     assert_equal(agg.get_count(entry, 2), num_rows)
 
-    f64_col.free()
-    i64_col.free()
+    f64_col.unsafe_free()
+    i64_col.unsafe_free()
     _ = plan^
     _ = agg^
 
@@ -237,7 +237,7 @@ def test_repeated_plan_lifecycle() raises:
         _ = plan^
         _ = agg^
 
-    col_buf.free()
+    col_buf.unsafe_free()
 
 
 # =============================================================================

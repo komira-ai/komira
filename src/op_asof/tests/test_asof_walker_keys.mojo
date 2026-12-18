@@ -47,7 +47,7 @@ def _arr_i32(vs: List[Int]) raises -> PrimitiveArray[DType.int32]:
     var a = PrimitiveArray[DType.int32].allocate(len(vs))
     var p = a._typed_ptr_mut()
     for i in range(len(vs)):
-        p.store[width=1](i, Scalar[DType.int32](vs[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.int32](vs[i]))
     return a^
 
 
@@ -55,7 +55,7 @@ def _arr_i64(vs: List[Int]) raises -> PrimitiveArray[DType.int64]:
     var a = PrimitiveArray[DType.int64].allocate(len(vs))
     var p = a._typed_ptr_mut()
     for i in range(len(vs)):
-        p.store[width=1](i, Scalar[DType.int64](vs[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.int64](vs[i]))
     return a^
 
 
@@ -63,7 +63,7 @@ def _arr_f64(vs: List[Float64]) raises -> PrimitiveArray[DType.float64]:
     var a = PrimitiveArray[DType.float64].allocate(len(vs))
     var p = a._typed_ptr_mut()
     for i in range(len(vs)):
-        p.store[width=1](i, vs[i])
+        p.unsafe_store[width=1](i, vs[i])
     return a^
 
 
@@ -95,7 +95,7 @@ def _nullable_i64_array(
     var arr = PrimitiveArray[DType.int64].allocate_nullable(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, Scalar[DType.int64](v0[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.int64](v0[i]))
     for i in range(len(nulls)):
         arr.validity.value().clear(nulls[i])
     arr.null_count = len(nulls)
@@ -179,7 +179,7 @@ def _batch_str_key_i64_ts(
     var ts = PrimitiveArray[DType.int64].allocate(n)
     var tp = ts._typed_ptr_mut()
     for i in range(n):
-        tp.store[width=1](i, Scalar[DType.int64](ts_vals[i]))
+        tp.unsafe_store[width=1](i, Scalar[DType.int64](ts_vals[i]))
     var col_t = Column.from_primitive[DType.int64](ts^)
     var sb = SchemaBuilder()
     sb.add_field(Field("k", ArrowType.STRING, False))
@@ -198,7 +198,7 @@ def _batch_dict_key_i64_ts(
     var idx_arr = PrimitiveArray[DType.int32].allocate(n)
     var ip = idx_arr._typed_ptr_mut()
     for i in range(n):
-        ip.store[width=1](i, Scalar[DType.int32](dict_idx[i]))
+        ip.unsafe_store[width=1](i, Scalar[DType.int32](dict_idx[i]))
     var dict_sa = StringArray.from_strings(dict_unique)
     var col_k = Column.from_dictionary(
         StringDictionaryArray.from_parts(idx_arr^, dict_sa^)
@@ -206,7 +206,7 @@ def _batch_dict_key_i64_ts(
     var ts = PrimitiveArray[DType.int64].allocate(n)
     var tp = ts._typed_ptr_mut()
     for i in range(n):
-        tp.store[width=1](i, Scalar[DType.int64](ts_vals[i]))
+        tp.unsafe_store[width=1](i, Scalar[DType.int64](ts_vals[i]))
     var col_t = Column.from_primitive[DType.int64](ts^)
     var sb = SchemaBuilder()
     sb.add_field(Field("k", ArrowType.DICTIONARY, False))

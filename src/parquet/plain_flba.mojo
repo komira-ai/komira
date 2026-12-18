@@ -240,11 +240,11 @@ def _decode_flba16_simd_chunk[
     comptime for k in range(W):
         var lane_ptr = data + (base_row + k) * 16 + 8
         # SAFETY: 8 bytes in-bounds per the caller's chunk-end guarantee.
-        raw[k] = lane_ptr.unsafe_bitcast[Scalar[DType.uint64]]().load[width=1]()
+        raw[k] = lane_ptr.unsafe_bitcast[Scalar[DType.uint64]]().unsafe_load[width=1]()
     var be_swapped = _simd_bswap_u64[W](raw)
     var as_i64 = be_swapped.cast[DType.int64]()
     var as_f64 = as_i64.cast[DType.float64]() * SIMD[DType.float64, W](inv_divisor)
-    out_ptr.store[width=W](base_row, as_f64)
+    out_ptr.unsafe_store[width=W](base_row, as_f64)
 
 
 @always_inline
@@ -281,11 +281,11 @@ def _decode_flba8_simd_chunk[
     var raw = SIMD[DType.uint64, W](0)
     comptime for k in range(W):
         var lane_ptr = data + (base_row + k) * 8
-        raw[k] = lane_ptr.unsafe_bitcast[Scalar[DType.uint64]]().load[width=1]()
+        raw[k] = lane_ptr.unsafe_bitcast[Scalar[DType.uint64]]().unsafe_load[width=1]()
     var be_swapped = _simd_bswap_u64[W](raw)
     var as_i64 = be_swapped.cast[DType.int64]()
     var as_f64 = as_i64.cast[DType.float64]() * SIMD[DType.float64, W](inv_divisor)
-    out_ptr.store[width=W](base_row, as_f64)
+    out_ptr.unsafe_store[width=W](base_row, as_f64)
 
 
 @always_inline

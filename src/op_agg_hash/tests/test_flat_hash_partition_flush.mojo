@@ -279,9 +279,9 @@ def test_reserve_growth() raises:
     for b in range(stride):
         assert_equal(Int((row999 + b)[]), Int((last_bytes + b)[]))
 
-    first_bytes.free()
-    last_bytes.free()
-    filler.free()
+    first_bytes.unsafe_free()
+    last_bytes.unsafe_free()
+    filler.unsafe_free()
     _ = buf^
 
 
@@ -298,7 +298,7 @@ def test_move_and_destroy() raises:
     a._append_row(row)
     a._append_row(row)
     a._append_row(row)
-    row.free()
+    row.unsafe_free()
 
     var b = a^  # move
     # b owns the buffer now.  Assert post-move invariants via scope end:

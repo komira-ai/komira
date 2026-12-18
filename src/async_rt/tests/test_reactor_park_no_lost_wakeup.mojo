@@ -310,7 +310,7 @@ def _sender_entry(
     var arg = raw.unsafe_bitcast[_SenderArg]()
     var wfd = arg[].wfd
     var delay_us = arg[].delay_us
-    arg.unsafe_bitcast[UInt8]().free()
+    arg.unsafe_bitcast[UInt8]().unsafe_free()
     _ = external_call["usleep", Int32](delay_us)
     var byte: UInt8 = 0x42
     _ = external_call["send", Int64](

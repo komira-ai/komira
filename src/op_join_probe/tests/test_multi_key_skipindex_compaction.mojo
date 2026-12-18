@@ -45,7 +45,7 @@ def _make_int64_col(values: List[Int]) raises -> Column[HeapRegion]:
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, Scalar[DType.int64](values[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.int64](values[i]))
     return Column.from_primitive(arr^)
 
 

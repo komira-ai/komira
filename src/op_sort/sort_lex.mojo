@@ -191,7 +191,7 @@ def _encode_string_key[
                 unsafe_memcpy(dest=tmp, src=data_ptr + start, count=slen)
             (tmp + slen).unsafe_write(copy=UInt8(0))
             var s = String(unsafe_from_utf8_ptr=tmp)
-            tmp.free()
+            tmp.unsafe_free()
             if s in collision_dict:
                 prov.append(Int(collision_dict[s]))
             else:
@@ -211,7 +211,7 @@ def _encode_string_key[
                 unsafe_memcpy(dest=tmp, src=data_ptr + start, count=slen)
                 (tmp + slen).unsafe_write(copy=UInt8(0))
                 distinct.append(String(unsafe_from_utf8_ptr=tmp))
-                tmp.free()
+                tmp.unsafe_free()
             rev_starts.append(start)
             rev_lens.append(slen)
             prov.append(nid)
@@ -256,7 +256,7 @@ def _encode_dictionary_key[
             unsafe_memcpy(dest=tmp, src=data_src + s, count=slen)
             (tmp + slen).unsafe_write(copy=UInt8(0))
             distinct.append(String(unsafe_from_utf8_ptr=tmp))
-            tmp.free()
+            tmp.unsafe_free()
     var perm = _sorted_perm_from_distinct(distinct)
     var off = col[]._offset
     var idx_src_view = col[]._data.view_ro()
