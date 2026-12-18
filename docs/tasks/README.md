@@ -95,9 +95,8 @@ directory) to these rules (`tools/build/readme_examples/include.zig`):
 - a not-tested marker is refused (the fence says `ignore` instead), and so is a `text` fence directly
   after code, as below, since the run's output is the linked `expected_output.txt`.
 
-Every TypeScript page has this form. The Python pages are moving to it; the ones not moved yet
-still show their files through include markers, as below (`git grep -l '<!-- include '
-python/docs/tasks` lists them). A page with an include marker is held by the include rules alone.
+Every page of `python/docs/tasks` and of `node/docs/tasks` has this form. A page that still shows
+its files through include markers, as below, is held by the include rules alone.
 
 ### A page that shows its files through include markers
 
