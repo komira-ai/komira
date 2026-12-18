@@ -92,9 +92,8 @@ _DRIVER = "komira//python/tests:run_task_example.py"
 # Each of them has a macOS twin, `<target>_macos_arm64`, on the macOS arm64
 # wheel and the macOS CPython 3.13, and `:examples_macos_arm64` is their
 # aggregate. Only release-macos.yml builds it, after the merge
-# (DARWIN_PYTHON_HARNESS, release/darwin_libs.bzl): the pull request's macOS
-# part builds the twins of python/docs/tasks alone, and the Linux part leaves
-# these out (tools/build/ci/rules.bzl, EXCLUDED). The other CPython minors are
+# (DARWIN_PYTHON_HARNESS, release/darwin_libs.bzl), and the pull request's
+# check leaves these out (tools/build/ci/rules.bzl, EXCLUDED). The other CPython minors are
 # held by the Python tree: `run_sql.py` is the same few lines on every minor.
 task_examples(
     name = "examples",

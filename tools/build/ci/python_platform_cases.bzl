@@ -13,7 +13,7 @@ the 3.11 interpreter's label from python/pythons.bzl, and `load_test` names no `
 
 A real test runs where its interpreter does, so configuring one that is compatible with
 darwin-arm64 (`load_test`) resolves its exec dependencies on a darwin-arm64 execution platform.
-pr / check registers that platform only in its macOS build step (pr.yml's `darwin-config-file`),
+pr / check registers no macOS execution platform,
 so `cases.bxl:run` runs without it, and there that one case is not configured: it prints that it
 was skipped and why. No `python` takes the macro's non-string branch, the one the fixture
 `select_label` holds on both platforms (a fixture with no `python` would take the real macOS
