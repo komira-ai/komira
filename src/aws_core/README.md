@@ -31,6 +31,12 @@ clients. It holds:
   `http_core` `Connector` and retries as botocore's standard mode
   does (`AwsRetryClassifier`, `AwsRetryQuota`). `AwsEchoConnector` is a test
   double that answers each request with its own head.
+- The streaming send: `AwsStreamingTransport` and
+  `send_sigv4_signed_streaming_request` send a body of any size, drawn from
+  a `http_client` `RequestBody` in pieces, and hand a 2xx body out in the
+  pieces of a `BodyPieceWindow`, at most its count held at once; an error
+  answer is read whole up to the client's response cap
+  (`AwsStreamingResponse.error_result`). It sends once and never retries.
 
 It has no service operations of its own: those are the generated clients.
 Nothing here reads the environment or a file except through the seams
@@ -204,4 +210,57 @@ var e = aws_query_error(
 assert_equal(e.status, 404)
 assert_equal(e.code, "NoSuchEntity")
 assert_equal(e.request_id, "req-2")
+```
+
+A body larger than the client's response cap, read in pieces: here the cap
+is 1 KiB, the object 2,500 bytes, and the window two pieces of 1,000 bytes.
+A scripted connector plays the server, so nothing leaves the process:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from aws_core import AwsCredential, AwsEndpoint, AwsPayloadSigning, AwsStreamingTransport, FixedClock, Header, send_sigv4_signed_streaming_request
+from http_client import BodyPieceWindow, EmptyBody, HttpClientConfig
+from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
+var answer = List[UInt8]()
+answer.extend(Span("HTTP/1.1 200 OK\r\nContent-Length: 2500\r\n\r\n".as_bytes()))
+for i in range(2500):
+    answer.append(UInt8(i % 256))
+var config = HttpClientConfig.defaults()
+config.max_response_body_bytes = 1024
+var transport = AwsStreamingTransport[ScriptedConnector](
+    config, ScriptedConnector.with_stream(ScriptedStream.from_read_script(answer^))
+)
+var clock = FixedClock(1789819200)
+var resp = send_sigv4_signed_streaming_request(
+    transport,
+    clock,
+    String("GET"),
+    AwsCredential(String("AKIDEXAMPLE"), String("wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"), String("")),
+    String("us-east-1"),
+    String("s3"),
+    AwsEndpoint.parse(String("http://127.0.0.1:9000"), String("s3")),
+    String("/bucket/object"),
+    String(""),
+    EmptyBody.new(),
+    List[Header](),
+    AwsPayloadSigning.hashed(),  # an empty body: its hash is known
+)
+assert_equal(resp.status, 200)
+assert_false(resp.is_error())
+
+var window = BodyPieceWindow(pieces=2, piece_bytes=1000)
+var sizes = List[Int]()
+while True:
+    var got = transport.next_piece(resp, window)
+    if not got:
+        break
+    var piece = got.take()
+    sizes.append(len(piece))
+    window.give_back(piece^)  # held pieces never exceed window.pieces()
+assert_equal(len(sizes), 3)
+assert_equal(sizes[0], 1000)
+assert_equal(sizes[2], 500)
+assert_equal(resp.delivered_bytes(), 2500)
+assert_equal(window.held(), 0)
 ```
