@@ -10,6 +10,7 @@ gap and whose form `profile` names works or is partial, every such entry has
 its directory, a directory holds the profile's example (`example.py`,
 `example.ts`), expected_output.txt, page.md and nothing but probe pairs, its
 page shows its files through include markers that equal them byte for byte
+or, with no include marker, links each of them
 (tools/build/readme_examples/task_page.zig), every gap names its issues, and
 every non-gap entry records each form (docs/design/task_examples_languages.md,
 section 5). A refusal names the catalogue `catalogue_display` and the task

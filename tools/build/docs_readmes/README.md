@@ -52,18 +52,31 @@ src/x/README.md:41: docblocks refuses the page (fence-no-lang: ...), and the REA
 
 A README example imports its own package and the packages that package depends on. docblocks gives its Mojo program only
 the block and `-I .`, so this tool is that program (shim.zig). docblocks runs `<work>/shim/mojo run -I . <block>.mojo`, or
-`build` for a block it only builds. The shim then builds the block with the README gate's exact command:
+`build -I . -o <out> <block>.mojo` for a block it only builds.
 
-- the compile wrapper and the pinned Mojo of `tools/build/toolchains`;
-- the test optimization level;
-- `--target-cpu`;
-- the includes of the library's closure;
-- the link tail of its C libraries.
+The shim compiles nothing. The README gate has already built every example, each in a build action of its own, from the
+program the README examples tool writes for it (tools/build/mojo/defs.bzl, `_readme_test`). docblocks writes its program of
+a block by the same rule: line n of each is README line n, and the two differ at most in line 1, where each tool may name
+itself in a comment. So the shim finds the gate's program that is docblocks' program, line for line but that comment, and
+uses the gate's build of it:
 
-For `run`, it then runs the program in its own place, with the gate's library path and `--env` values. The gate writes
-these arguments, one per line and each path absolute, as `[tests][readme][docblocks]`. The sections are `@compile`,
-`@runtime-lib` and `@run` (tools/build/mojo/readme.bzl, `_docblocks_mojo`). Each block builds and runs in the fresh
-directory docblocks gives it, inside docblocks' sandbox: no network, and writes only under that directory.
+- for `run`, it runs that build in its own place, with the gate's library path and `--env` values;
+- for `build`, it copies that build to `<out>`.
+
+A block whose program is none of the gate's fails, saying so. The comparison then reports a disagreement at its line: the
+two tools make that block's program differently.
+
+Building each block again in this action would compile every block of a README one after another in one build action.
+For a package of a large closure (each block links the closure, minutes of compiling a block) that outlasts the time an
+action may run on the build farm, which then ends it with exit code 137 and no output.
+
+The gate writes the arguments as `[tests][readme][docblocks]`, one per line and each path absolute. The sections are
+`@programs`, the directory of the gate's programs (each example's `readme_<package>_<line>.mojo` and its build,
+`readme_<package>_<line>`), `@runtime-lib`, `@share` when the README's examples run with data (the library's
+`readme_data`: the directory holding it), and `@run` (tools/build/mojo/readme.bzl, `_docblocks_mojo`). Each block runs
+in the fresh directory docblocks gives it, inside docblocks' sandbox: no network, and writes only under that directory.
+With `@share`, the gate's build of the block starts in the data's directory instead, as the gate starts an example in its
+`share/`, so it opens the data by the paths the gate's run does; its `TMPDIR` is still the block's directory.
 
 ## The allow list
 
@@ -71,9 +84,6 @@ directory docblocks gives it, inside docblocks' sandbox: no network, and writes 
 `agree.txt` as `<README>:<line>: allowed: <reason>`. An entry on a line where the two tools agree is itself a disagreement,
 so the list holds only what still differs. Each README is one entry and each line is one line of the file, in sorted
 order.
-
-`NOT_COMPARED` in the same file names the READMEs no `:docs_readmes` is declared for, each with its reason: one whose
-comparison cannot finish as one build action.
 
 ## Where docblocks comes from
 

@@ -34,12 +34,12 @@ test_limit.bzl, opt_level.bzl, system_libs.bzl, the doc tree and rerun
 modules: none of them loads defs.bzl, so defs.bzl can load it.
 """
 
-load(":compile.bzl", "build_executable", "c_link", "dep_closure", "link_tail", "mojo_compile_cmd")
-load(":opt_level.bzl", "TEST_OPT_LEVEL", "opt_level_args")
+load(":compile.bzl", "build_executable", "c_link", "dep_closure", "link_tail")
+load(":opt_level.bzl", "TEST_OPT_LEVEL")
 load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "MojoToolchainInfo", "ZigExeInfo")
 load(":system_libs.bzl", "dep_system_libs", "run_args")
 load(":test_limit.bzl", "HANG_LIMIT_ATTRS", "hang_limit_flags")
-load(":test_runtime.bzl", "ACTION_DIR_TOKEN", "gate_mojo", "test_root")
+load(":test_runtime.bzl", "ACTION_DIR_TOKEN", "data_map", "gate_mojo", "test_root")
 load("@komira//tools/build/bench_salt:bench_salt.bzl", "salted")
 load("@komira//tools/build/docs_readmes:providers.bzl", "DocblocksMojoInfo")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
@@ -53,8 +53,11 @@ _README_TOOL = "komira//tools/build/readme_examples:tool"
 def readme_kwargs(kwargs):
     """Replaces the macro's `readme` keyword in `kwargs` by the rule's
     `readme` (the README.md source) and `readme_tool` attributes, or by
-    neither when the library takes no README. `readme_examples` is passed
-    through, and refused without a README."""
+    neither when the library takes no README. `readme_examples` and
+    `readme_data` are passed through, and refused without a README;
+    `readme_data` is also refused in a package with a `mopm.toml`, whose
+    README the release runs against the installed package, where no
+    repository file is."""
     name = kwargs.get("name", "mojo_library")
     if "readme_tool" in kwargs:
         fail("{}: `readme_tool` is set by mojo_library with the README; do not pass it".format(name))
@@ -64,9 +67,12 @@ def readme_kwargs(kwargs):
     listed = kwargs.get("readme_examples")
     if listed != None and type(listed) != "list":
         fail("{}: `readme_examples` is a list of the README's example files (glob([\"examples/*.mojo\"])), not {}".format(name, repr(listed)))
+    data = kwargs.get("readme_data")
     if want == False:
         if listed != None:
             fail("{}: `readme_examples` lists the files a README shows, and `readme = False` takes no README".format(name))
+        if data:
+            fail("{}: `readme_data` lists the files a README's examples run with, and `readme = False` takes no README".format(name))
         return
     found = glob(["README.md"])
     if not found:
@@ -74,7 +80,11 @@ def readme_kwargs(kwargs):
             fail("{}: `readme = True` and //{} holds no README.md".format(name, package_name()))
         if listed != None:
             fail("{}: `readme_examples` lists the files a README shows, and //{} holds no README.md".format(name, package_name()))
+        if data:
+            fail("{}: `readme_data` lists the files a README's examples run with, and //{} holds no README.md".format(name, package_name()))
         return
+    if data and glob(["mopm.toml"]):
+        fail("{}: `readme_data` lists files of the repository, and //{} holds a mopm.toml: the release runs this README against the installed package, where they are not".format(name, package_name()))
     kwargs["readme"] = found[0]
     kwargs["readme_tool"] = _README_TOOL
     with_expected_outputs(kwargs)
@@ -174,7 +184,7 @@ def _display(ctx, src):
     """`src` as a message names it: its path from the cell root."""
     return (ctx.label.package + "/" + src.short_path) if ctx.label.package else src.short_path
 
-def readme_file_test(ctx, tc, tool, example, stem, closure, link_tail_args, env_args, rerun, hang_flags, opt_level, owner = False, expect = None, expected_output = None):
+def readme_file_test(ctx, tc, tool, example, stem, closure, link_tail_args, env_args, rerun, hang_flags, opt_level, owner = False, expect = None, expected_output = None, data = {}):
     """One README example file as a welded test: `example` (a source of the
     package) compiled against `closure` (a MojoPkgTSet) and run through the
     gate as `<target>:<its short path>`. The file is staged at its path from
@@ -187,13 +197,15 @@ def readme_file_test(ctx, tc, tool, example, stem, closure, link_tail_args, env_
     object file (`[tests][readme][objects]`). With `expect`, the test must
     FAIL with `expect` in its output: its last marker is written only then
     (the tool's `expect-failure`; mojo_readme_example_failure below); with
-    `expected_output` too, the run must pass and the compare fail."""
+    `expected_output` too, the run must pass and the compare fail. `data`
+    ({dest: artifact}, the library's `readme_data`) is staged in the run's
+    tree as a test's data is (test_runtime.bzl)."""
     prefix = (ctx.label.package + "/") if ctx.label.package else ""
     exe = build_executable(ctx, tc, "tests/readme/bin/" + stem, [example], example, [closure], opt_level, "mojo_build_test", "readme_" + stem, None, link_extra = link_tail_args, src_prefix = prefix)
     obj = None
     if owner:
         obj = build_executable(ctx, tc, "tests/readme/obj/" + stem + ".o", [example], example, [closure], opt_level, "mojo_readme_object", "readme_" + stem, None, emit_object = True, src_prefix = prefix)
-    root, staged = test_root(ctx, "tests/readme/root/" + stem, exe, {})
+    root, staged = test_root(ctx, "tests/readme/root/" + stem, exe, data)
     marker = ctx.actions.declare_output("tests/readme/{}.passed".format(stem))
     label = "{}:{}".format(ctx.label.raw_target(), example.short_path)
     printed = None
@@ -233,7 +245,7 @@ def readme_file_test(ctx, tc, tool, example, stem, closure, link_tail_args, env_
     )
     return [marker, compared], obj
 
-def _source_first(ctx, tc, import_name, closure, link_tail_args, env_args, rerun, owner, hang, display):
+def _source_first(ctx, tc, import_name, closure, link_tail_args, env_args, rerun, owner, hang, display, data):
     """The gate of a source-first README: (marker, objects directory, the
     sub-targets of its examples, the check and fill outputs)."""
     readme = ctx.attrs.readme
@@ -272,7 +284,7 @@ def _source_first(ctx, tc, import_name, closure, link_tail_args, env_args, rerun
             fail("{}: readme_examples lists {}: `{}` names a sub-target of [tests][readme]; rename the file".format(ctx.label, f.short_path, stem))
         if stem in subs:
             fail("{}: readme_examples lists {} twice".format(ctx.label, f.short_path))
-        ms, obj = readme_file_test(ctx, tc, tool, f, stem, closure, link_tail_args, env_args, rerun, hang, ctx.attrs.test_optimization_level, owner = owner, expected_output = expected.get(stem))
+        ms, obj = readme_file_test(ctx, tc, tool, f, stem, closure, link_tail_args, env_args, rerun, hang, ctx.attrs.test_optimization_level, owner = owner, expected_output = expected.get(stem), data = data)
         markers.extend(ms)
         subs[stem] = [DefaultInfo(default_output = ms[-1], other_outputs = ms[:-1])]
         if obj != None:
@@ -303,7 +315,7 @@ def _source_first(ctx, tc, import_name, closure, link_tail_args, env_args, rerun
     objects = ctx.actions.copied_dir("tests/readme/objects", built)
     return marker, objects, subs, out
 
-def readme_gate(ctx, tc, import_name, ungated_tset, link_args, env_args, ships, readme_test, owner = False, rerun = {}):
+def readme_gate(ctx, tc, import_name, ungated_tset, link_args, env_args, ships, readme_test, owner = False, rerun = {}, data = {}):
     """The README gate, or None without a README: a struct of `marker` (the
     `[tests][readme]` marker), `generated` (the directory `generate` wrote),
     `objects` and `sub_targets` (those of `[tests][readme]`). With `owner`
@@ -319,8 +331,13 @@ def readme_gate(ctx, tc, import_name, ungated_tset, link_args, env_args, ships, 
     `link_args`: the link arguments of the library's C closure (defs.bzl's
     _link_tail); `readme_test`: defs.bzl's dynamic action that builds and
     runs each example of an inline README; `rerun`: the environment each
-    example's run adds (rerun.bzl's rerun_env). A source-first README (the
-    library lists `readme_examples`) runs its files instead (see above)."""
+    example's run adds (rerun.bzl's rerun_env); `data`: the files every
+    example runs with ({dest: artifact}, the library's `readme_data`), staged
+    in each example's tree as a test's data is, so an example opens them by
+    the same relative paths (test_runtime.bzl), and handed to the coverage
+    run and to docblocks' runs (`data` of the result). A source-first README
+    (the library lists `readme_examples`) runs its files instead (see
+    above)."""
     readme = ctx.attrs.readme
     listed = ctx.attrs.readme_examples
     if readme == None:
@@ -366,18 +383,20 @@ def readme_gate(ctx, tc, import_name, ungated_tset, link_args, env_args, ships, 
         "generated": [DefaultInfo(default_output = src)],
     }
     if listed != None:
-        marker, objects, examples_subs, out = _source_first(ctx, tc, import_name, ungated_tset, link_args, env_args, rerun, owner, hang, display)
+        marker, objects, examples_subs, out = _source_first(ctx, tc, import_name, ungated_tset, link_args, env_args, rerun, owner, hang, display, data)
         subs.update(examples_subs)
         subs["check"] = [DefaultInfo(default_output = out.check)]
         subs["fill"] = [DefaultInfo(default_output = out.fill)]
     else:
         marker = ctx.actions.declare_output("tests/readme.passed")
         objects = ctx.actions.declare_output("tests/readme/objects", dir = True)
+        programs = ctx.actions.declare_output("tests/readme/programs", dir = True)
         ctx.actions.dynamic_output_new(readme_test(
             label = ctx.label,
             gate_label = "{}:{}".format(ctx.label.raw_target(), readme.short_path),
             examples = examples,
             package = import_name,
+            programs = programs.as_output(),
             src = src,
             marker = marker.as_output(),
             objects = objects.as_output(),
@@ -389,6 +408,7 @@ def readme_gate(ctx, tc, import_name, ungated_tset, link_args, env_args, ships, 
             env_args = env_args,
             rerun = rerun,
             hang_flags = hang,
+            data = data,
         ))
         migrated = ctx.actions.declare_output("tests/readme/migrated", dir = True)
         ctx.actions.run(
@@ -403,32 +423,30 @@ def readme_gate(ctx, tc, import_name, ungated_tset, link_args, env_args, ships, 
             category = "mojo_readme_migrate_verify",
         )
         subs["migrated"] = [DefaultInfo(default_output = migrated, other_outputs = [verified])]
-        subs["docblocks"] = _docblocks_mojo(ctx, tc, ungated_tset, link_args, env_args)
+        subs["docblocks"] = _docblocks_mojo(ctx, tc, programs, env_args, data)
     subs["objects"] = [DefaultInfo(default_output = objects)]
-    return struct(marker = marker, generated = src, objects = objects, sub_targets = subs)
+    return struct(marker = marker, generated = src, objects = objects, sub_targets = subs, data = data)
 
-def _docblocks_mojo(ctx, tc, closure, link_args, env_args):
+def _docblocks_mojo(ctx, tc, programs, env_args, data):
     """`[tests][readme][docblocks]`: the arguments file of the Mojo program docblocks runs this README's ```mojo blocks with
-    (tools/build/docs_readmes, shim.zig), so `:docs_readmes` builds and runs a block as this gate builds and runs an example.
-    `@compile` is the gate's build (_readme_test of defs.bzl, `_build_executable`) up to the program and its output:
-    the wrapper, the toolchain, the test optimization level, `--target-cpu`, the includes of the closure and the link tail
-    of its C libraries; `@runtime-lib` the Mojo runtime's library directory and `@run` the `--env` and `--lib-dir`
-    arguments, as `gate mojo` takes them (test_runtime.bzl, gate_mojo). One argument per line, each path under
-    ACTION_DIR_TOKEN, since a block builds in a directory of its own."""
-    build = mojo_compile_cmd(tc, [
-        "build",
-        opt_level_args(ctx.label, ctx.attrs.test_optimization_level, "mojo_build_test", None),
-        "--target-cpu",
-        tc.target_cpu,
-        closure.project_as_args("include"),
-    ], link_tail = link_args)
+    (tools/build/docs_readmes, shim.zig), so `:docs_readmes` runs a block as this gate's build of that example.
+    `@programs` is the directory `_readme_test` of defs.bzl writes: each example's program, `<stem>.mojo`, and its build,
+    `<stem>`, the one the gate runs. The Mojo program builds nothing: docblocks' program of a block is the README examples
+    tool's program of the example, and one action that compiled every block of a README after another would outlast the
+    time an action may run on the build farm for a package of a large closure. `@runtime-lib` is the Mojo runtime's library
+    directory and `@run` the `--env` and `--lib-dir` arguments, as `gate mojo` takes them (test_runtime.bzl, gate_mojo). With
+    `data` (the library's `readme_data`), `@share` before `@run` names a directory holding it, as an example's `share/` holds
+    it, which a block's run starts in, as the gate starts an example in its `share/`. One argument per line, each path under
+    ACTION_DIR_TOKEN, since a block runs in a directory of its own."""
+    share = ["@share", ctx.actions.copied_dir("tests/readme/docblocks_share", data)] if data else []
     args, inputs = ctx.actions.write(
         "tests/readme/docblocks_mojo.args",
         cmd_args(
-            "@compile",
-            build,
+            "@programs",
+            programs,
             "@runtime-lib",
             cmd_args(tc.compiler, format = "{}/lib"),
+            share,
             "@run",
             env_args,
             absolute_prefix = ACTION_DIR_TOKEN + "/",
@@ -469,17 +487,19 @@ def _example_failure_impl(ctx):
         TEST_OPT_LEVEL,
         expect = ctx.attrs.expect,
         expected_output = ctx.attrs.expected_output,
+        data = data_map(ctx, where + ": readme_data", ctx.attrs.readme_data),
     )
     return [DefaultInfo(default_output = markers[-1], other_outputs = markers[:-1]), rerun_info(ctx)]
 
 _example_failure = rule(
     impl = _example_failure_impl,
-    doc = "A README example that must fail: `example` compiled against `deps` and run as a README example's welded test is (tools/build/mojo/readme.bzl, readme_file_test); the target builds only when the run fails with `expect` in its output (the README tool's `expect-failure`), so a broken example is shown to go red naming its file and line. With `expected_output`, the run must pass and its stdout's compare with that file must fail with `expect`, so a changed output is shown to go red naming the expected file's line.",
+    doc = "A README example that must fail: `example` compiled against `deps` and run as a README example's welded test is (tools/build/mojo/readme.bzl, readme_file_test); the target builds only when the run fails with `expect` in its output (the README tool's `expect-failure`), so a broken example is shown to go red naming its file and line. With `expected_output`, the run must pass and its stdout's compare with that file must fail with `expect`, so a changed output is shown to go red naming the expected file's line. `readme_data` is staged as a mojo_library's is.",
     attrs = {
         "deps": attrs.list(attrs.dep(), default = []),
         "example": attrs.source(),
         "expect": attrs.string(),
         "expected_output": attrs.option(attrs.source(), default = None),
+        "readme_data": attrs.one_of(attrs.list(attrs.source()), attrs.dict(attrs.string(), attrs.source()), default = []),
         "toolchain": attrs.toolchain_dep(default = "toolchains//:mojo", providers = [MojoToolchainInfo]),
         "_tool": attrs.exec_dep(default = _README_TOOL, providers = [RunInfo]),
     } | HANG_LIMIT_ATTRS | RERUN_ATTRS,

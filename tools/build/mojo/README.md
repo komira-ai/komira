@@ -132,8 +132,10 @@ reader, the `markdown` of the package's Mojo library `readme_examples`,
 until it moves to the Zig module. For a package of `src/`, buildrules'
 docblocks also runs the README's blocks, and `:docs_readmes` holds it to this
 gate block by block ([tools/build/docs_readmes](../docs_readmes/README.md)).
-For that it reads `[tests][readme][docblocks]`, the arguments file of the
-gate's build and run of an example.
+For that it reads `[tests][readme][docblocks]`, the arguments file that
+names the gate's programs (each example's program and the gate's build of
+it, which `:docs_readmes` runs in place of building the block again) and
+the gate's run of an example.
 
 - **An example** is a fenced block whose info string is `mojo` or
   `mojo module` (```` ``` ```` or `~~~`; a closing fence is the same
@@ -193,6 +195,19 @@ gate's build and run of an example.
   [Conda packages](../../../packaging/conda/README.md#the-readme-in-the-package))
   refuses a relative link outside code, naming `README.md:<line>`: the
   installed copy has no neighbours. Link an absolute URL or an `#anchor`.
+- **Data**: an example runs in a tree of its own, as a welded test does
+  ([Test data, environment and scratch](#test-data-environment-and-scratch)),
+  which holds no repository file unless the library lists it in
+  `readme_data`, one value of the `test_data` form: a list of sources, each
+  staged at its path from the cell root, or a dict `{dest: source}`.
+  `readme_data = ["tests/fixtures/tls/leaf_cert.pem"]` in `src/http_core`
+  lets every example open `src/http_core/tests/fixtures/tls/leaf_cert.pem`,
+  the path the tests open it by. Every example of the README, inline or
+  source-first, runs with the same files, and so do the coverage build's run
+  of the README and `:docs_readmes`' runs of its blocks; a file the list
+  leaves out is not in any of those trees. `readme_data` is refused without a
+  README and in a package with a `mopm.toml`, whose README the release also
+  runs against the installed package, where no repository file is.
 - **A library that owns C** (a C library among its `deps`) also compiles
   each example's program to an object, `[tests][readme][objects]`: its
   shared library's README check (`[readme_calls]`,

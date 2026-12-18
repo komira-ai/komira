@@ -4,13 +4,20 @@
 use std::collections::HashSet;
 
 /// Mojo keywords: no identifier, a module name included, may be one.
-/// tools/build/cloud/gcp.bzl's `_MOJO_KEYWORDS` holds the same list for
+/// tools/build/mojo/proto.bzl's `_MOJO_KEYWORDS` holds the same list for
 /// the `module_names` it checks before the plugin runs.
 pub const KEYWORDS: &[&str] = &[
-    "alias", "and", "as", "async", "await", "break", "comptime", "continue",
+    "alias", "and", "as",
+    "assert",
+    "async", "await", "break",
+    "case",
+    "class",
+    "comptime", "continue",
     "def", "del", "elif", "else", "except", "False", "fieldwise_init",
     "finally", "fn", "for", "from", "global", "if", "import", "in", "is",
-    "lambda", "mut", "None", "nonlocal", "not", "or", "out", "owned", "pass",
+    "lambda",
+    "match",
+    "mut", "None", "nonlocal", "not", "or", "out", "owned", "pass",
     "raise", "raises", "read", "ref", "return", "self", "struct", "trait",
     "True", "try", "var", "while", "with", "yield",
     "imm", "deinit",
@@ -142,6 +149,22 @@ mod tests {
         // and a control: a name that merely CONTAINS one of them is untouched
         assert_eq!(flatten(&["ArrayOfThings".into()]), "ArrayOfThings");
         assert_eq!(escape_member("immediate"), "immediate");
+    }
+
+    #[test]
+    fn keywords_mojo_refuses_as_identifiers_are_escaped() {
+        for n in ["assert", "case", "class", "match"] {
+            assert_eq!(flatten(&[n.into()]), format!("{n}_"), "flatten({n})");
+            assert_eq!(escape_member(n), format!("{n}_"), "escape_member({n})");
+        }
+        // a name that merely contains one of them is untouched
+        assert_eq!(escape_member("class_name"), "class_name");
+        assert_eq!(escape_member("subclass"), "subclass");
+        assert_eq!(escape_member("matches"), "matches");
+        // words Mojo 1.x parses as identifiers stay as they are
+        for n in ["borrowed", "inout", "let"] {
+            assert_eq!(escape_member(n), n, "escape_member({n})");
+        }
     }
 
     #[test]
