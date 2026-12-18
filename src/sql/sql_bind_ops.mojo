@@ -23,6 +23,7 @@ from plan_expr.expr import (
 from plan_expr.expr_walk import (
     PlanColRefFields, walk_expr_field,
 )
+from plan_expr.scalar_desugar import concat_null_propagating
 from plan_expr.scalar_value import ScalarValue
 from plan_ir.corr_subquery import corr_data_inner_plan_ref
 from plan_ir.logical_plan import (
@@ -35,6 +36,9 @@ from sql.sql_ast import (
     SXUN_ABS, SXUN_IS_FALSE, SXUN_IS_NOT_FALSE, SXUN_IS_NOT_NULL, SXUN_IS_NOT_TRUE,
     SXUN_IS_NULL, SXUN_IS_TRUE, SXUN_NEGATE, SXUN_NOT, SX_BINARY, SX_CALL,
     SX_COLUMN, SX_INT, SX_NULL, SX_STRING, SX_UNARY, SqlExpr,
+)
+from sql.sql_bind_concat import (
+    _CONCAT_OPERAND_REFUSAL, _is_non_string_typed,
 )
 from sql.sql_bind_scope import (
     BindScope, _resolve_col,
@@ -209,7 +213,7 @@ def _map_binop(op: UInt8) raises -> UInt8:
         )
     if op == SXOP_POW or op == SXOP_CONCAT or op == SXOP_STARTS_WITH:
         # ⛔ None of the three is an EXPR_BINARY_OP: `^` is a math node,
-        # `^@` a string predicate and `||` has no node (see
+        # `^@` a string predicate and `||` a CASE over `concat` (see
         # `_bind_sql_operator`). A site that reached here skipped that router.
         raise Error(
             "SQL internal: a `^` / `^@` / `||` operator reached the plain"
@@ -372,21 +376,8 @@ def _bind_sql_division(op: UInt8, var lhs: Expr, var rhs: Expr, typing: Schema) 
 # every walker recurses through a unary node, which lets `-sum(a)` and
 # `@(max(a) - min(a))` hoist their aggregates.
 #
-# `||` is refused by name. Binding it to the NULL-skipping `concat()` would
-# answer 'a' for `'a' || NULL` where DuckDB answers NULL. Propagating the NULL
-# needs a STRING-typed NULL value, and this IR has none (the same gap refuses
-# `nullif()` over strings; see `_bind_nullif`).
-
-comptime _CONCAT_OP_REFUSAL = (
-    "SQL not supported: the `||` string-concatenation operator. DuckDB's `||`"
-    " PROPAGATES NULL (`'a' || NULL` is NULL) where this engine's only"
-    " concatenation, `concat()`, SKIPS a NULL operand (`concat('a', NULL)` is"
-    " 'a'), and answering one for the other would be wrong on every row with a"
-    " NULL. The missing primitive is a STRING-typed NULL value in the plan"
-    " (the CASE that would propagate the NULL has no string NULL to return)."
-    " `concat(a, b)` is served for the NULL-skipping answer, and is EXACT"
-    " wherever neither operand can be NULL."
-)
+# `||` is `concat_null_propagating`; its operand checks and the bound form of
+# a bare NULL operand are in sql/sql_bind_concat.mojo.
 
 
 def _bind_sql_operator(op: UInt8, var lhs: Expr, var rhs: Expr, typing: Schema) raises -> Expr:
@@ -412,7 +403,9 @@ def _bind_sql_operator(op: UInt8, var lhs: Expr, var rhs: Expr, typing: Schema) 
             STR_STARTS_WITH, lhs^, rhs.literal_value().string_val.copy()
         )
     if op == SXOP_CONCAT:
-        raise Error(_CONCAT_OP_REFUSAL)
+        if _is_non_string_typed(lhs, typing) or _is_non_string_typed(rhs, typing):
+            raise Error(_CONCAT_OPERAND_REFUSAL)
+        return concat_null_propagating(lhs^, rhs^)
     if op == SXOP_ADD or op == SXOP_SUB:
         var lt = _operand_type(lhs, typing)
         var rt = _operand_type(rhs, typing)

@@ -28,6 +28,9 @@ from sql.sql_bind_call import _bind_scalar_call
 from sql.sql_bind_decimal import (
     bind_decimal_comparison, swap_decimal_comparison,
 )
+from sql.sql_bind_concat import (
+    CONCAT_NULL_LEFT, CONCAT_NULL_RIGHT, _concat_null_operands, _string_null_operand,
+)
 from sql.sql_bind_ops import (
     _bind_sql_unary, _lower_null_safe, _bind_sql_operator, _bind_like, _BARE_NULL_REFUSAL, _sx_is_big_int,
     _big_int_literal_refusal, _big_int_cmp_serves, _bind_big_int_uint64,
@@ -441,6 +444,11 @@ def _bind_scalar(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: SqlCata
             if sx._binary.value().right[].tag != SX_NULL:
                 return _null_comparison(sx.op, _bind_scalar(sx._binary.value().right[], schema, scope, catalog, cte_scope, prebound))
             raise Error(_BARE_NULL_REFUSAL)
+        var concat_nulls = _concat_null_operands(sx)
+        if concat_nulls != 0:
+            var cl = _string_null_operand() if (concat_nulls & CONCAT_NULL_LEFT) != 0 else _bind_scalar(sx._binary.value().left[], schema, scope, catalog, cte_scope, prebound)
+            var cr = _string_null_operand() if (concat_nulls & CONCAT_NULL_RIGHT) != 0 else _bind_scalar(sx._binary.value().right[], schema, scope, catalog, cte_scope, prebound)
+            return _bind_sql_operator(sx.op, cl^, cr^, schema)
         var moved_opt = _int_cast_arith_cmp(sx, schema, scope)
         if moved_opt:
             # The constant moved across the comparison; bind the rewritten

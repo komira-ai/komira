@@ -753,7 +753,8 @@ Engine today: in its node.
 The joining, trimming and splitting verbs are built from nodes the engine
 runs (python/komira/_text.py), and add none: a join is `concat` under a CASE
 whose arm for a NULL operand is that operand (the engine's `concat` skips a
-NULL, and the plan has no string NULL literal), `concat_str(ignore_nulls=True)`
+NULL; SQL's `||` uses the string-typed NULL literal instead, and both give the
+same answer), `concat_str(ignore_nulls=True)`
 is `concat_ws`; a strip is a regular-expression replace of every run of the
 characters at the end or ends (the engine's `trim` removes spaces only); a
 split into columns is one regular-expression extract per piece, NULL past a

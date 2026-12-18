@@ -628,9 +628,9 @@ The rulings that settled each item once open or departing, the table of parity g
 
 ### 7.3 The `||` operator
 
-- **Rule.** `a || b` is NULL if either operand is NULL. The plan has no `||` operator, and a frontend must not lower `||` to CONCAT (§7.2), whose NULL rule is the opposite. It lowers `a || b` to `CASE WHEN a IS NULL OR b IS NULL THEN NULL ELSE concat(a, b) END`.
+- **Rule.** `a || b` is NULL if either operand is NULL. The plan has no `||` operator, and a frontend must not lower `||` to CONCAT (§7.2), whose NULL rule is the opposite. It lowers `a || b` to `CASE WHEN a IS NULL OR b IS NULL THEN <STRING-typed NULL> ELSE concat(a, b) END`.
 - **DuckDB.** "Any NULL input results in NULL" (DuckDB documentation, "text functions").
-- **Current behaviour.** No `||` in the plan or the SQL parser (`src/plan_expr/expr.mojo:1110-1114`).
+- **Current behaviour.** The SQL binder (`_bind_sql_operator` in `src/sql/sql_bind_ops.mojo`) lowers `a || b` through `concat_null_propagating` (`src/plan_expr/scalar_desugar.mojo`). A chain `a || ' ' || b` becomes one CASE: `WHEN a IS NULL OR b IS NULL THEN NULL ELSE concat(a, ' ', b)`. An operand that is a non-NULL string literal gets no NULL test. A NULL literal operand is allowed, and the NULL branch is a string-typed NULL (`ScalarValue.null_string`), so the CASE is typed as a string. A non-string operand is refused by name at bind. The pandas-shaped frame's `+` and `Series.str.cat` build another CASE with the same answer, whose arm for a NULL operand is that operand (`concat` in `python/komira/_text.py`): the SDK builds frame plans, and SQL is its own library.
 - **Mark.** MATCHES.
 
 ### 7.4 CONCAT_WS

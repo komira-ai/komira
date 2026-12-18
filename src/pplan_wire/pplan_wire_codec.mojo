@@ -56,9 +56,11 @@
 #   needs it says so out loud instead of losing the cast.
 #
 # --- ScalarValue: ALL fields encoded ------------------------------------------
-#   Every one of the 19 fields, unconditionally. `ScalarValue` is flat POD +
-#   one String, so there is no shape to refuse — encoding all of it is both
-#   cheaper than a per-kind case analysis and total by construction.
+#   Every one of the 19 fields this layout has a slot for, unconditionally.
+#   `ScalarValue` is flat POD + one String, so encoding all of it is both
+#   cheaper than a per-kind case analysis and total by construction. The one
+#   exception is `null_kind` (a string-typed NULL), which has no slot and is
+#   refused below.
 #
 # --- CODES AND COUNTS: checked on BOTH sides ----------------------------------
 #   A byte that names a member of a closed vocabulary is checked against it,
@@ -66,7 +68,9 @@
 #   a bool byte (0 or 1), a binary operator (BIN_ADD..BIN_MOD, BIN_EQ..BIN_GE,
 #   BIN_AND, BIN_OR), a unary operator (UN_NOT..UN_BIT_COUNT), an fs scheme
 #   (FS_SCHEME_FILE..FS_SCHEME_AZURE), a scalar kind (..SCALAR_KIND_BINARY)
-#   and time unit (..SCALAR_TIME_UNIT_NANO).
+#   and time unit (..SCALAR_TIME_UNIT_NANO). A string-typed NULL
+#   (`null_kind` not SCALAR_KIND_DTYPE) has no slot here, so the encoder
+#   refuses it as PPLAN_WIRE_BAD_ENUM instead of writing an untyped NULL.
 #   A negative count (LIMIT, row-window offset/length, and on decode a string,
 #   list, op or project length) is PPLAN_WIRE_NEGATIVE_COUNT. A PROJECT whose
 #   name count differs from its expression count is
@@ -100,6 +104,7 @@ from plan_expr.expr import (
 from plan_expr.scalar_value import (
     ScalarValue,
     SCALAR_KIND_BINARY,
+    SCALAR_KIND_DTYPE,
     SCALAR_TIME_UNIT_NANO,
 )
 from plan_ir.logical_plan import ExprArray
@@ -472,6 +477,9 @@ def _check_fs_scheme(s: UInt8) raises:
 
 
 def _check_scalar_codes(v: ScalarValue) raises:
+    # The positional layout has no slot for a string-typed NULL; writing the
+    # slots it has would read back as an untyped NULL, so it is refused.
+    _check_code("scalar null kind", v.null_kind, v.null_kind == SCALAR_KIND_DTYPE)
     _check_code("scalar kind", v._kind, v._kind <= SCALAR_KIND_BINARY)
     _check_code(
         "scalar time unit", v.time_unit, v.time_unit <= SCALAR_TIME_UNIT_NANO

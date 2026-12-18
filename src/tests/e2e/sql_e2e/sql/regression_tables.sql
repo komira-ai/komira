@@ -166,6 +166,17 @@ SELECT
     CAST(i % 11 AS DOUBLE) + 0.5 AS f64_dict,
     CAST(CAST(i % 7 AS DOUBLE) - 2.5 AS FLOAT) AS f32_dict
 FROM range(6000) AS r(i);
+-- String pairs for `||`: a NULL on the left, on the right and on both, and
+-- an empty string beside a value (the empty string is a value, never NULL).
+CREATE TABLE concat_pairs AS
+SELECT * FROM (VALUES
+    (CAST(1 AS BIGINT), 'Ana', 'Diaz'),
+    (2, NULL, 'Lee'),
+    (3, 'Cy', NULL),
+    (4, NULL, NULL),
+    (5, '', 'Ito'),
+    (6, 'Bo', '')
+) AS t(id, a, b);
 
 COPY agg_scalar TO 'agg_scalar.parquet' (FORMAT parquet, COMPRESSION snappy);
 COPY count_groups TO 'count_groups.parquet' (FORMAT parquet, COMPRESSION snappy);
@@ -192,4 +203,5 @@ COPY in_inner TO 'in_inner.parquet' (FORMAT parquet, COMPRESSION snappy);
 COPY in_supplier TO 'in_supplier.parquet' (FORMAT parquet, COMPRESSION snappy);
 COPY in_partsupp TO 'in_partsupp.parquet' (FORMAT parquet, COMPRESSION snappy);
 COPY in_part TO 'in_part.parquet' (FORMAT parquet, COMPRESSION snappy);
+COPY concat_pairs TO 'concat_pairs.parquet' (FORMAT parquet, COMPRESSION snappy);
 COPY (SELECT * FROM floats ORDER BY i ASC) TO 'floats.parquet' (FORMAT parquet, COMPRESSION snappy, ROW_GROUP_SIZE 2048);

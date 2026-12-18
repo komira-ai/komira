@@ -29,6 +29,9 @@ from sql.sql_ast import (
     SelectStmt, SqlExpr, TSLIT_AWARE,
 )
 from sql.sql_bind_fn_args import _date_diff_days
+from sql.sql_bind_concat import (
+    CONCAT_NULL_LEFT, CONCAT_NULL_RIGHT, _concat_null_operands, _string_null_operand,
+)
 from sql.sql_bind_ops import (
     _bind_sql_unary, _lower_null_safe, _bind_sql_operator, _bind_like, _BARE_NULL_REFUSAL, _sx_is_big_int,
     _big_int_literal_refusal, _big_int_cmp_serves, _bind_big_int_uint64,
@@ -239,6 +242,11 @@ def _bind_corr_scalar(
             if sx._binary.value().right[].tag != SX_NULL:
                 return _null_comparison(sx.op, _bind_corr_scalar(sx._binary.value().right[], inner_schema, inner_aliases, outer, outer_refs, catalog, cte_scope, prebound))
             raise Error(_BARE_NULL_REFUSAL)
+        var concat_nulls = _concat_null_operands(sx)
+        if concat_nulls != 0:
+            var cl = _string_null_operand() if (concat_nulls & CONCAT_NULL_LEFT) != 0 else _bind_corr_scalar(sx._binary.value().left[], inner_schema, inner_aliases, outer, outer_refs, catalog, cte_scope, prebound)
+            var cr = _string_null_operand() if (concat_nulls & CONCAT_NULL_RIGHT) != 0 else _bind_corr_scalar(sx._binary.value().right[], inner_schema, inner_aliases, outer, outer_refs, catalog, cte_scope, prebound)
+            return _bind_sql_operator(sx.op, cl^, cr^, inner_schema)
         var big_cmp = _big_int_cmp_serves(sx)
         var lhs = _bind_big_int_uint64(sx._binary.value().left[]) if (
             big_cmp and _sx_is_big_int(sx._binary.value().left[])

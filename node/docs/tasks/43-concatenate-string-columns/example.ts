@@ -28,4 +28,10 @@ await print(await s.sql(
   "SELECT id, concat_ws(' ', first, middle, last) AS name FROM read_csv('people.csv') ORDER BY id",
 ));
 
+// || joins two values and gives NULL when either is NULL: Bo has no middle
+// initial, so his name is NULL.
+await print(await s.sql(
+  "SELECT id, first || ' ' || middle || ' ' || last AS name FROM read_csv('people.csv') ORDER BY id",
+));
+
 s.close();
