@@ -60,11 +60,14 @@ from optimizer.optimizer_config import OptimizerConfig
 from optimizer.optimizer_driver import optimize
 from optimizer.optimizer_scalar_deps import ScalarDepTable
 from optimizer.plan_cse import plan_cse_eliminate
+from std.memory import ArcPointer
+
 from phase_timers.phase_timers import PH_LOWER, PH_OPTIMIZE, pt_now, pt_record
 from pipeline_exec.source_parquet import LocalOnlyScanFs
 from plan_ir.logical_plan import LogicalPlan
 from scan_source.scan_registry import ScanRegistry
 from sql.sql_position import SqlPosition
+from udf_host.runtime import UdfBinding
 
 from .engine_context import EngineContext
 from .engine_execute import run_lowered_plan_with
@@ -185,6 +188,22 @@ def run_plan_batch[
     `execute`) so lowering sees resident batches. A plan with no scan of a
     registered kind takes neither step.
     """
+    return run_plan_batch(ctx, plan^, opener^, step, control, ArcPointer(UdfBinding()))
+
+
+def run_plan_batch[
+    R: ScanFsOpener
+](
+    mut ctx: EngineContext,
+    var plan: LogicalPlan,
+    var opener: R,
+    mut step: String,
+    control: RunControl,
+    udfs: ArcPointer[UdfBinding],
+) raises -> RecordBatch:
+    """`run_plan_batch` for a plan whose UDF calls name the UDFs `udfs`
+    holds, by index: lowering cuts each call with its `UdfRef`, and the run
+    calls it on the binding's runtime."""
     if ctx.scan_kinds.num_kinds() > 0:
         step = String(STEP_BIND)
         _ = learn_binding_columns(plan, ctx.scan_kinds)
@@ -209,10 +228,10 @@ def run_plan_batch[
         )
     step = String(STEP_LOWER)
     var t_lower = pt_now()
-    var lowered = lower_for_context(optimized, ctx)
+    var lowered = lower_for_context(optimized, ctx, udfs[])
     pt_record[PH_LOWER](t_lower)
     step = String(STEP_EXECUTE)
-    var batch = run_lowered_plan_with(ctx, lowered^, opener^, control)
+    var batch = run_lowered_plan_with(ctx, lowered^, opener^, control, udfs)
     _ = scope^
     return batch^
 
@@ -223,9 +242,28 @@ def run_plan(mut ctx: EngineContext, var plan: LogicalPlan) -> SqlOutcome:
     return run_plan_with(ctx, plan^, LocalOnlyScanFs())
 
 
+def run_plan(
+    mut ctx: EngineContext, var plan: LogicalPlan, udfs: ArcPointer[UdfBinding]
+) -> SqlOutcome:
+    """`run_plan` of a plan whose UDF calls name the UDFs `udfs` holds."""
+    return run_plan_with(ctx, plan^, LocalOnlyScanFs(), udfs)
+
+
 def run_plan_with[
     R: ScanFsOpener
 ](mut ctx: EngineContext, var plan: LogicalPlan, var opener: R) -> SqlOutcome:
+    """`run_plan_with` of a plan that calls no UDF."""
+    return run_plan_with(ctx, plan^, opener^, ArcPointer(UdfBinding()))
+
+
+def run_plan_with[
+    R: ScanFsOpener
+](
+    mut ctx: EngineContext,
+    var plan: LogicalPlan,
+    var opener: R,
+    udfs: ArcPointer[UdfBinding],
+) -> SqlOutcome:
     """Run the logical plan `plan` on `ctx` and return its answer as one batch,
     or the refusal of the step (`optimize`, `lower`, `execute`) that ended it.
 
@@ -235,7 +273,7 @@ def run_plan_with[
     system `opener` opens on its bucket. Nothing cancels the run. Nothing
     raises.
     """
-    return run_plan_with(ctx, plan^, opener^, RunControl())
+    return run_plan_with(ctx, plan^, opener^, RunControl(), udfs)
 
 
 def run_plan_with[
@@ -246,6 +284,19 @@ def run_plan_with[
     var opener: R,
     control: RunControl,
 ) -> SqlOutcome:
+    """`run_plan_with` under `control` of a plan that calls no UDF."""
+    return run_plan_with(ctx, plan^, opener^, control, ArcPointer(UdfBinding()))
+
+
+def run_plan_with[
+    R: ScanFsOpener
+](
+    mut ctx: EngineContext,
+    var plan: LogicalPlan,
+    var opener: R,
+    control: RunControl,
+    udfs: ArcPointer[UdfBinding],
+) -> SqlOutcome:
     """`run_plan_with` under `control`: a cancel on it stops the plan's run at
     its next check, refused at step `execute` with `pipeline_exec`'s cancelled
     error, and the run counts its segments into the control's progress. A plan
@@ -255,7 +306,7 @@ def run_plan_with[
     ctx.begin_query()
     var step = String(STEP_OPTIMIZE)
     try:
-        var batch = run_plan_batch(ctx, plan^, opener^, step, control)
+        var batch = run_plan_batch(ctx, plan^, opener^, step, control, udfs)
         var outcome = SqlOutcome()
         outcome.batches.append(batch^)
         return outcome^
@@ -270,6 +321,17 @@ def run_plan_write(
     return run_plan_write(ctx, plan^, target, LocalOnlyScanFs())
 
 
+def run_plan_write(
+    mut ctx: EngineContext,
+    var plan: LogicalPlan,
+    target: WriteTarget,
+    udfs: ArcPointer[UdfBinding],
+) -> SqlOutcome:
+    """`run_plan_write` of a plan whose UDF calls name the UDFs `udfs`
+    holds, reading the local file system only."""
+    return run_plan_write(ctx, plan^, target, LocalOnlyScanFs(), udfs)
+
+
 def run_plan_write[
     R: ScanFsOpener
 ](
@@ -277,6 +339,19 @@ def run_plan_write[
     var plan: LogicalPlan,
     target: WriteTarget,
     var opener: R,
+) -> SqlOutcome:
+    """`run_plan_write` of a plan that calls no UDF."""
+    return run_plan_write(ctx, plan^, target, opener^, ArcPointer(UdfBinding()))
+
+
+def run_plan_write[
+    R: ScanFsOpener
+](
+    mut ctx: EngineContext,
+    var plan: LogicalPlan,
+    target: WriteTarget,
+    var opener: R,
+    udfs: ArcPointer[UdfBinding],
 ) -> SqlOutcome:
     """Run the logical plan `plan` on `ctx` and write its answer to `target`,
     a local Parquet, CSV or newline-delimited JSON file, answering one batch
@@ -291,7 +366,7 @@ def run_plan_write[
     that cannot be written (a missing directory, `STORAGE_NOT_FOUND`) is
     refused at `execute`. Nothing cancels the run. Nothing raises.
     """
-    return run_plan_write(ctx, plan^, target, opener^, RunControl())
+    return run_plan_write(ctx, plan^, target, opener^, RunControl(), udfs)
 
 
 def run_plan_write[
@@ -303,6 +378,20 @@ def run_plan_write[
     var opener: R,
     control: RunControl,
 ) -> SqlOutcome:
+    """`run_plan_write` under `control` of a plan that calls no UDF."""
+    return run_plan_write(ctx, plan^, target, opener^, control, ArcPointer(UdfBinding()))
+
+
+def run_plan_write[
+    R: ScanFsOpener
+](
+    mut ctx: EngineContext,
+    var plan: LogicalPlan,
+    target: WriteTarget,
+    var opener: R,
+    control: RunControl,
+    udfs: ArcPointer[UdfBinding],
+) -> SqlOutcome:
     """`run_plan_write` under `control`: the plan's run is cancelled and
     counted as `run_plan_with`'s is. A destination refused at `bind` is
     refused as without a control, and a run the cancel stopped writes no file;
@@ -312,7 +401,7 @@ def run_plan_write[
     var step = String(STEP_BIND)
     try:
         check_copy_target(target.path, target.fmt, target.codec)
-        var batch = run_plan_batch(ctx, plan^, opener^, step, control)
+        var batch = run_plan_batch(ctx, plan^, opener^, step, control, udfs)
         var rows = write_copy_result(
             batch^, target.path, target.fmt, target.codec
         )

@@ -108,7 +108,9 @@ Verified by reading, not by running anything on a developer machine:
   `komira_register_json`, which infer a local file's schema; the `COPY ... TO` of
   `komira_sql_stream` refuses a URL
   (`check_copy_target`); the run-handle calls (`komira_run_new`, `_free`, `_cancel`,
-  `_progress`) touch only a cancel flag and two counters in memory; `komira_plan_stream` runs
+  `_progress`) touch only a cancel flag and two counters in memory; `komira_udf_runtime_set`
+  opens the local library path it is given (`dlopen`) and the runtime starts its worker processes on
+  the machine (the user's own code runs in them; the export itself opens no connection); `komira_plan_stream` runs
   `sdk_exec.run_plan`, with the same local-only scans, and the plan decoder
   refuses a scan of a remote file system (`PLAN_WIRE_UNSUPPORTED_REMOTE_FS`);
   an envelope with a write target is written to a local file
