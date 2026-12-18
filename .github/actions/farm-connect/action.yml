@@ -56,7 +56,7 @@ inputs:
     required: false
     default: ""
   darwin-config-file:
-    description: An absolute path, on the runner, to write the macOS keys (darwin-properties, darwin-macos-hosts, macos-library-dirs) to, as a buckconfig of their own, instead of into the machine buckconfig. Only with darwin-properties. Set, the job's buck2 commands configure no macOS platform unless they name the file with `--config-file`, so a job builds for macOS in the one step that asks and every other step keeps the linux-only configuration (pr.yml's step `build for macOS`). Left out, the keys go into the machine buckconfig.
+    description: An absolute path, on the runner, to write the macOS keys (darwin-properties, darwin-macos-hosts, macos-library-dirs) to, as a buckconfig of their own, instead of into the machine buckconfig. Only with darwin-properties. Set, the job's buck2 commands configure no macOS platform unless they name the file with `--config-file`, so a job builds for macOS in the one step that asks and every other step keeps the linux-only configuration (release.yml's mopm-stage). Left out, the keys go into the machine buckconfig.
     required: false
     default: ""
   farm-qos:
