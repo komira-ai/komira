@@ -95,10 +95,8 @@ directory) to these rules (`tools/build/readme_examples/include.zig`):
 - a not-tested marker is refused (the fence says `ignore` instead), and so is a `text` fence directly
   after code, as below, since the run's output is the linked `expected_output.txt`.
 
-The Python and TypeScript pages are moving to this form; the ones not moved yet still show their
-files through include markers, as below (`git grep -l '<!-- include ' python/docs/tasks
-node/docs/tasks` lists them). A page with an include marker is held by the
-include rules alone.
+Every page of `python/docs/tasks` and of `node/docs/tasks` has this form. A page that still shows
+its files through include markers, as below, is held by the include rules alone.
 
 ### A page that shows its files through include markers
 
@@ -251,8 +249,7 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
   run is itself a `doc_examples` target of buildrules (`npm_task_examples`,
   `node/task_examples.bzl`): a task's lists its directory's `example.ts`, `expected_output.txt` and
   `page.md`, a probe's its two files, and its run is `run-task-example` over them, so an edit of one
-  directory runs its examples alone. docs.toml skips the typescript fences of the pages that still
-  include their files.
+  directory runs its examples alone. Every page links its files, so docs.toml skips no fence.
 - `//python/docs/tasks:frames_only` reads the `example.py` of each directory its list names, one
   per line in sorted order, and runs none: it is red when one's code calls a method that reaches
   SQL (`sql`, `register`, `register_<anything>` or `add_sql_binding`), naming the line of the

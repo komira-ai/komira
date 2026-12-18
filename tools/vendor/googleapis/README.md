@@ -26,6 +26,7 @@ file at the pinned commit.
 | `:artifactregistry_v1` | the Artifact Registry v1 protos (root `google/devtools/artifactregistry/v1/service.proto`), checked the same way |
 | `:apigateway_v1` | the API Gateway v1 protos (root `google/cloud/apigateway/v1/apigateway_service.proto`), checked the same way |
 | `:run_v2` | the Cloud Run Admin v2 protos (roots `google/cloud/run/v2/{execution,job,revision,service,worker_pool}.proto`), checked the same way |
+| `:cloudbilling_v1` | the Cloud Billing Catalog v1 protos (root `google/cloud/billing/v1/cloud_catalog.proto`, for `ListSkus`), checked the same way |
 | `:cloudscheduler_v1` | the Cloud Scheduler v1 protos (root `google/cloud/scheduler/v1/cloudscheduler.proto`), checked the same way |
 | `:secretmanager_v1` | the Secret Manager v1 protos (root `google/cloud/secretmanager/v1/service.proto`), checked the same way |
 | `:monitoring_v3` | the Cloud Monitoring v3 protos (root `google/monitoring/v3/metric_service.proto`, for `ListTimeSeries`), checked the same way |
@@ -34,10 +35,8 @@ file at the pinned commit.
 
 ## Using the protos
 
-Depend on the closure target for your API (`:logging_v2`, `:storage_v2`,
-`:firestore_v1`, `:iam_admin_v1`, `:resourcemanager_v3`, `:serviceusage_v1`,
-`:compute_v1`, `:artifactregistry_v1`, `:apigateway_v1`, `:run_v2`,
-`:cloudscheduler_v1`, `:secretmanager_v1`, `:monitoring_v3`). Its `ProtoSrcsInfo` is the checked
+Depend on the closure target for your API (a `:<api>_<version>` row of the
+table above). Its `ProtoSrcsInfo` is the checked
 tree, so a `mojo_proto_library` names it in
 `proto_deps`; `:<target>[tree]` is that tree as a directory (the files at
 their import paths), and the default output is protoc's descriptor set for the

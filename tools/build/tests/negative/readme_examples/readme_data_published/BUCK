@@ -1,0 +1,9 @@
+load("//negative/readme_examples/readme_keyword:cases.bzl", "readme_data_published_case")
+
+# Must FAIL loading (test 38) with `-c readme_keyword.case=data_published`:
+# the package holds a README.md and a mopm.toml, so the release runs the
+# README against the installed package, where no repository file is, and
+# mojo_library refuses `readme_data` (tools/build/mojo/readme.bzl). With no
+# case set the package declares only its doc_tree, so loading it never fails
+# by accident.
+readme_data_published_case()

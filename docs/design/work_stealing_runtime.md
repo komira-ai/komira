@@ -575,8 +575,8 @@ stay on one thread belongs on `PerCoreAsyncRuntime`.
 | `CancellationToken` | Yes, through `clone()`. One token value is not shared between threads. | Each task holds its own clone. |
 | `mpsc` channel | The producer side, yes. The consumer side is single-consumer (`try_recv` loads and stores `dequeue_pos` with no compare-and-swap), which is right for one task at a time. | A receive that waits on a completion entry instead of polling (NEW). |
 | `spsc` channel | Yes, with one producer task and one consumer task. | Nothing. |
-| `oneshot` channel | No. `send` sets the state with a compare-and-swap before it writes the slot, so a receiver on another thread can take an empty slot. | Write the slot first, then publish the state. A bug fix with its own test. |
-| `broadcast` channel | No. `try_recv` checks the slot's sequence before the copy and not after it, so a producer that laps can overwrite the value during the copy. | A sequence check after the copy. A bug fix with its own test. |
+| `oneshot` channel | Yes, since step 8. Before it, `send` set the state with a compare-and-swap before it wrote the slot, so a receiver on another thread could take an empty slot. | Done in step 8: `send` writes the slot first, then publishes the state (`test_oneshot_receiver_never_takes_an_empty_slot`). |
+| `broadcast` channel | Yes, since step 8. Before it, `try_recv` checked the slot's sequence before the copy and not after it, so a producer that lapped could overwrite the value during the copy. | Done in step 8: `try_recv` checks the write position after the copy and reports LAGGED (`test_broadcast_lap_during_copy_is_detected`). |
 | `AsyncMutex`, `AsyncRwLock`, `Semaphore`, `Notify` | The data is safe on any thread. But each blocks the thread in `wait_on_address` with 1 ms waits, which holds a worker. | Versions that wait on a completion entry (NEW), or a call through the blocking pool. |
 | The logger's worker id (`src/log/src/log/engine/worker_id_tls.mojo`) | Yes, if each runtime thread binds its id at start, as `PerCoreAsyncRuntime` does. A record then goes to the ring of the thread that wrote it. | Bind it on every worker and blocking thread. |
 
