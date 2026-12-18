@@ -110,10 +110,9 @@ archive_files(
     strip_prefix = "snappy-1.3.1",
 )
 
-# The two headers read as text (config_test.zig says what it catches). The
-# pull request check builds for macOS arm64 only the libraries of the macOS
-# set a change reaches, so this is the check that an arm64 config switches no
-# x86 intrinsic on.
+# The two headers read as text (config_test.zig says what it catches). No
+# pull request builds anything for macOS arm64, so this is the pull request's
+# check that an arm64 config switches no x86 intrinsic on.
 zig_test(
     name = "config_cases",
     exec_compatible_with = LINUX_X86_64,
