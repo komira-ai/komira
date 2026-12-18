@@ -28,7 +28,7 @@
 # read raw.
 #
 # Encapsulation: the public API exposes only typed values (PostScript, Footer,
-# Metadata, StripeFooter, Int/Int64, raised errors). No UnsafePointer crosses
+# Metadata, StripeFooter, Int/Int64, raised errors). No Pointer crosses
 # any module boundary. Internal storage uses owned List/String only; the
 # protobuf reader walks a `Span[UInt8]` view with index arithmetic, no raw
 # pointers.

@@ -15,7 +15,7 @@
 # a caller passes the directions to `cmp_sort_key_valueN` itself.
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any public method signature.
+#   - NO `Pointer` in any public method signature.
 #   - NO wildcard origins.
 #   - `SortKeyValue1/2/3` are fixed-arity structs (no List). A String
 #     component holds a heap String; the other components are inline scalars.

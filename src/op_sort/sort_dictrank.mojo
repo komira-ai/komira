@@ -38,7 +38,7 @@
 # Neither changes the rows; both cost time.
 
 from std.builtin.swap import swap
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from arrow.arrow_types import ArrowType
 from arrow.record_batch import RecordBatch
@@ -114,10 +114,10 @@ struct _RankMapWork(SharedChunkWork):
         # SAFETY: the driver passes the `In` this struct is dispatched with; the
         # bitcast names that exact type, which the call site below fixes, and the
         # borrow outlives the synchronous barrier. Input is read only.
-        var ip = UnsafePointer(to=input).bitcast[_RankMapIn]()
+        var ip = Pointer(to=input).unsafe_bitcast[_RankMapIn]()
         # SAFETY: `payload` is the value the driver moved onto the dispatch State,
         # of the bitcast type; this chunk writes only its own disjoint band.
-        var op = UnsafePointer(to=payload).bitcast[List[Int]]()
+        var op = Pointer(to=payload).unsafe_bitcast[List[Int]]()
         var lo = self.rslice[chunk_id]
         var hi = self.rslice[chunk_id + 1]
         for row in range(lo, hi):
@@ -149,10 +149,10 @@ struct _HistWork(SharedChunkWork):
         # SAFETY: the driver passes the `In` this struct is dispatched with; the
         # bitcast names that exact type, which the call site below fixes, and the
         # borrow outlives the synchronous barrier. Input is read only.
-        var rp = UnsafePointer(to=input).bitcast[List[Int]]()
+        var rp = Pointer(to=input).unsafe_bitcast[List[Int]]()
         # SAFETY: `payload` is the value the driver moved onto the dispatch State,
         # of the bitcast type; this chunk writes only its own disjoint band.
-        var hp = UnsafePointer(to=payload).bitcast[List[Int]]()
+        var hp = Pointer(to=payload).unsafe_bitcast[List[Int]]()
         var lo = self.slice_lo[chunk_id]
         var hi = self.slice_lo[chunk_id + 1]
         var base = chunk_id * self.n_ranks
@@ -189,12 +189,12 @@ struct _ScatterWork(SharedChunkWork):
         # SAFETY: the driver passes the `In` this struct is dispatched with; the
         # bitcast names that exact type, which the call site below fixes, and the
         # borrow outlives the synchronous barrier. Input is read only.
-        var rp = UnsafePointer(to=input).bitcast[List[Int]]()
+        var rp = Pointer(to=input).unsafe_bitcast[List[Int]]()
         # SAFETY: `payload` is the value the driver moved onto the dispatch State,
         # of the bitcast type; this chunk writes only its own disjoint band.
-        var pp = UnsafePointer(to=payload).bitcast[_ScatterPayload]()
-        var perm_p = UnsafePointer(to=pp[].perm)
-        var cur_p = UnsafePointer(to=pp[].cursor)
+        var pp = Pointer(to=payload).unsafe_bitcast[_ScatterPayload]()
+        var perm_p = Pointer(to=pp[].perm)
+        var cur_p = Pointer(to=pp[].cursor)
         var lo = self.slice_lo[chunk_id]
         var hi = self.slice_lo[chunk_id + 1]
         var base = chunk_id * self.n_ranks
@@ -343,12 +343,12 @@ def can_dictrank_sort_single_key_string(
         # `_offset`; `offs_view` (and `data_view`) are held until after the
         # cardinality check, so the pointers stay valid, and the check only
         # reads.
-        var offsets_ptr = offs_view._unsafe_ptr().bitcast[
+        var offsets_ptr = offs_view._unsafe_ptr().unsafe_bitcast[
             Scalar[DType.int32]
         ]()
         var data_view = key_col._data.view_ro()
         # SAFETY: as for `offsets_ptr`; the data buffer is bytes.
-        var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+        var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
         var ok = _dictrank_cardinality_ok(
             offsets_ptr, data_ptr, key_col._offset, n, max_distinct
         )
@@ -397,10 +397,10 @@ def parallel_dictrank_sort_string[
     # `offs_view` and `data_view` live to the end of the sort (the `_ = ...`
     # releases below), the pointers are only read, and `batch` is not moved
     # while they are in use (the fallback releases the views first).
-    var offsets_ptr = offs_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var offsets_ptr = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var data_view = key_col._data.view_ro()
     # SAFETY: as for `offsets_ptr`; the data buffer is bytes.
-    var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+    var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
     var col_offset = key_col._offset
 
     var nw = resolve_sort_workers(num_workers)

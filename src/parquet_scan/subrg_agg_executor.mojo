@@ -34,7 +34,7 @@
 from atomic_alias import AtomicI64
 from std.builtin.swap import swap
 from std.io import FileDescriptor
-from std.memory import Pointer, UnsafePointer
+from std.memory import Pointer
 
 from arrow.arrow_types import ArrowType
 from arrow.record_batch import RecordBatch
@@ -219,7 +219,7 @@ struct _SubrgAggTask[FS: FileSystem, SINK: ScanChunkSink](Segment):
         # (State, Task) pair together, so `state` is a
         # `_SubrgAggState[Self.FS, Self.SINK]`. The pointer is to the whole
         # state and stays in this call.
-        var sp = UnsafePointer(to=state).bitcast[_SubrgAggState[Self.FS, Self.SINK]]()
+        var sp = Pointer(to=state).unsafe_bitcast[_SubrgAggState[Self.FS, Self.SINK]]()
         var wid = Int(task_id)
         ref ctx = sp[].worker_ctx[wid]
         ctx.ensure_subrg_codes(SUBRG_SLOTS * 4)

@@ -49,7 +49,7 @@
 # `BlockingRuntime` of its own, as the methods' callers expect; a caller
 # that needs another runtime calls the generated client (`api()`) directly.
 #
-# ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard origins;
+# ENCAPSULATION. ZERO Pointer in any signature; ZERO wildcard origins;
 # ZERO unsafe_from_address. The client owns the generated client (which owns
 # its HttpClient, connector and token source) and two Strings.
 # =============================================================================

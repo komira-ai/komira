@@ -94,7 +94,7 @@
 # EQUALITY (an assertion such as `fired > 1` would hold for 2 and 3 alike), so
 # none of them can drift away from the data.
 #
-# Encapsulation: value types only, ZERO UnsafePointer, no wildcard origins.
+# Encapsulation: value types only, ZERO Pointer, no wildcard origins.
 # =============================================================================
 
 from anomaly.bounds import (

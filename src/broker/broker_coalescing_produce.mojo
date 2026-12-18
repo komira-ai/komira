@@ -71,7 +71,7 @@
 #     phase (the spine never blocks on the PUT).
 #
 # ── ENCAPSULATION ─────────────────────────────────────────────────
-# ZERO UnsafePointer in any signature; ZERO wildcard origin; ZERO
+# ZERO Pointer in any signature; ZERO wildcard origin; ZERO
 # unsafe_from_address. The reactor is threaded into every poll method per-call
 # (never a field). The owned substrate (the store clone + CasManifestStore) is
 # held BY VALUE (both Movable structs encapsulating their Arc/Slab internals —

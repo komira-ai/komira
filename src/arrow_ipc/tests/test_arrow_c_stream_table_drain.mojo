@@ -25,7 +25,6 @@
 # inner stream's contents, never a struct.
 # =============================================================================
 
-from std.memory import alloc
 from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -43,12 +42,13 @@ from arrow_ipc.c_data_stream import (
 )
 from arrow_ipc.c_stream_table import drain_record_batch_stream_table
 from containers.slab import Slab
+from std.memory.alloc import unsafe_alloc
 
-comptime _VP = UnsafePointer[NoneType, MutUntrackedOrigin]
-comptime _SP = UnsafePointer[CArrowSchema, MutUntrackedOrigin]
-comptime _AP = UnsafePointer[CArrowArray, MutUntrackedOrigin]
-comptime _STP = UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
-comptime _Words = UnsafePointer[Int, MutUntrackedOrigin]
+comptime _VP = Pointer[NoneType, MutUntrackedOrigin]
+comptime _SP = Pointer[CArrowSchema, MutUntrackedOrigin]
+comptime _AP = Pointer[CArrowArray, MutUntrackedOrigin]
+comptime _STP = Pointer[CArrowArrayStream, MutUntrackedOrigin]
+comptime _Words = Pointer[Int, MutUntrackedOrigin]
 comptime _StreamReleaseFn = def (_STP) thin -> None
 
 # The wrapper's private block: word 0 is the inner stream's address, word 1
@@ -58,75 +58,75 @@ comptime _RELEASES = 1
 
 
 def _null_vp() -> _VP:
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer and `None` is the all-zero bit pattern, so this reads NULL.
     # The value is only stored as a released `release` slot, never called.
     var none: Optional[_VP] = None
-    return UnsafePointer(to=none).bitcast[_VP]()[]
+    return Pointer(to=none).unsafe_bitcast[_VP]()[]
 
 
 def _inner_of(stream: _VP) -> _STP:
     # SAFETY: `stream` is a wrapper built by `_counting_stream`, whose
     # private block holds the inner stream's address in word `_INNER`; the
     # block and the inner struct live until `_free`.
-    var words = stream.bitcast[CArrowArrayStream]()[].private_data.bitcast[Int]()
-    return words.bitcast[_STP]()[_INNER]
+    var words = stream.unsafe_bitcast[CArrowArrayStream]()[].private_data.unsafe_bitcast[Int]()
+    return words.unsafe_bitcast[_STP]()[_INNER]
 
 
 def _counting_get_schema(stream: _VP, out_schema: _SP) abi("C") -> Int32:
     var inner = _inner_of(stream)
-    return inner[].get_schema(inner.bitcast[NoneType](), out_schema)
+    return inner[].get_schema(inner.unsafe_bitcast[NoneType](), out_schema)
 
 
 def _counting_get_next(stream: _VP, out_array: _AP) abi("C") -> Int32:
     var inner = _inner_of(stream)
-    return inner[].get_next(inner.bitcast[NoneType](), out_array)
+    return inner[].get_next(inner.unsafe_bitcast[NoneType](), out_array)
 
 
-def _counting_get_last_error(stream: _VP) abi("C") -> UnsafePointer[Int8, MutUntrackedOrigin]:
+def _counting_get_last_error(stream: _VP) abi("C") -> Pointer[Int8, MutUntrackedOrigin]:
     var inner = _inner_of(stream)
-    return inner[].get_last_error(inner.bitcast[NoneType]())
+    return inner[].get_last_error(inner.unsafe_bitcast[NoneType]())
 
 
 def _counting_release(stream: _STP) -> None:
     """Count the call, release the inner stream and mark the wrapper
     released, as the Arrow C Stream Interface asks of a release callback."""
-    var words = stream[].private_data.bitcast[Int]()
+    var words = stream[].private_data.unsafe_bitcast[Int]()
     words[_RELEASES] += 1
-    release_c_stream(_inner_of(stream.bitcast[NoneType]()))
+    release_c_stream(_inner_of(stream.unsafe_bitcast[NoneType]()))
     stream[].release = _null_vp()
 
 
 def _counting_stream(var batches: Slab[RecordBatch], var schema: Schema) raises -> _STP:
     """A wrapper stream over komira's export of `batches` (heap storage
     throughout: a stack struct is not kept alive across the callbacks)."""
-    var inner = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var inner = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     inner.unsafe_write(CArrowArrayStream())
     build_record_batch_stream(batches^, schema^, inner)
-    var words = alloc[Int](2).unsafe_origin_cast[MutUntrackedOrigin]()
-    words.bitcast[_STP]()[_INNER] = inner
+    var words = unsafe_alloc[Int](2).unsafe_origin_cast[MutUntrackedOrigin]()
+    words.unsafe_bitcast[_STP]()[_INNER] = inner
     words[_RELEASES] = 0
-    var outer = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var outer = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     outer.unsafe_write(CArrowArrayStream())
     outer[].get_schema = _counting_get_schema
     outer[].get_next = _counting_get_next
     outer[].get_last_error = _counting_get_last_error
-    outer[].private_data = words.bitcast[NoneType]()
+    outer[].private_data = words.unsafe_bitcast[NoneType]()
     var f: _StreamReleaseFn = _counting_release
-    outer[].release = UnsafePointer(to=f).bitcast[_VP]()[]
+    outer[].release = Pointer(to=f).unsafe_bitcast[_VP]()[]
     return outer
 
 
 def _releases(stream: _STP) -> Int:
-    return stream[].private_data.bitcast[Int]()[_RELEASES]
+    return stream[].private_data.unsafe_bitcast[Int]()[_RELEASES]
 
 
 def _free(stream: _STP):
     """Free the wrapper, its private block and the inner stream struct."""
-    var words = stream[].private_data.bitcast[Int]()
-    _inner_of(stream.bitcast[NoneType]()).free()
-    words.free()
-    stream.free()
+    var words = stream[].private_data.unsafe_bitcast[Int]()
+    _inner_of(stream.unsafe_bitcast[NoneType]()).unsafe_free()
+    words.unsafe_free()
+    stream.unsafe_free()
 
 
 def _schema(with_list: Bool = False) raises -> Schema:

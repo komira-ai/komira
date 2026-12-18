@@ -92,7 +92,7 @@ def _setenv(name: String, value: String):
     # own for the call and copies them; nothing is retained or freed. The
     # `_ = n` / `_ = v` below keep both alive until the call has returned.
     _ = external_call["setenv", Int32](
-        n.as_c_string_slice().unsafe_ptr(), v.as_c_string_slice().unsafe_ptr(), Int32(1)
+        n.as_c_string_slice().ptr(), v.as_c_string_slice().ptr(), Int32(1)
     )
     _ = n
     _ = v

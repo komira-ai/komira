@@ -6,7 +6,7 @@
 # The libc declaration lives here, not in libc, so that this
 # library touches only its own package. The wrapper returns a plain value;
 # the `external_call` and its pointer stay inside this file, so no
-# `UnsafePointer` crosses a module boundary.
+# `Pointer` crosses a module boundary.
 #
 # `chmod` is declared nowhere else in the tree; if a second site ever needs
 # it, move the declaration to libc in one change instead. (The
@@ -32,6 +32,6 @@ def _chmod(path: String, mode: Int) -> Bool:
     # SAFETY: `p` owns the NUL-terminated buffer and lives to the end of this
     # function, past the synchronous call; the pointer does not escape.
     var rc = external_call["chmod", Int32](
-        p.as_c_string_slice().unsafe_ptr(), UInt32(mode)
+        p.as_c_string_slice().ptr(), UInt32(mode)
     )
     return rc == 0

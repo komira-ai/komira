@@ -182,7 +182,7 @@ The cost is an indirect call and a heap allocation per entry, which a shard pays
 - **A wake handle must not outlive its runtime.** It is copyable and holds the wake descriptor as a plain `Int32`, so a late `wake()` writes to a closed, possibly reused descriptor. Not enforced.
 - **A task's error does not escape the worker.** The run functions catch it and publish it. If one escapes `run_until_shutdown`, the thread prints a warning and exits, its queue stays open, and a dispatch waiting on that worker hangs. Not tested.
 - **A queue has one consumer.** `MpscReceiver` is movable, not copyable.
-- **Public signatures carry no `UnsafePointer`, with a few exceptions** at the type-erasure and hook seams: the idle hook's `HookCtxPtr`, `ErasedHook` and `installable_hook_home` (`src/async_rt/runtime/installable_hook.mojo`); `single_consume_drop` and `make_borrowed_erased` (`src/async_rt/runtime/shared_erasure.mojo`); and `NestedBorrowBundle.new` and `__init__` (`src/async_rt/runtime/nested_borrow_bundle.mojo`).
+- **Public signatures carry no `Pointer`, with a few exceptions** at the type-erasure and hook seams: the idle hook's `HookCtxPtr`, `ErasedHook` and `installable_hook_home` (`src/async_rt/runtime/installable_hook.mojo`); `single_consume_drop` and `make_borrowed_erased` (`src/async_rt/runtime/shared_erasure.mojo`); and `NestedBorrowBundle.new` and `__init__` (`src/async_rt/runtime/nested_borrow_bundle.mojo`).
 
 ## Where is the code?
 

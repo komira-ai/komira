@@ -27,7 +27,7 @@
 # in-memory and local-filesystem conformers and any object store, unchanged.
 #
 # Encapsulation: the store is taken by `ref`; every buffer is an owned
-# List[UInt8]; rows are owned List[RowCell]. ZERO UnsafePointer in any
+# List[UInt8]; rows are owned List[RowCell]. ZERO Pointer in any
 # signature; ZERO wildcard origins.
 # =============================================================================
 

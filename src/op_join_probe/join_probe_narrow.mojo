@@ -28,7 +28,8 @@
 
 from std.atomic import Atomic
 from std.ffi import _Global
-from std.memory import alloc, OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from arrow.record_batch import RecordBatch
 from simd_ops.fast_copy import nt_release_fence
@@ -52,7 +53,7 @@ comptime NARROW_HEADROOM: Int = JOIN_PS_MIN_HEADROOM
 
 
 def _init_npn_i64() -> OwnedPointer[Atomic[Int64]]:
-    var raw = alloc[Atomic[Int64]](1)
+    var raw = unsafe_alloc[Atomic[Int64]](1)
     raw.unsafe_write(Atomic[Int64](Int64(0)))
     return OwnedPointer[Atomic[Int64]](unsafe_from_raw_pointer=raw)
 
@@ -249,8 +250,8 @@ struct NarrowMatchSink(Movable):
         # this call. The sources are the caller's scratch spans, `count` long.
         var pd = self.probe32.unsafe_ptr() + base
         var bd = self.build32.unsafe_ptr() + base
-        var ps = probe_src.unsafe_ptr().bitcast[Scalar[DType.int64]]()
-        var bs = build_src.unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var ps = probe_src.unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
+        var bs = build_src.unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
 
         if self.nt:
             # Scalar non-temporal stores; the fence is issued once per record
@@ -273,8 +274,8 @@ struct NarrowMatchSink(Movable):
         var vacc = SIMD[DType.int64, W](0)
         var i = 0
         while i + W <= count:
-            var pv = (ps + i).load[width=W]()
-            var bv = (bs + i).load[width=W]()
+            var pv = (ps + i).unsafe_load[width=W]()
+            var bv = (bs + i).unsafe_load[width=W]()
             vacc |= pv | bv
             (pd + i).store(pv.cast[DType.int32]())
             (bd + i).store(bv.cast[DType.int32]())

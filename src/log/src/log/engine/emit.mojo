@@ -20,7 +20,7 @@
 # ring arena and the record carries the (arg_off, arg_len) handle.
 #
 # Encapsulation: the `*ArgTs: LogArg` variadic passes TYPED values, never
-# pointers (the typed-variadic pattern). No `UnsafePointer` crosses this
+# pointers (the typed-variadic pattern). No `Pointer` crosses this
 # API. The scratch blob is a function-local owned `List[UInt8]`. The record
 # pushed onto the ring is POD.
 # =============================================================================

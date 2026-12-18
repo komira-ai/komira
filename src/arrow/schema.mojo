@@ -625,7 +625,7 @@ struct SchemaBuilder(Movable):
 struct Schema(Movable, Copyable, Deinitable, Writable):
     """An ordered list of Fields that describes the structure of a RecordBatch.
 
-    Backed by List[T] for each field attribute. No UnsafePointer management
+    Backed by List[T] for each field attribute. No Pointer management
     required -- Lists handle allocation and destruction automatically. This
     is safe because Schema is a cold-path structure (created once per query
     plan node, not per row).

@@ -100,7 +100,7 @@
 # the 8M number on every arm alike. §1 stays GREEN under it BY CONSTRUCTION —
 # it guards the half that must NOT move.
 #
-# Encapsulation (pointer rules): NO UnsafePointer crossing any boundary,
+# Encapsulation (pointer rules): NO Pointer crossing any boundary,
 #   no wildcard origins, no unsafe_from_address, no take_pointee in THIS test.
 # =============================================================================
 

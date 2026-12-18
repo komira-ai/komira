@@ -11,7 +11,7 @@
 #     `get[local_input_idx, dt]() -> Scalar[dt]` re-derives the typed cell read
 #     (the SAME `column_as_primitive_*().load[1]()` the current `_read_cell`
 #     does). This is the canonical `BatchView` shape: a `Pointer[_, origin]`
-#     field, re-derive per call — NO UnsafePointer crossing a boundary, NO
+#     field, re-derive per call — NO Pointer crossing a boundary, NO
 #     wildcard origin.
 #
 #   * The ENGINE constructs the view in ONE arity-agnostic loop (no

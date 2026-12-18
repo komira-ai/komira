@@ -58,7 +58,7 @@
 # emulator), and so is any query or fragment: a SAS token is a credential,
 # not part of the URL, and the refusal does not echo it.
 #
-# No UnsafePointer, no wildcard origin.
+# No Pointer, no wildcard origin.
 # =============================================================================
 
 from http_client.scheme_connector import (

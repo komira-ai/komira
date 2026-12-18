@@ -41,16 +41,16 @@ def _zeroed(n: Int) -> List[UInt8]:
 
 
 def _f64_at(mut table: List[UInt8], byte_off: Int) -> Float64:
-    return (table.unsafe_ptr() + byte_off).bitcast[Float64]()[]
+    return (table.unsafe_ptr() + byte_off).unsafe_bitcast[Float64]()[]
 
 
 def _i64_at(mut table: List[UInt8], byte_off: Int) -> Int64:
-    return (table.unsafe_ptr() + byte_off).bitcast[Int64]()[]
+    return (table.unsafe_ptr() + byte_off).unsafe_bitcast[Int64]()[]
 
 
 def _col(mut values: List[Float64]) -> Span[UInt8, origin_of(values)]:
     return Span[UInt8, origin_of(values)](
-        unsafe_ptr=values.unsafe_ptr().bitcast[UInt8](), length=len(values) * 8
+        unsafe_ptr=values.unsafe_ptr().unsafe_bitcast[UInt8](), length=len(values) * 8
     )
 
 
@@ -74,7 +74,7 @@ def test_thunk_writes_sum_and_count() raises:
     # One synthetic entry region: 16 bytes, zero-initialised, with a sentinel
     # 16 bytes after it that the kernel must not touch.
     var table = _zeroed(32)
-    (table.unsafe_ptr() + 16).bitcast[Int64]()[] = Int64(0x5EED)
+    (table.unsafe_ptr() + 16).unsafe_bitcast[Int64]()[] = Int64(0x5EED)
     var offs = _offsets(0, 0, 0)
     var values = _floats(10.0, 20.0, 30.0)
 
@@ -229,9 +229,9 @@ def test_row_thunks_apply_one_value() raises:
     print("test_row_thunks_apply_one_value...")
     # Quartet: sum, count, min, max at +0/+8/+16/+24, started at identity.
     var q = _zeroed(40)
-    (q.unsafe_ptr() + 16).bitcast[Float64]()[] = Float64(1.0e300)
-    (q.unsafe_ptr() + 24).bitcast[Float64]()[] = Float64(-1.0e300)
-    (q.unsafe_ptr() + 32).bitcast[Int64]()[] = Int64(0x5EED)
+    (q.unsafe_ptr() + 16).unsafe_bitcast[Float64]()[] = Float64(1.0e300)
+    (q.unsafe_ptr() + 24).unsafe_bitcast[Float64]()[] = Float64(-1.0e300)
+    (q.unsafe_ptr() + 32).unsafe_bitcast[Int64]()[] = Int64(0x5EED)
     var quartet = resolve_row_thunk(ACC_SUM_COUNT_MIN_MAX_F64)
     quartet.call(Span(q), 0, 5.0)
     quartet.call(Span(q), 0, 2.0)

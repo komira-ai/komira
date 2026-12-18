@@ -17,7 +17,7 @@
 #   footprint (a borrowed context byte-ptr + two FFI-POD code pointers), same
 #   worker-borrows / EngineContext-owns contract, but exposes a pointer-free
 #   public API (`fire` / `drop` / the `install`/`home` factory pair) so the
-#   HIGH consumer never spells `UnsafePointer` or `MutExternalOrigin`. The HIGH
+#   HIGH consumer never spells `Pointer` or `MutExternalOrigin`. The HIGH
 #   producer hands a typed context + typed trampolines to `make_installable_hook`
 #   / `installable_hook_home`; the LOW primitive owns the erasure.
 #
@@ -49,7 +49,7 @@
 #   The worker BORROWS the context via `ctx_raw` — it OWNS no heap for the hook,
 #   so the slot's drop is a no-op (the destroy-recreate owning-field trap needs an OWNED heap
 #   field; `ctx_raw` is a BORROW into the forever-root the HIGH layer owns). The
-#   forever-root context home is a real `alloc[C](1) + init_pointee_move` the
+#   forever-root context home is a real `unsafe_alloc[C](1) + init_pointee_move` the
 #   producer makes via `installable_hook_home`; the worker reconstructs it via
 #   `OwnedPointer(unsafe_from_raw_pointer=)` (a PROPER tracked origin → coherent
 #   heap-field reads — the `_run_task_for[Task]` model); the HIGH `_drop_fn`
@@ -57,7 +57,7 @@
 #   There is exactly ONE owner of the home bytes for teardown — no double-free.
 #
 # ACYCLICITY
-#   This file names ONLY the erased fn-ptr types (over `UnsafePointer[UInt8]` +
+#   This file names ONLY the erased fn-ptr types (over `Pointer[UInt8]` +
 #   `UInt16`) and the POD `ErasedHook`. It NEVER names a HIGH context / store /
 #   index type, so `somepath(async_rt, <HIGH package>)` stays EMPTY.
 #
@@ -66,7 +66,8 @@
 # blessed `_RunFn` / `_DropFn`; `thin` is LOAD-BEARING).
 # =============================================================================
 
-from std.memory import alloc, UnsafePointer
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 
 
 # =============================================================================
@@ -81,7 +82,7 @@ from std.memory import alloc, UnsafePointer
 # wildcard ONLY here). It is the blessed type-erasure handle the worker passes
 # BLIND across the worker import boundary — byte-for-byte the `_TaskEntry.task_raw`
 # carve-out.
-comptime HookCtxPtr = UnsafePointer[UInt8, MutUntrackedOrigin]
+comptime HookCtxPtr = Pointer[UInt8, MutUntrackedOrigin]
 
 
 # =============================================================================
@@ -159,7 +160,7 @@ struct ErasedHook(Movable, Copyable, ImplicitlyCopyable, Deinitable):
     #
     # (c) OWNING vs BORROWED: BORROWED. `ctx_raw` targets a forever-root context
     #     home the HIGH layer owns; the hook frees NOTHING on drop. That home (a
-    #     real `alloc[C](1) + init_pointee_move`) is the ONLY owning home and
+    #     real `unsafe_alloc[C](1) + init_pointee_move`) is the ONLY owning home and
     #     tracks the context's lifetime — so the destroy-recreate owning-field trap cannot
     #     fire.
     #
@@ -173,7 +174,7 @@ struct ErasedHook(Movable, Copyable, ImplicitlyCopyable, Deinitable):
     # literal wildcard text at struct-body indent, and this is the ONE blessed
     # wildcard FIELD of the hook primitives — it MUST stay visible to that
     # gate (allowlisted, count=1), not hidden behind an alias.
-    var ctx_raw: UnsafePointer[UInt8, MutUntrackedOrigin]
+    var ctx_raw: Pointer[UInt8, MutUntrackedOrigin]
 
     # FFI-POD fn-ptr field (carve-out (a) — code pointer, no heap). The
     # HIGH-monomorphized fire trampoline (one bounded drain+build+publish).
@@ -193,7 +194,7 @@ struct ErasedHook(Movable, Copyable, ImplicitlyCopyable, Deinitable):
         SAFETY: `ctx_raw` is the borrowed forever-root context handle; the HIGH
         trampoline reconstructs the concrete context (the proven OwnedPointer-wrap
         coherent read) and reaches its resources via the baked carried handles —
-        no UnsafePointer crosses any consumer boundary beyond this one blessed
+        no Pointer crosses any consumer boundary beyond this one blessed
         handle. The wildcard origin is confined to the FFI-POD fn-ptr alias +
         this `ctx_raw` field (the type-erasure handle)."""
         self.fire_fn(self.ctx_raw, worker_id)
@@ -213,7 +214,7 @@ struct ErasedHook(Movable, Copyable, ImplicitlyCopyable, Deinitable):
 # installable_hook_home — allocate the forever-root context home.
 # =============================================================================
 # The HIGH producer calls this to CONSUME its typed context `C` into a
-# forever-root raw home (the EXACT `_TaskEntry` ownership model: `alloc[C](1) +
+# forever-root raw home (the EXACT `_TaskEntry` ownership model: `unsafe_alloc[C](1) +
 # init_pointee_move`), returning the erased byte-ptr the `ErasedHook` borrows +
 # the HIGH layer later frees via `drop`. PARAMETRIC on the concrete `C` — the
 # HIGH side names it; the worker never does.
@@ -223,7 +224,7 @@ def installable_hook_home[
     C: Movable & Deinitable
 ](var ctx: C) -> HookCtxPtr:
     """Allocate the forever-root context home (the EXACT `_TaskEntry` ownership
-    model): `alloc[C](1) + init_pointee_move(ctx)`, returning the erased byte-ptr
+    model): `unsafe_alloc[C](1) + init_pointee_move(ctx)`, returning the erased byte-ptr
     (as the opaque `HookCtxPtr` — the HIGH caller never spells the wildcard). The
     home lives until the matching `_HookDropFn` frees it (after join).
 
@@ -236,7 +237,7 @@ def installable_hook_home[
     is freed exactly once by the HIGH `drop` trampoline after join. PARAMETRIC `C`
     is named only HIGH-side; the returned byte-ptr is the type-erasure handle.
     """
-    var raw = alloc[C](1)
+    var raw = unsafe_alloc[C](1)
     # SAFETY: fresh allocation we own; move-construct the context into it.
-    UnsafePointer(to=raw[]).unsafe_write(ctx^)
-    return raw.bitcast[UInt8]().unsafe_origin_cast[MutUntrackedOrigin]()
+    Pointer(to=raw[]).unsafe_write(ctx^)
+    return raw.unsafe_bitcast[UInt8]().unsafe_origin_cast[MutUntrackedOrigin]()

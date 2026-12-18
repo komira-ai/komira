@@ -101,7 +101,7 @@
 # service named `404` would otherwise turn every TRANSPORT error about it into
 # an absent-object verdict.
 #
-# Encapsulation: pure value functions over String / Error. ZERO UnsafePointer,
+# Encapsulation: pure value functions over String / Error. ZERO Pointer,
 # ZERO wildcard origins, ZERO unsafe_from_address, ZERO FFI.
 # =============================================================================
 

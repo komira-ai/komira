@@ -392,7 +392,7 @@ comptime _StreamFrame = ErasedHandlerFrame[NoopSink]
 
 # =============================================================================
 # 1. ENCAPSULATION — asserted by the lint gate (not in-test). The lifecycle
-#    code (stream_conn_lifecycle.mojo + this handler) carries ZERO UnsafePointer
+#    code (stream_conn_lifecycle.mojo + this handler) carries ZERO Pointer
 #    in any signature, ZERO wildcard origin, ZERO take_pointee. This test pins
 #    the STRUCTURAL property the lints verify: the resume token is all-POD and
 #    the connection is an OWNED Optional (never a borrowed ref).

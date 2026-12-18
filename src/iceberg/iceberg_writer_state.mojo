@@ -13,7 +13,7 @@
 #     metadata.json, recovered by a targeted scan of the file this package
 #     wrote (never a general JSON parse).
 #
-# Encapsulation: ZERO UnsafePointer in any signature; ZERO wildcard origins.
+# Encapsulation: ZERO Pointer in any signature; ZERO wildcard origins.
 # =============================================================================
 
 from uuid.uuid import generate_uuidv7

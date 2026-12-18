@@ -38,7 +38,7 @@
 #                                                    lane (W `ldr` on NEON, W
 #                                                    scalar loads on AVX2).
 #
-# Why the fallback is scalar, not the stdlib `UnsafePointer.gather()`: the
+# Why the fallback is scalar, not the stdlib `Pointer.gather()`: the
 # stdlib lowers it to `llvm.masked.gather` and passes the alignment as a
 # runtime `Int32` through `llvm_intrinsic`; LLVM needs that operand to be a
 # constant, and only the optimizer folds it. At -O0 (coverage builds) the
@@ -55,9 +55,9 @@
 # compiles them. They pass the `scale` immarg the same way (a runtime
 # `Int32`), so they would likely hit the same -O0 refusal; unverified.
 #
-# Encapsulation (`UnsafePointer` must NEVER cross a module boundary): public
+# Encapsulation (`Pointer` must NEVER cross a module boundary): public
 # API accepts a SAFE `Span[T, origin]` view instead of a raw
-# `UnsafePointer[T, _]`. The Span is the canonical view type (used
+# `Pointer[T, _]`. The Span is the canonical view type (used
 # throughout `arrow/mmap_aligned_buffer.mojo`); callers convert from
 # `List[T]` via `Span(my_list)` or from `MmapAlignedBuffer[T]` via
 # `buf.get_typed_span[T, o]()`. The raw pointer is extracted via
@@ -79,7 +79,7 @@
 #         to `SIMD[Int64, 8]` (one `vpmovzxdq` on AVX-512, cheap).
 #       - 16-lane dpi: indices are `<16 x i32>` — cast `SIMD[UInt32, 16]`
 #         to `SIMD[Int32, 16]` (bit-preserving, free).
-#       - Base pointer: `i8*` — bitcast typed pointer via `.bitcast[UInt8]()`.
+#       - Base pointer: `i8*` — bitcast typed pointer via `.unsafe_bitcast[UInt8]()`.
 #       - Mask: `<W x i1>` SIMD-bool vector — caller passes `SIMD[Bool, W](True)`
 #         for unconditional gather; future masked-gather call sites pass a
 #         non-trivial mask. Passthrough lanes (where mask is False) take
@@ -92,7 +92,7 @@
 #   * `Origin[mut=False]` is the parametric immutable-origin form.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.info import CompilationTarget, simd_width_of
 from std.sys.intrinsics import llvm_intrinsic
 
@@ -156,7 +156,7 @@ def _scalar_gather[
 @always_inline
 def _avx512_gather_dpi_x16[origin: Origin[mut=False]](
     src: SIMD[DType.uint32, 16],
-    base_ptr: UnsafePointer[UInt32, origin],
+    base_ptr: Pointer[UInt32, origin],
     indices: SIMD[DType.int32, 16],
     mask: SIMD[DType.bool, 16],
 ) -> SIMD[DType.uint32, 16]:
@@ -171,7 +171,7 @@ def _avx512_gather_dpi_x16[origin: Origin[mut=False]](
         SIMD[DType.uint32, 16],
     ](
         src,
-        base_ptr.bitcast[UInt8](),
+        base_ptr.unsafe_bitcast[UInt8](),
         indices,
         mask,
         Int32(4),
@@ -181,7 +181,7 @@ def _avx512_gather_dpi_x16[origin: Origin[mut=False]](
 @always_inline
 def _avx512_gather_qpq_x8[origin: Origin[mut=False]](
     src: SIMD[DType.int64, 8],
-    base_ptr: UnsafePointer[Int64, origin],
+    base_ptr: Pointer[Int64, origin],
     indices: SIMD[DType.int64, 8],
     mask: SIMD[DType.bool, 8],
 ) -> SIMD[DType.int64, 8]:
@@ -196,7 +196,7 @@ def _avx512_gather_qpq_x8[origin: Origin[mut=False]](
         SIMD[DType.int64, 8],
     ](
         src,
-        base_ptr.bitcast[UInt8](),
+        base_ptr.unsafe_bitcast[UInt8](),
         indices,
         mask,
         Int32(8),
@@ -206,7 +206,7 @@ def _avx512_gather_qpq_x8[origin: Origin[mut=False]](
 @always_inline
 def _avx512_gather_qpq_x8_u64[origin: Origin[mut=False]](
     src: SIMD[DType.uint64, 8],
-    base_ptr: UnsafePointer[UInt64, origin],
+    base_ptr: Pointer[UInt64, origin],
     indices: SIMD[DType.int64, 8],
     mask: SIMD[DType.bool, 8],
 ) -> SIMD[DType.uint64, 8]:
@@ -224,7 +224,7 @@ def _avx512_gather_qpq_x8_u64[origin: Origin[mut=False]](
         SIMD[DType.uint64, 8],
     ](
         src,
-        base_ptr.bitcast[UInt8](),
+        base_ptr.unsafe_bitcast[UInt8](),
         indices,
         mask,
         Int32(8),
@@ -234,7 +234,7 @@ def _avx512_gather_qpq_x8_u64[origin: Origin[mut=False]](
 @always_inline
 def _avx512_gather_qpd_x8[origin: Origin[mut=False]](
     src: SIMD[DType.float64, 8],
-    base_ptr: UnsafePointer[Float64, origin],
+    base_ptr: Pointer[Float64, origin],
     indices: SIMD[DType.int64, 8],
     mask: SIMD[DType.bool, 8],
 ) -> SIMD[DType.float64, 8]:
@@ -247,7 +247,7 @@ def _avx512_gather_qpd_x8[origin: Origin[mut=False]](
         SIMD[DType.float64, 8],
     ](
         src,
-        base_ptr.bitcast[UInt8](),
+        base_ptr.unsafe_bitcast[UInt8](),
         indices,
         mask,
         Int32(8),
@@ -272,7 +272,7 @@ def _avx512_gather_qpd_x8[origin: Origin[mut=False]](
 # to `_scalar_gather`, which is correct for any W.
 #
 # Encapsulation: public API is `Span[T, origin]` (safe view) — NO
-# `UnsafePointer` crosses the module boundary.
+# `Pointer` crosses the module boundary.
 # =============================================================================
 
 

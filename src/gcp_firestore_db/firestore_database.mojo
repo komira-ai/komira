@@ -104,7 +104,7 @@
 #
 # ENCAPSULATION. The surface is the `Database` trait's String /
 # List[DbValue] / structured value types in, DbRow / DbRows / typed scalar out —
-# ZERO UnsafePointer crosses any boundary; no wildcard origin; no
+# ZERO Pointer crosses any boundary; no wildcard origin; no
 # unsafe_from_address. The interior is a moved-in `FirestoreClient[T]` (single
 # owner) + owned String collection config. No byte-slab, no wildcard, no
 # heap-owning-inner-in-a-slab field. `def`-based, Mojo 1.0.0b2.

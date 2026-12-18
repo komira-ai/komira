@@ -28,7 +28,7 @@
 # via `Slab.get_mut_interior(0)` — the blessed interior-mutability primitive
 # (Mojo's `UnsafeCell` / C++ `mutable` analog), exactly mirroring the S3
 # conformer. The wildcard origin is laundered INSIDE the Slab primitive; it
-# never escapes a method signature, and no UnsafePointer appears in any public
+# never escapes a method signature, and no Pointer appears in any public
 # signature.
 #
 # THREADING: this store is SINGLE-THREADED. It models conditional-write
@@ -41,7 +41,7 @@
 # pulling a mutex primitive into objectstore.
 #
 # Encapsulation discipline:
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcard origins / `unsafe_from_address`.
 #   * Storage is a plain `List[_Entry]` (key/bytes/etag as owned String /
 #     List[UInt8]) inside `_InnerState`, held in a length-1 `Slab` — NOT a

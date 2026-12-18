@@ -24,7 +24,7 @@
 # ENCAPSULATION (maintainer rule): every type here is a safe type. The opaque
 # `Position` is serialized to/from a `ByteBuffer` (a safe Movable byte
 # container that owns its `List[UInt8]`), NEVER a raw pointer. No
-# `UnsafePointer` crosses any boundary in this contract surface.
+# `Pointer` crosses any boundary in this contract surface.
 # =============================================================================
 
 from byte_buffer.byte_buffer import ByteBuffer
@@ -342,7 +342,7 @@ trait StreamingMorselSource(Movable, Deinitable):
     is not a streaming source. The Position bytes (`CheckpointSerializable`)
     are what land in that CAS manifest.
 
-    ENCAPSULATION: no `UnsafePointer` in any signature; `Position`
+    ENCAPSULATION: no `Pointer` in any signature; `Position`
     round-trips via `ByteBuffer` / `ByteView`, never raw pointers.
     """
 

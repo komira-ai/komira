@@ -24,7 +24,7 @@
 # proto_codec's Proto3JsonWire backend. The codec is purely about wire
 # framing + the Connect-JSON error envelope shape.
 #
-# Encapsulation: NO UnsafePointer in any public sig; ZERO wildcard origins.
+# Encapsulation: NO Pointer in any public sig; ZERO wildcard origins.
 # =============================================================================
 
 from .envelope import (

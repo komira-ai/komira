@@ -76,8 +76,8 @@ GRAPH_JSON = r'''{
       "root": "src/uuid/src/uuid",
       "srcs": [
         {"path": "src/uuid/src/uuid/__init__.mojo", "sha256": "10b0c178ed6fdbad397c07bfcf5042111d0a521c78b4e77f6499e32074ddf32f"},
-        {"path": "src/uuid/src/uuid/entropy.mojo", "sha256": "659efee85059b9666e5421db5d12d3e44c4d158933838b5f02d19ff247234ec3"},
-        {"path": "src/uuid/src/uuid/uuid.mojo", "sha256": "f99de8c60b4a5db33c5de5343a5b0847b0d63d7422e06c440351f9c054d24283"}
+        {"path": "src/uuid/src/uuid/entropy.mojo", "sha256": "99bbd46377bdb4c927995a80e0910799e065593cf5257666c06d9593d0c7a4a2"},
+        {"path": "src/uuid/src/uuid/uuid.mojo", "sha256": "c43d6bf3758b8227e9d4cece731c75cfa2bb1899637abc1b35a2deb5ad04baf7"}
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/awslc@0.1.0#mojo1.1.0/lib", "komira-ai/clock@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -185,8 +185,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/uuid/src/uuid",
       "srcs": [
         {"path": "src/uuid/src/uuid/__init__.mojo", "sha256": "10b0c178ed6fdbad397c07bfcf5042111d0a521c78b4e77f6499e32074ddf32f"},
-        {"path": "src/uuid/src/uuid/entropy.mojo", "sha256": "659efee85059b9666e5421db5d12d3e44c4d158933838b5f02d19ff247234ec3"},
-        {"path": "src/uuid/src/uuid/uuid.mojo", "sha256": "f99de8c60b4a5db33c5de5343a5b0847b0d63d7422e06c440351f9c054d24283"}
+        {"path": "src/uuid/src/uuid/entropy.mojo", "sha256": "99bbd46377bdb4c927995a80e0910799e065593cf5257666c06d9593d0c7a4a2"},
+        {"path": "src/uuid/src/uuid/uuid.mojo", "sha256": "c43d6bf3758b8227e9d4cece731c75cfa2bb1899637abc1b35a2deb5ad04baf7"}
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/awslc@0.1.0#mojo1.1.0/lib", "komira-ai/clock@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -291,8 +291,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/uuid/src/uuid",
       "srcs": [
         {"path": "src/uuid/src/uuid/__init__.mojo", "sha256": "10b0c178ed6fdbad397c07bfcf5042111d0a521c78b4e77f6499e32074ddf32f"},
-        {"path": "src/uuid/src/uuid/entropy.mojo", "sha256": "659efee85059b9666e5421db5d12d3e44c4d158933838b5f02d19ff247234ec3"},
-        {"path": "src/uuid/src/uuid/uuid.mojo", "sha256": "f99de8c60b4a5db33c5de5343a5b0847b0d63d7422e06c440351f9c054d24283"}
+        {"path": "src/uuid/src/uuid/entropy.mojo", "sha256": "99bbd46377bdb4c927995a80e0910799e065593cf5257666c06d9593d0c7a4a2"},
+        {"path": "src/uuid/src/uuid/uuid.mojo", "sha256": "c43d6bf3758b8227e9d4cece731c75cfa2bb1899637abc1b35a2deb5ad04baf7"}
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/awslc@0.1.0#mojo1.1.0/lib", "komira-ai/clock@0.1.0#mojo1.1.0/lib"],
       "natives": [

@@ -36,14 +36,14 @@ GRAPH_JSON = r'''{
       "root": "src/async_api/src/async_api",
       "srcs": [
         {"path": "src/async_api/src/async_api/__init__.mojo", "sha256": "2f43fe3fb0385d74d828e8987f20492d36ef48f625fc6f1ce30eee0ea3cc63b7"},
-        {"path": "src/async_api/src/async_api/fork_join_shared.mojo", "sha256": "493da66782ef99214767b96ed69c3d0b869bd0b7ebf014188c783834d3b337a5"},
+        {"path": "src/async_api/src/async_api/fork_join_shared.mojo", "sha256": "9e4564a4af1a659d7ca7ad47a1d058030b79dfc2c3f3d1ee938bac83bb518a7e"},
         {"path": "src/async_api/src/async_api/parallel_dispatch.mojo", "sha256": "8a2e6b98a4ffcc42e249ea4f71f793433a31b0aea87d75adc8cfa3c18010d0e4"},
         {"path": "src/async_api/src/async_api/scale_signal.mojo", "sha256": "cadf0da63db208725973b7dd578bc3324867048d75ce173e27d8c262c8430ad2"},
         {"path": "src/async_api/src/async_api/sched_sites.mojo", "sha256": "8617379cf62835a914d415220d377d23e993b84e4b4d835c435e2ffc516db275"},
         {"path": "src/async_api/src/async_api/shared_chunk_work.mojo", "sha256": "1c42e0836e6d58c46919ef65e6277a2b301ee3b23733e0ec0fe82f7c9cd184ce"},
-        {"path": "src/async_api/src/async_api/spawn_drop.mojo", "sha256": "5b8764268158f1d801a89344f9281eb09fbfa28bf9b8352571594bfcd62fbc77"},
-        {"path": "src/async_api/src/async_api/token.mojo", "sha256": "88d021831b8d0aee98717c703d211b064d791b13c3f278c589f7acb89871054f"},
-        {"path": "src/async_api/src/async_api/worker_pool_traits.mojo", "sha256": "6fac52e5a0c9ff5f43380a8c9d37fffd71d049273c7f5e25ab50676fc43463ac"}
+        {"path": "src/async_api/src/async_api/spawn_drop.mojo", "sha256": "309ff30ac27a6ebccc7bbb4837078ea22ce6ee3324dc44b27e108d7d1d764b84"},
+        {"path": "src/async_api/src/async_api/token.mojo", "sha256": "bb96dde63b16d185149f9f8f53061a4df927bad4e4726489cb4bdc53c041a2dd"},
+        {"path": "src/async_api/src/async_api/worker_pool_traits.mojo", "sha256": "11eac3989f5107b60171a1583eeb466105c8d3b5e7fa1a132e8ce075b51cd3ff"}
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -75,7 +75,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/async_api/tests/test_spawn_drop.mojo", "sha256": "07fe2e124b7c7db6f77bf1e8ac54f932a3ce17bba20c2360dd0e151a5d2e8aa2"}
+        {"path": "src/async_api/tests/test_spawn_drop.mojo", "sha256": "7263203692383ec4b3fb11dd0cd0ff6bbcefef466955a6f723989186ac3118aa"}
       ],
       "deps": ["komira-ai/async_api@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -141,14 +141,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/async_api/src/async_api",
       "srcs": [
         {"path": "src/async_api/src/async_api/__init__.mojo", "sha256": "2f43fe3fb0385d74d828e8987f20492d36ef48f625fc6f1ce30eee0ea3cc63b7"},
-        {"path": "src/async_api/src/async_api/fork_join_shared.mojo", "sha256": "493da66782ef99214767b96ed69c3d0b869bd0b7ebf014188c783834d3b337a5"},
+        {"path": "src/async_api/src/async_api/fork_join_shared.mojo", "sha256": "9e4564a4af1a659d7ca7ad47a1d058030b79dfc2c3f3d1ee938bac83bb518a7e"},
         {"path": "src/async_api/src/async_api/parallel_dispatch.mojo", "sha256": "8a2e6b98a4ffcc42e249ea4f71f793433a31b0aea87d75adc8cfa3c18010d0e4"},
         {"path": "src/async_api/src/async_api/scale_signal.mojo", "sha256": "cadf0da63db208725973b7dd578bc3324867048d75ce173e27d8c262c8430ad2"},
         {"path": "src/async_api/src/async_api/sched_sites.mojo", "sha256": "8617379cf62835a914d415220d377d23e993b84e4b4d835c435e2ffc516db275"},
         {"path": "src/async_api/src/async_api/shared_chunk_work.mojo", "sha256": "1c42e0836e6d58c46919ef65e6277a2b301ee3b23733e0ec0fe82f7c9cd184ce"},
-        {"path": "src/async_api/src/async_api/spawn_drop.mojo", "sha256": "5b8764268158f1d801a89344f9281eb09fbfa28bf9b8352571594bfcd62fbc77"},
-        {"path": "src/async_api/src/async_api/token.mojo", "sha256": "88d021831b8d0aee98717c703d211b064d791b13c3f278c589f7acb89871054f"},
-        {"path": "src/async_api/src/async_api/worker_pool_traits.mojo", "sha256": "6fac52e5a0c9ff5f43380a8c9d37fffd71d049273c7f5e25ab50676fc43463ac"}
+        {"path": "src/async_api/src/async_api/spawn_drop.mojo", "sha256": "309ff30ac27a6ebccc7bbb4837078ea22ce6ee3324dc44b27e108d7d1d764b84"},
+        {"path": "src/async_api/src/async_api/token.mojo", "sha256": "bb96dde63b16d185149f9f8f53061a4df927bad4e4726489cb4bdc53c041a2dd"},
+        {"path": "src/async_api/src/async_api/worker_pool_traits.mojo", "sha256": "11eac3989f5107b60171a1583eeb466105c8d3b5e7fa1a132e8ce075b51cd3ff"}
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -180,7 +180,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/async_api/tests/test_spawn_drop.mojo", "sha256": "07fe2e124b7c7db6f77bf1e8ac54f932a3ce17bba20c2360dd0e151a5d2e8aa2"}
+        {"path": "src/async_api/tests/test_spawn_drop.mojo", "sha256": "7263203692383ec4b3fb11dd0cd0ff6bbcefef466955a6f723989186ac3118aa"}
       ],
       "deps": ["komira-ai/async_api@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -243,14 +243,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/async_api/src/async_api",
       "srcs": [
         {"path": "src/async_api/src/async_api/__init__.mojo", "sha256": "2f43fe3fb0385d74d828e8987f20492d36ef48f625fc6f1ce30eee0ea3cc63b7"},
-        {"path": "src/async_api/src/async_api/fork_join_shared.mojo", "sha256": "493da66782ef99214767b96ed69c3d0b869bd0b7ebf014188c783834d3b337a5"},
+        {"path": "src/async_api/src/async_api/fork_join_shared.mojo", "sha256": "9e4564a4af1a659d7ca7ad47a1d058030b79dfc2c3f3d1ee938bac83bb518a7e"},
         {"path": "src/async_api/src/async_api/parallel_dispatch.mojo", "sha256": "8a2e6b98a4ffcc42e249ea4f71f793433a31b0aea87d75adc8cfa3c18010d0e4"},
         {"path": "src/async_api/src/async_api/scale_signal.mojo", "sha256": "cadf0da63db208725973b7dd578bc3324867048d75ce173e27d8c262c8430ad2"},
         {"path": "src/async_api/src/async_api/sched_sites.mojo", "sha256": "8617379cf62835a914d415220d377d23e993b84e4b4d835c435e2ffc516db275"},
         {"path": "src/async_api/src/async_api/shared_chunk_work.mojo", "sha256": "1c42e0836e6d58c46919ef65e6277a2b301ee3b23733e0ec0fe82f7c9cd184ce"},
-        {"path": "src/async_api/src/async_api/spawn_drop.mojo", "sha256": "5b8764268158f1d801a89344f9281eb09fbfa28bf9b8352571594bfcd62fbc77"},
-        {"path": "src/async_api/src/async_api/token.mojo", "sha256": "88d021831b8d0aee98717c703d211b064d791b13c3f278c589f7acb89871054f"},
-        {"path": "src/async_api/src/async_api/worker_pool_traits.mojo", "sha256": "6fac52e5a0c9ff5f43380a8c9d37fffd71d049273c7f5e25ab50676fc43463ac"}
+        {"path": "src/async_api/src/async_api/spawn_drop.mojo", "sha256": "309ff30ac27a6ebccc7bbb4837078ea22ce6ee3324dc44b27e108d7d1d764b84"},
+        {"path": "src/async_api/src/async_api/token.mojo", "sha256": "bb96dde63b16d185149f9f8f53061a4df927bad4e4726489cb4bdc53c041a2dd"},
+        {"path": "src/async_api/src/async_api/worker_pool_traits.mojo", "sha256": "11eac3989f5107b60171a1583eeb466105c8d3b5e7fa1a132e8ce075b51cd3ff"}
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -282,7 +282,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/async_api/tests/test_spawn_drop.mojo", "sha256": "07fe2e124b7c7db6f77bf1e8ac54f932a3ce17bba20c2360dd0e151a5d2e8aa2"}
+        {"path": "src/async_api/tests/test_spawn_drop.mojo", "sha256": "7263203692383ec4b3fb11dd0cd0ff6bbcefef466955a6f723989186ac3118aa"}
       ],
       "deps": ["komira-ai/async_api@0.1.0#mojo1.1.0/lib"],
       "natives": [

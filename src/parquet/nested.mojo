@@ -10,7 +10,7 @@
 # nothing is written outside the offsets and validity buffers.
 # =============================================================================
 
-from std.memory import alloc, unsafe_memcpy, unsafe_memset
+from std.memory import unsafe_memcpy, unsafe_memset
 from std.sys import size_of
 
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer

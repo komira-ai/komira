@@ -16,7 +16,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
@@ -67,7 +67,7 @@ def _create_blocking_client_socket() raises -> Int32:
 
 def _connect_blocking(fd: Int32, port: UInt16) raises:
     var addr = _build_sockaddr_in_loopback(port)
-    var addr_ptr = UnsafePointer(to=addr).bitcast[UInt8]()
+    var addr_ptr = Pointer(to=addr).unsafe_bitcast[UInt8]()
     var rc = external_call["connect", Int32](
         fd, addr_ptr, UInt32(16),
     )

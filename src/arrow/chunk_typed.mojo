@@ -29,7 +29,7 @@
 #   UInt32 buffer at STANDARD_VECTOR_SIZE=2048.
 #
 # Encapsulation:
-# - Public API: `n_rows`, `row_index`, `view`. NO `UnsafePointer` in any
+# - Public API: `n_rows`, `row_index`, `view`. NO `Pointer` in any
 #   public signature. NO wildcard origins.
 # - `sel: Optional[RowSelectionVector]` — when `Has_Sel=False` the field
 #   is unused at runtime; the comptime branch in `n_rows` / `row_index`

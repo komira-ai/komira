@@ -44,7 +44,8 @@
 #   aborts in tcmalloc.
 # =============================================================================
 
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 from atomic_alias import AtomicI64
 from std.testing import assert_equal
@@ -75,7 +76,7 @@ struct _CounterState(KeepAlive, Movable, Deinitable):
     var counter: OwnedPointer[AtomicI64]
 
     def __init__(out self):
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         raw[] = AtomicI64(Int64(0))
         self.counter = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=raw,
@@ -94,7 +95,7 @@ struct _CountSegment(Segment, Deinitable):
     def execute[S: KeepAlive](
         mut self, mut state: S, worker_id: Int32, task_id: Int64
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[_CounterState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_CounterState]()
         _ = sp[].counter[].fetch_add(Int64(1))
         _ = worker_id
         _ = task_id

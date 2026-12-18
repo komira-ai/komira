@@ -22,7 +22,7 @@
 # Scope:
 #   * `_xxh3_64_dispatch(base, len, seed)` — internal entry consumed by
 #     `row_block.mojo:_hash_row_bytes`. Takes a concrete-origin
-#     `UnsafePointer[UInt8, o]`; pointer arithmetic stays inside this
+#     `Pointer[UInt8, o]`; pointer arithmetic stays inside this
 #     module and the immediate sibling `row_block.mojo` (both private
 #     `_`-prefixed names; raw pointers never cross a PUBLIC API).
 #   * `xxh3_64_scalar_bytes(bytes: List[UInt8])` — public test/microbench
@@ -55,18 +55,18 @@
 #     | `_xxh3_k_secret`           | `XXH3_kSecret`               |
 #
 # Encapsulation invariants:
-#   * Zero `UnsafePointer` in any PUBLIC function signature. The single
+#   * Zero `Pointer` in any PUBLIC function signature. The single
 #     public entry `xxh3_64_scalar_bytes` accepts `List[UInt8]` (safe);
 #     pointer arithmetic is confined to private (`_`-prefixed) helpers
 #     including `_xxh3_64_dispatch`, which is consumed only by sibling
 #     intra-package callers (`row_block.mojo:_hash_row_bytes` — itself
 #     a `_`-prefixed private name).
-#   * Zero wildcard origin. All UnsafePointers carry concrete origin `o`
+#   * Zero wildcard origin. All Pointers carry concrete origin `o`
 #     propagated either from `_row_base_ptr_ro` (RowBlock path) or from
 #     `List.unsafe_ptr()` (test path); both yield concrete origins.
 #   * Zero `unsafe_from_address=Int(...)`.
 #   * Zero ArcPointer.
-#   * Every `UnsafePointer` carries a `# SAFETY:` comment.
+#   * Every `Pointer` carries a `# SAFETY:` comment.
 #
 # -----------------------------------------------------------------------------
 # Upstream attribution:
@@ -308,7 +308,7 @@ def _swap32(x: UInt32) -> UInt32:
 @always_inline
 def _read_le32[
     _mut: Bool, o: Origin[mut=_mut], //,
-](base: UnsafePointer[UInt8, o], off: Int) -> UInt32:
+](base: Pointer[UInt8, o], off: Int) -> UInt32:
     """Little-endian 32-bit load from `base + off`.
 
     Production targets (Linux x86_64 + macOS arm64) are both LE, so
@@ -327,7 +327,7 @@ def _read_le32[
 @always_inline
 def _read_le64[
     _mut: Bool, o: Origin[mut=_mut], //,
-](base: UnsafePointer[UInt8, o], off: Int) -> UInt64:
+](base: Pointer[UInt8, o], off: Int) -> UInt64:
     """Little-endian 64-bit load from `base + off`."""
     # SAFETY: caller bounds `off + 8 <= len`. Origin tracking matches `_read_le32`.
     var lo = UInt64(Int(_read_le32(base, off)))
@@ -506,7 +506,7 @@ def _xxh3_len_0(seed: UInt64) -> UInt64:
 @always_inline
 def _xxh3_len_1to3[
     _mut: Bool, o: Origin[mut=_mut], //,
-](base: UnsafePointer[UInt8, o], off: Int, len_: Int, seed: UInt64) -> UInt64:
+](base: Pointer[UInt8, o], off: Int, len_: Int, seed: UInt64) -> UInt64:
     """xxh3-64 for inputs of 1..3 bytes (xxhash.h:4674-4693)."""
     # SAFETY: caller bounds `off + len_ <= row_stride` and `1 <= len_ <= 3`.
     var c1 = UInt32(Int(base[off + 0]))
@@ -528,7 +528,7 @@ def _xxh3_len_1to3[
 @always_inline
 def _xxh3_len_4to8[
     _mut: Bool, o: Origin[mut=_mut], //,
-](base: UnsafePointer[UInt8, o], off: Int, len_: Int, seed: UInt64) -> UInt64:
+](base: Pointer[UInt8, o], off: Int, len_: Int, seed: UInt64) -> UInt64:
     """xxh3-64 for inputs of 4..8 bytes (xxhash.h:4695-4709)."""
     # SAFETY: caller bounds `off + len_ <= row_stride` and `4 <= len_ <= 8`.
     var seed_mixed: UInt64 = seed ^ (
@@ -549,7 +549,7 @@ def _xxh3_len_4to8[
 @always_inline
 def _xxh3_len_9to16[
     _mut: Bool, o: Origin[mut=_mut], //,
-](base: UnsafePointer[UInt8, o], off: Int, len_: Int, seed: UInt64) -> UInt64:
+](base: Pointer[UInt8, o], off: Int, len_: Int, seed: UInt64) -> UInt64:
     """xxh3-64 for inputs of 9..16 bytes (xxhash.h:4711-4726)."""
     # SAFETY: caller bounds `off + len_ <= row_stride` and `9 <= len_ <= 16`.
     var bitflip1: UInt64 = (
@@ -571,7 +571,7 @@ def _xxh3_len_9to16[
 def _xxh3_mix16b[
     _mut: Bool, o: Origin[mut=_mut], //,
 ](
-    base: UnsafePointer[UInt8, o],
+    base: Pointer[UInt8, o],
     input_off: Int,
     secret_off: Int,
     seed: UInt64,
@@ -588,7 +588,7 @@ def _xxh3_mix16b[
 
 def _xxh3_len_17to128[
     _mut: Bool, o: Origin[mut=_mut], //,
-](base: UnsafePointer[UInt8, o], off: Int, len_: Int, seed: UInt64) -> UInt64:
+](base: Pointer[UInt8, o], off: Int, len_: Int, seed: UInt64) -> UInt64:
     """xxh3-64 for inputs of 17..128 bytes (xxhash.h:4798-4832)."""
     # SAFETY: caller bounds `off + len_ <= row_stride` and `17 <= len_ <= 128`.
     var acc: UInt64 = UInt64(len_) * _XXH_PRIME64_1
@@ -608,7 +608,7 @@ def _xxh3_len_17to128[
 
 def _xxh3_len_129to240[
     _mut: Bool, o: Origin[mut=_mut], //,
-](base: UnsafePointer[UInt8, o], off: Int, len_: Int, seed: UInt64) -> UInt64:
+](base: Pointer[UInt8, o], off: Int, len_: Int, seed: UInt64) -> UInt64:
     """xxh3-64 for inputs of 129..240 bytes (xxhash.h:4834-4891).
 
     XXH3_MIDSIZE_STARTOFFSET = 3, XXH3_MIDSIZE_LASTOFFSET = 17,
@@ -660,14 +660,14 @@ def _xxh3_len_129to240[
 # pointer never crosses a PUBLIC API boundary — it's a private intra-package
 # pass between two `_`-prefixed identifiers.
 #
-# The signature accepts `UnsafePointer[UInt8, o]` with concrete origin `o`
+# The signature accepts `Pointer[UInt8, o]` with concrete origin `o`
 # inferred from the caller's RowBlock borrow. No wildcard origin; the
 # pointer lifetime is tracked back to the RowBlock's `_fixed_storage`.
 
 @always_inline
 def _xxh3_64_dispatch[
     _mut: Bool, o: Origin[mut=_mut], //,
-](base: UnsafePointer[UInt8, o], len_: Int, seed: UInt64) -> UInt64:
+](base: Pointer[UInt8, o], len_: Int, seed: UInt64) -> UInt64:
     """xxh3-64 scalar reference dispatcher over `len_` bytes from `base`.
 
     SAFETY: caller bounds `base[0..len_]` is valid for the borrow.
@@ -702,7 +702,7 @@ def xxh3_64_scalar_bytes(
 ) raises -> UInt64:
     """Public test-friendly entry: xxh3-64 over a byte list.
 
-    Public signature takes `List[UInt8]` (safe type — no `UnsafePointer`
+    Public signature takes `List[UInt8]` (safe type — no `Pointer`
     crosses the boundary). Internal pointer derivation via
     `bytes.unsafe_ptr()` yields a concrete-origin pointer tied to the
     borrow of `bytes`; the per-bucket helpers consume it without
@@ -752,7 +752,7 @@ def xxh3_64_scalar_span(
     format hot loop does (`row_block.mojo:_hash_row_bytes` over the row
     base pointer).
 
-    Public signature takes `Span[UInt8, _]` (safe type — no `UnsafePointer`
+    Public signature takes `Span[UInt8, _]` (safe type — no `Pointer`
     crosses the boundary). Internal pointer derivation via
     `bytes.unsafe_ptr()` yields a concrete-origin pointer tied to the
     borrow of `bytes`; the per-bucket helpers consume it without widening

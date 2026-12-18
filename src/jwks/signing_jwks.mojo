@@ -33,7 +33,7 @@
 # `SecretValue` is moved in, it is zeroized when this function returns.
 #
 # ENCAPSULATION: a move-only zeroizing `SecretValue` in, a `String` out. ZERO
-# UnsafePointer crosses the boundary; no wildcard origin.
+# Pointer crosses the boundary; no wildcard origin.
 # =============================================================================
 
 from crypto import ed25519_pubkey_from_seed

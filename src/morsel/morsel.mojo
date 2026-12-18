@@ -29,7 +29,7 @@
 #
 # Remediation: replace each wildcard with one of
 #   * a typed `ref [origin] T` return / parameter,
-#   * a private `UnsafePointer[T, concrete_origin]` field + `# SAFETY:`
+#   * a private `Pointer[T, concrete_origin]` field + `# SAFETY:`
 #     comment (inside a single struct only),
 #   * a byte-view (`ByteView` / `ByteViewMut`) + typed scalar reads/writes.
 #
@@ -39,7 +39,7 @@
 # monotonic-shrinking; do NOT add new wildcard sites to this file.
 # =============================================================================
 
-from std.memory import alloc, unsafe_memcpy, OwnedPointer
+from std.memory import unsafe_memcpy, OwnedPointer
 from std.sys import size_of
 from std.time import perf_counter_ns
 
@@ -313,7 +313,7 @@ struct Morsel(Movable):
         of a struct; assigning INTO a field is fine — same idiom as
         `attach_bypass_ref`'s `self.raw_chunks = ref_handle^` and
         `MorselArray.set_morsel`). It deliberately does NOT reimplement the
-        old `UnsafePointer(to=self.batch).destroy_pointee()/init_pointee_move()`
+        old `Pointer(to=self.batch).destroy_pointee()/init_pointee_move()`
         dance (MapOp had that inline) — the whole point is a safe body with no
         raw pointer arithmetic.
 
@@ -384,7 +384,7 @@ struct Morsel(Movable):
 
     def _column_ref[
         _mut: Bool, o: Origin[mut=_mut], //,
-    ](ref [o] self, index: Int) raises -> UnsafePointer[Column[HeapRegion], o]:
+    ](ref [o] self, index: Int) raises -> Pointer[Column[HeapRegion], o]:
         """Return a pointer to the Column[HeapRegion] at the given index
         with ORIGIN TIED to this Morsel.
 
@@ -551,7 +551,7 @@ struct MorselView(Copyable, Movable):
     itself owns no borrow.
 
     Item 5 Tier 1a closure: the prior `_columns:
-    UnsafePointer[Column, MutExternalOrigin]` field was the last
+    Pointer[Column, MutExternalOrigin]` field was the last
     wildcard-origin field in `morsel/`. It was unused in
     production (the `_col_data_ptr_f64` / `borrow_col_f64` accessors had
     zero callers — every consumer pre-extracts typed column pointers

@@ -55,7 +55,7 @@
 # normalised to LF (§2.11), and in an attribute value each literal TAB, CR or
 # LF becomes a space (§3.3.3). A character written as a reference is kept.
 #
-# Encapsulation: no `UnsafePointer` in any signature. The buffer is
+# Encapsulation: no `Pointer` in any signature. The buffer is
 # an owned `List[UInt8]`; ranges are plain `Int`s.
 # =============================================================================
 

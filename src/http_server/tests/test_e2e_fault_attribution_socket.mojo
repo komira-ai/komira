@@ -161,7 +161,7 @@ def _client_socket() raises -> Int32:
 
 def _connect(fd: Int32, port: UInt16) raises:
     var addr = _build_sockaddr_in_loopback(port)
-    var addr_ptr = UnsafePointer(to=addr).bitcast[UInt8]()
+    var addr_ptr = Pointer(to=addr).unsafe_bitcast[UInt8]()
     var rc = external_call["connect", Int32](fd, addr_ptr, UInt32(16))
     if rc < Int32(0):
         _ = external_call["close", Int32](fd)

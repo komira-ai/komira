@@ -19,7 +19,7 @@
 # collides with record bytes (the reader chained-walk + resync rely on the
 # marker being effectively random). We source 16 bytes from the OS CSPRNG via
 # `getrandom(2)` (Linux) / `arc4random_buf` (Darwin), through `external_call`
-# (matching the codec FFI precedent — no UnsafePointer crosses the public API).
+# (matching the codec FFI precedent — no Pointer crosses the public API).
 #
 # Encapsulation: the public API takes/returns owned values + borrowed Spans.
 # The entropy FFI confines its one pointer to a stack Array it owns for
@@ -27,7 +27,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.info import CompilationTarget
 
 from containers.slab import Slab
@@ -309,10 +309,10 @@ struct _CompressBlockWork(ChunkWork):
         # SAFETY: the helper binds In=Slab[List[UInt8]], O=List[UInt8] at the
         # `parallel_fork_join[...]` call site; the bitcasts resolve to those
         # concrete types. Internal to this module; never exposed publicly.
-        var rp = UnsafePointer(to=input).bitcast[Slab[List[UInt8]]]()
+        var rp = Pointer(to=input).unsafe_bitcast[Slab[List[UInt8]]]()
         ref raw = rp[][chunk_id]
         var compressed = compress_block(self.codec_tag, Span(raw))
-        var op = UnsafePointer(to=out_slot).bitcast[Optional[List[UInt8]]]()
+        var op = Pointer(to=out_slot).unsafe_bitcast[Optional[List[UInt8]]]()
         op[] = Optional[List[UInt8]](compressed^)
 
 

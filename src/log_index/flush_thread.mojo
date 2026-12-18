@@ -30,7 +30,7 @@
 #     its metastore drop only after the join, so the thread never touches freed
 #     state.
 #
-# Encapsulation: no UnsafePointer in any signature. The consumer is owned by
+# Encapsulation: no Pointer in any signature. The consumer is owned by
 # value; the handoff and gate are borrowed mutably into the loop. Their methods
 # take `mut self`, so running the loop on one thread while the producer uses the
 # same handoff and gate on another is not expressible in safe code here: the

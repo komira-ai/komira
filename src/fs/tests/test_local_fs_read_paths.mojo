@@ -16,8 +16,8 @@
 # =============================================================================
 
 from std.ffi import external_call
+from std.memory.alloc import unsafe_alloc
 from std.os.path import exists
-from std.memory import alloc
 from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
 
@@ -60,7 +60,7 @@ struct _Pipe(Movable):
     var w: Int32
 
     def __init__(out self) raises:
-        var fds = alloc[Int32](2)
+        var fds = unsafe_alloc[Int32](2)
         fds[0] = Int32(-1)
         fds[1] = Int32(-1)
         var rc = external_call["pipe", Int32](fds)

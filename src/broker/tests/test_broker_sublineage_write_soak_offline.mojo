@@ -35,14 +35,15 @@
 # tuples, stable for a fixed tuple, folds getpid, and rejects an empty
 # instance_id.
 #
-# Encapsulation audit: ZERO UnsafePointer in any public signature; the pthread
+# Encapsulation audit: ZERO Pointer in any public signature; the pthread
 # launch uses the sanctioned FFI-BOUNDARY carve-out (same as
 # test_cas_manifest_concurrent_offline). The shard_id / prefix helpers are pure
 # value transforms; no wildcard-origin field, no byte-slab element.
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.time import perf_counter_ns
 from std.testing import assert_equal, assert_true
 
@@ -68,17 +69,17 @@ from objectstore.shared_in_memory_conditional_store import (
 )
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (replaces the b2-removed null
-    UnsafePointer ctor / the `_unsafe_null=()` b1 idiom).
+    Pointer ctor / the `_unsafe_null=()` b1 idiom).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Origin `o` is concrete; the NULL sentinel is never
     # dereferenced (placeholder / explicit C-NULL arg).
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 
@@ -154,11 +155,11 @@ struct _WriterArg(Movable, Deinitable):
 
 
 def _writer_entry(
-    arg: UnsafePointer[NoneType, MutUntrackedOrigin]
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
+    arg: Pointer[NoneType, MutUntrackedOrigin]
+) -> Pointer[NoneType, MutUntrackedOrigin]:
     # SAFETY: `arg` is the heap `_WriterArg*` from `alloc + init_pointee_move`.
     # Reconstruct the OwnedPointer so it frees at scope exit.
-    var typed = arg.bitcast[_WriterArg]()
+    var typed = arg.unsafe_bitcast[_WriterArg]()
     var owned = OwnedPointer[_WriterArg](unsafe_from_raw_pointer=typed)
     try:
         _run_writer(owned[])
@@ -173,7 +174,7 @@ def _run_writer(mut arg: _WriterArg) raises:
     # address is a main-thread `OwnedPointer[_WriterResults]` pointee, alive
     # until the main thread joins this pthread. DISJOINTNESS: writer `w` touches
     # ONLY its own results slot. No realloc of the slot.
-    var results_ptr = UnsafePointer[_WriterResults, MutUntrackedOrigin](
+    var results_ptr = Pointer[_WriterResults, MutUntrackedOrigin](
         unsafe_from_address=arg.results_addr
     )
     # A plain CasManifestStore over THIS writer's prefix (its own sub-lineage in
@@ -208,14 +209,14 @@ def _run_writer(mut arg: _WriterArg) raises:
 def _spawn_writer(var arg: _WriterArg, mut tid_slot: Int64) raises -> Int32:
     # SAFETY: heap-box the arg, hand its address to pthread_create; the thread
     # reconstructs + frees it. MutExternalOrigin only on the void* ABI args.
-    var raw = alloc[_WriterArg](1)
-    UnsafePointer(to=raw[]).unsafe_write(arg^)
-    var raw_void = raw.bitcast[NoneType]().unsafe_origin_cast[
+    var raw = unsafe_alloc[_WriterArg](1)
+    Pointer(to=raw[]).unsafe_write(arg^)
+    var raw_void = raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[
         MutUntrackedOrigin
     ]()
-    var slot_addr = UnsafePointer(to=tid_slot)
+    var slot_addr = Pointer(to=tid_slot)
     return external_call["pthread_create", Int32](
-        slot_addr.bitcast[UInt8](),
+        slot_addr.unsafe_bitcast[UInt8](),
         _null_ptr[UInt8, MutUntrackedOrigin](),
         _writer_entry,
         raw_void,
@@ -266,7 +267,7 @@ def _run_n_writers(
 
     var w = 0
     while w < n:
-        var addr = Int(UnsafePointer(to=results[w][]))
+        var addr = Int(Pointer(to=results[w][]))
         # The ONLY difference between the GREEN (sharded) and RED (shared) runs:
         # the prefix. Sharded → each writer's own `_lineage/<shard_id>`; shared
         # → the SAME base prefix for all writers (the legacy single-manifest).
@@ -454,7 +455,7 @@ def _make_int64_batch(base_val: Int64, n: Int) raises -> RecordBatch:
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, base_val + Int64(i))
+        p.unsafe_store[width=1](i, base_val + Int64(i))
     var col = Column.from_primitive[DType.int64](arr^)
     return RecordBatch.from_typed_columns_1(schema^, col^)
 

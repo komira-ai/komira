@@ -39,7 +39,7 @@
 #   to when SharedPool also needs it.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * ZERO `take_pointee` (the `swap` / Optional.take / OwnedPointer.into_inner

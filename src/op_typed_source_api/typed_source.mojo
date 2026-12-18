@@ -29,7 +29,7 @@
 #   (sort, top-n, join, partition-by, count-distinct) live in the dispatch tier,
 #   which sits above this package.
 #
-# Pointers: no `UnsafePointer`, no wildcard origin, no `unsafe_from_address`.
+# Pointers: no `Pointer`, no wildcard origin, no `unsafe_from_address`.
 #   The conformers hold their FS as a plain owned value.
 # =============================================================================
 

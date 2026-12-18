@@ -99,7 +99,7 @@
 # ENCAPSULATION
 # ---------------------------------------------------------------------------
 #
-# No `UnsafePointer` anywhere in this file, no wildcard origin, no
+# No `Pointer` anywhere in this file, no wildcard origin, no
 # `unsafe_from_address`. The plan builds one `ConsumeCore` per partition on the
 # stack and drops it; the per-partition facts it yields are Copyable values. A
 # reader owns its own `ConsumeCore` by value.

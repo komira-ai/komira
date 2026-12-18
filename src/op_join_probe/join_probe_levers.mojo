@@ -16,7 +16,8 @@
 from std.atomic import Atomic
 from std.ffi import _Global
 from std.io import FileDescriptor
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from async_rt.runtime.sched_trace import sched_trace_enabled
 
@@ -24,7 +25,7 @@ from .join_defer_verdict import defer_verdict_fields
 
 
 def _init_jpl_i64() -> OwnedPointer[Atomic[Int64]]:
-    var raw = alloc[Atomic[Int64]](1)
+    var raw = unsafe_alloc[Atomic[Int64]](1)
     raw.unsafe_write(Atomic[Int64](Int64(0)))
     return OwnedPointer[Atomic[Int64]](unsafe_from_raw_pointer=raw)
 

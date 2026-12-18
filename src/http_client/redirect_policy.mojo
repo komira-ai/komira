@@ -44,7 +44,7 @@
 # split — stays one decision here.
 #
 # Encapsulation: owned `String` values across every boundary; no
-# UnsafePointer, no wildcard origin, no `unsafe_from_address`.
+# Pointer, no wildcard origin, no `unsafe_from_address`.
 # =============================================================================
 
 

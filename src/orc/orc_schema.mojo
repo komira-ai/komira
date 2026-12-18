@@ -7,7 +7,7 @@
 # module:
 #   1. Lifts a parsed flat `List[OrcRawType]` into an `OrcSchema` (the same
 #      flat-arena, index-link shape as the Avro reader's node tree — NO
-#      recursive struct, NO UnsafePointer).
+#      recursive struct, NO Pointer).
 #   2. Produces a canonical-form string for the schema (round-trip equality
 #      testing; mirrors Hive's `TypeDescription.toString()` notation
 #      e.g. `struct<a:int,b:string>`).
@@ -25,7 +25,7 @@
 # this paragraph — this paragraph is only correct BECAUSE of that check.
 #
 # Encapsulation: the public API exposes only typed values (OrcSchema, String,
-# ArrowType, raised errors). No UnsafePointer crosses any module boundary.
+# ArrowType, raised errors). No Pointer crosses any module boundary.
 # =============================================================================
 
 from arrow.arrow_types import ArrowType

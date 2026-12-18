@@ -68,7 +68,7 @@
 # is an order statistic or an exactly-representable half-sum of two doubles, so
 # an epsilon would only hide a wrong answer. NaN expectations use `isnan`.
 #
-# Encapsulation invariants: NO UnsafePointer / wildcard
+# Encapsulation invariants: NO Pointer / wildcard
 # origins / unsafe_from_address / take_pointee in THIS test. Kernel surface only.
 # =============================================================================
 

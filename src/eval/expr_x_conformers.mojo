@@ -40,7 +40,7 @@
 # call site.
 #
 # Encapsulation invariants:
-#   - NO UnsafePointer in any public method signature.
+#   - NO Pointer in any public method signature.
 #   - NO wildcard origins.
 #   - All BatchView access via the typed col_i64 / col_f64 / col_bool
 #     accessors which return ColView[dtype, origin] / BoolColView[origin]
@@ -3016,7 +3016,7 @@ struct LikeXString[Value: ExprXString, Pattern: ExprXString](ExprXBool):
 # offset model beyond the current `(offset, offset2)` pair.
 #
 # Encapsulation invariants:
-#   - NO UnsafePointer in any signature (RowBlock reads are encapsulated).
+#   - NO Pointer in any signature (RowBlock reads are encapsulated).
 #   - NO wildcard origins.
 #   - Each conformer is a zero-field comptime-parameterized POD (Movable +
 #     Copyable), so an expr tree built from these leaves is a POD value.

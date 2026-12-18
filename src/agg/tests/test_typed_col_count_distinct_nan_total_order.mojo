@@ -83,7 +83,7 @@
 # COMPARE MODE = EXACT. COUNT(DISTINCT) is an integer count; an epsilon would
 # only hide a wrong answer.
 #
-# Encapsulation invariants: NO UnsafePointer / wildcard
+# Encapsulation invariants: NO Pointer / wildcard
 # origins / unsafe_from_address / take_pointee in THIS test. Kernel surface only.
 # =============================================================================
 

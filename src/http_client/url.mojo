@@ -34,7 +34,7 @@
 #     needed). path/query bytes pass through verbatim.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * `Url` is an owned-strings POD; no borrowed-origin fields.
 # =============================================================================

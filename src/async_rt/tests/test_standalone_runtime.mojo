@@ -21,7 +21,7 @@
 #     target's deps could not satisfy them anyway.
 #   - Claim 4: imports are stdlib + async_rt only.
 #
-# Pointer discipline: ZERO new UnsafePointer in public sigs;
+# Pointer discipline: ZERO new Pointer in public sigs;
 # ZERO new wildcard origins; ZERO new unsafe_from_address.
 # =============================================================================
 

@@ -25,7 +25,7 @@
 # # Encapsulation
 #
 # The `CalibrationAnchor` is plain POD (three scalars). `read_raw_ticks` /
-# `read_realtime_ns` return UInt64 by value. No `UnsafePointer` crosses any
+# `read_realtime_ns` return UInt64 by value. No `Pointer` crosses any
 # public API in this module; the only FFI is the no-arg `mach_absolute_time`
 # (macOS) — confined here with a `# FFI-BOUNDARY:` note.
 # =============================================================================

@@ -17,7 +17,7 @@
 #     CANNOT bind to a `mut=True` parameter, so IoOp's `ro` slot is
 #     `mut=False` — synthetic IoOps + ALL production IoOps work fine with
 #     this since the only thing that needs to be MUT'd is the internal
-#     Reactor[S] (via `UnsafePointer`, which is mut-agnostic), not the
+#     Reactor[S] (via `Pointer`, which is mut-agnostic), not the
 #     caller-provided origin.)
 #
 # Self.T / Self.S / Self.ro qualifications are mandatory in field

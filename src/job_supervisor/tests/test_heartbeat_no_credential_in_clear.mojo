@@ -28,7 +28,8 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_true
 
@@ -120,16 +121,16 @@ comptime _HEAD_CAP: Int = 1024
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin, for the C NULL arguments of
     `accept(2)` / `pthread_create(3)` and the thread's return value.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the
     # all-zero (NULL) bit pattern. The NULL is never dereferenced.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 def _build_sockaddr_in_loopback(port: UInt16) -> Array[UInt8, 16]:
@@ -184,7 +185,7 @@ def _server_listen() raises -> Int32:
         _ = external_call["close", Int32](fd)
         raise Error("test: setsockopt(SO_REUSEADDR) failed on this platform")
     var addr = _build_sockaddr_in_loopback(UInt16(0))
-    var addr_ptr = UnsafePointer(to=addr).bitcast[UInt8]()
+    var addr_ptr = Pointer(to=addr).unsafe_bitcast[UInt8]()
     var rc = external_call["bind", Int32](fd, addr_ptr, UInt32(16))
     if rc < Int32(0):
         _ = external_call["close", Int32](fd)
@@ -250,8 +251,8 @@ struct _OneShotListener(Movable):
 
 
 def _listener_thread_entry(
-    arg: UnsafePointer[NoneType, MutUntrackedOrigin],
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
+    arg: Pointer[NoneType, MutUntrackedOrigin],
+) -> Pointer[NoneType, MutUntrackedOrigin]:
     """pthread start_routine: wait up to `wait_ms` for ONE connection; if one
     comes, keep the first bytes it sends and hang up. The hang-up is what ends
     the client's wait (EOF on a plaintext POST, a failed TLS handshake), so the
@@ -261,7 +262,7 @@ def _listener_thread_entry(
     heap-allocated;
     the spawner owns the box and joins before reclaiming it, and pthread_join is
     a full barrier for every write below."""
-    var job = arg.bitcast[_OneShotListener]()
+    var job = arg.unsafe_bitcast[_OneShotListener]()
     if _poll_readable(job[].listen_fd, job[].wait_ms):
         var conn = external_call["accept", Int32](
             job[].listen_fd,
@@ -311,15 +312,15 @@ def _beat_through_loopback[
     var listen_fd = _server_listen()
     var port = _bound_port(listen_fd)
 
-    var raw = alloc[_OneShotListener](1)
-    UnsafePointer(to=raw[]).unsafe_write(_OneShotListener(listen_fd, wait_ms))
+    var raw = unsafe_alloc[_OneShotListener](1)
+    Pointer(to=raw[]).unsafe_write(_OneShotListener(listen_fd, wait_ms))
     var entry = _listener_thread_entry
     var tid: UInt64 = UInt64(0)
-    var raw_arg = raw.bitcast[NoneType]().unsafe_origin_cast[
+    var raw_arg = raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[
         MutUntrackedOrigin
     ]()
     var rc = external_call["pthread_create", Int32](
-        UnsafePointer(to=tid).bitcast[UInt8](),
+        Pointer(to=tid).unsafe_bitcast[UInt8](),
         _null_ptr[UInt8, MutUntrackedOrigin](),
         entry,
         raw_arg,
@@ -348,7 +349,7 @@ def _beat_through_loopback[
 
     var retval: UInt64 = UInt64(0)
     _ = external_call["pthread_join", Int32](
-        tid, UnsafePointer(to=retval).bitcast[UInt8]()
+        tid, Pointer(to=retval).unsafe_bitcast[UInt8]()
     )
     _ = external_call["close", Int32](listen_fd)
     var head = List[UInt8]()

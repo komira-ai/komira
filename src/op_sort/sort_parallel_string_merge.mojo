@@ -11,7 +11,7 @@
 # comparator (`sort_parallel_string_kernels._str_before_flatvalid`) only on a
 # prefix tie or a null.
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from async_rt.runtime.parallel_fork_join_shared import SharedForkJoinHandle
 from async_api.shared_chunk_work import SharedChunkWork
@@ -25,8 +25,8 @@ def _pk_row_lt[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
     ra: Int, rb: Int, imm pk: List[UInt64],
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int, imm valid: List[Bool], has_validity: Bool, descending: Bool,
 ) -> Bool:
     """True iff row `ra` sorts STRICTLY BEFORE row `rb` in the effective total
@@ -56,8 +56,8 @@ def _corank_2way[
 ](
     imm src: List[Int], a_lo: Int, a_mid: Int, a_hi: Int, diag: Int,
     imm pk: List[UInt64],
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int, imm valid: List[Bool], has_validity: Bool, descending: Bool,
 ) -> Int:
     """MERGE-PATH co-rank: for output diagonal `diag` (0..lenA+lenB) of the
@@ -99,8 +99,8 @@ def _merge_2way_range[
     a_lo: Int, a_mid: Int, a_hi: Int,
     out_lo: Int, out_hi: Int,
     imm pk: List[UInt64],
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int, imm valid: List[Bool], has_validity: Bool, descending: Bool,
 ):
     """Merge the co-ranked OUTPUT sub-range [out_lo, out_hi) of the 2-way STABLE
@@ -155,8 +155,8 @@ struct _PairMergeWork[
     pairwise-tree reduction round."""
     # SAFETY: raw STRING offsets/data pointers with CONCRETE origins pinned to
     # the caller's borrowed key column; read-only, never escape this module.
-    var offsets_ptr: UnsafePointer[Scalar[DType.int32], Self.o_off]
-    var data_ptr: UnsafePointer[Scalar[DType.uint8], Self.o_data]
+    var offsets_ptr: Pointer[Scalar[DType.int32], Self.o_off]
+    var data_ptr: Pointer[Scalar[DType.uint8], Self.o_data]
     # Safe tight-origin reference to the driver's flat validity list.
     var valid: Pointer[List[Bool], Self.v_o]
     var col_offset: Int
@@ -178,10 +178,10 @@ struct _PairMergeWork[
         # SAFETY: the driver passes a `List[UInt64]` as `input` and a
         # `_PermScratch` as `payload` to the `pool.run` that dispatches this
         # work, so each cast is to the exact type of the referent.
-        var pkp = UnsafePointer(to=input).bitcast[List[UInt64]]()
-        var bp = UnsafePointer(to=payload).bitcast[_PermScratch]()
-        var perm_p = UnsafePointer(to=bp[].perm)
-        var scratch_p = UnsafePointer(to=bp[].scratch)
+        var pkp = Pointer(to=input).unsafe_bitcast[List[UInt64]]()
+        var bp = Pointer(to=payload).unsafe_bitcast[_PermScratch]()
+        var perm_p = Pointer(to=bp[].perm)
+        var scratch_p = Pointer(to=bp[].scratch)
         var t = self.item_pair[chunk_id]
         var a_lo = self.pair_lo[t]
         var a_mid = self.pair_mid[t]
@@ -216,8 +216,8 @@ def _parallel_pairwise_round[
     has_pool: Bool, disp_o: Origin[mut=True],
 ](
     var buf: _PermScratch, imm pk: List[UInt64],
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int, imm valid: List[Bool], has_validity: Bool, descending: Bool,
     imm pair_lo: List[Int], imm pair_mid: List[Int], imm pair_hi: List[Int],
     src_is_perm: Bool, mw: Int,
@@ -318,8 +318,8 @@ def _parallel_pairwise_tree_merge[
     has_pool: Bool, disp_o: Origin[mut=True],
 ](
     var buf: _PermScratch, imm pk: List[UInt64],
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int, imm valid: List[Bool], has_validity: Bool, descending: Bool,
     var bounds: List[Int], mw: Int,
     pool: SharedForkJoinHandle[has_pool, disp_o],

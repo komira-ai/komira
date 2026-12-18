@@ -49,13 +49,13 @@ GRAPH_JSON = r'''{
       "root": "src/clock/src/clock",
       "srcs": [
         {"path": "src/clock/src/clock/__init__.mojo", "sha256": "740a6a92fcd5f56edbd790008ca21ed849e8dd01844708b42b2fdf4065d3975e"},
-        {"path": "src/clock/src/clock/clock.mojo", "sha256": "38754f67a2ffc44b7799fbddb9fbdfa9058280cbcef9ce54a8169dab97e5e0d4"}
+        {"path": "src/clock/src/clock/clock.mojo", "sha256": "e1c1635d460f43142cf646ac034d8d10e79ac9d156614b74392f34cf0ba7aeec"}
       ],
       "deps": [],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["clock.mojoc"],
-      "key": "4409f48ca27090ccd5aa6e4de428599a8d4221805b436a722f219d7b0b8b4efd"
+      "key": "2348ae905c1a6285ed0554126070c139ab2d3f969f0ecec124ac28ff3c3325cd"
     },
     {
       "id": "komira-ai/clock@0.1.0#mojo1.1.0/test:src/clock/tests/test_clock.mojo",
@@ -125,13 +125,13 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/clock/src/clock",
       "srcs": [
         {"path": "src/clock/src/clock/__init__.mojo", "sha256": "740a6a92fcd5f56edbd790008ca21ed849e8dd01844708b42b2fdf4065d3975e"},
-        {"path": "src/clock/src/clock/clock.mojo", "sha256": "38754f67a2ffc44b7799fbddb9fbdfa9058280cbcef9ce54a8169dab97e5e0d4"}
+        {"path": "src/clock/src/clock/clock.mojo", "sha256": "e1c1635d460f43142cf646ac034d8d10e79ac9d156614b74392f34cf0ba7aeec"}
       ],
       "deps": [],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["clock.mojoc"],
-      "key": "aa44de2338a02d0772864caa1fe285923a818a5514c8691408831b77ff4e6f80"
+      "key": "76e3b12aa751ed668bb01e7a2df4a9a9435780b8c82f23bf00dd33167e6d5c90"
     },
     {
       "id": "komira-ai/clock@0.1.0#mojo1.1.0/test:src/clock/tests/test_clock.mojo",
@@ -198,13 +198,13 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/clock/src/clock",
       "srcs": [
         {"path": "src/clock/src/clock/__init__.mojo", "sha256": "740a6a92fcd5f56edbd790008ca21ed849e8dd01844708b42b2fdf4065d3975e"},
-        {"path": "src/clock/src/clock/clock.mojo", "sha256": "38754f67a2ffc44b7799fbddb9fbdfa9058280cbcef9ce54a8169dab97e5e0d4"}
+        {"path": "src/clock/src/clock/clock.mojo", "sha256": "e1c1635d460f43142cf646ac034d8d10e79ac9d156614b74392f34cf0ba7aeec"}
       ],
       "deps": [],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["clock.mojoc"],
-      "key": "542c669dbb1f16a2a088ab03bfd674a411340c22ba5b8cc05423bbf64c7d1193"
+      "key": "f5ff789a1723b1afa04130ef890f35f4162166e9a6bfc368e8b2e720d6d4f7f8"
     },
     {
       "id": "komira-ai/clock@0.1.0#mojo1.1.0/test:src/clock/tests/test_clock.mojo",

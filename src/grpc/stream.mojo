@@ -37,7 +37,7 @@
 #     envelope with the END_STREAM (0x02) flag set; payload is a JSON object
 #     `{"error":{...}}` or `{}` on success.
 #
-# Encapsulation: NO UnsafePointer in any public sig. The two halves of a
+# Encapsulation: NO Pointer in any public sig. The two halves of a
 # bidi stream OWN INDEPENDENT buffers; no shared
 # pointer field; no long-lived borrowed-pointer field.
 # =============================================================================

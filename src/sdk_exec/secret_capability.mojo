@@ -36,7 +36,7 @@
 #
 # ENCAPSULATION. `SecretCapability` exposes only `node_id()` (an `Int`).
 # `open_connection_for` takes the bindings by `read`, the store by `var`, and the
-# consumer by `mut`, and returns nothing. No `UnsafePointer` crosses any
+# consumer by `mut`, and returns nothing. No `Pointer` crosses any
 # boundary, no `SecretValue` is held on the capability or returned, and there is
 # no wildcard origin or `unsafe_from_address`. The revealed `Span` is
 # origin-bound to the call-local `SecretValue`, so letting it escape is a

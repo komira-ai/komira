@@ -602,7 +602,7 @@ struct WhenBuilder(Movable):
 
     Stores cases on the heap inside an OwnedPointer[List[WhenCaseData]]. The
     smart pointer handles allocation, destruction, and move semantics so no
-    manual alloc/free or UnsafePointer bookkeeping is required.
+    manual alloc/free or Pointer bookkeeping is required.
     """
 
     var _cases: OwnedPointer[List[WhenCaseData]]

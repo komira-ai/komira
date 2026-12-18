@@ -87,7 +87,7 @@
 #             so a log or a `curl` shows the JSON a human expects.
 #
 # ENCAPSULATION: every function here takes and returns owned values —
-# `String`, `HttpRequest`, `HttpResponse`, `List[UInt8]`. No `UnsafePointer`
+# `String`, `HttpRequest`, `HttpResponse`, `List[UInt8]`. No `Pointer`
 # crosses any boundary, no wildcard origin, nothing enters a byte-slab.
 # =============================================================================
 

@@ -37,7 +37,7 @@
 # is OUT OF SCOPE for INFRA.
 #
 # Encapsulation invariants (the internal development notes hard ban #1, #3):
-#   - NO `UnsafePointer` in trait surface.
+#   - NO `Pointer` in trait surface.
 #   - NO wildcard origins (only the 1-origin `bo: Origin[mut=False]` on
 #     BatchView, parametric on the trait method).
 #   - All borrows tracked via the BatchView's typed origin parameter.

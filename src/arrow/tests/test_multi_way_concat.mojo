@@ -18,7 +18,8 @@
 # measure perf; they guard correctness of the single-pass fast path.
 # =============================================================================
 
-from std.memory import alloc, UnsafePointer
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import TestSuite, assert_equal, assert_true
 
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
@@ -89,14 +90,14 @@ def test_multi_way_string_concat() raises:
     var b2 = _string_batch(500, 250)
     var b3 = _string_batch(750, 250)
 
-    var staging = alloc[Optional[RecordBatch]](4)
+    var staging = unsafe_alloc[Optional[RecordBatch]](4)
     (staging + 0).unsafe_write(Optional[RecordBatch](b0^))
     (staging + 1).unsafe_write(Optional[RecordBatch](b1^))
     (staging + 2).unsafe_write(Optional[RecordBatch](b2^))
     (staging + 3).unsafe_write(Optional[RecordBatch](b3^))
 
     var out = _concat_variable_width_batches(staging, 4)
-    staging.free()
+    staging.unsafe_free()
 
     assert_equal(out.num_rows(), 1000, "concat of 4x250 -> 1000 rows")
     assert_equal(out.num_columns(), 1, "one column")
@@ -122,13 +123,13 @@ def test_multi_way_mixed_string_f64() raises:
     var b1 = _string_f64_batch(100, 100)
     var b2 = _string_f64_batch(200, 100)
 
-    var staging = alloc[Optional[RecordBatch]](3)
+    var staging = unsafe_alloc[Optional[RecordBatch]](3)
     (staging + 0).unsafe_write(Optional[RecordBatch](b0^))
     (staging + 1).unsafe_write(Optional[RecordBatch](b1^))
     (staging + 2).unsafe_write(Optional[RecordBatch](b2^))
 
     var out = _concat_variable_width_batches(staging, 3)
-    staging.free()
+    staging.unsafe_free()
 
     assert_equal(out.num_rows(), 300, "concat of 3x100 -> 300")
     assert_equal(out.num_columns(), 2, "two columns")
@@ -166,13 +167,13 @@ def test_multi_way_skips_none_slots() raises:
     var b0 = _string_batch(0, 50)
     var b2 = _string_batch(50, 50)
 
-    var staging = alloc[Optional[RecordBatch]](3)
+    var staging = unsafe_alloc[Optional[RecordBatch]](3)
     (staging + 0).unsafe_write(Optional[RecordBatch](b0^))
     (staging + 1).unsafe_write(Optional[RecordBatch](None))
     (staging + 2).unsafe_write(Optional[RecordBatch](b2^))
 
     var out = _concat_variable_width_batches(staging, 3)
-    staging.free()
+    staging.unsafe_free()
 
     assert_equal(out.num_rows(), 100, "50 + 0 + 50 = 100 rows")
     var expected = _make_strings(0, 100)
@@ -185,24 +186,24 @@ def test_multi_way_skips_none_slots() raises:
 
 def test_multi_way_all_empty() raises:
     """All slots None -> empty RecordBatch."""
-    var staging = alloc[Optional[RecordBatch]](2)
+    var staging = unsafe_alloc[Optional[RecordBatch]](2)
     (staging + 0).unsafe_write(Optional[RecordBatch](None))
     (staging + 1).unsafe_write(Optional[RecordBatch](None))
     var out = _concat_variable_width_batches(staging, 2)
-    staging.free()
+    staging.unsafe_free()
     assert_equal(out.num_rows(), 0, "empty -> 0 rows")
 
 
 def test_multi_way_zero_columns_sum_rows() raises:
     """Zero-column batches that carry a row count concat to one zero-column
     batch with the SUM of their rows; None slots are skipped."""
-    var staging = alloc[Optional[RecordBatch]](4)
+    var staging = unsafe_alloc[Optional[RecordBatch]](4)
     (staging + 0).unsafe_write(Optional[RecordBatch](RecordBatch.count_only(2)))
     (staging + 1).unsafe_write(Optional[RecordBatch](None))
     (staging + 2).unsafe_write(Optional[RecordBatch](RecordBatch.count_only(3)))
     (staging + 3).unsafe_write(Optional[RecordBatch](RecordBatch.count_only(0)))
     var out = _concat_variable_width_batches(staging, 4)
-    staging.free()
+    staging.unsafe_free()
     assert_equal(out.num_columns(), 0, "zero columns stay zero")
     assert_equal(out.num_rows(), 5, "rows are summed")
 

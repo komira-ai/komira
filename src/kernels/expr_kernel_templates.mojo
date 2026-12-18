@@ -27,7 +27,7 @@
 #   - Template structs declare ONLY @staticmethod / @fieldwise_init bodies;
 #     zero state, zero heap, zero pointer fields. Pure POD.
 #   - All SIMD lane access goes through `SimdOf` typed accessors — no
-#     `UnsafePointer` in any signature or body of these templates.
+#     `Pointer` in any signature or body of these templates.
 #   - The literal value carried inside ColLit templates is a runtime parameter
 #     to `eval[W]` (broadcast to a SIMD vec inside the body), NOT a struct
 #     field on the template. This keeps the template stateless + purely

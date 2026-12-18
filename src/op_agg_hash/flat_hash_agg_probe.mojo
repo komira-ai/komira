@@ -15,7 +15,7 @@
 # `agg._entry_ptr_by_idx(handle._entry_idx)` skips the slot directory.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.intrinsics import prefetch, PrefetchOptions
 
 from .flat_hash_agg import (
@@ -195,7 +195,7 @@ def _find_or_create_n_impl[
     key_origin: Origin
 ](
     mut agg: FlatHashAggregator,
-    keys: UnsafePointer[Int64, key_origin],
+    keys: Pointer[Int64, key_origin],
     num_keys: Int,
 ) -> EntryHandle:
     """Find or create for N Int64 keys (general path).
@@ -209,7 +209,7 @@ def _find_or_create_n_impl[
     # Hash all keys: bitcast Int64* to UInt8* for the hash function (the
     # keys' origin flows through the bitcast).
     var h = _fib_hash_n(
-        keys.bitcast[UInt8](),
+        keys.unsafe_bitcast[UInt8](),
         num_keys,
     )
 
@@ -242,13 +242,13 @@ def _find_or_create_n_prehashed_impl[
     key_origin: Origin
 ](
     mut agg: FlatHashAggregator,
-    keys: UnsafePointer[Int64, key_origin],
+    keys: Pointer[Int64, key_origin],
     num_keys: Int,
     h: UInt64,
 ) -> EntryHandle:
     """N-key find_or_create with pre-computed hash (radix / merge path).
 
-    `h` MUST be the same value `_fib_hash_n(keys.bitcast[UInt8](), num_keys)`
+    `h` MUST be the same value `_fib_hash_n(keys.unsafe_bitcast[UInt8](), num_keys)`
     would produce -- the merge correctness invariant in flat_hash_agg_hash
     depends on this.
     """
@@ -289,9 +289,9 @@ def _batch_find_or_create_1_impl[
     out_origin: Origin[mut=True],
 ](
     mut agg: FlatHashAggregator,
-    keys_ptr: UnsafePointer[Scalar[DType.int64], keys_origin],
+    keys_ptr: Pointer[Scalar[DType.int64], keys_origin],
     num_rows: Int,
-    out_entries: UnsafePointer[EntryHandle, out_origin],
+    out_entries: Pointer[EntryHandle, out_origin],
 ):
     """Batch find-or-create for single-key agg with an 8-wide prefetch
     window: compute hash and slot for the next 8 rows, prefetch the
@@ -325,7 +325,7 @@ def _batch_find_or_create_1_impl[
             var slot = Int(h) & mask
             # Prefetch the tag at the computed slot.
             prefetch[params = PrefetchOptions().for_read().high_locality()](
-                (tags_ptr + slot).bitcast[Scalar[DType.int64]]()
+                (tags_ptr + slot).unsafe_bitcast[Scalar[DType.int64]]()
             )
 
         # Phase 3: actual probe (slots should now be in L1/L2 cache).

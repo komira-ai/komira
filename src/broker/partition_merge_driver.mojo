@@ -60,7 +60,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature — the surface is value / POD / List.
+#   * ZERO Pointer in any signature — the surface is value / POD / List.
 #   * ZERO wildcard origins / `unsafe_from_address` / `take_pointee`.
 #   * The scan reads the map + per-partition heads (value/POD) and returns a POD
 #     result struct; it never holds or passes a raw pointer.

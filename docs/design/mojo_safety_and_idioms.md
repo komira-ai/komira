@@ -19,7 +19,7 @@ A Mojo package here exposes safe types and keeps its unsafe code private:
 ```
 caller module                      owning module (e.g. containers)
   value / ref [origin] T   ───►      struct with private raw storage
-  ByteView[origin]         ◄───        UnsafePointer with a concrete origin
+  ByteView[origin]         ◄───        Pointer with a concrete origin
   OwnedPointer[T]                       + a `# SAFETY:` comment
 ```
 
@@ -30,9 +30,25 @@ Take the first of these that works:
 1. **No pointer.** Pass a value, or `ref [origin] T` for a large one.
 2. **`OwnedPointer[T]`**, one owner and a stable heap address, like Rust's `Box<T>`.
 3. **`ArcPointer[T]`**, shared ownership through an atomic count, like Rust's `Arc<T>`, for a value that two scopes own with no common owner.
-4. **`UnsafePointer[T]` with a concrete origin**, inside a struct or module only, with a `# SAFETY:` comment that says why the access is sound.
+4. **`Pointer[T]` with a concrete origin**, inside a struct or module only, with a `# SAFETY:` comment that says why the access is sound.
 
-On the pinned compiler `Pointer` and `UnsafePointer` are one type, so the rules for one apply to the other.
+`Pointer` is Mojo's one raw pointer type; `MutPointer`, `ImmPointer` and `OpaquePointer` (with `MutOpaquePointer` and `ImmOpaquePointer`) are names for it, and the rules for it apply to each. The pinned compiler still accepts `UnsafePointer` as a deprecated name of `Pointer`; Mojo 1.3 removes that name, and the tree does not write it.
+
+### Which pointer spellings does the code use?
+
+The ones Mojo 1.3 keeps. Every operation that the compiler cannot check is a method or function whose name starts with `unsafe_`, so a reader finds each one by that prefix. The pinned compiler accepts both columns and warns on the left one; Mojo 1.3 removes the left column.
+
+| Not written | Written |
+|---|---|
+| `UnsafePointer[T, origin]`, `UnsafePointer(to=x)` | `Pointer[T, origin]`, `Pointer(to=x)` |
+| `p.load(...)`, `p.store(...)`, `p.strided_load(...)`, `p.strided_store(...)`, `p.gather(...)`, `p.scatter(...)` | `p.unsafe_load(...)`, `p.unsafe_store(...)`, `p.unsafe_strided_load(...)`, `p.unsafe_strided_store(...)`, `p.unsafe_gather(...)`, `p.unsafe_scatter(...)` |
+| `p.bitcast[U]()`, `p.address_space_cast[...]()`, `p.mut_cast[...]()` | `p.unsafe_bitcast[U]()`, `p.unsafe_address_space_cast[...]()`, `p.unsafe_mut_cast[...]()` |
+| `p.take_pointee()`, `p.free()` | `p.unsafe_take_pointee()`, `p.unsafe_free()` |
+| `p - n`, `p += n`, `p -= n` | `p.unsafe_offset(-n)`, `p = p.unsafe_offset(n)`, `p = p.unsafe_offset(-n)` |
+| `memmove(...)` | `unsafe_memmove(...)` |
+| `alloc[T](n)` | `unsafe_alloc[T](n)`, imported from `std.memory.alloc`, released with `unsafe_free()` |
+
+Two spellings stay as they are on the pinned compiler: `p + n` and `p[i]` are deprecated in favour of `p.unsafe_offset(n)` and `p[unsafe_offset=i]` but Mojo 1.3 keeps them, and an owned allocation, `alloc(Layout[T](length=n))`, waits for the 1.3 pin because the pinned compiler's `Layout` takes `count=` and 1.3's takes `length=`.
 
 ### How do the collection types keep pointers private?
 
@@ -40,7 +56,7 @@ They lend views and references whose origin is the collection. `ByteView[origin]
 
 ### How do I move a field out of a struct?
 
-Use a primitive that ends the source's ownership on the record: `Optional.take()`, `OwnedPointer.into_inner()`, the standard library's `swap(field, default)`, `List.pop()`, or `Slab.take_slot_*`. Taking a field's address and calling `take_pointee()` on it is a **partial move via a pointer**: the compiler still believes the field is live and destroys it again when the struct dies.
+Use a primitive that ends the source's ownership on the record: `Optional.take()`, `OwnedPointer.into_inner()`, the standard library's `swap(field, default)`, `List.pop()`, or `Slab.take_slot_*`. Taking a field's address and calling `unsafe_take_pointee()` on it is a **partial move via a pointer**: the compiler still believes the field is live and destroys it again when the struct dies.
 
 ### How is work run in parallel?
 
@@ -108,17 +124,17 @@ The toolchain pins Mojo `1.1.0` (the `mojo-compiler` packages in `tools/build/ce
 The build checks every rule of the list but the last: `//:pointer_lint` (the `pointer_lint` lint, `tools/build/lint/defs.bzl`; its action, the Zig tool `tools/build/lint/pointer_lint.zig`, says what each rule matches) reads every `.mojo` file of the repository and fails `./buck2 build //...` on a site no ledger holds. The last is held by review.
 
 - **No `unsafe_from_address=`** (rule `from_address`).
-- **No partial move via a pointer** (rule `partial_move`): `UnsafePointer(to=<expr>.<field>).take_pointee()`, or a name bound to a field's address and taken later in the same function.
+- **No partial move via a pointer** (rule `partial_move`): `Pointer(to=<expr>.<field>).unsafe_take_pointee()`, or a name bound to a field's address and taken later in the same function. `MutPointer`, `ImmPointer`, the 1.1 name `UnsafePointer` and the 1.1 method `take_pointee` count the same.
 - **No new declaration of the reserved libc `read` or `open`** (rule `libc_redeclare`): `external_call["read", ...]` or `external_call["open", ...]`.
 - **No `parallelize[`** (rule `parallelize`). Today the spelling appears in `src/` only in comments.
 - **No call of a Mojo runtime entry point by its C name under `src/`** (rule `runtime_entry`): `external_call["KGEN_CompilerRT_...", ...]`. The compiler and the standard library call them; the names are Modular's internals, and the static runtime of a static program (`third_party/mojo_compiler_rt`) defines only some of them.
-- **No public function takes or returns a pointer** (rule `public_pointer`): a signature naming `UnsafePointer` or `OpaquePointer`, of a module-level function or a method of a public struct or trait, in a library file (under `src/`, not in `tests/`, no path segment starting with `_` but `__init__.mojo`).
+- **No public function takes or returns a pointer** (rule `public_pointer`): a signature naming a pointer type (`Pointer`, `MutPointer`, `ImmPointer`, `OpaquePointer`, `MutOpaquePointer`, `ImmOpaquePointer`, or the 1.1 name `UnsafePointer`), of a module-level function or a method of a public struct or trait, in a library file (under `src/`, not in `tests/`, no path segment starting with `_` but `__init__.mojo`).
 - **No wildcard origin outside a module's FFI internals** (rule `wildcard_origin`: `MutAnyOrigin`, `ImmutAnyOrigin`, `MutExternalOrigin`, `MutUntrackedOrigin`). The FFI modules are the rows of `tests/pointer_lint_ffi.tsv`; each must hold a comment line starting `# FFI-BOUNDARY:` and name a wildcard origin.
-- **Every `UnsafePointer` carries a `# SAFETY:` comment.**
+- **Every `Pointer` carries a `# SAFETY:` comment** that gives a soundness argument and names a concrete origin.
 
 The sites that were in the tree when the lint landed are the rows of `tests/pointer_lint_holds.tsv`, one per rule and file with an exact count and a reason. One more site than a row holds fails the build naming it; one fewer fails too, asking for the row to be lowered or deleted, so the ledger only shrinks. Comments, docstrings and string literals are not read, and a statement over several lines is read as one.
 
-The spelling rules in the table above are different: the compiler refuses the old spelling, so every build checks them.
+The spelling rules of the 1.0 table are different: the compiler refuses the old spelling, so every build checks them. The pointer spellings are not checked yet: the pinned compiler only warns on the old ones, and the move to Mojo 1.3 makes each of them a compile error.
 
 ## Where is the code?
 

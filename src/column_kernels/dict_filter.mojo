@@ -27,7 +27,7 @@
 # =============================================================================
 
 from std.ffi import external_call, c_int
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from simd_ops.byte_class.byte_equal import bytes_equal
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
@@ -47,10 +47,10 @@ from arrow.selection_vector import SelectionVector
 #
 # Do not use the pattern:
 #
-#     var val_ptr = UnsafePointer[UInt8, MutExternalOrigin](
-#         unsafe_from_address=Int(val_copy.as_c_string_slice().unsafe_ptr())
+#     var val_ptr = Pointer[UInt8, MutExternalOrigin](
+#         unsafe_from_address=Int(val_copy.as_c_string_slice().ptr())
 #     )
-#     var match_ptr = UnsafePointer[Bool, MutExternalOrigin](
+#     var match_ptr = Pointer[Bool, MutExternalOrigin](
 #         unsafe_from_address=Int(dict_match.unsafe_ptr())
 #     )
 #
@@ -152,7 +152,7 @@ def dict_filter_eval(
 
     # Phase 2: Scan the index array and collect matching row indices.
     # `view_ro()._unsafe_ptr()` (uint8-direct — the view returns
-    # `UnsafePointer[UInt8, origin]`). `.as_immutable()` converts to
+    # `Pointer[UInt8, origin]`). `.as_immutable()` converts to
     # ImmutOrigin while preserving the lifetime tag tied to dict_match's
     # MmapAlignedBuffer.
     var match_view = dict_match.view_ro()
@@ -265,7 +265,7 @@ def dict_filter_eval_bool_mask_column(
     # `_offset` and holds `_length` Int32 codes. Read as UInt32 so a negative
     # code clamps to `dict_size` below.
     var codes = (
-        codes_view._unsafe_ptr().bitcast[Scalar[DType.uint32]]() + col._offset
+        codes_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint32]]() + col._offset
     )
     var vptr = verdict.unsafe_ptr()
     var cap = UInt32(dict_size)
@@ -363,10 +363,10 @@ def _compare_bytes[
     data_origin: ImmOrigin,
     val_origin: ImmOrigin,
 ](
-    data_ptr: UnsafePointer[UInt8, data_origin],
+    data_ptr: Pointer[UInt8, data_origin],
     elem_start: Int,
     elem_len: Int,
-    val_ptr: UnsafePointer[UInt8, val_origin],
+    val_ptr: Pointer[UInt8, val_origin],
     val_len: Int,
     op: DictFilterOp,
 ) -> Bool:
@@ -406,8 +406,8 @@ def _bytes_eq[
     a_origin: ImmOrigin,
     b_origin: ImmOrigin,
 ](
-    a: UnsafePointer[UInt8, a_origin],
-    b: UnsafePointer[UInt8, b_origin],
+    a: Pointer[UInt8, a_origin],
+    b: Pointer[UInt8, b_origin],
     n: Int,
 ) -> Bool:
     """True iff the `n` bytes at `a` and `b` are equal.
@@ -443,8 +443,8 @@ def _memcmp[
     a_origin: ImmOrigin,
     b_origin: ImmOrigin,
 ](
-    a: UnsafePointer[UInt8, a_origin],
-    b: UnsafePointer[UInt8, b_origin],
+    a: Pointer[UInt8, a_origin],
+    b: Pointer[UInt8, b_origin],
     n: Int,
 ) -> Int:
     """C memcmp wrapper. Parametric on both origins; both are read-only.
@@ -465,10 +465,10 @@ def _lex_cmp[
     data_origin: ImmOrigin,
     val_origin: ImmOrigin,
 ](
-    data_ptr: UnsafePointer[UInt8, data_origin],
+    data_ptr: Pointer[UInt8, data_origin],
     elem_start: Int,
     elem_len: Int,
-    val_ptr: UnsafePointer[UInt8, val_origin],
+    val_ptr: Pointer[UInt8, val_origin],
     val_len: Int,
 ) -> Int:
     """Lexicographic byte comparison. Returns <0, 0, >0. Parametric on origins."""
@@ -489,7 +489,7 @@ def _scan_indices_with_dict_match_buf[
     match_origin: ImmOrigin,
 ](
     indices: PrimitiveArray[DType.int32],
-    dict_match: UnsafePointer[UInt8, match_origin],
+    dict_match: Pointer[UInt8, match_origin],
     dict_match_len: Int,
     num_rows: Int,
 ) -> SelectionVector:
@@ -532,7 +532,7 @@ def _build_bool_mask_from_dict_match_buf[
     match_origin: ImmOrigin,
 ](
     indices: PrimitiveArray[DType.int32],
-    dict_match: UnsafePointer[UInt8, match_origin],
+    dict_match: Pointer[UInt8, match_origin],
     dict_match_len: Int,
     num_rows: Int,
 ) -> BooleanArray:

@@ -133,9 +133,9 @@ def _write_bytes_to_tmpfile(
 ) raises -> None:
     """Write `bytes` to `path` using POSIX fopen+fwrite+fclose."""
     var p = path
-    var c_path = p.as_c_string_slice().unsafe_ptr()
+    var c_path = p.as_c_string_slice().ptr()
     var mode = String("wb")
-    var c_mode = mode.as_c_string_slice().unsafe_ptr()
+    var c_mode = mode.as_c_string_slice().ptr()
     var fp = external_call["fopen", Int64](c_path, c_mode)
     if fp == 0:
         raise Error("_write_bytes_to_tmpfile: fopen failed for ", path)
@@ -269,9 +269,9 @@ def test_localfs_read_whole_zero_length_file_raises() raises:
     var path = _make_tmp_avro_path("zerolen")
     # Write an empty file via fopen+fclose (no bytes).
     var p = path
-    var c_path = p.as_c_string_slice().unsafe_ptr()
+    var c_path = p.as_c_string_slice().ptr()
     var mode = String("wb")
-    var c_mode = mode.as_c_string_slice().unsafe_ptr()
+    var c_mode = mode.as_c_string_slice().ptr()
     var fp = external_call["fopen", Int64](c_path, c_mode)
     if fp == 0:
         raise Error("setup: fopen failed for ", path)

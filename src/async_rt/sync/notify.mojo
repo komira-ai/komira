@@ -20,13 +20,14 @@
 #     no waiter was woken. Consumed by next notified() before parking.
 #
 # Pointer discipline:
-#   - ZERO UnsafePointer in any public method signature.
+#   - ZERO Pointer in any public method signature.
 #   - ZERO wildcard origins on public surface.
 #   - ArcPointer encapsulated as `_shared:` internal field.
-#   - UnsafePointer ONLY for in-module Atomic-storage pointer arithmetic.
+#   - Pointer ONLY for in-module Atomic-storage pointer arithmetic.
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, UnsafePointer, alloc
+from std.memory import ArcPointer, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32
 
 from async_rt.runtime.wake_primitives import (
@@ -59,14 +60,14 @@ struct _NotifyShared(Movable, Deinitable):
     var _stored_permit: OwnedPointer[AtomicI32]
 
     def __init__(out self):
-        var raw_g = alloc[AtomicI32](1)
+        var raw_g = unsafe_alloc[AtomicI32](1)
         # SAFETY: raw_g is a fresh allocation we own. Atomic ctor accepts
         # a Scalar value. Ownership transfers to OwnedPointer.
         raw_g[] = AtomicI32(Int32(0))
         self._gen = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=raw_g,
         )
-        var raw_p = alloc[AtomicI32](1)
+        var raw_p = unsafe_alloc[AtomicI32](1)
         # SAFETY: same pattern. uint8 lacks compare_exchange on Mojo
         # 0.26.3 (finding 4) — use int32 for the permit slot too.
         raw_p[] = AtomicI32(Int32(0))

@@ -14,19 +14,19 @@
 # `sqlite3_prepare_v2`, `sqlite3_bind_*`, `sqlite3_column_*`, ...), so a direct
 # `external_call` suffices — NO C shim is needed (unlike the variadic posix
 # shim). The opaque handles (`sqlite3*` / `sqlite3_stmt*`) are passed as
-# `UnsafePointer[UInt8, _FFI_ORIGIN]` (= `SqliteHandle`) — the FFI-POD
+# `Pointer[UInt8, _FFI_ORIGIN]` (= `SqliteHandle`) — the FFI-POD
 # opaque-handle shape. The origin is the CONCRETE `_FFI_ORIGIN`
 # (StaticConstantOrigin), NOT the banned `MutExternalOrigin` wildcard.
 #
 # ENCAPSULATION DISCIPLINE:
-# This module IS the FFI boundary. UnsafePointer / `_FFI_ORIGIN` types in
+# This module IS the FFI boundary. Pointer / `_FFI_ORIGIN` types in
 # signatures here are PERMITTED because:
 #   - This module is inside `src/db_sqlite/`, the canonical FFI
 #     carve-out for the sqlite backend.
 #   - Every `external_call` site carries a `# SAFETY:` comment.
 #   - The safe `SqliteDatabase` driver (sqlite_driver.mojo) is the
 #     public-facing surface; it hides these declarations behind safe APIs
-#     (execute / query / claim_pending returning DbRows). No UnsafePointer
+#     (execute / query / claim_pending returning DbRows). No Pointer
 #     and no opaque handle crosses the db_sqlite module boundary.
 #
 # This module MUST NOT be imported by anything other than `sqlite_driver.mojo`,
@@ -41,14 +41,14 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.collections import Optional
 
 
 # -----------------------------------------------------------------------------
 # The FFI origin (FFI-BOUNDARY).
 #
-# Mojo 1.0.0b2 removed the `UnsafePointer[T]()` null constructor and the
+# Mojo 1.0.0b2 removed the `Pointer[T]()` null constructor and the
 # `Boolable`/`__bool__` conversion (non-null-by-design; see
 # the Mojo non-null-pointer proposal). Instead of a `MutExternalOrigin`
 # wildcard (banned), this uses `StaticConstantOrigin`,
@@ -62,16 +62,16 @@ from std.collections import Optional
 # copies bound bytes via SQLITE_TRANSIENT and retains no pointer past the call).
 # -----------------------------------------------------------------------------
 comptime _FFI_ORIGIN = ImmStaticOrigin
-comptime _FfiByte = UnsafePointer[UInt8, _FFI_ORIGIN]
+comptime _FfiByte = Pointer[UInt8, _FFI_ORIGIN]
 
 
 @always_inline
 def _ffi_null_byte() -> _FfiByte:
     """A raw NULL FFI byte pointer (replaces the b2-removed
-    `UnsafePointer[UInt8, o]()` null ctor) for explicit C-NULL arguments
+    `Pointer[UInt8, o]()` null ctor) for explicit C-NULL arguments
     (default VFS / SQLITE_STATIC destructor sentinel).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer (the Mojo non-null-pointer proposal), and `None`
     # is the all-zero (NULL) bit pattern. We reinterpret an `Optional`-None
     # slot to obtain a raw NULL WITHOUT the removed null ctor and WITHOUT the
@@ -81,7 +81,7 @@ def _ffi_null_byte() -> _FfiByte:
     # length-0 binds where sqlite reads nothing).
     """
     var none: Optional[_FfiByte] = None
-    return UnsafePointer(to=none).bitcast[_FfiByte]()[]
+    return Pointer(to=none).unsafe_bitcast[_FfiByte]()[]
 
 
 # -----------------------------------------------------------------------------
@@ -135,7 +135,7 @@ comptime SQLITE_TRANSIENT_ADDR: Int = -1
 # banned `MutExternalOrigin` wildcard. The handle is opaque-by-value to
 # external_call and never dereferenced Mojo-side, so the immutable static
 # origin is sound.
-comptime SqliteHandle = UnsafePointer[UInt8, _FFI_ORIGIN]
+comptime SqliteHandle = Pointer[UInt8, _FFI_ORIGIN]
 
 
 @always_inline
@@ -152,7 +152,7 @@ def sqlite_null_handle() -> SqliteHandle:
     # also NULL-safe).
     """
     var none: Optional[SqliteHandle] = None
-    return UnsafePointer(to=none).bitcast[SqliteHandle]()[]
+    return Pointer(to=none).unsafe_bitcast[SqliteHandle]()[]
 
 
 # =============================================================================
@@ -162,7 +162,7 @@ def sqlite_null_handle() -> SqliteHandle:
 
 def sqlite3_open_v2(
     filename: _FfiByte,
-    pp_db: UnsafePointer[SqliteHandle, _FFI_ORIGIN],
+    pp_db: Pointer[SqliteHandle, _FFI_ORIGIN],
     flags: Int32,
     z_vfs: _FfiByte,
 ) -> Int32:
@@ -261,8 +261,8 @@ def sqlite3_prepare_v2(
     db: SqliteHandle,
     z_sql: _FfiByte,
     n_byte: Int32,
-    pp_stmt: UnsafePointer[SqliteHandle, _FFI_ORIGIN],
-    pz_tail: UnsafePointer[_FfiByte, _FFI_ORIGIN],
+    pp_stmt: Pointer[SqliteHandle, _FFI_ORIGIN],
+    pz_tail: Pointer[_FfiByte, _FFI_ORIGIN],
 ) -> Int32:
     """Compile the first SQL statement of `z_sql` into a prepared statement
     written to the `pp_stmt` out-param. `n_byte` < 0 means "read to the first

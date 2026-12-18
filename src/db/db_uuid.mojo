@@ -12,7 +12,7 @@
 # `bytes()` name the codegen emits, delegating storage + parsing to core.
 #
 # Inline 16-byte POD wrapping the core Uuid — no heap, no pointer (trivially relocation-safe,
-# same as the underlying core Array storage). NO UnsafePointer crosses
+# same as the underlying core Array storage). NO Pointer crosses
 # this module's boundary.
 # =============================================================================
 

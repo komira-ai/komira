@@ -23,7 +23,7 @@
 #
 # Encapsulation rule (no raw pointer in a public surface, no wildcard origin):
 #   The trait surface returns `ByteView[origin]` — concrete origin,
-#   never a wildcard `UnsafePointer`. The receiver `ref [origin] self`
+#   never a wildcard `Pointer`. The receiver `ref [origin] self`
 #   ties the view's origin to the conformer's `self`, so the borrow
 #   checker enforces:
 #     * ByteView dropped before MemoryRegion conformer's __del__.
@@ -46,7 +46,7 @@ trait MemoryRegion(Movable, Deinitable):
 
     This is the `MmapRegion.data()` shape (`mmap_region.mojo`) HOISTED
     to a trait surface — concrete origin throughout; NO wildcard
-    `UnsafePointer` in the public trait surface. The wildcard cast lives
+    `Pointer` in the public trait surface. The wildcard cast lives
     ONLY inside each conformer's body, at its FFI or heap-cast boundary.
     """
 

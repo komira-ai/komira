@@ -25,7 +25,7 @@
 # layout.
 #
 # Encapsulation: value types only — Int64 / Float64 / String / List. ZERO
-# UnsafePointer in any signature, ZERO wildcard origin, ZERO unsafe_from_address.
+# Pointer in any signature, ZERO wildcard origin, ZERO unsafe_from_address.
 # Plain stack/heap values, never a byte-slab element, so there is no stale-pointer
 # hazard across destroy and recreate.
 # =============================================================================

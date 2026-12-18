@@ -24,7 +24,7 @@
 #   file://host/abs/path -> authority = "host"; Path = "abs/path"
 #
 # Encapsulation discipline:
-#   * ZERO UnsafePointer anywhere.
+#   * ZERO Pointer anywhere.
 #   * ZERO wildcard origins.
 #   * Internal byte ops use `s.as_bytes()` (`Span[Byte, _]`) only.
 # =============================================================================
@@ -202,7 +202,7 @@ def parse(uri: String) raises -> ObjectStoreUri:
 
 
 # -----------------------------------------------------------------------------
-# Private helpers (no UnsafePointer; byte-spans only)
+# Private helpers (no Pointer; byte-spans only)
 # -----------------------------------------------------------------------------
 
 

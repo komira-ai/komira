@@ -97,7 +97,7 @@
 #     a spelling DuckDB does not have — that would tell a caller the parity
 #     target serves something it does not.
 #
-# Encapsulation (the Mojo pointer rules): no `UnsafePointer` in any signature here,
+# Encapsulation (the Mojo pointer rules): no `Pointer` in any signature here,
 # no wildcard origins, no `unsafe_from_address`, no partial moves.
 # =============================================================================
 

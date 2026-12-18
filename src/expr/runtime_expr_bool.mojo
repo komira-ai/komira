@@ -35,7 +35,7 @@
 #   - A translation from the planner's Expr tree to a node list.
 #
 # Encapsulation invariants:
-#   - No `UnsafePointer` in any public method signature.
+#   - No `Pointer` in any public method signature.
 #   - All borrows are tracked via `BatchView[origin]` / `ByteView[origin]`
 #     with concrete `origin` parameters.
 #   - `Array[RuntimeNode, MAX_NODES]` storage is heap-free
@@ -469,7 +469,7 @@ struct RuntimeExprBool(Copyable, Movable, ExprBoolU):
             on overflow and on an out-of-range root.
 
     Encapsulation:
-        - No UnsafePointer in any public method signature.
+        - No Pointer in any public method signature.
         - All borrows tracked via BatchView[origin] / ByteView[origin].
     """
 

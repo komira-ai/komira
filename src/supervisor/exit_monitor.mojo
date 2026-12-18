@@ -27,7 +27,7 @@
 #
 # Pointer discipline: typed-scalar in/out only. The reactor registration goes
 # through the existing kqueue/epoll subsystem thunks (each already encapsulates
-# its UnsafePointer with # SAFETY:). No UnsafePointer crosses this surface.
+# its Pointer with # SAFETY:). No Pointer crosses this surface.
 # =============================================================================
 
 from std.sys.info import CompilationTarget

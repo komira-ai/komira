@@ -39,7 +39,8 @@
 # rather than spinning.
 # =============================================================================
 
-from std.memory import alloc, UnsafePointer
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import (
     TestSuite,
     assert_equal,
@@ -75,7 +76,7 @@ comptime _MAX_COLS = 4
 struct _Script:
     var open_rc: Int32
     var caps: Int64
-    var codes: UnsafePointer[Int32, MutUntrackedOrigin]
+    var codes: Pointer[Int32, MutUntrackedOrigin]
     var n_codes: Int
     var pos: Int
     var report_cols: Int64
@@ -84,22 +85,22 @@ struct _Script:
     var proj_n: Int
     var next_calls: Int
     var release_calls: Int
-    var data: UnsafePointer[Int64, MutUntrackedOrigin]
-    var colp: UnsafePointer[CScanI64Ptr, MutUntrackedOrigin]
+    var data: Pointer[Int64, MutUntrackedOrigin]
+    var colp: Pointer[CScanI64Ptr, MutUntrackedOrigin]
     var last_slot: Int
     var lock_watch: Bool
     var lock_seen: Bool
-    var lock_ptr: UnsafePointer[AtomicI8, MutUntrackedOrigin]
+    var lock_ptr: Pointer[AtomicI8, MutUntrackedOrigin]
 
 
-comptime _SPtr = UnsafePointer[_Script, MutUntrackedOrigin]
+comptime _SPtr = Pointer[_Script, MutUntrackedOrigin]
 
 
 @always_inline
 def _st(h: CScanOpaque) -> _SPtr:
     # SAFETY: the handle is the `_Script*` minted by `_make`; it outlives the
     # source (each test frees it after the source is dropped).
-    return h.bitcast[_Script]()
+    return h.unsafe_bitcast[_Script]()
 
 
 @export
@@ -169,10 +170,10 @@ def _vsc_close(h: CScanOpaque) abi("C") -> None:
 
 
 def _make(codes: List[Int32], caps: Int64, open_rc: Int32 = KOMIRA_SCAN_OK) -> _SPtr:
-    var s = alloc[_Script](1)
+    var s = unsafe_alloc[_Script](1)
     s[].open_rc = open_rc
     s[].caps = caps
-    s[].codes = alloc[Int32](_MAX_SCRIPT)
+    s[].codes = unsafe_alloc[Int32](_MAX_SCRIPT)
     for i in range(len(codes)):
         s[].codes[i] = codes[i]
     s[].n_codes = len(codes)
@@ -183,8 +184,8 @@ def _make(codes: List[Int32], caps: Int64, open_rc: Int32 = KOMIRA_SCAN_OK) -> _
     s[].proj_n = 0
     s[].next_calls = 0
     s[].release_calls = 0
-    s[].data = alloc[Int64](_MAX_COLS * _ROWS)
-    s[].colp = alloc[CScanI64Ptr](_MAX_COLS)
+    s[].data = unsafe_alloc[Int64](_MAX_COLS * _ROWS)
+    s[].colp = unsafe_alloc[CScanI64Ptr](_MAX_COLS)
     s[].last_slot = 0
     s[].lock_watch = False
     s[].lock_seen = False
@@ -192,16 +193,16 @@ def _make(codes: List[Int32], caps: Int64, open_rc: Int32 = KOMIRA_SCAN_OK) -> _
 
 
 def _free(s: _SPtr):
-    s[].codes.free()
-    s[].data.free()
-    s[].colp.free()
-    s.free()
+    s[].codes.unsafe_free()
+    s[].data.unsafe_free()
+    s[].colp.unsafe_free()
+    s.unsafe_free()
 
 
 def _vt(s: _SPtr) -> KomiraScanVTable:
     return KomiraScanVTable(
         KOMIRA_SCAN_VTABLE_ABI_VERSION,
-        s.bitcast[NoneType](),
+        s.unsafe_bitcast[NoneType](),
         _vsc_open,
         _vsc_next,
         _vsc_release,
@@ -415,7 +416,7 @@ def _watch_lock(s: _SPtr, src: VTableMorselSource):
     s[].lock_watch = True
     # SAFETY: points into the source's heap counters slab, which lives until
     # the source is dropped; the test stops calling `next` before that.
-    s[].lock_ptr = UnsafePointer(to=src._counters[].lock).unsafe_origin_cast[
+    s[].lock_ptr = Pointer(to=src._counters[].lock).unsafe_origin_cast[
         MutUntrackedOrigin
     ]()
 

@@ -504,7 +504,7 @@ environment's `lib/`; komira-ai/buildrules#198 pins that mopm and lets `mojo_pac
 
 **EXISTS.** The FFI boundary is one private module, `komira._lib` (`src/komira/_lib.mojo`). It owns
 every foreign pointer, and its `# FFI-BOUNDARY:` header says who owns and frees each one. Every
-`UnsafePointer` in it has an adjacent `# SAFETY:` comment saying why it is sound. It has its row in
+`Pointer` in it has an adjacent `# SAFETY:` comment saying why it is sound. It has its row in
 `tests/pointer_lint_ffi.tsv`, the pointer lint's list of FFI modules, and so does the stand-in
 library its tests open.
 
@@ -1035,7 +1035,7 @@ How the two packages obey the rules:
   - `komira_direct` exposes its own values (`Engine`, `PhysicalPlan`, `PipelineId`, its
     expressions and aggregates) and `arrow`'s `Schema` and `RecordBatch`.
   - The IR it emits is pointer-free in its public fields too (`physical_plan.mojo`'s header says it
-    is inert data with no `UnsafePointer`). `Expr` keeps its `OwnedPointer` children in private
+    is inert data with no `Pointer`). `Expr` keeps its `OwnedPointer` children in private
     fields.
 - **Pointers, wildcard origins and foreign calls.** `komira`'s foreign pointers live in
   `komira._lib` alone, with `# SAFETY:` and `# FFI-BOUNDARY:` comments (§3). `komira_direct` has

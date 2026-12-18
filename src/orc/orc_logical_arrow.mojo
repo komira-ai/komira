@@ -37,7 +37,7 @@
 #      the `row` STRUCT's children to the top level, never a metadata strip.
 #
 # Encapsulation: pure typed-value transforms over OrcSchema / Field / String.
-# No UnsafePointer, no pointer arithmetic.
+# No Pointer, no pointer arithmetic.
 # =============================================================================
 
 from arrow.arrow_types import ArrowType

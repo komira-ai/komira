@@ -18,7 +18,7 @@
 # bytes, so a Produce/Fetch hot path pays no library-dispatch overhead.
 #
 # Encapsulation: the PUBLIC API takes `Span[UInt8, _]` / `List[UInt8]`
-# and returns `UInt32`. ZERO UnsafePointer crosses the module boundary; the
+# and returns `UInt32`. ZERO Pointer crosses the module boundary; the
 # intrinsics consume scalar `UInt8`/`UInt64` values pulled out of the span by a
 # bounds-safe index, never a raw pointer.
 # =============================================================================

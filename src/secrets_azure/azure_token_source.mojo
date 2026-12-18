@@ -23,7 +23,7 @@
 # within the provider's refresh margin of expiry.
 #
 # The token is a short-lived runtime credential and is never logged. No
-# UnsafePointer crosses the seam, no wildcard origin, no `unsafe_from_address`.
+# Pointer crosses the seam, no wildcard origin, no `unsafe_from_address`.
 # =============================================================================
 
 from async_rt.ops.waker_sink import NoopSink
@@ -57,7 +57,7 @@ trait AzureTokenSource(Movable, Deinitable):
     the Azure Key Vault REST call, scoped to the Key Vault audience
     (`https://vault.azure.net`). A mint failure RAISES (fail fast and loud: a
     resolve path that cannot authenticate must not fall back to anonymous and
-    then 401/403 on the Key Vault read). No UnsafePointer crosses the boundary;
+    then 401/403 on the Key Vault read). No Pointer crosses the boundary;
     there is no stored credential in the managed-identity case. The input is
     implicit (the runtime identity or the configured service principal) and the
     output is the Bearer token string."""
@@ -120,7 +120,7 @@ struct ServicePrincipalTokenSource[C: Connector](AzureTokenSource, Movable):
     `def () thin -> C` fn-ptr field (a code pointer, no heap).
 
     Fields are that fn-ptr and the moved-in provider (flat-String values). No
-    wildcard-origin field, no UnsafePointer field; the minted token is a value,
+    wildcard-origin field, no Pointer field; the minted token is a value,
     never logged."""
 
     var _mk_connector: def () thin -> Self.C
@@ -191,7 +191,7 @@ struct ManagedIdentityTokenSource[C: Connector](AzureTokenSource, Movable):
     fn-ptr field (a code pointer, no heap).
 
     Fields are that fn-ptr and the moved-in provider. No wildcard-origin field,
-    no UnsafePointer field; the minted token is a value, never logged."""
+    no Pointer field; the minted token is a value, never logged."""
 
     var _mk_connector: def () thin -> Self.C
     var _provider: AzureImdsProvider[SystemClock]

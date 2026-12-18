@@ -48,7 +48,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 
 
@@ -89,7 +89,7 @@ def _read_small_file_to_string(var path: String) -> String:
     libSystem.dylib on macOS — though we only call from the Linux arm).
 
     SAFETY:
-      (a) `buf` is heap-allocated via `alloc[UInt8]` and freed before
+      (a) `buf` is heap-allocated via `unsafe_alloc[UInt8]` and freed before
           return. Pointer is valid for the lifetime of the function frame.
       (b) `fopen` returns a FILE* as Int64; `0` is the null-on-failure
           sentinel. We branch on non-zero before fread/fclose.
@@ -101,13 +101,13 @@ def _read_small_file_to_string(var path: String) -> String:
           of the frame (after fopen returns).
     """
     comptime if CompilationTarget.is_linux():
-        var c_path = path.as_c_string_slice().unsafe_ptr()
+        var c_path = path.as_c_string_slice().ptr()
         var mode_str = String("rb")
-        var c_mode = mode_str.as_c_string_slice().unsafe_ptr()
+        var c_mode = mode_str.as_c_string_slice().ptr()
         var fp = external_call["fopen", Int64](c_path, c_mode)
         if fp == 0:
             return String("")
-        var buf = alloc[UInt8](_LINUX_SMALL_FILE_MAX)
+        var buf = unsafe_alloc[UInt8](_LINUX_SMALL_FILE_MAX)
         # FFI-BOUNDARY: fread(ptr, size, nmemb, FILE*) -> size_t.
         # Library: libc.so.6.
         var n_read = external_call["fread", Int64](
@@ -115,7 +115,7 @@ def _read_small_file_to_string(var path: String) -> String:
         )
         _ = external_call["fclose", Int32](fp)
         if n_read <= 0:
-            buf.free()
+            buf.unsafe_free()
             return String("")
         # Build a String from the bytes. Strip a trailing newline if
         # present (sysfs almost always emits one).
@@ -128,7 +128,7 @@ def _read_small_file_to_string(var path: String) -> String:
         var bytes = List[UInt8](capacity=n_int)
         for i in range(n_int):
             bytes.append(buf[i])
-        buf.free()
+        buf.unsafe_free()
         var s = String(StringSlice(unsafe_from_utf8=Span[UInt8](bytes)))
         return s^
     else:

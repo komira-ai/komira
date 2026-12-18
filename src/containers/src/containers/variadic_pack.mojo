@@ -92,7 +92,7 @@
 #   variadic container itself is inert.
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any signature — the pack is a typed value.
+#   - NO `Pointer` in any signature — the pack is a typed value.
 #   - NO wildcard origins.
 #   - NO byte-erased fn-ptr dispatch — the `comptime for` fan-out is a
 #     comptime-unrolled direct dispatch.

@@ -59,7 +59,7 @@ def _chmod(path: String, mode: Int32) raises:
     # which this local keeps alive across the synchronous call; the kernel
     # copies the path and the pointer does not escape this function.
     var rc = external_call["chmod", Int32](
-        p.as_c_string_slice().unsafe_ptr(), mode
+        p.as_c_string_slice().ptr(), mode
     )
     if Int(rc) != 0:
         raise Error(

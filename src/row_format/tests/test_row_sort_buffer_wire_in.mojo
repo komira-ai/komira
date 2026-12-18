@@ -19,7 +19,7 @@
 #   - `finalize_sort` insertion-sort comparator using
 #     arrow_row_compare(_encoded_keys[a], _encoded_keys[b]).
 #
-# Encapsulation: tests use ONLY the public surface — no UnsafePointer,
+# Encapsulation: tests use ONLY the public surface — no Pointer,
 # no wildcard origin, no unsafe_from_address.
 # =============================================================================
 

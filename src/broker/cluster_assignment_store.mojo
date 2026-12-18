@@ -35,7 +35,7 @@
 # reassign op (`clone_store` / `key_for` below) is the non-blocking path.
 #
 # ENCAPSULATION: String / List[UInt8] / StoredAssignment value in +
-# out — ZERO UnsafePointer crosses any boundary. The binary FORMAT lives on the
+# out — ZERO Pointer crosses any boundary. The binary FORMAT lives on the
 # Assignment type (encode_binary / decode_binary in partition_assignment.mojo);
 # this layer only moves bytes + an etag. StoredAssignment is a plain
 # owned value (String topic + List[UInt8] body + String etag), never a byte-slab

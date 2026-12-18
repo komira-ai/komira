@@ -58,7 +58,7 @@
 # is `var r = pool.take(lease); use(r); pool.give_back(lease, r^)`.
 #
 # ── ENCAPSULATION ──────────────────────────────────────────────────
-# ZERO UnsafePointer / wildcard origin / unsafe_from_address crosses this
+# ZERO Pointer / wildcard origin / unsafe_from_address crosses this
 # boundary, for ANY conforming `T`. The N owned resources live in a
 # `Slab[Optional[T]]`; the public surface hands out an OPAQUE Int LEASE (an index
 # into the pool), never a raw pointer. The free-list bookkeeping (`_FreeList`) is
@@ -235,7 +235,7 @@ struct Pool[T: PooledResource](Movable):
     """A bounded N-resource blocking checkout/return pool over any
     `T: PooledResource`. Constructs N resources eagerly at `Pool.connect(config,
     size)` and holds them in a relocation-safe `Slab[Optional[T]]`. The public surface
-    hands out opaque Int leases; no UnsafePointer / wildcard origin crosses the
+    hands out opaque Int leases; no Pointer / wildcard origin crosses the
     boundary.
 
     `PgPool` (db_postgres/pg_pool.mojo) is the thin `Pool[PgDatabase]` specialization. The

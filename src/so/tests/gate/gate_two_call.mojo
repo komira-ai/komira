@@ -14,7 +14,7 @@
 # only that many bytes. The text is the same on every read.
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys import CompilationTarget
 
 comptime LIB = "./libkomira.dylib" if CompilationTarget.is_macos() else "./libkomira.so"
@@ -32,8 +32,8 @@ def main() raises:
     var want_len = WANT.byte_length()
     # SAFETY: allocated here and freed below; the library writes the 8 bytes of
     # `out_len` and at most `cap` bytes of `buf`, where cap is what is passed.
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](64)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](64)
     for i in range(64):
         buf[i] = SENTINEL
 
@@ -83,6 +83,6 @@ def main() raises:
         raise Error("the call wrote past the reported length")
 
     lib.call["komira_ctx_free", NoneType](ctx)
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     print("ok")

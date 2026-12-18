@@ -62,7 +62,8 @@
 # =============================================================================
 
 from std.testing import assert_equal, assert_true, assert_false
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from async_rt.ops.waker_sink import NoopSink, WakerSink
 from async_rt.reactor.reactor import (
@@ -114,12 +115,12 @@ def _move_reinterpret[
     take_pointee, no double-free (the box is unsafe_leak()'d so it relinquishes its
     free). Same shape as `ErasedStepResult.take_response[Resp]`."""
     comptime assert (Src == Dst), "_move_reinterpret requires Src == Dst (a proven no-op reinterpret)"
-    var home = alloc[Src](1)
+    var home = unsafe_alloc[Src](1)
     # SAFETY: fresh allocation we own; in-place move-construct src into it.
-    UnsafePointer(to=home[]).unsafe_write(src^)
-    var box = OwnedPointer[UInt8](unsafe_from_raw_pointer=home.bitcast[UInt8]())
+    Pointer(to=home[]).unsafe_write(src^)
+    var box = OwnedPointer[UInt8](unsafe_from_raw_pointer=home.unsafe_bitcast[UInt8]())
     var raw = box^.unsafe_take_allocation().unsafe_leak()
-    var dst_owned = OwnedPointer[Dst](unsafe_from_raw_pointer=raw.bitcast[Dst]())
+    var dst_owned = OwnedPointer[Dst](unsafe_from_raw_pointer=raw.unsafe_bitcast[Dst]())
     return dst_owned^.into_inner()
 
 

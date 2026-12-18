@@ -36,7 +36,7 @@
 # # Encapsulation rule
 #
 # - Public API takes / returns `String`, `Int64`, `ChunkId`,
-#   `SharedAlignedBuffer[HeapRegion]`. NO `UnsafePointer` at the boundary.
+#   `SharedAlignedBuffer[HeapRegion]`. NO `Pointer` at the boundary.
 # - NO wildcard origins on any struct field; the single field is the
 #   composed `FileSystemSpillStorage` value.
 # - No FFI: directory creation and removal go through `std.os`.

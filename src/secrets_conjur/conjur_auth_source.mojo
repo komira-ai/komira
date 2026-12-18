@@ -40,7 +40,7 @@ trait ConjurAuthSource(Movable, Deinitable):
     `Authorization: Token token="<base64>"` header) for the Conjur secret-read
     REST call. A mint failure RAISES (fail fast and loud: a resolve path that
     cannot authenticate must not fall back to anonymous and then 401 on the
-    read). No UnsafePointer crosses the boundary; the long-lived API key is the
+    read). No Pointer crosses the boundary; the long-lived API key is the
     mint INPUT and is never returned, never logged. The output is the
     base64-encoded Conjur access token string."""
 
@@ -137,7 +137,7 @@ struct LiveConjurAuthSource[C: Connector](ConjurAuthSource, Movable):
 
     Fields are a `def () thin -> C` connector-factory fn-ptr (a code pointer,
     no heap), flat-String config and the API key String. No wildcard-origin
-    field, no UnsafePointer field; the API key and the minted token are values,
+    field, no Pointer field; the API key and the minted token are values,
     never logged."""
 
     # The connector factory — a `thin` (non-raising, non-capturing) fn-ptr, the

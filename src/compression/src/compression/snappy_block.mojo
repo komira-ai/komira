@@ -57,7 +57,7 @@ def _check_written(what: StaticString, written: Int, cap: Int) raises -> Int:
 @always_inline
 def _src_ptr(
     s: Span[UInt8, _], ref scratch: Array[UInt8, 1]
-) -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+) -> Pointer[UInt8, MutUntrackedOrigin]:
     """The address snappy reads `s` from: the Span's own, or `scratch` when
     `s` is empty (an empty Span may carry a null pointer)."""
     # SAFETY: the pointer is used only for the synchronous call it is built
@@ -81,7 +81,7 @@ def _dst_ptr[
     dori: MutOrigin
 ](
     s: Span[UInt8, dori], ref scratch: Array[UInt8, 1]
-) -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+) -> Pointer[UInt8, MutUntrackedOrigin]:
     """The address snappy writes `s` at: the Span's own, or `scratch` when `s`
     is empty (snappy is then told it has 0 bytes, so it writes none)."""
     # SAFETY: as `_src_ptr`; snappy writes at most the capacity the caller
@@ -123,15 +123,15 @@ def snappy_compress_into[
     var status = external_call[
         "komira_snappy_compress",
         Int32,
-        UnsafePointer[UInt8, MutUntrackedOrigin],
+        Pointer[UInt8, MutUntrackedOrigin],
         UInt64,
-        UnsafePointer[UInt8, MutUntrackedOrigin],
-        UnsafePointer[UInt64, MutUntrackedOrigin],
+        Pointer[UInt8, MutUntrackedOrigin],
+        Pointer[UInt64, MutUntrackedOrigin],
     ](
         _src_ptr(src, src_scratch),
         UInt64(input_len),
         _dst_ptr(dst, dst_scratch),
-        UnsafePointer(to=size).unsafe_origin_cast[MutUntrackedOrigin](),
+        Pointer(to=size).unsafe_origin_cast[MutUntrackedOrigin](),
     )
     if status != _SNAPPY_OK:
         raise Error(
@@ -166,15 +166,15 @@ def snappy_uncompress_into[
     var status = external_call[
         "komira_snappy_uncompress",
         Int32,
-        UnsafePointer[UInt8, MutUntrackedOrigin],
+        Pointer[UInt8, MutUntrackedOrigin],
         UInt64,
-        UnsafePointer[UInt8, MutUntrackedOrigin],
-        UnsafePointer[UInt64, MutUntrackedOrigin],
+        Pointer[UInt8, MutUntrackedOrigin],
+        Pointer[UInt64, MutUntrackedOrigin],
     ](
         _src_ptr(src, src_scratch),
         UInt64(input_len),
         _dst_ptr(dst, dst_scratch),
-        UnsafePointer(to=size).unsafe_origin_cast[MutUntrackedOrigin](),
+        Pointer(to=size).unsafe_origin_cast[MutUntrackedOrigin](),
     )
     if status != _SNAPPY_OK:
         raise Error(
@@ -202,13 +202,13 @@ def snappy_uncompressed_length(src: Span[UInt8, _]) raises -> Int:
     var status = external_call[
         "komira_snappy_uncompressed_length",
         Int32,
-        UnsafePointer[UInt8, MutUntrackedOrigin],
+        Pointer[UInt8, MutUntrackedOrigin],
         UInt64,
-        UnsafePointer[UInt64, MutUntrackedOrigin],
+        Pointer[UInt64, MutUntrackedOrigin],
     ](
         _src_ptr(src, src_scratch),
         UInt64(input_len),
-        UnsafePointer(to=result).unsafe_origin_cast[MutUntrackedOrigin](),
+        Pointer(to=result).unsafe_origin_cast[MutUntrackedOrigin](),
     )
     if status != _SNAPPY_OK:
         raise Error(

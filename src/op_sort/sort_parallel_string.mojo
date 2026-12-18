@@ -18,7 +18,7 @@
 # descending, ties in input order.
 
 from std.builtin.swap import swap
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
@@ -100,8 +100,8 @@ struct _StringSliceSortWork[
     `perm[slice_lo[p]:slice_lo[p+1])`."""
     # SAFETY: raw STRING offsets/data pointers with CONCRETE origins pinned to
     # the caller's borrowed key column; read-only, never escape this module.
-    var offsets_ptr: UnsafePointer[Scalar[DType.int32], Self.o_off]
-    var data_ptr: UnsafePointer[Scalar[DType.uint8], Self.o_data]
+    var offsets_ptr: Pointer[Scalar[DType.int32], Self.o_off]
+    var data_ptr: Pointer[Scalar[DType.uint8], Self.o_data]
     var col_offset: Int
     var has_validity: Bool
     var desc: Bool
@@ -115,13 +115,13 @@ struct _StringSliceSortWork[
         # SAFETY: the driver passes a `List[Bool]` as `input` and a
         # `_StringPermPayload` as `payload` to the `pool.run` that dispatches
         # this work, so each cast is to the exact type of the referent.
-        var vp = UnsafePointer(to=input).bitcast[List[Bool]]()
-        var sp = UnsafePointer(to=payload).bitcast[_StringPermPayload]()
+        var vp = Pointer(to=input).unsafe_bitcast[List[Bool]]()
+        var sp = Pointer(to=payload).unsafe_bitcast[_StringPermPayload]()
         var lo = self.slice_lo[chunk_id]
         var hi = self.slice_lo[chunk_id + 1]
         # Fill the prefix key for this slice's original rows (perm is iota
         # here, so slice [lo,hi) covers original rows lo..hi).
-        var pk_p = UnsafePointer(to=sp[].pk)
+        var pk_p = Pointer(to=sp[].pk)
         for row in range(lo, hi):
             var k = _pack_prefix8(
                 self.offsets_ptr, self.data_ptr, self.col_offset, row, 0
@@ -129,8 +129,8 @@ struct _StringSliceSortWork[
             if self.desc:
                 k = ~k
             pk_p[][row] = k
-        var perm_p = UnsafePointer(to=sp[].perm)
-        var scratch_p = UnsafePointer(to=sp[].scratch)
+        var perm_p = Pointer(to=sp[].perm)
+        var scratch_p = Pointer(to=sp[].scratch)
         _sort_slice_string_full(
             self.offsets_ptr, self.data_ptr, self.col_offset, vp[],
             self.has_validity, perm_p[], lo, hi, scratch_p[], self.desc,
@@ -141,8 +141,8 @@ def _parallel_string_perm[
     o_off: Origin[mut=False], o_data: Origin[mut=False],
     has_pool: Bool, disp_o: Origin[mut=True],
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     n: Int,
     imm valid: List[Bool],
@@ -303,7 +303,7 @@ def parallel_sort_single_key_string[
     var has_validity = key_col._validity.__bool__()
 
     var offs_view = key_col._offsets.value().view_ro()
-    var offsets_ptr = offs_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var offsets_ptr = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var data_view = key_col._data.view_ro()
     var data_ptr = data_view._unsafe_ptr()
     var col_offset = key_col._offset
@@ -394,7 +394,7 @@ def merge_sorted_partitions_single_key_string(
     var valid = _extract_string_validity(key_col)
     var has_validity = key_col._validity.__bool__()
     var offs_view = key_col._offsets.value().view_ro()
-    var offsets_ptr = offs_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var offsets_ptr = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var data_view = key_col._data.view_ro()
     var data_ptr = data_view._unsafe_ptr()
     var col_offset = key_col._offset
@@ -460,8 +460,8 @@ struct _PkFillWork[
     pk_lo[p]..pk_lo[p+1) of the (iota) permutation."""
     # SAFETY: raw STRING offsets/data pointers with CONCRETE origins pinned to
     # the caller's borrowed key column; read-only, never escape this module.
-    var offsets_ptr: UnsafePointer[Scalar[DType.int32], Self.o_off]
-    var data_ptr: UnsafePointer[Scalar[DType.uint8], Self.o_data]
+    var offsets_ptr: Pointer[Scalar[DType.int32], Self.o_off]
+    var data_ptr: Pointer[Scalar[DType.uint8], Self.o_data]
     var col_offset: Int
     var desc: Bool
     var pk_lo: List[Int]
@@ -474,11 +474,11 @@ struct _PkFillWork[
         # SAFETY: the driver passes a `_StringPermPayload` as `payload` to the
         # `pool.run` that dispatches this work, so the cast is to the exact type
         # of the referent.
-        var pp = UnsafePointer(to=payload).bitcast[_StringPermPayload]()
+        var pp = Pointer(to=payload).unsafe_bitcast[_StringPermPayload]()
         var lo = self.pk_lo[chunk_id]
         var hi = self.pk_lo[chunk_id + 1]
-        var pk_p = UnsafePointer(to=pp[].pk)
-        var perm_p = UnsafePointer(to=pp[].perm)
+        var pk_p = Pointer(to=pp[].pk)
+        var perm_p = Pointer(to=pp[].perm)
         for i in range(lo, hi):
             var row = perm_p[][i]
             var k = _pack_prefix8(
@@ -559,7 +559,7 @@ def merge_sorted_partitions_single_key_string_parallel[
     var valid = _extract_string_validity(key_col)
     var has_validity = key_col._validity.__bool__()
     var offs_view = key_col._offsets.value().view_ro()
-    var offsets_ptr = offs_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var offsets_ptr = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var data_view = key_col._data.view_ro()
     var data_ptr = data_view._unsafe_ptr()
     var col_offset = key_col._offset

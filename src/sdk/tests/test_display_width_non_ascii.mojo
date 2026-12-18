@@ -33,7 +33,7 @@
 # column) and strictly closer than bytes everywhere else. This test therefore
 # asserts exactness on accented Latin and does not claim it for CJK.
 #
-# Encapsulation: RecordBatch in, String out. No UnsafePointer, no wildcard
+# Encapsulation: RecordBatch in, String out. No Pointer, no wildcard
 # origin.
 # =============================================================================
 

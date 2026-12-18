@@ -50,7 +50,8 @@ from counters.keyeq_census import keyeq_record, KEYEQ_AGGCD_STRENC
 from atomic_alias import AtomicI8
 from std.builtin.swap import swap
 from std.math import min
-from std.memory import alloc, OwnedPointer, UnsafePointer, unsafe_memcpy
+from std.memory import OwnedPointer, Pointer, unsafe_memcpy
+from std.memory.alloc import unsafe_alloc
 
 from containers.slab import Slab
 
@@ -126,8 +127,8 @@ struct _ParallelStrEncState[
     var err_flag: OwnedPointer[AtomicI8]
     var err_msg: OwnedPointer[String]
 
-    var data_ptr: UnsafePointer[UInt8, Self.data_origin]
-    var offs_ptr: UnsafePointer[Scalar[Self.OffsetType], Self.offs_origin]
+    var data_ptr: Pointer[UInt8, Self.data_origin]
+    var offs_ptr: Pointer[Scalar[Self.OffsetType], Self.offs_origin]
 
     var num_rows: Int
 
@@ -135,21 +136,21 @@ struct _ParallelStrEncState[
         out self,
         var hashes: List[Int64],
         var row_starts: List[Int],
-        data_ptr: UnsafePointer[UInt8, Self.data_origin],
-        offs_ptr: UnsafePointer[Scalar[Self.OffsetType], Self.offs_origin],
+        data_ptr: Pointer[UInt8, Self.data_origin],
+        offs_ptr: Pointer[Scalar[Self.OffsetType], Self.offs_origin],
         num_rows: Int,
     ):
-        var hraw = alloc[List[Int64]](1)
+        var hraw = unsafe_alloc[List[Int64]](1)
         hraw.unsafe_write(hashes^)
         self.hashes = OwnedPointer[List[Int64]](unsafe_from_raw_pointer=hraw)
 
-        var rsraw = alloc[List[Int]](1)
+        var rsraw = unsafe_alloc[List[Int]](1)
         rsraw.unsafe_write(row_starts^)
         self.row_starts = OwnedPointer[List[Int]](
             unsafe_from_raw_pointer=rsraw
         )
 
-        var fraw = alloc[AtomicI8](1)
+        var fraw = unsafe_alloc[AtomicI8](1)
         fraw.unsafe_bitcast[Scalar[DType.int8]]().unsafe_write(
             Scalar[DType.int8](0)
         )
@@ -157,7 +158,7 @@ struct _ParallelStrEncState[
             unsafe_from_raw_pointer=fraw
         )
 
-        var smsg = alloc[String](1)
+        var smsg = unsafe_alloc[String](1)
         smsg.unsafe_write(String(""))
         self.err_msg = OwnedPointer[String](unsafe_from_raw_pointer=smsg)
 
@@ -192,7 +193,7 @@ struct _ParallelStrEncTask[
         #     fork-join barrier. data_ptr / offs_ptr are batch-rooted.
         #   * No-realloc: `hashes` pre-sized to num_rows; never grows
         #     during dispatch.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _ParallelStrEncState[
                 Self.OffsetType, Self.data_origin, Self.offs_origin
             ]
@@ -209,7 +210,7 @@ struct _ParallelStrEncTask[
                 return
 
             ref hashes_list = sp[].hashes[]
-            var hashes_ptr = UnsafePointer(to=hashes_list[0])
+            var hashes_ptr = Pointer(to=hashes_list[0])
 
             var data_ptr = sp[].data_ptr
             var offs_ptr = sp[].offs_ptr
@@ -257,8 +258,8 @@ def _assign_dict_ids_from_hashes[
     OffsetType: DType, data_origin: ImmOrigin, offs_origin: ImmOrigin
 ](
     imm hashes: List[Int64],
-    data_ptr: UnsafePointer[UInt8, data_origin],
-    offs_ptr: UnsafePointer[Scalar[OffsetType], offs_origin],
+    data_ptr: Pointer[UInt8, data_origin],
+    offs_ptr: Pointer[Scalar[OffsetType], offs_origin],
     num_rows: Int,
     census_site: Int,
     mut out_encoded: List[Int],
@@ -354,7 +355,7 @@ def _assign_dict_ids_from_hashes[
                     # own span, read-only. The two regions cannot alias: the
                     # arena is a fresh List allocation.
                     unsafe_memcpy(
-                        dest=UnsafePointer(to=out_rev_bytes[abase]),
+                        dest=Pointer(to=out_rev_bytes[abase]),
                         src=data_ptr + start,
                         count=str_len,
                     )
@@ -437,8 +438,8 @@ def _hash_string_rows_parallel[
 ](
     mut dispatcher: LocalDispatcher[NoopSink],
     var cancel_token: CancellationToken,
-    data_ptr: UnsafePointer[UInt8, data_origin],
-    offs_ptr: UnsafePointer[Scalar[OffsetType], offs_origin],
+    data_ptr: Pointer[UInt8, data_origin],
+    offs_ptr: Pointer[Scalar[OffsetType], offs_origin],
     num_rows: Int,
 ) raises -> List[Int64]:
     """Phase A: every row's `_strenc_fnv_row`, computed on K row ranges.
@@ -498,8 +499,8 @@ def _encode_string_key_parallel[
 ](
     mut dispatcher: LocalDispatcher[NoopSink],
     var cancel_token: CancellationToken,
-    data_ptr: UnsafePointer[UInt8, data_origin],
-    offs_ptr: UnsafePointer[Scalar[OffsetType], offs_origin],
+    data_ptr: Pointer[UInt8, data_origin],
+    offs_ptr: Pointer[Scalar[OffsetType], offs_origin],
     num_rows: Int,
     mut out_encoded: List[Int],
     mut out_rev_bytes: List[UInt8],

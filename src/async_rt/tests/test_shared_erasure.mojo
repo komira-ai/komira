@@ -24,7 +24,8 @@
 #      (`num_workers()` must NOT be 0; the dict entry must resolve).
 # =============================================================================
 
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_equal, assert_true
 
 from async_rt.runtime.shared_erasure import (
@@ -88,7 +89,7 @@ struct _HeapWork(Movable, Deinitable, ErasableWork):
 
     def __init__(out self, var items: List[Int]):
         self._items = items^
-        var raw = alloc[Int](1)
+        var raw = unsafe_alloc[Int](1)
         raw[] = 0
         self._accum = OwnedPointer[Int](unsafe_from_raw_pointer=raw)
 
@@ -182,7 +183,7 @@ struct _ResultWork(Movable, Deinitable, ErasableWork):
 
 
 def _result_step_for(
-    p: UnsafePointer[UInt8, MutUntrackedOrigin],
+    p: Pointer[UInt8, MutUntrackedOrigin],
 ) raises -> ErasedStepResult:
     """A PRODUCER step trampoline for `_ResultWork` that heap-boxes a Movable
     `_HeapResult` OUT through the erasure (the handler-frame arm pattern). This
@@ -195,13 +196,13 @@ def _result_step_for(
     monomorphize the SAME W), build the result in-place, heap-box it into an
     `OwnedPointer[UInt8]`, and carry it in the ErasedStepResult. The pointer
     never escapes this body."""
-    var work_ptr = p.bitcast[_ResultWork]()
+    var work_ptr = p.unsafe_bitcast[_ResultWork]()
     var result = work_ptr[].make_result()
-    var result_home = alloc[_HeapResult](1)
+    var result_home = unsafe_alloc[_HeapResult](1)
     # SAFETY: fresh allocation we own; move the heap result into it.
-    UnsafePointer(to=result_home[]).unsafe_write(result^)
+    Pointer(to=result_home[]).unsafe_write(result^)
     var result_blob = OwnedPointer[UInt8](
-        unsafe_from_raw_pointer=result_home.bitcast[UInt8]()
+        unsafe_from_raw_pointer=result_home.unsafe_bitcast[UInt8]()
     )
     return ErasedStepResult.done(result_blob^)
 
@@ -218,9 +219,9 @@ def test_erased_handle_result_arm_heap_result_roundtrip() raises -> None:
     var work = _ResultWork(_ints3(10, 20, 30))  # total = 60
     # Heap-box the work the way make_erased does, then call the producer step
     # trampoline over its home (proving the result round-trip end to end).
-    var work_home = alloc[_ResultWork](1)
-    UnsafePointer(to=work_home[]).unsafe_write(work^)
-    var p = work_home.bitcast[UInt8]().unsafe_origin_cast[MutUntrackedOrigin]()
+    var work_home = unsafe_alloc[_ResultWork](1)
+    Pointer(to=work_home[]).unsafe_write(work^)
+    var p = work_home.unsafe_bitcast[UInt8]().unsafe_origin_cast[MutUntrackedOrigin]()
     var sr = _result_step_for(p)
     assert_true(sr.is_done())
     assert_true(sr.has_result())
@@ -234,7 +235,7 @@ def test_erased_handle_result_arm_heap_result_roundtrip() raises -> None:
     # Drop the work home (its destructor frees the work's List), bypassing
     # double-destruction of the moved-out result (already owned by `result`).
     work_home.unsafe_deinit_pointee()
-    work_home.bitcast[UInt8]().free()
+    work_home.unsafe_bitcast[UInt8]().unsafe_free()
     _ = result^
 
 
@@ -334,7 +335,7 @@ def test_statebound_through_erasure_field_free_shared_segment() raises -> None:
     # The SHARED Segment's home address — every shard must observe THIS exact
     # address (a field of the ONE borrowed ctx) through the erased payload
     # (proving share, not copy).
-    var seg_addr = Int(UnsafePointer(to=ctx.seg))
+    var seg_addr = Int(Pointer(to=ctx.seg))
 
     # Build N erased shards, each binding the SAME ctx borrow. `origin_of(ctx)`
     # is the concrete origin every shard rides. ErasedHandle is
@@ -352,7 +353,7 @@ def test_statebound_through_erasure_field_free_shared_segment() raises -> None:
         # BEFORE erasure: confirm the shard sees the shared Segment home (the
         # SAME ctx.seg address) through the bound concrete-origin pointer.
         observed_seg_addrs.append(
-            Int(UnsafePointer(to=shard.ctx_ref().seg))
+            Int(Pointer(to=shard.ctx_ref().seg))
         )
         # Erase it into a handle — borrow-safety must SURVIVE this.
         handles.append(
@@ -635,7 +636,7 @@ struct _EngineConsumerWork[origin: Origin[mut=False]](
 
     def __init__(out self, var engine: CarriedHandle[SharedEngine, Self.origin]):
         self._engine = engine^
-        var raw = alloc[Int](1)
+        var raw = unsafe_alloc[Int](1)
         raw[] = -1  # sentinel: -1 means "not read yet"
         self._read_num_workers = OwnedPointer[Int](unsafe_from_raw_pointer=raw)
 

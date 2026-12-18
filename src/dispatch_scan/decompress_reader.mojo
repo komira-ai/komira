@@ -37,7 +37,7 @@
 #   buffer-too-small failure, ceiling at 16 GiB (`max_output_cap`).
 #
 # Pointer rules:
-#   - No `UnsafePointer` anywhere. Public API takes `String` / `Span` and
+#   - No `Pointer` anywhere. Public API takes `String` / `Span` and
 #     returns `SharedAlignedBuffer[HeapRegion]`; the codecs take Spans.
 #   - No wildcard origins, no `unsafe_from_address=`, no partial moves.
 #   - No environment reads.

@@ -105,11 +105,11 @@ def test_local_fs_list_returns_empty() raises:
     var d = base + String("/traitelab_empty_") + String(Int(pid))
     var rm = String("rm -rf '") + d + String("'")
     var rm_l = rm
-    _ = external_call["system", Int32](rm_l.as_c_string_slice().unsafe_ptr())
+    _ = external_call["system", Int32](rm_l.as_c_string_slice().ptr())
     var mk = String("mkdir -p '") + d + String("'")
     var mk_l = mk
     var rc = external_call["system", Int32](
-        mk_l.as_c_string_slice().unsafe_ptr()
+        mk_l.as_c_string_slice().ptr()
     )
     assert_equal(Int(rc), 0)
     var fs = LocalFs[NoopSink].new()

@@ -37,7 +37,7 @@
 # its expiry on an injected retry `MonotonicClock` (`SystemClock`
 # unless `with_clock` swaps it), as AzureImdsProvider does.
 #
-# No UnsafePointer in any signature, no wildcard origin.
+# No Pointer in any signature, no wildcard origin.
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor

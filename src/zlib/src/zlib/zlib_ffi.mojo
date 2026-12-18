@@ -59,7 +59,7 @@
 # signature holds a raw pointer.
 # Internal FFI (underscore-prefixed: private to this module by convention; the
 # compiler does not enforce it):
-#   * The `_zlib_*_ffi` entries take UnsafePointer with CALLER-CHOSEN origins
+#   * The `_zlib_*_ffi` entries take Pointer with CALLER-CHOSEN origins
 #     (Origin / MutOrigin generic params), NOT wildcards; only the Span
 #     entries call them, with pointers taken from their Spans.
 #   * The handle singleton is a stdlib `_Global` slot; `get_or_create_ptr()`
@@ -78,7 +78,8 @@
 # =============================================================================
 
 from std.ffi import OwnedDLHandle, _Global
-from std.memory import alloc, unsafe_memset
+from std.memory import unsafe_memset
+from std.memory.alloc import unsafe_alloc
 from std.os import abort
 from std.sys.info import CompilationTarget
 
@@ -156,7 +157,7 @@ comptime _ZLIB_FFI_GLOBAL = _Global[
 
 
 @always_inline
-def _default_zlib_ffi_handle() raises -> UnsafePointer[
+def _default_zlib_ffi_handle() raises -> Pointer[
     OwnedDLHandle, MutUntrackedOrigin
 ]:
     """Return the process-lifetime libz handle slot (init-once via `_Global`).
@@ -174,7 +175,7 @@ def _default_zlib_ffi_handle() raises -> UnsafePointer[
 
 
 @always_inline
-def _z_stream_init_zero(z: UnsafePointer[UInt8, MutUntrackedOrigin]):
+def _z_stream_init_zero(z: Pointer[UInt8, MutUntrackedOrigin]):
     """Zero-fill the 112-byte z_stream area. Sets zalloc/zfree/opaque to
     NULL so libz uses its default allocator.
     """
@@ -183,10 +184,10 @@ def _z_stream_init_zero(z: UnsafePointer[UInt8, MutUntrackedOrigin]):
 
 @always_inline
 def _z_stream_set_in_out(
-    z: UnsafePointer[UInt8, MutUntrackedOrigin],
-    src: UnsafePointer[UInt8, MutUntrackedOrigin],
+    z: Pointer[UInt8, MutUntrackedOrigin],
+    src: Pointer[UInt8, MutUntrackedOrigin],
     src_len: Int,
-    dst: UnsafePointer[UInt8, MutUntrackedOrigin],
+    dst: Pointer[UInt8, MutUntrackedOrigin],
     dst_cap: Int,
 ):
     """Set next_in/avail_in/next_out/avail_out at z_stream offsets 0/8/24/32.
@@ -198,36 +199,36 @@ def _z_stream_set_in_out(
       offset 32, size 4: avail_out (unsigned int)
     total_out lives at offset 40 (read post-deflate via _z_stream_total_out).
     """
-    var nin_words = z.bitcast[UInt64]()
+    var nin_words = z.unsafe_bitcast[UInt64]()
     nin_words[0] = UInt64(Int(src))
-    var av_in = (z + 8).bitcast[UInt32]()
+    var av_in = (z + 8).unsafe_bitcast[UInt32]()
     av_in[0] = UInt32(src_len)
-    var nout_words = (z + 24).bitcast[UInt64]()
+    var nout_words = (z + 24).unsafe_bitcast[UInt64]()
     nout_words[0] = UInt64(Int(dst))
-    var av_out = (z + 32).bitcast[UInt32]()
+    var av_out = (z + 32).unsafe_bitcast[UInt32]()
     av_out[0] = UInt32(dst_cap)
 
 
 @always_inline
-def _z_stream_set_avail_in(z: UnsafePointer[UInt8, MutUntrackedOrigin], n: Int):
+def _z_stream_set_avail_in(z: Pointer[UInt8, MutUntrackedOrigin], n: Int):
     """Set avail_in @ offset 8 (UInt32) without moving next_in."""
-    (z + 8).bitcast[UInt32]()[0] = UInt32(n)
+    (z + 8).unsafe_bitcast[UInt32]()[0] = UInt32(n)
 
 
 @always_inline
-def _z_stream_set_avail_out(z: UnsafePointer[UInt8, MutUntrackedOrigin], n: Int):
+def _z_stream_set_avail_out(z: Pointer[UInt8, MutUntrackedOrigin], n: Int):
     """Set avail_out @ offset 32 (UInt32) without moving next_out."""
-    (z + 32).bitcast[UInt32]()[0] = UInt32(n)
+    (z + 32).unsafe_bitcast[UInt32]()[0] = UInt32(n)
 
 
 @always_inline
-def _z_stream_total_out(z: UnsafePointer[UInt8, MutUntrackedOrigin]) -> Int:
+def _z_stream_total_out(z: Pointer[UInt8, MutUntrackedOrigin]) -> Int:
     """Read total_out @ offset 40 (UInt64)."""
-    return Int((z + 40).bitcast[UInt64]()[0])
+    return Int((z + 40).unsafe_bitcast[UInt64]()[0])
 
 
 @always_inline
-def _z_stream_total_in(z: UnsafePointer[UInt8, MutUntrackedOrigin]) -> Int:
+def _z_stream_total_in(z: Pointer[UInt8, MutUntrackedOrigin]) -> Int:
     """Read total_in @ offset 16 (UInt64).
 
     z_stream layout continues from `_z_stream_set_in_out`:
@@ -238,29 +239,29 @@ def _z_stream_total_in(z: UnsafePointer[UInt8, MutUntrackedOrigin]) -> Int:
     total_in is the field a stream SCANNER needs and total_out cannot supply: to
     find where one deflate stream ends and the next begins in a concatenated
     container (a git packfile), you must know how much INPUT the stream ate."""
-    return Int((z + 16).bitcast[UInt64]()[0])
+    return Int((z + 16).unsafe_bitcast[UInt64]()[0])
 
 
 @always_inline
-def _z_stream_avail_in(z: UnsafePointer[UInt8, MutUntrackedOrigin]) -> Int:
+def _z_stream_avail_in(z: Pointer[UInt8, MutUntrackedOrigin]) -> Int:
     """Read avail_in @ offset 8 (UInt32) — input bytes still UNREAD. Zero after a
     non-Z_STREAM_END `inflate` means the stream is truncated: there is nothing
     left to feed it, so no further round can make progress."""
-    return Int((z + 8).bitcast[UInt32]()[0])
+    return Int((z + 8).unsafe_bitcast[UInt32]()[0])
 
 
 @always_inline
 def _z_stream_set_out(
-    z: UnsafePointer[UInt8, MutUntrackedOrigin],
-    dst: UnsafePointer[UInt8, MutUntrackedOrigin],
+    z: Pointer[UInt8, MutUntrackedOrigin],
+    dst: Pointer[UInt8, MutUntrackedOrigin],
     dst_cap: Int,
 ):
     """Re-point next_out/avail_out (offsets 24/32) WITHOUT touching next_in /
     avail_in, so a bounded scratch buffer can be reused across `inflate` calls
     while the input cursor keeps advancing."""
-    var nout_words = (z + 24).bitcast[UInt64]()
+    var nout_words = (z + 24).unsafe_bitcast[UInt64]()
     nout_words[0] = UInt64(Int(dst))
-    var av_out = (z + 32).bitcast[UInt32]()
+    var av_out = (z + 32).unsafe_bitcast[UInt32]()
     av_out[0] = UInt32(dst_cap)
 
 
@@ -272,9 +273,9 @@ def _z_stream_set_out(
 def _zlib_deflate_ffi[
     sori: Origin, dori: MutOrigin
 ](
-    dst: UnsafePointer[UInt8, dori],
+    dst: Pointer[UInt8, dori],
     dst_capacity: Int,
-    src: UnsafePointer[UInt8, sori],
+    src: Pointer[UInt8, sori],
     src_size: Int,
     level: Int32,
     window_bits: Int32,
@@ -310,12 +311,12 @@ def _zlib_deflate_ffi[
     # Fetch zlib version string — `deflateInit2_` validates that the caller
     # compiled against a compatible zlib ABI (Z_VERSION_ERROR = -6 otherwise).
     var version = handle_ptr[].call[
-        "zlibVersion", UnsafePointer[UInt8, MutUntrackedOrigin]
+        "zlibVersion", Pointer[UInt8, MutUntrackedOrigin]
     ]()
 
     # Allocate the opaque z_stream scratch buffer (112 bytes, zero-init).
     # SAFETY: `strm` is freed via `deflateEnd` + alloc.free() before return.
-    var strm = alloc[UInt8](_Z_STREAM_BYTES)
+    var strm = unsafe_alloc[UInt8](_Z_STREAM_BYTES)
     _z_stream_init_zero(strm)
     # Cursors only: the loop below offers the bytes in slices.
     _z_stream_set_in_out(
@@ -334,7 +335,7 @@ def _zlib_deflate_ffi[
         _Z_DEFAULT_STRATEGY, version, Int32(_Z_STREAM_BYTES),
     )
     if Int(init_rc) != Int(_Z_OK):
-        strm.free()
+        strm.unsafe_free()
         raise Error(
             "libz deflateInit2_ failed (rc=" + String(Int(init_rc))
             + ", level=" + String(Int(level))
@@ -362,7 +363,7 @@ def _zlib_deflate_ffi[
             break
     if Int(rc) != Int(_Z_STREAM_END):
         _ = handle_ptr[].call["deflateEnd", Int32](strm)
-        strm.free()
+        strm.unsafe_free()
         raise Error(
             "libz deflate(Z_FINISH) failed (rc=" + String(Int(rc))
             + ", input_len=" + String(src_size)
@@ -371,7 +372,7 @@ def _zlib_deflate_ffi[
 
     var written = _z_stream_total_out(strm)
     var _end_rc = handle_ptr[].call["deflateEnd", Int32](strm)
-    strm.free()
+    strm.unsafe_free()
     return written
 
 
@@ -393,10 +394,10 @@ def _zlib_compress_bound_ffi(src_size: Int, window_bits: Int32) raises -> Int:
     var handle_ptr = _default_zlib_ffi_handle()
 
     var version = handle_ptr[].call[
-        "zlibVersion", UnsafePointer[UInt8, MutUntrackedOrigin]
+        "zlibVersion", Pointer[UInt8, MutUntrackedOrigin]
     ]()
 
-    var strm = alloc[UInt8](_Z_STREAM_BYTES)
+    var strm = unsafe_alloc[UInt8](_Z_STREAM_BYTES)
     _z_stream_init_zero(strm)
 
     # Use level 6 (libz default) for the bound; the bound is conservative
@@ -407,7 +408,7 @@ def _zlib_compress_bound_ffi(src_size: Int, window_bits: Int32) raises -> Int:
         _Z_DEFAULT_STRATEGY, version, Int32(_Z_STREAM_BYTES),
     )
     if Int(init_rc) != Int(_Z_OK):
-        strm.free()
+        strm.unsafe_free()
         raise Error(
             "libz deflateInit2_ (for bound) failed (rc="
             + String(Int(init_rc)) + ")"
@@ -417,7 +418,7 @@ def _zlib_compress_bound_ffi(src_size: Int, window_bits: Int32) raises -> Int:
         strm, Int64(src_size)
     )
     var _end_rc = handle_ptr[].call["deflateEnd", Int32](strm)
-    strm.free()
+    strm.unsafe_free()
     return Int(bound)
 
 
@@ -436,10 +437,10 @@ comptime _WBITS_AUTO: Int32 = 15 + 32
 
 
 @always_inline
-def _z_stream_avail_out(z: UnsafePointer[UInt8, MutUntrackedOrigin]) -> Int:
+def _z_stream_avail_out(z: Pointer[UInt8, MutUntrackedOrigin]) -> Int:
     """Read avail_out @ offset 32 (UInt32) — output space still UNWRITTEN. Zero
     after a non-Z_STREAM_END `inflate` means the output buffer filled up."""
-    return Int((z + 32).bitcast[UInt32]()[0])
+    return Int((z + 32).unsafe_bitcast[UInt32]()[0])
 
 
 @fieldwise_init
@@ -457,9 +458,9 @@ struct ZlibInflateOutcome(Copyable, Movable):
 def _zlib_inflate_once[
     sori: Origin, dori: MutOrigin
 ](
-    dst: UnsafePointer[UInt8, dori],
+    dst: Pointer[UInt8, dori],
     dst_capacity: Int,
-    src: UnsafePointer[UInt8, sori],
+    src: Pointer[UInt8, sori],
     src_size: Int,
     window_bits: Int32,
 ) raises -> ZlibInflateOutcome:
@@ -478,12 +479,12 @@ def _zlib_inflate_once[
 
     # Fetch zlib version string for the inflateInit2_ ABI handshake.
     var version = handle_ptr[].call[
-        "zlibVersion", UnsafePointer[UInt8, MutUntrackedOrigin]
+        "zlibVersion", Pointer[UInt8, MutUntrackedOrigin]
     ]()
 
     # Allocate the opaque z_stream scratch buffer (112 bytes, zero-init).
     # SAFETY: `strm` is freed via `inflateEnd` + alloc.free() before return.
-    var strm = alloc[UInt8](_Z_STREAM_BYTES)
+    var strm = unsafe_alloc[UInt8](_Z_STREAM_BYTES)
     _z_stream_init_zero(strm)
     _z_stream_set_in_out(
         strm,
@@ -497,7 +498,7 @@ def _zlib_inflate_once[
         strm, window_bits, version, Int32(_Z_STREAM_BYTES),
     )
     if Int(init_rc) != Int(_Z_OK):
-        strm.free()
+        strm.unsafe_free()
         raise Error(
             "libz inflateInit2_ failed (rc=" + String(Int(init_rc))
             + ", window_bits=" + String(Int(window_bits)) + ")"
@@ -509,7 +510,7 @@ def _zlib_inflate_once[
     var unread = _z_stream_avail_in(strm)
     var unwritten = _z_stream_avail_out(strm)
     var _end_rc = handle_ptr[].call["inflateEnd", Int32](strm)
-    strm.free()
+    strm.unsafe_free()
     return ZlibInflateOutcome(rc, written, unread, unwritten)
 
 
@@ -521,7 +522,7 @@ def _zlib_inflate_once[
 def _zlib_skip_stream_ffi[
     sori: Origin
 ](
-    src: UnsafePointer[UInt8, sori],
+    src: Pointer[UInt8, sori],
     src_size: Int,
     window_bits: Int32 = _WBITS_AUTO,
 ) raises -> Int:
@@ -551,11 +552,11 @@ def _zlib_skip_stream_ffi[
     """
     var handle_ptr = _default_zlib_ffi_handle()
     var version = handle_ptr[].call[
-        "zlibVersion", UnsafePointer[UInt8, MutUntrackedOrigin]
+        "zlibVersion", Pointer[UInt8, MutUntrackedOrigin]
     ]()
 
-    var scratch = alloc[UInt8](_SKIP_SCRATCH_BYTES)
-    var strm = alloc[UInt8](_Z_STREAM_BYTES)
+    var scratch = unsafe_alloc[UInt8](_SKIP_SCRATCH_BYTES)
+    var strm = unsafe_alloc[UInt8](_Z_STREAM_BYTES)
     _z_stream_init_zero(strm)
     _z_stream_set_in_out(
         strm,
@@ -569,8 +570,8 @@ def _zlib_skip_stream_ffi[
         strm, window_bits, version, Int32(_Z_STREAM_BYTES),
     )
     if Int(init_rc) != Int(_Z_OK):
-        strm.free()
-        scratch.free()
+        strm.unsafe_free()
+        scratch.unsafe_free()
         raise Error(
             "libz inflateInit2_ failed in skip (rc=" + String(Int(init_rc))
             + ", window_bits=" + String(Int(window_bits)) + ")"
@@ -588,8 +589,8 @@ def _zlib_skip_stream_ffi[
         if Int(rc) != Int(_Z_OK) and Int(rc) != Int(_Z_BUF_ERROR):
             var consumed_err = _z_stream_total_in(strm)
             _ = handle_ptr[].call["inflateEnd", Int32](strm)
-            strm.free()
-            scratch.free()
+            strm.unsafe_free()
+            scratch.unsafe_free()
             raise Error(
                 "libz inflate failed in skip (rc=" + String(Int(rc))
                 + ", input_len=" + String(src_size)
@@ -601,8 +602,8 @@ def _zlib_skip_stream_ffi[
         # and is handled by re-pointing the scratch at the top of the loop.)
         if _z_stream_avail_in(strm) == 0:
             _ = handle_ptr[].call["inflateEnd", Int32](strm)
-            strm.free()
-            scratch.free()
+            strm.unsafe_free()
+            scratch.unsafe_free()
             raise Error(
                 "libz inflate: truncated deflate stream in skip (input_len="
                 + String(src_size) + ")"
@@ -610,8 +611,8 @@ def _zlib_skip_stream_ffi[
         guard += 1
         if guard > _SKIP_MAX_ROUNDS:
             _ = handle_ptr[].call["inflateEnd", Int32](strm)
-            strm.free()
-            scratch.free()
+            strm.unsafe_free()
+            scratch.unsafe_free()
             raise Error(
                 "libz inflate: skip exceeded " + String(_SKIP_MAX_ROUNDS)
                 + " rounds (" + String(_SKIP_MAX_ROUNDS * _SKIP_SCRATCH_BYTES)
@@ -620,8 +621,8 @@ def _zlib_skip_stream_ffi[
 
     var consumed = _z_stream_total_in(strm)
     _ = handle_ptr[].call["inflateEnd", Int32](strm)
-    strm.free()
-    scratch.free()
+    strm.unsafe_free()
+    scratch.unsafe_free()
     return consumed
 
 

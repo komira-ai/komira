@@ -133,34 +133,34 @@ def _gather_fixed_column(
         # origin-tied view_{ro,mut} + _unsafe_ptr + bitcast.
         # ByteView pins data_buf borrow alive across the gather loop.
         var dst8_view = data_buf.view_mut()
-        var dst8 = dst8_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var dst8 = dst8_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         for i in range(count):
             var pair = indices[i]
             var src_idx = pair[0]
             var row_idx = pair[1]
             ref src_col = sources[src_idx].column_at(col)
             var src8_view = src_col._data.view_ro()
-            var src8 = src8_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+            var src8 = src8_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
             (dst8 + i)[] = (src8 + src_col._offset + row_idx)[]
     elif elem_size == 4:
         # PERF-CRITICAL: typed-pointer dest preserves direct typed store.
         # R3.2c.13: migrate off banned _typed_ptr_{ro,mut} wildcard shims onto
         # origin-tied view_{ro,mut} + _unsafe_ptr + bitcast.
         var dst4_view = data_buf.view_mut()
-        var dst4 = dst4_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var dst4 = dst4_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         for i in range(count):
             var pair = indices[i]
             var src_idx = pair[0]
             var row_idx = pair[1]
             ref src_col = sources[src_idx].column_at(col)
             var src4_view = src_col._data.view_ro()
-            var src4 = src4_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+            var src4 = src4_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
             (dst4 + i)[] = (src4 + src_col._offset + row_idx)[]
     elif elem_size == 2:
         # INT16 / UINT16 / FLOAT16 take a typed store, matching the 8- and
         # 4-byte arms.
         var dst2_view = data_buf.view_mut()
-        var dst2 = dst2_view._unsafe_ptr().bitcast[Scalar[DType.int16]]()
+        var dst2 = dst2_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int16]]()
         gather_note_narrow_typed(count)
         for i in range(count):
             var pair = indices[i]
@@ -168,11 +168,11 @@ def _gather_fixed_column(
             var row_idx = pair[1]
             ref src_col = sources[src_idx].column_at(col)
             var src2_view = src_col._data.view_ro()
-            var src2 = src2_view._unsafe_ptr().bitcast[Scalar[DType.int16]]()
+            var src2 = src2_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int16]]()
             (dst2 + i)[] = (src2 + src_col._offset + row_idx)[]
     elif elem_size == 1:
         var dst1_view = data_buf.view_mut()
-        var dst1 = dst1_view._unsafe_ptr().bitcast[Scalar[DType.int8]]()
+        var dst1 = dst1_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int8]]()
         gather_note_narrow_typed(count)
         for i in range(count):
             var pair = indices[i]
@@ -180,7 +180,7 @@ def _gather_fixed_column(
             var row_idx = pair[1]
             ref src_col = sources[src_idx].column_at(col)
             var src1_view = src_col._data.view_ro()
-            var src1 = src1_view._unsafe_ptr().bitcast[Scalar[DType.int8]]()
+            var src1 = src1_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int8]]()
             (dst1 + i)[] = (src1 + src_col._offset + row_idx)[]
     else:
         # Unreachable: `_fixed_elem_size` returns 1, 2, 4 or 8 for a supported
@@ -255,13 +255,13 @@ def _gather_string_column[offset_width: Int](
         # origin-tied view_ro + _unsafe_ptr + bitcast.
         if off_size == 4:
             var off_view = src_col._offsets.value().view_ro()
-            var off_ptr = off_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+            var off_ptr = off_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
             var s = Int((off_ptr + row)[])
             var e = Int((off_ptr + row + 1)[])
             total_bytes += e - s
         else:
             var off_view64 = src_col._offsets.value().view_ro()
-            var off_ptr64 = off_view64._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+            var off_ptr64 = off_view64._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
             var s64 = Int((off_ptr64 + row)[])
             var e64 = Int((off_ptr64 + row + 1)[])
             total_bytes += e64 - s64
@@ -304,7 +304,7 @@ def _gather_string_column[offset_width: Int](
         # R3.2c.13: migrate off banned _typed_ptr_{ro,mut} wildcard shims onto
         # origin-tied view_{ro,mut} + _unsafe_ptr + bitcast.
         var out_off32_view = offsets_buf.view_mut()
-        var out_off32 = out_off32_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var out_off32 = out_off32_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         (out_off32 + 0)[] = Int32(0)
         for i in range(count):
             var pair = indices[i]
@@ -313,7 +313,7 @@ def _gather_string_column[offset_width: Int](
             ref src_col = sources[src_idx].column_at(col)
             var row = src_col._offset + row_idx
             var off_view = src_col._offsets.value().view_ro()
-            var off_ptr = off_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+            var off_ptr = off_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
             var s = Int((off_ptr + row)[])
             var e = Int((off_ptr + row + 1)[])
             var n = e - s
@@ -331,7 +331,7 @@ def _gather_string_column[offset_width: Int](
         # R3.2c.13: migrate off banned _typed_ptr_{ro,mut} wildcard shims onto
         # origin-tied view_{ro,mut} + _unsafe_ptr + bitcast.
         var out_off64_view = offsets_buf.view_mut()
-        var out_off64 = out_off64_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var out_off64 = out_off64_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         (out_off64 + 0)[] = Int64(0)
         for i in range(count):
             var pair = indices[i]
@@ -340,7 +340,7 @@ def _gather_string_column[offset_width: Int](
             ref src_col = sources[src_idx].column_at(col)
             var row = src_col._offset + row_idx
             var off_view64 = src_col._offsets.value().view_ro()
-            var off_ptr64 = off_view64._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+            var off_ptr64 = off_view64._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
             var s64 = Int((off_ptr64 + row)[])
             var e64 = Int((off_ptr64 + row + 1)[])
             var n = e64 - s64
@@ -392,7 +392,7 @@ def _gather_bool_column(
     # R3.2c.13: migrate off banned _typed_ptr_mut wildcard shim onto
     # origin-tied view_mut + _unsafe_ptr + bitcast.
     var data_ptr_view = data_buf.view_mut()
-    var data_ptr = data_ptr_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+    var data_ptr = data_ptr_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
 
     var any_validity = False
     var n_sources = len(sources)

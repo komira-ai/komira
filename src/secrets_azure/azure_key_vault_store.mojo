@@ -199,7 +199,7 @@ struct AzureKeyVaultStore[C: Connector, T: AzureTokenSource](
 
     Fields are a `def () thin -> C` fn-ptr (a code pointer, no heap), the
     moved-in token source `T` and an optional dial host. No wildcard-origin
-    field, no UnsafePointer field; no secret is ever a struct field (the
+    field, no Pointer field; no secret is ever a struct field (the
     resolved value is built in the frame and returned)."""
 
     # The connector factory — a `thin` (non-raising, non-capturing) fn-ptr.

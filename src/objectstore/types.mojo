@@ -14,7 +14,7 @@
 # the HTTP-backed conformers add the live network.
 #
 # Encapsulation discipline:
-#   * ZERO UnsafePointer in any public surface.
+#   * ZERO Pointer in any public surface.
 #   * ZERO wildcard origins.
 # =============================================================================
 
@@ -196,7 +196,7 @@ struct RangeSet(Movable, Deinitable):
 # the result just reports per-range status + byte counts.
 #
 # Encapsulation: pure POD — two parallel Lists of trivial scalars + a
-# rollup. ZERO UnsafePointer, ZERO origin, ZERO reactor/handle. Crosses
+# rollup. ZERO Pointer, ZERO origin, ZERO reactor/handle. Crosses
 # the trait boundary by value.
 # -----------------------------------------------------------------------------
 

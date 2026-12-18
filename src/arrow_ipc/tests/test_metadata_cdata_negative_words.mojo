@@ -61,7 +61,7 @@ def _decode_error(words: List[Int]) -> String:
         _ = decode_metadata(p)
     except e:
         msg = String(e)
-    p.free()
+    p.unsafe_free()
     return msg
 
 
@@ -142,10 +142,10 @@ def _check_reads(words: List[Int]) raises:
             var u = words[i + j] & 0xFFFFFFFF
             var got = Int(_bytes_to_i32(p + j * 4))
             if got != _signed(u):
-                p.free()
+                p.unsafe_free()
                 assert_equal(got, _signed(u), "word " + String(u))
         i += k
-    p.free()
+    p.unsafe_free()
 
 
 def test_bytes_to_i32_top_bit_set_sweep() raises:

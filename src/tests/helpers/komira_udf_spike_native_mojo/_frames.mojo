@@ -83,19 +83,19 @@ comptime _CHILD_AT = 3
 
 
 def _stream_release(s: Void):
-    var st = s.bitcast[CArrowDeviceArrayStream]()
+    var st = s.unsafe_bitcast[CArrowDeviceArrayStream]()
     if not is_null(st[].release):
         as_release(st[].release)(s)
 
 
 def _frame_open(i: Void, call: Void, in_p: Void, out_p: Void, e: Void) abi("C") -> Int32:
-    var inst = i.bitcast[_Inst]()
+    var inst = i.unsafe_bitcast[_Inst]()
     var host = inst[].host
     var mine = _scratch(host, _STREAM)
     # Moved in, whatever the status: copy the six words, NULL the source.
     for w in range(6):
-        mine.bitcast[Int64]()[w] = in_p.bitcast[Int64]()[w]
-    in_p.bitcast[CArrowDeviceArrayStream]()[].release = null_void()
+        mine.unsafe_bitcast[Int64]()[w] = in_p.unsafe_bitcast[Int64]()[w]
+    in_p.unsafe_bitcast[CArrowDeviceArrayStream]()[].release = null_void()
     var shape = inst[].fx.shape
     var rc = OK
     if shape & (SHAPE_MAP_BATCHES_FRAME | SHAPE_AGG_PLAIN | SHAPE_STEP) == 0:
@@ -114,13 +114,13 @@ def _frame_open(i: Void, call: Void, in_p: Void, out_p: Void, e: Void) abi("C") 
 def _pull(fr: Void, b: Void, e: Void) -> Int32:
     """The next input batch into `b`: OK, with b's release NULL at the end;
     else a failure with `e` filled (the file header says which)."""
-    var f = fr.bitcast[_Frame]()
+    var f = fr.unsafe_bitcast[_Frame]()
     for w in range(16):
-        b.bitcast[Int64]()[w] = 0
+        b.unsafe_bitcast[Int64]()[w] = 0
     if f[].in_failed:
         return fail(e, ERR_INTERNAL, "the input stream failed earlier")
     var s = f[].stream
-    var st = s.bitcast[CArrowDeviceArrayStream]()
+    var st = s.unsafe_bitcast[CArrowDeviceArrayStream]()
     var got = as_get_next(st[].get_next)(s, b)
     if got != 0:
         var le = as_last_error(st[].get_last_error)(s)
@@ -131,7 +131,7 @@ def _pull(fr: Void, b: Void, e: Void) -> Int32:
     if is_null(arr(b)[].release):
         return OK
     # SAFETY: `b` is a 128-byte device array the host just wrote.
-    var d = b.bitcast[CArrowDeviceArray]()
+    var d = b.unsafe_bitcast[CArrowDeviceArray]()
     if d[].device_type != ARROW_DEVICE_CPU or d[].device_id != -1 or not is_null(d[].sync_event):
         release_array(b)
         return fail(e, ERR_HOST_CONTRACT, "an input batch on another device than the CPU (design 4.4)")
@@ -155,20 +155,20 @@ def _pull(fr: Void, b: Void, e: Void) -> Int32:
 
 
 def _next_running_sum(fr: Void, out_p: Void, e: Void) -> Int32:
-    var f = fr.bitcast[_Frame]()
-    var b = _scratch(fr.bitcast[_Frame]()[].host, _DEVICE_ARRAY)
+    var f = fr.unsafe_bitcast[_Frame]()
+    var b = _scratch(fr.unsafe_bitcast[_Frame]()[].host, _DEVICE_ARRAY)
     var got = _pull(fr, b, e)
     if got != OK:
-        _free_scratch(fr.bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
+        _free_scratch(fr.unsafe_bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
         return got
     if is_null(arr(b)[].release):
         f[].done = True
-        _free_scratch(fr.bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
+        _free_scratch(fr.unsafe_bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
         return OK
     var n = length(b)
     if n_children(b) < 1:
         release_array(b)
-        _free_scratch(fr.bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
+        _free_scratch(fr.unsafe_bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
         return fail(e, ERR_INTERNAL, "running_sum: no input column")
     var x = child(b, 0)
     make_struct(out_p, n, 1)
@@ -176,13 +176,13 @@ def _next_running_sum(fr: Void, out_p: Void, e: Void) -> Int32:
     var d = make_col(col, n)
     for r in range(n):
         if not is_valid(x, r):
-            d.bitcast[Int64]()[r] = 0
+            d.unsafe_bitcast[Int64]()[r] = 0
             set_null(col, r)
             continue
         f[].running += i64_at(x, r)
-        d.bitcast[Int64]()[r] = f[].running
+        d.unsafe_bitcast[Int64]()[r] = f[].running
     release_array(b)
-    _free_scratch(fr.bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
+    _free_scratch(fr.unsafe_bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
     set_cpu(out_p)
     return OK
 
@@ -190,13 +190,13 @@ def _next_running_sum(fr: Void, out_p: Void, e: Void) -> Int32:
 def _next_group_max(fr: Void, out_p: Void, e: Void) -> Int32:
     """Pulls until a group is complete (or the input ends), and returns the
     completed groups' maxima, one row each, in ordinal order."""
-    var f = fr.bitcast[_Frame]()
+    var f = fr.unsafe_bitcast[_Frame]()
     var done = List[Int64]()
-    var b = _scratch(fr.bitcast[_Frame]()[].host, _DEVICE_ARRAY)
+    var b = _scratch(fr.unsafe_bitcast[_Frame]()[].host, _DEVICE_ARRAY)
     while len(done) == 0 and not f[].done:
         var got = _pull(fr, b, e)
         if got != OK:
-            _free_scratch(fr.bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
+            _free_scratch(fr.unsafe_bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
             return got
         var at_eos = is_null(arr(b)[].release)
         var n = 0 if at_eos else length(b)
@@ -204,7 +204,7 @@ def _next_group_max(fr: Void, out_p: Void, e: Void) -> Int32:
             f[].done = True
         if n > 0 and n_children(b) < 2:
             release_array(b)
-            _free_scratch(fr.bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
+            _free_scratch(fr.unsafe_bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
             return fail(e, ERR_INTERNAL, "group_max: a batch without its group and value columns")
         for r in range(n + 1):
             var at_end = r == n
@@ -222,12 +222,12 @@ def _next_group_max(fr: Void, out_p: Void, e: Void) -> Int32:
             if not at_end:
                 f[].max = i64_at(child(b, 1), r)
         release_array(b)
-    _free_scratch(fr.bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
+    _free_scratch(fr.unsafe_bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
     if len(done) == 0:
         return OK  # the end
     var d = make_col(out_p, len(done))
     for i in range(len(done)):
-        d.bitcast[Int64]()[i] = done[i]
+        d.unsafe_bitcast[Int64]()[i] = done[i]
     set_cpu(out_p)
     return OK
 
@@ -235,18 +235,18 @@ def _next_group_max(fr: Void, out_p: Void, e: Void) -> Int32:
 def _next_step(fr: Void, out_p: Void, e: Void) -> Int32:
     """A step: one length-1 batch of literals in; a table with no columns
     and as many rows as the first literal says, out."""
-    var b = _scratch(fr.bitcast[_Frame]()[].host, _DEVICE_ARRAY)
+    var b = _scratch(fr.unsafe_bitcast[_Frame]()[].host, _DEVICE_ARRAY)
     var rc = _pull(fr, b, e)
-    fr.bitcast[_Frame]()[].done = True
+    fr.unsafe_bitcast[_Frame]()[].done = True
     if rc != OK:
-        _free_scratch(fr.bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
+        _free_scratch(fr.unsafe_bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
         return rc
     if is_null(arr(b)[].release):
-        _free_scratch(fr.bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
+        _free_scratch(fr.unsafe_bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
         return fail(e, ERR_INTERNAL, "a step got no literal batch")
     var rows = i64_at(child(b, 0), 0) if length(b) == 1 and n_children(b) == 1 else Int64(-1)
     release_array(b)
-    _free_scratch(fr.bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
+    _free_scratch(fr.unsafe_bitcast[_Frame]()[].host, b, _DEVICE_ARRAY)
     if rows < 0:
         return fail(e, ERR_INTERNAL, "a step's literal batch is not one int64 row")
     make_struct(out_p, Int(rows), 0)
@@ -258,7 +258,7 @@ def _next_yield_n(fr: Void, n: Int64, out_p: Void, e: Void) -> Int32:
     """The input batch is the output (a runtime may return its input
     buffers), `n` times; then an error (naming no row after two, row 1
     after three), with the rest unread."""
-    var f = fr.bitcast[_Frame]()
+    var f = fr.unsafe_bitcast[_Frame]()
     if f[].running == n:
         f[].done = True
         if n == 2:
@@ -281,7 +281,7 @@ def _next_table(fr: Void, out_p: Void, e: Void, sliced: Bool) -> Int32:
     rows before them PAD_VALUE with null bits, in the child and in the
     struct's bitmap; table_null_count_unknown reports null_count -1. Both
     legal (n <= 62 here)."""
-    var f = fr.bitcast[_Frame]()
+    var f = fr.unsafe_bitcast[_Frame]()
     var host = f[].host
     var b = _scratch(host, _DEVICE_ARRAY)
     var got = _pull(fr, b, e)
@@ -304,10 +304,10 @@ def _next_table(fr: Void, out_p: Void, e: Void, sliced: Bool) -> Int32:
     var d = make_col(col, pad + n)
     for r in range(pad + n):
         if r < pad or not is_valid(x, r - pad):
-            d.bitcast[Int64]()[r] = PAD_VALUE if r < pad else 0
+            d.unsafe_bitcast[Int64]()[r] = PAD_VALUE if r < pad else 0
             set_null(col, r)
         else:
-            d.bitcast[Int64]()[r] = i64_at(x, r - pad)
+            d.unsafe_bitcast[Int64]()[r] = i64_at(x, r - pad)
     release_array(b)
     _free_scratch(host, b, _DEVICE_ARRAY)
     set_cpu(out_p)
@@ -320,7 +320,7 @@ def _next_table(fr: Void, out_p: Void, e: Void, sliced: Bool) -> Int32:
         arr(out_p)[].length = Int64(n)
         for r in range(_TABLE_AT):
             # SAFETY: struct_validity's 8 bytes; r < 8.
-            v.bitcast[UInt8]()[0] = v.bitcast[UInt8]()[0] & ~(UInt8(1) << UInt8(r))
+            v.unsafe_bitcast[UInt8]()[0] = v.unsafe_bitcast[UInt8]()[0] & ~(UInt8(1) << UInt8(r))
     else:
         arr(out_p)[].null_count = -1
     return OK
@@ -329,7 +329,7 @@ def _next_table(fr: Void, out_p: Void, e: Void, sliced: Bool) -> Int32:
 def _next_two_types(fr: Void, out_p: Void, e: Void) -> Int32:
     """Each input batch's column x as a table (x int64, 10 * x int32), nulls
     where x is null."""
-    var f = fr.bitcast[_Frame]()
+    var f = fr.unsafe_bitcast[_Frame]()
     var host = f[].host
     var b = _scratch(host, _DEVICE_ARRAY)
     var got = _pull(fr, b, e)
@@ -355,8 +355,8 @@ def _next_two_types(fr: Void, out_p: Void, e: Void) -> Int32:
         # SAFETY: make_col's values blocks of n rows (8 bytes each, int32 in
         # the first 4 * n of c1's).
         if is_valid(x, r):
-            d0.bitcast[Int64]()[r] = i64_at(x, r)
-            d1.bitcast[Int32]()[r] = Int32(10 * i64_at(x, r))
+            d0.unsafe_bitcast[Int64]()[r] = i64_at(x, r)
+            d1.unsafe_bitcast[Int32]()[r] = Int32(10 * i64_at(x, r))
         else:
             set_null(c0, r)
             set_null(c1, r)
@@ -369,7 +369,7 @@ def _next_two_types(fr: Void, out_p: Void, e: Void) -> Int32:
 def _next_row_counts(fr: Void, out_p: Void, e: Void) -> Int32:
     """frame_row_counts: each input batch, which has no columns, as a
     one-row table holding its row count (its length, design 3.4 rule 5)."""
-    var f = fr.bitcast[_Frame]()
+    var f = fr.unsafe_bitcast[_Frame]()
     var host = f[].host
     var b = _scratch(host, _DEVICE_ARRAY)
     var got = _pull(fr, b, e)
@@ -384,7 +384,7 @@ def _next_row_counts(fr: Void, out_p: Void, e: Void) -> Int32:
     release_array(b)
     _free_scratch(host, b, _DEVICE_ARRAY)
     make_struct(out_p, 1, 1)
-    make_col(child(out_p, 0), 1).bitcast[Int64]()[0] = Int64(n)
+    make_col(child(out_p, 0), 1).unsafe_bitcast[Int64]()[0] = Int64(n)
     set_cpu(out_p)
     return OK
 
@@ -392,7 +392,7 @@ def _next_row_counts(fr: Void, out_p: Void, e: Void) -> Int32:
 def _next_endless(out_p: Void) -> Int32:
     make_struct(out_p, 1, 1)
     var d = make_col(child(out_p, 0), 1)
-    d.bitcast[Int64]()[0] = 0
+    d.unsafe_bitcast[Int64]()[0] = 0
     set_cpu(out_p)
     return OK
 
@@ -401,7 +401,7 @@ def _frame_next(fr: Void, call: Void, out_p: Void, e: Void) abi("C") -> Int32:
     arr(out_p)[].release = null_void()
     if cancelled(call):
         return fail(e, ERR_CANCELLED, "cancelled between batches")
-    var f = fr.bitcast[_Frame]()
+    var f = fr.unsafe_bitcast[_Frame]()
     f[].call = call
     if f[].done:
         return OK  # the end: out's release stays NULL
@@ -414,7 +414,7 @@ def _frame_next(fr: Void, call: Void, out_p: Void, e: Void) abi("C") -> Int32:
         # One output before any pull: a one-row table [0].
         f[].yielded = True
         make_struct(out_p, 1, 1)
-        make_col(child(out_p, 0), 1).bitcast[Int64]()[0] = 0
+        make_col(child(out_p, 0), 1).unsafe_bitcast[Int64]()[0] = 0
         set_cpu(out_p)
         return OK
     if f[].fx == F_RUNNING_SUM or f[].fx == F_YIELD_FIRST:
@@ -427,7 +427,7 @@ def _frame_next(fr: Void, call: Void, out_p: Void, e: Void) abi("C") -> Int32:
         _free_error(e)
         f[].done = True
         make_struct(out_p, 1, 1)
-        make_col(child(out_p, 0), 1).bitcast[Int64]()[0] = -1
+        make_col(child(out_p, 0), 1).unsafe_bitcast[Int64]()[0] = -1
         set_cpu(out_p)
         return OK
     if f[].fx == F_GROUP_MAX:
@@ -448,8 +448,8 @@ def _frame_next(fr: Void, call: Void, out_p: Void, e: Void) abi("C") -> Int32:
 
 
 def _frame_close(fr: Void) abi("C"):
-    var host = fr.bitcast[_Frame]()[].host
-    var s = fr.bitcast[_Frame]()[].stream
+    var host = fr.unsafe_bitcast[_Frame]()[].host
+    var s = fr.unsafe_bitcast[_Frame]()[].stream
     _stream_release(s)
     _free_scratch(host, s, _STREAM)
     _unbox[_Frame](host, fr)

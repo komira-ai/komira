@@ -47,7 +47,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline (the Mojo pointer rules)
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcard origins / `unsafe_from_address` / `take_pointee`.
 #   * Position is `EpochCursor`, round-trips via `ByteBuffer` (owns
 #     `List[UInt8]`) — NEVER a raw pointer.

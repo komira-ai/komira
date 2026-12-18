@@ -67,7 +67,7 @@
 # move at all.
 #
 # Encapsulation: pure value/ref flow — a local engine, a local ring, a
-# local dictionary, POD records built field-by-field. No `UnsafePointer`, no
+# local dictionary, POD records built field-by-field. No `Pointer`, no
 # wildcard origin.
 # =============================================================================
 

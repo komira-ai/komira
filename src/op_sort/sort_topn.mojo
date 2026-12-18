@@ -18,9 +18,9 @@
 # tie-break key (see `sort_topn_sink.append_deterministic_tiebreak`).
 # =============================================================================
 
-from std.memory import alloc
 
 from arrow.primitive_array import PrimitiveArray
+from std.memory.alloc import unsafe_alloc
 
 from .sort import _sort_indices, sort_key_lt
 
@@ -64,12 +64,12 @@ def _topn_indices[dt: DType](
         return _sort_indices(keys, descending)
 
     var keys_view = keys.view_ro()
-    var key_ptr = keys_view._unsafe_ptr().bitcast[Scalar[dt]]()
+    var key_ptr = keys_view._unsafe_ptr().unsafe_bitcast[Scalar[dt]]()
 
     # SAFETY: `heap_keys` / `heap_idx` are owned by this frame and freed
     # before return; `key_ptr` borrows `keys`, which outlives the selection.
-    var heap_keys = alloc[Scalar[dt]](k)
-    var heap_idx = alloc[Scalar[DType.int32]](k)
+    var heap_keys = unsafe_alloc[Scalar[dt]](k)
+    var heap_idx = unsafe_alloc[Scalar[DType.int32]](k)
     for i in range(k):
         heap_keys[i] = (key_ptr + i)[]
         heap_idx[i] = Scalar[DType.int32](i)
@@ -92,7 +92,7 @@ def _topn_indices[dt: DType](
     # sorts before.
     var result = PrimitiveArray[DType.int32].allocate(k)
     var result_view = result.view_mut()
-    var result_ptr = result_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var result_ptr = result_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     for i in range(k):
         (result_ptr + i)[] = heap_idx[i]
     for i in range(1, k):
@@ -107,16 +107,16 @@ def _topn_indices[dt: DType](
             j -= 1
         (result_ptr + j)[] = idx_i
 
-    heap_keys.free()
-    heap_idx.free()
+    heap_keys.unsafe_free()
+    heap_idx.unsafe_free()
     return result^
 
 
 def _sift_down[
     dt: DType, //, o_keys: Origin[mut=True], o_idx: Origin[mut=True]
 ](
-    heap_keys: UnsafePointer[Scalar[dt], o_keys],
-    heap_idx: UnsafePointer[Scalar[DType.int32], o_idx],
+    heap_keys: Pointer[Scalar[dt], o_keys],
+    heap_idx: Pointer[Scalar[DType.int32], o_idx],
     n: Int,
     pos: Int,
     descending: Bool,

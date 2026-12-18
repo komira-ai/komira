@@ -34,7 +34,7 @@
 # REDACTION half; the BYTE representation (Array, not String) is the
 # wiping half.
 #
-# SAFETY. ZERO UnsafePointer crosses any boundary. The one `UnsafePointer` use
+# SAFETY. ZERO Pointer crosses any boundary. The one `Pointer` use
 # is INSIDE `zeroize_inline_array` (encapsulated in crypto,
 # origin-concrete, never surfaced). The scoped accessor hands out a `Span` whose
 # origin is `origin_of(self)` — it cannot outlive the value, so the

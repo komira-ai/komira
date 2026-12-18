@@ -31,7 +31,7 @@
 # # Encapsulation
 #
 # Pure value flow over owned `List[String]` / `List[List[String]]`. No
-# `UnsafePointer`, no wildcard origin, no fd handling here (the caller reads the
+# `Pointer`, no wildcard origin, no fd handling here (the caller reads the
 # files; this module merges already-materialized lines).
 # =============================================================================
 

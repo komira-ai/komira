@@ -81,7 +81,7 @@ def _probe_left_into[
     # Origin-tied view of the key buffer (`view_ro`), bitcast to Int64.
     # `probe_key_view` keepalive holds the borrow through the probe body.
     var probe_key_view = probe_keys.view_ro()
-    var probe_key_ptr = probe_key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var probe_key_ptr = probe_key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
 
     # SAFETY: Raw pointers for the chain walk. All four Lists are fields
     # of `self`, which is borrowed for the full duration of this method.
@@ -191,7 +191,7 @@ def probe_right(b: HashJoinBuilder, probe_keys: PrimitiveArray[DType.int64]) rai
     # Origin-tied view of the key buffer (`view_ro`), bitcast to Int64.
     # `probe_key_view` keepalive holds the borrow through the probe body.
     var probe_key_view = probe_keys.view_ro()
-    var probe_key_ptr = probe_key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var probe_key_ptr = probe_key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
 
     for probe_idx in range(n):
         var probe_key = Int64((probe_key_ptr + probe_idx)[])
@@ -259,7 +259,7 @@ def probe_full(b: HashJoinBuilder, probe_keys: PrimitiveArray[DType.int64]) rais
     # Origin-tied view of the key buffer (`view_ro`), bitcast to Int64.
     # `probe_key_view` keepalive holds the borrow through the probe body.
     var probe_key_view = probe_keys.view_ro()
-    var probe_key_ptr = probe_key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var probe_key_ptr = probe_key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
 
     for probe_idx in range(n):
         var probe_key = Int64((probe_key_ptr + probe_idx)[])

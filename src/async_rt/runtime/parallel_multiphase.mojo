@@ -43,7 +43,8 @@
 # =============================================================================
 
 from async_rt.runtime.sched_trace import SITE_GENERIC_FORK_JOIN
-from std.memory import alloc, OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 
 from async_rt.cancellation.token import CancellationToken
@@ -73,7 +74,7 @@ struct _MultiPhaseState[
     # run_with_state guarantees no worker dereferences it after the
     # caller's input could go out of scope. Read-only during Phase 1 (the
     # only phase that touches `input`). Never exposed publicly.
-    var input_ptr: UnsafePointer[Self.In, Self.in_o]
+    var input_ptr: Pointer[Self.In, Self.in_o]
 
     # OWNED per-worker band Slab (length == n_workers). PERSISTED across
     # the Phase-1 -> Phase-N barrier: built once, NOT reclaimed between
@@ -110,7 +111,7 @@ struct _MultiPhaseState[
 
     def __init__(
         out self,
-        input_ptr: UnsafePointer[Self.In, Self.in_o],
+        input_ptr: Pointer[Self.In, Self.in_o],
         var bands: Slab[Optional[Self.Band]],
         var errors: List[Optional[String]],
         var work: Self.W,
@@ -129,7 +130,7 @@ struct _MultiPhaseState[
 
         # Shared atomic counter at a stable heap address. Non-Movable
         # inner; in-place init on the `.value` slot (Repro 1b / 8).
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(
             Scalar[DType.int64](0)
         )
@@ -161,7 +162,7 @@ struct _MultiPhaseProcessTask[
         # SAFETY: parameterized over the concrete
         # (_MultiPhaseState[W,In,Band,in_o], _MultiPhaseProcessTask[...]) at
         # the run_with_state[State,T] site; bitcast resolves to concrete.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _MultiPhaseState[Self.W, Self.In, Self.Band, Self.in_o]
         ]()
         var slot = Int(task_id)
@@ -218,7 +219,7 @@ struct _MultiPhasePartitionTask[
     def execute[State: KeepAlive](
         mut self, mut state: State, worker_id: Int32, task_id: Int64
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _MultiPhaseState[Self.W, Self.In, Self.Band, Self.in_o]
         ]()
         var p = Int(task_id)
@@ -381,7 +382,7 @@ def _parallel_multiphase_impl[
             var disp = dispatcher_ptr.value()
 
             # Borrow input through its CONCRETE IMMUTABLE origin.
-            var input_ptr = UnsafePointer(to=input).unsafe_origin_cast[in_o]()
+            var input_ptr = Pointer(to=input).unsafe_origin_cast[in_o]()
             var state = _MultiPhaseState[W, In, Band, in_o](
                 input_ptr,
                 bands^,

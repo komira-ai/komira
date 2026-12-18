@@ -36,9 +36,9 @@ comptime _S2N_CERT_AUTH_OPTIONAL: Int32 = 2
 # SAFETY: out-parameter carriers with the concrete `_S2N_FFI_ORIGIN` of
 # `ffi.mojo`. Each addresses a caller-owned local that is alive across the
 # synchronous call; s2n writes one value through it and keeps no pointer.
-comptime _S2nUInt32Ptr = UnsafePointer[UInt32, _S2N_FFI_ORIGIN]
+comptime _S2nUInt32Ptr = Pointer[UInt32, _S2N_FFI_ORIGIN]
 # SAFETY: as above; the local is an `S2nBytePtr` s2n sets.
-comptime _S2nBytePtrPtr = UnsafePointer[S2nBytePtr, _S2N_FFI_ORIGIN]
+comptime _S2nBytePtrPtr = Pointer[S2nBytePtr, _S2N_FFI_ORIGIN]
 
 
 def _s2n_config_set_client_auth_type(config: S2nOpaquePtr, auth_type: Int32) -> Int32:
@@ -93,8 +93,8 @@ def _client_cert_chain_wire(conn: S2nOpaquePtr) -> List[UInt8]:
     # synchronous call; s2n writes one value through each and keeps neither.
     # The immutable origin is the FFI carrier's (`_S2N_FFI_ORIGIN`), as for the
     # out-parameters of `s2n_shim.mojo`; the locals are read only after the call.
-    var chain_out = UnsafePointer(to=chain_ptr).unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
-    var len_out = UnsafePointer(to=chain_len).unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
+    var chain_out = Pointer(to=chain_ptr).unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
+    var len_out = Pointer(to=chain_len).unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
     var rc = _s2n_connection_get_client_cert_chain(conn, chain_out, len_out)
     var wire = List[UInt8]()
     if rc != S2N_SUCCESS:

@@ -24,7 +24,7 @@
 # =============================================================================
 
 from async_rt.runtime.sched_trace import SITE_GENERIC_FORK_JOIN
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from async_rt.cancellation.token import CancellationToken
 from async_rt.ops.waker_sink import NoopSink
@@ -49,7 +49,7 @@ struct _ForkJoinState[
     # `in_o` is CONCRETE (not wildcard); the wake-word barrier in
     # run_with_state guarantees no worker dereferences it after the
     # caller's input could go out of scope. Never exposed publicly.
-    var input_ptr: UnsafePointer[Self.In, Self.in_o]
+    var input_ptr: Pointer[Self.In, Self.in_o]
     var outputs: Optional[Slab[Optional[Self.O]]]
     var errors: Optional[List[Optional[String]]]
     var work: Self.W
@@ -58,7 +58,7 @@ struct _ForkJoinState[
 
     def __init__(
         out self,
-        input_ptr: UnsafePointer[Self.In, Self.in_o],
+        input_ptr: Pointer[Self.In, Self.in_o],
         var outputs: Slab[Optional[Self.O]],
         var errors: List[Optional[String]],
         var work: Self.W,
@@ -93,7 +93,7 @@ struct _ForkJoinTask[
         # SAFETY: parameterized over the concrete
         # (_ForkJoinState[W,In,O,in_o], _ForkJoinTask[W,In,O,in_o]) at
         # the run_with_state[State,T] site; bitcast resolves to concrete.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _ForkJoinState[Self.W, Self.In, Self.O, Self.in_o]
         ]()
         var tid = Int(task_id)
@@ -223,7 +223,7 @@ def _parallel_fork_join_impl[
                 n_workers = 1
 
             # Borrow input through its CONCRETE IMMUTABLE origin.
-            var input_ptr = UnsafePointer(to=input).unsafe_origin_cast[in_o]()
+            var input_ptr = Pointer(to=input).unsafe_origin_cast[in_o]()
             var state = _ForkJoinState[W, In, O, in_o](
                 input_ptr,
                 outputs^,

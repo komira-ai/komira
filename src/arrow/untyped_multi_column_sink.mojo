@@ -33,7 +33,7 @@
 # wrong-DType value through the name path.
 #
 # Encapsulation invariants:
-#   - NO UnsafePointer in any public method signature.
+#   - NO Pointer in any public method signature.
 #   - NO wildcard origins.
 #   - NO unsafe_from_address.
 #   - NO byte-erased fn-ptr dispatch.

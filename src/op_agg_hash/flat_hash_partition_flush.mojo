@@ -21,7 +21,7 @@
 #    aggregator buffer it came from.
 # =============================================================================
 
-from std.memory import unsafe_memcpy, UnsafePointer
+from std.memory import unsafe_memcpy, Pointer
 
 from containers.slab import Slab
 
@@ -110,7 +110,7 @@ struct FlatHashPartitionFlush(Movable):
     @always_inline
     def _append_row[
         o_src: Origin
-    ](mut self, src: UnsafePointer[UInt8, o_src]):
+    ](mut self, src: Pointer[UInt8, o_src]):
         """Copy exactly `entry_stride` bytes from `src` into the buffer.
 
         The caller has already called `reserve()` with enough capacity, and
@@ -155,9 +155,9 @@ def _scatter_flush[
     o_idx: Origin,
     o_entries: Origin,
 ](
-    tags: UnsafePointer[UInt64, o_tags],
-    slot_to_idx: UnsafePointer[Int32, o_idx],
-    entries: UnsafePointer[UInt8, o_entries],
+    tags: Pointer[UInt64, o_tags],
+    slot_to_idx: Pointer[Int32, o_idx],
+    entries: Pointer[UInt8, o_entries],
     capacity: Int,
     entry_stride: Int,
     mut flushes: Slab[FlatHashPartitionFlush],

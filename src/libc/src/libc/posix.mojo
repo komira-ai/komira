@@ -55,7 +55,7 @@
 # never sees it. It removes; it never sets. (The kernel's copy of the initial
 # environment, /proc/<pid>/environ, is not rewritten by unsetenv.)
 #
-# Encapsulation: the `UnsafePointer[UInt8, MutUntrackedOrigin]` result of
+# Encapsulation: the `Pointer[UInt8, MutUntrackedOrigin]` result of
 # `getenv` IS the FFI boundary. It never leaves this file; `_read_env`
 # returns a `String`, and `_read_env_into` copies into a caller's `Array`.
 #
@@ -64,12 +64,12 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 
 # SAFETY: private FFI shim. The untracked-origin result is environ-managed
 # memory and never leaves this file.
-def _env_getenv_owned(var name: String) -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+def _env_getenv_owned(var name: String) -> Pointer[UInt8, MutUntrackedOrigin]:
     """Raw `getenv(3)` over a heap `String` (guarantees NUL termination).
 
     SAFETY: the untracked-origin pointer IS the FFI boundary. The returned
@@ -77,8 +77,8 @@ def _env_getenv_owned(var name: String) -> UnsafePointer[UInt8, MutUntrackedOrig
     """
     # SAFETY: `name` is owned by this frame and outlives the synchronous
     # `getenv` call, which keeps no pointer to the NUL-terminated buffer.
-    var name_ptr = name.as_c_string_slice().unsafe_ptr()
-    return external_call["getenv", UnsafePointer[UInt8, MutUntrackedOrigin]](
+    var name_ptr = name.as_c_string_slice().ptr()
+    return external_call["getenv", Pointer[UInt8, MutUntrackedOrigin]](
         name_ptr
     )
 
@@ -192,7 +192,7 @@ def _unset_env(name: String) raises:
     var n = name
     # SAFETY: `n` owns the NUL-terminated buffer and outlives the synchronous
     # call; unsetenv keeps no pointer to it and the pointer does not escape.
-    var rc = external_call["unsetenv", Int32](n.as_c_string_slice().unsafe_ptr())
+    var rc = external_call["unsetenv", Int32](n.as_c_string_slice().ptr())
     if Int(rc) != 0:
         raise Error(
             String("unsetenv: cannot remove ")
@@ -232,7 +232,7 @@ def _path_is_directory(path: String) -> Bool:
     # SAFETY: `probe` owns the NUL-terminated buffer and lives to the end of
     # this function, past the synchronous call; the pointer does not escape.
     var rc = external_call["access", Int32](
-        probe.as_c_string_slice().unsafe_ptr(), Int32(0)  # F_OK == 0
+        probe.as_c_string_slice().ptr(), Int32(0)  # F_OK == 0
     )
     return rc == 0
 
@@ -256,7 +256,7 @@ def _path_is_executable(path: String) -> Bool:
     # SAFETY: as above: the NUL-terminated buffer is owned by `p`, which
     # outlives the synchronous `access` call, and the pointer does not escape.
     var rc = external_call["access", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int32(1)  # X_OK == 1
+        p.as_c_string_slice().ptr(), Int32(1)  # X_OK == 1
     )
     if rc != 0:
         return False

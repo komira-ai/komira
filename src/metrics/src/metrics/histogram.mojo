@@ -79,7 +79,7 @@
 #   ceiling               its own budget
 #
 # Encapsulation: `Array` of POD + a `Slab[HistogramTable]`. No
-# `UnsafePointer` in any signature, no wildcard origin.
+# `Pointer` in any signature, no wildcard origin.
 # =============================================================================
 
 from std.sys import size_of

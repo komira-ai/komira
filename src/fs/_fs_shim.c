@@ -4,7 +4,7 @@
 //
 // Encapsulates the platform-fragile `dirent` / `stat` struct layouts and the
 // recursive crawl ENTIRELY in C, so the Mojo side (`LocalFs.list`) never does
-// raw struct-offset arithmetic or pointer walking (no UnsafePointer arithmetic
+// raw struct-offset arithmetic or pointer walking (no Pointer arithmetic
 // across module boundaries; the Mojo caller gets
 // a flat NUL-separated buffer + a free()).
 //

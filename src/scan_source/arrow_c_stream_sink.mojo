@@ -31,12 +31,12 @@
 # type — Rust's `Arc<T>`; the SINK drain is post-barrier on the driver thread,
 # never cross-thread, so no cross-thread allocator reuse hazard applies —
 # the buffer is Arc-owned on the heap with a tracked refcount, not a stack
-# pointer). The `out: UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]`
+# pointer). The `out: Pointer[CArrowArrayStream, MutUntrackedOrigin]`
 # parameter on `.export_stream()` is the C-ABI FFI boundary — the same
 # `_StreamOutPtr` alias `materialize_to_arrow_c_stream` uses; the untracked
 # origin is confined to the C-ABI export surface (the C consumer allocates
 # the struct; we populate it; the `release` callback frees the heap). No
-# `unsafe_from_address`; no `UnsafePointer` crossing a NON-FFI module
+# `unsafe_from_address`; no `Pointer` crossing a NON-FFI module
 # boundary.
 # =============================================================================
 
@@ -55,7 +55,7 @@ from scan_source.sink import Sink
 # The C-ABI export pointer — the SAME alias `materialize_arrow_c_stream.mojo`
 # uses (FFI boundary; the consumer allocates the `ArrowArrayStream` struct, we
 # populate it, the `release` callback frees the heap).
-comptime _StreamOutPtr = UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+comptime _StreamOutPtr = Pointer[CArrowArrayStream, MutUntrackedOrigin]
 
 
 # =============================================================================
@@ -124,7 +124,7 @@ struct ArrowCStreamSink(Sink, Movable, Copyable, ImplicitlyCopyable):
         var s = ArrowCStreamSink()
         ctx.run(df^.write_to(s))                # fills s with the output batches
         var c_stream = CArrowArrayStream()
-        s.export_stream(UnsafePointer(to=c_stream))   # populates the C struct
+        s.export_stream(Pointer(to=c_stream))   # populates the C struct
         ```
     """
 

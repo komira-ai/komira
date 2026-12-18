@@ -40,7 +40,7 @@
 # `ProcessCredsSource` is that source over the process's environment and
 # files.
 #
-# No UnsafePointer in any signature, no wildcard origin.
+# No Pointer in any signature, no wildcard origin.
 # =============================================================================
 
 from std.memory import ArcPointer

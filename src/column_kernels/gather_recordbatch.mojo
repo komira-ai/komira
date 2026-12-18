@@ -46,7 +46,7 @@
 #
 # Encapsulation invariants
 # ------------------------
-# - NO UnsafePointer in the public signature.
+# - NO Pointer in the public signature.
 # - The BatchView's `bo: Origin[mut=False]` parameter is the only origin
 #   tracked; the per-call RecordBatch deref consumes the sub-origin
 #   locally and never escapes.

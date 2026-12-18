@@ -100,7 +100,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any public signature (the whole surface is
+#   * ZERO Pointer in any public signature (the whole surface is
 #     value/`List[UInt8]`/POD).
 #   * ZERO wildcard origins (no `MutAnyOrigin` / `MutExternalOrigin`).
 #   * ZERO `unsafe_from_address`.
@@ -594,7 +594,7 @@ struct ManifestHead(Copyable, Movable, Deinitable):
 # This is a plain typed value field on `CasManifestStore` (NOT a byte-slab
 # element) — heap-reuse N/A (the lone heap-owning field, `head_etag: String`, is a
 # direct struct field, not a heap-owning field of a Movable struct stored in a
-# byte-backed slab under a wildcard cast). No UnsafePointer, no wildcard origin.
+# byte-backed slab under a wildcard cast). No Pointer, no wildcard origin.
 # -----------------------------------------------------------------------------
 
 
@@ -825,7 +825,7 @@ trait MetadataStore(Movable, Deinitable):
     caller holds before `append` — it has no trait verb because Staging is
     "object PUT, not yet in the manifest", which is the caller's own write.)
 
-    Pointer discipline: ZERO UnsafePointer in any signature. Bodies flow as
+    Pointer discipline: ZERO Pointer in any signature. Bodies flow as
     owned `List[UInt8]`; results are PODs carrying the committed etag.
     """
 
@@ -1255,8 +1255,8 @@ def _now_millis() -> Int64:
     # pointers do not escape this call (identical to group_coordinator's
     # `_now_millis`). No wildcard origin, no heap, no cross-module pointer.
     _ = external_call["gettimeofday", Int32](
-        UnsafePointer(to=tv).bitcast[UInt8](),
-        UnsafePointer(to=tz).bitcast[UInt8](),
+        Pointer(to=tv).unsafe_bitcast[UInt8](),
+        Pointer(to=tz).unsafe_bitcast[UInt8](),
     )
     return tv[0] * Int64(1000) + tv[1] // Int64(1000)
 
@@ -1307,7 +1307,7 @@ struct CasManifestStore[Store: ConditionalWriteStore](
     # (the `force_auth` increment is guarded by `if self._escalation_metrics`).
     # The OWNED `MetricsSet` is held behind the canonical `OwnedPointer`
     # indirection (it is non-Movable); the field is an `Optional` of that POD
-    # handle — NO wildcard-origin field, NO `UnsafePointer` in any
+    # handle — NO wildcard-origin field, NO `Pointer` in any
     # signature. The handle never crosses a module boundary as a raw pointer
     # (invariant #7) — only the typed `Int64` escalation count is read out.
     var _escalation_metrics: Optional[OwnedPointer[MetricsSet]]

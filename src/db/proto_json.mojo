@@ -32,7 +32,7 @@
 # is deterministic: map keys are emitted in SORTED order so generated output
 # and round-trips are stable.
 #
-# Encapsulation: String in / typed value out. No UnsafePointer, no
+# Encapsulation: String in / typed value out. No Pointer, no
 # wildcard origin, no cross-module pointer flow.
 # =============================================================================
 

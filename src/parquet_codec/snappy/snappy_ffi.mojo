@@ -39,7 +39,8 @@
 
 from std.atomic import Atomic
 from std.ffi import _Global
-from std.memory import alloc, OwnedPointer
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 from byte_buffer.byte_view import ByteView
 from compression.snappy_block import (
@@ -97,7 +98,7 @@ comptime _DecoderSlot = Atomic[UInt8]
 
 def _init_snappy_decoder_slot() -> OwnedPointer[_DecoderSlot]:
     """`_Global` init_fn: the selection starts at `C_LIBRARY` (non-raising)."""
-    var raw = alloc[_DecoderSlot](1)
+    var raw = unsafe_alloc[_DecoderSlot](1)
     raw.unsafe_bitcast[Scalar[DType.uint8]]().unsafe_write(
         SnappyDecoder.C_LIBRARY.value
     )

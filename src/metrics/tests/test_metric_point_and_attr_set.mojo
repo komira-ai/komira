@@ -42,7 +42,7 @@
 #
 # The POD-size case reds the same way when a `_pad` field is widened.
 #
-# Encapsulation: POD values, all stack-local. No `UnsafePointer`.
+# Encapsulation: POD values, all stack-local. No `Pointer`.
 # =============================================================================
 
 from std.sys import size_of

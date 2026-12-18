@@ -54,7 +54,7 @@
 # against a durable bucket while the in-memory store's flat listing hid the
 # bug.
 #
-# No UnsafePointer in any signature: the surface is values, String and List;
+# No Pointer in any signature: the surface is values, String and List;
 # the store is taken by value (generic over the store trait) and cloned for
 # each per-partition and per-topic driver (CloneableConditionalWriteStore). No
 # wildcard origins, no `unsafe_from_address`, no `take_pointee`.

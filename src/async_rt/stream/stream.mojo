@@ -10,7 +10,7 @@
 # in 1.17, IoOp form in a later step).
 #
 # Pointer discipline:
-#   - ZERO UnsafePointer in any public method signature.
+#   - ZERO Pointer in any public method signature.
 #   - ZERO ArcPointer in any field — adapters are pure value-typed structs.
 #   - ZERO wildcard origins on the public surface.
 #   - The base `Stream` trait is a parameterless marker per Mojo 0.26.3

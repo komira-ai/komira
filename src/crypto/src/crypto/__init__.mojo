@@ -28,11 +28,11 @@ Layout:
   - internal/asm/        FFI bridges into AWS-LC
 
 Encapsulation discipline:
-  * ZERO UnsafePointer in any public trait signature.
+  * ZERO Pointer in any public trait signature.
   * ZERO wildcard origins (MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
   * ZERO `unsafe_from_address`.
   * Span[UInt8, _] over open origin is the cross-module byte-buffer surface.
-  * Internal SIMD bodies use UnsafePointer with concrete origin + # SAFETY:.
+  * Internal SIMD bodies use Pointer with concrete origin + # SAFETY:.
 """
 
 from .traits import (

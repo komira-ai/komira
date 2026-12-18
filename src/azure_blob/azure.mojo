@@ -37,7 +37,7 @@
 # ABFS file path. The hierarchical-namespace operations (rename, ACLs)
 # are NOT exposed; flat range-GET reads are identical on the wire.
 #
-# No UnsafePointer in any signature, no wildcard origin, no
+# No Pointer in any signature, no wildcard origin, no
 # unsafe_from_address, no take_pointee.
 # =============================================================================
 

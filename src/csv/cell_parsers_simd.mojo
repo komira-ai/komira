@@ -32,7 +32,7 @@
 # speedup on the parse phase.
 #
 # Encapsulation: all public functions take `Span[UInt8, _]` and return
-# `Optional[T]` -- no UnsafePointer crosses a module boundary. The
+# `Optional[T]` -- no Pointer crosses a module boundary. The
 # internal SIMD loads use stdlib `SIMD[T, W]` value types.
 #
 # Mojo spelling rules: `SIMD[DType.bool, N](fill=False)` for a splat, and

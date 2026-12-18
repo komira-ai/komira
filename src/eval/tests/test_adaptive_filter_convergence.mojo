@@ -42,7 +42,8 @@ from std.testing import TestSuite, assert_equal, assert_true, assert_false
 # every assertion below is unchanged.
 from atomic_alias import AtomicI64
 from std.ffi import external_call
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from containers.slab import Slab
 from eval.adaptive_filter import (
@@ -196,22 +197,22 @@ def test_single_thread_baseline_improves() raises:
 # Fork-join convergence — the pthread rig the three tests below share.
 # -----------------------------------------------------------------------------
 
-comptime _VoidPtr = UnsafePointer[NoneType, MutUntrackedOrigin]
+comptime _VoidPtr = Pointer[NoneType, MutUntrackedOrigin]
 
 comptime _N_WORKERS: Int = 4
 comptime _CHUNKS_PER_WORKER: Int = 500
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
-    """A NULL typed pointer with a concrete origin (the b2 null-UnsafePointer
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
+    """A NULL typed pointer with a concrete origin (the b2 null-Pointer
     ctor is gone).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer; `None` is the all-zero (NULL) bit pattern. FFI NULL args only.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 @fieldwise_init
@@ -239,8 +240,8 @@ def _entry_drive(arg: _VoidPtr) -> _VoidPtr:
 
     # SAFETY: FFI-BOUNDARY. See `_DriveArg`.
     """
-    ref a = arg.bitcast[_DriveArg]()[]
-    var slab = UnsafePointer[Slab[AdaptiveFilter], MutUntrackedOrigin](
+    ref a = arg.unsafe_bitcast[_DriveArg]()[]
+    var slab = Pointer[Slab[AdaptiveFilter], MutUntrackedOrigin](
         unsafe_from_address=a.slab_addr,
     )
     try:
@@ -249,7 +250,7 @@ def _entry_drive(arg: _VoidPtr) -> _VoidPtr:
             _drive_one_chunk(af, 2048)
     except e:
         if a.errors_addr != 0:
-            var errors = UnsafePointer[
+            var errors = Pointer[
                 AtomicI64, MutUntrackedOrigin
             ](unsafe_from_address=a.errors_addr)
             _ = errors[].fetch_add(Int64(1))
@@ -272,8 +273,8 @@ def _fork_join_drive(
     never be silently mistaken for a thread that did no work — the one failure
     mode that would turn these convergence gates green while testing nothing.
     """
-    var slab_addr = Int(UnsafePointer(to=slab))
-    var args = alloc[_DriveArg](_N_WORKERS)
+    var slab_addr = Int(Pointer(to=slab))
+    var args = unsafe_alloc[_DriveArg](_N_WORKERS)
     for i in range(_N_WORKERS):
         (args + i).unsafe_write(
             _DriveArg(slab_addr=slab_addr, errors_addr=errors_addr, wid=i)
@@ -287,10 +288,10 @@ def _fork_join_drive(
     var rc = Int32(0)
     for i in range(_N_WORKERS):
         rc = external_call["pthread_create", Int32](
-            UnsafePointer(to=tids[i]).bitcast[UInt8](),  # pthread_t*
+            Pointer(to=tids[i]).unsafe_bitcast[UInt8](),  # pthread_t*
             _null_ptr[UInt8, MutUntrackedOrigin](),  # attr = NULL
             _entry_drive,  # start_routine (DIRECT thin-fn reference)
-            (args_u + i).bitcast[NoneType](),  # arg = this worker's slot
+            (args_u + i).unsafe_bitcast[NoneType](),  # arg = this worker's slot
         )
         if rc != Int32(0):
             break
@@ -301,7 +302,7 @@ def _fork_join_drive(
         _ = external_call["pthread_join", Int32](
             tids[i], _null_ptr[UInt8, MutUntrackedOrigin]()
         )
-    args.free()
+    args.unsafe_free()
     if rc != Int32(0):
         raise Error(
             "pthread_create failed (rc="
@@ -330,7 +331,7 @@ def test_parallelize_4_workers_500_chunks_no_errors() raises:
     # Error counter (Atomic across workers).
     var errors = AtomicI64(0)
 
-    _fork_join_drive(slab, Int(UnsafePointer(to=errors)))
+    _fork_join_drive(slab, Int(Pointer(to=errors)))
 
     assert_equal(errors.load(), Int64(0))
 

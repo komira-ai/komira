@@ -55,7 +55,7 @@
 #   drained columns, and a shape this function does not describe is not one it
 #   may re-type.
 #
-# Encapsulation: no UnsafePointer, no wildcard origin.
+# Encapsulation: no Pointer, no wildcard origin.
 # =============================================================================
 
 from std.collections import List, Optional

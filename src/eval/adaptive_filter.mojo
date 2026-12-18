@@ -50,7 +50,7 @@
 # different exploration paths.
 #
 # Encapsulation:
-# - No UnsafePointer in any public signature.
+# - No Pointer in any public signature.
 # - `Movable, Deinitable` — fits any container (Slab, List).
 #   NOT Copyable (`permutation` and `swap_likeliness` are heap-owning
 #   `List[UInt32]`).

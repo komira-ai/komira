@@ -34,7 +34,7 @@
 # what it is in its name, declared at the app's own serve site, keeps that visible
 # — `grep PassthroughMiddleware` lists every app that gates below.
 #
-# ENCAPSULATION: zero-field value type. NO UnsafePointer, no wildcard origins,
+# ENCAPSULATION: zero-field value type. NO Pointer, no wildcard origins,
 # nothing heap-allocated.
 # =============================================================================
 

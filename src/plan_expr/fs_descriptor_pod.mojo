@@ -21,7 +21,7 @@
 # Pointer discipline:
 #   * Copyable + Movable + Deinitable. Owns only `UInt8` + `String`
 #     + `Int`. NO OwnedPointer, NO ArcPointer, NO wildcard origin, NO
-#     UnsafePointer in any signature, NO fn-ptr-callback.
+#     Pointer in any signature, NO fn-ptr-callback.
 #   * This POD rides on the plan node (`ParquetSourceData`) BY VALUE — it is
 #     NEVER an element of a byte-slab — so the stale-bytes hazard of heap
 #     data inside a byte slab does not apply. Identical safety posture to

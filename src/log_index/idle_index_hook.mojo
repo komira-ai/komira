@@ -69,7 +69,8 @@
 # =============================================================================
 
 from std.atomic import Atomic
-from std.memory import alloc, OwnedPointer
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 from clock import now_unix_us
 
@@ -177,7 +178,7 @@ struct IdleIndexContext[
         # Atomic is not Movable, so: alloc, assign in place, then transfer
         # ownership to the OwnedPointer (not `value=`, which needs a Movable
         # payload).
-        var seq_ptr = alloc[Atomic[Int64]](1)
+        var seq_ptr = unsafe_alloc[Atomic[Int64]](1)
         # SAFETY: fresh allocation we own; assign in place, then move into the
         # OwnedPointer, whose destructor frees it.
         seq_ptr[] = Atomic[Int64](Int64(0))
@@ -375,7 +376,7 @@ def flush_all_pending_via_hook[
     # `IdleIndexContext[Storage, engine_origin]`; the bitcast recovers its
     # concrete type. The home is live until `drop_installed_hook`, which the
     # caller runs after this call.
-    var ctx_typed = installed.hook.ctx_raw.bitcast[
+    var ctx_typed = installed.hook.ctx_raw.unsafe_bitcast[
         IdleIndexContext[Storage, engine_origin]
     ]()
     # SAFETY: the OwnedPointer is a borrow-in-disguise: it is disowned with
@@ -491,7 +492,7 @@ def _run_idle_hook_for[
 
     SAFETY (the type-erasure handle rebuilt on the producer side): `ctx_raw`
     targets a long-lived allocation the owner holds and frees after the join. The
-    bitcast recovers the concrete typed view; no UnsafePointer is stored or
+    bitcast recovers the concrete typed view; no Pointer is stored or
     crosses any signature boundary beyond the opaque `HookCtxPtr`."""
     # Rebuild the context the way the spawner rebuilds a task header: bitcast the
     # erased handle to the concrete type, wrap it in an OwnedPointer (a tracked
@@ -502,7 +503,7 @@ def _run_idle_hook_for[
     # here. Not `dealloc(allocation^)`: see `flush_all_pending_via_hook`.
     # SAFETY: see the docstring; `ctx_raw` is a live
     # `IdleIndexContext[Storage, engine_origin]` home.
-    var ctx_typed = ctx_raw.bitcast[
+    var ctx_typed = ctx_raw.unsafe_bitcast[
         IdleIndexContext[Storage, engine_origin]
     ]()
     # SAFETY: disowned with `unsafe_leak()` on every exit path below, so the
@@ -545,7 +546,7 @@ def _drop_idle_hook_for[
     `runtime.shutdown()` joins all workers, never by a worker."""
     # SAFETY: `ctx_raw` is the home `installable_hook_home` allocated for this
     # context type; this is the single owner that frees it, after the join.
-    var ctx_typed = ctx_raw.bitcast[
+    var ctx_typed = ctx_raw.unsafe_bitcast[
         IdleIndexContext[Storage, engine_origin]
     ]()
     # SAFETY: the OwnedPointer takes ownership of the home and frees it on drop.

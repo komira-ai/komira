@@ -34,7 +34,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicU64
-from std.memory import alloc, OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 
 struct SinkPhaseTimings(Deinitable):
@@ -179,7 +180,7 @@ def new_timings_owned() -> OwnedPointer[SinkPhaseTimings]:
 
     Implementation: `SinkPhaseTimings` is non-Movable (inline Atomics),
     so the default `OwnedPointer[T](value=T)` ctor is illegal. We
-    `alloc[SinkPhaseTimings](1)`, initialize each inner Atomic field's
+    `unsafe_alloc[SinkPhaseTimings](1)`, initialize each inner Atomic field's
     `.value` sub-slot via `init_pointee_move(UInt64(0))`, then adopt
     the raw pointer into the OwnedPointer. Matches the canonical
     non-Movable-Atomic pattern from `writer_parallel.mojo:227-230` and
@@ -189,20 +190,20 @@ def new_timings_owned() -> OwnedPointer[SinkPhaseTimings]:
     # built in place: `raw` is a fresh allocation of one element, each of its
     # four fields is written exactly once below before anything reads it, and
     # the `OwnedPointer` returned adopts `raw` and frees it.
-    var raw = alloc[SinkPhaseTimings](1)
+    var raw = unsafe_alloc[SinkPhaseTimings](1)
     # Construct each inner Atomic in-place on the raw slot. Each
     # `Atomic[UInt64]` has a `.value: Scalar[DType.uint64]` field;
     # `init_pointee_move` on that sub-field zeroes the Atomic.
-    UnsafePointer(to=raw[]._consume_ns).unsafe_bitcast[Scalar[DType.uint64]]().unsafe_write(
+    Pointer(to=raw[]._consume_ns).unsafe_bitcast[Scalar[DType.uint64]]().unsafe_write(
         Scalar[DType.uint64](0)
     )
-    UnsafePointer(to=raw[]._combine_local_ns).unsafe_bitcast[Scalar[DType.uint64]]().unsafe_write(
+    Pointer(to=raw[]._combine_local_ns).unsafe_bitcast[Scalar[DType.uint64]]().unsafe_write(
         Scalar[DType.uint64](0)
     )
-    UnsafePointer(to=raw[]._combine_partition_ns).unsafe_bitcast[Scalar[DType.uint64]]().unsafe_write(
+    Pointer(to=raw[]._combine_partition_ns).unsafe_bitcast[Scalar[DType.uint64]]().unsafe_write(
         Scalar[DType.uint64](0)
     )
-    UnsafePointer(to=raw[]._finalize_ns).unsafe_bitcast[Scalar[DType.uint64]]().unsafe_write(
+    Pointer(to=raw[]._finalize_ns).unsafe_bitcast[Scalar[DType.uint64]]().unsafe_write(
         Scalar[DType.uint64](0)
     )
     return OwnedPointer[SinkPhaseTimings](unsafe_from_raw_pointer=raw)

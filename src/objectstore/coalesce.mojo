@@ -27,7 +27,7 @@
 #      original (range, dst_offset) pairs it satisfies.
 #
 # Encapsulation discipline:
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcard origins.
 #   * Public surface: `plan_coalesce(ranges, policy, object_size) -> CoalescePlan`.
 # =============================================================================

@@ -42,16 +42,16 @@ GRAPH_JSON = r'''{
       "root": "src/compression/src/compression",
       "srcs": [
         {"path": "src/compression/src/compression/__init__.mojo", "sha256": "1d998f4a5eb72de170aada59404bed9815a32a2279fda2c954e9c8cb43cc0be3"},
-        {"path": "src/compression/src/compression/bzip2_buffer.mojo", "sha256": "73329b584862a26d85aafb6494164d15837c551fe153fec6007749ceb27fcc09"},
-        {"path": "src/compression/src/compression/codec_libraries.mojo", "sha256": "a1353b7e097a0a23ff2bd7910d4d8b032461b8894526025407584f03ff9bfcf0"},
-        {"path": "src/compression/src/compression/compression.mojo", "sha256": "d9ab704586f2271bd6e58edc6fd6ad5af7346a058470c328ecdf2d0d7b37192e"},
-        {"path": "src/compression/src/compression/compression_codecs.mojo", "sha256": "d09b90ef9f9460a1e72fc22405ebbb8fea1a197fbd24f34b8ef5292226135bb4"},
+        {"path": "src/compression/src/compression/bzip2_buffer.mojo", "sha256": "2426aa5c4992573fd8a84f4a1df035f65d3746a0e1ea73022a42eba498c01d4e"},
+        {"path": "src/compression/src/compression/codec_libraries.mojo", "sha256": "7835aeead9281df926f84c079fdd23708b39e2dd3fced95c7bb797ebc063e503"},
+        {"path": "src/compression/src/compression/compression.mojo", "sha256": "753cd3b7bb22494b757e839b8fd938465209ef984d7ec6027b174e725d0ea2bb"},
+        {"path": "src/compression/src/compression/compression_codecs.mojo", "sha256": "b2ebf59235780581eebed119805db736a4f571c43825871d36aa64931e0683c8"},
         {"path": "src/compression/src/compression/lz4.mojo", "sha256": "31795639b5f21ba9612158f8cc86f6f344f8a36357a685e9e269d00737bad950"},
-        {"path": "src/compression/src/compression/snappy_block.mojo", "sha256": "bbad90d7576c09cd14d26181915a9e157ac3e7fcac3b726aab5f65f1ba3cc200"},
+        {"path": "src/compression/src/compression/snappy_block.mojo", "sha256": "a9aeee2311316a4c967047c8c16c81e533b49cc33adda55bbad3afa0e95712ef"},
         {"path": "src/compression/src/compression/span_codecs.mojo", "sha256": "f1071994e1d2ef76df90af9c1c0a1b9f0c105d6ee46ff8d58a48dfc59d4da61e"},
-        {"path": "src/compression/src/compression/xz_buffer.mojo", "sha256": "94097f8137b7e8632dedba900c84de204ee079e2342f1ace03d1a1b667eef091"},
+        {"path": "src/compression/src/compression/xz_buffer.mojo", "sha256": "208559aa5542230c1b20903684cc616d17dcce82f7ac2afb55f988d6c25cc2ae"},
         {"path": "src/compression/src/compression/zlib.mojo", "sha256": "7fb3d087fd5d121b942768996a24bc5cd9b657734d6466da99c446cbbfa0c7d1"},
-        {"path": "src/compression/src/compression/zstd_frame.mojo", "sha256": "7265c3d985eb1452e1eb12c766caa09ba1a0974eb373e1941e236e872f778815"}
+        {"path": "src/compression/src/compression/zstd_frame.mojo", "sha256": "995ef096ec5dfe60f3fd922a9fed3744718c6d40069097ec5e2216efb198bd30"}
       ],
       "deps": ["komira-ai/lz4@0.1.0#mojo1.1.0/lib", "komira-ai/zlib@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -323,16 +323,16 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/compression/src/compression",
       "srcs": [
         {"path": "src/compression/src/compression/__init__.mojo", "sha256": "1d998f4a5eb72de170aada59404bed9815a32a2279fda2c954e9c8cb43cc0be3"},
-        {"path": "src/compression/src/compression/bzip2_buffer.mojo", "sha256": "73329b584862a26d85aafb6494164d15837c551fe153fec6007749ceb27fcc09"},
-        {"path": "src/compression/src/compression/codec_libraries.mojo", "sha256": "a1353b7e097a0a23ff2bd7910d4d8b032461b8894526025407584f03ff9bfcf0"},
-        {"path": "src/compression/src/compression/compression.mojo", "sha256": "d9ab704586f2271bd6e58edc6fd6ad5af7346a058470c328ecdf2d0d7b37192e"},
-        {"path": "src/compression/src/compression/compression_codecs.mojo", "sha256": "d09b90ef9f9460a1e72fc22405ebbb8fea1a197fbd24f34b8ef5292226135bb4"},
+        {"path": "src/compression/src/compression/bzip2_buffer.mojo", "sha256": "2426aa5c4992573fd8a84f4a1df035f65d3746a0e1ea73022a42eba498c01d4e"},
+        {"path": "src/compression/src/compression/codec_libraries.mojo", "sha256": "7835aeead9281df926f84c079fdd23708b39e2dd3fced95c7bb797ebc063e503"},
+        {"path": "src/compression/src/compression/compression.mojo", "sha256": "753cd3b7bb22494b757e839b8fd938465209ef984d7ec6027b174e725d0ea2bb"},
+        {"path": "src/compression/src/compression/compression_codecs.mojo", "sha256": "b2ebf59235780581eebed119805db736a4f571c43825871d36aa64931e0683c8"},
         {"path": "src/compression/src/compression/lz4.mojo", "sha256": "31795639b5f21ba9612158f8cc86f6f344f8a36357a685e9e269d00737bad950"},
-        {"path": "src/compression/src/compression/snappy_block.mojo", "sha256": "bbad90d7576c09cd14d26181915a9e157ac3e7fcac3b726aab5f65f1ba3cc200"},
+        {"path": "src/compression/src/compression/snappy_block.mojo", "sha256": "a9aeee2311316a4c967047c8c16c81e533b49cc33adda55bbad3afa0e95712ef"},
         {"path": "src/compression/src/compression/span_codecs.mojo", "sha256": "f1071994e1d2ef76df90af9c1c0a1b9f0c105d6ee46ff8d58a48dfc59d4da61e"},
-        {"path": "src/compression/src/compression/xz_buffer.mojo", "sha256": "94097f8137b7e8632dedba900c84de204ee079e2342f1ace03d1a1b667eef091"},
+        {"path": "src/compression/src/compression/xz_buffer.mojo", "sha256": "208559aa5542230c1b20903684cc616d17dcce82f7ac2afb55f988d6c25cc2ae"},
         {"path": "src/compression/src/compression/zlib.mojo", "sha256": "7fb3d087fd5d121b942768996a24bc5cd9b657734d6466da99c446cbbfa0c7d1"},
-        {"path": "src/compression/src/compression/zstd_frame.mojo", "sha256": "7265c3d985eb1452e1eb12c766caa09ba1a0974eb373e1941e236e872f778815"}
+        {"path": "src/compression/src/compression/zstd_frame.mojo", "sha256": "995ef096ec5dfe60f3fd922a9fed3744718c6d40069097ec5e2216efb198bd30"}
       ],
       "deps": ["komira-ai/lz4@0.1.0#mojo1.1.0/lib", "komira-ai/zlib@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -601,16 +601,16 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/compression/src/compression",
       "srcs": [
         {"path": "src/compression/src/compression/__init__.mojo", "sha256": "1d998f4a5eb72de170aada59404bed9815a32a2279fda2c954e9c8cb43cc0be3"},
-        {"path": "src/compression/src/compression/bzip2_buffer.mojo", "sha256": "73329b584862a26d85aafb6494164d15837c551fe153fec6007749ceb27fcc09"},
-        {"path": "src/compression/src/compression/codec_libraries.mojo", "sha256": "a1353b7e097a0a23ff2bd7910d4d8b032461b8894526025407584f03ff9bfcf0"},
-        {"path": "src/compression/src/compression/compression.mojo", "sha256": "d9ab704586f2271bd6e58edc6fd6ad5af7346a058470c328ecdf2d0d7b37192e"},
-        {"path": "src/compression/src/compression/compression_codecs.mojo", "sha256": "d09b90ef9f9460a1e72fc22405ebbb8fea1a197fbd24f34b8ef5292226135bb4"},
+        {"path": "src/compression/src/compression/bzip2_buffer.mojo", "sha256": "2426aa5c4992573fd8a84f4a1df035f65d3746a0e1ea73022a42eba498c01d4e"},
+        {"path": "src/compression/src/compression/codec_libraries.mojo", "sha256": "7835aeead9281df926f84c079fdd23708b39e2dd3fced95c7bb797ebc063e503"},
+        {"path": "src/compression/src/compression/compression.mojo", "sha256": "753cd3b7bb22494b757e839b8fd938465209ef984d7ec6027b174e725d0ea2bb"},
+        {"path": "src/compression/src/compression/compression_codecs.mojo", "sha256": "b2ebf59235780581eebed119805db736a4f571c43825871d36aa64931e0683c8"},
         {"path": "src/compression/src/compression/lz4.mojo", "sha256": "31795639b5f21ba9612158f8cc86f6f344f8a36357a685e9e269d00737bad950"},
-        {"path": "src/compression/src/compression/snappy_block.mojo", "sha256": "bbad90d7576c09cd14d26181915a9e157ac3e7fcac3b726aab5f65f1ba3cc200"},
+        {"path": "src/compression/src/compression/snappy_block.mojo", "sha256": "a9aeee2311316a4c967047c8c16c81e533b49cc33adda55bbad3afa0e95712ef"},
         {"path": "src/compression/src/compression/span_codecs.mojo", "sha256": "f1071994e1d2ef76df90af9c1c0a1b9f0c105d6ee46ff8d58a48dfc59d4da61e"},
-        {"path": "src/compression/src/compression/xz_buffer.mojo", "sha256": "94097f8137b7e8632dedba900c84de204ee079e2342f1ace03d1a1b667eef091"},
+        {"path": "src/compression/src/compression/xz_buffer.mojo", "sha256": "208559aa5542230c1b20903684cc616d17dcce82f7ac2afb55f988d6c25cc2ae"},
         {"path": "src/compression/src/compression/zlib.mojo", "sha256": "7fb3d087fd5d121b942768996a24bc5cd9b657734d6466da99c446cbbfa0c7d1"},
-        {"path": "src/compression/src/compression/zstd_frame.mojo", "sha256": "7265c3d985eb1452e1eb12c766caa09ba1a0974eb373e1941e236e872f778815"}
+        {"path": "src/compression/src/compression/zstd_frame.mojo", "sha256": "995ef096ec5dfe60f3fd922a9fed3744718c6d40069097ec5e2216efb198bd30"}
       ],
       "deps": ["komira-ai/lz4@0.1.0#mojo1.1.0/lib", "komira-ai/zlib@0.1.0#mojo1.1.0/lib"],
       "natives": [

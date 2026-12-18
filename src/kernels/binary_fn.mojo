@@ -17,14 +17,14 @@
 #   - Validation / bind paths (`name`, schema inference at operator init) MAY
 #     raise.
 #   - All input / output buffers are typed `PrimitiveArray[T]` (or `ref [origin]
-#     PrimitiveArray[T]`); NO `UnsafePointer` crosses any module boundary
+#     PrimitiveArray[T]`); NO `Pointer` crosses any module boundary
 #. The kernel's SIMD work
 #     happens INSIDE PrimitiveArray's `_typed_ptr_ro` / `load[width=W]` /
 #     `store[width=W]` (see `column_kernels.arithmetic:eval_add`),
 #     which is the existing hand-staged SIMD path.
 #
 # Mojo discipline:
-#   - No `UnsafePointer` in any signature on this trait or its conformers.
+#   - No `Pointer` in any signature on this trait or its conformers.
 #   - No wildcard origins (`MutAnyOrigin` / `ImmutAnyOrigin` / `MutExternalOrigin`)
 #     anywhere — kernel state is pure-comptime + immutable inputs.
 #   - File < 1000 LOC.

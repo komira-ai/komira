@@ -24,7 +24,7 @@
 #      until the response END_STREAM arrives; return ClientResponse.
 #
 # Encapsulation:
-#   * ZERO `UnsafePointer` in any public sig.
+#   * ZERO `Pointer` in any public sig.
 #   * ZERO wildcard origins (no MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
 #   * ZERO `unsafe_from_address`.
 #   * ZERO `take_pointee()` — `Optional.take()` / `swap(local, field)` per
@@ -1367,7 +1367,7 @@ def encode_request_headers_to_frames(
 
     `end_stream` — set if there's no request body to follow (e.g. GET).
 
-    Encapsulation: no UnsafePointer / wildcard. All buffers are
+    Encapsulation: no Pointer / wildcard. All buffers are
     owned-Movable.
     """
     # RFC 9110 §6.4.1: a response to HEAD "is defined as having no content",
@@ -3264,7 +3264,7 @@ def drive_h2_streams_to_completion[
         `HttpError[LIVELOCK]` is connection-level and re-dialable — it is in
         the GCS client's retryable-connection set in `komira_gcp_bridge`.
 
-    Encapsulation: no UnsafePointer; no wildcard; uses only IoStream
+    Encapsulation: no Pointer; no wildcard; uses only IoStream
     methods + h2's public API.
     """
     # H2-TLS-WHOLE-RECORD-READ: the per-read scratch MUST be at

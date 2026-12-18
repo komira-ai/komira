@@ -49,11 +49,11 @@
 #     construction even though `ParkedMorselSlab` is a `Movable` struct.
 #
 # Pointer discipline:
-#   * ZERO `UnsafePointer` in any public method signature.
+#   * ZERO `Pointer` in any public method signature.
 #   * ZERO wildcard origins.
 #   * State is taken in by VALUE (var state); on resume it is extracted
 #     via Slab.swap_remove — an O(1) Movable-T move-out primitive.
-#     No partial-move via `UnsafePointer(to=...).take_pointee()`.
+#     No partial-move via `Pointer(to=...).unsafe_take_pointee()`.
 # =============================================================================
 
 from async_rt.runtime.op_id_index_map import OpIdIndexMap

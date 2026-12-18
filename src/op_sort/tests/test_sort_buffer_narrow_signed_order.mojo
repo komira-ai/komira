@@ -27,7 +27,7 @@
 #   * `test_sort_i16_all_non_negative_unaffected`
 #   * `test_sort_i16_all_negative_unaffected` — monotone within one sign class
 #
-# Encapsulation: public surface only — no UnsafePointer, no wildcard origin.
+# Encapsulation: public surface only — no Pointer, no wildcard origin.
 # =============================================================================
 
 from column_format.column_format_storage import (

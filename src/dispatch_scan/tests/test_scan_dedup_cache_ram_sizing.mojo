@@ -20,7 +20,7 @@
 #   fails `test_holds_tpch_working_set_under_cap`: it asserts a 16 GiB basis
 #   yields a budget >= 1.71 GiB, which a fixed 1 GiB cap cannot satisfy.
 #
-# Pointer rules: pure value API — no UnsafePointer, no
+# Pointer rules: pure value API — no Pointer, no
 # wildcard origins, no take_pointee.
 # =============================================================================
 

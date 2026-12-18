@@ -70,7 +70,7 @@ comptime _Fs = LocalFs[NoopSink]
 def _sh(cmd: String) raises:
     var cmd_local = cmd
     var rc = external_call["system", Int32](
-        cmd_local.as_c_string_slice().unsafe_ptr()
+        cmd_local.as_c_string_slice().ptr()
     )
     if Int(rc) != 0:
         raise Error("shell command failed rc=" + String(Int(rc)) + ": " + cmd)
@@ -90,7 +90,7 @@ def _readable(path: String) -> Bool:
     # SAFETY: `p` pins the NUL-terminated path across the synchronous call.
     # R_OK == 4 on every POSIX platform this builds for.
     var rc = external_call["access", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int32(4)
+        p.as_c_string_slice().ptr(), Int32(4)
     )
     return rc == 0
 
@@ -223,7 +223,7 @@ def test_walk_subdir_emfile_raises() raises:
     # SAFETY: `old_soft` is a local out-param written during the synchronous
     # call only.
     var rc = external_call["komira_fs_test_allow_one_more_fd", Int32](
-        UnsafePointer(to=old_soft)
+        Pointer(to=old_soft)
     )
     assert_equal(Int(rc), 0, "could not lower RLIMIT_NOFILE")
     var msg = _err_walk(root)

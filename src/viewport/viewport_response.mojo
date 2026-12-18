@@ -15,7 +15,7 @@
 # rowcount contract — EXACT vs ESTIMATED-with-error-bound — is unit-testable
 # without linking the engine.
 #
-# Encapsulation: value structs + owned byte lists. No UnsafePointer crosses the
+# Encapsulation: value structs + owned byte lists. No Pointer crosses the
 # boundary. Mojo 1.0.0b2 (def-only).
 # =============================================================================
 

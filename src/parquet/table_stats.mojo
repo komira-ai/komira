@@ -323,7 +323,7 @@ def _max_registers_into(mut dst: List[UInt8], src: List[UInt8]):
         # SAFETY: both lists hold exactly HLL_NUM_REGISTERS (4096) bytes (the
         # callers check `src`; `dst` is made at that length), 4096 is a
         # multiple of W, and both lists outlive this loop.
-        (d + j).store(max((d + j).load[width=W](), (s + j).load[width=W]()))
+        (d + j).unsafe_store(max((d + j).unsafe_load[width=W](), (s + j).unsafe_load[width=W]()))
 
 
 # -----------------------------------------------------------------------------

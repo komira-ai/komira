@@ -42,15 +42,15 @@
 #     - Allocate all-valid bitmap; clear the recorded null positions.
 #
 # Encapsulation: every public function takes
-# `Span[UInt8, _]` and returns `StringArray` -- no `UnsafePointer` crosses
+# `Span[UInt8, _]` and returns `StringArray` -- no `Pointer` crosses
 # the module boundary. The internal `bytes.unsafe_ptr()` is used to make
 # a ByteView for the bulk memcpy, scoped to a `# SAFETY:` block.
 #
 # Safety properties of this module:
-#   * No UnsafePointer in public signatures (only Span / ByteView / StringArray).
+#   * No Pointer in public signatures (only Span / ByteView / StringArray).
 #   * No wildcard origins (Span is origin-poly via `_` placeholder).
 #   * No `unsafe_from_address=Int(...)`.
-#   * No `UnsafePointer(to=struct.field).take_pointee()` partial-moves.
+#   * No `Pointer(to=struct.field).unsafe_take_pointee()` partial-moves.
 #   * No additive parallel API -- the `_build_string_column[Q]` entry in
 #     parallel_reader.mojo + reader.mojo calls into this helper; there is
 #     no second public column-builder surface.

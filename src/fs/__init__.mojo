@@ -20,7 +20,7 @@
 #     methods over `FS: FileSystem` on a trait body).
 #
 # Pointer discipline:
-#   * ZERO `UnsafePointer` in any public method signature.
+#   * ZERO `Pointer` in any public method signature.
 #   * ZERO new wildcard origins.
 #   * Trait surface exposes only typed values + IoOp value handles.
 # =============================================================================

@@ -29,13 +29,13 @@ comptime N_ALIGNED = 11
 
 def _bytes_i64(mut vals: List[Int64]) -> Span[UInt8, origin_of(vals)]:
     return Span[UInt8, origin_of(vals)](
-        unsafe_ptr=vals.unsafe_ptr().bitcast[UInt8](), length=len(vals) * 8
+        unsafe_ptr=vals.unsafe_ptr().unsafe_bitcast[UInt8](), length=len(vals) * 8
     )
 
 
 def _bytes_f64(mut vals: List[Float64]) -> Span[UInt8, origin_of(vals)]:
     return Span[UInt8, origin_of(vals)](
-        unsafe_ptr=vals.unsafe_ptr().bitcast[UInt8](), length=len(vals) * 8
+        unsafe_ptr=vals.unsafe_ptr().unsafe_bitcast[UInt8](), length=len(vals) * 8
     )
 
 

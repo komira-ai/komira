@@ -45,7 +45,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI8
-from std.memory import alloc, OwnedPointer, Pointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from containers.slab import Slab
 from arrow.record_batch import RecordBatch
@@ -106,25 +107,25 @@ struct _SelFlattenState(KeepAlive, Movable):
         # `unsafe_write` (through an int8 view for an `AtomicI8`, which holds
         # one int8) initialises it first. From then on that field's
         # `OwnedPointer` owns the slot and frees it when the State drops.
-        var craw = alloc[Slab[RecordBatch]](1)
+        var craw = unsafe_alloc[Slab[RecordBatch]](1)
         craw.unsafe_write(chunks^)
         self.chunks = OwnedPointer[Slab[RecordBatch]](
             unsafe_from_raw_pointer=craw
         )
 
-        var oraw = alloc[Slab[RecordBatch]](1)
+        var oraw = unsafe_alloc[Slab[RecordBatch]](1)
         oraw.unsafe_write(out^)
         self.out = OwnedPointer[Slab[RecordBatch]](unsafe_from_raw_pointer=oraw)
 
         self.flat_schema = flat_schema^
 
-        var raw = alloc[AtomicI8](1)
+        var raw = unsafe_alloc[AtomicI8](1)
         raw.unsafe_bitcast[Scalar[DType.int8]]().unsafe_write(Scalar[DType.int8](0))
         self.err_flag = OwnedPointer[AtomicI8](
             unsafe_from_raw_pointer=raw
         )
 
-        var smsg = alloc[String](1)
+        var smsg = unsafe_alloc[String](1)
         smsg.unsafe_write(String(""))
         self.err_msg = OwnedPointer[String](unsafe_from_raw_pointer=smsg)
 
@@ -144,7 +145,7 @@ struct _SelFlattenTask(Segment):
         # SAFETY: the caller parameterizes `run_with_state` over
         # (_SelFlattenState, _SelFlattenTask), so the bitcast resolves to the
         # concrete state at the call site.
-        var sp = UnsafePointer(to=state).bitcast[_SelFlattenState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_SelFlattenState]()
         if sp[].err_flag[].load() != Int8(0):
             return
         try:
