@@ -6,12 +6,14 @@
 # (user, password), how (`tls`, verify-full unless the caller says
 # otherwise) and the session's own settings (`session`).
 #
-# `PgTlsMode` is libpq's `sslmode`, cut to the three values that encrypt:
-# `verify-full` (the default: encrypt, check the chain and the host name),
-# `verify-ca` (encrypt, check the chain, not the name) and `require`
-# (encrypt without checking). A `verify` mode checks the chain against the
-# platform's trust store, or against the PEM file of root certificates it
-# names (`verify-ca` always names one). Plaintext is not a mode: a server
+# `PgTlsMode` is libpq's `sslmode`, cut to five values: `verify-full` (the
+# default: encrypt, check the chain and the host name), `verify-ca` (encrypt,
+# check the chain, not the name), `require` (encrypt without checking),
+# `prefer` (encrypt without checking when the server answers SSLRequest with
+# `S`, plaintext when it answers `N`) and `disable` (plaintext: no SSLRequest
+# is sent). A `verify` mode checks the chain against the platform's trust
+# store, or against the PEM file of root certificates it names (`verify-ca`
+# always names one). Under `verify-full`, `verify-ca` and `require` a server
 # that refuses TLS is refused.
 #
 # `PgSessionOptions` are what a session is opened with: `application_name`
@@ -23,13 +25,15 @@
 # this package raises, in the database design's message grammar:
 #
 #   <CODE>: <operation> postgres://<host>:<port>/<database> [column=<c>]
-#           [sqlstate=<s>] [tls=require][: <reason>]
+#           [sqlstate=<s>] [tls=<mode>][: <reason>]
 #
 # A message `PgSite` builds never holds a user name, a password, a server's
 # own error text or a value read from a row. (The older query and startup
-# paths of `PgConnection` still raise `PgError[...]` with the server's text.) `tls=require` appears in every message of a
-# `require` connection, so a reader of the message knows the server's
-# certificate was not checked.
+# paths of `PgConnection` still raise `PgError[...]` with the server's text.)
+# `tls=<mode>` (`require`, `prefer` or `disable`) appears in every message of
+# a connection whose mode does not check the server's certificate, so a
+# reader of the message knows the certificate was not checked, or that the
+# session may not be encrypted.
 # =============================================================================
 
 # The named error codes this package raises (docs/design/database_source.md,
@@ -48,12 +52,14 @@ comptime STORAGE_MALFORMED = "STORAGE_MALFORMED"
 comptime _TLS_REQUIRE: UInt8 = 0
 comptime _TLS_VERIFY_CA: UInt8 = 1
 comptime _TLS_VERIFY_FULL: UInt8 = 2
+comptime _TLS_PREFER: UInt8 = 3
+comptime _TLS_DISABLE: UInt8 = 4
 
 
 struct PgTlsMode(Copyable, Movable):
-    """How a connection uses TLS: `verify-full`, `verify-ca` or `require`,
-    and the PEM file of root certificates a `verify` mode trusts (none: the
-    platform's trust store)."""
+    """How a connection uses TLS: `verify-full`, `verify-ca`, `require`,
+    `prefer` or `disable`, and the PEM file of root certificates a `verify`
+    mode trusts (none: the platform's trust store)."""
 
     var _level: UInt8
     var _root_file: Optional[String]
@@ -88,10 +94,38 @@ struct PgTlsMode(Copyable, Movable):
         """Encrypt without checking the server's certificate."""
         return PgTlsMode(verify=False)
 
+    @staticmethod
+    def prefer() -> PgTlsMode:
+        """Encrypt without checking the server's certificate when the server
+        answers SSLRequest with `S`; go on in plaintext when it answers `N`
+        (it does not do TLS). A handshake that fails after `S` is not
+        retried in plaintext."""
+        var mode = PgTlsMode(verify=False)
+        mode._level = _TLS_PREFER
+        return mode^
+
+    @staticmethod
+    def disable() -> PgTlsMode:
+        """Plaintext: no SSLRequest is sent, and the session's bytes,
+        the SCRAM exchange included, cross the network unencrypted."""
+        var mode = PgTlsMode(verify=False)
+        mode._level = _TLS_DISABLE
+        return mode^
+
     def verifies(self) -> Bool:
         """Whether the server's certificate chain is checked (`verify-ca`,
         `verify-full`)."""
-        return self._level != _TLS_REQUIRE
+        return self._level == _TLS_VERIFY_CA or self._level == _TLS_VERIFY_FULL
+
+    def asks_for_tls(self) -> Bool:
+        """Whether the connection sends SSLRequest (every mode but
+        `disable`)."""
+        return self._level != _TLS_DISABLE
+
+    def takes_plaintext(self) -> Bool:
+        """Whether a session may run in plaintext: under `disable` always,
+        under `prefer` when the server answers SSLRequest with `N`."""
+        return self._level == _TLS_PREFER or self._level == _TLS_DISABLE
 
     def checks_host_name(self) -> Bool:
         """Whether the certificate must name the host (`verify-full`)."""
@@ -108,6 +142,10 @@ struct PgTlsMode(Copyable, Movable):
             return String("verify-full")
         if self._level == _TLS_VERIFY_CA:
             return String("verify-ca")
+        if self._level == _TLS_PREFER:
+            return String("prefer")
+        if self._level == _TLS_DISABLE:
+            return String("disable")
         return String("require")
 
 
@@ -176,14 +214,15 @@ struct PgSite(Copyable, Movable):
         fields: String = "",
         reason: String = "",
     ) -> String:
-        """`<code>: <operation> <location>[ <fields>][ tls=require][: <reason>]`.
+        """`<code>: <operation> <location>[ <fields>][ tls=<mode>][: <reason>]`.
         `fields` is the grammar's `column=` and `sqlstate=` part, in that
-        order."""
+        order; `tls=<mode>` names a mode that does not check the server's
+        certificate (`require`, `prefer`, `disable`)."""
         var s = code + ": " + operation + " " + self.location
         if len(fields.as_bytes()) > 0:
             s += " " + fields
         if not self.tls.verifies():
-            s += " tls=require"
+            s += " tls=" + self.tls.name()
         if len(reason.as_bytes()) > 0:
             s += ": " + reason
         return s^
@@ -195,8 +234,9 @@ struct PgConfig(Movable, Copyable):
     against `host`. A caller that trusts its own root certificates sets
     `tls = PgTlsMode.verify_full(root_file)` or `PgTlsMode.verify_ca(...)`; one
     that must reach a server with a certificate it cannot check sets
-    `tls = PgTlsMode.require()`. `session` is what the session is opened
-    with, none of it by default."""
+    `tls = PgTlsMode.require()`; one that reaches a server without TLS sets
+    `PgTlsMode.prefer()` or `PgTlsMode.disable()`. `session` is what the
+    session is opened with, none of it by default."""
 
     var host: String  # IP literal or DNS name
     var port: UInt16

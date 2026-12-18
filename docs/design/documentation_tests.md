@@ -66,7 +66,7 @@ These mechanisms exist in this repository.
   same include rules a README is held to (piece 5); `//python/docs/tasks:pages[check]` and
   `[fill]` are the same `check` and `fill` a README has; one wheel test per directory and per probe
   runs the file against the built wheel; four fixtures prove those runs can fail. A page with
-  no include marker (the first ranks so far; the others are moving to it) is plain Markdown that links its `example.py` and
+  no include marker, which every page of `python/docs/tasks` now is, is plain Markdown that links its `example.py` and
   `expected_output.txt`, and a fence it does not run says `ignore (<reason>)`
   ([A page that links its files](../tasks/README.md#a-page-that-links-its-files)).
   `//python/docs/tasks:docs_check` runs buildrules' `docs_site` over every page with
@@ -450,11 +450,10 @@ fences become ledger rows.
 `python/docs/tasks/22-read-json-file-write-records-database/` holds `example.py`,
 `expected_output.txt`, `page.md` and a probe, `probe_native_insert.py`, which writes the rows with
 one komira `INSERT ... SELECT` and must fail with the one line of `probe_native_insert.error.txt`.
-The page shows the two files through include markers; its Postgres variant is a fence marked
-`<!-- not-tested: needs a Postgres server, which the check does not have -->`. If `example.py`
-changes and the page does not, `tasks-check` names `page.md:<line>` and `:pages[fill]` is the patch
-that mends it; if the output changes, the wheel test names `expected_output.txt:<line>`; when komira gains `INSERT`, the probe goes red and
-the page and the catalogue status change together.
+The page links the two files; its Postgres variant is a fence that says
+`ignore (needs a Postgres server, which the check does not have)`. If the output changes, the wheel
+test names `expected_output.txt:<line>`; when komira gains `INSERT`, the probe goes red and the
+page and the catalogue status change together.
 
 ## What each check proves
 

@@ -16,7 +16,10 @@
 //!
 //! What the cases catch, each a defect action.yml or the tool could have:
 //!  - a step of pr.yml's check without a `timeout-minutes` of its own under the
-//!    job's, which would leave a hang in it bounded only by the job;
+//!    job's, which would leave a hang in it bounded only by the job; a build
+//!    or test step bounded too short for a full merge-group build on a busy
+//!    farm, either of the two not ending before the job, or the job not ending
+//!    before the merge queue's check timeout that docs/ci.md gives;
 //!  - the step's shell is not `bash`, a run line with logic added (`|| true`,
 //!    a second command) or the flags of the run-again command line kept, a
 //!    `${{ }}` in a run line (script injection), the tool step dropped or its
@@ -136,21 +139,71 @@ fn minutes(block: []const u8, indent: []const u8) !?u32 {
     return try std.fmt.parseInt(u32, v[0..nl], 10);
 }
 
-test "the pull request check bounds its build and test steps well under the job" {
+/// The minutes docs/ci.md gives the merge queue's `check_response_timeout_minutes`,
+/// or null when it gives none.
+fn queueMinutes(doc: []const u8) !?u32 {
+    const key = "\"check_response_timeout_minutes\": ";
+    const at = std.mem.indexOf(u8, doc, key) orelse return null;
+    const v = doc[at + key.len ..];
+    var end: usize = 0;
+    while (end < v.len and std.ascii.isDigit(v[end])) end += 1;
+    if (end == 0) return null;
+    return try std.fmt.parseInt(u32, v[0..end], 10);
+}
+
+/// Why the bounds of pr.yml's check are wrong, or null when they hold: build and
+/// test are long enough for a full merge-group build on a busy farm that is still
+/// making progress, each of them ends before the job, and the job ends before the
+/// merge queue gives up on the check. The two may add up to more than the job's
+/// bound: the job's bound, not their sum, is what ends a very slow check.
+fn boundsWrong(build: u32, tests: u32, job: u32, queue: u32) ?[]const u8 {
+    if (build < 320) return "the build step's bound is under 320 minutes: a full merge-group build on a busy farm takes over 4 hours while it still progresses";
+    if (tests < 60) return "the test step's bound is under 60 minutes";
+    if (build >= job) return "the build step's bound does not end before the job's";
+    if (tests >= job) return "the test step's bound does not end before the job's";
+    if (job >= queue) return "the job's bound is not below the merge queue's check timeout: the queue would give up before the check ends";
+    return null;
+}
+
+test "the pull request check bounds its build and test steps under the job, and the job under the queue" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const ar = arena.allocator();
-    const path = try std.fs.path.join(ar, &.{ try workDir(ar), "pr.yml" });
-    const text = try std.fs.cwd().readFileAlloc(ar, path, 1 << 20);
+    const text = try std.fs.cwd().readFileAlloc(ar, try std.fs.path.join(ar, &.{ try workDir(ar), "pr.yml" }), 1 << 20);
+    const doc = try std.fs.cwd().readFileAlloc(ar, try std.fs.path.join(ar, &.{ try workDir(ar), "ci.md" }), 1 << 22);
     const job = (try minutes(text, "    ")) orelse return error.JobHasNoTimeout;
     const build = (try minutes(try prStep(text, "build"), "        ")) orelse return error.BuildHasNoTimeout;
     const tests = (try minutes(try prStep(text, "test"), "        ")) orelse return error.TestHasNoTimeout;
-    // the longest recorded check took 91 minutes end to end: a bound under that is a false red
-    try t.expect(build >= 120);
-    try t.expect(tests >= 60);
-    // and the bounds, with the steps between them, end the job before its own limit
-    try t.expect(build + tests < job);
-    try t.expect(build * 2 <= job);
+    const queue = (try queueMinutes(doc)) orelse return error.QueueHasNoTimeout;
+    if (boundsWrong(build, tests, job, queue)) |why| std.debug.print("{s}\n", .{why});
+    try t.expectEqual(@as(?[]const u8, null), boundsWrong(build, tests, job, queue));
+}
+
+test "each wrong bound of the check is refused with its reason, and the edges are held" {
+    // the bounds pr.yml sets, and the queue's: they hold, though build and test add up past the job's
+    try t.expectEqual(@as(?[]const u8, null), boundsWrong(320, 90, 350, 360));
+    // every bound at its edge: build and test at their floors, each one under the job, the job one under the queue
+    try t.expectEqual(@as(?[]const u8, null), boundsWrong(320, 60, 321, 322));
+    // the build step one under its floor, and at the bound before this one
+    try t.expectEqualStrings("the build step's bound is under 320 minutes: a full merge-group build on a busy farm takes over 4 hours while it still progresses", boundsWrong(319, 90, 350, 360).?);
+    try t.expectEqualStrings("the build step's bound is under 320 minutes: a full merge-group build on a busy farm takes over 4 hours while it still progresses", boundsWrong(240, 90, 350, 360).?);
+    // the test step under its floor
+    try t.expectEqualStrings("the test step's bound is under 60 minutes", boundsWrong(320, 59, 350, 360).?);
+    // a build step at the job's bound, and one past it
+    try t.expectEqualStrings("the build step's bound does not end before the job's", boundsWrong(350, 90, 350, 360).?);
+    try t.expectEqualStrings("the build step's bound does not end before the job's", boundsWrong(340, 90, 330, 360).?);
+    // a test step at the job's bound, and one past it
+    try t.expectEqualStrings("the test step's bound does not end before the job's", boundsWrong(320, 350, 350, 360).?);
+    try t.expectEqualStrings("the test step's bound does not end before the job's", boundsWrong(320, 400, 350, 360).?);
+    // a job at the queue's timeout, and past it
+    try t.expectEqualStrings("the job's bound is not below the merge queue's check timeout: the queue would give up before the check ends", boundsWrong(320, 90, 360, 360).?);
+    try t.expectEqualStrings("the job's bound is not below the merge queue's check timeout: the queue would give up before the check ends", boundsWrong(320, 90, 350, 300).?);
+}
+
+test "the queue's timeout is read from the doc's ruleset, and its absence is seen" {
+    try t.expectEqual(@as(?u32, 360), try queueMinutes("{\n    \"check_response_timeout_minutes\": 360\n}\n"));
+    try t.expectEqual(@as(?u32, null), try queueMinutes("{\n    \"check_timeout\": 360\n}\n"));
+    try t.expectEqual(@as(?u32, null), try queueMinutes("\"check_response_timeout_minutes\": none\n"));
 }
 
 /// The steps of pr.yml's check (each from its `      - ` line to the next) that
@@ -183,7 +236,8 @@ test "every step of the pull request check has a bound of its own, under the job
     // the reading finds a step that sets none, and one whose bound is the job's
     const without = try std.mem.replaceOwned(u8, ar, text, "      - name: the change\n        timeout-minutes: 10\n", "      - name: the change\n");
     try t.expectEqualStrings("      - name: the change", (try unboundedSteps(ar, without, job))[0]);
-    const at_job = try std.mem.replaceOwned(u8, ar, text, "      - name: Stop buck2\n        timeout-minutes: 10\n", "      - name: Stop buck2\n        timeout-minutes: 330\n");
+    const stop_at_job = try std.fmt.allocPrint(ar, "      - name: Stop buck2\n        timeout-minutes: {d}\n", .{job});
+    const at_job = try std.mem.replaceOwned(u8, ar, text, "      - name: Stop buck2\n        timeout-minutes: 10\n", stop_at_job);
     try t.expectEqualStrings("      - name: Stop buck2", (try unboundedSteps(ar, at_job, job))[0]);
 }
 
