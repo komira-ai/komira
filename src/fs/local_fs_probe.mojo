@@ -56,7 +56,7 @@ def _local_fs_path_kind(path: String, follow: Bool) raises -> Int32:
     # SAFETY: `p` pins the NUL-terminated path; `kind` is a local out-param
     # written during the synchronous call only.
     var rc = external_call["komira_fs_path_kind", Int32](
-        p.as_c_string_slice().unsafe_ptr(),
+        p.as_c_string_slice().ptr(),
         Int32(1) if follow else Int32(0),
         Pointer(to=kind),
     )

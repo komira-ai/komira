@@ -14,7 +14,7 @@
 # This module is the SOLE owner of the `rename`/`unlink` external_calls in the
 # `log` package (one declaration per FFI symbol). The public API takes/returns
 # only `String` + `Bool`/`raises` — no `Pointer` crosses. The
-# `as_c_string_slice().unsafe_ptr()` cast is confined to the two call sites
+# `as_c_string_slice().ptr()` cast is confined to the two call sites
 # below with `# SAFETY:` notes; the path String is held alive across the
 # syscall by a local var.
 # =============================================================================

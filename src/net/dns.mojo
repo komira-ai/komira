@@ -386,8 +386,8 @@ def _getaddrinfo_collect(host: String, port: UInt16) raises -> List[IpAddr]:
         fill=_null_ext_byte()
     )
 
-    var c_host = host_local.as_c_string_slice().unsafe_ptr()
-    var c_service = service.as_c_string_slice().unsafe_ptr()
+    var c_host = host_local.as_c_string_slice().ptr()
+    var c_service = service.as_c_string_slice().ptr()
     var rc = external_call["getaddrinfo", Int32](
         c_host,
         c_service,

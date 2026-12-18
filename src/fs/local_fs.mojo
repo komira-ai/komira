@@ -97,9 +97,9 @@ def _local_fs_open_fp(var path: String) -> Int64:
     + fileno on the same handle without bringing in lseek (which
     collides with a stdlib pre-declaration).
     """
-    var c_path = path.as_c_string_slice().unsafe_ptr()
+    var c_path = path.as_c_string_slice().ptr()
     var mode_str = String("rb")
-    var c_mode = mode_str.as_c_string_slice().unsafe_ptr()
+    var c_mode = mode_str.as_c_string_slice().ptr()
     return external_call["fopen", Int64](c_path, c_mode)
 
 
@@ -150,7 +150,7 @@ def _local_fs_remove(path: String) -> Int32:
     # SAFETY: `p` pins the NUL-terminated path across the synchronous call;
     # the kernel copies it and the pointer does not escape.
     return external_call["komira_fs_remove", Int32](
-        p.as_c_string_slice().unsafe_ptr()
+        p.as_c_string_slice().ptr()
     )
 
 
@@ -200,7 +200,7 @@ def _local_fs_list_recursive(var root: String) raises -> List[String]:
     var buf_slot = Array[UInt8, 8](fill=UInt8(0))
     var len_slot = Array[UInt8, 8](fill=UInt8(0))
     var err_path = Array[UInt8, 4096](fill=UInt8(0))
-    var c_root = root.as_c_string_slice().unsafe_ptr()
+    var c_root = root.as_c_string_slice().ptr()
     # SAFETY: buf_slot / len_slot are stack-local and outlive the syscall (the
     # shim writes-only and returns before this frame destroys them). The
     # malloc'd buffer's ownership transfers to this frame and is freed via
@@ -307,7 +307,7 @@ def _local_fs_list_dir_shallow(var dir: String) raises -> List[ShallowDirEntry]:
     """
     var buf_slot = Array[UInt8, 8](fill=UInt8(0))
     var len_slot = Array[UInt8, 8](fill=UInt8(0))
-    var c_dir = dir.as_c_string_slice().unsafe_ptr()
+    var c_dir = dir.as_c_string_slice().ptr()
     # SAFETY: out-param slots outlive the synchronous syscall; the shim is
     # write-only and returns before this frame destroys them. `c_dir` is held
     # alive by the `var dir` parameter across the call.

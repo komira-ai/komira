@@ -125,7 +125,7 @@ def _path_exists(path: String) -> Bool:
     # owned local that outlives the external_call. F_OK == 0.
     var p = path
     var rc = external_call["access", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int32(0)
+        p.as_c_string_slice().ptr(), Int32(0)
     )
     return rc == 0
 
@@ -135,7 +135,7 @@ def _best_effort_unlink(path: String):
     of a half-written `.csv` (a plan that raised mid-write left a partial
     file)."""
     var p = path
-    _ = external_call["remove", Int32](p.as_c_string_slice().unsafe_ptr())
+    _ = external_call["remove", Int32](p.as_c_string_slice().ptr())
 
 
 # =============================================================================

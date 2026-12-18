@@ -884,9 +884,9 @@ def _read_small_file(var path: String) -> String:
     SAFETY: `buf` heap-allocated + freed before return; `fp` null-checked;
     `path` by-value so `.as_c_string_slice()` may NUL-append."""
     comptime if CompilationTarget.is_linux():
-        var c_path = path.as_c_string_slice().unsafe_ptr()
+        var c_path = path.as_c_string_slice().ptr()
         var mode_str = String("rb")
-        var c_mode = mode_str.as_c_string_slice().unsafe_ptr()
+        var c_mode = mode_str.as_c_string_slice().ptr()
         # FFI-BOUNDARY: libc fopen. Library: libc.so.6.
         var fp = external_call["fopen", Int64](c_path, c_mode)
         if fp == 0:
@@ -947,7 +947,7 @@ def _sysctl_u64(var name: String) -> Int:
 
     var result: Int = 0
     comptime if CompilationTarget.is_macos():
-        var name_ptr = name.as_c_string_slice().unsafe_ptr()
+        var name_ptr = name.as_c_string_slice().ptr()
         # FFI-BOUNDARY: darwin sysctlbyname(). The (newp,newlen)=(NULL,0)
         # no-write sentinel is passed as an Optional[Pointer] None
         # (all-zero NULL bit pattern), avoiding the banned MutExternalOrigin.

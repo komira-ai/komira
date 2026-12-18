@@ -48,7 +48,7 @@ from arrow.selection_vector import SelectionVector
 # Do not use the pattern:
 #
 #     var val_ptr = Pointer[UInt8, MutExternalOrigin](
-#         unsafe_from_address=Int(val_copy.as_c_string_slice().unsafe_ptr())
+#         unsafe_from_address=Int(val_copy.as_c_string_slice().ptr())
 #     )
 #     var match_ptr = Pointer[Bool, MutExternalOrigin](
 #         unsafe_from_address=Int(dict_match.unsafe_ptr())

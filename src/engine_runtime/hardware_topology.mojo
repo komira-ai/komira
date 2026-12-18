@@ -229,7 +229,7 @@ def _sysctl_u64(var name: String) -> Int:
     # static linker fails before runtime gets a chance to fall through.
     # Both branches type-check; only the host's branch enters codegen.
     comptime if CompilationTarget.is_macos():
-        var name_ptr = name.as_c_string_slice().unsafe_ptr()
+        var name_ptr = name.as_c_string_slice().ptr()
         # FFI-BOUNDARY: libc sysctl(3) -- darwin sysctlbyname(). See
         # engine/hardware.mojo for the full SAFETY block; same pattern.
         var null_ptr = _ffi_null_byte()

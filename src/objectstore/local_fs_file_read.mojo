@@ -120,7 +120,7 @@ def _read_whole_file(path: String) raises -> List[UInt8]:
     # SAFETY: `p` pins the NUL-terminated path; `fd`/`size`/`stage` are locals
     # the shim writes through during the synchronous call only.
     var rc = external_call["komira_objstore_open_for_read", Int32](
-        p.as_c_string_slice().unsafe_ptr(),
+        p.as_c_string_slice().ptr(),
         Pointer(to=fd),
         Pointer(to=size),
         Pointer(to=stage),
@@ -158,7 +158,7 @@ def _path_kind(path: String) raises -> Int32:
     # SAFETY: `p` pins the path; `kind` is a local out-param written during the
     # synchronous call only.
     var rc = external_call["komira_objstore_path_kind", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Pointer(to=kind)
+        p.as_c_string_slice().ptr(), Pointer(to=kind)
     )
     if rc != 0:
         if rc == _enoent():
@@ -197,7 +197,7 @@ def _remove_object_file(path: String) raises:
     # SAFETY: `p` pins the NUL-terminated path across the synchronous call;
     # the shim keeps no pointer.
     var rc = external_call["komira_objstore_remove", Int32](
-        p.as_c_string_slice().unsafe_ptr()
+        p.as_c_string_slice().ptr()
     )
     if rc == 0 or rc == _enoent():
         return

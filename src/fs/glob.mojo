@@ -315,8 +315,8 @@ def _fnmatch_segment(pattern: String, name: String) -> Bool:
     # THESE locals and outlive the `external_call` (which only reads them).
     var pat_local = pattern.copy()
     var name_local = name.copy()
-    var c_pat = pat_local.as_c_string_slice().unsafe_ptr()
-    var c_name = name_local.as_c_string_slice().unsafe_ptr()
+    var c_pat = pat_local.as_c_string_slice().ptr()
+    var c_name = name_local.as_c_string_slice().ptr()
     var rc = external_call["fnmatch", Int32](c_pat, c_name, FNM_PERIOD)
     return rc == 0
 

@@ -591,8 +591,9 @@ const Reader = struct {
     }
 
     /// Each `Pointer(to=<expr>.<field>)` in `s` (or a name of `ctor_names`):
-    /// a site when `.unsafe_take_pointee(` or `.take_pointee(` follows it; else, when it is the whole right-hand
-    /// side of `[var] <name> = ...`, `name` is bound to a field's address.
+    /// a site when `.unsafe_take_pointee(` or `.take_pointee(` follows it;
+    /// else, when it is the whole right-hand side of `[var] <name> = ...`,
+    /// `name` is bound to a field's address.
     fn pointers(self: *Reader, s: []const u8, ln: usize) !void {
         var off: usize = 0;
         while (findPointer(s, off)) |m| {

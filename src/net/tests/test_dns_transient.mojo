@@ -31,8 +31,8 @@ def _set_no_resolver_attempts() raises:
     var name = String("RES_OPTIONS")
     var value = String("attempts:0")
     var rc = external_call["setenv", Int32](
-        name.as_c_string_slice().unsafe_ptr(),
-        value.as_c_string_slice().unsafe_ptr(),
+        name.as_c_string_slice().ptr(),
+        value.as_c_string_slice().ptr(),
         Int32(1),
     )
     assert_equal(rc, Int32(0), "setenv")

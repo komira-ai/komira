@@ -121,14 +121,14 @@ def proc_spawn(
     # them during the call only. out_* are stack slots the shim writes. Nothing
     # escapes this function; all sources are anchored past the call below.
     var path_local = path
-    var path_ptr = path_local.as_c_string_slice().unsafe_ptr()
+    var path_ptr = path_local.as_c_string_slice().ptr()
 
     # Always pass a VALID cwd pointer (an empty String still yields a
     # NUL-terminated C string); the C shim applies it only when has_cwd!=0.
     # This sidesteps building a null Pointer[Int8] (no default null ctor)
     # and keeps the FFI surface pointer-typed-uniform.
     var cwd_local = cwd
-    var cwd_ptr = cwd_local.as_c_string_slice().unsafe_ptr()
+    var cwd_ptr = cwd_local.as_c_string_slice().ptr()
 
     var argv_ptr = argv_blob.unsafe_ptr()
     var env_ptr = env_blob.unsafe_ptr()
@@ -191,9 +191,9 @@ def proc_spawn_stdin(
     # during the call only; out_* are stack slots the shim writes. Nothing
     # escapes; every source is anchored past the call below.
     var path_local = path
-    var path_ptr = path_local.as_c_string_slice().unsafe_ptr()
+    var path_ptr = path_local.as_c_string_slice().ptr()
     var cwd_local = cwd
-    var cwd_ptr = cwd_local.as_c_string_slice().unsafe_ptr()
+    var cwd_ptr = cwd_local.as_c_string_slice().ptr()
     var argv_ptr = argv_blob.unsafe_ptr()
     var env_ptr = env_blob.unsafe_ptr()
     var sout_ptr = Pointer(to=out_stdout_fd)
@@ -266,7 +266,7 @@ def proc_spawn_detached(
     # during the call only. out_pid is a stack slot the shim writes. Nothing
     # escapes this function; all sources are anchored past the call below.
     var path_local = path
-    var path_ptr = path_local.as_c_string_slice().unsafe_ptr()
+    var path_ptr = path_local.as_c_string_slice().ptr()
     var argv_ptr = argv_blob.unsafe_ptr()
     var env_ptr = env_blob.unsafe_ptr()
     var pid_ptr = Pointer(to=out_pid)

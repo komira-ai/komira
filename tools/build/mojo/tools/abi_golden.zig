@@ -211,6 +211,7 @@ pub fn canonType(a: Alloc, raw: []const u8) Alloc.Error![]const u8 {
         if (c != ' ' and c != '\t' and c != '\r') try buf.append(a, c);
     }
     const s = buf.items;
+    if (std.mem.eql(u8, s, "MutOpaquePointer") or std.mem.eql(u8, s, "ImmOpaquePointer")) return "OpaquePointer";
     if (std.mem.endsWith(u8, s, "]")) {
         for (opaque_heads) |h| {
             if (std.mem.startsWith(u8, s, h)) return "OpaquePointer";

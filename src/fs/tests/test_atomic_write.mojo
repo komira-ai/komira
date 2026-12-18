@@ -139,12 +139,12 @@ def test_a_relative_path_resolves_against_the_working_directory() raises:
     var d = _dir("relative")
     var c = d.copy()
     # SAFETY: `c` is a local that outlives the call; chdir copies the path.
-    assert_equal(external_call["chdir", Int32](c.as_c_string_slice().unsafe_ptr()), 0)
+    assert_equal(external_call["chdir", Int32](c.as_c_string_slice().ptr()), 0)
     write_file_atomic("rel.bin", Span(_bytes("here")))
     var back = test_tmpdir()
     # SAFETY: as above.
     assert_equal(
-        external_call["chdir", Int32](back.as_c_string_slice().unsafe_ptr()), 0
+        external_call["chdir", Int32](back.as_c_string_slice().ptr()), 0
     )
     assert_equal(_read(d + "/rel.bin"), "here")
     _assert_only(d, ["rel.bin"])

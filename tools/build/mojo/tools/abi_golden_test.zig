@@ -126,6 +126,9 @@ test "canonType: MutPointer, ImmPointer and UnsafePointer read as Pointer, the o
     try t.expectEqualStrings("Pointer[Pointer[Int32]]", try G.canonType(a, "UnsafePointer[MutPointer[Int32, O], O]"));
     try t.expectEqualStrings("OpaquePointer", try G.canonType(a, "MutOpaquePointer[O]"));
     try t.expectEqualStrings("OpaquePointer", try G.canonType(a, "ImmOpaquePointer[O]"));
+    try t.expectEqualStrings("OpaquePointer", try G.canonType(a, "MutOpaquePointer"));
+    try t.expectEqualStrings("OpaquePointer", try G.canonType(a, "ImmOpaquePointer"));
+    try t.expectEqualStrings("OpaquePointer", try G.canonType(a, "OpaquePointer"));
     try t.expectEqualStrings("OpaquePointer", try G.canonType(a, "UnsafePointer[NoneType, O]"));
     // A longer name that ends in Pointer is not a pointer type.
     try t.expectEqualStrings("OwnedPointer[UInt8]", try G.canonType(a, "OwnedPointer[UInt8]"));

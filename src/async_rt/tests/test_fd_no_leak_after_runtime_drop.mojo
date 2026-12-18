@@ -52,7 +52,7 @@ def _fd_count() -> Int64:
     comptime if CompilationTarget.is_linux():
         var path = String("/proc/self/fd")
         var dirp = external_call["opendir", Int](
-            path.as_c_string_slice().unsafe_ptr()
+            path.as_c_string_slice().ptr()
         )
         if dirp == Int(0):
             return Int64(-1)

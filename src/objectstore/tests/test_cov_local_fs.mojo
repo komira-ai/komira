@@ -103,10 +103,10 @@ def _libc_path_call(name: StaticString, a: String, b: String) -> Int32:
     # libc call; no pointer escapes.
     if name == "rename":
         return external_call["rename", Int32](
-            x.as_c_string_slice().unsafe_ptr(), y.as_c_string_slice().unsafe_ptr()
+            x.as_c_string_slice().ptr(), y.as_c_string_slice().ptr()
         )
     return external_call["symlink", Int32](
-        x.as_c_string_slice().unsafe_ptr(), y.as_c_string_slice().unsafe_ptr()
+        x.as_c_string_slice().ptr(), y.as_c_string_slice().ptr()
     )
 
 
@@ -236,7 +236,7 @@ def _short_read_size(path: String) -> Int:
     # SAFETY: `p` pins the path; `fd`/`size`/`stage` are locals the shim
     # writes during the synchronous call only.
     var rc = external_call["komira_objstore_open_for_read", Int32](
-        p.as_c_string_slice().unsafe_ptr(),
+        p.as_c_string_slice().ptr(),
         Pointer(to=fd),
         Pointer(to=size),
         Pointer(to=stage),

@@ -573,7 +573,7 @@ def _sysctl_u64(var name: String) -> Int:
     # See docs Group E (Linux compat audit) and the audit's
     # canonical CompilationTarget.is_macos() comptime-if guidance.
     comptime if CompilationTarget.is_macos():
-        var name_ptr = name.as_c_string_slice().unsafe_ptr()
+        var name_ptr = name.as_c_string_slice().ptr()
         # FFI-BOUNDARY: libc sysctl(3) -- darwin sysctlbyname().
         # Library: /usr/lib/libSystem.dylib (man 3 sysctl)
         # Contract:

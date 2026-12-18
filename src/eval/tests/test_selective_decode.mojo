@@ -226,7 +226,7 @@ def test_selective_decode_string() raises:
         (buf + offset + 3)[] = UInt8(0)
         offset += 4
         # Write string bytes.
-        var s_ptr = s.as_c_string_slice().unsafe_ptr()
+        var s_ptr = s.as_c_string_slice().ptr()
         unsafe_memcpy(
             dest=buf + offset,
             src=Pointer[UInt8, MutUntrackedOrigin](unsafe_from_address=Int(s_ptr)),
@@ -268,7 +268,7 @@ def test_gather_strings_basic() raises:
         var s = strings[i]
         var s_len = s.byte_length()
         if s_len > 0:
-            var s_ptr = s.as_c_string_slice().unsafe_ptr()
+            var s_ptr = s.as_c_string_slice().ptr()
             unsafe_memcpy(
                 dest=data.view_typed_mut[DType.uint8]() + write_pos,
                 src=Pointer[UInt8, MutUntrackedOrigin](unsafe_from_address=Int(s_ptr)),
