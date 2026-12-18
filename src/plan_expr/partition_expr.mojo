@@ -444,8 +444,8 @@ def partition_expr_output_field(
         # including the slots a three-argument `Field(name, dt, nullable)`
         # drops: DECIMAL (p, s), a TIMESTAMP's zone, a dictionary index type.
         # Dropping DECIMAL (p, s) renders `10.25` as `1025` on the C ABI. It
-        # matters here because the kernel (`partition_value_fns`) serves every
-        # layout the gather carries, not INT64 / FLOAT64 / STRING only.
+        # matters for the types the kernel (`partition_value_fns`) serves:
+        # INT64, FLOAT64, STRING and TIMESTAMP (its unit and zone are kept).
         #
         # NULLABILITY: FIRST_VALUE / LAST_VALUE over a non-empty partition
         # always HAVE a source row, so they are nullable iff the input is.

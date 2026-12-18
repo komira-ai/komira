@@ -31,9 +31,9 @@ _LICENSE_SIZE = 1072
 # into a sql_oracle to read back the Iceberg tables that package writes, with
 # a reader that is not komira's. `komira//node:` writes the table of the SQL
 # conformance runner's fixture corpus as Parquet (node/tests/conformance).
-# `komira//python/tests:` writes DuckDB's answers to the string cases the
-# Python frames are held to (`strings_oracle`; test data only), and the tables
-# and committed answers of its range-join and between frame tests
+# `komira//python/tests:` writes DuckDB's answers to the string and window cases the
+# Python frames are held to (`strings_oracle`, `window_answers`; test data only), and
+# the tables and committed answers of its range-join and between frame tests
 # (python/tests/range_join).
 _USERS = [
     "komira//node:",

@@ -111,7 +111,7 @@ def _window(var input: Node, keys: List[String], func: Int, column: String, name
         order_keys.append(order.value())
         descending.append(False)
     var out = field(name, ARROW_INT64, DTypeCode._DT_INT64, False)
-    return partition_by(input^, keys, order_keys, descending, func, column, out)
+    return partition_by(input^, keys, order_keys, descending, List[Bool](), func, column, out)
 
 
 def unique(var input: Node, o: Options) raises KomiraError -> Node:

@@ -388,12 +388,14 @@ frames do:
   or `filter` is the whole frame's, broadcast over them. As in
   `group_by(...).agg(...)`, `sum`, `mean`, `min` and `max` are over Int64 and
   Float64, and a `sum` of NULLs is 0. `order_by` names columns and changes no
-  aggregate or rank.
-- `rank("average" | "min" | "max" | "dense", descending=...)` ranks each
-  value among the frame's, or its partition's inside `over`; "average" is a
-  Float64 and the others an Int64 (polars: UInt32). A NULL ranks NULL.
-  "ordinal" and "random" break ties by row order, which a plan does not
-  have, and are refused (`EXPRESSION_UNSUPPORTED`).
+  aggregate; it is the order a `rank("ordinal")` inside breaks ties in.
+- `rank("average" | "min" | "max" | "dense" | "ordinal", descending=...)`
+  ranks each value among the frame's, or its partition's inside `over`;
+  "average" is a Float64 and the others an Int64 (polars: UInt32). A NULL
+  ranks NULL. "ordinal" numbers the values one by one, ties in the order of
+  `over(order_by=...)`, else of the frame's sort, and is refused on a frame
+  with neither (`EXPRESSION_UNSUPPORTED`); "random" breaks ties at random
+  and is refused.
 
 A window does not change the number of rows, and a sorted frame stays sorted
 through it. A window inside an aggregate, a window of a window's result, and
@@ -430,6 +432,11 @@ assert_equal(ranked.table().value_i64(1, 0), 320)
 assert_equal(ranked.table().value_i64(2, 0), 2)
 assert_equal(ranked.table().value_i64(2, 3), 1)
 assert_equal(ranked.table().value_i64(1, 4), 80)
+# "ordinal" numbers tied values in the frame's order: ana's orders 1 and 4.
+var nth = orders.sort("id").with_columns(col("customer").rank("ordinal").alias("nth")).collect()
+assert_equal(nth.table().value_i64(3, 0), 1)
+assert_equal(nth.table().value_i64(3, 3), 2)
+assert_equal(nth.table().value_i64(3, 4), 4)
 assert_equal(orders.filter(col("amount") > col("amount").mean()).collect().num_rows(), 2)
 var why = String("")
 try:

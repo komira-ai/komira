@@ -32,8 +32,8 @@ by nothing and give one row. No SQL text is written.
 - `df.resample(rule, on=column)` (komira/_resample.py) is a `GroupBy` by the
   bucket of a date column, `sort=False` and `dropna=True`; its window verbs
   are refused, since its rows are its buckets.
-- On one selected column, `transform`, `cumsum`, `cummin`, `cummax` and
-  `rank` give a Series of the frame `groupby` was called on, one value per
+- On one selected column, `transform`, `cumsum`, `cummin`, `cummax`, `rank`,
+  `shift` and `diff` give a Series of the frame `groupby` was called on, one value per
   row, computed over the row's group by a window (komira/_windows.py). Under
   `dropna=True` a row whose key is missing is in no group, and its value is
   missing, as in pandas.
@@ -596,6 +596,25 @@ class GroupBy:
         return self._windowed(
             frame, _windows.cumulative(frame, column, self._keys, self._dropna, how, skipna)
         )
+
+    def shift(
+        self, periods: int = 1, freq: object = None, axis: object = 0, fill_value: object = None, suffix: object = None
+    ) -> Series:
+        """The value `periods` rows before each row within its group, in the
+        frame's sort order (after it when `periods` is negative; the frame
+        must be sorted); missing where the group has no such row. The Series
+        keeps the column's type: int64, float64, string or timestamp."""
+        frame, column = self._window_column("shift()")
+        _windows.check_shift_arguments(axis, freq, fill_value, suffix)
+        return self._windowed(frame, _windows.shift(frame, column, periods, self._keys, self._dropna))
+
+    def diff(self, periods: int = 1) -> Series:
+        """Each value less the value `periods` rows before it within its
+        group, in the frame's sort order (the frame must be sorted): float64
+        for a number column, a duration of the column's unit for a timestamp
+        column."""
+        frame, column = self._window_column("diff()")
+        return self._windowed(frame, _windows.diff(frame, column, periods, self._keys, self._dropna))
 
     def rank(
         self, method: str = "average", ascending: bool = True, na_option: str = "keep", pct: bool = False

@@ -20,6 +20,8 @@ What it holds:
 - `rank` by "average", "min", "max" and "dense", descending, and inside
   `over`, over values with ties and NULLs: tied values share their rank as
   each method says, and a NULL ranks NULL;
+- `rank("ordinal")` numbers the values one by one, ties in the frame's sort
+  or, inside `over`, in its `order_by`, and a NULL ranks NULL;
 - a sorted frame keeps its order through a window (the sort is applied again
   on top), also after `head`;
 - a refusal reaches `collect` as a KomiraError with its code and stage.
@@ -181,6 +183,35 @@ def test_rank() raises:
     )
 
 
+def test_rank_ordinal_numbers_ties_in_row_order() raises:
+    var result = (
+        _frame("ordinal")
+        .sort("id")
+        .with_columns(
+            col("n").rank("ordinal").alias("asc"),
+            col("n").rank("ordinal", descending=True).alias("desc"),
+            col("n").rank("ordinal").over("g", order_by=["id"], descending=True).alias("in_g"),
+        )
+        .select("id", "asc", "desc", "in_g")
+        .collect()
+    )
+    assert_equal(
+        String(result),
+        String("+-----+------+------+------+\n")
+        + "| id  | asc  | desc | in_g |\n"
+        + "| i64 | i64  | i64  | i64  |\n"
+        + "+-----+------+------+------+\n"
+        + "|   1 |    3 |    2 |    1 |\n"
+        + "|   2 |    4 |    1 |    2 |\n"
+        + "|   3 | NULL | NULL | NULL |\n"
+        + "|   4 |    1 |    3 |    2 |\n"
+        + "|   5 |    2 |    4 |    1 |\n"
+        + "|   6 | NULL | NULL | NULL |\n"
+        + "+-----+------+------+------+\n"
+        + "6 rows",
+    )
+
+
 def test_a_sorted_frame_keeps_its_order() raises:
     var rows = _frame("order")
     var result = (
@@ -216,7 +247,7 @@ def test_refusals_reach_collect() raises:
     assert_true(why.stage == Stage.BIND)
     assert_equal(
         String(why),
-        "rank: method='ordinal' breaks ties by row order, and a plan has no row order; use method='min', 'max', 'dense' or 'average'",
+        "with_columns: rank(method='ordinal') reads the rows in order, and a plan promises no row order unless it is sorted; sort(...) the frame first, or give the order with .over(..., order_by=...)",
     )
     try:
         _ = rows.with_columns(col("n").sum().over()).collect()

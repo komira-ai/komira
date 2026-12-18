@@ -68,8 +68,8 @@ def _check_partition_topn(node: LogicalPlan) raises:
             + "; only ROW_NUMBER and RANK are served"
         )
     ref child = pd.child[].output_schema
-    _check_keys(child, pd.partition_keys, "PARTITION BY")
-    _check_keys(child, pd.sort_keys, "ORDER BY")
+    _check_keys(child, pd.partition_keys, "PARTITION BY", False)
+    _check_keys(child, pd.sort_keys, "ORDER BY", False)
 
 
 def _sink_schema(rows: Schema, rank_col: Optional[String]) -> Schema:

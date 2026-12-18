@@ -805,23 +805,9 @@ def test_a_verb_that_needs_numbers_refuses_a_string_and_a_bool_column_by_name():
     assert df["s"].rank(method="dense").dtype == "float64"
 
 
-def test_rank_refuses_the_methods_and_options_no_window_function_computes_and_top_ranks_missing_first():
+def test_rank_refuses_an_unknown_method_and_the_bad_options_and_top_ranks_missing_first():
     df = Env().df
     gb = df.groupby("a")["b"]
-    for method in ("average", "max"):
-        message = (f'rank(method="{method}") has no window function in the plan: use method="min" '
-                   '(ties take the lowest rank) or method="dense"')
-        refuses(lambda: df["b"].rank(method=method), UnsupportedOperation, message)
-        refuses(lambda: gb.rank(method=method), UnsupportedOperation, message)
-    # pandas' default method is average, which is refused.
-    default = ('rank(method="average") has no window function in the plan: use method="min" '
-               '(ties take the lowest rank) or method="dense"')
-    refuses(lambda: df["b"].rank(), UnsupportedOperation, default)
-    refuses(lambda: gb.rank(), UnsupportedOperation, default)
-    first = ('rank(method="first") breaks ties by row order, which a frame does not have: '
-             'use method="min" or method="dense"')
-    refuses(lambda: df["b"].rank(method="first"), UnsupportedOperation, first)
-    refuses(lambda: gb.rank(method="first"), UnsupportedOperation, first)
     unknown = "method must be one of 'average', 'min', 'max', 'first' or 'dense'"
     for bad in ("median", None, 1):
         refuses(lambda: df["b"].rank(method=bad), ValueError, unknown)
@@ -838,10 +824,6 @@ def test_rank_refuses_the_methods_and_options_no_window_function_computes_and_to
                 "na_option must be one of 'keep', 'top', or 'bottom'")
         refuses(lambda: gb.rank(method="min", na_option=bad), ValueError,
                 "na_option must be one of 'keep', 'top', or 'bottom'")
-    pct = ("rank(pct=True) divides each rank by the count of values, which this release does not build: "
-           "use pct=False")
-    refuses(lambda: df["b"].rank(method="min", pct=True), UnsupportedOperation, pct)
-    refuses(lambda: gb.rank(method="min", pct=True), UnsupportedOperation, pct)
     refuses(lambda: df["b"].rank(method="min", pct=1), TypeError, "rank pct must be a bool, not int")
     refuses(lambda: gb.rank(method="min", pct="no"), TypeError, "rank pct must be a bool, not str")
     for bad, name in ((1, "int"), (None, "NoneType"), ("up", "str")):

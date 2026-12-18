@@ -408,8 +408,9 @@ struct Expr(Copyable, Movable):
         aggregate inside is the aggregate of its partition, broadcast over the
         partition's rows, and a `rank` ranks within the partition. The rows
         keep their number. `order_by` (with `descending` and `nulls_last`)
-        names columns of the frame and changes no aggregate or rank: an
-        aggregate is over the whole partition, as in polars. `collect` refuses
+        names columns of the frame and changes no aggregate: an aggregate is
+        over the whole partition, as in polars. It is the order a
+        `rank("ordinal")` inside breaks its ties in. `collect` refuses
         no partition key and no `order_by` (ARGUMENT_INVALID), a key named
         twice (ARGUMENT_INVALID), a column that is not there
         (COLUMN_NOT_FOUND), `over` inside `over`, and a `mapping_strategy`
@@ -432,11 +433,11 @@ struct Expr(Copyable, Movable):
     ) -> Expr:
         """`over` with the partition keys as a list."""
         # The partition keys, then the order keys, follow the expression; `_int`
-        # counts the partition keys. No window of this package reads rows in
-        # an order yet, so `descending` and `nulls_last` change nothing.
-        _ = descending
-        _ = nulls_last
-        var out = Expr(_kind=_OVER, _text=mapping_strategy, _int=Int64(len(partition_by)))
+        # counts the partition keys, `_bool` is `descending` and `_op` 1 for
+        # `nulls_last`, for every order key.
+        var out = Expr(
+            _kind=_OVER, _text=mapping_strategy, _int=Int64(len(partition_by)), _bool=descending, _op=1 if nulls_last else 0
+        )
         out._args.append(self.copy())
         for k in partition_by:
             out._args.append(col(k))
@@ -447,10 +448,12 @@ struct Expr(Copyable, Movable):
     def rank(self, method: String = "average", *, descending: Bool = False, seed: Optional[Int] = None) -> Expr:
         """The rank of each value among the frame's rows (or, inside `over`,
         its partition's), smallest first unless `descending`: "average" (the
-        mean of the tied ranks, a Float64), "min", "max" or "dense" (an Int64;
-        polars: UInt32). A NULL ranks NULL and takes no rank. `collect`
-        refuses "ordinal" and "random", which break ties by row order or at
-        random, a `seed`, and the rank of an aggregate
+        mean of the tied ranks, a Float64), "min", "max", "dense" or
+        "ordinal" (an Int64; polars: UInt32). "ordinal" numbers the rows one
+        by one, its ties in the order of the `over(order_by=...)` around it,
+        else of the frame's sort. A NULL ranks NULL and takes no rank.
+        `collect` refuses "ordinal" with no such order and "random", which
+        breaks ties at random, a `seed`, and the rank of an aggregate
         (EXPRESSION_UNSUPPORTED), and another method (ARGUMENT_INVALID)."""
         var out = Expr(_kind=_RANK, _text=method, _bool=descending, _op=1 if seed else 0)
         out._args.append(self.copy())
