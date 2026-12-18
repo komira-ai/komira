@@ -408,7 +408,7 @@ def test_a_clone_builds_its_client_from_the_same_spec() raises:
     var cwire = _read_and_wire(c)
     # The clone's wire is its own connector's: one request, signed the same way.
     assert_true(cwire.startswith("GET /devstoreaccount1/c/data/k.bin HTTP/1.1\r\n"), cwire)
-    assert_equal(cwire.find("GET ", 1), -1)
+    assert_true("GET " not in String(cwire[byte=1:]))
     assert_true(cwire.lower().find("authorization: sharedkey devstoreaccount1:") >= 0, cwire)
 
 
