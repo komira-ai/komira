@@ -192,14 +192,16 @@ jobs:
       - name: the targets to build
         timeout-minutes: 5
         run: grep -E '^[a-z_]+//[^ ]+$' "$RUNNER_TEMP/buck2-farm.log" > "$RUNNER_TEMP/targets.txt"
-      # Bounded at 240 minutes, under the job's 350: on a saturated farm a full
-      # merge-group build took over 150 minutes while it still progressed, so
-      # 240 lets a slow build finish and still ends a real stall (a hung
-      # compile, a lost connection) red instead of holding its slot to the
-      # job's limit. While it runs, the buck2-farm action's console prints,
-      # every few seconds, one action it waits on and how many others are left.
+      # Bounded at 320 minutes, just under the job's 350: a full merge-group
+      # build on a busy farm takes over 4 hours while it still progresses, so
+      # 320 lets a slow build finish and still ends a real stall (a hung
+      # compile, a lost connection) red. With the later steps' bounds it adds
+      # up to more than the job's; the job's bound, not that sum, ends a very
+      # slow check, and it ends before the merge queue's 360. While it runs,
+      # the buck2-farm action's console prints, every few seconds, one action
+      # it waits on and how many others are left.
       - name: build
-        timeout-minutes: 240
+        timeout-minutes: 320
         uses: ./.github/actions/buck2-farm
         with:
           args: build --keep-going @${{ runner.temp }}/targets.txt
