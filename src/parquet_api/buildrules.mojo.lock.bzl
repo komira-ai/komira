@@ -97,13 +97,13 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/parquet_api/tests/test_no_env_reads.mojo", "sha256": "195a86c135fcf81364239464dd34ecea29a0327c37964250c674bdcc2c55a136"}
+        {"path": "src/parquet_api/tests/test_no_env_reads.mojo", "sha256": "a10230771e7dfc105571af213d61d9aeead476b5f539fea2a20f6e3e767807b8"}
       ],
       "deps": ["komira-ai/parquet_api@0.1.0#mojo1.1.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_no_env_reads.pass"],
-      "key": "9c32e887b4daa022d7f3973a11634416809566a1898c0c3d5079aab1ee9fcf5d"
+      "key": "57b3975ba6ccdd10bd0bc29224a2f26ae3901e52d78c8287bd8f50c3bec111b5"
     },
     {
       "id": "komira-ai/parquet_api@0.1.0#mojo1.1.0/test:src/parquet_api/tests/test_parquet_types.mojo",
@@ -227,13 +227,13 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/parquet_api/tests/test_no_env_reads.mojo", "sha256": "195a86c135fcf81364239464dd34ecea29a0327c37964250c674bdcc2c55a136"}
+        {"path": "src/parquet_api/tests/test_no_env_reads.mojo", "sha256": "a10230771e7dfc105571af213d61d9aeead476b5f539fea2a20f6e3e767807b8"}
       ],
       "deps": ["komira-ai/parquet_api@0.1.0#mojo1.1.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_no_env_reads.pass"],
-      "key": "ae5d89ae410998e01eab1443439e576304ef091eda1206ee094c40956e55cbe5"
+      "key": "3a73f3eb5bdd0611b4b8fd9a06b749fae74406dd623946cb5fde6d9bac15dd64"
     },
     {
       "id": "komira-ai/parquet_api@0.1.0#mojo1.1.0/test:src/parquet_api/tests/test_parquet_types.mojo",
@@ -354,13 +354,13 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/parquet_api/tests/test_no_env_reads.mojo", "sha256": "195a86c135fcf81364239464dd34ecea29a0327c37964250c674bdcc2c55a136"}
+        {"path": "src/parquet_api/tests/test_no_env_reads.mojo", "sha256": "a10230771e7dfc105571af213d61d9aeead476b5f539fea2a20f6e3e767807b8"}
       ],
       "deps": ["komira-ai/parquet_api@0.1.0#mojo1.1.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_no_env_reads.pass"],
-      "key": "31596da73ea5c5ebc2dd70d3fbd3d482fd5a4871453df58810178e3515474cc9"
+      "key": "bb74a8ca5df14730e0943498d87c3cf95f11d1efa3857126bae8ed9ec016696f"
     },
     {
       "id": "komira-ai/parquet_api@0.1.0#mojo1.1.0/test:src/parquet_api/tests/test_parquet_types.mojo",
