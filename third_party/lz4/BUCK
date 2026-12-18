@@ -1,4 +1,4 @@
-load("@komira//tools/build/one_definition:libraries.bzl", "THIRD_PARTY_OWNERS")
+load("@komira//tools/build/one_definition:libraries.bzl", "THIRD_PARTY_OWNERS", "third_party_archive", "third_party_upstream")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 load("@buildrules//rules/native:defs.bzl", "native_library")
 load("@komira//tools/build/mojo:archive.bzl", "archive_files")
@@ -10,12 +10,7 @@ load("@komira//tools/build/native:defs.bzl", "checked_cxx_library", "prefix_head
 # and none of it is built. Nothing of it is committed here: the archive is
 # fetched at build time, checked against its sha256, and the files below
 # extracted from it.
-pinned_file(
-    name = "lz4-1.10.0.tar.gz",
-    url = "https://github.com/lz4/lz4/archive/refs/tags/v1.10.0.tar.gz",
-    sha256 = "537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b",
-    size_bytes = 387114,
-)
+pinned_file(**third_party_archive("third_party/lz4"))
 
 # The raw block codec (lz4.c), its high-compression variant (lz4hc.c), the
 # frame format (lz4frame.c) and the xxHash the frame checksums use. lz4file.c
@@ -125,13 +120,7 @@ checked_cxx_library(
 # sources are C only). :lz4 is what the adopted label's `c_deps` names.
 native_library(
     name = "lz4_native",
-    upstream = {
-        "url": "https://github.com/lz4/lz4/archive/refs/tags/v1.10.0.tar.gz",
-        "sha256": "537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b",
-        "size": 387114,
-        "strip": "lz4-1.10.0",
-        "files": ["lib/LICENSE"] + _SRCS + _PRIVATE_HEADERS,
-    },
+    upstream = third_party_upstream("third_party/lz4", "lz4-1.10.0", ["lib/LICENSE"] + _SRCS + _PRIVATE_HEADERS),
     srcs = _SRCS,
     includes = ["lib"],
     exported_includes = ["lib"],

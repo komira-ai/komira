@@ -1,12 +1,32 @@
 //! analysis_refusals_readme: the README examples' refusals
 //! (tools/build/mojo/readme.bzl): a library whose base has no README has no
 //! `[readme]` sub-target, and the `readme` keyword is refused at load when it
-//! is True without a README.md or not a bool (`-c readme_keyword.case=...`
-//! selects the case). Catches the bool check removed.
+//! is True without a README.md or not a bool, and `readme_data` is refused
+//! without a README and in a package with a mopm.toml
+//! (`-c readme_keyword.case=...` selects the case). Catches the bool check
+//! removed.
 const std = @import("std");
 const lib = @import("lib/lib.zig");
 
 const ROWS = [_]lib.Row{
+    .{
+        .name = "readme_data_published",
+        .target = "tests//negative/readme_examples/readme_data_published:kw",
+        .text = "kw: `readme_data` lists files of the repository, and //negative/readme_examples/readme_data_published holds a mopm.toml: the release runs this README against the installed package, where they are not",
+        .cfg = &.{ "readme_keyword.case=data_published" },
+    },
+    .{
+        .name = "readme_data_readme_false",
+        .target = "tests//negative/readme_examples/readme_keyword:kw",
+        .text = "kw: `readme_data` lists the files a README's examples run with, and `readme = False` takes no README",
+        .cfg = &.{ "readme_keyword.case=data_readme_false" },
+    },
+    .{
+        .name = "readme_data_without_readme",
+        .target = "tests//negative/readme_examples/readme_keyword:kw",
+        .text = "kw: `readme_data` lists the files a README's examples run with, and //negative/readme_examples/readme_keyword holds no README.md",
+        .cfg = &.{ "readme_keyword.case=data_without_readme" },
+    },
     .{
         .name = "readme_owner_base_no_readme",
         .target = "tests//functional/readme_examples/owner:owner_base[tests][readme]",

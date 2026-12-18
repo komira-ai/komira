@@ -280,8 +280,8 @@ visible from every thread, as a module-level name would be.
 The macOS arm64 wheel (`//python:komira_wheel_macos_arm64`, macOS 11 or later on Apple silicon, tagged
 `py3-none-macosx_11_0_arm64`) is built from its own `[dist]` directory and its own pinned compiler. It is built
 and tested by the macOS jobs of pypi.yml (`//python:wheel_install_test_macos_arm64`, on the farm's macOS workers),
-and in a pull request only by the macOS part of the check, for the common-task examples the change reaches, and a
-run publishes it only from main. The manylinux wheel and the tests that install
+and by `release-macos.yml` after the merge (the libraries of the macOS set and the common-task examples' twins), never
+in a pull request, and a run publishes it only from main. The manylinux wheel and the tests that install
 or read it are compatible with linux-x86_64 only, so a darwin-arm64 build skips them.
 
 - An installed package loads `komira/_lib/libkomira.so`. The wheel carries
@@ -508,7 +508,14 @@ checks the annotations; the wheel rule's read-back check holds that `py.typed` i
     `LOWERING_SINK_UNSERVED`, `LOWERING_JOIN_UNSERVED`,
     `LOWERING_WINDOW_UNSERVED`, `LOWERING_UDF_UNSERVED`, `SQL_STATEMENT_UNSUPPORTED`,
     `COPY_OPTION_UNSUPPORTED`, `COPY_FORMAT_NOT_INFERRED`, `STORAGE_URL_REFUSED`,
-    `STORAGE_RANGE_NOT_SUPPORTED`, `STORAGE_WRITE_UNSUPPORTED`, `PLAN_URL_QUERY_REFUSED`.
+    `STORAGE_RANGE_NOT_SUPPORTED`, `STORAGE_WRITE_UNSUPPORTED`, `PLAN_URL_QUERY_REFUSED`,
+    `DATABASE_LOCATION_REFUSED`.
+  - `KomiraError` itself, by explicit rows, so that a `DATABASE_*` code raised at step `bind` is not
+    made a `BindError`: `DATABASE_BUSY`, `DATABASE_FILE_NOT_A_DATABASE`,
+    `DATABASE_QUERY_NOT_ONE_RESULT`, `DATABASE_SCHEMA_CHANGED`, `DATABASE_SERVER_ERROR`,
+    `DATABASE_TABLE_NOT_FOUND`, `DATABASE_VALUE_TYPE_MISMATCH` and
+    `DATABASE_VALUE_UNREPRESENTABLE`. A `DatabaseError` subclass for them awaits the owner's approval
+    ([database_source.md](database_source.md#invented-names)); until a yes they raise `KomiraError`.
   - `MemoryLimitError`: `MEMORY_BUDGET_EXCEEDED`, the engine's refusal at step `execute` when the
     memory budget (`Session(memory_limit=)`) denies an operator the bytes its state needs. The
     code is the first word of the engine's message, set by `pipeline_exec` at every site that

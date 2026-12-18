@@ -2,47 +2,7 @@
 
 On a pandas-shaped frame use `df.agg(n=(column, "size"))`, and on a polars-shaped one `select(len())`.
 
-<!-- include example.py -->
-```python
-from pathlib import Path
-
-import komira
-import komira.pl as kpl
-
-# An empty field reads as a missing value.
-Path("items.csv").write_text(
-    "id,region,score\n"
-    "1,east,9\n"
-    "2,west,7\n"
-    "3,east,\n"
-    "4,north,5\n"
-    "5,west,8\n"
-)
-
-# pandas-shaped: len(df) needs a query to run, so count with an aggregate.
-# "size" counts rows; "count" counts the rows where the column is not missing.
-df = komira.read_csv("items.csv")
-print(df.agg(n=("id", "size"), scored=("score", "count")).materialize().to_arrow().to_pylist())
-
-# "size" counts every row whichever column it names, missing values included.
-print(df.agg(n=("score", "size")).materialize().to_arrow().to_pylist())
-
-# Per group: one row per key with its count.
-print(df.groupby("region").size().materialize().to_arrow().to_pylist())
-
-# polars-shaped: select(len()) is one row holding the count.
-print(kpl.scan_csv("items.csv").select(kpl.len()).collect().to_arrow().to_pylist())
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-[{'n': 5, 'scored': 4}]
-[{'n': 5}]
-[{'region': 'east', 'size': 2}, {'region': 'north', 'size': 1}, {'region': 'west', 'size': 2}]
-[{'len': 5}]
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 

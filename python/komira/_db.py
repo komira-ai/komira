@@ -1,0 +1,579 @@
+"""The readers of a database: `read_sql`, `read_sql_query` and `read_sql_table`
+over a SQLite file (docs/design/database_source.md, "Python surface").
+
+The connection string is read here and nowhere else. `parse_sqlite_connection`
+turns a `sqlite:` string into the absolute path of the file, and the plan
+carries only typed fields of the read: a binding of the kind
+`komira.sqlite.table` (params `path` and `table`) or `komira.sqlite.query`
+(params `path`, `query` and one `arg.<i>` per value of `params`). The string
+as written is in no binding, no message and no log.
+
+The columns of a read are learned by a probe: a plan that is a LIMIT 0 over a
+scan of the binding with no columns, run through `Session._plan_stream`. The
+engine opens the database, resolves the table or prepares the query, and
+answers an empty stream whose Arrow schema is the columns; nothing is stepped.
+The frame's binding then carries that schema, and its fingerprint (the same
+FNV-1a fold the engine computes of the kind's name and params,
+`scan_source.scan_params`) is what the engine computes for the same read.
+
+The module imports no database library and no protobuf at import: the plan
+modules are imported on the first reader.
+"""
+
+from __future__ import annotations
+
+import datetime
+import os
+import re
+import struct
+from collections.abc import Iterable, Sequence
+from typing import TYPE_CHECKING
+from urllib.parse import unquote_to_bytes
+
+from ._errors import KomiraError, UnsupportedOperation
+from ._frame import DataFrame, _encoder, _scan_frame, _session_of, _wire
+from ._session import Session
+
+if TYPE_CHECKING:
+    from .plan.v1 import plan_pb2
+
+__all__ = ["read_sql", "read_sql_query", "read_sql_table"]
+
+TABLE_KIND_NAME = "komira.sqlite.table"
+QUERY_KIND_NAME = "komira.sqlite.query"
+
+LOCATION_REFUSED = "DATABASE_LOCATION_REFUSED"
+TABLE_NOT_FOUND = "DATABASE_TABLE_NOT_FOUND"
+URL_REFUSED = "STORAGE_URL_REFUSED"
+
+_SPELLING = 'pass con="sqlite:///<path>"'
+
+_MASK = (1 << 64) - 1
+_FNV64_OFFSET = 14695981039346656037
+_FNV64_PRIME = 1099511628211
+_FNV32_OFFSET = 2166136261
+_FNV32_PRIME = 16777619
+
+# The tag a value of each param type has in the identity fold
+# (src/scan_source/scan_params.mojo), not the tag it has on the wire.
+_FOLD_TAGS = {"str": 0, "i64": 1, "f64": 3, "bool": 4, "bytes": 5}
+
+# The comparison operators of `GATE_OPS_COMPARISON`
+# (src/scan_source/pushdown_gate.mojo): EQ, NE, LT, LE, GT and GE.
+_COMPARISON_OPS = 63
+
+_INT64_MIN = -(1 << 63)
+_INT64_MAX = (1 << 63) - 1
+
+# The name of each column type the engine's Arrow export can answer for a
+# SQLite read, by pyarrow's name for it, and the Arrow type the scan has.
+_ARROW_NAMES = {
+    "binary": "binary",
+    "binary_view": "binary",
+    "bool": "bool",
+    "date32[day]": "date32",
+    "double": "float64",
+    "float": "float32",
+    "halffloat": "float16",
+    "int16": "int16",
+    "int32": "int32",
+    "int64": "int64",
+    "int8": "int8",
+    "large_binary": "binary",
+    "large_string": "string",
+    "string": "string",
+    "string_view": "string",
+    "timestamp[ms]": "timestamp_ms",
+    "timestamp[ns]": "timestamp_ns",
+    "timestamp[s]": "timestamp_s",
+    "timestamp[us]": "timestamp_us",
+    "uint16": "uint16",
+    "uint32": "uint32",
+    "uint64": "uint64",
+    "uint8": "uint8",
+}
+
+_URL_HEAD = re.compile(r"([A-Za-z][A-Za-z0-9+.\-]*)://(.*)", re.DOTALL)
+_SERVERS = ("mysql", "postgres", "postgresql")
+
+
+class _NoDefault:
+    """The default of `dtype_backend`, which pandas tells apart from every
+    value a caller can pass."""
+
+    def __repr__(self) -> str:
+        return "<no_default>"
+
+
+_NO_DEFAULT = _NoDefault()
+
+
+# ---- the connection string ----------------------------------------------------------
+
+
+def _refused(reader: str, reason: str, code: str = LOCATION_REFUSED) -> UnsupportedOperation:
+    """The refusal of a connection string, before the library is called. The
+    message names the reader and the reason, never the string."""
+    return UnsupportedOperation(f"{code}: {reader}(con=...) {reason}", code=code, step="bind")
+
+
+def _type_name(value: object) -> str:
+    cls = type(value)
+    return cls.__qualname__ if cls.__module__ == "builtins" else f"{cls.__module__}.{cls.__qualname__}"
+
+
+def parse_sqlite_connection(con: object, reader: str) -> str:
+    """The absolute path of the SQLite file the connection string `con` names.
+
+    `sqlite:///<path>` is relative to the working directory now,
+    `sqlite:////<path>` absolute, and `sqlite://<path>` the form polars
+    documents. The scheme is `sqlite` in any case and nothing after it; the
+    path is percent-decoded as UTF-8. `reader` is the name the messages give.
+
+    Another library's connection object is `UnsupportedOperation`; a string
+    that is not a SQLite URL komira reads is `UnsupportedOperation` with the
+    code `DATABASE_LOCATION_REFUSED` (a path holding `://`:
+    `STORAGE_URL_REFUSED`), step "bind". No message holds the string."""
+    if not isinstance(con, str):
+        raise UnsupportedOperation(
+            f"{reader}(con=<{_type_name(con)}>) reads through komira's own driver: {_SPELLING}"
+        )
+    head = _URL_HEAD.fullmatch(con)
+    if head is None:
+        raise _refused(reader, f"is not a URL: {_SPELLING}")
+    scheme = head.group(1).lower()
+    if scheme.startswith("sqlite+"):
+        raise _refused(reader, f"names a driver after sqlite: komira reads through its own driver, so {_SPELLING}")
+    if scheme != "sqlite":
+        base = scheme.split("+", 1)[0]
+        if base in _SERVERS:
+            raise _refused(reader, f"is a {base} URL, which komira does not read yet: {_SPELLING}")
+        raise _refused(reader, f"is a {scheme} URL, which komira does not read: {_SPELLING}")
+    rest, hash_, _ = head.group(2).partition("#")
+    rest, question, query = rest.partition("?")
+    if question:
+        name = query.split("&", 1)[0].partition("=")[0]
+        if name == "":
+            raise _refused(reader, "has a query string, which komira does not read on sqlite: remove it")
+        raise _refused(
+            reader,
+            f"has the query parameter '{_decode(name, reader)}', which komira does not read on sqlite: remove it",
+        )
+    if hash_:
+        raise _refused(reader, "has a fragment: remove it, and write a '#' in the path as %23")
+    path = _decode(rest[1:] if rest.startswith("/") else rest, reader)
+    if path == "" or path == ":memory:":
+        raise _refused(
+            reader, f"names no database file, and an in-memory database has none komira can open: {_SPELLING}"
+        )
+    if "\0" in path:
+        raise _refused(reader, "has a path that holds a NUL character")
+    if path.startswith("file:"):
+        raise _refused(reader, "has a path that starts with 'file:', a SQLite URI, which komira does not read")
+    if "://" in path:
+        raise _refused(
+            reader, "names a database file at a URL, and a SQLite file is read from a local path", URL_REFUSED
+        )
+    return os.path.abspath(path)
+
+
+def _decode(text: str, reader: str) -> str:
+    try:
+        return unquote_to_bytes(text).decode("utf-8")
+    except UnicodeDecodeError:
+        raise _refused(reader, "has a percent-escape that is not valid UTF-8") from None
+
+
+# ---- the values of params -----------------------------------------------------------
+
+
+def bind_args(params: object, reader: str) -> list[tuple[str, object]]:
+    """The `(type, value)` of each value of `params`, in order: `str`, `i64`,
+    `f64`, `bool` or `bytes` (the bytes as lower-case hex), the encoding of the
+    binding's `arg.<i>` params. A date is its ISO text and a naive datetime
+    the text Python's sqlite3 adapter binds. `None` is no values."""
+    if params is None:
+        return []
+    if not isinstance(params, (list, tuple)):
+        raise UnsupportedOperation(
+            f"{reader}(params=<{_type_name(params)}>) is not read: pass a list or tuple of values"
+            " for SQLite's ? placeholders"
+        )
+    return [_bind_arg(i, value, reader) for i, value in enumerate(params)]
+
+
+def _bind_arg(i: int, value: object, reader: str) -> tuple[str, object]:
+    here = f"{reader}(params[{i}]"
+    if value is None:
+        raise UnsupportedOperation(
+            f"{here}=None) is refused: SQLite binds no NULL through params, so write NULL in the query text"
+        )
+    if isinstance(value, bool):
+        return ("bool", value)
+    if isinstance(value, int):
+        if not _INT64_MIN <= value <= _INT64_MAX:
+            raise UnsupportedOperation(
+                f"{here}) is an int outside the range of a 64-bit integer, which SQLite binds: "
+                "pass the value as text and cast it in the query"
+            )
+        return ("i64", value)
+    if isinstance(value, float):
+        return ("f64", value)
+    if isinstance(value, str):
+        return ("str", _utf8(value, f"{here})"))
+    if isinstance(value, (bytes, bytearray)):
+        return ("bytes", bytes(value).hex())
+    if isinstance(value, datetime.datetime):
+        if value.tzinfo is not None:
+            raise UnsupportedOperation(
+                f"{here}) is a datetime with a time zone, which SQLite has no type for: "
+                "convert it to the zone you mean and pass it with tzinfo=None"
+            )
+        return ("str", value.isoformat(sep=" "))
+    if isinstance(value, datetime.date):
+        return ("str", value.isoformat())
+    raise UnsupportedOperation(
+        f"{here}=<{_type_name(value)}>) is not a type SQLite binds: pass an int, float, str, bool, bytes, "
+        "datetime.date or naive datetime.datetime"
+    )
+
+
+def _utf8(value: str, what: str) -> str:
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError(f"{what} is not valid UTF-8") from None
+    return value
+
+
+# ---- the binding --------------------------------------------------------------------
+
+
+def _hash_string(text: str, seed: int) -> int:
+    h = seed
+    for byte in text.encode("utf-8"):
+        h = ((h ^ byte) * _FNV64_PRIME) & _MASK
+    return h
+
+
+def _combine(a: int, b: int) -> int:
+    return ((a ^ b) * _FNV64_PRIME) & _MASK
+
+
+def kind_id(kind_name: str) -> int:
+    """The FNV-1a (32-bit) hash of a kind's name: its `kind_id`."""
+    h = _FNV32_OFFSET
+    for byte in kind_name.encode("utf-8"):
+        h = ((h ^ byte) * _FNV32_PRIME) & 0xFFFFFFFF
+    return h
+
+
+def fingerprint(kind_name: str, params: dict[str, tuple[str, object]]) -> int:
+    """The identity of a read: the kind's name and every param, folded in key
+    order, as `ScanParams.hash_into` does."""
+    h = _hash_string(kind_name, _FNV64_OFFSET)
+    h = _combine(h, len(params))
+    for key in sorted(params):
+        kind, value = params[key]
+        h = _combine(_hash_string(key, h), _FOLD_TAGS[kind])
+        if kind in ("str", "bytes"):
+            h = _hash_string(str(value), h)
+        elif kind == "f64":
+            h = _combine(h, struct.unpack("<Q", struct.pack("<d", value))[0])
+        else:
+            h = _combine(h, int(value) & _MASK)
+    return h
+
+
+def _binding(
+    kind_name: str, name: str, params: dict[str, tuple[str, object]], fields: Iterable[plan_pb2.WireField]
+) -> plan_pb2.WireScanBinding:
+    wire = _wire()
+    pb, vocab = wire.pb, wire.vocab
+    out = pb.WireScanBinding(kind_id=kind_id(kind_name), kind_name=kind_name, name=name)
+    for key in sorted(params):
+        kind, value = params[key]
+        param = out.params.add(key=key, tag=wire.member("PARAM_", kind))
+        if kind in ("str", "bytes"):
+            param.s = str(value)
+        elif kind == "f64":
+            param.f = float(value)
+        else:
+            param.i = int(value)
+    out.schema.SetInParent()
+    out.schema.fields.extend(fields)
+    out.fingerprint = out.structural_id = fingerprint(kind_name, params)
+    out.pushdown_gate.mode = vocab.GATE_SHAPED
+    out.pushdown_gate.allowed_binary_ops = _COMPARISON_OPS
+    out.pushdown_gate.allow_and_recurse = True
+    out.pushdown_gate.allow_in_list = True
+    out.pushdown_gate.require_stat_friendly_col = False
+    out.snapshot_policy = vocab.SNAPSHOT_NONE
+    out.orientation = vocab.SOURCE_KIND_COLUMNAR
+    out.variant_tag = vocab.SOURCE_VARIANT_BINDING
+    return out
+
+
+def table_binding(path: str, table: str, fields: Iterable[plan_pb2.WireField] = ()) -> plan_pb2.WireScanBinding:
+    """The binding of a read of the table `table` of the SQLite file `path`,
+    whose columns are `fields` (none for the probe)."""
+    params = {"path": ("str", _utf8(path, "path")), "table": ("str", _utf8(table, "table"))}
+    return _binding(TABLE_KIND_NAME, f"sqlite:{path} table={table}", params, fields)
+
+
+def query_binding(
+    path: str,
+    query: str,
+    args: Sequence[tuple[str, object]] = (),
+    fields: Iterable[plan_pb2.WireField] = (),
+) -> plan_pb2.WireScanBinding:
+    """The binding of a read of the query `query` over the SQLite file
+    `path`, with the values `args` (`bind_args`), whose columns are `fields`."""
+    params: dict[str, tuple[str, object]] = {
+        "path": ("str", _utf8(path, "path")),
+        "query": ("str", _utf8(query, "query")),
+    }
+    for i, arg in enumerate(args):
+        params[f"arg.{i}"] = arg
+    return _binding(QUERY_KIND_NAME, f"sqlite:{path} query", params, fields)
+
+
+# ---- the probe ----------------------------------------------------------------------
+
+
+def probe_envelope(binding: plan_pb2.WireScanBinding) -> plan_pb2.WirePlanEnvelope:
+    """The plan that learns the columns of `binding` (which has none): a LIMIT
+    0 over a scan of it, whose answer is an empty stream with the columns'
+    schema, read without stepping the database."""
+    from ._plan._rel import FORMAT_VERSION
+
+    wire = _wire()
+    out = wire.pb.WirePlanEnvelope(format_version=FORMAT_VERSION)
+    out.plan.output_schema.SetInParent()
+    out.plan.limit.n = 0
+    out.plan.limit.offset = 0
+    scan = out.plan.limit.child
+    scan.output_schema.SetInParent()
+    scan.scan.source.binding.CopyFrom(binding)
+    scan.scan.has_schema = True
+    scan.scan.schema.SetInParent()
+    scan.scan.source_kind = wire.vocab.SOURCE_KIND_COLUMNAR
+    return out
+
+
+def learned_fields(schema: Iterable[object]) -> list[plan_pb2.WireField]:
+    """The scan's fields for the columns of the probe's Arrow schema (each with
+    a `name`, a `type` and `nullable`). A column of a type the scan does not
+    read, and a name the result holds twice, are `UnsupportedOperation`."""
+    wire = _wire()
+    out = []
+    seen = set()
+    for column in schema:
+        if column.name in seen:
+            raise UnsupportedOperation(
+                f"the database answered the column name '{column.name}' more than once, "
+                "which a frame does not hold: give each its own name in the query "
+                f"(for example `{column.name} AS {column.name}_2`)"
+            )
+        seen.add(column.name)
+        arrow = _ARROW_NAMES.get(str(column.type))
+        if arrow is None:
+            raise UnsupportedOperation(
+                f"the database answered the column '{column.name}' as Arrow type {column.type}, "
+                "which a scan of a database does not read: cast it in the query"
+            )
+        out.append(wire.field(column.name, wire.arrow_id(arrow), bool(column.nullable)))
+    return out
+
+
+def _probe(session: Session, binding: plan_pb2.WireScanBinding) -> list[plan_pb2.WireField]:
+    result = session._plan_stream(probe_envelope(binding).SerializeToString())
+    reader = result.to_reader()
+    try:
+        return learned_fields(reader.schema)
+    finally:
+        reader.close()
+
+
+# ---- the frames ---------------------------------------------------------------------
+
+
+def _frame(session: Session, binding: plan_pb2.WireScanBinding, columns: Sequence[str] | None) -> DataFrame:
+    """The frame of a read with its columns learned; `columns` is the frame's
+    own selection, in the order given."""
+    key = f"{binding.name}#{binding.fingerprint:016x}"
+    source = _encoder().binding_source(binding.SerializeToString())
+    frame = _scan_frame(session, key, "database", binding.schema, source)
+    return frame if columns is None else frame[list(columns)]
+
+
+def _table_frame(session: Session, path: str, table: str, columns: Sequence[str] | None) -> DataFrame:
+    fields = _probe(session, table_binding(path, table))
+    return _frame(session, table_binding(path, table, fields), columns)
+
+
+def _query_frame(session: Session, path: str, query: str, args: list[tuple[str, object]]) -> DataFrame:
+    fields = _probe(session, query_binding(path, query, args))
+    return _frame(session, query_binding(path, query, args, fields), None)
+
+
+_REASONS = {
+    "index_col": "is refused because komira frames have no index: read without it, then call set_index on the "
+    "result of to_pandas()",
+    "chunksize": "reads the result in chunks, which komira does not do here: run the frame with "
+    ".materialize().to_reader(), which hands out batches",
+    "parse_dates": "is not read: cast the column to a date or timestamp with astype",
+    "dtype": "is not read: cast the columns with astype",
+    "dtype_backend": "is not read: a frame's types are Arrow types until to_pandas(); leave dtype_backend out",
+}
+
+
+def _need_defaults(reader: str, arguments: Sequence[tuple[str, object]]) -> None:
+    """Refuses the first of `arguments` (name, value) that is not its default."""
+    for name, value in arguments:
+        default = _NO_DEFAULT if name == "dtype_backend" else None
+        if value is not default:
+            raise UnsupportedOperation(f"{reader}({name}={value!r}) {_REASONS[name]}")
+
+
+def _need_str(value: object, what: str) -> str:
+    if not isinstance(value, str):
+        raise TypeError(f"{what} must be a str, not {type(value).__name__}")
+    return value
+
+
+def _need_columns(columns: object) -> list[str] | None:
+    if columns is None:
+        return None
+    if not isinstance(columns, (list, tuple)):
+        raise TypeError(f"columns must be a list of column names, not {type(columns).__name__}")
+    return [_need_str(name, "a column name") for name in columns]
+
+
+def read_sql(
+    sql: str,
+    con: str,
+    index_col: object = None,
+    coerce_float: bool = True,
+    params: list[object] | tuple[object, ...] | None = None,
+    parse_dates: object = None,
+    columns: list[str] | None = None,
+    chunksize: int | None = None,
+    dtype_backend: object = _NO_DEFAULT,
+    dtype: object = None,
+    *,
+    session: Session | None = None,
+) -> DataFrame:
+    """A frame of what `sql` reads from the SQLite file `con` names, as
+    pandas' `read_sql`: a name that is a table of the database is read as
+    `read_sql_table` does, anything else is a query (`read_sql_query`), and
+    with `params` always a query. `con` is `sqlite:///<path>` (relative to the
+    working directory now), `sqlite:////<absolute path>` or `sqlite://<path>`;
+    another connection object or string is `UnsupportedOperation`. The
+    columns are learned now, so a missing file or table, a text SQLite cannot
+    prepare, and a file that is not a database raise here, and the rows are
+    read when the frame runs. `columns` selects a table's columns in the order
+    given and is refused with a query. `index_col`, `chunksize`,
+    `parse_dates`, `dtype` and `dtype_backend` other than their defaults raise
+    `UnsupportedOperation`; `coerce_float` has no effect on SQLite."""
+    _need_defaults(
+        "read_sql",
+        [
+            ("index_col", index_col),
+            ("parse_dates", parse_dates),
+            ("chunksize", chunksize),
+            ("dtype_backend", dtype_backend),
+            ("dtype", dtype),
+        ],
+    )
+    _need_str(sql, "sql")
+    args = bind_args(params, "read_sql")
+    selected = _need_columns(columns)
+    path = parse_sqlite_connection(con, "read_sql")
+    session = _session_of(session)
+    if params is None:
+        try:
+            return _table_frame(session, path, sql, selected)
+        except KomiraError as e:
+            if e.code != TABLE_NOT_FOUND:
+                raise
+    if selected is not None:
+        raise UnsupportedOperation(
+            "read_sql(columns=...) names a query, not a table: "
+            "columns applies to a table name only; select the columns in the query"
+        )
+    return _query_frame(session, path, sql, args)
+
+
+def read_sql_query(
+    sql: str,
+    con: str,
+    index_col: object = None,
+    coerce_float: bool = True,
+    params: list[object] | tuple[object, ...] | None = None,
+    parse_dates: object = None,
+    chunksize: int | None = None,
+    dtype: object = None,
+    dtype_backend: object = _NO_DEFAULT,
+    *,
+    session: Session | None = None,
+) -> DataFrame:
+    """A frame of the rows of the query `sql`, in SQLite's own SQL, over the
+    file `con` names (`read_sql` says how). The text is sent as written, with
+    `params` bound to its `?` placeholders by SQLite: a list or tuple of
+    `int`, `float`, `str`, `bool`, `bytes`, `datetime.date` and naive
+    `datetime.datetime`. Failures and the refused arguments are those of
+    `read_sql`."""
+    _need_defaults(
+        "read_sql_query",
+        [
+            ("index_col", index_col),
+            ("parse_dates", parse_dates),
+            ("chunksize", chunksize),
+            ("dtype", dtype),
+            ("dtype_backend", dtype_backend),
+        ],
+    )
+    _need_str(sql, "sql")
+    args = bind_args(params, "read_sql_query")
+    path = parse_sqlite_connection(con, "read_sql_query")
+    session = _session_of(session)
+    return _query_frame(session, path, sql, args)
+
+
+def read_sql_table(
+    table_name: str,
+    con: str,
+    schema: str | None = None,
+    index_col: object = None,
+    coerce_float: bool = True,
+    parse_dates: object = None,
+    columns: list[str] | None = None,
+    chunksize: int | None = None,
+    dtype_backend: object = _NO_DEFAULT,
+    *,
+    session: Session | None = None,
+) -> DataFrame:
+    """A frame of the table `table_name` of the SQLite file `con` names
+    (`read_sql` says how), its name matched without regard to ASCII case.
+    `columns` selects columns in the order given. `schema` other than None is
+    `UnsupportedOperation`: SQLite has none. Failures and the other refused
+    arguments are those of `read_sql`."""
+    if schema is not None:
+        raise UnsupportedOperation(
+            "read_sql_table(schema=...) is read on Postgres only; name the table without a schema"
+        )
+    _need_defaults(
+        "read_sql_table",
+        [
+            ("index_col", index_col),
+            ("parse_dates", parse_dates),
+            ("chunksize", chunksize),
+            ("dtype_backend", dtype_backend),
+        ],
+    )
+    _need_str(table_name, "table_name")
+    selected = _need_columns(columns)
+    path = parse_sqlite_connection(con, "read_sql_table")
+    session = _session_of(session)
+    return _table_frame(session, path, table_name, selected)
