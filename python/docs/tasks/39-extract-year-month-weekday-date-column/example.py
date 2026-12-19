@@ -25,7 +25,9 @@ parts = df.assign(
     year=df["d"].dt.year,
     month=df["d"].dt.month,
     weekday=df["d"].dt.weekday,
-).sort_values("id")[["d", "year", "month", "weekday"]]
+    day_name=df["d"].dt.day_name(),
+    month_name=df["d"].dt.month_name(),
+).sort_values("id")[["d", "year", "month", "weekday", "day_name", "month_name"]]
 print(parts.materialize().to_arrow().to_pylist())
 
 # The parts are ordinary columns: here, the rows that fall on a weekend.

@@ -243,8 +243,6 @@ DATETIME = _rows(
     ),
     (
         (
-            "day_name",
-            "month_name",
             "strftime",
         ),
         ".dt.{name}() is not supported yet: the engine does not format a timestamp as text",
