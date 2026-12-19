@@ -9,8 +9,8 @@
 # one library can add its one file by hand instead: the guard names it.
 #
 # `stale` is the guard: the failure text of darwin_src_findings over the graph and the committed files,
-# or "". release/darwin_analysis.bxl:check (pr.yml's last buck2 step) fails with it, and
-# tools/build/ci/cases.bxl runs `real_cases` (the query finds every kind it names, and the guard
+# or "". release/darwin_analysis.bxl:check (release-macos.yml's last step) fails with it, and the
+# pull request's check, through tools/build/ci/cases.bxl, runs `real_cases` (the query finds every kind it names, and the guard
 # passes the real tree and names a file taken out of it or added to it).
 
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")

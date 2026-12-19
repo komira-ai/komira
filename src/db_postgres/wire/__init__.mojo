@@ -1,6 +1,9 @@
-"""`db_postgres.wire` — native Postgres pgwire-v3 client (SCRAM-SHA-256 over TLS).
+"""`db_postgres.wire` — native Postgres pgwire-v3 client (SCRAM-SHA-256 over
+TLS, or in plaintext under `prefer` and `disable`).
 
-Opens a TCP connection, negotiates TLS 1.3 (with the SSLRequest preamble),
+Opens a TCP connection, negotiates TLS 1.3 (with the SSLRequest preamble;
+none under `disable`, and plaintext under `prefer` when the server answers
+`N`),
 completes SCRAM-SHA-256 authentication, runs simple and extended-protocol
 queries and reads the result rows.
 
@@ -16,8 +19,8 @@ Public surface:
     decoded into PgCopyBatch rows, with `pg_describe_columns` and
     `pg_copy_columns` (the column types it reads, refusing the others by
     name) and `pg_cancel` (CancelRequest).
-  * PgTlsMode      — verify-full (the default), verify-ca or require, with
-    an optional root certificate file; PgSite builds the named refusals
+  * PgTlsMode      — verify-full (the default), verify-ca, require, prefer
+    or disable, with an optional root certificate file; PgSite builds the named refusals
     (`DATABASE_*`, `STORAGE_MALFORMED`).
   * PgSessionOptions — the startup options (`application_name`,
     `search_path`), the session limits (`statement_timeout`,
