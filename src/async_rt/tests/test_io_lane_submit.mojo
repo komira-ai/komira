@@ -28,11 +28,11 @@
 # =============================================================================
 
 from std.atomic import Atomic
-from std.ffi import external_call
 from std.memory import ArcPointer
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from containers.slab import Slab
+from libc.posix import _thread_self
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_MOCK
@@ -56,8 +56,8 @@ def _noop_sink_factory() -> NoopSink:
 
 
 def _this_thread() -> UInt64:
-    """The calling thread's `pthread_self()`."""
-    return external_call["pthread_self", UInt64]()
+    """The calling thread's identifier (libc's `pthread_self` wrapper)."""
+    return _thread_self()
 
 
 # -----------------------------------------------------------------------------

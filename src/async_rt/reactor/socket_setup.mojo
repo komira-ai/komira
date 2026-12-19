@@ -454,6 +454,10 @@ def set_nonblocking(fd: Int32) raises:
     """Puts `fd` in non-blocking mode (`O_NONBLOCK`), keeping its other
     status flags. Raises naming the descriptor when `fcntl(2)` fails (a
     descriptor that is not open, for one)."""
+    # FFI-BOUNDARY: `komira_fcntl_set_nonblock` is the C shim of libc's
+    # native/komira_libc_posix.c (a fixed-arity wrapper of the variadic
+    # fcntl(2)); it takes one int and returns an int, -1 when the flags cannot
+    # be read or set. No pointer crosses. The fd stays owned by the caller.
     if external_call["komira_fcntl_set_nonblock", Int32](fd) < Int32(0):
         raise Error(
             "set_nonblocking: fcntl(2) failed on descriptor " + String(fd)

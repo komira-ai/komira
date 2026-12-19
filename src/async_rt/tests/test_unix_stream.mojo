@@ -15,10 +15,13 @@
 #   * a frame sent with no descriptor gets none;
 #   * each end of a pair is taken once;
 #   * a stream made from a descriptor is non-blocking;
+#   * a send on a full socket waits for room until a peer on another
+#     thread reads, then sends every byte;
 #   * a receive waits for a peer that sends from another thread, and an
 #     accept waits for a peer that connects from another thread (the peer
 #     closes at once, so the accepted stream reads 0 bytes: end of stream);
-#   * a listener accepts a connection on a socket path;
+#   * a listener accepts a connection on a socket path, and registers with
+#     the reactor only when an accept waits;
 #   * the refusals are libc's, unchanged: binding a path that exists, a
 #     connection to a missing path, a receive into an empty buffer, and a
 #     send to a peer that closed its end;
@@ -187,6 +190,54 @@ struct _ConnectLater(IoWork):
         _ = fd^
 
 
+comptime _MARK: UInt8 = 119  # "w": the bytes of the send under test
+comptime _FILL_CHUNK = 4096
+
+
+def _libc_would_block(message: String) -> Bool:
+    return message.endswith(errno_text(_errno(ErrNo.EAGAIN)))
+
+
+struct _DrainLater(IoWork):
+    """Waits for the gate, then reads its end of a pair until `expected`
+    bytes came, counting the bytes that are `_MARK`."""
+
+    var gate: ArcPointer[_Gate]
+    var peer: UnixStream
+    var expected: Int
+    var total: Int
+    var marked: Int
+
+    def __init__(
+        out self, gate: ArcPointer[_Gate], var peer: UnixStream, expected: Int
+    ):
+        self.gate = ArcPointer[_Gate](copy=gate)
+        self.peer = peer^
+        self.expected = expected
+        self.total = 0
+        self.marked = 0
+
+    def run(mut self) raises:
+        while self.gate[].open.load() == Int32(0):
+            pass
+        var buf = List[UInt8](length=_FILL_CHUNK, fill=0)
+        while self.total < self.expected:
+            var n = -1  # stays -1 while the socket is empty
+            try:
+                n = recv_frame(self.peer.fd(), Span(buf)).byte_count
+            except e:
+                if not _libc_would_block(String(e)):
+                    raise e^
+            if n < 0:
+                continue
+            if n == 0:
+                raise Error("_DrainLater: the stream ended early")
+            for i in range(n):
+                if buf[i] == _MARK:
+                    self.marked += 1
+            self.total += n
+
+
 # -----------------------------------------------------------------------------
 # Cases: a connected pair (no file system)
 # -----------------------------------------------------------------------------
@@ -290,6 +341,45 @@ def test_recv_waits_for_a_peer_on_another_thread() raises:
     lane.shutdown()
 
 
+def test_send_waits_for_room_until_the_peer_reads() raises:
+    """A send on a stream whose send buffer is full parks on the reactor
+    until the peer, on an I/O lane thread, reads; then it sends every byte.
+    The buffer is filled with raw non-blocking sends until EAGAIN, so the
+    send under test starts on a full socket."""
+    var lane = _lane()
+    var rt = _blocking()
+    ref reactor = rt.reactor()
+    var pair = UnixStream.pair()
+    var a = pair.take_first()
+    var b = pair.take_second()
+
+    var chunk = List[UInt8](length=_FILL_CHUNK, fill=0)
+    var filled = 0
+    while True:
+        try:
+            filled += send_frame(a.fd(), Span(chunk))
+        except e:
+            if not _libc_would_block(String(e)):
+                raise e^
+            break
+    assert_true(filled > 0)
+
+    var payload = List[UInt8](length=4, fill=_MARK)
+    var gate = ArcPointer[_Gate](_Gate())
+    var sub = submit_blocking(
+        lane.dispatcher(), _DrainLater(gate, b^, filled + len(payload))
+    )
+    var ticket = sub.take_ticket()
+    gate[].open.store(Int32(1))
+    assert_equal(a.send(reactor, Span(payload)), 4)
+
+    var drained = ticket^.wait()
+    assert_equal(drained.total, filled + 4)
+    assert_equal(drained.marked, 4)
+    _ = a^
+    lane.shutdown()
+
+
 def test_each_end_of_a_pair_is_taken_once() raises:
     """Taking an end of a pair a second time is refused, naming the end."""
     var pair = UnixStream.pair()
@@ -320,7 +410,9 @@ def test_each_end_of_a_pair_is_taken_once() raises:
 
 def test_a_listener_accepts_a_connection() raises:
     """`connect` to a bound path, `accept` it, and a frame passes from the
-    connecting end to the accepted one."""
+    connecting end to the accepted one. A listener registers with the reactor
+    only when an accept waits: before the accept, and after one that found
+    the connection pending, it has no registration."""
     var scratch = _Scratch()
     if _bind_is_refused_here("test_a_listener_accepts_a_connection"):
         scratch.leave("k6_accept.sock")
@@ -328,8 +420,12 @@ def test_a_listener_accepts_a_connection() raises:
     var rt = _blocking()
     ref reactor = rt.reactor()
     var listener = UnixListener.bind("k6_accept.sock")
+    assert_false(listener.is_registered())
     var client = UnixStream.connect("k6_accept.sock")
     var server = listener.accept(reactor)
+    # The connection was already pending, so the accept never waited and
+    # the listener made no registration.
+    assert_false(listener.is_registered())
     var data = _bytes("ping")
     assert_equal(client.send(reactor, Span(data)), 4)
     var buf = List[UInt8](length=8, fill=0)
