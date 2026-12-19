@@ -1,10 +1,13 @@
 # hashing
 
-FNV-1a, 32 and 64 bit, with no dependencies: `fnv1a_32` and `fnv1a_64` hash a
-byte span with the published FNV parameters (the four constants are exported
-too), so the same bytes hash to the same value in every program and on every
-machine. It is a cheap, stable hash for identifiers, table keys and sharding
-over names you trust. It is not a cryptographic hash and does not resist
+FNV-1a, 32 and 64 bit, and the xxh3-64 scalar reference, with no dependencies.
+`fnv1a_32` and `fnv1a_64` hash a byte span with the published FNV parameters
+(the four constants are exported too). `xxh3_64_scalar_span` and
+`xxh3_64_scalar_bytes` hash up to `XXH3_MAX_KEY_LEN` (240) bytes with xxh3-64,
+seed 0, and refuse longer input; the row format hashes its row keys with it.
+The same bytes hash to the same value in every program and on every machine.
+These are cheap, stable hashes for identifiers, table keys and sharding over
+names you trust. Neither is a cryptographic hash, and neither resists
 collisions an adversary chooses.
 
 ## Examples
@@ -34,11 +37,32 @@ assert_equal(fnv1a_32("user:42".as_bytes()), 0x2F6B7B82)
 assert_equal(fnv1a_32("user:42".as_bytes()) % 8, 2)
 ```
 
+xxh3-64 against the published vector for the empty input, and the 240-byte
+limit:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from hashing import XXH3_MAX_KEY_LEN, xxh3_64_scalar_bytes, xxh3_64_scalar_span
+
+assert_equal(xxh3_64_scalar_span("".as_bytes()), 0x2D06800538D394C2)
+var key: List[UInt8] = [1, 2, 3, 4]
+assert_equal(xxh3_64_scalar_bytes(key), xxh3_64_scalar_span(Span(key)))
+
+var too_long = List[UInt8](length=XXH3_MAX_KEY_LEN + 1, fill=7)
+var refused = False
+try:
+    _ = xxh3_64_scalar_bytes(too_long)
+except:
+    refused = True
+assert_true(refused)
+```
+
 ## Files
 
 | file | what it holds |
 |---|---|
 | `fnv1a.mojo` | `fnv1a_32`, `fnv1a_64` and the four FNV constants |
+| `xxh3.mojo` | `xxh3_64_scalar_span`, `xxh3_64_scalar_bytes` and `XXH3_MAX_KEY_LEN`: the xxh3-64 scalar reference, ported from upstream xxHash (BSD-2-Clause; the notice is in the file) |
 
 ## Build files
 

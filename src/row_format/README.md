@@ -7,7 +7,8 @@ import from the sub-modules.
 - `row_block`: `RowBlock`, packed fixed-stride rows with a side blob for
   variable-width cells, described by a `RowLayout` of `ColDescriptor`s (kind,
   `DT_*` data type, width, offset in the row); and the hash-aggregation table
-  built on it.
+  built on it. Row keys hash with the xxh3-64 of
+  [`hashing`](https://github.com/komira-ai/komira/blob/main/src/hashing/README.md).
 - `row_directory`: `RowDirectory`, the open-addressing slot directory (power of
   two, linear probing, regrow at load factor 0.5) the row tables share.
 - `arrow_row`: an order-preserving key encoding after Arrow's row format. Each
@@ -21,30 +22,8 @@ import from the sub-modules.
 - `row_sort`: `RowSortBuffer`, which buffers Arrow batches, sorts them on
   64-bit integer keys (ascending or descending per key) and emits the sorted
   rows as a new `RecordBatch`. Other key and payload types are refused.
-- `xxh3`: the scalar reference XXH3-64 (seed 0) for keys of up to 240 bytes
-  (`xxh3_64_scalar_span`, `xxh3_64_scalar_bytes`); longer input is refused.
 
 ## Examples
-
-XXH3-64 against the published vector for the empty input, and the 240-byte
-limit:
-
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
-from row_format.xxh3 import XXH3_MAX_KEY_LEN, xxh3_64_scalar_bytes, xxh3_64_scalar_span
-
-assert_equal(xxh3_64_scalar_span("".as_bytes()), 0x2D06800538D394C2)
-var key: List[UInt8] = [1, 2, 3, 4]
-assert_equal(xxh3_64_scalar_bytes(key), xxh3_64_scalar_span(Span(key)))
-
-var too_long = List[UInt8](length=XXH3_MAX_KEY_LEN + 1, fill=7)
-var refused = False
-try:
-    _ = xxh3_64_scalar_bytes(too_long)
-except:
-    refused = True
-assert_true(refused)
-```
 
 The order-preserving encoding: a signed integer becomes big-endian with its
 sign bit flipped, so -1 sorts before 1 byte by byte; a descending key inverts

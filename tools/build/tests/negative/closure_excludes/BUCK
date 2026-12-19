@@ -1,8 +1,10 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # mojo_library's `closure_excludes` (tools/build/mojo/defs.bzl): each library
-# depends on one package that the host profile's closure may not hold
-# (src/host_profile/BUCK) and excludes that package by its import name. Every target here must fail at analysis, naming the package;
+# depends on one package that a library's closure may not hold (the host
+# profile's, src/host_profile/BUCK; the lowering package's, src/lowering/BUCK;
+# the plan expressions', src/plan_expr/BUCK) and excludes that package by its
+# import name. Every target here must fail at analysis, naming the package;
 # //tools/build/selftest:analysis_refusals_mojo requires the text.
 # The leaf's own BUCK file holds the same four names; its closure holds
 # async_api, which an exact comparison does not refuse. The lowering
@@ -42,6 +44,17 @@ mojo_library(
     import_name = "closure_excludes_shuffle",
     deps = ["komira//src/shuffle:shuffle"],
     closure_excludes = ["shuffle"],
+)
+
+# The package plan_expr's closure may not hold (src/plan_expr/BUCK): the
+# packed row format, so an expression kernel hashes without it.
+mojo_library(
+    name = "row_format",
+    srcs = ["__init__.mojo"],
+    conda = False,
+    import_name = "closure_excludes_row_format",
+    deps = ["komira//src/row_format:row_format"],
+    closure_excludes = ["row_format"],
 )
 
 # The three packages lowering's closure may not hold besides those four

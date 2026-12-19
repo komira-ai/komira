@@ -3,9 +3,10 @@ load("@buildrules//rules/mojo:pack.bzl", "mojo_conda")
 load("@komira//tools/build/package:conda.bzl", "conda_package")
 load(":buildrules.mojo.bzl", "mojo_package")
 
-# Canonical byte-wise FNV-1a, 32 and 64 bit, with the published constants. No
-# deps, so the name registry and the observability packages share one
-# definition without depending on each other.
+# Canonical byte-wise FNV-1a, 32 and 64 bit, with the published constants, and
+# the xxh3-64 scalar reference. No deps, so the name registry, the
+# observability packages and the row format share one definition without
+# depending on each other.
 #
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
 # library file and exists only once every test of tests/ has passed.
