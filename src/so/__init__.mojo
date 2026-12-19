@@ -60,7 +60,7 @@
 render calls, the three credential calls, `komira_sql_stream`,
 `komira_register_csv` and `komira_register_json`, the four run-control
 calls, `komira_sql_stream_run`, `komira_plan_stream`, `komira_plan_stream_run`, `komira_register_arrow_stream`,
-`komira_add_sql_binding` and `komira_arrow_binding`). It is the one file that holds pointers and is not part of this
+`komira_add_sql_binding`, `komira_arrow_binding` and `komira_csv_binding_with_skip`). It is the one file that holds pointers and is not part of this
 Mojo package; `libkomira` is built from it by the `libkomira` target.
 """
 

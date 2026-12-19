@@ -13,6 +13,10 @@
 -- nulls.csv   an empty cell (NULL) in every column but id, a row of NULLs
 -- pipe.csv    `|` between cells, a comma inside a cell
 -- header_only.csv  a header and no row
+-- skip.csv    two note lines (one with a comma) above the header, a quoted
+--             line break in a row
+-- skip_pipe.csv  one note line above a `|`-delimited header
+-- skip_quote.csv  a note line holding a quote and a comma above the header
 -- no_header.csv    no header line: an integer, a text and a double column,
 --                  a quoted comma and doubled quotes
 -- no_header_wide.csv  no header line, eleven columns, so DuckDB pads the
@@ -34,6 +38,14 @@ COPY (SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_csv('pip
 COPY (SELECT * FROM read_csv('pipe.csv', delim = '|')) TO 'pipe_rows.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
 COPY (SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_csv('header_only.csv', header = true))) TO 'header_only_types.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
 COPY (SELECT count(*) AS n FROM read_csv('header_only.csv', header = true)) TO 'header_only_count.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_csv('skip.csv', skip = 2))) TO 'skip_types.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT * FROM read_csv('skip.csv', skip = 2)) TO 'skip_rows.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT count(*) AS n, sum(amount) AS total FROM read_csv('skip.csv', skip = 2)) TO 'skip_agg.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT * FROM read_csv('skip_pipe.csv', delim = '|', skip = 1)) TO 'skip_pipe_rows.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT * FROM read_csv('skip_quote.csv', skip = 1)) TO 'skip_quote_rows.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT * FROM read_csv('typed.csv', skip = 0)) TO 'skip0_rows.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_csv('skip_pipe.csv', delim = '|', skip = 2, header = false))) TO 'skip_no_header_types.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT * FROM read_csv('skip_pipe.csv', delim = '|', skip = 2, header = false)) TO 'skip_no_header_rows.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
 COPY (SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_csv('no_header.csv', header = false))) TO 'no_header_types.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
 COPY (SELECT * FROM read_csv('no_header.csv', header = false)) TO 'no_header_rows.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
 COPY (SELECT column1, column2 FROM read_csv('no_header.csv', header = false) WHERE column0 >= 2) TO 'no_header_filter.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);

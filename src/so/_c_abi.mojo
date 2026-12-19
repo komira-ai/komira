@@ -188,9 +188,7 @@ def _copy_error_field(
 
 @export
 def komira_last_error(
-    ctx: Handle,
-    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
-    out_cap: UInt64,
+    ctx: Handle, out_buf: UnsafePointer[UInt8, MutUntrackedOrigin], out_cap: UInt64,
     out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """Copy the session's last error text into `out_buf` (two-call protocol).
@@ -210,9 +208,7 @@ def komira_last_error(
 
 @export
 def komira_last_error_code(
-    ctx: Handle,
-    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
-    out_cap: UInt64,
+    ctx: Handle, out_buf: UnsafePointer[UInt8, MutUntrackedOrigin], out_cap: UInt64,
     out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """Copy the last error's code (`SQL_SYNTAX_ERROR`; empty when it has
@@ -342,9 +338,7 @@ def _emit(
 
 
 @export
-def komira_register_parquet(
-    ctx: Handle, name: CStr, path: CStr
-) abi("C") -> Int32:
+def komira_register_parquet(ctx: Handle, name: CStr, path: CStr) abi("C") -> Int32:
     """Register the Parquet file at `path` in the session under `name`.
 
     The footer is read at registration, so a missing or unreadable file is
@@ -365,10 +359,7 @@ def komira_register_parquet(
 
 @export
 def komira_parquet_schema(
-    ctx: Handle,
-    path: CStr,
-    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
-    out_cap: UInt64,
+    ctx: Handle, path: CStr, out_buf: UnsafePointer[UInt8, MutUntrackedOrigin], out_cap: UInt64,
     out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """Write the Arrow schema of the Parquet file at `path` as `WireSchema`
@@ -415,49 +406,58 @@ def komira_parquet_source(
         return _bind_refusal(session[], e)
 
 
-@export
-def komira_csv_binding(
-    ctx: Handle,
-    path: CStr,
-    delimiter: UInt8,
-    has_header: Int32,
-    all_varchar: Int32,
-    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
-    out_cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
-) abi("C") -> Int32:
-    """Write the `WireScanBinding` of the CSV file at `path` (two-call
-    protocol).
-
-    The schema is inferred from a bounded prefix of an uncompressed file; a
-    compressed file is read whole. `has_header` and `all_varchar` are
-    `int32_t` and any non-zero value is true. Errors are those of
-    `komira_parquet_schema`.
-    """
-    var refused = _nulls(ctx, Int(path), Int(out_len), "komira_csv_binding: path or out_len is NULL")
+def _csv_binding_call(
+    ctx: Handle, op: String, path: CStr, delimiter: UInt8, has_header: Int32,
+    all_varchar: Int32, skip: Int64, out_buf: _Bytes, out_cap: UInt64, out_len: _Len,
+) -> Int32:
+    """The body of both CSV binding exports; `op` names one in a NULL refusal."""
+    var refused = _nulls(ctx, Int(path), Int(out_len), op + ": path or out_len is NULL")
     if refused != KOMIRA_OK:
         return refused
     var session = _session(ctx)
     try:
-        var bytes = csv_binding_bytes(
-            _c_string(path), delimiter, Int(has_header) != 0, Int(all_varchar) != 0
-        )
+        var header = Int(has_header) != 0
+        var bytes = csv_binding_bytes(_c_string(path), delimiter, header, Int(all_varchar) != 0, Int(skip))
         return _emit(session, Span(bytes), out_buf, out_cap, out_len)
     except e:
         return _bind_refusal(session[], e)
 
 
 @export
-def komira_json_binding(
-    ctx: Handle,
-    path: CStr,
-    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
-    out_cap: UInt64,
+def komira_csv_binding(
+    ctx: Handle, path: CStr, delimiter: UInt8, has_header: Int32, all_varchar: Int32,
+    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin], out_cap: UInt64,
     out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
-    """Write the `WireScanBinding` of the newline-delimited JSON file at
-    `path` (two-call protocol). Errors are those of `komira_parquet_schema`.
-    """
+    """Write the `WireScanBinding` of the CSV file at `path` (two-call protocol). The schema is
+    inferred from a bounded prefix of an uncompressed file (a compressed one is read whole);
+    `has_header` and `all_varchar` are true when non-zero. Errors are `komira_parquet_schema`'s."""
+    return _csv_binding_call(
+        ctx, "komira_csv_binding", path, delimiter, has_header, all_varchar, 0, out_buf, out_cap, out_len
+    )
+
+
+@export
+def komira_csv_binding_with_skip(
+    ctx: Handle, path: CStr, delimiter: UInt8, has_header: Int32, all_varchar: Int32,
+    skip: Int64, out_buf: UnsafePointer[UInt8, MutUntrackedOrigin], out_cap: UInt64,
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    """`komira_csv_binding` with the first `skip` lines skipped (ABI 1.14; 0 is the same). A negative
+    `skip` (`CSV_SKIP_NEGATIVE`) or one leaving no line (`CSV_SKIP_PAST_END`): KOMIRA_ERR_ENGINE, bind."""
+    var op = "komira_csv_binding_with_skip"
+    return _csv_binding_call(
+        ctx, op, path, delimiter, has_header, all_varchar, skip, out_buf, out_cap, out_len
+    )
+
+
+@export
+def komira_json_binding(
+    ctx: Handle, path: CStr, out_buf: UnsafePointer[UInt8, MutUntrackedOrigin], out_cap: UInt64,
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    """Write the `WireScanBinding` of the newline-delimited JSON file at `path` (two-call
+    protocol). Errors are those of `komira_parquet_schema`."""
     var refused = _nulls(ctx, Int(path), Int(out_len), "komira_json_binding: path or out_len is NULL")
     if refused != KOMIRA_OK:
         return refused

@@ -358,12 +358,13 @@ class Session:
         with self._held():
             return self._native.parquet_source(self._live(), path, hive_partitioning)
 
-    def _csv_binding(self, path: str, *, delimiter: str, header: bool) -> bytes:
+    def _csv_binding(self, path: str, *, delimiter: str, header: bool, skip: int = 0) -> bytes:
         """The `WireScanBinding` bytes of the local CSV file at the absolute
-        `path` (`komira_csv_binding`), its columns inferred now."""
+        `path` (`komira_csv_binding`, or `komira_csv_binding_with_skip` for a
+        non-zero `skip`), its columns inferred now after the skipped lines."""
         with self._held():
             return self._native.csv_binding(
-                self._live(), path, delimiter=delimiter, has_header=header, all_varchar=False
+                self._live(), path, delimiter=delimiter, has_header=header, all_varchar=False, skip=skip
             )
 
     def _json_binding(self, path: str) -> bytes:

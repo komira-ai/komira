@@ -4,7 +4,11 @@
 // answering a stand-in Arrow C stream, when it is 1.5 or later,
 // komira_register_csv and komira_register_json, when it is 1.6 or later, the
 // run handle calls and komira_sql_stream_run, and when it is 1.7 or later,
-// komira_last_error_code and komira_last_error_step (all below). The tests load it to reach what the real
+// komira_last_error_code and komira_last_error_step, when it is 1.12 or
+// later, komira_plan_stream_run, when it is 1.13 or later,
+// komira_arrow_binding, and when it is 1.14 or later,
+// komira_csv_binding_with_skip, whose answer names the skip it is given
+// (all below). The tests load it to reach what the real
 // library never does:
 //
 // - FAKE_VERSION sets the ABI version it reports (default 1001, which is 1.1):
@@ -150,9 +154,16 @@ EXPORT int32_t komira_parquet_schema(void *ctx, const char *path, uint8_t *b, ui
   return answer(out, b, cap, n);
 }
 
+// How many times komira_csv_binding and komira_csv_binding_with_skip were
+// called: a test reads it to see that a refused argument reached neither.
+static int32_t csv_binding_calls;
+
+EXPORT int32_t komira_fake_csv_binding_calls(void) { return csv_binding_calls; }
+
 EXPORT int32_t komira_csv_binding(void *ctx, const char *path, uint8_t delimiter, int32_t has_header,
                                   int32_t all_varchar, uint8_t *b, uint64_t cap, uint64_t *n) {
   (void)ctx;
+  csv_binding_calls++;
   snprintf(out, sizeof out, "csv:%s:%u:%d:%d", path, (unsigned)delimiter, (int)has_header, (int)all_varchar);
   return answer(out, b, cap, n);
 }
@@ -171,7 +182,6 @@ EXPORT int32_t komira_plan_render(void *ctx, const uint8_t *plan, uint64_t plan_
   for (uint64_t i = 0; i < plan_len && k + 3 < (int)sizeof out; i++) k += snprintf(out + k, sizeof out - k, "%02x", plan[i]);
   return answer(out, b, cap, n);
 }
-
 #endif
 
 #if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 2
@@ -586,4 +596,80 @@ EXPORT int32_t komira_last_error_step(void *ctx) {
   return err_step;
 }
 
+#endif
+
+#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 8
+// ABI 1.8 to 1.11: the calls a loader of those minors requires, answering by
+// the mode as the registration calls do.
+EXPORT int32_t komira_plan_stream(void *ctx, const char *plan, uint64_t plan_len, struct ArrowArrayStream *out) {
+  (void)ctx;
+  (void)plan;
+  (void)plan_len;
+  (void)out;
+  return mode_status();
+}
+#endif
+
+#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 9
+EXPORT int32_t komira_register_arrow_stream(void *ctx, const char *name, struct ArrowArrayStream *stream) {
+  (void)ctx;
+  (void)stream;
+  snprintf(mode, sizeof mode, "%s", name);
+  return mode_status();
+}
+#endif
+
+#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 10
+EXPORT int32_t komira_add_sql_binding(void *ctx, const char *name, const char *source, uint64_t source_len,
+                                      int32_t scope) {
+  (void)ctx;
+  (void)source;
+  (void)source_len;
+  (void)scope;
+  snprintf(mode, sizeof mode, "%s", name);
+  return mode_status();
+}
+#endif
+
+#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 11
+EXPORT int32_t komira_parquet_source(void *ctx, const char *path, int32_t hive_partitioning, uint8_t *b,
+                                     uint64_t cap, uint64_t *n) {
+  (void)ctx;
+  snprintf(out, sizeof out, "parquet_source:%s:%d", path, (int)hive_partitioning);
+  return answer(out, b, cap, n);
+}
+#endif
+
+#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 12
+// ABI 1.12: komira_plan_stream_run, which a loader of that minor requires. It
+// answers as komira_plan_stream does and never reads the run's cancel flag.
+EXPORT int32_t komira_plan_stream_run(void *ctx, const char *plan, uint64_t plan_len, void *run,
+                                      struct ArrowArrayStream *out) {
+  if (run == NULL) return -2;
+  return komira_plan_stream(ctx, plan, plan_len, out);
+}
+#endif
+
+#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 13
+// ABI 1.13: komira_arrow_binding, which a loader of that minor requires. It
+// answers with text naming the path it was given.
+EXPORT int32_t komira_arrow_binding(void *ctx, const char *path, uint8_t *b, uint64_t cap, uint64_t *n) {
+  (void)ctx;
+  snprintf(out, sizeof out, "arrow:%s", path);
+  return answer(out, b, cap, n);
+}
+#endif
+
+#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 14
+// ABI 1.14: the CSV binding with a skip, whose answer names the skip it was
+// given.
+EXPORT int32_t komira_csv_binding_with_skip(void *ctx, const char *path, uint8_t delimiter, int32_t has_header,
+                                            int32_t all_varchar, int64_t skip, uint8_t *b, uint64_t cap,
+                                            uint64_t *n) {
+  (void)ctx;
+  csv_binding_calls++;
+  snprintf(out, sizeof out, "csv:%s:%u:%d:%d:%lld", path, (unsigned)delimiter, (int)has_header, (int)all_varchar,
+           (long long)skip);
+  return answer(out, b, cap, n);
+}
 #endif

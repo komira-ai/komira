@@ -277,9 +277,11 @@ mojo_library(
 # a local Parquet path, or Parquet objects of an s3://, az:// or gs://
 # location read with a credential sealed on the session; komira_sql_stream
 # then reads them through the object store.
+# komira_csv_binding_with_skip is the CSV binding of a file whose first lines
+# are not data: the first `skip` lines are skipped before the header.
 # It is published only if every gate driver passes, each of which dlopens it
 # with RTLD_NOW and calls it as a foreign host would:
-#   gate_version       the version is 1013 (1.13);
+#   gate_version       the version is 1014 (1.14);
 #   gate_new_free      handles are non-NULL, distinct and hold separate sessions,
 #                      freeing NULL is a no-op, and a context (with its
 #                      engine's workers) is created and freed again;
@@ -305,6 +307,12 @@ mojo_library(
 #                      nothing written and no read of the plan; exactly 64 MiB
 #                      is read (garbage, so -3). gate_parquet_schema also: a
 #                      path that is not UTF-8 is -3 with a last error.
+#   gate_csv_binding_with_skip  the binding of skip 0 is the bytes of
+#                      komira_csv_binding, that of skip 1 names the skip
+#                      param; NULL ctx -1, NULL path or out_len -2; a negative
+#                      skip -3 with CSV_SKIP_NEGATIVE at step bind, a skip
+#                      past the last line -3 with CSV_SKIP_PAST_END, and no
+#                      length written.
 #   gate_parquet_source  a glob gives its files sorted and a directory of
 #                      key=value folders its partition column, through the
 #                      two-call protocol; NULL ctx -1, NULL path or out_len -2,
@@ -357,6 +365,7 @@ _LIBKOMIRA = dict(
         "komira_parquet_schema",
         "komira_parquet_source",
         "komira_csv_binding",
+        "komira_csv_binding_with_skip",
         "komira_json_binding",
         "komira_plan_render",
         "komira_credential_add",
@@ -387,6 +396,7 @@ _LIBKOMIRA = dict(
         "tests/gate/gate_null_ctx.mojo",
         "tests/gate/gate_null_out_len.mojo",
         "tests/gate/gate_csv_binding.mojo",
+        "tests/gate/gate_csv_binding_with_skip.mojo",
         "tests/gate/gate_error_code_step.mojo",
         "tests/gate/gate_json_binding.mojo",
         "tests/gate/gate_parquet_schema.mojo",

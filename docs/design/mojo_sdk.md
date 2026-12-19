@@ -71,7 +71,7 @@ Fixed before this design, and not reopened here:
 - **the shared library**: `libkomira` (`libkomira.so` on Linux, `libkomira.dylib` on macOS), the
   engine built once as one library with a C interface. The Python wheel carries it today.
 - **C interface**: the functions the shared library exports, one row each in
-  `src/so/abi/komira.tsv` (ABI 1.11 on `main`).
+  `src/so/abi/komira.tsv` (ABI 1.14 on `main`).
 - **form**: one way to write a program: a language and the part of komira it uses. This is the word
   of the task-examples design ([task_examples_languages.md](task_examples_languages.md)), which
   gives each form its own tree of task examples and its own tab on a task page. Mojo has two forms

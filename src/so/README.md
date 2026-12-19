@@ -76,6 +76,11 @@ int32_t  komira_csv_binding(void *ctx, const char *path, uint8_t delimiter,
                             int32_t has_header, int32_t all_varchar,
                             uint8_t *out_buf, uint64_t out_cap,
                             uint64_t *out_len);
+int32_t  komira_csv_binding_with_skip(void *ctx, const char *path,
+                                      uint8_t delimiter, int32_t has_header,
+                                      int32_t all_varchar, int64_t skip,
+                                      uint8_t *out_buf, uint64_t out_cap,
+                                      uint64_t *out_len);
 void     komira_ctx_free(void *ctx);
 void    *komira_ctx_new(void);
 void    *komira_ctx_new_with_options(int64_t worker_count,
@@ -172,7 +177,7 @@ from so import ABI_MAJOR, ABI_MINOR, abi_version
 from std.testing import assert_equal
 
 assert_equal(abi_version(), ABI_MAJOR * 1000 + ABI_MINOR)
-assert_equal(abi_version(), Int32(1013))
+assert_equal(abi_version(), Int32(1014))
 ```
 
 **The handle.** `komira_ctx_new` returns a context the caller owns until it
@@ -291,7 +296,7 @@ that refused, and so does one of `komira_plan_stream` at `bind` (a write's
 destination), `optimize`, `lower` or `execute` (one at `decode` has `KOMIRA_STEP_NONE`, as `decode` is no step
 of the SQL pipeline); a `KOMIRA_ERR_ENGINE` of `komira_register_parquet`,
 `komira_parquet_schema`, `komira_parquet_source`, `komira_csv_binding`,
-`komira_json_binding`, `komira_arrow_binding` or a credential call has `KOMIRA_STEP_BIND`; every other error (a NULL argument, a
+`komira_csv_binding_with_skip`, `komira_json_binding`, `komira_arrow_binding` or a credential call has `KOMIRA_STEP_BIND`; every other error (a NULL argument, a
 too-long input, a text that is not UTF-8 for `komira_sql_stream`, a column the
 stream cannot carry, `komira_plan_render`) has `KOMIRA_STEP_NONE`. The code is
 computed from the reason by `error_code` (`session.mojo`): `SQL syntax error: `
@@ -312,7 +317,7 @@ string the caller keeps alive for the call; one that is not valid UTF-8 is
 refused (-3, with a last error) before it is used.
 
 A `path` of `komira_register_parquet`, `_csv`, `_json`, `komira_parquet_schema`, `komira_parquet_source`,
-`komira_csv_binding`, `komira_json_binding` and `komira_arrow_binding` is a local path. One that starts with `<scheme>://` (the
+`komira_csv_binding`, `komira_csv_binding_with_skip`, `komira_json_binding` and `komira_arrow_binding` is a local path. One that starts with `<scheme>://` (the
 scheme is a letter, then letters, digits, `+`, `.` or `-`) is refused first with `STORAGE_URL_REFUSED`,
 step `bind`, and the last error is the reason alone, without a step prefix. The reason says
 `'<url>' is a URL, and a local file path is read here`, then one of three things: for `s3`, `s3a`, `gs`,
@@ -334,6 +339,7 @@ format are not read from an object store yet; for any other scheme, that no stor
 | `komira_arrow_binding(ctx, path, out_buf, out_cap, out_len)` | the same for an Arrow IPC file (the File format, `ARROW1` at both ends, as `pyarrow.feather` and `polars.write_ipc` write it); the schema is the footer's, at exact types (unit, width, timezone), and the binding's codec spelling is the body codec of the first record batch (uncompressed, `lz4_frame` or `zstd`; uncompressed for a file of no record batch). Only the head, the footer and that batch's metadata are read | as `komira_parquet_schema` (a URL: `STORAGE_URL_REFUSED`); a file that is not an Arrow IPC File (an Arrow IPC stream, a Parquet file, a truncated file) is -3, `arrow ipc: '<path>' is not an Arrow IPC file (it does not start and end with ARROW1); an Arrow IPC stream is not read`, a missing file `arrow ipc: '<path>' cannot be opened: <reason>`, and a column a scan does not read (decimal, nested, view, union, duration, interval, null, float16, a dictionary of anything but utf8 or with 8- or 16-bit indices) `arrow ipc: '<path>' has column '<name>' of type <type>, which komira does not read` |
 | `komira_register_csv(ctx, name, path, delimiter, has_header, all_varchar)` | infers the schema of the CSV file at `path` now (a bounded prefix of an uncompressed file; a compressed file is read whole) and binds the file into the engine's catalog as the table `name` (found without regard to case). The table is the scan `read_csv` builds for the same file and dialect: `delimiter` and `has_header` are what the file is read with, `all_varchar` makes every column a string; `has_header` and `all_varchar` are `int32_t`, any non-zero value is true. Every later query reads the file at the schema inferred here. With `has_header` 0 every line is a row and the columns are named `column0`, `column1`, ... as DuckDB names them (padded to the digits of the last index: `column00` .. `column10` for eleven columns) | NULL `name` or `path`: -2. A URL: -3, `STORAGE_URL_REFUSED`, before the name is checked. A file that cannot be read or has no column: -3. An empty name: -3, `TABLE_NAME_EMPTY: a table name must not be empty`. A name the session already holds, of any kind and in any case: -3, `TABLE_ALREADY_REGISTERED: the session already has a table named '<name>'`. Nothing is registered on a refusal |
 | `komira_register_json(ctx, name, path)` | the same for a newline-delimited JSON file, the scan `read_json` builds; the schema comes from the leading records | as `komira_register_csv` |
+| `komira_csv_binding_with_skip(ctx, path, delimiter, has_header, all_varchar, skip, out_buf, out_cap, out_len)` (1.14) | `komira_csv_binding` for a file whose first `skip` lines are not data: they are skipped before the header (or before the first record with `has_header` 0), as SQL's `read_csv(..., skip = n)` does, and a non-zero `skip` is a param of the binding and part of its identity. `skip` is an `int64_t`; 0 answers the bytes of `komira_csv_binding` | as `komira_csv_binding`. A negative `skip`: -3, `CSV_SKIP_NEGATIVE: skip=<n> is negative; skip is the number of lines to skip at the start of the file and must be 0 or more`, step `bind`. A `skip` that leaves no line of the file: -3, `CSV_SKIP_PAST_END: skip=<n> skips every line of the file, which has <m> lines; no header or record is left to read` |
 | `komira_plan_render(ctx, plan, plan_len, out_buf, out_cap, out_len)` | decodes the serialized plan `plan[0..plan_len]` (a `WirePlanEnvelope`) and writes its text as authored, before any optimizer rule; the plan is not run | NULL `plan` or `out_len`: -2. `plan_len` above 64 MiB (`KOMIRA_MAX_INPUT_BYTES`): -5, checked before the plan is read or anything is allocated; exactly 64 MiB is accepted. Bytes that are not an admissible plan: -3 |
 
 The calls with an `out_buf` follow the two-call protocol above. The
@@ -924,6 +930,11 @@ more, one per line in name order:
 - `gate_credentials` defines a credential through the three calls and checks
   each named refusal word for word, the NULL and length cases, and that
   `*out_id` is untouched on a refusal.
+- `gate_csv_binding_with_skip` checks that `komira_csv_binding_with_skip` at
+  skip 0 answers the bytes of `komira_csv_binding` and at skip 1 other bytes
+  that name the `skip` param, and the NULL cases, a negative skip (-3 with
+  `CSV_SKIP_NEGATIVE` word for word, step `bind`) and a skip past the last line
+  (-3 with `CSV_SKIP_PAST_END` word for word), neither writing a length.
 - `gate_error_code_step` checks that `komira_last_error_code` and
   `komira_last_error_step` exist and, on a fresh session, give an empty code
   and step 0, and that a NULL context is -1 and step 0.
@@ -1053,7 +1064,7 @@ the extra `$ORIGIN/../../lib` finds the one `lib/` of the variants directory fro
 
 ## The header and the golden
 
-`abi/komira.tsv` is the golden of the ABI: the version (1.13), one row per export
+`abi/komira.tsv` is the golden of the ABI: the version (1.14), one row per export
 with its return type, argument types and the version that added it, and one row
 per status code, limit and credential kind, field and scope (`constant`). `komira_abi_golden` checks it on every
 build against the `@export abi("C")` functions of `_c_abi.mojo` (names, return and
@@ -1111,7 +1122,10 @@ budget (-1, `INT64_MIN`) is NULL. It also registers files it writes under `$TEST
 rows it wrote; a file registered with no header answers under the names
 `column0`, `column1`; a taken name, an empty one, a missing file and the
 NULL cases are refused with their named last error, and the tables first
-registered keep answering. Under a run handle: NULL `run`, `done` and `total` are -2 with nothing
+registered keep answering. `komira_csv_binding_with_skip` answers the binding
+of a file with a note line above its header at skip 1 through the two-call
+protocol, and refuses a negative skip and one past the last line at step
+`bind` with no length written. Under a run handle: NULL `run`, `done` and `total` are -2 with nothing
 written; a fresh handle reads 0 of 0; a run nobody cancels answers and reads
 done equal to total, and a second run given the handle doubles both; a handle
 cancelled before the call (twice) refuses the run with -6, `*out` untouched
