@@ -1,0 +1,21 @@
+[package]
+name = "komira-ai/arrow_ipc"
+version = "0.1.0"
+description = "Arrow IPC framing, encoders and decoders, the Arrow C data and stream interfaces, tensor columns and chunked file reads."
+license = "Apache-2.0"
+repository = "https://github.com/komira-ai/komira"
+readme = "README.md"
+mojo = ["1.1.0"]
+
+[dependencies]
+"komira-ai/arrow" = { path = "../arrow", version = "0.1" }
+"komira-ai/async_api" = { path = "../async_api", version = "0.1" }
+"komira-ai/byte_buffer" = { path = "../byte_buffer", version = "0.1" }
+"komira-ai/compression" = { path = "../compression", version = "0.1" }
+"komira-ai/containers" = { path = "../containers", version = "0.1" }
+"komira-ai/counters" = { path = "../counters", version = "0.1" }
+"komira-ai/libc" = { path = "../libc", version = "0.1" }
+
+[targets]
+lib = { path = "src/arrow_ipc" }
+tests = ["tests"]

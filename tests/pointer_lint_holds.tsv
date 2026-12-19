@@ -29,9 +29,9 @@ from_address	src/table_store/tests/test_table_store_si_thread_property.mojo	1	pr
 from_address	src/table_store/tests/test_table_store_unique_index.mojo	2	predates the lint
 partial_move	src/async_rt/runtime/local_dispatcher.mojo	3	predates the lint
 public_pointer	src/agg_api/accumulator_trait.mojo	1	predates the lint
-public_pointer	src/arrow/key_column_view.mojo	1	predates the lint
-public_pointer	src/arrow_ipc/c_data_interface.mojo	2	predates the lint
-public_pointer	src/arrow_ipc/c_data_stream.mojo	4	predates the lint
+public_pointer	src/arrow/src/arrow/key_column_view.mojo	1	predates the lint
+public_pointer	src/arrow_ipc/src/arrow_ipc/c_data_interface.mojo	2	predates the lint
+public_pointer	src/arrow_ipc/src/arrow_ipc/c_data_stream.mojo	4	predates the lint
 public_pointer	src/async_rt/runtime/nested_borrow_bundle.mojo	2	predates the lint
 public_pointer	src/async_rt/runtime/shared_erasure.mojo	2	predates the lint
 public_pointer	src/byte_buffer/src/byte_buffer/aligned_buffer_trait.mojo	2	predates the lint
@@ -49,8 +49,8 @@ public_pointer	src/morsel/source_hooks.mojo	3	predates the lint
 public_pointer	src/morsel/vtable_source.mojo	1	predates the lint
 public_pointer	src/simd_ops/src/simd_ops/simd_helpers.mojo	3	predates the lint
 wildcard_origin	src/agg_api/accumulator_trait.mojo	2	predates the lint
-wildcard_origin	src/arrow/primitive_array.mojo	2	predates the lint
-wildcard_origin	src/arrow/record_batch.mojo	2	predates the lint
+wildcard_origin	src/arrow/src/arrow/primitive_array.mojo	2	predates the lint
+wildcard_origin	src/arrow/src/arrow/record_batch.mojo	2	predates the lint
 wildcard_origin	src/arrow/tests/test_dict_merge.mojo	2	predates the lint
 wildcard_origin	src/arrow/tests/test_fixed_array.mojo	3	predates the lint
 wildcard_origin	src/arrow/tests/test_key_column_view.mojo	3	predates the lint

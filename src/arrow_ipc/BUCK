@@ -1,151 +1,182 @@
-load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library", "mojo_shared_lib")
+load("@buildrules//rules/mojo:pack.bzl", "mojo_conda", "mojo_conda_holds")
+load("@komira//tools/build/mojo:adopt.bzl", "mojo_adopted_library")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_shared_lib", "mojo_test")
+load("@komira//tools/build/package:conda.bzl", "conda_package")
+load(":buildrules.mojo.bzl", "mojo_package")
 
 # Arrow IPC framing, encoders and decoders, the C data and stream interfaces, tensor columns, file chunk reads.
-mojo_library(
-    name = "arrow_ipc",
-    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
-    deps = [
-        "//src/arrow:arrow",
-        "//src/byte_buffer:byte_buffer",
-        "//src/containers:containers",
-        "//src/compression:compression",
-        "//src/async_api:async_api",
-        "//src/counters:counters",
-        "//src/libc:libc",
-    ],
-    test_srcs = [
-        "tests/test_arrow_c_data_dictionary_indices.mojo",
-        "tests/test_arrow_c_data_export_unwind.mojo",
-        "tests/test_arrow_c_data_format_params.mojo",
-        "tests/test_arrow_c_data_null_buffer_semantics.mojo",
-        "tests/test_arrow_c_data_phase_c.mojo",
-        "tests/test_arrow_c_data_phase_e.mojo",
-        "tests/test_arrow_c_data_stream.mojo",
-        "tests/test_arrow_c_stream_c_abi_drain.mojo",
-        "tests/test_arrow_c_stream_export_arms.mojo",
-        "tests/test_arrow_c_stream_export_check.mojo",
-        "tests/test_arrow_c_stream_export_independence.mojo",
-        "tests/test_arrow_c_stream_import_foreign_release.mojo",
-        "tests/test_arrow_c_stream_import_refusals.mojo",
-        "tests/test_arrow_c_stream_nested_round_trip.mojo",
-        "tests/test_arrow_c_stream_table_drain.mojo",
-        "tests/test_arrow_coverage_d_large_string_binary.mojo",
-        "tests/test_arrow_ipc_field_dictionary_encoding.mojo",
-        "tests/test_arrow_ipc_flatbuf_absent_field_defaults.mojo",
-        "tests/test_arrow_ipc_flatbuf_builder_edges.mojo",
-        "tests/test_arrow_ipc_flatbuf_message_framing.mojo",
-        "tests/test_arrow_ipc_flatbuf_message_round_trip.mojo",
-        "tests/test_arrow_ipc_flatbuf_reader_primitives.mojo",
-        "tests/test_arrow_ipc_flatbuf_schema_round_trip.mojo",
-        "tests/test_arrow_ipc_flatbuf_tensor_round_trip.mojo",
-        "tests/test_arrow_ipc_flatbuf_type_arms_fanout.mojo",
-        "tests/test_arrow_ipc_flatbuf_u32_top_bit.mojo",
-        "tests/test_arrow_ipc_flatbuf_version_field.mojo",
-        "tests/test_arrow_ipc_flatbuf_vtable_dedup.mojo",
-        "tests/test_arrow_ipc_flatbuf_wire_canonical.mojo",
-        "tests/test_arrow_ipc_flatbuf_wide_inline_struct.mojo",
-        "tests/test_arrow_ipc_flatbuf_writer_primitives.mojo",
-        "tests/test_arrow_ipc_pyarrow_parity.mojo",
-        "tests/test_arrow_ipc_type_census.mojo",
-        "tests/test_c_data_interface_release.mojo",
-        "tests/test_c_data_interface_release_nested.mojo",
-        "tests/test_c_data_release_callback_is_fn_ptr.mojo",
-        "tests/test_chunked_read.mojo",
-        "tests/test_field_cdata.mojo",
-        "tests/test_ipc_body_compression_dispatch.mojo",
-        "tests/test_ipc_body_compression_edges.mojo",
-        "tests/test_ipc_coalesced_decompress_refusal.mojo",
-        "tests/test_ipc_decoder_nested_refusals.mojo",
-        "tests/test_ipc_decoder_refusals.mojo",
-        "tests/test_ipc_decoder_views.mojo",
-        "tests/test_ipc_dict_expand_edges.mojo",
-        "tests/test_ipc_encoder_dispatch.mojo",
-        "tests/test_ipc_encoder_refusals.mojo",
-        "tests/test_ipc_encoder_streaming.mojo",
-        "tests/test_ipc_field_node_check.mojo",
-        "tests/test_ipc_field_node_flat.mojo",
-        "tests/test_ipc_field_node_nested.mojo",
-        "tests/test_ipc_file_e2e_pyarrow_batches.mojo",
-        "tests/test_ipc_file_e2e_pyarrow_nullable.mojo",
-        "tests/test_ipc_file_e2e_pyarrow_stream.mojo",
-        "tests/test_ipc_file_e2e_write.mojo",
-        "tests/test_ipc_fuzz_corpus.mojo",
-        "tests/test_ipc_mmap_buffer_bounds.mojo",
-        "tests/test_ipc_morsel_fill_arms.mojo",
-        "tests/test_ipc_nested_buffer_count.mojo",
-        "tests/test_ipc_nested_buffer_table.mojo",
-        "tests/test_ipc_nested_map_union_round_trip.mojo",
-        "tests/test_ipc_primitive_batch_edges.mojo",
-        "tests/test_ipc_union_dense_encode.mojo",
-        "tests/test_ipc_unreached_helpers.mojo",
-        "tests/test_ipc_view_compression_variadic.mojo",
-        "tests/test_map_ipc.mojo",
-        "tests/test_metadata_cdata.mojo",
-        "tests/test_metadata_cdata_negative_words.mojo",
-        "tests/test_record_batch_compare.mojo",
-        "tests/test_record_batch_compare_arms.mojo",
-        "tests/test_sparse_tensor_encoder.mojo",
-        "tests/test_sparse_tensor_encoder_arms.mojo",
-        "tests/test_tensor_encoder.mojo",
-        "tests/test_tensor_encoder_arms.mojo",
-    ],
+#
+# Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
+# library file and exists only once every test of tests/ has passed. A test's files are staged at the
+# path it opens them by (`test_data`), which is the path from the repository root it always used.
+mojo_package(
+    path = ".",
     test_data = {
-        "tests/test_arrow_ipc_flatbuf_absent_field_defaults.mojo": [
-            "tests/fixtures/arrow_ipc/schema_only.arrow",
-        ],
-        "tests/test_arrow_ipc_pyarrow_parity.mojo": [
-            "tests/fixtures/arrow_ipc/arrow_file.arrow",
-            "tests/fixtures/arrow_ipc/schema_only.arrow",
-            "tests/fixtures/arrow_ipc/schema_record_batch.arrow",
-            "tests/fixtures/arrow_ipc/tensor_1d_int64.tensor",
-        ],
-        # The census reads arrow's arrow_types.mojo, a file of another
-        # package, so it is staged from that library's `[src]` directory at
-        # the path the test opens.
+        "tests/test_arrow_ipc_flatbuf_absent_field_defaults.mojo": {
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/schema_only.arrow": "tests/fixtures/arrow_ipc/schema_only.arrow",
+        },
+        "tests/test_arrow_ipc_pyarrow_parity.mojo": {
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/arrow_file.arrow": "tests/fixtures/arrow_ipc/arrow_file.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/schema_only.arrow": "tests/fixtures/arrow_ipc/schema_only.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/schema_record_batch.arrow": "tests/fixtures/arrow_ipc/schema_record_batch.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/tensor_1d_int64.tensor": "tests/fixtures/arrow_ipc/tensor_1d_int64.tensor",
+        },
+        # The census reads arrow's arrow_types.mojo, a file of another package, so it is staged from
+        # that library's `[src]` directory at the path the test opens.
         "tests/test_arrow_ipc_type_census.mojo": {
             "src/arrow": "//src/arrow:arrow[src]",
         },
-        "tests/test_ipc_encoder_dispatch.mojo": [
-            "tests/fixtures/arrow_ipc/view_types_indirect.arrow",
-            "tests/fixtures/arrow_ipc/view_types_inline.arrow",
-        ],
-        "tests/test_ipc_file_e2e_pyarrow_batches.mojo": [
-            "tests/fixtures/arrow_ipc/interop_codec_lz4.arrow",
-            "tests/fixtures/arrow_ipc/interop_codec_zstd.arrow",
-            "tests/fixtures/arrow_ipc/interop_dict_string_nulls.arrow",
-            "tests/fixtures/arrow_ipc/interop_multi_batch.arrow",
-        ],
-        "tests/test_ipc_file_e2e_pyarrow_nullable.mojo": [
-            "tests/fixtures/arrow_ipc/arrow_file.arrow",
-            "tests/fixtures/arrow_ipc/interop_empty.arrow",
-            "tests/fixtures/arrow_ipc/interop_large_strings.arrow",
-            "tests/fixtures/arrow_ipc/interop_mixed_schema.arrow",
-            "tests/fixtures/arrow_ipc/interop_nullable_bool.arrow",
-            "tests/fixtures/arrow_ipc/interop_nullable_float64.arrow",
-            "tests/fixtures/arrow_ipc/interop_nullable_int64.arrow",
-            "tests/fixtures/arrow_ipc/interop_nullable_string.arrow",
-            "tests/fixtures/arrow_ipc/interop_single_row.arrow",
-        ],
-        "tests/test_ipc_file_e2e_pyarrow_stream.mojo": [
-            "tests/fixtures/arrow_ipc/decimal128_batch.arrow",
-            "tests/fixtures/arrow_ipc/dict_delta_stream.arrow",
-            "tests/fixtures/arrow_ipc/dict_replacement_stream.arrow",
-            "tests/fixtures/arrow_ipc/primitives_int_float.arrow",
-            "tests/fixtures/arrow_ipc/temporal_batch.arrow",
-        ],
-        # Apache arrow-testing's IPC fuzz corpus as `arrow-testing/`
-        # (LICENSE.txt and data/arrow-ipc-{stream,file}/), pinned in
-        # //third_party/arrow-testing, and the reviewed verdicts on it.
-        "tests/test_ipc_fuzz_corpus.mojo": {
-            "arrow-testing": "//third_party/arrow-testing:files",
-            "ipc_fuzz_corpus_gate.txt": "tests/ipc_fuzz_corpus_gate.txt",
-            "ipc_fuzz_corpus_verdicts.txt": "tests/ipc_fuzz_corpus_verdicts.txt",
+        "tests/test_ipc_encoder_dispatch.mojo": {
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/view_types_indirect.arrow": "tests/fixtures/arrow_ipc/view_types_indirect.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/view_types_inline.arrow": "tests/fixtures/arrow_ipc/view_types_inline.arrow",
+        },
+        "tests/test_ipc_file_e2e_pyarrow_batches.mojo": {
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/interop_codec_lz4.arrow": "tests/fixtures/arrow_ipc/interop_codec_lz4.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/interop_codec_zstd.arrow": "tests/fixtures/arrow_ipc/interop_codec_zstd.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/interop_dict_string_nulls.arrow": "tests/fixtures/arrow_ipc/interop_dict_string_nulls.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/interop_multi_batch.arrow": "tests/fixtures/arrow_ipc/interop_multi_batch.arrow",
+        },
+        "tests/test_ipc_file_e2e_pyarrow_nullable.mojo": {
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/arrow_file.arrow": "tests/fixtures/arrow_ipc/arrow_file.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/interop_empty.arrow": "tests/fixtures/arrow_ipc/interop_empty.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/interop_large_strings.arrow": "tests/fixtures/arrow_ipc/interop_large_strings.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/interop_mixed_schema.arrow": "tests/fixtures/arrow_ipc/interop_mixed_schema.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/interop_nullable_bool.arrow": "tests/fixtures/arrow_ipc/interop_nullable_bool.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/interop_nullable_float64.arrow": "tests/fixtures/arrow_ipc/interop_nullable_float64.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/interop_nullable_int64.arrow": "tests/fixtures/arrow_ipc/interop_nullable_int64.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/interop_nullable_string.arrow": "tests/fixtures/arrow_ipc/interop_nullable_string.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/interop_single_row.arrow": "tests/fixtures/arrow_ipc/interop_single_row.arrow",
+        },
+        "tests/test_ipc_file_e2e_pyarrow_stream.mojo": {
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/decimal128_batch.arrow": "tests/fixtures/arrow_ipc/decimal128_batch.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/dict_delta_stream.arrow": "tests/fixtures/arrow_ipc/dict_delta_stream.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/dict_replacement_stream.arrow": "tests/fixtures/arrow_ipc/dict_replacement_stream.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/primitives_int_float.arrow": "tests/fixtures/arrow_ipc/primitives_int_float.arrow",
+            "src/arrow_ipc/tests/fixtures/arrow_ipc/temporal_batch.arrow": "tests/fixtures/arrow_ipc/temporal_batch.arrow",
         },
     },
-    # The resident and peak sizes test_arrow_c_data_export_unwind and
-    # test_ipc_fuzz_corpus bound, on Linux and on macOS.
-    test_deps = ["//src/tests/helpers/komira_test_rss:komira_test_rss"],
+)
+
+# `:arrow_ipc`, the target the packages that depend on this library name, is `:lib` as komira's Mojo
+# rules take it (tools/build/mojo/adopt.bzl): the same file, so a dependent builds only once the tests
+# have passed. It carries the README gate too (`[tests][readme]`): the examples run against `:lib`;
+# the tests are not run again. compression, in the closure, links snappy, which is C++: its runtime
+# is appended once after the archives, as compression's own target does.
+mojo_adopted_library(
+    name = "arrow_ipc",
+    deps = [
+        "//src/arrow:arrow",
+        "//src/async_api:async_api",
+        "//src/byte_buffer:byte_buffer",
+        "//src/compression:compression",
+        "//src/containers:containers",
+        "//src/counters:counters",
+        "//src/libc:libc",
+    ],
+    cxx_toolchain = "komira//tools/build/mojo:adopt_cxx_link_facts",
+    lib = ":lib",
+    link_runtime = "komira//tools/build/toolchains:libcxx",
+    readme = "README.md",
+    srcs = glob(["src/arrow_ipc/**/*.mojo"]),
+    test_srcs = glob(["tests/test_*.mojo"]),
+    test_runs = ":test",
     visibility = ["PUBLIC"],
+)
+
+# The mopm package: `mopm pack` over `:lib`, the `.conda` a mopm registry serves
+# (`mojo-komira-ai.arrow_ipc-0.1.0-mojo1.1.0_0.conda`). `members` is the manifests of the path
+# dependencies of the closure, staged at their repository paths, because `mopm pack` reads the manifest
+# of each beside the one it is given. `:lib` exists only once the tests passed, so this file exists only
+# then. Publishing it (`mopm publish`) uploads, which is not a build action: it is a step of a CI job
+# that takes this target's output. `mopm` is the one `mojo_package` pins (mopm-toolchain.toml).
+mojo_conda(
+    name = "conda",
+    dir = "src/arrow_ipc",
+    lib = ":lib",
+    manifest = "mopm.toml",
+    members = {
+        "../arrow": "//src/arrow:mopm.toml",
+        "../async_api": "//src/async_api:mopm.toml",
+        "../atomic_alias": "//src/atomic_alias:mopm.toml",
+        "../byte_buffer": "//src/byte_buffer:mopm.toml",
+        "../compression": "//src/compression:mopm.toml",
+        "../containers": "//src/containers:mopm.toml",
+        "../counters": "//src/counters:mopm.toml",
+        "../host_probe": "//src/host_probe:mopm.toml",
+        "../libc": "//src/libc:mopm.toml",
+        "../lz4": "//src/lz4:mopm.toml",
+        "../simd_ops": "//src/simd_ops:mopm.toml",
+        "../zlib": "//src/zlib:mopm.toml",
+    },
+    mojo = "1.1.0",
+    mopm = "toolchains//:mopm_0_0_138",
+    package = "komira-ai/arrow_ipc",
+    version = "0.1.0",
+    visibility = ["PUBLIC"],
+)
+
+# What `:conda` holds, read back from the built file (buildrules' `prebuilt_unpack`): this package's own
+# `.mojoc` and nothing else under `lib/mojo/`, and its direct dependencies, which is what installing the
+# package pulls in.
+mojo_conda_holds(
+    name = "conda_holds",
+    conda = ":conda",
+    depends = [
+        "mojo-komira-ai.arrow >=0.1,<0.2",
+        "mojo-komira-ai.async_api >=0.1,<0.2",
+        "mojo-komira-ai.byte_buffer >=0.1,<0.2",
+        "mojo-komira-ai.compression >=0.1,<0.2",
+        "mojo-komira-ai.containers >=0.1,<0.2",
+        "mojo-komira-ai.counters >=0.1,<0.2",
+        "mojo-komira-ai.libc >=0.1,<0.2",
+    ],
+    package = "arrow_ipc",
+    sole = True,
+    visibility = ["PUBLIC"],
+)
+
+# Kept for the release machine, which still builds it (release/artifacts.textproto): komira's conda packer
+# over `:arrow_ipc`. This library's mopm package is `:conda` above.
+conda_package(
+    name = "arrow_ipc_conda",
+    lib = ":arrow_ipc",
+    summary = "The `arrow_ipc` Mojo library of komira, as a conda package.",
+    visibility = ["PUBLIC"],
+)
+
+# The two tests that bound resident and peak memory read it through komira_test_rss (`VmRSS`, `VmHWM`
+# and `VmPeak` of `/proc/self/status` on Linux, task_info on macOS), a C helper of the repository's
+# tests that is not a mopm package, so a test of tests/ (which may import only the package's mopm
+# dependencies) cannot import it. Each is its own test, against `:arrow_ipc`, the library that passed
+# the tests of tests/.
+_STANDALONE_DEPS = [
+    ":arrow_ipc",
+    "//src/arrow:arrow",
+    "//src/byte_buffer:byte_buffer",
+    "//src/compression:compression",
+    "//src/containers:containers",
+    "//src/tests/helpers/komira_test_rss:komira_test_rss",
+]
+
+# Exporting a batch through the C stream interface and failing part way frees what was built: the
+# resident size after many failed exports stays bounded.
+mojo_test(
+    name = "arrow_c_data_export_unwind",
+    srcs = ["tests/standalone/arrow_c_data_export_unwind.mojo"],
+    deps = _STANDALONE_DEPS,
+)
+
+# Apache arrow-testing's IPC fuzz corpus as `arrow-testing/` (LICENSE.txt and
+# data/arrow-ipc-{stream,file}/), pinned in //third_party/arrow-testing, and the reviewed verdicts on it.
+mojo_test(
+    name = "ipc_fuzz_corpus",
+    srcs = ["tests/standalone/ipc_fuzz_corpus.mojo"],
+    data = {
+        "arrow-testing": "//third_party/arrow-testing:files",
+        "ipc_fuzz_corpus_gate.txt": "tests/ipc_fuzz_corpus_gate.txt",
+        "ipc_fuzz_corpus_verdicts.txt": "tests/ipc_fuzz_corpus_verdicts.txt",
+    },
+    deps = _STANDALONE_DEPS,
 )
 
 # Writes of more than 2 GiB through the chunked and per-call-clamped write
@@ -154,7 +185,7 @@ mojo_library(
 # `buck2 run //src/arrow_ipc:large_writes_check`.
 mojo_binary(
     name = "large_writes_check",
-    srcs = ["tests/test_large_writes.mojo"],
+    srcs = ["tests/standalone/large_writes_check.mojo"],
     deps = [
         ":arrow_ipc",
         "//src/libc:libc",
@@ -187,10 +218,10 @@ mojo_shared_lib(
     deps = [
         ":arrow_ipc",
         "//src/arrow:arrow",
-        "//src/byte_buffer:byte_buffer",
-        "//src/containers:containers",
-        "//src/compression:compression",
         "//src/async_api:async_api",
+        "//src/byte_buffer:byte_buffer",
+        "//src/compression:compression",
+        "//src/containers:containers",
         "//src/counters:counters",
         "//src/libc:libc",
     ],

@@ -6,14 +6,14 @@
 # comment line starting `# FFI-BOUNDARY:` and must name a wildcard origin, or the
 # row fails the build. The other pointer rules hold here as anywhere.
 src/agg_api/tests/test_accumulator_trait.mojo	the Accumulator trait's raw-pointer update_batch ABI, as a stand-in conformer: the group-id and value buffers it is handed for one call
-src/arrow_ipc/c_data_interface.mojo	the Arrow C Data Interface: the C structs exchanged with a foreign producer or consumer
-src/arrow_ipc/c_data_stream.mojo	the Arrow C Stream Interface (ArrowArrayStream)
-src/arrow_ipc/c_stream_table.mojo	the caller's ArrowArrayStream, taken by reference and drained into a Table; its own address is the one pointer, handed to the stream's callbacks for the call and kept nowhere
+src/arrow_ipc/src/arrow_ipc/c_data_interface.mojo	the Arrow C Data Interface: the C structs exchanged with a foreign producer or consumer
+src/arrow_ipc/src/arrow_ipc/c_data_stream.mojo	the Arrow C Stream Interface (ArrowArrayStream)
+src/arrow_ipc/src/arrow_ipc/c_stream_table.mojo	the caller's ArrowArrayStream, taken by reference and drained into a Table; its own address is the one pointer, handed to the stream's callbacks for the call and kept nowhere
 src/arrow_ipc/tests/c_abi/arrow_c_abi_driver.mojo	the Arrow C structs it reads and writes as pointer slots across a dlopen of arrow_c_abi_probe
 src/arrow_ipc/tests/c_abi/arrow_c_abi_error_driver.mojo	the Arrow C structs it reads and writes as pointer slots across a dlopen of arrow_c_abi_probe, on the error paths
 src/arrow_ipc/tests/c_abi/arrow_c_abi_probe.mojo	the C ABI (ArrowArrayStream pointers) of the arrow_c_abi_probe shared library
+src/arrow_ipc/tests/standalone/arrow_c_data_export_unwind.mojo	the Arrow C Stream Interface structs it allocates as the consumer of the library's exports
 src/arrow_ipc/tests/test_arrow_c_data_dictionary_indices.mojo	the Arrow C Data Interface dictionary structs it builds by hand as a stand-in foreign producer, and the streams it consumes from the library's exports
-src/arrow_ipc/tests/test_arrow_c_data_export_unwind.mojo	the Arrow C Stream Interface structs it allocates as the consumer of the library's exports
 src/arrow_ipc/tests/test_arrow_c_data_format_params.mojo	the Arrow C Data Interface structs it builds by hand as a stand-in foreign producer, and the streams it consumes from the library's exports
 src/arrow_ipc/tests/test_arrow_c_stream_c_abi_drain.mojo	the Arrow C Stream Interface as a stand-in foreign producer: the abi("C") callbacks and the CArrowArrayStream struct it allocates and frees
 src/arrow_ipc/tests/test_arrow_c_stream_export_arms.mojo	the Arrow C Stream Interface structs it allocates and releases as the consumer (and a stand-in producer) of the library's exports

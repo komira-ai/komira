@@ -1015,7 +1015,7 @@ def consumer_release_c_stream(
 # array of NULL slots, filled one child at a time, `n_children` already set);
 # on a raise it releases the struct, which frees exactly what was attached
 # (`_release_schema` / `_release_array` skip a NULL slot). Falsifier:
-# `tests/test_arrow_c_data_export_unwind.mojo`.
+# `tests/standalone/arrow_c_data_export_unwind.mojo`.
 
 
 def _release_unexported_schema(mut s: CArrowSchema):

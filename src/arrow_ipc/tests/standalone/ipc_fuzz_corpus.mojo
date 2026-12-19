@@ -1,5 +1,5 @@
 # =============================================================================
-# test_ipc_fuzz_corpus.mojo: Apache arrow-testing's IPC fuzz regression corpus
+# ipc_fuzz_corpus.mojo: Apache arrow-testing's IPC fuzz regression corpus
 # through arrow_ipc's RecordBatch decoders.
 # =============================================================================
 #
