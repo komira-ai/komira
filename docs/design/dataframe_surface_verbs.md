@@ -714,16 +714,21 @@ Not a capability of the matrix yet, so no cell of it is filled; the section list
 [database_source.md](database_source.md) designs them.
 
 Plan: SCAN, a binding-backed open kind: `komira.sqlite.table` (`path`, `table`) or `komira.sqlite.query`
-(`path`, `query`, `arg.<i>`), with `SOURCE_VARIANT_BINDING` and the columns learned by a zero-row plan.
+(`path`, `query`, `arg.<i>`), or `komira.postgres.table` (`host`, `port`, `database`, `tls`, `schema`,
+`table`) or `komira.postgres.query` (the same with `query`), with `SOURCE_VARIANT_BINDING` and the columns
+learned by a zero-row plan (on Postgres, Parse and Describe only). A Postgres scan names its credential in
+the binding's `access`.
 
 Engine today: cut, for a local SQLite file: one read-only statement, so one snapshot and one split. The
 projection and a row limit with no filter are passed to the scan; the frame's filter is kept above it.
+For Postgres the read is one `REPEATABLE READ READ ONLY` transaction and one binary `COPY`, one split; the
+whole filter is kept above the scan.
 
 pandas-shaped (`km`):
 
 - `km.read_sql(sql, con)`, a table name is a table read and any other string a query
-- `km.read_sql_query(sql, con, params=None)`, SQLite's own SQL with `?` placeholders
-- `km.read_sql_table(table_name, con, columns=None)`, a whole table; `schema` other than `None` refused
+- `km.read_sql_query(sql, con, params=None)`, SQLite's own SQL with `?` placeholders; on Postgres the query is sent as written and `params` is refused
+- `km.read_sql_table(table_name, con, columns=None)`, a whole table; `schema` other than `None` refused on SQLite, read on Postgres (`public` when left out)
 
 polars-shaped (`kpl`):
 

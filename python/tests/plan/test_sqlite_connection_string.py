@@ -133,9 +133,9 @@ def test_a_relative_path_is_resolved_against_the_working_directory_at_the_call()
 
 def test_every_refusal_has_its_full_message_and_never_holds_the_string():
     cases = [
-        ("postgresql://app:secret@db.example.com:5432/crm", location(f"is a postgresql URL, which komira does not read yet: {SPELLING}")),
-        ("postgres://app:secret@db.example.com/crm", location(f"is a postgres URL, which komira does not read yet: {SPELLING}")),
-        ("postgresql+psycopg://app:secret@db.example.com/crm", location(f"is a postgresql URL, which komira does not read yet: {SPELLING}")),
+        ("mysql://app:secret@db.example.com:3306/crm", location(f"is a mysql URL, which komira does not read yet: {SPELLING}")),
+        ("MYSQL://app:secret@db.example.com/crm", location(f"is a mysql URL, which komira does not read yet: {SPELLING}")),
+        ("mysql+mysqldb://app:secret@db.example.com/crm", location(f"is a mysql URL, which komira does not read yet: {SPELLING}")),
         ("mysql://app:secret@db.example.com/crm", location(f"is a mysql URL, which komira does not read yet: {SPELLING}")),
         ("mysql+pymysql://app:secret@db.example.com/crm", location(f"is a mysql URL, which komira does not read yet: {SPELLING}")),
         ("duckdb:///warehouse.duckdb", location(f"is a duckdb URL, which komira does not read: {SPELLING}")),
