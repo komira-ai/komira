@@ -34,6 +34,7 @@ from ._db import read_sql, read_sql_query, read_sql_table
 from ._errors import (
     BindError,
     CredentialsError,
+    DatabaseError,
     KomiraError,
     LibraryLoadError,
     MemoryLimitError,
@@ -93,6 +94,7 @@ __all__ = [
     "BindError",
     "CredentialsError",
     "DataFrame",
+    "DatabaseError",
     "GcpServiceAccount",
     "GcpToken",
     "GroupBy",

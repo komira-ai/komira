@@ -131,7 +131,7 @@ dtype=None, method=None) -> int`, pandas' signature
 | `name` | the table name | the same. It is written as a quoted identifier, never spliced bare |
 | `con` | "ADBC connection, sqlalchemy.engine.(Engine or Connection) or sqlite3.Connection" | a connection string of the read design. pandas' `to_sql` page lists no `str` *(to confirm; question 3)*. A connection object is refused in the read design's words: `to_sql(con=<sqlite3.Connection>) writes through komira's own driver: pass con="sqlite:///<path>"` |
 | `schema` | the schema to write into | the Postgres schema (`public` when `None`). On SQLite and MySQL a `schema` other than `None` is refused |
-| `if_exists` | `"fail"`, `"replace"` ("Drop the table before inserting new values"), `"append"`, `"delete_rows"` | all four. `"fail"` on an existing table raises `DatabaseError` with `DATABASE_TABLE_EXISTS`. `"append"` and `"delete_rows"` create a missing table *(to confirm pandas' behaviour for `"delete_rows"`)* |
+| `if_exists` | `"fail"`, `"replace"` ("Drop the table before inserting new values"), `"append"`, `"delete_rows"` | all four. `"fail"` on an existing table raises `DatabaseError` with `DATABASE_TABLE_EXISTS`. `"append"` and `"delete_rows"` create a missing table |
 | `index` | "Write DataFrame index as a column" | accepted, and it writes no column, because a komira frame has no index: the rule `to_csv(index=)` follows (**EXISTS**) |
 | `index_label` | the index column's name | `None` only |
 | `chunksize` | rows per batch | `None` or a positive `int`. Every batch is in the one transaction, so it changes speed, not the result |
@@ -171,26 +171,36 @@ any row is sent, with `DATABASE_TYPE_UNSUPPORTED`, naming the column and the typ
 value is cast to the existing column's type, read back through the read design's type tables, and a
 value that does not cast fails the write and rolls it back.
 
-| komira type | SQLite (declared type) | Postgres | MySQL |
+| komira type | SQLite (declared type, storage) | Postgres | MySQL |
 |---|---|---|---|
-| `BOOLEAN` | `BOOLEAN` | `boolean` | `TINYINT(1)` |
-| `TINYINT` to `BIGINT` | the same name | `smallint`, `integer`, `bigint` | the same name |
-| `UTINYINT` to `UINTEGER` | `INTEGER` | the next wider signed type | the `UNSIGNED` type |
-| `UBIGINT`, `HUGEINT`, `UHUGEINT` | refused | `numeric(20,0)`, refused, refused *(to confirm)* | `BIGINT UNSIGNED`, refused, refused |
-| `FLOAT`, `DOUBLE` | `FLOAT`, `DOUBLE` | `real`, `double precision` | `FLOAT`, `DOUBLE` |
-| `DECIMAL(p,s)` | `DECIMAL(p,s)` | `numeric(p,s)` | `DECIMAL(p,s)` |
-| `VARCHAR`, `BLOB` | `VARCHAR`, `BLOB` | `text`, `bytea` | `LONGTEXT`, `LONGBLOB` |
-| `DATE`, `TIME`, `TIMESTAMP` | `DATE`, `TIME`, `TIMESTAMP` as text *(to confirm)* | `date`, `time`, `timestamp` | `DATE`, `TIME(6)`, `DATETIME(6)` |
-| `TIMESTAMP WITH TIME ZONE` | text in UTC *(to confirm)* | `timestamptz` | refused |
-| `UUID`, `JSON` | `UUID`, `JSON` as text | `uuid`, `json` | `CHAR(36)`, `JSON` |
-| `INTERVAL`, nested types | refused | `interval`; nested refused | refused |
+| `BOOLEAN` | `BIGINT`, integer 0 or 1 | `boolean` | `TINYINT(1)` |
+| `TINYINT` to `BIGINT` | `BIGINT`, integer | `smallint`, `integer`, `bigint` | the same name |
+| `UTINYINT` to `UINTEGER` | `BIGINT`, integer | the next wider signed type | the `UNSIGNED` type |
+| `UBIGINT`, `HUGEINT`, `UHUGEINT` | refused by name | `numeric(20,0)`, refused, refused *(to confirm)* | `BIGINT UNSIGNED`, refused, refused |
+| `FLOAT`, `DOUBLE` | `DOUBLE`, real (a `FLOAT` is widened exactly; `NaN` is stored as `NULL`, infinity as `9.0e999`) | `real`, `double precision` | `FLOAT`, `DOUBLE` |
+| `DECIMAL(p,s)` | `VARCHAR`, text (`-1.50`) | `numeric(p,s)` | `DECIMAL(p,s)` |
+| `VARCHAR`, `BLOB` | `VARCHAR` text, `BLOB` blob | `text`, `bytea` | `LONGTEXT`, `LONGBLOB` |
+| `DATE`, `TIME`, `TIMESTAMP` | `VARCHAR`, text as DuckDB casts it (`2026-09-02`, `12:34:56.5`, `2026-09-02 01:02:03.25`) | `date`, `time`, `timestamp` | `DATE`, `TIME(6)`, `DATETIME(6)` |
+| `TIMESTAMP WITH TIME ZONE` | `VARCHAR`, text in UTC (`2026-09-02 01:02:03.5+00`) | `timestamptz` | refused |
+| `UUID`, `JSON` | `VARCHAR`, text (a komira frame holds both as `VARCHAR`) | `uuid`, `json` | `CHAR(36)`, `JSON` |
+| `INTERVAL`, nested types | refused by name | `interval`; nested refused | refused |
+
+The SQLite column is what the pinned DuckDB (1.5.6) writes through its `sqlite` extension, which
+`test_sqlite_types_match_duckdb` compares file against file. DuckDB also writes `UBIGINT`, `HUGEINT`,
+`UHUGEINT`, `INTERVAL`, `LIST`, `STRUCT`, `MAP`, `TIMETZ` and `ENUM` as `VARCHAR` text. komira writes
+none of `UBIGINT`, `HUGEINT`, `UHUGEINT`, `INTERVAL` or a nested type: each is refused by name with
+`DATABASE_TYPE_UNSUPPORTED`, as the rule of this section says, and `TIMETZ` and `ENUM` have no komira
+type to write.
 
 ## Transactions: all rows or none
 
 One write is one transaction on its one target. It returns its count only after the commit succeeds.
-Any error before that rolls back, and the table is as it was. The rows arrive as a stream: the writer
-is a `Sink` (`scan_source/sink.mojo`, **EXISTS**) that sends each batch as it comes, so memory holds a
-batch, not the result. That is what makes rank 89 a bulk load. `if_exists="replace"` on SQLite and
+Any error before that rolls back, and the table is as it was. The writer is a `Sink`
+(`scan_source/sink.mojo`, **EXISTS**) that takes the rows batch by batch. In slice 1 the driver
+(`sdk_exec/engine_plan_sink.mojo`, **EXISTS**) runs the plan to one result, as a file write does, and
+hands it to the sink in slices, checking for a cancel before each; memory holds the result.
+**SPECIFIED:** the engine streams its batches into the sink as they come, so memory holds a batch, not
+the result. That is what makes rank 89 a bulk load of a file larger than memory. `if_exists="replace"` on SQLite and
 Postgres drops and creates inside the transaction, because their DDL is transactional. On MySQL it uses
 the staging swap above.
 
@@ -200,11 +210,14 @@ the staging swap above.
 Iceberg design creates by moving `path = 1` into it beside `iceberg = 10` (**PROPOSED**; 11 to 13 are
 held there for topics). Whichever of the two designs lands first creates the oneof. It carries the kind (`SQLITE`, `POSTGRES`, `MYSQL`), the typed
 location (a file path, or host, port and database), the TLS mode, the schema and table, the mode
-(`CREATE`, `REPLACE`, `APPEND_OR_CREATE`, `DELETE_ROWS_OR_CREATE`) and `WireSourceAccess access` (the
-credential's name). It never carries a connection string. An old reader that skipped the case would run
-the plan and write nothing, so a plan with this case declares the next `format_version`, and older
-libraries refuse it by version, as they do the `path` and `iceberg` cases: the existing exception for
-write targets. `test_plan_wire_database_target_version` runs the previous release's decoder on the new
+(`CREATE`, `REPLACE`, `APPEND_OR_CREATE`, `DELETE_ROWS_OR_CREATE`) and, for the server kinds, the credential's
+name (`WireSourceAccess access`, field 10 of `WireDatabaseTable`: held in the first slice, which writes SQLite
+and has no credential, and declared with the Postgres slice). It never carries a connection string. An old
+reader that skipped the case would run the plan and write nothing, so a plan with this case declares
+`format_version` 7 (6 is held by the partitioned file write), and older libraries refuse it by version, as
+they do the `path` and `iceberg` cases: the existing exception for write targets. A file target keeps
+version 5. The first slice's decoder refuses a kind other than SQLite, a field only a server kind has, a
+relative path, an empty table and an unknown mode by name. `test_plan_wire_database_target_version` runs the previous release's decoder on the new
 bytes (refused by version) and this release's on the previous release's plans. The SQL process emits the same case when it serves `INSERT` or
 `CREATE TABLE AS`.
 
@@ -272,8 +285,9 @@ The task directories are under `python/docs/tasks/`.
 1. **SQLite through `to_sql`.** The write target, the sink, the SQLite writer, the types, the errors,
    and `to_sql`, which leaves `_refusals.FRAME`.
    - Probes: `22-read-json-file-write-records-database/probe_native_insert.py` and
-     `89-bulk-load-large-file-database/probe_native_attach.py` test SQL forms, which move to the SQL
-     process with their `.error.txt` files and their catalogue `forms.sql` entries. Here the two
+     `89-bulk-load-large-file-database/probe_native_attach.py` test SQL forms, which move to
+     `python/docs/sql_tasks/22-*/probe_native_insert.sql` and `89-*/probe_native_attach.sql` with their
+     `.error.txt` files, and their catalogue `forms.sql` entries become `partial`. Here the two
      examples write with `to_sql`.
    - Status: 21 and 88 go from `gap` to `partial` (SQLite). 22 and 89 stay `partial`. Each of the four
      gains a `probe_postgres.py` whose `to_sql` to a `postgresql://` string fails, with its `.error.txt`

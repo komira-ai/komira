@@ -94,6 +94,7 @@ def main(args):
         "BindError",
         "CredentialsError",
         "DataFrame",
+        "DatabaseError",
         "GcpServiceAccount",
         "GcpToken",
         "GroupBy",

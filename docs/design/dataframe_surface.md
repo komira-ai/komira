@@ -104,6 +104,7 @@ runs only at a **terminal**:
 |---|---|---|
 | run, and return the rows as a `Result` | `DataFrame.materialize()` | `LazyFrame.collect()` |
 | run, and write the rows to a file | `to_parquet`, `to_csv`, `to_json(orient="records", lines=True)` | `sink_parquet`, `sink_csv`, `sink_ndjson` |
+| run, and write the rows to a database table | `to_sql` | |
 | render the plan without running it | `explain()` | `explain()` |
 
 - **Each skin has one verb that runs a frame, and it returns `Result`**, the class `sql()` returns. A

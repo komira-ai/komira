@@ -19,6 +19,7 @@ from ._vocab import (
     AGG_K_ARG,
     AGG_TWO_ARG,
     AGG_ZERO_OR_ONE_ARG,
+    DATABASE_WRITE_MODES,
     FRAME_BOUNDS,
     FRAME_UNITS,
     JOIN_HOWS,
@@ -38,6 +39,7 @@ from ._walk import column_refs
 __all__ = [
     "Agg",
     "Aggregate",
+    "DatabaseTable",
     "Distinct",
     "Field",
     "Filter",
@@ -647,18 +649,37 @@ class WriteTarget:
 
 
 @dataclass(frozen=True, slots=True)
+class DatabaseTable:
+    """Where a plan's rows are written when the target is a table of a SQLite
+    database: the absolute `path` of the file, the `table` name as the user
+    wrote it, and the `mode` (one of `DATABASE_WRITE_MODES`): "create" refuses
+    an existing table, "replace" drops it first, "append" adds to it and
+    "delete_rows" empties it first; the last two create a missing table."""
+
+    path: str
+    table: str
+    mode: str
+
+    def __post_init__(self) -> None:
+        _need_name(self.path, "path", "DatabaseTable")
+        _need_name(self.table, "table", "DatabaseTable")
+        _need_op(self.mode, DATABASE_WRITE_MODES, "DatabaseTable mode")
+
+
+@dataclass(frozen=True, slots=True)
 class Write:
-    """The root of a plan that writes the child's rows to a target."""
+    """The root of a plan that writes the child's rows to a target: a file
+    (`WriteTarget`) or a database table (`DatabaseTable`)."""
 
     child: Plan
-    target: WriteTarget
+    target: WriteTarget | DatabaseTable
     _columns: tuple[str, ...] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         _need_plan(self.child, "child", "Write")
-        if not isinstance(self.target, WriteTarget):
+        if not isinstance(self.target, (WriteTarget, DatabaseTable)):
             raise TypeError(
-                f"Write.target must be a WriteTarget, not {type(self.target).__name__}"
+                f"Write.target must be a WriteTarget or a DatabaseTable, not {type(self.target).__name__}"
             )
         _set_columns(self, self.child.columns)
 

@@ -36,6 +36,7 @@ from komira._ops import (
     Cast,
     ColRef,
     Compare,
+    DatabaseTable,
     Distinct,
     Extract,
     Field,
@@ -184,6 +185,7 @@ SUPPORT_INSTANCES = [
     Frame("rows", "unbounded_preceding", "current_row"),
     WindowExpr("sum", arg="a"),
     WriteTarget("out.parquet", "parquet"),
+    DatabaseTable("/out/o.db", "t", "append"),
     SCALAR,
     _dtype.parse("struct<a: int64, b: timestamp[us]>"),
 ]
@@ -306,7 +308,7 @@ def test_the_search_finds_the_modules_and_classes_it_must_look_at():
         "komira._ops._walk",
     }, sorted(names)
     classes = set(ops_classes())
-    for cls in list(EXPR_NODES) + list(PLAN_NODES) + [Field, SortKey, Agg, Frame, WindowExpr, WriteTarget]:
+    for cls in list(EXPR_NODES) + list(PLAN_NODES) + [Field, SortKey, Agg, Frame, WindowExpr, WriteTarget, DatabaseTable]:
         assert cls in classes, cls.__name__
 
 

@@ -16,6 +16,7 @@ from komira._ops import (
     Alias,
     ColRef,
     Compare,
+    DatabaseTable,
     Distinct,
     Field,
     Filter,
@@ -382,11 +383,34 @@ def test_write_target_refuses_a_bad_codec():
     )
 
 
+def test_database_table_target_carries_path_table_and_mode():
+    t = DatabaseTable("/db/o.db", "orders", "delete_rows")
+    assert (t.path, t.table, t.mode) == ("/db/o.db", "orders", "delete_rows")
+    assert t == DatabaseTable("/db/o.db", "orders", "delete_rows")
+    assert hash(t) == hash(DatabaseTable("/db/o.db", "orders", "delete_rows"))
+    assert t != DatabaseTable("/db/o.db", "orders", "append")
+    for mode in ("create", "replace", "append", "delete_rows"):
+        assert DatabaseTable("p", "t", mode).mode == mode, mode
+    w = Write(people(), t)
+    assert w.columns == ("id", "name", "score") and w.target == t
+
+
+def test_database_table_target_refuses_bad_path_table_and_mode():
+    refused(lambda: DatabaseTable("", "t", "append"), ValueError, "DatabaseTable.path must not be empty")
+    refused(lambda: DatabaseTable("p", "", "append"), ValueError, "DatabaseTable.table must not be empty")
+    refused(lambda: DatabaseTable("p", 1, "append"), TypeError, "DatabaseTable.table must be a str, not int")
+    refused(
+        lambda: DatabaseTable("p", "t", "upsert"),
+        ValueError,
+        "DatabaseTable mode op 'upsert' is not one of: append, create, delete_rows, replace",
+    )
+
+
 def test_write_refuses_wrong_child_and_target_types():
     refused(
         lambda: Write(people(), ("o", "parquet")),
         TypeError,
-        "Write.target must be a WriteTarget, not tuple",
+        "Write.target must be a WriteTarget or a DatabaseTable, not tuple",
     )
     refused(
         lambda: Write("people", WriteTarget("o", "csv")),

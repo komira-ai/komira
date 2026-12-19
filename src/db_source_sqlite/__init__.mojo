@@ -1,5 +1,6 @@
 # =============================================================================
-# db_source_sqlite — the two SQLite scan kinds: a table read, and a query read.
+# db_source_sqlite — the two SQLite scan kinds (a table read, and a query read)
+# and the table sink (a table written).
 # =============================================================================
 #
 # Public surface:
@@ -21,6 +22,10 @@
 #     — the erased resolvers an engine registers
 #   SQLITE_BUSY_TIMEOUT_MS, SQLITE_SCAN_BATCH_ROWS
 #     — the product busy timeout and the rows of a batch
+#   SqliteTableSink
+#     — a table of a SQLite file as a `scan_source.sink.Sink`: `init_sink` begins
+#       db_sqlite's `SqliteTableWriter`, `accept_batch` appends, `finish` commits;
+#       dropped before `finish` it rolls back (sqlite_table_sink.mojo)
 #
 # A binding's params are typed: `path`, then `table`, or `query` and its
 # `arg.<i>` values; there is no connection string. The shared pieces (codes,
@@ -49,3 +54,4 @@ from db_source_sqlite.sqlite_scan_kind import (
     sqlite_query_resolver,
     sqlite_table_resolver,
 )
+from db_source_sqlite.sqlite_table_sink import SqliteTableSink

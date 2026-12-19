@@ -99,7 +99,7 @@ def test_golden_decodes_and_reencodes() raises:
     assert_equal(n.runtimes[1].runtime, "komira/python", "needs.runtimes[1].runtime")
     assert_equal(n.runtimes[1].runtime_abi, "cp312", "needs.runtimes[1].runtime_abi")
     ref w = h.write_target.value()
-    assert_equal(w.path, "out/orders/", "write_target.path")
+    assert_equal(w.path.value(), "out/orders/", "write_target.path")
     assert_equal(w.format.number(), 1, "write_target.format (WFMT_PARQUET)")
     assert_equal(w.codec.number(), 3, "write_target.codec (WCOMP_ZSTD)")
     ref a = h.advice.value()
