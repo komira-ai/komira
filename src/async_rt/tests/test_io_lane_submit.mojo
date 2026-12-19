@@ -69,14 +69,14 @@ struct _Gate(Movable):
     """What the test and its jobs share: a gate the jobs wait on, a count of
     jobs that entered `run`, and a count that finished."""
 
-    var open: Atomic[DType.int32]
-    var entered: Atomic[DType.int64]
-    var finished: Atomic[DType.int64]
+    var open: Atomic[Int32]
+    var entered: Atomic[Int64]
+    var finished: Atomic[Int64]
 
     def __init__(out self, open: Bool):
-        self.open = Atomic[DType.int32](Int32(1) if open else Int32(0))
-        self.entered = Atomic[DType.int64](Int64(0))
-        self.finished = Atomic[DType.int64](Int64(0))
+        self.open = Atomic[Int32](Int32(1) if open else Int32(0))
+        self.entered = Atomic[Int64](Int64(0))
+        self.finished = Atomic[Int64](Int64(0))
 
 
 def _wait_for_entered(gate: ArcPointer[_Gate], want: Int64):

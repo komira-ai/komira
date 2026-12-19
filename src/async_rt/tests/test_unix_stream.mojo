@@ -13,6 +13,7 @@
 #   * a frame carries bytes and a descriptor, and the received descriptor
 #     reaches the same socket the sender passed;
 #   * a frame sent with no descriptor gets none;
+#   * each end of a pair is taken once;
 #   * a stream made from a descriptor is non-blocking;
 #   * a receive waits for a peer that sends from another thread, and an
 #     accept waits for a peer that connects from another thread (the peer
@@ -20,7 +21,9 @@
 #   * a listener accepts a connection on a socket path;
 #   * the refusals are libc's, unchanged: binding a path that exists, a
 #     connection to a missing path, a receive into an empty buffer, and a
-#     send to a peer that closed its end.
+#     send to a peer that closed its end;
+#   * a stream or listener made from a descriptor that is not open is
+#     refused, naming the descriptor.
 #
 # The other thread is an I/O lane job (`submit_blocking`), so the test needs
 # no thread code of its own. The cases that bind a path work in the test's
@@ -36,6 +39,7 @@
 # =============================================================================
 
 from std.atomic import Atomic
+from std.builtin.swap import swap
 from std.ffi import ErrNo
 from std.memory import ArcPointer
 from std.os import chdir, remove
@@ -143,10 +147,10 @@ def _bind_is_refused_here(test_name: String) raises -> Bool:
 struct _Gate(Movable):
     """A flag the test raises to let a job go on."""
 
-    var open: Atomic[DType.int32]
+    var open: Atomic[Int32]
 
     def __init__(out self):
-        self.open = Atomic[DType.int32](Int32(0))
+        self.open = Atomic[Int32](Int32(0))
 
 
 struct _SendLater(IoWork):
@@ -195,14 +199,16 @@ def test_a_frame_carries_bytes_and_a_descriptor() raises:
     var rt = _blocking()
     ref reactor = rt.reactor()
     var pair = UnixStream.pair()
+    var a = pair.take_first()
+    var b = pair.take_second()
     var passed = unix_socketpair()
 
     var data = _bytes("fd")
     assert_equal(
-        pair.first.send(reactor, Span(data), passed.first.raw()), 2
+        a.send(reactor, Span(data), passed.first.raw()), 2
     )
     var buf = List[UInt8](length=8, fill=0)
-    var frame = pair.second.recv(reactor, Span(buf))
+    var frame = b.recv(reactor, Span(buf))
     assert_equal(frame.byte_count, 2)
     assert_equal(_text(buf, 2), "fd")
     assert_true(frame.descriptor.__bool__())
@@ -216,7 +222,8 @@ def test_a_frame_carries_bytes_and_a_descriptor() raises:
     assert_equal(_text(out, 2), "hi")
     _ = received^
     _ = passed^
-    _ = pair^
+    _ = a^
+    _ = b^
 
 
 def test_a_frame_without_a_descriptor_gets_none() raises:
@@ -224,14 +231,17 @@ def test_a_frame_without_a_descriptor_gets_none() raises:
     var rt = _blocking()
     ref reactor = rt.reactor()
     var pair = UnixStream.pair()
+    var a = pair.take_first()
+    var b = pair.take_second()
     var data = _bytes("plain")
-    assert_equal(pair.first.send(reactor, Span(data)), 5)
+    assert_equal(a.send(reactor, Span(data)), 5)
     var buf = List[UInt8](length=16, fill=0)
-    var frame = pair.second.recv(reactor, Span(buf))
+    var frame = b.recv(reactor, Span(buf))
     assert_equal(frame.byte_count, 5)
     assert_equal(_text(buf, 5), "plain")
     assert_false(frame.descriptor.__bool__())
-    _ = pair^
+    _ = a^
+    _ = b^
 
 
 def test_a_stream_made_from_a_descriptor_is_non_blocking() raises:
@@ -239,7 +249,9 @@ def test_a_stream_made_from_a_descriptor_is_non_blocking() raises:
     to non-blocking, so a raw receive on an empty socket answers EAGAIN at
     once instead of waiting. A new stream has no reactor registration."""
     var sockets = unix_socketpair()
-    var stream = UnixStream(sockets.first^)
+    var mine = OwnedFd(Int32(-1))
+    swap(mine, sockets.first)
+    var stream = UnixStream(mine^)
     assert_false(stream.is_registered())
     var buf = List[UInt8](length=4, fill=0)
     var failure = String()
@@ -252,7 +264,7 @@ def test_a_stream_made_from_a_descriptor_is_non_blocking() raises:
         "recv_frame: recvmsg(2) failed: " + errno_text(_errno(ErrNo.EAGAIN)),
     )
     _ = stream^
-    _ = sockets.second^
+    _ = sockets^
 
 
 def test_recv_waits_for_a_peer_on_another_thread() raises:
@@ -262,18 +274,43 @@ def test_recv_waits_for_a_peer_on_another_thread() raises:
     var rt = _blocking()
     ref reactor = rt.reactor()
     var pair = UnixStream.pair()
+    var a = pair.take_first()
+    var b = pair.take_second()
     var gate = ArcPointer[_Gate](_Gate())
 
-    var sub = submit_blocking(lane.dispatcher(), _SendLater(gate, pair.second^))
+    var sub = submit_blocking(lane.dispatcher(), _SendLater(gate, b^))
     var ticket = sub.take_ticket()
     gate[].open.store(Int32(1))
     var buf = List[UInt8](length=8, fill=0)
-    var frame = pair.first.recv(reactor, Span(buf))
+    var frame = a.recv(reactor, Span(buf))
     assert_equal(frame.byte_count, 4)
     assert_equal(_text(buf, 4), "late")
     _ = ticket^.wait()
-    _ = pair.first^
+    _ = a^
     lane.shutdown()
+
+
+def test_each_end_of_a_pair_is_taken_once() raises:
+    """Taking an end of a pair a second time is refused, naming the end."""
+    var pair = UnixStream.pair()
+    var a = pair.take_first()
+    var b = pair.take_second()
+    var first_again = String()
+    try:
+        _ = pair.take_first()
+    except e:
+        first_again = String(e)
+    assert_equal(first_again, "UnixStreamPair.take_first: the first end was taken")
+    var second_again = String()
+    try:
+        _ = pair.take_second()
+    except e:
+        second_again = String(e)
+    assert_equal(
+        second_again, "UnixStreamPair.take_second: the second end was taken"
+    )
+    _ = a^
+    _ = b^
 
 
 # -----------------------------------------------------------------------------
@@ -386,15 +423,18 @@ def test_recv_into_an_empty_buffer_is_refused() raises:
     var rt = _blocking()
     ref reactor = rt.reactor()
     var pair = UnixStream.pair()
+    var a = pair.take_first()
+    var b = pair.take_second()
     var empty = List[UInt8]()
     var failure = String()
     try:
-        _ = pair.first.recv(reactor, Span(empty))
+        _ = a.recv(reactor, Span(empty))
     except e:
         failure = String(e)
     assert_equal(failure, "recv_frame: the buffer is empty")
-    assert_false(pair.first.is_registered())
-    _ = pair^
+    assert_false(a.is_registered())
+    _ = a^
+    _ = b^
 
 
 def test_send_to_a_closed_peer_is_refused() raises:
@@ -403,19 +443,42 @@ def test_send_to_a_closed_peer_is_refused() raises:
     var rt = _blocking()
     ref reactor = rt.reactor()
     var pair = UnixStream.pair()
-    var gone = pair.second^
+    var a = pair.take_first()
+    var b = pair.take_second()
+    var gone = b^
     _ = gone^
     var data = _bytes("x")
     var failure = String()
     try:
-        _ = pair.first.send(reactor, Span(data))
+        _ = a.send(reactor, Span(data))
     except e:
         failure = String(e)
     assert_equal(
         failure,
         "send_frame: sendmsg(2) failed: " + errno_text(_errno(ErrNo.EPIPE)),
     )
-    _ = pair.first^
+    _ = a^
+
+
+def test_wrapping_a_descriptor_that_is_not_open_is_refused() raises:
+    """A stream or a listener made from a descriptor that is not open cannot
+    be switched to non-blocking, and says so naming the descriptor."""
+    var stream_failure = String()
+    try:
+        _ = UnixStream(OwnedFd(Int32(-1)))
+    except e:
+        stream_failure = String(e)
+    assert_equal(
+        stream_failure, "set_nonblocking: fcntl(2) failed on descriptor -1"
+    )
+    var listener_failure = String()
+    try:
+        _ = UnixListener(OwnedFd(Int32(-1)))
+    except e:
+        listener_failure = String(e)
+    assert_equal(
+        listener_failure, "set_nonblocking: fcntl(2) failed on descriptor -1"
+    )
 
 
 def main() raises:

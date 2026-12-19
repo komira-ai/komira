@@ -19,6 +19,8 @@
 #     name, and a dropped sleeper's place is free again;
 #   * fewer than one sleeper is refused when the wheel is made;
 #   * `fire_due` with nothing scheduled fires nothing;
+#   * a park is never shorter than one microsecond (a shorter one is
+#     "forever" on macOS) nor longer than a second;
 #   * on the machine's monotonic clock a sleep returns by itself: the parked
 #     sleeper moves the wheel when its own wait runs out (the case asserts
 #     only that it returns, never how long it took).
@@ -33,7 +35,7 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_MOCK
 from async_rt.runtime.io_lane import IO_SUBMIT_OK, IoWork, submit_blocking
 from async_rt.runtime.runtime import PLACEMENT_FIXED, PerCoreAsyncRuntime
-from async_rt.timer.wheel_sleeper import SleepWheel, WheelSleeper
+from async_rt.timer.wheel_sleeper import SleepWheel, WheelSleeper, _park_ns
 
 
 comptime _MS: UInt64 = 1_000_000
@@ -200,6 +202,21 @@ def test_sleep_on_the_machine_clock_returns_by_itself() raises:
     _ = sub.take_ticket().wait()
     assert_equal(wheel.pending(), 0)
     rt.shutdown()
+
+
+def test_a_park_is_never_shorter_than_a_microsecond_nor_longer_than_a_second() raises:
+    """The park of a sleeper close to its deadline is 1000 ns, never less:
+    macOS waits in whole microseconds and takes 0 for "forever", so a shorter
+    timeout would park a sleeper for good. A far deadline parks one second at
+    most, and anything between parks the time left."""
+    assert_equal(_park_ns(Int64(1)), Int64(1_000))
+    assert_equal(_park_ns(Int64(999)), Int64(1_000))
+    assert_equal(_park_ns(Int64(0)), Int64(1_000))
+    assert_equal(_park_ns(Int64(-5)), Int64(1_000))
+    assert_equal(_park_ns(Int64(1_000)), Int64(1_000))
+    assert_equal(_park_ns(Int64(250_000)), Int64(250_000))
+    assert_equal(_park_ns(Int64(1_000_000_000)), Int64(1_000_000_000))
+    assert_equal(_park_ns(Int64.MAX), Int64(1_000_000_000))
 
 
 def main() raises:
