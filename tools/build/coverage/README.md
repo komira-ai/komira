@@ -27,7 +27,7 @@ runs included ([The coverage workflow](#the-coverage-workflow), step 4).
 | `:census_render`, `:census_files`, `census.bzl` (and `census.sh`, run by hand) | the census: `census.sh` measures every library by hand (it is not a target), the Zig tool `census_render` renders the census doc, the Zig tool that assembles every package's `coverage_census.tsv` and `coverage_held` for it (refusing a package the census measured at the target that does not hold it) and splits a census back into the packages, adding the holds, and the rule of the root's `:coverage_census`, which builds the doc ([The census](#the-census)) |
 | `policy.bzl` | the gate's mode and target, and the ledger of libraries that cannot have a gate of their own |
 | `no_gate.bxl` | the check that holds that ledger equal to the libraries the gate depends on |
-| `:no_gate_check` (`no_gate_check.zig`) | the same verdict as `no_gate.bxl`, read from a buildrules query of the graph; the pull request's check runs both and compares them ([side_by_side/README.md](../side_by_side/README.md)) |
+| `:no_gate_check` (`no_gate_check.zig`) | the same verdict as `no_gate.bxl`, read from a buildrules query of the graph; the pull request's check runs both and compares them (`tools/build/side_by_side/README.md`) |
 | `:branch_gate_rows` (`BUCK`, `defs.bzl`) | the check that every row of `COVERAGE_BRANCH_GATE` (`policy.bzl`) names a Mojo library and is spelled exactly as that library's label (`komira//src/<p>:<p>`, the string `mojo_library` looks itself up by): a row naming none, or spelled another way, is read by nothing, so it fails this target's build |
 | `mutate/` | the mutation tool: `:mutate` (the library, its tests welded), `:mutate_bin`, `:mut_dir` (what every library's `[mutation]` runs from) ([Mutation score](#mutation-score)) |
 
@@ -834,7 +834,7 @@ one's conda package waits for its gate (test 46).
 `no_gate_check` gives the same verdict from a buildrules query of the graph
 (`buck.type`, `buck.deps` and `coverage_gate` of every target of the cell) and
 the ledger written as `no_gate_ledger.tsv`. The pull request's check runs it
-beside `no_gate.bxl` ([side_by_side/README.md](../side_by_side/README.md)).
+beside `no_gate.bxl` (`tools/build/side_by_side/README.md`).
 
 A check that builds only the libraries a change affects sees no coverage
 failure unless it also builds their conda packages (`<name>_conda`, an
