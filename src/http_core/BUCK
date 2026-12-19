@@ -191,6 +191,20 @@ mojo_library(
             "tests/fixtures/tls/leaf_key.pem",
         ],
     },
+    # The README's ServerTls examples run with the test certificates they read
+    # (tools/build/mojo/README.md, "README examples").
+    readme_data = [
+        "tests/fixtures/tls/client_cert.pem",
+        "tests/fixtures/tls/client_key.pem",
+        "tests/fixtures/tls/leaf_cert.pem",
+        "tests/fixtures/tls/leaf_key.pem",
+        "tests/fixtures/tls/other_ca.pem",
+        "tests/fixtures/tls/other_client_cert.pem",
+        "tests/fixtures/tls/other_client_key.pem",
+        "tests/fixtures/tls/other_leaf_cert.pem",
+        "tests/fixtures/tls/other_leaf_key.pem",
+        "tests/fixtures/tls/root_ca.pem",
+    ],
     visibility = ["PUBLIC"],
 )
 
