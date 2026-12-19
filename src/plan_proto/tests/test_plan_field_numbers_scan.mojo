@@ -48,7 +48,7 @@
 # value, not as a pin. `check_all_hit` fails on a ledger row no test wrote.
 # =============================================================================
 
-from std.testing import assert_equal, assert_true
+from std.testing import assert_equal, assert_false, assert_true
 
 from proto_codec import decode_proto, encode_proto
 from plan_proto.bound_source import WireBoundSource, WireFileSource, WireSourceAccess
@@ -476,6 +476,7 @@ def test_scalar(mut L: _Ledger) raises:
     _u(L, b, "WireScalar.time_unit", 2)
     _i(L, b, "WireScalar.dec256_high_lo", 180)
     _i(L, b, "WireScalar.dec256_high_hi", 190)
+    _s(L, b, "WireScalar.ts_tz", "UTC")
     var neg = List[UInt8]()
     _raw_u(neg, 1, UInt64(Int64(-7)))
     assert_equal(len(neg), 1 + 10, "a negative int64 is a 10-byte varint")
@@ -499,6 +500,20 @@ def test_scalar(mut L: _Ledger) raises:
     assert_equal(m.time_unit.number(), 2, "WireScalar: m.time_unit.number()")
     assert_equal(m.dec256_high_lo, Int64(180), "WireScalar: m.dec256_high_lo")
     assert_equal(m.dec256_high_hi, Int64(190), "WireScalar: m.dec256_high_hi")
+    assert_true(Bool(m.ts_tz), "WireScalar: m.ts_tz is present")
+    assert_equal(m.ts_tz.value(), "UTC", "WireScalar: m.ts_tz")
+    _same(encode_proto(m), b, "WireScalar")
+
+
+def test_scalar_without_zone_tag() raises:
+    # A scalar written before ts_tz existed has no field 21: it decodes with the
+    # tag absent and encodes back to the same bytes.
+    var b = List[UInt8]()
+    _raw_u(b, 1, 5)
+    _raw_u(b, 12, 1234567)
+    var m = decode_proto[WireScalar](b.copy())
+    assert_false(Bool(m.ts_tz), "WireScalar: an absent ts_tz decodes to None")
+    assert_equal(m.ts_micros, Int64(1234567), "WireScalar: m.ts_micros")
     _same(encode_proto(m), b, "WireScalar")
 
 
@@ -833,6 +848,7 @@ def main() raises:
     test_field(L)
     test_schema(L)
     test_scalar(L)
+    test_scalar_without_zone_tag()
     test_param(L)
     test_pushdown_gate(L)
     test_scan_binding(L)
@@ -892,6 +908,7 @@ WireScalar.iv_nanos 16
 WireScalar.time_unit 17
 WireScalar.dec256_high_lo 18
 WireScalar.dec256_high_hi 19
+WireScalar.ts_tz 21
 WireParam.key 1
 WireParam.tag 2
 WireParam.s 3

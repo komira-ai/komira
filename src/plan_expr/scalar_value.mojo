@@ -11,7 +11,8 @@
 # Out-of-band kinds beyond the DType-keyed ones include:
 #   - DECIMAL128 (precision/scale carried in field metadata; high+low Int64)
 #   - DATE32     (days since unix epoch)
-#   - TIMESTAMP  (micros since unix epoch — Arrow Timestamp[us] canonical)
+#   - TIMESTAMP  (micros since unix epoch — Arrow Timestamp[us] canonical;
+#                 `ts_tz` is its zone tag, "" when naive)
 #
 # Discriminator strategy: the existing DType-tag is preserved for the
 # scalar kinds Mojo's DType can represent (int32/64, float32/64, bool,
@@ -85,6 +86,10 @@ struct ScalarValue(Movable, Copyable, Writable):
     # TIMESTAMP storage (microseconds since unix epoch; Arrow
     # Timestamp[us] canonical resolution).
     var ts_micros: Int64
+    # The zone tag of a TIMESTAMP (Arrow's `Field._tz`): "" for a naive
+    # timestamp. `ts_micros` holds UTC ticks either way, so every reader of
+    # the ticks reads the same instant; the tag is the literal's type.
+    var ts_tz: String
     # The preserved logical
     # type of a typed NULL. `null(dtype)` stores `dtype` HERE and sets the
     # discriminant `dtype` field to `DTYPE_NONE`, so `is_null()` is True
@@ -128,6 +133,7 @@ struct ScalarValue(Movable, Copyable, Writable):
         self.dec128_scale = 0
         self.date32_val = Int32(0)
         self.ts_micros = 0
+        self.ts_tz = String("")
         self.null_dtype = DTYPE_NONE
         self.iv_months = Int32(0)
         self.iv_days = Int32(0)
@@ -151,6 +157,7 @@ struct ScalarValue(Movable, Copyable, Writable):
         self.dec128_scale = 0
         self.date32_val = Int32(0)
         self.ts_micros = 0
+        self.ts_tz = String("")
         self.null_dtype = DTYPE_NONE
         self.iv_months = Int32(0)
         self.iv_days = Int32(0)
@@ -169,6 +176,7 @@ struct ScalarValue(Movable, Copyable, Writable):
         sv.dec128_scale = self.dec128_scale
         sv.date32_val = self.date32_val
         sv.ts_micros = self.ts_micros
+        sv.ts_tz = self.ts_tz.copy()
         sv.null_dtype = self.null_dtype
         sv.iv_months = self.iv_months
         sv.iv_days = self.iv_days
@@ -320,6 +328,16 @@ struct ScalarValue(Movable, Copyable, Writable):
         var sv = ScalarValue()
         sv._kind = SCALAR_KIND_TIMESTAMP
         sv.ts_micros = micros
+        return sv^
+
+    @staticmethod
+    def timestamp_micros_tz(micros: Int64, tz: String) -> ScalarValue:
+        """A zoned Timestamp ScalarValue: the instant `micros` (UTC
+        microseconds since the unix epoch) tagged with the zone `tz`, as an
+        Arrow `timestamp[us, tz]`. An empty `tz` gives the naive literal of
+        `timestamp_micros`."""
+        var sv = ScalarValue.timestamp_micros(micros)
+        sv.ts_tz = tz
         return sv^
 
     # --- Extended-kind factory methods ---
@@ -605,7 +623,9 @@ struct ScalarValue(Movable, Copyable, Writable):
         if self._kind == SCALAR_KIND_DATE32:
             return self.date32_val == other.date32_val
         if self._kind == SCALAR_KIND_TIMESTAMP:
-            return self.ts_micros == other.ts_micros
+            # The zone tag is part of the type: a naive and a zoned literal
+            # with the same ticks are different values.
+            return self.ts_micros == other.ts_micros and self.ts_tz == other.ts_tz
         if self._kind == SCALAR_KIND_STRING:
             # Strings compare by text — `'' == ''` is
             # True, and a string never equals a NULL (kinds already differ,
@@ -668,7 +688,15 @@ struct ScalarValue(Movable, Copyable, Writable):
         elif self.is_date32():
             writer.write("ScalarValue(date32, ", Int(self.date32_val), ")")
         elif self.is_timestamp():
-            writer.write("ScalarValue(timestamp[us], ", Int(self.ts_micros), ")")
+            # ⛔ PLAN IDENTITY: a zoned literal renders its zone, so it never
+            # shares a compiled plan with the naive one; the naive render is
+            # unchanged.
+            if self.ts_tz.byte_length() > 0:
+                writer.write("ScalarValue(timestamp[us, tz=")
+                write_quoted(writer, self.ts_tz)
+                writer.write("], ", Int(self.ts_micros), ")")
+            else:
+                writer.write("ScalarValue(timestamp[us], ", Int(self.ts_micros), ")")
         elif self.is_interval():
             writer.write("ScalarValue(interval, months=", Int(self.iv_months), ", days=", Int(self.iv_days), ", nanos=", Int(self.iv_nanos), ")")
         elif self.is_time():

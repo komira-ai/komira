@@ -1,6 +1,8 @@
 # Time zone conversion
 
-Status: proposed. Nothing in this document is built. Slices (b1) and (b2) need no rule data, so they can land
+Status: proposed. Slice (b1) is built: a zoned timestamp value and `EXPR_ZONE_CONVERT` flow through both plan
+codecs, typing and the kernels, with `"UTC"` the one zone served and every other zone refused by name
+(`ZONE_CONVERT_NOT_SERVED`). Nothing else in this document is built. Slice (b2) needs no rule data, so it can land
 before or beside slice (a).
 
 This design covers converting a timestamp between IANA time zones: SQL `ts AT TIME ZONE zone` and
@@ -526,7 +528,7 @@ Each slice is one pull request that a session can take cold. (a) does not depend
    `canonical_name`, `release`, the non-allocating resolve) over the rule's output, its README examples and tests
    (section 5 (a)); the `third_party/tzdata` visibility change; and the wheel licence notice. Library code only: no
    plan, SQL or Python change.
-2. **(b1) The zone-aware value through the plan.** `ScalarValue.ts_tz`, `WireScalar.ts_tz` and the physical plan
+2. **(b1) The zone-aware value through the plan.** Built. `ScalarValue.ts_tz`, `WireScalar.ts_tz` and the physical plan
    version 3; `EXPR_ZONE_CONVERT`, `WireZoneConvert` and the two policy enums; the typing arm; the three kernels for
    `"UTC"` (every other zone refused by name); every reader of `ts_micros` in section 2; the join key rule. Needs no
    rule data and changes no SQL or Python surface. **This slice unblocks `to_timestamp`** (komira-ai/komira#2344).

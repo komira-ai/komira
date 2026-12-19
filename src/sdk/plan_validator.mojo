@@ -48,6 +48,7 @@ from plan_expr.expr import (
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
     EXPR_UDF_CALL,
+    EXPR_ZONE_CONVERT,
     BIN_EQ, BIN_NE, BIN_LT, BIN_LE, BIN_GT, BIN_GE, BIN_AND, BIN_OR,
     UN_NOT, UN_IS_NULL, UN_IS_NOT_NULL,
 )
@@ -912,6 +913,10 @@ def _validate_expr_columns(
     elif expr.tag == EXPR_DATE_ADD:
         # months / days are plan constants; only the child carries references.
         _validate_expr_columns(expr.date_add_child_ref(), schema, context, report)
+    elif expr.tag == EXPR_ZONE_CONVERT:
+        _validate_expr_columns(
+            expr.zone_convert_child_ref(), schema, context, report
+        )
 
     elif expr.tag == EXPR_MATH_FN:
         _validate_expr_columns(expr.math_fn_child_ref(), schema, context, report)

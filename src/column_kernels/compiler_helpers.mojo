@@ -3120,7 +3120,9 @@ def broadcast_scalar(
         # timestamp member, `ts_micros`, and its factory is
         # `timestamp_micros`. There is no unit to choose and choosing one from
         # `time_unit` (which discriminates the TIME family, not this one)
-        # would be reading a member this kind does not set.
+        # would be reading a member this kind does not set. A zoned literal
+        # (`ts_tz`) holds UTC ticks, so the ticks are the same; the time zone
+        # is carried by the declared Field, never by a Column.
         var arr_t = PrimitiveArray[DType.int64].allocate(num_rows)
         var t_view = arr_t.view_mut()
         var t_ptr = t_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()

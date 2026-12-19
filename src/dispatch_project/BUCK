@@ -39,6 +39,8 @@ mojo_library(
         "tests/test_project_dense_f64_admission.mojo",
         # the refusal census
         "tests/test_format_project_decline_census.mojo",
+        # a zone conversion keeps the ticks and the declared zone, and a zoned literal reads as the same ticks
+        "tests/test_zone_convert_project.mojo",
     ],
     visibility = ["PUBLIC"],
 )

@@ -53,7 +53,9 @@
 # A family keyed on an `ArrowType` alone STRUCTURALLY cannot express the rule
 # for these types:
 #   * `timestamp[us]` and `timestamp[us, tz=UTC]` are BOTH
-#     `ArrowType.TIMESTAMP_US`; the timezone lives in `Field._tz`.
+#     `ArrowType.TIMESTAMP_US`; the timezone lives in `Field._tz`. Naive and
+#     zoned are separate classes; two zoned keys join as instants whatever
+#     their zone names.
 #   * every DECIMAL128 shares one tag whatever its `(precision, scale)`.
 # A family row keyed on the bare tag would admit a pair this repo must refuse
 # and then match it on the raw physical slot — a tz-naive ⋈ UTC join on the
@@ -415,8 +417,17 @@ def join_key_admitted(kt: JoinKeyType) -> Bool:
 def join_key_params_equal(a: JoinKeyType, b: JoinKeyType) -> Bool:
     """True iff `a` and `b` agree on every type parameter that lives OFF the
     Arrow tag. Compared UNCONDITIONALLY, so a parameterised type admitted to
-    the table tomorrow is parameter-matched with no second edit."""
-    return a.tz == b.tz and a.precision == b.precision and a.scale == b.scale
+    the table tomorrow is parameter-matched with no second edit.
+
+    The one rule that is not plain equality is the timestamp zone. A zoned
+    timestamp's physical slot is UTC ticks whatever the zone's name, so two
+    NON-EMPTY zones compare as instants and are equal; a naive timestamp and a
+    zoned one stay unequal. Precision and scale are always compared."""
+    if a.precision != b.precision or a.scale != b.scale:
+        return False
+    if arrow_type_carries_timezone(a.arrow_type):
+        return (a.tz.byte_length() == 0) == (b.tz.byte_length() == 0)
+    return a.tz == b.tz
 
 
 def join_key_pair_compatible(a: JoinKeyType, b: JoinKeyType) -> Bool:

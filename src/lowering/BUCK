@@ -172,6 +172,11 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #                        set columns, a grouped frame, a call inside an
 #                        expression, a filter or an aggregation), each beside a
 #                        plan that lowers.
+# test_lower_zone_convert
+#                        a zone conversion over "UTC" lowers, and one naming
+#                        any other zone, as its zone or its result zone, in a
+#                        projection, a filter or an aggregate argument is refused
+#                        with ZONE_CONVERT_NOT_SERVED.
 #
 # NO IMPURE PACKAGE IN THE CLOSURE. A lowering step must not reach a package
 # that opens files, talks to an object store, runs a worker pool, measures the
@@ -226,6 +231,7 @@ mojo_library(
         "tests/test_lower_window_refusals.mojo",
         "tests/test_lower_udf_nodes.mojo",
         "tests/test_lower_udf_refusals.mojo",
+        "tests/test_lower_zone_convert.mojo",
         "tests/test_sink_capability.mojo",
     ],
     visibility = ["PUBLIC"],
