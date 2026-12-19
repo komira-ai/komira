@@ -150,10 +150,9 @@ def connect_to_listener(port: UInt16, timeout_ms: Int) raises -> Socket:
             # Linux answers EISCONN only once the connect has succeeded.
             # Darwin (xnu) also answers it once the connect has failed, with
             # the failure pending in SO_ERROR: connected only when none is.
-            var pending = Int(get_so_error(s.fd))
-            if pending == 0:
-                return s^
-            errno = pending
+            errno = Int(get_so_error(s.fd))
+        if r.is_error() and errno == 0:
+            return s^
         if errno == _econnrefused():
             raise Error("connection to 127.0.0.1:" + String(Int(port)) + " refused, though the peer reported it listens there")
         if r.is_error() and errno != _ealready():
