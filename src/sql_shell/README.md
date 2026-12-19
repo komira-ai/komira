@@ -220,6 +220,34 @@ assert_equal(status, EXIT_OK)
 assert_equal(String(from_utf8_lossy=Span(streams.out)), "Count\n2\nkm\n13\n")
 ```
 
+## The corpus runner
+
+`//src/sql_shell:corpus_runner` runs the SQL conformance corpus
+([src/tests/conformance/komira_sql_conformance](../tests/conformance/komira_sql_conformance/README.md))
+through this package alone, as `komira-sql` runs a statement. It is test-only: a second library of
+this package with no conda package and no README of its own, whose welded tests are the run. Its
+modules are in `corpus_runner/`:
+
+| module | does |
+|---|---|
+| `corpus` | `read_corpus(name, cases_dir, tables_dir)`: a corpus's cases (`<case>.sql` beside its committed `<case>.tsv`) in byte order and its tables (`<table>.parquet`); `parse_case`, a case's row order line and its query (every other line but comments, trimmed and joined with a space); `parse_list`, a list's `<corpus>/<case>` TAB text lines. Anything misplaced or malformed is refused, every problem of one directory or list at once |
+| `run` | `run_corpus(corpus, lists, report, workers)`: a new `SqlShell` per corpus with its tables registered, each case bound, encoded and run through libkomira's plan door, its answer written as the corpus writes DuckDB's (`komira_corpus_answer`, the TypeScript runner's spelling, the rows sorted for `-- order: rows`) and compared with the committed one byte for byte, header included |
+| `judge` | `judge(report, key, outcome, lists)`: a case is held to exactly one of DuckDB's answer, its line in the corpus's `refusals.tsv`, its line in `differences.tsv`, or, for a case `tests/corpus_gaps.tsv` names, the shell's refusal in that list; anything else is a problem with the lines to add to or remove from the lists. `stray_lines` and `lines_of_no_case` hold the lists to the corpus; `assert_held` fails with every problem, then every change |
+
+Every `ShellRefusal` is a refusal, held by its whole message (libkomira names no step number for
+some of its own refusals, so the `step` field cannot tell them apart); an answer the corpus spelling
+cannot write is a run that failed, never a line for a list. The lists are read as
+committed and never written: after a change to the shell or the engine, apply the changes the
+failure ends with and review the diff.
+
+| test of `:corpus_runner` | what it proves |
+|---|---|
+| `test_corpus_judge` | every outcome (answered as DuckDB, refused, differing, failed) against every state of the lists (unlisted, listed as such, listed otherwise, listed in the other list, listed as a gap), with its problem and its changes; lines naming no case or no corpus; the failure's exact text |
+| `test_corpus_read` | a case's order line and query, a corpus in name order with its tables, a list's lines; a case with no order line or no query, every misplaced file of a corpus and every malformed list line refused, together, by name |
+| `test_corpus_run` | a corpus written in the test's scratch directory, its table written by the shell's own `COPY`: cases answered as committed (in query order and sorted), a listed refusal and a listed difference held; the same unlisted, each a problem with its exact line to add; a table that cannot be registered stops its corpus; an answer that cannot be written is a failed run, and one that can is answered or differs |
+| `test_corpus_shell` | every case of the corpus through the shell, held to its committed answer, `refusals.tsv`, `differences.tsv` and `tests/corpus_gaps.tsv`; no list line names a case or corpus that is not there; every corpus the corpus package builds tables for ran, every case was held once and every gap met |
+| `test_wrong_answer` | a scratch copy of two cases of the corpus `cross_float64`, held as committed; with one committed cell changed, the run fails with exactly one problem, naming that case, its differing line and the one line `differences.tsv` would need; with that line listed, the run is held |
+
 ## Tests
 
 | test | what it proves |
