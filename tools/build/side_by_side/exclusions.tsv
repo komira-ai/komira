@@ -1,0 +1,5 @@
+# The differences between a BXL script and its buildrules-query twin that the side-by-side check
+# accepts (README.md, "Exclusions"): `rule<TAB><buck.type><TAB><reason>`, one rule per line in
+# sorted order. The check runs a target of each such rule as a case of its own, which must differ:
+# a rule whose case agrees again is a stale line, and fails the check until it is deleted.
+rule	_adopted	mojo_adopted_library (tools/build/mojo/adopt.bzl) declares RERUN_ATTRS and passes rerun_env to its README gate, but returns no RerunInfo: check.bxl refuses its targets ("its rule does not call rerun_env") although their test action does run again; rerun_check reads the attribute and accepts them.
