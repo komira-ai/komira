@@ -14,6 +14,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #
 #   source  `source_arrow_ipc`       the columns of an Arrow IPC file the plan
 #                                    names, served as a batch source
+#   source  `source_avro`            the columns a spec names of one Avro file,
+#                                    its column types checked first, served as
+#                                    a resident batch
 #   source  `source_batch`
 #   source  SOURCE_CONCAT            the outputs of the producers a spec names,
 #                                    concatenated into one batch; built in
@@ -163,6 +166,16 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #                                 Arrow IPC stream and no path refused naming
 #                                 the file; through run_plan with a filter and a
 #                                 projection, on one worker and on three.
+# test_source_avro                the Avro source built from a spec: the spec's
+#                                 columns in its order, a NULL union branch, an
+#                                 unread column dropped, a spec of no column, a
+#                                 file of no block; every column type outside
+#                                 the envelope refused by name; a missing or
+#                                 mistyped column, a missing file, a file that
+#                                 is not an OCF, a block that does not decode
+#                                 and no path refused naming the file; through
+#                                 run_plan with a filter and a projection, on
+#                                 one worker and on three.
 # test_real_plan                  hand-built plans end to end: scan, filter,
 #                                 project and limit; a segment reading another's
 #                                 output; what the builder refuses.
@@ -466,6 +479,7 @@ mojo_library(
         "tests/test_sort_plan.mojo",
         "tests/test_sort_plan_concurrent.mojo",
         "tests/test_source_arrow_ipc.mojo",
+        "tests/test_source_avro.mojo",
         "tests/test_source_csv.mojo",
         "tests/test_source_iceberg.mojo",
         "tests/test_source_jsonl.mojo",

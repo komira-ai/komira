@@ -578,7 +578,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN, `SOURCE_AVRO`.
 
-Engine today: refused at lower, with `LOWERING_UNCUTTABLE_NODE: Scan (a avro source) is not cut`.
+Engine today: cut (`SOURCE_AVRO`, one local file).
 
 pandas-shaped (`km`):
 

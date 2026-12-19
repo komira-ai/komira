@@ -245,18 +245,14 @@ def test_a_partial_aggregate_is_refused_and_a_single_one_is_cut() raises:
     assert_equal(_message(_count_by(_scan(), List[String](), AGG_MODE_SINGLE), _inputs()), "")
 
 
-def test_an_avro_or_orc_source_is_refused_and_the_others_are_cut() raises:
-    var avro = LogicalPlan.scan_from_source(
-        SourceVariant(AvroSource(String("t.avro"), _schema())), _schema()
-    )
-    _refused_with(_message(avro, _inputs()), LOWERING_UNCUTTABLE_NODE, "a avro source")
+def test_an_orc_source_is_refused_and_the_others_are_cut() raises:
     var orc = LogicalPlan.scan_from_source(
         SourceVariant(OrcSource(String("t.orc"), _schema(), List[Int]())),
         _schema(),
     )
     _refused_with(_message(orc, _inputs()), LOWERING_UNCUTTABLE_NODE, "a orc source")
-    # The same scan of a CSV file, of a JSON Lines file and of an Arrow IPC
-    # file lowers.
+    # The same scan of a CSV file, of a JSON Lines file, of an Arrow IPC file
+    # and of an Avro file lowers.
     var csv = LogicalPlan.scan(String("t.csv"), SOURCE_CSV, _schema())
     assert_equal(_message(csv, _inputs()), "")
     var json = LogicalPlan.scan(String("t.jsonl"), SOURCE_NDJSON, _schema())
@@ -268,6 +264,10 @@ def test_an_avro_or_orc_source_is_refused_and_the_others_are_cut() raises:
         _schema(),
     )
     assert_equal(_message(arrow, _inputs()), "")
+    var avro = LogicalPlan.scan_from_source(
+        SourceVariant(AvroSource(String("t.avro"), _schema())), _schema()
+    )
+    assert_equal(_message(avro, _inputs()), "")
 
 
 def _parquet_scan(var source: ParquetSource) raises -> LogicalPlan:
