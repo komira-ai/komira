@@ -12,6 +12,16 @@ Comparisons, `+ - * /` (true division, as Python's), unary `-`,
 or one taken before `df["x"] = ...` changed its frame, raises
 `UnsupportedOperation`.
 
+The statistics `s.median()`, `s.quantile(q=0.5)`, `s.std(ddof=1)` and
+`s.var(ddof=1)` (newer than 0.1.1623) are the Series methods that run a query
+when called: as in pandas each answers a Python float, NaN when the column
+has no values (and the sample `std` and `var` of one value). Each is one
+aggregate of the plan (`median`, `quantile_cont`, `stddev_samp` or
+`stddev_pop`, `var_samp` or `var_pop`). `quantile` interpolates linearly and
+takes one `q` from 0 to 1; a list of fractions and an `interpolation` other
+than `"linear"` are refused by name, and so are a `ddof` other than 0 or 1
+and `skipna=False`.
+
 `s.round(decimals=0)` rounds an int or float column (int8 to int64, float32,
 float64) to `decimals` places, halves to even as pandas does: `2.5` becomes
 `2.0` and `0.5` becomes `0.0`, while SQL's `round` rounds halves away from

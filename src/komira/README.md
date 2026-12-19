@@ -76,6 +76,14 @@ Names and behaviour follow polars, and komira's Python frames (`komira.pl`):
   rows). A `select` of aggregates
   only gives one row; an aggregate beside a column is broadcast over the
   rows ([Case logic and windows](#case-logic-and-windows)).
+- The statistics `median()`, `std(ddof=1)`, `var(ddof=1)` and
+  `quantile(q, interpolation)` are Float64 aggregates over Int64 and Float64,
+  NULL over no values. `std` and `var` take `ddof` 1 (the sample one, NULL
+  over one value) or 0 (the population one); another is refused
+  (`EXPRESSION_UNSUPPORTED`). `quantile` interpolates linearly, SQL's
+  `quantile_cont`, and takes only `interpolation="linear"`: polars' default,
+  `"nearest"`, is refused (`EXPRESSION_UNSUPPORTED`), and so is a `q` outside
+  0 to 1 (`ARGUMENT_INVALID`).
 - `sort("k", descending=True, nulls_last=True)`: ascending and NULLs first by
   default, as in polars. There is no row order without `sort`, so `head(n)`
   (5 by default) on an unsorted frame keeps some `n` rows.
@@ -128,6 +136,26 @@ assert_equal(top.table().value_i64(0, 0), 3)
 var stats = nw.select(col("w").mean().alias("mean"), col("w").min().alias("low"), col("n").max().alias("high")).collect()
 assert_equal(stats.column_names()[2], "high")
 assert_equal(stats.table().value_i64(2, 0), 3)
+```
+
+The median, the spread and a quantile of a column:
+
+```mojo
+from komira import col, scan_csv
+from std.testing import assert_equal
+
+with open("prices.csv", "w") as f:
+    f.write("price\n10\n20\n20\n30\n50\n")
+var spread = scan_csv("prices.csv").select(
+    col("price").median().alias("median"),
+    col("price").var().alias("var"),
+    col("price").var(ddof=0).alias("var_pop"),
+    col("price").quantile(0.75, interpolation="linear").alias("q3"),
+).collect()
+assert_equal(spread.table().value_f64(0, 0), 20.0)
+assert_equal(spread.table().value_f64(1, 0), 230.0)
+assert_equal(spread.table().value_f64(2, 0), 184.0)
+assert_equal(spread.table().value_f64(3, 0), 30.0)
 ```
 
 ### Ctrl-C and progress
@@ -397,7 +425,10 @@ frames do:
 
 A window does not change the number of rows, and a sorted frame stays sorted
 through it. A window inside an aggregate, a window of a window's result, and
-a window in `group_by(...).agg(...)` are refused (`EXPRESSION_UNSUPPORTED`).
+a window in `group_by(...).agg(...)` are refused (`EXPRESSION_UNSUPPORTED`),
+and so are `median`, `std`, `var` and `quantile` over rows, inside `over` or
+beside a column, which no window function computes: aggregate them in
+`group_by(...).agg(...)` and join the result.
 
 ```mojo
 from komira import col, scan_csv, when
