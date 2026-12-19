@@ -94,9 +94,11 @@ from physical_plan.sink_data import (
 #   22: `SOURCE_ARROW_IPC` and `SourceSpecPod.arrow_ipc_path` /
 #       `arrow_ipc_schema` -- a segment that reads one local Arrow IPC file
 #       at a stated schema.
+#   23: `SOURCE_ORC` and `SourceSpecPod.orc_path` / `orc_schema` -- a segment
+#       that reads one local ORC file at a stated schema.
 #   Retired `MorselOp` tag values (4-13) are not reused.
 
-comptime PHYSICAL_PLAN_IR_VERSION: Int = 22
+comptime PHYSICAL_PLAN_IR_VERSION: Int = 23
 
 
 # =============================================================================
@@ -243,6 +245,7 @@ comptime SOURCE_UDF_STEP: UInt8 = 5    # A STEP user function, run once
 comptime SOURCE_ICEBERG: UInt8 = 6     # Read the planned files of one Iceberg snapshot
 comptime SOURCE_JSONL: UInt8 = 7       # Read one newline-delimited JSON file
 comptime SOURCE_ARROW_IPC: UInt8 = 8   # Read one local Arrow IPC file
+comptime SOURCE_ORC: UInt8 = 9         # Read one local ORC file
 
 # MorselOp tags
 comptime OP_FILTER: UInt8 = 0          # Predicate filter (SV-based)
@@ -581,6 +584,8 @@ struct SourceSpecPod(Movable):
         order the source delivers them, each at the type it is read as).
       * SOURCE_ARROW_IPC: `arrow_ipc_path` + `arrow_ipc_schema` (the columns
         the source delivers, in order, each at the type the file was bound at).
+      * SOURCE_ORC: `orc_path` + `orc_schema` (the file's columns the source
+        delivers, in order, each at the type the file was bound at).
 
     Every field is inert: `String`, `Optional[List[String]]`, `Optional[Expr]`,
     `List[Int]`, `List[Field]`, `List[List[String]]`, `Int`, `Bool`, `Schema`,
@@ -661,6 +666,12 @@ struct SourceSpecPod(Movable):
     column it reads, in order, each at the type (and, for a timestamp, the
     timezone) the plan was bound at. A file column the schema does not name is
     not read; a file whose column of that name has another type is refused."""
+    var orc_path: String                         # SOURCE_ORC
+    var orc_schema: Schema
+    """SOURCE_ORC ONLY. The columns the source delivers: one per top-level
+    column of the file it reads, named as the file names it, in order, at the
+    type the plan was bound at. A file column the schema does not name is not
+    decoded; a schema of no column reads the file's row count alone."""
 
     def __init__(out self):
         """Empty spec (SOURCE_SINK_OUTPUT/CONCAT default: fill dep_seg_ids)."""
@@ -681,6 +692,8 @@ struct SourceSpecPod(Movable):
         self.jsonl_schema = Schema()
         self.arrow_ipc_path = String("")
         self.arrow_ipc_schema = Schema()
+        self.orc_path = String("")
+        self.orc_schema = Schema()
 
     @staticmethod
     def parquet(
@@ -784,6 +797,14 @@ struct SourceSpecPod(Movable):
         s.arrow_ipc_schema = schema^
         return s^
 
+    @staticmethod
+    def orc(var path: String, var schema: Schema) -> SourceSpecPod:
+        """Mint the SOURCE_ORC arm: the file at `path`, read at `schema`."""
+        var s = SourceSpecPod()
+        s.orc_path = path^
+        s.orc_schema = schema^
+        return s^
+
     # PORT(1.0.0): explicit destructor breaks the non-co-inductive
     # Deinitable check on this struct's recursive self-reference.
     # Field destructors still run (verified); ownership unchanged.
@@ -812,7 +833,7 @@ struct SegmentDescPod(Movable):
     var seg_id: Int                     # dense id; index into the runtime's per-seg tables
 
     # ---- SOURCE (tagged POD spec) ----
-    var source_kind: UInt8              # SOURCE_PARQUET | SOURCE_BATCH | SOURCE_SINK_OUTPUT | SOURCE_CONCAT | SOURCE_CSV | SOURCE_UDF_STEP | SOURCE_ICEBERG | SOURCE_JSONL | SOURCE_ARROW_IPC
+    var source_kind: UInt8              # SOURCE_PARQUET | SOURCE_BATCH | SOURCE_SINK_OUTPUT | SOURCE_CONCAT | SOURCE_CSV | SOURCE_UDF_STEP | SOURCE_ICEBERG | SOURCE_JSONL | SOURCE_ARROW_IPC | SOURCE_ORC
     var source_spec: SourceSpecPod
 
     # ---- OP CHAIN (the LANDED closed tagged union; runtime-N, no comptime over N) ----
