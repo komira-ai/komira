@@ -3,7 +3,8 @@
 //! release-macos.yml (the zig_test's `data`).
 //!
 //! //release:darwin_src_libs (release/darwin_src.bzl) is every library target of //src less
-//! DARWIN_SRC_EXCLUDED, and pr.yml's analysis holds its committed files to the graph. That build is
+//! DARWIN_SRC_EXCLUDED, and the check of the committed list (tools/build/ci/cases.bxl, in pr.yml's cases
+//! step) holds its committed files to the graph. That build is
 //! worth something only while the workflow builds it, for macOS, on the farm, and says when it fails.
 //! What the cases catch:
 //!  - the step is there once, and it is the one line of the file that builds //release:darwin_src_libs;
@@ -13,7 +14,8 @@
 //!  - it runs through the buck2-farm action with the remote assertion (a step that ran an action on the
 //!    runner would pass otherwise) and carries a `timeout-minutes` of its own;
 //!  - it is the last build step, after the macOS set and the Python harness tests, so its failure skips
-//!    neither;
+//!    neither; the only buck2 step after it is the analysis of the macOS release set (release-macos.yml
+//!    holds that one: //:release_macos_cases);
 //!  - a failure of it is reported by name: the job's report names the step, the reader of buck2's log runs
 //!    when it failed, and is told its name.
 //! Every defect above is written into the real text and must be refused with its message.
@@ -28,6 +30,8 @@ const USES = "        uses: ./.github/actions/buck2-farm";
 const WITH = "        with:";
 const ARGS = "          args: build --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going //release:darwin_src_libs";
 const ASSERT = "          assert-remote: ${{ steps.assert.outputs.path }}";
+/// The args line of the analysis step, the one buck2 step that may follow the build of every //src library.
+const ANALYSIS_ARGS = "          args: bxl --config-file release/darwin_analysis.buckconfig komira//release/darwin_analysis.bxl:check";
 const SET_STEP = "      - name: build the macOS set";
 const PYTHON_STEP = "      - name: build the macOS Python harness tests";
 const REPORT = "(steps.src.outcome == 'failure' && 'step `build every //src library for macOS` failed (its log says why)')";
@@ -64,8 +68,10 @@ pub fn srcStepRefusal(ar: std.mem.Allocator, workflow: []const u8) !?[]const u8 
     const set_at = lineIndex(lines, SET_STEP) orelse return "release-macos.yml has no step `build the macOS set`";
     const python_at = lineIndex(lines, PYTHON_STEP) orelse return "release-macos.yml has no step `build the macOS Python harness tests`";
     if (at < set_at or at < python_at) return "the step `build every //src library for macOS` is not after the macOS set and the Python harness tests (its failure would skip them)";
-    for (lines[at + 7 ..]) |l| if (std.mem.indexOf(u8, l, "./.github/actions/buck2-farm") != null)
-        return "the step `build every //src library for macOS` is not the last buck2 step (its failure would skip the ones after it)";
+    for (lines[at + 7 ..], at + 7..) |l, i| if (std.mem.indexOf(u8, l, "./.github/actions/buck2-farm") != null) {
+        const analysis = i + 2 < lines.len and std.mem.eql(u8, lines[i + 1], WITH) and std.mem.eql(u8, lines[i + 2], ANALYSIS_ARGS);
+        if (!analysis) return "the step `build every //src library for macOS` is not the last build step (its failure would skip the ones after it; only the analysis of the macOS release set follows it)";
+    };
     if (std.mem.indexOf(u8, workflow, " || " ++ REPORT ++ " || ") == null) return "release-macos's report does not name the step `build every //src library for macOS` when it failed";
     var said = false;
     for (lines) |l| if (std.mem.startsWith(u8, l, "        if: failure() && steps.reader.outcome == 'success' && (") and std.mem.endsWith(u8, l, SAID_WHEN)) {
@@ -161,7 +167,7 @@ test "each edit of the real step that loses the build of every //src library is 
     try expectRefusal(ar, moved, "the step `build every //src library for macOS` is not after the macOS set and the Python harness tests (its failure would skip them)");
     // a buck2 step after it
     const after = try std.mem.concat(ar, u8, &.{ step, "      - name: one more\n        uses: ./.github/actions/buck2-farm\n" });
-    try expectRefusal(ar, try replacedOnce(ar, workflow, step, after), "the step `build every //src library for macOS` is not the last buck2 step (its failure would skip the ones after it)");
+    try expectRefusal(ar, try replacedOnce(ar, workflow, step, after), "the step `build every //src library for macOS` is not the last build step (its failure would skip the ones after it; only the analysis of the macOS release set follows it)");
     // the report, the log reader's condition and the step's name
     try expectRefusal(ar, try replacedOnce(ar, workflow, " || " ++ REPORT, ""), "release-macos's report does not name the step `build every //src library for macOS` when it failed");
     try expectRefusal(ar, try replacedOnce(ar, workflow, " || steps.src.outcome == 'failure')", ")"), "release-macos does not read buck2's log when the step `build every //src library for macOS` failed");

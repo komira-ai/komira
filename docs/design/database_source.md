@@ -159,7 +159,7 @@ What the existing drivers give a database source:
 | libsqlite3, built from the pinned amalgamation, every symbol renamed `komira_sqlite3_*` | `third_party/sqlite/BUCK`, `//third_party/sqlite:sqlite3` | yes |
 | the SQLite FFI boundary: open, prepare, step, finalize, typed column reads | `src/db_sqlite/ffi.mojo` | partly. It declares no `SQLITE_OPEN_READONLY`, no `column_double` and no `column_decltype`, and the driver opens `READWRITE \| CREATE` (`sqlite_driver.mojo`), so a missing file is created |
 | SQLite row decoding | `src/db_sqlite/sqlite_driver.mojo` (`_render_cell`) | no. A float arrives as SQLite's text rendering, and a 16-byte BLOB is read as a UUID |
-| Postgres connection: TCP on a reactor, SSLRequest, TLS over s2n, SCRAM-SHA-256 | `src/db_postgres/wire/connection.mojo`, `pg_tls.mojo`, `scram.mojo` | yes, with two changes: `verify_cert` defaults to `False`, and a server that refuses TLS cannot be reached at all |
+| Postgres connection: TCP on a reactor, SSLRequest, TLS over s2n, SCRAM-SHA-256 | `src/db_postgres/wire/connection.mojo`, `pg_tls.mojo`, `scram.mojo` | yes, with two changes: `verify_cert` defaults to `False`, and a server that refuses TLS can be reached only under the client's `prefer` and `disable` modes, which the source does not take |
 | Postgres framing: `PgReadFrame`, the poll-shaped `PgQueryOp` | `src/db_postgres/wire/pg_query_op.mojo` | yes |
 | Postgres values: ten OIDs (bool, bytea, int4, int8, text, varchar, jsonb, uuid, timestamptz, text[]) | `src/db_postgres/wire/pg_types.mojo`, `pg_binary.mojo` | partly. Results are fully buffered in a `List[PgRow]`; there is no COPY, no float, numeric, date, timestamp or int2 decoder, and an unknown OID reads as its raw binary bytes tagged as text |
 | scan kinds, splits and the pushdown gate | `src/scan_source`, `src/scan_resolver` | yes: a database reader is one more scan kind |
@@ -267,7 +267,8 @@ STDOUT (FORMAT binary)`, over komira's own client.** This is DuckDB's default, `
   string's `sslmode` query parameter, libpq's own name, may say `verify-full` (the default) or
   `require` (encrypt without checking, which every message then names); every other value, and
   plaintext, is refused (`DATABASE_LOCATION_REFUSED` for the value, `DATABASE_TLS_REQUIRED` for a
-  server that refuses TLS), as `pg_reactor_connect` refuses plaintext today. The existing client's
+  server that refuses TLS), as `pg_reactor_connect` refuses plaintext under those two modes. The
+  client's `prefer` and `disable` modes are not taken from a connection string. The existing client's
   `verify_cert = False` default is not used by the source. A Unix-domain socket host is refused with the
   other connection-string shapes komira does not read (`DATABASE_LOCATION_REFUSED`).
 

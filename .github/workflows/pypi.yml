@@ -193,7 +193,7 @@ jobs:
           farm-instance: ${{ vars.FARM_INSTANCE }}
           farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
           tls: ${{ vars.FARM_TLS || 'false' }}
-          # the publish queues behind the pull-request checks when the farm is full
+          # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)
           farm-qos: batch
       # A guard on the file farm-connect wrote: without the linux property set
       # a build would run on this runner.
@@ -488,7 +488,7 @@ jobs:
           darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}
           macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}
           tls: ${{ vars.FARM_TLS || 'false' }}
-          # the publish queues behind the pull-request checks when the farm is full
+          # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)
           farm-qos: batch
       # No guard step of its own: without the linux set farm-connect refuses, and every build
       # below is the buck2-farm action, which fails a step that ran anything on this runner;

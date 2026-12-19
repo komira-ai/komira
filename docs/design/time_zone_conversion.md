@@ -119,8 +119,8 @@ is too large for the compiler.
 - **Licence.** The tz data is in the public domain. The PyPI package around it is Apache-2.0
   (`third_party/tzdata/BUCK:11-12`). The bytes come from that package's tree, so the wheel's licence audit
   ([wheel licence audit](wheel_licence_audit.md)) gains its Apache-2.0 notice.
-- **Linux and macOS.** One table, one parser and no host input, so the answers are equal on both. The macOS part of
-  the check builds the library's welded tests like any other.
+- **Linux and macOS.** One table, one parser and no host input, so the answers are equal on both. After the merge,
+  `release-macos.yml` builds the library's welded tests like any other.
 
 ### The lookup (slice (a))
 

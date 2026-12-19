@@ -120,10 +120,8 @@ _DRIVER = "komira//python/tests:run_task_example.py"
 # Each of them has a macOS twin, `<target>_macos_arm64`: the same run on the
 # macOS arm64 wheel, in the macOS CPython 3.13 with the macOS pyarrow and
 # protobuf, on the farm's macOS workers.
-# The macOS part of the pull request check builds the twin of each example
-# and probe the change reaches (tools/build/ci/darwin.bzl), and the whole
-# set, `:examples_macos_arm64`, when the change is built as the aggregate;
-# release-macos.yml builds `:examples_macos_arm64` after the merge
+# No pull request builds them: release-macos.yml builds the whole set,
+# `:examples_macos_arm64`, after the merge
 # (DARWIN_PYTHON_HARNESS, release/darwin_libs.bzl). The twins are left out of
 # the Linux check set (tools/build/ci/rules.bzl, EXCLUDED).
 task_examples(
@@ -169,9 +167,8 @@ _ALL = [a for t in task_dirs(_FILES) for a in ["--task", t]] + [a for p in task_
 # interpreter (`macos_python`) with its macOS pyarrow,
 # `:examples_py311_macos_arm64` and so on. release-macos.yml builds them after
 # the merge (DARWIN_PYTHON_HARNESS, release/darwin_libs.bzl). They are not in
-# `:examples_macos_arm64`, so the pull request's macOS part, which builds the
-# CPython 3.13 twins of what a change reaches, does not build them, and the
-# Linux part leaves them out by their name (tools/build/ci/rules.bzl, EXCLUDED).
+# `:examples_macos_arm64`, and the pull request's check leaves them out by their
+# name (tools/build/ci/rules.bzl, EXCLUDED).
 [wheel_install_test(
     name = macos_twin("examples" + p["suffix"]),
     python = p["macos_python"],

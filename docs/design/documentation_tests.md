@@ -208,7 +208,7 @@ patch to apply and no freshness to hold.
   `[tests][readme]` compiles each fence's program against `:lib` and runs it; the library exists
   only if every one passed. A failure names a generated file today.
 - **Both platforms.** On linux-x86_64 in the pull request's check; on darwin-arm64 for the libraries
-  of the macOS set, in the macOS part of the check, as the README gate builds them.
+  of the macOS set, in `release-macos.yml` after the merge, as the README gate builds them.
 - **Against the installed package.** `release/readme_e2e` reads the README the staged set holds and
   runs each fence as a whole program (the `mojo module` path) against the installed `.conda`, with
   nothing from the source tree.
