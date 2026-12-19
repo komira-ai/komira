@@ -358,6 +358,29 @@ def test_struct_and_map_access() raises:
     )
 
 
+def test_list_get_folds_the_index() raises:
+    """`l[1]` and `l[2]` are different values, and a list get is not a map
+    get with the same children."""
+    var one = _expr_fingerprint(
+        Expr.list_get(_c("l"), Expr.literal(ScalarValue.from_string(String("k"))))
+    )
+    assert_equal(one, "LG:(C:1:l)[L:s1:k]")
+    assert_true(
+        _expr_fingerprint(Expr.list_get(_c("l"), _c("i")))
+        != _expr_fingerprint(Expr.list_get(_c("l"), _c("j")))
+    )
+    assert_true(
+        _expr_fingerprint(Expr.list_get(_c("l"), _c("i")))
+        != _expr_fingerprint(Expr.list_get(_c("i"), _c("l")))
+    )
+    assert_true(
+        one
+        != _expr_fingerprint(
+            Expr.map_get(_c("l"), Expr.literal(ScalarValue.from_string(String("k"))))
+        )
+    )
+
+
 def test_a_tag_with_no_arm_is_keyed_by_its_full_render() raises:
     """The fallback can only lose a dedup, never merge two values."""
     assert_equal(_expr_fingerprint(Expr.col_idx(3)), "?:1:9:ColIdx(3)")

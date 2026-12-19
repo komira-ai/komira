@@ -2,8 +2,9 @@
 # project_access: projection arms that read inside a value
 # =============================================================================
 #
-# Struct fields (by name and by index), map lookups, `json_extract`, and
-# temporal `extract`. Each is one arm of `eval_column._eval_column_expr`.
+# Struct fields (by name and by index), map lookups, list subscripts,
+# `json_extract`, and temporal `extract`. Each is one arm of
+# `eval_column._eval_column_expr`.
 # =============================================================================
 
 from arrow.arrow_types import ArrowType
@@ -13,6 +14,7 @@ from arrow.primitive_array import PrimitiveArray
 from arrow.schema import RecordBatch
 from arrow.string_array import StringArray
 from byte_buffer.heap_region import HeapRegion
+from column_kernels.list_get import list_get_column
 from json_index.json_extract_kernel import extract_column as json_extract_column
 from kernels.temporal_extract import (
     TRUNC_DAY,
@@ -130,6 +132,15 @@ def _project_struct_field_idx(expr: Expr, batch: RecordBatch) raises -> Column[H
             + String(n_children) + " children)"
         )
     return parent_col.child_at(field_idx).deep_copy()
+
+
+def _project_list_get(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion]:
+    """The `EXPR_LIST_GET` arm of `_eval_column_expr`: the 1-based element of
+    each row's list, NULL where the list, the position or the element is NULL
+    or the position is outside the list."""
+    var parent_col = _eval_column_expr(expr.list_get_parent_ref(), batch)
+    var index_col = _eval_column_expr(expr.list_get_index_ref(), batch)
+    return list_get_column(parent_col, index_col)
 
 
 def _project_map_get(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion]:

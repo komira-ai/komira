@@ -64,24 +64,24 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/plan_proto/generated/plan_proto/__init__.mojo", "sha256": "dc2a80fdbf615bfea0d42c8478a647e8b14b94bce3f47f6cd28a02e1d3ff9d20"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/__init__.mojo", "sha256": "7712116c68b53f810b80a05a7b8e411633e45db849ac9d7d7df53fb250cb901c"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p01.mojo", "sha256": "dc5e681dc45cecc4c9734cca24584adabbef115d92d8c5ada698f5391032497f"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p02.mojo", "sha256": "d582e37de6af826ca71fb6c86ce345cfe648ffb7c21bf25b51d97d8915062ca8"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p03.mojo", "sha256": "12df5089bec07729bdb3166f0e9cc0bbbe9b680a0d569967a1966eb3f1edef82"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p04.mojo", "sha256": "0b122ef3e97836de5ded72d5d3a98cccc266259ace1c6ab1bf3f2c5c9d2a22f1"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p05.mojo", "sha256": "6e118f3d472a778377256ed8bef46ff8b04fef4add50733f35d738204279059e"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p06.mojo", "sha256": "a1429ea635668bcea05eed1e0f12831823a143cfe1abe8de2ec53b2e87fca60e"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p07.mojo", "sha256": "e2cf1e340a810e490cd2a5a4f8c60491310f5ca393fc0c45c81efdb38334c39c"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p08.mojo", "sha256": "a460dee5eebe5c081e200a28e14a30ec4b4dc8ad31829f5b2180a3e8857676c5"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p01.mojo", "sha256": "9e09fa558ccc75ae52042e1b9cae976d7081cde21435d969be16f36dc76eacae"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p02.mojo", "sha256": "0cba82c07fdc2a8848adfba0c250d27832db91ff32d4e4976aebe3763ea9dc67"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p03.mojo", "sha256": "88b9094caed8ca3a1ccbcf2975d84626caf8348b2338d2f6cc22e62a38b3a8da"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p04.mojo", "sha256": "a1392ede8814e6421067f93ae88d5872ba7c86d91ee1b34c084547258d271011"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p05.mojo", "sha256": "bd6961fe35401ad991cacb273cec394e9fe396c1e673205e4f2619dc296c9241"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p06.mojo", "sha256": "2b69007d2c3cec0595cf95646dccfe2d72cdd4c758ca5193355e0be6e8333213"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p01.mojo", "sha256": "b8a5b161c37b75a0e7550dfa744b0eb34a2f3d5abd1650c2e2addcef7031fd50"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p02.mojo", "sha256": "700ea3d46ead35ff6b8394a51792fb91c62aa5f6178e61a1d71b7a101ba1436e"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p03.mojo", "sha256": "0ca55b6a85ba9dffaa574b36c4b321aa7ef13b10995aca56d75887ed71046550"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p04.mojo", "sha256": "ecdfe5925d3bf2af532e30b72f0c310a168c47dbfdd505c4c38fbab66a09c7c3"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p05.mojo", "sha256": "aea21346f09a9496b7fac3b31201a970ec928837ac5c53595dfee26c567f6883"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p06.mojo", "sha256": "c76b813f8943fdd943e8d7ee285222fb309eac7b70a5c93b77fa57187350b943"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p07.mojo", "sha256": "fdddd38348f148084a6cd9b4ca34aaa82c8130972f58e0ed9c3d993acfbffbf4"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p08.mojo", "sha256": "53b643a1450018a384daa0076871cf8077ed609dbcbd0140cf32c5979aefccd0"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p01.mojo", "sha256": "1dcfff68a573b17870033be0e28562d1d7afb6e8edc5363c1194b79777f575e9"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p02.mojo", "sha256": "4d2597b98aed20f33c9782acea4e6ecb23788a0c5b22de7d471a142d8ca9c819"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p03.mojo", "sha256": "7ad81de7618ad6836c599a5ad94b4cfa8176c62d95da4e677271ebe394db995c"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p04.mojo", "sha256": "1a86e7d26419b000d815a0e60b2f9fb21a5304b09da798f856439fec22e9eac1"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p05.mojo", "sha256": "f60577a55d326bdc63536d5c9c7c2dd01ddcfc67ba3af9ba12d2579190c75678"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p06.mojo", "sha256": "c9dba0373099487785eda44c0aafc0a235a6a40ac57c03982ea8e56b27180ad2"},
         {"path": "src/plan_proto/generated/plan_proto/bound_source.mojo", "sha256": "587207e5781cea08d775708b567c02f50e1b5a04b55acc7fc8370d54cf518c6e"},
         {"path": "src/plan_proto/generated/plan_proto/optimized_plan.mojo", "sha256": "b023496b40849a19ecbdd965c376003cf019a05b25fd79a5d4618b0668022033"},
-        {"path": "src/plan_proto/generated/plan_proto/plan.mojo", "sha256": "ea0ebaaee44a833df3fa642a5221c25d1b935db16035a7bf2f35563dd400360b"},
-        {"path": "src/plan_proto/generated/plan_proto/plan_vocabulary.mojo", "sha256": "9652174b53182342ad7a794654132c2b7926d826775e0cfef49c274563fb40b2"}
+        {"path": "src/plan_proto/generated/plan_proto/plan.mojo", "sha256": "00f1d1b366dbd16541c2f95aba644115d8a6e9dd2686acf958ca3a1a11e65596"},
+        {"path": "src/plan_proto/generated/plan_proto/plan_vocabulary.mojo", "sha256": "5af307f864d9f15983053b0fd2daa81cceb94db0d848beb8a622ec3b4f11fdb0"}
       ],
       "deps": ["komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -123,7 +123,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_census_complete.mojo", "sha256": "7f2cf955ed23682f1c277324b5955ab3173fa6f403db0e11de8bff3377c705df"}
+        {"path": "src/plan_proto/tests/test_plan_census_complete.mojo", "sha256": "5085a10244e93d5342d57159e5b7c9e2d577779c8098a7a9499127c356162e0e"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -151,7 +151,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "814b70c18be27fad95d8c55a2166d54e9535d2574aebe9f563f3ad01945c5861"}
+        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "bb1f5fd1ffed2527a8b430b61e8715a126033d16dd96255ba30fd253f0bd47e7"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -165,7 +165,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_field_numbers_expr.mojo", "sha256": "1464028274118c0de9e2cd9ce2eaaa6f5ecc04ac3bce552a7da4b5d98f9192ed"}
+        {"path": "src/plan_proto/tests/test_plan_field_numbers_expr.mojo", "sha256": "9420c8f79c62797d314892e3db85d4f0df6497aad80369997a758b2e87fe78ef"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -307,24 +307,24 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/plan_proto/generated/plan_proto/__init__.mojo", "sha256": "dc2a80fdbf615bfea0d42c8478a647e8b14b94bce3f47f6cd28a02e1d3ff9d20"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/__init__.mojo", "sha256": "7712116c68b53f810b80a05a7b8e411633e45db849ac9d7d7df53fb250cb901c"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p01.mojo", "sha256": "dc5e681dc45cecc4c9734cca24584adabbef115d92d8c5ada698f5391032497f"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p02.mojo", "sha256": "d582e37de6af826ca71fb6c86ce345cfe648ffb7c21bf25b51d97d8915062ca8"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p03.mojo", "sha256": "12df5089bec07729bdb3166f0e9cc0bbbe9b680a0d569967a1966eb3f1edef82"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p04.mojo", "sha256": "0b122ef3e97836de5ded72d5d3a98cccc266259ace1c6ab1bf3f2c5c9d2a22f1"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p05.mojo", "sha256": "6e118f3d472a778377256ed8bef46ff8b04fef4add50733f35d738204279059e"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p06.mojo", "sha256": "a1429ea635668bcea05eed1e0f12831823a143cfe1abe8de2ec53b2e87fca60e"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p07.mojo", "sha256": "e2cf1e340a810e490cd2a5a4f8c60491310f5ca393fc0c45c81efdb38334c39c"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p08.mojo", "sha256": "a460dee5eebe5c081e200a28e14a30ec4b4dc8ad31829f5b2180a3e8857676c5"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p01.mojo", "sha256": "9e09fa558ccc75ae52042e1b9cae976d7081cde21435d969be16f36dc76eacae"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p02.mojo", "sha256": "0cba82c07fdc2a8848adfba0c250d27832db91ff32d4e4976aebe3763ea9dc67"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p03.mojo", "sha256": "88b9094caed8ca3a1ccbcf2975d84626caf8348b2338d2f6cc22e62a38b3a8da"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p04.mojo", "sha256": "a1392ede8814e6421067f93ae88d5872ba7c86d91ee1b34c084547258d271011"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p05.mojo", "sha256": "bd6961fe35401ad991cacb273cec394e9fe396c1e673205e4f2619dc296c9241"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p06.mojo", "sha256": "2b69007d2c3cec0595cf95646dccfe2d72cdd4c758ca5193355e0be6e8333213"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p01.mojo", "sha256": "b8a5b161c37b75a0e7550dfa744b0eb34a2f3d5abd1650c2e2addcef7031fd50"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p02.mojo", "sha256": "700ea3d46ead35ff6b8394a51792fb91c62aa5f6178e61a1d71b7a101ba1436e"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p03.mojo", "sha256": "0ca55b6a85ba9dffaa574b36c4b321aa7ef13b10995aca56d75887ed71046550"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p04.mojo", "sha256": "ecdfe5925d3bf2af532e30b72f0c310a168c47dbfdd505c4c38fbab66a09c7c3"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p05.mojo", "sha256": "aea21346f09a9496b7fac3b31201a970ec928837ac5c53595dfee26c567f6883"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p06.mojo", "sha256": "c76b813f8943fdd943e8d7ee285222fb309eac7b70a5c93b77fa57187350b943"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p07.mojo", "sha256": "fdddd38348f148084a6cd9b4ca34aaa82c8130972f58e0ed9c3d993acfbffbf4"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p08.mojo", "sha256": "53b643a1450018a384daa0076871cf8077ed609dbcbd0140cf32c5979aefccd0"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p01.mojo", "sha256": "1dcfff68a573b17870033be0e28562d1d7afb6e8edc5363c1194b79777f575e9"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p02.mojo", "sha256": "4d2597b98aed20f33c9782acea4e6ecb23788a0c5b22de7d471a142d8ca9c819"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p03.mojo", "sha256": "7ad81de7618ad6836c599a5ad94b4cfa8176c62d95da4e677271ebe394db995c"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p04.mojo", "sha256": "1a86e7d26419b000d815a0e60b2f9fb21a5304b09da798f856439fec22e9eac1"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p05.mojo", "sha256": "f60577a55d326bdc63536d5c9c7c2dd01ddcfc67ba3af9ba12d2579190c75678"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p06.mojo", "sha256": "c9dba0373099487785eda44c0aafc0a235a6a40ac57c03982ea8e56b27180ad2"},
         {"path": "src/plan_proto/generated/plan_proto/bound_source.mojo", "sha256": "587207e5781cea08d775708b567c02f50e1b5a04b55acc7fc8370d54cf518c6e"},
         {"path": "src/plan_proto/generated/plan_proto/optimized_plan.mojo", "sha256": "b023496b40849a19ecbdd965c376003cf019a05b25fd79a5d4618b0668022033"},
-        {"path": "src/plan_proto/generated/plan_proto/plan.mojo", "sha256": "ea0ebaaee44a833df3fa642a5221c25d1b935db16035a7bf2f35563dd400360b"},
-        {"path": "src/plan_proto/generated/plan_proto/plan_vocabulary.mojo", "sha256": "9652174b53182342ad7a794654132c2b7926d826775e0cfef49c274563fb40b2"}
+        {"path": "src/plan_proto/generated/plan_proto/plan.mojo", "sha256": "00f1d1b366dbd16541c2f95aba644115d8a6e9dd2686acf958ca3a1a11e65596"},
+        {"path": "src/plan_proto/generated/plan_proto/plan_vocabulary.mojo", "sha256": "5af307f864d9f15983053b0fd2daa81cceb94db0d848beb8a622ec3b4f11fdb0"}
       ],
       "deps": ["komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -366,7 +366,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_census_complete.mojo", "sha256": "7f2cf955ed23682f1c277324b5955ab3173fa6f403db0e11de8bff3377c705df"}
+        {"path": "src/plan_proto/tests/test_plan_census_complete.mojo", "sha256": "5085a10244e93d5342d57159e5b7c9e2d577779c8098a7a9499127c356162e0e"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -394,7 +394,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "814b70c18be27fad95d8c55a2166d54e9535d2574aebe9f563f3ad01945c5861"}
+        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "bb1f5fd1ffed2527a8b430b61e8715a126033d16dd96255ba30fd253f0bd47e7"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -408,7 +408,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_field_numbers_expr.mojo", "sha256": "1464028274118c0de9e2cd9ce2eaaa6f5ecc04ac3bce552a7da4b5d98f9192ed"}
+        {"path": "src/plan_proto/tests/test_plan_field_numbers_expr.mojo", "sha256": "9420c8f79c62797d314892e3db85d4f0df6497aad80369997a758b2e87fe78ef"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -547,24 +547,24 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/plan_proto/generated/plan_proto/__init__.mojo", "sha256": "dc2a80fdbf615bfea0d42c8478a647e8b14b94bce3f47f6cd28a02e1d3ff9d20"},
         {"path": "src/plan_proto/generated/plan_proto/_parts/__init__.mojo", "sha256": "7712116c68b53f810b80a05a7b8e411633e45db849ac9d7d7df53fb250cb901c"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p01.mojo", "sha256": "dc5e681dc45cecc4c9734cca24584adabbef115d92d8c5ada698f5391032497f"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p02.mojo", "sha256": "d582e37de6af826ca71fb6c86ce345cfe648ffb7c21bf25b51d97d8915062ca8"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p03.mojo", "sha256": "12df5089bec07729bdb3166f0e9cc0bbbe9b680a0d569967a1966eb3f1edef82"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p04.mojo", "sha256": "0b122ef3e97836de5ded72d5d3a98cccc266259ace1c6ab1bf3f2c5c9d2a22f1"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p05.mojo", "sha256": "6e118f3d472a778377256ed8bef46ff8b04fef4add50733f35d738204279059e"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p06.mojo", "sha256": "a1429ea635668bcea05eed1e0f12831823a143cfe1abe8de2ec53b2e87fca60e"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p07.mojo", "sha256": "e2cf1e340a810e490cd2a5a4f8c60491310f5ca393fc0c45c81efdb38334c39c"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p08.mojo", "sha256": "a460dee5eebe5c081e200a28e14a30ec4b4dc8ad31829f5b2180a3e8857676c5"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p01.mojo", "sha256": "9e09fa558ccc75ae52042e1b9cae976d7081cde21435d969be16f36dc76eacae"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p02.mojo", "sha256": "0cba82c07fdc2a8848adfba0c250d27832db91ff32d4e4976aebe3763ea9dc67"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p03.mojo", "sha256": "88b9094caed8ca3a1ccbcf2975d84626caf8348b2338d2f6cc22e62a38b3a8da"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p04.mojo", "sha256": "a1392ede8814e6421067f93ae88d5872ba7c86d91ee1b34c084547258d271011"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p05.mojo", "sha256": "bd6961fe35401ad991cacb273cec394e9fe396c1e673205e4f2619dc296c9241"},
-        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p06.mojo", "sha256": "2b69007d2c3cec0595cf95646dccfe2d72cdd4c758ca5193355e0be6e8333213"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p01.mojo", "sha256": "b8a5b161c37b75a0e7550dfa744b0eb34a2f3d5abd1650c2e2addcef7031fd50"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p02.mojo", "sha256": "700ea3d46ead35ff6b8394a51792fb91c62aa5f6178e61a1d71b7a101ba1436e"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p03.mojo", "sha256": "0ca55b6a85ba9dffaa574b36c4b321aa7ef13b10995aca56d75887ed71046550"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p04.mojo", "sha256": "ecdfe5925d3bf2af532e30b72f0c310a168c47dbfdd505c4c38fbab66a09c7c3"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p05.mojo", "sha256": "aea21346f09a9496b7fac3b31201a970ec928837ac5c53595dfee26c567f6883"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p06.mojo", "sha256": "c76b813f8943fdd943e8d7ee285222fb309eac7b70a5c93b77fa57187350b943"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p07.mojo", "sha256": "fdddd38348f148084a6cd9b4ca34aaa82c8130972f58e0ed9c3d993acfbffbf4"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_p08.mojo", "sha256": "53b643a1450018a384daa0076871cf8077ed609dbcbd0140cf32c5979aefccd0"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p01.mojo", "sha256": "1dcfff68a573b17870033be0e28562d1d7afb6e8edc5363c1194b79777f575e9"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p02.mojo", "sha256": "4d2597b98aed20f33c9782acea4e6ecb23788a0c5b22de7d471a142d8ca9c819"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p03.mojo", "sha256": "7ad81de7618ad6836c599a5ad94b4cfa8176c62d95da4e677271ebe394db995c"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p04.mojo", "sha256": "1a86e7d26419b000d815a0e60b2f9fb21a5304b09da798f856439fec22e9eac1"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p05.mojo", "sha256": "f60577a55d326bdc63536d5c9c7c2dd01ddcfc67ba3af9ba12d2579190c75678"},
+        {"path": "src/plan_proto/generated/plan_proto/_parts/plan_vocabulary_p06.mojo", "sha256": "c9dba0373099487785eda44c0aafc0a235a6a40ac57c03982ea8e56b27180ad2"},
         {"path": "src/plan_proto/generated/plan_proto/bound_source.mojo", "sha256": "587207e5781cea08d775708b567c02f50e1b5a04b55acc7fc8370d54cf518c6e"},
         {"path": "src/plan_proto/generated/plan_proto/optimized_plan.mojo", "sha256": "b023496b40849a19ecbdd965c376003cf019a05b25fd79a5d4618b0668022033"},
-        {"path": "src/plan_proto/generated/plan_proto/plan.mojo", "sha256": "ea0ebaaee44a833df3fa642a5221c25d1b935db16035a7bf2f35563dd400360b"},
-        {"path": "src/plan_proto/generated/plan_proto/plan_vocabulary.mojo", "sha256": "9652174b53182342ad7a794654132c2b7926d826775e0cfef49c274563fb40b2"}
+        {"path": "src/plan_proto/generated/plan_proto/plan.mojo", "sha256": "00f1d1b366dbd16541c2f95aba644115d8a6e9dd2686acf958ca3a1a11e65596"},
+        {"path": "src/plan_proto/generated/plan_proto/plan_vocabulary.mojo", "sha256": "5af307f864d9f15983053b0fd2daa81cceb94db0d848beb8a622ec3b4f11fdb0"}
       ],
       "deps": ["komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -606,7 +606,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_census_complete.mojo", "sha256": "7f2cf955ed23682f1c277324b5955ab3173fa6f403db0e11de8bff3377c705df"}
+        {"path": "src/plan_proto/tests/test_plan_census_complete.mojo", "sha256": "5085a10244e93d5342d57159e5b7c9e2d577779c8098a7a9499127c356162e0e"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -634,7 +634,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "814b70c18be27fad95d8c55a2166d54e9535d2574aebe9f563f3ad01945c5861"}
+        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "bb1f5fd1ffed2527a8b430b61e8715a126033d16dd96255ba30fd253f0bd47e7"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -648,7 +648,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_field_numbers_expr.mojo", "sha256": "1464028274118c0de9e2cd9ce2eaaa6f5ecc04ac3bce552a7da4b5d98f9192ed"}
+        {"path": "src/plan_proto/tests/test_plan_field_numbers_expr.mojo", "sha256": "9420c8f79c62797d314892e3db85d4f0df6497aad80369997a758b2e87fe78ef"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],

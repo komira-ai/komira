@@ -37,7 +37,7 @@ array_cross_product	FNK_REFUSED	_R_VECDIST	-	0	probe:refused_bind
 array_distance	FNK_REFUSED	_R_VECDIST	-	0	probe:refused_bind
 array_distinct	FNK_REFUSED	_R_LISTSETOP	-	0	probe:refused_bind
 array_dot_product	FNK_REFUSED	_R_VECDIST	-	0	probe:refused_bind
-array_extract	FNK_REFUSED	_R_LISTCELL	-	0	probe:refused_bind
+array_extract	FNK_DESUGAR	-	-	1	equal:1
 array_filter	FNK_REFUSED	_R_LAMBDA	-	0	probe:refused_bind
 array_grade_up	FNK_REFUSED	_R_LISTORDER	-	0	probe:refused_bind
 array_has	FNK_REFUSED	_R_LISTSEARCH	-	0	probe:refused_bind
@@ -438,9 +438,9 @@ list_count	FNK_REFUSED	_R_AGGR	-	0	probe:refused_bind
 list_distance	FNK_REFUSED	_R_VECDIST	-	0	probe:refused_bind
 list_distinct	FNK_REFUSED	_R_LISTSETOP	yes	0	probe:refused_bind
 list_dot_product	FNK_REFUSED	_R_VECDIST	-	0	probe:refused_bind
-list_element	FNK_REFUSED	_R_LISTCELL	-	0	probe:refused_bind
+list_element	FNK_DESUGAR	-	-	1	equal:1
 list_entropy	FNK_REFUSED	_R_AGGR	-	0	probe:refused_bind
-list_extract	FNK_REFUSED	_R_LISTCELL	-	0	probe:refused_bind
+list_extract	FNK_DESUGAR	-	-	1	equal:1
 list_filter	FNK_REFUSED	_R_LAMBDA	yes	0	probe:refused_bind
 list_first	FNK_REFUSED	_R_AGGR	-	0	probe:refused_bind
 list_grade_up	FNK_REFUSED	_R_LISTORDER	-	0	probe:refused_bind
@@ -623,7 +623,7 @@ sin	FNK_MATH_FN	-	yes	1	equal:1
 sinh	FNK_MATH_FN	-	-	1	equal:1
 sleep_ms	FNK_REFUSED	_R_SIDEEFFECT	-	0	probe:refused_bind
 split	FNK_DESUGAR	-	-	1	equal:1
-split_part	FNK_REFUSED	_R_SLICE	yes	0	probe:refused_bind
+split_part	FNK_DESUGAR	-	yes	8	equal:8
 sqrt	FNK_MATH_FN	-	yes	2	equal:2
 st_asbinary	FNK_REFUSED	_R_GEOM	-	0	probe:refused_bind
 st_astext	FNK_REFUSED	_R_GEOM	-	0	probe:refused_bind
@@ -639,7 +639,7 @@ str_split	FNK_DESUGAR	-	-	1	equal:1
 str_split_regex	FNK_REGEXP	-	-	1	equal:1
 strftime	FNK_REFUSED	_R_TSFORMAT	yes	0	probe:refused_bind
 string_agg	FNK_REFUSED	_R_AGGSTRCAT	-	0	probe:refused_bind
-string_split	FNK_DESUGAR	-	yes	1	equal:1
+string_split	FNK_DESUGAR	-	yes	10	equal:10
 string_split_regex	FNK_REGEXP	-	-	1	equal:1
 string_to_array	FNK_DESUGAR	-	-	1	equal:1
 strip_accents	FNK_REFUSED	_R_UNORM	-	0	probe:refused_bind

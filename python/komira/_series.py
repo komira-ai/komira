@@ -256,9 +256,16 @@ class Series:
         """The string methods of a string Series (komira/_accessors.py);
         `AttributeError` for a Series of another type."""
         self._check_current()
-        if not _accessors.is_string(self._type):
+        if not (_accessors.is_string(self._type) or self._holds_string_list()):
             raise AttributeError(_accessors.accessor_message("str", self._type), name="str", obj=self)
         return _accessors.StringMethods._of(self)
+
+    def _holds_string_list(self) -> bool:
+        """Whether the values are lists of strings, as `str.split` returns."""
+        from ._plan._wire import arrow_name
+
+        items = self._field.child_type_ids
+        return _accessors.is_string_list(self._type, arrow_name(items[0]) if len(items) == 1 else None)
 
     @property
     def dt(self) -> _accessors.DatetimeMethods:

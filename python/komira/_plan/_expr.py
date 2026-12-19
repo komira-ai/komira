@@ -23,6 +23,7 @@ would have built itself:
     MathFn2      math_fn2, its operands in order
     Extract      extract, a part or a truncation
     StructField  struct_field by name
+    ListGet      list_get: the list, then the 1-based index
     UdfCall      udf_apply: the index of its `UdfRef` (komira/_plan/_udf.py) and
                  its arguments in order
     Alias        alias
@@ -48,6 +49,7 @@ from komira._ops._expr import (
     ColRef,
     Compare,
     Extract,
+    ListGet,
     Lit,
     MathFn,
     MathFn2,
@@ -204,6 +206,11 @@ def _encode(out: pb.WireExpr, node: Node, columns, udfs, as_float: bool = False)
         field_of(node, columns)
         _encode(out.struct_field.parent, node.parent, columns, udfs)
         out.struct_field.field_name = node.field
+    elif isinstance(node, ListGet):
+        # Typing it refuses a parent that is not a list.
+        field_of(node, columns)
+        _encode(out.list_get.parent, node.parent, columns, udfs)
+        _encode(out.list_get.index, node.index, columns, udfs)
     else:
         out.alias.name = node.name
         _encode(out.alias.child, node.child, columns, udfs)
