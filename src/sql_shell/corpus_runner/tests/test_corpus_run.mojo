@@ -16,9 +16,11 @@
 #     only once its rows are sorted (`-- order: rows`), a listed refusal and a
 #     listed difference are each held, in name order.
 #   * test_cases_no_list_holds_are_problems_with_the_lines_to_add: the same
-#     corpus with empty lists: the refusal and the difference each give the
-#     line to add, word for word as the shell refused and as the answers
-#     differ.
+#     corpus with lists that hold none of its cases: the refusal and the
+#     difference each give the line to add, word for word as the shell refused
+#     and as the answers differ; a list line naming a case the corpus does not
+#     hold is a problem with its line to remove, reported before the cases
+#     run, and a line of another corpus is left to `stray_lines`.
 #   * test_a_table_that_cannot_be_registered_stops_its_corpus: a table whose
 #     file does not exist is one problem naming the corpus and the table, and
 #     no case of the corpus runs.
@@ -133,12 +135,16 @@ def test_each_case_is_held_to_its_answer_or_its_line() raises:
 def test_cases_no_list_holds_are_problems_with_the_lines_to_add() raises:
     var root = _corpus_dir("unlisted")
     var refused = _refusal_text(root)
+    var lists = Lists()
+    lists.refusals["c/gone"] = String("parse: no")
+    lists.differences["other/x"] = String(_DIFFERENCE)
     var report = Report()
-    run_corpus(read_corpus("c", root + "/cases", root + "/tables"), Lists(), report, _WORKERS)
+    run_corpus(read_corpus("c", root + "/cases", root + "/tables"), lists, report, _WORKERS)
     _assert_lines(report.answered, ["c/a_ordered", "c/b_rows"])
     _assert_lines(
         report.problems,
         [
+            "c/gone: listed in refusals.tsv, and the corpus has no such case",
             "c/c_refused: refused: " + refused + "; no list holds it",
             "c/d_differs: the answer differs from DuckDB's: " + _DIFFERENCE + "; no list holds it",
         ],
@@ -146,6 +152,7 @@ def test_cases_no_list_holds_are_problems_with_the_lines_to_add() raises:
     _assert_lines(
         _changes(report),
         [
+            "refusals.tsv: - c/gone\tparse: no",
             "refusals.tsv: + c/c_refused\t" + refused,
             "differences.tsv: + c/d_differs\t" + _DIFFERENCE,
         ],

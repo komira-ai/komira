@@ -22,14 +22,17 @@
 #     a case each list names that answers as DuckDB.
 #   * test_an_outcome_listed_otherwise_has_both_changes: a refusal or a
 #     difference with other text than listed, a difference listed as a
-#     refusal, a refusal listed in both lists and one listed as a difference.
+#     refusal, a refusal listed as a difference, and an answer, a refusal and
+#     a difference each listed in both lists.
 #   * test_a_failed_run_is_a_problem_that_changes_no_list: a failure is never
-#     taken for a refusal, listed or not.
+#     taken for a refusal, whether unlisted, listed as a refusal or a gap.
 #   * test_a_gap_is_held_to_the_shells_refusal_alone: a gap refused with its
-#     line is held whatever the lists hold; a gap answered as the lists say
-#     is a line to remove from the gap list; a gap refused otherwise is a gap
-#     line to replace; a gap answered otherwise than the lists hold is the gap
-#     line to remove and the list lines to change.
+#     line is held whatever other text the lists hold; a gap the shell does as
+#     the corpus's lists say (answered with no line, or refused with the text
+#     refusals.tsv holds, the gap's own or another) is closed, its line to
+#     remove; a gap refused otherwise is a gap line to replace; a gap answered
+#     otherwise than the lists hold is the gap line to remove and the list
+#     lines to change.
 #   * test_lines_naming_no_case_or_no_corpus_are_problems_with_the_line_to_remove:
 #     a line of each list naming a case its corpus does not hold, or a corpus
 #     that is not run.
@@ -155,8 +158,8 @@ def test_a_listed_case_answered_as_duckdb_is_a_problem_with_the_line_to_remove()
 
 def test_an_outcome_listed_otherwise_has_both_changes() raises:
     var lists = _lists(
-        ["c/a", "parse: old", "c/c", "parse: no", "c/d", "parse: no"],
-        ["c/b", _OTHER, "c/d", _WRONG, "c/e", _WRONG],
+        ["c/a", "parse: old", "c/c", "parse: no", "c/d", "parse: no", "c/f", "parse: no", "c/g", "parse: no"],
+        ["c/b", _OTHER, "c/d", _WRONG, "c/e", _WRONG, "c/f", _WRONG, "c/g", _WRONG],
         List[String](),
     )
     var report = Report()
@@ -165,6 +168,8 @@ def test_an_outcome_listed_otherwise_has_both_changes() raises:
     judge(report, "c/c", Outcome.differs(_WRONG), lists)
     judge(report, "c/d", Outcome.refused("parse: no"), lists)
     judge(report, "c/e", Outcome.refused("parse: no"), lists)
+    judge(report, "c/f", Outcome.answered(), lists)
+    judge(report, "c/g", Outcome.differs(_WRONG), lists)
     _assert_lines(
         report.problems,
         [
@@ -173,6 +178,9 @@ def test_an_outcome_listed_otherwise_has_both_changes() raises:
             "c/c: the answer differs from DuckDB's: " + _WRONG + "; refusals.tsv lists parse: no",
             "c/d: refused: parse: no; refusals.tsv lists parse: no; differences.tsv lists " + _WRONG,
             "c/e: refused: parse: no; differences.tsv lists " + _WRONG,
+            "c/f: answered as DuckDB; refusals.tsv lists parse: no; differences.tsv lists " + _WRONG,
+            "c/g: the answer differs from DuckDB's: " + _WRONG + "; refusals.tsv lists parse: no; differences.tsv lists "
+            + _WRONG,
         ],
     )
     _assert_lines(
@@ -187,40 +195,59 @@ def test_an_outcome_listed_otherwise_has_both_changes() raises:
             "differences.tsv: - c/d\t" + _WRONG,
             "differences.tsv: - c/e\t" + _WRONG,
             "refusals.tsv: + c/e\tparse: no",
+            "refusals.tsv: - c/f\tparse: no",
+            "differences.tsv: - c/f\t" + _WRONG,
+            "refusals.tsv: - c/g\tparse: no",
         ],
     )
+    _assert_lines(report.answered, List[String]())
     _assert_lines(report.refused, List[String]())
     _assert_lines(report.differs, List[String]())
 
 
 def test_a_failed_run_is_a_problem_that_changes_no_list() raises:
-    var lists = _lists(["c/b", "the run failed: x"], List[String](), List[String]())
+    var lists = _lists(["c/b", "the run failed: x"], List[String](), ["c/c", "the run failed: x"])
     var report = Report()
     judge(report, "c/a", Outcome.failed("the run failed: x"), lists)
     judge(report, "c/b", Outcome.failed("the run failed: x"), lists)
-    _assert_lines(report.problems, ["c/a: the run failed: x", "c/b: the run failed: x"])
+    judge(report, "c/c", Outcome.failed("the run failed: x"), lists)
+    _assert_lines(
+        report.problems, ["c/a: the run failed: x", "c/b: the run failed: x", "c/c: the run failed: x"]
+    )
     _assert_lines(_changes(report), List[String]())
     _assert_lines(report.refused, List[String]())
+    _assert_lines(report.gaps, List[String]())
 
 
 def test_a_gap_is_held_to_the_shells_refusal_alone() raises:
     var lists = _lists(
-        ["c/a", "execute: run_sql's own"],
+        ["c/a", "execute: run_sql's own", "c/e", "bind: same", "c/f", "bind: listed"],
         ["c/d", _WRONG],
-        ["c/a", "bind: gap", "c/b", "bind: gap", "c/c", "bind: gap", "c/d", "bind: gap"],
+        [
+            "c/a", "bind: gap",
+            "c/b", "bind: gap",
+            "c/c", "bind: gap",
+            "c/d", "bind: gap",
+            "c/e", "bind: same",
+            "c/f", "bind: old",
+        ],
     )
     var report = Report()
     judge(report, "c/a", Outcome.refused("bind: gap"), lists)
     judge(report, "c/b", Outcome.answered(), lists)
     judge(report, "c/c", Outcome.refused("bind: other"), lists)
     judge(report, "c/d", Outcome.differs(_OTHER), lists)
+    judge(report, "c/e", Outcome.refused("bind: same"), lists)
+    judge(report, "c/f", Outcome.refused("bind: listed"), lists)
     _assert_lines(report.gaps, ["c/a"])
     _assert_lines(
         report.problems,
         [
-            "c/b: answered as DuckDB; corpus_gaps.tsv lists bind: gap",
+            "c/b: answered as DuckDB, as the corpus's lists hold it; corpus_gaps.tsv lists bind: gap",
             "c/c: refused: bind: other; corpus_gaps.tsv lists bind: gap",
             "c/d: the answer differs from DuckDB's: " + _OTHER + "; corpus_gaps.tsv lists bind: gap",
+            "c/e: refused: bind: same, as the corpus's lists hold it; corpus_gaps.tsv lists bind: same",
+            "c/f: refused: bind: listed, as the corpus's lists hold it; corpus_gaps.tsv lists bind: old",
         ],
     )
     _assert_lines(
@@ -232,6 +259,8 @@ def test_a_gap_is_held_to_the_shells_refusal_alone() raises:
             "corpus_gaps.tsv: - c/d\tbind: gap",
             "differences.tsv: - c/d\t" + _WRONG,
             "differences.tsv: + c/d\t" + _OTHER,
+            "corpus_gaps.tsv: - c/e\tbind: same",
+            "corpus_gaps.tsv: - c/f\tbind: old",
         ],
     )
     _assert_lines(report.answered, List[String]())

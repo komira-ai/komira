@@ -9,7 +9,9 @@
 # the corpus's differences.tsv, how its answer differs. A case the shell's
 # gap list (corpus_gaps.tsv) names is held to the shell's refusal in that
 # list instead: the corpus's lists hold what the engine's run_sql does with
-# it, which the shell does not yet do.
+# it, which the shell does not yet do. A gap case the shell does as the
+# corpus's lists say (an answer they hold, or a refusal with their text) is a
+# closed gap: a problem whose change removes the gap's line.
 #
 # A held case is counted in its bucket of the `Report`. Anything else is a
 # problem, one line naming the case, what it did and what the lists hold;
@@ -225,6 +227,14 @@ def judge(mut report: Report, key: String, outcome: Outcome, lists: Lists):
     var gap = lists.gaps.get(key)
     if gap:
         ref g = gap.value()
+        if held:
+            # The shell does what the corpus's lists say (it answers, or
+            # refuses with the listed text): the gap is closed.
+            report.problems.append(
+                key + ": " + outcome.what() + ", as the corpus's lists hold it; " + GAPS + " lists " + g
+            )
+            report.changes.append(Change(String(GAPS), "-", key + "\t" + g))
+            return
         if outcome.kind == OUTCOME_REFUSED and outcome.text == g:
             report.gaps.append(key)
             return
