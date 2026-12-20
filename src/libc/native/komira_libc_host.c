@@ -441,10 +441,12 @@ int komira_libc_setpriority(int nice) {
 #define KOMIRA_SIGNAL_TERM 2
 
 // kill(2) of the process `pid`, or of the process group it leads when
-// `group`, with the signal `kind`. A pid below 1 is refused (EINVAL) before
-// any call: kill(2) reads 0 and -1 as "my group" and "every process".
+// `group`, with the signal `kind`. Refused (EINVAL) before any call: a pid
+// below 1, since kill(2) reads 0 and -1 as "my group" and "every process";
+// and a group below 2, since the group 1 would be sent as kill(-1), every
+// process.
 int komira_libc_kill(int pid, int kind, int group) {
-    if (pid < 1) {
+    if (pid < 1 || (group && pid < 2)) {
         return EINVAL;
     }
     int sig;

@@ -18,7 +18,8 @@
 # A failure raises a `SysError` naming the call and its arguments:
 # "setuid(0): EPERM (errno 1)". An argument the kernel would read as
 # something else is refused before any call, with EINVAL: a pid below 1 for
-# `kill` (0 and -1 name a group and every process), an `execv` with no
+# `kill` (0 and -1 name a group and every process), a group below 2 for
+# `kill_group` (1 would be sent as -1, every process), an `execv` with no
 # argument, or a path or an argument holding a NUL byte.
 #
 # FFI-BOUNDARY: `komira_libc_geteuid`, `komira_libc_getegid`,
@@ -205,7 +206,9 @@ def kill(pid: Int32, signal: Signal) raises SysError:
 
 def kill_group(pgid: Int32, signal: Signal) raises SysError:
     """Send `signal` to every process of the process group `pgid` (kill(2) of
-    `-pgid`). A group id below 1 is refused before any call (EINVAL).
+    `-pgid`). A group id below 2 is refused before any call (EINVAL): 0
+    would be kill(0), the caller's own group, and 1 would be kill(-1), every
+    process the caller may signal.
 
     Raises a `SysError`: ESRCH when no process is in the group.
     """

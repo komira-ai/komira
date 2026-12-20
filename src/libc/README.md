@@ -75,7 +75,10 @@ each name from its module:
   capacity calls and `splice` are Linux system calls; on macOS they raise
   ENOSYS.
 - `libc.errno_text`: `errno_text`, the `<strerror text> (errno N)` form in
-  which `libc.unix_socket` and `libc.pipe` name a failed system call.
+  which `libc.unix_socket` and `libc.pipe` name a failed system call; and
+  the private `<NAME> (errno N)` form ("ENOENT (errno 2)") of the errors of
+  `fd_calls`, `path_calls`, `dir_walk` and `anonymous_map`, and of every
+  `SysError`.
 - `libc.posix`: the one `getenv` (`_read_env`, and `_read_env_into`
   for secrets), the one `unsetenv` (`_unset_env`, which removes a secret's
   variable once it is read), the `access(2)` probes `_path_is_directory` and
@@ -83,7 +86,8 @@ each name from its module:
 - `libc.process_calls`: `geteuid`, `getegid`, `setuid`, `setgid` and
   `setgroups` (for the calling thread only), `setrlimit` of a `Resource`,
   `getpriority` and `setpriority` (the calling thread's nice), `kill` and
-  `kill_group` with a `Signal` (a pid below 1 is refused), and `execv`. The
+  `kill_group` with a `Signal` (a pid below 1, and a group below 2, is
+  refused), and `execv`. The
   id and priority setters are Linux's; macOS answers ENOSYS.
 - `libc.sys_error`: `SysError`, the error `at_calls`, `file_calls`,
   `mount_calls`, `namespaces`, `process_calls` and `xfs_quota`

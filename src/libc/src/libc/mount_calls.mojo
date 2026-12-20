@@ -11,8 +11,8 @@
 # attached goes when its descriptor is closed.
 #
 # Each needs CAP_SYS_ADMIN over the caller's mount namespace (EPERM without
-# it), and Linux 5.12 or later; an older kernel answers ENOSYS, and so does
-# macOS. A caller that asks whether the kernel has a call makes it and reads
+# it), and the Linux version its docstring names; an older kernel answers
+# ENOSYS, and so does macOS. A caller that asks whether the kernel has a call makes it and reads
 # any answer but ENOSYS as yes.
 #
 # A failure raises a `SysError` naming the call: "open_tree_clone(fd 5): EPERM

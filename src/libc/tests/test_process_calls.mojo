@@ -181,6 +181,10 @@ def test_a_pid_below_one_is_refused_before_any_call() raises:
         String(_kill_error(Int32(0), Signal.TERM, True)),
         "kill_group(0, SIGTERM): EINVAL (errno 22)",
     )
+    # The group 1 would be kill(-1): every process the caller may signal.
+    var group_one = _kill_error(Int32(1), Signal.TERM, True)
+    assert_true(group_one.errno == Errno.EINVAL, String(group_one))
+    assert_equal(String(group_one), "kill_group(1, SIGTERM): EINVAL (errno 22)")
     var unknown = _kill_error(_NO_SUCH_PID, Signal(9), False)
     assert_true(unknown.errno == Errno.EINVAL, String(unknown))
 
