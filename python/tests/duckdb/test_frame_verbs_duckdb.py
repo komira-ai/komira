@@ -57,7 +57,8 @@ below is a copy of its own, since a test file cannot import another.
   case=False), match, fullmatch, replace (literal, every occurrence; regex; regex
   ignoring case), slice (several), pad (left, right, a width shorter and longer
   than the values), extract(expand=False) over rows that match; each as a column
-  and as a filter; a NULL in is a NULL out;
+  and as a filter; a regex replace and match over a lowered string; a NULL in
+  is a NULL out;
 - Series.dt: year, quarter, month, day, hour, minute, second, microsecond,
   dayofweek and aliases, dayofyear, floor("D"), floor("h") on the timestamp;
   year, month, day and dayofweek on the date; a filter on a field;
@@ -1085,6 +1086,16 @@ STRS = [
         lambda s: s.str.upper().str.startswith("BA"),
         "starts_with(upper(s), 'BA')",
     ),
+    str_case(
+        "str.replace a regex over a lowered string",
+        lambda s: s.str.lower().str.replace("a", "b", regex=True),
+        "regexp_replace(lower(s), 'a', 'b', 'g')",
+    ),
+    str_case(
+        "str.contains a regex over a lowered string",
+        lambda s: s.str.lower().str.contains("an+a"),
+        "regexp_matches(lower(s), 'an+a')",
+    ),
     Case(
         "str.extract of the digits of the rows that have some",
         extract_program("([0-9]+)", "[0-9]+"),
@@ -1334,8 +1345,6 @@ TYPES = [
 #   - a cast from a bool to a string, from a date or timestamp to a
 #     string, from a timestamp to a date, from a string to a date: the engine's
 #     cast has no arm for those pairs;
-#   - a regex over a computed string (the lowered Series): the engine's regex
-#     operations take a column as their input, not an expression;
 #   - a filter whose condition holds a CASE (a Series.replace compared in
 #     the filter itself): the filter's NULL-collapse walk has no arm for a
 #     CASE. A filter on a column replace made works (REPLACES).
@@ -1345,14 +1354,6 @@ ENGINE_REFUSED = [
     ("a cast of a date to a string", lambda d: d.astype({"d": "string"})),
     ("a cast of a timestamp to a date", lambda d: d.astype({"t": "date32"})),
     ("a cast of a string to a date", lambda d: d.astype({"s": "date32"})),
-    (
-        "a regex replace over a lowered string",
-        lambda d: on(d[["n", "s"]], lambda f: f.assign(r=f["s"].str.lower().str.replace("a", "b", regex=True))),
-    ),
-    (
-        "a regex match over a lowered string",
-        lambda d: on(d[["n", "s"]], lambda f: f.assign(r=f["s"].str.lower().str.contains("an+a"))),
-    ),
     ("a filter on a Series.replace in the condition", lambda d: d[d["k"].replace(-4, None) < 0]),
 ]
 
