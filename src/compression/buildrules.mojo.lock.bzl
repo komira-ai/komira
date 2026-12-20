@@ -6,7 +6,7 @@ MOJO = "1.1.0"
 CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
 MANIFEST_SHA256 = {
     "../lz4/mopm.toml": "04e9190c6b2a76ac7c5880572cd9f3258f2e967c6438aa08510ac93a09c70eb1",
-    "../zlib/mopm.toml": "a338fc1e70e8358cc44ca242020d77926c3d46ab02a5f0b47c36c7d7f46c96ea",
+    "../zlib/mopm.toml": "6a2a4d4ca529acbbdd6e47cbd6582e38d4eb9ea2e0c43dba73238362bf48d55a",
     "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
     "mopm.lock": "6b338c1162e0bb8df4c950e1b36f2702ccfe7d36816691803834663f2b54a2d4",
     "mopm.toml": "d31801681163388686fc1b8767f8d00ff063f3f14a1381fd1e2a8a91a0b6fe1e",

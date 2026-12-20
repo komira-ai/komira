@@ -9,7 +9,7 @@ MANIFEST_SHA256 = {
     "../fork_join/mopm.toml": "c2d13f541439271aee01128eb53eb39398ce9e7ca1d3d9baf710b1b3f19a3978",
     "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
     "mopm.lock": "032c573fe493af3c46fc394773de8028cc454d10af25e1019f43d6c95486db87",
-    "mopm.toml": "80f57ee22ddfd46df4346b42887971d129650c1ae49f24203010f6a445287177",
+    "mopm.toml": "f8c00cd13f00a21cfe7eb0c382aa7d0b99b22ac331cd8af5ac491560ded313c7",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 6,
@@ -48,14 +48,15 @@ GRAPH_JSON = r'''{
       "kind": "lib",
       "root": "src/clock/src/clock",
       "srcs": [
-        {"path": "src/clock/src/clock/__init__.mojo", "sha256": "740a6a92fcd5f56edbd790008ca21ed849e8dd01844708b42b2fdf4065d3975e"},
-        {"path": "src/clock/src/clock/clock.mojo", "sha256": "e1c1635d460f43142cf646ac034d8d10e79ac9d156614b74392f34cf0ba7aeec"}
+        {"path": "src/clock/src/clock/__init__.mojo", "sha256": "47a98be4026a5835997baaf44a9d91f769d047c51f020786375c27f23ba6882e"},
+        {"path": "src/clock/src/clock/clock.mojo", "sha256": "e1c1635d460f43142cf646ac034d8d10e79ac9d156614b74392f34cf0ba7aeec"},
+        {"path": "src/clock/src/clock/seam.mojo", "sha256": "dd93a6dcb53ac719d0bf671fbfc43fcd86edbc4f049ebf456d8dea479dd1dc29"}
       ],
       "deps": [],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["clock.mojoc"],
-      "key": "2348ae905c1a6285ed0554126070c139ab2d3f969f0ecec124ac28ff3c3325cd"
+      "key": "57ae24b78396a3a7c2781d740ce3d9d7a3eb362e65d437743323ff1a045cad19"
     },
     {
       "id": "komira-ai/clock@0.1.0#mojo1.1.0/test:src/clock/tests/test_clock.mojo",
@@ -70,6 +71,20 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_clock.pass"]
+    },
+    {
+      "id": "komira-ai/clock@0.1.0#mojo1.1.0/test:src/clock/tests/test_seam.mojo",
+      "package": "komira-ai/clock",
+      "import": "clock",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/clock/tests/test_seam.mojo", "sha256": "858850803e8613ee2f3f556811df47f0d999a962b1cf63f69f5254e98581becc"}
+      ],
+      "deps": ["komira-ai/clock@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_seam.pass"]
     },
     {
       "id": "komira-ai/fork_join@0.1.0#mojo1.1.0/lib",
@@ -124,14 +139,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "kind": "lib",
       "root": "src/clock/src/clock",
       "srcs": [
-        {"path": "src/clock/src/clock/__init__.mojo", "sha256": "740a6a92fcd5f56edbd790008ca21ed849e8dd01844708b42b2fdf4065d3975e"},
-        {"path": "src/clock/src/clock/clock.mojo", "sha256": "e1c1635d460f43142cf646ac034d8d10e79ac9d156614b74392f34cf0ba7aeec"}
+        {"path": "src/clock/src/clock/__init__.mojo", "sha256": "47a98be4026a5835997baaf44a9d91f769d047c51f020786375c27f23ba6882e"},
+        {"path": "src/clock/src/clock/clock.mojo", "sha256": "e1c1635d460f43142cf646ac034d8d10e79ac9d156614b74392f34cf0ba7aeec"},
+        {"path": "src/clock/src/clock/seam.mojo", "sha256": "dd93a6dcb53ac719d0bf671fbfc43fcd86edbc4f049ebf456d8dea479dd1dc29"}
       ],
       "deps": [],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["clock.mojoc"],
-      "key": "76e3b12aa751ed668bb01e7a2df4a9a9435780b8c82f23bf00dd33167e6d5c90"
+      "key": "49a6dbd8f375a2568090eea2e4de1f3a43be03ce749ed2d9bbde5f5c53181eb8"
     },
     {
       "id": "komira-ai/clock@0.1.0#mojo1.1.0/test:src/clock/tests/test_clock.mojo",
@@ -146,6 +162,20 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_clock.pass"]
+    },
+    {
+      "id": "komira-ai/clock@0.1.0#mojo1.1.0/test:src/clock/tests/test_seam.mojo",
+      "package": "komira-ai/clock",
+      "import": "clock",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/clock/tests/test_seam.mojo", "sha256": "858850803e8613ee2f3f556811df47f0d999a962b1cf63f69f5254e98581becc"}
+      ],
+      "deps": ["komira-ai/clock@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_seam.pass"]
     },
     {
       "id": "komira-ai/fork_join@0.1.0#mojo1.1.0/lib",
@@ -197,14 +227,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "kind": "lib",
       "root": "src/clock/src/clock",
       "srcs": [
-        {"path": "src/clock/src/clock/__init__.mojo", "sha256": "740a6a92fcd5f56edbd790008ca21ed849e8dd01844708b42b2fdf4065d3975e"},
-        {"path": "src/clock/src/clock/clock.mojo", "sha256": "e1c1635d460f43142cf646ac034d8d10e79ac9d156614b74392f34cf0ba7aeec"}
+        {"path": "src/clock/src/clock/__init__.mojo", "sha256": "47a98be4026a5835997baaf44a9d91f769d047c51f020786375c27f23ba6882e"},
+        {"path": "src/clock/src/clock/clock.mojo", "sha256": "e1c1635d460f43142cf646ac034d8d10e79ac9d156614b74392f34cf0ba7aeec"},
+        {"path": "src/clock/src/clock/seam.mojo", "sha256": "dd93a6dcb53ac719d0bf671fbfc43fcd86edbc4f049ebf456d8dea479dd1dc29"}
       ],
       "deps": [],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["clock.mojoc"],
-      "key": "f5ff789a1723b1afa04130ef890f35f4162166e9a6bfc368e8b2e720d6d4f7f8"
+      "key": "cc9e07bfa8d8a0c067f1a9991eb596bfecdfacd9e9e9af1f5643c47361b22c66"
     },
     {
       "id": "komira-ai/clock@0.1.0#mojo1.1.0/test:src/clock/tests/test_clock.mojo",
@@ -219,6 +250,20 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_clock.pass"]
+    },
+    {
+      "id": "komira-ai/clock@0.1.0#mojo1.1.0/test:src/clock/tests/test_seam.mojo",
+      "package": "komira-ai/clock",
+      "import": "clock",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/clock/tests/test_seam.mojo", "sha256": "858850803e8613ee2f3f556811df47f0d999a962b1cf63f69f5254e98581becc"}
+      ],
+      "deps": ["komira-ai/clock@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_seam.pass"]
     },
     {
       "id": "komira-ai/fork_join@0.1.0#mojo1.1.0/lib",

@@ -55,8 +55,9 @@ struct PathDiscovery(Movable, Deinitable):
         `fs.list(path_spec)`; if False, populates `_paths` with a
         single-element slab containing `path_spec` itself.
 
-        v0.1 enumeration is eager + ordered (stable, alphanumeric for
-        directory-scan via `fs.list`'s contract). v0.2+ may add a
+        v0.1 enumeration is eager + ordered: a directory scan's paths are
+        sorted lexically here, because `fs.list` promises no order (an S3
+        Express directory bucket lists keys in none). v0.2+ may add a
         streaming variant that produces paths incrementally.
 
         Args:
@@ -76,6 +77,7 @@ struct PathDiscovery(Movable, Deinitable):
         var paths = Slab[String].create(8)
         if fs.is_dir(path_spec):
             var listed = fs.list(path_spec)
+            sort(listed)
             var i = 0
             while i < len(listed):
                 paths.append(listed[i].copy())
@@ -129,10 +131,13 @@ struct PathDiscovery(Movable, Deinitable):
         Generic METHOD parameter `FS: FileSystem` — NOT a struct param,
         so the `MultiConsumerSource[FS, RF, expr_o, filter_o]`
         signature stays at 4 type params per spec
+
+        A directory's paths are sorted lexically, as `open` sorts them.
         """
         var out = List[String]()
         if fs.is_dir(path_spec):
             var listed = fs.list(path_spec)
+            sort(listed)
             var i = 0
             while i < len(listed):
                 out.append(listed[i].copy())
