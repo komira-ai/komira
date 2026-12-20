@@ -227,6 +227,7 @@ def main() raises:
             " as root (euid 0), which may take any id; the root side is"
             " libc_kernel_integration's, by CAP_SETUID and CAP_SETGID"
         )
+        suite.test[test_taking_another_users_ids_is_refused_without_root]()
         suite.skip[test_taking_another_users_ids_is_refused_without_root]()
     else:
         suite.test[test_taking_another_users_ids_is_refused_without_root]()

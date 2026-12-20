@@ -424,21 +424,27 @@ def main() raises:
             "test_setns_and_bind_in_netns_are_refused_without_cap_sys_admin",
             "the process holds CAP_SYS_ADMIN (" + root + ")",
         )
+        suite.test[test_setns_and_bind_in_netns_are_refused_without_cap_sys_admin]()
         suite.skip[test_setns_and_bind_in_netns_are_refused_without_cap_sys_admin]()
         _skip_line(
             "test_the_mount_calls_are_refused_without_cap_sys_admin",
             "the process holds CAP_SYS_ADMIN (" + root + ")",
         )
+        suite.test[test_the_mount_calls_are_refused_without_cap_sys_admin]()
         suite.skip[test_the_mount_calls_are_refused_without_cap_sys_admin]()
     else:
         var why = "needs CAP_SYS_ADMIN, which the process lacks (" + root + ")"
         _skip_line("test_bind_in_netns_makes_listeners_with_cap_sys_admin", why)
+        suite.test[test_bind_in_netns_makes_listeners_with_cap_sys_admin]()
         suite.skip[test_bind_in_netns_makes_listeners_with_cap_sys_admin]()
         _skip_line("test_a_cloned_tree_made_read_only_refuses_a_new_file", why)
+        suite.test[test_a_cloned_tree_made_read_only_refuses_a_new_file]()
         suite.skip[test_a_cloned_tree_made_read_only_refuses_a_new_file]()
         _skip_line("test_quotactl_answers_the_kernel_errno_with_cap_sys_admin", why)
+        suite.test[test_quotactl_answers_the_kernel_errno_with_cap_sys_admin]()
         suite.skip[test_quotactl_answers_the_kernel_errno_with_cap_sys_admin]()
         _skip_line("test_unshare_gives_a_mount_namespace_with_cap_sys_admin", why)
+        suite.test[test_unshare_gives_a_mount_namespace_with_cap_sys_admin]()
         suite.skip[test_unshare_gives_a_mount_namespace_with_cap_sys_admin]()
         suite.test[test_setns_and_bind_in_netns_are_refused_without_cap_sys_admin]()
         suite.test[test_the_mount_calls_are_refused_without_cap_sys_admin]()
@@ -449,12 +455,14 @@ def main() raises:
             "test_raising_a_hard_limit_is_refused_without_cap_sys_resource",
             "the process holds CAP_SYS_RESOURCE (" + root + ")",
         )
+        suite.test[test_raising_a_hard_limit_is_refused_without_cap_sys_resource]()
         suite.skip[test_raising_a_hard_limit_is_refused_without_cap_sys_resource]()
     else:
         _skip_line(
             "test_a_lowered_hard_limit_is_raised_back_with_cap_sys_resource",
             "needs CAP_SYS_RESOURCE, which the process lacks (" + root + ")",
         )
+        suite.test[test_a_lowered_hard_limit_is_raised_back_with_cap_sys_resource]()
         suite.skip[test_a_lowered_hard_limit_is_raised_back_with_cap_sys_resource]()
         suite.test[test_raising_a_hard_limit_is_refused_without_cap_sys_resource]()
 
@@ -464,12 +472,14 @@ def main() raises:
             "test_groups_and_another_group_are_refused_without_cap_setgid",
             "the process holds CAP_SETGID (" + root + ")",
         )
+        suite.test[test_groups_and_another_group_are_refused_without_cap_setgid]()
         suite.skip[test_groups_and_another_group_are_refused_without_cap_setgid]()
     else:
         _skip_line(
             "test_groups_and_the_group_id_are_set_with_cap_setgid",
             "needs CAP_SETGID, which the process lacks (" + root + ")",
         )
+        suite.test[test_groups_and_the_group_id_are_set_with_cap_setgid]()
         suite.skip[test_groups_and_the_group_id_are_set_with_cap_setgid]()
         suite.test[test_groups_and_another_group_are_refused_without_cap_setgid]()
 
@@ -481,6 +491,7 @@ def main() raises:
             "the process holds CAP_SETUID (" + root + "); taking another uid"
             " cannot be undone on the test's thread",
         )
+        suite.test[test_another_uid_is_refused_without_cap_setuid]()
         suite.skip[test_another_uid_is_refused_without_cap_setuid]()
     else:
         suite.test[test_another_uid_is_refused_without_cap_setuid]()
@@ -491,12 +502,14 @@ def main() raises:
             "test_giving_a_file_away_is_refused_without_cap_chown",
             "the process holds CAP_CHOWN (" + root + ")",
         )
+        suite.test[test_giving_a_file_away_is_refused_without_cap_chown]()
         suite.skip[test_giving_a_file_away_is_refused_without_cap_chown]()
     else:
         _skip_line(
             "test_a_file_is_given_to_another_user_with_cap_chown",
             "needs CAP_CHOWN, which the process lacks (" + root + ")",
         )
+        suite.test[test_a_file_is_given_to_another_user_with_cap_chown]()
         suite.skip[test_a_file_is_given_to_another_user_with_cap_chown]()
         suite.test[test_giving_a_file_away_is_refused_without_cap_chown]()
 
@@ -508,5 +521,6 @@ def main() raises:
             "TEST_TMPDIR is on a file system of type " + hex(fs.magic)
             + ", not XFS (0x58465342)",
         )
+        suite.test[test_project_attributes_are_read_and_written_back_on_xfs]()
         suite.skip[test_project_attributes_are_read_and_written_back_on_xfs]()
     suite^.run()

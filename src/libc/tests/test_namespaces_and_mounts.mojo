@@ -196,6 +196,7 @@ def main() raises:
             " root (euid 0), which may hold CAP_SYS_ADMIN; both sides are"
             " libc_kernel_integration's, by CAP_SYS_ADMIN"
         )
+        suite.test[test_namespaces_and_mounts_are_refused_without_root]()
         suite.skip[test_namespaces_and_mounts_are_refused_without_root]()
     else:
         suite.test[test_namespaces_and_mounts_are_refused_without_root]()

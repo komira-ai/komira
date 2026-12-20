@@ -188,6 +188,7 @@ def main() raises:
             " root (euid 0), which may give a file away; the root side is"
             " libc_kernel_integration's, by CAP_CHOWN"
         )
+        suite.test[test_fchown_to_another_user_is_refused_without_root]()
         suite.skip[test_fchown_to_another_user_is_refused_without_root]()
     else:
         suite.test[test_fchown_to_another_user_is_refused_without_root]()
