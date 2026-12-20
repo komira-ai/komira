@@ -1,6 +1,6 @@
 # How do I change a column's data type?
 
-Cast it: `CAST(col AS type)` or `col::type`, to `INTEGER`, `BIGINT`, `REAL`, `DOUBLE` or, from an integer, `VARCHAR`. Text to a number is not served yet.
+Cast it: `CAST(col AS type)` or `col::type`, to `INTEGER`, `BIGINT`, `REAL`, `DOUBLE` or, from an integer, `VARCHAR`.
 
 <!-- include example.sql -->
 ```sql
@@ -78,7 +78,6 @@ s.close();
 
 ## Notes
 
-- This form is partial: it changes a number's type, and not text into a number. `CAST` from a string to `BIGINT` is refused by name today (`probe_text_to_number.sql` holds the refusal); the engine does not yet round a fractional text the way DuckDB does, so it refuses every string operand rather than answer differently. Cast a numeric column, or convert the text before the statements run.
 - The input file is made in the example itself: `COPY (<query of literal rows>) TO 'items.csv' (FORMAT csv, HEADER true)` writes one file and answers one column, `Count`, with the number of rows it wrote (3).
 - `CAST(x AS type)` and `x::type` are the same cast. `INTEGER`, `BIGINT`, `REAL` and `DOUBLE` are served as targets, and `VARCHAR` from an integer or a string operand. `CAST(<float or decimal> AS VARCHAR)` is refused by name today.
 - A cast from a float to an integer rounds half to even, as DuckDB does: 2.5 gives 2 and 3.5 gives 4. Check a float column before casting it down.

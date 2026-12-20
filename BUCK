@@ -90,8 +90,12 @@ zig_test(
     name = "farm_connect_cases",
     exec_compatible_with = LINUX_X86_64,
     src = ".github/actions/farm-connect/action_test.zig",
-    # The cases of the step that waits for the farm, imported by action_test.zig.
-    imports = [".github/actions/farm-connect/probe_test.zig"],
+    # The cases of the step that waits for the farm and of the run token, imported by
+    # action_test.zig.
+    imports = [
+        ".github/actions/farm-connect/probe_test.zig",
+        ".github/actions/farm-connect/run_token_test.zig",
+    ],
     data = dict(
         {"action.yml": ".github/actions/farm-connect/action.yml"},
         **{w.removeprefix(".github/"): w for w in WORKFLOWS}

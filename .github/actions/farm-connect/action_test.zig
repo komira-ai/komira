@@ -52,15 +52,19 @@
 //!    is not written to the machine buckconfig, which carries no section of
 //!    the CI's own; a value that is not a whole number of minutes from 1 to
 //!    120 is refused;
-//!  - the priority class: `farm-qos` set to `batch` or `ci` writes exactly one
+//!  - the qos header: `farm-qos` set to `batch` or `ci` writes exactly one
 //!    `http_headers = x-kbf-qos:<class>` line under `[buck2_re_client]`, and left out
-//!    writes none (so a pull-request check sends no header and queues as `ci`); any
-//!    other value, or one with a line break, is refused. Every workflow step that uses
-//!    the action in release.yml, release-macos.yml, pypi.yml (both of pypi.yml's build jobs) or npm.yml
-//!    (its build, test and macOS jobs) passes `farm-qos: batch`,
-//!    and no step of any other
-//!    workflow passes `farm-qos` at all, so the release work queues behind the
-//!    pull-request checks and the pull-request checks are never lowered.
+//!    writes none (so a pull-request check sends no x-kbf-qos); any other value, or
+//!    one with a line break, is refused. Every workflow step that uses the action in
+//!    release.yml, release-macos.yml, pypi.yml (both of pypi.yml's build jobs) or
+//!    npm.yml (its build, test and macOS jobs) passes `farm-qos: batch`, and no step
+//!    of any other workflow passes `farm-qos` at all. The header is what the action
+//!    writes; the farm does not read it today (docs/ci.md, "Priority");
+//!  - the run token: what `run-token` writes, asks and prints has cases of its
+//!    own (run_token_test.zig, imported below). Every workflow step that uses the
+//!    action passes `run-token` only in pr.yml, and there exactly
+//!    `${{ github.event_name == 'merge_group' }}`, so only a merge group's check
+//!    sends the token.
 
 const std = @import("std");
 const t = std.testing;
@@ -176,7 +180,7 @@ pub fn step(action: Action, name: []const u8) !Step {
 
 pub const Value = struct { name: []const u8, value: []const u8 };
 
-const Outcome = struct {
+pub const Outcome = struct {
     /// The exit status of the first step that failed, or 0.
     code: u8,
     out: []const u8,
@@ -185,6 +189,9 @@ const Outcome = struct {
     /// $HOME/darwin.buckconfig, the file a case names as darwin-config-file
     /// (`@HOME@/darwin.buckconfig`), or null when none was written.
     darwin_file: ?[]const u8,
+    /// The arguments of the last `curl` call, one per line, when the case's
+    /// stand-in for curl was called; null when it never was.
+    curl_args: ?[]const u8 = null,
 };
 
 /// A case's value may name the case's own HOME as `@HOME@`: an absolute path the
@@ -212,9 +219,22 @@ pub fn valueOf(action: Action, values: []const Value, name: []const u8) ![]const
     return error.UndeclaredInput;
 }
 
+/// What a case adds to the runner it stands for: shell functions prepended to
+/// each step's script (a stand-in for a command), and variables of the job's
+/// environment, which reach a step without its `env:` (GitHub sets
+/// ACTIONS_ID_TOKEN_REQUEST_URL and ACTIONS_ID_TOKEN_REQUEST_TOKEN there).
+pub const Runner = struct {
+    stubs: []const u8 = "",
+    env: []const Value = &.{},
+};
+
 /// Runs the check, then the writer, as the runner would (bash -e there,
 /// busybox sh -e here: the scripts are POSIX sh), in a HOME of its own.
 fn runAction(ar: std.mem.Allocator, values: []const Value) !Outcome {
+    return runActionOn(ar, values, .{});
+}
+
+pub fn runActionOn(ar: std.mem.Allocator, values: []const Value, runner: Runner) !Outcome {
     const action = try loadAction(ar);
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
@@ -225,13 +245,14 @@ fn runAction(ar: std.mem.Allocator, values: []const Value) !Outcome {
         var env = std.process.EnvMap.init(ar);
         try env.put("PATH", try std.process.getEnvVarOwned(ar, "PATH"));
         try env.put("HOME", home);
+        for (runner.env) |e| try env.put(e.name, e.value);
         for (s.env) |e| {
             const v = if (e.input) |in| try valueOf(action, values, in) else e.literal;
             try env.put(e.name, try std.mem.replaceOwned(u8, ar, v, HOME_TOKEN, home));
         }
         const r = try std.process.Child.run(.{
             .allocator = ar,
-            .argv = &.{ "sh", "-e", "-c", s.run.? },
+            .argv = &.{ "sh", "-e", "-c", try std.mem.concat(ar, u8, &.{ runner.stubs, s.run.? }) },
             .env_map = &env,
         });
         try out.appendSlice(ar, r.stdout);
@@ -240,9 +261,13 @@ fn runAction(ar: std.mem.Allocator, values: []const Value) !Outcome {
             .Exited => |c| c,
             else => 255,
         };
-        if (code != 0) return .{ .code = code, .out = out.items, .buckconfig = readBuckconfig(ar, tmp.dir), .darwin_file = readDarwinFile(ar, tmp.dir) };
+        if (code != 0) return .{ .code = code, .out = out.items, .buckconfig = readBuckconfig(ar, tmp.dir), .darwin_file = readDarwinFile(ar, tmp.dir), .curl_args = readCurlArgs(ar, tmp.dir) };
     }
-    return .{ .code = 0, .out = out.items, .buckconfig = readBuckconfig(ar, tmp.dir), .darwin_file = readDarwinFile(ar, tmp.dir) };
+    return .{ .code = 0, .out = out.items, .buckconfig = readBuckconfig(ar, tmp.dir), .darwin_file = readDarwinFile(ar, tmp.dir), .curl_args = readCurlArgs(ar, tmp.dir) };
+}
+
+fn readCurlArgs(ar: std.mem.Allocator, home: std.fs.Dir) ?[]const u8 {
+    return home.readFileAlloc(ar, "curl.args", 1 << 20) catch null;
 }
 
 fn readBuckconfig(ar: std.mem.Allocator, home: std.fs.Dir) ?[]const u8 {
@@ -274,7 +299,7 @@ fn expectWrittenApart(values: []const Value, want: []const u8, want_darwin: []co
     try t.expectEqualStrings(want_darwin, o.darwin_file orelse "<no macOS file written>");
 }
 
-fn expectRefused(values: []const Value, message: []const u8) !void {
+pub fn expectRefused(values: []const Value, message: []const u8) !void {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const o = try runAction(arena.allocator(), values);
@@ -287,7 +312,7 @@ fn expectRefused(values: []const Value, message: []const u8) !void {
     try t.expect(o.darwin_file == null);
 }
 
-const LINUX_ONLY =
+pub const LINUX_ONLY =
     \\[buck2_re_client]
     \\  engine_address = grpc://re.example.com:8980
     \\  action_cache_address = grpc://re.example.com:8980
@@ -432,7 +457,7 @@ test "tls false said outright is the default's buckconfig" {
     try expectWritten(&.{.{ .name = "tls", .value = "false" }}, LINUX_ONLY);
 }
 
-const WITH_BATCH =
+pub const WITH_BATCH =
     \\[buck2_re_client]
     \\  engine_address = grpc://re.example.com:8980
     \\  action_cache_address = grpc://re.example.com:8980
@@ -564,7 +589,7 @@ test "a CA path that is missing, or a directory, is refused" {
 
 test "a line break or carriage return in any value written is refused" {
     const msg = "an input holds a line break";
-    const names = [_][]const u8{ "farm-address", "farm-instance", "farm-properties", "darwin-properties", "darwin-macos-hosts", "macos-library-dirs", "darwin-config-file", "tls", "tls-ca-certs", "farm-qos" };
+    const names = [_][]const u8{ "farm-address", "farm-instance", "farm-properties", "darwin-properties", "darwin-macos-hosts", "macos-library-dirs", "darwin-config-file", "tls", "tls-ca-certs", "farm-qos", "run-token" };
     for (names) |name| {
         // The macOS pair is given whole, so only the line break can be refused.
         try expectRefused(&.{
@@ -606,6 +631,11 @@ test {
     _ = @import("probe_test.zig");
 }
 
+// The cases of the run token, with a stand-in for curl.
+test {
+    _ = @import("run_token_test.zig");
+}
+
 // ---- the shape of the action ---------------------------------------------
 
 test "the steps run in this order: the check comes before the tailnet join" {
@@ -631,12 +661,71 @@ test "no run script holds a ${{ }} expression: inputs arrive through env only" {
     try t.expectEqual(@as(usize, 3), scripts);
 }
 
+/// The 1-based lines of `text` whose value, at a key of `inputs:` (`description:`,
+/// `default:`, `required:`), is a plain YAML scalar holding `: ` or ` #`: GitHub
+/// refuses such a manifest ("mapping values are not allowed") before any step runs,
+/// or cuts the value at the comment.
+fn plainValueFaults(ar: std.mem.Allocator, text: []const u8) ![]const usize {
+    var faults = std.ArrayList(usize).empty;
+    var in_inputs = false;
+    var it = std.mem.splitScalar(u8, text, '\n');
+    var n: usize = 0;
+    while (it.next()) |l| {
+        n += 1;
+        if (l.len > 0 and l[0] != ' ' and l[0] != '#') in_inputs = std.mem.eql(u8, l, "inputs:");
+        if (!in_inputs or indentOf(l) != 4) continue;
+        const colon = std.mem.indexOf(u8, l, ": ") orelse continue;
+        const value = l[colon + 2 ..];
+        if (value.len == 0 or value[0] == '"' or value[0] == '\'' or value[0] == '|' or value[0] == '>') continue;
+        if (std.mem.indexOf(u8, value, ": ") != null or std.mem.indexOf(u8, value, " #") != null or std.mem.endsWith(u8, value, ":"))
+            try faults.append(ar, n);
+    }
+    return faults.items;
+}
+
+test "a plain input value holding `: ` or ` #` is a fault; a quoted or block one is not" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const got = try plainValueFaults(arena.allocator(),
+        \\inputs:
+        \\  a:
+        \\    description: Needs `id-token: write`, which the join needs.
+        \\    required: false
+        \\  b:
+        \\    description: "Needs `id-token: write`."
+        \\    default: x # a comment
+        \\  c:
+        \\    description: >-
+        \\      Needs `id-token: write`.
+        \\    default: "false"
+        \\runs:
+        \\  steps:
+        \\    - run: echo "a: b"
+        \\
+    );
+    try t.expectEqualSlices(usize, &.{ 3, 7 }, got);
+}
+
+test "action.yml's inputs hold no plain value that GitHub would refuse or cut" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const text = try std.fs.cwd().readFileAlloc(ar, try std.fs.path.join(ar, &.{ try std.process.getEnvVarOwned(ar, "KOMIRA_TEST_WORK"), "action.yml" }), 1 << 20);
+    const faults = try plainValueFaults(ar, text);
+    for (faults) |f| std.debug.print("action.yml:{d}: a plain value holds `: ` or ` #`; quote it or reword it\n", .{f});
+    try t.expectEqual(@as(usize, 0), faults.len);
+}
+
 test "every input is used, and every use names a declared input" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const ar = arena.allocator();
     const action = try loadAction(ar);
-    try t.expectEqual(@as(usize, 14), action.inputs.len);
+    // Every input the file declares is read: one `description:` per input.
+    const text = try std.fs.cwd().readFileAlloc(ar, try std.fs.path.join(ar, &.{ try std.process.getEnvVarOwned(ar, "KOMIRA_TEST_WORK"), "action.yml" }), 1 << 20);
+    const declared_inputs = text[std.mem.indexOf(u8, text, "\ninputs:\n").? .. std.mem.indexOf(u8, text, "\nruns:\n").?];
+    try t.expect(action.inputs.len > 0);
+    try t.expectEqual(std.mem.count(u8, declared_inputs, "\n    description: "), action.inputs.len);
     for (action.inputs) |in| {
         const use = try std.fmt.allocPrint(ar, "${{{{ inputs.{s} }}}}", .{in.name});
         if (std.mem.indexOf(u8, action.runs, use) == null) std.debug.print("input '{s}' is never used\n", .{in.name});
@@ -671,6 +760,10 @@ fn isReleaseWorkflow(file: []const u8) bool {
     return std.mem.eql(u8, file, RELEASE_WORKFLOW) or std.mem.eql(u8, file, RELEASE_MACOS_WORKFLOW) or std.mem.eql(u8, file, PYPI_WORKFLOW) or std.mem.eql(u8, file, NPM_WORKFLOW);
 }
 const RELEASE_QOS = "batch";
+/// The one workflow whose farm step sends the run token, and the value it passes: the
+/// token on a merge group's run only.
+const PR_WORKFLOW = "pr.yml";
+const RUN_TOKEN_VALUE = "${{ github.event_name == 'merge_group' }}";
 
 const Caller = struct {
     /// 1-based line of the step's `uses:`.
@@ -679,6 +772,8 @@ const Caller = struct {
     tls: ?[]const u8,
     /// The value of `farm-qos:` under the step's `with:`, or null when it has none.
     qos: ?[]const u8 = null,
+    /// The value of `run-token:` under the step's `with:`, or null when it has none.
+    run_token: ?[]const u8 = null,
 };
 
 const Callers = struct {
@@ -775,6 +870,7 @@ fn farmConnectCallers(ar: std.mem.Allocator, text: []const u8) !Callers {
         while (end < ls.len and (isBlank(ls[end]) or isComment(ls[end]) or indentOf(ls[end]) >= key_ind)) end += 1;
         var tls: ?[]const u8 = null;
         var qos: ?[]const u8 = null;
+        var run_token: ?[]const u8 = null;
         var k = start;
         while (k < end) : (k += 1) {
             const kl = ls[k];
@@ -793,9 +889,10 @@ fn farmConnectCallers(ar: std.mem.Allocator, text: []const u8) !Callers {
                 const e = ml[entry_ind.?..];
                 if (std.mem.startsWith(u8, e, "tls: ")) tls = trimRight(e["tls: ".len..]);
                 if (std.mem.startsWith(u8, e, "farm-qos: ")) qos = trimRight(e["farm-qos: ".len..]);
+                if (std.mem.startsWith(u8, e, "run-token: ")) run_token = trimRight(e["run-token: ".len..]);
             }
         }
-        try callers.append(ar, .{ .line = i + 1, .tls = tls, .qos = qos });
+        try callers.append(ar, .{ .line = i + 1, .tls = tls, .qos = qos, .run_token = run_token });
     }
     return .{ .callers = callers.items, .unread = unread.items };
 }
@@ -817,6 +914,13 @@ fn wrongCallers(ar: std.mem.Allocator, file: []const u8, text: []const u8) !stru
             wrong += 1;
             std.debug.print("{s}:{d}: the farm-connect step passes farm-qos: {s}; want {s}\n", .{ file, c.line, c.qos orelse "<none>", want_qos orelse "no farm-qos" });
         }
+        // pr.yml's step sends the run token on a merge group's run; no other step sends it.
+        const want_token: ?[]const u8 = if (std.mem.eql(u8, file, PR_WORKFLOW)) RUN_TOKEN_VALUE else null;
+        const same_token = if (want_token) |w| (c.run_token != null and std.mem.eql(u8, c.run_token.?, w)) else c.run_token == null;
+        if (!same_token) {
+            wrong += 1;
+            std.debug.print("{s}:{d}: the farm-connect step passes run-token: {s}; want {s}\n", .{ file, c.line, c.run_token orelse "<none>", want_token orelse "no run-token" });
+        }
     }
     for (cs.unread) |n| {
         wrong += 1;
@@ -834,6 +938,7 @@ fn expectCallers(text: []const u8, want: []const Caller, want_unread: []const us
         try t.expectEqual(w.line, g.line);
         if (w.tls) |wt| try t.expectEqualStrings(wt, g.tls orelse "<none>") else try t.expect(g.tls == null);
         if (w.qos) |wq| try t.expectEqualStrings(wq, g.qos orelse "<none>") else try t.expect(g.qos == null);
+        if (w.run_token) |wr| try t.expectEqualStrings(wr, g.run_token orelse "<none>") else try t.expect(g.run_token == null);
     }
     try t.expectEqualSlices(usize, want_unread, got.unread);
 }
@@ -953,8 +1058,12 @@ test "the priority rule: a release.yml, release-macos.yml, pypi.yml or npm.yml s
     try t.expectEqual(@as(usize, 1), try wrongIn("release.yml", ""));
     try t.expectEqual(@as(usize, 1), try wrongIn("release.yml", ci));
     try t.expectEqual(@as(usize, 1), try wrongIn("release.yml", "          farm-qos: interactive\n"));
-    // the pull-request check and every other workflow: no farm-qos at all
-    for ([_][]const u8{ "pr.yml", "main_red.yml", "coverage.yml", "build_system_selftests.yml" }) |file| {
+    // the pull-request check (with its run-token line) and every other workflow: no farm-qos at all
+    const token = "          run-token: " ++ RUN_TOKEN_VALUE ++ "\n";
+    try t.expectEqual(@as(usize, 0), try wrongIn("pr.yml", token));
+    try t.expectEqual(@as(usize, 1), try wrongIn("pr.yml", token ++ batch));
+    try t.expectEqual(@as(usize, 1), try wrongIn("pr.yml", token ++ ci));
+    for ([_][]const u8{ "main_red.yml", "coverage.yml", "build_system_selftests.yml" }) |file| {
         try t.expectEqual(@as(usize, 0), try wrongIn(file, ""));
         try t.expectEqual(@as(usize, 1), try wrongIn(file, batch));
         try t.expectEqual(@as(usize, 1), try wrongIn(file, ci));
@@ -981,6 +1090,53 @@ test "the priority rule holds each farm-connect step of one workflow: in pypi.ym
     try t.expectEqual(@as(usize, 1), r.wrong);
 }
 
+test "reader: run-token of the step's with: is read, that of a nested key or env: is not" {
+    try expectCallers(
+        \\    steps:
+        \\      - uses: ./.github/actions/farm-connect
+        \\        with:
+        \\          tls: ${{ vars.FARM_TLS || 'false' }}
+        \\          run-token: ${{ github.event_name == 'merge_group' }}
+        \\      - uses: ./.github/actions/farm-connect
+        \\        with:
+        \\          tls: ${{ vars.FARM_TLS || 'false' }}
+        \\          other:
+        \\            run-token: true
+        \\        env:
+        \\          run-token: true
+        \\
+    , &.{ .{ .line = 2, .tls = TLS_VALUE, .run_token = RUN_TOKEN_VALUE }, .{ .line = 6, .tls = TLS_VALUE } }, &.{});
+}
+
+test "the run-token rule: only pr.yml's step passes run-token, and only as the merge_group expression" {
+    const token = "          run-token: " ++ RUN_TOKEN_VALUE ++ "\n";
+    const batch = "          farm-qos: batch\n";
+    try t.expectEqual(@as(usize, 0), try wrongIn("pr.yml", token));
+    // pr.yml without it: a merge group's check would send no token
+    try t.expectEqual(@as(usize, 1), try wrongIn("pr.yml", ""));
+    // pr.yml with any other value: a pull request's run would send it, or no run would
+    for ([_][]const u8{
+        "true",
+        "false",
+        "${{ github.event_name == 'pull_request' }}",
+        "${{ 'merge_group' == github.event_name }}",
+        "${{ github.event_name != 'merge_group' }}",
+        "${{ github.event_name == 'merge_group' || true }}",
+    }) |other| {
+        var arena = std.heap.ArenaAllocator.init(t.allocator);
+        defer arena.deinit();
+        const line = try std.fmt.allocPrint(arena.allocator(), "          run-token: {s}\n", .{other});
+        try t.expectEqual(@as(usize, 1), try wrongIn("pr.yml", line));
+    }
+    // any other workflow: run-token is a fault, the release workflows' batch steps included
+    try t.expectEqual(@as(usize, 1), try wrongIn("release.yml", batch ++ token));
+    try t.expectEqual(@as(usize, 1), try wrongIn("npm.yml", batch ++ token));
+    for ([_][]const u8{ "main_red.yml", "coverage.yml", "build_system_selftests.yml" }) |file| {
+        try t.expectEqual(@as(usize, 1), try wrongIn(file, token));
+        try t.expectEqual(@as(usize, 1), try wrongIn(file, "          run-token: true\n"));
+    }
+}
+
 test "every workflow step that uses the action passes tls from FARM_TLS, and farm-qos only in the release workflows" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
@@ -995,6 +1151,7 @@ test "every workflow step that uses the action passes tls from FARM_TLS, and far
     var macos_callers: usize = 0;
     var pypi_callers: usize = 0;
     var npm_callers: usize = 0;
+    var pr_callers: usize = 0;
     var di = dir.iterate();
     while (try di.next()) |e| {
         if (!std.mem.endsWith(u8, e.name, ".yml")) continue;
@@ -1007,6 +1164,7 @@ test "every workflow step that uses the action passes tls from FARM_TLS, and far
         if (std.mem.eql(u8, e.name, RELEASE_MACOS_WORKFLOW)) macos_callers = r.callers;
         if (std.mem.eql(u8, e.name, PYPI_WORKFLOW)) pypi_callers = r.callers;
         if (std.mem.eql(u8, e.name, NPM_WORKFLOW)) npm_callers = r.callers;
+        if (std.mem.eql(u8, e.name, PR_WORKFLOW)) pr_callers = r.callers;
     }
     // The staged workflows are read, and the action has callers: a staging
     // or reader fault would otherwise pass with nothing checked.
@@ -1019,5 +1177,7 @@ test "every workflow step that uses the action passes tls from FARM_TLS, and far
     try t.expect(pypi_callers >= 2);
     // npm.yml holds the farm-connect steps of its build, its test and its macOS job
     try t.expect(npm_callers >= 3);
+    // pr.yml is read and has its farm step: with none seen, the run-token rule would pass empty
+    try t.expect(pr_callers > 0);
     try t.expectEqual(@as(usize, 0), wrong);
 }
