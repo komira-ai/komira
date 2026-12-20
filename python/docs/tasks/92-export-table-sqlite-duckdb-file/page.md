@@ -10,7 +10,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 - One call is one transaction: `to_sql` returns the number of rows written only after the commit, and a failed write leaves the table as it was and removes a file it created.
 - The SQLite columns carry the declared types the printed `PRAGMA table_info` shows: integers and booleans as `BIGINT`, floats as `DOUBLE`, text and dates and times as `VARCHAR`, bytes as `BLOB`. They are the types DuckDB's own `sqlite` extension writes for the same column types.
 - A DuckDB database file (`.duckdb`) is neither written nor read: komira does not embed DuckDB. Parquet keeps every column type, and DuckDB opens it with `SELECT * FROM 'orders.parquet'` or `COPY ... FROM`. Rank 92 stays partial for that reason.
-- Only SQLite is written today. A `postgresql://` or `mysql://` string is refused with `DATABASE_LOCATION_REFUSED` (komira-ai/komira#2335 tracks them): `probe_postgres.py` beside this page calls `to_sql` with one and must fail with the line in `probe_postgres.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
+- Only SQLite is written today. A `postgresql://` or `mysql://` string is refused with `DATABASE_LOCATION_REFUSED`; komira-ai/komira#2335 tracks the Postgres and MySQL writes.
 
 ## Related
 
