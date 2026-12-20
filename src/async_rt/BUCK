@@ -65,6 +65,7 @@ mojo_library(
         "tests/test_cancellation_state_machine.mojo",
         "tests/test_cancellation_torn_cascade.mojo",
         "tests/test_channel_smoke.mojo",
+        "tests/test_connect_errno_per_os.mojo",
         "tests/test_connection_registry.mojo",
         "tests/test_cross_pthread_happens_before.mojo",
         "tests/test_epoll_cycle_regression.mojo",

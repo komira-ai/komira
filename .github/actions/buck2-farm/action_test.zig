@@ -18,7 +18,7 @@
 //!  - a step of pr.yml's check without a `timeout-minutes` of its own under the
 //!    job's, which would leave a hang in it bounded only by the job; a build
 //!    or test step bounded too short for a full merge-group build on a busy
-//!    farm, the two together not ending before the job, or the job not ending
+//!    farm, either of the two not ending before the job, or the job not ending
 //!    before the merge queue's check timeout that docs/ci.md gives;
 //!  - the step's shell is not `bash`, a run line with logic added (`|| true`,
 //!    a second command) or the flags of the run-again command line kept, a
@@ -153,12 +153,14 @@ fn queueMinutes(doc: []const u8) !?u32 {
 
 /// Why the bounds of pr.yml's check are wrong, or null when they hold: build and
 /// test are long enough for a full merge-group build on a busy farm that is still
-/// making progress, the two together end before the job, and the job ends before
-/// the merge queue gives up on the check.
+/// making progress, each of them ends before the job, and the job ends before the
+/// merge queue gives up on the check. The two may add up to more than the job's
+/// bound: the job's bound, not their sum, is what ends a very slow check.
 fn boundsWrong(build: u32, tests: u32, job: u32, queue: u32) ?[]const u8 {
-    if (build < 240) return "the build step's bound is under 240 minutes: a full merge-group build on a busy farm takes over 150 while it still progresses";
+    if (build < 320) return "the build step's bound is under 320 minutes: a full merge-group build on a busy farm takes over 4 hours while it still progresses";
     if (tests < 60) return "the test step's bound is under 60 minutes";
-    if (build + tests >= job) return "the build and test bounds together do not end before the job's";
+    if (build >= job) return "the build step's bound does not end before the job's";
+    if (tests >= job) return "the test step's bound does not end before the job's";
     if (job >= queue) return "the job's bound is not below the merge queue's check timeout: the queue would give up before the check ends";
     return null;
 }
@@ -178,20 +180,24 @@ test "the pull request check bounds its build and test steps under the job, and 
 }
 
 test "each wrong bound of the check is refused with its reason, and the edges are held" {
-    // the bounds pr.yml sets, and the queue's: they hold
-    try t.expectEqual(@as(?[]const u8, null), boundsWrong(240, 90, 350, 360));
-    // the build step at its edge, and one under it
-    try t.expectEqual(@as(?[]const u8, null), boundsWrong(240, 60, 301, 302));
-    try t.expectEqualStrings("the build step's bound is under 240 minutes: a full merge-group build on a busy farm takes over 150 while it still progresses", boundsWrong(239, 90, 350, 360).?);
-    try t.expectEqualStrings("the build step's bound is under 240 minutes: a full merge-group build on a busy farm takes over 150 while it still progresses", boundsWrong(150, 90, 350, 360).?);
-    // the test step under its edge
-    try t.expectEqualStrings("the test step's bound is under 60 minutes", boundsWrong(240, 59, 350, 360).?);
-    // build and test that reach the job's bound, and one past it
-    try t.expectEqualStrings("the build and test bounds together do not end before the job's", boundsWrong(240, 90, 330, 360).?);
-    try t.expectEqualStrings("the build and test bounds together do not end before the job's", boundsWrong(260, 90, 350, 360).?);
+    // the bounds pr.yml sets, and the queue's: they hold, though build and test add up past the job's
+    try t.expectEqual(@as(?[]const u8, null), boundsWrong(320, 90, 350, 360));
+    // every bound at its edge: build and test at their floors, each one under the job, the job one under the queue
+    try t.expectEqual(@as(?[]const u8, null), boundsWrong(320, 60, 321, 322));
+    // the build step one under its floor, and at the bound before this one
+    try t.expectEqualStrings("the build step's bound is under 320 minutes: a full merge-group build on a busy farm takes over 4 hours while it still progresses", boundsWrong(319, 90, 350, 360).?);
+    try t.expectEqualStrings("the build step's bound is under 320 minutes: a full merge-group build on a busy farm takes over 4 hours while it still progresses", boundsWrong(240, 90, 350, 360).?);
+    // the test step under its floor
+    try t.expectEqualStrings("the test step's bound is under 60 minutes", boundsWrong(320, 59, 350, 360).?);
+    // a build step at the job's bound, and one past it
+    try t.expectEqualStrings("the build step's bound does not end before the job's", boundsWrong(350, 90, 350, 360).?);
+    try t.expectEqualStrings("the build step's bound does not end before the job's", boundsWrong(340, 90, 330, 360).?);
+    // a test step at the job's bound, and one past it
+    try t.expectEqualStrings("the test step's bound does not end before the job's", boundsWrong(320, 350, 350, 360).?);
+    try t.expectEqualStrings("the test step's bound does not end before the job's", boundsWrong(320, 400, 350, 360).?);
     // a job at the queue's timeout, and past it
-    try t.expectEqualStrings("the job's bound is not below the merge queue's check timeout: the queue would give up before the check ends", boundsWrong(240, 90, 360, 360).?);
-    try t.expectEqualStrings("the job's bound is not below the merge queue's check timeout: the queue would give up before the check ends", boundsWrong(240, 90, 350, 300).?);
+    try t.expectEqualStrings("the job's bound is not below the merge queue's check timeout: the queue would give up before the check ends", boundsWrong(320, 90, 360, 360).?);
+    try t.expectEqualStrings("the job's bound is not below the merge queue's check timeout: the queue would give up before the check ends", boundsWrong(320, 90, 350, 300).?);
 }
 
 test "the queue's timeout is read from the doc's ruleset, and its absence is seen" {

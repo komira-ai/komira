@@ -20,6 +20,13 @@
 #
 # and a pull request from a fork gets neither the token nor the variables, so
 # the caller skips a fork's job (a composite action cannot see the event).
+#
+# With `run-token: true` the writer also asks GitHub for a second OIDC token of
+# the job, for the audience `kbf-job-class`, and sends it to the farm as the
+# request header `x-ci-oidc-token`: the farm's front end verifies it and picks
+# the run's job class from what GitHub signed (the event, the workflow, the
+# repository), which orders the farm's job queue. The same `id-token: write`
+# covers it.
 name: farm-connect
 description: Join the tailnet, wait (bounded) for the farm to answer and refuse unless it does, write the farm's machine buckconfig.
 
@@ -55,12 +62,16 @@ inputs:
     description: Absolute directories, separated by `:` or spaces, that a macOS test run searches for a library it opens by its bare name, before /usr/local/lib:/usr/lib (buildrules' `macos_library_dirs`). Only with darwin-properties; left out, dyld's own defaults apply.
     required: false
     default: ""
+  run-token:
+    description: Whether to send the run's GitHub OIDC token, for the audience `kbf-job-class`, as the request header `x-ci-oidc-token` (buck2's `http_headers`, after x-kbf-qos), `true` or `false`. The farm picks the run's job class from it, which orders its job queue; a run that sends none is the default class. The token is masked in the log. A failed request writes no token header and one warning, and the step still succeeds. Needs the permission `id-token` set to `write`, which the tailnet join needs already.
+    required: false
+    default: "false"
   darwin-config-file:
-    description: An absolute path, on the runner, to write the macOS keys (darwin-properties, darwin-macos-hosts, macos-library-dirs) to, as a buckconfig of their own, instead of into the machine buckconfig. Only with darwin-properties. Set, the job's buck2 commands configure no macOS platform unless they name the file with `--config-file`, so a job builds for macOS in the one step that asks and every other step keeps the linux-only configuration (pr.yml's step `build for macOS`). Left out, the keys go into the machine buckconfig.
+    description: An absolute path, on the runner, to write the macOS keys (darwin-properties, darwin-macos-hosts, macos-library-dirs) to, as a buckconfig of their own, instead of into the machine buckconfig. Only with darwin-properties. Set, the job's buck2 commands configure no macOS platform unless they name the file with `--config-file`, so a job builds for macOS in the one step that asks and every other step keeps the linux-only configuration (release.yml's mopm-stage). Left out, the keys go into the machine buckconfig.
     required: false
     default: ""
   farm-qos:
-    description: The priority class the farm queues this job's actions in, `ci` or `batch` (a `batch` action starts after every queued `ci` action, so the pull-request checks go first when the farm is full). Written as the request header `x-kbf-qos` (buck2's `http_headers`); it is no platform property, so it does not change an action's digest or its cache entry. Left out, no header is sent and the farm queues the actions as `ci`. It takes effect only on a farm whose front end reads the header; one that does not ignores it.
+    description: A priority class, `ci` or `batch`, written as the request header `x-kbf-qos` (buck2's `http_headers`). The farm does not read this header today (it strips every `x-kbf-` header a client sends), so it changes nothing about the order the farm runs actions in; what orders the farm's queue is the run token (run-token). It is no platform property, so it does not change an action's digest or its cache entry. Left out, no x-kbf-qos header is written.
     required: false
     default: ""
   farm-wait-minutes:
@@ -97,6 +108,7 @@ runs:
         TLS: ${{ inputs.tls }}
         TLS_CA_CERTS: ${{ inputs.tls-ca-certs }}
         FARM_QOS: ${{ inputs.farm-qos }}
+        RUN_TOKEN: ${{ inputs.run-token }}
         FARM_WAIT_MINUTES: ${{ inputs.farm-wait-minutes }}
       run: |
         set -eu
@@ -122,7 +134,7 @@ runs:
         nl='
         '
         cr=$(printf '\r')
-        for v in "$FARM_ADDRESS" "$FARM_INSTANCE" "$FARM_PROPERTIES" "$DARWIN_PROPERTIES" "$DARWIN_MACOS_HOSTS" "$MACOS_LIBRARY_DIRS" "$DARWIN_CONFIG_FILE" "$TLS" "$TLS_CA_CERTS" "$FARM_QOS"; do
+        for v in "$FARM_ADDRESS" "$FARM_INSTANCE" "$FARM_PROPERTIES" "$DARWIN_PROPERTIES" "$DARWIN_MACOS_HOSTS" "$MACOS_LIBRARY_DIRS" "$DARWIN_CONFIG_FILE" "$TLS" "$TLS_CA_CERTS" "$FARM_QOS" "$RUN_TOKEN"; do
           case "$v" in
             *"$nl"* | *"$cr"*) refuse "an input holds a line break; each value must be one line of the buckconfig" ;;
           esac
@@ -133,10 +145,14 @@ runs:
           '' | *[!0-9]* | 0*) refuse "farm-wait-minutes is '$FARM_WAIT_MINUTES', not a whole number of minutes from 1 to 120" ;;
         esac
         [ "$FARM_WAIT_MINUTES" -le 120 ] || refuse "farm-wait-minutes is '$FARM_WAIT_MINUTES', not a whole number of minutes from 1 to 120"
-        # The one header the action writes: its value is a level name and nothing else.
+        # The x-kbf-qos header's value is a level name and nothing else.
         case "$FARM_QOS" in
           ''|ci|batch) ;;
           *) refuse "farm-qos is neither ci nor batch" ;;
+        esac
+        case "$RUN_TOKEN" in
+          true | false) ;;
+          *) refuse "run-token is '$RUN_TOKEN', not true or false" ;;
         esac
         # The macOS platform needs both: buck2 refuses a macOS property set
         # without host identities, and hosts without a set configure nothing.
@@ -272,11 +288,60 @@ runs:
         TLS: ${{ inputs.tls }}
         TLS_CA_CERTS: ${{ inputs.tls-ca-certs }}
         FARM_QOS: ${{ inputs.farm-qos }}
+        RUN_TOKEN: ${{ inputs.run-token }}
       run: |
         set -eu
         case "$CONCURRENCY" in
           ''|*[!0-9]*) echo "::error title=farm-connect::execution-concurrency-limit is not a number"; exit 1 ;;
         esac
+        # The run token: GitHub's OIDC token of this job for the audience
+        # kbf-job-class, which the farm's front end verifies to pick the run's
+        # job class. GitHub sets the two request variables in a job with
+        # id-token: write. Without a token the farm takes the run as its default
+        # class and never refuses it, so a failed request is one warning and no
+        # header, never a failed step. Nothing of GitHub's answer is printed.
+        token=""
+        if [ "$RUN_TOKEN" = true ]; then
+          why=""
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+            why="the job has no token request variables (it needs permissions: id-token: write)"
+          else
+            status=0
+            answer=$(curl --silent --fail --max-time 30 \
+              -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=kbf-job-class" 2>/dev/null) || status=$?
+            if [ "$status" -ne 0 ]; then
+              why="the token request failed (curl exit $status)"
+            else
+              # {"count":...,"value":"<token>"}; a JWT is three base64url parts
+              # joined by dots, and anything else (a comma would start a header
+              # of its own in buck2's list) is no token.
+              token=$(printf '%s' "$answer" | sed -n 's/.*"value" *: *"\([^"]*\)".*/\1/p')
+              case "$token" in
+                '' | *[!A-Za-z0-9._-]*)
+                  token=""
+                  why="GitHub's answer held no token"
+                  ;;
+              esac
+            fi
+          fi
+          if [ -n "$token" ]; then
+            echo "::add-mask::$token"
+          else
+            echo "::warning title=farm-connect::no run token sent: $why; the farm queues this run's actions in its default class"
+          fi
+        fi
+        # buck2 reads http_headers as a list of name:value pairs separated by
+        # commas, each name and value trimmed (komira-ai/buck2,
+        # app/buck2_re_configuration/src/lib.rs, HttpHeader, and
+        # LegacyBuckConfig::parse_list_value in app/buck2_common).
+        headers=""
+        if [ -n "$FARM_QOS" ]; then
+          headers="x-kbf-qos:$FARM_QOS"
+        fi
+        if [ -n "$token" ]; then
+          headers="${headers:+$headers,}x-ci-oidc-token:$token"
+        fi
         darwin_keys() {
           echo "  darwin_arm64_properties = $DARWIN_PROPERTIES"
           echo "  darwin_macos_hosts = $DARWIN_MACOS_HOSTS"
@@ -331,8 +396,8 @@ runs:
           # finishes sooner, and the answers the client reads keep it from
           # needing a PING at all.
           echo "  max_concurrent_uploads_per_action = 4"
-          if [ -n "$FARM_QOS" ]; then
-            echo "  http_headers = x-kbf-qos:$FARM_QOS"
+          if [ -n "$headers" ]; then
+            echo "  http_headers = $headers"
           fi
           echo "[komira_re]"
           echo "  linux_x86_64_properties = $FARM_PROPERTIES"
