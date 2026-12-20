@@ -23,7 +23,7 @@ where to read the environment the compiler sees) and
 | `komira_abi_golden(src, golden, header_name, constants_src)` ([`abi_golden.bzl`](abi_golden.bzl)) | `<header_name>` (default `<name>.h`): the C header of a golden list of C-ABI symbols and constants, built only if the `@export abi("C")` functions of `src` are exactly its rows, with the same types, and the constants match `constants_src` (see [The ABI golden and the C header](#the-abi-golden-and-the-c-header)). | [`abi_header`](../examples/abi_golden/BUCK) |
 | `komira_c_abi_check(driver, lib, native_owners, data)` ([`c_abi_check.bzl`](c_abi_check.bzl)) | `<name>.passed`: the marker of a C program (`driver`, a `cxx_binary` that includes the generated header, or a `mojo_binary` where no C program links, as on macOS arm64) run against the `mojo_shared_lib` `lib` from a staged tree, with the `data` files beside it; it exists only if the program exited 0. | [`c_abi_check`](../../../src/so/BUCK) |
 | `mojo_doc_json(lib, golden, symbols)` ([`doc.bzl`](doc.bzl)) | `<name>.json`: the `mojo doc` JSON of the `mojo_library` `lib`, optionally checked against a golden file and for named declarations (see [API JSON](doc.md)). | [`hellopkg_doc`](../examples/BUCK) |
-| `mojo_compile_refusals(fixtures, srcs)` ([`compile_refusals.bzl`](compile_refusals.bzl)) | a directory per fixture holding `refused.txt`, built only if the compiler refuses each fixture with its message (see [Compile refusals](#compile-refusals-mojo_compile_refusals)). | [`probe`](compile_refusals_testdata/BUCK) |
+| `mojo_compile_refusals(fixtures, srcs, deps)` ([`compile_refusals.bzl`](compile_refusals.bzl)) | a directory per fixture holding `refused.txt`, built only if the compiler refuses each fixture with its message (see [Compile refusals](#compile-refusals-mojo_compile_refusals)). | [`probe`](compile_refusals_testdata/BUCK) |
 
 ## Libraries and the `test_srcs` gate
 
@@ -900,7 +900,9 @@ mojo_compile_refusals(
 A check made at compile time (a `comptime assert`, a parameter's type) is
 tested by programs that must not compile. `fixtures` maps each such program,
 a path in the package, to text the compiler's refusal must hold; `srcs` are
-modules the fixtures import, staged beside them with the staged tree on `-I`.
+modules the fixtures import, staged beside them with the staged tree on `-I`;
+`deps` are Mojo libraries the fixtures import, whose full closure is on `-I`
+as on a `mojo_binary`'s compile, one directory per `.mojoc`.
 Each fixture is one action: `mojo build --emit object` of it through the
 compile wrapper (the hermetic environment and the [compile
 watchdog](#the-compile-watchdog)), run by the Zig tool
@@ -931,7 +933,10 @@ The first fixtures are the probe of
 ([`compile_refusals_testdata`](compile_refusals_testdata/BUCK)): a toy typed
 plan whose builders check their arguments with `reflect[S]` and `comptime
 assert`, its fault-free program (`probe_main`, whose printed plan is its
-`expected_stdout`), and that program with one line changed per fault. The
+`expected_stdout`), and that program with one line changed per fault. Its
+`deps` target refuses a fixture with the `comptime assert` of a library it
+imports through `deps`; `tests/app_entry` refuses programs that call
+`app_entry` with no build setting. The
 rule's negative cases, a fixture that compiles and a fixture refused with
 another message, are
 [`tests//negative/mojo_compile_refusals`](../tests/negative/mojo_compile_refusals/BUCK),

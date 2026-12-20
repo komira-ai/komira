@@ -1,0 +1,49 @@
+load("@komira//tools/build/mojo:compile_refusals.bzl", "mojo_compile_refusals")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary")
+
+# The programs of //src/app_entry:app_entry (README.md has what each holds).
+#
+# One program per value of the build setting, each show_choice.mojo built
+# with that setting: it prints the runtime (with its RUNTIME_MODEL) and the
+# request entry its setting built, and its expected_stdout makes those two
+# lines a validation of its build, run with no argument. Each also compiles
+# serve and run for its setting, so the build generates that place's runtime
+# and request entry.
+_PROGRAMS = [
+    # (name, attributes, runtime line, entry line)
+    ("aws_lambda", {"runs_on": "aws-lambda"}, "runtime=AwsLambdaRuntime model=4", "entry=AwsServerlessEntry"),
+    ("cloud_run", {"runs_on": "cloud-run"}, "runtime=GcpCloudRunRuntime model=3", "entry=GcpServerlessEntry"),
+    ("machine_owned", {"host": "owned", "runs_on": "machine"}, "runtime=PerCoreAsyncRuntime model=0", "entry=HttpServer"),
+    ("machine_shared", {"host": "shared", "runs_on": "machine"}, "runtime=BlockingRuntime model=2", "entry=HttpServer"),
+]
+
+[mojo_binary(
+    name = name,
+    srcs = ["show_choice.mojo"],
+    deps = [
+        "//src/app_entry:app_entry",
+        "//src/async_rt:async_rt",
+        "//src/http_core:http_core",
+        "//src/http_server:http_server",
+    ],
+    expected_stdout = runtime + "\n" + entry + "\n",
+    optimization_level = "1",
+    **attrs
+) for name, attrs, runtime, entry in _PROGRAMS]
+
+# Programs built with no build setting: each is refused at compile time with
+# the message of its call's `comptime assert`.
+mojo_compile_refusals(
+    name = "no_setting",
+    deps = [
+        "//src/app_entry:app_entry",
+        "//src/async_rt:async_rt",
+        "//src/http_core:http_core",
+        "//src/http_server:http_server",
+    ],
+    fixtures = {
+        "no_setting/built_choice.mojo": "constraint failed: built_choice() needs the build setting: set [build] runs-on in mopm.toml, or pass --runs-on",
+        "no_setting/run.mojo": "constraint failed: run() needs the build setting: set [build] runs-on in mopm.toml, or pass --runs-on",
+        "no_setting/serve.mojo": "constraint failed: serve() needs the build setting: set [build] runs-on in mopm.toml, or pass --runs-on",
+    },
+)
