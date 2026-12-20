@@ -2,9 +2,12 @@
 
 The Linux FUSE kernel protocol, as the bytes a server reads from and writes to
 `/dev/fuse`: the structs of the uapi `fuse.h` of protocol 7.45, the request
-decoder, the reply header, the READDIR and READDIRPLUS lists, and INIT. The
-package is the pure codec: it opens no device, makes no system call and reads
-no clock. The protocol is the one `tsfuse`, the FUSE library of
+decoder, the reply header, the READDIR and READDIRPLUS lists, and INIT; and
+the device and the mount: a `/dev/fuse` descriptor opened, cloned, read and
+written, a mount through `mount(2)` or `fusermount3`, its unmount and its
+abort. The codec reads no clock and makes no system call; the device and the
+mount make theirs through the package's own C shim. The protocol is the one
+`tsfuse`, the FUSE library of
 [tierstore](https://github.com/komira-ai/tierstore), speaks, and the tests hold
 its goldens byte for byte.
 
@@ -39,6 +42,39 @@ its goldens byte for byte.
 - Every refusal raises `FuseError`: `refusal` is a `FuseRefusal`, and
   `errno()` is the errno the request is answered with (`ENOSYS` for an opcode
   not implemented, `EPROTO` for a kernel too old, `EIO` otherwise).
+
+The device and the mount:
+
+- `FuseDevice.open(path)` opens `/dev/fuse` (refused `OPEN`).
+  `clone_reader()` opens it again and binds it to the same connection with
+  `FUSE_DEV_IOC_CLONE` (refused `CLONE` for a descriptor no mount made): the
+  clone reads from the connection's one input queue and has its own
+  processing queue, so a reply goes to the descriptor that read its request.
+  `read_frame(buffer)` is one read, one whole request, and 0 once the
+  connection is gone; `write_reply(bytes)` is one write of one whole reply.
+- `Mounter().mount(mountpoint, options)` mounts with `mount(2)` (it needs
+  CAP_SYS_ADMIN) and, when that answers EPERM, with `fusermount3`, which
+  passes the descriptor back over a socket. It returns a `Mounted`: the
+  `device` (the kernel's INIT is waiting on it) and the `mount`.
+  `mount_syscall` and `mount_fusermount` take one way only. A mount point
+  that is missing (`MOUNTPOINT_MISSING`) or not a folder
+  (`MOUNTPOINT_NOT_DIRECTORY`) is refused before the device is opened or the
+  helper started.
+- `MountOptions.tree(fsname)` (`ro`, `nosuid`, `nodev`,
+  `default_permissions`, `allow_other`, subtype `tsfuse`) and
+  `MountOptions.put(fsname)` (the same, writable); `kernel_data`,
+  `fusermount_options` and `fstype` are the strings each way reads. An
+  fsname or subtype that is empty or holds a comma, `=`, NUL or whitespace
+  is refused `INVALID_OPTION`.
+- `Mount`: `connection()` (the mount point's device number, the folder of
+  the connection under `/sys/fs/fuse/connections`), `abort()` (its `abort`
+  file, root's), and `unmount(lazy)` (`umount2(2)`, or `fusermount3 -u`).
+  `Mount.adopt` is the mount another process made.
+- Every failure raises `MountError`: `refusal` is a `MountRefusal`, `errno`
+  the failing system call's errno (0 when none failed), and the message
+  names the path or the program and the errno (`ENOENT (errno 2)`).
+- FUSE mounts are Linux's. Elsewhere the device and mount calls refuse with
+  ENOSYS; the codec and the options work everywhere.
 
 Integers are little-endian, the byte order of komira's Linux platforms.
 
@@ -109,4 +145,31 @@ assert_true(entries.push(2, 1, EntryKind.FILE, "a.txt".as_bytes()))
 assert_true(entries.push(3, 2, EntryKind.DIRECTORY, "lib".as_bytes()))
 assert_false(entries.push(4, 3, EntryKind.FILE, "z".as_bytes()))
 assert_equal(len(entries.as_bytes()), 64)
+```
+
+The options of a tree mount, as `mount(2)` and `fusermount3` read them, and a
+mount on a missing folder, refused before `/dev/fuse` is opened:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from std.os import rmdir
+from std.tempfile import mkdtemp
+from fuse import MountOptions, Mounter
+
+var options = MountOptions.tree("tierstore")
+assert_equal(
+    options.fusermount_options(),
+    "ro,nosuid,nodev,default_permissions,allow_other,"
+    + "fsname=tierstore,subtype=tsfuse",
+)
+assert_equal(options.fstype(), "fuse.tsfuse")
+
+var dir = mkdtemp()
+var refusal = String()
+try:
+    _ = Mounter().mount(dir + "/absent", options)
+except e:
+    refusal = String(e.refusal)
+rmdir(dir)
+assert_equal(refusal, "MOUNTPOINT_MISSING")
 ```
