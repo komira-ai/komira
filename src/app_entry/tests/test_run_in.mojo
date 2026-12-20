@@ -14,7 +14,8 @@
 #     MODEL_SHARE_NOTHING_PER_CORE, with num_physical_cores() workers
 #   * test_a_shared_machine_runs_the_program_on_blocking_runtime:
 #     MODEL_CURRENT_THREAD_BLOCKING
-#   * test_a_program_that_returns_ends_run_in: no raise, run_in returns
+#   * test_a_program_that_returns_ends_run_in: no raise, run_in returns 0
+#   * test_a_refused_start_returns_2_and_never_runs_the_program
 # =============================================================================
 
 from std.sys import num_physical_cores
@@ -67,7 +68,7 @@ def _ran[P: PlaceEntry](var place: P, name: String, value: String) raises -> Str
     if name.byte_length() > 0:
         env.set(name, value)
     try:
-        run_in(place^, _Reports(), env)
+        _ = run_in(place^, _Reports(), env)
     except e:
         return String(e)
     raise Error("the program did not run")
@@ -104,8 +105,16 @@ def test_a_shared_machine_runs_the_program_on_blocking_runtime() raises:
 
 def test_a_program_that_returns_ends_run_in() raises:
     var env = FixedEnvironment()
-    run_in(SharedMachinePlace(), _Returns(), env)
+    assert_equal(run_in(SharedMachinePlace(), _Returns(), env), 0)
     assert_equal(len(env.reads), 2)
+
+
+def test_a_refused_start_returns_2_and_never_runs_the_program() raises:
+    var env = FixedEnvironment()
+    assert_equal(run_in(CloudRunPlace(), _Reports(), env), 2)
+    var machine = FixedEnvironment()
+    machine.set("AWS_LAMBDA_RUNTIME_API", "localhost:9001")
+    assert_equal(run_in(OwnedMachinePlace(), _Reports(), machine), 2)
 
 
 def main() raises:
@@ -115,4 +124,5 @@ def main() raises:
     suite.test[test_an_owned_machine_runs_the_program_on_one_worker_per_core]()
     suite.test[test_a_shared_machine_runs_the_program_on_blocking_runtime]()
     suite.test[test_a_program_that_returns_ends_run_in]()
+    suite.test[test_a_refused_start_returns_2_and_never_runs_the_program]()
     suite^.run()

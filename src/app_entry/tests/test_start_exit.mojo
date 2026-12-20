@@ -2,7 +2,8 @@
 # app_entry/tests/test_start_exit.mojo — a refused start, in a real process.
 # =============================================================================
 #
-# A refused start ends the process, so it runs in a child: this test binary
+# `serve` and `run` end the process with the status their bodies return, so
+# a refused start runs in a child that does the same: this test binary
 # starts itself again (its own `argv()[0]`) with a marker argument, through
 # `supervisor`. The child inherits this process's environment (the loader's
 # library path among it) with all three place markers written over it by the
@@ -13,14 +14,15 @@
 #   * test_a_refused_start_prints_to_stderr_and_exits_2: the whole message
 #     on standard error, nothing on standard output, exit status 2
 #   * test_a_start_that_passes_returns_the_runtime_api: the process
-#     environment's AWS_LAMBDA_RUNTIME_API is the address returned
+#     environment's AWS_LAMBDA_RUNTIME_API is the address returned, and the
+#     child ends with status 0
 #   * test_a_machine_program_in_cloud_run_exits_2
 #   * test_serve_in_refuses_before_its_start_line: nothing reaches standard
 #     output, the entry is never served
 #   * test_run_in_refuses_before_the_runtime: the program never runs
 # =============================================================================
 
-from std.sys import argv
+from std.sys import argv, exit
 from std.testing import TestSuite, assert_equal, assert_true
 
 from async_rt.reactor.reactor import Reactor
@@ -37,7 +39,7 @@ from app_entry.places import (
     PLACE_AWS_LAMBDA,
     PLACE_MACHINE_SHARED,
 )
-from app_entry.start_check import start_or_exit
+from app_entry.start_check import REFUSED_EXIT_STATUS, start_or_refuse
 
 comptime _CHILD = "--app-entry-start-exit-child"
 """The marker that makes this binary run as the child program."""
@@ -70,17 +72,26 @@ struct _Prints(Program):
         print("the program ran")
 
 
-def _child(args: List[String]) raises:
-    """The child program: `args[0]` is what to run."""
+def _started(place: UInt8) -> Int:
+    var env = ProcessEnvironment()
+    var api = start_or_refuse(place, env)
+    if not api:
+        return REFUSED_EXIT_STATUS
+    print("started", api.value())
+    return 0
+
+
+def _child(args: List[String]) raises -> Int:
+    """The child program: `args[0]` is what to run. Returns its exit status,
+    which `main` ends the process with, as `serve` and `run` do."""
     var env = ProcessEnvironment()
     if args[0] == "lambda":
-        print("started", start_or_exit(PLACE_AWS_LAMBDA, env))
+        return _started(PLACE_AWS_LAMBDA)
     elif args[0] == "machine":
-        print("started", start_or_exit(PLACE_MACHINE_SHARED, env))
+        return _started(PLACE_MACHINE_SHARED)
     elif args[0] == "serve":
-        serve_in(AwsLambdaPlace(), _NoRoutes(), env, [String("child")])
-    else:
-        run_in(CloudRunPlace(), _Prints(), env)
+        return serve_in(AwsLambdaPlace(), _NoRoutes(), env, [String("child")])
+    return run_in(CloudRunPlace(), _Prints(), env)
 
 
 @fieldwise_init
@@ -152,8 +163,7 @@ def main() raises:
         var rest = List[String]()
         for i in range(2, len(args)):
             rest.append(String(args[i]))
-        _child(rest)
-        return
+        exit(_child(rest))
     var suite = TestSuite()
     suite.test[test_a_refused_start_prints_to_stderr_and_exits_2]()
     suite.test[test_a_start_that_passes_returns_the_runtime_api]()

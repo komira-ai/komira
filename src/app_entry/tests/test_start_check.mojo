@@ -20,18 +20,24 @@
 #   * test_machine_names_lambda_when_both_markers_are_set
 #   * test_each_place_reads_only_its_markers: the names read, in order
 #   * test_a_fixed_environment_reads_unset_as_empty
+#   * test_the_process_environment_reads_the_process: a variable the
+#     library's test_env sets, and one nothing sets
+#   * test_a_refused_start_returns_no_address: start_or_refuse, which serve
+#     and run end the process on (its message on standard error is
+#     test_start_exit's)
+#   * test_a_start_that_passes_returns_the_address
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from app_entry.environment import FixedEnvironment
+from app_entry.environment import FixedEnvironment, ProcessEnvironment
 from app_entry.places import (
     PLACE_AWS_LAMBDA,
     PLACE_CLOUD_RUN,
     PLACE_MACHINE_OWNED,
     PLACE_MACHINE_SHARED,
 )
-from app_entry.start_check import StartCheck, start_check
+from app_entry.start_check import StartCheck, start_check, start_or_refuse
 
 comptime _LAMBDA_API = "localhost:9001"
 
@@ -147,6 +153,26 @@ def test_a_fixed_environment_reads_unset_as_empty() raises:
     assert_equal(len(env.reads), 2)
 
 
+def test_the_process_environment_reads_the_process() raises:
+    var env = ProcessEnvironment()
+    assert_equal(env.get("APP_ENTRY_TEST_VALUE"), "set by the library's test_env")
+    assert_equal(env.get("APP_ENTRY_TEST_UNSET"), "")
+
+
+def test_a_refused_start_returns_no_address() raises:
+    var env = _env(["K_SERVICE", "svc"])
+    assert_false(Bool(start_or_refuse(PLACE_AWS_LAMBDA, env)))
+    var machine = _env(["K_SERVICE", "svc"])
+    assert_false(Bool(start_or_refuse(PLACE_MACHINE_SHARED, machine)))
+
+
+def test_a_start_that_passes_returns_the_address() raises:
+    var env = _env(["AWS_LAMBDA_RUNTIME_API", _LAMBDA_API])
+    assert_equal(start_or_refuse(PLACE_AWS_LAMBDA, env).value(), _LAMBDA_API)
+    var machine = _env([])
+    assert_equal(start_or_refuse(PLACE_MACHINE_OWNED, machine).value(), "")
+
+
 def main() raises:
     var suite = TestSuite()
     suite.test[test_lambda_starts_with_the_runtime_api_and_returns_its_address]()
@@ -160,4 +186,7 @@ def main() raises:
     suite.test[test_machine_names_lambda_when_both_markers_are_set]()
     suite.test[test_each_place_reads_only_its_markers]()
     suite.test[test_a_fixed_environment_reads_unset_as_empty]()
+    suite.test[test_the_process_environment_reads_the_process]()
+    suite.test[test_a_refused_start_returns_no_address]()
+    suite.test[test_a_start_that_passes_returns_the_address]()
     suite^.run()

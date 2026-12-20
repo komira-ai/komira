@@ -17,10 +17,12 @@
 #
 # `serve_in` and `run_in` are the bodies, with the place, the environment and
 # (for `serve_in`) the command line as values, so a test drives them with a
-# fixed environment.
+# fixed environment. They return the exit status (2 for a refused start, 0
+# when the entry or the program ends); only `serve` and `run` end the process
+# with it.
 # =============================================================================
 
-from std.sys import argv
+from std.sys import argv, exit
 from std.sys.defines import get_defined_string
 
 from async_rt.runtime.runtime_trait import Runtime
@@ -30,7 +32,7 @@ from http_server.serving.serverless_entry import parse_serve_port
 from .environment import EnvironmentSource, ProcessEnvironment
 from .places import PlaceEntry
 from .setting import PlaceAction, choice_of, with_built_place
-from .start_check import start_or_exit
+from .start_check import REFUSED_EXIT_STATUS, start_or_refuse
 
 
 trait Program(Movable, Deinitable):
@@ -68,23 +70,30 @@ def port_flag(args: List[String]) -> UInt16:
 
 def serve_in[
     P: PlaceEntry, R: RequestDispatcher, E: EnvironmentSource
-](var place: P, var router: R, mut env: E, args: List[String]) raises:
+](var place: P, var router: R, mut env: E, args: List[String]) raises -> Int:
     """`serve`'s body for the place `place`: the start check in `env`, the
     start line, then `place`'s request entry on `router`, with the port of
-    `args`."""
-    var lambda_runtime_api = start_or_exit(P.PLACE, env)
+    `args`. Returns 2 for a refused start, before the start line; 0 when the
+    entry ends."""
+    var lambda_runtime_api = start_or_refuse(P.PLACE, env)
+    if not lambda_runtime_api:
+        return REFUSED_EXIT_STATUS
     print(choice_of[P]().start_line())
-    place.serve(router^, lambda_runtime_api, port_flag(args))
+    place.serve(router^, lambda_runtime_api.value(), port_flag(args))
+    return 0
 
 
 def run_in[
     P: PlaceEntry, G: Program, E: EnvironmentSource
-](var place: P, var program: G, mut env: E) raises:
+](var place: P, var program: G, mut env: E) raises -> Int:
     """`run`'s body for the place `place`: the start check in `env`, then
-    `program.run` with the runtime `place` builds."""
-    _ = start_or_exit(P.PLACE, env)
+    `program.run` with the runtime `place` builds. Returns 2 for a refused
+    start, before the runtime is built; 0 when the program returns."""
+    if not start_or_refuse(P.PLACE, env):
+        return REFUSED_EXIT_STATUS
     var rt = place.new_runtime()
     program.run(rt)
+    return 0
 
 
 struct _Serve[R: RequestDispatcher](PlaceAction, Movable):
@@ -95,7 +104,9 @@ struct _Serve[R: RequestDispatcher](PlaceAction, Movable):
 
     def act[P: PlaceEntry](mut self, var place: P) raises:
         var env = ProcessEnvironment()
-        serve_in(place^, self.router.take(), env, process_args())
+        var status = serve_in(place^, self.router.take(), env, process_args())
+        if status != 0:
+            exit(status)
 
 
 struct _Run[G: Program](PlaceAction, Movable):
@@ -106,7 +117,9 @@ struct _Run[G: Program](PlaceAction, Movable):
 
     def act[P: PlaceEntry](mut self, var place: P) raises:
         var env = ProcessEnvironment()
-        run_in(place^, self.program.take(), env)
+        var status = run_in(place^, self.program.take(), env)
+        if status != 0:
+            exit(status)
 
 
 def serve[R: RequestDispatcher](var router: R) raises:

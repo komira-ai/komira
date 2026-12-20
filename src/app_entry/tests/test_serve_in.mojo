@@ -16,6 +16,8 @@
 #   * test_a_port_flag_of_0_asks_for_any_port
 #   * test_the_command_line_starts_with_the_program: process_args, which
 #     serve reads the port from, is this process's argv
+#   * test_a_refused_start_returns_2_before_the_entry
+#   * test_an_entry_that_ends_ends_serve_in: serve_in returns 0
 # =============================================================================
 
 from std.sys import argv
@@ -80,11 +82,35 @@ struct _Served[code: UInt8](PlaceEntry, Movable, Deinitable):
         )
 
 
+struct _Ends(PlaceEntry, Movable, Deinitable):
+    """A place whose entry returns at once."""
+
+    comptime PLACE: UInt8 = PLACE_CLOUD_RUN
+    comptime RUNS_ON: StaticString = "test"
+    comptime HOST: StaticString = ""
+    comptime RT = BlockingRuntime[NoopSink]
+    comptime RUNTIME_NAME: StaticString = "BlockingRuntime"
+    comptime ENTRY_NAME: StaticString = "_Ends"
+
+    def __init__(out self):
+        pass
+
+    def new_runtime(self) raises -> Self.RT:
+        return BlockingRuntime[NoopSink].new(noop_sink())
+
+    def serve[
+        R: RequestDispatcher
+    ](mut self, var router: R, lambda_runtime_api: String, port: UInt16) raises:
+        _ = router^
+        _ = lambda_runtime_api
+        _ = port
+
+
 def _served[
     code: UInt8
 ](var env: FixedEnvironment, args: List[String]) raises -> String:
     try:
-        serve_in(_Served[code](), _NoRoutes(), env, args)
+        _ = serve_in(_Served[code](), _NoRoutes(), env, args)
     except e:
         return String(e)
     raise Error("the entry was not served")
@@ -146,6 +172,21 @@ def test_the_command_line_starts_with_the_program() raises:
         assert_equal(args[i], String(want[i]))
 
 
+def test_a_refused_start_returns_2_before_the_entry() raises:
+    var env = FixedEnvironment()
+    assert_equal(serve_in(_Served[PLACE_AWS_LAMBDA](), _NoRoutes(), env, _args()), 2)
+    var job = FixedEnvironment()
+    job.set("K_SERVICE", "svc")
+    job.set("CLOUD_RUN_JOB", "batch")
+    assert_equal(serve_in(_Served[PLACE_CLOUD_RUN](), _NoRoutes(), job, _args()), 2)
+
+
+def test_an_entry_that_ends_ends_serve_in() raises:
+    var env = FixedEnvironment()
+    env.set("K_SERVICE", "svc")
+    assert_equal(serve_in(_Ends(), _NoRoutes(), env, _args()), 0)
+
+
 def main() raises:
     var suite = TestSuite()
     suite.test[test_lambda_hands_its_entry_the_runtime_api_the_check_read]()
@@ -154,4 +195,6 @@ def main() raises:
     suite.test[test_a_port_flag_that_is_not_a_port_gives_8080]()
     suite.test[test_a_port_flag_of_0_asks_for_any_port]()
     suite.test[test_the_command_line_starts_with_the_program]()
+    suite.test[test_a_refused_start_returns_2_before_the_entry]()
+    suite.test[test_an_entry_that_ends_ends_serve_in]()
     suite^.run()

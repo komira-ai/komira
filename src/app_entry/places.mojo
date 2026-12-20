@@ -135,14 +135,21 @@ struct AwsLambdaPlace(PlaceEntry, Movable, Deinitable):
     def new_runtime(self) raises -> Self.RT:
         return AwsLambdaRuntime[NoopSink].new(noop_sink())
 
+    def entry(self, lambda_runtime_api: String) raises -> AwsServerlessEntry:
+        """The request entry for the Runtime API at `lambda_runtime_api`
+        (host:port), with the fixed authorizer header prefix. Raises when
+        the address is not host:port."""
+        return AwsServerlessEntry(
+            LambdaRuntimeApiAddress(lambda_runtime_api),
+            AuthorizerHeaderPrefix(String(AUTHORIZER_HEADER_PREFIX)),
+        )
+
     def serve[
         R: RequestDispatcher
     ](mut self, var router: R, lambda_runtime_api: String, port: UInt16) raises:
-        _ = port
-        AwsServerlessEntry(
-            LambdaRuntimeApiAddress(lambda_runtime_api),
-            AuthorizerHeaderPrefix(String(AUTHORIZER_HEADER_PREFIX)),
-        ).serve(router^)
+        """Serve `router` through the Runtime API; a Lambda listens on no
+        port, so `port` is not read."""
+        self.entry(lambda_runtime_api).serve(router^)
 
 
 struct CloudRunPlace(PlaceEntry, Movable, Deinitable):

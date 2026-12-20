@@ -11,6 +11,9 @@
 #     Lambda entry is built from the address the check read, and an address
 #     that is not host:port ends serve with the address's refusal before any
 #     connection
+#   * test_lambda_builds_its_entry_from_a_host_and_port_address: the address
+#     and the fixed prefix are accepted, without a connection (the entry
+#     connects only when it serves)
 #   * test_a_machine_uses_its_platform_reactor
 # =============================================================================
 
@@ -134,6 +137,10 @@ def test_lambda_refuses_a_runtime_api_that_is_not_host_and_port() raises:
     raise Error("serve did not refuse the address")
 
 
+def test_lambda_builds_its_entry_from_a_host_and_port_address() raises:
+    _ = AwsLambdaPlace().entry(String("localhost:9001"))
+
+
 def test_a_machine_uses_its_platform_reactor() raises:
     comptime if CompilationTarget.is_macos():
         assert_equal(Int(machine_backend()), Int(BACKEND_KQUEUE))
@@ -147,5 +154,6 @@ def main() raises:
     suite.test[test_the_start_line_names_the_setting_runtime_and_entry]()
     suite.test[test_lambda_authorizer_prefix_is_one_the_entry_accepts]()
     suite.test[test_lambda_refuses_a_runtime_api_that_is_not_host_and_port]()
+    suite.test[test_lambda_builds_its_entry_from_a_host_and_port_address]()
     suite.test[test_a_machine_uses_its_platform_reactor]()
     suite^.run()

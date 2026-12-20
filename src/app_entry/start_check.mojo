@@ -12,13 +12,11 @@
 #   cloud-run             K_SERVICE is not set
 #   machine (either host) AWS_LAMBDA_RUNTIME_API is set, or K_SERVICE is set
 #
-# A refused start prints the message to standard error and exits with status
-# 2. There is no override. A set marker with an empty value reads as unset.
+# A refused start prints the message to standard error, and `serve` and `run`
+# end the process with status 2. There is no override. A set marker with an empty value reads as unset.
 # On Lambda the check's read of AWS_LAMBDA_RUNTIME_API is also the address the
 # Runtime API client dials, so the variable is read once.
 # =============================================================================
-
-from std.sys import exit
 
 from .environment import EnvironmentSource
 from .places import PLACE_AWS_LAMBDA, PLACE_CLOUD_RUN
@@ -84,12 +82,14 @@ def start_check[
     return StartCheck(None, String(""))
 
 
-def start_or_exit[E: EnvironmentSource](place: UInt8, mut env: E) -> String:
+def start_or_refuse[
+    E: EnvironmentSource
+](place: UInt8, mut env: E) -> Optional[String]:
     """Run the start check for `place` in `env`. A refused start prints its
-    message to standard error and ends the process with status 2; a start
-    that passes returns the Runtime API's address (Lambda) or ""."""
+    message to standard error and returns None; a start that passes returns
+    the Runtime API's address (Lambda) or ""."""
     var check = start_check(place, env)
     if check.refusal:
         print(check.refusal.value(), file=FileDescriptor(2))
-        exit(REFUSED_EXIT_STATUS)
+        return None
     return check.lambda_runtime_api.copy()
