@@ -169,6 +169,34 @@ close_fd(server_fd)
 close_fd(client_fd)
 ```
 
+Reading the errno of a retried non-blocking connect by the platform's own
+values, through this package's C (`reactor/socket_io.mojo` over `<errno.h>`):
+`errno_is_connection_refused` (ECONNREFUSED), `errno_is_connected` (EISCONN:
+an earlier connect of the socket has ended; on macOS also when it failed, so
+its result is then `get_so_error`, 0 when connected) and
+`errno_is_already_connecting` (EALREADY: an earlier connect is still under
+way). An errno that is none of these, such as the one `try_io_connect` gives a
+descriptor that is not open, matches none of them:
+
+<!-- mojo-hidden from std.testing import assert_false, assert_true -->
+```mojo
+from async_rt.reactor.socket_io import (
+    errno_is_already_connecting,
+    errno_is_connected,
+    errno_is_connection_refused,
+    try_io_connect,
+)
+from async_rt.reactor.socket_setup import inet_loopback_be, sockaddr_in_bytes
+
+var addr = sockaddr_in_bytes(inet_loopback_be(), UInt16(9))
+var r = try_io_connect(Int32(-1), Span[UInt8](addr))
+assert_true(r.is_error())
+var err = Int32(Int(r.value()))
+assert_false(errno_is_connection_refused(err))
+assert_false(errno_is_connected(err))
+assert_false(errno_is_already_connecting(err))
+```
+
 A work-stealing task, run by hand: a wake hands back the queue reference
 (`Notified`) only when the task was idle, and a run of it returns the
 reference again when the task must go back on a queue:

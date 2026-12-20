@@ -101,7 +101,8 @@ jobs:
     # request's code.
     permissions:
       contents: read
-      # for farm-connect only: the token Tailscale trusts
+      # for farm-connect only: the token Tailscale trusts, and on a merge group
+      # the run token the farm orders its queue by
       id-token: write
     # Every step has a timeout-minutes of its own, so a step that hangs ends at
     # its own bound, never at the job's: 5 or 10 for a step that builds
@@ -129,6 +130,9 @@ jobs:
           farm-address: ${{ vars.FARM_ADDRESS }}
           farm-instance: ${{ vars.FARM_INSTANCE }}
           farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
+          # A merge group's check sends the run token, so the farm can run the merge queue's
+          # builds first; a pull request's check sends none (docs/ci.md, Priority).
+          run-token: ${{ github.event_name == 'merge_group' }}
           tls: ${{ vars.FARM_TLS || 'false' }}
       - name: the buckconfig names the farm
         timeout-minutes: 10
@@ -345,7 +349,7 @@ jobs:
       # which the job check runs on the farm with the farm credential anyway.
       actions: write
       contents: read
-      # for farm-connect only: the token Tailscale trusts
+      # for farm-connect only: the token Tailscale trusts, and the run token
       id-token: write
       # the pull request's entry in the queue
       pull-requests: read
@@ -363,6 +367,9 @@ jobs:
           farm-address: ${{ vars.FARM_ADDRESS }}
           farm-instance: ${{ vars.FARM_INSTANCE }}
           farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
+          # The run token on a merge group, as in the job check: this job runs on merge
+          # groups only, and the farm runs the merge queue's builds first (docs/ci.md, Priority).
+          run-token: ${{ github.event_name == 'merge_group' }}
           tls: ${{ vars.FARM_TLS || 'false' }}
       # The watch (tools/build/ci/group_watch), built on the farm like the check's
       # tools; its path is the step's output.
