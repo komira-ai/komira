@@ -102,12 +102,27 @@ pub const Patch = enum {
     signal_exit,
     /// engines/ptrace.cc: only the test's exit ends the run.
     first_child,
+    /// filter.cc: the header of the two memos below.
+    memo_include,
+    /// filter.cc: a source path is mangled once, not once per line entry.
+    memo_mangle,
+    /// filter.cc: a source path is filtered once, not once per line entry.
+    memo_filters,
 
     pub fn expected(self: Patch) usize {
         _ = self;
         return 1;
     }
 };
+
+/// What `memo_mangle` puts in place of the head of Filter::mangleSourcePath:
+/// the method answers from a map of the paths it has mangled, and the original
+/// body, under the head that follows, computes an answer the first time.
+pub const memo_mangle_text = "std::string mangleSourcePath(const std::string &path) { std::unordered_map<std::string, std::string>::const_iterator hit = m_mangled.find(path); if (hit != m_mangled.end()) return hit->second; std::string out = mangleSourcePathOnce(path); m_mangled[path] = out; return out; } std::unordered_map<std::string, std::string> m_mangled; std::string mangleSourcePathOnce(const std::string &path)";
+
+/// What `memo_filters` puts in place of the head of Filter::runFilters, as
+/// `memo_mangle_text` does for mangleSourcePath.
+pub const memo_filters_text = "bool runFilters(const std::string &file) { std::unordered_map<std::string, bool>::const_iterator hit = m_filtered.find(file); if (hit != m_filtered.end()) return hit->second; bool out = runFiltersOnce(file); m_filtered[file] = out; return out; } std::unordered_map<std::string, bool> m_filtered; bool runFiltersOnce(const std::string &file)";
 
 /// The text of a source file after `patch`.
 pub fn applyPatch(a: A, patch: Patch, text: []const u8) ![]u8 {
@@ -146,6 +161,23 @@ pub fn applyPatch(a: A, patch: Patch, text: []const u8) ![]u8 {
                 const n = leadingBlank(b);
                 if (std.mem.eql(u8, b[n..], "if (!childrenLeft())"))
                     cur = try std.fmt.allocPrint(a, "{s}if (who == m_firstChild) /* {s}: the test, not another process */{s}", .{ b[0..n], marker, line[b.len..] });
+            },
+            .memo_include => {
+                const b = body(line);
+                if (std.mem.eql(u8, b, "#include <regex>"))
+                    cur = try std.fmt.allocPrint(a, "{s}\n#include <unordered_map> /* {s}: the memos of mangleSourcePath and runFilters */{s}", .{ b, marker, line[b.len..] });
+            },
+            .memo_mangle => {
+                const b = body(line);
+                const n = leadingBlank(b);
+                if (std.mem.eql(u8, b[n..], "std::string mangleSourcePath(const std::string &path)"))
+                    cur = try std.fmt.allocPrint(a, "{s}{s} /* {s}: one mangle per path, not per line entry */{s}", .{ b[0..n], memo_mangle_text, marker, line[b.len..] });
+            },
+            .memo_filters => {
+                const b = body(line);
+                const n = leadingBlank(b);
+                if (std.mem.eql(u8, b[n..], "bool runFilters(const std::string &file)"))
+                    cur = try std.fmt.allocPrint(a, "{s}{s} /* {s}: one filter per path, not per line entry */{s}", .{ b[0..n], memo_filters_text, marker, line[b.len..] });
             },
         }
         try out.appendSlice(a, cur);
@@ -476,6 +508,9 @@ pub fn main() !void {
         .{ .file = "collector.cc", .p = .not_other_exit },
         .{ .file = "collector.cc", .p = .signal_exit },
         .{ .file = "engines/ptrace.cc", .p = .first_child },
+        .{ .file = "filter.cc", .p = .memo_include },
+        .{ .file = "filter.cc", .p = .memo_mangle },
+        .{ .file = "filter.cc", .p = .memo_filters },
     };
     for (patches) |pt| {
         const path = join(a, &.{ s, pt.file });

@@ -102,7 +102,7 @@ jobs:
           darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}
           macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}
           tls: ${{ vars.FARM_TLS || 'false' }}
-          # main's release work queues behind the pull-request checks when the farm is full
+          # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)
           farm-qos: batch
       # Without the macOS worker set the build would fail analysis, and without the linux set
       # (the toolchain unpack runs on a linux worker of the farm) it would run on this runner.
