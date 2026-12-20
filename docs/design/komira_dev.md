@@ -268,8 +268,8 @@ rule each input holds it to:
 - **The browser script** has no runtime dependency. It switches the "See it work" tabs, filters and
   searches the examples page, searches the examples' questions and the reference's names, and
   copies a block. Without it, every page still reads in full.
-- **komira's pull-request check** runs each komira input on its own (the pages check, the Linux runs,
-  and the macOS runs in its macOS part). Nothing in this repository builds or deploys the site.
+- **komira's pull-request check** runs each komira input on its own (the pages check and the Linux runs;
+  the macOS runs are after the merge). Nothing in this repository builds or deploys the site.
 
 ### What the generator refuses
 

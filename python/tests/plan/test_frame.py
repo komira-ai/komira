@@ -976,6 +976,7 @@ FRAME_MODULES = (
     "_resample.py",
     "_series.py",
     "_series_dates.py",
+    "_text_numbers.py",
     "_unpivot.py",
     "_verbs.py",
     "_windows.py",
@@ -1003,6 +1004,7 @@ ALLOWED_IMPORTS = {
     ".:_resample",  # komira/_resample.py: DataFrame.resample builds the bucket and a GroupBy
     ".:_series_dates",  # komira/_series.py: date and timestamp arithmetic
     ".:_text",  # komira/_text.py: the whitespace and escapes of the strip and split verbs
+    ".:_text_numbers",  # komira/_cast.py: a cast from a string to a number reads text as pandas does
     ".:_verbs",
     ".:_windows",
     ".:_write",

@@ -51,6 +51,8 @@ PUBLIC = [
     "from_epoch",
     "len",
     "lit",
+    "read_database",
+    "read_database_uri",
     "scan_csv",
     "scan_ipc",
     "scan_ndjson",

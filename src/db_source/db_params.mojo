@@ -4,7 +4,10 @@
 # =============================================================================
 #
 # A database binding's params are a flat sorted map (`ScanParams`). Its
-# location keys are `path`, `table` and `query`. The values of a parametrized
+# location keys are `path`, `table` and `query`. A query read split on an
+# integer column (polars' `partition_on`) adds `partition_column` and
+# `partition_num`, and `partition_lo` and `partition_hi` when the range that
+# places the cut points is given. The values of a parametrized
 # query are `arg.0`, `arg.1`, ...: one key per value, the index in decimal with
 # no leading zero, contiguous from 0. `ScanParams` sorts keys as text, so
 # `arg.10` comes before `arg.2` in the map; `db_args_from_params` puts the
@@ -28,6 +31,15 @@ comptime DB_PARAM_QUERY: String = "query"
 """The one statement a query scan runs."""
 comptime DB_PARAM_ARG_PREFIX: String = "arg."
 """The prefix of a bound value's key; `db_arg_key` appends the index."""
+comptime DB_PARAM_PARTITION_COLUMN: String = "partition_column"
+"""The integer column a partitioned query read is split on."""
+comptime DB_PARAM_PARTITION_HI: String = "partition_hi"
+"""With `partition_lo`, the range whose cut points split the read; not a
+bound."""
+comptime DB_PARAM_PARTITION_LO: String = "partition_lo"
+"""See `partition_hi`."""
+comptime DB_PARAM_PARTITION_NUM: String = "partition_num"
+"""How many ranges a partitioned read is split into."""
 
 comptime _MAX_INDEX_DIGITS = 9
 
