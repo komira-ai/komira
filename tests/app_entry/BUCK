@@ -1,5 +1,5 @@
 load("@komira//tools/build/mojo:compile_refusals.bzl", "mojo_compile_refusals")
-load("@komira//tools/build/mojo:defs.bzl", "mojo_binary")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_test")
 
 # The programs of //src/app_entry:app_entry.
 #
@@ -30,6 +30,25 @@ _PROGRAMS = [
     optimization_level = "1",
     **attrs
 ) for name, attrs, runtime, entry in _PROGRAMS]
+
+# The public serve and run, in a real process, for each value of the build
+# setting: test_serve_and_run.mojo built with that setting starts itself as
+# the program (its header has the cases). A refusal's status and message, the
+# runtime run hands a program, and one request served on the built runtime.
+[mojo_test(
+    name = "test_" + name,
+    srcs = ["test_serve_and_run.mojo"],
+    main = "test_serve_and_run.mojo",
+    deps = [
+        "//src/app_entry:app_entry",
+        "//src/async_rt:async_rt",
+        "//src/http_core:http_core",
+        "//src/http_server:http_server",
+        "//src/json:json",
+        "//src/supervisor:supervisor",
+    ],
+    **attrs
+) for name, attrs, _runtime, _entry in _PROGRAMS]
 
 # Programs built with no build setting: each is refused at compile time with
 # the message of its call's `comptime assert`.

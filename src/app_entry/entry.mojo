@@ -78,7 +78,7 @@ def serve_in[
     var lambda_runtime_api = start_or_refuse(P.PLACE, env)
     if not lambda_runtime_api:
         return REFUSED_EXIT_STATUS
-    print(choice_of[P]().start_line())
+    print(choice_of[P]().start_line(), flush=True)
     place.serve(router^, lambda_runtime_api.value(), port_flag(args))
     return 0
 

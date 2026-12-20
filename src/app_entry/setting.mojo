@@ -4,10 +4,13 @@
 # The build gives a program's compile two defines (komira-ai/mopm,
 # docs/design/build-settings.md, section 2; tools/build/mojo/runs_on.bzl):
 # MOPM_RUNS_ON = aws-lambda | cloud-run | machine and, on a machine,
-# MOPM_HOST = shared | owned. This file is the one place of app_entry that
-# reads them, in `with_built_place`'s body: a `.mojoc` holds no machine code,
-# so the read is settled in the program's `mojo build`, never in this
-# package's precompile, and the package is the same for every setting.
+# MOPM_HOST = shared | owned. This file owns the mapping from the setting to
+# a place, in `with_built_place`'s body. The public entry functions (`serve`
+# and `run` in entry.mojo, `built_choice` here) also read MOPM_RUNS_ON, in
+# their bodies, to refuse a build with no setting. Every read is in a
+# function body: a `.mojoc` holds no machine code, so the read is settled in
+# the program's `mojo build`, never in this package's precompile, and the
+# package is the same for every setting.
 #
 # `with_built_place` turns the setting into one of places.mojo's structs and
 # hands it to a `PlaceAction`: `serve`, `run` and `built_choice` are three

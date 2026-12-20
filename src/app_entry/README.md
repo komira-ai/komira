@@ -34,6 +34,22 @@ The setting is `runs_on` (and, on a machine, `host`) on the program's
   batch job or a server with its own listeners is a `Program`.
 - `built_choice()` is what the setting builds: `runs_on`, `host`,
   `runtime`, `runtime_model` (the runtime's `RUNTIME_MODEL`) and `entry`.
+  It needs the setting like `serve` and `run`, so this example is a
+  program's text, not one this README runs (its examples are built with no
+  setting); tests/app_entry builds it once per setting value:
+
+```text
+from app_entry import built_choice
+
+def main() raises:
+    var choice = built_choice()
+    # runs-on = "machine", host = "shared":
+    #   choice.runs_on == "machine", choice.host == "shared",
+    #   choice.runtime == "BlockingRuntime", choice.runtime_model == 2,
+    #   choice.entry == "HttpServer"
+    print(choice.start_line())
+    # app_entry: runs-on=machine host=shared runtime=BlockingRuntime entry=HttpServer
+```
 
 A program that calls `serve`, `run` or `built_choice` with no setting does
 not compile, and says so:
@@ -89,6 +105,60 @@ def main() raises:
     if not on_a_machine.refusal:
         raise Error("a machine program must not start in Cloud Run")
     print(on_a_machine.refusal.value())
+```
+
+## serve and run with the place as a value
+
+`serve` and `run` are `serve_in` and `run_in` (`app_entry.entry`) with the
+place the setting picks and the process environment. The two take the place
+(one of `app_entry.places`), the environment and, for `serve_in`, the command
+line as values, so they need no setting, and they return the exit status:
+2 for a refused start, before the runtime is built or the start line is
+printed; 0 when the program or the entry ends. `serve` and `run` end the
+process with a status that is not 0.
+
+```mojo module
+from app_entry import FixedEnvironment, Program
+from app_entry.entry import run_in, serve_in
+from app_entry.places import AwsLambdaPlace, SharedMachinePlace
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
+from http_core.codec.types import HttpRequest, HttpResponse
+from http_server.dispatch import RequestDispatcher
+
+
+struct Tool(Program):
+    def __init__(out self):
+        pass
+
+    def run[RT: Runtime](self, mut rt: RT) raises:
+        print("ran on model", Int(RT.RUNTIME_MODEL), "with", rt.worker_count(), "worker")
+
+
+struct Hello(RequestDispatcher, Movable, Deinitable):
+    def __init__(out self):
+        pass
+
+    def dispatch[
+        RT: Runtime
+    ](
+        mut self, mut reactor: Reactor[RT.Sink], var req: HttpRequest
+    ) raises -> HttpResponse:
+        _ = reactor
+        _ = req^
+        return HttpResponse.ok(String("hello"))
+
+
+def main() raises:
+    # No place marker: a machine program starts, on one BlockingRuntime thread.
+    var here = FixedEnvironment()
+    if run_in(SharedMachinePlace(), Tool(), here) != 0:
+        raise Error("a machine program must start on a machine")
+    # A Lambda program with no AWS_LAMBDA_RUNTIME_API is refused: status 2,
+    # the reason on standard error, and the entry is never served.
+    var not_lambda = FixedEnvironment()
+    if serve_in(AwsLambdaPlace(), Hello(), not_lambda, [String("app")]) != 2:
+        raise Error("a Lambda program must not start outside Lambda")
 ```
 
 Only an entry reads the build setting. Every other library stays generic

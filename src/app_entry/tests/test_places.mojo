@@ -6,14 +6,16 @@
 #   * test_each_place_names_its_runtime_model_and_entry: choice_of for the
 #     four places, every field, the model from the runtime type itself
 #   * test_the_start_line_names_the_setting_runtime_and_entry
-#   * test_lambda_authorizer_prefix_is_one_the_entry_accepts
+#   * test_lambda_authorizer_prefix_is_x_app_authz: the exact prefix the
+#     entry forwards an authorizer's context under
 #   * test_lambda_refuses_a_runtime_api_that_is_not_host_and_port: the
 #     Lambda entry is built from the address the check read, and an address
 #     that is not host:port ends serve with the address's refusal before any
 #     connection
-#   * test_lambda_builds_its_entry_from_a_host_and_port_address: the address
-#     and the fixed prefix are accepted, without a connection (the entry
-#     connects only when it serves)
+#   * test_lambda_dials_the_address_the_check_read: the host and port the
+#     entry is built with; the entry itself is built without a connection
+#     (it connects only when it serves; tests/app_entry:test_aws_lambda
+#     serves one through it)
 #   * test_a_machine_uses_its_platform_reactor
 # =============================================================================
 
@@ -119,9 +121,12 @@ def test_the_start_line_names_the_setting_runtime_and_entry() raises:
     )
 
 
-def test_lambda_authorizer_prefix_is_one_the_entry_accepts() raises:
-    var prefix = AuthorizerHeaderPrefix(String(AUTHORIZER_HEADER_PREFIX))
-    _ = prefix^
+def test_lambda_authorizer_prefix_is_x_app_authz() raises:
+    assert_equal(AwsLambdaPlace().authorizer_prefix().value(), "x-app-authz-")
+    assert_equal(
+        AuthorizerHeaderPrefix(String(AUTHORIZER_HEADER_PREFIX)).value(),
+        "x-app-authz-",
+    )
 
 
 def test_lambda_refuses_a_runtime_api_that_is_not_host_and_port() raises:
@@ -137,7 +142,10 @@ def test_lambda_refuses_a_runtime_api_that_is_not_host_and_port() raises:
     raise Error("serve did not refuse the address")
 
 
-def test_lambda_builds_its_entry_from_a_host_and_port_address() raises:
+def test_lambda_dials_the_address_the_check_read() raises:
+    var address = AwsLambdaPlace().runtime_api_address(String("localhost:9001"))
+    assert_equal(address.host, "localhost")
+    assert_equal(Int(address.port), 9001)
     _ = AwsLambdaPlace().entry(String("localhost:9001"))
 
 
@@ -152,8 +160,8 @@ def main() raises:
     var suite = TestSuite()
     suite.test[test_each_place_names_its_runtime_model_and_entry]()
     suite.test[test_the_start_line_names_the_setting_runtime_and_entry]()
-    suite.test[test_lambda_authorizer_prefix_is_one_the_entry_accepts]()
+    suite.test[test_lambda_authorizer_prefix_is_x_app_authz]()
     suite.test[test_lambda_refuses_a_runtime_api_that_is_not_host_and_port]()
-    suite.test[test_lambda_builds_its_entry_from_a_host_and_port_address]()
+    suite.test[test_lambda_dials_the_address_the_check_read]()
     suite.test[test_a_machine_uses_its_platform_reactor]()
     suite^.run()

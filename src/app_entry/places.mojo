@@ -135,13 +135,25 @@ struct AwsLambdaPlace(PlaceEntry, Movable, Deinitable):
     def new_runtime(self) raises -> Self.RT:
         return AwsLambdaRuntime[NoopSink].new(noop_sink())
 
+    def runtime_api_address(
+        self, lambda_runtime_api: String
+    ) raises -> LambdaRuntimeApiAddress:
+        """The address the entry dials: `lambda_runtime_api`, the value the
+        start check read. Raises when it is not host:port."""
+        return LambdaRuntimeApiAddress(lambda_runtime_api)
+
+    def authorizer_prefix(self) raises -> AuthorizerHeaderPrefix:
+        """The header prefix the entry forwards a Lambda authorizer's
+        context under: AUTHORIZER_HEADER_PREFIX."""
+        return AuthorizerHeaderPrefix(String(AUTHORIZER_HEADER_PREFIX))
+
     def entry(self, lambda_runtime_api: String) raises -> AwsServerlessEntry:
         """The request entry for the Runtime API at `lambda_runtime_api`
         (host:port), with the fixed authorizer header prefix. Raises when
         the address is not host:port."""
         return AwsServerlessEntry(
-            LambdaRuntimeApiAddress(lambda_runtime_api),
-            AuthorizerHeaderPrefix(String(AUTHORIZER_HEADER_PREFIX)),
+            self.runtime_api_address(lambda_runtime_api),
+            self.authorizer_prefix(),
         )
 
     def serve[
@@ -245,7 +257,8 @@ def serve_listener[
         String("LISTENING port=")
         + String(Int(server.local_port()))
         + " bind=0.0.0.0 runtime="
-        + runtime_name
+        + runtime_name,
+        flush=True,
     )
     while True:
         _ = serve_one_iteration_over[R, RT](server, router, _POLL_US)
