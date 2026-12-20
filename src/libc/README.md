@@ -422,6 +422,191 @@ finally:
     rmdir(dir)
 ```
 
+The other `*at` calls work on names under an open directory: `fstatat`
+reports a name (`None` when there is none), `fchmodat` and `fchownat` set
+its bits and owner, `renameat` replaces a target, and `unlinkat` removes a
+file or, with `directory` set, an empty directory:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false -->
+```mojo
+from std.os import rmdir
+from std.tempfile import mkdtemp
+from libc.at_calls import (
+    OpenFlags,
+    at_cwd,
+    fchmodat,
+    fchownat,
+    fstatat,
+    mkdirat,
+    openat,
+    renameat,
+    unlinkat,
+)
+
+var dir = mkdtemp()
+var at = openat(at_cwd(), dir, OpenFlags.DIRECTORY | OpenFlags.NO_FOLLOW)
+try:
+    with open(dir + "/a", "w") as f:
+        f.write("new")
+    with open(dir + "/b", "w") as f:
+        f.write("old")
+    var st = fstatat(at.raw(), "a").value()
+    fchmodat(at.raw(), "a", 0o600)
+    fchownat(at.raw(), "a", st.uid, st.gid)
+    assert_equal(fstatat(at.raw(), "a").value().mode, 0o600)
+
+    renameat(at.raw(), "a", at.raw(), "b")
+    assert_false(Bool(fstatat(at.raw(), "a")))
+    assert_equal(fstatat(at.raw(), "b").value().size, 3)
+
+    _ = mkdirat(at.raw(), "sub", 0o755)
+    unlinkat(at.raw(), "b", False)
+    unlinkat(at.raw(), "sub", True)
+    assert_false(Bool(fstatat(at.raw(), "sub")))
+finally:
+    _ = at^
+    rmdir(dir)
+```
+
+Read and set a file through its descriptor: `fstat` reports what the
+descriptor holds (its owner included), `fchmod` sets the bits whatever the
+umask, `fchown` to the file's own ids is allowed, and `statfs` of the path
+and `fstatfs` of the descriptor name the same file system:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from std.os import remove, rmdir
+from std.tempfile import mkdtemp
+from libc.at_calls import OpenFlags, at_cwd, openat
+from libc.file_calls import fchmod, fchown, fstat, fstatfs, statfs
+from libc.path_calls import FileKind
+from libc.process_calls import geteuid
+
+var dir = mkdtemp()
+try:
+    with open(dir + "/f", "w") as f:
+        f.write("hello")
+    var fd = openat(at_cwd(), dir + "/f", OpenFlags.READ_ONLY)
+    var st = fstat(fd.raw())
+    assert_true(st.kind == FileKind.REGULAR)
+    assert_equal(st.size, 5)
+    assert_equal(Int(st.uid), Int(geteuid()))
+
+    fchmod(fd.raw(), 0o640)
+    assert_equal(fstat(fd.raw()).mode, 0o640)
+    fchown(fd.raw(), st.uid, st.gid)
+
+    assert_true(statfs(dir + "/f") == fstatfs(fd.raw()))
+    _ = fd^
+finally:
+    remove(dir + "/f")
+    rmdir(dir)
+```
+
+Process calls refuse what would reach further than asked: `kill` of a pid
+below 1 (which kill(2) reads as the caller's group, or every process) is
+refused before any call, a signal to no process answers `ESRCH`, and a soft
+limit above its hard limit answers `EINVAL`:
+
+<!-- mojo-hidden from std.testing import assert_true -->
+```mojo
+from libc.process_calls import Resource, Signal, kill, setrlimit
+from libc.sys_error import Errno
+
+var below_one = Errno.OTHER
+try:
+    kill(Int32(0), Signal.TERM)
+except e:
+    below_one = e.errno
+assert_true(below_one == Errno.EINVAL)
+
+var nobody = Errno.OTHER
+try:
+    kill(Int32(2147483646), Signal.TERM)
+except e:
+    nobody = e.errno
+assert_true(nobody == Errno.ESRCH)
+
+var inverted = Errno.OTHER
+try:
+    setrlimit(Resource.FILE_SIZE, UInt64(2), UInt64(1))
+except e:
+    inverted = e.errno
+assert_true(inverted == Errno.EINVAL)
+```
+
+On Linux the namespace, mount and quota calls refuse what is not theirs: a
+plain file is no namespace for `setns` or `bind_in_netns` (`EINVAL`, or
+`EPERM` where a seccomp filter withholds `setns`; the error of
+`bind_in_netns` names its `setns` step), a mount point or a device holding a
+NUL byte is refused before any call, and a pipe has no project attributes
+(`ENOTTY`). The calls that need `CAP_SYS_ADMIN` (`unshare`,
+`open_tree_clone`, `mount_setattr`, `move_mount`, the quota calls on an XFS
+device) are exercised by `//src/libc:libc_kernel_integration`:
+
+<!-- mojo-hidden from std.testing import assert_true -->
+```mojo
+from std.os import remove, rmdir
+from std.sys.info import CompilationTarget
+from std.tempfile import mkdtemp
+from libc.at_calls import OpenFlags, at_cwd, openat
+from libc.mount_calls import move_mount
+from libc.namespaces import Namespace, bind_in_netns, setns
+from libc.pipe import make_pipe
+from libc.sys_error import Errno
+from libc.xfs_quota import fs_get_xattr, xfs_quota_state
+
+comptime if CompilationTarget.is_linux():
+    var dir = mkdtemp()
+    try:
+        with open(dir + "/plain", "w") as f:
+            f.write("no namespace")
+        var file = openat(at_cwd(), dir + "/plain", OpenFlags.READ_ONLY)
+
+        var joined = Errno.OTHER
+        try:
+            setns(file.raw(), Namespace.NET)
+        except e:
+            joined = e.errno
+        assert_true(joined == Errno.EINVAL or joined == Errno.EPERM)
+
+        var ports: List[UInt16] = [0]
+        var step = String()
+        try:
+            var made = bind_in_netns(file.raw(), Span(ports))
+            _ = made^
+        except e:
+            step = String(e)
+        assert_true(step.find("): setns: E") >= 0)
+        _ = file^
+
+        var nul = Errno.OTHER
+        try:
+            move_mount(Int32(-1), "/a" + chr(0) + "b")
+        except e:
+            nul = e.errno
+        assert_true(nul == Errno.EINVAL)
+
+        var device = Errno.OTHER
+        try:
+            _ = xfs_quota_state("/dev/a" + chr(0))
+        except e:
+            device = e.errno
+        assert_true(device == Errno.EINVAL)
+
+        var p = make_pipe()
+        var attrs = Errno.OTHER
+        try:
+            _ = fs_get_xattr(p.read_end.raw())
+        except e:
+            attrs = e.errno
+        assert_true(attrs == Errno.ENOTTY)
+        _ = p^
+    finally:
+        remove(dir + "/plain")
+        rmdir(dir)
+```
+
 ## Files
 
 | file | what it holds |

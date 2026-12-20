@@ -9,8 +9,10 @@
 # without it the call is refused (EPERM). The side that cannot run is skipped
 # with the reason printed, never passed in silence. Nothing here attaches a
 # mount or changes the host: a cloned mount tree stays detached and goes with
-# its descriptor, the namespaces joined are the process's own, and every limit
-# changed is put back.
+# its descriptor, and the namespaces joined are the process's own. A limit
+# changed is put back, except where the process may not: without
+# CAP_SYS_RESOURCE the lowered hard limit of open files cannot be raised
+# back, so that case leaves this test process's hard limit one lower.
 #
 # - CAP_SYS_ADMIN: `setns` into this process's own network namespace and
 #   `bind_in_netns` there, two listeners on ports the kernel picks and
@@ -18,10 +20,12 @@
 #   `mount_setattr` read-only, after which a file cannot be made in the
 #   clone (EROFS); `quotactl` of a scratch file answering ENOTBLK and of a
 #   missing path ENOENT, as a seccomp filter may withhold the call without
-#   it; `unshare` of the mount namespace.
+#   it; `unshare` of the mount namespace, after which the thread's
+#   /proc/thread-self/ns/mnt names another namespace.
 # - CAP_SYS_RESOURCE: a lowered hard limit of open files raised back.
-# - CAP_SETGID and CAP_CHOWN: the supplementary groups set, the group id taken
-#   and given back, and a scratch file given to another user.
+# - CAP_SETGID and CAP_CHOWN: the supplementary groups set to two and then to
+#   none, each read back from /proc/thread-self/status; the group id taken
+#   and given back; and a scratch file given to another user.
 # - No capability: the soft limit of open files lowered and restored, read
 #   back from /proc/self/limits.
 # - XFS: the project attributes of a scratch directory read and written back
@@ -39,7 +43,7 @@ from libc.file_calls import fchown, fstat, statfs
 from libc.mount_calls import MountAttrs, mount_setattr, move_mount, open_tree_clone
 from libc.namespaces import Namespace, bind_in_netns, setns, unshare
 from libc.owned_fd import OwnedFd
-from libc.path_calls import FileKind
+from libc.path_calls import FileKind, readlink
 from libc.posix import _read_env
 from libc.process_calls import (
     Resource,
@@ -253,8 +257,18 @@ def test_the_mount_calls_are_refused_without_cap_sys_admin() raises:
         assert_true(errors[i].errno == Errno.EPERM, String(errors[i]))
 
 
+def _mount_namespace() raises -> String:
+    """The calling thread's mount namespace (`mnt:[<inode>]`)."""
+    return readlink("/proc/thread-self/ns/mnt")
+
+
 def test_unshare_gives_a_mount_namespace_with_cap_sys_admin() raises:
+    var before = _mount_namespace()
+    assert_true(before.startswith("mnt:["), before)
     unshare(Namespace.MOUNT)
+    var after = _mount_namespace()
+    assert_true(after.startswith("mnt:["), after)
+    assert_false(after == before, "the thread is in a new mount namespace")
 
 
 def test_the_open_files_soft_limit_is_lowered_and_restored() raises:
@@ -297,12 +311,40 @@ def test_raising_a_hard_limit_is_refused_without_cap_sys_resource() raises:
     assert_true(e.errno == Errno.EPERM, String(e))
 
 
+def _groups() raises -> List[UInt32]:
+    """The calling thread's supplementary groups (`Groups:` of
+    /proc/thread-self/status), in the order the kernel lists them."""
+    var out = List[UInt32]()
+    var number = UInt32(0)
+    var in_number = False
+    for b in _line_after(_read("/proc/thread-self/status"), "Groups:"):
+        var c = Int(b)
+        if c >= 48 and c <= 57:
+            number = number * 10 + UInt32(c - 48)
+            in_number = True
+        elif in_number:
+            out.append(number)
+            number = 0
+            in_number = False
+    if in_number:
+        out.append(number)
+    return out^
+
+
 def test_groups_and_the_group_id_are_set_with_cap_setgid() raises:
     var gid = getegid()
-    var mine: List[UInt32] = [gid]
+    var two: List[UInt32] = [gid, _OTHER_ID]
     var none = List[UInt32]()
-    setgroups(Span(mine))
+    setgroups(Span(two))
+    # The kernel keeps the list sorted (groups_sort).
+    var low = min(gid, _OTHER_ID)
+    var high = max(gid, _OTHER_ID)
+    var held = _groups()
+    assert_equal(len(held), 2, "both groups are held")
+    assert_equal(Int(held[0]), Int(low))
+    assert_equal(Int(held[1]), Int(high))
     setgroups(Span(none))
+    assert_equal(len(_groups()), 0, "no supplementary group is left")
     setgid(_OTHER_ID)
     assert_equal(Int(getegid()), Int(_OTHER_ID))
     setgid(gid)
