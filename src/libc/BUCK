@@ -1,6 +1,7 @@
 load("@buildrules//rules/mojo:pack.bzl", "mojo_conda_holds")
 load("@komira//tools/build/mojo:adopt.bzl", "mojo_adopted_library")
 load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_test")
 load("@komira//tools/build/native:shared.bzl", "native_shared_library")
 load("@komira//tools/build/package:conda.bzl", "conda_package")
 load(":buildrules.mojo.bzl", "mojo_package")
@@ -70,6 +71,21 @@ cxx_library(
     name = "komira_libc_posix",
     srcs = [":posix_files[native/komira_libc_posix.c]"],
     visibility = ["PUBLIC"],
+)
+
+# The calls whose answer depends on the host the test runs on, which a test of tests/ may not touch: the
+# account database (getpwnam, getpwuid), /proc (CapEff of /proc/self/status, /proc/self/limits,
+# /proc/self/ns/net), and the calls that need a capability (setns and bind_in_netns, unshare, open_tree_clone
+# and mount_setattr, a raised hard limit, setgroups and setgid, fchown to another user, and the XFS project
+# attributes when TEST_TMPDIR is on XFS). Each such case runs on the side of the capability the process holds
+# and prints `SKIP <test>: <reason>` for the other. Nothing attaches a mount or changes the host. Not in
+# `test_srcs`: `buck2 test //src/libc:libc_kernel_integration` runs it.
+mojo_test(
+    name = "libc_kernel_integration",
+    srcs = ["integration/test_kernel_integration.mojo"],
+    # The calls under test (namespaces, the mount API, /proc, XFS quotactl) are Linux's; macOS answers ENOSYS.
+    target_compatible_with = ["prelude//os/constraints:linux"],  # komira-limit:libc-kernel-linux
+    deps = [":libc"],
 )
 
 # libkomira_libc_native.so.1: the C this library owns, as its own
