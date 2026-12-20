@@ -26,6 +26,14 @@
 #     refused `ABORT`, naming it;
 #   * `umount2(2)` of a folder that is not a mount point is refused `UNMOUNT`,
 #     lazy or not, naming the folder;
+#   * `mount` turns to the helper exactly when `mount(2)` answered EPERM:
+#     another errno is refused `SYSCALL` and no helper runs, and 0 is a mount
+#     made by `SYSCALL` holding the descriptor `mount(2)` was given;
+#   * a helper run is a mount by `FUSERMOUNT` holding the descriptor the
+#     helper passed when it exited 0; it is refused `NO_DESCRIPTOR` when it
+#     passed none, `HELPER` with its status (and its stderr, when it wrote
+#     any) when it exited non-zero, and `SPAWN` or `SOCKET` when the run
+#     failed;
 #   * every refusal and method writes its name; an adopted mount keeps its
 #     folder and method.
 # =============================================================================
@@ -35,13 +43,18 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 from fuse import (
     ConnectionId,
+    FuseDevice,
     Mount,
     MountMethod,
     MountOptions,
     MountRefusal,
     Mounter,
 )
+from fuse._sys import _HelperRun
+from fuse.mount import _Syscall
+from libc.owned_fd import OwnedFd
 from libc.path_calls import lstat
+from libc.unix_socket import SocketKind, recv_frame, send_frame, unix_socketpair
 from runtime_paths import test_tmpdir
 
 
@@ -49,6 +62,19 @@ def _scratch(name: String) raises -> String:
     var path = test_tmpdir() + "/" + name
     makedirs(path, exist_ok=True)
     return path^
+
+
+def _own(fd: Int32) raises -> OwnedFd:
+    """A descriptor of the open file `fd` that the caller owns alone: `fd`
+    passed over a socket pair (SCM_RIGHTS), so `fd`'s own owner can drop it.
+    `fd`'s owner must stay alive until this returns."""
+    var carrier = unix_socketpair(SocketKind.DATAGRAM)
+    var one: List[UInt8] = [0]
+    _ = send_frame(carrier.first.raw(), Span(one), fd)
+    var buf = List[UInt8](length=1, fill=0)
+    var got = recv_frame(carrier.second.raw(), Span(buf))
+    _ = carrier^  # open until the descriptor has come through
+    return got.descriptor.take()
 
 
 def _absent_tools(dir: String) -> Mounter:
@@ -218,6 +244,96 @@ def test_unmounting_a_folder_that_is_not_mounted_is_refused() raises:
             assert_true(e.errno == 1 or e.errno == 22, String(e.errno))
             got = e.message
         assert_true(got.startswith("unmounting " + mp + " failed: E"), got)
+
+
+def _a_device() raises -> FuseDevice:
+    """A descriptor standing in for the device: one end of a socket pair
+    (the other end closes)."""
+    var pair = unix_socketpair(SocketKind.DATAGRAM)
+    var dev = FuseDevice.from_fd(_own(pair.first.raw()))
+    _ = pair^
+    return dev^
+
+
+def _outcome_of_syscall(tools: Mounter, rc: Int64, mp: String) raises -> String:
+    """What `mount` does after `mount(2)` answered `rc`."""
+    var device = _a_device()
+    try:
+        var made = tools._after_syscall(_Syscall(rc, device^), mp, _options())
+        return String(made.mount.method()) + " at " + made.mount.mountpoint()
+    except e:
+        return String(e.refusal) + ": " + e.message
+
+
+def test_mount_turns_to_the_helper_exactly_on_eperm() raises:
+    var dir = _scratch("mount-eperm")
+    var mp = _scratch("mount-eperm/mnt")
+    var tools = _absent_tools(dir)
+    # EPERM: the helper's turn (and the helper is missing, so it is SPAWN).
+    assert_equal(
+        _outcome_of_syscall(tools, -1, mp),
+        "SPAWN: starting " + dir + "/absent/fusermount3 failed: ENOENT (errno 2)",
+    )
+    # Another errno: refused, and no helper ran.
+    assert_equal(
+        _outcome_of_syscall(tools, -22, mp),
+        "SYSCALL: mount(2) of FUSE at " + mp + " failed: EINVAL (errno 22)",
+    )
+    assert_equal(_outcome_of_syscall(tools, 0, mp), "SYSCALL at " + mp)
+
+
+def test_mount_2_made_holds_the_descriptor_it_was_given() raises:
+    var dir = _scratch("mount-made")
+    var device = _a_device()
+    var fd = device.raw()
+    var made = _absent_tools(dir)._made(_Syscall(0, device^), dir)
+    assert_equal(made.device.raw(), fd)
+    assert_true(made.mount.method() == MountMethod.SYSCALL)
+    assert_equal(made.mount.mountpoint(), dir)
+
+
+def _outcome_of_helper(
+    rc: Int64, phase: Int, status: Int64, stderr: String, var fd: OwnedFd
+) raises -> String:
+    var tools = Mounter(fusermount="/h/fusermount3")
+    try:
+        var made = tools._helper_mounted(
+            _HelperRun(rc, phase, status, stderr, fd^), "/m"
+        )
+        return String(made.mount.method()) + " fd " + String(made.device.raw())
+    except e:
+        return String(e.refusal) + " " + String(e.errno) + ": " + e.message
+
+
+def test_a_helper_run_is_a_mount_only_when_it_passed_a_descriptor() raises:
+    var pair = unix_socketpair(SocketKind.DATAGRAM)
+    var passed = _own(pair.first.raw())
+    _ = pair^
+    var fd = passed.raw()
+    assert_equal(
+        _outcome_of_helper(0, 0, 0, "", passed^), "FUSERMOUNT fd " + String(fd)
+    )
+    assert_equal(
+        _outcome_of_helper(0, 0, 0, "", OwnedFd(-1)),
+        "NO_DESCRIPTOR 0: /h/fusermount3 mounted /m and passed no FUSE descriptor",
+    )
+    assert_equal(
+        _outcome_of_helper(0, 0, 1, "", OwnedFd(-1)),
+        "HELPER 0: /h/fusermount3 for /m failed (exit status 1)",
+    )
+    assert_equal(
+        _outcome_of_helper(0, 0, 137, "fusermount3: bad mount point", OwnedFd(-1)),
+        "HELPER 0: /h/fusermount3 for /m failed (exit status 137):"
+        " fusermount3: bad mount point",
+    )
+    assert_equal(
+        _outcome_of_helper(-2, 0, -1, "", OwnedFd(-1)),
+        "SPAWN 2: starting /h/fusermount3 failed: ENOENT (errno 2)",
+    )
+    assert_equal(
+        _outcome_of_helper(-24, 1, -1, "", OwnedFd(-1)),
+        "SOCKET 24: the socket of /h/fusermount3 failed: EMFILE (errno 24)",
+    )
 
 
 def test_every_refusal_and_method_writes_its_name() raises:

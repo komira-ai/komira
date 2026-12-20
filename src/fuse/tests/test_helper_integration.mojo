@@ -87,22 +87,22 @@ def test_a_helper_that_fails_quietly_is_refused_with_its_status() raises:
 
 
 def test_a_helper_that_fails_is_refused_with_its_stderr() raises:
-    # `sh -o ro,nosuid,... -- <mp>`: no shell has an option of that name.
-    var dir = _scratch("helper-sh")
-    var mp = _scratch("helper-sh/mnt")
+    # `ls -o ro,nosuid,... -- <mp>` fails, and says why on stderr.
+    var dir = _scratch("helper-ls")
+    var mp = _scratch("helper-ls/mnt")
     var got = String()
     try:
-        _ = _with_helper(dir, "sh").mount_fusermount(mp, _options())
+        _ = _with_helper(dir, "ls").mount_fusermount(mp, _options())
     except e:
-        if _absent(e.refusal, e.errno, "sh"):
+        if _absent(e.refusal, e.errno, "ls"):
             return
-        assert_true(e.refusal == MountRefusal.HELPER)
-        assert_equal(e.errno, 0)
-        got = e.message
-    assert_true(got.startswith("sh for " + mp + " failed (exit status "), got)
-    var stderr = got[got.find("): ") + 3 :]
-    assert_true(len(stderr) > 0, got)
-    assert_equal(String(stderr), String(stderr.strip()))
+        got = String(e.refusal) + " " + String(e.errno) + ": " + e.message
+    assert_true(got.startswith("HELPER 0: ls for " + mp + " failed (exit status "), got)
+    assert_true(got.find("(exit status 0)") < 0, got)
+    # What it wrote on stderr, after the status, trimmed: it names itself.
+    var stderr = String(got[byte = got.find("): ") + 3 :])
+    assert_true(stderr.startswith("ls"), got)
+    assert_equal(stderr, String(stderr.strip()))
 
 
 def test_the_helpers_unmount_answers_with_its_exit() raises:

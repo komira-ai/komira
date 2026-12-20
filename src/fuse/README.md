@@ -45,7 +45,10 @@ its goldens byte for byte.
 
 The device and the mount:
 
-- `FuseDevice.open(path)` opens `/dev/fuse` (refused `OPEN`).
+- `FuseDevice.open(path)` opens `/dev/fuse` (`DEV_FUSE`, the default;
+  refused `OPEN`). `FuseDevice.from_fd(fd)` takes a descriptor already open
+  (one a supervisor held, or a socket standing in for the device), and
+  `raw()` lends its number.
   `clone_reader()` opens it again and binds it to the same connection with
   `FUSE_DEV_IOC_CLONE` (refused `CLONE` for a descriptor no mount made): the
   clone reads from the connection's one input queue and has its own
@@ -55,7 +58,10 @@ The device and the mount:
 - `Mounter().mount(mountpoint, options)` mounts with `mount(2)` (it needs
   CAP_SYS_ADMIN) and, when that answers EPERM, with `fusermount3`, which
   passes the descriptor back over a socket. It returns a `Mounted`: the
-  `device` (the kernel's INIT is waiting on it) and the `mount`.
+  `device` (the kernel's INIT is waiting on it) and the `mount`. A
+  `Mounter`'s `device`, `fusermount` and `connections` default to
+  `DEV_FUSE`, `FUSERMOUNT` (found on PATH) and `CONNECTIONS`
+  (`/sys/fs/fuse/connections`).
   `mount_syscall` and `mount_fusermount` take one way only. A mount point
   that is missing (`MOUNTPOINT_MISSING`) or not a folder
   (`MOUNTPOINT_NOT_DIRECTORY`) is refused before the device is opened or the
@@ -66,13 +72,20 @@ The device and the mount:
   `fusermount_options` and `fstype` are the strings each way reads. An
   fsname or subtype that is empty or holds a comma, `=`, NUL or whitespace
   is refused `INVALID_OPTION`.
-- `Mount`: `connection()` (the mount point's device number, the folder of
-  the connection under `/sys/fs/fuse/connections`), `abort()` (its `abort`
-  file, root's), and `unmount(lazy)` (`umount2(2)`, or `fusermount3 -u`).
-  `Mount.adopt` is the mount another process made.
+- `Mount`: `mountpoint()`, `method()` (a `MountMethod`: `SYSCALL` or
+  `FUSERMOUNT`, which decides how it is unmounted), `connection()` (a
+  `ConnectionId`: the mount point's device number, the folder of the
+  connection under `CONNECTIONS`), `abort()` (its `abort` file, root's), and
+  `unmount(lazy)` (`umount2(2)`, or `fusermount3 -u`). `Mount.adopt` is the
+  mount another process made.
 - Every failure raises `MountError`: `refusal` is a `MountRefusal`, `errno`
   the failing system call's errno (0 when none failed), and the message
-  names the path or the program and the errno (`ENOENT (errno 2)`).
+  names the path or the program and the errno (`ENOENT (errno 2)`). The
+  refusals: `INVALID_OPTION`, `MOUNTPOINT_MISSING`,
+  `MOUNTPOINT_NOT_DIRECTORY`, `OPEN`, `CLONE`, `SYSCALL`, `SPAWN`, `HELPER`
+  (the helper exited non-zero: its status and stderr), `NO_DESCRIPTOR` (it
+  exited 0 and passed none), `SOCKET`, `UNMOUNT`, `CONNECTION`, `ABORT`,
+  `READ` and `WRITE`.
 - FUSE mounts are Linux's. Elsewhere the device and mount calls refuse with
   ENOSYS; the codec and the options work everywhere.
 

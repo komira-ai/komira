@@ -17,7 +17,16 @@
 
 from std.os.path import exists, isdir
 
-from fuse._sys import _abort, _connection, _egid, _euid, _mount, _run_helper, _umount
+from fuse._sys import (
+    _HelperRun,
+    _abort,
+    _connection,
+    _egid,
+    _euid,
+    _mount,
+    _run_helper,
+    _umount,
+)
 from fuse.device import DEV_FUSE, FuseDevice
 from fuse.mount_error import MountError, MountRefusal, _checked, _need
 from fuse.mount_options import MountOptions
@@ -94,7 +103,13 @@ struct Mounter(Copyable, Movable):
 
         Refuses what `mount_syscall` refuses, except `SYSCALL` for EPERM,
         which is the helper's turn: then what `mount_fusermount` refuses."""
-        var tried = self._syscall(mountpoint, options)
+        return self._after_syscall(self._syscall(mountpoint, options), mountpoint, options)
+
+    def _after_syscall(
+        self, var tried: _Syscall, mountpoint: String, options: MountOptions
+    ) raises MountError -> Mounted:
+        """The helper's turn when `mount(2)` answered EPERM; else the mount it
+        made, or its refusal."""
         if tried.rc == -_EPERM:
             return self.mount_fusermount(mountpoint, options)
         return self._made(tried^, mountpoint)
@@ -140,7 +155,12 @@ struct Mounter(Copyable, Movable):
         `NO_DESCRIPTOR` (it exited 0 and passed nothing)."""
         _check_mount(mountpoint, options)
         var args: List[String] = ["-o", options.fusermount_options(), "--", mountpoint]
-        var run = _run_helper(self.fusermount, args, True)
+        return self._helper_mounted(_run_helper(self.fusermount, args, True), mountpoint)
+
+    def _helper_mounted(
+        self, var run: _HelperRun, mountpoint: String
+    ) raises MountError -> Mounted:
+        """The mount the helper's `run` made, or its refusal."""
         self._helper_succeeded(run.rc, run.phase, run.status, run.stderr, mountpoint)
         _need(
             run.descriptor.is_valid(),
@@ -260,16 +280,16 @@ struct Mount(Copyable, Movable):
                 MountRefusal.UNMOUNT,
                 "unmounting " + self._mountpoint,
             )
-            return
-        var args: List[String] = ["-u", "-q"]
-        if lazy:
-            args.append("-z")
-        args.append("--")
-        args.append(self._mountpoint)
-        var run = _run_helper(self._mounter.fusermount, args, False)
-        self._mounter._helper_succeeded(
-            run.rc, run.phase, run.status, run.stderr, self._mountpoint
-        )
+        else:
+            var args: List[String] = ["-u", "-q"]
+            if lazy:
+                args.append("-z")
+            args.append("--")
+            args.append(self._mountpoint)
+            var run = _run_helper(self._mounter.fusermount, args, False)
+            self._mounter._helper_succeeded(
+                run.rc, run.phase, run.status, run.stderr, self._mountpoint
+            )
 
 
 def _check_mount(mountpoint: String, options: MountOptions) raises MountError:

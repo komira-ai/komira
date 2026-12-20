@@ -15,13 +15,16 @@
 #     the first frame read on it, and INIT answered, the descriptor clones;
 #     the connection is the device number of the mount point;
 #   * every clone belongs to that connection: the unmount ends the original
-#     and each clone, whose reads then answer 0;
+#     and each clone, whose reads then answer 0 (a request someone sent the
+#     mount before it was gone is answered ENOSYS on the way);
 #   * a `/dev/fuse` descriptor no mount made cannot be cloned: the kernel
 #     refuses the ioctl (EINVAL in its source, EPERM on some kernels).
 #
-# Nothing here waits on a timer: every read is of a frame the kernel has
-# already queued (INIT) or of a connection already ended (after the lazy
-# unmount, which returns at once).
+# Nothing here waits on a timer: a read is of a frame the kernel has already
+# queued (INIT), or follows the lazy unmount, which returns at once; after it
+# the reads answer what was still queued (ENOSYS) until the connection has
+# ended, at most `_DRAIN_LIMIT` frames. A test that fails between the mount
+# and its unmount still unmounts, lazily, as its `_Unmounting` drops.
 # =============================================================================
 
 from std.os import makedirs
@@ -29,9 +32,11 @@ from std.sys import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true
 
 from fuse import (
+    Errno,
     FuseDevice,
     InitConfig,
     InitOut,
+    Mount,
     Mounted,
     MountOptions,
     MountRefusal,
@@ -47,6 +52,48 @@ from runtime_paths import test_tmpdir
 # A read of /dev/fuse needs room for the largest request (1 MiB of WRITE
 # data and its header); the kernel refuses a smaller buffer.
 comptime _READ_BUFFER = (1 << 20) + 4096
+
+# The most frames a drain answers before it says the connection did not end.
+comptime _DRAIN_LIMIT = 64
+
+
+struct _Unmounting(Movable):
+    """A mount the test unmounts: by `unmount()`, or lazily when it drops
+    without that (a failed assertion), so no failure leaves a mount behind."""
+
+    var _mount: Mount
+    var _done: Bool
+
+    def __init__(out self, var mount: Mount):
+        self._mount = mount^
+        self._done = False
+
+    def unmount(mut self) raises:
+        self._done = True
+        self._mount.unmount(lazy=True)
+
+    def __del__(deinit self):
+        if not self._done:
+            try:
+                self._mount.unmount(lazy=True)
+            except:
+                pass
+
+
+def _drain(device: FuseDevice) raises -> Int:
+    """Reads until the connection has ended, answering each request still
+    queued with ENOSYS (FORGET, BATCH_FORGET and INTERRUPT take no answer);
+    the number of requests read. Raises after `_DRAIN_LIMIT` of them."""
+    var buf = List[UInt8](length=_READ_BUFFER, fill=0)
+    for count in range(_DRAIN_LIMIT):
+        var n = device.read_frame(Span(buf))
+        if n == 0:
+            return count
+        var header = parse_request(Span(buf)[0:n]).header
+        var op = Opcode.from_code(header.opcode)
+        if not op or not op.value().no_reply():
+            device.write_reply(Span(OutHeader.failure(header.unique, Errno(38)).encode()))
+    raise Error("the connection did not end after " + String(_DRAIN_LIMIT) + " requests")
 
 
 def _scratch(name: String) raises -> String:
@@ -105,13 +152,15 @@ def test_a_mount_hands_back_its_connection_and_the_unmount_ends_every_clone() ra
     if not made:
         return
     var mounted = made.take()
+    var guard = _Unmounting(mounted.mount.copy())
     assert_equal(mounted.mount.mountpoint(), mp)
     _answer_init(mounted.device)
     var a = mounted.device.clone_reader()
     var b = mounted.device.clone_reader()
     assert_true(a.raw() != b.raw())
 
-    mounted.mount.unmount(lazy=True)
+    guard.unmount()
+    _ = _drain(mounted.device)
     var buf = List[UInt8](length=_READ_BUFFER, fill=0)
     assert_equal(mounted.device.read_frame(Span(buf)), 0)
     assert_equal(a.read_frame(Span(buf)), 0)
@@ -124,15 +173,15 @@ def test_the_connection_is_the_device_number_of_the_mount_point() raises:
     if not made:
         return
     var mounted = made.take()
+    var guard = _Unmounting(mounted.mount.copy())
     _answer_init(mounted.device)
     var id = mounted.mount.connection()
     var dev = lstat(mp).value().device
     var major = ((dev >> 8) & 0xFFF) | ((dev >> 32) & ~0xFFF)
     var minor = (dev & 0xFF) | ((dev >> 12) & ~0xFF)
     assert_equal(id.value, UInt32((major << 20) | (minor & 0xFFFFF)))
-    mounted.mount.unmount(lazy=True)
-    var buf = List[UInt8](length=_READ_BUFFER, fill=0)
-    assert_equal(mounted.device.read_frame(Span(buf)), 0)
+    guard.unmount()
+    _ = _drain(mounted.device)
 
 
 def test_a_device_no_mount_made_cannot_be_cloned() raises:

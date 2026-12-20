@@ -16,7 +16,7 @@ load("@komira//tools/build/native:shared.bzl", "native_shared_library")
 #   every job has (a datagram socket pair stands in for the device): a
 #   missing device or a folder refused OPEN, a clone of a descriptor that is
 #   not a FUSE device refused CLONE, one read one message.
-# - test_helper_integration: the mount helper's runs, with true, false and sh
+# - test_helper_integration: the mount helper's runs, with true, false and ls
 #   standing in for fusermount3 (each skipped, saying so, when it is not on
 #   PATH): no descriptor passed, a failure with its status and stderr, the
 #   unmount, and mount's fallback to the helper only on EPERM.
@@ -72,7 +72,6 @@ mojo_library(
     # The full transitive closure of the Mojo libraries this package builds
     # on: libc (OwnedFd and the errno names), which builds on none.
     deps = [
-
         ":komira_fuse_dev",
         "//src/libc:libc",
     ],

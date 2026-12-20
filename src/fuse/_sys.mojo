@@ -5,8 +5,8 @@
 # FFI-BOUNDARY: this module is the package's only caller of its C shim
 #   (`_dev_shim.c`, cxx_library `komira_fuse_dev`). Every pointer it passes is
 #   one of three things, each owned here and valid for the synchronous call
-#   only: a NUL-terminated copy of a string, held in a local `var` across the
-#   call; a byte buffer the caller lends as a `Span` (read, or written at most
+#   only: a NUL-terminated copy of a string, held in a local `var` that is
+#   used again after the call, so it lives until the call has returned; a byte buffer the caller lends as a `Span` (read, or written at most
 #   its length); or a local `List` the shim writes at most its length of. The
 #   shim keeps no pointer; the helper's run allocates its argument and
 #   environment arrays and frees them before it returns. A descriptor the
@@ -28,10 +28,11 @@ comptime _HELPER_STDERR_CAP = 4096
 
 def _open(path: String) -> Int64:
     var p = path
-    # SAFETY: `p` pins the NUL-terminated path for the synchronous call.
-    return Int64(
-        external_call["komira_fuse_open", Int32](p.as_c_string_slice().unsafe_ptr())
-    )
+    # SAFETY: `p` pins the NUL-terminated path for the synchronous call; the
+    # use after it keeps `p` alive until the call has returned.
+    var rc = external_call["komira_fuse_open", Int32](p.as_c_string_slice().unsafe_ptr())
+    _ = p
+    return Int64(rc)
 
 
 def _clone(new_fd: Int32, source_fd: Int32) -> Int64:
@@ -62,42 +63,51 @@ def _mount(
     var f = fstype
     var d = data
     # SAFETY: `s`, `t`, `f` and `d` pin their NUL-terminated strings for the
-    # synchronous call; the kernel copies them.
-    return Int64(
-        external_call["komira_fuse_mount", Int32](
-            s.as_c_string_slice().unsafe_ptr(),
-            t.as_c_string_slice().unsafe_ptr(),
-            f.as_c_string_slice().unsafe_ptr(),
-            flags,
-            d.as_c_string_slice().unsafe_ptr(),
-        )
+    # synchronous call, and the uses after it keep them alive until it has
+    # returned; the kernel copies them.
+    var rc = external_call["komira_fuse_mount", Int32](
+        s.as_c_string_slice().unsafe_ptr(),
+        t.as_c_string_slice().unsafe_ptr(),
+        f.as_c_string_slice().unsafe_ptr(),
+        flags,
+        d.as_c_string_slice().unsafe_ptr(),
     )
+    _ = s
+    _ = t
+    _ = f
+    _ = d
+    return Int64(rc)
 
 
 def _umount(target: String, lazy: Bool) -> Int64:
     var t = target
-    # SAFETY: `t` pins the NUL-terminated path for the synchronous call.
-    return Int64(
-        external_call["komira_fuse_umount", Int32](
-            t.as_c_string_slice().unsafe_ptr(), Int32(1) if lazy else Int32(0)
-        )
+    # SAFETY: `t` pins the NUL-terminated path for the synchronous call; the
+    # use after it keeps `t` alive until the call has returned.
+    var rc = external_call["komira_fuse_umount", Int32](
+        t.as_c_string_slice().unsafe_ptr(), Int32(1) if lazy else Int32(0)
     )
+    _ = t
+    return Int64(rc)
 
 
 def _connection(path: String) -> Int64:
     var p = path
-    # SAFETY: `p` pins the NUL-terminated path for the synchronous call.
-    return external_call["komira_fuse_connection", Int64](
+    # SAFETY: `p` pins the NUL-terminated path for the synchronous call; the
+    # use after it keeps `p` alive until the call has returned.
+    var id = external_call["komira_fuse_connection", Int64](
         p.as_c_string_slice().unsafe_ptr()
     )
+    _ = p
+    return id
 
 
 def _abort(path: String) -> Int64:
     var p = path
-    # SAFETY: `p` pins the NUL-terminated path for the synchronous call.
-    return Int64(
-        external_call["komira_fuse_abort", Int32](p.as_c_string_slice().unsafe_ptr())
-    )
+    # SAFETY: `p` pins the NUL-terminated path for the synchronous call; the
+    # use after it keeps `p` alive until the call has returned.
+    var rc = external_call["komira_fuse_abort", Int32](p.as_c_string_slice().unsafe_ptr())
+    _ = p
+    return Int64(rc)
 
 
 def _euid() -> UInt32:
@@ -153,7 +163,8 @@ def _run_helper(program: String, args: List[String], pass_comm: Bool) -> _Helper
     # SAFETY: `prog` pins the NUL-terminated program name; `blob` is a local
     # list of the NUL-terminated arguments; `err` and `out` are local lists of
     # `_HELPER_STDERR_CAP` bytes and 4 slots, the shim writes at most that
-    # many. Each lives past the synchronous call; the shim keeps no pointer.
+    # many. The uses after the call keep each alive until it has returned; the
+    # shim keeps no pointer.
     var rc = external_call["komira_fuse_run_helper", Int64](
         prog.as_c_string_slice().unsafe_ptr(),
         blob.unsafe_ptr(),
@@ -163,6 +174,8 @@ def _run_helper(program: String, args: List[String], pass_comm: Bool) -> _Helper
         Int64(_HELPER_STDERR_CAP),
         out.unsafe_ptr(),
     )
+    _ = prog
+    _ = blob
     var text = String(from_utf8_lossy=Span(err)[0 : Int(out[2])])
     return _HelperRun(
         rc,

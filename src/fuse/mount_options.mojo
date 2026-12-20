@@ -17,10 +17,11 @@ comptime _FLAG_RDONLY: Int32 = 1
 comptime _FLAG_NOSUID: Int32 = 2
 comptime _FLAG_NODEV: Int32 = 4
 
-# The bytes an option value may not hold: the separators `,` and `=`, NUL,
-# and the ASCII whitespace bytes (space, \t, \n, \v, \f, \r).
+# The digits a byte outside printable ASCII is shown with (`\xNN`).
 comptime _HEX_DIGITS = "0123456789abcdef"
 
+# The bytes an option value may not hold: the separators `,` and `=`, NUL,
+# and the ASCII whitespace bytes (space, \t, \n, \v, \f, \r).
 comptime _REFUSED_BYTES = ",=\0 \t\n\x0b\x0c\r"
 
 
