@@ -1,23 +1,23 @@
 # =============================================================================
-# test_xfs_quota_and_passwd.mojo: the quota calls' refusals; a passwd record
+# test_xfs_quota.mojo: the refusals of the XFS project-quota calls
 # =============================================================================
 #
 # The project-attribute ioctls on a pipe answer ENOTTY (a pipe has no such
-# attributes); the quotactl calls on a scratch file answer ENOTBLK (it is no
-# block device), on a missing path ENOENT, and a device path holding a NUL
-# byte is refused before any call (EINVAL). Each by exact text.
+# attributes); the quotactl calls on a scratch file and on a missing path are
+# refused, and a device path holding a NUL byte is refused before any call
+# (EINVAL). Each by exact text.
 #
-# The account database is not read here (a unit test touches no host
-# account): what the C side writes back is turned into a record, `None` when
-# there is none, a refusal when the name is not UTF-8, and a name holding a
-# NUL byte is refused before any lookup. libc_kernel_integration reads the
-# real database.
+# Which errno quotactl gives depends on the sandbox: the kernel answers
+# ENOTBLK for a file that is no block device and ENOENT for a missing path,
+# but a seccomp filter that withholds quotactl from a process without
+# CAP_SYS_ADMIN answers EPERM first. These tests accept either and check the
+# text for the one they got; the integration target pins each side by the
+# capability the process holds.
 # =============================================================================
 
 from std.os import mkdir
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from libc.passwd import UserRecord, _record, getpwnam
 from libc.pipe import make_pipe
 from libc.posix import _read_env
 from libc.sys_error import Errno, SysError
@@ -107,29 +107,40 @@ def test_project_attributes_of_a_pipe_answer_enotty() raises:
     assert_true(closed.errno == Errno.EBADF, String(closed))
 
 
-def test_quotactl_of_a_file_that_is_no_device_answers_enotblk() raises:
+def _kernel_answer(got: SysError, kernel: Errno, kernel_text: String) raises -> String:
+    """The errno text of a quotactl refusal: the kernel's own answer, or EPERM
+    where a seccomp filter withholds quotactl."""
+    if got.errno == Errno.EPERM:
+        return "EPERM (errno 1)"
+    assert_true(got.errno == kernel, String(got))
+    return kernel_text
+
+
+def test_quotactl_of_a_file_that_is_no_device_is_refused() raises:
     var d = _scratch("enotblk")
     var file = d + "/plain"
     with open(file, "w") as f:
         f.write("not a block device")
     var state = _state_error(file)
-    assert_true(state.errno == Errno.ENOTBLK, String(state))
-    assert_equal(String(state), "xfs_quota_state('" + file + "'): ENOTBLK (errno 15)")
+    var text = _kernel_answer(state, Errno.ENOTBLK, "ENOTBLK (errno 15)")
+    assert_equal(String(state), "xfs_quota_state('" + file + "'): " + text)
     assert_equal(
         String(_get_quota_error(file, UInt32(7))),
-        "xfs_get_quota('" + file + "', project 7): ENOTBLK (errno 15)",
+        "xfs_get_quota('" + file + "', project 7): " + text,
     )
     assert_equal(
         String(_set_limits_error(file, UInt32(7))),
-        "xfs_set_limits('" + file + "', project 7, blocks 2048, inodes 100):"
-        " ENOTBLK (errno 15)",
+        "xfs_set_limits('" + file + "', project 7, blocks 2048, inodes 100): "
+        + text,
     )
 
 
 def test_quotactl_of_a_missing_device_or_a_nul_is_refused() raises:
     var d = _scratch("missing")
-    var state = _state_error(d + "/absent")
-    assert_true(state.errno == Errno.ENOENT, String(state))
+    var absent = d + "/absent"
+    var state = _state_error(absent)
+    var text = _kernel_answer(state, Errno.ENOENT, "ENOENT (errno 2)")
+    assert_equal(String(state), "xfs_quota_state('" + absent + "'): " + text)
     var nul = d + chr(0)
     assert_equal(
         String(_state_error(nul)),
@@ -159,60 +170,10 @@ def test_quota_values_compare_by_value() raises:
     assert_false(q == ProjectQuota(1, 2, 3, 9))
 
 
-def _name_bytes(text: String) -> List[UInt8]:
-    var out = List[UInt8](length=256, fill=UInt8(0))
-    var i = 0
-    for b in text.as_bytes():
-        out[i] = b
-        i += 1
-    return out^
-
-
-def test_a_passwd_record_is_read_from_what_the_lookup_wrote() raises:
-    var none: List[Int64] = [0, 0, 0, 0]
-    assert_false(Bool(_record("getpwnam('x')", _name_bytes(""), none)))
-    var found: List[Int64] = [1, 1000, 100, 5]
-    var record = _record("getpwnam('alice')", _name_bytes("alice"), found)
-    assert_true(record.value() == UserRecord("alice", 1000, 100))
-    assert_false(UserRecord("alice", 1000, 100) == UserRecord("alice", 1001, 100))
-    assert_false(UserRecord("alice", 1000, 100) == UserRecord("alice", 1000, 101))
-    assert_false(UserRecord("alice", 1000, 100) == UserRecord("bob", 1000, 100))
-
-
-def test_a_passwd_name_that_is_not_utf8_is_refused() raises:
-    var bytes = List[UInt8](length=256, fill=UInt8(0))
-    bytes[0] = 0xFF
-    var facts: List[Int64] = [1, 1000, 100, 1]
-    var message = String("no error")
-    try:
-        _ = _record("getpwuid(1000)", bytes, facts)
-    except e:
-        message = String(e)
-    assert_equal(
-        message, "getpwuid(1000): the user's name is not UTF-8: EINVAL (errno 22)"
-    )
-
-
-def test_a_passwd_name_holding_a_nul_is_refused_before_any_lookup() raises:
-    var message = String("no error")
-    try:
-        _ = getpwnam("ro" + chr(0) + "ot")
-    except e:
-        message = String(e)
-    assert_equal(
-        message,
-        "getpwnam('ro" + chr(0) + "ot'): the name holds a NUL byte: EINVAL"
-        " (errno 22)",
-    )
-
-
 def main() raises:
     var suite = TestSuite()
     suite.test[test_project_attributes_of_a_pipe_answer_enotty]()
-    suite.test[test_quotactl_of_a_file_that_is_no_device_answers_enotblk]()
+    suite.test[test_quotactl_of_a_file_that_is_no_device_is_refused]()
     suite.test[test_quotactl_of_a_missing_device_or_a_nul_is_refused]()
     suite.test[test_quota_values_compare_by_value]()
-    suite.test[test_a_passwd_record_is_read_from_what_the_lookup_wrote]()
-    suite.test[test_a_passwd_name_that_is_not_utf8_is_refused]()
-    suite.test[test_a_passwd_name_holding_a_nul_is_refused_before_any_lookup]()
     suite^.run()

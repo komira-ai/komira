@@ -2,23 +2,23 @@
 # test_kernel_integration.mojo: libc's calls against the host they run on
 # =============================================================================
 #
-# The cases a unit test may not run: they read the account database and
-# /proc, and their answer depends on the capabilities the process holds. Each
-# case that needs a capability reads it from /proc/self/status (`CapEff`) and
-# runs on one side of it: with the capability the call does what it says;
+# The cases a unit test may not run: they read /proc, and their answer
+# depends on the capabilities the process holds. Each case that needs a
+# capability reads it from /proc/self/status (`CapEff`) and runs on one side
+# of it: with the capability the call does what it says;
 # without it the call is refused (EPERM). The side that cannot run is skipped
 # with the reason printed, never passed in silence. Nothing here attaches a
 # mount or changes the host: a cloned mount tree stays detached and goes with
 # its descriptor, the namespaces joined are the process's own, and every limit
 # changed is put back.
 #
-# - The account database: `root` is uid 0 by name and by id; a user that does
-#   not exist is `None`.
 # - CAP_SYS_ADMIN: `setns` into this process's own network namespace and
 #   `bind_in_netns` there, two listeners on ports the kernel picks and
 #   EADDRINUSE for a port taken; `open_tree_clone` of a scratch directory and
 #   `mount_setattr` read-only, after which a file cannot be made in the
-#   clone (EROFS); `unshare` of the mount namespace.
+#   clone (EROFS); `quotactl` of a scratch file answering ENOTBLK and of a
+#   missing path ENOENT, as a seccomp filter may withhold the call without
+#   it; `unshare` of the mount namespace.
 # - CAP_SYS_RESOURCE: a lowered hard limit of open files raised back.
 # - CAP_SETGID and CAP_CHOWN: the supplementary groups set, the group id taken
 #   and given back, and a scratch file given to another user.
@@ -39,7 +39,6 @@ from libc.file_calls import fchown, fstat, statfs
 from libc.mount_calls import MountAttrs, mount_setattr, move_mount, open_tree_clone
 from libc.namespaces import Namespace, bind_in_netns, setns, unshare
 from libc.owned_fd import OwnedFd
-from libc.passwd import getpwnam, getpwuid
 from libc.path_calls import FileKind
 from libc.posix import _read_env
 from libc.process_calls import (
@@ -52,7 +51,7 @@ from libc.process_calls import (
     setuid,
 )
 from libc.sys_error import Errno, SysError
-from libc.xfs_quota import fs_get_xattr, fs_set_xattr
+from libc.xfs_quota import fs_get_xattr, fs_set_xattr, xfs_quota_state
 
 # The capability bits of CapEff (<linux/capability.h>).
 comptime _CAP_CHOWN = 0
@@ -153,19 +152,6 @@ def _own_netns() raises -> OwnedFd:
 
 def _skip_line(name: String, reason: String):
     print("SKIP " + name + ": " + reason)
-
-
-def test_the_account_database_names_root() raises:
-    var by_name = getpwnam("root")
-    assert_true(Bool(by_name), "every Linux host has root")
-    assert_equal(Int(by_name.value().uid), 0)
-    assert_equal(Int(by_name.value().gid), 0)
-    assert_equal(by_name.value().name, "root")
-    var by_id = getpwuid(UInt32(0))
-    assert_true(Bool(by_id))
-    assert_equal(by_id.value().name, "root")
-    assert_false(Bool(getpwnam("komira-no-such-account")))
-    assert_false(Bool(getpwuid(UInt32(4000000000))))
 
 
 def test_bind_in_netns_makes_listeners_with_cap_sys_admin() raises:
@@ -380,6 +366,31 @@ def test_giving_a_file_away_is_refused_without_cap_chown() raises:
     _ = fd^
 
 
+def test_quotactl_answers_the_kernel_errno_with_cap_sys_admin() raises:
+    var d = _scratch("quotactl")
+    var file = d + "/plain"
+    with open(file, "w") as f:
+        f.write("not a block device")
+    var code = Errno.OTHER
+    try:
+        _ = xfs_quota_state(file)
+    except e:
+        assert_equal(
+            String(e), "xfs_quota_state('" + file + "'): ENOTBLK (errno 15)"
+        )
+        code = e.errno
+    assert_true(code == Errno.ENOTBLK)
+    var absent = d + "/absent"
+    try:
+        _ = xfs_quota_state(absent)
+    except e:
+        assert_equal(
+            String(e), "xfs_quota_state('" + absent + "'): ENOENT (errno 2)"
+        )
+        code = e.errno
+    assert_true(code == Errno.ENOENT)
+
+
 def test_project_attributes_are_read_and_written_back_on_xfs() raises:
     var d = _scratch("xfs")
     var dir = openat(
@@ -392,14 +403,22 @@ def test_project_attributes_are_read_and_written_back_on_xfs() raises:
 
 
 def main() raises:
+    # Everything that may raise is read before the suite exists: a suite
+    # must end in `run()`.
+    var sys_admin = _has(_CAP_SYS_ADMIN)
+    var sys_resource = _has(_CAP_SYS_RESOURCE)
+    var setgid_cap = _has(_CAP_SETGID)
+    var setuid_cap = _has(_CAP_SETUID)
+    var chown_cap = _has(_CAP_CHOWN)
+    var fs = statfs(_read_env("TEST_TMPDIR"))
     var suite = TestSuite()
     var root = String("euid ") + String(Int(geteuid()))
-    suite.test[test_the_account_database_names_root]()
     suite.test[test_the_open_files_soft_limit_is_lowered_and_restored]()
 
-    if _has(_CAP_SYS_ADMIN):
+    if sys_admin:
         suite.test[test_bind_in_netns_makes_listeners_with_cap_sys_admin]()
         suite.test[test_a_cloned_tree_made_read_only_refuses_a_new_file]()
+        suite.test[test_quotactl_answers_the_kernel_errno_with_cap_sys_admin]()
         suite.test[test_unshare_gives_a_mount_namespace_with_cap_sys_admin]()
         _skip_line(
             "test_setns_and_bind_in_netns_are_refused_without_cap_sys_admin",
@@ -417,12 +436,14 @@ def main() raises:
         suite.skip[test_bind_in_netns_makes_listeners_with_cap_sys_admin]()
         _skip_line("test_a_cloned_tree_made_read_only_refuses_a_new_file", why)
         suite.skip[test_a_cloned_tree_made_read_only_refuses_a_new_file]()
+        _skip_line("test_quotactl_answers_the_kernel_errno_with_cap_sys_admin", why)
+        suite.skip[test_quotactl_answers_the_kernel_errno_with_cap_sys_admin]()
         _skip_line("test_unshare_gives_a_mount_namespace_with_cap_sys_admin", why)
         suite.skip[test_unshare_gives_a_mount_namespace_with_cap_sys_admin]()
         suite.test[test_setns_and_bind_in_netns_are_refused_without_cap_sys_admin]()
         suite.test[test_the_mount_calls_are_refused_without_cap_sys_admin]()
 
-    if _has(_CAP_SYS_RESOURCE):
+    if sys_resource:
         suite.test[test_a_lowered_hard_limit_is_raised_back_with_cap_sys_resource]()
         _skip_line(
             "test_raising_a_hard_limit_is_refused_without_cap_sys_resource",
@@ -437,7 +458,7 @@ def main() raises:
         suite.skip[test_a_lowered_hard_limit_is_raised_back_with_cap_sys_resource]()
         suite.test[test_raising_a_hard_limit_is_refused_without_cap_sys_resource]()
 
-    if _has(_CAP_SETGID):
+    if setgid_cap:
         suite.test[test_groups_and_the_group_id_are_set_with_cap_setgid]()
         _skip_line(
             "test_groups_and_another_group_are_refused_without_cap_setgid",
@@ -454,7 +475,7 @@ def main() raises:
 
     # Taking another uid with CAP_SETUID would drop the test thread's root for
     # good, so only the refusal is run.
-    if _has(_CAP_SETUID):
+    if setuid_cap:
         _skip_line(
             "test_another_uid_is_refused_without_cap_setuid",
             "the process holds CAP_SETUID (" + root + "); taking another uid"
@@ -464,7 +485,7 @@ def main() raises:
     else:
         suite.test[test_another_uid_is_refused_without_cap_setuid]()
 
-    if _has(_CAP_CHOWN):
+    if chown_cap:
         suite.test[test_a_file_is_given_to_another_user_with_cap_chown]()
         _skip_line(
             "test_giving_a_file_away_is_refused_without_cap_chown",
@@ -479,7 +500,6 @@ def main() raises:
         suite.skip[test_a_file_is_given_to_another_user_with_cap_chown]()
         suite.test[test_giving_a_file_away_is_refused_without_cap_chown]()
 
-    var fs = statfs(_read_env("TEST_TMPDIR"))
     if fs.magic == _XFS_MAGIC:
         suite.test[test_project_attributes_are_read_and_written_back_on_xfs]()
     else:

@@ -1,10 +1,10 @@
 # libc
 
-The libc and POSIX layer every package shares: one getenv, the access probes and pthread_self, file and memory-map syscall wrappers with the C shim symbols they call, chunked large writes, RAII file descriptor, Unix sockets with descriptor passing, pipes and splice.
+The libc and POSIX layer every package shares: one getenv, the access probes and pthread_self, file and memory-map syscall wrappers with the C shim symbols they call, chunked large writes, RAII file descriptor, Unix sockets with descriptor passing, pipes and splice, the *at calls and openat2, ids, limits, signals and execv, namespaces and the mount API, and the XFS project quota.
 
 `getenv` is declared here and nowhere else, so a program never links two
 conflicting declarations of it, and the `komira_*` C shim symbols are defined
-only in this package's C file. The package root re-exports nothing; import
+only in this package's C files. The package root re-exports nothing; import
 each name from its module:
 
 - `libc.posix_io`: `RawWriteFd`, an owning handle for a write-only file
@@ -16,6 +16,17 @@ each name from its module:
 - `libc.fd_write_all`: `write_all_fd`, which writes a whole byte span to
   a descriptor, at most `max_call_bytes` (64 MiB by default) per `write(2)`,
   and raises rather than return after a partial write.
+- `libc.file_calls`: on a descriptor: `fstat` (`FileStat`), `fchown`,
+  `fchmod` and `fstatfs`; `statfs` of a path. Both answer `FsType`, the
+  file system's type number and whether it is a tmpfs.
+- `libc.mount_calls`: the mount API: `open_tree_clone`, a detached copy of
+  the tree below a directory, `mount_setattr` (`MountAttrs`: read-only,
+  no-exec; always no-suid, no-dev and private) and `move_mount`, which
+  attaches it. Linux only; macOS answers ENOSYS.
+- `libc.namespaces`: `unshare` and `setns` of a `Namespace` (`NET`,
+  `MOUNT`), and `bind_in_netns`, TCP listeners on 127.0.0.1 made inside a
+  network namespace by a thread of their own, so the caller never leaves its
+  namespace (`NsListeners`). Linux only.
 - `libc.chunked_write`: `write_chunked` and `write_chunked_string`,
   which write to a standard-library `FileHandle` in 64 MiB pieces.
 - `libc.owned_fd`: `OwnedFd`, which closes a descriptor it owns when
@@ -24,6 +35,15 @@ each name from its module:
   read-write mapping (mmap with `MAP_ANON`), zero when made and unmapped when
   dropped; `bytes()` is a `Span` that lives no longer than the map, and
   `AnonymousMap.mapped_bytes()` is the total of the maps alive now.
+- `libc.at_calls`: the calls on a name in a directory open as a
+  descriptor (`at_cwd()` for the current one): `openat` (`OpenFlags`, with
+  `NO_FOLLOW`, which refuses a symbolic link as the last name, and
+  `DIRECTORY`; every descriptor is close-on-exec), `openat2` with
+  `Resolve.BENEATH`, which refuses `..` above the directory, an absolute
+  path and a link that leads out (EXDEV), or `Resolve.IN_ROOT`, which reads
+  the directory as `/`; `mkdirat`, which answers `MkdirAnswer.EXISTS` for a
+  name that is taken, `unlinkat`, `renameat`, `symlinkat`, `fstatat` (`None`
+  for a missing name; no link is followed), `fchownat` and `fchmodat`.
 - `libc.dir_walk`: `list_dir`, the entries of one directory in byte
   order of their names, and `walk_dir`, every entry below a root by relative
   path, bottom-up; each `DirEntry` carries the `lstat` facts, and no symbolic
@@ -44,6 +64,11 @@ each name from its module:
   count and the descriptor, if one came). Every socket is close-on-exec,
   and a send to a closed peer fails with EPIPE rather than raising
   SIGPIPE.
+- `libc.xfs_quota`: the XFS project quota: `fs_get_xattr` and
+  `fs_set_xattr`, a directory's project id and inherit flag (`FsxAttr`,
+  FS_IOC_FSGETXATTR and FS_IOC_FSSETXATTR), and on the block device
+  `xfs_quota_state` (`ProjectQuotaState`), `xfs_get_quota`
+  (`ProjectQuota`) and `xfs_set_limits` (quotactl). Linux only.
 - `libc.pipe`: `make_pipe` (a close-on-exec `Pipe`), `pipe_capacity` and
   `set_pipe_capacity` (F_GETPIPE_SZ, F_SETPIPE_SZ), and `splice`, which
   moves bytes between a pipe and another descriptor in the kernel. The
@@ -55,10 +80,24 @@ each name from its module:
   for secrets), the one `unsetenv` (`_unset_env`, which removes a secret's
   variable once it is read), the `access(2)` probes `_path_is_directory` and
   `_path_is_executable`, and `_thread_self`.
+- `libc.process_calls`: `geteuid`, `getegid`, `setuid`, `setgid` and
+  `setgroups` (for the calling thread only), `setrlimit` of a `Resource`,
+  `getpriority` and `setpriority` (the calling thread's nice), `kill` and
+  `kill_group` with a `Signal` (a pid below 1 is refused), and `execv`. The
+  id and priority setters are Linux's; macOS answers ENOSYS.
+- `libc.sys_error`: `SysError`, the error `at_calls`, `file_calls`,
+  `mount_calls`, `namespaces`, `process_calls` and `xfs_quota`
+  raise: the call with its arguments, the errno, and its `Errno` kind, the
+  same on every platform, which a caller branches on
+  (`e.errno == Errno.ELOOP`).
 - The C shim (`native/komira_libc_posix.c`) holds the fixed-arity wrappers
   over the variadic and platform-width POSIX calls, including the read-only
   memory-map, `munmap` and `madvise` wrappers `byte_buffer` calls, and the
   socket, pipe and splice wrappers, which return `-errno` on failure.
+  `native/komira_libc_at.c` holds the wrappers of `at_calls` and
+  `file_calls` and the errno names and kinds; `native/komira_libc_host.c`
+  those of `mount_calls`, `namespaces`, `process_calls` and `xfs_quota`. Every platform constant (flags, resolve scopes, signals,
+  limits, errno kinds) is mapped there from this package's own numbers.
 
 The calls of `anonymous_map`, `dir_walk`, `fd_calls` and `path_calls` read
 errno in C right after the failing call, make a call a signal interrupted
@@ -67,6 +106,8 @@ again, and raise with the call, its arguments and the errno's name:
 not an error: a lock another file holds, a name that is taken, a path that
 is missing. Text from the kernel (a link's target, a name in a directory)
 becomes a `String` only when it is UTF-8, and is refused by name otherwise.
+The modules that raise `SysError` do the same, and a path or a name holding a
+NUL byte is refused (EINVAL) before any call.
 
 ## Examples
 
@@ -320,30 +361,100 @@ finally:
     rmdir(dir)
 ```
 
+Open names in a directory the way a container's file system is set up:
+`openat` with `NO_FOLLOW` refuses a symbolic link, `mkdirat` over a name that
+is taken answers `EXISTS`, and on Linux `openat2` beneath the directory
+refuses a `..` that climbs above it:
+
+<!-- mojo-hidden from std.testing import assert_true -->
+```mojo
+from std.os import remove, rmdir
+from std.sys.info import CompilationTarget
+from std.tempfile import mkdtemp
+from libc.at_calls import (
+    MkdirAnswer,
+    OpenFlags,
+    Resolve,
+    at_cwd,
+    mkdirat,
+    openat,
+    openat2,
+    symlinkat,
+)
+from libc.path_calls import lstat
+from libc.sys_error import Errno
+
+var dir = mkdtemp()
+try:
+    with open(dir + "/real", "w") as f:
+        f.write("data")
+    var at = openat(at_cwd(), dir, OpenFlags.DIRECTORY | OpenFlags.NO_FOLLOW)
+    symlinkat("real", at.raw(), "link")
+
+    var refused = Errno.OTHER
+    try:
+        var fd = openat(at.raw(), "link", OpenFlags.NO_FOLLOW)
+        _ = fd^
+    except e:
+        refused = e.errno
+    assert_true(refused == Errno.ELOOP)
+
+    assert_true(mkdirat(at.raw(), "sub", 0o755) == MkdirAnswer.MADE)
+    assert_true(mkdirat(at.raw(), "sub", 0o755) == MkdirAnswer.EXISTS)
+
+    comptime if CompilationTarget.is_linux():
+        var escaped = Errno.OTHER
+        try:
+            var up = openat2(
+                at.raw(), "sub/../..", OpenFlags.DIRECTORY, Resolve.BENEATH
+            )
+            _ = up^
+        except e:
+            escaped = e.errno
+        assert_true(escaped == Errno.EXDEV)
+    _ = at^
+finally:
+    for name in ["link", "real"]:
+        if lstat(dir + "/" + name):
+            remove(dir + "/" + name)
+    if lstat(dir + "/sub"):
+        rmdir(dir + "/sub")
+    rmdir(dir)
+```
+
 ## Files
 
 | file | what it holds |
 |---|---|
 | `posix.mojo` | the one `getenv` and `unsetenv`, the `access(2)` probes and `_thread_self` |
 | `posix_io.mojo` | `RawWriteFd` and the path helpers `fsync_path`, `fsync_dir`, `prefetch_file_into_page_cache` |
+| `process_calls.mojo` | `Resource`, `Signal`, `geteuid`, `getegid`, `setuid`, `setgid`, `setgroups`, `setrlimit`, `getpriority`, `setpriority`, `kill`, `kill_group`, `execv` |
+| `sys_error.mojo` | `Errno`, `SysError` |
 | `fd_write_all.mojo` | `write_all_fd` |
+| `file_calls.mojo` | `FsType`, `fstat`, `fchown`, `fchmod`, `statfs`, `fstatfs` |
+| `mount_calls.mojo` | `MountAttrs`, `open_tree_clone`, `mount_setattr`, `move_mount` |
+| `namespaces.mojo` | `Namespace`, `NsListeners`, `unshare`, `setns`, `bind_in_netns` |
+| `native/komira_libc_at.c` | the C of `at_calls` and `file_calls`, and the errno names and kinds |
+| `native/komira_libc_host.c` | the C of `mount_calls`, `namespaces`, `process_calls` and `xfs_quota` |
 | `chunked_write.mojo` | `write_chunked` and `write_chunked_string` |
 | `owned_fd.mojo` | `OwnedFd` |
 | `anonymous_map.mojo` | `AnonymousMap` |
+| `at_calls.mojo` | `OpenFlags`, `Resolve`, `MkdirAnswer`, `at_cwd`, `openat`, `openat2`, `mkdirat`, `unlinkat`, `renameat`, `symlinkat`, `fstatat`, `fchownat`, `fchmodat` |
 | `dir_walk.mojo` | `DirEntry`, `list_dir`, `walk_dir` |
 | `fd_calls.mojo` | `fdatasync`, `fallocate_keep_size`, `punch_hole`, `FlockMode`, `FlockAnswer`, `flock_try`, `flock_unlock` |
 | `path_calls.mojo` | `FsUsage`, `statvfs`, `LinkAnswer`, `link_create_only`, `FileKind`, `FileStat`, `lstat`, `readlink` |
 | `native/komira_libc_posix.c` | the C shim: the `komira_*` wrappers and the memory-map counters |
 | `unix_socket.mojo` | `SocketKind`, `SocketPair`, `ReceivedFrame`, `unix_socketpair`, `unix_listen`, `unix_accept`, `unix_connect`, `send_frame`, `recv_frame` |
+| `xfs_quota.mojo` | `FsxAttr`, `ProjectQuotaState`, `ProjectQuota`, `fs_get_xattr`, `fs_set_xattr`, `xfs_quota_state`, `xfs_get_quota`, `xfs_set_limits` |
 | `pipe.mojo` | `Pipe`, `make_pipe`, `pipe_capacity`, `set_pipe_capacity`, `splice` |
-| `errno_text.mojo` | `errno_text`, and the private errno text of the errors of `fd_calls`, `path_calls`, `dir_walk` and `anonymous_map` |
+| `errno_text.mojo` | `errno_text`, and the private errno text of the errors of `fd_calls`, `path_calls`, `dir_walk` and `anonymous_map`, and of `SysError` |
 
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `libc`, version 0.1.0
 (`mopm.toml`). The library is `src/libc/` (the Mojo files of the table above), its tests are `tests/`.
-The C shim is a native library of the package, `[native.komira_libc_posix]` in `mopm.toml`: `mojo_package`
-compiles it into `libkomira_libc_posix.a`, links it into the tests of this package and of every package that
+The C shim is a native library of the package, `[native.komira_libc_posix]` in `mopm.toml` (its three C files):
+`mojo_package` compiles it into `libkomira_libc_posix.a`, links it into the tests of this package and of every package that
 depends on it, and packs it into the package under `lib/`. A program that imports `libc` from the
 installed package links that archive. The files that are not sources:
 
@@ -362,4 +473,8 @@ commit what it writes, and build `komira//src/libc:lib` on the farm.
 `lib/libkomira_libc_posix.a`. `:libc` is `:lib` as komira's Mojo rules take it
 (`mojo_adopted_library`): a package that lists it in `deps` links the same archive. It also compiles and runs
 the README's examples above (`[tests][readme]`) against `:lib` and the archive. The shared library
-`libkomira_libc_native.so.1` (`:komira_libc_native`) is the release set's packaging of the same C file.
+`libkomira_libc_native.so.1` (`:komira_libc_native`) is the release set's packaging of the same C files.
+
+`:libc_kernel_integration` runs `integration/test_kernel_integration.mojo` on Linux: the cases that read
+/proc, or need a capability, which the tests of `tests/` may not touch. A case runs on the
+side of the capability the process holds and prints `SKIP <test>: <reason>` for the other.
