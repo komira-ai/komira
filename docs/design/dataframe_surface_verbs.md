@@ -714,15 +714,17 @@ Not a capability of the matrix yet, so no cell of it is filled; the section list
 [database_source.md](database_source.md) designs them.
 
 Plan: SCAN, a binding-backed open kind: `komira.sqlite.table` (`path`, `table`) or `komira.sqlite.query`
-(`path`, `query`, `arg.<i>`), or `komira.postgres.table` (`host`, `port`, `database`, `tls`, `schema`,
+(`path`, `query`, `arg.<i>`, and with `partition_on` `partition_column`, `partition_num`,
+`partition_lo`, `partition_hi`), or `komira.postgres.table` (`host`, `port`, `database`, `tls`, `schema`,
 `table`) or `komira.postgres.query` (the same with `query`), with `SOURCE_VARIANT_BINDING` and the columns
 learned by a zero-row plan (on Postgres, Parse and Describe only). A Postgres scan names its credential in
 the binding's `access`.
 
-Engine today: cut, for a local SQLite file: one read-only statement, so one snapshot and one split. The
-projection and a row limit with no filter are passed to the scan; the frame's filter is kept above it.
-For Postgres the read is one `REPEATABLE READ READ ONLY` transaction and one binary `COPY`, one split; the
-whole filter is kept above the scan.
+Engine today: cut, for a local SQLite file: one read-only statement, so one snapshot and one split; with
+`partition_on`, one statement per range on one connection, read in order inside one read transaction,
+so still one snapshot and one split. The projection and a row limit with no filter are passed to the
+scan; the frame's filter is kept above it. For Postgres the read is one `REPEATABLE READ READ ONLY`
+transaction and one binary `COPY`, one split; the whole filter is kept above the scan.
 
 pandas-shaped (`km`):
 
@@ -732,8 +734,12 @@ pandas-shaped (`km`):
 
 polars-shaped (`kpl`):
 
-- `kpl.read_database(query, connection)` (not built)
-- `kpl.read_database_uri(query, uri)` (not built)
+- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of SQLite's own SQL;
+  `iter_batches`, `batch_size`, `execute_options` and an `infer_schema_length` other than 100 refused
+- `kpl.read_database_uri(query, uri, partition_on=None, partition_range=None, partition_num=None,
+  schema_overrides=None)`, the same, read in `partition_num` ranges of an integer column with
+  `partition_on`; a list of queries, `protocol`, `engine`, `execute_options` and
+  `pre_execution_query` refused
 
 ### `sort`
 
@@ -1081,6 +1087,16 @@ The pandas-shaped skin also takes pandas' spellings of those: `"Int64"` and the 
 integer and float names (`"UInt8"`, `"Float64"`, ...), `"boolean"`, and `"str"`, and Python's types `bool`, `int` (int64), `float` (float64) and
 `str` (string). `"object"` and `"category"` are refused by name, because neither
 names one Arrow type.
+
+A cast from a string to `int32`, `int64`, `float32` or `float64` reads the text as the skin's
+library reads it, not as SQL `CAST` does (`python/komira/_text_numbers.py`). `astype` reads it with
+Python's `int()` and `float()`, as pandas does: spaces around the number (ASCII and Unicode), `_`
+between digits, and for a float a `.`, an exponent, `inf`, `infinity` and `nan`; a `float32` is the
+`float64` rounded again, as numpy rounds it. polars `cast` reads ASCII only: a sign and digits, and
+for a float a `.`, an exponent, `inf`, `infinity` and `nan`; a `float32` is rounded once. Text the
+library does not read fails the query, naming the text, or is null under `strict=False`. The one
+departure: Python reads the decimal digits of every script (`'٣'` is 3), and `astype` reads `0`-`9`
+only: a text that fails and holds a character outside ASCII says so in its message.
 
 ## The refusal tables
 

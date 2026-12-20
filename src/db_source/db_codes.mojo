@@ -30,6 +30,12 @@ comptime DATABASE_LOCATION_REFUSED: StaticString = "DATABASE_LOCATION_REFUSED"
 """A location or a binding parameter this source does not read: an empty path,
 a `file:` URI, a param no kind defines, a param of the wrong type."""
 
+comptime DATABASE_PARTITION_UNSUPPORTED: StaticString = (
+    "DATABASE_PARTITION_UNSUPPORTED"
+)
+"""A read cannot be split as `partition_on` asks: the column is not an
+integer column of the result, or the query cannot be read as a subquery."""
+
 comptime DATABASE_PROTOCOL_UNSUPPORTED: StaticString = (
     "DATABASE_PROTOCOL_UNSUPPORTED"
 )

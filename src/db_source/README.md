@@ -3,7 +3,8 @@
 What every database scan kind shares. A database scan is a `ScanBinding` whose
 params name the database (`path` for a file, or `host`, `port`, `database`
 and `tls` for a server; then `schema` and `table`, or `query`; then `arg.0`,
-`arg.1`, ... for a query's bound values); this package holds the pieces of that
+`arg.1`, ... for a query's bound values, and the `partition_*` keys of a
+query read split on an integer column); this package holds the pieces of that
 binding which do not depend on which database it is. The package reads no file
 and opens no connection. The SQLite kinds are in `db_source_sqlite`.
 
@@ -13,6 +14,7 @@ and opens no connection. The SQLite kinds are in `db_source_sqlite`.
   - `DATABASE_BUSY`
   - `DATABASE_FILE_NOT_A_DATABASE`
   - `DATABASE_LOCATION_REFUSED`
+  - `DATABASE_PARTITION_UNSUPPORTED`
   - `DATABASE_PROTOCOL_UNSUPPORTED`
   - `DATABASE_QUERY_NOT_ONE_RESULT`
   - `DATABASE_SCHEMA_CHANGED`
@@ -26,9 +28,22 @@ and opens no connection. The SQLite kinds are in `db_source_sqlite`.
   - `DATABASE_VALUE_UNREPRESENTABLE`
 
   A message starts with its code, then `: `.
-- The param keys: `DB_PARAM_ARG_PREFIX`, `DB_PARAM_DATABASE`, `DB_PARAM_HOST`,
-  `DB_PARAM_PATH`, `DB_PARAM_PORT`, `DB_PARAM_QUERY`, `DB_PARAM_SCHEMA`,
-  `DB_PARAM_TABLE` and `DB_PARAM_TLS`. `db_arg_key(i)` is `arg.<i>`; `db_arg_index` reads an
+- The param keys, one per line:
+  - `DB_PARAM_ARG_PREFIX`
+  - `DB_PARAM_DATABASE`
+  - `DB_PARAM_HOST`
+  - `DB_PARAM_PARTITION_COLUMN` (`partition_column`)
+  - `DB_PARAM_PARTITION_HI` (`partition_hi`)
+  - `DB_PARAM_PARTITION_LO` (`partition_lo`)
+  - `DB_PARAM_PARTITION_NUM` (`partition_num`)
+  - `DB_PARAM_PATH`
+  - `DB_PARAM_PORT`
+  - `DB_PARAM_QUERY`
+  - `DB_PARAM_SCHEMA`
+  - `DB_PARAM_TABLE`
+  - `DB_PARAM_TLS`
+
+  `db_arg_key(i)` is `arg.<i>`; `db_arg_index` reads an
   index back (-1 for a key that is not an argument key) and refuses a
   malformed one; `db_args_from_params` returns the values in index order and
   refuses a gap. A bytes value is a `PARAM_BYTES` param holding lowercase hex:

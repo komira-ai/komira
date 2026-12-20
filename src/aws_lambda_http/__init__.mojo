@@ -4,7 +4,7 @@ behind API Gateway, without the dispatcher learning it is on Lambda.
 Pass in the right runtime and everything works: a Lambda that receives an API
 Gateway message handles it exactly as a server handles a request.
 
-FIVE files, one seam each — THREE PAYLOAD SHAPES AND THREE LOOPS, because the
+One file per seam — THREE PAYLOAD SHAPES AND THREE LOOPS, because the
 shapes OVERLAP on every field a naive converter reads. API Gateway's PROXY event
 and its REQUEST-AUTHORIZER event agree on everything but `type` (see
 `apigw_authorizer`'s header for the measured table); the EventBridge Scheduler
@@ -24,9 +24,9 @@ or a caller's request from a scheduled backstop.
 
   `pump`      the invoke loop, parametric over `LambdaInvocationTransport` and
               `LambdaPostResponseFlush` so it can be driven with no cloud.
-              A binary's Runtime API client and its log drain are adapted to
-              those traits at the binary — which is also why the dependency
-              edges point down and not at any particular client or drain.
+              `LambdaRuntimeApiClient` conforms to the transport; a binary's
+              log drain is adapted to the flush trait at the binary. The loops
+              import neither, so a test drives them with scripted conformers.
 
   `eventbridge_tick`
               the EventBridge Scheduler TICK. ⛔ A scheduled call arrives as a
@@ -53,6 +53,18 @@ or a caller's request from a scheduled backstop.
               a conformer raise, an unparseable event and every unknown
               ordinal take the invocation ERROR channel — a 500 that API
               Gateway does NOT cache.
+
+  `runtime_api_client`
+              `LambdaRuntimeApiClient`, the Lambda Runtime API over HTTP/1.1
+              at a `LambdaRuntimeApiAddress` (`host:port`) the caller passes
+              in: the poll, the result, the invocation error and the init
+              error. One connection per call; every failure raises, naming
+              the request.
+
+  `serverless_entry`
+              `AwsServerlessEntry`, the `http_server` `ServerlessEntry` for
+              Lambda: `AwsLambdaRuntime` and `run_api_gateway_pump` over the
+              client, with the authorizer header prefix the caller names.
 
 ⛔ THE ONE ORDERING RULE IN THIS PACKAGE: the drain runs AFTER
 the invocation result is posted and BEFORE the next `/invocation/next` poll.
@@ -103,3 +115,8 @@ from .pump import (
     run_api_gateway_and_tick_pump,
     run_api_gateway_pump,
 )
+from .runtime_api_client import (
+    LambdaRuntimeApiAddress,
+    LambdaRuntimeApiClient,
+)
+from .serverless_entry import AwsServerlessEntry

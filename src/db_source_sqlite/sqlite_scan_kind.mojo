@@ -12,11 +12,16 @@
 #                          canonical binding that carries them.
 #   open_scan(request)     validates the binding's params, opens the reader (a
 #                          table scan reads only the projected columns; a query
-#                          scan reads every column; the request's row limit
-#                          stops the read), compares the database's columns now
-#                          with the binding's, and drains the one statement
-#                          into batches. One open is one statement, so its
-#                          batches show the database at one moment.
+#                          scan reads every column, in the ranges of its
+#                          partition params when it has them; the request's row
+#                          limit stops the read), compares the database's
+#                          columns now with the binding's, and drains the
+#                          statement into batches. One open is one statement,
+#                          or one read transaction over the ranges' statements,
+#                          so its batches show the database at one moment.
+#
+# A build with partition params also checks the column and the query
+# (DATABASE_PARTITION_UNSUPPORTED) when it learns the columns.
 #
 # The request's predicate is a hint and is not used: the engine keeps the whole
 # filter above the scan. The resolver holds no state but its busy timeout (the
@@ -56,6 +61,8 @@ from scan_source.scan_params import (
 )
 
 from db_source_sqlite.sqlite_scan_binding import (
+    SQLITE_QUERY_KIND_NAME,
+    _partition_from_params,
     sqlite_binding_from_params,
     sqlite_query_descriptor,
     sqlite_query_kind_id,
@@ -102,6 +109,9 @@ def _open_reader(
             path,
             query=params.get_str(String(DB_PARAM_QUERY)),
             args=_sqlite_args(db_args_from_params(params)),
+            partition=_partition_from_params(
+                String(SQLITE_QUERY_KIND_NAME), params
+            ),
             limit=limit,
             batch_rows=SQLITE_SCAN_BATCH_ROWS,
             busy_timeout_ms=busy_timeout_ms,
@@ -159,6 +169,9 @@ struct SqliteScanResolver(ScanMorselResolver, Movable, Deinitable):
             DATABASE_FILE_NOT_A_DATABASE, DATABASE_BUSY,
             DATABASE_TABLE_NOT_FOUND, DATABASE_QUERY_NOT_ONE_RESULT,
             DATABASE_SERVER_ERROR: the file or the statement.
+            DATABASE_PARTITION_UNSUPPORTED: the partition column is not an
+                integer column of the result, or the query cannot be read
+                as a subquery.
         """
         var checked = sqlite_binding_from_params(
             self._kind_id(), params, Schema()
