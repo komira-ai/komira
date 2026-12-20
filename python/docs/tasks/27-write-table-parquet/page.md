@@ -2,52 +2,7 @@
 
 Run `COPY (SELECT ...) TO 'file.parquet' (FORMAT parquet)` through `Session.sql`; it writes one Parquet file and returns the row count. The pandas-shaped frame writes its own rows with `df.to_parquet(path)`, and the polars-shaped one with `lf.sink_parquet(path)`.
 
-<!-- include example.py -->
-```python
-from pathlib import Path
-
-import komira
-import komira.pl as pl
-
-Path("orders.csv").write_text(
-    "order_id,customer,amount\n"
-    "1,Ana,120\n"
-    "2,Bo,40\n"
-    "3,Ana,75\n"
-    "4,Cy,200\n"
-)
-
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    # COPY writes a query's result to one Parquet file and returns the row count.
-    written = s.sql(
-        "COPY (SELECT order_id, customer, amount FROM orders WHERE amount >= 75 ORDER BY order_id)"
-        " TO 'big_orders.parquet' (FORMAT parquet)"
-    ).to_arrow()
-    print("rows written:", written.column(0).to_pylist()[0])
-
-    # Read the file back to check it.
-    s.register_parquet("big_orders", "big_orders.parquet")
-    print(s.sql("SELECT * FROM big_orders ORDER BY order_id").to_arrow().to_pylist())
-
-# The pandas-shaped frame reads the new file too.
-df = komira.read_parquet("big_orders.parquet")
-print(df.groupby("customer").agg(total=("amount", "sum")).sort_values("customer").materialize().to_arrow().to_pylist())
-
-# The polars-shaped frame writes its own rows with sink_parquet, zstd by default.
-pl.scan_parquet("big_orders.parquet").filter(pl.col("customer") == "Ana").sink_parquet("ana.parquet")
-print(pl.scan_parquet("ana.parquet").sort("order_id").collect().to_arrow().to_pylist())
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-rows written: 3
-[{'order_id': 1, 'customer': 'Ana', 'amount': 120}, {'order_id': 3, 'customer': 'Ana', 'amount': 75}, {'order_id': 4, 'customer': 'Cy', 'amount': 200}]
-[{'customer': 'Ana', 'total': 195}, {'customer': 'Cy', 'total': 200}]
-[{'order_id': 1, 'customer': 'Ana', 'amount': 120}, {'order_id': 3, 'customer': 'Ana', 'amount': 75}]
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 

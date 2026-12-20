@@ -15,8 +15,10 @@
 //!     <...>/mojo run -I . <file>
 //!     <...>/mojo build -I . -o <out> <file>
 //!         The Mojo program docblocks runs (shim.zig): the program started by a name whose arguments file, `<name>.args`, is
-//!         beside it. `build` builds the block as the README gate builds an example, `run` builds it and runs it in place of
-//!         this program. What the build prints goes to stderr; a build that fails is this program's exit status.
+//!         beside it. It finds the README gate's build of <file> among the gate's programs the arguments file names; `build`
+//!         copies it to <out>, `run` runs it in place of this program, in the directory of the README's data when the
+//!         arguments file names one (`@share`). A <file> that is none of the gate's programs exits 1,
+//!         saying so on stderr, so docblocks reports the block failed.
 //!
 //! A flag is `--name value` or `--name=value`. Exit status: 0; 1 when the tools disagree; 2 on bad usage, a file it cannot
 //! read or write, or a docblocks that did not run to a report.
@@ -42,9 +44,9 @@ pub const Host = struct {
     self: []const u8,
     /// Runs `argv` to its end in the working directory, its output captured.
     spawn: *const fn (ctx: ?*anyopaque, alloc: Allocator, argv: []const []const u8) anyerror!Ran,
-    /// Replaces this process by `argv`, the environment the process has with each NAME=VALUE of `env` set; returns only
-    /// when it could not.
-    exec: *const fn (ctx: ?*anyopaque, alloc: Allocator, argv: []const []const u8, env: []const []const u8) anyerror,
+    /// Replaces this process by `argv`, the environment the process has with each NAME=VALUE of `env` set, in the directory
+    /// `cwd` when it is not null; returns only when it could not.
+    exec: *const fn (ctx: ?*anyopaque, alloc: Allocator, argv: []const []const u8, env: []const []const u8, cwd: ?[]const u8) anyerror,
 };
 
 const USAGE =
@@ -193,13 +195,18 @@ fn page(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8, host: Host)
     return .{ .code = 0, .stdout = summary };
 }
 
-/// The status a program that ended `term` gives this one.
-fn statusOf(term: std.process.Child.Term) u8 {
-    return switch (term) {
-        .Exited => |c| @intCast(c & 0xff),
-        .Signal => |s| @intCast((128 + s) & 0xff),
-        else => 1,
-    };
+/// The gate's build of the program `text` among the gate's programs in `programs` (shim.zig, Args.programs), or null when
+/// none of them is that program.
+fn gateBuild(alloc: Allocator, dir: std.fs.Dir, programs: []const u8, text: []const u8) !?[]const u8 {
+    var d = try dir.openDir(programs, .{ .iterate = true });
+    defer d.close();
+    var it = d.iterate();
+    while (try it.next()) |e| {
+        if (e.kind == .directory or !std.mem.endsWith(u8, e.name, ".mojo")) continue;
+        const gate = try d.readFileAlloc(alloc, e.name, 1 << 26);
+        if (shim.same(gate, text)) return try std.fs.path.join(alloc, &.{ programs, e.name[0 .. e.name.len - ".mojo".len] });
+    }
+    return null;
 }
 
 fn mojo(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8, host: Host) Allocator.Error!Outcome {
@@ -213,11 +220,14 @@ fn mojo(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8, host: Host)
         .plan => |p| p,
         .refused => |why| return usage(alloc, why),
     };
-    const got = host.spawn(host.ctx, alloc, p.compile) catch |e| return fault(alloc, "cannot run {s}: {s}", .{ p.compile[0], @errorName(e) });
-    const printed = try std.mem.concat(alloc, u8, &.{ got.stdout, got.stderr });
-    const status = statusOf(got.term);
-    if (status != 0 or p.exec == null) return .{ .code = status, .stderr = printed };
-    const program = p.exec.?;
-    const e = host.exec(host.ctx, alloc, &.{program}, p.env);
-    return .{ .code = 126, .stderr = try fmt(alloc, "{s}docs_readmes: cannot run {s}: {s}\n", .{ printed, program, @errorName(e) }) };
+    const program = read(alloc, dir, p.file) catch |e| return fault(alloc, "cannot read {s}: {s}", .{ p.file, @errorName(e) });
+    const found = gateBuild(alloc, dir, a.programs, program) catch |e|
+        return fault(alloc, "cannot read the README gate's programs {s}: {s}", .{ a.programs, @errorName(e) });
+    const built = found orelse return .{ .code = 1, .stderr = try fmt(alloc, "docs_readmes: {s} is none of the programs the README gate built ({s}): docblocks makes this block's program otherwise than the README examples tool makes the example's\n", .{ p.file, a.programs }) };
+    if (p.out) |out| {
+        dir.copyFile(built, dir, out, .{}) catch |e| return fault(alloc, "cannot copy {s} to {s}: {s}", .{ built, out, @errorName(e) });
+        return .{ .code = 0 };
+    }
+    const e = host.exec(host.ctx, alloc, &.{built}, p.env, p.cwd);
+    return .{ .code = 126, .stderr = try fmt(alloc, "docs_readmes: cannot run {s}: {s}\n", .{ built, @errorName(e) }) };
 }

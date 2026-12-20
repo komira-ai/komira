@@ -7,7 +7,9 @@ plan bytes it is given. Checked:
   builtins, pyarrow types recognised without pyarrow) and every refused one,
   and the cast node each target builds;
 - `astype` of a Series: the node, the resulting type, a cast to the type it
-  has already, and the `copy` and `errors` arguments;
+  has already, and the `copy` and `errors` arguments; a string cast to a
+  number holds the text to Python's `int()` and `float()` grammar
+  (komira/_text_numbers.py) and rounds a float32 as numpy does;
 - each `.str` method: the node it builds by equality with a hand-built tree,
   the type of the result, and every refusal by class and full message;
 - each `.dt` property and `floor`: the same, for a timestamp and a date32
@@ -31,7 +33,7 @@ from komira import _cast, _ops, _refusals
 from komira._accessors import DatetimeMethods, StringMethods
 from komira._errors import UnsupportedOperation
 from komira._frame import DataFrame
-from komira._ops import Arith, Cast, ColRef, Compare, Extract, Field, Lit, Regexp, StringFn, StringFnN, StringOp, Substring, When
+from komira._ops import Arith, BoolOp, Cast, ColRef, Compare, Extract, Field, Lit, Regexp, StringFn, StringFnN, StringOp, Substring, Unary, When
 from komira._plan import encode_plan, parquet_source
 from komira._plan._wire import arrow_id, field, pb
 
@@ -209,6 +211,67 @@ def test_astype_builds_a_cast_with_the_type_of_the_target():
     check(df["a"].astype(str), Cast(ColRef("a"), None, arrow="string"), "string")
     check(df["s"].astype("date32"), Cast(S, None, arrow="date32"), "date32")
     check(df["a"].astype(FakeArrowType("double")), Cast(ColRef("a"), "float64"), "float64")
+
+
+# Python's int() and float() strip these around a number: the six ASCII
+# spaces and the Unicode spaces (not U+001C..U+001F, which str.isspace() names).
+UNICODE_SPACES = "\x85 \xa0 \u1680 \u2000 \u2001 \u2002 \u2003 \u2004 \u2005 \u2006 \u2007 \u2008 \u2009 \u200a \u2028 \u2029 \u202f \u205f \u3000".split(" ")
+SPACE = "(?:[ \t\n\x0b\x0c\r]|" + "|".join(UNICODE_SPACES) + ")*"
+DIGITS = "[0-9]+(?:_[0-9]+)*"
+PANDAS_INT = SPACE + "[+-]?" + DIGITS + SPACE
+PANDAS_FLOAT = (
+    SPACE + "[+-]?(?:(?:" + DIGITS + r"(?:\.(?:" + DIGITS + r")?)?|\." + DIGITS + ")(?:[eE][+-]?" + DIGITS + ")?"
+    + "|(?i:inf|infinity|nan))" + SPACE
+)
+
+
+def pandas_text(target, pattern, column="s"):
+    """The text of `column` astype reads as `target`, or the text behind a
+    prefix that names it."""
+    node = ColRef(column)
+    stripped = Regexp("replace", node, "(?:" + "|".join(UNICODE_SPACES) + ")", "", "g")
+    fails = Unary("not", Regexp("full_match", node, pattern))
+    outside_ascii = Unary("not", Regexp("full_match", node, "(?:[\x01-\x7f]|" + "|".join(UNICODE_SPACES) + ")*"))
+    message = f"astype({target}) cannot read the text, which holds a character outside ASCII: "
+    return When(
+        (
+            (BoolOp("and", fails, outside_ascii), StringFnN("concat", (Lit(message), node))),
+            (fails, StringFnN("concat", (Lit(f"astype({target}) cannot read the text: "), node))),
+        ),
+        stripped,
+    )
+
+
+def test_astype_of_a_string_to_a_number_reads_only_text_python_reads():
+    """A string reaches the engine's cast only where Python's int() or
+    float() reads it, with the Unicode spaces removed; other text is cast
+    behind a prefix that fails the query naming it (and saying so when it
+    holds a character outside ASCII). A float32 is the float64 rounded again,
+    an infinity from the overflow threshold on, as numpy rounds it."""
+    df = Env().df
+    check(df["s"].astype("int64"), Cast(pandas_text("int64", PANDAS_INT), "int64"), "int64")
+    check(df["s"].astype("Int32"), Cast(pandas_text("int32", PANDAS_INT), "int32"), "int32")
+    check(df["s"].astype(float), Cast(pandas_text("float64", PANDAS_FLOAT), "float64"), "float64")
+    wide = Cast(pandas_text("float32", PANDAS_FLOAT), "float64")
+    threshold = 3.4028235677973366e38
+    assert threshold == (2 - 2**-24) * 2**127
+    inf = float("inf")
+    # Bounded on both sides, so a NaN takes neither branch under IEEE
+    # comparisons or under DuckDB's, where a NaN is above every float.
+    narrowed = When(
+        (
+            (BoolOp("and", Compare("ge", wide, Lit(threshold)), Compare("le", wide, Lit(inf))), Lit(inf)),
+            (BoolOp("and", Compare("ge", wide, Lit(-inf)), Compare("le", wide, Lit(-threshold))), Lit(-inf)),
+        ),
+        wide,
+    )
+    check(df["s"].astype("float32"), Cast(narrowed, "float32"), "float32")
+    assert _cast.cast_node(ColRef("w"), "large_string", "int64", "astype") == Cast(
+        pandas_text("int64", PANDAS_INT, "w"), "int64"
+    )
+    assert _cast.cast_node(S, "string", "uint8", "astype") == Cast(S, "uint8")
+    plan = df.assign(n=df["s"].astype("float32"))._plan
+    assert encode_plan(plan, df._sources).ByteSize() > 0
 
 
 def test_astype_to_the_type_it_has_returns_a_series_of_the_same_node():

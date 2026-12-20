@@ -18,6 +18,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   (a free-form key, a `file:` path, an empty path, table or query, a wrong
 #   tag, an arg gap and a bad bound value are each refused by full message).
 # - test_sqlite_scan_identity: both corpora pass core's identity audit.
+# - test_sqlite_scan_partition: the query kind's partition params: golden
+#   fingerprints, every refusal of a partition param, and a partitioned read
+#   that returns the rows of one read within the row limit.
 # - test_sqlite_scan_pushdown: the pushdown table both ways through the
 #   resolver: each pushed comparison, IN list and conjunction by its exact
 #   SQL and the rows the database returns (every row with pushdown off);
@@ -55,6 +58,7 @@ mojo_library(
     test_srcs = [
         "tests/test_sqlite_scan_binding.mojo",
         "tests/test_sqlite_scan_identity.mojo",
+        "tests/test_sqlite_scan_partition.mojo",
         "tests/test_sqlite_scan_pushdown.mojo",
         "tests/test_sqlite_scan_query.mojo",
         "tests/test_sqlite_scan_schema_changed.mojo",

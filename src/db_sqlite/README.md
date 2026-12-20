@@ -48,8 +48,19 @@ exactly the rows komira's own filter keeps, each value bound to a `?n`, and
 leaves out the rest: an INTEGER value on a column with INTEGER affinity, or a
 TEXT value on a column with TEXT affinity compared under `COLLATE BINARY`
 (byte order, whatever the column's own collation), a text range only in a
-UTF-8 file, and nothing into a view or a virtual table. `sql()` is the text of
-the statement the reader runs (sqlite_condition.mojo has the whole rule).
+UTF-8 file, and nothing into a view or a virtual table. `sql()` is a table
+read's SELECT, or the query as given (sqlite_condition.mojo has the whole
+rule).
+`partition=` (a query only) takes a `SqlitePartition(column, num, lo=, hi=)`
+and reads the query in ranges of that integer column, `SELECT * FROM (<query>)
+AS p WHERE <range>` one after another on the reader's one connection, inside
+one read transaction; without `lo` and `hi` the column's MIN and MAX, read
+first in that transaction, place the cuts. The first range also reads NULLs,
+and the first and last are open-ended, so the ranges are exactly the query's
+rows; they come range by range, so the query's own `ORDER BY` holds within a
+range only. A column that is not in the result or does not read as int64, and a
+query that cannot be a subquery (a `;` at its end), are
+`DATABASE_PARTITION_UNSUPPORTED` when the reader is made.
 `schema()` is the columns read, and `source_schema()` is every column of the
 table (learned without stepping a row). A read runs one statement, so all its
 batches show the table at one moment. A WAL database whose `-shm` file is
@@ -279,6 +290,48 @@ var next = big_eu.next_batch()
 var batch = next.take()
 assert_equal(batch.column_at(0).as_primitive[DType.int64]().get(0), Int64(3))
 assert_false(Bool(big_eu.next_batch()))
+```
+
+Read a query in three ranges of its integer column: the ranges, read in one
+read transaction, hold every row once, NULLs and values outside the range
+included:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false -->
+```mojo
+from std.tempfile import mkdtemp
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from db import DbValue
+from db_sqlite import SqliteDatabase, SqlitePartition, SqliteTableReader
+
+comptime RT = BlockingRuntime[NoopSink]
+
+var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+var path = mkdtemp() + "/events.db"
+var db = SqliteDatabase(path)
+_ = db.execute[RT](reactor, "CREATE TABLE events (id INTEGER)", List[DbValue]())
+_ = db.execute[RT](
+    reactor,
+    "INSERT INTO events VALUES (7), (NULL), (-5), (3), (100), (0)",
+    List[DbValue](),
+)
+
+# Cut points at 3 and 6 between 0 and 9; -5, 100 and the NULL are read too.
+var reader = SqliteTableReader(
+    path,
+    query=String("SELECT id FROM events"),
+    partition=Optional(SqlitePartition("id", 3, lo=Int64(0), hi=Int64(9))),
+    batch_rows=10,
+    busy_timeout_ms=5000,
+)
+var next = reader.next_batch()
+var batch = next.take()
+assert_equal(batch.num_rows(), 6)
+# The first range: below 3, and the NULL; the last range: 6 and above.
+assert_equal(batch.column_at(0).as_primitive[DType.int64]().get(1), Int64(-5))
+assert_equal(batch.column_at(0).as_primitive[DType.int64]().get(5), Int64(100))
+assert_false(Bool(reader.next_batch()))
 ```
 
 A table read writes the exact conditions and the limit into its SELECT; a

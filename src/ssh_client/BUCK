@@ -1,0 +1,99 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_test")
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+
+# A minimal SSH client transport that opens a shell on a host: one key
+# exchange (curve25519-sha256), one cipher (AES-256-GCM, OpenSSH's
+# aes256-gcm), `ssh-ed25519` host keys checked against pinned `SHA256:`
+# fingerprints before any credential is sent, a login with an Ed25519 user
+# certificate, no compression; then one session channel with a pty and a
+# shell. It writes encoding and protocol only: X25519, SHA-256, AES-256-GCM
+# and Ed25519 are `crypto`'s, over aws-lc, and the certificate and the
+# fingerprint are `ssh_keys`'. No I/O, clock or network: the caller carries
+# the bytes and gives the random bytes. See __init__.mojo.
+#
+# The welded tests:
+# - test_captured_sessions: against sessions captured from OpenSSH's sshd
+#   (tests/fixtures/README.md), the client writes the captured client stream
+#   byte for byte (the exchange hash and keys, every AES-256-GCM packet, the
+#   login, the pty and the shell), fed whole, one byte at a time or in odd
+#   pieces, and the shell's output is what sshd sent; a certificate the host
+#   does not trust, a pty the host refuses, and a server with no
+#   curve25519-sha256, no AES-256-GCM or no ssh-ed25519 host key are refused
+#   by name; a host key off the pins is refused with nothing written past the
+#   X25519 value; a stopped client takes nothing more.
+# - test_clear_refusals: the identification (lines before it, its length,
+#   its version), packets in clear of the wrong size or padding, the KEXINIT
+#   (no `none` compression, a cipher one way only, names matched whole, cut
+#   short) and a malformed or low-order key exchange reply.
+# - test_config_refusals: the software name, the pins and the login refused
+#   by their exact messages; `crypto` refusing a short seed or buffer; the
+#   identification and KEXINIT written first; `draw`; input and a resize
+#   before the shell; close before the key exchange.
+# - test_scripted_server: against a server the test writes from `crypto`'s
+#   primitives, the pty and shell requests, the channel open, input cut to
+#   the host's packet size and held to its window and to what the caller has
+#   not written out, output from standard output and error, the window given
+#   back, a resize, requests answered, debug and banner messages passed over,
+#   end of file and close; and the refusals once the host signs or encrypts.
+mojo_library(
+    name = "ssh_client",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "//src/awslc:awslc",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+        "//src/ssh_keys:ssh_keys",
+    ],
+    test_srcs = [
+        "tests/test_captured_sessions.mojo",
+        "tests/test_clear_refusals.mojo",
+        "tests/test_config_refusals.mojo",
+        "tests/test_scripted_server.mojo",
+    ],
+    test_data = {
+        "tests/test_captured_sessions.mojo": glob(["tests/fixtures/*"], exclude = ["tests/fixtures/README.md"]),
+        "tests/test_clear_refusals.mojo": ["tests/fixtures/user_cert.b64"],
+        "tests/test_config_refusals.mojo": ["tests/fixtures/user_cert.b64"],
+        "tests/test_scripted_server.mojo": ["tests/fixtures/user_cert.b64"],
+    },
+    visibility = ["PUBLIC"],
+)
+
+# The client against OpenSSH's sshd, the pinned conda-forge build
+# (//third_party/openssh), which the test starts as a child process (`sshd -i`
+# over pipes) as the worker's own user: a pty and a shell open, the shell
+# answers a command, its input is a terminal, and `exit` ends it. It runs the
+# real sshd against the worker's account database and /usr/bin/id, so it is a
+# named integration target, run on the build farm by `./buck2 test`;
+# //third_party/openssh:tty_group_shim says why sshd needs the shim there.
+mojo_test(
+    name = "ssh_client_openssh_integration",
+    srcs = ["tests/test_openssh_integration.mojo"],
+    args = [
+        "--libs=" + ":".join([
+            "$(location //third_party/openssh:{})/lib".format(name)
+            for name in ["keyutils", "krb5", "libxcrypt", "libzlib", "openssl"]
+        ]),
+        "--sshd=$(location //third_party/openssh:openssh[bin/sshd])",
+        "--sshd-auth=$(location //third_party/openssh:openssh[libexec/sshd-auth])",
+        "--sshd-session=$(location //third_party/openssh:openssh[libexec/sshd-session])",
+        "--tty-group-shim=$(location //third_party/openssh:tty_group_shim)",
+    ],
+    data = {
+        "src/ssh_client/tests/fixtures/ca_ed25519.pub": "tests/fixtures/ca_ed25519.pub",
+        "src/ssh_client/tests/fixtures/host_ed25519": "tests/fixtures/host_ed25519",
+        "src/ssh_client/tests/fixtures/user_cert.b64": "tests/fixtures/user_cert.b64",
+    },
+    # sshd and its libraries are conda-forge's linux-64 builds.
+    target_compatible_with = LINUX_X86_64,  # komira-limit:openssh-oracle-linux-x86-64
+    deps = [
+        ":ssh_client",
+        "//src/awslc:awslc",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+        "//src/ssh_keys:ssh_keys",
+        "//src/supervisor:supervisor",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+)

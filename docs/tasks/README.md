@@ -95,9 +95,8 @@ directory) to these rules (`tools/build/readme_examples/include.zig`):
 - a not-tested marker is refused (the fence says `ignore` instead), and so is a `text` fence directly
   after code, as below, since the run's output is the linked `expected_output.txt`.
 
-The Python pages are moving to this form; the ones not moved yet still show their files through
-include markers, as below (`git grep -l '<!-- include ' python/docs/tasks` lists them). A page with an include marker is held by the
-include rules alone.
+Every page of `python/docs/tasks` and of `node/docs/tasks` has this form. A page that still shows
+its files through include markers, as below, is held by the include rules alone.
 
 ### A page that shows its files through include markers
 
@@ -245,6 +244,12 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
   directory's runs above passed (`task_doc_examples`, `python/task_examples.bzl`): a file under a
   task directory that no such target lists fails with `example-untested`. `:llms` depends on it, so
   it is in the check whenever the pages are.
+- `//node/docs/tasks:docs_check` is the same check of the TypeScript pages, over
+  [node/docs/tasks/docs.toml](../../node/docs/tasks/docs.toml). There each task's and each probe's
+  run is itself a `doc_examples` target of buildrules (`npm_task_examples`,
+  `node/task_examples.bzl`): a task's lists its directory's `example.ts`, `expected_output.txt` and
+  `page.md`, a probe's its two files, and its run is `run-task-example` over them, so an edit of one
+  directory runs its examples alone. Every page links its files, so docs.toml skips no fence.
 - `//python/docs/tasks:frames_only` reads the `example.py` of each directory its list names, one
   per line in sorted order, and runs none: it is red when one's code calls a method that reaches
   SQL (`sql`, `register`, `register_<anything>` or `add_sql_binding`), naming the line of the
@@ -269,15 +274,12 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
     `refuses_probe_with_syntax_error`.
 
 **Platforms.** The pull request's check runs every example on linux-x86_64, the TypeScript ones on
-the pinned Node.js 24, and on macOS arm64 the Python examples the change reaches. Each Python
+the pinned Node.js 24. Each Python
 example and probe has a macOS twin, `//python/docs/tasks:<rank>-<slug>_macos_arm64` (and
 `<rank>-<slug>__probe_<name>_macos_arm64`): the same run on the macOS arm64 wheel, in the pinned
-macOS CPython 3.13, on the farm's Macs. The macOS part of the check
-([docs/ci.md](../ci.md#the-macos-part-of-the-check)) builds the twin of each example and probe the
-change reaches: a change to one task directory runs that directory's twins, a change to the
-wheel's closure runs every twin, and a change that reaches no example runs none. Each Python target
-reads its own task directory only (`<rank>-<slug>__files`), so a change to one directory reaches no
-other. After merge, `release-macos.yml` builds every twin, as
+macOS CPython 3.13, on the farm's Macs. No pull request builds a twin: macOS is checked only after
+the merge. Each Python target reads its own task directory only (`<rank>-<slug>__files`), so a
+change to one directory reaches no other. After merge, `release-macos.yml` builds every twin, as
 `//python/docs/tasks:examples_macos_arm64`, in its step `build the macOS Python harness tests`. An
 example that cannot run on macOS by design says so on its page; none does today. The SQL tree's
 Python runs have twins too, `//python/docs/sql_tasks:<rank>-<slug>_macos_arm64`, which only

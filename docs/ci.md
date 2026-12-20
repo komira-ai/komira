@@ -3,7 +3,7 @@
 A pull request from a branch of this repository runs ONE check: `pr / check`,
 and the same check runs again on each pull request in [the merge queue](#the-merge-queue),
 on top of the ones ahead of it, before it reaches `main`. The check is
-the one job `check` of [`.github/workflows/pr.yml`](#pryml-the-pull-requests-check),
+the job `check` of [`.github/workflows/pr.yml`](#pryml-the-pull-requests-check),
 a workflow of its own, on a GitHub-hosted runner that reaches the build farm
 over a tailnet. The runner is
 a thin buck2 client: it checks the repository out and asks the farm to build
@@ -13,8 +13,9 @@ Nothing is compiled on the runner.
 | event | runs |
 |---|---|
 | push to `main` | [`release.yml`](#releaseyml-the-release): builds the release set and publishes the mopm packages to the prod registry, on every push (no schedule, no switch); when that run ends, [`main_red.yml`](#main_redyml-the-main-red-alert). And, when the push changes more than documentation, the TestPyPI half of [`pypi.yml`](#pypiyml-publishing-the-python-package): builds the `komira` wheel on the farm, installs the wheel file on a fresh runner per supported Python, uploads it to TestPyPI, installs it from there per supported Python and runs the quickstart, and records the version when all of that passed. And, on the same pushes, [the macOS arm64 wheel in `pypi.yml`](#the-macos-arm64-wheel-in-pypiyml): the same for the macOS arm64 wheel of the same version, in jobs of the same run. And, on the same pushes, [`npm.yml`](#npmyml-publishing-the-npm-packages): builds the npm packages on the farm and runs their install test on each pinned Node.js, the macOS arm64 package's on the farm's macOS workers ([the macOS package in `npm.yml`](#the-macos-package-in-npmyml)); it publishes them while `release/npm_publish.txt` says `publish: on`, which it does |
-| pull request from a branch of this repository | `pr / check`, whose [macOS part](#the-macos-part-of-the-check) builds the libraries of the macOS set and the macOS twins of the common-task examples the change reaches on the farm's Macs; and `coverage`, informational, not required ([below](#coverageyml-the-pull-requests-coverage-not-a-gate)) |
-| merge group of the [merge queue](#the-merge-queue) (`merge_group`) | `pr / check` on the group's head commit, which is what `main` becomes; `coverage` does not run |
+| push to `main` that changes more than documentation, and manual (`workflow_dispatch`) | [`release-macos.yml`](#the-macos-build-of-the-release): builds the macOS set with its welded tests, the macOS Python harness tests and every `//src` library for darwin-arm64 on the farm's Macs, then configures and analyses the release's macOS set; the only macOS check of the code, after the merge |
+| pull request from a branch of this repository | `pr / check`, which builds nothing for macOS; and `coverage`, informational, not required ([below](#coverageyml-the-pull-requests-coverage-not-a-gate)) |
+| merge group of the [merge queue](#the-merge-queue) (`merge_group`) | `pr / check` on the group's head commit, which is what `main` becomes, and in the same run the job `group_watch`, which cancels the run once the queue drops the group ([A dropped group's run stops](#a-dropped-groups-run-stops)); `coverage` does not run |
 | pull request from a fork | nothing: no farm job runs ([below](#pull-requests-from-forks)) |
 | manual (`workflow_dispatch`) | [`release.yml`](#releaseyml-the-release), on the chosen ref, with a reason |
 | daily at 05:17 UTC (schedule) and manual (`workflow_dispatch`), on `main` | [the promotion of `pypi.yml`](#the-promotion): the newest version whose TestPyPI smoke passed, downloaded from TestPyPI and held to the sha256 its build recorded, is uploaded to PyPI and installed from there per supported Python; no build. At the same time, [the macOS wheel's promotion jobs in `pypi.yml`](#the-macos-arm64-wheel-in-pypiyml): the same for the macOS arm64 wheel, smoked on a hosted macOS runner |
@@ -141,8 +142,8 @@ It does three things, in this order:
    separated by `:` or spaces) writes `macos_library_dirs`; `darwin-config-file`
    (only with `darwin-properties`; an absolute path on the runner) writes those
    macOS keys to that file instead of the machine buckconfig, so only a command
-   that names it with `--config-file` configures the macOS platform (`pr.yml`,
-   [The macOS part of the check](#the-macos-part-of-the-check)); `tls`
+   that names it with `--config-file` configures the macOS platform (`release.yml`'s
+   `mopm-stage`, [the mopm jobs](#the-mopm-jobs)); `tls`
    (`false` by default) and `tls-ca-certs`, the absolute path of a PEM CA file
    on the runner, only with `tls: true`, write `tls` and `tls_ca_certs`.
    A user buckconfig is read before the repository's own, so a key the
@@ -174,11 +175,15 @@ that uses the action to `tls: ${{ vars.FARM_TLS || 'false' }}` under its
 `FARM_TLS` says.
 It holds `farm-qos` to `batch` on every step of `release.yml`, `release-macos.yml`, `pypi.yml` and `npm.yml`
 and to absent on every step of any other workflow.
+It holds `run-token` to `${{ github.event_name == 'merge_group' }}` on every step of `pr.yml` that uses the action
+and to absent on every step of any other workflow.
 
 A job that calls it needs `permissions: id-token: write` (to ask GitHub for the
-token) next to `contents: read`, and nothing else: the job reads no secret, holds
-no cloud role and names no GitHub Environment. The token is useful for the
-tailnet and for nothing else that trusts this repository.
+token, and with `run-token` for the run token as well) next to `contents: read`,
+and nothing else: the job reads no secret, holds no cloud role and names no
+GitHub Environment. The token is useful for the tailnet and for nothing else that
+trusts this repository; the run token, whose audience is `kbf-job-class`, only
+picks the run's job class on the farm and is no credential there.
 
 **The farm's endpoint is in no committed file.** It arrives as these
 repository variables (Settings > Secrets and variables > Actions > Variables):
@@ -189,7 +194,7 @@ repository variables (Settings > Secrets and variables > Actions > Variables):
 | `FARM_ADDRESS` | the remote-execution service as a URL with its port |
 | `FARM_INSTANCE` | its instance name |
 | `FARM_LINUX_X86_64_PROPERTIES` | the worker property set of the linux x86_64 actions |
-| `FARM_DARWIN_ARM64_PROPERTIES`, `FARM_DARWIN_MACOS_HOSTS`, `FARM_MACOS_LIBRARY_DIRS` | the macOS arm64 worker property set, the host identities of those workers, and the directories a macOS test run searches for a library (the last is optional): the `darwin-properties`, `darwin-macos-hosts` and `macos-library-dirs` inputs, passed by the job `release-macos` of `release-macos.yml`, by the job `build-macos-arm64` of `pypi.yml`, by the job `build-macos-arm64` of `npm.yml` and by the job `check` of `pr.yml` (which also passes `darwin-config-file`, so that only its step `build for macOS` sees them: [The macOS part of the check](#the-macos-part-of-the-check)), and by the job `mopm-stage` of `release.yml` (which also passes `darwin-config-file`, so that only its step `build the packages`, the build of `//release:mopm_release_artifacts`, sees them: [the mopm jobs](#the-mopm-jobs)), and by no other job |
+| `FARM_DARWIN_ARM64_PROPERTIES`, `FARM_DARWIN_MACOS_HOSTS`, `FARM_MACOS_LIBRARY_DIRS` | the macOS arm64 worker property set, the host identities of those workers, and the directories a macOS test run searches for a library (the last is optional): the `darwin-properties`, `darwin-macos-hosts` and `macos-library-dirs` inputs, passed by the job `release-macos` of `release-macos.yml`, by the job `build-macos-arm64` of `pypi.yml`, by the job `build-macos-arm64` of `npm.yml` and by the job `mopm-stage` of `release.yml` (which also passes `darwin-config-file`, so that only its step `build the packages`, the build of `//release:mopm_release_artifacts`, sees them: [the mopm jobs](#the-mopm-jobs)), and by no other job |
 | `FARM_TLS` | `true` when the service serves REAPI over TLS; unset or empty means `false`. Each workflow passes it as farm-connect's `tls`, so the address and its transport change together |
 
 Variables are not masked, and a job's logs are public. The action masks the
@@ -204,16 +209,36 @@ farm's port does not answer within `farm-wait-minutes`. The cases of that wait
 run the step's own script on a clock of their own, so none sleeps or touches
 the network.
 
-**Priority.** A farm that queues by priority class runs a `ci` action before a
-`batch` one. The action takes an optional `farm-qos` (`ci` or `batch`) and, when
-it is set, writes the request header `x-kbf-qos` as buck2's `http_headers`.
-Every job of `release.yml` passes `batch`, and so do the job `build` of `pypi.yml`, the job `build-macos-arm64` of `pypi.yml`, the jobs `build`, `test` and `build-macos-arm64` of `npm.yml` and the job `release-macos` of `release-macos.yml`, so the release work that a push to
-`main` starts waits behind the pull-request checks when the farm is full; no
-other workflow passes it, so they stay at `ci`. The class is not a platform
-property: it is not part of an action's digest, so a release build and a pull
-request still share the same action-cache entries. It changes the order of the
-queue only: a running action keeps its slot, and a farm that does not read the
-header (or a buck2 that does not send it) queues the action as `ci`.
+**Priority.** What orders the farm's job queue is the run's job class, and the
+farm picks the class from the run token: the job's GitHub OIDC token for the
+audience `kbf-job-class`, which the action sends as the request header
+`x-ci-oidc-token` (buck2's `http_headers`) when its input `run-token` is `true`.
+The farm's front end verifies the token and reads only what GitHub signed (the
+event, the workflow, the repository), so nothing a pull request writes changes
+its class. `pr.yml` passes `run-token: ${{ github.event_name == 'merge_group' }}`
+in both of its jobs (`check`, and `group_watch`, which runs on a merge group only):
+a merge group's run sends the token, and the farm places the merge-queue class
+first; the rest of the work, a pull request's check (which sends no token)
+included, is ordered by the job service's class and age rules. A run that sends
+no token is the farm's default class, and the farm never refuses a run for its
+class, so a failed token request is one warning in the job log and no header,
+never a failed step. The token is masked in the log. buck2 sends the one token
+the action wrote with every request of the build, and the farm takes it for 6
+hours after it was issued rather than to its own 5-minute expiry, so a check of
+up to its 350 minutes keeps its class. A farm whose front end is
+not configured for the class ignores the header. The class changes the order of
+the queue only: a running action keeps its slot.
+
+The action also takes an optional `farm-qos` (`ci` or `batch`) and, when it is
+set, writes the request header `x-kbf-qos` on the same `http_headers` line. The
+farm does not read that header today (it strips every `x-kbf-` header a client
+sends), so `farm-qos` changes nothing about the order. Every job of
+`release.yml` passes `batch`, and so do the job `build` of `pypi.yml`, the job
+`build-macos-arm64` of `pypi.yml`, the jobs `build`, `test` and
+`build-macos-arm64` of `npm.yml` and the job `release-macos` of
+`release-macos.yml`; no other workflow passes it. Neither header is a platform
+property: neither is part of an action's digest, so a release build, a merge
+group and a pull request still share the same action-cache entries.
 
 Give CI its own remote-execution instance name, a sub-instance such as
 `<prefix>/ci`, so its action-cache entries are kept apart from developers' on a
@@ -253,11 +278,16 @@ job is the way to run the step again.
 A run that stalls on a connection the farm no longer has (buck2 printing the
 same `Waiting on ... [re_execute]` line every few seconds while the farm has
 nothing for it) ends at its step's `timeout-minutes`. Every step of
-`pr / check` has one of its own, under the job's 330 minutes: 5 or 10 for a
+`pr / check` has one of its own, under the job's 350 minutes: 5 or 10 for a
 step that builds nothing, 30 for farm-connect and for a buck2 step whose
 longest run in 35 green checks took under a minute, 45 for the three whose
-longest took 5 to 6 minutes, and build, test and the macOS build keep 150, 90
-and 60 (`//:buck2_farm_cases` holds every step to a bound under the job's).
+longest took 5 to 6 minutes, and build and test keep 320 and 90
+(`//:buck2_farm_cases` holds every step to a bound under the job's, and
+the job's under the merge queue's 360). The build's 320 sits just under the
+job's 350: on a busy farm a full merge-group build takes over 4 hours while it
+still progresses, and 320 lets such a build finish and still ends a real stall.
+The steps' bounds add up to more than the job's; the job's bound, not their
+sum, is what ends a very slow check, before the queue's 360.
 
 #### What the step checks after buck2
 
@@ -413,95 +443,6 @@ change (one under `tools/build/`, say) selects, and `pr.yml` runs the
 package's graph checks with their BXL script. The analysis-time refusals, where targets execute and the
 unconfigured query through the prelude's select moved there.
 
-## The macOS part of the check
-
-`pr / check` builds the libraries of the macOS set (`//release:mopm_darwin_libs`) and the macOS twins of
-the common-task examples that the change reaches, for darwin-arm64, on the farm's macOS workers, after
-its Linux part and under the same check name, for a pull request and for a merge group alike. Building a
-library runs its package's welded tests on a Mac; building a twin builds the macOS arm64 wheel there
-and runs the example on it ([docs/tasks/README.md](tasks/README.md), "Platforms"). This is the one
-macOS build before the merge; the release workflows below build the whole set, every twin and the
-macOS wheel after it.
-
-The Linux part also links one Mach-O file: `//node:komira_addon_macho`, the Node addon linked for
-darwin-arm64 by zig on a Linux worker, in the Linux configuration, with its loader check (which symbols it
-leaves to `node`). It is not a macOS target of the check: nothing in it runs on a Mac, and it is a
-committed root like any other Linux target ([Adding a target](#adding-a-target-one-file-per-root)).
-Loading the addon in `node` on a Mac stays with `npm.yml`'s macOS job after the merge.
-
-- **What it builds.** The step `select the macOS targets` runs
-  [`tools/build/ci/darwin.bxl:select`](../tools/build/ci/darwin.bxl) over the list the selector printed
-  (`targets.txt`); [`darwin.bzl`](../tools/build/ci/darwin.bzl) says what it picks. When the change is
-  built as the aggregate (`//ci:pr` or `//ci:pr_default`: it touches the build system, or a file the
-  selector cannot map), the whole set and every twin (`//python/docs/tasks:examples_macos_arm64`).
-  Otherwise the `:lib` of each package of the set the change reaches (`DARWIN_PACKAGES` of
-  [`release/darwin_libs.bzl`](../release/darwin_libs.bzl), the list `release-macos.yml` builds, so the
-  two never disagree); the `:lib` of each package it depends on is built first. Then the twin of each
-  common-task example and probe the change reaches: `//python/docs/tasks:<rank>-<slug>_macos_arm64`
-  for `//python/docs/tasks:<rank>-<slug>`, read off the `deps` of `DARWIN_TWIN_SETS` of `darwin.bzl`,
-  so a task directory added has its twin. Each example reads only its own task directory, so a change
-  to one directory reaches that directory's example and probes alone; a change to the wheel's closure
-  reaches every example, so it builds every twin. A change that reaches none of these skips the build.
-  A line of `targets.txt` that is not a target label, or a dep of a twin set that is no twin, fails the
-  step, so a selector whose output changed shape never reads as "nothing to build". No standalone test
-  (`mojo_test`) is run for macOS, and the macOS wheel's install test and the Python binding examples
-  stay in their release workflows. The step `the macOS targets to build` runs
-  [`//tools/build/ci:darwin_targets`](../tools/build/ci/darwin_targets/darwin_targets.zig) over the
-  selection's log: it writes the labels to `darwin_targets.txt` and sets the step output `any` when there
-  is one, and it fails when the log holds no verdict of the selection, or a verdict that disagrees with
-  the labels. The cases are in `cases.bxl` (`darwin_cases.bzl`, including what the command prints and
-  whether it fails) and in `//tools/build/ci:darwin_targets_unit` and `:darwin_targets_cli_cases`, over
-  recorded runs of `darwin.bxl:select`; the self-test scenario `//tools/build/selftest:darwin_select` runs
-  the command itself, as pr.yml does, over lists of each kind, and checks its exit status, stdout and verdict.
-- **Only that step sees the Macs.** `farm-connect` gets the macOS worker set and
-  `darwin-config-file: ${{ runner.temp }}/darwin.buckconfig`: the macOS keys go to that file and not to
-  the machine buckconfig, and the step `build for macOS` names it with `--config-file`. Every other step
-  configures no macOS platform, exactly as before the macOS part existed. Registering the platform for the
-  whole job would change what the Linux part's checks see: `cases.bxl` configures every adopted library
-  for darwin-arm64 when that platform is registered, and `//src/crypto:crypto` reaches
-  `//third_party/aws-lc:crypto_prefixed`, which is x86_64 only. The build runs through the `buck2-farm`
-  action, which fails the step when an action ran on the runner.
-- **The Linux part never waits on a Mac.** The macOS part runs after the step `test` and before the
-  analysis of the set; it is skipped when an earlier step failed, so a red check takes no Mac time. Its
-  actions queue at priority `ci` (`pr.yml` passes no `farm-qos`), ahead of the `batch` actions of
-  `release-macos.yml`.
-- **Pending while the Macs are busy, for at most 60 minutes.** When every Mac slot is taken the farm
-  queues the actions and the step waits: `pr / check` is in progress (pending), not failed. The step's
-  `timeout-minutes: 60` bounds that: past it the step fails and the check is red, which takes a queued
-  pull request out of the merge queue (it is queued again after a re-run). So the macOS part holds a merge
-  at most 60 minutes past the Linux part, and never past the job's own bound of 330 minutes, which ends
-  the check red before the queue's 360. The bounds of the three long steps add up to 300 minutes (build
-  150, test 90, macOS 60); the other steps are seconds each.
-- **How much it costs.** Measured on the farm (four Mac Studios, 32 cores each, 27 of them booked per Mac
-  by the farm's pool: 108 Mac action slots), with `./buck2 build --target-platforms
-  komira//tools/build/platforms:darwin-arm64` from a checkout of `main`:
-
-  | what was built | libraries | Commands | time |
-  |---|---|---|---|
-  | the whole set, nothing changed since `main` was built | 66 (the set) | `573 (cached: 573, remote: 0, local: 0)` | 2 s |
-  | a comment added to `src/atomic_alias` (its library's output does not change) | 16 | `1350 (cached: 1349, remote: 1, local: 0)` | 16 s |
-  | a function added to `src/encoding` (its library and the 16 that depend on it rebuild and rerun their tests) | 17 | `179 (cached: 0, remote: 179, local: 0)` | 8 min 32 s |
-  | the whole set, half of it new (`release-macos.yml`, run 45247838989, step `build the macOS set`) | 66 | `1957 (cached: 936, remote: 1021, local: 0)` | 13 min 43 s |
-  | the Python harness tests' targets (`DARWIN_PYTHON_HARNESS`), a function added to `src/arrow` (Linux and Mac both cold, priority `batch`; the build's own Commands line and wall time) | `//src/so:libkomira`'s closure | `11179 (cached: 8207, remote: 2972, local: 0)` | 6 h 19 min |
-
-  The last row is the cold build of the closure a change under `src/arrow` reaches through the macOS
-  wheel, which every example's twin builds. Of its remote
-  actions, 2333 ran on a Mac (1697 action-minutes) and 634 on Linux (9713 action-minutes), measured:
-  the remote rows of `./buck2 log what-ran --format json`, counted and their durations summed by
-  configuration; its critical path (`./buck2 log critical-path`, measured) was Linux `mojo_precompile` and welded-test actions queued
-  behind other `batch` work. Linux actions in that configuration are the ones the Linux part of the
-  check builds first, so in the check the macOS step builds only the Mac half. The console shows Mac
-  actions at the head of the build for about 27 minutes of its wall time (inferred from the progress
-  lines, not measured as a separate build).
-
-  The load: `pr.yml` ran 587 times from 2026-11-15 to 2026-11-23, at most 13 at once and 2 to 3 at once
-  in a typical minute when any ran (the runs' start and end times, from the Actions API). The limit is a
-  whole-set build whose actions are new, such as a change to the Mojo rules or toolchains: one takes the
-  Macs about 14 minutes, and checks of different commits do not share its actions, so about four of them
-  at once reach the 60-minute bound (inferred from the measures above, not measured). A change under
-  `tools/build/` that leaves every Mac action's inputs as they were builds the whole set from the cache, in
-  seconds.
-
 ## The macOS build of the release
 
 The release workflows build macOS after the merge. There are two. The macOS
@@ -512,22 +453,30 @@ The other is the macOS arm64 wheel of the Python package: the job `build-macos-a
 version's macOS file is missing from TestPyPI
 ([below](#the-macos-arm64-wheel-in-pypiyml)). `release.yml` holds no macOS job, and its job
 `mopm-stage` builds the macOS set again as the osx-arm64 half of the packages it publishes, in the same
-configuration, so it finds this workflow's actions in the cache ([the mopm jobs](#the-mopm-jobs)). Before the
-merge, only [the macOS part of the check](#the-macos-part-of-the-check) builds for macOS: the libraries of
-the set the change reaches. A merge group's check builds them for the commit `main` becomes, so the build
-of the set in `release-macos.yml` finds those actions in the cache; it still builds the whole set, since a
-commit can reach `main` without a merge group (a manual run builds the chosen ref), and the Python harness
-tests, of which a pull request builds only the examples' twins the change reaches. The rest of this section is about `release-macos.yml`.
+configuration, so it finds this workflow's actions in the cache ([the mopm jobs](#the-mopm-jobs)).
+Nothing is built, configured or analysed for macOS before the merge: `pr / check` has no macOS step, on a pull
+request or on a merge group. macOS is checked after the merge by `release-macos.yml` (job `release-macos`), on
+every push to `main` that changes more than documentation and on manual runs. It builds the macOS set with its
+welded tests, the macOS Python harness tests (every common-task example's macOS twin among them) and every
+`//src` library, and its last step configures and analyses the release's macOS set
+(`release/darwin_analysis.bxl:check`, which `pr.yml` ran before). The run is after the merge, so a red
+`release-macos.yml` run neither blocks the merge nor holds the release (see "Reported, not blocking" below).
+The rest of this section is about `release-macos.yml`.
 
-- **No other macOS build in a pull request.** `coverage.yml`, the other workflow that runs on a pull
-  request, passes no macOS worker set and names no darwin platform or runner, and `pr.yml` names them
-  only in its macOS part and in the analysis below. `//ci:pr` is built for the client's own platform
+Two things stay in the Linux part of the check. `//node:komira_addon_macho` is the Node addon linked for
+darwin-arm64 by zig on a Linux worker, in the Linux configuration, with its loader check (which symbols it
+leaves to `node`): nothing in it runs on a Mac, and it is a committed root like any other Linux target
+([Adding a target](#adding-a-target-one-file-per-root)). Loading the addon in `node` on a Mac is `npm.yml`'s
+macOS job, after the merge. And the committed list of the `//src` libraries that `release-macos.yml` builds is
+held to the graph by `cases.bxl` in the check ([below](#the-macos-build-of-every-src-library)).
+
+- **No macOS build in a pull request.** `pr.yml` and `coverage.yml`, the workflows that run on a pull
+  request or a merge group, pass no macOS worker set and name no darwin platform or runner. `//ci:pr` is built for the client's own platform
   only: none of the targets it reaches has a macOS execution platform. A
   `cquery` of `attrregexfilter(exec_compatible_with, "macos", deps(//ci:pr))` is
   empty, and the same query for `--target-platforms
   komira//tools/build/platforms:darwin-arm64` over a library is not.
-  `//:release_macos_cases` holds the workflows and the root files of `ci/` (`ci/roots/`, `ci/test_roots/`) to it (the lines of
-  `pr.yml`'s macOS part, `PR_MACOS_PART`, exactly as written, and where each stands), and holds
+  `//:release_macos_cases` holds the workflows and the root files of `ci/` (`ci/roots/`, `ci/test_roots/`) to it, and holds
   `pypi.yml` (the macOS wheel's jobs are in it) to not running on a pull request or a merge group. The five targets of the macOS wheel
   (`//python:komira_wheel_macos_arm64`, `//python:wheel_install_test_macos_arm64`,
   `//python:wheel_libs_macos_arm64`, `//python:wheel_same_macos_arm64`,
@@ -544,10 +493,10 @@ tests, of which a pull request builds only the examples' twins the change reache
   wheel (`//python:komira_wheel`), the wheels derived from it and every test that installs or reads one
   are the other half: compatible with linux-x86_64 only (limit `manylinux-wheel-linux-x86-64`), so a
   darwin-arm64 build skips them.
-- **Analysed in every pull request.** What fails before anything is built
+- **Analysed after the merge, by the last step.** What fails before anything is built
   (a target of the set's closure incompatible with darwin-arm64, a toolchain with no
-  execution platform, a rule that fails at analysis) is found in the pull request that
-  causes it, even when the change reaches no library of the set: the last buck2 step of `pr.yml` runs
+  execution platform, a rule that fails at analysis) is named by the last buck2 step of
+  `release-macos.yml`, `the macOS release set configures and analyses`: it runs
   `bxl --config-file release/darwin_analysis.buckconfig komira//release/darwin_analysis.bxl:check`,
   which configures `//release:mopm_darwin_libs` and the macOS Python harness tests
   (`DARWIN_PYTHON_HARNESS` of `release/darwin_libs.bzl`, the targets of the workflow's second build
@@ -563,19 +512,20 @@ tests, of which a pull request builds only the examples' twins the change reache
   binary file". Configuring and analysing run no action, so
   nothing is built for macOS and no macOS worker is asked for anything; the config file
   registers the macOS execution platform with a property set that names no worker, which
-  configuration needs and nothing uses. The step runs after a red or timed-out step too, so a red
-  build does not hide its answer. A step that ran out its `timeout-minutes` ends its buck2 client,
-  not the daemon's command, and a buck2 command of another configuration waits until that command
-  ends; so the step before the analysis, `stop the daemon after a failed step` (`if: failure()`),
-  runs `./buck2 kill`, and after a failed step the analysis starts at once in a fresh daemon, which
-  `Stop buck2`, the job's last step, stops. The step fails with buck2's own message (or, for a
-  Zig tool built for the wrong platform, with the tool, its triple and its platform), naming the
-  target and the dependency. A failure that only a build shows (a compile, a welded test)
-  is seen by the macOS part, for the libraries the change reaches. `//:release_macos_cases` holds that this
-  step is in `pr.yml` once, through the `buck2-farm` action with its assertion, after a red step,
-  between the stop of the daemon after a failed step and `Stop buck2`, that it and the
-  lines of `pr.yml`'s macOS part are the only lines of a pull request workflow that name the macOS
-  set, and that the workflow's harness step builds exactly `DARWIN_PYTHON_HARNESS`.
+  configuration needs and nothing uses. The step has `timeout-minutes: 15` and runs after a red or
+  timed-out step too (`if: ${{ !cancelled() && steps.assert.outcome == 'success' }}`), so a red
+  build does not hide its answer, and after `what the build said` has read a failed build's log. A step that
+  ran out its `timeout-minutes` ends its buck2 client, not the daemon's command, and a buck2 command of
+  another configuration waits until that command ends; so the step before the analysis,
+  `stop the daemon after a failed step` (`if: failure()`, `timeout-minutes: 5`), runs `./buck2 kill`,
+  and after a failed step the analysis starts at once in a fresh daemon, which `Stop buck2`, the job's
+  last step, stops. The step fails with buck2's own message (or, for a Zig tool built for the wrong
+  platform, with the tool, its triple and its platform), naming the target and the dependency. A
+  failure that only a build shows (a compile, a welded test) is a failure of the build steps before it.
+  `//:release_macos_cases` holds that this step is in `release-macos.yml` once, through the `buck2-farm`
+  action with its assertion, after a red step, between the stop of the daemon after a failed step and
+  `Stop buck2`, that no workflow that runs on a pull request or a merge group names the macOS set, and
+  that the workflow's harness step builds exactly `DARWIN_PYTHON_HARNESS`.
 - **On the farm's Macs, not a hosted runner.** The job runs on the same ubuntu
   runner as the others and asks the farm: `farm-connect` with the macOS worker set
   and hosts (the repository variables above), then
@@ -607,14 +557,16 @@ tests, of which a pull request builds only the examples' twins the change reache
   needs no ordering with the release (nothing waits on it), and `workflow_run` would
   start it only after the whole release finished, build the default branch's head
   instead of the pushed commit, and run for a pull request's `release.yml` run too if
-  that ever changed. `timeout-minutes: 165` still bounds a stalled build, and the steps that
+  that ever changed. `timeout-minutes: 185` still bounds a stalled build, and the steps that
   wait on the farm have bounds of their own inside it (farm-connect 5 minutes, the macOS set
-  65, the Python harness tests 45, every `//src` library 45; a cold build of the harness tests'
-  closure can take hours (the cold row of the cost table above), longer than any bound, so that
-  step relies on the check's macOS twins having built the wheel and its closure):
+  65, the Python harness tests 45, every `//src` library 45, the stop of the daemon after a failed
+  step 5, the analysis 15: 180 in all; a cold build of the harness tests'
+  closure can take hours, longer than any bound, so that step finishes in time only when the farm's
+  cache holds the wheel and its closure):
   a step past its bound fails, so the run ends failed, where a job past its `timeout-minutes`
   is cancelled and GitHub ends its run cancelled.
-- **Reported, not blocking (for now).** A red macOS build is a failed run of
+- **Reported, not blocking (for now).** The run is after the merge, so a red macOS run does not undo it,
+  and nothing holds the release for it. A red macOS build is a failed run of
   `release-macos.yml`, with a line in its summary, and the release run, the prod publish and
   `main_red.yml` do not see it: none of them `needs` it or reads its result. The job is not
   `continue-on-error`, which would end a failed build green. The last job,
@@ -633,7 +585,7 @@ tests, of which a pull request builds only the examples' twins the change reache
   `Failed to build` lines after the last `BUILD FAILED`) or, for a step stopped at its bound with
   no result line, the targets of buck2's last `Waiting on` lines, and then gives buck2's own lines
   after `BUILD FAILED` (also written to the run's summary);
-  when an earlier step failed, the message names it. The farm connection refuses when a
+  when an earlier step failed, the message names it (that includes the analysis step). The farm connection refuses when a
   repository variable is empty (for the macOS set, `FARM_DARWIN_ARM64_PROPERTIES` and
   `FARM_DARWIN_MACOS_HOSTS` go together), and that is a failed run too.
 - **The publish waits on macOS.** The set was green on the runs of this workflow before the
@@ -652,7 +604,7 @@ tests, of which a pull request builds only the examples' twins the change reache
 way: `build --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going
 //release:darwin_src_libs`, through the `buck2-farm` action and its assertion (so the summary reads
 `local: 0`), in the same job, with the same triggers, concurrency group and `farm-qos: batch`. Building
-a library runs its welded tests on the macOS workers. No pull request builds it.
+a library runs its welded tests on the macOS workers. No pull request or merge group builds it.
 
 - **One named target, from a committed list.** `//release:darwin_src_libs`
   ([`release/darwin_src.bzl`](../release/darwin_src.bzl)) is every library target of `//src`: the
@@ -663,7 +615,7 @@ a library runs its welded tests on the macOS workers. No pull request builds it.
   `release/BUCK` globs. Two pull requests that add libraries add different files. A library whose
   visibility is its own names `//release:` (and `src/PACKAGE` gives it to every `//src` target that
   names none), since the target depends on each.
-- **Kept current in the pull request.** `pr.yml`'s analysis step (`darwin_analysis.bxl`, below) fails
+- **Kept current in the pull request.** `cases.bxl` in `pr / check` (`release/darwin_src.bxl`'s `stale`) fails
   when the files are not the query's answer less the table, naming each file to add or delete and the
   command that writes them all from the graph:
 
@@ -672,11 +624,11 @@ a library runs its welded tests on the macOS workers. No pull request builds it.
   ```
 
   So a library added under `//src` joins the macOS build in its own pull request, with no other edit.
-  The same step then configures `//release:darwin_src_libs` for darwin-arm64 and analyses it with the
-  mopm set, so a library that is incompatible with darwin-arm64, or fails analysis there, fails the pull
-  request that makes it so. What only a build shows (a compile, a welded test) is seen by this step
-  after the merge, and so are the changes no selection reaches: a toolchain change, a change to the Mac
-  hosts, a change outside `src` that breaks a library no pull request touched.
+  After the merge, the analysis step of `release-macos.yml` configures `//release:darwin_src_libs` for
+  darwin-arm64 and analyses it with the mopm set, so a library that is incompatible with darwin-arm64, or
+  fails analysis there, is named by that run. What only a build shows (a compile, a welded test) is seen
+  by the build step of this section, also after the merge, and so are a toolchain change, a change to the
+  Mac hosts and a change outside `src` that breaks a library.
 - **The table.** `DARWIN_SRC_EXCLUDED` maps a label to the limit (`tools/build/platforms/limits.tsv`) or
   the issue that keeps it out. A row is deleted in the change that lifts its limit or closes its issue,
   and a row that names no library of the query fails the guard. Today it holds the seven targets that
@@ -713,7 +665,7 @@ broke (`h2 protocol error: error reading a body from connection ... broken pipe`
 did not build name those errors, not a test. It still bounds the step: building every `//src` library
 from nothing takes hours, so the step's 45 minutes is set from the builds that start from `main`'s
 cache (the first build above, 37 minutes, built what `main` had changed in the days since the sweeps),
-and the job's 165 leaves room for it after the other steps' bounds. A run that has to build much more (a new Mojo toolchain) ends at the bound, failed, and the run after it goes
+and the job's 185 leaves room for it after the other steps' bounds. A run that has to build much more (a new Mojo toolchain) ends at the bound, failed, and the run after it goes
 on from what that one cached.
 
 #### The cost per push
@@ -1526,8 +1478,8 @@ each from the workflow's text and holds what the run prints, what it uploads and
 **What a day costs.** The promotion builds nothing: it is the cache restore, two JSON requests and a
 download per platform, the upload and the PyPI smoke jobs on hosted runners, minutes in all (inferred from
 the jobs it runs; not yet measured). The farm work moved to the push run: one wheel build per code merge,
-less when merges land faster than a run (above), at `farm-qos: batch`, which queues behind pull-request
-checks. The first release (komira 0.1.1512, a manual run) took 60 minutes from start to the verdict, 56 of
+less when merges land faster than a run (above), with `farm-qos: batch` (a header the farm does not read
+today) and no run token, so in the farm's default class. The first release (komira 0.1.1512, a manual run) took 60 minutes from start to the verdict, 56 of
 them in `build` (measured from the run's job times); a push run builds the same targets, so expect the same
 order until its build hits the cache (inferred).
 
@@ -1861,8 +1813,8 @@ kept, so two runs never publish at once.
 | `test` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm: downloads the two artifacts, builds `//release:npm_packages[npm_set.json]` again with the build job's stamp and the release values, and runs `npm_smoke verify --built`: the kept directory is its record, and the record is the one this stamp builds, so the tarballs the install test installs (built from the same stamp, reproducible) are the kept ones. Then builds `//node:install_test` with the same stamp: npm installs the tarballs into an empty project and the package's tests import it by its name, on Node.js 22, 24 and 26. Then `//node/docs/tasks:install_from_registry` with the same stamp: the same tarballs served by a loopback registry, `npm install @komira-ai/komira` in an empty folder, and every TypeScript task example run there and held to its expected output. No npm identity. |
 | `build-macos-arm64` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm with its macOS workers, beside `test`, with the build job's stamp ([below](#the-macos-package-in-npmyml)): builds `//node:install_test_macos_arm64` and `//node/docs/tasks:install_from_registry_macos_arm64` for darwin-arm64, then `//release:npm_packages_macos_arm64` (with the release values as well), holds the directory to its record (`npm_smoke verify`), and keeps it as `npm-set-macos-arm64-<sha>` for 14 days. No npm identity. |
 | `publish` | `npm` | `contents: read`, `id-token: write` (trusted publishing) | only when `build`'s output `publish` is `true`, after `build` and `test` passed and `build-macos-arm64` ended, whatever its result (a cancelled run publishes nothing); no checkout, no farm, no build, no token. Downloads the set with the macOS package (`npm-set-macos-arm64-<sha>`) when `build-macos-arm64` succeeded and the set without it (`npm-set-<sha>`) otherwise, and the tools, and runs `npm_smoke publish`: holds the directory to `npm_set.json` again, then, for each platform package and last the main package (which names them in its `optionalDependencies`), asks the registry for that version and runs `npm publish <file> --access public --tag next` when it is absent. |
-| `smoke` | none | none | only when `publish` ran and succeeded, with the set `publish` took (its output `set`); no checkout, no identity. Runs `npm_smoke smoke`: waits until the registry serves every package of the set at the set's version (`npm view <name>@<version> version`, asked every 30 seconds for at most 10 minutes, since npmjs.com serves a version some minutes after its publish; a package not served by then fails the job, naming it and npm's last answer), then installs `@komira-ai/komira` at exactly that version from the registry into an empty project (`npm install --ignore-scripts --engine-strict --prefer-online`, tried up to five times, 30 seconds apart), holds the `integrity` npm recorded in `package-lock.json` for each package to `npm_set.json`, and, with no step between, runs `SELECT 1 AS n` through the installed package, which must print the set's version, `n` and `1`. The one job whose test reaches the network, and it reaches only the npm registry. |
-| `staged-test` | `build` | `contents: read`, `id-token: write` (the tailnet only) | only when `publish` ran and succeeded, with the set `publish` took. On the runner, `npm_smoke fetch` waits, as `smoke` does, until the registry serves every package of the set at its version, then downloads every package of it at its version from the registry by name into `node/docs/tasks/npmjs/` of the checkout, each held to `npm_set.json`; then, on the farm, `//node/docs/tasks:install_from_npmjs`: those bytes served by a loopback registry, `npm install @komira-ai/komira` in an empty folder, and every TypeScript task example run there and held to its expected output ([below](#staged-then-latest)). No npm identity. |
+| `smoke` | none | none | only when `publish` ran and succeeded, with the set `publish` took (its output `set`); no checkout, no identity. Runs `npm_smoke smoke`: waits until the registry serves every package of the set at the set's version and its tarball (`npm view <name>@<version> version`, then, once that names the version, `npm pack <name>@<version> --dry-run`, which downloads the tarball with an npm cache of its own and writes nothing; asked every 30 seconds for at most 10 minutes, since npmjs.com serves a version some minutes after its publish and can list it minutes before its tarball answers, when an install would skip the platform package; a package not served by then fails the job, naming it and npm's last answer), then installs `@komira-ai/komira` at exactly that version from the registry into an empty project (`npm install --ignore-scripts --engine-strict --prefer-online`, tried up to five times, 30 seconds apart), holds the `integrity` npm recorded in `package-lock.json` for each package to `npm_set.json`, and, with no step between, runs `SELECT 1 AS n` through the installed package, which must print the set's version, `n` and `1`. The one job whose test reaches the network, and it reaches only the npm registry. |
+| `staged-test` | `build` | `contents: read`, `id-token: write` (the tailnet only) | only when `publish` ran and succeeded, with the set `publish` took. On the runner, `npm_smoke fetch` waits, as `smoke` does, until the registry serves every package of the set at its version and its tarball, then downloads every package of it at its version from the registry by name into `node/docs/tasks/npmjs/` of the checkout, each held to `npm_set.json`; then, on the farm, `//node/docs/tasks:install_from_npmjs`: those bytes served by a loopback registry, `npm install @komira-ai/komira` in an empty folder, and every TypeScript task example run there and held to its expected output ([below](#staged-then-latest)). No npm identity. |
 | `staged-test-macos-arm64` | `build` | `contents: read`, `id-token: write` (the tailnet only) | the same on the farm's macOS workers (`//node/docs/tasks:install_from_npmjs_macos_arm64`, for darwin-arm64), only when `build-macos-arm64` succeeded as well, so the set `publish` took names the macOS package. No npm identity. |
 | `promote` | `npm` | `contents: read`, `id-token: write` (trusted publishing) | only when `smoke`, `staged-test` and `staged-test-macos-arm64` succeeded; no checkout, no farm, no build, no token. Runs `npm_smoke promote` on the set `publish` took: for each platform package and last the main package, the registry must hold the version with the set's integrity; a package whose `latest` names it already is not tagged again, one whose `latest` names a newer version stops the job, and otherwise `npm dist-tag add <name>@<version> latest`. |
 
@@ -1972,9 +1924,11 @@ the release.
    ([fetch.zig](../release/ci/npm_smoke/fetch.zig)) runs `npm pack <name>@<version>` for every package of the
    set `publish` took (npm resolves the name on the registry and holds the download to the registry's
    `dist.integrity`), after it has waited, as `smoke` does, until the registry serves every package of the
-   set at the version (`npm view <name>@<version> version`, asked every 30 seconds for at most 10 minutes; a
-   package not served by then fails the job, naming it, and nothing is downloaded); each download is tried up
-   to five times 30 seconds apart should the registry still lag, and it writes the
+   set at the version and its tarball (`npm view <name>@<version> version`, then `npm pack <name>@<version>
+   --dry-run` once the version is listed, since the registry can list a version minutes before its tarball
+   answers; asked every 30 seconds for at most 10 minutes; a package not served by then fails the job, naming
+   it, and nothing is downloaded); each download is tried up to five times 30 seconds apart should it still
+   fail, and it writes the
    tarballs into `node/docs/tasks/npmjs/` only when each has the set's SHA-256 and integrity, the bytes the
    `test` and macOS jobs built and tested. Then `//node/docs/tasks:install_from_npmjs` (or
    `:install_from_npmjs_macos_arm64` for darwin-arm64, on a macOS worker) serves those tarballs and the pinned
@@ -2033,9 +1987,9 @@ failed macOS job turns the run red. `publish` hands its choice on as its output 
 so a re-run of failed jobs that re-runs the macOS job but not `publish` cannot point the smoke at another set
 than the one published; a re-run of `publish` itself after the macOS job's result changed stops at the main
 package (the registry holds that version with other bytes), and the next code commit publishes again. Both steps build with `-c komira_release.mac_tree=true`, the gate of the
-targets that need the macOS execution platform; pr.yml's last step configures and analyses the macOS package,
+targets that need the macOS execution platform; the last step of `release-macos.yml` configures and analyses the macOS package,
 its install test and the set with it (`release/darwin_analysis.bxl`), running no action, so a change that
-leaves them unanalysable fails its pull request.
+leaves them unanalysable is named by that run after the merge.
 
 ### A failed run
 
@@ -2065,7 +2019,7 @@ watches `npm`); whether to `npm deprecate` that version is the owner's call. No 
 ## pr.yml: the pull request's check
 
 [`.github/workflows/pr.yml`](../.github/workflows/pr.yml) is workflow `pr` with
-one job `check`, so the status check is **`pr / check`** (GitHub lists the
+the job `check`, so the status check is **`pr / check`** (GitHub lists the
 context as `check`; the repository's ruleset requires that context, and only
 pr.yml has a job of that id). It runs named Buck2 targets on the farm and does
 not run kci (retired).
@@ -2073,18 +2027,21 @@ not run kci (retired).
 | | |
 |---|---|
 | trigger | `pull_request` into `main` and `merge_group` (`checks_requested`, into `main`) alone: no push, manual run, `pull_request_target`, `workflow_run` or any other event |
-| concurrency | one group per pull request, `pr-<number>`, where a newer push cancels the older check; a merge group has no number and takes its ref (`refs/heads/gh-readonly-queue/main/…`), which is its own, so merge groups never cancel each other |
+| concurrency | one group per pull request, `pr-<number>`, where a newer push cancels the older check; a merge group has no number and takes its ref (`refs/heads/gh-readonly-queue/main/…`), which is its own, so merge groups never cancel each other; a group the queue dropped is stopped by the job `group_watch` ([A dropped group's run stops](#a-dropped-groups-run-stops)) |
 | job | the one job `check`, for every merge group and for a pull request only from a branch of this repository (`github.event_name == 'merge_group' \|\| github.event.pull_request.head.repo.full_name == github.repository`; a fork's run gets no tailnet credential, and a maintainer reads the change and pushes it to a branch here; a merge group's event has no `pull_request`, and without its own term the job would be skipped there, which counts as passed), written bare or as exactly `${{ <condition> }}` (a block scalar or whitespace inside quotes makes GitHub read the `if:` as a format string, which is always true) |
 | runner | `runs-on: ubuntu-24.04`, written as that plain scalar: a GitHub-hosted machine, fresh per job. A self-hosted label, label list, runner group, expression (`${{ vars.X }}`) or quoted value is refused, so a pull request's code never reaches a runner that keeps state between jobs |
 | permissions | its own `permissions:` mapping, `contents: read` and `id-token: write` (for the farm connection, [farm-connect](#how-it-reaches-the-farm), only); no environment, no secret (no value of the job, nor of the workflow-level `env:`, names `secrets` other than `secrets.GITHUB_TOKEN`), no publish step |
-| steps | the pinned full-history checkout of the merge commit (a merge group: its head commit), `farm-connect`, and the farm assertion (`//tools/build/ci:assert_remote`). Then the change, written by `//tools/build/ci:change` (built on the farm like the assertion, run on the runner in the checkout, with the event, the merge group's `base_sha` and the output directory as flags; `tools/build/ci/change/change.zig` says what it runs and refuses, and its cases run its choice of base against a fake git): `git diff --name-only <base>...HEAD` and the coverage holds of both sides. A pull request's base is HEAD^1, the merge commit's first parent (the `main` the pull request is merged into; the step stops when HEAD has no second parent). Never the event's `github.event.pull_request.base.sha`: that is `main` when the event fired, and once `main` moves every change merged to it since then would count as the pull request's own and widen the check. A merge group's base is its `merge_group.base_sha`, the commit the group's head was built on (the step stops when it is not an ancestor of HEAD); the head is a squash commit on top of it, not a merge commit. Any other event stops the step. Then, each as the `buck2-farm` action (so each fails unless no action ran on the runner): the BXL selector `tools/build/ci/affected.bxl:affected` (the owners of the changed files and everything that depends on them, or `//ci:pr`, the whole check set, when a file cannot be mapped or touches the build system; the heavy checks of `HEAVY` in `tools/build/ci/rules.bzl`, today none since only `komira_base` reaches them, only when the change touches paths that row owns, so a change that owns none builds `//ci:pr_default` in place of `//ci:pr`), `build --keep-going` of its list, the checks only BXL can make over the whole graph (`test_weld.bxl:check` for each test_weld lint, `graph/checks.bxl:check` for each graph_check, `guard.bxl:check` that `//ci:pr` holds every check target, `python_guard.bxl:check` that it reaches no Python outside the SDK, `default_guard.bxl:check` that `//ci:pr_default` is `//ci:pr` without the roots of `HEAVY` and nothing else, `lock_graphs.bxl:check` that each package's `buildrules.mojo.lock.bzl` holds a unit graph for every platform subdir its `mopm.lock` records and that a package which loads a native shared library pins it in `system_libs` of that lock, `cases.bxl:run`, and `readme_e2e/cases.bxl:run`, the cases of the README e2e's completeness guard), and `test` of the list's targets that are not of the tests cell. Then [the macOS part](#the-macos-part-of-the-check): `tools/build/ci/darwin.bxl:select` over that list, its labels written by `//tools/build/ci:darwin_targets` (built on the farm like the change tool), and, when there is one, `build --config-file $RUNNER_TEMP/darwin.buckconfig --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going` of its labels (bounded at 60 minutes), skipped when an earlier step failed. Last, the analysis of the whole macOS set (`release/darwin_analysis.bxl:check`). A pull request that adds or deletes a package needs no edit to any release file; adding a root to the check set means adding its one empty file, `ci/roots/<cell>/<package>:<name>` (`ci/test_roots/...` for a test), and a new target that depends on an old root deletes the old root's file, so two pull requests that add targets never edit the same file (the guard fails, naming each file to add or delete and the command that writes them all, when they are out of date: [tools/build/ci/README.md](../tools/build/ci/README.md#the-aggregate-cipr)). Nothing ships. |
+| steps | the pinned full-history checkout of the merge commit (a merge group: its head commit), `farm-connect`, and the farm assertion (`//tools/build/ci:assert_remote`). Then the change, written by `//tools/build/ci:change` (built on the farm like the assertion, run on the runner in the checkout, with the event, the merge group's `base_sha` and the output directory as flags; `tools/build/ci/change/change.zig` says what it runs and refuses, and its cases run its choice of base against a fake git): `git diff --name-only <base>...HEAD` and the coverage holds of both sides. A pull request's base is HEAD^1, the merge commit's first parent (the `main` the pull request is merged into; the step stops when HEAD has no second parent). Never the event's `github.event.pull_request.base.sha`: that is `main` when the event fired, and once `main` moves every change merged to it since then would count as the pull request's own and widen the check. A merge group's base is its `merge_group.base_sha`, the commit the group's head was built on (the step stops when it is not an ancestor of HEAD); the head is a squash commit on top of it, not a merge commit. Any other event stops the step. Then, each as the `buck2-farm` action (so each fails unless no action ran on the runner): the BXL selector `tools/build/ci/affected.bxl:affected` (the owners of the changed files and everything that depends on them, or `//ci:pr`, the whole check set, when a file cannot be mapped or touches the build system; the heavy checks of `HEAVY` in `tools/build/ci/rules.bzl`, today none since only `komira_base` reaches them, only when the change touches paths that row owns, so a change that owns none builds `//ci:pr_default` in place of `//ci:pr`), `build --keep-going` of its list, the checks only BXL can make over the whole graph (`test_weld.bxl:check` for each test_weld lint, `graph/checks.bxl:check` for each graph_check, `guard.bxl:check` that `//ci:pr` holds every check target, `python_guard.bxl:check` that it reaches no Python outside the SDK, `default_guard.bxl:check` that `//ci:pr_default` is `//ci:pr` without the roots of `HEAVY` and nothing else, `lock_graphs.bxl:check` that each package's `buildrules.mojo.lock.bzl` holds a unit graph for every platform subdir its `mopm.lock` records and that a package which loads a native shared library pins it in `system_libs` of that lock, `cases.bxl:run`, and `readme_e2e/cases.bxl:run`, the cases of the README e2e's completeness guard), and `test` of the list's targets that are not of the tests cell. Nothing is built, configured or analysed for macOS in this job: no step names a macOS platform or the farm's macOS workers, and macOS is checked after the merge by [`release-macos.yml`](#the-macos-build-of-the-release). A pull request that adds or deletes a package needs no edit to any release file; adding a root to the check set means adding its one empty file, `ci/roots/<cell>/<package>:<name>` (`ci/test_roots/...` for a test), and a new target that depends on an old root deletes the old root's file, so two pull requests that add targets never edit the same file (the guard fails, naming each file to add or delete and the command that writes them all, when they are out of date: [tools/build/ci/README.md](../tools/build/ci/README.md#the-aggregate-cipr)). Nothing ships. |
 | every `uses:` | pinned to a full commit id (the local farm-connect action excepted) |
+| the other job | `group_watch`, on a merge group only: it stops the run once the queue no longer builds the group ([A dropped group's run stops](#a-dropped-groups-run-stops)). It builds nothing but the watch, tests nothing and is not a required check |
 
 The repository's branch settings require the check **`pr / check`**.
 `//:pr_workflow_cases` (`.github/workflows/pr_workflow_test.zig`) holds the
 trigger, the job's condition, the concurrency group, that the change step runs
 the change tool with the event and the group base, and the job's bound below the
-queue's check timeout, and that no other workflow has a job `check`.
+queue's check timeout, that no other workflow has a job `check`, and that the job
+`group_watch` runs on every merge group and nothing else and runs the group watch
+with its flags.
 
 ### Selector agreement
 
@@ -2179,13 +2136,16 @@ PR_TITLE` and `squash_merge_commit_message: BLANK`. Why each:
   and rebuilds the ones behind it without it; it comes back only when it is queued
   again, after a fix. A check that has not reported after
   `check_response_timeout_minutes` (360, the most GitHub allows) counts as
-  failed; `pr / check` ends at its `timeout-minutes` of 330 first, so the queue
+  failed; `pr / check` ends at its `timeout-minutes` of 350 first, so the queue
   sees a red check, not a silence.
-- **A merge group builds for macOS too.** Its `pr / check` has the same
-  [macOS part](#the-macos-part-of-the-check): the libraries of the set and of the Python harness tests
-  the group's change reaches are built for darwin-arm64 on the farm's Macs before `main` moves. The whole set builds again in
-  `release-macos.yml` on the push to `main`
+- **A merge group builds nothing for macOS.** Its `pr / check` has no macOS step, so a Mac failure
+  cannot take a pull request out of the queue or hold `main`. macOS is built after `main` moves, by
+  `release-macos.yml` on the push
   ([The macOS build of the release](#the-macos-build-of-the-release)).
+- **A merge group's builds go first on the farm.** Its `pr / check` sends the
+  run token (`run-token` of farm-connect, [Priority](#how-it-reaches-the-farm)),
+  from which the farm places it in the merge-queue class, ahead of the checks of
+  pull requests still being written; a pull request's check sends none.
 - **`coverage` does not run on a merge group.** It reports on a pull request's
   "Files changed" view and is not required, so the queue does not wait for it.
 
@@ -2195,6 +2155,52 @@ this repository: a fork's change is read and pushed to a branch here first, as i
 [Pull requests from forks](#pull-requests-from-forks). The farm's trust
 credential accepts the tokens of this repository's runs; a merge group's token
 names the queue's branch, not `main`.
+
+### A dropped group's run stops
+
+The queue builds a pull request in one group at a time. When an entry ahead of
+it merges out of turn, fails or leaves the queue, the queue drops the groups
+behind it and makes new ones (new refs, new head commits, new runs) for as many
+as it builds at once (`max_entries_to_build`); the others wait with no group.
+GitHub cancels none of the dropped groups' runs: each `pr / check` there would
+build to its bound, taking the farm from the live groups, and nobody reads its
+answer. The job `group_watch` of the same run stops it:
+
+- every two minutes it asks GitHub (through `gh`, with the run's token) for the
+  status of the run's job `check`, and stops watching once that has completed;
+- and for the pull request's entry in the queue
+  (`repository.pullRequest(number).mergeQueueEntry.headCommit`, with the queue
+  itself, `repository.mergeQueue(branch)`, read in the same query);
+- when two reads in a row say the entry names another group, or none (the pull
+  request waits behind the ones the queue builds), or that the pull request is
+  no longer queued, it cancels the run (`POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel`),
+  which ends the job `check` with it.
+
+A live group is never cancelled: the run exists because the queue made this
+group (the `merge_group` event of its head), the queue keeps one entry per pull
+request, and while the group is live that entry names its head; a read that
+names it starts the count again. A read with no answer (gh failed, an answer
+that is not the JSON asked for, a GraphQL error, or a queue or pull request the
+token cannot read, which GraphQL answers with nulls) never counts as gone; when
+the first three reads all have no answer the job warns that the run would not
+be stopped. The watch starts after the job's checkout, farm connection and
+build of the tool, so a group dropped before that is cancelled on the watch's
+first two reads. It stops by itself after 320 minutes; the check's own bounds
+end it before that.
+
+The ways weighed:
+
+| | Stops a dropped group's run | Why not |
+|---|---|---|
+| a concurrency group per pull request for a merge group | only when the queue makes a new group for that pull request | an expression cannot form the number (no function takes part of a string, and the `merge_group` payload has no pull request), and a pull request that waits with no group, behind the ones the queue builds, starts no run that would cancel the old one |
+| a workflow on `delete` of the group's ref | when the ref is deleted | the queue leaves some refs of merged and dropped groups in place, and the run would have to find and cancel another workflow's run |
+| the group's ref, read by the watch | when the ref is deleted | the same refs left in place: such a run would never stop |
+| the pull request's entry in the queue, read by the watch (this) | two reads after the queue drops the group | a job on a runner for the group's life, and two API calls every two minutes |
+
+The job holds `actions: write` (the cancel, and the job's status), `pull-requests: read`
+(the entry), `contents: read` and the farm connection's `id-token: write`. The
+tool's cases are `//tools/build/ci:group_watch_unit` and
+`//tools/build/ci:group_watch_cli_cases`.
 
 ## coverage.yml: the pull request's coverage (not a gate)
 

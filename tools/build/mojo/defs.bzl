@@ -185,6 +185,8 @@ def _library_impl(ctx):
     tests_c_link = test_c_link(ctx, c_link)
 
     test_data = _admit_test_data(ctx)
+    # The files every README example runs with, staged as a test's data (readme.bzl, readme_gate).
+    readme_data = _data_map(ctx, "{}: readme_data".format(ctx.label.raw_target()), ctx.attrs.readme_data)
     # The pinned system libraries the packages in `deps` (and `test_deps`) load at run time: given to every run of a test, the README examples and the coverage
     # and mutation runs as `--lib-dir` arguments beside the `--env` ones (system_libs.bzl). The library's own MojoInfo carries its `lib_dirs` and those of
     # `deps`, so a library or test that depends on it gets them too.
@@ -254,7 +256,7 @@ def _library_impl(ctx):
     # which installs it at share/doc/<conda name>/README.md) refuses relative
     # links: the installed copy has no neighbours.
     ships = conda_name != None and conda_refusal == None
-    readme = readme_gate(ctx, tc, import_name, ungated_tset, _link_tail(c_link), env_args, ships, _readme_test, owner = bool(native.c_direct), rerun = rerun_env(ctx))
+    readme = readme_gate(ctx, tc, import_name, ungated_tset, _link_tail(c_link), env_args, ships, _readme_test, owner = bool(native.c_direct), rerun = rerun_env(ctx), data = readme_data)
     if readme != None:
         if "readme" in test_subtargets:
             fail("{}: a test_srcs file is named `readme.mojo`; `[tests][readme]` is the README's examples".format(ctx.label))
@@ -343,22 +345,27 @@ def _library_impl(ctx):
 # dynamic action, which compiles and runs each example (the convention and
 # the gate are described there).
 
-def _readme_test_impl(actions, label, gate_label, examples, package, src, marker, objects, owner, tc, closure, opt_level, link_tail, env_args, rerun, hang_flags):
+def _readme_test_impl(actions, label, gate_label, examples, package, programs, src, marker, objects, owner, tc, closure, opt_level, link_tail, env_args, rerun, hang_flags, data):
     lines = [x.strip() for x in examples.read_string().split("\n") if x.strip()]
     if not lines:
         actions.write(marker, "NO EXAMPLE {}: no ```mojo example, so nothing was compiled or run\n".format(gate_label))
         actions.copied_dir(objects, {})
+        actions.copied_dir(programs, {})
         return []
     shim = struct(actions = actions, label = label)
     markers = []
     built = {}
+    # Each example's program and its build, which `:docs_readmes` runs (tools/build/docs_readmes, shim.zig).
+    gate = {}
     for line in lines:
         stem = "readme_{}_{}".format(package, line)
         program = src.project(stem + ".mojo")
         exe = _build_executable(shim, tc, "tests/readme/bin/" + stem, [program], program, [closure], opt_level, "mojo_build_test", "readme_" + line, None, link_extra = link_tail)
+        gate[stem + ".mojo"] = program
+        gate[stem] = exe
         if owner:
             built[stem + ".o"] = _build_executable(shim, tc, "tests/readme/obj/" + stem + ".o", [program], program, [closure], opt_level, "mojo_readme_object", "readme_" + line, None, emit_object = True)
-        root, staged = _test_root(shim, "tests/readme/root/" + line, exe, {})
+        root, staged = _test_root(shim, "tests/readme/root/" + line, exe, data)
         m = actions.declare_output("tests/readme/{}.passed".format(line))
         actions.run(
             cmd_args(
@@ -376,12 +383,14 @@ def _readme_test_impl(actions, label, gate_label, examples, package, src, marker
         category = "mojo_readme_join",
     )
     actions.copied_dir(objects, built)
+    actions.copied_dir(programs, gate)
     return []
 
 _readme_test = dynamic_actions(
     impl = _readme_test_impl,
     attrs = {
         "closure": dynattrs.value(typing.Any),
+        "data": dynattrs.value(dict[str, Artifact]),
         "env_args": dynattrs.value(typing.Any),
         "examples": dynattrs.artifact_value(),
         "gate_label": dynattrs.value(str),
@@ -391,6 +400,7 @@ _readme_test = dynamic_actions(
         "marker": dynattrs.output(),
         "opt_level": dynattrs.value(str),
         "package": dynattrs.value(str),
+        "programs": dynattrs.output(),
         "rerun": dynattrs.value(dict[str, str]),
         "objects": dynattrs.output(),
         "owner": dynattrs.value(bool),
@@ -447,6 +457,11 @@ mojo_library_rule = rule(
         # itself built from a mojo_library, so a default would be a cycle.
         "readme": attrs.option(attrs.source(), default = None),
         "readme_tool": attrs.option(attrs.exec_dep(providers = [RunInfo]), default = None),
+        # Files every README example runs with, as one `test_data` value: a list
+        # of sources, each staged at its path from the cell root, or a dict
+        # {dest: source}. The macro refuses it without a README, and in a
+        # package the release publishes (readme.bzl, readme_kwargs).
+        "readme_data": attrs.one_of(attrs.list(attrs.source()), attrs.dict(attrs.string(), attrs.source()), default = []),
         # A source-first README's example files, `glob(["examples/*.mojo"])`:
         # each a welded test of its own, the README held to them (readme.bzl).
         "readme_examples": attrs.option(attrs.list(attrs.source()), default = None),

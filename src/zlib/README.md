@@ -1,9 +1,9 @@
 # zlib
 
-One-shot deflate and inflate, a stream skipper and CRC-32 over the system libz,
-which is opened at run time (`libz.so.1`, `libz.dylib` on macOS) so there is
-nothing to link. Every entry takes a byte span and writes into a buffer the
-caller owns:
+One-shot deflate and inflate, a streaming inflate, a stream skipper and CRC-32
+over the system libz, which is opened at run time (`libz.so.1`, `libz.dylib` on
+macOS) so there is nothing to link. Every entry takes a byte span and writes
+into a buffer the caller owns:
 
 - `zlib_deflate_into(dst, src, level, window_bits)` compresses all of `src` as
   one stream and returns the bytes written; `dst` must hold
@@ -19,12 +19,24 @@ caller owns:
 - `zlib_skip_stream` returns how many bytes the stream at the start of `src`
   occupies, to walk concatenated streams that carry no length prefix.
 - `zlib_crc32` is the CRC-32 of the gzip trailer, continuable across pieces.
+- `ZlibInflater(window_bits)` decodes one stream a piece at a time, so a
+  stream of any size is read through a buffer of the caller's size and never
+  held whole. `inflate(dst, src)` takes what it can of `src`, writes what it
+  can into `dst` (from its start) and returns a `ZlibInflateStep`: the bytes
+  `consumed` and `written`, and whether the stream has `ended`. Offer the bytes
+  it did not take again; with the source used up, call it with an empty `src`
+  until it writes nothing (libz holds back what did not fit). Then `finish()`
+  refuses a stream that has not ended (truncated). A corrupt stream, one
+  whose check value does not match, or one that asks for a preset dictionary
+  is refused by the call that reads it.
+  Bytes after the end of the stream are not taken: a gzip file of several
+  members is read by one inflater per member.
 
 `window_bits` picks the framing: `ZLIB_WINDOW_BITS_ZLIB` (RFC 1950),
 `ZLIB_WINDOW_BITS_RAW` (RFC 1951, raw deflate), `ZLIB_WINDOW_BITS_GZIP`
 (RFC 1952), and, for inflate only, `ZLIB_WINDOW_BITS_AUTO` (zlib or gzip,
-detected). There is no incremental streaming API and no gzip header fields
-(file name, time) are written or read.
+detected). There is no streaming deflate, and no gzip header fields (file
+name, time) are written or read.
 
 ## Examples
 
@@ -94,6 +106,41 @@ except:
 assert_true(refused)
 ```
 
+A gzip stream decoded through a 64-byte buffer, offered 10 bytes at a time,
+and the same stream cut one byte short, refused by `finish`:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from zlib import ZLIB_LEVEL_DEFAULT, ZLIB_WINDOW_BITS_GZIP, ZlibInflater
+from zlib import zlib_compress_bound, zlib_deflate_into
+
+var text = String("to be or not to be, ") * 40
+var src = text.as_bytes()
+var packed = List[UInt8](length=zlib_compress_bound(len(src), ZLIB_WINDOW_BITS_GZIP), fill=0)
+var plen = zlib_deflate_into(Span(packed), src, ZLIB_LEVEL_DEFAULT, ZLIB_WINDOW_BITS_GZIP)
+
+for cut in [0, 1]:
+    var gz = Span(packed)[0 : plen - cut]
+    var inflater = ZlibInflater()
+    var buf = List[UInt8](length=64, fill=0)
+    var out = List[UInt8]()
+    var at = 0
+    while True:
+        var step = inflater.inflate(Span(buf), gz[at : min(at + 10, len(gz))])
+        at += step.consumed
+        out.extend(Span(buf)[0 : step.written])
+        if step.ended or (step.consumed == 0 and step.written == 0):
+            break
+    var refused = False
+    try:
+        inflater.finish()  # the source has ended: was the stream whole?
+    except:
+        refused = True
+    assert_equal(refused, cut == 1)
+    if cut == 0:
+        assert_equal(String(unsafe_from_utf8=out), text)
+```
+
 The CRC-32 check value of the digits `123456789`, whole and in two pieces:
 
 <!-- mojo-hidden from std.testing import assert_equal -->
@@ -111,6 +158,7 @@ assert_equal(zlib_crc32("".as_bytes()), 0)
 | file | what it holds |
 |---|---|
 | `zlib_ffi.mojo` | the libz FFI: the handle opened once per process, `zlib_deflate_into`, `zlib_inflate_into`, `zlib_inflate_once`, `zlib_skip_stream`, `zlib_crc32` and the framing constants |
+| `zlib_stream.mojo` | the streaming inflate: `ZlibInflater`, which owns one libz `z_stream`, and `ZlibInflateStep` |
 
 ## Build files
 
