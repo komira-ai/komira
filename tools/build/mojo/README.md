@@ -926,7 +926,8 @@ reports the first it meets, so each fixture holds one fault. The target's
 output is a directory per fixture holding `refused.txt`, the line naming the
 fixture and its text. Analysis refuses a target with no fixture, a fixture
 with an empty text (every refusal would hold it), a fixture that is not a
-`.mojo` file, and a fixture that is also in `srcs`.
+`.mojo` file, a fixture that is also in `srcs`, and a dep that is not a Mojo
+library.
 
 The first fixtures are the probe of
 [komira_direct](../../../docs/design/komira_direct.md#2-what-the-compiler-checks)

@@ -1,7 +1,7 @@
 load("@komira//tools/build/mojo:compile_refusals.bzl", "mojo_compile_refusals")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_binary")
 
-# The programs of //src/app_entry:app_entry (README.md has what each holds).
+# The programs of //src/app_entry:app_entry.
 #
 # One program per value of the build setting, each show_choice.mojo built
 # with that setting: it prints the runtime (with its RUNTIME_MODEL) and the

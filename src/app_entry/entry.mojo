@@ -21,7 +21,7 @@
 # =============================================================================
 
 from std.sys import argv
-from std.sys.defines import is_defined
+from std.sys.defines import get_defined_string
 
 from async_rt.runtime.runtime_trait import Runtime
 from http_server.dispatch import RequestDispatcher
@@ -114,7 +114,7 @@ def serve[R: RequestDispatcher](var router: R) raises:
     that place's runtime and request entry, forever. Refuses to compile
     with no build setting. Exits with status 2 when the program is not in
     that place; raises when the entry ends."""
-    comptime assert is_defined["MOPM_RUNS_ON"](), "serve() needs the build setting: set [build] runs-on in mopm.toml, or pass --runs-on"
+    comptime assert get_defined_string["MOPM_RUNS_ON", ""]() != "", "serve() needs the build setting: set [build] runs-on in mopm.toml, or pass --runs-on"
     var action = _Serve[R](router^)
     with_built_place(action)
 
@@ -123,6 +123,6 @@ def run[G: Program](var program: G) raises:
     """Build the runtime the program's build setting names and call
     `program.run` with it. Refuses to compile with no build setting. Exits
     with status 2 when the program is not in that place."""
-    comptime assert is_defined["MOPM_RUNS_ON"](), "run() needs the build setting: set [build] runs-on in mopm.toml, or pass --runs-on"
+    comptime assert get_defined_string["MOPM_RUNS_ON", ""]() != "", "run() needs the build setting: set [build] runs-on in mopm.toml, or pass --runs-on"
     var action = _Run[G](program^)
     with_built_place(action)

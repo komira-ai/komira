@@ -16,7 +16,7 @@
 # runtime and the entry of the other places are not generated.
 # =============================================================================
 
-from std.sys.defines import get_defined_string, is_defined
+from std.sys.defines import get_defined_string
 
 from .places import (
     AwsLambdaPlace,
@@ -39,8 +39,9 @@ def with_built_place[A: PlaceAction](mut action: A) raises:
     """Hand `action` the place the program's build setting names.
 
     A setting mopm never writes (a hand-written `-D`, a rule's typo) is
-    refused at compile time. A program built with no setting compiles no
-    place here: each caller refuses that first, with its own message."""
+    refused at compile time. A program built with no setting, or with an
+    empty MOPM_RUNS_ON, compiles no place here: each caller refuses that
+    first, with its own message."""
     comptime runs_on = get_defined_string["MOPM_RUNS_ON", ""]()
     comptime host = get_defined_string["MOPM_HOST", ""]()
     comptime if runs_on == "aws-lambda":
@@ -109,7 +110,7 @@ struct _Choice(PlaceAction, Movable):
 def built_choice() raises -> BuildChoice:
     """What this program's build setting builds: the runtime and the request
     entry `serve` serves on, and the runtime `run` hands a program."""
-    comptime assert is_defined["MOPM_RUNS_ON"](), "built_choice() needs the build setting: set [build] runs-on in mopm.toml, or pass --runs-on"
+    comptime assert get_defined_string["MOPM_RUNS_ON", ""]() != "", "built_choice() needs the build setting: set [build] runs-on in mopm.toml, or pass --runs-on"
     var action = _Choice()
     with_built_place(action)
     return action.choice.take()

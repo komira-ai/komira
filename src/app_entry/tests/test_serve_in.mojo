@@ -14,8 +14,11 @@
 #   * test_a_port_flag_that_is_not_a_port_gives_8080: empty, last on the
 #     line, not a number, out of range
 #   * test_a_port_flag_of_0_asks_for_any_port
+#   * test_the_command_line_starts_with_the_program: process_args, which
+#     serve reads the port from, is this process's argv
 # =============================================================================
 
+from std.sys import argv
 from std.testing import TestSuite, assert_equal
 
 from async_rt.ops.waker_sink import NoopSink
@@ -25,7 +28,7 @@ from async_rt.runtime.runtime_trait import Runtime
 from http_core.codec.types import HttpRequest, HttpResponse
 from http_server.dispatch import RequestDispatcher
 
-from app_entry.entry import port_flag, serve_in
+from app_entry.entry import port_flag, process_args, serve_in
 from app_entry.environment import FixedEnvironment
 from app_entry.places import (
     PLACE_AWS_LAMBDA,
@@ -135,6 +138,14 @@ def test_a_port_flag_of_0_asks_for_any_port() raises:
     assert_equal(port_flag(_args("--port", "0")), 0)
 
 
+def test_the_command_line_starts_with_the_program() raises:
+    var args = process_args()
+    var want = argv()
+    assert_equal(len(args), len(want))
+    for i in range(len(want)):
+        assert_equal(args[i], String(want[i]))
+
+
 def main() raises:
     var suite = TestSuite()
     suite.test[test_lambda_hands_its_entry_the_runtime_api_the_check_read]()
@@ -142,4 +153,5 @@ def main() raises:
     suite.test[test_the_port_flag_takes_both_spellings_and_the_first_one]()
     suite.test[test_a_port_flag_that_is_not_a_port_gives_8080]()
     suite.test[test_a_port_flag_of_0_asks_for_any_port]()
+    suite.test[test_the_command_line_starts_with_the_program]()
     suite^.run()
