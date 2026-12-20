@@ -214,6 +214,7 @@ def build_sigv4_signed_request[
     extra: List[Header],
     mut clock: K,
     payload: AwsPayloadSigning = AwsPayloadSigning.hashed(),
+    s3express_session: Bool = False,
 ) raises -> CredentialHttpRequest:
     """The SigV4-signed request, signed at `clock`'s time.
 
@@ -227,6 +228,10 @@ def build_sigv4_signed_request[
     x-amz-content-sha256 (a `service` that `is_s3_signing_name`, or a
     `payload` other than `.hashed()`), X-Amz-Security-Token (temporary credentials) and
     Authorization.
+
+    `s3express_session`: `cred` is an S3 Express One Zone session, whose
+    token is sent and signed as x-amz-s3session-token in place of
+    X-Amz-Security-Token (`SigV4SigningContext.s3express_session`).
 
     Refuses a malformed method, a `uri` not starting with '/', CR/LF
     anywhere in a header, an `extra` header named Host, Content-Type or
@@ -246,6 +251,7 @@ def build_sigv4_signed_request[
         sign_payload_header=is_s3 or not payload.is_hashed(),
         normalize_path=not is_s3,
         uri_encode_path=not is_s3,
+        s3express_session=s3express_session,
     )
     var signed = sigv4_sign_payload_hash(
         method, target, headers, payload.payload_hash(body), ctx

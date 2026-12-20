@@ -441,6 +441,17 @@ long long komira_socket_unsent(int fd) {
     return (long long)n;
 }
 
+// ---------------------------------------------------------------------------
+// komira_errno_econnrefused / komira_errno_eisconn / komira_errno_ealready --
+// the platform's values, from <errno.h>, of three errnos a retried
+// non-blocking connect reports: the peer refused it (Linux 111, macOS 61),
+// the socket is already connected (Linux 106, macOS 56), an earlier connect
+// on the socket is still under way (Linux 114, macOS 37). No arguments.
+// ---------------------------------------------------------------------------
+int komira_errno_econnrefused(void) { return ECONNREFUSED; }
+int komira_errno_eisconn(void) { return EISCONN; }
+int komira_errno_ealready(void) { return EALREADY; }
+
 // =============================================================================
 // Mach / Darwin probes for leak-detection tests.
 // =============================================================================
