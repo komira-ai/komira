@@ -96,6 +96,49 @@ def main() raises:
     assert_equal(user.id, 42)
 ```
 
+A `map<string, uint64>` field: on the JSON wire each value is a string too, and
+a key that appears twice keeps its last value, as protobuf specifies:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo module
+from proto_codec import Serializable, WireDecoder, WireEncoder, decode_json, encode_json
+
+
+@fieldwise_init
+struct Usage(Serializable):
+    var bytes_by_disk: Dict[String, UInt64]
+
+    def encode[E: WireEncoder](self, mut enc: E) raises:
+        enc.begin_map_field(1, "bytesByDisk")
+        for entry in self.bytes_by_disk.items():
+            enc.begin_map_entry()
+            enc.write_string_field(1, "key", entry.key)
+            enc.write_u64_field(2, "value", entry.value)
+            enc.end_map_entry()
+        enc.end_map_field()
+
+    @staticmethod
+    def decode[D: WireDecoder](mut dec: D) raises -> Self:
+        var usage = Usage(Dict[String, UInt64]())
+        while True:
+            var key = dec.next_field()
+            if key.end:
+                break
+            if key.field_no == 1 or key.json_name == "bytesByDisk":
+                dec.read_into_string_u64_map(usage.bytes_by_disk)
+            else:
+                dec.skip()
+        return usage^
+
+
+def main() raises:
+    var usage = Usage(Dict[String, UInt64]())
+    usage.bytes_by_disk["sda"] = UInt64.MAX
+    assert_equal(encode_json(usage), '{"bytesByDisk":{"sda":"18446744073709551615"}}')
+    var back = decode_json[Usage]('{"bytesByDisk": {"sda": "7", "sda": "9"}}')
+    assert_equal(back.bytes_by_disk["sda"], UInt64(9))
+```
+
 An unknown key is refused; the lenient decoder ignores it:
 
 <!-- mojo-hidden
@@ -158,14 +201,15 @@ The files that are not sources:
 | `coverage_floor.txt` | `lines NN.NN` and `branches NN.NN`: the least coverage `:coverage` may measure; `:coverage_floor` fails when either falls below |
 | `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the siblings; `buildrules mojo check` fails when they are stale |
 
-`tests/test_*.mojo` are the package's tests and weld to `:lib`. `tests/standalone/` holds the three programs that
-cannot be (their names have no `test_` prefix, so mopm does not discover them; the census counts them as test code, like the rest of `tests/`): `test_copy_hazard` and `test_implicit_presence_json` read a message type generated from
-`tests/copy_hazard.proto` and `tests/implicit_presence.proto`, and `test_float32_json_binades` takes its binade and part
-as defines. They are targets of their own in `BUCK` (`test_copy_hazard`, `implicit_presence_proto`,
-`test_float32_json_binades_<binade>_<part>`).
+`tests/test_*.mojo` are the package's tests and weld to `:lib`. `tests/standalone/` holds the programs that
+cannot be (their names have no `test_` prefix, so mopm does not discover them; the census counts them as test code, like the rest of `tests/`):
+`copy_hazard`, `implicit_presence_json` and `keyword_fields` read a message type generated from
+`tests/copy_hazard.proto`, `tests/implicit_presence.proto` and `tests/keyword_fields.proto`, and `float32_json_binades`
+takes its binade and part as defines. They are targets of their own in `BUCK` (`test_copy_hazard`,
+`implicit_presence_proto`, `keyword_fields_proto`, `test_float32_json_binades_<binade>_<part>`).
 
-`generated/` holds the committed output of the generator for the two `mojo_proto_library` targets above
-(`copy_hazard_proto`, `implicit_presence_proto`; `tools/build/gen/README.md`). It is not the library: the library is
+`generated/` holds the committed output of the generator for the `mojo_proto_library` targets above
+(`copy_hazard_proto`, `implicit_presence_proto`, `keyword_fields_proto`; `tools/build/gen/README.md`). It is not the library: the library is
 hand-written under `src/`. `<name>_fresh` compares each directory with what the generator writes now and is the first
 gate of `<name>`; regenerate with `./buck2 run komira//tools/build/gen:regen -- komira//src/proto_codec:`.
 

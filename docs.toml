@@ -365,6 +365,7 @@ pages = [
     "src/azure_core/README.md",
     "src/gcp_apigateway/README.md",
     "src/gcp_artifactregistry/README.md",
+    "src/gcp_cloudbilling/README.md",
     "src/gcp_cloudresourcemanager/README.md",
     "src/gcp_cloudscheduler/README.md",
     "src/gcp_compute/README.md",

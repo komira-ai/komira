@@ -33,6 +33,7 @@
 # (every subscriber gets a copy; T MUST be Copyable).
 # =============================================================================
 
+from std.atomic import Ordering, fence
 from std.memory import ArcPointer, OwnedPointer, alloc
 from std.memory import UnsafePointer
 from atomic_alias import AtomicI32, AtomicU64
@@ -208,6 +209,11 @@ struct BroadcastSender[
         """
         # Claim a position via fetch_add.
         var pos = self._shared[]._pos[].fetch_add(UInt64(1))
+        # Release fence: the claim of `pos` above is visible before any
+        # write of the slot below. A receiver whose copy reads this write
+        # then sees `_pos` past its cursor in its check after the copy
+        # (the acquire fence in `try_recv` pairs with this one).
+        fence[Ordering.RELEASE]()
         var idx = Int(pos & self._shared[]._mask)
         # Write value into slot. Optional.take() is NOT used here — we
         # OVERWRITE any prior value at this slot index (this is the
@@ -298,7 +304,8 @@ struct BroadcastReceiver[
                               cursor advanced.
           BCAST_RECV_EMPTY  — pos == cursor (no new values yet).
           BCAST_RECV_LAGGED — pos > cursor + capacity (slow consumer
-                              missed values); cursor auto-advances to
+                              missed values), before or after the copy of
+                              the slot; cursor auto-advances to
                               pos - capacity.
           BCAST_RECV_CLOSED — pos == cursor AND sender closed.
 
@@ -334,6 +341,21 @@ struct BroadcastReceiver[
         # Copy value out (broadcast: subscribers see COPIES, slot retains).
         # T is Copyable so Optional.value() returns by copy.
         var v = self._shared[]._slots[idx].value()
+        # The check after the copy. A producer that laps the receiver
+        # overwrites this slot while the copy above reads it. It claims its
+        # position in `_pos` before it writes the slot and stores the slot's
+        # seq only after, so a lap that overlaps the copy shows in `_pos`
+        # first: once `_pos` is past `cursor + capacity`, a producer has
+        # claimed this slot and the copy may hold a later lap's value. The
+        # copy is discarded and the receive reports LAGGED, as the check
+        # before the copy does. The acquire fence keeps the copy's reads of
+        # the slot before this load (it pairs with the release fence in
+        # `send`).
+        fence[Ordering.ACQUIRE]()
+        var pos_after = self._shared[]._pos[].load()
+        if pos_after > self._cursor + self._shared[]._capacity:
+            self._cursor = pos_after - self._shared[]._capacity
+            return BroadcastRecvOutcome[Self.T].lagged()
         self._cursor = self._cursor + UInt64(1)
         return BroadcastRecvOutcome[Self.T].ok(v)
 
