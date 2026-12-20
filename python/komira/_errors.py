@@ -126,6 +126,7 @@ _CODE_CLASSES: dict[str, type[KomiraError]] = {
             "STORAGE_WRITE_UNSUPPORTED",
             "PLAN_URL_QUERY_REFUSED",
             "DATABASE_LOCATION_REFUSED",
+            "DATABASE_PARTITION_UNSUPPORTED",
         ],
         UnsupportedOperation,
     ),

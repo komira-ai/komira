@@ -200,11 +200,7 @@ def _send(mut server: TlsConnection, data: List[UInt8]) raises:
 
 
 def _recv_all(mut server: TlsConnection) raises -> List[UInt8]:
-    """Every plaintext byte that has reached the server end so far, without
-    waiting. What the client just sent may not have: on macOS a loopback
-    segment reaches its peer's socket after `send` returns (the kernel's
-    input thread delivers it), so a read of what the client sent waits for
-    it (`_recv_at_least`)."""
+    """Every plaintext byte the client has sent so far."""
     var out = List[UInt8]()
     for _ in range(4096):
         var buf = List[UInt8](capacity=65536)
@@ -218,8 +214,11 @@ def _recv_all(mut server: TlsConnection) raises -> List[UInt8]:
 
 def _recv_at_least(mut rig: _Rig, n: Int) raises -> List[UInt8]:
     """What the client sent, read until there are at least `n` bytes: its
-    messages may sit in several TLS records, read one round at a time with a
-    wait on the socket between rounds (at most 64 rounds)."""
+    messages may sit in several TLS records, and a record the client has
+    written need not be readable on the server end yet when the client's
+    call returns (on macOS loopback it can arrive a moment later). Read one
+    round at a time with a wait on the socket between rounds (at most 64
+    rounds)."""
     var out = _recv_all(rig.server)
     for _ in range(64):
         if len(out) >= n:
@@ -230,17 +229,18 @@ def _recv_at_least(mut rig: _Rig, n: Int) raises -> List[UInt8]:
     return out^
 
 
-def _recv_end(mut rig: _Rig) raises -> Tuple[UInt8, Int]:
-    """The server end's next read once it does not block: (outcome, bytes).
-    Waits on the socket while it would (at most 64 rounds); the client's
-    close_notify reaches the server end some time after the close."""
-    var buf = List[UInt8](capacity=16)
+def _recv_waiting(
+    mut rig: _Rig, mut buf: List[UInt8], capacity: Int
+) raises -> Tuple[UInt8, Int]:
+    """One receive on the server end, waiting on the socket while it would
+    block (at most 64 waits): what the client sent may arrive after its call
+    returned."""
     for _ in range(64):
-        var res = rig.server.recv(buf, 16)
+        var res = rig.server.recv(buf, capacity)
         if res[0] != TLS_OUTCOME_BLOCKED_ON_READ:
             return res
         _ = wait_readable(rig.server_fd, Int32(-1), -1)
-    return (TLS_OUTCOME_BLOCKED_ON_READ, 0)
+    return rig.server.recv(buf, capacity)
 
 
 def _assert_bytes(got: List[UInt8], want: List[UInt8], what: String) raises:
@@ -335,7 +335,11 @@ def _listening(mut rig: _Rig, mut listener: PgListener, mut rt: BRT) raises:
     var heard = listener.listen_on[BRT](rt.reactor(), rig.conn.take())
     assert_equal(Int(heard.kind), Int(PG_HEARD_LISTENING), "listen_on")
     assert_true(listener.connected(), "connected after listen_on")
-    _assert_bytes(_recv_at_least(rig, len(_listen_query())), _listen_query(), "the LISTENs")
+    _assert_bytes(
+        _recv_at_least(rig, len(_listen_query())),
+        _listen_query(),
+        "the LISTENs",
+    )
 
 
 def _new_rt() raises -> BRT:
@@ -362,7 +366,11 @@ def test_a_notice_reaches_the_listener() raises:
     assert_equal(Int(notice.pid), 4242, "the sender's process id")
     assert_equal(notice.channel, String("jobs"), "the channel")
     assert_equal(notice.payload, String("job-7 done"), "the payload")
-    _assert_bytes(_recv_at_least(rig, len(_listen_query())), _listen_query(), "LISTEN again")
+    _assert_bytes(
+        _recv_at_least(rig, len(_listen_query())),
+        _listen_query(),
+        "LISTEN again",
+    )
 
     var quiet = List[UInt8]()
     _listened(quiet, 2)
@@ -370,7 +378,11 @@ def test_a_notice_reaches_the_listener() raises:
     var none = listener.next[BRT](rt.reactor(), 0)
     assert_equal(Int(none.kind), Int(PG_HEARD_QUIET), "nothing heard")
     assert_true(listener.connected(), "still connected")
-    _assert_bytes(_recv_at_least(rig, len(_listen_query())), _listen_query(), "the quiet round")
+    _assert_bytes(
+        _recv_at_least(rig, len(_listen_query())),
+        _listen_query(),
+        "the quiet round",
+    )
     listener.close()
     assert_false(listener.connected(), "closed")
     _done(rig^)
@@ -417,7 +429,8 @@ def test_a_reconnect_listens_again() raises:
     _ = _recv_at_least(again, len(_listen_query()))
     var third = _Rig()
     _listening(third, listener, rt)
-    var closed = _recv_end(again)
+    var eof = List[UInt8](capacity=16)
+    var closed = _recv_waiting(again, eof, 16)
     assert_equal(Int(closed[0]), Int(TLS_OUTCOME_DONE), "close_notify read")
     assert_equal(closed[1], 0, "the replaced connection is closed")
     var quiet_too = List[UInt8]()
@@ -425,7 +438,11 @@ def test_a_reconnect_listens_again() raises:
     _send(third.server, quiet_too)
     var on_third = listener.next[BRT](rt.reactor(), 0)
     assert_equal(Int(on_third.kind), Int(PG_HEARD_QUIET), "the third session")
-    _assert_bytes(_recv_at_least(third, len(_listen_query())), _listen_query(), "on the third")
+    _assert_bytes(
+        _recv_at_least(third, len(_listen_query())),
+        _listen_query(),
+        "on the third",
+    )
     listener.close()
     _done(third^)
     _done(again^)
@@ -446,7 +463,9 @@ def test_notices_come_out_in_order() raises:
     _send(rig.server, reply)
     var one = listener.next[BRT](rt.reactor(), 0)
     assert_equal(one.notice.value().payload, String("first"), "first")
-    _assert_bytes(_recv_at_least(rig, len(_listen_query())), _listen_query(), "one round")
+    _assert_bytes(
+        _recv_at_least(rig, len(_listen_query())), _listen_query(), "one round"
+    )
     var two = listener.next[BRT](rt.reactor(), 0)
     assert_equal(Int(two.kind), Int(PG_HEARD_NOTICE), "second notice")
     assert_equal(two.notice.value().channel, String('we"ird'), "its channel")
@@ -523,7 +542,9 @@ def test_the_queue_is_bounded() raises:
         var heard = listener.next[BRT](rt.reactor(), 0)
         assert_equal(Int(heard.kind), Int(PG_HEARD_NOTICE), "kept notice")
         assert_equal(heard.notice.value().payload, String(i), "in order")
-    _assert_bytes(_recv_at_least(rig, len(_listen_query())), _listen_query(), "one round")
+    _assert_bytes(
+        _recv_at_least(rig, len(_listen_query())), _listen_query(), "one round"
+    )
 
     # One past the cap: dropped, and LISTENING in place of the kept ones.
     var over = List[UInt8]()

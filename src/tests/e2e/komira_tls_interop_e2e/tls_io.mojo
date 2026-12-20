@@ -24,9 +24,13 @@
 # connection is refused after the line.
 # =============================================================================
 
-from std.sys.info import CompilationTarget
-
-from async_rt.reactor.socket_io import try_io_accept, try_io_connect
+from async_rt.reactor.socket_io import (
+    errno_is_already_connecting,
+    errno_is_connected,
+    errno_is_connection_refused,
+    try_io_accept,
+    try_io_connect,
+)
 from async_rt.reactor.socket_setup import (
     bind_inet,
     close_fd,
@@ -49,33 +53,6 @@ from http_core.tls import (
 
 from .children import PeerGroup, deadline_after_ms, past, tick
 from .cpython import LISTENING, listening_port
-
-# The errno values a non-blocking connect reports, which differ by platform:
-# Linux (asm-generic/errno.h) and Darwin (xnu bsd/sys/errno.h). The bssl tests
-# run on Linux only, but `connect_to_listener`'s welded test runs on every
-# platform the library builds for, macOS included.
-@always_inline
-def _econnrefused() -> Int:
-    comptime if CompilationTarget.is_macos():
-        return 61
-    else:
-        return 111
-
-
-@always_inline
-def _eisconn() -> Int:
-    comptime if CompilationTarget.is_macos():
-        return 56
-    else:
-        return 106
-
-
-@always_inline
-def _ealready() -> Int:
-    comptime if CompilationTarget.is_macos():
-        return 37
-    else:
-        return 114
 
 
 struct Socket(Movable):
@@ -135,9 +112,8 @@ def await_listening(mut peers: PeerGroup, peer: Int, timeout_ms: Int) raises -> 
 
 def connect_to_listener(port: UInt16, timeout_ms: Int) raises -> Socket:
     """A connection to 127.0.0.1:`port`, where a socket already listens: one
-    socket, one connect. A refusal raises at once, as does any other error
-    the connect ends in; `timeout_ms` bounds a connect left in progress (a
-    hang guard)."""
+    socket, one connect. A refusal raises at once, as does any other error;
+    `timeout_ms` bounds a connect left in progress (a hang guard)."""
     var deadline = deadline_after_ms(timeout_ms)
     var addr = sockaddr_in_bytes(inet_loopback_be(), port)
     var s = Socket(socket_tcp_nonblocking())
@@ -145,18 +121,22 @@ def connect_to_listener(port: UInt16, timeout_ms: Int) raises -> Socket:
         var r = try_io_connect(s.fd, Span[UInt8](addr))
         if r.is_ready():
             return s^
-        var errno = Int(r.value()) if r.is_error() else 0
-        if errno == _eisconn():
-            # Linux answers EISCONN only once the connect has succeeded.
-            # Darwin (xnu) also answers it once the connect has failed, with
-            # the failure pending in SO_ERROR: connected only when none is.
-            errno = Int(get_so_error(s.fd))
-        if r.is_error() and errno == 0:
-            return s^
-        if errno == _econnrefused():
-            raise Error("connection to 127.0.0.1:" + String(Int(port)) + " refused, though the peer reported it listens there")
-        if r.is_error() and errno != _ealready():
-            raise Error("connect to 127.0.0.1:" + String(Int(port)) + " failed, errno " + String(errno))
+        # A retried connect's errno, read by the platform's own values
+        # (async_rt's socket_io, over <errno.h>): EISCONN, an earlier connect
+        # ended; ECONNREFUSED, a refusal; EALREADY, still under way. macOS
+        # answers EISCONN whether that connect succeeded or failed, so its
+        # result is the socket's pending error (SO_ERROR): 0, connected; any
+        # other, the errno it failed with (Linux reports that errno itself).
+        if r.is_error():
+            var errno = Int32(Int(r.value()))
+            if errno_is_connected(errno):
+                errno = get_so_error(s.fd)
+                if errno == Int32(0):
+                    return s^
+            if errno_is_connection_refused(errno):
+                raise Error("connection to 127.0.0.1:" + String(Int(port)) + " refused, though the peer reported it listens there")
+            if not errno_is_already_connecting(errno):
+                raise Error("connect to 127.0.0.1:" + String(Int(port)) + " failed, errno " + String(Int(errno)))
         if past(deadline):
             raise Error("connect to 127.0.0.1:" + String(Int(port)) + " did not finish in " + String(timeout_ms) + " ms")
         tick()

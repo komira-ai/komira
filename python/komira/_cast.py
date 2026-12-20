@@ -5,7 +5,9 @@
 `cast_node` wraps an expression node in the cast to it. Both skins' verbs call
 them, so a column and a Series are cast by the same rules. A cast is never a
 `try_cast`: a value that does not convert is the engine's error at the
-terminal, not a missing value.
+terminal, not a missing value. A string cast to int32, int64, float32 or
+float64 reads the text as pandas does, with Python's `int()` and `float()`
+(`_text_numbers.py`), not as SQL `CAST` does.
 
 A dtype is one of:
 
@@ -25,7 +27,7 @@ naming it; any other text or object raises `TypeError`.
 
 from __future__ import annotations
 
-from . import _ops
+from . import _ops, _text_numbers
 from ._errors import UnsupportedOperation
 
 __all__ = ["cast_node", "check_astype_args", "parse_dtype"]
@@ -154,4 +156,6 @@ def cast_node(node: _ops.Node, current: str, dtype: object, verb: str) -> _ops.N
         return None
     if target in _ARROW_ONLY:
         return _ops.Cast(node, None, arrow=target)
+    if current in _text_numbers.STRINGS and target in _text_numbers.NUMBERS:
+        return _text_numbers.pandas_cast(node, target)
     return _ops.Cast(node, target)
