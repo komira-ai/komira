@@ -229,8 +229,8 @@ def test_export_skips_a_series_with_no_occurrence() raises:
     var exported = write_ics(a, ZoneTable(), 1914364800)
     assert_equal(len(exported.skipped), 1, "skipped")
     assert_equal(exported.skipped[0], "never")
-    assert_equal(exported.text.find("never"), -1, exported.text)
-    assert_equal(exported.text.find("Moved"), -1, exported.text)
+    assert_true("never" not in exported.text, exported.text)
+    assert_true("Moved" not in exported.text, exported.text)
     var back = read_ics(exported.text.as_bytes(), ZoneTable())
     assert_equal(_report(back.report), "", "report of the re-import")
     assert_equal(len(back.events), 2)
@@ -265,8 +265,8 @@ def test_skipped_series_names_no_zone() raises:
     var exported = write_ics(a, ZoneTable(), 1914364800)
     assert_equal(len(exported.skipped), 1, "skipped")
     assert_equal(exported.skipped[0], "berlin")
-    assert_equal(exported.text.find("VTIMEZONE"), -1, exported.text)
-    assert_equal(exported.text.find("Europe/Berlin"), -1, exported.text)
+    assert_true("VTIMEZONE" not in exported.text, exported.text)
+    assert_true("Europe/Berlin" not in exported.text, exported.text)
 
 
 def test_skipped_series_edits_are_not_checked() raises:
@@ -288,7 +288,7 @@ def test_skipped_series_edits_are_not_checked() raises:
     var exported = write_ics(a, ZoneTable(), 1914364800)
     assert_equal(len(exported.skipped), 1, "skipped")
     assert_equal(exported.skipped[0], "never")
-    assert_equal(exported.text.find("VEVENT"), -1, exported.text)
+    assert_true("VEVENT" not in exported.text, exported.text)
 
 
 def test_skipped_all_day_series_before_a_timed_one() raises:
@@ -329,7 +329,7 @@ def test_skipped_series_without_uid_is_named_by_id() raises:
     var exported = write_ics(a, ZoneTable(), 1914364800)
     assert_equal(len(exported.skipped), 1, "skipped")
     assert_equal(exported.skipped[0], "e9")
-    assert_equal(exported.text.find("VEVENT"), -1, exported.text)
+    assert_true("VEVENT" not in exported.text, exported.text)
 
 
 def test_uid_is_written_over_the_id() raises:
@@ -350,7 +350,7 @@ def test_uid_is_written_over_the_id() raises:
     var exported = write_ics(a, ZoneTable(), 1914364800)
     assert_equal(len(exported.skipped), 0, "skipped")
     assert_equal(exported.text.count("UID:u10"), 2, exported.text)
-    assert_equal(exported.text.find("e10"), -1, exported.text)
+    assert_true("e10" not in exported.text, exported.text)
     var back = read_ics(exported.text.as_bytes(), ZoneTable())
     assert_equal(_report(back.report), "", "report of the re-import")
     assert_equal(len(back.events), 1)
@@ -372,7 +372,7 @@ def test_skipped_series_with_uid_and_id_is_named_by_uid() raises:
     var exported = write_ics(a, ZoneTable(), 1914364800)
     assert_equal(len(exported.skipped), 1, "skipped")
     assert_equal(exported.skipped[0], "u10")
-    assert_equal(exported.text.find("VEVENT"), -1, exported.text)
+    assert_true("VEVENT" not in exported.text, exported.text)
 
 
 def main() raises:

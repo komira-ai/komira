@@ -28,6 +28,7 @@ from physical_plan.csv_source_spec import CsvSourceSpec
 from physical_plan.iceberg_scan_spec import IcebergScanSpec
 from physical_plan.parquet_source_data import ParquetRowWindow, ParquetSourceData
 from physical_plan.udf_call_spec import UdfCallSpec
+from scan_source.series_scan import SeriesSpec
 from physical_plan.sink_data import (
     AggSinkData,
     AsofJoinSinkData,
@@ -94,11 +95,15 @@ from physical_plan.sink_data import (
 #   22: `SOURCE_ARROW_IPC` and `SourceSpecPod.arrow_ipc_path` /
 #       `arrow_ipc_schema` -- a segment that reads one local Arrow IPC file
 #       at a stated schema.
-#   23: `SOURCE_ORC` and `SourceSpecPod.orc_path` / `orc_schema` -- a segment
+#   23: `SOURCE_GENERATE_SERIES` and `SourceSpecPod.series_spec`
+#       (`scan_source.series_scan.SeriesSpec`) — the rows of a
+#       `generate_series` / `range` table function, computed a morsel at a
+#       time; the segment reads no input.
+#   24: `SOURCE_ORC` and `SourceSpecPod.orc_path` / `orc_schema` -- a segment
 #       that reads one local ORC file at a stated schema.
 #   Retired `MorselOp` tag values (4-13) are not reused.
 
-comptime PHYSICAL_PLAN_IR_VERSION: Int = 23
+comptime PHYSICAL_PLAN_IR_VERSION: Int = 24
 
 
 # =============================================================================
@@ -245,7 +250,8 @@ comptime SOURCE_UDF_STEP: UInt8 = 5    # A STEP user function, run once
 comptime SOURCE_ICEBERG: UInt8 = 6     # Read the planned files of one Iceberg snapshot
 comptime SOURCE_JSONL: UInt8 = 7       # Read one newline-delimited JSON file
 comptime SOURCE_ARROW_IPC: UInt8 = 8   # Read one local Arrow IPC file
-comptime SOURCE_ORC: UInt8 = 9         # Read one local ORC file
+comptime SOURCE_GENERATE_SERIES: UInt8 = 9  # Compute the rows of generate_series / range
+comptime SOURCE_ORC: UInt8 = 10        # Read one local ORC file
 
 # MorselOp tags
 comptime OP_FILTER: UInt8 = 0          # Predicate filter (SV-based)
@@ -584,13 +590,16 @@ struct SourceSpecPod(Movable):
         order the source delivers them, each at the type it is read as).
       * SOURCE_ARROW_IPC: `arrow_ipc_path` + `arrow_ipc_schema` (the columns
         the source delivers, in order, each at the type the file was bound at).
+      * SOURCE_GENERATE_SERIES: `series_spec`, the generated column, its
+        bounds and its step (`scan_source.series_scan`).
       * SOURCE_ORC: `orc_path` + `orc_schema` (the file's columns the source
         delivers, in order, each at the type the file was bound at).
 
     Every field is inert: `String`, `Optional[List[String]]`, `Optional[Expr]`,
     `List[Int]`, `List[Field]`, `List[List[String]]`, `Int`, `Bool`, `Schema`,
     `FsDescriptorPod` (a `UInt8`, a `String`, an `Int`), and `CsvSourceSpec`,
-    `UdfCallSpec` and `IcebergScanSpec` of the same kinds. Passes the inert-IR lint.
+    `UdfCallSpec`, `IcebergScanSpec` and `SeriesSpec` of the same kinds. Passes
+    the inert-IR lint.
 
     ⛔ THE PARQUET ARM IS LOSSY, AND `parquet_spec_is_total` IS HOW A CONSUMER
     FINDS OUT. It carries THREE of `ParquetSourceData`'s ELEVEN fields. Read that
@@ -666,6 +675,7 @@ struct SourceSpecPod(Movable):
     column it reads, in order, each at the type (and, for a timestamp, the
     timezone) the plan was bound at. A file column the schema does not name is
     not read; a file whose column of that name has another type is refused."""
+    var series_spec: SeriesSpec                  # SOURCE_GENERATE_SERIES (empty = no rows)
     var orc_path: String                         # SOURCE_ORC
     var orc_schema: Schema
     """SOURCE_ORC ONLY. The columns the source delivers: one per top-level
@@ -692,6 +702,7 @@ struct SourceSpecPod(Movable):
         self.jsonl_schema = Schema()
         self.arrow_ipc_path = String("")
         self.arrow_ipc_schema = Schema()
+        self.series_spec = SeriesSpec.empty(String(""), False)
         self.orc_path = String("")
         self.orc_schema = Schema()
 
@@ -798,6 +809,13 @@ struct SourceSpecPod(Movable):
         return s^
 
     @staticmethod
+    def generate_series(var spec: SeriesSpec) -> SourceSpecPod:
+        """Mint the SOURCE_GENERATE_SERIES arm: the rows `spec` describes."""
+        var s = SourceSpecPod()
+        s.series_spec = spec^
+        return s^
+
+    @staticmethod
     def orc(var path: String, var schema: Schema) -> SourceSpecPod:
         """Mint the SOURCE_ORC arm: the file at `path`, read at `schema`."""
         var s = SourceSpecPod()
@@ -833,7 +851,7 @@ struct SegmentDescPod(Movable):
     var seg_id: Int                     # dense id; index into the runtime's per-seg tables
 
     # ---- SOURCE (tagged POD spec) ----
-    var source_kind: UInt8              # SOURCE_PARQUET | SOURCE_BATCH | SOURCE_SINK_OUTPUT | SOURCE_CONCAT | SOURCE_CSV | SOURCE_UDF_STEP | SOURCE_ICEBERG | SOURCE_JSONL | SOURCE_ARROW_IPC | SOURCE_ORC
+    var source_kind: UInt8              # SOURCE_PARQUET | SOURCE_BATCH | SOURCE_SINK_OUTPUT | SOURCE_CONCAT | SOURCE_CSV | SOURCE_UDF_STEP | SOURCE_ICEBERG | SOURCE_JSONL | SOURCE_ARROW_IPC | SOURCE_GENERATE_SERIES | SOURCE_ORC
     var source_spec: SourceSpecPod
 
     # ---- OP CHAIN (the LANDED closed tagged union; runtime-N, no comptime over N) ----

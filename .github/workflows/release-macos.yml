@@ -6,16 +6,15 @@
 # runner and only asks the farm). The whole set is built here, after the merge (the macOS Python harness
 # tests are in it too): this workflow has no pull_request, pull_request_target or merge_group trigger.
 # Its last build step builds every library target of //src the same way (//release:darwin_src_libs,
-# release/darwin_src.bzl: the committed list, which pr.yml's analysis holds to the graph and analyses
-# for darwin-arm64), so a library that no longer builds or passes its welded tests on macOS is seen here
-# even when it is no mopm package (docs/ci.md, "The macOS build of every //src library").
-# Before the merge, pr.yml's macOS part builds the libraries of the set and the examples' macOS twins
-# that a change reaches (docs/ci.md, "The macOS part of the check"), so a merge group's commit leaves
-# this build those actions in the cache;
-# no other workflow that runs on a pull request names the macOS worker set (//:release_macos_cases says
-# so). pr.yml's last step also configures and analyses the whole set and the Python harness tests for
-# darwin-arm64, running no action
-# (release/darwin_analysis.bxl).
+# release/darwin_src.bzl: the committed list, which pr.yml's `cases.bxl` step holds to the graph), so a
+# library that no longer builds or passes its welded tests on macOS is seen here even when it is no mopm
+# package (docs/ci.md, "The macOS build of every //src library").
+# This workflow is the macOS check: nothing is built, configured or analysed for macOS before the merge,
+# and no workflow that runs on a pull request or a merge group names macOS (//:release_macos_cases says
+# so). Its last step configures and analyses the whole set, the Python harness tests, the release's
+# directory of both platforms and the macOS npm targets for their platforms, running no action
+# (release/darwin_analysis.bxl): a change that makes one of them fail before anything is built is
+# named there.
 #
 # ITS OWN WORKFLOW. release.yml is one concurrency group in which a running release is never cancelled;
 # this workflow is in the group `release-macos-<ref>`, also with `cancel-in-progress: false`: a running
@@ -36,14 +35,15 @@
 # green. The macOS packages the release publishes are not taken from here: release.yml's `mopm-stage`
 # builds this set again, in the same configuration (so from this workflow's cache), as the osx-arm64
 # half of //release:mopm_release_artifacts, and a failure there stops the publish (docs/ci.md, "The
-# macOS build of the release"). Bounded: 165 minutes for the job, and less for each step that waits on
-# the farm (farm-connect 5, the macOS set 65, the Python harness tests 45, every //src library 45): a
-# step past its own bound fails, and the run ends failed, where a job past its timeout-minutes is
-# cancelled and its run ends cancelled however the jobs after it end.
+# macOS build of the release"). Bounded: 185 minutes for the job, and less for each step that waits on
+# the farm (farm-connect 5, the macOS set 65, the Python harness tests 45, every //src library 45, the
+# analysis 15, and 5 for the step that stops the daemon before it): a step past its own bound fails,
+# and the run ends failed, where a job past its timeout-minutes is cancelled and its run ends
+# cancelled however the jobs after it end.
 # The last job, release-macos-result, makes a build that never ran (its job skipped) end the run
 # failed too, with "the macOS build did not run", and for a failed build says which step failed and,
 # when it was a buck2 step, what buck2 said (release/ci:buck2_failure reads the step's log). A build
-# job that ran out its 165 minutes is cancelled by GitHub while the run goes on: release-macos-result
+# job that ran out its 185 minutes is cancelled by GitHub while the run goes on: release-macos-result
 # fails then too, with "the macOS build was cancelled while the run went on" (the run itself reads
 # cancelled, which is why the steps above carry bounds of their own); a run cancelled as a whole (by
 # hand) skips that job, and a waiting run a newer push replaced never starts.
@@ -75,7 +75,7 @@ jobs:
   release-macos:
     runs-on: ubuntu-24.04
     environment: build
-    timeout-minutes: 165
+    timeout-minutes: 185
     permissions:
       contents: read
       # for farm-connect only: the token Tailscale trusts
@@ -84,7 +84,7 @@ jobs:
     # when a buck2 step failed (what buck2 printed, escaped for a workflow command), else the first
     # named step that failed; empty when none did (the checkout or farm-connect failed).
     outputs:
-      report: ${{ steps.said.outputs.message || (steps.config.outcome == 'failure' && 'step `the buckconfig names the farm and its macOS workers` failed (its log says why)') || (steps.assert.outcome == 'failure' && 'step `build the farm assertion` failed (its log says why)') || (steps.reader.outcome == 'failure' && 'step `build the failure reader` failed (its log says why)') || (steps.build.outcome == 'failure' && 'step `build the macOS set` failed (its log says why)') || (steps.python.outcome == 'failure' && 'step `build the macOS Python harness tests` failed (its log says why)') || (steps.src.outcome == 'failure' && 'step `build every //src library for macOS` failed (its log says why)') || '' }}
+      report: ${{ steps.said.outputs.message || (steps.config.outcome == 'failure' && 'step `the buckconfig names the farm and its macOS workers` failed (its log says why)') || (steps.assert.outcome == 'failure' && 'step `build the farm assertion` failed (its log says why)') || (steps.reader.outcome == 'failure' && 'step `build the failure reader` failed (its log says why)') || (steps.build.outcome == 'failure' && 'step `build the macOS set` failed (its log says why)') || (steps.python.outcome == 'failure' && 'step `build the macOS Python harness tests` failed (its log says why)') || (steps.src.outcome == 'failure' && 'step `build every //src library for macOS` failed (its log says why)') || (steps.analysis.outcome == 'failure' && 'step `the macOS release set configures and analyses` failed (its log says why)') || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,7 +102,7 @@ jobs:
           darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}
           macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}
           tls: ${{ vars.FARM_TLS || 'false' }}
-          # main's release work queues behind the pull-request checks when the farm is full
+          # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)
           farm-qos: batch
       # Without the macOS worker set the build would fail analysis, and without the linux set
       # (the toolchain unpack runs on a linux worker of the farm) it would run on this runner.
@@ -135,13 +135,12 @@ jobs:
       # there, with its three twins that must fail the way they name; and every common-task example
       # (python/docs/tasks) on the macOS arm64 wheel, every twin of //python/docs/tasks:examples_macos_arm64,
       # and every SQL task (python/docs/sql_tasks) the same, every twin of //python/docs/sql_tasks:examples_macos_arm64
-      # (pr.yml's macOS part builds only the twins a change reaches, so after a merge group this step finds
-      # the wheel and those twins in the cache), and one run of them all on each other supported Python
+      # (no pull request or merge group check builds any of them), and one run of them all on each other supported Python
       # (`:examples_py311_macos_arm64` and so on, release only). Its own step, so a failure names the
       # harness targets that failed (or, past the bound, those buck2 still waited on). The bound is the
-      # most the job's leaves: a cold build of the closure can take hours (docs/ci.md, the cost table).
-      # The targets are DARWIN_PYTHON_HARNESS of release/darwin_libs.bzl, which pr.yml analyses for
-      # darwin-arm64 (//:release_macos_cases holds the two to one list).
+      # most the job's leaves: a cold build of the closure can take hours.
+      # The targets are DARWIN_PYTHON_HARNESS of release/darwin_libs.bzl, which this job's last step
+      # analyses for darwin-arm64 (//:release_macos_cases holds the two to one list).
       - name: build the macOS Python harness tests
         id: python
         timeout-minutes: 45
@@ -150,7 +149,7 @@ jobs:
           args: build --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going komira//tools/build/examples/python_binding:hello komira//tools/build/examples/python_binding:refuses_missing_lib komira//tools/build/examples/python_binding:refuses_wrong_add komira//tools/build/examples/python_binding:refuses_wrong_sum komira//python/docs/sql_tasks:examples_macos_arm64 komira//python/docs/tasks:examples_macos_arm64 komira//python/docs/tasks:examples_py311_macos_arm64 komira//python/docs/tasks:examples_py312_macos_arm64 komira//python/docs/tasks:examples_py314_macos_arm64
           assert-remote: ${{ steps.assert.outputs.path }}
       # Every library target of //src, its welded tests run on the macOS workers: //release:darwin_src_libs
-      # (release/darwin_src.bzl), the committed list that pr.yml's analysis holds to the graph, so a new
+      # (release/darwin_src.bzl), the committed list that pr.yml's cases.bxl step holds to the graph, so a new
       # library joins it in its own pull request. Last, so that a red //src library skips neither the
       # macOS set nor the Python harness tests. `--keep-going`: one library's failure does not hide the others'.
       - name: build every //src library for macOS
@@ -173,6 +172,30 @@ jobs:
         env:
           FAILED_STEP: ${{ (steps.build.outcome == 'failure' && 'build the macOS set') || (steps.python.outcome == 'failure' && 'build the macOS Python harness tests') || 'build every //src library for macOS' }}
         run: '"$RUNNER_TEMP/buck2_failure" --log "$RUNNER_TEMP/buck2-farm.log" --step "$FAILED_STEP" --github-output "$GITHUB_OUTPUT" --summary-file "$GITHUB_STEP_SUMMARY"'
+      # The macOS set (//release:mopm_darwin_libs), its Python harness tests (DARWIN_PYTHON_HARNESS),
+      # every //src library (//release:darwin_src_libs), the release's directory of both platforms
+      # (//release:mopm_release_artifacts) and the macOS npm targets (DARWIN_NPM), configured for their
+      # platforms and analysed with their whole closure, and every Zig tool their actions run held to the
+      # platform it runs on (release/darwin_analysis.bxl). Configuring and analysing run no action: the
+      # config file registers the macOS execution platform with a property set that names no worker
+      # (release/darwin_analysis.buckconfig), for this command only. Last, after `what the build said`
+      # has read a failed build's log (this step's buck2-farm log replaces it), and whenever the farm
+      # assertion was built, so a red build above does not hide its answer.
+      # A step that ran out its timeout-minutes ended its buck2 client, not the daemon's command, which
+      # goes on building; a buck2 command of another configuration waits until that one ends. So after a
+      # failed step the daemon is stopped first, and the analysis starts at once in a fresh one.
+      - name: stop the daemon after a failed step
+        if: failure()
+        timeout-minutes: 5
+        run: ./buck2 kill
+      - name: the macOS release set configures and analyses
+        id: analysis
+        timeout-minutes: 15
+        if: ${{ !cancelled() && steps.assert.outcome == 'success' }}
+        uses: ./.github/actions/buck2-farm
+        with:
+          args: bxl --config-file release/darwin_analysis.buckconfig komira//release/darwin_analysis.bxl:check
+          assert-remote: ${{ steps.assert.outputs.path }}
       - name: Stop buck2
         if: always()
         run: ./buck2 kill || true

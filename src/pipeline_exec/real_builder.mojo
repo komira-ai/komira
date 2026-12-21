@@ -33,6 +33,10 @@
 #            SOURCE_ARROW_IPC     the batches of the spec's Arrow IPC file, cut
 #                                 to the spec's columns, served as a
 #                                 `BatchSource` (`source_arrow_ipc`)
+#            SOURCE_GENERATE_SERIES
+#                                 the column of a generate_series / range
+#                                 spec, computed a morsel at a time as the
+#                                 workers claim them (`source_generate_series`)
 #            SOURCE_ORC           the columns of the spec's ORC file, matched
 #                                 by name and decoded at the spec's types,
 #                                 served as a `BatchSource` (`source_orc`)
@@ -190,6 +194,7 @@ from physical_plan.physical_plan import (
     SOURCE_BATCH,
     SOURCE_CONCAT,
     SOURCE_CSV,
+    SOURCE_GENERATE_SERIES,
     SOURCE_ICEBERG,
     SOURCE_JSONL,
     SOURCE_ORC,
@@ -221,6 +226,10 @@ from .sink_string_group_agg import StringGroupAggSink
 from .source_arrow_ipc import build_arrow_ipc_source
 from .source_batch import BatchSource
 from .source_csv import build_csv_source
+from .source_generate_series import (
+    GenerateSeriesSource,
+    build_generate_series_source,
+)
 from .source_iceberg import build_iceberg_source
 from .source_jsonl import build_jsonl_source
 from .source_orc import build_orc_source
@@ -314,10 +323,15 @@ struct RealBuilder[
     ]
     """A Parquet source: over the local file system (first) or over the
     remote store's (second)."""
+    comptime OutputArm = SourceVariant[
+        SinkOutputSource, GenerateSeriesSource, NoSource
+    ]
+    """A source that reads no file: the output of a producer segment (first)
+    or a generated series (second)."""
     comptime Source = SourceVariant[
         Self.ParquetArm,
         BatchSource,
-        SinkOutputSource,
+        Self.OutputArm,
     ]
     comptime Op = OpVariant[FilterOp, MapOp, LimitOp, HashProbeOp]
     comptime Sink = PipelineSink[
@@ -633,6 +647,12 @@ struct RealBuilder[
             return Self.Source.second(
                 build_arrow_ipc_source(spec, morsel_rows)
             )
+        if desc.source_kind == SOURCE_GENERATE_SERIES:
+            return Self.Source.third(
+                Self.OutputArm.second(
+                    build_generate_series_source(spec, morsel_rows)
+                )
+            )
         if desc.source_kind == SOURCE_ORC:
             return Self.Source.second(build_orc_source(spec, morsel_rows))
         if desc.source_kind == SOURCE_SINK_OUTPUT:
@@ -647,8 +667,10 @@ struct RealBuilder[
             var producer = spec.dep_seg_ids[0]
             _check_reads_a_dependency(desc, producer)
             return Self.Source.third(
-                SinkOutputSource(
-                    published.take(producer), producer, morsel_rows
+                Self.OutputArm.first(
+                    SinkOutputSource(
+                        published.take(producer), producer, morsel_rows
+                    )
                 )
             )
         if desc.source_kind == SOURCE_CONCAT:
@@ -671,10 +693,12 @@ struct RealBuilder[
             var concatenated = concat_record_batches_nway(batches^)
             concatenated.schema = merged^
             return Self.Source.third(
-                SinkOutputSource(
-                    concatenated^,
-                    spec.dep_seg_ids[0],
-                    morsel_rows,
+                Self.OutputArm.first(
+                    SinkOutputSource(
+                        concatenated^,
+                        spec.dep_seg_ids[0],
+                        morsel_rows,
+                    )
                 )
             )
         raise Error(
@@ -684,7 +708,8 @@ struct RealBuilder[
             + String(desc.seg_id)
             + " is not served (SOURCE_PARQUET, SOURCE_BATCH,"
             " SOURCE_SINK_OUTPUT, SOURCE_CSV, SOURCE_ICEBERG, SOURCE_CONCAT,"
-            " SOURCE_JSONL, SOURCE_ARROW_IPC and SOURCE_ORC are)"
+            " SOURCE_JSONL, SOURCE_ARROW_IPC, SOURCE_GENERATE_SERIES and"
+            " SOURCE_ORC are)"
         )
 
     def build_op(
