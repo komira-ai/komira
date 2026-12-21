@@ -123,7 +123,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_census_complete.mojo", "sha256": "62a372cb263445aad3f862e5fb75838786b4a38367712266d1ffbef4ad175f6b"}
+        {"path": "src/plan_proto/tests/test_plan_census_complete.mojo", "sha256": "f75cf78731f966db3540f5b28294d67bb8886704e1ca347fde2dc78464c24835"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -137,7 +137,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_enum_numbers_functions.mojo", "sha256": "fd0b3893e570ef692c6eb63076b475ba51658685acc39a4db829cb797ff0f394"}
+        {"path": "src/plan_proto/tests/test_plan_enum_numbers_functions.mojo", "sha256": "bf0d6c532f643abef3d5873d74bce80566c7c1b6ea9325a89b2050d370d1e6ba"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -151,7 +151,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "cfaf23cc1f93f58b39af70ce64af99bc6585df12c4dd09d417d8565ba624cfe6"}
+        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "76d2389d90958a33b804c0ffb4ccd715f485e17c97f739a1434104f27346c23b"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -207,7 +207,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_field_numbers_udf.mojo", "sha256": "2e2230d2947374dac8f6078fc430913d8a21c8af2fa1eef40e9c8b783671f013"}
+        {"path": "src/plan_proto/tests/test_plan_field_numbers_udf.mojo", "sha256": "f6a71ee33f0a2544f644fdf540431b0e521d91c9abeb29052989a223719865c3"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -366,7 +366,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_census_complete.mojo", "sha256": "62a372cb263445aad3f862e5fb75838786b4a38367712266d1ffbef4ad175f6b"}
+        {"path": "src/plan_proto/tests/test_plan_census_complete.mojo", "sha256": "f75cf78731f966db3540f5b28294d67bb8886704e1ca347fde2dc78464c24835"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -380,7 +380,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_enum_numbers_functions.mojo", "sha256": "fd0b3893e570ef692c6eb63076b475ba51658685acc39a4db829cb797ff0f394"}
+        {"path": "src/plan_proto/tests/test_plan_enum_numbers_functions.mojo", "sha256": "bf0d6c532f643abef3d5873d74bce80566c7c1b6ea9325a89b2050d370d1e6ba"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -394,7 +394,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "cfaf23cc1f93f58b39af70ce64af99bc6585df12c4dd09d417d8565ba624cfe6"}
+        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "76d2389d90958a33b804c0ffb4ccd715f485e17c97f739a1434104f27346c23b"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -450,7 +450,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_field_numbers_udf.mojo", "sha256": "2e2230d2947374dac8f6078fc430913d8a21c8af2fa1eef40e9c8b783671f013"}
+        {"path": "src/plan_proto/tests/test_plan_field_numbers_udf.mojo", "sha256": "f6a71ee33f0a2544f644fdf540431b0e521d91c9abeb29052989a223719865c3"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -606,7 +606,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_census_complete.mojo", "sha256": "62a372cb263445aad3f862e5fb75838786b4a38367712266d1ffbef4ad175f6b"}
+        {"path": "src/plan_proto/tests/test_plan_census_complete.mojo", "sha256": "f75cf78731f966db3540f5b28294d67bb8886704e1ca347fde2dc78464c24835"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -620,7 +620,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_enum_numbers_functions.mojo", "sha256": "fd0b3893e570ef692c6eb63076b475ba51658685acc39a4db829cb797ff0f394"}
+        {"path": "src/plan_proto/tests/test_plan_enum_numbers_functions.mojo", "sha256": "bf0d6c532f643abef3d5873d74bce80566c7c1b6ea9325a89b2050d370d1e6ba"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -634,7 +634,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "cfaf23cc1f93f58b39af70ce64af99bc6585df12c4dd09d417d8565ba624cfe6"}
+        {"path": "src/plan_proto/tests/test_plan_enum_numbers_nodes.mojo", "sha256": "76d2389d90958a33b804c0ffb4ccd715f485e17c97f739a1434104f27346c23b"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -690,7 +690,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/plan_proto/tests/test_plan_field_numbers_udf.mojo", "sha256": "2e2230d2947374dac8f6078fc430913d8a21c8af2fa1eef40e9c8b783671f013"}
+        {"path": "src/plan_proto/tests/test_plan_field_numbers_udf.mojo", "sha256": "f6a71ee33f0a2544f644fdf540431b0e521d91c9abeb29052989a223719865c3"}
       ],
       "deps": ["komira-ai/plan_proto@0.1.0#mojo1.1.0/lib"],
       "natives": [],

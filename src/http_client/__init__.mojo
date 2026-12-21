@@ -41,6 +41,12 @@ from .body_frame import (
     BodyFrame,
     body_frame_kind_name,
 )
+from .body_pieces import (
+    BODY_PIECES_NO_TOTAL_CAP,
+    BodyPiece,
+    BodyPieceReader,
+    BodyPieceWindow,
+)
 from .response_body import (
     BufferedResponseBody,
     RecvRingBody,

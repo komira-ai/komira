@@ -4,8 +4,9 @@ The hand-written AWS runtime under the generated `komira_aws_<service>`
 clients. It holds:
 
 - `AwsCredential` and AWS Signature Version 4: header signing
-  (`build_sigv4_signed_request`, the socket-free half of a send), query
-  signing for presigned URLs (`sigv4_presign`) and a signing key cache.
+  (`build_sigv4_signed_request`, the socket-free half of a send, also with
+  an S3 Express One Zone session's token), query signing for presigned URLs
+  (`sigv4_presign`) and a signing key cache.
 - The server's side of SigV4: `sigv4_claim` and `sigv4_verify` check a
   request's signature, in the Authorization header or in a presigned URL,
   against the secret of the key it names and the server's clock, refusing
@@ -31,6 +32,12 @@ clients. It holds:
   `http_core` `Connector` and retries as botocore's standard mode
   does (`AwsRetryClassifier`, `AwsRetryQuota`). `AwsEchoConnector` is a test
   double that answers each request with its own head.
+- The streaming send: `AwsStreamingTransport` and
+  `send_sigv4_signed_streaming_request` send a body of any size, drawn from
+  a `http_client` `RequestBody` in pieces, and hand a 2xx body out in the
+  pieces of a `BodyPieceWindow`, at most its count held at once; an error
+  answer is read whole up to the client's response cap
+  (`AwsStreamingResponse.error_result`). It sends once and never retries.
 
 It has no service operations of its own: those are the generated clients.
 Nothing here reads the environment or a file except through the seams
@@ -75,6 +82,58 @@ assert_equal(
 )
 # The secret signs; it is never sent.
 assert_true(String(unsafe_from_utf8=Span(signed.to_wire())).find("wJalrXUtnFEMI") < 0)
+```
+
+An S3 Express One Zone directory bucket is signed with a session its
+owner made with CreateSession: `aws_signing_target` takes the ruleset's
+`sigv4-s3express` scheme only from a caller that says it holds sessions,
+and the signer then sends and signs the session's token as
+`x-amz-s3session-token`, never `X-Amz-Security-Token`. The signature is the
+one an independent SigV4 implementation computes:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from json import JsonValue, parse_json_value
+from aws_core import AwsCredential, FixedClock, Header, ResolvedEndpoint, aws_signing_target, build_sigv4_signed_request
+
+var zonal = ResolvedEndpoint(
+    String("https://mybucket--usw2-az1--x-s3.s3express-usw2-az1.us-west-2.amazonaws.com"),
+    JsonValue.empty_object(),
+    parse_json_value(
+        '{"authSchemes": [{"name": "sigv4-s3express", "signingName": "s3express",'
+        + ' "signingRegion": "us-west-2", "disableDoubleEncoding": true}]}'
+    ),
+)
+var target = aws_signing_target(zonal, String("us-west-2"), String("s3"), allow_s3express_session=True)
+assert_equal(target.s3express_session, True)
+
+# The session's credentials, as CreateSession answered them.
+var session = AwsCredential(
+    String("AKIDEXAMPLE"), String("wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"), String("EXAMPLE-SESSION-TOKEN")
+)
+var clock = FixedClock(1789819200)  # 2026-09-19T12:00:00Z
+var none = List[UInt8]()
+var signed = build_sigv4_signed_request(
+    String("GET"),
+    session,
+    target.signing_region,
+    target.signing_name,
+    target.endpoint,
+    String("/photos/2026/a%20b.jpg"),
+    String(""),
+    Span(none),
+    List[Header](),
+    clock,
+    s3express_session=target.s3express_session,
+)
+assert_equal(signed.header("x-amz-s3session-token"), "EXAMPLE-SESSION-TOKEN")
+assert_equal(signed.header("X-Amz-Security-Token"), "")
+assert_equal(
+    signed.header("Authorization"),
+    "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20260919/us-west-2/s3express/aws4_request, "
+    + "SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-s3session-token, "
+    + "Signature=93539b7aeefd65e6bcef58f53c62cc693a9e18a6e02f0522d7261e647f3973a9",
+)
 ```
 
 A presigned URL checked as a server checks it: the claim names the key, the
@@ -204,4 +263,57 @@ var e = aws_query_error(
 assert_equal(e.status, 404)
 assert_equal(e.code, "NoSuchEntity")
 assert_equal(e.request_id, "req-2")
+```
+
+A body larger than the client's response cap, read in pieces: here the cap
+is 1 KiB, the object 2,500 bytes, and the window two pieces of 1,000 bytes.
+A scripted connector plays the server, so nothing leaves the process:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from aws_core import AwsCredential, AwsEndpoint, AwsPayloadSigning, AwsStreamingTransport, FixedClock, Header, send_sigv4_signed_streaming_request
+from http_client import BodyPieceWindow, EmptyBody, HttpClientConfig
+from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
+var answer = List[UInt8]()
+answer.extend(Span("HTTP/1.1 200 OK\r\nContent-Length: 2500\r\n\r\n".as_bytes()))
+for i in range(2500):
+    answer.append(UInt8(i % 256))
+var config = HttpClientConfig.defaults()
+config.max_response_body_bytes = 1024
+var transport = AwsStreamingTransport[ScriptedConnector](
+    config, ScriptedConnector.with_stream(ScriptedStream.from_read_script(answer^))
+)
+var clock = FixedClock(1789819200)
+var resp = send_sigv4_signed_streaming_request(
+    transport,
+    clock,
+    String("GET"),
+    AwsCredential(String("AKIDEXAMPLE"), String("wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"), String("")),
+    String("us-east-1"),
+    String("s3"),
+    AwsEndpoint.parse(String("http://127.0.0.1:9000"), String("s3")),
+    String("/bucket/object"),
+    String(""),
+    EmptyBody.new(),
+    List[Header](),
+    AwsPayloadSigning.hashed(),  # an empty body: its hash is known
+)
+assert_equal(resp.status, 200)
+assert_false(resp.is_error())
+
+var window = BodyPieceWindow(pieces=2, piece_bytes=1000)
+var sizes = List[Int]()
+while True:
+    var got = transport.next_piece(resp, window)
+    if not got:
+        break
+    var piece = got.take()
+    sizes.append(len(piece))
+    window.give_back(piece^)  # held pieces never exceed window.pieces()
+assert_equal(len(sizes), 3)
+assert_equal(sizes[0], 1000)
+assert_equal(sizes[2], 500)
+assert_equal(resp.delivered_bytes(), 2500)
+assert_equal(window.held(), 0)
 ```

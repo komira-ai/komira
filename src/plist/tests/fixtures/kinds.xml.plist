@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Array</key>
+	<array>
+		<string>one</string>
+		<string>two</string>
+		<string>three</string>
+		<string>four</string>
+		<string>five</string>
+		<string>six</string>
+		<string>seven</string>
+		<string>eight</string>
+		<string>nine</string>
+		<string>ten</string>
+		<string>eleven</string>
+		<string>twelve</string>
+		<string>thirteen</string>
+		<string>fourteen</string>
+		<string>fifteen</string>
+		<string>sixteen</string>
+	</array>
+	<key>Data</key>
+	<data>
+	AAH+/w==
+	</data>
+	<key>DataEmpty</key>
+	<data>
+	</data>
+	<key>DataLong</key>
+	<data>
+	AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJw==
+	</data>
+	<key>Date</key>
+	<date>2026-09-01T12:30:45Z</date>
+	<key>DateBefore2001</key>
+	<date>1999-12-31T23:59:59Z</date>
+	<key>EmptyArray</key>
+	<array/>
+	<key>EmptyDict</key>
+	<dict/>
+	<key>EmptyString</key>
+	<string></string>
+	<key>False</key>
+	<false/>
+	<key>Int0</key>
+	<integer>0</integer>
+	<key>Int255</key>
+	<integer>255</integer>
+	<key>Int4294967295</key>
+	<integer>4294967295</integer>
+	<key>Int65535</key>
+	<integer>65535</integer>
+	<key>IntI64Max</key>
+	<integer>9223372036854775807</integer>
+	<key>IntI64Min</key>
+	<integer>-9223372036854775808</integer>
+	<key>IntMinus1</key>
+	<integer>-1</integer>
+	<key>IntU64Max</key>
+	<integer>18446744073709551615</integer>
+	<key>Nested</key>
+	<dict>
+		<key>Inner</key>
+		<dict>
+			<key>Deep</key>
+			<array>
+				<true/>
+				<dict>
+					<key>Leaf</key>
+					<string>leaf</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<key>RealHalf</key>
+	<real>0.5</real>
+	<key>RealLarge</key>
+	<real>1e+300</real>
+	<key>RealNegative</key>
+	<real>-2.25</real>
+	<key>StringLongAscii</key>
+	<string>a string longer than fifteen bytes</string>
+	<key>StringMarkup</key>
+	<string>a &lt; b &amp; c &gt; d "quoted" 'single'</string>
+	<key>StringUnicode</key>
+	<string>naïve café ✓ 🍎</string>
+	<key>True</key>
+	<true/>
+</dict>
+</plist>

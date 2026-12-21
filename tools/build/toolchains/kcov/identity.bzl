@@ -22,7 +22,7 @@ it without loading kcov's rules.
 # sha256 of `bin/kcov` of `:kcov_dist` (one build: it hard-codes the
 # linux-x86_64 row, and `:kcov_reproducible` requires two builds to be the
 # same bytes).
-KCOV_BIN_SHA256 = "4468362dc51f234df19825338794cbb1d642182ccb1ec12a4a8dc8db81b897b7"
+KCOV_BIN_SHA256 = "34dc2bc9bee04a520d8f9433bb816898cb78d24e01a7e9811605e4b26e5cc87d"
 
 # kcov's usage line, the start of one string literal of its
 # src/configuration.cc (the C++ compiler joins the adjacent literals), so the
