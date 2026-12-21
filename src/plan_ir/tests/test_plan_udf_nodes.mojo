@@ -285,6 +285,7 @@ def main() raises:
     suite.test[test_schema_propagation_returns_the_stated_schema]()
     suite.test[test_agg_udf_output_field_is_the_call_type]()
     suite.test[test_registered_calls_inside_a_udf_apply_are_collected]()
+    suite.test[test_registered_calls_in_both_children_of_a_list_get_are_collected]()
     suite.test[test_udf_ref_copy_is_deep]()
     suite.test[test_kind_names]()
     suite^.run()
