@@ -158,7 +158,7 @@ def statvfs(path: String) raises -> FsUsage:
     # both are locals that outlive the synchronous call, which writes six
     # values into `facts` and keeps neither pointer.
     var e = external_call["komira_libc_statvfs", Int32](
-        p.as_c_string_slice().unsafe_ptr(), facts.unsafe_ptr()
+        p.as_c_string_slice().ptr(), facts.unsafe_ptr()
     )
     if e != 0:
         raise Error("statvfs(" + _quoted(path) + "): " + _errno_text(e))
@@ -210,7 +210,7 @@ def link_create_only(existing: String, new_path: String) raises -> LinkAnswer:
     # SAFETY: `a` and `b` own their NUL-terminated buffers and outlive the
     # synchronous call; the kernel copies the paths and keeps no pointer.
     var e = external_call["komira_libc_link", Int32](
-        a.as_c_string_slice().unsafe_ptr(), b.as_c_string_slice().unsafe_ptr()
+        a.as_c_string_slice().ptr(), b.as_c_string_slice().ptr()
     )
     if e == 0:
         return LinkAnswer.LINKED
@@ -333,7 +333,7 @@ def lstat(path: String) raises -> Optional[FileStat]:
     # `_STAT_FACTS` slots; both are locals that outlive the synchronous
     # call, which writes the facts and keeps neither pointer.
     var e = external_call["komira_libc_lstat", Int32](
-        p.as_c_string_slice().unsafe_ptr(), facts.unsafe_ptr()
+        p.as_c_string_slice().ptr(), facts.unsafe_ptr()
     )
     if e == 0:
         return _stat_from_facts(Span(facts))
@@ -358,7 +358,7 @@ def readlink(path: String) raises -> String:
     # outlive the synchronous call, which writes at most `_LINK_TARGET_CAP`
     # bytes into `buf` and one value into `got`, and keeps no pointer.
     var e = external_call["komira_libc_readlink", Int32](
-        p.as_c_string_slice().unsafe_ptr(),
+        p.as_c_string_slice().ptr(),
         buf.unsafe_ptr(),
         Int64(_LINK_TARGET_CAP),
         got.unsafe_ptr(),
