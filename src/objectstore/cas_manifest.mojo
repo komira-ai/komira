@@ -3633,7 +3633,8 @@ struct CasManifestStore[Store: ConditionalWriteStore](
     # ---- internal LIST helper (bucket-is-truth recovery) ----
 
     def _list_chunks(self) raises -> _ChunkListing:
-        # LIST the manifest/ prefix; the highest lexical key is the tail.
+        # LIST the manifest/ prefix; the highest seq is the tail, found by a
+        # scan, as a listing promises no key order.
         var lk = Path.parse(self._prefix + "/manifest/")
         var res = self._store.list_with_delimiter(lk)
         var top = Int64(-1)
