@@ -219,7 +219,7 @@ const table = await result.toArrow();
 `collect()` reads the schema of the files (`komira_parquet_schema`, or `komira_parquet_source` for
 a glob, a directory or hive partitions), writes the plan as a `komira.plan.v1` envelope
 ([`src/plan_wire.ts`](src/plan_wire.ts)) and runs it with `komira_plan_stream_run`, resolving with
-the same `Result` as `sql`. It takes `{ signal, progress }`, as `sql` does
+the same `Result` as `sql`. It takes `{ signal, progress }`
 ([Cancel and progress](#cancel-and-progress)): an aborted collect rejects with a `KomiraError` of
 status -6 and code `QUERY_CANCELLED`, and the session goes on.
 
@@ -228,7 +228,7 @@ status -6 and code `QUERY_CANCELLED`, and the session goes on.
 | `scanParquet(path, { hivePartitioning?, session? })` | a frame over one Parquet file, a glob or a directory; `session` runs it, the default session when left out |
 | `filter(predicate)` | the rows a boolean expression, or a boolean column's name, holds for |
 | `select(...exprs)` | columns and expressions, each named by its column or its `alias`; a select of aggregates only gives one row |
-| `groupBy(...keys)`, `groupBy(keys, { maintainOrder: false })` | groups by column names, then `agg(...exprs)` or `len(name?)` |
+| `groupBy(by, { maintainOrder: false })` | groups by `by`, a column name, a `col(...)` or an array of them, then `agg(...exprs)` or `len(name?)` |
 | `collect({ signal?, progress? })` | runs the plan: a promise of a `Result` |
 | `col(name)`, `lit(value)` | a column; a literal (`null`, a boolean, a number, a `bigint` or a string) |
 | comparisons | `eq`/`equals`, `neq`/`notEquals`, `gt`/`greaterThan`, `gtEq`/`greaterThanEquals`, `lt`/`lessThan`, `ltEq`/`lessThanEquals` |

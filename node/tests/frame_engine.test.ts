@@ -91,8 +91,7 @@ test("an aborted collect rejects with the cancelled status, and the session take
   assert.ok(err instanceof KomiraError, String(err));
   assert.equal(err.status, -6);
   assert.equal(err.code, "QUERY_CANCELLED");
-  const progress: number[] = [];
-  const again = await scanParquet(file, { session: s }).collect({ progress: (done) => progress.push(done) });
+  const again = await scanParquet(file, { session: s }).collect();
   assert.equal((await rows(again)).length, 3);
   await s[Symbol.asyncDispose]();
 });

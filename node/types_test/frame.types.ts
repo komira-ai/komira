@@ -19,7 +19,7 @@ import {
 
 const options: ScanParquetOptions = { hivePartitioning: true, session: new Session() };
 const trips: LazyDataFrame = scanParquet("trips.parquet", options);
-export const byUrl: LazyDataFrame = scanParquet(new URL("file:///data/trips.parquet"));
+export const byUrl: LazyDataFrame = scanParquet(new URL("file:///trips.parquet"));
 const literals: LiteralValue[] = [null, true, 1, 2n, "s"];
 export const lits = literals.map((v) => lit(v));
 const grouped: LazyGroupBy = trips.filter(col("fare").gt(10).and("paid")).groupBy(["zone"], { maintainOrder: false });

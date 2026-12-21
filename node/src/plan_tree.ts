@@ -71,14 +71,23 @@ export interface Agg {
   readonly args: readonly Node[];
 }
 
+/** A reference to the column `name`. */
 export const col = (name: string): Node => ({ k: "col", name });
+/** A literal. */
 export const litNode = (value: LitValue): Node => ({ k: "lit", value });
+/** A comparison of two values. */
 export const compare = (op: CompareOp, left: Node, right: Node): Node => ({ k: "compare", op, left, right });
+/** Arithmetic of two numbers. */
 export const arith = (op: ArithOp, left: Node, right: Node): Node => ({ k: "arith", op, left, right });
+/** AND or OR of two predicates. */
 export const boolOp = (op: "and" | "or", left: Node, right: Node): Node => ({ k: "bool", op, left, right });
+/** NOT, or a test for null. */
 export const unary = (op: UnaryOp, child: Node): Node => ({ k: "unary", op, child });
+/** `child` as the type `target`. */
 export const cast = (child: Node, target: CastTarget): Node => ({ k: "cast", child, target });
+/** The value of the first case whose predicate holds, else `otherwise`. */
 export const when = (cases: readonly (readonly [Node, Node])[], otherwise: Node): Node => ({ k: "when", cases, otherwise });
+/** `child` under the name `name`. */
 export const alias = (child: Node, name: string): Node => ({ k: "alias", child, name });
 
 /** Whether two nodes, aggregates or plans are the same tree. */

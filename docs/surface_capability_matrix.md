@@ -332,7 +332,7 @@ analyse (each is counted against its floor), and one that also names a
 `python_source_package` must fail naming it as no test; in
 `tests//negative/surface_capability_matrix/node`, a matrix whose filled cell
 names a `node_binding_test` must analyse
-(`//tools/build/selftest:analysis_refusals_lint` runs all three). Each of these mutants of the lint turns a
+(`//tools/build/selftest:analysis_refusals_lint` runs all three). Each of these defects of the lint turns a
 test red: dropping the package check, the test check, the duplicate check,
 the unknown capability or surface check, the missing-pair check, the
 grounding check, the family check, the vocabulary duplicate check, the floor
