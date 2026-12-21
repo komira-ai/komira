@@ -144,8 +144,8 @@ def test_author_refuses_a_literal_root() raises:
         author_polars_agg_names(aggs)
     except e:
         raised = True
-        assert_true(String(e).find("LEFTMOST") != -1, String(e))
-        assert_true(String(e).find(".alias(") != -1, String(e))
+        assert_true("LEFTMOST" in String(e), String(e))
+        assert_true(".alias(" in String(e), String(e))
     assert_true(raised, "a literal-rooted aggregate is refused")
 
 

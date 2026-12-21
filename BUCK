@@ -90,8 +90,12 @@ zig_test(
     name = "farm_connect_cases",
     exec_compatible_with = LINUX_X86_64,
     src = ".github/actions/farm-connect/action_test.zig",
-    # The cases of the step that waits for the farm, imported by action_test.zig.
-    imports = [".github/actions/farm-connect/probe_test.zig"],
+    # The cases of the step that waits for the farm and of the run token, imported by
+    # action_test.zig.
+    imports = [
+        ".github/actions/farm-connect/probe_test.zig",
+        ".github/actions/farm-connect/run_token_test.zig",
+    ],
     data = dict(
         {"action.yml": ".github/actions/farm-connect/action.yml"},
         **{w.removeprefix(".github/"): w for w in WORKFLOWS}
@@ -164,8 +168,9 @@ zig_test(
 # The cases of the pull request's check on its two events (.github/workflows/pr_workflow_test.zig
 # says what each catches): pr.yml runs the job `check`, the one required status check, on a pull
 # request and on a merge group of the merge queue, with a concurrency group per merge group, the
-# change base of each event and a bound below the queue's check timeout that docs/ci.md sets; and no
-# other workflow has a job `check`. A build action.
+# change base of each event and a bound below the queue's check timeout that docs/ci.md sets; no
+# other workflow has a job `check`; and the job `group_watch` runs on every merge group alone and runs
+# the group watch (tools/build/ci/group_watch) with its flags. A build action.
 zig_test(
     name = "pr_workflow_cases",
     exec_compatible_with = LINUX_X86_64,
@@ -261,13 +266,14 @@ zig_test(
 )
 
 # The cases of the macOS builds of the release workflows (.github/workflows/release_macos_test.zig
-# says what each catches): the workflow release-macos.yml builds the macOS set on the farm, in a
-# concurrency group of its own, and release.yml holds no macOS job; pypi.yml's macOS jobs build only when
-# TestPyPI lacks the wheel and share no needs, artifact or record with its Linux jobs; the
-# builds hold up nothing, no workflow that runs on a pull request names a macOS platform outside
-# pr.yml's macOS part (which holds its contract: the macOS keys in a file only its build step names,
-# that step bounded and through the buck2-farm action), the check set holds no macOS build or macOS
-# wheel target, and the set's definition is one list; its last farm step builds every //src library
+# says what each catches): macOS is built, configured and analysed only after the merge. The workflow
+# release-macos.yml builds the macOS set on the farm, in a concurrency group of its own, and as its last
+# step configures and analyses the macOS release set (bounded, through the buck2-farm action, after the
+# daemon of a failed step is stopped), and release.yml holds no macOS job; pypi.yml's macOS jobs build
+# only when TestPyPI lacks the wheel and share no needs, artifact or record with its Linux jobs; the
+# builds hold up nothing; no workflow that runs on a pull request or a merge group names a macOS platform,
+# with no line excepted; the check set holds no macOS build or macOS wheel target, and the set's
+# definition is one list; the step before the analysis builds every //src library
 # (//release:darwin_src_libs) for darwin-arm64 and is reported by name when it fails;
 # release-macos-result's script, run for each result of the build job, passes only a build that
 # succeeded. A build action.

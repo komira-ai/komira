@@ -16,7 +16,8 @@
 //!     <...>/mojo build -I . -o <out> <file>
 //!         The Mojo program docblocks runs (shim.zig): the program started by a name whose arguments file, `<name>.args`, is
 //!         beside it. It finds the README gate's build of <file> among the gate's programs the arguments file names; `build`
-//!         copies it to <out>, `run` runs it in place of this program. A <file> that is none of the gate's programs exits 1,
+//!         copies it to <out>, `run` runs it in place of this program, in the directory of the README's data when the
+//!         arguments file names one (`@share`). A <file> that is none of the gate's programs exits 1,
 //!         saying so on stderr, so docblocks reports the block failed.
 //!
 //! A flag is `--name value` or `--name=value`. Exit status: 0; 1 when the tools disagree; 2 on bad usage, a file it cannot
@@ -43,9 +44,9 @@ pub const Host = struct {
     self: []const u8,
     /// Runs `argv` to its end in the working directory, its output captured.
     spawn: *const fn (ctx: ?*anyopaque, alloc: Allocator, argv: []const []const u8) anyerror!Ran,
-    /// Replaces this process by `argv`, the environment the process has with each NAME=VALUE of `env` set; returns only
-    /// when it could not.
-    exec: *const fn (ctx: ?*anyopaque, alloc: Allocator, argv: []const []const u8, env: []const []const u8) anyerror,
+    /// Replaces this process by `argv`, the environment the process has with each NAME=VALUE of `env` set, in the directory
+    /// `cwd` when it is not null; returns only when it could not.
+    exec: *const fn (ctx: ?*anyopaque, alloc: Allocator, argv: []const []const u8, env: []const []const u8, cwd: ?[]const u8) anyerror,
 };
 
 const USAGE =
@@ -227,6 +228,6 @@ fn mojo(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8, host: Host)
         dir.copyFile(built, dir, out, .{}) catch |e| return fault(alloc, "cannot copy {s} to {s}: {s}", .{ built, out, @errorName(e) });
         return .{ .code = 0 };
     }
-    const e = host.exec(host.ctx, alloc, &.{built}, p.env);
+    const e = host.exec(host.ctx, alloc, &.{built}, p.env, p.cwd);
     return .{ .code = 126, .stderr = try fmt(alloc, "docs_readmes: cannot run {s}: {s}\n", .{ built, @errorName(e) }) };
 }

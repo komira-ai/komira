@@ -6,11 +6,19 @@
 #
 # Public surface:
 #   DATABASE_BUSY, DATABASE_FILE_NOT_A_DATABASE, DATABASE_LOCATION_REFUSED,
+#   DATABASE_PARTITION_UNSUPPORTED,
 #   DATABASE_QUERY_NOT_ONE_RESULT, DATABASE_SCHEMA_CHANGED,
 #   DATABASE_SERVER_ERROR, DATABASE_TABLE_NOT_FOUND,
 #   DATABASE_VALUE_TYPE_MISMATCH, DATABASE_VALUE_UNREPRESENTABLE
 #     — the codes a database source raises (db_codes.mojo)
-#   DB_PARAM_ARG_PREFIX, DB_PARAM_PATH, DB_PARAM_QUERY, DB_PARAM_TABLE
+#   DB_PARAM_ARG_PREFIX,
+#   DB_PARAM_PARTITION_COLUMN,
+#   DB_PARAM_PARTITION_HI,
+#   DB_PARAM_PARTITION_LO,
+#   DB_PARAM_PARTITION_NUM,
+#   DB_PARAM_PATH,
+#   DB_PARAM_QUERY,
+#   DB_PARAM_TABLE
 #     — the param keys of a binding (db_params.mojo)
 #   db_arg_index, db_arg_key, db_args_from_params
 #     — the `arg.<i>` keys: build one, read one, read every value in order
@@ -34,6 +42,7 @@ from db_source.db_codes import (
     DATABASE_BUSY,
     DATABASE_FILE_NOT_A_DATABASE,
     DATABASE_LOCATION_REFUSED,
+    DATABASE_PARTITION_UNSUPPORTED,
     DATABASE_QUERY_NOT_ONE_RESULT,
     DATABASE_SCHEMA_CHANGED,
     DATABASE_SERVER_ERROR,
@@ -44,6 +53,10 @@ from db_source.db_codes import (
 from db_source.db_fingerprint import db_binding_fingerprint
 from db_source.db_params import (
     DB_PARAM_ARG_PREFIX,
+    DB_PARAM_PARTITION_COLUMN,
+    DB_PARAM_PARTITION_HI,
+    DB_PARAM_PARTITION_LO,
+    DB_PARAM_PARTITION_NUM,
     DB_PARAM_PATH,
     DB_PARAM_QUERY,
     DB_PARAM_TABLE,

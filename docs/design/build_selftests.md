@@ -817,7 +817,8 @@ once the macOS build hosts are connected to CI.
 What is known now (`functional/darwin/check.sh` section 7, `.buckconfig.local.example`):
 - The darwin-arm64 execution platform is registered only when `[komira_re] darwin_arm64_properties`
   and `[komira_re] darwin_macos_hosts` are both set; a property set without hosts is refused at load. `darwin_platform` covers the unset case and a
-  placeholder set in `pr / check`, with no macOS worker.
+  placeholder set with no macOS worker (release/darwin_analysis.buckconfig, which release-macos.yml's
+  analysis step names).
 - What the scenario asserts, in the checkout under its isolation dir, with `--target-platforms`
   darwin-arm64:
   - every host identity the workers report (`tests//functional/darwin:host_census`) is listed in

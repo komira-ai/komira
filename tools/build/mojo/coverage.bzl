@@ -473,7 +473,8 @@ def coverage_readme(ctx, tc, build, readme, closure, link_tail, src_dir, import_
     ran nothing), built at -O0 with line tables against `closure` (the
     ungated package, as the README's gated runs are) through `build`
     (compile.bzl's _build_executable, its link `link_tail` as the gated runs'),
-    and run under kcov with the library's `env_args`. Adds them to `bins`
+    and run under kcov with the library's `env_args` and the README's data
+    (`readme.data`, staged as the gated runs stage it). Adds them to `bins`
     and `runs` as `readme`. Its report names the programs
     `buck-out/readme/<package>/readme_<import>[_<line>].mojo`: no repository
     file, which covcheck counts outside the repository, so only the
@@ -486,7 +487,7 @@ def coverage_readme(ctx, tc, build, readme, closure, link_tail, src_dir, import_
     where = "{}: coverage run of README.md".format(ctx.label.raw_target())
     label = "{}:README.md [coverage]".format(ctx.label.raw_target())
     name = gen.short_path + "/" + runner
-    runs["readme"] = _cov_run(ctx.actions, tc, facts, label, where, main, name, "readme", bins["readme"], "buck-out/readme/" + _dir_prefix(facts.pkg_dir) + runner, {}, env_args, stage = {gen.short_path: gen})
+    runs["readme"] = _cov_run(ctx.actions, tc, facts, label, where, main, name, "readme", bins["readme"], "buck-out/readme/" + _dir_prefix(facts.pkg_dir) + runner, readme.data, env_args, stage = {gen.short_path: gen})
 
 def coverage_test_kwargs(rule):
     """mojo_test's macro around `rule`: sets `coverage_debug` when coverage

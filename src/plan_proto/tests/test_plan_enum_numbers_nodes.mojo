@@ -347,97 +347,97 @@ def _host(got: String, again: List[UInt8], sent: List[UInt8], v: String, q: Stri
     _same(again, sent, q)
 
 
-def _check(enum: String, v: String, n: Int) raises:
+def _check(enum_name: String, v: String, n: Int) raises:
     """Row `<enum>.<v> <n>`: the generated enum maps the name and the number
     to each other, and (where a field of the enum type exists) the literal
     varint `n` under that field decodes as `v` and re-encodes the same."""
-    var q = enum + "." + v
-    if enum == "PlanTag":
+    var q = enum_name + "." + v
+    if enum_name == "PlanTag":
         _names_agree[PlanTag](v, n, q)
-    elif enum == "ExprTag":
+    elif enum_name == "ExprTag":
         _names_agree[ExprTag](v, n, q)
-    elif enum == "AggFn":
+    elif enum_name == "AggFn":
         _names_agree[AggFn](v, n, q)
         var b = _rec(1, n)  # WireAggFn.op
         var m = decode_proto[WireAggFn](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
-    elif enum == "WindowFn":
+    elif enum_name == "WindowFn":
         _names_agree[WindowFn](v, n, q)
         var b = _rec(1, n)  # WireWindowFn.func
         var m = decode_proto[WireWindowFn](b.copy())
         _host(m.func.json_name(), encode_proto(m), b, v, q)
-    elif enum == "FrameUnits":
+    elif enum_name == "FrameUnits":
         _names_agree[FrameUnits](v, n, q)
         var b = _rec(1, n)  # WireFrame.units
         var m = decode_proto[WireFrame](b.copy())
         _host(m.units.json_name(), encode_proto(m), b, v, q)
-    elif enum == "FrameBound":
+    elif enum_name == "FrameBound":
         _names_agree[FrameBound](v, n, q)
         var b = _rec(2, n)  # WireFrame.start_tag
         var m = decode_proto[WireFrame](b.copy())
         _host(m.start_tag.json_name(), encode_proto(m), b, v, q)
-    elif enum == "JoinType":
+    elif enum_name == "JoinType":
         _names_agree[JoinType](v, n, q)
         var b = _rec(5, n)  # WireJoinNode.join_type
         var m = decode_proto[WireJoinNode](b.copy())
         _host(m.join_type.json_name(), encode_proto(m), b, v, q)
-    elif enum == "JoinAlgo":
+    elif enum_name == "JoinAlgo":
         _names_agree[JoinAlgo](v, n, q)
         var b = _rec(6, n)  # WireJoinNode.algo_hint
         var m = decode_proto[WireJoinNode](b.copy())
         _host(m.algo_hint.json_name(), encode_proto(m), b, v, q)
-    elif enum == "JoinBuildSide":
+    elif enum_name == "JoinBuildSide":
         _names_agree[JoinBuildSide](v, n, q)
         var b = _rec(9, n)  # WireJoinNode.build_side
         var m = decode_proto[WireJoinNode](b.copy())
         _host(m.build_side.json_name(), encode_proto(m), b, v, q)
-    elif enum == "AsofDirection":
+    elif enum_name == "AsofDirection":
         _names_agree[AsofDirection](v, n, q)
         var b = _rec(5, n)  # WireAsofJoinNode.strategy
         var m = decode_proto[WireAsofJoinNode](b.copy())
         _host(m.strategy.json_name(), encode_proto(m), b, v, q)
-    elif enum == "AsofToleranceKind":
+    elif enum_name == "AsofToleranceKind":
         _names_agree[AsofToleranceKind](v, n, q)
         var b = _rec(1, n)  # WireAsofTolerance.kind
         var m = decode_proto[WireAsofTolerance](b.copy())
         _host(m.kind.json_name(), encode_proto(m), b, v, q)
-    elif enum == "CorrelatedKind":
+    elif enum_name == "CorrelatedKind":
         _names_agree[CorrelatedKind](v, n, q)
         var b = _rec(3, n)  # WireCorrelatedSubquery.kind
         var m = decode_proto[WireCorrelatedSubquery](b.copy())
         _host(m.kind.json_name(), encode_proto(m), b, v, q)
-    elif enum == "SourceType":
+    elif enum_name == "SourceType":
         _names_agree[SourceType](v, n, q)
         var b = _rec(13, n)  # WireScanBinding.legacy_source_type
         var m = decode_proto[WireScanBinding](b.copy())
         _host(m.legacy_source_type.json_name(), encode_proto(m), b, v, q)
-    elif enum == "SourceOrientation":
+    elif enum_name == "SourceOrientation":
         _names_agree[SourceOrientation](v, n, q)
         var b = _rec(12, n)  # WireScanBinding.orientation
         var m = decode_proto[WireScanBinding](b.copy())
         _host(m.orientation.json_name(), encode_proto(m), b, v, q)
-    elif enum == "SourceVariantTag":
+    elif enum_name == "SourceVariantTag":
         _names_agree[SourceVariantTag](v, n, q)
         var b = _rec(14, n)  # WireScanBinding.variant_tag
         var m = decode_proto[WireScanBinding](b.copy())
         _host(m.variant_tag.json_name(), encode_proto(m), b, v, q)
-    elif enum == "BinaryOp":
+    elif enum_name == "BinaryOp":
         _names_agree[BinaryOp](v, n, q)
         var b = _rec(1, n)  # WireBinaryOp.op
         var m = decode_proto[WireBinaryOp](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
-    elif enum == "UnaryOp":
+    elif enum_name == "UnaryOp":
         _names_agree[UnaryOp](v, n, q)
         var b = _rec(1, n)  # WireUnaryOp.op
         var m = decode_proto[WireUnaryOp](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
-    elif enum == "AddressingStyleWire":
+    elif enum_name == "AddressingStyleWire":
         _names_agree[AddressingStyleWire](v, n, q)
         var b = _rec(4, n)  # WireSourceAccess.addressing
         var m = decode_proto[WireSourceAccess](b.copy())
         _host(m.addressing.json_name(), encode_proto(m), b, v, q)
     else:
-        raise Error("no check for enum " + enum + ": add it to `_check`")
+        raise Error("no check for enum " + enum_name + ": add it to `_check`")
 
 
 def main() raises:
@@ -447,12 +447,12 @@ def main() raises:
     for i in range(len(L.names)):
         var row = L.names[i]
         var dot = row.find(".")
-        var enum = String(row[byte=0:dot])
+        var enum_name = String(row[byte=0:dot])
         var value = String(row[byte = dot + 1 : row.byte_length()])
-        if enum != last:
+        if enum_name != last:
             enums += 1
-            last = enum
-        _check(enum, value, L.number(row))
+            last = enum_name
+        _check(enum_name, value, L.number(row))
     L.check_all_hit()
     print("ALL", len(L.names), "VALUES OF", enums, "komira.plan.v1 ENUMS PINNED")
 

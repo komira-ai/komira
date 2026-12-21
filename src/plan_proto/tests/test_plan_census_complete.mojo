@@ -573,90 +573,90 @@ def _fields_of(message: String) raises -> _Shape:
     raise Error("the census has no message " + message)
 
 
-def _values_of(enum: String) raises -> String:
-    """protoc's value names of `enum`, as the generated enum declares them,
+def _values_of(enum_name: String) raises -> String:
+    """protoc's value names of `enum_name`, as the generated enum declares them,
     or raise for an enum this census does not know."""
-    if enum == "PlanTag":
+    if enum_name == "PlanTag":
         return PlanTag.known_json_names()
-    elif enum == "ExprTag":
+    elif enum_name == "ExprTag":
         return ExprTag.known_json_names()
-    elif enum == "AggFn":
+    elif enum_name == "AggFn":
         return AggFn.known_json_names()
-    elif enum == "WindowFn":
+    elif enum_name == "WindowFn":
         return WindowFn.known_json_names()
-    elif enum == "FrameUnits":
+    elif enum_name == "FrameUnits":
         return FrameUnits.known_json_names()
-    elif enum == "FrameBound":
+    elif enum_name == "FrameBound":
         return FrameBound.known_json_names()
-    elif enum == "JoinType":
+    elif enum_name == "JoinType":
         return JoinType.known_json_names()
-    elif enum == "JoinAlgo":
+    elif enum_name == "JoinAlgo":
         return JoinAlgo.known_json_names()
-    elif enum == "JoinBuildSide":
+    elif enum_name == "JoinBuildSide":
         return JoinBuildSide.known_json_names()
-    elif enum == "AsofDirection":
+    elif enum_name == "AsofDirection":
         return AsofDirection.known_json_names()
-    elif enum == "AsofToleranceKind":
+    elif enum_name == "AsofToleranceKind":
         return AsofToleranceKind.known_json_names()
-    elif enum == "CorrelatedKind":
+    elif enum_name == "CorrelatedKind":
         return CorrelatedKind.known_json_names()
-    elif enum == "SourceType":
+    elif enum_name == "SourceType":
         return SourceType.known_json_names()
-    elif enum == "SourceOrientation":
+    elif enum_name == "SourceOrientation":
         return SourceOrientation.known_json_names()
-    elif enum == "SourceVariantTag":
+    elif enum_name == "SourceVariantTag":
         return SourceVariantTag.known_json_names()
-    elif enum == "BinaryOp":
+    elif enum_name == "BinaryOp":
         return BinaryOp.known_json_names()
-    elif enum == "UnaryOp":
+    elif enum_name == "UnaryOp":
         return UnaryOp.known_json_names()
-    elif enum == "StringOp":
+    elif enum_name == "StringOp":
         return StringOp.known_json_names()
-    elif enum == "StringFn":
+    elif enum_name == "StringFn":
         return StringFn.known_json_names()
-    elif enum == "StringFnN":
+    elif enum_name == "StringFnN":
         return StringFnN.known_json_names()
-    elif enum == "ColSide":
+    elif enum_name == "ColSide":
         return ColSide.known_json_names()
-    elif enum == "MathFn1":
+    elif enum_name == "MathFn1":
         return MathFn1.known_json_names()
-    elif enum == "MathFn2":
+    elif enum_name == "MathFn2":
         return MathFn2.known_json_names()
-    elif enum == "ExtractField":
+    elif enum_name == "ExtractField":
         return ExtractField.known_json_names()
-    elif enum == "RegexpOp":
+    elif enum_name == "RegexpOp":
         return RegexpOp.known_json_names()
-    elif enum == "RoundDigitsOp":
+    elif enum_name == "RoundDigitsOp":
         return RoundDigitsOp.known_json_names()
-    elif enum == "ArrowType":
+    elif enum_name == "ArrowType":
         return ArrowType.known_json_names()
-    elif enum == "WriteFormat":
+    elif enum_name == "WriteFormat":
         return WriteFormat.known_json_names()
-    elif enum == "WriteCompression":
+    elif enum_name == "WriteCompression":
         return WriteCompression.known_json_names()
-    elif enum == "ScalarKind":
+    elif enum_name == "ScalarKind":
         return ScalarKind.known_json_names()
-    elif enum == "ScalarTimeUnit":
+    elif enum_name == "ScalarTimeUnit":
         return ScalarTimeUnit.known_json_names()
-    elif enum == "ParamTag":
+    elif enum_name == "ParamTag":
         return ParamTag.known_json_names()
-    elif enum == "PushdownGateMode":
+    elif enum_name == "PushdownGateMode":
         return PushdownGateMode.known_json_names()
-    elif enum == "SnapshotPolicy":
+    elif enum_name == "SnapshotPolicy":
         return SnapshotPolicy.known_json_names()
-    elif enum == "DTypeCode":
+    elif enum_name == "DTypeCode":
         return DTypeCode.known_json_names()
-    elif enum == "UdfKind":
+    elif enum_name == "UdfKind":
         return UdfKind.known_json_names()
-    elif enum == "CodeForm":
+    elif enum_name == "CodeForm":
         return CodeForm.known_json_names()
-    elif enum == "UdfStability":
+    elif enum_name == "UdfStability":
         return UdfStability.known_json_names()
-    elif enum == "UdfNullMode":
+    elif enum_name == "UdfNullMode":
         return UdfNullMode.known_json_names()
-    elif enum == "AddressingStyleWire":
+    elif enum_name == "AddressingStyleWire":
         return AddressingStyleWire.known_json_names()
-    raise Error("the census has no enum " + enum)
+    raise Error("the census has no enum " + enum_name)
 
 
 # ---- the declared types, from the .proto text ----------------------------------------
@@ -832,9 +832,9 @@ def _compare_one_hot(message: String, bools: List[String], one_hot: List[String]
     return problems^
 
 
-def _compare_enum(enum: String, known: String, rows: List[String]) -> List[String]:
+def _compare_enum(enum_name: String, known: String, rows: List[String]) -> List[String]:
     var problems = List[String]()
-    var members = _members(rows, enum)
+    var members = _members(rows, enum_name)
     var names = _split(known, ",")
     for n in names:
         var hits = 0
@@ -843,7 +843,7 @@ def _compare_enum(enum: String, known: String, rows: List[String]) -> List[Strin
                 hits += 1
         if hits != 1:
             problems.append(
-                "protoc declares value " + enum + "." + n + "; the census ledgers list it "
+                "protoc declares value " + enum_name + "." + n + "; the census ledgers list it "
                 + String(hits) + " times (want 1)"
             )
     for i in range(len(members)):
@@ -852,7 +852,7 @@ def _compare_enum(enum: String, known: String, rows: List[String]) -> List[Strin
             if members[i] == n:
                 found = True
         if not found:
-            problems.append("the census ledgers list " + enum + "." + members[i] + ", which protoc does not declare")
+            problems.append("the census ledgers list " + enum_name + "." + members[i] + ", which protoc does not declare")
     return problems^
 
 
