@@ -17,10 +17,11 @@
 # A Lambda Runtime API client dials `AWS_LAMBDA_RUNTIME_API` (set by the Lambda
 # platform) over loopback HTTP. A pump hardcoded to one can only be exercised
 # inside a Lambda sandbox — i.e. after deploy, in the cloud, by hand. So the
-# pump is parametric over `LambdaInvocationTransport`, the binary adapts its
-# Runtime API client to it (four forwarding methods), and the falsifiers hand it
-# a SCRIPTED transport that replays a real API-Gateway-shaped event with no
-# socket, no cloud and no AWS. This package reads no environment variable.
+# pump is parametric over `LambdaInvocationTransport`: this package's
+# `LambdaRuntimeApiClient` (`runtime_api_client.mojo`) conforms to it, and the
+# falsifiers hand it a SCRIPTED transport that replays a real
+# API-Gateway-shaped event with no socket, no cloud and no AWS. This package
+# reads no environment variable.
 #
 # =============================================================================
 # TWO FAILURE CLASSES, TWO CHANNELS, AND CONFLATING THEM IS THE BUG
@@ -161,10 +162,9 @@ from .eventbridge_tick import (
 struct LambdaInvokeEvent(Movable, Deinitable):
     """One invocation: the id a result must be addressed to, and the raw event.
 
-    ⚠ A binary's Runtime API client will usually have its own invocation type;
-    this one is declared here deliberately so the pump depends on no client
-    (see the header). The adapter that converts one to the other lives at the
-    binary, where the dependency edge is allowed to point that way."""
+    ⚠ Declared here, beside the loops, so the pump depends on no client (see
+    the header): `LambdaRuntimeApiClient` returns this type, and so does any
+    scripted transport a test writes."""
 
     var request_id: String
     var event: String
@@ -177,8 +177,8 @@ struct LambdaInvokeEvent(Movable, Deinitable):
 trait LambdaInvocationTransport(Movable, Deinitable):
     """The Lambda Runtime API, as the pump needs it — four verbs, no transport.
 
-    A Runtime API client conforms via a forwarding adapter at the binary; a test conforms
-    with a scripted list and assertion counters. Both drive the SAME pump, which
+    `LambdaRuntimeApiClient` conforms over the real Runtime API; a test
+    conforms with a scripted list and assertion counters. Both drive the SAME pump, which
     is the only way the loop's behaviour can be asserted outside the cloud."""
 
     def next_invocation(mut self) raises -> LambdaInvokeEvent:

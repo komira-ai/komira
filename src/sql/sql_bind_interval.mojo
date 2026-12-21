@@ -17,7 +17,8 @@ from arrow.schema import Schema
 from plan_expr.expr import Expr
 from plan_expr.scalar_value import ScalarValue
 from sql.sql_ast import (
-    SXIVL_DAY, SXIVL_MONTH, SXIVL_WEEK, SXIVL_YEAR, SXOP_ADD, SXOP_SUB,
+    SXIVL_DAY, SXIVL_HOUR, SXIVL_MINUTE, SXIVL_MONTH, SXIVL_SECOND,
+    SXIVL_WEEK, SXIVL_YEAR, SXOP_ADD, SXOP_SUB,
     SX_BINARY, SX_INTERVAL, SqlExpr,
 )
 from sql.sql_bind_ops import _operand_type
@@ -226,6 +227,18 @@ def interval_date_fold(
 def bind_date_shift(
     node: SqlExpr, negate: Bool, var date_side: Expr, typing: Schema
 ) raises -> Expr:
+    """`date_side` shifted by the `SX_INTERVAL` `node` (negated when
+    `negate`): a DATE literal folds to a DATE literal, any other operand goes
+    to `date_shift_by_interval`. A HOUR, MINUTE or SECOND interval is refused
+    by name on both paths: a DATE shift moves by whole months and days only,
+    and those units exist for the TIMESTAMP step of `generate_series` /
+    `range`."""
+    if node.op == SXIVL_HOUR or node.op == SXIVL_MINUTE or node.op == SXIVL_SECOND:
+        raise Error(
+            "SQL not supported: DATE +/- INTERVAL of a HOUR, MINUTE or SECOND"
+            " unit (a DATE is shifted by whole months and days here, so only"
+            " YEAR, MONTH, WEEK and DAY units are accepted)"
+        )
     if not date_side.is_literal() or not date_side.literal_value().is_date32():
         return date_shift_by_interval(
             date_side^, interval_const(node, negate), typing

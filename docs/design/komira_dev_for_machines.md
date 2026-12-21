@@ -84,14 +84,12 @@ the HTML pages: the catalogue and each task's `page.md`, `example.py` and `expec
   it. Links between pages, and the sitemap, use that URL. Each HTML page names itself with
   `<link rel="canonical">` and its copy with `<link rel="alternate" type="text/markdown"
   href="index.md">` (the site's generator writes the head).
-- **The copy is the page.** It is `page.md` with the include markers dropped (the fence after
-  each is the file, which the pages check holds equal byte for byte), each `<!-- not-tested: ...
-  -->` marker, and each fence whose info string says `ignore (...)`, given the visible line "Not
-  run by komira's tests: ...", and each link to another task page made its canonical URL. A page
-  that links its files ([docs/tasks/README.md](../tasks/README.md#a-page-that-links-its-files))
-  has each such link made the file's URL, `/tasks/<slug>/<file>`, and the file itself in a fence
-  after the block that links it, so its copy holds the program and its output as an included page's
-  does. The tool refuses anything else it would have to guess about: another HTML comment, a
+- **The copy is the page.** It is `page.md` with each fence whose info string says `ignore (...)`
+  given the visible line "Not run by komira's tests: ...", and each link to another task page made
+  its canonical URL. A page links its files
+  ([docs/tasks/README.md](../tasks/README.md#a-page-that-links-its-files)), so each such link is
+  made the file's URL, `/tasks/<slug>/<file>`, and the file itself is put in a fence after the block
+  that links it, so the copy holds the program and its output. The tool refuses anything else it would have to guess about: another HTML comment, a
   reference definition, a relative link that is neither a task page at its rank nor a file of the
   page's own directory.
 - **The copies sit at `index.md`**, which the llms.txt format allows for a URL that ends in `/`, and

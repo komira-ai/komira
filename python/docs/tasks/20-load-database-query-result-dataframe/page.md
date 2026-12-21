@@ -1,6 +1,6 @@
 # How do I load a database query result into a DataFrame?
 
-Call `komira.read_sql_query(sql, con, params=...)` with a SQLite connection string: the database runs its own SQL and komira returns the rows as a frame.
+Call `komira.read_sql_query(sql, con, params=...)`, or polars' `komira.pl.read_database_uri(query, uri)`, with a SQLite connection string: the database runs its own SQL and komira returns the rows as a frame.
 
 The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
@@ -10,6 +10,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 - `read_sql_query` sends the query to SQLite as it is, so the SQL is SQLite's. Write values as `?` placeholders and pass them in `params`, a list or tuple of `int`, `float`, `str`, `bool`, `bytes`, `datetime.date` or `datetime.datetime`; SQLite binds them. A `dict`, a `None` inside the list and a timezone-aware `datetime` are refused.
 - The result is a lazy frame with the pandas-shaped verbs (`df[...]`, `sort_values`, `groupby`) and is run by `materialize()`, which gives the `Result` of [rank 33](../33-turn-query-result-pandas-polars-arrow/page.md): `to_arrow()` for Arrow, `to_pandas()` for pandas.
 - A column's type comes from the type the table declares: `INTEGER` reads as int64, `TEXT` as a string, `REAL` as float64, `DATE` as a date, `BLOB` as bytes. A column the query computes (`count(*)`, an expression, a `CAST`) has no declared type and reads as bytes, so select the table's own columns and compute in the frame.
+- `komira.pl.read_database(query, connection)` and `komira.pl.read_database_uri(query, uri)` take polars' arguments and return a `LazyFrame`, run by `collect()`. `partition_on` (an integer column of the result) with `partition_num`, and `partition_range` to place the cuts, reads the query in ranges, one after another in one read transaction of the file; the first range also reads NULLs and the first and last are open-ended, so the rows are exactly those of one read, range by range (sort the frame for an order). The query must be one `SELECT` with no `;` at its end for that. `schema_overrides` casts columns after the read. `iter_batches`, `batch_size`, `execute_options`, `protocol`, `engine`, `pre_execution_query`, an `infer_schema_length` other than 100 and a list of queries are refused with `UnsupportedOperation`.
 - The arguments `index_col`, `chunksize`, `parse_dates`, `dtype` and `dtype_backend` are refused with `UnsupportedOperation` naming the spelling that works (`materialize().to_reader()` for `chunksize`, `astype` for `dtype`). `coerce_float` is accepted and has no effect on SQLite.
 - Only SQLite is read today. A `postgresql://` or `mysql://` string is refused with `DATABASE_LOCATION_REFUSED`, saying it is not read yet; komira-ai/komira#2334 tracks the Postgres and MySQL readers. Until then the server's own driver loads the rows; the program below is shown, not run, because the check has no Postgres server and no driver.
 

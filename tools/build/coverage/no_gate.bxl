@@ -14,25 +14,23 @@
 # gate of its own, and that its gate, the target `<name>_cov_gate`, is a
 # dependency of its conda package `<name>_conda`.
 #
-# First, the ledger must be within `_CEILING`, frozen here: the ledger only
-# shrinks. A library joining covcheck's closure fails the equality above, and
-# the row it needs fails this until `_CEILING` is edited too, which a review
-# sees as letting one more library have its gate outside itself.
-# When a row goes, delete it here as well.
+# First, the ledger must be within COVERAGE_NO_GATE_CEILING (policy.bzl),
+# frozen: the ledger only shrinks. A library joining covcheck's closure fails
+# the equality above, and the row it needs fails this until the frozen list is
+# edited too, which a review sees as letting one more library have its gate
+# outside itself. When a row goes, delete it there as well.
+#
+# tools/build/coverage/no_gate_check.zig gives the same verdict from a
+# buildrules query of the graph (tools/build/side_by_side/README.md).
 
-load("@komira//tools/build/coverage:policy.bzl", "COVERAGE_NO_GATE")
+load("@komira//tools/build/coverage:policy.bzl", "COVERAGE_NO_GATE", "COVERAGE_NO_GATE_CEILING")
 
 _GATE_DIR = "komira//tools/build/coverage:cov_gate"
 
-_CEILING = [
-    "komira//src/json:json",
-    "komira//tools/build/coverage:covcheck",
-]
-
 def _check_impl(ctx):
-    grown = [k for k in sorted(COVERAGE_NO_GATE.keys()) if k not in _CEILING]
+    grown = [k for k in sorted(COVERAGE_NO_GATE.keys()) if k not in COVERAGE_NO_GATE_CEILING]
     if grown:
-        fail("no_gate: the ledger COVERAGE_NO_GATE (tools/build/coverage/policy.bzl) only shrinks; these rows are not in its frozen list _CEILING (tools/build/coverage/no_gate.bxl): {}. Rather than add one, keep the library out of covcheck's closure".format(", ".join(grown)))
+        fail("no_gate: the ledger COVERAGE_NO_GATE (tools/build/coverage/policy.bzl) only shrinks; these rows are not in its frozen list COVERAGE_NO_GATE_CEILING (tools/build/coverage/policy.bzl): {}. Rather than add one, keep the library out of covcheck's closure".format(", ".join(grown)))
     closure = ctx.cquery().eval("kind('^mojo_library_rule$', deps({}))".format(_GATE_DIR))
     got = sorted([str(t.label.raw_target()) for t in closure])
     want = sorted(COVERAGE_NO_GATE.keys())

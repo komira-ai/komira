@@ -262,7 +262,7 @@ def _library_impl(ctx):
             fail("{}: a test_srcs file is named `readme.mojo`; `[tests][readme]` is the README's examples".format(ctx.label))
         # [generated] and [file]: the programs and README.md the gate ran;
         # [objects]: an owner's README programs as objects, for its shared library's README check (shared.bzl);
-        # a source-first README's [fill] and one per example file, an inline one's [migrated] (readme.bzl).
+        # [docblocks]: the program docblocks runs the README's blocks with (readme.bzl, tools/build/docs_readmes).
         test_subtargets["readme"] = [DefaultInfo(default_output = readme.marker, other_outputs = [readme.generated], sub_targets = readme.sub_targets)]
         markers.append(readme.marker)
         if cov_link:
@@ -462,9 +462,6 @@ mojo_library_rule = rule(
         # {dest: source}. The macro refuses it without a README, and in a
         # package the release publishes (readme.bzl, readme_kwargs).
         "readme_data": attrs.one_of(attrs.list(attrs.source()), attrs.dict(attrs.string(), attrs.source()), default = []),
-        # A source-first README's example files, `glob(["examples/*.mojo"])`:
-        # each a welded test of its own, the README held to them (readme.bzl).
-        "readme_examples": attrs.option(attrs.list(attrs.source()), default = None),
     } | COVERAGE_ATTRS | DLOPEN_ATTRS | ENTRY_ATTRS | GRAPH_ATTRS | MUTATION_ATTRS | NATIVE_ATTRS | NATIVE_REACH_ATTRS | LIBRARY_DEFINE_ATTRS | HANG_LIMIT_ATTRS | RERUN_ATTRS | _TOOLCHAIN_ATTR,
 )
 
@@ -683,7 +680,7 @@ def _mojo_library(**kwargs):
     native_reach_kwargs(kwargs)
     mojo_library_rule(**kwargs)
     # docblocks over the README, held to its gate (tools/build/docs_readmes).
-    docs_readmes_for(kwargs["name"], kwargs.get("readme"), kwargs.get("readme_examples"))
+    docs_readmes_for(kwargs["name"], kwargs.get("readme"))
     if kwargs.get("conda", True):
         name = kwargs["name"]
         conda_package(
