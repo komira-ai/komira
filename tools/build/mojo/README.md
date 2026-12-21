@@ -202,8 +202,7 @@ the gate's run of an example.
   staged at its path from the cell root, or a dict `{dest: source}`.
   `readme_data = ["tests/fixtures/tls/leaf_cert.pem"]` in `src/http_core`
   lets every example open `src/http_core/tests/fixtures/tls/leaf_cert.pem`,
-  the path the tests open it by. Every example of the README, inline or
-  source-first, runs with the same files, and so do the coverage build's run
+  the path the tests open it by. Every example of the README runs with the same files, and so do the coverage build's run
   of the README and `:docs_readmes`' runs of its blocks; a file the list
   leaves out is not in any of those trees. `readme_data` is refused without a
   README and in a package with a `mopm.toml`, whose README the release also
@@ -215,88 +214,11 @@ the gate's run of an example.
   fails unless one of them references the library's C, so the installed
   README run calls the shared library it ships.
 
-#### Source-first READMEs
-
-A library whose README shows each example from a file lists the files
-([docs/design/documentation_tests.md](../../../docs/design/documentation_tests.md)). This is the
-one framework of every document in komira that shows code: the common-task pages
-([docs/tasks/README.md](../../../docs/tasks/README.md)) are held by the same rules, from the same
-code, through the same `check` and `fill` (the `readme` and `task` rows of the rule table in
-`tools/build/readme_examples/include.zig`; the Starlark side of both is
-`tools/build/readme_examples/pages.bzl`).
-
-```python
-mojo_library(
-    name = "anomaly",
-    srcs = glob(["anomaly/**/*.mojo"]),
-    readme_examples = glob(["examples/*.mojo"]),
-)
-```
-
-The README shows each file through an include marker on the line before
-its fence, and the fence body is the file less its final line feed:
-
-````markdown
-<!-- include examples/validate_series.mojo -->
-```mojo
-from anomaly import Series
-
-
-def main() raises:
-    var s = Series("latency/p50")
-```
-````
-
-`mojo_adopted_library` takes `readme_examples` the same way. Then:
-
-- **One welded test per file**, `[tests][readme][<name>]`: the file compiled
-  against the library (the ungated package) and run through the gate,
-  labelled `<target>:examples/<name>.mojo`, on every platform the library
-  builds for. The file is staged at its path from the cell root, so a
-  failure names `<package>/examples/<name>.mojo:<line>`, a file the author
-  can open. `<name>` is lower-case letters, digits and underscores, and not
-  `check`, `file`, `fill`, `generated`, `migrated` or `objects`. The list is the glob,
-  so analysis has it: no dynamic action.
-- **An expected output**, `examples/<name>.expected_output.txt` beside
-  `examples/<name>.mojo`: the example's test then also holds its stdout to
-  that file byte for byte (`gate mojo --stdout`, then the tool's
-  `compare-output`), and a difference fails naming
-  `<package>/examples/<name>.expected_output.txt:<line>` with both lines and
-  both texts. The macro adds every such file of the package to
-  `readme_examples` itself, so a glob of `examples/*.mojo` leaves none
-  unchecked; one with no `.mojo` of its name is refused. The README may show
-  it with the same include marker, in a ```` ```text ```` fence. An example
-  with no expected output passes on exit 0, as before.
-- **The freshness check** (the tool's `check --kind readme`, welded beside
-  them): every listed `.mojo` is shown by exactly one include, every
-  ```` ```mojo ```` fence (`mojo module` too) is an include, each included
-  fence is its file byte for byte (an empty file, one with a carriage return
-  or a byte order mark, one that does not end in a line feed, and a line
-  ending in a space or a tab are refused), a ```` ```text ```` fence right
-  after code or an included fence is an include or carries
-  `<!-- not-tested: <reason> -->`, and the inline
-  model's `mojo-hidden` comments and misspelt markers are refused. Each
-  refusal names `README.md:<line>`. It is `[tests][readme][check]` on its
-  own. With no file listed and no example shown
-  the marker reads `NO EXAMPLE`; `release-check` still refuses such a README
-  when it is released.
-- **`[tests][readme][fill]`** is the patch that makes the README fresh (each
-  included fence rewritten from its file, nothing else): build it and apply
-  it with `git apply`. The stale refusal says so.
-- `generate` still runs, reading an included fence as a whole program, for
-  `[generated]` and the coverage build; the installed README's run
-  (`release/readme_e2e`) reads it the same way.
-
-A library still on the inline model refuses an include marker in its
-README, naming its line: nothing would hold that fence to a file. Its
-`[tests][readme][migrated]`, built only when asked for, is the README made
-source-first by the tool's `migrate` (the README and `examples/example_<n>.mojo`,
-to copy over the package), proven in the same build by `migrate --verify`:
-each file is the program the gate runs today for its fence, and the README
-differs only inside its examples. A README example that must fail is
-`mojo_readme_example_failure` (`readme.bzl`): it builds only when the run
-fails with a given text, which is how the tool's fixtures show a broken
-example going red, naming its file and line.
+A README example that must fail is `mojo_readme_example_failure`
+(`readme.bzl`): it builds one example file against the library's `deps`, and
+only when the run fails with the text its `expect` gives, which is how the
+tool's fixtures show a broken example going red, naming its file and line
+(the tool's `expect-failure`).
 
 Test 38 ([`tests/README.md`](../tests/README.md#38-readme-examples); its
 `run_tests.sh` case is stale until komira-ai/komira#1281 replaces it) builds
