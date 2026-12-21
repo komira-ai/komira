@@ -2,51 +2,7 @@
 
 Read the file with `komira.read_json`: a record's nested object is a struct column. `df["s"].struct.field("name")` takes one field out as a column, as pandas' `Series.struct.field`, and in `komira.pl` `col("s").struct.field("name")` does the same and `lf.unnest("s")` replaces the struct column by one column per field, as polars does.
 
-<!-- include example.py -->
-```python
-import json
-from pathlib import Path
-
-import komira
-import komira.pl as pl
-
-# Records with a nested object. A record may lack the object, hold null, or
-# lack one of its fields.
-orders = [
-    {"id": 1, "customer": {"name": "ana", "age": 30}},
-    {"id": 2, "customer": {"name": "bo"}},
-    {"id": 3, "customer": None},
-    {"id": 4},
-]
-Path("orders.json").write_text(json.dumps(orders, indent=1))
-
-# pandas-shaped: the nested object is one struct column.
-df = komira.read_json("orders.json")
-print(df.dtypes)
-
-# .struct.field takes one field out; assign makes it a column of its own.
-flat = df.assign(
-    name=df["customer"].struct.field("name"),
-    age=df["customer"].struct.field("age"),
-).drop(columns="customer")
-print(flat.sort_values("id").materialize().to_arrow().to_pylist())
-
-# polars-shaped: unnest replaces the struct column by one column per field.
-Path("orders.jsonl").write_text("".join(json.dumps(o) + "\n" for o in orders))
-wide = pl.scan_ndjson("orders.jsonl").unnest("customer").sort("id").collect().to_arrow()
-print(wide.column_names)
-print(wide.to_pylist())
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-{'id': 'int64', 'customer': 'struct'}
-[{'id': 1, 'name': 'ana', 'age': 30}, {'id': 2, 'name': 'bo', 'age': None}, {'id': 3, 'name': None, 'age': None}, {'id': 4, 'name': None, 'age': None}]
-['id', 'name', 'age']
-[{'id': 1, 'name': 'ana', 'age': 30}, {'id': 2, 'name': 'bo', 'age': None}, {'id': 3, 'name': None, 'age': None}, {'id': 4, 'name': None, 'age': None}]
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 

@@ -205,7 +205,7 @@ def test_phase_a_parity_full_roundtrip() raises:
 
     # ---- REDUCE: each of the 4 reduce shards reads its partition; collect the
     # union of decoded payloads.
-    var union = List[List[UInt8]]()
+    var union_payloads = List[List[UInt8]]()
     var total = 0
     for p in range(Int(r)):
         var body = read_shuffle_partition(
@@ -213,7 +213,7 @@ def test_phase_a_parity_full_roundtrip() raises:
         )
         var payloads = decode_partition_payloads(body)
         for k in range(len(payloads)):
-            union.append(payloads[k].copy())
+            union_payloads.append(payloads[k].copy())
             total += 1
 
     # PARITY 1: the reduce union has EXACTLY as many rows as the input (no
@@ -227,14 +227,14 @@ def test_phase_a_parity_full_roundtrip() raises:
     # transparency: nothing is lost). Reverts if a partition's slice is dropped.
     for i in range(len(inputs)):
         assert_true(
-            _payload_in(union, inputs[i]),
+            _payload_in(union_payloads, inputs[i]),
             "input payload " + String(i) + " present in reduce union",
         )
     # PARITY 3: every reduce-union payload is a real input (nothing extra /
     # corrupted). Reverts if the body codec or range-read offsets drift.
-    for i in range(len(union)):
+    for i in range(len(union_payloads)):
         assert_true(
-            _payload_in(inputs, union[i]),
+            _payload_in(inputs, union_payloads[i]),
             "reduce payload " + String(i) + " is a real input",
         )
     _ = store^
@@ -607,25 +607,25 @@ def test_phase_a_empty_middle_partition_through_seal() raises:
                 _bytes(String("m") + String(pi) + "_r" + String(made))
             )
             made += 1
-    var union = List[List[UInt8]]()
+    var union_payloads = List[List[UInt8]]()
     for p in range(Int(r)):
         var b = read_shuffle_partition(
             store, sid, stp, Int64(p), _expected_set(n_prod)
         )
         var payloads = decode_partition_payloads(b)
         for k in range(len(payloads)):
-            union.append(payloads[k].copy())
+            union_payloads.append(payloads[k].copy())
     assert_equal(
-        len(union), total_written, "neighbors carry ALL rows (no slice shift)"
+        len(union_payloads), total_written, "neighbors carry ALL rows (no slice shift)"
     )
     for i in range(len(inputs)):
         assert_true(
-            _payload_in(union, inputs[i]),
+            _payload_in(union_payloads, inputs[i]),
             "input payload " + String(i) + " present (neighbor slices intact)",
         )
-    for i in range(len(union)):
+    for i in range(len(union_payloads)):
         assert_true(
-            _payload_in(inputs, union[i]),
+            _payload_in(inputs, union_payloads[i]),
             "reduce payload " + String(i) + " is a real input (no corruption)",
         )
     _ = store^

@@ -66,7 +66,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`aws_ecs`](../src/aws_ecs/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_iam`](../src/aws_iam/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_lambda`](../src/aws_lambda/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
-| [`aws_lambda_http`](../src/aws_lambda_http/) | depends on an unpublished library | imports `async_rt`, `http_core`, `http_server` |
+| [`aws_lambda_http`](../src/aws_lambda_http/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `http_server`, `net` |
 | [`aws_logs`](../src/aws_logs/) | depends on an unpublished library | imports `aws_core`; its client is generated at build time by the AWS client generator |
 | [`aws_metrics`](../src/aws_metrics/) | depends on an unpublished library | imports `aws_core`, `metrics_reader` |
 | [`aws_pricing`](../src/aws_pricing/) | depends on an unpublished library | imports `aws_core`; its client is generated at build time by the AWS client generator |
@@ -128,6 +128,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`fuse`](../src/fuse/) | none | it imports no library, and its README.md holds 3 examples |
 | [`gcp_apigateway`](../src/gcp_apigateway/) | depends on an unpublished library | imports `async_rt`, `gcp_core`, `http_client`, `http_core`; its client is generated at build time by the Google Cloud client generator |
 | [`gcp_artifactregistry`](../src/gcp_artifactregistry/) | depends on an unpublished library | imports `async_rt`, `gcp_core`, `http_client`, `http_core`; its client is generated at build time by the Google Cloud client generator |
+| [`gcp_cloudbilling`](../src/gcp_cloudbilling/) | depends on an unpublished library | imports `async_rt`, `gcp_core`, `http_client`, `http_core`; its client is generated at build time by the Google Cloud client generator |
 | [`gcp_cloudresourcemanager`](../src/gcp_cloudresourcemanager/) | depends on an unpublished library | imports `async_rt`, `gcp_core`, `http_client`, `http_core`; its client is generated at build time by the Google Cloud client generator |
 | [`gcp_cloudscheduler`](../src/gcp_cloudscheduler/) | depends on an unpublished library | imports `async_rt`, `gcp_core`, `http_client`, `http_core`; its client is generated at build time by the Google Cloud client generator |
 | [`gcp_compute`](../src/gcp_compute/) | depends on an unpublished library | imports `async_rt`, `gcp_core`, `http_client`, `http_core`; its client is generated at build time by the Google Cloud client generator |

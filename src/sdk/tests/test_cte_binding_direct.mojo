@@ -38,7 +38,7 @@ def _raises_with(mut scope: CteScope, name: String, want: String) raises:
         scope.add(name, _scan("x.parquet"))
     except e:
         raised = True
-        assert_true(String(e).find(want) != -1, String(e))
+        assert_true(want in String(e), String(e))
     assert_true(raised, "add('" + name + "') raises")
 
 
@@ -89,7 +89,7 @@ def test_get_copy_refuses_unbound_name() raises:
         _ = s.get_copy("b")
     except e:
         raised = True
-        assert_true(String(e).find("no CTE named 'b'") != -1, String(e))
+        assert_true("no CTE named 'b'" in String(e), String(e))
     assert_true(raised)
 
 
@@ -122,7 +122,7 @@ def test_merge_from_refuses_a_collision() raises:
         outer.merge_from(inner)
     except e:
         raised = True
-        assert_true(String(e).find("nested CTE name 'a'") != -1, String(e))
+        assert_true("nested CTE name 'a'" in String(e), String(e))
     assert_true(raised, "a collision raises")
     # The bindings absorbed before the collision stay; the outer `a` is kept.
     assert_true(outer.has("z"))

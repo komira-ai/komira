@@ -1,10 +1,10 @@
 # The identity corpora of the two SQLite kinds pass core's scan-identity audit
 # (reproducible across two builds, no coarser in core's derived identity than
 # in the kind's fingerprint, reaching the plan text), the corpora hold an entry
-# for each input a fingerprint folds, and every entry validates against its
-# descriptor.
+# for each input a fingerprint folds (the query kind's partition params
+# among them), and every entry validates against its descriptor.
 
-from std.testing import TestSuite, assert_equal, assert_not_equal
+from std.testing import TestSuite, assert_equal, assert_not_equal, assert_true
 
 from db_source_sqlite import (
     sqlite_query_descriptor,
@@ -66,7 +66,20 @@ def test_every_varied_input_changes_the_fingerprint_and_core_identity() raises:
     _all_differ_from_baseline(table)
     var query = sqlite_query_identity_corpus()
     assert_equal(query.labels[0], "baseline")
-    assert_equal(query.num_entries(), 10)
+    # The partition params are each an input of the fingerprint.
+    var partition_labels: List[String] = [
+        "partition",
+        "partition column",
+        "partition num",
+        "partition range",
+        "partition range hi",
+    ]
+    for want in partition_labels:
+        var found = False
+        for i in range(query.num_entries()):
+            if query.labels[i] == want:
+                found = True
+        assert_true(found, want)
     _all_differ_from_baseline(query)
 
 

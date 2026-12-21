@@ -45,6 +45,7 @@ mojo_library(
     ],
     test_srcs = [
         "tests/test_bssl_report.mojo",
+        "tests/test_connect_errno.mojo",
         "tests/test_connect_to_listener.mojo",
         "tests/test_cpython_report.mojo",
         "tests/test_peer_lines.mojo",

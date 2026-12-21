@@ -137,6 +137,10 @@ trait ObjectStore(Movable, Deinitable):
     def list_with_delimiter(self, prefix: Path) raises -> ListResult:
         """Hierarchical listing: returns (objects, common_prefixes) — the
         S3 `delimiter='/'` semantics. Used for directory-style discovery.
+
+        NO ORDER is promised: an S3 Express One Zone directory bucket lists
+        keys in no particular order, and a local or in-memory store lists
+        them as it holds them. A caller that needs an order sorts.
         """
         ...
 

@@ -93,7 +93,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/containers/tests/test_hyperloglog.mojo", "sha256": "4932c2c67602c004245d5294caefcf85b3a61f19de647ad76af11b09a8940e40"}
+        {"path": "src/containers/tests/test_hyperloglog.mojo", "sha256": "72f4c22a4bac76cca68302fe82e1b143216323fb28398074d142c7bba08a5052"}
       ],
       "deps": ["komira-ai/containers@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -243,7 +243,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/containers/tests/test_hyperloglog.mojo", "sha256": "4932c2c67602c004245d5294caefcf85b3a61f19de647ad76af11b09a8940e40"}
+        {"path": "src/containers/tests/test_hyperloglog.mojo", "sha256": "72f4c22a4bac76cca68302fe82e1b143216323fb28398074d142c7bba08a5052"}
       ],
       "deps": ["komira-ai/containers@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -390,7 +390,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/containers/tests/test_hyperloglog.mojo", "sha256": "4932c2c67602c004245d5294caefcf85b3a61f19de647ad76af11b09a8940e40"}
+        {"path": "src/containers/tests/test_hyperloglog.mojo", "sha256": "72f4c22a4bac76cca68302fe82e1b143216323fb28398074d142c7bba08a5052"}
       ],
       "deps": ["komira-ai/containers@0.1.0#mojo1.1.0/lib"],
       "natives": [],
