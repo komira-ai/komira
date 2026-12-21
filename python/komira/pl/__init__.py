@@ -13,6 +13,10 @@
     out.to_polars()
 
 Lazy frames and unbound expressions, as in polars (docs/design/dataframe_surface.md).
+`read_database` and `read_database_uri` read a SQLite file by `sqlite:`
+connection string into a LazyFrame (docs/design/database_source.md): the one
+pair of polars' eager `read_*` names served here, lazily, since polars has no
+lazy database reader.
 A frame is a plan of the package's private node tree. No verb runs a query:
 the two terminals do. `collect()` encodes the plan and runs it through
 libkomira's plan entry (`komira_plan_stream_run` under a run handle, or
@@ -33,6 +37,7 @@ protobuf, which the encoder imports when the first frame is made.
 from __future__ import annotations
 
 from . import _names
+from ._database import read_database, read_database_uri
 from ._dt import ExprDateTimeNameSpace
 from ._expr import Expr, ExprStringNameSpace, col, concat_str, len, lit, when
 from ._frame import LazyFrame, concat, scan_csv, scan_ipc, scan_ndjson, scan_parquet
@@ -47,6 +52,8 @@ __all__ = [
     "concat_str",
     "len",
     "lit",
+    "read_database",
+    "read_database_uri",
     "scan_csv",
     "scan_ipc",
     "scan_ndjson",

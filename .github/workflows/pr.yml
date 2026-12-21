@@ -29,6 +29,8 @@
 #      guard that it reaches no Python, and the cases of the selector and the
 #      guard;
 #   5. `test` of the list's standalone tests.
+#   6. the BXL scripts check.bxl and no_gate.bxl beside their buildrules-query
+#      twins, on the same checkout (tools/build/side_by_side/README.md).
 # Nothing is built, configured or analysed for macOS, on a pull request or on a
 # merge group: no step names a macOS platform or the farm's macOS workers.
 # macOS is checked after the merge, on every push to main, by
@@ -101,7 +103,8 @@ jobs:
     # request's code.
     permissions:
       contents: read
-      # for farm-connect only: the token Tailscale trusts
+      # for farm-connect only: the token Tailscale trusts, and on a merge group
+      # the run token the farm orders its queue by
       id-token: write
     # Every step has a timeout-minutes of its own, so a step that hangs ends at
     # its own bound, never at the job's: 5 or 10 for a step that builds
@@ -129,6 +132,9 @@ jobs:
           farm-address: ${{ vars.FARM_ADDRESS }}
           farm-instance: ${{ vars.FARM_INSTANCE }}
           farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
+          # A merge group's check sends the run token, so the farm can run the merge queue's
+          # builds first; a pull request's check sends none (docs/ci.md, Priority).
+          run-token: ${{ github.event_name == 'merge_group' }}
           tls: ${{ vars.FARM_TLS || 'false' }}
       - name: the buckconfig names the farm
         timeout-minutes: 10
@@ -312,6 +318,19 @@ jobs:
         with:
           args: test @${{ runner.temp }}/test_targets.txt
           assert-remote: ${{ steps.assert.outputs.path }}
+      # The BXL scripts tools/build/rerun/check.bxl and tools/build/coverage/no_gate.bxl and
+      # their buildrules-query twins, run on this checkout side by side: any difference
+      # tools/build/side_by_side/exclusions.tsv does not list fails the step
+      # (tools/build/side_by_side/README.md). The buildrules command line is the pinned release.
+      - name: build the side-by-side tools
+        timeout-minutes: 30
+        id: side_by_side
+        run: echo "path=$(./buck2 build komira//tools/build/side_by_side:tools --show-full-simple-output)" >> "$GITHUB_OUTPUT"
+      - name: the BXL scripts and their buildrules queries agree
+        timeout-minutes: 30
+        env:
+          TOOLS: ${{ steps.side_by_side.outputs.path }}
+        run: '"$TOOLS/side_by_side" --tools "$TOOLS" --buck2 ./buck2 --exclusions tools/build/side_by_side/exclusions.tsv --work "$RUNNER_TEMP/side_by_side"'
       - name: Stop buck2
         timeout-minutes: 10
         if: always()
@@ -345,7 +364,7 @@ jobs:
       # which the job check runs on the farm with the farm credential anyway.
       actions: write
       contents: read
-      # for farm-connect only: the token Tailscale trusts
+      # for farm-connect only: the token Tailscale trusts, and the run token
       id-token: write
       # the pull request's entry in the queue
       pull-requests: read
@@ -363,6 +382,9 @@ jobs:
           farm-address: ${{ vars.FARM_ADDRESS }}
           farm-instance: ${{ vars.FARM_INSTANCE }}
           farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
+          # The run token on a merge group, as in the job check: this job runs on merge
+          # groups only, and the farm runs the merge queue's builds first (docs/ci.md, Priority).
+          run-token: ${{ github.event_name == 'merge_group' }}
           tls: ${{ vars.FARM_TLS || 'false' }}
       # The watch (tools/build/ci/group_watch), built on the farm like the check's
       # tools; its path is the step's output.

@@ -550,7 +550,7 @@ def test_token_response_refusal_quotes_no_token() raises:
         _refresh_sp(p, svc)
     except e:
         raised = True
-        assert_equal(String(e).find("SECRET-TOKEN"), -1, String(e))
+        assert_false("SECRET-TOKEN" in String(e), String(e))
     assert_true(raised, "refresh should have raised")
 
 

@@ -250,7 +250,7 @@ def test_rest_json_errors() raises:
     var leak = aws_rest_json_error(
         AwsResponse.of_text(400, '{"code":"C","secret":"s3cr3t"}')
     )
-    assert_equal(String(leak.to_error("Op")).find("s3cr3t"), -1)
+    assert_true("s3cr3t" not in String(leak.to_error("Op")))
 
 
 def main() raises:

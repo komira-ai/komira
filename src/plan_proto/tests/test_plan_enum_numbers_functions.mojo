@@ -353,110 +353,110 @@ def _host(got: String, again: List[UInt8], sent: List[UInt8], v: String, q: Stri
     _same(again, sent, q)
 
 
-def _check(enum: String, v: String, n: Int) raises:
-    """Row `<enum>.<v> <n>`: the generated enum maps the name and the number
+def _check(enum_name: String, v: String, n: Int) raises:
+    """Row `<enum_name>.<v> <n>`: the generated enum maps the name and the number
     to each other, and (where a field of the enum type exists) the literal
     varint `n` under that field decodes as `v` and re-encodes the same."""
-    var q = enum + "." + v
-    if enum == "StringOp":
+    var q = enum_name + "." + v
+    if enum_name == "StringOp":
         _names_agree[StringOp](v, n, q)
         var b = _rec(1, n)  # WireStringOp.op
         var m = decode_proto[WireStringOp](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
-    elif enum == "StringFn":
+    elif enum_name == "StringFn":
         _names_agree[StringFn](v, n, q)
         var b = _rec(1, n)  # WireStringFn.op
         var m = decode_proto[WireStringFn](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
-    elif enum == "StringFnN":
+    elif enum_name == "StringFnN":
         _names_agree[StringFnN](v, n, q)
         var b = _rec(1, n)  # WireStringFnN.op
         var m = decode_proto[WireStringFnN](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
-    elif enum == "ColSide":
+    elif enum_name == "ColSide":
         _names_agree[ColSide](v, n, q)
         var b = _rec(2, n)  # WireColRef.side
         var m = decode_proto[WireColRef](b.copy())
         _host(m.side.json_name(), encode_proto(m), b, v, q)
-    elif enum == "MathFn1":
+    elif enum_name == "MathFn1":
         _names_agree[MathFn1](v, n, q)
         var b = _rec(1, n)  # WireMathFn.op
         var m = decode_proto[WireMathFn](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
-    elif enum == "MathFn2":
+    elif enum_name == "MathFn2":
         _names_agree[MathFn2](v, n, q)
         var b = _rec(1, n)  # WireMathFn2.op
         var m = decode_proto[WireMathFn2](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
-    elif enum == "RoundDigitsOp":
+    elif enum_name == "RoundDigitsOp":
         _names_agree[RoundDigitsOp](v, n, q)
         var b = _rec(1, n)  # WireRoundDigits.op
         var m = decode_proto[WireRoundDigits](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
-    elif enum == "ExtractField":
+    elif enum_name == "ExtractField":
         _names_agree[ExtractField](v, n, q)
         var b = _rec(1, n)  # WireExtract.unit
         var m = decode_proto[WireExtract](b.copy())
         _host(m.unit.json_name(), encode_proto(m), b, v, q)
-    elif enum == "RegexpOp":
+    elif enum_name == "RegexpOp":
         _names_agree[RegexpOp](v, n, q)
         var b = _rec(1, n)  # WireRegexp.op
         var m = decode_proto[WireRegexp](b.copy())
         _host(m.op.json_name(), encode_proto(m), b, v, q)
-    elif enum == "ArrowType":
+    elif enum_name == "ArrowType":
         _names_agree[ArrowType](v, n, q)
-    elif enum == "WriteFormat":
+    elif enum_name == "WriteFormat":
         _names_agree[WriteFormat](v, n, q)
         var b = _rec(2, n)  # WireWriteTarget.format
         var m = decode_proto[WireWriteTarget](b.copy())
         _host(m.format.json_name(), encode_proto(m), b, v, q)
-    elif enum == "WriteCompression":
+    elif enum_name == "WriteCompression":
         _names_agree[WriteCompression](v, n, q)
         var b = _rec(3, n)  # WireWriteTarget.codec
         var m = decode_proto[WireWriteTarget](b.copy())
         _host(m.codec.json_name(), encode_proto(m), b, v, q)
-    elif enum == "ScalarKind":
+    elif enum_name == "ScalarKind":
         _names_agree[ScalarKind](v, n, q)
         var b = _rec(6, n)  # WireScalar.kind
         var m = decode_proto[WireScalar](b.copy())
         _host(m.kind.json_name(), encode_proto(m), b, v, q)
-    elif enum == "ScalarTimeUnit":
+    elif enum_name == "ScalarTimeUnit":
         _names_agree[ScalarTimeUnit](v, n, q)
         var b = _rec(17, n)  # WireScalar.time_unit
         var m = decode_proto[WireScalar](b.copy())
         _host(m.time_unit.json_name(), encode_proto(m), b, v, q)
-    elif enum == "ParamTag":
+    elif enum_name == "ParamTag":
         _names_agree[ParamTag](v, n, q)
         var b = _rec(2, n)  # WireParam.tag
         var m = decode_proto[WireParam](b.copy())
         _host(m.tag.json_name(), encode_proto(m), b, v, q)
-    elif enum == "PushdownGateMode":
+    elif enum_name == "PushdownGateMode":
         _names_agree[PushdownGateMode](v, n, q)
         var b = _rec(1, n)  # WirePushdownGate.mode
         var m = decode_proto[WirePushdownGate](b.copy())
         _host(m.mode.json_name(), encode_proto(m), b, v, q)
-    elif enum == "SnapshotPolicy":
+    elif enum_name == "SnapshotPolicy":
         _names_agree[SnapshotPolicy](v, n, q)
         var b = _rec(10, n)  # WireScanBinding.snapshot_policy
         var m = decode_proto[WireScanBinding](b.copy())
         _host(m.snapshot_policy.json_name(), encode_proto(m), b, v, q)
-    elif enum == "DTypeCode":
+    elif enum_name == "DTypeCode":
         _names_agree[DTypeCode](v, n, q)
         var b = _rec(3, n)  # WireField.dtype_code
         var m = decode_proto[WireField](b.copy())
         _host(m.dtype_code.json_name(), encode_proto(m), b, v, q)
-    elif enum == "ZoneGapPolicy":
+    elif enum_name == "ZoneGapPolicy":
         _names_agree[ZoneGapPolicy](v, n, q)
         var b = _rec(4, n)  # WireZoneConvert.gap
         var m = decode_proto[WireZoneConvert](b.copy())
         _host(m.gap.json_name(), encode_proto(m), b, v, q)
-    elif enum == "ZoneFoldPolicy":
+    elif enum_name == "ZoneFoldPolicy":
         _names_agree[ZoneFoldPolicy](v, n, q)
         var b = _rec(5, n)  # WireZoneConvert.fold
         var m = decode_proto[WireZoneConvert](b.copy())
         _host(m.fold.json_name(), encode_proto(m), b, v, q)
     else:
-        raise Error("no check for enum " + enum + ": add it to `_check`")
+        raise Error("no check for enum " + enum_name + ": add it to `_check`")
 
 
 def main() raises:
@@ -466,12 +466,12 @@ def main() raises:
     for i in range(len(L.names)):
         var row = L.names[i]
         var dot = row.find(".")
-        var enum = String(row[byte=0:dot])
+        var enum_name = String(row[byte=0:dot])
         var value = String(row[byte = dot + 1 : row.byte_length()])
-        if enum != last:
+        if enum_name != last:
             enums += 1
-            last = enum
-        _check(enum, value, L.number(row))
+            last = enum_name
+        _check(enum_name, value, L.number(row))
     L.check_all_hit()
     print("ALL", len(L.names), "VALUES OF", enums, "komira.plan.v1 ENUMS PINNED")
 

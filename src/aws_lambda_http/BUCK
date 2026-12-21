@@ -9,16 +9,20 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # It is a conformer-shaped package, not a subsystem: the request seam
 # (http_server's RequestDispatcher) and the runtime seam
 # (async_rt's Runtime and AwsLambdaRuntime) are its deps, and it changes
-# neither. It depends on no Runtime API client and on no log drain: the
-# loops are parametric over LambdaInvocationTransport and
-# LambdaPostResponseFlush, and a binary supplies the forwarding adapters.
-# That is also what lets every test drive the loops with no socket and no
-# cloud. The JSON DOM comes from json and base64 from
-# encoding; neither is re-implemented here.
+# neither. The loops are parametric over LambdaInvocationTransport and
+# LambdaPostResponseFlush, which is what lets the loop tests drive them with
+# no socket and no cloud. LambdaRuntimeApiClient is the transport over the
+# Lambda Runtime API (HTTP/1.1 through async_rt's TcpStream, the response
+# head parsed by http_client, the host resolved by net), and
+# AwsServerlessEntry is http_server's ServerlessEntry for Lambda: the client,
+# AwsLambdaRuntime and run_api_gateway_pump. A binary still supplies its own
+# log drain. The JSON DOM comes from json and base64 from encoding; neither
+# is re-implemented here.
 #
-# It reads no environment. AWS_LAMBDA_RUNTIME_API and the other variables
-# the Lambda platform sets are read, if at all, by the binary's Runtime API
-# client; everything else a binary configures arrives as a parameter.
+# It reads no environment. The Runtime API's address (AWS_LAMBDA_RUNTIME_API
+# on the platform) reaches the client as a LambdaRuntimeApiAddress value; the
+# program decides where it comes from, and everything else it configures
+# arrives as a parameter too.
 #
 # The tests are hermetic: test_apigw_v2 (the conversion field by field in
 # both directions, every refusal, the authorizer header prefix's refusals,
@@ -38,7 +42,12 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # boundary), test_tick_pump_edges (the classifying loop's dispatcher-raise
 # arm, an init failure whose own channel fails, the tick path's edges),
 # test_ascii_ranges (both ends of every ASCII range a header name, the
-# authorizer prefix and a context key are checked against) and
+# authorizer prefix and a context key are checked against),
+# test_aws_serverless_entry (the entry and the Runtime API client against a
+# fake Runtime API on a loopback port the kernel picks, served on a second
+# thread through fork_join, a test-only dep: one event in and one response
+# out, the failed polls that end the loop, the framings of an answer and the
+# refusals, the three posts byte for byte, the address's refusals) and
 # test_no_env_reads (the package's sources read no environment).
 mojo_library(
     name = "aws_lambda_http",
@@ -46,9 +55,11 @@ mojo_library(
     deps = [
         "//src/async_rt:async_rt",
         "//src/encoding:encoding",
+        "//src/http_client:http_client",
         "//src/http_core:http_core",
         "//src/http_server:http_server",
         "//src/json:json",
+        "//src/net:net",
     ],
     test_data = {
         "tests/test_no_env_reads.mojo": {
@@ -62,10 +73,12 @@ mojo_library(
         "tests/test_apigw_v2_edges.mojo",
         "tests/test_ascii_ranges.mojo",
         "tests/test_authorizer_pump.mojo",
+        "tests/test_aws_serverless_entry.mojo",
         "tests/test_eventbridge_tick.mojo",
         "tests/test_no_env_reads.mojo",
         "tests/test_pump_flush_ordering.mojo",
         "tests/test_tick_pump_edges.mojo",
     ],
+    test_deps = ["//src/fork_join:fork_join"],
     visibility = ["PUBLIC"],
 )

@@ -7,13 +7,20 @@
 # A SQLite scan is a binding of one of two kinds:
 #
 #   komira.sqlite.table   params {path, table}
-#   komira.sqlite.query   params {path, query, arg.0, arg.1, ...}
+#   komira.sqlite.query   params {path, query, arg.0, arg.1, ...,
+#                                 [partition_column, partition_num,
+#                                  [partition_lo, partition_hi]]}
 #
 # The params are typed, never a connection string: `path` is a file path (not a
 # `file:` URI), `table` and `query` are text, and each `arg.<i>` is the ith
 # value bound to the query's `?` placeholders (an int64, float64, bool, string,
-# or bytes as lowercase hex). A param no kind defines is refused by name, so a
-# new free-form key cannot ride in a plan.
+# or bytes as lowercase hex). A query read split on an integer column carries
+# that column (`partition_column`, text), the number of ranges
+# (`partition_num`, an int64 of at least 1) and, when given, the range whose
+# cut points split it (`partition_lo` <= `partition_hi`, int64s): they come
+# together or not at all, and the table kind defines none of them. A param no
+# kind defines is refused by name, so a new free-form key cannot ride in a
+# plan.
 #
 # The binding's fingerprint is `db_binding_fingerprint`: every param is in it.
 # Its schema is the columns the reader learned (empty only in the zero-row
@@ -25,6 +32,10 @@ from arrow.schema import Schema
 from db_source import (
     DATABASE_LOCATION_REFUSED,
     DB_PARAM_ARG_PREFIX,
+    DB_PARAM_PARTITION_COLUMN,
+    DB_PARAM_PARTITION_HI,
+    DB_PARAM_PARTITION_LO,
+    DB_PARAM_PARTITION_NUM,
     DB_PARAM_PATH,
     DB_PARAM_QUERY,
     DB_PARAM_TABLE,
@@ -34,6 +45,7 @@ from db_source import (
     db_binding_fingerprint,
     db_hex_decode,
 )
+from db_sqlite import SqlitePartition
 from scan_source.pushdown_gate import PushdownGate
 from scan_source.scan_binding import (
     SCAN_ORIENTATION_COLUMNAR,
@@ -115,6 +127,8 @@ def _tag_name(tag: UInt8) -> String:
         return String("a float64")
     if tag == PARAM_BOOL:
         return String("a bool")
+    if tag == PARAM_STR:
+        return String("a string")
     return String("bytes")
 
 
@@ -143,14 +157,105 @@ def _require_str(kind: String, params: ScanParams, key: String) raises -> String
     return v.value().as_str()
 
 
+def _require_i64(kind: String, params: ScanParams, key: String) raises -> Int64:
+    """The int64 of `key`, which the caller found present."""
+    var v = params.get(key)
+    if v.value().tag != PARAM_I64:
+        raise _refused(
+            kind,
+            String("the param '")
+            + key
+            + String("' must be an int64, not ")
+            + _tag_name(v.value().tag),
+        )
+    return v.value().as_i64()
+
+
+def _is_partition_key(k: String) -> Bool:
+    return (
+        k == String(DB_PARAM_PARTITION_COLUMN)
+        or k == String(DB_PARAM_PARTITION_HI)
+        or k == String(DB_PARAM_PARTITION_LO)
+        or k == String(DB_PARAM_PARTITION_NUM)
+    )
+
+
+def _needs(kind: String, key: String, other: String) -> Error:
+    return _refused(
+        kind,
+        String("the param '")
+        + key
+        + String("' needs the param '")
+        + other
+        + String("'"),
+    )
+
+
+def _partition_from_params(
+    kind: String, params: ScanParams
+) raises -> Optional[SqlitePartition]:
+    """The partition of a query binding's params, or None when they hold no
+    partition param."""
+    var column_key = String(DB_PARAM_PARTITION_COLUMN)
+    var lo_key = String(DB_PARAM_PARTITION_LO)
+    var hi_key = String(DB_PARAM_PARTITION_HI)
+    var num_key = String(DB_PARAM_PARTITION_NUM)
+    if not params.has(column_key):
+        var others: List[String] = [hi_key, lo_key, num_key]
+        for key in others:
+            if params.has(key):
+                raise _needs(kind, key, column_key)
+        return None
+    var column = _require_str(kind, params, column_key)
+    if column == String(""):
+        raise _refused(kind, String("the param 'partition_column' is empty"))
+    if not params.has(num_key):
+        raise _needs(kind, column_key, num_key)
+    var num = _require_i64(kind, params, num_key)
+    if num < 1:
+        raise _refused(
+            kind,
+            String("the param 'partition_num' must be at least 1, not ")
+            + String(num),
+        )
+    if params.has(lo_key) != params.has(hi_key):
+        if params.has(lo_key):
+            raise _needs(kind, lo_key, hi_key)
+        raise _needs(kind, hi_key, lo_key)
+    if not params.has(lo_key):
+        return SqlitePartition(column, Int(num))
+    var lo = _require_i64(kind, params, lo_key)
+    var hi = _require_i64(kind, params, hi_key)
+    if lo > hi:
+        raise _refused(
+            kind,
+            String("the param 'partition_lo' (")
+            + String(lo)
+            + String(") is above the param 'partition_hi' (")
+            + String(hi)
+            + String(")"),
+        )
+    return SqlitePartition(column, Int(num), lo=lo, hi=hi)
+
+
+def _put_partition(mut params: ScanParams, partition: SqlitePartition):
+    params.put_str(String(DB_PARAM_PARTITION_COLUMN), String(partition.column))
+    params.put_i64(String(DB_PARAM_PARTITION_NUM), Int64(partition.num))
+    if partition.lo:
+        params.put_i64(String(DB_PARAM_PARTITION_LO), partition.lo.value())
+        params.put_i64(String(DB_PARAM_PARTITION_HI), partition.hi.value())
+
+
 def _refuse_unknown_keys(
-    kind: String, params: ScanParams, allow_args: Bool, other: String
+    kind: String, params: ScanParams, query: Bool, other: String
 ) raises:
     for i in range(params.num_params()):
         var k = params.key_at(i)
         if k == String(DB_PARAM_PATH) or k == other:
             continue
-        if allow_args and k.startswith(String(DB_PARAM_ARG_PREFIX)):
+        if query and k.startswith(String(DB_PARAM_ARG_PREFIX)):
+            continue
+        if query and _is_partition_key(k):
             continue
         raise _refused(
             kind,
@@ -220,6 +325,9 @@ def _query_from_params(params: ScanParams, schema: Schema) raises -> ScanBinding
         if tag == PARAM_BYTES:
             _ = db_hex_decode(args[i].as_str())
         out.put(db_arg_key(i), args[i].copy())
+    var partition = _partition_from_params(kind, params)
+    if partition:
+        _put_partition(out, partition.value())
     return _binding(kind, String("sqlite:") + path + String(" query"), out^, schema)
 
 
@@ -235,7 +343,10 @@ def sqlite_binding_from_params(
             kind does not define; a required param missing or not text; an
             empty `table` or `query`; an empty path or a `file:` path; an
             `arg.<i>` key `db_args_from_params` refuses, a uint64 value, or
-            bytes that are not lowercase hex.
+            bytes that are not lowercase hex; a partition param without the
+            ones it comes with, of the wrong type, an empty column, a
+            `partition_num` below 1, or `partition_lo` above
+            `partition_hi`.
     """
     if kind_id == sqlite_table_kind_id():
         return _table_from_params(params, schema)
@@ -260,15 +371,22 @@ def sqlite_table_binding(
 
 
 def sqlite_query_binding(
-    path: String, query: String, args: List[ParamValue], schema: Schema
+    path: String,
+    query: String,
+    args: List[ParamValue],
+    schema: Schema,
+    partition: Optional[SqlitePartition] = None,
 ) raises -> ScanBinding:
     """The binding of a scan of the result of `query` in the file `path`, with
-    `args` bound to its placeholders in order, over `schema`."""
+    `args` bound to its placeholders in order, over `schema`; with
+    `partition`, read in that partition's ranges."""
     var params = ScanParams()
     params.put_str(String(DB_PARAM_PATH), String(path))
     params.put_str(String(DB_PARAM_QUERY), String(query))
     for i in range(len(args)):
         params.put(db_arg_key(i), args[i].copy())
+    if partition:
+        _put_partition(params, partition.value())
     return sqlite_binding_from_params(sqlite_query_kind_id(), params, schema)
 
 
@@ -299,7 +417,8 @@ def _one_arg(v: ParamValue) -> List[ParamValue]:
 
 def sqlite_query_identity_corpus() raises -> ScanIdentityCorpus:
     """What makes two query scans different: the file, the text, each bound
-    value, its type, and how many there are."""
+    value, its type, and how many there are; and the partition, its column,
+    its number of ranges and its range."""
     var c = ScanIdentityCorpus(sqlite_query_descriptor())
     var schema = Schema()
     var sql = String("SELECT id FROM orders WHERE cents > ?")
@@ -365,6 +484,49 @@ def sqlite_query_identity_corpus() raises -> ScanIdentityCorpus:
     c.add(
         String("arg count"),
         sqlite_query_binding("/data/shop.db", sql, two, schema),
+    )
+    var one = _one_arg(ParamValue.of_i64(1000))
+    c.add(
+        String("partition"),
+        sqlite_query_binding(
+            "/data/shop.db", sql, one, schema, Optional(SqlitePartition("id", 4))
+        ),
+    )
+    c.add(
+        String("partition column"),
+        sqlite_query_binding(
+            "/data/shop.db",
+            sql,
+            one,
+            schema,
+            Optional(SqlitePartition("cents", 4)),
+        ),
+    )
+    c.add(
+        String("partition num"),
+        sqlite_query_binding(
+            "/data/shop.db", sql, one, schema, Optional(SqlitePartition("id", 5))
+        ),
+    )
+    c.add(
+        String("partition range"),
+        sqlite_query_binding(
+            "/data/shop.db",
+            sql,
+            one,
+            schema,
+            Optional(SqlitePartition("id", 4, lo=Int64(0), hi=Int64(999))),
+        ),
+    )
+    c.add(
+        String("partition range hi"),
+        sqlite_query_binding(
+            "/data/shop.db",
+            sql,
+            one,
+            schema,
+            Optional(SqlitePartition("id", 4, lo=Int64(0), hi=Int64(1000))),
+        ),
     )
     return c^
 
