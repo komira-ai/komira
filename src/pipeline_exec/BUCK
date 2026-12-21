@@ -20,6 +20,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #                                    `real_builder`, with no module of its own
 #   source  `source_csv`             a CSV file decoded at its bound column
 #                                    types, served as a resident batch
+#   source  `source_generate_series` the column of generate_series / range,
+#                                    computed a morsel at a time as the
+#                                    workers claim them
 #   source  `source_iceberg`         the planned files of an Iceberg snapshot,
 #                                    with their deletes applied, served as a
 #                                    resident batch
@@ -163,6 +166,14 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #                                 Arrow IPC stream and no path refused naming
 #                                 the file; through run_plan with a filter and a
 #                                 projection, on one worker and on three.
+# test_source_generate_series     the generate_series source: integer values
+#                                 across several morsels in order, an exclusive
+#                                 range, a negative step, timestamp series by
+#                                 hour and by month, a series of no row as one
+#                                 empty batch at the schema, a series of 2^62
+#                                 rows computed lazily, a zero morsel size
+#                                 refused; through run_plan on one and three
+#                                 workers in order, and under a LIMIT.
 # test_real_plan                  hand-built plans end to end: scan, filter,
 #                                 project and limit; a segment reading another's
 #                                 output; what the builder refuses.
@@ -467,6 +478,7 @@ mojo_library(
         "tests/test_sort_plan_concurrent.mojo",
         "tests/test_source_arrow_ipc.mojo",
         "tests/test_source_csv.mojo",
+        "tests/test_source_generate_series.mojo",
         "tests/test_source_iceberg.mojo",
         "tests/test_source_jsonl.mojo",
         "tests/test_sources.mojo",

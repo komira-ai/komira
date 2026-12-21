@@ -929,7 +929,7 @@ run in the pull request's check on the farm; the integration targets below run o
   their SQLite file with the standard library's `sqlite3` and read it with komira's readers (the rank 87
   page writes its copy with `sqlite3`, the write half being komira-ai/komira#2335), so they run in
   the task check, which installs nothing but komira, pyarrow and protobuf. Their Postgres and MySQL
-  fences are `not-tested`, as rank 22's Postgres fence is today.
+  fences say `ignore (<reason>)`, as rank 22's Postgres fence does today.
 - The rank 90 page reads its history table back with `read_sql_table`; its probe for changing the table
   stays, because that is komira-ai/komira#2335.
 - A test of the package asserts that it imports no database library: the read reaches the database only
