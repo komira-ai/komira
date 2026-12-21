@@ -805,7 +805,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/log/tests/test_log_sink_write_loss_is_counted_and_announced.mojo", "sha256": "cb73ae45ce0ac0910cef47a071de79205dd126e9d1256e5de6a8132d08b5535a"}
+        {"path": "src/log/tests/test_log_sink_write_loss_is_counted_and_announced.mojo", "sha256": "fc3c07d9300c096f742f4539db9e8ab07f93451073996941d72157402cff2261"}
       ],
       "deps": ["komira-ai/log@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1821,7 +1821,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/log/tests/test_log_sink_write_loss_is_counted_and_announced.mojo", "sha256": "cb73ae45ce0ac0910cef47a071de79205dd126e9d1256e5de6a8132d08b5535a"}
+        {"path": "src/log/tests/test_log_sink_write_loss_is_counted_and_announced.mojo", "sha256": "fc3c07d9300c096f742f4539db9e8ab07f93451073996941d72157402cff2261"}
       ],
       "deps": ["komira-ai/log@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -2834,7 +2834,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/log/tests/test_log_sink_write_loss_is_counted_and_announced.mojo", "sha256": "cb73ae45ce0ac0910cef47a071de79205dd126e9d1256e5de6a8132d08b5535a"}
+        {"path": "src/log/tests/test_log_sink_write_loss_is_counted_and_announced.mojo", "sha256": "fc3c07d9300c096f742f4539db9e8ab07f93451073996941d72157402cff2261"}
       ],
       "deps": ["komira-ai/log@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib"],
       "natives": [

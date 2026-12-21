@@ -191,6 +191,55 @@ mojo_library(
     visibility = ["PUBLIC"],
 )
 
+# The SQL conformance corpus's runner through the shell (corpus_runner/,
+# whose files' headers say what each holds). Test-only: no package, no README.
+#
+# The welded tests (each file's header says what it holds):
+# - test_corpus_judge: an outcome against the lists, the gap list, lines
+#   naming no case or no corpus, and the failure's text.
+# - test_corpus_read: a case's order line and query, a corpus directory and a
+#   list, and each malformed one refused.
+# - test_corpus_run: a small corpus written here run through the shell and
+#   libkomira, each case held or a problem with its line; a table that cannot
+#   be registered; an answer that cannot be written as a failed run.
+# - test_corpus_shell: every case of the corpus through the shell, held to its
+#   committed answer, the corpus's two lists and tests/corpus_gaps.tsv.
+# - test_wrong_answer: a scratch copy of two cases of the corpus, one answer
+#   changed in one cell, fails the run naming that case alone.
+#
+# `SQL_CORPORA` is the number of corpora the corpus package builds tables
+# for, which test_corpus_shell holds the run to.
+mojo_library(
+    name = "corpus_runner",
+    srcs = glob(["corpus_runner/**/*.mojo"], exclude = ["corpus_runner/tests/**/*.mojo"]),
+    conda = False,
+    readme = False,
+    deps = [
+        ":sql_shell",
+        "//src/tests/helpers/komira_corpus_answer:komira_corpus_answer",
+    ] + _DEPS,
+    test_data = {
+        "corpus_runner/tests/test_corpus_shell.mojo": _CORPUS_DATA | {
+            "corpus_gaps.tsv": "tests/corpus_gaps.tsv",
+            "differences.tsv": _CONFORMANCE + "differences.tsv",
+        },
+        "corpus_runner/tests/test_wrong_answer.mojo": _CORPUS_DATA,
+    },
+    test_defines = ["SQL_CORPORA={}".format(len(CORPUS_TABLES))],
+    test_deps = [
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_srcs = [
+        "corpus_runner/tests/test_corpus_judge.mojo",
+        "corpus_runner/tests/test_corpus_read.mojo",
+        "corpus_runner/tests/test_corpus_run.mojo",
+        "corpus_runner/tests/test_corpus_shell.mojo",
+        "corpus_runner/tests/test_wrong_answer.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
+
 # The program. It finds libkomira as the package's tests do not: by its file
 # name from the loader's search path, or at `--libkomira PATH`.
 mojo_binary(

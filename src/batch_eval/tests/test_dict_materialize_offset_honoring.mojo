@@ -186,7 +186,7 @@ def _assert_mask(
 def _oracle_contains(start: Int, length: Int, needle: String) -> List[Bool]:
     var out = List[Bool]()
     for j in range(length):
-        out.append(_value_at_row(start + j).find(needle) != -1)
+        out.append(needle in _value_at_row(start + j))
     return out^
 
 

@@ -7,7 +7,7 @@
 # Feature 3: PercentileAccumulator -- exact percentile via sort
 # =============================================================================
 
-from std.testing import TestSuite, assert_equal, assert_true
+from std.testing import TestSuite, assert_true
 
 from arrow.schema import RecordBatch, RecordBatchBuilder, Schema, SchemaBuilder, Field
 from arrow.column import Column
@@ -83,16 +83,16 @@ def test_display_single_column() raises:
     var table = format_table(batch)
 
     # Check key structural elements
-    assert_true(table.find("value") != -1, "Table should contain column name 'value'")
-    assert_true(table.find("i64") != -1, "Table should contain type 'i64'")
-    assert_true(table.find("10") != -1, "Table should contain value '10'")
-    assert_true(table.find("20") != -1, "Table should contain value '20'")
-    assert_true(table.find("30") != -1, "Table should contain value '30'")
-    assert_true(table.find("3 rows") != -1, "Table should show '3 rows'")
+    assert_true("value" in table, "Table should contain column name 'value'")
+    assert_true("i64" in table, "Table should contain type 'i64'")
+    assert_true("10" in table, "Table should contain value '10'")
+    assert_true("20" in table, "Table should contain value '20'")
+    assert_true("30" in table, "Table should contain value '30'")
+    assert_true("3 rows" in table, "Table should show '3 rows'")
     # Check separator characters
-    assert_true(table.find("+") != -1, "Table should have + separators")
-    assert_true(table.find("|") != -1, "Table should have | separators")
-    assert_true(table.find("-") != -1, "Table should have - separators")
+    assert_true("+" in table, "Table should have + separators")
+    assert_true("|" in table, "Table should have | separators")
+    assert_true("-" in table, "Table should have - separators")
 
 
 # --- Test 2: Multi-column with mixed types (int + string) ---
@@ -115,17 +115,17 @@ def test_display_mixed_types() raises:
     var table = format_table(batch)
 
     # Column names
-    assert_true(table.find("name") != -1, "Table should contain column 'name'")
-    assert_true(table.find("age") != -1, "Table should contain column 'age'")
+    assert_true("name" in table, "Table should contain column 'name'")
+    assert_true("age" in table, "Table should contain column 'age'")
     # Types
-    assert_true(table.find("str") != -1, "Table should contain type 'str'")
-    assert_true(table.find("i64") != -1, "Table should contain type 'i64'")
+    assert_true("str" in table, "Table should contain type 'str'")
+    assert_true("i64" in table, "Table should contain type 'i64'")
     # Values
-    assert_true(table.find("alice") != -1, "Table should contain 'alice'")
-    assert_true(table.find("bob") != -1, "Table should contain 'bob'")
-    assert_true(table.find("30") != -1, "Table should contain '30'")
-    assert_true(table.find("25") != -1, "Table should contain '25'")
-    assert_true(table.find("2 rows") != -1, "Table should show '2 rows'")
+    assert_true("alice" in table, "Table should contain 'alice'")
+    assert_true("bob" in table, "Table should contain 'bob'")
+    assert_true("30" in table, "Table should contain '30'")
+    assert_true("25" in table, "Table should contain '25'")
+    assert_true("2 rows" in table, "Table should show '2 rows'")
 
 
 # --- Test 3: Truncation with max_rows ---
@@ -145,12 +145,12 @@ def test_display_truncation() raises:
     var table = format_table(batch, max_rows=3)
 
     # Should show first 3 values
-    assert_true(table.find("1") != -1, "Table should contain '1'")
-    assert_true(table.find("2") != -1, "Table should contain '2'")
-    assert_true(table.find("3") != -1, "Table should contain '3'")
+    assert_true("1" in table, "Table should contain '1'")
+    assert_true("2" in table, "Table should contain '2'")
+    assert_true("3" in table, "Table should contain '3'")
     # Should show total row count and truncation notice
-    assert_true(table.find("10 rows") != -1, "Table should show total '10 rows'")
-    assert_true(table.find("7 more rows") != -1, "Table should show '7 more rows'")
+    assert_true("10 rows" in table, "Table should show total '10 rows'")
+    assert_true("7 more rows" in table, "Table should show '7 more rows'")
 
 
 # --- Test 4: Empty RecordBatch ---
@@ -169,10 +169,10 @@ def test_display_empty_batch() raises:
     var table = format_table(batch)
 
     # Should still have header
-    assert_true(table.find("a") != -1, "Table should contain column name 'a'")
-    assert_true(table.find("i64") != -1, "Table should contain type 'i64'")
+    assert_true("a" in table, "Table should contain column name 'a'")
+    assert_true("i64" in table, "Table should contain type 'i64'")
     # Should show 0 rows
-    assert_true(table.find("0 rows") != -1, "Table should show '0 rows'")
+    assert_true("0 rows" in table, "Table should show '0 rows'")
 
 
 # =============================================================================
