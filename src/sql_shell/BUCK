@@ -33,6 +33,12 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #   process and through the shell and libkomira's plan door: equal canonical
 #   answers, or equal refusal text, and the shell's refusals exactly the
 #   slice's lines of the corpus's `refusals.tsv`.
+# - test_corpus_whole: every case of the corpus through both paths, with
+#   both of its lists: equal canonical answers or equal refusal text, and
+#   each path's line of `refusals.tsv` and `differences.tsv` (its answer
+#   written as the corpus writes DuckDB's, komira_corpus_answer) the line the
+#   lists hold; the cases the shell does not yet answer as `run_sql` are
+#   `tests/corpus_gaps.tsv`, each held to the shell's refusal word for word.
 # - test_input: lines of a pipe read through the latch: a SIGINT while
 #   waiting, a last line with no LF, the end of the input.
 # - test_interrupt: the SIGINT latch's count and its marks, and a run
@@ -50,12 +56,13 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 # and plan_wire with theirs; komira's `komira_mojo_run` (the SIGINT latch and
 # the thread a run waits on) and `komira_sql_input` (native/, a poll and a
 # read of the input). sdk_exec (the engine's `run_sql`, the old path
-# the tests compare with), komira_plan_harness (the canonical result text)
-# and runtime_paths are for the welded tests only.
+# the tests compare with), komira_corpus_answer (an answer as the corpus
+# writes DuckDB's), komira_plan_harness (the canonical result text) and
+# runtime_paths are for the welded tests only.
 _CONFORMANCE = "//src/tests/conformance/komira_sql_conformance:"
 
-# The corpus as its runners read it: every case, the refusal list, and every
-# corpus's tables as Parquet.
+# The corpus as its runners read it: every case and its answer, the refusal
+# list, and every corpus's tables as Parquet.
 _CORPUS_DATA = {
     "cases": _CONFORMANCE + "cases_tree",
     "refusals.tsv": _CONFORMANCE + "refusals.tsv",
@@ -156,17 +163,23 @@ mojo_library(
     lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
     test_data = {
         "tests/test_corpus_slice.mojo": _CORPUS_DATA,
+        "tests/test_corpus_whole.mojo": _CORPUS_DATA | {
+            "corpus_gaps.tsv": "tests/corpus_gaps.tsv",
+            "differences.tsv": _CONFORMANCE + "differences.tsv",
+        },
         "tests/test_interrupt.mojo": _STANDINS,
         "tests/test_library.mojo": _STANDINS,
     },
     test_deps = [
         "//src/sdk_exec:sdk_exec",
+        "//src/tests/helpers/komira_corpus_answer:komira_corpus_answer",
         "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
         "tests/test_cli.mojo",
         "tests/test_corpus_slice.mojo",
+        "tests/test_corpus_whole.mojo",
         "tests/test_input.mojo",
         "tests/test_interrupt.mojo",
         "tests/test_library.mojo",
@@ -174,6 +187,55 @@ mojo_library(
         "tests/test_script.mojo",
         "tests/test_shell.mojo",
         "tests/test_statement.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+# The SQL conformance corpus's runner through the shell (corpus_runner/,
+# whose files' headers say what each holds). Test-only: no package, no README.
+#
+# The welded tests (each file's header says what it holds):
+# - test_corpus_judge: an outcome against the lists, the gap list, lines
+#   naming no case or no corpus, and the failure's text.
+# - test_corpus_read: a case's order line and query, a corpus directory and a
+#   list, and each malformed one refused.
+# - test_corpus_run: a small corpus written here run through the shell and
+#   libkomira, each case held or a problem with its line; a table that cannot
+#   be registered; an answer that cannot be written as a failed run.
+# - test_corpus_shell: every case of the corpus through the shell, held to its
+#   committed answer, the corpus's two lists and tests/corpus_gaps.tsv.
+# - test_wrong_answer: a scratch copy of two cases of the corpus, one answer
+#   changed in one cell, fails the run naming that case alone.
+#
+# `SQL_CORPORA` is the number of corpora the corpus package builds tables
+# for, which test_corpus_shell holds the run to.
+mojo_library(
+    name = "corpus_runner",
+    srcs = glob(["corpus_runner/**/*.mojo"], exclude = ["corpus_runner/tests/**/*.mojo"]),
+    conda = False,
+    readme = False,
+    deps = [
+        ":sql_shell",
+        "//src/tests/helpers/komira_corpus_answer:komira_corpus_answer",
+    ] + _DEPS,
+    test_data = {
+        "corpus_runner/tests/test_corpus_shell.mojo": _CORPUS_DATA | {
+            "corpus_gaps.tsv": "tests/corpus_gaps.tsv",
+            "differences.tsv": _CONFORMANCE + "differences.tsv",
+        },
+        "corpus_runner/tests/test_wrong_answer.mojo": _CORPUS_DATA,
+    },
+    test_defines = ["SQL_CORPORA={}".format(len(CORPUS_TABLES))],
+    test_deps = [
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_srcs = [
+        "corpus_runner/tests/test_corpus_judge.mojo",
+        "corpus_runner/tests/test_corpus_read.mojo",
+        "corpus_runner/tests/test_corpus_run.mojo",
+        "corpus_runner/tests/test_corpus_shell.mojo",
+        "corpus_runner/tests/test_wrong_answer.mojo",
     ],
     visibility = ["PUBLIC"],
 )

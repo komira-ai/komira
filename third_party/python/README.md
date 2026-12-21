@@ -86,10 +86,9 @@ and so on), which installs the wheel
 and its two requirements and nothing else.
 
 The macOS harness is built by the release workflow
-([tools/build/python](../../tools/build/python/README.md#macos-arm64)); of it,
-a pull request builds the macOS twins (on `:cpython_macos`) of the common-task
-examples it reaches ([docs/ci.md](../../docs/ci.md#the-macos-part-of-the-check)),
-never the runs on the other macOS interpreters, which release-macos.yml builds.
+([tools/build/python](../../tools/build/python/README.md#macos-arm64)), after the merge:
+release-macos.yml builds the macOS twins (on `:cpython_macos`) of the common-task
+examples and the runs on the other macOS interpreters. No pull request builds them.
 
 ## protobuf
 

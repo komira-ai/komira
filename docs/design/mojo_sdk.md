@@ -968,8 +968,8 @@ The columns:
   `udf` (17.5% of 674) are the biggest gaps. The real numbers come from each pull request's check.
 - **Native code to package (5).** `mopm_migrate` refuses a library that owns C or links one, so
   each of the five is moved by hand, after the published precedents. Each one's C must also build
-  for macOS, since the pull request check builds every package's library for darwin-arm64
-  (AGENTS.md, "The macOS part of the pull request check").
+  for macOS, since `release-macos.yml` builds the libraries of the macOS set and every //src library
+  for darwin-arm64 after the merge ([docs/ci.md](../ci.md)).
 
   | library | wave | native code | route (precedent) | libraries of the 56 that wait for it |
   |---|---|---|---|---|
@@ -1113,8 +1113,8 @@ against the installed packages.
    - `src/komira` and `src/komira_error` are in `//release:darwin_src_libs`, so after merge
      release-macos.yml runs the same tests and examples on a farm Mac against the macOS library
      ([docs/ci.md](../ci.md), "The macOS build of every //src library"). No pull request builds that
-     list. Once `komira` is published (slice 2a) it joins `//release:mopm_darwin_libs`, the macOS
-     part of the pull request check (AGENTS.md).
+     list. Once `komira` is published (slice 2a) it joins `//release:mopm_darwin_libs`, which
+     `release-macos.yml` builds after the merge.
    - A README example asserts the rows it reads back, as documentation_tests.md judges README
      examples by exit status. Each writes its input first, as CSV text, and turns it into Parquet
      with `scan_csv(...).sink_parquet(...)` where it reads Parquet (§11).

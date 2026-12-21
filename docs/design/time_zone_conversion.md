@@ -119,8 +119,8 @@ is too large for the compiler.
 - **Licence.** The tz data is in the public domain. The PyPI package around it is Apache-2.0
   (`third_party/tzdata/BUCK:11-12`). The bytes come from that package's tree, so the wheel's licence audit
   ([wheel licence audit](wheel_licence_audit.md)) gains its Apache-2.0 notice.
-- **Linux and macOS.** One table, one parser and no host input, so the answers are equal on both. The macOS part of
-  the check builds the library's welded tests like any other.
+- **Linux and macOS.** One table, one parser and no host input, so the answers are equal on both. After the merge,
+  `release-macos.yml` builds the library's welded tests like any other.
 
 ### The lookup (slice (a))
 
@@ -466,7 +466,7 @@ in the hermetic venv. None is hand-copied from komira's own output.
   through Python's `zoneinfo`, so those tests take the PyPI `tzdata` 2026.5 wheel as a test-only pin: the same release
   as `third_party/tzdata`, so both oracles read the same rules.
 - **(e) The task.** `python/docs/tasks/78-convert-time-zones/` holds `example.py`, `expected_output.txt` and
-  `page.md` with the `<!-- include example.py -->` and `<!-- include expected_output.txt -->` markers. Its target
+  `page.md`, which links `example.py` and `expected_output.txt`. Its target
   `//python/docs/tasks:78-convert-time-zones` runs the example in the hermetic venv and compares the output byte for
   byte, and `//python/docs/tasks:pages` checks the page and the catalogue. That is the one way task examples are shown
   and tested ([documentation tests](documentation_tests.md)). There is no second runner.
