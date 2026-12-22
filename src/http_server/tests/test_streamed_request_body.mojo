@@ -423,9 +423,9 @@ def test_a_body_larger_than_max_body_bytes_reaches_the_handler_in_pieces() raise
     """A 20,000-byte Content-Length body, twenty times `max_body_bytes`, is
     pulled with a 1,500-byte buffer: every piece fits the buffer, there are
     as many as the body needs, and they join to the body sent. The buffered
-    round refuses the same request with 413 before reading its body. (The
+    round refuses the same request with 413 before reading its body. The
     handler sends the body through the client as it pulls, so the test holds
-    whatever the platform's socket buffers.)"""
+    whatever the platform's socket buffers."""
     var body = _pattern(20_000)
     var rig = _Rig()
     var handler = _Puller(1500)
@@ -613,7 +613,7 @@ def test_a_body_the_handler_leaves_unread_closes_the_connection_after_the_answer
     var handler = _Puller(64)
     handler.pull = False
     var smuggled = "GET /smuggled HTTP/1.1\r\nHost: x\r\n\r\n"
-    _send(rig.peer, _head(len(smuggled)) + smuggled)
+    _send(rig.peer, _head(smuggled.byte_length()) + smuggled)
     assert_false(rig.step(handler))
     assert_equal(handler.calls, 1)
     var expected = HttpResponse(status=Int32(403))
