@@ -236,17 +236,17 @@ def test_provider_counts() raises:
 def test_ndv_merges_hll_registers() raises:
     var p = ParquetStatsProvider(_md(), Schema())
     assert_true(p.column_ndv_estimate_from_hll("h"))
-    var union = HyperLogLog()
+    var union_hll = HyperLogLog()
     for v in range(0, 900):
-        union.add_int64(Int64(v))
-    assert_equal(p.column_ndv_estimate("h").value(), union.estimate())
+        union_hll.add_int64(Int64(v))
+    assert_equal(p.column_ndv_estimate("h").value(), union_hll.estimate())
     # 300 values are in both row groups: the merge counts them once, well
     # under the summed distinct counts (1200).
     assert_true(p.column_ndv_estimate("h").value() < 1000)
     var merged = p.column_merged_hll_registers("h").value().copy()
     assert_equal(len(merged), HLL_NUM_REGISTERS)
     for j in range(HLL_NUM_REGISTERS):
-        assert_equal(merged[j], union.register(j))
+        assert_equal(merged[j], union_hll.register(j))
     # i has no registers: the estimate is the summed distinct counts.
     assert_false(p.column_ndv_estimate_from_hll("i"))
     assert_equal(p.column_ndv_estimate("i").value(), 11)

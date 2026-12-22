@@ -180,11 +180,15 @@ def _property(text: String, key: String) raises PortError -> String:
     """The value of `key` in `systemctl show` output (`Key=value` lines, in
     the manager's order). A property printed twice, or with an empty value,
     is refused: the manager prints each of these once and always with a
-    state, so either is not its output."""
+    state, so either is not its output. Lines end at a line feed, with a
+    carriage return before it dropped; any other character, a tab included,
+    is part of the line (the standard library's `splitlines` also breaks at
+    a tab before Mojo 1.3, and would read a key that follows one)."""
     var prefix = key + "="
     var found = 0
     var first = String()
-    for line in text.splitlines():
+    for raw in text.split("\n"):
+        var line = raw.removesuffix("\r")
         if line.startswith(prefix):
             found += 1
             if found == 1:

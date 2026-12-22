@@ -1,4 +1,5 @@
 load("@buildrules//rules/mojo:pack.bzl", "mojo_conda_holds")
+load("@buildrules//rules/native:defs.bzl", "native_library")
 load("@komira//tools/build/mojo:adopt.bzl", "mojo_adopted_library")
 load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
 load("@komira//tools/build/native:shared.bzl", "native_shared_library")
@@ -21,7 +22,8 @@ cxx_library(
 )
 
 # Cryptographic primitives: SHA-1 / SHA-2 / BLAKE2b-256, HMAC, HKDF, PBKDF2,
-# AES-GCM and ChaCha20-Poly1305, X25519, Ed25519, ECDSA P-256 / P-384, RSA
+# Argon2id (libsodium's Argon2, :sodium_native below), AES-GCM and
+# ChaCha20-Poly1305, X25519, Ed25519, ECDSA P-256 / P-384, RSA
 # (PKCS#1 v1.5 and PSS verify, RS256 sign from a PKCS#8 DER or PEM key), a
 # health-tested system entropy source and a ChaCha20 DRBG, hex encoding, and
 # X.509 chain validation with an embedded root store. The heavy primitives call
@@ -33,8 +35,81 @@ cxx_library(
 # (the entries to aws-lc's SHA-256 block functions), is `[native.komira_crypto_sha256_hw]` of mopm.toml:
 # `mojo_package` compiles it into `:native_komira_crypto_sha256_hw`, links it, and the archive of the
 # dependency awslc (`libawslc.a`), into every test of the package and of the packages that depend on
-# it, and packs the wrapper into `:conda`.
-mojo_package(path = ".")
+# it, and packs the wrapper into `:conda`. `[native.komira_sodium]` is `provided`: `natives` names
+# `:sodium_native` as `libkomira_sodium.a`, which `mojo_package` links and packs the same way.
+mojo_package(
+    path = ".",
+    natives = {"libkomira_sodium.a": ":sodium_native"},
+)
+
+# libsodium 1.0.20's Argon2 (ISC; the Argon2 and BLAKE2b files are CC0; LICENSE is in the archive), the
+# release archive pinned by url, sha256 and size, built as `libkomira_sodium.a` with every global symbol
+# renamed komira_sodium_X so it can share a process with any other libsodium. Only what argon2_ctx needs
+# is staged and compiled: Argon2 with the portable block function (argon2-fill-block-ref.c; the SIMD
+# variants are not staged, and with no HAVE_*INTRIN_H defined the selectors keep the portable ones), its
+# BLAKE2b (ref), sodium/utils.c (sodium_memzero, sodium_memcmp) and sodium/codecs.c (the base64 argon2.c's
+# encoded form names). native/komira_crypto_argon2id.c is the entry the Mojo calls, and defines the two
+# functions those files name from parts of libsodium that are not staged (sodium_misuse, randombytes_buf).
+# CONFIGURED=1 is what libsodium's configure sets; NATIVE_LITTLE_ENDIAN holds on every release platform.
+native_library(
+    name = "sodium_native",
+    soname = "libkomira_sodium.a",
+    upstream = {
+        "url": "https://github.com/jedisct1/libsodium/releases/download/1.0.20-RELEASE/libsodium-1.0.20.tar.gz",
+        "sha256": "ebb65ef6ca439333c2bb41a0c1990587288da07f6c7fd07cb3a18cc18d30ce19",
+        "size": 1925167,
+        "strip": "libsodium-1.0.20",
+        "files": [
+            "LICENSE",
+            "src/libsodium/crypto_generichash/blake2b/ref/blake2.h",
+            "src/libsodium/crypto_generichash/blake2b/ref/blake2b-compress-ref.c",
+            "src/libsodium/crypto_generichash/blake2b/ref/blake2b-ref.c",
+            "src/libsodium/crypto_generichash/blake2b/ref/generichash_blake2b.c",
+            "src/libsodium/crypto_pwhash/argon2/argon2-core.c",
+            "src/libsodium/crypto_pwhash/argon2/argon2-core.h",
+            "src/libsodium/crypto_pwhash/argon2/argon2-encoding.c",
+            "src/libsodium/crypto_pwhash/argon2/argon2-encoding.h",
+            "src/libsodium/crypto_pwhash/argon2/argon2-fill-block-ref.c",
+            "src/libsodium/crypto_pwhash/argon2/argon2.c",
+            "src/libsodium/crypto_pwhash/argon2/argon2.h",
+            "src/libsodium/crypto_pwhash/argon2/blake2b-long.c",
+            "src/libsodium/crypto_pwhash/argon2/blake2b-long.h",
+            "src/libsodium/crypto_pwhash/argon2/blamka-round-ref.h",
+            "src/libsodium/include/sodium/core.h",
+            "src/libsodium/include/sodium/crypto_generichash_blake2b.h",
+            "src/libsodium/include/sodium/export.h",
+            "src/libsodium/include/sodium/private/common.h",
+            "src/libsodium/include/sodium/private/implementations.h",
+            "src/libsodium/include/sodium/randombytes.h",
+            "src/libsodium/include/sodium/runtime.h",
+            "src/libsodium/include/sodium/utils.h",
+            "src/libsodium/sodium/codecs.c",
+            "src/libsodium/sodium/utils.c",
+        ],
+    },
+    srcs = [
+        "src/libsodium/crypto_generichash/blake2b/ref/blake2b-compress-ref.c",
+        "src/libsodium/crypto_generichash/blake2b/ref/blake2b-ref.c",
+        "src/libsodium/crypto_generichash/blake2b/ref/generichash_blake2b.c",
+        "src/libsodium/crypto_pwhash/argon2/argon2-core.c",
+        "src/libsodium/crypto_pwhash/argon2/argon2-encoding.c",
+        "src/libsodium/crypto_pwhash/argon2/argon2-fill-block-ref.c",
+        "src/libsodium/crypto_pwhash/argon2/argon2.c",
+        "src/libsodium/crypto_pwhash/argon2/blake2b-long.c",
+        "src/libsodium/sodium/codecs.c",
+        "src/libsodium/sodium/utils.c",
+        "native/komira_crypto_argon2id.c",
+    ],
+    includes = [
+        "src/libsodium/crypto_pwhash/argon2",
+        "src/libsodium/include/sodium",
+    ],
+    cflags = [
+        "-DCONFIGURED=1",
+        "-DNATIVE_LITTLE_ENDIAN=1",
+    ],
+    prefix = {"name": "komira_sodium", "min": 50},
+)
 
 # `:crypto`, the target the packages that depend on this library name, is `:lib` as komira's Mojo
 # rules take it (tools/build/mojo/adopt.bzl): the same file, so a dependent builds only once the tests have
@@ -46,6 +121,7 @@ mojo_adopted_library(
     name = "crypto",
     c_deps = [
         ":komira_crypto_sha256_hw",
+        ":sodium_native_cxx",
         "//third_party/aws-lc:crypto",
     ],
     deps = [
@@ -61,9 +137,9 @@ mojo_adopted_library(
     visibility = ["PUBLIC"],
 )
 
-# What `:conda` holds, read back from the built file: this package's own `.mojoc`, the wrapper archive that was
-# built and tested (`lib/libkomira_crypto_sha256_hw.a` is exactly the bytes of `:native_komira_crypto_sha256_hw`),
-# and the direct dependencies only.
+# What `:conda` holds, read back from the built file: this package's own `.mojoc`, the archives that were
+# built and tested (`lib/libkomira_crypto_sha256_hw.a` is exactly the bytes of `:native_komira_crypto_sha256_hw`,
+# `lib/libkomira_sodium.a` those of `:sodium_native`), and the direct dependencies only.
 mojo_conda_holds(
     name = "conda_holds",
     conda = ":conda",
@@ -71,7 +147,10 @@ mojo_conda_holds(
         "mojo-komira-ai.awslc >=0.1,<0.2",
         "mojo-komira-ai.encoding >=0.1,<0.2",
     ],
-    natives = {"libkomira_crypto_sha256_hw.a": ":native_komira_crypto_sha256_hw"},
+    natives = {
+        "libkomira_crypto_sha256_hw.a": ":native_komira_crypto_sha256_hw",
+        "libkomira_sodium.a": ":sodium_native",
+    },
     package = "crypto",
     sole = True,
     visibility = ["PUBLIC"],
@@ -88,8 +167,9 @@ conda_package(
     visibility = ["PUBLIC"],
 )
 
-# libkomira_crypto_native.so.1: the C this library owns (prefixed aws-lc and
-# the SHA-256 wrapper) as its own shared library, exporting the names its
+# libkomira_crypto_native.so.1: the C this library owns (prefixed aws-lc,
+# the SHA-256 wrapper, and prefixed libsodium's Argon2 with its entry) as its
+# own shared library, exporting the names its
 # sources call (tools/build/native/README.md, "Each library's shared
 # library"). Built and checked here, and packed into the library's conda
 # package (`native`).
@@ -97,6 +177,7 @@ native_shared_library(
     name = "komira_crypto_native",
     archives = [
         ":komira_crypto_sha256_hw",
+        ":sodium_native_cxx",
         "//third_party/aws-lc:crypto",
     ],
     # s2n-tls's archive (http_core's) calls aws-lc functions no Mojo

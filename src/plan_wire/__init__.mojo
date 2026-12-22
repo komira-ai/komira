@@ -96,6 +96,12 @@ from .plan_wire_udf_check import (
     PLAN_WIRE_UDF_CHECK_UNMODELLED_TAG,
 )
 
+# A SCAN OF A BOUND SOURCE BY NAME (`WireParquetSource.bound_source`): the
+# table of names a decode resolves such a scan against, and the refusal of a
+# name it does not bind. `plan_envelope_from_bytes` and `plan_from_bytes`
+# take the table; without it every bound scan is refused by name.
+from .plan_wire_bound import BIND_NAME_UNBOUND, PlanBoundSources
+
 # ★ THE MANY-FILE TWIN OF `schema_to_bytes`: a Parquet source the engine
 # resolved from a glob or a directory (its files, schema and Hive partition
 # columns), for a frontend in another language to splice into its scan.

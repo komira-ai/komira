@@ -1,6 +1,8 @@
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import komira
+import komira.pl as kpl
 
 # Unix timestamps in seconds and in milliseconds.
 Path("events.csv").write_text(
@@ -39,3 +41,36 @@ with komira.Session() as s:
     )
     for row in back.to_arrow().to_pylist():
         print(row)
+
+# The same with the frames. pandas: komira.to_datetime reads the integers in
+# the unit given. polars: from_epoch reads them, and .dt.epoch gives them back.
+# Each value is checked against Python's own count from the epoch.
+epoch = datetime(1970, 1, 1)
+with komira.Session() as s:
+    df = komira.read_csv("events.csv", session=s)
+    df["ts"] = komira.to_datetime(df["unix_s"], unit="s")
+    df["ts_ms"] = komira.to_datetime(df["unix_ms"], unit="ms")
+    rows = df.materialize().to_arrow().to_pylist()
+    assert len(rows) == 3
+    for r in rows:
+        assert r["ts"] == epoch + timedelta(seconds=r["unix_s"])
+        assert r["ts_ms"] == epoch + timedelta(milliseconds=r["unix_ms"])
+
+    rows = (
+        kpl.scan_csv("events.csv", session=s)
+        .with_columns(
+            kpl.from_epoch("unix_s").alias("ts"),
+            kpl.from_epoch("unix_ms", time_unit="ms").alias("ts_ms"),
+        )
+        .with_columns(
+            kpl.col("ts").dt.epoch("s").alias("back_s"),
+            kpl.col("ts_ms").dt.epoch("ms").alias("back_ms"),
+        )
+        .collect()
+        .to_arrow()
+        .to_pylist()
+    )
+    assert len(rows) == 3
+    for r in rows:
+        assert r["ts"] == epoch + timedelta(seconds=r["unix_s"])
+        assert (r["back_s"], r["back_ms"]) == (r["unix_s"], r["unix_ms"])
