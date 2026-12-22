@@ -38,8 +38,8 @@ def test_wrong_group_count() raises:
     _assert_refused("1::2:3:4:5:6:7:8")
     _assert_refused("1:2:3:4:5:6:7:8::")
     _assert_refused("::1:2:3:4:5:6:7:8")
-    _assert_refused("1:2:3:4:5:6:7:1.2.3.4")
-    _assert_refused("::1:2:3:4:5:6:1.2.3.4")
+    _assert_refused("1:2:3:4:5:6:7:192.0.2.4")
+    _assert_refused("::1:2:3:4:5:6:192.0.2.4")
 
 
 def test_more_than_one_compression() raises:
@@ -71,16 +71,16 @@ def test_group_digits() raises:
 def test_dotted_tail() raises:
     """A dotted IPv4 part comes last, is four decimal octets of at most 255,
     and an octet has no leading zero."""
-    _assert_refused("1.2.3.4::")
-    _assert_refused("::1.2.3.4:1")
-    _assert_refused("::1.2.3")
-    _assert_refused("::1.2.3.4.5")
-    _assert_refused("::1.2.3.256")
-    _assert_refused("::01.2.3.4")
-    _assert_refused("::1..3.4")
-    _assert_refused("::1.2.3.4.")
-    _assert_refused("::1.2.3.a")
-    _assert_refused("::1234.2.3.4")
+    _assert_refused("192.0.2.4::")
+    _assert_refused("::192.0.2.4:1")
+    _assert_refused("::192.0.2")
+    _assert_refused("::192.0.2.4.5")
+    _assert_refused("::192.0.2.256")
+    _assert_refused("::192.0.02.4")
+    _assert_refused("::192..2.4")
+    _assert_refused("::192.0.2.4.")
+    _assert_refused("::192.0.2.a")
+    _assert_refused("::1920.0.2.4")
 
 
 def test_brackets() raises:

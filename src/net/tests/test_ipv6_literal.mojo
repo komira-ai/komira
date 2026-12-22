@@ -96,7 +96,7 @@ def test_trailing_dotted_ipv4() raises:
 
 
 def test_bracketed_url_host() raises:
-    """The host of a URL such as `https://[2001:db8::1]:8443/` keeps its
+    """The host of a URL such as `https://[::1]:8443/` keeps its
     brackets in a URL's authority; `parse_ip_literal` takes it as the address
     inside them."""
     _assert_v6(
