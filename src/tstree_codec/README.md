@@ -4,7 +4,7 @@ The tree lists and the tree manifest of
 [tierstore](https://github.com/komira-ai/tierstore), read and written as pure
 bytes: the same bytes tierstore writes, the same refusals of what it refuses,
 with tierstore's messages. A tree is made of the folder records of
-[`tstr_codec`](../tstr_codec/README.md), on which this package depends.
+[`tstr_codec`](https://github.com/komira-ai/komira/tree/main/src/tstr_codec), on which this package depends.
 
 | format | what it is | here |
 |---|---|---|

@@ -292,7 +292,7 @@ def _sidecar_error(
             _ = _sidecar(bytes.value(), tree_id)
         else:
             _ = open_sidecar(
-                Optional[Span[UInt8, StaticConstantOrigin]](), tree_id
+                Optional[Span[UInt8, ImmStaticOrigin]](), tree_id
             )
     except e:
         return e.copy()

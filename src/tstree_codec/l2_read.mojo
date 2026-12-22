@@ -161,7 +161,7 @@ def _header_crc(header: Span[UInt8, _]) -> UInt32:
 
 def _cells_of(size: UInt64) -> UInt64:
     """The number of cells of a pack of `size` bytes."""
-    return size // CELL_BYTES + (1 if size % CELL_BYTES != 0 else 0)
+    return size // CELL_BYTES + UInt64(1 if size % CELL_BYTES != 0 else 0)
 
 
 # --- the list ----------------------------------------------------------------
@@ -710,7 +710,7 @@ struct TreeListL2[o: ImmOrigin](Movable):
         """The bytes of the version 2 list the L2 list holds."""
         var out = _Collect()
         self._project(out)
-        return out.bytes^
+        return out^.into_bytes()
 
     def projection_digest(self) -> TreeDigest:
         """The SHA-256 of `projection()`, hashed as it is made."""
@@ -789,6 +789,9 @@ struct _Collect(_Put):
 
     def put(mut self, piece: Span[UInt8, _]):
         self.bytes.extend(piece)
+
+    def into_bytes(deinit self) -> List[UInt8]:
+        return self.bytes^
 
 
 struct _Hash(_Put):

@@ -227,7 +227,7 @@ def _hex(value: UInt64) -> String:
 def _hex8(value: UInt32) -> String:
     """`value` as exactly 8 lowercase hex digits (Rust's `{:08x}`)."""
     var digits = _hex(UInt64(value))
-    while len(digits) < 8:
+    while digits.byte_length() < 8:
         digits = "0" + digits
     return digits^
 

@@ -209,6 +209,14 @@ def sidecar_from_v2[
     the version 2 writer lays them out (`V2_*`), a pack `packs` does not
     give, an empty one, cells that are not those of its size, and a file or
     range past the end of its pack."""
+    return _sidecar(v2.as_imm(), packs)
+
+
+def _sidecar[
+    o: ImmOrigin, P: PackSource
+](v2: Span[UInt8, o], mut packs: P) raises TstreeError -> List[UInt8]:
+    """`sidecar_from_v2` over an immutable span, whose sections may be read
+    side by side."""
     if len(v2) < _V2_HEADER_LEN or not is_tree_list_v2(v2):
         raise _v2_fault(TstreeRefusal.V2_NOT_V2, "not a version 2 list")
     if _le_u16(v2, 8) != 1 or _le_u16(v2, 10) != 0 or _le_u32(v2, 12) != 0:
@@ -336,9 +344,11 @@ def sidecar_from_v2[
     )
 
 
-def _keys(
-    offsets: Span[UInt8, _], blob: Span[UInt8, _], count: Int
-) raises TstreeError -> List[String]:
+def _keys[
+    o: ImmOrigin
+](offsets: Span[UInt8, o], blob: Span[UInt8, o], count: Int) raises TstreeError -> List[
+    String
+]:
     """The keys: each 1 to 1024 bytes of UTF-8 within the blob, the first
     at 0, each after the one before it, the last ending at the blob's
     end."""

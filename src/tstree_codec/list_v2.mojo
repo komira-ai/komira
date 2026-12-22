@@ -278,12 +278,12 @@ struct TreeListV2[o: ImmOrigin](Movable):
 
     def _walk(
         self, format: _Format
-    ) -> _Walk[Self.o, Self.o, Self.o, StaticConstantOrigin]:
+    ) -> _Walk[Self.o, Self.o, Self.o, ImmStaticOrigin]:
         return _Walk(
             self._entries,
             self._digests,
             self._names,
-            Span[UInt8, StaticConstantOrigin](),
+            Span[UInt8, ImmStaticOrigin](),
             format,
         )
 

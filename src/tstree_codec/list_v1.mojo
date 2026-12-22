@@ -278,7 +278,7 @@ def tree_list_digest(key: String) -> Optional[TreeDigest]:
     key."""
     if not key.startswith(TREE_LIST_PREFIX):
         return None
-    var rest = String(key[byte = len(TREE_LIST_PREFIX) :])
+    var rest = String(key[byte = TREE_LIST_PREFIX.byte_length() :])
     try:
         return TreeDigest.from_hex(rest)
     except:
