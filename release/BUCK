@@ -51,7 +51,10 @@ RELEASE_NATIVES = {
         "komira_zstd": "//third_party/zstd:zstd_native",
         "snappy": "//third_party/snappy:snappy_native",
     },
-    "crypto": {"komira_crypto_sha256_hw": "//src/crypto:native_komira_crypto_sha256_hw"},
+    "crypto": {
+        "komira_crypto_sha256_hw": "//src/crypto:native_komira_crypto_sha256_hw",
+        "komira_sodium": "//src/crypto:native_komira_sodium",
+    },
     "libc": {"komira_libc_posix": "//src/libc:native_komira_libc_posix"},
     "log": {"komira_log_holder": "//src/log:native_komira_log_holder"},
     "lz4": {"komira_lz4": "//third_party/lz4:lz4_native"},
@@ -340,9 +343,8 @@ zig_test(
 # komira//tools/build/platforms:darwin-arm64` by release-macos.yml's `release-macos` job on the farm's
 # macOS workers, once per release, and as the osx-arm64 half of :mopm_release_artifacts by release.yml's
 # `mopm-stage`, which publishes it. //ci:pr builds for the client's
-# platform only; pr.yml's macOS part builds this set (or the libraries of it the change reaches,
-# tools/build/ci/darwin.bxl) for darwin-arm64, and its last step configures and analyses it, running
-# no action (darwin_analysis.bxl). The zig case //:release_macos_cases holds that no other line of a
+# platform only; no pull request builds this set. release-macos.yml builds it for darwin-arm64 after the merge,
+# and its last step configures and analyses it, running no action (darwin_analysis.bxl). The zig case //:release_macos_cases holds that no other line of a
 # workflow that runs on a pull request names it or a macOS platform.
 # The set's definition and this file, for the zig cases that hold the set to one list
 # (//:release_macos_cases).
@@ -375,7 +377,7 @@ mopm_darwin_libs(
 # target, named by its label). release-macos.yml's step `build every //src library for macOS` builds it with
 # `--target-platforms komira//tools/build/platforms:darwin-arm64` on the farm's macOS workers, after the
 # merge, so each library's welded tests run there. No pull request builds it: //ci:pr leaves it out (EXCLUDED
-# of tools/build/ci/rules.bzl), and pr.yml's last step holds the files to the graph and configures and
+# of tools/build/ci/rules.bzl), and release-macos.yml's last step holds the files to the graph and configures and
 # analyses it for darwin-arm64, running no action (darwin_analysis.bxl).
 darwin_src_libs(
     name = "darwin_src_libs",
@@ -385,7 +387,7 @@ darwin_src_libs(
 
 # The gate of :mopm_release_artifacts: it is compatible only under `-c komira_release.mac_tree=true`, which the two
 # places that register the macOS execution platform pass (release.yml's step `build the packages`, and
-# darwin_analysis.buckconfig for pr.yml's analysis). Anywhere else (a Linux graph query of `//...`, the pull request
+# darwin_analysis.buckconfig for release-macos.yml's analysis). Anywhere else (a Linux graph query of `//...`, the pull request
 # check) it is incompatible and skipped, since its macOS half cannot be configured without that platform.
 config_setting(
     name = "mac_tree",
@@ -404,7 +406,7 @@ constraint_value(
 # :mopm_artifacts (linux-64) and :mopm_darwin_libs (osx-arm64, configured for darwin-arm64 by the rule's
 # transition, so it is built on the farm's macOS workers), merged into one `mopm stage --artifacts` directory. Built
 # only with the macOS execution platform registered (`mopm-stage` names the file of the macOS keys for this one
-# step), so //ci:pr leaves it out (EXCLUDED of tools/build/ci/rules.bzl); pr.yml's last step configures and
+# step), so //ci:pr leaves it out (EXCLUDED of tools/build/ci/rules.bzl); release-macos.yml's last step configures and
 # analyses it (darwin_analysis.bxl), running no action.
 mopm_release_artifacts(
     name = "mopm_release_artifacts",
@@ -442,7 +444,7 @@ npm_packages(
 # published main package names the macOS package only after its install test passed on a farm Mac. Built
 # only with the macOS execution platform registered: compatible only under `-c komira_release.mac_tree=true`
 # (:mac_tree above), which that job passes and darwin_analysis.buckconfig too, so //ci:pr leaves it out
-# (EXCLUDED of tools/build/ci/rules.bzl) and pr.yml's last step configures and analyses it, running no action.
+# (EXCLUDED of tools/build/ci/rules.bzl) and release-macos.yml's last step configures and analyses it, running no action.
 npm_packages_macos(
     name = "npm_packages_macos_arm64",
     main = _NPM_MAIN,

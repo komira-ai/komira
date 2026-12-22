@@ -80,7 +80,7 @@ COVERAGE_INFO_ONLY_DIRS = ["src/tests"]
 # until it has a row (without one, the library would depend on its own
 # gate's directory, which depends on the library: a cycle of configured
 # targets, whatever waits for the gate). It only shrinks: the check also holds it within the
-# frozen list `_CEILING` of no_gate.bxl, so a new row means a reviewed edit
+# frozen list COVERAGE_NO_GATE_CEILING below, so a new row means a reviewed edit
 # of that list too, not only a new dependency of covcheck.
 #
 # Each still has its coverage binaries and runs; its gate is the target
@@ -92,6 +92,13 @@ COVERAGE_NO_GATE = {
     "komira//src/json:json": _CLOSURE + " (covcheck reads and writes JSON with it)",
     "komira//tools/build/coverage:covcheck": _CLOSURE + " (the library covcheck_bin runs)",
 }
+
+# The rows COVERAGE_NO_GATE may hold, frozen: the ledger only shrinks
+# (no_gate.bxl). When a row goes, delete it here as well.
+COVERAGE_NO_GATE_CEILING = [
+    "komira//src/json:json",
+    "komira//tools/build/coverage:covcheck",
+]
 
 # The libraries whose coverage gate reads their tests' branch records
 # (tools/build/coverage/branch/README.md; covcheck's --branch-lcov), by
@@ -178,6 +185,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/physical_plan:physical_plan": "its two tests' branches all classify (148 arms of 2 files)",
     "komira//src/plan_ir:plan_ir": "its 25 tests' branches all classify (1514 arms of 10 files)",
     "komira//src/plan_stats:plan_stats": "its test's branches all classify (116 arms of 2 files)",
+    "komira//src/plist:plist": "its tests' branches all classify",
     "komira//src/protobuf:protobuf": "its two tests' branches all classify (106 arms of 2 files)",
     "komira//src/resources:resources": "its test's branches all classify (2 arms of 1 file)",
     "komira//src/retry:retry": "its six tests' branches all classify (74 arms of 4 files)",
@@ -187,6 +195,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/secret_store:secret_store": "its test's branches all classify (10 arms of 2 files)",
     "komira//src/snapshotter:snapshotter": "its two tests' branches all classify (30 arms of 1 file)",
     "komira//src/spsc_ring:spsc_ring": "its four tests' branches all classify (50 arms of 2 files, 2 of them `try` arms)",
+    "komira//src/ssh_client:ssh_client": "its tests' branches all classify",
     "komira//src/ssh_keys:ssh_keys": "its tests' branches all classify",
     "komira//src/sync:sync": "its test's branches all classify (4 arms of 1 file)",
     "komira//src/tar:tar": "its tests' branches all classify",

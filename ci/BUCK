@@ -33,8 +33,8 @@ filegroup(
 )
 
 # `pr` and `pr_default` are the Linux part of the pull request check: they hold checks that exist
-# on Linux only, so they are skipped as incompatible for another target platform; the macOS step
-# of `pr / check` builds //release:mopm_darwin_libs instead (tools/build/ci/darwin.bzl).
+# on Linux only, so they are skipped as incompatible for another target platform. `pr / check` has no
+# macOS part; release-macos.yml builds the macOS set after the merge.
 ci_aggregate(
     name = "pr",
     deps = TARGETS,

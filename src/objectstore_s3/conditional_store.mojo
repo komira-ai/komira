@@ -67,6 +67,7 @@ from objectstore.types import (
 )
 
 from .config import S3Config
+from .s3express import S3ExpressSessions
 from .store import S3Store
 
 
@@ -102,6 +103,8 @@ struct S3ConditionalStore[
     var _creds: Self.T
     var _clock: Self.K
     var _store: ArcPointer[Optional[S3Store[Self.C, Self.T, Self.K]]]
+    # The S3 Express sessions of a directory bucket, shared with clones.
+    var _sessions: S3ExpressSessions
 
     def __init__(
         out self,
@@ -111,9 +114,12 @@ struct S3ConditionalStore[
         http_config: HttpClientConfig,
         var creds: Self.T,
         var clock: Self.K,
+        sessions: S3ExpressSessions = S3ExpressSessions(),
     ):
         """A store bound to `bucket`. Nothing is built or dialed here: the
-        S3 store is built on the first verb."""
+        S3 store is built on the first verb. `sessions` holds the S3 Express
+        sessions of a directory bucket, shared with every holder of a copy
+        of the handle."""
         self._bucket = bucket^
         self._config = config^
         self._mk_connector = mk_connector
@@ -123,6 +129,7 @@ struct S3ConditionalStore[
         self._store = ArcPointer[Optional[S3Store[Self.C, Self.T, Self.K]]](
             Optional[S3Store[Self.C, Self.T, Self.K]](None)
         )
+        self._sessions = sessions.copy()
 
     @staticmethod
     def built(
@@ -132,17 +139,19 @@ struct S3ConditionalStore[
         http_config: HttpClientConfig,
         var creds: Self.T,
         var clock: Self.K,
+        sessions: S3ExpressSessions = S3ExpressSessions(),
     ) raises -> Self:
         """A store whose S3 store is built now, so a failure to build it (a
         bad endpoint, a connector that cannot be made) raises here rather
         than on the first verb."""
-        var s = Self(bucket^, config^, mk_connector, http_config, creds^, clock^)
+        var s = Self(bucket^, config^, mk_connector, http_config, creds^, clock^, sessions)
         s._build_if_absent()
         return s^
 
     def clone(self) -> Self:
         """A store on the same bucket and configuration with its OWN, not
-        yet built, S3 store (a new Arc). Infallible."""
+        yet built, S3 store (a new Arc), sharing this one's S3 Express
+        sessions. Infallible."""
         return Self(
             self._bucket.copy(),
             self._config.copy(),
@@ -150,6 +159,7 @@ struct S3ConditionalStore[
             self._http_config,
             self._creds.copy(),
             self._clock.copy(),
+            self._sessions,
         )
 
     def bucket(self) -> String:
@@ -166,6 +176,7 @@ struct S3ConditionalStore[
                     self._http_config,
                     self._creds.copy(),
                     self._clock.copy(),
+                    self._sessions,
                 )
             )
 
@@ -177,7 +188,8 @@ struct S3ConditionalStore[
         return self._store[].value().head(self._bucket, path.raw())
 
     def list_with_delimiter(self, prefix: Path) raises -> ListResult:
-        """The `/`-delimited listing under `prefix`, every page drained."""
+        """The `/`-delimited listing under `prefix`, every page drained, in
+        S3's order: none for a directory bucket (`S3Store.list`)."""
         self._build_if_absent()
         return self._store[].value().list(self._bucket, prefix.raw(), String("/"))
 

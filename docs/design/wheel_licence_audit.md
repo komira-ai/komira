@@ -25,7 +25,7 @@ the built files; this page adds what each file contains.
 | `libkomira_scan_source_native.so.1` | none: komira's C | Apache-2.0 | none | (LICENSE) |
 | `libkomira_compression_native.so.1` | snappy 1.3.1 (static); zstd 1.5.7 (static, names prefixed `komira_zstd_`); LLVM libc++ and libc++abi from the Zig toolchain (static, symbols local) | BSD-3-Clause (snappy); BSD-3-Clause, the option komira takes of zstd's BSD-3-Clause or GPL-2.0; Apache-2.0 with LLVM exceptions | snappy and zstd: copyright notice, conditions and disclaimer reproduced for binary redistribution; libc++: none for object code (LLVM exception), recorded anyway | "Third-party code inside the native files" 1, 3 and 6 |
 | `libkomira_parquet_codec_native.so.1` | Brotli decoder 1.1.0 (static, names prefixed `komira_brotli_`) | MIT | copyright notice and permission notice reproduced | same section, 2 |
-| `libkomira_crypto_native.so.1` | aws-lc 1.39.0 libcrypto (static, names prefixed `komira_awslc_`), with komira's SHA-256 C | Apache-2.0 OR ISC (AWS-LC's files); OpenSSL License and original SSLeay License, ISC, MIT, BSD-3-Clause (inherited parts, as its LICENSE states) | its NOTICE reproduced in `NOTICE`; its LICENSE (every notice, condition and disclaimer of those licences) carried unmodified as `.dist-info/licenses/AWS_LC_LICENSE` | same section, 4 |
+| `libkomira_crypto_native.so.1` | aws-lc 1.39.0 libcrypto (static, names prefixed `komira_awslc_`), with komira's SHA-256 C; libsodium 1.0.20's Argon2 and its BLAKE2b, utils and codecs (static, names prefixed `komira_sodium_`), with komira's Argon2id entry | Apache-2.0 OR ISC (AWS-LC's files); OpenSSL License and original SSLeay License, ISC, MIT, BSD-3-Clause (inherited parts, as its LICENSE states); ISC (libsodium), CC0 1.0 (its Argon2 and BLAKE2b files) | aws-lc: its NOTICE reproduced in `NOTICE`; its LICENSE (every notice, condition and disclaimer of those licences) carried unmodified as `.dist-info/licenses/AWS_LC_LICENSE`; libsodium: copyright notice and permission notice reproduced | same section, 4 and 8 |
 | `libkomira_http_core_native.so.1` | s2n-tls 1.5.6 (static, names prefixed `komira_s2n_`); `DT_NEEDED` on the crypto owner above | Apache-2.0 | its NOTICE reproduced in `NOTICE`; its LICENSE carried unmodified as `.dist-info/licenses/S2N_TLS_LICENSE` | same section, 5 |
 | `libKGENCompilerRTShared.so` | Modular's Mojo runtime: binary, unmodified from the pinned `mojo-compiler` conda package | Modular Community License Terms (`LicenseRef-Modular-Proprietary`) | the licence text displayed with the copies, which the wheel carries as `.dist-info/licenses/MODULAR_LICENSE`, and the package's `Third-Party-Notices` (`.dist-info/licenses/MODULAR_THIRD_PARTY_NOTICES`) | "The Mojo runtime: Modular's libraries, carried in the wheel" |
 | `libAsyncRTRuntimeGlobals.so` | same | same | same | same |
@@ -34,7 +34,8 @@ the built files; this page adds what each file contains.
 Sources and pins: snappy `//third_party/snappy` (version and archive sha256
 there), Brotli `//third_party/brotli`, aws-lc `//third_party/aws-lc`, s2n-tls
 `//third_party/s2n-tls`, zstd `//third_party/zstd`, lz4 `//third_party/lz4`
-(same). The archive's `COPYING`, `LICENSE` and (lz4) `lib/LICENSE` are
+(same), libsodium `//src/crypto:sodium_native` (its archive's `LICENSE` is
+staged unmodified by `:sodium_native_upstream`). The archive's `COPYING`, `LICENSE` and (lz4) `lib/LICENSE` are
 extracted unmodified as that target's files.
 
 ## What the wheel does not carry

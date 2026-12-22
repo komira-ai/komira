@@ -1,7 +1,7 @@
 [package]
 name = "komira-ai/crypto"
 version = "0.1.0"
-description = "Cryptographic primitives: SHA-1 and SHA-2, BLAKE2b-256, HMAC, HKDF, PBKDF2, AES-GCM, ChaCha20-Poly1305, X25519, Ed25519, ECDSA P-256 and P-384, RSA, a health-tested entropy source and DRBG, and X.509 chain validation, over aws-lc."
+description = "Cryptographic primitives: SHA-1 and SHA-2, BLAKE2b-256, HMAC, HKDF, PBKDF2, Argon2id (over libsodium), AES-GCM, ChaCha20-Poly1305, X25519, Ed25519, ECDSA P-256 and P-384, RSA, a health-tested entropy source and DRBG, and X.509 chain validation, over aws-lc."
 license = "Apache-2.0"
 repository = "https://github.com/komira-ai/komira"
 readme = "README.md"
@@ -20,6 +20,12 @@ mojo = ["1.1.0"]
 kind = "static"
 srcs = ["native/komira_crypto_sha256_hw.c"]
 needs = ["libawslc.a"]
+
+# libkomira_sodium.a is built by the `native_library` target :sodium_native of BUCK (libsodium 1.0.20's Argon2, ISC, from the pinned release archive, every
+# symbol renamed komira_sodium_*, with native/komira_crypto_argon2id.c), which BUCK's `natives = {...}` names: an archive of the build, not compiled by mopm.
+[native.komira_sodium]
+kind = "static"
+provided = true
 
 [targets]
 lib = { path = "src/crypto" }

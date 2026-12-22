@@ -16,15 +16,17 @@ from column_kernels.cast_null import (
     eval_cast_float_to_int,
 )
 from column_kernels.compiler_helpers import clone_array_validity, int64_to_float64
+from kernels.cast_string_to_number import (
+    cast_string_to_float32,
+    cast_string_to_float64,
+    cast_string_to_int32,
+    cast_string_to_int64,
+)
 from kernels.cast_to_varchar_kernels import (
     cast_float32_to_string,
     cast_float64_to_string,
     cast_int32_to_string,
     cast_int64_to_string,
-    cast_string_to_float32,
-    cast_string_to_float64,
-    cast_string_to_int32,
-    cast_string_to_int64,
 )
 from kernels.date_add import date32_to_timestamp_us
 from plan_expr.expr import Expr
@@ -344,6 +346,13 @@ def _project_cast(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion]:
         var c = child_col^
         c.arrow_type = ArrowType.INT64
         return c^
+    elif src_at.is_duration() and target == DType.int64 and not target_arrow.is_duration():
+        # forward: DURATION_* -> INT64 (relabel only; the values stay ticks
+        # in the column's unit). Guard: target_arrow being a duration is a
+        # duration-to-duration cast, which has no arm and is not picked here.
+        var c = child_col^
+        c.arrow_type = ArrowType.INT64
+        return c^
     elif src_at == ArrowType.INT32 and target_arrow == ArrowType.DATE32:
         # reverse: INT32 -> DATE32 (relabel only)
         var c = child_col^
@@ -352,6 +361,12 @@ def _project_cast(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion]:
     elif src_at == ArrowType.INT64 and target_arrow.is_timestamp():
         # reverse: INT64 -> TIMESTAMP_* (relabel only — values are
         # assumed to be in the target unit; no scale).
+        var c = child_col^
+        c.arrow_type = target_arrow
+        return c^
+    elif src_at == ArrowType.INT64 and target_arrow.is_duration():
+        # reverse: INT64 -> DURATION_* (relabel only — values are ticks in
+        # the target unit; no scale).
         var c = child_col^
         c.arrow_type = target_arrow
         return c^

@@ -602,6 +602,20 @@ trait WireDecoder(Copyable, Movable):
     ) raises:
         ...
 
+    # `map<string, uint32>`. The proto3-JSON value is a number, or its
+    # decimal text quoted; a value past 2^32 - 1 is refused.
+    def read_into_string_u32_map(
+        mut self, mut out: Dict[String, UInt32]
+    ) raises:
+        ...
+
+    # `map<string, uint64>`. The proto3-JSON value is the uint64's decimal
+    # text, quoted (as the mapping writes it) or bare.
+    def read_into_string_u64_map(
+        mut self, mut out: Dict[String, UInt64]
+    ) raises:
+        ...
+
     def read_into_string_i32_map(
         mut self, mut out: Dict[String, Int32]
     ) raises:

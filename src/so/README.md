@@ -358,14 +358,15 @@ registration it refuses leaves that table as it was. `register_csv` and
 `register_json` are the calls on values:
 
 ```mojo
-from runtime_paths import test_tmpdir
+from std.tempfile import mkdtemp
 from so import Session, register_csv, register_json, sql_result
 from std.testing import assert_equal, assert_true
 
-var csv = test_tmpdir() + "/readme_people.csv"
+var dir = mkdtemp()
+var csv = dir + "/readme_people.csv"
 with open(csv, "w") as f:
     f.write("id|name\n1|ann\n2|bob\n")
-var jsonl = test_tmpdir() + "/readme_events.jsonl"
+var jsonl = dir + "/readme_events.jsonl"
 with open(jsonl, "w") as f:
     f.write('{"id":1,"v":"x"}\n{"id":2,"v":"y"}\n')
 
@@ -390,6 +391,7 @@ path (one file, a glob or a directory) and a `KOMIRA_HIVE_*` mode in, the
 
 ```mojo
 from std.os import makedirs
+from std.tempfile import mkdtemp
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -397,11 +399,10 @@ from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
 from parquet_writer.record_batch_writer import write_record_batch_to_parquet_bytes
 from plan_proto.plan import WireParquetSource
 from proto_codec import decode_proto
-from runtime_paths import test_tmpdir
 from so import KOMIRA_HIVE_AUTO, KOMIRA_HIVE_OFF, Session, parquet_source_bytes
 from std.testing import assert_equal, assert_true
 
-var root = test_tmpdir() + "/readme_by_year"
+var root = mkdtemp() + "/readme_by_year"
 for year in ["2026", "2027"]:
     makedirs(root + "/year=" + year, exist_ok=True)
     var ids = PrimitiveArray[DType.int64].allocate(1)
@@ -627,19 +628,19 @@ assert_true(refused.startswith("QUERY_CANCELLED: execute: "))
 plan over no table holds its rows in memory, which the wire refuses):
 
 ```mojo
+from std.tempfile import mkdtemp
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
 from parquet_writer.record_batch_writer import write_record_batch_to_parquet_bytes
 from plan_wire import plan_to_bytes
-from runtime_paths import test_tmpdir
 from sdk_exec.run_control import RunControl
 from so import KOMIRA_STEP_EXECUTE, Session, is_cancelled_error, plan_result, register_parquet
 from sql.sql_frontend import plan_from_sql
 from std.testing import assert_equal, assert_true
 
-var path = test_tmpdir() + "/readme_plan_run.parquet"
+var path = mkdtemp() + "/readme_plan_run.parquet"
 var ids = PrimitiveArray[DType.int64].allocate(1)
 ids.set(0, Scalar[DType.int64](1))
 var columns = SchemaBuilder()
