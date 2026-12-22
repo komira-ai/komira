@@ -191,6 +191,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`morsel`](../src/morsel/) | depends on an unpublished library | imports `arrow`, `column_kernels`, `exec_types`, `physical_plan`, `plan_expr`, `plan_ir`, `plan_stats`, `scan_source` |
 | [`mysql_wire`](../src/mysql_wire/) | depends on an unpublished library | imports `async_rt`, `http_core` |
 | [`net`](../src/net/) | depends on an unpublished library | imports `async_rt` |
+| [`nfs3_server`](../src/nfs3_server/) | depends on an unpublished library | imports `async_rt` |
 | [`notify_client`](../src/notify_client/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `oauth` |
 | [`notify_signal`](../src/notify_signal/) | depends on an unpublished library | imports `http_auth`, `http_core`, `oauth`, `relay`, `relay_sdk` |
 | [`oauth`](../src/oauth/) | depends on an unpublished library | imports `jose`, `jwks` |
