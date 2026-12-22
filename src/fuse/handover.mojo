@@ -187,8 +187,9 @@ struct Handover(Movable):
         var got = _recv_rights(socket, Span(data), _SCM_MAX_FD)
         # Owned at once, so each is closed on any refusal below.
         var fds = Slab[OwnedFd](len(got[1]))
-        for number in got[1]:
-            fds.append(OwnedFd(number))
+        ref numbers = got[1]
+        for i in range(len(numbers)):
+            fds.append(OwnedFd(numbers[i]))
         var n = Int(
             _checked(
                 got[0],
