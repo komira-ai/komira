@@ -4,6 +4,7 @@
 schema = 1
 name = "komira-typescript-tasks"
 summary = "How to do common data tasks with the komira TypeScript package."
+domain = "komira.dev"
 license = "Apache-2.0"
 lang = "en"
 # The first task of the catalogue: the tree has no index page of its own (docs/tasks/README.md is the catalogue's).

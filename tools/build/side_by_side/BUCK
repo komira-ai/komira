@@ -19,6 +19,7 @@ zig_module(
         "//tools/build/coverage:",
         "//tools/build/rerun:",
         "//tools/build/side_by_side:",
+        "//tools/build/skill_links:",
     ],
 )
 

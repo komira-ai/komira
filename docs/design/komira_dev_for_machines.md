@@ -140,6 +140,12 @@ to the tested files. What this design adds and does not add:
   DataFrame pages), and three rules for agents, each a fact the build holds: use the task pages'
   programs, do not write komira code for a task with no Python page, and the install line. Listing komira needs a
   submission by the repository's owner (held step 1).
+- **A skill** for agents that install one: [skills/komira/skill.md](../../skills/komira/skill.md),
+  written by hand, says what komira is, how a task runs in Python, and links the programs of the
+  task pages by their URLs in the repository. buildrules' docs tools make from it the bundle an agent
+  installs (`SKILL.md` and its tarball), which the skill's site carries under `skills/`; nothing
+  publishes it yet. Every link of the text is checked to name a file of a tested task example,
+  whose run must pass before the bundle is built.
 - **The generated reference** joins the agents' sources when the site's build writes it: the
   site's llms.txt links it, and context7.json gains its folder if it is committed as Markdown.
 - **Readers that need no listing.** Services that serve any public GitHub repository or llms.txt
@@ -175,11 +181,13 @@ to the tested files. What this design adds and does not add:
 |---|---|
 | `//tools/build/llms:tool` | the Zig tool: `site-text` writes the files above ([site_text.zig](../../tools/build/llms/site_text.zig)), `answers-check` checks the record ([answers.zig](../../tools/build/llms/answers.zig)); built behind its unit tests, `:llms_unit` |
 | `//python/docs/tasks:llms` | `site-text` over [the catalogue](../tasks/catalogue.json) and the Python task pages, after `:pages` and `:examples` |
+| `//skills/komira:docs` | the skill's site, with the bundle of `:docs_skill` under `skills/`, after `:skill_examples_link_existing_tested_files` ([tools/build/skill_links](../../tools/build/skill_links/README.md)) and every task example it links |
 | `//docs/llm_answers:check` | `answers-check` over the questions and every round |
 
-The rules are in [tools/build/llms/defs.bzl](../../tools/build/llms/defs.bzl). Both targets are
-roots of the pull request's check, so a page that the copy cannot carry, or a record row that
-breaks the format, fails the pull request that brings it.
+The rules of `//python/docs/tasks:llms` and `//docs/llm_answers:check` are in
+[tools/build/llms/defs.bzl](../../tools/build/llms/defs.bzl). Both are roots of the pull request's
+check, so a page that the copy cannot carry, or a record row that breaks the format, fails the pull
+request that brings it.
 
 ## The steps held for the owner
 
