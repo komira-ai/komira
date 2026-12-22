@@ -10,7 +10,7 @@
 # among them). Hermetic: nothing here calls getaddrinfo.
 # =============================================================================
 
-from std.testing import assert_equal
+from std.testing import TestSuite, assert_equal
 
 from net.dns import parse_ip_literal, resolve_host
 
@@ -115,3 +115,7 @@ def test_resolve_host_refuses_before_any_lookup() raises:
     except e:
         message = String(e)
     assert_equal(message, "dns: malformed IPv6 literal '2001:db8::g'")
+
+
+def main() raises:
+    TestSuite.discover_tests[__functions_in_module()]().run()

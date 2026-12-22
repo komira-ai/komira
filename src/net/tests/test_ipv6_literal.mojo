@@ -8,7 +8,7 @@
 # brackets. Hermetic: a literal never reaches getaddrinfo.
 # =============================================================================
 
-from std.testing import assert_equal, assert_false, assert_true
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from net.dns import IpAddr, parse_ip_literal, resolve_host, resolve_host_be
 
@@ -145,3 +145,7 @@ def test_resolve_host_be_refuses_a_v6_literal() raises:
         message,
         "DnsError[NO_IPV4_RECORD]: host '::1' is an IPv6 address",
     )
+
+
+def main() raises:
+    TestSuite.discover_tests[__functions_in_module()]().run()

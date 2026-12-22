@@ -9,7 +9,7 @@
 # =============================================================================
 
 from std.sys.info import CompilationTarget
-from std.testing import assert_equal, assert_true
+from std.testing import TestSuite, assert_equal, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.socket_setup import (
@@ -114,8 +114,11 @@ def test_connect_v6_to_a_port_without_listener_is_refused() raises:
         _ = TcpStream.connect_v6[NoopSink](reactor, inet6_loopback(), port)
     except e:
         message = String(e)
+    # A reset ends the dial with one of two messages, by whether connect(2)
+    # reported it at once or through SO_ERROR; never with a timeout.
     assert_true(
-        message.startswith("TcpStream.connect: connect"),
+        message == "TcpStream.connect: connect() error"
+        or message.startswith("TcpStream.connect: connect failed (errno="),
         "dial message: '" + message + "'",
     )
     _ = rt^
@@ -130,3 +133,7 @@ def test_socket_setup_refuses_a_bad_descriptor() raises:
     except e:
         message = String(e)
     assert_equal(message, "bind_inet6: bad fd")
+
+
+def main() raises:
+    TestSuite.discover_tests[__functions_in_module()]().run()

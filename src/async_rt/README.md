@@ -29,8 +29,9 @@ async code is built from, in one package:
   timer wheel; `SleepWheel`, whose `WheelSleeper` is retry's `Sleeper` on
   it), `spawner` (fork-join spawning, join handles, task scopes), `stream`
   (a `Stream[T]` trait and adapters), `morsel` (`MorselPool`) and `runtime`
-  (`PerCoreAsyncRuntime`, `Worker`, `UnixListener` and `UnixStream`, and
-  `submit_blocking` for blocking work on the fixed I/O lane).
+  (`PerCoreAsyncRuntime`, `Worker`, `TcpListener` and `TcpStream` over IPv4
+  and IPv6, `UnixListener` and `UnixStream`, and `submit_blocking` for
+  blocking work on the fixed I/O lane).
 - `errors`: `IoError`, `AsyncError`, `CancelledError`, `TimeoutError`,
   `ChannelClosed`.
 
@@ -164,6 +165,47 @@ _ = try_send(client_fd, Span(byte))
 assert_true(wait_readable(server_fd, Int32(-1), -1))  # the byte arrived
 close_fd(server_fd)
 close_fd(client_fd)
+```
+
+IPv6 TCP (`runtime/tcp_stream.mojo` over `reactor/socket_setup.mojo`): an
+address is its 16 bytes in network order (`inet6_loopback()` is `::1`);
+`TcpListener.bind_v6` and `TcpStream.connect_v6` are `bind` and `connect` on
+an AF_INET6 socket, with the same deadline and errors. `sockaddr_in6_bytes`
+lays out the `sockaddr_in6` they pass, and `socket_tcp6_nonblocking` and
+`bind_inet6` are the steps of `bind_v6`:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.socket_setup import (
+    bind_inet6,
+    close_fd,
+    getsockname_port,
+    inet6_loopback,
+    sockaddr_in6_bytes,
+    socket_tcp6_nonblocking,
+)
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.tcp_stream import TcpListener, TcpStream
+
+var sa = sockaddr_in6_bytes(inet6_loopback(), UInt16(443))
+assert_equal(Int(sa[3]), 0xBB)  # the port, network order
+assert_equal(Int(sa[23]), 1)  # the last address byte of ::1
+
+var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+var listener = TcpListener.bind_v6(inet6_loopback(), port=UInt16(0), backlog=Int32(1))
+var client = TcpStream.connect_v6[NoopSink](reactor, inet6_loopback(), listener.local_port())
+var server = listener.accept[NoopSink](reactor)
+_ = server^
+_ = client^
+_ = listener^
+_ = rt^
+
+var fd = socket_tcp6_nonblocking()
+bind_inet6(fd, inet6_loopback(), UInt16(0))
+assert_true(getsockname_port(fd) > UInt16(0))
+close_fd(fd)
 ```
 
 Reading the errno of a retried non-blocking connect by the platform's own

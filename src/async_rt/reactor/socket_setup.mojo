@@ -12,6 +12,10 @@
 #   - sockaddr_in_bytes(ip_be, port_host) -> Array[UInt8, 16]
 #   - inet_loopback_be() -> UInt32                       # 127.0.0.1 in network byte order
 #   - inet_any_be() -> UInt32                            # 0.0.0.0 (INADDR_ANY) — bind all interfaces
+#   - socket_tcp6_nonblocking() raises -> Int32          # AF_INET6 + SOCK_STREAM + non-blocking
+#   - bind_inet6(fd, addr, port_host) raises             # bind to [addr]:port
+#   - sockaddr_in6_bytes(addr, port_host) -> Array[UInt8, 28]
+#   - inet6_loopback() -> SIMD[DType.uint8, 16]          # ::1, the 16 bytes in network order
 #   - set_so_sndbuf(fd, bytes) raises / so_sndbuf(fd) raises -> Int32
 #   - set_so_rcvbuf(fd, bytes) raises / so_rcvbuf(fd) raises -> Int32
 #   - wait_readable(fd_a, fd_b, timeout_ms) raises -> Bool  # poll(2) for POLLIN
@@ -44,6 +48,13 @@ from .socket_io import set_nosigpipe
 # -----------------------------------------------------------------------------
 
 comptime _AF_INET: Int32 = Int32(2)
+# AF_INET6 differs by platform: Linux 10 (bits/socket.h), Darwin 30
+# (sys/socket.h).
+comptime _AF_INET6: Int32 = (
+    Int32(30) if CompilationTarget.is_macos() else Int32(10)
+)
+# sizeof(struct sockaddr_in6) on both platforms.
+comptime _SOCKADDR_IN6_SIZE: Int = 28
 comptime _SOCK_STREAM: Int32 = Int32(1)
 # Linux: SOCK_NONBLOCK = 0o4000 — bitwise-OR'd into the type arg of socket()
 # so the resulting fd is born non-blocking. Saves the post-socket fcntl
@@ -214,8 +225,44 @@ def sockaddr_in_bytes(ip_be: UInt32, port_host: UInt16) -> Array[UInt8, 16]:
     return buf^
 
 
+@always_inline
+def inet6_loopback() -> SIMD[DType.uint8, 16]:
+    """`::1`: the 16 address bytes in network order, 15 zeros and a 1."""
+    var addr = SIMD[DType.uint8, 16](0)
+    addr[15] = UInt8(1)
+    return addr
+
+
+def sockaddr_in6_bytes(
+    addr: SIMD[DType.uint8, 16], port_host: UInt16
+) -> Array[UInt8, 28]:
+    """Build a struct sockaddr_in6 (AF_INET6) as a 28-byte Array.
+
+    Layout (the same offsets on Linux and Darwin):
+      [0:2]   Linux: sin6_family (host byte order);
+              Darwin: sin6_len (28) in [0], sin6_family (30) in [1]
+      [2:4]   sin6_port      = port in network byte order
+      [4:8]   sin6_flowinfo  = 0
+      [8:24]  sin6_addr      = `addr`, already in network byte order
+      [24:28] sin6_scope_id  = 0 (no zone: a link-local address needs one,
+                               and no caller passes one)
+    """
+    var buf = Array[UInt8, 28](fill=UInt8(0))
+    comptime if CompilationTarget.is_macos():
+        buf[0] = UInt8(_SOCKADDR_IN6_SIZE)
+        buf[1] = UInt8(_AF_INET6)
+    else:
+        buf[0] = UInt8(_AF_INET6)
+        buf[1] = UInt8(0)
+    buf[2] = UInt8((Int(port_host) >> 8) & 0xFF)
+    buf[3] = UInt8(Int(port_host) & 0xFF)
+    for i in range(16):
+        buf[8 + i] = addr[i]
+    return buf^
+
+
 # -----------------------------------------------------------------------------
-# socket() — create an AF_INET TCP socket, born non-blocking + CLOEXEC.
+# socket() — create an AF_INET or AF_INET6 TCP socket, born non-blocking.
 # -----------------------------------------------------------------------------
 
 
@@ -226,13 +273,34 @@ def socket_tcp_nonblocking() raises -> Int32:
 
     Returns the fd. Caller is responsible for close(fd) on cleanup.
     """
+    return _socket_stream_nonblocking(_AF_INET, "AF_INET")
+
+
+def socket_tcp6_nonblocking() raises -> Int32:
+    """Create an AF_INET6 TCP socket, non-blocking from birth as
+    `socket_tcp_nonblocking` makes its AF_INET one. IPV6_V6ONLY is left at
+    the system's default. Raises on syscall failure.
+
+    Returns the fd. Caller is responsible for close(fd) on cleanup.
+    """
+    return _socket_stream_nonblocking(_AF_INET6, "AF_INET6")
+
+
+def _socket_stream_nonblocking(
+    family: Int32, family_name: StaticString
+) raises -> Int32:
+    """socket(family, SOCK_STREAM) made non-blocking, with SIGPIPE
+    suppressed on macOS. `family_name` names the family in the error."""
     var fd: Int32
     comptime if CompilationTarget.is_linux():
         fd = external_call["socket", Int32](
-            _AF_INET, _SOCK_STREAM | _SOCK_NONBLOCK_LINUX, Int32(0),
+            family, _SOCK_STREAM | _SOCK_NONBLOCK_LINUX, Int32(0),
         )
         if fd < Int32(0):
-            raise Error("socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK) failed")
+            raise Error(
+                String("socket(") + family_name
+                + ", SOCK_STREAM | SOCK_NONBLOCK) failed"
+            )
     else:
         # macOS: SOCK_NONBLOCK not available; post-socket fcntl via the
         # non-variadic C shim. replaced
@@ -250,10 +318,12 @@ def socket_tcp_nonblocking() raises -> Int32:
         # `test_socket_nonblock_mac.mojo`
         # (FAILS pre-fix; PASSES post-fix).
         fd = external_call["socket", Int32](
-            _AF_INET, _SOCK_STREAM, Int32(0),
+            family, _SOCK_STREAM, Int32(0),
         )
         if fd < Int32(0):
-            raise Error("socket(AF_INET, SOCK_STREAM) failed")
+            raise Error(
+                String("socket(") + family_name + ", SOCK_STREAM) failed"
+            )
         var rc = external_call["komira_fcntl_set_nonblock", Int32](fd)
         if rc < Int32(0):
             # Best-effort: log via the return code rather than raising —
@@ -419,6 +489,26 @@ def bind_inet(fd: Int32, ip_be: UInt32, port_host: UInt16) raises:
         raise Error("bind() failed")
 
 
+def bind_inet6(
+    fd: Int32, addr: SIMD[DType.uint8, 16], port_host: UInt16
+) raises:
+    """Bind(fd, sockaddr_in6{family=AF_INET6, addr, port=port_host}) on a
+    socket from `socket_tcp6_nonblocking`. Raises "bind() failed" as
+    `bind_inet` does (an address in use, one that is no local address).
+
+    SAFETY: sockaddr stack-local; kernel reads 28 bytes and does not
+    retain the pointer past the syscall return.
+    """
+    if fd < Int32(0):
+        raise Error("bind_inet6: bad fd")
+    var sa = sockaddr_in6_bytes(addr, port_host)
+    var rc = external_call["bind", Int32](
+        fd, sa.unsafe_ptr(), UInt32(_SOCKADDR_IN6_SIZE),
+    )
+    if rc < Int32(0):
+        raise Error("bind() failed")
+
+
 def listen_socket(fd: Int32, backlog: Int32) raises:
     """Listen(fd, backlog). Marks the socket as a passive listener."""
     if fd < Int32(0):
@@ -429,18 +519,19 @@ def listen_socket(fd: Int32, backlog: Int32) raises:
 
 
 def getsockname_port(fd: Int32) raises -> UInt16:
-    """Getsockname(fd, &sockaddr_in, &len) — read the port the kernel
+    """Getsockname(fd, &sockaddr, &len) — read the port the kernel
     actually bound the socket to (used when the caller passed port=0
-    to let the kernel pick an ephemeral port).
+    to let the kernel pick an ephemeral port). An AF_INET and an AF_INET6
+    socket both hold the port at bytes [2:4].
 
-    SAFETY: sa + len_buf are stack-local; kernel writes up to 16 bytes
-    of sockaddr + 4 bytes of length and does not retain the pointers
-    past the syscall return.
+    SAFETY: sa + len_buf are stack-local; kernel writes up to 28 bytes
+    of sockaddr (a sockaddr_in6; a sockaddr_in is 16) + 4 bytes of length
+    and does not retain the pointers past the syscall return.
     """
     if fd < Int32(0):
         raise Error("getsockname_port: bad fd")
-    var sa = Array[UInt8, 16](fill=UInt8(0))
-    var len_buf = Array[UInt32, 1](fill=UInt32(16))
+    var sa = Array[UInt8, _SOCKADDR_IN6_SIZE](fill=UInt8(0))
+    var len_buf = Array[UInt32, 1](fill=UInt32(_SOCKADDR_IN6_SIZE))
     var rc = external_call["getsockname", Int32](
         fd, sa.unsafe_ptr(), len_buf.unsafe_ptr(),
     )

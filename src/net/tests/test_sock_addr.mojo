@@ -9,7 +9,7 @@
 # accepted stream carries a byte each way.
 # =============================================================================
 
-from std.testing import assert_equal, assert_true
+from std.testing import TestSuite, assert_equal, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
@@ -133,3 +133,6 @@ def test_v4_loopback_listen_dial_accept() raises:
     """The same calls take an IPv4 address."""
     _round_trip("127.0.0.1:0")
 
+
+def main() raises:
+    TestSuite.discover_tests[__functions_in_module()]().run()

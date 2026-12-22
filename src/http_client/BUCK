@@ -102,6 +102,7 @@ mojo_library(
         "tests/test_http_client_response_size_boundary.mojo",
         "tests/test_http_client_send.mojo",
         "tests/test_http_error_surfacing.mojo",
+        "tests/test_ip_be_from_host_v6.mojo",
         "tests/test_nonblocking_send_head.mojo",
         "tests/test_objectstore_http.mojo",
         "tests/test_outbound_budget_rule.mojo",
