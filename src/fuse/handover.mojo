@@ -37,7 +37,7 @@
 
 from std.memory import ArcPointer
 
-from containers import Slab
+from containers.slab import Slab
 from libc.owned_fd import OwnedFd
 
 from fuse._sys import (
@@ -142,7 +142,7 @@ struct Handover(Movable):
             "a FUSE handover needs at least one device descriptor",
         )
         var memfd = fds.take_at(0)
-        var terms = _decode_terms(Span(_read_terms(memfd.raw())))
+        var terms = _decode_terms(Span(_read_terms(memfd)))
         _need(
             Int(terms[1]) == len(fds),
             MountRefusal.HANDOVER,
@@ -183,7 +183,7 @@ struct Handover(Movable):
         `SOCKET` with the errno (EMSGSIZE when the descriptors did not fit
         and some were lost); `HANDOVER` when the peer closed the socket first
         or the message is not a handover; and what `from_fds` refuses."""
-        var data = List[UInt8](length=2 * len(_MAGIC), fill=0)
+        var data = List[UInt8](length=2 * _MAGIC.byte_length(), fill=0)
         var got = _recv_rights(socket, Span(data), _SCM_MAX_FD)
         # Owned at once, so each is closed on any refusal below.
         var fds = Slab[OwnedFd](len(got[1]))
@@ -292,7 +292,7 @@ def _decode_terms(
         + " of version 1",
     )
     _need(
-        List[UInt8](bytes[0 : len(_MAGIC)]) == _magic(),
+        List[UInt8](bytes[0 : _MAGIC.byte_length()]) == _magic(),
         MountRefusal.TERMS,
         "the FUSE handover's terms do not start with its magic",
     )
@@ -311,9 +311,11 @@ def _decode_terms(
     return (negotiated, _u32(bytes, 12))
 
 
-def _read_terms(fd: Int32) raises MountError -> List[UInt8]:
-    """The first `TERMS_V1_LEN` bytes of the terms memfd `fd`, read only
-    when `fd` carries the seals `into_fds` adds."""
+def _read_terms(memfd: OwnedFd) raises MountError -> List[UInt8]:
+    """The first `TERMS_V1_LEN` bytes of the terms memfd `memfd`, read only
+    when it carries the seals `into_fds` adds. (Borrowed, so it stays open
+    across the reads.)"""
+    var fd = memfd.raw()
     _need(
         _terms_sealed(fd),
         MountRefusal.TERMS,

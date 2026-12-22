@@ -56,7 +56,7 @@
 from std.atomic import Atomic
 from std.memory import ArcPointer
 
-from containers import Slab
+from containers.slab import Slab
 from libc.owned_fd import OwnedFd
 
 from fuse._sys import (
@@ -235,31 +235,35 @@ struct ReplyPath(Copyable, Movable):
         # and its data straddling one page more than it fills.
         var want = (2 + (config.max_data + page - 1) // page) * page
         var tokens = _made_pipe(False)
+        var tokens_read = _read_end(tokens)
+        var tokens_write = _write_end(tokens)
         var slots = Slab[_Slot](config.slots)
         var free = List[UInt8](capacity=4 * config.slots)
         var pipe_size = Int.MAX
         for index in range(config.slots):
             var pipe = _made_pipe(True)
+            var read_end = _read_end(pipe)
+            var write_end = _write_end(pipe)
             var default = Int(
                 _checked(
-                    _pipe_size(pipe[1].raw()),
+                    _pipe_size(write_end.raw()),
                     MountRefusal.PIPE,
                     "reading the size of a pipe of the reply path",
                 )
             )
-            var size = _grant[set_size](pipe[1].raw(), want, default)
+            var size = _grant[set_size](write_end.raw(), want, default)
             pipe_size = min(pipe_size, size)
             slots.append(
                 _Slot(
-                    pipe[0]^,
-                    pipe[1]^,
+                    read_end^,
+                    write_end^,
                     size // page,
                     List[UInt8](length=OUT_HEADER_LEN + config.max_data, fill=0),
                 )
             )
             _put_u32(free, UInt32(index))
         var put = _checked(
-            _write(tokens[1].raw(), Span(free)),
+            _write(tokens_write.raw(), Span(free)),
             MountRefusal.PIPE,
             "writing the slots of the reply path",
         )
@@ -271,7 +275,7 @@ struct ReplyPath(Copyable, Movable):
         return ReplyPath(
             _pool=ArcPointer(
                 _Pool(
-                    config.copy(), page, pipe_size, slots^, tokens[0]^, tokens[1]^
+                    config.copy(), page, pipe_size, slots^, tokens_read^, tokens_write^
                 )
             )
         )
@@ -336,15 +340,20 @@ struct ReplyPath(Copyable, Movable):
         return length > 0 and Bool(min) and length >= min.value()
 
 
-def _made_pipe(nonblock: Bool) raises MountError -> Tuple[OwnedFd, OwnedFd]:
-    """A new pipe: its read end and its write end."""
-    var packed = _checked(
+def _made_pipe(nonblock: Bool) raises MountError -> Int64:
+    """A new pipe: its read end in the high 32 bits, its write end in the
+    low 32 (`_read_end` and `_write_end` take each)."""
+    return _checked(
         _pipe(nonblock), MountRefusal.PIPE, "making a pipe of the reply path"
     )
-    return (
-        OwnedFd((packed >> 32).cast[DType.int32]()),
-        OwnedFd((packed & 0xFFFFFFFF).cast[DType.int32]()),
-    )
+
+
+def _read_end(packed: Int64) -> OwnedFd:
+    return OwnedFd((packed >> 32).cast[DType.int32]())
+
+
+def _write_end(packed: Int64) -> OwnedFd:
+    return OwnedFd((packed & 0xFFFFFFFF).cast[DType.int32]())
 
 
 def _grant[

@@ -10,8 +10,8 @@
 # a0cea18e3f48128b212557e1e4f97957596a67fc37e43771badcfdf079230c44). As
 # there, a regular file stands in for the device where a reply is spliced (a
 # file takes a splice and a write, and keeps the bytes for the test to read);
-# the pool's case runs on datagram socket pairs, one message per reply, as
-# the brief of this step asks. Each test holds that:
+# the pool's case runs on datagram socket pairs, so that each reply is one
+# message on its own descriptor. Each test holds that:
 #   * with one slot, a second READ waits for it while the first holds it, and
 #     is answered, on its own descriptor, once the first is committed;
 #   * a reply of at least `splice_min` bytes is spliced, its header naming
@@ -240,10 +240,11 @@ def test_a_request_past_the_pool_waits_and_is_not_dropped() raises:
     assert_equal(path.waiting(), 0)
 
     var lane = _lane()
-    var ticket = submit_blocking(
+    var sub = submit_blocking(
         lane.dispatcher(),
         _FillAndCommit(path, Replier(2, second.device), data.raw(), 4096, 4096),
-    ).take_ticket()
+    )
+    var ticket = sub.take_ticket()
     # The progress event: the second READ is waiting for the one slot.
     while path.waiting() == 0:
         pass
@@ -340,6 +341,8 @@ def test_replies_take_their_own_offsets_in_any_order() raises:
     first^.commit()
     assert_true(a.written() == _reply(12, _content(0, SPLICE_MIN)))
     assert_true(b.written() == _reply(13, _content(40000, 1000)))
+    # Kept open to here: a value is destroyed after its last use.
+    _ = data^
 
 
 def test_the_pipe_is_sized_for_the_largest_reply_at_the_worst_offset() raises:
@@ -444,6 +447,8 @@ def test_a_splice_the_device_refuses_with_einval_is_written_again_from_the_drain
     filled^.commit()
     assert_true(dev.written() == _reply(21, _content(0, SPLICE_MIN)))
     assert_true(path.counts() == _counts(0, SPLICE_MIN))
+    # Kept open to here: a value is destroyed after its last use.
+    _ = data^
 
 
 def test_a_device_error_is_refused_write_counts_nothing_and_empties_the_pipe() raises:
@@ -536,6 +541,8 @@ def test_a_read_outside_the_reply_path_is_refused_and_answered_eio() raises:
     all.extend(Span(_eio(28)))
     all.extend(Span(_eio(29)))
     assert_true(dev.written() == all)
+    # Kept open to here: a value is destroyed after its last use.
+    _ = data^
 
 
 def _refused(config: ReplyConfig) -> String:

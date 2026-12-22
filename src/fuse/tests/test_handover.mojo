@@ -25,7 +25,9 @@
 #     to the kernel, and the request the previous server read and left is
 #     read again and answered on the descriptor that read it; a kernel that
 #     did not grant `HAS_RESEND` is sent nothing; a connection on io_uring is
-#     refused.
+#     refused, and a RESEND the device refuses is refused `WRITE`;
+#   * a device that cannot be duplicated is refused `HANDOVER` before
+#     anything is sent.
 # =============================================================================
 
 from std.builtin.swap import swap
@@ -33,7 +35,7 @@ from std.memory import ArcPointer
 from std.os import makedirs
 from std.testing import TestSuite, assert_equal, assert_true
 
-from containers import Slab
+from containers.slab import Slab
 from fuse import (
     FuseDevice,
     Handover,
@@ -296,6 +298,8 @@ def test_a_first_descriptor_that_is_not_the_sealed_terms_is_not_read() raises:
     except e:
         file = e.message
     assert_equal(file, refused)
+    # Kept open to here: a value is destroyed after its last use.
+    _ = wire^
 
 
 def _handover_refusal(var fds: Slab[OwnedFd]) -> String:
@@ -334,9 +338,10 @@ def test_a_handover_holds_at_most_max_devices() raises:
     for _ in range(1, MAX_DEVICES):
         handover.add(wire.handed())
     assert_equal(handover.devices(), MAX_DEVICES)
+    var extra = wire.handed()
     var refused = String()
     try:
-        handover.add(wire.handed())
+        handover.add(extra^)
     except e:
         assert_true(e.refusal == MountRefusal.HANDOVER)
         refused = e.message
@@ -365,6 +370,8 @@ def test_a_handover_passed_on_a_socket_is_taken_whole_and_the_sender_keeps_its_o
     var again = Handover.receive(socket.second.raw()).resume()
     _is_resend(wires[0].next())
     wires[1].reaches(again[1][])
+    # Kept open to here: a value is destroyed after its last use.
+    _ = socket^
 
 
 def _receive_refusal(socket: Int32) -> String:
@@ -401,6 +408,10 @@ def test_a_socket_closed_first_or_a_message_that_is_not_a_handover_is_refused() 
         "HANDOVER: a message of 5 bytes on the socket of a FUSE handover is"
         " not one",
     )
+    # Kept open to here: a value is destroyed after its last use.
+    _ = mine^
+    _ = socket^
+    _ = wire^
 
 
 def test_a_descriptor_that_is_not_a_socket_is_refused_socket_both_ways() raises:
@@ -411,21 +422,24 @@ def test_a_descriptor_that_is_not_a_socket_is_refused_socket_both_ways() raises:
         f.write(String("x"))
     var file = FuseDevice.open(path)
     var wires = _wires(1)
+    var handover = _handover(wires, _terms())
     var sent = String()
     try:
-        _handover(wires, _terms()).send(file.raw())
+        handover.send(file.raw())
     except e:
         assert_true(e.refusal == MountRefusal.SOCKET)
         sent = e.message
     assert_equal(
         sent,
-        "passing a FUSE handover on its socket failed: ENOTSOCK (errno 88)",
+        # libc's table of errno names has none for ENOTSOCK.
+        "passing a FUSE handover on its socket failed: E? (errno 88)",
     )
     assert_equal(
         _receive_refusal(file.raw()),
-        "SOCKET: passing a FUSE handover on its socket failed: ENOTSOCK"
-        " (errno 88)",
+        "SOCKET: passing a FUSE handover on its socket failed: E? (errno 88)",
     )
+    # Kept open to here: a value is destroyed after its last use.
+    _ = file^
 
 
 def test_the_next_server_answers_the_request_the_previous_server_read() raises:
@@ -461,6 +475,8 @@ def test_the_next_server_answers_the_request_the_previous_server_read() raises:
     assert_equal(header.unique, 42 | UNIQUE_RESEND)
     assert_equal(header.len, UInt32(OutHeader.SIZE + 3))
     wire.reaches(devices[0][])
+    # Kept open to here: a value is destroyed after its last use.
+    _ = socket^
 
 
 def test_a_kernel_without_resend_is_sent_nothing() raises:
@@ -475,14 +491,45 @@ def test_a_connection_on_io_uring_cannot_be_taken_over() raises:
     var wire = _Wire()
     var terms = _terms()
     terms.granted = terms.granted.union(InitFlags.OVER_IO_URING)
+    var handover = Handover(terms, wire.handed())
     var refused = String()
     try:
-        _ = Handover(terms, wire.handed()).resume()
+        _ = handover^.resume()
     except e:
         assert_true(e.refusal == MountRefusal.HANDOVER)
         refused = e.message
     assert_equal(refused, "a FUSE connection served on io_uring cannot be taken over")
     wire.reaches(wire.handed())
+
+
+def test_a_resend_the_first_device_refuses_is_refused_write() raises:
+    # A descriptor that is no longer open: RESEND cannot be written.
+    var handover = Handover(_terms(), FuseDevice.from_fd(OwnedFd(Int32(-1))))
+    var refused = String()
+    try:
+        _ = handover^.resume()
+    except e:
+        assert_true(e.refusal == MountRefusal.WRITE)
+        refused = e.message
+    assert_equal(
+        refused, "writing a FUSE reply of 16 bytes failed: EBADF (errno 9)"
+    )
+
+
+def test_a_device_that_cannot_be_duplicated_is_not_sent() raises:
+    # `send` passes duplicates; a device descriptor that is not open has
+    # none, and nothing reaches the socket.
+    var handover = Handover(_terms(), FuseDevice.from_fd(OwnedFd(Int32(-1))))
+    var refused = String()
+    try:
+        handover.send(-1)
+    except e:
+        assert_true(e.refusal == MountRefusal.HANDOVER)
+        refused = e.message
+    assert_equal(
+        refused,
+        "duplicating FUSE device descriptor -1 failed: EBADF (errno 9)",
+    )
 
 
 def main() raises:

@@ -52,13 +52,15 @@ struct Replier(Movable):
     def ok(deinit self, payload: Span[UInt8, _]) raises MountError:
         """Answers with success and `payload`, the header and the payload in
         one write. Refuses `WRITE` with the errno when the descriptor refuses
-        it."""
+        it; the request is then left unanswered (no EIO follows: the
+        descriptor took nothing)."""
         var head = OutHeader.success(self._unique, len(payload)).encode()
         self._device[]._write_parts(Span(head), payload)
 
     def error(deinit self, errno: Errno) raises MountError:
         """Answers with `errno` and no payload. Refuses `WRITE` with the
-        errno when the descriptor refuses it."""
+        errno when the descriptor refuses it; the request is then left
+        unanswered."""
         var head = OutHeader.failure(self._unique, errno).encode()
         self._device[].write_reply(Span(head))
 

@@ -9,13 +9,18 @@ load("@komira//tools/build/native:shared.bzl", "native_shared_library")
 # header, the READDIR and READDIRPLUS lists, and INIT negotiation), and the
 # device and the mount: a `/dev/fuse` descriptor opened, cloned, read and
 # written, a mount through mount(2) or fusermount3, the unmount and the
-# abort. The codec reads no clock and makes no system call. See __init__.mojo.
+# abort; the READ reply path (splice through pooled pipes, or pread and one
+# write) and the takeover of a live connection. The codec reads no clock and
+# makes no system call. See __init__.mojo.
 #
 # The welded tests:
 # - test_device: the device's open, clone, read and write on descriptors
 #   every job has (a datagram socket pair stands in for the device): a
 #   missing device or a folder refused OPEN, a clone of a descriptor that is
 #   not a FUSE device refused CLONE, one read one message.
+# - test_handover: tsfuse's terms record byte for byte; a handover as
+#   descriptors, terms first, and on a socket; the refusals of each; and the
+#   next server answering, after RESEND, a request the previous one read.
 # - test_helper_integration: the mount helper's runs, with true, false and ls
 #   standing in for fusermount3 (each skipped, saying so, when it is not on
 #   PATH): no descriptor passed, a failure with its status and stderr, the
@@ -42,9 +47,14 @@ load("@komira//tools/build/native:shared.bzl", "native_shared_library")
 #   WRITE data, BATCH_FORGET nodes, INIT from an old kernel; a short body, a
 #   missing NUL, an opcode not implemented and an argument of another opcode
 #   refused by name, with their errnos.
+# - test_replier: a reply goes to the descriptor that read the request,
+#   from another thread too; ok, error, leave, and EIO when dropped.
 # - test_reply_goldens: `tsfuse`'s reply goldens byte for byte (fuser's
 #   Linux vectors), each decoded back; the reply header's length and errno;
 #   the directory lists' padding, bound and name refusals.
+# - test_reply_path: a READ past the pool waits and is answered; splice and
+#   pread by the threshold, the end of the data, the pipe's size, discard,
+#   drop, the EINVAL fallback, device and data errors, ranges.
 # - test_requests: fuser's INIT frame decoded; every header field; a frame
 #   short of its header or of its `len`, and a `len` below the header,
 #   refused by name; the body up to `len`; the opcode table.

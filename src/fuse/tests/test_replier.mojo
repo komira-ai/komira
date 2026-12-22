@@ -34,7 +34,7 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_MOCK
 from async_rt.runtime.io_lane import IoWork, submit_blocking
 from async_rt.runtime.runtime import PLACEMENT_FIXED, PerCoreAsyncRuntime
-from containers import Slab
+from containers.slab import Slab
 from fuse import (
     Errno,
     FuseDevice,
@@ -117,7 +117,8 @@ struct _AnswerInReverse(IoWork):
     def run(mut self) raises:
         while len(self.parked) > 0:
             var index = len(self.parked) - 1
-            var replier = self.parked.pop().take()
+            var popped = self.parked.pop()
+            var replier = popped.take()
             var payload: List[UInt8] = [UInt8(index)]
             replier^.ok(Span(payload))
 
@@ -129,9 +130,8 @@ def test_a_reply_goes_to_the_descriptor_that_read_the_request() raises:
         wires.append(_Wire())
         parked.append(wires[i].request(UInt64(100 + i)))
     var lane = _lane()
-    var ticket = submit_blocking(
-        lane.dispatcher(), _AnswerInReverse(parked^)
-    ).take_ticket()
+    var sub = submit_blocking(lane.dispatcher(), _AnswerInReverse(parked^))
+    var ticket = sub.take_ticket()
     _ = ticket^.wait()
     for i in range(4):
         var reply = wires[i].next()
