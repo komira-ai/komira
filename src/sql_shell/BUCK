@@ -1956,7 +1956,7 @@ q6_phase_probe(
 # ---- bench_plans, bench_plan_answers (bench_plans/, bench_plan_answers/) ----
 
 # The stored plans of the benchmark corpus (bench_plans/, whose files' headers
-# say what each holds). Test-only: no package, no README. For every query of
+# say what each holds). Test-only: no package; its README's examples run as a test. For every query of
 # `bench_corpus` (TPC-H q1 to q22, the h2o group-by and join queries) it binds
 # and encodes the text with the SQL library alone (`sql_shell.plan_statement`
 # over a `SqlCatalog` and the Parquet footers; no engine, no libkomira is
@@ -1974,6 +1974,9 @@ q6_phase_probe(
 #   listed with its refusal, a plan holding the placeholder paths and nothing of
 #   the machine that made it, a directory of plans never written twice, and the
 #   flags of the program.
+# - test_readme_examples: the examples of README.md as tests: planning over tiny
+#   h2o files, writing and checking the paths of the plans, the tables of the
+#   datasets and the refusals of the two programs.
 mojo_library(
     name = "bench_plans",
     srcs = glob(["bench_plans/*.mojo"]),
@@ -1998,6 +2001,7 @@ mojo_library(
     ],
     test_srcs = [
         "bench_plans/tests/test_plan_writer.mojo",
+        "bench_plans/tests/test_readme_examples.mojo",
     ],
     visibility = ["PUBLIC"],
 )
@@ -2038,7 +2042,10 @@ bench_plans(
 
 # The stored plans of the corpus run by `bench_runner`'s `StoredPlanArm` and
 # held to DuckDB's answers (bench_plan_answers/tests, whose header says what
-# each test holds). It is a library of its own because its test data is built by
+# each test holds), and the benchmark program's whole command line with
+# `--plans` over them (test_entrypoint_plans: the exit status and result files of
+# a completed run, and the refusal of a directory of plans without the query).
+# It is a library of its own because its test data is built by
 # programs made from `bench_plans`, which depends on `bench_runner`: in
 # `bench_runner`'s own tests the data would make a cycle. Test-only: no code, no
 # package, no README.
@@ -2048,6 +2055,11 @@ mojo_library(
     conda = False,
     readme = False,
     test_data = {
+        "bench_plan_answers/tests/test_entrypoint_plans.mojo": {
+            "duckdb": "//third_party/duckdb:duckdb",
+            "plans": ":bench_plan_files[plans]",
+            "tpch_data": "//src/tpch_answers:tpch_sf1[data]",
+        },
         "bench_plan_answers/tests/test_stored_plan_answers.mojo": {
             "h2o_answers.txt": ":bench_plan_files[h2o_answers.txt]",
             "h2o_data": ":bench_plan_files[data]",
@@ -2062,9 +2074,11 @@ mojo_library(
         ":bench_runner",
         "//src/bench_corpus:bench_corpus",
         "//src/bench_duckdb:bench_duckdb",
+        "//src/bench_report:bench_report",
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
+        "bench_plan_answers/tests/test_entrypoint_plans.mojo",
         "bench_plan_answers/tests/test_stored_plan_answers.mojo",
     ],
     visibility = ["PUBLIC"],

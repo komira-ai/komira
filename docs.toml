@@ -143,6 +143,7 @@ pages = [
     "src/sdk_exec/README.md",
     "src/sql/README.md",
     "src/sql_shell/README.md",
+    "src/sql_shell/bench_plans/README.md",
     "src/sql_shell/bench_q6_phases/README.md",
     "src/sql_shell/bench_runner/README.md",
     "src/viewport/README.md",
