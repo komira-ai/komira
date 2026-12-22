@@ -23,7 +23,8 @@
 #                  (tasks_cases.bzl, over python/docs/task_tree_fixture/),
 #                  the guard of the macOS list of every //src library over
 #                  the real graph and files (release/darwin_src.bxl `real_cases`),
-#                  and the selection of each README's `:docs_readmes`
+#                  the selection of each README's `:docs_readmes`, and the
+#                  check set running README blocks through docblocks only
 #                  (docs_readmes_cases.bzl).
 #   root markers   a change to a marker of ci/roots/ or ci/test_roots/
 #                  selects its root and the readers of the markers
@@ -35,7 +36,7 @@ load("@prelude//cxx:cxx_toolchain_types.bzl", "CxxToolchainInfo")
 load("@buildrules//rules/affected:defs.bzl", "AFFECTED", "VACUOUS", "WIDENED", "affected_answer", "affected_output", "is_inert", "make_graph", "select", "widen_reason", "without_left_out")
 load("//python/tests:families_cases.bzl", "python_tests_cases")
 load("//release:darwin_src.bxl", darwin_src_real_cases = "real_cases")
-load(":docs_readmes_cases.bzl", "docs_readmes_cases")
+load(":docs_readmes_cases.bzl", "docblocks_only_cases", "docs_readmes_cases")
 load(":heavy_cases.bzl", "heavy_cases")
 load(":python_platform_cases.bzl", "python_platform_cases")
 load(":root_marker_cases.bxl", "root_marker_cases")
@@ -44,7 +45,7 @@ load(":tasks_cases.bzl", "task_tree_cases")
 load(":rules.bzl", "EXCLUDED", "INERT", "WIDEN")
 load(":affected.bxl", "CONFIG")
 load(":ci_graph.bzl", "REGENERATE", "check_nodes", "closure", "findings", "python_findings", "python_nodes", "root_findings", "roots", "sdk_own_deps")
-load(":roots.bzl", "labels_of", "root_files", "root_label", "root_path")
+load(":roots.bzl", "PACKAGE_DIR", "ROOTS_DIR", "TEST_ROOTS_DIR", "labels_of", "root_files", "root_label", "root_path")
 
 # ---- the table graph ---------------------------------------------------
 #
@@ -790,10 +791,33 @@ def _root_file_cases():
         out.append("roots: guard, twelve missing files must be counted and the first ten named: '{}'".format(text))
     return out
 
+def _committed_labels(ctx):
+    """The labels of the committed root files of both trees (roots.bzl), as `ctx.fs` lists them."""
+    out = []
+    for tree in [ROOTS_DIR, TEST_ROOTS_DIR]:
+        dir = "{}/{}".format(PACKAGE_DIR, tree)
+        todo = [dir] if ctx.fs.exists(dir) else []
+        paths = []
+        for _ in range(64):
+            if not todo:
+                break
+            next = []
+            for d in todo:
+                for p in ctx.fs.list(d):
+                    if ctx.fs.is_file(p):
+                        # `ctx.fs.list` names its entries `cell//path`
+                        paths.append(str(p).split("//", 1)[-1].removeprefix(PACKAGE_DIR + "/"))
+                    else:
+                        next.append(p)
+            todo = next
+        out += labels_of(paths, tree)
+    return out
+
 def _run(ctx):
     table = _root_file_cases() + _python_cases(ctx) + _roots_cases() + _shipped_rules_cases() + _shipped_config_cases() + heavy_cases() + _registration_cases(ctx) + _cxx_toolchain_cases(ctx) + _proto_toolchain_cases(ctx) + _adopted_darwin_cases(ctx) + python_tests_cases() + python_platform_cases(ctx) + rust_platform_cases(ctx)
     real = _real_cases(ctx) + darwin_src_real_cases(ctx) + task_tree_cases(ctx)
     real += docs_readmes_cases(ctx)
+    real += docblocks_only_cases(_committed_labels(ctx))
     failures = table + real
     failures += root_marker_cases(ctx)
     if failures:

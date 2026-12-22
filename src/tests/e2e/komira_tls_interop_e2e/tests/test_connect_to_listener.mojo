@@ -4,20 +4,17 @@
 #
 #   listening   a socket that listens is connected to, and the connection
 #               reaches it (it accepts one);
-#   refused     a port where a socket is bound but does not listen (this
-#               test's own, so nothing else can listen there) refuses the
-#               connect, and that is an error naming the port, raised at the
-#               first refusal: never retried while the bound runs.
+#   refused     a port whose listener this test opened and closed refuses
+#               the connect, and that is an error naming the port, raised at
+#               the first refusal: never retried while the bound runs. (A
+#               port where a socket is bound but does not listen would not
+#               do: macOS drops the SYN, so the connect only times out.) On
+#               macOS the retried connect reports EISCONN and the refusal is
+#               the socket's pending error, so this is that path there.
 
 from std.testing import assert_equal, assert_true
 
 from async_rt.reactor.socket_io import try_io_accept
-from async_rt.reactor.socket_setup import (
-    bind_inet,
-    getsockname_port,
-    inet_loopback_be,
-    socket_tcp_nonblocking,
-)
 from komira_tls_interop_e2e import (
     START_HANG_GUARD_MS,
     Socket,
@@ -49,9 +46,9 @@ def test_listening() raises:
 
 
 def test_refused() raises:
-    var bound = Socket(socket_tcp_nonblocking())
-    bind_inet(bound.fd, inet_loopback_be(), UInt16(0))
-    var port = getsockname_port(bound.fd)
+    var closed = listen_loopback()
+    var port = local_port(closed)
+    _ = closed^
     var message = String("")
     try:
         _ = connect_to_listener(port, START_HANG_GUARD_MS)
@@ -61,7 +58,6 @@ def test_refused() raises:
         message,
         "connection to 127.0.0.1:" + String(Int(port)) + " refused, though the peer reported it listens there",
     )
-    _ = bound^
 
 
 def main() raises:

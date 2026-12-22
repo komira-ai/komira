@@ -7,8 +7,9 @@ The program is [example.py](example.py). komira's tests run it against the built
 ## Notes
 
 - Empty fields and text such as `oops` or `n/a` become null; the converted column aggregates like any number column, skipping the nulls.
-- Without `strict=False`, and in the pandas-shaped `astype`, a value that is not a number fails the query. `astype` has no `errors="coerce"` and there is no `komira.to_numeric`: `probe_to_numeric.py` beside this page tries `komira.to_numeric(..., errors="coerce")` and must fail with the line in `probe_to_numeric.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
-- SQL has no way to do this today: `TRY_CAST` is refused by name, and `CAST` from text to a number is refused too. Both are komira-ai/komira#2402.
+- Without `strict=False`, and in the pandas-shaped `astype`, a value that is not a number fails the query.
+- Each reads text as its own library does. polars `cast` reads ASCII digits with a sign, and for a float a `.`, an exponent, `inf` and `nan`: as an `int64`, `' 12 '`, `'1_000'` and `'2.5'` are null. `astype` reads as pandas does, with Python's `int()` and `float()`: spaces around the number and `_` between digits are allowed, and `'2.5'` as an integer fails the query; so do digits of other scripts (`'٣'`), which pandas reads. The last rows of the output are `raw.csv` read as polars reads it.
+- There is no `komira.to_numeric` yet, and `astype` has no `errors="coerce"`: `probe_to_numeric.py` beside this page tries `komira.to_numeric(..., errors="coerce")` and must fail with the line in `probe_to_numeric.error.txt`. pandas picks `int64` or `float64` from the data, which a plan cannot do before it runs, so the type it answers is still to be decided (komira-ai/komira#2402). The day it runs, this page's check goes red, and the page and the catalogue status change with it.
 
 ## Related
 

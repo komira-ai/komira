@@ -28,7 +28,8 @@ def _impl(ctx):
     report = ctx.actions.declare_output("report.json")
     out = ctx.actions.declare_output("agree.txt")
     allow = []
-    for line, reason in sorted(ctx.attrs.allow.items()):
+    # By line number, as allow.bzl keys them: the keys are strings here (below).
+    for line, reason in sorted(ctx.attrs.allow.items(), key = lambda kv: int(kv[0])):
         allow += ["--allow", "{}={}".format(line, reason)]
     ctx.actions.run(
         cmd_args(
@@ -59,7 +60,9 @@ _docs_readmes = rule(
     impl = _impl,
     doc = "docblocks over a package's README.md, held to the README examples tool block by block (tools/build/docs_readmes/README.md).",
     attrs = {
-        "allow": attrs.dict(attrs.int(), attrs.string(), default = {}, doc = "README line: the reason docblocks may differ there (allow.bzl)."),
+        # Keyed by the line as a string: Buck2 cannot print a dict with int keys as JSON, so with int keys
+        # `buck2 uquery --output-all-attributes --json` of any package with this target failed.
+        "allow": attrs.dict(attrs.string(), attrs.string(), default = {}, doc = "README line, as a decimal string: the reason docblocks may differ there (allow.bzl)."),
         "docs": attrs.source(doc = "The repository's docs.toml."),
         "mojo": attrs.dep(providers = [DocblocksMojoInfo], doc = "The README gate's `[tests][readme][docblocks]`."),
         "page": attrs.source(doc = "The README."),
@@ -69,12 +72,11 @@ _docs_readmes = rule(
     },
 )
 
-def docs_readmes_for(lib, readme, listed):
+def docs_readmes_for(lib, readme):
     """Declares `:docs_readmes` for the library `lib` (its target name) of this package, whose README is `readme` (None
-    without one) and whose README example files are `listed` (None for an inline README): only for a package of komira's
-    src/ with an inline README. A source-first README is not plain Markdown yet, and a package outside src/ (a fixture of
-    tools/build, the tests cell) has no README gate to compare with."""
-    if readme == None or listed != None:
+    without one): only for a package of komira's src/ with a README. A package outside src/ (a fixture of tools/build, the
+    tests cell) has no README gate to compare with."""
+    if readme == None:
         return
     if get_cell_name() != "komira" or not package_name().startswith("src/"):
         return
@@ -84,7 +86,7 @@ def docs_readmes_for(lib, readme, listed):
     path = "{}/{}".format(package_name(), readme)
     _docs_readmes(
         name = "docs_readmes",
-        allow = ALLOW.get(path, {}),
+        allow = {str(line): reason for line, reason in ALLOW.get(path, {}).items()},
         docs = "komira//:docs.toml",
         mojo = ":{}[tests][readme][docblocks]".format(lib),
         page = readme,

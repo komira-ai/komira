@@ -18,6 +18,12 @@
 # suite's post-x-www-form-urlencoded cases do not: they sign Content-Length,
 # which this builder never signs, so they are covered by
 # test_sigv4_test_suite alone.
+#
+# An S3 Express One Zone session GET (s3express_get_object.request) is signed
+# with the session's key under `s3express`, its token sent and signed as
+# x-amz-s3session-token and no X-Amz-Security-Token sent, as botocore's
+# S3ExpressAuth signs it; its golden was computed by an independent SigV4
+# implementation over the same inputs.
 
 from std.testing import assert_equal, assert_true
 
@@ -162,6 +168,41 @@ def test_s3_get() raises:
         clock,
     )
     _golden(req, "s3_get_object.request")
+
+
+def test_s3express_session_get() raises:
+    var clock = FixedClock(_NOW)
+    var none = List[UInt8]()
+    var req = build_sigv4_signed_request(
+        String("GET"),
+        AwsCredential(String(_KEY), String(_SECRET), String("EXAMPLE-SESSION-TOKEN")),
+        String("us-west-2"),
+        String("s3express"),
+        AwsEndpoint.https("mybucket--usw2-az1--x-s3.s3express-usw2-az1.us-west-2.amazonaws.com"),
+        String("/photos/2026/a%20b.jpg"),
+        String(""),
+        Span(none),
+        List[Header](),
+        clock,
+        s3express_session=True,
+    )
+    _golden(req, "s3express_get_object.request")
+    # The same credential without the flag is STS's: its token goes in
+    # X-Amz-Security-Token, and no session token is sent.
+    var sts = build_sigv4_signed_request(
+        String("GET"),
+        AwsCredential(String(_KEY), String(_SECRET), String("EXAMPLE-SESSION-TOKEN")),
+        String("us-west-2"),
+        String("s3"),
+        AwsEndpoint.https("my-bucket.s3.us-west-2.amazonaws.com"),
+        String("/k"),
+        String(""),
+        Span(none),
+        List[Header](),
+        clock,
+    )
+    assert_equal(sts.header("X-Amz-Security-Token"), "EXAMPLE-SESSION-TOKEN")
+    assert_equal(sts.header("x-amz-s3session-token"), "")
 
 
 def _path_signature(service: String, uri: String, s3_rules: Bool) raises -> String:
@@ -646,6 +687,7 @@ def main() raises:
     test_aws_json_sqs()
     test_localstack_temporary_credential()
     test_s3_get()
+    test_s3express_session_get()
     test_s3_signing_names()
     test_base_path_endpoint()
     test_content_length_on_bodyless_requests()
