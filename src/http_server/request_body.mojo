@@ -45,16 +45,16 @@ from http_server.connection import REQ_BUF_BYTES
 comptime _FRAMING_LENGTH: UInt8 = 1
 comptime _FRAMING_CHUNKED: UInt8 = 2
 
-comptime BODY_OPEN: UInt8 = 0
+comptime _BODY_OPEN: UInt8 = 0
 """`_failure`: the body has not failed (it may still be unread)."""
-comptime BODY_ENDED: UInt8 = 1
+comptime _BODY_ENDED: UInt8 = 1
 """`_failure`: the body's last byte was read off the connection."""
-comptime BODY_CUT_SHORT: UInt8 = 2
+comptime _BODY_CUT_SHORT: UInt8 = 2
 """`_failure`: the client ended the connection, or the socket failed,
 before the body ended."""
-comptime BODY_STALLED: UInt8 = 3
+comptime _BODY_STALLED: UInt8 = 3
 """`_failure`: no byte arrived within the idle wait."""
-comptime BODY_MALFORMED: UInt8 = 4
+comptime _BODY_MALFORMED: UInt8 = 4
 """`_failure`: the chunk framing does not parse."""
 
 comptime _EMPTY_BUFFER = "RequestBodyReader.read: the buffer is empty"
@@ -70,8 +70,9 @@ comptime _MALFORMED = (
 struct RequestBodyReader(Movable):
     """A request body, pulled by the handler a buffer at a time with `read`.
 
-    A serving round makes the reader from the request head's framing: no
-    body, a Content-Length, or `Transfer-Encoding: chunked`. `read` fills the
+    A serving round makes the reader (`_with_length`, `_chunked`) from the
+    request head's framing: no body, a Content-Length, or
+    `Transfer-Encoding: chunked`. `read` fills the
     caller's buffer with the next bytes of the body (chunk framing removed)
     and returns how many; 0 is the end of the body. It raises when the body
     cannot be read to its end: the client ended the connection, no byte
@@ -103,7 +104,7 @@ struct RequestBodyReader(Movable):
     ):
         self._fd = fd
         self._framing = framing
-        self._state = BODY_OPEN
+        self._state = _BODY_OPEN
         self._remaining = length
         self._idle_ms = idle_ms
         self._seed = List[UInt8]()
@@ -125,10 +126,10 @@ struct RequestBodyReader(Movable):
         seed.resize(body_end, UInt8(0))
         self._seed = seed^
         if length <= 0:
-            self._state = BODY_ENDED
+            self._state = _BODY_ENDED
 
     @staticmethod
-    def with_length(
+    def _with_length(
         fd: Int32, var seed: List[UInt8], length: Int, idle_ms: Int
     ) -> RequestBodyReader:
         """A Content-Length body of `length` bytes on socket `fd` (borrowed),
@@ -140,7 +141,7 @@ struct RequestBodyReader(Movable):
         )
 
     @staticmethod
-    def chunked(
+    def _chunked(
         fd: Int32, var seed: List[UInt8], limits: ParseLimits, idle_ms: Int
     ) -> RequestBodyReader:
         """A chunked body on socket `fd` (borrowed), whose first bytes are
@@ -160,11 +161,11 @@ struct RequestBodyReader(Movable):
         after such a failure every read raises it again."""
         if len(dst) == 0:
             raise Error(_EMPTY_BUFFER)
-        if self._state > BODY_ENDED:
+        if self._state > _BODY_ENDED:
             raise Error(self._failure_text())
         if self._framing == _FRAMING_CHUNKED:
             return self._read_chunked(dst)
-        if self._state == BODY_ENDED:
+        if self._state == _BODY_ENDED:
             return 0
         var want = min(len(dst), self._remaining)
         var n: Int
@@ -177,7 +178,7 @@ struct RequestBodyReader(Movable):
             n = self._recv(dst[0:want])
         self._remaining -= n
         if self._remaining == 0:
-            self._state = BODY_ENDED
+            self._state = _BODY_ENDED
         return n
 
     def _read_chunked[
@@ -192,7 +193,7 @@ struct RequestBodyReader(Movable):
                     dst[i] = self._decoded[self._decoded_off + i]
                 self._decoded_off += n
                 return n
-            if self._state == BODY_ENDED:
+            if self._state == _BODY_ENDED:
                 return 0
             self._decoded.clear()
             self._decoded_off = 0
@@ -204,7 +205,7 @@ struct RequestBodyReader(Movable):
                     self._decoded,
                 )
                 if res.outcome == CHUNKED_RES_ERROR:
-                    self._state = BODY_MALFORMED
+                    self._state = _BODY_MALFORMED
                     raise Error(_MALFORMED)
                 # Keep the tail the decoder did not take: a line it needs
                 # whole, or (at the end) the bytes after the body.
@@ -213,7 +214,7 @@ struct RequestBodyReader(Movable):
                     tail.append(self._pending[i])
                 self._pending = tail^
                 if res.outcome == CHUNKED_RES_DONE:
-                    self._state = BODY_ENDED
+                    self._state = _BODY_ENDED
                     swap(self._leftover, self._pending)
                     continue
                 if len(self._decoded) > 0:
@@ -236,28 +237,28 @@ struct RequestBodyReader(Movable):
             var rr = try_io_read(self._fd, dst)
             if rr.is_would_block():
                 if not wait_readable(self._fd, Int32(-1), self._idle_ms):
-                    self._state = BODY_STALLED
+                    self._state = _BODY_STALLED
                     raise Error(self._failure_text())
                 continue
             if rr.is_error() or Int(rr.value()) <= 0:
-                self._state = BODY_CUT_SHORT
+                self._state = _BODY_CUT_SHORT
                 raise Error(_CUT_SHORT)
             return Int(rr.value())
 
     def _failure_text(self) -> String:
-        if self._state == BODY_STALLED:
+        if self._state == _BODY_STALLED:
             return (
                 "RequestBodyReader.read: no body bytes arrived within "
                 + String(self._idle_ms)
                 + " ms"
             )
-        if self._state == BODY_MALFORMED:
+        if self._state == _BODY_MALFORMED:
             return _MALFORMED
         return _CUT_SHORT
 
     def _failure(self) -> UInt8:
-        """The serving round's view: `BODY_OPEN` (bytes may be left
-        unread), `BODY_ENDED` (the connection is past the body), or why the
+        """The serving round's view: `_BODY_OPEN` (bytes may be left
+        unread), `_BODY_ENDED` (the connection is past the body), or why the
         body failed."""
         return self._state
 

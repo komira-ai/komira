@@ -37,8 +37,9 @@
 #   * a handler that raises is answered 500;
 #   * an empty buffer is refused and reads nothing; a failed read raises the
 #     same failure on every later read;
-#   * a head split across reads is answered once whole; a malformed head is
-#     answered 400;
+#   * a head split across reads is answered once whole, and a chunk-size
+#     line split across reads is joined; a malformed head is answered 400,
+#     and a head that fills the receive buffer 431;
 #   * an answer the socket cannot take parks and keeps the request read
 #     behind it, or closes after it when it was the last;
 #   * an answer, or the 100 Continue, to a client that closed drops the
@@ -690,7 +691,7 @@ def test_a_failed_read_raises_the_same_failure_again() raises:
     var cut = _socketpair()
     _send(cut[1], "abc")
     _shut_write(cut[1])
-    var short = RequestBodyReader.with_length(
+    var short = RequestBodyReader._with_length(
         cut[0], List[UInt8](), 10, _IDLE_MS
     )
     var buf = List[UInt8](length=16, fill=UInt8(0))
@@ -703,7 +704,7 @@ def test_a_failed_read_raises_the_same_failure_again() raises:
     assert_equal(_failure_of(short), cut_text)
 
     var quiet = _socketpair()
-    var stalled = RequestBodyReader.with_length(
+    var stalled = RequestBodyReader._with_length(
         quiet[0], List[UInt8](), 10, _IDLE_MS
     )
     var stall_text = "RequestBodyReader.read: no body bytes arrived within 1 ms"
@@ -711,7 +712,7 @@ def test_a_failed_read_raises_the_same_failure_again() raises:
     _send(quiet[1], "late")
     assert_equal(_failure_of(stalled), stall_text)
 
-    var bad = RequestBodyReader.chunked(
+    var bad = RequestBodyReader._chunked(
         Int32(-1), _bytes("zz\r\n"), _limits(), _IDLE_MS
     )
     var bad_text = "RequestBodyReader.read: the body's chunked framing is malformed"
@@ -739,11 +740,28 @@ def test_a_connection_reset_mid_body_drops_the_connection_unanswered() raises:
     assert_equal(rig.reqs, Int64(0))
 
 
+def test_a_chunk_size_line_split_across_reads_is_joined() raises:
+    """The bytes read with the head end inside a chunk-size line: the reader
+    keeps them, reads the rest of the line from the socket, and hands out
+    the chunk's data."""
+    var fds = _socketpair()
+    _send(fds[1], "\r\n0123456789\r\n0\r\n\r\n")
+    var reader = RequestBodyReader._chunked(
+        fds[0], _bytes("a"), _limits(), _IDLE_MS
+    )
+    var buf = List[UInt8](length=64, fill=UInt8(0))
+    assert_equal(reader.read(Span(buf)), 10)
+    assert_true(_text(buf).startswith("0123456789"))
+    assert_equal(reader.read(Span(buf)), 0)
+    _close(fds[0])
+    _close(fds[1])
+
+
 def test_an_empty_buffer_is_refused() raises:
     """A read into an empty buffer raises, and the body's bytes stay to be
     read."""
     var seed = _bytes("hello")
-    var reader = RequestBodyReader.with_length(Int32(-1), seed^, 5, _IDLE_MS)
+    var reader = RequestBodyReader._with_length(Int32(-1), seed^, 5, _IDLE_MS)
     var empty = List[UInt8]()
     var failure = String()
     try:
@@ -781,6 +799,20 @@ def test_a_head_split_across_reads_is_answered_once_whole() raises:
     assert_true(rig.step(handler))
     assert_equal(handler.paths[0], "/split")
     assert_equal(_text(_read_all(rig.peer).data), _ok_text("0"))
+
+
+def test_a_head_that_fills_the_receive_buffer_is_answered_431() raises:
+    """A head with no end that fills the receive buffer can never complete:
+    it is answered 431 and the connection closes, before any handler call."""
+    var rig = _Rig()
+    var handler = _Puller(64)
+    var head = String("GET /")
+    for _ in range(REQ_BUF_BYTES - 5):
+        head += "a"
+    _send(rig.peer, head)
+    assert_false(rig.step(handler))
+    assert_equal(handler.calls, 0)
+    assert_equal(_text(_read_all(rig.peer).data), _error_text(431))
 
 
 def test_a_malformed_head_is_answered_400() raises:

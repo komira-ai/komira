@@ -21,7 +21,10 @@
 #     which sees the Content-Length header, applies any cap it wants;
 #   * a body the handler leaves unread, or reads only in part, ends the
 #     connection: its answer says `connection: close`, and no byte of the
-#     unread body is parsed as a request;
+#     unread body is parsed as a request. The connection is closed with the
+#     unread bytes still queued, as after the buffered round's 413: on TCP
+#     the kernel then resets it, and a client still sending may see the
+#     reset before it reads the answer (there is no lingering close);
 #   * a body the client ends early, or that stalls past the idle wait, drops
 #     the connection unanswered whatever the handler answered, as the
 #     buffered round drops it; chunk framing that does not parse is answered
@@ -74,9 +77,9 @@ from http_server.middleware.fault_report import (
     trace_header_of,
 )
 from http_server.request_body import (
-    BODY_ENDED,
-    BODY_MALFORMED,
     RequestBodyReader,
+    _BODY_ENDED,
+    _BODY_MALFORMED,
 )
 from http_server.round_write import (
     HEAD_KEPT,
@@ -196,12 +199,12 @@ def serve_read_round_streamed[
             seed.append(io_buf[i])
         var body: RequestBodyReader
         if outcome.is_chunked:
-            body = RequestBodyReader.chunked(
+            body = RequestBodyReader._chunked(
                 entry._fd, seed^, head_limits, body_idle_timeout_ms
             )
         else:
             # A request with no Content-Length (-1) has no body.
-            body = RequestBodyReader.with_length(
+            body = RequestBodyReader._with_length(
                 entry._fd, seed^, outcome.content_length, body_idle_timeout_ms
             )
 
@@ -217,7 +220,7 @@ def serve_read_round_streamed[
             response = HttpResponse(status=Int32(500))
             # A raise out of a failed body read is the client's doing, and
             # its connection is dropped below; any other raise is a fault.
-            if body._failure() <= BODY_ENDED:
+            if body._failure() <= _BODY_ENDED:
                 response = report_fault(
                     e,
                     Int32(500),
@@ -231,8 +234,8 @@ def serve_read_round_streamed[
                 )
 
         var state = body._failure()
-        if state > BODY_ENDED:
-            if state != BODY_MALFORMED:
+        if state > _BODY_ENDED:
+            if state != _BODY_MALFORMED:
                 # Cut short or stalled: nobody is left to answer.
                 return False
             var cerr_buf = List[UInt8]()
@@ -244,7 +247,7 @@ def serve_read_round_streamed[
                 response, fault_method, fault_path, fault_trace, trace_project
             )
         var close = outcome.connection_close
-        if state != BODY_ENDED:
+        if state != _BODY_ENDED:
             # The rest of the body is still on the wire.
             response.headers[String("connection")] = String("close")
             close = True
@@ -291,8 +294,12 @@ def serve_one_iteration_streamed[
     The server's `max_body_bytes` does not apply to bodies; its other limits
     and `enable_expect_continue` do. Serve a plaintext server (TCP, or a
     `UnixSocketHttpServer`'s). Returns the number of events the poll
-    reported. Raises only when the reactor refuses a registration change, a
-    failure of the reactor itself."""
+    reported.
+
+    Raises when the reactor fails: the poll, the registration of an accepted
+    connection, or a change of a connection's interest. The buffered loop
+    swallows those failures and goes on; this loop names them to its caller
+    and serves the rest of the poll's events on the next call."""
     comptime assert (RT.Sink == NoopSink), (
         "serve_one_iteration_streamed[SD, RT]: RT.Sink must be NoopSink"
         " (the HttpServer pins Reactor[NoopSink])."

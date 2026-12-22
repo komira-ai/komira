@@ -107,7 +107,8 @@ a Unix socket path. The body is five times `max_body_bytes`, which caps
 only the buffered rounds:
 
 ```mojo module
-from std.os import chdir, getenv, remove
+from std.os import chdir, remove, rmdir
+from std.tempfile import mkdtemp
 from std.testing import assert_equal, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
@@ -157,10 +158,12 @@ struct CountUpload(StreamedRequestDispatcher):
 
 def main() raises:
     # A short relative path: an AF_UNIX address holds at most 107 bytes.
-    chdir(getenv("TMPDIR", "."))
+    var scratch = mkdtemp()
+    chdir(scratch)
     var config = HttpServerConfig.default_ephemeral()
     config.max_body_bytes = 1000
     var unix = UnixSocketHttpServer.bind("upload.sock", config, Router())
+    assert_equal(unix.path(), "upload.sock")
     var client = UnixStream.connect("upload.sock")
 
     var request = String(
@@ -174,18 +177,28 @@ def main() raises:
     var handler = CountUpload()
     var answer = String()
     var buf = List[UInt8](length=4096, fill=0)
-    while not answer.endswith("5000"):
-        _ = serve_one_iteration_streamed[CountUpload, BlockingRuntime[NoopSink]](
-            unix.server(), handler, timeout_us=Int32(20_000), body_idle_timeout_ms=1000
+    for _ in range(200):  # one poll of the server's reactor at a time
+        if answer.endswith("5000"):
+            break
+        _ = serve_one_iteration_streamed[
+            CountUpload, BlockingRuntime[NoopSink]
+        ](
+            unix.server(),
+            handler,
+            timeout_us=Int32(20_000),
+            body_idle_timeout_ms=1000,
         )
         var got = try_io_read(client.fd(), Span(buf))
         if got.is_ready():
             for i in range(Int(got.value())):
                 answer += chr(Int(buf[i]))
+    assert_true(answer.startswith("HTTP/1.1 200 OK\r\n"))
+    assert_true(answer.endswith("\r\n\r\n5000"))
     assert_true(handler.pieces >= 5)  # 5,000 bytes through a 1,024-byte buffer
     _ = client^
     _ = unix^
     remove("upload.sock")  # the socket file stays until its owner removes it
+    rmdir(scratch)
 ```
 
 The listen port from a port flag's value:

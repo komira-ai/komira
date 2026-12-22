@@ -18,6 +18,8 @@
 #     handler in pieces, and the handler sees the head before the body: it
 #     runs when only the head was sent, then sends the body itself;
 #   * the same streamed loop serves a TCP server;
+#   * a request that says `Connection: close` is answered, then the
+#     connection is removed;
 #   * an answer the socket cannot take parks, drains as the client reads,
 #     and the request pipelined behind it is answered after it;
 #   * a client that closes while its answer is parked is removed;
@@ -451,6 +453,38 @@ def test_the_streamed_loop_serves_a_tcp_server() raises:
     assert_true(handler.body == body)
     assert_true(handler.pieces >= 15)
     _ = external_call["close", Int32](fd)
+
+
+def test_a_connection_close_request_is_answered_and_the_connection_removed() raises:
+    """A request that says `Connection: close` is answered, and the loop then
+    removes the connection: the client reads the answer and the end of the
+    stream."""
+    var scratch = _Scratch()
+    if _bind_is_refused_here("test_a_connection_close_request_is_answered_and_the_connection_removed"):
+        scratch.leave("k19_close.sock")
+        return
+    var unix = UnixSocketHttpServer.bind(
+        "k19_close.sock", HttpServerConfig.default_ephemeral(), Router()
+    )
+    var client = UnixStream.connect("k19_close.sock")
+    var handler = _Counter()
+    _accept_streamed(unix.server(), handler)
+    _send_bytes(
+        client.fd(),
+        _bytes("GET /once HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"),
+    )
+    var reader = _Reader()
+    for _ in range(50):
+        _step_streamed(unix.server(), handler)
+        reader.drain(client.fd())
+        if reader.eof:
+            break
+    assert_true(reader.eof)
+    assert_equal(_text(reader.got), _ok_text("0"))
+    assert_equal(unix.server().live_conn_count(), 0)
+    _ = client^
+    _ = unix^
+    scratch.leave("k19_close.sock")
 
 
 def test_a_parked_answer_drains_and_the_request_behind_it_is_answered() raises:
