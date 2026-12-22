@@ -3,37 +3,17 @@
 load("@buildrules//rules/docs:defs.bzl", "docs_site")
 load("@buildrules//rules/zig:zig.bzl", "zig_test")
 load("@komira//tools/build/lint:doc_tree.bzl", "package_docs")
-load("@komira//tools/build/skill_links:defs.bzl", "skill_examples", "skill_in_dist")
+load("@komira//tools/build/skill_links:defs.bzl", "skill_in_dist")
 
 # The package's doc_tree (tools/build/lint/doc_tree.bzl): buildrules' rules do not declare it.
 package_docs()
 
-# The tasks of python/docs/tasks whose example skill.md links, one per line in sorted order: each is the doc_examples target of that
-# task (python/task_examples.bzl, `task_doc_examples`), whose marker exists only once the task's example ran against the built wheel
-# and printed its expected output.
-_LINKED_TASKS = [
-    "1-read-csv-file",
-    "10-join-two-tables-on-key",
-    "11-write-table-csv-file",
-    "15-read-parquet-file",
-    "2-select-columns-filter-rows",
-    "27-write-table-parquet",
-    "3-add-computed-column",
-    "33-turn-query-result-pandas-polars-arrow",
-    "36-left-join-keep-unmatched-rows",
-    "37-run-sql-csv-parquet-file",
-    "4-group-by-column-and-sum",
-    "8-sort-rows-by-columns",
-]
-
-# Every link of skill.md is an anchor of the page or names a file of one of those tested examples by its URL in the repository, and
-# each of them is linked: skill_links (tools/build/skill_links) refuses anything else, naming the line. The check is a tested
-# example of the site (`examples` below), so the site and the skill's bundle are built only after it and every linked example passed.
-skill_examples(
-    name = "skill_examples_link_existing_tested_files",
-    text = "skill.md",
-    repo = "https://github.com/komira-ai/komira/blob/main/",
-    examples = ["//python/docs/tasks:doc_examples_" + t for t in _LINKED_TASKS],
+# The text, for the check of its links, which sits beside the tested examples it links (python/docs/tasks/BUCK,
+# `:skill_examples_link_existing_tested_files`): only a target of the Python surface may depend on their runs
+# (//:python_closure, tests/python_closure_allowlist.bzl), so nothing in this package does.
+export_file(
+    name = "skill.md",
+    visibility = ["//python/docs/tasks:"],
 )
 
 # No byte of a link of skill.md can change and still pass that check (skill_one_byte_edit_test.zig).
@@ -48,11 +28,11 @@ zig_test(
 # The site of the skill (buildrules' rules/docs/README.md, "docs_site"): `:docs_manifest` holds docs.toml to skill.md,
 # `:docs_links` every link and anchor of it, `:docs_skill` assembles the bundle an agent installs (`skillbundle assemble`: SKILL.md
 # with its front matter from docs.toml's `[skill]`, and its tarball), and `:docs` renders the site with that bundle under skills/,
-# into buck-out only. skill.md holds no code block: the programs it shows are the examples it links.
+# into buck-out only. skill.md holds no code block: the programs it shows are the examples it links, and the check of those links
+# is a root of the pull request's check of its own.
 docs_site(
     name = "docs",
     manifest = "docs.toml",
-    examples = [":skill_examples_link_existing_tested_files"],
     pages = ["skill.md"],
     skill = True,
 )

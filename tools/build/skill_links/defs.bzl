@@ -2,8 +2,8 @@
 
 `skill_examples`: the skill's text links only files of tested examples (each `doc_examples` target of `examples`,
 whose marker exists only once its run passed) and anchors of its own page, and links each of those examples at least
-once. Its output is a tested example too (DocExamplesInfo, no files), so a `docs_site` that lists it in `examples`
-builds its site and its skill's bundle only after the check, and so after every linked example, passed.
+once. It depends on the examples' runs, so it is declared where they are: a Python example's runs are of the Python
+surface, which no target outside it may depend on (//:python_closure).
 
 `skill_in_dist`: the site's `skills/` is the bundle `skillbundle assemble` wrote, byte for byte, with the skill's
 `SKILL.md` and tarball in it.
@@ -19,8 +19,7 @@ _TOOL = "komira//tools/build/skill_links:skill_links"
 
 def _skill_examples_impl(ctx):
     out = ctx.actions.declare_output(ctx.label.name + ".txt")
-    text = ctx.label.package + "/" + ctx.attrs.text.short_path
-    args = ["links", "--text", ctx.attrs.text, "--display", text, "--repo", ctx.attrs.repo, "--out", out.as_output()]
+    args = ["links", "--text", ctx.attrs.text, "--display", ctx.attrs.text_display, "--repo", ctx.attrs.repo, "--out", out.as_output()]
     markers = []
     for e in ctx.attrs.examples:
         info = e[DocExamplesInfo]
@@ -30,7 +29,7 @@ def _skill_examples_impl(ctx):
         for f in info.files:
             args += ["--example", "{}={}".format(e.label.name, f)]
     ctx.actions.run(cmd_args(ctx.attrs._tool[RunInfo], args, hidden = markers), category = "skill_examples")
-    return [DefaultInfo(default_output = out), DocExamplesInfo(files = [], marker = out)]
+    return [DefaultInfo(default_output = out)]
 
 _skill_examples = rule(
     impl = _skill_examples_impl,
@@ -40,8 +39,10 @@ _skill_examples = rule(
         "examples": attrs.list(attrs.dep(providers = [DocExamplesInfo])),
         # What a link puts before a file's repository path: the repository's files on its default branch.
         "repo": attrs.string(),
-        # The skill's text, the page docs.toml's `[skill] text` names.
+        # The skill's text, the page docs.toml's `[skill] text` names (an exported file of the skill's package).
         "text": attrs.source(),
+        # The text's path in the repository, as a refusal names it.
+        "text_display": attrs.string(),
         "_tool": attrs.exec_dep(default = _TOOL, providers = [RunInfo]),
     },
 )

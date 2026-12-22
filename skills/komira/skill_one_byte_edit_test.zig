@@ -1,6 +1,7 @@
-//! skill_one_byte_edit_fails: no byte of a link of komira's skill (skill.md) can change and still pass the check of
-//! `:skill_examples_link_existing_tested_files` (tools/build/skill_links). The text as written passes against its
-//! own links taken as the tested files; with any one byte of a link's destination changed, it is refused.
+//! skill_one_byte_edit_fails: no byte of a link of komira's skill (skill.md) can change and still pass the check
+//! of `//python/docs/tasks:skill_examples_link_existing_tested_files` (tools/build/skill_links). The text as
+//! written passes against its own links taken as the tested files; with any one byte of a link's destination
+//! changed, it is refused.
 const std = @import("std");
 const t = std.testing;
 const sl = @import("skill_links_lib");

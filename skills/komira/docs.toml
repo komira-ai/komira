@@ -5,8 +5,8 @@
 # one page of the site and its home, and `skillbundle assemble` makes the bundle an agent installs from it (`:docs_skill`), which the
 # site carries under skills/. The text links the tested examples of python/docs/tasks by their URLs in the repository, not by relative
 # paths: those files are of another package, and every task's program is named example.py, which one bundle cannot hold twice. The
-# check `:skill_examples_link_existing_tested_files` (tools/build/skill_links) holds each of those links to a doc_examples target of
-# python/docs/tasks/BUCK.
+# check `//python/docs/tasks:skill_examples_link_existing_tested_files` (tools/build/skill_links) holds each of those links to a
+# doc_examples target of that package.
 schema = 1
 name = "komira"
 summary = "An open source query engine with a Python package: SQL and pandas- or polars-shaped frames over local files."

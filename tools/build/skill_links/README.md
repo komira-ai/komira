@@ -3,16 +3,19 @@
 The two checks of a skill that buildrules' `docs_site` does not make. A skill is a page written by hand, the `text` of
 `[skill]` in a `docs.toml`, and `docs_site(skill = True)` assembles the bundle an agent installs from it (`:<name>_skill`,
 `skillbundle assemble`) and renders the site with that bundle under `skills/` (`:<name>`). These checks hold the text to the
-examples it links and the site to the bundle. [skills/komira/BUCK](../../../skills/komira/BUCK) runs both for komira's skill.
+examples it links and the site to the bundle. For komira's skill, [python/docs/tasks/BUCK](../../../python/docs/tasks/BUCK) runs the first, beside the
+examples it links, and [skills/komira/BUCK](../../../skills/komira/BUCK) the second.
 
 ## The rules
 
 `defs.bzl` has two rules, each one action on a linux x86_64 execution platform that runs `skill_links`:
 
-- **`skill_examples(name, text, repo, examples)`.** `text` is the skill's text, `examples` the `doc_examples` targets it links
-  (each a marker that exists only once its run passed, and the repository paths of its files), and `repo` what a link puts
-  before a repository path. The output is a tested example too, with no files, so a `docs_site` that lists the target in its
-  `examples` builds the site and the bundle only after the check, and so after every linked example, passed.
+- **`skill_examples(name, text, text_display, repo, examples)`.** `text` is the skill's text (an exported file of the skill's
+  package), `text_display` its path in the repository, `examples` the `doc_examples` targets it links (each a marker that
+  exists only once its run passed, and the repository paths of its files), and `repo` what a link puts before a repository
+  path. It depends on the examples' runs, so it is declared in their package: no target outside the Python surface may
+  depend on a Python example's run (`//:python_closure`, tests/python_closure_allowlist.bzl). An example with no files is
+  refused when the target is analysed: no link could name it.
 - **`skill_in_dist(name, dist, bundle, skill)`.** `dist` is the site (`:<name>`), `bundle` the bundle (`:<name>_skill`) and
   `skill` the skill's name. Its output lists the files the two share.
 

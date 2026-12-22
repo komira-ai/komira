@@ -138,11 +138,10 @@ _task_doc_examples_rule = rule(
 
 _task_doc_examples = declares_docs(_task_doc_examples_rule)
 
-def task_doc_examples(files, probe_ext = ".py", visibility = None):
+def task_doc_examples(files, probe_ext = ".py"):
     """`doc_examples_<task>` for each task directory of `files`, over the
     wheel tests `task_examples` declares for it (see the module's doc); the
-    labels of them all. `visibility` is given to each (a skill that links a
-    task's files depends on its target)."""
+    labels of them all."""
     out = []
     probes = task_probes(files, probe_ext)
     for t in task_dirs(files):
@@ -152,7 +151,6 @@ def task_doc_examples(files, probe_ext = ".py", visibility = None):
             srcs = [f for f in files if f.split("/")[0] == t],
             runs = [":" + t] + [":" + probe_target(p) for p in probes if p.split("/")[0] == t],
             exec_compatible_with = LINUX_X86_64,
-            visibility = visibility,
         )
         out.append(":" + name)
     return out
