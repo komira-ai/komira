@@ -239,32 +239,21 @@ struct _TlsServer(IoWork):
             _ = socket^
 
 
-struct _Running(Movable):
-    """A server job on the lane, and the port it listens on."""
-
-    var port: UInt16
-    var ticket: IoTicket[_TlsServer]
-
-    def __init__(out self, port: UInt16, var ticket: IoTicket[_TlsServer]):
-        self.port = port
-        self.ticket = ticket^
-
-    def finish(var self) raises -> List[_Served]:
-        """Wait for the job and give what it saw."""
-        var server = self.ticket^.wait()
-        return server.served.copy()
+def _listen() raises -> TcpListener:
+    """A listener on 127.0.0.1 at a port the kernel picks."""
+    return TcpListener.bind(inet_loopback_be(), UInt16(0), Int32(8))
 
 
 def _serve(
     mut lane: PerCoreAsyncRuntime[NoopSink],
+    var listener: TcpListener,
     cert: String,
     key: String,
     connections: Int,
-) raises -> _Running:
-    """Start a server presenting fixture `cert` with `key`, asking for a
-    client certificate from either test CA, for `connections` connections."""
-    var listener = TcpListener.bind(inet_loopback_be(), UInt16(0), Int32(8))
-    var port = listener.local_port()
+) raises -> IoTicket[_TlsServer]:
+    """Start a server on `listener` presenting fixture `cert` with `key`,
+    asking for a client certificate from either test CA, for `connections`
+    connections."""
     var alpn: List[String] = ["http/1.1"]
     var tls = ServerTls(
         _fixture(cert), _fixture(key), alpn, Optional[String](_both_cas())
@@ -272,7 +261,13 @@ def _serve(
     var sub = submit_blocking(
         lane.dispatcher(), _TlsServer(listener^, tls^, connections)
     )
-    return _Running(port, sub.take_ticket())
+    return sub.take_ticket()
+
+
+def _finish(var ticket: IoTicket[_TlsServer]) raises -> List[_Served]:
+    """Wait for the server job and give what it saw."""
+    var server = ticket^.wait()
+    return server.served.copy()
 
 
 def _get[C: Connector](mut client: HttpClient[C], url: String) raises -> String:
@@ -293,8 +288,10 @@ def _get[C: Connector](mut client: HttpClient[C], url: String) raises -> String:
 def test_a_replaced_client_certificate_is_presented_by_the_next_request() raises:
     tls_init()
     var lane = _lane()
-    var server = _serve(lane, "leaf_cert.pem", "leaf_key.pem", 4)
-    var url = "https://localhost:" + String(server.port) + "/hello"
+    var listener = _listen()
+    var port = listener.local_port()
+    var server = _serve(lane, listener^, "leaf_cert.pem", "leaf_key.pem", 4)
+    var url = "https://localhost:" + String(port) + "/hello"
     var cert_path = _scratch("k31_host_cert.pem")
     var key_path = _scratch("k31_host_key.pem")
     _write(cert_path, _fixture("client_cert.pem"))
@@ -321,7 +318,7 @@ def test_a_replaced_client_certificate_is_presented_by_the_next_request() raises
     remove(cert_path)
     assert_equal(_get(client, url), "200 ok")
 
-    var served = server^.finish()
+    var served = _finish(server^)
     lane.shutdown()
     remove(key_path)
     assert_equal(len(served), 4)
@@ -335,8 +332,10 @@ def test_a_server_certificate_from_another_ca_is_refused() raises:
     tls_init()
     var lane = _lane()
     # The server's certificate is other_ca's; the client trusts root_ca.
-    var server = _serve(lane, "other_leaf_cert.pem", "other_leaf_key.pem", 3)
-    var url = "https://localhost:" + String(server.port) + "/"
+    var listener = _listen()
+    var port = listener.local_port()
+    var server = _serve(lane, listener^, "other_leaf_cert.pem", "other_leaf_key.pem", 3)
+    var url = "https://localhost:" + String(port) + "/"
 
     var given = HttpClient[ClientTlsConnector[KernelTcpConnector]].with_defaults(
         ClientTlsConnector[KernelTcpConnector](
@@ -375,7 +374,7 @@ def test_a_server_certificate_from_another_ca_is_refused() raises:
     )
     assert_equal(_get(other, url), "200 ok")
 
-    var served = server^.finish()
+    var served = _finish(server^)
     lane.shutdown()
     assert_equal(len(served), 3)
     assert_false(served[0].handshake_done)
@@ -386,7 +385,9 @@ def test_a_server_certificate_from_another_ca_is_refused() raises:
 def test_a_judged_address_is_dialled_under_the_urls_name() raises:
     tls_init()
     var lane = _lane()
-    var server = _serve(lane, "leaf_cert.pem", "leaf_key.pem", 2)
+    var listener = _listen()
+    var port = listener.local_port()
+    var server = _serve(lane, listener^, "leaf_cert.pem", "leaf_key.pem", 2)
     var judged = IpAddr(family=Int32(2), v4_be=inet_loopback_be())
     var client = HttpClient[
         JudgedAddressConnector[ClientTlsConnector[KernelTcpConnector]]
@@ -401,18 +402,18 @@ def test_a_judged_address_is_dialled_under_the_urls_name() raises:
     )
     # The certificate names localhost and 127.0.0.1.
     assert_equal(
-        _get(client, "https://localhost:" + String(server.port) + "/"),
+        _get(client, "https://localhost:" + String(port) + "/"),
         "200 ok",
     )
     # judged.invalid has no address and the certificate does not name it.
     var refused = String()
     try:
-        _ = _get(client, "https://judged.invalid:" + String(server.port) + "/")
+        _ = _get(client, "https://judged.invalid:" + String(port) + "/")
     except e:
         refused = String(e)
     assert_true(refused.find("handshake failed") >= 0, refused)
 
-    var served = server^.finish()
+    var served = _finish(server^)
     lane.shutdown()
     assert_equal(len(served), 2)
     assert_equal(served[0].sni, "localhost")
