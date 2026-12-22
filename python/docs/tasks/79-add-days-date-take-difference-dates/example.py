@@ -14,34 +14,26 @@ Path("orders.csv").write_text(
     "4,2023-12-30,2024-01-03\n"
 )
 
-# date_diff('day', a, b) is the number of days from a to b, as an integer.
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    rows = s.sql(
-        "SELECT id, order_date, date_diff('day', order_date, ship_date) AS days"
-        " FROM orders ORDER BY id"
-    ).to_arrow().to_pylist()
-
-# The rows are Python values, so a date plus a timedelta is a date a week on.
-for row in rows:
-    print(row["id"], row["days"], row["order_date"] + timedelta(days=7))
-
-# The same with the polars-shaped frame: a date less a date is a duration of
-# whole days, and a date plus a timedelta stays a date. The values equal the
-# printed ones.
-with komira.Session() as s:
-    frame = (
-        kpl.scan_csv("orders.csv", session=s)
-        .select(
-            kpl.col("id"),
-            (kpl.col("ship_date") - kpl.col("order_date")).dt.total_days().alias("days"),
-            (kpl.col("order_date") + timedelta(days=7)).alias("week_on"),
-        )
-        .sort("id")
-        .collect()
-        .to_arrow()
-        .to_pylist()
+# polars-shaped: a date less a date is a duration, and .dt.total_days() counts
+# its whole days; a date plus a timedelta of whole days stays a date.
+rows = (
+    kpl.scan_csv("orders.csv")
+    .select(
+        kpl.col("id"),
+        (kpl.col("ship_date") - kpl.col("order_date")).dt.total_days().alias("days"),
+        (kpl.col("order_date") + timedelta(days=7)).alias("week_on"),
     )
-assert frame == [
-    {"id": r["id"], "days": r["days"], "week_on": r["order_date"] + timedelta(days=7)} for r in rows
-]
+    .sort("id")
+    .collect()
+    .to_arrow()
+    .to_pylist()
+)
+for row in rows:
+    print(row["id"], row["days"], row["week_on"])
+
+# pandas-shaped: the difference of two date columns is a timedelta Series, and
+# .dt.days gives its whole days. The counts equal the printed ones.
+df = komira.read_csv("orders.csv")
+df["days"] = (df["ship_date"] - df["order_date"]).dt.days
+days = df.sort_values("id")[["id", "days"]].materialize().to_arrow().to_pylist()
+assert days == [{"id": r["id"], "days": r["days"]} for r in rows]
