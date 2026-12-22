@@ -8,6 +8,8 @@ plan bytes it is given. Checked:
   `timestamp_s` `duration_s`, `timestamp_ms` `duration_ms`, `timestamp_ns`
   `duration_ns`), in the Series' dtype, in the plan's declared schema (the
   wire's field is a nullable duration) and when a window is one side;
+- the difference is the plan's int64 ticks of the two timestamps subtracted
+  and labelled a duration of the unit (komira/_series_dates.py);
 - two timestamps of different units are refused by the units' names, and
   `timestamp` and `timestamp_us` are one unit (microseconds);
 - a duration Series compared with a `datetime.timedelta` (`<`, `<=`, `>`,
@@ -18,8 +20,8 @@ plan bytes it is given. Checked:
 - the gap pattern: `x.diff() > timedelta(...)` is one comparison over the
   window;
 - `isna()` and `notna()` of a duration Series;
-- the `.dt` rows that name a timedelta no longer say komira has no timedelta
-  type.
+- a timestamp difference has `.dt.days` and `.dt.total_seconds()`, and the
+  `.dt` rows of the other timedelta members name the two a duration has.
 
     test_frame_duration.py
 """
@@ -29,7 +31,7 @@ import os
 import sys
 import tempfile
 
-from komira import _ops, _refusals
+from komira import _dates, _ops, _refusals
 from komira._errors import UnsupportedOperation
 from komira._frame import DataFrame
 from komira._ops import Arith, ColRef, Compare, Field, Lit, Project, Sort, SortKey, Unary, WindowExpr
@@ -85,8 +87,8 @@ OPS = (
 )
 
 MIXED_UNITS = (
-    "subtracting timestamps of different units is not supported: {left} - {right}; "
-    "cast one to the other's unit first"
+    "{left} - {right} is not supported: the two timestamps have different units; "
+    "subtract timestamps of one unit"
 )
 NOT_WHOLE = (
     "a {dtype} Series is compared in {ticks}, and {value!r} is not a whole number of them: "
@@ -140,6 +142,17 @@ def assign_plan(df, node):
     return _ops.with_columns(df._plan, (("r", node),))
 
 
+def difference(left, ltype, right, rtype):
+    """The node of a timestamp less a timestamp of one unit: each side's int64
+    ticks subtracted, as a duration of the unit."""
+    unit = _dates.timestamp_unit(ltype)
+    ticks = _ops.Arith("sub", _dates.ticks(left, ltype, unit), _dates.ticks(right, rtype, unit))
+    return _dates.as_duration(ticks, unit)
+
+
+TYPES = dict(FIELDS)
+
+
 # --- timestamp less timestamp ------------------------------------------------------------------
 
 
@@ -148,7 +161,8 @@ def test_a_timestamp_less_a_timestamp_of_the_same_unit_is_a_duration_of_that_uni
     for left, right, _, duration in PAIRS:
         series = df[left] - df[right]
         got = df.assign(r=series)
-        assert got._plan == assign_plan(df, Arith("sub", ColRef(left), ColRef(right))), left
+        want = difference(ColRef(left), TYPES[left], ColRef(right), TYPES[right])
+        assert got._plan == assign_plan(df, want), left
         assert series.dtype == duration and got.dtypes["r"] == duration, left
         # The other way round is the same duration type.
         assert (df[right] - df[left]).dtype == duration, left
@@ -159,7 +173,8 @@ def test_timestamp_and_timestamp_us_are_one_unit_and_their_difference_is_duratio
     for left, right in (("t0", "ts"), ("ts", "t0")):
         series = df[left] - df[right]
         assert series.dtype == "duration_us", left
-        assert df.assign(r=series)._plan == assign_plan(df, Arith("sub", ColRef(left), ColRef(right))), left
+        want = difference(ColRef(left), TYPES[left], ColRef(right), TYPES[right])
+        assert df.assign(r=series)._plan == assign_plan(df, want), left
 
 
 def test_a_timestamp_difference_reaches_the_wire_as_a_nullable_duration_of_the_unit():
@@ -182,7 +197,8 @@ def test_a_timestamp_difference_is_a_duration_where_a_window_is_one_side():
     win = WindowExpr("lag", "ts", offset=1, order_by=BY_X)
     kept = tuple((c, ColRef(c)) for c in COLS)
     inner = Project(SCAN, kept + (("_w0", win),))
-    want = Sort(Project(inner, kept + (("r", Arith("sub", ColRef("ts"), ColRef("_w0"))),)), BY_X)
+    diff = difference(ColRef("ts"), "timestamp_us", ColRef("_w0"), "timestamp_us")
+    want = Sort(Project(inner, kept + (("r", diff),)), BY_X)
     assert got._plan == want
 
 
@@ -287,7 +303,8 @@ def test_a_timestamp_difference_compared_with_a_timedelta_compares_the_ticks_of_
     for left, right, _, duration in PAIRS:
         series = (df[left] - df[right]) < datetime.timedelta(seconds=2)
         per_second = {d: n for _, d, n, _ in DURATIONS}[duration]
-        want = Compare("lt", Arith("sub", ColRef(left), ColRef(right)), Lit(2 * per_second))
+        diff = difference(ColRef(left), TYPES[left], ColRef(right), TYPES[right])
+        want = Compare("lt", diff, Lit(2 * per_second))
         assert df.assign(r=series)._plan == assign_plan(df, want), left
     refuses(lambda: (df["tms"] - df["tms2"]) < datetime.timedelta(microseconds=1), UnsupportedOperation,
             NOT_WHOLE.format(dtype="duration_ms", ticks="milliseconds", value=datetime.timedelta(microseconds=1)))
@@ -307,14 +324,23 @@ def test_isna_and_notna_of_a_duration_test_for_a_missing_value():
     assert (df["ts"] - df["ts2"]).isna().dtype == "bool"
 
 
-# --- the .dt rows that name a timedelta -----------------------------------------------------
+# --- the .dt of a timestamp difference --------------------------------------------------------
 
 
-def test_the_dt_rows_of_a_timedelta_say_komiras_duration_has_no_such_member_yet():
-    for name in ("total_seconds", "days", "seconds", "microseconds", "nanoseconds", "components"):
-        message = _refusals.refused(_refusals.DATETIME, name)
-        assert message == f".dt.{name} is not supported yet: komira's duration has no .dt.{name}", name
-        assert "timedelta type" not in message, name
+def test_a_timestamp_difference_has_days_and_total_seconds_and_names_them_for_the_rest():
+    df = Env().df
+    for left, right, _, _ in PAIRS:
+        gap = (df[left] - df[right]).dt
+        assert gap.days.dtype == "int64" and gap.total_seconds().dtype == "float64", left
+    for name in ("components", "nanoseconds"):
+        message = _refusals.refused(_refusals.TIMEDELTA, name)
+        assert message == f".dt.{name} is not supported yet: a komira duration has .dt.days and .dt.total_seconds()"
+    for name in ("microseconds", "seconds"):
+        message = _refusals.refused(_refusals.TIMEDELTA, name)
+        assert message == (
+            f".dt.{name} is not supported: over an Arrow duration pandas gives a part of the clock, not the "
+            "timedelta's component; take .dt.days and .dt.total_seconds()"
+        ), name
 
 
 def main():

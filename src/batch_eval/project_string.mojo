@@ -147,6 +147,20 @@ def _project_string_op(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegi
     return Column.from_boolean(sop_ba^)
 
 
+def _regexp_subject(col: Column[HeapRegion]) raises -> StringArray[HeapRegion]:
+    """The strings a `regexp_*` projection reads from `col`: a STRING
+    column's own values (Arc-shared where they can be), a DICTIONARY's
+    decoded; any other type raises."""
+    var src_at = col.arrow_type
+    if src_at == ArrowType.DICTIONARY:
+        rxcensus_add(RXC_ARM_DICT, 1)
+        return _materialize_dict_to_string(col)
+    if src_at != ArrowType.STRING:
+        raise Error("PipelineCompiler: regexp_* require a STRING or DICTIONARY column, got " + String(src_at))
+    # Lane G: `as_string`'s values, Arc-shared where it can be.
+    return string_array_of(col)
+
+
 def _project_regexp(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion]:
     """The `EXPR_REGEXP` arm of `_eval_column_expr`."""
     # regexp_like (-> Bool column) /
@@ -159,23 +173,21 @@ def _project_regexp(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion]
     # both EXPR_COL_REF and EXPR_COL_IDX — same dance as the
     # EXPR_STRING_OP predicate arm).
     var rop = expr.regexp_op()
-    var col_idx = resolve_col_index(expr.regexp_child_ref(), batch.schema)
-    ref col_ptr = batch.column_at(col_idx)
-    var src_at = col_ptr.arrow_type
     # RXCENSUS: per-BATCH, not per-row. What was
     # never written down is HOW MANY batches this arm sees, which is the
     # denominator of both "compile once per plan" and "widen the memo".
     rxcensus_add(RXC_ARM_CALLS, 1)
-    if src_at == ArrowType.DICTIONARY:
-        rxcensus_add(RXC_ARM_DICT, 1)
-    if src_at != ArrowType.STRING and src_at != ArrowType.DICTIONARY:
-        raise Error("PipelineCompiler: regexp_* require a STRING or DICTIONARY column, got " + String(src_at))
     var sarr: StringArray[HeapRegion]
-    if src_at == ArrowType.DICTIONARY:
-        sarr = _materialize_dict_to_string(col_ptr)
+    if expr_resolves_to_column(expr.regexp_child_ref()):
+        var col_idx = resolve_col_index(expr.regexp_child_ref(), batch.schema)
+        sarr = _regexp_subject(batch.column_at(col_idx))
     else:
-        # Lane G: `as_string`'s values, Arc-shared where it can be.
-        sarr = string_array_of(col_ptr)
+        # A COMPUTED operand (`regexp_full_match(lower(s), ...)`, a regexp
+        # over a regexp_replace) is materialized first, as the
+        # `EXPR_STRING_OP` arm does; without this it raised `cannot resolve
+        # column index from expression tag`.
+        var computed = _eval_column_expr(expr.regexp_child_ref(), batch)
+        sarr = _regexp_subject(computed)
     # `g` (replace-all) is not a pattern flag — split it out before
     # compiling.  It is only meaningful for regexp_replace; for the other
     # ops it is harmless to strip (and `RegexProgram.compile` would accept

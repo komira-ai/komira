@@ -13,6 +13,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 - The first event of each user has no previous event (`lag` is NULL), so it starts session 1.
 - Sessions are numbered per user from 1. Sort the result with `ORDER BY`: rows come back in no promised order otherwise.
 - On the frames, `shift` and `diff` of a timestamp column read the frame's sort (here user and time), and `diff`, or a timestamp less a timestamp, is a duration of the column's unit (a `timedelta` in Python), compared with a `datetime.timedelta` of whole units. The frame forms run on sorted frames only: a frame that is not sorted has no row order, and `shift` and `diff` refuse it by name.
+- The last frame form in `example.py` takes the seconds first, `(df["ts"] - datetime(2026, 9, 1)).dt.total_seconds()`, a float. After `sort_values(["user_id", "secs"])`, `diff` of the seconds is the gap and `diff` of `user_id` marks a user's first row, and `groupby("user_id")["is_new"].cumsum()` numbers the sessions.
 
 ## Related
 

@@ -75,8 +75,9 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
    `python/docs/sql_tasks/`, beside the Python lines that run it. Each task folder keeps exactly `example.<ext>`,
    `expected_output.txt` and `page.md`, as today. The site design,
    [komira_dev.md](komira_dev.md), uses these names.
-2. **One page per form.** Each page shows its form's program and output through the include markers
-   that exist, or, with no include marker, links them (docs/tasks/README.md). The site joins a task's pages into one page with a tab per form. A form that does not
+2. **One page per form.** Each page links its form's program and output, the files its test runs
+   (docs/tasks/README.md; the design is in
+   [documentation_tests.md](documentation_tests.md), section "Pages link their files"). The site joins a task's pages into one page with a tab per form. A form that does not
    show a task says so in the catalogue, with a reason.
 3. **One expected output per form.** Each tree keeps its own `expected_output.txt`, because each
    language prints in its own way.
@@ -301,7 +302,7 @@ point. The site generator reads what the checker already holds:
 - The pages come from the form trees, not from `docs/tasks/<rank>-<slug>/`.
 - Folder names are `<rank>-<slug>` with no padding (`4-group-by-column-and-sum`), with the slug from
   the catalogue.
-- The page is `page.md`, not `README.md`. Its title and include markers follow the page rules.
+- The page is `page.md`, not `README.md`. Its title and links follow the page rules.
 - The output is `expected_output.txt`, compared byte for byte. It is not `example.expected`, and it
   has no `<version>` or `<cwd>` filters. Those exist for the quickstart only.
 - The stored status words are `works`, `partial` and `gap`, and each form has its own (section 5).
@@ -329,32 +330,19 @@ and fence word of the tree's profile (section 6):
 
 One-line answer.
 
-<!-- include example.ts -->
-```typescript
-...example.ts, byte for byte...
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-...expected_output.txt, byte for byte...
-```
+The program is [example.ts](example.ts), held to [expected_output.txt](expected_output.txt).
 
 ## Notes
 ...
 ````
 
 - The first line is `# ` and the catalogue's question, the same on every form's page.
-- Every page includes its own example (`example.sql`, `example.py`, `example.ts` or `example.mojo`)
-  and `expected_output.txt`, or, with no include marker at all, links both. The fences are `sql`,
-  `python`, `typescript` or `mojo`, then `text`.
-- A fence that shows no file has `<!-- not-tested: <reason> -->` on the line before it. Today only
-  `python` fences need an include or that marker. Under this design, every code word of every
-  profile needs one, so a TypeScript page cannot slip in an unchecked Python or SQL fence. A `text`
-  fence that directly follows code needs one too, as today.
-- The SQL page shows the statements and their output, then the two run files through include
-  markers, as section 4 says.
+- Every page links its own example (`example.sql`, `example.py`, `example.ts` or `example.mojo`)
+  and `expected_output.txt`, the files its test runs. A page does not copy them into a fence.
+- A code fence on a page says `ignore (<reason>)` after its word, because no run backs it. Under
+  this design, every code word of every profile needs it, so a TypeScript page cannot slip in an
+  unchecked Python or SQL fence. A `text` fence after code is refused.
+- The SQL page links the statements and their output, then the two run files, as section 4 says.
 - The TypeScript page says it needs Node 22.18 or later, where Node runs a `.ts` file as written.
 - The answer line, the notes and the related links are the page's own. They differ by form (`None`
   in Python, `null` in TypeScript). Related links point to the same tree (`../<folder>/page.md`).
@@ -415,7 +403,7 @@ every form:
 | The one target in the check's root files | `:examples` | `:examples` | `:examples` | `:examples` |
 | What the user gets | the built wheel in an empty environment of the hermetic CPython 3.13 | the packed npm package and the pinned `apache-arrow` closure, installed offline into an empty project | pull request: the `komira` package and the shared library, both as the same pull request builds them; release: the installed `.conda` | the built wheel, and the packed npm package, each as for its own form |
 | Before the run | none | `tsc --noEmit`, strict, over `example.ts` against the installed package's `.d.ts` | the compile, with the pinned Mojo | none |
-| Platforms in the pull request's check | linux-x86_64, and macOS arm64 for the examples the change reaches (`:<rank>-<slug>_macos_arm64`, the macOS part of the check) | linux-x86_64, the pinned Node 24 | linux-x86_64 | linux-x86_64 |
+| Platforms in the pull request's check | linux-x86_64 (the macOS twins, `:<rank>-<slug>_macos_arm64`, are built by `release-macos.yml` after the merge) | linux-x86_64, the pinned Node 24 | linux-x86_64 | linux-x86_64 |
 | After merge | `:examples_macos_arm64`, the aggregate of the twins, reporting | built: `:install_from_registry_macos_arm64`, every example against the packages installed by name from a loopback registry, in npm.yml's macOS job beside `//node:install_test_macos_arm64`; the set with the macOS package is kept only when it passes | the release's README e2e machinery, against the staged set | with its package's other macOS tests |
 
 **TypeScript.** `node_act` gets a verb `run-task-example`, written in Zig like the rest of the tool.
@@ -543,9 +531,8 @@ page shows. Slice 2 fixes their exact text by running them. What they do is fixe
      `npm install @komira-ai/komira apache-arrow`; save the lines below as `run_sql.ts`; run
      `node run_sql.ts` there.
 
-  The two sets of lines follow, each through the include marker that exists,
-  `<!-- include run_sql.py -->` and `<!-- include run_sql.ts -->`, in a `python` and a `typescript`
-  fence. The steps' text is spelled once, in the `sql` profile, and the checker holds every SQL
+  The two sets of lines are linked, not copied: `../run_sql.py` and
+  `../../../../node/docs/run_sql.ts`. The steps' text is spelled once, in the `sql` profile, and the checker holds every SQL
   page to it. The runs do the same: the Python run runs `python run_sql.py` in the folder, from the
   installed wheel; the Node run writes a `package.json` with `"type": "module"`, installs the same
   two packages, and runs `node run_sql.ts` in the folder. What differs from the reader's steps:
@@ -686,8 +673,7 @@ may share a fence word; no two rows share a tree.
 
 - **The new flag.** `tasks-check` takes `--profile <name>`, and it is required. Each tree's `:pages`
   target passes its own. Its `--display` goes: the profile's tree names the files, and a profile
-  with no tree yet (`mojo` today) is a usage error, exit 2. `check` and `fill` take
-  `--kind task --profile <name>`, so each tree's pages are held to its own fence word. `task_pages_check` and the helpers `task_dirs` and `task_probes` move to a
+  with no tree yet (`mojo` today) is a usage error, exit 2. `task_pages_check` and the helpers `task_dirs` and `task_probes` move to a
   shared `.bzl`, with the probe extension as an argument.
 - **What stays strict, for every profile.**
   - Folder names are `<rank>-<slug>`, and the rank matches the entry.
@@ -696,12 +682,11 @@ may share a fence word; no two rows share a tree.
     tree is refused as an extra file, and so is an `example.ts` in the Python tree.
   - A probe's error file is one line ended by a line feed.
   - The page's title is the question.
-  - The page includes the profile's example and `expected_output.txt`, each byte for byte.
-  - A file name in an include has no `/`.
+  - The page links the profile's example and `expected_output.txt`.
   - A shown file has no carriage return.
-  - A `text` fence after code needs an include or `not-tested`.
-- **New page rules, for every profile.** Each code word of every profile needs an include or
-  `not-tested`; today only `python` does. The near-miss words of the table are refused by name,
+  - A `text` fence after code is refused.
+- **New page rules, for every profile.** Each code word of every profile needs
+  `ignore (<reason>)`; today only `python` does. The near-miss words of the table are refused by name,
   naming the word to use. Today no fence word is refused. No Python page has a `sql` fence today
   (`grep -l '^```sql' python/docs/tasks/*/page.md` finds none), so the rule changes no page.
 - **New catalogue rules** (section 5), checked by every tree's run, because every run reads the

@@ -35,7 +35,7 @@ import tempfile
 import pyarrow as pa
 
 import komira.pl as kpl
-from komira import Session, UnsupportedOperation
+from komira import Session, UnsupportedOperation, _dates
 from komira._ops import Arith, ColRef, Compare, Field, Lit, Project, Scan, Sort, SortKey, Unary, When, WindowExpr
 from komira._plan._wire import arrow_id, field, pb
 
@@ -72,7 +72,8 @@ NOT_SORTED = (
     "sorted; sort(...) the frame first, or give the order with .over(..., order_by=...)"
 )
 MIXED_UNITS = (
-    "- of timestamps of different units is not supported: {left} - {right}; cast one to the other's unit first"
+    "Datetime('{left}') - Datetime('{right}') is not supported: the two Datetimes have different units; "
+    "cast one to the other's unit first"
 )
 NOT_WHOLE = (
     "a {dtype} column is compared in {ticks}, and {value!r} is not a whole number of them: "
@@ -334,30 +335,40 @@ def test_a_timedelta_that_is_not_a_whole_number_of_ticks_is_refused_by_name():
 # ---- a timestamp less a timestamp ----------------------------------------------------
 
 
+def difference(left, ltype, right, rtype):
+    """A timestamp less a timestamp of one unit: each side's int64 ticks
+    subtracted, as a duration of the unit (komira/pl/_dt.py)."""
+    unit = _dates.timestamp_unit(ltype)
+    ticks = Arith("sub", _dates.ticks(left, ltype, unit), _dates.ticks(right, rtype, unit))
+    return _dates.as_duration(ticks, unit)
+
+
 def test_a_timestamp_less_a_timestamp_of_the_same_unit_is_a_duration_of_that_unit():
     lf = frame().with_columns((kpl.col("ts") - kpl.col("prev")).alias("r"))
-    assert lf._plan == with_r(Arith("sub", c("ts"), c("prev")))
+    assert lf._plan == with_r(difference(c("ts"), "timestamp_us", c("prev"), "timestamp_us"))
     assert lf.schema["r"] == pa.duration("us")
     lf = frame().with_columns((kpl.col("prev") - kpl.col("ts")).alias("r"))
-    assert lf._plan == with_r(Arith("sub", c("prev"), c("ts")))
+    assert lf._plan == with_r(difference(c("prev"), "timestamp_us", c("ts"), "timestamp_us"))
     assert lf.schema["r"] == pa.duration("us")
 
 
 def test_a_timestamp_less_its_own_shift_is_a_duration_of_the_unit_in_the_frames_order():
     for column, unit in TIMESTAMPS:
         lf = frame().sort("id").with_columns((kpl.col(column) - kpl.col(column).shift(1)).alias("r"))
-        assert lf._plan == sorted_with([(win(0), lag(column, 1))], Arith("sub", c(column), c(win(0)))), column
+        kind = "timestamp_" + unit
+        want = difference(c(column), kind, c(win(0)), kind)
+        assert lf._plan == sorted_with([(win(0), lag(column, 1))], want), column
         assert lf.schema["r"] == pa.duration(unit), column
 
 
 def test_timestamps_of_different_units_are_refused_by_the_names_of_the_units():
-    for left, right, ltype, rtype in (
-        ("ts", "tms", "timestamp_us", "timestamp_ms"),
-        ("tms", "ts", "timestamp_ms", "timestamp_us"),
-        ("tsec", "tns", "timestamp_s", "timestamp_ns"),
+    for left, right, lunit, runit in (
+        ("ts", "tms", "us", "ms"),
+        ("tms", "ts", "ms", "us"),
+        ("tsec", "tns", "s", "ns"),
     ):
         refused(lambda: frame().with_columns((kpl.col(left) - kpl.col(right)).alias("r")), UnsupportedOperation,
-                MIXED_UNITS.format(left=ltype, right=rtype))
+                MIXED_UNITS.format(left=lunit, right=runit))
 
 
 # ---- refusals ----------------------------------------------------------------------

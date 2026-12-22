@@ -203,9 +203,9 @@ def test_a_union_of_three_branches_reads_them_in_branch_order() raises:
 def test_operators_above_a_union_fuse_onto_the_concatenation() raises:
     var exprs = ExprArray()
     exprs.append(Expr.col_ref("s"))
-    var union = _union2(_scan("a.parquet"), _scan("b.parquet"))
+    var union_plan = _union2(_scan("a.parquet"), _scan("b.parquet"))
     var plan = LogicalPlan.limit(
-        5, LogicalPlan.project(exprs^, LogicalPlan.filter(_k_gt(3), union^))
+        5, LogicalPlan.project(exprs^, LogicalPlan.filter(_k_gt(3), union_plan^))
     )
     var lp = _lowered(plan, _inputs(2))
     assert_equal(len(lp.segments), 3)

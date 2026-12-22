@@ -309,6 +309,23 @@ output name, and a NULL gives NULL:
   to the start of its day, of its week from Monday, or of its month, keeping
   its type. A multiple (`"2d"`), another unit (`"1h"`), and a Datetime with a
   time zone are refused (`EXPRESSION_UNSUPPORTED`).
+- `b - a` of two Dates is a Duration in microseconds, and of two Datetimes
+  of one unit a Duration of that unit; `dt.total_days()` and
+  `dt.total_seconds()` count its whole days or seconds, truncated toward
+  zero, as Int64 (`fractional=True` gives a Float64). A Date beside a
+  Datetime and two Datetimes of different units are refused.
+- `dt.epoch(time_unit)` of a Date or a Datetime counts `"s"`, `"ms"`,
+  `"us"` (the default) or `"ns"` since 1970-01-01, rounded down, as Int64,
+  or whole days (`"d"`) as Int32; `from_epoch(column, time_unit)` reads such
+  an integer back: `"s"` (the default), `"ms"` and `"us"` give a
+  Datetime('us'), `"ns"` a Datetime('ns') and `"d"` a Date.
+- `str.to_date(format)` and `str.to_datetime(format, time_unit=)` read a
+  String column by `%Y` (four digits), `%m`, `%d`, `%H`, `%M`, `%S` (one or
+  two digits), `%.f` (a point and one to six digits) and `%%`, with other
+  text matched as it is, or as ISO 8601 when no format is given. A text that
+  does not match, or names a day or a time that does not exist, fails the
+  query; with `strict=False` it is NULL. Another directive, and text that is
+  not a column, are refused.
 
 A string function of a column that is not a String, and a truncation of one
 that is not a Date or a Datetime, are refused when the frame is collected
@@ -368,6 +385,30 @@ try:
 except e:
     why = String(e)
 assert_equal(why, "str.contains: a regular expression pattern is not supported yet; match the text itself with str.contains(pattern, literal=True)")
+```
+
+```mojo
+from komira import col, from_epoch, scan_csv
+from std.testing import assert_equal
+
+with open("stays.csv", "w") as f:
+    f.write("check_in,check_out,seen_ms,booked\n2026-11-04,2026-11-08,1794389400000,11/24/2026\n")
+var stays = (
+    scan_csv("stays.csv")
+    .select(
+        (col("check_out") - col("check_in")).dt.total_days().alias("nights"),
+        (col("check_out") - col("check_in")).dt.total_seconds().alias("seconds"),
+        from_epoch("seen_ms", "ms").dt.epoch("s").alias("seen_s"),
+        col("booked").str.to_date("%m/%d/%Y").dt.epoch("d").alias("booked_day"),
+        col("booked").str.to_datetime("%m/%d/%Y").dt.epoch("s").alias("booked_s"),
+    )
+    .collect()
+)
+assert_equal(stays.table().value_i64(0, 0), 4)
+assert_equal(stays.table().value_i64(1, 0), 345600)
+assert_equal(stays.table().value_i64(2, 0), 1794389400)
+assert_equal(Int(stays.table().value_primitive[DType.int32](3, 0)), 20781)
+assert_equal(stays.table().value_i64(4, 0), 1795478400)
 ```
 
 ## Case logic and windows

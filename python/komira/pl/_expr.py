@@ -45,8 +45,9 @@ from komira._ops import (
     is_in,
     is_predicate,
 )
+from komira._text_numbers import polars_cast
 
-from . import _names, _types
+from . import _dt, _names, _types
 
 __all__ = ["Expr", "ExprStringNameSpace", "col", "concat_str", "len", "lit", "when"]
 
@@ -371,7 +372,10 @@ class Expr:
         """The value as `dtype` (a dtype name or a `pyarrow.DataType`). With
         `strict=False` a value that does not convert is null; with the default
         it fails the query. A float becomes an integer by truncation, as in
-        polars. The casts supported are among int32, int64, float32, float64
+        polars, and text becomes a number only where polars reads one: ASCII
+        digits with a sign, and for a float a `.`, an exponent, `inf` and `nan`
+        (`komira/_text_numbers.py`); `' 12 '`, `'1_000'` and `'2.5'` as an
+        integer do not convert. The casts supported are among int32, int64, float32, float64
         and string, and from a narrower integer to one of those numbers; any
         other is refused at the verb."""
         if not isinstance(strict, bool):
@@ -708,14 +712,6 @@ def _fill(value: Node, fill: Node, scope) -> Node:
     return _case(((Unary("is_null", value), fill),), value, scope, "fill_null")
 
 
-def _timestamp_unit(found: str) -> str | None:
-    """The unit name of a timestamp type (`timestamp` is microseconds), None
-    for any other type."""
-    if found == "timestamp":
-        return "timestamp_us"
-    return found if found.startswith("timestamp_") else None
-
-
 def _plain(op: str):
     """`a <op> b` for `+`, `-` and `*`. The engine has no arithmetic over an
     Int32 or Float32 column, so such an operand is widened to Int64 or Float64;
@@ -724,6 +720,9 @@ def _plain(op: str):
     them, null where either is (komira/_text.py)."""
 
     def build(a: Node, b: Node, scope) -> Node:
+        temporal = _dt.arith(op, a, b, scope)
+        if temporal is not None:
+            return temporal
         ka, kb = _types.kind(a, scope), _types.kind(b, scope)
         if op == "add" and (ka in _types.STRINGS or kb in _types.STRINGS):
             if not (ka in _types.STRINGS and kb in _types.STRINGS):
@@ -733,13 +732,6 @@ def _plain(op: str):
                     f"+ of a string and a {other} is not supported: cast the other operand to a string first"
                 )
             return _text.concat((a, b))
-        if op == "sub":
-            left, right = _timestamp_unit(ka), _timestamp_unit(kb)
-            if left is not None and right is not None and left != right:
-                raise UnsupportedOperation(
-                    f"- of timestamps of different units is not supported: {ka} - {kb}; "
-                    "cast one to the other's unit first"
-                )
         numbers = _types.NUM4 | {_types.DYN_INT, _types.DYN_FLOAT}
         if ka in numbers and kb in numbers and ("int32" in (ka, kb) or "float32" in (ka, kb)):
             work, final = _types.case_types([ka, kb], op)
@@ -877,7 +869,9 @@ def _checked_cast(node: Node, scope, target: str, try_cast: bool) -> Node:
         source == "uint32" and target == "int32"
     ):
         return _cast(node, target, try_cast)
-    if (source in numbers and target == "string") or (source in _types.STRINGS and target in numbers):
+    if source in _types.STRINGS and target in numbers:
+        return polars_cast(node, target, try_cast)
+    if source in numbers and target == "string":
         return _cast(node, target, try_cast)
     raise UnsupportedOperation(f"cast: a cast from {source} to {target} is not supported yet")
 
@@ -931,6 +925,44 @@ class ExprStringNameSpace:
                 "match the text itself with str.contains(pattern, literal=True)"
             )
         return self._expr._unary(lambda a, s: StringOp("contains", a, pattern))
+
+    def to_date(self, format: str | None = None, *, strict: bool = True, exact: bool = True, cache: bool = True) -> Expr:
+        """The text read as a Date by `format`, or by ISO 8601 when None
+        (komira/pl/_dt.py). `cache` changes nothing."""
+        return self._expr._unary(_dt.text_to("str.to_date", "date", format, None, None, strict, exact, "raise"))
+
+    def to_datetime(
+        self,
+        format: str | None = None,
+        *,
+        time_unit: str | None = None,
+        time_zone: str | None = None,
+        strict: bool = True,
+        exact: bool = True,
+        cache: bool = True,
+        ambiguous: str = "raise",
+    ) -> Expr:
+        """The text read as a Datetime of `time_unit` ("us" when None) by
+        `format`, or by ISO 8601 when None. `cache` changes nothing."""
+        unit = "us" if time_unit is None else time_unit
+        return self._expr._unary(
+            _dt.text_to("str.to_datetime", "datetime", format, unit, time_zone, strict, exact, ambiguous)
+        )
+
+    def strptime(
+        self,
+        dtype: object,
+        format: str | None = None,
+        *,
+        strict: bool = True,
+        exact: bool = True,
+        cache: bool = True,
+        ambiguous: str = "raise",
+    ) -> Expr:
+        """The text read as `dtype`, a pyarrow date32 or a timestamp of "ms",
+        "us" or "ns", as `to_date` and `to_datetime` read it."""
+        to, unit = _dt.strptime_target(dtype)
+        return self._expr._unary(_dt.text_to("str.strptime", to, format, unit, None, strict, exact, ambiguous))
 
     def _strip(self, verb: str, characters: str | None, side: str) -> Expr:
         if characters is not None:
