@@ -1,6 +1,6 @@
 load("@komira//tools/build/lint:surface_capability_matrix.bzl", "surface_capability_matrix")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_test")
-load(":fixture.bzl", "SCM_CAPABILITIES", "SCM_FILES", "SCM_FLOOR", "SCM_GROUNDING", "SCM_MATRIX", "SCM_NOT_CAPABILITIES", "SCM_ROOT", "SCM_SURFACES")
+load(":fixture.bzl", "E2E", "SCM_CAPABILITIES", "SCM_FILES", "SCM_FLOOR", "SCM_GROUNDING", "SCM_MATRIX", "SCM_NOT_CAPABILITIES", "SCM_PACKAGES", "SCM_ROOT", "SCM_SURFACES", "scm_set")
 
 # Test 53 (the surface capability matrix), the half that must build: the
 # planted matrix of fixture.bzl, three of its ten cells filled by planted
@@ -29,6 +29,22 @@ surface_capability_matrix(
     not_capabilities = SCM_NOT_CAPABILITIES,
     root = SCM_ROOT,
     rows = SCM_MATRIX,
+    surfaces = SCM_SURFACES,
+)
+
+# A surface given a package of its own (`packages`): polars filter is filled by
+# the test of pandas_e2e, which polars_e2e's default would refuse. Analysed by
+# //tools/build/selftest:analysis_refusals_lint.
+surface_capability_matrix(
+    name = "given_package",
+    capabilities = SCM_CAPABILITIES,
+    files = SCM_FILES,
+    floor = SCM_FLOOR,
+    grounding = SCM_GROUNDING,
+    not_capabilities = SCM_NOT_CAPABILITIES,
+    packages = SCM_PACKAGES,
+    root = SCM_ROOT,
+    rows = scm_set(SCM_MATRIX, "polars", "filter", E2E + "pandas_e2e:test_filter"),
     surfaces = SCM_SURFACES,
 )
 

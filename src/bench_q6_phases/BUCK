@@ -54,6 +54,7 @@ mojo_library(
     test_srcs = [
         "tests/test_cli.mojo",
         "tests/test_probe_phases.mojo",
+        "tests/test_readme_examples.mojo",
         "tests/test_stats.mojo",
         "tests/test_thread_census.mojo",
     ],

@@ -36,6 +36,16 @@
 #     STORAGE_NOT_FOUND, each with its whole message; an empty directory, a
 #     path whose parent exists (with or without a trailing `/`) and a bare
 #     name in the working directory pass.
+#   * test_a_csv_dialect_shapes_every_partition_file: a CsvWriteDialect with
+#     the delimiter `;`, NULL written `N`, no header and DATEFORMAT
+#     `%d/%m/%Y` gives each partition's CSV file its cells so separated, a
+#     cell holding the delimiter quoted, a NULL as `N` and a date in the
+#     format, and the partition column still left out of the file. Catches a
+#     dialect dropped on the way to the files.
+#   * test_a_csv_dialect_refusals_make_no_directory: a TIMESTAMPFORMAT with a
+#     TIMESTAMP_MS data column is COPY_TYPE_UNSUPPORTED and a DATEFORMAT DuckDB
+#     refuses is CSV_DIALECT_INVALID, each with its whole message and no
+#     directory made; the same batch with the default dialect is written.
 
 from std.os import listdir, makedirs
 from std.os.path import exists, isdir
@@ -60,6 +70,7 @@ from arrow.write_target import (
     WFMT_PARQUET,
 )
 from byte_buffer.heap_region import HeapRegion
+from csv.csv_write_dialect import CsvWriteDialect
 from fs.atomic_write import STORAGE_IO, STORAGE_NOT_FOUND
 from runtime_paths import test_tmpdir
 from sdk_exec.engine_write import COPY_DUPLICATE_COLUMN, COPY_TYPE_UNSUPPORTED
@@ -424,6 +435,120 @@ def test_the_target_check() raises:
     check_partitioned_target("komira_partitioned_target_never_made", _one("k"))
     assert_false(exists(root + "/new"))
     assert_true(isdir(root + "/empty"))
+
+
+def _dialect_batch(ts: Bool) raises -> RecordBatch:
+    """Rows k = a, b, a with data columns v 0, 1, 2; s "p;q", NULL, "z"; and
+    d a date (1970-01-01, NULL, 2022-01-08) or, when `ts`, a TIMESTAMP_MS."""
+    var v = PrimitiveArray[DType.int64].allocate(3)
+    for i in range(3):
+        v.set(i, Int64(i))
+    var ks = List[String]()
+    ks.append("a")
+    ks.append("b")
+    ks.append("a")
+    var ss = List[String]()
+    ss.append("p;q")
+    ss.append("")
+    ss.append("z")
+    var s_valid = List[Bool]()
+    s_valid.append(True)
+    s_valid.append(False)
+    s_valid.append(True)
+    var all_valid = List[Bool]()
+    for _ in range(3):
+        all_valid.append(True)
+    var sb = SchemaBuilder()
+    sb.add_field(Field("k", ArrowType.STRING, False))
+    sb.add_field(Field("v", ArrowType.INT64, False))
+    sb.add_field(Field("s", ArrowType.STRING, True))
+    var rb = RecordBatchBuilder()
+    rb.add_column(Column.from_string(StringArray.from_strings_with_validity(ks, all_valid)))
+    rb.add_column(Column.from_primitive[DType.int64](v^))
+    rb.add_column(Column.from_string(StringArray.from_strings_with_validity(ss, s_valid)))
+    var d = PrimitiveArray[DType.int32].allocate_nullable(3)
+    d.set(0, 0)
+    d._set_null(1)
+    d.set(2, 19000)
+    if ts:
+        var t = PrimitiveArray[DType.int64].allocate(3)
+        for i in range(3):
+            t.set(i, Int64(i))
+        sb.add_field(Field("d", ArrowType.TIMESTAMP_MS, False))
+        rb.add_column(
+            Column.from_primitive_with_arrow_type[DType.int64](t^, ArrowType.TIMESTAMP_MS)
+        )
+    else:
+        sb.add_field(Field("d", ArrowType.DATE32, True))
+        rb.add_column(
+            Column.from_primitive_with_arrow_type[DType.int32](d^, ArrowType.DATE32)
+        )
+    return rb.build(sb.build())
+
+
+def test_a_csv_dialect_shapes_every_partition_file() raises:
+    var dialect = CsvWriteDialect()
+    dialect.delimiter = 0x3B
+    dialect.null_text = String("N")
+    dialect.header = False
+    dialect.date_format = Optional[String](String("%d/%m/%Y"))
+    var d = _dir("dialect")
+    assert_equal(
+        write_partitioned_result(
+            _dialect_batch(False), d, WFMT_CSV, WCOMP_UNCOMPRESSED, _one("k"), dialect
+        ),
+        3,
+    )
+    assert_equal(_files(d), "k=a/data_0.csv\nk=b/data_0.csv\n")
+    assert_equal(
+        _read(d + "/k=a/data_0.csv"), '0;"p;q";01/01/1970\n2;z;08/01/2022\n'
+    )
+    assert_equal(_read(d + "/k=b/data_0.csv"), "1;N;N\n")
+
+
+def test_a_csv_dialect_refusals_make_no_directory() raises:
+    var ts_dialect = CsvWriteDialect()
+    ts_dialect.timestamp_format = Optional[String](String("%Y/%m/%d"))
+    var ts = _dir("dialect_timestamp")
+    try:
+        _ = write_partitioned_result(
+            _dialect_batch(True), ts, WFMT_CSV, WCOMP_UNCOMPRESSED, _one("k"),
+            ts_dialect,
+        )
+        raise Error("written, expected a refusal: " + ts)
+    except e:
+        assert_equal(
+            String(e),
+            String(COPY_TYPE_UNSUPPORTED) + ": COPY ... TO '" + ts
+            + "' (TIMESTAMPFORMAT): column 'd' has type "
+            + String(ArrowType.TIMESTAMP_MS)
+            + ", which DuckDB formats when it read it from Parquet (as a"
+            " TIMESTAMP) and writes in its own text when it is a TIMESTAMP_MS;"
+            " cast it to TIMESTAMP",
+        )
+    assert_false(exists(ts))
+    var bad = CsvWriteDialect()
+    bad.date_format = Optional[String](String("%Q"))
+    var dt = _dir("dialect_dateformat")
+    try:
+        _ = write_partitioned_result(
+            _dialect_batch(False), dt, WFMT_CSV, WCOMP_UNCOMPRESSED, _one("k"), bad
+        )
+        raise Error("written, expected a refusal: " + dt)
+    except e:
+        assert_equal(
+            String(e),
+            "CSV_DIALECT_INVALID: COPY ... (DATEFORMAT '%Q'): Failed to parse"
+            " format specifier %Q: Unrecognized format for strftime/strptime: %Q",
+        )
+    assert_false(exists(dt))
+    assert_equal(
+        write_partitioned_result(
+            _dialect_batch(True), ts, WFMT_CSV, WCOMP_UNCOMPRESSED, _one("k")
+        ),
+        3,
+    )
+    assert_equal(_files(ts), "k=a/data_0.csv\nk=b/data_0.csv\n")
 
 
 def main() raises:

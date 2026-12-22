@@ -146,7 +146,8 @@ target that exercises the capability, or `-`. It writes the census
 (`[matrix]`, `[report]`) and never fails on a missing cell. It fails on a row
 that is malformed or lies: an unknown surface or capability, a pair with two
 rows or none, an empty field, a target outside its surface's own package
-exactly (`src/tests/e2e/<surface>_e2e`, read from where Buck2 puts the
+exactly (`src/tests/e2e/<surface>_e2e`, or the package the lint's
+`packages` attribute gives that surface, read from where Buck2 puts the
 target, not from the label's text: not a subpackage, not a longer name), a
 target whose default outputs another package's target made (an alias of a
 test elsewhere), a target that is no test (no `ExternalRunnerTestInfo`, no
@@ -194,7 +195,14 @@ over a planted `pandas_e2e` package of a `py_test`, a `python_binding_test`
 and a `python_source_package` (stand-in interpreter and script, no Python
 file): `counted`, whose two filled cells name the two tests against a floor
 of 2, must analyse, and `python_not_test`, which also names the source
-package, must fail naming it as no test. The lint only analyses the
+package, must fail naming it as no test. The same scenario analyses
+[`functional/surface_capability_matrix:given_package`](functional/surface_capability_matrix/BUCK),
+a surface (`polars`) given the package `pandas_e2e` through `packages` and
+filled by a test of it, and refuses the three `given_package_*` targets of
+[`negative/surface_capability_matrix`](negative/surface_capability_matrix/BUCK):
+the given surface naming a target of its default package, another surface
+naming a target outside its own default package, and a `packages` key that
+is no surface. The lint only analyses the
 e2e targets; `tests//functional/...` builds them.
 
 ```sh
