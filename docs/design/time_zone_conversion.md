@@ -466,7 +466,7 @@ in the hermetic venv. None is hand-copied from komira's own output.
   through Python's `zoneinfo`, so those tests take the PyPI `tzdata` 2026.5 wheel as a test-only pin: the same release
   as `third_party/tzdata`, so both oracles read the same rules.
 - **(e) The task.** `python/docs/tasks/78-convert-time-zones/` holds `example.py`, `expected_output.txt` and
-  `page.md` with the `<!-- include example.py -->` and `<!-- include expected_output.txt -->` markers. Its target
+  `page.md`, which links `example.py` and `expected_output.txt`. Its target
   `//python/docs/tasks:78-convert-time-zones` runs the example in the hermetic venv and compares the output byte for
   byte, and `//python/docs/tasks:pages` checks the page and the catalogue. That is the one way task examples are shown
   and tested ([documentation tests](documentation_tests.md)). There is no second runner.

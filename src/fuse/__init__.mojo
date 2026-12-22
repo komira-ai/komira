@@ -1,6 +1,6 @@
 # =============================================================================
 # fuse — the Linux FUSE kernel protocol: the ABI structs, the request decoder,
-#   the reply encoder and INIT.
+#   the reply encoder and INIT; the device, the mount and the unmount.
 # =============================================================================
 #
 #   * `parse_request(frame)`: the header and the body of the bytes one read
@@ -23,12 +23,24 @@
 #   * `FuseError`: every refusal, a `FuseRefusal` and a message, and the
 #     `Errno` a refused request is answered with (error.mojo).
 #
-# The package is the pure codec: it opens no device, makes no system call and
-# reads no clock. The ABI is protocol 7.45, the uapi header `tsfuse` pins
+#   * `FuseDevice`: one `/dev/fuse` descriptor, opened, cloned
+#     (`FUSE_DEV_IOC_CLONE`), read one request at a time and written one
+#     reply at a time (device.mojo).
+#   * `Mounter`: a mount through `mount(2)`, or `fusermount3` when that
+#     answers EPERM, giving a `Mounted` (the descriptor and the `Mount`);
+#     `Mount`: its connection, its abort and its unmount (mount.mojo), with
+#     the `MountOptions` (mount_options.mojo). Every failure is a
+#     `MountError`: a `MountRefusal`, the errno and a message
+#     (mount_error.mojo).
+#
+# The codec reads no clock and makes no system call; the device and the mount
+# make theirs through the package's C shim (_dev_shim.c, called only from
+# _sys.mojo). FUSE mounts are Linux's: elsewhere those calls refuse with
+# ENOSYS. The ABI is protocol 7.45, the uapi header `tsfuse` pins
 # (komira-ai/tierstore). Integers are little-endian, the byte order of
 # komira's Linux platforms (wire_bytes.mojo).
 #
-# Deps: none.
+# Deps: libc (`OwnedFd`, the errno names).
 # =============================================================================
 
 from fuse.abi import (
@@ -80,10 +92,22 @@ from fuse.args_node import (
     RenameIn,
     SetattrIn,
 )
+from fuse.device import DEV_FUSE, FuseDevice
 from fuse.dirent import DirentBuf, DirentPlusBuf, EntryKind
 from fuse.error import Errno, FuseError, FuseRefusal
 from fuse.header import InHeader, OutHeader
 from fuse.init import InitConfig, InitFlags, InitOutcome, MountKind, Negotiated
+from fuse.mount import (
+    CONNECTIONS,
+    FUSERMOUNT,
+    ConnectionId,
+    Mount,
+    Mounted,
+    Mounter,
+    MountMethod,
+)
+from fuse.mount_error import MountError, MountRefusal
+from fuse.mount_options import MountOptions
 from fuse.opcode import Opcode
 from fuse.operation import Operation, Request, parse_operation, parse_request
 from fuse.replies import (

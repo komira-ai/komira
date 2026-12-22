@@ -175,11 +175,15 @@ that uses the action to `tls: ${{ vars.FARM_TLS || 'false' }}` under its
 `FARM_TLS` says.
 It holds `farm-qos` to `batch` on every step of `release.yml`, `release-macos.yml`, `pypi.yml` and `npm.yml`
 and to absent on every step of any other workflow.
+It holds `run-token` to `${{ github.event_name == 'merge_group' }}` on every step of `pr.yml` that uses the action
+and to absent on every step of any other workflow.
 
 A job that calls it needs `permissions: id-token: write` (to ask GitHub for the
-token) next to `contents: read`, and nothing else: the job reads no secret, holds
-no cloud role and names no GitHub Environment. The token is useful for the
-tailnet and for nothing else that trusts this repository.
+token, and with `run-token` for the run token as well) next to `contents: read`,
+and nothing else: the job reads no secret, holds no cloud role and names no
+GitHub Environment. The token is useful for the tailnet and for nothing else that
+trusts this repository; the run token, whose audience is `kbf-job-class`, only
+picks the run's job class on the farm and is no credential there.
 
 **The farm's endpoint is in no committed file.** It arrives as these
 repository variables (Settings > Secrets and variables > Actions > Variables):
@@ -205,16 +209,36 @@ farm's port does not answer within `farm-wait-minutes`. The cases of that wait
 run the step's own script on a clock of their own, so none sleeps or touches
 the network.
 
-**Priority.** A farm that queues by priority class runs a `ci` action before a
-`batch` one. The action takes an optional `farm-qos` (`ci` or `batch`) and, when
-it is set, writes the request header `x-kbf-qos` as buck2's `http_headers`.
-Every job of `release.yml` passes `batch`, and so do the job `build` of `pypi.yml`, the job `build-macos-arm64` of `pypi.yml`, the jobs `build`, `test` and `build-macos-arm64` of `npm.yml` and the job `release-macos` of `release-macos.yml`, so the release work that a push to
-`main` starts waits behind the pull-request checks when the farm is full; no
-other workflow passes it, so they stay at `ci`. The class is not a platform
-property: it is not part of an action's digest, so a release build and a pull
-request still share the same action-cache entries. It changes the order of the
-queue only: a running action keeps its slot, and a farm that does not read the
-header (or a buck2 that does not send it) queues the action as `ci`.
+**Priority.** What orders the farm's job queue is the run's job class, and the
+farm picks the class from the run token: the job's GitHub OIDC token for the
+audience `kbf-job-class`, which the action sends as the request header
+`x-ci-oidc-token` (buck2's `http_headers`) when its input `run-token` is `true`.
+The farm's front end verifies the token and reads only what GitHub signed (the
+event, the workflow, the repository), so nothing a pull request writes changes
+its class. `pr.yml` passes `run-token: ${{ github.event_name == 'merge_group' }}`
+in both of its jobs (`check`, and `group_watch`, which runs on a merge group only):
+a merge group's run sends the token, and the farm places the merge-queue class
+first; the rest of the work, a pull request's check (which sends no token)
+included, is ordered by the job service's class and age rules. A run that sends
+no token is the farm's default class, and the farm never refuses a run for its
+class, so a failed token request is one warning in the job log and no header,
+never a failed step. The token is masked in the log. buck2 sends the one token
+the action wrote with every request of the build, and the farm takes it for 6
+hours after it was issued rather than to its own 5-minute expiry, so a check of
+up to its 350 minutes keeps its class. A farm whose front end is
+not configured for the class ignores the header. The class changes the order of
+the queue only: a running action keeps its slot.
+
+The action also takes an optional `farm-qos` (`ci` or `batch`) and, when it is
+set, writes the request header `x-kbf-qos` on the same `http_headers` line. The
+farm does not read that header today (it strips every `x-kbf-` header a client
+sends), so `farm-qos` changes nothing about the order. Every job of
+`release.yml` passes `batch`, and so do the job `build` of `pypi.yml`, the job
+`build-macos-arm64` of `pypi.yml`, the jobs `build`, `test` and
+`build-macos-arm64` of `npm.yml` and the job `release-macos` of
+`release-macos.yml`; no other workflow passes it. Neither header is a platform
+property: neither is part of an action's digest, so a release build, a merge
+group and a pull request still share the same action-cache entries.
 
 Give CI its own remote-execution instance name, a sub-instance such as
 `<prefix>/ci`, so its action-cache entries are kept apart from developers' on a
@@ -1454,8 +1478,8 @@ each from the workflow's text and holds what the run prints, what it uploads and
 **What a day costs.** The promotion builds nothing: it is the cache restore, two JSON requests and a
 download per platform, the upload and the PyPI smoke jobs on hosted runners, minutes in all (inferred from
 the jobs it runs; not yet measured). The farm work moved to the push run: one wheel build per code merge,
-less when merges land faster than a run (above), at `farm-qos: batch`, which queues behind pull-request
-checks. The first release (komira 0.1.1512, a manual run) took 60 minutes from start to the verdict, 56 of
+less when merges land faster than a run (above), with `farm-qos: batch` (a header the farm does not read
+today) and no run token, so in the farm's default class. The first release (komira 0.1.1512, a manual run) took 60 minutes from start to the verdict, 56 of
 them in `build` (measured from the run's job times); a push run builds the same targets, so expect the same
 order until its build hits the cache (inferred).
 
@@ -2007,7 +2031,7 @@ not run kci (retired).
 | job | the one job `check`, for every merge group and for a pull request only from a branch of this repository (`github.event_name == 'merge_group' \|\| github.event.pull_request.head.repo.full_name == github.repository`; a fork's run gets no tailnet credential, and a maintainer reads the change and pushes it to a branch here; a merge group's event has no `pull_request`, and without its own term the job would be skipped there, which counts as passed), written bare or as exactly `${{ <condition> }}` (a block scalar or whitespace inside quotes makes GitHub read the `if:` as a format string, which is always true) |
 | runner | `runs-on: ubuntu-24.04`, written as that plain scalar: a GitHub-hosted machine, fresh per job. A self-hosted label, label list, runner group, expression (`${{ vars.X }}`) or quoted value is refused, so a pull request's code never reaches a runner that keeps state between jobs |
 | permissions | its own `permissions:` mapping, `contents: read` and `id-token: write` (for the farm connection, [farm-connect](#how-it-reaches-the-farm), only); no environment, no secret (no value of the job, nor of the workflow-level `env:`, names `secrets` other than `secrets.GITHUB_TOKEN`), no publish step |
-| steps | the pinned full-history checkout of the merge commit (a merge group: its head commit), `farm-connect`, and the farm assertion (`//tools/build/ci:assert_remote`). Then the change, written by `//tools/build/ci:change` (built on the farm like the assertion, run on the runner in the checkout, with the event, the merge group's `base_sha` and the output directory as flags; `tools/build/ci/change/change.zig` says what it runs and refuses, and its cases run its choice of base against a fake git): `git diff --name-only <base>...HEAD` and the coverage holds of both sides. A pull request's base is HEAD^1, the merge commit's first parent (the `main` the pull request is merged into; the step stops when HEAD has no second parent). Never the event's `github.event.pull_request.base.sha`: that is `main` when the event fired, and once `main` moves every change merged to it since then would count as the pull request's own and widen the check. A merge group's base is its `merge_group.base_sha`, the commit the group's head was built on (the step stops when it is not an ancestor of HEAD); the head is a squash commit on top of it, not a merge commit. Any other event stops the step. Then, each as the `buck2-farm` action (so each fails unless no action ran on the runner): the BXL selector `tools/build/ci/affected.bxl:affected` (the owners of the changed files and everything that depends on them, or `//ci:pr`, the whole check set, when a file cannot be mapped or touches the build system; the heavy checks of `HEAVY` in `tools/build/ci/rules.bzl`, today none since only `komira_base` reaches them, only when the change touches paths that row owns, so a change that owns none builds `//ci:pr_default` in place of `//ci:pr`), `build --keep-going` of its list, the checks only BXL can make over the whole graph (`test_weld.bxl:check` for each test_weld lint, `graph/checks.bxl:check` for each graph_check, `guard.bxl:check` that `//ci:pr` holds every check target, `python_guard.bxl:check` that it reaches no Python outside the SDK, `default_guard.bxl:check` that `//ci:pr_default` is `//ci:pr` without the roots of `HEAVY` and nothing else, `lock_graphs.bxl:check` that each package's `buildrules.mojo.lock.bzl` holds a unit graph for every platform subdir its `mopm.lock` records and that a package which loads a native shared library pins it in `system_libs` of that lock, `cases.bxl:run`, and `readme_e2e/cases.bxl:run`, the cases of the README e2e's completeness guard), and `test` of the list's targets that are not of the tests cell. Nothing is built, configured or analysed for macOS in this job: no step names a macOS platform or the farm's macOS workers, and macOS is checked after the merge by [`release-macos.yml`](#the-macos-build-of-the-release). A pull request that adds or deletes a package needs no edit to any release file; adding a root to the check set means adding its one empty file, `ci/roots/<cell>/<package>:<name>` (`ci/test_roots/...` for a test), and a new target that depends on an old root deletes the old root's file, so two pull requests that add targets never edit the same file (the guard fails, naming each file to add or delete and the command that writes them all, when they are out of date: [tools/build/ci/README.md](../tools/build/ci/README.md#the-aggregate-cipr)). Nothing ships. |
+| steps | the pinned full-history checkout of the merge commit (a merge group: its head commit), `farm-connect`, and the farm assertion (`//tools/build/ci:assert_remote`). Then the change, written by `//tools/build/ci:change` (built on the farm like the assertion, run on the runner in the checkout, with the event, the merge group's `base_sha` and the output directory as flags; `tools/build/ci/change/change.zig` says what it runs and refuses, and its cases run its choice of base against a fake git): `git diff --name-only <base>...HEAD` and the coverage holds of both sides. A pull request's base is HEAD^1, the merge commit's first parent (the `main` the pull request is merged into; the step stops when HEAD has no second parent). Never the event's `github.event.pull_request.base.sha`: that is `main` when the event fired, and once `main` moves every change merged to it since then would count as the pull request's own and widen the check. A merge group's base is its `merge_group.base_sha`, the commit the group's head was built on (the step stops when it is not an ancestor of HEAD); the head is a squash commit on top of it, not a merge commit. Any other event stops the step. Then, each as the `buck2-farm` action (so each fails unless no action ran on the runner; the side-by-side step runs `./buck2` from its own tool, for queries and BXL scripts that run no action: [below](#the-bxl-scripts-beside-their-buildrules-queries)): the BXL selector `tools/build/ci/affected.bxl:affected` (the owners of the changed files and everything that depends on them, or `//ci:pr`, the whole check set, when a file cannot be mapped or touches the build system; the heavy checks of `HEAVY` in `tools/build/ci/rules.bzl`, today none since only `komira_base` reaches them, only when the change touches paths that row owns, so a change that owns none builds `//ci:pr_default` in place of `//ci:pr`), `build --keep-going` of its list, the checks only BXL can make over the whole graph (`test_weld.bxl:check` for each test_weld lint, `graph/checks.bxl:check` for each graph_check, `guard.bxl:check` that `//ci:pr` holds every check target, `python_guard.bxl:check` that it reaches no Python outside the SDK, `default_guard.bxl:check` that `//ci:pr_default` is `//ci:pr` without the roots of `HEAVY` and nothing else, `lock_graphs.bxl:check` that each package's `buildrules.mojo.lock.bzl` holds a unit graph for every platform subdir its `mopm.lock` records and that a package which loads a native shared library pins it in `system_libs` of that lock, `cases.bxl:run`, and `readme_e2e/cases.bxl:run`, the cases of the README e2e's completeness guard), and `test` of the list's targets that are not of the tests cell. Nothing is built, configured or analysed for macOS in this job: no step names a macOS platform or the farm's macOS workers, and macOS is checked after the merge by [`release-macos.yml`](#the-macos-build-of-the-release). A pull request that adds or deletes a package needs no edit to any release file; adding a root to the check set means adding its one empty file, `ci/roots/<cell>/<package>:<name>` (`ci/test_roots/...` for a test), and a new target that depends on an old root deletes the old root's file, so two pull requests that add targets never edit the same file (the guard fails, naming each file to add or delete and the command that writes them all, when they are out of date: [tools/build/ci/README.md](../tools/build/ci/README.md#the-aggregate-cipr)). Nothing ships. |
 | every `uses:` | pinned to a full commit id (the local farm-connect action excepted) |
 | the other job | `group_watch`, on a merge group only: it stops the run once the queue no longer builds the group ([A dropped group's run stops](#a-dropped-groups-run-stops)). It builds nothing but the watch, tests nothing and is not a required check |
 
@@ -2031,6 +2055,19 @@ runner's git and the farm-built indexer, writing `$RUNNER_TEMP/agreement.txt`. L
 action runs `tools/build/mojo/graph/agreement.bxl:check` over that file. The check fails, naming the commit
 and the test unit, when a unit whose `[graph]` key a commit changes (by the key's definition) is not among those its graph inputs
 reach, or one of those is not among what the selector selects.
+
+### The BXL scripts beside their buildrules queries
+
+After the tests, the last steps run `tools/build/rerun/check.bxl` and `tools/build/coverage/no_gate.bxl`
+beside their twins. Each twin is a `buildrules uquery --json` over the graph store
+`buildrules graph from-buck2` makes from this checkout's `buck2 uquery`, plus a Zig program that reads
+the JSON ([tools/build/side_by_side/README.md](../tools/build/side_by_side/README.md)). The first step
+builds `//tools/build/side_by_side:tools` on the farm: the pinned buildrules release, the twins and the
+runner. The second runs the runner on the runner machine, in the checkout. It runs each case's BXL
+script and uquery through `./buck2`. Those only configure and analyse, so they run no action. The step
+fails, naming the case and printing both outcomes, on any difference that
+`tools/build/side_by_side/exclusions.tsv` does not list. It also fails when a listed difference no
+longer occurs.
 
 ### Adding a target: one file per root
 
@@ -2118,6 +2155,10 @@ PR_TITLE` and `squash_merge_commit_message: BLANK`. Why each:
   cannot take a pull request out of the queue or hold `main`. macOS is built after `main` moves, by
   `release-macos.yml` on the push
   ([The macOS build of the release](#the-macos-build-of-the-release)).
+- **A merge group's builds go first on the farm.** Its `pr / check` sends the
+  run token (`run-token` of farm-connect, [Priority](#how-it-reaches-the-farm)),
+  from which the farm places it in the merge-queue class, ahead of the checks of
+  pull requests still being written; a pull request's check sends none.
 - **`coverage` does not run on a merge group.** It reports on a pull request's
   "Files changed" view and is not required, so the queue does not wait for it.
 

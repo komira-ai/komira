@@ -651,8 +651,8 @@ catalogue.
      - one drawn seed shared by the splits of an unseeded call, with the entropy replaced.
 9. **The catalogue task, rank 64** (`python/docs/tasks`, `docs/tasks`):
    - `python/docs/tasks/64-sample-random-rows-split-train-test/` with `example.py`,
-     `expected_output.txt` and `page.md`, using the include markers of
-     [docs/tasks/README.md](../tasks/README.md).
+     `expected_output.txt` and `page.md`, which links the other two as
+     [docs/tasks/README.md](../tasks/README.md) says.
    - The example shows `df.sample(n=, random_state=)`, `lf.sample(fraction=, seed=)` and
      `random_split`, each seeded, and it prints sorted rows.
    - The rank 64 entry of `catalogue.json` becomes `works` and drops its `issues`.

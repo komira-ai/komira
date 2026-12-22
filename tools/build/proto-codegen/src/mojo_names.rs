@@ -13,13 +13,17 @@ pub const KEYWORDS: &[&str] = &[
     "case",
     "class",
     "comptime", "continue",
-    "def", "del", "elif", "else", "except", "False", "fieldwise_init",
+    "def", "del", "elif", "else",
+    "enum",
+    "except", "False", "fieldwise_init",
     "finally", "fn", "for", "from", "global", "if", "import", "in", "is",
     "lambda",
     "match",
     "mut", "None", "nonlocal", "not", "or", "out", "owned", "pass",
     "raise", "raises", "read", "ref", "return", "self", "struct", "trait",
-    "True", "try", "var", "while", "with", "yield",
+    "True", "try",
+    "union",
+    "var", "while", "with", "yield",
     "imm", "deinit",
 ];
 
@@ -149,6 +153,17 @@ mod tests {
         // and a control: a name that merely CONTAINS one of them is untouched
         assert_eq!(flatten(&["ArrayOfThings".into()]), "ArrayOfThings");
         assert_eq!(escape_member("immediate"), "immediate");
+    }
+
+    #[test]
+    fn mojo_1_3_keywords_enum_and_union_are_escaped() {
+        for n in ["enum", "union"] {
+            assert_eq!(flatten(&[n.into()]), format!("{n}_"), "flatten({n})");
+            assert_eq!(escape_member(n), format!("{n}_"), "escape_member({n})");
+        }
+        // a name that merely contains one of them is untouched
+        assert_eq!(flatten(&["UnionMode".into()]), "UnionMode");
+        assert_eq!(escape_member("enum_value"), "enum_value");
     }
 
     #[test]

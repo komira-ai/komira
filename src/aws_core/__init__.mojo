@@ -2,8 +2,9 @@
 clients.
 
 - `credential.mojo`: the `AwsCredential` value.
-- `sigv4.mojo`: AWS Signature Version 4: header signing, query signing
-  (presigned URLs) and a signing key cache.
+- `sigv4.mojo`: AWS Signature Version 4: header signing (with an S3 Express
+  One Zone session's token as `x-amz-s3session-token`, `s3express_session`),
+  query signing (presigned URLs) and a signing key cache.
 - `sigv4_verify.mojo`: the server's side of SigV4: `sigv4_claim` reads which
   key and scope a request claims, `sigv4_verify` checks its signature, in
   either form, against that key's secret and the server's clock
@@ -77,13 +78,22 @@ clients.
   its `aws.partition` reads.
 - `endpoint_signing.mojo`: `aws_signing_target`, a resolved endpoint as the
   signer takes it (`AwsSigningTarget`: the `AwsEndpoint`, signing name and
-  region, and headers), refusing an auth scheme this core cannot sign.
+  region, and headers, and whether it is signed with an S3 Express session),
+  refusing an auth scheme this core cannot sign, and `sigv4-s3express`
+  unless the caller holds S3 Express sessions (`allow_s3express_session`).
 - `aws_send.mojo`: `send_sigv4_signed_request`, the transport half of a
   send a generated client calls: signed, sent over http_client
   through a `Connector`, and retried; `send_sigv4_signed_request_with`
   over injected seams (`AwsHttpTransport`, the clocks, the retry loop and
   budget), and `AwsConnectorTransport`; `send_unsigned_request` and
   `send_unsigned_request_with`, the same sends for an anonymous operation.
+- `aws_stream.mojo`: `AwsStreamingTransport`, the transport for a body of
+  any size: the request body drawn from a http_client `RequestBody` in
+  pieces, a 2xx response body read into the pieces of a `BodyPieceWindow`,
+  at most its count held at once, and an error answer read whole up to the
+  caller's cap (`AwsStreamingResponse`); and
+  `send_sigv4_signed_streaming_request`, one signed send through it, never
+  retried.
 - `aws_retry.mojo`: `AwsRetryClassifier`, botocore's standard retry
   conditions for retry over an `AwsAttempt`, with
   `aws_standard_retry_policy` and `AwsRetryQuota`, the retry quota a
@@ -227,6 +237,11 @@ from .aws_send import (
     send_sigv4_signed_request_with,
     send_unsigned_request,
     send_unsigned_request_with,
+)
+from .aws_stream import (
+    AwsStreamingResponse,
+    AwsStreamingTransport,
+    send_sigv4_signed_streaming_request,
 )
 from .echo_connector import (
     AWS_ECHO_CODE,

@@ -2,101 +2,13 @@
 
 Write `LEFT JOIN ... ON`: every row of the left table stays, and the right table's columns are NULL where nothing matched.
 
-<!-- include example.sql -->
-```sql
--- The two input files, made by COPY over a query of literal rows.
--- Bo has no order, and order 13 has customer 9, who is not listed.
-COPY (
-  SELECT 1 AS customer_id, 'Ana' AS name
-  UNION ALL SELECT 2, 'Bo'
-  UNION ALL SELECT 3, 'Cy'
-) TO 'customers.csv' (FORMAT csv, HEADER true);
-
-COPY (
-  SELECT 10 AS order_id, 1 AS customer_id, 120 AS amount
-  UNION ALL SELECT 11, 1, 45
-  UNION ALL SELECT 12, 3, 200
-  UNION ALL SELECT 13, 9, 70
-) TO 'orders.csv' (FORMAT csv, HEADER true);
-
--- LEFT JOIN keeps every customer. Bo has no order, so Bo's order columns
--- are NULL. Order 13 matches no customer, so it is left out.
-SELECT c.name AS name, o.order_id AS order_id, o.amount AS amount
-FROM read_csv('customers.csv') AS c LEFT JOIN read_csv('orders.csv') AS o
-  ON o.customer_id = c.customer_id
-ORDER BY c.name, o.order_id;
-
--- Only the unmatched rows: the customers with no order.
-SELECT c.name AS name
-FROM read_csv('customers.csv') AS c LEFT JOIN read_csv('orders.csv') AS o
-  ON o.customer_id = c.customer_id
-WHERE o.order_id IS NULL
-ORDER BY c.name;
-
--- count(o.order_id) skips NULLs, so a customer with no order counts 0.
--- count(*) counts Bo's one row of NULLs as 1.
-SELECT c.name AS name, count(o.order_id) AS n_orders, count(*) AS n_rows
-FROM read_csv('customers.csv') AS c LEFT JOIN read_csv('orders.csv') AS o
-  ON o.customer_id = c.customer_id
-GROUP BY c.name
-ORDER BY c.name;
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-Count
-3
-Count
-4
-name	order_id	amount
-Ana	10	120
-Ana	11	45
-Bo	NULL	NULL
-Cy	12	200
-name
-Bo
-name	n_orders	n_rows
-Ana	2	2
-Bo	0	1
-Cy	1	1
-```
+The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 To run the statements:
 
-1. Save them as `example.sql` in an empty folder.
-2. Python: run `pip install komira`, save the lines below as `run_sql.py` in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (the lines use top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save the lines below as `run_sql.ts`, and run `node run_sql.ts` there.
-
-<!-- include run_sql.py -->
-```python
-import komira
-
-with komira.Session() as s:
-    for statement in filter(str.strip, open("example.sql").read().split(";\n")):
-        table = s.sql(statement).to_arrow()
-        print("\t".join(table.column_names))
-        for row in table.to_pylist():
-            print("\t".join("NULL" if v is None else str(v) for v in row.values()))
-```
-
-<!-- include run_sql.ts -->
-```typescript
-import { readFileSync } from "node:fs";
-import { Session } from "@komira-ai/komira";
-
-const s = new Session();
-for (const statement of readFileSync("example.sql", "utf8").split(";\n").filter((q) => q.trim())) {
-  const table = await (await s.sql(statement)).toArrow();
-  const names = table.schema.fields.map((f) => f.name);
-  console.log(names.join("\t"));
-  for (const row of table) {
-    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
-  }
-}
-s.close();
-```
+1. Save [example.sql](example.sql) in an empty folder.
+2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
+3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
 
 ## Notes
 
