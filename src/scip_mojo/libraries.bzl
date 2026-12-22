@@ -318,6 +318,7 @@ LIBRARIES = [
     "//src/sql_shell:bench_runner",
     "//src/sql_shell:copy_readback",
     "//src/sql_shell:sql_e2e",
+    "//src/sql_shell:sql_shell",
     "//src/supervisor:supervisor",
     "//src/supervisor_proto:komira_supervisor_proto_generated",
     "//src/supervisor_proto:supervisor_proto",
