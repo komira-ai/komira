@@ -584,7 +584,9 @@ def test_a_pipelined_request_after_a_streamed_body_is_answered() raises:
 
 def test_a_request_after_a_chunked_body_read_from_the_socket_is_answered() raises:
     """A chunked body longer than one read of the socket, with a GET behind
-    it on the wire: the GET read with the body's end is answered after it."""
+    it on the wire: the GET read with the body's end is answered after it.
+    The handler reads what the client holds when it runs, so its second call
+    finds the first answer, already sent."""
     var body = _pattern(10_000)
     var rig = _Rig()
     var handler = _Puller(4096)
@@ -595,9 +597,8 @@ def test_a_request_after_a_chunked_body_read_from_the_socket_is_answered() raise
     assert_true(rig.step(handler))
     assert_equal(handler.calls, 2)
     assert_equal(handler.paths[1], "/next")
-    assert_equal(
-        _text(_read_all(rig.peer).data), _ok_text("10000") + _ok_text("10000")
-    )
+    assert_equal(handler.interim_at_call, _ok_text("10000"))
+    assert_equal(_text(_read_all(rig.peer).data), _ok_text("10000"))
 
 
 # -----------------------------------------------------------------------------
