@@ -16,7 +16,7 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
 from db_sqlite import SqliteDatabase, SqliteTableReader
-from db_sqlite.table_reader import _open_failure, _read_failure
+from db_sqlite.reader_support import _open_failure, _read_failure
 
 comptime RT = BlockingRuntime[NoopSink]
 
