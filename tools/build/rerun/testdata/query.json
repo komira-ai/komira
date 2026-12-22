@@ -1,0 +1,20 @@
+{
+  "komira//src/json:json": {
+    "buck.type": "_adopted",
+    "_rerun": "komira//tools/build/bisect:flake_unit#1"
+  },
+  "komira//src/json:lib": {
+    "buck.type": "mojo_gated_lib_rule"
+  },
+  "komira//tools/build/bisect:bisect": {
+    "buck.type": "zig_exe_rule"
+  },
+  "komira//tools/build/bisect:flake_unit": {
+    "buck.type": "zig_test_rule",
+    "_rerun": "komira//tools/build/bisect:flake_unit#1"
+  },
+  "komira//tools/build/bisect:main_unit": {
+    "buck.type": "zig_test_rule",
+    "_rerun": "komira//tools/build/bisect:flake_unit#1"
+  }
+}

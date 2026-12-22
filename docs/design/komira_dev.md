@@ -169,11 +169,11 @@ install, and the release notes.
 ```
 
 - **The page is `page.md` of the task's folder, drawn as it is**: its title is the catalogue's
-  question, its first paragraph the answer, its includes of `example.py` and `expected_output.txt`
-  the code and the output (the page rules of `tools/build/readme_examples/task_page.zig` hold them
-  equal byte for byte), and its sections the notes and related examples.
+  question, its first paragraph the answer, its links to `example.py` and `expected_output.txt`
+  the code and the output (the site draws the two files in fences; the page rules of
+  `tools/build/readme_examples/task_page.zig` hold that the page links them), and its sections the notes and related examples.
 - **A copy button only on a whole file.** `example.py` is a complete program that makes its own
-  input, so its block has one. A fence a page marks `<!-- not-tested: ... -->` is a fragment and has
+  input, so its block has one. A fence a page marks `ignore (<reason>)` is a fragment and has
   none (Google's code sample guide, cited by the research).
 - **"Uses"** links each reference entry the example calls (below).
 - A breadcrumb, and a table of contents when the page has more than one section.
@@ -353,8 +353,7 @@ without moving them.
 2. Every example of `python/docs/tasks/` passing on Linux and macOS at a commit PyPI promoted.
 3. The owner's review of the site, and his steps above.
 
-**What it does not wait for**: TypeScript, Mojo and Mojo direct; the framework's `[fill]` for
-package READMEs; a site per release; analytics.
+**What it does not wait for**: TypeScript, Mojo and Mojo direct; a site per release; analytics.
 
 ## How the other languages join
 

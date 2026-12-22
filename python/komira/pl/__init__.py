@@ -25,6 +25,8 @@ package's `Result`, read once; `sink_csv`, `sink_parquet` and `sink_ndjson` run 
 with a write target and write the rows to a local file, returning None. Nothing
 here writes SQL text, and nothing imports polars to compute.
 
+`from_epoch` makes a Datetime or a Date of an integer column of epoch counts.
+
 The names are exactly `__all__`. A name the module or one of its classes does
 not define raises `AttributeError`; for the names in the refusal tables
 (docs/design/dataframe_surface_verbs.md) the message says why the name is
@@ -38,7 +40,7 @@ from __future__ import annotations
 
 from . import _names
 from ._database import read_database, read_database_uri
-from ._dt import ExprDateTimeNameSpace
+from ._dt import ExprDateTimeNameSpace, from_epoch
 from ._expr import Expr, ExprStringNameSpace, col, concat_str, len, lit, when
 from ._frame import LazyFrame, concat, scan_csv, scan_ipc, scan_ndjson, scan_parquet
 
@@ -50,6 +52,7 @@ __all__ = [
     "col",
     "concat",
     "concat_str",
+    "from_epoch",
     "len",
     "lit",
     "read_database",

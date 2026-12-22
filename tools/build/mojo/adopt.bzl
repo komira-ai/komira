@@ -27,9 +27,7 @@ With a `readme`, the README's examples are compiled and run as a `mojo_library`'
 example fails that target. The examples compile against `lib`, the gated file, so they run once the
 package's tests have passed; the package's tests are not run again, and the README gate does not
 gate `lib` or the dependents (it is part of `[tests]`, as in a `mojo_library`). The `readme_tool`
-is set by this macro, as `mojo_library`'s is. A source-first README lists its example files with
-`readme_examples = glob(["examples/*.mojo"])`, as a `mojo_library`'s does: each file is then its own
-welded test against `lib`, and the README is held to the files (`readme.bzl`).
+is set by this macro, as `mojo_library`'s is.
 
 What it does not carry, because buildrules' rules do not: the branch coverage gate, the coverage runs
 of the README and the mutation sub-targets of a `mojo_library`. A library adopted here has none of
@@ -123,7 +121,7 @@ load(":graph.bzl", "GRAPH_ATTRS", "library_graph", "tests_graph")
 load(":native_facts.bzl", "native_facts")
 load(":opt_level.bzl", "TEST_OPT_LEVEL")
 load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "MojoToolchainInfo", "mojo_pkg_children", "welded_tests_info")
-load(":readme.bzl", "readme_gate", "with_expected_outputs")
+load(":readme.bzl", "readme_gate")
 load(":system_libs.bzl", "dep_system_libs", "merge_system_libs", "own_system_libs", "run_args")
 load(":test_limit.bzl", "HANG_LIMIT_ATTRS")
 
@@ -325,8 +323,6 @@ _adopted = rule(
         "native": attrs.option(attrs.label(), default = None),
         "native_static": attrs.bool(default = False),
         "readme": attrs.option(attrs.source(), default = None),
-        # A source-first README's example files (readme.bzl).
-        "readme_examples": attrs.option(attrs.list(attrs.source()), default = None),
         "readme_tool": attrs.option(attrs.exec_dep(providers = [RunInfo]), default = None),
         "srcs": attrs.list(attrs.source()),
         "test_optimization_level": attrs.string(default = TEST_OPT_LEVEL),
@@ -346,11 +342,8 @@ def _mojo_adopted_library(**kwargs):
         if "readme_tool" in kwargs:
             fail("{}: `readme_tool` is set by mojo_adopted_library with the README; do not pass it".format(kwargs.get("name", "mojo_adopted_library")))
         kwargs["readme_tool"] = _README_TOOL
-        with_expected_outputs(kwargs)
-    elif kwargs.get("readme_examples") != None:
-        fail("{}: `readme_examples` lists the files a README shows, and there is no `readme`".format(kwargs.get("name", "mojo_adopted_library")))
     _adopted(**kwargs)
     # docblocks over the README, held to its gate (tools/build/docs_readmes).
-    docs_readmes_for(kwargs["name"], kwargs.get("readme"), kwargs.get("readme_examples"))
+    docs_readmes_for(kwargs["name"], kwargs.get("readme"))
 
 mojo_adopted_library = declares_docs(_mojo_adopted_library)

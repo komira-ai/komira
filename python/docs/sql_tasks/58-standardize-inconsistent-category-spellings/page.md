@@ -2,116 +2,13 @@
 
 Trim and lower-case the column, then map the remaining misspellings with a lookup table joined in or a `CASE`.
 
-<!-- include example.sql -->
-```sql
--- The input files, made by COPY over queries of literal rows: sales whose
--- category is spelled several ways, and a table of known misspellings and
--- what each should become.
-COPY (
-  SELECT 1 AS id, 'Books' AS category, 10 AS amount
-  UNION ALL SELECT 2, '  books', 20
-  UNION ALL SELECT 3, 'BOOKS ', 5
-  UNION ALL SELECT 4, 'Toys', 7
-  UNION ALL SELECT 5, 'toys', 8
-  UNION ALL SELECT 6, 'Tys', 3
-  UNION ALL SELECT 7, 'Games', 4
-  UNION ALL SELECT 8, 'games', 6
-) TO 'sales.csv' (FORMAT csv, HEADER true);
-COPY (
-  SELECT 'tys' AS raw, 'toys' AS clean
-) TO 'fixes.csv' (FORMAT csv, HEADER true);
-
--- The spellings as they are, each between brackets to show its spaces:
--- eight values for three categories.
-SELECT concat('[', category, ']') AS category, count(*) AS n
-FROM read_csv('sales.csv')
-GROUP BY category
-ORDER BY category;
-
--- trim and lower, then map the known misspellings through the lookup
--- table: LEFT JOIN keeps every sale, and coalesce keeps the cleaned value
--- where the table has no fix for it.
-SELECT coalesce(f.clean, c.category) AS category, sum(c.amount) AS total
-FROM (
-  SELECT lower(trim(category)) AS category, amount
-  FROM read_csv('sales.csv')
-) AS c
-LEFT JOIN read_csv('fixes.csv') AS f ON c.category = f.raw
-GROUP BY 1
-ORDER BY 1;
-
--- For a few fixes, a CASE does it without a table.
-SELECT category, count(*) AS n
-FROM (
-  SELECT CASE WHEN lower(trim(category)) = 'tys' THEN 'toys'
-    ELSE lower(trim(category)) END AS category
-  FROM read_csv('sales.csv')
-) AS cleaned
-GROUP BY category
-ORDER BY category;
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-Count
-8
-Count
-1
-category	n
-[  books]	1
-[BOOKS ]	1
-[Books]	1
-[Games]	1
-[Toys]	1
-[Tys]	1
-[games]	1
-[toys]	1
-category	total
-books	35
-games	10
-toys	18
-category	n
-books	3
-games	2
-toys	3
-```
+The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 To run the statements:
 
-1. Save them as `example.sql` in an empty folder.
-2. Python: run `pip install komira`, save the lines below as `run_sql.py` in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (the lines use top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save the lines below as `run_sql.ts`, and run `node run_sql.ts` there.
-
-<!-- include run_sql.py -->
-```python
-import komira
-
-with komira.Session() as s:
-    for statement in filter(str.strip, open("example.sql").read().split(";\n")):
-        table = s.sql(statement).to_arrow()
-        print("\t".join(table.column_names))
-        for row in table.to_pylist():
-            print("\t".join("NULL" if v is None else str(v) for v in row.values()))
-```
-
-<!-- include run_sql.ts -->
-```typescript
-import { readFileSync } from "node:fs";
-import { Session } from "@komira-ai/komira";
-
-const s = new Session();
-for (const statement of readFileSync("example.sql", "utf8").split(";\n").filter((q) => q.trim())) {
-  const table = await (await s.sql(statement)).toArrow();
-  const names = table.schema.fields.map((f) => f.name);
-  console.log(names.join("\t"));
-  for (const row of table) {
-    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
-  }
-}
-s.close();
-```
+1. Save [example.sql](example.sql) in an empty folder.
+2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
+3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
 
 ## Notes
 
