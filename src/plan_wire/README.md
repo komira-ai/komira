@@ -23,7 +23,7 @@ After parsing, `plan_wire_check_values` refuses values the engine cannot
 execute, such as a column name the input schema does not have, a positional
 column reference, a negative count or empty sort keys. Encoding refuses what
 the format cannot carry rather than dropping it: an in-memory source, a
-Hive-partitioned or non-local Parquet scan, an undescribable user-defined
+lazy Hive directory scan, a non-local Parquet scan that names no bound source, an undescribable user-defined
 function and the other shapes the codec's ledger lists. Every refusal is an
 error whose text starts with one of the exported `PLAN_WIRE_*` or
 `OPTIMIZED_UDF_*` or `OPTIMIZED_*` names.
@@ -157,6 +157,60 @@ assert_equal(len(source.paths), 2)
 assert_equal(source.schema.value().fields[0].name, "id")
 assert_equal(source.partition_cols[0].name, "year")
 assert_equal(source.partition_values[1].values[0], "2027")
+```
+
+## A scan of a bound source
+
+A Parquet scan of a source bound on a session (`ParquetSource.bound_source`,
+what a table of `komira_bind_source` is) is carried by the binding's name, in
+`WireParquetSource.bound_source` (field 12), with its object keys, schema and
+partition columns; the store, bucket, endpoint and credential are not written,
+and `fs_is_local` is false. The reader resolves the name against the table its
+caller gives, `PlanBoundSources`, found without regard to case: the scan reads
+the store and bucket the name is bound to there.
+`plan_envelope_from_bytes(bytes, bound)` and `plan_from_bytes(bytes, bound)`
+take the table; without one, and in the OPTIMIZED context (which a job manager
+reads), no name is bound, so a bound scan is refused by name with
+`BIND_NAME_UNBOUND`, and `optimized_plan_to_bytes` refuses it on the
+producer's machine. Bytes that name a bound source and claim the local file
+system are `PLAN_WIRE_MALFORMED`. A lazy Hive directory scan is still
+`PLAN_WIRE_UNSUPPORTED_HIVE_PARQUET` with or without a name; an eager Hive
+source (the files, partition columns and values `parquet_source_to_bytes`
+writes) is carried as before.
+
+**The version rule.** The field is optional and written only when set, so the
+bytes of every plan without a bound scan are unchanged, and the format version
+stays 4 (5 with a write target). A reader that predates the field skips it,
+sees `fs_is_local` false and refuses the scan with
+`PLAN_WIRE_UNSUPPORTED_REMOTE_FS`, never reading the keys as local files.
+
+```mojo
+from arrow.arrow_types import ArrowType
+from arrow.schema import Field, SchemaBuilder
+from plan_expr.fs_descriptor_pod import FS_SCHEME_S3, FsDescriptorPod
+from plan_ir.logical_plan import LogicalPlan
+from plan_wire import PlanBoundSources, plan_from_bytes, plan_to_bytes
+from scan_source.parquet_source import ParquetSource
+from scan_source.source_variant import SourceVariant
+from std.testing import assert_equal, assert_true
+
+var data = SchemaBuilder()
+data.add_field(Field("id", ArrowType.INT64, False))
+var lake = FsDescriptorPod.cloud(FS_SCHEME_S3, String("lake"), 0)
+var source = ParquetSource(String("t/a.parquet"), data.build()).with_fs_descriptor(lake)
+source.bound_source = String("trips")
+var schema = source.schema_cached.copy()
+var bytes = plan_to_bytes(LogicalPlan.scan_from_source(SourceVariant(source^), schema^))
+var bound = PlanBoundSources()
+bound.add(String("trips"), lake)
+var plan = plan_from_bytes(bytes.copy(), bound)
+assert_equal(plan.scan_data_ref().source._parquet.value().fs_descriptor.bucket, "lake")
+var refused = String()
+try:
+    _ = plan_from_bytes(bytes^)
+except e:
+    refused = String(e)
+assert_true(refused.startswith("BIND_NAME_UNBOUND: no source is bound to 'trips'"))
 ```
 
 ## User code: `UdfRef` and the UDF arms

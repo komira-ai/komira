@@ -107,8 +107,14 @@ struct UdfApplyShared(Movable):
         self._field = udf_output_field(binding[], call.udf_index, call.out_names[0])
         self._binding = binding
 
-    def output_field(self) -> Field:
-        return self._field.copy()
+    def output_schema(self, ref input_schema: Schema) raises -> Schema:
+        """The schema of the rows the apply emits for morsels of
+        `input_schema`: its columns, then the UDF's answer."""
+        var sb = SchemaBuilder()
+        for c in range(input_schema.num_columns()):
+            sb.add_field(input_schema.field_at(c))
+        sb.add_field(self._field.copy())
+        return sb.build()
 
     def make(self, worker_id: Int) raises -> UdfApplyOp:
         """The operator of worker `worker_id`."""

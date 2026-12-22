@@ -59,6 +59,9 @@ Import each module by name; the package root exports nothing.
   (a source that sizes per-worker state at construction needs it) and
   `build_sink` the schema of the source's morsels (a sink that must name its
   output when no morsel reaches it needs it).
+- `segment_deps`: `is_dependency` and `check_reads_a_dependency`, whether a
+  segment a descriptor reads from is among those it waits on
+  (`SegmentDescPod.deps`); `real_builder` refuses a read of any other by name.
 - `source_variant`, `op_variant`, `pipeline_sink`: the closed variants. Each
   holds one of its member types, fixed where the variant is named (a source
   and an operator have their own lists; an operator's slots after the third,
@@ -122,6 +125,14 @@ Import each module by name; the package root exports nothing.
   whose data does not fit them is refused. A spec that names a `large_string`
   or `large_binary` column is refused by name (the cut of a batch into morsels
   has no arm for them). A read that fails names the file.
+- `source_generate_series`: `build_generate_series_source` serves the column of
+  a SOURCE_GENERATE_SERIES spec (`scan_source.series_scan.SeriesSpec`: INT64, or
+  TIMESTAMP in microseconds). It is lazy: the workers claim morsel indices from
+  one atomic cursor and claim `c` computes rows `c * morsel_rows ..` with
+  `series_values`, O(morsel_rows) whatever `c` is, so a series of 2^62 rows is
+  never held and a LIMIT above it ends the run early. The morsel's partition id
+  is `c`, so a collect sink keeps the series' order on any number of workers. A
+  series of no row is one empty batch at the schema.
 - `op_udf_apply`: OP_UDF_APPLY, one column-kind UDF call (`SCALAR` or
   `MAP_BATCHES_COLUMN`) that lowering cuts ahead of a projection. It evaluates
   the call's argument expressions, calls the UDF the plan's `UdfRef` list names
@@ -435,7 +446,8 @@ Import each module by name; the package root exports nothing.
   they decided are in `docs/design/lowering_and_pipeline.md` (section 4.3).
 - `real_builder`: `RealBuilder`, the `SegmentBuilder` over these members. It
   serves SOURCE_PARQUET, SOURCE_BATCH, SOURCE_SINK_OUTPUT, SOURCE_CSV,
-  SOURCE_ICEBERG, SOURCE_JSONL, SOURCE_ARROW_IPC, SOURCE_CONCAT (a UNION ALL: it takes the output of every producer the spec
+  SOURCE_ICEBERG, SOURCE_JSONL, SOURCE_ARROW_IPC, SOURCE_GENERATE_SERIES,
+  SOURCE_CONCAT (a UNION ALL: it takes the output of every producer the spec
   names, after checking each is a dependency, and concatenates them in the
   spec's order into one batch it serves as a `SinkOutputSource`, with each
   column nullable when any producer's is; a concatenation of no segment is

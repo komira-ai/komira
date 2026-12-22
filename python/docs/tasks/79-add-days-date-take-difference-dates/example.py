@@ -2,6 +2,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import komira
+import komira.pl as kpl
 
 # Orders with the day each was placed and the day it shipped. A column of
 # YYYY-MM-DD values is read as a date.
@@ -24,3 +25,23 @@ with komira.Session() as s:
 # The rows are Python values, so a date plus a timedelta is a date a week on.
 for row in rows:
     print(row["id"], row["days"], row["order_date"] + timedelta(days=7))
+
+# The same with the polars-shaped frame: a date less a date is a duration of
+# whole days, and a date plus a timedelta stays a date. The values equal the
+# printed ones.
+with komira.Session() as s:
+    frame = (
+        kpl.scan_csv("orders.csv", session=s)
+        .select(
+            kpl.col("id"),
+            (kpl.col("ship_date") - kpl.col("order_date")).dt.total_days().alias("days"),
+            (kpl.col("order_date") + timedelta(days=7)).alias("week_on"),
+        )
+        .sort("id")
+        .collect()
+        .to_arrow()
+        .to_pylist()
+    )
+assert frame == [
+    {"id": r["id"], "days": r["days"], "week_on": r["order_date"] + timedelta(days=7)} for r in rows
+]

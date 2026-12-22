@@ -33,16 +33,18 @@
 #            SOURCE_ARROW_IPC     the batches of the spec's Arrow IPC file, cut
 #                                 to the spec's columns, served as a
 #                                 `BatchSource` (`source_arrow_ipc`)
+#            SOURCE_GENERATE_SERIES
+#                                 the column of a generate_series / range
+#                                 spec, computed a morsel at a time as the
+#                                 workers claim them (`source_generate_series`)
 #   op       OP_FILTER            `FilterOp`  (`op_filter`)
 #            OP_PROJECT           `MapOp`     (`op_project`)
 #            OP_LIMIT             `LimitOp`   (`op_limit`)
 #            OP_JOIN_PROBE        `HashProbeOp` (`op_hash_probe`), over the
 #                                 index made from the rows the build segment
 #                                 it names published
-#            OP_UDF_APPLY         `UdfApplyOp` (`op_udf_apply`), calling the
-#                                 UDF of the run's binding (`set_udfs`) the
-#                                 call names; a plan with such a call and no
-#                                 binding is refused by name
+#            OP_UDF_APPLY         `UdfApplyOp` (`op_udf_apply`), on the UDFs
+#                                 of `set_udfs`; none set refuses it by name
 #   sink     SINK_COLLECT         `CollectSink` (`sink_collect`)
 #            SINK_AGG, key NONE   `AggSink` (`sink_agg`), from the `AggSinkData`
 #                                 the descriptor's `sink_param_id` names; it
@@ -192,6 +194,7 @@ from physical_plan.physical_plan import (
     SOURCE_BATCH,
     SOURCE_CONCAT,
     SOURCE_CSV,
+    SOURCE_GENERATE_SERIES,
     SOURCE_ICEBERG,
     SOURCE_JSONL,
     SOURCE_PARQUET,
@@ -211,6 +214,7 @@ from .op_variant import OpVariant
 from .pipeline_sink import PipelineSink
 from .published_outputs import PublishedOutputs
 from .segment_builder import SegmentBuilder
+from .segment_deps import check_reads_a_dependency, is_dependency
 from .segment_pool import SegmentPool
 from .sink_agg import AggSink
 from .sink_asof_join import AsofSink
@@ -224,6 +228,10 @@ from .sink_string_group_agg import StringGroupAggSink
 from .source_arrow_ipc import build_arrow_ipc_source
 from .source_batch import BatchSource
 from .source_csv import build_csv_source
+from .source_generate_series import (
+    GenerateSeriesSource,
+    build_generate_series_source,
+)
 from .source_iceberg import build_iceberg_source
 from .source_jsonl import build_jsonl_source
 from .source_parquet import (
@@ -236,20 +244,6 @@ from .source_parquet import (
 from .source_sink_output import SinkOutputSource
 from .source_variant import SourceVariant
 from .unused_members import NoOperator, NoSource
-
-
-def _check_reads_a_dependency(ref desc: SegmentDescPod, producer: Int) raises:
-    """Raise unless `producer` is among the dependencies of `desc`."""
-    for i in range(len(desc.deps)):
-        if desc.deps[i] == producer:
-            return
-    raise Error(
-        "pipeline_exec: segment "
-        + String(desc.seg_id)
-        + " reads the output of segment "
-        + String(producer)
-        + ", which is not among its dependencies"
-    )
 
 
 def _nullable_union(ref batches: Slab[RecordBatch]) raises -> Schema:
@@ -318,10 +312,15 @@ struct RealBuilder[
     ]
     """A Parquet source: over the local file system (first) or over the
     remote store's (second)."""
+    comptime OutputArm = SourceVariant[
+        SinkOutputSource, GenerateSeriesSource, NoSource
+    ]
+    """A source that reads no file: the output of a producer segment (first)
+    or a generated series (second)."""
     comptime Source = SourceVariant[
         Self.ParquetArm,
         BatchSource,
-        SinkOutputSource,
+        Self.OutputArm,
     ]
     comptime ProbeOrUdf = OpVariant[HashProbeOp, UdfApplyOp, NoOperator]
     """A join probe (first) or a UDF apply (second): `Op`'s fourth slot."""
@@ -452,7 +451,7 @@ struct RealBuilder[
             return
         var at = self._asof_data_index(desc)
         var right_seg = self._asof_sinks[at].right_seg_id
-        if not _is_dep(desc, right_seg):
+        if not is_dependency(desc, right_seg):
             raise Error(
                 "pipeline_exec: the as-of join of segment "
                 + String(desc.seg_id)
@@ -546,7 +545,7 @@ struct RealBuilder[
             if spec.tag != OP_JOIN_PROBE:
                 continue
             var build_seg = spec.probe_build_seg
-            if not _is_dep(desc, build_seg):
+            if not is_dependency(desc, build_seg):
                 raise Error(
                     "pipeline_exec: the join probe of segment "
                     + String(desc.seg_id)
@@ -649,6 +648,12 @@ struct RealBuilder[
             return Self.Source.second(
                 build_arrow_ipc_source(spec, morsel_rows)
             )
+        if desc.source_kind == SOURCE_GENERATE_SERIES:
+            return Self.Source.third(
+                Self.OutputArm.second(
+                    build_generate_series_source(spec, morsel_rows)
+                )
+            )
         if desc.source_kind == SOURCE_SINK_OUTPUT:
             if len(spec.dep_seg_ids) != 1:
                 raise Error(
@@ -659,10 +664,12 @@ struct RealBuilder[
                     + " segments; a SOURCE_SINK_OUTPUT reads one"
                 )
             var producer = spec.dep_seg_ids[0]
-            _check_reads_a_dependency(desc, producer)
+            check_reads_a_dependency(desc, producer)
             return Self.Source.third(
-                SinkOutputSource(
-                    published.take(producer), producer, morsel_rows
+                Self.OutputArm.first(
+                    SinkOutputSource(
+                        published.take(producer), producer, morsel_rows
+                    )
                 )
             )
         if desc.source_kind == SOURCE_CONCAT:
@@ -675,7 +682,7 @@ struct RealBuilder[
             # Every producer is checked before any output is taken, so a
             # refused segment leaves every published output in place.
             for i in range(len(spec.dep_seg_ids)):
-                _check_reads_a_dependency(desc, spec.dep_seg_ids[i])
+                check_reads_a_dependency(desc, spec.dep_seg_ids[i])
             var batches = Slab[RecordBatch]()
             for i in range(len(spec.dep_seg_ids)):
                 batches.append(published.take(spec.dep_seg_ids[i]))
@@ -685,10 +692,12 @@ struct RealBuilder[
             var concatenated = concat_record_batches_nway(batches^)
             concatenated.schema = merged^
             return Self.Source.third(
-                SinkOutputSource(
-                    concatenated^,
-                    spec.dep_seg_ids[0],
-                    morsel_rows,
+                Self.OutputArm.first(
+                    SinkOutputSource(
+                        concatenated^,
+                        spec.dep_seg_ids[0],
+                        morsel_rows,
+                    )
                 )
             )
         raise Error(
@@ -698,7 +707,7 @@ struct RealBuilder[
             + String(desc.seg_id)
             + " is not served (SOURCE_PARQUET, SOURCE_BATCH,"
             " SOURCE_SINK_OUTPUT, SOURCE_CSV, SOURCE_ICEBERG, SOURCE_CONCAT,"
-            " SOURCE_JSONL and SOURCE_ARROW_IPC are)"
+            " SOURCE_JSONL, SOURCE_ARROW_IPC and SOURCE_GENERATE_SERIES are)"
         )
 
     def build_op(
@@ -962,11 +971,7 @@ struct RealBuilder[
                 continue
             if desc.ops[i].tag == OP_UDF_APPLY:
                 var at = self._parts_index(desc, i)
-                var sb = SchemaBuilder()
-                for c in range(schema.num_columns()):
-                    sb.add_field(schema.field_at(c))
-                sb.add_field(self._parts[at].udf.value().output_field())
-                schema = sb.build()
+                schema = self._parts[at].udf.value().output_schema(schema)
                 continue
             if desc.ops[i].tag != OP_PROJECT:
                 continue
@@ -988,11 +993,3 @@ struct RealBuilder[
             )
         except:
             return None
-
-
-def _is_dep(ref desc: SegmentDescPod, seg_id: Int) -> Bool:
-    """True when `seg_id` is among `desc`'s dependencies."""
-    for i in range(len(desc.deps)):
-        if desc.deps[i] == seg_id:
-            return True
-    return False

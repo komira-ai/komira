@@ -191,10 +191,12 @@ What a user meets today:
 - **Listing:** none. The SQL parser knows no `glob` table function (`sql_parser.mojo` lists
   `read_parquet`, `read_csv`, `read_csv_auto`, `read_json`, `read_json_auto`, `read_ndjson`,
   `read_avro` and `iceberg_scan`).
-- **The plan wire** carries no remote scan: the codec refuses one with
-  `PLAN_WIRE_UNSUPPORTED_REMOTE_FS` (`plan_wire_codec.mojo`). The DataFrame readers build a plan and
-  send it through `komira_plan_stream`, so they cannot read a URL until the wire can say how to reach
-  it. `WireParquetSource` has no `access` field and `WireWriteTarget` has `path`, `format` and
+- **The plan wire** carries no remote scan by location: the codec refuses one with
+  `PLAN_WIRE_UNSUPPORTED_REMOTE_FS` (`plan_wire_codec.mojo`). A scan of a source bound on the session
+  is carried by its binding's name (`WireParquetSource.bound_source`) and read through the session's
+  store by `komira_plan_stream`. The DataFrame readers build a plan and send it through
+  `komira_plan_stream`, so they cannot read a URL they have not bound until the wire can say how to
+  reach it. `WireParquetSource` has no `access` field and `WireWriteTarget` has `path`, `format` and
   `codec` only ([src/plan_proto/plan.proto](../../src/plan_proto/plan.proto)). The envelope format
   versions accepted are 4 and 5.
 - **CSV and JSON scans** read a local file by path. `CsvSourceSpec` and the JSONL spec carry no file
@@ -282,9 +284,8 @@ The slices build on:
 - **What the task pages can and cannot run.** A page's example runs in the hermetic CPython with
   the wheel, pyarrow and protobuf only (`python/docs/tasks/BUCK`), with no Buck2-built binary beside
   it. A stdlib stand-in cannot speak TLS, HTTP/2 and gRPC without a library that set does not have.
-  So pages 93 and 96 cannot run `gs://`. Each puts the framework's marker, as one line, on the line
-  before its `gs://` fence: `<!-- not-tested: gs:// needs the gRPC stand-in, which this page cannot
-  run -->`. Its prose says so, and names the `python_binding_test` that runs the same code. Their examples keep running `az://` and `s3://` against stdlib stand-ins.
+  So pages 93 and 96 cannot run `gs://`. Each writes its `gs://` fence as
+  `python ignore (gs:// needs the gRPC stand-in, which this page cannot run)`. Its prose says so, and names the `python_binding_test` that runs the same code. Their examples keep running `az://` and `s3://` against stdlib stand-ins.
 
 ### 3. Credentials
 
@@ -932,9 +933,8 @@ except where the table at the end says so.
   - in Python, a `python_binding_test` over the stand-in binary;
   - each `gs://` row of decision 8's key tables builds its source.
 
-  Moves: page 93 adds `gs://`, and page 96 drops its `gs://` note. Each page's `gs://` fence has the
-  one-line `not-tested` marker of decision 2 on the line before it, and its prose says the page does
-  not run it.
+  Moves: page 93 adds `gs://`, and page 96 drops its `gs://` note. Each page's `gs://` fence says
+  `ignore (<reason>)` as decision 2 has it, and its prose says the page does not run it.
   **Rank 93 may become `works`, and rank 96 `works`**: komira then reads and lists `gs://`, tested end
   to end by the binding test, though not run by the page.
 - **Slice 9: Azure writes.** Put Block and Put Block List in `azure_blob`, under `AzureFs.open_write`
