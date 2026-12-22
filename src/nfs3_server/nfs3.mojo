@@ -12,6 +12,11 @@
 # server does the same, with these differences, each the RFC's answer
 # where `nfsserve` gives none or another:
 #
+#   * The empty failure body of RENAME is its two `wcc_data` (four words;
+#     `nfsserve` writes one).
+#   * A procedure the server does not answer is PROC_UNAVAIL before the
+#     caller is authorized, so a refused caller is not answered a result
+#     body the procedure does not have.
 #   * READ sizes the reply from the file's attributes: a READ at or past the
 #     end answers no bytes and `eof`; one that runs past it answers the bytes
 #     to the end and `eof`; at most `rtmax` bytes are answered. A READ of a
@@ -21,8 +26,9 @@
 #   * READDIR resumes after its cookie, as READDIRPLUS does (readdir.mojo).
 #
 # Before any procedure but NULL the file system's `authorize` is asked; a
-# refusal answers the status and the procedure's failure body as zeros (one
-# word of `post_op_attr`, two of `wcc_data`, as `nfsserve` writes them).
+# refusal answers the status and the procedure's failure body as zeros: none
+# for GETATTR, one word of `post_op_attr`, two of `wcc_data` for a change,
+# four for RENAME.
 #
 # A handle longer than 64 bytes, a name longer than the call, or an argument
 # cut short is GARBAGE_ARGS (the server, server.mojo).
@@ -82,19 +88,27 @@ comptime NFSPROC3_COMMIT: UInt32 = 21
 
 
 def _failure_words(proc: UInt32) -> Int:
-    """The zero words of a procedure's failure body after its status, as a
-    refused authorization writes them: none for GETATTR, a `wcc_data` (two)
-    for the procedures that change a file and for MKNOD and COMMIT, three
-    for LINK, four for RENAME, and a `post_op_attr` (one) otherwise."""
+    """The zero words of a served procedure's failure body after its status:
+    none for GETATTR, two `wcc_data` (four) for RENAME, one (two) for the
+    other procedures that change a file, and a `post_op_attr` (one)
+    otherwise."""
     if proc == NFSPROC3_GETATTR:
         return 0
-    if proc == NFSPROC3_LINK:
-        return 3
     if proc == NFSPROC3_RENAME:
         return 4
-    if _changes_a_file(proc) or proc == NFSPROC3_MKNOD or proc == NFSPROC3_COMMIT:
+    if _changes_a_file(proc):
         return 2
     return 1
+
+
+def _answered(proc: UInt32) -> Bool:
+    """The procedures the server answers: every one up to PATHCONF but MKNOD
+    and LINK."""
+    if proc > NFSPROC3_PATHCONF:
+        return False
+    if proc == NFSPROC3_MKNOD or proc == NFSPROC3_LINK:
+        return False
+    return True
 
 
 def _changes_a_file(proc: UInt32) -> Bool:
@@ -128,6 +142,9 @@ def _nfs3[
     if proc == NFSPROC3_NULL:
         _put_success(out, call.xid)
         return
+    if not _answered(proc):
+        _put_proc_unavail(out, call.xid)
+        return
     try:
         fs.authorize(call.auth)
     except e:
@@ -139,8 +156,8 @@ def _nfs3[
     if _changes_a_file(proc):
         _put_success(out, call.xid)
         _put_u32(out, NfsStatus.ROFS.value)
-        _put_u32(out, 0)  # wcc_data: no attributes before,
-        _put_u32(out, 0)  # and none after
+        for _ in range(_failure_words(proc)):
+            _put_u32(out, 0)  # wcc_data: no attributes before, none after
         return
     if proc == NFSPROC3_GETATTR:
         _getattr(fs, call.xid, record, at, out)
@@ -160,10 +177,8 @@ def _nfs3[
         _fsstat(fs, call.xid, record, at, out)
     elif proc == NFSPROC3_FSINFO:
         _fsinfo(fs, config, call.xid, record, at, out)
-    elif proc == NFSPROC3_PATHCONF:
-        _pathconf(fs, call.xid, record, at, out)
     else:
-        _put_proc_unavail(out, call.xid)
+        _pathconf(fs, call.xid, record, at, out)
 
 
 def _getattr[

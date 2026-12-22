@@ -129,12 +129,12 @@ def _nfs(proc: UInt32, args: List[UInt8], user: Bool = True) -> List[UInt8]:
 
 
 def _to_hex(bytes: Span[UInt8, _]) -> String:
-    comptime digits = "0123456789abcdef"
-    var out = String()
+    var digits = "0123456789abcdef".as_bytes()
+    var out = List[UInt8](capacity=2 * len(bytes))
     for i in range(len(bytes)):
-        out += digits[Int(bytes[i] >> 4)]
-        out += digits[Int(bytes[i] & 0x0F)]
-    return out^
+        out.append(digits[Int(bytes[i] >> 4)])
+        out.append(digits[Int(bytes[i] & 0x0F)])
+    return String(unsafe_from_utf8=Span(out))
 
 
 struct _Dec(Movable):
@@ -403,6 +403,8 @@ def test_mnt_outside_the_export_or_of_a_missing_file_is_noent() raises:
     assert_equal(_mounted(server, "/export/trees/t1"), 3)
     _refused(server, "/other")
     _refused(server, "/exportx")
+    _refused(server, "/exporu")
+    _refused(server, "/other/export")
     _refused(server, "/exp")
     _refused(server, "")
     _refused(server, "/export/nope")
@@ -410,6 +412,8 @@ def test_mnt_outside_the_export_or_of_a_missing_file_is_noent() raises:
     var root = _server()
     _refused(root, "")
     _refused(root, "/trees/t2")
+    _refused(root, "/\x01trees/t1")  # control bytes that are not white space
+    _refused(root, "/\x0etrees/t1")
 
 
 def test_an_export_with_slashes_at_either_end_is_the_same_export() raises:

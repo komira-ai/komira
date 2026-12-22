@@ -30,7 +30,7 @@
 #     cookie without repeating or skipping an entry, each reply within
 #     maxcount;
 #   * every procedure that would change the tree is NFS3ERR_ROFS with an
-#     empty wcc_data, and LINK is PROC_UNAVAIL;
+#     empty wcc_data (RENAME two), and LINK is PROC_UNAVAIL;
 #   * a call that names no user is NFS3ERR_ACCES with GETATTR's empty body;
 #   * six replies are the bytes RFC 5531 and RFC 1813 give, word for word.
 # =============================================================================
@@ -243,12 +243,12 @@ def _hex(text: String) -> List[UInt8]:
 
 
 def _to_hex(bytes: List[UInt8]) -> String:
-    comptime digits = "0123456789abcdef"
-    var out = String()
+    var digits = "0123456789abcdef".as_bytes()
+    var out = List[UInt8](capacity=2 * len(bytes))
     for i in range(len(bytes)):
-        out += digits[Int(bytes[i] >> 4)]
-        out += digits[Int(bytes[i] & 0x0F)]
-    return out^
+        out.append(digits[Int(bytes[i] >> 4)])
+        out.append(digits[Int(bytes[i] & 0x0F)])
+    return String(unsafe_from_utf8=Span(out))
 
 
 def _be32(mut out: List[UInt8], value: UInt32):
@@ -272,6 +272,13 @@ def _opaque(mut out: List[UInt8], bytes: Span[UInt8, _]):
 def _handle(id: UInt64) -> List[UInt8]:
     var out = List[UInt8]()
     _be64(out, id)
+    return out^
+
+
+def _fh(id: UInt64) -> List[UInt8]:
+    """The handle of `id` as a call's argument (`nfs_fh3`)."""
+    var out = List[UInt8]()
+    _opaque(out, Span(_handle(id)))
     return out^
 
 
@@ -546,36 +553,36 @@ def test_the_client_port_writes_the_fixture_frames() raises:
     var mount_path = List[UInt8]()
     _opaque(mount_path, "/".as_bytes())
     frames.append(c.frame(_MOUNT, 1, True, 0, 0, mount_path))
-    frames.append(c.me(1, _handle(1)))
+    frames.append(c.me(1, _fh(1)))
     frames.append(c.me(3, _dirop(1, "trees")))
     frames.append(c.me(3, _dirop(2, _DIGEST)))
     frames.append(c.me(3, _dirop(3, "bin")))
     frames.append(c.me(3, _dirop(5, "tool")))
     frames.append(c.me(3, _dirop(3, "nope")))
-    var read_tool = _handle(10)
+    var read_tool = _fh(10)
     _be64(read_tool, 0)
     _be32(read_tool, 100)
     frames.append(c.me(6, read_tool))
-    var read_big = _handle(4)
+    var read_big = _fh(4)
     _be64(read_big, 100_000)
     _be32(read_big, 4096)
     frames.append(c.me(6, read_big))
-    var past = _handle(10)
+    var past = _fh(10)
     _be64(past, 10)
     _be32(past, 100)
     frames.append(c.me(6, past))
-    frames.append(c.me(5, _handle(8)))
-    var access = _handle(5)
+    frames.append(c.me(5, _fh(8)))
+    var access = _fh(5)
     _be32(access, 0x3F)
     frames.append(c.me(4, access))
-    frames.append(c.me(19, _handle(1)))
+    frames.append(c.me(19, _fh(1)))
     frames.append(c.me(17, _plus_args(0, 8192, 65_536)))
-    var setattr = _handle(4)
+    var setattr = _fh(4)
     for b in _void_sattr():
         setattr.append(b)
     _be32(setattr, 0)
     frames.append(c.me(2, setattr))
-    var write = _handle(4)
+    var write = _fh(4)
     _be64(write, 0)
     _be32(write, 1)
     _be32(write, 0)
@@ -601,11 +608,11 @@ def test_the_client_port_writes_the_fixture_frames() raises:
         symlink.append(b)
     _opaque(symlink, "t".as_bytes())
     frames.append(c.me(10, symlink))
-    var link = _handle(4)
+    var link = _fh(4)
     for b in _dirop(3, "h"):
         link.append(b)
     frames.append(c.me(15, link))
-    frames.append(c.frame(_NFS, 1, False, 0, 0, _handle(1)))
+    frames.append(c.frame(_NFS, 1, False, 0, 0, _fh(1)))
     var fixtures = _fixtures()
     assert_equal(len(frames), len(fixtures))
     for i in range(len(fixtures)):
@@ -613,7 +620,7 @@ def test_the_client_port_writes_the_fixture_frames() raises:
 
 
 def _plus_args(cookie: UInt64, dircount: UInt32, maxcount: UInt32) -> List[UInt8]:
-    var out = _handle(3)
+    var out = _fh(3)
     _be64(out, cookie)
     _be64(out, 0)
     _be32(out, dircount)
@@ -696,7 +703,7 @@ def test_a_read_past_the_end_answers_no_bytes_and_eof() raises:
     var server = _server()
     var c = _Client()
     c.xid = 109
-    var past = _handle(10)
+    var past = _fh(10)
     _be64(past, 10)
     _be32(past, 100)
     var frame = c.me(6, past)
@@ -776,11 +783,15 @@ def test_every_change_is_answered_rofs_and_link_is_unavailable() raises:
     var changes: List[String] = [
         _SETATTR_BIG, _WRITE_BIG, _CREATE_N, _MKDIR_N, _REMOVE_BIG, _RMDIR_BIN, _RENAME_LIB, _SYMLINK_L
     ]
-    for frame in changes:
-        var body = _results(server, _hex(frame))
+    for i in range(len(changes)):
+        var body = _results(server, _hex(changes[i]))
         assert_equal(body.u32(), NfsStatus.ROFS.value, "NFS3ERR_ROFS")
-        assert_equal(body.u32(), 0, "no attributes before")
-        assert_equal(body.u32(), 0, "none after")
+        var wcc = 1
+        if i == 6:
+            wcc = 2  # RENAME: the source and the target directory
+        for _ in range(wcc):
+            assert_equal(body.u32(), 0, "no attributes before")
+            assert_equal(body.u32(), 0, "none after")
         assert_true(body.done())
     var link = _results(server, _hex(_LINK_H), accept=3)
     assert_true(link.done(), "PROC_UNAVAIL has no results")

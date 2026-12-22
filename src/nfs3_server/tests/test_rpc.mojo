@@ -123,12 +123,12 @@ def _nfs(proc: UInt32, args: List[UInt8], user: Bool = True) -> List[UInt8]:
 
 
 def _to_hex(bytes: Span[UInt8, _]) -> String:
-    comptime digits = "0123456789abcdef"
-    var out = String()
+    var digits = "0123456789abcdef".as_bytes()
+    var out = List[UInt8](capacity=2 * len(bytes))
     for i in range(len(bytes)):
-        out += digits[Int(bytes[i] >> 4)]
-        out += digits[Int(bytes[i] & 0x0F)]
-    return out^
+        out.append(digits[Int(bytes[i] >> 4)])
+        out.append(digits[Int(bytes[i] & 0x0F)])
+    return String(unsafe_from_utf8=Span(out))
 
 
 struct _Dec(Movable):

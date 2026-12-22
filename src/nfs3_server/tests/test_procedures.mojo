@@ -16,7 +16,8 @@
 #     a link; FSSTAT, FSINFO and PATHCONF their fixed answers, FSINFO those
 #     of the config;
 #   * a refused authorization answers its status and the empty failure body
-#     of the procedure asked, for every procedure;
+#     of the procedure asked, for every procedure served (RENAME's is two
+#     wcc_data); a procedure not served is PROC_UNAVAIL to every caller;
 #   * every procedure that would change the tree is ROFS with an empty
 #     wcc_data before its arguments are read; MKNOD, LINK, COMMIT and a
 #     procedure past COMMIT are PROC_UNAVAIL;
@@ -132,12 +133,12 @@ def _nfs(proc: UInt32, args: List[UInt8], user: Bool = True) -> List[UInt8]:
 
 
 def _to_hex(bytes: Span[UInt8, _]) -> String:
-    comptime digits = "0123456789abcdef"
-    var out = String()
+    var digits = "0123456789abcdef".as_bytes()
+    var out = List[UInt8](capacity=2 * len(bytes))
     for i in range(len(bytes)):
-        out += digits[Int(bytes[i] >> 4)]
-        out += digits[Int(bytes[i] & 0x0F)]
-    return out^
+        out.append(digits[Int(bytes[i] >> 4)])
+        out.append(digits[Int(bytes[i] & 0x0F)])
+    return String(unsafe_from_utf8=Span(out))
 
 
 struct _Dec(Movable):
@@ -528,17 +529,20 @@ def test_pathconf_answers_its_fixed_limits() raises:
 def test_a_refused_authorization_answers_each_procedures_empty_failure_body() raises:
     var server = _server()
     server.fs.refuse = NfsStatus.PERM
-    # The words after the status, for procedures 1 to 21.
-    var words: List[Int] = [0, 2, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 4, 3, 1, 1, 1, 1, 1, 2]
-    for i in range(len(words)):
-        var proc = UInt32(i + 1)
-        var body = _failed(server, _nfs(proc, List[UInt8](), user=False), NfsStatus.PERM)
-        for _ in range(words[i]):
-            assert_equal(body.u32(), 0, String(proc))
-        assert_true(body.done(), String(proc))
-    var past = _failed(server, _nfs(22, List[UInt8]()), NfsStatus.PERM)
-    assert_equal(past.u32(), 0, "a procedure past COMMIT has a post_op_attr")
-    assert_true(past.done())
+    # Each served procedure and the zero words after its status.
+    var words: List[Tuple[UInt32, Int]] = [
+        (1, 0), (2, 2), (3, 1), (4, 1), (5, 1), (6, 1), (7, 2), (8, 2), (9, 2), (10, 2),
+        (12, 2), (13, 2), (14, 4), (16, 1), (17, 1), (18, 1), (19, 1), (20, 1),
+    ]
+    for case in words:
+        var body = _failed(server, _nfs(case[0], List[UInt8](), user=False), NfsStatus.PERM)
+        for _ in range(case[1]):
+            assert_equal(body.u32(), 0, String(case[0]))
+        assert_true(body.done(), String(case[0]))
+    # A procedure the server does not answer is unavailable to every caller.
+    var unavailable: List[UInt32] = [11, 15, 21, 22]
+    for proc in unavailable:
+        assert_true(_reply(server, _nfs(proc, List[UInt8](), user=False), accept=3).done(), String(proc))
 
 
 def test_changes_are_rofs_before_their_arguments_are_read_and_the_rest_unavailable() raises:
@@ -546,8 +550,12 @@ def test_changes_are_rofs_before_their_arguments_are_read_and_the_rest_unavailab
     var changes: List[UInt32] = [2, 7, 8, 9, 10, 12, 13, 14]
     for proc in changes:
         var body = _failed(server, _nfs(proc, List[UInt8]()), NfsStatus.ROFS)
-        assert_equal(body.u32(), 0, "no attributes before")
-        assert_equal(body.u32(), 0, "none after")
+        var wcc = 1
+        if proc == 14:
+            wcc = 2  # RENAME: the source and the target directory
+        for _ in range(wcc):
+            assert_equal(body.u32(), 0, "no attributes before")
+            assert_equal(body.u32(), 0, "none after")
         assert_true(body.done(), String(proc))
     var unavailable: List[UInt32] = [11, 15, 21, 22, 1000]
     for proc in unavailable:
