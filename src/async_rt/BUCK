@@ -171,6 +171,7 @@ mojo_library(
         "tests/test_tcp_connect_dial_deadline.mojo",
         "tests/test_tcp_stream_long_lived.mojo",
         "tests/test_tcp_stream_smoke.mojo",
+        "tests/test_tcp_stream_v6.mojo",
         "tests/test_timer_advance.mojo",
         "tests/test_timer_cancel.mojo",
         "tests/test_timer_entry_and_math.mojo",
