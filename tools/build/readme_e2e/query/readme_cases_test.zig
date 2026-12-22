@@ -189,3 +189,17 @@ test "an allocation that fails at any point ends the answer with OutOfMemory, ne
     };
     for (cases) |c| try t.checkAllAllocationFailures(t.allocator, answerUnderFailures, .{ c[0], c[1] });
 }
+
+fn reprUnderFailures(failing: std.mem.Allocator) !void {
+    var owning = Owning.init(failing);
+    defer owning.deinit();
+    const a = owning.allocator();
+    try t.expectEqualStrings("\"a\\\"b\\x01\"", try rc.repr(a, "a\"b\x01"));
+    try t.expectEqualStrings("[\"p\", \"q\"]", try rc.reprList(a, &.{ "p", "q" }));
+    const found = try rc.findings(a, "x", "y", &.{"p"});
+    try t.expectEqual(@as(usize, 3), found.len);
+}
+
+test "an allocation that fails at any point of a repr, a list's repr or the findings ends with OutOfMemory" {
+    try t.checkAllAllocationFailures(t.allocator, reprUnderFailures, .{});
+}

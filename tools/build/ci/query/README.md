@@ -41,6 +41,9 @@ say it:
   is a root only because the one dependent on it sits in a branch of a
   `select` for another platform is a root of the script and none of the twin;
   the side-by-side check lists these.
+  The twin reads the attribute as data and declares no limit of its own, so
+  its sources and fixtures that spell it are left out of `//:limits` (the
+  repository's BUCK).
 - Dependencies are the `buck.deps` of the target, every branch of a `select`
   included, where the script reads the configured dependencies.
 - That a test kind provides `ExternalRunnerTestInfo`. The twin takes the

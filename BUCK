@@ -630,13 +630,22 @@ _WINDOW_FROM = 2025
 # the build says it builds for one platform only carries a `komira-limit:<id>`
 # marker naming a row of tools/build/platforms/limits.tsv, every row has a
 # marker, and the rows are well formed, over every file of the repository but
-# Markdown and the check's own directory (its sources and fixtures spell
-# both). Whether a row's retiring PR has merged is the platform table's
-# check, which reads git (tests//functional/platform_table).
+# Markdown, the check's own directory (its sources and fixtures spell
+# both) and the files of targets.bxl's twin and its fixtures, which read the
+# attribute as data of a buildrules query and declare no limit
+# (tools/build/ci/query/README.md).
+# Whether a row's retiring PR has merged is the platform table's check, which
+# reads git (tests//functional/platform_table).
 limits(
     name = "limits",
     cells = {"tools/build/tests": "tests//:doc_tree"},
-    exclude = ["tools/build/platforms/limits/"],
+    exclude = [
+        "tools/build/ci/query/cases_test.zig",
+        "tools/build/ci/query/roots.zig",
+        "tools/build/ci/query/roots_test.zig",
+        "tools/build/ci/query/testdata/",
+        "tools/build/platforms/limits/",
+    ],
     limits = "tools/build/platforms/limits.tsv",
     srcs = [".buckconfig", ".buckconfig.local.example", ".gitignore"] + glob([".github/**"]),
     tree = ":doc_tree",

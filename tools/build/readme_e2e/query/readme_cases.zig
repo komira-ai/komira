@@ -25,31 +25,48 @@ fn queries(_: *twinkit.Ctx) twinkit.Error![]const twinkit.Query {
 /// Starlark's repr of a string, or `None` when there is none.
 pub fn repr(a: Allocator, s: ?[]const u8) Allocator.Error![]const u8 {
     const text = s orelse return "None";
-    var out: std.ArrayList(u8) = .empty;
-    try out.append(a, '"');
-    for (text) |ch| switch (ch) {
-        '"' => try out.appendSlice(a, "\\\""),
-        '\\' => try out.appendSlice(a, "\\\\"),
-        '\n' => try out.appendSlice(a, "\\n"),
-        '\r' => try out.appendSlice(a, "\\r"),
-        '\t' => try out.appendSlice(a, "\\t"),
-        0...8, 11, 12, 14...31, 127 => try out.appendSlice(a, try std.fmt.allocPrint(a, "\\x{x:0>2}", .{ch})),
-        else => try out.append(a, ch),
+    var len: usize = 2;
+    for (text) |ch| len += escape(ch).len;
+    const out = try a.alloc(u8, len);
+    out[0] = '"';
+    var at: usize = 1;
+    for (text) |ch| {
+        const e = escape(ch);
+        @memcpy(out[at .. at + e.len], e.slice());
+        at += e.len;
+    }
+    out[at] = '"';
+    return out;
+}
+
+/// The bytes Starlark's repr writes for `ch` inside a string's quotes.
+const Escape = struct {
+    bytes: [4]u8,
+    len: usize,
+
+    fn slice(e: *const Escape) []const u8 {
+        return e.bytes[0..e.len];
+    }
+};
+
+fn escape(ch: u8) Escape {
+    const hex = "0123456789abcdef";
+    return switch (ch) {
+        '"' => .{ .bytes = .{ '\\', '"', 0, 0 }, .len = 2 },
+        '\\' => .{ .bytes = .{ '\\', '\\', 0, 0 }, .len = 2 },
+        '\n' => .{ .bytes = .{ '\\', 'n', 0, 0 }, .len = 2 },
+        '\r' => .{ .bytes = .{ '\\', 'r', 0, 0 }, .len = 2 },
+        '\t' => .{ .bytes = .{ '\\', 't', 0, 0 }, .len = 2 },
+        0...8, 11, 12, 14...31, 127 => .{ .bytes = .{ '\\', 'x', hex[ch >> 4], hex[ch & 15] }, .len = 4 },
+        else => .{ .bytes = .{ ch, 0, 0, 0 }, .len = 1 },
     };
-    try out.append(a, '"');
-    return out.items;
 }
 
 /// Starlark's repr of a list of strings.
 pub fn reprList(a: Allocator, items: []const []const u8) Allocator.Error![]const u8 {
-    var out: std.ArrayList(u8) = .empty;
-    try out.append(a, '[');
-    for (items, 0..) |s, i| {
-        if (i > 0) try out.appendSlice(a, ", ");
-        try out.appendSlice(a, try repr(a, s));
-    }
-    try out.append(a, ']');
-    return out.items;
+    const parts = try a.alloc([]const u8, items.len);
+    for (items, parts) |s, *p| p.* = try repr(a, s);
+    return std.fmt.allocPrint(a, "[{s}]", .{try std.mem.join(a, ", ", parts)});
 }
 
 /// The value STAGED gives `key`: null when the data has no row for it.
@@ -72,11 +89,21 @@ fn contains(items: []const []const u8, want: []const u8) bool {
 
 /// The findings of `_staged_findings` that the graph decides, in its order.
 pub fn findings(a: Allocator, stage: ?[]const u8, assembled: ?[]const u8, deps: []const []const u8) Allocator.Error![]const []const u8 {
-    var out: std.ArrayList([]const u8) = .empty;
-    if (isNot(stage, STAGE)) try out.append(a, try std.fmt.allocPrint(a, "`stage` names {s}, not " ++ STAGE ++ ": each e2e target would upload the files mopm stage wrote itself", .{try repr(a, stage)}));
-    if (isNot(assembled, ASSEMBLED)) try out.append(a, try std.fmt.allocPrint(a, "`assembled` names {s}, not " ++ ASSEMBLED, .{try repr(a, assembled)}));
-    if (!contains(deps, SET)) try out.append(a, try std.fmt.allocPrint(a, TAKEN ++ " does not take " ++ SET ++ " (its direct deps: {s})", .{try reprList(a, deps)}));
-    return out.items;
+    var out: [3][]const u8 = undefined;
+    var n: usize = 0;
+    if (isNot(stage, STAGE)) {
+        out[n] = try std.fmt.allocPrint(a, "`stage` names {s}, not " ++ STAGE ++ ": each e2e target would upload the files mopm stage wrote itself", .{try repr(a, stage)});
+        n += 1;
+    }
+    if (isNot(assembled, ASSEMBLED)) {
+        out[n] = try std.fmt.allocPrint(a, "`assembled` names {s}, not " ++ ASSEMBLED, .{try repr(a, assembled)});
+        n += 1;
+    }
+    if (!contains(deps, SET)) {
+        out[n] = try std.fmt.allocPrint(a, TAKEN ++ " does not take " ++ SET ++ " (its direct deps: {s})", .{try reprList(a, deps)});
+        n += 1;
+    }
+    return a.dupe([]const u8, out[0..n]);
 }
 
 fn answer(c: *twinkit.Ctx) twinkit.Error!twinkit.Verdict {
@@ -86,11 +113,5 @@ fn answer(c: *twinkit.Ctx) twinkit.Error!twinkit.Verdict {
     const deps = (try c.strings(t, "buck.deps")) orelse return c.bad("the query taken gives " ++ TAKEN ++ " no buck.deps", .{});
     const found = try findings(c.a, stage, assembled, deps);
     if (found.len == 0) return .{ .accepted = PASSED };
-    var out: std.ArrayList(u8) = .empty;
-    try out.appendSlice(c.a, try std.fmt.allocPrint(c.a, "{d} case(s) failed:\n  ", .{found.len}));
-    for (found, 0..) |f, i| {
-        if (i > 0) try out.appendSlice(c.a, "\n  ");
-        try out.appendSlice(c.a, f);
-    }
-    return .{ .refused = out.items };
+    return .{ .refused = try std.fmt.allocPrint(c.a, "{d} case(s) failed:\n  {s}", .{ found.len, try std.mem.join(c.a, "\n  ", found) }) };
 }
