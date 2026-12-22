@@ -203,6 +203,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/toml:toml": "its tests' branches all classify",
     "komira//src/trace:trace": "its eight tests' branches all classify (102 arms of 2 files)",
     "komira//src/tstr_codec:tstr_codec": "its tests' branches all classify",
+    "komira//src/tstree_codec:tstree_codec": "its tests' branches all classify",
     "komira//src/udf:udf": "its four tests' branches all classify (36 arms of 1 file)",
     "komira//src/unicode_norm:unicode_norm": "its tests' branches all classify",
     "komira//src/uuid:uuid": "its test's branches all classify (84 arms of 2 files)",
