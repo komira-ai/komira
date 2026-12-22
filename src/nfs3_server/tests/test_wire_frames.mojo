@@ -637,7 +637,8 @@ def test_mount_then_lookup_then_read_a_file_as_a_mount_and_a_build_do() raises:
     assert_equal(mnt.u32(), 1, "AUTH_SYS")
     assert_true(mnt.done())
 
-    var root = _ok(server, _hex(_GETATTR_ROOT)).attr()
+    var root_reply = _ok(server, _hex(_GETATTR_ROOT))
+    var root = root_reply.attr()
     assert_equal(root.kind, FileType.DIR)
     assert_equal(root.mode, 0o711)
     assert_equal(root.uid, 1234)
@@ -756,16 +757,17 @@ def test_readdirplus_pages_resume_at_the_last_cookie_without_repeating_or_skippi
     for i in range(len(expect)):
         assert_equal(whole[0][i], expect[i])
     assert_true(whole[2], "the whole directory is the end")
-    var limits: List[Tuple[UInt32, UInt32]] = [(8192, 512), (40, 65_536)]
-    for limit in limits:
+    var dircounts: List[UInt32] = [8192, 40]
+    var maxcounts: List[UInt32] = [512, 65_536]
+    for k in range(len(dircounts)):
         var seen = List[String]()
         var cookie = UInt64(0)
         var pages = 0
         while True:
-            var page = _page(server, c, cookie, limit[0], limit[1])
+            var page = _page(server, c, cookie, dircounts[k], maxcounts[k])
             assert_true(len(page[0]) >= 1, "a page holds an entry")
             assert_true(len(page[0]) <= 2, "and at most two")
-            assert_true(page[3] + 24 <= Int(limit[1]), "within maxcount")
+            assert_true(page[3] + 24 <= Int(maxcounts[k]), "within maxcount")
             cookie = page[1][len(page[1]) - 1]
             for name in page[0]:
                 seen.append(name)
@@ -814,16 +816,17 @@ def test_a_call_that_names_no_user_is_refused_with_its_empty_body() raises:
 
 def test_replies_are_the_rfc_bytes_word_for_word() raises:
     var server = _server()
-    var golden: List[Tuple[String, String]] = [
-        (_MNT_ROOT, _GOLD_MNT_ROOT),
-        (_GETATTR_ROOT, _GOLD_GETATTR_ROOT),
-        (_LOOKUP_NOPE, _GOLD_LOOKUP_NOPE),
-        (_READ_PAST_END, _GOLD_READ_PAST_END),
-        (_SETATTR_BIG, _GOLD_SETATTR_BIG),
-        (_LINK_H, _GOLD_LINK_H),
+    var calls: List[String] = [_MNT_ROOT, _GETATTR_ROOT, _LOOKUP_NOPE, _READ_PAST_END, _SETATTR_BIG, _LINK_H]
+    var replies: List[String] = [
+        _GOLD_MNT_ROOT,
+        _GOLD_GETATTR_ROOT,
+        _GOLD_LOOKUP_NOPE,
+        _GOLD_READ_PAST_END,
+        _GOLD_SETATTR_BIG,
+        _GOLD_LINK_H,
     ]
-    for pair in golden:
-        assert_equal(_to_hex(_answer(server, _hex(pair[0]))), pair[1])
+    for i in range(len(calls)):
+        assert_equal(_to_hex(_answer(server, _hex(calls[i]))), replies[i])
 
 
 def main() raises:

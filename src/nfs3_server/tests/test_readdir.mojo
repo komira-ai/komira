@@ -418,8 +418,8 @@ def _list(
     return _Listing(out^, plus)
 
 
-def _reply_header_status(out: List[UInt8]) raises -> UInt32:
-    var head = _Dec(out.copy())
+def _reply_header_status(reply: List[UInt8]) raises -> UInt32:
+    var head = _Dec(reply.copy())
     assert_equal(head.u32(), _XID)
     _ = head.u32()
     _ = head.u32()
@@ -512,11 +512,12 @@ def test_the_file_system_is_asked_for_count_over_16_entries_bounded() raises:
     _ = _list(server, _D, 0, False, 0, 65_536)  # 4096 asked, held to 4
     _ = _list(server, _D, 0, True, 80, 65_536)  # READDIRPLUS by dircount: 5, held to 4
     _ = _list(server, _D, 4, True, 0, 65_536)  # no dircount still asks for one
-    var expect: List[Tuple[UInt64, Int]] = [(0, 2), (0, 1), (0, 4), (0, 4), (4, 1)]
-    assert_equal(len(server.fs.pages), len(expect))
-    for i in range(len(expect)):
-        assert_equal(server.fs.pages[i][0], expect[i][0], String(i))
-        assert_equal(server.fs.pages[i][1], expect[i][1], String(i))
+    var afters: List[UInt64] = [0, 0, 0, 0, 4]
+    var asked: List[Int] = [2, 1, 4, 4, 1]
+    assert_equal(len(server.fs.pages), len(afters))
+    for i in range(len(afters)):
+        assert_equal(server.fs.pages[i][0], afters[i], String(i))
+        assert_equal(server.fs.pages[i][1], asked[i], String(i))
 
 
 def test_a_page_the_file_system_ends_early_is_not_the_end() raises:
@@ -541,9 +542,11 @@ def test_a_page_cut_by_a_size_is_not_the_end_though_the_file_system_says_so() ra
 
 def test_a_size_too_small_for_one_entry_is_toosmall_and_an_empty_directory_is_the_end() raises:
     var server = _server()
-    var cases: List[Tuple[Bool, UInt32, UInt32]] = [(False, 0, 200), (True, 65_536, 300), (True, 16, 65_536)]
-    for case in cases:
-        var page = _list(server, _D, 0, case[0], case[1], case[2])
+    var plus: List[Bool] = [False, True, True]
+    var dircounts: List[UInt32] = [0, 65_536, 16]
+    var maxcounts: List[UInt32] = [200, 300, 65_536]
+    for i in range(len(plus)):
+        var page = _list(server, _D, 0, plus[i], dircounts[i], maxcounts[i])
         assert_equal(page.status, NfsStatus.TOOSMALL.value)
         assert_equal(page.dir_attr.value().fileid, FileId(_D), "with the directory's attributes")
     var empty = _list(server, _EMPTY_DIR, 0, True, 16, 65_536)

@@ -40,8 +40,8 @@ are the caller's.
 
 A tree in memory, a GETATTR of its root as a client writes it, and the reply:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from nfs3_server import (
     NFS_PROGRAM,
     NFS_VERSION,
@@ -93,8 +93,8 @@ def main() raises:
 A file system of one's own: one file, `hello`, in the root, served only to a
 caller who names a user:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from nfs3_server import (
     ACCESS3_READ,
     AuthSys,
@@ -193,8 +193,8 @@ def main() raises:
 Serving connections: each accepted `TcpStream` answered until it ends. The
 function is compiled here, not run, since it waits for clients:
 
-<!-- mojo-hidden from std.testing import assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL, Reactor
 from async_rt.runtime.tcp_stream import TcpListener

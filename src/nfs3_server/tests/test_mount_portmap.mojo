@@ -451,19 +451,19 @@ def test_umnt_umntall_export_dump_and_versions() raises:
 
 def test_getport_answers_the_port_for_nfs3_and_mount3_over_tcp_only() raises:
     var server = _server(port=20_049)
-    var served: List[Tuple[UInt32, UInt32]] = [(NFS_PROGRAM, NFS_VERSION), (MOUNT_PROGRAM, MOUNT_VERSION)]
-    for mapping in served:
-        var body = _reply(server, _getport(mapping[0], mapping[1], IPPROTO_TCP))
+    var served_progs: List[UInt32] = [NFS_PROGRAM, MOUNT_PROGRAM]
+    var served_vers: List[UInt32] = [NFS_VERSION, MOUNT_VERSION]
+    for i in range(len(served_progs)):
+        var body = _reply(server, _getport(served_progs[i], served_vers[i], IPPROTO_TCP))
         assert_equal(body.u32(), 20_049)
         assert_true(body.done())
-        var udp = _reply(server, _getport(mapping[0], mapping[1], 17))
+        var udp = _reply(server, _getport(served_progs[i], served_vers[i], 17))
         assert_equal(udp.u32(), 0, "UDP is not served")
-    var others: List[Tuple[UInt32, UInt32]] = [
-        (NFS_PROGRAM, 2), (NFS_PROGRAM, 4), (MOUNT_PROGRAM, 1), (100227, 3), (PORTMAP_PROGRAM, 2)
-    ]
-    for mapping in others:
-        var body = _reply(server, _getport(mapping[0], mapping[1], IPPROTO_TCP))
-        assert_equal(body.u32(), 0, String(mapping[0]) + " " + String(mapping[1]))
+    var progs: List[UInt32] = [NFS_PROGRAM, NFS_PROGRAM, MOUNT_PROGRAM, 100227, PORTMAP_PROGRAM]
+    var vers: List[UInt32] = [2, 4, 1, 3, 2]
+    for i in range(len(progs)):
+        var body = _reply(server, _getport(progs[i], vers[i], IPPROTO_TCP))
+        assert_equal(body.u32(), 0, String(progs[i]) + " " + String(vers[i]))
         assert_true(body.done())
 
 
@@ -501,7 +501,8 @@ def test_a_long_mount_path_and_arguments_cut_short_are_garbage_args() raises:
         _be32(args, IPPROTO_TCP)
         args.resize(words * 4, 0)
         assert_true(_reply(server, _call(PORTMAP_PROGRAM, 2, 3, args, user=False), accept=4).done(), String(words))
-    assert_equal(_reply(server, full).u32(), 20_049)
+    var port = _reply(server, full)
+    assert_equal(port.u32(), 20_049)
 
 
 def main() raises:

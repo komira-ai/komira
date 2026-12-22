@@ -399,12 +399,14 @@ def test_getattr_answers_the_attributes_or_only_the_status() raises:
 
 def test_lookup_answers_the_handle_and_both_attributes() raises:
     var server = _server()
-    var names: List[Tuple[UInt64, String, UInt64]] = [(_ROOT, "d", _D), (_D, "f", _F), (_D, ".", _D), (_D, "..", _ROOT)]
-    for case in names:
-        var body = _ok(server, _lookup(case[0], case[1]))
-        assert_equal(_to_hex(Span(body.opaque())), _to_hex(Span(_handle(case[2]))), case[1])
-        assert_equal(body.post_op_attr().value().fileid, FileId(case[2]))
-        assert_equal(body.post_op_attr().value().fileid, FileId(case[0]))
+    var dirs: List[UInt64] = [_ROOT, _D, _D, _D]
+    var names: List[String] = ["d", "f", ".", ".."]
+    var found: List[UInt64] = [_D, _F, _D, _ROOT]
+    for i in range(len(names)):
+        var body = _ok(server, _lookup(dirs[i], names[i]))
+        assert_equal(_to_hex(Span(body.opaque())), _to_hex(Span(_handle(found[i]))), names[i])
+        assert_equal(body.post_op_attr().value().fileid, FileId(found[i]))
+        assert_equal(body.post_op_attr().value().fileid, FileId(dirs[i]))
         assert_true(body.done())
 
 
@@ -530,15 +532,13 @@ def test_a_refused_authorization_answers_each_procedures_empty_failure_body() ra
     var server = _server()
     server.fs.refuse = NfsStatus.PERM
     # Each served procedure and the zero words after its status.
-    var words: List[Tuple[UInt32, Int]] = [
-        (1, 0), (2, 2), (3, 1), (4, 1), (5, 1), (6, 1), (7, 2), (8, 2), (9, 2), (10, 2),
-        (12, 2), (13, 2), (14, 4), (16, 1), (17, 1), (18, 1), (19, 1), (20, 1),
-    ]
-    for case in words:
-        var body = _failed(server, _nfs(case[0], List[UInt8](), user=False), NfsStatus.PERM)
-        for _ in range(case[1]):
-            assert_equal(body.u32(), 0, String(case[0]))
-        assert_true(body.done(), String(case[0]))
+    var procs: List[UInt32] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 16, 17, 18, 19, 20]
+    var words: List[Int] = [0, 2, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 4, 1, 1, 1, 1, 1]
+    for i in range(len(procs)):
+        var body = _failed(server, _nfs(procs[i], List[UInt8](), user=False), NfsStatus.PERM)
+        for _ in range(words[i]):
+            assert_equal(body.u32(), 0, String(procs[i]))
+        assert_true(body.done(), String(procs[i]))
     # A procedure the server does not answer is unavailable to every caller.
     var unavailable: List[UInt32] = [11, 15, 21, 22]
     for proc in unavailable:
@@ -575,17 +575,18 @@ def test_arguments_cut_short_are_garbage_args_and_a_refused_handle_its_status() 
     assert_true(_reply(server, _nfs(3, long_name), accept=4).done(), "a name past the call")
     # A refused handle: GETATTR answers the status alone; the others a
     # post_op_attr after it.
-    var empty_body: List[Tuple[UInt32, Int]] = [(1, 0), (3, 1), (4, 1), (5, 1), (18, 1), (19, 1), (20, 1)]
-    for case in empty_body:
+    var refused: List[UInt32] = [1, 3, 4, 5, 18, 19, 20]
+    var empty_words: List[Int] = [0, 1, 1, 1, 1, 1, 1]
+    for i in range(len(refused)):
         var args = _fh(42)
-        if case[0] == 3:
+        if refused[i] == 3:
             _opaque(args, "f".as_bytes())
-        if case[0] == 4:
+        if refused[i] == 4:
             _be32(args, ACCESS3_READ)
-        var body = _failed(server, _nfs(case[0], args), NfsStatus.STALE)
-        for _ in range(case[1]):
+        var body = _failed(server, _nfs(refused[i], args), NfsStatus.STALE)
+        for _ in range(empty_words[i]):
             assert_equal(body.u32(), 0)
-        assert_true(body.done(), String(case[0]))
+        assert_true(body.done(), String(refused[i]))
     server.fs.fail_id = NfsStatus.BADHANDLE
     assert_true(_failed(server, _nfs(1, _fh(_F)), NfsStatus.BADHANDLE).done())
 

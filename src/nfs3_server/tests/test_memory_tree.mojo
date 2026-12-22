@@ -271,66 +271,105 @@ def test_readdir_lists_in_order_after_a_cookie() raises:
 
 
 def test_each_status_writes_its_name() raises:
-    var cases: List[Tuple[NfsStatus, String]] = [
-        (NfsStatus.OK, "NFS3_OK"),
-        (NfsStatus.PERM, "NFS3ERR_PERM"),
-        (NfsStatus.NOENT, "NFS3ERR_NOENT"),
-        (NfsStatus.IO, "NFS3ERR_IO"),
-        (NfsStatus.NXIO, "NFS3ERR_NXIO"),
-        (NfsStatus.ACCES, "NFS3ERR_ACCES"),
-        (NfsStatus.EXIST, "NFS3ERR_EXIST"),
-        (NfsStatus.XDEV, "NFS3ERR_XDEV"),
-        (NfsStatus.NODEV, "NFS3ERR_NODEV"),
-        (NfsStatus.NOTDIR, "NFS3ERR_NOTDIR"),
-        (NfsStatus.ISDIR, "NFS3ERR_ISDIR"),
-        (NfsStatus.INVAL, "NFS3ERR_INVAL"),
-        (NfsStatus.FBIG, "NFS3ERR_FBIG"),
-        (NfsStatus.NOSPC, "NFS3ERR_NOSPC"),
-        (NfsStatus.ROFS, "NFS3ERR_ROFS"),
-        (NfsStatus.MLINK, "NFS3ERR_MLINK"),
-        (NfsStatus.NAMETOOLONG, "NFS3ERR_NAMETOOLONG"),
-        (NfsStatus.NOTEMPTY, "NFS3ERR_NOTEMPTY"),
-        (NfsStatus.DQUOT, "NFS3ERR_DQUOT"),
-        (NfsStatus.STALE, "NFS3ERR_STALE"),
-        (NfsStatus.REMOTE, "NFS3ERR_REMOTE"),
-        (NfsStatus.BADHANDLE, "NFS3ERR_BADHANDLE"),
-        (NfsStatus.NOT_SYNC, "NFS3ERR_NOT_SYNC"),
-        (NfsStatus.BAD_COOKIE, "NFS3ERR_BAD_COOKIE"),
-        (NfsStatus.NOTSUPP, "NFS3ERR_NOTSUPP"),
-        (NfsStatus.TOOSMALL, "NFS3ERR_TOOSMALL"),
-        (NfsStatus.SERVERFAULT, "NFS3ERR_SERVERFAULT"),
-        (NfsStatus.BADTYPE, "NFS3ERR_BADTYPE"),
-        (NfsStatus.JUKEBOX, "NFS3ERR_JUKEBOX"),
-        (NfsStatus(3), "NFS3ERR_UNKNOWN"),
-    ]
-    for case in cases:
-        assert_equal(String(case[0]), case[1])
+    var statuses = List[NfsStatus]()
+    var names = List[String]()
+    statuses.append(NfsStatus.OK)
+    names.append("NFS3_OK")
+    statuses.append(NfsStatus.PERM)
+    names.append("NFS3ERR_PERM")
+    statuses.append(NfsStatus.NOENT)
+    names.append("NFS3ERR_NOENT")
+    statuses.append(NfsStatus.IO)
+    names.append("NFS3ERR_IO")
+    statuses.append(NfsStatus.NXIO)
+    names.append("NFS3ERR_NXIO")
+    statuses.append(NfsStatus.ACCES)
+    names.append("NFS3ERR_ACCES")
+    statuses.append(NfsStatus.EXIST)
+    names.append("NFS3ERR_EXIST")
+    statuses.append(NfsStatus.XDEV)
+    names.append("NFS3ERR_XDEV")
+    statuses.append(NfsStatus.NODEV)
+    names.append("NFS3ERR_NODEV")
+    statuses.append(NfsStatus.NOTDIR)
+    names.append("NFS3ERR_NOTDIR")
+    statuses.append(NfsStatus.ISDIR)
+    names.append("NFS3ERR_ISDIR")
+    statuses.append(NfsStatus.INVAL)
+    names.append("NFS3ERR_INVAL")
+    statuses.append(NfsStatus.FBIG)
+    names.append("NFS3ERR_FBIG")
+    statuses.append(NfsStatus.NOSPC)
+    names.append("NFS3ERR_NOSPC")
+    statuses.append(NfsStatus.ROFS)
+    names.append("NFS3ERR_ROFS")
+    statuses.append(NfsStatus.MLINK)
+    names.append("NFS3ERR_MLINK")
+    statuses.append(NfsStatus.NAMETOOLONG)
+    names.append("NFS3ERR_NAMETOOLONG")
+    statuses.append(NfsStatus.NOTEMPTY)
+    names.append("NFS3ERR_NOTEMPTY")
+    statuses.append(NfsStatus.DQUOT)
+    names.append("NFS3ERR_DQUOT")
+    statuses.append(NfsStatus.STALE)
+    names.append("NFS3ERR_STALE")
+    statuses.append(NfsStatus.REMOTE)
+    names.append("NFS3ERR_REMOTE")
+    statuses.append(NfsStatus.BADHANDLE)
+    names.append("NFS3ERR_BADHANDLE")
+    statuses.append(NfsStatus.NOT_SYNC)
+    names.append("NFS3ERR_NOT_SYNC")
+    statuses.append(NfsStatus.BAD_COOKIE)
+    names.append("NFS3ERR_BAD_COOKIE")
+    statuses.append(NfsStatus.NOTSUPP)
+    names.append("NFS3ERR_NOTSUPP")
+    statuses.append(NfsStatus.TOOSMALL)
+    names.append("NFS3ERR_TOOSMALL")
+    statuses.append(NfsStatus.SERVERFAULT)
+    names.append("NFS3ERR_SERVERFAULT")
+    statuses.append(NfsStatus.BADTYPE)
+    names.append("NFS3ERR_BADTYPE")
+    statuses.append(NfsStatus.JUKEBOX)
+    names.append("NFS3ERR_JUKEBOX")
+    statuses.append(NfsStatus(3))
+    names.append("NFS3ERR_UNKNOWN")
+    for i in range(len(statuses)):
+        assert_equal(String(statuses[i]), names[i])
     var values: List[UInt32] = [0, 1, 2, 5, 6, 13, 17, 18, 19, 20, 21, 22, 27, 28, 30, 31, 63, 66, 69, 70, 71]
     for i in range(len(values)):
-        assert_equal(cases[i][0].value, values[i], "RFC 1813's number")
+        assert_equal(statuses[i].value, values[i], "RFC 1813's number")
     for i in range(8):
-        assert_equal(cases[len(values) + i][0].value, UInt32(10001 + i))
+        assert_equal(statuses[len(values) + i].value, UInt32(10001 + i))
     var error = NfsError(NfsStatus.STALE, "no file 9")
     assert_equal(String(error), "no file 9")
     assert_equal(String(NfsError(NfsStatus.IO)), "")
 
 
 def test_file_types_times_and_ids_write_their_names() raises:
-    var types: List[Tuple[FileType, String]] = [
-        (FileType.REG, "NF3REG"),
-        (FileType.DIR, "NF3DIR"),
-        (FileType.BLK, "NF3BLK"),
-        (FileType.CHR, "NF3CHR"),
-        (FileType.LNK, "NF3LNK"),
-        (FileType.SOCK, "NF3SOCK"),
-        (FileType.FIFO, "NF3FIFO"),
-        (FileType(0), "NF3_UNKNOWN"),
-        (FileType(8), "NF3_UNKNOWN"),
-    ]
+    var types = List[FileType]()
+    var type_names = List[String]()
+    types.append(FileType.REG)
+    type_names.append("NF3REG")
+    types.append(FileType.DIR)
+    type_names.append("NF3DIR")
+    types.append(FileType.BLK)
+    type_names.append("NF3BLK")
+    types.append(FileType.CHR)
+    type_names.append("NF3CHR")
+    types.append(FileType.LNK)
+    type_names.append("NF3LNK")
+    types.append(FileType.SOCK)
+    type_names.append("NF3SOCK")
+    types.append(FileType.FIFO)
+    type_names.append("NF3FIFO")
+    types.append(FileType(0))
+    type_names.append("NF3_UNKNOWN")
+    types.append(FileType(8))
+    type_names.append("NF3_UNKNOWN")
     for i in range(len(types)):
-        assert_equal(String(types[i][0]), types[i][1])
+        assert_equal(String(types[i]), type_names[i])
         if i < 7:
-            assert_equal(types[i][0].value, UInt32(i + 1))
+            assert_equal(types[i].value, UInt32(i + 1))
     assert_equal(String(NfsTime(12, 5)), "12.000000005")
     assert_equal(String(NfsTime(0, 999_999_999)), "0.999999999")
     assert_equal(String(NfsTime(1, 0)), "1.000000000")

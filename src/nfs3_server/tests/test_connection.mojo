@@ -322,7 +322,8 @@ def _getattr(xid: UInt32) -> List[UInt8]:
 
 
 def _xid(reply: List[UInt8]) raises -> UInt32:
-    return _Dec(reply.copy()).u32()
+    var head = _Dec(reply.copy())
+    return head.u32()
 
 
 # -----------------------------------------------------------------------------
