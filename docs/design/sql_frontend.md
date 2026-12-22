@@ -193,12 +193,13 @@ Other SQL-driven suites move with their subject:
 - The end-to-end SQL suite (`src/sql_shell/sql_e2e`) has a runner that calls the SQL library and
   the plan door; the cases the shell does not answer yet are listed in its `shell_gaps.tsv` and also
   run through `so.sql_result`. Its case list and DuckDB answers are unchanged.
-- Benchmarks: the TPC-H and h2o query text (`src/bench_corpus`) stays as data. Today the komira
-  arm of `src/sql_shell/bench_runner` hands the text to `run_sql`, and the Python and TypeScript lanes run
-  komira through `Session.sql`. After the split the komira runner feeds each query to the SQL
-  library at build time and runs the stored plan, so the engine is measured without the parser.
-  The Python and TypeScript lanes use per-query frame programs, as their pandas and polars lanes
-  already do ([decision 8](#4-decisions)).
+- Benchmarks: the TPC-H and h2o query text (`src/bench_corpus`) stays as data. `bench_plans`
+  feeds each query to the SQL library at build time and stores its plan; the komira arm of
+  `src/sql_shell/bench_runner` (`StoredPlanArm`, `--plans`) runs the stored plan of each
+  `query.key()`, so the engine is measured without the parser, and `bench_plan_answers` holds each
+  answer to DuckDB's. The Python and TypeScript lanes still run komira through `Session.sql`; after
+  the split they use per-query frame programs, as their pandas and polars lanes already do
+  ([decision 8](#4-decisions)).
 
 ### 2.4 What moves where, by package
 
