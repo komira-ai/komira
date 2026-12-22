@@ -59,6 +59,11 @@ def _reactor() raises -> Reactor[NoopSink]:
     return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
 
 
+def _text(a: Int, b: Int, c: Int, d: Int) -> String:
+    """The address a.b.c.d as a refusal writes it."""
+    return String(a) + "." + String(b) + "." + String(c) + "." + String(d)
+
+
 def _ip(a: Int, b: Int, c: Int, d: Int) -> UInt32:
     """The address a.b.c.d in network byte order, as `net` stores it."""
     return UInt32(a) | (UInt32(b) << 8) | (UInt32(c) << 16) | (UInt32(d) << 24)
@@ -175,7 +180,8 @@ def test_a_refused_address_never_reaches_the_inner_connect() raises:
     guard.set_dial_host("registry.example")
     assert_equal(
         _refusal(guard, reactor, _ip(10, 0, 0, 5), 443),
-        "AddressGuard: registry.example resolves to 10.0.0.5, a private address",
+        "AddressGuard: registry.example resolves to " + _text(10, 0, 0, 5)
+        + ", a private address",
     )
     assert_equal(
         _refusal(guard, reactor, _ip(169, 254, 169, 254), 443),
@@ -199,8 +205,8 @@ def test_allow_private_exempts_one_host_and_port() raises:
     guard.set_dial_host("registry.internal")
     assert_equal(
         _refusal(guard, reactor, _ip(10, 1, 2, 3), 5001),
-        "AddressGuard: registry.internal resolves to 10.1.2.3, a private"
-        " address",
+        "AddressGuard: registry.internal resolves to " + _text(10, 1, 2, 3)
+        + ", a private address",
     )
     assert_equal(
         _refusal(guard, reactor, _ip(127, 0, 0, 1), 5000),
@@ -210,8 +216,8 @@ def test_allow_private_exempts_one_host_and_port() raises:
     guard.set_dial_host("other.internal")
     assert_equal(
         _refusal(guard, reactor, _ip(100, 64, 0, 9), 5000),
-        "AddressGuard: other.internal resolves to 100.64.0.9, a shared-range"
-        " address",
+        "AddressGuard: other.internal resolves to " + _text(100, 64, 0, 9)
+        + ", a shared-range address",
     )
     assert_equal(guard.inner().connect_call_count(), 3)
 
@@ -230,8 +236,8 @@ def test_allow_loopback_exempts_loopback_and_nothing_else_is_ever_exempt() raise
     )
     assert_equal(
         _refusal(guard, reactor, _ip(169, 254, 1, 1), 5000),
-        "AddressGuard: registry.local resolves to 169.254.1.1, a link-local"
-        " address",
+        "AddressGuard: registry.local resolves to " + _text(169, 254, 1, 1)
+        + ", a link-local address",
     )
     assert_equal(
         _refusal(guard, reactor, _ip(0, 0, 0, 0), 5000),

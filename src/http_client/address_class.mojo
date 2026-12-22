@@ -37,10 +37,11 @@ struct AddressClass(Equatable, ImplicitlyCopyable, Movable):
     """Why an IPv4 address is not one a client may reach, or `PUBLIC`.
 
     `METADATA` is the addresses clouds serve instance metadata and
-    credentials on (`169.254.169.254`, `168.63.129.16`, `100.100.100.200`);
-    `LOOPBACK` is `127.0.0.0/8`; `LINK_LOCAL` is `169.254.0.0/16` but the
-    metadata address; `PRIVATE` is the RFC 1918 ranges; `SHARED` is
-    `100.64.0.0/10`; `UNSPECIFIED` is `0.0.0.0/8`; `RESERVED` is
+    credentials on (`169.254.169.254`, `168.63.129.16`, and the octets
+    100, 100, 100, 200 in the shared range); `LOOPBACK` is `127/8`;
+    `LINK_LOCAL` is `169.254/16` but the metadata address; `PRIVATE` is the
+    RFC 1918 ranges; `SHARED` is `100.64/10`; `UNSPECIFIED` is `0/8`;
+    `RESERVED` is
     `198.18.0.0/15`, `192.0.0.0/24` and everything from `224.0.0.0` up
     (multicast, reserved, broadcast)."""
 

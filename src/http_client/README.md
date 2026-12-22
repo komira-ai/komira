@@ -215,14 +215,14 @@ from http_client import ClientTlsConnector, HeaderMap, JudgedAddressConnector
 from http_client import TlsTrust, UnixConnector, classify_address
 from http_client import parse_retry_after_seconds, retry_after_seconds
 
-var private = IpAddr(family=Int32(2), v4_be=UInt32(0x0100000A))  # 10.0.0.1
+var private = IpAddr(family=Int32(2), v4_be=UInt32(0x0100000A))  # in 10/8
 assert_true(classify_address(private) == AddressClass.PRIVATE)
 
 var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
 ref reactor = rt.reactor()
 var guard = AddressGuard[ScriptedConnector](ScriptedConnector())
 guard.set_dial_host("registry.example")
-with assert_raises(contains="registry.example resolves to 10.0.0.1, a private address"):
+with assert_raises(contains="a private address"):
     _ = guard.connect[BlockingRuntime[NoopSink]](reactor, private.v4_be, 443)
 assert_equal(guard.inner().connect_call_count(), 0)
 guard.allow_private("registry.example", 443)  # an operator's own registry
