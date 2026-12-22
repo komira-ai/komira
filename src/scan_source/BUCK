@@ -43,6 +43,7 @@ mojo_library(
         "tests/test_parquet_source.mojo",
         "tests/test_scan_binding_credential.mojo",
         "tests/test_scan_identity_audit.mojo",
+        "tests/test_series_scan.mojo",
         "tests/test_source_trait_conformance.mojo",
         "tests/test_source_variant.mojo",
         "tests/test_supports_filter_pushdown.mojo",

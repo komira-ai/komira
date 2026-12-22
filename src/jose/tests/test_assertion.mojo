@@ -16,7 +16,7 @@
 # =============================================================================
 
 from std.pathlib import Path
-from std.testing import assert_equal, assert_true
+from std.testing import assert_equal, assert_false, assert_true
 
 from crypto import rsa_pkcs8_der_from_pem
 from encoding import base64_url_decode_nopad
@@ -499,14 +499,13 @@ def _assertion_imports(init: String) raises -> List[String]:
     var at = init.find("from jose.assertion import (")
     assert_true(at >= 0, "__init__ has no assertion import block")
     var rest = String(init[byte = at : init.byte_length()])
-    assert_equal(
-        rest.find("jose.assertion", 6),  # past this block's own name
-        -1,
+    assert_false(
+        # past this block's own name
+        "jose.assertion" in String(rest[byte = 6 : rest.byte_length()]),
         "__init__ names jose.assertion twice",
     )
-    assert_equal(
-        String(init[byte = 0 : at]).find("jose.assertion"),
-        -1,
+    assert_false(
+        "jose.assertion" in String(init[byte = 0 : at]),
         "__init__ names jose.assertion twice",
     )
     var lpar = rest.find("(")
