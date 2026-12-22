@@ -1,0 +1,75 @@
+# The side-by-side check of the BXL scripts tools/build/rerun/check.bxl and
+# tools/build/coverage/no_gate.bxl against their buildrules-query twins (README.md),
+# which the pull request's check runs from `:tools`.
+load("@buildrules//rules/coverage:zig_cover.bzl", "zig_coverage")
+load("@buildrules//rules/zig:zig.bzl", "zig_exe", "zig_module", "zig_test")
+load("@komira//tools/build/coverage:policy.bzl", "COVERAGE_NO_GATE", "COVERAGE_NO_GATE_CEILING")
+load("@komira//tools/build/lint:defs.bzl", "tar_member")
+load("@komira//tools/build/mojo:download.bzl", "pinned_file")
+load(":buildrules_pins.bzl", "BUILDRULES_CLI")
+load(":defs.bzl", "side_by_side_tools")
+
+_ZIG = "buildrules//rules/pins:zig_next"
+
+# The test kit of the twins' and the runner's tests (testkit.zig).
+zig_module(
+    name = "testkit",
+    src = "testkit.zig",
+    visibility = [
+        "//tools/build/coverage:",
+        "//tools/build/rerun:",
+        "//tools/build/side_by_side:",
+    ],
+)
+
+zig_test(
+    name = "side_by_side_unit",
+    src = "side_by_side_test.zig",
+    imports = ["side_by_side.zig"],
+    deps = [":testkit"],
+    zig = _ZIG,
+)
+
+# The coverage of side_by_side.zig, held to coverage_floor.txt. side_by_side_main.zig forwards
+# to side_by_side.run with the runner that spawns the commands, which the cases answer instead.
+zig_coverage(
+    test_targets = [":side_by_side_unit"],
+    expect = ["tools/build/side_by_side/side_by_side.zig"],
+)
+
+zig_exe(
+    name = "side_by_side",
+    src = "side_by_side_main.zig",
+    imports = ["side_by_side.zig"],
+    unit_tests = [
+        ":side_by_side_unit",
+        "buildrules//rules/pins:zig_next_version",
+    ],
+    zig = _ZIG,
+)
+
+# The pinned buildrules command line (buildrules_pins.bzl).
+pinned_file(
+    name = "buildrules-cli.tar.gz",
+    sha256 = BUILDRULES_CLI["sha256"],
+    size_bytes = BUILDRULES_CLI["size"],
+    url = BUILDRULES_CLI["url"],
+)
+
+tar_member(
+    name = "buildrules",
+    archive = ":buildrules-cli.tar.gz",
+    member = BUILDRULES_CLI["member"],
+)
+
+side_by_side_tools(
+    name = "tools",
+    ceiling = COVERAGE_NO_GATE_CEILING,
+    ledger = sorted(COVERAGE_NO_GATE.keys()),
+    tools = {
+        "buildrules": ":buildrules",
+        "no_gate_check": "//tools/build/coverage:no_gate_check",
+        "rerun_check": "//tools/build/rerun:rerun_check",
+        "side_by_side": ":side_by_side",
+    },
+)

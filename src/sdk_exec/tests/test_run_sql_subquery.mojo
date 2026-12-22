@@ -270,6 +270,7 @@ def _not_in() -> List[String]:
     out.append("not_in_int32")
     out.append("not_in_int32_nulls")
     out.append("not_in_string")
+    out.append("not_in_date")
     out.append("not_in_and_filter")
     out.append("not_in_count")
     out.append("not_in_list")
@@ -342,11 +343,6 @@ def test_in_on_keys_the_hash_join_does_not_serve_is_refused_at_lower() raises:
         "SELECT t.id AS id FROM read_parquet('t.parquet') t WHERE t.d IN (SELECT u.d FROM read_parquet('u.parquet') u)",
         String(STEP_LOWER),
         "LOWERING_JOIN_UNSERVED: Join (the key pair d (decimal128) = d (decimal128)) is not served by the hash join",
-    )
-    _refused(
-        "SELECT t.id AS id FROM read_parquet('t.parquet') t WHERE t.dt NOT IN (SELECT u.dt FROM read_parquet('u.parquet') u)",
-        String(STEP_LOWER),
-        "LOWERING_JOIN_UNSERVED: Join (the key pair dt (date32) = dt (date32)) is not served by the hash join",
     )
 
 

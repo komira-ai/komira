@@ -26,9 +26,11 @@ async code is built from, in one package:
   `ExecutionBudget`.
 - `sync`: `AsyncMutex`, `AsyncRwLock`, `Semaphore`, `Notify`.
 - `reactor`, `ops` (`IoOp`, the `WakerSink` trait), `timer` (a hierarchical
-  timer wheel), `spawner` (fork-join spawning, join handles, task scopes),
-  `stream` (a `Stream[T]` trait and adapters), `morsel` (`MorselPool`) and
-  `runtime` (`PerCoreAsyncRuntime`, `Worker`).
+  timer wheel; `SleepWheel`, whose `WheelSleeper` is retry's `Sleeper` on
+  it), `spawner` (fork-join spawning, join handles, task scopes), `stream`
+  (a `Stream[T]` trait and adapters), `morsel` (`MorselPool`) and `runtime`
+  (`PerCoreAsyncRuntime`, `Worker`, `UnixListener` and `UnixStream`, and
+  `submit_blocking` for blocking work on the fixed I/O lane).
 - `work_stealing`: the first pieces of the work-stealing runtime
   ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)): a task cell whose
   atomic state word lets any thread wake, cancel or run the task
@@ -195,6 +197,120 @@ var err = Int32(Int(r.value()))
 assert_false(errno_is_connection_refused(err))
 assert_false(errno_is_connected(err))
 assert_false(errno_is_already_connecting(err))
+```
+
+AF_UNIX streams on the reactor (`runtime/unix_stream.mojo`, over
+`libc.unix_socket`): a frame carries bytes and, at most, one descriptor; a
+send, receive or accept that would block parks on the reactor:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from libc.unix_socket import unix_socketpair
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.unix_stream import UnixStream
+
+var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+var pair = UnixStream.pair()
+var a = pair.take_first()
+var b = pair.take_second()
+var passed = unix_socketpair()  # any open descriptor can ride along
+
+var data = List[UInt8](length=3, fill=UInt8(7))
+assert_equal(a.send(reactor, Span(data), passed.first.raw()), 3)
+var buf = List[UInt8](length=8, fill=0)
+var frame = b.recv(reactor, Span(buf))
+assert_equal(frame.byte_count, 3)
+assert_true(frame.descriptor.__bool__())  # a new descriptor, same socket
+_ = passed^
+_ = a^
+_ = b^
+```
+
+Blocking work on the fixed I/O lane (`runtime/io_lane.mojo`):
+`attach_io_workers(n)` makes exactly `n` I/O threads, each with a bounded
+queue of 1024 tasks, and `submit_blocking` returns at once with a ticket for
+the result, or the work handed back when every queue is full ("full") or
+there is no I/O worker ("no lane"):
+
+```mojo module
+from std.testing import assert_equal
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK
+from async_rt.runtime.io_lane import (
+    IO_SUBMIT_NO_LANE,
+    IO_SUBMIT_OK,
+    IoWork,
+    submit_blocking,
+)
+from async_rt.runtime.runtime import PLACEMENT_FIXED, PerCoreAsyncRuntime
+
+
+struct Stat(IoWork):
+    var path: String
+    var size: Int
+
+    def __init__(out self, path: String):
+        self.path = path
+        self.size = -1
+
+    def run(mut self) raises:
+        self.size = self.path.byte_length()  # a blocking call (`stat`, `pread`) goes here
+
+
+def sink() -> NoopSink:
+    return NoopSink(_placeholder=UInt8(0))
+
+
+def main() raises:
+    var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
+    rt.attach_workers(1, sink, BACKEND_MOCK)
+    rt.attach_io_workers(2, sink, BACKEND_MOCK)  # the lane: two threads, fixed
+    rt.start()
+    var sub = submit_blocking(rt.dispatcher(), Stat("cells/00ab"))
+    assert_equal(sub.status, IO_SUBMIT_OK)
+    var done = sub.take_ticket().wait()  # parks until an I/O thread ran it
+    assert_equal(done.size, 10)
+    rt.shutdown()
+
+    var bare = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
+    bare.attach_workers(1, sink, BACKEND_MOCK)  # no I/O lane
+    bare.start()
+    var refused = submit_blocking(bare.dispatcher(), Stat("cells/00ab"))
+    assert_equal(refused.status, IO_SUBMIT_NO_LANE)
+    var back = refused.take_work()  # the work comes back, not run
+    assert_equal(back.size, -1)
+    bare.shutdown()
+```
+
+retry's `Sleeper` on the timer wheel (`timer/wheel_sleeper.mojo`): a
+`SleepWheel` reads the time from the `Clock` it is given and holds a fixed
+number of sleepers. A sleeper parks its thread until the wheel fires its
+timer; with a `ManualClock` that happens only when the clock reaches the
+deadline and someone calls `fire_due` (with `MonotonicClock` the parked
+sleeper moves the wheel itself):
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from clock.seam import ManualClock
+from async_rt.timer.wheel_sleeper import SleepWheel
+
+var clock = ManualClock()
+var wheel = SleepWheel[ManualClock](clock.copy(), sleepers=1)
+var sleeper = wheel.sleeper()
+sleeper.sleep_ms(0)  # a zero wait returns at once
+var refused = String()
+try:
+    _ = wheel.sleeper()
+except e:
+    refused = String(e)
+assert_equal(refused, "SleepWheel: all 1 sleepers are in use")
+clock.advance_ns(UInt64(5_000_000))
+assert_equal(wheel.fire_due(), 0)  # nothing was scheduled
+assert_equal(wheel.pending(), 0)
+_ = sleeper^
 ```
 
 A work-stealing task, run by hand: a wake hands back the queue reference
