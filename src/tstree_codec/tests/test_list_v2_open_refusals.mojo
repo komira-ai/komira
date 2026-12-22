@@ -32,9 +32,12 @@
 #   * a first key offset other than 0 is `KEY_START`; an empty key (or one
 #     whose end is before its start) is `KEY_EMPTY`; a key of 1025 bytes is
 #     `KEY_TOO_LONG` and one of 1024 is accepted; 0xff, a stray continuation
-#     byte, a cut sequence, an overlong form and a surrogate are
-#     `KEY_NOT_UTF8` while a two-byte letter is accepted; a key end past the
-#     blob, or a last offset short of the blob, is `KEYS_LENGTH`;
+#     byte, a cut sequence, an overlong form (two, three or four bytes), a
+#     surrogate, a code point above U+10FFFF and a third byte that is not a
+#     continuation byte are `KEY_NOT_UTF8`, while letters and the code points
+#     at the edges of each form are accepted; a key end past the blob, or a
+#     last offset short of the blob, is `KEYS_LENGTH` (an end of 2^32 - 1 is
+#     a key over 1024 bytes first);
 #   * a range of a key number past the keys, of length 0, or whose offset and
 #     length add past 2^64 - 1 is `RANGE` with its own number; offset 0 with
 #     length 2^64 - 1 is accepted;
@@ -716,7 +719,9 @@ def test_key_of_1024_bytes_accepted_and_1025_refused_key_too_long() raises:
 
 def _bad_utf8(i: Int) -> List[UInt8]:
     """A stray continuation byte, a cut two-byte and three-byte sequence, an
-    overlong form, a surrogate and a code point above U+10FFFF."""
+    overlong form, a surrogate, a code point above U+10FFFF, overlong
+    three-byte and four-byte forms, and a third byte below and above the
+    continuation bytes."""
     var out = List[UInt8]()
     if i == 0:
         out.append(0x80)
@@ -735,9 +740,38 @@ def _bad_utf8(i: Int) -> List[UInt8]:
         out.append(0x90)
         out.append(0x80)
         out.append(0x80)
+    elif i == 5:
+        out.append(0xE2)
+        out.append(0x82)
+    elif i == 6:
+        out.append(0xE0)
+        out.append(0x9F)
+        out.append(0x80)
+    elif i == 7:
+        out.append(0xF0)
+        out.append(0x8F)
+        out.append(0x80)
+        out.append(0x80)
+    elif i == 8:
+        out.append(0xE2)
+        out.append(0x82)
+        out.append(0x41)
     else:
         out.append(0xE2)
         out.append(0x82)
+        out.append(0xC0)
+    return out^
+
+
+def _good_utf8() -> List[UInt8]:
+    """The first three-byte and four-byte code points past the overlong
+    forms, the last below the surrogates, and U+10FFFF."""
+    var out: List[UInt8] = [
+        0xE0, 0xA0, 0x80,
+        0xF0, 0x90, 0x80, 0x80,
+        0xED, 0x9F, 0xBF,
+        0xF4, 0x8F, 0xBF, 0xBF,
+    ]
     return out^
 
 
@@ -752,7 +786,7 @@ def test_key_that_is_not_utf8_refused_with_its_number() raises:
     _expect_open(
         second, "KEY_NOT_UTF8", 1, "tree list key 1: not UTF-8", "0xff in key 1"
     )
-    for i in range(6):
+    for i in range(10):
         var form = _bad_utf8(i)
         var p = _key_parts([0, len(form)], form)
         _expect_open(
@@ -770,6 +804,9 @@ def test_key_that_is_not_utf8_refused_with_its_number() raises:
     letters.append(0xAC)
     var ok = _key_parts([0, 5], letters)
     _assert_opens(ok.object(), "a two-byte and a three-byte letter")
+    var edges = _good_utf8()
+    var at_edges = _key_parts([0, len(edges)], edges)
+    _assert_opens(at_edges.object(), "code points at the edges of each form")
 
 
 def test_keys_checked_in_order_each_by_empty_long_blob_utf8() raises:

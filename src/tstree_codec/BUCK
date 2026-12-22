@@ -42,6 +42,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   caller's limits.
 # - test_manifest: tierstore's manifest fixture, and every refusal of the
 #   manifest reader by name and whole message.
+# - test_values: the value types are equal exactly when every field is, and
+#   write what their docs say.
 mojo_library(
     name = "tstree_codec",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -133,6 +135,7 @@ mojo_library(
         "tests/test_list_v2_walk_leaf_refusals.mojo",
         "tests/test_list_v2_walk_refusals.mojo",
         "tests/test_manifest.mojo",
+        "tests/test_values.mojo",
     ],
     visibility = ["PUBLIC"],
 )

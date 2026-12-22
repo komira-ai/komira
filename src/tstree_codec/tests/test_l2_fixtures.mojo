@@ -24,7 +24,8 @@
 #     the bytes and as `TreeListL2.ranges()`;
 #   * the golden opens to the nine entries of a table written by hand, the
 #     shape of the tree, the digests of its files, the sorted lookups of the
-#     root's children, the pack keys, pack records, cell digests (and none
+#     root's children (no children for a file, a link or a node past the
+#     end), the pack keys, pack records, cell digests (and none
 #     past the ends), the pack roots (an independent hash), the part sizes;
 #   * its projection is the version 2 golden byte for byte and hashes to the
 #     tree id; `check_tree_id` and `open_sidecar` accept it, refuse another
@@ -666,6 +667,19 @@ def test_root_children_are_the_entries_one_to_six() raises:
     var children = list.children(UInt64(0))
     assert_true(children.__bool__())
     assert_equal(children.value(), NodeRange(UInt64(1), UInt64(6)))
+
+
+def test_a_file_a_link_or_a_node_past_the_end_has_no_children() raises:
+    var g = _read(GOLDEN_PATH)
+    var list = _open(g)
+    # Entry 6 is the file `cc`, entry 3 the link `lib`; there are 9 entries.
+    var nodes: List[UInt64] = [6, 3, 9, UInt64.MAX]
+    for i in range(len(nodes)):
+        assert_false(list.children(nodes[i]).__bool__(), String(nodes[i]))
+        assert_false(
+            list.dir_lookup(nodes[i], "cc".as_bytes()).__bool__(),
+            String(nodes[i]),
+        )
 
 
 def test_pack_keys_are_the_two_packs_and_none_past_them() raises:

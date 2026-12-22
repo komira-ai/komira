@@ -13,7 +13,8 @@
 #   * a manifest of exactly 64 MiB is read, one byte more is refused
 #     `MANIFEST_TOO_LARGE` before its digest is looked at;
 #   * `MALFORMED`: not JSON, an empty text, trailing bytes, text that is not
-#     UTF-8, not an object, no `v`, no `children`, `children` not an array,
+#     UTF-8, not an object, a member named twice, no `v`, no `children`,
+#     `children` not an array,
 #     a child with no kind, a kind that is not a string, a missing or mistyped
 #     name, digest, size, target, `exec`, `source`, `source.key` or
 #     `source.offset`; a malformed child after an earlier semantic fault is
@@ -485,6 +486,19 @@ def test_a_child_with_a_missing_member_is_malformed_by_name() raises:
     )
     _assert_malformed(
         _wrap("{\"name\":\"a\",\"kind\":\"file\",\"size\":1}"), "sha256"
+    )
+
+
+def test_a_member_named_twice_is_malformed_by_name() raises:
+    _assert_refused(
+        _wrap(_file_with("a", "3", "\"size\":4")),
+        "MALFORMED",
+        "malformed manifest: duplicate field `size`",
+    )
+    _assert_refused(
+        "{\"v\":1,\"v\":1,\"children\":[]}",
+        "MALFORMED",
+        "malformed manifest: duplicate field `v`",
     )
 
 

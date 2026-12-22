@@ -699,6 +699,19 @@ def test_a_gap_of_65537_bytes_is_two_ranges() raises:
     _assert_texts(found, _texts("k@0+10", "k@65547+5"), "ranges")
 
 
+def test_spans_of_several_packs_are_ordered_by_key_offset_and_size() raises:
+    # Pack k1 has spans 0+4, 0+6 and 10+2 out of order; pack k2 one span.
+    var found = _ranges_of(
+        _of(
+            _packed("a", "k2", 0, 4),
+            _packed("b", "k1", 10, 2),
+            _packed("c", "k1", 0, 6),
+            _packed("d", "k1", 0, 4),
+        )
+    )
+    _assert_texts(found, _texts("k1@0+12", "k2@0+4"), "ranges")
+
+
 def test_overlapping_spans_merge_to_the_furthest_end() raises:
     var found = _ranges_of(_of(_packed("a", "k", 0, 10), _packed("b", "k", 5, 10)))
     _assert_texts(found, _texts("k@0+15"), "ranges")

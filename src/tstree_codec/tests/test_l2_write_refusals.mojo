@@ -18,8 +18,8 @@
 #     CELL_COUNT (too few, too many, at the edge of a cell), FILE_PAST_PACK (a
 #     file, a range, a sum past 2^64, the exact end written);
 #   * `pack_flags` bit 0 is set exactly where the files cover [0, size) with
-#     no gap (adjacent and overlapping files, in any order), bit 1 where the
-#     source says the pack is shared.
+#     no gap (adjacent, overlapping and same-offset files, in any order),
+#     bit 1 where the source says the pack is shared.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -907,6 +907,12 @@ def test_pack_flags_overlapping_files_covering_the_pack_set_bit_0() raises:
 
 def test_pack_flags_files_in_any_order_covering_the_pack_set_bit_0() raises:
     assert_equal(_flags_of([50, 50, 0, 50]), 1)
+
+
+def test_pack_flags_files_that_begin_at_the_same_offset_cover_to_the_longest() raises:
+    assert_equal(_flags_of([0, 30, 0, 100]), 1)
+    assert_equal(_flags_of([0, 100, 0, 30]), 1)
+    assert_equal(_flags_of([0, 30, 0, 60]), 0)
 
 
 def test_pack_flags_a_file_of_size_zero_does_not_change_the_cover() raises:

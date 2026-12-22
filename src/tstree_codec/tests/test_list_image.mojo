@@ -10,7 +10,7 @@
 # 2 include, 3 lib, 4 share, 5 tmp, 6 bin/cc, 7 include/empty.h and
 # 8 share/doc.txt. Each test holds that:
 #   * the image counts 9 entries, 3 files and 1048588 file bytes, and lists
-#     its two keys in order;
+#     its two keys in order; file bytes past 2^64 - 1 are counted as it;
 #   * the sink gets one span per file of size > 0 in entry order, and two
 #     files of one digest give two spans (not deduplicated, unlike build);
 #   * entry(i) of each of the nine entries holds its fields: parent, name,
@@ -215,6 +215,19 @@ def test_counts_and_keys_are_those_of_the_list() raises:
     assert_equal(len(keys), 2)
     assert_equal(keys[0], "cas/l/" + _rep("3", 64))
     assert_equal(keys[1], "out/a1/0")
+
+
+def test_file_bytes_past_2_to_the_64_minus_1_stop_at_it() raises:
+    # Two files of 2^63 bytes each: the total is cut to 2^64 - 1.
+    var half = UInt64(1) << 63
+    var entries = List[ListEntry]()
+    entries.append(_file_entry("a", half, 0, TreeDigest.of("a".as_bytes())))
+    entries.append(_file_entry("b", half, 0, TreeDigest.of("b".as_bytes())))
+    var bytes = _encode(entries^)
+    var sink = _Sink()
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
+    assert_equal(image.files(), UInt64(2))
+    assert_equal(image.file_bytes(), UInt64.MAX)
 
 
 def test_sink_gets_one_span_per_file_of_bytes_in_entry_order() raises:

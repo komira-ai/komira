@@ -2,8 +2,10 @@
 
 Copies of tierstore's tree list and tree manifest fixtures, byte for byte.
 komira never reads the tierstore repository at build time; these copies are
-what the tests of this package read. Each is pinned by its SHA-256 in the test
-that reads it.
+what the tests of this package read. A test pins each current fixture by its
+SHA-256; `tree_list_l2_newer.bin` is pinned by equality with the bytes a test
+builds from `tree_list_l2.bin`, and `tree_list_v2_newer.bin` by the same tree
+read from it as from `tree_list_v2.bin`.
 
 | File | Origin in komira-ai/tierstore | SHA-256 |
 |---|---|---|
