@@ -2,7 +2,7 @@
 
     <python> -I python/bench_lane/lane_worker.py --library <pandas|polars|komira> --threads <N>
 
-The runner (src/bench_runner) starts it once and talks to it over stdin and
+The runner (src/sql_shell/bench_runner) starts it once and talks to it over stdin and
 stdout, one line of JSON each way, for one library and one whole run. The
 protocol, and what each library is given, is README.md of this directory and
 the lane contract it follows:

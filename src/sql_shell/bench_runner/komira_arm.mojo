@@ -23,12 +23,17 @@
 # upper-case code (letters, digits, `_`) that starts the engine's message and
 # is followed by a colon, when it has one (`LOWERING_UNCUTTABLE_NODE: ...`), else the step alone. The engine's whole message
 # is kept in `last_refusal` for the console, never in the result.
+#
+# `answer_of_refusal` and `answer_of_outcome` turn a refusal and an engine outcome into
+# the answer; `StoredPlanArm` (stored_plan_arm.mojo), which runs a stored plan
+# instead of SQL text, answers through them too.
 
 from std.collections import Optional
 
 from sdk_exec.engine_catalog import register_parquet
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
+from sdk_exec.engine_plan import SqlOutcome
 from sdk_exec.engine_sql import run_sql
 
 from bench_duckdb import FaultCount
@@ -93,6 +98,43 @@ def refusal_token(step: String, reason: String) -> String:
     return step.copy()
 
 
+def answer_of_refusal(step: String, reason: String, mut last_refusal: String) -> ArmAnswer:
+    """The answer for an engine refusal at `step` with `reason`: the whole
+    message `<step>: <reason>` is kept in `last_refusal`, then the refusal is
+    recorded by what it means (`outcome_of_refusal`): a named refusal for what
+    the engine does not serve, a bind failure or an execution failure."""
+    last_refusal = step + String(": ") + reason
+    var kind = outcome_of_refusal(step, reason)
+    if kind == OUTCOME_BIND_FAILURE:
+        return ArmAnswer.bind_failed(last_refusal.copy())
+    if kind == OUTCOME_EXEC_FAILURE:
+        return ArmAnswer.exec_failed(last_refusal.copy())
+    return ArmAnswer.refused(refusal_token(step, reason))
+
+
+def answer_of_outcome(var outcome: SqlOutcome, materialize: Bool, mut last_refusal: String) -> ArmAnswer:
+    """The answer for what the engine returned: a refusal as `answer_of_refusal`
+    records it, else the typed rows (convert.mojo) when `materialize`, the row
+    count alone otherwise. A result type the conversion lacks is the refusal
+    `REFUSAL_RESULT_TYPE`; any other conversion failure an execution failure."""
+    if outcome.refusal:
+        ref refusal = outcome.refusal.value()
+        return answer_of_refusal(refusal.step, refusal.reason, last_refusal)
+    if not materialize:
+        var n = 0
+        for i in range(len(outcome.batches)):
+            n += outcome.batches[i].num_rows()
+        return ArmAnswer.counted(Int64(n))
+    try:
+        return ArmAnswer.with_rows(result_set_of(outcome.batches))
+    except e:
+        var message = String(e)
+        if message.startswith(RESULT_TYPE_UNSUPPORTED):
+            last_refusal = String("result: ") + message
+            return ArmAnswer.refused(String(REFUSAL_RESULT_TYPE))
+        return ArmAnswer.exec_failed(message^)
+
+
 struct KomiraArm(EngineArm):
     """The komira engine, driven through `run_sql`."""
 
@@ -139,28 +181,7 @@ struct KomiraArm(EngineArm):
         if not self._ctx:
             raise Error("the komira arm is not prepared")
         var outcome = run_sql(self._ctx.value(), query.text)
-        if outcome.refusal:
-            ref refusal = outcome.refusal.value()
-            self.last_refusal = refusal.step + String(": ") + refusal.reason
-            var kind = outcome_of_refusal(refusal.step, refusal.reason)
-            if kind == OUTCOME_BIND_FAILURE:
-                return ArmAnswer.bind_failed(self.last_refusal.copy())
-            if kind == OUTCOME_EXEC_FAILURE:
-                return ArmAnswer.exec_failed(self.last_refusal.copy())
-            return ArmAnswer.refused(refusal_token(refusal.step, refusal.reason))
-        if not materialize:
-            var n = 0
-            for i in range(len(outcome.batches)):
-                n += outcome.batches[i].num_rows()
-            return ArmAnswer.counted(Int64(n))
-        try:
-            return ArmAnswer.with_rows(result_set_of(outcome.batches))
-        except e:
-            var message = String(e)
-            if message.startswith(RESULT_TYPE_UNSUPPORTED):
-                self.last_refusal = String("result: ") + message
-                return ArmAnswer.refused(String(REFUSAL_RESULT_TYPE))
-            return ArmAnswer.exec_failed(message^)
+        return answer_of_outcome(outcome^, materialize, self.last_refusal)
 
     def close(mut self) raises:
         if self._ctx:

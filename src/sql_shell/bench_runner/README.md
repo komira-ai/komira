@@ -26,7 +26,7 @@ close() raises
 
 `run` ends one of four ways, which are the stages of the result: rows (`ARM_ROWS`; `ArmAnswer.with_rows` for the check run, `ArmAnswer.counted` for a timed run that consumes the result as the engine's own sink would), a refusal (`ARM_REFUSED`, with the construct as a token: `UNSUPPORTED:<construct>` in the result), a bind failure or an execution failure. A raise is a fault of the arm and ends the run.
 
-The query is passed whole (`QuerySpec`: suite, id, dataset, text, `ORDER BY` keys, and `sha256()` of the text), so an arm can serve a query from the text (`run_sql`) or from a plan it holds for `query.key()`. `RefusalArm` refuses every query with one construct (`no_engine_arm` by default); it is for the tests of the runner. The line that builds the arm in `entrypoint.mojo` is the seam, and it builds `KomiraArm`.
+The query is passed whole (`QuerySpec`: suite, id, dataset, text, `ORDER BY` keys, and `sha256()` of the text), so an arm can serve a query from the text (`run_sql`) or from a plan it holds for `query.key()`. `RefusalArm` refuses every query with one construct (`no_engine_arm` by default); it is for the tests of the runner. The line that builds the arm in `entrypoint.mojo` is the seam, and it builds `StoredPlanArm` over the directory `--plans` names (the stored plans, below); `KomiraArm` is the arm that hands the text to `run_sql` and stays for its tests.
 
 `KomiraArm` (`komira_arm.mojo`) is the komira engine through `sdk_exec`:
 
@@ -62,6 +62,36 @@ A decimal column is compared exactly (count, sum, minimum, maximum and a hash of
 Each column also carries a declared type from its Arrow type (`arrow_declared_type`, `ResultSet.types`): `DECIMAL128(p,s)` is `DECIMAL(p,s)`, `INT64` is `BIGINT`, `INT32` is `INTEGER`, `FLOAT64` is `DOUBLE`, `STRING` is `VARCHAR`, `DATE32` is `DATE`, and so on; the whole table, with DuckDB's names, is in the README of `bench_duckdb` (Declared column types). The comparison fails by name when the two declared types differ even if every value is equal (`column 0 declared type differs: INTEGER against BIGINT`), and a type outside the table is reported as not in the mapping. The declared type is not the cell kind: an `INT32` and an `INT64` column both give integer cells and still differ.
 
 Not mapped yet, and so refused: dictionary-encoded strings, booleans, timestamps, times, intervals and nested types.
+
+## Stored plans: the komira arm of the program
+
+The program's komira arm is `StoredPlanArm` (`stored_plan_arm.mojo`): it runs the plan the SQL library made for each query before the run, so what it times is the plan door, the optimizer, lowering and the run, and not the parser or the binder. The runner still hands the query text to DuckDB.
+
+The plans are a directory (`plan_paths.mojo` says its layout), built by `//src/sql_shell:bench_plan_files` on the farm from `bench_corpus` (TPC-H q1 to q22 and the h2o queries) by the plan writer of the `bench_plans` library, which binds and encodes each text with the SQL library alone:
+
+```text
+plans.tsv             one line per query key, in byte order: key, the sha256 of the query's text,
+                      and the tables its plan reads; or, for a query the SQL library refuses,
+                      key, sha256, an empty column and the refusal text
+<suite>/<id>.plan     the plan bytes of a query the SQL library planned
+```
+
+```text
+./buck2 build komira//src/sql_shell:bench_plan_files[plans] --show-output
+```
+
+A plan is made once and the files are known only when the benchmark runs, so a plan holds each table at a placeholder path, a fixed absolute path of more than 1024 bytes that names no file. `prepare` builds an `EngineContext` as `KomiraArm` does and keeps each table's real path (no table is registered: a plan's scans carry their own sources); a real path too long for its placeholder ends `prepare`, naming the table. `run` finds the plan by `query.key()` and:
+
+| the query | answered as |
+|---|---|
+| has no entry in the index | refused, `UNSUPPORTED:no_stored_plan` |
+| has a text whose sha256 is not the one the plan was made from | refused, `UNSUPPORTED:stored_plan_text_changed` |
+| was refused by the SQL library | as `KomiraArm` answers the same refusal (`outcome_of_refusal`, `refusal_token`) |
+| has a plan | the plan's bytes get each table's real path in place of its placeholder, padded to the placeholder's length with `/` before the last component (repeated slashes name the same file, so no length in the plan changes), are decoded with `plan_wire.plan_from_bytes` and run with `run_plan`; the batches become the answer as `KomiraArm` makes it (`answer_of_outcome`) |
+
+A plan whose paths cannot be bound or which does not decode is an execution failure whose message, on the console, names the query. The bytes of a plan with its paths bound are kept until `close`, so a timed run reads no file.
+
+`--plans DIR` is required for the in-process komira arm; without it the program exits 2. A run with `--worker` uses no plans and ignores `--plans`.
 
 ## Lanes: a library in a worker process
 
@@ -132,12 +162,13 @@ komira_bench_runner_main
   [--warm-sweeps N] [--warm-reps N] [--cold-sweeps N --cold-reps N --drop-caches-file PATH]
   [--pass-max X] [--max-silence-ms N]
   [--js-measure-result]
+  --plans DIR
   [--worker PATH [--worker-arg WORD]...]
 ```
 
 Every value is a flag; nothing is read from the environment. The DuckDB binary is checked against the pin before it is started. The dataset is verified against its manifest, and its lock (`<cache-dir>/locks/`) is read and verified or, if there is none, written from that verification; the lock's fingerprint is in the result. The query text is the file with its trailing newlines and spaces removed. The host class is an opaque label you choose, never the output of `hostname`. `--cores` and `--mem-bytes` are asserted by the caller and written to the result as given; the program does not detect them (the default thread count is `--cores`).
 
-`--js-measure-result` (no value) adds an optional machine-readable summary: after `warm/result.json` is written and the report is printed, the program prints one last line, `js-measure-result ` and a single line of compact JSON with the four members `steady_ms`, `first_run_ms`, `duckdb_steady_ms` and `verdict`. They are fields of the warm result's cell, in milliseconds: komira's `ms`, komira's `first_run.ms`, DuckDB's `ms`, and the cell's `verdict`. A value the run did not produce is `null`, never 0; a cell that was not timed (refused or answered wrongly) has no first run, and its check runs are not given in its place. If the line cannot be built, the report is still printed, followed by one line `error: js-measure-result: <reason>` instead, and the exit status is the run's. The line is under 8 KiB and nothing is printed after it. Without the flag the output is as it was. `--scale` is the manifest's spelling (`sf1`), not a bare number.
+`--plans DIR` is the directory of stored plans the komira arm runs (see above); `--js-measure-result` (no value) adds an optional machine-readable summary: after `warm/result.json` is written and the report is printed, the program prints one last line, `js-measure-result ` and a single line of compact JSON with the four members `steady_ms`, `first_run_ms`, `duckdb_steady_ms` and `verdict`. They are fields of the warm result's cell, in milliseconds: komira's `ms`, komira's `first_run.ms`, DuckDB's `ms`, and the cell's `verdict`. A value the run did not produce is `null`, never 0; a cell that was not timed (refused or answered wrongly) has no first run, and its check runs are not given in its place. If the line cannot be built, the report is still printed, followed by one line `error: js-measure-result: <reason>` instead, and the exit status is the run's. The line is under 8 KiB and nothing is printed after it. Without the flag the output is as it was. `--scale` is the manifest's spelling (`sf1`), not a bare number.
 
 Exit status: 0 only when every query ran and its values matched, 1 otherwise (a refused query is 1), 2 for a bad argument or a fault of the run.
 
@@ -150,7 +181,7 @@ Exit status: 0 only when every query ran and its values matched, 1 otherwise (a 
 
 ## Tests
 
-`tests/test_inputs.mojo` (digests, tables and scale, flags, the refusal arm, settings), `tests/test_js_measure.mojo` (the summary line and the flag), `tests/test_runner.mojo` (the run over a DuckDB transport, an arm and a cache dropper that live in the test, with a manual clock) and `tests/test_worker_arm.mojo` (a lane's worker as the arm, over a worker that lives in the test: the protocol, every broken reply a fault by name, a values-only arm against DuckDB's decimals in a whole run, and arm.json), `tests/test_komira_arm.mojo` (the real engine arm over a lineitem-shaped Parquet file and a DuckDB stand-in whose Q6 answer is computed in the test, and the conversion of result batches). No test asserts a duration the machine produced: every time is a number the fakes add to the clock. Each test file's header says what each test proves.
+`tests/test_inputs.mojo` (digests, tables and scale, flags, the refusal arm, settings), `tests/test_plan_paths.mojo` (placeholder paths, the index, padded paths, binding paths into a plan's bytes), `tests/test_stored_plan_arm.mojo` (the stored-plan arm over plans written in the test), the answers of every stored plan against DuckDB's in `bench_plan_answers`, `tests/test_js_measure.mojo` (the summary line and the flag), `tests/test_runner.mojo` (the run over a DuckDB transport, an arm and a cache dropper that live in the test, with a manual clock) and `tests/test_worker_arm.mojo` (a lane's worker as the arm, over a worker that lives in the test: the protocol, every broken reply a fault by name, a values-only arm against DuckDB's decimals in a whole run, and arm.json), `tests/test_komira_arm.mojo` (the real engine arm over a lineitem-shaped Parquet file and a DuckDB stand-in whose Q6 answer is computed in the test, and the conversion of result batches). No test asserts a duration the machine produced: every time is a number the fakes add to the clock. Each test file's header says what each test proves.
 
 ## Example: flags, a query and the refusal arm
 
@@ -190,4 +221,56 @@ var answer = arm.run(query, True)
 assert_equal(answer.kind, ARM_REFUSED)
 assert_equal(answer.detail, String("no_engine_arm"))
 assert_false(answer.completed())
+```
+
+## Example: the layout of stored plans
+
+```mojo
+from std.testing import assert_equal, assert_false, assert_true
+from bench_runner import (
+    PlanIndexEntry,
+    StoredPlanArm,
+    TableBinding,
+    bind_plan_paths,
+    format_plan_index,
+    holds_placeholder,
+    padded_path,
+    parse_plan_index,
+    placeholder_path,
+    plan_file_of,
+)
+
+# An index line: the key, the digest of the text, the tables the plan reads.
+var read = List[String]()
+read.append(String("x"))
+var entries = List[PlanIndexEntry]()
+entries.append(PlanIndexEntry(String("h2o/q1"), String("abc"), read^))
+var text = format_plan_index(entries)
+assert_equal(text, String("h2o/q1\tabc\tx\n"))
+assert_equal(parse_plan_index(text)[0].key, String("h2o/q1"))
+assert_equal(plan_file_of(String("plans"), String("h2o/q1")), String("plans/h2o/q1.plan"))
+
+# A real path padded with slashes to a given length names the same file.
+assert_equal(padded_path(String("/data/x.parquet"), 20, String("x")), String("/data//////x.parquet"))
+
+# A plan holds its table at the placeholder; binding writes the real path over
+# it and the length stays the same.
+var holder = placeholder_path(String("x"))
+assert_true(holder.byte_length() > 1024)
+var plan = List[UInt8]()
+for b in holder.as_bytes():
+    plan.append(b)
+assert_true(holds_placeholder(plan, String("x")))
+var tables = List[TableBinding]()
+tables.append(TableBinding(String("x"), String("/data/x.parquet"), -1))
+var names = List[String]()
+names.append(String("x"))
+var bound = bind_plan_paths(plan, names, tables)
+assert_equal(len(bound), len(plan))
+assert_false(holds_placeholder(bound, String("x")))
+
+# The arm of the program runs a directory of plans; nothing is read until prepare.
+var arm = StoredPlanArm(String("plans"))
+assert_equal(arm.label(), String("stored_plan"))
+assert_false(arm.is_prepared())
 ```

@@ -12,6 +12,9 @@
 # - test_a_bad_command_line_exits_2_and_runs_nothing: no arguments, an unknown
 #   flag and a file that is not the pinned DuckDB each exit 2 and leave no
 #   output directory behind.
+# - test_a_komira_run_without_plans_exits_2_and_runs_nothing: a command line
+#   that is whole but for `--plans` exits 2 and leaves no output directory
+#   (the refusal by name is `plans_dir_of`'s, in test_inputs.mojo).
 # The exit statuses 0 and 1 of a finished run are `run_status` in
 # test_runner.mojo.
 
@@ -124,6 +127,20 @@ def test_a_bad_command_line_exits_2_and_runs_nothing() raises:
         + String(" --hostclass test-class --cpu-model cpu --os linux --komira-version v --cores 4 --mem-bytes 1000000")
     )
     assert_equal(run_entrypoint(other), 2)
+
+
+def test_a_komira_run_without_plans_exits_2_and_runs_nothing() raises:
+    var d = test_tmpdir() + "/entry_noplans"
+    makedirs(d, exist_ok=True)
+    Path(d + "/q.sql").write_text("select 1\n")
+    var out = d + "/out"
+    var line = (
+        String("--duckdb ") + d + String("/missing --cache-dir ") + d + String(" --out-dir ") + out
+        + String(" --dataset tpch --scale sf1 --suite tpch --query q6 --sql-file ") + d + String("/q.sql")
+        + String(" --hostclass test-class --cpu-model cpu --os linux --komira-version v --cores 4 --mem-bytes 1000000")
+    )
+    assert_equal(run_entrypoint(_words(line)), 2)
+    assert_false(exists(out))
 
 
 def main() raises:

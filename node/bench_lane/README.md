@@ -1,6 +1,6 @@
 # node/bench_lane: the TypeScript lane of the benchmark runner
 
-The runner (`src/bench_runner`) times one query on DuckDB and on one arm. A lane adds arms that
+The runner (`src/sql_shell/bench_runner`) times one query on DuckDB and on one arm. A lane adds arms that
 run in a worker process the runner starts. This is the TypeScript lane: a worker run by the
 pinned Node.js 24, for two libraries:
 

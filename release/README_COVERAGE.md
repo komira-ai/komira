@@ -80,9 +80,7 @@ Run by nobody:
 | [`bench_corpus`](../src/bench_corpus/README.md) | no | no | mojo_library | yes | build gate |
 | [`bench_data`](../src/bench_data/README.md) | no | no | mojo_library | yes | build gate |
 | [`bench_duckdb`](../src/bench_duckdb/README.md) | no | no | mojo_library | yes | build gate |
-| [`bench_q6_phases`](../src/bench_q6_phases/README.md) | no | no | mojo_library | yes | build gate |
 | [`bench_report`](../src/bench_report/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
-| [`bench_runner`](../src/bench_runner/README.md) | no | no | mojo_library | yes | build gate |
 | [`broker`](../src/broker/README.md) | no | no | mojo_library | yes | build gate |
 | [`broker_compaction`](../src/broker_compaction/README.md) | no | no | mojo_library | yes | build gate |
 | [`broker_coordinator`](../src/broker_coordinator/README.md) | no | no | mojo_library | yes | build gate |

@@ -33,8 +33,8 @@ The phase timers are `phase_timers`: compiled in only by `-D KOMIRA_PHASE_TIMERS
 On the build farm, as a build target (nothing runs on the machine you type on):
 
 ```text
-./buck2 build komira//src/bench_q6_phases:q6_phase_probe[phases.json] --show-output
-./buck2 build komira//src/bench_q6_phases:q6_phase_probe[plan.txt] --show-output
+./buck2 build komira//src/sql_shell:q6_phase_probe[phases.json] --show-output
+./buck2 build komira//src/sql_shell:q6_phase_probe[plan.txt] --show-output
 ```
 
 The target stages TPC-H scale factor 1 with the pinned DuckDB and its tpch extension (one action, cached for the next run), then runs the probe program on `lineitem` (a second action). The probe checks every answer against the TPC-H reference for scale factor 1 (123141078.2283) and exits non-zero if one differs. The thread counts and the number of runs are attributes of the target (`threads`, `runs`).

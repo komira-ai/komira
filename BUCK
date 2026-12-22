@@ -524,7 +524,7 @@ _TESTS_LINTS = [
 # The surface x capability matrix (tools/build/lint/surface_capability_matrix.bzl;
 # the rules and today's census: docs/surface_capability_matrix.md): for every
 # surface and every capability of the plan, the surface e2e test target that
-# exercises it end to end (in src/tests/e2e/<surface>_e2e/), or `-`. The
+# exercises it end to end (in src/tests/e2e/<surface>_e2e/, the sql surface's in src/sql_shell), or `-`. The
 # ledger is tests/surface_capability_matrix.bzl, Starlark so the build graph
 # resolves each named target (one that does not exist fails the build). It
 # fails on a malformed or lying row (a duplicate pair, an unknown name, a
@@ -547,6 +547,9 @@ _TESTS_LINTS = [
         "src/plan_ir/logical_plan.mojo": ["PLAN_", "SOURCE_", "JOIN_"],
     },
     not_capabilities = NOT_CAPABILITIES,
+    # The sql surface's end-to-end tests are src/sql_shell's sql_e2e; every
+    # other surface keeps src/tests/e2e/<surface>_e2e.
+    packages = {"sql": "src/sql_shell"},
     rows = MATRIX,
     surfaces = SURFACES,
     tree = ":doc_tree",

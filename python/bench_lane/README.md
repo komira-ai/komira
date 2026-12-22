@@ -1,6 +1,6 @@
 # The Python lane of the benchmark runner
 
-The benchmark runner (`src/bench_runner`) times one corpus query on DuckDB and
+The benchmark runner (`src/sql_shell/bench_runner`) times one corpus query on DuckDB and
 on one arm. A lane adds arms that run in a worker process the runner starts.
 This directory is the Python lane: a worker that runs the corpus queries on
 **pandas**, **polars** or **komira's Python SDK**, the same queries as the

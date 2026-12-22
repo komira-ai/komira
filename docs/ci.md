@@ -764,7 +764,7 @@ merged and closed with the change that fixed it:
 | komira-ai/komira#2002 | `elfsyms` read no Mach-O archive, so snappy's prefix header failed | komira-ai/komira#2158 |
 
 What those sweeps left, none of it a `//src` library that failed to build for darwin-arm64 then (the
-one that fails now, `sdk_exec`'s `test_run_sql_make_date`, is in the table above, komira-ai/komira#2531):
+one that fails now, `test_run_sql_make_date`, a welded test of `sql_shell` since it moved from `sdk_exec`, is in the table above, komira-ai/komira#2531):
 
 - `//third_party/aws-lc`'s libssl and `bssl` stay linux-x86_64 only (limit `aws-lc-x86-64-linux`).
   No library depends on them: only the `mojo_test`s of `//src/tests/e2e/komira_tls_interop_e2e`,

@@ -13,7 +13,7 @@ TPC-H scale factor 1 as a cached farm build, with DuckDB's answers to the 22 cor
 
 | sub-target | holds |
 |---|---|
-| `[data]` | a directory with `tpch/sf1/<table>.parquet` for the eight tables, the layout `bench_data` and `bench_runner` read (`DECIMAL(15,2)` and `DATE` kept) |
+| `[data]` | a directory with `tpch/sf1/<table>.parquet` for the eight tables, the layout `bench_data` and the benchmark runner (`src/sql_shell/bench_runner`) read (`DECIMAL(15,2)` and `DATE` kept) |
 | `[answers.txt]` | the recorded answers, one record per query, in `bench_duckdb`'s reference format |
 | `[lock]` | the size and sha256 of every staged file and a fingerprint of them (`bench_data`'s lock) |
 | `[queries]` | a directory of `q1.sql` .. `q22.sql`: each query's corpus text, byte for byte, written by the answers program next to the answers it recorded for them, so a consumer that is not written in Mojo runs the text the answers belong to |

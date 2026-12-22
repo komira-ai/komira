@@ -519,8 +519,11 @@ site's launch back.
 ### Measured
 
 **MEASURED** on the build farm's Linux x86_64 workers, at `-O3` (the `mojo_binary` default) and
-`--target-cpu` x86-64-v3. The engine program is `//src/sdk_exec:copy_runner`, the one program in
-`sdk_exec`; it imports `sdk_exec`, whose closure is what `komira_direct` links.
+`--target-cpu` x86-64-v3. The engine program is `//src/sdk_exec:copy_runner`, at the measured
+commit the one program in `sdk_exec`; it imports `sdk_exec`, whose closure is what `komira_direct`
+links. Both programs of the table have since moved with the SQL-driven tests to `src/sql_shell`
+(`//src/sql_shell:copy_runner`, and `//src/sql_shell:komira_bench_runner_main`, which now also runs
+stored plans); the figures are those of the targets as named, at the measured commit.
 
 | program | libraries reached, at the measured commit (`./buck2 uquery "kind(mojo_library, deps(<target>))"`; the count includes the test helpers a library's tests name) | one `mojo build` | executable |
 |---|---|---|---|

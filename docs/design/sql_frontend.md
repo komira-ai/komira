@@ -186,13 +186,15 @@ full corpus, the old path has nothing left to prove.
 
 Other SQL-driven suites move with their subject:
 
-- The `sdk_exec` tests named `test_run_sql_*` (`src/sdk_exec/tests/`) test parse, bind and run
-  together. They move to the SQL process's package. The engine-only coverage they gave becomes plan tests
-  next to `test_run_plan`.
-- The end-to-end SQL suite (`src/tests/e2e/sql_e2e`) gets a runner that calls the SQL library and
-  the plan door. Its case list and DuckDB answers are unchanged.
+- The tests named `test_run_sql_*` test parse, bind and run together. They are in the SQL
+  process's package (`src/sql_shell/tests/`), with the `COPY` read-back against DuckDB and
+  `copy_runner`; they call `run_sql` until it leaves the engine. The engine-only coverage they gave is
+  plan tests in `sdk_exec`, next to `test_run_plan` (`test_run_plan_*`).
+- The end-to-end SQL suite (`src/sql_shell/sql_e2e`) has a runner that calls the SQL library and
+  the plan door; the cases the shell does not answer yet are listed in its `shell_gaps.tsv` and also
+  run through `so.sql_result`. Its case list and DuckDB answers are unchanged.
 - Benchmarks: the TPC-H and h2o query text (`src/bench_corpus`) stays as data. Today the komira
-  arm of `src/bench_runner` hands the text to `run_sql`, and the Python and TypeScript lanes run
+  arm of `src/sql_shell/bench_runner` hands the text to `run_sql`, and the Python and TypeScript lanes run
   komira through `Session.sql`. After the split the komira runner feeds each query to the SQL
   library at build time and runs the stored plan, so the engine is measured without the parser.
   The Python and TypeScript lanes use per-query frame programs, as their pandas and polars lanes
@@ -229,7 +231,7 @@ pull request. Main stays green.
 | 1 | `komira_plan_stream_run` in the ABI (minor version) | C driver test: start a plan, cancel it, see the cancel error; the progress callback fires. The same cases as the SQL cancel tests today (`src/so/tests/c/abi_driver.c`, `src/so/tests/test_sql_cancel.mojo`), run through a plan. |
 | 2 | Python and Mojo frame terminals take a run handle: cancel and progress for frames | the Python cancel and interrupt tests that use `sql` today (`python/tests/test_sql_cancel.py`, `test_sql_interrupt.py`), rewritten to a frame; each fails if the handle is not passed. |
 | 3 | A plan scan carries a location and a `WireSourceAccess`; the codec accepts object-store and HTTP sources and the lazy Hive scan; `komira_bind_source` added beside the old name | codec round-trip tests; a plan-door test that reads a fake object-store source with credentials; the existing binding tests pass through both names. |
-| 4 | `WireWriteTarget` gains partition columns; the engine writes by plan | a plan-door test writes a partitioned dataset and reads it back, with the same data as the SQL partition-by test (`src/sdk_exec/tests/test_run_sql_copy_partitioned.mojo`). |
+| 4 | `WireWriteTarget` gains partition columns; the engine writes by plan | a plan-door test writes a partitioned dataset and reads it back, with the same data as the SQL partition-by test (`src/sql_shell/tests/test_run_sql_copy_partitioned.mojo`). |
 | 5 | `src/sql_shell` library: SQL text to plan bytes to the plan door, in process; catalog and footers owned by the library | new test: every case of a small corpus slice runs through the old `run_sql` and the new path, bytes equal. |
 | 6 | Differential test over the full corpus (old path against new path) | green over all cases; list lines equal. A binder change that alters any case's answer turns it red. |
 | 7 | The SQL process: its interface as the endpoint design defines it, cancel of a running query, `CREATE TABLE AS` | process tests: a client sends SQL and gets the answer; a syntax error reports line and column; cancelling a long query cancels it; the further tests the endpoint design names. |

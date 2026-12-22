@@ -143,6 +143,8 @@ pages = [
     "src/sdk_exec/README.md",
     "src/sql/README.md",
     "src/sql_shell/README.md",
+    "src/sql_shell/bench_q6_phases/README.md",
+    "src/sql_shell/bench_runner/README.md",
     "src/viewport/README.md",
 ]
 
@@ -309,9 +311,7 @@ pages = [
 name = "Observability"
 pages = [
     "src/anomaly/README.md",
-    "src/bench_q6_phases/README.md",
     "src/bench_report/README.md",
-    "src/bench_runner/README.md",
     "src/log/README.md",
     "src/log_query/README.md",
     "src/metrics/README.md",

@@ -6,18 +6,18 @@
 # test target for each filled cell. BUCK declares one mojo_test per
 # capability of the SQL surface, test_sql_<capability>. It stages only that
 # capability's cases with their DuckDB answers, the tables, and no refusal
-# list. Each case it names must be answered and equal DuckDB's answer: a case
-# komira refuses is a problem, because a refusal is not the capability
-# exercised. The test's arguments name the capability and its cases
+# list, and with the whole gap list (runner.mojo), whose lines for other
+# capabilities' cases are left alone. Each case it names must be answered and
+# equal DuckDB's answer, through the shell or, for a case the SQL shell does
+# not answer yet (shell_gaps.tsv), through `so.sql_result`: a case komira
+# refuses is a problem, because a refusal is not the capability exercised. The test's arguments name the capability and its cases
 # (`--capability=<name>`, `--cases=<a>,<b>,...`). The staged corpus must hold
 # exactly those cases, so a case lost or added on the way is a problem, never
 # a smaller test.
 # =============================================================================
 
-from so import Session
-
 from .corpus import Corpus
-from .runner import check_corpus
+from .runner import Doors, check_corpus
 
 
 def flag_value(args: List[String], name: String) raises -> String:
@@ -56,7 +56,7 @@ def _count(names: List[String], name: String) -> Int:
 
 
 def check_capability(
-    mut session: Session, corpus: Corpus, capability: String, want: List[String]
+    mut doors: Doors, corpus: Corpus, capability: String, want: List[String]
 ) -> List[String]:
     """Every problem of running the cases `want` of `capability`, each line
     naming the capability: a name that is empty, named twice or not staged;
@@ -88,7 +88,7 @@ def check_capability(
             problems.append(prefix + "case " + c.name + " is staged but not named")
     if len(corpus.refusals) > 0:
         problems.append(prefix + "a refusal list is staged; every case of a capability must be answered")
-    var report = check_corpus(session, corpus)
+    var report = check_corpus(doors, corpus, False)
     for p in report.problems:
         problems.append(prefix + p)
     return problems^

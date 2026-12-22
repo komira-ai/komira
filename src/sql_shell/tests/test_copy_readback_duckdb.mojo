@@ -11,7 +11,7 @@
 # DuckDB's, and both trees read back alike, by DuckDB and by komira; every
 # case of cases.sql is checked.
 #
-# A test of the `copy_readback` library (src/sdk_exec/BUCK). `:copy_komira` ran
+# A test of the `copy_readback` library (src/sql_shell/BUCK). `:copy_komira` ran
 # every COPY line of tests/copy/cases.sql through run_sql and wrote
 # `counts.tsv`, each case's `Count`. `:copy_readback_oracle` ran the same lines
 # in the pinned DuckDB, which wrote its own file for each, then

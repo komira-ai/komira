@@ -2,7 +2,10 @@
 # query of one suite on the pinned DuckDB and the komira arm, writes the
 # results (output.mojo) and prints the report.
 #
-# The arm is `KomiraArm` (komira_arm.mojo): the query text goes to `run_sql`.
+# The arm is `StoredPlanArm` (stored_plan_arm.mojo) over the directory of plans
+# `--plans` names, which the komira arm requires: the plan made for the query
+# at build time is what the engine runs, and the query text goes to DuckDB
+# alone. A run with no `--plans` is a bad command line (exit status 2).
 # With `--worker` it is a `WorkerArm` (worker_arm.mojo) instead: the program
 # `--worker`, started with the `--worker-arg` words and no shell, is a lane's
 # worker serving one library (pandas, polars, the komira Python or TypeScript
@@ -39,8 +42,8 @@ from bench_report import DuckDbPin, exit_code, summarize
 
 from .arm import EngineArm
 from .cache import CacheDropper, NoCacheDropper, ProcDropCaches
-from .flags import RunFlags, parse_flags, usage
-from .komira_arm import KomiraArm
+from .flags import RunFlags, parse_flags, plans_dir_of, usage
+from .stored_plan_arm import StoredPlanArm
 from .worker_arm import WorkerArm
 from .output import console_text, write_run
 from .query import QuerySpec
@@ -135,6 +138,8 @@ def _drive[
 
 def _run(args: List[String]) raises -> Int:
     var f = parse_flags(args)
+    if f.worker.byte_length() == 0:
+        _ = plans_dir_of(f)
     var manifest = find_manifest(f.dataset, f.scale)
     var text = trim_query_text(Path(f.sql_file).read_text())
     var query = QuerySpec(f.suite.copy(), f.query_id.copy(), manifest.name.copy(), text^, f.order_keys.copy())
@@ -154,7 +159,7 @@ def _run(args: List[String]) raises -> Int:
             raise e^
         worker.finish()
         return status
-    var arm = KomiraArm()
+    var arm = StoredPlanArm(plans_dir_of(f))
     return _with_dropper(arm, f, manifest, query, pin, lock_sha256)
 
 

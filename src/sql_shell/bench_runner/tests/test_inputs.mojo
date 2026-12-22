@@ -24,6 +24,10 @@
 #   or not, ends in a refusal of the named construct and prepare is recorded.
 # - test_settings_are_checked: each unusable setting is refused; a sweep of one
 #   rep is usable (every rep is in the sweep's median), none is not.
+# - test_the_stored_plans_directory_is_a_flag_the_komira_arm_needs: `--plans`
+#   fills the plans directory, a run without it has none, `plans_dir_of`
+#   refuses that by name and returns the directory otherwise, the flag given
+#   twice is refused, and the usage names it.
 # - test_there_is_no_warmup_flag: every run of a sweep is measured and
 #   recorded, so `--warmup-runs` is an unknown flag, and the usage text does
 #   not offer it.
@@ -39,6 +43,7 @@ from bench_runner import (
     RunSettings,
     parse_flags,
     parse_order_key,
+    plans_dir_of,
     queries_file_text,
     queries_listing,
     TableBinding,
@@ -232,6 +237,19 @@ def test_there_is_no_warmup_flag() raises:
     var f = parse_flags(_words(_required() + String(" --warm-sweeps 4 --warm-reps 9")))
     assert_equal(f.warm_sweeps, 4)
     assert_equal(f.warm_reps, 9)
+
+
+def test_the_stored_plans_directory_is_a_flag_the_komira_arm_needs() raises:
+    var without = parse_flags(_words(_required()))
+    assert_equal(without.plans, String(""))
+    with assert_raises(contains="missing --plans (the directory of stored plans the komira arm runs)"):
+        _ = plans_dir_of(without)
+    var given = parse_flags(_words(_required() + String(" --plans plans/dir")))
+    assert_equal(given.plans, String("plans/dir"))
+    assert_equal(plans_dir_of(given), String("plans/dir"))
+    with assert_raises(contains="--plans given twice"):
+        _ = parse_flags(_words(_required() + String(" --plans a --plans b")))
+    assert_true(usage().find("--plans DIR") >= 0)
 
 
 def main() raises:

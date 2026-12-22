@@ -15,7 +15,9 @@ struct RunFlags(Copyable, Movable):
     whole KiB; `threads` is the flag, or `cores`. `worker` is the program of
     a lane's worker (`--worker`), empty for the in-process komira arm, and
     `worker_args` its arguments in order (each `--worker-arg`, which may
-    repeat and whose value may start with `--`)."""
+    repeat and whose value may start with `--`). `plans` is the directory of
+    stored plans the in-process komira arm runs (`--plans`); empty when the
+    flag is not given."""
 
     var duckdb_path: String
     var duckdb_version: String
@@ -45,6 +47,7 @@ struct RunFlags(Copyable, Movable):
     var js_measure_result: Bool
     var worker: String
     var worker_args: List[String]
+    var plans: String
 
     def __init__(out self):
         self.duckdb_path = String("")
@@ -75,6 +78,7 @@ struct RunFlags(Copyable, Movable):
         self.js_measure_result = False
         self.worker = String("")
         self.worker_args = List[String]()
+        self.plans = String("")
 
 
 def usage() -> String:
@@ -91,6 +95,7 @@ def usage() -> String:
         "  [--cold-sweeps N --cold-reps N --drop-caches-file PATH]\n"
         "  [--pass-max X] [--max-silence-ms N]\n"
         "  [--js-measure-result]   (print one final summary line of JSON)\n"
+        "  --plans DIR   (the stored plans the komira arm runs; required without --worker)\n"
         "  [--worker PATH [--worker-arg WORD]...]   (a lane's worker as the arm, in place of komira in process)\n"
     )
 
@@ -217,6 +222,8 @@ def parse_flags(args: List[String]) raises -> RunFlags:
             f.drop_caches_file = v^
         elif flag == "--max-silence-ms":
             f.max_silence_ms = _int(v, flag)
+        elif flag == "--plans":
+            f.plans = v^
         elif flag == "--worker":
             f.worker = v^
         elif flag == "--worker-arg":
@@ -250,3 +257,12 @@ def parse_flags(args: List[String]) raises -> RunFlags:
     if f.cold_sweeps > 0 and f.drop_caches_file.byte_length() == 0:
         raise Error("--cold-sweeps needs --drop-caches-file")
     return f^
+
+
+def plans_dir_of(f: RunFlags) raises -> String:
+    """The directory of stored plans the in-process komira arm runs. Raises
+    when `--plans` was not given: the arm has no plan to run without it. A run
+    with `--worker` runs no stored plan and gives none."""
+    if f.plans.byte_length() == 0:
+        raise Error("missing --plans (the directory of stored plans the komira arm runs)")
+    return f.plans.copy()
