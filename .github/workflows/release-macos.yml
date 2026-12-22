@@ -125,7 +125,9 @@ jobs:
         run: ./buck2 build //release/ci:buck2_failure --out "$RUNNER_TEMP/buck2_failure"
       # The side-by-side check's tools (tools/build/side_by_side/README.md), for the analysis beside its
       # buildrules-query twin at the end. Built here, in the configuration of the builds above, so that the
-      # last step runs in the analysis's configuration and builds nothing.
+      # last step runs in the analysis's configuration and builds nothing. Like the two builds above it,
+      # it has no bound of its own: the pull request's check built the same target, so it comes from the
+      # cache.
       - name: build the side-by-side tools
         id: side_by_side_tools
         run: echo "path=$(./buck2 build komira//tools/build/side_by_side:tools --show-full-simple-output)" >> "$GITHUB_OUTPUT"
@@ -208,7 +210,8 @@ jobs:
       # runs release/darwin_analysis.bxl again in the same configuration (from the daemon's state of the
       # step above) and release/query's darwin_analysis_check over a buildrules query of the same graph,
       # and fails when their verdicts differ. It runs whatever the analysis's verdict, so a refusal is
-      # compared too.
+      # compared too. After an analysis that ran out its bound, this step waits on that command too and
+      # fails at its own bound: the run is red either way.
       - name: the macOS analysis agrees with its buildrules-query twin
         id: side_by_side
         timeout-minutes: 4

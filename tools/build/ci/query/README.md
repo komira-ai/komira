@@ -85,11 +85,13 @@ the `EXCLUDED` rows of its cell, as `check_nodes` asks) and `tasks_graph` (the
 package, whole), `excluded_<n>` (the labels of the `n`th `EXCLUDED` row),
 `libraries` (the macOS list's query) and `platform`.
 
-The data file is one file for both cores: the keys of `ci_roots`
-(`aggregate`, `source_kind`, `registration_kind`, `naming_kind`, `platform`)
-and of `darwin_src` (`scope`, `kinds`, `path`, `regenerate`, `excluded`,
-`one_of_each`), and two that would clash with the second: `ci_excluded` (the
-pattern of each row of `EXCLUDED`) and `ci_regenerate` (`REGENERATE`).
+The data file is the one every twin reads. Of it this twin reads the keys of
+`ci_roots` but `universe` (`aggregate`, `ci_excluded`, `source_kind`,
+`registration_kind`, `naming_kind`, `platform`), those of `darwin_src`
+(`scope`, `kinds`, `path`, `regenerate`, `excluded`, `one_of_each`), and
+`ci_regenerate` (`REGENERATE`). `ci_excluded` and `ci_regenerate` carry the
+`ci_` prefix because darwin_src's `excluded` and `regenerate` rows have other
+shapes.
 
 What stays with the script, because the graph of unconfigured targets cannot
 answer it or because another twin holds it:

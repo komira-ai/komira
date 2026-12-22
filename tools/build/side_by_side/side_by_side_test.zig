@@ -601,19 +601,19 @@ test "a file only one side writes fails the run, named with its side; listed in 
     try t.expect(std.mem.indexOf(u8, r[1], "same: darwin_src (") != null);
     try t.expect(std.mem.endsWith(u8, r[1], "side_by_side: FAILED\n"));
 
-    try w.tmp.dir.writeFile(.{ .sub_path = "exclusions.tsv", .data = EXCLUSIONS ++ "line\ttargets\ttest_roots/komira/src/a:test\tthe analysis' answer\nline\ttargets\troots/komira/:extra\ta select branch\nline\tdarwin_analysis\tx\tanother set's case\n" });
+    try w.tmp.dir.writeFile(.{ .sub_path = "exclusions.tsv", .data = EXCLUSIONS ++ "line\ttargets\ttest_roots/komira/src/a:test\tthe analysis' answer\nline\ttargets\troots/komira/:extra\ta select branch\n" });
     r = try w.report(&.{other});
     try t.expectEqual(@as(u8, sbs.EXIT_SAME), r[0]);
     try t.expect(std.mem.indexOf(u8, r[1], "excluded: targets: test_roots/komira/src/a:test (only the BXL script writes it)\n  exclusion: the analysis' answer\nexcluded: targets: roots/komira/:extra (only the buildrules twin writes it)\n  exclusion: a select branch\nsame: targets (2 files by the BXL script, 2 by the twin, 2 differ)\n") != null);
 }
 
-test "a line exclusion whose path both sides write, or that names no case, is stale and fails the run" {
+test "a line exclusion whose path both sides write, or that names no case compared by files, is stale and fails the run" {
     var w = try World.init();
     defer w.deinit();
-    try w.tmp.dir.writeFile(.{ .sub_path = "exclusions.tsv", .data = EXCLUSIONS ++ "line\ttargets\troots/komira/:top\tonce differed\nline\tgone\troots/x\ta case since deleted\n" });
+    try w.tmp.dir.writeFile(.{ .sub_path = "exclusions.tsv", .data = EXCLUSIONS ++ "line\ttargets\troots/komira/:top\tonce differed\nline\tgone\troots/x\ta case since deleted\nline\tcases\tcases: x\ta case compared by its verdict\n" });
     const r = try w.report(&.{});
     try t.expectEqual(@as(u8, sbs.EXIT_DIFFERS), r[0]);
-    try t.expect(std.mem.startsWith(u8, r[1], "STALE EXCLUSION: no case is named gone (roots/x)\n"));
+    try t.expect(std.mem.startsWith(u8, r[1], "STALE EXCLUSION: no case compared by files is named gone (roots/x)\nSTALE EXCLUSION: no case compared by files is named cases (cases: x)\n"));
     try t.expect(std.mem.indexOf(u8, r[1], "STALE EXCLUSION: targets: roots/komira/:top is written by both or by neither\nDIFFERS: targets (2 files by the BXL script, 2 by the twin, 0 differ)\n") != null);
 }
 

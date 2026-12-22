@@ -1,4 +1,4 @@
-//! twinkit: what the twins of komira's target-list BXL scripts share (README.md, "The twins"): their
+//! twinkit: what the twins of komira's target-list BXL scripts share (README.md, "The list cases"): their
 //! command line, their data file, and the JSON of the buildrules queries they read.
 //!
 //!   <twin> queries --data <file>

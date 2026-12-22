@@ -165,7 +165,7 @@ runs. The pull request's check configures nothing for macOS.
 - `line<TAB><case><TAB><path><TAB><reason>`, for a case compared by files.
   The path is one that one side writes and the other does not. When both sides
   write it, or neither does, the line is stale. A line naming a case that no
-  set has is stale too.
+  set compares by files is stale too.
 
 ## Building
 

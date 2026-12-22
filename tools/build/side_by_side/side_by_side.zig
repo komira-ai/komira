@@ -520,14 +520,14 @@ pub fn casesOf(set: Set) []const ListCase {
 pub fn check(a: std.mem.Allocator, cfg: Config, exclusions: Exclusions, runner: Runner, out: *std.Io.Writer) !bool {
     var c: Ctx = .{ .a = a, .cfg = cfg, .runner = runner, .out = out };
     var ok = true;
-    // A line exclusion of a case of no set can never occur: stale.
+    // A line exclusion of no case compared by files, in either set, is never read: stale.
     for (exclusions.lines) |x| {
         var known = false;
         for ([_]Set{ .pr, .macos }) |set| {
-            for (casesOf(set)) |k| known = known or std.mem.eql(u8, k.name, x.case);
+            for (casesOf(set)) |k| known = known or (k.compare == .files and std.mem.eql(u8, k.name, x.case));
         }
         if (!known) {
-            try out.print("STALE EXCLUSION: no case is named {s} ({s})\n", .{ x.case, x.line });
+            try out.print("STALE EXCLUSION: no case compared by files is named {s} ({s})\n", .{ x.case, x.line });
             ok = false;
         }
     }
