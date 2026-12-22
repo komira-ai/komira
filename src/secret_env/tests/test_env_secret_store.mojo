@@ -103,7 +103,7 @@ def test_bad_names_are_refused_before_lookup_and_not_quoted() raises:
         var msg = _refusal(store, bad[i])
         assert_true(msg.startswith("EnvSecretStore: secret env name"), msg)
         if bad[i].byte_length() > 3:
-            assert_equal(msg.find(bad[i]), -1, "the refused handle is not quoted")
+            assert_true(bad[i] not in msg, "the refused handle is not quoted")
     assert_equal(probe.lookup_count(), 0, "no lookup for a refused handle")
 
 
@@ -122,7 +122,7 @@ def test_over_length_value_is_refused_naming_the_handle_only() raises:
     var store = EnvSecretStore[MapEnv](env^)
     var msg = _refusal(store, "BIG_TOKEN")
     assert_true(msg.startswith("EnvSecretStore: environment variable BIG_TOKEN: "), msg)
-    assert_equal(msg.find("qqqq"), -1, "the value never appears in the refusal")
+    assert_true("qqqq" not in msg, "the value never appears in the refusal")
 
     var at_limit = MapEnv()
     at_limit.set("MAX_TOKEN", String("q") * MAX_SECRET_LEN)
@@ -137,7 +137,7 @@ def test_display_is_redacted() raises:
     var v = store.resolve("API_TOKEN")
     var shown = String(v)
     assert_equal(shown, "SecretValue(<redacted:11B>)")
-    assert_equal(shown.find("hunter2"), -1)
+    assert_true("hunter2" not in shown)
 
 
 def test_each_resolve_is_one_lookup() raises:

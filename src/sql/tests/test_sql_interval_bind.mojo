@@ -16,6 +16,10 @@
 #   2. The folds hold in every expression binder: a WHERE predicate, a
 #      correlated subquery's inner predicate, and a post-aggregate
 #      expression. (catches: the fold wired into one binder only)
+#   2b. A DATE shifted by an HOUR, MINUTE or SECOND interval is refused by name,
+#      a constant DATE, a DATE column, a chain and `date_add` alike (a DATE
+#      shift carries whole months and days only). (catches: the sub-day unit
+#      folded or shifted as days or as zero)
 #   3. The TPC-H Q1 and Q6 queries bind, their WHERE clauses carrying the
 #      folded date. (catches: the corpus queries still refused)
 #   4. A DATE column (or any DATE-typed expression) `+/- INTERVAL` and
@@ -357,6 +361,20 @@ def test_interval_const_reads_months_and_days() raises:
     assert_equal(neg.days, -5)
     var neg_year = interval_const(SqlExpr.interval_lit(-1, SXIVL_YEAR), True)
     assert_equal(neg_year.months, 12)
+
+
+def test_date_shifted_by_a_sub_day_interval_is_refused() raises:
+    _refuses("date '2000-01-01' + interval '1' hour", "HOUR, MINUTE or SECOND")
+    _refuses("date '2000-01-01' - interval '30' minute", "HOUR, MINUTE or SECOND")
+    _refuses("interval '5' second + date '2000-01-01'", "HOUR, MINUTE or SECOND")
+    # A DATE column takes the `DateAdd` path, which carries months and days
+    # only: a sub-day unit is refused there too, never shifted as days.
+    _refuses("d + interval '1' hour", "HOUR, MINUTE or SECOND")
+    _refuses("d - interval '30' minute", "HOUR, MINUTE or SECOND")
+    _refuses("interval '5' second + d", "HOUR, MINUTE or SECOND")
+    _refuses("d + interval '1' day + interval '1' hour", "HOUR, MINUTE or SECOND")
+    _refuses("date_add(d, interval '1' hour)", "HOUR, MINUTE or SECOND")
+    _refuses("interval '1' hour", "only accepted as")
 
 
 def test_interval_anywhere_else_is_refused() raises:

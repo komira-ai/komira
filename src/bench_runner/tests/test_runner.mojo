@@ -1127,7 +1127,7 @@ def test_a_failure_of_the_arm_is_recorded_as_its_stage() raises:
     assert_equal(out.warm.cells[1].stage.text(), String("EXEC_FAIL"))
     assert_equal(out.outcomes[0].note, String("no column nope"))
     assert_equal(out.outcomes[1].note, String("out of memory"))
-    assert_equal(write_result_json(out.warm).find(String("out of memory")), -1)
+    assert_false(String("out of memory") in write_result_json(out.warm))
     assert_true(format_run(out).find(String("tpch/q6  BIND_FAIL  UNVERIFIED:komira did not run  no column nope")) >= 0)
 
 
