@@ -63,7 +63,7 @@ def _bad(var e: Expr, what: String) raises:
     except err:
         raised = True
         assert_true(
-            String(err).find("Project expression 0: column 'nope' not found") != -1,
+            "Project expression 0: column 'nope' not found" in String(err),
             what + ": " + String(err),
         )
     assert_true(raised, what + ": the unknown column is found")
@@ -72,7 +72,7 @@ def _bad(var e: Expr, what: String) raises:
 def _noted(var e: Expr, want: String, what: String) raises:
     var r = validate_plan_report(_plan(e^))
     assert_equal(r.num_unvalidated(), 1, what + ": one note")
-    assert_true(r.note(0).find(want) != -1, what + ": " + r.note(0))
+    assert_true(want in r.note(0), what + ": " + r.note(0))
 
 
 def _c(n: String) -> Expr:
@@ -99,6 +99,7 @@ def test_one_child_kinds() raises:
     _bad(Expr.substring(_c("nope"), 1, 2), "substring")
     _bad(Expr.upper(_c("nope")), "string_fn")
     _bad(Expr.year(_c("nope")), "extract")
+    _bad(Expr.date_add(1, 2, _c("nope")), "date_add")
     _bad(Expr.sqrt(_c("nope")), "math_fn")
     _bad(Expr.round_digits(RDG_ROUND, _c("nope"), 2), "round_digits")
     _bad(Expr.round_digits(RDG_TRUNC, _c("nope"), -1), "round_digits (trunc)")
@@ -174,19 +175,19 @@ def test_window_names() raises:
         validate_plan(_plan(_window("nope", s.copy(), a.copy())))
     except e:
         err = String(e)
-    assert_true(err.find("(window arg): column 'nope'") != -1, err)
+    assert_true("(window arg): column 'nope'" in err, err)
     err = String()
     try:
         validate_plan(_plan(_window("b", n.copy(), a.copy())))
     except e:
         err = String(e)
-    assert_true(err.find("(window PARTITION BY): column 'nope'") != -1, err)
+    assert_true("(window PARTITION BY): column 'nope'" in err, err)
     err = String()
     try:
         validate_plan(_plan(_window("b", s.copy(), n.copy())))
     except e:
         err = String(e)
-    assert_true(err.find("(window ORDER BY): column 'nope'") != -1, err)
+    assert_true("(window ORDER BY): column 'nope'" in err, err)
 
 
 def test_unresolvable_kinds_are_noted() raises:

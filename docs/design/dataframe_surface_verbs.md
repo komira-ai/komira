@@ -708,6 +708,36 @@ polars-shaped (`kpl`):
 
 - a reader given an `s3://` path (not built): the readers take a local path
 
+### `scan_sqlite`
+
+Not a capability of the matrix yet, so no cell of it is filled; the section lists the readers.
+[database_source.md](database_source.md) designs them.
+
+Plan: SCAN, a binding-backed open kind: `komira.sqlite.table` (`path`, `table`) or `komira.sqlite.query`
+(`path`, `query`, `arg.<i>`, and with `partition_on` `partition_column`, `partition_num`,
+`partition_lo`, `partition_hi`), with `SOURCE_VARIANT_BINDING` and the columns learned by a zero-row
+plan.
+
+Engine today: cut, for a local SQLite file: one read-only statement, so one snapshot and one split; with
+`partition_on`, one statement per range on one connection, read in order inside one read transaction,
+so still one snapshot and one split. The projection and a row limit with no filter are passed to the
+scan; the frame's filter is kept above it.
+
+pandas-shaped (`km`):
+
+- `km.read_sql(sql, con)`, a table name is a table read and any other string a query
+- `km.read_sql_query(sql, con, params=None)`, SQLite's own SQL with `?` placeholders
+- `km.read_sql_table(table_name, con, columns=None)`, a whole table; `schema` other than `None` refused
+
+polars-shaped (`kpl`):
+
+- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of SQLite's own SQL;
+  `iter_batches`, `batch_size`, `execute_options` and an `infer_schema_length` other than 100 refused
+- `kpl.read_database_uri(query, uri, partition_on=None, partition_range=None, partition_num=None,
+  schema_overrides=None)`, the same, read in `partition_num` ranges of an integer column with
+  `partition_on`; a list of queries, `protocol`, `engine`, `execute_options` and
+  `pre_execution_query` refused
+
 ### `sort`
 
 Plan: SORT, every key with an explicit `nulls_first` (rules section 8, ruling 5).
@@ -1054,6 +1084,16 @@ The pandas-shaped skin also takes pandas' spellings of those: `"Int64"` and the 
 integer and float names (`"UInt8"`, `"Float64"`, ...), `"boolean"`, and `"str"`, and Python's types `bool`, `int` (int64), `float` (float64) and
 `str` (string). `"object"` and `"category"` are refused by name, because neither
 names one Arrow type.
+
+A cast from a string to `int32`, `int64`, `float32` or `float64` reads the text as the skin's
+library reads it, not as SQL `CAST` does (`python/komira/_text_numbers.py`). `astype` reads it with
+Python's `int()` and `float()`, as pandas does: spaces around the number (ASCII and Unicode), `_`
+between digits, and for a float a `.`, an exponent, `inf`, `infinity` and `nan`; a `float32` is the
+`float64` rounded again, as numpy rounds it. polars `cast` reads ASCII only: a sign and digits, and
+for a float a `.`, an exponent, `inf`, `infinity` and `nan`; a `float32` is rounded once. Text the
+library does not read fails the query, naming the text, or is null under `strict=False`. The one
+departure: Python reads the decimal digits of every script (`'٣'` is 3), and `astype` reads `0`-`9`
+only: a text that fails and holds a character outside ASCII says so in its message.
 
 ## The refusal tables
 

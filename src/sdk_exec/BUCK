@@ -282,6 +282,43 @@ _EXPR_BESIDE_AGG_TEST_DATA = {
 
 _EXPR_BESIDE_AGG_TEST_DATA.update({c + ".tsv": ":expr_beside_agg_oracle[" + c + ".tsv]" for c in _EXPR_BESIDE_AGG_CASES})
 
+# DuckDB's table and answers for test_run_sql_date_shift:
+# tests/date_shift/data.sql writes orders.parquet (two DATE columns), and each
+# line of tests/date_shift/cases.sql shifts a DATE column by an INTERVAL or by
+# an integer and writes DuckDB's answer.
+_DATE_SHIFT_CASES = [
+    "date_add_form",
+    "filter_on_integer_shift",
+    "integer_on_left",
+    "interval_chain",
+    "interval_on_left",
+    "minus_integer",
+    "minus_month_interval",
+    "minus_year_clamps",
+    "negative_count_interval",
+    "negative_integer",
+    "plus_days_interval",
+    "plus_integer",
+    "plus_month_clamps",
+    "probe_ship_after_a_week",
+]
+
+sql_oracle(
+    name = "date_shift_oracle",
+    srcs = [
+        "tests/date_shift/data.sql",
+        "tests/date_shift/cases.sql",
+    ],
+    outputs = ["orders.parquet"] + [c + ".tsv" for c in _DATE_SHIFT_CASES],
+)
+
+_DATE_SHIFT_TEST_DATA = {
+    "cases.sql": "tests/date_shift/cases.sql",
+    "orders.parquet": ":date_shift_oracle[orders.parquet]",
+}
+
+_DATE_SHIFT_TEST_DATA.update({c + ".tsv": ":date_shift_oracle[" + c + ".tsv]" for c in _DATE_SHIFT_CASES})
+
 # DuckDB's tables and answers for test_run_sql_star_exclude:
 # tests/star_exclude/data.sql writes orders.parquet and customers.parquet, and
 # each line of tests/star_exclude/cases.sql runs one SELECT of a star with an
@@ -619,6 +656,7 @@ _SUBQUERY_CASES = [
     "not_in_int32",
     "not_in_int32_nulls",
     "not_in_string",
+    "not_in_date",
     "not_in_distinct_nulls",
     "not_in_distinct_null_free",
     "not_in_group_having_nulls",
@@ -757,6 +795,12 @@ _WINDOW_CASES = [
     "expr_two_windows",
     "expr_window_in_case",
     "expr_window_in_function",
+    "group_order_by_unselected_count",
+    "group_order_by_unselected_key",
+    "group_partition_rank_by_sum",
+    "group_rank_by_count",
+    "group_rank_by_sum",
+    "group_windows_having",
     "lag_f_default",
     "lag_lead_default",
     "lag_lead_t",
@@ -768,6 +812,7 @@ _WINDOW_CASES = [
     "ordered_output",
     "over_where",
     "percent_rank_cume_dist",
+    "rank_decimal_m",
     "rank_dense_rank",
     "row_number_g",
     "row_number_s_desc",
@@ -776,6 +821,7 @@ _WINDOW_CASES = [
     "running_sum_f",
     "running_sum_v",
     "several_windows",
+    "subquery_rank_by_sum",
     "two_keys",
     "value_functions",
     "whole_partition_aggs",
@@ -839,6 +885,55 @@ _WINDOW_FRAMES_TEST_DATA = {"cases.sql": "tests/window_frames/cases.sql"}
 _WINDOW_FRAMES_TEST_DATA.update({f + ".parquet": ":window_frames_oracle[" + f + ".parquet]" for f in _WINDOW_FRAMES_FILES})
 
 _WINDOW_FRAMES_TEST_DATA.update({c + ".tsv": ":window_frames_oracle[" + c + ".tsv]" for c in _WINDOW_FRAMES_CASES})
+
+# DuckDB's answers for test_run_sql_generate_series: each line of
+# tests/generate_series/cases.sql runs one query over generate_series or range
+# (and the committed tests/generate_series/events.csv) and writes its answer.
+_GENERATE_SERIES_CASES = [
+    "int_inclusive",
+    "int_exclusive",
+    "int_step",
+    "int_negative_step",
+    "int_range_negative_step",
+    "int_one_argument",
+    "int_range_one_argument",
+    "int_wrong_direction",
+    "int_one_value",
+    "int_range_empty",
+    "int_null_bound",
+    "int_null_step",
+    "int_alias",
+    "int_largest",
+    "int_filter",
+    "int_aggregate",
+    "int_limit",
+    "int_join",
+    "int_types",
+    "date_by_day",
+    "date_by_week",
+    "date_by_month",
+    "date_range_by_year",
+    "date_timestamp_by_hour",
+    "date_timestamp_down_by_month",
+    "date_range_by_seconds",
+    "date_types",
+    "fill_gaps_by_day",
+    "fill_gaps_sum",
+]
+
+sql_oracle(
+    name = "generate_series_oracle",
+    srcs = ["tests/generate_series/cases.sql"],
+    inputs = {"events.csv": "tests/generate_series/events.csv"},
+    outputs = [c + ".tsv" for c in _GENERATE_SERIES_CASES],
+)
+
+_GENERATE_SERIES_TEST_DATA = {
+    "cases.sql": "tests/generate_series/cases.sql",
+    "events.csv": "tests/generate_series/events.csv",
+}
+
+_GENERATE_SERIES_TEST_DATA.update({c + ".tsv": ":generate_series_oracle[" + c + ".tsv]" for c in _GENERATE_SERIES_CASES})
 
 # DuckDB's table and answers for test_run_sql_partition_topn:
 # tests/partition_topn/data.sql writes top.parquet, and each line of
@@ -1052,6 +1147,8 @@ mojo_library(
         "tests/test_run_sql_correlated.mojo": _CORRELATED_TEST_DATA,
         "tests/test_run_sql_csv.mojo": _CSV_TEST_DATA,
         "tests/test_run_sql_cte.mojo": _CTE_TEST_DATA,
+        "tests/test_run_sql_date_shift.mojo": _DATE_SHIFT_TEST_DATA,
+        "tests/test_run_sql_generate_series.mojo": _GENERATE_SERIES_TEST_DATA,
         "tests/test_run_sql_group_keys_mixed.mojo": _MIXED_TEST_DATA,
         "tests/test_run_sql_expr_beside_agg.mojo": _EXPR_BESIDE_AGG_TEST_DATA,
         "tests/test_run_sql_make_date.mojo": _MAKE_DATE_TEST_DATA,

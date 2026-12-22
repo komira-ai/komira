@@ -1,7 +1,8 @@
+load("@buildrules//rules/docs:defs.bzl", "docs_site")
 load("@komira//node:install_test.bzl", "INSTALL_REGISTRY")
 load("@komira//node:task_examples.bzl", "npm_registry_install", "npm_task_example", "npm_task_examples")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64")
-load("@komira//tools/build/readme_examples:task_pages.bzl", "task_pages_check")
+load("@komira//tools/build/readme_examples:task_pages.bzl", "task_dirs", "task_pages_check")
 
 # The TypeScript examples of the common tasks (docs/tasks/README.md): one
 # directory per task, `<rank>-<slug>/`, after an entry of
@@ -27,40 +28,56 @@ export_file(
 
 # The catalogue against the directories (tools/build/readme_examples/task_pages.bzl):
 # each directory is a task that is not a gap, holds exactly its three files,
-# and its page shows example.ts and expected_output.txt byte for byte; every
-# gap names its issues. `:pages[check]` is the same commands' freshness check
-# of the pages that a package README has, `:pages[fill]` the patch that mends a
-# stale page (git apply it from the repository root).
+# and its page links example.ts and expected_output.txt (docs/tasks/README.md,
+# "A page that links its files"); every gap names its issues.
 task_pages_check(
     name = "pages",
     profile = "typescript",
     catalogue = "komira//docs/tasks:catalogue.json",
     catalogue_display = "docs/tasks/catalogue.json",
-    srcs = _FILES,
     tree = ":tree",
-    display = "node/docs/tasks",
 )
 
-# Each task's example, one target per directory, named as the directory: the
+# Each task's example, one target per directory, named as the directory, a
+# doc_examples target (buildrules rules/docs) that lists the directory's
+# example.ts, expected_output.txt and page.md: the
 # package's tarball and the platform package installed into an empty project
 # by the pinned npm with the pinned apache-arrow and nothing else, no network,
 # example.ts type-checked there under strict with the pinned TypeScript and run
 # by the pinned Node.js 24 from a new empty directory, what it prints held to
 # expected_output.txt byte for byte (tools/build/node_tools, `run-task-example`).
 # And each probe, `<task>__probe_<name>`: it must throw exactly its recorded
-# line. A probe that runs to the end is red: the feature exists, and the page,
-# its catalogue status and the probe change with it.
+# line, a doc_examples target that lists its two files. A probe that runs to
+# the end is red: the feature exists, and the page, its catalogue status and
+# the probe change with it. Each run reads its own directory's files, so an
+# edit of one directory runs its examples alone.
 #
 # `:examples` is the aggregate of all of them (node/task_examples.bzl): the one
 # root of the check set (its file, ci/roots/komira/node/docs/tasks:examples)
 # for them, so a task directory added or removed changes no file outside its
 # own. Building it, on linux-x86_64 in the pull request's check, builds every
 # example and probe, and one that fails is named by its own label.
-npm_task_examples(
+_RUNS = npm_task_examples(
     name = "examples",
     files = _FILES,
-    tree = ":tree",
     display = "node/docs/tasks",
+)
+
+# The pages through docblocks (buildrules rules/docs, `docs_site`, with
+# docs.toml beside this file): `:docs_manifest` holds docs.toml to its schema
+# and every page to a section; `:docs_links` holds every link and anchor of the
+# pages, a link to a task's example.ts or expected_output.txt to a file of its
+# directory; `:docs_examples` holds every file of every task directory to a run
+# above that lists it (`example-untested`); and `:docs_blocks_<page>` reads the
+# code blocks of one page (a page links its example.ts and expected_output.txt
+# and holds no copy of either). `:docs_check` is all of them, the root of the
+# check set for them.
+docs_site(
+    name = "docs",
+    manifest = "docs.toml",
+    examples = _RUNS,
+    example_roots = task_dirs(_FILES),
+    pages = glob(["*/page.md"]),
 )
 
 # The examples as anyone gets the package (node/task_examples.bzl,

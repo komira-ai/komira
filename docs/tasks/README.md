@@ -72,48 +72,46 @@ In each tree (`<ext>` is the form's extension, `.sql`, `.py` or `.ts`):
 - `page.md` is the task's page in that form: its first line is `# ` and the question, then a
   one-line answer, the program, its output, notes, and the related tasks by rank.
 
-A page shows a file through an include marker, on the line directly before a fence, both at the
-start of their lines:
+### A page that links its files
 
-````markdown
-<!-- include example.py -->
-```python
-...example.py, byte for byte...
+A page is plain Markdown that docblocks, the docs tool of buildrules, reads: it links its program
+and its expected output, and shows neither as a copy.
+
+```markdown
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold
+what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 ```
-````
 
-The fence's word is fixed by the file's extension (`.sql` is `sql`, `.py` is `python`, `.ts` is
-`typescript`, `.txt` is `text`), and the marker names a file of the task directory by its file name. Every page includes
-its form's example and `expected_output.txt`. A fence that shows no file says why on the line before
-it, as `<!-- not-tested: <reason> -->`, and the page should say so in its prose too. A fence of any
-form's code word (`sql`, `python`, `typescript` or `mojo`) needs an include or that marker, on every
-page, so a TypeScript page cannot slip in an unchecked Python fence. So does a `text` fence that
-directly follows code or an include with only blank lines between, so a page never shows output that
-no run printed. The near misses of those words (`SQL`, `py`, `ts`, `Mojo`) are refused, naming the
-word to use. A file is shown once, ends in a line feed, and holds no carriage return, byte order mark
-or line ending in a space or a tab.
+Every page of the three trees has this form. The pages check (`tasks-check` of the README examples
+tool, `tools/build/readme_examples/task_page.zig`) holds it to these rules, each refusal named as
+`page.md:<line>`, or `page.md` alone when it has no line:
 
-These are the rules of every document in komira that shows files, not of task pages alone: a
-package README's examples are held by the same rules, from the same code, through the same commands
-(`check` and `fill` of the README examples tool, one row each of the rule table in
-`tools/build/readme_examples/include.zig`). What differs is only the row: a README names
-`examples/<name>.mojo` (and `examples/<name>.expected_output.txt`) where a page names a file of its
-own directory, and fences its examples in `mojo` where a page uses its form's word. The README side is
-[Source-first READMEs](../../tools/build/mojo/README.md#source-first-readmes), and the design of both
-is [docs/design/documentation_tests.md](../design/documentation_tests.md). The marker words are
-spelled once, in `MARKERS` of `tools/build/readme_examples/markers.zig`.
+- the first line is `# ` and the task's question;
+- every file every page of its tree shows is the target of a link outside code and code spans: the
+  example and `expected_output.txt` by their names, and a shared file of the tree (`run_sql.py` and
+  `run_sql.ts` of the SQL tree) as the link its profile gives, `../run_sql.py` and
+  `../../../../node/docs/run_sql.ts`. A page that leaves out the link to such a file is refused;
+- a fence of any form's code word (`sql`, `python`, `typescript` or `mojo`) says
+  `ignore (<reason>)` after its word, as ```` ```python ignore (needs a Postgres server, which the
+  check does not have) ````: no run backs a block of code on a page. docblocks reads the reason,
+  and the site shows it as "Not run by komira's tests: <reason>.". A page of one form cannot show
+  another form's program unmarked;
+- a near miss of a code word (`SQL`, `py`, `ts`, `Mojo`) is refused, naming the word to use;
+- a `text` fence directly after code, with only blank lines between, is refused: the output is the
+  linked `expected_output.txt`, so a page never shows output that no run printed;
+- the SQL profile also holds the steps every SQL page shows, word for word, once (below).
 
-**A stale page is mended by `fill`, as a README is.** After editing an example or its
-`expected_output.txt`, build the `:pages[fill]` of its tree (`//python/docs/sql_tasks:pages[fill]`,
-`//python/docs/tasks:pages[fill]`, `//node/docs/tasks:pages[fill]`) and apply the patch it writes from the repository root with
-`git apply`: it rewrites every stale include block of every page from its file and touches nothing
-else, and it is empty when every page is fresh.
+Nothing is generated into a page, and nothing is compared with it: the page holds no copy of a
+file, so an edit of an example or its `expected_output.txt` leaves every page as it is. The design
+is [docs/design/documentation_tests.md](../design/documentation_tests.md); a package README is
+written by hand and its examples are run by the inline README gate
+([README examples](../../tools/build/mojo/README.md#readme-examples)).
 
 ## The SQL tree
 
 No program of its own runs a `.sql` file: an SDK's `sql()` does. Two short files, each kept once
 for the whole tree, run a task's `example.sql` statement by statement and print every result, and
-every SQL page shows both through include markers:
+every SQL page links both:
 [python/docs/sql_tasks/run_sql.py](../../python/docs/sql_tasks/run_sql.py), with the Python
 package, and [node/docs/run_sql.ts](../../node/docs/run_sql.ts), with the TypeScript one. A reader
 copies what the tests ran.
@@ -136,9 +134,9 @@ copies what the tests ran.
 - **Inputs.** An example makes its input files itself, with `COPY (<query of literal rows>) TO
   '<file>'`, and reads them in the query (`read_csv('<file>')`). A task directory holds no input
   file.
-- **The page** shows `example.sql` and its output, then the steps that run them, which are the same
-  on every SQL page and spelled once, as the `sql` profile's `steps` in `profiles.zig` (every page
-  holds them word for word), then `run_sql.py` and `run_sql.ts`.
+- **The page** links `example.sql` and `expected_output.txt`, then holds the steps that run them,
+  which are the same on every SQL page and spelled once, as the `sql` profile's `steps` in
+  `profiles.zig` (every page holds them word for word), and link `run_sql.py` and `run_sql.ts`.
 - **A probe** is `probe_<name>.sql` with `probe_<name>.error.txt`, and the line is the engine's
   message alone, with no error type, so that both runs hold it.
 
@@ -155,16 +153,12 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
   - every entry whose record for the tree's form is `works` or `partial` has a directory;
   - every directory holds the three files and nothing but probe pairs, a probe's error file is one
     line, and only a `partial` form has probes;
-  - every page follows the marker rules above, each include equal to its file byte for byte.
+  - every page follows the rules above: it links its files and shows no copy of them.
 
   It is `tasks-check --profile <form>` of the Zig tool `//tools/build/readme_examples:tool`
   (`task_pages_check`, `tools/build/readme_examples/task_pages.bzl`), which reads the page through
   the shared Markdown module and holds it by the rules above. Every tree's `:pages` reads the whole
-  catalogue, so a change to the catalogue alone is checked by each of them. A stale include is named
-  as `page.md:<line>`, the first line of the fence that is not the file's, with the line of the file
-  it should be and the `[fill]` that mends it. Building `:pages` also builds `:pages[check]`, the
-  tool's `check --kind task --profile <form>` over every page: the freshness check a package
-  README's `[tests][readme][check]` is. `:pages[fill]` is the patch above.
+  catalogue, so a change to the catalogue alone is checked by each of them.
 
   Its output is a report: a line `<directory> <status>` per directory of the tree, a line
   `rank <n> <slug>: sql <status>, python <status>, typescript <status>, mojo <status>` per entry
@@ -203,6 +197,22 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
   dependency, declared from the directories, so a pull request that adds or removes a task
   directory changes no file outside the directory and adds no root file. A run that fails is still
   named by its own label, `//<package>:<rank>-<slug>`.
+- `//python/docs/tasks:docs_check` is the docs check of the Python pages, buildrules'
+  `docs_site` over [python/docs/tasks/docs.toml](../../python/docs/tasks/docs.toml), with the
+  docblocks of the buildrules cell: `:docs_manifest` holds docs.toml to every page,
+  `:docs_links` every link and anchor of the pages (a link to a file of a task directory, an
+  example root, must name a file there), `:docs_blocks_<page>` reads each page's blocks with
+  `docblocks run` (a fence that says `ignore (<reason>)` is not run), and `:docs_examples` holds every file of
+  every task directory to `:doc_examples_<rank>-<slug>`, whose marker is written only after that
+  directory's runs above passed (`task_doc_examples`, `python/task_examples.bzl`): a file under a
+  task directory that no such target lists fails with `example-untested`. `:llms` depends on it, so
+  it is in the check whenever the pages are.
+- `//node/docs/tasks:docs_check` is the same check of the TypeScript pages, over
+  [node/docs/tasks/docs.toml](../../node/docs/tasks/docs.toml). There each task's and each probe's
+  run is itself a `doc_examples` target of buildrules (`npm_task_examples`,
+  `node/task_examples.bzl`): a task's lists its directory's `example.ts`, `expected_output.txt` and
+  `page.md`, a probe's its two files, and its run is `run-task-example` over them, so an edit of one
+  directory runs its examples alone. Every page links its files, so docs.toml skips no fence.
 - `//python/docs/tasks:frames_only` reads the `example.py` of each directory its list names, one
   per line in sorted order, and runs none: it is red when one's code calls a method that reaches
   SQL (`sql`, `register`, `register_<anything>` or `add_sql_binding`), naming the line of the
@@ -227,15 +237,12 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
     `refuses_probe_with_syntax_error`.
 
 **Platforms.** The pull request's check runs every example on linux-x86_64, the TypeScript ones on
-the pinned Node.js 24, and on macOS arm64 the Python examples the change reaches. Each Python
+the pinned Node.js 24. Each Python
 example and probe has a macOS twin, `//python/docs/tasks:<rank>-<slug>_macos_arm64` (and
 `<rank>-<slug>__probe_<name>_macos_arm64`): the same run on the macOS arm64 wheel, in the pinned
-macOS CPython 3.13, on the farm's Macs. The macOS part of the check
-([docs/ci.md](../ci.md#the-macos-part-of-the-check)) builds the twin of each example and probe the
-change reaches: a change to one task directory runs that directory's twins, a change to the
-wheel's closure runs every twin, and a change that reaches no example runs none. Each Python target
-reads its own task directory only (`<rank>-<slug>__files`), so a change to one directory reaches no
-other. After merge, `release-macos.yml` builds every twin, as
+macOS CPython 3.13, on the farm's Macs. No pull request builds a twin: macOS is checked only after
+the merge. Each Python target reads its own task directory only (`<rank>-<slug>__files`), so a
+change to one directory reaches no other. After merge, `release-macos.yml` builds every twin, as
 `//python/docs/tasks:examples_macos_arm64`, in its step `build the macOS Python harness tests`. An
 example that cannot run on macOS by design says so on its page; none does today. The SQL tree's
 Python runs have twins too, `//python/docs/sql_tasks:<rank>-<slug>_macos_arm64`, which only

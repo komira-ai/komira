@@ -44,7 +44,9 @@ from sql.sql_bind_window_order import (
     _OK_COLUMN, _OK_OUTPUT, _bind_order, _bind_window_projection,
     _classify_order_keys, _has_window, _order_key_name, _order_output_column,
 )
+from sql.sql_bind_window_group import _bind_grouped_windows
 from sql.sql_catalog import SqlCatalog
+from sql.sql_window_keys import _select_is_grouped
 from sql.sql_parser import parse_sql
 from sql.sql_token import tokenize
 
@@ -140,15 +142,16 @@ def _select(stmt: SelectStmt, cat: SqlCatalog) raises -> LogicalPlan:
         order_expr_names,
     )
     if has_window:
-        if has_agg or grouped:
-            raise Error(
-                "SQL not supported: a window function combined with GROUP BY /"
-                " aggregation in the same SELECT"
+        if _select_is_grouped(stmt):
+            plan = _bind_grouped_windows(
+                stmt, schema, scope, plan^, cat, cte, prebound, order_names,
+                order_carry, order_expr_idx, order_expr_names,
             )
-        plan = _bind_window_projection(
-            stmt, schema, scope, plan^, cat, cte, prebound, order_names,
-            order_carry, order_expr_idx, order_expr_names,
-        )
+        else:
+            plan = _bind_window_projection(
+                stmt, schema, scope, plan^, cat, cte, prebound, order_names,
+                order_carry, order_expr_idx, order_expr_names,
+            )
     elif has_agg or grouped:
         plan = _bind_aggregate(
             stmt, schema, scope, plan^, cat, cte, prebound, order_names,
@@ -653,7 +656,7 @@ def test_having() raises:
 def test_deparse_names_of_expressions() raises:
     _check(
         "SELECT count(*) + count(k), sum(v + 1), max(k IS NULL), max(s LIKE 'x%'), max(s NOT LIKE 'y%'), min(DATE '1995-03-15'), max(true), max(false), max(-k), max(@k), sum(abs(k)), count(CASE WHEN k > 1 THEN 1 ELSE 0 END), max(CAST(v AS DOUBLE)), max(TRY_CAST(k AS DOUBLE)), max(position('b' IN s)), max(k || 'x'), max(k ^ 2), max(s ^@ 'a'), max(1.5), max('x'), max(TIMESTAMP '2021-01-01 00:00:00'), max(TIMESTAMPTZ '2021-01-01 00:00:00+00'), max(NOT b), mean(v), MEAN(v), SUM(K) FROM t",
-        "ERR: SQL not supported: TRY_CAST. Its contract is to answer NULL where the cast fails, so a gap in the underlying cast becomes an INVISIBLE wrong answer rather than an error. Two known ones: TRY_CAST('3.5' AS BIGINT) is 4 in DuckDB v1.5.3 and would be NULL here (`cast_string_to_int64` in kernels parses an integer spelling only), and TRY_CAST(<INT64_MIN> AS INTEGER) is NULL there and would not be here (`eval_cast`, the integer cast in column_kernels, has no null-on-overflow arm). Use CAST(x AS DOUBLE), which refuses loudly instead."
+        "ERR: SQL not supported: the `||` string-concatenation operator. DuckDB's `||` PROPAGATES NULL (`'a' || NULL` is NULL) where this engine's only concatenation, `concat()`, SKIPS a NULL operand (`concat('a', NULL)` is 'a'), and answering one for the other would be wrong on every row with a NULL. The missing primitive is a STRING-typed NULL value in the plan (the CASE that would propagate the NULL has no string NULL to return). `concat(a, b)` is served for the NULL-skipping answer, and is EXACT wherever neither operand can be NULL."
     )
     _check(
         "SELECT mean(v), MEAN(v), avg(v), SUM(K), max(t.k) FROM t",
@@ -872,6 +875,42 @@ def test_having_null_comparisons_and_literals() raises:
     _check(
         "SELECT k FROM t GROUP BY k HAVING abs(sum(v), 1) > 0",
         "ERR: SQL bind error: abs() takes exactly 1 argument here — got 2. DuckDB has no 2-argument form of abs().",
+    )
+
+
+def test_having_null_safe_tests() raises:
+    # `IS DISTINCT FROM` over an aggregate hoists the aggregate once and
+    # lowers to the NULL tests and `=`; a boolean test types its operand
+    # against the aggregate outputs.
+    _check(
+        "SELECT k FROM t GROUP BY k HAVING max(v) IS NOT DISTINCT FROM NULL",
+        "Project(exprs=[ColRef(k)])\n"
+        "  Filter(predicate=UnaryOp(IS_NULL, ColRef(_agg_x0)))\n"
+        "    Aggregate(group_by=[ColRef(k)], aggs=[MAX(ColRef(v)).alias(\"_agg_x0\")])\n"
+        "      Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT k FROM t GROUP BY k HAVING max(v) IS DISTINCT FROM min(v)",
+        "Project(exprs=[ColRef(k)])\n"
+        "  Filter(predicate=UnaryOp(NOT, BinaryOp(OR, BinaryOp(AND, UnaryOp(IS_NULL, ColRef(_agg_x0)), UnaryOp(IS_NULL, ColRef(_agg_x1))), BinaryOp(AND, BinaryOp(AND, UnaryOp(IS_NOT_NULL, ColRef(_agg_x0)), UnaryOp(IS_NOT_NULL, ColRef(_agg_x1))), BinaryOp(EQ, ColRef(_agg_x0), ColRef(_agg_x1))))))\n"
+        "    Aggregate(group_by=[ColRef(k)], aggs=[MAX(ColRef(v)).alias(\"_agg_x0\"), MIN(ColRef(v)).alias(\"_agg_x1\")])\n"
+        "      Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT k FROM t GROUP BY k HAVING max(v) > 1 IS NOT FALSE",
+        "Project(exprs=[ColRef(k)])\n"
+        "  Filter(predicate=BinaryOp(OR, UnaryOp(IS_NULL, BinaryOp(GT, ColRef(_agg_x0), Literal(ScalarValue(int64, 1)))), BinaryOp(GT, ColRef(_agg_x0), Literal(ScalarValue(int64, 1)))))\n"
+        "    Aggregate(group_by=[ColRef(k)], aggs=[MAX(ColRef(v)).alias(\"_agg_x0\")])\n"
+        "      Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT k FROM t GROUP BY k HAVING max(v) IS TRUE",
+        "ERR: SQL not supported: `IS [NOT] TRUE` / `IS [NOT] FALSE` over an operand that"
+        " is not a BOOLEAN. DuckDB casts the operand to BOOLEAN first (`1 IS TRUE`"
+        " is true), and this engine has no cast to BOOLEAN, so only a BOOLEAN"
+        " operand is served; a column of another type can be compared instead"
+        " (`i <> 0`). An operand whose type is not known here, such as an"
+        " outer-query column inside a subquery, is refused too."
     )
 
 

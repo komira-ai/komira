@@ -1,7 +1,8 @@
+load("@buildrules//rules/docs:defs.bzl", "docs_site")
 load("@komira//python:dependencies.bzl", "PROTOBUF_MACOS", "PROTOBUF_WHEEL", "PYARROW_MACOS", "PYARROW_MACOS_OTHER_WHEELS", "PYARROW_WHEELS")
 load("@komira//python:install_test.bzl", "wheel_install_test")
 load("@komira//python:pythons.bzl", "PYTHONS")
-load("@komira//python:task_examples.bzl", "macos_twin", "task_examples")
+load("@komira//python:task_examples.bzl", "macos_twin", "task_doc_examples", "task_examples")
 load("@komira//tools/build/llms:defs.bzl", "site_text")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64")
 load("@komira//tools/build/readme_examples:task_pages.bzl", "task_dirs", "task_pages_check", "task_probes")
@@ -26,19 +27,16 @@ filegroup(
 
 # The catalogue against the directories (tools/build/readme_examples/task_pages.bzl):
 # each directory is a task whose python form works or is partial, holds exactly
-# its three files, and its page shows example.py and expected_output.txt byte
-# for byte; every such entry has its directory; every gap names its issues and
-# every other entry records each form. `:pages[check]` is the same commands' freshness check of
-# the pages that a package README has, `:pages[fill]` the patch that mends a
-# stale page (git apply it from the repository root).
+# its three files, and its page links example.py and expected_output.txt
+# (docs/tasks/README.md, "A page that links its files"); every such entry has
+# its directory; every gap names its issues and every other entry records each
+# form.
 task_pages_check(
     name = "pages",
     profile = "python",
     catalogue = "komira//docs/tasks:catalogue.json",
     catalogue_display = "docs/tasks/catalogue.json",
-    srcs = _FILES,
     tree = ":tree",
-    display = "python/docs/tasks",
 )
 
 # The site's text for machines (docs/design/komira_dev_for_machines.md;
@@ -65,9 +63,32 @@ site_text(
     tree = ":tree",
     tree_display = "python/docs/tasks",
     checks = [
+        ":docs_check",
         ":examples",
         ":pages",
     ],
+)
+
+# The docs check of the pages (docs.toml beside this file; buildrules'
+# rules/docs/README.md, "docs_site"), on linux-x86_64 with the docblocks of the
+# buildrules cell: `:docs_manifest` holds docs.toml to every page,
+# `:docs_links` every link and anchor of the pages, `:docs_blocks_<page>`
+# runs `docblocks run` over one page (a block of a fence it does not run says
+# `ignore (<reason>)`; docs.toml skips the python fences of a page that still
+# includes its files), and `:docs_examples` holds every file of every task
+# directory, an example root of docs.toml, to `doc_examples_<task>`
+# (python/task_examples.bzl, `task_doc_examples`): the directory's files, its
+# marker written only after its wheel tests passed. A file under a root that
+# no target lists fails with example-untested. `:docs_check` is all of them,
+# and `:llms` above depends on it, so the pull request's check builds them.
+docs_site(
+    name = "docs",
+    manifest = "docs.toml",
+    examples = task_doc_examples(_FILES),
+    example_roots = task_dirs(_FILES),
+    # The task pages alone: llms_head.md is the head of the site text, no
+    # page of docs.toml's.
+    pages = glob(["*/page.md"]),
 )
 
 _WHEELS = [
@@ -99,10 +120,8 @@ _DRIVER = "komira//python/tests:run_task_example.py"
 # Each of them has a macOS twin, `<target>_macos_arm64`: the same run on the
 # macOS arm64 wheel, in the macOS CPython 3.13 with the macOS pyarrow and
 # protobuf, on the farm's macOS workers.
-# The macOS part of the pull request check builds the twin of each example
-# and probe the change reaches (tools/build/ci/darwin.bzl), and the whole
-# set, `:examples_macos_arm64`, when the change is built as the aggregate;
-# release-macos.yml builds `:examples_macos_arm64` after the merge
+# No pull request builds them: release-macos.yml builds the whole set,
+# `:examples_macos_arm64`, after the merge
 # (DARWIN_PYTHON_HARNESS, release/darwin_libs.bzl). The twins are left out of
 # the Linux check set (tools/build/ci/rules.bzl, EXCLUDED).
 task_examples(
@@ -148,9 +167,8 @@ _ALL = [a for t in task_dirs(_FILES) for a in ["--task", t]] + [a for p in task_
 # interpreter (`macos_python`) with its macOS pyarrow,
 # `:examples_py311_macos_arm64` and so on. release-macos.yml builds them after
 # the merge (DARWIN_PYTHON_HARNESS, release/darwin_libs.bzl). They are not in
-# `:examples_macos_arm64`, so the pull request's macOS part, which builds the
-# CPython 3.13 twins of what a change reaches, does not build them, and the
-# Linux part leaves them out by their name (tools/build/ci/rules.bzl, EXCLUDED).
+# `:examples_macos_arm64`, and the pull request's check leaves them out by their
+# name (tools/build/ci/rules.bzl, EXCLUDED).
 [wheel_install_test(
     name = macos_twin("examples" + p["suffix"]),
     python = p["macos_python"],

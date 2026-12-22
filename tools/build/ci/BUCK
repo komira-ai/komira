@@ -25,6 +25,7 @@ zig_test(
         "assert_remote/fixtures/build_cached.log",
         "assert_remote/fixtures/build_failed_unknown_target.log",
         "assert_remote/fixtures/build_remote.log",
+        "assert_remote/fixtures/bxl_analysis_cold.log",
         "assert_remote/fixtures/bxl_cached.log",
         "assert_remote/fixtures/bxl_remote.log",
         "assert_remote/fixtures/test_cached_remote.log",
@@ -108,50 +109,54 @@ zig_exe(
     visibility = ["//tools/build/ci:change_cli_cases"],
 )
 
-# darwin_targets: writes the targets of the macOS part of the pull request's check (pr.yml, step
-# `the macOS targets to build`) from the log of darwin.bxl:select, and sets the step's output `any`
-# when there is one (darwin_targets/darwin_targets.zig says what it reads and refuses). The pull
-# request's check builds it on the farm and runs it on the runner. Its cases are recorded runs of
-# darwin.bxl:select (darwin_targets/fixtures); welded: the tool is built only when they pass.
-_DARWIN_TARGETS_FIXTURES = [
-    "darwin_targets/fixtures/select_broken.log",
-    "darwin_targets/fixtures/select_example.log",
-    "darwin_targets/fixtures/select_none.log",
-    "darwin_targets/fixtures/select_some.log",
-    "darwin_targets/fixtures/select_whole.log",
-]
-
+# group_watch: stops a merge group's run of the pull request's check once the merge queue no longer
+# builds that group (pr.yml, job `group_watch`; group_watch/group_watch.zig says what it asks GitHub
+# and when it cancels). The job builds it on the farm and runs it on the runner. Its cases run the
+# watch against a fake gh and a fake clock; welded: the tool is built only when they pass.
 zig_test(
-    name = "darwin_targets_unit",
+    name = "group_watch_unit",
     exec_compatible_with = LINUX_X86_64,
-    src = "darwin_targets/darwin_targets_test.zig",
-    imports = ["darwin_targets/darwin_targets.zig"] + _DARWIN_TARGETS_FIXTURES,
+    src = "group_watch/group_watch_test.zig",
+    imports = ["group_watch/group_watch.zig"],
     busybox = "komira//tools/build/toolchains:busybox",
     zig = "komira//tools/build/toolchains:zig_next",
 )
 
 zig_exe(
-    name = "darwin_targets",
+    name = "group_watch",
     exec_compatible_with = LINUX_X86_64,
-    src = "darwin_targets/darwin_targets.zig",
-    unit_tests = [":darwin_targets_unit", "komira//tools/build/toolchains:zig_next_version"],
+    src = "group_watch/group_watch.zig",
+    unit_tests = [":group_watch_unit", "komira//tools/build/toolchains:zig_next_version"],
     busybox = "komira//tools/build/toolchains:busybox",
     zig = "komira//tools/build/toolchains:zig_next",
     visibility = ["PUBLIC"],
 )
 
-# The cases of darwin_targets' executable (darwin_targets/darwin_targets_cli_test.zig says what
-# each catches): the built tool run with its flags, as pr.yml runs it, over the recorded logs, in a
-# directory of each case's own; each checks the exit code, stderr and the files written. A build
-# action.
+# The cases of group_watch's executable (group_watch/group_watch_cli_test.zig says what each
+# catches): the built tool run with its flags, as pr.yml runs it, in a directory of each case's own
+# with the stand-in gh (group_watch/stand_in_gh.zig) alone on its PATH; each checks the exit code,
+# stderr and the gh commands asked. A build action.
 zig_test(
-    name = "darwin_targets_cli_cases",
+    name = "group_watch_cli_cases",
     exec_compatible_with = LINUX_X86_64,
-    src = "darwin_targets/darwin_targets_cli_test.zig",
-    imports = _DARWIN_TARGETS_FIXTURES,
-    exec_tools = {"DARWIN_TARGETS": ":darwin_targets"},
+    src = "group_watch/group_watch_cli_test.zig",
+    exec_tools = {
+        "GROUP_WATCH": ":group_watch",
+        "STAND_IN_GH": ":stand_in_gh",
+    },
     busybox = "komira//tools/build/toolchains:busybox",
     zig = "komira//tools/build/toolchains:zig_next",
+)
+
+# What group_watch_cli_cases run as `gh`: it records what it is asked and answers each command from
+# the next line of the case's file (group_watch/stand_in_gh.zig). It runs nothing.
+zig_exe(
+    name = "stand_in_gh",
+    exec_compatible_with = LINUX_X86_64,
+    src = "group_watch/stand_in_gh.zig",
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+    visibility = ["//tools/build/ci:group_watch_cli_cases"],
 )
 
 # The recorded buck2 output of assert_remote's cases, as a directory, for the

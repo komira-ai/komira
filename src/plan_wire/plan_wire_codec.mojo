@@ -157,12 +157,12 @@
 #              vocabulary keeps its wire number (19) reserved, so encoding one
 #              raises in `plan_tag_to_wire` with the tag's name.
 #
-# --- EXPR TAGS: 27 of 29 modelled --------------------------------------------
+# --- EXPR TAGS: 28 of 30 modelled --------------------------------------------
 #   MODELLED   COL_REF, COL_IDX, LITERAL, BINARY_OP, UNARY_OP, ALIAS, IN_LIST,
 #              CAST, CORRELATED_SUBQUERY, WHEN, AGG_FN, EXTRACT, MATH_FN,
 #              MATH_FN2, SUBSTRING, STRING_OP, STRING_FN, STRING_FN_N, REGEXP,
 #              STRUCT_FIELD, STRUCT_FIELD_IDX, MAP_GET, JSON_EXTRACT,
-#              WINDOW_FN, UDF_CALL, UDF_APPLY, ROUND_DIGITS
+#              WINDOW_FN, UDF_CALL, UDF_APPLY, ROUND_DIGITS, DATE_ADD
 #   REFUSED    the other 2 — BETWEEN and SORT_KEY. They are tags NO factory
 #              builds a payload for: `Expr` declares no `_between` /
 #              `_sort_key` field, so the only way to construct one is the bare
@@ -409,6 +409,7 @@ from plan_proto.plan import (
     WireWhen,
     WireAggFn,
     WireExtract,
+    WireDateAdd,
     WireMathFn,
     WireMathFn2,
     WireSubstring,
@@ -510,6 +511,7 @@ from plan_expr.expr import (
     EXPR_WHEN,
     EXPR_AGG_FN,
     EXPR_EXTRACT,
+    EXPR_DATE_ADD,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_SUBSTRING,
@@ -695,6 +697,7 @@ from .plan_wire_udf_check import (
     udf_entry_index,
     udf_frame_schema,
 )
+from .plan_wire_union_branch import branch_schema_under_union
 from plan_expr.scalar_value import ScalarValue
 from scan_source.pushdown_gate import PushdownGate
 from scan_source.scan_binding import (
@@ -1525,6 +1528,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
     var udf_call = List[WireUdfCall]()
     var udf_apply = List[WireUdfApply]()
     var round_digits = List[WireRoundDigits]()
+    var date_add = List[WireDateAdd]()
     var regexp = List[WireRegexp]()
     var struct_field = List[WireStructField]()
     var struct_field_idx = List[WireStructFieldIdx]()
@@ -1973,6 +1977,14 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
                 e.round_digits_count(),
             )
         )
+    elif tag == EXPR_DATE_ADD:
+        # Arm ordinal, not field number — `date_add` is field 29, arm 28.
+        arm = 28
+        var da_child = List[WireExpr]()
+        da_child.append(_expr_to_wire(e.date_add_child_ref(), optimized))
+        date_add.append(
+            WireDateAdd(da_child^, e.date_add_months(), e.date_add_days())
+        )
     else:
         raise Error(
             PLAN_WIRE_UNSUPPORTED_EXPR_TAG + ": '"
@@ -1987,7 +1999,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         alias_^, in_list^, cast^, corr_subq^, when_^, agg_fn^, extract^,
         math_fn^, math_fn2^, substring^, string_op^, regexp^, struct_field^,
         struct_field_idx^, map_get^, json_extract^, window_fn^,
-        string_fn^, string_fn_n^, udf_call^, udf_apply^, round_digits^,
+        string_fn^, string_fn_n^, udf_call^, udf_apply^, round_digits^, date_add^,
     )
 
 
@@ -2104,6 +2116,8 @@ def _expr_tag_of_arm(arm: Int) raises -> UInt8:
         return EXPR_UDF_APPLY
     if arm == 27:
         return EXPR_ROUND_DIGITS
+    if arm == 28:
+        return EXPR_DATE_ADD
     if arm == 0:
         raise _malformed(
             "a WireExpr with NO `node` arm set. The arm IS the node kind — the"
@@ -2578,6 +2592,16 @@ def _expr_from_wire(w: WireExpr, ctx: _DecodeCtx) raises -> Expr:
             rd_op,
             _one_expr(rd.child, "WireRoundDigits.child", ctx),
             rd.digits,
+        )
+    if tag == EXPR_DATE_ADD:
+        if not w.date_add:
+            raise _malformed("EXPR_DATE_ADD with no date_add payload")  # cov: unreachable the generated decoder sets the oneof case with its payload
+        ref da = w.date_add[0]
+        # `months` and `days` are int32 on the wire and Int32 in the engine,
+        # so every wire value is a valid engine value; only the child can be
+        # absent.
+        return Expr.date_add(
+            da.months, da.days, _one_expr(da.child, "WireDateAdd.child", ctx)
         )
     # UNREACHABLE BY CONSTRUCTION and kept anyway: `_expr_tag_of_arm` returns
     # only the 22 tags the ladder above handles and raises on everything else,
@@ -3786,7 +3810,10 @@ def _check_union_branches(p: LogicalPlan) raises:
     THE CHECK IS THE ENGINE'S OWN CONTRACT, NOT AN INVENTED ONE: "every child
     advertises this schema", compared with `_schema_text` so it is the same
     name / type / nullability comparison `_check_output_schema` makes, and so a
-    disagreement reads the same way in both messages.
+    disagreement reads the same way in both messages. One difference: a
+    branch column that is NOT NULL under a nullable union column is admitted
+    (`plan_wire_union_branch`), since the rows it produces are rows the union
+    promised; a nullable branch column under a NOT NULL one is refused.
 
     ⚠ VIEW_REF AND CSE_REF ARE THE SAME TAUTOLOGY AND GET NO CHECK, because
     there is nothing to compare against: they are LEAVES whose subtree is
@@ -3808,8 +3835,11 @@ def _check_union_branches(p: LogicalPlan) raises:
         )
     var want = _schema_text(p.output_schema)
     for i in range(len(d.children)):
-        var got = _schema_text(d.children[i][].output_schema)
-        if got != want:
+        # A branch column may be narrower than the union's: NOT NULL under a
+        # nullable column (plan_wire_union_branch).
+        var branch = d.children[i][].output_schema.copy()
+        if _schema_text(branch_schema_under_union(branch, p.output_schema)) != want:
+            var got = _schema_text(branch)
             raise Error(
                 PLAN_WIRE_OUTPUT_SCHEMA_DIVERGED + ": PLAN_UNION branch "
                 + String(i) + " of " + String(len(d.children))
