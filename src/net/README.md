@@ -67,17 +67,31 @@ assert_equal(parse_ip_literal("192.0.2.10.").value().v4_be, 0x0A0200C0)  # trail
 ```
 
 An IPv6 literal parses bare or in a URL's brackets; one that does not parse
-is refused:
+is refused. `IpAddr.from_v6` builds the same value from its 16 bytes:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises, assert_true -->
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_raises, assert_true -->
 ```mojo
-from net.dns import parse_ip_literal
+from net.dns import IpAddr, parse_ip_literal
 
 var v6 = parse_ip_literal("[2001:db8::1]").value()
 assert_true(v6.is_ipv6())
 assert_equal(Int(v6.v6[0]), 0x20)
 assert_equal(Int(v6.v6[15]), 1)
 assert_equal(Int(parse_ip_literal("::ffff:192.0.2.10").value().v6[12]), 192)
+
+var bytes = SIMD[DType.uint8, 16](0)
+bytes[0] = 0x20
+bytes[1] = 0x01
+bytes[2] = 0x0D
+bytes[3] = 0xB8
+bytes[15] = 1
+var built = IpAddr.from_v6(bytes)
+assert_true(built.is_ipv6())
+assert_false(built.is_ipv4())
+assert_equal(built.family, v6.family)
+for i in range(16):
+    assert_equal(Int(built.v6[i]), Int(v6.v6[i]))  # same as "[2001:db8::1]"
+assert_equal(built.v4_be, 0)
 
 with assert_raises():
     _ = parse_ip_literal("1::2::3")  # two `::`

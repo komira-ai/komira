@@ -502,6 +502,10 @@ def bind_inet6(
     if fd < Int32(0):
         raise Error("bind_inet6: bad fd")
     var sa = sockaddr_in6_bytes(addr, port_host)
+    # FFI-BOUNDARY: libc `bind(2)`. `sa` is a local array that owns the
+    # 28-byte sockaddr_in6; bind borrows its pointer for the call only, and
+    # the kernel copies the address and neither keeps nor frees the pointer.
+    # `sa` lives to the end of this function and is freed with its frame.
     var rc = external_call["bind", Int32](
         fd, sa.unsafe_ptr(), UInt32(_SOCKADDR_IN6_SIZE),
     )
