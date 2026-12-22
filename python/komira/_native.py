@@ -68,7 +68,7 @@ with the Arrow PyCapsule stream interface.
 source after it seals the source's credential. `csv_binding` takes a `skip`
 of lines to skip at the start of the file: 0 calls `komira_csv_binding`, which
 every library has, and a positive one `komira_csv_binding_with_skip` of ABI
-1.14.
+1.15.
 """
 
 from __future__ import annotations
@@ -202,7 +202,7 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
     ),
     "komira_arrow_binding": (13, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
     "komira_csv_binding_with_skip": (
-        14,
+        15,
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint8, ctypes.c_int32, ctypes.c_int32, ctypes.c_int64] + _Out,
     ),
@@ -646,7 +646,7 @@ class Native:
         skip: int = 0,
     ) -> bytes:
         """The `WireScanBinding` bytes of the CSV file at `path`, read after
-        its first `skip` lines; a non-zero `skip` needs ABI 1.14."""
+        its first `skip` lines; a non-zero `skip` needs ABI 1.15."""
         k = _skip(skip)
         c_path = _c_path(path)
         d, h, a = _delimiter(delimiter), _flag("has_header", has_header), _flag("all_varchar", all_varchar)

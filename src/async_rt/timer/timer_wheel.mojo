@@ -227,8 +227,12 @@ def _slot_for_deadline(deadline_ns: Int64, level: UInt8, epoch_ns: Int64) -> UIn
 # NotImplementedError).
 
 
-struct TimerWheel(Deinitable):
+struct TimerWheel(Deinitable, Movable):
     """Hierarchical timing wheel.
+
+    Movable, so that a wheel can live in state that several threads share
+    behind an `ArcPointer` (`SleepWheel` in `wheel_sleeper.mojo` holds one,
+    under a lock: the wheel itself has no synchronization).
 
     full field set declared + __init__ initializes all
     384 buckets to empty Lists. Bucket layout: 6 named `_level_<N>:

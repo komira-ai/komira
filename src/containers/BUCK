@@ -5,6 +5,7 @@ load(":buildrules.mojo.bzl", "mojo_package")
 
 # The typed slab, a type-erased inline value, a variadic pack, a HyperLogLog cardinality sketch:
 # generic containers. The only dependency is atomic_alias.
+# `LruIndex` keeps a recency order of keys within a count budget and a byte budget.
 #
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
 # library file and exists only once the tests of tests/ have passed. The package depends on
