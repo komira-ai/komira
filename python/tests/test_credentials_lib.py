@@ -1,4 +1,4 @@
-"""Credentials on the real libkomira (ABI 1.14 for the Password kind): every kind the package builds
+"""Credentials on the real libkomira (ABI 1.15 for the Password kind): every kind the package builds
 seals on a session, the boundaries the package accepts are accepted by the
 library, and every refusal of the library's credential calls is raised as a
 `CredentialsError` carrying the library's named message,

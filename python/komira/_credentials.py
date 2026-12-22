@@ -32,7 +32,7 @@ import re
 from typing import NoReturn
 
 # The kinds and the fields of ABI 1.2, and the password kind and its two fields
-# of ABI 1.14 (src/so/abi/komira.tsv).
+# of ABI 1.15 (src/so/abi/komira.tsv).
 KOMIRA_CRED_AWS_KEYS = 1
 KOMIRA_CRED_AWS_PROFILE = 2
 KOMIRA_CRED_GCP_SERVICE_ACCOUNT = 3

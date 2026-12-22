@@ -82,6 +82,7 @@ from plan_proto.bound_source import (
     WireFileSource,
     WireSourceAccess,
 )
+from plan_wire import PlanBoundSources
 from proto_codec import decode_proto
 from scan_source.parquet_source import ParquetSource
 from sdk_exec.engine_context import RegisteredTable
@@ -380,6 +381,22 @@ def store_opener[
         if not opener.serves(store.scheme, store.bucket):
             _add_store(opener, session.credentials, store)
     return opener^
+
+
+def plan_bound_sources(session: Session) raises -> PlanBoundSources:
+    """The names a plan run on `session` may read a bound source by: each
+    table the session holds bound to an object store, with the store, bucket
+    and scan node its catalog source reads (`plan_wire.PlanBoundSources`). A
+    scan that names one of them (`WireParquetSource.bound_source`) reads
+    through the file systems `store_opener` builds for the session."""
+    var out = PlanBoundSources()
+    for i in range(len(session.bound_stores.stores)):
+        ref store = session.bound_stores.stores[i]
+        # A table bound to an object store is a Parquet source
+        # (`add_sql_binding_with`); its descriptor names the store.
+        var table = session.engine.catalog.table_of(store.table)
+        out.add(store.table, table.source._parquet.value().fs_descriptor)
+    return out^
 
 
 # ---- one bound source --------------------------------------------------------

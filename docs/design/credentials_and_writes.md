@@ -166,7 +166,8 @@ Fixed before this design and not reopened:
   replaces a taken name (`test_register_parquet_replaces_a_taken_name`).
 - **EXISTS, no credential anywhere in the plan.**
   - `WireParquetSource` (`paths` = 1 to `fs_is_local` = 10, [src/plan_proto/plan.proto](../../src/plan_proto/plan.proto))
-    carries verbatim paths, and the codec refuses a non-local file system.
+    carries verbatim paths, and the codec refuses a non-local file system unless the scan names a
+    source bound on the reader's session (`bound_source` = 12, decision 4).
   - In process, a scan carries `FsDescriptorPod`, which is a scheme, a bucket and a query-local
     `node_id` ([src/plan_expr/fs_descriptor_pod.mojo](../../src/plan_expr/fs_descriptor_pod.mojo)).
   - Secrets are in-process tables keyed by `node_id`: `SecretBindings` holds
@@ -473,6 +474,14 @@ and the name of the credential.
   bounded to plans that stay in the process (the last bullet of this decision).
 - It never carries the session-local binding name (`orders_table`, `sales_catalog`). Two users' `sales_catalog` may
   be two catalogs, and a job manager must not have to guess which.
+  - **BUILT, a decided exception for the plan door.** A plan run in the process that bound the source
+    (`komira_plan_stream`) may name a source bound on that session (`WireParquetSource.bound_source`):
+    the reader resolves the name against its own session's bindings and refuses a name it does not
+    bind (`BIND_NAME_UNBOUND`). The name never reaches a job manager: the OPTIMIZED context decodes
+    with no bindings, so `optimized_plan_to_bytes` refuses a bound scan on the producer's machine.
+    So a plan naming a session binding never leaves the process, which keeps the reason for this
+    decision. A plan that leaves the process can still carry a location and a credential name: the
+    `access` field this decision proposes, field 11 of `WireParquetSource`, is held for it.
 - It carries only the sources the statement uses (decision 3).
 - The wire is permanent, so each field below says what it may hold.
 
@@ -787,7 +796,7 @@ read for identity A.
 ### 8. The C ABI
 
 The three credential rows **EXIST** at ABI 1.2, with session scope only, the kinds and the
-fields below (the `Password` kind and its two fields at ABI 1.14), the two error rows **EXIST** at ABI 1.7, and `komira_add_sql_binding`
+fields below (the `Password` kind and its two fields at ABI 1.15), the two error rows **EXIST** at ABI 1.7, and `komira_add_sql_binding`
 **EXISTS** at ABI 1.10, with session scope only and the `files` kind only (a local path, or
 Parquet objects of an `s3://`, `az://` or `gs://` location; see [Where is the code?](#where-is-the-code)),
 in the golden's spelling ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)):
@@ -814,12 +823,12 @@ komira_last_error_step	Int32	Handle	1.7
     another call value of it, is refused with `CREDENTIAL_NAME_CONFLICT` (decision 2).
   - Kinds and fields are `constant` rows: `KOMIRA_CRED_AWS_KEYS` 1, `_AWS_PROFILE` 2,
     `_GCP_SERVICE_ACCOUNT` 3, `_GCP_TOKEN` 4, `_AZURE_KEY` 5, `_AZURE_SAS` 6, `_BEARER` 7,
-    `_OAUTH2_CLIENT` 8, `_PASSWORD` 9 (**EXISTS** at ABI 1.14: a database login, `USER` and
+    `_OAUTH2_CLIENT` 8, `_PASSWORD` 9 (**EXISTS** at ABI 1.15: a database login, `USER` and
     `PASSWORD`, both required).
   - Each field of decision 1's table has a `KOMIRA_FIELD_*` constant (**EXISTS**): `KEY_ID` 1,
     `SECRET` 2, `SESSION_TOKEN` 3, `PROFILE` 4, `FILE` 5, `TOKEN` 6 (of `GCP_TOKEN` and `BEARER`),
     `ACCOUNT` 7 (of both Azure kinds), `KEY` 8, `SAS` 9, `CLIENT_ID` 10, `CLIENT_SECRET` 11, `SCOPE` 12
-    `TOKEN_URL` 13, and, at ABI 1.14, `USER` 14 and `PASSWORD` 15 (of `PASSWORD`).
+    `TOKEN_URL` 13, and, at ABI 1.15, `USER` 14 and `PASSWORD` 15 (of `PASSWORD`).
     `komira_credential_seal` refuses a definition without a field its kind
     requires; `komira_credential_set` refuses a field its kind does not take, an empty value, one
     longer than 4096 bytes (the `SecretValue` bound) and one that is not UTF-8. Each refusal is
@@ -1116,7 +1125,7 @@ argument: the connection string is the one spelling, and the readers take it.
 - **Python.** The readers of the pandas surface take a connection string:
   `komira.read_sql_table("accounts", "sqlite:///crm.db")` and the same call with a `postgresql:` string
   are built today; `mysql:` strings are refused until their slice. No `komira.postgres` and no public
-  `komira.Password` exist (the kind is in the C ABI at 1.14). For a `postgresql:` string the SDK parses
+  `komira.Password` exist (the kind is in the C ABI at 1.15). For a `postgresql:` string the SDK parses
   the user and password out of the string into a `Password` credential under a generated name
   (`uri.` and 16 hex digits) before the probe, so no value is in the plan.
 - **Plan.** It carries a `WireScanBinding` of a database kind (`komira.sqlite.table` and
@@ -1400,6 +1409,9 @@ only; a local path, or Parquet objects (one key or a glob) of an `s3://`/`s3a://
 `anonymous`, or of a `gs://`/`gcs://` location read with `GcpToken` (its token is each call's bearer
 token, over google.storage.v2 gRPC on TLS at Google's endpoint or an `https://host[:port]` endpoint
 of the source's own; `so.gcs_access`), footers read through the store at the call;
+`komira_bind_source` (ABI 1.14) is the same call under the name of what it does, and a plan's
+Parquet scan that names a bound source (`WireParquetSource.bound_source`) is run by
+`komira_plan_stream` through the same stores (`so.plan_result_with`, decision 4).
 `komira_sql_stream` reads those tables through `so.store_fs`, revealing the sealed values for each
 statement, and refuses a statement whose `gs://` table's credential name now holds another kind
 (`CREDENTIAL_KIND_MISMATCH`). It refuses by name what is not built yet: other scopes

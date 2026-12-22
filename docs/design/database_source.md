@@ -982,7 +982,7 @@ The packages this design adds or changes; a row marked **EXISTS** is built:
 | `src/db_source_mysql` (new) | two of the six scan kinds |
 | `src/db_source_postgres` (new, **EXISTS**) | `komira.postgres.table` and `komira.postgres.query`, one split each (slice 6): the descriptors, the bindings, the Parse and Describe probe, and one `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY`, one binary `COPY` and `COMMIT` per scan |
 | `src/db_source_sqlite` (new, **EXISTS**) | `komira.sqlite.table` and `komira.sqlite.query` (slice 2), and the query kind's partition params (slice 3); filter and `head` pushdown into a table read (slice 4) |
-| `src/so` (**EXISTS** in part) | the password credential kind (ABI kind 9) and its field rows (14 and 15) at ABI 1.14, and `SessionLogins`, which registers the Postgres kinds; `libkomira.so` links `db_source_postgres` (slice 6), and links the MySQL package when it exists |
+| `src/so` (**EXISTS** in part) | the password credential kind (ABI kind 9) and its field rows (14 and 15) at ABI 1.15, and `SessionLogins`, which registers the Postgres kinds; `libkomira.so` links `db_source_postgres` (slice 6), and links the MySQL package when it exists |
 | `python/komira` (**EXISTS** in part) | the SQLite and Postgres connection-string parsers and the pandas readers on both (slices 2 and 6), and `komira.pl`'s two readers on SQLite (slice 3); the MySQL parser is not built |
 
 ## Changes to other documents

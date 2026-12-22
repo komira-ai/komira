@@ -18,4 +18,4 @@
   `sslmode` or an `sslmode` other than `verify-full` and `require` raises `UnsupportedOperation`
   (`DATABASE_LOCATION_REFUSED`), and one with no password raises `CredentialsError`
   (`CREDENTIAL_UNBOUND`); komira reads no `~/.pgpass` and no environment variable. A `mysql://` string is
-  still refused. Needs a libkomira that reads Postgres (ABI 1.14).
+  still refused. Needs a libkomira that reads Postgres (ABI 1.15).
