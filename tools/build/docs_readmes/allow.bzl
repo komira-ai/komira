@@ -7,7 +7,7 @@ tools agree on fails that README's `:docs_readmes`, so the list holds only what 
 """
 
 ALLOW = {
-    "src/async_rt/README.md": {142: "The block opens a TCP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback."},
+    "src/async_rt/README.md": {151: "The block opens a TCP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback."},
     "src/batch_eval/README.md": {73: "A fence with no language: docblocks refuses the page (fence-no-lang), and the README examples tool shows the block without running it."},
     "src/eval/README.md": {38: "A fence with no language: docblocks refuses the page (fence-no-lang), and the README examples tool shows the block without running it."},
     "src/http_core/README.md": {
