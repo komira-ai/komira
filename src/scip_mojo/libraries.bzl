@@ -406,6 +406,7 @@ LINUX_X86_64_ONLY = {
 }
 
 LINUX_ONLY = {
+    "//src/fuse:fuse": "fuse-linux",
     "//src/tests/helpers/komira_test_s3_adapter:komira_test_s3_adapter": "s3-adapter-runner-linux",
 }
 

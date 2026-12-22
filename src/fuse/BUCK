@@ -13,6 +13,13 @@ load("@komira//tools/build/native:shared.bzl", "native_shared_library")
 # write) and the takeover of a live connection. The codec reads no clock and
 # makes no system call. See __init__.mojo.
 #
+# The package builds for Linux only (the limit fuse-linux of limits.tsv): /dev/fuse,
+# FUSE_DEV_IOC_CLONE, fusermount3 and the mount(2) data string are the Linux
+# kernel's, and _dev_shim.c answers ENOSYS to every call elsewhere, so the
+# device and mount tests have no other platform to run on. Its three targets
+# are rows of DARWIN_SRC_EXCLUDED (release/darwin_src.bzl), and a darwin-arm64
+# build skips them as incompatible.
+#
 # The welded tests:
 # - test_device: the device's open, clone, read and write on descriptors
 #   every job has (a datagram socket pair stands in for the device): a
@@ -71,6 +78,7 @@ cxx_library(
     name = "komira_fuse_dev",
     srcs = [":dev_shim_files[_dev_shim.c]"],
     compiler_flags = ["-O2", "-Wall", "-Werror"],
+    target_compatible_with = ["prelude//os/constraints:linux"],  # komira-limit:fuse-linux
     visibility = ["PUBLIC"],
 )
 
@@ -79,6 +87,7 @@ mojo_library(
     # Its C ships in its package as komira_fuse_native below (lib/libkomira_fuse_native.so.1).
     native = ":komira_fuse_native",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    target_compatible_with = ["prelude//os/constraints:linux"],  # komira-limit:fuse-linux
     # The full transitive closure of the Mojo libraries this package builds
     # on: atomic_alias (through containers), containers (Slab: the slots of
     # the reply path and the devices of a hand-over), and libc (OwnedFd and
@@ -129,6 +138,7 @@ native_shared_library(
         ":fuse",
     ],
     library = "fuse",
+    target_compatible_with = ["prelude//os/constraints:linux"],  # komira-limit:fuse-linux
     # Every weak undefined symbol of the library, recorded from its first
     # green link (checks 3 and 7 hold it to exactly this list):
     weak_undefined = [

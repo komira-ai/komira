@@ -44,6 +44,9 @@ DARWIN_SRC_KINDS = "mojo_library|gated|shared|system|native|cxx_library"
 
 # label -> why it is not built for darwin-arm64 (the limit or the issue). One row per line, sorted.
 DARWIN_SRC_EXCLUDED = {
+    "komira//src/fuse:fuse": "komira-limit:fuse-linux: the Linux kernel's FUSE protocol over /dev/fuse, which no other operating system has; its C answers ENOSYS to every call elsewhere",
+    "komira//src/fuse:komira_fuse_dev": "komira-limit:fuse-linux: the Linux kernel's FUSE protocol over /dev/fuse, which no other operating system has; its C answers ENOSYS to every call elsewhere",
+    "komira//src/fuse:komira_fuse_native": "komira-limit:fuse-linux: the Linux kernel's FUSE protocol over /dev/fuse, which no other operating system has; its C answers ENOSYS to every call elsewhere",
     "komira//src/so:libkomira_x86_64_v2": "komira-limit:isa-variants-linux-x86-64: a per-CPU-level link of libkomira, x86-64 machine code no other platform builds",
     "komira//src/so:libkomira_x86_64_v3": "komira-limit:isa-variants-linux-x86-64: a per-CPU-level link of libkomira, x86-64 machine code no other platform builds",
     "komira//src/tests/conformance/komira_connect_conformance:komira_connect_conformance": "komira-limit:connect-conformance-linux-x86-64: runs the connectconformance release pinned for linux-x86_64 only",
