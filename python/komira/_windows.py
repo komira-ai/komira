@@ -69,6 +69,14 @@ The verbs, each of one column but the last, and what each builds:
 
 Under `groupby(dropna=True)`, pandas' default, a row whose key is missing
 belongs to no group, and its value is missing.
+
+A window may read the column of an earlier window of the same Series: its
+argument, a partition key or an order key may be that window's placeholder,
+and so may a plain expression entry (a `Node` beside the windows, projected as
+a column of its layer). Each entry has a layer, 1 more than the greatest layer
+of the entries it reads (plain columns are layer 0), and `_computed` builds one
+projection per layer, each keeping every column below it. Windows that read no
+other window are all of layer 1 and give one projection, as they always have.
 """
 
 from __future__ import annotations
@@ -100,9 +108,10 @@ __all__ = [
     "unique_rows",
 ]
 
-# The windows a Series reads: (placeholder, WindowExpr) pairs, in the order
-# they first appear.
-Windows = tuple[tuple[str, _ops.WindowExpr], ...]
+# The windows a Series reads: (placeholder, entry) pairs, in the order they
+# first appear, an entry being a WindowExpr or a plain expression node. An
+# entry that reads the placeholder of another comes after it.
+Windows = tuple[tuple[str, object], ...]
 
 _PLACEHOLDER = "__komira_window_"
 _RUNNING = _ops.Frame("rows", "unbounded_preceding", "current_row")
@@ -123,15 +132,16 @@ _EVERY_ROW = "__komira_every_row"
 # ---- the windows of a Series ---------------------------------------------------
 
 
-def _placeholder(win: _ops.WindowExpr) -> str:
-    """The name a Series reads `win` by: the same for equal windows, so a
-    window read twice is computed once."""
+def _placeholder(win: object) -> str:
+    """The name a Series reads `win` (a window, or an expression node held
+    beside the windows) by: the same for equal entries, so one read twice is
+    computed once."""
     return _PLACEHOLDER + hashlib.sha256(repr(win).encode("utf-8")).hexdigest()[:20]
 
 
 def merged(*groups: Windows) -> Windows:
     """The windows of `groups`, each once, in the order they first appear."""
-    out: dict[str, _ops.WindowExpr] = {}
+    out: dict[str, object] = {}
     for group in groups:
         for name, win in group:
             out.setdefault(name, win)
@@ -146,11 +156,32 @@ def _counting(win: _ops.WindowExpr, column: str) -> _ops.WindowExpr:
     return _ops.WindowExpr(win.func, column, win.offset, win.partition_by, win.order_by, win.frame)
 
 
+def _reads(entry: object) -> tuple[str, ...]:
+    """The columns `entry`, a window or an expression node, reads."""
+    if isinstance(entry, _ops.WindowExpr):
+        names = (entry.arg,) if entry.arg else ()
+        return names + entry.partition_by + tuple(key.column for key in entry.order_by)
+    return tuple(sorted(_ops.referenced_columns(entry)))
+
+
+def _renamed(win: _ops.WindowExpr, names: dict[str, str]) -> _ops.WindowExpr:
+    """`win` reading the columns `names` gives for the placeholders it names."""
+    return _ops.WindowExpr(
+        win.func,
+        names.get(win.arg, win.arg) if win.arg else win.arg,
+        win.offset,
+        tuple(names.get(c, c) for c in win.partition_by),
+        tuple(_ops.SortKey(names.get(k.column, k.column), k.descending, k.nulls_first) for k in win.order_by),
+        win.frame,
+    )
+
+
 def _computed(plan: _ops.Plan, windows: Windows) -> tuple[_ops.Plan, dict[str, _ops.Node]]:
-    """The projection of `plan`'s columns and one column per window, and the
-    reference that replaces each placeholder. A count of every row (its
-    argument `_EVERY_ROW`) reads a column of the literal 1, `_one`, projected
-    below the windows."""
+    """The projections of `plan`'s columns and one column per window entry, and
+    the reference that replaces each placeholder: one projection per layer (see
+    the module docstring), the entries of a layer after the ones they read. A
+    count of every row (its argument `_EVERY_ROW`) reads a column of the
+    literal 1, `_one`, projected below the windows."""
     taken = set(plan.columns)
 
     def free(name: str) -> str:
@@ -159,20 +190,29 @@ def _computed(plan: _ops.Plan, windows: Windows) -> tuple[_ops.Plan, dict[str, _
         taken.add(name)
         return name
 
-    if any(win.arg == _EVERY_ROW for _, win in windows):
+    if any(isinstance(win, _ops.WindowExpr) and win.arg == _EVERY_ROW for _, win in windows):
         one = free("_one")
         plan = _ops.Project(plan, tuple((c, _ops.ColRef(c)) for c in plan.columns) + ((one, _ops.Lit(1)),))
         windows = tuple(
-            (placeholder, _counting(win, one) if win.arg == _EVERY_ROW else win)
+            (placeholder, _counting(win, one) if isinstance(win, _ops.WindowExpr) and win.arg == _EVERY_ROW else win)
             for placeholder, win in windows
         )
-    subs: dict[str, _ops.Node] = {}
-    items: list[tuple[str, object]] = [(c, _ops.ColRef(c)) for c in plan.columns]
-    for i, (placeholder, win) in enumerate(windows):
-        name = free(f"_w{i}")
-        subs[placeholder] = _ops.ColRef(name)
-        items.append((name, win))
-    return _ops.Project(plan, tuple(items)), subs
+    columns = {placeholder: free(f"_w{i}") for i, (placeholder, _) in enumerate(windows)}
+    subs: dict[str, _ops.Node] = {placeholder: _ops.ColRef(name) for placeholder, name in columns.items()}
+    layer: dict[str, int] = {}
+    for placeholder, entry in windows:
+        layer[placeholder] = 1 + max((layer[n] for n in _reads(entry) if n in layer), default=0)
+    for depth in range(1, max(layer.values(), default=0) + 1):
+        items: list[tuple[str, object]] = [(c, _ops.ColRef(c)) for c in plan.columns]
+        for placeholder, entry in windows:
+            if layer[placeholder] != depth:
+                continue
+            if isinstance(entry, _ops.WindowExpr):
+                items.append((columns[placeholder], _renamed(entry, columns)))
+            else:
+                items.append((columns[placeholder], _ops.substitute(entry, subs)))
+        plan = _ops.Project(plan, tuple(items))
+    return plan, subs
 
 
 def project_plan(plan: _ops.Plan, items: tuple[tuple[str, _ops.Node], ...], windows: Windows) -> _ops.Plan:

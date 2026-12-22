@@ -102,7 +102,7 @@ The rulings that settled each item once open or departing, the table of parity g
 
 - **Rule.** `a IS DISTINCT FROM b` is FALSE when both are NULL, TRUE when exactly one is NULL, and `a <> b` otherwise; it is never NULL. `IS NOT DISTINCT FROM` is its negation. The same null-safe equality is what an `IS NOT DISTINCT FROM` join key (§3.17) needs.
 - **DuckDB.** As stated (DuckDB documentation, "comparison operators").
-- **Current behaviour.** The plan has no operator for it: the binary operators are ADD SUB MUL DIV MOD, EQ NE LT LE GT GE, AND OR (`src/plan_expr/expr.mojo:665-686`). The SQL parser refuses the spelling by name (`src/sql/sql_parser.mojo:1863-1868`). As a value it can be desugared to `(a IS NULL AND b IS NULL) OR (a IS NOT NULL AND b IS NOT NULL AND a = b)`; a null-safe hash-join key cannot use that form and needs a plan operator.
+- **Current behaviour.** The plan has no operator for it: the binary operators are ADD SUB MUL DIV MOD, EQ NE LT LE GT GE, AND OR (`src/plan_expr/expr.mojo:665-686`). The SQL binder serves the value form, in the SELECT list, WHERE and HAVING, by lowering it to `(a IS NULL AND b IS NULL) OR ((a IS NOT NULL AND b IS NOT NULL) AND a = b)` (`src/sql/sql_bind_ops.mojo`, `_lower_null_safe`), with `IS DISTINCT FROM` its NOT; `x IS DISTINCT FROM NULL` is `x IS NOT NULL`. `x IS [NOT] TRUE` and `x IS [NOT] FALSE` over a BOOLEAN operand are built from AND, OR, NOT and `IS [NOT] NULL` the same way and are never NULL; over any other operand they are refused by name, since DuckDB casts the operand to BOOLEAN first and the plan has no such cast. A null-safe hash-join key cannot use the lowered form and needs a plan operator.
 - **Mark.** PARITY GAP ([komira#1218](https://github.com/komira-ai/komira/issues/1218)).
 
 ### 1.7 CASE with a NULL condition
@@ -556,15 +556,15 @@ The rulings that settled each item once open or departing, the table of parity g
   - underscores between digits: `'1_000'` is 1000;
   - hexadecimal and binary prefixes: `'0x1F'` is 31, `'0b101'` is 5.
 
-  The oracle measures each before a case relies on it.
-- **Current behaviour.** `src/kernels/cast_to_varchar_kernels.mojo:40-50` accepts only the strict grammar and rejects every DuckDB extension above, including `'1e2'` ("Code that does not follow", item 18).
+  The oracle measures each before a case relies on it. The exponent is applied as DuckDB applies it, which is not exact arithmetic everywhere: under a negative exponent the last digit shifted out of the integer decides (`'95e-2'` is 1, `'5e-2'` is 0) and a fraction is dropped (`'0.5e-1'` is 0), and a fraction of 19 digits under an exponent wraps the 10^19 divisor (`'1.9000000000000000000e0'` is 0). A sign followed only by whitespace (`'- '`) is 0. A hexadecimal or binary number takes no sign and no trailing whitespace. An INTEGER target reads the value as a BIGINT and range-checks it after rounding.
+- **Current behaviour.** `src/kernels/cast_string_to_number.mojo` follows the rule, step for step with DuckDB's `TrySimpleIntegerCast` (its header lists the grammar); SQL `CAST` and `TRY_CAST` from a string reach it (`src/sql/sql_bind_cast.mojo`, `_bind_cast`). The SQL end-to-end cases `cast_text_strict` and `cast_text_try_integers` (`src/tests/e2e/sql_e2e`) hold it to the pinned DuckDB.
 - **Mark.** MATCHES.
 
 ### 6.7 String to double out of range
 
-- **Rule.** A string whose value is finite but outside DOUBLE's range (`'1e400'`) answers what DuckDB answers, measured by the oracle; the expected answer is an error, as for an integer out of range. `'inf'`, `'infinity'`, `'nan'` (any case, with an optional sign) parse to those values.
-- **DuckDB.** Not documented. Likely a Conversion Error (inferred, not measured); the oracle measures it.
-- **Current behaviour.** Saturates to ±inf (`src/kernels/cast_to_varchar_kernels.mojo:48`); accepts the special spellings (`:47`). "Code that does not follow", item 19, unless the oracle shows DuckDB saturates too.
+- **Rule.** A string whose value is finite but outside the target's range (`'1e400'` as a DOUBLE, `'3.4028236e38'` as a REAL) is ±inf, and one below the smallest subnormal a zero of its sign, as DuckDB answers. Every other value is the correctly rounded float of the target's width, rounded once (a REAL is not a DOUBLE rounded again). `'inf'`, `'infinity'`, `'nan'` and `'nan(<letters, digits, _>)'` (any case, with an optional sign; `'-nan'` keeps its sign) parse to those values. The grammar is DuckDB's: whitespace around the number, one `+` (after which a `-` is read: `'+-5'` is -5.0), digits on either side of a `.`, `_` between two digits, an optional exponent.
+- **DuckDB.** `TryDoubleCast` over its fast_float. Measured: `CAST('1e400' AS DOUBLE)` and `TRY_CAST('1e400' AS DOUBLE)` are `inf`, not an error; the oracle measures each value in the SQL end-to-end case `cast_text_try_floats` (`src/tests/e2e/sql_e2e`).
+- **Current behaviour.** `src/kernels/cast_string_to_number.mojo` follows the rule, through `proto_codec`'s correctly rounded `parse_decimal_f64` and `parse_decimal_f32`.
 - **Mark.** MATCHES.
 
 ### 6.8 Timestamp units
@@ -600,7 +600,7 @@ The rulings that settled each item once open or departing, the table of parity g
 | NULL | NULL (the sink decides how to write it) |
 
 - **DuckDB.** "Any type can be cast to VARCHAR" (DuckDB documentation, "typecasting"); the ISO 8601 shape of timestamps and the offset rendering of zoned ones are documented (DuckDB documentation, "timestamp types"). The float and decimal spellings in the table are not documented and must be measured. **pyarrow.** `cast(double, string)` renders 1.0 as `1`; not followed.
-- **Current behaviour.** Integers, booleans and strings render as in the table (`src/kernels/cast_to_varchar_kernels.mojo:9-50`). Floats render with Mojo's `String(Float64)` (`:316-322`), which has not been compared with DuckDB. No DECIMAL, DATE or TIMESTAMP rendering kernel is in this repository.
+- **Current behaviour.** Integers, booleans and strings render as in the table (`src/kernels/cast_to_varchar_kernels.mojo:1-40`). Floats render with Mojo's `String(Float64)` (`:69-76`), which has not been compared with DuckDB. No DECIMAL, DATE or TIMESTAMP rendering kernel is in this repository.
 - **Mark.** MATCHES.
 
 ### 6.11 Mixing zoned and unzoned timestamps
@@ -798,7 +798,7 @@ The type of every result column is in [the result-type table](query_semantics_ty
 
 - **Rule.** For PARTITION BY (windows and PARTITION_TOPN), NULL equals NULL: all rows whose partition key is NULL form one partition, as in grouping (§2.4). Multi-column keys compare column by column under the same rule, and float keys follow §2.6.
 - **DuckDB.** PARTITION BY groups rows like GROUP BY, NULLs together (DuckDB documentation, "window functions"; the oracle confirms).
-- **Current behaviour.** Served through `run_sql` for INT64, INT32, FLOAT64, BOOL and STRING partition keys; a NULL key is one partition (`test_run_sql_window` compares an INTEGER and a VARCHAR key with NULLs against DuckDB). Another key type (DATE, DECIMAL, timestamps, 8 and 16-bit integers) is refused by name at `lower`.
+- **Current behaviour.** Served through `run_sql` for INT64, INT32, FLOAT64, DECIMAL128, BOOL and STRING partition and order keys; a NULL key is one partition (`test_run_sql_window` compares an INTEGER, a VARCHAR and a BOOLEAN key with NULLs, and a DECIMAL order key, against DuckDB). DECIMAL128 is also the type of an integer `sum()` (§8.2), so a window can order the groups of a GROUP BY by one. Another key type (DATE, timestamps, 8 and 16-bit integers) is refused by name at `lower`.
 - **Mark.** MATCHES.
 
 ### 9.10 FIRST_VALUE, LAST_VALUE and NTH_VALUE over NULLs

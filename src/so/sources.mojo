@@ -25,6 +25,9 @@ error. Nothing here holds a pointer.
   partition columns a `KOMIRA_HIVE_*` mode asks for.
 - `csv_binding_bytes`, `json_binding_bytes`: the whole `WireScanBinding` of a
   CSV or newline-delimited JSON file, schema inferred from a bounded prefix.
+- `arrow_binding_bytes`: the whole `WireScanBinding` of an Arrow IPC file (the
+  File format, `ARROW1` magic), its schema read from the footer at exact
+  types and its codec spelling from the first record batch.
 - `plan_render_text`: a serialized plan decoded and printed, not run.
 - `sql_result`: one SQL statement run on a session's engine, its answer as
   batches checked to cross the Arrow C Stream Interface; in its second form,
@@ -48,20 +51,23 @@ from arrow.arrow_types import ArrowType
 from aws_core import AwsClock
 from arrow.table import Table
 from arrow.write_target import WriteTarget
+from byte_buffer.file_identity import FileIdentity
 from compression.codec_libraries import probe_codec_libraries
 from http_core.transport.io_stream import Connector
 from objectstore_gcs import GcsStorageBackend
+from op_sources.arrow_ipc_file_facts import read_arrow_ipc_file_facts
 from parquet_footers.parquet_files import resolve_parquet_source
-from pipeline_exec.source_parquet import LocalOnlyScanFs
 from plan_ir.logical_plan import LogicalPlan
 from plan_wire import (
     PLAN_WIRE_UDFS_DROPPED,
+    PlanBoundSources,
     binding_to_bytes,
     parquet_source_to_bytes,
     plan_envelope_from_bytes,
     plan_from_bytes,
     schema_to_bytes,
 )
+from scan_source.arrow_source import ArrowSource
 from scan_source.parquet_source import ParquetSource
 from scan_source.source_variant import SourceVariant
 from sdk.parquet_footer import read_parquet_footer
@@ -87,7 +93,7 @@ from sql.sql_tvf_bind import (
 from sql.sql_tvf_files import CSV_GLOB_NO_MATCH, JSON_GLOB_NO_MATCH, tvf_files
 from sql.sql_url_path import refuse_url_path
 
-from .bindings import forget_table, store_opener
+from .bindings import forget_table, plan_bound_sources, store_opener
 from .session import Session, step_number
 from .status import KOMIRA_HIVE_AUTO, KOMIRA_HIVE_OFF, KOMIRA_HIVE_ON
 from .store_fs import StoreConnectors, StoreScanFs, kernel_store_connectors
@@ -108,7 +114,7 @@ comptime HIVE_PARTITIONING_UNKNOWN = "HIVE_PARTITIONING_UNKNOWN"
 
 comptime STEP_DECODE = "decode"
 """The step of `plan_result` that turns the plan's bytes into a plan; the
-steps after it are `run_plan`'s (`optimize`, `lower`, `execute`)."""
+steps after it are `run_plan_with`'s (`optimize`, `lower`, `execute`)."""
 
 
 def register_parquet(mut session: Session, name: String, path: String) raises:
@@ -442,15 +448,63 @@ def json_binding_bytes(path: String) raises -> List[UInt8]:
     return binding_to_bytes(variant.binding_ref(), variant.tag)
 
 
+def arrow_binding_bytes(path: String) raises -> List[UInt8]:
+    """The `WireScanBinding` of the Arrow IPC file at `path`.
+
+    The schema is the footer's, at exact types (unit, width and timezone), and
+    the binding's codec spelling is the body codec of the file's first record
+    batch (none when the file has no batch). Only the head, the footer and
+    that batch's metadata are read, no body. A file that is not an Arrow IPC
+    File (an Arrow IPC stream among them) and a column of a type a scan does
+    not read are refused by name.
+
+    Raises:
+        `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
+        anything is read;
+        Error `compression: cannot load <soname>: <loader error>` when a codec
+        library cannot be loaded, before anything is read.
+
+        Error `arrow ipc: '<path>' ...` naming the path, from
+        `read_arrow_ipc_file_facts`, for a file it refuses.
+    """
+    refuse_url_path(path, "Arrow IPC")
+    probe_codec_libraries()
+    var facts = read_arrow_ipc_file_facts(path)
+    var source = ArrowSource(
+        String(path),
+        facts.schema.copy(),
+        mtime_ns=UInt64(FileIdentity.stat_path(path).mtime_ns),
+    )
+    var variant: SourceVariant
+    if facts.codec_id == 0:
+        variant = SourceVariant.from_arrow_lz4_frame(source^)
+    elif facts.codec_id == 1:
+        variant = SourceVariant.from_arrow_zstd(source^)
+    else:
+        variant = SourceVariant.from_arrow_uncompressed(source^)
+    return binding_to_bytes(variant.binding_ref(), variant.tag)
+
+
 def plan_render_text(var plan_bytes: List[UInt8]) raises -> String:
     """Decode a serialized plan (a `WirePlanEnvelope`) and print it.
 
     The text is the plan as authored, before any optimizer rule: the same
     text its structural hash is computed over. The plan is not run. Decoding
     applies the wire's admission checks, so a malformed or hostile plan
-    raises and is not rendered.
+    raises and is not rendered. A scan of a bound source
+    (`WireParquetSource.bound_source`) is refused by name
+    (`BIND_NAME_UNBOUND`); the overload below resolves it.
     """
-    var plan = plan_from_bytes(plan_bytes^)
+    return plan_render_text(plan_bytes^, PlanBoundSources())
+
+
+def plan_render_text(
+    var plan_bytes: List[UInt8], bound: PlanBoundSources
+) raises -> String:
+    """`plan_render_text`, resolving each scan of a bound source against
+    `bound` (a session's are `plan_bound_sources`): the scan prints the store
+    its name is bound to."""
+    var plan = plan_from_bytes(plan_bytes^, bound)
     return String(plan)
 
 
@@ -561,11 +615,17 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
 
     The envelope is decoded with `plan_wire.plan_envelope_from_bytes` (the
     wire's admission, value and UDF checks) and then optimized, lowered and run
-    in-process (`sdk_exec.engine_plan.run_plan_with` over the local file system,
-    as `run_plan` runs it); it is never turned into SQL
-    text, and the SQL front end does not run. A scan carries its own source, so
-    the plan needs no table registered on the session. The result owns its
+    in-process (`sdk_exec.engine_plan.run_plan_with` over the session's stores,
+    `store_opener`); it is never turned into SQL text, and the SQL front end
+    does not run. A scan carries its own source or the name of one the session
+    binds, so the plan needs no table registered on the session. The result owns its
     batches and keeps no reference to the session.
+
+    A Parquet scan that names a source bound on the session
+    (`WireParquetSource.bound_source`, a table of `add_sql_binding`) reads
+    that source's store with the credential sealed on the session when the
+    plan runs (`plan_result_with` over the library's own connectors); the plan
+    holds the name and the keys, never the store's address or the credential.
 
     An envelope with a write target (`WirePlanEnvelope.write_target`) is run by
     `sdk_exec.engine_plan.run_plan_write` instead: the plan's rows are written
@@ -580,10 +640,13 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
 
         Error `<step>: <reason>`, where `<step>` is `decode` when the bytes are
         not a plan this build runs (among them an envelope that carries UDFs,
-        `PLAN_WIRE_UDFS_DROPPED`: the plan door runs no user function yet),
-        `bind` when a write's destination or compression is refused
-        (`STORAGE_URL_REFUSED`, `COPY_COMPRESSION_UNSUPPORTED`), and otherwise
-        the step of `run_plan` that refused (`optimize`, `lower` or `execute`;
+        `PLAN_WIRE_UDFS_DROPPED`: the plan door runs no user function yet, and
+        a scan naming a source the session does not bind,
+        `BIND_NAME_UNBOUND`), `bind` when a write's destination or
+        compression is refused (`STORAGE_URL_REFUSED`,
+        `COPY_COMPRESSION_UNSUPPORTED`) or a credential a bound table names
+        cannot be read (`store_opener`), and otherwise
+        the step of `run_plan_with` that refused (`optimize`, `lower` or `execute`;
         a destination that cannot be written, `STORAGE_NOT_FOUND`, is refused
         at `execute`); `<reason>` is that step's own message, unchanged. The
         session records the refusal too (`Session.set_refusal`): its step is
@@ -613,11 +676,48 @@ def plan_result(
         `bind`, `optimize`, `lower`) raises `<step>: <reason>` as without a
         control, and so does every other refusal.
     """
+    return plan_result_with(
+        session, plan_bytes^, kernel_store_connectors(), control
+    )
+
+
+def plan_result_with[
+    S3C: Connector,
+    AZC: Connector,
+    G: GcsStorageBackend,
+    K: AwsClock & Copyable & Deinitable,
+](
+    mut session: Session,
+    var plan_bytes: List[UInt8],
+    var connectors: StoreConnectors[S3C, AZC, G, K],
+) raises -> ArrowResult:
+    """`plan_result_with` under a fresh `RunControl`, which nothing cancels."""
+    return plan_result_with(session, plan_bytes^, connectors^, RunControl())
+
+
+def plan_result_with[
+    S3C: Connector,
+    AZC: Connector,
+    G: GcsStorageBackend,
+    K: AwsClock & Copyable & Deinitable,
+](
+    mut session: Session,
+    var plan_bytes: List[UInt8],
+    var connectors: StoreConnectors[S3C, AZC, G, K],
+    control: RunControl,
+) raises -> ArrowResult:
+    """`plan_result` under `control`, reading the session's bound object
+    stores through the connectors and clock `connectors` gives
+    (`store_opener`), as `sql_result_with` does for a statement. A scan's
+    bound name is resolved against `plan_bound_sources(session)` when the
+    bytes are decoded."""
     probe_codec_libraries()
     var plan: LogicalPlan
     var target: Optional[WriteTarget]
     try:
-        var decoded = plan_envelope_from_bytes(plan_bytes^)
+        var decoded = plan_envelope_from_bytes(
+            plan_bytes^, plan_bound_sources(session)
+        )
         if len(decoded.udfs) > 0:
             raise Error(
                 String(PLAN_WIRE_UDFS_DROPPED)
@@ -633,13 +733,19 @@ def plan_result(
         # `KOMIRA_STEP_NONE`, and the code is the decoder's.
         session.set_refusal(String(STEP_DECODE), String(e))
         raise Error(session.last_error())
+    var opener: StoreScanFs[S3C, AZC, G, K]
+    try:
+        opener = store_opener(session, connectors^)
+    except e:
+        session.set_refusal(String(STEP_BIND), String(e))
+        raise Error(session.last_error())
     var outcome: SqlOutcome
     if target:
         outcome = run_plan_write(
-            session.engine, plan^, target.value(), LocalOnlyScanFs(), control
+            session.engine, plan^, target.value(), opener^, control
         )
     else:
-        outcome = run_plan_with(session.engine, plan^, LocalOnlyScanFs(), control)
+        outcome = run_plan_with(session.engine, plan^, opener^, control)
     if outcome.refusal:
         ref refusal = outcome.refusal.value()
         if refusal.step == String(STEP_EXECUTE) and control.is_cancelled():

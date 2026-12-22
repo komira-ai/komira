@@ -426,12 +426,15 @@ def test_the_source_scan_reads_every_file_of_komira_pl():
     names = [name for name, _ in pl_sources()]
     assert names == [
         "__init__.py",
+        "_database.py",
         "_dt.py",
         "_expr.py",
+        "_fill.py",
         "_frame.py",
         "_group.py",
         "_join.py",
         "_names.py",
+        "_pivot.py",
         "_schema.py",
         "_scope.py",
         "_sink.py",

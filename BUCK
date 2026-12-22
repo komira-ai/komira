@@ -24,6 +24,10 @@ export_file(name = "LICENSE", visibility = ["PUBLIC"])
 # The notices the wheel carries beside LICENSE (tools/build/package/wheel.bzl).
 export_file(name = "NOTICE", visibility = ["PUBLIC"])
 
+# The manifest of the docs of the repository's pages (docs.toml): the README of each package of src/ is checked
+# by docblocks against it (tools/build/docs_readmes, `//src/<package>:docs_readmes`).
+export_file(name = "docs.toml", visibility = ["PUBLIC"])
+
 # The install page, whose python and text blocks the smoke driver's
 # install_page_shows_quickstart test holds to the quickstart (python/smoke/BUCK).
 export_file(
@@ -86,8 +90,12 @@ zig_test(
     name = "farm_connect_cases",
     exec_compatible_with = LINUX_X86_64,
     src = ".github/actions/farm-connect/action_test.zig",
-    # The cases of the step that waits for the farm, imported by action_test.zig.
-    imports = [".github/actions/farm-connect/probe_test.zig"],
+    # The cases of the step that waits for the farm and of the run token, imported by
+    # action_test.zig.
+    imports = [
+        ".github/actions/farm-connect/probe_test.zig",
+        ".github/actions/farm-connect/run_token_test.zig",
+    ],
     data = dict(
         {"action.yml": ".github/actions/farm-connect/action.yml"},
         **{w.removeprefix(".github/"): w for w in WORKFLOWS}
@@ -160,8 +168,9 @@ zig_test(
 # The cases of the pull request's check on its two events (.github/workflows/pr_workflow_test.zig
 # says what each catches): pr.yml runs the job `check`, the one required status check, on a pull
 # request and on a merge group of the merge queue, with a concurrency group per merge group, the
-# change base of each event and a bound below the queue's check timeout that docs/ci.md sets; and no
-# other workflow has a job `check`. A build action.
+# change base of each event and a bound below the queue's check timeout that docs/ci.md sets; no
+# other workflow has a job `check`; and the job `group_watch` runs on every merge group alone and runs
+# the group watch (tools/build/ci/group_watch) with its flags. A build action.
 zig_test(
     name = "pr_workflow_cases",
     exec_compatible_with = LINUX_X86_64,
@@ -257,13 +266,14 @@ zig_test(
 )
 
 # The cases of the macOS builds of the release workflows (.github/workflows/release_macos_test.zig
-# says what each catches): the workflow release-macos.yml builds the macOS set on the farm, in a
-# concurrency group of its own, and release.yml holds no macOS job; pypi.yml's macOS jobs build only when
-# TestPyPI lacks the wheel and share no needs, artifact or record with its Linux jobs; the
-# builds hold up nothing, no workflow that runs on a pull request names a macOS platform outside
-# pr.yml's macOS part (which holds its contract: the macOS keys in a file only its build step names,
-# that step bounded and through the buck2-farm action), the check set holds no macOS build or macOS
-# wheel target, and the set's definition is one list; its last farm step builds every //src library
+# says what each catches): macOS is built, configured and analysed only after the merge. The workflow
+# release-macos.yml builds the macOS set on the farm, in a concurrency group of its own, and as its last
+# step configures and analyses the macOS release set (bounded, through the buck2-farm action, after the
+# daemon of a failed step is stopped), and release.yml holds no macOS job; pypi.yml's macOS jobs build
+# only when TestPyPI lacks the wheel and share no needs, artifact or record with its Linux jobs; the
+# builds hold up nothing; no workflow that runs on a pull request or a merge group names a macOS platform,
+# with no line excepted; the check set holds no macOS build or macOS wheel target, and the set's
+# definition is one list; the step before the analysis builds every //src library
 # (//release:darwin_src_libs) for darwin-arm64 and is reported by name when it fails;
 # release-macos-result's script, run for each result of the build job, passes only a build that
 # succeeded. A build action.
@@ -293,13 +303,16 @@ zig_test(
 # says what each catches): action.yml's shape, and its two run lines run
 # end to end over recorded buck2 output with the real //tools/build/ci:assert_remote:
 # each step runs buck2 once, and a run that failed, a cut connection to the
-# farm or a job the farm failed to start included, fails the step.
+# farm or a job the farm failed to start included, fails the step. They also
+# hold pr.yml's step bounds under its job's, and the job's under the merge
+# queue's check timeout that docs/ci.md gives.
 zig_test(
     name = "buck2_farm_cases",
     exec_compatible_with = LINUX_X86_64,
     src = ".github/actions/buck2-farm/action_test.zig",
     data = {
         "action.yml": ".github/actions/buck2-farm/action.yml",
+        "ci.md": "docs/ci.md",
         "pr.yml": ".github/workflows/pr.yml",
         "fixtures": "//tools/build/ci:assert_remote_fixtures",
     },
@@ -439,8 +452,12 @@ _TESTS_LINTS = [
     packages = [":doc_tree"],
     # A directory source does not descend into another cell.
     cells = {"tools/build/tests": "tests//:doc_tree"},
-    # The planted dead links of test 17.
-    unchecked = ["tools/build/tests/negative/doc_links/dead.md"],
+    unchecked = [
+        # A copy of mopm's spec, byte for byte: its links are to mopm's files.
+        "tools/build/mojo/spec/build-settings.md",
+        # The planted dead links of test 17.
+        "tools/build/tests/negative/doc_links/dead.md",
+    ],
 ) for _ in _TESTS_LINTS[:1]]
 
 # Retired names: a package or type that was renamed may appear only in a

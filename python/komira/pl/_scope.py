@@ -60,7 +60,9 @@ class Windows:
     frame's: an argument computed into a column of its own, and a window.
 
     `pre` holds the (name, node) argument columns, computed over the frame;
-    `wins` the (name, WindowExpr) windows, computed over the frame and `pre`.
+    `wins` the (name, WindowExpr) windows, computed over the frame and `pre`;
+    a window may name, as its argument, partition key or order key, the column
+    of an earlier window, which `windowed` then computes one layer above it.
     `fields` are the frame's fields, then theirs, so that an expression over
     any of them is typed. `order` is the frame's sort keys, or None."""
 
@@ -119,7 +121,7 @@ class Windows:
         from komira._plan._window import window_field
 
         name = self._slot("__komira_win")
-        self.fields.append(window_field(name, win, self.fields[: self._frame + len(self.pre)]))
+        self.fields.append(window_field(name, win, self.fields))
         self.wins.append((name, win))
         return ColRef(name)
 
@@ -294,6 +296,19 @@ class Scope:
         column = None if arg is None else windows.column(arg)
         partition = self._over[0] if self._over is not None else ()
         return windows.window(WindowExpr(func, column, offset, partition, tuple(order), frame))
+
+    def named(self, node: Node, what: str) -> str:
+        """The name of a column that holds `node`, computed into one when it
+        is not a column of the frame."""
+        return self._need_windows(what).column(node)
+
+    def window_by(self, func: str, column: str, what: str, *, extra=(), order=(), frame=None) -> ColRef:
+        """A reference to the window `func` of the column `column` (of the
+        frame, or of an earlier window) over the partition of the enclosing
+        `over()` and of the columns `extra`, the columns of earlier windows."""
+        windows = self._need_windows(what)
+        partition = (self._over[0] if self._over is not None else ()) + tuple(extra)
+        return windows.window(WindowExpr(func, column, 0, partition, tuple(order), frame))
 
     def sort_key(self, node: Node, what: str, descending: bool) -> SortKey:
         """`node` as a window's order key, its nulls last: a column of its

@@ -4,9 +4,12 @@
 for a timestamp or date32 column; on a Series of another type the attribute
 raises `AttributeError`, so `hasattr(s, "str")` is False. Every method returns a
 Series of the same frame (`Series._derive`): it builds one expression node over
-the Series' node and runs nothing. A missing value in gives a missing value out
-(`extract` of a string that does not match gives '', as the engine's
-regexp_extract does, where pandas gives NaN).
+the Series' node and runs nothing. The verbs that give one column per piece
+(`split(expand=True)`, `partition`, `extract(expand=True)`) return a DataFrame
+of those columns over the same rows instead, which `df[[...]] = ` takes back
+into the frame. A missing value in gives a missing value out (`extract` of a
+string that does not match gives '', as the engine's regexp_extract does,
+where pandas gives NaN).
 
 `.str` builds, with the pandas defaults kept:
 
@@ -18,18 +21,41 @@ regexp_extract does, where pandas gives NaN).
 - `slice(start, stop)` with non-negative bounds and no step;
 - `pad`, which never cuts a string longer than `width` (the engine's padding
   does, so the node keeps a longer string as it is);
-- `extract(pat, expand=False)` of the one capture group; a string that does
-  not match gives '', not a missing value.
+- `extract(pat, expand=False)` of the one capture group, and
+  `extract(pat)` of up to nine groups as a frame whose columns are the
+  groups' names, or their numbers from "0" for a group with no name; a
+  string that does not match gives '', not a missing value;
+- `strip`, `lstrip` and `rstrip` of Python's whitespace, or of the
+  characters of `to_strip` (komira/_text.py);
+- `cat(others, sep, na_rep)` of Series of the same frame, missing where an
+  operand is unless `na_rep` stands in for it;
+- `split(pat)` of a text separator: a list per row, or with
+  `expand=True` and `n` the frame of the first `n` pieces and the rest,
+  columns "0" to `n` (always `n + 1` of them, missing past a row's last
+  piece, where pandas drops a column no row reaches);
+- `partition(sep)`: the frame of the text before the first `sep`, `sep`
+  and the text after it, columns "0", "1" and "2".
+
+The verbs built on a regular expression (`contains`, `match`, `fullmatch`,
+`replace(regex=True)`, `extract`, `strip`, `split`, `partition`) read their
+input as the engine does, a column: over a computed Series (`s.str.lower()`)
+the frame is refused at the terminal; assign the computed column first.
 
 `.dt` builds `year`, `quarter`, `month`, `day`, `dayofweek` (Monday is 0),
 `dayofyear` of a timestamp or a date, `hour`, `minute`, `second` and
 `microsecond` (the part of the second, as pandas) of a timestamp only, each int64,
-and `floor(freq)` of a timestamp to one fixed unit.
+`floor(freq)` of a timestamp to one fixed unit, and `date`, the day of a
+timestamp as a date32 (a date32 Series is its own `date`).
+
+`s.dt` of a duration column (`b - a` of two dates or two timestamps) is a
+`TimedeltaMethods`: `days`, the whole days rounded toward minus infinity as
+pandas' `Timedelta.days` is (-0.5 s is -1 day), int64, and `total_seconds()`,
+the length in seconds, float64 (komira/_dates.py builds both).
 
 Arguments pandas has that this release cannot honour raise
 `UnsupportedOperation` at the call and name what to write instead. A method
 the accessor lacks raises `AttributeError` with the message of its row in
-komira/_refusals.py (`STRING`, `DATETIME`), or Python's own for a name in no
+komira/_refusals.py (`STRING`, `DATETIME`, `TIMEDELTA`), or Python's own for a name in no
 row; no attribute can be set; `dir` lists the defined methods only.
 """
 
@@ -38,13 +64,22 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from . import _ops, _refusals
+from . import _dates, _ops, _refusals, _text, _windows
 from ._errors import UnsupportedOperation
 
 if TYPE_CHECKING:
+    from ._frame import DataFrame
     from ._series import Series
 
-__all__ = ["DatetimeMethods", "StringMethods", "accessor_message", "is_datetimelike", "is_string"]
+__all__ = [
+    "DatetimeMethods",
+    "StringMethods",
+    "TimedeltaMethods",
+    "accessor_message",
+    "is_datetimelike",
+    "is_string",
+    "is_timedelta",
+]
 
 
 def is_string(dtype: str) -> bool:
@@ -55,6 +90,11 @@ def is_string(dtype: str) -> bool:
 def is_datetimelike(dtype: str) -> bool:
     """Whether a column of the Arrow type `dtype` has the `.dt` accessor."""
     return dtype == "date32" or dtype.startswith("timestamp")
+
+
+def is_timedelta(dtype: str) -> bool:
+    """Whether a column of the Arrow type `dtype` has the timedelta `.dt`."""
+    return _dates.is_duration(dtype)
 
 
 def accessor_message(name: str, dtype: str) -> str:
@@ -119,6 +159,17 @@ class _Accessor:
 
     def _derive(self, node: _ops.Node) -> Series:
         return self._series._derive(node)
+
+    def _frame(self, columns: tuple[tuple[str, _ops.Node], ...]) -> DataFrame:
+        """The frame of `columns`, expressions over the Series' frame, over
+        its rows; `df[[...]] = ` takes it back into that frame."""
+        series = self._series
+        frame = series._frame
+        names = tuple(name for name, _ in columns)
+        plan = _ops.select(_windows.project_plan(frame._plan, columns, series._windows), names)
+        out = frame._ordered(plan, lambda keys: False)
+        out._pieces = (frame, frame._generation, tuple(node for _, node in columns), series._windows)
+        return out
 
     _TABLE: dict[str, str] = {}
 
@@ -306,20 +357,33 @@ class StringMethods(_Accessor):
         padded = _ops.StringFnN(op, (child, _ops.Lit(width), _ops.Lit(fillchar)))
         return self._derive(_ops.When(((long_enough, child),), padded))
 
-    def extract(self, pat: str, flags: int = 0, expand: bool = True) -> Series:
-        """The text of the one capture group of `pat` in each string, as a
-        Series (`expand=False`). A string that does not match gives '' (the
-        engine's regexp_extract), where pandas gives NaN."""
+    def extract(self, pat: str, flags: int = 0, expand: bool = True) -> DataFrame | Series:
+        """The text of each capture group of `pat` in each string: a frame
+        with a column per group (`expand=True`), named by the group's name or
+        its number from "0", or the one group as a Series (`expand=False`).
+        A string that does not match gives '' (the engine's regexp_extract),
+        where pandas gives NaN."""
         verb = "str.extract"
         child = self._child()
         _check_text(pat, "pat", f"{verb}()")
         _check_flags(flags, verb, _NO_FLAGS)
         _check_bool(expand, "expand", f"{verb}()")
-        groups = re.compile(pat).groups
+        compiled = re.compile(pat)
+        groups = compiled.groups
         if expand:
-            raise UnsupportedOperation(
-                "str.extract(expand=True) returns a frame with a column per group: "
-                "pass expand=False for one group as a Series"
+            if groups == 0:
+                raise ValueError("pattern contains no capture groups")
+            if groups > 9:
+                raise UnsupportedOperation(
+                    f"str.extract() of a pattern with {groups} capture groups is not supported: "
+                    "the engine extracts groups 1 to 9"
+                )
+            names = {number: name for name, number in compiled.groupindex.items()}
+            return self._frame(
+                tuple(
+                    (names.get(k, str(k - 1)), _ops.Regexp("extract", child, pat, group=k))
+                    for k in range(1, groups + 1)
+                )
             )
         if groups != 1:
             raise UnsupportedOperation(
@@ -327,6 +391,141 @@ class StringMethods(_Accessor):
                 "use a pattern with exactly one, and extract each group in its own call"
             )
         return self._derive(_ops.Regexp("extract", child, pat, group=1))
+
+    def _strip(self, side: str, verb: str, to_strip: str | None) -> Series:
+        child = self._child()
+        if to_strip is not None:
+            _check_text(to_strip, "to_strip", f"{verb}()")
+        chars = _text.PYTHON_WHITESPACE if to_strip is None else to_strip
+        return self._derive(_text.strip(child, chars, side))
+
+    def strip(self, to_strip: str | None = None) -> Series:
+        """Each string without the characters of `to_strip` at either end,
+        or without Python's whitespace there (`to_strip=None`)."""
+        return self._strip("both", "str.strip", to_strip)
+
+    def lstrip(self, to_strip: str | None = None) -> Series:
+        """Each string without the characters of `to_strip` at its start, or
+        without Python's whitespace there (`to_strip=None`)."""
+        return self._strip("left", "str.lstrip", to_strip)
+
+    def rstrip(self, to_strip: str | None = None) -> Series:
+        """Each string without the characters of `to_strip` at its end, or
+        without Python's whitespace there (`to_strip=None`)."""
+        return self._strip("right", "str.rstrip", to_strip)
+
+    def cat(
+        self,
+        others: object = None,
+        sep: str | None = None,
+        na_rep: str | None = None,
+        join: str = "left",
+    ) -> Series:
+        """Each string joined with the strings of `others`, a Series or a
+        list of Series of this frame, `sep` between them: missing where any
+        is, unless `na_rep` stands in for a missing one. `join` changes
+        nothing: the Series of one frame align row by row."""
+        from ._series import Series
+
+        verb = "str.cat()"
+        series = self._series
+        child = self._child()
+        if others is None:
+            raise UnsupportedOperation(
+                "str.cat() without others joins the whole column into one str, which needs the rows: "
+                "pass others, a Series or a list of Series of this frame, to join row by row"
+            )
+        if sep is not None:
+            _check_text(sep, "sep", verb)
+        if na_rep is not None:
+            _check_text(na_rep, "na_rep", verb)
+        if join not in ("left", "right", "outer", "inner"):
+            raise ValueError(f"str.cat(): join must be 'left', 'right', 'outer' or 'inner', not {join!r}")
+        listed = list(others) if isinstance(others, (list, tuple)) else [others]
+        if not listed:
+            raise ValueError("str.cat(): others is empty")
+        operands = [child]
+        windows = series._windows
+        for other in listed:
+            if not isinstance(other, Series):
+                raise TypeError(f"{verb}: others must be a Series or a list of Series, not {type(other).__name__}")
+            node, read = other._bound(series._frame)
+            if not is_string(other._type):
+                raise TypeError(f"{verb} joins string Series, not {other._type}")
+            operands.append(node)
+            windows = _windows.merged(windows, read)
+        if na_rep is not None:
+            operands = [_ops.When(((_ops.Unary("is_null", o), _ops.Lit(na_rep)),), o) for o in operands]
+        joined: list[_ops.Node] = [operands[0]]
+        for o in operands[1:]:
+            if sep:
+                joined.append(_ops.Lit(sep))
+            joined.append(o)
+        node = _ops.StringFnN("concat", tuple(joined)) if na_rep is not None else _text.concat(tuple(joined))
+        return series._derive(node, windows)
+
+    def split(
+        self,
+        pat: str | None = None,
+        *,
+        n: int | None = -1,
+        expand: bool = False,
+        regex: bool | None = None,
+    ) -> DataFrame | Series:
+        """Each string cut at the text `pat`: a Series of lists of every piece,
+        or with `expand=True` and `n` a frame of the first `n` pieces and the
+        rest, columns "0" to `n`, missing past a row's last piece."""
+        verb = "str.split()"
+        child = self._child()
+        if pat is None:
+            raise UnsupportedOperation(
+                "str.split() with no pat splits on runs of whitespace, which this release does not build: "
+                'pass the separator, as str.split(" ")'
+            )
+        _check_text(pat, "pat", verb)
+        if pat == "":
+            raise ValueError("str.split(): pat is empty")
+        if regex is not None:
+            _check_bool(regex, "regex", verb)
+        is_regex = regex is True or (regex is None and len(pat) > 1)
+        if is_regex and _text.literal_pattern(pat) != pat:
+            raise UnsupportedOperation(
+                f"str.split() of the regular expression {pat!r} is not supported yet: "
+                "pass the separator as text with regex=False"
+            )
+        n = -1 if n is None else n
+        _check_int(n, "n", verb)
+        _check_bool(expand, "expand", verb)
+        if not expand:
+            if n > 0:
+                raise UnsupportedOperation(
+                    f"str.split(n={n}) without expand keeps the rest in the last item of each list, which "
+                    "this release does not build: pass expand=True for a column per piece"
+                )
+            return self._derive(_text.split_list(child, pat))
+        if n < 1:
+            raise UnsupportedOperation(
+                "str.split(expand=True) needs n=: a frame's columns are fixed before it runs, so pass the "
+                "number of splits, as str.split(pat, n=1, expand=True)"
+            )
+        return self._frame(tuple((str(i), node) for i, node in enumerate(_text.split_pieces(child, pat, n))))
+
+    def partition(self, sep: str = " ", expand: bool = True) -> DataFrame:
+        """The frame of the text before the first `sep` in each string, `sep`
+        and the text after it (columns "0", "1" and "2"); the string and two
+        empty strings where it has no `sep`."""
+        verb = "str.partition()"
+        child = self._child()
+        _check_text(sep, "sep", verb)
+        _check_bool(expand, "expand", verb)
+        if sep == "":
+            raise ValueError("str.partition(): sep is empty")
+        if not expand:
+            raise UnsupportedOperation(
+                "str.partition(expand=False) gives a tuple per row, which a komira Series does not hold: "
+                "use expand=True for three columns"
+            )
+        return self._frame(tuple((str(i), node) for i, node in enumerate(_text.partition(child, sep))))
 
 
 # The frequencies floor() takes, each one fixed unit (pandas' spellings, and
@@ -400,6 +599,19 @@ class DatetimeMethods(_Accessor):
     dayofyear = _part("dayofyear", _extract("dayofyear"))
     day_of_year = _part("day_of_year", _extract("dayofyear"))
 
+    @property
+    def date(self) -> Series:
+        """The day of each timestamp, a date32 Series (the days since
+        1970-01-01 rounded toward minus infinity, so 1969-12-31 23:59 is
+        1969-12-31); a date32 Series is its own date."""
+        child = self._child()
+        dtype = self._series._type
+        if dtype == "date32":
+            return self._derive(child)
+        unit = _dates.timestamp_unit(dtype)
+        days = _dates.floor_div(_dates.ticks(child, dtype, unit), _dates.DAY_SECONDS * _dates.TICKS[unit])
+        return self._derive(_dates.as_date(days, checked=False))
+
     def floor(self, freq: str, ambiguous: object = "raise", nonexistent: object = "raise") -> Series:
         """Each timestamp cut down to the start of its day, hour, minute,
         second, millisecond or microsecond (one fixed unit, not a multiple)."""
@@ -432,3 +644,28 @@ class DatetimeMethods(_Accessor):
                 f".dt.floor({freq!r}) is not a unit this release cuts to: use {_FLOOR_LISTED}"
             )
         return self._derive(_ops.Extract("trunc_" + unit, child))
+
+
+class TimedeltaMethods(_Accessor):
+    """`s.dt` of a duration Series, the difference of two dates or two
+    timestamps."""
+
+    __slots__ = ()
+    _TABLE = _refusals.TIMEDELTA
+
+    def _ticks(self) -> tuple[_ops.Node, str]:
+        dtype = self._series._type
+        unit = _dates.duration_unit(dtype)
+        return _dates.ticks(self._child(), dtype, unit), unit
+
+    @property
+    def days(self) -> Series:
+        """The whole days of each duration, rounded toward minus infinity as
+        pandas' `Timedelta.days` is (-0.5 s is -1), an int64 Series."""
+        count, unit = self._ticks()
+        return self._derive(_dates.floor_div(count, _dates.DAY_SECONDS * _dates.TICKS[unit]))
+
+    def total_seconds(self) -> Series:
+        """The length of each duration in seconds, a float64 Series."""
+        count, unit = self._ticks()
+        return self._derive(_ops.Arith("div", _ops.Cast(count, "float64"), _ops.Lit(float(_dates.TICKS[unit]))))

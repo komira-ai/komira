@@ -1,7 +1,7 @@
 # lowering
 
 Lowering: a bound `LogicalPlan`, a `HostProfile` and the resolved inputs go in;
-the physical plan (`physical_plan`, IR version 21) and the `ParamTable`
+the physical plan (`physical_plan`, IR version 23) and the `ParamTable`
 its segments index come out. It is pure. `lower` opens no file, reads no clock
 and no environment variable and touches no global, so equal arguments give a
 `LoweredPlan` that renders byte-equal.
@@ -28,7 +28,11 @@ and no environment variable and touches no global, so equal arguments give a
   newline-delimited JSON file, whose spec names the file and the schema it is
   read at: the scan's projection, in its order, at the types the plan was
   bound at, and its pushed filter, when it has one, an operator over every
-  key; the pushed filter and projection of the batch, CSV and Iceberg arms
+  key; `SOURCE_ARROW_IPC` for a scan of one local Arrow IPC file (the
+  `komira.arrow.ipc` binding, in each of its three codec spellings: the codec
+  is not in the spec, the file says how each batch is compressed), whose spec
+  names the file and the schema it is read at, cut as the JSON scan is; the
+  pushed filter and projection of the batch, CSV and Iceberg arms
   become operators, and so do those of
   a Parquet scan with Hive partition columns, over the files' columns followed
   by the partition columns). A step, a user function run once, opens one too
@@ -74,7 +78,7 @@ and no environment variable and touches no global, so equal arguments give a
   segment unless the top node is a breaker, which is then the result.
   `cut_walk` is the dispatch on the node's tag and the resolution of shared
   subplans around it (below); each arm is its own module (`cut_scan` and
-  its JSON arm `cut_scan_jsonl`, `cut_filter`, `cut_project`, `cut_limit`,
+  its JSON arm `cut_scan_jsonl` and Arrow IPC arm `cut_scan_arrow_ipc`, `cut_filter`, `cut_project`, `cut_limit`,
   `cut_aggregate`, `cut_distinct`, `cut_sort`, `cut_topn`, `cut_window`,
   `cut_partition_topn`, `cut_union`, `cut_join`, `cut_asof`,
   `cut_shared`), and `cut_state` holds
@@ -180,8 +184,11 @@ shape:
   window with a partition or order key; see Order); a partial or final
   aggregation; an aggregation with a group top-k; a distinct over an explicit
   column list, over no column or over two columns of one name; a source other
-  than Parquet, in memory, CSV, JSON or an Iceberg table; a JSON scan whose
-  projection names a column its schema does not hold; a union with no branch, or with a branch whose
+  than Parquet, in memory, CSV, JSON, Arrow IPC or an Iceberg table (an ORC or
+  an Avro scan is refused as `LOWERING_UNCUTTABLE_NODE: Scan (a orc source) is
+  not cut`, and `... (a avro source) ...`); a JSON or an Arrow IPC scan whose
+  projection names a column its schema does not hold; a union with no
+  branch, or with a branch whose
   schema is not the union's (column count, and per column the name, Arrow
   type, decimal precision and scale and timezone; the concatenation reads
   every branch by position in the union's layout, so the producer casts and
@@ -218,8 +225,10 @@ shape:
   residual predicate, the sort-merge algorithm hint, a build side the plan
   does not define, a key that is not a column of its side, a key pair whose
   types the probe does not compare (INT64 and INT32 in any pairing, FLOAT64
-  with FLOAT64, STRING with STRING), and a join whose output names one column
-  twice.
+  with FLOAT64, STRING with STRING, a DATE32 with a DATE32 or a naive
+  microsecond TIMESTAMP, and each other temporal type with itself, a zoned
+  TIMESTAMP only with the same zoning), and a join whose output names one
+  column twice.
 - `LOWERING_ASOF_UNSERVED`, naming the reason, raised before either child of
   the as-of join is walked: a strategy the plan IR does not define, key lists
   of different lengths, a key or ASOF column that is not a column of its

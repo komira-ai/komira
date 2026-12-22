@@ -18,7 +18,7 @@ with komira.Session() as s:
     )
     print(clean.to_arrow().to_pylist())
 
-# pandas-shaped: .str.lower() and .str.replace() (trimming is not here yet).
+# pandas-shaped: .str.strip(), .str.lower() and .str.replace().
 df = komira.read_csv("people.csv")
-df["name"] = df["name"].str.lower().str.replace("-", " ", regex=False)
+df["name"] = df["name"].str.strip().str.lower().str.replace("-", " ", regex=False)
 print(df.sort_values("id").materialize().to_arrow().to_pylist())

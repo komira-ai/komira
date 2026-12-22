@@ -17,6 +17,9 @@ Output layout of a library `L` with import name `I`:
                            staged `.proto` inputs `[gen][proto]`)
     L/tests/<t>/...        per test: its binary, its staged tree `root/`
                            (bin/<t> and share/, see _test_root) and its marker
+    L/L.graph/...          the sub-target `[graph]`: the index of the sources,
+                           their public symbols and the key (graph.bzl); the
+                           welded tests' is `[tests][graph]`, in L.tests.graph/
 
 Each `-I` directory given to the compiler holds exactly one `.mojoc`, so a
 staged source directory can never shadow a package.
@@ -25,6 +28,7 @@ staged source directory can never shadow a package.
 load("@prelude//linking:link_info.bzl", "LinkStrategy", "MergedLinkInfo", "create_merged_link_info_for_propagation")
 load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "mojo_pkg_children", "MojoProgramInfo", "MojoRunnableInfo", "MojoToolchainInfo", "welded_tests_info")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
+load("@komira//tools/build/docs_readmes:defs.bzl", "docs_readmes_for")
 load("@komira//tools/build/package:conda.bzl", "conda_package")
 load(":coverage.bzl", "COVERAGE_ATTRS", "COVERAGE_SHARED_LIB_ATTRS", "COVERAGE_TEST_ATTRS", "coverage_gate", "coverage_kwargs", "coverage_link_dir", "coverage_readme", "coverage_run", "coverage_branch_of", "coverage_shared_lib", "coverage_shared_lib_macro", "coverage_sub_targets", "coverage_test", "coverage_test_kwargs")
 load(":test_deps.bzl", "check_test_deps", "test_c_link", "test_closure")
@@ -37,13 +41,18 @@ load(":native_facts.bzl", "NATIVE_ATTRS", "native_facts", "native_refusal")
 load(":native_reach.bzl", "NATIVE_REACH_ATTRS", "native_reach", "native_reach_kwargs")
 load(":opt_level.bzl", "MojoOptLevelInfo", "SHIPPED_OPT_LEVEL", "TEST_OPT_LEVEL", "opt_level_args")
 load(":dlopen.bzl", "DLOPEN_ATTRS", "dlopen_closure", "dlopen_refusal", "dlopen_rows")
+load(":graph.bzl", "GRAPH_ATTRS", "library_graph", "tests_graph")
 load(":helpers.bzl", "HELPER_ATTRS", "helper_files")
 load(":readme.bzl", "readme_gate", "readme_kwargs")
 load(":run_check.bzl", "run_check_validation")
+load(":runs_on.bzl", "MojoDefinesInfo", "RUNS_ON_ATTRS", "setting_args", "with_setting_config")
+load(":sbom.bzl", "SBOM_ATTRS", "program_sbom")
+load(":setting_reads.bzl", "ENTRY_ATTRS", "setting_reads")
 load(":test_limit.bzl", "HANG_LIMIT_ATTRS", "TEST_LIMIT_ATTRS", "deadline_flags", "hang_limit_flags", "with_test_limit")
 load("@komira//tools/build/rerun:rerun.bzl", "RERUN_ATTRS", "rerun_env", "rerun_info")
 load(":compile.bzl", _TOOLCHAIN_ATTR = "toolchain_attr", _build_executable = "build_executable", _c_link = "c_link", _check_deps = "check_deps", _dep_closure = "dep_closure", _dirname = "dirname", _join = "join", _link_tail = "link_tail", _main_src = "main_src", _stem = "stem", _toolchain = "toolchain", _mojo_compile_cmd = "mojo_compile_cmd", _mojo_precompile_cmd = "mojo_precompile_cmd")
 load(":shared_lib.bzl", _mojo_shared_lib_rule = "mojo_shared_lib_rule")
+load(":static.bzl", "STATIC_ATTRS", "static_link", "static_refusal")
 load("@komira//tools/build/bench_salt:bench_salt.bzl", "salted")
 
 # Re-exported: other files and BUCK files load these names from here.
@@ -176,6 +185,8 @@ def _library_impl(ctx):
     tests_c_link = test_c_link(ctx, c_link)
 
     test_data = _admit_test_data(ctx)
+    # The files every README example runs with, staged as a test's data (readme.bzl, readme_gate).
+    readme_data = _data_map(ctx, "{}: readme_data".format(ctx.label.raw_target()), ctx.attrs.readme_data)
     # The pinned system libraries the packages in `deps` (and `test_deps`) load at run time: given to every run of a test, the README examples and the coverage
     # and mutation runs as `--lib-dir` arguments beside the `--env` ones (system_libs.bzl). The library's own MojoInfo carries its `lib_dirs` and those of
     # `deps`, so a library or test that depends on it gets them too.
@@ -191,6 +202,7 @@ def _library_impl(ctx):
     markers = []
     test_subtargets = {}
     levels = {}
+    defines_seen = {}
     # A coverage build (coverage.bzl): per test, written or generated, a
     # second binary at -O0 with line tables and its run under kcov, under
     # cov/. None when coverage is off.
@@ -213,6 +225,7 @@ def _library_impl(ctx):
             tests_c_link,
             defines = test_defines,
             levels = levels,
+            define_record = defines_seen,
         )
         marker = ctx.actions.declare_output("tests/{}.passed".format(stem))
         key = _test_key(ctx, t)
@@ -243,17 +256,25 @@ def _library_impl(ctx):
     # which installs it at share/doc/<conda name>/README.md) refuses relative
     # links: the installed copy has no neighbours.
     ships = conda_name != None and conda_refusal == None
-    readme = readme_gate(ctx, tc, import_name, ungated_tset, _link_tail(c_link), env_args, ships, _readme_test, owner = bool(native.c_direct), rerun = rerun_env(ctx))
+    readme = readme_gate(ctx, tc, import_name, ungated_tset, _link_tail(c_link), env_args, ships, _readme_test, owner = bool(native.c_direct), rerun = rerun_env(ctx), data = readme_data)
     if readme != None:
         if "readme" in test_subtargets:
             fail("{}: a test_srcs file is named `readme.mojo`; `[tests][readme]` is the README's examples".format(ctx.label))
         # [generated] and [file]: the programs and README.md the gate ran;
         # [objects]: an owner's README programs as objects, for its shared library's README check (shared.bzl);
-        # a source-first README's [fill] and one per example file, an inline one's [migrated] (readme.bzl).
+        # [docblocks]: the program docblocks runs the README's blocks with (readme.bzl, tools/build/docs_readmes).
         test_subtargets["readme"] = [DefaultInfo(default_output = readme.marker, other_outputs = [readme.generated], sub_targets = readme.sub_targets)]
         markers.append(readme.marker)
         if cov_link:
             coverage_readme(ctx, tc, _build_executable, readme, ungated_tset, _link_tail(c_link), src_dir, import_name, root, env_args, cov_bins, cov_runs)
+
+    # The graph of the sources and of the test files (graph.bzl). No action of the build waits for either.
+    lib_graph = library_graph(ctx, ctx.attrs.srcs, ctx.attrs.deps)
+    test_graph = tests_graph(ctx, lib_graph, ctx.attrs.test_srcs, ctx.attrs.test_deps)
+    if test_graph != None:
+        if "graph" in test_subtargets:
+            fail("{}: a test_srcs file is named `graph.mojo`; `[tests][graph]` is the tests' graph".format(ctx.label))
+        test_subtargets["graph"] = test_graph
 
     # With coverage on, the README's run (above) and the gate (coverage.bzl);
     # only the conda package waits for them and the runs, never this package.
@@ -287,7 +308,7 @@ def _library_impl(ctx):
                 # gated package. The tests above use the ungated package
                 # in-rule, never through a label.
                 "ungated": [DefaultInfo(default_output = ungated)],
-            } | ({"gen": [ctx.attrs.gen[DefaultInfo]]} if ctx.attrs.gen else {}) | (coverage_sub_targets(cov_bins, cov_runs, cov_gate, cov_branch) if cov_link else {}) | mutation | reach[1],
+            } | ({"gen": [ctx.attrs.gen[DefaultInfo]]} if ctx.attrs.gen else {}) | (coverage_sub_targets(cov_bins, cov_runs, cov_gate, cov_branch) if cov_link else {}) | mutation | reach[1] | lib_graph,
         ),
         MojoInfo(
             c_link = c_link,
@@ -310,8 +331,13 @@ def _library_impl(ctx):
         ),
         welded_tests_info(ctx.attrs.test_srcs),
         MojoOptLevelInfo(levels = levels),
+        MojoDefinesInfo(defines = defines_seen),
         rerun_info(ctx),
-    ] + cov_providers + reach[0]
+        # The native-reach validations (native_reach.bzl) and the build
+        # setting source check (setting_reads.bzl): a rule returns one
+        # ValidationInfo.
+        ValidationInfo(validations = [spec for v in reach[0] for spec in v.validations] + [setting_reads(ctx)]),
+    ] + cov_providers
 
 # ---- README examples ----------------------------------------------------------
 #
@@ -319,22 +345,27 @@ def _library_impl(ctx):
 # dynamic action, which compiles and runs each example (the convention and
 # the gate are described there).
 
-def _readme_test_impl(actions, label, gate_label, examples, package, src, marker, objects, owner, tc, closure, opt_level, link_tail, env_args, rerun, hang_flags):
+def _readme_test_impl(actions, label, gate_label, examples, package, programs, src, marker, objects, owner, tc, closure, opt_level, link_tail, env_args, rerun, hang_flags, data):
     lines = [x.strip() for x in examples.read_string().split("\n") if x.strip()]
     if not lines:
         actions.write(marker, "NO EXAMPLE {}: no ```mojo example, so nothing was compiled or run\n".format(gate_label))
         actions.copied_dir(objects, {})
+        actions.copied_dir(programs, {})
         return []
     shim = struct(actions = actions, label = label)
     markers = []
     built = {}
+    # Each example's program and its build, which `:docs_readmes` runs (tools/build/docs_readmes, shim.zig).
+    gate = {}
     for line in lines:
         stem = "readme_{}_{}".format(package, line)
         program = src.project(stem + ".mojo")
         exe = _build_executable(shim, tc, "tests/readme/bin/" + stem, [program], program, [closure], opt_level, "mojo_build_test", "readme_" + line, None, link_extra = link_tail)
+        gate[stem + ".mojo"] = program
+        gate[stem] = exe
         if owner:
             built[stem + ".o"] = _build_executable(shim, tc, "tests/readme/obj/" + stem + ".o", [program], program, [closure], opt_level, "mojo_readme_object", "readme_" + line, None, emit_object = True)
-        root, staged = _test_root(shim, "tests/readme/root/" + line, exe, {})
+        root, staged = _test_root(shim, "tests/readme/root/" + line, exe, data)
         m = actions.declare_output("tests/readme/{}.passed".format(line))
         actions.run(
             cmd_args(
@@ -352,12 +383,14 @@ def _readme_test_impl(actions, label, gate_label, examples, package, src, marker
         category = "mojo_readme_join",
     )
     actions.copied_dir(objects, built)
+    actions.copied_dir(programs, gate)
     return []
 
 _readme_test = dynamic_actions(
     impl = _readme_test_impl,
     attrs = {
         "closure": dynattrs.value(typing.Any),
+        "data": dynattrs.value(dict[str, Artifact]),
         "env_args": dynattrs.value(typing.Any),
         "examples": dynattrs.artifact_value(),
         "gate_label": dynattrs.value(str),
@@ -367,6 +400,7 @@ _readme_test = dynamic_actions(
         "marker": dynattrs.output(),
         "opt_level": dynattrs.value(str),
         "package": dynattrs.value(str),
+        "programs": dynattrs.output(),
         "rerun": dynattrs.value(dict[str, str]),
         "objects": dynattrs.output(),
         "owner": dynattrs.value(bool),
@@ -423,24 +457,29 @@ mojo_library_rule = rule(
         # itself built from a mojo_library, so a default would be a cycle.
         "readme": attrs.option(attrs.source(), default = None),
         "readme_tool": attrs.option(attrs.exec_dep(providers = [RunInfo]), default = None),
-        # A source-first README's example files, `glob(["examples/*.mojo"])`:
-        # each a welded test of its own, the README held to them (readme.bzl).
-        "readme_examples": attrs.option(attrs.list(attrs.source()), default = None),
-    } | COVERAGE_ATTRS | DLOPEN_ATTRS | MUTATION_ATTRS | NATIVE_ATTRS | NATIVE_REACH_ATTRS | LIBRARY_DEFINE_ATTRS | HANG_LIMIT_ATTRS | RERUN_ATTRS | _TOOLCHAIN_ATTR,
+        # Files every README example runs with, as one `test_data` value: a list
+        # of sources, each staged at its path from the cell root, or a dict
+        # {dest: source}. The macro refuses it without a README, and in a
+        # package the release publishes (readme.bzl, readme_kwargs).
+        "readme_data": attrs.one_of(attrs.list(attrs.source()), attrs.dict(attrs.string(), attrs.source()), default = []),
+    } | COVERAGE_ATTRS | DLOPEN_ATTRS | ENTRY_ATTRS | GRAPH_ATTRS | MUTATION_ATTRS | NATIVE_ATTRS | NATIVE_REACH_ATTRS | LIBRARY_DEFINE_ATTRS | HANG_LIMIT_ATTRS | RERUN_ATTRS | _TOOLCHAIN_ATTR,
 )
 
 # ---- mojo_binary / mojo_test ----------------------------------------------
 
-def _executable(ctx, category, levels):
+def _executable(ctx, category, levels, program, defines_seen):
     tc = _toolchain(ctx)
     main = _main_src(ctx)
     srcs = ctx.attrs.srcs if main in ctx.attrs.srcs else ctx.attrs.srcs + [main]
     _check_deps(ctx)
-    exe = _build_executable(ctx, tc, ctx.label.name, srcs, main, _dep_closure(ctx), ctx.attrs.optimization_level, category, None, _c_link(ctx), defines = _exe_defines(ctx), levels = levels)
+    exe = _build_executable(ctx, tc, ctx.label.name, srcs, main, _dep_closure(ctx), ctx.attrs.optimization_level, category, None, _c_link(ctx), defines = _exe_defines(ctx, program), levels = levels, define_record = defines_seen)
     return tc, exe
 
-def _exe_defines(ctx):
-    return define_args(str(ctx.label.raw_target()), "assert_level", ctx.attrs.assert_level, "defines", ctx.attrs.defines)
+def _exe_defines(ctx, program):
+    """The `-D` arguments of the target's own compiles: the assert level, the
+    build setting (runs_on.bzl; `program`: a mojo_binary, not a mojo_test),
+    then `defines`."""
+    return define_args(str(ctx.label.raw_target()), "assert_level", ctx.attrs.assert_level, "defines", ctx.attrs.defines, setting = setting_args(ctx, program))
 
 def _runnable(ctx, tc, exe):
     """A directory holding the binary and lib/, the runtime libraries it loads.
@@ -474,16 +513,55 @@ def _run_check(ctx, tc, command):
     ctx.actions.run(cmd_args(args), env = salted(rerun_env(ctx)), category = "mojo_run_check")
     return out, run_check_validation(ctx, out, ctx.attrs.expected_stdout)
 
-def _shared(ctx, tc, levels):
+def _shared(ctx, tc, levels, defines_seen):
     main = _main_src(ctx)
     srcs = ctx.attrs.srcs if main in ctx.attrs.srcs else ctx.attrs.srcs + [main]
-    return _build_executable(ctx, tc, "shared/lib{}.so".format(ctx.label.name), srcs, main, _dep_closure(ctx), ctx.attrs.optimization_level, "mojo_build_shared", None, _c_link(ctx), shared = True, defines = _exe_defines(ctx), levels = levels)
+    return _build_executable(ctx, tc, "shared/lib{}.so".format(ctx.label.name), srcs, main, _dep_closure(ctx), ctx.attrs.optimization_level, "mojo_build_shared", None, _c_link(ctx), shared = True, defines = _exe_defines(ctx, True), levels = levels, define_record = defines_seen)
+
+def _static_binary_impl(ctx):
+    # `static = True` (static.bzl): the program's object, linked against musl
+    # and the static runtime. No `[shared]` and no lib/: the runnable
+    # directory holds the binary (and its `helpers`) only.
+    levels = {}
+    defines_seen = {}
+    tc = _toolchain(ctx)
+    triple = static_refusal(ctx, tc)
+    main = _main_src(ctx)
+    srcs = ctx.attrs.srcs if main in ctx.attrs.srcs else ctx.attrs.srcs + [main]
+    _check_deps(ctx)
+    obj = _build_executable(ctx, tc, "static/{}.o".format(ctx.label.name), srcs, main, _dep_closure(ctx), ctx.attrs.optimization_level, "mojo_build_static", None, None, defines = _exe_defines(ctx, True), levels = levels, emit_object = True, define_record = defines_seen)
+    exe, specs = static_link(ctx, tc, triple, obj)
+    name = exe.basename
+    run_dir = ctx.actions.copied_dir(ctx.label.name + ".runnable", {name: exe} | helper_files(ctx, name))
+    command = cmd_args(run_dir.project(name), hidden = run_dir)
+    run_check, validation = _run_check(ctx, tc, command)
+    for v in validation:
+        specs = specs + v.validations
+    return [
+        DefaultInfo(
+            default_output = exe,
+            sub_targets = {
+                "object": [DefaultInfo(default_output = obj)],
+                "run_check": [DefaultInfo(default_output = run_check)],
+                "runnable": [DefaultInfo(default_output = run_dir), RunInfo(args = command)],
+            } | program_sbom(ctx, _dep_closure(ctx), _c_link(ctx)),  # sbom.bzl
+        ),
+        RunInfo(args = command),
+        MojoRunnableInfo(binary = name, command = command, run_dir = run_dir),
+        MojoOptLevelInfo(levels = levels),
+        MojoDefinesInfo(defines = defines_seen),
+        ValidationInfo(validations = specs),
+        rerun_info(ctx),
+    ]
 
 def _binary_impl(ctx):
+    if ctx.attrs.static:
+        return _static_binary_impl(ctx)
     levels = {}
-    tc, exe = _executable(ctx, "mojo_build", levels)
+    defines_seen = {}
+    tc, exe = _executable(ctx, "mojo_build", levels, True, defines_seen)
     run_dir, command = _runnable(ctx, tc, exe)
-    shared = _shared(ctx, tc, levels)
+    shared = _shared(ctx, tc, levels, defines_seen)
     run_check, validation = _run_check(ctx, tc, command)
     return [
         DefaultInfo(
@@ -492,12 +570,13 @@ def _binary_impl(ctx):
                 "shared": [DefaultInfo(default_output = shared)],
                 "run_check": [DefaultInfo(default_output = run_check)],
                 "runnable": [DefaultInfo(default_output = run_dir), RunInfo(args = command)],
-            },
+            } | program_sbom(ctx, _dep_closure(ctx), _c_link(ctx)),  # sbom.bzl
         ),
         RunInfo(args = command),
         MojoRunnableInfo(binary = exe.basename, command = command, run_dir = run_dir),
         MojoProgramInfo(name = ctx.label.name, shared = shared, runtime = tc.runtime, target_cpu = tc.target_cpu, helpers = helper_files(ctx, ctx.label.name)),
         MojoOptLevelInfo(levels = levels),
+        MojoDefinesInfo(defines = defines_seen),
         rerun_info(ctx),
     ] + validation
 
@@ -510,7 +589,7 @@ _EXECUTABLE_ATTRS = {
 
 mojo_binary_rule = rule(
     impl = _binary_impl,
-    attrs = _EXECUTABLE_ATTRS | BINARY_DEFINE_ATTRS | HELPER_ATTRS | {
+    attrs = _EXECUTABLE_ATTRS | BINARY_DEFINE_ATTRS | HELPER_ATTRS | RUNS_ON_ATTRS | SBOM_ATTRS | STATIC_ATTRS | {
         "optimization_level": attrs.string(default = SHIPPED_OPT_LEVEL),
         # When set, `[run_check]` fails unless the binary's stdout equals this;
         # it is then a validation, run by every build holding the binary.
@@ -520,7 +599,8 @@ mojo_binary_rule = rule(
 
 def _test_impl(ctx):
     levels = {}
-    tc, exe = _executable(ctx, "mojo_build_test", levels)
+    defines_seen = {}
+    tc, exe = _executable(ctx, "mojo_build_test", levels, False, defines_seen)
     where = str(ctx.label.raw_target())
     data = _data_map(ctx, where + ": data", ctx.attrs.data)
     env_args = run_args(_env_args(where + ": env", ctx.attrs.env), dep_system_libs(ctx.attrs.deps))
@@ -538,14 +618,17 @@ def _test_impl(ctx):
         hidden = root,
     )
     run_dir, run_command = _runnable(ctx, tc, exe)
-    cov_sub, cov_info = coverage_test(ctx, tc, _build_executable, _main_src(ctx), _dep_closure(ctx), _c_link(ctx), _exe_defines(ctx), data, env_args)
+    cov_sub, cov_info = coverage_test(ctx, tc, _build_executable, _main_src(ctx), _dep_closure(ctx), _c_link(ctx), _exe_defines(ctx, False), data, env_args)
+    # The graph of the test's sources and main file (graph.bzl), keyed on the public symbols of its deps.
+    main = _main_src(ctx)
+    test_graph = library_graph(ctx, ctx.attrs.srcs if main in ctx.attrs.srcs else ctx.attrs.srcs + [main], ctx.attrs.deps)
     return [
         DefaultInfo(
             default_output = exe,
             sub_targets = {
                 "runnable": [DefaultInfo(default_output = run_dir), RunInfo(args = run_command)],
                 "testroot": [DefaultInfo(default_output = root)],
-            } | cov_sub,
+            } | cov_sub | test_graph,
         ),
         # `buck2 run` of a test runs its binary directly, from the runnable
         # directory; `buck2 test` runs it through the gate runner on RE.
@@ -559,12 +642,13 @@ def _test_impl(ctx):
         ),
         welded_tests_info([_main_src(ctx)]),
         MojoOptLevelInfo(levels = levels),
+        MojoDefinesInfo(defines = defines_seen),
         rerun_info(ctx),
     ] + cov_info
 
 mojo_test_rule = rule(
     impl = _test_impl,
-    attrs = _EXECUTABLE_ATTRS | TEST_DEFINE_ATTRS | COVERAGE_TEST_ATTRS | TEST_LIMIT_ATTRS | {
+    attrs = _EXECUTABLE_ATTRS | TEST_DEFINE_ATTRS | COVERAGE_TEST_ATTRS | GRAPH_ATTRS | TEST_LIMIT_ATTRS | RUNS_ON_ATTRS | {
         "optimization_level": attrs.string(default = TEST_OPT_LEVEL),
         # Files staged under the test's share/, its current directory: a list
         # of sources (each at its path from the cell root) or {dest: source}.
@@ -595,6 +679,8 @@ def _mojo_library(**kwargs):
     mutation_kwargs(kwargs)
     native_reach_kwargs(kwargs)
     mojo_library_rule(**kwargs)
+    # docblocks over the README, held to its gate (tools/build/docs_readmes).
+    docs_readmes_for(kwargs["name"], kwargs.get("readme"))
     if kwargs.get("conda", True):
         name = kwargs["name"]
         conda_package(
@@ -610,7 +696,9 @@ def _mojo_library(**kwargs):
 # Each rule and macro a BUCK file calls declares its package's doc_tree
 # (tools/build/lint/doc_tree.bzl), so no BUCK file names one.
 adopt_readme_test, adopt_link_tail = _readme_test, _link_tail  # the README gate's action and the link arguments of a C closure, for adopt.bzl
-mojo_binary = declares_docs(mojo_binary_rule)
+# mojo_binary, mojo_shared_lib and mojo_test read `-c mopm.runs_on` and
+# `-c mopm.host` (runs_on.bzl, with_setting_config).
+mojo_binary = declares_docs(with_setting_config(mojo_binary_rule))
 mojo_library = declares_docs(_mojo_library)
-mojo_shared_lib = declares_docs(coverage_shared_lib_macro(mojo_shared_lib_rule))
-mojo_test = declares_docs(coverage_test_kwargs(with_test_limit(mojo_test_rule)))
+mojo_shared_lib = declares_docs(coverage_shared_lib_macro(with_setting_config(mojo_shared_lib_rule)))
+mojo_test = declares_docs(coverage_test_kwargs(with_test_limit(with_setting_config(mojo_test_rule))))

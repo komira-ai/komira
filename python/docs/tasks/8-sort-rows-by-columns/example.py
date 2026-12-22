@@ -19,21 +19,17 @@ def names(result):
     return result.to_arrow()["name"].to_pylist()
 
 
-# SQL: ORDER BY lists the keys, each with its own direction. A NULL sorts
-# last in both directions unless the key says NULLS FIRST.
-with komira.Session() as s:
-    s.register_csv("scores", "scores.csv")
-    rows = s.sql("SELECT name, team, score FROM scores ORDER BY team, score DESC")
-    for row in rows.to_arrow().to_pylist():
-        print(row)
-    print(names(s.sql("SELECT name, score FROM scores ORDER BY score DESC NULLS FIRST, name")))
-
 # pandas-shaped: one direction per key, and NULLs last unless na_position="first".
 df = komira.read_csv("scores.csv")
-print(names(df.sort_values(["team", "score"], ascending=[True, False]).materialize()))
+# A result is read once: keep its Arrow table to read it twice.
+by_team = df.sort_values(["team", "score"], ascending=[True, False]).materialize().to_arrow()
+for row in by_team.to_pylist():
+    print(row)
 print(names(df.sort_values(["score", "name"], ascending=[False, True], na_position="first").materialize()))
+print(by_team["name"].to_pylist())
 
 # polars-shaped: nulls come first unless nulls_last=True.
 lf = kpl.scan_csv("scores.csv")
+print(names(lf.sort(["score", "name"], descending=[True, False]).collect()))
 print(names(lf.sort(["team", "score"], descending=[False, True]).collect()))
 print(names(lf.sort(["team", "score"], descending=[False, True], nulls_last=True).collect()))

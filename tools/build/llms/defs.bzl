@@ -5,7 +5,8 @@ runs `site-text`: from the catalogue of common tasks `catalogue` and the
 task directories of `tree` (a directory whose subdirectories are the task
 directories, python/docs/tasks/BUCK's `:tree`), with the head `head`, it
 writes the directory `<name>/`: llms.txt, llms-full.txt, sitemap.xml,
-robots.txt and tasks/<slug>/index.md, the files of the site at their paths
+robots.txt, tasks/<slug>/index.md and each file of a task directory its
+page links, tasks/<slug>/<file>, the files of the site at their paths
 from its root `base` (`https://<host>`). `pages` are the site's own pages
 besides the task pages, for the sitemap. `checks` are targets the text
 stands on, the pages check of the tree first: their outputs are inputs of

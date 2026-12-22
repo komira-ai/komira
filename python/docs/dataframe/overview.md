@@ -19,12 +19,38 @@ print(top.materialize().to_arrow().to_pylist())
 ```
 
 A frame is a plan. No verb runs a query: `materialize()` encodes the plan and
-runs it through the engine's plan entry (`komira_plan_stream`, which takes no
-SQL), and returns a `Result`, read once as above. Every call runs the plan
+runs it through the engine's plan entry (`komira_plan_stream_run`, which takes
+no SQL), and returns a `Result`, read once as above. Every call runs the plan
 again. The install test runs this program on the installed wheel.
+
+`materialize()` runs the plan under a run handle, as `Session.sql` runs a query:
+
+- Ctrl-C while the plan runs cancels it: the engine stops at its next check,
+  `materialize` raises `KeyboardInterrupt`, nothing the plan computed is kept,
+  and the session runs the next plan. A second Ctrl-C while the plan stops is
+  not raised again.
+- `materialize(progress=callback)` calls `callback(done, total)` on the calling
+  thread with the plan segments the run has finished and the segments the plan
+  has, each time that changes, and once more with `done` equal to `total` when
+  the plan has answered. The readings only grow. A plan refused before it is
+  checked never calls it. An exception the callback raises cancels the plan and
+  is raised from `materialize`, and calling the session from the callback
+  raises `KomiraError`. A `progress` that is not callable is a `TypeError`.
+
+  ```python
+  def show(done, total):
+      print("\r{}/{} segments".format(done, total), end="", flush=True)
+
+  rows = top.materialize(progress=show).to_arrow()
+  ```
+
+Both need libkomira ABI 1.12 (`komira_plan_stream_run`). On an older library
+the plan runs with `komira_plan_stream` and cannot be interrupted, and a
+`progress` raises `KomiraError` naming the call and the version it needs.
 
 - [Readers](readers.md):
   - `read_csv`
+  - `read_feather` (newer than 0.1.1623)
   - `read_json`
   - `read_parquet`
 - [Verbs](verbs.md):
@@ -54,6 +80,8 @@ again. The install test runs this program on the installed wheel.
   - `columns`
   - `dtypes`
   - `repr`
+- [pivot, pivot_table and crosstab](pivot.md): long rows into wide columns
+  (newer than 0.1.1623).
 - [Row order](row_order.md): which verbs keep an order.
 - [No index, and nothing runs by accident](no_index.md): what is refused.
 - [Explain](explain.md): the engine's text of a plan.

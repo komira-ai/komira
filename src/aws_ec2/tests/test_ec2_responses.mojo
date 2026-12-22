@@ -7,18 +7,29 @@
 # read through aws_core's aws_query_error, a 503 throttle the retry
 # classifier reads by its code, and an operation answered with no body.
 #
+# Also read: the instance types of a region with their vCPU, memory, GPU and
+# processor facts, where they are offered, the spot price history, and capacity
+# blocks and reservations, each with and without a next page token.
+#
 # The bodies are in the form the EC2 API reference documents for each
 # operation, with documentation ids.
 from aws_ec2.aws_ec2 import (
+    EC2CapacityReservation,
     parse_authorize_security_group_ingress_response,
     parse_cancel_spot_instance_requests_response,
     parse_create_security_group_response,
     parse_delete_security_group_response,
+    parse_describe_capacity_block_offerings_response,
+    parse_describe_capacity_reservations_response,
+    parse_describe_instance_type_offerings_response,
+    parse_describe_instance_types_response,
     parse_describe_instances_response,
     parse_describe_security_groups_response,
     parse_describe_spot_instance_requests_response,
+    parse_describe_spot_price_history_response,
     parse_describe_subnets_response,
     parse_describe_vpcs_response,
+    parse_purchase_capacity_block_response,
     parse_revoke_security_group_ingress_response,
     parse_run_instances_response,
     parse_terminate_instances_response,
@@ -317,6 +328,252 @@ def test_delete_security_group() raises:
     assert_equal(out.group_id.value(), "sg-0aaa")
 
 
+comptime _RESERVATION_MEMBERS = (
+    "<capacityReservationId>cr-0123456789abcdef0</capacityReservationId>"
+    "<ownerId>123456789012</ownerId>"
+    "<capacityReservationArn>arn:aws:ec2:us-east-1:123456789012:capacity-reservation/cr-0123456789abcdef0"
+    "</capacityReservationArn>"
+    "<instanceType>p5.48xlarge</instanceType><instancePlatform>Linux/UNIX</instancePlatform>"
+    "<availabilityZone>us-east-1a</availabilityZone>"
+    "<totalInstanceCount>2</totalInstanceCount><availableInstanceCount>1</availableInstanceCount>"
+    "<state>active</state>"
+    "<startDate>2026-10-01T00:00:00.000Z</startDate><endDate>2026-10-02T00:00:00.000Z</endDate>"
+    "<reservationType>capacity-block</reservationType>"
+    "<tagSet><item><key>komira-placement</key><value>p-1</value></item></tagSet>"
+)
+
+
+def _check_reservation(ref r: EC2CapacityReservation) raises:
+    assert_equal(r.capacity_reservation_id.value(), "cr-0123456789abcdef0")
+    assert_equal(r.owner_id.value(), "123456789012")
+    assert_equal(
+        r.capacity_reservation_arn.value(),
+        "arn:aws:ec2:us-east-1:123456789012:capacity-reservation/cr-0123456789abcdef0",
+    )
+    assert_equal(r.instance_type.value(), "p5.48xlarge")
+    assert_equal(r.instance_platform.value(), "Linux/UNIX")
+    assert_equal(r.availability_zone.value(), "us-east-1a")
+    assert_equal(r.total_instance_count.value(), Int32(2))
+    assert_equal(r.available_instance_count.value(), Int32(1))
+    assert_equal(r.state.value(), "active")
+    assert_equal(r.start_date.value(), Float64(1790812800))
+    assert_equal(r.end_date.value(), Float64(1790899200))
+    assert_equal(r.reservation_type.value(), "capacity-block")
+    var tags = r.tags.value().copy()
+    assert_equal(len(tags), 1)
+    assert_equal(tags[0].key.value(), "komira-placement")
+    assert_equal(tags[0].value.value(), "p-1")
+
+
+def test_describe_instance_types() raises:
+    var out = parse_describe_instance_types_response(
+        _ok(
+            String("DescribeInstanceTypes"),
+            String(
+                "<instanceTypeSet><item><instanceType>g5.xlarge</instanceType>"
+                "<currentGeneration>true</currentGeneration>"
+                "<supportedUsageClasses><item>on-demand</item><item>spot</item></supportedUsageClasses>"
+                "<processorInfo><supportedArchitectures><item>x86_64</item></supportedArchitectures>"
+                "<sustainedClockSpeedInGhz>3.3</sustainedClockSpeedInGhz></processorInfo>"
+                "<vCpuInfo><defaultVCpus>4</defaultVCpus><defaultCores>2</defaultCores></vCpuInfo>"
+                "<memoryInfo><sizeInMiB>16384</sizeInMiB></memoryInfo>"
+                "<gpuInfo><gpus><item><name>A10G</name><manufacturer>NVIDIA</manufacturer><count>1</count>"
+                "<memoryInfo><sizeInMiB>24576</sizeInMiB></memoryInfo></item></gpus>"
+                "<totalGpuMemoryInMiB>24576</totalGpuMemoryInMiB></gpuInfo>"
+                "<notInTheModel><item>skipped</item></notInTheModel>"
+                "</item><item><instanceType>m7i.large</instanceType></item></instanceTypeSet>"
+                "<nextToken>eyJ2IjoyfQ==</nextToken>"
+            ),
+        )
+    )
+    var types = out.instance_types.value().copy()
+    assert_equal(len(types), 2)
+    ref g = types[0]
+    assert_equal(g.instance_type.value(), "g5.xlarge")
+    assert_true(g.current_generation.value())
+    var classes = g.supported_usage_classes.value().copy()
+    assert_equal(len(classes), 2)
+    assert_equal(classes[0], "on-demand")
+    assert_equal(classes[1], "spot")
+    var arch = g.processor_info.value().supported_architectures.value().copy()
+    assert_equal(len(arch), 1)
+    assert_equal(arch[0], "x86_64")
+    assert_equal(g.v_cpu_info.value().default_v_cpus.value(), Int32(4))
+    assert_equal(g.v_cpu_info.value().default_cores.value(), Int32(2))
+    assert_equal(g.memory_info.value().size_in_mi_b.value(), Int64(16384))
+    var gpus = g.gpu_info.value().gpus.value().copy()
+    assert_equal(len(gpus), 1)
+    assert_equal(gpus[0].name.value(), "A10G")
+    assert_equal(gpus[0].manufacturer.value(), "NVIDIA")
+    assert_equal(gpus[0].count.value(), Int32(1))
+    assert_equal(gpus[0].memory_info.value().size_in_mi_b.value(), Int32(24576))
+    assert_equal(g.gpu_info.value().total_gpu_memory_in_mi_b.value(), Int32(24576))
+    # The second item names its type only: the rest stay unset.
+    assert_equal(types[1].instance_type.value(), "m7i.large")
+    assert_false(Bool(types[1].gpu_info))
+    assert_false(Bool(types[1].v_cpu_info))
+    assert_equal(out.next_token.value(), "eyJ2IjoyfQ==")
+
+
+def test_describe_instance_types_last_page() raises:
+    var out = parse_describe_instance_types_response(
+        _ok(String("DescribeInstanceTypes"), String("<instanceTypeSet/>"))
+    )
+    assert_equal(len(out.instance_types.value()), 0)
+    assert_false(Bool(out.next_token))
+
+
+def test_describe_instance_type_offerings() raises:
+    var out = parse_describe_instance_type_offerings_response(
+        _ok(
+            String("DescribeInstanceTypeOfferings"),
+            String(
+                "<instanceTypeOfferingSet>"
+                "<item><instanceType>g5.xlarge</instanceType><locationType>availability-zone</locationType>"
+                "<location>us-east-1a</location></item>"
+                "<item><instanceType>g5.xlarge</instanceType><locationType>availability-zone</locationType>"
+                "<location>us-east-1b</location></item>"
+                "</instanceTypeOfferingSet><nextToken>tok-2</nextToken>"
+            ),
+        )
+    )
+    var offers = out.instance_type_offerings.value().copy()
+    assert_equal(len(offers), 2)
+    assert_equal(offers[0].instance_type.value(), "g5.xlarge")
+    assert_equal(offers[0].location_type.value(), "availability-zone")
+    assert_equal(offers[0].location.value(), "us-east-1a")
+    assert_equal(offers[1].location.value(), "us-east-1b")
+    assert_equal(out.next_token.value(), "tok-2")
+
+
+def test_describe_instance_type_offerings_last_page() raises:
+    var out = parse_describe_instance_type_offerings_response(
+        _ok(
+            String("DescribeInstanceTypeOfferings"),
+            String(
+                "<instanceTypeOfferingSet><item><instanceType>m7i.large</instanceType>"
+                "<locationType>region</locationType><location>us-east-1</location></item>"
+                "</instanceTypeOfferingSet>"
+            ),
+        )
+    )
+    assert_equal(len(out.instance_type_offerings.value()), 1)
+    assert_equal(out.instance_type_offerings.value()[0].location_type.value(), "region")
+    assert_false(Bool(out.next_token))
+
+
+def test_describe_spot_price_history() raises:
+    var out = parse_describe_spot_price_history_response(
+        _ok(
+            String("DescribeSpotPriceHistory"),
+            String(
+                "<nextToken>eyJ2IjoyfQ==</nextToken><spotPriceHistorySet>"
+                "<item><instanceType>g5.xlarge</instanceType><productDescription>Linux/UNIX</productDescription>"
+                "<spotPrice>0.402100</spotPrice><timestamp>2026-10-01T00:00:00.000Z</timestamp>"
+                "<availabilityZone>us-east-1a</availabilityZone></item>"
+                "<item><instanceType>g5.xlarge</instanceType><productDescription>Linux/UNIX</productDescription>"
+                "<spotPrice>0.398000</spotPrice><timestamp>2026-10-02T00:00:00.000Z</timestamp>"
+                "<availabilityZone>us-east-1b</availabilityZone></item>"
+                "</spotPriceHistorySet>"
+            ),
+        )
+    )
+    var prices = out.spot_price_history.value().copy()
+    assert_equal(len(prices), 2)
+    assert_equal(prices[0].instance_type.value(), "g5.xlarge")
+    assert_equal(prices[0].product_description.value(), "Linux/UNIX")
+    # The price stays the string the service sent; it is not rounded.
+    assert_equal(prices[0].spot_price.value(), "0.402100")
+    assert_equal(prices[0].timestamp.value(), Float64(1790812800))
+    assert_equal(prices[0].availability_zone.value(), "us-east-1a")
+    assert_equal(prices[1].spot_price.value(), "0.398000")
+    assert_equal(prices[1].timestamp.value(), Float64(1790899200))
+    assert_equal(prices[1].availability_zone.value(), "us-east-1b")
+    assert_equal(out.next_token.value(), "eyJ2IjoyfQ==")
+
+
+def test_describe_spot_price_history_empty() raises:
+    var out = parse_describe_spot_price_history_response(
+        _ok(String("DescribeSpotPriceHistory"), String("<spotPriceHistorySet/>"))
+    )
+    assert_equal(len(out.spot_price_history.value()), 0)
+    assert_false(Bool(out.next_token))
+
+
+def test_describe_capacity_block_offerings() raises:
+    var out = parse_describe_capacity_block_offerings_response(
+        _ok(
+            String("DescribeCapacityBlockOfferings"),
+            String(
+                "<capacityBlockOfferingSet><item>"
+                "<capacityBlockOfferingId>cbr-0123456789abcdef0</capacityBlockOfferingId>"
+                "<instanceType>p5.48xlarge</instanceType><availabilityZone>us-east-1a</availabilityZone>"
+                "<instanceCount>2</instanceCount>"
+                "<startDate>2026-10-01T00:00:00.000Z</startDate><endDate>2026-10-02T00:00:00.000Z</endDate>"
+                "<capacityBlockDurationHours>24</capacityBlockDurationHours>"
+                "<upfrontFee>1234.56</upfrontFee><currencyCode>USD</currencyCode>"
+                "</item></capacityBlockOfferingSet><nextToken>tok-2</nextToken>"
+            ),
+        )
+    )
+    var offers = out.capacity_block_offerings.value().copy()
+    assert_equal(len(offers), 1)
+    ref o = offers[0]
+    assert_equal(o.capacity_block_offering_id.value(), "cbr-0123456789abcdef0")
+    assert_equal(o.instance_type.value(), "p5.48xlarge")
+    assert_equal(o.availability_zone.value(), "us-east-1a")
+    assert_equal(o.instance_count.value(), Int32(2))
+    assert_equal(o.start_date.value(), Float64(1790812800))
+    assert_equal(o.end_date.value(), Float64(1790899200))
+    assert_equal(o.capacity_block_duration_hours.value(), Int32(24))
+    assert_equal(o.upfront_fee.value(), "1234.56")
+    assert_equal(o.currency_code.value(), "USD")
+    assert_equal(out.next_token.value(), "tok-2")
+
+
+def test_describe_capacity_block_offerings_none() raises:
+    var out = parse_describe_capacity_block_offerings_response(
+        _ok(String("DescribeCapacityBlockOfferings"), String("<capacityBlockOfferingSet/>"))
+    )
+    assert_equal(len(out.capacity_block_offerings.value()), 0)
+    assert_false(Bool(out.next_token))
+
+
+def test_purchase_capacity_block() raises:
+    # The reservation is a child of the root, not an item of a set.
+    var out = parse_purchase_capacity_block_response(
+        _ok(
+            String("PurchaseCapacityBlock"),
+            String("<capacityReservation>") + _RESERVATION_MEMBERS + "</capacityReservation>",
+        )
+    )
+    var reservation = out.capacity_reservation.value().copy()
+    _check_reservation(reservation)
+
+
+def test_describe_capacity_reservations() raises:
+    var out = parse_describe_capacity_reservations_response(
+        _ok(
+            String("DescribeCapacityReservations"),
+            String("<nextToken>tok-2</nextToken><capacityReservationSet><item>")
+            + _RESERVATION_MEMBERS
+            + "</item></capacityReservationSet>",
+        )
+    )
+    var reservations = out.capacity_reservations.value().copy()
+    assert_equal(len(reservations), 1)
+    _check_reservation(reservations[0])
+    assert_equal(out.next_token.value(), "tok-2")
+
+
+def test_describe_capacity_reservations_empty_page() raises:
+    var out = parse_describe_capacity_reservations_response(
+        _ok(String("DescribeCapacityReservations"), String("<capacityReservationSet/>"))
+    )
+    assert_equal(len(out.capacity_reservations.value()), 0)
+    assert_false(Bool(out.next_token))
+
+
 def test_an_empty_body_sets_nothing() raises:
     # A DEPARTURE FROM BOTOCORE, pinned so it cannot change unseen: its
     # EC2QueryParser raises a ResponseParserError on an empty 200 body, and
@@ -374,6 +631,17 @@ def main() raises:
     test_authorize_security_group_ingress()
     test_revoke_security_group_ingress()
     test_delete_security_group()
+    test_describe_instance_types()
+    test_describe_instance_types_last_page()
+    test_describe_instance_type_offerings()
+    test_describe_instance_type_offerings_last_page()
+    test_describe_spot_price_history()
+    test_describe_spot_price_history_empty()
+    test_describe_capacity_block_offerings()
+    test_describe_capacity_block_offerings_none()
+    test_purchase_capacity_block()
+    test_describe_capacity_reservations()
+    test_describe_capacity_reservations_empty_page()
     test_an_empty_body_sets_nothing()
     test_the_error_document()
     test_a_throttle_is_read_by_its_code()

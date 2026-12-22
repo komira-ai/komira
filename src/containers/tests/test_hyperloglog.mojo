@@ -398,16 +398,16 @@ def test_hash_known_answers() raises:
 def test_merge_equals_sketch_of_union() raises:
     var a = HyperLogLog()
     var b = HyperLogLog()
-    var union = HyperLogLog()
+    var union_hll = HyperLogLog()
     for i in range(3000):
         a.add_int64(Int64(i))
-        union.add_int64(Int64(i))
+        union_hll.add_int64(Int64(i))
     for i in range(2000, 9000):
         b.add_int64(Int64(i))
-        union.add_int64(Int64(i))
+        union_hll.add_int64(Int64(i))
     a.merge(b)
-    _assert_same_registers(a, union)
-    assert_equal(a.estimate(), union.estimate())
+    _assert_same_registers(a, union_hll)
+    assert_equal(a.estimate(), union_hll.estimate())
 
 
 def test_merge_commutative_and_idempotent() raises:

@@ -1,69 +1,16 @@
 # How do I bucket numeric values into bins?
 
-Label each range with `CASE WHEN` (or `when(...).then(...).otherwise(...)` on a polars-shaped frame), or subtract the remainder to get bins of equal width.
+On a pandas-shaped frame, `komira.cut` labels the ranges of a list of edges, and `//` and `%` give bins of equal width; on a polars-shaped one, `when(...).then(...).otherwise(...)` labels each range.
 
-<!-- include example.py -->
-```python
-from pathlib import Path
-
-import komira
-import komira.pl as pl
-
-Path("scores.csv").write_text(
-    "id,score\n"
-    "1,95\n"
-    "2,72\n"
-    "3,58\n"
-    "4,88\n"
-    "5,41\n"
-    "6,79\n"
-    "7,100\n"
-)
-
-with komira.Session() as s:
-    s.register_csv("scores", "scores.csv")
-
-    # SQL: CASE WHEN gives each range a label.
-    grades = s.sql(
-        "SELECT id, CASE WHEN score >= 90 THEN 'A' WHEN score >= 70 THEN 'B' ELSE 'C' END AS grade"
-        " FROM scores ORDER BY id"
-    )
-    print(grades.to_arrow().to_pylist())
-
-    # SQL: bins of equal width, here 20: score minus its remainder is the bin's start.
-    widths = s.sql(
-        "SELECT lo, count(*) AS n FROM (SELECT score - score % 20 AS lo FROM scores) AS b"
-        " GROUP BY lo ORDER BY lo"
-    )
-    print(widths.to_arrow().to_pylist())
-
-# polars-shaped: when / then / otherwise.
-score = pl.col("score")
-grade = (
-    pl.when(score >= 90).then(pl.lit("A"))
-    .when(score >= 70).then(pl.lit("B"))
-    .otherwise(pl.lit("C"))
-)
-lf = pl.scan_csv("scores.csv").select("id", grade.alias("grade")).sort("id")
-print(lf.collect().to_arrow().column("grade").to_pylist())
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-[{'id': 1, 'grade': 'A'}, {'id': 2, 'grade': 'B'}, {'id': 3, 'grade': 'C'}, {'id': 4, 'grade': 'B'}, {'id': 5, 'grade': 'C'}, {'id': 6, 'grade': 'B'}, {'id': 7, 'grade': 'A'}]
-[{'lo': 40, 'n': 2}, {'lo': 60, 'n': 2}, {'lo': 80, 'n': 2}, {'lo': 100, 'n': 1}]
-['A', 'B', 'C', 'B', 'C', 'B', 'A']
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
-- `CASE WHEN` tests its branches in order and takes the first that holds, so write the highest range first. A row that matches none takes the `ELSE` value, or NULL without an `ELSE`; a NULL score matches no `>=` test.
-- `score - score % 20` keeps integers integer. `/` on integers answers a double in SQL, so `floor(score / 20) * 20` gives `80.0`, not `80`.
+- `komira.cut(series, edges, right=False, labels=[...])` takes a list of edges, `float("-inf")` and `float("inf")` open ends included, and one label per range; a value in no range, or missing, is missing. Without `right=False` a range holds its upper edge, as in pandas. It does not find edges from a count (`bins=3`) or label with intervals (`labels=None`): both are refused by name.
+- `%` and `//` on a Series are Python's remainder and floor division, so `score - score % 20` and `score // 20 * 20` are the same bin start; the example checks that the two give the same counts. Both keep integers integer: `/` answers a float, so `score / 20 * 20` is not a bin start.
+- The polars-shaped `when` tests its branches in order and takes the first that holds, so write the highest range first. A row that matches none takes the `otherwise` value; a missing score matches no `>=` test.
 - The polars-shaped `otherwise` is required. Wrap the labels in `pl.lit`: polars reads a bare string in `then` as a column name, so the same code then runs on polars too.
-- The pandas-shaped frame has no `komira.cut` (the lookup raises `AttributeError`), no `Series.where` or `case_when`, and no `//` or `%` on a Series. Bin in SQL, or in the polars-shaped skin.
-- Sort the counts (`ORDER BY lo`): rows of a `GROUP BY` come back in no promised order.
+- Sort the counts (`sort_values("lo")`): the rows of a `groupby` come back in no promised order.
 
 ## Related
 

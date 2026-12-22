@@ -166,7 +166,8 @@ Fixed before this design and not reopened:
   replaces a taken name (`test_register_parquet_replaces_a_taken_name`).
 - **EXISTS, no credential anywhere in the plan.**
   - `WireParquetSource` (`paths` = 1 to `fs_is_local` = 10, [src/plan_proto/plan.proto](../../src/plan_proto/plan.proto))
-    carries verbatim paths, and the codec refuses a non-local file system.
+    carries verbatim paths, and the codec refuses a non-local file system unless the scan names a
+    source bound on the reader's session (`bound_source` = 12, decision 4).
   - In process, a scan carries `FsDescriptorPod`, which is a scheme, a bucket and a query-local
     `node_id` ([src/plan_expr/fs_descriptor_pod.mojo](../../src/plan_expr/fs_descriptor_pod.mojo)).
   - Secrets are in-process tables keyed by `node_id`: `SecretBindings` holds
@@ -232,7 +233,7 @@ because a session-local name never reaches the wire (decision 4).
 | a catalog | `komira.iceberg(uri, *, warehouse=None, credential=komira.AMBIENT, signing=None, access_delegation="vended-credentials")` | an Iceberg REST catalog of many tables: its location and the credential for it. Bound under a name, its tables are named in SQL as `name.namespace.table`. `access_delegation` is `"vended-credentials"` or `"none"`. Any other value, `"remote-signing"` among them, is refused by name; remote signing is a later, additive value |
 | one table of a catalog | `catalog.table(name)`, a method of the catalog object; `name` is `"namespace.table"`, or a tuple of namespace levels and the table name | that catalog, and one table in it. Bound under a name, SQL reads it by that name alone. It uses the catalog's credential, so the plan names the same credential |
 | a frame or a view | a komira `DataFrame` or `LazyFrame`, passed as it is | its plan, which the binder reads as a view |
-| later: a database | for example a `komira.postgres(host, database, *, credential=...)` | a connection's location and the credential for it. This design does not design it ([Fits later](#a-source-that-fits-later-a-customer-database)) |
+| later: a database | a connection string read by `komira.read_sql_table` and its siblings | a connection's location, and for a server engine the credential for it. [database_source.md](database_source.md) designs it ([Fits later](#a-source-that-fits-later-a-customer-database)) |
 
 - **`location` is a single file, a glob, or a prefix.**
   - A location ending in `/` is a **scope**. It is how a URL written in SQL gets its credential and
@@ -473,6 +474,14 @@ and the name of the credential.
   bounded to plans that stay in the process (the last bullet of this decision).
 - It never carries the session-local binding name (`orders_table`, `sales_catalog`). Two users' `sales_catalog` may
   be two catalogs, and a job manager must not have to guess which.
+  - **BUILT, a decided exception for the plan door.** A plan run in the process that bound the source
+    (`komira_plan_stream`) may name a source bound on that session (`WireParquetSource.bound_source`):
+    the reader resolves the name against its own session's bindings and refuses a name it does not
+    bind (`BIND_NAME_UNBOUND`). The name never reaches a job manager: the OPTIMIZED context decodes
+    with no bindings, so `optimized_plan_to_bytes` refuses a bound scan on the producer's machine.
+    So a plan naming a session binding never leaves the process, which keeps the reason for this
+    decision. A plan that leaves the process can still carry a location and a credential name: the
+    `access` field this decision proposes, field 11 of `WireParquetSource`, is held for it.
 - It carries only the sources the statement uses (decision 3).
 - The wire is permanent, so each field below says what it may hold.
 
@@ -1053,11 +1062,11 @@ is a `KomiraError` too and is **PROPOSED**.
 
 ### 12. Every SDK builds the same plan
 
-Python, TypeScript and Mojo have the same session method, in each language's own casing:
-`s.add_sql_binding(name, source)` in Python and Mojo, and `s.addSqlBinding(name, source)` in
-TypeScript. Each also binds for one call: Python with keywords of `sql` and one unnamed source;
-TypeScript with `s.sql(query, { orders_table })`, an object whose keys are reserved for sources; Mojo
-with `session.sql(query, bindings)` and a `Dict[String, Source]`. They call the same library functions, so
+Python and TypeScript have the same session method, in each language's own casing:
+`s.add_sql_binding(name, source)` in Python and `s.addSqlBinding(name, source)` in TypeScript. The
+Mojo SDK runs frames only and has no SQL call. Each also binds for one call: Python with keywords of
+`sql` and one unnamed source; TypeScript with `s.sql(query, { orders_table })`, an object whose keys
+are reserved for sources. They call the same library functions, so
 one statement over the same bindings gives the same plan bytes in each. Each has the same source and
 credential objects: `km.files`, `km.iceberg` and `catalog.table` in TypeScript, with
 `new km.AwsKeys("raw-etl", {...})` for a credential. Each encodes a source as `WireBoundSource` and a
@@ -1097,17 +1106,23 @@ Every step is additive:
 
 ## A source that fits later: a customer database
 
-A pipeline that pulls from a customer's database fits the model without new machinery, so this design
-does not design it.
-- **Python.** The database is a source:
-  `crm = komira.postgres("db.internal", "crm", credential=komira.Password("crm-reader", ...))`. A
-  `Password` credential kind is a constant row added with it.
-- **SQL.** The pipeline is a statement, with `crm` and the catalog `sales_catalog` added as bindings:
-  `s.sql("INSERT INTO sales_catalog.crm.accounts SELECT * FROM crm.public.accounts")`.
-- **Plan.** It carries a `WireScanBinding` of a database kind, whose params hold the host, database and
-  table, and whose `access.credential` is `crm-reader`.
-- **Job manager.** It resolves `crm-reader` from the customer's secret store, inside the customer's
-  boundary when the row says so. It also resolves `catalog-etl` for the catalog.
+A pipeline that pulls from a customer's database fits the model without new machinery, and
+[database_source.md](database_source.md) designs it. It is not a source object with a credential
+argument: the connection string is the one spelling, and the readers take it.
+- **Python.** The readers of the pandas surface take a connection string:
+  `komira.read_sql_table("accounts", "sqlite:///crm.db")` is built today; `postgresql:` and `mysql:`
+  strings are refused until their slices. No `komira.postgres` and no `komira.Password` exist. When a
+  server engine is read, the SDK parses the password out of the string into a credential under a
+  generated name, so no value is in the plan.
+- **Plan.** It carries a `WireScanBinding` of a database kind (`komira.sqlite.table` and
+  `komira.sqlite.query` are built, and need no `access`); a server kind's params hold the host,
+  database and table, and its `access.credential` names the password credential
+  ([database_source.md](database_source.md#the-plan)).
+- **Job manager.** It resolves the credential name from the customer's secret store, inside the
+  customer's boundary when the row says so, as it does for any other source.
+
+The credential kind and the plan fields a server engine needs are rows of decisions 8 and 11 when
+that slice lands ([database_source.md](database_source.md#changes-to-other-documents)).
 
 ## Reconciling with the Iceberg design
 
@@ -1139,7 +1154,7 @@ columns, `INSERT`) and their `Count` result are decision 10's catalog row.
 | the write terminals' names, and the DataFrame readers | [dataframe_surface.md](dataframe_surface.md), [dataframe_surface_verbs.md](dataframe_surface_verbs.md) |
 | the REST protocol, commits and pruning for catalogs | the Iceberg design ([komira-ai/komira#2104](https://github.com/komira-ai/komira/pull/2104)) |
 | the job manager itself, which provides decision 5's interface | the job manager's design (later) |
-| a customer database source | its own design (later) |
+| a customer database source | [database_source.md](database_source.md) |
 
 ## What must always hold?
 
@@ -1379,6 +1394,9 @@ only; a local path, or Parquet objects (one key or a glob) of an `s3://`/`s3a://
 `anonymous`, or of a `gs://`/`gcs://` location read with `GcpToken` (its token is each call's bearer
 token, over google.storage.v2 gRPC on TLS at Google's endpoint or an `https://host[:port]` endpoint
 of the source's own; `so.gcs_access`), footers read through the store at the call;
+`komira_bind_source` (ABI 1.14) is the same call under the name of what it does, and a plan's
+Parquet scan that names a bound source (`WireParquetSource.bound_source`) is run by
+`komira_plan_stream` through the same stores (`so.plan_result_with`, decision 4).
 `komira_sql_stream` reads those tables through `so.store_fs`, revealing the sealed values for each
 statement, and refuses a statement whose `gs://` table's credential name now holds another kind
 (`CREDENTIAL_KIND_MISMATCH`). It refuses by name what is not built yet: other scopes

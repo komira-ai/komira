@@ -83,13 +83,14 @@ polars-shaped (`kpl`):
 
 ### `between`
 
-Plan: the two comparisons `between_of` and the SQL parser build, not `EXPR_BETWEEN`.
+Plan: the two comparisons `between_of` and the SQL parser build, not `EXPR_BETWEEN`. The pandas-shaped
+`s.between` builds them with `inclusive` choosing `>=` or `>` and `<=` or `<`.
 
 Engine today: in its node; the cell stays empty (see [Grounding](#grounding-that-no-surface-reaches)).
 
 pandas-shaped (`km`):
 
-- `s.between(lo, hi, inclusive="both")` (not built)
+- `s.between(lo, hi, inclusive="both")`; missing where the value or a bound is missing
 
 polars-shaped (`kpl`):
 
@@ -103,9 +104,9 @@ Engine today: in its node.
 
 pandas-shaped (`km`):
 
-- `s.case_when(caselist)` (not built)
-- `s.mask(cond, other)`, `other` required (not built)
-- `s.where(cond, other)`, `other` required (not built)
+- `s.case_when(caselist)`; a row no condition holds for keeps the Series' value
+- `s.mask(cond, other=None)`; the value where `cond` is not true, else `other`
+- `s.where(cond, other=None)`; the value where `cond` is true, else `other`
 
 polars-shaped (`kpl`):
 
@@ -113,18 +114,28 @@ polars-shaped (`kpl`):
 
 ### `cast`
 
-Plan: `EXPR_CAST`.
+Plan: `EXPR_CAST`. The date and timestamp verbs below are relabelling casts between int64 and a
+date, timestamp or duration, over integer arithmetic, with the text read by `regexp_extract`
+(python/komira/_dates.py); a text that does not match fails the query through the strict cast of
+a message, or is null when the verb is told not to be strict.
 
 Engine today: in its node.
 
 pandas-shaped (`km`):
 
 - `df.astype(dtype or {col: dtype})`
+- `km.to_datetime(s, format=...)` of text, ISO 8601 when no format, `errors="coerce"` for null
+- `km.to_datetime(s, unit=...)` of integer counts
 - `s.astype(dtype)`
 
 polars-shaped (`kpl`):
 
 - `expr.cast(dtype)`
+- `expr.dt.epoch(time_unit)`
+- `expr.str.strptime(dtype, format)`, `dtype` a pyarrow date32 or timestamp
+- `expr.str.to_date(format)`
+- `expr.str.to_datetime(format, time_unit=...)`
+- `kpl.from_epoch(column, time_unit)`
 
 ### `computed_column`
 
@@ -144,6 +155,7 @@ pandas-shaped (`km`):
 - `df["x"] = ...`
 - `isnull`, the alias of `isna`
 - `notnull`, the alias of `notna`
+- `s.dt.days` and `s.dt.total_seconds()` of a duration
 - `s.isna()`
 - `s.notna()`
 - `s.replace`
@@ -151,12 +163,14 @@ pandas-shaped (`km`):
 - `|`
 - `~`
 - comparisons
-- operator `%` (not built)
+- operator `%`
 - operator `**` (not built)
 - operator `*`
 - operator `+`
+- operator `+` and `-` of a date or a timestamp and a `datetime.timedelta`
 - operator `-`
-- operator `//` (not built)
+- operator `-` of two dates or two timestamps of one unit, a duration
+- operator `//`
 - operator `/`
 - unary `-`
 
@@ -164,6 +178,7 @@ polars-shaped (`kpl`):
 
 - `&`
 - `abs`
+- `expr.dt.total_days()` and `expr.dt.total_seconds()` of a Duration
 - `fill_nan` (not built)
 - `fill_null`
 - `is_nan` (not built)
@@ -180,7 +195,9 @@ polars-shaped (`kpl`):
 - operator `**` (not built)
 - operator `*`
 - operator `+`
+- operator `+` and `-` of a Date or a Datetime and a `datetime.timedelta`
 - operator `-`
+- operator `-` of two Dates or two Datetimes of one unit, a Duration
 - operator `//`
 - operator `/`
 - unary `-`
@@ -307,10 +324,13 @@ Engine today: cut; a cross join that names a key is refused (`LOWERING_JOIN_UNSE
 pandas-shaped (`km`):
 
 - `how="cross"`
+- `m = l.merge(r, how="cross")`, then `m[m["v"].between(m["lo"], m["hi"])]`: a range join, the
+  cross join under a filter
 
 polars-shaped (`kpl`):
 
 - `how="cross"`
+- `lf.join_where(o, *predicates, suffix="_right")`: the cross join under a filter of the predicates
 
 ### `join_full`
 
@@ -555,23 +575,26 @@ polars-shaped (`kpl`):
 
 ### `scan_arrow_ipc`
 
-Plan: SCAN, `SOURCE_ARROW`.
+Plan: SCAN of the `komira.arrow.ipc` binding (`SOURCE_ARROW`).
 
-Engine today: refused at lower.
+Engine today: cut (`SOURCE_ARROW_IPC`, one local Arrow IPC file; a stream is refused). The cut reads one local
+File-format file (`ARROW1` magic) whose columns are booleans, integers, floats, strings, binary, dates, times of
+seconds to nanoseconds, timestamps with or without a timezone, or dictionary-encoded strings; any other column
+type is refused when the file is bound.
 
 pandas-shaped (`km`):
 
-- `km.read_feather(path)` (not built)
+- `km.read_feather(path, columns=None, *, session=None)`
 
 polars-shaped (`kpl`):
 
-- `kpl.scan_ipc(path)` (not built)
+- `kpl.scan_ipc(source, *, session=None)`
 
 ### `scan_avro`
 
 Plan: SCAN, `SOURCE_AVRO`.
 
-Engine today: refused at lower.
+Engine today: refused at lower, with `LOWERING_UNCUTTABLE_NODE: Scan (a avro source) is not cut`.
 
 pandas-shaped (`km`):
 
@@ -655,11 +678,11 @@ polars-shaped (`kpl`):
 
 Plan: SCAN, `SOURCE_ORC`.
 
-Engine today: refused at lower.
+Engine today: refused at lower, with `LOWERING_UNCUTTABLE_NODE: Scan (a orc source) is not cut`.
 
 pandas-shaped (`km`):
 
-- `km.read_orc(path)` (not built)
+- `km.read_orc(path)` (not built): refused by name in the Python skin before a plan is built
 
 polars-shaped (`kpl`):
 
@@ -701,6 +724,36 @@ polars-shaped (`kpl`):
 
 - a reader given an `s3://` path (not built): the readers take a local path
 
+### `scan_sqlite`
+
+Not a capability of the matrix yet, so no cell of it is filled; the section lists the readers.
+[database_source.md](database_source.md) designs them.
+
+Plan: SCAN, a binding-backed open kind: `komira.sqlite.table` (`path`, `table`) or `komira.sqlite.query`
+(`path`, `query`, `arg.<i>`, and with `partition_on` `partition_column`, `partition_num`,
+`partition_lo`, `partition_hi`), with `SOURCE_VARIANT_BINDING` and the columns learned by a zero-row
+plan.
+
+Engine today: cut, for a local SQLite file: one read-only statement, so one snapshot and one split; with
+`partition_on`, one statement per range on one connection, read in order inside one read transaction,
+so still one snapshot and one split. The projection and a row limit with no filter are passed to the
+scan; the frame's filter is kept above it.
+
+pandas-shaped (`km`):
+
+- `km.read_sql(sql, con)`, a table name is a table read and any other string a query
+- `km.read_sql_query(sql, con, params=None)`, SQLite's own SQL with `?` placeholders
+- `km.read_sql_table(table_name, con, columns=None)`, a whole table; `schema` other than `None` refused
+
+polars-shaped (`kpl`):
+
+- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of SQLite's own SQL;
+  `iter_batches`, `batch_size`, `execute_options` and an `infer_schema_length` other than 100 refused
+- `kpl.read_database_uri(query, uri, partition_on=None, partition_range=None, partition_num=None,
+  schema_overrides=None)`, the same, read in `partition_num` ranges of an integer column with
+  `partition_on`; a list of queries, `protocol`, `engine`, `execute_options` and
+  `pre_execution_query` refused
+
 ### `sort`
 
 Plan: SORT, every key with an explicit `nulls_first` (rules section 8, ruling 5).
@@ -721,22 +774,42 @@ Plan: `EXPR_STRING_OP`, `EXPR_STRING_FN`, `EXPR_STRING_FN_N`, `EXPR_SUBSTRING`.
 
 Engine today: in its node.
 
+The joining, trimming and splitting verbs are built from nodes the engine
+runs (python/komira/_text.py), and add none: a join is `concat` under a CASE
+whose arm for a NULL operand is that operand (the engine's `concat` skips a
+NULL, and the plan has no string NULL literal), `concat_str(ignore_nulls=True)`
+is `concat_ws`; a strip is a regular-expression replace of every run of the
+characters at the end or ends (the engine's `trim` removes spaces only); a
+split into columns is one regular-expression extract per piece, NULL past a
+string's last piece (a CASE over `like`, `extract` and `substr`); a split into
+a list is `split_to_array`; a partition is two extracts and a CASE over
+`strpos`. Those that run a regular expression take a column.
+
 pandas-shaped (`km`):
 
-- `+` of strings, which builds an arithmetic `add`, not a concatenation
+- `+` of strings, a concatenation, NULL where either side is
+- `df[[names]] = pieces`, the columns of a frame a `.str` verb made
+- `s.str.cat(others, sep, na_rep)`
 - `s.str.contains(p, regex=False)`
 - `s.str.endswith`
+- `s.str.extract(p)`, a frame with a column per group
 - `s.str.len`
 - `s.str.lower`
+- `s.str.lstrip`
 - `s.str.pad`
+- `s.str.partition(sep)`
 - `s.str.replace(p, v, regex=False)`
+- `s.str.rstrip`
 - `s.str.slice`
+- `s.str.split(p)`, a list per row
+- `s.str.split(p, n=n, expand=True)`, a frame of `n + 1` columns
 - `s.str.startswith`
-- `s.str.strip` (not built), refused by name
+- `s.str.strip`
 - `s.str.upper`
 
 polars-shaped (`kpl`):
 
+- `+` of strings, a concatenation, null where either side is
 - `expr.str.contains(p, literal=True)`
 - `expr.str.ends_with`
 - `expr.str.len_bytes` (not built)
@@ -745,11 +818,14 @@ polars-shaped (`kpl`):
 - `expr.str.pad_start` (not built)
 - `expr.str.replace(p, v, literal=True)` (not built)
 - `expr.str.slice` (not built)
+- `expr.str.split(by)`
 - `expr.str.starts_with`
-- `expr.str.strip_chars` (not built)
+- `expr.str.strip_chars`
+- `expr.str.strip_chars_end`
+- `expr.str.strip_chars_start`
 - `expr.str.to_lowercase`
 - `expr.str.to_uppercase`
-- `kpl.concat_str(exprs, separator=...)` (not built)
+- `kpl.concat_str(exprs, separator=..., ignore_nulls=...)`
 
 ### `subquery`
 
@@ -769,6 +845,7 @@ Engine today: in its node.
 
 pandas-shaped (`km`):
 
+- `s.dt.date`
 - `s.dt.day`
 - `s.dt.dayofweek`
 - `s.dt.dayofyear`
@@ -915,8 +992,11 @@ Engine today: cut; a key or argument type the window sink does not serve is refu
 
 pandas-shaped (`km`):
 
+- `.bfill()` on an ordered frame
 - `.cumsum()` on an ordered frame
 - `.diff(periods)` on an ordered frame
+- `.ffill()` on an ordered frame
+- `.interpolate()` on an ordered frame
 - `.pct_change(periods)` on an ordered frame
 - `.rank(method="min"|"dense")`
 - `.rolling(n, min_periods=1).mean()` on an ordered frame
@@ -926,12 +1006,15 @@ pandas-shaped (`km`):
 
 polars-shaped (`kpl`):
 
+- `backward_fill` with an order (`order_by=` or an ordered frame)
 - `cum_count` with an order (`order_by=` or an ordered frame)
 - `cum_max` with an order (`order_by=` or an ordered frame)
 - `cum_min` with an order (`order_by=` or an ordered frame)
 - `cum_sum` with an order (`order_by=` or an ordered frame)
 - `diff(n, null_behavior="ignore")` with an order (`order_by=` or an ordered frame)
 - `expr.over(keys)`
+- `forward_fill` with an order (`order_by=` or an ordered frame)
+- `interpolate` with an order (`order_by=` or an ordered frame)
 - `rank(method="min"|"max"|"dense"|"average")`
 - `rolling_max` with an order (`order_by=` or an ordered frame)
 - `rolling_mean` with an order (`order_by=` or an ordered frame)
@@ -1019,6 +1102,16 @@ integer and float names (`"UInt8"`, `"Float64"`, ...), `"boolean"`, and `"str"`,
 `str` (string). `"object"` and `"category"` are refused by name, because neither
 names one Arrow type.
 
+A cast from a string to `int32`, `int64`, `float32` or `float64` reads the text as the skin's
+library reads it, not as SQL `CAST` does (`python/komira/_text_numbers.py`). `astype` reads it with
+Python's `int()` and `float()`, as pandas does: spaces around the number (ASCII and Unicode), `_`
+between digits, and for a float a `.`, an exponent, `inf`, `infinity` and `nan`; a `float32` is the
+`float64` rounded again, as numpy rounds it. polars `cast` reads ASCII only: a sign and digits, and
+for a float a `.`, an exponent, `inf`, `infinity` and `nan`; a `float32` is rounded once. Text the
+library does not read fails the query, naming the text, or is null under `strict=False`. The one
+departure: Python reads the decimal digits of every script (`'٣'` is 3), and `astype` reads `0`-`9`
+only: a text that fails and holds a character outside ASCII says so in its message.
+
 ## The refusal tables
 
 Each entry is a name that a skin does not define, together with the text of the `AttributeError` it
@@ -1033,15 +1126,12 @@ A verb that does exist but refuses some arguments, or an unordered frame, is not
 
 | name | message |
 |---|---|
-| `crosstab` | `komira.<name>() is not supported yet: the plan has no node for it` |
 | `get_dummies` | `komira.<name>() is not supported yet: the plan has no node for it` |
 | `Index` | `komira frames have no index` |
 | `merge_ordered` | `merge_ordered() fills by row order, which a frame does not have; use merge() then sort_values()` |
 | `MultiIndex` | `komira frames have no index` |
 | `NamedAgg` | `use a tuple: agg(out=("column", "func"))` |
-| `pivot_table` | `komira.<name>() is not supported yet: the plan has no node for it` |
 | `RangeIndex` | `komira frames have no index` |
-| `to_datetime` | `komira.<name>() is not supported; cast a column with s.astype(...)` |
 | `to_numeric` | `komira.<name>() is not supported; cast a column with s.astype(...)` |
 
 ### Module `komira.pl`
@@ -1066,7 +1156,7 @@ scan), the second points at `Session.register` of a table pyarrow reads.
 | name | on | message |
 |---|---|---|
 | `at` | both | `.<name> selects by index label or position, and komira frames have no index: filter with df[pred], or sort_values(...).head(n)` |
-| `bfill` | both | `.<name>() is not supported yet` |
+| `bfill` | `DataFrame` | `DataFrame.<name>() of every column is not supported yet: take one column, as df["column"].<name>()` |
 | `cat` | `Series` | `the .<name> accessor is not supported: komira has no categorical or sparse dtype` |
 | `collect` | `DataFrame` | `.collect() is the polars-shaped skin's word; this frame runs at .materialize()` |
 | `compute` | `DataFrame` | `.compute() is dask's word; this frame runs at .materialize()` |
@@ -1076,12 +1166,12 @@ scan), the second points at `Session.register` of a table pyarrow reads.
 | `eval` | `DataFrame` | `.<name>() takes an expression as text, which komira does not parse; write df[df["a"] > 1]` |
 | `expanding` | both | `.<name>() is not supported yet` |
 | `explode` | `DataFrame` | `.<name>() is not supported yet: the plan has no node for it` |
-| `ffill` | both | `.<name>() is not supported yet` |
+| `ffill` | `DataFrame` | `DataFrame.<name>() of every column is not supported yet: take one column, as df["column"].<name>()` |
 | `iat` | both | `.<name> selects by index label or position, and komira frames have no index: filter with df[pred], or sort_values(...).head(n)` |
 | `iloc` | both | `.<name> selects by index label or position, and komira frames have no index: filter with df[pred], or sort_values(...).head(n)` |
 | `index` | both | `komira frames have no index` |
 | `info` | `DataFrame` | `.<name>() reports on a pandas object; run with materialize(), then call to_pandas().<name>()` |
-| `interpolate` | both | `.<name>() is not supported yet` |
+| `interpolate` | `DataFrame` | `DataFrame.<name>() of every column is not supported yet: take one column, as df["column"].<name>()` |
 | `item` | both | `.<name> needs the rows: run the frame with materialize(), then convert the Result with to_pandas()` |
 | `items` | both | `.<name> needs the rows: run the frame with materialize(), then convert the Result with to_pandas()` |
 | `iterrows` | both | `.<name> needs the rows: run the frame with materialize(), then convert the Result with to_pandas()` |
@@ -1090,8 +1180,6 @@ scan), the second points at `Session.register` of a table pyarrow reads.
 | `loc` | both | `.<name> selects by index label or position, and komira frames have no index: filter with df[pred], or sort_values(...).head(n)` |
 | `memory_usage` | `DataFrame` | `.<name>() reports on a pandas object; run with materialize(), then call to_pandas().<name>()` |
 | `pct_change` | `DataFrame` | `DataFrame.<name>() of every column is not supported yet: take one column, as df["column"].<name>()` |
-| `pivot` | `DataFrame` | `.<name>() is not supported yet: the plan has no node for it` |
-| `pivot_table` | `DataFrame` | `.<name>() is not supported yet: the plan has no node for it` |
 | `plot` | both | `.plot needs the rows: use materialize().to_pandas().plot` |
 | `query` | `DataFrame` | `.<name>() takes an expression as text, which komira does not parse; write df[df["a"] > 1]` |
 | `reindex` | both | `komira frames have no index` |
@@ -1146,23 +1234,23 @@ scan), the second points at `Session.register` of a table pyarrow reads.
 | `apply` | `Expr` | `Expr.apply is not a polars verb; use map_elements(f, return_dtype=...)` |
 | `cache` | `LazyFrame` | `.<name>() is not supported: komira runs a plan only at .collect()` |
 | `collect_async` | `LazyFrame` | `.<name>() is not supported: komira runs a plan only at .collect()` |
-| `day` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
+| `day` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
 | `explode` | `LazyFrame` | `.<name>() is not supported yet: the plan has no node for it` |
 | `fetch` | `LazyFrame` | `a LazyFrame is a plan: run it with .collect(), then convert the Result` |
 | `first` | `Expr`, `LazyGroupBy` | `.<name>() is not supported yet; use .min() or .max() of an ordered key` |
-| `hour` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
+| `hour` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
 | `last` | `Expr`, `LazyGroupBy` | `.<name>() is not supported yet; use .min() or .max() of an ordered key` |
 | `materialize` | `LazyFrame` | `.materialize() is the pandas-shaped skin's word; this frame runs at .collect()` |
-| `minute` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
-| `month` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
-| `ordinal_day` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
+| `minute` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
+| `month` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
+| `ordinal_day` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
 | `profile` | `LazyFrame` | `.<name>() is not supported: komira runs a plan only at .collect()` |
-| `quarter` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
-| `second` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
+| `quarter` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
+| `second` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
 | `sort_by` | `Expr` | `Expr.sort_by() is not supported: the plan carries no order inside an expression; sort the frame instead` |
 | `to_arrow` | `LazyFrame` | `a LazyFrame is a plan: run it with .collect(), then convert the Result` |
 | `to_pandas` | `LazyFrame` | `a LazyFrame is a plan: run it with .collect(), then convert the Result` |
 | `to_polars` | `LazyFrame` | `a LazyFrame is a plan: run it with .collect(), then convert the Result` |
-| `weekday` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
+| `weekday` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
 | `with_column` | `LazyFrame` | `with_column() is not a polars verb; use with_columns()` |
-| `year` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
+| `year` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |

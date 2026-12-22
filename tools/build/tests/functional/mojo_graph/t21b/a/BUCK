@@ -1,0 +1,11 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# A dependency of the key tests (../../BUCK, graph_key_stability): one public function, `value`, and a private one,
+# indexed by the fixture indexer, which writes a public function's name and nothing of its package or path.
+mojo_library(
+    name = "dep",
+    srcs = ["dep/__init__.mojo"],
+    conda = False,
+    graph_indexer = "//functional/mojo_graph:fixture_indexer",
+    visibility = ["//functional/mojo_graph/..."],
+)

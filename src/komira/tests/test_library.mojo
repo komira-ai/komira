@@ -16,8 +16,8 @@ What it holds:
 - a refusal takes its message, code and step from the three last-error calls,
   and its stage from them; a text that cannot be read (either call failing, the
   length changing) or an empty one gives a message naming the call and status;
-- an answer that cannot be read is RESULT_NOT_READ at stage RUNTIME, for SQL
-  and for a plan;
+- a refused plan raises the library's refusal at its step's stage, and an
+  answer that cannot be read is RESULT_NOT_READ at stage RUNTIME;
 - a Parquet source's bytes are read by the two-call protocol (some bytes, or
   none); its refusal at either call is the library's, and a length that changes
   between the calls is RESULT_NOT_READ at stage BIND;
@@ -37,7 +37,6 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from komira._lib import (
     Library,
-    add_binding,
     c_string,
     check_abi_version,
     check_cpu_flags,
@@ -50,7 +49,6 @@ from komira._lib import (
     parquet_source,
     refusal,
     run_plan,
-    run_sql,
     step_name,
     x86_64_v3_flags,
 )
@@ -246,14 +244,14 @@ def test_the_options_reach_the_library() raises:
 def test_a_refusal_reads_its_text_code_and_step() raises:
     var lib = open_library(_MODES)
     # step 1 (parse), the text, no code
-    var e = refusal(lib, new_context(lib, 1, 0), "komira_sql_stream", -3)
+    var e = refusal(lib, new_context(lib, 1, 0), "komira_plan_stream", -3)
     assert_true(e.stage == Stage.PARSE)
     assert_equal(String(e), "stand-in refusal")
     assert_false(Bool(e.code))
     assert_equal(e.step.value(), "parse")
     assert_equal(e.status.value(), -3)
     # no step, the code PLAN_WIRE_MALFORMED: PARSE from the code
-    e = refusal(lib, new_context(lib, 100 + 1000, 0), "komira_sql_stream", -3)
+    e = refusal(lib, new_context(lib, 100 + 1000, 0), "komira_plan_stream", -3)
     assert_true(e.stage == Stage.PARSE)
     assert_equal(e.code.value(), "PLAN_WIRE_MALFORMED")
     assert_false(Bool(e.step))
@@ -267,58 +265,42 @@ def test_a_refusal_reads_its_text_code_and_step() raises:
 
 def test_an_unreadable_last_error_names_the_call() raises:
     var lib = open_library(_MODES)
-    var e = refusal(lib, new_context(lib, 10 + 2, 0), "komira_add_sql_binding", -3)
-    assert_equal(String(e), "komira_add_sql_binding failed with status -3; its last error could not be read: komira_last_error returned status -2")
+    var e = refusal(lib, new_context(lib, 10 + 2, 0), "komira_parquet_source", -3)
+    assert_equal(String(e), "komira_parquet_source failed with status -3; its last error could not be read: komira_last_error returned status -2")
     assert_true(e.stage == Stage.BIND)
     assert_false(Bool(e.code))
     assert_equal(e.step.value(), "bind")
-    e = refusal(lib, new_context(lib, 20 + 1000, 0), "komira_sql_stream", -3)
-    assert_equal(String(e), "komira_sql_stream failed with status -3; its last error could not be read: komira_last_error changed its length between the two calls")
+    e = refusal(lib, new_context(lib, 20 + 1000, 0), "komira_plan_stream", -3)
+    assert_equal(String(e), "komira_plan_stream failed with status -3; its last error could not be read: komira_last_error changed its length between the two calls")
     assert_true(e.stage == Stage.SETUP)
-    e = refusal(lib, new_context(lib, 40 + 1000, 0), "komira_sql_stream", -5)
-    assert_equal(String(e), "komira_sql_stream failed with status -5; its last error could not be read: komira_last_error returned status -2 for a buffer of its own length")
-    e = refusal(lib, new_context(lib, 200 + 1000, 0), "komira_sql_stream", -3)
-    assert_equal(String(e), "komira_sql_stream failed with status -3; its last error could not be read: komira_last_error_code returned status -2")
+    e = refusal(lib, new_context(lib, 40 + 1000, 0), "komira_plan_stream", -5)
+    assert_equal(String(e), "komira_plan_stream failed with status -5; its last error could not be read: komira_last_error returned status -2 for a buffer of its own length")
+    e = refusal(lib, new_context(lib, 200 + 1000, 0), "komira_plan_stream", -3)
+    assert_equal(String(e), "komira_plan_stream failed with status -3; its last error could not be read: komira_last_error_code returned status -2")
 
 
 def test_an_empty_last_error_names_the_call() raises:
     var lib = open_library(_MODES)
-    var e = refusal(lib, new_context(lib, 30 + 5, 0), "komira_sql_stream", -3)
-    assert_equal(String(e), "komira_sql_stream failed with status -3 and no message")
+    var e = refusal(lib, new_context(lib, 30 + 5, 0), "komira_plan_stream", -3)
+    assert_equal(String(e), "komira_plan_stream failed with status -3 and no message")
     assert_true(e.stage == Stage.RUNTIME)
     assert_equal(e.status.value(), -3)
 
 
-def _binding_refusal(lib: Library, ctx: Int) -> KomiraError:
-    try:
-        add_binding(lib, ctx, "t", List[UInt8]())
-    except e:
-        return e^
-    return KomiraError(Stage.RUNTIME, "bound")
-
-
-def _sql_refusal(lib: Library, ctx: Int) -> KomiraError:
-    try:
-        _ = run_sql(lib, ctx, "SELECT 1")
-    except e:
-        return e^
-    return KomiraError(Stage.SETUP, "answered")
-
-
 def test_a_refused_call_raises_its_refusal() raises:
     var lib = open_library(_MODES)
-    var e = _binding_refusal(lib, new_context(lib, 2, 0))
+    var e = _plan_refusal(lib, new_context(lib, 2, 0))
     assert_equal(String(e), "stand-in refusal")
     assert_true(e.stage == Stage.BIND)
     assert_equal(e.status.value(), -3)
-    e = _sql_refusal(lib, new_context(lib, 5, 0))
+    e = _plan_refusal(lib, new_context(lib, 5, 0))
     assert_equal(String(e), "stand-in refusal")
     assert_true(e.stage == Stage.RUNTIME)
 
 
 def test_an_answer_that_cannot_be_read_is_result_not_read() raises:
     var lib = open_library(_MODES)
-    var e = _sql_refusal(lib, new_context(lib, 1000, 0))
+    var e = _plan_refusal(lib, new_context(lib, 1000, 0))
     assert_true(e.stage == Stage.RUNTIME)
     assert_equal(e.code.value(), "RESULT_NOT_READ")
     assert_equal(e.status.value(), 0)

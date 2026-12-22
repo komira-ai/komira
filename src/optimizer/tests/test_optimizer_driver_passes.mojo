@@ -423,7 +423,7 @@ def test_broadcast_fold_keeps_every_column_of_the_in_memory_scan() raises:
         "Filter(predicate=BinaryOp(GT, ColRef(total), Literal(ScalarValue(int64, 7))))\n"
         + "  Scan(path=\"__in_memory__\", type=IN_MEMORY,"
     ), r)
-    assert_equal(r.find("projection="), -1, r)
+    assert_true("projection=" not in r, r)
 
 
 # -----------------------------------------------------------------------------

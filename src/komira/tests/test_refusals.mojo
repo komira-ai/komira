@@ -1,18 +1,18 @@
 """komira's refusals against libkomira itself, each with its stage, code, step
-and status.
+and status, reached through a frame or a plan the test builds.
 
 What it holds:
-- a SQL syntax error is PARSE (code SQL_SYNTAX_ERROR, step parse, status -3),
-  its message naming the line and column;
-- an unknown table is BIND;
-- a missing file, a glob that matches nothing, a scheme the library does not
-  read (STORAGE_URL_REFUSED) and a remote file with no credential
-  (CREDENTIALS_NOT_FOUND) are refused when bound, at BIND, and leave the
-  session's tables as they were;
-- a query over a file removed after it was bound fails at lowering, which is
-  PHYSICAL_PLAN, naming the file, and a query over its memory
+- plan bytes that do not decode are PARSE (a `PLAN_WIRE_` code, status -3);
+- a column that is not there is BIND (COLUMN_NOT_FOUND), refused before the
+  plan is sent, so it has no status;
+- a missing file and a glob that matches nothing are refused when the frame
+  reads its source, at BIND, and so is a scheme the library does not read
+  (STORAGE_URL_REFUSED), through a CSV frame and through the Parquet source
+  call;
+- a plan over a file removed after the plan was built fails at lowering,
+  which is PHYSICAL_PLAN, naming the file, and a plan over its engine's memory
   budget is RUNTIME (MEMORY_BUDGET_EXCEEDED, step execute);
-- an option below 1 and a NUL byte in the SQL text or a table name are
+- an option below 1 and a NUL byte in a frame's or a sink's path are
   ARGUMENT_INVALID at SETUP, refused before the library is called, so they
   have no status.
 """
@@ -20,7 +20,10 @@ What it holds:
 from std.os import getenv, makedirs, remove
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from komira import Files, Session, files
+from komira import LazyFrame, col, scan_csv, scan_parquet
+from komira._lib import parquet_source, run_plan
+from komira._run import _plan_bytes, run_frame
+from komira._session import Session
 from komira_error import KomiraError, Stage
 
 
@@ -33,20 +36,43 @@ def _scratch(name: String) raises -> String:
     return dir
 
 
-def _sql_refusal(mut session: Session, query: String) -> KomiraError:
-    try:
-        _ = session.sql(query)
-    except e:
-        return e^
-    return KomiraError(Stage.SETUP, "answered: " + query)
+def _csv(dir: String, name: String, text: String) raises -> String:
+    var path = dir + "/" + name + ".csv"
+    with open(path, "w") as f:
+        f.write(text)
+    return path
 
 
-def _bind_refusal(mut session: Session, name: String, source: Files) -> KomiraError:
+def _collect_refusal(frame: LazyFrame) -> KomiraError:
     try:
-        session.add_sql_binding(name, source)
+        _ = frame.collect()
     except e:
         return e^
-    return KomiraError(Stage.SETUP, "bound: " + name)
+    return KomiraError(Stage.SETUP, "collected")
+
+
+def _plan_refusal(session: Session, plan: List[UInt8]) -> KomiraError:
+    try:
+        _ = run_plan(session._lib, session._ctx, plan)
+    except e:
+        return e^
+    return KomiraError(Stage.SETUP, "answered")
+
+
+def _source_refusal(session: Session, path: String) -> KomiraError:
+    try:
+        _ = parquet_source(session._lib, session._ctx, path)
+    except e:
+        return e^
+    return KomiraError(Stage.SETUP, "read: " + path)
+
+
+def _run_refusal(session: Session, frame: LazyFrame) -> KomiraError:
+    try:
+        _ = run_frame(session._lib, session._ctx, frame._scan, frame._verbs)
+    except e:
+        return e^
+    return KomiraError(Stage.SETUP, "answered")
 
 
 def _session_refusal(threads: Optional[Int], memory_limit: Optional[Int]) -> KomiraError:
@@ -57,84 +83,71 @@ def _session_refusal(threads: Optional[Int], memory_limit: Optional[Int]) -> Kom
     return KomiraError(Stage.RUNTIME, "a session was made")
 
 
-def test_a_syntax_error_is_parse() raises:
+def test_plan_bytes_that_do_not_decode_are_parse() raises:
     var session = Session()
-    var e = _sql_refusal(session, "SELEC 1")
+    var e = _plan_refusal(session, [UInt8(0xFF), UInt8(0xFF), UInt8(0xFF)])
     assert_true(e.stage == Stage.PARSE, String(e))
-    assert_equal(e.code.value(), "SQL_SYNTAX_ERROR")
-    assert_equal(e.step.value(), "parse")
+    assert_true(e.code.value().startswith("PLAN_WIRE_"), String(e))
     assert_equal(e.status.value(), -3)
-    assert_true(String(e).startswith("parse: SQL syntax error: "), String(e))
-    assert_true(String(e).endswith(" at line 1, column 1"), String(e))
 
 
-def test_an_unknown_table_is_bind() raises:
-    var session = Session()
-    var e = _sql_refusal(session, "SELECT * FROM nosuch")
+def test_a_column_that_is_not_there_is_bind() raises:
+    var dir = _scratch("column")
+    var e = _collect_refusal(scan_csv(_csv(dir, "t", "city\nLyon\n")).select("nosuch"))
     assert_true(e.stage == Stage.BIND, String(e))
-    assert_equal(e.step.value(), "bind")
-    assert_equal(e.status.value(), -3)
-    assert_true(String(e).startswith("bind: "), String(e))
+    assert_equal(e.code.value(), "COLUMN_NOT_FOUND")
+    assert_equal(String(e), 'column "nosuch" not found; the columns are: city')
+    assert_false(Bool(e.status))
 
 
-def test_a_missing_file_is_refused_when_bound() raises:
+def test_a_missing_file_is_refused_at_bind() raises:
     var dir = _scratch("missing")
-    var session = Session()
-    var e = _bind_refusal(session, "trips", files(dir + "/absent.parquet"))
+    var e = _collect_refusal(scan_parquet(dir + "/absent.parquet"))
     assert_true(e.stage == Stage.BIND, String(e))
     assert_equal(e.step.value(), "bind")
     assert_equal(e.status.value(), -3)
     assert_true(String(e).find(dir + "/absent.parquet") >= 0, String(e))
-    var after = _sql_refusal(session, "SELECT * FROM trips")
-    assert_true(after.stage == Stage.BIND, String(after))
 
 
 def test_a_glob_that_matches_nothing_is_refused() raises:
     var dir = _scratch("nomatch")
-    var session = Session()
-    var e = _bind_refusal(session, "trips", files(dir + "/*.parquet"))
+    var e = _collect_refusal(scan_parquet(dir + "/*.parquet"))
     assert_true(e.stage == Stage.BIND, String(e))
     assert_equal(e.code.value(), "PARQUET_GLOB_NO_MATCH")
     assert_equal(String(e), "PARQUET_GLOB_NO_MATCH: no file matches '" + dir + "/*.parquet'")
 
 
 def test_a_scheme_the_library_does_not_read_is_refused() raises:
-    var session = Session()
-    var e = _bind_refusal(session, "trips", files("http://example.com/trips.parquet"))
+    var e = _collect_refusal(scan_csv("http://example.com/trips.csv"))
     assert_true(e.stage == Stage.BIND, String(e))
     assert_equal(e.code.value(), "STORAGE_URL_REFUSED")
-    assert_equal(
-        String(e),
-        "STORAGE_URL_REFUSED: add_sql_binding name=trips: no store of this library reads 'http://' locations; s3://, gs:// and az:// (abfs://, abfss://) are read",
-    )
-
-
-def test_a_remote_file_with_no_credential_is_refused() raises:
+    assert_true(String(e).find("'http://'") >= 0, String(e))
     var session = Session()
-    var e = _bind_refusal(session, "trips", files("s3://bucket/trips.parquet"))
+    e = _source_refusal(session, "http://example.com/trips.parquet")
     assert_true(e.stage == Stage.BIND, String(e))
-    assert_equal(e.code.value(), "CREDENTIALS_NOT_FOUND")
-    assert_equal(
-        String(e),
-        "CREDENTIALS_NOT_FOUND: add_sql_binding name=trips: the source names no credential, or ambient, which this library does not resolve; name a sealed credential",
-    )
+    assert_equal(e.code.value(), "STORAGE_URL_REFUSED")
+    assert_true(String(e).find("'http://'") >= 0, String(e))
 
 
 def test_a_plan_that_cannot_be_lowered_is_physical_plan() raises:
     var dir = _scratch("lower")
+    var path = dir + "/gone.parquet"
+    scan_csv(_csv(dir, "gone", "city\nLyon\n")).sink_parquet(path)
+    var frame = scan_parquet(path)
     var session = Session()
-    _ = session.sql("COPY (SELECT 'Lyon' AS city) TO '" + dir + "/gone.parquet'")
-    session.add_sql_binding("t", files(dir + "/gone.parquet"))
-    remove(dir + "/gone.parquet")
-    var e = _sql_refusal(session, "SELECT * FROM t")
+    var plan = _plan_bytes(session._lib, session._ctx, frame._scan, frame._verbs, None)
+    remove(path)
+    var e = _plan_refusal(session, plan)
     assert_true(e.stage == Stage.PHYSICAL_PLAN, String(e))
     assert_equal(e.step.value(), "lower")
     assert_true("gone.parquet" in String(e), String(e))
 
 
-def test_a_query_over_its_budget_is_runtime() raises:
+def test_a_plan_over_its_budget_is_runtime() raises:
+    var dir = _scratch("budget")
+    var frame = scan_csv(_csv(dir, "n", "n\n1\n2\n")).group_by("n").agg(col("n").count().alias("c")).sort("n")
     var session = Session(memory_limit=1)
-    var e = _sql_refusal(session, "SELECT n % 7 AS k, count(*) AS c FROM (SELECT 1 AS n UNION ALL SELECT 2) GROUP BY k ORDER BY k")
+    var e = _run_refusal(session, frame)
     assert_true(e.stage == Stage.RUNTIME, String(e))
     assert_equal(e.code.value(), "MEMORY_BUDGET_EXCEEDED")
     assert_equal(e.step.value(), "execute")
@@ -151,15 +164,33 @@ def test_an_option_below_one_is_refused() raises:
     assert_equal(String(e), "memory_limit must be at least 1, not 0")
 
 
+def _scan_refusal(path: String) -> KomiraError:
+    try:
+        _ = scan_csv(path)
+    except e:
+        return e^
+    return KomiraError(Stage.RUNTIME, "scanned")
+
+
+def _sink_refusal(frame: LazyFrame, path: String) -> KomiraError:
+    try:
+        frame.sink_csv(path)
+    except e:
+        return e^
+    return KomiraError(Stage.RUNTIME, "written")
+
+
 def test_a_nul_byte_is_refused_before_the_call() raises:
-    var session = Session()
-    var e = _sql_refusal(session, "SELECT 1\0")
+    var e = _scan_refusal("trips\0.csv")
     assert_true(e.stage == Stage.SETUP)
     assert_equal(e.code.value(), "ARGUMENT_INVALID")
-    assert_equal(String(e), "query holds a NUL byte")
+    assert_equal(String(e), "location holds a NUL byte")
     assert_false(Bool(e.status))
-    e = _bind_refusal(session, "t\0x", files("/data/trips.parquet"))
-    assert_equal(String(e), "name holds a NUL byte")
+    var dir = _scratch("nul")
+    e = _sink_refusal(scan_csv(_csv(dir, "t", "city\nLyon\n")), dir + "/o\0.csv")
+    assert_true(e.stage == Stage.SETUP)
+    assert_equal(String(e), "location holds a NUL byte")
+    assert_false(Bool(e.status))
 
 
 def main() raises:

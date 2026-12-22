@@ -23,6 +23,7 @@ from http_core.tls import TlsConnection, tls_init
 from komira_tls_interop_e2e import (
     ROOT_CA_PATH,
     SERVER_NAME,
+    START_HANG_GUARD_MS,
     PeerGroup,
     accept_one,
     close_notify,
@@ -55,7 +56,7 @@ def _case(python: String, version: String, offer: String, expected_alpn: String)
         "--version", version, "--alpn", offer,
     ]
     var client = start_cpython_peer(peers, String("cpython client"), python, args)
-    var sock = accept_one(listener, peers, client, _STEP_MS)
+    var sock = accept_one(listener, peers, client, START_HANG_GUARD_MS)
     var config = server_tls_config()
     var conn = TlsConnection(config)
     conn.bind_fd(sock.fd)

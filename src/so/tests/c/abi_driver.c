@@ -44,9 +44,10 @@
  * komira_plan_stream_run under a run handle, the cases above through the plan
  * door (plan_run_cases.h).
  *
- * And it binds tables with komira_add_sql_binding: a WireBoundSource it
- * encodes by hand names a local Parquet file, SQL reads the table by name, and
- * a second binding of the name replaces it (binding_cases.h).
+ * And it binds tables with komira_bind_source and with komira_add_sql_binding,
+ * the same call under two names: a WireBoundSource it encodes by hand names a
+ * local Parquet file, SQL reads the table by name, and a second binding of the
+ * name replaces it (binding_cases.h, run through each name).
  *
  * Exit 0 only if every check holds; each failure prints one line. */
 #include <dlfcn.h>
@@ -81,6 +82,7 @@ DECLARE(komira_parquet_schema);
 DECLARE(komira_parquet_source);
 DECLARE(komira_csv_binding);
 DECLARE(komira_json_binding);
+DECLARE(komira_arrow_binding);
 DECLARE(komira_plan_render);
 DECLARE(komira_credential_add);
 DECLARE(komira_credential_set);
@@ -96,6 +98,7 @@ DECLARE(komira_sql_stream_run);
 DECLARE(komira_plan_stream);
 DECLARE(komira_plan_stream_run);
 DECLARE(komira_register_arrow_stream);
+DECLARE(komira_bind_source);
 DECLARE(komira_add_sql_binding);
 
 static int bind_all(void *lib) {
@@ -121,6 +124,7 @@ static int bind_all(void *lib) {
     BIND(komira_parquet_source);
     BIND(komira_csv_binding);
     BIND(komira_json_binding);
+    BIND(komira_arrow_binding);
     BIND(komira_plan_render);
     BIND(komira_credential_add);
     BIND(komira_credential_set);
@@ -136,6 +140,7 @@ static int bind_all(void *lib) {
     BIND(komira_plan_stream);
     BIND(komira_plan_stream_run);
     BIND(komira_register_arrow_stream);
+    BIND(komira_bind_source);
     BIND(komira_add_sql_binding);
 #undef BIND
     return missing;
@@ -1148,6 +1153,18 @@ int main(void) {
     CHECK(p_komira_parquet_source(ctx, "no_such_file.parquet", KOMIRA_HIVE_ON, out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
     CHECK(p_komira_csv_binding(ctx, "no_such_file.csv", ',', 1, 0, out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
     CHECK(p_komira_json_binding(ctx, "no_such_file.json", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    CHECK(p_komira_arrow_binding(ctx, "no_such_file.arrow", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    expect_error_step_code(ctx, KOMIRA_STEP_BIND, "");
+    /* A Parquet file is not an Arrow IPC file: refused by name, at bind. */
+    CHECK(p_komira_arrow_binding(ctx, "two_columns.parquet", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    {
+        char refused[512];
+        CHECK(strcmp(last_error_text(ctx, refused, sizeof refused),
+                     "arrow ipc: 'two_columns.parquet' is not an Arrow IPC file (it does not start and end with ARROW1); an Arrow IPC stream is not read") == 0);
+    }
+    expect_error_step_code(ctx, KOMIRA_STEP_BIND, "");
+    CHECK(p_komira_arrow_binding(ctx, NULL, out, sizeof out, &out_len) == KOMIRA_ERR_NULL_ARG);
+    CHECK(p_komira_arrow_binding(NULL, "two_columns.parquet", out, sizeof out, &out_len) == KOMIRA_ERR_NULL_CTX);
 
     /* The input bound is the header's: one byte over is refused before any read. */
     static const uint8_t plan[1] = {0};
@@ -1199,6 +1216,7 @@ int main(void) {
     plan_stream_cases();
     plan_run_cases();
     arrow_stream_cases();
-    binding_cases();
+    binding_cases(p_komira_bind_source, "komira_bind_source");
+    binding_cases(p_komira_add_sql_binding, "komira_add_sql_binding");
     return failures == 0 ? 0 : 1;
 }

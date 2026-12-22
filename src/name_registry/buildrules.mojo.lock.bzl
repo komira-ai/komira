@@ -5,7 +5,7 @@ MOPM = {"version": "0.0.138", "origin": "builtin", "workspace_root": True}
 MOJO = "1.1.0"
 CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
 MANIFEST_SHA256 = {
-    "../hashing/mopm.toml": "ce9872d597a5b9d0e8d55e07d412ade7b1b791d5bf918dadaebe045b0f09c85b",
+    "../hashing/mopm.toml": "4cddd3f0313756e748b870aba6e45e2983e366b2c4bb85c1640afc373b3598d8",
     "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
     "mopm.lock": "c7617317aacd6f0220f4083276cbee1f69bb1fcdfb1b4641e4241b3ac15cd76b",
     "mopm.toml": "d2d567f158f4b86af07958a1ac4afe6f1a239e609173a27a52283e7374cd6b6b",
@@ -47,8 +47,8 @@ GRAPH_JSON = r'''{
       "kind": "lib",
       "root": "src/name_registry/src/name_registry",
       "srcs": [
-        {"path": "src/name_registry/src/name_registry/__init__.mojo", "sha256": "31d424ac06bee48da2ecf62656bf828ecf9dee7a01ba4fee47643e8a081895e7"},
-        {"path": "src/name_registry/src/name_registry/registry.mojo", "sha256": "e9ae158f58f768e0a9953147356865ad7b52c823239ec90b38dda651a01ddc09"}
+        {"path": "src/name_registry/src/name_registry/__init__.mojo", "sha256": "832a6ff2fb19d9660ec949028da57b4b6368caf7cd46a3da624f84f945d37406"},
+        {"path": "src/name_registry/src/name_registry/registry.mojo", "sha256": "7a26cd089f055c7d7bd42916676c49569cb6219712a0b8da64f07ebe3eb6dfe9"}
       ],
       "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -62,7 +62,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/name_registry/tests/test_name_registry.mojo", "sha256": "a37bd5c8a4e07b2e942fcfd05d7f7aabf2b90c2914b7029377bd8b06269d0fb1"}
+        {"path": "src/name_registry/tests/test_name_registry.mojo", "sha256": "1a6f20fe7d2f6f31b9ecfb695b465c4b3c7a39714568d7671a83a92248358f5d"}
       ],
       "deps": ["komira-ai/name_registry@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -76,7 +76,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/name_registry/tests/test_name_registry_full.mojo", "sha256": "f517707e658fae7ee3eac55bfbf66fcc12c9abe5a9cdbe0f66a995b74c3c1e00"}
+        {"path": "src/name_registry/tests/test_name_registry_full.mojo", "sha256": "cbde4a59db766250083beae0847206819f6aec3854ab4b441279905bd48bc3ca"}
       ],
       "deps": ["komira-ai/name_registry@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -124,8 +124,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "kind": "lib",
       "root": "src/name_registry/src/name_registry",
       "srcs": [
-        {"path": "src/name_registry/src/name_registry/__init__.mojo", "sha256": "31d424ac06bee48da2ecf62656bf828ecf9dee7a01ba4fee47643e8a081895e7"},
-        {"path": "src/name_registry/src/name_registry/registry.mojo", "sha256": "e9ae158f58f768e0a9953147356865ad7b52c823239ec90b38dda651a01ddc09"}
+        {"path": "src/name_registry/src/name_registry/__init__.mojo", "sha256": "832a6ff2fb19d9660ec949028da57b4b6368caf7cd46a3da624f84f945d37406"},
+        {"path": "src/name_registry/src/name_registry/registry.mojo", "sha256": "7a26cd089f055c7d7bd42916676c49569cb6219712a0b8da64f07ebe3eb6dfe9"}
       ],
       "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -139,7 +139,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/name_registry/tests/test_name_registry.mojo", "sha256": "a37bd5c8a4e07b2e942fcfd05d7f7aabf2b90c2914b7029377bd8b06269d0fb1"}
+        {"path": "src/name_registry/tests/test_name_registry.mojo", "sha256": "1a6f20fe7d2f6f31b9ecfb695b465c4b3c7a39714568d7671a83a92248358f5d"}
       ],
       "deps": ["komira-ai/name_registry@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -153,7 +153,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/name_registry/tests/test_name_registry_full.mojo", "sha256": "f517707e658fae7ee3eac55bfbf66fcc12c9abe5a9cdbe0f66a995b74c3c1e00"}
+        {"path": "src/name_registry/tests/test_name_registry_full.mojo", "sha256": "cbde4a59db766250083beae0847206819f6aec3854ab4b441279905bd48bc3ca"}
       ],
       "deps": ["komira-ai/name_registry@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -198,8 +198,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "kind": "lib",
       "root": "src/name_registry/src/name_registry",
       "srcs": [
-        {"path": "src/name_registry/src/name_registry/__init__.mojo", "sha256": "31d424ac06bee48da2ecf62656bf828ecf9dee7a01ba4fee47643e8a081895e7"},
-        {"path": "src/name_registry/src/name_registry/registry.mojo", "sha256": "e9ae158f58f768e0a9953147356865ad7b52c823239ec90b38dda651a01ddc09"}
+        {"path": "src/name_registry/src/name_registry/__init__.mojo", "sha256": "832a6ff2fb19d9660ec949028da57b4b6368caf7cd46a3da624f84f945d37406"},
+        {"path": "src/name_registry/src/name_registry/registry.mojo", "sha256": "7a26cd089f055c7d7bd42916676c49569cb6219712a0b8da64f07ebe3eb6dfe9"}
       ],
       "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -213,7 +213,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/name_registry/tests/test_name_registry.mojo", "sha256": "a37bd5c8a4e07b2e942fcfd05d7f7aabf2b90c2914b7029377bd8b06269d0fb1"}
+        {"path": "src/name_registry/tests/test_name_registry.mojo", "sha256": "1a6f20fe7d2f6f31b9ecfb695b465c4b3c7a39714568d7671a83a92248358f5d"}
       ],
       "deps": ["komira-ai/name_registry@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -227,7 +227,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/name_registry/tests/test_name_registry_full.mojo", "sha256": "f517707e658fae7ee3eac55bfbf66fcc12c9abe5a9cdbe0f66a995b74c3c1e00"}
+        {"path": "src/name_registry/tests/test_name_registry_full.mojo", "sha256": "cbde4a59db766250083beae0847206819f6aec3854ab4b441279905bd48bc3ca"}
       ],
       "deps": ["komira-ai/name_registry@0.1.0#mojo1.1.0/lib"],
       "natives": [],

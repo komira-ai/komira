@@ -64,9 +64,9 @@ SQL. A user sends SQL text to the SQL process; how (its protocol and command lin
 the endpoint design.
 
 In the end state there is no `Session.sql`, `session.sql(...)` or `run_sql` in any SDK. Today
-each SDK has them: `Session.sql` in `python/komira/_session.py`, `node/src/session.ts` and
-`src/komira/session.mojo`, over a `run_sql` helper in `python/komira/_run.py`,
-`src/komira/_lib.mojo` and `node/komira_addon.c`.
+the Python and TypeScript SDKs have them: `Session.sql` in `python/komira/_session.py` and
+`node/src/session.ts`, over a `run_sql` helper in `python/komira/_run.py` and
+`node/sources.c`. The Mojo SDK (`src/komira`) has none.
 
 ### 1.3 The C API after the change
 
@@ -260,13 +260,14 @@ gaps known today, in `python/komira`:
   The plan has interval arithmetic; the frame verbs are not all there.
 - `shift` and `diff` (lag and lead) over timestamps: today they read int64, float64 and string
   columns only.
-- String functions: `.str.cat`, `.str.split` and `.str.strip` are refused by name. The plan
-  vocabulary has `concat`, `split_to_array` and `trim`.
+- String functions: `.str.split` without `n` (`expand=True`), `.str.rsplit` and `.str.rpartition`
+  are refused by name; `+`, `.str.cat`, `.str.strip`, `.str.split` with `n` and `.str.partition`
+  are built from the plan's `concat`, regular expressions and CASE.
 - Range (non-equi) joins.
 - `quantile`. Median, standard deviation and variance exist today.
-- `where`, `mask` and `cut` (absent), and `pivot`, `pivot_table` and `crosstab` (refused by name;
-  see [pivots whose output columns are decided by the data](schema_deciding_breaker.md)).
-  `between` exists today.
+- `where`, `mask`, `cut`, `pivot`, `pivot_table` and `crosstab` are built, and so is `between`. The
+  pivots run the plan of the distinct values at the call
+  (see [pivots whose output columns are decided by the data](schema_deciding_breaker.md)).
 
 ## 4. Decisions
 

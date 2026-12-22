@@ -21,6 +21,44 @@ unchanged for `decimals >= 0`. The result has the column's type. `decimals` is
 an int within int32. A decimal, unsigned, string or other column, and the
 `*args` and `**kwargs` pandas ignores, are refused by name.
 
+`s.where(cond, other=None)` and `s.mask(cond, other=None)` (newer than
+0.1.1623) keep the value where `cond` holds (`where`) or where it does not
+(`mask`), and take `other`, which is missing by default, a literal or a Series
+of the frame, elsewhere; `cond` is a boolean Series, a comparison, or a function
+of the Series. `s.case_when([(cond, value), ...])` takes the first pair whose
+condition holds and keeps the Series' own value where none does.
+`s.between(left, right, inclusive="both")` is the comparison of both ends
+(`"both"`, `"neither"`, `"left"` or `"right"`), the bounds literals or Series
+of the frame. `s // x` and `s % x` (and `x // s`, `x % s`) are Python's floor
+division and remainder: an integer keeps its type and the remainder takes the
+sign of the divisor, and a float gives `floor(a / b)` and `a - b * floor(a / b)`.
+On a sorted frame, `s.ffill()`, `s.bfill()` and `s.interpolate()` (newer than
+0.1.1623) fill missing values from the neighbouring rows
+([missing values](missing_values.md)); `interpolate` answers float64, where
+`ffill` and `bfill` keep the type.
+`komira.cut(s, edges, right=True, labels=[...] or False)` gives each value the
+label of the range of the list of edges it falls in (see below).
+
+Unlike pandas:
+
+- A missing condition is not true: `where` gives `other` for it, `mask` keeps
+  the value, and `case_when` goes on to the next pair.
+- An integer divided by 0 with `//` or `%` is missing, where pandas gives inf
+  (or an error); a float gives inf, -inf or NaN as Python's float does.
+- `between` of a missing value, or with a missing bound, is missing, where
+  pandas gives False.
+- `labels=False` of `cut` gives int64 bin numbers from 0, with missing values
+  for a value in no range, where pandas gives a float.
+- `where`, `mask` and `case_when` take int8 to int64, uint8 to uint32,
+  float32, float64 and string Series; another column type is refused by name,
+  as are a string put in a number column and a number in a string column.
+  `inplace=True`, an `axis` other than 0 and `level` are refused by name.
+- `cut` takes a list of at least two increasing edges, at most 256, of numbers
+  (`float("inf")` and `-inf` allowed); an int `bins`, `labels=None`,
+  `retbins=True` and `duplicates` other than `"raise"` are refused by name, as
+  is a uint64 column, since the edges are compared in int64 or float64.
+  `precision` and `ordered` change nothing, since the labels are strings.
+
 `s.value_counts()` (newer than 0.1.1623) is refused by name: pandas gives a
 Series indexed by the values, and a komira Series has no index. Count the rows
 per value with `df.groupby(column).size()`, and sort them with

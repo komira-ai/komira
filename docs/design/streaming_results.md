@@ -1339,7 +1339,7 @@ itself, and no pointer type appears in any public signature.
   source's build (a CSV file decoded whole) and a sort's combine, which today run on the caller's thread.
   The Node addon sets the same 8 MiB for the thread that runs the same calls, "the size of a main
   thread's under the usual 8 MiB stack limit, where the calls ran before they moved to this thread"
-  (`SESSION_STACK_BYTES`, `node/komira_addon.c:90-92`, set at `:715`). A platform whose default for a
+  (`SESSION_STACK_BYTES` in `node/komira_addon.h`, set in `ensure_thread` in `node/session_thread.c`). A platform whose default for a
   second thread is smaller then gives the stream's own thread what the caller's thread had.
 - **What it does between dispatches.** It parks on a wake flag, holding no lock and no dispatch. A
   request from `get_next` or `get_schema`, a stop from release, or a cancel wakes it.
@@ -1477,10 +1477,10 @@ is the footers read twice, never the answer.
 are values in the data, is one. Such a query is run in two parts. The first part's result, the values
 that become columns, returns to the SDK. The SDK then builds the second part, whose columns are now
 known, and runs it, and the second part streams like any other query. The plan has no node for such a
-query today: `pivot`, `pivot_table`, `crosstab`, `get_dummies`, `stack`, `unstack`, `explode` and
-`transpose` are refused with "the plan has no node for it"
-([dataframe_surface_verbs.md](dataframe_surface_verbs.md)). So no such shape exists in the first five
-pull requests. A result with a nested column is not one of them: it streams like any other, and its child
+query: `get_dummies`, `stack`, `unstack`, `explode` and `transpose` are refused with "the plan has no
+node for it" ([dataframe_surface_verbs.md](dataframe_surface_verbs.md)), and the pivot verbs that are
+built (`pivot`, `pivot_table`, `crosstab` and `LazyFrame.pivot`) learn their columns before they build the
+plan ([schema_deciding_breaker.md](schema_deciding_breaker.md)). So no plan has such a shape. A result with a nested column is not one of them: it streams like any other, and its child
 types come from the first batch (§6.3).
 
 **Every other query streams.** After the first five pull requests, that is the last pipeline over a
@@ -2016,7 +2016,7 @@ draining it.
   closed because its answer is already drained (`node/src/result.ts`), and `freeSession` refuses new
   calls and queues the context's destruction, while a pending call keeps a strong reference to the
   session's external so the thread is stopped and joined only when no call is pending
-  (`node/komira_addon.c:35-70`). A streamed `Result` takes the same strong reference for as long as it
+  (the Sessions paragraph of `node/komira_addon.c`). A streamed `Result` takes the same strong reference for as long as it
   holds its stream. So after `session.close()`, or after the session object is collected, the session
   refuses new queries, but its native thread runs until every streamed `Result` is read to its end or
   released: `next()`, `return()` and the finalizer still run there. The context's own share of the shared

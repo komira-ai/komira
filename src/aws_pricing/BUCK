@@ -1,0 +1,72 @@
+load(
+    "@komira//third_party/botocore:models.bzl",
+    "botocore_endpoint_file",
+    "botocore_endpoint_tests_path",
+    "botocore_model",
+)
+load("@komira//tools/build/cloud:aws.bzl", "mojo_aws_client")
+
+# AWS Price List: an awsJson 1.1 library generated at build time from
+# botocore's pricing model (//third_party/botocore, pinned by sha256; nothing
+# of it is copied here), in pure mode: GetProducts' request builder and
+# response parser, and its endpoint resolved through the service's published
+# endpoint ruleset and partition table, embedded in the module. No
+# transport; a caller signs a built request with aws_core's
+# build_sigv4_signed_request (signing name `pricing`) and sends it itself.
+#
+# Pure, not client, mode, because the generator refuses GetProducts in
+# client mode: the model marks InternalErrorException as retryable, and the
+# generated client's send cannot retry a modeled-retryable error as botocore
+# does, so a client here would answer that error differently from botocore.
+# Building and parsing are unaffected, and the caller owns the retry.
+#
+# `operations` is what a price reader calls: GetProducts, read page by page
+# with NextToken until an answer has none. An operation joins the list with
+# its own rows in the tests below.
+#
+# The library is gated by its layout probe and these tests, hand-written
+# against the AWS Price List API reference (no upstream test body is
+# copied): test_pricing_requests (the request each query builds, exactly:
+# the catalog query with its filters, the same with a NextToken, the service
+# code alone, and the model's bounds), test_pricing_responses (pages decoded,
+# PriceList items read as JSON documents, and the error forms read through
+# aws_core), test_pricing_paging (a walk over a fake service reads every
+# page in order, with the same filters on each, and the fake refuses a wrong
+# token), test_pricing_endpoints (botocore's endpoint cases for pricing
+# through the generated config, the regional, FIPS, dual-stack and custom
+# endpoints) and _no_env_reads (written by mojo_aws_client: the package
+# reads no environment).
+#
+# No test here talks to the service.
+
+_M = botocore_model("pricing")
+
+_ENDPOINT_TESTS = botocore_endpoint_tests_path("pricing")
+
+mojo_aws_client(
+    name = "aws_pricing",
+    endpoint_rules = _M.endpoint_rules,
+    mode = "pure",
+    model = _M.model,
+    model_sha256 = _M.sha256,
+    operations = [
+        "GetProducts",
+    ],
+    partitions = _M.partitions,
+    test_data = {
+        "tests/test_pricing_endpoints.mojo": {
+            _ENDPOINT_TESTS: botocore_endpoint_file(_ENDPOINT_TESTS),
+        },
+    },
+    test_srcs = [
+        "tests/test_pricing_endpoints.mojo",
+        "tests/test_pricing_paging.mojo",
+        "tests/test_pricing_requests.mojo",
+        "tests/test_pricing_responses.mojo",
+    ],
+    visibility = ["PUBLIC"],
+    deps = [
+        "//src/aws_core:aws_core",
+        "//src/json:json",
+    ],
+)
