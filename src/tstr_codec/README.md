@@ -36,7 +36,8 @@ child:  kind u8 (1 file, 2 dir, 3 symlink)  name_len uvarint  name
   `ChildKind` says which a child is.
 - `TreeDigest` is a SHA-256: `TreeDigest.of(bytes)`, `from_hex` (exactly 64
   lowercase hex digits, as tierstore reads a digest), `hex()` (the form of the
-  object key `trees/<digest>`), `to_bytes()`.
+  object key `trees/<digest>`), `to_bytes()`, and `from_bytes` (exactly 32
+  bytes, as a binary format stores a digest; none for any other length).
 - Every refusal raises `TstrError`: `refusal` is a `TstrRefusal`
   (`TRUNCATED`, `UNSORTED`, `DIRECTORY_TOO_LARGE`, ...). A record's refusal
   has tierstore's message for the same input (`tree record is truncated`,
