@@ -147,7 +147,7 @@ def range_at(i: Int) -> Int:
 def open_refusal(bytes: List[UInt8]) raises -> TstreeError:
     """The error `TreeListL2` raises for `bytes`; fails the test if it opens."""
     try:
-        _ = TreeListL2(Span(bytes))
+        _ = TreeListL2.open(Span(bytes))
     except e:
         return e.copy()
     raise Error("test: the list was opened")
@@ -174,7 +174,7 @@ def expect(
 
 
 def opens(bytes: List[UInt8]) raises:
-    var list = TreeListL2(Span(bytes))
+    var list = TreeListL2.open(Span(bytes))
     assert_equal(list.len(), 9)
 
 
@@ -217,7 +217,7 @@ def renamed_bin(name: List[UInt8]) raises -> List[UInt8]:
 
 def sidecar_refusal(fetched: List[UInt8], id: TreeDigest) raises -> TstreeError:
     try:
-        _ = open_sidecar(Optional(Span(fetched)), id)
+        _ = open_sidecar(Optional(Span(fetched).as_imm()), id)
     except e:
         return e.copy()
     raise Error("test: the sidecar was opened")
@@ -235,7 +235,7 @@ def missing_sidecar_refusal(
 
 def check_id_refusal(bytes: List[UInt8]) raises -> TstreeError:
     """The error `check_tree_id` raises for the list `bytes`."""
-    var list = TreeListL2(Span(bytes))
+    var list = TreeListL2.open(Span(bytes))
     try:
         list.check_tree_id()
     except e:
@@ -259,7 +259,7 @@ def expect_projection(edited_l2: List[UInt8], edited_v2: List[UInt8]) raises:
     var id = id_of(edited_l2)
     var found = TreeDigest.of(Span(edited_v2))
     assert_true(found != id)
-    var list = TreeListL2(Span(edited_l2))
+    var list = TreeListL2.open(Span(edited_l2))
     assert_equal(list.projection_digest(), found)
     check(
         check_id_refusal(edited_l2),
@@ -536,8 +536,8 @@ def test_names_dot_dot_dot_slash_nul_and_not_utf8_are_bad_name() raises:
         text("a\0b"),
         text("\0"),
         text("/ab"),
-        List[UInt8](0xC3, 0x28, 0x41),
-        List[UInt8](0xFF),
+        List[UInt8]([UInt8(0xC3), UInt8(0x28), UInt8(0x41)]),
+        List[UInt8]([UInt8(0xFF)]),
     ]
     for i in range(len(names)):
         expect(renamed_bin(names[i]), "BAD_NAME", 1, entry_fault(1, "bad name"))
@@ -839,7 +839,7 @@ def test_open_sidecar_refuses_a_version_1_or_2_list_as_v1_list() raises:
 def test_open_sidecar_of_the_tree_it_names_opens() raises:
     var b = l2()
     var id = id_of(b)
-    var list = open_sidecar(Optional(Span(b)), id)
+    var list = open_sidecar(Optional(Span(b).as_imm()), id)
     assert_equal(list.tree_id(), id)
     assert_equal(list.len(), 9)
     list.check_tree_id()
@@ -973,12 +973,12 @@ def test_cell_digest_and_pack_flags_are_not_covered_by_the_tree_id() raises:
     # Edited: one byte of the first cell digest (at 864).
     var cell = l2()
     cell[864] ^= 0xFF
-    var a = open_sidecar(Optional(Span(cell)), id)
+    var a = open_sidecar(Optional(Span(cell).as_imm()), id)
     assert_equal(a.tree_id(), id)
     # Edited: bit 1 of pack 1's flags (pack record + 29).
     var flags = l2()
     flags[PACKS_AT + 48 + 29] ^= 0x02
-    var c = open_sidecar(Optional(Span(flags)), id)
+    var c = open_sidecar(Optional(Span(flags).as_imm()), id)
     assert_equal(c.tree_id(), id)
 
 

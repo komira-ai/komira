@@ -24,12 +24,12 @@ with tierstore's messages. A tree is made of the folder records of
 - **Version 2** (`list_v2.mojo`, `list_v2_encode.mojo`). `encode_v2(list)`
   lays out the same entries as tierstore's writer: the directories the paths
   imply, breadth first, each name once, the keys sorted, the ranges merged
-  across gaps of up to `RANGE_MERGE_GAP`. `TreeListV2(bytes)` opens a list
+  across gaps of up to `RANGE_MERGE_GAP`. `TreeListV2.open(bytes)` opens a list
   (header, sections, keys, ranges); `build(limits, sink)` walks it once,
   handing `sink` (a `SpanSink`; `NoSpans` drops them) the span of each new
   digest as its file is checked, and makes the `BuiltTree` that
   `build_tree` makes of the same entries.
-- **In place** (`image.mojo`). `ListImage(bytes, limits, sink)` opens and
+- **In place** (`image.mojo`). `ListImage.open(bytes, limits, sink)` opens and
   walks a version 2 list, handing `sink` the span of every file, and then
   reads it where it is: `entry(i)`, `mode(i)`, `children(dir)`,
   `child(dir, name)` (a binary search), `children_after(dir, name)` (where a
@@ -40,7 +40,7 @@ with tierstore's messages. A tree is made of the folder records of
   asking a `PackSource` for each key's `PackInfo` (its `PackCells`, made by a
   `CellHasher` as the pack's bytes stream past, its upload part size, whether
   it is shared); `sidecar_key(tree_id)` is its key, `cas/l2/<tree id>`.
-  `TreeListL2(bytes)` opens one: the header and its CRC-32C first, then the
+  `TreeListL2.open(bytes)` opens one: the header and its CRC-32C first, then the
   packs, ranges, extensions and entries. It gives the tree id, `node(i)`,
   `children(dir)`, `dir_lookup(dir, name)`, each pack's record, cells and
   root (`pack_root_of(size, cells)`: the SHA-256 of `TSPACK1`, the size, the
@@ -112,11 +112,11 @@ assert_true(read == list)
 
 var v2 = encode_v2(list)
 var spans = NoSpans()
-var built = TreeListV2(Span(v2)).build(TreeLimits(), spans)
+var built = TreeListV2.open(Span(v2)).build(TreeLimits(), spans)
 var same = build_tree(None, list.into_entries(), TreeLimits())
 assert_true(built.root == same.root)
 
-var image = ListImage(Span(v2), TreeLimits(), spans)
+var image = ListImage.open(Span(v2), TreeLimits(), spans)
 assert_equal(image.len(), 5)
 var cc = image.find_entry("bin/cc")
 assert_equal(Int(cc.size), 2)
@@ -195,11 +195,11 @@ def main() raises:
     var source = OnePack(pack.copy())
     var l2 = sidecar_from_v2(Span(v2), source)
 
-    var list = TreeListL2(Span(l2))
+    var list = TreeListL2.open(Span(l2))
     list.check_tree_id()
     assert_true(list.tree_id() == TreeDigest.of(Span(v2)))
     assert_equal(sidecar_key(list.tree_id()), "cas/l2/" + list.tree_id().hex())
-    var record = list.pack_record(0).value()
+    var record = list.pack_record(0).value().copy()
     assert_equal(record.key, "out/a1/0")
     assert_equal(record.pack_flags, PACK_FULLY_COVERED)
     var cell = list.cell_digest(0, 0).value()

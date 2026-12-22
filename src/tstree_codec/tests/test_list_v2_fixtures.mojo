@@ -171,7 +171,7 @@ struct _Rec(Copyable, Movable):
 def _rec(
     parent: Int, name: String, x: Int, kind: Int, mode: Int, a: UInt64, b: UInt64
 ) -> _Rec:
-    return _Rec(parent, name, x, kind, mode, len(name), a, b)
+    return _Rec(parent, name, x, kind, mode, name.byte_length(), a, b)
 
 
 def _expected_records() -> List[_Rec]:
@@ -242,7 +242,7 @@ struct _Spans(Movable, SpanSink):
 
 
 def _build(b: List[UInt8], mut sink: _Spans) raises -> BuiltTree:
-    var list = TreeListV2(Span(b))
+    var list = TreeListV2.open(Span(b))
     return list.build(TreeLimits(), sink)
 
 
@@ -318,7 +318,7 @@ def _assert_ranges_of_the_golden(list: TreeListV2[_]) raises:
 def _opens_to(b: List[UInt8]) raises -> TstreeError:
     """The error opening `b` as a version 2 list raises; fails when it opens."""
     try:
-        var list = TreeListV2(Span(b))
+        var list = TreeListV2.open(Span(b))
         _ = list.len()
     except e:
         return e.copy()
@@ -367,8 +367,8 @@ def test_the_header_of_the_example_is_pinned_field_by_field() raises:
     assert_equal(_u16_at(v2, 8), 1)
     assert_equal(_u16_at(v2, 10), 0)
     assert_equal(_u32_at(v2, 12), 0)
-    var offsets = List[Int](64, 352, 640, 656, 736, 776)
-    var counts = List[Int](9, 9, 2, 78, 40, 2)
+    var offsets: List[Int] = [64, 352, 640, 656, 736, 776]
+    var counts: List[Int] = [9, 9, 2, 78, 40, 2]
     for i in range(6):
         assert_equal(_u32_at(v2, 16 + 8 * i), offsets[i], "offset " + String(i))
         assert_equal(_u32_at(v2, 20 + 8 * i), counts[i], "count " + String(i))
@@ -439,7 +439,7 @@ def test_the_ranges_section_of_the_example_is_pinned() raises:
 
 def test_the_example_opens_to_its_ranges_keys_and_nine_entries() raises:
     var v2 = _read(V2_PATH)
-    var list = TreeListV2(Span(v2))
+    var list = TreeListV2.open(Span(v2))
     _assert_ranges_of_the_golden(list)
     var keys = list.keys()
     assert_equal(len(keys), 2)
@@ -492,7 +492,7 @@ def test_a_newer_list_reads_to_the_tree_of_the_example() raises:
     _assert_same_tree(built, golden)
     _assert_spans(newer_sink.spans, golden_sink.spans)
     _assert_spans(newer_sink.spans, _expected_spans())
-    _assert_ranges_of_the_golden(TreeListV2(Span(newer)))
+    _assert_ranges_of_the_golden(TreeListV2.open(Span(newer)))
 
 
 def test_a_newer_list_has_the_records_of_the_example_but_for_the_flags() raises:

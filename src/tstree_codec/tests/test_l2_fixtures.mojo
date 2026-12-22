@@ -265,7 +265,7 @@ def _root_of(data: List[UInt8]) -> List[UInt8]:
 
 
 def _open(bytes: List[UInt8]) raises TstreeError -> TreeListL2[origin_of(bytes)]:
-    return TreeListL2[origin_of(bytes)](Span(bytes))
+    return TreeListL2[origin_of(bytes)].open(Span(bytes))
 
 
 def _sidecar(
@@ -760,7 +760,7 @@ def test_open_sidecar_accepts_the_tree_id_of_the_example() raises:
 def test_open_sidecar_of_another_tree_is_refused_with_both_digests() raises:
     var g = _read(GOLDEN_PATH)
     var other = _filled(9)
-    var err = _sidecar_error(g, other)
+    var err = _sidecar_error(g.copy(), other)
     _assert_error(
         err,
         "WRONG_TREE",
@@ -927,7 +927,7 @@ def test_open_sidecar_accepts_the_newer_list_for_the_same_tree_id() raises:
     var n = _read(NEWER_PATH)
     var opened = _sidecar(n, TreeDigest.from_hex(TREE_ID))
     assert_true(_span_is(opened.bytes(), n))
-    var err = _sidecar_error(n, _filled(9))
+    var err = _sidecar_error(n.copy(), _filled(9))
     assert_equal(String(err.refusal), "WRONG_TREE")
 
 

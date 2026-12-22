@@ -279,7 +279,7 @@ def _build_error_into[
     S: SpanSink
 ](bytes: List[UInt8], limits: TreeLimits, mut sink: S) -> Optional[TstreeError]:
     try:
-        var list = TreeListV2(Span(bytes))
+        var list = TreeListV2.open(Span(bytes))
         _ = list.build(limits, sink)
     except e:
         return Optional[TstreeError](e.copy())
@@ -295,7 +295,7 @@ def _image_error_into[
     S: SpanSink
 ](bytes: List[UInt8], limits: TreeLimits, mut sink: S) -> Optional[TstreeError]:
     try:
-        _ = ListImage(Span(bytes), limits, sink)
+        _ = ListImage.open(Span(bytes), limits, sink)
     except e:
         return Optional[TstreeError](e.copy())
     return None
@@ -558,7 +558,7 @@ def _zero_digest() -> List[UInt8]:
 def test_paths_of_268435456_bytes_together_accepted() raises:
     var bytes = _large_tree(False)
     var sink = NoSpans()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     assert_equal(image.files(), UInt64(9 + BIG_FILES))
     assert_equal(image.len(), 1 + 1 + 9 + 15 + BIG_FILES)
 

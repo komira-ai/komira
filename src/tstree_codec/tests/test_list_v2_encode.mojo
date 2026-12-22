@@ -89,7 +89,7 @@ def _file(
 ) raises -> ListEntry:
     """A file of mode 0644; it has a source when `key` is not empty."""
     var source = Optional[BlobSource]()
-    if len(key) > 0:
+    if key.byte_length() > 0:
         source = Optional[BlobSource](BlobSource(key, offset))
     return ListEntry.file(path, UInt16(0o644), size, source=source, sha256=sha256)
 
@@ -260,7 +260,7 @@ def _texts(*items: String) -> List[String]:
 def _ranges_of(var entries: List[ListEntry]) raises -> List[String]:
     """The ranges `encode_v2` wrote for `entries`, each as `key@offset+len`."""
     var bytes = _encode(entries^)
-    var list = TreeListV2(Span(bytes))
+    var list = TreeListV2.open(Span(bytes))
     var keys = list.keys()
     var ranges = list.ranges()
     var out = List[String]()
@@ -325,7 +325,7 @@ struct _Spans(Movable, SpanSink):
 
 
 def _build(b: List[UInt8], mut sink: _Spans) raises -> BuiltTree:
-    var list = TreeListV2(Span(b))
+    var list = TreeListV2.open(Span(b))
     return list.build(TreeLimits(), sink)
 
 
@@ -397,7 +397,7 @@ def _assert_builds_like_the_entries(var tree: TreeList) raises:
 def _encode_refusal(var entries: List[ListEntry]) raises -> TstreeError:
     """The error `encode_v2` raises; fails when it writes."""
     try:
-        _ = _encode(entries^)
+        _ = encode_v2(TreeList(entries^))
     except e:
         return e.copy()
     raise Error("test: the entries were written")
@@ -424,8 +424,8 @@ def test_a_tiny_list_is_written_as_these_bytes() raises:
     _put_u32(want, 0)
     # Six (offset, count): entries 64 x2, digests 128 x2, key offsets 192 x1,
     # keys 200 x1, names 208 x1, ranges 216 x1.
-    var offsets = List[Int](64, 128, 192, 200, 208, 216)
-    var counts = List[Int](2, 2, 1, 1, 1, 1)
+    var offsets: List[Int] = [64, 128, 192, 200, 208, 216]
+    var counts: List[Int] = [2, 2, 1, 1, 1, 1]
     for i in range(6):
         _put_u32(want, offsets[i])
         _put_u32(want, counts[i])
@@ -480,7 +480,7 @@ def test_an_empty_list_is_the_root_alone() raises:
     assert_equal(rows[0].mode, 0o755)
     assert_equal(rows[0].a, 0)
     assert_equal(rows[0].x, 1)
-    var list = TreeListV2(Span(bytes))
+    var list = TreeListV2.open(Span(bytes))
     assert_equal(list.len(), 1)
     assert_true(list.is_empty())
     assert_equal(len(list.keys()), 0)
@@ -569,7 +569,7 @@ def test_entries_are_breadth_first_with_siblings_sorted_bytewise() raises:
     assert_equal(rows[4].a, 1)
     assert_equal(rows[5].x, 9)
     assert_equal(rows[5].a, 1)
-    var parents = List[Int](0, 0, 0, 0, 0, 2, 2, 2, 4, 5)
+    var parents: List[Int] = [0, 0, 0, 0, 0, 2, 2, 2, 4, 5]
     for i in range(len(parents)):
         assert_equal(rows[i].parent, parents[i], "parent of entry " + String(i))
     assert_equal(rows[0].x, 1)
@@ -651,7 +651,7 @@ def test_keys_are_sorted_and_each_is_once() raises:
     entries.append(_packed("d", "a", 9, 4))
     entries.append(_file("e", 0))
     var bytes = _encode(entries^)
-    var list = TreeListV2(Span(bytes))
+    var list = TreeListV2.open(Span(bytes))
     _assert_texts(list.keys(), _texts("a", "m", "z"), "keys")
     # A file's key number is its place in that order; a file of size 0 has 0.
     var rows = _rows(bytes)
@@ -760,7 +760,7 @@ def test_a_directory_and_a_link_have_the_zero_digest_and_every_flags_byte_is_0()
 
 def test_a_file_of_size_0_with_a_source_is_written_with_no_range_and_no_span() raises:
     var bytes = _encode(_of(_file("e", 0, "k", 3)))
-    var list = TreeListV2(Span(bytes))
+    var list = TreeListV2.open(Span(bytes))
     assert_equal(len(list.ranges()), 0)
     assert_equal(_count(bytes, _RANGES), 0)
     var sink = _Spans()
@@ -877,7 +877,7 @@ def test_the_span_of_a_digest_is_that_of_its_first_file_in_entry_order() raises:
     assert_equal(sink.spans[0].offset, 9)
     assert_equal(sink.spans[0].size, 4)
     assert_equal(sink.spans[0].key, 0)
-    var list = TreeListV2(Span(bytes))
+    var list = TreeListV2.open(Span(bytes))
     assert_equal(list.keys()[0], "p3")
 
 

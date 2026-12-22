@@ -22,7 +22,7 @@
 #   range       ranges of 24 bytes (key u32, zero u32, offset u64, length
 #               u64): what to read of each key, merged across small gaps
 #
-# `TreeListV2(bytes)` checks the size, the magic, the version, the required
+# `TreeListV2.open(bytes)` checks the size, the magic, the version, the required
 # flags, the sections, the counts, every key and every range; `build` walks
 # the entries once (`walk.mojo`), handing the caller the span of each new
 # digest as its file is checked, and then hashes the directories into the
@@ -145,7 +145,28 @@ struct TreeListV2[o: ImmOrigin](Movable):
     var _ranges: Span[UInt8, Self.o]
     var _keys: List[String]
 
-    def __init__(out self, bytes: Span[UInt8, Self.o]) raises TstreeError:
+    def __init__(
+        out self,
+        *,
+        _entries: Span[UInt8, Self.o],
+        _digests: Span[UInt8, Self.o],
+        _names: Span[UInt8, Self.o],
+        _ranges: Span[UInt8, Self.o],
+        var _keys: List[String],
+    ):
+        """Holds sections `open` has checked; use `open`."""
+        self._entries = _entries
+        self._digests = _digests
+        self._names = _names
+        self._ranges = _ranges
+        self._keys = _keys^
+
+    # A static `open` rather than a raising constructor: Mojo 1.2 crashes
+    # compiling a call to a typed-raising constructor of a struct with an
+    # origin parameter (a struct `S[o: ImmOrigin]` whose `__init__` is
+    # `raises E` reproduces it with no other code).
+    @staticmethod
+    def open(bytes: Span[UInt8, Self.o]) raises TstreeError -> Self:
         """Opens the list in `bytes`: checks the size, the magic, the
         version, the required flags, that the sections are aligned, in order
         and within the object, the counts, every key and every range. The
@@ -224,13 +245,15 @@ struct TreeListV2[o: ImmOrigin](Movable):
                 -1,
                 String(counts[1]) + " digests for another count of entries",
             )
-        self._entries = bytes[starts[0] : ends[0]]
-        self._digests = bytes[starts[1] : ends[1]]
-        self._names = bytes[starts[4] : ends[4]]
-        self._ranges = bytes[starts[5] : ends[5]]
-        self._keys = _keys_of(bytes[starts[2] : ends[2]], bytes[starts[3] : ends[3]])
+        var list = Self(
+            _entries=bytes[starts[0] : ends[0]],
+            _digests=bytes[starts[1] : ends[1]],
+            _names=bytes[starts[4] : ends[4]],
+            _ranges=bytes[starts[5] : ends[5]],
+            _keys=_keys_of(bytes[starts[2] : ends[2]], bytes[starts[3] : ends[3]]),
+        )
         for index in range(counts[5]):
-            if not self._range(index):
+            if not list._range(index):
                 raise TstreeError(
                     TstreeRefusal.RANGE,
                     index,
@@ -238,6 +261,7 @@ struct TreeListV2[o: ImmOrigin](Movable):
                     + String(index)
                     + ": no such key, empty, or past 2^64",
                 )
+        return list^
 
     def len(self) -> Int:
         """How many entries the list has, the root included."""

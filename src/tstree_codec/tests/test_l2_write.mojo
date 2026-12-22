@@ -188,7 +188,7 @@ def _independent_root(size: UInt64, cells: List[UInt8]) -> List[UInt8]:
         pre.append(b)
     _push(pre, size, 8)
     pre.append(20)
-    pre.extend(cells)
+    pre.extend(Span(cells))
     return _sha(Span(pre))
 
 

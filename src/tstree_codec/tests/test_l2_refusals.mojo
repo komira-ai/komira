@@ -221,7 +221,7 @@ def with_ext(payload: List[UInt8]) raises -> List[UInt8]:
 def open_refusal(bytes: List[UInt8]) raises -> TstreeError:
     """The error `TreeListL2` raises for `bytes`; fails the test if it opens."""
     try:
-        _ = TreeListL2(Span(bytes))
+        _ = TreeListL2.open(Span(bytes))
     except e:
         return e.copy()
     raise Error("test: the list was opened")
@@ -254,7 +254,7 @@ def expect_unsupported(
 
 
 def opens(bytes: List[UInt8]) raises:
-    var list = TreeListL2(Span(bytes))
+    var list = TreeListL2.open(Span(bytes))
     assert_equal(list.len(), 9)
 
 
@@ -291,7 +291,7 @@ def test_fixture_header_names_the_tree_the_version_2_list_hashes_to() raises:
 def test_newer_fixture_opens_with_its_longer_header_and_extension() raises:
     var newer = read_file(L2_NEWER_PATH)
     assert_equal(Int(get_le(newer, LEN_AT, 4)), 200)
-    var list = TreeListL2(Span(newer))
+    var list = TreeListL2.open(Span(newer))
     var base = l2()
     var id = TreeDigest.from_bytes(Span(base)[24:56]).value()
     assert_equal(list.tree_id(), id)
@@ -307,7 +307,7 @@ def test_minor_version_above_0_is_ignored() raises:
         var b = l2()
         put_u16(b, 10, minors[i])
         recrc(b)
-        var list = TreeListL2(Span(b))
+        var list = TreeListL2.open(Span(b))
         assert_equal(list.tree_id(), id)
         assert_equal(list.len(), 9)
 

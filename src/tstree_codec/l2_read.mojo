@@ -23,7 +23,7 @@
 #   extension  records of a tag u32 and a length u32, then the bytes padded
 #           to 8; a tag with bit 31 set is required
 #
-# `TreeListL2(bytes)` checks the header (its CRC before anything it holds),
+# `TreeListL2.open(bytes)` checks the header (its CRC before anything it holds),
 # the packs, the ranges, the extensions and the entries (`walk.mojo`, with
 # no limits); `open_sidecar` checks too that the list is of the tree asked
 # for and that the version 2 list it holds, its projection, hashes to that
@@ -178,23 +178,31 @@ struct TreeListL2[o: ImmOrigin](Movable):
     var _counts: List[Int]
     var _shape: L2Shape
 
-    def __init__(out self, bytes: Span[UInt8, Self.o]) raises TstreeError:
-        """Opens the list in `bytes`: the header, the packs, the ranges, the
-        extensions and the entries, in that order. The tree id is not
-        checked (`check_tree_id`, `open_sidecar`)."""
-        self._bytes = bytes
+    def __init__(out self, *, _bytes: Span[UInt8, Self.o]):
+        """Holds `_bytes` before `open` checks them; use `open`."""
+        self._bytes = _bytes
         self._starts = List[Int](capacity=8)
         self._ends = List[Int](capacity=8)
         self._counts = List[Int](capacity=8)
         self._shape = L2Shape(0, 0, 0, 0, 0, 0)
-        self._open_header()
-        self._open_packs()
-        self._open_ranges()
-        self._open_extensions()
-        var walk = self._walk()
+
+    # A static `open` rather than a raising constructor, as `TreeListV2.open`
+    # (Mojo 1.2 crashes compiling a call to a typed-raising constructor of a
+    # struct with an origin parameter).
+    @staticmethod
+    def open(bytes: Span[UInt8, Self.o]) raises TstreeError -> Self:
+        """Opens the list in `bytes`: the header, the packs, the ranges, the
+        extensions and the entries, in that order. The tree id is not
+        checked (`check_tree_id`, `open_sidecar`)."""
+        var list = Self(_bytes=bytes)
+        list._open_header()
+        list._open_packs()
+        list._open_ranges()
+        list._open_extensions()
+        var walk = list._walk()
         var sink = NoSpans()
         var shape = walk.run(None, sink)
-        self._shape = L2Shape(
+        list._shape = L2Shape(
             UInt32(shape.entries),
             UInt32(shape.files),
             shape.file_bytes,
@@ -202,6 +210,7 @@ struct TreeListL2[o: ImmOrigin](Movable):
             UInt32(shape.max_children),
             shape.path_bytes,
         )
+        return list^
 
     def _open_header(mut self) raises TstreeError:
         var bytes = self._bytes
@@ -740,7 +749,7 @@ def open_sidecar[
     list whose projection does not hash to its tree id is `PROJECTION`."""
     if not fetched:
         raise _unsupported(TstreeRefusal.MISSING_SIDECAR, "missing_sidecar")
-    var list = TreeListL2[o](fetched.value())
+    var list = TreeListL2[o].open(fetched.value())
     var found = list.tree_id()
     if not (found == tree_id):
         raise _l2(

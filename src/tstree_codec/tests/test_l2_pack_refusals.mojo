@@ -213,7 +213,7 @@ def with_ext(payload: List[UInt8]) raises -> List[UInt8]:
 def open_refusal(bytes: List[UInt8]) raises -> TstreeError:
     """The error `TreeListL2` raises for `bytes`; fails the test if it opens."""
     try:
-        _ = TreeListL2(Span(bytes))
+        _ = TreeListL2.open(Span(bytes))
     except e:
         return e.copy()
     raise Error("test: the list was opened")
@@ -246,7 +246,7 @@ def expect_unsupported(
 
 
 def opens(bytes: List[UInt8]) raises:
-    var list = TreeListL2(Span(bytes))
+    var list = TreeListL2.open(Span(bytes))
     assert_equal(list.len(), 9)
 
 

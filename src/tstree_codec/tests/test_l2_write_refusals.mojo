@@ -9,7 +9,10 @@
 #     with the full message and no index, before any pack is asked for:
 #     V2_NOT_V2, V2_VERSION, V2_LAYOUT (a padding byte, a byte after the last
 #     section, a section moved or overlapping), V2_COUNTS, V2_KEYS (each
-#     form; 1024 bytes written, 1025 refused), V2_KEY_NUMBER, V2_EMPTY_RANGE;
+#     form; 1024 bytes written, 1025 refused);
+#   * a key number past the keys (V2_KEY_NUMBER) and an empty range
+#     (V2_EMPTY_RANGE) are refused by name after every pack is asked for
+#     once, as tierstore's writer checks them against what the packs give;
 #   * what the packs say is refused by name: UNKNOWN_PACK (the key quoted as
 #     Rust quotes it, the first missing key ends the asking), EMPTY_PACK,
 #     CELL_COUNT (too few, too many, at the edge of a cell), FILE_PAST_PACK (a
@@ -262,7 +265,7 @@ struct Parts(Copyable, Movable):
                 out.append(0)
             put_u32(out, 16 + 8 * i, UInt64(len(out)))
             put_u32(out, 20 + 8 * i, UInt64(counts[i]))
-            out.extend(bodies[i])
+            out.extend(Span(bodies[i]))
         return out^
 
 
@@ -619,21 +622,31 @@ def test_v2_keys_offsets_that_go_backwards() raises:
     _assert_v2_fault(parts.build(), "V2_KEYS", MESSAGE_KEYS)
 
 
+def _assert_fault_after_packs(
+    v2: List[UInt8], refusal: StaticString, message: String
+) raises:
+    """The list of one key is refused with `refusal` after its one pack is
+    asked for, once."""
+    var packs = _one_pack(100)
+    _assert_refused(v2, packs, refusal, message)
+    assert_equal(len(packs.asked), 1)
+
+
 def test_v2_key_number_a_file_entry_naming_a_key_past_the_keys() raises:
     var v2 = _one_file()
     var entries = _v2_section(v2, 0)[0]
     put_u32(v2, entries + 32 + 8, 1)  # one key, number 0: the file names 1
-    _assert_v2_fault(v2, "V2_KEY_NUMBER", MESSAGE_KEY_NUMBER)
+    _assert_fault_after_packs(v2, "V2_KEY_NUMBER", MESSAGE_KEY_NUMBER)
     put_u32(v2, entries + 32 + 8, 0xFFFFFFFF)
-    _assert_v2_fault(v2, "V2_KEY_NUMBER", MESSAGE_KEY_NUMBER)
+    _assert_fault_after_packs(v2, "V2_KEY_NUMBER", MESSAGE_KEY_NUMBER)
 
 
 def test_v2_key_number_a_range_naming_a_key_past_the_keys() raises:
     var v2 = _one_file()
     put_u32(v2, _v2_section(v2, 5)[0], 9)
-    _assert_v2_fault(v2, "V2_KEY_NUMBER", MESSAGE_KEY_NUMBER)
+    _assert_fault_after_packs(v2, "V2_KEY_NUMBER", MESSAGE_KEY_NUMBER)
     put_u32(v2, _v2_section(v2, 5)[0], 1)
-    _assert_v2_fault(v2, "V2_KEY_NUMBER", MESSAGE_KEY_NUMBER)
+    _assert_fault_after_packs(v2, "V2_KEY_NUMBER", MESSAGE_KEY_NUMBER)
 
 
 def test_v2_key_number_of_a_file_of_size_zero_is_not_read() raises:
@@ -646,7 +659,7 @@ def test_v2_key_number_of_a_file_of_size_zero_is_not_read() raises:
 def test_v2_empty_range_is_refused() raises:
     var v2 = _one_file()
     put_u64(v2, _v2_section(v2, 5)[0] + 16, 0)
-    _assert_v2_fault(v2, "V2_EMPTY_RANGE", MESSAGE_EMPTY_RANGE)
+    _assert_fault_after_packs(v2, "V2_EMPTY_RANGE", MESSAGE_EMPTY_RANGE)
 
 
 # ---------------------------------------------------------------------------

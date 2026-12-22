@@ -187,6 +187,27 @@ def _is_file(child: TreeChild) -> Bool:
     return child.kind == ManifestKind.FILE
 
 
+def _manifest_error(
+    data: Span[UInt8, _], digest: TreeDigest
+) raises -> TstreeError:
+    """The refusal of `data` read as a manifest under `digest`; raises if
+    the manifest is read."""
+    var found = _manifest_fault(data, digest)
+    if not found:
+        raise Error("test: the manifest was read")
+    return found.value().copy()
+
+
+def _manifest_fault(
+    data: Span[UInt8, _], digest: TreeDigest
+) -> Optional[TstreeError]:
+    try:
+        _ = parse_manifest(data, digest)
+    except e:
+        return e.copy()
+    return None
+
+
 def test_stored_manifest_hashes_to_its_digest_and_reads_to_four_children() raises:
     var bytes = _read(FIXTURE)
     assert_equal(TreeDigest.of(Span(bytes)).hex(), FIXTURE_DIGEST)
@@ -225,20 +246,16 @@ def test_stored_manifest_hashes_to_its_digest_and_reads_to_four_children() raise
 def test_stored_manifest_under_another_digest_is_refused() raises:
     var bytes = _read(FIXTURE)
     var other = TreeDigest.from_hex(String("0") * 64)
-    try:
-        _ = parse_manifest(Span(bytes), other)
-        raise Error("accepted under another digest")
-    except e:
-        var err = e.copy()
-        assert_equal(String(err.refusal), "DIGEST_MISMATCH")
-        assert_equal(
-            err.message,
-            "manifest digest mismatch: expected "
-            + String("0") * 64
-            + ", the bytes hash to "
-            + FIXTURE_DIGEST,
-        )
-        assert_equal(err.index, -1)
+    var err = _manifest_error(Span(bytes), other)
+    assert_equal(String(err.refusal), "DIGEST_MISMATCH")
+    assert_equal(
+        err.message,
+        "manifest digest mismatch: expected "
+        + String("0") * 64
+        + ", the bytes hash to "
+        + FIXTURE_DIGEST,
+    )
+    assert_equal(err.index, -1)
 
 
 def test_digest_mismatch_names_both_digests() raises:
@@ -248,20 +265,16 @@ def test_digest_mismatch_names_both_digests() raises:
     other.append(UInt8(111))
     var wrong = TreeDigest.of(Span(other))
     var right = TreeDigest.of(Span(bytes))
-    try:
-        _ = parse_manifest(Span(bytes), wrong)
-        raise Error("accepted under another digest")
-    except e:
-        var err = e.copy()
-        assert_equal(String(err.refusal), "DIGEST_MISMATCH")
-        assert_equal(
-            err.message,
-            "manifest digest mismatch: expected "
-            + wrong.hex()
-            + ", the bytes hash to "
-            + right.hex(),
-        )
-        assert_equal(err.index, -1)
+    var err = _manifest_error(Span(bytes), wrong)
+    assert_equal(String(err.refusal), "DIGEST_MISMATCH")
+    assert_equal(
+        err.message,
+        "manifest digest mismatch: expected "
+        + wrong.hex()
+        + ", the bytes hash to "
+        + right.hex(),
+    )
+    assert_equal(err.index, -1)
 
 
 def test_empty_manifest_has_no_children_and_its_size() raises:
@@ -362,16 +375,12 @@ def test_a_manifest_of_exactly_64_mib_is_read_and_one_byte_more_is_refused() rai
     bytes.append(UInt8(32))
     var unrelated = List[UInt8]()
     unrelated.append(UInt8(1))
-    try:
-        _ = parse_manifest(Span(bytes), TreeDigest.of(Span(unrelated)))
-        raise Error("accepted over the limit")
-    except e:
-        var err = e.copy()
-        assert_equal(String(err.refusal), "MANIFEST_TOO_LARGE")
-        assert_equal(
-            err.message, "manifest too large: 67108865 bytes, at most 67108864"
-        )
-        assert_equal(err.index, -1)
+    var err = _manifest_error(Span(bytes), TreeDigest.of(Span(unrelated)))
+    assert_equal(String(err.refusal), "MANIFEST_TOO_LARGE")
+    assert_equal(
+        err.message, "manifest too large: 67108865 bytes, at most 67108864"
+    )
+    assert_equal(err.index, -1)
 
 
 def test_text_that_is_not_json_is_malformed() raises:
@@ -397,14 +406,10 @@ def test_bytes_that_are_not_utf8_are_malformed() raises:
             at = i
             break
     bytes[at] = UInt8(255)
-    try:
-        _ = parse_manifest(Span(bytes), TreeDigest.of(Span(bytes)))
-        raise Error("accepted bytes that are not UTF-8")
-    except e:
-        var err = e.copy()
-        assert_equal(String(err.refusal), "MALFORMED")
-        assert_true(err.message.startswith("malformed manifest: "))
-        assert_equal(err.index, -1)
+    var err = _manifest_error(Span(bytes), TreeDigest.of(Span(bytes)))
+    assert_equal(String(err.refusal), "MALFORMED")
+    assert_true(err.message.startswith("malformed manifest: "))
+    assert_equal(err.index, -1)
 
 
 def test_a_value_that_is_not_an_object_is_malformed() raises:

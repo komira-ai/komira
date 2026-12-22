@@ -165,6 +165,28 @@ def _with_mode(kind: String, mode: String) -> String:
 # --- the object as a whole ---------------------------------------------------
 
 
+
+def _refused_under(
+    bytes: List[UInt8], digest: TreeDigest
+) raises -> TstreeError:
+    """The refusal of `bytes` read under `digest`; raises if they are
+    read."""
+    var err = _parse_error(bytes, digest)
+    if not err:
+        raise Error("accepted")
+    return err.value().copy()
+
+
+def _parse_error(
+    bytes: List[UInt8], digest: TreeDigest
+) -> Optional[TstreeError]:
+    try:
+        _ = parse_tree_list(Span(bytes), digest)
+    except e:
+        return e.copy()
+    return None
+
+
 def test_bytes_under_another_digest_refused_with_both_digests() raises:
     # TOO_LARGE (an object over 268435456 bytes) is not tested: it needs more
     # than 256 MiB of bytes.
@@ -177,26 +199,18 @@ def test_bytes_under_another_digest_refused_with_both_digests() raises:
         + ", the bytes hash to "
         + actual.hex()
     )
-    try:
-        _ = parse_tree_list(Span(bytes), other)
-        raise Error("accepted")
-    except e:
-        var err = e.copy()
-        assert_equal(String(err.refusal), "DIGEST_MISMATCH")
-        assert_equal(err.index, -1)
-        assert_equal(err.message, message)
+    var err = _refused_under(bytes, other)
+    assert_equal(String(err.refusal), "DIGEST_MISMATCH")
+    assert_equal(err.index, -1)
+    assert_equal(err.message, message)
 
 
 def test_digest_is_checked_before_the_missing_final_newline() raises:
     var bytes = _bytes(HDR)
     var other = TreeDigest.of(Span(_bytes("x")))
-    try:
-        _ = parse_tree_list(Span(bytes), other)
-        raise Error("accepted")
-    except e:
-        var err = e.copy()
-        assert_equal(String(err.refusal), "DIGEST_MISMATCH")
-        assert_equal(err.index, -1)
+    var err = _refused_under(bytes, other)
+    assert_equal(String(err.refusal), "DIGEST_MISMATCH")
+    assert_equal(err.index, -1)
 
 
 def test_no_final_newline_names_the_last_line() raises:
@@ -562,10 +576,10 @@ def test_multibyte_name_is_measured_in_bytes() raises:
 def test_path_of_4097_bytes_is_refused_and_4096_is_read() raises:
     # "a/" 2048 times then "a" is 4097 bytes; "a/" 2047 times then "aa" is 4096.
     var long = _rep("a/", 2048) + "a"
-    assert_equal(len(long), 4097)
+    assert_equal(long.byte_length(), 4097)
     _assert_line2(_dir(long), "BAD_PATH", "bad path " + _q(long))
     var edge = _rep("a/", 2047) + "aa"
-    assert_equal(len(edge), 4096)
+    assert_equal(edge.byte_length(), 4096)
     _assert_accepted(_dir(edge) + "\n", 1)
 
 

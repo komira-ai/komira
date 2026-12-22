@@ -109,7 +109,7 @@ def _open_error(bytes: List[UInt8], limits: TreeLimits) raises -> TstreeError:
     """The error opening the image raises; fails when it opens."""
     var sink = _Sink()
     try:
-        var image = ListImage(Span(bytes), limits, sink)
+        var image = ListImage.open(Span(bytes), limits, sink)
         _ = image.len()
     except e:
         return e.copy()
@@ -139,16 +139,23 @@ def _find_error[
     raise Error("test: the path was found: " + path)
 
 
+def _find_entry_error[
+    o: ImmOrigin
+](image: ListImage[o], path: String) raises -> TstreeError:
+    try:
+        _ = image.find_entry(path)
+    except e:
+        return e.copy()
+    raise Error("test: find_entry found: " + path)
+
+
 def _assert_not_found[o: ImmOrigin](image: ListImage[o], path: String) raises:
     var e = _find_error(image, path)
     assert_equal(String(e.refusal), "NOT_FOUND")
     assert_equal(e.message, '"' + path + '": no such entry')
     assert_equal(e.index, NONE_INDEX)
-    try:
-        _ = image.find_entry(path)
-        raise Error("test: find_entry found: " + path)
-    except err:
-        assert_equal(String(err), e.message)
+    var by_entry = _find_entry_error(image, path)
+    assert_equal(by_entry.message, e.message)
 
 
 def _assert_not_a_directory[
@@ -174,7 +181,7 @@ def _encode(var entries: List[ListEntry]) raises -> List[UInt8]:
 
 def _pad3(i: Int) -> String:
     var s = String(i)
-    while len(s) < 3:
+    while s.byte_length() < 3:
         s = "0" + s
     return s^
 
@@ -200,7 +207,7 @@ def _large() raises -> List[UInt8]:
 def test_counts_and_keys_are_those_of_the_list() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     assert_equal(image.len(), 9)
     assert_equal(image.files(), UInt64(3))
     assert_equal(image.file_bytes(), UInt64(1048588))
@@ -213,7 +220,7 @@ def test_counts_and_keys_are_those_of_the_list() raises:
 def test_sink_gets_one_span_per_file_of_bytes_in_entry_order() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     assert_equal(image.len(), 9)
     assert_equal(len(sink.spans), 2)
     assert_equal(
@@ -233,7 +240,7 @@ def test_two_files_of_one_digest_hand_the_sink_both_spans() raises:
     entries.append(_file_entry("b", UInt64(5), UInt64(100), same))
     var bytes = _encode(entries^)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     assert_equal(image.files(), UInt64(2))
     assert_equal(len(sink.spans), 2)
     assert_equal(
@@ -247,8 +254,8 @@ def test_two_files_of_one_digest_hand_the_sink_both_spans() raises:
 def test_root_entry_has_no_parent_and_no_name_and_its_children() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
-    var e = image.entry(UInt32(0)).value()
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
+    var e = image.entry(UInt32(0)).value().copy()
     assert_equal(e.index, UInt32(0))
     assert_false(Bool(e.parent))
     assert_equal(e.name, "")
@@ -261,8 +268,8 @@ def test_root_entry_has_no_parent_and_no_name_and_its_children() raises:
 def test_directory_entries_hold_mode_parent_and_children() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
-    var bin = image.entry(UInt32(1)).value()
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
+    var bin = image.entry(UInt32(1)).value().copy()
     assert_equal(bin.index, UInt32(1))
     assert_equal(bin.parent.value(), UInt32(0))
     assert_equal(bin.name, "bin")
@@ -270,7 +277,7 @@ def test_directory_entries_hold_mode_parent_and_children() raises:
     assert_equal(bin.mode, UInt16(0o755))
     assert_equal(bin.first, UInt32(6))
     assert_equal(bin.end, UInt32(7))
-    var share = image.entry(UInt32(4)).value()
+    var share = image.entry(UInt32(4)).value().copy()
     assert_equal(share.name, "share")
     assert_equal(share.first, UInt32(8))
     assert_equal(share.end, UInt32(9))
@@ -279,8 +286,8 @@ def test_directory_entries_hold_mode_parent_and_children() raises:
 def test_symlink_entry_has_mode_0777_and_its_target() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
-    var lib = image.entry(UInt32(3)).value()
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
+    var lib = image.entry(UInt32(3)).value().copy()
     assert_equal(lib.index, UInt32(3))
     assert_equal(lib.parent.value(), UInt32(0))
     assert_equal(lib.name, "lib")
@@ -294,8 +301,8 @@ def test_symlink_entry_has_mode_0777_and_its_target() raises:
 def test_file_entry_has_size_digest_and_source() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
-    var cc = image.entry(UInt32(6)).value()
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
+    var cc = image.entry(UInt32(6)).value().copy()
     assert_equal(cc.index, UInt32(6))
     assert_equal(cc.parent.value(), UInt32(1))
     assert_equal(cc.name, "cc")
@@ -306,7 +313,7 @@ def test_file_entry_has_size_digest_and_source() raises:
     assert_true(cc.source.value() == BlobSource(String("out/a1/0"), 524288))
     assert_equal(cc.first, UInt32(0))
     assert_equal(cc.end, UInt32(0))
-    var doc = image.entry(UInt32(8)).value()
+    var doc = image.entry(UInt32(8)).value().copy()
     assert_equal(doc.parent.value(), UInt32(4))
     assert_equal(doc.name, "doc.txt")
     assert_equal(doc.mode, UInt16(0o644))
@@ -320,8 +327,8 @@ def test_file_entry_has_size_digest_and_source() raises:
 def test_empty_file_entry_has_no_source_and_the_digest_of_no_bytes() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
-    var e = image.entry(UInt32(7)).value()
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
+    var e = image.entry(UInt32(7)).value().copy()
     assert_equal(e.parent.value(), UInt32(2))
     assert_equal(e.name, "empty.h")
     assert_true(e.kind == ImageKind.FILE)
@@ -334,7 +341,7 @@ def test_empty_file_entry_has_no_source_and_the_digest_of_no_bytes() raises:
 def test_directory_with_a_special_mode_has_no_children() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     var tmp = image.find_entry("tmp")
     assert_equal(tmp.index, UInt32(5))
     assert_true(tmp.kind == ImageKind.DIR)
@@ -347,7 +354,7 @@ def test_directory_with_a_special_mode_has_no_children() raises:
 def test_entry_past_the_last_is_none() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     assert_false(Bool(image.entry(UInt32(9))))
     assert_false(Bool(image.entry(UInt32(10))))
     assert_false(Bool(image.entry(UInt32.MAX)))
@@ -357,7 +364,7 @@ def test_entry_past_the_last_is_none() raises:
 def test_mode_of_each_entry_is_its_stored_mode_and_links_are_0777() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     var modes = List[Int]()
     modes.append(0o755)  # root
     modes.append(0o755)  # bin
@@ -377,7 +384,7 @@ def test_mode_of_each_entry_is_its_stored_mode_and_links_are_0777() raises:
 def test_is_dir_and_name_of_answer_for_each_entry() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     var names = List[String]()
     names.append("")
     names.append("bin")
@@ -396,7 +403,7 @@ def test_is_dir_and_name_of_answer_for_each_entry() raises:
 def test_index_past_the_end_answers_as_for_nothing() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     assert_equal(image.name_of(UInt32(9)), "")
     assert_equal(image.name_of(UInt32.MAX), "")
     assert_false(image.is_dir(UInt32(9)))
@@ -411,7 +418,7 @@ def test_index_past_the_end_answers_as_for_nothing() raises:
 def test_children_of_a_directory_are_its_range_and_never_past_len() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     assert_equal(image.children(UInt32(0)), _r(1, 6))
     assert_equal(image.children(UInt32(1)), _r(6, 7))
     assert_equal(image.children(UInt32(2)), _r(7, 8))
@@ -425,7 +432,7 @@ def test_children_of_a_directory_are_its_range_and_never_past_len() raises:
 def test_children_of_a_file_or_a_link_are_the_empty_range() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     assert_equal(image.children(UInt32(3)), _r(0, 0))
     assert_equal(image.children(UInt32(6)), _r(0, 0))
     assert_equal(image.children(UInt32(7)), _r(0, 0))
@@ -435,7 +442,7 @@ def test_children_of_a_file_or_a_link_are_the_empty_range() raises:
 def test_child_finds_every_root_child_by_name() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     assert_equal(image.child(UInt32(0), "bin").value(), UInt32(1))
     assert_equal(image.child(UInt32(0), "include").value(), UInt32(2))
     assert_equal(image.child(UInt32(0), "lib").value(), UInt32(3))
@@ -449,7 +456,7 @@ def test_child_finds_every_root_child_by_name() raises:
 def test_child_is_none_for_an_absent_name_a_prefix_or_a_non_directory() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     # "a" sorts before the first child, "zzz" after the last, "c" between.
     var absent = List[String]()
     absent.append("a")
@@ -470,7 +477,7 @@ def test_child_is_none_for_an_absent_name_a_prefix_or_a_non_directory() raises:
 def test_children_after_a_name_begin_at_the_next_name() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     assert_equal(image.children_after(UInt32(0), ""), _r(1, 6))
     assert_equal(image.children_after(UInt32(0), "a"), _r(1, 6))
     assert_equal(image.children_after(UInt32(0), "bin"), _r(2, 6))
@@ -487,7 +494,7 @@ def test_children_after_a_name_begin_at_the_next_name() raises:
 def test_children_after_of_a_file_or_a_link_is_the_empty_range() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     assert_equal(image.children_after(UInt32(6), "a"), _r(0, 0))
     assert_equal(image.children_after(UInt32(3), ""), _r(0, 0))
 
@@ -495,7 +502,7 @@ def test_children_after_of_a_file_or_a_link_is_the_empty_range() raises:
 def test_find_leads_a_path_to_its_entry() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     assert_equal(image.find(""), UInt32(0))
     assert_equal(image.find("bin"), UInt32(1))
     assert_equal(image.find("lib"), UInt32(3))
@@ -509,7 +516,7 @@ def test_find_leads_a_path_to_its_entry() raises:
 def test_find_refuses_a_name_below_a_file_or_a_link() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     _assert_not_a_directory(image, "lib/x")
     _assert_not_a_directory(image, "bin/cc/x")
     _assert_not_a_directory(image, "include/empty.h/y/z")
@@ -519,7 +526,7 @@ def test_find_refuses_a_name_below_a_file_or_a_link() raises:
 def test_find_refuses_a_missing_name() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     _assert_not_found(image, "nope")
     _assert_not_found(image, "bin/nope")
     _assert_not_found(image, "nope/x")
@@ -530,9 +537,9 @@ def test_the_later_writers_list_reads_to_the_same_tree() raises:
     var bytes = _read(V2_PATH)
     var newer = _read(NEWER_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     var newer_sink = _Sink()
-    var other = ListImage(Span(newer), TreeLimits(), newer_sink)
+    var other = ListImage.open(Span(newer), TreeLimits(), newer_sink)
     assert_equal(other.len(), image.len())
     assert_equal(other.files(), image.files())
     assert_equal(other.file_bytes(), image.file_bytes())
@@ -570,7 +577,7 @@ def test_a_directory_claiming_more_children_than_entries_is_refused() raises:
 def test_depth_limit_holds_at_its_edge() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(max_depth=2), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(max_depth=2), sink)
     assert_equal(image.len(), 9)
     _assert_open_refused(
         bytes,
@@ -584,7 +591,7 @@ def test_depth_limit_holds_at_its_edge() raises:
 def test_entry_limit_holds_at_its_edge() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(max_entries=UInt64(8)), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(max_entries=UInt64(8)), sink)
     assert_equal(image.len(), 9)
     _assert_open_refused(
         bytes,
@@ -598,7 +605,7 @@ def test_entry_limit_holds_at_its_edge() raises:
 def test_directory_limit_holds_at_its_edge() raises:
     var bytes = _read(V2_PATH)
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(max_dir_entries=5), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(max_dir_entries=5), sink)
     assert_equal(image.len(), 9)
     _assert_open_refused(
         bytes,
@@ -612,7 +619,7 @@ def test_directory_limit_holds_at_its_edge() raises:
 def test_a_large_image_finds_every_name_by_binary_search() raises:
     var bytes = _large()
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     assert_equal(image.len(), 304)
     assert_equal(image.files(), UInt64(300))
     assert_equal(len(sink.spans), 300)
@@ -643,7 +650,7 @@ def test_a_large_image_finds_every_name_by_binary_search() raises:
 def test_children_after_pages_through_every_child_in_order() raises:
     var bytes = _large()
     var sink = _Sink()
-    var image = ListImage(Span(bytes), TreeLimits(), sink)
+    var image = ListImage.open(Span(bytes), TreeLimits(), sink)
     for d in range(3):
         var dir = UInt32(d + 1)
         var after = String()

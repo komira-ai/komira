@@ -135,22 +135,36 @@ struct ListImage[o: ImmOrigin](Movable):
     var _files: UInt64
     var _file_bytes: UInt64
 
-    def __init__[
+    def __init__(
+        out self,
+        *,
+        _list: TreeListV2[Self.o],
+        _files: UInt64,
+        _file_bytes: UInt64,
+    ):
+        """Holds a list `open` has walked; use `open`."""
+        self._entries = _list._entries
+        self._digests = _list._digests
+        self._names = _list._names
+        self._keys = _list._keys.copy()
+        self._files = _files
+        self._file_bytes = _file_bytes
+
+    # A static `open` rather than a raising constructor, as `TreeListV2.open`
+    # (Mojo 1.2 crashes compiling a call to a typed-raising constructor of a
+    # struct with an origin parameter).
+    @staticmethod
+    def open[
         S: SpanSink
     ](
-        out self, bytes: Span[UInt8, Self.o], limits: TreeLimits, mut sink: S
-    ) raises TstreeError:
+        bytes: Span[UInt8, Self.o], limits: TreeLimits, mut sink: S
+    ) raises TstreeError -> Self:
         """Opens the list in `bytes` and walks it under `limits`, handing
         `sink` the span of every file of size above 0, in the order of the
-        entries. Refused as `TreeListV2` and its walk refuse."""
-        var list = TreeListV2(bytes)
+        entries. Refused as `TreeListV2.open` and its walk refuse."""
+        var list = TreeListV2.open(bytes)
         var shape = list._check(limits, _SPANS_PER_FILE, sink)
-        self._entries = list._entries
-        self._digests = list._digests
-        self._names = list._names
-        self._keys = list._keys.copy()
-        self._files = shape.files
-        self._file_bytes = shape.file_bytes
+        return Self(_list=list, _files=shape.files, _file_bytes=shape.file_bytes)
 
     def len(self) -> Int:
         """How many entries, the root included."""

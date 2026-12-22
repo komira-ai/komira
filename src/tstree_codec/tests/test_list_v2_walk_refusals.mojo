@@ -328,7 +328,7 @@ def _build_error_into[
     S: SpanSink
 ](bytes: List[UInt8], limits: TreeLimits, mut sink: S) -> Optional[TstreeError]:
     try:
-        var list = TreeListV2(Span(bytes))
+        var list = TreeListV2.open(Span(bytes))
         _ = list.build(limits, sink)
     except e:
         return Optional[TstreeError](e.copy())
@@ -380,7 +380,7 @@ def _assert_builds(bytes: List[UInt8], note: String) raises:
 
 def test_fixture_builds_its_three_files_under_the_default_limits() raises:
     var bytes = _read(FIXTURE)
-    var list = TreeListV2(Span(bytes))
+    var list = TreeListV2.open(Span(bytes))
     var sink = NoSpans()
     var tree = list.build(TreeLimits(), sink)
     assert_equal(len(tree.files), 3)

@@ -172,7 +172,7 @@ def _range_message(i: Int) -> String:
 def _open_error(bytes: List[UInt8]) -> Optional[TstreeError]:
     """The error the open of `bytes` raises, or none when it opens."""
     try:
-        _ = TreeListV2(Span(bytes))
+        _ = TreeListV2.open(Span(bytes))
     except e:
         return Optional[TstreeError](e.copy())
     return None
@@ -210,7 +210,7 @@ def _assert_opens(bytes: List[UInt8], note: String) raises:
 
 
 def _root_of(bytes: List[UInt8]) raises -> TreeDigest:
-    var list = TreeListV2(Span(bytes))
+    var list = TreeListV2.open(Span(bytes))
     var sink = NoSpans()
     var tree = list.build(TreeLimits(), sink)
     return tree.root
@@ -325,7 +325,7 @@ def _keys_of(length: Int, byte: Int) -> List[UInt8]:
 
 def test_fixture_opens_with_its_keys_entries_and_ranges() raises:
     var bytes = _read(FIXTURE)
-    var list = TreeListV2(Span(bytes))
+    var list = TreeListV2.open(Span(bytes))
     assert_equal(list.len(), 9)
     assert_true(not list.is_empty())
     var keys = list.keys()
@@ -427,7 +427,7 @@ def test_minor_version_record_flags_and_trailing_bytes_are_ignored() raises:
     for i in range(13):
         trailing.append(UInt8(0xA5))
     assert_true(_root_of(trailing) == root)
-    assert_equal(TreeListV2(Span(trailing)).len(), 9)
+    assert_equal(TreeListV2.open(Span(trailing)).len(), 9)
 
 
 def test_magic_length_version_flags_checked_in_that_order() raises:
@@ -798,9 +798,17 @@ def test_key_end_past_the_blob_or_last_offset_short_refused_keys_length() raises
     var middle_past = _read(FIXTURE)
     _put_le(middle_past, KEY_OFFSETS_AT + 4, 0x50, 4)
     _expect_open(middle_past, "KEYS_LENGTH", -1, KEYS_LENGTH, "key 0 past")
+    # An end of 2^32 - 1 makes key 1 over 1024 bytes, which is checked before
+    # the blob is: tierstore's order.
     var huge = _read(FIXTURE)
     _put_le(huge, KEY_OFFSETS_AT + 8, 0xFFFFFFFF, 4)
-    _expect_open(huge, "KEYS_LENGTH", -1, KEYS_LENGTH, "offset 2^32 - 1")
+    _expect_open(
+        huge,
+        "KEY_TOO_LONG",
+        1,
+        "tree list key 1: over 1024 bytes",
+        "offset 2^32 - 1",
+    )
     # Keys the blob has more bytes than: the last offset is short.
     var spare = _key_parts([0, 2], _keys_of(3, 0x61))
     _expect_open(spare.object(), "KEYS_LENGTH", -1, KEYS_LENGTH, "a spare byte")
@@ -865,7 +873,7 @@ def test_range_up_to_2_to_the_64_minus_1_accepted() raises:
     _put_le(bytes, RANGES_AT + 16, U64_MAX, 8)
     _put_le(bytes, RANGES_AT + 24 + 8, U64_MAX - 1, 8)
     _put_le(bytes, RANGES_AT + 24 + 16, 1, 8)
-    var list = TreeListV2(Span(bytes))
+    var list = TreeListV2.open(Span(bytes))
     var ranges = list.ranges()
     assert_equal(len(ranges), 2)
     assert_true(ranges[0] == ListRange(UInt32(0), UInt64(0), U64_MAX))
@@ -890,7 +898,7 @@ def test_open_does_not_walk_the_entries() raises:
     var p = _key_parts([0, 1], _keys_of(1, 0x6B))
     _put_le(p.entries, 12, UInt64(FILE_MODE), 2)
     var bytes = p.object()
-    var list = TreeListV2(Span(bytes))
+    var list = TreeListV2.open(Span(bytes))
     assert_equal(list.len(), 3)
 
 
