@@ -104,7 +104,7 @@ struct DirPage(Movable):
         self.entries.append(entry^)
 
 
-trait NfsFileSystem(Movable):
+trait NfsFileSystem(Deinitable, Movable):
     """A read-only file system, as the NFSv3 and MOUNT procedures ask it.
     Each method raises `NfsError`, whose status the call is answered with."""
 

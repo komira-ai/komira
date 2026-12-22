@@ -48,10 +48,10 @@ struct NfsServer[F: NfsFileSystem](Movable):
     """The NFSv3, MOUNT and portmapper programs over the file system `fs`,
     with the fixed answers of `config`."""
 
-    var fs: F
+    var fs: Self.F
     var config: NfsConfig
 
-    def __init__(out self, var fs: F, var config: NfsConfig):
+    def __init__(out self, var fs: Self.F, var config: NfsConfig):
         """A server of `fs`. The export of `config` is taken as `nfsserve`
         takes it: one slash, then the name without its slashes at either
         end (`export/` and `/export` are both `/export`)."""

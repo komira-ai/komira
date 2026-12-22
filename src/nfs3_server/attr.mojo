@@ -90,7 +90,7 @@ struct NfsTime(Equatable, ImplicitlyCopyable, Writable):
     def write_to(self, mut writer: Some[Writer]):
         var digits = String(self.nseconds)
         writer.write(self.seconds, ".")
-        for _ in range(9 - len(digits)):
+        for _ in range(9 - digits.byte_length()):
             writer.write("0")
         writer.write(digits)
 
