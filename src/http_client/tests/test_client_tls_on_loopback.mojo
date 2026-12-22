@@ -76,7 +76,7 @@ comptime _RT = PerCoreAsyncRuntime[NoopSink]
 comptime _FIXTURES = "src/http_core/tests/fixtures/tls/"
 # The server's waits spin on non-blocking calls; this bounds each one, so a
 # client that never comes ends the job with an error instead of a hang.
-comptime _SPIN_CAP = 1 << 31
+comptime _SPIN_CAP = 1 << 26
 
 
 # -----------------------------------------------------------------------------
@@ -256,7 +256,7 @@ struct _Running(Movable):
 
 
 def _serve(
-    lane: PerCoreAsyncRuntime[NoopSink],
+    mut lane: PerCoreAsyncRuntime[NoopSink],
     cert: String,
     key: String,
     connections: Int,
@@ -304,7 +304,7 @@ def test_a_replaced_client_certificate_is_presented_by_the_next_request() raises
         ClientTlsConnector[KernelTcpConnector](
             KernelTcpConnector.new(),
             TlsTrust.from_pem_file(_FIXTURES + "root_ca.pem"),
-            Optional[ClientIdentity](ClientIdentity(cert_path, key_path)),
+            Optional[ClientIdentity](ClientIdentity(cert_path.copy(), key_path.copy())),
         )
     )
     # 1: the pair the connector was made with.

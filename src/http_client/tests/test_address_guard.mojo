@@ -18,7 +18,8 @@
 #     and the inner connector's `connect` is never called; a public one is
 #     dialled through it;
 #   * `allow_private` lets the private and shared classes through for that
-#     host and port only; `allow_loopback` the loopback class; neither
+#     host and port only, the host matched in any case; `allow_loopback`
+#     the loopback class; neither
 #     exempts metadata, link-local, unspecified or reserved;
 #   * the host is forwarded to the inner connector, and the transport kind
 #     and TLS answer are the inner connector's;
@@ -189,10 +190,13 @@ def test_a_refused_address_never_reaches_the_inner_connect() raises:
 def test_allow_private_exempts_one_host_and_port() raises:
     var reactor = _reactor()
     var guard = AddressGuard[ScriptedConnector](ScriptedConnector())
-    guard.allow_private("registry.internal", 5000)
+    guard.allow_private("Registry.Internal", 5000)
     guard.set_dial_host("registry.internal")
     assert_equal(_refusal(guard, reactor, _ip(10, 1, 2, 3), 5000), "")
     assert_equal(_refusal(guard, reactor, _ip(100, 64, 0, 9), 5000), "")
+    guard.set_dial_host("REGISTRY.internal")
+    assert_equal(_refusal(guard, reactor, _ip(10, 1, 2, 3), 5000), "")
+    guard.set_dial_host("registry.internal")
     assert_equal(
         _refusal(guard, reactor, _ip(10, 1, 2, 3), 5001),
         "AddressGuard: registry.internal resolves to 10.1.2.3, a private"
@@ -209,7 +213,7 @@ def test_allow_private_exempts_one_host_and_port() raises:
         "AddressGuard: other.internal resolves to 100.64.0.9, a shared-range"
         " address",
     )
-    assert_equal(guard.inner().connect_call_count(), 2)
+    assert_equal(guard.inner().connect_call_count(), 3)
 
 
 def test_allow_loopback_exempts_loopback_and_nothing_else_is_ever_exempt() raises:

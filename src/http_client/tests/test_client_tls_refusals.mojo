@@ -6,9 +6,9 @@
 # The cases:
 #   * a trust file that cannot be read, or that holds no certificate, is
 #     refused naming the file;
-#   * a client certificate or key file that cannot be read, that is larger
-#     than its cap (64 KiB, 16 KiB), or a certificate and key that do not go
-#     together, are refused when the connector is made, naming the files and
+#   * a client certificate or key file that cannot be read, that is not a
+#     regular file (a directory here), that is larger than its cap (64 KiB,
+#     16 KiB), or a certificate and key that do not go together, are refused when the connector is made, naming the files and
 #     never their bytes;
 #   * a dial with no host pushed is refused before the underlying connector
 #     is asked to connect: there would be no name to verify the server
@@ -74,7 +74,7 @@ def _made_with(cert: String, key: String) raises -> String:
         var c = ClientTlsConnector[ScriptedConnector](
             ScriptedConnector(),
             _root_trust(),
-            Optional[ClientIdentity](ClientIdentity(cert, key)),
+            Optional[ClientIdentity](ClientIdentity(cert.copy(), key.copy())),
         )
         _ = c^
     except e:
@@ -125,6 +125,16 @@ def test_identity_files_are_refused_by_name_when_the_connector_is_made() raises:
     assert_true(
         no_key.startswith("ClientIdentity: " + missing + " cannot be read: "),
         no_key,
+    )
+
+    var directory = test_tmpdir()
+    assert_equal(
+        _made_with(directory, key),
+        "ClientIdentity: " + directory + " is not a regular file",
+    )
+    assert_equal(
+        _made_with(cert, directory),
+        "ClientIdentity: " + directory + " is not a regular file",
     )
 
     var big = _scratch("k31_id_big.pem")
@@ -196,7 +206,7 @@ def test_the_handshake_deadline_is_kept_across_a_new_identity() raises:
     var c = ClientTlsConnector[ScriptedConnector](
         ScriptedConnector(),
         _root_trust(),
-        Optional[ClientIdentity](ClientIdentity(cert, key)),
+        Optional[ClientIdentity](ClientIdentity(cert.copy(), key.copy())),
     )
     assert_equal(c.handshake_deadline_us(), Int64(30_000_000))
     c.set_handshake_deadline_us(Int64(2_000_000))
