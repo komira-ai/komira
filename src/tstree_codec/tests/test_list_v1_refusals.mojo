@@ -4,8 +4,9 @@
 # =============================================================================
 #
 #   * bytes read under another digest are refused `DIGEST_MISMATCH` before the
-#     lines are read; an object over 256 MiB is refused `TOO_LARGE` (not
-#     reached here: it needs more than 256 MiB of bytes);
+#     lines are read; an object of 256 MiB and one byte is refused
+#     `TOO_LARGE` before its digest is judged, and one of 256 MiB is judged
+#     by its digest;
 #   * an object that does not end in a newline is refused `NO_END` with the
 #     number of its last line (the empty object: line 1), before any line is
 #     read;
@@ -43,6 +44,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 from tstr_codec import TreeDigest
 from tstree_codec import (
+    MAX_TREE_LIST_BYTES,
     ListKind,
     TreeList,
     TstreeError,
@@ -188,8 +190,6 @@ def _parse_error(
 
 
 def test_bytes_under_another_digest_refused_with_both_digests() raises:
-    # TOO_LARGE (an object over 268435456 bytes) is not tested: it needs more
-    # than 256 MiB of bytes.
     var bytes = _bytes(_object(_dir("a") + "\n"))
     var other = TreeDigest.of(Span(_bytes("other")))
     var actual = TreeDigest.of(Span(bytes))
@@ -203,6 +203,22 @@ def test_bytes_under_another_digest_refused_with_both_digests() raises:
     assert_equal(String(err.refusal), "DIGEST_MISMATCH")
     assert_equal(err.index, -1)
     assert_equal(err.message, message)
+
+
+def test_an_object_over_256_mib_is_refused_too_large_before_its_digest() raises:
+    var bytes = List[UInt8](length=MAX_TREE_LIST_BYTES + 1, fill=0x20)
+    var other = TreeDigest.of(Span(_bytes("other")))
+    var err = _refused_under(bytes, other)
+    assert_equal(String(err.refusal), "TOO_LARGE")
+    assert_equal(err.index, -1)
+    assert_equal(
+        err.message, "tree list too large: 268435457 bytes, at most 268435456"
+    )
+    assert_equal(String(err), err.message)
+    # One byte less is within the bound: its digest is judged.
+    _ = bytes.pop()
+    var at_bound = _refused_under(bytes, other)
+    assert_equal(String(at_bound.refusal), "DIGEST_MISMATCH")
 
 
 def test_digest_is_checked_before_the_missing_final_newline() raises:

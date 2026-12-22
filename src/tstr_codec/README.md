@@ -98,6 +98,10 @@ assert_true(read == record)
 assert_equal(read.child_count(), 3)
 assert_true(read.digest() == TreeDigest.of(Span(bytes)))
 assert_equal(read.children()[1].name, "hello.txt")
+
+var raw = read.digest().to_bytes()
+assert_true(TreeDigest.from_bytes(Span(raw)).value() == read.digest())
+assert_true(not TreeDigest.from_bytes(Span(raw)[1:]))
 ```
 
 A tree built from the entries of a request: the directory `bin` that the path

@@ -16,7 +16,10 @@
 #     read, and that check is made before the root's;
 #   * a directory of 5 children is accepted by `max_dir_entries=5` and refused
 #     by 4 naming its path quoted (`""` for the root; a quote, a backslash and
-#     a tab escaped);
+#     a tab escaped); a directory of more children than a folder record
+#     holds (`tstr_codec.MAX_DIR_ENTRIES`), which only a caller's limit above
+#     it lets through the walk, is refused the same way when its record is
+#     made, and one of exactly that many is built;
 #   * a path of 2 names is accepted by `max_depth=2` and refused by 1, naming
 #     the path of the first entry too deep, and by 0;
 #   * a root that is a file, a link, of an unknown kind, of parent 1 (or
@@ -42,13 +45,16 @@
 
 from std.testing import TestSuite, assert_equal, assert_true
 
-from tstr_codec import TreeDigest, TreeLimits
+from tstr_codec import MAX_DIR_ENTRIES, TreeDigest, TreeLimits
 from tstree_codec import (
+    ListEntry,
     ListSpan,
     NoSpans,
     SpanSink,
+    TreeList,
     TreeListV2,
     TstreeError,
+    encode_v2,
 )
 
 
@@ -442,6 +448,30 @@ def test_directory_over_the_limit_refused_with_its_quoted_path() raises:
         'the tree is refused: directory too large at ""',
         "limit 0",
     )
+
+
+def _links(count: Int) raises -> List[UInt8]:
+    """A version 2 list whose root holds `count` links, named by 7-digit
+    numbers."""
+    var entries = List[ListEntry](capacity=count)
+    for i in range(count):
+        var name = String(10_000_000 + i)
+        entries.append(ListEntry.symlink(String(name[byte=1:]), "t"))
+    return encode_v2(TreeList(entries^))
+
+
+def test_directory_over_what_a_record_holds_refused_when_it_is_made() raises:
+    var limits = TreeLimits(max_dir_entries=MAX_DIR_ENTRIES + 1)
+    var over = _links(MAX_DIR_ENTRIES + 1)
+    _expect(
+        _build_error(over, limits),
+        "DIRECTORY_TOO_LARGE",
+        -1,
+        'the tree is refused: directory too large at ""',
+        "one child more than a record holds",
+    )
+    var at = _links(MAX_DIR_ENTRIES)
+    assert_true(not Bool(_build_error(at, limits)), "as many as a record holds")
 
 
 def test_nested_directory_over_the_limit_refused_with_its_path() raises:

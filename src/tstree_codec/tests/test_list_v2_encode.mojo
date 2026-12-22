@@ -27,8 +27,9 @@
 #     no bytes; directories and links have the zero digest; a file of size 0
 #     with a source writes no range and builds with no source;
 #   * a file of size above 0 with no digest is refused `MISSING_SHA256`, and a
-#     name of 256 bytes `NAME_TOO_LONG` (255 is written), each with the
-#     whole message and no index;
+#     name of 256 bytes `NAME_TOO_LONG` (255 is written), and a list whose
+#     bytes would pass 256 MiB `TOO_LARGE` with the size it would have, each
+#     with the whole message and no index;
 #   * the written list builds the root, records and files `build_tree` makes
 #     of the same entries, and hands out one span per distinct digest, that
 #     of the first file in the order of the entries.
@@ -46,6 +47,7 @@ from tstr_codec import (
     build_tree,
 )
 from tstree_codec import (
+    MAX_TREE_LIST_BYTES,
     ListEntry,
     ListSpan,
     SpanSink,
@@ -411,6 +413,26 @@ def _assert_name_too_long(var entries: List[ListEntry], path: String) raises:
 
 
 # --- the tests ---------------------------------------------------------------
+
+
+def test_a_list_over_256_mib_is_refused_too_large_with_its_size() raises:
+    # One link whose target is a little under the bound, as tierstore's test
+    # of its writer. The entries (root and link) and their digests end at
+    # 192, the key offsets at 196, the keys (none) at 200, the names (`l` and
+    # the target) at 201 + the target, and the ranges (none) begin at the
+    # next multiple of 8.
+    var target = String("t") * (MAX_TREE_LIST_BYTES - 100)
+    var size = (201 + target.byte_length() + 7) // 8 * 8
+    assert_true(size > MAX_TREE_LIST_BYTES)
+    var e = _encode_refusal(_of(ListEntry.symlink("l", target^)))
+    assert_equal(String(e.refusal), "TOO_LARGE")
+    assert_equal(
+        e.message,
+        "tree list too large: "
+        + String(size)
+        + " bytes, at most 268435456",
+    )
+    assert_equal(e.index, -1)
 
 
 def test_a_tiny_list_is_written_as_these_bytes() raises:

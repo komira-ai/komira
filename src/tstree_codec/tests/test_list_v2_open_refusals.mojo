@@ -12,6 +12,9 @@
 # 0x280; 78 key bytes at 0x290; 40 name bytes at 0x2e0; 2 ranges at 0x308; the
 # object ends at 0x338. Each test holds that:
 #   * the fixture opens with its two keys and two ranges;
+#   * an object of 256 MiB and one byte is `TOO_LARGE`, by `TreeListV2.open`
+#     and by `ListImage.open`, before its magic is read; one of 256 MiB is
+#     judged by its magic;
 #   * a v1 list, empty bytes, 7 bytes of the magic or a changed magic byte is
 #     `BAD_MAGIC`, and the magic alone, or any cut of the header below 64
 #     bytes, is `HEADER_TRUNCATED` (the magic is checked before the length);
@@ -49,7 +52,14 @@
 from std.testing import TestSuite, assert_equal, assert_true
 
 from tstr_codec import TreeDigest, TreeLimits
-from tstree_codec import ListRange, NoSpans, TreeListV2, TstreeError
+from tstree_codec import (
+    MAX_TREE_LIST_BYTES,
+    ListImage,
+    ListRange,
+    NoSpans,
+    TreeListV2,
+    TstreeError,
+)
 
 
 comptime FIXTURE = "src/tstree_codec/tests/fixtures/tree_list_v2.bin"
@@ -346,6 +356,32 @@ def test_fixture_opens_with_its_keys_entries_and_ranges() raises:
 # -----------------------------------------------------------------------------
 # Magic, length, version, flags
 # -----------------------------------------------------------------------------
+
+
+def _image_error(bytes: List[UInt8]) -> Optional[TstreeError]:
+    """The error `ListImage.open` of `bytes` raises, or none when it opens."""
+    var sink = NoSpans()
+    try:
+        _ = ListImage.open(Span(bytes), TreeLimits(), sink)
+    except e:
+        return Optional[TstreeError](e.copy())
+    return None
+
+
+def test_an_object_over_256_mib_is_refused_too_large_before_its_magic() raises:
+    var bytes = List[UInt8](length=MAX_TREE_LIST_BYTES + 1, fill=0)
+    var message = "tree list too large: 268435457 bytes, at most 268435456"
+    _expect_open(bytes, "TOO_LARGE", -1, message, "by open")
+    _expect(_image_error(bytes), "TOO_LARGE", -1, message, "by the image")
+    # One byte less is within the bound: its magic is read.
+    _ = bytes.pop()
+    _expect_open(
+        bytes,
+        "BAD_MAGIC",
+        -1,
+        "not a version 2 tree list: bad magic",
+        "at the bound",
+    )
 
 
 def test_other_magic_refused_bad_magic() raises:

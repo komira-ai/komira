@@ -79,12 +79,20 @@ read in place:
 ```mojo
 from tstr_codec import BlobSource, TreeDigest, TreeLimits, build_tree
 from tstree_codec import (
+    TREE_LIST_PREFIX,
+    TREE_LIST_V2_MAGIC,
+    ImageEntry,
+    ImageKind,
+    ImageRange,
     ListEntry,
     ListImage,
+    ListKind,
+    ListRange,
     NoSpans,
     TreeList,
     TreeListV2,
     encode_v2,
+    is_tree_list_v2,
     parse_tree_list,
     tree_list_digest,
     tree_list_key,
@@ -106,11 +114,16 @@ var list = TreeList(entries^)
 
 var v1 = list.encode()
 var key = tree_list_key(Span(v1))
-assert_true(key.startswith("cas/l/"))
+assert_true(key.startswith(TREE_LIST_PREFIX))
 var read = parse_tree_list(Span(v1), tree_list_digest(key).value())
 assert_true(read == list)
+assert_true(read.entries[0].kind == ListKind.FILE)
 
 var v2 = encode_v2(list)
+assert_true(is_tree_list_v2(Span(v2)))
+for i in range(8):
+    assert_equal(v2[i], TREE_LIST_V2_MAGIC.as_bytes()[i])
+assert_true(TreeListV2.open(Span(v2)).ranges()[0] == ListRange(0, 0, 2))
 var spans = NoSpans()
 var built = TreeListV2.open(Span(v2)).build(TreeLimits(), spans)
 var same = build_tree(None, list.into_entries(), TreeLimits())
@@ -118,10 +131,98 @@ assert_true(built.root == same.root)
 
 var image = ListImage.open(Span(v2), TreeLimits(), spans)
 assert_equal(image.len(), 5)
-var cc = image.find_entry("bin/cc")
+var cc: ImageEntry = image.find_entry("bin/cc")
+assert_true(cc.kind == ImageKind.FILE)
 assert_equal(Int(cc.size), 2)
 assert_equal(cc.source.value().key, "out/a1/0")
 assert_equal(Int(image.mode(image.find("lib")).value()), 0o777)
+var top: ImageRange = image.children(0)
+assert_equal(Int(top.end - top.start), 3)
+```
+
+A caller's sink gets the span of each file as the walk checks it, in the
+order of the entries, so that its reads can start before the walk ends:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from tstr_codec import BlobSource, TreeDigest, TreeLimits
+from tstree_codec import (
+    ListEntry,
+    ListImage,
+    ListSpan,
+    SpanSink,
+    TreeList,
+    encode_v2,
+)
+
+
+struct Reads(SpanSink):
+    var spans: List[ListSpan]
+
+    def __init__(out self):
+        self.spans = List[ListSpan]()
+
+    def span(mut self, span: ListSpan):
+        self.spans.append(span)
+
+
+def main() raises:
+    var b = TreeDigest.of("bbbb".as_bytes())
+    var entries = List[ListEntry]()
+    entries.append(
+        ListEntry.file(
+            "a", 0o644, 3, BlobSource("out/p", 0), TreeDigest.of("aaa".as_bytes())
+        )
+    )
+    entries.append(ListEntry.file("b", 0o644, 4, BlobSource("out/p", 3), b))
+    var v2 = encode_v2(TreeList(entries^))
+    var reads = Reads()
+    var image = ListImage.open(Span(v2), TreeLimits(), reads)
+    assert_equal(Int(image.files()), 2)
+    assert_equal(len(reads.spans), 2)
+    assert_true(reads.spans[1] == ListSpan(0, 3, 4, b))
+```
+
+The bounds every reader holds, and a name one byte over its bound refused
+by the writer:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from tstree_codec import (
+    MAX_KEY_BYTES,
+    MAX_MANIFEST_BYTES,
+    MAX_NAME_BYTES,
+    MAX_PATH_BYTES,
+    MAX_TARGET_BYTES,
+    MAX_TREE_DEPTH,
+    MAX_TREE_ENTRIES,
+    MAX_TREE_LIST_BYTES,
+    RANGE_MERGE_GAP,
+    ListEntry,
+    TreeList,
+    TstreeError,
+    encode_v2,
+)
+
+assert_equal(MAX_TREE_LIST_BYTES, 256 * 1024 * 1024)
+assert_equal(MAX_PATH_BYTES, 4096)
+assert_equal(MAX_TARGET_BYTES, 4096)
+assert_equal(MAX_KEY_BYTES, 1024)
+assert_equal(Int(RANGE_MERGE_GAP), 64 * 1024)
+assert_equal(MAX_MANIFEST_BYTES, 64 * 1024 * 1024)
+assert_equal(Int(MAX_TREE_ENTRIES), (1 << 24) - 1)
+assert_equal(MAX_TREE_DEPTH, 4096)
+
+var entries = List[ListEntry]()
+entries.append(ListEntry.dir(String("n") * (MAX_NAME_BYTES + 1), 0o755))
+var list = TreeList(entries^)
+var refusal = String()
+try:
+    _ = encode_v2(list)
+except e:
+    var err: TstreeError = e.copy()
+    refusal = String(err.refusal)
+assert_equal(refusal, "NAME_TOO_LONG")
 ```
 
 A manifest read under its digest, and a refusal by name and message:
@@ -129,16 +230,26 @@ A manifest read under its digest, and a refusal by name and message:
 <!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
 ```mojo
 from tstr_codec import TreeDigest
-from tstree_codec import TstreeRefusal, parse_manifest
+from tstree_codec import (
+    ManifestKind,
+    TreeChild,
+    TreeManifest,
+    TstreeRefusal,
+    parse_manifest,
+)
 
 var text = String('{"v":1,"children":[{"kind":"file","name":"a.txt",')
 text += '"sha256":"' + TreeDigest.of("a".as_bytes()).hex() + '","size":1}]}'
 var bytes = List[UInt8]()
 bytes.extend(text.as_bytes())
-var manifest = parse_manifest(Span(bytes), TreeDigest.of(Span(bytes)))
+var manifest: TreeManifest = parse_manifest(
+    Span(bytes), TreeDigest.of(Span(bytes))
+)
 assert_equal(len(manifest.children), 1)
-assert_equal(manifest.children[0].name, "a.txt")
-assert_false(manifest.children[0].exec)
+var child: TreeChild = manifest.children[0].copy()
+assert_true(child.kind == ManifestKind.FILE)
+assert_equal(child.name, "a.txt")
+assert_false(child.exec)
 
 var message = String()
 try:
@@ -149,6 +260,59 @@ except e:
 assert_true(message.startswith("manifest digest mismatch: expected "))
 ```
 
+A tree of manifests flattened from its root: each manifest fetched from the
+caller's source once, the entries numbered depth first, each naming its
+directory's number:
+
+```mojo module
+from std.collections import Dict
+from std.testing import assert_equal, assert_true
+from tstr_codec import TreeDigest
+from tstree_codec import ManifestKind, ManifestSource, TreeEntry, flatten
+
+
+struct Store(ManifestSource):
+    var by_digest: Dict[String, List[UInt8]]
+
+    def __init__(out self):
+        self.by_digest = Dict[String, List[UInt8]]()
+
+    def put(mut self, text: String) -> TreeDigest:
+        var bytes = List[UInt8]()
+        bytes.extend(text.as_bytes())
+        var digest = TreeDigest.of(Span(bytes))
+        self.by_digest[digest.hex()] = bytes^
+        return digest
+
+    def fetch(mut self, digest: TreeDigest) raises -> List[UInt8]:
+        var found = self.by_digest.get(digest.hex())
+        if not found:
+            raise Error("no manifest " + digest.hex())
+        return found.value().copy()
+
+
+def main() raises:
+    var store = Store()
+    var a = TreeDigest.of("a".as_bytes()).hex()
+    var docs = store.put(
+        '{"v":1,"children":[{"kind":"file","name":"a.txt","sha256":"'
+        + a
+        + '","size":1}]}'
+    )
+    var root = store.put(
+        '{"v":1,"children":[{"kind":"dir","name":"docs","sha256":"'
+        + docs.hex()
+        + '","size":1},{"kind":"symlink","name":"latest","target":"docs"}]}'
+    )
+    var entries: List[TreeEntry] = flatten(root, store)
+    assert_equal(len(entries), 4)
+    assert_true(not entries[0].parent)
+    assert_equal(entries[2].child.name, "a.txt")
+    assert_equal(Int(entries[2].parent.value()), 1)
+    assert_true(entries[3].child.kind == ManifestKind.SYMLINK)
+    assert_equal(Int(entries[3].parent.value()), 0)
+```
+
 The L2 sidecar of a version 2 list, from the cells of its one pack, opened
 and checked against its tree id:
 
@@ -156,17 +320,34 @@ and checked against its tree id:
 from std.testing import assert_equal, assert_true
 from tstr_codec import BlobSource, TreeDigest
 from tstree_codec import (
+    CELL_BYTES,
+    CELL_DIGEST_SHA256,
+    CELL_SHIFT,
+    EXTENSION_REQUIRED,
+    L2_HEADER_LEN,
+    L2_MAGIC,
     PACK_FULLY_COVERED,
+    PACK_SHARED,
+    SIDECAR_PREFIX,
+    CellHasher,
+    L2Shape,
     ListEntry,
+    Node,
+    NodeKind,
+    NodeRange,
     PackCells,
     PackInfo,
+    PackRange,
+    PackRecord,
     PackSource,
     TreeList,
     TreeListL2,
     encode_v2,
+    open_sidecar,
     pack_root_of,
     sidecar_from_v2,
     sidecar_key,
+    sidecar_key_under,
 )
 
 
@@ -199,12 +380,49 @@ def main() raises:
     list.check_tree_id()
     assert_true(list.tree_id() == TreeDigest.of(Span(v2)))
     assert_equal(sidecar_key(list.tree_id()), "cas/l2/" + list.tree_id().hex())
-    var record = list.pack_record(0).value().copy()
+    var record: PackRecord = list.pack_record(0).value().copy()
     assert_equal(record.key, "out/a1/0")
     assert_equal(record.pack_flags, PACK_FULLY_COVERED)
+    assert_equal(record.pack_flags & PACK_SHARED, UInt8(0))
+    assert_equal(record.cell_shift, CELL_SHIFT)
     var cell = list.cell_digest(0, 0).value()
     assert_true(cell == TreeDigest.of(Span(pack)))
     var root = pack_root_of(2, Span(cell.to_bytes()))
     assert_true(list.pack_root(0).value() == root)
     assert_true(list.projection() == v2)
+
+    # The header: magic, length, cell digest and cell shift.
+    for i in range(8):
+        assert_equal(l2[i], L2_MAGIC.as_bytes()[i])
+    assert_equal(Int(l2[16]), L2_HEADER_LEN)
+    assert_equal(l2[20], CELL_DIGEST_SHA256)
+    assert_equal(l2[21], CELL_SHIFT)
+    assert_equal(CELL_BYTES, UInt64(1) << UInt64(CELL_SHIFT))
+    # An extension whose tag has this bit set is refused by a reader that
+    # does not know it.
+    assert_equal(EXTENSION_REQUIRED, UInt32(1) << 31)
+
+    # The tree: the root and its one file, and the file's range of its pack.
+    var shape: L2Shape = list.shape()
+    assert_equal(Int(shape.entries), 2)
+    assert_equal(Int(shape.files), 1)
+    var node: Node = list.node(1).value().copy()
+    assert_true(node.kind == NodeKind.FILE)
+    assert_equal(node.name, "cc")
+    assert_true(list.children(0).value() == NodeRange(1, 2))
+    assert_true(list.ranges()[0] == PackRange(0, 0, 2))
+
+    # A pack's cells as its bytes stream past, in pieces of any size.
+    var hasher = CellHasher()
+    hasher.update(Span(pack)[0:1])
+    hasher.update(Span(pack)[1:2])
+    assert_true(hasher.finish() == PackCells.of(Span(pack)))
+
+    # The sidecar's key, in the default folder or another, and the sidecar
+    # opened from what its fetch gave.
+    var id = list.tree_id()
+    assert_true(sidecar_key(id).startswith(SIDECAR_PREFIX))
+    assert_equal(sidecar_key_under("trees/", id), "trees/l2/" + id.hex())
+    var fetched = open_sidecar(Optional(Span(l2).as_imm()), id)
+    assert_true(fetched.tree_id() == id)
 ```
