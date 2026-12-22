@@ -27,17 +27,24 @@ The Postgres driver for `db`, over its own pgwire v3 client.
   `pg_cancel` cancels the statement a session runs, with the `PgCancelKey`
   its startup kept.
 
-`PgConfig` always uses TLS: a server that will not do TLS is refused
-(`DATABASE_TLS_REQUIRED`). Its `tls` mode is `PgTlsMode.verify_full()` by
-default, which checks the server's certificate chain against the trust store
-and its host name; `PgTlsMode.verify_full(root_file)` checks them against the
-root certificates of a PEM file instead of the trust store;
-`PgTlsMode.verify_ca(root_file)` checks the chain against that file and not
-the name; `PgTlsMode.require()` encrypts without the check. A certificate a
-`verify` mode refuses, and a root file that cannot be read or holds no
-certificate, are `DATABASE_TLS_VERIFY_FAILED`. A server that asks for an MD5
-or a cleartext password is refused (`DATABASE_AUTH_METHOD_UNSUPPORTED`): the
-client sends a password only inside SCRAM-SHA-256.
+`PgConfig` uses TLS unless its mode says otherwise: under every mode that
+encrypts, a server that will not do TLS is refused (`DATABASE_TLS_REQUIRED`).
+Its `tls` mode is `PgTlsMode.verify_full()` by default, which checks the
+server's certificate chain against the trust store and its host name;
+`PgTlsMode.verify_full(root_file)` checks them against the root certificates
+of a PEM file instead of the trust store; `PgTlsMode.verify_ca(root_file)`
+checks the chain against that file and not the name; `PgTlsMode.require()`
+encrypts without the check. `PgTlsMode.prefer()` encrypts without the check
+when the server answers the SSLRequest with `S` and goes on in plaintext when
+it answers `N` (a handshake that fails after `S` is not tried again in
+plaintext); any other answer is `DATABASE_TLS_REQUIRED`. `PgTlsMode.disable()`
+sends no SSLRequest and runs the whole session, the SCRAM exchange included,
+in plaintext. The message of every refusal on a mode that does not check the
+certificate ends its location with `tls=<mode>`. A certificate a `verify` mode
+refuses, and a root file that cannot be read or holds no certificate, are
+`DATABASE_TLS_VERIFY_FAILED`. A server that asks for an MD5 or a cleartext
+password is refused (`DATABASE_AUTH_METHOD_UNSUPPORTED`): the client sends a
+password only inside SCRAM-SHA-256.
 
 `PgConfig.session` (`PgSessionOptions`) is what a session is opened with,
 none of it by default: `application_name` and `search_path` go in the
@@ -210,6 +217,17 @@ var ca = PgTlsMode.verify_ca("/etc/komira/pg-root.pem")
 assert_equal(ca.name(), "verify-ca")
 assert_true(ca.verifies())
 assert_false(ca.checks_host_name())
+
+# `prefer` takes TLS when the server offers it and plaintext when it does
+# not; `disable` never asks. Neither checks a certificate.
+var prefer = PgTlsMode.prefer()
+assert_equal(prefer.name(), "prefer")
+assert_true(prefer.asks_for_tls())
+assert_true(prefer.takes_plaintext())
+var plain = PgTlsMode.disable()
+assert_equal(plain.name(), "disable")
+assert_false(plain.asks_for_tls())
+assert_false(plain.verifies())
 
 var config = PgConfig("db.example.com", 5432, "app", "secret", "crm")
 config.tls = ca^

@@ -1,8 +1,8 @@
 //! The exact output compare (docs/design/documentation_tests.md, piece 4):
 //! what an example printed against its expected-output file, byte for byte.
-//! A README example's `examples/<name>.expected_output.txt` is held so
-//! (`tool compare-output`, cli.zig; tools/build/mojo/readme.bzl), as a task
-//! example's `expected_output.txt` is by its wheel test
+//! A TypeScript task example's `expected_output.txt` is held so (node_act's
+//! `run-task-example`, tools/build/node_tools, imports this module, BUCK
+//! `:output`), as a Python task example's is by its wheel test
 //! (python/tests/run_task_example.py), whose refusal this one's reads like.
 //! No line is skipped or normalized. Pure: no I/O.
 

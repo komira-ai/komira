@@ -43,3 +43,20 @@ try:
     df.assign(count=df["count"].astype("int64")).materialize()
 except komira.KomiraError:
     print("astype failed")
+
+# polars-shaped, over a file of readings: the cast reads text as polars
+# does, so '2.5' and '1e3' are no int64 (null), while as a float64 both are
+# numbers.
+Path("raw.csv").write_text("sensor,reading\na,12\nb,oops\nc,2.5\nd,\ne,1e3\n")
+print(
+    pl.scan_csv("raw.csv")
+    .select(
+        "sensor",
+        pl.col("reading").cast("int64", strict=False).alias("n"),
+        pl.col("reading").cast("float64", strict=False).alias("x"),
+    )
+    .sort("sensor")
+    .collect()
+    .to_arrow()
+    .to_pylist()
+)

@@ -10,7 +10,7 @@
 #   * test_an_empty_spec_reads_no_avro_file: the default spec names no Avro
 #     path and holds a schema of no column.
 #   * test_the_avro_kind_is_new_and_the_version_moved: SOURCE_AVRO is a value
-#     no other source kind has, and the IR version is 23, the version that
+#     no other source kind has, and the IR version is 24, the version that
 #     added it.
 # =============================================================================
 
@@ -25,6 +25,7 @@ from physical_plan.physical_plan import (
     SOURCE_BATCH,
     SOURCE_CONCAT,
     SOURCE_CSV,
+    SOURCE_GENERATE_SERIES,
     SOURCE_ICEBERG,
     SOURCE_JSONL,
     SOURCE_PARQUET,
@@ -76,10 +77,11 @@ def test_the_avro_kind_is_new_and_the_version_moved() raises:
     others.append(SOURCE_ICEBERG)
     others.append(SOURCE_JSONL)
     others.append(SOURCE_ARROW_IPC)
+    others.append(SOURCE_GENERATE_SERIES)
     for i in range(len(others)):
         assert_true(others[i] != SOURCE_AVRO)
-    assert_equal(Int(SOURCE_AVRO), 9)
-    assert_equal(PHYSICAL_PLAN_IR_VERSION, 23)
+    assert_equal(Int(SOURCE_AVRO), 10)
+    assert_equal(PHYSICAL_PLAN_IR_VERSION, 24)
 
 
 def main() raises:

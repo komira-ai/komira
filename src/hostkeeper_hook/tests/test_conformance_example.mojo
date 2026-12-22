@@ -623,6 +623,21 @@ def test_the_params_file_is_read_as_the_harness_writes_it() raises:
     assert_false(Bool(params.integer("absent")))
 
 
+# A params line ends at a line feed, with a carriage return before it
+# dropped; a tab is part of the line, inside a single-quoted value as TOML has
+# it and before a key that is then not at the start of a line.
+def test_a_params_line_ends_at_a_line_feed_and_not_at_a_tab() raises:
+    var text = String()
+    text += String("'lit' = 'a") + chr(9) + "b'\n"
+    text += String("bare = 7") + chr(9) + "late = 8\r\n"
+    text += '"q" = "z"\r\n'
+    var params = _parse_params(text)
+    assert_equal(params.get("lit").value(), String("a") + chr(9) + "b")
+    assert_equal(params.get("bare").value(), String("7") + chr(9) + "late = 8")
+    assert_false(params.has("late"))
+    assert_equal(params.get("q").value(), "z")
+
+
 # An artifact digest is `sha256:` and 64 lowercase hex digits.
 def test_a_digest_is_sha256_and_64_lowercase_hex_digits() raises:
     assert_true(_is_digest(_digest("0")))

@@ -239,10 +239,10 @@ def test_vtimezones() raises:
     var julian = write_vtimezone("Test/Julian", posix_zone("Test/Julian", "EST5EDT,J60,J300"), from_utc)
     assert_equal(len(julian.split("BEGIN:DAYLIGHT")) - 1, 101)
     assert_equal(len(julian.split("BEGIN:STANDARD")) - 1, 101)
-    assert_equal(julian.find("RRULE"), -1)
+    assert_true("RRULE" not in julian)
     assert_true(julian.find("BEGIN:STANDARD\r\nDTSTART:20291027T020000\r\n") >= 0)
     assert_true(julian.find("BEGIN:DAYLIGHT\r\nDTSTART:21300301T020000\r\n") >= 0)
-    assert_equal(julian.find("DTSTART:21301027"), -1)
+    assert_true("DTSTART:21301027" not in julian)
     print("  test_vtimezones PASS")
 
 
