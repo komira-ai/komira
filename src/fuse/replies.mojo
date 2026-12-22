@@ -591,6 +591,12 @@ struct InitOut(Equatable, ImplicitlyCopyable):
         """The struct at the start of `bytes`; the bytes after it are not read.
         Refuses `SHORT_BODY` when `bytes` is shorter than `SIZE`."""
         _need(bytes, Self.SIZE, "fuse_init_out")
+        return InitOut._read(bytes)
+
+    @staticmethod
+    def _read(bytes: Span[UInt8, _]) -> InitOut:
+        """The struct at the start of `bytes`, which holds at least `SIZE`
+        bytes: the caller has checked."""
         return InitOut(
             major=_u32(bytes, 0),
             minor=_u32(bytes, 4),

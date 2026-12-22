@@ -70,9 +70,13 @@ mojo_library(
     native = ":komira_fuse_native",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     # The full transitive closure of the Mojo libraries this package builds
-    # on: libc (OwnedFd and the errno names), which builds on none.
+    # on: atomic_alias (through containers), containers (Slab: the slots of
+    # the reply path and the devices of a hand-over), and libc (OwnedFd and
+    # the errno names), which builds on none.
     deps = [
         ":komira_fuse_dev",
+        "//src/atomic_alias:atomic_alias",
+        "//src/containers:containers",
         "//src/libc:libc",
     ],
     test_srcs = [
@@ -94,8 +98,6 @@ mojo_library(
         # test_replier and test_reply_path: the I/O lane, the second thread
         # that answers or waits.
         "//src/async_rt:async_rt",
-        # The tests' `Slab`s.
-        "//src/containers:containers",
         # test_layout checks the SHA-256 of its copy of the probe's output.
         "//src/crypto:crypto",
         # test_tmpdir(), the scratch folder of each test.
