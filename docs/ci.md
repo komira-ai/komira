@@ -560,7 +560,7 @@ held to the graph by `cases.bxl` in the check ([below](#the-macos-build-of-every
   that ever changed. `timeout-minutes: 185` still bounds a stalled build, and the steps that
   wait on the farm have bounds of their own inside it (farm-connect 5 minutes, the macOS set
   65, the Python harness tests 45, every `//src` library 45, the stop of the daemon after a failed
-  step 5, the analysis 15: 180 in all; a cold build of the harness tests'
+  step 5, the analysis 15, the analysis beside its buildrules-query twin 4: 184 in all; a cold build of the harness tests'
   closure can take hours, longer than any bound, so that step finishes in time only when the farm's
   cache holds the wheel and its closure):
   a step past its bound fails, so the run ends failed, where a job past its `timeout-minutes`
@@ -2058,16 +2058,24 @@ reach, or one of those is not among what the selector selects.
 
 ### The BXL scripts beside their buildrules queries
 
-After the tests, the last steps run `tools/build/rerun/check.bxl` and `tools/build/coverage/no_gate.bxl`
-beside their twins. Each twin is a `buildrules uquery --json` over the graph store
-`buildrules graph from-buck2` makes from this checkout's `buck2 uquery`, plus a Zig program that reads
-the JSON ([tools/build/side_by_side/README.md](../tools/build/side_by_side/README.md)). The first step
-builds `//tools/build/side_by_side:tools` on the farm: the pinned buildrules release, the twins and the
-runner. The second runs the runner on the runner machine, in the checkout. It runs each case's BXL
-script and uquery through `./buck2`. Those only configure and analyse, so they run no action. The step
-fails, naming the case and printing both outcomes, on any difference that
+After the tests, the last steps run BXL scripts beside their twins: `tools/build/rerun/check.bxl`,
+`tools/build/coverage/no_gate.bxl`, and the target-list scripts `tools/build/ci/targets.bxl`,
+`release/darwin_src.bxl`, `tools/build/ci/cases.bxl` and `tools/build/readme_e2e/cases.bxl`. Each twin
+is a `buildrules uquery --json` over the graph store `buildrules graph from-buck2` makes from this
+checkout's `buck2 uquery`, plus a Zig program that reads the JSON
+([tools/build/side_by_side/README.md](../tools/build/side_by_side/README.md)). The first step builds
+`//tools/build/side_by_side:tools` on the farm: the pinned buildrules release, the twins, their data
+file and the runner. The second runs the runner on the runner machine, in the checkout. It runs each
+case's BXL script and uquery through `./buck2`. Those configure and analyse and write the scripts' own
+files; they build nothing. The step fails, naming the case and printing both outcomes (for a script
+that writes files, each path one side writes and the other does not), on any difference that
 `tools/build/side_by_side/exclusions.tsv` does not list. It also fails when a listed difference no
 longer occurs.
+
+`release/darwin_analysis.bxl` configures for macOS, which no pull request does, so its twin runs in
+release-macos.yml instead: after the analysis step, `side_by_side --set macos` runs the script again
+in the analysis's configuration beside `release/query`'s `darwin_analysis_check`, and the run fails
+when their verdicts differ ([The macOS build of the release](#the-macos-build-of-the-release)).
 
 ### Adding a target: one file per root
 

@@ -269,7 +269,8 @@ zig_test(
 # says what each catches): macOS is built, configured and analysed only after the merge. The workflow
 # release-macos.yml builds the macOS set on the farm, in a concurrency group of its own, and as its last
 # step configures and analyses the macOS release set (bounded, through the buck2-farm action, after the
-# daemon of a failed step is stopped), and release.yml holds no macOS job; pypi.yml's macOS jobs build
+# daemon of a failed step is stopped), then runs that analysis beside its buildrules-query twin
+# (`side_by_side --set macos`, its tools built before the macOS set), and release.yml holds no macOS job; pypi.yml's macOS jobs build
 # only when TestPyPI lacks the wheel and share no needs, artifact or record with its Linux jobs; the
 # builds hold up nothing; no workflow that runs on a pull request or a merge group names a macOS platform,
 # with no line excepted; the check set holds no macOS build or macOS wheel target, and the set's

@@ -14,7 +14,8 @@
 # so). Its last step configures and analyses the whole set, the Python harness tests, the release's
 # directory of both platforms and the macOS npm targets for their platforms, running no action
 # (release/darwin_analysis.bxl): a change that makes one of them fail before anything is built is
-# named there.
+# named there. Then the analysis runs again beside its buildrules-query twin, and the run fails when the
+# two verdicts differ (tools/build/side_by_side/README.md).
 #
 # ITS OWN WORKFLOW. release.yml is one concurrency group in which a running release is never cancelled;
 # this workflow is in the group `release-macos-<ref>`, also with `cancel-in-progress: false`: a running
@@ -37,7 +38,8 @@
 # half of //release:mopm_release_artifacts, and a failure there stops the publish (docs/ci.md, "The
 # macOS build of the release"). Bounded: 185 minutes for the job, and less for each step that waits on
 # the farm (farm-connect 5, the macOS set 65, the Python harness tests 45, every //src library 45, the
-# analysis 15, and 5 for the step that stops the daemon before it): a step past its own bound fails,
+# analysis 15, 5 for the step that stops the daemon before it, and 4 for the analysis beside its
+# buildrules-query twin): a step past its own bound fails,
 # and the run ends failed, where a job past its timeout-minutes is cancelled and its run ends
 # cancelled however the jobs after it end.
 # The last job, release-macos-result, makes a build that never ran (its job skipped) end the run
@@ -84,7 +86,7 @@ jobs:
     # when a buck2 step failed (what buck2 printed, escaped for a workflow command), else the first
     # named step that failed; empty when none did (the checkout or farm-connect failed).
     outputs:
-      report: ${{ steps.said.outputs.message || (steps.config.outcome == 'failure' && 'step `the buckconfig names the farm and its macOS workers` failed (its log says why)') || (steps.assert.outcome == 'failure' && 'step `build the farm assertion` failed (its log says why)') || (steps.reader.outcome == 'failure' && 'step `build the failure reader` failed (its log says why)') || (steps.build.outcome == 'failure' && 'step `build the macOS set` failed (its log says why)') || (steps.python.outcome == 'failure' && 'step `build the macOS Python harness tests` failed (its log says why)') || (steps.src.outcome == 'failure' && 'step `build every //src library for macOS` failed (its log says why)') || (steps.analysis.outcome == 'failure' && 'step `the macOS release set configures and analyses` failed (its log says why)') || '' }}
+      report: ${{ steps.said.outputs.message || (steps.config.outcome == 'failure' && 'step `the buckconfig names the farm and its macOS workers` failed (its log says why)') || (steps.assert.outcome == 'failure' && 'step `build the farm assertion` failed (its log says why)') || (steps.reader.outcome == 'failure' && 'step `build the failure reader` failed (its log says why)') || (steps.build.outcome == 'failure' && 'step `build the macOS set` failed (its log says why)') || (steps.python.outcome == 'failure' && 'step `build the macOS Python harness tests` failed (its log says why)') || (steps.src.outcome == 'failure' && 'step `build every //src library for macOS` failed (its log says why)') || (steps.analysis.outcome == 'failure' && 'step `the macOS release set configures and analyses` failed (its log says why)') || (steps.side_by_side_tools.outcome == 'failure' && 'step `build the side-by-side tools` failed (its log says why)') || (steps.side_by_side.outcome == 'failure' && 'step `the macOS analysis agrees with its buildrules-query twin` failed (its log says why)') || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,6 +123,12 @@ jobs:
       - name: build the failure reader
         id: reader
         run: ./buck2 build //release/ci:buck2_failure --out "$RUNNER_TEMP/buck2_failure"
+      # The side-by-side check's tools (tools/build/side_by_side/README.md), for the analysis beside its
+      # buildrules-query twin at the end. Built here, in the configuration of the builds above, so that the
+      # last step runs in the analysis's configuration and builds nothing.
+      - name: build the side-by-side tools
+        id: side_by_side_tools
+        run: echo "path=$(./buck2 build komira//tools/build/side_by_side:tools --show-full-simple-output)" >> "$GITHUB_OUTPUT"
       # The library of every package that builds for macOS, its welded tests run on the macOS
       # workers. `--keep-going`: one package's failure does not hide the others'.
       - name: build the macOS set
@@ -196,6 +204,18 @@ jobs:
         with:
           args: bxl --config-file release/darwin_analysis.buckconfig komira//release/darwin_analysis.bxl:check
           assert-remote: ${{ steps.assert.outputs.path }}
+      # The analysis beside its buildrules-query twin (tools/build/side_by_side/README.md): side_by_side
+      # runs release/darwin_analysis.bxl again in the same configuration (from the daemon's state of the
+      # step above) and release/query's darwin_analysis_check over a buildrules query of the same graph,
+      # and fails when their verdicts differ. It runs whatever the analysis's verdict, so a refusal is
+      # compared too.
+      - name: the macOS analysis agrees with its buildrules-query twin
+        id: side_by_side
+        timeout-minutes: 4
+        if: ${{ !cancelled() && steps.side_by_side_tools.outcome == 'success' }}
+        env:
+          TOOLS: ${{ steps.side_by_side_tools.outputs.path }}
+        run: '"$TOOLS/side_by_side" --tools "$TOOLS" --buck2 ./buck2 --exclusions tools/build/side_by_side/exclusions.tsv --work "$RUNNER_TEMP/side_by_side" --set macos'
       - name: Stop buck2
         if: always()
         run: ./buck2 kill || true
