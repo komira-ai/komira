@@ -41,10 +41,12 @@
 # store other than the local file system, S3, GCS and Azure (a scheme code
 # that names none of them), or with an explicit local binding
 # (LOWERING_SCAN_NOT_TOTAL); a scan
-# beyond the inputs' count (LOWERING_INPUTS_SCAN_COUNT); any other source
-# (LOWERING_UNCUTTABLE_NODE: Avro is among them; an ORC scan bound with no
-# column, or projecting a column its schema lacks, is refused in its arm); an
-# Iceberg scan whose files the inputs do not carry (LOWERING_SCAN_NOT_TOTAL).
+# beyond the inputs' count (LOWERING_INPUTS_SCAN_COUNT); a source other than
+# Parquet, in-memory, CSV, JSON, Arrow IPC, ORC, Avro, generate_series and
+# Iceberg, such as a binding of another kind (LOWERING_UNCUTTABLE_NODE); an
+# ORC scan bound with no column, or projecting a column its schema lacks, in
+# its arm; an Iceberg scan whose files the inputs do not carry
+# (LOWERING_SCAN_NOT_TOTAL).
 # =============================================================================
 
 from arrow.schema import Field
