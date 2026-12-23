@@ -658,10 +658,12 @@ from arrow.write_target import WriteTarget, write_target_supported
 # refusal that runs BEFORE the parse, on the bytes themselves. Measured without
 # it, 901 bytes of nesting kill the process before any per-field refusal runs —
 # see that file's header for the table.
+from .plan_wire_access import access_from_wire, access_to_wire, source_has_access
 from .plan_wire_admit import (
     plan_wire_admit,
     plan_wire_apparent_depth,
     PlanWireVersionSet,
+    PLAN_WIRE_ACCESS_MIN_VERSION,
     PLAN_WIRE_MAX_DEPTH,
     PLAN_WIRE_MAX_NODES,
     PLAN_WIRE_MAX_BYTES,
@@ -788,11 +790,23 @@ only `{4, 5}`. A reader of `{2, 3}` refuses either by
 `PLAN_WIRE_VERSION_MISMATCH`, and this build refuses 2 and 3 the same way.
 5 is still a minimum reader capability over 4: a write target under 4 is
 refused as understated.
+
+VERSION 6 IS THE SECOND BUMP FOR AN *ADDED* FIELD, FOR THE REASON OF VERSION 3.
+`WireScanBinding.access` (field 17) names the credential a database source is
+read with. A reader that skips it runs the scan with no credential: it connects
+as nobody, or reads the source as if it needed none. So an envelope whose plan
+holds a scan binding with an access declares 6 (`PLAN_WIRE_ACCESS_MIN_VERSION`,
+the highest of the floors the envelope needs, so a write over such a scan
+declares 6 too), a reader that speaks only `{4, 5}` refuses it by name before
+the parse, and this build refuses an access under a lower declared version after
+the parse (`PLAN_WIRE_ACCESS_VERSION_UNDERSTATED`). Declaring 6 with no access is
+accepted. A plan with no access still declares 4 or 5, so a reader of `{4, 5}`
+keeps reading every plan that needs no credential. This build reads `{4, 5, 6}`.
 """
 
 
 def plan_wire_supported_versions() raises -> PlanWireVersionSet:
-    """THE VERSIONS THIS BUILD READS. `{4, 5}`.
+    """THE VERSIONS THIS BUILD READS. `{4, 5, 6}`.
 
     ⚠ A FUNCTION AND NOT A `comptime`, because `PlanWireVersionSet` construction
     is `raises` (it refuses a version >= 32 rather than shifting past the end of
@@ -802,22 +816,26 @@ def plan_wire_supported_versions() raises -> PlanWireVersionSet:
     ⚠ AND IT IS A SET, WHICH IS THE WHOLE POINT. `>=` would claim that any
     reader speaking a lower version can read a higher one, which is precisely
     false for the CHANGE-A-MEANING case this format's version field exists for.
-    A DELETE-a-field bump needs the same: this build reads `{4, 5}` and
+    A DELETE-a-field bump needs the same: this build reads `{4, 5, 6}` and
     refuses 2 and 3, which an ordering could not express.
     """
     return PlanWireVersionSet.only(PLAN_WIRE_FORMAT_VERSION).plus(
         PLAN_WIRE_WRITE_TARGET_MIN_VERSION
-    )
+    ).plus(PLAN_WIRE_ACCESS_MIN_VERSION)
 
 
-def _envelope_version_for(has_write_target: Bool) -> UInt32:
-    """The version an envelope of this SHAPE must declare.
+def _envelope_version_for(has_write_target: Bool, has_access: Bool) -> UInt32:
+    """The version an envelope of this SHAPE must declare: the highest floor of
+    what it carries, 6 for a scan binding with an access, else 5 for a write
+    target, else 4.
 
     ★ DERIVED FROM THE CONTENT, NEVER PASSED IN. The writer cannot choose a
     version, so the writer cannot get it wrong — and the reader's
     `PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED` check is this same function
     read in the other direction. Two independent statements of one rule is how
     the rule rots; one function used by both sides is how it does not."""
+    if has_access:
+        return PLAN_WIRE_ACCESS_MIN_VERSION
     if has_write_target:
         return PLAN_WIRE_WRITE_TARGET_MIN_VERSION
     return PLAN_WIRE_FORMAT_VERSION
@@ -1508,7 +1526,7 @@ def _tolerance_from_wire(
 # =============================================================================
 
 
-def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
+def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> WireExpr:
     # ⚠ THE ENGINE TAG PICKS THE ARM AND IS NOT ITSELF WRITTEN. `WireExpr.tag`
     # was a second copy of "which arm is set" and is retired (see the block
     # above `message WireExpr` in plan.proto). `arm` below IS the discriminator.
@@ -1564,9 +1582,9 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
     elif tag == EXPR_BINARY_OP:
         arm = 4
         var bl = List[WireExpr]()
-        bl.append(_expr_to_wire(e.binary_left(), optimized))
+        bl.append(_expr_to_wire(e.binary_left(), optimized, has_access))
         var br = List[WireExpr]()
-        br.append(_expr_to_wire(e.binary_right(), optimized))
+        br.append(_expr_to_wire(e.binary_right(), optimized, has_access))
         binary_op.append(
             WireBinaryOp(
                 BinaryOp(Int(binary_op_to_wire(e.binary_op()))), bl^, br^
@@ -1575,19 +1593,19 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
     elif tag == EXPR_UNARY_OP:
         arm = 5
         var uk = List[WireExpr]()
-        uk.append(_expr_to_wire(e.unary_child(), optimized))
+        uk.append(_expr_to_wire(e.unary_child(), optimized, has_access))
         unary_op.append(
             WireUnaryOp(UnaryOp(Int(unary_op_to_wire(e.unary_op()))), uk^)
         )
     elif tag == EXPR_ALIAS:
         arm = 6
         var ak = List[WireExpr]()
-        ak.append(_expr_to_wire(e.alias_child(), optimized))
+        ak.append(_expr_to_wire(e.alias_child(), optimized, has_access))
         alias_.append(WireAlias(ak^, e.alias_name()))
     elif tag == EXPR_IN_LIST:
         arm = 7
         var lk = List[WireExpr]()
-        lk.append(_expr_to_wire(e.in_list_child(), optimized))
+        lk.append(_expr_to_wire(e.in_list_child(), optimized, has_access))
         var vals = List[WireScalar]()
         for i in range(e.in_list_len()):
             vals.append(_scalar_to_wire(e.in_list_values_ref()[i]))
@@ -1601,7 +1619,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # `target_arrow` from `target` here instead of carrying it is the
         # `cast_preserving_arrow` bug, re-committed on the wire.
         var ck = List[WireExpr]()
-        ck.append(_expr_to_wire(e.cast_child(), optimized))
+        ck.append(_expr_to_wire(e.cast_child(), optimized, has_access))
         cast.append(
             WireCast(
                 ck^,
@@ -1628,7 +1646,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # `outer_refs=#<count>`, not the names. The IR-equality leg is what
         # compares either.
         var cs_inner = List[WirePlan]()
-        cs_inner.append(_plan_to_wire(corr_subq_inner_plan_ref(e), optimized))
+        cs_inner.append(_plan_to_wire(corr_subq_inner_plan_ref(e), optimized, has_access))
         corr_subq.append(
             WireCorrelatedSubquery(
                 cs_inner^,
@@ -1658,12 +1676,12 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         var cases = List[WireWhenCase]()
         for i in range(e.when_num_cases()):
             var cc = List[WireExpr]()
-            cc.append(_expr_to_wire(e.when_case_condition_ref(i), optimized))
+            cc.append(_expr_to_wire(e.when_case_condition_ref(i), optimized, has_access))
             var cr = List[WireExpr]()
-            cr.append(_expr_to_wire(e.when_case_result_ref(i), optimized))
+            cr.append(_expr_to_wire(e.when_case_result_ref(i), optimized, has_access))
             cases.append(WireWhenCase(cc^, cr^))
         var dk = List[WireExpr]()
-        dk.append(_expr_to_wire(e.when_default_ref(), optimized))
+        dk.append(_expr_to_wire(e.when_default_ref(), optimized, has_access))
         when_.append(WireWhen(cases^, dk^))
     elif tag == EXPR_AGG_FN:
         # Arm ordinal, not field number — `agg_fn` is field 12 and arm 11.
@@ -1677,7 +1695,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # down, and AGG_SUM is engine value 0, which is exactly the value the
         # +1 wire offset exists to keep distinguishable from "absent".
         var gk = List[WireExpr]()
-        gk.append(_expr_to_wire(e.agg_fn_child_ref(), optimized))
+        gk.append(_expr_to_wire(e.agg_fn_child_ref(), optimized, has_access))
         agg_fn.append(
             WireAggFn(
                 AggFn(Int(agg_fn_to_wire(e.agg_fn_op()))), gk^
@@ -1693,7 +1711,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # take a raw `UInt8` — is REFUSED at encode rather than written as a
         # number the reader would have to invent a meaning for.
         var ek = List[WireExpr]()
-        ek.append(_expr_to_wire(e.extract_child_ref(), optimized))
+        ek.append(_expr_to_wire(e.extract_child_ref(), optimized, has_access))
         extract.append(
             WireExtract(
                 ExtractField(Int(extract_field_to_wire(e.extract_unit()))),
@@ -1704,7 +1722,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # Arm ordinal, not field number — `math_fn` is field 14 and arm 13.
         arm = 13
         var mk = List[WireExpr]()
-        mk.append(_expr_to_wire(e.math_fn_child_ref(), optimized))
+        mk.append(_expr_to_wire(e.math_fn_child_ref(), optimized, has_access))
         math_fn.append(
             WireMathFn(MathFn1(Int(math_fn1_to_wire(e.math_fn_op()))), mk^)
         )
@@ -1718,9 +1736,9 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # therefore a silent wrong-answer bug, which is why the corpus never
         # gives this arm two equal operands.
         var lk = List[WireExpr]()
-        lk.append(_expr_to_wire(e.math_fn2_left_ref(), optimized))
+        lk.append(_expr_to_wire(e.math_fn2_left_ref(), optimized, has_access))
         var rk = List[WireExpr]()
-        rk.append(_expr_to_wire(e.math_fn2_right_ref(), optimized))
+        rk.append(_expr_to_wire(e.math_fn2_right_ref(), optimized, has_access))
         math_fn2.append(
             WireMathFn2(
                 MathFn2(Int(math_fn2_to_wire(e.math_fn2_op()))), lk^, rk^
@@ -1736,7 +1754,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # would turn every open-ended substring into a zero-length one — a plan
         # that quietly returns empty strings, not one that fails.
         var sk = List[WireExpr]()
-        sk.append(_expr_to_wire(e.substring_child_ref(), optimized))
+        sk.append(_expr_to_wire(e.substring_child_ref(), optimized, has_access))
         substring.append(
             WireSubstring(
                 sk^, Int64(e.substring_start()), Int64(e.substring_length())
@@ -1750,7 +1768,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # written at wire 0 would be indistinguishable from a field nobody
         # wrote.
         var pk = List[WireExpr]()
-        pk.append(_expr_to_wire(e.string_op_child_ref(), optimized))
+        pk.append(_expr_to_wire(e.string_op_child_ref(), optimized, has_access))
         string_op.append(
             WireStringOp(
                 StringOp(Int(string_op_to_wire(e.string_op_type()))),
@@ -1774,7 +1792,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # `RegexProgram.group_index_for_name`, because the pattern is not
         # compiled until then.
         var rk = List[WireExpr]()
-        rk.append(_expr_to_wire(e.regexp_child_ref(), optimized))
+        rk.append(_expr_to_wire(e.regexp_child_ref(), optimized, has_access))
         regexp.append(
             WireRegexp(
                 RegexpOp(Int(regexp_op_to_wire(e.regexp_op()))),
@@ -1796,7 +1814,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # produce a plan that EXECUTES differently, and one that pinned a plan
         # to a schema it has not seen.
         var fk = List[WireExpr]()
-        fk.append(_expr_to_wire(e.struct_field_parent_ref(), optimized))
+        fk.append(_expr_to_wire(e.struct_field_parent_ref(), optimized, has_access))
         struct_field.append(
             WireStructField(fk^, e.struct_field_name())
         )
@@ -1811,7 +1829,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # diagnoses. Refusing it here would be this codec inventing a rule the
         # engine does not have — the same call the empty-CASE arm makes.
         var ik = List[WireExpr]()
-        ik.append(_expr_to_wire(e.struct_field_idx_parent_ref(), optimized))
+        ik.append(_expr_to_wire(e.struct_field_idx_parent_ref(), optimized, has_access))
         struct_field_idx.append(
             WireStructFieldIdx(ik^, Int64(e.struct_field_index()))
         )
@@ -1825,9 +1843,9 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # per-row one), so nothing about the shape distinguishes them. The
         # corpus never gives this arm two equal children.
         var mpk = List[WireExpr]()
-        mpk.append(_expr_to_wire(e.map_get_parent_ref(), optimized))
+        mpk.append(_expr_to_wire(e.map_get_parent_ref(), optimized, has_access))
         var mkk = List[WireExpr]()
-        mkk.append(_expr_to_wire(e.map_get_key_ref(), optimized))
+        mkk.append(_expr_to_wire(e.map_get_key_ref(), optimized, has_access))
         map_get.append(WireMapGet(mpk^, mkk^))
     elif tag == EXPR_JSON_EXTRACT:
         # Arm ordinal, not field number — field 22, arm 21.
@@ -1845,7 +1863,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # ⚠ THE PATH IS CARRIED AS SEGMENTS. A path joined on `.` cannot
         # represent `["a.b"]` distinctly from `["a", "b"]`.
         var jk = List[WireExpr]()
-        jk.append(_expr_to_wire(e.json_extract_parent_ref(), optimized))
+        jk.append(_expr_to_wire(e.json_extract_parent_ref(), optimized, has_access))
         json_extract.append(
             WireJsonExtract(
                 jk^,
@@ -1887,7 +1905,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # OUTPUT TYPE, not just the value: dropping it renders a `length` as an
         # `upper`, which is an INT64 column decoded as a Utf8 one.
         var fk = List[WireExpr]()
-        fk.append(_expr_to_wire(e.string_fn_child_ref(), optimized))
+        fk.append(_expr_to_wire(e.string_fn_child_ref(), optimized, has_access))
         string_fn.append(
             WireStringFn(
                 StringFn(Int(string_fn_to_wire(e.string_fn_op()))), fk^
@@ -1906,7 +1924,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # per-op and, for `concat`, unbounded.
         var sfnn_args = List[WireExpr]()
         for i in range(e.string_fn_n_num_args()):
-            sfnn_args.append(_expr_to_wire(e.string_fn_n_arg_ref(i), optimized))
+            sfnn_args.append(_expr_to_wire(e.string_fn_n_arg_ref(i), optimized, has_access))
         string_fn_n.append(
             WireStringFnN(
                 StringFnN(Int(string_fn_n_to_wire(e.string_fn_n_op()))),
@@ -1953,7 +1971,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # offset — the same convention as `WireCast.target_arrow_type_id`, and
         # `_arrow_type_from_wire` is the same membership check on the way back.
         var uck = List[WireExpr]()
-        uck.append(_expr_to_wire(e.udf_call_child_ref(), optimized))
+        uck.append(_expr_to_wire(e.udf_call_child_ref(), optimized, has_access))
         udf_call.append(
             WireUdfCall(
                 e.udf_call_name(),
@@ -1970,13 +1988,13 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # (optimized_plan_udfs.md §10.5).
         var ua_args = List[WireExpr]()
         for i in range(e.udf_apply_num_args()):
-            ua_args.append(_expr_to_wire(e.udf_apply_arg_ref(i), optimized))
+            ua_args.append(_expr_to_wire(e.udf_apply_arg_ref(i), optimized, has_access))
         udf_apply.append(WireUdfApply(UInt32(e.udf_apply_index()), ua_args^))
     elif tag == EXPR_ROUND_DIGITS:
         # Arm ordinal, not field number — `round_digits` is field 28, arm 27.
         arm = 27
         var rd_child = List[WireExpr]()
-        rd_child.append(_expr_to_wire(e.round_digits_child_ref(), optimized))
+        rd_child.append(_expr_to_wire(e.round_digits_child_ref(), optimized, has_access))
         round_digits.append(
             WireRoundDigits(
                 RoundDigitsOp(Int(round_digits_op_to_wire(e.round_digits_op()))),
@@ -1988,7 +2006,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         # Arm ordinal, not field number — `date_add` is field 29, arm 28.
         arm = 28
         var da_child = List[WireExpr]()
-        da_child.append(_expr_to_wire(e.date_add_child_ref(), optimized))
+        da_child.append(_expr_to_wire(e.date_add_child_ref(), optimized, has_access))
         date_add.append(
             WireDateAdd(da_child^, e.date_add_months(), e.date_add_days())
         )
@@ -2147,6 +2165,10 @@ struct _DecodeCtx(Movable):
 
     var udfs: List[UdfRef]
     var optimized: Bool
+    var format_version: UInt32
+    """The envelope's declared version, which a scan binding's access is held to
+    (`PLAN_WIRE_ACCESS_VERSION_UNDERSTATED`); 0 in OPTIMIZED, where an access is
+    refused whatever the version."""
     # The names a scan of a bound source is resolved against
     # (`WireParquetSource.bound_source`): the caller's in RAW, none in
     # OPTIMIZED, where a session's name has no meaning.
@@ -2156,10 +2178,12 @@ struct _DecodeCtx(Movable):
         out self,
         var udfs: List[UdfRef],
         optimized: Bool,
+        format_version: UInt32,
         var bound: PlanBoundSources = PlanBoundSources(),
     ):
         self.udfs = udfs^
         self.optimized = optimized
+        self.format_version = format_version
         self.bound = bound^
 
 
@@ -2641,19 +2665,19 @@ def _expr_from_wire(w: WireExpr, ctx: _DecodeCtx) raises -> Expr:
 # slot 0 is the easy mistake this shape invites.
 
 
-def _agg_expr_to_wire(a: AggExpr, optimized: Bool) raises -> WireAggExpr:
+def _agg_expr_to_wire(a: AggExpr, optimized: Bool, mut has_access: Bool) raises -> WireAggExpr:
     var c0 = List[WireExpr]()
     var c1 = List[WireExpr]()
     var c2 = List[WireExpr]()
     var c3 = List[WireExpr]()
     if a.child:
-        c0.append(_expr_to_wire(a.child.value(), optimized))
+        c0.append(_expr_to_wire(a.child.value(), optimized, has_access))
     if a.child1:
-        c1.append(_expr_to_wire(a.child1.value(), optimized))
+        c1.append(_expr_to_wire(a.child1.value(), optimized, has_access))
     if a.child2:
-        c2.append(_expr_to_wire(a.child2.value(), optimized))
+        c2.append(_expr_to_wire(a.child2.value(), optimized, has_access))
     if a.child3:
-        c3.append(_expr_to_wire(a.child3.value(), optimized))
+        c3.append(_expr_to_wire(a.child3.value(), optimized, has_access))
     var has_alias = _present_str(a.alias_name)
     var alias_text = String("")
     if has_alias:
@@ -2801,7 +2825,9 @@ def _gate_from_wire(w: Optional[WirePushdownGate]) raises -> PushdownGate:
     )
 
 
-def _binding_to_wire(b: ScanBinding, variant_tag: UInt8) raises -> WireScanBinding:
+def _binding_to_wire(
+    b: ScanBinding, variant_tag: UInt8, optimized: Bool
+) raises -> WireScanBinding:
     if b.stats:
         raise Error(
             PLAN_WIRE_UNSUPPORTED_TABLE_STATS + ": ScanBinding '" + b.name
@@ -2835,10 +2861,11 @@ def _binding_to_wire(b: ScanBinding, variant_tag: UInt8) raises -> WireScanBindi
         SourceType(Int(legacy_wire)),
         SourceVariantTag(Int(source_variant_tag_to_wire(variant_tag))),
         False,
+        access_to_wire(b.credential, b.name, optimized),
     )
 
 
-def _binding_from_wire(w: WireScanBinding) raises -> ScanBinding:
+def _binding_from_wire(w: WireScanBinding, ctx: _DecodeCtx) raises -> ScanBinding:
     """⚠ THE DECODED BINDING IS UNBOUND, ALWAYS.
 
     `handle` and `registry_epoch` are NOT on the wire — a handle is an index
@@ -2872,6 +2899,9 @@ def _binding_from_wire(w: WireScanBinding) raises -> ScanBinding:
         ),
         legacy_source_type=_legacy_source_type_from_wire(w),
         pushdown_extra_cols=w.pushdown_extra_cols.copy(),
+        credential=access_from_wire(
+            w.access, String(w.name), ctx.format_version, ctx.optimized
+        ),
     )
 
 
@@ -3105,7 +3135,7 @@ def _parquet_fields_from_wire(w: WireParquetSource) raises -> ParquetSource:
     )
 
 
-def _source_to_wire(s: SourceVariant) raises -> WireScanSource:
+def _source_to_wire(s: SourceVariant, optimized: Bool) raises -> WireScanSource:
     if s.tag == SOURCE_VARIANT_IN_MEMORY:
         raise Error(
             PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY + ": the scan leaf holds an"
@@ -3125,7 +3155,7 @@ def _source_to_wire(s: SourceVariant) raises -> WireScanSource:
         )
     if s.is_binding_backed():
         return WireScanSource(
-            2, None, Optional(_binding_to_wire(s.binding_ref(), s.tag))
+            2, None, Optional(_binding_to_wire(s.binding_ref(), s.tag, optimized))
         )
     raise Error(
         PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY + ": SourceVariant tag "
@@ -3148,7 +3178,7 @@ def _source_from_wire(w: Optional[WireScanSource], ctx: _DecodeCtx) raises -> So
             Int32(s.binding.value().variant_tag.number())
         )
         return SourceVariant(
-            tag=tag, binding=_binding_from_wire(s.binding.value())
+            tag=tag, binding=_binding_from_wire(s.binding.value(), ctx)
         )
     raise _malformed(
         "WireScanSource with no oneof arm set (case="
@@ -3219,7 +3249,7 @@ def _partition_expr_from_wire(w: WirePartitionExpr) raises -> PartitionExpr:
     )
 
 
-def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
+def _plan_to_wire(p: LogicalPlan, optimized: Bool, mut has_access: Bool) raises -> WirePlan:
     # ⚠ Same as `_expr_to_wire`: the engine tag picks the ARM, and the arm is
     # the only thing written. `WirePlan.tag` is retired — see plan.proto.
     var tag = p.tag
@@ -3273,14 +3303,17 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
         var filt_present = _present_expr(d.filter)
         var filt = List[WireExpr]()
         if filt_present:
-            filt.append(_expr_to_wire(d.filter.value(), optimized))
+            filt.append(_expr_to_wire(d.filter.value(), optimized, has_access))
         var rc_present = _present_int(d.row_count)
         var rc = Int64(0)
         if rc_present:
             rc = Int64(d.row_count.value())
+        var wire_source = _source_to_wire(d.source, optimized)
+        if source_has_access(wire_source):
+            has_access = True
         scan.append(
             WireScanNode(
-                Optional(_source_to_wire(d.source)),
+                Optional(wire_source^),
                 sch_present, sch^,
                 proj_present, proj^,
                 filt_present, filt^,
@@ -3298,9 +3331,9 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
         if d.udf:
             f_udf = Optional(_udf_to_wire(d.udf.value()[], "FilterData"))
         var pred = List[WireExpr]()
-        pred.append(_expr_to_wire(d.predicate, optimized))
+        pred.append(_expr_to_wire(d.predicate, optimized, has_access))
         var kid = List[WirePlan]()
-        kid.append(_plan_to_wire(d.child[], optimized))
+        kid.append(_plan_to_wire(d.child[], optimized, has_access))
         filter.append(WireFilterNode(pred^, kid^, Bool(d.udf), f_udf^))
     elif tag == PLAN_PROJECT:
         arm = 3
@@ -3310,9 +3343,9 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
             pj_udf = Optional(_udf_to_wire(d.udf.value()[], "ProjectData"))
         var exprs = List[WireExpr]()
         for i in range(len(d.exprs)):
-            exprs.append(_expr_to_wire(d.exprs[i], optimized))
+            exprs.append(_expr_to_wire(d.exprs[i], optimized, has_access))
         var kid = List[WirePlan]()
-        kid.append(_plan_to_wire(d.child[], optimized))
+        kid.append(_plan_to_wire(d.child[], optimized, has_access))
         project.append(
             WireProjectNode(
                 exprs^, kid^, d.is_cse_introduced, Bool(d.udf), pj_udf^
@@ -3332,12 +3365,12 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
             ag_udf = Optional(_udf_to_wire(d.udf.value()[], "AggregateData"))
         var gb = List[WireExpr]()
         for i in range(len(d.group_by)):
-            gb.append(_expr_to_wire(d.group_by[i], optimized))
+            gb.append(_expr_to_wire(d.group_by[i], optimized, has_access))
         var ax = List[WireAggExpr]()
         for i in range(len(d.agg_exprs)):
-            ax.append(_agg_expr_to_wire(d.agg_exprs[i], optimized))
+            ax.append(_agg_expr_to_wire(d.agg_exprs[i], optimized, has_access))
         var kid = List[WirePlan]()
-        kid.append(_plan_to_wire(d.child[], optimized))
+        kid.append(_plan_to_wire(d.child[], optimized, has_access))
         var eg_present = Bool(d.estimated_groups.__bool__())
         var eg = Int64(0)
         if eg_present:
@@ -3367,13 +3400,13 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
                 _optimizer_decision_message("JoinData.adaptive_allowed", "")
             )
         var lk = List[WirePlan]()
-        lk.append(_plan_to_wire(d.left[], optimized))
+        lk.append(_plan_to_wire(d.left[], optimized, has_access))
         var rk = List[WirePlan]()
-        rk.append(_plan_to_wire(d.right[], optimized))
+        rk.append(_plan_to_wire(d.right[], optimized, has_access))
         var res_present = _present_expr_box(d.residual)
         var res = List[WireExpr]()
         if res_present:
-            res.append(_expr_to_wire(d.residual.value()[], optimized))
+            res.append(_expr_to_wire(d.residual.value()[], optimized, has_access))
         join.append(
             WireJoinNode(
                 lk^, rk^, d.left_on.copy(), d.right_on.copy(),
@@ -3386,7 +3419,7 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
         arm = 6
         ref d = p.sort_data_ref()
         var kid = List[WirePlan]()
-        kid.append(_plan_to_wire(d.child[], optimized))
+        kid.append(_plan_to_wire(d.child[], optimized, has_access))
         sort.append(
             WireSortNode(
                 d.keys.copy(), d.descending.copy(), d.nulls_first.copy(), kid^
@@ -3396,7 +3429,7 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
         arm = 7
         ref d = p.limit_data_ref()
         var kid = List[WirePlan]()
-        kid.append(_plan_to_wire(d.child[], optimized))
+        kid.append(_plan_to_wire(d.child[], optimized, has_access))
         limit.append(WireLimitNode(Int64(d.n), Int64(d.offset), kid^))
     elif tag == PLAN_DISTINCT:
         arm = 8
@@ -3406,7 +3439,7 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
         if cols_present:
             cols = d.columns.value().copy()
         var kid = List[WirePlan]()
-        kid.append(_plan_to_wire(d.child[], optimized))
+        kid.append(_plan_to_wire(d.child[], optimized, has_access))
         var eg_present = Bool(d.estimated_groups.__bool__())
         var eg = Int64(0)
         if eg_present:
@@ -3418,7 +3451,7 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
         arm = 9
         ref d = p.topn_data_ref()
         var kid = List[WirePlan]()
-        kid.append(_plan_to_wire(d.child[], optimized))
+        kid.append(_plan_to_wire(d.child[], optimized, has_access))
         topn.append(
             WireTopNNode(
                 d.keys.copy(), d.descending.copy(), d.nulls_first.copy(),
@@ -3430,7 +3463,7 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
         ref d = p.union_data_ref()
         var kids = List[WirePlan]()
         for i in range(len(d.children)):
-            kids.append(_plan_to_wire(d.children[i][], optimized))
+            kids.append(_plan_to_wire(d.children[i][], optimized, has_access))
         union_all.append(WireUnionNode(kids^))
     elif tag == PLAN_PARTITION_BY:
         # Arm ordinal, not field number — `partition_by` is field 14, arm 11.
@@ -3456,7 +3489,7 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
         for i in range(len(d.partition_exprs)):
             pxs.append(_partition_expr_to_wire(d.partition_exprs[i]))
         var kid = List[WirePlan]()
-        kid.append(_plan_to_wire(d.child[], optimized))
+        kid.append(_plan_to_wire(d.child[], optimized, has_access))
         partition_by.append(
             WirePartitionByNode(
                 d.partition_keys.copy(), d.order_keys.copy(),
@@ -3481,7 +3514,7 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
         # tests membership.
         ref d = p.partition_topn_data_ref()
         var kid = List[WirePlan]()
-        kid.append(_plan_to_wire(d.child[], optimized))
+        kid.append(_plan_to_wire(d.child[], optimized, has_access))
         var rc_present = _present_str(d.output_rank_col_name)
         var rc_name = String("")
         if rc_present:
@@ -3509,9 +3542,9 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
         # LEG 3 is the only comparison it has.
         ref d = p.asof_join_data_ref()
         var lk = List[WirePlan]()
-        lk.append(_plan_to_wire(d.left[], optimized))
+        lk.append(_plan_to_wire(d.left[], optimized, has_access))
         var rk = List[WirePlan]()
-        rk.append(_plan_to_wire(d.right[], optimized))
+        rk.append(_plan_to_wire(d.right[], optimized, has_access))
         asof_join.append(
             WireAsofJoinNode(
                 d.left_keys.copy(), d.right_keys.copy(),
@@ -3556,7 +3589,7 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
         # genuinely checks on this arm.
         ref d = p.cast_to_varchar_data_ref()
         var kid = List[WirePlan]()
-        kid.append(_plan_to_wire(d.child[], optimized))
+        kid.append(_plan_to_wire(d.child[], optimized, has_access))
         cast_to_varchar.append(WireCastToVarcharNode(kid^))
     elif tag == PLAN_MAP_BATCHES:
         # Arm ordinal, not field number — `map_batches` is field 21, arm 17
@@ -3564,10 +3597,10 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
         arm = 17
         ref d = p.map_batches_data_ref()
         var kid = List[WirePlan]()
-        kid.append(_plan_to_wire(d.child[], optimized))
+        kid.append(_plan_to_wire(d.child[], optimized, has_access))
         var gb = List[WireExpr]()
         for i in range(len(d.group_by)):
-            gb.append(_expr_to_wire(d.group_by[i], optimized))
+            gb.append(_expr_to_wire(d.group_by[i], optimized, has_access))
         map_batches.append(
             WireMapBatchesNode(kid^, UInt32(d.udf_index), gb^)
         )
@@ -4389,13 +4422,16 @@ def plan_to_bytes(p: LogicalPlan) raises -> List[UInt8]:
     RAISES, by name, on any shape the wire cannot carry — see the COVERAGE
     LEDGER at the top of this file. Nothing is dropped silently.
 
-    The envelope declares `format_version = 4` and carries NO `write_target`:
-    a plan alone means "run this and return the rows". To ask a receiver to
-    WRITE the rows somewhere, use `plan_to_bytes_with_write_target`."""
+    The envelope declares `format_version = 4`, or 6 when a scan of the plan
+    carries a credential name (`WireScanBinding.access`), and carries NO
+    `write_target`: a plan alone means "run this and return the rows". To ask a
+    receiver to WRITE the rows somewhere, use `plan_to_bytes_with_write_target`."""
+    var has_access = False
+    var wire_plan = _plan_to_wire(p, False, has_access)
     return encode_proto[WirePlanEnvelope](
         WirePlanEnvelope(
-            _envelope_version_for(False),
-            Optional(_plan_to_wire(p, False)),
+            _envelope_version_for(False, has_access),
+            Optional(wire_plan^),
             None,
             List[WireUdfRef](),
         )
@@ -4414,10 +4450,12 @@ def plan_to_bytes_with_udfs(p: LogicalPlan, udfs: List[UdfRef]) raises -> List[U
     var wire_udfs = List[WireUdfRef]()
     for i in range(len(udfs)):
         wire_udfs.append(_udf_ref_to_wire(udfs[i]))
+    var has_access = False
+    var wire_plan = _plan_to_wire(p, False, has_access)
     return encode_proto[WirePlanEnvelope](
         WirePlanEnvelope(
-            _envelope_version_for(False),
-            Optional(_plan_to_wire(p, False)),
+            _envelope_version_for(False, has_access),
+            Optional(wire_plan^),
             None,
             wire_udfs^,
         )
@@ -4429,7 +4467,8 @@ def plan_to_bytes_with_write_target(
 ) raises -> List[UInt8]:
     """Encode a plan AND A DESTINATION — `COPY <plan> TO <target>` on the wire.
 
-    The envelope declares `format_version = 5`, which is not decoration: it is
+    The envelope declares `format_version = 5` (6 when a scan of the plan also
+    carries a credential name), which is not decoration: it is
     what makes a reader that does not know field 3 REFUSE these bytes instead of
     skipping the field, running the query, returning rows and writing nothing.
     The version is derived from the shape (`_envelope_version_for`) rather than
@@ -4440,10 +4479,12 @@ def plan_to_bytes_with_write_target(
     `(csv, snappy)` has bytes no receiver will run, and learning that on the
     machine holding the SQL that caused it is worth one table lookup."""
     _check_write_target(target)
+    var has_access = False
+    var wire_plan = _plan_to_wire(p, False, has_access)
     return encode_proto[WirePlanEnvelope](
         WirePlanEnvelope(
-            _envelope_version_for(True),
-            Optional(_plan_to_wire(p, False)),
+            _envelope_version_for(True, has_access),
+            Optional(wire_plan^),
             Optional(_write_target_to_wire(target)),
             List[WireUdfRef](),
         )
@@ -4664,7 +4705,7 @@ def _decode_envelope(
     var udfs = List[UdfRef]()
     for i in range(len(env.udfs)):
         udfs.append(_udf_ref_from_wire(env.udfs[i], i))
-    var ctx = _DecodeCtx(udfs^, False, bound^)
+    var ctx = _DecodeCtx(udfs^, False, env.format_version, bound^)
     var plan = _plan_from_wire(env.plan.value(), ctx)
     # ★ THE VALUE GATE — the third of three passes. `plan_wire_admit` bounds
     # FRAMING (size, version, depth, node count); the ledger above refuses
@@ -4724,7 +4765,7 @@ def optimized_plan_from_bytes(
     var depth = 0
     _walk(plan_bytes, depth)
     var w = decode_proto[WirePlan](plan_bytes^)
-    var ctx = _DecodeCtx(_copy_udfs(udfs), True)
+    var ctx = _DecodeCtx(_copy_udfs(udfs), True, UInt32(0))
     for i in range(len(ctx.udfs)):
         _check_udf_ref(ctx.udfs[i], i)
     var plan = _plan_from_wire(w, ctx)
@@ -4738,7 +4779,8 @@ def optimized_plan_to_bytes(p: LogicalPlan, udfs: List[UdfRef]) raises -> List[U
     `udfs`. The bytes are decoded back in the OPTIMIZED context before they
     are returned, so a producer learns of a call the host would refuse (a
     named UDF, a call that disagrees with its entry) on its own machine."""
-    var bytes = encode_proto[WirePlan](_plan_to_wire(p, True))
+    var has_access = False
+    var bytes = encode_proto[WirePlan](_plan_to_wire(p, True, has_access))
     _ = optimized_plan_from_bytes(bytes.copy(), udfs)
     return bytes^
 
@@ -4749,7 +4791,8 @@ def optimized_plan_to_wire(p: LogicalPlan, udfs: List[UdfRef]) raises -> WirePla
     plan in `OptimizedPlanBody` without a bytes round trip. The same checks
     run: the result is decoded back in the OPTIMIZED context before it is
     returned."""
-    var w = _plan_to_wire(p, True)
+    var has_access = False
+    var w = _plan_to_wire(p, True, has_access)
     _ = optimized_plan_from_wire(w, udfs)
     return w^
 
@@ -4835,7 +4878,7 @@ def binding_to_bytes(b: ScanBinding, variant_tag: UInt8) raises -> List[UInt8]:
     caller splices these bytes into a message it is building. There is
     deliberately no `binding_from_bytes` twin — nothing in this process reads one
     back, and an unused decoder is an untested one."""
-    return encode_proto[WireScanBinding](_binding_to_wire(b, variant_tag))
+    return encode_proto[WireScanBinding](_binding_to_wire(b, variant_tag, False))
 
 
 def scan_params_from_bytes(var bytes: List[UInt8]) raises -> ScanParams:
@@ -4852,10 +4895,11 @@ def scan_params_from_bytes(var bytes: List[UInt8]) raises -> ScanParams:
 
     ⛔ THE FIELDS THE KIND COMPUTES ARE REFUSED, NOT IGNORED: `kind_id`,
     `kind_name`, `name`, schema fields, `fingerprint`, `structural_id`,
-    `snapshot_token`, `pushdown_extra_cols`, a legacy source type and stats.
-    An author that sent one is asking the engine to honour a value this reader
-    would otherwise drop, and a silently-dropped fingerprint is the plan-cache
-    fault `binding_to_bytes` exists to prevent.
+    `snapshot_token`, `pushdown_extra_cols`, a legacy source type, stats and
+    an access (the credential name, which the session binds and a params
+    request does not carry). An author that sent one is asking the engine to
+    honour a value this reader would otherwise drop, and a silently-dropped
+    fingerprint is the plan-cache fault `binding_to_bytes` exists to prevent.
 
     ⚠ NOT READ, AND NOT REFUSED: `pushdown_gate`, `snapshot_policy`,
     `orientation` and `variant_tag`. They are enum/gate fields every encoder
@@ -4877,13 +4921,14 @@ def scan_params_from_bytes(var bytes: List[UInt8]) raises -> ScanParams:
         or len(w.pushdown_extra_cols) > 0
         or w.has_legacy_source_type
         or w.has_stats
+        or Bool(w.access)
     ):
         raise Error(
             PLAN_WIRE_MALFORMED
             + ": a scan-params request carries only `params`; this one also"
             + " sets a field the kind computes (kind_id / kind_name / name /"
             + " schema fields / fingerprint / structural_id / snapshot_token /"
-            + " pushdown_extra_cols / legacy_source_type / stats). The KIND"
+            + " pushdown_extra_cols / legacy_source_type / stats / access). The KIND"
             + " builds those, so an author may not supply them"
         )
     return _params_from_wire(w.params)

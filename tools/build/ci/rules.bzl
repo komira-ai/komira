@@ -95,7 +95,12 @@ def twins_pattern(package):
 # reaches one. A pattern that no longer names a package fails the generator and the guards: delete
 # the row with the package. (The README e2e's targets, tools/build/readme_e2e/README.md, were
 # a row here while the pinned mopm lacked `--overlay`; they are Python-free and in the check now.)
+_MCP_OFF = "the MCP server of a docs_site (buildrules rules/docs, `:<name>_mcp`), red by design with `mcp-off` while its docs.toml declares no `[api.mcp]`: buildrules gives it no docs_site label, so no change selects it, and it is built only when asked for"
+
 EXCLUDED = [
+    ("komira//node/docs/tasks:docs_mcp", _MCP_OFF),
+    ("komira//python/docs/tasks:docs_mcp", _MCP_OFF),
+    ("komira//skills/komira:docs_mcp", _MCP_OFF),
     ("komira//third_party/python/...", "the pinned CPython and wheels: inputs of Python tests only"),
     ("tests//functional/surface_capability_matrix/src/tests/e2e/pandas_e2e:test_mac", "the surface capability matrix's fixture of a test incompatible with Linux (its negative `incompatible`): the lint only analyses it, and a change that selects it by name, such as one to src/scip_mojo/libraries.bzl, would fail the Linux build as incompatible"),
     ("komira//release/ci/tests:", "py_test of the CI scripts, not of the Python SDK"),

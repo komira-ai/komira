@@ -131,7 +131,8 @@ that read the lists:
 - the SQL shell's `test_corpus_whole`
   ([src/sql_shell](../../../sql_shell/README.md)), which runs every case
   through `run_sql` and through the shell's plan door path and holds each
-  path's line to the lists, written as the TypeScript runner writes it;
+  path's line to the lists, written as the TypeScript runner writes it, by
+  the host rule below;
 - the TypeScript package's, `//node:sql_conformance_test`
   ([node/tests/conformance](../../../../node/tests/conformance/README.md)),
   whose failure ends with the lines to add to or remove from the lists. It
@@ -196,6 +197,7 @@ query calling a function DuckDB does not have.
 | `//src/sql_shell:corpus_runner`'s `test_corpus_shell` and `test_wrong_answer` ([src/sql_shell](../../../sql_shell/README.md)) | every case, run through the SQL shell alone (bind and encode in process, then libkomira's plan door) on the tables as Parquet, answers as DuckDB or is refused or differs exactly as `refusals.tsv` and `differences.tsv` say, or is refused as the shell's `corpus_gaps.tsv` says; no list line names a case or corpus that is not there; a scratch copy of two cases with one committed answer wrong in one cell fails the run naming that case alone | a wrong answer, a new or changed refusal or difference, a fixed case or closed gap still listed, a corpus left out of the run |
 | `//src/sql_shell:sql_shell`'s `test_corpus_slice` ([src/sql_shell](../../../sql_shell/README.md)) | the first 200 cases in byte order of `<corpus>/<case>`, each run through `run_sql` in process and through the SQL shell's library and libkomira's plan door on the tables as Parquet, answer the same canonical text or are refused with the same text, and the shell's refusals are exactly the slice's lines of `refusals.tsv` | a binder, encoder or plan door change that alters a case's answer or refusal on one path only |
 | `//src/sql_shell:sql_shell`'s `test_corpus_whole` ([src/sql_shell](../../../sql_shell/README.md)) | every case, run through `run_sql` in process and through the SQL shell's library and libkomira's plan door, answers the same canonical text or is refused with the same text by both, and each path's line of `refusals.tsv` and `differences.tsv` is the line the lists hold; the cases the shell does not yet answer as `run_sql` are listed beside the test (`corpus_gaps.tsv`) with the shell's refusal | a binder, encoder, optimizer or plan door change that alters any case's answer, a column's type or a refusal, on one path or on both; a list line left behind |
+| `//src/tests/helpers/komira_corpus_answer:komira_corpus_answer`'s `test_difference` | `answer_difference`, the comparison `test_corpus_whole` holds each answer by, over pairs of answers, each against the exact line it must give: on the reference host a NaN of the other sign differs and so does a transcendental case's DOUBLE 1 ulp off; on another host a NaN is alike a NaN of either sign and a transcendental case's DOUBLE within 4 ulp is alike, while 5 ulp, 1 ulp in a case calling no transcendental function, `-0.0` for `0.0`, `-inf` for `inf`, a NaN for a number, an integer, decimal or text cell that reads as a nearby DOUBLE, another cell count and another header all differ | a host rule that folds more than a NaN's sign and a transcendental's last digits, or that folds anything on the reference host |
 
 ## Function coverage
 
@@ -223,6 +225,21 @@ tables on each line whose every case calls a transcendental function: its
 `equal` and `equal_within_4_ulps` counts are summed into one `equal`.
 `differs` is not folded. A line also credited by a case that calls none is not
 folded either. A table measured off the oracle host is never the one to commit.
+
+`test_corpus_whole` holds every case's answer by a rule of the same kind
+(`komira_corpus_answer`'s `difference.mojo`). On linux-x86_64, where the
+answers were written, every cell is held byte for byte, a NaN's sign
+included. On any other host two cells are also alike when both are NaN,
+whatever the sign either spelling holds: IEEE 754 leaves the sign of the NaN
+an invalid operation makes (`0 * inf`, `inf - inf`, `0 / 0`) to the CPU, and
+x86 sets it where ARM clears it, in DuckDB as in the engine. And in a case
+that calls a transcendental function a DOUBLE cell is alike within 4 ulp, by
+`libm_rule` as above. Nothing else is alike there: `-0.0` and `0.0`, `inf`
+and `-inf`, digits further apart, digits apart in a case that calls no
+transcendental function, and the sign of anything but a NaN all still
+differ, and the header line is held byte for byte. A case `differences.tsv`
+lists whose answer is alike DuckDB's on such a host only under this rule
+holds there; linux-x86_64 holds its line exactly.
 
 Columns: `name`; `row`, the lowering kind of the name's row (`FNK_*`),
 `NO_ROW` when the table has none; `detail`, a refusal's reason family;
