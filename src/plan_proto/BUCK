@@ -27,7 +27,9 @@ load("@komira//tools/build/mojo:proto_fixture.bzl", "proto_encode", "proto_fixtu
 # (docs/design/credentials_and_writes.md, decisions 4 and 8): `WireBoundSource`,
 # the source a caller binds to a SQL name, with `WireFileSource`,
 # `WireSourceAccess` (the name of a credential and the store's settings, never a
-# value) and `AddressingStyleWire`. It imports nothing and no plan carries it.
+# value) and `AddressingStyleWire`. It imports nothing, and no plan carries a
+# `WireBoundSource`; `plan.proto` imports the file for `WireSourceAccess`, the
+# type of `WireScanBinding.access`.
 #
 # Reach the surface via:
 #   from plan_proto.plan import WirePlan, WirePlanEnvelope, ...
@@ -92,9 +94,11 @@ _PROTOS = [
     "plan_vocabulary.proto",
 ]
 
-# The plan wire's two files, for the Python package's generated modules
-# (`komira.plan.v1.plan_pb2` and `plan_vocabulary_pb2`, python/BUCK), and for
-# the test that holds the TypeScript codec's fields to them (node/BUCK).
+# The plan wire's files, for the Python package's generated modules
+# (`komira.plan.v1.plan_pb2`, `plan_vocabulary_pb2` and `bound_source_pb2`,
+# python/BUCK): `plan.proto` imports the other two. The test that holds the
+# TypeScript codec's fields to them (node/BUCK) reads `plan.proto` and
+# `plan_vocabulary.proto`.
 [
     export_file(
         name = p,
@@ -103,7 +107,7 @@ _PROTOS = [
             "komira//python:",
         ],
     )
-    for p in ["plan.proto", "plan_vocabulary.proto"]
+    for p in ["bound_source.proto", "plan.proto", "plan_vocabulary.proto"]
 ]
 
 # The generator's half: `komira_plan_proto_generated_gen` writes the Mojo of `_PROTOS`,
