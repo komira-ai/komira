@@ -21,19 +21,14 @@
 # =============================================================================
 
 from std.collections.dict import Dict
-from std.sys.info import CompilationTarget
 
 from async_rt.reactor.completion_queue import (
     Completion,
     INTEREST_READ,
     INTEREST_WRITE,
 )
-from async_rt.reactor.reactor import (
-    BACKEND_EPOLL,
-    BACKEND_KQUEUE,
-    Reactor,
-)
-from async_rt.reactor.socket_setup import inet_any_be, inet_loopback_be
+from clock import Clock, MonotonicClock
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.tcp_stream import TcpListener
 from async_rt.runtime.runtime_trait import Runtime
 from async_rt.ops.waker_sink import NoopSink
@@ -44,14 +39,6 @@ from http_core.codec import (
     HttpRequest,
     HttpResponse,
     status_text,
-)
-from http_core.codec.h1.limits import (
-    DEFAULT_MAX_BODY_BYTES,
-    DEFAULT_MAX_HEADERS,
-    DEFAULT_MAX_HEADER_BYTES,
-    DEFAULT_MAX_REQUEST_LINE_BYTES,
-    DEFAULT_MAX_TOTAL_HEADER_BYTES,
-    ParseLimits,
 )
 from http_core.codec.h2 import H2ConnectionState
 from http_server.middleware.chain import MiddlewareChain
@@ -91,6 +78,17 @@ from http_server.connection import (
     is_h2_state,
 )
 from http_server.middleware.middleware import Middleware
+from http_server.conn_limits import (
+    enforce_limits,
+    note_progress,
+)
+from http_server.h2_io import SNIFF_ENDED, SNIFF_H1, SNIFF_WAIT, sniff_preface
+from http_server.server_config import (
+    HttpServerConfig,
+    HttpServerStats,
+    _build_default_health_response_bytes,
+    _build_reactor,
+)
 from http_server.dispatch import (
     CtxRequestDispatcher,
     ErasedDispatcher,
@@ -117,184 +115,13 @@ from http_core.transport.grpc_emit import (
 
 
 # =============================================================================
-# §1 — Server config.
-# =============================================================================
-
-
-@fieldwise_init
-struct HttpServerStats(Copyable, Movable, Deinitable):
-    """Cumulative request + byte counters from a `serve_for_iterations`
-    invocation. Used by tests to assert progress."""
-    var reqs_handled: Int64
-    var bytes_sent: Int64
-
-
-@fieldwise_init
-struct HttpServerConfig(Copyable, ImplicitlyCopyable, Movable, Deinitable):
-    """Server config.
-
-    Fields:
-      port    — listen port; 0 == ephemeral (kernel picks).
-      backlog — listen() backlog. 4096.
-
-    Fields (bind address):
-      bind_addr_be — IPv4 bind address in network byte order. Defaults
-                     to `inet_loopback_be()` (127.0.0.1) so all existing
-                     test/bench behavior is preserved. A container/k8s
-                     deployment must set this to `inet_any_be()` (0.0.0.0)
-                     so the listener is reachable from outside the pod's
-                     own netns (readiness probe + Service/NodePort).
-
-    Fields (parser hardening — defaults match
-    `ParseLimits.defaults()`):
-      max_headers              — max # of header lines per request.
-      max_header_bytes         — max bytes per header line.
-      max_total_header_bytes   — max aggregate header section size.
-      max_body_bytes           — max body bytes (Content-Length cap +
-                                  chunked decoder accumulator cap).
-      max_request_line_bytes   — max request-line bytes; overflow → 414.
-      enable_expect_continue   — accept Expect: 100-continue.
-                                  When False, all Expect headers are
-                                  rejected with 417.
-
-    Fields (logging):
-      trace_project — the cloud project id that fault and error-response log
-                      lines on the dispatch path qualify their trace with
-                      (`projects/<id>/traces/<trace>`). Empty (the default)
-                      omits that field; the plain `trace_id` is still written.
-                      The chained path takes it from the chain instead
-                      (`MiddlewareChain.with_trace_project`).
-    """
-    var port: UInt16
-    var backlog: Int32
-    # IPv4 bind address in network byte order. Default loopback (set in the
-    # factories below) preserves existing behavior; servers facing a
-    # container network set this to inet_any_be() (0.0.0.0).
-    var bind_addr_be: UInt32
-    var max_headers: Int
-    var max_header_bytes: Int
-    var max_total_header_bytes: Int
-    var max_body_bytes: Int
-    var max_request_line_bytes: Int
-    var enable_expect_continue: Bool
-    var trace_project: String
-
-    @staticmethod
-    def default_ephemeral() -> HttpServerConfig:
-        return HttpServerConfig(
-            port=UInt16(0),
-            backlog=Int32(4096),
-            bind_addr_be=inet_loopback_be(),
-            max_headers=DEFAULT_MAX_HEADERS,
-            max_header_bytes=DEFAULT_MAX_HEADER_BYTES,
-            max_total_header_bytes=DEFAULT_MAX_TOTAL_HEADER_BYTES,
-            max_body_bytes=DEFAULT_MAX_BODY_BYTES,
-            max_request_line_bytes=DEFAULT_MAX_REQUEST_LINE_BYTES,
-            enable_expect_continue=True,
-            trace_project=String(""),
-        )
-
-    @staticmethod
-    def with_port(port: UInt16) -> HttpServerConfig:
-        var c = HttpServerConfig.default_ephemeral()
-        c.port = port
-        return c^
-
-    @staticmethod
-    def with_port_bind_any(port: UInt16) -> HttpServerConfig:
-        """Like `with_port`, but binds the listener on INADDR_ANY (0.0.0.0) so it
-        is reachable from OUTSIDE the pod's own container netns. Container / k8s /
-        Cloud Run serving paths MUST use this (a 127.0.0.1-bound listener is
-        unreachable by a Service / NodePort / Cloud Run startup-probe — the
-        loopback default exists only to preserve test/bench behavior). The
-        deployment serve path is the one site that opts into the all-interfaces
-        bind explicitly."""
-        var c = HttpServerConfig.default_ephemeral()
-        c.port = port
-        c.bind_addr_be = inet_any_be()
-        return c^
-
-    def to_parse_limits(self) -> ParseLimits:
-        """Materialize a ParseLimits view of the parser-relevant fields.
-
-        The transport layer threads this into `parse_request_head` per
-        request. Pure read-only projection.
-        """
-        return ParseLimits(
-            max_headers=self.max_headers,
-            max_header_bytes=self.max_header_bytes,
-            max_total_header_bytes=self.max_total_header_bytes,
-            max_body_bytes=self.max_body_bytes,
-            max_request_line_bytes=self.max_request_line_bytes,
-        )
-
-
-# =============================================================================
-# §2 — Comptime-selected reactor backend.
-# =============================================================================
-
-
-def _build_reactor() raises -> Reactor[NoopSink]:
-    """Build a Reactor[NoopSink] with the platform's native backend."""
-    comptime if CompilationTarget.is_macos():
-        return Reactor[NoopSink](
-            NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE,
-        )
-    else:
-        return Reactor[NoopSink](
-            NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL,
-        )
-
-
-# =============================================================================
-# §3 — Pre-built canned response (the default dispatch is "always 200
-#       hello" through serve_read_round; the real handler invocation
-#       runs through Router).
-# =============================================================================
-# This response is the baseline that lets `serve_read_round` plumb
-# bytes end-to-end. The functional e2e test asserts 200 status. Real
-# Router/Handler dispatch (request-parse + route-match + handler-invoke +
-# response-build) goes through `serve_read_round_dispatch`.
-
-
-def _build_default_health_response_bytes(
-    mut out: Array[UInt8, RESP_BUF_CAP],
-) -> Int:
-    """Fill `out` with a canned 200 OK response. Returns response length.
-
-    RESP_BUF_CAP-SITE AUDIT: this is the FIXED canned health
-    response (~92 bytes). It is NOT the large-handler path — real handler
-    responses go through `serve_read_round_dispatch` which serializes its
-    own growable `List[UInt8]` and writes via `_write_all_or_buffer` (no
-    cap). The `i < RESP_BUF_CAP` guard below only bounds this small static
-    string into its fixed `_resp_buf` Array; the canned string is
-    a compile-time constant well under 1024 bytes, so no truncation can
-    occur. If this canned response ever grows past RESP_BUF_CAP, the
-    constant string would need to grow `_resp_buf` too — but that path is
-    unrelated to the large dynamic-response flush this module otherwise
-    handles via the pending-write List.
-    """
-    var body = String(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n"
-        "Content-Length: 13\r\nConnection: keep-alive\r\n\r\n"
-        "Hello, World!"
-    )
-    var body_bytes = body.as_bytes()
-    var n = len(body_bytes)
-    var i = 0
-    while i < n and i < RESP_BUF_CAP:
-        out[i] = body_bytes[i]
-        i = i + 1
-    return n
-
-
-# =============================================================================
 # §4 — HttpServer.
 # =============================================================================
 
 
 struct HttpServer[
-    G: GrpcDispatch & GrpcStreamDispatch = NoopGrpcDispatch
+    G: GrpcDispatch & GrpcStreamDispatch = NoopGrpcDispatch,
+    C: Clock = MonotonicClock,
 ](
     Movable, Deinitable
 ):
@@ -312,6 +139,11 @@ struct HttpServer[
     constructor; the live h2 serve loop then routes gRPC requests to
     `grpc.dispatch_grpc(...)` and emits HEADERS+DATA+grpc-status-trailer.
 
+    `C: Clock` (default `MonotonicClock`) is where the connection limits
+    (`HttpServerConfig.limits`) read the time; the `(config, router, *,
+    grpc, clock, tls_config)` constructor sets it, so a test moves the
+    time with a `ManualClock`.
+
     Movable but NOT Copyable — owns the listener fd + reactor + the
     per-pthread connection state (conn slab + fd→idx Dict + IO buffers).
 
@@ -322,7 +154,9 @@ struct HttpServer[
       2. `serve_for_iterations(...)` — drives a bounded number of poll
          cycles. State (conn slab, fd→idx, accumulators) persists
          across calls so a test can step the loop in slices.
-      3. `__del__` — closes the listener + reactor; outstanding conns
+      3. `begin_drain()` then serving until `is_drained()` — the
+         connections finish (or are cut at the drain's time limit).
+      4. `__del__` — closes the listener + reactor; outstanding conns
          are RAII-closed by the slab teardown.
 
     Failure modes:
@@ -367,6 +201,16 @@ struct HttpServer[
     # UNIMPLEMENTED; a gRPC service (ConnectService) is installed via the
     # `(config, router, tls_config, grpc)` constructor.
     var _grpc: Self.G
+    # The time of the connection limits (`HttpServerConfig.limits`):
+    # `MonotonicClock` unless a test hands in a `ManualClock`.
+    var _clock: Self.C
+    # `begin_drain` was called, and when.
+    var _draining: Bool
+    var _drain_started_ns: UInt64
+    # The connection cap stopped an accept with the listener's queue maybe
+    # not empty: its readiness is edge-triggered, so the next accept is
+    # tried once a connection ends (`_after_events`).
+    var _backlogged: Bool
 
     def __init__(
         out self: HttpServer[NoopGrpcDispatch],
@@ -378,36 +222,16 @@ struct HttpServer[
         Resolves to `HttpServer[NoopGrpcDispatch]` — gRPC requests answer
         UNIMPLEMENTED. Use the 4-arg constructor to wire a real gRPC
         service."""
-        self._reactor = _build_reactor()
-        self._listener = TcpListener.bind_reuseport(
-            config.bind_addr_be, config.port, config.backlog,
+        self = HttpServer[NoopGrpcDispatch](
+            config,
+            router^,
+            TcpListener.bind_reuseport(
+                config.bind_addr_be, config.port, config.backlog,
+            ),
+            Optional[TlsConfig](),
+            NoopGrpcDispatch(),
+            MonotonicClock(),
         )
-        self._listen_fd = self._listener.fd()
-        self._router = router^
-        self._config = config
-        # Pre-register the listener for READ (accept-ready) so the
-        # reactor surfaces it in poll_completions.
-        var _reg = self._reactor.register_long_lived(
-            self._listen_fd, INTEREST_READ,
-        )
-        # Note: _reg is intentionally dropped here. For long-lived
-        # registrations on a fd we control until the server drops, the
-        # registration's lifetime is bounded by the multiplexer fd's
-        # lifetime — the reactor's __del__ closes the multiplexer fd
-        # which atomically tears down all registrations. The usual
-        # `_ = listen_reg` pattern.
-        _ = _reg
-        # Per-pthread state.
-        self._conns = Slab[ConnEntry]()
-        self._fd_to_idx = Dict[Int, Int]()
-        self._io_buf = Array[UInt8, REQ_BUF_BYTES](fill=UInt8(0))
-        self._resp_buf = Array[UInt8, RESP_BUF_CAP](fill=UInt8(0))
-        self._resp_len = _build_default_health_response_bytes(self._resp_buf)
-        self._reqs_handled = Int64(0)
-        self._bytes_sent = Int64(0)
-        self._chain = Optional[MiddlewareChain]()
-        self._tls_config = Optional[TlsConfig]()
-        self._grpc = NoopGrpcDispatch()
 
     @staticmethod
     def from_listening_fd(
@@ -452,36 +276,21 @@ struct HttpServer[
         listen_fd: Int32,
     ) raises:
         """MacOS shared-accept out-init body (see `from_listening_fd`).
-        Byte-identical to the 2-arg `__init__` EXCEPT the `_listener` line wraps
-        the borrowed shared fd (owns_fd=False) instead of binding a new socket.
-        Disambiguated from the 3-arg TLS `__init__` by `listen_fd: Int32` vs
-        `tls_config: TlsConfig`."""
-        self._reactor = _build_reactor()
-        self._listener = TcpListener.from_listening_fd(listen_fd, owns_fd=False)
-        self._listen_fd = self._listener.fd()
-        self._router = router^
-        self._config = config
-        # Pre-register the SHARED listener fd for READ (accept-ready) on THIS
-        # worker's OWN reactor. Each worker has its own registration on its own
-        # kqueue/epoll fd; that registration is owned by this server and torn
-        # down by its reactor's __del__ (and deregistered by the borrowed
-        # listener's __del__ on drop). Identical to the 2-arg __init__ except
-        # the fd was bound by the master, not by this server.
-        var _reg = self._reactor.register_long_lived(
-            self._listen_fd, INTEREST_READ,
+        The same as the 2-arg `__init__` EXCEPT the listener wraps the
+        borrowed shared fd (owns_fd=False) instead of binding a new socket.
+        Each worker registers the SHARED fd for READ on its OWN reactor; that
+        registration is torn down by its reactor's __del__ (and deregistered
+        by the borrowed listener's __del__ on drop). Disambiguated from the
+        3-arg TLS `__init__` by `listen_fd: Int32` vs `tls_config:
+        TlsConfig`."""
+        self = HttpServer[NoopGrpcDispatch](
+            config,
+            router^,
+            TcpListener.from_listening_fd(listen_fd, owns_fd=False),
+            Optional[TlsConfig](),
+            NoopGrpcDispatch(),
+            MonotonicClock(),
         )
-        _ = _reg
-        # Per-pthread state (identical to the 2-arg __init__).
-        self._conns = Slab[ConnEntry]()
-        self._fd_to_idx = Dict[Int, Int]()
-        self._io_buf = Array[UInt8, REQ_BUF_BYTES](fill=UInt8(0))
-        self._resp_buf = Array[UInt8, RESP_BUF_CAP](fill=UInt8(0))
-        self._resp_len = _build_default_health_response_bytes(self._resp_buf)
-        self._reqs_handled = Int64(0)
-        self._bytes_sent = Int64(0)
-        self._chain = Optional[MiddlewareChain]()
-        self._tls_config = Optional[TlsConfig]()
-        self._grpc = NoopGrpcDispatch()
 
     def __init__(
         out self: HttpServer[NoopGrpcDispatch],
@@ -504,30 +313,19 @@ struct HttpServer[
         The accept path sets each
         new fd non-blocking before the TlsStream wraps it.
         """
-        self._reactor = _build_reactor()
-        self._listener = TcpListener.bind_reuseport(
-            config.bind_addr_be, config.port, config.backlog,
+        self = HttpServer[NoopGrpcDispatch](
+            config,
+            router^,
+            TcpListener.bind_reuseport(
+                config.bind_addr_be, config.port, config.backlog,
+            ),
+            Optional[TlsConfig](tls_config^),
+            NoopGrpcDispatch(),
+            MonotonicClock(),
         )
-        self._listen_fd = self._listener.fd()
-        self._router = router^
-        self._config = config
-        var _reg = self._reactor.register_long_lived(
-            self._listen_fd, INTEREST_READ,
-        )
-        _ = _reg
-        self._conns = Slab[ConnEntry]()
-        self._fd_to_idx = Dict[Int, Int]()
-        self._io_buf = Array[UInt8, REQ_BUF_BYTES](fill=UInt8(0))
-        self._resp_buf = Array[UInt8, RESP_BUF_CAP](fill=UInt8(0))
-        self._resp_len = _build_default_health_response_bytes(self._resp_buf)
-        self._reqs_handled = Int64(0)
-        self._bytes_sent = Int64(0)
-        self._chain = Optional[MiddlewareChain]()
-        self._tls_config = Optional[TlsConfig](tls_config^)
-        self._grpc = NoopGrpcDispatch()
 
     def __init__(
-        out self,
+        out self: HttpServer[Self.G, MonotonicClock],
         config: HttpServerConfig,
         var router: Router,
         var tls_config: TlsConfig,
@@ -547,10 +345,64 @@ struct HttpServer[
         there is NO lifetime hazard between the registry and the loop — the
         registry outlives every per-connection dispatch by construction.
         """
-        self._reactor = _build_reactor()
-        self._listener = TcpListener.bind_reuseport(
-            config.bind_addr_be, config.port, config.backlog,
+        self = HttpServer[Self.G, MonotonicClock](
+            config,
+            router^,
+            TcpListener.bind_reuseport(
+                config.bind_addr_be, config.port, config.backlog,
+            ),
+            Optional[TlsConfig](tls_config^),
+            grpc^,
+            MonotonicClock(),
         )
+
+    def __init__(
+        out self,
+        config: HttpServerConfig,
+        var router: Router,
+        *,
+        var grpc: Self.G,
+        var clock: Self.C,
+        var tls_config: Optional[TlsConfig] = None,
+    ) raises:
+        """Construct a server that serves `grpc` on its h2 connections and
+        reads the time of its connection limits from `clock`
+        (`HttpServerConfig.limits`): `MonotonicClock` in production, a
+        `ManualClock` the test moves in a test. Plaintext, unless
+        `tls_config` is given; on a plaintext port with
+        `HttpServerConfig.h2_prior_knowledge` set, a client that starts with
+        the HTTP/2 preface is served as h2, so one port serves HTTP/1.1 and
+        gRPC."""
+        self = Self(
+            config,
+            router^,
+            TcpListener.bind_reuseport(
+                config.bind_addr_be, config.port, config.backlog,
+            ),
+            tls_config^,
+            grpc^,
+            clock^,
+        )
+
+    def __init__(
+        out self,
+        config: HttpServerConfig,
+        var router: Router,
+        var listener: TcpListener,
+        var tls_config: Optional[TlsConfig],
+        var grpc: Self.G,
+        var clock: Self.C,
+    ) raises:
+        """Every constructor ends here, with its bound `listener`. Registers
+        the listener for READ (accept-ready) so the reactor surfaces it in
+        poll_completions, and starts with an empty connection table.
+
+        The registration handle is dropped on purpose: a long-lived
+        registration on an fd the server holds until it drops ends with the
+        multiplexer fd, which the reactor's __del__ closes (the usual
+        `_ = listen_reg` pattern)."""
+        self._reactor = _build_reactor()
+        self._listener = listener^
         self._listen_fd = self._listener.fd()
         self._router = router^
         self._config = config
@@ -558,6 +410,7 @@ struct HttpServer[
             self._listen_fd, INTEREST_READ,
         )
         _ = _reg
+        # Per-pthread state.
         self._conns = Slab[ConnEntry]()
         self._fd_to_idx = Dict[Int, Int]()
         self._io_buf = Array[UInt8, REQ_BUF_BYTES](fill=UInt8(0))
@@ -566,8 +419,12 @@ struct HttpServer[
         self._reqs_handled = Int64(0)
         self._bytes_sent = Int64(0)
         self._chain = Optional[MiddlewareChain]()
-        self._tls_config = Optional[TlsConfig](tls_config^)
+        self._tls_config = tls_config^
         self._grpc = grpc^
+        self._clock = clock^
+        self._draining = False
+        self._drain_started_ns = 0
+        self._backlogged = False
 
     def install_middleware(mut self, var chain: MiddlewareChain):
         """Install a MiddlewareChain. Once installed, the server's
@@ -613,6 +470,116 @@ struct HttpServer[
         `with_tls` ctor variant). Surfaced for tests + diagnostics."""
         return Bool(self._tls_config)
 
+    def begin_drain(mut self):
+        """Start a drain: from the next serve iteration on, no connection is
+        accepted, an idle HTTP/1.1 connection is closed, a busy one closes
+        after its answer (`Connection: close`), an h2 one is told GOAWAY and
+        closed, and once `HttpServerConfig.limits.drain_timeout_ns` has
+        passed every connection still open is cut (http_server.conn_limits).
+        Serve on until `is_drained()`. A second call changes nothing."""
+        if self._draining:
+            return
+        self._draining = True
+        self._drain_started_ns = self._clock.now_ns()
+
+    def is_drained(self) -> Bool:
+        """True once a drain has begun and no connection is left."""
+        return self._draining and self._conns.len() == 0
+
+    def _accept_room(self) -> Int:
+        """How many more connections may be accepted now: none while the
+        server drains, all it is offered with no connection cap."""
+        if self._draining:
+            return 0
+        var cap = self._config.limits.max_connections
+        if cap <= 0:
+            return Int.MAX
+        return cap - self._conns.len()
+
+    def _accept_new(mut self) raises:
+        """Accept what the listener holds, as far as `_accept_room` allows,
+        each connection's clocks starting now. When the cap stops the
+        accepting, the rest waits in the kernel's queue and `_after_events`
+        accepts it once a connection ends. Raises when registering an
+        accepted connection with the reactor fails."""
+        var room = self._accept_room()
+        var accepted = 0
+        if room > 0:
+            var now = self._clock.now_ns()
+            var cap = self._config.limits.max_requests
+            if self._tls_config:
+                ref tls_cfg = self._tls_config.value()
+                accepted = accept_one_and_register_tls(
+                    self._listener,
+                    self._reactor,
+                    self._conns,
+                    self._fd_to_idx,
+                    tls_cfg,
+                    room,
+                    now,
+                    cap,
+                )
+            else:
+                accepted = accept_one_and_register(
+                    self._listener,
+                    self._reactor,
+                    self._conns,
+                    self._fd_to_idx,
+                    room,
+                    now,
+                    cap,
+                )
+        self._backlogged = not self._draining and accepted >= room
+
+    def _after_events(mut self, completions: List[Completion]) raises:
+        """The end of every serve iteration: the connections the poll
+        reported made progress, the time limits and the drain are applied
+        (`enforce_limits`), and a listener queue the cap left waiting is
+        accepted from when a connection has ended."""
+        var now = self._clock.now_ns()
+        note_progress(self._conns, self._fd_to_idx, completions, now)
+        enforce_limits(
+            self._conns,
+            self._fd_to_idx,
+            self._config.limits,
+            now,
+            self._draining,
+            self._drain_started_ns,
+            self._bytes_sent,
+        )
+        if self._backlogged and self._accept_room() > 0:
+            self._accept_new()
+
+    def _serve_h2_or_sniff(mut self, idx: Int) raises -> Bool:
+        """Serve the event of plaintext connection `idx` when it speaks h2,
+        or when it has not yet shown which protocol it speaks
+        (`HttpServerConfig.h2_prior_knowledge`). True when the event was
+        served here; False when it is the HTTP/1.1 round's (a TLS
+        connection is always the caller's)."""
+        if self._conns[idx].is_tls():
+            return False
+        if not self._conns[idx].is_h2():
+            if not self._config.h2_prior_knowledge or self._conns[idx]._sniffed:
+                return False
+            var seen = sniff_preface(self._conns[idx], self._io_buf)
+            if seen == SNIFF_H1:
+                return False
+            if seen == SNIFF_ENDED:
+                close_and_remove(self._conns, self._fd_to_idx, idx)
+                return True
+            if seen == SNIFF_WAIT:
+                return True
+        var keep_alive = serve_read_round_h2(
+            self._conns[idx],
+            self._router,
+            self._grpc,
+            self._reqs_handled,
+            self._bytes_sent,
+        )
+        if not keep_alive:
+            close_and_remove(self._conns, self._fd_to_idx, idx)
+        return True
+
     def serve_one_iteration(
         mut self,
         timeout_us: Int32,
@@ -638,30 +605,10 @@ struct HttpServer[
             var ev_fd = Int32(c.op_id)
             if ev_fd == self._listen_fd:
                 # New conn(s) waiting in the accept queue.
-                if self._tls_config:
-                    # TLS-aware accept path. Borrow
-                    # the TlsConfig non-owning ref from the Optional.
-                    ref tls_cfg = self._tls_config.value()
-                    try:
-                        _ = accept_one_and_register_tls(
-                            self._listener,
-                            self._reactor,
-                            self._conns,
-                            self._fd_to_idx,
-                            tls_cfg,
-                        )
-                    except e:
-                        _ = e  # cov: unreachable accept_one_and_register raises only if registering a just-accepted fd fails
-                else:
-                    try:
-                        _ = accept_one_and_register(
-                            self._listener,
-                            self._reactor,
-                            self._conns,
-                            self._fd_to_idx,
-                        )
-                    except e:
-                        _ = e  # cov: unreachable accept_one_and_register raises only if registering a just-accepted fd fails
+                try:
+                    self._accept_new()
+                except e:
+                    _ = e  # cov: unreachable accept_one_and_register raises only if registering a just-accepted fd fails
                 i = i + 1
                 continue
 
@@ -715,6 +662,8 @@ struct HttpServer[
                     if hs_outcome != TLS_OUTCOME_DONE:
                         i = i + 1
                         continue
+                    # The header clock starts at the end of the handshake.
+                    self._conns[idx]._since_ns = self._clock.now_ns()
                     # handshake just completed.
                     # Read back the ALPN-negotiated protocol and pivot.
                     var alpn_opt = self._conns[idx].tls_stream_ref(
@@ -773,7 +722,10 @@ struct HttpServer[
                 i = i + 1
                 continue
 
-            # Plaintext path — unchanged from the shape.
+            # Plaintext path.
+            if self._serve_h2_or_sniff(idx):
+                i = i + 1
+                continue
             if self._conns[idx]._state == CONN_STATE_WAITING_FOR_WRITABLE:
                 var drained = resume_pending_write(
                     self._conns[idx], self._bytes_sent,
@@ -888,6 +840,7 @@ struct HttpServer[
                     _ = e  # cov: unreachable close_and_remove raises only for an fd missing from fd_to_idx; idx came from it
             i = i + 1
 
+        self._after_events(completions)
         return n_events
 
     def serve_for_iterations(
@@ -969,12 +922,7 @@ struct HttpServer[
             var ev_fd = Int32(c.op_id)
             if ev_fd == self._listen_fd:
                 try:
-                    _ = accept_one_and_register(
-                        self._listener,
-                        self._reactor,
-                        self._conns,
-                        self._fd_to_idx,
-                    )
+                    self._accept_new()
                 except e:
                     _ = e  # cov: unreachable accept_one_and_register raises only if registering a just-accepted fd fails
                 i = i + 1
@@ -986,6 +934,10 @@ struct HttpServer[
                 continue
             var idx = maybe_idx.value()
 
+            # A plaintext h2 conn (`HttpServerConfig.h2_prior_knowledge`).
+            if self._serve_h2_or_sniff(idx):
+                i = i + 1
+                continue
             # A TLS/H2 conn accepted by `serve_one_iteration` (same table) can
             # reach this loop: drop it unread rather than mis-dispatch it.
             if self._conns[idx].is_tls() or self._conns[idx].is_h2():
@@ -1084,6 +1036,7 @@ struct HttpServer[
                     _ = e  # cov: unreachable close_and_remove raises only for an fd missing from fd_to_idx; idx came from it
             i = i + 1
 
+        self._after_events(completions)
         return n_events
 
     def serve_one_iteration_dispatch_chained[
@@ -1130,12 +1083,7 @@ struct HttpServer[
             var ev_fd = Int32(c.op_id)
             if ev_fd == self._listen_fd:
                 try:
-                    _ = accept_one_and_register(
-                        self._listener,
-                        self._reactor,
-                        self._conns,
-                        self._fd_to_idx,
-                    )
+                    self._accept_new()
                 except e:
                     _ = e  # cov: unreachable accept_one_and_register raises only if registering a just-accepted fd fails
                 i = i + 1
@@ -1147,6 +1095,10 @@ struct HttpServer[
                 continue
             var idx = maybe_idx.value()
 
+            # A plaintext h2 conn (`HttpServerConfig.h2_prior_knowledge`).
+            if self._serve_h2_or_sniff(idx):
+                i = i + 1
+                continue
             if self._conns[idx].is_tls() or self._conns[idx].is_h2():
                 try:
                     close_and_remove(self._conns, self._fd_to_idx, idx)
@@ -1247,6 +1199,7 @@ struct HttpServer[
                     _ = e  # cov: unreachable close_and_remove raises only for an fd missing from fd_to_idx; idx came from it
             i = i + 1
 
+        self._after_events(completions)
         return n_events
 
     def _deliver_suspended_responses[
@@ -1388,12 +1341,7 @@ struct HttpServer[
             # BUCKET 1 — listener fd: accept new conn(s).
             if ev_op == Int64(self._listen_fd):
                 try:
-                    _ = accept_one_and_register(
-                        self._listener,
-                        self._reactor,
-                        self._conns,
-                        self._fd_to_idx,
-                    )
+                    self._accept_new()
                 except e:
                     _ = e  # cov: unreachable accept_one_and_register raises only if registering a just-accepted fd fails
                 i = i + 1
@@ -1484,6 +1432,7 @@ struct HttpServer[
                     _ = e  # cov: unreachable close_and_remove raises only for an fd missing from fd_to_idx; idx came from it
             i = i + 1
 
+        self._after_events(completions)
         return n_events
 
     def _deliver_erased_responses[
@@ -1574,12 +1523,7 @@ struct HttpServer[
             # BUCKET 1 — listener fd: accept new conn(s).
             if ev_op == Int64(self._listen_fd):
                 try:
-                    _ = accept_one_and_register(
-                        self._listener,
-                        self._reactor,
-                        self._conns,
-                        self._fd_to_idx,
-                    )
+                    self._accept_new()
                 except e:
                     _ = e  # cov: unreachable accept_one_and_register raises only if registering a just-accepted fd fails
                 i = i + 1
@@ -1659,4 +1603,5 @@ struct HttpServer[
                     _ = e  # cov: unreachable close_and_remove raises only for an fd missing from fd_to_idx; idx came from it
             i = i + 1
 
+        self._after_events(completions)
         return n_events

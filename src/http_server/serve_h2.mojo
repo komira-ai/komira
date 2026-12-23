@@ -5,12 +5,14 @@
 # analog of `serve_read_round_tls` for the h2 path.
 #
 # Lifecycle:
-#   * After TLS handshake DONE + ALPN-readback == "h2", the accept loop
-#     calls `install_h2_state(...)` on ConnEntry, sets the conn state to
+#   * After TLS handshake DONE + ALPN-readback == "h2", or when a plaintext
+#     conn's first bytes are the client preface (`h2_io.sniff_preface`), the
+#     serve loop installs h2 state on the ConnEntry, sets the conn state to
 #     CONN_STATE_H2_PREFACE_WAIT, and routes subsequent read-events to
 #     `serve_read_round_h2`.
 #   * `serve_read_round_h2`:
-#       - reads ciphertext bytes via TlsStream.read_app
+#       - reads bytes via `h2_io.h2_read` (TlsStream.read_app, or the plain
+#         socket)
 #       - appends to H2ConnectionState.recv_buf
 #       - in CONN_STATE_H2_PREFACE_WAIT: validates the 24-byte client
 #         preface via codec.h2.connection_preface.check_client_preface;
@@ -19,7 +21,7 @@
 #       - in CONN_STATE_H2_ACTIVE: loops decoding frames via
 #         codec.h2.frame.decode_frame; dispatches each to the appropriate
 #         per-frame-type handler
-#       - flushes pending_out via TlsStream.write_app
+#       - flushes pending_out via `h2_io.h2_write`
 #
 # Encapsulation:
 #   * Zero UnsafePointer in public signatures.
@@ -134,6 +136,7 @@ from http_server.connection import (
     ConnEntry,
     REQ_BUF_BYTES,
 )
+from http_server.h2_io import h2_read, h2_write
 from http_server.serve_h2_headers import _validate_h2_request_headers
 from http_server.serve_h2_flow import (
     H2_MAX_BUFFERED_REQUEST_BODY,
@@ -1452,25 +1455,23 @@ def _discard_input(mut entry: ConnEntry):
     larger than SETTINGS_MAX_FRAME_SIZE is refused on its 9-byte header, with
     the rest of the frame unread, and close(2) on a socket with unread bytes
     sends RST (POSIX), which can reach the peer ahead of the GOAWAY."""
-    ref tls_opt = entry.tls_stream_ref()
-    if not tls_opt:
-        return  # cov: unreachable the caller returned early unless the entry holds a TLS stream
     var reads = 0
     while reads < 64:
         var buf = List[UInt8]()
         buf.reserve(REQ_BUF_BYTES)
         buf.resize(unsafe_uninit_length=REQ_BUF_BYTES)
-        var r = tls_opt.value().read_app(buf, REQ_BUF_BYTES)
+        var r = h2_read(entry, buf, REQ_BUF_BYTES)
         if r[0] != TLS_OUTCOME_DONE or r[1] <= 0:
             return
         reads = reads + 1
 
 
 def _flush_pending_out(mut entry: ConnEntry, mut bytes_sent: Int64) -> Int:
-    """Write the connection's `pending_out` through TLS until it is drained,
-    the write blocks, or 64 writes have gone out.
+    """Write the connection's `pending_out` (through TLS, or on the plain
+    socket: `h2_write`) until it is drained, the write blocks, or 64 writes
+    have gone out.
 
-    write_app may return partial (n < len) under kernel send-buffer pressure
+    A write may return partial (n < len) under kernel send-buffer pressure
     (TLS_OUTCOME_DONE with smaller n) or BLOCKED_ON_WRITE. Either way the
     unwritten tail goes back at the front of `pending_out`, ahead of anything
     queued since, and is pinned (`H2ConnectionState.pin_out_bytes`): it may
@@ -1482,11 +1483,8 @@ def _flush_pending_out(mut entry: ConnEntry, mut bytes_sent: Int64) -> Int:
     after TLS); at 8 the GOAWAY+RST could be stranded in the tail for a later
     round, racing h2spec's WaitEvent timeout.
 
-    Returns _FLUSH_ERROR on a TLS write error or missing state,
+    Returns _FLUSH_ERROR on a write error or missing state,
     _FLUSH_DRAINED when nothing is left, _FLUSH_PARTIAL otherwise."""
-    ref tls_opt = entry.tls_stream_ref()
-    if not tls_opt:
-        return _FLUSH_ERROR  # cov: unreachable the caller returned early unless the entry holds a TLS stream
     var out_bytes: List[UInt8]
     ref h2_opt = entry.h2_state_ref()
     if h2_opt:
@@ -1499,7 +1497,7 @@ def _flush_pending_out(mut entry: ConnEntry, mut bytes_sent: Int64) -> Int:
     var write_iter = 0
     while write_offset < out_len and write_iter < max_write_iters:
         var remaining = Span(out_bytes)[write_offset:out_len]
-        var write_outcome_and_n = tls_opt.value().write_app(remaining)
+        var write_outcome_and_n = h2_write(entry, remaining)
         var write_outcome = write_outcome_and_n[0]
         var nwrote = write_outcome_and_n[1]
         if write_outcome == TLS_OUTCOME_ERROR:
@@ -1512,11 +1510,11 @@ def _flush_pending_out(mut entry: ConnEntry, mut bytes_sent: Int64) -> Int:
             break
         if write_outcome == TLS_OUTCOME_BLOCKED_ON_READ:
             # TLS rekey wants a read; stash tail + return.
-            break  # cov: unreachable s2n never blocks a TLS 1.3 write on a read (there is no renegotiation)
+            break  # cov: unreachable s2n never blocks a TLS 1.3 write on a read (there is no renegotiation), and a plain write never reports it
         if nwrote == 0 and write_outcome == TLS_OUTCOME_DONE:
             # No progress this iter and no block signal — bail to avoid
-            # infinite-spin (shouldn't happen with s2n, but defensive).
-            break  # cov: unreachable s2n reports DONE only after writing at least one byte of a non-empty buffer
+            # infinite-spin (neither s2n nor write(2) does this, but defensive).
+            break  # cov: unreachable s2n and write(2) report DONE only after writing at least one byte of a non-empty buffer
         write_iter = write_iter + 1
     if write_offset >= out_len:
         return _FLUSH_DRAINED
@@ -1544,7 +1542,8 @@ def serve_read_round_h2[
 
     Per-call flow:
       1. Read-and-dispatch INNER LOOP: repeat
-           a. read decrypted bytes from TLS into h2.recv_buf
+           a. read bytes into h2.recv_buf (decrypted from TLS, or from the
+              plain socket of a prior-knowledge connection: `h2_read`)
            b. if CONN_STATE_H2_PREFACE_WAIT: try preface
            c. if CONN_STATE_H2_ACTIVE: dispatch frames
          until read_app returns BLOCKED_ON_READ (no more bytes ready) OR
@@ -1561,20 +1560,15 @@ def serve_read_round_h2[
          pending_out for the next round to drain.
       3. If GOAWAY sent + queue drained: return False (caller closes).
 
-    Pre-condition: entry.is_tls() && entry.is_h2() && TLS handshake DONE.
+    Pre-condition: entry.is_h2(), and on a TLS connection the handshake is
+    DONE.
 
     Returns:
       * True  — conn alive; keep in the table
       * False — caller should drop the conn
     """
-    if not entry.is_tls():
-        return False
     if not entry.is_h2():
         return False
-
-    ref tls_opt = entry.tls_stream_ref()
-    if not tls_opt:
-        return False  # cov: unreachable the caller returned early unless the entry holds a TLS stream
 
     # ---- step 1: read-and-dispatch INNER LOOP ----
     # Limit to a small max-iterations to avoid starving other conns in
@@ -1591,9 +1585,7 @@ def serve_read_round_h2[
         var rd_buf = List[UInt8]()
         rd_buf.reserve(REQ_BUF_BYTES)
         rd_buf.resize(unsafe_uninit_length=REQ_BUF_BYTES)
-        var read_outcome_and_n = tls_opt.value().read_app(
-            rd_buf, REQ_BUF_BYTES,
-        )
+        var read_outcome_and_n = h2_read(entry, rd_buf, REQ_BUF_BYTES)
         var read_outcome = read_outcome_and_n[0]
         var got = read_outcome_and_n[1]
         if read_outcome == TLS_OUTCOME_ERROR:
@@ -1605,7 +1597,8 @@ def serve_read_round_h2[
             var rd_view = Span(rd_buf)[0:got]
             h2_opt.value().append_recv_bytes(rd_view)
         elif read_outcome == TLS_OUTCOME_DONE and got == 0:
-            # Peer sent close_notify (graceful EOF). Stop reading, but
+            # Peer sent close_notify, or its FIN on a plain socket
+            # (graceful EOF). Stop reading, but
             # we still want to flush any queued response in step 2.
             hit_peer_eof = True
 
@@ -1652,7 +1645,7 @@ def serve_read_round_h2[
             break
         if read_outcome == TLS_OUTCOME_BLOCKED_ON_WRITE:
             # Defensive: end the round (s2n_recv does not report this).
-            break  # cov: unreachable s2n_recv never reports BLOCKED_ON_WRITE: it sets *blocked to READ on entry and NOT_BLOCKED on success only
+            break  # cov: unreachable s2n_recv never reports BLOCKED_ON_WRITE (it sets *blocked to READ on entry and NOT_BLOCKED on success only), nor does a plain read
         if hit_peer_eof:
             break
         # Otherwise: we got some bytes; loop and try to absorb more. Write
@@ -1732,12 +1725,11 @@ def serve_read_round_h2[
     # that is guaranteed to arrive, not hoping it arrives first.
     #
     # ⚠ CONSEQUENCE: a peer that sends GOAWAY and then goes
-    # silent forever holds its conn slot instead of being dropped at
-    # once. That is not a new class -- this server has NO idle-conn reaper
-    # at all (grep `server.mojo` for one: the only timeouts are the poll's
-    # own `timeout_us`), so a peer that connects and says nothing already
-    # holds a slot indefinitely. If an idle reaper is ever added it covers
-    # this case with everything else; a GOAWAY-specific timer here would be
-    # the wrong altitude for it.
+    # silent holds its conn slot instead of being dropped at once, as any
+    # silent peer does: the server's read limit
+    # (`ConnectionLimits.read_timeout_ns`, http_server.conn_limits) drops it
+    # with everything else that stops sending. With no read limit set it
+    # holds the slot indefinitely; a GOAWAY-specific timer here would be the
+    # wrong altitude for it.
 
     return not conn_should_close
