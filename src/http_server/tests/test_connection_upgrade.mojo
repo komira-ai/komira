@@ -38,8 +38,6 @@
 #     raises.
 # =============================================================================
 
-from std.ffi import external_call
-from std.sys.info import CompilationTarget
 from std.testing import (
     TestSuite,
     assert_equal,
@@ -52,9 +50,12 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.completion_queue import RegistrationHandle
 from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
 from async_rt.reactor.socket_io import try_io_read, try_io_write
+from async_rt.reactor.socket_setup import set_nonblocking
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from async_rt.runtime.tcp_stream import TcpStream
+from libc.owned_fd import OwnedFd
+from libc.unix_socket import unix_socketpair
 from http_core.codec.h1.limits import ParseLimits
 from http_core.codec.types import HttpRequest, HttpResponse
 from http_core.transport.grpc_emit import NoopGrpcDispatch
@@ -171,19 +172,21 @@ struct _NoUpgrade(StreamedRequestDispatcher):
 # -----------------------------------------------------------------------------
 
 
-def _socketpair() raises -> Array[Int32, 2]:
-    var pair = Array[Int32, 2](fill=Int32(-1))
-    # SAFETY: `pair` is a stack local that outlives the call; socketpair(2)
-    # writes two ints into it and retains nothing.
-    var rc = external_call["socketpair", Int32](
-        Int32(1), Int32(1), Int32(0), pair.unsafe_ptr()
-    )
-    if rc < 0:
-        raise Error("socketpair(AF_UNIX, SOCK_STREAM) failed")
-    for i in range(2):
-        if external_call["komira_fcntl_set_nonblock", Int32](pair[i]) < 0:
-            raise Error("set_nonblock failed")
-    return pair^
+def _released(mut end: OwnedFd) -> Int32:
+    """Take the descriptor out of `end`, which then closes nothing, and
+    return it: the caller owns it now. libc's `OwnedFd` has no release of
+    its own; this sets the number it holds to -1, as `TcpStream.release_fd`
+    does for a stream."""
+    var fd = end.raw()
+    end._fd[] = Int32(-1)
+    return fd
+
+
+def _client_end(mut end: OwnedFd) -> OwnedFd:
+    """Move `end` out of a `SocketPair`, leaving an empty `OwnedFd`."""
+    var out = OwnedFd(Int32(-1))
+    swap(out, end)
+    return out^
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -210,10 +213,6 @@ def _send_bytes(fd: Int32, b: List[UInt8]) raises:
 
 def _send(fd: Int32, s: String) raises:
     _send_bytes(fd, _bytes(s))
-
-
-def _close(fd: Int32):
-    _ = external_call["close", Int32](fd)
 
 
 struct _Got(Movable):
@@ -309,24 +308,33 @@ def _read_conn(mut conn: UpgradedConnection, want: Int) raises -> List[UInt8]:
 struct _Rig(Movable):
     var entry: ConnEntry
     var peer: Int32
+    var peer_end: OwnedFd
     var io: Array[UInt8, REQ_BUF_BYTES]
     var reactor: Reactor[NoopSink]
     var reqs: Int64
     var sent: Int64
 
     def __init__(out self) raises:
-        var fds = _socketpair()
+        var sockets = unix_socketpair()
+        set_nonblocking(sockets.first.raw())
+        set_nonblocking(sockets.second.raw())
+        var server = _released(sockets.first)
         self.entry = ConnEntry(
-            stream=TcpStream(fds[0]),
-            reg=RegistrationHandle(_fd=fds[0]),
+            stream=TcpStream(server),
+            reg=RegistrationHandle(_fd=server),
         )
-        self.peer = fds[1]
+        self.peer = sockets.second.raw()
+        self.peer_end = _client_end(sockets.second)
         self.io = Array[UInt8, REQ_BUF_BYTES](fill=UInt8(0))
         self.reactor = Reactor[NoopSink](
             NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK
         )
         self.reqs = Int64(0)
         self.sent = Int64(0)
+
+    def close_peer(mut self):
+        """The client closes its end."""
+        self.peer_end = OwnedFd(Int32(-1))
 
     def step[SD: StreamedRequestDispatcher](mut self, mut handler: SD) -> Bool:
         """One streamed round; True while the server keeps the connection."""
@@ -363,27 +371,15 @@ def _upgraded_rig(mut handler: _Upgrader, early: List[UInt8]) raises -> _Rig:
 # -----------------------------------------------------------------------------
 
 
-def _connect_tcp(port: UInt16) raises -> Int32:
-    var fd = external_call["socket", Int32](Int32(2), Int32(1), Int32(0))
-    if fd < 0:
-        raise Error("socket() failed")
-    var addr = Array[UInt8, 16](fill=UInt8(0))
-    comptime if CompilationTarget.is_macos():
-        addr[0] = UInt8(16)
-        addr[1] = UInt8(2)
-    else:
-        addr[0] = UInt8(2)
-    addr[2] = UInt8(Int(port >> 8) & 0xFF)
-    addr[3] = UInt8(Int(port) & 0xFF)
-    addr[4] = UInt8(127)
-    addr[7] = UInt8(1)
-    # SAFETY: `addr` is a stack local read synchronously by connect(2).
-    if external_call["connect", Int32](fd, addr.unsafe_ptr(), UInt32(16)) < 0:
-        _close(fd)
-        raise Error("connect() failed")
-    if external_call["komira_fcntl_set_nonblock", Int32](fd) < 0:
-        raise Error("set_nonblock failed")
-    return fd
+def _connect_tcp(port: UInt16) raises -> TcpStream:
+    """A non-blocking client connected to the loopback port `port`."""
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var dialed = TcpStream.connect_loopback[NoopSink](reactor, port)
+    # Unregistered, so it outlives the runtime it was dialled with.
+    var client = TcpStream(dialed.release_fd())
+    _ = rt^
+    return client^
 
 
 def _step(
@@ -402,7 +398,8 @@ def test_after_an_upgrade_on_loopback_the_handler_reads_the_clients_first_frame(
     var server = HttpServer(
         config=HttpServerConfig.default_ephemeral(), router=Router()
     )
-    var client = _connect_tcp(server.local_port())
+    var tcp = _connect_tcp(server.local_port())
+    var client = tcp.fd()
     var handler = _Upgrader()
     _send(client, _OFFER)
     for _ in range(100):
@@ -430,7 +427,7 @@ def test_after_an_upgrade_on_loopback_the_handler_reads_the_clients_first_frame(
     assert_equal(conn.write(Span(reply)), len(reply))
     assert_true(_read_until(client, len(reply)) == reply)
     _ = conn^
-    _close(client)
+    _ = tcp^  # the client closes
 
 
 # -----------------------------------------------------------------------------
@@ -451,6 +448,7 @@ def test_the_101_goes_out_as_the_handler_made_it_and_hands_over_the_socket() rai
     assert_equal(rig.entry._stream.fd(), Int32(-1))
     assert_equal(handler.conn.value().fd(), server_fd)
     assert_equal(rig.reqs, Int64(1))
+    _ = rig^  # the client end lives to here
 
 
 def test_bytes_sent_behind_the_head_are_the_first_read() raises:
@@ -465,6 +463,7 @@ def test_bytes_sent_behind_the_head_are_the_first_read() raises:
     var second = _bytes("second frame")
     _send_bytes(rig.peer, second)
     assert_true(_read_conn(conn, len(second)) == second)
+    _ = rig^  # the client end lives to here
 
 
 def test_a_body_read_before_the_101_is_not_part_of_the_new_protocol() raises:
@@ -482,6 +481,7 @@ def test_a_body_read_before_the_101_is_not_part_of_the_new_protocol() raises:
     assert_equal(_text(handler.body), "body")
     var conn = handler.conn.take()
     assert_equal(_text(_read_conn(conn, 5)), "FRAME")
+    _ = rig^  # the client end lives to here
 
 
 # -----------------------------------------------------------------------------
@@ -510,6 +510,7 @@ def test_a_101_to_a_request_without_an_upgrade_header_is_answered_500() raises:
     var answer = _text(_read_all(rig.peer).data)
     _assert_500(answer)
     assert_true(answer.endswith("\r\n\r\n/next"), answer)
+    _ = rig^  # the client end lives to here
 
 
 def test_a_101_to_a_request_with_an_empty_upgrade_header_is_answered_500() raises:
@@ -525,6 +526,7 @@ def test_a_101_to_a_request_with_an_empty_upgrade_header_is_answered_500() raise
     assert_true(rig.step(handler))
     assert_equal(handler.upgraded_calls, 0)
     _assert_500(_text(_read_all(rig.peer).data))
+    _ = rig^  # the client end lives to here
 
 
 def test_a_101_to_an_http_1_0_request_is_answered_500() raises:
@@ -540,6 +542,7 @@ def test_a_101_to_an_http_1_0_request_is_answered_500() raises:
     _ = rig.step(handler)
     assert_equal(handler.upgraded_calls, 0)
     _assert_500(_text(_read_all(rig.peer).data))
+    _ = rig^  # the client end lives to here
 
 
 def test_a_101_before_the_body_is_read_is_answered_500_and_closes() raises:
@@ -558,6 +561,7 @@ def test_a_101_before_the_body_is_read_is_answered_500_and_closes() raises:
     var answer = _text(_read_all(rig.peer).data)
     _assert_500(answer)
     assert_true(answer.find("connection: close\r\n") >= 0, answer)
+    _ = rig^  # the client end lives to here
 
 
 def test_a_101_to_a_client_that_closed_closes_without_upgraded() raises:
@@ -566,10 +570,11 @@ def test_a_101_to_a_client_that_closed_closes_without_upgraded() raises:
     var handler = _Upgrader()
     var rig = _Rig()
     _send(rig.peer, _OFFER)
-    _close(rig.peer)
+    rig.close_peer()
     assert_false(rig.step(handler))
     assert_equal(handler.calls, 1)
     assert_equal(handler.upgraded_calls, 0)
+    _ = rig^  # the client end lives to here
 
 
 def test_a_101_behind_a_parked_100_continue_closes_without_upgraded() raises:
@@ -587,6 +592,7 @@ def test_a_101_behind_a_parked_100_continue_closes_without_upgraded() raises:
     assert_false(rig.step(handler))
     assert_equal(handler.calls, 1)
     assert_equal(handler.upgraded_calls, 0)
+    _ = rig^  # the client end lives to here
 
 
 # -----------------------------------------------------------------------------
@@ -608,6 +614,7 @@ def test_a_handler_without_upgraded_closes_the_connection_after_the_101() raises
     _send(rig.peer, _OFFER)
     assert_false(rig.step(handler))
     _assert_closed_after_101(rig.peer)
+    _ = rig^  # the client end lives to here
 
 
 def test_a_raise_from_upgraded_closes_the_connection() raises:
@@ -620,6 +627,7 @@ def test_a_raise_from_upgraded_closes_the_connection() raises:
     assert_equal(handler.upgraded_calls, 1)
     assert_false(Bool(handler.conn))
     _assert_closed_after_101(rig.peer)
+    _ = rig^  # the client end lives to here
 
 
 def test_dropping_the_upgraded_connection_closes_it() raises:
@@ -629,6 +637,7 @@ def test_dropping_the_upgraded_connection_closes_it() raises:
     var rig = _upgraded_rig(handler, List[UInt8]())
     handler.conn = None
     _assert_closed_after_101(rig.peer)
+    _ = rig^  # the client end lives to here
 
 
 # -----------------------------------------------------------------------------
@@ -659,12 +668,16 @@ def test_read_with_nothing_within_the_wait_raises() raises:
 
 
 def test_read_returns_0_when_the_client_ends_its_side() raises:
+    """The client reads the 101, then closes: the read finds the end of the
+    stream."""
     var handler = _Upgrader()
     var rig = _upgraded_rig(handler, List[UInt8]())
     var conn = handler.conn.take()
-    _ = external_call["shutdown", Int32](rig.peer, Int32(1))
+    assert_equal(_text(_read_all(rig.peer).data), _SWITCH)
+    rig.close_peer()
     var buf = List[UInt8](length=8, fill=UInt8(0))
     assert_equal(conn.read(Span(buf), 0), 0)
+    _ = rig^  # the client end lives to here
 
 
 def test_read_raises_when_the_connection_is_reset() raises:
@@ -673,10 +686,11 @@ def test_read_raises_when_the_connection_is_reset() raises:
     var handler = _Upgrader()
     var rig = _upgraded_rig(handler, List[UInt8]())
     var conn = handler.conn.take()
-    _close(rig.peer)
+    rig.close_peer()
     var buf = List[UInt8](length=8, fill=UInt8(0))
     with assert_raises(contains="the read failed"):
         _ = conn.read(Span(buf), 0)
+    _ = rig^  # the client end lives to here
 
 
 def test_write_sends_nothing_for_an_empty_buffer_and_0_when_full() raises:
@@ -701,10 +715,11 @@ def test_write_raises_when_the_client_has_closed() raises:
     var handler = _Upgrader()
     var rig = _upgraded_rig(handler, List[UInt8]())
     var conn = handler.conn.take()
-    _close(rig.peer)
+    rig.close_peer()
     var data = _bytes("late")
     with assert_raises(contains="the send failed"):
         _ = conn.write(Span(data))
+    _ = rig^  # the client end lives to here
 
 
 def main() raises:

@@ -38,9 +38,7 @@
 #     is parked, and one whose file body drained as its last answer.
 # =============================================================================
 
-from std.ffi import external_call
 from std.pathlib import Path
-from std.sys.info import CompilationTarget
 from std.testing import (
     TestSuite,
     assert_equal,
@@ -55,10 +53,16 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.completion_queue import RegistrationHandle
 from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
 from async_rt.reactor.socket_io import try_io_read, try_io_write
-from async_rt.reactor.socket_setup import set_so_rcvbuf, set_so_sndbuf
+from async_rt.reactor.socket_setup import (
+    set_nonblocking,
+    set_so_rcvbuf,
+    set_so_sndbuf,
+)
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from async_rt.runtime.tcp_stream import TcpStream
+from libc.owned_fd import OwnedFd
+from libc.unix_socket import unix_socketpair
 from http_core.codec.h1.limits import ParseLimits
 from http_core.codec.types import (
     HttpMethod,
@@ -222,19 +226,21 @@ struct _Files(StreamedRequestDispatcher):
 # -----------------------------------------------------------------------------
 
 
-def _socketpair() raises -> Array[Int32, 2]:
-    var pair = Array[Int32, 2](fill=Int32(-1))
-    # SAFETY: `pair` is a stack local that outlives the call; socketpair(2)
-    # writes two ints into it and retains nothing.
-    var rc = external_call["socketpair", Int32](
-        Int32(1), Int32(1), Int32(0), pair.unsafe_ptr()
-    )
-    if rc < 0:
-        raise Error("socketpair(AF_UNIX, SOCK_STREAM) failed")
-    for i in range(2):
-        if external_call["komira_fcntl_set_nonblock", Int32](pair[i]) < 0:
-            raise Error("set_nonblock failed")
-    return pair^
+def _released(mut end: OwnedFd) -> Int32:
+    """Take the descriptor out of `end`, which then closes nothing, and
+    return it: the caller owns it now. libc's `OwnedFd` has no release of
+    its own; this sets the number it holds to -1, as `TcpStream.release_fd`
+    does for a stream."""
+    var fd = end.raw()
+    end._fd[] = Int32(-1)
+    return fd
+
+
+def _client_end(mut end: OwnedFd) -> OwnedFd:
+    """Move `end` out of a `SocketPair`, leaving an empty `OwnedFd`."""
+    var out = OwnedFd(Int32(-1))
+    swap(out, end)
+    return out^
 
 
 def _send(fd: Int32, s: String) raises:
@@ -242,10 +248,6 @@ def _send(fd: Int32, s: String) raises:
     var r = try_io_write(fd, Span(b))
     if not r.is_ready() or Int(r.value()) != len(b):
         raise Error("the peer could not send its bytes")
-
-
-def _close(fd: Int32):
-    _ = external_call["close", Int32](fd)
 
 
 struct _Got(Movable):
@@ -324,24 +326,33 @@ struct _Answer(Movable):
 struct _Rig(Movable):
     var entry: ConnEntry
     var peer: Int32
+    var peer_end: OwnedFd
     var io: Array[UInt8, REQ_BUF_BYTES]
     var reactor: Reactor[NoopSink]
     var reqs: Int64
     var sent: Int64
 
     def __init__(out self) raises:
-        var fds = _socketpair()
+        var sockets = unix_socketpair()
+        set_nonblocking(sockets.first.raw())
+        set_nonblocking(sockets.second.raw())
+        var server = _released(sockets.first)
         self.entry = ConnEntry(
-            stream=TcpStream(fds[0]),
-            reg=RegistrationHandle(_fd=fds[0]),
+            stream=TcpStream(server),
+            reg=RegistrationHandle(_fd=server),
         )
-        self.peer = fds[1]
+        self.peer = sockets.second.raw()
+        self.peer_end = _client_end(sockets.second)
         self.io = Array[UInt8, REQ_BUF_BYTES](fill=UInt8(0))
         self.reactor = Reactor[NoopSink](
             NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK
         )
         self.reqs = Int64(0)
         self.sent = Int64(0)
+
+    def close_peer(mut self):
+        """The client closes its end."""
+        self.peer_end = OwnedFd(Int32(-1))
 
     def step(mut self, mut handler: _Files) -> Bool:
         """One streamed round; True while the connection stays open."""
@@ -388,29 +399,17 @@ def _rig_answer(path: String, request: String) raises -> _Answer:
 # -----------------------------------------------------------------------------
 
 
-def _connect_tcp(port: UInt16) raises -> Int32:
-    var fd = external_call["socket", Int32](Int32(2), Int32(1), Int32(0))
-    if fd < 0:
-        raise Error("socket() failed")
-    # A small window, set before the connection exists, so the file parks.
-    set_so_rcvbuf(fd, Int32(_SMALL_BUF))
-    var addr = Array[UInt8, 16](fill=UInt8(0))
-    comptime if CompilationTarget.is_macos():
-        addr[0] = UInt8(16)
-        addr[1] = UInt8(2)
-    else:
-        addr[0] = UInt8(2)
-    addr[2] = UInt8(Int(port >> 8) & 0xFF)
-    addr[3] = UInt8(Int(port) & 0xFF)
-    addr[4] = UInt8(127)
-    addr[7] = UInt8(1)
-    # SAFETY: `addr` is a stack local read synchronously by connect(2).
-    if external_call["connect", Int32](fd, addr.unsafe_ptr(), UInt32(16)) < 0:
-        _close(fd)
-        raise Error("connect() failed")
-    if external_call["komira_fcntl_set_nonblock", Int32](fd) < 0:
-        raise Error("set_nonblock failed")
-    return fd
+def _connect_tcp(port: UInt16) raises -> TcpStream:
+    """A non-blocking client connected to the loopback port `port`."""
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var dialed = TcpStream.connect_loopback[NoopSink](reactor, port)
+    # Unregistered, so it outlives the runtime it was dialled with.
+    var client = TcpStream(dialed.release_fd())
+    _ = rt^
+    # A small window, so the file answers the client does not read park.
+    set_so_rcvbuf(client.fd(), Int32(_SMALL_BUF))
+    return client^
 
 
 comptime _SMALL_BUF = 8192
@@ -473,7 +472,8 @@ def test_a_range_request_on_loopback_gets_206_with_the_asked_bytes() raises:
     var data = _pattern(size)
     var path = _file("ranged_loopback_206.bin", data)
     var server = _small_server()
-    var client = _connect_tcp(server.local_port())
+    var tcp = _connect_tcp(server.local_port())
+    var client = tcp.fd()
     var handler = _Files(path)
     var last = size - 501
     _send(
@@ -504,7 +504,7 @@ def test_a_range_request_on_loopback_gets_206_with_the_asked_bytes() raises:
             raise Error("byte " + String(i) + " of the range differs")
     assert_true(_ends_with(answer.body, tail))
     assert_equal(handler.calls, 2)
-    _close(client)
+    _ = tcp^  # the client closes
 
 
 def test_a_range_past_the_end_on_loopback_gets_416() raises:
@@ -513,7 +513,8 @@ def test_a_range_past_the_end_on_loopback_gets_416() raises:
     var data = _pattern(1000)
     var path = _file("ranged_loopback_416.bin", data)
     var server = _small_server()
-    var client = _connect_tcp(server.local_port())
+    var tcp = _connect_tcp(server.local_port())
+    var client = tcp.fd()
     var handler = _Files(path)
     _send(
         client,
@@ -528,7 +529,7 @@ def test_a_range_past_the_end_on_loopback_gets_416() raises:
     ) + _text(next_text)
     _serve_until(server, handler, client, got, len(want.as_bytes()))
     assert_equal(_text(got.data), want)
-    _close(client)
+    _ = tcp^  # the client closes
 
 
 # -----------------------------------------------------------------------------
@@ -741,6 +742,7 @@ def test_a_file_that_ends_early_drops_the_connection() raises:
     var answer = _Answer(got.data)
     assert_true(answer.has("content-length: 1000"))
     assert_true(answer.body == _pattern(50))
+    _ = rig^  # the client end lives to here
 
 
 def test_a_file_answer_to_a_client_that_closed_drops_the_connection() raises:
@@ -748,9 +750,10 @@ def test_a_file_answer_to_a_client_that_closed_drops_the_connection() raises:
     var rig = _Rig()
     var handler = _Files(path)
     _send(rig.peer, "GET /file HTTP/1.1\r\nHost: x\r\n\r\n")
-    _close(rig.peer)
+    rig.close_peer()
     assert_false(rig.step(handler))
     assert_equal(handler.calls, 1)
+    _ = rig^  # the client end lives to here
 
 
 def test_a_file_answer_to_a_connection_close_request_closes_after_it() raises:
@@ -768,6 +771,7 @@ def test_a_file_answer_to_a_connection_close_request_closes_after_it() raises:
     got.drain(rig.peer)
     assert_true(_Answer(got.data).body == data)
     assert_equal(handler.calls, 1)
+    _ = rig^  # the client end lives to here
 
 
 def test_a_file_answer_behind_a_parked_100_continue_queues_behind_it() raises:
@@ -796,6 +800,7 @@ def test_a_file_answer_behind_a_parked_100_continue_queues_behind_it() raises:
     for i in range(after, len(got.data)):
         tail.append(got.data[i])
     assert_true(_Answer(tail).body == data)
+    _ = rig^  # the client end lives to here
 
 
 def test_a_file_body_kept_with_a_raise_is_never_sent() raises:
@@ -817,6 +822,7 @@ def test_a_file_body_kept_with_a_raise_is_never_sent() raises:
     assert_true(text.startswith("HTTP/1.1 500 Internal Server Error\r\n"))
     assert_true(text.endswith(_text(_ok_bytes("/next"))), text)
     assert_true(text.find(_text(_slice(_pattern(500), 0, 9))) < 0, text)
+    _ = rig^  # the client end lives to here
 
 
 # -----------------------------------------------------------------------------
@@ -827,11 +833,12 @@ def test_a_file_body_kept_with_a_raise_is_never_sent() raises:
 def test_the_loop_removes_a_client_that_closes_while_its_file_body_is_parked() raises:
     var path = _file("ranged_loop_gone.bin", _pattern(4 << 20))
     var server = _small_server()
-    var client = _connect_tcp(server.local_port())
+    var tcp = _connect_tcp(server.local_port())
+    var client = tcp.fd()
     var handler = _Files(path)
     _send(client, "GET /file HTTP/1.1\r\nHost: x\r\n\r\n")
     _serve_first_park(server, handler)
-    _close(client)
+    _ = tcp^  # the client closes
     for _ in range(200):
         _ = serve_one_iteration_streamed[_Files, _Rt](
             server, handler, _POLL_US, _IDLE_MS
@@ -848,7 +855,8 @@ def test_the_loop_closes_after_a_parked_file_body_that_was_the_last() raises:
     var data = _pattern(size)
     var path = _file("ranged_loop_last.bin", data)
     var server = _small_server()
-    var client = _connect_tcp(server.local_port())
+    var tcp = _connect_tcp(server.local_port())
+    var client = tcp.fd()
     var handler = _Files(path)
     _send(client, "GET /file HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
     _serve_first_park(server, handler)
@@ -857,7 +865,7 @@ def test_the_loop_closes_after_a_parked_file_body_that_was_the_last() raises:
     assert_true(got.eof)
     assert_true(_Answer(got.data).body == data)
     assert_equal(server.live_conn_count(), 0)
-    _close(client)
+    _ = tcp^  # the client closes
 
 
 def main() raises:
