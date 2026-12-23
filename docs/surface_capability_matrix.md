@@ -163,10 +163,11 @@ build fails on:
   elsewhere is refused); a target that is no test: it has no
   `ExternalRunnerTestInfo` (what every test rule gives, `mojo_test` among
   them), is not a `mojo_library` whose `test_srcs` weld a test (a library
-  with no `test_srcs` is no test), and is not a `py_test` or
-  `python_binding_test`, whose script runs as a build action and which give
-  `PythonTestInfo` (any other Python target, a `python_source_package` say,
-  is no test); a test that already fills another cell of
+  with no `test_srcs` is no test), is not a `node_binding_test`, whose
+  `node --test` runs as a build action and which gives `NodeTestInfo`, and
+  is not a `py_test` or `python_binding_test`, whose script runs as a build
+  action and which give `PythonTestInfo` (any other Python target, a
+  `python_source_package` say, is no test); a test that already fills another cell of
   the same surface, however spelt (each filled cell names a test of its
   own).
 - **A malformed ledger**: an unknown surface or capability in a row; a second
@@ -205,8 +206,9 @@ read, naming the attribute.
    out) and checks the result against an **independent oracle**: a reference
    implementation or expected values computed outside komira, never komira's
    own output. A `mojo_test`, a `mojo_library` whose `test_srcs` hold the
-   test, a `py_test` or `python_binding_test` (the pandas and polars
-   surfaces' tests), or any other test rule. Its `visibility` must include
+   test, a `node_binding_test` (the ts_polars surface's tests), a `py_test`
+   or `python_binding_test` (the pandas and polars surfaces' tests), or any
+   other test rule. Its `visibility` must include
    `//:surface_capability_matrix` (or be `PUBLIC`), since the lint depends on
    it, and it must be compatible with Linux x86-64, the platform the lint
    is configured for.
@@ -236,29 +238,24 @@ cells. The lint's `[report]` and `[matrix]` are the source of truth, so
 rebuild them for today's numbers:
 `./buck2 build '//:surface_capability_matrix[report]' --show-full-output`.
 
-**Totals.** 6 surfaces x 53 capabilities = 318 cells;
-**86 filled (27.0%)**; 232 missing; floor 86. A filled `sql` cell
+**Totals.** The lint's `[report]` counts the cells, the filled ones and the
+floor; this page does not copy the counts, so a change that fills a cell
+changes only its row below. A filled `sql` cell
 is named by its own `test_sql_<capability>` target of `src/sql_shell`
 (its `sql_e2e` library);
 a filled `pandas` or `polars` cell by its own `test_<capability>_equals_pandas`
 or `test_<capability>_equals_polars` target of `src/tests/e2e/pandas_e2e` or
 `polars_e2e`, a `python_binding_test` that holds komira's skin to the pinned
-library. The ledger's note of each missing cell says why it is missing.
-
-| Surface | Filled | Cells | % |
-|---|---:|---:|---:|
-| `pandas` | 27 | 53 | 50.9% |
-| `polars` | 28 | 53 | 52.8% |
-| `sql` | 31 | 53 | 58.5% |
-| `mojo_polars` | 0 | 53 | 0.0% |
-| `ts_polars` | 0 | 53 | 0.0% |
-| `excel` | 0 | 53 | 0.0% |
+library; a filled `ts_polars` cell by its own `test_<capability>_equals_duckdb`
+target of `src/tests/e2e/ts_polars_e2e`, a `node_binding_test` that runs the
+TypeScript package's lazy frame and holds each answer to the pinned DuckDB's.
+The ledger's note of each missing cell says why it is missing.
 
 Every cell, `yes` when filled and `-` when missing:
 
 | Capability | `pandas` | `polars` | `sql` | `mojo_polars` | `ts_polars` | `excel` |
 |---|---|---|---|---|---|---|
-| `scan_parquet` | yes | yes | yes | - | - | - |
+| `scan_parquet` | yes | yes | yes | - | yes | - |
 | `scan_csv` | yes | yes | - | - | - | - |
 | `scan_jsonl` | yes | yes | - | - | - | - |
 | `scan_orc` | - | - | - | - | - | - |
@@ -268,9 +265,9 @@ Every cell, `yes` when filled and `-` when missing:
 | `scan_s3` | - | - | - | - | - | - |
 | `scan_gs` | - | - | - | - | - | - |
 | `scan_az` | - | - | - | - | - | - |
-| `filter` | yes | yes | yes | - | - | - |
-| `project` | yes | yes | yes | - | - | - |
-| `computed_column` | yes | yes | yes | - | - | - |
+| `filter` | yes | yes | yes | - | yes | - |
+| `project` | yes | yes | yes | - | yes | - |
+| `computed_column` | yes | yes | yes | - | yes | - |
 | `cast` | yes | yes | yes | - | - | - |
 | `case_when` | - | yes | yes | - | - | - |
 | `in_list` | yes | yes | yes | - | - | - |
@@ -290,8 +287,8 @@ Every cell, `yes` when filled and `-` when missing:
 | `join_anti` | yes | yes | yes | - | - | - |
 | `join_cross` | yes | yes | yes | - | - | - |
 | `join_asof` | - | - | - | - | - | - |
-| `aggregate` | yes | yes | yes | - | - | - |
-| `group_by` | yes | yes | yes | - | - | - |
+| `aggregate` | yes | yes | yes | - | yes | - |
+| `group_by` | yes | yes | yes | - | yes | - |
 | `window` | yes | yes | yes | - | - | - |
 | `sort` | yes | yes | yes | - | - | - |
 | `topn` | yes | yes | yes | - | - | - |
@@ -340,8 +337,10 @@ must each case of a surface given a package. The negative
 fail naming the incompatible test. In `tests//negative/surface_capability_matrix/python`, a
 matrix whose filled cells name a `py_test` and a `python_binding_test` must
 analyse (each is counted against its floor), and one that also names a
-`python_source_package` must fail naming it as no test
-(`//tools/build/selftest:analysis_refusals_lint` runs both). Each of these mutants of the lint turns a
+`python_source_package` must fail naming it as no test; in
+`tests//negative/surface_capability_matrix/node`, a matrix whose filled cell
+names a `node_binding_test` must analyse
+(`//tools/build/selftest:analysis_refusals_lint` runs all three). Each of these defects of the lint turns a
 test red: dropping the package check, the test check, the duplicate check,
 the unknown capability or surface check, the missing-pair check, the
 grounding check, the family check, the vocabulary duplicate check, the floor

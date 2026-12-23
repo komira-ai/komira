@@ -220,6 +220,7 @@ Run by nobody:
 | [`mysql_wire`](../src/mysql_wire/README.md) | no | no | mojo_library | yes | build gate |
 | [`name_registry`](../src/name_registry/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`net`](../src/net/README.md) | no | no | mojo_library | yes | build gate |
+| [`nfs3_server`](../src/nfs3_server/README.md) | no | no | mojo_library | yes | build gate |
 | [`notify_client`](../src/notify_client/README.md) | no | no | mojo_library | yes | build gate |
 | [`notify_signal`](../src/notify_signal/README.md) | no | no | mojo_library | yes | build gate |
 | [`oauth`](../src/oauth/README.md) | no | no | mojo_library | yes | build gate |
@@ -329,6 +330,7 @@ Run by nobody:
 | [`tpch_answers`](../src/tpch_answers/README.md) | no | no | mojo_library | yes | build gate |
 | [`trace`](../src/trace/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`tstr_codec`](../src/tstr_codec/README.md) | no | no | mojo_library | yes | build gate |
+| [`tstree_codec`](../src/tstree_codec/README.md) | no | no | mojo_library | yes | build gate |
 | [`udf`](../src/udf/README.md) | no | no | mojo_library | yes | build gate |
 | [`udf_abi`](../src/udf_abi/README.md) | no | no | none | no | nobody |
 | [`udf_python`](../src/udf_python/README.md) | no | no | none | no | nobody |

@@ -1,3 +1,5 @@
+load("@buildrules//rules/coverage:zig_cover.bzl", "zig_coverage")
+load("@buildrules//rules/zig:zig.bzl", buildrules_zig_exe = "zig_exe", buildrules_zig_test = "zig_test")
 load("@komira//tools/build/lint:defs.bzl", "shell_lint")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 load("@komira//tools/build/mojo:toolchain.bzl", "zig_exe", "zig_test")
@@ -272,4 +274,39 @@ shell_lint(
 branch_gate_rows(
     name = "branch_gate_rows",
     libraries = {row: row for row in sorted(COVERAGE_BRANCH_GATE.keys())},
+)
+
+# no_gate_check: the verdict of no_gate.bxl read from a buildrules query of the graph, not from
+# Buck2's configured graph (tools/build/side_by_side/README.md). Built with buildrules' Zig rules,
+# which measure the coverage of a Zig package; welded: the tool is built only when its cases pass.
+buildrules_zig_test(
+    name = "no_gate_check_unit",
+    src = "no_gate_check_test.zig",
+    imports = [
+        "no_gate_check.zig",
+        "testdata/no_gate_query.json",
+    ],
+    deps = ["//tools/build/side_by_side:testkit"],
+    zig = "buildrules//rules/pins:zig_next",
+)
+
+# The coverage of no_gate_check.zig, held to no_gate_check_coverage_floor.txt.
+# no_gate_check_main.zig only forwards to no_gate_check.run, which the cases run.
+zig_coverage(
+    name = "no_gate_check_coverage",
+    test_targets = [":no_gate_check_unit"],
+    expect = ["tools/build/coverage/no_gate_check.zig"],
+    floor = "no_gate_check_coverage_floor.txt",
+)
+
+buildrules_zig_exe(
+    name = "no_gate_check",
+    src = "no_gate_check_main.zig",
+    imports = ["no_gate_check.zig"],
+    unit_tests = [
+        ":no_gate_check_unit",
+        "buildrules//rules/pins:zig_next_version",
+    ],
+    zig = "buildrules//rules/pins:zig_next",
+    visibility = ["PUBLIC"],
 )

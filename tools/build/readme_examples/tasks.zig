@@ -40,9 +40,9 @@
 //! node/docs/tasks/BUCK, python/docs/sql_tasks/BUCK), not here.
 //!
 //! A profile's shared files (profiles.zig: `run_sql.py` and `run_sql.ts` of
-//! sql) are given to `check` by name and bytes. They live beside the task
-//! directories, not in them, and are listed beside each directory's files for
-//! its page, which must show them.
+//! sql) are given to `check` by name and bytes. They live outside the task
+//! directories, and are listed beside each directory's files for its page,
+//! which must link them.
 //!
 //! The report, when nothing is refused: a line `<directory> <form status>`
 //! per task directory, a line `rank <n> <slug>: sql <status>, ...` per entry
@@ -158,7 +158,7 @@ const Check = struct {
     /// The directory the task files are named under, and the catalogue's name.
     display: []const u8,
     catalogue: []const u8,
-    /// The profile's shared files, which each page may show beside the
+    /// The profile's shared files, which each page links beside the
     /// directory's own.
     shared: []const File,
     refusals: std.ArrayList([]const u8) = .empty,
@@ -522,8 +522,8 @@ fn checkTask(c: *Check, task: Task, cat: Catalogue) Allocator.Error!?FormStatus 
     if (findFile(task.files, profiles.PAGE)) |p| {
         if (p.data) |text| {
             const name = try std.fmt.allocPrint(c.alloc, "{s}/{s}/{s}", .{ c.display, task.name, profiles.PAGE });
-            const shown = try std.mem.concat(c.alloc, File, &.{ task.files, c.shared });
-            try page_rules.check(c.alloc, c.profile, &c.refusals, name, entry.question, text, shown);
+            const linked = try std.mem.concat(c.alloc, File, &.{ task.files, c.shared });
+            try page_rules.check(c.alloc, c.profile, &c.refusals, name, entry.question, text, linked);
         }
     }
     return form;

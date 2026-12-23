@@ -36,7 +36,8 @@
   git_origin = https://github.com/komira-ai/buildrules.git
   # The commit of buildrules main that carries the affected-target selector (`rules/affected`, which
   # tools/build/ci/affected.bxl runs), docblocks (`tools/docs/docblocks`, which each package's `:docs_readmes` runs over
-  # its README: tools/build/docs_readmes) and reads mopm 0.0.138: unit graph format 6 and lock_version 3, whose packages
+  # its README: tools/build/docs_readmes), `docs_site` with a skill's bundle and the site rendered behind its checks
+  # (`skill = True`, `skillbundle assemble` and `docsite render`, which skills/komira/BUCK calls) and reads mopm 0.0.138: unit graph format 6 and lock_version 3, whose packages
   # have full names (`komira-ai/json`) that the rules map to import names, and a `.conda` named
   # `mojo-<namespace>.<name>`; it pins mopm 0.0.138 (which repeats a request whose TLS handshake or TLS read fails)
   # for every host, beside 0.0.135 (the first with the Mojo 1.1.0 toolchain), and its
@@ -45,7 +46,7 @@
   # each package's buildrules.mojo.lock.bzl) when the release pins another mopm. The docblocks the build runs is built
   # from this commit, the bytes a release of it ships; once a release ships the docs tools, this is that release's
   # commit (tools/build/docs_readmes/README.md, "Where docblocks comes from").
-  commit_hash = b16be37625066698b4af02d12b7a0ee7442e133f
+  commit_hash = e4921f02fb38a4bdd8b00b6bcc0c9329afb2575d
 
 # buildrules reads every `[buildrules_re]` key from the root cell's configuration, whichever cell evaluates its
 # rules. Komira is the root cell when it is built standalone, so this section is the one read; a repository that

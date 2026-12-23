@@ -54,15 +54,26 @@
 # refusal of a BOOLEAN column's value also names its row (`row=<n>`, counted
 # from 1 over the whole read), never the value.
 #
-# PROJECTION, ARGUMENTS, LIMIT. `columns=` (a table only) reads just those
-# columns, in the given order, as `SELECT "c1", "c2" FROM "t"`; a name that is
-# not a column of the table (compared exactly, with case) is
+# PROJECTION, CONDITIONS, ARGUMENTS, LIMIT. `columns=` (a table only) reads
+# just those columns, in the given order, as `SELECT "c1", "c2" FROM "t"`; a
+# name that is not a column of the table (compared exactly, with case) is
 # DATABASE_SCHEMA_CHANGED. `schema()` is the columns read, and
 # `source_schema()` is every column of the table: for a table it is learned
-# from `SELECT *`, prepared and never stepped. `args=` binds the n-th value to
-# the parameter `?n`; the count must equal the statement's parameter count. A
-# `limit` of n reads at most n rows; 0 never steps the statement, so no row is
-# read and no value is checked.
+# from `SELECT *`, prepared and never stepped. `where=` (a table only) is the
+# conditions the read may write into its WHERE: the ones that are exact
+# (sqlite_condition.mojo) are written, joined by AND, each value bound to the
+# next `?n`; the others are left out, so a caller that needs every condition
+# applies them again above the read. Such a caller does not pass `limit=` with
+# `where=`: the database would stop after n rows of a wider set, and the
+# filter above could keep fewer than n. `args=` binds the n-th value to the
+# parameter `?n` of a query; the count must equal the statement's parameter
+# count. A `limit` of n reads at most n rows, and a table read writes it into
+# its SELECT as `LIMIT n`; 0 never steps the statement, so no row is read and
+# no value is checked. `sql()` is the text of a table read's statement:
+#
+#   SELECT <* | "c1","c2"> FROM "t"[ WHERE <conditions>][ LIMIT n]
+#
+# and a query's text as given.
 #
 # SNAPSHOT. The reader runs one statement, and SQLite holds that statement's
 # read transaction from its first step until it is finalized, so the batches
@@ -78,17 +89,12 @@
 # value of a row.
 # =============================================================================
 
-from std.memory import UnsafePointer
 from std.os.path import exists
 
 from arrow.record_batch import RecordBatch, RecordBatchBuilder
 from arrow.schema import Field, Schema, SchemaBuilder
 
 from db_sqlite.ffi import (
-    SqliteHandle,
-    sqlite_null_handle,
-    _ffi_null_byte,
-    _FFI_ORIGIN,
     SQLITE_OK,
     SQLITE_ROW,
     SQLITE_DONE,
@@ -97,18 +103,10 @@ from db_sqlite.ffi import (
     SQLITE_FLOAT,
     SQLITE_TEXT,
     SQLITE_NULL_TYPE,
-    sqlite3_open_v2,
-    sqlite3_close_v2,
     sqlite3_extended_errcode,
     sqlite3_busy_timeout,
-    sqlite3_prepare_v2,
     sqlite3_step,
-    sqlite3_finalize,
     sqlite3_bind_parameter_count,
-    sqlite3_bind_int64,
-    sqlite3_bind_double,
-    sqlite3_bind_text,
-    sqlite3_bind_blob,
     sqlite3_column_count,
     sqlite3_column_type,
     sqlite3_column_int64,
@@ -133,7 +131,6 @@ from db_sqlite.reader_support import (
     _kind_of_declared_type,
     _location,
     _nul_terminated,
-    _open_failure,
     _parse_date,
     _parse_timestamp,
     _quote_identifier,
@@ -147,12 +144,16 @@ from db_sqlite.partition import (
     _partition_count,
     _partition_sql,
 )
-from db_sqlite.sqlite_arg import (
-    SqliteArg,
-    _ARG_INTEGER,
-    _ARG_REAL,
-    _ARG_TEXT,
+from db_sqlite.sqlite_arg import SqliteArg
+from db_sqlite.reader_statement import (
+    _Connection,
+    _Statement,
+    _bind_args,
+    _open_statement,
+    _prepare,
+    _prepare_one,
 )
+from db_sqlite.sqlite_condition import SqliteCondition, _PushedWhere, _pushed_where
 
 
 # =============================================================================
@@ -164,13 +165,15 @@ struct SqliteTableReader(Movable):
 
     Name exactly one source: `table=` (read the columns of that table or
     view, its name matched as SQLite matches names, without case; every
-    column unless `columns=` lists the ones to read, in that order) or
+    column unless `columns=` lists the ones to read, in that order, and with
+    the conditions of `where=` that are exact written into its WHERE) or
     `query=` (one SELECT statement, in SQLite's own SQL, whose parameters
     `args=` binds in order; `partition=` reads it in ranges of an integer
     column, see the module header). `limit` is the most rows read in all (-1: no
-    limit; 0: the statement is never stepped). `batch_rows` is the most rows
-    one batch holds. `busy_timeout_ms` is how long a locked file is waited on
-    before the read fails with DATABASE_BUSY.
+    limit; 0: the statement is never stepped), written as `LIMIT n` into a
+    table read. `batch_rows` is the most rows one batch holds.
+    `busy_timeout_ms` is how long a locked file is waited on before the read
+    fails with DATABASE_BUSY.
 
     `schema()` is known as soon as the reader is constructed, before any row
     is read. `next_batch()` returns the next batch, or None once every row has
@@ -206,6 +209,7 @@ struct SqliteTableReader(Movable):
     var _next_part: Int
     var _pin: _Statement
     var _rows_read: Int  # rows of the batches already returned
+    var _sql: String
 
     def __init__(
         out self,
@@ -214,6 +218,7 @@ struct SqliteTableReader(Movable):
         table: Optional[String] = None,
         query: Optional[String] = None,
         columns: Optional[List[String]] = None,
+        where: List[SqliteCondition] = List[SqliteCondition](),
         args: List[SqliteArg] = List[SqliteArg](),
         partition: Optional[SqlitePartition] = None,
         limit: Int = -1,
@@ -243,6 +248,8 @@ struct SqliteTableReader(Movable):
             raise Error("SqliteTableReader: name exactly one of table= and query=")
         if columns and query:
             raise Error("SqliteTableReader: columns= applies to table= only")
+        if len(where) > 0 and query:
+            raise Error("SqliteTableReader: where= applies to table= only")
         if partition and not query:
             raise Error("SqliteTableReader: partition= applies to query= only")
         if columns and len(columns.value()) == 0:
@@ -276,19 +283,20 @@ struct SqliteTableReader(Movable):
         var stmt = _Statement()
         var shape: _Shape
         var source_schema: Schema
+        var sql: String
+        var all_args = args.copy()
         if table:
-            var name = _resolve_table(conn, path, table, busy_timeout_ms)
+            var source = _resolve_table(conn, path, table, busy_timeout_ms)
+            var from_source = String(" FROM ") + _quote_identifier(source.name)
+            var star_sql = String("SELECT *") + from_source
             var star = _open_statement(
-                conn,
-                String("SELECT * FROM ") + _quote_identifier(name),
-                path,
-                table,
-                busy_timeout_ms,
+                conn, star_sql, path, table, busy_timeout_ms
             )
             var star_shape = _Shape(star)
             source_schema = star_shape.schema.copy()
+            var select_list = String("*")
             if columns:
-                var select_list = String()
+                select_list = String()
                 for i in range(len(columns.value())):
                     var want = columns.value()[i]
                     var found = False
@@ -306,36 +314,41 @@ struct SqliteTableReader(Movable):
                     if i > 0:
                         select_list += ","
                     select_list += _quote_identifier(want)
-                stmt = _open_statement(
-                    conn,
-                    String("SELECT ") + select_list + " FROM " + _quote_identifier(name),
-                    path,
-                    table,
-                    busy_timeout_ms,
+            var pushed = _PushedWhere()
+            if len(where) > 0 and source.ordinary:
+                pushed = _pushed_where(
+                    where,
+                    star_shape.names,
+                    star_shape.decls,
+                    _text_is_utf8(conn, path, table, busy_timeout_ms),
                 )
-                shape = _Shape(stmt)
-            else:
-                shape = star_shape^
-                stmt = star^
+            sql = String("SELECT ") + select_list + from_source + pushed.sql
+            if limit >= 0:
+                sql += String(" LIMIT ") + String(limit)
+            for i in range(len(pushed.args)):
+                all_args.append(pushed.args[i].copy())
+            # The probe's handle ends here, before the read's is prepared.
+            star.finalize()
+            stmt = _open_statement(conn, sql, path, table, busy_timeout_ms)
+            shape = _Shape(stmt)
         else:
-            stmt = _open_statement(
-                conn, query.value(), path, table, busy_timeout_ms
-            )
+            sql = query.value()
+            stmt = _open_statement(conn, sql, path, table, busy_timeout_ms)
             shape = _Shape(stmt)
             source_schema = shape.schema.copy()
 
         var wanted = Int(sqlite3_bind_parameter_count(stmt.handle))
-        if wanted != len(args):
+        if wanted != len(all_args):
             raise Error(
                 String("DATABASE_SERVER_ERROR: read ")
                 + _location(path, table)
                 + ": the query has "
                 + String(wanted)
                 + " parameters and "
-                + String(len(args))
+                + String(len(all_args))
                 + " values were given"
             )
-        var bound = _bind_args(stmt, args, path, table, busy_timeout_ms)
+        var bound = _bind_args(stmt, all_args, path, table, busy_timeout_ms)
         var column = String()
         var lo = Int64(0)
         var hi = Int64(0)
@@ -418,12 +431,19 @@ struct SqliteTableReader(Movable):
         self._next_part = 1
         self._pin = pin^
         self._rows_read = 0
+        self._sql = sql^
 
     def schema(self) -> Schema:
         """The columns of the read: names as SQLite reports them, types by the
         declared-type table, every column nullable. With `columns=` these are
         the listed columns, in that order."""
         return self._schema.copy()
+
+    def sql(self) -> String:
+        """A table read's SELECT, with the columns, conditions and limit it
+        writes, or the query as given (a partitioned read runs it in ranges,
+        see the module header)."""
+        return self._sql
 
     def source_schema(self) -> Schema:
         """The columns the source has, whatever `columns=` selected: for a
@@ -615,143 +635,17 @@ struct SqliteTableReader(Movable):
 
 
 
-# =============================================================================
-# The connection and the statement, each closed exactly once by its destructor
-# (also when a constructor raises part-way: a local is destroyed as the error
-# leaves its scope).
-# =============================================================================
-struct _Connection(Movable):
-    # SAFETY (FFI-POD opaque handle): `handle` is a `sqlite3*`, never
-    # dereferenced on the Mojo side, only passed back to libsqlite3; the
-    # concrete `_FFI_ORIGIN`, as in SqliteDatabase. It is never NULL once
-    # `open_read_only` returns, and `__deinit__` closes it exactly once (a
-    # moved-from value is not destroyed).
-    var handle: SqliteHandle
+struct _Source(Movable):
+    """A table or view of the database: its name as the database spells it,
+    and whether it is an ordinary table (not a view, and not a virtual table,
+    whose rootpage is 0)."""
 
-    def __init__(out self, handle: SqliteHandle):
-        self.handle = handle
+    var name: String
+    var ordinary: Bool
 
-    @staticmethod
-    def open_read_only(path: String) raises -> _Connection:
-        """Open `path` with SQLITE_OPEN_READONLY alone: no CREATE, no URI."""
-        var path_buf = _nul_terminated(path)
-        var handle_local = sqlite_null_handle()
-        # SAFETY: `path_buf` is a local NUL-terminated buffer kept alive past
-        # the call by the keepalive below; `handle_local` is a stack out-slot
-        # the call writes once. Both are erased to the concrete `_FFI_ORIGIN`;
-        # sqlite reads the path synchronously and keeps no pointer to it.
-        var rc = sqlite3_open_v2(
-            path_buf.unsafe_ptr().unsafe_mut_cast[False]().unsafe_origin_cast[
-                _FFI_ORIGIN
-            ](),
-            UnsafePointer(to=handle_local).unsafe_mut_cast[False]().unsafe_origin_cast[
-                _FFI_ORIGIN
-            ](),
-            SQLITE_OPEN_READONLY,
-            _ffi_null_byte(),  # the default VFS
-        )
-        _ = path_buf
-        # Owned from here, so the handle sqlite allocates even for a failed
-        # open is closed when this value is destroyed.
-        var conn = _Connection(handle_local)
-        if rc != SQLITE_OK:
-            raise _open_failure(path, rc)
-        return conn^
-
-    def __deinit__(deinit self):
-        if Int(self.handle) != 0:
-            _ = sqlite3_close_v2(self.handle)
-
-
-struct _Statement(Movable):
-    # SAFETY (FFI-POD opaque handle): `handle` is a `sqlite3_stmt*`, never
-    # dereferenced on the Mojo side. `live` says whether it holds a statement
-    # to finalize: it is set only from a handle sqlite wrote (non-NULL after a
-    # successful prepare), and `finalize` and `__deinit__` finalize a live
-    # handle exactly once. The handle's value is never read once `live` is
-    # False, so no NULL sentinel is relied on.
-    var handle: SqliteHandle
-    var live: Bool
-
-    def __init__(out self):
-        """A statement slot that holds no statement yet."""
-        self.handle = sqlite_null_handle()
-        self.live = False
-
-    def finished(self) -> Bool:
-        return not self.live
-
-    def finalize(mut self):
-        if self.live:
-            _ = sqlite3_finalize(self.handle)
-            self.live = False
-
-    def __deinit__(deinit self):
-        if self.live:
-            _ = sqlite3_finalize(self.handle)
-
-
-def _prepare(
-    conn: _Connection, sql_buf: List[UInt8], start: Int, mut stmt: _Statement
-) -> Tuple[Int32, Int]:
-    """Prepare the first statement of `sql_buf[start:]` (the buffer ends in a
-    NUL that is not counted) into `stmt`, which must hold no statement.
-    Returns the result code and the offset in `sql_buf` where the text after
-    the statement starts. `stmt` stays empty when the text holds only blank
-    space and comments, or when the prepare fails."""
-    var stmt_local = sqlite_null_handle()
-    var tail_local = _ffi_null_byte()
-    var base = sql_buf.unsafe_ptr()
-    # SAFETY: `sql_buf` is borrowed for the whole call, so `base + start` and
-    # the `len - 1 - start` bytes after it are live; sqlite writes the tail
-    # out-slot with a pointer into that same range, read back here only as an
-    # address. The out-slots are stack locals written once. All are erased to
-    # the concrete `_FFI_ORIGIN`; sqlite keeps no pointer into the SQL text.
-    var rc = sqlite3_prepare_v2(
-        conn.handle,
-        (base + start).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
-        Int32(len(sql_buf) - 1 - start),
-        UnsafePointer(to=stmt_local).unsafe_mut_cast[False]().unsafe_origin_cast[
-            _FFI_ORIGIN
-        ](),
-        UnsafePointer(to=tail_local).unsafe_mut_cast[False]().unsafe_origin_cast[
-            _FFI_ORIGIN
-        ](),
-    )
-    # sqlite writes the out-slot on every call: the statement, or NULL for blank
-    # text and for a failure.
-    stmt.handle = stmt_local
-    stmt.live = rc == SQLITE_OK and Int(stmt_local) != 0
-    if rc != SQLITE_OK:
-        return (rc, start)
-    return (rc, Int(tail_local) - Int(base))
-
-
-def _prepare_one(
-    conn: _Connection,
-    sql: String,
-    path: String,
-    table: Optional[String],
-    busy_timeout_ms: Int,
-) raises -> _Statement:
-    """Prepare `sql`, which must hold exactly one statement: anything after the
-    first statement except blank space, semicolons and comments is refused."""
-    var sql_buf = _nul_terminated(sql)
-    var first = _Statement()
-    var at = _prepare(conn, sql_buf, 0, first)
-    if at[0] != SQLITE_OK:
-        raise _read_failure(
-            path, table, sqlite3_extended_errcode(conn.handle), busy_timeout_ms
-        )
-    var rest = _Statement()
-    var after = _prepare(conn, sql_buf, at[1], rest)
-    if after[0] != SQLITE_OK or not rest.finished():
-        raise Error(
-            String("DATABASE_QUERY_NOT_ONE_RESULT: read ")
-            + _location(path, table)
-            + ": the query text holds more than one statement"
-        )
-    return first^
+    def __init__(out self, var name: String, ordinary: Bool):
+        self.name = name^
+        self.ordinary = ordinary
 
 
 def _resolve_table(
@@ -759,13 +653,14 @@ def _resolve_table(
     path: String,
     table: Optional[String],
     busy_timeout_ms: Int,
-) raises -> String:
-    """The name `table` has in the database. SQLite matches a table or view
-    name ignoring ASCII case (and so cannot hold two that differ only in
-    case); the names are compared here the same way, byte for byte."""
+) raises -> _Source:
+    """The table or view `table` names in the database. SQLite matches a
+    table or view name ignoring ASCII case (and so cannot hold two that differ
+    only in case); the names are compared here the same way, byte for byte."""
     var stmt = _prepare_one(
         conn,
-        "SELECT name FROM sqlite_schema WHERE type IN ('table', 'view')",
+        "SELECT name, type = 'table' AND rootpage > 0 FROM sqlite_schema"
+        " WHERE type IN ('table', 'view')",
         path,
         table,
         busy_timeout_ms,
@@ -776,7 +671,11 @@ def _resolve_table(
         var p = sqlite3_column_text(stmt.handle, Int32(0))
         var raw = _copy_bytes(p, Int(sqlite3_column_bytes(stmt.handle, Int32(0))))
         if _same_name(raw, want):
-            return String(unsafe_from_utf8=Span(raw))
+            var ordinary = sqlite3_column_int64(stmt.handle, Int32(1)) != 0
+            # A use after the column read: the statement is not finalized
+            # before the read above runs.
+            stmt.finalize()
+            return _Source(String(unsafe_from_utf8=Span(raw)), ordinary)
         rc = sqlite3_step(stmt.handle)
     if rc == SQLITE_DONE:
         raise Error(
@@ -785,6 +684,24 @@ def _resolve_table(
     raise _read_failure(
         path, table, sqlite3_extended_errcode(conn.handle), busy_timeout_ms
     )
+
+
+def _text_is_utf8(
+    conn: _Connection,
+    path: String,
+    table: Optional[String],
+    busy_timeout_ms: Int,
+) raises -> Bool:
+    """Whether the file's text encoding is UTF-8 (`PRAGMA encoding`). A pragma
+    that answers no row reads as not UTF-8, which only writes fewer
+    conditions."""
+    var stmt = _prepare_one(conn, "PRAGMA encoding", path, table, busy_timeout_ms)
+    if sqlite3_step(stmt.handle) != SQLITE_ROW:
+        return False
+    var encoding = _c_string(sqlite3_column_text(stmt.handle, Int32(0)))
+    # A use after the column read: the statement is not finalized before it.
+    stmt.finalize()
+    return encoding == "UTF-8"
 
 
 def _same_name(stored: List[UInt8], asked: String) -> Bool:
@@ -899,85 +816,3 @@ def _pin_snapshot(
             path, None, sqlite3_extended_errcode(conn.handle), busy_timeout_ms
         )
     return stmt^
-
-
-def _open_statement(
-    conn: _Connection,
-    sql: String,
-    path: String,
-    table: Optional[String],
-    busy_timeout_ms: Int,
-) raises -> _Statement:
-    """Prepare `sql` (one statement) and require that it returns a result
-    set."""
-    var stmt = _prepare_one(conn, sql, path, table, busy_timeout_ms)
-    if stmt.finished() or Int(sqlite3_column_count(stmt.handle)) == 0:
-        raise Error(
-            String("DATABASE_QUERY_NOT_ONE_RESULT: read ")
-            + _location(path, table)
-            + ": the query returns no result set"
-        )
-    return stmt^
-
-
-def _bind_args(
-    stmt: _Statement,
-    args: List[SqliteArg],
-    path: String,
-    table: Optional[String],
-    busy_timeout_ms: Int,
-) raises -> List[List[UInt8]]:
-    """Bind `args[i]` to parameter `i + 1`. TEXT and BLOB are bound as
-    SQLITE_STATIC, so sqlite reads the bytes at each step: the returned
-    buffers are the ones bound, and the caller keeps them alive until the
-    statement is finalized. Each buffer ends in one byte past its length, so
-    its pointer is never NULL (a NULL pointer would bind NULL, not an empty
-    value)."""
-    var bufs = List[List[UInt8]]()
-    for i in range(len(args)):
-        ref a = args[i]
-        var idx = Int32(i + 1)
-        var rc = SQLITE_OK
-        if a.kind == _ARG_INTEGER:
-            rc = sqlite3_bind_int64(stmt.handle, idx, a.int_value)
-        elif a.kind == _ARG_REAL:
-            rc = sqlite3_bind_double(stmt.handle, idx, a.real_value)
-        else:
-            var buf: List[UInt8]
-            if a.kind == _ARG_TEXT:
-                buf = _nul_terminated(a.text_value)
-            else:
-                buf = List[UInt8](capacity=len(a.blob_value) + 1)
-                for j in range(len(a.blob_value)):
-                    buf.append(a.blob_value[j])
-                buf.append(0)
-            # SAFETY: SQLITE_STATIC (the NULL destructor): sqlite keeps the
-            # pointer and reads `len(buf) - 1` bytes from it at each step.
-            # `buf` is a heap List buffer that does not move when the List
-            # value is moved into `bufs`, and `bufs` is moved into the reader,
-            # which finalizes the statement before it frees them. Erased to the
-            # concrete `_FFI_ORIGIN`.
-            if a.kind == _ARG_TEXT:
-                rc = sqlite3_bind_text(
-                    stmt.handle,
-                    idx,
-                    buf.unsafe_ptr().unsafe_mut_cast[False]().unsafe_origin_cast[
-                        _FFI_ORIGIN
-                    ](),
-                    Int32(len(buf) - 1),
-                    _ffi_null_byte(),  # SQLITE_STATIC (null)
-                )
-            else:
-                rc = sqlite3_bind_blob(
-                    stmt.handle,
-                    idx,
-                    buf.unsafe_ptr().unsafe_mut_cast[False]().unsafe_origin_cast[
-                        _FFI_ORIGIN
-                    ](),
-                    Int32(len(buf) - 1),
-                    _ffi_null_byte(),  # SQLITE_STATIC (null)
-                )
-            bufs.append(buf^)
-        if rc != SQLITE_OK:
-            raise _read_failure(path, table, rc, busy_timeout_ms)
-    return bufs^
