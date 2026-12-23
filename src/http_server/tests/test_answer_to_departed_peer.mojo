@@ -294,8 +294,13 @@ def test_a_100_continue_to_a_departed_unix_peer_drops_the_connection() raises:
 
 
 # -----------------------------------------------------------------------------
-# TCP: the client closes with pipelined requests unanswered. An early answer
-# may be taken before its reset arrives; a later one meets the closed peer.
+# TCP: the client closes with pipelined requests unanswered. They arrive in
+# one read, so the round answers them back to back with no read between the
+# writes: an early answer may be taken before the client's reset arrives, a
+# later one meets the closed peer. (A reset that only arrived after every
+# answer would end the connection at the next read instead; the write to a
+# departed TCP peer as such is held by async_rt's
+# test_wrapped_socket_departed_peer, which writes until EPIPE.)
 # -----------------------------------------------------------------------------
 
 

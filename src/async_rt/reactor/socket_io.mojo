@@ -99,7 +99,6 @@ def msg_dontwait() -> Int32:
 comptime _MSG_NOSIGNAL_LINUX: Int32 = Int32(0x4000)
 
 
-
 @always_inline
 def msg_nosignal() -> Int32:
     """Comptime-branched MSG_NOSIGNAL flag value. Linux: 0x4000; Darwin: 0.
@@ -126,8 +125,8 @@ def set_nosigpipe(fd: Int32) -> Bool:
     wrap; call it yourself only on a socket written through `try_send` /
     `try_io_write` without one of them.
 
-    Returns True on success (always, on Linux), False when setsockopt refused
-    (a descriptor that is no socket, or -1). Never raises: a caller in an
+    Returns True on success (always, on Linux), and on macOS False when
+    setsockopt refused (a descriptor that is no socket, or -1). Never raises: a caller in an
     accept loop or a constructor must not be pushed into an error path by it.
     """
     # FFI-BOUNDARY: `komira_set_nosigpipe` is the C shim of
