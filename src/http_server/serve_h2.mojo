@@ -6,12 +6,12 @@
 #
 # Lifecycle:
 #   * After TLS handshake DONE + ALPN-readback == "h2", or when a plaintext
-#     conn's first bytes are the client preface (`h2_io.sniff_preface`), the
+#     conn's first bytes are the client preface (`h2_io._sniff_preface`), the
 #     serve loop installs h2 state on the ConnEntry, sets the conn state to
 #     CONN_STATE_H2_PREFACE_WAIT, and routes subsequent read-events to
 #     `serve_read_round_h2`.
 #   * `serve_read_round_h2`:
-#       - reads bytes via `h2_io.h2_read` (TlsStream.read_app, or the plain
+#       - reads bytes via `h2_io._h2_read` (TlsStream.read_app, or the plain
 #         socket)
 #       - appends to H2ConnectionState.recv_buf
 #       - in CONN_STATE_H2_PREFACE_WAIT: validates the 24-byte client
@@ -21,7 +21,7 @@
 #       - in CONN_STATE_H2_ACTIVE: loops decoding frames via
 #         codec.h2.frame.decode_frame; dispatches each to the appropriate
 #         per-frame-type handler
-#       - flushes pending_out via `h2_io.h2_write`
+#       - flushes pending_out via `h2_io._h2_write`
 #
 # Encapsulation:
 #   * Zero UnsafePointer in public signatures.
@@ -136,7 +136,7 @@ from http_server.connection import (
     ConnEntry,
     REQ_BUF_BYTES,
 )
-from http_server.h2_io import h2_read, h2_write
+from http_server.h2_io import _h2_read, _h2_write
 from http_server.serve_h2_headers import _validate_h2_request_headers
 from http_server.serve_h2_flow import (
     H2_MAX_BUFFERED_REQUEST_BODY,
@@ -1460,7 +1460,7 @@ def _discard_input(mut entry: ConnEntry):
         var buf = List[UInt8]()
         buf.reserve(REQ_BUF_BYTES)
         buf.resize(unsafe_uninit_length=REQ_BUF_BYTES)
-        var r = h2_read(entry, buf, REQ_BUF_BYTES)
+        var r = _h2_read(entry, buf, REQ_BUF_BYTES)
         if r[0] != TLS_OUTCOME_DONE or r[1] <= 0:
             return
         reads = reads + 1
@@ -1468,7 +1468,7 @@ def _discard_input(mut entry: ConnEntry):
 
 def _flush_pending_out(mut entry: ConnEntry, mut bytes_sent: Int64) -> Int:
     """Write the connection's `pending_out` (through TLS, or on the plain
-    socket: `h2_write`) until it is drained, the write blocks, or 64 writes
+    socket: `_h2_write`) until it is drained, the write blocks, or 64 writes
     have gone out.
 
     A write may return partial (n < len) under kernel send-buffer pressure
@@ -1497,7 +1497,7 @@ def _flush_pending_out(mut entry: ConnEntry, mut bytes_sent: Int64) -> Int:
     var write_iter = 0
     while write_offset < out_len and write_iter < max_write_iters:
         var remaining = Span(out_bytes)[write_offset:out_len]
-        var write_outcome_and_n = h2_write(entry, remaining)
+        var write_outcome_and_n = _h2_write(entry, remaining)
         var write_outcome = write_outcome_and_n[0]
         var nwrote = write_outcome_and_n[1]
         if write_outcome == TLS_OUTCOME_ERROR:
@@ -1543,7 +1543,7 @@ def serve_read_round_h2[
     Per-call flow:
       1. Read-and-dispatch INNER LOOP: repeat
            a. read bytes into h2.recv_buf (decrypted from TLS, or from the
-              plain socket of a prior-knowledge connection: `h2_read`)
+              plain socket of a prior-knowledge connection: `_h2_read`)
            b. if CONN_STATE_H2_PREFACE_WAIT: try preface
            c. if CONN_STATE_H2_ACTIVE: dispatch frames
          until read_app returns BLOCKED_ON_READ (no more bytes ready) OR
@@ -1585,7 +1585,7 @@ def serve_read_round_h2[
         var rd_buf = List[UInt8]()
         rd_buf.reserve(REQ_BUF_BYTES)
         rd_buf.resize(unsafe_uninit_length=REQ_BUF_BYTES)
-        var read_outcome_and_n = h2_read(entry, rd_buf, REQ_BUF_BYTES)
+        var read_outcome_and_n = _h2_read(entry, rd_buf, REQ_BUF_BYTES)
         var read_outcome = read_outcome_and_n[0]
         var got = read_outcome_and_n[1]
         if read_outcome == TLS_OUTCOME_ERROR:

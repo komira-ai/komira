@@ -36,15 +36,21 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from clock import ManualClock
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
-from async_rt.reactor.socket_io import try_io_read, try_io_write
-from async_rt.reactor.socket_setup import set_so_sndbuf
+from async_rt.reactor.socket_io import try_io_connect, try_io_read, try_io_write
+from async_rt.reactor.socket_setup import (
+    close_fd,
+    inet_loopback_be,
+    set_so_rcvbuf,
+    set_so_sndbuf,
+    sockaddr_in_bytes,
+    socket_tcp_nonblocking,
+)
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from http_core.codec.types import HttpRequest, HttpResponse, serialize_response
@@ -127,10 +133,14 @@ def _send(fd: Int32, s: String) raises:
 
 
 def _close(fd: Int32):
-    _ = external_call["close", Int32](fd)
+    close_fd(fd)
 
 
-def _shut_sending_side(fd: Int32):
+def _shut_write(fd: Int32):
+    """End what this side of the connection sends: shutdown(fd, SHUT_WR)."""
+    # FFI-BOUNDARY: shutdown(2) takes two ints and no pointer, so nothing is
+    # owned, retained or freed across the call. SHUT_WR is 1 in
+    # <sys/socket.h> on Linux and on macOS; async_rt has no helper for it.
     _ = external_call["shutdown", Int32](fd, Int32(1))
 
 
@@ -157,45 +167,18 @@ struct _Reader(Movable):
                 self.got.append(buf[i])
 
 
-def _sockopt(fd: Int32, linux_opt: Int32, macos_opt: Int32, value: Int32) raises:
-    var val = Array[Int32, 1](fill=value)
-    var level = Int32(1)
-    var opt = linux_opt
-    comptime if CompilationTarget.is_macos():
-        level = Int32(0xFFFF)
-        opt = macos_opt
-    # SAFETY: `val` is a stack local read synchronously; nothing retains it.
-    var rc = external_call["setsockopt", Int32](
-        fd, level, opt, val.unsafe_ptr().bitcast[UInt8](), UInt32(4)
-    )
-    if rc < 0:
-        raise Error("setsockopt failed")
-
-
 def _connect(port: UInt16, small: Bool = False) raises -> Int32:
-    """A non-blocking loopback client; `small` gives it a 4 KiB receive
-    buffer, so an answer it does not read fills the path quickly."""
-    var fd = external_call["socket", Int32](Int32(2), Int32(1), Int32(0))
-    if fd < 0:
-        raise Error("socket() failed")
+    """A non-blocking loopback client, made with async_rt's socket helpers;
+    `small` gives it a 4 KiB receive buffer, so an answer it does not read
+    fills the path quickly."""
+    var fd = socket_tcp_nonblocking()
     if small:
-        _sockopt(fd, Int32(8), Int32(0x1002), Int32(4096))  # SO_RCVBUF
-    var addr = Array[UInt8, 16](fill=UInt8(0))
-    comptime if CompilationTarget.is_macos():
-        addr[0] = UInt8(16)
-        addr[1] = UInt8(2)
-    else:
-        addr[0] = UInt8(2)
-    addr[2] = UInt8(Int(port >> 8) & 0xFF)
-    addr[3] = UInt8(Int(port) & 0xFF)
-    addr[4] = UInt8(127)
-    addr[7] = UInt8(1)
-    # SAFETY: `addr` is a stack local read synchronously by connect(2).
-    if external_call["connect", Int32](fd, addr.unsafe_ptr(), UInt32(16)) < 0:
-        _ = external_call["close", Int32](fd)
+        set_so_rcvbuf(fd, Int32(4096))
+    var addr = sockaddr_in_bytes(inet_loopback_be(), port)
+    var r = try_io_connect(fd, Span[UInt8](addr))
+    if not (r.is_ready() or r.is_in_progress()):
+        close_fd(fd)
         raise Error("connect() failed")
-    if external_call["komira_fcntl_set_nonblock", Int32](fd) < 0:
-        raise Error("set_nonblock failed")
     return fd
 
 
@@ -490,7 +473,7 @@ def test_a_client_that_shuts_its_sending_side_still_gets_the_answer() raises:
     var fd = _connect(server.local_port())
     _accept(server, d, 1)
     _send(fd, "GET /half HTTP/1.1\r\nHost: x\r\n\r\n")
-    _shut_sending_side(fd)
+    _shut_write(fd)
     var r = _Reader()
     _read_until(server, d, fd, r, _ok_text("/half"))
     for _ in range(50):

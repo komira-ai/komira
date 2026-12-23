@@ -10,7 +10,7 @@
 # one, on the socket otherwise. Both report in the TLS stream's outcome codes,
 # so the round has one shape for both.
 #
-# `sniff_preface` tells the two protocols apart on a plaintext port that takes
+# `_sniff_preface` tells the two protocols apart on a plaintext port that takes
 # both (`HttpServerConfig.h2_prior_knowledge`): a connection whose first
 # bytes are the 24-byte client preface is HTTP/2, any other is HTTP/1.1. No HTTP/1.1 request starts with the preface
 # (its method would be `PRI`), so a mismatch in any byte decides.
@@ -37,7 +37,7 @@ from http_server.connection import (
 )
 
 
-def h2_read(
+def _h2_read(
     mut entry: ConnEntry, mut buf: List[UInt8], capacity: Int
 ) -> Tuple[UInt8, Int]:
     """Read up to `capacity` bytes the peer sent into the front of `buf`
@@ -55,7 +55,7 @@ def h2_read(
     return Tuple[UInt8, Int](TLS_OUTCOME_DONE, Int(rr.value()))
 
 
-def h2_write(mut entry: ConnEntry, data: Span[UInt8, _]) -> Tuple[UInt8, Int]:
+def _h2_write(mut entry: ConnEntry, data: Span[UInt8, _]) -> Tuple[UInt8, Int]:
     """Write what the socket takes of `data`. Returns `(outcome, n)` in the
     TLS stream's codes: `TLS_OUTCOME_DONE` with the `n` bytes taken,
     `TLS_OUTCOME_BLOCKED_ON_WRITE` when the send buffer is full, or
@@ -70,30 +70,30 @@ def h2_write(mut entry: ConnEntry, data: Span[UInt8, _]) -> Tuple[UInt8, Int]:
     return Tuple[UInt8, Int](TLS_OUTCOME_DONE, Int(wr.value()))
 
 
-comptime SNIFF_WAIT: Int = 0
-"""`sniff_preface`: the bytes so far begin the preface, or none arrived."""
-comptime SNIFF_H1: Int = 1
-"""`sniff_preface`: HTTP/1.1. The bytes read wait in the entry's `_carry`,
+comptime _SNIFF_WAIT: Int = 0
+"""`_sniff_preface`: the bytes so far begin the preface, or none arrived."""
+comptime _SNIFF_H1: Int = 1
+"""`_sniff_preface`: HTTP/1.1. The bytes read wait in the entry's `_carry`,
 which the HTTP/1.1 round serves before it reads the socket."""
-comptime SNIFF_H2: Int = 2
-"""`sniff_preface`: HTTP/2. The entry holds h2 state in the preface wait,
+comptime _SNIFF_H2: Int = 2
+"""`_sniff_preface`: HTTP/2. The entry holds h2 state in the preface wait,
 with the bytes read in its receive buffer."""
-comptime SNIFF_ENDED: Int = 3
-"""`sniff_preface`: the stream ended or the read failed: drop the conn."""
+comptime _SNIFF_ENDED: Int = 3
+"""`_sniff_preface`: the stream ended or the read failed: drop the conn."""
 
 
-def sniff_preface(
+def _sniff_preface(
     mut entry: ConnEntry, mut io_buf: Array[UInt8, REQ_BUF_BYTES]
 ) -> Int:
     """Read the first bytes of a plaintext conn and tell its protocol: one of
-    `SNIFF_WAIT`, `SNIFF_H1`, `SNIFF_H2` or `SNIFF_ENDED`. Bytes that begin
+    `_SNIFF_WAIT`, `_SNIFF_H1`, `_SNIFF_H2` or `_SNIFF_ENDED`. Bytes that begin
     the preface but are fewer than its 24 wait in the entry's head carry for
     the next read, so a preface split across segments is still seen."""
     var got = read_after_head_carry(entry, io_buf)
     if got == HEAD_READ_BLOCKED:
-        return SNIFF_WAIT
+        return _SNIFF_WAIT
     if got <= 0:
-        return SNIFF_ENDED
+        return _SNIFF_ENDED
     var preface = H2_CLIENT_PREFACE()
     var n = min(got, H2_CLIENT_PREFACE_LEN)
     var same = 0
@@ -103,14 +103,14 @@ def sniff_preface(
         entry._sniffed = True
         for i in range(got):
             entry._carry.append(io_buf[i])
-        return SNIFF_H1
+        return _SNIFF_H1
     if got < H2_CLIENT_PREFACE_LEN:
         # Fewer than 24 bytes always fit the carry (REQ_BUF_BYTES - 1).
         _ = entry.carry_head(Span[UInt8](io_buf)[0:got])
-        return SNIFF_WAIT
+        return _SNIFF_WAIT
     entry._sniffed = True
     var h2 = H2ConnectionState()
     h2.append_recv_bytes(Span[UInt8](io_buf)[0:got])
     entry.install_h2_state(h2^)
     entry._state = CONN_STATE_H2_PREFACE_WAIT
-    return SNIFF_H2
+    return _SNIFF_H2

@@ -79,10 +79,10 @@ from http_server.connection import (
 )
 from http_server.middleware.middleware import Middleware
 from http_server.conn_limits import (
-    enforce_limits,
-    note_progress,
+    _enforce_limits,
+    _note_progress,
 )
-from http_server.h2_io import SNIFF_ENDED, SNIFF_H1, SNIFF_WAIT, sniff_preface
+from http_server.h2_io import _SNIFF_ENDED, _SNIFF_H1, _SNIFF_WAIT, _sniff_preface
 from http_server.server_config import (
     HttpServerConfig,
     HttpServerStats,
@@ -534,11 +534,11 @@ struct HttpServer[
     def _after_events(mut self, completions: List[Completion]) raises:
         """The end of every serve iteration: the connections the poll
         reported made progress, the time limits and the drain are applied
-        (`enforce_limits`), and a listener queue the cap left waiting is
+        (`_enforce_limits`), and a listener queue the cap left waiting is
         accepted from when a connection has ended."""
         var now = self._clock.now_ns()
-        note_progress(self._conns, self._fd_to_idx, completions, now)
-        enforce_limits(
+        _note_progress(self._conns, self._fd_to_idx, completions, now)
+        _enforce_limits(
             self._conns,
             self._fd_to_idx,
             self._config.limits,
@@ -561,13 +561,13 @@ struct HttpServer[
         if not self._conns[idx].is_h2():
             if not self._config.h2_prior_knowledge or self._conns[idx]._sniffed:
                 return False
-            var seen = sniff_preface(self._conns[idx], self._io_buf)
-            if seen == SNIFF_H1:
+            var seen = _sniff_preface(self._conns[idx], self._io_buf)
+            if seen == _SNIFF_H1:
                 return False
-            if seen == SNIFF_ENDED:
+            if seen == _SNIFF_ENDED:
                 close_and_remove(self._conns, self._fd_to_idx, idx)
                 return True
-            if seen == SNIFF_WAIT:
+            if seen == _SNIFF_WAIT:
                 return True
         var keep_alive = serve_read_round_h2(
             self._conns[idx],

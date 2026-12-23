@@ -33,19 +33,23 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from clock import ManualClock
 
 from async_rt.ops.waker_sink import NoopSink
-from async_rt.reactor.completion_queue import RegistrationHandle
 from async_rt.reactor.reactor import Reactor
-from async_rt.reactor.socket_io import try_io_read, try_io_write
-from async_rt.reactor.socket_setup import set_so_sndbuf
+from async_rt.reactor.socket_io import try_io_connect, try_io_read, try_io_write
+from async_rt.reactor.socket_setup import (
+    close_fd,
+    inet_loopback_be,
+    set_so_rcvbuf,
+    set_so_sndbuf,
+    sockaddr_in_bytes,
+    socket_tcp_nonblocking,
+)
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
-from async_rt.runtime.tcp_stream import TcpStream
 from http_core.codec.h2.frame import (
     FLAG_ACK,
     FLAG_END_HEADERS,
@@ -63,13 +67,9 @@ from http_core.codec.h2.hpack import HpackDecoder, HpackEncoder, HpackHeader
 from http_core.codec.types import HttpMethod, HttpRequest, HttpResponse
 from http_core.transport.grpc_emit import NoopGrpcDispatch
 from http_server.conn_limits import ConnectionLimits
-from http_server.connection import (
-    CONN_STATE_H2_PREFACE_WAIT,
-    ConnEntry,
-    REQ_BUF_BYTES,
-)
+from http_server.connection import CONN_STATE_H2_PREFACE_WAIT, REQ_BUF_BYTES
 from http_server.dispatch import CtxRequestDispatcher
-from http_server.h2_io import SNIFF_H2, SNIFF_WAIT, sniff_preface
+from http_server.h2_io import _SNIFF_H2, _SNIFF_WAIT, _sniff_preface
 from http_server.middleware import MiddlewareChain
 from http_server.middleware.middleware import RequestContext
 from http_server.middleware.passthrough import PassthroughMiddleware
@@ -165,47 +165,27 @@ def _ping() -> List[UInt8]:
     return _frame(FRAME_PING, UInt8(0), 0, List[UInt8](length=8, fill=UInt8(7)))
 
 
-def _sockopt(fd: Int32, linux_opt: Int32, macos_opt: Int32, a: Int32, b: Int32, n: Int) raises:
-    var val = Array[Int32, 2](fill=Int32(0))
-    val[0] = a
-    val[1] = b
-    var level = Int32(1)
-    var opt = linux_opt
-    comptime if CompilationTarget.is_macos():
-        level = Int32(0xFFFF)
-        opt = macos_opt
-    # SAFETY: `val` is a stack local read synchronously; nothing retains it.
-    var rc = external_call["setsockopt", Int32](
-        fd, level, opt, val.unsafe_ptr().bitcast[UInt8](), UInt32(4 * n)
-    )
-    if rc < 0:
-        raise Error("setsockopt failed")
-
-
-def _connect(port: UInt16, small: Bool) raises -> Int32:
-    var fd = external_call["socket", Int32](Int32(2), Int32(1), Int32(0))
-    if fd < 0:
-        raise Error("socket() failed")
+def _connect(port: UInt16, small: Bool = False) raises -> Int32:
+    """A non-blocking loopback client, made with async_rt's socket helpers;
+    `small` gives it a 4 KiB receive buffer, so an answer it does not read
+    fills the path quickly."""
+    var fd = socket_tcp_nonblocking()
     if small:
-        _sockopt(fd, Int32(8), Int32(0x1002), Int32(4096), Int32(0), 1)  # SO_RCVBUF
-    var addr = Array[UInt8, 16](fill=UInt8(0))
-    comptime if CompilationTarget.is_macos():
-        addr[0] = UInt8(16)
-        addr[1] = UInt8(2)
-    else:
-        addr[0] = UInt8(2)
-    addr[2] = UInt8(Int(port >> 8) & 0xFF)
-    addr[3] = UInt8(Int(port) & 0xFF)
-    addr[4] = UInt8(127)
-    addr[7] = UInt8(1)
-    # SAFETY: `addr` is a stack local read synchronously by connect(2).
-    if external_call["connect", Int32](fd, addr.unsafe_ptr(), UInt32(16)) < 0:
-        _ = external_call["close", Int32](fd)
+        set_so_rcvbuf(fd, Int32(4096))
+    var addr = sockaddr_in_bytes(inet_loopback_be(), port)
+    var r = try_io_connect(fd, Span[UInt8](addr))
+    if not (r.is_ready() or r.is_in_progress()):
+        close_fd(fd)
         raise Error("connect() failed")
-    if external_call["komira_fcntl_set_nonblock", Int32](fd) < 0:
-        raise Error("set_nonblock failed")
     return fd
 
+
+def _shut_write(fd: Int32):
+    """End what this side of the connection sends: shutdown(fd, SHUT_WR)."""
+    # FFI-BOUNDARY: shutdown(2) takes two ints and no pointer, so nothing is
+    # owned, retained or freed across the call. SHUT_WR is 1 in
+    # <sys/socket.h> on Linux and on macOS; async_rt has no helper for it.
+    _ = external_call["shutdown", Int32](fd, Int32(1))
 
 @fieldwise_init
 struct _Seen(Copyable, Movable):
@@ -295,7 +275,7 @@ struct _Rig(Movable):
         raise Error("the server did not accept the connection")
 
     def __deinit__(deinit self):
-        _ = external_call["close", Int32](self.fd)
+        close_fd(self.fd)
 
     def step(mut self, n: Int = 1) raises:
         for _ in range(n):
@@ -428,9 +408,13 @@ def test_without_the_setting_a_preface_is_refused_as_http11() raises:
 
 def test_a_client_that_ends_before_its_first_byte_is_removed() raises:
     var r = _Rig(_ONE, ManualClock())
-    _ = external_call["shutdown", Int32](r.fd, Int32(1))
-    r.until_closed()
-    assert_equal(len(r.got), 0)
+    close_fd(r.fd)  # nothing was sent or read: the close is a FIN
+    r.fd = Int32(-1)
+    for _ in range(200):
+        r.step()
+        if r.server.live_conn_count() == 0:
+            break
+    assert_equal(r.server.live_conn_count(), 0)
 
 
 # -----------------------------------------------------------------------------
@@ -507,9 +491,11 @@ def test_an_http2_client_that_closes_is_removed() raises:
     var r = _Rig(_ONE, ManualClock())
     r.send(_opening())
     r.step(5)
-    _ = external_call["shutdown", Int32](r.fd, Int32(1))
-    r.until_closed()
+    r.read()
     assert_equal(_seen(r.got).settings, 1)
+    # Everything the server sent is read: the close is a FIN.
+    _shut_write(r.fd)
+    r.until_closed()
 
 
 def test_an_http2_client_that_resets_is_removed() raises:
@@ -517,10 +503,10 @@ def test_an_http2_client_that_resets_is_removed() raises:
     r.send(_opening())
     r.step(5)
     assert_equal(r.server.live_conn_count(), 1)
-    # SO_LINGER {on, 0}: the close sends a reset.
-    _sockopt(r.fd, Int32(13), Int32(0x80), Int32(1), Int32(0), 2)
-    _ = external_call["close", Int32](r.fd)
-    r.fd = external_call["socket", Int32](Int32(2), Int32(1), Int32(0))
+    # The client has not read the server's SETTINGS: closing a socket with
+    # unread bytes sends a reset, not a FIN.
+    close_fd(r.fd)
+    r.fd = Int32(-1)
     for _ in range(200):
         r.step()
         if r.server.live_conn_count() == 0:
@@ -535,7 +521,7 @@ def test_an_http2_write_the_socket_refuses_closes_the_connection() raises:
     r.read()
     assert_equal(_seen(r.got).settings, 1)
     # The server's end can no longer write: the PING's ACK fails.
-    _ = external_call["shutdown", Int32](r.server._conns[0].fd(), Int32(1))
+    _shut_write(r.server._conns[0].fd())
     r.send(_ping())
     for _ in range(200):
         r.step()
@@ -549,44 +535,27 @@ def test_an_http2_write_the_socket_refuses_closes_the_connection() raises:
 # -----------------------------------------------------------------------------
 
 
-def _socketpair() raises -> Array[Int32, 2]:
-    var pair = Array[Int32, 2](fill=Int32(-1))
-    # SAFETY: `pair` is a stack local that outlives the call; socketpair(2)
-    # writes two ints into it and retains nothing.
-    var rc = external_call["socketpair", Int32](
-        Int32(1), Int32(1), Int32(0), pair.unsafe_ptr()
-    )
-    if rc < 0:
-        raise Error("socketpair(AF_UNIX, SOCK_STREAM) failed")
-    for i in range(2):
-        if external_call["komira_fcntl_set_nonblock", Int32](pair[i]) < 0:
-            raise Error("set_nonblock failed")
-    return pair^
-
-
 def test_a_sniff_with_nothing_to_read_waits_then_tells_a_split_preface() raises:
-    var fds = _socketpair()
-    var entry = ConnEntry(
-        stream=TcpStream(fds[0]),
-        reg=RegistrationHandle(_fd=fds[0]),
-    )
+    # The server has accepted the client and read nothing: the sniff is
+    # driven by hand on its connection.
+    var r = _Rig(_ONE, ManualClock())
     var io_buf = Array[UInt8, REQ_BUF_BYTES](fill=UInt8(0))
-    assert_equal(sniff_preface(entry, io_buf), SNIFF_WAIT)
-    assert_false(entry._sniffed)
-    assert_equal(entry.head_carry_len(), 0)
+    assert_equal(_sniff_preface(r.server._conns[0], io_buf), _SNIFF_WAIT)
+    assert_false(r.server._conns[0]._sniffed)
+    assert_equal(r.server._conns[0].head_carry_len(), 0)
     var head = _bytes("PRI * HTTP/2")
-    assert_true(try_io_write(fds[1], Span(head)).is_ready())
-    assert_equal(sniff_preface(entry, io_buf), SNIFF_WAIT)
-    assert_equal(entry.head_carry_len(), len(head))
-    assert_false(entry.is_h2())
-    assert_equal(sniff_preface(entry, io_buf), SNIFF_WAIT)
-    assert_equal(entry.head_carry_len(), len(head))
+    assert_true(try_io_write(r.fd, Span(head)).is_ready())
+    # A loopback write is in the peer's receive queue when it returns.
+    assert_equal(_sniff_preface(r.server._conns[0], io_buf), _SNIFF_WAIT)
+    assert_equal(r.server._conns[0].head_carry_len(), len(head))
+    assert_false(r.server._conns[0].is_h2())
+    assert_equal(_sniff_preface(r.server._conns[0], io_buf), _SNIFF_WAIT)
+    assert_equal(r.server._conns[0].head_carry_len(), len(head))
     var rest = _bytes(".0\r\n\r\nSM\r\n\r\n")
-    assert_true(try_io_write(fds[1], Span(rest)).is_ready())
-    assert_equal(sniff_preface(entry, io_buf), SNIFF_H2)
-    assert_true(entry.is_h2())
-    assert_equal(entry._state, CONN_STATE_H2_PREFACE_WAIT)
-    _ = external_call["close", Int32](fds[1])
+    assert_true(try_io_write(r.fd, Span(rest)).is_ready())
+    assert_equal(_sniff_preface(r.server._conns[0], io_buf), _SNIFF_H2)
+    assert_true(r.server._conns[0].is_h2())
+    assert_equal(r.server._conns[0]._state, CONN_STATE_H2_PREFACE_WAIT)
 
 
 def main() raises:

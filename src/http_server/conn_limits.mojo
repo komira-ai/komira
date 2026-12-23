@@ -4,7 +4,7 @@
 #
 # `ConnectionLimits` bounds what one client can make the server hold (a
 # connection cap, time limits, a cap of answers per connection), and
-# `enforce_limits` applies the time limits and the drain once per serve
+# `_enforce_limits` applies the time limits and the drain once per serve
 # iteration, after the poll's events are served.
 # `HttpServer` reads the time from its `Clock`, so a test moves it by hand.
 #
@@ -112,7 +112,7 @@ struct ConnectionLimits(Copyable, ImplicitlyCopyable, Movable, Deinitable):
         )
 
 
-def note_progress(
+def _note_progress(
     mut conns: Slab[ConnEntry],
     fd_to_idx: Dict[Int, Int],
     completions: List[Completion],
@@ -127,7 +127,7 @@ def note_progress(
             conns[idx.value()]._active_ns = now_ns
 
 
-def enforce_limits(
+def _enforce_limits(
     mut conns: Slab[ConnEntry],
     mut fd_to_idx: Dict[Int, Int],
     limits: ConnectionLimits,

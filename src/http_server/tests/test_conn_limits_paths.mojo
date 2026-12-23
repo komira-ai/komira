@@ -33,16 +33,21 @@
 #     connection still waiting for its preface.
 # =============================================================================
 
-from std.ffi import external_call
 from std.pathlib import Path
-from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from clock import ManualClock
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
-from async_rt.reactor.socket_io import try_io_read, try_io_write
+from async_rt.reactor.socket_io import try_io_connect, try_io_read, try_io_write
+from async_rt.reactor.socket_setup import (
+    close_fd,
+    inet_loopback_be,
+    set_so_rcvbuf,
+    sockaddr_in_bytes,
+    socket_tcp_nonblocking,
+)
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from async_rt.ops.waker_sink import WakerSink
@@ -205,28 +210,19 @@ def _text(b: List[UInt8]) -> String:
     return s^
 
 
-def _connect(port: UInt16) raises -> Int32:
-    var fd = external_call["socket", Int32](Int32(2), Int32(1), Int32(0))
-    if fd < 0:
-        raise Error("socket() failed")
-    var addr = Array[UInt8, 16](fill=UInt8(0))
-    comptime if CompilationTarget.is_macos():
-        addr[0] = UInt8(16)
-        addr[1] = UInt8(2)
-    else:
-        addr[0] = UInt8(2)
-    addr[2] = UInt8(Int(port >> 8) & 0xFF)
-    addr[3] = UInt8(Int(port) & 0xFF)
-    addr[4] = UInt8(127)
-    addr[7] = UInt8(1)
-    # SAFETY: `addr` is a stack local read synchronously by connect(2).
-    if external_call["connect", Int32](fd, addr.unsafe_ptr(), UInt32(16)) < 0:
-        _ = external_call["close", Int32](fd)
+def _connect(port: UInt16, small: Bool = False) raises -> Int32:
+    """A non-blocking loopback client, made with async_rt's socket helpers;
+    `small` gives it a 4 KiB receive buffer, so an answer it does not read
+    fills the path quickly."""
+    var fd = socket_tcp_nonblocking()
+    if small:
+        set_so_rcvbuf(fd, Int32(4096))
+    var addr = sockaddr_in_bytes(inet_loopback_be(), port)
+    var r = try_io_connect(fd, Span[UInt8](addr))
+    if not (r.is_ready() or r.is_in_progress()):
+        close_fd(fd)
         raise Error("connect() failed")
-    if external_call["komira_fcntl_set_nonblock", Int32](fd) < 0:
-        raise Error("set_nonblock failed")
     return fd
-
 
 struct _Link(Movable):
     """A plaintext server with `max_requests` set, one client, and the loop
@@ -267,7 +263,7 @@ struct _Link(Movable):
         raise Error("the server did not accept the connection")
 
     def __deinit__(deinit self):
-        _ = external_call["close", Int32](self.fd)
+        close_fd(self.fd)
 
     def step(mut self) raises:
         if self.loop == _CHAINED:
@@ -433,7 +429,7 @@ struct _Held(Movable):
         raise Error("the server did not accept the connection")
 
     def __deinit__(deinit self):
-        _ = external_call["close", Int32](self.fd)
+        close_fd(self.fd)
 
     def step(mut self, n: Int = 1) raises:
         for _ in range(n):
@@ -579,7 +575,7 @@ struct _TlsRig(Movable):
         raise Error("the server did not accept the connection")
 
     def __deinit__(deinit self):
-        _ = external_call["close", Int32](self.fd)
+        close_fd(self.fd)
 
     def step(mut self, n: Int = 1) raises:
         for _ in range(n):
