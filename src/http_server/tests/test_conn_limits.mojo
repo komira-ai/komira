@@ -35,7 +35,6 @@
 #     pipelined behind it, and cuts what is left at its time limit.
 # =============================================================================
 
-from std.ffi import external_call
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from clock import ManualClock
@@ -48,6 +47,7 @@ from async_rt.reactor.socket_setup import (
     inet_loopback_be,
     set_so_rcvbuf,
     set_so_sndbuf,
+    shutdown_write,
     sockaddr_in_bytes,
     socket_tcp_nonblocking,
 )
@@ -134,14 +134,6 @@ def _send(fd: Int32, s: String) raises:
 
 def _close(fd: Int32):
     close_fd(fd)
-
-
-def _shut_write(fd: Int32):
-    """End what this side of the connection sends: shutdown(fd, SHUT_WR)."""
-    # FFI-BOUNDARY: shutdown(2) takes two ints and no pointer, so nothing is
-    # owned, retained or freed across the call. SHUT_WR is 1 in
-    # <sys/socket.h> on Linux and on macOS; async_rt has no helper for it.
-    _ = external_call["shutdown", Int32](fd, Int32(1))
 
 
 struct _Reader(Movable):
@@ -473,7 +465,7 @@ def test_a_client_that_shuts_its_sending_side_still_gets_the_answer() raises:
     var fd = _connect(server.local_port())
     _accept(server, d, 1)
     _send(fd, "GET /half HTTP/1.1\r\nHost: x\r\n\r\n")
-    _shut_write(fd)
+    shutdown_write(fd)
     var r = _Reader()
     _read_until(server, d, fd, r, _ok_text("/half"))
     for _ in range(50):

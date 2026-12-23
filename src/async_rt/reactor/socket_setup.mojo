@@ -557,3 +557,17 @@ def socket_unsent_bytes(fd: Int32) raises -> Int:
     if n < Int64(0):
         raise Error("socket_unsent_bytes: failed (errno " + String(-Int(n)) + ")")
     return Int(n)
+
+
+def shutdown_write(fd: Int32) raises:
+    """Shutdown(fd, SHUT_WR): socket `fd` sends no more, so its peer reads an
+    end of stream, and it still reads what the peer sends. The fd stays open
+    and owned by the caller. Raises, naming the errno, on a bad fd or a socket
+    that is not connected."""
+    # FFI-BOUNDARY: `komira_shutdown_write` is the C shim of
+    # reactor/_posix_shim.c (komira_async_native); it takes an int and returns
+    # an int, 0 or -errno. No pointer crosses, and SHUT_WR comes from
+    # <sys/socket.h>. The fd stays owned by the caller.
+    var rc = external_call["komira_shutdown_write", Int32](fd)
+    if rc < Int32(0):
+        raise Error("shutdown_write failed (errno " + String(-Int(rc)) + ")")

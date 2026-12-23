@@ -144,7 +144,12 @@ sent bytes the peer has not taken yet (0 once they reached its socket):
 ```mojo
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.socket_io import try_send
-from async_rt.reactor.socket_setup import close_fd, socket_unsent_bytes, wait_readable
+from async_rt.reactor.socket_setup import (
+    close_fd,
+    shutdown_write,
+    socket_unsent_bytes,
+    wait_readable,
+)
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.tcp_stream import TcpListener, TcpStream
 
@@ -162,6 +167,11 @@ assert_equal(socket_unsent_bytes(client_fd), 0)
 var byte = List[UInt8](length=1, fill=UInt8(120))
 _ = try_send(client_fd, Span(byte))
 assert_true(wait_readable(server_fd, Int32(-1), -1))  # the byte arrived
+# shutdown_write ends what one end sends (SHUT_WR, from <sys/socket.h>),
+# and the other end reads an end of stream:
+assert_false(wait_readable(client_fd, Int32(-1), 0))
+shutdown_write(server_fd)
+assert_true(wait_readable(client_fd, Int32(-1), -1))
 close_fd(server_fd)
 close_fd(client_fd)
 ```

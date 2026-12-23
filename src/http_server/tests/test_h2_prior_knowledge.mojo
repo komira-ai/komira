@@ -32,7 +32,6 @@
 #     refuses closes the connection.
 # =============================================================================
 
-from std.ffi import external_call
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from clock import ManualClock
@@ -45,6 +44,7 @@ from async_rt.reactor.socket_setup import (
     inet_loopback_be,
     set_so_rcvbuf,
     set_so_sndbuf,
+    shutdown_write,
     sockaddr_in_bytes,
     socket_tcp_nonblocking,
 )
@@ -179,13 +179,6 @@ def _connect(port: UInt16, small: Bool = False) raises -> Int32:
         raise Error("connect() failed")
     return fd
 
-
-def _shut_write(fd: Int32):
-    """End what this side of the connection sends: shutdown(fd, SHUT_WR)."""
-    # FFI-BOUNDARY: shutdown(2) takes two ints and no pointer, so nothing is
-    # owned, retained or freed across the call. SHUT_WR is 1 in
-    # <sys/socket.h> on Linux and on macOS; async_rt has no helper for it.
-    _ = external_call["shutdown", Int32](fd, Int32(1))
 
 @fieldwise_init
 struct _Seen(Copyable, Movable):
@@ -494,7 +487,7 @@ def test_an_http2_client_that_closes_is_removed() raises:
     r.read()
     assert_equal(_seen(r.got).settings, 1)
     # Everything the server sent is read: the close is a FIN.
-    _shut_write(r.fd)
+    shutdown_write(r.fd)
     r.until_closed()
 
 
@@ -521,7 +514,7 @@ def test_an_http2_write_the_socket_refuses_closes_the_connection() raises:
     r.read()
     assert_equal(_seen(r.got).settings, 1)
     # The server's end can no longer write: the PING's ACK fails.
-    _shut_write(r.server._conns[0].fd())
+    shutdown_write(r.server._conns[0].fd())
     r.send(_ping())
     for _ in range(200):
         r.step()
