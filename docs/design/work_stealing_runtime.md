@@ -125,10 +125,13 @@ grep -rlE 'BlockingRuntime\[' src --include=*.mojo | grep -vE '/tests/|/test_[^/
   `job_supervisor`, `kg_llm`, `notify_client`, `oci`, `secrets_azure`, `secrets_conjur`,
   `smtp_client`, `webpush`, `wns`.
 
-Two more packages name a runtime type in code, and the known-uses file lists them too: `relay_sdk`
-starts a private `BlockingRuntime` in its client, and `http_server`'s Cloud Run entry
-(`src/http_server/serving/serverless_entry.mojo`) builds `GcpCloudRunRuntime`, which belongs to
-the komira entry point that the build setting drives.
+These packages also name a runtime type in code, and the known-uses file lists them too:
+
+- `aws_lambda_http`: its Lambda entry (`src/aws_lambda_http/serverless_entry.mojo`) builds
+  `AwsLambdaRuntime`, which belongs to the komira entry point that the build setting drives.
+- `http_server`: its Cloud Run entry (`src/http_server/serving/serverless_entry.mojo`) builds
+  `GcpCloudRunRuntime`, which belongs to the komira entry point that the build setting drives.
+- `relay_sdk`: starts a private `BlockingRuntime` in its client.
 
 Each is one step in the [order of work](#order-of-work).
 

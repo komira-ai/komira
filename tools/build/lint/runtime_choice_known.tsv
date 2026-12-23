@@ -6,6 +6,7 @@
 # one, so the change that fixes a package deletes its row. No row is added.
 apns	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 aws_core	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+aws_lambda_http	its Lambda entry (serverless_entry.mojo) builds AwsLambdaRuntime; it moves to the komira entry point that the build setting drives
 azure_blob	names PerCoreAsyncRuntime; becomes generic over [RT: Runtime] in step 14
 broker_coordinator	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 db	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
