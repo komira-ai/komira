@@ -96,11 +96,16 @@ _PROTOS = [
 
 # The plan wire's files, for the Python package's generated modules
 # (`komira.plan.v1.plan_pb2`, `plan_vocabulary_pb2` and `bound_source_pb2`,
-# python/BUCK): `plan.proto` imports the other two.
+# python/BUCK): `plan.proto` imports the other two. The test that holds the
+# TypeScript codec's fields to them (node/BUCK) reads `plan.proto` and
+# `plan_vocabulary.proto`.
 [
     export_file(
         name = p,
-        visibility = ["komira//python:"],
+        visibility = [
+            "komira//node:",
+            "komira//python:",
+        ],
     )
     for p in ["bound_source.proto", "plan.proto", "plan_vocabulary.proto"]
 ]

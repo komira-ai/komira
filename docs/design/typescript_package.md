@@ -399,8 +399,9 @@ handle passed to `komira_sql_stream_run` (and, since 1.12, `komira_plan_stream_r
 `komira_run_cancel` from any thread, and a cancelled run returns `KOMIRA_ERR_CANCELLED` (-6)
 ([libkomira_run_abi.md](libkomira_run_abi.md) §10). The addon binds it for plans: its
 `planStreamRun` cancels the run when an `AbortSignal` aborts and gives a callback the run's
-progress ([node/README.md](../../node/README.md#cancel-and-progress)). The package does not offer
-it yet: a frame's terminal is where it reaches users.
+progress ([node/README.md](../../node/README.md#cancel-and-progress)). The package offers it on a
+lazy frame's terminal, `collect({ signal, progress })`
+([node/README.md](../../node/README.md#lazy-frames)); `sql` does not take it yet.
 
 An `AbortSignal` that only rejected the promise would leave the engine running and holding the
 session's thread, so it is not offered.
@@ -410,10 +411,12 @@ session's thread, so it is not offered.
 
 ### Explicitly later
 
-- **A DataFrame-style builder.** The matrix already names its surface: `ts_polars`, polars-shaped
-  (`tests/surface_capability_matrix.bzl`). It builds a `WirePlanEnvelope` and submits it through
-  `komira_plan_stream`, as the Python surfaces do. It needs a TypeScript encoder of
-  `komira.plan.v1`, shared with the Excel SDK.
+- **The rest of the DataFrame-style builder.** Its first verbs are in the package: `scanParquet`,
+  `filter`, `select`, `groupBy` with `agg` and `len`, and `collect`, which builds a
+  `WirePlanEnvelope` with the TypeScript encoder of `komira.plan.v1` (`node/src/plan_wire.ts`, to be
+  shared with the Excel SDK) and submits it through `komira_plan_stream_run`, as the Python
+  surfaces do (the `ts_polars` cells of `tests/surface_capability_matrix.bzl`). The other
+  nodejs-polars verbs (`withColumns`, `sort`, `head`, `limit`, `join`, `scanCSV`, ...) follow.
 - **The Excel SDK** (§6).
 - **UDFs written in TypeScript.** They run in Node worker processes, the `komira/node` runtime of
   [udf_runtime_interface.md](udf_runtime_interface.md), never in the engine's process or in an
@@ -856,9 +859,9 @@ Where the port differs, and why:
 3. **Inputs are named tables or literals.** A range is a table the host registers, and a cell value
    is a literal in the plan. The earlier in-memory bindings to batches had no wire form, and the
    wire already carries named scan bindings.
-4. **The SDK needs a TypeScript encoder of `komira.plan.v1`.** It is generated from
-   `src/plan_proto/plan.proto` with its goldens (rule T19), and it is shared with the `ts_polars`
-   builder. New expression arms on the wire are additive (rule B8).
+4. **The SDK needs a TypeScript encoder of `komira.plan.v1`.** The `ts_polars` builder's,
+   `node/src/plan_wire.ts`, is shared with it: a table of the messages it writes, held field by
+   field to `src/plan_proto/plan.proto` by its test, and held to the plan goldens (rule T19). New expression arms on the wire are additive (rule B8).
 5. **Excel semantics are engine work.** Some answers differ from SQL's. Excel `UPPER` folds `ß` to
    `SS`, where DuckDB's maps one code point to one. These functions are plan expressions with Excel
    behaviour, never a reused SQL kernel. How a result column carries an error value is decided with

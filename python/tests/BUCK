@@ -1025,6 +1025,24 @@ _PLAN_EXPR_RUNTIMES = [
     **_ON[p["suffix"]]
 ) for suffix, p, runtime in _PLAN_EXPR_RUNTIMES for area in ["rel", "rel_goldens", "no_sql", "udf", "udf_goldens"]]
 
+# The frame programs the TypeScript frame shares (node/tests/frame_programs.ts),
+# written with komira.pl over a stand-in session, encode to exactly each
+# program's golden, the bytes node's frame_goldens test holds the TypeScript
+# program to; and the goldens are exactly the programs written there. On each
+# supported minor with the plan modules, protobuf 7.36.2 and pyarrow, as the
+# pl/ family runs.
+[py_test(
+    name = "frame_plan_goldens_test" + p["suffix"],
+    src = "test_frame_plan_goldens.py",
+    deps = [
+        "//python:komira_with_plan_modules",
+        _PROTOBUF[p["suffix"]]["7.36.2"],
+        _PYARROW[p["suffix"]],
+    ],
+    args = ["--golden", "$(location komira//node:frame_plan_goldens)"],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
 # Ctrl-C and progress during a frame's terminal (DataFrame.materialize and the
 # polars-shaped LazyFrame.collect), the cases of sql_cancel_test made through a
 # frame, on the stand-in built for ABI 1.12 (fake_threads.c with FAKE_RUN and
