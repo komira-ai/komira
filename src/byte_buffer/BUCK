@@ -7,8 +7,8 @@ load(":buildrules.mojo.bzl", "mojo_package")
 #
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
 # library file and exists only once every test of tests/ has passed. The package depends on
-# host_probe, libc and simd_ops, sibling packages (`[dependencies]` of mopm.toml): its
-# `:lib` is built from their `:lib`.
+# sibling packages, the ones `[dependencies]` of mopm.toml lists: its `:lib` is built from their
+# `:lib`. The tests also use fork_join (`[dev-dependencies]`), which the library does not.
 mojo_package(path = ".")
 
 # `:byte_buffer`, the target the packages that depend on this library name, is `:lib` as komira's
@@ -19,6 +19,7 @@ mojo_package(path = ".")
 mojo_adopted_library(
     name = "byte_buffer",
     deps = [
+        "//src/atomic_alias:atomic_alias",
         "//src/host_probe:host_probe",
         "//src/libc:libc",
         "//src/simd_ops:simd_ops",
@@ -36,9 +37,9 @@ mojo_adopted_library(
 )
 
 # The mopm package: `mopm pack` over `:lib`, the `.conda` a mopm registry serves
-# (`mojo-komira-ai.byte_buffer-0.1.0-mojo1.1.0_0.conda`), which records host_probe, libc and
-# simd_ops as dependencies (`mojo-komira-ai.<name> >=0.1,<0.2`) and holds none of their files. `members` is
-# the manifests of the path dependencies, staged at their repository paths, because `mopm pack` reads
+# (`mojo-komira-ai.byte_buffer-0.1.0-mojo1.1.0_0.conda`), which records each package of
+# `[dependencies]` as a dependency (`mojo-komira-ai.<name> >=0.1,<0.2`) and holds none of their files.
+# `members` is the manifests of the path dependencies and of theirs, staged at their repository paths, because `mopm pack` reads
 # the manifest of each beside the one it is given. `:lib` exists only once the tests passed, so this
 # file exists only then. Publishing it (`mopm publish`) uploads, which is not a build action: it is a
 # step of a CI job that takes this target's output. `mopm` is the one `mojo_package` pins
@@ -49,6 +50,7 @@ mojo_conda(
     lib = ":lib",
     manifest = "mopm.toml",
     members = {
+        "../atomic_alias": "//src/atomic_alias:mopm.toml",
         "../host_probe": "//src/host_probe:mopm.toml",
         "../libc": "//src/libc:mopm.toml",
         "../simd_ops": "//src/simd_ops:mopm.toml",
@@ -61,13 +63,14 @@ mojo_conda(
 )
 
 # What `:conda` holds, read back from the built file (buildrules' `prebuilt_unpack`): this package's own
-# `.mojoc` and nothing else under `lib/mojo/`, and exactly three dependencies, which is what installing
-# the package pulls in. Red when the manifest drops a dependency, names another range, or the file
+# `.mojoc` and nothing else under `lib/mojo/`, and exactly the dependencies `depends` lists, which is
+# what installing the package pulls in. Red when the manifest drops a dependency, names another range, or the file
 # carries a sibling.
 mojo_conda_holds(
     name = "conda_holds",
     conda = ":conda",
     depends = [
+        "mojo-komira-ai.atomic_alias >=0.1,<0.2",
         "mojo-komira-ai.host_probe >=0.1,<0.2",
         "mojo-komira-ai.libc >=0.1,<0.2",
         "mojo-komira-ai.simd_ops >=0.1,<0.2",
