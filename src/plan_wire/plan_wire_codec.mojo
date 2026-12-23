@@ -1855,9 +1855,9 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
         # `parent` and `index` are two recursion boxes of the same type in a
         # non-interchangeable order, like `WireMapGet`.
         var lgp = List[WireExpr]()
-        lgp.append(_expr_to_wire(e.list_get_parent_ref(), optimized))
+        lgp.append(_expr_to_wire(e.list_get_parent_ref(), optimized, has_access))
         var lgi = List[WireExpr]()
-        lgi.append(_expr_to_wire(e.list_get_index_ref(), optimized))
+        lgi.append(_expr_to_wire(e.list_get_index_ref(), optimized, has_access))
         list_get.append(WireListGet(lgp^, lgi^))
     elif tag == EXPR_JSON_EXTRACT:
         # Arm ordinal, not field number — field 22, arm 21.

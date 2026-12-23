@@ -234,7 +234,7 @@ def test_walker_raises_on_a_tag_it_does_not_model() raises:
 
 def test_gate_finds_a_subquery_under_every_container_a_fail_open_walk_skips() raises:
     """`flatten_dependent_joins._expr_contains_correlated_subquery` models 9 of
-    the 30 tags and returns False for the rest. Each case below hides the SAME
+    the `EXPR_TAG_COUNT` tags and returns False for the rest. Each case below hides the SAME
     `EXISTS (subquery)` under a container. The three `EXPR_WHEN` cases (the
     condition, the result, the default) are ones that walk also descends;
     every other case is under a container it does not descend, is False under
