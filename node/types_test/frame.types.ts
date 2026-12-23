@@ -5,16 +5,23 @@
 // `@ts-expect-error` must fail to.
 
 import {
+  DataType,
   LazyDataFrame,
   LazyGroupBy,
   Result,
   Session,
   col,
   lit,
+  scanCsv,
+  scanNdjson,
   scanParquet,
   type CollectOptions,
   type LiteralValue,
+  type ScanCsvOptions,
+  type ScanNdjsonOptions,
   type ScanParquetOptions,
+  type SortBy,
+  type SortOptions,
 } from "@komira-ai/komira";
 
 const options: ScanParquetOptions = { hivePartitioning: true, session: new Session() };
@@ -28,6 +35,19 @@ export const counted: LazyDataFrame = trips.groupBy("zone", false).len("n");
 export const selected: LazyDataFrame = trips.select("zone", [col("fare").add(1).as("fare1")]);
 const collect: CollectOptions = { signal: new AbortController().signal, progress: (done: number, total: number) => void [done, total] };
 export const result: Promise<Result> = frame.collect(collect);
+const csvOptions: ScanCsvOptions = { hasHeader: true, sep: ";", session: new Session() };
+export const csv: LazyDataFrame = scanCsv("trips.csv", csvOptions);
+const ndjsonOptions: ScanNdjsonOptions = { session: new Session() };
+export const ndjson: LazyDataFrame = scanNdjson(new URL("file:///trips.ndjson"), ndjsonOptions);
+const by: SortBy = ["zone", col("fare")];
+const sortOptions: SortOptions = { descending: [false, true], nullsLast: true, maintainOrder: false };
+export const sorted: LazyDataFrame = trips
+  .sort(by, sortOptions)
+  .sort("fare", true, false)
+  .sort({ by: "fare", descending: true })
+  .head(3)
+  .limit();
+export const widened: LazyDataFrame = trips.withColumns(col("fare").cast(DataType.Int64, true).alias("whole"), [col("tip").cast(DataType.Utf8)]);
 
 // @ts-expect-error: a path is a string or a URL
 scanParquet(1);
@@ -43,3 +63,15 @@ trips.groupBy("zone", { maintainOrder: 1 });
 void trips.collect({ progress: 1 });
 // @ts-expect-error: a frame has no constructor a user calls
 new LazyDataFrame();
+// @ts-expect-error: sep is a string
+scanCsv("t.csv", { sep: 59 });
+// @ts-expect-error: scanNdjson takes no CSV option
+scanNdjson("t.ndjson", { hasHeader: true });
+// @ts-expect-error: a cast takes a DataType
+col("fare").cast("int64");
+// @ts-expect-error: head takes a number
+trips.head("3");
+// @ts-expect-error: descending is a boolean or an array of booleans
+trips.sort("fare", { descending: "yes" });
+// @ts-expect-error: a DataType has no constructor a user calls
+new DataType();
