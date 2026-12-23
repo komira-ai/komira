@@ -97,7 +97,7 @@ from __future__ import annotations
 import hashlib
 from typing import TYPE_CHECKING
 
-from . import _ops
+from . import _dates, _ops
 from ._errors import UnsupportedOperation
 from ._missing import not_nan
 
@@ -534,10 +534,23 @@ def diff(
 ) -> _Built:
     """`diff(periods)` of `column`, within each partition `keys`: pandas
     subtracts in the column's type and stores the answer as float64; a
-    timestamp column's answer is a duration of its unit."""
+    timestamp column's answer is a duration of its unit, the node a timestamp
+    less a timestamp gives (komira/_series_dates.py), so `s.diff()` is
+    `s - s.shift()`."""
     n = _periods(periods, "diff()")
     verb = f"diff({n})"
-    cast = False if frame.dtypes[column] in _TIMESTAMPS else _as_float(frame, column, verb)
+    dtype = frame.dtypes[column]
+    if dtype in _TIMESTAMPS:
+        unit = _dates.timestamp_unit(dtype)
+
+        def timestamp_use(before: _ops.Node) -> _ops.Node:
+            ticks = _ops.Arith(
+                "sub", _dates.ticks(_ops.ColRef(column), dtype, unit), _dates.ticks(before, dtype, unit)
+            )
+            return _dates.as_duration(ticks, unit)
+
+        return _shifted(frame, column, n, verb, keys, dropna, timestamp_use)
+    cast = _as_float(frame, column, verb)
 
     def use(before: _ops.Node) -> _ops.Node:
         node = _ops.Arith("sub", _ops.ColRef(column), before)

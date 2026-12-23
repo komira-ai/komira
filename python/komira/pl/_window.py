@@ -54,6 +54,7 @@ signed, and is refused here.
 
 from __future__ import annotations
 
+from komira import _dates
 from komira._errors import UnsupportedOperation
 from komira._ops import Arith, Cast, ColRef, Compare, Frame, Lit, Project, SortKey, Unary, When
 
@@ -387,8 +388,12 @@ def diff(inner, n, null_behavior):
         arg = inner._lower(scope)
         before, wide = _previous(scope, arg, rows, "diff", what, _DIFFS)
         found = scope.arrow_type(arg)
-        if found.startswith("timestamp"):
-            return Arith("sub", wide, before)
+        unit = _dates.timestamp_unit(found)
+        if unit is not None:
+            # The node a Datetime less a Datetime gives (komira/pl/_dt.py), so
+            # diff() is the column less its shift().
+            ticks = Arith("sub", _dates.ticks(wide, found, unit), _dates.ticks(before, found, unit))
+            return _dates.as_duration(ticks, unit)
         return _narrowed(scope, Arith("sub", wide, before), found)
 
     return E.Expr(lower, inner._name, False)

@@ -198,28 +198,32 @@ def test_diff_of_a_timestamp_is_the_column_less_its_shift_a_duration_of_the_unit
     for column, unit in TIMESTAMPS:
         for n, window in ((1, lag(column, 1)), (2, lag(column, 2)), (-1, lead(column, 1))):
             lf = frame().sort("id").with_columns(kpl.col(column).diff(n).alias("r"))
-            assert lf._plan == sorted_with([(win(0), window)], Arith("sub", c(column), c(win(0)))), (column, n)
+            kind = "timestamp_" + unit
+            want = difference(c(column), kind, c(win(0)), kind)
+            assert lf._plan == sorted_with([(win(0), window)], want), (column, n)
             assert lf.schema["r"] == pa.duration(unit), (column, n)
     lf = frame().sort("id").with_columns(kpl.col("ts").diff().alias("r"))
-    assert lf._plan == sorted_with([(win(0), lag("ts", 1))], Arith("sub", c("ts"), c(win(0))))
+    want = difference(c("ts"), "timestamp_us", c(win(0)), "timestamp_us")
+    assert lf._plan == sorted_with([(win(0), lag("ts", 1))], want)
 
 
 def test_diff_of_zero_rows_of_a_timestamp_is_a_zero_duration_of_the_unit():
     lf = frame().sort("id").with_columns(kpl.col("tms").diff(0).alias("r"))
-    assert lf._plan == Sort(with_r(Arith("sub", c("tms"), c("tms"))), ID_ORDER)
+    assert lf._plan == Sort(with_r(difference(c("tms"), "timestamp_ms", c("tms"), "timestamp_ms")), ID_ORDER)
     assert lf.schema["r"] == pa.duration("ms")
 
 
 def test_a_diff_of_a_timestamp_over_a_partition_reads_each_partition():
     lf = frame().with_columns(kpl.col("ts").diff().over("g", order_by="id").alias("r"))
     window = lag("ts", 1, partition=("g",))
-    assert lf._plan == Project(extend(T, [(win(0), window)]), ALL + (("r", Arith("sub", c("ts"), c(win(0)))),))
+    diff = difference(c("ts"), "timestamp_us", c(win(0)), "timestamp_us")
+    assert lf._plan == Project(extend(T, [(win(0), window)]), ALL + (("r", diff),))
     assert lf.schema["r"] == pa.duration("us")
 
 
 def test_a_gap_over_a_timedelta_is_one_comparison_over_the_diff_window():
     lf = frame().sort("id").with_columns((kpl.col("ts").diff() > datetime.timedelta(minutes=30)).alias("r"))
-    gap = Compare("gt", Arith("sub", c("ts"), c(win(0))), Lit(1_800_000_000))
+    gap = Compare("gt", difference(c("ts"), "timestamp_us", c(win(0)), "timestamp_us"), Lit(1_800_000_000))
     assert lf._plan == sorted_with([(win(0), lag("ts", 1))], gap)
     assert lf.schema["r"] == pa.bool_()
 

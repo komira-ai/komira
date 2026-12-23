@@ -31,7 +31,7 @@ import os
 import sys
 import tempfile
 
-from komira import _ops
+from komira import _dates, _ops
 from komira._errors import UnsupportedOperation
 from komira._frame import DataFrame
 from komira._ops import Arith, Cast, ColRef, Field, Lit, Project, Sort, SortKey, Unary, When, WindowExpr
@@ -125,6 +125,15 @@ def w(i):
     return ColRef(f"_w{i}")
 
 
+def stamp_diff(column, dtype, before):
+    """A timestamp column less `before` (its window, or itself), as a
+    timestamp less a timestamp gives it: each side's int64 ticks subtracted,
+    as a duration of the unit."""
+    unit = _dates.timestamp_unit(dtype)
+    ticks = Arith("sub", _dates.ticks(ColRef(column), dtype, unit), _dates.ticks(before, dtype, unit))
+    return _dates.as_duration(ticks, unit)
+
+
 def assigned(wins, items, keys=BY_X):
     """The sorted frame with `items` assigned over the projection that keeps
     the columns and appends one column per window."""
@@ -206,11 +215,11 @@ def test_a_timestamp_shift_reads_the_order_of_a_frame_sorted_by_the_timestamp_it
 
 def test_diff_of_a_timestamp_column_is_the_column_less_its_shift_as_a_duration_of_the_unit():
     df = Env().df.sort_values("x")
-    for column, _, duration in TIMESTAMPS:
+    for column, dtype, duration in TIMESTAMPS:
         for n, win in ((1, lag(column, 1)), (2, lag(column, 2)), (-1, lead(column, 1))):
             series = df[column].diff(n)
             got = df.assign(r=series)
-            assert got._plan == assigned((win,), {"r": Arith("sub", ColRef(column), w(0))}), (column, n)
+            assert got._plan == assigned((win,), {"r": stamp_diff(column, dtype, w(0))}), (column, n)
             assert series.dtype == duration and got.dtypes["r"] == duration, (column, n)
         assert df.assign(r=df[column].diff())._plan == df.assign(r=df[column].diff(1))._plan
 
@@ -218,7 +227,8 @@ def test_diff_of_a_timestamp_column_is_the_column_less_its_shift_as_a_duration_o
 def test_diff_of_zero_rows_of_a_timestamp_is_a_zero_duration_of_the_unit():
     df = Env().df.sort_values("x")
     got = df.assign(r=df["tms"].diff(0))
-    assert got._plan == _ops.with_columns(df._plan, (("r", Arith("sub", ColRef("tms"), ColRef("tms"))),))
+    zero = stamp_diff("tms", "timestamp_ms", ColRef("tms"))
+    assert got._plan == _ops.with_columns(df._plan, (("r", zero),))
     assert got.dtypes["r"] == "duration_ms"
 
 
@@ -309,20 +319,20 @@ def test_groupby_diff_of_a_number_is_the_column_less_its_group_lag_in_the_type_o
 
 def test_groupby_diff_of_a_timestamp_is_a_duration_of_the_unit_per_group():
     df = Env().df.sort_values("x")
-    for column, _, duration in TIMESTAMPS:
+    for column, dtype, duration in TIMESTAMPS:
         series = df.groupby("a")[column].diff()
-        node = missing_key(("a",), Arith("sub", ColRef(column), w(0)), duration)
+        node = missing_key(("a",), stamp_diff(column, dtype, w(0)), duration)
         assert df.assign(r=series)._plan == assigned((lag(column, 1, ("a",)),), {"r": node}), column
         assert series.dtype == duration, column
     back = df.groupby("a")["ts"].diff(-2)
-    node = missing_key(("a",), Arith("sub", ColRef("ts"), w(0)), "duration_us")
+    node = missing_key(("a",), stamp_diff("ts", "timestamp_us", w(0)), "duration_us")
     assert df.assign(r=back)._plan == assigned((lead("ts", 2, ("a",)),), {"r": node})
 
 
 def test_groupby_diff_under_dropna_false_has_no_mask_and_reads_the_group_of_a_missing_key():
     df = Env().df.sort_values("x")
     got = df.assign(r=df.groupby("a", dropna=False)["ts"].diff())
-    assert got._plan == assigned((lag("ts", 1, ("a",)),), {"r": Arith("sub", ColRef("ts"), w(0))})
+    assert got._plan == assigned((lag("ts", 1, ("a",)),), {"r": stamp_diff("ts", "timestamp_us", w(0))})
     assert got.dtypes["r"] == "duration_us"
 
 

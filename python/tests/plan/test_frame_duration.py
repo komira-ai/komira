@@ -293,7 +293,8 @@ def test_a_gap_over_a_timedelta_is_one_comparison_over_the_diff_window():
     win = WindowExpr("lag", "ts", offset=1, order_by=BY_X)
     kept = tuple((c, ColRef(c)) for c in COLS)
     inner = Project(SCAN, kept + (("_w0", win),))
-    gap = Compare("gt", Arith("sub", ColRef("ts"), ColRef("_w0")), Lit(1_800_000_000))
+    diff = difference(ColRef("ts"), "timestamp_us", ColRef("_w0"), "timestamp_us")
+    gap = Compare("gt", diff, Lit(1_800_000_000))
     assert df.assign(r=series)._plan == Sort(Project(inner, kept + (("r", gap),)), BY_X)
     assert series.dtype == "bool"
 
