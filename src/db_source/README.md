@@ -1,23 +1,49 @@
 # db_source
 
 What every database scan kind shares. A database scan is a `ScanBinding` whose
-params name the database (`path`, then `table` or `query`, then `arg.0`,
+params name the database (`path` for a file, or `host`, `port`, `database`
+and `tls` for a server; then `schema` and `table`, or `query`; then `arg.0`,
 `arg.1`, ... for a query's bound values, and the `partition_*` keys of a
 query read split on an integer column); this package holds the pieces of that
 binding which do not depend on which database it is. The package reads no file
 and opens no connection. The SQLite kinds are in `db_source_sqlite`.
 
-- The codes: `DATABASE_BUSY`, `DATABASE_FILE_NOT_A_DATABASE`,
-  `DATABASE_LOCATION_REFUSED`, `DATABASE_PARTITION_UNSUPPORTED`,
-  `DATABASE_QUERY_NOT_ONE_RESULT`,
-  `DATABASE_SCHEMA_CHANGED`, `DATABASE_SERVER_ERROR`,
-  `DATABASE_TABLE_NOT_FOUND`, `DATABASE_VALUE_TYPE_MISMATCH` and
-  `DATABASE_VALUE_UNREPRESENTABLE`. A message starts with its code, then `: `.
-- The param keys: `DB_PARAM_PATH`, `DB_PARAM_TABLE`, `DB_PARAM_QUERY`,
-  `DB_PARAM_ARG_PREFIX`, and the partition keys `DB_PARAM_PARTITION_COLUMN`,
-  `DB_PARAM_PARTITION_HI`, `DB_PARAM_PARTITION_LO` and
-  `DB_PARAM_PARTITION_NUM` (`partition_column`, `partition_hi`,
-  `partition_lo`, `partition_num`). `db_arg_key(i)` is `arg.<i>`; `db_arg_index` reads an
+- The codes, one per line:
+  - `DATABASE_AUTH_FAILED`
+  - `DATABASE_AUTH_METHOD_UNSUPPORTED`
+  - `DATABASE_BUSY`
+  - `DATABASE_FILE_NOT_A_DATABASE`
+  - `DATABASE_LOCATION_REFUSED`
+  - `DATABASE_PARTITION_UNSUPPORTED`
+  - `DATABASE_PROTOCOL_UNSUPPORTED`
+  - `DATABASE_QUERY_NOT_ONE_RESULT`
+  - `DATABASE_SCHEMA_CHANGED`
+  - `DATABASE_SERVER_ERROR`
+  - `DATABASE_TABLE_NOT_FOUND`
+  - `DATABASE_TLS_REQUIRED`
+  - `DATABASE_TLS_VERIFY_FAILED`
+  - `DATABASE_TRANSPORT`
+  - `DATABASE_TYPE_UNSUPPORTED`
+  - `DATABASE_VALUE_TYPE_MISMATCH`
+  - `DATABASE_VALUE_UNREPRESENTABLE`
+
+  A message starts with its code, then `: `.
+- The param keys, one per line:
+  - `DB_PARAM_ARG_PREFIX`
+  - `DB_PARAM_DATABASE`
+  - `DB_PARAM_HOST`
+  - `DB_PARAM_PARTITION_COLUMN` (`partition_column`)
+  - `DB_PARAM_PARTITION_HI` (`partition_hi`)
+  - `DB_PARAM_PARTITION_LO` (`partition_lo`)
+  - `DB_PARAM_PARTITION_NUM` (`partition_num`)
+  - `DB_PARAM_PATH`
+  - `DB_PARAM_PORT`
+  - `DB_PARAM_QUERY`
+  - `DB_PARAM_SCHEMA`
+  - `DB_PARAM_TABLE`
+  - `DB_PARAM_TLS`
+
+  `db_arg_key(i)` is `arg.<i>`; `db_arg_index` reads an
   index back (-1 for a key that is not an argument key) and refuses a
   malformed one; `db_args_from_params` returns the values in index order and
   refuses a gap. A bytes value is a `PARAM_BYTES` param holding lowercase hex:
@@ -29,6 +55,13 @@ and opens no connection. The SQLite kinds are in `db_source_sqlite`.
   `DATABASE_SCHEMA_CHANGED` for the first column the binding learned that the
   database no longer has, or has with another Arrow type, or else the first
   column the database has and the binding did not learn.
+- `check_server_location(kind, host, port, database, tls)` raises
+  `DATABASE_LOCATION_REFUSED` for an empty host or database, one holding
+  `@`, `/`, `?`, `#`, `=` or a space or starting with a URL scheme (an IPv6
+  address such as `fd00::1`, which holds two or more `:`, is not one), a port
+  outside 1 to 65535, or a tls mode other than `verify-full` or `require`.
+  It checks host, port, database, tls in that order and never quotes the
+  value it refused.
 - `check_sqlite_path(path)` raises `DATABASE_LOCATION_REFUSED` for an empty
   path and for one that starts with `file:`.
 
@@ -110,5 +143,25 @@ assert_equal(
     refused,
     "DATABASE_LOCATION_REFUSED: open sqlite:file:shop.db?mode=rwc: a path that"
     " starts with 'file:' is a SQLite URI, which komira does not read",
+)
+```
+
+A server location is checked before a connection is made; the message names
+the param and never the value:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from db_source import check_server_location
+
+check_server_location("komira.postgres.table", "db.internal", 5432, "shop", "verify-full")
+var refused = String("")
+try:
+    check_server_location("komira.postgres.table", "db@internal", 5432, "shop", "require")
+except e:
+    refused = String(e)
+assert_equal(
+    refused,
+    "DATABASE_LOCATION_REFUSED: decode komira.postgres.table: the param 'host'"
+    " holds '@', which komira refuses in a host",
 )
 ```

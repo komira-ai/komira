@@ -353,6 +353,11 @@ def test_every_refusal_and_method_writes_its_name() raises:
         MountRefusal.ABORT,
         MountRefusal.READ,
         MountRefusal.WRITE,
+        MountRefusal.PIPE,
+        MountRefusal.DATA,
+        MountRefusal.OUT_OF_RANGE,
+        MountRefusal.HANDOVER,
+        MountRefusal.TERMS,
     ]
     var names: List[String] = [
         "INVALID_OPTION",
@@ -370,6 +375,11 @@ def test_every_refusal_and_method_writes_its_name() raises:
         "ABORT",
         "READ",
         "WRITE",
+        "PIPE",
+        "DATA",
+        "OUT_OF_RANGE",
+        "HANDOVER",
+        "TERMS",
     ]
     for i in range(len(names)):
         assert_equal(String(refusals[i]), names[i])

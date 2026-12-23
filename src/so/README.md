@@ -177,7 +177,7 @@ from so import ABI_MAJOR, ABI_MINOR, abi_version
 from std.testing import assert_equal
 
 assert_equal(abi_version(), ABI_MAJOR * 1000 + ABI_MINOR)
-assert_equal(abi_version(), Int32(1014))
+assert_equal(abi_version(), Int32(1015))
 ```
 
 **The handle.** `komira_ctx_new` returns a context the caller owns until it
@@ -686,6 +686,7 @@ are wiped when they are replaced and when the context is freed.
 | `AZURE_SAS` 6 | `ACCOUNT` 7, `SAS` 9 | |
 | `BEARER` 7 | `TOKEN` 6 | |
 | `OAUTH2_CLIENT` 8 | `CLIENT_ID` 10, `CLIENT_SECRET` 11 | `SCOPE` 12, `TOKEN_URL` 13 |
+| `PASSWORD` 9 | `USER` 14, `PASSWORD` 15 | |
 
 A name is 1 to 128 bytes of letters, digits, `_`, `.` and `-`; `ambient` and
 `anonymous` (in any case) are built in and are not defined. A wrong definition
@@ -1080,7 +1081,7 @@ the extra `$ORIGIN/../../lib` finds the one `lib/` of the variants directory fro
 
 ## The header and the golden
 
-`abi/komira.tsv` is the golden of the ABI: the version (1.14), one row per export
+`abi/komira.tsv` is the golden of the ABI: the version (1.15), one row per export
 with its return type, argument types and the version that added it, and one row
 per status code, limit and credential kind, field and scope (`constant`). `komira_abi_golden` checks it on every
 build against the `@export abi("C")` functions of `_c_abi.mojo` (names, return and

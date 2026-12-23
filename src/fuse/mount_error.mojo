@@ -1,6 +1,6 @@
 # =============================================================================
-# fuse/mount_error.mojo — why a mount, an unmount, an abort or a call on a
-# `/dev/fuse` descriptor failed.
+# fuse/mount_error.mojo — why a mount, an unmount, an abort, a call on a
+# `/dev/fuse` descriptor, a READ reply or a hand-over failed.
 # =============================================================================
 #
 # Every failure of the device and mount calls is a `MountError`: a
@@ -56,7 +56,21 @@ struct MountRefusal(Equatable, ImplicitlyCopyable, Writable):
     comptime READ = MountRefusal(13)
     """A read of the device failed."""
     comptime WRITE = MountRefusal(14)
-    """A write of a reply to the device failed, or wrote part of it."""
+    """A write or a splice of a reply to the device failed, or wrote part of
+    it."""
+    comptime PIPE = MountRefusal(15)
+    """A pipe of the reply path, or its pool of slots, failed."""
+    comptime DATA = MountRefusal(16)
+    """The data of a READ could not be read."""
+    comptime OUT_OF_RANGE = MountRefusal(17)
+    """A reply path's slots or bytes, or a READ, outside what it holds."""
+    comptime HANDOVER = MountRefusal(18)
+    """A hand-over with no device or too many, a message on its socket that
+    is not one, a device count its terms do not name, a device that could
+    not be duplicated, or a connection on io_uring."""
+    comptime TERMS = MountRefusal(19)
+    """The terms of a hand-over: not its sealed memfd, short, without the
+    magic, version 0, or a memfd that could not be made or read."""
 
     def __eq__(self, other: Self) -> Bool:
         return self._value == other._value
@@ -90,8 +104,18 @@ struct MountRefusal(Equatable, ImplicitlyCopyable, Writable):
             writer.write("ABORT")
         elif self._value == 13:
             writer.write("READ")
-        else:
+        elif self._value == 14:
             writer.write("WRITE")
+        elif self._value == 15:
+            writer.write("PIPE")
+        elif self._value == 16:
+            writer.write("DATA")
+        elif self._value == 17:
+            writer.write("OUT_OF_RANGE")
+        elif self._value == 18:
+            writer.write("HANDOVER")
+        else:
+            writer.write("TERMS")
 
 
 struct MountError(Copyable, Movable, Writable):

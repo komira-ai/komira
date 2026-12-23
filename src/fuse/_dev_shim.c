@@ -8,6 +8,11 @@
 // to the file system); the write to a connection's `abort` file; and the run of
 // the mount helper, `fusermount3`, which mounts as a user without
 // CAP_SYS_ADMIN and passes the descriptor back over a socket (_FUSE_COMMFD).
+// The READ reply path: its pipes (non-blocking, sized with F_SETPIPE_SZ),
+// splice(2) into a pipe and from it into the device, pread(2) of the data and
+// a reply written in two parts with one writev(2). The hand-over of a live
+// connection: a descriptor duplicated, the terms record in a sealed memfd,
+// and every descriptor of the connection passed in one SCM_RIGHTS message.
 //
 // Why a C shim: ioctl, open and fcntl are variadic; the MS_*, MNT_*, O_* and
 // ioctl numbers are the platform's (rule M8); and a failed call's errno is
@@ -30,7 +35,7 @@
 // =============================================================================
 
 #if defined(__linux__) && !defined(_GNU_SOURCE)
-#define _GNU_SOURCE  // pipe2, statx, MSG_CMSG_CLOEXEC
+#define _GNU_SOURCE  // pipe2, statx, splice, F_SETPIPE_SZ, MSG_CMSG_CLOEXEC
 #endif
 #include <errno.h>
 #include <stdint.h>
@@ -40,6 +45,12 @@
 uint32_t komira_fuse_euid(void) { return (uint32_t)geteuid(); }
 
 uint32_t komira_fuse_egid(void) { return (uint32_t)getegid(); }
+
+// The size of a memory page, bytes: what a pipe buffer holds.
+int64_t komira_fuse_page_size(void) {
+    long page = sysconf(_SC_PAGESIZE);
+    return page > 0 ? (int64_t)page : 4096;
+}
 
 #if defined(__linux__)
 
@@ -52,6 +63,7 @@ uint32_t komira_fuse_egid(void) { return (uint32_t)getegid(); }
 #include <sys/mount.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/uio.h>
 #include <sys/wait.h>
 
@@ -371,6 +383,233 @@ done:
     return rc;
 }
 
+// ---- The READ reply path ------------------------------------------------
+
+// A close-on-exec pipe, non-blocking when `nonblock` is not 0: its read end
+// in the high 32 bits and its write end in the low 32, or -errno.
+int64_t komira_fuse_pipe(int32_t nonblock) {
+    int p[2];
+    int flags = O_CLOEXEC | (nonblock ? O_NONBLOCK : 0);
+    if (pipe2(p, flags) != 0) return -errno;
+    return ((int64_t)p[0] << 32) | (int64_t)(uint32_t)p[1];
+}
+
+// The bytes the pipe `fd` holds (F_GETPIPE_SZ).
+int64_t komira_fuse_pipe_size(int32_t fd) {
+    int n = fcntl(fd, F_GETPIPE_SZ);
+    return n < 0 ? -errno : n;
+}
+
+// Asks the pipe `fd` to hold `bytes` (F_SETPIPE_SZ): the size it got (the
+// kernel rounds up to a power of two of pages), or -errno: EPERM past
+// fs.pipe-max-size or the user's total without CAP_SYS_RESOURCE, EINVAL past
+// what any pipe holds.
+int64_t komira_fuse_set_pipe_size(int32_t fd, int64_t bytes) {
+    if (bytes < 1 || bytes > INT32_MAX) return -EINVAL;
+    int n = fcntl(fd, F_SETPIPE_SZ, (int)bytes);
+    return n < 0 ? -errno : n;
+}
+
+// splice(2) of at most `len` bytes from `fd_in` (read at `off_in`, or at its
+// own position when `off_in` is below 0) to `fd_out`, SPLICE_F_NONBLOCK and
+// never SPLICE_F_MOVE: a full pipe gives a short count (or -EAGAIN), never a
+// blocked thread, and the pages of the data file stay in its page cache. The
+// bytes moved (0: the data ended), or -errno.
+int64_t komira_fuse_splice(int32_t fd_in, int64_t off_in, int32_t fd_out, int64_t len) {
+    loff_t at = (loff_t)off_in;
+    ssize_t n;
+    do {
+        n = splice(fd_in, off_in >= 0 ? &at : NULL, fd_out, NULL, (size_t)len,
+                   SPLICE_F_NONBLOCK);
+    } while (n < 0 && errno == EINTR);
+    return n < 0 ? -errno : (int64_t)n;
+}
+
+// pread(2) of at most `len` bytes of `fd` at `off` into `buf`.
+int64_t komira_fuse_pread(int32_t fd, uint8_t *buf, int64_t len, int64_t off) {
+    ssize_t n;
+    do {
+        n = pread(fd, buf, (size_t)len, (off_t)off);
+    } while (n < 0 && errno == EINTR);
+    return n < 0 ? -errno : (int64_t)n;
+}
+
+// One writev(2) of `a` then `b`: a reply's header and its payload as one
+// message.
+int64_t komira_fuse_writev2(int32_t fd, const uint8_t *a, int64_t a_len,
+                            const uint8_t *b, int64_t b_len) {
+    struct iovec iov[2] = {
+        {.iov_base = (void *)a, .iov_len = (size_t)a_len},
+        {.iov_base = (void *)b, .iov_len = (size_t)b_len},
+    };
+    ssize_t n;
+    do {
+        n = writev(fd, iov, b_len > 0 ? 2 : 1);
+    } while (n < 0 && errno == EINTR);
+    return n < 0 ? -errno : (int64_t)n;
+}
+
+// ---- The hand-over of a live connection --------------------------------
+
+// The seals of the terms memfd: nobody can change it once written.
+#ifndef F_ADD_SEALS
+#define F_ADD_SEALS 1033
+#define F_GET_SEALS 1034
+#endif
+#ifndef F_SEAL_SEAL
+#define F_SEAL_SEAL 0x0001
+#define F_SEAL_SHRINK 0x0002
+#define F_SEAL_GROW 0x0004
+#define F_SEAL_WRITE 0x0008
+#endif
+#define KOMIRA_FUSE_SEALS (F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE)
+#define KOMIRA_FUSE_MFD_CLOEXEC 0x0001U
+#define KOMIRA_FUSE_MFD_ALLOW_SEALING 0x0002U
+#define KOMIRA_FUSE_MFD_NOEXEC_SEAL 0x0008U
+
+// The most descriptors one SCM_RIGHTS message carries (SCM_MAX_FD).
+#define KOMIRA_FUSE_SCM_MAX_FD 253
+
+// A close-on-exec descriptor of the open file `fd`.
+int32_t komira_fuse_dup(int32_t fd) {
+    int d = fcntl(fd, F_DUPFD_CLOEXEC, 0);
+    return d < 0 ? -errno : d;
+}
+
+// A sealed memfd holding the `len` bytes of `bytes` (memfd_create by its
+// system call, so the C library's version does not matter; MFD_NOEXEC_SEAL
+// where the kernel knows it, Linux 6.3 on), or -errno.
+int32_t komira_fuse_terms_create(const uint8_t *bytes, int64_t len) {
+    const char *name = "tsfuse-handover";
+    unsigned base = KOMIRA_FUSE_MFD_CLOEXEC | KOMIRA_FUSE_MFD_ALLOW_SEALING;
+    int fd = (int)syscall(SYS_memfd_create, name, base | KOMIRA_FUSE_MFD_NOEXEC_SEAL);
+    if (fd < 0 && errno == EINVAL) fd = (int)syscall(SYS_memfd_create, name, base);
+    if (fd < 0) return -errno;
+    int64_t done = 0;
+    while (done < len) {
+        ssize_t n = write(fd, bytes + done, (size_t)(len - done));
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) {
+            int err = n < 0 ? errno : EIO;
+            close(fd);
+            return -err;
+        }
+        done += n;
+    }
+    if (fcntl(fd, F_ADD_SEALS, KOMIRA_FUSE_SEALS) != 0) {
+        int err = errno;
+        close(fd);
+        return -err;
+    }
+    return fd;
+}
+
+// 1 when `fd` carries every seal of a terms memfd; 0 otherwise (a device, a
+// socket or a plain file: F_GET_SEALS refuses them, and nothing is read).
+int32_t komira_fuse_terms_sealed(int32_t fd) {
+    int seals = fcntl(fd, F_GET_SEALS);
+    return seals >= 0 && (seals & KOMIRA_FUSE_SEALS) == KOMIRA_FUSE_SEALS;
+}
+
+// The first `cap` bytes of the terms memfd `fd` (fewer where it ends), read
+// from offset 0.
+int64_t komira_fuse_terms_read(int32_t fd, uint8_t *buf, int64_t cap) {
+    int64_t got = 0;
+    while (got < cap) {
+        ssize_t n = pread(fd, buf + got, (size_t)(cap - got), (off_t)got);
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) return -errno;
+        if (n == 0) break;
+        got += n;
+    }
+    return got;
+}
+
+// One sendmsg(2) on `sock` of the `len` bytes of `data` with the `count`
+// descriptors of `fds` as SCM_RIGHTS (MSG_NOSIGNAL: a peer that is gone is
+// EPIPE, not a signal). The bytes sent, or -errno; more than SCM_MAX_FD
+// descriptors is -EINVAL.
+int64_t komira_fuse_send_rights(int32_t sock, const uint8_t *data, int64_t len,
+                                const int32_t *fds, int64_t count) {
+    if (count < 0 || count > KOMIRA_FUSE_SCM_MAX_FD) return -EINVAL;
+    union {
+        struct cmsghdr align;
+        char space[CMSG_SPACE(sizeof(int) * KOMIRA_FUSE_SCM_MAX_FD)];
+    } control;
+    memset(&control, 0, sizeof(control));
+    struct iovec iov = {.iov_base = (void *)data, .iov_len = (size_t)len};
+    struct msghdr msg;
+    memset(&msg, 0, sizeof(msg));
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    if (count > 0) {
+        msg.msg_control = control.space;
+        msg.msg_controllen = CMSG_SPACE(sizeof(int) * (size_t)count);
+        struct cmsghdr *c = CMSG_FIRSTHDR(&msg);
+        c->cmsg_level = SOL_SOCKET;
+        c->cmsg_type = SCM_RIGHTS;
+        c->cmsg_len = CMSG_LEN(sizeof(int) * (size_t)count);
+        for (int64_t i = 0; i < count; i++) {
+            int fd = fds[i];
+            memcpy(CMSG_DATA(c) + (size_t)i * sizeof(int), &fd, sizeof(int));
+        }
+    }
+    ssize_t n;
+    do {
+        n = sendmsg(sock, &msg, MSG_NOSIGNAL);
+    } while (n < 0 && errno == EINTR);
+    return n < 0 ? -errno : (int64_t)n;
+}
+
+// One recvmsg(2) on `sock`: at most `cap` bytes into `data`, and the
+// descriptors that came with them, close-on-exec, the first `fds_cap` kept in
+// `fds` (any more are closed). out[0]: the descriptors kept. The bytes
+// received (0: the peer closed its end), or -errno; a message whose
+// descriptors did not fit the control buffer (MSG_CTRUNC: some were lost) is
+// -EMSGSIZE, with every descriptor that came closed.
+int64_t komira_fuse_recv_rights(int32_t sock, uint8_t *data, int64_t cap,
+                                int32_t *fds, int64_t fds_cap, int64_t *out) {
+    out[0] = 0;
+    union {
+        struct cmsghdr align;
+        char space[CMSG_SPACE(sizeof(int) * KOMIRA_FUSE_SCM_MAX_FD)];
+    } control;
+    memset(&control, 0, sizeof(control));
+    struct iovec iov = {.iov_base = data, .iov_len = (size_t)cap};
+    struct msghdr msg;
+    memset(&msg, 0, sizeof(msg));
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    msg.msg_control = control.space;
+    msg.msg_controllen = sizeof(control.space);
+    ssize_t n;
+    do {
+        n = recvmsg(sock, &msg, MSG_CMSG_CLOEXEC);
+    } while (n < 0 && errno == EINTR);
+    if (n < 0) return -errno;
+    int64_t kept = 0;
+    for (struct cmsghdr *c = CMSG_FIRSTHDR(&msg); c != NULL;
+         c = CMSG_NXTHDR(&msg, c)) {
+        if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
+        size_t count = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+        for (size_t i = 0; i < count; i++) {
+            int fd;
+            memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof(int));
+            if (kept < fds_cap) {
+                fds[kept++] = fd;
+            } else {
+                close(fd);
+            }
+        }
+    }
+    if (msg.msg_flags & MSG_CTRUNC) {
+        for (int64_t i = 0; i < kept; i++) close(fds[i]);
+        return -EMSGSIZE;
+    }
+    out[0] = kept;
+    return (int64_t)n;
+}
+
 #else  // not Linux: FUSE mounts are Linux's.
 
 int32_t komira_fuse_open(const char *path) {
@@ -439,6 +678,93 @@ int64_t komira_fuse_run_helper(const char *program, const char *args,
     out[1] = -1;
     out[2] = 0;
     out[3] = -1;
+    return -ENOSYS;
+}
+
+
+int64_t komira_fuse_pipe(int32_t nonblock) {
+    (void)nonblock;
+    return -ENOSYS;
+}
+
+int64_t komira_fuse_pipe_size(int32_t fd) {
+    (void)fd;
+    return -ENOSYS;
+}
+
+int64_t komira_fuse_set_pipe_size(int32_t fd, int64_t bytes) {
+    (void)fd;
+    (void)bytes;
+    return -ENOSYS;
+}
+
+int64_t komira_fuse_splice(int32_t fd_in, int64_t off_in, int32_t fd_out, int64_t len) {
+    (void)fd_in;
+    (void)off_in;
+    (void)fd_out;
+    (void)len;
+    return -ENOSYS;
+}
+
+int64_t komira_fuse_pread(int32_t fd, uint8_t *buf, int64_t len, int64_t off) {
+    (void)fd;
+    (void)buf;
+    (void)len;
+    (void)off;
+    return -ENOSYS;
+}
+
+int64_t komira_fuse_writev2(int32_t fd, const uint8_t *a, int64_t a_len,
+                            const uint8_t *b, int64_t b_len) {
+    (void)fd;
+    (void)a;
+    (void)a_len;
+    (void)b;
+    (void)b_len;
+    return -ENOSYS;
+}
+
+int32_t komira_fuse_dup(int32_t fd) {
+    (void)fd;
+    return -ENOSYS;
+}
+
+int32_t komira_fuse_terms_create(const uint8_t *bytes, int64_t len) {
+    (void)bytes;
+    (void)len;
+    return -ENOSYS;
+}
+
+int32_t komira_fuse_terms_sealed(int32_t fd) {
+    (void)fd;
+    return 0;
+}
+
+int64_t komira_fuse_terms_read(int32_t fd, uint8_t *buf, int64_t cap) {
+    (void)fd;
+    (void)buf;
+    (void)cap;
+    return -ENOSYS;
+}
+
+int64_t komira_fuse_send_rights(int32_t sock, const uint8_t *data, int64_t len,
+                                const int32_t *fds, int64_t count) {
+    (void)sock;
+    (void)data;
+    (void)len;
+    (void)fds;
+    (void)count;
+    return -ENOSYS;
+}
+
+int64_t komira_fuse_recv_rights(int32_t sock, uint8_t *data, int64_t cap,
+                                int32_t *fds, int64_t fds_cap, int64_t *out) {
+    (void)sock;
+    (void)data;
+    (void)cap;
+    (void)fds;
+    (void)fds_cap;
+    out[0] = 0;
     return -ENOSYS;
 }
 
