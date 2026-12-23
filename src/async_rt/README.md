@@ -408,7 +408,7 @@ struct Lookup(IoWork):
 def main() raises:
     var lookups = FixedLane[Lookup]("js-lookups", threads=80, queue_capacity=128)
     assert_equal(lookups.thread_count(), 80)
-    var sub = lookups.submit(Lookup("/srv/jobs/7"), deadline_ns=UInt64.MAX)
+    var sub = lookups.submit(Lookup("jobs/7/root"), deadline_ns=UInt64.MAX)
     assert_equal(sub.status, LANE_SUBMIT_OK)
     var call = sub.take_call()
     assert_equal(call.wait(MonotonicClock()), LANE_ANSWERED)
