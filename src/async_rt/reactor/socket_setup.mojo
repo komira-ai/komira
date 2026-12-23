@@ -450,6 +450,20 @@ def getsockname_port(fd: Int32) raises -> UInt16:
     return UInt16(Int(sa[2]) << 8 | Int(sa[3]))
 
 
+def set_nonblocking(fd: Int32) raises:
+    """Puts `fd` in non-blocking mode (`O_NONBLOCK`), keeping its other
+    status flags. Raises naming the descriptor when `fcntl(2)` fails (a
+    descriptor that is not open, for one)."""
+    # FFI-BOUNDARY: `komira_fcntl_set_nonblock` is the C shim of libc's
+    # native/komira_libc_posix.c (a fixed-arity wrapper of the variadic
+    # fcntl(2)); it takes one int and returns an int, -1 when the flags cannot
+    # be read or set. No pointer crosses. The fd stays owned by the caller.
+    if external_call["komira_fcntl_set_nonblock", Int32](fd) < Int32(0):
+        raise Error(
+            "set_nonblocking: fcntl(2) failed on descriptor " + String(fd)
+        )
+
+
 def close_fd(fd: Int32):
     """Close(fd) — best-effort; idempotent on bad fds. Returns no error."""
     if fd >= Int32(0):

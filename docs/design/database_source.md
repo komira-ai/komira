@@ -1,6 +1,6 @@
 # Database sources: reading a SQLite, Postgres or MySQL table or query result into a frame
 
-Status: design, partly built: slices 1 to 3 of [Slices](#slices) are built (SQLite, through `read_sql`, `read_sql_query` and `read_sql_table`, and `komira.pl`'s `read_database` and `read_database_uri` with `partition_on`); the rest is not. Nothing else in this document exists in code unless it is marked **EXISTS**.
+Status: design, partly built: slices 1 to 4 of [Slices](#slices) are built (SQLite, through `read_sql`, `read_sql_query` and `read_sql_table`, and `komira.pl`'s `read_database` and `read_database_uri` with `partition_on`, and filter and `head` pushdown into a table read), slice 5 (the Postgres client's COPY reader), slice 6 (Postgres, through the three pandas readers, with one split per read) and slice 9 (the MySQL client); the rest is not. Nothing else in this document exists in code unless it is marked **EXISTS**.
 **PROPOSED** marks what this design adds. Statements marked *(inferred)* are reasoning, not something
 read in code or in a specification. Statements marked *(to confirm)* are DuckDB, pandas or polars
 behaviour that this document read from that project's documentation but has not run against the
@@ -52,7 +52,7 @@ hands the password to the library under a generated credential name
 
 A user keeps data in an operational database and wants to work on it with komira: join it with Parquet
 files, aggregate it, or take a query's result as a frame. Five common tasks in
-[docs/tasks/catalogue.json](../tasks/catalogue.json) need this. Their status in the catalogue after slice 2 is in the table:
+[docs/tasks/catalogue.json](../tasks/catalogue.json) need this. Their status in the catalogue after slice 6 is in the table:
 
 | rank | question | status today | what this design gives |
 |---|---|---|---|
@@ -61,6 +61,8 @@ files, aggregate it, or take a query's result as a frame. Five common tasks in
 | 87 | copy a table from one database to another | partial | the read half; the write half is komira-ai/komira#2335 |
 | 90 | keep history of changing rows (slowly changing dimension) | partial | reading the history table back; changing it is komira-ai/komira#2335 |
 | 91 | query a SQLite file with SQL | works | `read_sql_query` with SQLite's own SQL against the file |
+
+After slice 6, ranks 20 and 86 read two engines of three (SQLite and Postgres) and stay partial until MySQL is read; rank 87 stays partial, its read half now reading Postgres too.
 
 Rank 91 asks for SQL against a SQLite file. Under the frame-only shape it is answered by
 `read_sql_query`, whose SQL is SQLite's own text, sent to SQLite as an opaque parameter. komira's own SQL
@@ -254,7 +256,7 @@ STDOUT (FORMAT binary)`, over komira's own client.** This is DuckDB's default, `
   ignored, as the specification says; the header extension skipped by its length; per tuple a 16-bit
   field count equal to the projected column count; per field a 32-bit length, `-1` for NULL; the
   trailer `-1`. Any other byte is `STORAGE_MALFORMED`.
-- **What the client gains** (**PROPOSED**, in `db_postgres/wire`, the package that owns the protocol):
+- **What the client gains** (**EXISTS**, slice 5, in `db_postgres/wire`, the package that owns the protocol):
   `CopyOutResponse`, `CopyData` and `CopyDone` handling in a poll-shaped `PgCopyOutOp`; binary decoders
   for int2, float4, float8, numeric, date, time, timestamp and bpchar beside the existing ones; a
   per-column check that every OID in the answer is mapped before the first row is decoded.
@@ -336,7 +338,8 @@ and polars 1.44.2)*:
     not a URL (a libpq `key=value` string): `DATABASE_LOCATION_REFUSED`;
   - a query parameter other than `sslmode` on `postgresql://`, any query parameter on `mysql://` or
     `sqlite://`, and an `sslmode` other than `verify-full` or `require`: `DATABASE_LOCATION_REFUSED`,
-    naming the parameter, never ignored;
+    naming the parameter (on `postgresql://` by its position, never its text, which may be a
+    password pasted in the wrong place), never ignored;
   - a server string with no password: `CREDENTIAL_UNBOUND`. komira reads no `~/.pgpass` and no
     environment;
   - a host that is a Unix-domain socket path, or a SQLite path that starts with `file:`:
@@ -486,7 +489,7 @@ the pushdown tests assert equal rows on tables with no refused value.
 |---|---|---|
 | projection | always, into a table read | the column list of the `SELECT`, in the database's quoting (`"c"`, or `` `c` `` for MySQL) |
 | `==`, `!=`, `<`, `<=`, `>`, `>=`, `isin`, `isna`, `notna`, `&` | the column is an integer, decimal, boolean, date or timestamp, and the value is of the column's type. On SQLite a date or timestamp column is not pushed until the oracle confirms which stored texts DuckDB accepts there ([SQLite types](#sqlite)) | a parameter or a literal of the column's type |
-| the same on a text column | equality and `isin` always; ranges only on a Postgres `text` or `varchar` column under the `C` or `POSIX` collation, a MySQL column under a NO PAD binary collation (`utf8mb4_0900_bin`), or a SQLite column under `BINARY`. A Postgres `bpchar` column and every MySQL PAD SPACE collation (`utf8mb4_bin` among them) are never range-pushed: they compare `'a '` equal to `'a'` | as above |
+| the same on a text column | equality and `isin` always; ranges only on a Postgres `text` or `varchar` column under the `C` or `POSIX` collation, a MySQL column under a NO PAD binary collation (`utf8mb4_0900_bin`), or a SQLite comparison under `BINARY`. A Postgres `bpchar` column and every MySQL PAD SPACE collation (`utf8mb4_bin` among them) are never range-pushed: they compare `'a '` equal to `'a'` | as above |
 | a float column, `\|` (or), string methods, function calls, casts | never in the first slices | stays above the scan |
 | `head(n)` | the scan carries no filter at all and nothing between it and `head` needs an order | `LIMIT n` in the remote `SELECT`, through the execution-time `ScanRequest.limit` (**EXISTS**); the plan has no limit slot on a scan and gains none |
 | sort, aggregates, joins | never | komira runs them |
@@ -501,6 +504,25 @@ the pushdown tests assert equal rows on tables with no refused value.
   keeps; their equality only widens, and stays pushed.
 - **Why floats wait.** NaN and `-0.0` compare differently across the three engines and komira *(inferred;
   not checked per engine)*. A float predicate stays above the scan until a slice measures them.
+- **SQLite, as built (EXISTS, slice 4).** The engine hands the table kind the conjuncts its gate
+  accepted; the kind (`db_source_sqlite`) offers its reader each conjunct that is a column against a
+  literal of the column's type, or an `IN` list of such literals, on a BIGINT or VARCHAR column, and the
+  reader (`db_sqlite`) writes the ones that are exact on the file:
+  - an integer value on a column whose declared type gives it INTEGER affinity, as `"id" > ?1`;
+  - a text value on a column with TEXT affinity (declared `CHAR`, `CLOB` or `TEXT`), written with an
+    explicit `COLLATE BINARY`, as `"name" COLLATE BINARY < ?1`. The explicit collation takes precedence
+    over the column's own (`NOCASE`, `RTRIM`, or one komira's connection does not have), so the
+    comparison is the byte order komira uses whatever the column declares, and no collation is learned
+    or carried in the plan. A text range is written only when the file's text is UTF-8
+    (`PRAGMA encoding`): `BINARY` compares the stored bytes, and UTF-16 bytes sort differently from
+    UTF-8 bytes. Equality, `!=` and `isin` are written in any encoding.
+  - nothing into a view or a virtual table (a column's affinity and comparisons there need not be its
+    declared type's), no more than 64 conditions, and no more than 999 bound values.
+
+  A VARCHAR column whose declared type has none of those words (`JSON`) has NUMERIC affinity
+  in SQLite, which would turn a bound `'5'` into the number 5, so it takes nothing. `isna`, `notna` and
+  `|` do not reach the kind: the engine's comparison gate passes neither a unary test nor an `OR`. The
+  limit of `head(n)` is written as `LIMIT n` only when the request carries no predicate.
 - **How a pushed value is written.** SQLite takes bind parameters (`?1`, `?2`). Postgres cannot: a
   `COPY (<query>)` takes no bind parameters *(inferred from the `COPY` reference, which accepts a query
   but names no parameters)*, and MySQL's `COM_QUERY` has none. So for those two komira renders each
@@ -680,20 +702,21 @@ registered outside core with no core edit"). No arm is added to `WireScanSource`
   `host` and `database` are refused on decode when they hold `@`, `/`, `?`, `#`, `=`, a space or a
   scheme; `path` is refused when it starts with `file:`. `query` is the database's SQL, the one opaque
   text param, never parsed by komira ([What must always hold](#what-must-always-hold)).
-- **`access` is a new optional field, `WireScanBinding.access = 17` (`WireSourceAccess`), PROPOSED** by
-  the credentials design: `WireSourceAccess` exists today only in `bound_source.proto`'s `WireFileSource`,
-  and `plan.proto`'s `WireScanBinding` ends at field 16. Slice 6 adds it. It holds only the credential
-  name. Its `endpoint`, `region`, `addressing` and `signing_service` are empty for
+- **`access` is a new optional field, `WireScanBinding.access = 17` (`WireSourceAccess`), EXISTS** (slice 6),
+  proposed by the credentials design. It holds only the credential
+  name; the Postgres kinds set it, and an optimized plan refuses a scan that carries one
+  (`OPTIMIZED_FIELD_UNSUPPORTED`). Its `endpoint`, `region`, `addressing` and `signing_service` are empty for
   a database: the location is in the params. A plan with `access` declares envelope format version 6,
   by that design's rule, so an older reader refuses it by name instead of dropping the field.
 - **`WireScanBinding.schema`** holds the columns the reader learned. At execution the scan compares the
   database's columns with it and refuses a change with `DATABASE_SCHEMA_CHANGED`, naming the first
   column that differs. It never reads a renamed or retyped column under the old type.
 - **The pushdown gate** is `SHAPED`, with the comparison bits and `allow_in_list` and `allow_and_recurse`
-  set. The collation and float rules of [Pushdown](#pushdown) live in the kind's `classify` hook, owned by
-  the kind's package, since they depend on the column's collation, which the reader learns with the
-  schema. The column's collation travels as a param, `collation.<column>` (STR), so the hook reads only
-  plan data.
+  set. The collation and float rules of [Pushdown](#pushdown) are applied by the kind when it opens the
+  scan, owned by the kind's package: the gate hands it the conjuncts it accepted, and the kind writes only
+  the exact ones. For Postgres and MySQL they depend on the column's collation, which the reader learns
+  with the schema; the column's collation travels as a param, `collation.<column>` (STR). SQLite needs no
+  such param: its pushed text comparisons name `BINARY` themselves ([Pushdown](#pushdown)).
 - **Packages** (**PROPOSED**): `db_source` (the shared pieces: param keys, the type-mapping refusals, the
   pushed-`WHERE` renderer per dialect, Arrow batch building, the error codes), `db_source_sqlite`,
   `db_source_postgres`, `db_source_mysql`, and the client `mysql_wire`. The Postgres client changes land
@@ -703,7 +726,10 @@ registered outside core with no core edit"). No arm is added to `WireScanSource`
 
 1. **Reader.** The Python reader parses the connection string, sends any password through the credential
    calls, builds a scan of the database kind, and runs the zero-row probe through `komira_plan_stream`
-   to learn the columns and collations, refusing an unmapped type by name.
+   to learn the columns and collations, refusing an unmapped type by name. The engine's learn pass
+   calls the kind's `learn_binding(params, credential)`, the `ScanMorselResolver` method that gives a
+   kind the plan binding's credential name; its default is `build_binding` plus the name. On Postgres
+   the probe is Parse and Describe only.
 2. **Frame verbs.** Each verb adds a node to the plan. Nothing is read.
 3. **Optimize.** Projection, filters and the row limit are pushed into the scan as for any kind with a
    `SHAPED` gate. No optimizer rule is specific to a database *(a decision: the gate and the classify
@@ -929,7 +955,7 @@ run in the pull request's check on the farm; the integration targets below run o
   their SQLite file with the standard library's `sqlite3` and read it with komira's readers (the rank 87
   page writes its copy with `sqlite3`, the write half being komira-ai/komira#2335), so they run in
   the task check, which installs nothing but komira, pyarrow and protobuf. Their Postgres and MySQL
-  fences are `not-tested`, as rank 22's Postgres fence is today.
+  fences say `ignore (<reason>)`, as rank 22's Postgres fence does today.
 - The rank 90 page reads its history table back with `read_sql_table`; its probe for changing the table
   stays, because that is komira-ai/komira#2335.
 - A test of the package asserts that it imports no database library: the read reaches the database only
@@ -949,14 +975,15 @@ The packages this design adds or changes; a row marked **EXISTS** is built:
 
 | package | change |
 |---|---|
-| `src/db_sqlite` | read-only open, `column_double`, `column_decltype`, `SqliteTableReader`; **EXISTS**: `SqlitePartition` and the reader's `partition=`, the ranges of a query read in one read transaction (slice 3) |
-| `src/db_postgres/wire` | `PgCopyOutOp`, binary decoders, verified TLS by default |
+| `src/db_sqlite` | read-only open, `column_double`, `column_decltype`, `SqliteTableReader`; **EXISTS**: `SqlitePartition` and the reader's `partition=`, the ranges of a query read in one read transaction (slice 3); the pushed WHERE and LIMIT of a table read (`SqliteCondition`, slice 4) |
+| `src/db_postgres/wire` (**EXISTS**, slice 5) | `PgCopyOutOp`, binary decoders, verified TLS by default |
 | `src/mysql_wire` (new, **EXISTS**) | the MySQL client: handshake, verified TLS, `caching_sha2_password`, `COM_QUERY` and the text resultset (slice 9) |
 | `src/db_source` (new, **EXISTS** in part) | params, type-mapping refusals, the pushed-`WHERE` renderer, batch building, error codes; built: the error codes, the table and query parameters, the fingerprint, the schema check and the SQLite path check (slice 2) |
-| `src/db_source_postgres`, `src/db_source_mysql` (new) | four of the six scan kinds |
-| `src/db_source_sqlite` (new, **EXISTS**) | `komira.sqlite.table` and `komira.sqlite.query` (slice 2), and the query kind's partition params (slice 3) |
-| `src/so` | `libkomira.so` links the database packages; the password credential kind and field rows |
-| `python/komira` | the connection-string parser, the pandas readers, `komira.pl`'s two readers; **EXISTS** for SQLite (slices 2 and 3) |
+| `src/db_source_mysql` (new) | two of the six scan kinds |
+| `src/db_source_postgres` (new, **EXISTS**) | `komira.postgres.table` and `komira.postgres.query`, one split each (slice 6): the descriptors, the bindings, the Parse and Describe probe, and one `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY`, one binary `COPY` and `COMMIT` per scan |
+| `src/db_source_sqlite` (new, **EXISTS**) | `komira.sqlite.table` and `komira.sqlite.query` (slice 2), and the query kind's partition params (slice 3); filter and `head` pushdown into a table read (slice 4) |
+| `src/so` (**EXISTS** in part) | the password credential kind (ABI kind 9) and its field rows (14 and 15) at ABI 1.15, and `SessionLogins`, which registers the Postgres kinds; `libkomira.so` links `db_source_postgres` (slice 6), and links the MySQL package when it exists |
+| `python/komira` (**EXISTS** in part) | the SQLite and Postgres connection-string parsers and the pandas readers on both (slices 2 and 6), and `komira.pl`'s two readers on SQLite (slice 3); the MySQL parser is not built |
 
 ## Changes to other documents
 

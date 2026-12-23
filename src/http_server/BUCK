@@ -73,6 +73,8 @@ mojo_library(
         "tests/test_presented_credential.mojo",
         "tests/test_route_pack.mojo",
         "tests/test_serverless_entry.mojo",
+        "tests/test_streamed_request_body.mojo",
+        "tests/test_unix_socket_listener.mojo",
     ],
     test_deps = ["//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary"],
     test_data = {

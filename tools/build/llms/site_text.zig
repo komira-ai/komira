@@ -4,12 +4,10 @@
 //! `build` returns, at their paths in the site:
 //!
 //!   - `tasks/<slug>/index.md`: the Markdown copy of each task page, beside
-//!     its HTML page `tasks/<slug>/`. It is page.md with each include marker
-//!     line dropped (the fence after it is the file it shows, which the pages
-//!     check holds equal byte for byte), each `<!-- not-tested: <why> -->`
-//!     line, and each fence whose info string says `ignore (<why>)` after
-//!     its word, given the visible line `Not run by komira's tests: <why>.`
-//!     (the fence keeps its word alone), and each link to another task page,
+//!     its HTML page `tasks/<slug>/`. It is page.md with each fence whose
+//!     info string says `ignore (<why>)` after its word given the visible
+//!     line `Not run by komira's tests: <why>.` before it (the fence keeps
+//!     its word alone), and each link to another task page,
 //!     `../<rank>-<slug>/page.md`, made that page's canonical URL
 //!     `<base>/tasks/<slug>/`. A page that links a file of its own directory
 //!     (`[example.py](example.py)`, the form of page docblocks reads) has
@@ -46,8 +44,8 @@
 //! directory or the directory without page.md; a page whose title is not
 //! the entry's question or which has no answer paragraph under it (its
 //! first line indented, or a heading, HTML, a list item, a quote or a table
-//! row); an HTML comment on a page other than the two markers above, or
-//! over more than one line; a reference definition; a link that is neither
+//! row); an HTML comment on a page (one over more than one line is named
+//! so); a reference definition; a link that is neither
 //! a URL with a scheme, nor an anchor, nor a task page of the tree at its
 //! rank, nor a file of the page's own directory other than page.md; such a
 //! link not written `](<target>` (in `<...>`, or with a code span on its
@@ -96,7 +94,7 @@ pub const Result = struct {
 /// The note a partial task's item carries in llms.txt.
 pub const PARTIAL_NOTE = " Part of this works today; the page says which.";
 
-/// What a `not-tested` marker becomes.
+/// What the reason of a fence that says `ignore (<why>)` becomes.
 pub const NOT_TESTED = "Not run by komira's tests: ";
 
 const Entry = struct {
@@ -436,14 +434,7 @@ fn copyOf(b: *Build, entries: []Entry, e: *const Entry, dir: Task, page: []const
                 try b.refuse("{s}:{d}: an HTML comment over more than one line", .{ display, i + 1 });
                 continue;
             }
-            const s = markdown.strip(line);
-            if (std.mem.startsWith(u8, s, "<!-- include ") and std.mem.endsWith(u8, s, " -->")) continue;
-            const nt = "<!-- not-tested: ";
-            if (std.mem.startsWith(u8, s, nt) and std.mem.endsWith(u8, s, " -->") and s.len > nt.len + 4) {
-                try out.append(alloc, try notTested(alloc, markdown.strip(s[nt.len .. s.len - 4])));
-                continue;
-            }
-            try b.refuse("{s}:{d}: an HTML comment the copy cannot carry: {s}", .{ display, i + 1, s });
+            try b.refuse("{s}:{d}: an HTML comment the copy cannot carry: {s}", .{ display, i + 1, markdown.strip(line) });
             continue;
         }
         if (markdown.refdefTarget(line) != null) {

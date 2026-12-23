@@ -55,15 +55,21 @@ from .sql_token import (
 from .sql_fn_table import CAST_DESUGAR_NAME as _CAST_DESUGAR_NAME, TRY_CAST_DESUGAR_NAME as _TRY_CAST_DESUGAR_NAME
 from .sql_fn_table import POSITION_IN_DESUGAR_NAME as _POSITION_IN_DESUGAR_NAME
 from .sql_pivot_spec import PivotSpec
+from .sql_series_ast import (
+    SERIES_ARG_COLUMN, SERIES_ARG_DATE, SERIES_ARG_DECIMAL, SERIES_ARG_INT,
+    SERIES_ARG_INTERVAL, SERIES_ARG_NULL, SERIES_ARG_OTHER, SERIES_ARG_STRING,
+    SERIES_ARG_TIMESTAMP, SERIES_ARG_TIMESTAMPTZ, SeriesArg, SeriesCall,
+)
 from .sql_window_keys import _select_is_grouped, _window_key_name
 from .sql_tvf_options import (
-    TVF_PARQUET, TVF_CSV, TVF_JSON, TVF_AVRO, TVF_ICEBERG,
+    TVF_PARQUET, TVF_CSV, TVF_JSON, TVF_AVRO, TVF_ICEBERG, TVF_ORC,
     hive_partitioning_value, _replacement_scan_kind, _file_stem,
 )
 from .sql_ast import (
     SqlExpr, SelectItem, OrderKey, SelectStmt, FromRelation, CteDef, SubqueryDef,
     JoinClause, SqlWindowData, SqlStatement, TvfOptions, FROM_LESS_RELATION,
-    SX_COLUMN, SX_STAR, SX_UNARY, SX_BOOL, SX_AGG, SX_CALL, SX_BINARY,
+    SX_COLUMN, SX_STAR, SX_UNARY, SX_NULL, SX_TIMESTAMP, SX_INTERVAL,
+    TSLIT_AWARE, SX_BOOL, SX_AGG, SX_CALL, SX_BINARY,
     SXUN_NOT, SXUN_IS_NULL, SXUN_IS_NOT_NULL, SXUN_NEGATE, SXUN_ABS, SXLIKE_LIKE, SXLIKE_ILIKE,
     SXUN_IS_TRUE, SXUN_IS_NOT_TRUE, SXUN_IS_FALSE, SXUN_IS_NOT_FALSE,
     SXOP_DISTINCT, SXOP_NOT_DISTINCT,
@@ -1049,8 +1055,16 @@ struct _Parser(Movable):
                 " as a JOIN on the correlated columns, or as a correlated"
                 " `WHERE [NOT] EXISTS (...)`."
             )
+        # `generate_series(...)` / `range(...)`: a table function that reads no
+        # input. Only in FROM: the scalar spelling stays a refused function.
+        if (
+            (name == "generate_series" or name == "range")
+            and self.pos + 1 < len(self.tokens)
+            and self.tokens[self.pos + 1].kind == TK_LPAREN
+        ):
+            return self._parse_series_call(name)
         # Table-valued function: read_parquet('path') / read_csv / read_json /
-        # read_avro / iceberg_scan. The ident is lower-folded by the tokenizer, so compare
+        # read_avro / read_orc / iceberg_scan. The ident is lower-folded by the tokenizer, so compare
         # directly.
         #
         # ⭐ `read_avro` is the SQL spelling of an Avro file.
@@ -1063,22 +1077,26 @@ struct _Parser(Movable):
             (name == "read_parquet" or name == "read_csv" or name == "read_json"
              or name == "read_ndjson" or name == "read_json_auto"
              or name == "read_csv_auto" or name == "read_avro"
+             or name == "read_orc"
              or name == "iceberg_scan")
             and self.pos + 1 < len(self.tokens)
             and self.tokens[self.pos + 1].kind == TK_LPAREN
         ):
-            # ⚠ THE AVRO AND ICEBERG TESTS MUST PRECEDE THE
+            # ⚠ THE AVRO, ORC AND ICEBERG TESTS MUST PRECEDE THE
             # `!= "read_parquet"` CATCH-ALL.
             # That elif is a DEFAULT-TO-JSON, not a JSON test: adding a spelling
             # to the clause above without a branch here would bind
             # `read_avro('f.avro')` as JSONL and hand the JSON prefix inferrer
-            # an OCF container header (and `iceberg_scan('t')` as JSONL over a
-            # table directory).
+            # an OCF container header (and `read_orc('f.orc')` as JSONL over an
+            # ORC footer, and `iceberg_scan('t')` as JSONL over a table
+            # directory).
             var kind: UInt8 = TVF_PARQUET
             if name == "read_csv" or name == "read_csv_auto":
                 kind = TVF_CSV
             elif name == "read_avro":
                 kind = TVF_AVRO
+            elif name == "read_orc":
+                kind = TVF_ORC
             elif name == "iceberg_scan":
                 kind = TVF_ICEBERG
             elif name != "read_parquet":
@@ -1106,14 +1124,16 @@ struct _Parser(Movable):
             # CLEAN and drop the option silently, which is the one outcome the
             # module note at `sql_ast.mojo` says is worse than raising.
             #
-            # The blanket avro refusal below stands beside the per-key guards,
+            # The blanket avro and orc refusal below stands beside the per-key guards,
             # which would also catch it: it names the whole shape in one
             # sentence and fires before the first option is even read.
-            if kind == TVF_AVRO and self._kind() == TK_COMMA:
+            if (kind == TVF_AVRO or kind == TVF_ORC) and self._kind() == TK_COMMA:
+                var carrier = String(" an ORC file carries its schema and its codec in its footer,")
+                if kind == TVF_AVRO:
+                    carrier = String(" an Avro OCF carries its writer schema and its codec in the container header,")
                 raise Error(
-                    "SQL not supported: read_avro('" + path + "', ...) takes NO"
-                    + " options — an Avro OCF carries its writer schema and its"
-                    + " codec in the container header, so there is no dialect to"
+                    "SQL not supported: " + name + "('" + path + "', ...) takes NO"
+                    + " options —" + carrier + " so there is no dialect to"
                     + " steer and nothing an option could mean. It is REJECTED"
                     + " rather than ignored — an ignored option can change the"
                     + " result silently."
@@ -1148,6 +1168,46 @@ struct _Parser(Movable):
             self._advance()
         var tbl_alias = self._parse_optional_alias()
         return FromRelation.named(name, tbl_alias)
+
+    def _parse_series_call(mut self, name: String) raises -> FromRelation:
+        """`generate_series(a [, b [, step]])` / `range(...)` in FROM, with an
+        optional alias and, after an explicit alias, a column-name list
+        (`AS t(d)`). Each argument is any expression, kept as the literal
+        facts of a `SeriesArg` (the binder refuses what is not a literal, by
+        name). An unaliased call answers to the function name, as in DuckDB."""
+        var call = SeriesCall(name)
+        self._advance()  # the function name
+        self._expect(TK_LPAREN, "'('")
+        if self._kind() != TK_RPAREN:
+            while True:
+                var e = self._parse_expr()
+                call.args.append(_series_arg_of(e))
+                if self._kind() == TK_COMMA:
+                    self._advance()
+                    continue
+                break
+        self._expect(TK_RPAREN, "')'")
+        var rel_alias = self._parse_optional_alias()
+        if rel_alias == "":
+            rel_alias = name
+        elif self._kind() == TK_LPAREN:
+            self._advance()  # '('
+            while True:
+                if self._kind() != TK_IDENT:
+                    raise Error(
+                        "SQL syntax error: expected column name in a"
+                        " table-function column list"
+                    )
+                call.column_names.append(String(self.tokens[self.pos].text))
+                self._advance()
+                if self._kind() == TK_COMMA:
+                    self._advance()
+                    continue
+                break
+            self._expect(
+                TK_RPAREN, "')' to close the table-function column list"
+            )
+        return FromRelation.series_of(call^, rel_alias)
 
     def _parse_replacement_scan(mut self) raises -> FromRelation:
         """★ `FROM 'path/f.parquet'` — DuckDB's REPLACEMENT SCAN:
@@ -3692,6 +3752,30 @@ struct _Parser(Movable):
             "SQL syntax error: expected a frame bound (UNBOUNDED PRECEDING/FOLLOWING,"
             + " CURRENT ROW, or `<n> PRECEDING/FOLLOWING`)"
         )
+
+
+def _series_arg_of(e: SqlExpr) -> SeriesArg:
+    """The literal facts of one `generate_series` / `range` argument. An
+    integer literal past BIGINT (its digits kept in `text`) is `OTHER`."""
+    if e.tag == SX_INT and e.text.byte_length() == 0:
+        return SeriesArg(SERIES_ARG_INT, e.int_val)
+    if e.tag == SX_NULL:
+        return SeriesArg(SERIES_ARG_NULL)
+    if e.tag == SX_DATE:
+        return SeriesArg(SERIES_ARG_DATE, 0, e.text)
+    if e.tag == SX_TIMESTAMP:
+        if e.op == TSLIT_AWARE:
+            return SeriesArg(SERIES_ARG_TIMESTAMPTZ, 0, e.text)
+        return SeriesArg(SERIES_ARG_TIMESTAMP, 0, e.text)
+    if e.tag == SX_INTERVAL:
+        return SeriesArg(SERIES_ARG_INTERVAL, e.int_val, String(""), e.op)
+    if e.tag == SX_COLUMN:
+        return SeriesArg(SERIES_ARG_COLUMN, 0, e.text)
+    if e.tag == SX_STRING:
+        return SeriesArg(SERIES_ARG_STRING, 0, e.text)
+    if e.tag == SX_FLOAT:
+        return SeriesArg(SERIES_ARG_DECIMAL, 0, e.text)
+    return SeriesArg(SERIES_ARG_OTHER)
 
 
 def _and_into(var acc: Optional[SqlExpr], var p: SqlExpr) -> Optional[SqlExpr]:

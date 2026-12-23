@@ -104,6 +104,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`db`](../src/db/) | depends on an unpublished library | imports `async_rt` |
 | [`db_postgres`](../src/db_postgres/) | depends on an unpublished library | imports `async_rt`, `db`, `http_core`, `net` |
 | [`db_source`](../src/db_source/) | depends on an unpublished library | imports `scan_source` |
+| [`db_source_postgres`](../src/db_source_postgres/) | depends on an unpublished library | imports `db_postgres`, `db_source`, `morsel`, `scan_source` |
 | [`db_source_sqlite`](../src/db_source_sqlite/) | depends on an unpublished library | imports `db_source`, `db_sqlite`, `morsel`, `scan_source` |
 | [`db_sqlite`](../src/db_sqlite/) | native dependency pending | links SQLite, built from third_party/sqlite; its conda package ships it as a static archive (`native_static`), and no mopm package declares that archive yet |
 | [`decimal_literal`](../src/decimal_literal/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
@@ -123,7 +124,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`flight`](../src/flight/) | depends on an unpublished library | imports `op_sources` |
 | [`flight_server`](../src/flight_server/) | depends on an unpublished library | imports `broker`, `connect`, `flight`, `http_core`, `objectstore`, `op_sources` |
 | [`fs`](../src/fs/) | native dependency pending | owns C (_fs_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
-| [`fuse`](../src/fuse/) | none | it imports no library, and its README.md holds 3 examples |
+| [`fuse`](../src/fuse/) | native dependency pending | owns C (_dev_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`gcp_apigateway`](../src/gcp_apigateway/) | depends on an unpublished library | imports `async_rt`, `gcp_core`, `http_client`, `http_core`; its client is generated at build time by the Google Cloud client generator |
 | [`gcp_artifactregistry`](../src/gcp_artifactregistry/) | depends on an unpublished library | imports `async_rt`, `gcp_core`, `http_client`, `http_core`; its client is generated at build time by the Google Cloud client generator |
 | [`gcp_cloudbilling`](../src/gcp_cloudbilling/) | depends on an unpublished library | imports `async_rt`, `gcp_core`, `http_client`, `http_core`; its client is generated at build time by the Google Cloud client generator |
@@ -188,6 +189,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`morsel`](../src/morsel/) | depends on an unpublished library | imports `column_kernels`, `exec_types`, `physical_plan`, `plan_expr`, `plan_ir`, `plan_stats`, `scan_source` |
 | [`mysql_wire`](../src/mysql_wire/) | depends on an unpublished library | imports `async_rt`, `http_core` |
 | [`net`](../src/net/) | depends on an unpublished library | imports `async_rt` |
+| [`nfs3_server`](../src/nfs3_server/) | depends on an unpublished library | imports `async_rt` |
 | [`notify_client`](../src/notify_client/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `oauth` |
 | [`notify_signal`](../src/notify_signal/) | depends on an unpublished library | imports `http_auth`, `http_core`, `oauth`, `relay`, `relay_sdk` |
 | [`oauth`](../src/oauth/) | depends on an unpublished library | imports `jose`, `jwks` |
@@ -279,6 +281,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`totp`](../src/totp/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`tpch_answers`](../src/tpch_answers/) | test-only | the reference answers komira's benchmark queries are checked against |
 | [`tstr_codec`](../src/tstr_codec/) | none | every library it imports is published, and its README.md holds 2 examples |
+| [`tstree_codec`](../src/tstree_codec/) | depends on an unpublished library | imports `tstr_codec` |
 | [`udf`](../src/udf/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`unicode_norm`](../src/unicode_norm/) | none | it imports no library, and its README.md holds an example |
 | [`viewport`](../src/viewport/) | depends on an unpublished library | imports `plan_expr` |

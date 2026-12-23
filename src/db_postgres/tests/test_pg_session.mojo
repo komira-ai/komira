@@ -180,6 +180,24 @@ def _recv_all(mut server: TlsConnection) raises -> List[UInt8]:
     return out^
 
 
+def _recv_at_least(
+    mut server: TlsConnection, server_fd: Int32, n: Int
+) raises -> List[UInt8]:
+    """What the client sent, read until there are at least `n` bytes: a
+    record the client has written need not be readable on the server end yet
+    when the client's call returns (on macOS loopback it can arrive a moment
+    later). Read one round at a time with a wait on `server_fd` between
+    rounds (at most 64 rounds)."""
+    var out = _recv_all(server)
+    for _ in range(64):
+        if len(out) >= n:
+            return out^
+        _ = wait_readable(server_fd, Int32(-1), -1)
+        for b in _recv_all(server):
+            out.append(b)
+    return out^
+
+
 def _assert_bytes(got: List[UInt8], want: List[UInt8], what: String) raises:
     assert_equal(len(got), len(want), what + ": length")
     for i in range(len(want)):
@@ -288,9 +306,10 @@ def _durability_refusal(setting: String) raises -> String:
         conn.open_session[BRT](rt.reactor(), _durable())
     except e:
         raised = String(e)
+    var check = encode_query(String("SHOW synchronous_commit"))
     _assert_bytes(
-        _recv_all(rig.server),
-        encode_query(String("SHOW synchronous_commit")),
+        _recv_at_least(rig.server, rig.server_fd, len(check)),
+        check,
         "the check",
     )
     var rows = conn.query[BRT](rt.reactor(), String("SELECT 'next'"))
@@ -321,9 +340,12 @@ def test_a_statement_past_its_limit_answers_its_sqlstate() raises:
     _send(rig.server, reply)
     var conn = rig.conn.take()
     conn.open_session[BRT](rt.reactor(), _limits())
+    var limits = encode_query(
+        String("SET statement_timeout = 50; SET lock_timeout = 20")
+    )
     _assert_bytes(
-        _recv_all(rig.server),
-        encode_query(String("SET statement_timeout = 50; SET lock_timeout = 20")),
+        _recv_at_least(rig.server, rig.server_fd, len(limits)),
+        limits,
         "the session limits",
     )
     var slow = String("")

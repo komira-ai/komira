@@ -37,6 +37,8 @@ and no credential); defining either, in any case, is refused. A name is 1 to
 128 bytes of ASCII letters, digits, `_`, `.` and `-`.
 """
 
+from std.memory import ArcPointer
+
 from crypto import zeroize_list
 from secret_registry.secret_bindings import SecretBindings
 
@@ -51,12 +53,14 @@ from .status import (
     KOMIRA_CRED_GCP_SERVICE_ACCOUNT,
     KOMIRA_CRED_GCP_TOKEN,
     KOMIRA_CRED_OAUTH2_CLIENT,
+    KOMIRA_CRED_PASSWORD,
     KOMIRA_FIELD_ACCOUNT,
     KOMIRA_FIELD_CLIENT_ID,
     KOMIRA_FIELD_CLIENT_SECRET,
     KOMIRA_FIELD_FILE,
     KOMIRA_FIELD_KEY,
     KOMIRA_FIELD_KEY_ID,
+    KOMIRA_FIELD_PASSWORD,
     KOMIRA_FIELD_PROFILE,
     KOMIRA_FIELD_SAS,
     KOMIRA_FIELD_SCOPE,
@@ -64,6 +68,7 @@ from .status import (
     KOMIRA_FIELD_SESSION_TOKEN,
     KOMIRA_FIELD_TOKEN,
     KOMIRA_FIELD_TOKEN_URL,
+    KOMIRA_FIELD_USER,
 )
 
 from secret_store import MAX_SECRET_LEN
@@ -95,6 +100,8 @@ def kind_label(kind: Int32) -> String:
         return "BearerToken"
     if kind == KOMIRA_CRED_OAUTH2_CLIENT:
         return "OAuth2ClientCredentials"
+    if kind == KOMIRA_CRED_PASSWORD:
+        return "Password"
     return ""
 
 
@@ -127,6 +134,10 @@ def field_label(field: Int32) -> String:
         return "scope="
     if field == KOMIRA_FIELD_TOKEN_URL:
         return "token_url="
+    if field == KOMIRA_FIELD_USER:
+        return "user="
+    if field == KOMIRA_FIELD_PASSWORD:
+        return "password="
     return ""
 
 
@@ -146,6 +157,8 @@ def required_fields(kind: Int32) -> List[Int32]:
         return [KOMIRA_FIELD_ACCOUNT, KOMIRA_FIELD_SAS]
     if kind == KOMIRA_CRED_OAUTH2_CLIENT:
         return [KOMIRA_FIELD_CLIENT_ID, KOMIRA_FIELD_CLIENT_SECRET]
+    if kind == KOMIRA_CRED_PASSWORD:
+        return [KOMIRA_FIELD_USER, KOMIRA_FIELD_PASSWORD]
     return List[Int32]()
 
 
@@ -239,6 +252,49 @@ struct _Sealed(Copyable, Movable):
         self.fields = fields^
 
 
+struct _KindTable(Movable):
+    """The kind of each sealed name, in seal order."""
+
+    var names: List[String]
+    var kinds: List[Int32]
+
+    def __init__(out self):
+        self.names = List[String]()
+        self.kinds = List[Int32]()
+
+
+struct SealedKinds(Copyable, Movable):
+    """A handle on the kind of every value sealed on one session, shared
+    with the session's `SessionCredentials`: it sees a name sealed after the
+    handle was made, and a name sealed again as another kind. It holds no
+    value."""
+
+    var _p: ArcPointer[_KindTable]
+
+    def __init__(out self):
+        """A table of its own, with no name."""
+        self._p = ArcPointer[_KindTable](_KindTable())
+
+    def __init__(out self, *, copy: Self):
+        """A second handle over the same table."""
+        self._p = ArcPointer[_KindTable](copy=copy._p)
+
+    def kind_of(self, name: String) -> Int32:
+        """The `KOMIRA_CRED_*` kind sealed under `name`, 0 when none is."""
+        for i in range(len(self._p[].names)):
+            if self._p[].names[i] == name:
+                return self._p[].kinds[i]
+        return Int32(0)
+
+    def _set(mut self, name: String, kind: Int32):
+        for i in range(len(self._p[].names)):
+            if self._p[].names[i] == name:
+                self._p[].kinds[i] = kind
+                return
+        self._p[].names.append(name.copy())
+        self._p[].kinds.append(kind)
+
+
 struct SessionCredentials(Movable):
     """The credentials of one session: open definitions, sealed values by
     name, and the store and bindings a consumer reads them through."""
@@ -251,6 +307,7 @@ struct SessionCredentials(Movable):
     var _node_ids: List[Int]
     var _open: List[_Definition]
     var _sealed: List[_Sealed]
+    var _kinds: SealedKinds
     var _next_id: Int32
     var _next_node: Int
     var _next_generation: Int
@@ -263,6 +320,7 @@ struct SessionCredentials(Movable):
         self._node_ids = List[Int]()
         self._open = List[_Definition]()
         self._sealed = List[_Sealed]()
+        self._kinds = SealedKinds()
         self._next_id = 1
         self._next_node = 1
         self._next_generation = 1
@@ -385,6 +443,7 @@ struct SessionCredentials(Movable):
                 self._node_ids.append(node)
                 self._bindings.bind(node, d.name.copy(), secret_ref^)
             fields.append(d.fields[i])
+        self._kinds._set(d.name, d.kind)
         self._sealed.append(_Sealed(d.name.copy(), d.kind, generation, fields^))
 
     # ---- what a consumer reads ---------------------------------------------
@@ -438,6 +497,10 @@ struct SessionCredentials(Movable):
         """A copy of the `(node id, credential name, secret_ref)` bindings of
         every field sealed on this session."""
         return self._bindings.clone()
+
+    def sealed_kinds(self) -> SealedKinds:
+        """A handle on the kind of each sealed name that sees later seals."""
+        return self._kinds.copy()
 
     def secret_store(self) -> SessionSecretStore:
         """A handle over the session's store, for a reveal to consume."""

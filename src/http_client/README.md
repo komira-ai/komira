@@ -11,7 +11,9 @@ and a deadline on every phase. What it offers:
   `build_streaming_request`, request bodies (`BytesBody`, `EmptyBody`,
   `StreamingBody`);
 - responses: `parse_response_head` with `ResponseParseLimits`, buffered and
-  streamed bodies (`collect_body`, `BodyFrame`), trailers;
+  streamed bodies (`collect_body`, `BodyFrame`), trailers; a body of any
+  size read in fixed pieces (`BodyPieceReader` into a `BodyPieceWindow` of
+  a fixed number of fixed-size pieces, at most that many held at once);
 - composable layers on `HttpService`: `RetryLayer` (only idempotent methods
   unless the caller opts in), `RedirectLayer`, `TimeoutLayer`, bearer-token
   auth (`AuthProvider`);
@@ -121,4 +123,56 @@ with assert_raises(contains="starts at byte 9, not the 10 asked for"):
     check_partial(10, 13, parse_content_range("bytes 9-12/100"), 4)
 with assert_raises(contains="has no '/length'"):
     _ = parse_content_range("bytes 0-1")
+```
+
+A body read in pieces. The window is made once, with a fixed number of
+fixed-size pieces; a piece is lent out and given back, and with every piece
+lent out the next read is refused until one comes back. The body here is
+hand-built over a scripted stream, with the deadline the client stamps on
+every body it builds; a real one comes from `HttpClient.send`:
+
+<!-- mojo-hidden
+from std.testing import assert_equal, assert_false, assert_raises
+from async_rt.cancellation.token import CancellationToken
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from clock import now_ns
+from http_core.transport.scripted import ScriptedStream
+-->
+```mojo
+from http_client import BodyPieceReader, BodyPieceWindow, RecvRingBody
+
+var wire = List[UInt8]()
+for i in range(2500):
+    wire.append(UInt8(i % 256))
+var body = RecvRingBody[ScriptedStream].new_content_length(
+    ScriptedStream.from_read_script(wire^),
+    cl_total=2500,
+    pre_body_bytes=List[UInt8](),
+    max_body_bytes=1024,  # smaller than the body: pieces need no cap
+)
+body.set_deadline_us(Int(now_ns() // 1000) + 60_000_000)
+var reader = BodyPieceReader(body^)
+var window = BodyPieceWindow(pieces=2, piece_bytes=1000)
+var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+var token = CancellationToken.never()
+
+var first_got = reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token)
+var first = first_got.take()
+var second_got = reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token)
+var second = second_got.take()
+assert_equal(window.held(), 2)
+with assert_raises(contains="give one back"):
+    _ = reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token)
+assert_equal(len(first), 1000)
+assert_equal(first.bytes()[999], UInt8(999 % 256))
+window.give_back(first^)
+window.give_back(second^)
+var last_got = reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token)
+var last = last_got.take()
+assert_equal(len(last), 500)
+window.give_back(last^)
+assert_false(reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token))
+assert_equal(reader.delivered_bytes(), 2500)
 ```

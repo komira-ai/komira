@@ -191,10 +191,12 @@ What a user meets today:
 - **Listing:** none. The SQL parser knows no `glob` table function (`sql_parser.mojo` lists
   `read_parquet`, `read_csv`, `read_csv_auto`, `read_json`, `read_json_auto`, `read_ndjson`,
   `read_avro` and `iceberg_scan`).
-- **The plan wire** carries no remote scan: the codec refuses one with
-  `PLAN_WIRE_UNSUPPORTED_REMOTE_FS` (`plan_wire_codec.mojo`). The DataFrame readers build a plan and
-  send it through `komira_plan_stream`, so they cannot read a URL until the wire can say how to reach
-  it. `WireParquetSource` has no `access` field and `WireWriteTarget` has `path`, `format` and
+- **The plan wire** carries no remote scan by location: the codec refuses one with
+  `PLAN_WIRE_UNSUPPORTED_REMOTE_FS` (`plan_wire_codec.mojo`). A scan of a source bound on the session
+  is carried by its binding's name (`WireParquetSource.bound_source`) and read through the session's
+  store by `komira_plan_stream`. The DataFrame readers build a plan and send it through
+  `komira_plan_stream`, so they cannot read a URL they have not bound until the wire can say how to
+  reach it. `WireParquetSource` has no `access` field and `WireWriteTarget` has `path`, `format` and
   `codec` only ([src/plan_proto/plan.proto](../../src/plan_proto/plan.proto)). The envelope format
   versions accepted are 4 and 5.
 - **CSV and JSON scans** read a local file by path. `CsvSourceSpec` and the JSONL spec carry no file
@@ -282,9 +284,8 @@ The slices build on:
 - **What the task pages can and cannot run.** A page's example runs in the hermetic CPython with
   the wheel, pyarrow and protobuf only (`python/docs/tasks/BUCK`), with no Buck2-built binary beside
   it. A stdlib stand-in cannot speak TLS, HTTP/2 and gRPC without a library that set does not have.
-  So pages 93 and 96 cannot run `gs://`. Each puts the framework's marker, as one line, on the line
-  before its `gs://` fence: `<!-- not-tested: gs:// needs the gRPC stand-in, which this page cannot
-  run -->`. Its prose says so, and names the `python_binding_test` that runs the same code. Their examples keep running `az://` and `s3://` against stdlib stand-ins.
+  So pages 93 and 96 cannot run `gs://`. Each writes its `gs://` fence as
+  `python ignore (gs:// needs the gRPC stand-in, which this page cannot run)`. Its prose says so, and names the `python_binding_test` that runs the same code. Their examples keep running `az://` and `s3://` against stdlib stand-ins.
 
 ### 3. Credentials
 
@@ -413,7 +414,8 @@ stay refused with `SQL_STATEMENT_UNSUPPORTED` (the credentials design, decision 
   that exist. On the wire it is the credentials design's `WireParquetSource.access = 11`,
   `WireScanBinding.access = 17` and `WireWriteTarget.access = 4`. An envelope carrying any of them
   declares format version 6, so an older reader refuses it by name instead of reading a remote
-  source as a local one. Slice 4 adds them for scans and slice 6b for writes. Each is a new optional
+  source as a local one. `WireScanBinding.access = 17` and version 6 **EXIST**, added by the
+  database source, and slice 4 reuses them. Slice 4 adds the rest for scans and slice 6b for writes. Each is a new optional
   field (rule B8). The version raise is the deliberate exception the credentials design's decision 4
   makes and gives its reason for, the one `plan.proto` already makes for `write_target`: an older
   reader that dropped the field would change the answer silently. Slices 5a and 5b reuse
@@ -842,8 +844,8 @@ except where the table at the end says so.
   change: CSV is not read yet.
 - **Slice 4: DataFrame readers over URLs, for Parquet.** `komira.read_parquet` and
   `komira.pl.scan_parquet` take a URL or a `komira.files` source (Q1). This adds
-  `WireParquetSource.access` and `WireScanBinding.access` with envelope format version 6 (decision
-  5). Tests: the plan carries the credential's name and no key bytes (every byte of the encoded plan
+  `WireParquetSource.access` and uses `WireScanBinding.access` with envelope format version 6, both
+  of which **EXIST** since the database source (decision 5). Tests: the plan carries the credential's name and no key bytes (every byte of the encoded plan
   checked); the two cross-release tests; a bare URL reads with the chain while a scope bound for SQL
   changes nothing for it; a frame of a glob keeps its files after an object is added, and an object
   deleted or rewritten after the frame was created gives `STORAGE_NOT_FOUND` or
@@ -932,9 +934,8 @@ except where the table at the end says so.
   - in Python, a `python_binding_test` over the stand-in binary;
   - each `gs://` row of decision 8's key tables builds its source.
 
-  Moves: page 93 adds `gs://`, and page 96 drops its `gs://` note. Each page's `gs://` fence has the
-  one-line `not-tested` marker of decision 2 on the line before it, and its prose says the page does
-  not run it.
+  Moves: page 93 adds `gs://`, and page 96 drops its `gs://` note. Each page's `gs://` fence says
+  `ignore (<reason>)` as decision 2 has it, and its prose says the page does not run it.
   **Rank 93 may become `works`, and rank 96 `works`**: komira then reads and lists `gs://`, tested end
   to end by the binding test, though not run by the page.
 - **Slice 9: Azure writes.** Put Block and Put Block List in `azure_blob`, under `AzureFs.open_write`
