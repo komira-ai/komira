@@ -1,10 +1,10 @@
 """`crypto` — cryptographic primitives for Mojo.
 
 Hashes, MACs, KDFs, AEADs, key agreement, signatures, a health-tested
-entropy source and DRBG, hex encoding, and X.509 chain validation. The
-heavy primitives call AWS-LC's `libcrypto` (Argon2id: libsodium's Argon2)
-through `internal/asm/`; the
-traits, the hex codec and the DER / X.509 layer are Mojo. Base64, base64url
+entropy source and DRBG, hex encoding, X.509 chain validation, and
+certificate issuing over AWS-LC's X.509 code. The heavy primitives call
+AWS-LC's `libcrypto` (Argon2id: libsodium's Argon2) through `internal/asm/`;
+the traits, the hex codec and the DER / X.509 layer are Mojo. Base64, base64url
 and base32 live in `encoding`; this package uses them and does not
 re-export them.
 
@@ -25,7 +25,8 @@ Layout:
   - rsa_pem_key.mojo     PEM RSA `PRIVATE KEY` -> the PKCS#8 DER rsa.mojo signs
   - rsa_pss.mojo         verify-only
   - rng.mojo             SystemEntropy + ChaCha20Drbg
-  - cert/                X.509 + ChainValidator
+  - cert/                X.509 parsing + chain validation; PKCS#10,
+                         P-256 keys and certificate signing over AWS-LC
   - zeroize.mojo         no-elide memset
   - internal/asm/        FFI bridges into AWS-LC and libsodium
 

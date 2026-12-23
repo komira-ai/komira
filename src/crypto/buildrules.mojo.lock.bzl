@@ -12,7 +12,7 @@ MANIFEST_SHA256 = {
     "../uuid/mopm.toml": "7ed7e8550c4f17eeae8789fa67313a0eaa750a6c342138ee2a352c6266630d1b",
     "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
     "mopm.lock": "c2a51a8a489cba4aca0bec55647948e91e36d5cc4fd4de0d63a930dfe2d562e6",
-    "mopm.toml": "a35433b4f184a2e27ccfdc334d206515cf686a5d516188ff0cbeb83fa17cd0ea",
+    "mopm.toml": "9ae5f68eded809a7b99ff894002b42f8617822da94cc68c34dba916f32b0ba8d",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 6,
@@ -77,14 +77,18 @@ GRAPH_JSON = r'''{
       "kind": "lib",
       "root": "src/crypto/src/crypto",
       "srcs": [
-        {"path": "src/crypto/src/crypto/__init__.mojo", "sha256": "fafd1798f981526c8e8c30ed2dbd92594001bb1fe1675fd6de240a38d7e6fb36"},
+        {"path": "src/crypto/src/crypto/__init__.mojo", "sha256": "f7515a6262cb67925fc6660985ea14bf818aa914866982fb1ec5d8c351b9baf3"},
         {"path": "src/crypto/src/crypto/aead.mojo", "sha256": "a3a4d2cfd23bb6733329021f63d60dc2cb63456eb875420fa74f2d4fa72f07e6"},
         {"path": "src/crypto/src/crypto/aes_gcm.mojo", "sha256": "0c7317f7a1b73026330adea27f1532af50912e317cf3070ffa21ea3bfc966de2"},
         {"path": "src/crypto/src/crypto/argon2id.mojo", "sha256": "ffe7fccea1c5d35301317b83bf4734204272327803425d812cc91ca9b8a7d7e1"},
-        {"path": "src/crypto/src/crypto/cert/__init__.mojo", "sha256": "4670079e36afcdad7f226392647d1e5f89f4bd761c0a352627e8ddb0a6636716"},
+        {"path": "src/crypto/src/crypto/cert/__init__.mojo", "sha256": "8fb250b7391c1d78b94a0ac7ae519ba60547f6420d9f262a19858a0a5b70f854"},
         {"path": "src/crypto/src/crypto/cert/asn1.mojo", "sha256": "794f008ac75b793e32b096d727b476ac486573e7cb8cd7aa23b9b369cee6034a"},
         {"path": "src/crypto/src/crypto/cert/chain.mojo", "sha256": "75463198975d1884ddfae207223c64e8619151053d3597e02366c6fbc39dafba"},
+        {"path": "src/crypto/src/crypto/cert/csr.mojo", "sha256": "8c7d384b2451b9a9ac8faeb047ba1f9b67ef833a0717b54d778339401b503d5a"},
+        {"path": "src/crypto/src/crypto/cert/issue.mojo", "sha256": "84a31fd7bc08e75ce0450471b3e1279bcf7b36718f7d3dfbe620890e135720fc"},
         {"path": "src/crypto/src/crypto/cert/name_matcher.mojo", "sha256": "a964081a5e16c03992992d4781ff531c6161e47c0622cf5b77d8c406b5c42e25"},
+        {"path": "src/crypto/src/crypto/cert/p256_key.mojo", "sha256": "6c94f5da5612028cda72866d7e7880616ab18e19f3d887309773c8fe0a3e55ed"},
+        {"path": "src/crypto/src/crypto/cert/pki_types.mojo", "sha256": "9f39d219d820808d46bd4d8238cde01ed7713061fbac78a03ecbe0f112b7eb2a"},
         {"path": "src/crypto/src/crypto/cert/root_store.mojo", "sha256": "26b62fe68ce817260faaf0dc26cac84fb36e7f5f9b735e8f2d6c29f5966fab39"},
         {"path": "src/crypto/src/crypto/cert/root_store_data.mojo", "sha256": "f338e258e81111987f084a74c37c3a0f0c55b30864e8742e07bf76a261398275"},
         {"path": "src/crypto/src/crypto/cert/x509.mojo", "sha256": "8d0793455f0db1db05b9d2a0a26ba608dcec02593d4a4f57c1eea151804c4389"},
@@ -102,13 +106,16 @@ GRAPH_JSON = r'''{
         {"path": "src/crypto/src/crypto/internal/asm/__init__.mojo", "sha256": "adeb8ff59d2656002b9fb0a51e76a9fc2a6f5222d6ca7ff66a9bda37a5fcce43"},
         {"path": "src/crypto/src/crypto/internal/asm/aes_gcm_ffi.mojo", "sha256": "db42af3e28567564e8c9df23b39d3bf47a7478bcb9899e48b66905791319beaf"},
         {"path": "src/crypto/src/crypto/internal/asm/argon2id_ffi.mojo", "sha256": "5883857fa6a1d7a7a2a0c41cf2d2ec4132e4f3cb6d7c5662c31331e639a4b6bc"},
+        {"path": "src/crypto/src/crypto/internal/asm/cert_sign_ffi.mojo", "sha256": "a4fdfb7d5056f4e884abbb7f4f4d2f8cafd210c8deb5198a73729a688cecad98"},
         {"path": "src/crypto/src/crypto/internal/asm/chacha20_poly1305_ffi.mojo", "sha256": "63362cc2d54b92231e198858d3dec980f5eba2cb0255c1a6e2fffdbdb5f75557"},
+        {"path": "src/crypto/src/crypto/internal/asm/csr_ffi.mojo", "sha256": "ae1636d33349e448cfffaf25d2a1e61a170389f31bc223dc7f9201c97da196b2"},
         {"path": "src/crypto/src/crypto/internal/asm/ed25519_ffi.mojo", "sha256": "ea11d478c531cc21867aab76eb50b9587405b49d7e7bd8e9b4e2ed8665aa89bb"},
         {"path": "src/crypto/src/crypto/internal/asm/hkdf_ffi.mojo", "sha256": "34a2be05a9dad4700a9cf50ded1ea89f8792a7db7c763892fb460724ec69991a"},
         {"path": "src/crypto/src/crypto/internal/asm/hmac_ffi.mojo", "sha256": "bb52c507b8017de962251ee85445a9366d723d32dbd2278e0d2937c7c097f159"},
         {"path": "src/crypto/src/crypto/internal/asm/p256_ecdh_ffi.mojo", "sha256": "d3ae50cbad65721ab3fa213f4e40c9b313ef73dfddf46b19c3e9eaf97ad75905"},
         {"path": "src/crypto/src/crypto/internal/asm/p256_ffi.mojo", "sha256": "50b87d30ddd7ae9155cb03c15ea7e88f51a246b11a539585b779c76b3ee9e763"},
         {"path": "src/crypto/src/crypto/internal/asm/p384_ffi.mojo", "sha256": "b8abef4d7f7516b3879e913aaa7d41038ae2d03c5d200d5c810f1ab23e3cfbc5"},
+        {"path": "src/crypto/src/crypto/internal/asm/pki_ffi.mojo", "sha256": "32e592dae153ca02315eb6feba839bcf5a48ec156ae38edce55a912af188d978"},
         {"path": "src/crypto/src/crypto/internal/asm/rng_ffi.mojo", "sha256": "e0e87c1048573b50d2a3a346c4f44ac69d21c6a5e6e767d02b94109b7b2d22b7"},
         {"path": "src/crypto/src/crypto/internal/asm/rsa_ffi.mojo", "sha256": "d4fc2a273d53aa31c5c9d34e7895b578ddfd3c8e2e20e519735fbfef3b646ecf"},
         {"path": "src/crypto/src/crypto/internal/asm/rsa_sign_ffi.mojo", "sha256": "895f2f9997770729fe261dc080ac9065412c645f8e26a16a35474eb0d4118e1c"},
@@ -980,6 +987,60 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_pbkdf2_ct_eq.pass"]
+    },
+    {
+      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_pki_issue.mojo",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/crypto/tests/test_pki_issue.mojo", "sha256": "ac6b7f82225edd6fe7b05de267fea7dcb65ec66c85a907181a87243e87fc40b6"}
+      ],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_pki_issue.pass"]
+    },
+    {
+      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_pki_p256_keys.mojo",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/crypto/tests/test_pki_p256_keys.mojo", "sha256": "ada6db567e17dbbd371798ee9d74859f62442c2c4d4f28b3c3dc10a16e102583"}
+      ],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_pki_p256_keys.pass"]
+    },
+    {
+      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_pki_rust_csr.mojo",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/crypto/tests/test_pki_rust_csr.mojo", "sha256": "4399dd262e4d8ab4d72406db4fc0b5aa79cf49678dd21a0d7a5170323674191a"}
+      ],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_pki_rust_csr.pass"]
     },
     {
       "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_rng_chacha20_drbg_smoke.mojo",
@@ -1640,14 +1701,18 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "kind": "lib",
       "root": "src/crypto/src/crypto",
       "srcs": [
-        {"path": "src/crypto/src/crypto/__init__.mojo", "sha256": "fafd1798f981526c8e8c30ed2dbd92594001bb1fe1675fd6de240a38d7e6fb36"},
+        {"path": "src/crypto/src/crypto/__init__.mojo", "sha256": "f7515a6262cb67925fc6660985ea14bf818aa914866982fb1ec5d8c351b9baf3"},
         {"path": "src/crypto/src/crypto/aead.mojo", "sha256": "a3a4d2cfd23bb6733329021f63d60dc2cb63456eb875420fa74f2d4fa72f07e6"},
         {"path": "src/crypto/src/crypto/aes_gcm.mojo", "sha256": "0c7317f7a1b73026330adea27f1532af50912e317cf3070ffa21ea3bfc966de2"},
         {"path": "src/crypto/src/crypto/argon2id.mojo", "sha256": "ffe7fccea1c5d35301317b83bf4734204272327803425d812cc91ca9b8a7d7e1"},
-        {"path": "src/crypto/src/crypto/cert/__init__.mojo", "sha256": "4670079e36afcdad7f226392647d1e5f89f4bd761c0a352627e8ddb0a6636716"},
+        {"path": "src/crypto/src/crypto/cert/__init__.mojo", "sha256": "8fb250b7391c1d78b94a0ac7ae519ba60547f6420d9f262a19858a0a5b70f854"},
         {"path": "src/crypto/src/crypto/cert/asn1.mojo", "sha256": "794f008ac75b793e32b096d727b476ac486573e7cb8cd7aa23b9b369cee6034a"},
         {"path": "src/crypto/src/crypto/cert/chain.mojo", "sha256": "75463198975d1884ddfae207223c64e8619151053d3597e02366c6fbc39dafba"},
+        {"path": "src/crypto/src/crypto/cert/csr.mojo", "sha256": "8c7d384b2451b9a9ac8faeb047ba1f9b67ef833a0717b54d778339401b503d5a"},
+        {"path": "src/crypto/src/crypto/cert/issue.mojo", "sha256": "84a31fd7bc08e75ce0450471b3e1279bcf7b36718f7d3dfbe620890e135720fc"},
         {"path": "src/crypto/src/crypto/cert/name_matcher.mojo", "sha256": "a964081a5e16c03992992d4781ff531c6161e47c0622cf5b77d8c406b5c42e25"},
+        {"path": "src/crypto/src/crypto/cert/p256_key.mojo", "sha256": "6c94f5da5612028cda72866d7e7880616ab18e19f3d887309773c8fe0a3e55ed"},
+        {"path": "src/crypto/src/crypto/cert/pki_types.mojo", "sha256": "9f39d219d820808d46bd4d8238cde01ed7713061fbac78a03ecbe0f112b7eb2a"},
         {"path": "src/crypto/src/crypto/cert/root_store.mojo", "sha256": "26b62fe68ce817260faaf0dc26cac84fb36e7f5f9b735e8f2d6c29f5966fab39"},
         {"path": "src/crypto/src/crypto/cert/root_store_data.mojo", "sha256": "f338e258e81111987f084a74c37c3a0f0c55b30864e8742e07bf76a261398275"},
         {"path": "src/crypto/src/crypto/cert/x509.mojo", "sha256": "8d0793455f0db1db05b9d2a0a26ba608dcec02593d4a4f57c1eea151804c4389"},
@@ -1665,13 +1730,16 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/crypto/src/crypto/internal/asm/__init__.mojo", "sha256": "adeb8ff59d2656002b9fb0a51e76a9fc2a6f5222d6ca7ff66a9bda37a5fcce43"},
         {"path": "src/crypto/src/crypto/internal/asm/aes_gcm_ffi.mojo", "sha256": "db42af3e28567564e8c9df23b39d3bf47a7478bcb9899e48b66905791319beaf"},
         {"path": "src/crypto/src/crypto/internal/asm/argon2id_ffi.mojo", "sha256": "5883857fa6a1d7a7a2a0c41cf2d2ec4132e4f3cb6d7c5662c31331e639a4b6bc"},
+        {"path": "src/crypto/src/crypto/internal/asm/cert_sign_ffi.mojo", "sha256": "a4fdfb7d5056f4e884abbb7f4f4d2f8cafd210c8deb5198a73729a688cecad98"},
         {"path": "src/crypto/src/crypto/internal/asm/chacha20_poly1305_ffi.mojo", "sha256": "63362cc2d54b92231e198858d3dec980f5eba2cb0255c1a6e2fffdbdb5f75557"},
+        {"path": "src/crypto/src/crypto/internal/asm/csr_ffi.mojo", "sha256": "ae1636d33349e448cfffaf25d2a1e61a170389f31bc223dc7f9201c97da196b2"},
         {"path": "src/crypto/src/crypto/internal/asm/ed25519_ffi.mojo", "sha256": "ea11d478c531cc21867aab76eb50b9587405b49d7e7bd8e9b4e2ed8665aa89bb"},
         {"path": "src/crypto/src/crypto/internal/asm/hkdf_ffi.mojo", "sha256": "34a2be05a9dad4700a9cf50ded1ea89f8792a7db7c763892fb460724ec69991a"},
         {"path": "src/crypto/src/crypto/internal/asm/hmac_ffi.mojo", "sha256": "bb52c507b8017de962251ee85445a9366d723d32dbd2278e0d2937c7c097f159"},
         {"path": "src/crypto/src/crypto/internal/asm/p256_ecdh_ffi.mojo", "sha256": "d3ae50cbad65721ab3fa213f4e40c9b313ef73dfddf46b19c3e9eaf97ad75905"},
         {"path": "src/crypto/src/crypto/internal/asm/p256_ffi.mojo", "sha256": "50b87d30ddd7ae9155cb03c15ea7e88f51a246b11a539585b779c76b3ee9e763"},
         {"path": "src/crypto/src/crypto/internal/asm/p384_ffi.mojo", "sha256": "b8abef4d7f7516b3879e913aaa7d41038ae2d03c5d200d5c810f1ab23e3cfbc5"},
+        {"path": "src/crypto/src/crypto/internal/asm/pki_ffi.mojo", "sha256": "32e592dae153ca02315eb6feba839bcf5a48ec156ae38edce55a912af188d978"},
         {"path": "src/crypto/src/crypto/internal/asm/rng_ffi.mojo", "sha256": "e0e87c1048573b50d2a3a346c4f44ac69d21c6a5e6e767d02b94109b7b2d22b7"},
         {"path": "src/crypto/src/crypto/internal/asm/rsa_ffi.mojo", "sha256": "d4fc2a273d53aa31c5c9d34e7895b578ddfd3c8e2e20e519735fbfef3b646ecf"},
         {"path": "src/crypto/src/crypto/internal/asm/rsa_sign_ffi.mojo", "sha256": "895f2f9997770729fe261dc080ac9065412c645f8e26a16a35474eb0d4118e1c"},
@@ -2543,6 +2611,60 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_pbkdf2_ct_eq.pass"]
+    },
+    {
+      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_pki_issue.mojo",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/crypto/tests/test_pki_issue.mojo", "sha256": "ac6b7f82225edd6fe7b05de267fea7dcb65ec66c85a907181a87243e87fc40b6"}
+      ],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_pki_issue.pass"]
+    },
+    {
+      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_pki_p256_keys.mojo",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/crypto/tests/test_pki_p256_keys.mojo", "sha256": "ada6db567e17dbbd371798ee9d74859f62442c2c4d4f28b3c3dc10a16e102583"}
+      ],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_pki_p256_keys.pass"]
+    },
+    {
+      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_pki_rust_csr.mojo",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/crypto/tests/test_pki_rust_csr.mojo", "sha256": "4399dd262e4d8ab4d72406db4fc0b5aa79cf49678dd21a0d7a5170323674191a"}
+      ],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_pki_rust_csr.pass"]
     },
     {
       "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_rng_chacha20_drbg_smoke.mojo",
@@ -3200,14 +3322,18 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "kind": "lib",
       "root": "src/crypto/src/crypto",
       "srcs": [
-        {"path": "src/crypto/src/crypto/__init__.mojo", "sha256": "fafd1798f981526c8e8c30ed2dbd92594001bb1fe1675fd6de240a38d7e6fb36"},
+        {"path": "src/crypto/src/crypto/__init__.mojo", "sha256": "f7515a6262cb67925fc6660985ea14bf818aa914866982fb1ec5d8c351b9baf3"},
         {"path": "src/crypto/src/crypto/aead.mojo", "sha256": "a3a4d2cfd23bb6733329021f63d60dc2cb63456eb875420fa74f2d4fa72f07e6"},
         {"path": "src/crypto/src/crypto/aes_gcm.mojo", "sha256": "0c7317f7a1b73026330adea27f1532af50912e317cf3070ffa21ea3bfc966de2"},
         {"path": "src/crypto/src/crypto/argon2id.mojo", "sha256": "ffe7fccea1c5d35301317b83bf4734204272327803425d812cc91ca9b8a7d7e1"},
-        {"path": "src/crypto/src/crypto/cert/__init__.mojo", "sha256": "4670079e36afcdad7f226392647d1e5f89f4bd761c0a352627e8ddb0a6636716"},
+        {"path": "src/crypto/src/crypto/cert/__init__.mojo", "sha256": "8fb250b7391c1d78b94a0ac7ae519ba60547f6420d9f262a19858a0a5b70f854"},
         {"path": "src/crypto/src/crypto/cert/asn1.mojo", "sha256": "794f008ac75b793e32b096d727b476ac486573e7cb8cd7aa23b9b369cee6034a"},
         {"path": "src/crypto/src/crypto/cert/chain.mojo", "sha256": "75463198975d1884ddfae207223c64e8619151053d3597e02366c6fbc39dafba"},
+        {"path": "src/crypto/src/crypto/cert/csr.mojo", "sha256": "8c7d384b2451b9a9ac8faeb047ba1f9b67ef833a0717b54d778339401b503d5a"},
+        {"path": "src/crypto/src/crypto/cert/issue.mojo", "sha256": "84a31fd7bc08e75ce0450471b3e1279bcf7b36718f7d3dfbe620890e135720fc"},
         {"path": "src/crypto/src/crypto/cert/name_matcher.mojo", "sha256": "a964081a5e16c03992992d4781ff531c6161e47c0622cf5b77d8c406b5c42e25"},
+        {"path": "src/crypto/src/crypto/cert/p256_key.mojo", "sha256": "6c94f5da5612028cda72866d7e7880616ab18e19f3d887309773c8fe0a3e55ed"},
+        {"path": "src/crypto/src/crypto/cert/pki_types.mojo", "sha256": "9f39d219d820808d46bd4d8238cde01ed7713061fbac78a03ecbe0f112b7eb2a"},
         {"path": "src/crypto/src/crypto/cert/root_store.mojo", "sha256": "26b62fe68ce817260faaf0dc26cac84fb36e7f5f9b735e8f2d6c29f5966fab39"},
         {"path": "src/crypto/src/crypto/cert/root_store_data.mojo", "sha256": "f338e258e81111987f084a74c37c3a0f0c55b30864e8742e07bf76a261398275"},
         {"path": "src/crypto/src/crypto/cert/x509.mojo", "sha256": "8d0793455f0db1db05b9d2a0a26ba608dcec02593d4a4f57c1eea151804c4389"},
@@ -3225,13 +3351,16 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/crypto/src/crypto/internal/asm/__init__.mojo", "sha256": "adeb8ff59d2656002b9fb0a51e76a9fc2a6f5222d6ca7ff66a9bda37a5fcce43"},
         {"path": "src/crypto/src/crypto/internal/asm/aes_gcm_ffi.mojo", "sha256": "db42af3e28567564e8c9df23b39d3bf47a7478bcb9899e48b66905791319beaf"},
         {"path": "src/crypto/src/crypto/internal/asm/argon2id_ffi.mojo", "sha256": "5883857fa6a1d7a7a2a0c41cf2d2ec4132e4f3cb6d7c5662c31331e639a4b6bc"},
+        {"path": "src/crypto/src/crypto/internal/asm/cert_sign_ffi.mojo", "sha256": "a4fdfb7d5056f4e884abbb7f4f4d2f8cafd210c8deb5198a73729a688cecad98"},
         {"path": "src/crypto/src/crypto/internal/asm/chacha20_poly1305_ffi.mojo", "sha256": "63362cc2d54b92231e198858d3dec980f5eba2cb0255c1a6e2fffdbdb5f75557"},
+        {"path": "src/crypto/src/crypto/internal/asm/csr_ffi.mojo", "sha256": "ae1636d33349e448cfffaf25d2a1e61a170389f31bc223dc7f9201c97da196b2"},
         {"path": "src/crypto/src/crypto/internal/asm/ed25519_ffi.mojo", "sha256": "ea11d478c531cc21867aab76eb50b9587405b49d7e7bd8e9b4e2ed8665aa89bb"},
         {"path": "src/crypto/src/crypto/internal/asm/hkdf_ffi.mojo", "sha256": "34a2be05a9dad4700a9cf50ded1ea89f8792a7db7c763892fb460724ec69991a"},
         {"path": "src/crypto/src/crypto/internal/asm/hmac_ffi.mojo", "sha256": "bb52c507b8017de962251ee85445a9366d723d32dbd2278e0d2937c7c097f159"},
         {"path": "src/crypto/src/crypto/internal/asm/p256_ecdh_ffi.mojo", "sha256": "d3ae50cbad65721ab3fa213f4e40c9b313ef73dfddf46b19c3e9eaf97ad75905"},
         {"path": "src/crypto/src/crypto/internal/asm/p256_ffi.mojo", "sha256": "50b87d30ddd7ae9155cb03c15ea7e88f51a246b11a539585b779c76b3ee9e763"},
         {"path": "src/crypto/src/crypto/internal/asm/p384_ffi.mojo", "sha256": "b8abef4d7f7516b3879e913aaa7d41038ae2d03c5d200d5c810f1ab23e3cfbc5"},
+        {"path": "src/crypto/src/crypto/internal/asm/pki_ffi.mojo", "sha256": "32e592dae153ca02315eb6feba839bcf5a48ec156ae38edce55a912af188d978"},
         {"path": "src/crypto/src/crypto/internal/asm/rng_ffi.mojo", "sha256": "e0e87c1048573b50d2a3a346c4f44ac69d21c6a5e6e767d02b94109b7b2d22b7"},
         {"path": "src/crypto/src/crypto/internal/asm/rsa_ffi.mojo", "sha256": "d4fc2a273d53aa31c5c9d34e7895b578ddfd3c8e2e20e519735fbfef3b646ecf"},
         {"path": "src/crypto/src/crypto/internal/asm/rsa_sign_ffi.mojo", "sha256": "895f2f9997770729fe261dc080ac9065412c645f8e26a16a35474eb0d4118e1c"},
@@ -4103,6 +4232,60 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_pbkdf2_ct_eq.pass"]
+    },
+    {
+      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_pki_issue.mojo",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/crypto/tests/test_pki_issue.mojo", "sha256": "ac6b7f82225edd6fe7b05de267fea7dcb65ec66c85a907181a87243e87fc40b6"}
+      ],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_pki_issue.pass"]
+    },
+    {
+      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_pki_p256_keys.mojo",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/crypto/tests/test_pki_p256_keys.mojo", "sha256": "ada6db567e17dbbd371798ee9d74859f62442c2c4d4f28b3c3dc10a16e102583"}
+      ],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_pki_p256_keys.pass"]
+    },
+    {
+      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_pki_rust_csr.mojo",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/crypto/tests/test_pki_rust_csr.mojo", "sha256": "4399dd262e4d8ab4d72406db4fc0b5aa79cf49678dd21a0d7a5170323674191a"}
+      ],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_pki_rust_csr.pass"]
     },
     {
       "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_rng_chacha20_drbg_smoke.mojo",
