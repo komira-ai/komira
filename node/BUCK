@@ -276,6 +276,7 @@ _TESTS = [
     "tests/frame_engine.test.ts",
     "tests/frame_goldens.test.ts",
     "tests/frame_run.test.ts",
+    "tests/frame_verbs.test.ts",
     "tests/load.test.ts",
     "tests/missing_runtime.test.ts",
     "tests/package.test.ts",
