@@ -19,7 +19,17 @@ stream, on 127.0.0.1 port 0). Checked:
   record of the `komira` logger at DEBUG, no `repr` of the frame, no SQL text
   the server received and no byte of the frame's plan holds the marker, the
   user or the connection string;
-- a server that refuses TLS is `DATABASE_TLS_REQUIRED`.
+- a server that refuses TLS is `DATABASE_TLS_REQUIRED`;
+- polars' `komira.pl.read_database` and `read_database_uri` read a query on the
+  same strings, over TLS;
+- the parallel read: `read_database_uri` with `partition_on` and
+  `partition_num`, with and without `partition_range`, gives exactly the rows
+  of the one-split read, and the server saw the coordinator's transaction, the
+  snapshot it exported, every worker's `SET TRANSACTION SNAPSHOT` of that id
+  before its COPY, and the coordinator's COMMIT after every worker's COPY; a
+  table of 2500 pages is read in three ctid ranges and gives the table's rows;
+  a snapshot the server does not know is refused by the workers and the
+  coordinator never commits.
 
 The test is outside the `run/` family because it needs the certificate and
 key as data (python/tests/BUCK, `read_postgres_test`).
@@ -37,6 +47,7 @@ import os
 import sys
 
 import komira
+import komira.pl as kpl
 from komira import _native
 from postgres_fakes import FakePostgres
 
@@ -55,6 +66,15 @@ ROWS = [
 ]
 QUERY = "SELECT id, name FROM orders ORDER BY id"
 QUERIES = {QUERY: ([("id", "int8"), ("name", "text")], [(1, "ann"), (2, "bob"), (3, None)])}
+
+# A query with NULLs in its integer column, and a table spread over 2500 pages.
+EVENTS_QUERY = "SELECT id, name FROM events"
+EVENTS_COLUMNS = [("id", "int8"), ("name", "text")]
+EVENTS_ROWS = [(i, f"n{i}") for i in range(1, 11)] + [(None, "nil")]
+QUERIES[EVENTS_QUERY] = (EVENTS_COLUMNS, EVENTS_ROWS)
+BIG_ROWS = [(i, f"b{i}") for i in range(30)]
+BIG_TABLE = ([("id", "int8"), ("name", "text")], BIG_ROWS)
+SNAPSHOT = "00000003-0000001B-1"
 
 CERT = [""]
 
@@ -80,11 +100,19 @@ def rows_of(df, key="id"):
     return sorted(df.materialize().to_arrow().to_pylist(), key=lambda r: r[key])
 
 
+def by_id(rows):
+    return sorted(rows, key=lambda r: (r["id"] is not None, r["id"] or 0))
+
+
 @contextlib.contextmanager
 def served(password=PASSWORD, tls=True):
     certificate = (os.path.join(CERT[0], "leaf_cert.pem"), os.path.join(CERT[0], "leaf_key.pem"))
     with FakePostgres(
-        password, tables={"public.orders": ORDERS, "sales.orders": ORDERS}, queries=QUERIES, certificate=certificate if tls else None
+        password,
+        tables={"public.orders": ORDERS, "sales.orders": ORDERS, "public.big": BIG_TABLE},
+        queries=QUERIES,
+        certificate=certificate if tls else None,
+        pages={"public.big": ("r", 2500)},
     ) as fake, komira.Session() as session:
         yield fake, session
         assert fake.errors == [], fake.errors
@@ -233,6 +261,180 @@ def test_no_marker_is_in_a_message_a_log_a_repr_or_a_plan():
             assert secret not in text, text
 
 
+# ---- polars' readers ------------------------------------------------------------
+
+
+def polars_rows(lf):
+    return by_id(lf.collect().to_arrow().to_pylist())
+
+
+def test_polars_read_database_and_read_database_uri_read_a_query_over_tls():
+    with served() as (fake, s):
+        expected = [{"id": 1, "name": "ann"}, {"id": 2, "name": "bob"}, {"id": 3, "name": None}]
+        lf = kpl.read_database(QUERY, con(fake), session=s)
+        assert lf.columns == ["id", "name"], lf.columns
+        assert polars_rows(lf) == expected
+        assert polars_rows(kpl.read_database_uri(QUERY, con(fake), session=s)) == expected
+        assert (USER, "crm") in fake.startups, fake.startups
+        assert fake.auth_failures == 0
+        assert f"COPY ({QUERY}\n) TO STDOUT (FORMAT binary)" in fake.sql, fake.sql
+        for text in fake.sql:
+            assert PASSWORD not in text and USER not in text, text
+
+
+def test_polars_reader_refuses_a_postgres_string_with_no_password_by_full_message():
+    with served() as (fake, s):
+        spelling = 'pass connection="postgresql://<user>:<password>@<host>[:<port>]/<database>"'
+        e = raised(lambda: kpl.read_database(QUERY, f"postgresql://{USER}@127.0.0.1:{fake.port}/crm", session=s))
+        assert type(e) is komira.CredentialsError and (e.code, e.step) == ("CREDENTIAL_UNBOUND", "bind"), repr(e)
+        assert str(e) == (
+            "CREDENTIAL_UNBOUND: read_database(connection=...) has no password, which komira reads from the URL "
+            f"alone (no ~/.pgpass, no environment): {spelling}"
+        ), str(e)
+        assert fake.startups == [], fake.startups
+
+
+# ---- the parallel read ----------------------------------------------------------
+
+
+def one_split_rows(fake, s):
+    """The rows of the query read as one split (no partition)."""
+    return by_id(kpl.read_database(EVENTS_QUERY, con(fake), session=s).collect().to_arrow().to_pylist())
+
+
+def read_with_log(fake, make):
+    """The rows of the frame `make()` builds, and the log of the connections
+    and of the order of SQL texts that running it made (the probe's own
+    connections are not in it)."""
+    lf = make()
+    first_connection, first_text = len(fake.connections), len(fake.ordered)
+    rows = by_id(lf.collect().to_arrow().to_pylist())
+    return rows, fake.connections[first_connection:], fake.ordered[first_text:], first_connection
+
+
+def check_snapshot_order(fake, connections, ordered, first_connection, copies):
+    """One coordinator and its workers: the coordinator begins, exports and
+    commits last; each worker begins, sets the exported snapshot and only then
+    reads its range."""
+    coordinators = [c for c in connections if "SELECT pg_export_snapshot()" in c]
+    assert len(coordinators) == 1, connections
+    coordinator = coordinators[0]
+    assert coordinator[0] == "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY", coordinator
+    assert coordinator[-1] == "COMMIT", coordinator
+    assert coordinator.count("COMMIT") == 1, coordinator
+    workers = [c for c in connections if c is not coordinator]
+    assert 1 <= len(workers) <= 8, workers
+    read = []
+    for log in workers:
+        assert len(log) % 4 == 0 and log, log
+        for at in range(0, len(log), 4):
+            begin, set_snapshot, copy, commit = log[at : at + 4]
+            assert begin == "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY", log
+            assert set_snapshot == f"SET TRANSACTION SNAPSHOT '{SNAPSHOT}'", log
+            assert copy.startswith("COPY (") and copy.endswith(") TO STDOUT (FORMAT binary)"), log
+            assert commit == "COMMIT", log
+            read.append(copy)
+    assert sorted(read) == sorted(copies), read
+    assert fake.exported == [SNAPSHOT], fake.exported
+    number = first_connection + connections.index(coordinator)
+    texts = [(n, sql) for n, sql in ordered]
+    export = texts.index((number, "SELECT pg_export_snapshot()"))
+    assert all(n == number for n, _ in texts[:export]), texts
+    last_commit = texts.index((number, "COMMIT"))
+    assert last_commit == len(texts) - 1, texts
+    for at, (n, sql) in enumerate(texts):
+        if n != number:
+            assert export < at < last_commit, texts
+
+
+def partition_copies(cuts):
+    where = [f'"id" < {cuts[0]} OR "id" IS NULL']
+    where += [f'"id" >= {a} AND "id" < {b}' for a, b in zip(cuts, cuts[1:])]
+    where.append(f'"id" >= {cuts[-1]}')
+    return [f"COPY (SELECT * FROM ({EVENTS_QUERY}\n) AS p WHERE {w}) TO STDOUT (FORMAT binary)" for w in where]
+
+
+def test_read_database_uri_partitions_read_one_snapshot_on_several_connections():
+    with served() as (fake, s):
+        expected = one_split_rows(fake, s)
+        assert len(expected) == 11
+        rows, connections, ordered, first = read_with_log(
+            fake, lambda: kpl.read_database_uri(EVENTS_QUERY, con(fake), partition_on="id", partition_num=3, session=s)
+        )
+        assert rows == expected
+        # min 1, max 10: cuts 1 + floor(i * 10 / 3)
+        assert f'SELECT MIN("id"), MAX("id") FROM ({EVENTS_QUERY}\n) AS p' in connections[0]
+        check_snapshot_order(fake, connections, ordered, first, partition_copies([4, 7]))
+
+
+def test_read_database_uri_partitions_with_a_range_place_the_cuts_by_the_range():
+    with served() as (fake, s):
+        expected = one_split_rows(fake, s)
+        rows, connections, ordered, first = read_with_log(
+            fake,
+            lambda: kpl.read_database_uri(
+                EVENTS_QUERY, con(fake), partition_on="id", partition_num=3, partition_range=(0, 8), session=s
+            ),
+        )
+        assert rows == expected
+        assert not any("MIN(" in sql for _, sql in ordered), ordered
+        # range 0..8 holds 9 values: cuts 0 + floor(i * 9 / 3)
+        check_snapshot_order(fake, connections, ordered, first, partition_copies([3, 6]))
+
+
+def test_a_table_of_2500_pages_is_read_in_three_ctid_ranges_of_one_snapshot():
+    with served() as (fake, s):
+        lf = komira.read_sql_table("big", con(fake), session=s)
+        first_connection, first_text = len(fake.connections), len(fake.ordered)
+        got = rows_of(lf)
+        assert got == [{"id": i, "name": f"b{i}"} for i in range(30)], got
+        connections, ordered = fake.connections[first_connection:], fake.ordered[first_text:]
+        base = 'COPY (SELECT "id", "name" FROM "public"."big" WHERE '
+        end = ") TO STDOUT (FORMAT binary)"
+        check_snapshot_order(
+            fake,
+            connections,
+            ordered,
+            first_connection,
+            [
+                base + "ctid < '(1000,0)'" + end,
+                base + "ctid >= '(1000,0)' AND ctid < '(2000,0)'" + end,
+                base + "ctid >= '(2000,0)'" + end,
+            ],
+        )
+        pages = 'SELECT relkind, relpages FROM pg_catalog.pg_class WHERE oid = E\'"public"."big"\'::pg_catalog.regclass'
+        assert pages in fake.sql, fake.sql
+
+
+def test_a_table_of_a_thousand_pages_is_one_copy_on_one_connection():
+    with served() as (fake, s):
+        fake.pages["public.orders"] = ("r", 1000)
+        lf = komira.read_sql_table("orders", con(fake), session=s)
+        first = len(fake.connections)
+        assert rows_of(lf) == ROWS
+        (log,) = fake.connections[first:]
+        assert log == [
+            "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY",
+            'SELECT * FROM "public"."orders"',
+            "SELECT relkind, relpages FROM pg_catalog.pg_class WHERE oid = E'\"public\".\"orders\"'::pg_catalog.regclass",
+            'COPY (SELECT "id", "name", "price", "paid" FROM "public"."orders") TO STDOUT (FORMAT binary)',
+            "COMMIT",
+        ], log
+
+
+def test_workers_refused_the_snapshot_fail_the_read_and_the_coordinator_never_commits():
+    with served() as (fake, s):
+        lf = kpl.read_database_uri(EVENTS_QUERY, con(fake), partition_on="id", partition_num=3, session=s)
+        fake.forget_exports = True
+        first = len(fake.connections)
+        e = raised(lambda: lf.collect().to_arrow())
+        assert isinstance(e, komira.KomiraError), repr(e)
+        for password in (PASSWORD, USER):
+            assert password not in str(e), str(e)
+        coordinators = [c for c in fake.connections[first:] if "SELECT pg_export_snapshot()" in c]
+        assert len(coordinators) == 1 and "COMMIT" not in coordinators[0], coordinators
+
+
 TESTS = [
     test_read_sql_query_reads_the_rows_over_tls_and_scram,
     test_read_sql_table_reads_the_schema_public_by_default_and_another_when_given,
@@ -244,6 +446,13 @@ TESTS = [
     test_a_wrong_password_raises_the_auth_failure_without_the_servers_text,
     test_a_server_that_refuses_tls_is_refused_by_name,
     test_no_marker_is_in_a_message_a_log_a_repr_or_a_plan,
+    test_polars_read_database_and_read_database_uri_read_a_query_over_tls,
+    test_polars_reader_refuses_a_postgres_string_with_no_password_by_full_message,
+    test_read_database_uri_partitions_read_one_snapshot_on_several_connections,
+    test_read_database_uri_partitions_with_a_range_place_the_cuts_by_the_range,
+    test_a_table_of_2500_pages_is_read_in_three_ctid_ranges_of_one_snapshot,
+    test_a_table_of_a_thousand_pages_is_one_copy_on_one_connection,
+    test_workers_refused_the_snapshot_fail_the_read_and_the_coordinator_never_commits,
 ]
 
 

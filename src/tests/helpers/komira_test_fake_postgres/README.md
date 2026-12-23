@@ -33,6 +33,12 @@ Test-only (no conda package): a package names it in `test_deps`.
   (CopyOutResponse, the 19-byte header, one CopyData per scripted row, the
   trailer, CopyDone, CommandComplete, ReadyForQuery), or an ErrorResponse
   (25006 for a write in a read-only transaction).
+- A simple Query that is exactly a `FakePgQuery` text (after BEGIN, COMMIT and
+  ROLLBACK, before the COPY texts): `FakePgQuery(sql, names)` with `add_row`
+  answers a RowDescription of `names` (each type oid 25, text format), one
+  DataRow per row (a `None` value is NULL) and CommandComplete `SELECT <rows>`;
+  `FakePgQuery.error(sql, sqlstate)` an ErrorResponse (the transaction becomes
+  failed); `FakePgQuery.command(sql, tag)` a bare CommandComplete (`SET`).
 - Any statement the script does not hold is ErrorResponse 42601 and recorded; a
   message type the fake does not serve is ErrorResponse 0A000. Terminate, or the
   client closing, ends a connection.
@@ -61,8 +67,15 @@ var log = run_fake_postgres(script^, body)
 ```
 
 `FakePgScript(user, password, database, auth, tls_accept, connections)` also
-says how many connections are served in sequence. The log numbers connections
-from 0 in the order accepted.
+says how many connections are served: up to that many at the same time, one
+`fork_join` thread each (the listener's backlog is 16). A client may hold
+several connections open and use them in any order. The log numbers
+connections from 0 in the order accepted; every entry is written under a lock,
+so the log is in one global order, the order the fake received it.
+`log.position(connection, sql)` is the index, among every SQL text any
+connection sent, of the first `sql` that connection sent (-1 when it sent
+none), and `log.connection_of(sql)` is the first connection that sent `sql`
+(-1 when none did).
 
 ## Failures
 

@@ -3,14 +3,18 @@
 # =============================================================================
 #
 # `FakePgScript` says who may log in and how, whether the server speaks TLS,
-# how many connections it serves one after the other, and the answers for the
-# statements a test expects: `FakePgParse` for a Parse (a RowDescription, an
-# ErrorResponse or NoData) and `FakePgCopy` for a simple Query that is a COPY
-# (typed rows, or an ErrorResponse). A statement the script does not hold is
-# answered with ErrorResponse 42601 and recorded.
+# how many connections it serves (up to that many at the same time), and the
+# answers for the statements a test expects: `FakePgParse` for a Parse (a
+# RowDescription, an ErrorResponse or NoData), `FakePgCopy` for a simple Query
+# that is a COPY (typed rows, or an ErrorResponse) and `FakePgQuery` for any
+# other simple Query (text rows, an ErrorResponse, or a bare CommandComplete).
+# A statement the script does not hold is answered with ErrorResponse 42601
+# and recorded.
 #
-# `FakePgLog` is what each connection sent, in order: the startup user and
-# database, every SQL text, and whether TLS and the login went through.
+# `FakePgLog` is what each connection sent: the startup user and database,
+# every SQL text, and whether TLS and the login went through. Its entries are
+# in one global order, the order the fake received them, so `position` can say
+# which of two connections sent a statement first.
 # =============================================================================
 
 from .values import FakePgRow
@@ -127,11 +131,67 @@ struct FakePgCopy(Copyable, Movable):
         self.row_count += 1
 
 
+# The kinds of a FakePgQuery answer.
+comptime FAKE_PG_QUERY_ROWS: UInt8 = 0
+comptime FAKE_PG_QUERY_ERROR: UInt8 = 1
+comptime FAKE_PG_QUERY_COMMAND: UInt8 = 2
+
+
+struct FakePgQuery(Copyable, Movable):
+    """The answer to a simple Query whose text is exactly `sql`: text rows
+    (a RowDescription of `names`, each column type oid 25, then one DataRow
+    per row and CommandComplete `SELECT <rows>`), an ErrorResponse, or a bare
+    CommandComplete."""
+
+    var sql: String
+    var kind: UInt8
+    var names: List[String]
+    var width: Int
+    # Every row's values one after another, `width` to a row.
+    var values: List[Optional[String]]
+    var row_count: Int
+    var text: String  # the SQLSTATE of an error, the tag of a command
+
+    def __init__(out self, var sql: String, var names: List[String]):
+        self.sql = sql^
+        self.kind = FAKE_PG_QUERY_ROWS
+        self.width = len(names)
+        self.names = names^
+        self.values = List[Optional[String]]()
+        self.row_count = 0
+        self.text = String("")
+
+    def add_row(mut self, var values: List[Optional[String]]):
+        """Append one row; `None` is NULL. `len(values)` should equal the
+        number of names."""
+        for v in values:
+            self.values.append(v)
+        self.row_count += 1
+
+    @staticmethod
+    def error(var sql: String, var sqlstate: String) -> FakePgQuery:
+        """An ErrorResponse with `sqlstate`; the transaction becomes failed."""
+        var q = FakePgQuery(sql^, List[String]())
+        q.kind = FAKE_PG_QUERY_ERROR
+        q.text = sqlstate^
+        return q^
+
+    @staticmethod
+    def command(var sql: String, var tag: String) -> FakePgQuery:
+        """No rows: CommandComplete `tag` (`SET` for SET TRANSACTION
+        SNAPSHOT)."""
+        var q = FakePgQuery(sql^, List[String]())
+        q.kind = FAKE_PG_QUERY_COMMAND
+        q.text = tag^
+        return q^
+
+
 struct FakePgScript(Movable):
     """What the fake does. `password` is verified by SCRAM-SHA-256 (a fixed
     salt, 4096 iterations) when `auth` is `FAKE_PG_AUTH_SCRAM`; `tls_accept`
     answers SSLRequest `S` (TLS with http_core's throwaway certificate) or
-    `N`; `connections` is how many connections are served in sequence;
+    `N`; `connections` is how many connections are served (up to that many at the
+    same time, each on its own thread);
     `begin_sqlstate` and `commit_sqlstate`, when not empty, answer BEGIN and
     COMMIT with an ErrorResponse of that SQLSTATE."""
 
@@ -145,6 +205,7 @@ struct FakePgScript(Movable):
     var connections: Int
     var parses: List[FakePgParse]
     var copies: List[FakePgCopy]
+    var queries: List[FakePgQuery]
 
     def __init__(
         out self,
@@ -167,12 +228,16 @@ struct FakePgScript(Movable):
         self.connections = connections
         self.parses = List[FakePgParse]()
         self.copies = List[FakePgCopy]()
+        self.queries = List[FakePgQuery]()
 
     def add_parse(mut self, var parse: FakePgParse):
         self.parses.append(parse^)
 
     def add_copy(mut self, var copy: FakePgCopy):
         self.copies.append(copy^)
+
+    def add_query(mut self, var query: FakePgQuery):
+        self.queries.append(query^)
 
 
 # The kinds of a log entry.
@@ -195,8 +260,9 @@ struct _LogEntry(Copyable, Movable):
 
 
 struct FakePgLog(Movable):
-    """What each connection sent, in order. Connections are numbered from 0 in
-    the order they were accepted."""
+    """What each connection sent, in the order the fake received it (one
+    global order across connections). Connections are numbered from 0 in the
+    order they were accepted."""
 
     var _entries: List[_LogEntry]
     var _connections: Int
@@ -265,3 +331,23 @@ struct FakePgLog(Movable):
             if e.connection == connection and e.kind == _LOG_SQL:
                 out.append(e.text)
         return out^
+
+    def position(self, connection: Int, sql: String) -> Int:
+        """The index, among every SQL text any connection sent in the order
+        the fake received them, of the first text `sql` that `connection`
+        sent; -1 when it sent none."""
+        var at = 0
+        for e in self._entries:
+            if e.kind == _LOG_SQL:
+                if e.connection == connection and e.text == sql:
+                    return at
+                at += 1
+        return -1
+
+    def connection_of(self, sql: String) -> Int:
+        """The first connection that sent the SQL text `sql`; -1 when none
+        did."""
+        for e in self._entries:
+            if e.kind == _LOG_SQL and e.text == sql:
+                return e.connection
+        return -1
