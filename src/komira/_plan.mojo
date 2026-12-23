@@ -21,7 +21,8 @@ here are the library's rules, as Python's komira.pl writes them:
 - the `.str` and `.dt` functions are typed as `_namespaces` says, `when` as
   `_case` says, the windows (`over`, `rank`, an aggregate beside rows) as
   `_window` says, and the statistics (`median`, `std`, `var`, `quantile`) as
-  `_statistics` says;
+  `_statistics` says; `-` of two Dates or two Datetimes and `from_epoch` are
+  typed as `_temporal` says.
 - `//`, `%` and `is_between` are typed as `_arith` says.
 
 A group_by's aggregates, and a select's whose expressions are aggregates and
@@ -130,6 +131,7 @@ from proto_codec import encode_proto
 from ._arith import arith, is_arith, spelled
 from ._case import when_typed
 from ._namespaces import _quoted, arguments, is_namespaced, name_of, namespaced, string_plus
+from ._temporal import is_temporal, temporal_arith
 from ._types import (
     ARROW_BOOL,
     ARROW_FLOAT32,
@@ -160,6 +162,7 @@ from .expr import (
     _COL,
     _FILL,
     _FLOAT,
+    _FROM_EPOCH,
     _INT,
     _IS_NOT_NULL,
     _IS_NULL,
@@ -172,7 +175,7 @@ from .expr import (
     _STRING,
     _WHEN,
 )
-from ._statistics import check_statistic, is_statistic
+from ._statistics import check_statistic, has_no_window, is_statistic, quantile_fraction, statistic_name
 from ._window import (
     Windows,
     broadcasts,
@@ -415,6 +418,8 @@ def describe(e: Expr) -> String:
         return describe(e._args[0]) + ".fill_null(" + (describe(e._args[1]) if len(e._args) > 1 else "") + ")"
     if e._kind == _CAST:
         return describe(e._args[0]) + '.cast("' + e._text + '")'
+    if e._kind == _FROM_EPOCH:
+        return "from_epoch(" + describe(e._args[0]) + ", " + arguments(e) + ")"
     if is_arith(e):
         return spelled(e)
     if is_namespaced(e):
@@ -475,14 +480,8 @@ def _agg_name(op: Int) -> String:
         return "min"
     if op == AggFn.AGG_MAX:
         return "max"
-    if op == AggFn.AGG_MEDIAN:
-        return "median"
-    if op == AggFn.AGG_QUANTILE_CONT:
-        return "quantile"
-    if op == AggFn.AGG_STDDEV_SAMP or op == AggFn.AGG_STDDEV_POP:
-        return "std"
-    if op == AggFn.AGG_VAR_SAMP or op == AggFn.AGG_VAR_POP:
-        return "var"
+    if has_no_window(op):
+        return statistic_name(op)
     return "count"
 
 
@@ -563,6 +562,8 @@ def scalar(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
                 field("string_fn_n" if literals else "case", ARROW_STRING, 0, True),
             )
         if op == BinaryOp.BIN_ADD or op == BinaryOp.BIN_SUB or op == BinaryOp.BIN_MUL:
+            if op != BinaryOp.BIN_MUL and (is_temporal(left.field.arrow_type_id) or is_temporal(right.field.arrow_type_id)):
+                return temporal_arith(op, left, right)
             if not _is_number(left.field) or not _is_number(right.field):
                 raise _refuse(
                     EXPRESSION_UNSUPPORTED,
@@ -911,12 +912,8 @@ def _one_agg(e: Expr, index: Int, fields: List[WireField], verb_name: String) ra
         f.nullable = True
     var c = List[WireExpr]()
     c.append(child.expr.copy())
-    # quantile_cont's second slot is its fraction, a float64 literal.
-    var fraction = List[WireExpr]()
-    if op == AggFn.AGG_QUANTILE_CONT:
-        fraction.append(_literal(_scalar(ScalarKind.SCALAR_KIND_DTYPE, DTypeCode._DT_FLOAT64, 0, inner._float, "", False)))
-    var has_fraction = len(fraction) > 0
-    var wire = WireAggExpr(AggFn(op), True, c^, has_fraction, fraction^, False, List[WireExpr](), False, List[WireExpr](), True, slot)
+    var fraction = quantile_fraction(inner)
+    var wire = WireAggExpr(AggFn(op), True, c^, op == AggFn.AGG_QUANTILE_CONT, fraction^, False, List[WireExpr](), False, List[WireExpr](), True, slot)
     if op != AggFn.AGG_SUM:
         return _Agg(wire^, f.copy(), Typed(_alias(col_ref(slot), name), _renamed(f, name)))
     var zero: WireExpr

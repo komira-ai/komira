@@ -1,0 +1,83 @@
+load("@komira//tools/build/ci:aggregate.bzl", "ci_aggregate")
+load("@komira//tools/build/node:defs.bzl", "node_binding_test")
+load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
+
+# The ts_polars cells of the surface capability matrix
+# (tests/surface_capability_matrix.bzl): one test per cell, `test_<capability>.mjs`,
+# each target named `test_<capability>_equals_duckdb` for what it proves: the
+# frame programs of node/tests/frame_programs.ts that prove the cell, run
+# through the TypeScript package's lazy frame on the real libkomira, answer as
+# the pinned DuckDB answers the same programs written in SQL. duckdb_oracle.mjs,
+# staged beside each test, holds the run and the comparison.
+#
+# The package is staged as npm lays it out, as node/bench_lane does: the
+# package's manifest and compiled JavaScript (komira//node:dist), and the
+# platform package with the addon and libkomira's self-contained native
+# directory.
+
+# The frame programs the engine answers, one answer each: the PROGRAMS of
+# node/tests/frame_programs.ts with no `refusal` (duckdb_oracle.mjs fails when
+# the answers are not exactly theirs).
+_PROGRAMS = [
+    "aggregate_select",
+    "arithmetic",
+    "compare",
+    "design_example",
+    "filter",
+    "filter_column",
+    "group_by_agg",
+    "group_by_len",
+    "integer_division",
+    "modulo",
+    "nulls",
+    "scan_parquet",
+    "select",
+    "select_literal",
+]
+
+# The trips table as Parquet and DuckDB's answer to each program, written by
+# the pinned DuckDB (sql/trips.sql, sql/answers.sql). Nothing komira builds is
+# an input of an answer.
+sql_oracle(
+    name = "oracle",
+    srcs = [
+        "sql/trips.sql",
+        "sql/answers.sql",
+    ],
+    outputs = ["trips.parquet"] + [p + ".tsv" for p in _PROGRAMS],
+)
+
+_PACKAGE = {
+    "node_modules/@komira-ai/komira-linux-x64-gnu/komira_addon.node": "komira//node:komira_addon",
+    "node_modules/@komira-ai/komira-linux-x64-gnu/native": "komira//node:libkomira_linux_x86_64[dist]",
+    "node_modules/@komira-ai/komira-linux-x64-gnu/package.json": "fixtures/komira_platform_package.json",
+    "node_modules/@komira-ai/komira/dist": "komira//node:dist",
+    "node_modules/@komira-ai/komira/package.json": "fixtures/komira_package.json",
+}
+
+_TESTS = {f[len("test_"):-len(".mjs")]: f for f in glob(["test_*.mjs"])}
+
+[node_binding_test(
+    name = "test_{}_equals_duckdb".format(capability),
+    srcs = [src],
+    data = _PACKAGE | {
+        "answers/{}.tsv".format(p): ":oracle[{}.tsv]".format(p)
+        for p in _PROGRAMS
+    } | {
+        "duckdb_oracle.mjs": "duckdb_oracle.mjs",
+        "frame_programs.ts": "komira//node:tests/frame_programs.ts",
+        "render.ts": "komira//node:tests/conformance/render.ts",
+        "trips.parquet": ":oracle[trips.parquet]",
+    },
+    deps = ["komira//third_party/node:apache-arrow"],
+    # The matrix lint names each test in its cell's row.
+    visibility = ["komira//:surface_capability_matrix"],
+) for capability, src in sorted(_TESTS.items())]
+
+# `:all` builds, and so runs, every test of the package, and is its one row of
+# the check set (ci/roots/komira/src/tests/e2e/ts_polars_e2e:all): a cell's test
+# added as a file joins it without adding a root.
+ci_aggregate(
+    name = "all",
+    deps = [":test_{}_equals_duckdb".format(capability) for capability in sorted(_TESTS.keys())],
+)

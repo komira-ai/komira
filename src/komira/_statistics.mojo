@@ -16,9 +16,10 @@ column, which no window function of the engine computes
 """
 
 from komira_error import KomiraError
-from plan_proto.plan_vocabulary import AggFn
+from plan_proto.plan import WireExpr
+from plan_proto.plan_vocabulary import AggFn, DTypeCode, ScalarKind
 
-from ._plan import _agg_name, describe, output_name
+from ._plan import _agg_name, _literal, _scalar, describe, output_name
 from ._types import invalid, unsupported
 from .expr import Expr
 
@@ -38,6 +39,27 @@ def has_no_window(op: Int) -> Bool:
         or op == AggFn.AGG_VAR_SAMP
         or op == AggFn.AGG_VAR_POP
     )
+
+
+def statistic_name(op: Int) -> String:
+    """The verb that builds the statistic `op`, one `has_no_window` holds:
+    `median`, `quantile`, `std` or `var`."""
+    if op == AggFn.AGG_MEDIAN:
+        return "median"
+    if op == AggFn.AGG_QUANTILE_CONT:
+        return "quantile"
+    if op == AggFn.AGG_STDDEV_SAMP or op == AggFn.AGG_STDDEV_POP:
+        return "std"
+    return "var"
+
+
+def quantile_fraction(e: Expr) -> List[WireExpr]:
+    """The aggregate's second slot: for `quantile`, its fraction as a float64
+    literal; for every other aggregate, nothing."""
+    var fraction = List[WireExpr]()
+    if e._op == AggFn.AGG_QUANTILE_CONT:
+        fraction.append(_literal(_scalar(ScalarKind.SCALAR_KIND_DTYPE, DTypeCode._DT_FLOAT64, 0, e._float, "", False)))
+    return fraction^
 
 
 def check_statistic(e: Expr) raises KomiraError:
