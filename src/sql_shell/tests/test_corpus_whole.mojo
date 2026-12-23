@@ -34,6 +34,19 @@
 #   an answer equal to DuckDB's is a line of neither. Each path's line must be
 #   exactly the line the lists hold for the case, and nothing else may list it.
 #
+# What a cell of the list lines is held to depends on the host
+# (komira_corpus_answer's difference.mojo). On linux-x86_64, the host the
+# corpus's answers were written on, every cell is held byte for byte, a NaN's
+# sign included. On any other host a NaN cell is alike a NaN cell whatever its
+# sign (IEEE 754 leaves the sign of the NaN an invalid operation makes to the
+# CPU, and ARM clears the bit x86 sets), and in a case that calls a
+# transcendental function a DOUBLE cell is alike within 4 ulp
+# (komira_plan_harness's libm_rule: that host's libm is not glibc). Nothing
+# else is alike: -0.0 and 0.0, inf and -inf, digits further apart and the sign
+# of anything but a NaN all still differ. There, a case differences.tsv lists
+# whose answer is alike DuckDB's only under that rule holds too: its line is
+# the reference host's, which that host still holds exactly.
+#
 # The known gaps (`corpus_gaps.tsv`, beside this file) are the cases the shell
 # does not yet answer as run_sql does, each with the shell's refusal word for
 # word. A gap case still runs through both paths: run_sql is held to the
@@ -63,7 +76,13 @@ from std.os import listdir
 from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.table import Table
-from komira_corpus_answer import answer_difference, answer_text, answer_text_of_batches
+from komira_corpus_answer import (
+    AnswerRule,
+    answer_difference,
+    answer_text,
+    answer_text_of_batches,
+    is_reference_host,
+)
 from komira_plan_harness import CanonPolicy, render_batch, render_table
 from runtime_paths import data_path, read_data
 from sdk_exec.engine_catalog import register_parquet
@@ -156,31 +175,38 @@ def _canonical(var text: String, ordered: Bool) -> String:
 struct _Outcome(Movable):
     """What one path did with a case: its canonical answer or its refusal
     text (`<step>: <reason>`), and its line of the corpus's lists: the file
-    (empty for an answer equal to DuckDB's) and the text."""
+    (empty for an answer alike DuckDB's under the host's rule) and the text.
+    `folded` is an answer alike DuckDB's under the host's rule that is not
+    equal to it byte for byte (never on the reference host)."""
 
     var text: String
     var refused: Bool
     var file: String
     var line: String
+    var folded: Bool
 
-    def __init__(out self, var text: String, refused: Bool, var file: String, var line: String):
+    def __init__(
+        out self, var text: String, refused: Bool, var file: String, var line: String, folded: Bool = False
+    ):
         self.text = text^
         self.refused = refused
         self.file = file^
         self.line = line^
+        self.folded = folded
 
     @staticmethod
     def refusal(text: String) -> _Outcome:
         return _Outcome(text, True, String(_REFUSALS), text)
 
     @staticmethod
-    def answer(var canonical: String, corpus_text: String, want: String) -> _Outcome:
+    def answer(var canonical: String, corpus_text: String, want: String, rule: AnswerRule) -> _Outcome:
         """An answer, its line from its corpus spelling `corpus_text` against
-        DuckDB's `want`."""
-        var d = answer_difference(corpus_text, want)
+        DuckDB's `want` under the host's `rule`."""
+        var d = answer_difference(corpus_text, want, rule)
         if d:
             return _Outcome(canonical^, False, String(_DIFFERENCES), d.value())
-        return _Outcome(canonical^, False, String(""), String(""))
+        var folded = Bool(answer_difference(corpus_text, want))
+        return _Outcome(canonical^, False, String(""), String(""), folded)
 
     def says(self) -> String:
         """What the path did, in a few words, for a problem line."""
@@ -208,7 +234,7 @@ struct _Tally(Movable):
         self.problems = List[String]()
 
 
-def _old(mut ctx: EngineContext, query: String, ordered: Bool, want: String) raises -> _Outcome:
+def _old(mut ctx: EngineContext, query: String, ordered: Bool, want: String, rule: AnswerRule) raises -> _Outcome:
     """The case through `run_sql` in process."""
     var old = run_sql(ctx, query)
     if old.refusal:
@@ -222,13 +248,13 @@ def _old(mut ctx: EngineContext, query: String, ordered: Bool, want: String) rai
         for k in range(len(old.batches)):
             canonical += render_batch(old.batches[k], CanonPolicy.total()).to_text()
         return _Outcome.answer(
-            _canonical(canonical^, ordered), answer_text_of_batches(old.batches, not ordered), want
+            _canonical(canonical^, ordered), answer_text_of_batches(old.batches, not ordered), want, rule
         )
     except e:
         return _Outcome("unwritable answer: " + String(e), False, String("unwritable"), String(e))
 
 
-def _new(mut shell: SqlShell, query: String, ordered: Bool, want: String) -> _Outcome:
+def _new(mut shell: SqlShell, query: String, ordered: Bool, want: String, rule: AnswerRule) -> _Outcome:
     """The case through the shell and libkomira's plan door."""
     var table: Table
     try:
@@ -240,6 +266,7 @@ def _new(mut shell: SqlShell, query: String, ordered: Bool, want: String) -> _Ou
             _canonical(render_table(table, CanonPolicy.total()).to_text(), ordered),
             answer_text(table, not ordered),
             want,
+            rule,
         )
     except e:
         return _Outcome("unwritable answer: " + String(e), False, String("unwritable"), String(e))
@@ -264,7 +291,9 @@ def _hold_lists(
     var d = differences.get(name)
     if d:
         listed.append(String(_DIFFERENCES) + " lists " + d.value())
-        held = outcome.file == _DIFFERENCES and outcome.line == d.value()
+        # Off the reference host a listed case whose answer is alike DuckDB's
+        # only under the host's rule holds: its line is the reference host's.
+        held = (outcome.file == _DIFFERENCES and outcome.line == d.value()) or outcome.folded
     if len(listed) > 1:
         held = False
     elif len(listed) == 0:
@@ -304,8 +333,9 @@ def _run_corpus(
         var want = read_data("cases/" + name + ".tsv")
         var ordered = text.startswith("-- order: query\n")
         var query = _query_of(text)
-        var old = _old(ctx, query, ordered, want)
-        var new = _new(shell, query, ordered, want)
+        var rule = AnswerRule.of_case(query, is_reference_host())
+        var old = _old(ctx, query, ordered, want, rule)
+        var new = _new(shell, query, ordered, want, rule)
         var alike = new.text == old.text and new.refused == old.refused
         _hold_lists(name, "run_sql", old, refusals, differences, tally)
         var gap = gaps.get(name)

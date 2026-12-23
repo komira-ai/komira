@@ -1,0 +1,13 @@
+id;zone;fare;passengers;tip;paid
+1;north;10.0;1;1.5;true
+2;north;12.0;2;0.5;false
+3;north;14.0;3;;true
+4;south;20.5;1;2.25;true
+5;south;8.5;4;0.0;
+6;south;;2;1.0;false
+7;centre;9.0;5;0.75;true
+8;centre;11.0;;;false
+9;east;;3;0.25;
+10;east;;-3;3.5;false
+11;west;16.0;2;4.0;true
+12;north;;6;1.5;true
