@@ -21,6 +21,9 @@
 #   * without the setting, a preface is read as an HTTP/1.1 request and
 #     refused as one (a 5xx) and the connection closed;
 #   * a client that ends before sending a byte is removed;
+#   * told apart one read at a time, a connection with nothing to read
+#     waits, a part of the preface waits in the head carry, and the rest
+#     makes it an h2 connection in the preface wait;
 #   * an h2 connection has no header clock, but the read limit cuts it;
 #   * a drain tells an h2 client GOAWAY (NO_ERROR, the last stream it
 #     opened) and closes the connection; when the socket cannot take the
@@ -36,11 +39,13 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from clock import ManualClock
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.completion_queue import RegistrationHandle
 from async_rt.reactor.reactor import Reactor
 from async_rt.reactor.socket_io import try_io_read, try_io_write
 from async_rt.reactor.socket_setup import set_so_sndbuf
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
+from async_rt.runtime.tcp_stream import TcpStream
 from http_core.codec.h2.frame import (
     FLAG_ACK,
     FLAG_END_HEADERS,
@@ -58,7 +63,13 @@ from http_core.codec.h2.hpack import HpackDecoder, HpackEncoder, HpackHeader
 from http_core.codec.types import HttpMethod, HttpRequest, HttpResponse
 from http_core.transport.grpc_emit import NoopGrpcDispatch
 from http_server.conn_limits import ConnectionLimits
+from http_server.connection import (
+    CONN_STATE_H2_PREFACE_WAIT,
+    ConnEntry,
+    REQ_BUF_BYTES,
+)
 from http_server.dispatch import CtxRequestDispatcher
+from http_server.h2_io import SNIFF_H2, SNIFF_WAIT, sniff_preface
 from http_server.middleware import MiddlewareChain
 from http_server.middleware.middleware import RequestContext
 from http_server.middleware.passthrough import PassthroughMiddleware
@@ -531,6 +542,51 @@ def test_an_http2_write_the_socket_refuses_closes_the_connection() raises:
         if r.server.live_conn_count() == 0:
             break
     assert_equal(r.server.live_conn_count(), 0)
+
+
+# -----------------------------------------------------------------------------
+# One sniff at a time.
+# -----------------------------------------------------------------------------
+
+
+def _socketpair() raises -> Array[Int32, 2]:
+    var pair = Array[Int32, 2](fill=Int32(-1))
+    # SAFETY: `pair` is a stack local that outlives the call; socketpair(2)
+    # writes two ints into it and retains nothing.
+    var rc = external_call["socketpair", Int32](
+        Int32(1), Int32(1), Int32(0), pair.unsafe_ptr()
+    )
+    if rc < 0:
+        raise Error("socketpair(AF_UNIX, SOCK_STREAM) failed")
+    for i in range(2):
+        if external_call["komira_fcntl_set_nonblock", Int32](pair[i]) < 0:
+            raise Error("set_nonblock failed")
+    return pair^
+
+
+def test_a_sniff_with_nothing_to_read_waits_then_tells_a_split_preface() raises:
+    var fds = _socketpair()
+    var entry = ConnEntry(
+        stream=TcpStream(fds[0]),
+        reg=RegistrationHandle(_fd=fds[0]),
+    )
+    var io_buf = Array[UInt8, REQ_BUF_BYTES](fill=UInt8(0))
+    assert_equal(sniff_preface(entry, io_buf), SNIFF_WAIT)
+    assert_false(entry._sniffed)
+    assert_equal(entry.head_carry_len(), 0)
+    var head = _bytes("PRI * HTTP/2")
+    assert_true(try_io_write(fds[1], Span(head)).is_ready())
+    assert_equal(sniff_preface(entry, io_buf), SNIFF_WAIT)
+    assert_equal(entry.head_carry_len(), len(head))
+    assert_false(entry.is_h2())
+    assert_equal(sniff_preface(entry, io_buf), SNIFF_WAIT)
+    assert_equal(entry.head_carry_len(), len(head))
+    var rest = _bytes(".0\r\n\r\nSM\r\n\r\n")
+    assert_true(try_io_write(fds[1], Span(rest)).is_ready())
+    assert_equal(sniff_preface(entry, io_buf), SNIFF_H2)
+    assert_true(entry.is_h2())
+    assert_equal(entry._state, CONN_STATE_H2_PREFACE_WAIT)
+    _ = external_call["close", Int32](fds[1])
 
 
 def main() raises:
