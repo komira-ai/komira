@@ -22,6 +22,10 @@
 //                          then wait until the run is cancelled
 //   anything else          status -3, FAKE_UNKNOWN_QUERY, no code, no step
 //
+// A plan whose bytes hold "stand-in:wait" or "stand-in:rows" anywhere reads
+// as "wait" or "SELECT rows": a frame's plan names its marker in its scan's
+// path (tests/frame_run.test.ts).
+//
 // komira_csv_binding, komira_json_binding and komira_parquet_source (ABI
 // 1.11) answer with their arguments as text, `csv:<path>:<delimiter>:
 // <has_header>:<all_varchar>`, `json:<path>` and `parquet:<path>:<hive>`,
@@ -43,6 +47,7 @@
 // FAKE_OMIT_PLAN_STREAM, FAKE_OMIT_PARQUET_SOURCE and
 // FAKE_OMIT_PLAN_STREAM_RUN leave that call out, for a library whose version
 // promises a call it lacks.
+#define _GNU_SOURCE
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -312,8 +317,15 @@ __attribute__((unused)) static int32_t read_journal(void) {
 
 // ---- the plan and source calls ------------------------------------------------------
 
-// The plan's bytes as text, at most 255 of them.
+// The plan's bytes as text, at most 255 of them, or the text of the marker they hold.
 __attribute__((unused)) static void plan_text(const uint8_t *p, uint64_t len, char *text, size_t cap) {
+  static const char *const markers[][2] = {{"stand-in:wait", "wait"}, {"stand-in:rows", "SELECT rows"}};
+  for (size_t i = 0; i < sizeof markers / sizeof markers[0]; i++) {
+    if (p != NULL && memmem(p, (size_t)len, markers[i][0], strlen(markers[i][0])) != NULL) {
+      snprintf(text, cap, "%s", markers[i][1]);
+      return;
+    }
+  }
   size_t m = len < cap - 1 ? (size_t)len : cap - 1;
   if (m > 0) memcpy(text, p, m);
   text[m] = '\0';

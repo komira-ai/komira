@@ -1,43 +1,149 @@
+load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@komira//tools/build/native:shared.bzl", "native_shared_library")
 
-# The Linux FUSE kernel protocol, the pure codec: the structs of the uapi
-# `fuse.h` of protocol 7.45 with their bytes, the request decoder
-# (`parse_request` refuses a short or over-long frame, `parse_operation` an
-# opcode not implemented, a short body and a name with no NUL, each by name),
-# the reply header, the READDIR and READDIRPLUS lists, and INIT negotiation.
-# No device, system call or clock. See __init__.mojo.
+# The Linux FUSE kernel protocol: the codec (the structs of the uapi `fuse.h`
+# of protocol 7.45 with their bytes, the request decoder: `parse_request`
+# refuses a short or over-long frame, `parse_operation` an opcode not
+# implemented, a short body and a name with no NUL, each by name; the reply
+# header, the READDIR and READDIRPLUS lists, and INIT negotiation), and the
+# device and the mount: a `/dev/fuse` descriptor opened, cloned, read and
+# written, a mount through mount(2) or fusermount3, the unmount and the
+# abort; the READ reply path (splice through pooled pipes, or pread and one
+# write) and the takeover of a live connection. The codec reads no clock and
+# makes no system call. See __init__.mojo.
+#
+# The package builds for Linux only (the limit fuse-linux of limits.tsv): /dev/fuse,
+# FUSE_DEV_IOC_CLONE, fusermount3 and the mount(2) data string are the Linux
+# kernel's, and _dev_shim.c answers ENOSYS to every call elsewhere, so the
+# device and mount tests have no other platform to run on. Its three targets
+# are rows of DARWIN_SRC_EXCLUDED (release/darwin_src.bzl), and a darwin-arm64
+# build skips them as incompatible.
 #
 # The welded tests:
+# - test_device: the device's open, clone, read and write on descriptors
+#   every job has (a datagram socket pair stands in for the device): a
+#   missing device or a folder refused OPEN, a clone of a descriptor that is
+#   not a FUSE device refused CLONE, one read one message.
+# - test_handover: tsfuse's terms record byte for byte; a handover as
+#   descriptors, terms first, and on a socket; the refusals of each; and the
+#   next server answering, after RESEND, a request the previous one read.
+# - test_helper_integration: the mount helper's runs, with true, false and ls
+#   standing in for fusermount3 (each skipped, saying so, when it is not on
+#   PATH): no descriptor passed, a failure with its status and stderr, the
+#   unmount, and mount's fallback to the helper only on EPERM.
 # - test_init: INIT negotiation, `tsfuse`'s cases: the flags granted and
 #   missing, the smaller minor version, the limits, a kernel too old refused
 #   and one too new asked again, and an INIT frame answered.
+# - test_kernel_integration: mounts against the kernel (each skipped, saying
+#   why, where /dev/fuse cannot be opened or no mount can be made): INIT is
+#   the first frame of the descriptor a mount hands back, the descriptor
+#   clones, the unmount ends it and every clone; a device no mount made is
+#   refused CLONE.
 # - test_layout: every struct against a copy of `tsfuse`'s layout probe
 #   output (its SHA-256 checked): the size, each field's offset, and padding
 #   written as zeros.
+# - test_mount: what a mount refuses before the device or the helper (a
+#   missing folder, a file, invalid options), a device that cannot be opened,
+#   a helper that cannot be started, the connection's number, the abort
+#   file, an unmount of a folder not mounted, and every refusal's name.
+# - test_mount_options: the mount(2) data string and flags and the
+#   fusermount3 -o string, `tsfuse`'s cases; a value that would break an
+#   option string refused INVALID_OPTION.
 # - test_operations: every opcode's body, `tsfuse`'s cases: structs, names,
 #   WRITE data, BATCH_FORGET nodes, INIT from an old kernel; a short body, a
 #   missing NUL, an opcode not implemented and an argument of another opcode
 #   refused by name, with their errnos.
+# - test_replier: a reply goes to the descriptor that read the request,
+#   from another thread too; ok, error, leave, and EIO when dropped.
 # - test_reply_goldens: `tsfuse`'s reply goldens byte for byte (fuser's
 #   Linux vectors), each decoded back; the reply header's length and errno;
 #   the directory lists' padding, bound and name refusals.
+# - test_reply_path: a READ past the pool waits and is answered; splice and
+#   pread by the threshold, the end of the data, the pipe's size, discard,
+#   drop, the EINVAL fallback, device and data errors, ranges.
 # - test_requests: fuser's INIT frame decoded; every header field; a frame
 #   short of its header or of its `len`, and a `len` below the header,
 #   refused by name; the body up to `len`; the opcode table.
+# The C side, which owns /dev/fuse and the mounts made with it: the device
+# opened, cloned (FUSE_DEV_IOC_CLONE), read and written; mount(2), umount2(2),
+# a mount point's device number (statx) and a connection's abort file; and
+# the run of fusermount3, with the socket it passes the descriptor back on.
+staged_files(
+    name = "dev_shim_files",
+    srcs = ["_dev_shim.c"],
+)
+
+cxx_library(
+    name = "komira_fuse_dev",
+    srcs = [":dev_shim_files[_dev_shim.c]"],
+    compiler_flags = ["-O2", "-Wall", "-Werror"],
+    target_compatible_with = ["prelude//os/constraints:linux"],  # komira-limit:fuse-linux
+    visibility = ["PUBLIC"],
+)
+
 mojo_library(
     name = "fuse",
+    # Its C ships in its package as komira_fuse_native below (lib/libkomira_fuse_native.so.1).
+    native = ":komira_fuse_native",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    target_compatible_with = ["prelude//os/constraints:linux"],  # komira-limit:fuse-linux
     # The full transitive closure of the Mojo libraries this package builds
-    # on: none.
-    deps = [],
+    # on: atomic_alias (through containers), containers (Slab: the slots of
+    # the reply path and the devices of a hand-over), and libc (OwnedFd and
+    # the errno names), which builds on none.
+    deps = [
+        ":komira_fuse_dev",
+        "//src/atomic_alias:atomic_alias",
+        "//src/containers:containers",
+        "//src/libc:libc",
+    ],
     test_srcs = [
+        "tests/test_device.mojo",
+        "tests/test_handover.mojo",
+        "tests/test_helper_integration.mojo",
         "tests/test_init.mojo",
+        "tests/test_kernel_integration.mojo",
         "tests/test_layout.mojo",
+        "tests/test_mount.mojo",
+        "tests/test_mount_options.mojo",
         "tests/test_operations.mojo",
+        "tests/test_replier.mojo",
         "tests/test_reply_goldens.mojo",
+        "tests/test_reply_path.mojo",
         "tests/test_requests.mojo",
     ],
-    # test_layout checks the SHA-256 of its copy of the probe's output.
-    test_deps = ["//src/crypto:crypto"],
+    test_deps = [
+        # test_replier and test_reply_path: the I/O lane, the second thread
+        # that answers or waits.
+        "//src/async_rt:async_rt",
+        # test_layout checks the SHA-256 of its copy of the probe's output.
+        "//src/crypto:crypto",
+        # test_tmpdir(), the scratch folder of each test.
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+# libkomira_fuse_native.so.1: the C this library owns, as its own shared
+# library exporting the names its callers call
+# (tools/build/native/README.md, "Each library's shared library"). Built and
+# checked here, and packed into the library's conda package (`native`).
+native_shared_library(
+    name = "komira_fuse_native",
+    archives = [
+        ":komira_fuse_dev",
+    ],
+    callers = [
+        ":fuse",
+    ],
+    library = "fuse",
+    target_compatible_with = ["prelude//os/constraints:linux"],  # komira-limit:fuse-linux
+    # Every weak undefined symbol of the library, recorded from its first
+    # green link (checks 3 and 7 hold it to exactly this list):
+    weak_undefined = [
+        # zig's C runtime (crti.o): the profiling hook, absent unless -pg.
+        "__gmon_start__",
+    ],
     visibility = ["PUBLIC"],
 )

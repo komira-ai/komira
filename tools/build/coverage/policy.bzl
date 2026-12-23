@@ -169,6 +169,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/libc:libc": "its eight tests' branches all classify (94 arms of 5 files)",
     "komira//src/lz4:lz4": "its three tests' branches all classify (76 arms of 2 files, 16 of them `try` arms)",
     "komira//src/name_registry:name_registry": "its test's branches all classify (32 arms of 1 file)",
+    "komira//src/nfs3_server:nfs3_server": "its tests' branches all classify",
     "komira//src/optimized_plan:optimized_plan": "its six tests' branches all classify (114 arms of 4 files)",
     # parquet left the list: ten of its tests' branches do not all
     # classify at this head, without the `try` rule as with it. An `or` and
@@ -203,6 +204,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/toml:toml": "its tests' branches all classify",
     "komira//src/trace:trace": "its eight tests' branches all classify (102 arms of 2 files)",
     "komira//src/tstr_codec:tstr_codec": "its tests' branches all classify",
+    "komira//src/tstree_codec:tstree_codec": "its tests' branches all classify",
     "komira//src/udf:udf": "its four tests' branches all classify (36 arms of 1 file)",
     "komira//src/unicode_norm:unicode_norm": "its tests' branches all classify",
     "komira//src/uuid:uuid": "its test's branches all classify (84 arms of 2 files)",
