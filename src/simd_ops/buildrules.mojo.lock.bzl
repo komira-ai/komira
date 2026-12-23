@@ -51,7 +51,7 @@ GRAPH_JSON = r'''{
         {"path": "src/simd_ops/src/simd_ops/byte_class/masked_memory.mojo", "sha256": "2e01ef078e34b8101e05c630e1cde58faf2bd87d6faa4fc966653ee9e5418090"},
         {"path": "src/simd_ops/src/simd_ops/byte_class/movemask.mojo", "sha256": "bd1361561bc1e732ec4b8afcd6938675e8823598ddd76cdee23f72234b0a073b"},
         {"path": "src/simd_ops/src/simd_ops/byte_class/prefix_xor.mojo", "sha256": "ef901c4693542ef13402ba4976d682af7728a65a03b2bf232a52bed2cee4658b"},
-        {"path": "src/simd_ops/src/simd_ops/byte_class/quote_region_mask.mojo", "sha256": "a95793ce36d5bdb06f9087cc9c809629c1b34a6a7d12b3884a395270f6880d1a"},
+        {"path": "src/simd_ops/src/simd_ops/byte_class/quote_region_mask.mojo", "sha256": "19fe074c74aaa28a92dbec412622f29e9b55a77f39904df4670e66b1bbde9b71"},
         {"path": "src/simd_ops/src/simd_ops/byte_class/table_lookup.mojo", "sha256": "68d418fc62952fb2013b5b6e96743247c33162a5ee632411d6200a13fbc5f88c"},
         {"path": "src/simd_ops/src/simd_ops/byte_class/type_cast.mojo", "sha256": "72a923cf823eb449b7094f254be3840b7bed1baba479c8dc388328ee51238fb5"},
         {"path": "src/simd_ops/src/simd_ops/compress.mojo", "sha256": "4a212321b8b19b2014f8f26f9235bef8280bd2ba02844716e6c4651721343091"},
@@ -332,7 +332,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/simd_ops/tests/test_simd_helpers.mojo", "sha256": "10a6448c3bf40f01842d7dd88185df19285c6854bfe23feb219c090d76bad1be"}
+        {"path": "src/simd_ops/tests/test_simd_helpers.mojo", "sha256": "c96bfb3470ac0ca2d1e5df4720c385b066b29e34c8451c35c50488ecca9cf5f1"}
       ],
       "deps": ["komira-ai/simd_ops@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -476,7 +476,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/simd_ops/src/simd_ops/byte_class/masked_memory.mojo", "sha256": "2e01ef078e34b8101e05c630e1cde58faf2bd87d6faa4fc966653ee9e5418090"},
         {"path": "src/simd_ops/src/simd_ops/byte_class/movemask.mojo", "sha256": "bd1361561bc1e732ec4b8afcd6938675e8823598ddd76cdee23f72234b0a073b"},
         {"path": "src/simd_ops/src/simd_ops/byte_class/prefix_xor.mojo", "sha256": "ef901c4693542ef13402ba4976d682af7728a65a03b2bf232a52bed2cee4658b"},
-        {"path": "src/simd_ops/src/simd_ops/byte_class/quote_region_mask.mojo", "sha256": "a95793ce36d5bdb06f9087cc9c809629c1b34a6a7d12b3884a395270f6880d1a"},
+        {"path": "src/simd_ops/src/simd_ops/byte_class/quote_region_mask.mojo", "sha256": "19fe074c74aaa28a92dbec412622f29e9b55a77f39904df4670e66b1bbde9b71"},
         {"path": "src/simd_ops/src/simd_ops/byte_class/table_lookup.mojo", "sha256": "68d418fc62952fb2013b5b6e96743247c33162a5ee632411d6200a13fbc5f88c"},
         {"path": "src/simd_ops/src/simd_ops/byte_class/type_cast.mojo", "sha256": "72a923cf823eb449b7094f254be3840b7bed1baba479c8dc388328ee51238fb5"},
         {"path": "src/simd_ops/src/simd_ops/compress.mojo", "sha256": "4a212321b8b19b2014f8f26f9235bef8280bd2ba02844716e6c4651721343091"},
@@ -757,7 +757,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/simd_ops/tests/test_simd_helpers.mojo", "sha256": "10a6448c3bf40f01842d7dd88185df19285c6854bfe23feb219c090d76bad1be"}
+        {"path": "src/simd_ops/tests/test_simd_helpers.mojo", "sha256": "c96bfb3470ac0ca2d1e5df4720c385b066b29e34c8451c35c50488ecca9cf5f1"}
       ],
       "deps": ["komira-ai/simd_ops@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -898,7 +898,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/simd_ops/src/simd_ops/byte_class/masked_memory.mojo", "sha256": "2e01ef078e34b8101e05c630e1cde58faf2bd87d6faa4fc966653ee9e5418090"},
         {"path": "src/simd_ops/src/simd_ops/byte_class/movemask.mojo", "sha256": "bd1361561bc1e732ec4b8afcd6938675e8823598ddd76cdee23f72234b0a073b"},
         {"path": "src/simd_ops/src/simd_ops/byte_class/prefix_xor.mojo", "sha256": "ef901c4693542ef13402ba4976d682af7728a65a03b2bf232a52bed2cee4658b"},
-        {"path": "src/simd_ops/src/simd_ops/byte_class/quote_region_mask.mojo", "sha256": "a95793ce36d5bdb06f9087cc9c809629c1b34a6a7d12b3884a395270f6880d1a"},
+        {"path": "src/simd_ops/src/simd_ops/byte_class/quote_region_mask.mojo", "sha256": "19fe074c74aaa28a92dbec412622f29e9b55a77f39904df4670e66b1bbde9b71"},
         {"path": "src/simd_ops/src/simd_ops/byte_class/table_lookup.mojo", "sha256": "68d418fc62952fb2013b5b6e96743247c33162a5ee632411d6200a13fbc5f88c"},
         {"path": "src/simd_ops/src/simd_ops/byte_class/type_cast.mojo", "sha256": "72a923cf823eb449b7094f254be3840b7bed1baba479c8dc388328ee51238fb5"},
         {"path": "src/simd_ops/src/simd_ops/compress.mojo", "sha256": "4a212321b8b19b2014f8f26f9235bef8280bd2ba02844716e6c4651721343091"},
@@ -1179,7 +1179,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/simd_ops/tests/test_simd_helpers.mojo", "sha256": "10a6448c3bf40f01842d7dd88185df19285c6854bfe23feb219c090d76bad1be"}
+        {"path": "src/simd_ops/tests/test_simd_helpers.mojo", "sha256": "c96bfb3470ac0ca2d1e5df4720c385b066b29e34c8451c35c50488ecca9cf5f1"}
       ],
       "deps": ["komira-ai/simd_ops@0.1.0#mojo1.1.0/lib"],
       "natives": [],
