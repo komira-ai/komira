@@ -5,9 +5,18 @@
 # Every message of a database source starts with one of these codes, then
 # `: `, then the operation and the location. A code is a permanent name: the
 # Python package maps it to an exception class by the text before the first
-# colon. The location in a message is `sqlite:<path>` (with ` table=<t>` when
-# a table is named); it never carries a credential.
+# colon. The location in a message is `sqlite:<path>` or
+# `postgres://<host>:<port>/<database>` (with ` table=<t>` when a table is
+# named); it never carries a credential.
 # =============================================================================
+
+comptime DATABASE_AUTH_FAILED: StaticString = "DATABASE_AUTH_FAILED"
+"""The server refused the login or the credential did not verify."""
+
+comptime DATABASE_AUTH_METHOD_UNSUPPORTED: StaticString = (
+    "DATABASE_AUTH_METHOD_UNSUPPORTED"
+)
+"""The server asked for an authentication method komira does not speak."""
 
 comptime DATABASE_BUSY: StaticString = "DATABASE_BUSY"
 """The database stayed locked past the busy timeout."""
@@ -50,6 +59,11 @@ integer column of the result, or the query cannot be read as a subquery."""
 comptime DATABASE_PRIVILEGE_DENIED: StaticString = "DATABASE_PRIVILEGE_DENIED"
 """The database file, or the directory it is in, may not be written."""
 
+comptime DATABASE_PROTOCOL_UNSUPPORTED: StaticString = (
+    "DATABASE_PROTOCOL_UNSUPPORTED"
+)
+"""The server sent a message the wire protocol client does not read."""
+
 comptime DATABASE_QUERY_NOT_ONE_RESULT: StaticString = (
     "DATABASE_QUERY_NOT_ONE_RESULT"
 )
@@ -68,9 +82,18 @@ comptime DATABASE_TABLE_EXISTS: StaticString = "DATABASE_TABLE_EXISTS"
 comptime DATABASE_TABLE_NOT_FOUND: StaticString = "DATABASE_TABLE_NOT_FOUND"
 """The table does not exist."""
 
+comptime DATABASE_TLS_REQUIRED: StaticString = "DATABASE_TLS_REQUIRED"
+"""The server does not take TLS and the binding requires it."""
+
+comptime DATABASE_TLS_VERIFY_FAILED: StaticString = "DATABASE_TLS_VERIFY_FAILED"
+"""The server's certificate did not verify for its host name."""
+
+comptime DATABASE_TRANSPORT: StaticString = "DATABASE_TRANSPORT"
+"""The connection failed or broke before the statement finished."""
+
 comptime DATABASE_TYPE_UNSUPPORTED: StaticString = "DATABASE_TYPE_UNSUPPORTED"
-"""A column's type the database cannot hold; the message names the column and
-the type."""
+"""A column has a type komira has no Arrow type for (a read), or a type the
+database cannot hold (a write; the message names the column and the type)."""
 
 comptime DATABASE_VALUE_TYPE_MISMATCH: StaticString = (
     "DATABASE_VALUE_TYPE_MISMATCH"

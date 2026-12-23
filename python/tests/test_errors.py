@@ -85,6 +85,7 @@ TABLE = {
     "KomiraError": [
         "DATABASE_BUSY",
         "DATABASE_FILE_NOT_A_DATABASE",
+        "DATABASE_PROTOCOL_UNSUPPORTED",
         "DATABASE_QUERY_NOT_ONE_RESULT",
         "DATABASE_SCHEMA_CHANGED",
         "DATABASE_SERVER_ERROR",
@@ -94,6 +95,8 @@ TABLE = {
     ],
     "MemoryLimitError": ["MEMORY_BUDGET_EXCEEDED"],
     "CredentialsError": [
+        "DATABASE_AUTH_FAILED",
+        "DATABASE_AUTH_METHOD_UNSUPPORTED",
         "CREDENTIAL_UNBOUND",
         "CREDENTIAL_NAME_CONFLICT",
         "CREDENTIAL_KIND_MISMATCH",
@@ -109,6 +112,9 @@ TABLE = {
         "STORAGE_MALFORMED",
         "STORAGE_OBJECT_CHANGED",
         "STORAGE_IO",
+        "DATABASE_TLS_REQUIRED",
+        "DATABASE_TLS_VERIFY_FAILED",
+        "DATABASE_TRANSPORT",
     ],
 }
 

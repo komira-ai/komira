@@ -12,6 +12,7 @@
 schema = 1
 name = "komira-python-tasks"
 summary = "One page per common data task, each with a Python program that the build runs and the output it is held to."
+domain = "komira.dev"
 license = "Apache-2.0"
 lang = "en"
 home = "python/docs/tasks/1-read-csv-file/page.md"

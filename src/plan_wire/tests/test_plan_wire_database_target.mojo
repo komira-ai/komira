@@ -44,6 +44,7 @@ from plan_wire import (
     DATABASE_WRITE_DELETE_ROWS_OR_CREATE,
     DATABASE_WRITE_REPLACE,
     DatabaseTableTarget,
+    PLAN_WIRE_ACCESS_MIN_VERSION,
     PLAN_WIRE_DATABASE_FIELD_NOT_ALLOWED,
     PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED,
     PLAN_WIRE_DATABASE_KIND_UNSPECIFIED,
@@ -219,14 +220,18 @@ def test_plan_wire_database_target_version() raises:
     """The previous release's reader refuses a database envelope by version,
     this release reads that release's envelopes unchanged, and the file target
     keeps version 5 and its records."""
-    var previous = PlanWireVersionSet.only(PLAN_WIRE_FORMAT_VERSION).plus(
-        PLAN_WIRE_WRITE_TARGET_MIN_VERSION
+    var previous = (
+        PlanWireVersionSet.only(PLAN_WIRE_FORMAT_VERSION)
+        .plus(PLAN_WIRE_WRITE_TARGET_MIN_VERSION)
+        .plus(PLAN_WIRE_ACCESS_MIN_VERSION)
     )
-    assert_equal(previous.render(), "{4, 5}", "the previous release reads {4, 5}")
+    assert_equal(
+        previous.render(), "{4, 5, 6}", "the previous release reads {4, 5, 6}"
+    )
     assert_equal(
         plan_wire_supported_versions().render(),
-        "{4, 5, 7}",
-        "this release reads {4, 5, 7}",
+        "{4, 5, 6, 7}",
+        "this release reads {4, 5, 6, 7}",
     )
     assert_equal(Int(PLAN_WIRE_DATABASE_WRITE_MIN_VERSION), 7, "the database version")
 
@@ -392,24 +397,19 @@ def test_a_database_arm_under_version_five_is_refused_as_understated() raises:
     _ = _decodes_sqlite_target(_database_envelope(_sqlite_record()))
 
 
-def test_version_six_is_not_read() raises:
-    """6 is held by the partitioned write; this build refuses it by version
-    whatever the target."""
+def test_a_database_arm_under_version_six_is_refused_as_understated() raises:
+    """6 is the floor of a scan's access, not of the database arm: a database
+    target that declares 6 is refused as understated, and the plan is not run."""
     var six = _envelope(UInt64(6), _len_field(14, _sqlite_record()))
     assert_equal(
         _refusal_of(six),
-        "PLAN_WIRE_VERSION_MISMATCH: these bytes declare format_version=6; this"
-        " build speaks {4, 5, 7}. Refused BEFORE the plan was parsed — the"
-        " whole tree is still unread, which is the point: a reader must not do"
-        " the work of parsing a message it has already decided it cannot"
-        " execute. ⚠ THE CHECK IS SET MEMBERSHIP, NOT `>=`: a version is a"
-        " MINIMUM READER CAPABILITY, and one whose meaning changed must be able"
-        " to leave the set.",
-        "version 6",
+        PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED
+        + ": these bytes carry `WireWriteTarget.database` (field 14) and"
+        " declare format_version=6, but a database write target MUST declare"
+        " at least 7. A reader that does not know field 14 skips it, runs the"
+        " query and writes no row. Set format_version=7 on the envelope.",
+        "the database arm under version 6",
     )
-
-
-# ---- the decode refusals --------------------------------------------------------------
 
 
 def test_a_database_arm_with_no_kind_is_refused() raises:
@@ -660,7 +660,7 @@ def main() raises:
     suite.test[test_database_target_round_trips_every_field_of_the_sqlite_arm]()
     suite.test[test_the_later_destination_arm_wins_on_decode]()
     suite.test[test_a_database_arm_under_version_five_is_refused_as_understated]()
-    suite.test[test_version_six_is_not_read]()
+    suite.test[test_a_database_arm_under_version_six_is_refused_as_understated]()
     suite.test[test_a_database_arm_with_no_kind_is_refused]()
     suite.test[test_a_server_kind_is_refused_because_this_build_writes_sqlite_only]()
     suite.test[test_a_sqlite_target_with_no_path_is_refused]()

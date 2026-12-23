@@ -39,7 +39,11 @@
 - `credentials.mojo`: `SessionCredentials`, a session's credentials by name:
   defined in three steps (`add`, `set`, `seal`), held in a
   `SessionSecretStore` (`credential_store.mojo`) and read back only through a
-  reveal of `secret_bindings` over `secret_store`.
+  reveal of `secret_bindings` over `secret_store`. `sealed_kinds` is a handle
+  on the kind of each sealed name that sees later seals.
+- `session_logins.mojo`: `SessionLogins`, the login source the session's
+  Postgres scan kinds connect with: the user and password of a `Password`
+  credential, read from the session's store when a scan connects.
 - `sources.mojo`: what the source and render exports do on values:
   `register_parquet` (replacing a table of its name), `register_csv`,
   `register_json`, `register_arrow`
@@ -144,6 +148,7 @@ from .status import (
     KOMIRA_CRED_GCP_SERVICE_ACCOUNT,
     KOMIRA_CRED_GCP_TOKEN,
     KOMIRA_CRED_OAUTH2_CLIENT,
+    KOMIRA_CRED_PASSWORD,
     KOMIRA_ERR_BUFFER_TOO_SMALL,
     KOMIRA_ERR_CANCELLED,
     KOMIRA_ERR_ENGINE,
@@ -156,6 +161,7 @@ from .status import (
     KOMIRA_FIELD_FILE,
     KOMIRA_FIELD_KEY,
     KOMIRA_FIELD_KEY_ID,
+    KOMIRA_FIELD_PASSWORD,
     KOMIRA_FIELD_PROFILE,
     KOMIRA_FIELD_SAS,
     KOMIRA_FIELD_SCOPE,
@@ -163,6 +169,7 @@ from .status import (
     KOMIRA_FIELD_SESSION_TOKEN,
     KOMIRA_FIELD_TOKEN,
     KOMIRA_FIELD_TOKEN_URL,
+    KOMIRA_FIELD_USER,
     KOMIRA_HIVE_AUTO,
     KOMIRA_HIVE_OFF,
     KOMIRA_HIVE_ON,

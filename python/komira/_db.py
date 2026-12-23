@@ -22,6 +22,16 @@ The frame's binding then carries that schema, and its fingerprint (the same
 FNV-1a fold the engine computes of the kind's name and params,
 `scan_source.scan_params`) is what the engine computes for the same read.
 
+A `postgresql:` string is read the same way: `parse_postgres_connection` turns
+it into the host, port, database, user, password and TLS mode, the plan
+carries a binding of the kind `komira.postgres.table` (params `host`, `port`,
+`database`, `tls`, `schema` and `table`) or `komira.postgres.query` (params
+`host`, `port`, `database`, `tls` and `query`) and, as `access.credential`, the
+name of the login, and nothing else of the string. The reader seals the user
+and password in the session as a password credential under that generated
+name before the probe, so they reach the library through the credential calls
+and never through a plan, a message or a log.
+
 `to_sql` is defined here and attached to `DataFrame` at the end of the module,
 since a frame module may not name SQL and `_frame` cannot import this module.
 The write's plan carries a `DatabaseTable` target of typed fields (the
@@ -33,7 +43,9 @@ modules are imported on the first reader.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
+import hashlib
 import os
 import re
 import struct
@@ -41,7 +53,8 @@ from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, NamedTuple
 from urllib.parse import unquote_to_bytes
 
-from ._errors import KomiraError, UnsupportedOperation
+from ._credentials import MAX_VALUE_BYTES, _PasswordCredential
+from ._errors import CredentialsError, KomiraError, UnsupportedOperation
 from ._frame import DataFrame, _encoder, _scan_frame, _session_of, _wire
 from ._session import Session
 from ._write import unsupported, write_table
@@ -53,10 +66,15 @@ __all__ = ["read_sql", "read_sql_query", "read_sql_table", "to_sql"]
 
 TABLE_KIND_NAME = "komira.sqlite.table"
 QUERY_KIND_NAME = "komira.sqlite.query"
+POSTGRES_TABLE_KIND_NAME = "komira.postgres.table"
+POSTGRES_QUERY_KIND_NAME = "komira.postgres.query"
 
+CREDENTIAL_UNBOUND = "CREDENTIAL_UNBOUND"
 LOCATION_REFUSED = "DATABASE_LOCATION_REFUSED"
 TABLE_NOT_FOUND = "DATABASE_TABLE_NOT_FOUND"
 URL_REFUSED = "STORAGE_URL_REFUSED"
+
+_PG_SPELLING = 'pass con="postgresql://<user>:<password>@<host>[:<port>]/<database>"'
 
 _MASK = (1 << 64) - 1
 _FNV64_OFFSET = 14695981039346656037
@@ -105,6 +123,12 @@ _ARROW_NAMES = {
 
 _URL_HEAD = re.compile(r"([A-Za-z][A-Za-z0-9+.\-]*)://(.*)", re.DOTALL)
 _SERVERS = ("mysql", "postgres", "postgresql")
+_POSTGRES_SCHEME = re.compile(r"postgres(?:ql)?(?:\+[a-z0-9_]+)?")
+_POSTGRES_PORT = 5432
+_TLS_MODES = ("require", "verify-full")
+# What a host or a database name never holds: a character of a connection
+# string's structure, or a space or control character.
+_SHAPED = re.compile(r"[@/?#=\s\x00-\x1f\x7f]")
 
 
 class _NoDefault:
@@ -121,10 +145,16 @@ _NO_DEFAULT = _NoDefault()
 # ---- the connection string ----------------------------------------------------------
 
 
-def _refused(reader: str, arg: str, reason: str, code: str = LOCATION_REFUSED) -> UnsupportedOperation:
+def _refused(
+    reader: str,
+    arg: str,
+    reason: str,
+    code: str = LOCATION_REFUSED,
+    cls: type[KomiraError] = UnsupportedOperation,
+) -> KomiraError:
     """The refusal of a connection string, before the library is called. The
     message names the reader, its argument and the reason, never the string."""
-    return UnsupportedOperation(f"{code}: {reader}({arg}=...) {reason}", code=code, step="bind")
+    return cls(f"{code}: {reader}({arg}=...) {reason}", code=code, step="bind")
 
 
 def _type_name(value: object) -> str:
@@ -205,6 +235,160 @@ def _decode(text: str, reader: str, arg: str) -> str:
         return unquote_to_bytes(text).decode("utf-8")
     except UnicodeDecodeError:
         raise _refused(reader, arg, "has a percent-escape that is not valid UTF-8") from None
+
+
+# ---- the Postgres connection string -------------------------------------------------
+
+
+@dataclasses.dataclass(frozen=True)
+class PostgresConnection:
+    """What a `postgresql:` connection string says, parsed. The user and the
+    password are in no `repr`; the plan takes only `host`, `port`, `database`
+    and `tls`, and the login goes to the library as a credential."""
+
+    host: str
+    port: int
+    database: str
+    user: str = dataclasses.field(repr=False)
+    password: str = dataclasses.field(repr=False)
+    tls: str
+
+    def credential_name(self) -> str:
+        """The name the login is sealed under: `uri.` and the first 16 hex
+        digits of the SHA-256 of `postgresql://<user>@<host>:<port>/<database>`,
+        so the name says nothing of the password."""
+        text = f"postgresql://{self.user}@{self.host}:{self.port}/{self.database}"
+        return "uri." + hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+    def location(self) -> str:
+        """The location a message names: `postgres://<host>:<port>/<database>`."""
+        return f"postgres://{self.host}:{self.port}/{self.database}"
+
+
+def names_postgres(con: object) -> bool:
+    """Whether `con` is a string of the scheme `postgres`, `postgresql` or
+    `postgresql+<driver>` (in any case)."""
+    if not isinstance(con, str):
+        return False
+    head = _URL_HEAD.fullmatch(con)
+    return head is not None and _POSTGRES_SCHEME.fullmatch(head.group(1).lower()) is not None
+
+
+def _split_host(hostport: str, reader: str) -> tuple[str, str | None]:
+    """The raw host and the raw port (None when there is none) of `hostport`."""
+    if hostport.startswith("["):
+        host, close, tail = hostport[1:].partition("]")
+        if not close or (tail and not tail.startswith(":")):
+            raise _refused(
+                reader, "con", f"has a host that opens a '[' and does not close it before the port: {_PG_SPELLING}"
+            )
+        return host, tail[1:] if tail else None
+    host, colon, port = hostport.rpartition(":")
+    if not colon:
+        return hostport, None
+    if ":" in host:
+        raise _refused(reader, "con", "has a host with a ':' outside brackets: write an IPv6 address as [::1]")
+    return host, port
+
+
+def parse_postgres_connection(con: str, reader: str) -> PostgresConnection:
+    """The parts of the Postgres connection string `con`: `postgres://`,
+    `postgresql://` or `postgresql+<driver>://` (the driver is ignored, in any
+    case of the scheme), `<user>:<password>@<host>[:<port>]/<database>` with
+    the port 5432 when absent, and `?sslmode=verify-full` (the default) or
+    `?sslmode=require`. User, password, host and database are
+    percent-decoded as UTF-8.
+
+    A string with no host, a bad port, a Unix-domain socket host, a host or
+    database holding `@`, `/`, `?`, `#`, `=` or a space, no database, a path
+    of more than one segment, a fragment, a query parameter other than
+    `sslmode`, an `sslmode` of another value, no user, or a user or password
+    that is too long or holds a NUL is `UnsupportedOperation`
+    (`DATABASE_LOCATION_REFUSED`, step "bind"); no password is
+    `CredentialsError` (`CREDENTIAL_UNBOUND`, step "bind"). No message holds
+    the string, a user or a password."""
+    head = _URL_HEAD.fullmatch(con)
+    if head is None or _POSTGRES_SCHEME.fullmatch(head.group(1).lower()) is None:
+        raise _refused(reader, "con", f"is not a Postgres URL: {_PG_SPELLING}")
+    rest, hash_, _ = head.group(2).partition("#")
+    if hash_:
+        raise _refused(reader, "con", "has a fragment: remove it, and write a '#' in the password as %23")
+    rest, question, query = rest.partition("?")
+    authority, slash, path = rest.partition("/")
+    userinfo, at, hostport = authority.rpartition("@")
+    raw_host, raw_port = _split_host(hostport, reader)
+    host = _decode(raw_host, reader, "con")
+    if host == "":
+        raise _refused(reader, "con", f"has no host: {_PG_SPELLING}")
+    if host.startswith("/"):
+        raise _refused(
+            reader, "con", "has a Unix-domain socket as its host, which komira does not read: name a host and a port"
+        )
+    if _SHAPED.search(host):
+        raise _refused(reader, "con", "has a host that holds one of @ / ? # = a space or a control character")
+    port = _POSTGRES_PORT
+    if raw_port is not None:
+        if not (raw_port.isascii() and raw_port.isdigit() and 1 <= int(raw_port) <= 65535):
+            raise _refused(reader, "con", "has a port that is not a number from 1 to 65535")
+        port = int(raw_port)
+    if "/" in path:
+        raise _refused(reader, "con", "has more than one segment after the host: the database name is the only one")
+    database = _decode(path, reader, "con")
+    if database == "":
+        raise _refused(reader, "con", f"names no database: {_PG_SPELLING}")
+    if _SHAPED.search(database):
+        raise _refused(reader, "con", "has a database name that holds one of @ / ? # = a space or a control character")
+    raw_user, _, raw_password = userinfo.partition(":") if at else ("", "", "")
+    user = _decode(raw_user, reader, "con")
+    if user == "":
+        raise _refused(reader, "con", f"has no user: {_PG_SPELLING}")
+    tls = _sslmode(query, reader) if question else "verify-full"
+    password = _decode(raw_password, reader, "con")
+    if password == "":
+        raise _refused(
+            reader,
+            "con",
+            "has no password, which komira reads from the URL alone (no ~/.pgpass, no environment): "
+            + _PG_SPELLING,
+            CREDENTIAL_UNBOUND,
+            CredentialsError,
+        )
+    if "\0" in user or "\0" in password:
+        raise _refused(reader, "con", "has a user or password that holds a NUL character")
+    if max(len(user.encode("utf-8")), len(password.encode("utf-8"))) > MAX_VALUE_BYTES:
+        raise _refused(reader, "con", f"has a user or password longer than {MAX_VALUE_BYTES} bytes of UTF-8")
+    return PostgresConnection(host=host, port=port, database=database, user=user, password=password, tls=tls)
+
+
+def _sslmode(query: str, reader: str) -> str:
+    """The TLS mode of the query string `query`: `sslmode` is the only option
+    read, once, as `verify-full` or `require`; `verify-full` when it is not
+    given. A parameter of another name is named by its position (from 1),
+    never by its text, which may be a password pasted in the wrong place."""
+    tls = None
+    for position, pair in enumerate(query.split("&"), start=1):
+        name, _, value = pair.partition("=")
+        name = _decode(name, reader, "con")
+        if name == "":
+            raise _refused(reader, "con", "has an empty query parameter: remove it")
+        if name != "sslmode":
+            raise _refused(
+                reader,
+                "con",
+                f"has a query parameter other than sslmode at position {position}, "
+                "which komira does not read on postgres: remove it",
+            )
+        if tls is not None:
+            raise _refused(reader, "con", "has sslmode more than once: write it once")
+        tls = _decode(value, reader, "con")
+        if tls not in _TLS_MODES:
+            raise _refused(
+                reader,
+                "con",
+                "has an sslmode other than verify-full or require, which komira does not read: "
+                "write sslmode=verify-full (the default) or sslmode=require",
+            )
+    return tls or "verify-full"
 
 
 # ---- the values of params -----------------------------------------------------------
@@ -309,11 +493,17 @@ def fingerprint(kind_name: str, params: dict[str, tuple[str, object]]) -> int:
 
 
 def _binding(
-    kind_name: str, name: str, params: dict[str, tuple[str, object]], fields: Iterable[plan_pb2.WireField]
+    kind_name: str,
+    name: str,
+    params: dict[str, tuple[str, object]],
+    fields: Iterable[plan_pb2.WireField],
+    credential: str = "",
 ) -> plan_pb2.WireScanBinding:
     wire = _wire()
     pb, vocab = wire.pb, wire.vocab
     out = pb.WireScanBinding(kind_id=kind_id(kind_name), kind_name=kind_name, name=name)
+    if credential:
+        out.access.credential = credential
     for key in sorted(params):
         kind, value = params[key]
         param = out.params.add(key=key, tag=wire.member("PARAM_", kind))
@@ -381,17 +571,52 @@ def query_binding(
     return _binding(QUERY_KIND_NAME, f"sqlite:{path} query", params, fields)
 
 
+def _postgres_params(conn: PostgresConnection) -> dict[str, tuple[str, object]]:
+    return {
+        "host": ("str", _utf8(conn.host, "host")),
+        "port": ("i64", conn.port),
+        "database": ("str", _utf8(conn.database, "database")),
+        "tls": ("str", conn.tls),
+    }
+
+
+def postgres_table_binding(
+    conn: PostgresConnection, schema: str, table: str, fields: Iterable[plan_pb2.WireField] = ()
+) -> plan_pb2.WireScanBinding:
+    """The binding of a read of the table `schema`.`table` of the database
+    `conn` names, whose columns are `fields` (none for the probe). It holds
+    `conn`'s host, port, database and TLS mode and the name of its login, never
+    its user or password."""
+    params = _postgres_params(conn)
+    params["schema"] = ("str", _utf8(schema, "schema"))
+    params["table"] = ("str", _utf8(table, "table"))
+    name = f"{conn.location()} table={schema}.{table}"
+    return _binding(POSTGRES_TABLE_KIND_NAME, name, params, fields, conn.credential_name())
+
+
+def postgres_query_binding(
+    conn: PostgresConnection, query: str, fields: Iterable[plan_pb2.WireField] = ()
+) -> plan_pb2.WireScanBinding:
+    """The binding of a read of the query `query` over the database `conn`
+    names, whose columns are `fields` (as `postgres_table_binding`)."""
+    params = _postgres_params(conn)
+    params["query"] = ("str", _utf8(query, "query"))
+    return _binding(POSTGRES_QUERY_KIND_NAME, f"{conn.location()} query", params, fields, conn.credential_name())
+
+
 # ---- the probe ----------------------------------------------------------------------
 
 
 def probe_envelope(binding: plan_pb2.WireScanBinding) -> plan_pb2.WirePlanEnvelope:
     """The plan that learns the columns of `binding` (which has none): a LIMIT
     0 over a scan of it, whose answer is an empty stream with the columns'
-    schema, read without stepping the database."""
-    from ._plan._rel import FORMAT_VERSION
+    schema, read without stepping the database. A binding with an `access`
+    makes the envelope of format version 6, as every plan holding it is."""
+    from ._plan._rel import ACCESS_FORMAT_VERSION, FORMAT_VERSION
 
     wire = _wire()
-    out = wire.pb.WirePlanEnvelope(format_version=FORMAT_VERSION)
+    version = ACCESS_FORMAT_VERSION if binding.HasField("access") else FORMAT_VERSION
+    out = wire.pb.WirePlanEnvelope(format_version=version)
     out.plan.output_schema.SetInParent()
     out.plan.limit.n = 0
     out.plan.limit.offset = 0
@@ -445,6 +670,8 @@ def _frame(session: Session, binding: plan_pb2.WireScanBinding, columns: Sequenc
     """The frame of a read with its columns learned; `columns` is the frame's
     own selection, in the order given."""
     key = f"{binding.name}#{binding.fingerprint:016x}"
+    if binding.HasField("access"):
+        key += "@" + binding.access.credential
     source = _encoder().binding_source(binding.SerializeToString())
     frame = _scan_frame(session, key, "database", binding.schema, source)
     return frame if columns is None else frame[list(columns)]
@@ -458,6 +685,33 @@ def _table_frame(session: Session, path: str, table: str, columns: Sequence[str]
 def _query_frame(session: Session, path: str, query: str, args: list[tuple[str, object]]) -> DataFrame:
     fields = _probe(session, query_binding(path, query, args))
     return _frame(session, query_binding(path, query, args, fields), None)
+
+
+def _seal_login(session: Session, conn: PostgresConnection) -> None:
+    """Makes the user and password of `conn` the session's value of its
+    generated credential name, a password credential, before the probe: the
+    library reads them from there when it connects."""
+    session._seal_credential(_PasswordCredential(conn.credential_name(), user=conn.user, password=conn.password))
+
+
+def _postgres_table_frame(
+    session: Session, conn: PostgresConnection, schema: str, table: str, columns: Sequence[str] | None
+) -> DataFrame:
+    fields = _probe(session, postgres_table_binding(conn, schema, table))
+    return _frame(session, postgres_table_binding(conn, schema, table, fields), columns)
+
+
+def _postgres_query_frame(session: Session, conn: PostgresConnection, query: str) -> DataFrame:
+    fields = _probe(session, postgres_query_binding(conn, query))
+    return _frame(session, postgres_query_binding(conn, query, fields), None)
+
+
+def _no_params_on_postgres(reader: str, params: object) -> None:
+    if params is not None:
+        raise UnsupportedOperation(
+            f"{reader}(params=...) is not read on Postgres, which takes no parameters in a COPY: "
+            "write the values into the query text"
+        )
 
 
 _REASONS = {
@@ -477,6 +731,12 @@ def _need_defaults(reader: str, arguments: Sequence[tuple[str, object]]) -> None
         default = _NO_DEFAULT if name == "dtype_backend" else None
         if value is not default:
             raise UnsupportedOperation(f"{reader}({name}={value!r}) {_REASONS[name]}")
+
+
+_COLUMNS_WITH_QUERY = (
+    "read_sql(columns=...) names a query, not a table: "
+    "columns applies to a table name only; select the columns in the query"
+)
 
 
 def _need_str(value: object, what: str) -> str:
@@ -507,18 +767,22 @@ def read_sql(
     *,
     session: Session | None = None,
 ) -> DataFrame:
-    """A frame of what `sql` reads from the SQLite file `con` names, as
-    pandas' `read_sql`: a name that is a table of the database is read as
+    """A frame of what `sql` reads from the database `con` names, as pandas'
+    `read_sql`: a name that is a table of the database is read as
     `read_sql_table` does, anything else is a query (`read_sql_query`), and
     with `params` always a query. `con` is `sqlite:///<path>` (relative to the
-    working directory now), `sqlite:////<absolute path>` or `sqlite://<path>`;
+    working directory now), `sqlite:////<absolute path>` or `sqlite://<path>`,
+    or `postgresql://<user>:<password>@<host>[:<port>]/<database>` (also
+    `postgres://` and `postgresql+<driver>://`, with `?sslmode=verify-full`,
+    the default, or `?sslmode=require`; a table is of the schema `public`);
     another connection object or string is `UnsupportedOperation`. The
-    columns are learned now, so a missing file or table, a text SQLite cannot
-    prepare, and a file that is not a database raise here, and the rows are
-    read when the frame runs. `columns` selects a table's columns in the order
-    given and is refused with a query. `index_col`, `chunksize`,
+    columns are learned now, so a missing file or table, a text the database
+    cannot prepare, and a file that is not a database raise here, and the rows
+    are read when the frame runs. `columns` selects a table's columns in the
+    order given and is refused with a query. `index_col`, `chunksize`,
     `parse_dates`, `dtype` and `dtype_backend` other than their defaults raise
-    `UnsupportedOperation`; `coerce_float` has no effect on SQLite."""
+    `UnsupportedOperation`, as does `params` on Postgres; `coerce_float` has
+    no effect."""
     _need_defaults(
         "read_sql",
         [
@@ -530,8 +794,22 @@ def read_sql(
         ],
     )
     _need_str(sql, "sql")
-    args = bind_args(params, "read_sql")
+    postgres = names_postgres(con)
+    args = [] if postgres else bind_args(params, "read_sql")
     selected = _need_columns(columns)
+    if postgres:
+        conn = parse_postgres_connection(con, "read_sql")
+        _no_params_on_postgres("read_sql", params)
+        session = _session_of(session)
+        _seal_login(session, conn)
+        try:
+            return _postgres_table_frame(session, conn, "public", sql, selected)
+        except KomiraError as e:
+            if e.code != TABLE_NOT_FOUND:
+                raise
+        if selected is not None:
+            raise UnsupportedOperation(_COLUMNS_WITH_QUERY)
+        return _postgres_query_frame(session, conn, sql)
     path = parse_sqlite_connection(con, "read_sql")
     session = _session_of(session)
     if params is None:
@@ -541,10 +819,7 @@ def read_sql(
             if e.code != TABLE_NOT_FOUND:
                 raise
     if selected is not None:
-        raise UnsupportedOperation(
-            "read_sql(columns=...) names a query, not a table: "
-            "columns applies to a table name only; select the columns in the query"
-        )
+        raise UnsupportedOperation(_COLUMNS_WITH_QUERY)
     return _query_frame(session, path, sql, args)
 
 
@@ -561,12 +836,13 @@ def read_sql_query(
     *,
     session: Session | None = None,
 ) -> DataFrame:
-    """A frame of the rows of the query `sql`, in SQLite's own SQL, over the
-    file `con` names (`read_sql` says how). The text is sent as written, with
-    `params` bound to its `?` placeholders by SQLite: a list or tuple of
-    `int`, `float`, `str`, `bool`, `bytes`, `datetime.date` and naive
-    `datetime.datetime`. Failures and the refused arguments are those of
-    `read_sql`."""
+    """A frame of the rows of the query `sql`, in the database's own SQL, over
+    the database `con` names (`read_sql` says how). The text is sent as
+    written. On SQLite `params` is bound to its `?` placeholders by SQLite: a
+    list or tuple of `int`, `float`, `str`, `bool`, `bytes`, `datetime.date`
+    and naive `datetime.datetime`; on Postgres `params` is refused, and the
+    values are written into the text. Failures and the refused arguments are
+    those of `read_sql`."""
     _need_defaults(
         "read_sql_query",
         [
@@ -578,6 +854,12 @@ def read_sql_query(
         ],
     )
     _need_str(sql, "sql")
+    if names_postgres(con):
+        conn = parse_postgres_connection(con, "read_sql_query")
+        _no_params_on_postgres("read_sql_query", params)
+        session = _session_of(session)
+        _seal_login(session, conn)
+        return _postgres_query_frame(session, conn, sql)
     args = bind_args(params, "read_sql_query")
     path = parse_sqlite_connection(con, "read_sql_query")
     session = _session_of(session)
@@ -597,12 +879,15 @@ def read_sql_table(
     *,
     session: Session | None = None,
 ) -> DataFrame:
-    """A frame of the table `table_name` of the SQLite file `con` names
-    (`read_sql` says how), its name matched without regard to ASCII case.
-    `columns` selects columns in the order given. `schema` other than None is
-    `UnsupportedOperation`: SQLite has none. Failures and the other refused
+    """A frame of the table `table_name` of the database `con` names
+    (`read_sql` says how). On SQLite its name is matched without regard to
+    ASCII case and `schema` other than None is `UnsupportedOperation`: SQLite
+    has none. On Postgres `schema` is the schema of the table (`public` when
+    None) and both names are matched as written, with their case. `columns`
+    selects columns in the order given. Failures and the other refused
     arguments are those of `read_sql`."""
-    if schema is not None:
+    postgres = names_postgres(con)
+    if schema is not None and not postgres:
         raise UnsupportedOperation(
             "read_sql_table(schema=...) is read on Postgres only; name the table without a schema"
         )
@@ -617,6 +902,12 @@ def read_sql_table(
     )
     _need_str(table_name, "table_name")
     selected = _need_columns(columns)
+    if postgres:
+        where = "public" if schema is None else _need_str(schema, "schema")
+        conn = parse_postgres_connection(con, "read_sql_table")
+        session = _session_of(session)
+        _seal_login(session, conn)
+        return _postgres_table_frame(session, conn, where, table_name, selected)
     path = parse_sqlite_connection(con, "read_sql_table")
     session = _session_of(session)
     return _table_frame(session, path, table_name, selected)

@@ -86,7 +86,9 @@ class CredentialsError(KomiraError):
     """libkomira refused a credential: the message is its named refusal,
     `CREDENTIALS_INVALID: <operation> ...`, which names the credential and the
     setting and never a value (docs/design/credentials_and_writes.md, decision
-    11)."""
+    11). A database that refused the login (`DATABASE_AUTH_FAILED`,
+    `DATABASE_AUTH_METHOD_UNSUPPORTED`) is one too; its message names the
+    credential, never the user or the password."""
 
 
 class DatabaseError(KomiraError, ValueError):
@@ -105,7 +107,10 @@ class DatabaseError(KomiraError, ValueError):
 class StorageError(KomiraError):
     """Storage answered a read or a write with a failure: the object or region
     is not there, access is denied, the request was throttled, the transport
-    failed, the object changed while it was read, or the answer was malformed."""
+    failed, the object changed while it was read, or the answer was malformed.
+    A database connection that failed to connect or lost its stream
+    (`DATABASE_TRANSPORT`), or whose TLS was refused or did not verify
+    (`DATABASE_TLS_REQUIRED`, `DATABASE_TLS_VERIFY_FAILED`), is one too."""
 
 
 # The class of each named code the engine refuses with
@@ -150,6 +155,7 @@ _CODE_CLASSES: dict[str, type[KomiraError]] = {
         [
             "DATABASE_BUSY",
             "DATABASE_FILE_NOT_A_DATABASE",
+            "DATABASE_PROTOCOL_UNSUPPORTED",
             "DATABASE_QUERY_NOT_ONE_RESULT",
             "DATABASE_SCHEMA_CHANGED",
             "DATABASE_SERVER_ERROR",
@@ -173,6 +179,8 @@ _CODE_CLASSES: dict[str, type[KomiraError]] = {
     **dict.fromkeys(["MEMORY_BUDGET_EXCEEDED"], MemoryLimitError),
     **dict.fromkeys(
         [
+            "DATABASE_AUTH_FAILED",
+            "DATABASE_AUTH_METHOD_UNSUPPORTED",
             "CREDENTIAL_UNBOUND",
             "CREDENTIAL_NAME_CONFLICT",
             "CREDENTIAL_KIND_MISMATCH",
@@ -191,6 +199,9 @@ _CODE_CLASSES: dict[str, type[KomiraError]] = {
             "STORAGE_MALFORMED",
             "STORAGE_OBJECT_CHANGED",
             "STORAGE_IO",
+            "DATABASE_TLS_REQUIRED",
+            "DATABASE_TLS_VERIFY_FAILED",
+            "DATABASE_TRANSPORT",
         ],
         StorageError,
     ),

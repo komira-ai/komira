@@ -38,6 +38,7 @@ from komira._ops import (
 )
 from komira._plan import binding_source, encode_plan, parquet_source
 from komira._plan._expr import encode_residual
+from komira.plan.v1 import bound_source_pb2 as bound
 from komira.plan.v1 import plan_pb2 as pb
 from komira.plan.v1 import plan_vocabulary_pb2 as vocab
 
@@ -185,6 +186,44 @@ def test_a_write_over_a_composed_plan_encodes_the_plan_under_it():
     out = encode_plan(Write(child, WriteTarget("/out/o.csv", "csv")), ORDERS_SOURCES)
     assert out.plan == encode_plan(child, ORDERS_SOURCES).plan
     assert out.format_version == 5 and out.HasField("write_target")
+
+
+def access_scan(credential="uri.0123456789abcdef"):
+    """A scan of a database table: a CSV-variant binding that sets `access`."""
+    binding = pb.WireScanBinding(
+        kind_name="komira.x",
+        schema=pb.WireSchema(fields=[column("k", "int64")]),
+        orientation=vocab.SOURCE_KIND_ROW,
+        variant_tag=vocab.SOURCE_VARIANT_CSV,
+        access=bound.WireSourceAccess(credential=credential),
+    )
+    node = Scan("/data/x", "csv", (Field("k", "int64"),))
+    return node, {"/data/x": binding_source(binding.SerializeToString())}
+
+
+def test_a_scan_with_an_access_is_format_6_and_carries_it():
+    node, sources = access_scan()
+    out = encode_plan(node, sources)
+    assert out.format_version == 6
+    assert out.plan.scan.source.binding.access.credential == "uri.0123456789abcdef"
+    assert [d.name for d, _ in out.ListFields()] == ["format_version", "plan"]
+
+
+def test_an_access_under_one_side_of_a_join_is_format_6():
+    node, sources = access_scan()
+    out = encode_plan(Join(ORDERS, node, "inner", ("o_id",), ("k",)), {**ORDERS_SOURCES, **sources})
+    assert out.format_version == 6
+
+
+def test_a_write_over_a_scan_with_an_access_is_format_6():
+    node, sources = access_scan()
+    out = encode_plan(Write(node, WriteTarget("/out/o.parquet", "parquet")), sources)
+    assert out.format_version == 6 and out.HasField("write_target")
+
+
+def test_a_binding_scan_without_an_access_stays_format_4():
+    node, sources = binding_scan("csv", vocab.SOURCE_VARIANT_CSV)
+    assert encode_plan(node, sources).format_version == 4
 
 
 def test_a_plan_without_a_write_has_no_write_target():
