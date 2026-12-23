@@ -411,6 +411,7 @@ def main() raises:
     var sub = lookups.submit(Lookup("jobs/7/root"), deadline_ns=UInt64.MAX)
     assert_equal(sub.status, LANE_SUBMIT_OK)
     var call = sub.take_call()
+    assert_equal(call.deadline_ns(), UInt64.MAX)  # the deadline given to submit
     assert_equal(call.wait(MonotonicClock()), LANE_ANSWERED)
     assert_equal(call.take_work().size, 11)
     assert_equal(call.poll(UInt64(0)), LANE_ANSWERED)  # an answer stays an answer

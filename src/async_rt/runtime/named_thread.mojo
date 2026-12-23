@@ -56,6 +56,14 @@ comptime _THREAD_STACK_BYTES: Int = 8 * 1024 * 1024
 # origin. The `void *` argument and result of a thread's entry are opaque and
 # cross the ABI by value.
 comptime _FFI_ORIGIN = ImmStaticOrigin
+# SAFETY: `_FfiHandle` carries exactly one address in this file: that of the
+# `_Handoff` on the stack of `NamedThread.__init__` (or NULL, `_ffi_null`).
+# `ImmStaticOrigin` is the concrete origin the C ABI's `void *` crosses under;
+# it does not make the handoff live for the program's life. What bounds every
+# access is the start handshake: `__init__` does not return, and so does not
+# free its stack frame, before the new thread has given `_Handoff.started`,
+# and the thread reads and writes the handoff only up to giving it
+# (`_thread_entry`). Neither side keeps the address after that.
 comptime _FfiHandle = UnsafePointer[NoneType, _FFI_ORIGIN]
 
 
