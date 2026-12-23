@@ -51,6 +51,26 @@ export interface Addon extends ArrowAddon {
   addSqlBinding(session: Handle, name: string, source: Uint8Array, credential: Definition | null): Promise<void>;
   /** komira_sql_stream on the session's thread, its stream drained there: a result the Arrow calls read. */
   sql(session: Handle, query: string): Promise<object>;
+  /** komira_parquet_schema: the `WireSchema` bytes of the Parquet file at `path`. */
+  parquetSchema(session: Handle, path: string): Promise<Uint8Array>;
+  /** komira_parquet_source (ABI 1.11): the `WireParquetSource` bytes of the files `path` names, in the `KOMIRA_HIVE_*` mode `hive`. */
+  parquetSource(session: Handle, path: string, hive: number): Promise<Uint8Array>;
+  /** komira_csv_binding: the `WireScanBinding` bytes of a CSV file; `delimiter` is a byte. */
+  csvBinding(session: Handle, path: string, delimiter: number, hasHeader: boolean, allVarchar: boolean): Promise<Uint8Array>;
+  /** komira_json_binding: the `WireScanBinding` bytes of a newline-delimited JSON file. */
+  jsonBinding(session: Handle, path: string): Promise<Uint8Array>;
+  /** komira_plan_stream (ABI 1.8): the plan bytes run, the stream drained, as `sql`'s result. */
+  planStream(session: Handle, plan: Uint8Array): Promise<object>;
+  /**
+   * komira_plan_stream_run (ABI 1.12): the plan run under a run handle that
+   * `signal` cancels and whose progress `onProgress` is given, as `sql`'s result.
+   */
+  planStreamRun(
+    session: Handle,
+    plan: Uint8Array,
+    signal: AbortSignal | null,
+    onProgress: ((done: number, total: number) => void) | null,
+  ): Promise<object>;
   sessionStats(): { created: number; freed: number };
 }
 
