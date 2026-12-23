@@ -59,6 +59,7 @@ from async_rt.reactor.socket_io import (
     TRY_IO_READY,
     TRY_IO_WOULD_BLOCK,
     TryIoResult,
+    set_nosigpipe,
     try_io_accept,
     try_io_read,
     try_io_write,
@@ -331,8 +332,11 @@ struct TcpStream(Movable):
         the fd is non-blocking (e.g., via `socket_tcp_nonblocking()` or
         `try_io_accept()` which sets SOCK_NONBLOCK on the accepted fd).
 
-        Does NOT register with any reactor.
+        Does NOT register with any reactor. Sets SO_NOSIGPIPE on the socket
+        (macOS; `set_nosigpipe`), so a write to a departed peer fails with
+        EPIPE instead of ending the process, whoever made the descriptor.
         """
+        _ = set_nosigpipe(fd)
         self._fd = OwnedPointer[Int32](fd)
         self._registration = Optional[RegistrationHandle]()
         self._epoll_fd = OwnedPointer[Int32](Int32(-1))
