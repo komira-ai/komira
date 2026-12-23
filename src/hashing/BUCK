@@ -3,13 +3,24 @@ load("@buildrules//rules/mojo:pack.bzl", "mojo_conda")
 load("@komira//tools/build/package:conda.bzl", "conda_package")
 load(":buildrules.mojo.bzl", "mojo_package")
 
-# Canonical byte-wise FNV-1a, 32 and 64 bit, with the published constants. No
-# deps, so the name registry and the observability packages share one
-# definition without depending on each other.
+# Canonical byte-wise FNV-1a, 32 and 64 bit, with the published constants, and
+# CRC-32C (Castagnoli). No deps, so the name registry, the observability
+# packages and the readers of checksummed formats share one definition without
+# depending on each other.
 #
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
 # library file and exists only once every test of tests/ has passed.
-mojo_package(path = ".")
+# `test_data` stages what the tests read, under the paths they open: the copies
+# of tierstore's L2 tree-list fixtures (their origin and SHA-256 are in the test).
+mojo_package(
+    path = ".",
+    test_data = {
+        "tests/test_crc32c_l2_header.mojo": {
+            "src/hashing/tests/fixtures/tree_list_l2.bin": "tests/fixtures/tree_list_l2.bin",
+            "src/hashing/tests/fixtures/tree_list_l2_newer.bin": "tests/fixtures/tree_list_l2_newer.bin",
+        },
+    },
+)
 
 # `:hashing`, the target the packages that depend on this library name, is `:lib` as komira's
 # Mojo rules take it (tools/build/mojo/adopt.bzl): the same file, so a dependent builds only once the
