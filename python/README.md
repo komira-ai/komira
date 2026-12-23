@@ -70,7 +70,7 @@ import pyarrow.parquet as pq
 import komira
 
 print(komira.__version__)     # the installed version
-print(komira.abi_version())   # the engine's C ABI version: 1014 is 1.14
+print(komira.abi_version())   # the engine's C ABI version: 1015 is 1.15
 
 # A small Parquet file to query: six days of weather in three cities.
 weather = pa.table({
@@ -117,7 +117,7 @@ It prints:
 
 ```text
 0.1.1623
-1014
+1015
 [{'days': 6, 'rain': 9.5}]
 city: string
 days: int64 not null
@@ -420,6 +420,7 @@ The package's layout and API are designed in
 | `komira/_iceberg.py` | the Iceberg sources (private; nothing public takes one yet): `iceberg(uri, *, warehouse=None, credential=AMBIENT, signing=None, access_delegation="vended-credentials")`, an `IcebergCatalog`; `catalog.table(name)`, an `IcebergTable`, with `name` as `"namespace.table"` or a tuple of namespace levels and the table; and `SigV4(region, service)`. Each is checked when built (an http or https URI with a host and no user, password, query or fragment; a credential that fits the catalog: `AMBIENT` or `AwsKeys` with SigV4, and `AMBIENT`, `ANONYMOUS`, `BearerToken` or `OAuth2ClientCredentials` without; `access_delegation` `vended-credentials` or `none`), does no I/O and loads no library; a catalog or a table shows its credential's secrets as `<set>` and refuses pickle and copy ([docs/design/iceberg_tables.md](https://github.com/komira-ai/komira/blob/main/docs/design/iceberg_tables.md), "What the user sees") |
 | `komira/_missing.py` | pandas' "missing" as plan nodes: `IS NOT NULL`, and for a float column also not NaN, built from comparisons with infinity since the plan has no NaN test |
 | `komira/_native.py` | the `ctypes` loader: `load(lib_dir=None)` and the `Native` it returns, one method for each call of `_FUNCTIONS`, which names the minor version of ABI 1 that added each call |
+| `komira/_orc.py` | `read_orc`, pandas' `read_orc` over one local ORC file: the binding the session's private `_orc_binding` reads through `komira_orc_binding` (ABI 1.15), the binding SQL's `read_orc('path')` scans, and `columns=` as a projection in the file's order |
 | `komira/_plan/` | the plan encoder: `encode_plan`, a plan of `komira/_ops` as the `komira.plan.v1` `WirePlanEnvelope` the plan door takes, every node with the output schema the engine derives for it and every scan reading a source libkomira described (`parquet_source`, `binding_source`); calls of user functions (`UdfCall`, `MapBatches`) as `WireUdfApply` and `WireMapBatchesNode` over the envelope's `UdfRef` list, one per distinct function, each with the komira/python descriptor; `encode_expr`, an expression node as a `WireExpr`; and `expr_field`, the output field the engine derives for it. It writes no SQL text. It imports the generated plan modules, which the wheel ships at `komira/plan/v1/`; `import komira` does not import it |
 | `komira/_refusals.py` | the refusal tables of the frame, the GroupBy, the Series, the `.str` and `.dt` accessors and the module ([docs/design/dataframe_surface_verbs.md](https://github.com/komira-ai/komira/blob/main/docs/design/dataframe_surface_verbs.md)) |
 | `komira/_replace.py` | `DataFrame.replace` and `Series.replace`: pandas' argument forms read into each column's (old, new) pairs, which values each column type can hold, and the CASE of each changed column, computed in int64 or float64 and cast back for an int32 or float32 one |
@@ -605,7 +606,7 @@ How the loader behaves:
   `arrow_binding`, `plan_render`, `plan_stream`, `credential_add`, `credential_set` and
   `credential_seal` exist only on `_native.Native`, and so does
   `Native.add_sql_binding`, which the public `Session.add_sql_binding` makes. They have no public API and no stability
-  promise.
+  promise. So has `orc_binding`, which `komira.read_orc` reads through.
 
 The tests run on Linux x86_64 as build actions, so building a test's target
 runs it. `./buck2 build //python/tests:all` builds and runs every test of the

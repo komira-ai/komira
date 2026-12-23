@@ -41,6 +41,7 @@ from so.sources import (
     csv_binding_bytes,
     is_cancelled_error,
     json_binding_bytes,
+    orc_binding_bytes,
     parquet_schema_bytes,
     parquet_source_bytes,
     plan_render_text,
@@ -487,6 +488,29 @@ def komira_arrow_binding(
     var session = _session(ctx)
     try:
         var bytes = arrow_binding_bytes(_c_string(path))
+        return _emit(session, Span(bytes), out_buf, out_cap, out_len)
+    except e:
+        return _bind_refusal(session[], e)
+
+
+@export
+def komira_orc_binding(
+    ctx: Handle,
+    path: CStr,
+    # SAFETY: the caller's buffer of `out_cap` writable bytes, alive for the call (`_emit`).
+    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    out_cap: UInt64,
+    # SAFETY: the caller's one `uint64_t` slot, alive for the call, written after `_nulls` refuses NULL.
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    """Write the `WireScanBinding` of the ORC file at `path`, the binding SQL's `read_orc` scans
+    (two-call protocol); errors are those of `komira_parquet_schema`."""
+    var refused = _nulls(ctx, Int(path), Int(out_len), "komira_orc_binding: path or out_len is NULL")
+    if refused != KOMIRA_OK:
+        return refused
+    var session = _session(ctx)
+    try:
+        var bytes = orc_binding_bytes(_c_string(path))
         return _emit(session, Span(bytes), out_buf, out_cap, out_len)
     except e:
         return _bind_refusal(session[], e)

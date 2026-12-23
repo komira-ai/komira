@@ -31,6 +31,13 @@ load("@komira//tools/build/toolchains:defs.bzl", "variant_toolchain")
 # Arrow IPC stream and a text file are refused as not an Arrow IPC file, a
 # missing file is refused naming the path, and a URL is refused by name
 # (STORAGE_URL_REFUSED) before anything is read;
+# test_orc_binding holds orc_binding_bytes: the binding of an ORC file, under
+# every codec the ORC writer writes, is the one an OrcSource over its path,
+# footer schema (file order, nullable) and mtime makes, byte for byte the
+# binding of the scan leaf SQL's read_orc builds over the same file; a missing,
+# a zero-byte and a non-ORC file are refused with the footer message naming the
+# path, a column the scan does not read naming the column, a glob by name, and
+# a URL (STORAGE_URL_REFUSED naming ORC) before anything is read;
 # test_status holds the six codes, the six steps, the input-length bound, the version scheme (major * 1000 + minor)
 # and buffer_status, the two-call protocol's capacity test; test_session holds
 # the last error of a Session (text, step and code: fresh, set, replaced, cleared, moved), `error_code` and `step_number`
@@ -188,6 +195,7 @@ mojo_library(
         "//src/op_window:op_window",
         "//src/operator_api:operator_api",
         "//src/optimizer:optimizer",
+        "//src/orc:orc",
         "//src/parquet:parquet",
         "//src/parquet_api:parquet_api",
         "//src/parquet_codec:parquet_codec",
@@ -234,6 +242,7 @@ mojo_library(
         "tests/test_credentials_reveal.mojo",
         "tests/test_gcs_binding.mojo",
         "tests/test_gcs_store_fs.mojo",
+        "tests/test_orc_binding.mojo",
         "tests/test_parquet_source.mojo",
         "tests/test_plan_cancel.mojo",
         "tests/test_plan_result.mojo",
@@ -277,6 +286,8 @@ mojo_library(
 # under a run handle, as komira_sql_stream_run is for SQL.
 # komira_arrow_binding answers the scan binding of an Arrow IPC file (the File
 # format; a stream is refused) as komira_json_binding does for a JSON Lines file.
+# komira_orc_binding answers the scan binding of an ORC file, the one SQL's
+# read_orc('path') scans.
 # komira_register_arrow_stream goes the other way: it drains a caller's
 # Arrow C stream into a table the session holds, and releases it.
 # komira_add_sql_binding binds a table name to the bytes of a WireBoundSource:
@@ -285,7 +296,7 @@ mojo_library(
 # then reads them through the object store.
 # It is published only if every gate driver passes, each of which dlopens it
 # with RTLD_NOW and calls it as a foreign host would:
-#   gate_version       the version is 1014 (1.14);
+#   gate_version       the version is 1015 (1.15);
 #   gate_new_free      handles are non-NULL, distinct and hold separate sessions,
 #                      freeing NULL is a no-op, and a context (with its
 #                      engine's workers) is created and freed again;
@@ -307,6 +318,8 @@ mojo_library(
 #                      a good input through the two-call protocol, NULL ctx -1,
 #                      NULL input or out_len -2, a bad file or plan -3 with a
 #                      last error, and a good call afterwards leaves no error.
+#   gate_orc_binding   the same for an ORC file pyarrow wrote, a text file -3
+#                      with the footer message naming its path, at step bind.
 #   gate_plan_render also: plan_len 64 MiB plus one and UINT64_MAX are -5 with
 #                      nothing written and no read of the plan; exactly 64 MiB
 #                      is read (garbage, so -3). gate_parquet_schema also: a
@@ -360,6 +373,7 @@ _LIBKOMIRA = dict(
         "komira_last_error",
         "komira_last_error_code",
         "komira_last_error_step",
+        "komira_orc_binding",
         "komira_register_parquet",
         "komira_parquet_schema",
         "komira_parquet_source",
@@ -394,6 +408,7 @@ _LIBKOMIRA = dict(
         "tests/gate/gate_no_extra_exports.mojo",
         "tests/gate/gate_null_ctx.mojo",
         "tests/gate/gate_null_out_len.mojo",
+        "tests/gate/gate_orc_binding.mojo",
         "tests/gate/gate_csv_binding.mojo",
         "tests/gate/gate_error_code_step.mojo",
         "tests/gate/gate_json_binding.mojo",

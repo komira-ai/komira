@@ -101,7 +101,7 @@ Fixed before this design, and not reopened here:
 - **Calls it does not bind.** `komira_register_csv`, `komira_register_json`,
   `komira_register_arrow_stream`, `komira_arrow_binding` and `komira_sql_stream_run` have no function
   in the addon; the run
-  handle serves `planStreamRun` only.
+  handle serves `planStreamRun` only. Nor has `komira_orc_binding`.
 - **EXISTS** The Arrow import of [Arrow: from the C stream to
   JavaScript](#arrow-from-the-c-stream-to-javascript), steps 1 to 3, over the stream
   `komira_sql_stream` fills (drained on the session thread) and over a stream handed to
@@ -206,7 +206,7 @@ Fixed before this design, and not reopened here:
 
 ### The library under it
 
-- **EXISTS** `libkomira` is at ABI 1.14, with the exports of its golden
+- **EXISTS** `libkomira` is at ABI 1.15, with the exports of its golden
   ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)).
   - `komira_sql_stream` (1.3) runs SQL text and answers an Arrow C stream.
     `komira_sql_stream_run` (1.6) runs it under a run handle that another thread cancels
@@ -229,6 +229,8 @@ Fixed before this design, and not reopened here:
     `komira_json_binding` does for a JSON Lines file. The addon does not bind it.
   - `komira_bind_source` (1.14) is `komira_add_sql_binding` under the name of what it does; a
     plan's Parquet scan reads the source by that name (`WireParquetSource.bound_source`).
+  - `komira_orc_binding` (1.15) answers the scan binding of an ORC file, the one SQL's
+    `read_orc('path')` scans. The addon does not bind it.
   - On linux-x86_64 it is one file with its native owners' C linked in, as on macOS, with run path
     `$ORIGIN/lib:$ORIGIN`; its size is in the table of [src/so/README.md](../../src/so/README.md).
   - It needs the three Mojo runtime libraries at load time: `libKGENCompilerRTShared`,

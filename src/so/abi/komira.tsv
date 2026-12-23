@@ -1,4 +1,4 @@
-version	1.14
+version	1.15
 # The C ABI of libkomira. One row per export: symbol, return type, argument types, the version that added it.
 # Types are Mojo's, origins dropped; see tools/build/mojo/abi_golden.bzl. Adding a row raises the minor version.
 # Changing or removing one raises the major version (status.mojo: ABI_MAJOR, ABI_MINOR).
@@ -9,6 +9,7 @@ komira_ctx_free	None	Handle	1.0
 komira_last_error	Int32	Handle,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.0
 komira_last_error_code	Int32	Handle,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.7
 komira_last_error_step	Int32	Handle	1.7
+komira_orc_binding	Int32	Handle,CStr,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.15
 komira_register_parquet	Int32	Handle,CStr,CStr	1.1
 komira_parquet_schema	Int32	Handle,CStr,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.1
 komira_csv_binding	Int32	Handle,CStr,UInt8,Int32,Int32,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.1

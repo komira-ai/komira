@@ -54,6 +54,8 @@
   `plan_result`, the answer of a serialized plan run with no SQL front end
   (`STEP_DECODE` names its decode step), in its second form under a caller's
   `RunControl`.
+  `orc_binding_bytes` is the binding of an ORC file, the source SQL's
+  `read_orc` scans.
 
 `_c_abi.mojo` is the library's C surface (`komira_abi_version`,
 `komira_ctx_new`, `komira_ctx_new_with_options`, `komira_ctx_free`, `komira_last_error`, `komira_last_error_code`, `komira_last_error_step`, the source and
@@ -111,6 +113,7 @@ from .sources import (
     STEP_DECODE,
     is_cancelled_error,
     json_binding_bytes,
+    orc_binding_bytes,
     parquet_schema_bytes,
     parquet_source_bytes,
     plan_render_text,

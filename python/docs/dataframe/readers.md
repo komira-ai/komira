@@ -44,6 +44,15 @@ given `compat_level=polars.CompatLevel.oldest()`. The file is read again when th
 frame runs, and a column found with another type than at the reader is refused by
 name. It needs libkomira ABI 1.13.
 
-`komira.read_orc` is refused by name (newer than 0.1.1623): the engine does not run an ORC scan.
+`komira.read_orc(path, columns=None)` (newer than 0.1.1623) reads one local ORC file, of any
+codec the ORC format has. Its columns and their types come from the file's footer when the reader
+is called, through the binding SQL's `read_orc('path')` scans. `columns=` keeps those columns in the
+file's order, not the list's, as pandas' `read_orc` does; a name the file lacks raises `KeyError`.
+pandas' `dtype_backend` and `filesystem` raise `UnsupportedOperation`. A column is read if it is a
+boolean, an integer of 8 to 64 bits, a float32 or float64, a string or a date; a file with another
+column (a timestamp, decimal, binary, list, map or struct), a Hive ACID file and a glob raise
+`UnsupportedOperation`, and a missing file and a file that is not ORC raise `BindError`, each with the
+engine's message naming the file. An ORC object on a store is not read yet (`STORAGE_URL_REFUSED`).
+The file is read again when the frame runs. It needs libkomira ABI 1.15.
 
 Back to [the DataFrame overview](overview.md).

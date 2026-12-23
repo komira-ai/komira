@@ -682,7 +682,7 @@ Engine today: cut (`SOURCE_ORC`, one local file) when the scan's columns were bo
 
 pandas-shaped (`km`):
 
-- `km.read_orc(path)` (not built): refused by name in the Python skin before a plan is built
+- `km.read_orc(path, columns=None, *, session=None)`: the binding of `komira_orc_binding` (ABI 1.15), the one SQL's `read_orc('path')` scans; `columns=` keeps the named columns in the file's order, as pandas' `read_orc` does; `dtype_backend` and `filesystem` refused
 
 polars-shaped (`kpl`):
 

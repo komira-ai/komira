@@ -433,16 +433,26 @@ def _avro_tvf_scan(path: String) raises -> LogicalPlan:
     return LogicalPlan.scan_from_source(SourceVariant(av^), schema^)
 
 
-def _orc_tvf_scan(path: String) raises -> LogicalPlan:
-    """The LAZY scan leaf of `read_orc('path')`: a binding-backed `SourceVariant`
-    (`komira.orc`) through `scan_from_source`, carrying the footer schema and
-    the file's mtime (the source folds the mtime into its identity, so two reads
-    of one path across a rewrite are two different sources)."""
+def orc_file_source(path: String) raises -> SourceVariant:
+    """The binding-backed source (`komira.orc`) of the ORC file at `path`: the
+    footer schema `orc_tvf_schema` reads (and its refusals), no projection, and
+    the file's mtime (the source folds the mtime into its identity, so two
+    reads of one path across a rewrite are two different sources).
+    `read_orc('path')`'s scan leaf and libkomira's `komira_orc_binding` are
+    both this source."""
     var schema = orc_tvf_schema(path)
     var os = OrcSource(
         String(path),
-        schema.copy(),
+        schema^,
         List[Int](),
         mtime_ns=UInt64(FileIdentity.stat_path(String(path)).mtime_ns),
     )
-    return LogicalPlan.scan_from_source(SourceVariant(os^), schema^)
+    return SourceVariant(os^)
+
+
+def _orc_tvf_scan(path: String) raises -> LogicalPlan:
+    """The LAZY scan leaf of `read_orc('path')`: `orc_file_source` through
+    `scan_from_source`, at the source's footer schema."""
+    var source = orc_file_source(path)
+    var schema = source.schema()
+    return LogicalPlan.scan_from_source(source^, schema^)

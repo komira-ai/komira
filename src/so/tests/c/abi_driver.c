@@ -77,6 +77,7 @@ DECLARE(komira_ctx_free);
 DECLARE(komira_last_error);
 DECLARE(komira_last_error_code);
 DECLARE(komira_last_error_step);
+DECLARE(komira_orc_binding);
 DECLARE(komira_register_parquet);
 DECLARE(komira_parquet_schema);
 DECLARE(komira_parquet_source);
@@ -119,6 +120,7 @@ static int bind_all(void *lib) {
     BIND(komira_last_error);
     BIND(komira_last_error_code);
     BIND(komira_last_error_step);
+    BIND(komira_orc_binding);
     BIND(komira_register_parquet);
     BIND(komira_parquet_schema);
     BIND(komira_parquet_source);
@@ -1165,6 +1167,18 @@ int main(void) {
     expect_error_step_code(ctx, KOMIRA_STEP_BIND, "");
     CHECK(p_komira_arrow_binding(ctx, NULL, out, sizeof out, &out_len) == KOMIRA_ERR_NULL_ARG);
     CHECK(p_komira_arrow_binding(NULL, "two_columns.parquet", out, sizeof out, &out_len) == KOMIRA_ERR_NULL_CTX);
+    CHECK(p_komira_orc_binding(ctx, "no_such_file.orc", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    expect_error_step_code(ctx, KOMIRA_STEP_BIND, "SQL_BIND_ERROR");
+    /* A Parquet file is not ORC: its footer cannot be read, refused naming the path, at bind. */
+    CHECK(p_komira_orc_binding(ctx, "two_columns.parquet", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    {
+        char refused[512];
+        CHECK(starts_with(last_error_text(ctx, refused, sizeof refused),
+                          "SQL bind error: read_orc('two_columns.parquet') cannot read the file's footer: "));
+    }
+    expect_error_step_code(ctx, KOMIRA_STEP_BIND, "SQL_BIND_ERROR");
+    CHECK(p_komira_orc_binding(ctx, NULL, out, sizeof out, &out_len) == KOMIRA_ERR_NULL_ARG);
+    CHECK(p_komira_orc_binding(NULL, "two_columns.parquet", out, sizeof out, &out_len) == KOMIRA_ERR_NULL_CTX);
 
     /* The input bound is the header's: one byte over is refused before any read. */
     static const uint8_t plan[1] = {0};
