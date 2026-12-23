@@ -9,7 +9,7 @@ credential (`AwsKeys`, `AzureKey`, `AzureSas`, ...). The pandas-shaped `DataFram
 (`read_parquet`, `read_csv`, `read_json`, `read_feather`), reads a SQLite file by
 `sqlite:` connection string (`read_sql`, `read_sql_query`, `read_sql_table`), groups and reduces them
 (`groupby`, `agg`), stacks frames (`concat`), melts wide columns into long
-rows (`melt`), and builds a plan that runs, with no SQL, at
+rows (`melt`), reads integers and text as timestamps (`to_datetime`), and builds a plan that runs, with no SQL, at
 `materialize()` (docs/design/dataframe_surface.md). The public names
 are exactly `__all__`; every other module is private
 (docs/design/python_package.md). Importing the package does not load the
@@ -48,6 +48,7 @@ from ._pivot import crosstab
 from ._refusals import MODULE as _MODULE_REFUSALS
 from ._refusals import refused as _refused
 from ._series import Series
+from ._series_dates import to_datetime
 from ._session import Result, Session
 from ._sources import files
 
@@ -121,4 +122,5 @@ __all__ = [
     "read_sql",
     "read_sql_query",
     "read_sql_table",
+    "to_datetime",
 ]

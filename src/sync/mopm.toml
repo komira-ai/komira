@@ -1,7 +1,7 @@
 [package]
 name = "komira-ai/sync"
 version = "0.1.0"
-description = "SpinMutex, a mutual-exclusion lock for plain (non-async) code, over one atomic word."
+description = "SpinMutex, a mutual-exclusion lock for plain (non-async) code, over one atomic word, and Condvar, a signal a thread waits for until a time limit read from a Clock."
 license = "Apache-2.0"
 repository = "https://github.com/komira-ai/komira"
 readme = "README.md"
@@ -9,6 +9,7 @@ mojo = ["1.1.0"]
 
 [dependencies]
 "komira-ai/atomic_alias" = { path = "../atomic_alias", version = "0.1" }
+"komira-ai/clock" = { path = "../clock", version = "0.1" }
 
 [dev-dependencies]
 "komira-ai/fork_join" = { path = "../fork_join", version = "0.1" }

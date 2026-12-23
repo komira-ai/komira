@@ -1,5 +1,5 @@
-// komira: SQL over local files and object stores, with libkomira, the komira query engine, in
-// process (docs/design/typescript_package.md).
+// komira: lazy frames in the shape of nodejs-polars and SQL over local files and object stores,
+// with libkomira, the komira query engine, in process (docs/design/typescript_package.md).
 //
 // This is the package's one entry. Its public names are exactly the ones
 // exported here; every other module is private. Importing it loads nothing:
@@ -29,8 +29,12 @@ export type {
 } from "./credentials.ts";
 export { KomiraError, LibraryLoadError, UnsupportedCpuError, UnsupportedOperation } from "./errors.ts";
 export type { KomiraErrorFields, Step } from "./errors.ts";
+export { Expr, col, lit } from "./expr.ts";
+export type { LiteralValue } from "./expr.ts";
 export { files } from "./files.ts";
 export type { FileSource, FilesOptions } from "./files.ts";
+export { LazyDataFrame, LazyGroupBy, scanParquet } from "./frame.ts";
+export type { CollectOptions, ScanParquetOptions, ScanPath } from "./frame.ts";
 export { Result } from "./result.ts";
 export { Session, registerParquet, sql } from "./session.ts";
 export type { CsvOptions, FilePath, SessionOptions } from "./session.ts";

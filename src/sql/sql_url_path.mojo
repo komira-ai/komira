@@ -56,7 +56,7 @@ def _is_store_scheme(scheme: String) -> Bool:
 def refuse_url_path(path: String, format: String) raises:
     """Raise `STORAGE_URL_REFUSED` when `path` is a URL (`url_scheme`), and
     return otherwise. `format` names what the door reads (`Parquet`, `CSV`,
-    `JSON`, `Avro`). The message names the URL and the spelling that reads
+    `JSON`, `Avro`, `ORC`). The message names the URL and the spelling that reads
     it: a name bound with `add_sql_binding` to a files source of the URL for
     Parquet on a store this library reads; for any other format on such a
     store, that its objects are not read yet; for any other scheme, that no
