@@ -164,9 +164,12 @@ _Static_assert(KOMIRA_MAX_INPUT_BYTES == 64 * 1024 * 1024, "KOMIRA_MAX_INPUT_BYT
 _Static_assert(KOMIRA_BIND_SESSION == 1, "KOMIRA_BIND_SESSION");
 _Static_assert(KOMIRA_CRED_AWS_KEYS == 1, "KOMIRA_CRED_AWS_KEYS");
 _Static_assert(KOMIRA_CRED_OAUTH2_CLIENT == 8, "KOMIRA_CRED_OAUTH2_CLIENT");
+_Static_assert(KOMIRA_CRED_PASSWORD == 9, "KOMIRA_CRED_PASSWORD");
 _Static_assert(KOMIRA_FIELD_KEY_ID == 1, "KOMIRA_FIELD_KEY_ID");
 _Static_assert(KOMIRA_FIELD_SECRET == 2, "KOMIRA_FIELD_SECRET");
 _Static_assert(KOMIRA_FIELD_TOKEN_URL == 13, "KOMIRA_FIELD_TOKEN_URL");
+_Static_assert(KOMIRA_FIELD_USER == 14, "KOMIRA_FIELD_USER");
+_Static_assert(KOMIRA_FIELD_PASSWORD == 15, "KOMIRA_FIELD_PASSWORD");
 /* The header's Arrow structs have the layout of the Arrow specification. */
 _Static_assert(sizeof(struct ArrowArrayStream) == 5 * sizeof(void *), "ArrowArrayStream");
 _Static_assert(sizeof(struct ArrowSchema) == 9 * 8, "ArrowSchema");
