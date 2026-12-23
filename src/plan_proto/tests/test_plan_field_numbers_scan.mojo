@@ -585,6 +585,7 @@ def _binding(mut L: _Ledger) raises -> List[UInt8]:
     _u(L, b, "WireScanBinding.orientation", 3)
     _u(L, b, "WireScanBinding.legacy_source_type", 4)
     _u(L, b, "WireScanBinding.variant_tag", 5)
+    _m(L, b, "WireScanBinding.access", _access(L))
     return b^
 
 
@@ -607,6 +608,8 @@ def test_scan_binding(mut L: _Ledger) raises:
     assert_equal(m.orientation.number(), 3, "WireScanBinding: m.orientation.number()")
     assert_equal(m.legacy_source_type.number(), 4, "WireScanBinding: m.legacy_source_type.number()")
     assert_equal(m.variant_tag.number(), 5, "WireScanBinding: m.variant_tag.number()")
+    assert_equal(m.access.value().credential, "raw-etl", "WireScanBinding: m.access.value().credential")
+    assert_equal(m.access.value().addressing.number(), 2, "WireScanBinding: m.access.value().addressing.number()")
     _same(encode_proto(m), b, "WireScanBinding")
     var bools = _one_hot_row("WireScanBinding")
     for k in range(len(bools)):
@@ -937,6 +940,7 @@ WireScanBinding.has_legacy_source_type 16
 WireScanBinding.legacy_source_type 13
 WireScanBinding.variant_tag 14
 WireScanBinding.has_stats 15
+WireScanBinding.access 17
 WireParquetSource.paths 1
 WireParquetSource.schema 2
 WireParquetSource.has_name 3

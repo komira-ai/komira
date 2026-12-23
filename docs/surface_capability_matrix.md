@@ -252,8 +252,8 @@ Every cell, `yes` when filled and `-` when missing:
 | Capability | `pandas` | `polars` | `sql` | `mojo_polars` | `ts_polars` | `excel` |
 |---|---|---|---|---|---|---|
 | `scan_parquet` | yes | yes | yes | - | yes | - |
-| `scan_csv` | yes | yes | - | - | - | - |
-| `scan_jsonl` | yes | yes | - | - | - | - |
+| `scan_csv` | yes | yes | - | - | yes | - |
+| `scan_jsonl` | yes | yes | - | - | yes | - |
 | `scan_orc` | - | - | - | - | - | - |
 | `scan_avro` | - | - | - | - | - | - |
 | `scan_arrow_ipc` | - | - | - | - | - | - |
@@ -264,7 +264,7 @@ Every cell, `yes` when filled and `-` when missing:
 | `filter` | yes | yes | yes | - | yes | - |
 | `project` | yes | yes | yes | - | yes | - |
 | `computed_column` | yes | yes | yes | - | yes | - |
-| `cast` | yes | yes | yes | - | - | - |
+| `cast` | yes | yes | yes | - | yes | - |
 | `case_when` | - | yes | yes | - | - | - |
 | `in_list` | yes | yes | yes | - | - | - |
 | `between` | - | yes | yes | - | - | - |
@@ -286,10 +286,10 @@ Every cell, `yes` when filled and `-` when missing:
 | `aggregate` | yes | yes | yes | - | yes | - |
 | `group_by` | yes | yes | yes | - | yes | - |
 | `window` | yes | yes | yes | - | - | - |
-| `sort` | yes | yes | yes | - | - | - |
+| `sort` | yes | yes | yes | - | yes | - |
 | `topn` | yes | yes | yes | - | - | - |
 | `topn_per_group` | - | - | - | - | - | - |
-| `limit` | yes | yes | yes | - | - | - |
+| `limit` | yes | yes | yes | - | yes | - |
 | `distinct` | yes | yes | yes | - | - | - |
 | `union` | yes | yes | yes | - | - | - |
 | `subquery` | - | - | yes | - | - | - |

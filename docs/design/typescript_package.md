@@ -206,7 +206,7 @@ Fixed before this design, and not reopened here:
 
 ### The library under it
 
-- **EXISTS** `libkomira` is at ABI 1.14, with the exports of its golden
+- **EXISTS** `libkomira` is at ABI 1.15, with the exports of its golden
   ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)).
   - `komira_sql_stream` (1.3) runs SQL text and answers an Arrow C stream.
     `komira_sql_stream_run` (1.6) runs it under a run handle that another thread cancels
@@ -411,12 +411,14 @@ session's thread, so it is not offered.
 
 ### Explicitly later
 
-- **The rest of the DataFrame-style builder.** Its first verbs are in the package: `scanParquet`,
-  `filter`, `select`, `groupBy` with `agg` and `len`, and `collect`, which builds a
-  `WirePlanEnvelope` with the TypeScript encoder of `komira.plan.v1` (`node/src/plan_wire.ts`, to be
-  shared with the Excel SDK) and submits it through `komira_plan_stream_run`, as the Python
-  surfaces do (the `ts_polars` cells of `tests/surface_capability_matrix.bzl`). The other
-  nodejs-polars verbs (`withColumns`, `sort`, `head`, `limit`, `join`, `scanCSV`, ...) follow.
+- **The rest of the DataFrame-style builder.** Its first verbs are in the package: the readers
+  `scanParquet`, `scanCsv` and `scanNdjson`; `filter`, `select`, `withColumns`, `sort`, `head`,
+  `limit`, `groupBy` with `agg` and `len`; `Expr.cast` with its `DataType`s; and `collect`, which
+  builds a `WirePlanEnvelope` with the TypeScript encoder of `komira.plan.v1`
+  (`node/src/plan_wire.ts`, to be shared with the Excel SDK) and submits it through
+  `komira_plan_stream_run`, as the Python surfaces do (the `ts_polars` cells of
+  `tests/surface_capability_matrix.bzl`). The other nodejs-polars verbs (`join`, `over`, `unique`,
+  the `str` and `dt` namespaces, ...) follow.
 - **The Excel SDK** (§6).
 - **UDFs written in TypeScript.** They run in Node worker processes, the `komira/node` runtime of
   [udf_runtime_interface.md](udf_runtime_interface.md), never in the engine's process or in an
