@@ -8,6 +8,14 @@ HTTP/2 and TLS. The pieces:
   connections, handing each parsed `HttpRequest` to a dispatcher (the
   `RequestDispatcher` trait, or one of its context-carrying, suspendable or
   type-erased variants) and writing its `HttpResponse`.
+- Streamed request bodies (`dispatch_streamed.mojo`): a
+  `StreamedRequestDispatcher` is called with the request head as soon as it
+  is parsed, and pulls the body through a `RequestBodyReader`
+  (`request_body.mojo`) one buffer at a time; the server reads the socket
+  only when the handler pulls. `max_body_bytes` does not apply to these
+  bodies. Drive it with `serve_one_iteration_streamed`.
+- `UnixSocketHttpServer` (`unix_listener.mojo`): an `HttpServer` that
+  listens on an AF_UNIX socket path; every serve loop runs on it.
 - `http_server.routing`: `Router` maps a method and a path pattern
   (`/users/:id` binds `id`; a trailing `/*` matches any suffix) to a handler
   id, tells a wrong method (405, with the path's methods for its `Allow`
@@ -29,7 +37,7 @@ HTTP/2 and TLS. The pieces:
   `GcpServerlessEntry`, for Google Cloud Run), and `parse_serve_port`.
 
 It does not authenticate requests, serve static files or compress
-responses.
+responses, and it serves TLS on TCP only.
 
 ## Examples
 
@@ -92,6 +100,105 @@ assert_false(Bool(cors.before(get, ctx)))  # not a preflight: the handler runs
 var response = HttpResponse(status=Int32(200))
 cors.after(get, response, ctx)
 assert_equal(response.headers["access-control-allow-origin"], "*")
+```
+
+A handler that pulls each request body in pieces, on a server listening on
+a Unix socket path. The body is five times `max_body_bytes`, which caps
+only the buffered rounds:
+
+```mojo module
+from std.os import chdir, remove, rmdir
+from std.tempfile import mkdtemp
+from std.testing import assert_equal, assert_true
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.socket_io import try_io_read, try_io_write
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
+from async_rt.runtime.unix_stream import UnixStream
+from http_core.codec.types import HttpRequest, HttpResponse
+from http_server.dispatch_streamed import (
+    StreamedRequestDispatcher,
+    serve_one_iteration_streamed,
+)
+from http_server.request_body import RequestBodyReader
+from http_server.routing import Router
+from http_server.server import HttpServerConfig
+from http_server.unix_listener import UnixSocketHttpServer
+
+
+struct CountUpload(StreamedRequestDispatcher):
+    """Reads each body through one 1 KiB buffer; answers with its size."""
+
+    var pieces: Int
+
+    def __init__(out self):
+        self.pieces = 0
+
+    def dispatch_streamed[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        var req: HttpRequest,
+        mut body: RequestBodyReader,
+    ) raises -> HttpResponse:
+        # The head is here before any body byte: refuse from it, or go on.
+        var buf = List[UInt8](length=1024, fill=0)
+        var total = 0
+        while True:
+            var n = body.read(Span(buf))  # the next piece; 0 at the end
+            if n == 0:
+                break
+            self.pieces += 1
+            total += n
+        return HttpResponse.ok(String(total))
+
+
+def main() raises:
+    # A short relative path: an AF_UNIX address holds at most 107 bytes.
+    var scratch = mkdtemp()
+    chdir(scratch)
+    var config = HttpServerConfig.default_ephemeral()
+    config.max_body_bytes = 1000
+    var unix = UnixSocketHttpServer.bind("upload.sock", config, Router())
+    assert_equal(unix.path(), "upload.sock")
+    var client = UnixStream.connect("upload.sock")
+
+    var request = String(
+        "PUT /blob HTTP/1.1\r\nHost: local\r\nContent-Length: 5000\r\n\r\n"
+    )
+    var wire = List[UInt8](request.as_bytes())
+    wire.extend(List[UInt8](length=5000, fill=UInt8(ord("x"))))
+    var sent = try_io_write(client.fd(), Span(wire))
+    assert_equal(Int(sent.value()), len(wire))
+
+    var handler = CountUpload()
+    var answer = String()
+    var buf = List[UInt8](length=4096, fill=0)
+    for _ in range(200):  # one poll of the server's reactor at a time
+        if answer.endswith("5000"):
+            break
+        _ = serve_one_iteration_streamed[
+            CountUpload, BlockingRuntime[NoopSink]
+        ](
+            unix.server(),
+            handler,
+            timeout_us=Int32(20_000),
+            body_idle_timeout_ms=1000,
+        )
+        var got = try_io_read(client.fd(), Span(buf))
+        if got.is_ready():
+            for i in range(Int(got.value())):
+                answer += chr(Int(buf[i]))
+    assert_true(answer.startswith("HTTP/1.1 200 OK\r\n"))
+    assert_true(answer.endswith("\r\n\r\n5000"))
+    assert_true(handler.pieces >= 5)  # 5,000 bytes through a 1,024-byte buffer
+    _ = client^
+    _ = unix^
+    remove("upload.sock")  # the socket file stays until its owner removes it
+    rmdir(scratch)
 ```
 
 The listen port from a port flag's value:
