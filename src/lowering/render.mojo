@@ -302,6 +302,7 @@ def _segment_text(seg: SegmentDescPod) -> String:
                 out += ", "
             out += s.orc_schema.field_name(i) + ":"
             out += String(s.orc_schema.field_arrow_type(i))
+        out += "]"
     elif seg.source_kind == SOURCE_AVRO:
         ref s = seg.source_spec
         out += " path=" + s.avro_path + " columns=["
