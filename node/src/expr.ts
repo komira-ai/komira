@@ -20,6 +20,7 @@
 // is a safe integer is an integer literal (an Int32 when it is a column of its
 // own, else the type of the column beside it), any other number a Float64.
 
+import { castTarget, type DataType } from "./datatypes.ts";
 import { UnsupportedOperation } from "./errors.ts";
 import {
   aggField,
@@ -50,6 +51,8 @@ const DYN_FLOAT = "dyn_float";
 const NULL = "null";
 const NUM4 = new Set(["int32", "int64", "float32", "float64"]);
 const NUMBERS = new Set([...NUM4, DYN_INT, DYN_FLOAT]);
+const SMALL_INTEGERS = new Set(["int8", "int16", "uint8", "uint16", "uint32"]);
+const STRINGS = new Set(["string", "large_string", "utf8_view"]);
 
 const INT32_MIN = -(2n ** 31n);
 const INT32_END = 2n ** 31n;
@@ -315,6 +318,32 @@ function isTrue(node: Node): Node {
   return isPredicate(node) ? node : compare("eq", node, litNode(true));
 }
 
+/**
+ * `node` cast to `target` where the engine runs that cast
+ * (python/komira/pl/_expr.py, `_checked_cast`): a value of the type itself
+ * as it is; between int32, int64, float32 and float64, a float to an integer
+ * truncated toward zero first, as polars casts it; a narrower integer to one
+ * of those; and one of those to a string. Reading a number from text, and
+ * every other cast, is refused.
+ */
+function checkedCast(node: Node, scope: Scope, target: CastTarget, tryCast: boolean): Node {
+  const source = scope.arrowType(node);
+  if (source === target || (STRINGS.has(source) && target === "string")) {
+    return node;
+  }
+  if (NUM4.has(source) && NUM4.has(target)) {
+    const truncated = source.startsWith("float") && target.startsWith("int") ? unary("trunc", node) : node;
+    return cast(truncated, target, tryCast);
+  }
+  if (SMALL_INTEGERS.has(source) && NUM4.has(target) && !(source === "uint32" && target === "int32")) {
+    return cast(node, target, tryCast);
+  }
+  if (NUM4.has(source) && target === "string") {
+    return cast(node, target, tryCast);
+  }
+  throw new UnsupportedOperation(`cast: a cast from ${source} to ${target} is not supported yet`);
+}
+
 // ---- the sums and statistics (python/komira/pl/_expr.py) ---------------------------
 
 /** The sum of each input type: [the type it is summed as, or null for itself; polars' type]. */
@@ -537,6 +566,27 @@ export class Expr {
   /** The same as `alias`. */
   as(name: string): Expr {
     return this.alias(name);
+  }
+
+  // ---- types ----
+
+  /**
+   * The value as the type `dtype`, a DataType. As in nodejs-polars, `strict`
+   * is false unless given: a value that does not convert is then null; with
+   * `strict` true it fails the query. A float becomes an integer truncated
+   * toward zero, as in polars. The casts are among Int32, Int64, Float32 and
+   * Float64, from a narrower integer to one of those, and from one of those
+   * to Utf8; a cast to the value's own type changes nothing. Any other cast,
+   * reading a number from text among them, rejects `collect()` with an
+   * UnsupportedOperation.
+   */
+  cast(dtype: DataType, strict?: boolean): Expr {
+    const target = castTarget(dtype, "cast");
+    if (strict !== undefined && typeof strict !== "boolean") {
+      throw new TypeError("cast: strict must be a boolean");
+    }
+    const tryCast = strict !== true;
+    return this.#unary((a, s) => checkedCast(a, s, target, tryCast));
   }
 
   // ---- aggregates ----

@@ -21,19 +21,44 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 _PROGRAMS = [
     "aggregate_select",
     "arithmetic",
+    "cast",
     "compare",
     "design_example",
     "filter",
     "filter_column",
     "group_by_agg",
     "group_by_len",
+    "head",
+    "head_default",
+    "head_past_end",
+    "head_then_filter",
+    "head_zero",
     "integer_division",
+    "limit",
     "modulo",
     "nulls",
+    "scan_csv",
+    "scan_csv_sorted",
+    "scan_ndjson",
     "scan_parquet",
     "select",
     "select_literal",
+    "sort",
+    "sort_descending",
+    "sort_nulls_last",
+    "sort_per_key",
+    "sort_then_group_by",
+    "sort_then_select",
+    "sort_then_with_columns",
+    "with_columns",
 ]
+
+# The trips table's CSV and NDJSON copies, committed: the programs whose
+# `source` names one read it, and DuckDB reads the same file for its answer.
+_COPIES = {
+    "trips.csv": "fixtures/trips.csv",
+    "trips.ndjson": "fixtures/trips.ndjson",
+}
 
 # The trips table as Parquet and DuckDB's answer to each program, written by
 # the pinned DuckDB (sql/trips.sql, sql/answers.sql). Nothing komira builds is
@@ -44,6 +69,7 @@ sql_oracle(
         "sql/trips.sql",
         "sql/answers.sql",
     ],
+    inputs = _COPIES,
     outputs = ["trips.parquet"] + [p + ".tsv" for p in _PROGRAMS],
 )
 
@@ -63,7 +89,7 @@ _TESTS = {f[len("test_"):-len(".mjs")]: f for f in glob(["test_*.mjs"])}
     data = _PACKAGE | {
         "answers/{}.tsv".format(p): ":oracle[{}.tsv]".format(p)
         for p in _PROGRAMS
-    } | {
+    } | _COPIES | {
         "duckdb_oracle.mjs": "duckdb_oracle.mjs",
         "frame_programs.ts": "komira//node:tests/frame_programs.ts",
         "render.ts": "komira//node:tests/conformance/render.ts",
