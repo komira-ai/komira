@@ -32,10 +32,10 @@
 
 from std.ffi import external_call
 from std.memory import ArcPointer
-from std.testing import TestSuite, assert_equal, assert_false
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from atomic_alias import AtomicI32, AtomicI64
-from clock import ManualClock, MonotonicClock
+from clock import Clock, ManualClock, MonotonicClock
 
 from async_rt.runtime.fixed_lane import (
     FixedLane,
@@ -104,6 +104,18 @@ def _await_entered(
     raise Error("hang guard: " + what)
 
 
+def _await_answer(
+    call: LaneCall[_Gated], clock: ManualClock, what: String
+) raises:
+    """Yields until `call` polls as answered on `clock`; raises naming
+    `what` after `_SPIN_LIMIT` yields."""
+    for _ in range(_SPIN_LIMIT):
+        if call.poll(clock.now_ns()) == LANE_ANSWERED:
+            return
+        _yield()
+    raise Error("hang guard: " + what)
+
+
 struct _Gated(IoWork):
     """Counts itself in, waits at the gate when `gated`, records its tag,
     names the thread it ran on, and raises when `fail` is set."""
@@ -154,6 +166,7 @@ def _submit(
 ) raises -> LaneCall[_Gated]:
     var sub = lane.submit(work^, deadline_ns)
     assert_equal(sub.status, LANE_SUBMIT_OK)
+    assert_true(sub.accepted())
     return sub.take_call()
 
 
@@ -226,25 +239,50 @@ def test_a_call_past_its_deadline_answers_late_and_the_lane_keeps_n_threads() ra
     assert_equal(lane.thread_count(), 2)
 
     counts[].gate.store(Int32(1))
-    _await(counts, Int64(2), "the late call to finish once the gate opened")
-    assert_equal(late.poll(clock.now_ns()), LANE_ANSWERED)
+    _await_answer(late, clock, "the late call to answer once the gate opened")
     assert_equal(late.take_work().tag, Int64(7))
     assert_equal(lane.thread_count(), 2)
 
 
+struct _Reads(Movable):
+    """How often a `_CountingClock` and its copies were read."""
+
+    var n: AtomicI64
+
+    def __init__(out self):
+        self.n = AtomicI64(Int64(0))
+
+
+struct _CountingClock(Clock, Copyable, Movable, Deinitable):
+    """A manual clock that counts its readings, so the test can tell that a
+    waiting caller is inside its wait and still looking at the time."""
+
+    var manual: ManualClock
+    var reads: ArcPointer[_Reads]
+
+    def __init__(out self, start_ns: UInt64):
+        self.manual = ManualClock(start_ns=start_ns)
+        self.reads = ArcPointer(_Reads())
+
+    def now_ns(self) -> UInt64:
+        var now = self.manual.now_ns()
+        _ = self.reads[].n.fetch_add(Int64(1))
+        return now
+
+
 struct _Caller(ThreadBody):
-    """Waits on one lane call on a manual clock, on a thread of its own, and
-    keeps what the wait answered."""
+    """Waits on one lane call on a counting manual clock, on a thread of its
+    own, and keeps what the wait answered."""
 
     var call: LaneCall[_Gated]
-    var clock: ManualClock
+    var clock: _CountingClock
     var answer: UInt8
     var done: ArcPointer[_Counts]
 
     def __init__(
         out self,
         var call: LaneCall[_Gated],
-        clock: ManualClock,
+        clock: _CountingClock,
         done: ArcPointer[_Counts],
     ):
         self.call = call^
@@ -259,19 +297,28 @@ struct _Caller(ThreadBody):
 
 def test_a_waiting_caller_hears_late_when_the_manual_clock_reaches_the_deadline() raises:
     """A caller waits, on a thread of its own, for a gated call due at 5000
-    ns of a manual clock. It is still waiting while the clock stands short of
-    the deadline, and hears "late" once the test moves the clock there."""
+    ns of a manual clock 10 ns short of it, so its waits are short and it
+    reads the clock again and again. After ten readings it is still waiting;
+    it hears "late" once the test moves the clock to the deadline."""
     var counts = ArcPointer(_Counts())
     var waited = ArcPointer(_Counts())
-    var clock = ManualClock(start_ns=UInt64(4_990))
+    var clock = _CountingClock(start_ns=UInt64(4_990))
     var lane = FixedLane[_Gated]("js-remove", threads=1, queue_capacity=2)
     var call = _submit(lane, _Gated(counts, Int64(1), gated=True), UInt64(5_000))
+    _await_entered(counts, Int64(1), "the gated call to take the thread")
     var caller = NamedThread[_Caller](
         "js-test-caller", _Caller(call^, clock, waited)
     )
-    _await_entered(counts, Int64(1), "the gated call to take the thread")
+    for _ in range(_SPIN_LIMIT):
+        if clock.reads[].n.load() >= Int64(10):
+            break
+        _yield()
+    assert_true(
+        clock.reads[].n.load() >= Int64(10),
+        "hang guard: the caller never read its clock ten times",
+    )
     assert_equal(waited[].finished.load(), Int64(0))
-    clock.advance_ns(UInt64(10))
+    clock.manual.advance_ns(UInt64(10))
     var body = caller.join()
     assert_equal(body.answer, LANE_LATE)
     counts[].gate.store(Int32(1))
@@ -343,7 +390,8 @@ def test_a_call_whose_work_raises_answers_failed_and_the_thread_serves_on() rais
 
 def test_taking_the_work_of_a_call_that_has_not_answered_is_refused() raises:
     """Before the work ran, `take_work` raises instead of handing back work
-    that is still running; once taken, the work cannot be taken again."""
+    that is still running; the work of a queued call is not handed back by
+    its submission; once taken, the work cannot be taken again."""
     var counts = ArcPointer(_Counts())
     var lane = FixedLane[_Gated]("js-paths", threads=1, queue_capacity=2)
     var call = _submit(lane, _Gated(counts, Int64(1), gated=True), _NEVER)
@@ -353,6 +401,15 @@ def test_taking_the_work_of_a_call_that_has_not_answered_is_refused() raises:
     except e:
         early = String(e)
     assert_equal(early, "FixedLane js-paths: the call has not answered")
+    var queued = lane.submit(_Gated(counts, Int64(2)), _NEVER)
+    var no_work = String()
+    try:
+        _ = queued.take_work()
+    except e:
+        no_work = String(e)
+    assert_equal(
+        no_work, "FixedLane js-paths: the lane queued the work; wait on its call"
+    )
     counts[].gate.store(Int32(1))
     assert_equal(call.wait(MonotonicClock()), LANE_ANSWERED)
     _ = call.take_work()

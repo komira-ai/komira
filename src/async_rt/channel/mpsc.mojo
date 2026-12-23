@@ -9,8 +9,12 @@
 # consumer (: MpscReceiver is NOT Movable; single
 # consumer is identified by holding the handle).
 #
-# This form ships try-API + close + drain. Park-on-wake-by-address is
-# deferred. The lock-free push is the load-bearing claim:
+# This form ships try-API + close + drain, and one blocking call,
+# `recv_until`: a receive that waits for a value until a time limit read from
+# a `Clock` (package `clock`), on the `Condvar` of package `sync`. A waiting
+# receiver says so in `_receiver_waiting`; a send that published a value and
+# finds that word set gives the signal, and `close` always gives it. A send
+# that finds no receiver waiting pays one atomic load and nothing more. The lock-free push is the load-bearing claim:
 # ~5-8ns per send on contended workloads (vs ~50ns for a mutex-protected
 # queue).
 #
@@ -32,6 +36,8 @@
 from std.memory import ArcPointer, OwnedPointer, alloc
 from std.memory import UnsafePointer
 from atomic_alias import AtomicI32, AtomicU64
+from clock import Clock
+from sync import Condvar
 
 from containers.slab import Slab
 
@@ -86,6 +92,13 @@ struct _MpscShared[
     being valid as a UInt8 access pattern).
 
     Close-state: independent atomics for sender + receiver close.
+
+    Timed receive: `_receiver_waiting` is 1 while the receiver is inside
+    `recv_until` and may wait on `_signal`. The receiver stores it before it
+    looks at the ring a last time; a producer loads it after it published a
+    value. Both are sequentially consistent, so either the receiver sees the
+    value or the producer sees the word and gives the signal, which `Condvar`
+    keeps for a wait that has not started yet.
     """
 
     var _slots: Slab[Optional[Self.T]]
@@ -97,6 +110,8 @@ struct _MpscShared[
     var _sender_closed: OwnedPointer[AtomicI32]
     var _receiver_closed: OwnedPointer[AtomicI32]
     var _wake_word: OwnedPointer[AtomicI32]
+    var _receiver_waiting: AtomicI32
+    var _signal: Condvar
 
     def __init__(out self, capacity: UInt) raises:
         if capacity == 0:
@@ -157,6 +172,9 @@ struct _MpscShared[
         self._wake_word = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=wake_raw
         )
+
+        self._receiver_waiting = AtomicI32(Int32(0))
+        self._signal = Condvar()
 
         self._mask = cap_u64 - UInt64(1)
         self._capacity = cap_u64
@@ -243,6 +261,7 @@ struct MpscSender[
                     # restoring None — see try_recv).
                     self._shared[]._slots[idx] = Optional[Self.T](value^)
                     AtomicU64.store(slot_seq_ptr, pos + UInt64(1))
+                    self._wake_receiver()
                     return TRY_SEND_OK
                 # Lost the race; retry.
             elif slot_seq < pos:
@@ -288,6 +307,7 @@ struct MpscSender[
                     # We claimed pos exclusively. Move the value into the slot.
                     self._shared[]._slots[idx] = Optional[Self.T](value^)
                     AtomicU64.store(slot_seq_ptr, pos + UInt64(1))
+                    self._wake_receiver()
                     return TrySendOutcome[Self.T].ok()
                 # Lost the race; retry (value still owned).
             elif slot_seq < pos:
@@ -296,6 +316,13 @@ struct MpscSender[
             # else slot_seq > pos: producer ahead; bump and retry.
             attempts += 1
         return TrySendOutcome[Self.T].full(value^)
+
+    @always_inline
+    def _wake_receiver(mut self):
+        """After a value is published: give the signal when the receiver
+        waits in `recv_until` (see `_MpscShared`)."""
+        if self._shared[]._receiver_waiting.load() != Int32(0):
+            self._shared[]._signal.notify()
 
     def approx_depth(self) -> Int64:
         """Diagnostic accessor — approximate number of entries sitting in the
@@ -319,11 +346,13 @@ struct MpscSender[
         only signals closure for THIS clone; full multi-clone close-on-
         last-drop semantics are not implemented. Callers
         explicitly call close() on a designated sender (matches the typical
-        producer-coordinator pattern)."""
+        producer-coordinator pattern). A receiver waiting in `recv_until` is
+        woken, and answers TRY_RECV_CLOSED once the ring is empty."""
         AtomicI32.store(
             UnsafePointer(to=self._shared[]._sender_closed[]).unsafe_bitcast[Scalar[DType.int32]](),
             Int32(1),
         )
+        self._shared[]._signal.notify()
 
 
 # =============================================================================
@@ -436,6 +465,43 @@ struct MpscReceiver[
         if self._shared[]._sender_closed[].load() != Int32(0):
             return TryRecvOutcome[Self.T].closed()
         return TryRecvOutcome[Self.T].empty()
+
+    def recv_until[
+        C: Clock
+    ](mut self, clock: C, deadline_ns: UInt64) -> TryRecvOutcome[Self.T]:
+        """Waits for a value until `clock` reads `deadline_ns` or later.
+
+        TRY_RECV_OK with the value as soon as one is in the ring (at once,
+        whatever the time, when one already is); TRY_RECV_CLOSED once the
+        sender closed and the ring is empty; TRY_RECV_EMPTY when `clock`
+        reached the limit first (at once when it already has). A send or a
+        close ends the wait; the machine's time passing does not by itself,
+        only a reading of `clock` does, so on a `ManualClock` only the test
+        moving it to the limit ends a wait no value ends (`Condvar`).
+        """
+        while True:
+            var got = self.try_recv()
+            if got.status == TRY_RECV_CLOSED:
+                # `try_recv` reads the slot before the closed word: a value
+                # sent just before the close can still be in the ring when it
+                # answers "closed". Looked at again after "closed" was seen,
+                # the ring holds every value sent before the close.
+                return self.try_recv()
+            if got.status != TRY_RECV_EMPTY:
+                return got^
+            if clock.now_ns() >= deadline_ns:
+                return got^
+            self._shared[]._receiver_waiting.store(Int32(1))
+            # A value published before the store above is seen here; one
+            # published after it finds the word set and gives the signal.
+            var last = self.try_recv()
+            if last.status != TRY_RECV_EMPTY:
+                self._shared[]._receiver_waiting.store(Int32(0))
+                if last.status == TRY_RECV_CLOSED:
+                    return self.try_recv()  # as above
+                return last^
+            _ = self._shared[]._signal.wait_until(clock, deadline_ns)
+            self._shared[]._receiver_waiting.store(Int32(0))
 
     def close(mut self):
         """Mark receiver-side closed. Subsequent sender try_send returns

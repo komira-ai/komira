@@ -143,6 +143,7 @@ mojo_library(
         "tests/test_shared_erasure.mojo",
         "tests/test_shared_erasure_real_shapes.mojo",
         "tests/test_signal_flags.mojo",
+        "tests/test_signal_flags_int_first.mojo",
         "tests/test_sigterm_drains_in_flight_requests.mojo",
         "tests/test_sigterm_drains_morsel_pool.mojo",
         "tests/test_so_error_optname_per_os.mojo",

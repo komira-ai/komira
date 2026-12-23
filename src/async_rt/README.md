@@ -17,7 +17,8 @@ async code is built from, in one package:
   `BCAST_RECV_OK`, `BCAST_RECV_EMPTY`, `BCAST_RECV_CLOSED` or
   `BCAST_RECV_LAGGED`; LAGGED means the subscriber fell more than a ring's
   capacity behind and lost values, and its cursor jumps to the oldest value
-  still held.
+  still held. MPSC's receiver also has one blocking call, `recv_until`,
+  which waits for a value until a time limit read from a `Clock`.
 - `cancellation`: `CancellationToken` (re-exported from
   `async_api.token`, where it is defined; both import paths name the
   same type), a tree of tokens where cancelling a parent cancels every child
@@ -29,8 +30,9 @@ async code is built from, in one package:
   timer wheel; `SleepWheel`, whose `WheelSleeper` is retry's `Sleeper` on
   it), `spawner` (fork-join spawning, join handles, task scopes), `stream`
   (a `Stream[T]` trait and adapters), `morsel` (`MorselPool`) and `runtime`
-  (`PerCoreAsyncRuntime`, `Worker`, `UnixListener` and `UnixStream`, and
-  `submit_blocking` for blocking work on the fixed I/O lane).
+  (`PerCoreAsyncRuntime`, `Worker`, `UnixListener` and `UnixStream`,
+  `submit_blocking` for blocking work on the fixed I/O lane, `FixedLane`
+  for named lanes of fixed threads outside a runtime, and `NamedThread`).
 - `errors`: `IoError`, `AsyncError`, `CancelledError`, `TimeoutError`,
   `ChannelClosed`.
 
@@ -306,4 +308,131 @@ clock.advance_ns(UInt64(5_000_000))
 assert_equal(wheel.fire_due(), 0)  # nothing was scheduled
 assert_equal(wheel.pending(), 0)
 _ = sleeper^
+```
+
+A receive with a time limit (`channel/mpsc.mojo`): `recv_until(clock,
+deadline_ns)` returns a value as soon as one is in the ring, "closed" once the
+sender closed and the ring is empty, and "empty" when `clock` reached the limit
+first. A send or a close ends the wait; on a `ManualClock` the machine's time
+passing never does, only the clock reaching the limit:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from clock import ManualClock
+from async_rt.channel.mpsc import channel as mpsc_channel
+from async_rt.channel.spsc import TRY_RECV_EMPTY, TRY_RECV_OK
+
+var pair = mpsc_channel[Int](capacity=UInt(4))
+var tx = pair.take_sender()
+var rx = pair.take_receiver()
+var clock = ManualClock(start_ns=UInt64(1_000))
+assert_equal(rx.recv_until(clock, UInt64(1_000)).status, TRY_RECV_EMPTY)  # the limit has come
+_ = tx.try_send(5)
+var got = rx.recv_until(clock, UInt64(2_000))  # a value is there: at once
+assert_equal(got.status, TRY_RECV_OK)
+assert_equal(got.take_value(), 5)
+```
+
+A long-lived thread with a name (`runtime/named_thread.mojo`): `NamedThread`
+starts one thread that runs its body's `run` once, under a name of at most 15
+bytes that the system reports for it (`current_thread_name`). `join` waits for
+`run` to return and hands the body back, or raises what `run` raised; a handle
+dropped without `join` leaves its thread running to its end:
+
+```mojo module
+from std.testing import assert_equal
+
+from async_rt.runtime.named_thread import (
+    NamedThread,
+    ThreadBody,
+    current_thread_name,
+)
+
+
+struct Lifecycle(ThreadBody):
+    var steps: Int
+    var ran_on: String
+
+    def __init__(out self):
+        self.steps = 0
+        self.ran_on = String()
+
+    def run(mut self) raises:
+        self.ran_on = current_thread_name()
+        for _ in range(3):
+            self.steps += 1  # one order or step of the worker
+
+
+def main() raises:
+    var worker = NamedThread[Lifecycle]("js-lifecycle", Lifecycle())
+    assert_equal(worker.name(), "js-lifecycle")
+    var body = worker.join()  # waits until `run` returned
+    assert_equal(body.steps, 3)
+    assert_equal(body.ran_on, "js-lifecycle")
+```
+
+Named lanes of fixed threads (`runtime/fixed_lane.mojo`), one per kind of call,
+so a call that hangs in one lane never delays another: `FixedLane(name,
+threads, queue_capacity)` starts exactly `threads` threads named `name`, with
+one bounded queue (a power of two), and never adds one. `submit(work,
+deadline_ns)` returns at once with a `LaneCall`, or the work handed back when
+the queue is full. The deadline is on the caller's own clock: `poll(now_ns)`
+answers `LANE_ANSWERED`, `LANE_FAILED` (`run` raised), `LANE_LATE` (no answer
+by the deadline) or `LANE_WAITING`, and `wait(clock)` waits until one of the
+first three:
+
+```mojo module
+from std.testing import assert_equal
+
+from clock import MonotonicClock
+from async_rt.runtime.fixed_lane import (
+    FixedLane,
+    LANE_ANSWERED,
+    LANE_SUBMIT_OK,
+)
+from async_rt.runtime.io_lane import IoWork
+
+
+struct Lookup(IoWork):
+    var path: String
+    var size: Int
+
+    def __init__(out self, path: String):
+        self.path = path
+        self.size = -1
+
+    def run(mut self) raises:
+        self.size = self.path.byte_length()  # a call that may block (`stat`) goes here
+
+
+def main() raises:
+    var lookups = FixedLane[Lookup]("js-lookups", threads=80, queue_capacity=128)
+    assert_equal(lookups.thread_count(), 80)
+    var sub = lookups.submit(Lookup("/srv/jobs/7"), deadline_ns=UInt64.MAX)
+    assert_equal(sub.status, LANE_SUBMIT_OK)
+    var call = sub.take_call()
+    assert_equal(call.wait(MonotonicClock()), LANE_ANSWERED)
+    assert_equal(call.take_work().size, 11)
+    assert_equal(call.poll(UInt64(0)), LANE_ANSWERED)  # an answer stays an answer
+    assert_equal(lookups.thread_count(), 80)  # still the threads it started with
+```
+
+One flag per signal (`reactor/graceful_shutdown.mojo` over its signal shim):
+SIGTERM, SIGINT and SIGHUP each set a flag of their own, which never clears.
+`shutdown_requested` is still SIGTERM or SIGINT. SIGHUP is caught only once
+`install_sighup_handler` ran; until then it ends the process:
+
+<!-- mojo-hidden from std.testing import assert_false, assert_true -->
+```mojo
+from async_rt.reactor.graceful_shutdown import (
+    install_sighup_handler,
+    sighup_received,
+    sigint_received,
+    sigterm_received,
+)
+
+assert_true(install_sighup_handler())
+assert_false(sighup_received())  # no hangup yet
+assert_false(sigint_received())
+assert_false(sigterm_received())
 ```

@@ -12,9 +12,10 @@
 #     the value is the one sent;
 #   * a value already queued is returned at once, even past the limit;
 #   * closing the sender wakes a waiting receive, which answers "closed";
+#   * a value sent before the close is still received, then "closed";
 #   * a limit at or before the clock's reading answers "empty" at once;
-#   * a receive that waited and returned does not slow the senders' path:
-#     values sent after it are received in order with `try_recv`.
+#   * values sent after a timed receive that answered "empty" are received
+#     in order, by `try_recv` and by `recv_until`.
 #
 # No case reads the time or asserts how long anything took: the receiver's
 # progress is read from how often it read its clock and whether it returned,
@@ -196,6 +197,19 @@ def test_a_queued_value_is_returned_at_once_even_past_the_limit() raises:
     var got = rx.recv_until(clock, UInt64(5_000))
     assert_equal(got.status, TRY_RECV_OK)
     assert_equal(got.take_value(), 7)
+
+
+def test_a_value_sent_before_the_close_is_received_then_closed() raises:
+    var pair = channel[Int](capacity=UInt(4))
+    var tx = pair.take_sender()
+    var rx = pair.take_receiver()
+    var clock = ManualClock(start_ns=UInt64(0))
+    assert_equal(tx.try_send(9), TRY_SEND_OK)
+    tx.close()
+    var got = rx.recv_until(clock, _HOUR_NS)
+    assert_equal(got.status, TRY_RECV_OK)
+    assert_equal(got.take_value(), 9)
+    assert_equal(rx.recv_until(clock, _HOUR_NS).status, TRY_RECV_CLOSED)
 
 
 def test_a_limit_at_or_before_the_reading_answers_empty_at_once() raises:
