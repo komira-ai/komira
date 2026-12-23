@@ -174,7 +174,11 @@ def test_the_plan_carries_the_binding_the_library_answers(lib_dir):
         df = komira.read_orc(path, session=s)
         plan = pb.WirePlanEnvelope.FromString(df._plan_bytes()).plan
         assert plan.WhichOneof("node") == "scan", plan.WhichOneof("node")
-        assert plan.scan.source.binding.SerializeToString() == _native.load().orc_binding(s._ctx, path)
+        # The plan holds the library's bytes parsed into a message, which
+        # re-serializes in Python protobuf's field order, so the two are
+        # compared as messages.
+        answered = pb.WireScanBinding.FromString(_native.load().orc_binding(s._ctx, path))
+        assert plan.scan.source.binding == answered, (plan.scan.source.binding, answered)
         assert plan.scan.source.binding.kind_name == "komira.orc", plan.scan.source.binding.kind_name
 
 
