@@ -353,41 +353,50 @@ def test_local_ring_steal_half_conserves_tasks() raises:
 def test_local_ring_full_overflows_half_to_global() raises:
     """A ring holds 256 tasks. The 257th push moves the 128 oldest and the
     new task to the global queue in one batch, oldest first, and keeps the
-    other 128 in order; none is lost. Filling the ring again overflows the
-    same way across the ring's wrap."""
-    comptime first_round = LOCAL_RING_CAPACITY + 1
-    comptime tasks = first_round + LOCAL_RING_OVERFLOW + 1
+    other 128 in order; none is lost. After some pops and a refill, the next
+    overflow takes a batch that crosses the ring's last slot to its first,
+    and comes out in order too."""
+    comptime cap = LOCAL_RING_CAPACITY
+    comptime half = LOCAL_RING_OVERFLOW
+    comptime popped = half // 2
+    comptime refill = cap - (half - popped)
+    comptime tasks = cap + 1 + refill + 1
     var tally = ArcPointer[_Tally](_Tally(tasks))
     var g = GlobalQueue[_Counted]()
     var q = LocalQueue[_Counted]()
-    _fill(q, g, tally, 0, LOCAL_RING_CAPACITY)
-    assert_equal(q.len(), LOCAL_RING_CAPACITY)
+    _fill(q, g, tally, 0, cap)
+    assert_equal(q.len(), cap)
+    assert_equal(q.remaining_slots(), 0)
     assert_equal(g.len(), 0)
 
-    q.push_back(_task(LOCAL_RING_CAPACITY, tally), g)
-    assert_equal(q.len(), LOCAL_RING_CAPACITY - LOCAL_RING_OVERFLOW)
-    assert_equal(g.len(), LOCAL_RING_OVERFLOW + 1)
+    q.push_back(_task(cap, tally), g)
+    assert_equal(q.len(), cap - half)
+    assert_equal(g.len(), half + 1)
 
-    # The ring's 128 free slots fill again, then the next push overflows:
-    # the ring's head is now in its second half, so the batch wraps.
-    _fill(q, g, tally, first_round, LOCAL_RING_OVERFLOW)
-    assert_equal(q.len(), LOCAL_RING_CAPACITY)
-    assert_equal(g.len(), LOCAL_RING_OVERFLOW + 1)
+    # Pop 64 (ids 128..191): the ring's front is now slot 192. Fill it
+    # again (ids 257..448); the next overflow takes slots 192..255 and then
+    # 0..63.
+    for id in range(half, half + popped):
+        assert_equal(_id_of(tally, q.pop()), id)
+    _fill(q, g, tally, cap + 1, refill)
+    assert_equal(q.len(), cap)
     q.push_back(_task(tasks - 1, tally), g)
-    assert_equal(q.len(), LOCAL_RING_CAPACITY - LOCAL_RING_OVERFLOW)
-    assert_equal(g.len(), 2 * (LOCAL_RING_OVERFLOW + 1))
+    assert_equal(q.len(), cap - half)
+    assert_equal(g.len(), 2 * (half + 1))
 
-    # The global queue: the first batch (ids 0..127, then 256), then the
-    # second (the ring's oldest 128 then: ids 128..255, then the last id).
-    for id in range(LOCAL_RING_OVERFLOW):
+    # The first batch: ids 0..127, then 256.
+    for id in range(half):
         assert_equal(_id_of(tally, g.pop()), id)
-    assert_equal(_id_of(tally, g.pop()), LOCAL_RING_CAPACITY)
-    for id in range(LOCAL_RING_OVERFLOW, LOCAL_RING_CAPACITY):
+    assert_equal(_id_of(tally, g.pop()), cap)
+    # The second: ids 192..255, then 257..320, then the last id.
+    for id in range(half + popped, cap):
+        assert_equal(_id_of(tally, g.pop()), id)
+    for id in range(cap + 1, cap + 1 + half - popped):
         assert_equal(_id_of(tally, g.pop()), id)
     assert_equal(_id_of(tally, g.pop()), tasks - 1)
     assert_equal(g.len(), 0)
-    # The ring keeps the second fill, in order.
-    for id in range(first_round, first_round + LOCAL_RING_OVERFLOW):
+    # The ring keeps the rest of the refill, in order.
+    for id in range(cap + 1 + half - popped, tasks - 1):
         assert_equal(_id_of(tally, q.pop()), id)
     assert_equal(_id_of(tally, q.pop()), -1)
     _assert_each_ran_once(tally, tasks)

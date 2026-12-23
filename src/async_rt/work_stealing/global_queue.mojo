@@ -9,9 +9,9 @@
 # linked through the task cells (`_TaskList` in `task_cell.mojo`) under a
 # mutex, with an atomic length that a worker reads without the lock. A push
 # links the task's own cell, so it needs no storage and cannot fail. The
-# queue has no storage limit; its length stays at most the runtime's
-# `max_tasks`, because a task is in at most one queue and `spawn` refuses past
-# that limit.
+# queue has no storage limit. Its length is at most the number of tasks
+# alive, since a task is in at most one queue; the runtime's spawn limit
+# (`max_tasks`, step 4 of the design) bounds that number.
 #
 # Each thread holds its own `GlobalQueue` handle (`clone`), and every method
 # reaches the shared list through the handle's `ArcPointer`. A `mut` method on
@@ -48,8 +48,10 @@ struct _GlobalShared[T: StealableTask](Movable, Deinitable):
 struct GlobalQueue[T: StealableTask](Movable, Deinitable):
     """A handle to the global queue: FIFO, shared by every thread of the
     runtime. `clone` makes another handle to the same queue; the queue, and
-    any task still in it, is dropped with the last handle. `push` and `pop`
-    take the queue's lock; `len` does not."""
+    any task still in it, is dropped with the last handle. `push` takes the
+    queue's lock. `pop` reads the length first and takes the lock only when
+    it is not 0, so a pop may miss a push that happens at the same time.
+    `len` does not take the lock."""
 
     var _shared: ArcPointer[_GlobalShared[Self.T]]
 

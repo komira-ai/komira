@@ -106,7 +106,6 @@ struct _Ring[T: StealableTask](Movable, Deinitable):
             self.slots.append(Optional[Notified[Self.T]]())
 
 
-
 # The ring is reached through a handle's `ArcPointer`, never through a method
 # of `_Ring` itself: a `mut` method on the shared value would tell the compiler
 # that no other thread touches it during the call, and the ring's other slots
@@ -169,8 +168,10 @@ struct LocalQueue[T: StealableTask](Movable, Deinitable):
         mut self, var task: Notified[Self.T], mut global_q: GlobalQueue[Self.T]
     ) -> Bool:
         """Put `task` in the LIFO slot, to run next. True when the slot held
-        a task, which moved to the back of the ring (the runtime then wakes
-        another worker); False when the slot was empty."""
+        a task, which moved on as `push_back` moves a task: to the back of
+        the ring, or with the overflow to the global queue when the ring is
+        full (the runtime then wakes another worker). False when the slot
+        was empty."""
         var earlier = Optional[Notified[Self.T]](task^)
         swap(earlier, self._lifo)
         if not earlier:
