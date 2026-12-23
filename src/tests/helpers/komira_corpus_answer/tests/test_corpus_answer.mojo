@@ -1,6 +1,6 @@
-# An Arrow answer written as the SQL conformance corpus writes DuckDB's, and
-# the corpus's difference line. Each expected spelling here is the pinned
-# DuckDB's own (its CSV writer, TAB between cells), the same ones
+# An Arrow answer written as the SQL conformance corpus writes DuckDB's (the
+# difference line is test_difference.mojo's). Each expected spelling here is
+# the pinned DuckDB's own (its CSV writer, TAB between cells), the same ones
 # node/tests/conformance/render.test.ts holds for the TypeScript runner.
 #
 # Defects these catch: a float not at its shortest round-trip digits, or laid
@@ -13,11 +13,10 @@
 # where the CSV writer quotes it; a list element quoted where DuckDB does not,
 # or not where it does; a header name repeated; rows not ordered by the UTF-8
 # bytes of their cells with NULL first; a bool, a dictionary or any layout read
-# without its slice offset; a refused type written as other text; a difference
-# line that shows a line unescaped or counts the final LF wrongly.
+# without its slice offset; a refused type written as other text.
 
 from std.memory import bitcast
-from std.testing import TestSuite, assert_equal, assert_false, assert_raises, assert_true
+from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.boolean_array import BooleanArray
@@ -30,7 +29,6 @@ from byte_buffer.heap_region import HeapRegion
 
 from komira_corpus_answer._bignat import BigNat
 from komira_corpus_answer import (
-    answer_difference,
     answer_text,
     answer_text_of_batches,
     corpus_blob_text,
@@ -830,53 +828,6 @@ def test_every_layout_is_read_at_its_slice_offset() raises:
         dl.append(small_decimal(v, 2))
     bb.add(Field.decimal128("dec", 38, 1, False), sliced(decimal_column(ArrowType.DECIMAL128, dl, 1, all_valid(3)), 1))
     assert_equal(answer_text(Table.from_batch(bb.build()), False), "i\ts\tdec\n20\tb\t0.2\n30\tc\t0.3\n")
-
-
-# ---------------------------------------------------------------------------
-# The difference line
-# ---------------------------------------------------------------------------
-
-
-def _diff(got: String, want: String) -> String:
-    var d = answer_difference(got, want)
-    if d:
-        return d.value()
-    return String("<equal>")
-
-
-def test_equal_answers_have_no_difference() raises:
-    assert_false(Bool(answer_difference("h\n1\n", "h\n1\n")))
-    assert_false(Bool(answer_difference("", "")))
-
-
-def test_a_header_that_differs_is_shown_alone() raises:
-    assert_equal(_diff("x\n1\n", "y\n1\n"), 'header: got "x", want "y"')
-
-
-def test_a_row_line_that_differs_is_shown_with_its_line_number() raises:
-    assert_equal(_diff("h\n1\n2\n", "h\n1\n3\n"), 'line 3: got "2", want "3"')
-    assert_equal(_diff("h\n1\n", "h\n2\n"), 'line 2: got "1", want "2"')
-
-
-def test_a_header_and_a_row_line_that_differ_are_joined_by_semicolon_space() raises:
-    assert_equal(_diff("x\n1\n", "y\n2\n"), 'header: got "x", want "y"; line 2: got "1", want "2"')
-
-
-def test_a_line_one_text_lacks_is_no_line_and_the_final_lf_counts() raises:
-    # `h\n1` has no final LF, so its third piece does not exist.
-    assert_equal(_diff("h\n1", "h\n1\n"), 'line 3: got no line, want ""')
-    assert_equal(_diff("h\n1\n", "h\n1"), 'line 3: got "", want no line')
-    assert_equal(_diff("h\n1\n", "h\n1\n2\n"), 'line 3: got "", want "2"')
-    assert_equal(_diff("", "h\n"), 'header: got "", want "h"; line 2: got no line, want ""')
-
-
-def test_a_line_is_shown_as_a_json_string_with_tab_quote_backslash_and_control_bytes_escaped() raises:
-    var got = String("h\n") + 'a\tb"c\\d' + chr(1) + chr(8) + chr(12) + "\r" + chr(31) + chr(127) + "é\n"
-    assert_equal(
-        _diff(got, "h\nz\n"),
-        'line 2: got "a\\tb\\"c\\\\d\\u0001\\b\\f\\r\\u001f' + chr(127) + 'é", want "z"',
-    )
-    assert_equal(_diff("h\n\t\n", "h\n\n"), 'line 2: got "\\t", want ""')
 
 
 def main() raises:

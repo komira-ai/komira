@@ -2,9 +2,10 @@
 // package.test.ts loads it: the plan the frame encodes is one the engine
 // accepts (it derives each node's output schema again and refuses a plan
 // whose schema differs), and its answer is the frame's. A Parquet file of one
-// file, of a directory, of a glob and of Hive partitions; a column the frame
-// lacks and a missing file; and a run cancelled by an AbortSignal, after which
-// the session takes its next call. The answers of each verb and expression
+// file, of a directory, of a glob and of Hive partitions; a CSV and an NDJSON
+// file through their bindings, sorted and limited; a column the frame lacks
+// and a missing file; and a run cancelled by an AbortSignal, after which the
+// session takes its next call. The answers of each verb and expression
 // against DuckDB's are src/tests/e2e/ts_polars_e2e's.
 
 import assert from "node:assert/strict";
@@ -15,7 +16,7 @@ import { test } from "node:test";
 import type { Table } from "apache-arrow";
 
 import { KomiraError } from "../src/errors.ts";
-import { Session, col, scanParquet, type Result } from "../src/index.ts";
+import { Session, col, scanCsv, scanNdjson, scanParquet, type Result } from "../src/index.ts";
 import { setHost } from "../src/native.ts";
 import { LINUX_X64, rejected, scratch } from "./helpers.ts";
 
@@ -64,6 +65,28 @@ test("a directory, a glob and Hive partitions are scanned as one frame", async (
   const hive = await (await scanParquet(dir, { session: s, hivePartitioning: true }).collect()).toArrow();
   assert.deepEqual(hive.schema.fields.map((f) => f.name), ["k", "g", "v", "p"]);
   assert.equal(hive.numRows, 6);
+  await s[Symbol.asyncDispose]();
+});
+
+/** The rows of a result, each as its values, in the result's order. */
+async function ordered(result: Result): Promise<string[]> {
+  const t: Table = await result.toArrow();
+  return t.toArray().map((r: Record<string, unknown>) => JSON.stringify(Object.values(r), (_k, v: unknown) => (typeof v === "bigint" ? `${v}n` : v)));
+}
+
+test("a CSV and an NDJSON file are read through their bindings, and sorted and limited by the engine", async () => {
+  const s = new Session();
+  const dir = scratch();
+  const csv = path.join(dir, "t.csv");
+  writeFileSync(csv, "k;g;v\n3;b;\n1;a;1.5\n2;a;2.5\n");
+  const top = scanCsv(csv, { sep: ";", session: s }).sort("k", { descending: true }).head(2);
+  assert.deepEqual(await ordered(await top.collect()), ['["3n","b",null]', '["2n","a",2.5]']);
+  const ndjson = path.join(dir, "t.ndjson");
+  writeFileSync(ndjson, '{"k": 2, "g": null}\n{"k": 1, "g": "a"}\n{"k": 3, "g": "c"}\n');
+  const kept = scanNdjson(ndjson, { session: s }).filter(col("k").gt(1)).sort("g", false, true);
+  assert.deepEqual(await ordered(await kept.collect()), ['["3n","c"]', '["2n",null]']);
+  await rejected(scanCsv(path.join(dir, "missing.csv"), { session: s }).collect(), KomiraError);
+  await rejected(scanNdjson(path.join(dir, "missing.ndjson"), { session: s }).collect(), KomiraError);
   await s[Symbol.asyncDispose]();
 });
 

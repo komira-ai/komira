@@ -3,7 +3,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # What every database scan kind shares: the DATABASE_* error codes, the keys
 # of a binding's params and the codec of a query's bound values, the
 # fingerprint of a binding, the check that a database still has the columns a
-# binding learned, and the check of a database file path. The pure part: no
+# binding learned, the check of a database file path and the check of a
+# database server location. The pure part: no
 # file, connection or clock. The SQLite kinds are in db_source_sqlite.
 #
 # The welded tests:
@@ -13,6 +14,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # - test_db_fingerprint: the table and query golden fingerprints (the Python
 #   package asserts the same two numbers), that every param and its type is in
 #   the fingerprint, and that the order params were put in does not matter.
+# - test_db_location: each rule of a server location (empty host or database,
+#   each refused character, a URL scheme, the port boundaries, the tls
+#   values) refused by full message in the order host, port, database, tls,
+#   and no message holding the refused value.
 # - test_db_path: an empty path and a `file:` path refused by full message.
 # - test_db_schema_check: columns compared by name and Arrow type, the first
 #   difference named (retyped, dropped, new, empty schema), order and
@@ -27,6 +32,7 @@ mojo_library(
     test_srcs = [
         "tests/test_db_arg_codec.mojo",
         "tests/test_db_fingerprint.mojo",
+        "tests/test_db_location.mojo",
         "tests/test_db_path.mojo",
         "tests/test_db_schema_check.mojo",
     ],

@@ -5,14 +5,15 @@
 # Ported from `DevFd` of `crates/tsfuse/src/dev.rs` (komira-ai/tierstore): the
 # descriptor a mount made, or a clone of it (`FUSE_DEV_IOC_CLONE`). Each
 # clone has its own processing queue in the kernel, so a reply is written to
-# the descriptor that read its request; every clone reads from the one input
-# queue of the connection. One read takes one whole request and one write
-# gives one whole reply: the kernel never splits or joins them.
+# the descriptor that read its request (a `Replier` holds that descriptor,
+# replier.mojo); every clone reads from the one input queue of the
+# connection. One read takes one whole request and one write gives one whole
+# reply: the kernel never splits or joins them.
 # =============================================================================
 
 from libc.owned_fd import OwnedFd
 
-from fuse._sys import _clone, _open, _read, _write
+from fuse._sys import _clone, _open, _read, _write, _write2
 from fuse.mount_error import MountError, MountRefusal, _checked, _need
 
 comptime DEV_FUSE = "/dev/fuse"
@@ -82,3 +83,18 @@ struct FuseDevice(Movable):
             MountRefusal.WRITE,
             what + " wrote " + String(n) + " bytes",
         )
+
+    def _write_parts(self, head: Span[UInt8, _], body: Span[UInt8, _]) raises MountError:
+        """`write_reply` of `head` then `body`, in one `writev(2)`."""
+        var total = len(head) + len(body)
+        var what = "writing a FUSE reply of " + String(total) + " bytes"
+        var n = _checked(_write2(self.raw(), head, body), MountRefusal.WRITE, what)
+        _need(
+            Int(n) == total,
+            MountRefusal.WRITE,
+            what + " wrote " + String(n) + " bytes",
+        )
+
+    def _into_fd(deinit self) -> OwnedFd:
+        """The descriptor, given away (a hand-over's)."""
+        return self._fd^
