@@ -23,10 +23,12 @@
 #   * a connection that makes no progress is cut at the read limit, and
 #     each arrival of bytes starts that limit again;
 #   * a client that never reads its answer is cut at the write limit, and
-#     the header clock does not run while the answer is parked;
+#     the header clock does not run while the answer is parked; a client
+#     that reads a little starts the write limit again;
+#   * a clock behind a connection's stamp is not a limit run out;
 #   * with no limit set nothing is cut, however far the clock moves;
 #   * a client that sends its request and shuts its sending side still
-#     gets the answer, under every limit;
+#     gets the answer, with every limit set, and is then closed;
 #   * a drain accepts nothing new, closes an idle connection at once,
 #     answers a connection that is mid-head with `Connection: close`, lets a
 #     parked answer drain and then closes it without serving what was
@@ -47,7 +49,7 @@ from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime_trait import Runtime
 from http_core.codec.types import HttpRequest, HttpResponse, serialize_response
 from http_core.transport.grpc_emit import NoopGrpcDispatch
-from http_server.conn_limits import ConnectionLimits
+from http_server.conn_limits import ConnectionLimits, _over
 from http_server.connection import CONN_STATE_WAITING_FOR_WRITABLE
 from http_server.dispatch import RequestDispatcher
 from http_server.routing import Router
@@ -419,6 +421,48 @@ def test_a_client_that_never_reads_is_cut_at_the_write_limit() raises:
     _step(server, d, 5)
     assert_equal(server.live_conn_count(), 0)
     _close(fd)
+
+
+def test_a_slow_reader_that_makes_progress_restarts_the_write_limit() raises:
+    var clock = ManualClock()
+    var limits = _limits()
+    limits.write_timeout_ns = 5 * _S
+    var server = _server(limits, clock)
+    var d = _Echo()
+    var fd = _connect(server.local_port(), small=True)
+    _accept(server, d, 1)
+    set_so_sndbuf(server._conns[0].fd(), Int32(4096))
+    _send(fd, "GET /big HTTP/1.1\r\nHost: x\r\n\r\n")
+    for _ in range(50):
+        _step(server, d)
+        if server._conns[0]._state == CONN_STATE_WAITING_FOR_WRITABLE:
+            break
+    assert_equal(server._conns[0]._state, CONN_STATE_WAITING_FOR_WRITABLE)
+    clock.advance_ns(4 * _S)
+    var r = _Reader()
+    r.drain(fd)  # the client reads some: the server can write again
+    assert_true(len(r.got) > 0, "the client read nothing")
+    _step(server, d, 5)
+    assert_equal(server.live_conn_count(), 1)
+    assert_equal(server._conns[0]._state, CONN_STATE_WAITING_FOR_WRITABLE)
+    # 8 s since the answer parked, 4 s since the client last read.
+    clock.advance_ns(4 * _S)
+    _step(server, d, 5)
+    assert_equal(server.live_conn_count(), 1)
+    clock.advance_ns(_S)
+    _step(server, d, 5)
+    assert_equal(server.live_conn_count(), 0)
+    _close(fd)
+
+
+def test_a_clock_behind_a_connections_stamp_cuts_nothing() raises:
+    # A limit runs out only once the clock has passed the stamp by the
+    # limit; a clock behind the stamp (now < since) is not a wrapped,
+    # enormous wait.
+    assert_false(_over(UInt64(5), UInt64(9), UInt64(1)))
+    assert_false(_over(UInt64(9), UInt64(5), UInt64(5)))
+    assert_true(_over(UInt64(10), UInt64(5), UInt64(5)))
+    assert_false(_over(UInt64.MAX, UInt64(0), UInt64(0)))  # 0: no limit
 
 
 def test_with_no_limit_nothing_is_cut() raises:

@@ -447,7 +447,7 @@ def test_an_http2_connection_has_no_header_clock_but_the_read_limit_cuts_it() ra
     var b = _opening()
     b.extend(Span(_get(1)))
     r.send(b)
-    _ = r.answered()
+    assert_equal(r.answered().status, String("200"))  # served as h2
     clock.advance_ns(10 * _S - 1)
     r.step(5)
     r.read()

@@ -26,6 +26,8 @@
 #     answer it borrows, marks it `Connection: close` and closes;
 #   * a handler suspended on a request keeps its connection past the header
 #     and read limits and through a drain, until the drain's time limit;
+#     one that answers after those limits have run out keeps a connection
+#     that serves on; and a drain makes its answer the connection's last;
 #   * a TLS handshake that does not finish is cut at the handshake limit;
 #   * a drain closes a TLS connection still in its handshake, and an h2
 #     connection still waiting for its preface.
@@ -60,6 +62,7 @@ from http_core.tls import (
 )
 from http_core.transport.grpc_emit import NoopGrpcDispatch
 from http_server.conn_limits import ConnectionLimits
+from http_server.connection import CONN_STATE_H2_PREFACE_WAIT
 from http_server.dispatch import CtxRequestDispatcher, SuspendableDispatcher
 from http_server.dispatch_streamed import (
     StreamedRequestDispatcher,
@@ -134,23 +137,25 @@ struct _StreamedEcho(StreamedRequestDispatcher):
 
 
 struct _SM(SuspendableHandler):
-    """Answers `text`; when `wait`, first suspends on a timer an hour out."""
+    """Answers `text`; with a `park_ns` of 0 or more, first suspends on a
+    timer that runs out that far ahead."""
 
     comptime Resp = HttpResponse
     var text: String
-    var wait: Bool
+    var park_ns: Int64
 
-    def __init__(out self, var text: String, wait: Bool):
+    def __init__(out self, var text: String, park_ns: Int64):
         self.text = text^
-        self.wait = wait
+        self.park_ns = park_ns
 
     def step[
         S: WakerSink & Movable & Deinitable,
     ](mut self, mut reactor: Reactor[S]) raises -> HandlerStepResult[Self.Resp]:
-        if self.wait:
-            self.wait = False
+        if self.park_ns >= 0:
+            var ns = self.park_ns
+            self.park_ns = -1
             return HandlerStepResult[Self.Resp].parked(
-                reactor.register_timer(_HOUR_NS)
+                reactor.register_timer(ns)
             )
         return HandlerStepResult[Self.Resp].done(
             HttpResponse.ok(self.text.copy())
@@ -158,7 +163,9 @@ struct _SM(SuspendableHandler):
 
 
 struct _Susp(SuspendableDispatcher):
-    """Answers each request with its path; `/wait` suspends first."""
+    """Answers each request with its path; `/wait` first suspends on a timer
+    no test outlives, `/soon` on one already run out (it resumes on the next
+    poll)."""
 
     comptime Handler = _SM
 
@@ -173,9 +180,13 @@ struct _Susp(SuspendableDispatcher):
         var req: HttpRequest,
         request_id: Int64,
     ) raises -> SuspendedFrame[Self.Handler]:
-        var wait = req.path == "/wait"
+        var park_ns = Int64(-1)
+        if req.path == "/wait":
+            park_ns = _HOUR_NS
+        elif req.path == "/soon":
+            park_ns = Int64(0)
         return SuspendedFrame[Self.Handler](
-            _SM(String(req.path), wait), request_id
+            _SM(String(req.path), park_ns), request_id
         )
 
 
@@ -377,6 +388,7 @@ def test_the_canned_loop_closes_after_the_last_answer() raises:
     assert_equal(len(answers), 2)
     for i in range(2):
         assert_true(answers[i].endswith("Hello, World!"), answers[i])
+        assert_equal(answers[i].find("connection: close"), -1)
 
 
 def test_the_suspendable_loop_marks_its_last_answer_and_closes() raises:
@@ -389,54 +401,147 @@ def test_the_suspendable_loop_marks_its_last_answer_and_closes() raises:
     assert_true(answers[0].endswith("/a"), answers[0])
 
 
+struct _Held(Movable):
+    """A server on a manual clock serving the suspendable loop, and one
+    client connected to it."""
+
+    var server: HttpServer[NoopGrpcDispatch, ManualClock]
+    var susp: _Susp
+    var drv: SuspendableHandlerDriver[NoopSink, _SM]
+    var fd: Int32
+    var got: List[UInt8]
+    var eof: Bool
+
+    def __init__(out self, clock: ManualClock, limits: ConnectionLimits) raises:
+        var config = HttpServerConfig.default_ephemeral()
+        config.limits = limits
+        self.server = HttpServer[NoopGrpcDispatch, ManualClock](
+            config=config,
+            router=Router(),
+            grpc=NoopGrpcDispatch(),
+            clock=clock.copy(),
+        )
+        self.susp = _Susp()
+        self.drv = SuspendableHandlerDriver[NoopSink, _SM]()
+        self.fd = _connect(self.server.local_port())
+        self.got = List[UInt8]()
+        self.eof = False
+        for _ in range(100):
+            self.step()
+            if self.server.live_conn_count() == 1:
+                return
+        raise Error("the server did not accept the connection")
+
+    def __deinit__(deinit self):
+        _ = external_call["close", Int32](self.fd)
+
+    def step(mut self, n: Int = 1) raises:
+        for _ in range(n):
+            _ = self.server.serve_one_iteration_dispatch_suspendable[
+                _Susp, _Rt
+            ](self.susp, self.drv, _POLL_US)
+
+    def send(mut self, s: String) raises:
+        var b = _bytes(s)
+        var r = try_io_write(self.fd, Span(b))
+        if not r.is_ready() or Int(r.value()) != len(b):
+            raise Error("the client could not send its bytes")
+
+    def read(mut self):
+        var buf = List[UInt8](length=65536, fill=UInt8(0))
+        while True:
+            var r = try_io_read(self.fd, Span(buf))
+            if r.is_would_block():
+                return
+            if not r.is_ready() or Int(r.value()) == 0:
+                self.eof = True
+                return
+            for i in range(Int(r.value())):
+                self.got.append(buf[i])
+
+    def until_held(mut self) raises:
+        """Serve until the handler holds the client's request."""
+        for _ in range(100):
+            self.step()
+            if self.server._conns[0]._in_flight:
+                return
+        raise Error("the handler did not take the request")
+
+
 def test_a_suspended_handler_keeps_its_connection_through_limits_and_drain() raises:
     var clock = ManualClock()
-    var config = HttpServerConfig.default_ephemeral()
-    config.limits.header_timeout_ns = 2 * _S
-    config.limits.read_timeout_ns = 2 * _S
-    config.limits.drain_timeout_ns = 10 * _S
-    var server = HttpServer[NoopGrpcDispatch, ManualClock](
-        config=config,
-        router=Router(),
-        grpc=NoopGrpcDispatch(),
-        clock=clock.copy(),
-    )
-    var susp = _Susp()
-    var drv = SuspendableHandlerDriver[NoopSink, _SM]()
-    var fd = _connect(server.local_port())
-    var b = _bytes("GET /wait HTTP/1.1\r\nHost: x\r\n\r\n")
-    var held = False
-    for _ in range(200):
-        _ = server.serve_one_iteration_dispatch_suspendable[_Susp, _Rt](
-            susp, drv, _POLL_US
-        )
-        if server.live_conn_count() == 1 and not held:
-            held = True
-            _ = try_io_write(fd, Span(b))
-        if held and server._conns[0]._in_flight:
-            break
-    assert_true(server._conns[0]._in_flight, "the handler did not take the request")
+    var limits = ConnectionLimits.none()
+    limits.header_timeout_ns = 2 * _S
+    limits.read_timeout_ns = 2 * _S
+    limits.drain_timeout_ns = 10 * _S
+    var h = _Held(clock, limits)
+    h.send("GET /wait HTTP/1.1\r\nHost: x\r\n\r\n")
+    h.until_held()
     clock.advance_ns(5 * _S)
-    for _ in range(5):
-        _ = server.serve_one_iteration_dispatch_suspendable[_Susp, _Rt](
-            susp, drv, _POLL_US
-        )
-    assert_equal(server.live_conn_count(), 1)
-    server.begin_drain()
+    h.step(5)
+    assert_equal(h.server.live_conn_count(), 1)
+    h.server.begin_drain()
     clock.advance_ns(10 * _S - 1)
-    for _ in range(5):
-        _ = server.serve_one_iteration_dispatch_suspendable[_Susp, _Rt](
-            susp, drv, _POLL_US
-        )
-    assert_equal(server.live_conn_count(), 1)
+    h.step(5)
+    assert_equal(h.server.live_conn_count(), 1)
     clock.advance_ns(1)
-    for _ in range(5):
-        _ = server.serve_one_iteration_dispatch_suspendable[_Susp, _Rt](
-            susp, drv, _POLL_US
-        )
-    assert_equal(server.live_conn_count(), 0)
-    assert_true(server.is_drained())
-    _ = external_call["close", Int32](fd)
+    h.step(5)
+    assert_equal(h.server.live_conn_count(), 0)
+    assert_true(h.server.is_drained())
+
+
+def test_a_handler_that_answers_after_the_read_limit_keeps_its_connection() raises:
+    var clock = ManualClock()
+    var limits = ConnectionLimits.none()
+    limits.header_timeout_ns = 2 * _S
+    limits.read_timeout_ns = 2 * _S
+    var h = _Held(clock, limits)
+    h.send("GET /soon HTTP/1.1\r\nHost: x\r\n\r\n")
+    h.until_held()
+    # The handler answers 5 s after the request: past both limits since the
+    # client last sent anything.
+    clock.advance_ns(5 * _S)
+    for _ in range(400):
+        h.step()
+        h.read()
+        if _text(h.got).endswith("/soon") or h.eof:
+            break
+    assert_true(_text(h.got).endswith("/soon"), _text(h.got))
+    h.step(5)
+    h.read()
+    assert_false(h.eof, "the connection was cut after its answer")
+    assert_equal(h.server.live_conn_count(), 1)
+    # The connection still serves: a second request is answered.
+    h.send("GET /b HTTP/1.1\r\nHost: x\r\n\r\n")
+    for _ in range(400):
+        h.step()
+        h.read()
+        if _text(h.got).endswith("/b") or h.eof:
+            break
+    var answers = _answers(h.got)
+    assert_equal(len(answers), 2)
+    assert_true(answers[1].endswith("/b"), answers[1])
+
+
+def test_a_drain_gives_a_suspended_handlers_answer_as_the_last() raises:
+    var h = _Held(ManualClock(), ConnectionLimits.none())
+    h.send("GET /soon HTTP/1.1\r\nHost: x\r\n\r\n")
+    h.server.begin_drain()
+    for _ in range(400):
+        h.step()
+        h.read()
+        if h.eof:
+            break
+    assert_true(h.eof, "the connection was not closed")
+    var answers = _answers(h.got)
+    assert_equal(len(answers), 1)
+    assert_true(
+        answers[0].startswith("HTTP/1.1 200 OK\r\nconnection: close\r\n"),
+        answers[0],
+    )
+    assert_true(answers[0].endswith("/soon"), answers[0])
+    assert_equal(h.server.live_conn_count(), 0)
+    assert_true(h.server.is_drained())
 
 
 # -----------------------------------------------------------------------------
@@ -525,6 +630,7 @@ def test_a_drain_closes_an_h2_connection_still_waiting_for_its_preface() raises:
     r.step(5)
     assert_equal(r.server.live_conn_count(), 1)
     assert_true(r.server._conns[0].is_h2())
+    assert_equal(r.server._conns[0]._state, CONN_STATE_H2_PREFACE_WAIT)
     r.server.begin_drain()
     r.step(5)
     assert_equal(r.server.live_conn_count(), 0)

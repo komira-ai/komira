@@ -11,9 +11,8 @@
 # so the round has one shape for both.
 #
 # `sniff_preface` tells the two protocols apart on a plaintext port that takes
-# both (`HttpServerConfig.h2_prior_knowledge`), as hyper's automatic builder
-# does: a connection whose first bytes are the 24-byte client preface is
-# HTTP/2, any other is HTTP/1.1. No HTTP/1.1 request starts with the preface
+# both (`HttpServerConfig.h2_prior_knowledge`): a connection whose first
+# bytes are the 24-byte client preface is HTTP/2, any other is HTTP/1.1. No HTTP/1.1 request starts with the preface
 # (its method would be `PRI`), so a mismatch in any byte decides.
 # =============================================================================
 

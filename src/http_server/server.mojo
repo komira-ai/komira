@@ -900,9 +900,11 @@ struct HttpServer[
         it is threaded per-call as a `mut` borrow (no wildcard
         field, no borrow held across the poll).
 
-        Plaintext only: TLS / H2 conns (which never appear on a plaintext
-        listener) are dropped. The heartbeat listener is plaintext (TLS on
-        the internal :8081 endpoint is a follow-on).
+        HTTP/1.1 over plaintext, and HTTP/2 over plaintext when
+        `HttpServerConfig.h2_prior_knowledge` is set (its requests go to the
+        router and the gRPC service, not to `dispatcher`). A TLS conn, on a
+        server built with a TLS config, is dropped. The heartbeat listener is
+        plaintext (TLS on the internal :8081 endpoint is a follow-on).
 
         Returns the number of reactor events processed this cycle.
         """
@@ -1071,8 +1073,11 @@ struct HttpServer[
         SAME reactor that serves HTTP. `RT.Sink` MUST equal the server reactor's
         sink (`NoopSink`) — enforced by the constraint below.
 
-        Plaintext only (TLS / H2 conns are dropped — they never appear on a
-        plaintext listener). Returns the number of reactor events processed.
+        HTTP/1.1 over plaintext, and HTTP/2 over plaintext when
+        `HttpServerConfig.h2_prior_knowledge` is set (its requests go to the
+        router and the gRPC service, not through the chain). A TLS conn, on a
+        server built with a TLS config, is dropped. Returns the number of
+        reactor events processed.
         """
         comptime assert (RT.Sink == NoopSink), ("serve_one_iteration_dispatch_chained[D, M, RT]: RT.Sink must be " "NoopSink (the HttpServer pins Reactor[NoopSink]).")
         var completions = self._reactor.poll_completions(timeout_us)
