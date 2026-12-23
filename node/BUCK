@@ -245,6 +245,7 @@ _SRCS = [
     "src/arrow_import.ts",
     "src/cpu.ts",
     "src/credentials.ts",
+    "src/datatypes.ts",
     "src/errors.ts",
     "src/expr.ts",
     "src/files.ts",
