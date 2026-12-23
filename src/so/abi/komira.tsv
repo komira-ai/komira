@@ -9,7 +9,6 @@ komira_ctx_free	None	Handle	1.0
 komira_last_error	Int32	Handle,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.0
 komira_last_error_code	Int32	Handle,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.7
 komira_last_error_step	Int32	Handle	1.7
-komira_orc_binding	Int32	Handle,CStr,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.15
 komira_register_parquet	Int32	Handle,CStr,CStr	1.1
 komira_parquet_schema	Int32	Handle,CStr,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.1
 komira_csv_binding	Int32	Handle,CStr,UInt8,Int32,Int32,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.1
@@ -31,6 +30,7 @@ komira_plan_stream_run	Int32	Handle,ConstBytes,UInt64,Handle,ArrowStream	1.12
 komira_register_arrow_stream	Int32	Handle,CStr,ArrowStream	1.9
 komira_parquet_source	Int32	Handle,CStr,Int32,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.11
 komira_arrow_binding	Int32	Handle,CStr,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.13
+komira_orc_binding	Int32	Handle,CStr,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.15
 # Status codes (status.mojo): zero is success, every failure is negative.
 constant	KOMIRA_OK	0	1.0
 constant	KOMIRA_ERR_NULL_CTX	-1	1.0

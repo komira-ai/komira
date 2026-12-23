@@ -163,13 +163,13 @@ def _last_error(lib: OwnedDLHandle, ctx: Int) raises -> List[UInt8]:
 
 
 def _call(
-    lib: OwnedDLHandle, ctx: Int, arg: Int, arg_len: UInt64, buf: Int, cap: UInt64, out_len: Int
+    lib: OwnedDLHandle, ctx: Int, arg: Int, buf: Int, cap: UInt64, out_len: Int
 ) raises -> Int32:
     return lib.call["komira_orc_binding", Int32](ctx, arg, buf, cap, out_len)
 
 
 def _check_protocol(
-    lib: OwnedDLHandle, ctx: Int, arg: Int, arg_len: UInt64, want: String
+    lib: OwnedDLHandle, ctx: Int, arg: Int, want: String
 ) raises -> List[UInt8]:
     # The two-call protocol on a good input: a probe, a buffer one byte short,
     # an exact buffer and a larger one. Returns the bytes.
@@ -181,19 +181,19 @@ def _check_protocol(
         buf[i] = SENTINEL
 
     out_len[0] = UInt64(0)
-    var rc = _call(lib, ctx, arg, arg_len, 0, UInt64(0), Int(out_len))
+    var rc = _call(lib, ctx, arg, 0, UInt64(0), Int(out_len))
     _expect(rc == -4, "zero-capacity probe returned " + String(rc) + ", want -4")
     var n = Int(out_len[0])
     _expect(n > 0 and n < CAP, "probe reported length " + String(n))
 
     out_len[0] = UInt64(0)
-    rc = _call(lib, ctx, arg, arg_len, Int(buf), UInt64(n - 1), Int(out_len))
+    rc = _call(lib, ctx, arg, Int(buf), UInt64(n - 1), Int(out_len))
     _expect(rc == -4 and Int(out_len[0]) == n, "short buffer: rc " + String(rc))
     for i in range(CAP):
         _expect(buf[i] == SENTINEL, "a too-small call wrote into the buffer")
 
     out_len[0] = UInt64(0)
-    rc = _call(lib, ctx, arg, arg_len, Int(buf), UInt64(n), Int(out_len))
+    rc = _call(lib, ctx, arg, Int(buf), UInt64(n), Int(out_len))
     _expect(rc == 0 and Int(out_len[0]) == n, "exact buffer: rc " + String(rc))
     _expect(buf[n] == SENTINEL, "the call wrote past the reported length")
     var first = List[UInt8]()
@@ -204,7 +204,7 @@ def _check_protocol(
     for i in range(CAP):
         buf[i] = SENTINEL
     out_len[0] = UInt64(0)
-    rc = _call(lib, ctx, arg, arg_len, Int(buf), UInt64(CAP), Int(out_len))
+    rc = _call(lib, ctx, arg, Int(buf), UInt64(CAP), Int(out_len))
     _expect(rc == 0 and Int(out_len[0]) == n, "larger buffer: rc " + String(rc))
     _expect(buf[n] == SENTINEL, "the call wrote past the reported length")
     for i in range(n):
@@ -221,9 +221,7 @@ def _check_refusals(
     lib: OwnedDLHandle,
     ctx: Int,
     arg: Int,
-    arg_len: UInt64,
     bad: Int,
-    bad_len: UInt64,
 ) raises:
     # SAFETY: allocated here and freed below.
     var out_len = alloc[UInt64](1)
@@ -232,24 +230,24 @@ def _check_refusals(
     # A NULL context is -1 and writes nothing, even beside NULL arguments.
     out_len[0] = UInt64(77)
     buf[0] = UInt8(5)
-    var rc = _call(lib, 0, arg, arg_len, Int(buf), UInt64(CAP), Int(out_len))
+    var rc = _call(lib, 0, arg, Int(buf), UInt64(CAP), Int(out_len))
     _expect(rc == -1, "NULL ctx returned " + String(rc) + ", want -1")
     _expect(out_len[0] == 77 and buf[0] == 5, "a NULL-context call wrote")
-    rc = _call(lib, 0, 0, arg_len, 0, UInt64(0), 0)
+    rc = _call(lib, 0, 0, 0, UInt64(0), 0)
     _expect(rc == -1, "NULL ctx and NULL args returned " + String(rc) + ", want -1")
 
     # A NULL input is -2 and the session says so.
-    rc = _call(lib, ctx, 0, arg_len, Int(buf), UInt64(CAP), Int(out_len))
+    rc = _call(lib, ctx, 0, Int(buf), UInt64(CAP), Int(out_len))
     _expect(rc == -2, "NULL input returned " + String(rc) + ", want -2")
     _expect(len(_last_error(lib, ctx)) > 0, "NULL input stored no error")
     _expect(out_len[0] == 77, "a refused call set the length")
 
     # A NULL out_len is -2.
-    rc = _call(lib, ctx, arg, arg_len, Int(buf), UInt64(CAP), 0)
+    rc = _call(lib, ctx, arg, Int(buf), UInt64(CAP), 0)
     _expect(rc == -2, "NULL out_len returned " + String(rc) + ", want -2")
 
     # An input the engine refuses is -3 with its message as the last error.
-    rc = _call(lib, ctx, bad, bad_len, Int(buf), UInt64(CAP), Int(out_len))
+    rc = _call(lib, ctx, bad, Int(buf), UInt64(CAP), Int(out_len))
     _expect(rc == -3, "a bad input returned " + String(rc) + ", want -3")
     _expect(len(_last_error(lib, ctx)) > 0, "a bad input stored no error")
     _expect(out_len[0] == 77, "a refused call set the length")
@@ -268,14 +266,14 @@ def main() raises:
     var missing_c = _cstr(String("/no/such/file.orc"))
     var ctx = lib.call["komira_ctx_new", Int]()
     _expect(ctx != 0, "komira_ctx_new returned NULL")
-    _check_refusals(lib, ctx, good_c, UInt64(0), missing_c, UInt64(0))
+    _check_refusals(lib, ctx, good_c, missing_c)
 
     # A text file is not ORC: refused at step bind (2) with the footer
     # message, which names the path.
     var text = _write_text(String("t.txt"), String("not an orc file at all\n"))
     var out_len = alloc[UInt64](1)
     var buf = alloc[UInt8](CAP)
-    var rc = _call(lib, ctx, _cstr(text), UInt64(0), Int(buf), UInt64(CAP), Int(out_len))
+    var rc = _call(lib, ctx, _cstr(text), Int(buf), UInt64(CAP), Int(out_len))
     _expect(rc == -3, "a text file returned " + String(rc) + ", want -3")
     _expect(
         _last_error_text(lib, ctx).startswith("SQL bind error: read_orc('" + text + "') cannot read the file's footer: "),
@@ -285,7 +283,7 @@ def main() raises:
     buf.free()
     out_len.free()
 
-    var bytes = _check_protocol(lib, ctx, good_c, UInt64(0), good)
+    var bytes = _check_protocol(lib, ctx, good_c, good)
     _expect(_contains(bytes, String("komira.orc")), "the binding does not name the ORC kind")
     for name in [String("id"), String("label"), String("nint"), String("nflt")]:
         _expect(_contains(bytes, name), "the binding does not name the column " + name)
