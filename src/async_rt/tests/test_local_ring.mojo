@@ -15,15 +15,29 @@
 # threads take, every count the tests assert is the same.
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, alloc
+from std.memory import (
+    ArcPointer,
+    OwnedPointer,
+    alloc,
+)
 from std.sys.info import CompilationTarget
-from std.testing import assert_equal, assert_false, assert_true
+from std.testing import (
+    assert_equal,
+    assert_false,
+    assert_true,
+)
 
 from atomic_alias import AtomicI32
 
 from async_rt.ops.waker_sink import NoopSink
-from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE
-from async_rt.runtime.runtime import PLACEMENT_FIXED, PerCoreAsyncRuntime
+from async_rt.reactor.reactor import (
+    BACKEND_EPOLL,
+    BACKEND_KQUEUE,
+)
+from async_rt.runtime.runtime import (
+    PLACEMENT_FIXED,
+    PerCoreAsyncRuntime,
+)
 from async_rt.runtime.wake_primitives import (
     wait_on_address,
     wake_all_by_address,

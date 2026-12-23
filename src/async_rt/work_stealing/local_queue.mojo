@@ -41,12 +41,23 @@
 # =============================================================================
 
 from std.builtin.swap import swap
-from std.memory import ArcPointer, OwnedPointer, alloc
+from std.memory import (
+    ArcPointer,
+    OwnedPointer,
+    alloc,
+)
 
-from atomic_alias import AtomicU32, AtomicU64
+from atomic_alias import (
+    AtomicU32,
+    AtomicU64,
+)
 
 from async_rt.work_stealing.global_queue import GlobalQueue
-from async_rt.work_stealing.task_cell import Notified, StealableTask, _TaskList
+from async_rt.work_stealing.task_cell import (
+    Notified,
+    StealableTask,
+    _TaskList,
+)
 
 
 # The slots of a worker's ring.
@@ -273,15 +284,12 @@ struct LocalQueue[T: StealableTask](Movable, Deinitable):
 
 struct Stealer[T: StealableTask](Movable, Deinitable):
     """A handle to another worker's ring, to steal from it. Any thread may
-    hold one; `clone` makes another for the same ring."""
+    hold one; `LocalQueue.stealer` makes one for each thread that steals."""
 
     var _ring: ArcPointer[_Ring[Self.T]]
 
     def __init__(out self, var ring: ArcPointer[_Ring[Self.T]]):
         self._ring = ring^
-
-    def clone(self) -> Self:
-        return Self(ArcPointer[_Ring[Self.T]](copy=self._ring))
 
     def len(self) -> Int:
         """The tasks in the ring that a pop or a steal can still take."""

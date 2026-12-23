@@ -245,7 +245,10 @@ from async_rt.runtime.io_lane import (
     IoWork,
     submit_blocking,
 )
-from async_rt.runtime.runtime import PLACEMENT_FIXED, PerCoreAsyncRuntime
+from async_rt.runtime.runtime import (
+    PLACEMENT_FIXED,
+    PerCoreAsyncRuntime,
+)
 
 
 struct Stat(IoWork):
@@ -318,7 +321,11 @@ A work-stealing task, run by hand: a wake hands back the queue reference
 reference again when the task must go back on a queue:
 
 ```mojo module
-from std.testing import assert_equal, assert_false, assert_true
+from std.testing import (
+    assert_equal,
+    assert_false,
+    assert_true,
+)
 from async_rt.work_stealing.task_cell import (
     OUTCOME_DONE,
     StealableTask,
@@ -361,7 +368,11 @@ hands half of itself to the global queue. A steal takes the older half of
 another worker's ring and never its LIFO slot:
 
 ```mojo module
-from std.testing import assert_equal, assert_false, assert_true
+from std.testing import (
+    assert_equal,
+    assert_false,
+    assert_true,
+)
 from async_rt.work_stealing.global_queue import GlobalQueue
 from async_rt.work_stealing.local_queue import (
     LOCAL_RING_CAPACITY,

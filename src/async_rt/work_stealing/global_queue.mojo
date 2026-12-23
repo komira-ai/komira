@@ -19,12 +19,20 @@
 # it during the call, which is false for a value under a lock.
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, alloc
+from std.memory import (
+    ArcPointer,
+    OwnedPointer,
+    alloc,
+)
 
 from atomic_alias import AtomicI64
 from sync import SpinMutex
 
-from async_rt.work_stealing.task_cell import Notified, StealableTask, _TaskList
+from async_rt.work_stealing.task_cell import (
+    Notified,
+    StealableTask,
+    _TaskList,
+)
 
 
 struct _GlobalShared[T: StealableTask](Movable, Deinitable):
