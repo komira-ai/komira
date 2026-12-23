@@ -15,6 +15,21 @@
   ],
   "packages": [
     {
+      "name": "komira-ai/atomic_alias",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../atomic_alias"
+    },
+    {
+      "name": "komira-ai/fork_join",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../fork_join",
+      "deps": [
+        "komira-ai/atomic_alias"
+      ]
+    },
+    {
       "name": "komira-ai/host_probe",
       "version": "0.1.0",
       "source": "path",
