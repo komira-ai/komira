@@ -37,14 +37,16 @@
 #                                 the column of a generate_series / range
 #                                 spec, computed a morsel at a time as the
 #                                 workers claim them (`source_generate_series`)
+#            SOURCE_ORC           the columns of the spec's ORC file, matched
+#                                 by name and decoded at the spec's types,
+#                                 served as a `BatchSource` (`source_orc`)
 #   op       OP_FILTER            `FilterOp`  (`op_filter`)
 #            OP_PROJECT           `MapOp`     (`op_project`)
 #            OP_LIMIT             `LimitOp`   (`op_limit`)
 #            OP_JOIN_PROBE        `HashProbeOp` (`op_hash_probe`), over the
 #                                 index made from the rows the build segment
 #                                 it names published
-#            OP_UDF_APPLY         `UdfApplyOp` (`op_udf_apply`), on the UDFs
-#                                 of `set_udfs`; none set refuses it by name
+#            OP_UDF_APPLY         `UdfApplyOp` (`op_udf_apply`), on `set_udfs`'s UDFs
 #   sink     SINK_COLLECT         `CollectSink` (`sink_collect`)
 #            SINK_AGG, key NONE   `AggSink` (`sink_agg`), from the `AggSinkData`
 #                                 the descriptor's `sink_param_id` names; it
@@ -197,6 +199,7 @@ from physical_plan.physical_plan import (
     SOURCE_GENERATE_SERIES,
     SOURCE_ICEBERG,
     SOURCE_JSONL,
+    SOURCE_ORC,
     SOURCE_PARQUET,
     SOURCE_SINK_OUTPUT,
 )
@@ -234,6 +237,7 @@ from .source_generate_series import (
 )
 from .source_iceberg import build_iceberg_source
 from .source_jsonl import build_jsonl_source
+from .source_orc import build_orc_source
 from .source_parquet import (
     LocalOnlyScanFs,
     LocalParquetSource,
@@ -410,8 +414,7 @@ struct RealBuilder[
         return len(self._window_sinks) - 1
 
     def set_udfs(mut self, binding: ArcPointer[UdfBinding]):
-        """The UDFs the plan's OP_UDF_APPLY calls name, on their runtime;
-        without them every call is refused by name. Call before the run."""
+        """The UDFs OP_UDF_APPLY calls name (unset: each call refused by name); before the run."""
         self._udfs = binding
 
     def add_partition_topn_sink(mut self, var data: PartitionTopNSinkData) -> Int:
@@ -528,9 +531,8 @@ struct RealBuilder[
                 + String(Int(spec.tag))
                 + " of segment "
                 + String(desc.seg_id)
-                + " is not served (OP_FILTER, OP_PROJECT, OP_LIMIT and"
-                " OP_UDF_APPLY are, and OP_JOIN_PROBE once its segment's"
-                " source is built)"
+                + " is not served (OP_FILTER, OP_PROJECT, OP_LIMIT and OP_UDF_APPLY"
+                " are, and OP_JOIN_PROBE once its segment's source is built)"
             )
         self._parts.append(parts^)
         return len(self._parts) - 1
@@ -654,6 +656,8 @@ struct RealBuilder[
                     build_generate_series_source(spec, morsel_rows)
                 )
             )
+        if desc.source_kind == SOURCE_ORC:
+            return Self.Source.second(build_orc_source(spec, morsel_rows))
         if desc.source_kind == SOURCE_SINK_OUTPUT:
             if len(spec.dep_seg_ids) != 1:
                 raise Error(
@@ -707,7 +711,8 @@ struct RealBuilder[
             + String(desc.seg_id)
             + " is not served (SOURCE_PARQUET, SOURCE_BATCH,"
             " SOURCE_SINK_OUTPUT, SOURCE_CSV, SOURCE_ICEBERG, SOURCE_CONCAT,"
-            " SOURCE_JSONL, SOURCE_ARROW_IPC and SOURCE_GENERATE_SERIES are)"
+            " SOURCE_JSONL, SOURCE_ARROW_IPC, SOURCE_GENERATE_SERIES and"
+            " SOURCE_ORC are)"
         )
 
     def build_op(
@@ -960,9 +965,8 @@ struct RealBuilder[
     ) raises -> Schema:
         """The schema of the rows that reach operator `upto` of the chain (the
         segment's output for `upto` = the operator count): the source's, as
-        each projection, join probe and UDF apply before it reshapes it. A
-        projection is asked by running it over a batch of no rows; a probe
-        gives its output schema; a UDF apply appends its output's field."""
+        each projection (run over a batch of no rows), join probe and UDF
+        apply (their output schemas) before it reshapes it."""
         var schema = source_schema.copy()
         for i in range(upto):
             if desc.ops[i].tag == OP_JOIN_PROBE:
