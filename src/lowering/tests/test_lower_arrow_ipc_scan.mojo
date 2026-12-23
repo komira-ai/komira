@@ -29,9 +29,9 @@
 #     over an Arrow scan takes the COLUMNAR row, and a count(*) over no column
 #     reads a spec of no column.
 #   * test_an_unbounded_arrow_scan_is_refused: LOWERING_SCAN_NOT_TOTAL.
-#   * test_an_orc_scan_is_refused_and_an_avro_scan_is_not_cut_as_arrow: the
-#     arm is Arrow's only: an Avro scan is a SOURCE_AVRO segment with no Arrow
-#     IPC path or schema, and an ORC scan is refused.
+#   * test_an_avro_and_an_orc_scan_take_their_own_arms: the arm is Arrow's
+#     only: an Avro scan is a SOURCE_AVRO segment and an ORC scan a SOURCE_ORC
+#     segment of its own file, neither with an Arrow IPC path or schema.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true
@@ -56,6 +56,7 @@ from physical_plan.physical_plan import (
     SINK_COLLECT,
     SOURCE_ARROW_IPC,
     SOURCE_AVRO,
+    SOURCE_ORC,
 )
 from plan_expr.agg_expr import AggExpr, AGG_COUNT
 from plan_expr.expr import Expr, BIN_GT
@@ -301,7 +302,7 @@ def test_an_unbounded_arrow_scan_is_refused() raises:
     assert_true(message.startswith(String(LOWERING_SCAN_NOT_TOTAL) + ": "), message)
 
 
-def test_an_orc_scan_is_refused_and_an_avro_scan_is_not_cut_as_arrow() raises:
+def test_an_avro_and_an_orc_scan_take_their_own_arms() raises:
     var schema = _schema()
     var avro = _lowered(
         LogicalPlan.scan_from_source(
@@ -313,7 +314,7 @@ def test_an_orc_scan_is_refused_and_an_avro_scan_is_not_cut_as_arrow() raises:
     assert_equal(seg.source_kind, SOURCE_AVRO)
     assert_equal(seg.source_spec.arrow_ipc_path, "")
     assert_equal(seg.source_spec.arrow_ipc_schema.num_columns(), 0)
-    var orc = _message(
+    var lp = _lowered(
         LogicalPlan.scan_from_source(
             SourceVariant(
                 OrcSource(String("t.orc"), schema.copy(), List[Int]())
@@ -321,10 +322,10 @@ def test_an_orc_scan_is_refused_and_an_avro_scan_is_not_cut_as_arrow() raises:
             schema^,
         )
     )
-    assert_equal(
-        orc,
-        String(LOWERING_UNCUTTABLE_NODE) + ": Scan (a orc source) is not cut",
-    )
+    assert_equal(len(lp.segments), 1)
+    assert_equal(lp.segments[0].source_kind, SOURCE_ORC)
+    assert_equal(lp.segments[0].source_spec.orc_path, "t.orc")
+    assert_equal(lp.segments[0].source_spec.arrow_ipc_path, "")
 
 
 def main() raises:

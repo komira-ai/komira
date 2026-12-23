@@ -37,6 +37,9 @@
 #                                 the column of a generate_series / range
 #                                 spec, computed a morsel at a time as the
 #                                 workers claim them (`source_generate_series`)
+#            SOURCE_ORC           the columns of the spec's ORC file, matched
+#                                 by name and decoded at the spec's types,
+#                                 served as a `BatchSource` (`source_orc`)
 #            SOURCE_AVRO          the spec's columns of one Avro file, decoded
 #                                 at the header's schema after its column
 #                                 types are checked, served as a
@@ -198,6 +201,7 @@ from physical_plan.physical_plan import (
     SOURCE_GENERATE_SERIES,
     SOURCE_ICEBERG,
     SOURCE_JSONL,
+    SOURCE_ORC,
     SOURCE_AVRO,
     SOURCE_PARQUET,
     SOURCE_SINK_OUTPUT,
@@ -233,6 +237,7 @@ from .source_generate_series import (
 )
 from .source_iceberg import build_iceberg_source
 from .source_jsonl import build_jsonl_source
+from .source_orc import build_orc_source
 from .source_avro import build_avro_source
 from .source_parquet import (
     LocalOnlyScanFs,
@@ -654,6 +659,8 @@ struct RealBuilder[
                     build_generate_series_source(spec, morsel_rows)
                 )
             )
+        if desc.source_kind == SOURCE_ORC:
+            return Self.Source.second(build_orc_source(spec, morsel_rows))
         if desc.source_kind == SOURCE_AVRO:
             return Self.Source.second(build_avro_source(spec, morsel_rows))
         if desc.source_kind == SOURCE_SINK_OUTPUT:
@@ -709,8 +716,8 @@ struct RealBuilder[
             + String(desc.seg_id)
             + " is not served (SOURCE_PARQUET, SOURCE_BATCH,"
             " SOURCE_SINK_OUTPUT, SOURCE_CSV, SOURCE_ICEBERG, SOURCE_CONCAT,"
-            " SOURCE_JSONL, SOURCE_ARROW_IPC, SOURCE_GENERATE_SERIES and SOURCE_AVRO"
-            " are)"
+            " SOURCE_JSONL, SOURCE_ARROW_IPC, SOURCE_GENERATE_SERIES, SOURCE_ORC"
+            " and SOURCE_AVRO are)"
         )
 
     def build_op(

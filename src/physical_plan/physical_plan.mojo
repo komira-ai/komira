@@ -99,12 +99,14 @@ from physical_plan.sink_data import (
 #       (`scan_source.series_scan.SeriesSpec`) — the rows of a
 #       `generate_series` / `range` table function, computed a morsel at a
 #       time; the segment reads no input.
-#   24: `SOURCE_AVRO` and `SourceSpecPod.avro_path` / `avro_schema` -- a
+#   24: `SOURCE_ORC` and `SourceSpecPod.orc_path` / `orc_schema` -- a segment
+#       that reads one local ORC file at a stated schema.
+#   25: `SOURCE_AVRO` and `SourceSpecPod.avro_path` / `avro_schema` -- a
 #       segment that reads one local Avro object container file and delivers
 #       a stated subset of its columns.
 #   Retired `MorselOp` tag values (4-13) are not reused.
 
-comptime PHYSICAL_PLAN_IR_VERSION: Int = 24
+comptime PHYSICAL_PLAN_IR_VERSION: Int = 25
 
 
 # =============================================================================
@@ -252,7 +254,8 @@ comptime SOURCE_ICEBERG: UInt8 = 6     # Read the planned files of one Iceberg s
 comptime SOURCE_JSONL: UInt8 = 7       # Read one newline-delimited JSON file
 comptime SOURCE_ARROW_IPC: UInt8 = 8   # Read one local Arrow IPC file
 comptime SOURCE_GENERATE_SERIES: UInt8 = 9  # Compute the rows of generate_series / range
-comptime SOURCE_AVRO: UInt8 = 10       # Read one local Avro object container file
+comptime SOURCE_ORC: UInt8 = 10        # Read one local ORC file
+comptime SOURCE_AVRO: UInt8 = 11       # Read one local Avro object container file
 
 # MorselOp tags
 comptime OP_FILTER: UInt8 = 0          # Predicate filter (SV-based)
@@ -593,6 +596,8 @@ struct SourceSpecPod(Movable):
         the source delivers, in order, each at the type the file was bound at).
       * SOURCE_GENERATE_SERIES: `series_spec`, the generated column, its
         bounds and its step (`scan_source.series_scan`).
+      * SOURCE_ORC: `orc_path` + `orc_schema` (the file's columns the source
+        delivers, in order, each at the type the file was bound at).
       * SOURCE_AVRO: `avro_path` + `avro_schema` (the columns delivered, in
         order, each at the type the file's header gives it).
 
@@ -677,6 +682,12 @@ struct SourceSpecPod(Movable):
     timezone) the plan was bound at. A file column the schema does not name is
     not read; a file whose column of that name has another type is refused."""
     var series_spec: SeriesSpec                  # SOURCE_GENERATE_SERIES (empty = no rows)
+    var orc_path: String                         # SOURCE_ORC
+    var orc_schema: Schema
+    """SOURCE_ORC ONLY. The columns the source delivers: one per top-level
+    column of the file it reads, named as the file names it, in order, at the
+    type the plan was bound at. A file column the schema does not name is not
+    decoded; a schema of no column reads the file's row count alone."""
     var avro_path: String                        # SOURCE_AVRO
     var avro_schema: Schema
     """SOURCE_AVRO ONLY. The columns the source delivers, in order: a subset
@@ -704,6 +715,8 @@ struct SourceSpecPod(Movable):
         self.arrow_ipc_path = String("")
         self.arrow_ipc_schema = Schema()
         self.series_spec = SeriesSpec.empty(String(""), False)
+        self.orc_path = String("")
+        self.orc_schema = Schema()
         self.avro_path = String("")
         self.avro_schema = Schema()
 
@@ -817,6 +830,14 @@ struct SourceSpecPod(Movable):
         return s^
 
     @staticmethod
+    def orc(var path: String, var schema: Schema) -> SourceSpecPod:
+        """Mint the SOURCE_ORC arm: the file at `path`, read at `schema`."""
+        var s = SourceSpecPod()
+        s.orc_path = path^
+        s.orc_schema = schema^
+        return s^
+
+    @staticmethod
     def avro(var path: String, var schema: Schema) -> SourceSpecPod:
         """Mint the SOURCE_AVRO arm: the Avro file at `path`, delivering the
         columns of `schema`."""
@@ -853,7 +874,7 @@ struct SegmentDescPod(Movable):
     var seg_id: Int                     # dense id; index into the runtime's per-seg tables
 
     # ---- SOURCE (tagged POD spec) ----
-    var source_kind: UInt8              # SOURCE_PARQUET | SOURCE_BATCH | SOURCE_SINK_OUTPUT | SOURCE_CONCAT | SOURCE_CSV | SOURCE_UDF_STEP | SOURCE_ICEBERG | SOURCE_JSONL | SOURCE_ARROW_IPC | SOURCE_GENERATE_SERIES | SOURCE_AVRO
+    var source_kind: UInt8              # SOURCE_PARQUET | SOURCE_BATCH | SOURCE_SINK_OUTPUT | SOURCE_CONCAT | SOURCE_CSV | SOURCE_UDF_STEP | SOURCE_ICEBERG | SOURCE_JSONL | SOURCE_ARROW_IPC | SOURCE_GENERATE_SERIES | SOURCE_ORC | SOURCE_AVRO
     var source_spec: SourceSpecPod
 
     # ---- OP CHAIN (the LANDED closed tagged union; runtime-N, no comptime over N) ----

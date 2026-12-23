@@ -12,7 +12,7 @@
 #     Arrow IPC path and holds a schema of no column.
 #   * test_the_kind_is_new_and_the_version_moved: SOURCE_ARROW_IPC is a value
 #     no other source kind has, and the IR version has moved on from 22, the
-#     version that added it (the current version is 24).
+#     version that added it (the current version is 25).
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -86,7 +86,7 @@ def test_the_kind_is_new_and_the_version_moved() raises:
     for i in range(len(others)):
         assert_true(others[i] != SOURCE_ARROW_IPC)
     assert_equal(Int(SOURCE_ARROW_IPC), 8)
-    assert_equal(PHYSICAL_PLAN_IR_VERSION, 24)
+    assert_equal(PHYSICAL_PLAN_IR_VERSION, 25)
 
 
 def main() raises:

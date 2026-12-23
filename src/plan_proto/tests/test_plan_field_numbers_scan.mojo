@@ -623,6 +623,7 @@ def _parquet(mut L: _Ledger) raises -> List[UInt8]:
     _s(L, r2, "WirePartitionValueRow.values", "2025")
     _m(L, b, "WireParquetSource.partition_values", r1)
     _m(L, b, "WireParquetSource.partition_values", r2)
+    _s(L, b, "WireParquetSource.bound_source", "trips")
     return b^
 
 
@@ -638,6 +639,7 @@ def test_parquet_source(mut L: _Ledger) raises:
     assert_equal(len(m.partition_values), 2, "WireParquetSource: len(m.partition_values)")
     _strs(m.partition_values[0].values, "2024", "partition_values[0]")
     _strs(m.partition_values[1].values, "2025", "partition_values[1]")
+    assert_equal(m.bound_source.value(), "trips", "WireParquetSource: m.bound_source")
     _same(encode_proto(m), b, "WireParquetSource")
     var bools = _one_hot_row("WireParquetSource")
     for k in range(len(bools)):
@@ -928,6 +930,7 @@ WireParquetSource.partition_values 7
 WireParquetSource.hive_dir_scan 8
 WireParquetSource.has_hive_predicate 9
 WireParquetSource.fs_is_local 10
+WireParquetSource.bound_source 12
 WirePartitionValueRow.values 1
 WireScanSource.parquet 1
 WireScanSource.binding 2
