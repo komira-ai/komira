@@ -80,7 +80,7 @@ COVERAGE_INFO_ONLY_DIRS = ["src/tests"]
 # until it has a row (without one, the library would depend on its own
 # gate's directory, which depends on the library: a cycle of configured
 # targets, whatever waits for the gate). It only shrinks: the check also holds it within the
-# frozen list `_CEILING` of no_gate.bxl, so a new row means a reviewed edit
+# frozen list COVERAGE_NO_GATE_CEILING below, so a new row means a reviewed edit
 # of that list too, not only a new dependency of covcheck.
 #
 # Each still has its coverage binaries and runs; its gate is the target
@@ -92,6 +92,13 @@ COVERAGE_NO_GATE = {
     "komira//src/json:json": _CLOSURE + " (covcheck reads and writes JSON with it)",
     "komira//tools/build/coverage:covcheck": _CLOSURE + " (the library covcheck_bin runs)",
 }
+
+# The rows COVERAGE_NO_GATE may hold, frozen: the ledger only shrinks
+# (no_gate.bxl). When a row goes, delete it here as well.
+COVERAGE_NO_GATE_CEILING = [
+    "komira//src/json:json",
+    "komira//tools/build/coverage:covcheck",
+]
 
 # The libraries whose coverage gate reads their tests' branch records
 # (tools/build/coverage/branch/README.md; covcheck's --branch-lcov), by
@@ -162,6 +169,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/libc:libc": "its eight tests' branches all classify (94 arms of 5 files)",
     "komira//src/lz4:lz4": "its three tests' branches all classify (76 arms of 2 files, 16 of them `try` arms)",
     "komira//src/name_registry:name_registry": "its test's branches all classify (32 arms of 1 file)",
+    "komira//src/nfs3_server:nfs3_server": "its tests' branches all classify",
     "komira//src/optimized_plan:optimized_plan": "its six tests' branches all classify (114 arms of 4 files)",
     # parquet left the list: ten of its tests' branches do not all
     # classify at this head, without the `try` rule as with it. An `or` and
@@ -196,6 +204,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/toml:toml": "its tests' branches all classify",
     "komira//src/trace:trace": "its eight tests' branches all classify (102 arms of 2 files)",
     "komira//src/tstr_codec:tstr_codec": "its tests' branches all classify",
+    "komira//src/tstree_codec:tstree_codec": "its tests' branches all classify",
     "komira//src/udf:udf": "its four tests' branches all classify (36 arms of 1 file)",
     "komira//src/unicode_norm:unicode_norm": "its tests' branches all classify",
     "komira//src/uuid:uuid": "its test's branches all classify (84 arms of 2 files)",

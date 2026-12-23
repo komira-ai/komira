@@ -6,6 +6,7 @@ load("@komira//python:task_examples.bzl", "macos_twin", "task_doc_examples", "ta
 load("@komira//tools/build/llms:defs.bzl", "site_text")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64")
 load("@komira//tools/build/readme_examples:task_pages.bzl", "task_dirs", "task_pages_check", "task_probes")
+load("@komira//tools/build/skill_links:defs.bzl", "skill_examples")
 
 # The Python examples of the common tasks (docs/tasks/README.md): one
 # directory per task, `<rank>-<slug>/`, after an entry of
@@ -27,20 +28,16 @@ filegroup(
 
 # The catalogue against the directories (tools/build/readme_examples/task_pages.bzl):
 # each directory is a task whose python form works or is partial, holds exactly
-# its three files, and its page shows example.py and expected_output.txt byte
-# for byte, or links both (docs/tasks/README.md, "A page that links its
-# files"); every such entry has its directory; every gap names its issues and
-# every other entry records each form. `:pages[check]` is the same commands' freshness check of
-# the pages that a package README has, `:pages[fill]` the patch that mends a
-# stale page (git apply it from the repository root).
+# its three files, and its page links example.py and expected_output.txt
+# (docs/tasks/README.md, "A page that links its files"); every such entry has
+# its directory; every gap names its issues and every other entry records each
+# form.
 task_pages_check(
     name = "pages",
     profile = "python",
     catalogue = "komira//docs/tasks:catalogue.json",
     catalogue_display = "docs/tasks/catalogue.json",
-    srcs = _FILES,
     tree = ":tree",
-    display = "python/docs/tasks",
 )
 
 # The site's text for machines (docs/design/komira_dev_for_machines.md;
@@ -93,6 +90,38 @@ docs_site(
     # The task pages alone: llms_head.md is the head of the site text, no
     # page of docs.toml's.
     pages = glob(["*/page.md"]),
+)
+
+# The tasks whose example komira's skill (skills/komira/skill.md) links, one
+# per line in sorted order: each is named by its `doc_examples_<task>` above,
+# whose marker exists only once the task's example ran against the built wheel
+# and printed its expected output.
+_SKILL_TASKS = [
+    "1-read-csv-file",
+    "10-join-two-tables-on-key",
+    "11-write-table-csv-file",
+    "15-read-parquet-file",
+    "2-select-columns-filter-rows",
+    "27-write-table-parquet",
+    "3-add-computed-column",
+    "33-turn-query-result-pandas-polars-arrow",
+    "36-left-join-keep-unmatched-rows",
+    "37-run-sql-csv-parquet-file",
+    "4-group-by-column-and-sum",
+    "8-sort-rows-by-columns",
+]
+
+# Every link of the skill's text is an anchor of the page or names a file of
+# one of those tested examples by its URL in the repository, and each of them
+# is linked: skill_links (tools/build/skill_links) refuses anything else,
+# naming the line. It sits here, not beside the skill, because only a target of
+# the Python surface may depend on the examples' runs (//:python_closure).
+skill_examples(
+    name = "skill_examples_link_existing_tested_files",
+    text = "komira//skills/komira:skill.md",
+    text_display = "skills/komira/skill.md",
+    repo = "https://github.com/komira-ai/komira/blob/main/",
+    examples = [":doc_examples_" + t for t in _SKILL_TASKS],
 )
 
 _WHEELS = [
@@ -293,7 +322,9 @@ _FRAMES_ONLY = [
     "75-join-value-falls-two-bounds",
     "76-compute-rolling-average",
     "77-compare-row-previous-row",
+    "79-add-days-date-take-difference-dates",
     "80-group-month-week",
+    "82-convert-unix-timestamp-datetime-back",
 ]
 
 filegroup(

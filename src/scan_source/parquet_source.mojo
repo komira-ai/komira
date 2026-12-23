@@ -200,6 +200,12 @@ struct ParquetSource(SourceLike, Movable, Copyable, Deinitable):
     (node_id=-1) for on-disk reads; a bound node_id for cloud reads. NOT folded
     into the cache fingerprint (FS identity is a materialize-time binding, not
     a plan-shape discriminant)."""
+    var bound_source: String
+    """The name of the session binding the source is read through, or `""`
+    for none. A plan carries the name instead of the store and its
+    credential (`WireParquetSource.bound_source`), and a reader resolves it
+    to `fs_descriptor` against its own bindings. NOT folded into the cache
+    fingerprint and not rendered: the descriptor names the store."""
 
     def __init__(
         out self,
@@ -230,6 +236,7 @@ struct ParquetSource(SourceLike, Movable, Copyable, Deinitable):
         self.hive_dir_scan = False
         self.hive_predicate = None
         self.fs_descriptor = FsDescriptorPod.local()
+        self.bound_source = String("")
 
     @staticmethod
     def partitioned(
@@ -423,6 +430,7 @@ struct ParquetSource(SourceLike, Movable, Copyable, Deinitable):
         out.hive_dir_scan = self.hive_dir_scan
         out.hive_predicate = pred_copy^
         out.fs_descriptor = self.fs_descriptor.copy()
+        out.bound_source = String(self.bound_source)
         return out^
 
     def with_fs_descriptor(self, fs_descriptor: FsDescriptorPod) -> Self:

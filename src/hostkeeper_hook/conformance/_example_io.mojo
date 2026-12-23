@@ -204,10 +204,14 @@ def _quoted(bytes: List[UInt8], start: Int, mut out: List[UInt8]) -> Int:
 
 def _parse_params(text: String) -> _ParamsText:
     """The lines `key = value` of a params file (the form `Params.to_toml`
-    writes: a bare or quoted key, a quoted string or a bare scalar)."""
+    writes: a bare or quoted key, a quoted string or a bare scalar). A line
+    ends at a line feed, with a carriage return before it dropped (TOML's
+    two newlines); a tab is part of the line, as TOML has it inside a
+    literal string, where the standard library's `splitlines` before Mojo
+    1.3 would end the line."""
     var out = _ParamsText()
-    for raw in text.splitlines():
-        var line = String(raw)
+    for raw in text.split("\n"):
+        var line = String(raw.removesuffix("\r"))
         var bytes = List[UInt8]()
         for b in line.as_bytes():
             bytes.append(b)

@@ -24,13 +24,16 @@ const CATALOGUE =
     \\]
 ;
 
+/// The include marker's opening, which no page carries any more, spelt in
+/// two halves so no line here holds it (//tools/build/readme_examples:no_include_marker_support_remains).
+const RETIRED_INCLUDE = "<!-" ++ "- include";
+
 const PAGE_1 =
     \\# How do I read a CSV file?
     \\
     \\Read it with `komira.read_csv`, or see
     \\[writing one](../2-write-csv/page.md).
     \\
-    \\<!-- include example.py -->
     \\```python
     \\# a comment, not a heading
     \\print("[x](../9-none/page.md)")
@@ -38,7 +41,6 @@ const PAGE_1 =
     \\
     \\Output:
     \\
-    \\<!-- include expected_output.txt -->
     \\```text
     \\[x](../9-none/page.md)
     \\```
@@ -47,8 +49,7 @@ const PAGE_1 =
     \\
     \\- A span `[a](../9-none/page.md)` is code; [the spec](https://example.com/s) and [below](#notes) stay.
     \\
-    \\<!-- not-tested: needs a server, which the check does not have -->
-    \\```python
+    \\```python ignore (needs a server, which the check does not have)
     \\connect()
     \\```
     \\
@@ -63,8 +64,7 @@ const PAGE_2 =
     \\
     \\Call `write_csv`.
     \\
-    \\<!-- not-tested: a fragment. -->
-    \\```python
+    \\```python ignore (a fragment.)
     \\df.write_csv("out.csv")
     \\```
     \\
@@ -399,7 +399,6 @@ test "refuses a page whose title is not the question, or with no answer under it
         .{ "# How do I write a CSV file?\n", "python/docs/tasks/2-write-csv/page.md:2: no answer paragraph under the title" },
         .{ "# How do I write a CSV file?\n\n\n", "python/docs/tasks/2-write-csv/page.md:4: no answer paragraph under the title" },
         .{ "# How do I write a CSV file?\n\n## Notes\n", "python/docs/tasks/2-write-csv/page.md:3: no answer paragraph under the title" },
-        .{ "# How do I write a CSV file?\n\n<!-- include example.py -->\n```python\n```\n", "python/docs/tasks/2-write-csv/page.md:3: no answer paragraph under the title" },
         .{ "# How do I write a CSV file?\n\n```python\n```\n", "python/docs/tasks/2-write-csv/page.md:3: no answer paragraph under the title" },
         .{ "# How do I write a CSV file?\n\n- a list\n", "python/docs/tasks/2-write-csv/page.md:3: no answer paragraph under the title" },
         .{ "# How do I write a CSV file?\n\n* a list\n", "python/docs/tasks/2-write-csv/page.md:3: no answer paragraph under the title" },
@@ -421,8 +420,10 @@ test "refuses a comment, a reference definition or a link the copy cannot carry"
     const top = "# How do I write a CSV file?\n\nAnswer.\n\n";
     const cases = [_][2][]const u8{
         .{ "<!-- a note -->\n", "python/docs/tasks/2-write-csv/page.md:5: an HTML comment the copy cannot carry: <!-- a note -->" },
-        .{ "<!-- not-tested: -->\n", "python/docs/tasks/2-write-csv/page.md:5: an HTML comment the copy cannot carry: <!-- not-tested: -->" },
-        .{ "<!-- include\nexample.py -->\n", "python/docs/tasks/2-write-csv/page.md:5: an HTML comment over more than one line" },
+        // The markers of the retired include model are comments like any other.
+        .{ "<!-- not-tested: why -->\n", "python/docs/tasks/2-write-csv/page.md:5: an HTML comment the copy cannot carry: <!-- not-tested: why -->" },
+        .{ RETIRED_INCLUDE ++ " example.py -->\n", "python/docs/tasks/2-write-csv/page.md:5: an HTML comment the copy cannot carry: " ++ RETIRED_INCLUDE ++ " example.py -->" },
+        .{ RETIRED_INCLUDE ++ "\nexample.py -->\n", "python/docs/tasks/2-write-csv/page.md:5: an HTML comment over more than one line" },
         .{ "<!-- open\n", "python/docs/tasks/2-write-csv/page.md:5: an HTML comment over more than one line" },
         .{ "[r]: ../1-read-csv/page.md\n", "python/docs/tasks/2-write-csv/page.md:5: a reference definition (write the link inline)" },
         .{ "- [x](../1-read-csv/example.py)\n", "python/docs/tasks/2-write-csv/page.md:5: the link ../1-read-csv/example.py is neither a task page of python/docs/tasks at its rank nor a file of the page's own directory" },
