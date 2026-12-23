@@ -4512,8 +4512,12 @@ def plan_to_bytes_with_database_target(
     p: LogicalPlan, target: DatabaseTableTarget
 ) raises -> List[UInt8]:
     """Encode a plan AND A DATABASE TABLE to write it to, at format_version 7
-    (`database_envelope_bytes`, plan_wire_write_database.mojo)."""
-    return database_envelope_bytes(_plan_to_wire(p, False), target)
+    (`database_envelope_bytes`, plan_wire_write_database.mojo). 7 is above the
+    access floor (6), so whether a scan carries an access does not change the
+    version."""
+    var has_access = False
+    var wire_plan = _plan_to_wire(p, False, has_access)
+    return database_envelope_bytes(wire_plan^, target)
 
 
 def _check_write_target(target: WriteTarget) raises:
