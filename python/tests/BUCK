@@ -800,6 +800,30 @@ _PROTOBUF = {
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
+# read_sql, read_sql_query and read_sql_table on a mysql: string, and the polars
+# readers, on the real library, against a loopback stand-in of a MySQL server
+# (mysql_fakes.py: TLS with http_core's committed leaf certificate and key,
+# verified against its root, caching_sha2_password checked against the password,
+# COM_QUERY and COM_STMT_PREPARE, on 127.0.0.1 port 0): every column type, the
+# statements each connection sends, the failures by full message, and no marker
+# password, user or string in a message, a log record, a repr or a plan. The
+# certificate that must not verify is http_core's smoke certificate, staged as
+# other_root.pem.
+[python_binding_test(
+    name = "read_mysql_test" + p["suffix"],
+    src = "test_read_mysql.py",
+    srcs = ["mysql_fakes.py"],
+    data = {
+        "leaf_cert.pem": "komira//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+        "leaf_key.pem": "komira//src/http_core:tests/fixtures/tls/leaf_key.pem",
+        "libkomira": LIBKOMIRA,
+        "other_root.pem": "komira//src/http_core:tests/fixtures/smoke_cert.pem",
+        "root_ca.pem": "komira//src/http_core:tests/fixtures/tls/root_ca.pem",
+    },
+    deps = ["//python:komira_with_plan_modules", _PROTOBUF[p["suffix"]]["7.36.2"], _PYARROW[p["suffix"]]],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
 # One test per case and minor: the target, the version of the runtime it
 # installs and the version that runtime must report, which edge of the range
 # it is, and, for a case of the script's own checks, the requirement it is

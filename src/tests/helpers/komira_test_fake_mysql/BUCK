@@ -1,0 +1,47 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# A fake MySQL server for tests of the real client path (mysql_wire's
+# `MysqlConnection`: the v10 greeting, the TLS upgrade, caching_sha2_password,
+# COM_QUERY with its text resultset, COM_STMT_PREPARE and COM_QUIT): a
+# loopback listener on 127.0.0.1 port 0 that offers TLS (http_core's throwaway
+# certificate) or not, verifies the fast-path scramble or the full-path
+# password against a scripted password (or asks for an auth switch), answers
+# scripted COM_QUERY and COM_STMT_PREPARE texts, counts COM_STMT_CLOSE and
+# COM_QUIT, and logs what each connection sent (script.mojo, server.mojo).
+# `run_fake_mysql` (runner.mojo) runs it and a client body on two `fork_join`
+# threads. README.md says how a test drives it.
+#
+# Test-only, so no conda package: db_source_mysql and so name it in
+# `test_deps`, which reaches those libraries' welded tests and nothing they
+# ship (tools/build/mojo/test_deps.bzl). A test that logs in over TLS stages
+# http_core's leaf_cert.pem and leaf_key.pem (the server's) and root_ca.pem
+# (what the client trusts) in its `test_data` (the `_TLS_FIXTURES` below is the
+# shape).
+#
+# Deps: async_rt (the listener, the sockets and the reactor), crypto (the
+# scramble), fork_join (the two threads) and http_core (the TLS server).
+# mysql_wire is a dep of the welded test only: the fake writes the wire's bytes
+# itself and imports nothing of it.
+_TLS_FIXTURES = {
+    "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+    "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+    "src/http_core/tests/fixtures/tls/root_ca.pem": "//src/http_core:tests/fixtures/tls/root_ca.pem",
+}
+
+mojo_library(
+    name = "komira_test_fake_mysql",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    conda = False,
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/crypto:crypto",
+        "//src/fork_join:fork_join",
+        "//src/http_core:http_core",
+    ],
+    test_deps = ["//src/mysql_wire:mysql_wire"],
+    test_srcs = ["tests/test_fake_mysql.mojo"],
+    test_data = {
+        "tests/test_fake_mysql.mojo": _TLS_FIXTURES,
+    },
+    visibility = ["//release:", "//src/db_source_mysql:", "//src/so:"],
+)

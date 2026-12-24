@@ -29,7 +29,7 @@ builds (komira/_db.py) with no libkomira. Checked:
 - the readers on a session that records its calls: the password credential is
   sealed (kind, name, user, password) before the probe, a refusal seals
   nothing, `read_sql` tries the table and then the query, `schema` defaults to
-  `public`, `params` is refused, and a `mysql:` string is still refused.
+  `public`, `params` is refused, and a string of an unread server is still refused.
 
     test_postgres_connection_string.py
 """
@@ -748,7 +748,7 @@ def test_params_are_refused_on_postgres_by_full_message():
     assert session.events == []
 
 
-def test_a_mysql_string_is_still_refused_and_the_schema_of_sqlite_is_too():
+def test_a_string_of_an_unread_server_is_refused_and_the_schema_of_sqlite_is_too():
     session = Recording([])
     for name, call in (
         ("read_sql", lambda c: komira.read_sql("t", c, session=session)),
@@ -756,9 +756,9 @@ def test_a_mysql_string_is_still_refused_and_the_schema_of_sqlite_is_too():
         ("read_sql_table", lambda c: komira.read_sql_table("t", c, session=session)),
     ):
         refuses(
-            lambda: call("mysql://app:pw@db.example.com/crm"),
+            lambda: call("mssql://app:pw@db.example.com/crm"),
             UnsupportedOperation,
-            f"DATABASE_LOCATION_REFUSED: {name}(con=...) is a mysql URL, which komira does not read yet: "
+            f"DATABASE_LOCATION_REFUSED: {name}(con=...) is a mssql URL, which komira does not read: "
             'pass con="sqlite:///<path>"',
             "DATABASE_LOCATION_REFUSED",
             "bind",

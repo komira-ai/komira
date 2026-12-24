@@ -5,7 +5,7 @@
 # `PostgresScanResolver` is the tier-2 `ScanMorselResolver` of one of the two
 # kinds (`komira.postgres.table`, `komira.postgres.query`);
 # `postgres_table_resolver` and `postgres_query_resolver` erase it for
-# `EngineContext.register_scan_kind`. It holds a `PgLoginSource`, the handle on
+# `EngineContext.register_scan_kind`. It holds a `DbLoginSource`, the handle on
 # the sealed user and password; it holds no connection and no password.
 #
 #   learn_binding(params, credential)
@@ -79,12 +79,12 @@ from scan_source.scan_binding import SCAN_EPOCH_NONE, ScanBinding
 from scan_source.scan_kind_registry import ScanKindDescriptor
 from scan_source.scan_params import ScanParams
 
+from db_source import DbLoginSource
 from db_source_postgres.postgres_arrow import (
     pg_batch_to_record_batch,
     pg_columns_schema,
 )
 from db_source_postgres.postgres_errors import pg_remap_error, pg_sqlstate_of
-from db_source_postgres.postgres_login import PgLoginSource
 from db_source_postgres.postgres_scan_binding import (
     postgres_binding_from_params,
     postgres_location,
@@ -159,7 +159,7 @@ struct _Target(Copyable, Movable):
 
 
 def _connect[
-    L: PgLoginSource
+    L: DbLoginSource
 ](
     logins: L,
     mut reactor: _RX,
@@ -287,7 +287,7 @@ def _drain(
             raise Error(op.err_text())
 
 
-struct PostgresScanResolver[L: PgLoginSource](ScanMorselResolver, Movable, Deinitable):
+struct PostgresScanResolver[L: DbLoginSource](ScanMorselResolver, Movable, Deinitable):
     """The resolver of `komira.postgres.query` when `query` is true, of
     `komira.postgres.table` otherwise, reading under the logins `L` hands
     out."""
@@ -442,7 +442,7 @@ struct PostgresScanResolver[L: PgLoginSource](ScanMorselResolver, Movable, Deini
 
 
 def postgres_table_resolver[
-    L: PgLoginSource
+    L: DbLoginSource
 ](var logins: L) -> ErasedScanMorselResolver:
     """The resolver of `komira.postgres.table`, erased for registration."""
     return ErasedScanMorselResolver.erase(
@@ -451,7 +451,7 @@ def postgres_table_resolver[
 
 
 def postgres_query_resolver[
-    L: PgLoginSource
+    L: DbLoginSource
 ](var logins: L) -> ErasedScanMorselResolver:
     """The resolver of `komira.postgres.query`, erased for registration."""
     return ErasedScanMorselResolver.erase(

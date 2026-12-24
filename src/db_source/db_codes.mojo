@@ -6,7 +6,8 @@
 # `: `, then the operation and the location. A code is a permanent name: the
 # Python package maps it to an exception class by the text before the first
 # colon. The location in a message is `sqlite:<path>` or
-# `postgres://<host>:<port>/<database>` (with ` table=<t>` when a table is
+# `postgres://<host>:<port>/<database>` or
+# `mysql://<host>:<port>/<database>` (with ` table=<t>` when a table is
 # named); it never carries a credential.
 # =============================================================================
 
@@ -52,6 +53,14 @@ learned."""
 
 comptime DATABASE_SERVER_ERROR: StaticString = "DATABASE_SERVER_ERROR"
 """The database refused the statement for a reason with no code of its own."""
+
+comptime DATABASE_SNAPSHOT_UNAVAILABLE: StaticString = (
+    "DATABASE_SNAPSHOT_UNAVAILABLE"
+)
+"""The table's storage engine gives no consistent snapshot to read."""
+
+comptime DATABASE_TABLE_AMBIGUOUS: StaticString = "DATABASE_TABLE_AMBIGUOUS"
+"""The table name matches more than one table of the database."""
 
 comptime DATABASE_TABLE_NOT_FOUND: StaticString = "DATABASE_TABLE_NOT_FOUND"
 """The table does not exist."""

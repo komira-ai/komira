@@ -11,9 +11,10 @@ load("@komira//tools/build/toolchains:defs.bzl", "variant_toolchain")
 # ABI version, the session behind a context handle (the last error, an
 # `sdk_exec` EngineContext, so `deps` is sdk_exec's closure and sdk_exec, and
 # the credentials; the session registers the SQLite scan kinds
-# (`db_source_sqlite`) and the Postgres scan kinds (`db_source_postgres`, with
+# (`db_source_sqlite`), the Postgres scan kinds (`db_source_postgres`) and the
+# MySQL scan kinds (`db_source_mysql`, with `mysql_wire` its client), with
 # `session_logins.mojo` the handle on the session's Password credentials they
-# log in with) on its engine, so `deps` holds those packages' closure
+# log in with, on its engine, so `deps` holds those packages' closure
 # and libkomira links SQLite's archive, `//third_party/sqlite:sqlite3`, into
 # itself, as it links lz4's), the source and render operations
 # (`sources.mojo`) the C calls are made of, and the session's credentials (`credentials.mojo`), held
@@ -146,6 +147,7 @@ mojo_library(
         "//src/db:db",
         "//src/db_postgres:db_postgres",
         "//src/db_source:db_source",
+        "//src/db_source_mysql:db_source_mysql",
         "//src/db_source_postgres:db_source_postgres",
         "//src/db_source_sqlite:db_source_sqlite",
         "//src/db_sqlite:db_sqlite",
@@ -178,6 +180,7 @@ mojo_library(
         "//src/lz4:lz4",
         "//src/metrics:metrics",
         "//src/morsel:morsel",
+        "//src/mysql_wire:mysql_wire",
         "//src/name_registry:name_registry",
         "//src/net:net",
         "//src/objectstore:objectstore",

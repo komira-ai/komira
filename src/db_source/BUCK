@@ -18,6 +18,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   each refused character, a URL scheme, the port boundaries, the tls
 #   values) refused by full message in the order host, port, database, tls,
 #   and no message holding the refused value.
+# - test_db_login: a login holds its user and a password that reveals only to
+#   its owner, and a source implementing the trait hands one back by
+#   credential name and location.
 # - test_db_path: an empty path and a `file:` path refused by full message.
 # - test_db_schema_check: columns compared by name and Arrow type, the first
 #   difference named (retyped, dropped, new, empty schema), order and
@@ -28,10 +31,12 @@ mojo_library(
     deps = [
         "//src/arrow:arrow",
         "//src/scan_source:scan_source",
+        "//src/secret_store:secret_store",
     ],
     test_srcs = [
         "tests/test_db_arg_codec.mojo",
         "tests/test_db_fingerprint.mojo",
+        "tests/test_db_login.mojo",
         "tests/test_db_location.mojo",
         "tests/test_db_path.mojo",
         "tests/test_db_schema_check.mojo",

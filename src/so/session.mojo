@@ -1,5 +1,6 @@
 """The state behind a context handle."""
 
+from db_source_mysql import mysql_query_resolver, mysql_table_resolver
 from db_source_postgres import postgres_query_resolver, postgres_table_resolver
 from db_source_sqlite.sqlite_scan_kind import (
     SQLITE_BUSY_TIMEOUT_MS,
@@ -145,6 +146,8 @@ struct Session(Movable):
         var credentials = SessionCredentials()
         var logins = SessionLogins(credentials)
         self.engine = EngineContext(options)
+        self.engine.register_scan_kind(mysql_query_resolver(logins.copy()))
+        self.engine.register_scan_kind(mysql_table_resolver(logins.copy()))
         self.engine.register_scan_kind(postgres_query_resolver(logins.copy()))
         self.engine.register_scan_kind(postgres_table_resolver(logins^))
         self.engine.register_scan_kind(

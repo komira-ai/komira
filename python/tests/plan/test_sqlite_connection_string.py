@@ -572,9 +572,9 @@ def test_each_arrow_type_of_the_probe_is_the_scans_field():
 
 def test_a_column_of_a_type_the_scan_does_not_read_is_refused_by_name():
     refuses(
-        lambda: _db.learned_fields([Column("id", "int64"), Column("amount", "decimal128(10, 2)")]),
+        lambda: _db.learned_fields([Column("id", "int64"), Column("amount", "decimal256(50, 2)")]),
         UnsupportedOperation,
-        "the database answered the column 'amount' as Arrow type decimal128(10, 2), "
+        "the database answered the column 'amount' as Arrow type decimal256(50, 2), "
         "which a scan of a database does not read: cast it in the query",
     )
 

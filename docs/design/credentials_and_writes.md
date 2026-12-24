@@ -1123,21 +1123,21 @@ A pipeline that pulls from a customer's database fits the model without new mach
 [database_source.md](database_source.md) designs it. It is not a source object with a credential
 argument: the connection string is the one spelling, and the readers take it.
 - **Python.** The readers of the pandas surface take a connection string:
-  `komira.read_sql_table("accounts", "sqlite:///crm.db")` and the same call with a `postgresql:` string
-  are built today; `mysql:` strings are refused until their slice. No `komira.postgres` and no public
-  `komira.Password` exist (the kind is in the C ABI at 1.15). For a `postgresql:` string the SDK parses
+  `komira.read_sql_table("accounts", "sqlite:///crm.db")` and the same call with a `postgresql:` or a
+  `mysql:` string are built today. No `komira.postgres` and no public
+  `komira.Password` exist (the kind is in the C ABI at 1.15). For a `postgresql:` or `mysql:` string the SDK parses
   the user and password out of the string into a `Password` credential under a generated name
   (`uri.` and 16 hex digits) before the probe, so no value is in the plan.
 - **Plan.** It carries a `WireScanBinding` of a database kind (`komira.sqlite.table` and
-  `komira.sqlite.query` need no `access`; `komira.postgres.table` and `komira.postgres.query` are
-  built, and set it); a server kind's params hold the host,
+  `komira.sqlite.query` need no `access`; `komira.postgres.table`, `komira.postgres.query`, `komira.mysql.table` and
+  `komira.mysql.query` are built, and set it); a server kind's params hold the host,
   database and table, and its `access.credential` names the password credential
   ([database_source.md](database_source.md#the-plan)).
 - **Job manager.** It resolves the credential name from the customer's secret store, inside the
   customer's boundary when the row says so, as it does for any other source.
 
 The credential kind and the plan fields a server engine needs are rows of decisions 8 and 11: the
-`Password` kind and `WireScanBinding.access` are built, and MySQL adds no row ([database_source.md](database_source.md#changes-to-other-documents)).
+`Password` kind and `WireScanBinding.access` are built, and MySQL, built, added no row ([database_source.md](database_source.md#changes-to-other-documents)).
 
 ## Reconciling with the Iceberg design
 

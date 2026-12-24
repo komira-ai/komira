@@ -1,7 +1,8 @@
 # =============================================================================
 # mysql_wire/connection.mojo: MysqlConnection, a poll-shaped MySQL client over
 # one TCP connection: the v10 handshake, the TLS upgrade, caching_sha2_password
-# and COM_QUERY with its text resultset.
+# and COM_QUERY with its text resultset, COM_STMT_PREPARE for a statement's
+# columns, and COM_QUIT.
 # =============================================================================
 #
 # POLL-SHAPED. The connection never blocks and never parks: `poll_connect`
@@ -49,6 +50,18 @@
 # connection idle for the next query. An OK or EOF whose status says more
 # results follow raises DATABASE_QUERY_NOT_ONE_RESULT. The client never asks
 # for multi-statements, LOCAL INFILE or CLIENT_DEPRECATE_EOF.
+#
+# A PREPARE: `start_prepare(sql)` queues COM_STMT_PREPARE (sequence id 0);
+# `poll` reads COM_STMT_PREPARE_OK, the definitions of the statement's
+# parameters and their EOF (when it has any), then the definitions of its
+# result columns and their EOF (when it has any), queues COM_STMT_CLOSE for the
+# statement (sequence id 0, no answer), and once that is written returns
+# MYSQL_DONE with `columns()` holding the result columns (empty when there
+# are none). The statement is never executed. An ERR answer is
+# DATABASE_SERVER_ERROR and leaves the connection idle, as for a query.
+#
+# A QUIT: `start_quit` queues COM_QUIT (sequence id 0); `poll` writes it and
+# returns MYSQL_DONE; the connection is closed for every later call.
 #
 # FRAMING. A packet is a 3-byte little-endian length, a sequence id and the
 # payload; a payload of 0xFFFFFF bytes or more continues in the next packets,
@@ -113,6 +126,9 @@ from mysql_wire.packets import (
     ServerError,
     client_capabilities,
     com_query,
+    com_quit,
+    com_stmt_close,
+    com_stmt_prepare,
     eof_status,
     handshake_response,
     is_eof,
@@ -125,6 +141,7 @@ from mysql_wire.packets import (
     parse_err,
     parse_greeting,
     parse_ok,
+    parse_prepare_ok,
     parse_text_row,
     ssl_request,
 )
@@ -156,6 +173,11 @@ comptime _HEAD: UInt8 = 6
 comptime _COLUMNS: UInt8 = 7
 comptime _ROWS: UInt8 = 8
 comptime _BROKEN: UInt8 = 9
+comptime _PREP_HEAD: UInt8 = 10
+comptime _PREP_PARAMS: UInt8 = 11
+comptime _PREP_COLUMNS: UInt8 = 12
+comptime _CLOSING: UInt8 = 13
+comptime _QUITTING: UInt8 = 14
 
 # The error number of "Access denied for user".
 comptime _ER_ACCESS_DENIED_ERROR: UInt16 = 1045
@@ -212,6 +234,9 @@ struct MysqlConnection(Movable):
     var _out_pos: Int
     var _columns: List[MysqlColumn]
     var _column_total: Int
+    var _statement_id: UInt32
+    var _param_total: Int
+    var _seen: Int
     var _row: MysqlTextRow
     var _affected: UInt64
 
@@ -244,6 +269,9 @@ struct MysqlConnection(Movable):
         self._out_pos = 0
         self._columns = List[MysqlColumn]()
         self._column_total = 0
+        self._statement_id = 0
+        self._param_total = 0
+        self._seen = 0
         self._row = MysqlTextRow()
         self._affected = 0
 
@@ -453,9 +481,11 @@ struct MysqlConnection(Movable):
         MYSQL_WANT_WRITE, MYSQL_COLUMNS, MYSQL_ROW or MYSQL_DONE. After a
         raise the connection is broken, except for the server's ERR answer,
         after which it is idle."""
-        if self._state < _HEAD or self._state > _ROWS:
+        if self._state < _HEAD or self._state == _BROKEN:
             raise usage_error("poll needs a query in flight")
         try:
+            if self._state > _BROKEN:
+                return self._poll_prepare()
             return self._poll_query()
         except e:
             if self._state != _IDLE:
@@ -521,6 +551,96 @@ struct MysqlConnection(Movable):
                 except:
                     raise self._fail(STORAGE_MALFORMED)
                 return MYSQL_ROW
+
+    # -------------------------------------------------------------------------
+    # A prepare, and the quit.
+    # -------------------------------------------------------------------------
+    def start_prepare(mut self, sql: String) raises MysqlError:
+        """Queue `sql` as a COM_STMT_PREPARE; drive it with `poll`, which
+        returns MYSQL_DONE with `columns()` holding the statement's result
+        columns. The statement is closed, never executed. The connection must
+        be idle (connected, with no query in flight)."""
+        if self._state != _IDLE:
+            raise usage_error("start_prepare needs a connected connection with no query in flight")
+        self._seq = 0
+        var payload = com_stmt_prepare(sql)
+        self._queue(Span(payload))
+        self._columns.clear()
+        self._affected = 0
+        self._state = _PREP_HEAD
+        self._at = StaticString("prepare")
+
+    def start_quit(mut self) raises MysqlError:
+        """Queue COM_QUIT; `poll` writes it and returns MYSQL_DONE, after
+        which the connection is closed for every later call. The connection
+        must be idle (connected, with no query in flight)."""
+        if self._state != _IDLE:
+            raise usage_error("start_quit needs a connected connection with no query in flight")
+        self._seq = 0
+        var payload = com_quit()
+        self._queue(Span(payload))
+        self._state = _QUITTING
+        self._at = StaticString("quit")
+
+    def _poll_prepare(mut self) raises MysqlError -> UInt8:
+        while True:
+            if not self._flush():
+                return self._want
+            if self._state == _CLOSING:
+                self._state = _IDLE
+                return MYSQL_DONE
+            if self._state == _QUITTING:
+                self._state = _BROKEN
+                return MYSQL_DONE
+            if not self._next_payload():
+                return self._want
+            var first = self._payload[0]
+            if self._state == _PREP_HEAD:
+                if first == 0xFF:
+                    raise self._query_error()
+                try:
+                    var ok = parse_prepare_ok(Span(self._payload))
+                    self._statement_id = ok[0]
+                    self._column_total = ok[1]
+                    self._param_total = ok[2]
+                except:
+                    raise self._fail(STORAGE_MALFORMED)
+                self._seen = 0
+                self._at = StaticString("column")
+                self._next_prepare_part()
+            else:
+                if first == 0xFF:
+                    raise self._query_error()
+                var total = self._param_total
+                if self._state == _PREP_COLUMNS:
+                    total = self._column_total
+                if self._seen < total:
+                    try:
+                        var column = parse_column(Span(self._payload))
+                        if self._state == _PREP_COLUMNS:
+                            self._columns.append(column^)
+                    except:
+                        raise self._fail(STORAGE_MALFORMED)
+                    self._seen += 1
+                    continue
+                _ = self._read_eof()
+                self._seen = 0
+                if self._state == _PREP_PARAMS:
+                    self._param_total = 0
+                self._next_prepare_part()
+
+    def _next_prepare_part(mut self):
+        """After PREPARE_OK or a definitions' EOF: the parameters' definitions
+        if any are left, else the result columns', else queue the close."""
+        if self._param_total > 0:
+            self._state = _PREP_PARAMS
+        elif self._state != _PREP_COLUMNS and self._column_total > 0:
+            self._state = _PREP_COLUMNS
+        else:
+            self._seq = 0
+            var payload = com_stmt_close(self._statement_id)
+            self._queue(Span(payload))
+            self._state = _CLOSING
 
     def _read_eof(self) raises MysqlError -> UInt16:
         """The status flags of the EOF packet in `_payload`; anything else is

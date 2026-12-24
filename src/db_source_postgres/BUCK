@@ -3,7 +3,7 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # The `komira.postgres.table` and `komira.postgres.query` scan kinds: a
 # Postgres table, or one statement's result, read as a scan. Their
 # descriptors, typed and validating binding builders, identity corpora, the
-# login seam (`PgLoginSource`, which hands the resolver the user and password
+# login seam (`DbLoginSource`, which hands the resolver the user and password
 # sealed under a credential's name), the conversion of a binary COPY to Arrow
 # batches, and the tier-2 resolvers an engine registers. The build learns the
 # columns with Parse and Describe only; an open reads one binary COPY inside

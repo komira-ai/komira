@@ -19,9 +19,6 @@
 #   postgres_scan_identity_corpus, postgres_table_identity_corpus,
 #   postgres_query_identity_corpus
 #     — what makes two scans of a kind different, for core's identity audit
-#   PgLogin, PgLoginSource
-#     — the user and password a credential holds, and what hands them out
-#       (postgres_login.mojo)
 #   PostgresScanResolver
 #     — the tier-2 resolver of one kind (postgres_scan_kind.mojo)
 #   postgres_table_resolver, postgres_query_resolver
@@ -42,7 +39,6 @@ from db_source_postgres.postgres_arrow import (
     pg_batch_to_record_batch,
     pg_columns_schema,
 )
-from db_source_postgres.postgres_login import PgLogin, PgLoginSource
 from db_source_postgres.postgres_scan_binding import (
     POSTGRES_QUERY_KIND_NAME,
     POSTGRES_TABLE_KIND_NAME,

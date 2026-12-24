@@ -1,6 +1,6 @@
 # Database sources: reading a SQLite, Postgres or MySQL table or query result into a frame
 
-Status: design, partly built: slices 1 to 4 of [Slices](#slices) are built (SQLite, through `read_sql`, `read_sql_query` and `read_sql_table`, and `komira.pl`'s `read_database` and `read_database_uri` with `partition_on`, and filter and `head` pushdown into a table read), slice 5 (the Postgres client's COPY reader), slice 6 (Postgres, through the three pandas readers, with one split per read) and slice 9 (the MySQL client); the rest is not. Nothing else in this document exists in code unless it is marked **EXISTS**.
+Status: design, partly built: slices 1 to 4 of [Slices](#slices) are built (SQLite, through `read_sql`, `read_sql_query` and `read_sql_table`, and `komira.pl`'s `read_database` and `read_database_uri` with `partition_on`, and filter and `head` pushdown into a table read), slice 5 (the Postgres client's COPY reader), slice 6 (Postgres, through the three pandas readers, with one split per read), slice 9 (the MySQL client) and slice 10 (MySQL, through the three pandas readers and `komira.pl`'s two, with one split per read and filter and `head` pushdown into a table read); the rest is not. Nothing else in this document exists in code unless it is marked **EXISTS**.
 **PROPOSED** marks what this design adds. Statements marked *(inferred)* are reasoning, not something
 read in code or in a specification. Statements marked *(to confirm)* are DuckDB, pandas or polars
 behaviour that this document read from that project's documentation but has not run against the
@@ -52,7 +52,7 @@ hands the password to the library under a generated credential name
 
 A user keeps data in an operational database and wants to work on it with komira: join it with Parquet
 files, aggregate it, or take a query's result as a frame. Five common tasks in
-[docs/tasks/catalogue.json](../tasks/catalogue.json) need this. Their status in the catalogue after slice 6 is in the table:
+[docs/tasks/catalogue.json](../tasks/catalogue.json) need this. Their status in the catalogue after slice 10 is in the table:
 
 | rank | question | status today | what this design gives |
 |---|---|---|---|
@@ -62,7 +62,7 @@ files, aggregate it, or take a query's result as a frame. Five common tasks in
 | 90 | keep history of changing rows (slowly changing dimension) | partial | reading the history table back; changing it is komira-ai/komira#2335 |
 | 91 | query a SQLite file with SQL | works | `read_sql_query` with SQLite's own SQL against the file |
 
-After slice 6, ranks 20 and 86 read two engines of three (SQLite and Postgres) and stay partial until MySQL is read; rank 87 stays partial, its read half now reading Postgres too.
+After slice 10, ranks 20 and 86 read all three engines and stay partial until slice 11's MySQL integration run has passed; rank 87 stays partial, its read half now reading Postgres and MySQL too.
 
 Rank 91 asks for SQL against a SQLite file. Under the frame-only shape it is answered by
 `read_sql_query`, whose SQL is SQLite's own text, sent to SQLite as an opaque parameter. komira's own SQL
@@ -523,6 +523,17 @@ the pushdown tests assert equal rows on tables with no refused value.
   in SQLite, which would turn a bound `'5'` into the number 5, so it takes nothing. `isna`, `notna` and
   `|` do not reach the kind: the engine's comparison gate passes neither a unary test nor an `OR`. The
   limit of `head(n)` is written as `LIMIT n` only when the request carries no predicate.
+- **MySQL, as built (EXISTS, slice 10).** The table kind (`db_source_mysql`) writes into its remote
+  `SELECT` each conjunct its gate accepted that is a column against a literal of the column's type, or an
+  `IN` list of such literals: an integer on an integer column of any width, signed or not; an integer or
+  decimal on a DECIMAL column; a bool on a BOOLEAN column (as `1` or `0`); a date on a DATE column
+  (`DATE '…'`); a timestamp on a DATETIME or TIMESTAMP column (`TIMESTAMP '…'`); a string on a text
+  column. On a text column equality and `isin` are written under every collation, and `!=` and the
+  ranges only under `utf8mb4_0900_bin`, the NO PAD binary collation. The kind reads each column's
+  collation from `information_schema.COLUMNS` when it opens the scan, inside the read's snapshot, so the
+  collation is never a plan param and cannot be stale. Nothing is written on a float or binary column,
+  nor for a NULL or float literal. `head(n)` is `LIMIT n` only when the request carries no predicate,
+  and a query read takes nothing pushed.
 - **How a pushed value is written.** SQLite takes bind parameters (`?1`, `?2`). Postgres cannot: a
   `COPY (<query>)` takes no bind parameters *(inferred from the `COPY` reference, which accepts a query
   but names no parameters)*, and MySQL's `COM_QUERY` has none. So for those two komira renders each
@@ -715,8 +726,9 @@ registered outside core with no core edit"). No arm is added to `WireScanSource`
   set. The collation and float rules of [Pushdown](#pushdown) are applied by the kind when it opens the
   scan, owned by the kind's package: the gate hands it the conjuncts it accepted, and the kind writes only
   the exact ones. For Postgres and MySQL they depend on the column's collation, which the reader learns
-  with the schema; the column's collation travels as a param, `collation.<column>` (STR). SQLite needs no
-  such param: its pushed text comparisons name `BINARY` themselves ([Pushdown](#pushdown)).
+  with the schema; the column's collation travels as a param, `collation.<column>` (STR). As built, MySQL
+  needs no such param: its kind reads the collations when it opens the scan (slice 10). SQLite needs none
+  either: its pushed text comparisons name `BINARY` themselves ([Pushdown](#pushdown)).
 - **Packages** (**PROPOSED**): `db_source` (the shared pieces: param keys, the type-mapping refusals, the
   pushed-`WHERE` renderer per dialect, Arrow batch building, the error codes), `db_source_sqlite`,
   `db_source_postgres`, `db_source_mysql`, and the client `mysql_wire`. The Postgres client changes land
@@ -977,13 +989,13 @@ The packages this design adds or changes; a row marked **EXISTS** is built:
 |---|---|
 | `src/db_sqlite` | read-only open, `column_double`, `column_decltype`, `SqliteTableReader`; **EXISTS**: `SqlitePartition` and the reader's `partition=`, the ranges of a query read in one read transaction (slice 3); the pushed WHERE and LIMIT of a table read (`SqliteCondition`, slice 4) |
 | `src/db_postgres/wire` (**EXISTS**, slice 5) | `PgCopyOutOp`, binary decoders, verified TLS by default |
-| `src/mysql_wire` (new, **EXISTS**) | the MySQL client: handshake, verified TLS, `caching_sha2_password`, `COM_QUERY` and the text resultset (slice 9) |
-| `src/db_source` (new, **EXISTS** in part) | params, type-mapping refusals, the pushed-`WHERE` renderer, batch building, error codes; built: the error codes, the table and query parameters, the fingerprint, the schema check and the SQLite path check (slice 2) |
-| `src/db_source_mysql` (new) | two of the six scan kinds |
+| `src/mysql_wire` (new, **EXISTS**) | the MySQL client: handshake, verified TLS, `caching_sha2_password`, `COM_QUERY` and the text resultset (slice 9); `COM_STMT_PREPARE` and `COM_STMT_CLOSE` to learn a query's columns, and `COM_QUIT` (slice 10) |
+| `src/db_source` (new, **EXISTS** in part) | params, type-mapping refusals, the pushed-`WHERE` renderer, batch building, error codes; built: the error codes, the table and query parameters, the fingerprint, the schema check and the SQLite path check (slice 2); the login a server kind asks for, `DbLogin` and `DbLoginSource` (slice 10) |
+| `src/db_source_mysql` (new, **EXISTS**) | `komira.mysql.table` and `komira.mysql.query`, one split each (slice 10): the descriptors, the bindings, the type table, the prepare probe of a query, and one `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY` at `REPEATABLE READ`, one text resultset and `COMMIT` per scan; a table of an engine other than InnoDB refused; filter and `head` pushdown with the collation rule |
 | `src/db_source_postgres` (new, **EXISTS**) | `komira.postgres.table` and `komira.postgres.query`, one split each (slice 6): the descriptors, the bindings, the Parse and Describe probe, and one `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY`, one binary `COPY` and `COMMIT` per scan |
 | `src/db_source_sqlite` (new, **EXISTS**) | `komira.sqlite.table` and `komira.sqlite.query` (slice 2), and the query kind's partition params (slice 3); filter and `head` pushdown into a table read (slice 4) |
-| `src/so` (**EXISTS** in part) | the password credential kind (ABI kind 9) and its field rows (14 and 15) at ABI 1.15, and `SessionLogins`, which registers the Postgres kinds; `libkomira.so` links `db_source_postgres` (slice 6), and links the MySQL package when it exists |
-| `python/komira` (**EXISTS** in part) | the SQLite and Postgres connection-string parsers and the pandas readers on both (slices 2 and 6), and `komira.pl`'s two readers on SQLite (slice 3); the MySQL parser is not built |
+| `src/so` (**EXISTS** in part) | the password credential kind (ABI kind 9) and its field rows (14 and 15) at ABI 1.15, and `SessionLogins`, which registers the Postgres kinds; `libkomira.so` links `db_source_postgres` (slice 6) and `db_source_mysql` (slice 10) |
+| `python/komira` (**EXISTS**) | the SQLite, Postgres and MySQL connection-string parsers and the pandas readers on the three (slices 2, 6 and 10), and `komira.pl`'s two readers on SQLite (slice 3) and MySQL (slice 10) |
 
 ## Changes to other documents
 

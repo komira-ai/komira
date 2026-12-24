@@ -12,7 +12,8 @@ The program is [example.py](example.py). komira's tests run it against the built
 - A column's type comes from the type the table declares: `INTEGER` reads as int64, `TEXT` as a string, `REAL` as float64, `DATE` as a date, `BLOB` as bytes. A column the query computes (`count(*)`, an expression, a `CAST`) has no declared type and reads as bytes, so select the table's own columns and compute in the frame.
 - `komira.pl.read_database(query, connection)` and `komira.pl.read_database_uri(query, uri)` take polars' arguments and return a `LazyFrame`, run by `collect()`. `partition_on` (an integer column of the result) with `partition_num`, and `partition_range` to place the cuts, reads the query in ranges, one after another in one read transaction of the file; the first range also reads NULLs and the first and last are open-ended, so the rows are exactly those of one read, range by range (sort the frame for an order). The query must be one `SELECT` with no `;` at its end for that. `schema_overrides` casts columns after the read. `iter_batches`, `batch_size`, `execute_options`, `protocol`, `engine`, `pre_execution_query`, an `infer_schema_length` other than 100 and a list of queries are refused with `UnsupportedOperation`.
 - The arguments `index_col`, `chunksize`, `parse_dates`, `dtype` and `dtype_backend` are refused with `UnsupportedOperation` naming the spelling that works (`materialize().to_reader()` for `chunksize`, `astype` for `dtype`). `coerce_float` is accepted and has no effect on SQLite.
-- SQLite and Postgres are read; MySQL is not. A `postgresql://<user>:<password>@<host>:<port>/<database>` string (also `postgres://`; the port is 5432 when left out, and `?sslmode=require` is the only query parameter, `verify-full` the default) is read through komira's own Postgres client over TLS, with no driver. The user and password are sealed in the session as a credential and never appear in the plan, a message or a repr; komira reads no `~/.pgpass` and no environment variable. A Postgres query is sent as written, and `params` is refused because a Postgres `COPY` takes none: write the values into the text. The columns are learned when the reader is called, so a refused login (`DATABASE_AUTH_FAILED`) or a column type komira does not read (`DATABASE_TYPE_UNSUPPORTED`) raises there. The read is one `COPY` inside one read-only snapshot transaction, on one connection. A `mysql://` string is refused with `DATABASE_LOCATION_REFUSED`, saying it is not read yet; komira-ai/komira#2334 tracks the MySQL reader, and until then the server's own driver loads MySQL rows. The Postgres call below is shown, not run, because the check has no Postgres server.
+- SQLite and Postgres are read. A `postgresql://<user>:<password>@<host>:<port>/<database>` string (also `postgres://`; the port is 5432 when left out, and `?sslmode=require` is the only query parameter, `verify-full` the default) is read through komira's own Postgres client over TLS, with no driver. The user and password are sealed in the session as a credential and never appear in the plan, a message or a repr; komira reads no `~/.pgpass` and no environment variable. A Postgres query is sent as written, and `params` is refused because a Postgres `COPY` takes none: write the values into the text. The columns are learned when the reader is called, so a refused login (`DATABASE_AUTH_FAILED`) or a column type komira does not read (`DATABASE_TYPE_UNSUPPORTED`) raises there. The read is one `COPY` inside one read-only snapshot transaction, on one connection.
+- MySQL is read too. A `mysql://<user>:<password>@<host>:<port>/<database>` string (also `mysql+<driver>://`; the port is 3306 when left out, and no query parameter is taken) is read through komira's own MySQL client over verified TLS, with no driver; plaintext and `mysql_native_password` are refused by name. The user and password are sealed in the session as a credential, as for Postgres. A MySQL query is sent as written, and `params` is refused: write the values into the text. Its columns are learned by preparing the statement, without running it. The read is the query inside one `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY` on one connection, so `read_database_uri`'s `partition_on` is refused with `DATABASE_PARTITION_UNSUPPORTED`: MySQL cannot share one snapshot between connections. A DECIMAL column reads as float64 in the pandas readers unless `coerce_float=False`, and stays a decimal in `komira.pl`'s. The Postgres and MySQL calls below are shown, not run, because the check has neither server.
 
 ### Postgres
 
@@ -24,6 +25,18 @@ df = komira.read_sql_query(
     "postgresql://app:secret@db.example.com:5432/shop",
 )
 print(df.materialize().to_arrow().to_pylist())
+```
+
+### MySQL
+
+```python ignore (needs a MySQL server, which the check does not have)
+import komira.pl as kpl
+
+lf = kpl.read_database_uri(
+    "SELECT id, customer, cents FROM orders WHERE cents > 1000",
+    "mysql://app:secret@db.example.com:3306/shop",
+)
+print(lf.collect().to_arrow().to_pylist())
 ```
 
 ## Related

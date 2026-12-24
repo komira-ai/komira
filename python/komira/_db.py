@@ -30,6 +30,13 @@ and password in the session as a password credential under that generated
 name before the probe, so they reach the library through the credential calls
 and never through a plan, a message or a log.
 
+A `mysql:` string is read the same way (`parse_mysql_connection`): the binding
+is of the kind `komira.mysql.table` (params `host`, `port`, `database`, `tls`
+and `table`) or `komira.mysql.query` (the same with `query`), `tls` is always
+`verify-full`, and the login is sealed under the credential name as for
+Postgres. The columns of a MySQL read may be DECIMAL and TIMESTAMP WITH TIME
+ZONE, which `learned_fields` carries with their precision, scale and zone.
+
 The module imports no database library and no protobuf at import: the plan
 modules are imported on the first reader.
 """
@@ -60,13 +67,17 @@ TABLE_KIND_NAME = "komira.sqlite.table"
 QUERY_KIND_NAME = "komira.sqlite.query"
 POSTGRES_TABLE_KIND_NAME = "komira.postgres.table"
 POSTGRES_QUERY_KIND_NAME = "komira.postgres.query"
+MYSQL_TABLE_KIND_NAME = "komira.mysql.table"
+MYSQL_QUERY_KIND_NAME = "komira.mysql.query"
 
 CREDENTIAL_UNBOUND = "CREDENTIAL_UNBOUND"
 LOCATION_REFUSED = "DATABASE_LOCATION_REFUSED"
+PARTITION_UNSUPPORTED = "DATABASE_PARTITION_UNSUPPORTED"
 TABLE_NOT_FOUND = "DATABASE_TABLE_NOT_FOUND"
 URL_REFUSED = "STORAGE_URL_REFUSED"
 
 _PG_SPELLING = 'pass con="postgresql://<user>:<password>@<host>[:<port>]/<database>"'
+_MYSQL_SPELLING = 'pass con="mysql://<user>:<password>@<host>[:<port>]/<database>"'
 
 _MASK = (1 << 64) - 1
 _FNV64_OFFSET = 14695981039346656037
@@ -117,6 +128,10 @@ _URL_HEAD = re.compile(r"([A-Za-z][A-Za-z0-9+.\-]*)://(.*)", re.DOTALL)
 _SERVERS = ("mysql", "postgres", "postgresql")
 _POSTGRES_SCHEME = re.compile(r"postgres(?:ql)?(?:\+[a-z0-9_]+)?")
 _POSTGRES_PORT = 5432
+_MYSQL_SCHEME = re.compile(r"mysql(?:\+[a-z0-9_]+)?")
+_MYSQL_PORT = 3306
+_DECIMAL_TYPE = re.compile(r"decimal128\((\d+), (\d+)\)")
+_UTC_TIMESTAMP = "timestamp[us, tz=UTC]"
 _TLS_MODES = ("require", "verify-full")
 # What a host or a database name never holds: a character of a connection
 # string's structure, or a space or control character.
@@ -258,20 +273,22 @@ def names_postgres(con: object) -> bool:
     return head is not None and _POSTGRES_SCHEME.fullmatch(head.group(1).lower()) is not None
 
 
-def _split_host(hostport: str, reader: str) -> tuple[str, str | None]:
+def _split_host(
+    hostport: str, reader: str, arg: str = "con", spelling: str = _PG_SPELLING
+) -> tuple[str, str | None]:
     """The raw host and the raw port (None when there is none) of `hostport`."""
     if hostport.startswith("["):
         host, close, tail = hostport[1:].partition("]")
         if not close or (tail and not tail.startswith(":")):
             raise _refused(
-                reader, "con", f"has a host that opens a '[' and does not close it before the port: {_PG_SPELLING}"
+                reader, arg, f"has a host that opens a '[' and does not close it before the port: {spelling}"
             )
         return host, tail[1:] if tail else None
     host, colon, port = hostport.rpartition(":")
     if not colon:
         return hostport, None
     if ":" in host:
-        raise _refused(reader, "con", "has a host with a ':' outside brackets: write an IPv6 address as [::1]")
+        raise _refused(reader, arg, "has a host with a ':' outside brackets: write an IPv6 address as [::1]")
     return host, port
 
 
@@ -373,6 +390,129 @@ def _sslmode(query: str, reader: str) -> str:
                 "write sslmode=verify-full (the default) or sslmode=require",
             )
     return tls or "verify-full"
+
+
+# ---- the MySQL connection string ----------------------------------------------------
+
+
+@dataclasses.dataclass(frozen=True)
+class MysqlConnection:
+    """What a `mysql:` connection string says, parsed. The user and the
+    password are in no `repr`; the plan takes only `host`, `port`, `database`
+    and `tls` (always `verify-full`), and the login goes to the library as a
+    credential."""
+
+    host: str
+    port: int
+    database: str
+    user: str = dataclasses.field(repr=False)
+    password: str = dataclasses.field(repr=False)
+    tls: str = "verify-full"
+
+    def credential_name(self) -> str:
+        """The name the login is sealed under: `uri.` and the first 16 hex
+        digits of the SHA-256 of `mysql://<user>@<host>:<port>/<database>`, so
+        the name says nothing of the password."""
+        text = f"mysql://{self.user}@{self.host}:{self.port}/{self.database}"
+        return "uri." + hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+    def location(self) -> str:
+        """The location a message names: `mysql://<host>:<port>/<database>`,
+        an IPv6 host in brackets."""
+        host = f"[{self.host}]" if ":" in self.host else self.host
+        return f"mysql://{host}:{self.port}/{self.database}"
+
+
+def names_mysql(con: object) -> bool:
+    """Whether `con` is a string of the scheme `mysql` or `mysql+<driver>` (in
+    any case)."""
+    if not isinstance(con, str):
+        return False
+    head = _URL_HEAD.fullmatch(con)
+    return head is not None and _MYSQL_SCHEME.fullmatch(head.group(1).lower()) is not None
+
+
+def parse_mysql_connection(con: str, reader: str, arg: str = "con") -> MysqlConnection:
+    """The parts of the MySQL connection string `con`: `mysql://` or
+    `mysql+<driver>://` (the driver is ignored, in any case of the scheme),
+    `<user>:<password>@<host>[:<port>]/<database>` with the port 3306 when
+    absent. User, password, host and database are percent-decoded as UTF-8. The
+    TLS mode is always `verify-full`. `reader` and `arg` are the reader and
+    argument the messages name.
+
+    A string with no host, a bad port, a Unix-domain socket host, a host or
+    database holding `@`, `/`, `?`, `#`, `=` or a space, no database, a path
+    of more than one segment, a fragment, any query parameter, no user, or a
+    user or password that is too long or holds a NUL is `UnsupportedOperation`
+    (`DATABASE_LOCATION_REFUSED`, step "bind"); no password is
+    `CredentialsError` (`CREDENTIAL_UNBOUND`, step "bind"). No message holds
+    the string, a user or a password."""
+    head = _URL_HEAD.fullmatch(con)
+    if head is None or _MYSQL_SCHEME.fullmatch(head.group(1).lower()) is None:
+        raise _refused(reader, arg, f"is not a MySQL URL: {_MYSQL_SPELLING}")
+    rest, hash_, _ = head.group(2).partition("#")
+    if hash_:
+        raise _refused(reader, arg, "has a fragment: remove it, and write a '#' in the password as %23")
+    rest, question, query = rest.partition("?")
+    authority, _, path = rest.partition("/")
+    userinfo, at, hostport = authority.rpartition("@")
+    raw_host, raw_port = _split_host(hostport, reader, arg, _MYSQL_SPELLING)
+    host = _decode(raw_host, reader, arg)
+    if host == "":
+        raise _refused(reader, arg, f"has no host: {_MYSQL_SPELLING}")
+    if host.startswith("/"):
+        raise _refused(
+            reader, arg, "has a Unix-domain socket as its host, which komira does not read: name a host and a port"
+        )
+    if _SHAPED.search(host):
+        raise _refused(reader, arg, "has a host that holds one of @ / ? # = a space or a control character")
+    port = _MYSQL_PORT
+    if raw_port is not None:
+        if not (raw_port.isascii() and raw_port.isdigit() and 1 <= int(raw_port) <= 65535):
+            raise _refused(reader, arg, "has a port that is not a number from 1 to 65535")
+        port = int(raw_port)
+    if "/" in path:
+        raise _refused(reader, arg, "has more than one segment after the host: the database name is the only one")
+    database = _decode(path, reader, arg)
+    if database == "":
+        raise _refused(reader, arg, f"names no database: {_MYSQL_SPELLING}")
+    if _SHAPED.search(database):
+        raise _refused(reader, arg, "has a database name that holds one of @ / ? # = a space or a control character")
+    raw_user, _, raw_password = userinfo.partition(":") if at else ("", "", "")
+    user = _decode(raw_user, reader, arg)
+    if user == "":
+        raise _refused(reader, arg, f"has no user: {_MYSQL_SPELLING}")
+    if question:
+        _no_query_parameter(query, reader, arg)
+    password = _decode(raw_password, reader, arg)
+    if password == "":
+        raise _refused(
+            reader,
+            arg,
+            "has no password, which komira reads from the URL alone (no option file, no environment): "
+            + _MYSQL_SPELLING,
+            CREDENTIAL_UNBOUND,
+            CredentialsError,
+        )
+    if "\0" in user or "\0" in password:
+        raise _refused(reader, arg, "has a user or password that holds a NUL character")
+    if max(len(user.encode("utf-8")), len(password.encode("utf-8"))) > MAX_VALUE_BYTES:
+        raise _refused(reader, arg, f"has a user or password longer than {MAX_VALUE_BYTES} bytes of UTF-8")
+    return MysqlConnection(host=host, port=port, database=database, user=user, password=password)
+
+
+def _no_query_parameter(query: str, reader: str, arg: str) -> None:
+    """Refuses the first parameter of the query string `query`, by its
+    position (from 1), never by its text, which may be a password pasted in
+    the wrong place."""
+    for position, pair in enumerate(query.split("&"), start=1):
+        if pair.partition("=")[0] == "":
+            raise _refused(reader, arg, "has an empty query parameter: remove it")
+        raise _refused(
+            reader,
+            arg,
+            f"has a query parameter at position {position}, which komira does not read on mysql: remove it",
+        )
 
 
 # ---- the values of params -----------------------------------------------------------
@@ -588,6 +728,37 @@ def postgres_query_binding(
     return _binding(POSTGRES_QUERY_KIND_NAME, f"{conn.location()} query", params, fields, conn.credential_name())
 
 
+def _mysql_params(conn: MysqlConnection) -> dict[str, tuple[str, object]]:
+    return {
+        "host": ("str", _utf8(conn.host, "host")),
+        "port": ("i64", conn.port),
+        "database": ("str", _utf8(conn.database, "database")),
+        "tls": ("str", conn.tls),
+    }
+
+
+def mysql_table_binding(
+    conn: MysqlConnection, table: str, fields: Iterable[plan_pb2.WireField] = ()
+) -> plan_pb2.WireScanBinding:
+    """The binding of a read of the table `table` of the database `conn`
+    names, whose columns are `fields` (none for the probe). It holds `conn`'s
+    host, port, database and TLS mode and the name of its login, never its
+    user or password."""
+    params = _mysql_params(conn)
+    params["table"] = ("str", _utf8(table, "table"))
+    return _binding(MYSQL_TABLE_KIND_NAME, f"{conn.location()} table={table}", params, fields, conn.credential_name())
+
+
+def mysql_query_binding(
+    conn: MysqlConnection, query: str, fields: Iterable[plan_pb2.WireField] = ()
+) -> plan_pb2.WireScanBinding:
+    """The binding of a read of the query `query` over the database `conn`
+    names, whose columns are `fields` (as `mysql_table_binding`)."""
+    params = _mysql_params(conn)
+    params["query"] = ("str", _utf8(query, "query"))
+    return _binding(MYSQL_QUERY_KIND_NAME, f"{conn.location()} query", params, fields, conn.credential_name())
+
+
 # ---- the probe ----------------------------------------------------------------------
 
 
@@ -615,8 +786,11 @@ def probe_envelope(binding: plan_pb2.WireScanBinding) -> plan_pb2.WirePlanEnvelo
 
 def learned_fields(schema: Iterable[object]) -> list[plan_pb2.WireField]:
     """The scan's fields for the columns of the probe's Arrow schema (each with
-    a `name`, a `type` and `nullable`). A column of a type the scan does not
-    read, and a name the result holds twice, are `UnsupportedOperation`."""
+    a `name`, a `type` and `nullable`). A DECIMAL (`decimal128(p, s)`) carries
+    its precision and scale and a `timestamp[us, tz=UTC]` its zone, as the
+    engine's `Field.decimal128` and `Field.timestamp` encode them. A column of
+    a type the scan does not read, and a name the result holds twice, are
+    `UnsupportedOperation`."""
     wire = _wire()
     out = []
     seen = set()
@@ -628,13 +802,21 @@ def learned_fields(schema: Iterable[object]) -> list[plan_pb2.WireField]:
                 f"(for example `{column.name} AS {column.name}_2`)"
             )
         seen.add(column.name)
-        arrow = _ARROW_NAMES.get(str(column.type))
+        text = str(column.type)
+        decimal = _DECIMAL_TYPE.fullmatch(text)
+        arrow = "decimal128" if decimal else "timestamp_us" if text == _UTC_TIMESTAMP else _ARROW_NAMES.get(text)
         if arrow is None:
             raise UnsupportedOperation(
                 f"the database answered the column '{column.name}' as Arrow type {column.type}, "
                 "which a scan of a database does not read: cast it in the query"
             )
-        out.append(wire.field(column.name, wire.arrow_id(arrow), bool(column.nullable)))
+        item = wire.field(column.name, wire.arrow_id(arrow), bool(column.nullable))
+        if decimal:
+            item.decimal_precision = int(decimal.group(1))
+            item.decimal_scale = int(decimal.group(2))
+        elif text == _UTC_TIMESTAMP:
+            item.tz = "UTC"
+        out.append(item)
     return out
 
 
@@ -671,7 +853,7 @@ def _query_frame(session: Session, path: str, query: str, args: list[tuple[str, 
     return _frame(session, query_binding(path, query, args, fields), None)
 
 
-def _seal_login(session: Session, conn: PostgresConnection) -> None:
+def _seal_login(session: Session, conn: PostgresConnection | MysqlConnection) -> None:
     """Makes the user and password of `conn` the session's value of its
     generated credential name, a password credential, before the probe: the
     library reads them from there when it connects."""
@@ -688,6 +870,35 @@ def _postgres_table_frame(
 def _postgres_query_frame(session: Session, conn: PostgresConnection, query: str) -> DataFrame:
     fields = _probe(session, postgres_query_binding(conn, query))
     return _frame(session, postgres_query_binding(conn, query, fields), None)
+
+
+def _mysql_table_frame(
+    session: Session, conn: MysqlConnection, table: str, columns: Sequence[str] | None
+) -> DataFrame:
+    fields = _probe(session, mysql_table_binding(conn, table))
+    return _frame(session, mysql_table_binding(conn, table, fields), columns)
+
+
+def _mysql_query_frame(session: Session, conn: MysqlConnection, query: str) -> DataFrame:
+    fields = _probe(session, mysql_query_binding(conn, query))
+    return _frame(session, mysql_query_binding(conn, query, fields), None)
+
+
+def _no_params_on_mysql(reader: str, params: object) -> None:
+    if params is not None:
+        raise UnsupportedOperation(
+            f"{reader}(params=...) is not read on MySQL, whose COM_QUERY takes no parameters: "
+            "write the values into the query text"
+        )
+
+
+def _coerced(frame: DataFrame, coerce_float: bool) -> DataFrame:
+    """`frame` with every DECIMAL column cast to float64 when `coerce_float`,
+    pandas' reading of a database's decimals; the frame itself otherwise."""
+    if not coerce_float:
+        return frame
+    decimals = {name: "float64" for name, dtype in frame.dtypes.items() if dtype == "decimal128"}
+    return frame.astype(decimals) if decimals else frame
 
 
 def _no_params_on_postgres(reader: str, params: object) -> None:
@@ -758,15 +969,19 @@ def read_sql(
     working directory now), `sqlite:////<absolute path>` or `sqlite://<path>`,
     or `postgresql://<user>:<password>@<host>[:<port>]/<database>` (also
     `postgres://` and `postgresql+<driver>://`, with `?sslmode=verify-full`,
-    the default, or `?sslmode=require`; a table is of the schema `public`);
-    another connection object or string is `UnsupportedOperation`. The
+    the default, or `?sslmode=require`; a table is of the schema `public`),
+    or `mysql://<user>:<password>@<host>[:<port>]/<database>` (also
+    `mysql+<driver>://`, port 3306 by default, TLS always verified, no query
+    parameter; a table is of the connection's database); another connection
+    object or string is `UnsupportedOperation`. The
     columns are learned now, so a missing file or table, a text the database
     cannot prepare, and a file that is not a database raise here, and the rows
     are read when the frame runs. `columns` selects a table's columns in the
     order given and is refused with a query. `index_col`, `chunksize`,
     `parse_dates`, `dtype` and `dtype_backend` other than their defaults raise
-    `UnsupportedOperation`, as does `params` on Postgres; `coerce_float` has
-    no effect."""
+    `UnsupportedOperation`, as does `params` on Postgres and MySQL.
+    `coerce_float` (the default) casts every DECIMAL column to float64 after
+    the read; `coerce_float=False` keeps DECIMAL."""
     _need_defaults(
         "read_sql",
         [
@@ -779,32 +994,41 @@ def read_sql(
     )
     _need_str(sql, "sql")
     postgres = names_postgres(con)
-    args = [] if postgres else bind_args(params, "read_sql")
+    mysql = names_mysql(con)
+    args = [] if postgres or mysql else bind_args(params, "read_sql")
     selected = _need_columns(columns)
-    if postgres:
-        conn = parse_postgres_connection(con, "read_sql")
-        _no_params_on_postgres("read_sql", params)
+    if postgres or mysql:
+        if mysql:
+            conn = parse_mysql_connection(con, "read_sql")
+            _no_params_on_mysql("read_sql", params)
+        else:
+            conn = parse_postgres_connection(con, "read_sql")
+            _no_params_on_postgres("read_sql", params)
         session = _session_of(session)
         _seal_login(session, conn)
         try:
-            return _postgres_table_frame(session, conn, "public", sql, selected)
+            if mysql:
+                return _coerced(_mysql_table_frame(session, conn, sql, selected), coerce_float)
+            return _coerced(_postgres_table_frame(session, conn, "public", sql, selected), coerce_float)
         except KomiraError as e:
             if e.code != TABLE_NOT_FOUND:
                 raise
         if selected is not None:
             raise UnsupportedOperation(_COLUMNS_WITH_QUERY)
-        return _postgres_query_frame(session, conn, sql)
+        if mysql:
+            return _coerced(_mysql_query_frame(session, conn, sql), coerce_float)
+        return _coerced(_postgres_query_frame(session, conn, sql), coerce_float)
     path = parse_sqlite_connection(con, "read_sql")
     session = _session_of(session)
     if params is None:
         try:
-            return _table_frame(session, path, sql, selected)
+            return _coerced(_table_frame(session, path, sql, selected), coerce_float)
         except KomiraError as e:
             if e.code != TABLE_NOT_FOUND:
                 raise
     if selected is not None:
         raise UnsupportedOperation(_COLUMNS_WITH_QUERY)
-    return _query_frame(session, path, sql, args)
+    return _coerced(_query_frame(session, path, sql, args), coerce_float)
 
 
 def read_sql_query(
@@ -824,8 +1048,8 @@ def read_sql_query(
     the database `con` names (`read_sql` says how). The text is sent as
     written. On SQLite `params` is bound to its `?` placeholders by SQLite: a
     list or tuple of `int`, `float`, `str`, `bool`, `bytes`, `datetime.date`
-    and naive `datetime.datetime`; on Postgres `params` is refused, and the
-    values are written into the text. Failures and the refused arguments are
+    and naive `datetime.datetime`; on Postgres and MySQL `params` is refused,
+    and the values are written into the text. Failures and the refused arguments are
     those of `read_sql`."""
     _need_defaults(
         "read_sql_query",
@@ -838,16 +1062,22 @@ def read_sql_query(
         ],
     )
     _need_str(sql, "sql")
+    if names_mysql(con):
+        conn = parse_mysql_connection(con, "read_sql_query")
+        _no_params_on_mysql("read_sql_query", params)
+        session = _session_of(session)
+        _seal_login(session, conn)
+        return _coerced(_mysql_query_frame(session, conn, sql), coerce_float)
     if names_postgres(con):
         conn = parse_postgres_connection(con, "read_sql_query")
         _no_params_on_postgres("read_sql_query", params)
         session = _session_of(session)
         _seal_login(session, conn)
-        return _postgres_query_frame(session, conn, sql)
+        return _coerced(_postgres_query_frame(session, conn, sql), coerce_float)
     args = bind_args(params, "read_sql_query")
     path = parse_sqlite_connection(con, "read_sql_query")
     session = _session_of(session)
-    return _query_frame(session, path, sql, args)
+    return _coerced(_query_frame(session, path, sql, args), coerce_float)
 
 
 def read_sql_table(
@@ -865,8 +1095,9 @@ def read_sql_table(
 ) -> DataFrame:
     """A frame of the table `table_name` of the database `con` names
     (`read_sql` says how). On SQLite its name is matched without regard to
-    ASCII case and `schema` other than None is `UnsupportedOperation`: SQLite
-    has none. On Postgres `schema` is the schema of the table (`public` when
+    ASCII case and `schema` other than None is `UnsupportedOperation`, as it
+    is on MySQL, where the database of the connection is the only one read.
+    On Postgres `schema` is the schema of the table (`public` when
     None) and both names are matched as written, with their case. `columns`
     selects columns in the order given. Failures and the other refused
     arguments are those of `read_sql`."""
@@ -891,7 +1122,12 @@ def read_sql_table(
         conn = parse_postgres_connection(con, "read_sql_table")
         session = _session_of(session)
         _seal_login(session, conn)
-        return _postgres_table_frame(session, conn, where, table_name, selected)
+        return _coerced(_postgres_table_frame(session, conn, where, table_name, selected), coerce_float)
+    if names_mysql(con):
+        my = parse_mysql_connection(con, "read_sql_table")
+        session = _session_of(session)
+        _seal_login(session, my)
+        return _coerced(_mysql_table_frame(session, my, table_name, selected), coerce_float)
     path = parse_sqlite_connection(con, "read_sql_table")
     session = _session_of(session)
-    return _table_frame(session, path, table_name, selected)
+    return _coerced(_table_frame(session, path, table_name, selected), coerce_float)
