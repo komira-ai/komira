@@ -1,6 +1,7 @@
 # =============================================================================
 # fuse — the Linux FUSE kernel protocol: the ABI structs, the request decoder,
-#   the reply encoder and INIT; the device, the mount and the unmount.
+#   the reply encoder and INIT; the device, the mount and the unmount; the
+#   reply of a READ and the takeover of a live connection.
 # =============================================================================
 #
 #   * `parse_request(frame)`: the header and the body of the bytes one read
@@ -33,6 +34,16 @@
 #     `MountError`: a `MountRefusal`, the errno and a message
 #     (mount_error.mojo).
 #
+#   * `Replier`: the right to answer one request, on the descriptor that
+#     read it (replier.mojo).
+#   * `ReplyPath`: the reply of a READ, by splice through a pooled pipe or by
+#     `pread` and one write, from a pool of slots fixed at start that a fill
+#     past it waits on; `ReplyConfig`, `Filled`, `ReplyCounts`
+#     (reply_path.mojo).
+#   * `Handover`: every descriptor of a connection and the terms INIT
+#     agreed, as descriptors or on a socket, and `resume`, which serves them
+#     again after `FUSE_NOTIFY_RESEND` (handover.mojo).
+#
 # The codec reads no clock and makes no system call; the device and the mount
 # make theirs through the package's C shim (_dev_shim.c, called only from
 # _sys.mojo). FUSE mounts are Linux's: elsewhere those calls refuse with
@@ -40,7 +51,8 @@
 # (komira-ai/tierstore). Integers are little-endian, the byte order of
 # komira's Linux platforms (wire_bytes.mojo).
 #
-# Deps: libc (`OwnedFd`, the errno names).
+# Deps: containers (`Slab`), atomic_alias (through containers), libc
+# (`OwnedFd`, the errno names).
 # =============================================================================
 
 from fuse.abi import (
@@ -95,6 +107,7 @@ from fuse.args_node import (
 from fuse.device import DEV_FUSE, FuseDevice
 from fuse.dirent import DirentBuf, DirentPlusBuf, EntryKind
 from fuse.error import Errno, FuseError, FuseRefusal
+from fuse.handover import MAX_DEVICES, TERMS_V1_LEN, Handover
 from fuse.header import InHeader, OutHeader
 from fuse.init import InitConfig, InitFlags, InitOutcome, MountKind, Negotiated
 from fuse.mount import (
@@ -110,6 +123,7 @@ from fuse.mount_error import MountError, MountRefusal
 from fuse.mount_options import MountOptions
 from fuse.opcode import Opcode
 from fuse.operation import Operation, Request, parse_operation, parse_request
+from fuse.replier import Replier
 from fuse.replies import (
     Attr,
     AttrOut,
@@ -121,5 +135,13 @@ from fuse.replies import (
     OpenOut,
     StatfsOut,
     WriteOut,
+)
+from fuse.reply_path import (
+    MAX_SLOTS,
+    SPLICE_MIN,
+    Filled,
+    ReplyConfig,
+    ReplyCounts,
+    ReplyPath,
 )
 from fuse.time import Timestamp

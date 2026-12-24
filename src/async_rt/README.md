@@ -33,6 +33,11 @@ async code is built from, in one package:
   (`PerCoreAsyncRuntime`, `Worker`, `UnixListener` and `UnixStream`,
   `submit_blocking` for blocking work on the fixed I/O lane, `FixedLane`
   for named lanes of fixed threads outside a runtime, and `NamedThread`).
+- `work_stealing`: the first pieces of the work-stealing runtime
+  ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)): a task cell whose
+  atomic state word lets any thread wake, cancel or run the task
+  (`TaskRef`, `Notified`), and the `StealableTask` trait a task's body
+  states. There is no runtime on it yet: whoever holds a `Notified` runs it.
 - `errors`: `IoError`, `AsyncError`, `CancelledError`, `TimeoutError`,
   `ChannelClosed`.
 
@@ -436,4 +441,46 @@ assert_true(install_sighup_handler())
 assert_false(sighup_received())  # no hangup yet
 assert_false(sigint_received())
 assert_false(sigterm_received())
+```
+
+A work-stealing task, run by hand: a wake hands back the queue reference
+(`Notified`) only when the task was idle, and a run of it returns the
+reference again when the task must go back on a queue:
+
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
+from async_rt.work_stealing.task_cell import (
+    OUTCOME_DONE,
+    StealableTask,
+    TaskRef,
+    TaskStep,
+)
+
+struct Countdown(StealableTask):
+    comptime Output = String
+    var left: Int
+
+    def __init__(out self, left: Int):
+        self.left = left
+
+    def step(mut self) -> TaskStep[String]:
+        self.left -= 1
+        if self.left > 0:
+            return TaskStep[String].yielded()
+        return TaskStep[String].done(String("lift-off"))
+
+
+def main() raises:
+    var task = TaskRef[Countdown].new(Countdown(2))
+    var queued = task.wake()
+    assert_true(Bool(queued))
+    assert_false(Bool(task.wake()))  # already queued: no second reference
+    var again = queued.take().run()  # yields: back on the queue
+    assert_true(task.state().is_notified())
+    assert_false(Bool(again.take().run()))  # done: off every queue
+    assert_true(task.state().is_complete())
+    var finished = task.take_outcome()  # given once, to one holder
+    var outcome = finished.take()
+    assert_equal(outcome.kind(), OUTCOME_DONE)
+    assert_equal(outcome.take_value(), "lift-off")
 ```

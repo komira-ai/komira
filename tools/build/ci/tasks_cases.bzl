@@ -21,7 +21,9 @@ them (nothing builds them) and hold:
     tree (`:llms`, the site's text for machines, which depends on `:examples`
     and the pages check `:pages` in their place; the other minors' runs;
     `:frames_only`, which reads the examples that run as frames alone; the
-    refusals), and its aggregate reaches every task directory's target;
+    refusals), and its aggregate reaches every task directory's target. The
+    docs site's held publish and its rebuild (`:docs_publish`, `:docs_repro`)
+    and the check of the links of komira's skill are roots of it as well;
   - the macOS twins: the selector reaches the twins of the examples a change
     reaches, and the row of EXCLUDED (`twins_pattern`) drops every one from the
     Linux list;
@@ -50,6 +52,8 @@ _AFTER_CHECKS = ["1-a", "2-b", "2-b__probe_x", "3-c", "examples"]
 
 # The roots of the real package that do not change with its tree (python/docs/tasks/BUCK).
 _REAL_ROOTS = [
+    "docs_publish",
+    "docs_repro",
     "examples_py311",
     "examples_py312",
     "examples_py314",
@@ -62,6 +66,7 @@ _REAL_ROOTS = [
     "refuses_probe_that_runs",
     "refuses_probe_with_another_error",
     "refuses_wrong_expected_output",
+    "skill_examples_link_existing_tested_files",
 ]
 
 def _labels(package, names):

@@ -37,9 +37,13 @@ node_addon(
         "komira_addon.h",
     ],
     target_os = True,
-    # The TypeScript lane of the benchmark runner stages the package as npm
-    # lays it out (node/bench_lane/BUCK).
-    visibility = ["komira//node/bench_lane:"],
+    # The TypeScript lane of the benchmark runner and the ts_polars tests
+    # stage the package as npm lays it out (node/bench_lane/BUCK,
+    # src/tests/e2e/ts_polars_e2e/BUCK).
+    visibility = [
+        "komira//node/bench_lane:",
+        "komira//src/tests/e2e/ts_polars_e2e:",
+    ],
 )
 
 # The same addon linked as the macOS platform package's Mach-O (the
@@ -75,7 +79,10 @@ configured_alias(
     name = "libkomira_linux_x86_64",
     actual = "komira//src/so:libkomira",
     platform = "komira//tools/build/platforms:linux-x86_64",
-    visibility = ["komira//node/bench_lane:"],
+    visibility = [
+        "komira//node/bench_lane:",
+        "komira//src/tests/e2e/ts_polars_e2e:",
+    ],
 )
 
 # libkomira with the Mojo runtime in lib/ beside it: the
@@ -238,11 +245,16 @@ _SRCS = [
     "src/arrow_import.ts",
     "src/cpu.ts",
     "src/credentials.ts",
+    "src/datatypes.ts",
     "src/errors.ts",
+    "src/expr.ts",
     "src/files.ts",
+    "src/frame.ts",
     "src/index.ts",
     "src/native.ts",
     "src/options.ts",
+    "src/plan_tree.ts",
+    "src/plan_wire.ts",
     "src/platform.ts",
     "src/result.ts",
     "src/session.ts",
@@ -261,9 +273,16 @@ _TESTS = [
     "tests/errors.test.ts",
     "tests/exports.test.ts",
     "tests/files.test.ts",
+    "tests/frame.test.ts",
+    "tests/frame_engine.test.ts",
+    "tests/frame_goldens.test.ts",
+    "tests/frame_run.test.ts",
+    "tests/frame_verbs.test.ts",
     "tests/load.test.ts",
     "tests/missing_runtime.test.ts",
     "tests/package.test.ts",
+    "tests/plan_tree.test.ts",
+    "tests/plan_wire.test.ts",
     "tests/platform.test.ts",
     "tests/options.test.ts",
     "tests/register_args.test.ts",
@@ -276,8 +295,36 @@ _TESTS = [
 # The modules the tests import that are not tests themselves.
 _TEST_MODULES = [
     "tests/default_session_worker.ts",
+    "tests/frame_programs.ts",
     "tests/helpers.ts",
 ]
+
+# The frame programs and the renderer of an answer, for the ts_polars tests,
+# which hold each program's answer to DuckDB's
+# (src/tests/e2e/ts_polars_e2e/BUCK).
+[
+    export_file(
+        name = f,
+        visibility = ["komira//src/tests/e2e/ts_polars_e2e:"],
+    )
+    for f in [
+        "tests/conformance/render.ts",
+        "tests/frame_programs.ts",
+    ]
+]
+
+# The plan bytes of each frame program with a golden (tests/frame_programs.ts):
+# one directory of `<program>.hex`, which :package_test's frame_goldens test
+# holds the TypeScript programs to and python/tests' frame_plan_goldens test
+# the same programs written with komira.pl.
+filegroup(
+    name = "frame_plan_goldens",
+    srcs = {
+        f.removeprefix("tests/fixtures/frame_plans/"): f
+        for f in glob(["tests/fixtures/frame_plans/*.hex"])
+    },
+    visibility = ["komira//python/tests:"],
+)
 
 # The peer dependency's declarations, which the sources import: the pinned
 # apache-arrow and the flatbuffers its declarations import, in a node_modules
@@ -312,7 +359,7 @@ tsc_check(
 )
 
 # The declarations :dist ships, as a user's TypeScript reads them
-# (types_test/files.types.ts): the package by its name, its package.json and
+# (types_test/files.types.ts, types_test/frame.types.ts): the package by its name, its package.json and
 # dist/ in a node_modules at the cell root with apache-arrow's declarations,
 # checked under strict by the pinned tsc. The calls a user writes must
 # type-check, and each line marked `@ts-expect-error` must not, so a type that
@@ -320,7 +367,11 @@ tsc_check(
 tsc_check(
     name = "types_test",
     modules = _DEVTOOLS,
-    srcs = ["types_test/files.types.ts", "types_test/tsconfig.json"],
+    srcs = [
+        "types_test/files.types.ts",
+        "types_test/frame.types.ts",
+        "types_test/tsconfig.json",
+    ],
     project = "types_test/tsconfig.json",
     data = _ARROW_TYPES | {
         "node_modules/@komira-ai/komira/dist": ":dist",
@@ -341,11 +392,13 @@ tsc_build(
     modules = _DEVTOOLS,
     srcs = _SRCS + ["package.json", "tsconfig.build.json", "tsconfig.json"],
     data = _ARROW_TYPES,
-    # The benchmark runner's Node lane, and TypeDoc, which reads its .d.ts
-    # files for the API reference (node/docs/reference/BUCK).
+    # The benchmark runner's Node lane, TypeDoc, which reads its .d.ts files
+    # for the API reference (node/docs/reference/BUCK), and the ts_polars
+    # tests, which run the package as npm lays it out.
     visibility = [
         "komira//node/bench_lane:",
         "komira//node/docs/reference:",
+        "komira//src/tests/e2e/ts_polars_e2e:",
     ],
 )
 
@@ -638,6 +691,7 @@ node_binding_test(
         "dist": ":dist",
         "fake/echo_register/libkomira.so": ":fake_echo_register",
         "fake/engine_error/libkomira.so": ":fake_engine_error",
+        "fake/plan/libkomira.so": ":fake_plan",
         "fake/scripted/libkomira.so": ":fake_scripted",
         "fake/sql/libkomira.so": ":fake_sql",
         "fake/unknown_status/libkomira.so": ":fake_unknown_status",
@@ -645,9 +699,13 @@ node_binding_test(
         "fake/v1_4/libkomira.so": ":fake_v1_4",
         "fake/v2/libkomira.so": ":fake_v2",
         "fixtures/cpuinfo_x86_64_v3.txt": "komira//python/tests:fixtures/cpuinfo_x86_64_v3.txt",
+        "fixtures/frame_plans": ":frame_plan_goldens",
         "fixtures/isa_variants/VARIANTS_shipped": "komira//tools/build/package/libkomira:libkomira_variants_manifest",
         "fixtures/komira.tsv": "komira//src/so:abi/komira.tsv",
         "fixtures/native_without_msupport": "komira//tools/build/package/libkomira:dist_without_msupport",
+        "fixtures/plan_proto/plan.proto": "komira//src/plan_proto:plan.proto",
+        "fixtures/plan_proto/plan_vocabulary.proto": "komira//src/plan_proto:plan_vocabulary.proto",
+        "fixtures/plan_wire_golden": "komira//src/plan_wire:golden_fixtures",
         "fixtures/two_columns.parquet": "komira//src/so:tests/fixtures/two_columns.parquet",
         "package.json": "package.json",
         # The README and the task example its object-store section shows (tests/files.test.ts).
