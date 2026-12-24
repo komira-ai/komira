@@ -6,7 +6,7 @@
 # database (`database = 14`). This file holds what the second arm promises:
 #
 #   VERSION   An envelope whose target is the database arm declares 7. The
-#             previous release's reader (`{4, 5}`) refuses it by version, this
+#             previous release's reader (`{4, 5, 6}`) refuses it by version, this
 #             release reads the previous release's envelopes unchanged, and a
 #             file target still declares 5.
 #   ROUND TRIP Every field of the SQLite arm survives encode and decode, for
@@ -250,7 +250,7 @@ def test_plan_wire_database_target_version() raises:
     assert_true(
         refusal.startswith(
             "PLAN_WIRE_VERSION_MISMATCH: these bytes declare format_version=7;"
-            " this build speaks {4, 5}. Refused BEFORE the plan was parsed"
+            " this build speaks {4, 5, 6}. Refused BEFORE the plan was parsed"
         ),
         "the previous release did not refuse the database envelope by"
         " version, got: " + refusal,
