@@ -287,3 +287,62 @@ assert_equal(
     "SELECT `id`, `note` FROM `orders` LIMIT 5",
 )
 ```
+
+Text rows become a RecordBatch over the columns; a value komira has no
+value for is refused, naming the column and the row and never the value:
+
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
+
+from db_source_mysql import MysqlColumnInfo, MysqlRowReader
+from db_source_mysql.mysql_types import MY_COL_DATE, MY_COL_INT64
+from mysql_wire import MysqlTextRow
+from mysql_wire.packets import parse_text_row
+
+
+def text_row(values: List[String]) raises -> MysqlTextRow:
+    """A text row as the server sends it: each value a length-encoded
+    string, and "NULL" the byte 0xFB."""
+    var out = List[UInt8]()
+    for i in range(len(values)):
+        if values[i] == "NULL":
+            out.append(UInt8(0xFB))
+            continue
+        var b = values[i].as_bytes()
+        out.append(UInt8(len(b)))
+        for k in range(len(b)):
+            out.append(b[k])
+    return parse_text_row(out^, len(values))
+
+
+def main() raises:
+    var where = String("mysql://db.example.com:3306/crm table=orders")
+    var columns = List[MysqlColumnInfo]()
+    columns.append(MysqlColumnInfo("id", MY_COL_INT64, 0, 0))
+    columns.append(MysqlColumnInfo("placed", MY_COL_DATE, 0, 0))
+    var reader = MysqlRowReader(where.copy(), columns.copy())
+    var first: List[String] = ["7", "2026-10-01"]
+    var second: List[String] = ["8", "NULL"]
+    reader.append(text_row(first))
+    reader.append(text_row(second))
+    assert_equal(reader.rows(), 2)
+    var batch = reader.take()
+    assert_equal(batch.num_rows(), 2)
+    assert_false(batch.column_at(1).is_null_at(0))
+    assert_true(batch.column_at(1).is_null_at(1))
+    assert_equal(reader.rows(), 0)
+
+    var zero = MysqlRowReader(where.copy(), columns.copy())
+    var message = String()
+    try:
+        var bad: List[String] = ["9", "0000-00-00"]
+        zero.append(text_row(bad))
+    except e:
+        message = String(e)
+    assert_equal(
+        message,
+        "DATABASE_VALUE_UNREPRESENTABLE: read mysql://db.example.com:3306/crm"
+        " table=orders column=placed row=1: a zero or incomplete date, which"
+        " komira has no value for",
+    )
+```

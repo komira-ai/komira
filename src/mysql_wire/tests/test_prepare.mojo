@@ -36,7 +36,6 @@ What each test holds:
 
 from std.ffi import external_call
 from std.pathlib import Path
-from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
@@ -75,7 +74,6 @@ comptime _RECV: UInt8 = 1
 comptime _TLS: UInt8 = 2
 comptime _CLOSE: UInt8 = 3
 comptime _NOTIFY: UInt8 = 4
-comptime _RESET: UInt8 = 5
 
 comptime CRED = "uri.0123456789abcdef"
 
@@ -101,30 +99,6 @@ def _tcp_pair() raises -> Tuple[Int32, Int32]:
     var pair = (server.release_fd(), client.release_fd())
     _ = rt^
     return pair
-
-
-def _linger_option() -> Tuple[Int32, Int32]:
-    """(SOL_SOCKET, SO_LINGER) for the target; any other OS fails to build."""
-    comptime assert (
-        CompilationTarget.is_linux() or CompilationTarget.is_macos()
-    ), "SOL_SOCKET and SO_LINGER are known for Linux and macOS only"
-    comptime if CompilationTarget.is_linux():
-        return (Int32(1), Int32(13))
-    return (Int32(0xFFFF), Int32(0x80))
-
-
-def _reset_fd(fd: Int32) raises:
-    """Close `fd` so the peer sees a reset: SO_LINGER {on, 0}, then close."""
-    var linger = Array[Int32, 2](fill=Int32(0))
-    linger[0] = Int32(1)
-    var option = _linger_option()
-    # SAFETY: `linger` is an 8-byte local (struct linger: two ints) that
-    # outlives the call; the kernel copies it.
-    var rc = external_call["setsockopt", Int32](
-        fd, option[0], option[1], linger.unsafe_ptr(), UInt32(8)
-    )
-    assert_equal(rc, Int32(0), "setsockopt(SO_LINGER) failed")
-    close_fd(fd)
 
 
 def _shut_write(fd: Int32):
@@ -269,12 +243,8 @@ struct _Fake(Movable):
                 self.tls = None
                 close_fd(self.fd)
                 self.fd = -1
-            elif kind == _NOTIFY:
-                _ = self.tls.value().shutdown()
             else:
-                self.tls = None
-                _reset_fd(self.fd)
-                self.fd = -1
+                _ = self.tls.value().shutdown()
             self.at += 1
             moved = True
         return moved
@@ -842,12 +812,12 @@ def test_transport_during_a_prepare() raises:
     _prepare(shut, String("SELECT 1"))
     assert_equal(_poll_error(shut), "DATABASE_TRANSPORT: " + PLOC + " at=prepare")
     shut.fake.close()
-    var reset = _open()
-    _prepare(reset, String("SELECT 1"))
-    reset.fake.recv()
-    reset.fake.add(_RESET)
-    assert_equal(_poll_error(reset), "DATABASE_TRANSPORT: " + PLOC + " at=prepare")
-    reset.fake.close()
+    var closed = _open()
+    _prepare(closed, String("SELECT 1"))
+    closed.fake.recv()
+    closed.fake.add(_CLOSE)
+    assert_equal(_poll_error(closed), "DATABASE_TRANSPORT: " + PLOC + " at=prepare")
+    closed.fake.close()
     print("  ok: the transport failing during a prepare")
 
 

@@ -230,6 +230,7 @@ LIBRARIES = [
     "//src/metrics:metrics",
     "//src/metrics_reader:metrics_reader",
     "//src/morsel:morsel",
+    "//src/mysql_wire:mysql_wire",
     "//src/name_registry:name_registry",
     "//src/net:net",
     "//src/nfs3_server:nfs3_server",

@@ -489,10 +489,14 @@ def test_an_ipv6_host_that_starts_with_a_letter_is_decoded() raises:
     for host in hosts:
         var t = _table_params()
         t.put_str("host", host)
-        assert_equal(_table_error(t), "<no error>")
+        var tb = mysql_binding_from_params(mysql_table_kind_id(), t, Schema())
+        assert_equal(tb.params.get_str("host"), host)
+        assert_equal(tb.name, "mysql://[" + host + "]:3306/crm table=orders")
         var q = _query_params()
         q.put_str("host", host)
-        assert_equal(_query_error(q), "<no error>")
+        var qb = mysql_binding_from_params(mysql_query_kind_id(), q, Schema())
+        assert_equal(qb.params.get_str("host"), host)
+        assert_equal(qb.name, "mysql://[" + host + "]:3306/crm query")
 
 
 def test_an_empty_table_or_query_is_refused() raises:
