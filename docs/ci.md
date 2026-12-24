@@ -631,11 +631,14 @@ a library runs its welded tests on the macOS workers. No pull request or merge g
   Mac hosts and a change outside `src` that breaks a library.
 - **The table.** `DARWIN_SRC_EXCLUDED` maps a label to the limit (`tools/build/platforms/limits.tsv`) or
   the issue that keeps it out. A row is deleted in the change that lifts its limit or closes its issue,
-  and a row that names no library of the query fails the guard. Today it holds the seven targets that
-  are incompatible with darwin-arm64: the two per-CPU-level links of `libkomira`
-  (`isa-variants-linux-x86-64`), the connect, git pack, git protocol and HTTP conformance suites
-  (`connect-conformance-linux-x86-64`, `git-oracle-linux-x86-64`, `h2spec-linux-x86-64`) and
-  `komira_test_s3_adapter` (`s3-adapter-runner-linux`).
+  and a row that names no library of the query fails the guard. Its rows are the targets that are
+  incompatible with darwin-arm64, here by the limit that keeps each out:
+  - `connect-conformance-linux-x86-64`, `git-oracle-linux-x86-64`, `h2spec-linux-x86-64`: the
+    connect, git pack, git protocol and HTTP conformance suites;
+  - `fuse-linux`: the package `fuse`, the Linux kernel's FUSE protocol over `/dev/fuse` (its library,
+    its C archive and its native shared library);
+  - `isa-variants-linux-x86-64`: the per-CPU-level links of `libkomira`;
+  - `s3-adapter-runner-linux`: `komira_test_s3_adapter`.
 - **Last, reported, not blocking.** The step comes after the mopm set and the Python harness tests, so a
   red `//src` library skips neither. It has its own bound, and `release-macos-result` names it when it
   failed, with buck2's own lines (`//release/ci:buck2_failure`). Nothing in `release.yml` waits on it.

@@ -570,6 +570,7 @@ def _binding(mut L: _Ledger) raises -> List[UInt8]:
     _u(L, b, "WireScanBinding.orientation", 3)
     _u(L, b, "WireScanBinding.legacy_source_type", 4)
     _u(L, b, "WireScanBinding.variant_tag", 5)
+    _m(L, b, "WireScanBinding.access", _access(L))
     return b^
 
 
@@ -592,6 +593,8 @@ def test_scan_binding(mut L: _Ledger) raises:
     assert_equal(m.orientation.number(), 3, "WireScanBinding: m.orientation.number()")
     assert_equal(m.legacy_source_type.number(), 4, "WireScanBinding: m.legacy_source_type.number()")
     assert_equal(m.variant_tag.number(), 5, "WireScanBinding: m.variant_tag.number()")
+    assert_equal(m.access.value().credential, "raw-etl", "WireScanBinding: m.access.value().credential")
+    assert_equal(m.access.value().addressing.number(), 2, "WireScanBinding: m.access.value().addressing.number()")
     _same(encode_proto(m), b, "WireScanBinding")
     var bools = _one_hot_row("WireScanBinding")
     for k in range(len(bools)):
@@ -623,6 +626,7 @@ def _parquet(mut L: _Ledger) raises -> List[UInt8]:
     _s(L, r2, "WirePartitionValueRow.values", "2025")
     _m(L, b, "WireParquetSource.partition_values", r1)
     _m(L, b, "WireParquetSource.partition_values", r2)
+    _s(L, b, "WireParquetSource.bound_source", "trips")
     return b^
 
 
@@ -638,6 +642,7 @@ def test_parquet_source(mut L: _Ledger) raises:
     assert_equal(len(m.partition_values), 2, "WireParquetSource: len(m.partition_values)")
     _strs(m.partition_values[0].values, "2024", "partition_values[0]")
     _strs(m.partition_values[1].values, "2025", "partition_values[1]")
+    assert_equal(m.bound_source.value(), "trips", "WireParquetSource: m.bound_source")
     _same(encode_proto(m), b, "WireParquetSource")
     var bools = _one_hot_row("WireParquetSource")
     for k in range(len(bools)):
@@ -918,6 +923,7 @@ WireScanBinding.has_legacy_source_type 16
 WireScanBinding.legacy_source_type 13
 WireScanBinding.variant_tag 14
 WireScanBinding.has_stats 15
+WireScanBinding.access 17
 WireParquetSource.paths 1
 WireParquetSource.schema 2
 WireParquetSource.has_name 3
@@ -928,6 +934,7 @@ WireParquetSource.partition_values 7
 WireParquetSource.hive_dir_scan 8
 WireParquetSource.has_hive_predicate 9
 WireParquetSource.fs_is_local 10
+WireParquetSource.bound_source 12
 WirePartitionValueRow.values 1
 WireScanSource.parquet 1
 WireScanSource.binding 2
