@@ -10,6 +10,11 @@ What each test holds:
     NULL, an ErrorResponse, or a bare CommandComplete after which the
     session goes on; `position` and `connection_of` say -1 for a statement
     never sent.
+ 3. `FakePgParse.hang_up` closes the connection with no answer, so the
+    client's error is not a server's ErrorResponse; `commit_connection`
+    refuses the COMMIT of that connection alone; `refuse_login_connection`
+    refuses that connection's right password alone; a script of no
+    connections serves none.
 """
 
 from std.testing import assert_equal, assert_true
@@ -19,6 +24,7 @@ from async_rt.runtime.blocking_runtime import BlockingRuntime
 
 from db_postgres.wire.connection import PgConfig, PgConnection
 from db_postgres.wire.pg_config import PgTlsMode
+from db_postgres.wire.pg_copy_op import pg_describe_columns
 from db_postgres.wire.pg_types import PgRows
 
 from komira_test_fake_postgres import (
@@ -280,6 +286,146 @@ def test_position_and_connection_of_say_minus_one_for_what_was_never_sent() rais
     print("  ok: position and connection_of say -1 for what was never sent")
 
 
+# =============================================================================
+# 3. A hang-up, one connection's COMMIT, and no connection
+# =============================================================================
+struct _Describe(FakePgClient):
+    """Connects once and describes `sql`, keeping the error text."""
+
+    var sql: String
+    var error: String
+
+    def __init__(out self, var sql: String):
+        self.sql = sql^
+        self.error = String("")
+
+    def run(mut self, port: UInt16) raises:
+        var rt = BRT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
+        var conn = PgConnection.connect[BRT](reactor, _q_config(port))
+        try:
+            _ = pg_describe_columns[BRT](conn, reactor, self.sql)
+        except e:
+            self.error = String(e)
+        conn.close()
+
+
+def test_a_hang_up_closes_the_connection_with_no_answer() raises:
+    var script = _t_script()
+    script.add_parse(FakePgParse.hang_up(String("SELECT gone")))
+    var body = _Describe(String("SELECT gone"))
+    var log = run_fake_postgres(script^, body)
+    assert_true(body.error != "")
+    assert_true(not body.error.startswith("PgError["))
+    assert_equal(len(log.statements(0)), 1)
+    assert_equal(log.statements(0)[0], "SELECT gone")
+    print("  ok: a hang-up closes the connection with no answer")
+
+
+struct _Commits(FakePgClient):
+    """Connects twice, one after the other, and COMMITs on each, keeping the
+    answer of each."""
+
+    var seen: List[String]
+
+    def __init__(out self):
+        self.seen = List[String]()
+
+    def run(mut self, port: UInt16) raises:
+        var rt = BRT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
+        for _ in range(2):
+            var conn = PgConnection.connect[BRT](reactor, _q_config(port))
+            try:
+                var n = conn.execute[BRT](reactor, String("COMMIT"))
+                self.seen.append(String(Int(n)))
+            except e:
+                self.seen.append(String(e))
+            conn.close()
+
+
+def test_commit_connection_refuses_the_commit_of_that_connection_alone() raises:
+    var script = FakePgScript(
+        "komira",
+        "s3cret",
+        "crm",
+        tls_accept=True,
+        connections=2,
+        commit_sqlstate="40001",
+        commit_connection=1,
+    )
+    var body = _Commits()
+    var log = run_fake_postgres(script^, body)
+    assert_equal(len(body.seen), 2)
+    assert_equal(body.seen[0], "0")
+    assert_equal(body.seen[1], "PgError[ERROR 40001]: scripted")
+    assert_equal(log.connections(), 2)
+    print("  ok: commit_connection refuses the COMMIT of that connection alone")
+
+
+struct _Connects(FakePgClient):
+    """Connects twice, one after the other, keeping "ok" or the error of
+    each."""
+
+    var seen: List[String]
+
+    def __init__(out self):
+        self.seen = List[String]()
+
+    def run(mut self, port: UInt16) raises:
+        var rt = BRT.new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
+        for _ in range(2):
+            try:
+                var conn = PgConnection.connect[BRT](reactor, _q_config(port))
+                self.seen.append(String("ok"))
+                conn.close()
+            except e:
+                self.seen.append(String(e))
+
+
+def test_refuse_login_connection_refuses_that_connections_login_alone() raises:
+    var script = FakePgScript(
+        "komira",
+        "s3cret",
+        "crm",
+        tls_accept=True,
+        connections=2,
+        refuse_login_connection=1,
+    )
+    var body = _Connects()
+    var log = run_fake_postgres(script^, body)
+    assert_equal(len(body.seen), 2)
+    assert_equal(body.seen[0], "ok")
+    assert_equal(
+        body.seen[1], "PgError[FATAL 28P01]: password authentication failed"
+    )
+    assert_true(log.ready(0))
+    assert_true(not log.ready(1))
+    print("  ok: refuse_login_connection refuses that connection's login alone")
+
+
+struct _Nothing(FakePgClient):
+    """Connects to nothing."""
+
+    var ran: Bool
+
+    def __init__(out self):
+        self.ran = False
+
+    def run(mut self, port: UInt16) raises:
+        self.ran = True
+
+
+def test_a_script_of_no_connections_serves_none() raises:
+    var script = _t_script(connections=0)
+    var body = _Nothing()
+    var log = run_fake_postgres(script^, body)
+    assert_true(body.ran)
+    assert_equal(log.connections(), 0)
+    print("  ok: a script of no connections serves none")
+
+
 def main() raises:
     print("== komira_test_fake_postgres, concurrent and queries ==")
     test_two_clients_connected_at_once_are_both_served()
@@ -287,4 +433,8 @@ def main() raises:
     test_a_query_error_is_an_error_response()
     test_a_query_command_completes_and_the_session_goes_on()
     test_position_and_connection_of_say_minus_one_for_what_was_never_sent()
+    test_a_hang_up_closes_the_connection_with_no_answer()
+    test_commit_connection_refuses_the_commit_of_that_connection_alone()
+    test_refuse_login_connection_refuses_that_connections_login_alone()
+    test_a_script_of_no_connections_serves_none()
     print("== PASSED ==")

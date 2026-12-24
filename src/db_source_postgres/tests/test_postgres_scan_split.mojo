@@ -12,8 +12,8 @@
 # The tests assert each connection's statements exactly and their order across
 # connections: the coordinator's BEGIN, describe and export; every split's
 # BEGIN and SET TRANSACTION SNAPSHOT of the exported id before its COPY; the
-# coordinator's COMMIT after the last split's COPY; and that a refused import,
-# a refused split and a malformed export end the read without a COMMIT.
+# coordinator's COMMIT after the last split's COPY. What ends a split read (a
+# refused import, split, export or COMMIT) is in test_postgres_scan_split_failures.
 # A run's split connections are numbered by the order the fake accepted them,
 # which the threads decide, so a test finds a split's connection by its COPY.
 
@@ -53,7 +53,6 @@ from komira_test_fake_postgres import (
     FakePgClient,
     FakePgColumn,
     FakePgCopy,
-    FakePgLog,
     FakePgParse,
     FakePgQuery,
     FakePgRow,
@@ -462,6 +461,14 @@ def test_each_bad_partition_param_is_refused_by_name() raises:
         _refusal(postgres_query_kind_id(), p),
         head + "the param 'partition_lo' needs the param 'partition_hi'",
     )
+    var hi_only = _query_params()
+    hi_only.put_str("partition_column", "id")
+    hi_only.put_i64("partition_num", 2)
+    hi_only.put_i64("partition_hi", 9)
+    assert_equal(
+        _refusal(postgres_query_kind_id(), hi_only),
+        head + "the param 'partition_hi' needs the param 'partition_lo'",
+    )
     p.put_i64("partition_hi", -1)
     assert_equal(
         _refusal(postgres_query_kind_id(), p),
@@ -673,17 +680,6 @@ def test_a_view_of_many_pages_is_one_split() raises:
     )
 
 
-def test_pages_the_server_does_not_give_as_a_number_are_one_split() raises:
-    var script = _table_script(2)
-    script.add_query(_pages("r", "9999999999999999999"))
-    var copy = pg_copy_table_sql("public", "t", _names(), -1)
-    script.add_copy(_rows(FakePgCopy(copy.copy(), 2), 0, 1))
-    var read = _Read()
-    var log = run_fake_postgres(script^, read)
-    assert_equal(read.error, "")
-    assert_equal(len(log.statements(1)), 5)
-
-
 def test_a_table_read_with_a_row_limit_is_one_split_and_asks_for_no_pages() raises:
     var script = _table_script(2)
     var copy = pg_copy_table_sql("public", "t", _names(), 5)
@@ -696,124 +692,6 @@ def test_a_table_read_with_a_row_limit_is_one_split_and_asks_for_no_pages() rais
         log.statements(1),
         [String(_BEGIN), String(_SELECT), copy.copy(), String(_COMMIT)],
     )
-
-
-# -----------------------------------------------------------------------------
-# What ends a split read
-# -----------------------------------------------------------------------------
-
-
-def test_a_snapshot_the_server_refuses_to_import_fails_the_read_with_no_commit() raises:
-    var script = _table_script(4)
-    script.add_query(_pages("r", "2000"))
-    script.add_query(_export())
-    script.add_query(
-        FakePgQuery.error(pg_set_snapshot_sql(String(_SNAPSHOT)), String("22023"))
-    )
-    var read = _Read()
-    var log = run_fake_postgres(script^, read)
-    assert_equal(
-        read.error,
-        "DATABASE_SERVER_ERROR: snapshot "
-        + read.location()
-        + " sqlstate=22023 tls=require",
-    )
-    # The coordinator exported and ended with no COMMIT; no split ran its COPY.
-    _expect(
-        log.statements(1),
-        [
-            String(_BEGIN),
-            String(_SELECT),
-            String(_PAGES),
-            String(PG_EXPORT_SNAPSHOT),
-        ],
-    )
-    assert_equal(log.connection_of(_split_copy(0, 1000)), -1)
-    assert_equal(log.connection_of(_split_copy(1000, -1)), -1)
-    assert_true(not read.opened)
-
-
-def test_a_refused_split_copy_fails_the_read_with_that_splits_refusal() raises:
-    var script = _table_script(4)
-    script.add_query(_pages("r", "2000"))
-    script.add_query(_export())
-    script.add_query(_import())
-    script.add_copy(_rows(FakePgCopy(_split_copy(0, 1000), 2), 0, 1))
-    script.add_copy(FakePgCopy.error(_split_copy(1000, -1), String("57014")))
-    var read = _Read()
-    var log = run_fake_postgres(script^, read)
-    assert_equal(
-        read.error,
-        "DATABASE_SERVER_ERROR: copy "
-        + read.location()
-        + " sqlstate=57014 tls=require",
-    )
-    var coordinator = log.statements(1)
-    assert_equal(len(coordinator), 4)
-    assert_equal(coordinator[3], String(PG_EXPORT_SNAPSHOT))
-
-
-def test_a_failed_split_stops_its_connection_before_the_next_split() raises:
-    # One connection reads splits 0, 1 and 2 in turn; split 0 is refused, so
-    # neither later split is begun and the coordinator does not COMMIT.
-    var script = _table_script(3)
-    script.add_query(_pages("r", "2500"))
-    script.add_query(_export())
-    script.add_query(_import())
-    script.add_copy(FakePgCopy.error(_split_copy(0, 1000), String("57014")))
-    script.add_copy(_rows(FakePgCopy(_split_copy(1000, 2000), 2), 0, 1))
-    script.add_copy(_rows(FakePgCopy(_split_copy(2000, -1), 2), 0, 1))
-    var read = _Read(connections=1)
-    var log = run_fake_postgres(script^, read)
-    assert_equal(
-        read.error,
-        "DATABASE_SERVER_ERROR: copy "
-        + read.location()
-        + " sqlstate=57014 tls=require",
-    )
-    assert_equal(log.connections(), 3)
-    _expect(
-        log.statements(2),
-        [
-            String(_BEGIN),
-            pg_set_snapshot_sql(String(_SNAPSHOT)),
-            _split_copy(0, 1000),
-        ],
-    )
-    assert_equal(log.connection_of(_split_copy(1000, 2000)), -1)
-    assert_equal(log.connection_of(_split_copy(2000, -1)), -1)
-    assert_equal(len(log.statements(1)), 4)
-
-
-def test_an_export_that_is_not_a_snapshot_id_is_refused_before_any_split() raises:
-    var script = _table_script(2)
-    script.add_query(_pages("r", "2000"))
-    script.add_query(_export("1'; SELECT 1; --"))
-    var read = _Read()
-    var log = run_fake_postgres(script^, read)
-    assert_equal(
-        read.error,
-        "STORAGE_MALFORMED: snapshot "
-        + read.location()
-        + " tls=require: the server's answer to pg_export_snapshot() is not"
-        " a snapshot id",
-    )
-    assert_equal(log.connections(), 2)
-    assert_equal(len(log.statements(1)), 4)
-
-
-def test_a_pages_statement_the_server_refuses_is_a_server_error() raises:
-    var script = _table_script(2)
-    script.add_query(FakePgQuery.error(String(_PAGES), String("42501")))
-    var read = _Read()
-    var log = run_fake_postgres(script^, read)
-    assert_equal(
-        read.error,
-        "DATABASE_SERVER_ERROR: split "
-        + read.location()
-        + " sqlstate=42501 tls=require",
-    )
-    assert_equal(len(log.statements(1)), 3)
 
 
 # -----------------------------------------------------------------------------
@@ -901,9 +779,11 @@ def test_a_partition_range_places_the_cuts_and_reads_no_bounds() raises:
         )
 
 
-def test_a_partition_whose_bounds_are_null_is_one_range_on_the_coordinator() raises:
+def _one_range_read(var bounds: FakePgQuery) raises:
+    """A partitioned query whose MIN/MAX answer is `bounds` is read as the
+    query whole, on the coordinator, with no export."""
     var script = _query_script(2)
-    script.add_query(_bounds(None, None))
+    script.add_query(bounds^)
     var copy = pg_copy_query_sql(String(_QUERY))
     script.add_copy(FakePgCopy(copy.copy(), 2))
     var read = _Read(query=True, partition_column="id", partition_num=4)
@@ -912,9 +792,77 @@ def test_a_partition_whose_bounds_are_null_is_one_range_on_the_coordinator() rai
     assert_equal(log.connections(), 2)
     _expect(
         log.statements(1),
-        [String(_BEGIN), String(_QUERY), String(_BOUNDS), copy.copy(), String(_COMMIT)],
+        [String(_BEGIN), String(_QUERY), String(_BOUNDS), copy^, String(_COMMIT)],
     )
     assert_equal(len(_ids(read)), 0)
+
+
+def test_a_partition_whose_bounds_are_null_is_one_range_on_the_coordinator() raises:
+    _one_range_read(_bounds(None, None))
+    # A MIN with no MAX, a MAX that is no integer, and a MIN above the MAX
+    # (an answer no consistent server gives) are one range too.
+    _one_range_read(_bounds(Optional(String("1")), None))
+    _one_range_read(_bounds(Optional(String("1")), Optional(String("x"))))
+    _one_range_read(_bounds(Optional(String("9")), Optional(String("1"))))
+
+
+def test_negative_bounds_are_cut_between_them() raises:
+    var script = _query_script(4)
+    script.add_query(_bounds(Optional(String("-5")), Optional(String("5"))))
+    script.add_query(_export())
+    script.add_query(_import())
+    var copies = List[String]()
+    for i in range(2):
+        copies.append(
+            pg_copy_partition_sql(String(_QUERY), "id", Int64(-5), Int64(5), 2, i)
+        )
+        script.add_copy(FakePgCopy(copies[i].copy(), 2))
+    var read = _Read(query=True, partition_column="id", partition_num=2)
+    var log = run_fake_postgres(script^, read)
+    assert_equal(read.error, "")
+    assert_true(copies[0].find('"id" < 0 OR "id" IS NULL') >= 0)
+    for i in range(2):
+        _expect(
+            log.statements(log.connection_of(copies[i])),
+            _split_statements(copies[i]),
+        )
+
+
+def test_a_smallint_or_integer_column_is_split_as_a_bigint_one() raises:
+    var oids: List[UInt32] = [21, 23]
+    for oid in oids:
+        var script = FakePgScript(
+            String(_USER), String(_PASSWORD), String("crm"), connections=4
+        )
+        var cols: List[FakePgColumn] = [
+            FakePgColumn("id", oid),
+            FakePgColumn("v", 25),
+        ]
+        script.add_parse(FakePgParse.with_columns(String(_QUERY), cols^))
+        var bounds: List[FakePgColumn] = [
+            FakePgColumn("min", oid),
+            FakePgColumn("max", oid),
+        ]
+        script.add_parse(FakePgParse.with_columns(String(_BOUNDS), bounds^))
+        script.add_query(_bounds(Optional(String("1")), Optional(String("4"))))
+        script.add_query(_export())
+        script.add_query(_import())
+        var copies = List[String]()
+        for i in range(2):
+            copies.append(
+                pg_copy_partition_sql(
+                    String(_QUERY), "id", Int64(1), Int64(4), 2, i
+                )
+            )
+            script.add_copy(FakePgCopy(copies[i].copy(), 2))
+        var read = _Read(query=True, partition_column="id", partition_num=2)
+        var log = run_fake_postgres(script^, read)
+        assert_equal(read.error, "", msg=String(oid))
+        for i in range(2):
+            _expect(
+                log.statements(log.connection_of(copies[i])),
+                _split_statements(copies[i]),
+            )
 
 
 def test_a_partition_of_one_value_is_one_range_on_the_coordinator() raises:

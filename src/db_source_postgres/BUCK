@@ -38,8 +38,13 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   against the fake, the statements every connection sent and their order:
 #   the coordinator's export, every split's SET TRANSACTION SNAPSHOT of that
 #   id before its COPY, the coordinator's COMMIT after the last split, at
-#   most the resolver's connections, a refused import, and the partition
-#   params refused by name.
+#   most the resolver's connections, and the partition params refused by
+#   name.
+# - test_postgres_scan_split_failures: what ends a read of several splits (a
+#   refused import, split COPY, export or coordinator COMMIT, each with no
+#   batches, and a failed split stopping its connection), pages answers that
+#   make a table one split, and a connection lost at the partition bounds'
+#   describe.
 # - test_postgres_scan_errors: each refusal by full message, none holding the
 #   password, the user or a server's text.
 _TLS_FIXTURES = {
@@ -75,11 +80,13 @@ mojo_library(
         "tests/test_postgres_scan_identity.mojo",
         "tests/test_postgres_scan_read.mojo",
         "tests/test_postgres_scan_split.mojo",
+        "tests/test_postgres_scan_split_failures.mojo",
     ],
     test_data = {
         "tests/test_postgres_scan_errors.mojo": _TLS_FIXTURES,
         "tests/test_postgres_scan_read.mojo": _TLS_FIXTURES,
         "tests/test_postgres_scan_split.mojo": _TLS_FIXTURES,
+        "tests/test_postgres_scan_split_failures.mojo": _TLS_FIXTURES,
     },
     visibility = ["PUBLIC"],
 )

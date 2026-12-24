@@ -22,13 +22,17 @@ Test-only (no conda package): a package names it in `test_deps`.
   database other than the scripted one is FATAL 3D000 after the login.
 - Parse and Describe of the unnamed statement, answered by `FakePgParse`:
   `with_columns` (RowDescription of name, type oid, type modifier), `error`
-  (an ErrorResponse sqlstate at Parse) or `no_data`. After an error the fake
-  reads on to Sync, as Postgres does.
+  (an ErrorResponse sqlstate at Parse), `no_data` or `hang_up` (no answer:
+  the fake closes the connection, as a server that went away does). After an
+  error the fake reads on to Sync, as Postgres does.
 - A simple Query starting `BEGIN`, `COMMIT` or `ROLLBACK`: CommandComplete and
   ReadyForQuery with the transaction status (`T` in a transaction, `E` after
   an error; a COMMIT of a failed transaction is a ROLLBACK). The script's
   `begin_sqlstate` or `commit_sqlstate` answers BEGIN or COMMIT with an
-  ErrorResponse of that SQLSTATE instead.
+  ErrorResponse of that SQLSTATE instead; with `commit_connection`, only that
+  connection's COMMIT is refused.
+- `refuse_login_connection` refuses the login of that one connection with
+  FATAL 28P01, its password right or not.
 - A simple Query that is exactly a `FakePgCopy` text: a binary COPY
   (CopyOutResponse, the 19-byte header, one CopyData per scripted row, the
   trailer, CopyDone, CommandComplete, ReadyForQuery), or an ErrorResponse

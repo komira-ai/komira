@@ -28,6 +28,7 @@ comptime FAKE_PG_AUTH_CLEARTEXT: UInt8 = 2  # a cleartext password request
 comptime FAKE_PG_PARSE_COLUMNS: UInt8 = 0
 comptime FAKE_PG_PARSE_ERROR: UInt8 = 1
 comptime FAKE_PG_PARSE_NO_DATA: UInt8 = 2
+comptime FAKE_PG_PARSE_HANG_UP: UInt8 = 3
 
 # The type modifier Postgres reports for a type without one.
 comptime FAKE_PG_NO_TYPMOD: Int32 = -1
@@ -88,6 +89,14 @@ struct FakePgParse(Copyable, Movable):
         """ParseComplete, then NoData (a statement that returns no rows)."""
         return FakePgParse(
             sql^, FAKE_PG_PARSE_NO_DATA, List[FakePgColumn](), String("")
+        )
+
+    @staticmethod
+    def hang_up(var sql: String) -> FakePgParse:
+        """No answer: the fake closes the connection, as a server that went
+        away mid-statement does."""
+        return FakePgParse(
+            sql^, FAKE_PG_PARSE_HANG_UP, List[FakePgColumn](), String("")
         )
 
 
@@ -193,7 +202,10 @@ struct FakePgScript(Movable):
     `N`; `connections` is how many connections are served (up to that many at the
     same time, each on its own thread);
     `begin_sqlstate` and `commit_sqlstate`, when not empty, answer BEGIN and
-    COMMIT with an ErrorResponse of that SQLSTATE."""
+    COMMIT with an ErrorResponse of that SQLSTATE; `commit_connection`, when
+    not -1, limits the refused COMMIT to that connection (numbered as the
+    log numbers them); `refuse_login_connection`, when not -1, answers that
+    connection's right password with FATAL 28P01 as a wrong one."""
 
     var user: String
     var password: String
@@ -201,6 +213,8 @@ struct FakePgScript(Movable):
     var auth: UInt8
     var begin_sqlstate: String
     var commit_sqlstate: String
+    var commit_connection: Int
+    var refuse_login_connection: Int
     var tls_accept: Bool
     var connections: Int
     var parses: List[FakePgParse]
@@ -217,6 +231,8 @@ struct FakePgScript(Movable):
         connections: Int = 1,
         var begin_sqlstate: String = "",
         var commit_sqlstate: String = "",
+        commit_connection: Int = -1,
+        refuse_login_connection: Int = -1,
     ):
         self.user = user^
         self.password = password^
@@ -224,6 +240,8 @@ struct FakePgScript(Movable):
         self.auth = auth
         self.begin_sqlstate = begin_sqlstate^
         self.commit_sqlstate = commit_sqlstate^
+        self.commit_connection = commit_connection
+        self.refuse_login_connection = refuse_login_connection
         self.tls_accept = tls_accept
         self.connections = connections
         self.parses = List[FakePgParse]()

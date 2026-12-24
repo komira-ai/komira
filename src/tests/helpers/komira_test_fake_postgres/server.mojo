@@ -68,6 +68,7 @@ from .script import (
     FAKE_PG_AUTH_SCRAM,
     FAKE_PG_PARSE_COLUMNS,
     FAKE_PG_PARSE_ERROR,
+    FAKE_PG_PARSE_HANG_UP,
     FakePgCopy,
     FakePgLog,
     FakePgQuery,
@@ -382,11 +383,13 @@ struct _Session(Movable):
     var status: UInt8
     var skipping: Bool
     var parse: Int
+    var hung_up: Bool
 
     def __init__(out self):
         self.status = UInt8(ord("I"))
         self.skipping = False
         self.parse = -1
+        self.hung_up = False
 
     def fail(mut self, mut out: List[UInt8], sqlstate: String, text: String):
         _error(out, "ERROR", sqlstate, text)
@@ -568,7 +571,7 @@ struct FakePgServer(Movable):
             var body = List[UInt8]()
             _ = chan.read_frame(reactor, kind, body)
             return
-        var login = self._scram(chan, reactor, user)
+        var login = self._scram(index, chan, reactor, user)
         if login != _LOGIN_OK:
             return
 
@@ -591,6 +594,7 @@ struct FakePgServer(Movable):
 
     def _scram(
         mut self,
+        index: Int,
         mut chan: _Chan,
         mut reactor: Reactor[NoopSink],
         user: String,
@@ -639,7 +643,11 @@ struct FakePgServer(Movable):
             self.script.password, _field(client_final, "p="), auth_message
         )
         out = List[UInt8]()
-        if verdict[0] and user == self.script.user:
+        if (
+            verdict[0]
+            and user == self.script.user
+            and index != self.script.refuse_login_connection
+        ):
             _auth(out, _AUTH_SASL_FINAL, "v=" + verdict[1])
             _auth(out, _AUTH_OK)
             if not chan.send(reactor, out):
@@ -674,6 +682,8 @@ struct FakePgServer(Movable):
                 _ready(out, session.status)
             elif kind == UInt8(ord("P")):
                 self._parse(index, session, body, out)
+                if session.hung_up:
+                    return
             elif kind == UInt8(ord("D")) and session.parse >= 0:
                 self._describe(session, out)
             else:
@@ -704,6 +714,8 @@ struct FakePgServer(Movable):
         if session.parse < 0:
             session.fail(out, "42601", "a statement the fake does not hold")
             session.skipping = True
+        elif self.script.parses[session.parse].kind == FAKE_PG_PARSE_HANG_UP:
+            session.hung_up = True
         elif self.script.parses[session.parse].kind == FAKE_PG_PARSE_ERROR:
             session.fail(out, self.script.parses[session.parse].sqlstate, "scripted")
             session.skipping = True
@@ -746,7 +758,14 @@ struct FakePgServer(Movable):
             session.status = UInt8(ord("T"))
             _complete(out, "BEGIN")
             return
-        if sql.startswith("COMMIT") and len(self.script.commit_sqlstate.as_bytes()) > 0:
+        if (
+            sql.startswith("COMMIT")
+            and len(self.script.commit_sqlstate.as_bytes()) > 0
+            and (
+                self.script.commit_connection < 0
+                or self.script.commit_connection == index
+            )
+        ):
             session.status = UInt8(ord("I"))
             session.fail(out, self.script.commit_sqlstate, "scripted")
             return
