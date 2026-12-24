@@ -188,7 +188,7 @@ def _decimal(
 ) raises -> MysqlColumnInfo:
     if precision < 1 or precision > _MAX_PRECISION or scale < 0 or scale > precision:
         raise _unsupported(where, name, _decimal_name(precision, scale))
-    return MysqlColumnInfo(name, MY_COL_DECIMAL, precision, scale)
+    return MysqlColumnInfo(name.copy(), MY_COL_DECIMAL, precision, scale)
 
 
 def _bit_width(column_type: String) -> String:
@@ -368,7 +368,7 @@ def mysql_column_from_definition(
 def mysql_arrow_field(column: MysqlColumnInfo) raises -> Field:
     """The nullable Arrow field of `column`."""
     var k = column.kind
-    var n = column.name
+    var n = column.name.copy()
     if k == MY_COL_BOOLEAN_TINYINT or k == MY_COL_BOOLEAN_BIT:
         return Field(n, ArrowType.BOOL, True)
     if k == MY_COL_INT8:

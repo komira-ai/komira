@@ -7,8 +7,9 @@
 # its `'` and nothing else) and the time zone is UTC (so a TIMESTAMP's text is
 # UTC). Then, by what the scan does:
 #
-#   a table's metadata  `MY_TABLES` (the table by name: its type and engine)
-#                       and `MY_COLUMNS` (its columns, in order), each over
+#   a table's metadata  `my_tables_sql` (the table by name: its type and
+#                       engine) and `my_columns_sql` (its columns, in order),
+#                       each over
 #                       `information_schema` with `TABLE_SCHEMA = DATABASE()`
 #   a query's probe     COM_STMT_PREPARE of the query as written (mysql_wire)
 #   a read              `MY_ISOLATION`, `MY_SNAPSHOT`, the metadata or the

@@ -183,7 +183,7 @@ def _decimal_text(value: Scalar[DType.int128], scale: Int) -> String:
     while magnitude > Scalar[DType.int128](0):
         var d = Int(magnitude % Scalar[DType.int128](10))
         digits = String(d) + digits
-        magnitude = magnitude / Scalar[DType.int128](10)
+        magnitude = magnitude // Scalar[DType.int128](10)
     while digits.byte_length() <= scale:
         digits = String("0") + digits
     var text = digits.copy()

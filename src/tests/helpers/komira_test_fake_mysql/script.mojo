@@ -306,7 +306,7 @@ struct FakeMyLog(Movable):
     def _text(self, connection: Int, kind: UInt8) -> String:
         for e in self._entries:
             if e.connection == connection and e.kind == kind:
-                return e.text
+                return e.text.copy()
         return String("")
 
     def _count(self, connection: Int, kind: UInt8) -> Int:
@@ -320,7 +320,7 @@ struct FakeMyLog(Movable):
         var out = List[String]()
         for e in self._entries:
             if e.connection == connection and e.kind == kind:
-                out.append(e.text)
+                out.append(e.text.copy())
         return out^
 
     def user(self, connection: Int) -> String:

@@ -348,9 +348,9 @@ def test_a_zero_or_incomplete_date_is_unrepresentable() raises:
 
 def test_a_date_of_another_shape_is_malformed() raises:
     var shapes: List[String] = [
-        "", "20261001", "2026-10-1", "2026-13-01", "2026-02-30", "2023-02-29",
+        "", "20261001", "2026-10-1", "2026-13-01", "2027-02-30", "2027-02-29",
         "2026/10/01", "2026-10-01 ", "abcd-ef-gh", "2026-10-011", "2100-02-29",
-        "2026-04-31",
+        "2027-04-31",
     ]
     for i in range(len(shapes)):
         var one: List[String] = [shapes[i]]

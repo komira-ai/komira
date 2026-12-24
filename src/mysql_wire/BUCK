@@ -2,11 +2,11 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # A client for the MySQL client/server protocol: the v10 handshake, the TLS
 # upgrade (verified, always), caching_sha2_password (the fast and full paths
-# and an auth switch to it), COM_QUERY with its text resultset, COM_STMT_PREPARE for a statement's
-# columns, and COM_QUIT. Plaintext
-# logins and every other authentication method are refused by name. The
-# connection is poll-shaped over a TcpStream the caller connected. See
-# __init__.mojo and docs/design/database_source.md.
+# and an auth switch to it), COM_QUERY with its text resultset,
+# COM_STMT_PREPARE for a statement's columns, and COM_QUIT. Plaintext logins
+# and every other authentication method are refused by name. The connection
+# is poll-shaped over a TcpStream the caller connected. See __init__.mojo and
+# docs/design/database_source.md.
 #
 # The welded tests run the client against an in-process fake server on a
 # loopback TCP connection (port 0), whose TLS end holds http_core's throwaway

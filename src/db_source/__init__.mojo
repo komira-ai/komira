@@ -77,8 +77,8 @@ from db_source.db_codes import (
     DATABASE_VALUE_TYPE_MISMATCH,
     DATABASE_VALUE_UNREPRESENTABLE,
 )
-from db_source.db_login import DbLogin, DbLoginSource
 from db_source.db_fingerprint import db_binding_fingerprint
+from db_source.db_login import DbLogin, DbLoginSource
 from db_source.db_params import (
     DB_PARAM_ARG_PREFIX,
     DB_PARAM_DATABASE,

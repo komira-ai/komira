@@ -36,8 +36,8 @@ mojo_library(
     test_srcs = [
         "tests/test_db_arg_codec.mojo",
         "tests/test_db_fingerprint.mojo",
-        "tests/test_db_login.mojo",
         "tests/test_db_location.mojo",
+        "tests/test_db_login.mojo",
         "tests/test_db_path.mojo",
         "tests/test_db_schema_check.mojo",
     ],

@@ -503,7 +503,9 @@ def _store_bit_boolean(
 
 
 def _store_date(mut cells: _Cells, v: Span[UInt8, _]) -> Optional[_Refusal]:
-    var d = _parse_date(v, 0) if len(v) == 10 else None
+    var d: Optional[Tuple[Int, Bool]] = None
+    if len(v) == 10:
+        d = _parse_date(v, 0)
     if not d:
         return _refusal(STORAGE_MALFORMED, String(_NOT_DATE))
     if not d.value()[1]:

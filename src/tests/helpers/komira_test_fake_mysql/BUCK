@@ -11,9 +11,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # `run_fake_mysql` (runner.mojo) runs it and a client body on two `fork_join`
 # threads. README.md says how a test drives it.
 #
-# Test-only, so no conda package: db_source_mysql and so name it in
-# `test_deps`, which reaches those libraries' welded tests and nothing they
-# ship (tools/build/mojo/test_deps.bzl). A test that logs in over TLS stages
+# Test-only, so no conda package: db_source_mysql names it in `test_deps`,
+# which reaches that library's welded tests and nothing it ships (tools/build/mojo/test_deps.bzl). A test that logs in over TLS stages
 # http_core's leaf_cert.pem and leaf_key.pem (the server's) and root_ca.pem
 # (what the client trusts) in its `test_data` (the `_TLS_FIXTURES` below is the
 # shape).

@@ -56,7 +56,6 @@ comptime _CRED = "uri.3f9a0c1d2b7e4a51"
 comptime _USER = "komira"
 comptime _PASSWORD = "pw-marker-7c1e"
 comptime _TYPE_LONGLONG: UInt8 = 8
-comptime _FLAG_UNSIGNED_NOT: UInt16 = 0
 
 # Days and microseconds from 1970-01-01 of 2000-01-01.
 comptime _DAYS_2000: Int32 = 10957
