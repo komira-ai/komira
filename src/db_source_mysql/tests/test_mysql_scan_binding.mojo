@@ -248,9 +248,10 @@ def test_the_learned_schema_is_carried_and_not_part_of_the_fingerprint() raises:
 
 
 def test_wire_has_no_connection_string_field() raises:
-    """An encoded binding holds the typed params and the credential's name. A
-    password, a user and a `mysql://` string were never given to it, and no
-    key of its params could carry one."""
+    """An encoded binding holds the typed params, the credential's name and
+    its name, the location `mysql://<host>:<port>/<database>`. A password, a
+    user and a connection string (a user joined to the host by `@`) were
+    never given to it, and no key of its params could carry one."""
     var b = mysql_table_binding(
         "db.example.com", 3306, "crm", "verify-full", "orders", _CRED, _schema()
     )
@@ -262,8 +263,9 @@ def test_wire_has_no_connection_string_field() raises:
     assert_true(_contains(bytes, _CRED))
     assert_true(_contains(bytes, "db.example.com"))
     assert_true(_contains(bytes, "verify-full"))
+    assert_true(_contains(bytes, "mysql://db.example.com:3306/crm table=orders"))
     var absent: List[String] = [
-        "s3cret-marker", "my_user_marker", "mysql://", "password", "user"
+        "s3cret-marker", "my_user_marker", "@db.example.com", "password", "user"
     ]
     for i in range(len(absent)):
         assert_false(_contains(bytes, absent[i]), absent[i])

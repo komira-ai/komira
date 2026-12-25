@@ -164,10 +164,13 @@ struct _Body(FakeMyClient):
             self.name = b.name.copy()
             self.credential = b.credential.copy()
             if self.open_after:
+                var predicate = Optional[Expr](None)
+                if self.predicate:
+                    predicate = Optional(self.predicate.value().copy())
                 var req = ScanRequest(
                     b^,
                     self.projection.copy(),
-                    self.predicate.copy(),
+                    predicate^,
                     self.limit,
                 )
                 self.opened = resolver.open_scan(req)

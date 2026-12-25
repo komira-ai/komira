@@ -302,7 +302,7 @@ def _query_columns() -> List[FakeMyColumn]:
 
 
 def _query_script(
-    read: FakeMyAnswer, connections: Int = 1
+    answer: FakeMyAnswer, connections: Int = 1
 ) -> FakeMyScript:
     var s = FakeMyScript(
         String(_USER),
@@ -315,7 +315,7 @@ def _query_script(
     s.add_query(String(MY_SNAPSHOT), FakeMyAnswer.ok())
     s.add_query(String(MY_COMMIT), FakeMyAnswer.ok())
     s.add_prepare(String(_QUERY), _query_columns())
-    s.add_query(String(_QUERY), read.copy())
+    s.add_query(String(_QUERY), answer.copy())
     return s^
 
 
@@ -742,8 +742,8 @@ def test_a_query_whose_columns_changed_is_schema_changed() raises:
     body.learned = Schema.from_fields_2(
         Field("id", ArrowType.STRING, True), Field("name", ArrowType.STRING, True)
     )
-    var read = FakeMyAnswer.rows(_query_columns(), _id_name_rows())
-    _ = run_fake_mysql(_query_script(read^), body)
+    var answer = FakeMyAnswer.rows(_query_columns(), _id_name_rows())
+    _ = run_fake_mysql(_query_script(answer^), body)
     assert_equal(
         body.error,
         "DATABASE_SCHEMA_CHANGED: read "

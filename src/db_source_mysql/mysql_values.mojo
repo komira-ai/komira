@@ -191,7 +191,7 @@ def _parse_float(v: Span[UInt8, _]) -> Optional[Float64]:
         x = atof(String(unsafe_from_utf8=v))
     except:
         return None
-    if x != x or x > Float64.MAX or x < -Float64.MAX:
+    if x != x or x > Float64.MAX_FINITE or x < -Float64.MAX_FINITE:
         return None
     return x
 

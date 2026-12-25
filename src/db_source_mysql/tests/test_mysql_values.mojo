@@ -246,7 +246,7 @@ def test_floats_are_the_nearest_value_of_their_text() raises:
     var g = _read(MY_COL_FLOAT32, w).column_as_primitive[DType.float32](0)
     assert_equal(g.get(0), Float32(1.5))
     assert_equal(g.get(1), Float32(-2e-07))
-    assert_equal(g.get(2), Float32.MAX)
+    assert_equal(g.get(2), Float32.MAX_FINITE)
 
 
 def test_a_float_text_of_another_shape_is_malformed() raises:
