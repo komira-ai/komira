@@ -283,9 +283,9 @@ read; this is the same as `host_probe` today.
 
 | Queue | Shape | Capacity | Full |
 |---|---|---|---|
-| **LIFO slot** (NEW, per worker) | one task, touched only by its worker | 1 | The task already in it moves to the ring. |
-| **Local ring** (NEW, per worker) | fixed ring; the owner pushes and pops, other workers steal | 256 | The owner moves 128 tasks and the new one to the global queue in one batch. |
-| **Global queue** (NEW) | intrusive linked list through the task headers, under a mutex, with an atomic length | no storage limit; its length is at most `max_tasks` | It cannot be full ([why](#why-a-wake-never-fails)). |
+| **LIFO slot** (EXISTS, per worker, `LocalQueue` in `src/async_rt/work_stealing/local_queue.mojo`) | one task, touched only by its worker | 1 | The task already in it moves to the ring. |
+| **Local ring** (EXISTS, per worker, `LocalQueue` and `Stealer` in `local_queue.mojo`) | fixed ring; the owner pushes and pops, other workers steal | 256 | The owner moves 128 tasks and the new one to the global queue in one batch. |
+| **Global queue** (EXISTS, `GlobalQueue` in `src/async_rt/work_stealing/global_queue.mojo`) | intrusive linked list through the task headers, under a mutex, with an atomic length | no storage limit; its length is at most `max_tasks` | It cannot be full ([why](#why-a-wake-never-fails)). |
 | **Spawn limit** (NEW) | count of live tasks | `max_tasks` (config) | `spawn` raises `TaskLimitError` ("work-stealing runtime: task limit reached (max_tasks=N)"). |
 
 **Where a task goes.**
