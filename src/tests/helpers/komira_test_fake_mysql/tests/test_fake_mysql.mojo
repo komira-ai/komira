@@ -437,9 +437,14 @@ def test_a_text_added_twice_answers_in_order_and_the_last_repeats() raises:
 # 3. Long values
 # =============================================================================
 def test_values_of_251_and_65536_bytes_arrive_whole() raises:
+    # One row of three columns: a 250-byte value (a one-byte length), a
+    # 251-byte one (0xFC and a two-byte length) and a 65536-byte one (0xFD and
+    # a three-byte length), each read back whole by the real client.
     var script = _script()
     var columns = List[FakeMyColumn]()
-    columns.append(FakeMyColumn("v", FAKE_MY_TYPE_VAR_STRING))
+    columns.append(FakeMyColumn("a", FAKE_MY_TYPE_VAR_STRING))
+    columns.append(FakeMyColumn("b", FAKE_MY_TYPE_VAR_STRING))
+    columns.append(FakeMyColumn("c", FAKE_MY_TYPE_VAR_STRING))
     var rows = List[FakeMyRow]()
     var row = FakeMyRow()
     row.add_text("x" * 250)
@@ -450,9 +455,13 @@ def test_values_of_251_and_65536_bytes_arrive_whole() raises:
     var body = _Body(_LONG_VALUES)
     _ = run_fake_mysql(script^, body)
     assert_equal(body.error, "")
-    assert_equal(len(body.seen), 5)
-    assert_equal(body.seen[2], "row 250 251 65536")
-    assert_equal(body.seen[3], "done")
+    var expected = List[String]()
+    expected.append("query " + SELECT_BIG)
+    for name in ["a", "b", "c"]:
+        expected.append(_column_line(String(name), 253, 0, 0, 0, 255))
+    expected.append("row 250 251 65536")
+    expected.append("done")
+    assert_equal(_join(body.seen), _join(expected))
 
 
 # =============================================================================
