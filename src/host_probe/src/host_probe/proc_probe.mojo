@@ -122,8 +122,9 @@ def _read_small_file_to_string(var path: String) -> String:
             return String("")
         # Build a String from the bytes. Strip a trailing newline if
         # present (sysfs almost always emits one).
+        # `n_read > 0` here (the `<= 0` case returned above), so the last byte exists.
         var n_int = Int(n_read)
-        if n_int > 0 and buf[n_int - 1] == UInt8(_NEWLINE):
+        if buf[n_int - 1] == UInt8(_NEWLINE):
             n_int -= 1
         # Collect the BYTES and decode once: `chr` takes a code point, so
         # `s += chr(Int(buf[i]))` re-encodes every byte >= 0x80 as two bytes
@@ -232,6 +233,17 @@ def _linux_read_meminfo_available_bytes() -> Int:
     """
     var path = String("/proc/meminfo")
     var contents = _read_small_file_to_string(path^)
+    return _meminfo_available_bytes_in(contents)
+
+
+def _meminfo_available_bytes_in(contents: String) -> Int:
+    """`MemAvailable` in bytes out of the text of `/proc/meminfo` (the file
+    reports kibibytes); 0 when the text is empty, has no `MemAvailable:` line,
+    or the number after it is missing or zero.
+
+    The pure half of `_linux_read_meminfo_available_bytes`: it takes the text,
+    so every shape of it can be asserted without this host's file.
+    """
     var n_bytes = contents.byte_length()
     if n_bytes == 0:
         return 0
