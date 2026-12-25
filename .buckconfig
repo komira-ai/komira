@@ -45,8 +45,11 @@
   # one change: this line, then `buildrules mojo sync` (the pins in the directory `[cells] toolchains` names, and
   # each package's buildrules.mojo.lock.bzl) when the release pins another mopm. The docblocks the build runs is built
   # from this commit, the bytes a release of it ships; once a release ships the docs tools, this is that release's
-  # commit (tools/build/docs_readmes/README.md, "Where docblocks comes from").
-  commit_hash = e4921f02fb38a4bdd8b00b6bcc0c9329afb2575d
+  # commit (tools/build/docs_readmes/README.md, "Where docblocks comes from"). It also gives every Mojo program and test
+  # compile a fixed CPU: on a platform with no ISA level, `--target-cpu x86-64-v3` on linux x86_64 and `apple-m1` on
+  # macOS arm64, never the CPU of the worker that runs the compile, so a test binary built on one worker runs on any other
+  # (rules/mojo/target_cpu.bzl).
+  commit_hash = fbb876ccbb57b9b4055947b82349224517b683a4
 
 # buildrules reads every `[buildrules_re]` key from the root cell's configuration, whichever cell evaluates its
 # rules. Komira is the root cell when it is built standalone, so this section is the one read; a repository that
