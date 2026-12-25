@@ -117,9 +117,9 @@ def _width_loops[dtype: DType]() raises:
     holds it at any width."""
     comptime width = simd_width_of[dtype]()
     comptime n = 4 * width + 3
-    var a = alloc[Scalar[dtype]](n)
-    var b = alloc[Scalar[dtype]](n)
-    var dst = alloc[Scalar[dtype]](n)
+    var a = unsafe_alloc[Scalar[dtype]](n)
+    var b = unsafe_alloc[Scalar[dtype]](n)
+    var dst = unsafe_alloc[Scalar[dtype]](n)
     var what = String(dtype) + " n=" + String(n)
 
     # a cycles 0..4 and b 0..6, so a < b, a == b and a > b all occur, in every
@@ -127,8 +127,8 @@ def _width_loops[dtype: DType]() raises:
     var want_sum = 0
     var want_count = 0
     for i in range(n):
-        a.store[width=1](i, Scalar[dtype](i % 5))
-        b.store[width=1](i, Scalar[dtype]((i * 3) % 7))
+        a.unsafe_store[width=1](i, Scalar[dtype](i % 5))
+        b.unsafe_store[width=1](i, Scalar[dtype]((i * 3) % 7))
         want_sum += i % 5
         if i % 5 > 2:
             want_count += 1
@@ -144,43 +144,43 @@ def _width_loops[dtype: DType]() raises:
     _simd_iota[dtype](dst, n, Scalar[dtype](5))
     for i in range(n):
         assert_equal(
-            dst.load[width=1](i),
+            dst.unsafe_load[width=1](i),
             Scalar[dtype](5 + i),
             what + " iota at " + String(i),
         )
 
     for i in range(n):
-        dst.store[width=1](i, a.load[width=1](i))
+        dst.unsafe_store[width=1](i, a.unsafe_load[width=1](i))
     simd_add_arrays[dtype](dst, b, n)
     for i in range(n):
         assert_equal(
-            dst.load[width=1](i),
+            dst.unsafe_load[width=1](i),
             Scalar[dtype](i % 5 + (i * 3) % 7),
             what + " add at " + String(i),
         )
 
     for i in range(n):
-        dst.store[width=1](i, a.load[width=1](i))
+        dst.unsafe_store[width=1](i, a.unsafe_load[width=1](i))
     simd_min_arrays[dtype](dst, b, n)
     for i in range(n):
         assert_equal(
-            dst.load[width=1](i),
+            dst.unsafe_load[width=1](i),
             Scalar[dtype](min(i % 5, (i * 3) % 7)),
             what + " min at " + String(i),
         )
 
     for i in range(n):
-        dst.store[width=1](i, a.load[width=1](i))
+        dst.unsafe_store[width=1](i, a.unsafe_load[width=1](i))
     simd_max_arrays[dtype](dst, b, n)
     for i in range(n):
         assert_equal(
-            dst.load[width=1](i),
+            dst.unsafe_load[width=1](i),
             Scalar[dtype](max(i % 5, (i * 3) % 7)),
             what + " max at " + String(i),
         )
-    a.free()
-    b.free()
-    dst.free()
+    a.unsafe_free()
+    b.unsafe_free()
+    dst.unsafe_free()
 
 
 def test_width_loops() raises:
