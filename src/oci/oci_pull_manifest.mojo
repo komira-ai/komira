@@ -306,9 +306,11 @@ def parse_pulled_manifest(
                     " an image pull does not take"
                 )
             )
-        total += layer.size
-        if total > PULL_MAX_TOTAL_BYTES:
+        # Compared with what is left of the bound before adding, so no sum
+        # of declared sizes can overflow: `total` never exceeds the bound.
+        if layer.size > PULL_MAX_TOTAL_BYTES - total:
             raise _too_large(String("the image's blobs"), PULL_MAX_TOTAL_BYTES)
+        total += layer.size
         layers.append(layer^)
     return OciPulledManifest(pinned.copy(), media^, bytes.copy(), config^, layers^)
 
