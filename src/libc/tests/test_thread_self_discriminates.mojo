@@ -50,7 +50,8 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import TestSuite, assert_equal, assert_true
 
 from libc.posix import _thread_self
@@ -59,21 +60,21 @@ from libc.posix import _thread_self
 comptime N_WORKERS: Int = 8
 
 # SAFETY: the C `void*` of pthread's start routine; used only at that FFI call.
-comptime _VoidPtr = UnsafePointer[NoneType, MutUntrackedOrigin]
+comptime _VoidPtr = Pointer[NoneType, MutUntrackedOrigin]
 
 
 # SAFETY: returns NULL, used only as an FFI NULL argument (see docstring).
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (Mojo has no null
-    UnsafePointer constructor).
+    Pointer constructor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer; `None` is the all-zero (NULL) bit pattern. FFI NULL args only.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
+    var none: Optional[Pointer[T, o]] = None
     # SAFETY: `None` is the all-zero bit pattern of the pointer it wraps.
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 def _entry_record_tid(arg: _VoidPtr) -> _VoidPtr:
@@ -87,7 +88,7 @@ def _entry_record_tid(arg: _VoidPtr) -> _VoidPtr:
     # only AFTER the join barrier, so it strictly outlives every reader.
     """
     # SAFETY: `arg` is this thread's own UInt64 slot, alive until after join.
-    arg.bitcast[UInt64]()[] = _thread_self()
+    arg.unsafe_bitcast[UInt64]()[] = _thread_self()
     return _null_ptr[NoneType, MutUntrackedOrigin]()
 
 
@@ -119,7 +120,7 @@ def test_thread_self_differs_across_threads() raises:
     # One heap slot per worker, zero-initialised. Each thread receives a
     # pointer to ITS OWN slot, so the writes never alias.
     # SAFETY: freed only after the join barrier below; each index < N_WORKERS.
-    var slots = alloc[UInt64](N_WORKERS)
+    var slots = unsafe_alloc[UInt64](N_WORKERS)
     for i in range(N_WORKERS):
         (slots + i).unsafe_write(UInt64(0))
     # SAFETY: the untracked copy goes only to pthread_create, before the free.
@@ -134,11 +135,11 @@ def test_thread_self_differs_across_threads() raises:
     for i in range(N_WORKERS):
         # SAFETY: `tids[i]` and the slot both outlive the thread (joined below).
         rc = external_call["pthread_create", Int32](
-            UnsafePointer(to=tids[i]).bitcast[UInt8](),  # pthread_t*
+            Pointer(to=tids[i]).unsafe_bitcast[UInt8](),  # pthread_t*
             _null_ptr[UInt8, MutUntrackedOrigin](),  # attr = NULL
             _entry_record_tid,  # start_routine (DIRECT thin-fn reference)
             # SAFETY: slot i is in bounds and freed only after the join.
-            (slots_u + i).bitcast[NoneType](),  # arg = this worker's slot
+            (slots_u + i).unsafe_bitcast[NoneType](),  # arg = this worker's slot
         )
         if rc != Int32(0):
             break
@@ -155,7 +156,7 @@ def test_thread_self_differs_across_threads() raises:
     var seen = List[UInt64]()
     for i in range(N_WORKERS):
         seen.append(slots_u[i])
-    slots.free()
+    slots.unsafe_free()
 
     # A thread that never STARTED must never be silently mistaken for a thread
     # that did no work — that is the one failure mode that would turn this

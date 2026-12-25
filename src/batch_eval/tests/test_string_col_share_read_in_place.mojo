@@ -41,7 +41,7 @@
 #       A5 RED (the output of `length(s)` grows a validity bitmap).
 #   M3  the `project_column_share_eligible` gate deleted -> A4 RED.
 #
-# Encapsulation: no `UnsafePointer`. The aliasing proof is a write through a
+# Encapsulation: no `Pointer`. The aliasing proof is a write through a
 # retained `SharedAlignedBuffer.share` handle, the same witness
 # `test_join_key_extract_share_parallel` uses.
 # =============================================================================

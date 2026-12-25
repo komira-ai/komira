@@ -27,7 +27,7 @@
 # re-exported here, so drivers keep importing every `sql_op_*` from this module.
 #
 # Encapsulation: String / List[DbValue] / structured value types in,
-# DbRows / DbRow / UInt64 / Bool out. ZERO UnsafePointer crosses any boundary.
+# DbRows / DbRow / UInt64 / Bool out. ZERO Pointer crosses any boundary.
 # =============================================================================
 
 from std.collections.dict import Dict

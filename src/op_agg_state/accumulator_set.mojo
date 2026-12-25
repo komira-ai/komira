@@ -35,7 +35,7 @@
 #
 # Remediation: replace each wildcard with one of
 #   * a typed `ref [origin] T` return / parameter,
-#   * a private `UnsafePointer[T, concrete_origin]` field + `# SAFETY:`
+#   * a private `Pointer[T, concrete_origin]` field + `# SAFETY:`
 #     comment (inside a single struct only),
 #   * a byte-view (`ByteView` / `ByteViewMut`) + typed scalar reads/writes.
 #
@@ -67,8 +67,8 @@ from .dyn_accumulator import DynAccumulator, MAX_ACC_SIZE, _cast_acc
 # element offset and the row count.
 comptime _SoaKernelFn = def(
     mut DynValue[MAX_ACC_SIZE],
-    UnsafePointer[Int, MutUntrackedOrigin],
-    UnsafePointer[UInt8, MutUntrackedOrigin],
+    Pointer[Int, MutUntrackedOrigin],
+    Pointer[UInt8, MutUntrackedOrigin],
     Int,
     Int,
     Int,
@@ -145,8 +145,8 @@ struct MonomorphicKernel(Movable, Copyable):
 
 def _unwired_kernel_thunk(
     mut box: DynValue[MAX_ACC_SIZE],
-    gids_ptr: UnsafePointer[Int, MutUntrackedOrigin],
-    col_data_ptr: UnsafePointer[UInt8, MutUntrackedOrigin],
+    gids_ptr: Pointer[Int, MutUntrackedOrigin],
+    col_data_ptr: Pointer[UInt8, MutUntrackedOrigin],
     col_len: Int,
     col_offset: Int,
     n: Int,
@@ -156,8 +156,8 @@ def _unwired_kernel_thunk(
 
 def _kernel_thunk[T: Accumulator](
     mut box: DynValue[MAX_ACC_SIZE],
-    gids_ptr: UnsafePointer[Int, MutUntrackedOrigin],
-    col_data_ptr: UnsafePointer[UInt8, MutUntrackedOrigin],
+    gids_ptr: Pointer[Int, MutUntrackedOrigin],
+    col_data_ptr: Pointer[UInt8, MutUntrackedOrigin],
     col_len: Int,
     col_offset: Int,
     n: Int,
@@ -404,7 +404,7 @@ def sum_count_f64_aos_thunk[
     # covers the other two spans. The entry table is 8-byte aligned.
     var base = table.unsafe_ptr()
     var offs = entry_offsets.unsafe_ptr()
-    var col_f64 = col_data.unsafe_ptr().bitcast[Float64]() + col_offset
+    var col_f64 = col_data.unsafe_ptr().unsafe_bitcast[Float64]() + col_offset
 
     # PERF-CRITICAL: Hot loop. Each iteration:
     #   1. Load the row's entry offset.
@@ -413,8 +413,8 @@ def sum_count_f64_aos_thunk[
     #   4. Write count += 1 at (entry + agg_slot_offset + 8).
     for row in range(n):
         var slot = base + (offs[row] + agg_slot_offset)
-        var sum_p = slot.bitcast[Float64]()
-        var count_p = (slot + 8).bitcast[Int64]()
+        var sum_p = slot.unsafe_bitcast[Float64]()
+        var count_p = (slot + 8).unsafe_bitcast[Int64]()
         sum_p[] = sum_p[] + (col_f64 + row)[]
         count_p[] = count_p[] + Int64(1)
 
@@ -445,10 +445,10 @@ def sum_f64_aos_thunk[
     # SAFETY: as sum_count_f64_aos_thunk, with an 8-byte slot.
     var base = table.unsafe_ptr()
     var offs = entry_offsets.unsafe_ptr()
-    var col_f64 = col_data.unsafe_ptr().bitcast[Float64]() + col_offset
+    var col_f64 = col_data.unsafe_ptr().unsafe_bitcast[Float64]() + col_offset
 
     for row in range(n):
-        var sum_p = (base + (offs[row] + agg_slot_offset)).bitcast[Float64]()
+        var sum_p = (base + (offs[row] + agg_slot_offset)).unsafe_bitcast[Float64]()
         sum_p[] = sum_p[] + (col_f64 + row)[]
 
 
@@ -483,7 +483,7 @@ def count_star_aos_thunk[
     var base = table.unsafe_ptr()
     var offs = entry_offsets.unsafe_ptr()
     for row in range(n):
-        var count_p = (base + (offs[row] + agg_slot_offset)).bitcast[Int64]()
+        var count_p = (base + (offs[row] + agg_slot_offset)).unsafe_bitcast[Int64]()
         count_p[] = count_p[] + Int64(1)
 
 
@@ -551,7 +551,7 @@ def count_star_aos_thunk[
 # preserved unchanged (the thunk fn-ptr signature is byte-identical).
 #
 # Retrofit shape (same for all 4 thunks):
-#   var p = (entry_ptr + slot_off).bitcast[T]()
+#   var p = (entry_ptr + slot_off).unsafe_bitcast[T]()
 #   var s = p[]
 #   AggImpl.update(s, value)        # @always_inline trait method
 #   p[] = s
@@ -597,7 +597,7 @@ from op_agg_state.aggregators_builtin import (
 # delegated to `SumF64.update` / `MinF64.update` / `MaxF64.update`. Count
 # remains inline (`# COUNT-EQUIV: CountStar.update on Int64 slot`).
 def _row_sum_count_min_max_f64(
-    entry_ptr: UnsafePointer[UInt8, MutUntrackedOrigin],
+    entry_ptr: Pointer[UInt8, MutUntrackedOrigin],
     agg_slot_offset: Int,
     value: Float64,
 ) -> None:
@@ -612,10 +612,10 @@ def _row_sum_count_min_max_f64(
     # a layout contract the AggCommitPlan that resolved this thunk upholds.
     # The pointer is used within this call only.
     var ap = entry_ptr + agg_slot_offset
-    var sum_p = ap.bitcast[Float64]()
-    var count_p = (ap + 8).bitcast[Int64]()
-    var min_p = (ap + 16).bitcast[Float64]()
-    var max_p = (ap + 24).bitcast[Float64]()
+    var sum_p = ap.unsafe_bitcast[Float64]()
+    var count_p = (ap + 8).unsafe_bitcast[Int64]()
+    var min_p = (ap + 16).unsafe_bitcast[Float64]()
+    var max_p = (ap + 24).unsafe_bitcast[Float64]()
     # SUM: load-update-store via SumF64.update
     var s_sum = sum_p[]
     _SumF64.update(s_sum, value)
@@ -640,7 +640,7 @@ def _row_sum_count_min_max_f64(
 #
 # Phase G-pre retrofit: SUM via SumF64.update; COUNT inline (see quartet thunk).
 def _row_sum_count_f64(
-    entry_ptr: UnsafePointer[UInt8, MutUntrackedOrigin],
+    entry_ptr: Pointer[UInt8, MutUntrackedOrigin],
     agg_slot_offset: Int,
     value: Float64,
 ) -> None:
@@ -654,8 +654,8 @@ def _row_sum_count_f64(
     # a layout contract the AggCommitPlan that resolved this thunk upholds.
     # The pointer is used within this call only.
     var ap = entry_ptr + agg_slot_offset
-    var sum_p = ap.bitcast[Float64]()
-    var count_p = (ap + 8).bitcast[Int64]()
+    var sum_p = ap.unsafe_bitcast[Float64]()
+    var count_p = (ap + 8).unsafe_bitcast[Int64]()
     # SUM: load-update-store via SumF64.update
     var s_sum = sum_p[]
     _SumF64.update(s_sum, value)
@@ -669,7 +669,7 @@ def _row_sum_count_f64(
 #
 # Phase G-pre retrofit: kernel math fully delegated to SumF64.update.
 def _row_sum_f64(
-    entry_ptr: UnsafePointer[UInt8, MutUntrackedOrigin],
+    entry_ptr: Pointer[UInt8, MutUntrackedOrigin],
     agg_slot_offset: Int,
     value: Float64,
 ) -> None:
@@ -681,7 +681,7 @@ def _row_sum_f64(
     # was given; the slot at `agg_slot_offset` (8 bytes) lies inside that entry,
     # a layout contract the AggCommitPlan that resolved this thunk upholds.
     # The pointer is used within this call only.
-    var sum_p = (entry_ptr + agg_slot_offset).bitcast[Float64]()
+    var sum_p = (entry_ptr + agg_slot_offset).unsafe_bitcast[Float64]()
     var s = sum_p[]
     _SumF64.update(s, value)
     sum_p[] = s
@@ -696,7 +696,7 @@ def _row_sum_f64(
 # documents this as the in-scope-but-deferred type-bridging cleanup.
 # Increment kept inline; semantically equivalent to CountStar.update.
 def _row_count_star(
-    entry_ptr: UnsafePointer[UInt8, MutUntrackedOrigin],
+    entry_ptr: Pointer[UInt8, MutUntrackedOrigin],
     agg_slot_offset: Int,
     value: Float64,
 ) -> None:
@@ -714,7 +714,7 @@ def _row_count_star(
     # was given; the slot at `agg_slot_offset` (8 bytes) lies inside that entry,
     # a layout contract the AggCommitPlan that resolved this thunk upholds.
     # The pointer is used within this call only.
-    var count_p = (entry_ptr + agg_slot_offset).bitcast[Int64]()
+    var count_p = (entry_ptr + agg_slot_offset).unsafe_bitcast[Int64]()
     # COUNT-EQUIV: CountStar.update on Int64 slot.
     count_p[] = count_p[] + Int64(1)
 
@@ -723,7 +723,7 @@ def _row_count_star(
 # PRIVATE: it names the untracked-origin pointer the fn-ptr boundary needs
 # (see the note above); `AosRowThunk` is the public handle.
 comptime _RowFn = def(
-    UnsafePointer[UInt8, MutUntrackedOrigin], Int, Float64
+    Pointer[UInt8, MutUntrackedOrigin], Int, Float64
 ) thin -> None
 
 

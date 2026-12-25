@@ -55,10 +55,10 @@
 #
 # # Encapsulation invariants
 #
-#   - NO UnsafePointer in any public method signature.
+#   - NO Pointer in any public method signature.
 #   - NO wildcard origins.
 #   - NO `unsafe_from_address`.
-#   - NO partial-move-via-UnsafePointer.
+#   - NO partial-move-via-Pointer.
 #   - `List[Scalar[Ki]]` is gap6-safe (POD numeric storage; no Movable
 #     struct with heap-owning inner fields).
 #
@@ -149,7 +149,7 @@ struct HashSet1[K0: DType](Movable):
     byte-identical machine code to today's HashSetI64 inner loop — the
     poc_parametric_variadic_perf POC measures 1.00×.
 
-    Encapsulation: no UnsafePointer in any public sig. Internal storage
+    Encapsulation: no Pointer in any public sig. Internal storage
     is `List[Scalar[Self.K0]]` (typed; List's own OwnedPointer-backed
     buffer underneath). No wildcard origins.
     """

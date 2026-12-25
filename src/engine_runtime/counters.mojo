@@ -29,7 +29,8 @@
 
 from std.sys.info import CompilationTarget
 from std.ffi import external_call, c_int
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 
 
 # getrusage(RUSAGE_SELF, ...) -- POSIX constant.
@@ -128,7 +129,7 @@ struct Counters(Copyable, Movable, Writable):
           enough for struct rusage on macOS LP64 (18 * 8 = 144 bytes).
           Fields are read as little-endian Int64 at fixed ABI offsets.
         """
-        var ru_buf = alloc[UInt8](RUSAGE_SIZE_BYTES)
+        var ru_buf = unsafe_alloc[UInt8](RUSAGE_SIZE_BYTES)
         # Zero-fill to ensure deterministic reads on failure.
         for i in range(RUSAGE_SIZE_BYTES):
             ru_buf[i] = 0
@@ -159,7 +160,7 @@ struct Counters(Copyable, Movable, Writable):
             result.user_time_us = utime_sec * 1_000_000 + utime_usec
             result.system_time_us = stime_sec * 1_000_000 + stime_usec
 
-        ru_buf.free()
+        ru_buf.unsafe_free()
         return result^
 
     # --- Delta computation ---------------------------------------------------
@@ -204,7 +205,7 @@ struct Counters(Copyable, Movable, Writable):
 # =============================================================================
 
 @always_inline
-def _read_i64(buf: UnsafePointer[UInt8, _], offset: Int) -> Int:
+def _read_i64(buf: Pointer[UInt8, _], offset: Int) -> Int:
     """Read an 8-byte little-endian signed integer from buf + offset.
 
     SAFETY: Caller guarantees buf has at least offset + 8 valid bytes.

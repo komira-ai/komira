@@ -46,7 +46,7 @@
 #     throttle_time_ms INT32,
 #     topics ARRAY{ topic STRING, partitions ARRAY{ partition INT32, error_code INT16 } }
 #
-# Encapsulation: ZERO UnsafePointer in any signature — a pure wire edge like the
+# Encapsulation: ZERO Pointer in any signature — a pure wire edge like the
 # rest of kafka_server.wire (Span in / owned List[UInt8] out). The decoded structs
 # are POD-ish (Int64s + owned String/List); transient stack values (no pointer
 # field).

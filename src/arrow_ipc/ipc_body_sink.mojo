@@ -50,7 +50,7 @@
 #
 # # Encapsulation rule compliance
 #
-# - Public trait surface uses `ByteView[_]` — NO raw `UnsafePointer` in
+# - Public trait surface uses `ByteView[_]` — NO raw `Pointer` in
 #   public sigs.
 # - `StreamingFileBodySink[O]` borrows a `FileHandle` via concrete origin
 #   `O` (NO wildcard widening). The borrow is short-lived (one encode

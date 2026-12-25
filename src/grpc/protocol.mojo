@@ -25,7 +25,7 @@
 # The Protocol trait surface is intentionally THIN — fn-pointers cross no
 # module boundary, no heap state. Comptime constants only.
 #
-# Encapsulation: NO UnsafePointer in any public sig. The trait is pure
+# Encapsulation: NO Pointer in any public sig. The trait is pure
 # comptime metadata.
 # =============================================================================
 

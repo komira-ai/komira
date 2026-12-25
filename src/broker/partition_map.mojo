@@ -51,7 +51,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature — PartitionMap is a plain Movable +
+#   * ZERO Pointer in any signature — PartitionMap is a plain Movable +
 #     Copyable value (an Int version/epoch + a mode flag + a List[HashRange] of
 #     small POD range structs). No pointers needed anywhere.
 #   * ZERO wildcard origins / `unsafe_from_address` / `take_pointee`.

@@ -182,7 +182,7 @@
 # format. The check the door needs is unconditional, at the boundary, in the
 # layer that owns the bytes. That is this file.
 #
-# Encapsulation: no UnsafePointer anywhere; borrowed `LogicalPlan` / `Schema` /
+# Encapsulation: no Pointer anywhere; borrowed `LogicalPlan` / `Schema` /
 # `Expr` throughout, no allocation except the error text on the refusal path.
 # =============================================================================
 

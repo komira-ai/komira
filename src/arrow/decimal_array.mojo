@@ -28,7 +28,7 @@
 #
 # Remediation: replace each wildcard with one of
 #   * a typed `ref [origin] T` return / parameter,
-#   * a private `UnsafePointer[T, concrete_origin]` field + `# SAFETY:`
+#   * a private `Pointer[T, concrete_origin]` field + `# SAFETY:`
 #     comment (inside a single struct only),
 #   * a byte-view (`ByteView` / `ByteViewMut`) + typed scalar reads/writes.
 #
@@ -197,7 +197,7 @@ struct Decimal128Array[K: MemoryRegion = HeapRegion](Movable, Sized):
     # --- ELEMENT ACCESS (low/high word) ---
     #
     # Migrated from `_low_ptr` / `_high_ptr` helpers (which returned
-    # `UnsafePointer[Int64, MutExternalOrigin]`) onto `MmapAlignedBuffer.
+    # `Pointer[Int64, MutExternalOrigin]`) onto `MmapAlignedBuffer.
     # read_i64_le_at` / `write_i64_le_at`. Each Decimal128 is two packed
     # Int64 words at (index * DECIMAL128_BYTE_WIDTH) and (+8).
 

@@ -29,7 +29,6 @@
 #     dictionary value array whose buffer count is not 3 is refused.
 # =============================================================================
 
-from std.memory import alloc
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -62,11 +61,12 @@ from arrow_ipc.c_data_stream import (
 from byte_buffer.heap_region import HeapRegion
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from containers.slab import Slab
+from std.memory.alloc import unsafe_alloc
 
-comptime _VP = UnsafePointer[NoneType, MutUntrackedOrigin]
-comptime _AP = UnsafePointer[CArrowArray, MutUntrackedOrigin]
-comptime _SP = UnsafePointer[CArrowSchema, MutUntrackedOrigin]
-comptime _STP = UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+comptime _VP = Pointer[NoneType, MutUntrackedOrigin]
+comptime _AP = Pointer[CArrowArray, MutUntrackedOrigin]
+comptime _SP = Pointer[CArrowSchema, MutUntrackedOrigin]
+comptime _STP = Pointer[CArrowArrayStream, MutUntrackedOrigin]
 
 
 # --- a hand-built foreign producer ----------------------------------------------
@@ -82,7 +82,7 @@ def _arr(length: Int, n_buffers: Int, null_count: Int = 0) -> CArrowArray:
 
 
 def _ha(var a: CArrowArray) -> _AP:
-    var p = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     p.unsafe_write(a^)
     return p
 
@@ -96,7 +96,7 @@ def _sch(fmt: String, name: String = "", flags: Int64 = 0) -> CArrowSchema:
 
 
 def _hs(var s: CArrowSchema) -> _SP:
-    var p = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     p.unsafe_write(s^)
     return p
 
@@ -119,10 +119,10 @@ def _bytes(values: List[Int]) -> _VP:
     """`values` as bytes, followed by 64 zero bytes: a reader that ignores the
     declared width reads zeros, not another allocation."""
     var n = len(values) + 64
-    var p = alloc[UInt8](n).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[UInt8](n).unsafe_origin_cast[MutUntrackedOrigin]()
     for i in range(n):
         (p + i).unsafe_write(UInt8(values[i]) if i < len(values) else UInt8(0))
-    return p.bitcast[NoneType]()
+    return p.unsafe_bitcast[NoneType]()
 
 
 def _le(values: List[Int], width: Int) -> List[Int]:
@@ -368,7 +368,7 @@ def _export(var fields: List[Field], var cols: List[Column[HeapRegion]], rows: I
     b._num_rows = rows
     var bs = Slab[RecordBatch].with_capacity(1)
     bs.append(b^)
-    var sp = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(CArrowArrayStream())
     build_record_batch_stream(bs^, schema^, sp)
     return sp
@@ -378,19 +378,19 @@ def _restream(var b: RecordBatch) raises -> _STP:
     var schema = b.schema.copy()
     var bs = Slab[RecordBatch].with_capacity(1)
     bs.append(b^)
-    var sp = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(CArrowArrayStream())
     build_record_batch_stream(bs^, schema^, sp)
     return sp
 
 
 def _child_format(sp: _STP) raises -> String:
-    var sb = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sb = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sb.unsafe_write(CArrowSchema())
-    assert_equal(Int(sp[].get_schema(sp.bitcast[NoneType](), sb)), 0, "get_schema")
+    assert_equal(Int(sp[].get_schema(sp.unsafe_bitcast[NoneType](), sb)), 0, "get_schema")
     var fmt = _c_str_to_mojo((sb[].children + 0)[][].format)
     release_c_schema(sb)
-    sb.free()
+    sb.unsafe_free()
     return fmt^
 
 
@@ -398,25 +398,25 @@ def _error_of(sp: _STP, schema: Bool) -> String:
     """The rc and `get_last_error` text of get_schema (or get_next)."""
     var rc: Int32
     if schema:
-        var sb = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+        var sb = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
         sb.unsafe_write(CArrowSchema())
-        rc = sp[].get_schema(sp.bitcast[NoneType](), sb)
+        rc = sp[].get_schema(sp.unsafe_bitcast[NoneType](), sb)
         release_c_schema(sb)
-        sb.free()
+        sb.unsafe_free()
     else:
-        var ab = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+        var ab = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
         ab.unsafe_write(CArrowArray())
-        rc = sp[].get_next(sp.bitcast[NoneType](), ab)
+        rc = sp[].get_next(sp.unsafe_bitcast[NoneType](), ab)
         release_c_array(ab)
-        ab.free()
+        ab.unsafe_free()
     if rc == 0:
         return String("(rc 0)")
-    return _c_str_to_mojo(sp[].get_last_error(sp.bitcast[NoneType]()))
+    return _c_str_to_mojo(sp[].get_last_error(sp.unsafe_bitcast[NoneType]()))
 
 
 def _close(sp: _STP):
     release_c_stream(sp)
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_imported_dictionary_round_trips() raises:
@@ -426,7 +426,7 @@ def test_imported_dictionary_round_trips() raises:
         var want_fmt = String("l") if _width(fmt) == 8 else String("i")
         assert_equal(_child_format(sp), want_fmt, fmt)
         var out = drain_record_batch_stream(sp)
-        sp.free()
+        sp.unsafe_free()
         ref c = out[0].column_at(0)
         assert_true(c.is_null_at(2), fmt)
         assert_equal(c.null_count(), 1, fmt)
@@ -477,7 +477,7 @@ def test_export_of_agreeing_index_widths() raises:
     var sp = _export_one(Field.dictionary("d", ArrowType.INT64, True), _dict64())
     assert_equal(_child_format(sp), String("l"))
     var out = drain_record_batch_stream(sp)
-    sp.free()
+    sp.unsafe_free()
     ref c = out[0].column_at(0)
     assert_equal(c.dict_index_byte_width(), 8)
     assert_equal(_index_at(c, 0), 1)
@@ -485,7 +485,7 @@ def test_export_of_agreeing_index_widths() raises:
     var sp2 = _export_one(Field.dictionary("d", ArrowType.INT32, True), _dict32())
     assert_equal(_child_format(sp2), String("i"))
     var out2 = drain_record_batch_stream(sp2)
-    sp2.free()
+    sp2.unsafe_free()
     assert_equal(_index_at(out2[0].column_at(0), 0), 1)
 
 

@@ -38,7 +38,8 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 from std.testing import assert_equal, assert_false, assert_true
 
@@ -74,7 +75,7 @@ comptime _SOCK_STREAM: Int32 = 1
 
 
 def _new_counter() -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: a fresh allocation we own; ownership moves to the OwnedPointer.
     raw[] = AtomicI64(Int64(0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
@@ -91,7 +92,7 @@ def _socketpair() -> SIMD[DType.int32, 2]:
     # not outlive the call.
     var rc = external_call["socketpair", Int32](
         _AF_UNIX, _SOCK_STREAM, Int32(0),
-        UnsafePointer(to=fds).bitcast[UInt8](),
+        Pointer(to=fds).unsafe_bitcast[UInt8](),
     )
     if rc < 0:
         return SIMD[DType.int32, 2](-1, -1)
@@ -252,7 +253,7 @@ struct _StallSegment(Segment, Deinitable):
     ) raises:
         # SAFETY: every dispatch of this Segment passes a `_StallState`; the
         # pointer is used only inside this call, while the state is borrowed.
-        var sp = UnsafePointer(to=state).bitcast[_StallState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_StallState]()
         _ = sp[].ran[].fetch_add(Int64(1))
         _ = worker_id
         if task_id != Int64(0):

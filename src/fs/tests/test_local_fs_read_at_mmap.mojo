@@ -24,7 +24,7 @@
 #     before exercising mmap. Teardown is implicit (Mojo's __del__ on
 #     LocalFile / MmapAlignedBuffer; the test does not unlink /tmp files —
 #     same convention as test_path_discovery.mojo).
-#   * ZERO UnsafePointer in test code. The test consumes
+#   * ZERO Pointer in test code. The test consumes
 #     MmapAlignedBuffer.view_ro().into_span() to read bytes safely.
 # =============================================================================
 

@@ -13,7 +13,7 @@
 # a registry handle, then delegates to this source).
 #
 # Design mirrors the Phase 1c ParquetMorselSource template:
-#   * State behind a heap `_State` slab reached via UnsafePointer so the
+#   * State behind a heap `_State` slab reached via Pointer so the
 #     Atomic cursor stays race-free while the outer struct remains
 #     Movable (Atomic is not Movable in Mojo).
 #   * `next_morsel(self, wid)` is an immutable-borrow method -- workers
@@ -50,7 +50,7 @@
 # =============================================================================
 
 from std.builtin.swap import swap
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
 from atomic_alias import AtomicI64
 from std.collections import Array
 from std.time import perf_counter_ns
@@ -458,11 +458,11 @@ struct BatchMorselSource(MorselSourceImpl):
         # destroy_pointee on each slot and frees the buffer -- no manual
         # __del__ needed for this field.
         self._state = Slab[_State].create_prefilled(1)
-        var state_ptr = UnsafePointer(to=self._state.get_mut_interior(0))
-        UnsafePointer(to=state_ptr[].morsels).unsafe_write(morsels^)
+        var state_ptr = Pointer(to=self._state.get_mut_interior(0))
+        Pointer(to=state_ptr[].morsels).unsafe_write(morsels^)
         state_ptr[].cursor = AtomicI64(0)
         state_ptr[].morsel_counter = AtomicI64(0)
-        UnsafePointer(to=state_ptr[].schema).unsafe_write(schema^)
+        Pointer(to=state_ptr[].schema).unsafe_write(schema^)
         state_ptr[].total_rows = total_rows
         state_ptr[].steal_hits = AtomicI64(0)
         # P0-1 range-claim cache: 2 Int64 slots per worker, zero-initialized
@@ -562,9 +562,9 @@ struct BatchMorselSource(MorselSourceImpl):
         skips `sub >= end`)."""
         # SAFETY: _claim_slab outlives this call; slot in [0, _MAX_WORKERS)
         # (checked by every caller). The packed atomic lives at a stable heap
-        # address inside the Slab; the RMW is the only mutation. UnsafePointer
+        # address inside the Slab; the RMW is the only mutation. Pointer
         # deref mirrors the file's proven `_state.cursor.fetch_add` form.
-        var cp = UnsafePointer(to=self._claim_slab.get_mut_interior(slot))
+        var cp = Pointer(to=self._claim_slab.get_mut_interior(slot))
         var old = cp[].packed.fetch_add(Int64(1))
         var sub = old & _STEAL_MASK
         var end = (old >> _STEAL_SHIFT) & _STEAL_MASK
@@ -591,7 +591,7 @@ struct BatchMorselSource(MorselSourceImpl):
         steal on top. `set_sched_c3_enabled_for_test(False)` (test-only) => fixed
         `_CURSOR_STRIDE` (the A/B oracle), and the level-2 steal is unchanged
         either way."""
-        var state_ptr = UnsafePointer(to=self._state.get_mut_interior(0))
+        var state_ptr = Pointer(to=self._state.get_mut_interior(0))
         var claim_stride = _CURSOR_STRIDE
         if self._sched_c3_enabled:
             var rem = Int64(n) - state_ptr[].cursor.load()
@@ -604,12 +604,12 @@ struct BatchMorselSource(MorselSourceImpl):
         if Int(end) > n:
             end = Int64(n)
         var packed = (end << _STEAL_SHIFT) | base
-        # SAFETY: static Atomic.store via UnsafePointer(to=field.value) is the
+        # SAFETY: static Atomic.store via Pointer(to=field.value) is the
         # validated pattern (mirrors metrics_set.mojo:159). Single
         # atomic write installs the whole new reserve.
-        var cp = UnsafePointer(to=self._claim_slab.get_mut_interior(worker_id))
+        var cp = Pointer(to=self._claim_slab.get_mut_interior(worker_id))
         AtomicI64.store(
-            UnsafePointer(to=cp[].packed).unsafe_bitcast[Scalar[DType.int64]](), packed
+            Pointer(to=cp[].packed).unsafe_bitcast[Scalar[DType.int64]](), packed
         )
         return True
 
@@ -625,7 +625,7 @@ struct BatchMorselSource(MorselSourceImpl):
         for k in range(nw):
             var v = (worker_id + 1 + k) % nw
             # SAFETY: v in [0, nw) <= [0, _MAX_WORKERS); load-only.
-            var cp = UnsafePointer(to=self._claim_slab.get_mut_interior(v))
+            var cp = Pointer(to=self._claim_slab.get_mut_interior(v))
             var cur = cp[].packed.load()
             var sub = cur & _STEAL_MASK
             var end = (cur >> _STEAL_SHIFT) & _STEAL_MASK
@@ -657,7 +657,7 @@ struct BatchMorselSource(MorselSourceImpl):
             if stolen >= 0:
                 # Fire-pin: a steal actually fired (guards against a silent
                 # decline passing a value-equiv gate vacuously -- design §4).
-                var state_ptr = UnsafePointer(
+                var state_ptr = Pointer(
                     to=self._state.get_mut_interior(0)
                 )
                 _ = state_ptr[].steal_hits.fetch_add(Int64(1))
@@ -700,7 +700,7 @@ struct BatchMorselSource(MorselSourceImpl):
         # single-threaded test callers passing -1).
         # SAFETY: state_ptr lifetime is tied to self._state which outlives
         # this call; AtomicSlab's slot 0 is initialized in __init__.
-        var state_ptr = UnsafePointer(to=self._state.get_mut_interior(0))
+        var state_ptr = Pointer(to=self._state.get_mut_interior(0))
         var n = len(state_ptr[].morsels)
         var use_cache = worker_id >= 0 and worker_id < _MAX_WORKERS
         var c: Int
@@ -736,8 +736,8 @@ struct BatchMorselSource(MorselSourceImpl):
                 # Slab.get_mut_interior(self, i) returns a mutable slot ref
                 # through borrowed self -- the wid-partitioned invariant
                 # means only worker `worker_id` writes these two slots.
-                var nxt_ptr = UnsafePointer(to=self._range_slab.get_mut_interior(2 * worker_id))
-                var end_ptr = UnsafePointer(to=self._range_slab.get_mut_interior(2 * worker_id + 1))
+                var nxt_ptr = Pointer(to=self._range_slab.get_mut_interior(2 * worker_id))
+                var end_ptr = Pointer(to=self._range_slab.get_mut_interior(2 * worker_id + 1))
                 var nxt = nxt_ptr[]
                 var end = end_ptr[]
                 if nxt >= end:

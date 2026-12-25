@@ -35,7 +35,7 @@
 # a small `String` name (the name is resolved from the site dict at OPEN time,
 # so the table doesn't need the dict at CLOSE time). The table is a plain owned
 # `List[PendingSpan]` — heap-owned by the List, never byte-slab-stored. No
-# `UnsafePointer`, no wildcard origin.
+# `Pointer`, no wildcard origin.
 # =============================================================================
 
 from log.engine.log_event_record import (

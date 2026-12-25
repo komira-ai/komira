@@ -22,7 +22,7 @@
 from std.collections import Array
 from std.collections.optional import Optional
 from std.math import sqrt
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.testing import TestSuite, assert_equal, assert_true
 
 from op_agg_hash.flat_hash_agg import EntryHandle
@@ -304,7 +304,7 @@ def _commit_chunk[
         var k = keys[i]
         var h = _fib_hash_1(k)
         var key_buf = List[UInt8](length=8, fill=0)
-        key_buf.unsafe_ptr().bitcast[Int64]()[] = k
+        key_buf.unsafe_ptr().unsafe_bitcast[Int64]()[] = k
         var pair = storage.probe_or_insert_multi_key_with_hash(
             h, Span(key_buf)
         )
@@ -322,7 +322,7 @@ def _commit_chunk[
     # Build the Span[UInt8, _] values buffer pointing into `values` List
     # (reinterpret Float64 buffer as UInt8 byte buffer).
     var vbytes_span = Span[UInt8, origin_of(values)](
-        unsafe_ptr=values.unsafe_ptr().bitcast[UInt8](), length=n * 8
+        unsafe_ptr=values.unsafe_ptr().unsafe_bitcast[UInt8](), length=n * 8
     )
 
     storage.commit_aggregator_with_struct[0, Agg](eids_span, vbytes_span, n)
@@ -405,7 +405,7 @@ def test_T7_combine_donor_keys_with_struct_single_pass() raises:
     var out_list = List[Float64](capacity=n_groups)
     out_list.resize(unsafe_uninit_length=n_groups)
     var out_span = Span[UInt8, origin_of(out_list)](
-        unsafe_ptr=out_list.unsafe_ptr().bitcast[UInt8](),
+        unsafe_ptr=out_list.unsafe_ptr().unsafe_bitcast[UInt8](),
         length=n_groups * 8,
     )
     w1_storage.finalize_aggregator_with_struct[0, StddevSampAggregator](
@@ -415,7 +415,7 @@ def test_T7_combine_donor_keys_with_struct_single_pass() raises:
     var keys_list = List[Int64](capacity=n_groups)
     keys_list.resize(unsafe_uninit_length=n_groups)
     var keys_span = Span[UInt8, origin_of(keys_list)](
-        unsafe_ptr=keys_list.unsafe_ptr().bitcast[UInt8](),
+        unsafe_ptr=keys_list.unsafe_ptr().unsafe_bitcast[UInt8](),
         length=n_groups * 8,
     )
     w1_storage.finalize_keys_int64(keys_span)

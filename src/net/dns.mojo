@@ -12,7 +12,7 @@
 # correct-by-construction for the per-core run-to-completion model because the
 # blocking call provably never executes inside `poll_completions`.
 #
-# Public API (all return SAFE typed values — no UnsafePointer crosses the
+# Public API (all return SAFE typed values — no Pointer crosses the
 # module boundary; mirrors socket_setup.mojo's FFI-shim house style):
 #   - parse_ip_literal(host) raises -> Optional[IpAddr]   # IP-literal fast path
 #   - resolve_host(host, port) raises -> List[SockAddr]    # literal-or-getaddrinfo
@@ -29,19 +29,19 @@
 
 from std.ffi import external_call
 from std.sys.info import CompilationTarget
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.collections import Optional
 
 from async_rt.reactor.socket_setup import inet_loopback_be
 
 
 @always_inline
-def _null_ext_byte() -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+def _null_ext_byte() -> Pointer[UInt8, MutUntrackedOrigin]:
     """A raw NULL FFI byte pointer with the (kept) `MutExternalOrigin` carve-out
-    origin — replaces the b2-removed `UnsafePointer[UInt8, o]()` null ctor for
+    origin — replaces the b2-removed `Pointer[UInt8, o]()` null ctor for
     the getaddrinfo `**res` out-slot's initial fill.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-
     # zero (NULL) bit pattern. NOT the banned `unsafe_from_address=Int(0)`. The
     # `MutExternalOrigin` wildcard is the documented FFI carve-out for the
@@ -49,9 +49,9 @@ def _null_ext_byte() -> UnsafePointer[UInt8, MutUntrackedOrigin]:
     # SAFETY block); the slot is a throwaway stack local freed before return,
     # never a struct field — so the destroy-recreate field ban does not apply.
     """
-    var none: Optional[UnsafePointer[UInt8, MutUntrackedOrigin]] = None
-    return UnsafePointer(to=none).bitcast[
-        UnsafePointer[UInt8, MutUntrackedOrigin]
+    var none: Optional[Pointer[UInt8, MutUntrackedOrigin]] = None
+    return Pointer(to=none).unsafe_bitcast[
+        Pointer[UInt8, MutUntrackedOrigin]
     ]()[]
 
 
@@ -253,7 +253,7 @@ def parse_ip_literal(host: String) raises -> Optional[IpAddr]:
 
 
 def _collect_a_records_from_addrinfo_list(
-    head: UnsafePointer[UInt8, MutUntrackedOrigin],
+    head: Pointer[UInt8, MutUntrackedOrigin],
 ) -> List[IpAddr]:
     """Walk a `struct addrinfo` linked list (starting at `head`) and return one
     `IpAddr` per AF_INET (A) record as a deep COPY (the bytes are read out of
@@ -281,16 +281,16 @@ def _collect_a_records_from_addrinfo_list(
     """
     var out = List[IpAddr]()
     var node = head
-    # MOJO-1.0.0: `Bool(ptr)` is gone (Pointer is non-null by design). `Int(p) != 0` is exactly what b2's `UnsafePointer.__bool__` computed.
+    # MOJO-1.0.0: `Bool(ptr)` is gone (Pointer is non-null by design). `Int(p) != 0` is exactly what b2's `Pointer.__bool__` computed.
     while Int(node) != 0:
         # ai_family @ +_AI_OFF_FAMILY (int).
-        var fam = (node + _AI_OFF_FAMILY).bitcast[Int32]()[0]
+        var fam = (node + _AI_OFF_FAMILY).unsafe_bitcast[Int32]()[0]
         if fam == _AF_INET:
             # ai_addr @ +_AI_OFF_ADDR → sockaddr_in*; sin_addr @ +_SIN_OFF_ADDR
             # (4 bytes, already network byte order). Read into a UInt32 with the
             # same byte[0]==a packing as inet_loopback_be / parse_ip_literal.
-            var sa = (node + _AI_OFF_ADDR).bitcast[
-                UnsafePointer[UInt8, MutUntrackedOrigin]
+            var sa = (node + _AI_OFF_ADDR).unsafe_bitcast[
+                Pointer[UInt8, MutUntrackedOrigin]
             ]()[0]
             if Int(sa) != 0:
                 var ab = sa + _SIN_OFF_ADDR
@@ -302,8 +302,8 @@ def _collect_a_records_from_addrinfo_list(
                 )
                 out.append(IpAddr(_AF_INET, packed))
         # ai_next @ +_AI_OFF_NEXT.
-        node = (node + _AI_OFF_NEXT).bitcast[
-            UnsafePointer[UInt8, MutUntrackedOrigin]
+        node = (node + _AI_OFF_NEXT).unsafe_bitcast[
+            Pointer[UInt8, MutUntrackedOrigin]
         ]()[0]
     return out^
 
@@ -320,11 +320,11 @@ def _resolver_hints() -> Array[UInt8, _ADDRINFO_SIZE]:
     # each write is an aligned Int32 inside the 48 bytes.
     var hp = hints.unsafe_ptr()
     # ai_flags @ 0 (Int32)
-    hp.bitcast[Int32]()[0] = _AI_FLAGS
+    hp.unsafe_bitcast[Int32]()[0] = _AI_FLAGS
     # ai_family @ 4 (Int32)
-    (hp + _AI_OFF_FAMILY).bitcast[Int32]()[0] = _AF_INET
+    (hp + _AI_OFF_FAMILY).unsafe_bitcast[Int32]()[0] = _AF_INET
     # ai_socktype @ 8 (Int32)
-    (hp + 8).bitcast[Int32]()[0] = _SOCK_STREAM
+    (hp + 8).unsafe_bitcast[Int32]()[0] = _SOCK_STREAM
     return hints^
 
 
@@ -338,7 +338,7 @@ def _getaddrinfo_collect(host: String, port: UInt16) raises -> List[IpAddr]:
     #   - The `addrinfo*` result list is glibc-OWNED and lives only until
     #     `freeaddrinfo(res)`. It is confined ENTIRELY to this thunk — no raw
     #     pointer escapes; the public surface returns `List[IpAddr]` by value.
-    #   - The result-head local `res` is an `UnsafePointer[UInt8]` with the
+    #   - The result-head local `res` is a `Pointer[UInt8]` with the
     #     CONCRETE origin Mojo infers for a stack local (NOT a wildcard origin;
     #     the pointer rules) and is never built via `unsafe_from_address=Int` (hard
     #     ban #4). We pass `&res` to getaddrinfo via a 1-elem stack Array
@@ -375,19 +375,19 @@ def _getaddrinfo_collect(host: String, port: UInt16) raises -> List[IpAddr]:
     # list head into res_slot[0]. `res_slot` is a 1-elem STACK-LOCAL Array
     # (concrete stack storage; we pass `res_slot.unsafe_ptr()` as the **res
     # out-param, NOT unsafe_from_address=Int — the pointer rules). The ELEMENT type is
-    # `UnsafePointer[UInt8, MutExternalOrigin]` because the addrinfo list it
+    # `Pointer[UInt8, MutExternalOrigin]` because the addrinfo list it
     # points at is genuinely glibc-OWNED external memory — the FFI carve-out
     # (the same house style as
     # core/arrow/c_data_interface.mojo's C-ABI struct pointers). The wildcard-
     # origin BAN targets owning FIELDS on destroy-recreate structs (the destroy-recreate hazard); this
     # is a throwaway stack local confined to this FFI thunk + freed before
     # return, not a field.
-    var res_slot = Array[UnsafePointer[UInt8, MutUntrackedOrigin], 1](
+    var res_slot = Array[Pointer[UInt8, MutUntrackedOrigin], 1](
         fill=_null_ext_byte()
     )
 
-    var c_host = host_local.as_c_string_slice().unsafe_ptr()
-    var c_service = service.as_c_string_slice().unsafe_ptr()
+    var c_host = host_local.as_c_string_slice().ptr()
+    var c_service = service.as_c_string_slice().ptr()
     var rc = external_call["getaddrinfo", Int32](
         c_host,
         c_service,

@@ -16,12 +16,12 @@
 #      entry_stride bytes (enforced via length formula).
 # =============================================================================
 
-from std.memory import alloc
 from std.testing import TestSuite, assert_equal, assert_true
 
 from op_agg_hash.flat_hash_agg import FlatHashAggregator
 from containers.slab import Slab
 from op_agg_hash.flat_hash_partition_flush import FlatHashPartitionFlush
+from std.memory.alloc import unsafe_alloc
 
 
 comptime _NUM_PARTITIONS: Int = 256
@@ -206,7 +206,7 @@ def test_partition_routing_correct() raises:
         # h is an EntryHandle (slot + insertion-order index). Resolve
         # the entry pointer from `a._entries` and read the stored hash
         # (first 8B).
-        var hash_val = a._entry_ptr_by_idx(Int(h._entry_idx)).bitcast[UInt64]()[]
+        var hash_val = a._entry_ptr_by_idx(Int(h._entry_idx)).unsafe_bitcast[UInt64]()[]
         var p = Int((hash_val >> UInt64(56)) & UInt64(0xFF))
         expected[k] = p
 
@@ -221,11 +221,11 @@ def test_partition_routing_correct() raises:
         ref part = slab[p]
         for i in range(part.num_groups):
             var row = part.row_data.unsafe_ptr() + i * stride
-            var row_hash = row.bitcast[UInt64]()[]
+            var row_hash = row.unsafe_bitcast[UInt64]()[]
             var p_from_hash = Int((row_hash >> UInt64(56)) & UInt64(0xFF))
             assert_equal(p_from_hash, p)
             # Key is stored at offset _HASH_BYTES (8) as Int64.
-            var key = Int((row + 8).bitcast[Int64]()[])
+            var key = Int((row + 8).unsafe_bitcast[Int64]()[])
             found[key] = p
 
     # Every key must appear exactly once, in the partition predicted
@@ -250,16 +250,16 @@ def test_reserve_growth() raises:
     assert_equal(buf.row_capacity, 0)
 
     # First-row signature: 16 bytes where byte 0 == 0xA5.
-    var first_bytes = alloc[UInt8](stride)
+    var first_bytes = unsafe_alloc[UInt8](stride)
     for b in range(stride):
         (first_bytes + b)[] = UInt8((0xA5 + b) & 0xFF)
 
     # Last-row signature: 16 bytes where byte 0 == 0x5A.
-    var last_bytes = alloc[UInt8](stride)
+    var last_bytes = unsafe_alloc[UInt8](stride)
     for b in range(stride):
         (last_bytes + b)[] = UInt8((0x5A + b) & 0xFF)
 
-    var filler = alloc[UInt8](stride)
+    var filler = unsafe_alloc[UInt8](stride)
     for b in range(stride):
         (filler + b)[] = UInt8(0)
 
@@ -279,9 +279,9 @@ def test_reserve_growth() raises:
     for b in range(stride):
         assert_equal(Int((row999 + b)[]), Int((last_bytes + b)[]))
 
-    first_bytes.free()
-    last_bytes.free()
-    filler.free()
+    first_bytes.unsafe_free()
+    last_bytes.unsafe_free()
+    filler.unsafe_free()
     _ = buf^
 
 
@@ -291,14 +291,14 @@ def test_move_and_destroy() raises:
     """
     var a = FlatHashPartitionFlush.new(8)
     # Populate a few rows so row_data is non-null + non-empty.
-    var row = alloc[UInt8](8)
+    var row = unsafe_alloc[UInt8](8)
     for b in range(8):
         (row + b)[] = UInt8(b)
     a.reserve(3)
     a._append_row(row)
     a._append_row(row)
     a._append_row(row)
-    row.free()
+    row.unsafe_free()
 
     var b = a^  # move
     # b owns the buffer now.  Assert post-move invariants via scope end:

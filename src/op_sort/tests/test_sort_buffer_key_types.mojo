@@ -10,7 +10,7 @@
 # the epoch, decimals whose order lives in the high 64-bit word, and binary
 # bytes at or above 0x80.
 #
-# Encapsulation: public surface only; no UnsafePointer, no wildcard origin.
+# Encapsulation: public surface only; no Pointer, no wildcard origin.
 # =============================================================================
 
 from std.math import inf, nan

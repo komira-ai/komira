@@ -53,13 +53,13 @@ def _lead_col(lead: Int) raises -> Column[HeapRegion]:
         var arr = PrimitiveArray[DType.int64].allocate(ROWS)
         var p = arr._typed_ptr_mut()
         for i in range(ROWS):
-            p.store[width=1](i, Int64(5))
+            p.unsafe_store[width=1](i, Int64(5))
         return Column.from_primitive[DType.int64](arr^)
     if lead == LEAD_DICT:
         var idx = PrimitiveArray[DType.int32].allocate(ROWS)
         var p = idx._typed_ptr_mut()
         for i in range(ROWS):
-            p.store[width=1](i, Int32(0))
+            p.unsafe_store[width=1](i, Int32(0))
         var one = List[String]()
         one.append(String("lead"))
         var da = StringDictionaryArray.from_parts(
@@ -96,7 +96,7 @@ def _later_dict(has_null: Bool) raises -> Column[HeapRegion]:
     var idx = PrimitiveArray[DType.int32].allocate_nullable(ROWS)
     var p = idx._typed_ptr_mut()
     for i in range(ROWS):
-        p.store[width=1](i, Int32(i))
+        p.unsafe_store[width=1](i, Int32(i))
     if has_null:
         idx._set_null(1)
     var da = StringDictionaryArray.from_parts(

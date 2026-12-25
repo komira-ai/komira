@@ -75,7 +75,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature — the surface is value / POD / List.
+#   * ZERO Pointer in any signature — the surface is value / POD / List.
 #   * ZERO wildcard origins / `unsafe_from_address` / `take_pointee`.
 #   * The map + lineage + read-order are plain Movable+Copyable values.
 #   * Every type here is a stack value (POD lists), never a byte-slab

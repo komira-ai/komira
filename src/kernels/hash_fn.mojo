@@ -75,7 +75,7 @@
 #
 # Mojo discipline
 # ---------------
-# - No `UnsafePointer` in any signature on this trait or its conformers.
+# - No `Pointer` in any signature on this trait or its conformers.
 # - No wildcard origins anywhere — kernel state is pure-comptime +
 #   immutable inputs.
 # - File < 1000 LOC.
@@ -239,7 +239,7 @@ trait StringHashFn(Movable, Copyable, Deinitable):
       - `name(self)` -- one-line kernel name.
       - `hash_chunk(self, input, mut out, count) -> Int` -- NON-RAISING.
         Reads byte-content per row via `StringArray.get(i)` (typed
-        access through the buffer; no UnsafePointer crosses module).
+        access through the buffer; no Pointer crosses module).
         Writes hash per row to `out`. Returns count of non-null cells.
       - `null_hash(self) -> UInt64` -- returns `NULL_HASH`.
     """

@@ -6,7 +6,7 @@
 # validity bitmap (1 bit per element, LSB-first, 1=valid, 0=null).
 #
 # Memory is managed by MmapAlignedBuffer (data) and Bitmap (validity).
-# UnsafePointer usage is contained in those primitives — this struct only
+# Pointer usage is contained in those primitives — this struct only
 # uses bitcast at the boundary for typed access to the raw byte buffer.
 #
 # The `offset` field enables zero-copy slicing: a slice is just a new
@@ -25,7 +25,7 @@
 #
 # Remediation: replace each wildcard with one of
 #   * a typed `ref [origin] T` return / parameter,
-#   * a private `UnsafePointer[T, concrete_origin]` field + `# SAFETY:`
+#   * a private `Pointer[T, concrete_origin]` field + `# SAFETY:`
 #     comment (inside a single struct only),
 #   * a byte-view (`ByteView` / `ByteViewMut`) + typed scalar reads/writes.
 #
@@ -270,7 +270,7 @@ struct PrimitiveArray[dtype: DType, K: MemoryRegion = HeapRegion](Movable):
     @staticmethod
     def from_list(values: List[Scalar[Self.dtype]]) -> PrimitiveArray[Self.dtype]:
         """Create a non-nullable array from a list of values."""
-        # Migrated `_unsafe_data_ptr().bitcast[Scalar[dtype]]()` +
+        # Migrated `_unsafe_data_ptr().unsafe_bitcast[Scalar[dtype]]()` +
         # `init_pointee_copy` onto `MmapAlignedBuffer.set_typed[Scalar[dtype]]`.
         # Scalar[dtype] is TrivialRegisterPassable so set_typed is sound.
         var length = len(values)
@@ -337,7 +337,7 @@ struct PrimitiveArray[dtype: DType, K: MemoryRegion = HeapRegion](Movable):
     # --- Typed Pointer Access ---
 
     @always_inline
-    def _unsafe_data_ptr(self) -> UnsafePointer[Scalar[Self.dtype], MutUntrackedOrigin]:
+    def _unsafe_data_ptr(self) -> Pointer[Scalar[Self.dtype], MutUntrackedOrigin]:
         """Get raw typed pointer for SIMD operations, adjusted for offset.
 
         TODO: delete when the remaining callers move to the typed API
@@ -346,9 +346,9 @@ struct PrimitiveArray[dtype: DType, K: MemoryRegion = HeapRegion](Movable):
         remaining callers are the `vectorize()` closure patterns in
         `eval/arithmetic.mojo` + `cast_null.mojo`, and the PERF-CRITICAL
         join / sort probe pointer caches that live in
-        `List[UnsafePointer[T, MutExternalOrigin]]` storage.
+        `List[Pointer[T, MutExternalOrigin]]` storage.
 
-        SAFETY: UnsafePointer required for SIMD vectorize() closures and sort
+        SAFETY: Pointer required for SIMD vectorize() closures and sort
         algorithms that need raw typed pointers for bulk load/store operations.
         Cannot use smart pointers because vectorize() captures raw pointers
         in its kernel closure, and SIMD load/store operate on raw addresses.
@@ -367,7 +367,7 @@ struct PrimitiveArray[dtype: DType, K: MemoryRegion = HeapRegion](Movable):
         # sites consume. Cluster Z deletes those callers' wildcard
         # consumption — when that lands, this method itself is deleted.
         var view = self.data.view_ro()
-        var ptr = view._unsafe_ptr().bitcast[Scalar[Self.dtype]]() + self.offset
+        var ptr = view._unsafe_ptr().unsafe_bitcast[Scalar[Self.dtype]]() + self.offset
         return ptr.unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
@@ -429,7 +429,7 @@ struct PrimitiveArray[dtype: DType, K: MemoryRegion = HeapRegion](Movable):
         The index is relative to the logical start (offset is applied
         internally).
 
-        Migrated from `_unsafe_data_ptr().bitcast[Scalar[dtype]]()
+        Migrated from `_unsafe_data_ptr().unsafe_bitcast[Scalar[dtype]]()
         .load[width](elem_idx)` onto `MmapAlignedBuffer.load_simd[dtype, width]
         (byte_offset)`. byte_offset = (self.offset + index) * size_of[
         Scalar[dtype]](). @always_inline preserves codegen.
@@ -520,7 +520,7 @@ struct PrimitiveArray[dtype: DType, K: MemoryRegion = HeapRegion](Movable):
 
     # --- Typed element access + origin-polymorphic typed ptrs ---
     #
-    # These are the migration targets for `_unsafe_data_ptr().bitcast[T]()`
+    # These are the migration targets for `_unsafe_data_ptr().unsafe_bitcast[T]()`
     # callers. They mirror the MmapAlignedBuffer new-API (Wave Z.4-unblock) but
     # address elements by logical index (offset-aware) instead of byte
     # offset. `@always_inline` preserves codegen equivalence vs the
@@ -528,7 +528,7 @@ struct PrimitiveArray[dtype: DType, K: MemoryRegion = HeapRegion](Movable):
     #
     # Why both `load_simd` (byte offset) and `load` (element index) exist:
     # `load[width]` (above) is the offset-aware element-indexed SIMD helper. `load_simd[T, width]` here takes a byte offset
-    # and is the drop-in for `_unsafe_data_ptr().bitcast[T]().load[width]
+    # and is the drop-in for `_unsafe_data_ptr().unsafe_bitcast[T]().load[width]
     # (byte_off / sizeof(T))`. New callers should prefer `load[width]`.
 
     @always_inline
@@ -571,7 +571,7 @@ struct PrimitiveArray[dtype: DType, K: MemoryRegion = HeapRegion](Movable):
     ](self, byte_offset: Int) -> SIMD[T, width]:
         """SIMD bulk load at a raw byte-offset (origin-preserving).
 
-        Drop-in for `_unsafe_data_ptr().bitcast[Scalar[T]]().load[width]
+        Drop-in for `_unsafe_data_ptr().unsafe_bitcast[Scalar[T]]().unsafe_load[width]
         (byte_offset / sizeof(T))` at callers that still think in byte
         offsets. `load[width]` (element-index, offset-aware) is the
         preferred form for new code.
@@ -602,7 +602,7 @@ struct PrimitiveArray[dtype: DType, K: MemoryRegion = HeapRegion](Movable):
     @always_inline
     def _typed_ptr_mut[
         o: Origin[mut=True], //,
-    ](ref [o] self) -> UnsafePointer[Scalar[Self.dtype], o]:
+    ](ref [o] self) -> Pointer[Scalar[Self.dtype], o]:
         """Mutable typed pointer at `self.offset` (origin-polymorphic).
 
         SAFETY: pointer valid while `self` is alive. Callers must not
@@ -617,7 +617,7 @@ struct PrimitiveArray[dtype: DType, K: MemoryRegion = HeapRegion](Movable):
         exactly as long as `self`, i.e. `o`.
 
         The body goes through
-        `self.data.view_mut() + view._unsafe_ptr().bitcast[Scalar[T]]`
+        `self.data.view_mut() + view._unsafe_ptr().unsafe_bitcast[Scalar[T]]`
         (never a wildcard-shim accessor). Same origin-poly return semantics.
 
         Parameters:
@@ -630,13 +630,13 @@ struct PrimitiveArray[dtype: DType, K: MemoryRegion = HeapRegion](Movable):
         # (a sub-origin of `o`); `unsafe_origin_cast[o]()` widens to `o`
         # — sound because `self.data` outlives exactly as long as `self`.
         var view = self.data.view_mut()
-        var ptr = view._unsafe_ptr().bitcast[Scalar[Self.dtype]]() + self.offset
+        var ptr = view._unsafe_ptr().unsafe_bitcast[Scalar[Self.dtype]]() + self.offset
         return ptr.unsafe_origin_cast[o]()
 
     @always_inline
     def _typed_ptr_ro[
         _mut: Bool, o: Origin[mut=_mut], //,
-    ](ref [o] self) -> UnsafePointer[Scalar[Self.dtype], o]:
+    ](ref [o] self) -> Pointer[Scalar[Self.dtype], o]:
         """Immutable-or-mutable typed pointer at `self.offset` (origin/mut-poly).
 
         SAFETY: pointer valid while `self` is alive. Mutability follows
@@ -647,7 +647,7 @@ struct PrimitiveArray[dtype: DType, K: MemoryRegion = HeapRegion](Movable):
         outlives exactly as long as `self`.
 
         The body goes through
-        `self.data.view_ro() + view._unsafe_ptr().bitcast[Scalar[T]]`
+        `self.data.view_ro() + view._unsafe_ptr().unsafe_bitcast[Scalar[T]]`
         (never a wildcard-shim accessor). Same origin/mut-poly return
         semantics.
 
@@ -661,7 +661,7 @@ struct PrimitiveArray[dtype: DType, K: MemoryRegion = HeapRegion](Movable):
         # `o`); `unsafe_origin_cast[o]()` widens to `o` — sound because
         # `self.data` outlives exactly as long as `self`.
         var view = self.data.view_ro()
-        var ptr = view._unsafe_ptr().bitcast[Scalar[Self.dtype]]() + self.offset
+        var ptr = view._unsafe_ptr().unsafe_bitcast[Scalar[Self.dtype]]() + self.offset
         return ptr.unsafe_origin_cast[o]()
 
     # --- Byte views over the element buffer ---

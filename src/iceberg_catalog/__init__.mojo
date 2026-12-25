@@ -44,7 +44,7 @@ transport), json (the JSON DOM), async_rt (`BlockingRuntime`), clock and uuid
 containers and parquet_api (the codec).
 
 Encapsulation: the public API exposes only typed values, owned
-`String`/`List[String]`, and the seam conformer structs. No UnsafePointer
+`String`/`List[String]`, and the seam conformer structs. No Pointer
 crosses the module boundary; no wildcard origins; no unsafe_from_address.
 """
 

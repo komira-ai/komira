@@ -20,7 +20,7 @@
 #                     op per batch, not once per row).
 #
 # Encapsulation invariants:
-#   * Zero UnsafePointer in any public signature on RowBlock — origin-poly
+#   * Zero Pointer in any public signature on RowBlock — origin-poly
 #     `_row_base_ptr_mut[o]` / `_row_base_ptr_ro[_mut, o]` accessors are
 #     PRIVATE (leading underscore + file-internal).
 #   * Zero wildcard origin (no MutExternalOrigin / MutAnyOrigin / ...).
@@ -804,7 +804,7 @@ struct RowBlock(Movable, Deinitable):
     @always_inline
     def _row_base_ptr_mut[
         o: Origin[mut=True], //,
-    ](ref [o] self, row: Int) -> UnsafePointer[UInt8, o]:
+    ](ref [o] self, row: Int) -> Pointer[UInt8, o]:
         """Return a mutable byte pointer to row `row`'s fixed-cell base.
 
         SAFETY: pointer origin = `origin_of(self)`; valid only while
@@ -825,7 +825,7 @@ struct RowBlock(Movable, Deinitable):
         # `_typed_ptr_mut[DType.uint8]` onto origin-tied
         # `view_mut()._unsafe_ptr()` (uint8-direct — `view_mut` returns
         # ByteView[origin_of(self._fixed_storage)] whose `_unsafe_ptr`
-        # is `UnsafePointer[UInt8, origin_of(self._fixed_storage)]`).
+        # is `Pointer[UInt8, origin_of(self._fixed_storage)]`).
         # We then widen to the receiver origin `o` via
         # `unsafe_origin_cast[o]()` — same widening as before; only
         # the upstream accessor changes. NOT wildcard — `o` is the
@@ -837,7 +837,7 @@ struct RowBlock(Movable, Deinitable):
     @always_inline
     def _row_base_ptr_ro[
         _mut: Bool, o: Origin[mut=_mut], //,
-    ](ref [o] self, row: Int) -> UnsafePointer[UInt8, o]:
+    ](ref [o] self, row: Int) -> Pointer[UInt8, o]:
         """Return a read-only-or-mutable byte pointer to row `row`'s
         fixed-cell base.
 
@@ -866,7 +866,7 @@ struct RowBlock(Movable, Deinitable):
     @always_inline
     def _var_base_ptr_mut[
         o: Origin[mut=True], //,
-    ](ref [o] self) -> UnsafePointer[UInt8, o]:
+    ](ref [o] self) -> Pointer[UInt8, o]:
         """Internal accessor — mutable base of the var-storage blob.
 
         SAFETY: pointer origin = `origin_of(self)`; caller passes a
@@ -885,7 +885,7 @@ struct RowBlock(Movable, Deinitable):
     @always_inline
     def _var_base_ptr_ro[
         _mut: Bool, o: Origin[mut=_mut], //,
-    ](ref [o] self) -> UnsafePointer[UInt8, o]:
+    ](ref [o] self) -> Pointer[UInt8, o]:
         """Internal accessor — read-only base of the var-storage blob."""
         # SAFETY: as `_var_base_ptr_mut`.
         # Moved off the wildcard-origin shim
@@ -923,7 +923,7 @@ struct RowBlock(Movable, Deinitable):
         # typed accessors already apply. Negligible cost for the fast subset
         # (scalar unaligned loads on an aligned address are free on x86/NEON).
         var p = self._row_base_ptr_ro(row) + col_offset_in_row
-        return p.bitcast[Scalar[DT]]().load[alignment=1]()
+        return p.unsafe_bitcast[Scalar[DT]]().unsafe_load[alignment=1]()
 
     @always_inline
     def write_fixed[
@@ -939,7 +939,7 @@ struct RowBlock(Movable, Deinitable):
         # 16-misaligned byte offset never lowers to an aligned `vmovdqa`
         # store that faults.
         var p = self._row_base_ptr_mut(row) + col_offset_in_row
-        p.bitcast[Scalar[DT]]().store[alignment=1](value)
+        p.unsafe_bitcast[Scalar[DT]]().unsafe_store[alignment=1](value)
 
     def append_rows_from(
         mut self, imm src: RowBlock, src_start: Int, n_take: Int
@@ -1059,7 +1059,7 @@ struct RowBlock(Movable, Deinitable):
                 # ALIGNMENT-SAFETY (see `read_fixed`): force unaligned store so
                 # a 16-byte DT at a 16-misaligned byte offset never lowers to an
                 # aligned `vmovdqa` that #GP-faults.
-                p.bitcast[Scalar[DT]]().store[alignment=1](lanes[lane])
+                p.unsafe_bitcast[Scalar[DT]]().unsafe_store[alignment=1](lanes[lane])
         # Tail (scalar for n % W rows).
         var tail_start = n_chunks * W
         for row in range(tail_start, n):
@@ -1225,7 +1225,7 @@ struct RowBlock(Movable, Deinitable):
                 var p = self._row_base_ptr_mut(base_row + lane) + col_offset_in_row
                 # Store 1 byte: 0x01 if True, 0x00 if False.
                 var bit: Bool = lanes[lane]
-                p.bitcast[Scalar[DType.uint8]]()[0] = Scalar[DType.uint8](
+                p.unsafe_bitcast[Scalar[DType.uint8]]()[0] = Scalar[DType.uint8](
                     1 if bit else 0
                 )
         var tail_start = n_chunks * W
@@ -1277,7 +1277,7 @@ struct RowBlock(Movable, Deinitable):
                     self._row_base_ptr_mut(base_row + lane) + col_offset_in_row
                 )
                 # ALIGNMENT-SAFETY (see `read_fixed`): unaligned store.
-                p.bitcast[Scalar[DType.int64]]().store[alignment=1](
+                p.unsafe_bitcast[Scalar[DType.int64]]().unsafe_store[alignment=1](
                     lanes[lane].cast[DType.int64]()
                 )
         var tail_start = n_chunks * W
@@ -1675,7 +1675,7 @@ struct RowBlock(Movable, Deinitable):
         borrow-vs-own pair (`as_slice` vs `to_vec`), and the two have different
         lifetimes by design. The returned Span is tied to `o` = the borrow of
         `self`, so the compiler refuses any use after the block dies; there is
-        NO wildcard origin and no `UnsafePointer` in the signature.
+        NO wildcard origin and no `Pointer` in the signature.
 
         The caller must pass a `row` in `[0, n_rows)` — unlike
         `read_var_string_at` this accessor does not raise, because it sits in a
@@ -2083,7 +2083,7 @@ struct RowBlock(Movable, Deinitable):
     # inverts to Arrow's bit=1==valid when emitting ListArray /
     # StructArray, exactly as the top-level validity bridge does.
     #
-    # ENCAPSULATION: zero UnsafePointer in any signature below. Pointer
+    # ENCAPSULATION: zero Pointer in any signature below. Pointer
     # arithmetic is confined to the same-module `_var_storage` /
     # `_fixed_storage` (OwnedAlignedBuffer) typed-LE accessors — the public
     # cell methods take/return only Span / List / typed scalars (mirror of
@@ -2862,7 +2862,7 @@ struct RowBlock(Movable, Deinitable):
 #     var-string      : u32 LE length prefix + that many payload bytes
 #
 # Encapsulation: operate on `List[UInt8]` / `Span[UInt8]` only — zero
-# UnsafePointer, zero pointer arithmetic crosses any boundary.
+# Pointer, zero pointer arithmetic crosses any boundary.
 # =============================================================================
 
 
@@ -4515,7 +4515,7 @@ struct RowHashAggTable(Movable, Deinitable):
                     # `var_string_key_payload_at` is the KEY family's
                     # zero-copy cell reader (the tag-stripping sibling of
                     # `var_string_span_at`): a borrowed Span tied to this block,
-                    # no per-group heap allocation, no `UnsafePointer` spelled
+                    # no per-group heap allocation, no `Pointer` spelled
                     # here.
                     if self.rows.var_string_key_is_null_at(row, off):
                         sbld.push_null()

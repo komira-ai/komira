@@ -26,7 +26,7 @@
 #
 # Encapsulation: this module exposes only `ScannedCells` (the flat-buffer
 # struct). All cell access flows through `cell(r, c)` / `num_cells_in_row(r)`
-# index-math accessors; no UnsafePointer crosses any public boundary; no
+# index-math accessors; no Pointer crosses any public boundary; no
 # additional view-type or borrowed-pointer indirection is required at
 # call sites.
 # =============================================================================

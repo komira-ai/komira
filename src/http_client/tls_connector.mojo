@@ -32,7 +32,7 @@
 #   loop trips — see the §1 banner for why.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * ZERO `take_pointee` (Optional.take + OwnedPointer.into_inner are the
@@ -1345,7 +1345,7 @@ struct TlsConnector[
 #
 # Encapsulation: returns an owned `TlsConnector[KernelTcpConnector]` value (the
 # connector owns its `OwnedPointer[TlsConfig]` + underlying connector). ZERO
-# UnsafePointer / wildcard origin / unsafe_from_address crosses this boundary.
+# Pointer / wildcard origin / unsafe_from_address crosses this boundary.
 
 
 def default_client_tls_config(alpn_h2: Bool = False) raises -> TlsConfig:

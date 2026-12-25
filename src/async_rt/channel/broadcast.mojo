@@ -27,15 +27,16 @@
 #   - BroadcastSender / BroadcastReceiver public API uses ONLY typed
 #     scalars + status codes + BroadcastRecvOutcome.
 #   - `_shared: ArcPointer[_BroadcastShared[T]]` is the encapsulated internal field.
-#   - Zero UnsafePointer in public signatures; zero wildcard origins.
+#   - Zero Pointer in public signatures; zero wildcard origins.
 #
 # T bound: `Copyable & ImplicitlyCopyable & Movable & Deinitable`
 # (every subscriber gets a copy; T MUST be Copyable).
 # =============================================================================
 
 from std.atomic import Ordering, fence
-from std.memory import ArcPointer, OwnedPointer, alloc
-from std.memory import UnsafePointer
+from std.memory import ArcPointer, OwnedPointer
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32, AtomicU64
 
 
@@ -135,7 +136,7 @@ struct _BroadcastShared[
         # at pos=0 sets seq[0]=1, etc.
         # SAFETY: seq_raw is a fresh capacity-sized allocation we own. Each
         # slot is initialized to 0 (no value yet at any position).
-        var seq_raw = alloc[AtomicU64](Int(capacity))
+        var seq_raw = unsafe_alloc[AtomicU64](Int(capacity))
         for i in range(Int(capacity)):
             (seq_raw + i)[] = AtomicU64(UInt64(0))
         self._seq_array = OwnedPointer[AtomicU64](
@@ -147,26 +148,26 @@ struct _BroadcastShared[
         for _ in range(Int(capacity)):
             self._slots.append(Optional[Self.T]())
 
-        var pos_raw = alloc[AtomicU64](1)
+        var pos_raw = unsafe_alloc[AtomicU64](1)
         pos_raw[] = AtomicU64(UInt64(0))
         self._pos = OwnedPointer[AtomicU64](
             unsafe_from_raw_pointer=pos_raw
         )
 
-        var state_raw = alloc[AtomicI32](1)
+        var state_raw = unsafe_alloc[AtomicI32](1)
         state_raw[] = AtomicI32(Int32(0))
         self._state = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=state_raw
         )
 
         # Sub count starts at 1 (the receiver returned by `channel(cap)`).
-        var sub_raw = alloc[AtomicI32](1)
+        var sub_raw = unsafe_alloc[AtomicI32](1)
         sub_raw[] = AtomicI32(Int32(1))
         self._sub_count = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=sub_raw
         )
 
-        var wake_raw = alloc[AtomicI32](1)
+        var wake_raw = unsafe_alloc[AtomicI32](1)
         wake_raw[] = AtomicI32(Int32(0))
         self._wake_word = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=wake_raw
@@ -233,7 +234,7 @@ struct BroadcastSender[
         #
         # SAFETY: see above; _seq_array is a capacity-sized contiguous
         # allocation owned by self._shared.
-        var seq_base = UnsafePointer(to=self._shared[]._seq_array[]).unsafe_bitcast[Scalar[DType.uint64]]()
+        var seq_base = Pointer(to=self._shared[]._seq_array[]).unsafe_bitcast[Scalar[DType.uint64]]()
         # Release-store slot's seq = pos + 1 (signals to receiver that
         # this slot now holds the value at write-position pos).
         AtomicU64.store(seq_base + idx, pos + UInt64(1))
@@ -265,7 +266,7 @@ struct BroadcastSender[
         """Mark sender-side closed. Subscribers' next try_recv after their
         ring drains returns BCAST_RECV_CLOSED."""
         AtomicI32.store(
-            UnsafePointer(to=self._shared[]._state[]).unsafe_bitcast[Scalar[DType.int32]](),
+            Pointer(to=self._shared[]._state[]).unsafe_bitcast[Scalar[DType.int32]](),
             Int32(1),
         )
         _ = self._shared[]._wake_word[].fetch_add(Int32(1))
@@ -313,7 +314,7 @@ struct BroadcastReceiver[
         is INSIDE this module.
         """
         # SAFETY: see above.
-        var seq_base = UnsafePointer(to=self._shared[]._seq_array[]).unsafe_bitcast[Scalar[DType.uint64]]()
+        var seq_base = Pointer(to=self._shared[]._seq_array[]).unsafe_bitcast[Scalar[DType.uint64]]()
         var pos = self._shared[]._pos[].load()
         if pos == self._cursor:
             # No new values. Distinguish closed from empty.

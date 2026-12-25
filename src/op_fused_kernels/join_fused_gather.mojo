@@ -26,7 +26,7 @@
 # would multiply its compile time for a one-branch-per-step saving.
 # =============================================================================
 
-from std.memory import unsafe_memcpy, UnsafePointer
+from std.memory import unsafe_memcpy, Pointer
 from std.sys.intrinsics import prefetch, PrefetchOptions
 
 from arrow.arrow_types import ArrowType
@@ -97,7 +97,7 @@ def _copy_cell[
 ](
     mut dst: OwnedAlignedBuffer,
     dst_row: Int,
-    src: UnsafePointer[UInt8, so],
+    src: Pointer[UInt8, so],
     src_row: Int,
     es: Int,
 ):
@@ -109,16 +109,16 @@ def _copy_cell[
     var dst_view = dst.view_mut()
     var d = dst_view._unsafe_ptr()
     if es == 8:
-        (d.bitcast[Int64]() + dst_row)[] = (src.bitcast[Int64]() + src_row)[]
+        (d.unsafe_bitcast[Int64]() + dst_row)[] = (src.unsafe_bitcast[Int64]() + src_row)[]
     elif es == 4:
-        (d.bitcast[Int32]() + dst_row)[] = (src.bitcast[Int32]() + src_row)[]
+        (d.unsafe_bitcast[Int32]() + dst_row)[] = (src.unsafe_bitcast[Int32]() + src_row)[]
     else:
         unsafe_memcpy(dest=d + dst_row * es, src=src + src_row * es, count=es)
 
 
 def _column_values[
     o: ImmOrigin
-](ref [o] batch: RecordBatch, col: Int, es: Int) -> UnsafePointer[UInt8, o]:
+](ref [o] batch: RecordBatch, col: Int, es: Int) -> Pointer[UInt8, o]:
     """The address of the first logical value of column `col` of `batch`,
     whose values are `es` bytes wide (the column's slice offset applied).
 
@@ -158,7 +158,7 @@ def _prefetch_probe_ahead[
     _mut: Bool, o: Origin[mut=_mut], //
 ](
     join_builder: HashJoinBuilder,
-    probe_key_ptr: UnsafePointer[Scalar[DType.int64], o],
+    probe_key_ptr: Pointer[Scalar[DType.int64], o],
     probe_idx: Int,
     num_probe: Int,
     mask: UInt64,
@@ -173,7 +173,7 @@ def _prefetch_probe_ahead[
     if probe_idx + _PREFETCH_DISTANCE < num_probe:
         var fk = Int64((probe_key_ptr + probe_idx + _PREFETCH_DISTANCE)[])
         prefetch[params = PrefetchOptions().for_read().high_locality()](
-            (ht_ptr + Int(_hash_join_key(fk) & mask)).bitcast[Scalar[DType.int64]]()
+            (ht_ptr + Int(_hash_join_key(fk) & mask)).unsafe_bitcast[Scalar[DType.int64]]()
         )
     if probe_idx + _PREFETCH_DISTANCE // 2 < num_probe:
         var mk = Int64((probe_key_ptr + probe_idx + _PREFETCH_DISTANCE // 2)[])
@@ -181,11 +181,11 @@ def _prefetch_probe_ahead[
         if mc != _CHAIN_END:
             if join_builder._fused:
                 prefetch[params = PrefetchOptions().for_read().high_locality()](
-                    (kn_ptr + 2 * mc).bitcast[Scalar[DType.int64]]()
+                    (kn_ptr + 2 * mc).unsafe_bitcast[Scalar[DType.int64]]()
                 )
             else:
                 prefetch[params = PrefetchOptions().for_read().high_locality()](
-                    (bk_ptr + mc).bitcast[Scalar[DType.int64]]()
+                    (bk_ptr + mc).unsafe_bitcast[Scalar[DType.int64]]()
                 )
 
 
@@ -253,8 +253,8 @@ def assemble_inner_join_fused(
     var elem_sizes = List[Int](capacity=total_out)
     comptime lo = origin_of(left)
     comptime ro = origin_of(right)
-    var left_src = List[UnsafePointer[UInt8, lo]](capacity=n_left_out)
-    var right_src = List[UnsafePointer[UInt8, ro]](capacity=total_out - n_left_out)
+    var left_src = List[Pointer[UInt8, lo]](capacity=n_left_out)
+    var right_src = List[Pointer[UInt8, ro]](capacity=total_out - n_left_out)
     for c in range(total_out):
         if c < left_ncols:
             require_null_free_column(left, c, "assemble_inner_join_fused")
@@ -286,7 +286,7 @@ def assemble_inner_join_fused(
     # `view_ro` starts at the array's own offset, so a sliced key array is
     # read from its first logical key.
     var probe_key_view = probe_keys.view_ro()
-    var probe_key_ptr = probe_key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var probe_key_ptr = probe_key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     # SAFETY: the builder's lists, read-only for the call; the borrow of
     # `join_builder` keeps them alive.
     var ht_ptr = join_builder.hash_table.unsafe_ptr()
@@ -371,7 +371,7 @@ def _count_inner_matches(
     keys excluded."""
     var mask = UInt64(join_builder.capacity - 1)
     var key_view = probe_keys.view_ro()
-    var keys = key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var keys = key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     # SAFETY: as in `assemble_inner_join_fused`.
     var ht = join_builder.hash_table.unsafe_ptr()
     var bk = join_builder.build_keys.unsafe_ptr()
@@ -456,8 +456,8 @@ def assemble_inner_join_fused_projected(
     var elem_sizes = List[Int](capacity=num_out)
     var arrow_types = List[ArrowType](capacity=num_out)
     var src_slot = List[Int](capacity=num_out)
-    var probe_src = List[UnsafePointer[UInt8, po]]()
-    var build_src = List[UnsafePointer[UInt8, bo]]()
+    var probe_src = List[Pointer[UInt8, po]]()
+    var build_src = List[Pointer[UInt8, bo]]()
     for c in range(num_out):
         var is_left = sides[c] == _JSIDE_PROBE
         var use_probe = is_left if probe_is_left else not is_left
@@ -487,7 +487,7 @@ def assemble_inner_join_fused_projected(
 
     var mask = UInt64(join_builder.capacity - 1)
     var probe_key_view = probe_keys.view_ro()
-    var probe_key_ptr = probe_key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var probe_key_ptr = probe_key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     # SAFETY: as in `assemble_inner_join_fused`.
     var ht_ptr = join_builder.hash_table.unsafe_ptr()
     var bk_ptr = join_builder.build_keys.unsafe_ptr()

@@ -77,7 +77,7 @@
 # histogram coverage.
 #
 # Encapsulation: pure value flow — a local engine, POD `MetricPoint`s,
-# `List[MetricPoint]` out. No `UnsafePointer`, no wildcard origin, and the new
+# `List[MetricPoint]` out. No `Pointer`, no wildcard origin, and the new
 # `_metric_buf` is a plain owned `List[List[MetricPoint]]` on a struct field,
 # never inside a byte-backed slab.
 # =============================================================================

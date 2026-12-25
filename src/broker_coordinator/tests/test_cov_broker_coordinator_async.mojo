@@ -344,7 +344,7 @@ def _capture_begin() raises -> _Capture:
     var fds = SIMD[DType.int32, 2](-1, -1)
     # SAFETY: socketpair(2) writes two int32 into this local during the call.
     var rc = external_call["socketpair", Int32](
-        _AF_UNIX, _SOCK_STREAM, Int32(0), UnsafePointer(to=fds).bitcast[UInt8]()
+        _AF_UNIX, _SOCK_STREAM, Int32(0), Pointer(to=fds).unsafe_bitcast[UInt8]()
     )
     if rc < Int32(0):
         raise Error("test: socketpair() failed")

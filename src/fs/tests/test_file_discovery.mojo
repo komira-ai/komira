@@ -207,11 +207,11 @@ def _empty_dir(tag: String) raises -> String:
     var d = base + String("/g2_empty_") + tag + String("_") + String(Int(pid))
     var rm = String("rm -rf '") + d + String("'")
     var rm_l = rm
-    _ = external_call["system", Int32](rm_l.as_c_string_slice().unsafe_ptr())
+    _ = external_call["system", Int32](rm_l.as_c_string_slice().ptr())
     var mk = String("mkdir -p '") + d + String("'")
     var mk_l = mk
     var rc = external_call["system", Int32](
-        mk_l.as_c_string_slice().unsafe_ptr()
+        mk_l.as_c_string_slice().ptr()
     )
     if Int(rc) != 0:
         raise Error("_empty_dir: mkdir failed for " + d)

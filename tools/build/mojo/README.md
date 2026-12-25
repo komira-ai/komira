@@ -1277,7 +1277,7 @@ row. Lines starting with `#` and blank lines are skipped after the first.
 ```
 version	1.1
 abi_add	Int32	Int32,Int32	1.0
-abi_fill	None	UnsafePointer[UInt8],Int,UInt8	1.0
+abi_fill	None	Pointer[UInt8],Int,UInt8	1.0
 abi_touch	Int32	OpaquePointer	1.1
 ```
 
@@ -1287,16 +1287,18 @@ abi_touch	Int32	OpaquePointer	1.1
   argument type, a row whose `since` is above the golden version, a symbol listed twice, and a type outside the
   type map. A signature it cannot read (a generic function, a convention, a default value, `raises`) is a finding,
   never skipped.
-- **Types** are compared as written, without blanks, with an origin dropped: `UnsafePointer[UInt8, MutExternalOrigin]`
-  is `UnsafePointer[UInt8]`, and `OpaquePointer[...]` or `UnsafePointer[NoneType, ...]` is `OpaquePointer`.
+- **Types** are compared as written, without blanks, with an origin dropped: `Pointer[UInt8, MutExternalOrigin]`
+  is `Pointer[UInt8]`, and `OpaquePointer[...]` or `Pointer[NoneType, ...]` is `OpaquePointer`. `MutPointer`,
+  `ImmPointer` and `UnsafePointer` (Mojo 1.1's other name for `Pointer`) read as `Pointer`, and `MutOpaquePointer`
+  and `ImmOpaquePointer` as `OpaquePointer`, in the source and in the golden.
   The type map: `Int8` to `Int64` and `UInt8` to `UInt64` (`int8_t` to `uint64_t`), `Int` (`ptrdiff_t`), `UInt`
   (`size_t`), `Float32` (`float`), `Float64` (`double`), `OpaquePointer` (`void *`), `Handle` (`komira_handle`, an
-  alias the source declares for the opaque handle; the tool trusts the name) and `UnsafePointer[T]` of those
+  alias the source declares for the opaque handle; the tool trusts the name) and `Pointer[T]` of those
   (`T *`). `CStr` (`const char *`) and `ConstBytes` (`const uint8_t *`) are named types like `Handle`, with one
-  difference: a source that uses one must declare it at the top level as `comptime CStr = UnsafePointer[UInt8, ...]`,
+  difference: a source that uses one must declare it at the top level as `comptime CStr = Pointer[UInt8, ...]`,
   and a declaration of any other type is a finding, so the `const` cannot hide a pointer to something else.
   `ArrowStream` (`struct ArrowArrayStream *`) is a named type of the same kind: the source declares it as
-  `comptime ArrowStream = UnsafePointer[CArrowArrayStream, ...]`, the Mojo struct of the Arrow C stream's layout.
+  `comptime ArrowStream = Pointer[CArrowArrayStream, ...]`, the Mojo struct of the Arrow C stream's layout.
   Anything else, `Bool` and an alias such as `comptime Ptr = ...` included, is refused. Other pointers are emitted
   without `const`.
 - **Constants.** A row `constant<TAB>NAME<TAB>VALUE<TAB>since` (NAME starts `KOMIRA_`, VALUE a decimal integer from

@@ -20,7 +20,7 @@
 # kafka_server.wire. Persisting group offsets is the server's job (it
 # imports the store); this module is the wire codec only.
 #
-# Encapsulation: ZERO UnsafePointer in any signature. Decode borrows
+# Encapsulation: ZERO Pointer in any signature. Decode borrows
 # `Span[UInt8, origin]` via KafkaDecoder; encode appends to an owned List. All
 # structs are transient stack values (POD + owned String/List) — none stored in
 # a byte-slab, so no pointer can go stale across destroy and recreate.

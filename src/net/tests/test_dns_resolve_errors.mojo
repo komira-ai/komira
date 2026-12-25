@@ -47,8 +47,8 @@ def _raw_getaddrinfo_rc(host: String) raises -> Int32:
     # SAFETY: the C strings, the hints and the out-slot are locals that outlive
     # the call; getaddrinfo reads the first three and writes res_slot[0].
     var rc = external_call["getaddrinfo", Int32](
-        host_local.as_c_string_slice().unsafe_ptr(),
-        service.as_c_string_slice().unsafe_ptr(),
+        host_local.as_c_string_slice().ptr(),
+        service.as_c_string_slice().ptr(),
         hints.unsafe_ptr(),
         res_slot.unsafe_ptr(),
     )

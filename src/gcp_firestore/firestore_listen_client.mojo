@@ -18,7 +18,7 @@
 #      `process_received_frames` (so the SAME `_replenish_recv_window_after_data`
 #      WINDOW_UPDATE-at-drain-watermark logic fires on every pushed DATA frame),
 #      the SAME bounded park, and the SAME encapsulated H2ClientConnectionState —
-#      NO change to h2_client.mojo, NO UnsafePointer, NO wildcard origin.
+#      NO change to h2_client.mojo, NO Pointer, NO wildcard origin.
 #
 #   2. `FirestoreListenClient[S]` — the gRPC Listen wiring over that drive: build
 #      the `:path` (`/google.firestore.v1.Firestore/Listen`) + the gRPC request
@@ -45,7 +45,7 @@
 # print-access-token`) is passed as the gRPC `authorization: Bearer <token>`
 # metadata header. No token minting here — the caller supplies the token string.
 #
-# ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard
+# ENCAPSULATION. ZERO Pointer in any signature; ZERO wildcard
 # origins; ZERO unsafe_from_address. The h2 internals stay behind
 # H2ClientConnectionState's public API + the IoStream trait; the gRPC framing
 # stays behind ClientFramer; the proto stays behind firestore_listen_proto.
@@ -214,7 +214,7 @@ def drive_h2_recv_until_progress[S: IoStream, RT: Runtime](
     always fully flushed before returning on any new data, so WINDOW_UPDATE
     frames are on the wire promptly.
 
-    Encapsulation: no UnsafePointer, no wildcard; only IoStream methods +
+    Encapsulation: no Pointer, no wildcard; only IoStream methods +
     H2ClientConnectionState's public accessors."""
     var scratch = List[UInt8]()
     for _i in range(4096):
@@ -544,7 +544,7 @@ struct FirestoreListenClient[S: IoStream](Movable, Deinitable):
          the events collected this poll (possibly empty on a bounded no-progress
          park; the caller keeps polling).
 
-    Fields (all encapsulated; NO UnsafePointer, NO wildcard):
+    Fields (all encapsulated; NO Pointer, NO wildcard):
       _h2        — the h2 connection state (single-owner).
       _stream    — the dialed h2 IoStream (single-owner).
       _framer    — grpc's envelope framer (`ClientFramer`).

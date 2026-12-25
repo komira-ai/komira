@@ -145,7 +145,7 @@ def _decode_data_page(
             if acc.use_recycled_codes:
                 var dv = decode_ctx.codes_ref().view_mut()
                 var dest = Span[Int32, dv.origin](
-                    unsafe_ptr=dv._unsafe_ptr().bitcast[Int32]()
+                    unsafe_ptr=dv._unsafe_ptr().unsafe_bitcast[Int32]()
                     + acc.dict_idx_count,
                     length=actual,
                 )
@@ -153,7 +153,7 @@ def _decode_data_page(
             else:
                 var dv = acc.dict_idx_buf.value().view_mut()
                 var dest = Span[Int32, dv.origin](
-                    unsafe_ptr=dv._unsafe_ptr().bitcast[Int32]()
+                    unsafe_ptr=dv._unsafe_ptr().unsafe_bitcast[Int32]()
                     + acc.dict_idx_count,
                     length=actual,
                 )
@@ -366,13 +366,13 @@ def _append_delta(
         # than its chunk has left); `dv` borrows the buffer for the call.
         if ptype == ParquetType.INT32:
             var dest = Span[Int32, dv.origin](
-                unsafe_ptr=dv._unsafe_ptr().bitcast[Int32]() + acc.plain_elem_count,
+                unsafe_ptr=dv._unsafe_ptr().unsafe_bitcast[Int32]() + acc.plain_elem_count,
                 length=actual,
             )
             decoded = dec.decode_int32(actual, dest)
         else:
             var dest = Span[Int64, dv.origin](
-                unsafe_ptr=dv._unsafe_ptr().bitcast[Int64]() + acc.plain_elem_count,
+                unsafe_ptr=dv._unsafe_ptr().unsafe_bitcast[Int64]() + acc.plain_elem_count,
                 length=actual,
             )
             decoded = dec.decode_int64(actual, dest)

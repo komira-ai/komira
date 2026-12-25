@@ -27,7 +27,7 @@
 # their own format-specific cache.
 #
 # Pointer discipline:
-#   * No UnsafePointer in any method signature.
+#   * No Pointer in any method signature.
 #   * Reader returned by-value (Movable; caller stores in Slab).
 # =============================================================================
 
@@ -168,7 +168,7 @@ trait Reader(Movable, Deinitable):
     v0.2 ORC drop-in shape the spec described as "premature" but
     unblocks v0.1.
 
-    Pointer discipline: no UnsafePointer in any method signature.
+    Pointer discipline: no Pointer in any method signature.
     """
 
     @always_inline
@@ -593,7 +593,7 @@ trait ReaderFactory(Movable, Deinitable):
     One conformer per format (v0.1: ParquetReaderFactory).
     v0.2+: OrcReaderFactory, ArrowIpcReaderFactory.
 
-    Pointer discipline: no UnsafePointer in any method signature.
+    Pointer discipline: no Pointer in any method signature.
     Reader returned by-value; caller-side code stores into a Slab.
     """
 

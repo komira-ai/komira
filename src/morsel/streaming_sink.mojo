@@ -16,7 +16,7 @@
 # does NOT overload `MorselSinkImpl`.
 #
 # ENCAPSULATION (maintainer rule): every type here is a safe type. `CommitToken` is a
-# safe POD handle (no raw pointers). No `UnsafePointer` crosses any boundary.
+# safe POD handle (no raw pointers). No `Pointer` crosses any boundary.
 # =============================================================================
 
 from .morsel import Morsel
@@ -203,7 +203,7 @@ trait StreamingMorselSink(Movable, Deinitable):
 
     ENCAPSULATION: `consume` takes the delta morsel by OWNED MOVE
     (`var delta_morsel: Morsel`); `pre_commit` returns a SAFE POD
-    `CommitToken`. No `UnsafePointer` in any signature.
+    `CommitToken`. No `Pointer` in any signature.
     """
 
     def consume(mut self, worker_id: Int, var delta_morsel: Morsel) raises:

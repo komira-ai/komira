@@ -55,7 +55,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any public signature (surface is value / List /
+#   * ZERO Pointer in any public signature (surface is value / List /
 #     POD / the Movable substrate structs held by value).
 #   * ZERO wildcard origins. ZERO unsafe_from_address. ZERO take_pointee.
 #   * The compaction-index reuses `CasManifestStore[Storage]` (held by value)

@@ -38,7 +38,7 @@
 #   session.mojo. The derivation MECHANISM (HKDF-SHA-256 over the full 128-byte
 #   ratchet) is identical to Megolm.
 #
-# ENCAPSULATION + gap6 (safety gate): ZERO UnsafePointer in any signature;
+# ENCAPSULATION + gap6 (safety gate): ZERO Pointer in any signature;
 # ZERO wildcard origins (every Span is origin_of(local) — a concrete origin, NOT
 # wildcard widening); ZERO unsafe_from_address; ZERO take_pointee. gap6 N/A: the
 # ratchet state is an `Array[UInt8, 128]` — inline-stored bytes, no

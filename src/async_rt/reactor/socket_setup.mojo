@@ -19,7 +19,7 @@
 #
 # Pointer discipline:
 #   - All public functions return typed scalars / Array.
-#   - UnsafePointer is INTERNAL TO THIS MODULE — confined to the FFI
+#   - Pointer is INTERNAL TO THIS MODULE — confined to the FFI
 #     thunks below.
 #   - NO wildcard origins on the public surface.
 #

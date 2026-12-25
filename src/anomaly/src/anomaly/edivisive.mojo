@@ -61,7 +61,7 @@
 # digit, and the same p-value. Two implementations agreeing is what makes the
 # arithmetic evidence rather than one author's reading.
 #
-# Encapsulation: value types only, ZERO UnsafePointer, no wildcard origins.
+# Encapsulation: value types only, ZERO Pointer, no wildcard origins.
 # =============================================================================
 
 

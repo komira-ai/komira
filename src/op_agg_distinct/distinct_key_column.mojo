@@ -15,7 +15,7 @@
 # trait, and the fixed-width conformer `DistinctKeyColumn_Typed[dt, col]`; the
 # STRING conformer is `distinct_key_column_string`.
 #
-# Pointer rules: no `UnsafePointer` in any signature, no wildcard origin;
+# Pointer rules: no `Pointer` in any signature, no wildcard origin;
 # storage is `List` of POD.
 # =============================================================================
 

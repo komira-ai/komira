@@ -25,7 +25,7 @@
 # header map per RFC 7230 §4.1.2 — trailers in HTTP/1.1 are rarely used
 # and most servers either ignore or reject; we ignore).
 #
-# No UnsafePointer in any public sig. No wildcard origin.
+# No Pointer in any public sig. No wildcard origin.
 # =============================================================================
 
 from http_core.codec.h1.limits import (

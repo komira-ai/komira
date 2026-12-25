@@ -32,7 +32,7 @@
 # nanosecond-scale drain core would exhaust memory, which is why the index is
 # built off the drain path.
 #
-# No UnsafePointer in any signature; the views carry owned Strings (the engine
+# No Pointer in any signature; the views carry owned Strings (the engine
 # copied the arena), and the RecordBatch columns are List-owned via the public
 # factories.
 # =============================================================================

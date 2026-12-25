@@ -29,25 +29,84 @@ from_address	src/table_store/tests/test_table_store_si_thread_property.mojo	1	pr
 from_address	src/table_store/tests/test_table_store_unique_index.mojo	2	predates the lint
 partial_move	src/async_rt/runtime/local_dispatcher.mojo	3	predates the lint
 public_pointer	src/agg_api/accumulator_trait.mojo	1	predates the lint
+public_pointer	src/arrow/batch_view.mojo	3	written as Pointer before the lint read that name
 public_pointer	src/arrow/key_column_view.mojo	1	predates the lint
+public_pointer	src/arrow/string_column_view.mojo	3	written as Pointer before the lint read that name
 public_pointer	src/arrow_ipc/c_data_interface.mojo	2	predates the lint
 public_pointer	src/arrow_ipc/c_data_stream.mojo	4	predates the lint
+public_pointer	src/arrow_ipc/ipc_body_compression.mojo	5	written as Pointer before the lint read that name
+public_pointer	src/arrow_ipc/ipc_body_sink.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/arrow_ipc/ipc_decoder_dispatch.mojo	3	written as Pointer before the lint read that name
+public_pointer	src/arrow_ipc/ipc_flatbuf.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/arrow_ipc/ipc_morsel_fill.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/async_api/src/async_api/fork_join_shared.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/async_rt/runtime/morsel_step_driver.mojo	2	written as Pointer before the lint read that name
 public_pointer	src/async_rt/runtime/nested_borrow_bundle.mojo	2	predates the lint
+public_pointer	src/async_rt/runtime/parallel_fork_join.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/async_rt/runtime/parallel_fork_join_shared.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/async_rt/runtime/parallel_multiphase.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/async_rt/runtime/parallel_steal.mojo	1	written as Pointer before the lint read that name
 public_pointer	src/async_rt/runtime/shared_erasure.mojo	2	predates the lint
+public_pointer	src/avro/avro_ocf_writer.mojo	2	written as Pointer before the lint read that name
+public_pointer	src/avro/ocf_block_emit.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/avro/parallel_driver.mojo	1	written as Pointer before the lint read that name
 public_pointer	src/byte_buffer/src/byte_buffer/aligned_buffer_trait.mojo	2	predates the lint
 public_pointer	src/byte_buffer/src/byte_buffer/byte_view.mojo	1	predates the lint
 public_pointer	src/byte_buffer/src/byte_buffer/owned_aligned_buffer.mojo	2	predates the lint
 public_pointer	src/byte_buffer/src/byte_buffer/shared_aligned_buffer.mojo	3	predates the lint
+public_pointer	src/chunk/chunk.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/column_kernels/compiler_helpers.mojo	1	written as Pointer before the lint read that name
 public_pointer	src/containers/src/containers/slab.mojo	1	predates the lint
 public_pointer	src/compression/src/compression/compression.mojo	5	predates the lint
 public_pointer	src/compression/src/compression/compression_codecs.mojo	15	predates the lint
+public_pointer	src/csv/csv_sink.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/csv/parallel_reader.mojo	3	written as Pointer before the lint read that name
 public_pointer	src/db_sqlite/ffi.mojo	2	predates the lint
+public_pointer	src/dispatch_join_kernels/join_payload_narrow_exec.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/dispatch_join_kernels/join_payload_widen.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/dispatch_join_kernels/selection_flatten_parallel.mojo	1	written as Pointer before the lint read that name
 public_pointer	src/dynamic_filter/src/dynamic_filter/bloom_filter.mojo	5	predates the lint
 public_pointer	src/http_core/tls/ffi.mojo	1	predates the lint
+public_pointer	src/join_assembly/compiler_join_assembly.mojo	3	written as Pointer before the lint read that name
+public_pointer	src/join_assembly/join_chunk_plan.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/jsonl/columnar_materializer.mojo	2	written as Pointer before the lint read that name
+public_pointer	src/jsonl/schema_inference.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/log/src/log/logger.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/log/src/log/tracer.mojo	1	written as Pointer before the lint read that name
 public_pointer	src/morsel/morsel_source.mojo	3	predates the lint
 public_pointer	src/morsel/source_hooks.mojo	3	predates the lint
 public_pointer	src/morsel/vtable_source.mojo	1	predates the lint
+public_pointer	src/objectstore_s3/s3_fs_jobs.mojo	2	written as Pointer before the lint read that name
+public_pointer	src/op_agg_distinct/agg_sink_count_distinct.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/op_agg_slab/slab_hash_agg_sink_struct.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/op_agg_slab/slab_hash_agg_sink_struct_corr.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/op_agg_stage/agg_column.mojo	2	written as Pointer before the lint read that name
+public_pointer	src/op_agg_stage/hash_agg.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/op_join_probe/join_key_extract.mojo	2	written as Pointer before the lint read that name
+public_pointer	src/op_join_probe/join_multi_key_parallel_build.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/op_join_probe/join_multi_key_parallel_task.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/op_sort/sort_sink.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/op_sources/arrow_file_reader.mojo	2	written as Pointer before the lint read that name
+public_pointer	src/op_sources/arrow_file_reader_codec.mojo	2	written as Pointer before the lint read that name
+public_pointer	src/op_sources/arrow_file_reader_mmap.mojo	2	written as Pointer before the lint read that name
+public_pointer	src/op_sources/arrow_stream_reader.mojo	2	written as Pointer before the lint read that name
+public_pointer	src/op_window/partition_by_sink.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/op_window/topn_sink.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/operator_api/breaker_state_trait.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/operator_api/morsel_sink.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/orc/orc_reader.mojo	4	written as Pointer before the lint read that name
+public_pointer	src/orc/orc_writer.mojo	2	written as Pointer before the lint read that name
+public_pointer	src/orc/stream_compress_parallel.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/orc/stripe_emit.mojo	2	written as Pointer before the lint read that name
+public_pointer	src/parquet_scan/parquet_reader_factory.mojo	2	written as Pointer before the lint read that name
+public_pointer	src/parquet_scan/parquet_source.mojo	2	written as Pointer before the lint read that name
+public_pointer	src/parquet_scan/parquet_source_claim.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/parquet_scan/parquet_source_late_mat.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/parquet_scan/scan_chunk_sink.mojo	4	written as Pointer before the lint read that name
 public_pointer	src/simd_ops/src/simd_ops/simd_helpers.mojo	3	predates the lint
+public_pointer	src/trace/src/trace/tracer_handle.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/udf/frame_view.mojo	1	written as Pointer before the lint read that name
+public_pointer	src/udf/partition_row_view.mojo	1	written as Pointer before the lint read that name
 wildcard_origin	src/agg_api/accumulator_trait.mojo	2	predates the lint
 wildcard_origin	src/arrow/primitive_array.mojo	2	predates the lint
 wildcard_origin	src/arrow/record_batch.mojo	2	predates the lint

@@ -13,7 +13,7 @@
 # where most BFs are unselective.
 #
 # Pointer rules:
-#   - No UnsafePointer; pure inline state.
+#   - No Pointer; pure inline state.
 #   - Public API exposes typed values only (Bool / Int / Float64).
 #   - SelectivityTracker is Movable; works inside a Slab[...] without
 #     a stale-pointer hazard (no heap-owning inner fields).

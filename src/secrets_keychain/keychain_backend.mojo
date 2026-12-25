@@ -83,7 +83,7 @@ trait KeychainBackend(Movable, Deinitable):
     (fail fast and loud), and lands found bytes in a zeroizing `SecretValue`.
 
     `service` and `account` are both NAMES (the keychain's service/label + the
-    account/username), never values. No UnsafePointer crosses the boundary; no
+    account/username), never values. No Pointer crosses the boundary; no
     wildcard origin. Production binds a platform backend (the macOS `security`
     CLI through supervisor; libsecret and DPAPI are not provided); a test
     binds `StaticKeychainBackend` (a scripted map, hermetic).

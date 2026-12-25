@@ -41,7 +41,7 @@ def _i64(vals: List[Int]) -> Column[HeapRegion]:
     var arr = PrimitiveArray[DType.int64].allocate(len(vals))
     var ptr = arr._typed_ptr_mut()
     for i in range(len(vals)):
-        ptr.store[width=1](i, Scalar[DType.int64](vals[i]))
+        ptr.unsafe_store[width=1](i, Scalar[DType.int64](vals[i]))
     return Column.from_primitive[DType.int64](arr)
 
 
@@ -49,7 +49,7 @@ def _i32(vals: List[Int]) -> Column[HeapRegion]:
     var arr = PrimitiveArray[DType.int32].allocate(len(vals))
     var ptr = arr._typed_ptr_mut()
     for i in range(len(vals)):
-        ptr.store[width=1](i, Scalar[DType.int32](vals[i]))
+        ptr.unsafe_store[width=1](i, Scalar[DType.int32](vals[i]))
     return Column.from_primitive[DType.int32](arr)
 
 
@@ -57,7 +57,7 @@ def _f64(vals: List[Float64]) -> Column[HeapRegion]:
     var arr = PrimitiveArray[DType.float64].allocate(len(vals))
     var ptr = arr._typed_ptr_mut()
     for i in range(len(vals)):
-        ptr.store[width=1](i, vals[i])
+        ptr.unsafe_store[width=1](i, vals[i])
     return Column.from_primitive[DType.float64](arr)
 
 
@@ -65,7 +65,7 @@ def _f32(vals: List[Float64]) -> Column[HeapRegion]:
     var arr = PrimitiveArray[DType.float32].allocate(len(vals))
     var ptr = arr._typed_ptr_mut()
     for i in range(len(vals)):
-        ptr.store[width=1](i, Scalar[DType.float32](vals[i]))
+        ptr.unsafe_store[width=1](i, Scalar[DType.float32](vals[i]))
     return Column.from_primitive[DType.float32](arr)
 
 
@@ -73,7 +73,7 @@ def _date64(vals: List[Int]) -> Column[HeapRegion]:
     var arr = PrimitiveArray[DType.int64].allocate(len(vals))
     var ptr = arr._typed_ptr_mut()
     for i in range(len(vals)):
-        ptr.store[width=1](i, Scalar[DType.int64](vals[i]))
+        ptr.unsafe_store[width=1](i, Scalar[DType.int64](vals[i]))
     return Column.from_primitive_with_arrow_type[DType.int64](
         arr, ArrowType.DATE64
     )
@@ -239,9 +239,9 @@ def _dict_batch() raises -> RecordBatch:
     var dict_vals: List[String] = ["red", "green"]
     var idx = PrimitiveArray[DType.int32].allocate(3)
     var p = idx._typed_ptr_mut()
-    p.store[width=1](0, Int32(1))
-    p.store[width=1](1, Int32(0))
-    p.store[width=1](2, Int32(1))
+    p.unsafe_store[width=1](0, Int32(1))
+    p.unsafe_store[width=1](1, Int32(0))
+    p.unsafe_store[width=1](2, Int32(1))
     var arr = StringDictionaryArray(
         idx^, StringArray.from_strings(dict_vals), 3
     )

@@ -61,7 +61,7 @@ GRAPH_JSON = r'''{
       "root": "src/spsc_ring/src/spsc_ring",
       "srcs": [
         {"path": "src/spsc_ring/src/spsc_ring/__init__.mojo", "sha256": "1fcd2dcc399b48c42bc834d585a3c86da23b7426cd719abd651736127c9840e7"},
-        {"path": "src/spsc_ring/src/spsc_ring/_test_threads.mojo", "sha256": "497e8a468a2625e7c934b2d7f2ec8c5c8bfa7af6f9892d8ad304669d8d8ba25c"},
+        {"path": "src/spsc_ring/src/spsc_ring/_test_threads.mojo", "sha256": "71f451dd96afd3fc3574d02a075acac4ed5f4a86e72499564c02fd077d8e1c55"},
         {"path": "src/spsc_ring/src/spsc_ring/spsc_ring.mojo", "sha256": "15120fe21e02db9f7ec22480b14d6eb5c94e58567813861e3a9ae776a0b57942"}
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/containers@0.1.0#mojo1.1.0/lib"],
@@ -179,7 +179,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/spsc_ring/src/spsc_ring",
       "srcs": [
         {"path": "src/spsc_ring/src/spsc_ring/__init__.mojo", "sha256": "1fcd2dcc399b48c42bc834d585a3c86da23b7426cd719abd651736127c9840e7"},
-        {"path": "src/spsc_ring/src/spsc_ring/_test_threads.mojo", "sha256": "497e8a468a2625e7c934b2d7f2ec8c5c8bfa7af6f9892d8ad304669d8d8ba25c"},
+        {"path": "src/spsc_ring/src/spsc_ring/_test_threads.mojo", "sha256": "71f451dd96afd3fc3574d02a075acac4ed5f4a86e72499564c02fd077d8e1c55"},
         {"path": "src/spsc_ring/src/spsc_ring/spsc_ring.mojo", "sha256": "15120fe21e02db9f7ec22480b14d6eb5c94e58567813861e3a9ae776a0b57942"}
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/containers@0.1.0#mojo1.1.0/lib"],
@@ -294,7 +294,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/spsc_ring/src/spsc_ring",
       "srcs": [
         {"path": "src/spsc_ring/src/spsc_ring/__init__.mojo", "sha256": "1fcd2dcc399b48c42bc834d585a3c86da23b7426cd719abd651736127c9840e7"},
-        {"path": "src/spsc_ring/src/spsc_ring/_test_threads.mojo", "sha256": "497e8a468a2625e7c934b2d7f2ec8c5c8bfa7af6f9892d8ad304669d8d8ba25c"},
+        {"path": "src/spsc_ring/src/spsc_ring/_test_threads.mojo", "sha256": "71f451dd96afd3fc3574d02a075acac4ed5f4a86e72499564c02fd077d8e1c55"},
         {"path": "src/spsc_ring/src/spsc_ring/spsc_ring.mojo", "sha256": "15120fe21e02db9f7ec22480b14d6eb5c94e58567813861e3a9ae776a0b57942"}
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/containers@0.1.0#mojo1.1.0/lib"],

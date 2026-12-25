@@ -104,7 +104,7 @@
 #
 # =============================================================================
 # Encapsulation discipline (CLAUDE.md hard bans) — all satisfied:
-#   * ZERO UnsafePointer in any signature. Bytes flow as owned `List[UInt8]`.
+#   * ZERO Pointer in any signature. Bytes flow as owned `List[UInt8]`.
 #   * ZERO wildcard origins. The client is reached MUTABLY from immutable `self`
 #     through `ArcPointer.__getitem__` — a CONCRETE tracked origin (the Arc's own
 #     allocation), and NOT a byte-slab + `MutExternalOrigin` (the stale-origin

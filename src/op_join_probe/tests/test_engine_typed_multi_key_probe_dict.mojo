@@ -35,7 +35,7 @@ def _make_int64_col(name: String, values: List[Int]) raises -> Column[HeapRegion
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, Scalar[DType.int64](values[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.int64](values[i]))
     return Column.from_primitive(arr^)
 
 
@@ -54,7 +54,7 @@ def _make_dict_col(
     var idx_arr = PrimitiveArray[DType.int32].allocate(n)
     var p = idx_arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, Scalar[DType.int32](indices[i]))
+        p.unsafe_store[width=1](i, Scalar[DType.int32](indices[i]))
     var dict_sa = StringArray.from_strings(dictionary)
     var dict_arr = StringDictionaryArray.from_parts(idx_arr^, dict_sa^)
     return Column.from_dictionary(dict_arr)
@@ -78,10 +78,10 @@ def _make_dict_col_with_nulls(
         if null_mask[i]:
             null_count += 1
             idx_arr.validity.value().clear(i)
-            p.store[width=1](i, Scalar[DType.int32](0))
+            p.unsafe_store[width=1](i, Scalar[DType.int32](0))
         else:
             idx_arr.validity.value().set(i)
-            p.store[width=1](i, Scalar[DType.int32](indices[i]))
+            p.unsafe_store[width=1](i, Scalar[DType.int32](indices[i]))
     idx_arr.null_count = null_count
 
     var dict_sa = StringArray.from_strings(dictionary)

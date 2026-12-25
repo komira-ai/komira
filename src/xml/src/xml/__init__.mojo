@@ -27,7 +27,7 @@
 # subset instead, and still expands no entity. Nesting is bounded by
 # `XML_MAX_DEPTH`. See `xml_reader.mojo` and `xml_tree.mojo`.
 #
-# Encapsulation: no `UnsafePointer` crosses this module boundary.
+# Encapsulation: no `Pointer` crosses this module boundary.
 # =============================================================================
 
 from .xml_escape import (

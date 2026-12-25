@@ -30,7 +30,7 @@
 #       connector with no server name is refused before any handshake byte.
 #       Mutant: drop `_refuse_unverifiable_peer()` from `upgrade` -> red.
 #
-# Pointer discipline: UnsafePointer use is confined to the socketpair and
+# Pointer discipline: Pointer use is confined to the socketpair and
 # pthread FFI of this test: the FFI calls, the heap `_ServerArg` handed to
 # the server thread (its fields and the functions that build, run and free
 # it) and the PEM buffers it carries, with concrete or MutUntrackedOrigin
@@ -38,7 +38,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.pathlib import Path
 from std.testing import assert_equal, assert_true
 
@@ -90,14 +90,14 @@ comptime _SHORT_DEADLINE_US: Int64 = 300_000
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer; `None` is the all-zero (NULL) bit pattern. Never dereferenced.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 def _leaf_cert() raises -> String:
@@ -111,9 +111,9 @@ def _leaf_key() raises -> String:
 def _socketpair() raises -> Tuple[Int32, Int32]:
     var sv = Array[Int32, 2](fill=Int32(-1))
     # SAFETY: `sv` outlives the synchronous call; two Int32 slots.
-    var sv_ptr = UnsafePointer(to=sv).unsafe_origin_cast[
+    var sv_ptr = Pointer(to=sv).unsafe_origin_cast[
         MutUntrackedOrigin
-    ]().bitcast[Int32]()
+    ]().unsafe_bitcast[Int32]()
     var rc = external_call["socketpair", Int32](
         _AF_UNIX, _SOCK_STREAM, Int32(0), sv_ptr,
     )
@@ -257,32 +257,32 @@ def test_upgrade_refuses_pre_handshake_bytes() raises:
 @fieldwise_init
 struct _ServerArg(Copyable, Movable, Deinitable):
     var server_fd: Int32
-    var cert_ptr: UnsafePointer[UInt8, MutUntrackedOrigin]
+    var cert_ptr: Pointer[UInt8, MutUntrackedOrigin]
     var cert_len: Int
-    var key_ptr: UnsafePointer[UInt8, MutUntrackedOrigin]
+    var key_ptr: Pointer[UInt8, MutUntrackedOrigin]
     var key_len: Int
     # 0 = running, 1 = request read and reply sent, 2 = error,
     # 3 = the decrypted request differed from `_REQUEST`.
-    var done_flag_ptr: UnsafePointer[Int32, MutUntrackedOrigin]
+    var done_flag_ptr: Pointer[Int32, MutUntrackedOrigin]
 
 
 def _server_entry(
-    raw: UnsafePointer[NoneType, MutUntrackedOrigin]
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
+    raw: Pointer[NoneType, MutUntrackedOrigin]
+) -> Pointer[NoneType, MutUntrackedOrigin]:
     """Detached server thread; ABI of pthread `void* (*)(void*)`.
 
     # FFI-BOUNDARY: `raw` is the heap `_ServerArg` this thread owns and frees
     # after copying its POD fields. The cert/key buffers are freed by the main
     # thread after it observes the done flag. Raises are caught in
     # `_run_server` and reported through the flag."""
-    var arg = raw.bitcast[_ServerArg]()
+    var arg = raw.unsafe_bitcast[_ServerArg]()
     var server_fd = arg[].server_fd
     var cert_ptr = arg[].cert_ptr
     var cert_len = arg[].cert_len
     var key_ptr = arg[].key_ptr
     var key_len = arg[].key_len
     var done_flag_ptr = arg[].done_flag_ptr
-    arg.bitcast[UInt8]().free()
+    arg.unsafe_bitcast[UInt8]().unsafe_free()
     done_flag_ptr[] = _run_server(
         server_fd, cert_ptr, cert_len, key_ptr, key_len,
     )
@@ -291,9 +291,9 @@ def _server_entry(
 
 def _run_server(
     server_fd: Int32,
-    cert_ptr: UnsafePointer[UInt8, MutUntrackedOrigin],
+    cert_ptr: Pointer[UInt8, MutUntrackedOrigin],
     cert_len: Int,
-    key_ptr: UnsafePointer[UInt8, MutUntrackedOrigin],
+    key_ptr: Pointer[UInt8, MutUntrackedOrigin],
     key_len: Int,
 ) -> Int32:
     """TLS server: handshake, read `_REQUEST`, answer `_REPLY`, close."""
@@ -370,25 +370,25 @@ def _spawn_server_thread(
     server_fd: Int32,
     cert: String,
     key: String,
-    done_flag_ptr: UnsafePointer[Int32, MutUntrackedOrigin],
+    done_flag_ptr: Pointer[Int32, MutUntrackedOrigin],
 ) raises -> Tuple[
-    UnsafePointer[UInt8, MutUntrackedOrigin],
-    UnsafePointer[UInt8, MutUntrackedOrigin],
+    Pointer[UInt8, MutUntrackedOrigin],
+    Pointer[UInt8, MutUntrackedOrigin],
 ]:
     """pthread_create a detached server thread over heap copies of the cert
     and key; returns those buffers for the main thread to free."""
     var cert_len = cert.byte_length()
     var key_len = key.byte_length()
-    var cert_buf = alloc[UInt8](cert_len).unsafe_origin_cast[MutUntrackedOrigin]()
-    var key_buf = alloc[UInt8](key_len).unsafe_origin_cast[MutUntrackedOrigin]()
+    var cert_buf = unsafe_alloc[UInt8](cert_len).unsafe_origin_cast[MutUntrackedOrigin]()
+    var key_buf = unsafe_alloc[UInt8](key_len).unsafe_origin_cast[MutUntrackedOrigin]()
     var cs = cert.as_bytes()
     for i in range(cert_len):
         cert_buf[i] = cs[i]
     var ks = key.as_bytes()
     for i in range(key_len):
         key_buf[i] = ks[i]
-    var raw = alloc[_ServerArg](1)
-    UnsafePointer(to=raw[]).unsafe_write(
+    var raw = unsafe_alloc[_ServerArg](1)
+    Pointer(to=raw[]).unsafe_write(
         _ServerArg(
             server_fd=server_fd,
             cert_ptr=cert_buf,
@@ -398,12 +398,12 @@ def _spawn_server_thread(
             done_flag_ptr=done_flag_ptr,
         )
     )
-    var raw_void = raw.bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
+    var raw_void = raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
     var tid: Int64 = 0
     # SAFETY: `tid` outlives the synchronous pthread_create.
-    var slot = UnsafePointer(to=tid)
+    var slot = Pointer(to=tid)
     var rc = external_call["pthread_create", Int32](
-        slot.bitcast[UInt8](),
+        slot.unsafe_bitcast[UInt8](),
         _null_ptr[UInt8, MutUntrackedOrigin](),
         _server_entry,
         raw_void,
@@ -435,7 +435,7 @@ def test_upgrade_completes_and_carries_tls_application_data() raises:
     var done_flag: Int32 = 0
     # SAFETY: `done_flag` lives until this function returns, after the
     # server thread has written its final value (or the wait gave up).
-    var done_flag_ptr = UnsafePointer(to=done_flag).unsafe_origin_cast[
+    var done_flag_ptr = Pointer(to=done_flag).unsafe_origin_cast[
         MutUntrackedOrigin
     ]()
     var bufs = _spawn_server_thread(
@@ -484,8 +484,8 @@ def test_upgrade_completes_and_carries_tls_application_data() raises:
         "server thread: 1 = request matched and reply sent, 2 = error,"
         " 3 = decrypted request differed",
     )
-    bufs[0].free()
-    bufs[1].free()
+    bufs[0].unsafe_free()
+    bufs[1].unsafe_free()
     _ = tls^
     print("    OK: upgraded on the same socket; request and reply round-trip")
 

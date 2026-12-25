@@ -18,8 +18,8 @@
 #                                       `List[Int]` partials), the borrowed State.
 #     * `_RealSumSegment(Segment)`   — a REAL `Segment` whose
 #                                       `execute[State: KeepAlive]` uses the
-#                                       documented `UnsafePointer(to=state)
-#                                       .bitcast[Concrete]()` idiom (the EXACT
+#                                       documented `Pointer(to=state)
+#                                       .unsafe_bitcast[Concrete]()` idiom (the EXACT
 #                                       real Segment-impl shape, e.g.
 #                                       parallel_fork_join.mojo) — the
 #                                       SHARED Segment, one home, N shards read it.
@@ -48,7 +48,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI32, AtomicI64, AtomicU8
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_equal, assert_true
 
 from async_rt.cancellation.token import CancellationToken
@@ -105,7 +106,7 @@ struct _RealAggState(Movable, KeepAlive):
 
 struct _RealSumSegment(Segment):
     """The SHARED Segment — a REAL `Segment` impl. Its `execute[State]` uses the
-    DOCUMENTED real Segment idiom (`UnsafePointer(to=state).bitcast[Concrete]()`
+    DOCUMENTED real Segment idiom (`Pointer(to=state).unsafe_bitcast[Concrete]()`
     at entry, e.g. parallel_fork_join.mojo:89-97): reach the concrete State via
     one bitcast, then fold `input[tid]` into `partials[wid]`. Carries a POD
     `multiplier` discriminant (the "at most a POD dispatch discriminant" Segment
@@ -125,7 +126,7 @@ struct _RealSumSegment(Segment):
         # The bitcast resolves to the concrete State — the EXACT documented real
         # Segment idiom (worker_pool_traits.mojo:132-139,
         # parallel_fork_join.mojo:95). The pointer never escapes this body.
-        var sp = UnsafePointer(to=state).bitcast[_RealAggState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_RealAggState]()
         var tid = Int(task_id)
         var wid = Int(worker_id)
         # Fold input[tid] * multiplier into THIS shard's partial slot.
@@ -142,7 +143,7 @@ struct _RealErrorSlot(Movable, Deinitable):
     var message: String
 
     def __init__(out self):
-        var raw = alloc[AtomicU8](1)
+        var raw = unsafe_alloc[AtomicU8](1)
         raw[] = AtomicU8(UInt8(0))
         self._flag = OwnedPointer[AtomicU8](unsafe_from_raw_pointer=raw)
         self.message = String("")
@@ -193,12 +194,12 @@ struct _RealDispatchCtx(Movable, Deinitable):
     ):
         self.state = state^
         self.seg = seg^
-        var raw_if = alloc[AtomicI64](1)
+        var raw_if = unsafe_alloc[AtomicI64](1)
         raw_if[] = AtomicI64(in_flight_init)
         self.in_flight = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=raw_if
         )
-        var raw_ww = alloc[AtomicI32](1)
+        var raw_ww = unsafe_alloc[AtomicI32](1)
         raw_ww[] = AtomicI32(Int32(0))
         self.wake_word = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=raw_ww
@@ -341,7 +342,7 @@ def test_real_dispatch_shard_through_erasure_shared_segment() raises -> None:
 
     # The SHARED Segment's home address — every shard must observe THIS exact
     # address (a field of the ONE borrowed ctx) through the erased payload.
-    var seg_addr = Int(UnsafePointer(to=ctx.seg))
+    var seg_addr = Int(Pointer(to=ctx.seg))
 
     var handles = Slab[ErasedHandle]()
     var observed_seg_addrs = List[Int]()
@@ -351,7 +352,7 @@ def test_real_dispatch_shard_through_erasure_shared_segment() raises -> None:
         var shard = _RealShard[origin_of(ctx)](ctx, lo, hi, Int32(wid))
         # (a) BEFORE erasure: the shard sees the SHARED Segment home (the SAME
         # ctx.seg address) through the bound concrete-origin pointer.
-        observed_seg_addrs.append(Int(UnsafePointer(to=shard.ctx_ref().seg)))
+        observed_seg_addrs.append(Int(Pointer(to=shard.ctx_ref().seg)))
         handles.append(make_erased[_RealShard[origin_of(ctx)]](shard^))
 
     # (a) Every shard observed the SAME SHARED Segment address (no copy).
@@ -509,10 +510,10 @@ struct _EngineDrainWork[origin: Origin[mut=False]](
 
     def __init__(out self, var engine: CarriedHandle[SharedEngine, Self.origin]):
         self._engine = engine^
-        var raw_ne = alloc[Int](1)
+        var raw_ne = unsafe_alloc[Int](1)
         raw_ne[] = -1
         self._read_nonempty = OwnedPointer[Int](unsafe_from_raw_pointer=raw_ne)
-        var raw_nw = alloc[Int](1)
+        var raw_nw = unsafe_alloc[Int](1)
         raw_nw[] = -1
         self._read_num_workers = OwnedPointer[Int](unsafe_from_raw_pointer=raw_nw)
 
@@ -665,7 +666,7 @@ struct _EngineMutDrainWork[origin: Origin[mut=True]](
         out self, var engine: MutCarriedHandle[SharedEngine, Self.origin]
     ):
         self._engine = engine^
-        var raw = alloc[Int](1)
+        var raw = unsafe_alloc[Int](1)
         raw[] = -1
         self._drained = OwnedPointer[Int](unsafe_from_raw_pointer=raw)
 

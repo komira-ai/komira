@@ -88,7 +88,7 @@
 #
 # Ownership: the generated client owns its GrpcClient, which owns the
 # HttpClient through an OwnedPointer; the reactor, clock and token are owned
-# fields. No UnsafePointer in any signature.
+# fields. No Pointer in any signature.
 # =============================================================================
 
 from std.sys.info import CompilationTarget

@@ -128,7 +128,7 @@ struct Planted[MODE: Int](ArrowIpcCompression):
         o: Origin[mut=True], //,
     ](
         src: Span[UInt8, _],
-        dst: UnsafePointer[UInt8, o],
+        dst: Pointer[UInt8, o],
         dst_capacity: Int,
     ) raises -> Int:
         comptime if Self.MODE == DECOMPRESS_FAILS:
@@ -139,20 +139,20 @@ struct Planted[MODE: Int](ArrowIpcCompression):
         return got
 
     @staticmethod
-    def create_dctx() raises -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+    def create_dctx() raises -> Pointer[UInt8, MutUntrackedOrigin]:
         return Lz4Frame.create_dctx()
 
     @staticmethod
-    def free_dctx(var dctx: UnsafePointer[UInt8, MutUntrackedOrigin]):
+    def free_dctx(var dctx: Pointer[UInt8, MutUntrackedOrigin]):
         Lz4Frame.free_dctx(dctx)
 
     @staticmethod
     def decompress_into_with_dctx[
         o: Origin[mut=True], //,
     ](
-        dctx: UnsafePointer[UInt8, MutUntrackedOrigin],
+        dctx: Pointer[UInt8, MutUntrackedOrigin],
         src: Span[UInt8, _],
-        dst: UnsafePointer[UInt8, o],
+        dst: Pointer[UInt8, o],
         dst_capacity: Int,
     ) raises -> Int:
         comptime if Self.MODE == DECOMPRESS_FAILS:
@@ -173,7 +173,7 @@ struct Planted[MODE: Int](ArrowIpcCompression):
         o: Origin[mut=True], //,
     ](
         src: Span[UInt8, _],
-        dst: UnsafePointer[UInt8, o],
+        dst: Pointer[UInt8, o],
         dst_capacity: Int,
     ) raises -> Int:
         comptime if Self.MODE == COMPRESS_FAILS:

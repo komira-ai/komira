@@ -21,7 +21,7 @@
 # use (production threads its own reactor through the `[RT]` methods directly).
 #
 # Encapsulation: String / List[DbValue] in, DbRows / DbRow / UInt64 out — no
-# UnsafePointer, no reactor handle, crosses the helper boundary. The
+# Pointer, no reactor handle, crosses the helper boundary. The
 # BlockingRuntime + reactor are stack-local to each call and drop at return.
 # =============================================================================
 

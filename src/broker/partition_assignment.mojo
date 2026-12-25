@@ -49,7 +49,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature — every type here is a plain Movable +
+#   * ZERO Pointer in any signature — every type here is a plain Movable +
 #     Copyable value (String node ids + Int partition ids + small POD counters).
 #   * ZERO wildcard origins / unsafe_from_address / take_pointee.
 #   * These are stack values, never byte-slab elements. The only
@@ -104,7 +104,7 @@ from std.time import perf_counter_ns
 #                    a displaced prior-boot writer is fenced by generation even
 #                    if a shard_id ever did collide.
 #
-# Encapsulation: pure value transforms (String + Int + Int64). ZERO UnsafePointer
+# Encapsulation: pure value transforms (String + Int + Int64). ZERO Pointer
 # in any signature; the only FFI is the `getpid` vsyscall + the boot-nonce clock
 # read (a stack-local SIMD scratch for gettimeofday-free entropy — perf_counter).
 # These are stack Strings/ints, never byte-slab elements.
@@ -930,7 +930,7 @@ struct Assignment(Copyable, Movable, Deinitable):
 # is tiny (broker clusters are single/double-digit nodes), so the on-demand walk
 # is cheap and keeps the view a pure Span + scalar-Int aggregate.
 #
-# ENCAPSULATION: zero UnsafePointer crosses any boundary; all byte arithmetic is
+# ENCAPSULATION: zero Pointer crosses any boundary; all byte arithmetic is
 # in this struct's private methods with `# SAFETY:` comments and is bounds-checked
 # against `len(self._body)` (the header validation at construction guarantees the
 # node table + owners array fit, so the per-field reads are in range).
@@ -1797,7 +1797,7 @@ def _aparse_int_array(
 # =============================================================================
 # Little-endian scalar codec helpers (the binary assignment body). All
 # arithmetic is on plain owned `List[UInt8]` + typed scalars; ZERO
-# UnsafePointer, ZERO wildcard origin. Each helper returns a typed scalar /
+# Pointer, ZERO wildcard origin. Each helper returns a typed scalar /
 # appends typed bytes — no pointer crosses any boundary.
 # =============================================================================
 

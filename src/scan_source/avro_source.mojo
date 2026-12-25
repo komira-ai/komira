@@ -28,7 +28,7 @@
 # lives on `EngineContext` and roots the plan at a SOURCE_KIND_ROW scan
 # over this source.
 #
-# Encapsulation: no `UnsafePointer` in any public sig. Movable+Copyable +
+# Encapsulation: no `Pointer` in any public sig. Movable+Copyable +
 # Deinitable per SourceLike trait bound.
 # =============================================================================
 
@@ -54,7 +54,7 @@ def _avro_source_fnv1a_prime() -> UInt64:
 
 def _avro_source_hash_string(s: String) -> UInt64:
     """FNV-1a 64-bit hash over a String's bytes. Walks via `as_bytes()`
-    (no UnsafePointer in the public surface)."""
+    (no Pointer in the public surface)."""
     var h: UInt64 = _avro_source_fnv1a_offset_basis()
     var prime: UInt64 = _avro_source_fnv1a_prime()
     var b = s.as_bytes()

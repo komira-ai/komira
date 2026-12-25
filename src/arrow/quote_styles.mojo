@@ -13,7 +13,7 @@
 #                        formula-prefix opt-in on write; CR-only newlines
 #   - Posix:             backslash-escape; `\"` for embedded quote
 #
-# Encapsulation: pure comptime constants — no UnsafePointer surface,
+# Encapsulation: pure comptime constants — no Pointer surface,
 # no wildcard origins, no fields beyond a `_reserved: Bool` field-tag.
 # =============================================================================
 

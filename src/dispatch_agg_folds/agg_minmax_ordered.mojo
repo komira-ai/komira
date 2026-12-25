@@ -10,7 +10,7 @@
 # aggregate plumbing (name resolution, the decline contract, the streaming
 # entries) stays in `agg_scalar_fold.mojo` and calls in.
 #
-# Encapsulation (pointer rules): no `UnsafePointer` in any signature
+# Encapsulation (pointer rules): no `Pointer` in any signature
 # here; the readers go through `RecordBatch`'s own typed accessors.
 # =============================================================================
 

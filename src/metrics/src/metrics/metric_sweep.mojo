@@ -136,7 +136,7 @@
 #   ceiling              its own budget
 #
 # Encapsulation: a `Slab[SeriesTable]` and a `List[MetricPoint]`, both
-# heap-owning and both `Movable`. No `UnsafePointer` in any signature, no
+# heap-owning and both `Movable`. No `Pointer` in any signature, no
 # wildcard origin, no field holding a caller's stack pointer — `tick` takes the
 # tables and the sink as PARAMETERS, so the compiler tracks both lifetimes.
 # =============================================================================

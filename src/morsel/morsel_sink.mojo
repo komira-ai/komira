@@ -28,9 +28,9 @@ trait MorselSinkImpl(Movable, Deinitable):
     executor can call it from multiple worker threads without aliasing a
     `mut` binding. In Mojo, `def f(self)` means immutable borrow --
     NOT by-value like Rust's `fn f(self)`. Sinks that need per-worker
-    mutable state hold it behind an `UnsafePointer[...]`-backed slab (one
+    mutable state hold it behind a `Pointer[...]`-backed slab (one
     slot per worker, indexed by `worker_id`) allocated in
-    `resize_worker_state`. The UnsafePointer slab provides interior
+    `resize_worker_state`. The Pointer slab provides interior
     mutability through the borrowed self. `combine()` then merges the
     per-worker slots single-threaded after all workers have joined.
 

@@ -31,7 +31,7 @@
 # stale column the proto dropped).
 #
 # Encapsulation: the surface is `Migration` / String / List / typed
-# scalars only — ZERO UnsafePointer crosses any boundary. `Migration` carries a
+# scalars only — ZERO Pointer crosses any boundary. `Migration` carries a
 # single heap field per String, relocation-safe in a growing `List[Migration]`.
 # =============================================================================
 

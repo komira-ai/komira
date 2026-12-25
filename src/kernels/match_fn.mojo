@@ -14,7 +14,7 @@
 #     The kernel writes the data bitmap (`out_mask`) lane-by-lane.
 #     Errors caught at the operator boundary (one check per chunk).
 #   - All input / output buffers are typed `PrimitiveArray[T]` / `Bitmap`;
-#     NO `UnsafePointer` crosses any module boundary (the
+#     NO `Pointer` crosses any module boundary (the
 #     encapsulation rule).
 #
 # Why the kernel writes a packed-bit MASK (`Bitmap`), not a selection vector
@@ -46,7 +46,7 @@
 # validity branch is the entire performance argument.
 #
 # Mojo discipline:
-#   - No `UnsafePointer` in any signature on this trait or its conformers.
+#   - No `Pointer` in any signature on this trait or its conformers.
 #   - No wildcard origins (`MutAnyOrigin` / `ImmutAnyOrigin` / `MutExternalOrigin`)
 #     anywhere — kernel state is pure-comptime + immutable inputs.
 #   - File < 1000 LOC.

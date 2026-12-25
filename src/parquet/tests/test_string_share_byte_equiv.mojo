@@ -60,7 +60,7 @@
 #   M8  `scan_copy_trace.string_share_enabled` reads the latch the wrong way
 #       round -> KILLED BY `test_gate_flips_in_process`.
 #
-# Hard-rule audit: no UnsafePointer in any test signature; no wildcard origins;
+# Hard-rule audit: no Pointer in any test signature; no wildcard origins;
 # no `take_pointee` field-swap; the file is well under the 1000-line cap.
 # =============================================================================
 

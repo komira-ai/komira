@@ -16,7 +16,7 @@
 # table has NEVER been committed, it returns an empty summary.
 #
 # Encapsulation: the store is taken by `ref`; every buffer is an owned
-# List[UInt8]; the return is an owned List[SummaryKV]. ZERO UnsafePointer in any
+# List[UInt8]; the return is an owned List[SummaryKV]. ZERO Pointer in any
 # signature; ZERO wildcard origins.
 # =============================================================================
 

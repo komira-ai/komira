@@ -176,7 +176,7 @@ def _set_sndbuf(fd: Int32, bytes: Int) raises:
         level,
         opt,
         # SAFETY: `val` is a stack local read synchronously; nothing retains it.
-        UnsafePointer(to=val).bitcast[UInt8](),
+        Pointer(to=val).unsafe_bitcast[UInt8](),
         UInt32(4),
     )
     if rc < 0:

@@ -22,7 +22,7 @@
 # Reuses the message-framing primitives from codec_grpc — the only
 # wire-level difference is where trailers go.
 #
-# Encapsulation: NO UnsafePointer in any public sig; ZERO wildcard origins.
+# Encapsulation: NO Pointer in any public sig; ZERO wildcard origins.
 # =============================================================================
 
 from .envelope import (

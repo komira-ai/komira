@@ -196,7 +196,7 @@ trait ExprNameSink(Movable):
     CONCRETE origin (`Pointer[T, origin]`, the `Tracer[origin]` / `ChunkView
     [origin]` shape) so the two public wrappers keep their existing
     `mut out: List[String]` / `mut cols: Set[String]` signatures with no copy
-    and no `UnsafePointer`.
+    and no `Pointer`.
     """
 
     comptime KIND: NameSinkKind = NameSinkKind.ORDERED

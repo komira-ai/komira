@@ -61,7 +61,7 @@
 #   3. the elapsed time TRACKS the stated wall at TWO different values. One
 #      value is satisfied by any constant; two are not.
 #
-# Pointer discipline: the only UnsafePointer use is the socketpair /
+# Pointer discipline: the only Pointer use is the socketpair /
 # send FFI thunk, confined to this file's helpers, concrete origins, no
 # wildcard, no cross-module pointer. Mirrors the sibling
 # `test_h2_park_deadline_no_wedge.mojo`.
@@ -115,11 +115,11 @@ def _socketpair() -> SIMD[DType.int32, 2]:
     (a_fd, b_fd), or (-1,-1) on failure.
 
     SAFETY: stack-local SIMD pair; libc writes 2 int32 into it; never escapes —
-    UnsafePointer confined to this FFI thunk per the encapsulation rule."""
+    Pointer confined to this FFI thunk per the encapsulation rule."""
     var fds = SIMD[DType.int32, 2](-1, -1)
     var rc = external_call["socketpair", Int32](
         _AF_UNIX, _SOCK_STREAM, Int32(0),
-        UnsafePointer(to=fds).bitcast[UInt8](),
+        Pointer(to=fds).unsafe_bitcast[UInt8](),
     )
     if rc < 0:
         return SIMD[DType.int32, 2](-1, -1)

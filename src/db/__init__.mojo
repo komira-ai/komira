@@ -22,7 +22,7 @@ Public surface (what a generated `*_db.mojo` imports):
 It depends on uuid (Uuid), json (JSON scanner) and async_rt
 (the reactor seam), and modifies no other package.
 
-Encapsulation: no UnsafePointer crosses any public boundary; no wildcard
+Encapsulation: no Pointer crosses any public boundary; no wildcard
 origins; no unsafe_from_address. The value carriers each hold a single heap
 field, so no stale pointer survives a destroy-and-recreate (see the
 db_value.mojo / db_row.mojo banners).

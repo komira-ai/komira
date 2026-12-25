@@ -24,7 +24,8 @@
 # Both are stable: equal strings keep their input order.
 # =============================================================================
 
-from std.memory import alloc, unsafe_memcpy
+from std.memory import unsafe_memcpy
+from std.memory.alloc import unsafe_alloc
 
 from counters.keyeq_census import keyeq_record, KEYEQ_SORTSTR_RUN_IDENT
 from arrow.column import Column
@@ -95,18 +96,18 @@ def sort_indices_string(
     if n == 1:
         return indices^
     var idx_view = indices.view_mut()
-    var idx_ptr = idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var idx_ptr = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
 
     # SAFETY: `keys` is borrowed for the whole call; the offset and data
     # views below keep its buffers' borrows alive across the merge sort.
     var offs_view = keys._offsets.value().view_ro()
-    var offsets_ptr = offs_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var offsets_ptr = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var data_view = keys._data.view_ro()
     var data_ptr = data_view._unsafe_ptr()
     var col_offset = keys._offset
 
     # SAFETY: `tmp` is owned by this frame and freed before return.
-    var tmp = alloc[Scalar[DType.int32]](n)
+    var tmp = unsafe_alloc[Scalar[DType.int32]](n)
     if keys._validity:
         ref bm = keys._validity.value()
         _merge_sort_string_validity(
@@ -118,7 +119,7 @@ def sort_indices_string(
             idx_ptr, tmp, offsets_ptr, data_ptr, col_offset,
             0, n, descending,
         )
-    tmp.free()
+    tmp.unsafe_free()
     return indices^
 
 # =============================================================================
@@ -126,7 +127,7 @@ def sort_indices_string(
 # =============================================================================
 #
 # SAFETY: The comparator and its sort callees take origin-polymorphic
-# `UnsafePointer`s extracted from `Column._offsets`/`_data`. Each call
+# `Pointer`s extracted from `Column._offsets`/`_data`. Each call
 # site pins the origin to the borrowed `Column`, so ASAP-destruction
 # tracking is preserved; no pointer outlives the call.
 
@@ -135,8 +136,8 @@ def sort_indices_string(
 def _string_lt[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     a: Int,
     b: Int,
@@ -179,10 +180,10 @@ def _merge_sort_string[
     o_idx: Origin[mut=True], o_tmp: Origin[mut=True],
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_idx],
-    tmp: UnsafePointer[Scalar[DType.int32], o_tmp],
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    idx_ptr: Pointer[Scalar[DType.int32], o_idx],
+    tmp: Pointer[Scalar[DType.int32], o_tmp],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     lo: Int,
     hi: Int,
@@ -217,9 +218,9 @@ def _insertion_sort_string[
     o_idx: Origin[mut=True],
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_idx],
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    idx_ptr: Pointer[Scalar[DType.int32], o_idx],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     lo: Int,
     hi: Int,
@@ -255,10 +256,10 @@ def _merge_string[
     o_idx: Origin[mut=True], o_tmp: Origin[mut=True],
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_idx],
-    tmp: UnsafePointer[Scalar[DType.int32], o_tmp],
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    idx_ptr: Pointer[Scalar[DType.int32], o_idx],
+    tmp: Pointer[Scalar[DType.int32], o_tmp],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     lo: Int,
     mid: Int,
@@ -329,8 +330,8 @@ def _merge_string[
 def _string_compare_null_aware[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     bm: Bitmap[HeapRegion],
     a: Int,
@@ -366,10 +367,10 @@ def _merge_sort_string_validity[
     o_off: Origin[mut=False], o_data: Origin[mut=False],
     o_bm: Origin[mut=False],
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_idx],
-    tmp: UnsafePointer[Scalar[DType.int32], o_tmp],
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    idx_ptr: Pointer[Scalar[DType.int32], o_idx],
+    tmp: Pointer[Scalar[DType.int32], o_tmp],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     ref [o_bm] bm: Bitmap[HeapRegion],
     lo: Int,
@@ -403,9 +404,9 @@ def _insertion_sort_string_validity[
     o_off: Origin[mut=False], o_data: Origin[mut=False],
     o_bm: Origin[mut=False],
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_idx],
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    idx_ptr: Pointer[Scalar[DType.int32], o_idx],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     ref [o_bm] bm: Bitmap[HeapRegion],
     lo: Int,
@@ -436,10 +437,10 @@ def _merge_string_validity[
     o_off: Origin[mut=False], o_data: Origin[mut=False],
     o_bm: Origin[mut=False],
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_idx],
-    tmp: UnsafePointer[Scalar[DType.int32], o_tmp],
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    idx_ptr: Pointer[Scalar[DType.int32], o_idx],
+    tmp: Pointer[Scalar[DType.int32], o_tmp],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     ref [o_bm] bm: Bitmap[HeapRegion],
     lo: Int,
@@ -495,7 +496,7 @@ def _merge_string_validity[
 # order, so the permutation is the one the byte-compare merge sort produces.
 #
 # SAFETY: like the comparator above, every helper takes origin-polymorphic
-# `UnsafePointer`s extracted from `Column._offsets`/`_data`; each call site
+# `Pointer`s extracted from `Column._offsets`/`_data`; each call site
 # pins the origin to the borrowed `keys`. No pointer outlives a call and none
 # crosses the module boundary: the helpers are private, and the public entry
 # returns a `PrimitiveArray`.
@@ -505,8 +506,8 @@ def _merge_string_validity[
 def _pack_string_prefix_chunk[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     row: Int,
     chunk_no: Int,
@@ -543,10 +544,10 @@ def _prefix_key_sort_segment[
     o_idx: Origin[mut=True], o_tmp: Origin[mut=True],
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_idx],
-    tmp: UnsafePointer[Scalar[DType.int32], o_tmp],
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    idx_ptr: Pointer[Scalar[DType.int32], o_idx],
+    tmp: Pointer[Scalar[DType.int32], o_tmp],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     lo: Int,
     hi: Int,
@@ -581,7 +582,7 @@ def _prefix_key_sort_segment[
     # reverse would break that).
     var seg_keys = PrimitiveArray[DType.uint64].allocate(seg_n)
     var seg_keys_view = seg_keys.view_mut()
-    var seg_keys_ptr = seg_keys_view._unsafe_ptr().bitcast[Scalar[DType.uint64]]()
+    var seg_keys_ptr = seg_keys_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint64]]()
     for i in range(seg_n):
         var row = Int((idx_ptr + lo + i)[])
         var k = _pack_string_prefix_chunk(
@@ -596,7 +597,7 @@ def _prefix_key_sort_segment[
 
     # Apply the local permutation to idx[lo:hi) via the scratch buffer.
     var lp_view = local_perm.view_ro()
-    var lp_ptr = lp_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var lp_ptr = lp_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     for i in range(seg_n):
         (tmp + lo + i)[] = (idx_ptr + lo + Int((lp_ptr + i)[]))[]
     unsafe_memcpy(dest=idx_ptr + lo, src=tmp + lo, count=seg_n)
@@ -742,15 +743,15 @@ def _sort_indices_string_prefix_key(
 
     var indices = PrimitiveArray[DType.int32].allocate(n)
     var idx_view = indices.view_mut()
-    var idx_ptr = idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var idx_ptr = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
 
     var offs_view = keys._offsets.value().view_ro()
-    var offsets_ptr = offs_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var offsets_ptr = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var data_view = keys._data.view_ro()
     var data_ptr = data_view._unsafe_ptr()
     var col_offset = keys._offset
 
-    var tmp = alloc[Scalar[DType.int32]](n)
+    var tmp = unsafe_alloc[Scalar[DType.int32]](n)
 
     var has_validity = keys._validity.__bool__()
 
@@ -795,5 +796,5 @@ def _sort_indices_string_prefix_key(
         unsafe_memcpy(dest=tmp + n_null, src=idx_ptr, count=n_valid)
         unsafe_memcpy(dest=idx_ptr, src=tmp, count=n)
 
-    tmp.free()
+    tmp.unsafe_free()
     return indices^

@@ -26,7 +26,7 @@
 #     that generates body bytes on-the-fly (zero backing storage,
 #     ~8 stack slots) — required so the 2 GiB test body never
 #     materializes in process memory.
-#   * ZERO new UnsafePointer in any public signature.
+#   * ZERO new Pointer in any public signature.
 # =============================================================================
 
 from std.sys.info import CompilationTarget

@@ -103,10 +103,10 @@ def _libc_path_call(name: StaticString, a: String, b: String) -> Int32:
     # libc call; no pointer escapes.
     if name == "rename":
         return external_call["rename", Int32](
-            x.as_c_string_slice().unsafe_ptr(), y.as_c_string_slice().unsafe_ptr()
+            x.as_c_string_slice().ptr(), y.as_c_string_slice().ptr()
         )
     return external_call["symlink", Int32](
-        x.as_c_string_slice().unsafe_ptr(), y.as_c_string_slice().unsafe_ptr()
+        x.as_c_string_slice().ptr(), y.as_c_string_slice().ptr()
     )
 
 
@@ -236,10 +236,10 @@ def _short_read_size(path: String) -> Int:
     # SAFETY: `p` pins the path; `fd`/`size`/`stage` are locals the shim
     # writes during the synchronous call only.
     var rc = external_call["komira_objstore_open_for_read", Int32](
-        p.as_c_string_slice().unsafe_ptr(),
-        UnsafePointer(to=fd),
-        UnsafePointer(to=size),
-        UnsafePointer(to=stage),
+        p.as_c_string_slice().ptr(),
+        Pointer(to=fd),
+        Pointer(to=size),
+        Pointer(to=stage),
     )
     if rc != 0:
         return -1
@@ -250,7 +250,7 @@ def _short_read_size(path: String) -> Int:
     # SAFETY: `buf` holds n + 1 bytes and the shim writes at most n; it closes
     # `fd` on every path. `got` is a local out-param.
     var rrc = external_call["komira_objstore_read_exact_close", Int32](
-        fd, buf.unsafe_ptr(), Int64(n), UnsafePointer(to=got)
+        fd, buf.unsafe_ptr(), Int64(n), Pointer(to=got)
     )
     if rrc != 0 or Int(got) >= n:
         return -1

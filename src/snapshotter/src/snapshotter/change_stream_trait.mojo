@@ -46,7 +46,7 @@
 # `iceberg` dep: the seam names the CELL, and Iceberg is one CONSUMER of
 # the seam, not its supplier.
 #
-# ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard origins;
+# ENCAPSULATION. ZERO Pointer in any signature; ZERO wildcard origins;
 # ZERO unsafe_from_address. `ChangeRecord` is a plain owned-field struct (an Int
 # op tag + a String sequence cursor + three `List[RowCell]` images). RowCell has
 # no pointer field and lives only in a plain List, never a byte-slab, so no
@@ -108,7 +108,7 @@ struct ChangeRecord(Copyable, Movable, Deinitable):
       * key     -> always non-empty (a keyless change cannot be equality-deleted)
 
     A plain owned-field struct. RowCell has NO pointer field and lives only in
-    a plain `List`, never a byte-slab. No wildcard origin, no UnsafePointer
+    a plain `List`, never a byte-slab. No wildcard origin, no Pointer
     field."""
 
     var op: Int
@@ -348,7 +348,7 @@ trait ChangeStreamListener(Movable, Deinitable):
     The seam is POLLING-shaped (a `poll(cursor) -> batch` pull). DynamoDB Streams
     is natively polling; Firestore Watch is push (a bidi stream) but adapts to
     this pull by buffering server pushes and draining them per `poll` — so the
-    ONE snapshotter loop drives both. No UnsafePointer crosses the boundary; the
+    ONE snapshotter loop drives both. No Pointer crosses the boundary; the
     cursor is an opaque `String` the provider interprets.
 
     NOTE (deliberately NOT here). The snapshotter main loop, the checkpoint, and

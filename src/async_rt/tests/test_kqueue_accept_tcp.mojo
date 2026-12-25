@@ -21,7 +21,7 @@
 
 from std.sys.info import CompilationTarget
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.testing import assert_true, assert_equal
 
 from async_rt.ops.waker_sink import NoopSink
@@ -224,10 +224,10 @@ def _server_loop_repro(reactor_ptr_addr: Int, listener_ptr_addr: Int, listen_fd:
     pthread-related optimizer behavior. If this hangs, the bug is shape
     of the loop body. If it passes, the bug is pthread-context-specific.
     """
-    var r_ptr = UnsafePointer[Reactor[NoopSink], MutUntrackedOrigin](
+    var r_ptr = Pointer[Reactor[NoopSink], MutUntrackedOrigin](
         unsafe_from_address=reactor_ptr_addr,
     )
-    var l_ptr = UnsafePointer[TcpListener, MutUntrackedOrigin](
+    var l_ptr = Pointer[TcpListener, MutUntrackedOrigin](
         unsafe_from_address=listener_ptr_addr,
     )
 
@@ -301,8 +301,8 @@ def test_kqueue_server_loop_repro() raises:
 
         # Run repro flow.
         var n = _server_loop_repro(
-            Int(UnsafePointer(to=r)),
-            Int(UnsafePointer(to=listener)),
+            Int(Pointer(to=r)),
+            Int(Pointer(to=listener)),
             listen_fd,
         )
         assert_true(

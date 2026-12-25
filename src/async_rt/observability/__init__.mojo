@@ -10,7 +10,7 @@
 # `_imbalance_metrics` fields on Worker[S]) waits for a real task scheduler.
 #
 # Pointer discipline:
-#   - ZERO UnsafePointer in any public method signature.
+#   - ZERO Pointer in any public method signature.
 #   - ZERO ArcPointer in any field — single-owner
 #   - ZERO wildcard origins on public surface.
 #   - ZERO unsafe_from_address.

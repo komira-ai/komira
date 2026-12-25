@@ -19,7 +19,7 @@
 #   - Other: returns -1; caller skips assertion (no platform-skip silent
 #     case is shipped — every supported test platform must succeed).
 #
-# Pointer discipline: ZERO new UnsafePointer in public sigs;
+# Pointer discipline: ZERO new Pointer in public sigs;
 # ZERO new wildcard origins; ZERO new unsafe_from_address. All FFI is
 # via external_call with concrete signatures.
 # =============================================================================
@@ -55,7 +55,7 @@ def _live_thread_count() -> Int64:
         var path = String("/proc/self/task")
         # DIR* return as Int (uintptr); 0 = NULL.
         var dirp = external_call["opendir", Int](
-            path.as_c_string_slice().unsafe_ptr()
+            path.as_c_string_slice().ptr()
         )
         if dirp == Int(0):
             return Int64(-1)

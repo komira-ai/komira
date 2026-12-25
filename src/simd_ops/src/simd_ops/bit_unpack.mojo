@@ -16,7 +16,7 @@
 # explicit.
 #
 # Encapsulation: the PUBLIC API takes a borrowed `Span[UInt8, _]` source view
-# and a mutable `Span[Int64, _]` destination view — NO raw UnsafePointer crosses
+# and a mutable `Span[Int64, _]` destination view — NO raw Pointer crosses
 # this module boundary. The internal helpers use concrete-origin pointers
 # obtained from those spans for SIMD load/store only (with # SAFETY: notes);
 # they never escape.
@@ -107,9 +107,9 @@ def _build_be_spread_table_u64[B: Int]() -> SIMD[DType.uint8, 16]:
 def _unpack_byte_aligned_le4[
     so: Origin[mut=False], do: Origin[mut=True]
 ](
-    src: UnsafePointer[UInt8, so],
+    src: Pointer[UInt8, so],
     count: Int,
-    dst: UnsafePointer[Int64, do],
+    dst: Pointer[Int64, do],
     B: Int,
 ):
     """Byte-aligned unpack for B in {1,2,3,4} bytes/value via uint32-lane PSHUFB
@@ -133,13 +133,13 @@ def _unpack_byte_aligned_le4[
     # Process 4 values/iter; the 16-byte load at byte offset i*B must stay in
     # bounds (<= total_bytes), so stop while i*B + 16 <= total_bytes.
     while i + 4 <= count and (i * B + 16) <= total_bytes:
-        var window = src.load[width=16](i * B)
+        var window = src.unsafe_load[width=16](i * B)
         # PSHUFB semantics: out[k] = window[table[k]] (table holds byte-select
         # indices into the 16-byte window; index 0x80 high-bit -> zero-fill).
         var spread = table_lookup_u8x16(window, table)
         var u32 = bitcast[DType.uint32, 4](spread)
         var vals = _bswap32_lane(u32)
-        dst.store[width=4](
+        dst.unsafe_store[width=4](
             i, vals.cast[DType.uint64]().cast[DType.int64]()
         )
         i += 4
@@ -148,16 +148,16 @@ def _unpack_byte_aligned_le4[
         var v: UInt64 = 0
         for k in range(B):
             v = (v << 8) | UInt64(Int(src[i * B + k]))
-        dst.store(i, Int64(v))
+        dst.unsafe_store(i, Int64(v))
         i += 1
 
 
 def _unpack_byte_aligned_le8[
     so: Origin[mut=False], do: Origin[mut=True]
 ](
-    src: UnsafePointer[UInt8, so],
+    src: Pointer[UInt8, so],
     count: Int,
-    dst: UnsafePointer[Int64, do],
+    dst: Pointer[Int64, do],
     B: Int,
 ):
     """Byte-aligned unpack for B in {5,6,7,8} bytes/value via uint64-lane PSHUFB
@@ -176,19 +176,19 @@ def _unpack_byte_aligned_le8[
     else:
         table = _build_be_spread_table_u64[8]()
     while i + 2 <= count and (i * B + 16) <= (count * B):
-        var window = src.load[width=16](i * B)
+        var window = src.unsafe_load[width=16](i * B)
         # PSHUFB semantics: out[k] = window[table[k]] (table holds byte-select
         # indices into the 16-byte window; index 0x80 high-bit -> zero-fill).
         var spread = table_lookup_u8x16(window, table)
         var u64 = bitcast[DType.uint64, 2](spread)
         var vals = _bswap64_lane(u64)
-        dst.store[width=2](i, vals.cast[DType.int64]())
+        dst.unsafe_store[width=2](i, vals.cast[DType.int64]())
         i += 2
     while i < count:
         var v: UInt64 = 0
         for k in range(B):
             v = (v << 8) | UInt64(Int(src[i * B + k]))
-        dst.store(i, Int64(v))
+        dst.unsafe_store(i, Int64(v))
         i += 1
 
 
@@ -200,9 +200,9 @@ def _unpack_byte_aligned_le8[
 def _unpack_w1[
     so: Origin[mut=False], do: Origin[mut=True]
 ](
-    src: UnsafePointer[UInt8, so],
+    src: Pointer[UInt8, so],
     count: Int,
-    dst: UnsafePointer[Int64, do],
+    dst: Pointer[Int64, do],
 ):
     """1-bit unpack: each byte = 8 values, MSB-first.
 
@@ -214,19 +214,19 @@ def _unpack_w1[
     var limit = n_bytes - (n_bytes % W)
     # Process W input bytes -> 8*W output values per iteration.
     while i < limit:
-        var raw = src.load[width=W](i)  # SIMD[uint8, W]
+        var raw = src.unsafe_load[width=W](i)  # SIMD[uint8, W]
         comptime for bit in range(8):
             var lane = (raw >> UInt8(7 - bit)) & 1
             var ext = lane.cast[DType.uint64]().cast[DType.int64]()
             # Output value for byte b, bit position `bit` is at index b*8 + bit.
             comptime for b in range(W):
-                dst.store(8 * (i + b) + bit, ext[b])
+                dst.unsafe_store(8 * (i + b) + bit, ext[b])
         i += W
     # Whole-byte scalar tail.
     while i < n_bytes:
         var byte = Int(src[i])
         comptime for bit in range(8):
-            dst.store(8 * i + bit, Int64((byte >> (7 - bit)) & 1))
+            dst.unsafe_store(8 * i + bit, Int64((byte >> (7 - bit)) & 1))
         i += 1
     # Final partial byte (count not a multiple of 8).
     var done = n_bytes * 8
@@ -234,15 +234,15 @@ def _unpack_w1[
         var byte = Int(src[n_bytes])
         var rem = count - done
         for bit in range(rem):
-            dst.store(done + bit, Int64((byte >> (7 - bit)) & 1))
+            dst.unsafe_store(done + bit, Int64((byte >> (7 - bit)) & 1))
 
 
 def _unpack_w2[
     so: Origin[mut=False], do: Origin[mut=True]
 ](
-    src: UnsafePointer[UInt8, so],
+    src: Pointer[UInt8, so],
     count: Int,
-    dst: UnsafePointer[Int64, do],
+    dst: Pointer[Int64, do],
 ):
     """2-bit unpack: each byte = 4 values, MSB-first (bits [7:6],[5:4],[3:2],[1:0]).
 
@@ -253,25 +253,25 @@ def _unpack_w2[
     var i = 0
     var limit = n_bytes - (n_bytes % W)
     while i < limit:
-        var raw = src.load[width=W](i)
+        var raw = src.unsafe_load[width=W](i)
         comptime for f in range(4):
             var shift = UInt8(6 - 2 * f)
             var lane = (raw >> shift) & 0x3
             var ext = lane.cast[DType.uint64]().cast[DType.int64]()
             comptime for b in range(W):
-                dst.store(4 * (i + b) + f, ext[b])
+                dst.unsafe_store(4 * (i + b) + f, ext[b])
         i += W
     while i < n_bytes:
         var byte = Int(src[i])
         comptime for f in range(4):
-            dst.store(4 * i + f, Int64((byte >> (6 - 2 * f)) & 0x3))
+            dst.unsafe_store(4 * i + f, Int64((byte >> (6 - 2 * f)) & 0x3))
         i += 1
     var done = n_bytes * 4
     if done < count:
         var byte = Int(src[n_bytes])
         var rem = count - done
         for f in range(rem):
-            dst.store(done + f, Int64((byte >> (6 - 2 * f)) & 0x3))
+            dst.unsafe_store(done + f, Int64((byte >> (6 - 2 * f)) & 0x3))
 
 
 # =============================================================================
@@ -307,7 +307,7 @@ def simd_unpack_bits[
         # SAFETY: dst pre-sized to >= count by caller.
         var dp = dst.unsafe_ptr()
         for i in range(count):
-            dp.store[width=1](i, Int64(0))
+            dp.unsafe_store[width=1](i, Int64(0))
         return True
 
     # Validate input has enough bytes for the contiguous packed run.

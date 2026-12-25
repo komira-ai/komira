@@ -19,6 +19,34 @@ def _count(hay: String, needle: String) -> Int:
     return n
 
 
+def _is_name_byte(b: Int) -> Bool:
+    # [A-Za-z0-9_]: a byte that continues an identifier.
+    return (b >= 97 and b <= 122) or (b >= 65 and b <= 90) or (b >= 48 and b <= 57) or (
+        b == 95
+    )
+
+
+def _raw_pointer_count(hay: String) -> Int:
+    """How often `Pointer` or `UnsafePointer` appears as a whole name.
+
+    `ArcPointer`, `OwnedPointer` and `OpaquePointer` are other names, so a
+    signature that takes an `Optional[ArcPointer[...]]` names no raw pointer.
+    """
+    var bytes = hay.as_bytes()
+    var names: List[String] = ["Pointer", "UnsafePointer"]
+    var n = 0
+    for k in range(len(names)):
+        var at = hay.find(names[k])
+        while at >= 0:
+            var end = at + names[k].byte_length()
+            var starts = at == 0 or not _is_name_byte(Int(bytes[at - 1]))
+            var ends = end == len(bytes) or not _is_name_byte(Int(bytes[end]))
+            if starts and ends:
+                n += 1
+            at = hay.find(names[k], end)
+    return n
+
+
 def _read(name: String) raises -> String:
     with open(String("lib/") + name, "r") as f:
         return f.read()
@@ -41,7 +69,6 @@ def test_no_environment_read() raises:
         "libc",
         "from komira",
         "import komira",
-        "UnsafePointer",
         "unsafe_from_address",
     ]
     var files = materialize[_FILES]()
@@ -53,6 +80,11 @@ def test_no_environment_read() raises:
                 0,
                 files[i] + " names " + banned[j] + "; the package is plain values",
             )
+        assert_equal(
+            _raw_pointer_count(text),
+            0,
+            files[i] + " names a raw pointer; the package is plain values",
+        )
 
 
 def test_the_scan_saw_the_package() raises:
@@ -72,7 +104,19 @@ def test_the_scan_saw_the_package() raises:
     assert_true(_read("metadata.mojo").byte_length() > 10000)
 
 
+def test_raw_pointer_count_reads_whole_names() raises:
+    # An Optional[ArcPointer[...]] argument is a shared owner, not a raw
+    # pointer; only Pointer and UnsafePointer as whole names count.
+    assert_equal(_raw_pointer_count("var mmap: Optional[ArcPointer[MmapRegion]]"), 0)
+    assert_equal(_raw_pointer_count("a: OwnedPointer[T], b: OpaquePointer, c: PointerLike"), 0)
+    assert_equal(_raw_pointer_count("p: Pointer[UInt8, o]"), 1)
+    assert_equal(_raw_pointer_count("(p: UnsafePointer[UInt8, o]) -> Pointer[Int, o]"), 2)
+    assert_equal(_raw_pointer_count("Pointer"), 1)
+    assert_equal(_raw_pointer_count(""), 0)
+
+
 def main() raises:
+    test_raw_pointer_count_reads_whole_names()
     test_no_environment_read()
     test_the_scan_saw_the_package()
     print("OK")

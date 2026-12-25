@@ -55,7 +55,7 @@ comptime _LZMA_BUF_ERROR: Int32 = 10
 @always_inline
 def _ptr(
     s: Span[UInt8, _], ref scratch: Array[UInt8, 1]
-) -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+) -> Pointer[UInt8, MutUntrackedOrigin]:
     """The address liblzma uses for `s`: the Span's own, or `scratch` when
     `s` is empty (an empty Span may carry a null pointer)."""
     # SAFETY: used only for the synchronous call it is built for; the Span's
@@ -76,17 +76,17 @@ def _ptr(
 
 
 @always_inline
-def _null_allocator() -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+def _null_allocator() -> Pointer[UInt8, MutUntrackedOrigin]:
     """NULL, liblzma's "use malloc and free" allocator argument.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer and `None` is the all-zero bit pattern, so the bitcast is
     # NULL without an address made from an integer. liblzma never
     # dereferences it.
     """
-    var none: Optional[UnsafePointer[UInt8, MutUntrackedOrigin]] = None
-    return UnsafePointer(to=none).bitcast[
-        UnsafePointer[UInt8, MutUntrackedOrigin]
+    var none: Optional[Pointer[UInt8, MutUntrackedOrigin]] = None
+    return Pointer(to=none).unsafe_bitcast[
+        Pointer[UInt8, MutUntrackedOrigin]
     ]()[]
 
 
@@ -118,7 +118,7 @@ def xz_compress_into[
         _ptr(src, src_scratch),
         UInt64(n),
         _ptr(dst, dst_scratch),
-        UnsafePointer(to=out_pos).unsafe_origin_cast[MutUntrackedOrigin](),
+        Pointer(to=out_pos).unsafe_origin_cast[MutUntrackedOrigin](),
         UInt64(cap),
     )
     if rc != _LZMA_OK:
@@ -162,14 +162,14 @@ def xz_decompress_into[
     # updating `limit`, `in_pos` and `out_pos`, stack locals. All are alive
     # across this synchronous call; liblzma keeps none of the pointers.
     var rc = handle_ptr[].call["lzma_stream_buffer_decode", Int32](
-        UnsafePointer(to=limit).unsafe_origin_cast[MutUntrackedOrigin](),
+        Pointer(to=limit).unsafe_origin_cast[MutUntrackedOrigin](),
         UInt32(0),  # flags
         _null_allocator(),
         _ptr(src, src_scratch),
-        UnsafePointer(to=in_pos).unsafe_origin_cast[MutUntrackedOrigin](),
+        Pointer(to=in_pos).unsafe_origin_cast[MutUntrackedOrigin](),
         UInt64(n),
         _ptr(dst, dst_scratch),
-        UnsafePointer(to=out_pos).unsafe_origin_cast[MutUntrackedOrigin](),
+        Pointer(to=out_pos).unsafe_origin_cast[MutUntrackedOrigin](),
         UInt64(cap),
     )
     # Read back after the call so the three slots stay live across it: a

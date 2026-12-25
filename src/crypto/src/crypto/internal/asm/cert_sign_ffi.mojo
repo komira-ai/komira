@@ -15,7 +15,6 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
 
 from crypto.cert.pki_types import (
     CertificateTemplate,
@@ -461,7 +460,7 @@ def _sign(cert: _X509, key: _Pkey, function: StaticString) raises -> List[UInt8]
     var m = external_call["komira_awslc_i2d_X509", Int32, _FfiHandle, _FfiBytePtr](
         cert.p, _addr_of(out.p)
     )
-    _ = _need(out.p.bitcast[NoneType](), PKI_LIBRARY, function, "i2d_X509 failed")
+    _ = _need(out.p.unsafe_bitcast[NoneType](), PKI_LIBRARY, function, "i2d_X509 failed")
     return _copy_out(out, Int(m))
 
 

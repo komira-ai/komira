@@ -177,20 +177,20 @@ def _make_col(
             mult = Int64(3000000019)
         for i in range(m):
             if full[i] < 0:
-                p.store[width=1](i, Int64(777))
+                p.unsafe_store[width=1](i, Int64(777))
                 arr._set_null(i)
             else:
-                p.store[width=1](i, (Int64(full[i]) - 1) * mult)
+                p.unsafe_store[width=1](i, (Int64(full[i]) - 1) * mult)
         col = Column.from_primitive[DType.int64](arr^)
     elif kind == 1:
         var arr = PrimitiveArray[DType.int32].allocate_nullable(m)
         var p = arr._typed_ptr_mut()
         for i in range(m):
             if full[i] < 0:
-                p.store[width=1](i, Int32(777))
+                p.unsafe_store[width=1](i, Int32(777))
                 arr._set_null(i)
             else:
-                p.store[width=1](i, Int32(full[i]) - 1)
+                p.unsafe_store[width=1](i, Int32(full[i]) - 1)
         col = Column.from_primitive[DType.int32](arr^)
     elif kind == 2:
         var arr: PrimitiveArray[DType.float64]
@@ -201,10 +201,10 @@ def _make_col(
         var p = arr._typed_ptr_mut()
         for i in range(m):
             if full[i] < 0:
-                p.store[width=1](i, Float64(5.5))
+                p.unsafe_store[width=1](i, Float64(5.5))
                 arr._set_null(i)
             else:
-                p.store[width=1](i, _f_of(full[i], rng.next()))
+                p.unsafe_store[width=1](i, _f_of(full[i], rng.next()))
         col = Column.from_primitive[DType.float64](arr^)
     elif kind == 3:
         var vals = List[String]()
@@ -235,13 +235,13 @@ def _make_col(
             dl.append(String("zz"))
         for i in range(m):
             if full[i] < 0:
-                p.store[width=1](i, Int32(0))
+                p.unsafe_store[width=1](i, Int32(0))
                 idx._set_null(i)
             else:
                 if dvar == 0:
-                    p.store[width=1](i, Int32(full[i]))
+                    p.unsafe_store[width=1](i, Int32(full[i]))
                 else:
-                    p.store[width=1](i, Int32(6 - full[i]))
+                    p.unsafe_store[width=1](i, Int32(6 - full[i]))
         var dsa = StringArray.from_strings(dl)
         var da = StringDictionaryArray.from_parts(idx^, dsa^)
         col = Column.from_dictionary(da)

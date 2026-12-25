@@ -32,7 +32,7 @@
 
 from std.collections import List
 from std.builtin.swap import swap
-from std.memory import OwnedPointer, Pointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
 
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -122,7 +122,7 @@ struct _GroupFinalizeTask[
         # to `run_with_state` (the Task is instantiated with the same two
         # origins). Task `t` writes ONLY slot-indices `[t*chunk, (t+1)*chunk)`
         # (disjoint); `states` and `slots` are IMMUTABLE shared borrows.
-        var sp = UnsafePointer(to=state).bitcast[ConcreteState]()
+        var sp = Pointer(to=state).unsafe_bitcast[ConcreteState]()
         var t = Int(task_id)
         var n = sp[].n
         var nw = sp[].nw

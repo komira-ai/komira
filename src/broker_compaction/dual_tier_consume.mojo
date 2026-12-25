@@ -22,7 +22,7 @@
 # re-query live in `broker` (`dual_tier_resolve`); this module is the
 # format-aware decode and the GET fetch.
 #
-# No UnsafePointer in any signature; the substrate is held by value.
+# No Pointer in any signature; the substrate is held by value.
 # =============================================================================
 
 from arrow.concat import concat_record_batches_nway

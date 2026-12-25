@@ -39,7 +39,8 @@
 
 from std.sys.info import CompilationTarget
 
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 from std.testing import assert_equal, assert_true
 
@@ -293,13 +294,13 @@ def _socketpair() -> SIMD[DType.int32, 2]:
     not compile if we used pipe + `write`.
 
     SAFETY: stack-local SIMD pair; libc socketpair writes 2 int32
-    into the buffer. Never escapes the function. UnsafePointer
+    into the buffer. Never escapes the function. Pointer
     confined to this local FFI thunk per the encapsulation rule.
     """
     var fds = SIMD[DType.int32, 2](-1, -1)
     var rc = external_call["socketpair", Int32](
         _AF_UNIX, _SOCK_STREAM, Int32(0),
-        UnsafePointer(to=fds).bitcast[UInt8](),
+        Pointer(to=fds).unsafe_bitcast[UInt8](),
     )
     if rc < 0:
         return SIMD[DType.int32, 2](-1, -1)
@@ -316,7 +317,7 @@ def _send_byte(fd: Int32) -> Int64:
     -1 on error."""
     var byte: UInt8 = 0x42
     var rc = external_call["send", Int64](
-        fd, UnsafePointer(to=byte).bitcast[UInt8](), UInt(1), Int32(0),
+        fd, Pointer(to=byte).unsafe_bitcast[UInt8](), UInt(1), Int32(0),
     )
     return rc
 
@@ -332,7 +333,7 @@ def _drain_byte(fd: Int32) -> Int64:
     """
     var byte: UInt8 = 0
     var rc = external_call["recv", Int64](
-        fd, UnsafePointer(to=byte).bitcast[UInt8](), UInt(1),
+        fd, Pointer(to=byte).unsafe_bitcast[UInt8](), UInt(1),
         Int32(0x80),  # MSG_DONTWAIT on Darwin.
     )
     return rc
@@ -398,7 +399,7 @@ struct _SimpleCounter(KeepAlive, Movable, Deinitable):
     var counter: OwnedPointer[AtomicI64]
 
     def __init__(out self):
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         raw[] = AtomicI64(Int64(0))
         self.counter = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=raw,
@@ -415,7 +416,7 @@ struct _CountSegment(Segment, Deinitable):
     def execute[S: KeepAlive](
         mut self, mut state: S, worker_id: Int32, task_id: Int64
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[_SimpleCounter]()
+        var sp = Pointer(to=state).unsafe_bitcast[_SimpleCounter]()
         _ = sp[].counter[].fetch_add(Int64(1))
         _ = worker_id
         _ = task_id

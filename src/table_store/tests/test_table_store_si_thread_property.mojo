@@ -53,8 +53,8 @@
 # through the WAL. Per-thread results are heap-stable OwnedPointer pointees read
 # after join (DISJOINT slots — writer w writes only its own).
 #
-# Encapsulation / stale-reuse: ZERO UnsafePointer in any PUBLIC signature; the only
-# UnsafePointer uses are the sanctioned FFI-BOUNDARY pthread-launch carve-out
+# Encapsulation / stale-reuse: ZERO Pointer in any PUBLIC signature; the only
+# Pointer uses are the sanctioned FFI-BOUNDARY pthread-launch carve-out
 # (heap-box arg + results-addr), each with a SAFETY block, identical to the
 # established in-tree concurrency test. The shared store is ArcPointer-backed
 # (genuine cross-thread sharing). No byte-slab element, no unsafe_from_address
@@ -62,7 +62,8 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import alloc, OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from containers.slab import Slab
 
@@ -90,17 +91,17 @@ from table_store.table_store import (
 )
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (replaces the b2-removed null
-    UnsafePointer ctor / the `_unsafe_null=()` b1 idiom).
+    Pointer ctor / the `_unsafe_null=()` b1 idiom).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Origin `o` is concrete; the NULL sentinel is never
     # dereferenced (placeholder / explicit C-NULL arg).
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 
@@ -261,7 +262,7 @@ def _run_thread(mut arg: _ThreadArg) raises:
     # address is a main-thread `OwnedPointer[_ThreadResults]` pointee, alive
     # until the main thread joins this pthread. DISJOINTNESS: thread `t` writes
     # ONLY its own results slot. No realloc of the slot.
-    var results_ptr = UnsafePointer[_ThreadResults, MutUntrackedOrigin](
+    var results_ptr = Pointer[_ThreadResults, MutUntrackedOrigin](
         unsafe_from_address=arg.results_addr
     )
     # Each thread owns its TableStore over a clone() of the shared store; threads
@@ -399,12 +400,12 @@ def _run_thread(mut arg: _ThreadArg) raises:
 
 
 def _thread_entry(
-    arg: UnsafePointer[NoneType, MutUntrackedOrigin]
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
+    arg: Pointer[NoneType, MutUntrackedOrigin]
+) -> Pointer[NoneType, MutUntrackedOrigin]:
     # SAFETY (FFI-BOUNDARY — sanctioned pthread-launch carve-out): `arg` is the
     # heap `_ThreadArg*` from `alloc + init_pointee_move`; reconstruct the
     # OwnedPointer so it frees at scope exit. Mirror of the concurrency test.
-    var typed = arg.bitcast[_ThreadArg]()
+    var typed = arg.unsafe_bitcast[_ThreadArg]()
     var owned = OwnedPointer[_ThreadArg](unsafe_from_raw_pointer=typed)
     try:
         _run_thread(owned[])
@@ -418,14 +419,14 @@ def _spawn_thread(var arg: _ThreadArg, mut tid_slot: Int64) raises -> Int32:
     # SAFETY (FFI-BOUNDARY): heap-box the arg, hand its address to
     # pthread_create; the thread reconstructs + frees it. MutExternalOrigin
     # only on the void* ABI args.
-    var raw = alloc[_ThreadArg](1)
-    UnsafePointer(to=raw[]).unsafe_write(arg^)
-    var raw_void = raw.bitcast[NoneType]().unsafe_origin_cast[
+    var raw = unsafe_alloc[_ThreadArg](1)
+    Pointer(to=raw[]).unsafe_write(arg^)
+    var raw_void = raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[
         MutUntrackedOrigin
     ]()
-    var slot_addr = UnsafePointer(to=tid_slot)
+    var slot_addr = Pointer(to=tid_slot)
     return external_call["pthread_create", Int32](
-        slot_addr.bitcast[UInt8](),
+        slot_addr.unsafe_bitcast[UInt8](),
         _null_ptr[UInt8, MutUntrackedOrigin](),
         _thread_entry,
         raw_void,
@@ -572,7 +573,7 @@ def _run_thread_property(
     # streams) over the SAME overlapping keyspace.
     var w = 0
     while w < k:
-        var addr = Int(UnsafePointer(to=results[w][]))
+        var addr = Int(Pointer(to=results[w][]))
         var thread_seed = base_seed + UInt64(w) * UInt64(0x1000193)
         var arg = _ThreadArg(
             store=shared.clone(),

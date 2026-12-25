@@ -7,7 +7,8 @@
 
 from byte_buffer.byte_buffer import write_uleb128, write_uleb128_u64
 from std.testing import TestSuite, assert_equal, assert_true
-from std.memory import alloc, unsafe_memcpy, unsafe_memset
+from std.memory import unsafe_memcpy, unsafe_memset
+from std.memory.alloc import unsafe_alloc
 from std.sys import size_of
 
 from parquet import (
@@ -47,7 +48,7 @@ def _pack_miniblock_values(
 ) -> List[UInt8]:
     """Bit-pack a miniblock of delta offset values."""
     var total_bytes = (len(values) * bit_width + 7) // 8
-    var packed = alloc[UInt8](max(total_bytes, 1))
+    var packed = unsafe_alloc[UInt8](max(total_bytes, 1))
     unsafe_memset(packed, 0, max(total_bytes, 1))
 
     var bit_pos = 0
@@ -68,7 +69,7 @@ def _pack_miniblock_values(
     var result: List[UInt8] = []
     for i in range(total_bytes):
         result.append((packed + i)[])
-    packed.free()
+    packed.unsafe_free()
     return result^
 
 
@@ -216,11 +217,11 @@ def _encode_delta_byte_array(strings: List[String]) raises -> List[UInt8]:
         # Suffix is cur[plen:].
         if plen < cur.byte_length():
             # Build suffix string from raw bytes.
-            var suffix_buf = alloc[UInt8](cur.byte_length() - plen + 1)
+            var suffix_buf = unsafe_alloc[UInt8](cur.byte_length() - plen + 1)
             unsafe_memcpy(dest=suffix_buf, src=cur_ptr + plen, count=cur.byte_length() - plen)
             (suffix_buf + cur.byte_length() - plen).unsafe_write(UInt8(0))
             var suffix = String(unsafe_from_utf8_ptr=suffix_buf)
-            suffix_buf.free()
+            suffix_buf.unsafe_free()
             suffixes.append(suffix^)
         else:
             suffixes.append(String(""))

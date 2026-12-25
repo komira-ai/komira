@@ -21,7 +21,7 @@
 # =============================================================================
 
 from std.bit import count_leading_zeros
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from arrow.primitive_array import PrimitiveArray
 from parquet_api.metadata import Statistics
@@ -48,9 +48,9 @@ comptime DBP_VALUES_PER_MINIBLOCK = DBP_BLOCK_SIZE // DBP_NUM_MINIBLOCKS
 def _simd_delta_subtract_into[
     o_src: Origin[mut=False], o_dst: Origin[mut=True]
 ](
-    values: UnsafePointer[Int64, o_src],
+    values: Pointer[Int64, o_src],
     n: Int,
-    deltas: UnsafePointer[Int64, o_dst],
+    deltas: Pointer[Int64, o_dst],
 ):
     """`deltas[i] = values[i + 1] - values[i]`, wrapping, for i in [0, n-1).
 
@@ -67,12 +67,12 @@ def _simd_delta_subtract_into[
     if num_deltas <= 0:
         return
     comptime W = komira_simd_width_delta[DType.uint64]()
-    var up = values.bitcast[UInt64]()
-    var dp = deltas.bitcast[UInt64]()
+    var up = values.unsafe_bitcast[UInt64]()
+    var dp = deltas.unsafe_bitcast[UInt64]()
     var simd_end = (num_deltas // W) * W
     var i = 0
     while i < simd_end:
-        dp.store[width=W](i, up.load[width=W](i + 1) - up.load[width=W](i))
+        dp.unsafe_store[width=W](i, up.unsafe_load[width=W](i + 1) - up.unsafe_load[width=W](i))
         i += W
     while i < num_deltas:
         dp[i] = up[i + 1] - up[i]
@@ -218,11 +218,11 @@ def _minmax_i64(values: List[Int64]) -> Tuple[Int64, Int64]:
     var simd_end = (n // W) * W
     var i = 0
     if simd_end >= W:
-        var vmin = p.load[width=W](0)
+        var vmin = p.unsafe_load[width=W](0)
         var vmax = vmin
         i = W
         while i < simd_end:
-            var chunk = p.load[width=W](i)
+            var chunk = p.unsafe_load[width=W](i)
             vmin = vmin.lt(chunk).select(vmin, chunk)
             vmax = vmax.gt(chunk).select(vmax, chunk)
             i += W

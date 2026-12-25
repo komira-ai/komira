@@ -51,7 +51,7 @@
 #     `@parameter for` encode into the worker's per-core SPSC ring (no format
 #     on the hot path). The holder resolves the engine instead of the LogConfig.
 #
-# Encapsulation: no `UnsafePointer` in any public facade signature. The
+# Encapsulation: no `Pointer` in any public facade signature. The
 # config pointer is resolved internally (config.mojo) and deref'd in-method;
 # the `*LogArg` pack is consumed in-method (never stored in a slab). Public
 # surface is `fmt`/`module` comptime literals + the typed `*args` values.
@@ -490,7 +490,7 @@ def get_logger[module: StringLiteral]() -> GlobalLogger[module]:
 #
 # SAFETY: `resolve_cached` returns a forever-root borrow-handle to the installed
 # engine (process-lived; outlives every caller) or null. Null-checked before
-# any deref. No `UnsafePointer` crosses this public surface; the pointer is
+# any deref. No `Pointer` crosses this public surface; the pointer is
 # resolved + deref'd in-method and never stored.
 
 

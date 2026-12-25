@@ -27,7 +27,7 @@
 #
 # ENCAPSULATION / SAFETY
 # ---------------------------------------------------------------------------
-#   * ZERO UnsafePointer in ANY signature (public or private).
+#   * ZERO Pointer in ANY signature (public or private).
 #   * ZERO wildcard origins (MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
 #   * ZERO unsafe_from_address, ZERO take_pointee.
 #   * Every value is a plain owned String / List[String] / List[UInt8] / Int /

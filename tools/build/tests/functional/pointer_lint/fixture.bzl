@@ -6,7 +6,7 @@ which fails the build, so `ok` building proves each one is found. They are
 the forms a statement takes: a field, a dunder, a return type, a trait
 method and a six-line signature (public_pointer); two origins in one
 signature (wildcard_origin); `unsafe_from_address = ` over three lines;
-`UnsafePointer(to=r.f).take_pointee()` on one line, over three, with type
+`Pointer(to=r.f).unsafe_take_pointee()` on one line, over three, with type
 parameters, and the two-statement form, the name plain and typed
 (partial_move); `parallelize[` and `algorithm.parallelize[`; and
 `external_call["read"` (with a trailing comment, and after a string

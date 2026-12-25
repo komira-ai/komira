@@ -30,7 +30,7 @@
 # reported as the source bytes of the reader's first poll (it parsed all of
 # it); later polls report 0.
 #
-# ENCAPSULATION: no UnsafePointer in this file. The reader is erased by
+# ENCAPSULATION: no Pointer in this file. The reader is erased by
 # `ErasedScanSourceResolver.open_split` (scan_resolver), which owns its
 # SAFETY.
 # =============================================================================

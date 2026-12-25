@@ -83,7 +83,7 @@
 # built. `SystemAzureSasClock` is the production clock (clock's wall
 # clock); `FixedAzureSasClock` stops at one instant, for tests.
 #
-# ENCAPSULATION: ZERO UnsafePointer in any
+# ENCAPSULATION: ZERO Pointer in any
 # signature, ZERO wildcard origins, ZERO unsafe_from_address, ZERO take_pointee.
 # The account key is decoded into a local `List[UInt8]`, used at the HMAC, and
 # never logged or rendered into an error.

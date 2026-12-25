@@ -212,7 +212,7 @@ struct RleDecoder(Movable):
     def _decode_int32_ptr[
         o: Origin[mut=True]
     ](
-        mut self, num_values: Int, output: UnsafePointer[Int32, o]
+        mut self, num_values: Int, output: Pointer[Int32, o]
     ) -> Int:
         """The core of `decode_int32`: `output` holds at least `num_values`
         Int32 slots."""
@@ -313,7 +313,7 @@ struct RleDecoder(Movable):
                         # type to UInt8 for the byte-level memset; no
                         # address laundering is involved.
                         unsafe_memset(
-                            (output + decoded).bitcast[UInt8](),
+                            (output + decoded).unsafe_bitcast[UInt8](),
                             0,
                             count * 4,
                         )
@@ -352,7 +352,7 @@ struct RleDecoder(Movable):
     def _decode_run_int32_ptr[
         o: Origin[mut=True]
     ](
-        mut self, output: UnsafePointer[Int32, o], cap: Int
+        mut self, output: Pointer[Int32, o], cap: Int
     ) -> RleRunResult:
         """Decode the next run into `output` (up to `cap` values) and return a
         run-aligned result so the caller can resume WITHOUT data loss.
@@ -409,7 +409,7 @@ struct RleDecoder(Movable):
                 var count = min(run_len, cap)
                 if value == Int32(0):
                     # SAFETY: `output` holds >= cap slots; count <= cap.
-                    unsafe_memset(output.bitcast[UInt8](), 0, count * 4)
+                    unsafe_memset(output.unsafe_bitcast[UInt8](), 0, count * 4)
                 else:
                     for i in range(count):
                         (output + i)[] = value
@@ -421,7 +421,7 @@ struct RleDecoder(Movable):
     def _decode_bitpacked_groups[
         o: Origin[mut=True]
     ](
-        mut self, output: UnsafePointer[Int32, o], cap: Int
+        mut self, output: Pointer[Int32, o], cap: Int
     ) -> RleRunResult:
         """Decode GROUP-ALIGNED 8-value groups of the currently-parked bitpacked
         run into `output`, up to `cap` values, advancing the reader past exactly

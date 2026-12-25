@@ -34,11 +34,11 @@
 #
 # Pointer discipline:
 #   * No ArcPointer crossings in public method signatures.
-#   * No UnsafePointer in public sigs.
+#   * No Pointer in public sigs.
 #   * No wildcard origins.
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, UnsafePointer
+from std.memory import ArcPointer, OwnedPointer, Pointer
 from atomic_alias import AtomicI32
 
 from async_rt.cancellation.token import CancellationToken
@@ -179,7 +179,7 @@ struct ComputeTaskScope[
                     # Scope cancelled externally; propagate to this child
                     # via the slot's wake-word.
                     AtomicI32.store(
-                        UnsafePointer(to=self._slots[i][]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](),
+                        Pointer(to=self._slots[i][]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](),
                         _SLOT_CANCELLED,
                     )
                     _ = wake_one_by_address(self._slots[i][]._wake_word[])
@@ -204,7 +204,7 @@ struct ComputeTaskScope[
         # Bump every child's wake-word so any active joiner returns.
         for i in range(len(self._slots)):
             AtomicI32.store(
-                UnsafePointer(to=self._slots[i][]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](),
+                Pointer(to=self._slots[i][]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](),
                 _SLOT_CANCELLED,
             )
             _ = wake_one_by_address(self._slots[i][]._wake_word[])
@@ -226,7 +226,7 @@ struct ComputeTaskScope[
             self._token.cancel(String("ComputeTaskScope dropped without wait_all"))
             for i in range(len(self._slots)):
                 AtomicI32.store(
-                    UnsafePointer(to=self._slots[i][]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](),
+                    Pointer(to=self._slots[i][]._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](),
                     _SLOT_CANCELLED,
                 )
                 _ = wake_one_by_address(self._slots[i][]._wake_word[])

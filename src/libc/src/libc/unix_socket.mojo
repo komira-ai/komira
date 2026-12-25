@@ -121,7 +121,7 @@ def unix_listen(path: String, backlog: Int = 128) raises -> OwnedFd:
     # SAFETY: `p` owns this NUL-terminated buffer and outlives the call; the
     # C side copies the path into the address and keeps no pointer.
     var fd = external_call["komira_unix_listen", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int32(backlog)
+        p.as_c_string_slice().ptr(), Int32(backlog)
     )
     if fd < 0:
         raise Error(
@@ -141,7 +141,7 @@ def unix_connect(path: String) raises -> OwnedFd:
     # SAFETY: `p` owns this NUL-terminated buffer and outlives the call; the
     # C side copies the path into the address and keeps no pointer.
     var fd = external_call["komira_unix_connect", Int32](
-        p.as_c_string_slice().unsafe_ptr()
+        p.as_c_string_slice().ptr()
     )
     if fd < 0:
         raise Error(

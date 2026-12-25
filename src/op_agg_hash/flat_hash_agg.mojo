@@ -28,7 +28,7 @@
 # `pre_grow`, `ensure_merge_capacity`).
 # =============================================================================
 
-from std.memory import unsafe_memset, UnsafePointer
+from std.memory import unsafe_memset, Pointer
 
 from containers.slab import Slab
 
@@ -225,10 +225,10 @@ struct FlatHashAggregator(Movable, Deinitable):
         self._entries_capacity = 0
         self._tags = List[UInt64](capacity=cap)
         self._tags.resize(unsafe_uninit_length=cap)
-        unsafe_memset(self._tags.unsafe_ptr().bitcast[UInt8](), 0, cap * 8)
+        unsafe_memset(self._tags.unsafe_ptr().unsafe_bitcast[UInt8](), 0, cap * 8)
         self._slot_to_idx = List[Int32](capacity=cap)
         self._slot_to_idx.resize(unsafe_uninit_length=cap)
-        unsafe_memset(self._slot_to_idx.unsafe_ptr().bitcast[UInt8](), 0xFF, cap * 4)
+        unsafe_memset(self._slot_to_idx.unsafe_ptr().unsafe_bitcast[UInt8](), 0xFF, cap * 4)
         self._keys = Slab[UInt8]()
         self._agg_slabs = Slab[Slab[UInt8]]()
 
@@ -331,7 +331,7 @@ struct FlatHashAggregator(Movable, Deinitable):
         the buffer as `_num_groups` increments from zero.
         """
         if self._capacity > 0:
-            unsafe_memset(self._tags_mut_ptr().bitcast[UInt8](), 0, self._capacity * 8)
+            unsafe_memset(self._tags_mut_ptr().unsafe_bitcast[UInt8](), 0, self._capacity * 8)
         self._num_groups = 0
 
     # PERF-CRITICAL: called each time a worker's table reaches its
@@ -372,7 +372,7 @@ struct FlatHashAggregator(Movable, Deinitable):
     # aggregator argument).
 
     @always_inline
-    def _tags_mut_ptr(ref self) -> UnsafePointer[UInt64, origin_of(self._tags)]:
+    def _tags_mut_ptr(ref self) -> Pointer[UInt64, origin_of(self._tags)]:
         # SAFETY: the base of `_tags`, valid until `_tags` is replaced
         # (`_resize` / `pre_grow`, which take `mut self`).
         return self._tags.unsafe_ptr()
@@ -380,12 +380,12 @@ struct FlatHashAggregator(Movable, Deinitable):
     @always_inline
     def _slot_to_idx_mut_ptr(
         ref self,
-    ) -> UnsafePointer[Int32, origin_of(self._slot_to_idx)]:
+    ) -> Pointer[Int32, origin_of(self._slot_to_idx)]:
         # SAFETY: as `_tags_mut_ptr`.
         return self._slot_to_idx.unsafe_ptr()
 
     @always_inline
-    def _entries_mut_ptr(ref self) -> UnsafePointer[UInt8, origin_of(self._entries)]:
+    def _entries_mut_ptr(ref self) -> Pointer[UInt8, origin_of(self._entries)]:
         """Pointer to the base of the insertion-order entry buffer.
 
         Stable until the next `_grow_entries_capacity` call.
@@ -396,7 +396,7 @@ struct FlatHashAggregator(Movable, Deinitable):
     @always_inline
     def _entry_ptr_by_idx(
         ref self, entry_idx: Int
-    ) -> UnsafePointer[UInt8, origin_of(self._entries)]:
+    ) -> Pointer[UInt8, origin_of(self._entries)]:
         """Pointer to the start of the entry at insertion-order index
         `entry_idx`."""
         return self._entries_mut_ptr() + entry_idx * self._entry_stride
@@ -404,7 +404,7 @@ struct FlatHashAggregator(Movable, Deinitable):
     @always_inline
     def _entry_ptr(
         ref self, slot: Int
-    ) -> UnsafePointer[UInt8, origin_of(self._entries)]:
+    ) -> Pointer[UInt8, origin_of(self._entries)]:
         """Pointer to the start of the entry occupying HT slot `slot`.
 
         Two loads: `_slot_to_idx[slot]`, then the entry. CONTRACT: the
@@ -435,7 +435,7 @@ struct FlatHashAggregator(Movable, Deinitable):
     # `_init_all_agg_slots` writes every accumulator byte before any read.
     def _claim_new_entry_for_slot(
         mut self, slot: Int
-    ) -> UnsafePointer[UInt8, origin_of(self._entries)]:
+    ) -> Pointer[UInt8, origin_of(self._entries)]:
         """Allocate a new entry index for an empty slot, growing the entry
         storage if needed. Returns the pointer to the new entry's storage.
         """
@@ -471,25 +471,25 @@ struct FlatHashAggregator(Movable, Deinitable):
     @always_inline
     def _hash_at[
         o_entry: Origin
-    ](entry: UnsafePointer[UInt8, o_entry]) -> UInt64:
+    ](entry: Pointer[UInt8, o_entry]) -> UInt64:
         """Read the hash value from an entry's data buffer.
 
         For probing, prefer `_tag_at(slot)`, which is more cache-friendly.
         """
-        return entry.bitcast[UInt64]()[]
+        return entry.unsafe_bitcast[UInt64]()[]
 
     @staticmethod
     @always_inline
     def _set_hash[
         o_entry: Origin[mut=True]
-    ](entry: UnsafePointer[UInt8, o_entry], h: UInt64):
+    ](entry: Pointer[UInt8, o_entry], h: UInt64):
         """Write the hash value to an entry's data buffer."""
-        entry.bitcast[UInt64]()[] = h
+        entry.unsafe_bitcast[UInt64]()[] = h
 
     @always_inline
     def _tag_ptr_for_prefetch(
         ref self, slot: Int
-    ) -> UnsafePointer[UInt64, origin_of(self._tags)]:
+    ) -> Pointer[UInt64, origin_of(self._tags)]:
         """Pointer into `_tags` for software prefetch.
 
         PERF-CRITICAL: prefetch this rather than `_entry_ptr(slot)`; the tag
@@ -501,10 +501,10 @@ struct FlatHashAggregator(Movable, Deinitable):
     @always_inline
     def _key_ptr[
         o_entry: Origin
-    ](entry: UnsafePointer[UInt8, o_entry]) -> UnsafePointer[Int64, o_entry]:
+    ](entry: Pointer[UInt8, o_entry]) -> Pointer[Int64, o_entry]:
         """Pointer to the first key in an entry (the keys follow the hash,
         at `_HASH_BYTES`, which is every aggregator's `_keys_offset`)."""
-        return (entry + _HASH_BYTES).bitcast[Int64]()
+        return (entry + _HASH_BYTES).unsafe_bitcast[Int64]()
 
     @always_inline
     def _agg_off(self, agg_idx: Int) -> Int:
@@ -517,7 +517,7 @@ struct FlatHashAggregator(Movable, Deinitable):
     @always_inline
     def _agg_ptr[
         o_entry: Origin
-    ](self, entry: UnsafePointer[UInt8, o_entry], agg_idx: Int) -> UnsafePointer[UInt8, o_entry]:
+    ](self, entry: Pointer[UInt8, o_entry], agg_idx: Int) -> Pointer[UInt8, o_entry]:
         """Pointer to the start of agg slot agg_idx within an entry.
 
         PERF-CRITICAL: layout-aware offset from `self._layout.offsets`, so
@@ -535,7 +535,7 @@ struct FlatHashAggregator(Movable, Deinitable):
     @always_inline
     def _keys_match_1[
         o_entry: Origin
-    ](entry: UnsafePointer[UInt8, o_entry], k0: Int64) -> Bool:
+    ](entry: Pointer[UInt8, o_entry], k0: Int64) -> Bool:
         """Fast path: compare 1 key."""
         return FlatHashAggregator._key_ptr(entry)[] == k0
 
@@ -543,7 +543,7 @@ struct FlatHashAggregator(Movable, Deinitable):
     @always_inline
     def _keys_match_2[
         o_entry: Origin
-    ](entry: UnsafePointer[UInt8, o_entry], k0: Int64, k1: Int64) -> Bool:
+    ](entry: Pointer[UInt8, o_entry], k0: Int64, k1: Int64) -> Bool:
         """Fast path: compare 2 keys."""
         var kp = FlatHashAggregator._key_ptr(entry)
         return kp[] == k0 and (kp + 1)[] == k1
@@ -552,7 +552,7 @@ struct FlatHashAggregator(Movable, Deinitable):
     @always_inline
     def _keys_match_n[
         o_entry: Origin, o_keys: Origin
-    ](entry: UnsafePointer[UInt8, o_entry], keys: UnsafePointer[Int64, o_keys], n: Int) -> Bool:
+    ](entry: Pointer[UInt8, o_entry], keys: Pointer[Int64, o_keys], n: Int) -> Bool:
         """General: compare N keys."""
         var kp = FlatHashAggregator._key_ptr(entry)
         var _i = 0
@@ -746,7 +746,7 @@ struct FlatHashAggregator(Movable, Deinitable):
         from .flat_hash_agg_probe import _find_or_create_2_prehashed_impl
         return _find_or_create_2_prehashed_impl(self, k0, k1, h)
 
-    def _find_or_create_n[key_origin: Origin](mut self, keys: UnsafePointer[Int64, key_origin], num_keys: Int) -> EntryHandle:
+    def _find_or_create_n[key_origin: Origin](mut self, keys: Pointer[Int64, key_origin], num_keys: Int) -> EntryHandle:
         """Find or create an entry for N Int64 keys.
 
         Args:
@@ -756,7 +756,7 @@ struct FlatHashAggregator(Movable, Deinitable):
         from .flat_hash_agg_probe import _find_or_create_n_impl
         return _find_or_create_n_impl(self, keys, num_keys)
 
-    def _find_or_create_n_prehashed[key_origin: Origin](mut self, keys: UnsafePointer[Int64, key_origin], num_keys: Int, h: UInt64) -> EntryHandle:
+    def _find_or_create_n_prehashed[key_origin: Origin](mut self, keys: Pointer[Int64, key_origin], num_keys: Int, h: UInt64) -> EntryHandle:
         """Find or create an entry for N Int64 keys using a pre-computed hash.
 
         Args:

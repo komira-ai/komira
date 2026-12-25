@@ -56,7 +56,7 @@
 # -----------------------------------------------------------------------------
 # ENCAPSULATION / SAFETY (owner re-audit below)
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in ANY public (or private) signature.
+#   * ZERO Pointer in ANY public (or private) signature.
 #   * ZERO wildcard origins (MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
 #   * ZERO unsafe_from_address, ZERO take_pointee.
 #   * Every owning field is a Slab[POD] (TermEntry / Int / UInt8), a
@@ -289,7 +289,7 @@ struct FinalizedIndex(Movable, Deinitable):
     ) raises -> Span[Int, origin_of(self._doc_ids_final)]:
         """ASCENDING doc-id slice for the term at `ordinal`. The split writer chunks this by
         128, delta-encodes + bitpacks per block, varints the final partial
-        block. Borrowed view (no copy, no UnsafePointer crosses the module
+        block. Borrowed view (no copy, no Pointer crosses the module
         boundary); origin tied to the inner arena field.
 
         Raises on ordinal out of range.

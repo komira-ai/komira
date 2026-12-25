@@ -39,7 +39,7 @@ from phase_timers.phase_timers import (
     pt_stamp,
 )
 from std.builtin.swap import swap
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 
 struct SegmentRun[
@@ -175,7 +175,7 @@ struct SegmentTask[
         # during the dispatch window. The task id, not the worker id, indexes
         # the slots: a dispatcher may run several tasks on one worker, or name
         # its workers by any numbering.
-        var sp = UnsafePointer(to=state).bitcast[SegmentRun[Self.S, Self.O, Self.K]]()
+        var sp = Pointer(to=state).unsafe_bitcast[SegmentRun[Self.S, Self.O, Self.K]]()
         var wid = Int(task_id)
         pt_record_wake()
         pt_ru_begin[PH_TASK]()

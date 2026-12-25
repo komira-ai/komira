@@ -31,11 +31,11 @@
 #
 # Encapsulation: all pointer arithmetic stays inside private helpers.
 # The public surface (`sort_indices_nested`) accepts a `Column` and
-# returns a `PrimitiveArray[DType.int32]`.  No UnsafePointer crosses
+# returns a `PrimitiveArray[DType.int32]`.  No Pointer crosses
 # the module boundary.
 # =============================================================================
 
-from std.memory import alloc, unsafe_memcpy
+from std.memory import unsafe_memcpy
 from std.sys import size_of
 
 from arrow.column import Column
@@ -112,7 +112,7 @@ def sort_indices_nested(
         return indices^
 
     var indices_view = indices.view_mut()
-    var idx_ptr = indices_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var idx_ptr = indices_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     for i in range(n):
         (idx_ptr + i)[] = Scalar[DType.int32](i)
 
@@ -135,7 +135,7 @@ def sort_indices_nested(
 def _insertion_sort_nested[
     o_idx: Origin[mut=True], o_col: Origin
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_idx],
+    idx_ptr: Pointer[Scalar[DType.int32], o_idx],
     col: Pointer[Column[HeapRegion], o_col],
     lo: Int,
     hi: Int,
@@ -306,7 +306,7 @@ def _lex_lt_list[
     if not col[]._offsets:
         raise Error("sort_indices_nested: LIST column missing offsets buffer")
     var offs_view = col[]._offsets.value().view_ro()
-    var offs_ptr = offs_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var offs_ptr = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var off = col[]._offset
     var a_lo = Int((offs_ptr + off + a)[])
     var a_hi = Int((offs_ptr + off + a + 1)[])
@@ -350,7 +350,7 @@ def _lex_lt_union[
     """Sparse + dense.  Cross-type ordering by declared type-id; same-type
     rows dispatch to the selected child."""
     var types_view = col[]._data.view_ro()
-    var types_ptr = types_view._unsafe_ptr().bitcast[Scalar[DType.int8]]()
+    var types_ptr = types_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int8]]()
     var off = col[]._offset
     var a_tid = Int((types_ptr + off + a)[])
     var b_tid = Int((types_ptr + off + b)[])
@@ -374,7 +374,7 @@ def _lex_lt_union[
                 "sort_indices_nested: UNION_DENSE column missing offsets buffer"
             )
         var off_view = col[]._offsets.value().view_ro()
-        var off_ptr = off_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var off_ptr = off_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         a_row = Int((off_ptr + off + a)[])
         b_row = Int((off_ptr + off + b)[])
 
@@ -419,44 +419,44 @@ def _lex_lt_leaf[
     var off = col[]._offset
     if at == ArrowType.INT32:
         var p_view = col[]._data.view_ro()
-        var p = p_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var p = p_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         return (p + off + a)[] < (p + off + b)[]
     if at == ArrowType.INT64:
         var p_view = col[]._data.view_ro()
-        var p = p_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var p = p_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         return (p + off + a)[] < (p + off + b)[]
     if at == ArrowType.INT16:
         var p_view = col[]._data.view_ro()
-        var p = p_view._unsafe_ptr().bitcast[Scalar[DType.int16]]()
+        var p = p_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int16]]()
         return (p + off + a)[] < (p + off + b)[]
     if at == ArrowType.INT8:
         var p_view = col[]._data.view_ro()
-        var p = p_view._unsafe_ptr().bitcast[Scalar[DType.int8]]()
+        var p = p_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int8]]()
         return (p + off + a)[] < (p + off + b)[]
     if at == ArrowType.UINT32:
         var p_view = col[]._data.view_ro()
-        var p = p_view._unsafe_ptr().bitcast[Scalar[DType.uint32]]()
+        var p = p_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint32]]()
         return (p + off + a)[] < (p + off + b)[]
     if at == ArrowType.UINT64:
         var p_view = col[]._data.view_ro()
-        var p = p_view._unsafe_ptr().bitcast[Scalar[DType.uint64]]()
+        var p = p_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint64]]()
         return (p + off + a)[] < (p + off + b)[]
     if at == ArrowType.UINT16:
         var p_view = col[]._data.view_ro()
-        var p = p_view._unsafe_ptr().bitcast[Scalar[DType.uint16]]()
+        var p = p_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint16]]()
         return (p + off + a)[] < (p + off + b)[]
     if at == ArrowType.UINT8:
         var p_view = col[]._data.view_ro()
-        var p = p_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+        var p = p_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
         return (p + off + a)[] < (p + off + b)[]
     # Floats order by `sort_key_lt`: NaN above +inf, as the flat kernels.
     if at == ArrowType.FLOAT32:
         var p_view = col[]._data.view_ro()
-        var p = p_view._unsafe_ptr().bitcast[Scalar[DType.float32]]()
+        var p = p_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float32]]()
         return sort_key_lt((p + off + a)[], (p + off + b)[])
     if at == ArrowType.FLOAT64:
         var p_view = col[]._data.view_ro()
-        var p = p_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+        var p = p_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
         return sort_key_lt((p + off + a)[], (p + off + b)[])
     if at == ArrowType.STRING or at == ArrowType.BINARY:
         return _string_leaf_lt(col, a, b)
@@ -476,7 +476,7 @@ def _lex_lt_leaf[
         or at == ArrowType.INTERVAL_YEAR_MONTH
     ):
         var p_view = col[]._data.view_ro()
-        var p = p_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var p = p_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         return (p + off + a)[] < (p + off + b)[]
     if (
         at == ArrowType.DATE64
@@ -487,7 +487,7 @@ def _lex_lt_leaf[
         or at.is_timestamp()
     ):
         var p_view = col[]._data.view_ro()
-        var p = p_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var p = p_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         return (p + off + a)[] < (p + off + b)[]
     raise Error(
         "sort_indices_nested: leaf type "
@@ -505,9 +505,9 @@ def _string_leaf_lt[
             "sort_indices_nested: STRING/BINARY column missing offsets buffer"
         )
     var offs_view = col[]._offsets.value().view_ro()
-    var offs_ptr = offs_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var offs_ptr = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var data_view = col[]._data.view_ro()
-    var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+    var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
     var off = col[]._offset
     var a_lo = Int((offs_ptr + off + a)[])
     var a_hi = Int((offs_ptr + off + a + 1)[])
@@ -536,9 +536,9 @@ def _large_string_leaf_lt[
             " missing offsets buffer"
         )
     var offs_view = col[]._offsets.value().view_ro()
-    var offs_ptr = offs_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var offs_ptr = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     var data_view = col[]._data.view_ro()
-    var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+    var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
     var off = col[]._offset
     var a_lo = Int((offs_ptr + off + a)[])
     var a_hi = Int((offs_ptr + off + a + 1)[])

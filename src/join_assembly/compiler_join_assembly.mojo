@@ -20,7 +20,7 @@
 # No runtime wildcard-origin pointer sites.
 # =============================================================================
 
-from std.memory import unsafe_memcpy, unsafe_memset, alloc
+from std.memory import unsafe_memcpy, unsafe_memset
 from std.sys.intrinsics import prefetch, PrefetchOptions
 from std.collections import Set
 from std.sys import size_of
@@ -320,7 +320,7 @@ def assemble_join_result_projected_dispatch[
     var sb = SchemaBuilder()
 
     # NOTE (origin guard): laundering left_indices/right_indices pointers
-    # through Int(...) and rebuilding them as a wildcard-origin UnsafePointer
+    # through Int(...) and rebuilding them as a wildcard-origin Pointer
     # (so both sides could share one `idx_ptr` local) severs Mojo's lifetime
     # tracking and causes non-deterministic row-count drift.
     #
@@ -695,7 +695,7 @@ def emit_gather_column_projected_dispatch[
         # is 4-byte loads at int32 stride in the W=4 unrolled gather
         # + prefetch hot path.
         var src_offsets_view = src_col._offsets.value().view_ro()
-        var src_offsets_typed = src_offsets_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var src_offsets_typed = src_offsets_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         var total_bytes = 0
         comptime _STR_W: Int = 4
         var simd_end_p1 = (count // _STR_W) * _STR_W
@@ -714,7 +714,7 @@ def emit_gather_column_projected_dispatch[
                 prefetch[
                     params = PrefetchOptions().for_read().high_locality()
                 ](
-                    (src_offsets_typed + src_off + pf_idx).bitcast[
+                    (src_offsets_typed + src_off + pf_idx).unsafe_bitcast[
                         Scalar[DType.int32]
                     ]()
                 )
@@ -1016,12 +1016,12 @@ def emit_gather_column_projected_dispatch[
         # alive across the per-row gather loop body until new_idx_buf^ moves
         # into Column(...) at function exit.
         var src_idx_view = src_col._data.view_ro()
-        var src_idx = src_idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var src_idx = src_idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         var src_off = src_col._offset
         var idx_bytes = count * int32_size
         var new_idx_buf = OwnedAlignedBuffer(max(idx_bytes, 1))
         var dst_idx_view = new_idx_buf.view_mut()
-        var dst_idx = dst_idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var dst_idx = dst_idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
 
         # Validity bitmap (mirror STRING branch).
         var validity_d = Optional[Bitmap[HeapRegion]](None)
@@ -1301,15 +1301,15 @@ def emit_gather_column_projected_dispatch[
             # PERF-CRITICAL: bitcast chain is comptime-constant; final IR
             # matches the legacy typed-store + prefetch hot path.
             var dst8_view = data_buf.view_mut()
-            var dst8 = dst8_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+            var dst8 = dst8_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
             var src8_view = src_col._data.view_ro()
-            var src8 = src8_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+            var src8 = src8_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
             for i in range(count):
                 if i + _NP_PF < count:
                     var fi = (idx_ptr + i + _NP_PF)[]
                     if fi != -1:
                         prefetch[params = PrefetchOptions().for_read().high_locality()](
-                            (src8 + off + fi).bitcast[Scalar[DType.int64]]()
+                            (src8 + off + fi).unsafe_bitcast[Scalar[DType.int64]]()
                         )
                 var idx = (idx_ptr + i)[]
                 if idx != -1:
@@ -1317,15 +1317,15 @@ def emit_gather_column_projected_dispatch[
         elif elem_size == 4:
             # Pattern AB-pair (see 8-byte arm above).
             var dst4_view = data_buf.view_mut()
-            var dst4 = dst4_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+            var dst4 = dst4_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
             var src4_view = src_col._data.view_ro()
-            var src4 = src4_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+            var src4 = src4_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
             for i in range(count):
                 if i + _NP_PF < count:
                     var fi = (idx_ptr + i + _NP_PF)[]
                     if fi != -1:
                         prefetch[params = PrefetchOptions().for_read().high_locality()](
-                            (src4 + off + fi).bitcast[Scalar[DType.int64]]()
+                            (src4 + off + fi).unsafe_bitcast[Scalar[DType.int64]]()
                         )
                 var idx = (idx_ptr + i)[]
                 if idx != -1:
@@ -1342,32 +1342,32 @@ def emit_gather_column_projected_dispatch[
             # the 8- and 4-byte ones.
             if elem_size == 2:
                 var dst2_view = data_buf.view_mut()
-                var dst2 = dst2_view._unsafe_ptr().bitcast[Scalar[DType.int16]]()
+                var dst2 = dst2_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int16]]()
                 var src2_view = src_col._data.view_ro()
-                var src2 = src2_view._unsafe_ptr().bitcast[Scalar[DType.int16]]()
+                var src2 = src2_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int16]]()
                 gather_note_narrow_typed(count)
                 for i in range(count):
                     if i + _NP_PF < count:
                         var fi2 = (idx_ptr + i + _NP_PF)[]
                         if fi2 != -1:
                             prefetch[params = PrefetchOptions().for_read().high_locality()](
-                                (src2 + off + fi2).bitcast[Scalar[DType.int64]]()
+                                (src2 + off + fi2).unsafe_bitcast[Scalar[DType.int64]]()
                             )
                     var idx2 = (idx_ptr + i)[]
                     if idx2 != -1:
                         (dst2 + i)[] = (src2 + off + idx2)[]
             else:
                 var dst1_view = data_buf.view_mut()
-                var dst1 = dst1_view._unsafe_ptr().bitcast[Scalar[DType.int8]]()
+                var dst1 = dst1_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int8]]()
                 var src1_view = src_col._data.view_ro()
-                var src1 = src1_view._unsafe_ptr().bitcast[Scalar[DType.int8]]()
+                var src1 = src1_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int8]]()
                 gather_note_narrow_typed(count)
                 for i in range(count):
                     if i + _NP_PF < count:
                         var fi1 = (idx_ptr + i + _NP_PF)[]
                         if fi1 != -1:
                             prefetch[params = PrefetchOptions().for_read().high_locality()](
-                                (src1 + off + fi1).bitcast[Scalar[DType.int64]]()
+                                (src1 + off + fi1).unsafe_bitcast[Scalar[DType.int64]]()
                             )
                     var idx1 = (idx_ptr + i)[]
                     if idx1 != -1:
@@ -1471,25 +1471,25 @@ def emit_gather_column_projected_dispatch[
             # PERF-CRITICAL: bitcast chain is comptime-constant; final IR
             # matches the legacy typed-store + prefetch hot path.
             var dst8_view = data_buf.view_mut()
-            var dst8 = dst8_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+            var dst8 = dst8_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
             var src8_view = src_col._data.view_ro()
-            var src8 = src8_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+            var src8 = src8_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
             for i in range(count):
                 if i + _GATHER_PF < count:
                     prefetch[params = PrefetchOptions().for_read().high_locality()](
-                        (src8 + off + (idx_ptr + i + _GATHER_PF)[]).bitcast[Scalar[DType.int64]]()
+                        (src8 + off + (idx_ptr + i + _GATHER_PF)[]).unsafe_bitcast[Scalar[DType.int64]]()
                     )
                 (dst8 + i)[] = (src8 + off + (idx_ptr + i)[])[]
         elif elem_size == 4:
             # Pattern AB-pair (see 8-byte arm above).
             var dst4_view = data_buf.view_mut()
-            var dst4 = dst4_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+            var dst4 = dst4_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
             var src4_view = src_col._data.view_ro()
-            var src4 = src4_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+            var src4 = src4_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
             for i in range(count):
                 if i + _GATHER_PF < count:
                     prefetch[params = PrefetchOptions().for_read().high_locality()](
-                        (src4 + off + (idx_ptr + i + _GATHER_PF)[]).bitcast[Scalar[DType.int64]]()
+                        (src4 + off + (idx_ptr + i + _GATHER_PF)[]).unsafe_bitcast[Scalar[DType.int64]]()
                     )
                 (dst4 + i)[] = (src4 + off + (idx_ptr + i)[])[]
         elif elem_size == 2:
@@ -1498,26 +1498,26 @@ def emit_gather_column_projected_dispatch[
                 # one it strictly undercuts in useful bytes. Same loop, same
                 # prefetch distance, `int16` / `int8` store.
             var dst2_view = data_buf.view_mut()
-            var dst2 = dst2_view._unsafe_ptr().bitcast[Scalar[DType.int16]]()
+            var dst2 = dst2_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int16]]()
             var src2_view = src_col._data.view_ro()
-            var src2 = src2_view._unsafe_ptr().bitcast[Scalar[DType.int16]]()
+            var src2 = src2_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int16]]()
             gather_note_narrow_typed(count)
             for i in range(count):
                 if i + _GATHER_PF < count:
                     prefetch[params = PrefetchOptions().for_read().high_locality()](
-                        (src2 + off + (idx_ptr + i + _GATHER_PF)[]).bitcast[Scalar[DType.int64]]()
+                        (src2 + off + (idx_ptr + i + _GATHER_PF)[]).unsafe_bitcast[Scalar[DType.int64]]()
                     )
                 (dst2 + i)[] = (src2 + off + (idx_ptr + i)[])[]
         elif elem_size == 1:
             var dst1_view = data_buf.view_mut()
-            var dst1 = dst1_view._unsafe_ptr().bitcast[Scalar[DType.int8]]()
+            var dst1 = dst1_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int8]]()
             var src1_view = src_col._data.view_ro()
-            var src1 = src1_view._unsafe_ptr().bitcast[Scalar[DType.int8]]()
+            var src1 = src1_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int8]]()
             gather_note_narrow_typed(count)
             for i in range(count):
                 if i + _GATHER_PF < count:
                     prefetch[params = PrefetchOptions().for_read().high_locality()](
-                        (src1 + off + (idx_ptr + i + _GATHER_PF)[]).bitcast[Scalar[DType.int64]]()
+                        (src1 + off + (idx_ptr + i + _GATHER_PF)[]).unsafe_bitcast[Scalar[DType.int64]]()
                     )
                 (dst1 + i)[] = (src1 + off + (idx_ptr + i)[])[]
         else:

@@ -35,7 +35,7 @@
 #
 # Public API:
 #   * `hmac_oneshot[N]` free function takes 2x `Span[UInt8, _]` + returns
-#     `Array[UInt8, N]`. ZERO UnsafePointer in public signature.
+#     `Array[UInt8, N]`. ZERO Pointer in public signature.
 #   * `HmacFfiCtx[OUTPUT_SIZE]` struct: opaque wrapper around AWS-LC's
 #     HMAC_CTX*. Private `_ctx` field is the FFI-OPAQUE-HANDLE carve-out
 #     (same shape as AesGcmCtx._ctx and Sha2Hasher._ctx).
@@ -47,7 +47,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from crypto.internal.asm.sha256_ffi import (
     _evp_sha256,
@@ -60,7 +60,7 @@ from crypto.internal.asm.sha256_ffi import (
 # -----------------------------------------------------------------------------
 # The package's FFI origin (FFI-BOUNDARY).
 #
-# Mojo 1.0.0b2 removed the `UnsafePointer[T]()` null constructor and
+# Mojo 1.0.0b2 removed the `Pointer[T]()` null constructor and
 # `Boolable`/`__bool__` (non-null-by-design; see
 # the Mojo non-null-pointer proposal). A wildcard origin such as
 # `MutExternalOrigin` is banned; this uses `StaticConstantOrigin`,
@@ -73,17 +73,17 @@ from crypto.internal.asm.sha256_ffi import (
 # the synchronous external_call (AWS-LC retains no pointer past the call).
 # -----------------------------------------------------------------------------
 comptime _FFI_ORIGIN = ImmStaticOrigin
-comptime _FfiHandle = UnsafePointer[NoneType, _FFI_ORIGIN]
-comptime _FfiByte = UnsafePointer[UInt8, _FFI_ORIGIN]
+comptime _FfiHandle = Pointer[NoneType, _FFI_ORIGIN]
+comptime _FfiByte = Pointer[UInt8, _FFI_ORIGIN]
 
 
 @always_inline
 def _ffi_null() -> _FfiHandle:
-    """A raw NULL opaque-handle (stands in for the removed `UnsafePointer[T]()`
+    """A raw NULL opaque-handle (stands in for the removed `Pointer[T]()`
     null ctor) for pre-declared-then-reassigned handle locals and explicit
     C-NULL arguments.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer (the Mojo non-null-pointer proposal), and `None`
     # is the all-zero (NULL) bit pattern. We reinterpret an `Optional`-None
     # slot to obtain a raw NULL handle WITHOUT the removed null ctor and
@@ -91,7 +91,7 @@ def _ffi_null() -> _FfiHandle:
     # detect NULL via `Int(h) == 0` and AWS-LC free fns are NULL-safe.
     """
     var none: Optional[_FfiHandle] = None
-    return UnsafePointer(to=none).bitcast[_FfiHandle]()[]
+    return Pointer(to=none).unsafe_bitcast[_FfiHandle]()[]
 
 
 # -----------------------------------------------------------------------------
@@ -152,7 +152,7 @@ def hmac_oneshot[OUTPUT_SIZE: Int](
     var md = _evp_md_for_size[OUTPUT_SIZE]()
     var key_ptr = _span_ptr_mut(key)
     var data_ptr = _span_ptr_mut(data)
-    var out_ptr = UnsafePointer(to=out[0]).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN]()
+    var out_ptr = Pointer(to=out[0]).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN]()
     var out_len = UInt32(0)
     var ret = external_call[
         "komira_awslc_HMAC",
@@ -163,7 +163,7 @@ def hmac_oneshot[OUTPUT_SIZE: Int](
         _FfiByte,     # data
         UInt,                                         # data_len
         _FfiByte,     # md
-        UnsafePointer[UInt32, _FFI_ORIGIN],    # md_len
+        Pointer[UInt32, _FFI_ORIGIN],    # md_len
     ](
         md,
         key_ptr,
@@ -171,7 +171,7 @@ def hmac_oneshot[OUTPUT_SIZE: Int](
         data_ptr,
         UInt(len(data)),
         out_ptr,
-        UnsafePointer(to=out_len).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
+        Pointer(to=out_len).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
     )
     debug_assert(Int(ret) != 0, "hmac_oneshot: HMAC() returned NULL")
     debug_assert(
@@ -325,11 +325,11 @@ struct HmacFfiCtx[OUTPUT_SIZE: Int](Movable, Deinitable):
             Int,
             _FfiHandle,
             _FfiByte,
-            UnsafePointer[UInt32, _FFI_ORIGIN],
+            Pointer[UInt32, _FFI_ORIGIN],
         ](
             clone_ctx,
             dst_ptr,
-            UnsafePointer(to=out_len).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
+            Pointer(to=out_len).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
         )
         debug_assert(rc2 == 1, "HmacFfiCtx.finalize_into: HMAC_Final failed")
         debug_assert(

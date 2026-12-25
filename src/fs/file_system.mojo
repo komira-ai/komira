@@ -62,8 +62,8 @@
 #     concern;'s LocalFs is straightforwardly Movable.
 #
 # Pointer discipline (unchanged):
-#   * ZERO `UnsafePointer` in any public method signature.
-#   * MmapAlignedBuffer's internal UnsafePointer (for mmap-borrow and
+#   * ZERO `Pointer` in any public method signature.
+#   * MmapAlignedBuffer's internal Pointer (for mmap-borrow and
 #     owning-heap paths) is documented at the type level; the trait
 #     surface itself only references the value type.
 # =============================================================================
@@ -227,7 +227,7 @@ trait FileSystem(Movable, Deinitable):
     construction time to size its PrefetchRing.
 
     Pointer discipline:
-      * No UnsafePointer in any method signature.
+      * No Pointer in any method signature.
       * `Self.File` associated-type binding is typed
         Movable/Deinitable; concrete impls drive any IO
         (mmap for local, HTTP GET-Range for cloud) inside the method
@@ -754,7 +754,7 @@ trait FileSystem(Movable, Deinitable):
             default.
 
         Encapsulation: takes a `String` path, returns `raises`. NO raw fd /
-        UnsafePointer crosses the boundary — the fsync syscall lives INSIDE
+        Pointer crosses the boundary — the fsync syscall lives INSIDE
         the conformer.
 
         DEFAULT BODY raises "unimplemented".
@@ -784,7 +784,7 @@ trait FileSystem(Movable, Deinitable):
             this raising default.
 
         Encapsulation: takes a `String` dir, returns `raises`. NO raw fd /
-        UnsafePointer crosses the boundary.
+        Pointer crosses the boundary.
 
         DEFAULT BODY raises "unimplemented".
         """

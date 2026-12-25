@@ -31,7 +31,7 @@
 
 from std.collections.dict import Dict
 from std.builtin.swap import swap
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from async_rt.runtime.parallel_fork_join_shared import SharedForkJoinHandle
 from async_api.shared_chunk_work import SharedChunkWork
@@ -59,8 +59,8 @@ comptime DICTRANK_MIN_ROWS: Int = 64 * 1024
 def _estimate_distinct_sampled[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     n: Int,
 ) -> Int:
@@ -104,8 +104,8 @@ def _estimate_distinct_sampled[
 def _dictrank_cardinality_ok[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     n: Int,
     max_distinct: Int,
@@ -135,8 +135,8 @@ def _dictrank_cardinality_ok[
 def _fnv_hash_row[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     row: Int,
 ) -> Int64:
@@ -157,8 +157,8 @@ def _fnv_hash_row[
 def _row_bytes_equal[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     a: Int,
     b: Int,
@@ -187,8 +187,8 @@ def _row_bytes_equal[
 def _dict_build_row[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     row: Int,
     mut hd: Dict[Int64, List[Int]],
@@ -243,8 +243,8 @@ struct _DictBuildWork[
     dict + rep list, recording each row's LOCAL distinct id."""
     # SAFETY: raw STRING offsets/data pointers with CONCRETE origins pinned to
     # the caller's borrowed key column; read-only, never escape this module.
-    var offsets_ptr: UnsafePointer[Scalar[DType.int32], Self.o_off]
-    var data_ptr: UnsafePointer[Scalar[DType.uint8], Self.o_data]
+    var offsets_ptr: Pointer[Scalar[DType.int32], Self.o_off]
+    var data_ptr: Pointer[Scalar[DType.uint8], Self.o_data]
     var col_offset: Int
     var has_validity: Bool
     var slice_lo: List[Int]
@@ -257,15 +257,15 @@ struct _DictBuildWork[
         # SAFETY: the driver passes the `In` this struct is dispatched with; the
         # bitcast names that exact type, fixed by the call site, and the borrow
         # outlives the synchronous barrier. It is only read.
-        var vp = UnsafePointer(to=input).bitcast[List[Bool]]()
+        var vp = Pointer(to=input).unsafe_bitcast[List[Bool]]()
         # SAFETY: `payload` is the value the driver moved onto the dispatch State,
         # of the bitcast type; this chunk writes only its own disjoint band.
-        var pp = UnsafePointer(to=payload).bitcast[_DictBuildPayload]()
+        var pp = Pointer(to=payload).unsafe_bitcast[_DictBuildPayload]()
         var lo = self.slice_lo[chunk_id]
         var hi = self.slice_lo[chunk_id + 1]
-        var hd_p = UnsafePointer(to=pp[].local_dicts[chunk_id])
-        var reps_p = UnsafePointer(to=pp[].local_reps[chunk_id])
-        var lid_p = UnsafePointer(to=pp[].local_id)
+        var hd_p = Pointer(to=pp[].local_dicts[chunk_id])
+        var reps_p = Pointer(to=pp[].local_reps[chunk_id])
+        var lid_p = Pointer(to=pp[].local_id)
         for row in range(lo, hi):
             if self.has_validity and not vp[][row]:
                 lid_p[][row] = -1
@@ -290,10 +290,10 @@ struct _DictTranslateWork(SharedChunkWork):
         # SAFETY: the driver passes the `In` this struct is dispatched with; the
         # bitcast names that exact type, fixed by the call site, and the borrow
         # outlives the synchronous barrier. It is only read.
-        var lp = UnsafePointer(to=input).bitcast[List[Int]]()
+        var lp = Pointer(to=input).unsafe_bitcast[List[Int]]()
         # SAFETY: `payload` is the value the driver moved onto the dispatch State,
         # of the bitcast type; this chunk writes only its own disjoint band.
-        var pp = UnsafePointer(to=payload).bitcast[List[Int]]()
+        var pp = Pointer(to=payload).unsafe_bitcast[List[Int]]()
         var lo = self.slice_lo[chunk_id]
         var hi = self.slice_lo[chunk_id + 1]
         ref trans = self.l2g[chunk_id]
@@ -309,8 +309,8 @@ def _build_distinct_ids[
     o_off: Origin[mut=False], o_data: Origin[mut=False],
     has_pool: Bool, disp_o: Origin[mut=True],
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     n: Int,
     imm valid: List[Bool],
@@ -424,8 +424,8 @@ def _build_distinct_ids[
 def _sort_distinct_to_rank[
     o_off: Origin[mut=False], o_data: Origin[mut=False]
 ](
-    offsets_ptr: UnsafePointer[Scalar[DType.int32], o_off],
-    data_ptr: UnsafePointer[Scalar[DType.uint8], o_data],
+    offsets_ptr: Pointer[Scalar[DType.int32], o_off],
+    data_ptr: Pointer[Scalar[DType.uint8], o_data],
     col_offset: Int,
     imm rep_row: List[Int],
     descending: Bool,

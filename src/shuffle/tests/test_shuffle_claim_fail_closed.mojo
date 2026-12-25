@@ -122,13 +122,13 @@ def _rmdir(path: String) -> Int32:
     var p = path
     # SAFETY: synchronous rmdir(2); `p` pins the path bytes across the syscall;
     # the kernel copies the NUL-terminated path and returns. No pointer escapes.
-    return external_call["rmdir", Int32](p.as_c_string_slice().unsafe_ptr())
+    return external_call["rmdir", Int32](p.as_c_string_slice().ptr())
 
 
 def _unlink(path: String) -> Int32:
     var p = path
     # SAFETY: synchronous unlink(2); same pinning argument as `_rmdir`.
-    return external_call["unlink", Int32](p.as_c_string_slice().unsafe_ptr())
+    return external_call["unlink", Int32](p.as_c_string_slice().ptr())
 
 
 def _make_root_a_regular_file(root: String) raises:

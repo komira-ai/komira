@@ -15,7 +15,7 @@
 # segment independently"). The policy is a small POD value type — the appender
 # (output_sink.mojo) owns the counters and drives the decision.
 #
-# Encapsulation: pure POD scalars. No `UnsafePointer`, no wildcard origin,
+# Encapsulation: pure POD scalars. No `Pointer`, no wildcard origin,
 # no heap-owning field. The policy never touches an fd — it only DECIDES; the
 # `SegmentFile` (output_sink.mojo) performs the rename/unlink/reopen.
 # =============================================================================

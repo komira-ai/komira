@@ -48,8 +48,8 @@ trait Accumulator(Movable, Deinitable):
     This enables a uniform trait signature across all accumulator types
     while keeping value materialization inside the accumulator.
 
-    `gids_ptr` is an `UnsafePointer[Int, MutUntrackedOrigin]`, and
-    `col_data_ptr` an `UnsafePointer[UInt8, MutUntrackedOrigin]` plus
+    `gids_ptr` is a `Pointer[Int, MutUntrackedOrigin]`, and
+    `col_data_ptr` a `Pointer[UInt8, MutUntrackedOrigin]` plus
     `col_offset`. Raw pointers avoid passing a Column through the fn-ptr
     boundary (the Mojo JIT corrupts Movable values passed through
     fn-ptrs). Each concrete impl casts `col_data_ptr` to the right typed
@@ -57,7 +57,7 @@ trait Accumulator(Movable, Deinitable):
     """
 
     # Encapsulation exception: this trait signature takes raw
-    # UnsafePointers across the module boundary, which the pointer rules
+    # Pointers across the module boundary, which the pointer rules
     # otherwise forbid. It is accepted here because the Mojo JIT corrupts
     # Movable (Column) values round-tripped through the fn-ptr that
     # implements vtable dispatch for DynAccumulator. Passing a raw pointer
@@ -77,12 +77,12 @@ trait Accumulator(Movable, Deinitable):
     #   - Must interpret `col_data_ptr` as the same Scalar type the
     #     plan compiler classified. A type mismatch is UB.
     # Once the JIT corruption is fixed this can become
-    # `ref [origin] Column`; until then UnsafePointer is the only shape
+    # `ref [origin] Column`; until then Pointer is the only shape
     # that works.
     def update_batch(
         mut self,
-        gids_ptr: UnsafePointer[Int, MutUntrackedOrigin],
-        col_data_ptr: UnsafePointer[UInt8, MutUntrackedOrigin],
+        gids_ptr: Pointer[Int, MutUntrackedOrigin],
+        col_data_ptr: Pointer[UInt8, MutUntrackedOrigin],
         col_offset: Int,
         n: Int,
     ) raises: ...

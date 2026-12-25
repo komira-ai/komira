@@ -39,7 +39,7 @@
 # both raise `StoreError[PRECONDITION] ... status=412` — the backend's error,
 # passed through unchanged.
 #
-# Encapsulation: no UnsafePointer in any public signature, no wildcard
+# Encapsulation: no Pointer in any public signature, no wildcard
 # origin. The factory field is a thin function pointer: a code address, no
 # heap.
 # =============================================================================

@@ -109,10 +109,10 @@ comptime _LZMA_GLOBAL = _Global[
 # process-lifetime static storage the runtime manages; `MutUntrackedOrigin` is
 # the stdlib `_Global` API's own return type. The handles are never freed.
 @always_inline
-def _bz2_handle() raises -> UnsafePointer[OwnedDLHandle, MutUntrackedOrigin]:
+def _bz2_handle() raises -> Pointer[OwnedDLHandle, MutUntrackedOrigin]:
     return _BZ2_GLOBAL.get_or_create_ptr()
 
 
 @always_inline
-def _lzma_handle() raises -> UnsafePointer[OwnedDLHandle, MutUntrackedOrigin]:
+def _lzma_handle() raises -> Pointer[OwnedDLHandle, MutUntrackedOrigin]:
     return _LZMA_GLOBAL.get_or_create_ptr()

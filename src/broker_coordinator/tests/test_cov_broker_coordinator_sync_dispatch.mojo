@@ -463,7 +463,7 @@ def _connect_loopback(port: UInt16) raises -> Int32:
     addr[7] = UInt8(1)
     # SAFETY: connect(2) reads the 16-byte local during the call only.
     var rc = external_call["connect", Int32](
-        fd, UnsafePointer(to=addr).bitcast[UInt8](), UInt32(16)
+        fd, Pointer(to=addr).unsafe_bitcast[UInt8](), UInt32(16)
     )
     if rc < Int32(0):
         _ = external_call["close", Int32](fd)

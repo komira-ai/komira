@@ -35,17 +35,17 @@
 #      prevents this.
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from byte_buffer.byte_view import ByteView
 from byte_buffer.memory_region import MemoryRegion
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer (Mojo pointers are non-null by default).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer; `None` is the all-zero (NULL) bit pattern. Used here
     # ONLY for the unmapped/empty MmapRegion sentinel (`_len == 0`), never
     # dereferenced.
@@ -54,8 +54,8 @@ def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
     # the struct docstring for why the owning-wildcard hazard does not apply
     # to kernel-managed mapped pages).
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 # =============================================================================
@@ -151,7 +151,7 @@ struct MmapRegion(MemoryRegion, Movable, Deinitable):
         * `_addr` is the return value of `mmap(2)` and is valid for
           `_len` bytes of read-only access until `munmap` is called
           in `__deinit__`.
-        * The pointer is `UnsafePointer[UInt8, MutExternalOrigin]`
+        * The pointer is `Pointer[UInt8, MutExternalOrigin]`
           as a FFI-boundary carve-out — the syscall returns a raw
           address, and Mojo's lifetime system has no way to express
           "this address is valid until I call munmap on it" without
@@ -195,7 +195,7 @@ struct MmapRegion(MemoryRegion, Movable, Deinitable):
     #     unmaps the pages. The struct is Movable (not Copyable), so
     #     there is at most one MmapRegion per kernel mapping; no
     #     double-munmap risk.
-    var _addr: UnsafePointer[UInt8, MutUntrackedOrigin]
+    var _addr: Pointer[UInt8, MutUntrackedOrigin]
     var _len: Int
     var _advice_rc: Int
     """What `madvise(MADV_WILLNEED)` returned for this mapping — 0 on
@@ -275,7 +275,7 @@ struct MmapRegion(MemoryRegion, Movable, Deinitable):
         # write path's komira_openat_creat).
         var p = path
         var fd = external_call["komira_open_ro", Int32](
-            p.as_c_string_slice().unsafe_ptr(),
+            p.as_c_string_slice().ptr(),
         )
         if Int(fd) < 0:
             raise Error(
@@ -308,20 +308,20 @@ struct MmapRegion(MemoryRegion, Movable, Deinitable):
         # the Mojo side only branches on NULL.
         #
         # SAFETY: external_call returns a raw address. We wrap it in
-        # UnsafePointer[UInt8, MutExternalOrigin] — the field declaration
+        # Pointer[UInt8, MutExternalOrigin] — the field declaration
         # carries the `MutExternalOrigin` for the wildcard hazard documented
         # in the struct docstring.
         #
-        # The FFI return type is `Optional[UnsafePointer[...]]`, NOT the bare
+        # The FFI return type is `Optional[Pointer[...]]`, NOT the bare
         # pointer. `Pointer` is non-null BY DESIGN, so `if not addr` on a bare
         # one is rejected outright -- and this shim returns NULL on
         # MAP_FAILED, which is the single thing this call site has to be able
-        # to detect. `Optional[UnsafePointer[...]]` is layout-compatible with
+        # to detect. `Optional[Pointer[...]]` is layout-compatible with
         # the bare pointer and `None` IS the all-zero (NULL) bit pattern, so
         # the ABI is unchanged -- the same recipe `byte_view._null_ptr`
         # documents in this package.
         var addr_opt = external_call[
-            "komira_mmap_ro", Optional[UnsafePointer[UInt8, MutUntrackedOrigin]]
+            "komira_mmap_ro", Optional[Pointer[UInt8, MutUntrackedOrigin]]
         ](fd, Int64(file_size))
 
         # ---- 4. close(2) ----------------------------------------------------

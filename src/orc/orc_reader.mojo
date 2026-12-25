@@ -17,11 +17,11 @@
 # ACID files take the recursive path in nested_decoder.mojo.
 #
 # Encapsulation: public API takes a borrowed Span (or a path String) and returns
-# an owned RecordBatch. No UnsafePointer crosses the module boundary.
+# an owned RecordBatch. No Pointer crosses the module boundary.
 # =============================================================================
 
 from async_rt.runtime.sched_trace import SITE_FORMAT_READ
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys import num_physical_cores
 from containers.slab import Slab
 from async_api.worker_pool_traits import KeepAlive, Segment
@@ -503,7 +503,7 @@ def read_orc_bytes_projected_with_dispatcher[
 #     immutable serial-prelude inputs (`stripe_locs`, `stripe_nrows`,
 #     `stripe_enc_kind`, `stripe_dict_size`, `col_ids`, `col_kinds`).
 #     BORROWS the caller's `file_bytes` read-only via a typed-origin
-#     `UnsafePointer[UInt8, fb_o]` + length (reconstructs a `Span` per task).
+#     `Pointer[UInt8, fb_o]` + length (reconstructs a `Span` per task).
 #     ZERO wildcard-origin fields.
 #   * `_OrcDecodeColsTask[fb_o]` (Segment) — one task per DISPATCH worker;
 #     each worker stride-partitions the columns it owns (`j % n_workers ==
@@ -525,7 +525,7 @@ def read_orc_bytes_projected_with_dispatcher[
 #       comptime `has_pool` prunes the parallel/serial branch. The lists are
 #       MOVED INTO State at dispatch entry and reclaimed via `Optional.take()`
 #       at dispatch return (never a partial move via
-#       `UnsafePointer(to=state.field).take_pointee()`).
+#       `Pointer(to=state.field).unsafe_take_pointee()`).
 #
 # SAFETY (DISPATCH-BOUNDARY): `run_with_state` is a synchronous wake-word
 # barrier (fork-join). `file_bytes` is
@@ -550,7 +550,7 @@ struct _OrcDecodeColsState[
     # via `fb_o`. SAFETY: internal typed pointer; never exposed to the
     # public API. The task reconstructs a `Span[UInt8, fb_o]` from
     # (file_bytes_ptr, file_len).
-    var file_bytes_ptr: UnsafePointer[UInt8, Self.fb_o]
+    var file_bytes_ptr: Pointer[UInt8, Self.fb_o]
     var file_len: Int
     # OWNED per-column accumulators. Each slot is an Optional that a worker
     # empties with `Optional.take()` before building the Arrow Column, so
@@ -578,7 +578,7 @@ struct _OrcDecodeColsState[
 
     def __init__(
         out self,
-        file_bytes_ptr: UnsafePointer[UInt8, Self.fb_o],
+        file_bytes_ptr: Pointer[UInt8, Self.fb_o],
         file_len: Int,
         var accs: Slab[Optional[ColumnAcc]],
         var col_out: Slab[Optional[Column[HeapRegion]]],
@@ -631,7 +631,7 @@ struct _OrcDecodeColsTask[
         # SAFETY: the dispatch helper parameterizes run_with_state over
         # (_OrcDecodeColsState[fb_o], _OrcDecodeColsTask[fb_o]); the bitcast
         # resolves to the concrete state at the call site.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _OrcDecodeColsState[Self.fb_o]
         ]()
         var tid = Int(task_id)
@@ -865,7 +865,7 @@ def _decode_orc_columns_impl[
         ](state, task^, n_workers, cancel_token^, site_id=SITE_FORMAT_READ)
 
         # Reclaim the work containers from State via Optional.take
-        # (never a partial move via UnsafePointer). State drops at scope exit with all
+        # (never a partial move via Pointer). State drops at scope exit with all
         # Optional fields in None state. Only the three the caller needs
         # are returned; the rest drop here.
         var accs_back = state.accs.take()

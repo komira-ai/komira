@@ -38,7 +38,7 @@
 # refining trait, which the base CAS store does not conform to). A
 # coalesced/concurrent fan-out (`plan_coalesce` + `get_ranges`) is not built.
 #
-# Pointer discipline: ZERO UnsafePointer. Bytes flow as owned `List[UInt8]`; the
+# Pointer discipline: ZERO Pointer. Bytes flow as owned `List[UInt8]`; the
 # store is held by value (clone-shared handle). heap-reuse N/A (transient values
 # + by-value store handle, no wildcard origins).
 # =============================================================================

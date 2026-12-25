@@ -32,7 +32,7 @@
 #   * `movemask_to_uint_u8x16` / `_u8x32` (32 bits) / `_u8x64` (64 bits).
 #
 # Encapsulation: all functions take `SIMD[uint8, W]` inputs and return
-# `UInt16/32/64` outputs — no UnsafePointer, no raw pointer arithmetic.
+# `UInt16/32/64` outputs — no Pointer, no raw pointer arithmetic.
 # =============================================================================
 
 from std.sys.info import CompilationTarget, simd_width_of

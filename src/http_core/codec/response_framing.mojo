@@ -46,7 +46,7 @@
 # fronts a chunking service with a gateway must check for it.
 #
 # # Encapsulation discipline
-#   * ZERO UnsafePointer; in/out are `HttpResponse` borrows, `List[UInt8]`,
+#   * ZERO Pointer; in/out are `HttpResponse` borrows, `List[UInt8]`,
 #     `Span[UInt8]`, `Int`, `Bool`.
 #   * ZERO wildcard origins, ZERO `unsafe_from_address`, ZERO FFI.
 #   * No struct here, and `HttpResponse` is never byte-slab stored.

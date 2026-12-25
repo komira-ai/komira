@@ -644,12 +644,12 @@ These are the rules for new code. Existing code has exceptions, chiefly FFI
 handles. The build checks the pointer rules (`//:pointer_lint`, whose ledgers
 hold the exceptions that predate it and only shrink); review holds the rest.
 
-- **Pointers.** `UnsafePointer` does not cross a module boundary: it is
+- **Pointers.** `Pointer` does not cross a module boundary: it is
   allowed inside a struct for performance or FFI, and the public API exposes
   safe types. Allocate with `OwnedPointer[T]` (or `ArcPointer[T]` for shared
   ownership); do not give an owning struct field a wildcard origin; do not
   rebuild a pointer from an integer address; and give an internal
-  `UnsafePointer` a `# SAFETY:` comment saying why it is sound. Some existing
+  `Pointer` a `# SAFETY:` comment saying why it is sound. Some existing
   code does not follow these yet: for example, an owning codec handle keeps an
   FFI pointer in a `MutExternalOrigin` field, and some tests rebuild pointers
   with `unsafe_from_address=`. Why, and where the tree stands:

@@ -20,7 +20,7 @@
 #      (the null-collapse runs over the codes' row-validity, UNCHANGED).
 #
 # Encapsulation: public Column / RecordBatch / Expr / _eval_predicate surface
-# only — no UnsafePointer, no wildcard origin, no unsafe_from_address.
+# only — no Pointer, no wildcard origin, no unsafe_from_address.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_false

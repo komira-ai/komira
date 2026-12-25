@@ -17,7 +17,7 @@
 # not supported; the reader handles both). Integer streams use DIRECT_V2
 # (RLEv2), so the reader's `is_v2` path round-trips them.
 #
-# Encapsulation: all I/O is owned List[UInt8] / List[Column]; no UnsafePointer
+# Encapsulation: all I/O is owned List[UInt8] / List[Column]; no Pointer
 # crosses any module boundary.
 # =============================================================================
 

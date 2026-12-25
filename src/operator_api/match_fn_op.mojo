@@ -28,7 +28,7 @@
 #
 # Mojo discipline
 # ---------------
-# - No `UnsafePointer` in any public signature.
+# - No `Pointer` in any public signature.
 # - No wildcard origins anywhere on the struct.
 # - Field `_f: F` by value (`Copyable` via MatchFn).
 # - File < 1000 LOC.

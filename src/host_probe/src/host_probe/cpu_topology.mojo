@@ -44,13 +44,13 @@
 # the pure function.
 #
 # Mojo safety:
-#   * NO UnsafePointer crosses a module boundary -- the public API exposes only
+#   * NO Pointer crosses a module boundary -- the public API exposes only
 #     `Int` / `List[Int]` / `CpuTopology`. The cpu_set_t bit-mask handling and
 #     all FFI buffers are confined to private helpers with `# SAFETY:` blocks.
 #   * NO owning wildcard-origin FIELDS. The only untracked origin is the
 #     POSIX null-sentinel passed to a no-write FFI arg, per-site SAFETY
 #     inline.
-#   * Allocations stay function-local (`alloc[UInt8]` for the FFI mask buffer,
+#   * Allocations stay function-local (`unsafe_alloc[UInt8]` for the FFI mask buffer,
 #     freed before return). No raw `alloc` escapes.
 #
 # GRACEFUL FALLBACK
@@ -79,7 +79,8 @@
 # =============================================================================
 
 from std.ffi import external_call, c_int, _Global
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.sys import num_physical_cores
 from std.sys.info import CompilationTarget
 
@@ -1620,7 +1621,7 @@ def pin_current_thread_to(cpu: Int) -> Bool:
         # call-order convention: you cannot pin through this API without the
         # snapshot already being taken.
         _ = _read_allowed_cpus()
-        var mask = alloc[UInt8](_CPU_SET_BYTES)
+        var mask = unsafe_alloc[UInt8](_CPU_SET_BYTES)
         for i in range(_CPU_SET_BYTES):
             mask[i] = 0
         # Set bit `cpu`: byte = cpu // 8, bit = cpu % 8 (little-endian within
@@ -1633,7 +1634,7 @@ def pin_current_thread_to(cpu: Int) -> Bool:
         var ret = external_call["sched_setaffinity", c_int](
             c_int(0), _CPU_SET_BYTES, mask
         )
-        mask.free()
+        mask.unsafe_free()
         return ret == 0
     else:
         return False
@@ -1673,7 +1674,7 @@ def confine_current_thread_to(cpus: List[Int]) -> Bool:
         # engine's idea of the machine. Structural, not conventional: you cannot
         # narrow through this API without the snapshot already being taken.
         _ = _read_allowed_cpus()
-        var mask = alloc[UInt8](_CPU_SET_BYTES)
+        var mask = unsafe_alloc[UInt8](_CPU_SET_BYTES)
         for i in range(_CPU_SET_BYTES):
             mask[i] = 0
         var n_set = 0
@@ -1689,14 +1690,14 @@ def confine_current_thread_to(cpus: List[Int]) -> Bool:
             mask[byte_i] = mask[byte_i] | (UInt8(1) << UInt8(bit_i))
             n_set += 1
         if n_set == 0:
-            mask.free()
+            mask.unsafe_free()
             return False
         # FFI-BOUNDARY: sched_setaffinity(pid_t, size_t, cpu_set_t*) -> int.
         # Library: libc.so.6. pid=0 means "the calling thread".
         var ret = external_call["sched_setaffinity", c_int](
             c_int(0), _CPU_SET_BYTES, mask
         )
-        mask.free()
+        mask.unsafe_free()
         return ret == 0
     else:
         return False
@@ -1722,7 +1723,7 @@ def reset_current_thread_affinity_to_all() -> Bool:
         True iff the mask was applied. False on non-Linux or an EINVAL/EPERM.
     """
     comptime if CompilationTarget.is_linux():
-        var mask = alloc[UInt8](_CPU_SET_BYTES)
+        var mask = unsafe_alloc[UInt8](_CPU_SET_BYTES)
         for i in range(_CPU_SET_BYTES):
             mask[i] = 0xFF
         # FFI-BOUNDARY: sched_setaffinity(pid_t, size_t, cpu_set_t*) -> int.
@@ -1730,7 +1731,7 @@ def reset_current_thread_affinity_to_all() -> Bool:
         var ret = external_call["sched_setaffinity", c_int](
             c_int(0), _CPU_SET_BYTES, mask
         )
-        mask.free()
+        mask.unsafe_free()
         return ret == 0
     else:
         return False
@@ -1798,7 +1799,7 @@ def _init_allowed_cpu_snapshot() -> OwnedPointer[_AllowedCpuSnapshot]:
     thread pin narrows the mask)."""
     var probed = _probe_allowed_cpus_uncached()
     var cores = num_physical_cores()
-    var raw = alloc[_AllowedCpuSnapshot](1)
+    var raw = unsafe_alloc[_AllowedCpuSnapshot](1)
     # SAFETY: FFI carve-out — `raw` is fresh uninitialized storage handed
     # straight to the `_Global` OwnedPointer, which owns it for process
     # lifetime. Exactly one `init_pointee_move` into it, no aliasing.
@@ -1906,7 +1907,7 @@ def _init_topology_snapshot() -> OwnedPointer[_TopologySnapshot]:
     process happen here."""
     _bump_topology_probe_count()
     var probed = CpuTopology.detect_uncached()
-    var raw = alloc[_TopologySnapshot](1)
+    var raw = unsafe_alloc[_TopologySnapshot](1)
     # SAFETY: FFI carve-out — `raw` is fresh uninitialized storage handed
     # straight to the `_Global` OwnedPointer, which owns it for process
     # lifetime. Exactly one `init_pointee_move` into it, no aliasing.
@@ -1921,7 +1922,7 @@ comptime _DETECTED_TOPOLOGY = _Global[
 
 
 def _init_topology_probe_counter() -> OwnedPointer[Int]:
-    var raw = alloc[Int](1)
+    var raw = unsafe_alloc[Int](1)
     # SAFETY: FFI carve-out — as `_init_topology_snapshot`.
     raw.unsafe_write(0)
     return OwnedPointer[Int](unsafe_from_raw_pointer=raw)
@@ -2072,7 +2073,7 @@ def _init_numa_local_snapshot() -> OwnedPointer[_NumaLocalSnapshot]:
     var restricted = derive_numa_locality(detected^, lists)
     if spanned > 1 and ordinal >= 0 and ordinal < len(ids):
         node_id = ids[ordinal]
-    var raw = alloc[_NumaLocalSnapshot](1)
+    var raw = unsafe_alloc[_NumaLocalSnapshot](1)
     # SAFETY: FFI carve-out — `raw` is fresh uninitialized storage handed
     # straight to the `_Global` OwnedPointer, which owns it for process
     # lifetime. Exactly one `init_pointee_move` into it, no aliasing.
@@ -2227,7 +2228,7 @@ def _probe_allowed_cpus_uncached() -> List[Int]:
           bit cpu%8. No aliasing cast, no alignment trap.
     """
     comptime if CompilationTarget.is_linux():
-        var mask = alloc[UInt8](_CPU_SET_BYTES)
+        var mask = unsafe_alloc[UInt8](_CPU_SET_BYTES)
         for i in range(_CPU_SET_BYTES):
             mask[i] = 0
         # FFI-BOUNDARY: sched_getaffinity(pid_t, size_t, cpu_set_t*) -> int.
@@ -2238,7 +2239,7 @@ def _probe_allowed_cpus_uncached() -> List[Int]:
         # Failure is a NEGATIVE return (errno). Success is 0 (glibc wrapper)
         # OR a positive byte-count (raw syscall) -- accept both via `< 0`.
         if Int(ret) < 0:
-            mask.free()
+            mask.unsafe_free()
             return List[Int]()
         var out = List[Int]()
         for byte_i in range(_CPU_SET_BYTES):
@@ -2248,7 +2249,7 @@ def _probe_allowed_cpus_uncached() -> List[Int]:
             for bit_i in range(8):
                 if (b & (1 << bit_i)) != 0:
                     out.append(byte_i * 8 + bit_i)
-        mask.free()
+        mask.unsafe_free()
         # A "success with an empty mask" is degenerate -- treat as a probe
         # failure so the caller falls back to num_physical_cores().
         return out^
@@ -2414,21 +2415,21 @@ def _read_small_file(var path: String) -> String:
           C-string pointer is valid until the call returns.
     """
     comptime if CompilationTarget.is_linux():
-        var c_path = path.as_c_string_slice().unsafe_ptr()
+        var c_path = path.as_c_string_slice().ptr()
         var mode_str = String("rb")
-        var c_mode = mode_str.as_c_string_slice().unsafe_ptr()
+        var c_mode = mode_str.as_c_string_slice().ptr()
         # FFI-BOUNDARY: libc fopen. Library: libc.so.6.
         var fp = external_call["fopen", Int64](c_path, c_mode)
         if fp == 0:
             return String("")
-        var buf = alloc[UInt8](_SIBLINGS_FILE_MAX)
+        var buf = unsafe_alloc[UInt8](_SIBLINGS_FILE_MAX)
         # FFI-BOUNDARY: fread(ptr, size, nmemb, FILE*) -> size_t.
         var n_read = external_call["fread", Int64](
             buf, Int64(1), Int64(_SIBLINGS_FILE_MAX), fp
         )
         _ = external_call["fclose", Int32](fp)
         if n_read <= 0:
-            buf.free()
+            buf.unsafe_free()
             return String("")
         var n_int = Int(n_read)
         # Collect the BYTES and decode once: `chr` takes a code point, so
@@ -2437,7 +2438,7 @@ def _read_small_file(var path: String) -> String:
         var bytes = List[UInt8](capacity=n_int)
         for i in range(n_int):
             bytes.append(buf[i])
-        buf.free()
+        buf.unsafe_free()
         var s = String(StringSlice(unsafe_from_utf8=Span[UInt8](bytes)))
         return s^
     else:

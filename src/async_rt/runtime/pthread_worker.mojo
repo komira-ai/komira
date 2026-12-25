@@ -27,11 +27,12 @@
 #   - `unsafe_from_address=Int(...)` is THE ONE allowed FFI-BOUNDARY site
 #     per the pointer rules exception (pthread launch).
 #   - public `launch_worker_pthread` takes the Worker by `ref [_]` (no
-#     UnsafePointer crossing).
+#     Pointer crossing).
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 # Affinity pinning at the
 # worker-thread start site. The role byte on `_PthreadArg` selects which lane's
@@ -64,16 +65,16 @@ from async_rt.runtime.worker import Worker
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (replaces the b2-removed
     `_null_ptr[T, o]()` null ctor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Used only for NULL syscall arguments below.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 # The stack of every worker pthread, 8 MiB on every platform. A worker runs
@@ -129,7 +130,7 @@ struct _PthreadArg[S: WakerSink & Movable & Deinitable](
 
 def _worker_pthread_entry[
     S: WakerSink & Movable & Deinitable,
-](arg: UnsafePointer[NoneType, MutUntrackedOrigin]) -> UnsafePointer[
+](arg: Pointer[NoneType, MutUntrackedOrigin]) -> Pointer[
     NoneType, MutUntrackedOrigin
 ]:
     """pthread start_routine. Recovers the Worker pointer + runs
@@ -138,7 +139,7 @@ def _worker_pthread_entry[
     SAFETY (FFI-BOUNDARY):
       - `arg` is a heap-alloc'd `_PthreadArg[S]` whose ownership transfers
         to this thread on pthread_create. We free it before returning.
-      - `worker_addr` is `Int(UnsafePointer(to=worker))` produced by
+      - `worker_addr` is `Int(Pointer(to=worker))` produced by
         launch_worker_pthread on the parent thread. The Worker outlives
         the pthread by construction:
         * runtime owns the Worker via OwnedPointer.
@@ -146,19 +147,19 @@ def _worker_pthread_entry[
           BEFORE returning — so the pthread is fully exited before the
           runtime drops its OwnedPointer.
       - The Worker pointer recovered here is mutated through the FFI-
-        boundary cast (`UnsafePointer[Worker[S], MutExternalOrigin]`
+        boundary cast (`Pointer[Worker[S], MutExternalOrigin]`
         from `unsafe_from_address=Int(...)`). This is the ONE allowed
         `unsafe_from_address=Int` site (the pthread-launch exception).
         Documented exception.
     """
-    var typed_arg = arg.bitcast[_PthreadArg[S]]()
+    var typed_arg = arg.unsafe_bitcast[_PthreadArg[S]]()
     var worker_id = typed_arg[].worker_id
     var worker_addr = typed_arg[].worker_addr
     var role = typed_arg[].role
     var lane_index = Int(typed_arg[].lane_index)
     var placement = typed_arg[].placement
     # Free the heap arg now — we've extracted the data.
-    typed_arg.bitcast[UInt8]().free()
+    typed_arg.unsafe_bitcast[UInt8]().unsafe_free()
 
     # Compute/IO affinity pinning. Gated by
     # `placement.pin_workers` (default OFF -> the OS scheduler migrates
@@ -197,7 +198,7 @@ def _worker_pthread_entry[
         _ = confine_thread_to_engine_numa_node(placement)
 
     # Recover Worker pointer. ONE allowed FFI-BOUNDARY site.
-    var worker_ptr = UnsafePointer[Worker[S], MutUntrackedOrigin](
+    var worker_ptr = Pointer[Worker[S], MutUntrackedOrigin](
         unsafe_from_address=worker_addr,
     )
 
@@ -221,7 +222,7 @@ def _worker_pthread_entry[
             String(e),
         )
     # pthread_create's `void* (*start_routine)(void*)`
-    # ABI requires a raw `UnsafePointer` return — Optional cannot stand in
+    # ABI requires a raw `Pointer` return — Optional cannot stand in
     # without changing the entry-fn type signature. Use `_unsafe_null=()`
     # to construct a true NULL bit pattern without the deprecated default
     # ctor.
@@ -241,7 +242,7 @@ def launch_worker_pthread[
     """Heap-alloc + pthread_create wrapper. Returns the pthread_create rc.
 
     `thread_id_slot` is an `Int64` storage slot the caller owns; we write
-    the pthread_t handle into it via UnsafePointer aliasing (pthread_t is
+    the pthread_t handle into it via Pointer aliasing (pthread_t is
     typically 64-bit on Linux + macOS).
 
     Compute/IO split:
@@ -258,12 +259,12 @@ def launch_worker_pthread[
 
     SAFETY:
       - `worker` is borrowed for the duration of this fn. We extract the
-        address (`Int(UnsafePointer(to=worker))`) and pass it into the
+        address (`Int(Pointer(to=worker))`) and pass it into the
         heap arg; the pthread then holds the address for its lifetime.
         Caller MUST guarantee `worker` outlives the pthread (runtime's
         drop ordering — shutdown joins all pthreads before freeing).
     """
-    var worker_addr = Int(UnsafePointer(to=worker))
+    var worker_addr = Int(Pointer(to=worker))
     # Default lane_index to worker_id (single-lane: slab index == lane index).
     # UInt16.MAX is the "use worker_id" sentinel so existing callers need no
     # change and still pin worker k to compute_cpus()[k].
@@ -272,8 +273,8 @@ def launch_worker_pthread[
     # Heap-alloc the _PthreadArg[S]. Use Repro 7 / the canonical shape: alloc +
     # init_pointee_move. The arg is Copyable + Movable so init_pointee_move
     # is the canonical fill.
-    var raw = alloc[_PthreadArg[S]](1)
-    UnsafePointer(to=raw[]).unsafe_write(
+    var raw = unsafe_alloc[_PthreadArg[S]](1)
+    Pointer(to=raw[]).unsafe_write(
         _PthreadArg[S](
             worker_addr=worker_addr,
             worker_id=worker_id,
@@ -282,15 +283,15 @@ def launch_worker_pthread[
             placement=placement,
         ),
     )
-    # Cast raw → void* (UnsafePointer[NoneType, MutExternalOrigin]) for
+    # Cast raw → void* (Pointer[NoneType, MutExternalOrigin]) for
     # pthread_create's third arg.
-    var raw_void = raw.bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
+    var raw_void = raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
 
     # pthread_create with a stack of `_WORKER_STACK_BYTES` (the shim makes
     # the attribute object). Slot for pthread_t handle is the first arg.
-    var slot_addr = UnsafePointer(to=thread_id_slot)
+    var slot_addr = Pointer(to=thread_id_slot)
     var rc = external_call["komira_pthread_create_sized", Int32](
-        slot_addr.bitcast[UInt8](),  # pthread_t* (typically 64-bit)
+        slot_addr.unsafe_bitcast[UInt8](),  # pthread_t* (typically 64-bit)
         _worker_pthread_entry[S],   # start_routine
         raw_void,                    # arg
         _WORKER_STACK_BYTES,         # size_t stack size

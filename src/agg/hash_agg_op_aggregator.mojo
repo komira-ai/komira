@@ -46,7 +46,7 @@
 # (per-lane fan-out over `update_scalar`); no override needed.
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any signature.
+#   - NO `Pointer` in any signature.
 #   - NO wildcard origins — `bo: Origin[mut=False]` threads the per-batch
 #     lifetime witness.
 #

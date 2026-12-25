@@ -66,16 +66,16 @@
 #
 # Public API:
 #   * `ed25519_sign_from_seed(seed, msg, mut sig_out)` takes Span[UInt8, _]
-#     + mut Array[UInt8, 64] — ZERO UnsafePointer in the public
+#     + mut Array[UInt8, 64] — ZERO Pointer in the public
 #     signature.
 #   * `ed25519_verify(pubkey, msg, sig)` takes Span[UInt8, _] only —
-#     ZERO UnsafePointer.
+#     ZERO Pointer.
 #   * `ed25519_pubkey_from_seed(seed, mut pubkey_out)` takes Span +
-#     mut Array — ZERO UnsafePointer.
+#     mut Array — ZERO Pointer.
 #   * `ed25519_keypair_generate(mut seed_out, mut pubkey_out)` takes
-#     mut Array only — ZERO UnsafePointer.
+#     mut Array only — ZERO Pointer.
 # Internal FFI:
-#   * Each `external_call[...]` site uses `UnsafePointer(to=...)` /
+#   * Each `external_call[...]` site uses `Pointer(to=...)` /
 #     `Span.unsafe_ptr()` with INFERRED origin (NOT wildcard widening),
 #     following the X25519 + SHA-256 + ECDSA precedent.
 #   * NO opaque-CTX wrapper struct (no per-call alloc; no _ctx field).
@@ -86,7 +86,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 
 # -----------------------------------------------------------------------------
@@ -147,15 +147,15 @@ def ed25519_pubkey_from_seed(
     # buffers are caller-owned for the duration of this synchronous call;
     # AWS-LC retains no pointer past the call.
     #
-    # Pointers are constructed via `UnsafePointer(to=x).bitcast[UInt8]()`
+    # Pointers are constructed via `Pointer(to=x).unsafe_bitcast[UInt8]()`
     # following the X25519 precedent. Origin is INFERRED from the locals
     # `pubkey_out` (mut Array) + `expanded_priv` (mut local Array)
     # and the `seed` span — NOT a wildcard widening. The local pointers do
     # not escape this function body.
     external_call["komira_awslc_ED25519_keypair_from_seed", NoneType](
-        UnsafePointer(to=pubkey_out[0]).bitcast[UInt8](),
-        UnsafePointer(to=expanded_priv[0]).bitcast[UInt8](),
-        seed.unsafe_ptr().bitcast[UInt8](),
+        Pointer(to=pubkey_out[0]).unsafe_bitcast[UInt8](),
+        Pointer(to=expanded_priv[0]).unsafe_bitcast[UInt8](),
+        seed.unsafe_ptr().unsafe_bitcast[UInt8](),
     )
 
 
@@ -219,9 +219,9 @@ def ed25519_sign_from_seed(
     # SAFETY: see ed25519_pubkey_from_seed for the keypair_from_seed
     # safety argument (same FFI signature, same buffer ownership).
     external_call["komira_awslc_ED25519_keypair_from_seed", NoneType](
-        UnsafePointer(to=pubkey_scratch[0]).bitcast[UInt8](),
-        UnsafePointer(to=expanded_priv[0]).bitcast[UInt8](),
-        seed.unsafe_ptr().bitcast[UInt8](),
+        Pointer(to=pubkey_scratch[0]).unsafe_bitcast[UInt8](),
+        Pointer(to=expanded_priv[0]).unsafe_bitcast[UInt8](),
+        seed.unsafe_ptr().unsafe_bitcast[UInt8](),
     )
 
     # SAFETY: AWS-LC's `ED25519_sign` writes exactly 64 bytes to
@@ -232,10 +232,10 @@ def ed25519_sign_from_seed(
     # passed as `Int` (Mojo's `Int` matches the host's `size_t` ABI
     # on both LP64 macOS-arm64 and LP64 linux-x86_64).
     var rc = external_call["komira_awslc_ED25519_sign", Int32](
-        UnsafePointer(to=sig_out[0]).bitcast[UInt8](),
-        msg.unsafe_ptr().bitcast[UInt8](),
+        Pointer(to=sig_out[0]).unsafe_bitcast[UInt8](),
+        msg.unsafe_ptr().unsafe_bitcast[UInt8](),
         Int(len(msg)),
-        UnsafePointer(to=expanded_priv[0]).bitcast[UInt8](),
+        Pointer(to=expanded_priv[0]).unsafe_bitcast[UInt8](),
     )
     # ED25519_sign returns 1 on success, 0 on failure (AWS-LC fails it only on
     # a SHA-512 self-test failure — a FIPS health check that a non-FIPS build
@@ -324,10 +324,10 @@ def ed25519_verify(
     # Message length is passed as `Int` (matches `size_t` ABI on both
     # macOS-arm64 LP64 + linux-x86_64 LP64).
     var rc = external_call["komira_awslc_ED25519_verify", Int32](
-        msg.unsafe_ptr().bitcast[UInt8](),
+        msg.unsafe_ptr().unsafe_bitcast[UInt8](),
         Int(len(msg)),
-        sig.unsafe_ptr().bitcast[UInt8](),
-        pubkey.unsafe_ptr().bitcast[UInt8](),
+        sig.unsafe_ptr().unsafe_bitcast[UInt8](),
+        pubkey.unsafe_ptr().unsafe_bitcast[UInt8](),
     )
     return Int(rc) == 1
 
@@ -376,8 +376,8 @@ def ed25519_keypair_generate(
     # AWS-LC (mutation of a thread-local DRBG state); no caller-visible
     # state escapes.
     external_call["komira_awslc_ED25519_keypair", NoneType](
-        UnsafePointer(to=pubkey_out[0]).bitcast[UInt8](),
-        UnsafePointer(to=expanded_priv[0]).bitcast[UInt8](),
+        Pointer(to=pubkey_out[0]).unsafe_bitcast[UInt8](),
+        Pointer(to=expanded_priv[0]).unsafe_bitcast[UInt8](),
     )
 
     # Extract the 32-byte seed from the expanded private key (bytes [0:32]

@@ -83,7 +83,7 @@
 # resolve the column indices itself and use a different builder.
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in the signature — `_build_row` takes a typed
+#   - NO `Pointer` in the signature — `_build_row` takes a typed
 #     scalar and returns a typed value. The pointer arithmetic is confined
 #     to this function body, over a blob it owns for the length of one
 #     call.
@@ -264,7 +264,7 @@ def _read_row_field[
     shortcut around a supported API.
 
     Encapsulation: the pointer is derived from a `ref` to the caller's own
-    live local and never leaves this body — no `UnsafePointer` appears in
+    live local and never leaves this body — no `Pointer` appears in
     the signature.
     """
     comptime off = reflect[O].field_offset[index=k]()
@@ -272,7 +272,7 @@ def _read_row_field[
     # field's own DType (the single caller derives both from the same
     # `reflect[O]`), and `o` is live for the duration of the read.
     return (
-        UnsafePointer(to=o)
+        Pointer(to=o)
         .unsafe_bitcast[UInt8]()
         .unsafe_offset(off)
         .unsafe_bitcast[Scalar[dt]]()[]

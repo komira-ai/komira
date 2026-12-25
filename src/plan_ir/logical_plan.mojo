@@ -40,9 +40,9 @@
 #
 # More importantly: it allows partial-move-out via `Optional.take()`
 # (returns the inner OwnedPointer; original Optional becomes None; struct
-# is then safely droppable without UnsafePointer-to-field gymnastics),
+# is then safely droppable without Pointer-to-field gymnastics),
 # which tree-shape optimizer rules and compile-node moves rely on — the
-# alternative, `UnsafePointer(to=struct.field).take_pointee()`, is banned.
+# alternative, `Pointer(to=struct.field).unsafe_take_pointee()`, is banned.
 #
 # Access shape:
 #   Field type:    Optional[OwnedPointer[FooData]]
@@ -2243,7 +2243,7 @@ struct LogicalPlan(Movable, Writable, BoxablePlan):
 # =============================================================================
 
 def _fnv1a_64_of_text(s: String) -> UInt64:
-    """FNV-1a 64-bit over `s`'s bytes. Walks via `as_bytes()` (no UnsafePointer
+    """FNV-1a 64-bit over `s`'s bytes. Walks via `as_bytes()` (no Pointer
     in the public surface).
 
     Factored out so `structural_hash` and `structural_hash_modulo_inmem_id`

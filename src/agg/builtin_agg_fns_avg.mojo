@@ -12,7 +12,7 @@
 #   OutputSchema nullability + the underlying count check to emit NULL
 #   when needed in SQL).
 #
-# Mojo discipline: no UnsafePointer in signatures, no wildcard origins,
+# Mojo discipline: no Pointer in signatures, no wildcard origins,
 # file < 1000 LOC.
 # =============================================================================
 

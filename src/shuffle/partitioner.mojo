@@ -26,7 +26,7 @@
 # module-local LE primitives rather than importing cas_manifest's `_`-private
 # helpers, because the wire format is the contract, not the symbol.
 #
-# Pointer discipline: ZERO UnsafePointer. The partitioner is a stateless POD
+# Pointer discipline: ZERO Pointer. The partitioner is a stateless POD
 # (one Int64 R) operating on `List[UInt8]` / `Span[UInt8, _]` key bytes; it is
 # never a byte-slab element, never a long-lived or wildcard-origin field, so
 # heap-reuse is N/A.

@@ -20,7 +20,7 @@
 # is a sound refcount bump.
 #
 # Encapsulation audit:
-#   * Zero `UnsafePointer` in public sigs (the underlying SharedAlignedBuffer's
+#   * Zero `Pointer` in public sigs (the underlying SharedAlignedBuffer's
 #     private MutExternalOrigin `_ptr` field is quarantined inside that
 #     module per the PERF-CRITICAL cached-pointer carve-out).
 #   * Zero new wildcard origins introduced by this wrapper.

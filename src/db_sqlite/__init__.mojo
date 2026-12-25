@@ -5,7 +5,7 @@ in-process libsqlite3 library. The FFI declarations live in `ffi.mojo`, which
 is internal: it is not re-exported here, and only `sqlite_driver.mojo`,
 `table_reader.mojo`, `reader_statement.mojo` and `reader_support.mojo` import
 it. They hide every
-UnsafePointer and opaque handle behind their own surface, so none crosses the
+Pointer and opaque handle behind their own surface, so none crosses the
 package boundary.
 
 Public surface:

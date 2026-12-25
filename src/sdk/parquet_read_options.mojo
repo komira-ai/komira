@@ -20,7 +20,7 @@
 # so the discovery layer is not among its imports.
 #
 # POD discipline: the discovery knobs are all `Bool`, all defaulted. The POD is
-# `Movable` + `Deinitable`. No UnsafePointer, no wildcard origin.
+# `Movable` + `Deinitable`. No Pointer, no wildcard origin.
 #
 # The read-time `partition_filter` field carries an
 # OPTIONAL partition predicate (`col("dt") == lit("X")`) so the cloud Hive

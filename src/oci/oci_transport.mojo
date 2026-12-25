@@ -23,7 +23,7 @@
 # transport, and makes "which host did that call go to?" an assertable fact.
 #
 # Encapsulation: the seam moves owned `String` / `List[UInt8]` values. No
-# UnsafePointer crosses the boundary; no wildcard origin.
+# Pointer crosses the boundary; no wildcard origin.
 # =============================================================================
 
 from encoding.base64 import base64_encode

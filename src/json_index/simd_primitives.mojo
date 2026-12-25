@@ -17,9 +17,9 @@
 # x86_64 it falls through to a scalar/SWAR pattern (correctness-first; an
 # AVX-512 / AVX2 arm is possible future work).
 #
-# Encapsulation discipline (UnsafePointer must never cross a module
+# Encapsulation discipline (Pointer must never cross a module
 # boundary): every public function below accepts SIMD values or owned
-# `List[T]` mutable refs; no `UnsafePointer` in any public signature. Internal
+# `List[T]` mutable refs; no `Pointer` in any public signature. Internal
 # SIMD intrinsic calls live behind the `comptime if` dispatch only.
 #
 # Primitives shipped:

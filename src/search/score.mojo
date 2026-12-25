@@ -61,7 +61,7 @@
 # -----------------------------------------------------------------------------
 # ENCAPSULATION / SAFETY (owner re-audit)
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in ANY public (or private) signature.
+#   * ZERO Pointer in ANY public (or private) signature.
 #   * ZERO wildcard origins (MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
 #   * ZERO unsafe_from_address, ZERO take_pointee.
 #   * Bm25Params is pure POD (3 Float64 + 1 Bool); the free functions

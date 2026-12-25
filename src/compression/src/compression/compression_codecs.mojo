@@ -34,7 +34,8 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import OwnedPointer, unsafe_memcpy, alloc
+from std.memory import OwnedPointer, unsafe_memcpy
+from std.memory.alloc import unsafe_alloc
 
 from compression.compression import ArrowIpcCompression
 from compression.span_codecs import (
@@ -58,11 +59,11 @@ from lz4.frame import (
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
-    """A NULL typed pointer (replaces the b2-removed `UnsafePointer[T, o]()`
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
+    """A NULL typed pointer (replaces the b2-removed `Pointer[T, o]()`
     null ctor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer (the non-null-pointer layout guarantee); `None` is
     # the all-zero (NULL) bit pattern. Replaces the removed null ctor with
     # NO `unsafe_from_address=Int(0)`. Used for FFI NULL sentinels/args
@@ -74,8 +75,8 @@ def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
     # migration to a concrete origin is a separate effort, OUT OF SCOPE for
     # the b2 null-ctor unblock.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 # =============================================================================
@@ -83,15 +84,15 @@ def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
 # =============================================================================
 #
 # Conformer trait methods accept `Span[UInt8, _]` (origin-poly). At the FFI
-# boundary we cast to `UnsafePointer[UInt8, MutUntrackedOrigin]` because the
+# boundary we cast to `Pointer[UInt8, MutUntrackedOrigin]` because the
 # C ABI does not speak Mojo origins. The cast is sound because the C call
 # is synchronous and the caller proves the buffer outlives the call by
 # holding the `Span` in the enclosing scope.
 
 
 @always_inline
-def _span_ptr(s: Span[UInt8, _]) -> UnsafePointer[UInt8, MutUntrackedOrigin]:
-    """Coerce a `Span[UInt8, _]` to a `MutUntrackedOrigin`-cast UnsafePointer
+def _span_ptr(s: Span[UInt8, _]) -> Pointer[UInt8, MutUntrackedOrigin]:
+    """Coerce a `Span[UInt8, _]` to a `MutUntrackedOrigin`-cast Pointer
     for FFI. FFI-BOUNDARY: synchronous C call; caller owns the buffer.
     """
     # SAFETY: see header. The cast does not extend lifetime; the Span ref
@@ -106,7 +107,7 @@ def _span_ptr(s: Span[UInt8, _]) -> UnsafePointer[UInt8, MutUntrackedOrigin]:
 @always_inline
 def _list_ptr(
     mut buf: List[UInt8],
-) -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+) -> Pointer[UInt8, MutUntrackedOrigin]:
     """Coerce a `List[UInt8]`'s data pointer to FFI shape."""
     # SAFETY: synchronous FFI; `buf` is not reallocated across the call
     # because the caller pre-reserved capacity (no append happens between
@@ -115,7 +116,7 @@ def _list_ptr(
 
 
 def _require_dctx(
-    dctx: UnsafePointer[UInt8, MutUntrackedOrigin], refusal: String
+    dctx: Pointer[UInt8, MutUntrackedOrigin], refusal: String
 ) raises:
     """Raise `refusal` when `dctx` is null (a context that was never created,
     or one the codec library could not allocate)."""
@@ -187,7 +188,7 @@ struct Uncompressed(ArrowIpcCompression):
         o: Origin[mut=True], //,
     ](
         src: Span[UInt8, _],
-        dst: UnsafePointer[UInt8, o],
+        dst: Pointer[UInt8, o],
         dst_capacity: Int,
     ) raises -> Int:
         """Identity codec: byte-copy `src` directly into `dst`. The
@@ -220,7 +221,7 @@ struct Uncompressed(ArrowIpcCompression):
         o: Origin[mut=True], //,
     ](
         src: Span[UInt8, _],
-        dst: UnsafePointer[UInt8, o],
+        dst: Pointer[UInt8, o],
         dst_capacity: Int,
     ) raises -> Int:
         """Identity codec: byte-copy `src` directly into `dst`. Trait
@@ -244,7 +245,7 @@ struct Uncompressed(ArrowIpcCompression):
         return n
 
     @staticmethod
-    def create_dctx() raises -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+    def create_dctx() raises -> Pointer[UInt8, MutUntrackedOrigin]:
         """Uncompressed has no decompression-context state — return a
         null sentinel. The Arrow IPC sentinel-uncompressed path
         short-circuits in the driver and never reaches
@@ -253,7 +254,7 @@ struct Uncompressed(ArrowIpcCompression):
         return _null_ptr[UInt8, MutUntrackedOrigin]()
 
     @staticmethod
-    def free_dctx(var dctx: UnsafePointer[UInt8, MutUntrackedOrigin]):
+    def free_dctx(var dctx: Pointer[UInt8, MutUntrackedOrigin]):
         """No-op (sentinel is already null)."""
         pass
 
@@ -261,9 +262,9 @@ struct Uncompressed(ArrowIpcCompression):
     def decompress_into_with_dctx[
         o: Origin[mut=True], //,
     ](
-        dctx: UnsafePointer[UInt8, MutUntrackedOrigin],
+        dctx: Pointer[UInt8, MutUntrackedOrigin],
         src: Span[UInt8, _],
-        dst: UnsafePointer[UInt8, o],
+        dst: Pointer[UInt8, o],
         dst_capacity: Int,
     ) raises -> Int:
         """Uncompressed dctx-aware path: dctx ignored; memcpy."""
@@ -291,7 +292,7 @@ struct _ZstdDCtx(Movable):
 
     # SAFETY: the context `ZSTD_createDCtx` returned, owned by the box until
     # `Zstd.free_dctx` frees it; only libzstd dereferences it.
-    var _dctx: UnsafePointer[UInt8, MutUntrackedOrigin]
+    var _dctx: Pointer[UInt8, MutUntrackedOrigin]
 
 
 @fieldwise_init
@@ -356,7 +357,7 @@ struct Zstd[level: Int = 3](ArrowIpcCompression):
         return out^
 
     @staticmethod
-    def create_dctx() raises -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+    def create_dctx() raises -> Pointer[UInt8, MutUntrackedOrigin]:
         """Create a `ZSTD_DCtx*` via `ZSTD_createDCtx()`, boxed as a
         `_ZstdDCtx`. The returned pointer is opaque to
         the caller; pass through `free_dctx` / `decompress_into_with_dctx`.
@@ -366,7 +367,7 @@ struct Zstd[level: Int = 3](ArrowIpcCompression):
         # we hold it as UInt8* for cross-codec uniformity. NULL = OOM.
         var dctx = external_call[
             "komira_zstd_createDCtx",
-            UnsafePointer[UInt8, MutUntrackedOrigin],
+            Pointer[UInt8, MutUntrackedOrigin],
         ]()
         _require_dctx(
             dctx, "Zstd.create_dctx: ZSTD_createDCtx returned null (OOM)"
@@ -374,23 +375,23 @@ struct Zstd[level: Int = 3](ArrowIpcCompression):
         # SAFETY: a fresh one-element allocation, initialised on the next
         # line before any read. Its single owner is the returned pointer until
         # `free_dctx` reclaims it.
-        var box = alloc[_ZstdDCtx](1)
+        var box = unsafe_alloc[_ZstdDCtx](1)
         box.unsafe_write(_ZstdDCtx(dctx))
-        return box.bitcast[UInt8]().unsafe_origin_cast[MutUntrackedOrigin]()
+        return box.unsafe_bitcast[UInt8]().unsafe_origin_cast[MutUntrackedOrigin]()
 
     @staticmethod
-    def free_dctx(var dctx: UnsafePointer[UInt8, MutUntrackedOrigin]):
+    def free_dctx(var dctx: Pointer[UInt8, MutUntrackedOrigin]):
         """Release a context from `create_dctx`: `ZSTD_freeDCtx` on the
         context, then the box. Null-safe.
         """
         if Int(dctx) == 0:
             return
-        # SAFETY: `dctx` is the byte view of the `alloc[_ZstdDCtx](1)` box
+        # SAFETY: `dctx` is the byte view of the `unsafe_alloc[_ZstdDCtx](1)` box
         # `create_dctx` filled, released here exactly once (the trait
         # contract), so this `OwnedPointer` is its single owner: dropping it
         # frees the box.
         var owned = OwnedPointer[_ZstdDCtx](
-            unsafe_from_raw_pointer=dctx.bitcast[_ZstdDCtx]()
+            unsafe_from_raw_pointer=dctx.unsafe_bitcast[_ZstdDCtx]()
         )
         # FFI-BOUNDARY: ZSTD_freeDCtx returns a size_t result; for the
         # well-formed pointer case it returns 0, but we don't check
@@ -402,9 +403,9 @@ struct Zstd[level: Int = 3](ArrowIpcCompression):
     def decompress_into_with_dctx[
         o: Origin[mut=True], //,
     ](
-        dctx: UnsafePointer[UInt8, MutUntrackedOrigin],
+        dctx: Pointer[UInt8, MutUntrackedOrigin],
         src: Span[UInt8, _],
-        dst: UnsafePointer[UInt8, o],
+        dst: Pointer[UInt8, o],
         dst_capacity: Int,
     ) raises -> Int:
         """ZSTD decompress into `dst` using the caller-supplied `dctx`.
@@ -429,7 +430,7 @@ struct Zstd[level: Int = 3](ArrowIpcCompression):
         # SAFETY: the trait contract: `dctx` came from `create_dctx` (a boxed
         # `_ZstdDCtx`, live until `free_dctx`) and is used by one worker at a
         # time.
-        var boxed = dctx.bitcast[_ZstdDCtx]()
+        var boxed = dctx.unsafe_bitcast[_ZstdDCtx]()
         var zdctx = boxed[]._dctx
         # FFI-BOUNDARY: ZSTD_DCtx_reset(dctx, 1) where
         # ZSTD_reset_session_only = 1 per zstd.h `ZSTD_ResetDirective`
@@ -463,7 +464,7 @@ struct Zstd[level: Int = 3](ArrowIpcCompression):
         o: Origin[mut=True], //,
     ](
         src: Span[UInt8, _],
-        dst: UnsafePointer[UInt8, o],
+        dst: Pointer[UInt8, o],
         dst_capacity: Int,
     ) raises -> Int:
         """ZSTD decompress directly into `dst`. Zero-extra-copy variant
@@ -507,7 +508,7 @@ struct Zstd[level: Int = 3](ArrowIpcCompression):
         o: Origin[mut=True], //,
     ](
         src: Span[UInt8, _],
-        dst: UnsafePointer[UInt8, o],
+        dst: Pointer[UInt8, o],
         dst_capacity: Int,
     ) raises -> Int:
         """ZSTD compress directly into `dst`. Zero-extra-copy WRITE-side
@@ -627,7 +628,7 @@ struct Lz4Frame(ArrowIpcCompression):
         o: Origin[mut=True], //,
     ](
         src: Span[UInt8, _],
-        dst: UnsafePointer[UInt8, o],
+        dst: Pointer[UInt8, o],
         dst_capacity: Int,
     ) raises -> Int:
         """LZ4-Frame decompress directly into `dst`. Zero-extra-copy
@@ -651,7 +652,7 @@ struct Lz4Frame(ArrowIpcCompression):
             raise Error("Lz4Frame.decompress_into: " + String(e))
 
     @staticmethod
-    def create_dctx() raises -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+    def create_dctx() raises -> Pointer[UInt8, MutUntrackedOrigin]:
         """A reusable decompression context, as the trait's opaque pointer:
         a heap-boxed `Lz4FrameDecoder`. Pass it to
         `decompress_into_with_dctx` and release it with `free_dctx`.
@@ -664,24 +665,24 @@ struct Lz4Frame(ArrowIpcCompression):
         # SAFETY: a fresh one-element allocation, move-initialised on the next
         # line before any read. Its single owner is the returned pointer until
         # `free_dctx` reclaims it.
-        var box = alloc[Lz4FrameDecoder](1)
+        var box = unsafe_alloc[Lz4FrameDecoder](1)
         box.unsafe_write(decoder^)
-        return box.bitcast[UInt8]().unsafe_origin_cast[MutUntrackedOrigin]()
+        return box.unsafe_bitcast[UInt8]().unsafe_origin_cast[MutUntrackedOrigin]()
 
     @staticmethod
-    def free_dctx(var dctx: UnsafePointer[UInt8, MutUntrackedOrigin]):
+    def free_dctx(var dctx: Pointer[UInt8, MutUntrackedOrigin]):
         """Release a context from `create_dctx` (destroys the boxed
         `Lz4FrameDecoder`, which frees its `LZ4F_dctx`, then frees the box).
         Null-safe.
         """
         if Int(dctx) == 0:
             return
-        # SAFETY: `dctx` is the byte view of the `alloc[Lz4FrameDecoder](1)`
+        # SAFETY: `dctx` is the byte view of the `unsafe_alloc[Lz4FrameDecoder](1)`
         # box `create_dctx` filled, released here exactly once (the trait
         # contract), so this `OwnedPointer` is its single owner: dropping it
         # runs the decoder's destructor and frees the box.
         var owned = OwnedPointer[Lz4FrameDecoder](
-            unsafe_from_raw_pointer=dctx.bitcast[Lz4FrameDecoder]()
+            unsafe_from_raw_pointer=dctx.unsafe_bitcast[Lz4FrameDecoder]()
         )
         _ = owned^
 
@@ -689,9 +690,9 @@ struct Lz4Frame(ArrowIpcCompression):
     def decompress_into_with_dctx[
         o: Origin[mut=True], //,
     ](
-        dctx: UnsafePointer[UInt8, MutUntrackedOrigin],
+        dctx: Pointer[UInt8, MutUntrackedOrigin],
         src: Span[UInt8, _],
-        dst: UnsafePointer[UInt8, o],
+        dst: Pointer[UInt8, o],
         dst_capacity: Int,
     ) raises -> Int:
         """LZ4-Frame decompress into `dst` using the caller-supplied
@@ -716,7 +717,7 @@ struct Lz4Frame(ArrowIpcCompression):
         # `Lz4FrameDecoder`, live until `free_dctx`) and is used by one worker
         # at a time; `dst` holds `dst_capacity` writable bytes for the duration
         # of this synchronous call.
-        var decoder = dctx.bitcast[Lz4FrameDecoder]()
+        var decoder = dctx.unsafe_bitcast[Lz4FrameDecoder]()
         var out = Span[UInt8, o](unsafe_ptr=dst, length=dst_capacity)
         try:
             return decoder[].decompress_into(out, src)
@@ -736,7 +737,7 @@ struct Lz4Frame(ArrowIpcCompression):
         o: Origin[mut=True], //,
     ](
         src: Span[UInt8, _],
-        dst: UnsafePointer[UInt8, o],
+        dst: Pointer[UInt8, o],
         dst_capacity: Int,
     ) raises -> Int:
         """LZ4-Frame compress directly into `dst`. Zero-extra-copy
@@ -777,7 +778,7 @@ struct Lz4Frame(ArrowIpcCompression):
 # owner / reader / writer of its slot.
 #
 # ENCAPSULATION: the raw
-# `UnsafePointer[UInt8, MutUntrackedOrigin]` is held in a PRIVATE field
+# `Pointer[UInt8, MutUntrackedOrigin]` is held in a PRIVATE field
 # `_raw`. The handle exposes a single `decompress_into_with_dctx[o]`
 # method that forwards to `C.decompress_into_with_dctx`. The driver in
 # `ipc_body_compression.mojo` only ever sees the handle by reference;
@@ -811,7 +812,7 @@ struct _CodecDctxHandle[C: ArrowIpcCompression](
     `ipc_body_compression.mojo`.
 
     Field set:
-      var _raw: UnsafePointer[UInt8, MutUntrackedOrigin]
+      var _raw: Pointer[UInt8, MutUntrackedOrigin]
         # SAFETY: opaque codec-specific dctx pointer from `C.create_dctx`
         # (a heap-boxed `lz4.frame.Lz4FrameDecoder` for Lz4Frame,
         # a heap-boxed `_ZstdDCtx` for Zstd, null for Uncompressed). Null = no dctx
@@ -824,7 +825,7 @@ struct _CodecDctxHandle[C: ArrowIpcCompression](
     # outside the codec FFI body (`compression_codecs.mojo`). Wildcard
     # origin is the FFI carve-out — same shape as the LZ4/ZSTD FFI
     # callsites in this file.
-    var _raw: UnsafePointer[UInt8, MutUntrackedOrigin]
+    var _raw: Pointer[UInt8, MutUntrackedOrigin]
 
     def __init__(out self):
         """Empty handle (null sentinel). Use `acquire()` to lazily
@@ -866,7 +867,7 @@ struct _CodecDctxHandle[C: ArrowIpcCompression](
     ](
         mut self,
         src: Span[UInt8, _],
-        dst: UnsafePointer[UInt8, o],
+        dst: Pointer[UInt8, o],
         dst_capacity: Int,
     ) raises -> Int:
         """Decompress `src` into `dst` using this handle's dctx.

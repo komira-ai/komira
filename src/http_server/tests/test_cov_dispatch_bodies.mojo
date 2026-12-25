@@ -29,7 +29,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -84,7 +84,7 @@ def _sockopt(fd: Int32, linux_opt: Int32, macos_opt: Int32, val: Array[Int32, 2]
         opt = macos_opt
     # SAFETY: `val` is a stack local read synchronously; nothing retains it.
     var rc = external_call["setsockopt", Int32](
-        fd, level, opt, val.unsafe_ptr().bitcast[UInt8](), UInt32(4 * n)
+        fd, level, opt, val.unsafe_ptr().unsafe_bitcast[UInt8](), UInt32(4 * n)
     )
     if rc < 0:
         raise Error("setsockopt failed")

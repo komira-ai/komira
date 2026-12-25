@@ -31,7 +31,7 @@
 # naming an object that was never PUT.
 #
 # HERMETIC: `SharedInMemoryConditionalStore`. No cloud, no container, no thread.
-# No UnsafePointer in any signature.
+# No Pointer in any signature.
 # =============================================================================
 
 from std.testing import assert_equal, assert_false, assert_true

@@ -744,7 +744,7 @@ struct ColumnNativeBatchBuilder(Movable):
         mut self, var body: SharedAlignedBuffer[HeapRegion], var schema: Schema
     ) raises -> ColumnNativeBatch:
         # Swap each non-POD field out with an empty default (NOT a partial-move-
-        # via-UnsafePointer; both sides are valid before/after, leaving `self`
+        # via-Pointer; both sides are valid before/after, leaving `self`
         # destructor-safe — the take_columns pattern).
         var header = self._header  # POD, plain copy
         var descriptors = Slab[ColumnDescriptor]()

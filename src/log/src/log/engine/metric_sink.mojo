@@ -100,7 +100,7 @@
 # refusal" survives the second and dies on the first. A single case in either
 # direction would be satisfiable by a constant.
 #
-# Encapsulation: ZERO `UnsafePointer` in any signature here — the free
+# Encapsulation: ZERO `Pointer` in any signature here — the free
 # function takes `mut ring: LogRecordRing` by reference and a POD `MetricPoint`
 # by value. No wildcard-origin field. No heap-owning field: every field is an
 # `Int` or an `Int64`, so the struct is trivially Movable and Deinitable.

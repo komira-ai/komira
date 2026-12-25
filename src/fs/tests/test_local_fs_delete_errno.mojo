@@ -38,7 +38,7 @@ comptime _Fs = LocalFs[NoopSink]
 def _sh(cmd: String) raises:
     var cmd_local = cmd
     var rc = external_call["system", Int32](
-        cmd_local.as_c_string_slice().unsafe_ptr()
+        cmd_local.as_c_string_slice().ptr()
     )
     if Int(rc) != 0:
         raise Error("shell command failed rc=" + String(Int(rc)) + ": " + cmd)
@@ -57,7 +57,7 @@ def _access(path: String, mode: Int32) -> Bool:
     var p = path
     # SAFETY: `p` pins the NUL-terminated path across the synchronous call.
     var rc = external_call["access", Int32](
-        p.as_c_string_slice().unsafe_ptr(), mode
+        p.as_c_string_slice().ptr(), mode
     )
     return rc == 0
 

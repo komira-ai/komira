@@ -25,7 +25,7 @@
 # restructuring.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * Connector is a value (Movable struct); HttpClient owns its copy
@@ -309,7 +309,7 @@ struct _H1CacheEntry[S: IoStream](Movable, Deinitable):
 # serialize. Parametric over the IoStream conformer `S` (the per-call
 # connector's stream type). Movable, NOT Copyable — owns the stream + driver.
 #
-# Pointer discipline: ZERO UnsafePointer in any signature. The
+# Pointer discipline: ZERO Pointer in any signature. The
 # stream is held in an Optional[S] (the canonical move-out primitive); the
 # driver + scratch are owned by-value. NO wildcard origin, NO
 # unsafe_from_address.
@@ -1028,7 +1028,7 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
         concrete-origin pointer to the `connector` borrow and reinterpret it as
         `Self.C` to call the keepalive path mutably. `rebind` is NOT usable here
         — it requires `T: ImplicitlyCopyable`, but a Connector is Movable-only;
-        the confined `UnsafePointer` reinterpret is the documented internal
+        the confined `Pointer` reinterpret is the documented internal
         escape for a `_type_is_eq`-proven generic→concrete borrow (same idiom
         as `transport/dispatch.mojo:write_delivered_to_conn`). The pointer is
         dereferenced synchronously on this stack, never escapes this function,
@@ -1041,8 +1041,8 @@ struct HttpClient[C: Connector](HttpService, Movable, Deinitable):
             # to `_call_pooled_self_c` (which dials on it) and the pointer never
             # escapes this frame. No module boundary is crossed; this is the
             # internal-confinement carve-out (pointer-hierarchy
-            # item 4), not a signature-level UnsafePointer.
-            var conn_p = UnsafePointer(to=connector).bitcast[Self.C]()
+            # item 4), not a signature-level Pointer.
+            var conn_p = Pointer(to=connector).unsafe_bitcast[Self.C]()
             return self._call_pooled_self_c[RT, B](
                 req^, conn_p[], reactor,
             )

@@ -24,7 +24,7 @@
 # it must raise (a seq-only check would silently return True). The
 # CONSISTENT case (won offset >= target) still no-ops cleanly.
 #
-# Hard-rule audit: no UnsafePointer in any signature, no wildcard origins,
+# Hard-rule audit: no Pointer in any signature, no wildcard origins,
 # no unsafe_from_address / take_pointee.
 # =============================================================================
 

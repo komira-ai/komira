@@ -148,7 +148,7 @@ def _chmod(path: String, mode: Int32) raises:
     var p = path
     # SAFETY: `p` pins the NUL-terminated path across the synchronous call.
     var rc = external_call["chmod", Int32](
-        p.as_c_string_slice().unsafe_ptr(), mode
+        p.as_c_string_slice().ptr(), mode
     )
     if rc != 0:
         raise Error("test: chmod failed for '" + path + "'")
@@ -159,7 +159,7 @@ def _symlink(target: String, link: String) raises:
     var l = link
     # SAFETY: `t`/`l` pin both NUL-terminated paths across the synchronous call.
     var rc = external_call["symlink", Int32](
-        t.as_c_string_slice().unsafe_ptr(), l.as_c_string_slice().unsafe_ptr()
+        t.as_c_string_slice().ptr(), l.as_c_string_slice().ptr()
     )
     if rc != 0:
         raise Error("test: symlink failed for '" + link + "'")
@@ -169,7 +169,7 @@ def _readable(path: String) -> Bool:
     var p = path
     # SAFETY: as `_chmod`. R_OK == 4 on every POSIX platform this builds for.
     var rc = external_call["access", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int32(4)
+        p.as_c_string_slice().ptr(), Int32(4)
     )
     return rc == 0
 

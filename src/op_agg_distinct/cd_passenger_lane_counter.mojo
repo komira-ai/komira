@@ -28,14 +28,15 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 
 def _init_cd_grouped_batches() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn: the grouped-batch counter, once per process (0)."""
     # FFI-BOUNDARY: the allocation is owned by the `_Global` slot, lives for the
     # whole process and is never freed; nothing else holds the pointer.
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
@@ -44,7 +45,7 @@ def _init_cd_passenger_batches() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn: the passenger-lane batch counter, once per process."""
     # FFI-BOUNDARY: the allocation is owned by the `_Global` slot, lives for the
     # whole process and is never freed; nothing else holds the pointer.
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 

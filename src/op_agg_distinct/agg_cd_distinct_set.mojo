@@ -62,7 +62,7 @@
 #   GROUP table out of that loop for the same reason — it now also records a
 #   capacity and is allocated by the worker (`agg_cd_group_ht_sizing.mojo`).
 #
-# Pointer rules: no `UnsafePointer` in any signature, no
+# Pointer rules: no `Pointer` in any signature, no
 # wildcard origins, no `unsafe_from_address`. State is two `List[Int64]`s.
 # (`_cd_distinct_value_at`, at the end of the file, reads a value column
 # through `TypedColumnPtrs`' own accessors; it names no pointer type either.)

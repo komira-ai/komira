@@ -47,7 +47,7 @@
 # symptom. An assertion that cannot tell the bug from the fix is not an
 # assertion.
 #
-# No UnsafePointer crosses a boundary here; no wildcard origin.
+# No Pointer crosses a boundary here; no wildcard origin.
 # =============================================================================
 
 from std.sys.info import CompilationTarget

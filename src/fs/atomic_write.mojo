@@ -45,7 +45,7 @@ def _random_hex() raises -> String:
     var v = UInt64(0)
     # SAFETY: `v` is a local out-param the shim writes during the synchronous
     # call only.
-    var rc = external_call["komira_fs_random_u64", Int32](UnsafePointer(to=v))
+    var rc = external_call["komira_fs_random_u64", Int32](Pointer(to=v))
     if rc != 0:
         raise Error(
             String(STORAGE_IO) + ": no random name for a temporary file: "
@@ -79,7 +79,7 @@ def _remove(path: String):
     failure that made the file unwanted."""
     var p = path
     # SAFETY: `p` pins the NUL-terminated path across the synchronous call.
-    _ = external_call["komira_fs_remove", Int32](p.as_c_string_slice().unsafe_ptr())
+    _ = external_call["komira_fs_remove", Int32](p.as_c_string_slice().ptr())
 
 
 def _io_error(path: String, step: String, rc: Int32) -> Error:
@@ -113,7 +113,7 @@ def write_file_atomic(path: String, data: Span[UInt8, _]) raises:
     # SAFETY: `tmp` pins the NUL-terminated path and `fd` is a local
     # out-param, both for the synchronous call only.
     var rc = external_call["komira_fs_create_exclusive", Int32](
-        tmp.as_c_string_slice().unsafe_ptr(), UnsafePointer(to=fd)
+        tmp.as_c_string_slice().ptr(), Pointer(to=fd)
     )
     if rc != 0:
         if rc == _fs_enoent():
@@ -145,7 +145,7 @@ def write_file_atomic(path: String, data: Span[UInt8, _]) raises:
     # SAFETY: `tmp` and `dst` pin the two NUL-terminated paths across the
     # synchronous call; the kernel copies them.
     rc = external_call["komira_fs_rename", Int32](
-        tmp.as_c_string_slice().unsafe_ptr(), dst.as_c_string_slice().unsafe_ptr()
+        tmp.as_c_string_slice().ptr(), dst.as_c_string_slice().ptr()
     )
     if rc != 0:
         _remove(tmp)
@@ -155,5 +155,5 @@ def write_file_atomic(path: String, data: Span[UInt8, _]) raises:
     # durable, and its failure changes nothing a reader sees.
     # SAFETY: `dir` pins the NUL-terminated path across the synchronous call.
     _ = external_call["komira_fs_fsync_dir", Int32](
-        dir.as_c_string_slice().unsafe_ptr()
+        dir.as_c_string_slice().ptr()
     )

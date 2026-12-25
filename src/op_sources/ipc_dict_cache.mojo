@@ -73,7 +73,7 @@
 #
 # === SAFETY contract ===
 #
-# - No `UnsafePointer` in any public signature.
+# - No `Pointer` in any public signature.
 # - `Slab[_DictEntry]` + Column own all buffers.  Cache is a value-typed
 #   struct (Movable + Deinitable) with no FFI-POD slots and
 #   no wildcard origins — Column is gap6-safe by construction
