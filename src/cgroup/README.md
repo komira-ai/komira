@@ -93,6 +93,59 @@ The counters come back as plain values. A counter the kernel did not write is
 `None`, never 0: `cpu.stat` has no throttling lines without the `cpu`
 controller, and a kernel before 5.17 has no `oom_group_kill`.
 
+The methods read the child's files. On a host the kernel writes them; on this
+scratch tree the example writes them first, in the kernel's text.
+
+```mojo module
+from cgroup import Cgroup, CpuMax
+from std.os import makedirs
+from std.tempfile import mkdtemp
+from std.testing import assert_equal, assert_false, assert_true
+
+
+def kernel_writes(path: String, text: String) raises:
+    with open(path, "w") as f:
+        f.write(text)
+
+
+def main() raises:
+    var mount = mkdtemp(prefix="cgroup_readme_used_")
+    makedirs(mount + "/system.slice/agent.service/lease-2", exist_ok=True)
+    var service = Cgroup(mount, "/system.slice/agent.service")
+    var lease = service.child("lease-2")  # names the child; touches nothing
+
+    var svc = service.dir() + "/"
+    kernel_writes(svc + "cgroup.controllers", "cpuset cpu io memory pids\n")
+    kernel_writes(svc + "cgroup.subtree_control", "cpu memory\n")
+    assert_equal(len(service.controllers()), 5)
+    assert_equal(service.subtree_control()[1], "memory")
+
+    lease.write_cpuset_mems("0")  # memory from NUMA node 0 only
+    lease.write_memory_low(UInt64(1 << 30))  # reclaimed last below 1 GiB
+    lease.write_memory_min(UInt64(256 << 20))  # never reclaimed below 256 MiB
+    lease.write_memory_zswap_writeback(False)  # compressed pages stay in RAM
+    lease.write_cpu_max(CpuMax(None, 100_000))  # writes "max 100000"
+    assert_false(Bool(lease.cpu_max().quota_us))  # no quota
+
+    var d = lease.dir() + "/"
+    kernel_writes(d + "memory.peak", "2113536\n")
+    kernel_writes(d + "memory.events", "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\n")
+    kernel_writes(d + "cpu.stat", "usage_usec 9631\nuser_usec 7036\nsystem_usec 2595\n")
+    var pressure = "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"
+    kernel_writes(d + "cpu.pressure", pressure)
+    kernel_writes(d + "memory.pressure", pressure)
+    kernel_writes(d + "io.pressure", pressure)
+    assert_equal(lease.memory_peak(), UInt64(2113536))
+    assert_equal(lease.memory_events().oom_kill, UInt64(0))
+    assert_false(Bool(lease.memory_events().oom_group_kill))  # a 5.15 kernel's file
+    assert_equal(lease.cpu_stat().system_usec.value(), UInt64(2595))
+    assert_true(Bool(lease.cpu_pressure().some))
+    assert_false(Bool(lease.memory_pressure().full))  # no full line here
+    assert_equal(lease.io_pressure().some.value().total_usec, UInt64(0))
+```
+
+The same values come from the text alone:
+
 ```mojo
 from cgroup import parse_cpu_stat, parse_memory_events, parse_pressure
 from std.testing import assert_equal, assert_false, assert_true
@@ -125,7 +178,7 @@ limit is a number of bytes or `max`. The parsers take exactly the shapes the
 kernel writes.
 
 ```mojo
-from cgroup import format_cpu_max, parse_cpu_max, parse_limit
+from cgroup import format_cpu_max, format_limit, parse_count, parse_cpu_max, parse_limit
 from std.testing import assert_equal, assert_false, assert_true
 
 var capped = parse_cpu_max("150000 100000\n")
@@ -136,6 +189,9 @@ assert_equal(format_cpu_max(capped.value()), "150000 100000")
 
 assert_false(Bool(parse_limit("max\n", "memory.max")))  # no limit
 assert_equal(parse_limit("536870912\n", "memory.max").value(), UInt64(536870912))
+assert_equal(format_limit(None), "max")
+assert_equal(format_limit(UInt64(536870912)), "536870912")
+assert_equal(parse_count("1056768\n", "memory.current"), UInt64(1056768))
 ```
 
 ## The own cgroup and its parents
