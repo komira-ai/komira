@@ -289,8 +289,8 @@ def test_the_writer_declares_the_version_its_content_needs() raises:
     var kids = List[OwnedPointer[LogicalPlan]]()
     kids.append(OwnedPointer(_scan(String())))
     kids.append(OwnedPointer(_scan(_CREDENTIAL)))
-    var union = LogicalPlan.union(kids^, _schema())
-    assert_equal(_version(plan_to_bytes(union^)), PLAN_WIRE_ACCESS_MIN_VERSION)
+    var `union` = LogicalPlan.union(kids^, _schema())
+    assert_equal(_version(plan_to_bytes(`union`^)), PLAN_WIRE_ACCESS_MIN_VERSION)
 
 
 def test_an_understated_access_is_refused_by_name() raises:

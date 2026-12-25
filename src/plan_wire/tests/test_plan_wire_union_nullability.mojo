@@ -45,13 +45,13 @@ def _schema(a_name: String, a_type: ArrowType, a_nullable: Bool) -> Schema:
     return sb.build()
 
 
-def _union(var first: Schema, var second: Schema, var union: Schema) raises -> LogicalPlan:
+def _union(var first: Schema, var second: Schema, var `union`: Schema) raises -> LogicalPlan:
     """A union of two Parquet scans of the schemas given, advertising
     `union`."""
     var children = List[OwnedPointer[LogicalPlan]]()
     children.append(OwnedPointer(LogicalPlan.scan(String("first.parquet"), SOURCE_PARQUET, first^)))
     children.append(OwnedPointer(LogicalPlan.scan(String("second.parquet"), SOURCE_PARQUET, second^)))
-    return LogicalPlan.union(children^, union^)
+    return LogicalPlan.union(children^, `union`^)
 
 
 def _decode_error(p: LogicalPlan) raises -> String:

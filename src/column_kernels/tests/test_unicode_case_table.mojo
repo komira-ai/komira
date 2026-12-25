@@ -94,6 +94,25 @@ def test_outside_the_scalar_values_is_identity() raises:
         assert_equal(simple_lower_cp(cp), cp)
 
 
+def _simple_upper_where_std_is_full(cp: Int) -> Int:
+    """The table's uppercase of a code point whose uppercase the standard
+    library writes as several (SpecialCasing): UnicodeData's simple one. That
+    is the code point itself, except ß (U+1E9E, as DuckDB maps it) and the
+    Greek small letters with ypogegrammeni, which map to their capitals with
+    prosgegrammeni (U+1F80 -> U+1F88, U+1FB3 -> U+1FBC)."""
+    if cp == 0xDF:
+        return 0x1E9E
+    if (
+        (cp >= 0x1F80 and cp <= 0x1F87)
+        or (cp >= 0x1F90 and cp <= 0x1F97)
+        or (cp >= 0x1FA0 and cp <= 0x1FA7)
+    ):
+        return cp + 8
+    if cp == 0x1FB3 or cp == 0x1FC3 or cp == 0x1FF3:
+        return cp + 9
+    return cp
+
+
 def test_every_scalar_against_the_standard_library() raises:
     var full_upper = 0
     var full_lower = 0
@@ -106,7 +125,7 @@ def test_every_scalar_against_the_standard_library() raises:
             want_upper = std_upper[0]
         else:
             full_upper += 1
-            want_upper = 0x1E9E if cp == 0xDF else cp
+            want_upper = _simple_upper_where_std_is_full(cp)
         assert_equal(simple_upper_cp(cp), want_upper, String("upper ") + hex(cp))
         var std_lower = _std_case(cp, False)
         var want_lower: Int
@@ -120,9 +139,11 @@ def test_every_scalar_against_the_standard_library() raises:
         assert_equal(simple_lower_cp(cp), want_lower, String("lower ") + hex(cp))
     # How many full mappings the pinned standard library applies (SpecialCasing:
     # upper ß, ŉ, ǰ, ΐ, ΰ, և, ẖ..ẚ, sixteen Greek letters with diacritics, the
-    # Latin and Armenian ligatures; lower İ, from Mojo 1.3). A change here is
-    # the oracle moving, not this file: compare the two before trusting either.
-    assert_equal(full_upper, 39)
+    # Latin and Armenian ligatures, and from Mojo 1.3 the Greek letters with
+    # ypogegrammeni or prosgegrammeni, U+1F80..U+1FAF and fifteen of
+    # U+1FB2..U+1FFC; lower İ, from Mojo 1.3). A change here is the oracle
+    # moving, not this file: compare the two before trusting either.
+    assert_equal(full_upper, 102)
     assert_equal(full_lower, 1)
 
 
