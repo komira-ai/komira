@@ -27,6 +27,16 @@ from std.sys.intrinsics import llvm_intrinsic
 
 from simd_ops.byte_class.prefix_xor import prefix_xor_u64
 
+# Whether the compilation target has PCLMULQDQ. PCLMULQDQ is not part of any
+# x86-64 psABI level (v2, v3 or v4), so it is used only when the compilation
+# target enables the feature. A constant so that the `comptime if` testing it
+# is one line: the coverage summary reads a one-line `comptime if` as the start
+# of a compile-time arm, and leaves out the helper that only a dropped arm uses.
+comptime _X86_PCLMUL: Bool = (
+    CompilationTarget.is_x86()
+    and CompilationTarget._has_feature["pclmul"]()
+)
+
 
 # =============================================================================
 # Private: per-arch single-instruction carry-less multiply.
@@ -105,12 +115,9 @@ def quote_region_mask_u64(quote_bits: UInt64, carry_in: Bool) -> UInt64:
     all-ones (flipping every bit — equivalent to "we started inside a
     string").  This is consistent with the shift-ladder form.
     """
-    # PCLMULQDQ is not part of any x86-64 psABI level (v2, v3 or v4), so it is
-    # used only when the compilation target enables the feature; an x86 target
-    # without it takes the shift-XOR ladder below.
-    comptime if CompilationTarget.is_x86() and CompilationTarget._has_feature[
-        "pclmul"
-    ]():
+    # An x86 target without PCLMULQDQ (`_X86_PCLMUL`) takes the shift-XOR
+    # ladder below.
+    comptime if _X86_PCLMUL:
         var clm = _x86_pclmulqdq_low64(quote_bits, UInt64(0xFFFFFFFFFFFFFFFF))
         if carry_in:
             return clm ^ UInt64(0xFFFFFFFFFFFFFFFF)
