@@ -17,18 +17,37 @@ tooling that must move images without an external binary:
   outcome is a `PushResult` (`PUSH_UPLOADED`, `PUSH_NOOP` for a re-run,
   `PUSH_TAG_ADDED`, `PUSH_REFUSED` when the tag already names another
   digest, `PUSH_INDETERMINATE`, `PUSH_PARTIAL`, `PUSH_FAILED`).
+- `OciPuller[T]` pulls from one repository, verified: `fetch_manifest`
+  GETs the manifest by digest and takes it only when its bytes hash to that
+  digest and it is a schema 2 OCI or Docker image manifest with OCI or Docker
+  config and `tar` / `tar+gzip` layer types (no foreign layers), within the
+  limits (`PULL_MAX_LAYERS`, `PULL_MAX_CONFIG_BYTES`, `PULL_MAX_TOTAL_BYTES`,
+  `PULL_MAX_MANIFEST_BYTES`). With `OciPullKind(platform, True)` a pin that
+  names an image index or a Docker manifest list gives the one manifest the
+  index lists for the platform (no variant, or `v8`); otherwise an index is
+  refused. `fetch_config` checks the config's size, digest and platform.
+  `fetch_blob` streams a layer into a file through an `OciBlobReceiver`:
+  each piece is counted and hashed as it arrives, a piece past the declared
+  size is refused unwritten, and the file is written as `<path>.partial` and
+  linked to `<path>` only once size and digest match; a blob that fails is
+  never at `<path>`, and a file already there is never replaced. A 401 with a
+  `WWW-Authenticate: Bearer` challenge is answered once from its https realm;
+  the caller's realm credentials go only to a realm on the registry's own
+  host.
 - Helpers: `parse_oci_ref` (`<registry>/<repository>@sha256:...` or
   `:<tag>`), `digest_of_bytes` / `verify_digest` / `validate_digest_format`,
   `validate_oci_tag`, `resolve_upload_location` (refuses an upload session
   on another host or over plain HTTP), `OciAuth` (none, bearer or basic),
   `layout_image_digest`.
-- `OciTransport` is the one-method seam the client speaks through;
+- `OciTransport` is the seam the client speaks through (`send`, and
+  `fetch_into` for a blob whose body goes to a receiver in pieces);
   `HttpOciTransport` is the real one, `ScriptedOciTransport` and
   `FakeOciRegistry` (an in-process registry) are test doubles, and
   `write_test_layout` writes a real layout directory for tests.
 
-It does not do the `WWW-Authenticate` token exchange (the caller passes a
-bearer or basic credential), chunked uploads (a blob above
+A copy and a push do not do the `WWW-Authenticate` token exchange (the
+caller passes a bearer or basic credential; only a pull answers a Bearer
+challenge, for a pull token). It does not do chunked uploads (a blob above
 `MAX_MONOLITHIC_BLOB_BYTES` is refused), multi-architecture layout pushes,
 or tag deletion. `parse_oci_ref` never defaults the registry host or the
 `latest` tag.
@@ -110,6 +129,65 @@ with TemporaryDirectory() as dir:
         var again = pusher.push(layout, host, "team/app", "build-1")
         assert_equal(push_outcome_name(again.outcome), push_outcome_name(PUSH_NOOP))
         assert_true(pusher.transport().has_manifest("team/app", written))
+    except e:
+        failure = String(e)
+assert_equal(failure, "")
+```
+
+Pull an image through an index for one platform from the in-process
+`FakeOciRegistry`; the layer is written to a file only once it is verified:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from std.pathlib import Path
+from std.tempfile import TemporaryDirectory
+from oci import FakeOciRegistry, OciAuth, OciPlatform, OciPullKind, OciPuller
+from oci import MEDIA_TYPE_OCI_CONFIG, MEDIA_TYPE_OCI_INDEX
+from oci import MEDIA_TYPE_OCI_LAYER_TAR_GZIP, MEDIA_TYPE_OCI_MANIFEST
+
+var host = String("registry.example.com")
+var repo = String("team/app")
+var reg = FakeOciRegistry(host)
+var config: List[UInt8] = [123, 125]  # "{}": a config that states no platform
+var layer: List[UInt8] = [1, 2, 3, 4]
+var config_digest = reg.seed_blob(repo, config)
+var layer_digest = reg.seed_blob(repo, layer)
+
+var manifest_text = (
+    String('{"schemaVersion":2,"config":{"mediaType":"') + MEDIA_TYPE_OCI_CONFIG
+    + '","digest":"' + config_digest + '","size":2},"layers":[{"mediaType":"'
+    + MEDIA_TYPE_OCI_LAYER_TAR_GZIP + '","digest":"' + layer_digest + '","size":4}]}'
+)
+var manifest = List[UInt8]()
+for i in range(manifest_text.byte_length()):
+    manifest.append(manifest_text.as_bytes()[i])
+var manifest_digest = reg.seed_manifest(repo, MEDIA_TYPE_OCI_MANIFEST, manifest)
+
+var index_text = (
+    String('{"schemaVersion":2,"manifests":[{"mediaType":"') + MEDIA_TYPE_OCI_MANIFEST
+    + '","digest":"' + manifest_digest + '","size":' + String(len(manifest))
+    + ',"platform":{"os":"linux","architecture":"arm64"}}]}'
+)
+var index = List[UInt8]()
+for i in range(index_text.byte_length()):
+    index.append(index_text.as_bytes()[i])
+var index_digest = reg.seed_manifest(repo, MEDIA_TYPE_OCI_INDEX, index)
+
+var puller = OciPuller[FakeOciRegistry](reg^, host, repo, OciAuth.none())
+var kind = OciPullKind(OciPlatform.linux("aarch64"), True)
+var picked = puller.fetch_manifest(index_digest, kind)
+assert_equal(picked.digest, manifest_digest)
+assert_equal(picked.index_digest, index_digest)
+_ = puller.fetch_config(picked, kind)
+
+# TemporaryDirectory.__exit__ swallows an error raised in its block, so the
+# checks run inside a try and any failure is re-asserted after the block.
+var failure = String()
+with TemporaryDirectory() as dir:
+    try:
+        var path = dir + "/layer"
+        puller.fetch_blob(picked.layers[0], path)
+        assert_true(Path(path).read_bytes() == layer)
     except e:
         failure = String(e)
 assert_equal(failure, "")
