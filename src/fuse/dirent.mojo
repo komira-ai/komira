@@ -65,7 +65,7 @@ struct DirentBuf(Movable):
         )
         return _push_record(self._buf, self._max, head.encode(), name)
 
-    def as_bytes(self) -> Span[UInt8, origin_of(self._buf)]:
+    def as_bytes(self) -> Span[UInt8, type_of(Span(self._buf)).origin]:
         """The reply payload."""
         return Span[UInt8](self._buf)
 
@@ -101,7 +101,7 @@ struct DirentPlusBuf(Movable):
         )
         return _push_record(self._buf, self._max, head.encode(), name)
 
-    def as_bytes(self) -> Span[UInt8, origin_of(self._buf)]:
+    def as_bytes(self) -> Span[UInt8, type_of(Span(self._buf)).origin]:
         """The reply payload."""
         return Span[UInt8](self._buf)
 

@@ -205,7 +205,7 @@ struct PerfectHashAggregator(Movable):
         return self._num_groups
 
     @always_inline
-    def _accum_mut_ptr(ref self) -> Pointer[UInt8, origin_of(self._accum)]:
+    def _accum_mut_ptr(ref self) -> Pointer[UInt8, type_of(Span(self._accum)).origin]:
         """Pointer to the accumulator buffer, with the buffer's origin
         (mutable when the receiver is borrowed mutably)."""
         # SAFETY: the base of `_accum`, which is never reallocated after
@@ -215,7 +215,7 @@ struct PerfectHashAggregator(Movable):
     @always_inline
     def _slot_ptr(
         ref self, index: Int
-    ) -> Pointer[UInt8, origin_of(self._accum)]:
+    ) -> Pointer[UInt8, type_of(Span(self._accum)).origin]:
         """Pointer to the accumulator slot for the given array index."""
         return self._accum_mut_ptr() + index * self._slot_stride
 

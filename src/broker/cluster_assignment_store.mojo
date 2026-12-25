@@ -87,10 +87,10 @@ struct StoredAssignment(Movable, Copyable, Deinitable):
     # BORROWS `self.body` (origin-tied via `origin_of`); it must not outlive this
     # StoredAssignment — the compiler enforces that via the origin.
     # -------------------------------------------------------------------------
-    def view(ref self) raises -> AssignmentView[origin_of(self.body)]:
+    def view(ref self) raises -> AssignmentView[type_of(Span(self.body)).origin]:
         """A zero-copy `AssignmentView` over the stored binary body (the hot read
         path). Validates the header; raises on a malformed body. No allocation."""
-        return AssignmentView[origin_of(self.body)](Span[UInt8](self.body))
+        return AssignmentView[type_of(Span(self.body)).origin](Span[UInt8](self.body))
 
 
 # =============================================================================

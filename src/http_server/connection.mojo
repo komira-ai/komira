@@ -271,7 +271,7 @@ struct ConnEntry(Movable, Deinitable):
         """Sentinel: pending-write hit a hard error; caller will close."""
         self._pending_len = -1
 
-    def pending_view(ref self) -> Span[UInt8, origin_of(self._pending_buf)]:
+    def pending_view(ref self) -> Span[UInt8, type_of(Span(self._pending_buf)).origin]:
         """Return a view of the remaining pending-write bytes."""
         var full = Span[UInt8](self._pending_buf)
         return full[self._pending_off:self._pending_len]

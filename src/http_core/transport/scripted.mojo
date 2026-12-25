@@ -421,7 +421,7 @@ struct ScriptedStream(IoStream, Movable, Deinitable):
         `try_read_call_count`; the write-side half of a spin assertion."""
         return self._try_write_calls
 
-    def capture_view(self) -> Span[UInt8, origin_of(self._write_capture)]:
+    def capture_view(self) -> Span[UInt8, type_of(Span(self._write_capture)).origin]:
         """Borrow the write-side capture buffer for assertion. Tests
         inspect this AFTER the client has run to verify it emitted the
         expected bytes."""

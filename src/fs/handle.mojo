@@ -372,7 +372,7 @@ struct BytesHandle(Movable, Deinitable, WritableHandle, ReadableHandle):
         """
         self._cursor = 0
 
-    def bytes_view(self) -> Span[UInt8, origin_of(self._buf)]:
+    def bytes_view(self) -> Span[UInt8, type_of(Span(self._buf)).origin]:
         """Read-only view of the underlying buffer (the entire buffer, not
         just the post-cursor region). Test-only — production callers should
         use `read_all()` instead."""

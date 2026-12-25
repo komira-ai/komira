@@ -548,7 +548,7 @@ struct TypedColumnPtrs[batch_origin: Origin](Movable, Sized):
     # =========================================================================
 
     @always_inline
-    def _unsafe_kind_ptr(self) -> Pointer[UInt8, origin_of(self._kind)]:
+    def _unsafe_kind_ptr(self) -> Pointer[UInt8, type_of(Span(self._kind)).origin]:
         """[MODULE-INTERNAL] Raw pointer to kind-code backing storage."""
         return self._kind.unsafe_ptr()
 
@@ -557,7 +557,7 @@ struct TypedColumnPtrs[batch_origin: Origin](Movable, Sized):
         self,
     ) -> Pointer[
         Pointer[Scalar[DType.float64], Self.batch_origin],
-        origin_of(self._f64),
+        type_of(Span(self._f64)).origin,
     ]:
         """[MODULE-INTERNAL] Raw pointer to f64 pointer backing storage."""
         return self._f64.unsafe_ptr()
@@ -567,7 +567,7 @@ struct TypedColumnPtrs[batch_origin: Origin](Movable, Sized):
         self,
     ) -> Pointer[
         Pointer[Scalar[DType.int64], Self.batch_origin],
-        origin_of(self._i64),
+        type_of(Span(self._i64)).origin,
     ]:
         """[MODULE-INTERNAL] Raw pointer to i64 pointer backing storage."""
         return self._i64.unsafe_ptr()
@@ -577,12 +577,12 @@ struct TypedColumnPtrs[batch_origin: Origin](Movable, Sized):
         self,
     ) -> Pointer[
         Pointer[Scalar[DType.int32], Self.batch_origin],
-        origin_of(self._i32),
+        type_of(Span(self._i32)).origin,
     ]:
         """[MODULE-INTERNAL] Raw pointer to i32 pointer backing storage."""
         return self._i32.unsafe_ptr()
 
     @always_inline
-    def _unsafe_offset_ptr(self) -> Pointer[Int, origin_of(self._offset)]:
+    def _unsafe_offset_ptr(self) -> Pointer[Int, type_of(Span(self._offset)).origin]:
         """[MODULE-INTERNAL] Raw pointer to offset backing storage."""
         return self._offset.unsafe_ptr()

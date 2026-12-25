@@ -476,7 +476,7 @@ struct MysqlTextRow(Movable):
         """True when value `i` (0 <= i < column_count()) is NULL."""
         return self._nulls[i]
 
-    def value(self, i: Int) -> Span[UInt8, origin_of(self._data)]:
+    def value(self, i: Int) -> Span[UInt8, type_of(Span(self._data)).origin]:
         """The bytes of value `i` (0 <= i < column_count()); empty for a
         NULL, which `is_null` tells apart from an empty string."""
         return Span(self._data)[self._starts[i] : self._ends[i]]

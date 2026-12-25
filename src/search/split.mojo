@@ -34,7 +34,7 @@
 #   * ZERO unsafe_from_address, ZERO take_pointee.
 #   * DocStoreBuilder is all POD List[UInt8] / List[Int]; SplitView owns a
 #     List[UInt8] and returns Spans tied to the INNER field
-#     (origin_of(self._bytes)) — the same idiom as FinalizedIndex /
+#     (type_of(Span(self._bytes)).origin) — the same idiom as FinalizedIndex /
 #     TermDictionary. NO Slab, NO heap-owning slab element, NO wildcard origin.
 #     split_uuid is Array[UInt8, 16]: no heap, no move-corruption
 #     surface.
@@ -1422,7 +1422,7 @@ struct SplitView(Movable, Deinitable):
          magic) AND regions non-overlapping — BEFORE slicing any Span;
       5. bound every decoded length against remaining.
 
-    Borrowed region accessors return Span[UInt8, origin_of(self._bytes)] tied to
+    Borrowed region accessors return Span[UInt8, type_of(Span(self._bytes)).origin] tied to
     the INNER owned field — the established idiom.
     """
 
@@ -1860,25 +1860,25 @@ struct SplitView(Movable, Deinitable):
 
     def term_dict_region(
         self,
-    ) -> Span[UInt8, origin_of(self._bytes)]:
+    ) -> Span[UInt8, type_of(Span(self._bytes)).origin]:
         """The verbatim term-dict region bytes (== TermDictionary.serialize)."""
         return Span(self._bytes)[self._termdict_offset : self._termdict_offset + self._termdict_len]
 
     def postings_region(
         self,
-    ) -> Span[UInt8, origin_of(self._bytes)]:
+    ) -> Span[UInt8, type_of(Span(self._bytes)).origin]:
         """The posting-lists region bytes (FROZEN 128-doc blocks per ordinal)."""
         return Span(self._bytes)[self._postings_offset : self._postings_offset + self._postings_len]
 
     def docstore_region(
         self,
-    ) -> Span[UInt8, origin_of(self._bytes)]:
+    ) -> Span[UInt8, type_of(Span(self._bytes)).origin]:
         """The doc-store region bytes."""
         return Span(self._bytes)[self._docstore_offset : self._docstore_offset + self._docstore_len]
 
     def fastfields_region(
         self,
-    ) -> Span[UInt8, origin_of(self._bytes)]:
+    ) -> Span[UInt8, type_of(Span(self._bytes)).origin]:
         """The fast-fields region bytes ("THFF"...; fast-fields). Span tied to the INNER
         _bytes field origin (the SearchCore gotcha — NOT a Span param). An EMPTY span
         when absent (has_fastfields() False)."""
@@ -1886,7 +1886,7 @@ struct SplitView(Movable, Deinitable):
 
     def blockmax_region(
         self,
-    ) -> Span[UInt8, origin_of(self._bytes)]:
+    ) -> Span[UInt8, type_of(Span(self._bytes)).origin]:
         """The BLOCKMAX region bytes (WAND Phase 2 / BMW two-tier SoA skip-list).
         Span tied to the INNER _bytes field origin. An EMPTY span
         when absent (has_blockmax() False)."""
@@ -1894,7 +1894,7 @@ struct SplitView(Movable, Deinitable):
 
     def l0_posting_region(
         self,
-    ) -> Span[UInt8, origin_of(self._bytes)]:
+    ) -> Span[UInt8, type_of(Span(self._bytes)).origin]:
         """The LSM logger L0 cheap-posting region bytes, an opaque blob whose
         layout this package does not specify or decode. Span tied to the INNER
         _bytes field origin. An EMPTY span when absent (has_l0_posting()

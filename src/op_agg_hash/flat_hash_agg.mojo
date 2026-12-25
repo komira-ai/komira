@@ -372,7 +372,7 @@ struct FlatHashAggregator(Movable, Deinitable):
     # aggregator argument).
 
     @always_inline
-    def _tags_mut_ptr(ref self) -> Pointer[UInt64, origin_of(self._tags)]:
+    def _tags_mut_ptr(ref self) -> Pointer[UInt64, type_of(Span(self._tags)).origin]:
         # SAFETY: the base of `_tags`, valid until `_tags` is replaced
         # (`_resize` / `pre_grow`, which take `mut self`).
         return self._tags.unsafe_ptr()
@@ -380,12 +380,12 @@ struct FlatHashAggregator(Movable, Deinitable):
     @always_inline
     def _slot_to_idx_mut_ptr(
         ref self,
-    ) -> Pointer[Int32, origin_of(self._slot_to_idx)]:
+    ) -> Pointer[Int32, type_of(Span(self._slot_to_idx)).origin]:
         # SAFETY: as `_tags_mut_ptr`.
         return self._slot_to_idx.unsafe_ptr()
 
     @always_inline
-    def _entries_mut_ptr(ref self) -> Pointer[UInt8, origin_of(self._entries)]:
+    def _entries_mut_ptr(ref self) -> Pointer[UInt8, type_of(Span(self._entries)).origin]:
         """Pointer to the base of the insertion-order entry buffer.
 
         Stable until the next `_grow_entries_capacity` call.
@@ -396,7 +396,7 @@ struct FlatHashAggregator(Movable, Deinitable):
     @always_inline
     def _entry_ptr_by_idx(
         ref self, entry_idx: Int
-    ) -> Pointer[UInt8, origin_of(self._entries)]:
+    ) -> Pointer[UInt8, type_of(Span(self._entries)).origin]:
         """Pointer to the start of the entry at insertion-order index
         `entry_idx`."""
         return self._entries_mut_ptr() + entry_idx * self._entry_stride
@@ -404,7 +404,7 @@ struct FlatHashAggregator(Movable, Deinitable):
     @always_inline
     def _entry_ptr(
         ref self, slot: Int
-    ) -> Pointer[UInt8, origin_of(self._entries)]:
+    ) -> Pointer[UInt8, type_of(Span(self._entries)).origin]:
         """Pointer to the start of the entry occupying HT slot `slot`.
 
         Two loads: `_slot_to_idx[slot]`, then the entry. CONTRACT: the
@@ -435,7 +435,7 @@ struct FlatHashAggregator(Movable, Deinitable):
     # `_init_all_agg_slots` writes every accumulator byte before any read.
     def _claim_new_entry_for_slot(
         mut self, slot: Int
-    ) -> Pointer[UInt8, origin_of(self._entries)]:
+    ) -> Pointer[UInt8, type_of(Span(self._entries)).origin]:
         """Allocate a new entry index for an empty slot, growing the entry
         storage if needed. Returns the pointer to the new entry's storage.
         """
@@ -489,7 +489,7 @@ struct FlatHashAggregator(Movable, Deinitable):
     @always_inline
     def _tag_ptr_for_prefetch(
         ref self, slot: Int
-    ) -> Pointer[UInt64, origin_of(self._tags)]:
+    ) -> Pointer[UInt64, type_of(Span(self._tags)).origin]:
         """Pointer into `_tags` for software prefetch.
 
         PERF-CRITICAL: prefetch this rather than `_entry_ptr(slot)`; the tag

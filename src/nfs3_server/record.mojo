@@ -95,7 +95,7 @@ struct RecordReader(Movable):
         """Whether a whole record waits to be answered."""
         return self._ready
 
-    def record(self) -> Span[UInt8, origin_of(self._record)]:
+    def record(self) -> Span[UInt8, type_of(Span(self._record)).origin]:
         """The bytes of the whole record, its fragments joined."""
         return Span[UInt8](self._record)
 
