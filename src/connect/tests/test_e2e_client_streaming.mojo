@@ -72,7 +72,7 @@ def test_t3_connect_json_client_streaming() raises:
         var msg = List[UInt8]()
         var s = String("{\"i\":") + String(i) + String("}")
         for k in range(s.byte_length()):
-            msg.append(UInt8(ord(s[byte=k])))
+            msg.append(s.as_bytes()[k])
         connect_json_append_message(body, Span(msg))
     # NOTE: client-streaming-from-server perspective decode via
     # connect_json_decode_stream returns saw_end_stream=False because

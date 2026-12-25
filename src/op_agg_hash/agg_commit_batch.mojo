@@ -204,7 +204,7 @@ def _commit_batch_impl[
     # consumer calls this once per partition per morsel.
     var entry_stride = agg._entry_stride
     var entry_ptrs = Array[
-        Pointer[UInt8, origin_of(agg._entries)], COMMIT_CHUNK
+        Pointer[UInt8, type_of(Span(agg._entries)).origin], COMMIT_CHUNK
     ](uninitialized=True)
 
     var row_base = 0
@@ -686,7 +686,7 @@ def _commit_batch_indexed_impl[
     # phase 2b reads.
     var entry_stride = agg._entry_stride
     var entry_ptrs = Array[
-        Pointer[UInt8, origin_of(agg._entries)], COMMIT_CHUNK
+        Pointer[UInt8, type_of(Span(agg._entries)).origin], COMMIT_CHUNK
     ](uninitialized=True)
     var row_in = Array[Int, COMMIT_CHUNK](uninitialized=True)
 

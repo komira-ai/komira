@@ -381,17 +381,17 @@ def _merge_impl(mut agg: FlatHashAggregator, other: FlatHashAggregator):
     # entry buffer it points into.
     var self_idxs = Array[Int, MERGE_CHUNK](fill=0)
     var src_ptrs = Array[
-        Pointer[UInt8, origin_of(other._entries)], MERGE_CHUNK
-    ](fill=_null_ptr[UInt8, origin_of(other._entries)]())
+        Pointer[UInt8, type_of(Span(other._entries)).origin], MERGE_CHUNK
+    ](fill=_null_ptr[UInt8, type_of(Span(other._entries)).origin]())
     var self_ptrs = Array[
-        Pointer[UInt8, origin_of(agg._entries)], MERGE_CHUNK
-    ](fill=_null_ptr[UInt8, origin_of(agg._entries)]())
+        Pointer[UInt8, type_of(Span(agg._entries)).origin], MERGE_CHUNK
+    ](fill=_null_ptr[UInt8, type_of(Span(agg._entries)).origin]())
     var self_aps = Array[
-        Pointer[UInt8, origin_of(agg._entries)], MERGE_CHUNK
-    ](fill=_null_ptr[UInt8, origin_of(agg._entries)]())
+        Pointer[UInt8, type_of(Span(agg._entries)).origin], MERGE_CHUNK
+    ](fill=_null_ptr[UInt8, type_of(Span(agg._entries)).origin]())
     var src_aps = Array[
-        Pointer[UInt8, origin_of(other._entries)], MERGE_CHUNK
-    ](fill=_null_ptr[UInt8, origin_of(other._entries)]())
+        Pointer[UInt8, type_of(Span(other._entries)).origin], MERGE_CHUNK
+    ](fill=_null_ptr[UInt8, type_of(Span(other._entries)).origin]())
 
     # Walk `other`'s entries in insertion order: no allocation, no slot
     # scan.

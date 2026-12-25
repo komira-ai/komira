@@ -57,7 +57,7 @@ A query's last line may end with a semicolon or not; a last line that holds `--`
 
 The same session over a shell loop that stands in for DuckDB (this is a program the README gate runs; no DuckDB is needed):
 
-```mojo
+```mojo module
 from bench_duckdb import BenchClock, DuckDbSession, ProcessTransport
 
 
@@ -99,7 +99,7 @@ The signature of a result is, per column, the count of non-null cells, the sum, 
 
 `check_order` is separate because the signature ignores order: it checks that the rows of an `ORDER BY` query are monotone in the keys (`OrderKey(column, descending, nulls_first)`; NULLs last by default, as in DuckDB).
 
-```mojo
+```mojo module
 from bench_duckdb import (
     Cell,
     OrderKey,

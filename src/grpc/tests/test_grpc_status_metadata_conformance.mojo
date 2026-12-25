@@ -66,7 +66,7 @@ def _bytes_of(s: String) -> List[UInt8]:
     var n = s.byte_length()
     var i = 0
     while i < n:
-        out.append(UInt8(ord(s[byte=i])))
+        out.append(s.as_bytes()[i])
         i = i + 1
     return out^
 
@@ -83,7 +83,7 @@ def _strip_padding(s: String) -> String:
     var out = List[UInt8]()
     var i = 0
     while i < end:
-        out.append(UInt8(ord(s[byte=i])))
+        out.append(s.as_bytes()[i])
         i = i + 1
     return String(unsafe_from_utf8=Span(out))
 

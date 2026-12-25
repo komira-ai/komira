@@ -751,7 +751,7 @@ def test_write_string_escaped_simd_chunk_boundaries() raises:
         var out = String('"')
         var n = s.byte_length()
         for i in range(n):
-            var b = UInt8(ord(s[byte=i]))
+            var b = s.as_bytes()[i]
             if b == UInt8(0x22):
                 out += String('\\"')
             elif b == UInt8(0x5C):

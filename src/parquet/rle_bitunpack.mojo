@@ -75,7 +75,7 @@ def _unpack_bitwidth1[
         var b = Int32((pack_data + byte_idx)[])
         var b_vec = SIMD[DType.int32, 8](b)
         var lanes = (b_vec >> SHIFTS_8) & ONE_8
-        (dest + byte_idx * 8).store[width=8](lanes)
+        (dest + byte_idx * 8).unsafe_store[width=8](lanes)
         byte_idx += 1
 
     var written = byte_idx * 8
@@ -126,7 +126,7 @@ def _unpack_bitwidth2[
         var b = Int32((pack_data + byte_idx)[])
         var b_vec = SIMD[DType.int32, 4](b)
         var lanes = (b_vec >> SHIFTS_4) & MASK_4
-        (dest + byte_idx * 4).store[width=4](lanes)
+        (dest + byte_idx * 4).unsafe_store[width=4](lanes)
         byte_idx += 1
 
     var written = byte_idx * 4
@@ -202,7 +202,7 @@ def _unpack_bitwidth4[
         var hi_i32 = hi_u8.cast[DType.int32]()
         # Interleave restores per-byte ordering [lo0, hi0, lo1, hi1, ...].
         var out_vec = lo_i32.interleave(hi_i32)
-        (dest + byte_idx * 2).store[width=W_VALS](out_vec)
+        (dest + byte_idx * 2).unsafe_store[width=W_VALS](out_vec)
         byte_idx += W_BYTES
 
     var written = byte_idx * 2
@@ -248,7 +248,7 @@ def _unpack_bitwidth8[
     while i < simd_end:
         var u8_vec = (pack_data + i).unsafe_load[width=W]()
         var i32_vec = u8_vec.cast[DType.int32]()
-        (dest + i).store[width=W](i32_vec)
+        (dest + i).unsafe_store[width=W](i32_vec)
         i += W
     # Scalar tail.
     while i < count:

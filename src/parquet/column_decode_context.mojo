@@ -91,7 +91,7 @@ struct ColumnDecodeContext(Movable, Deinitable):
     @always_inline
     def scratch_ref(
         ref self,
-    ) -> ref [self._decompress_scratch._value] OwnedAlignedBuffer:
+    ) -> ref [self._decompress_scratch.value()] OwnedAlignedBuffer:
         """The decompression scratch. `ensure_scratch` must have run."""
         return self._decompress_scratch.value()
 
@@ -111,7 +111,7 @@ struct ColumnDecodeContext(Movable, Deinitable):
     @always_inline
     def codes_ref(
         ref self,
-    ) -> ref [self._codes_scratch._value] OwnedAlignedBuffer:
+    ) -> ref [self._codes_scratch.value()] OwnedAlignedBuffer:
         """The codes buffer. `ensure_codes` must have run."""
         return self._codes_scratch.value()
 
@@ -143,7 +143,7 @@ struct ColumnDecodeContext(Movable, Deinitable):
     @always_inline
     def subrg_codes_ref(
         ref self,
-    ) -> ref [self._subrg_codes_buf._value] OwnedAlignedBuffer:
+    ) -> ref [self._subrg_codes_buf.value()] OwnedAlignedBuffer:
         """The sub-row-group codes buffer. `ensure_subrg_codes` must have
         run."""
         return self._subrg_codes_buf.value()
@@ -151,7 +151,7 @@ struct ColumnDecodeContext(Movable, Deinitable):
     @always_inline
     def subrg_value_ref(
         ref self,
-    ) -> ref [self._subrg_value_buf._value] OwnedAlignedBuffer:
+    ) -> ref [self._subrg_value_buf.value()] OwnedAlignedBuffer:
         """The sub-row-group value buffer. `ensure_subrg_value` must have
         run."""
         return self._subrg_value_buf.value()
@@ -211,7 +211,7 @@ struct ColumnDecodeContext(Movable, Deinitable):
     @always_inline
     def band_codes_ref(
         ref self,
-    ) -> ref [self._band_codes_scratch._value] OwnedAlignedBuffer:
+    ) -> ref [self._band_codes_scratch.value()] OwnedAlignedBuffer:
         """The transient codes buffer. `ensure_band_codes` must have run."""
         return self._band_codes_scratch.value()
 
@@ -234,14 +234,14 @@ struct ColumnDecodeContext(Movable, Deinitable):
     @always_inline
     def band_value_view_ro(
         self, idx: Int, length: Int
-    ) -> ByteView[origin_of(self._band_slots._bytes)]:
+    ) -> ByteView[type_of(Span(self._band_slots._bytes)).origin]:
         """The first `length` bytes of column `idx`'s value slot."""
         return self._band_slots[idx].view_range_ro(0, length)
 
     @always_inline
     def band_dict_off_view_ro(
         self, idx: Int
-    ) -> ByteView[origin_of(self._band_slots._bytes)]:
+    ) -> ByteView[type_of(Span(self._band_slots._bytes)).origin]:
         """Column `idx`'s dictionary offsets (empty for a non-string column)."""
         ref b = self._band_slots[self._band_n_cols + idx]
         return b.view_range_ro(0, b.len())
@@ -249,7 +249,7 @@ struct ColumnDecodeContext(Movable, Deinitable):
     @always_inline
     def band_dict_bytes_view_ro(
         self, idx: Int
-    ) -> ByteView[origin_of(self._band_slots._bytes)]:
+    ) -> ByteView[type_of(Span(self._band_slots._bytes)).origin]:
         """Column `idx`'s dictionary bytes (empty for a non-string column)."""
         ref b = self._band_slots[2 * self._band_n_cols + idx]
         return b.view_range_ro(0, b.len())

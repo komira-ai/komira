@@ -64,7 +64,7 @@ lowering (design §12 stages 6 onward).
 
 ## Example
 
-```mojo
+```mojo module
 from std.testing import assert_equal
 
 from optimized_plan import encode_canonical
@@ -88,7 +88,7 @@ def main() raises:
 
 A produced plan admitted again:
 
-```mojo
+```mojo module
 from std.testing import assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType

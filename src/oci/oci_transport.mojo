@@ -209,8 +209,8 @@ def _ascii_eq_ignore_case(a: String, b: String) -> Bool:
     if a.byte_length() != b.byte_length():
         return False
     for i in range(a.byte_length()):
-        var ca = UInt8(ord(a[byte=i]))
-        var cb = UInt8(ord(b[byte=i]))
+        var ca = a.as_bytes()[i]
+        var cb = b.as_bytes()[i]
         if ca >= UInt8(65) and ca <= UInt8(90):
             ca += UInt8(32)
         if cb >= UInt8(65) and cb <= UInt8(90):

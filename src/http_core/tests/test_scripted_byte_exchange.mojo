@@ -57,7 +57,7 @@ def _bytes_from_str(s: StringLiteral) -> List[UInt8]:
     var i = 0
     var n = s.byte_length()
     while i < n:
-        out.append(UInt8(ord(s[byte=i])))
+        out.append(s.as_bytes()[i])
         i = i + 1
     return out^
 

@@ -39,7 +39,7 @@ def main() raises:
 
 The same send against a scripted server, which runs with no network (this is the program the README gate runs):
 
-```mojo
+```mojo module
 from http_core.transport.scripted import ScriptedStream
 from mail_address import AddrSpec
 from mail_message import MessageBuilder

@@ -324,7 +324,7 @@ struct RleDecoder(Movable):
                             (dest + i * 2)[] = value
                             (dest + i * 2 + 1)[] = value
                         if count & 1 != 0:
-                            (dest + count - 1)[] = value
+                            (dest + (count - 1))[] = value
                     else:
                         for i in range(count):
                             (output + decoded + i)[] = value

@@ -210,7 +210,7 @@ def _eval_predicate(expr: Expr, batch: RecordBatch) raises -> BooleanArray:
                 if nn_trailing > 0 and nn_bytes > 0:
                     var nmask = UInt8((1 << nn_trailing) - 1)
                     (nd_ptr + (nn_bytes - 1))[] = (
-                        nd_ptr + nn_bytes - 1
+                        nd_ptr + (nn_bytes - 1)
                     )[] & nmask
             else:
                 # ⚠ NO VALIDITY BITMAP MEANS EVERY ROW IS VALID, so every row
@@ -225,7 +225,7 @@ def _eval_predicate(expr: Expr, batch: RecordBatch) raises -> BooleanArray:
                 if nn_trailing > 0 and nn_bytes > 0:
                     var nmask2 = UInt8((1 << nn_trailing) - 1)
                     (nd_ptr2 + (nn_bytes - 1))[] = (
-                        nd_ptr2 + nn_bytes - 1
+                        nd_ptr2 + (nn_bytes - 1)
                     )[] & nmask2
             return nn_ba^
         else:

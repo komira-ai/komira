@@ -304,7 +304,7 @@ def _hex(n: Int) -> String:
         var c = ord("0") + d
         if d >= 10:
             c = ord("a") + d - 10
-        out = chr(c) + out
+        out = chr(c) + out.copy()
         v = v // 16
     return out^
 

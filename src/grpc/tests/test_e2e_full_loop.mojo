@@ -242,7 +242,7 @@ def test_t3_connect_json_unary_round_trip() raises:
     var payload = String("{\"x\":1}")
     var i = 0
     while i < payload.byte_length():
-        msg.append(UInt8(ord(payload[byte=i])))
+        msg.append(payload.as_bytes()[i])
         i = i + 1
     # Client: encode request (bare body for Connect)
     var req_body = encode_unary_request[ProtocolConnectJson](Span(msg))

@@ -351,7 +351,7 @@ def _append_hex_lower(mut out: List[UInt8], v: Int):
     var buf = List[UInt8]()
     var n = v
     while n > 0:
-        buf.append(UInt8(ord(digits[byte = n & 0xF])))
+        buf.append(digits.as_bytes()[n & 0xF])
         n = n >> 4
     var i = buf.__len__() - 1
     while i >= 0:

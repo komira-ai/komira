@@ -73,10 +73,10 @@ struct _ParsedIndexes(Movable):
     def take_offset_index(mut self) -> OffsetIndex:
         return self._offset_index.take()
 
-    def column_index_ref(ref self) -> ref [self._column_index._value] ColumnIndex:
+    def column_index_ref(ref self) -> ref [self._column_index.value()] ColumnIndex:
         return self._column_index.value()
 
-    def offset_index_ref(ref self) -> ref [self._offset_index._value] OffsetIndex:
+    def offset_index_ref(ref self) -> ref [self._offset_index.value()] OffsetIndex:
         return self._offset_index.value()
 
 
