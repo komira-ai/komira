@@ -8,7 +8,8 @@
 # capability or a seccomp action, operator or architecture gives back the
 # value of each of its names, and that a name such a vocabulary does not
 # hold (another spelling, another case, empty) is refused `UNKNOWN_NAME`
-# with the name in the message. Holds too that `Capability.every()` is every
+# with the name in the message, and that each value of a vocabulary equals
+# itself and no other value of it. Holds too that `Capability.every()` is every
 # capability once, in name order, as a host container holds them, and the
 # names `OciRuntimeErrorKind` writes.
 # =============================================================================
@@ -45,6 +46,10 @@ def test_namespace_types_write_their_spec_names() raises:
     for i in range(len(names)):
         assert_equal(kinds[i].name(), names[i])
         assert_equal(String(kinds[i]), names[i])
+    # Each value equals itself and no other value of its vocabulary.
+    for i in range(len(kinds)):
+        for j in range(len(kinds)):
+            assert_equal(kinds[i] == kinds[j], i == j)
 
 
 def test_rlimits_write_their_spec_names() raises:
@@ -63,6 +68,10 @@ def test_rlimits_write_their_spec_names() raises:
     ]
     for i in range(len(names)):
         assert_equal(String(kinds[i]), names[i])
+    # Each value equals itself and no other value of its vocabulary.
+    for i in range(len(kinds)):
+        for j in range(len(kinds)):
+            assert_equal(kinds[i] == kinds[j], i == j)
 
 
 def test_every_capability_is_listed_once_in_name_order() raises:
@@ -87,6 +96,10 @@ def test_every_capability_is_listed_once_in_name_order() raises:
             refused = True
             assert_equal(String(e), String("oci_runtime: '", bad, "' is not a capability"))
         assert_true(refused, String(bad, " was refused"))
+    # Each value equals itself and no other value of its vocabulary.
+    for i in range(len(every)):
+        for j in range(len(every)):
+            assert_equal(every[i] == every[j], i == j)
 
 
 def test_device_types_write_their_letters() raises:
@@ -100,6 +113,10 @@ def test_device_types_write_their_letters() raises:
     ]
     for i in range(len(names)):
         assert_equal(String(kinds[i]), names[i])
+    # Each value equals itself and no other value of its vocabulary.
+    for i in range(len(kinds)):
+        for j in range(len(kinds)):
+            assert_equal(kinds[i] == kinds[j], i == j)
 
 
 def test_seccomp_actions_write_their_spec_names() raises:
@@ -124,6 +141,10 @@ def test_seccomp_actions_write_their_spec_names() raises:
         refused = True
         assert_equal(String(e), "oci_runtime: 'SCMP_ACT_KILL_ALL' is not a seccomp action")
     assert_true(refused, String("SCMP_ACT_KILL_ALL", " was refused"))
+    # Each value equals itself and no other value of its vocabulary.
+    for i in range(len(kinds)):
+        for j in range(len(kinds)):
+            assert_equal(kinds[i] == kinds[j], i == j)
 
 
 def test_seccomp_operators_write_their_spec_names() raises:
@@ -146,6 +167,10 @@ def test_seccomp_operators_write_their_spec_names() raises:
         refused = True
         assert_equal(String(e), "oci_runtime: '==' is not a seccomp operator")
     assert_true(refused, String("==", " was refused"))
+    # Each value equals itself and no other value of its vocabulary.
+    for i in range(len(kinds)):
+        for j in range(len(kinds)):
+            assert_equal(kinds[i] == kinds[j], i == j)
 
 
 def test_seccomp_architectures_write_their_spec_names() raises:
@@ -175,6 +200,10 @@ def test_seccomp_architectures_write_their_spec_names() raises:
         refused = True
         assert_equal(String(e), "oci_runtime: 'amd64' is not a seccomp architecture")
     assert_true(refused, String("amd64", " was refused"))
+    # Each value equals itself and no other value of its vocabulary.
+    for i in range(len(kinds)):
+        for j in range(len(kinds)):
+            assert_equal(kinds[i] == kinds[j], i == j)
 
 
 def test_a_value_no_constant_has_writes_a_question_mark() raises:
