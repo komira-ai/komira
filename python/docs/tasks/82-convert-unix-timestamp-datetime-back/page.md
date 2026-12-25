@@ -1,16 +1,13 @@
 # How do I convert a Unix timestamp to a datetime and back?
 
-In SQL, `make_timestamp(unix_s * 1000000)` (or `make_timestamp_ms(unix_ms)`) makes a TIMESTAMP, and `date_diff('second', origin, ts)` against a column holding `make_timestamp(0)` gives the Unix timestamp back.
+In the pandas-shaped frame `komira.to_datetime(df["unix_s"], unit="s")` (or `unit="ms"`) makes a timestamp column. In the polars-shaped frame `kpl.from_epoch("unix_s")` (or `time_unit="ms"`) makes one, and `.dt.epoch("s")` (or `"ms"`) gives the Unix timestamp back.
 
 The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
-- `make_timestamp(n)` reads `n` as microseconds since the Unix epoch and `make_timestamp_ms(n)` reads milliseconds; both answer a TIMESTAMP, which Python receives as a `datetime.datetime`. The argument must be an integer: a DOUBLE is refused by name, so cast it to BIGINT first.
-- A multiplication that does not fit in 64 bits raises an overflow error; it does not wrap.
-- `date_diff(unit, a, b)` takes two TIMESTAMP columns (or literals), so the Unix epoch has to sit in a column: `make_timestamp(0)` is named in a subquery and read from the outer query. A call written directly as the argument is refused.
-- `epoch(ts)`, `epoch_ms(ts)`, `to_timestamp(n)`, `date_part('epoch', ts)` and `CAST(ts AS BIGINT)` are not served in SQL yet (komira-ai/komira#2344); the frames do both directions.
-- The pandas-shaped frame reads the counts with `komira.to_datetime(s, unit="s")` (or `"ms"`, `"us"`, `"ns"`), as pandas does: the result is a timestamp in that unit. The polars-shaped frame reads them with `kpl.from_epoch(column, time_unit="s")`, a Datetime in microseconds, and gives them back with `.dt.epoch("s")` (or `"ms"`, `"us"`, `"ns"`), which rounds down before 1970 as polars does.
+- `komira.to_datetime(s, unit=...)` reads the integers as a count of `"s"`, `"ms"`, `"us"` or `"ns"` (pandas' default) since the Unix epoch, as pandas does: the result is a timestamp in that unit, which Python receives as a `datetime.datetime`. A missing value stays missing.
+- `kpl.from_epoch(column, time_unit="s")` reads a count of `"s"`, `"ms"` or `"us"` as a Datetime in microseconds (`"ns"` gives nanoseconds, `"d"` a Date), and `.dt.epoch(time_unit)` counts the units since 1970-01-01, rounding down before 1970 as polars does.
 
 ## Related
 
