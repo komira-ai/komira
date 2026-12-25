@@ -36,7 +36,7 @@ process or a file the test made).
 | `new_audit_session`, `audit_session_of` | a new audit session for this process, and the session of a process (root only) |
 | `apply_sandbox_profile` | a Seatbelt profile and its parameters applied to this process for good (`sandbox_init_with_parameters`) |
 | `mounted`, `unmount_forced` | the mount points (`getfsstat`), and a forced unmount that does not follow a link |
-| `barrier_fsync` | `F_BARRIERFSYNC`, or `F_FULLFSYNC` where the file system refuses it |
+| `barrier_fsync`, `SyncKind` | `F_BARRIERFSYNC`, or `F_FULLFSYNC` where the file system refuses it, and which of the two the kernel took |
 | `FileFlags`, `flags_at`, `change_flags_at`, `change_fd_flags` | the `uchg` and `uappnd` flags of a file, read and changed without following a link |
 | `remove_acl_at`, `has_acl` | an ACL removed without following a link, and whether a file has one |
 | `clone_at`, `clone_fd_at` | APFS clones of a file or a tree, by name or descriptor, a link cloned as a link |
@@ -117,6 +117,7 @@ from libc.sys_error import Errno
 from macos_sys import (
     FileFlags,
     MacSysError,
+    SyncKind,
     barrier_fsync,
     change_fd_flags,
     change_flags_at,
@@ -139,12 +140,16 @@ try:
     clone_at(folder.raw(), "src", folder.raw(), "copy")
     clone_fd_at(source.raw(), folder.raw(), "copy2")
     change_fd_flags(source.raw(), FileFlags.NONE, FileFlags.IMMUTABLE)
-    barrier_fsync(source.raw())
+    if barrier_fsync(source.raw()) == SyncKind.FULL:
+        print("this file system flushed the whole disk cache instead")
     if has_acl(source.raw()):
         remove_acl_at(folder.raw(), "src")
 except e:
     comptime if CompilationTarget.is_linux():
         assert_true(e.errno == Errno.ENOSYS)
+# A call given `fd.raw()` does not keep `fd` open: they are kept to here.
+_ = source^
+_ = folder^
 ```
 
 The mount table, a Seatbelt profile and an audit session. A profile is

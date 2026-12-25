@@ -15,13 +15,16 @@
 # every refusal made before the call (a NUL, a key with no value, too many),
 # the library's message as the refusal's reason, cut to its buffer; the
 # mount points read from their packed names, the room they are read into;
-# and `FileFlags`' combination, containment and text.
+# `FileFlags`' combination, containment and text; and which sync a barrier
+# made, or its errno.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from libc.sys_error import Errno
+
 from macos_sys.audit import _session_answer, _session_of_answer
-from macos_sys.files import FileFlags, _flags_answer
+from macos_sys.files import FileFlags, SyncKind, _flags_answer, _sync_answer
 from macos_sys.host import (
     CpuTicks,
     Timebase,
@@ -266,6 +269,22 @@ def test_flags_are_read_from_their_slot_or_raised_by_errno() raises:
     except e:
         why = String(e)
     assert_equal(why, "fstatat(fd 3, 'f'): ENOENT (errno 2)")
+
+
+def test_a_sync_answers_which_command_the_kernel_took() raises:
+    var call = String("fcntl(fd 3, F_BARRIERFSYNC)")
+    assert_true(_sync_answer(call, Int64(0)) == SyncKind.BARRIER)
+    assert_true(_sync_answer(call, Int64(1)) == SyncKind.FULL)
+    assert_false(SyncKind.BARRIER == SyncKind.FULL)
+    assert_equal(String(SyncKind.BARRIER), "F_BARRIERFSYNC")
+    assert_equal(String(SyncKind.FULL), "F_FULLFSYNC")
+    var why = String()
+    try:
+        _ = _sync_answer(call, _EPERM)
+    except e:
+        why = String(e)
+        assert_true(e.errno == Errno.EPERM)
+    assert_equal(why, "fcntl(fd 3, F_BARRIERFSYNC): EPERM (errno 1)")
 
 
 def test_the_host_structs_write_their_fields() raises:

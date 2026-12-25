@@ -141,6 +141,10 @@ def test_an_open_file_is_cloned_through_its_descriptor() raises:
             + String(dir.raw())
             + ", 'dst'): ENOSYS (errno 38)",
         )
+    # The descriptors stay open to here: each call above is given one
+    # by its number, which does not keep it alive.
+    _ = src^
+    _ = dir^
 
 
 def test_a_link_is_cloned_as_a_link() raises:

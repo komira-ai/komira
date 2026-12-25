@@ -4,8 +4,10 @@
 # =============================================================================
 #
 # On Darwin:
-#   - a file this test wrote syncs with F_BARRIERFSYNC; a descriptor that is
-#     not open is EBADF;
+#   - a file this test wrote syncs with F_BARRIERFSYNC, the sync the call
+#     says it made; the kernel refuses the sync of a pipe's open descriptor
+#     (EBADF: it syncs files only), and a descriptor that is not open is
+#     EBADF too;
 #   - a new file has neither flag; IMMUTABLE set by name refuses its removal
 #     (EPERM) and cleared again allows it; APPEND set through a descriptor is
 #     read back by name and cleared through it, IMMUTABLE set in the same
@@ -24,14 +26,16 @@ from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from libc.at_calls import OpenFlags, at_cwd, mkdirat, openat, symlinkat, unlinkat
-from libc.owned_fd import OwnedFd
 from libc.fd_write_all import write_all_fd
+from libc.owned_fd import OwnedFd
+from libc.pipe import make_pipe
 from libc.sys_error import Errno
 from runtime_paths import test_tmpdir
 from supervisor import ChildSpec, Supervisor
 
 from macos_sys import (
     FileFlags,
+    SyncKind,
     barrier_fsync,
     change_fd_flags,
     change_flags_at,
@@ -67,10 +71,23 @@ def test_a_written_file_syncs_with_a_barrier() raises:
     var dir = _dir("barrier")
     var fd = _file(dir, "f", "data")
     comptime if CompilationTarget.is_macos():
-        barrier_fsync(fd.raw())
+        assert_true(barrier_fsync(fd.raw()) == SyncKind.BARRIER)
+        var pipe = make_pipe()
+        var end = pipe.write_end.raw()
+        # The pipe's end is open, so only the kernel's sync refuses it: it
+        # syncs files only (EBADF for any other descriptor).
+        var piped = String()
+        try:
+            _ = barrier_fsync(end)
+        except e:
+            piped = String(e)
+            assert_true(e.errno == Errno.EBADF)
+        var call = "fcntl(fd " + String(end) + ", F_BARRIERFSYNC)"
+        assert_equal(piped, call + ": EBADF (errno 9)")
+        _ = pipe^
         var bad = String()
         try:
-            barrier_fsync(Int32(-1))
+            _ = barrier_fsync(Int32(-1))
         except e:
             bad = String(e)
             assert_true(e.errno == Errno.EBADF)
@@ -78,11 +95,15 @@ def test_a_written_file_syncs_with_a_barrier() raises:
     else:
         var why = String()
         try:
-            barrier_fsync(fd.raw())
+            _ = barrier_fsync(fd.raw())
         except e:
             why = String(e)
             assert_true(e.errno == Errno.ENOSYS)
         _enosys(why, "fcntl(fd " + String(fd.raw()) + ", F_BARRIERFSYNC)")
+    # The descriptors stay open to here: each call above is given one
+    # by its number, which does not keep it alive.
+    _ = fd^
+    _ = dir^
 
 
 def _removed(dir: OwnedFd, name: String) -> String:
@@ -127,6 +148,9 @@ def test_immutable_set_by_name_refuses_removal_until_cleared() raises:
         except e:
             changed = String(e)
         _enosys(changed, "setattrlistat(fd " + String(dir.raw()) + ", 'f') flags")
+    # The descriptors stay open to here: each call above is given one
+    # by its number, which does not keep it alive.
+    _ = dir^
 
 
 def test_flags_change_through_a_descriptor_and_keep_the_others() raises:
@@ -153,11 +177,15 @@ def test_flags_change_through_a_descriptor_and_keep_the_others() raises:
         except e:
             why = String(e)
         _enosys(why, "fchflags(fd " + String(fd.raw()) + ")")
+    # The descriptors stay open to here: each call above is given one
+    # by its number, which does not keep it alive.
+    _ = fd^
+    _ = dir^
 
 
 def test_the_flags_of_a_link_are_its_own() raises:
+    var dir = _dir("link")
     comptime if CompilationTarget.is_macos():
-        var dir = _dir("link")
         _ = _file(dir, "target", "x")
         symlinkat("target", dir.raw(), "l")
         change_flags_at(dir.raw(), "l", FileFlags.IMMUTABLE, FileFlags.NONE)
@@ -168,13 +196,15 @@ def test_the_flags_of_a_link_are_its_own() raises:
     else:
         # The link case needs the calls; the refusal of each is held by the
         # other tests of this file.
-        var dir = _dir("link")
         var why = String()
         try:
             change_flags_at(dir.raw(), "l", FileFlags.IMMUTABLE, FileFlags.NONE)
         except e:
             why = String(e)
         _enosys(why, "setattrlistat(fd " + String(dir.raw()) + ", 'l') flags")
+    # The descriptors stay open to here: each call above is given one
+    # by its number, which does not keep it alive.
+    _ = dir^
 
 
 def _chmod_acl(path: String) raises:
@@ -213,6 +243,10 @@ def test_an_acl_is_seen_and_removed() raises:
         except e:
             removed = String(e)
         _enosys(removed, "acl_set_link_np(fd " + String(dir.raw()) + ", 'f')")
+    # The descriptors stay open to here: each call above is given one
+    # by its number, which does not keep it alive.
+    _ = fd^
+    _ = dir^
 
 
 def main() raises:

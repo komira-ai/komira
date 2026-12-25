@@ -389,13 +389,13 @@ int32_t komira_macos_sys_unmount_forced(const char *path) {
     return 0;
 }
 
-// Syncs `fd` with F_BARRIERFSYNC; a file system that refuses it (ENOTSUP,
-// ENOTTY) gets the full sync of F_FULLFSYNC.
+// Syncs `fd` with F_BARRIERFSYNC and returns 0; a file system that refuses
+// it (ENOTSUP, ENOTTY) gets the full sync of F_FULLFSYNC, and 1 says so.
 int32_t komira_macos_sys_barrier_fsync(int32_t fd) {
     if (fcntl(fd, F_BARRIERFSYNC) != -1) return 0;
     if (errno != ENOTSUP && errno != ENOTTY) return -errno;
     if (fcntl(fd, F_FULLFSYNC) == -1) return -errno;
-    return 0;
+    return 1;
 }
 
 // The platform's user flags of the Mojo side's bits, and back.

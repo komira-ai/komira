@@ -13,6 +13,11 @@
 # library cannot compile is refused with the library's own message, which
 # names the operation it does not know.
 #
+# A process that runs under a sandbox already (a build farm's macOS worker
+# runs its tests in one) is refused any profile, EPERM: the deny case then
+# asserts that refusal by its exact text and prints that it skipped the
+# rest, and why.
+#
 # On any other system the call is refused ENOSYS by name, in the test's own
 # process (nothing is applied).
 # =============================================================================
@@ -46,9 +51,13 @@ def _ran(path: String) -> Bool:
     return pid > 0
 
 
-def _child(case: String) raises:
-    if case == "deny":
-        apply_sandbox_profile(_DENY_EXEC, ["DENIED", "/bin/ls"])
+def _child(which: String) raises:
+    if which == "deny":
+        try:
+            apply_sandbox_profile(_DENY_EXEC, ["DENIED", "/bin/ls"])
+        except e:
+            print("refused:", e)
+            return
         print("ls", "ran" if _ran("/bin/ls") else "refused")
         print("echo", "ran" if _ran("/bin/echo") else "refused")
         return
@@ -59,22 +68,36 @@ def _child(case: String) raises:
         print(e)
 
 
-def _run_child(case: String) raises -> String:
+def _run_child(which: String) raises -> String:
     var spec = ChildSpec(String(argv()[0]))
     spec.with_arg(String(_CHILD))
-    spec.with_arg(case)
+    spec.with_arg(which)
     var sup = Supervisor()
     assert_true(sup.spawn(spec) > 0, "the child did not start")
     var out = sup.drain_pipe(sup.stdout_fd())
+    var err = sup.drain_pipe(sup.stderr_fd())
     var info = sup.wait_exit()
     sup.close()
-    assert_equal(Int(info.exit_code), 0, out)
+    assert_equal(Int(info.exit_code), 0, out + err)
     return out^
 
 
 def test_a_profile_denies_what_its_parameter_names() raises:
     comptime if CompilationTarget.is_macos():
-        assert_equal(_run_child("deny"), "ls refused\necho ran\n")
+        var said = _run_child("deny")
+        if said.startswith("refused: "):
+            assert_equal(
+                said,
+                "refused: sandbox_init_with_parameters: Operation not"
+                " permitted\n",
+            )
+            print(
+                "SKIP test_a_profile_denies_what_its_parameter_names: this"
+                " process runs under a sandbox already, which refuses another"
+                " profile (EPERM); the denial was not checked"
+            )
+            return
+        assert_equal(said, "ls refused\necho ran\n")
     else:
         var why = String()
         try:

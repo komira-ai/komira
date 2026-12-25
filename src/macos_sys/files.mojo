@@ -5,7 +5,8 @@
 #   * `barrier_fsync`: syncs a file with `F_BARRIERFSYNC`: its data is
 #     written, and every later write of the disk is ordered after it. A file
 #     system that refuses the call (ENOTSUP, ENOTTY) gets the full sync of
-#     `F_FULLFSYNC` instead.
+#     `F_FULLFSYNC` instead. The `SyncKind` it returns says which of the
+#     two the kernel took.
 #   * The user flags that lock a file: `FileFlags` names `IMMUTABLE`
 #     (`uchg`: no write, no rename, no removal) and `APPEND` (`uappnd`: only
 #     appends). `flags_at` reads them of a name in a directory, and
@@ -70,18 +71,44 @@ struct FileFlags(Equatable, ImplicitlyCopyable, Movable, Writable):
             writer.write(sep, "APPEND")
 
 
+@fieldwise_init
+struct SyncKind(Equatable, ImplicitlyCopyable, Movable, Writable):
+    """Which sync `barrier_fsync` made: `BARRIER` (`F_BARRIERFSYNC`) or, on a
+    file system that refuses it, `FULL` (`F_FULLFSYNC`)."""
+
+    var _kind: Int64
+
+    comptime BARRIER = SyncKind(0)
+    """`F_BARRIERFSYNC`: the data is written, and later writes are ordered
+    after it."""
+    comptime FULL = SyncKind(1)
+    """`F_FULLFSYNC`: the data is written and the disk's cache flushed."""
+
+    def __eq__(self, other: Self) -> Bool:
+        return self._kind == other._kind
+
+    def write_to(self, mut writer: Some[Writer]):
+        writer.write("F_FULLFSYNC" if self._kind != 0 else "F_BARRIERFSYNC")
+
+
 def _at_call(call: String, dirfd: Int32, name: String) -> String:
     return call + "(fd " + String(dirfd) + ", '" + name + "')"
 
 
-def barrier_fsync(fd: Int32) raises MacSysError:
+def _sync_answer(call: String, rc: Int64) raises MacSysError -> SyncKind:
+    return SyncKind(_checked(call, rc))
+
+
+def barrier_fsync(fd: Int32) raises MacSysError -> SyncKind:
     """Syncs the open file `fd` with `F_BARRIERFSYNC` (`F_FULLFSYNC` where
-    the file system refuses it).
+    the file system refuses it), and says which of the two it made.
 
     Raises a `MacSysError`: EBADF for a descriptor that is not open, any
-    other failed call by its errno, ENOSYS on a system that is not Darwin.
+    other failed call by its errno (a descriptor that is not a file, such as
+    a pipe's, is refused by the kernel), ENOSYS on a system that is not
+    Darwin.
     """
-    _ = _checked(
+    return _sync_answer(
         "fcntl(fd " + String(fd) + ", F_BARRIERFSYNC)", _barrier_fsync(fd)
     )
 

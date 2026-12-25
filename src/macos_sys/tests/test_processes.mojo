@@ -58,7 +58,7 @@ def test_a_started_process_is_listed_with_its_info() raises:
             if p == pid:
                 found = True
         assert_true(found, "the started cat is not in all_pids")
-        var info = short_info(pid).value()
+        var info = short_info(pid).value().copy()
         assert_equal(info.pid, pid)
         assert_equal(info.uid, geteuid())
         assert_equal(info.ruid, info.uid)
@@ -110,7 +110,7 @@ def test_a_live_process_has_a_footprint() raises:
     comptime if CompilationTarget.is_macos():
         var sup = Supervisor()
         var pid = _cat(sup)
-        var used = rusage_of(pid).value()
+        var used = rusage_of(pid).value().copy()
         assert_true(used.footprint_bytes > 0, String(used))
         assert_true(used.resident_bytes > 0, String(used))
         _end(sup)

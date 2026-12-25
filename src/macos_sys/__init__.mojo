@@ -11,10 +11,10 @@
 #   * Audit sessions: `new_audit_session`, `audit_session_of` (audit.mojo).
 #   * The Seatbelt profile: `apply_sandbox_profile` (sandbox.mojo).
 #   * The mount table: `mounted`, `unmount_forced` (mounts.mojo).
-#   * Files: `barrier_fsync`; the user flags (`FileFlags`, `flags_at`,
-#     `change_flags_at`, `change_fd_flags`); ACLs (`remove_acl_at`,
-#     `has_acl`) (files.mojo); APFS clones (`clone_at`, `clone_fd_at`,
-#     clone.mojo).
+#   * Files: `barrier_fsync` (`SyncKind`); the user flags (`FileFlags`,
+#     `flags_at`, `change_flags_at`, `change_fd_flags`); ACLs
+#     (`remove_acl_at`, `has_acl`) (files.mojo); APFS clones (`clone_at`,
+#     `clone_fd_at`, clone.mojo).
 #
 # Every call raises a `MacSysError` (error.mojo) that names the call and
 # why. The calls go through one C shim, `_macos_shim.c`, called from
@@ -31,6 +31,7 @@ from macos_sys.clone import clone_at, clone_fd_at
 from macos_sys.error import MacSysError
 from macos_sys.files import (
     FileFlags,
+    SyncKind,
     barrier_fsync,
     change_fd_flags,
     change_flags_at,
