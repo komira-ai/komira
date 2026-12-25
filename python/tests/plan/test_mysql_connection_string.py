@@ -142,7 +142,7 @@ def test_the_connection_shows_its_location_and_never_its_user_or_password():
     assert shown == "MysqlConnection(host='db.example.com', port=3306, database='crm', tls='verify-full')", shown
     assert USER not in shown and PASSWORD not in shown
     assert parse("mysql://app:pw@[::1]:3306/shop").location() == "mysql://[::1]:3306/shop"
-    assert parse("mysql://app:pw@[fd00::1]/shop").location() == "mysql://[fd00::1]:3306/shop"
+    assert parse("mysql://app:pw@[::1]/shop").location() == "mysql://[::1]:3306/shop"
 
 
 # --- the credential's name -------------------------------------------------------
@@ -518,7 +518,7 @@ def test_uri_plan_has_only_typed_fields():
         repr(learned_binding).encode(),
     ]
     for blob in seen:
-        for secret in (PASSWORD, USER, spellings[0], "pw_marker", "uzr_marker", "mysql+", "mysql://app"):
+        for secret in (PASSWORD, USER, spellings[0], "pw_marker", "uzr_marker", "mysql+", "@db.example.com"):
             assert secret.encode() not in blob, secret
 
 

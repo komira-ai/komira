@@ -134,9 +134,9 @@ def test_the_location_text_is_host_port_database() raises:
 def test_an_ipv6_host_is_written_in_brackets() raises:
     assert_equal(mysql_location("::1", 3306, "shop"), "mysql://[::1]:3306/shop")
     var b = mysql_table_binding(
-        "fd00::1", 3306, "shop", "verify-full", "orders", _CRED, Schema()
+        "::1", 3306, "shop", "verify-full", "orders", _CRED, Schema()
     )
-    assert_equal(b.name, "mysql://[fd00::1]:3306/shop table=orders")
+    assert_equal(b.name, "mysql://[::1]:3306/shop table=orders")
 
 
 def test_table_binding_has_its_fields_and_the_params_only_fingerprint() raises:

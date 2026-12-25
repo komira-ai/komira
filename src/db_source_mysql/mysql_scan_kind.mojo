@@ -275,6 +275,9 @@ def _quit(mut conn: MysqlConnection, mut reactor: _RX):
     a server that is already gone is not a failure."""
     try:
         conn.start_quit()
+    except:
+        return
+    try:
         _ = _poll(conn, reactor)
     except:
         pass

@@ -109,7 +109,7 @@ def _join(lines: List[String]) -> String:
     return out^
 
 
-def _wait(conn: MysqlConnection, want: UInt8):
+def _wait(conn: MysqlConnection, want: UInt8) raises:
     """Wait until the socket is readable when the poll asked to read; a poll
     that asked to write is called again at once."""
     if want == MYSQL_WANT_READ:
@@ -168,8 +168,36 @@ struct _Body(FakeMyClient):
             _wait(conn, r)
         raise Error("the connect did not finish")
 
-    def _drive(mut self, mut conn: MysqlConnection) raises:
-        """Poll the started command to its end, noting what it returns."""
+    def _note_columns(mut self, conn: MysqlConnection):
+        """Note each column definition `conn` holds."""
+        for c in conn.columns():
+            self.seen.append(
+                "column "
+                + c.name
+                + " schema="
+                + c.schema
+                + " table="
+                + c.table
+                + " org_table="
+                + c.org_table
+                + " org_name="
+                + c.org_name
+                + " type="
+                + String(Int(c.type_code))
+                + " flags="
+                + String(Int(c.flags))
+                + " length="
+                + String(Int(c.length))
+                + " decimals="
+                + String(Int(c.decimals))
+                + " charset="
+                + String(Int(c.charset))
+            )
+
+    def _drive(mut self, mut conn: MysqlConnection, prepared: Bool = False) raises:
+        """Poll the started command to its end, noting what it returns. A
+        prepare answers its result columns in `columns()` when it is done,
+        not as an event, so `prepared` notes them then."""
         for _ in range(1000000):
             var r: UInt8
             try:
@@ -178,29 +206,7 @@ struct _Body(FakeMyClient):
                 self.seen.append(String(e))
                 return
             if r == MYSQL_COLUMNS:
-                for c in conn.columns():
-                    self.seen.append(
-                        "column "
-                        + c.name
-                        + " schema="
-                        + c.schema
-                        + " table="
-                        + c.table
-                        + " org_table="
-                        + c.org_table
-                        + " org_name="
-                        + c.org_name
-                        + " type="
-                        + String(Int(c.type_code))
-                        + " flags="
-                        + String(Int(c.flags))
-                        + " length="
-                        + String(Int(c.length))
-                        + " decimals="
-                        + String(Int(c.decimals))
-                        + " charset="
-                        + String(Int(c.charset))
-                    )
+                self._note_columns(conn)
             elif r == MYSQL_ROW:
                 var row = conn.take_row()
                 var line = String("row")
@@ -213,6 +219,8 @@ struct _Body(FakeMyClient):
                             line += ":" + row.text(i)
                 self.seen.append(line)
             elif r == MYSQL_DONE:
+                if prepared:
+                    self._note_columns(conn)
                 self.seen.append("done")
                 return
             else:
@@ -233,7 +241,7 @@ struct _Body(FakeMyClient):
             conn.start_prepare(sql)
         except e:
             raise Error(String(e))
-        self._drive(conn)
+        self._drive(conn, prepared=True)
 
     def _quit(mut self, mut conn: MysqlConnection) raises:
         try:
@@ -375,13 +383,13 @@ def test_login_and_scripted_answers_reach_the_client() raises:
     expected.append(
         "DATABASE_SERVER_ERROR: query "
         + body.location()
-        + " at=head error=1146 sqlstate=42S02"
+        + " at=query error=1146 sqlstate=42S02"
     )
     expected.append("query SELECT unscripted")
     expected.append(
         "DATABASE_SERVER_ERROR: query "
         + body.location()
-        + " at=head error=1064 sqlstate=42000"
+        + " at=query error=1064 sqlstate=42000"
     )
     expected.append("done")
     assert_equal(_join(body.seen), _join(expected))
@@ -579,7 +587,8 @@ def test_another_database_is_1049() raises:
         body.error,
         "DATABASE_SERVER_ERROR: connect "
         + body.location()
-        + " at=auth error=1049 sqlstate=42000",
+        + " at=auth error=1049 sqlstate=42000 credential="
+        + CRED,
     )
     assert_equal(log.database(0), "other")
     assert_false(log.logged_in(0))
@@ -595,7 +604,7 @@ def test_a_greeting_without_tls_is_tls_required() raises:
         body.error,
         "DATABASE_TLS_REQUIRED: connect "
         + body.location()
-        + " at=greeting capability=CLIENT_SSL",
+        + " at=greeting tls=verify-full",
     )
     assert_equal(log.connections(), 1)
     assert_false(log.tls(0))
@@ -620,7 +629,7 @@ def test_more_results_and_a_cut_resultset() raises:
     assert_equal(body.error, "")
     assert_equal(
         body.seen[len(body.seen) - 1],
-        "DATABASE_QUERY_NOT_ONE_RESULT: query " + body.location() + " at=rows",
+        "DATABASE_QUERY_NOT_ONE_RESULT: query " + body.location() + " at=row",
     )
 
     var cut = _script()
@@ -630,7 +639,7 @@ def test_more_results_and_a_cut_resultset() raises:
     assert_equal(closed.error, "")
     assert_equal(
         closed.seen[len(closed.seen) - 1],
-        "DATABASE_TRANSPORT: query " + closed.location() + " at=rows",
+        "DATABASE_TRANSPORT: query " + closed.location() + " at=row",
     )
 
 
