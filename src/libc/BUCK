@@ -99,6 +99,17 @@ mojo_test(
     deps = [":libc"],
 )
 
+# A UDP socket bound to an interface (SO_BINDTODEVICE), against the host's own loopback interface `lo`, which a
+# test of tests/ may not touch: a socket bound to 0.0.0.0 on `lo` receives a broadcast sent on it, and an
+# interface that does not exist is refused (ENODEV). On a kernel that lets only CAP_NET_RAW bind to an interface,
+# and on macOS, which has no SO_BINDTODEVICE, a case that cannot run prints `SKIP <test>: <reason>`. Not in
+# `test_srcs`: `buck2 test //src/libc:libc_udp_interface_integration` runs it.
+mojo_test(
+    name = "libc_udp_interface_integration",
+    srcs = ["integration/test_udp_interface_integration.mojo"],
+    deps = [":libc"],
+)
+
 # libkomira_libc_native.so.1: the C this library owns, as its own
 # shared library exporting the names its callers call
 # (tools/build/native/README.md, "Each library's shared library"). Built and

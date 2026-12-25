@@ -181,6 +181,7 @@ mojo_library(
         "tests/test_timer_wheel_skeleton.mojo",
         "tests/test_try_io_fast_path.mojo",
         "tests/test_try_pop_any_completion.mojo",
+        "tests/test_udp_socket.mojo",
         "tests/test_unix_stream.mojo",
         "tests/test_wake_elision_typed.mojo",
         "tests/test_wake_primitives_smoke.mojo",
