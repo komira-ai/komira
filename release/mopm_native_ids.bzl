@@ -21,6 +21,7 @@ load("//src/byte_buffer:buildrules.mojo.lock.bzl", byte_buffer = "GRAPH")
 load("//src/calendar:buildrules.mojo.lock.bzl", calendar = "GRAPH")
 load("//src/calendar_ics:buildrules.mojo.lock.bzl", calendar_ics = "GRAPH")
 load("//src/calendar_proto:buildrules.mojo.lock.bzl", calendar_proto = "GRAPH")
+load("//src/cgroup:buildrules.mojo.lock.bzl", cgroup = "GRAPH")
 load("//src/chat_proto:buildrules.mojo.lock.bzl", chat_proto = "GRAPH")
 load("//src/clock:buildrules.mojo.lock.bzl", clock = "GRAPH")
 load("//src/codeworks_api:buildrules.mojo.lock.bzl", codeworks_api = "GRAPH")
@@ -104,6 +105,7 @@ _GRAPHS = {
     "calendar": calendar,
     "calendar_ics": calendar_ics,
     "calendar_proto": calendar_proto,
+    "cgroup": cgroup,
     "chat_proto": chat_proto,
     "clock": clock,
     "codeworks_api": codeworks_api,

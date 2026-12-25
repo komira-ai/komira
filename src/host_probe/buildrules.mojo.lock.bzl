@@ -49,6 +49,21 @@ GRAPH_JSON = r'''{
       "key": "ab82ee83d7f3ce1b9602b803bed3ecb113ec19ee8cb906f9500e1739e274050d"
     },
     {
+      "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/test:src/host_probe/tests/test_cgroup_limits.mojo",
+      "package": "komira-ai/host_probe",
+      "import": "host_probe",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/host_probe/tests/test_cgroup_limits.mojo", "sha256": "a72b1ea4adc5df5ec1671185d2d2d75f6bf2e4533dd5a9f6753952854b755fec"}
+      ],
+      "deps": ["komira-ai/host_probe@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_cgroup_limits.pass"],
+      "key": "008ed430feb4ed48c4a0c2a51335521cdce6cd352dc1f661b8d0e9e23e80e8c8"
+    },
+    {
       "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/test:src/host_probe/tests/test_engine_placement.mojo",
       "package": "komira-ai/host_probe",
       "import": "host_probe",
@@ -227,6 +242,21 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "key": "7005e6ed89dfd1905d5e0e332e1b299063494027a0470cb507259428ecdf819c"
     },
     {
+      "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/test:src/host_probe/tests/test_cgroup_limits.mojo",
+      "package": "komira-ai/host_probe",
+      "import": "host_probe",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/host_probe/tests/test_cgroup_limits.mojo", "sha256": "a72b1ea4adc5df5ec1671185d2d2d75f6bf2e4533dd5a9f6753952854b755fec"}
+      ],
+      "deps": ["komira-ai/host_probe@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_cgroup_limits.pass"],
+      "key": "6a70910a3ef41bd748f750bb454b406ff16d6689f5705485625ea31c05a601e6"
+    },
+    {
       "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/test:src/host_probe/tests/test_engine_placement.mojo",
       "package": "komira-ai/host_probe",
       "import": "host_probe",
@@ -400,6 +430,21 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["host_probe.mojoc"],
       "key": "acbbb7d7228e0af3783a3ccc2f35b32b6330eae1fc99e176e01864b7a8aad513"
+    },
+    {
+      "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/test:src/host_probe/tests/test_cgroup_limits.mojo",
+      "package": "komira-ai/host_probe",
+      "import": "host_probe",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/host_probe/tests/test_cgroup_limits.mojo", "sha256": "a72b1ea4adc5df5ec1671185d2d2d75f6bf2e4533dd5a9f6753952854b755fec"}
+      ],
+      "deps": ["komira-ai/host_probe@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_cgroup_limits.pass"],
+      "key": "e778273c25e3a8ab0aa9ae8c5a99d0e5177f9ba67ac88dab57afe80121ada96d"
     },
     {
       "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/test:src/host_probe/tests/test_engine_placement.mojo",

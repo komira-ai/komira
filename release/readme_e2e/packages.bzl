@@ -38,6 +38,7 @@ PACKAGES = {
     "calendar": "0.1.0",
     "calendar_ics": "0.1.0",
     "calendar_proto": "0.1.0",
+    "cgroup": "0.1.0",
     "chat_proto": "0.1.0",
     "clock": "0.1.0",
     "codeworks_api": "0.1.0",

@@ -148,6 +148,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/async_api:async_api": "its test's branches all classify (2 arms of 1 file)",
     "komira//src/bench:bench": "its two tests' branches all classify (58 arms of 2 files, 2 of them `try` arms)",
     "komira//src/byte_buffer:byte_buffer": "its eighteen tests' branches all classify (314 arms of 8 files)",
+    "komira//src/cgroup:cgroup": "its tests' branches all classify",
     "komira//src/cli_flags:cli_flags": "its tests' branches all classify",
     "komira//src/clock:clock": "its test's branches all classify (2 arms of 1 file)",
     "komira//src/column_format:column_format": "its two tests' branches all classify (170 arms of 1 file)",

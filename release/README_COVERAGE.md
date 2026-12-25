@@ -92,6 +92,7 @@ Run by nobody:
 | [`calendar`](../src/calendar/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`calendar_ics`](../src/calendar_ics/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`calendar_proto`](../src/calendar_proto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`cgroup`](../src/cgroup/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`calendar_store`](../src/calendar_store/README.md) | no | no | mojo_library | yes | build gate |
 | [`cdc_ingest`](../src/cdc_ingest/README.md) | no | no | mojo_library | yes | build gate |
 | [`chat_proto`](../src/chat_proto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
