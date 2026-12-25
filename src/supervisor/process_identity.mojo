@@ -5,7 +5,8 @@
 #
 # A pid alone is reused once its process is reaped; the start time tells the
 # old process from a new one that got its number. Linux reads both from
-# `/proc/<pid>/stat` (the start time in clock ticks since boot); macOS from
+# `/proc/<pid>/stat`, read in the C shim (the start time in clock ticks since
+# boot); macOS from
 # `proc_pidinfo(PROC_PIDTBSDINFO)` in the C shim (microseconds since the Unix
 # epoch). The unit is the host's, so an identity is compared only with another
 # from the same host.
@@ -13,7 +14,7 @@
 
 from std.sys.info import CompilationTarget
 
-from .proc_ffi import proc_bsd_identity
+from .proc_ffi import proc_bsd_identity, proc_read_stat
 
 
 @fieldwise_init
@@ -65,11 +66,14 @@ def proc_stat_of(pid: Int32) -> Optional[ProcStat]:
             return None
         return ProcStat(start=start, zombie=zombie != Int32(0))
     else:
-        try:
-            with open("/proc/" + String(pid) + "/stat", "r") as f:
-                return parse_proc_stat(f.read_bytes())
-        except:
+        # A stat line is a few hundred bytes; a name is at most 64. A line
+        # that does not fit is not taken.
+        var buf = List[UInt8](length=4096, fill=UInt8(0))
+        var n = proc_read_stat(pid, buf)
+        if n < 0:
             return None
+        buf.resize(n, UInt8(0))
+        return parse_proc_stat(buf)
 
 
 def parse_proc_stat(text: List[UInt8]) -> Optional[ProcStat]:

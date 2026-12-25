@@ -12,8 +12,8 @@
 #   test_refusals_before_any_child
 #       A negative descriptor is -EBADF, a spec with a stdin pipe -EINVAL, a
 #       second spawn on one handle -EINVAL, and off macOS a disclaim -ENOTSUP;
-#       signal and signal_group with no child answer -ESRCH, and wait_exit the
-#       all -1 ExitInfo. Catches: a disclaim silently ignored where it means
+#       signal and signal_group with no child answer -ESRCH, wait_exit the
+#       all -1 ExitInfo, and a second wait_exit the first one's result. Catches: a disclaim silently ignored where it means
 #       nothing, or a handle reused over a child it still holds.
 #   test_the_child_reads_and_writes_the_given_descriptors
 #       The child reads its stdin from the pipe the test gave and writes its
@@ -56,7 +56,7 @@
 #       own; without it, not its own. Catches: the attribute not set.
 #
 # The root and non-root cases each skip with the reason printed when the test
-# runs as the other; the session case reads /proc and skips off Linux; the
+# runs as the other (and both when root may not take another user's ids); the session case reads /proc and skips off Linux; the
 # disclaim case is macOS's and runs in the beta stage's macOS run.
 # =============================================================================
 
@@ -180,6 +180,7 @@ def test_refusals_before_any_child() raises:
     proc_close(p[1])
     _ = _read_all(p[0])
     assert_equal(child.wait_exit().exit_code, Int32(0))
+    assert_equal(child.wait_exit().exit_code, Int32(0), "the cached result")
     assert_equal(child.signal(SIGKILL), _ESRCH, "reaped")
     print("  test_refusals_before_any_child: PASS")
 
@@ -217,6 +218,7 @@ def test_a_standard_descriptor_lands_where_asked() raises:
     var input = _pipe()
     var out = _pipe()
     var saved = external_call["dup", Int32](Int32(0))
+    assert_true(saved >= Int32(0), "the test runs with fd 0 open")
     _ = external_call["dup2", Int32](out[1], Int32(0))
     var child = LaunchedChild()
     var pid = child.spawn(
@@ -359,6 +361,17 @@ def test_a_disclaimed_child_is_responsible_for_itself() raises:
     print("  test_a_disclaimed_child_is_responsible_for_itself: PASS")
 
 
+def _may_take_ids() raises -> Int32:
+    """0 when this process may take another user's ids, else what a launch
+    as uid 4242 answered (-EPERM or -EINVAL for root in a user namespace or
+    without CAP_SETUID and CAP_SETGID)."""
+    var r = _run_on_one_pipe(
+        ChildSpec.shell("true"),
+        Optional(ChildIds(UInt32(4242), UInt32(4243), List[UInt32]())),
+    )
+    return Int32(0) if r[0] > Int32(0) else r[0]
+
+
 def main() raises:
     # First: it asserts this process has no child at all.
     test_a_failure_in_the_child_comes_back_as_its_errno()
@@ -371,7 +384,18 @@ def main() raises:
     else:
         print("  SKIP (not Linux: no /proc): test_a_new_session_is_led_by_the_child")
     test_signal_group_reaches_what_stays_in_the_session()
-    if _euid() == "0":
+    var euid = _euid()
+    var may = _may_take_ids() if euid == "0" else Int32(-1)
+    if euid == "0" and may != Int32(0):
+        print(
+            "  SKIP test_ids_are_those_asked_for and"
+            " test_ids_a_non_root_caller_cannot_take_are_refused: euid 0"
+            " without the privilege to take another user's ids (a user"
+            " namespace or no CAP_SETUID and CAP_SETGID; a launch answered "
+            + String(may)
+            + ")"
+        )
+    elif euid == "0":
         test_ids_are_those_asked_for()
         print(
             "  SKIP test_ids_a_non_root_caller_cannot_take_are_refused: runs"
@@ -380,7 +404,7 @@ def main() raises:
     else:
         print(
             "  SKIP test_ids_are_those_asked_for: not root (euid "
-            + _euid()
+            + euid
             + "), which may not take another user's ids"
         )
         test_ids_a_non_root_caller_cannot_take_are_refused()

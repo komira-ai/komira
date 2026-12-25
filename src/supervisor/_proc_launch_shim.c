@@ -135,6 +135,9 @@ static void _launch_child(int report, const char *path, char *const *argv,
         sigemptyset(&none);
         sigprocmask(SIG_SETMASK, &none, NULL);
     } else {
+        // This process's handlers stay installed until the exec resets the
+        // caught ones, so a signal pending here may run one of them in the
+        // child first: the package's own (the stop latch) only sets a flag.
         sigprocmask(SIG_SETMASK, parent_mask, NULL);
     }
 #if defined(__APPLE__)
@@ -243,6 +246,21 @@ int komira_proc_launch(const char *path,
         goto out_vec;
     }
 #endif
+    // Both ends above 2: with fd 0, 1 or 2 closed in this process, pipe()
+    // hands those numbers out, and the child's dup2 onto 0, 1 and 2 would
+    // overwrite the report end.
+    for (int i = 0; i < 2; i++) {
+        if (report[i] > 2) continue;
+        int moved = fcntl(report[i], F_DUPFD_CLOEXEC, 3);
+        if (moved < 0) {
+            rc = -errno;
+            close(report[0]);
+            close(report[1]);
+            goto out_vec;
+        }
+        close(report[i]);
+        report[i] = moved;
+    }
     // Every signal blocked across the fork, so no handler of this process
     // runs in the child before the child has set its own mask. sigprocmask
     // sets the calling thread's mask on Linux and macOS (pthread_sigmask
@@ -333,6 +351,58 @@ int komira_proc_bsd_identity(int pid, uint64_t *out_start, int *out_zombie) {
     return 0;
 #else
     (void)pid; (void)out_start; (void)out_zombie;
+    return -ENOTSUP;
+#endif
+}
+
+// -----------------------------------------------------------------------------
+// komira_proc_read_stat
+//   Linux: read /proc/<pid>/stat into `buf` (at most `cap` bytes) with a read
+//   loop to end of file: procfs reports a size of 0, so a read sized by
+//   fstat would come back empty. Returns the byte count, or -errno (-ENOENT
+//   when there is no such process, -ENOBUFS when the line is longer than
+//   `cap`). Elsewhere -ENOTSUP.
+// -----------------------------------------------------------------------------
+long komira_proc_read_stat(int pid, uint8_t *buf, long cap) {
+#if defined(__linux__)
+    if (pid <= 0) return -ENOENT;
+    char path[32];
+    // "/proc/" + at most 10 digits + "/stat" + NUL fits in 32.
+    int n = 0;
+    const char *head = "/proc/";
+    while (head[n] != 0) { path[n] = head[n]; n++; }
+    char digits[12];
+    int d = 0;
+    unsigned int v = (unsigned int)pid;
+    do { digits[d++] = (char)('0' + v % 10); v /= 10; } while (v != 0);
+    while (d > 0) path[n++] = digits[--d];
+    const char *tail = "/stat";
+    for (int i = 0; tail[i] != 0; i++) path[n++] = tail[i];
+    path[n] = 0;
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return -errno;
+    long got = 0;
+    for (;;) {
+        if (got == cap) {
+            uint8_t extra;
+            ssize_t more = read(fd, &extra, 1);
+            close(fd);
+            return more == 0 ? got : -ENOBUFS;
+        }
+        ssize_t r = read(fd, buf + got, (size_t)(cap - got));
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            int e = errno;
+            close(fd);
+            return -e;
+        }
+        if (r == 0) break;
+        got += r;
+    }
+    close(fd);
+    return got;
+#else
+    (void)pid; (void)buf; (void)cap;
     return -ENOTSUP;
 #endif
 }

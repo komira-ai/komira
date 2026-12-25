@@ -122,7 +122,9 @@ struct LaunchedChild(Movable):
         second spawn on one handle, -EPERM for ids the caller may not take,
         -ENOTSUP for a disclaim off macOS, and the errno of the step that
         failed in the child (a missing program is -ENOENT). The path is used
-        as given, with no PATH search."""
+        as given, with no PATH search. As for `Supervisor.spawn`, a spec
+        whose environment is set but empty gives the child this process's
+        environment: pass at least one entry for a closed one."""
         if self._pid > Int32(0) or spec.stdin_pipe:
             return -_EINVAL
         var io = launch.stdio

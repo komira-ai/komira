@@ -567,6 +567,9 @@ comptime LAUNCH_DISCLAIM: Int32 = Int32(8)
 comptime LAUNCH_IDS: Int32 = Int32(16)
 
 
+# FFI-BOUNDARY: the shim reads the path, cwd, blobs and groups (all owned by
+# the caller) during the call and keeps no pointer; it writes `out_pid`, a
+# caller stack slot. The descriptors stay the caller's; the child gets copies.
 def proc_launch(
     path: String,
     mut argv_blob: List[UInt8],
@@ -631,6 +634,8 @@ def proc_responsible_pid(pid: Int32) -> Int32:
     return external_call["komira_proc_responsible_pid", Int32](pid)
 
 
+# FFI-BOUNDARY: the shim writes the two caller stack slots during the call
+# and keeps no pointer; nothing is allocated.
 def proc_bsd_identity(
     pid: Int32, mut out_start: UInt64, mut out_zombie: Int32
 ) -> Int32:
@@ -644,3 +649,18 @@ def proc_bsd_identity(
     _ = out_start
     _ = out_zombie
     return rc
+
+
+# FFI-BOUNDARY: the shim opens, reads to end of file and closes the stat file
+# itself, writing at most `len(buf)` bytes into the caller's list during the
+# call; it keeps no pointer.
+def proc_read_stat(pid: Int32, mut buf: List[UInt8]) -> Int:
+    """Linux: read `/proc/<pid>/stat` into `buf`. The byte count, or -errno;
+    -ENOTSUP off Linux. `buf` is non-empty."""
+    # SAFETY: `buf` is a caller List of len(buf) bytes that outlives the call;
+    # the shim writes at most that many and keeps no pointer.
+    var n = external_call["komira_proc_read_stat", Int](
+        pid, buf.unsafe_ptr(), Int64(len(buf))
+    )
+    _ = buf[0]
+    return Int(n)
