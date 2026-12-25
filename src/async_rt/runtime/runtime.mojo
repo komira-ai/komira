@@ -518,11 +518,11 @@ struct PerCoreAsyncRuntime[
         # (lifetime tied to the OwnedPointer slot below). The handle
         # carries a clone of the worker's `_sleeping_arc`.
         var wake_handle = worker.wake_handle()
-        var owned_worker = OwnedPointer[Worker[Self.S]](value=worker^)
+        var owned_worker = OwnedPointer[Worker[Self.S]](worker^)
         self._workers.append(owned_worker^)
         self._thread_ids.append(Int64(0))
         var owned_sender = OwnedPointer[MpscSender[ErasedHandle]](
-            value=sender^
+            sender^
         )
         self._worker_senders.append(owned_sender^)
         # step 5: wire a sender clone + a per-producer wake
@@ -579,7 +579,7 @@ struct PerCoreAsyncRuntime[
         # WAITS on the IO lane; it only SIGNALS it, exactly as the compute lane
         # does. See `LocalDispatcher._register_io_worker_handle`.
         var io_wake_handle = worker.wake_handle()
-        var owned_worker = OwnedPointer[Worker[Self.S]](value=worker^)
+        var owned_worker = OwnedPointer[Worker[Self.S]](worker^)
         self._workers.append(owned_worker^)
         self._thread_ids.append(Int64(0))
         # IO-lane prefetch-offload: register a CLONE of the
@@ -595,7 +595,7 @@ struct PerCoreAsyncRuntime[
             sender.clone(), io_wake_handle^
         )
         var owned_sender = OwnedPointer[MpscSender[ErasedHandle]](
-            value=sender^
+            sender^
         )
         # IO senders live in their OWN slab — NOT the dispatcher's shard set.
         self._io_worker_senders.append(owned_sender^)

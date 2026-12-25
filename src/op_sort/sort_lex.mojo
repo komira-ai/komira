@@ -313,9 +313,9 @@ def _insertion_sort_idx[
         var key_idx = (idx_ptr + i)[]
         var j = i
         while j > lo and _row_lt(
-            enc_flat, num_rows, desc_ptr, num_keys, Int(key_idx), Int((idx_ptr + j - 1)[])
+            enc_flat, num_rows, desc_ptr, num_keys, Int(key_idx), Int((idx_ptr + (j - 1))[])
         ):
-            (idx_ptr + j)[] = (idx_ptr + j - 1)[]
+            (idx_ptr + j)[] = (idx_ptr + (j - 1))[]
             j -= 1
         (idx_ptr + j)[] = key_idx
 

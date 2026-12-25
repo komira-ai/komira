@@ -201,7 +201,7 @@ struct _ForEachState[
     ):
         self.body = OwnedPointer[Self.B](body^)
         self.morsels = OwnedPointer[List[Optional[Self.MorselT]]](
-            value=morsels^,
+            morsels^,
         )
         self.use_pool = use_pool
         self.borrows = borrows^

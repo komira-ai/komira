@@ -159,7 +159,7 @@ struct SpillPrefetcher(Movable, Deinitable):
         The two slabs MUST stay index-parallel — `prefetch_chunk` wakes
         `_io_wakes[idx]` for the `_io_senders[idx]` it just pushed to. Appending
         them together in one call is what keeps that true by construction."""
-        var owned = OwnedPointer[MpscSender[ErasedHandle]](value=sender^)
+        var owned = OwnedPointer[MpscSender[ErasedHandle]](sender^)
         self._io_senders.append(owned^)
         self._io_wakes.append(wake_handle^)
 

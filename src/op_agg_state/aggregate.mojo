@@ -159,7 +159,6 @@ struct HashAggregator(Movable):
         var val_ptr = values._typed_ptr_ro()
 
         comptime PF_DIST = 8
-        var ht_ptr = self.hash_table.unsafe_ptr()
 
         for i in range(n):
             # Software prefetch: hash a future key and prefetch the hash table slot.
@@ -167,6 +166,9 @@ struct HashAggregator(Movable):
                 var fk = Int64((key_ptr + i + PF_DIST)[])
                 var fh = _hash_key(fk)
                 var fslot = Int(fh & UInt64(self.capacity - 1))
+                # Read here, not before the loop: `insert` below can grow the
+                # table, which moves it.
+                var ht_ptr = self.hash_table.unsafe_ptr()
                 prefetch[params = PrefetchOptions().for_read().high_locality()](
                     (ht_ptr + fslot).unsafe_bitcast[Scalar[DType.int64]]()
                 )

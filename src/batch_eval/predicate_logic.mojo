@@ -525,7 +525,7 @@ def _null_mask_of(
     # phantom set rows downstream.
     if trailing > 0 and n_bytes > 0:
         var mask = UInt8((1 << trailing) - 1)
-        (d_ptr + n_bytes - 1)[] = (d_ptr + n_bytes - 1)[] & mask
+        (d_ptr + (n_bytes - 1))[] = (d_ptr + (n_bytes - 1))[] & mask
     return ba^
 
 

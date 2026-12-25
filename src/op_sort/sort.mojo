@@ -227,7 +227,7 @@ def _insertion_sort[
         var key_val = (key_ptr + Int(key_idx))[]
         var j = i
         while j > lo:
-            var prev_idx = (idx_ptr + j - 1)[]
+            var prev_idx = (idx_ptr + (j - 1))[]
             var prev_val = (key_ptr + Int(prev_idx))[]
             var should_move: Bool
             if descending:

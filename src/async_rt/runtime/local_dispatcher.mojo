@@ -1289,7 +1289,7 @@ struct LocalDispatcher[
         clone semantics to make the refcount-bump visible at the
         boundary.
         """
-        var owned = OwnedPointer[MpscSender[ErasedHandle]](value=sender^)
+        var owned = OwnedPointer[MpscSender[ErasedHandle]](sender^)
         self._worker_senders.append(owned^)
         self._worker_wake_handles.append(wake_handle^)
 
@@ -1327,7 +1327,7 @@ struct LocalDispatcher[
         Same handle API, unmodified; no change to spin limits, park timeouts, or
         the eventfd protocol.
         """
-        var owned = OwnedPointer[MpscSender[ErasedHandle]](value=sender^)
+        var owned = OwnedPointer[MpscSender[ErasedHandle]](sender^)
         self._io_senders.append(owned^)
         self._io_wake_handles.append(wake_handle^)
 

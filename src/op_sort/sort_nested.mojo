@@ -146,7 +146,7 @@ def _insertion_sort_nested[
         var key_idx = (idx_ptr + i)[]
         var j = i
         while j > lo:
-            var prev_idx = (idx_ptr + j - 1)[]
+            var prev_idx = (idx_ptr + (j - 1))[]
             # Move only if strict order: key_idx should sort BEFORE prev_idx.
             var should_move = _col_compare_null_aware(
                 col, Int(key_idx), Int(prev_idx), descending, 0

@@ -160,7 +160,7 @@ def _eval_predicate(expr: Expr, batch: RecordBatch) raises -> BooleanArray:
                 var trailing = num_rows & 7
                 if trailing > 0 and n_bytes > 0:
                     var mask = UInt8((1 << trailing) - 1)
-                    (d_ptr + n_bytes - 1)[] = (d_ptr + n_bytes - 1)[] & mask
+                    (d_ptr + (n_bytes - 1))[] = (d_ptr + (n_bytes - 1))[] & mask
             return ba^
         elif op == UN_IS_NOT_NULL:
             # =============================================================
@@ -209,7 +209,7 @@ def _eval_predicate(expr: Expr, batch: RecordBatch) raises -> BooleanArray:
                     (nd_ptr + b)[] = (nv_ptr + b)[]
                 if nn_trailing > 0 and nn_bytes > 0:
                     var nmask = UInt8((1 << nn_trailing) - 1)
-                    (nd_ptr + nn_bytes - 1)[] = (
+                    (nd_ptr + (nn_bytes - 1))[] = (
                         nd_ptr + nn_bytes - 1
                     )[] & nmask
             else:
@@ -224,7 +224,7 @@ def _eval_predicate(expr: Expr, batch: RecordBatch) raises -> BooleanArray:
                     (nd_ptr2 + b)[] = UInt8(0xFF)
                 if nn_trailing > 0 and nn_bytes > 0:
                     var nmask2 = UInt8((1 << nn_trailing) - 1)
-                    (nd_ptr2 + nn_bytes - 1)[] = (
+                    (nd_ptr2 + (nn_bytes - 1))[] = (
                         nd_ptr2 + nn_bytes - 1
                     )[] & nmask2
             return nn_ba^

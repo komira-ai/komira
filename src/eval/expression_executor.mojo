@@ -947,7 +947,7 @@ struct ExpressionExecutor(Movable, Deinitable):
         # Borrow the ConjunctionState mutably for begin_filter / end_filter.
         # FilterState carries an OwnedPointer<ConjunctionState>; deref
         # through unsafe_ptr to reach the inner ConjunctionState.
-        var cs_ptr = fs.conjunction_state.unsafe_ptr()
+        var cs_ptr = fs.conjunction_state.ptr()
 
         # ---- Hot-path conjunction loop driven by AdaptiveFilter --------
         # The AdaptiveFilter is keyed to `predicate_indices.len()` (we
@@ -1159,7 +1159,7 @@ struct ExpressionExecutor(Movable, Deinitable):
         )
 
         # Borrow the ConjunctionState mutably for begin_filter / end_filter.
-        var cs_ptr = fs.conjunction_state.unsafe_ptr()
+        var cs_ptr = fs.conjunction_state.ptr()
 
         if cs_ptr[].n_predicates != len(predicate_indices):
             raise Error(
@@ -1311,7 +1311,7 @@ struct ExpressionExecutor(Movable, Deinitable):
             self.expression_pool, self.root_idx
         )
 
-        var cs_ptr = fs.conjunction_state.unsafe_ptr()
+        var cs_ptr = fs.conjunction_state.ptr()
         if cs_ptr[].n_predicates != len(predicate_indices):
             raise Error(
                 "ExpressionExecutor.select_expression_from_view_range:"
