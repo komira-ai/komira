@@ -26,6 +26,10 @@
 # The body runs on whichever thread holds the `Notified`, so a task must keep
 # no state of the thread. `StealableTask` states that; its rule on fields is
 # below.
+#
+# The global queue is a list linked through the cells (`_TaskList`): each
+# cell holds the queue reference of the task after it. A task is in at most
+# one queue, so one link field is enough, and a push needs no storage.
 # =============================================================================
 
 from std.builtin.swap import swap
@@ -150,20 +154,30 @@ trait StealableTask(Movable, Deinitable):
 # -----------------------------------------------------------------------------
 
 
-struct _TaskCell[T: StealableTask](Movable):
+struct _TaskCell[T: StealableTask](Movable, Deinitable):
     var state: TaskStateWord
     var body: Self.T
     # The join slot. Written once, by the thread that completes the task,
     # before COMPLETE is published; taken only after COMPLETE is read.
     var outcome: Optional[TaskOutcome[Self.T.Output]]
+    # The next task of the `_TaskList` this task is in, if any. Touched only
+    # by the holder of that list (under the global queue's lock, or by the
+    # one thread that builds a batch), and empty when the task is in no list.
+    var queue_next: Optional[Notified[Self.T]]
 
     def __init__(out self, var body: Self.T):
         self.state = TaskStateWord()
         self.body = body^
         self.outcome = Optional[TaskOutcome[Self.T.Output]]()
+        self.queue_next = Optional[Notified[Self.T]]()
+
+    def __deinit__(deinit self):
+        # A cell is freed only when no list links to it, and a list unlinks
+        # a task before it drops it, so `queue_next` is empty here.
+        _ = self.queue_next^
 
 
-struct TaskRef[T: StealableTask](Movable):
+struct TaskRef[T: StealableTask](Movable, Deinitable):
     """A reference to a task: it wakes and cancels the task and reads its
     state. `clone` makes another; the task's cell is freed when its last
     reference, of either kind, is dropped."""
@@ -220,7 +234,7 @@ struct TaskRef[T: StealableTask](Movable):
         return Notified[Self.T](ArcPointer[_TaskCell[Self.T]](copy=self._cell))
 
 
-struct Notified[T: StealableTask](Movable):
+struct Notified[T: StealableTask](Movable, Deinitable):
     """The queue reference of a task. Running it consumes it.
 
     It is made only by `TaskRef.wake`, `TaskRef.cancel` and `run` (its
@@ -280,3 +294,76 @@ struct Notified[T: StealableTask](Movable):
         written first, so a thread that reads COMPLETE finds it filled."""
         self._cell[].outcome = Optional[TaskOutcome[Self.T.Output]](outcome^)
         self._cell[].state.complete()
+
+
+# -----------------------------------------------------------------------------
+# A list of queued tasks, linked through their cells.
+# -----------------------------------------------------------------------------
+
+
+struct _TaskList[T: StealableTask](Movable, Deinitable):
+    """Queue references in FIFO order, linked through `_TaskCell.queue_next`.
+
+    The head is the first task's queue reference, and each cell holds the
+    next one, so the list owns every task in it. `_tail` is one more share of
+    the last cell, so a push links in without a walk. The list is not
+    thread-safe: the global queue holds it under its lock, and a batch is
+    built by one thread before it is handed over."""
+
+    var _head: Optional[Notified[Self.T]]
+    var _tail: Optional[ArcPointer[_TaskCell[Self.T]]]
+    var _len: Int
+
+    def __init__(out self):
+        self._head = Optional[Notified[Self.T]]()
+        self._tail = Optional[ArcPointer[_TaskCell[Self.T]]]()
+        self._len = 0
+
+    def __deinit__(deinit self):
+        """Drop the tasks one link at a time: dropping the head with its
+        links still in place would drop the cells recursively, as deep as
+        the list is long."""
+        var next = self._head^
+        while next:
+            var task = next.take()
+            swap(next, task._cell[].queue_next)
+            _ = task^
+        _ = self._tail^
+
+    def len(self) -> Int:
+        return self._len
+
+    def push_back(mut self, var task: Notified[Self.T]):
+        var cell = ArcPointer[_TaskCell[Self.T]](copy=task._cell)
+        if self._tail:
+            self._tail.value()[].queue_next = Optional[Notified[Self.T]](
+                task^
+            )
+        else:
+            self._head = Optional[Notified[Self.T]](task^)
+        self._tail = Optional[ArcPointer[_TaskCell[Self.T]]](cell^)
+        self._len += 1
+
+    def pop_front(mut self) -> Optional[Notified[Self.T]]:
+        if not self._head:
+            return Optional[Notified[Self.T]]()
+        var task = self._head.take()
+        swap(self._head, task._cell[].queue_next)
+        self._len -= 1
+        if not self._head:
+            self._tail = Optional[ArcPointer[_TaskCell[Self.T]]]()
+        return Optional[Notified[Self.T]](task^)
+
+    def append(mut self, mut other: Self):
+        """Move every task of `other` to the back of this list, in order;
+        `other` is left empty."""
+        if not other._head:
+            return
+        if self._tail:
+            swap(self._tail.value()[].queue_next, other._head)
+        else:
+            swap(self._head, other._head)
+        swap(self._tail, other._tail)
+        other._tail = Optional[ArcPointer[_TaskCell[Self.T]]]()
+        self._len += other._len
+        other._len = 0

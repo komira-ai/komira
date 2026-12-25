@@ -96,7 +96,11 @@ from .name_matcher import match_hostname
 from .chain import chain_verify
 
 # Mozilla CA root store
-from .root_store import mozilla_root_store, root_store_verify
+from .root_store import (
+    mozilla_root_ders,
+    mozilla_root_store,
+    root_store_verify,
+)
 
 # Certificate issuing over aws-lc: PKCS#10 requests, P-256 keys, signing.
 from .csr import (
