@@ -108,7 +108,7 @@ GRAPH_JSON = r'''{
         {"path": "src/metrics/src/metrics/histogram.mojo", "sha256": "3f5b885bb35a3c1c0f46add8ba2ed61947ae5b995dbf264e5bab7185912f0757"},
         {"path": "src/metrics/src/metrics/metric_point.mojo", "sha256": "84886afff1f7f049054db64d1b49b3c72c40ff1412ba57ddf135cfcb8ff4f104"},
         {"path": "src/metrics/src/metrics/metric_sweep.mojo", "sha256": "1ac998d884da90d052ecd7d3ac2893556c96f37e4661ac2d38a839d725a90717"},
-        {"path": "src/metrics/src/metrics/metrics_set.mojo", "sha256": "27b1c9ad4c33042bf39103ec65b008891db5c0a18a014d4db3d901cff85f5750"},
+        {"path": "src/metrics/src/metrics/metrics_set.mojo", "sha256": "7b297d8fb1d0fa0b763250f135d55de06c492f4b4e9546a1fda2694df58053f4"},
         {"path": "src/metrics/src/metrics/series_table.mojo", "sha256": "f2948127fbc8144cc671540a6286700a5e7129e7490090215363d08187a760ee"},
         {"path": "src/metrics/src/metrics/text_format.mojo", "sha256": "860cd9b996c296517a531847554cc59c8ea5eb8fb6331743779338a39494e639"}
       ],
@@ -451,7 +451,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/metrics/src/metrics/histogram.mojo", "sha256": "3f5b885bb35a3c1c0f46add8ba2ed61947ae5b995dbf264e5bab7185912f0757"},
         {"path": "src/metrics/src/metrics/metric_point.mojo", "sha256": "84886afff1f7f049054db64d1b49b3c72c40ff1412ba57ddf135cfcb8ff4f104"},
         {"path": "src/metrics/src/metrics/metric_sweep.mojo", "sha256": "1ac998d884da90d052ecd7d3ac2893556c96f37e4661ac2d38a839d725a90717"},
-        {"path": "src/metrics/src/metrics/metrics_set.mojo", "sha256": "27b1c9ad4c33042bf39103ec65b008891db5c0a18a014d4db3d901cff85f5750"},
+        {"path": "src/metrics/src/metrics/metrics_set.mojo", "sha256": "7b297d8fb1d0fa0b763250f135d55de06c492f4b4e9546a1fda2694df58053f4"},
         {"path": "src/metrics/src/metrics/series_table.mojo", "sha256": "f2948127fbc8144cc671540a6286700a5e7129e7490090215363d08187a760ee"},
         {"path": "src/metrics/src/metrics/text_format.mojo", "sha256": "860cd9b996c296517a531847554cc59c8ea5eb8fb6331743779338a39494e639"}
       ],
@@ -791,7 +791,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/metrics/src/metrics/histogram.mojo", "sha256": "3f5b885bb35a3c1c0f46add8ba2ed61947ae5b995dbf264e5bab7185912f0757"},
         {"path": "src/metrics/src/metrics/metric_point.mojo", "sha256": "84886afff1f7f049054db64d1b49b3c72c40ff1412ba57ddf135cfcb8ff4f104"},
         {"path": "src/metrics/src/metrics/metric_sweep.mojo", "sha256": "1ac998d884da90d052ecd7d3ac2893556c96f37e4661ac2d38a839d725a90717"},
-        {"path": "src/metrics/src/metrics/metrics_set.mojo", "sha256": "27b1c9ad4c33042bf39103ec65b008891db5c0a18a014d4db3d901cff85f5750"},
+        {"path": "src/metrics/src/metrics/metrics_set.mojo", "sha256": "7b297d8fb1d0fa0b763250f135d55de06c492f4b4e9546a1fda2694df58053f4"},
         {"path": "src/metrics/src/metrics/series_table.mojo", "sha256": "f2948127fbc8144cc671540a6286700a5e7129e7490090215363d08187a760ee"},
         {"path": "src/metrics/src/metrics/text_format.mojo", "sha256": "860cd9b996c296517a531847554cc59c8ea5eb8fb6331743779338a39494e639"}
       ],

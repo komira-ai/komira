@@ -676,7 +676,7 @@ def test_carried_engine_handle_reads_struct_fields() raises -> None:
     var filter = EnvFilter()
     filter.global_level = LEVEL_TRACE
     var eng_home = OwnedPointer[SharedEngine](
-        value=SharedEngine(num_workers=4, filter=filter^)
+        SharedEngine(num_workers=4, filter=filter^)
     )
     # Register a decodable site so the engine's SiteDictionary has a heap entry
     # to read back through the carried handle.

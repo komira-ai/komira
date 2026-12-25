@@ -541,7 +541,7 @@ struct SuspendedFrame[H: SuspendableHandler](Movable, Deinitable):
     var _request_id: Int64
 
     def __init__(out self, var sm: Self.H, request_id: Int64):
-        self._sm = OwnedPointer[Self.H](value=sm^)
+        self._sm = OwnedPointer[Self.H](sm^)
         self._parked_op_id = Int64(0)
         self._request_id = request_id
 

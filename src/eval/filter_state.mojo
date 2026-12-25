@@ -207,7 +207,7 @@ struct FilterState(Movable, Deinitable):
         """
         self.sel = RowSelectionVector()
         self.conjunction_state = OwnedPointer[ConjunctionState](
-            value=ConjunctionState(n_predicates=1, worker_id=0)
+            ConjunctionState(n_predicates=1, worker_id=0)
         )
 
     @staticmethod
@@ -230,7 +230,7 @@ struct FilterState(Movable, Deinitable):
         """
         var fs = FilterState()
         fs.conjunction_state = OwnedPointer[ConjunctionState](
-            value=ConjunctionState(
+            ConjunctionState(
                 n_predicates=n_predicates, worker_id=worker_id
             )
         )

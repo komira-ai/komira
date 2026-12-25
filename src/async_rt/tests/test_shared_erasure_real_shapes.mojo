@@ -583,7 +583,7 @@ def test_carried_engine_handle_real_drain_reach() raises -> None:
     var filter = EnvFilter()
     filter.global_level = LEVEL_TRACE
     var eng_home = OwnedPointer[SharedEngine](
-        value=SharedEngine(num_workers=2, filter=filter^)
+        SharedEngine(num_workers=2, filter=filter^)
     )
     # Register real decodable sites (so the drain can reconstruct human lines).
     eng_home[].register_site["login {} status {}", "komira_auth"]()
@@ -705,7 +705,7 @@ def test_mut_carried_engine_handle_real_drain_mutates_coherently() raises -> Non
     var filter = EnvFilter()
     filter.global_level = LEVEL_TRACE
     var eng_home = OwnedPointer[SharedEngine](
-        value=SharedEngine(num_workers=2, filter=filter^)
+        SharedEngine(num_workers=2, filter=filter^)
     )
     eng_home[].register_site["login {} status {}", "komira_auth"]()
     eng_home[].register_site["request {} method {} status {}", "komira_http"]()

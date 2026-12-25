@@ -1512,7 +1512,7 @@ struct CoalescingWindow[
         # Parked — stash behind the single OwnedPointer frame.
         self._parked_op_id = op
         self._frame = Optional[OwnedPointer[Self.Spine]](
-            OwnedPointer[Self.Spine](value=spine^)
+            OwnedPointer[Self.Spine](spine^)
         )
         return op
 

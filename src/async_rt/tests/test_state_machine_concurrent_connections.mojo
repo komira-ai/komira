@@ -100,7 +100,7 @@ def test_state_machine_n8_concurrent_round_trips() raises:
         i = 0
         while i < N_CONNS:
             var s = listener.accept[NoopSink](reactor)
-            var ow = OwnedPointer[TcpStream](value=s^)
+            var ow = OwnedPointer[TcpStream](s^)
             streams.append(ow^)
             i = i + 1
         assert_equal(streams.len(), N_CONNS)

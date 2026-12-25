@@ -199,7 +199,7 @@ struct _ForEachState[
         use_pool: Bool,
         var borrows: NestedBorrowBundle[Self.State, Self.MorselT],
     ):
-        self.body = OwnedPointer[Self.B](value=body^)
+        self.body = OwnedPointer[Self.B](body^)
         self.morsels = OwnedPointer[List[Optional[Self.MorselT]]](
             value=morsels^,
         )

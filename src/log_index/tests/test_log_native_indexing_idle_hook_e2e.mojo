@@ -116,7 +116,7 @@ def _make_engine_owned(num_workers: Int) raises -> OwnedPointer[SharedEngine]:
     hook reaches the engine through a handle baked in at install, and a by-value
     local could be moved to a different stack slot."""
     var eng = OwnedPointer[SharedEngine](
-        value=SharedEngine(num_workers=num_workers, filter=_all_filter())
+        SharedEngine(num_workers=num_workers, filter=_all_filter())
     )
     _register_sites(eng[])
     LogManager._test_install_borrow(eng[])

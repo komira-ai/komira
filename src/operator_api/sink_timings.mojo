@@ -179,7 +179,7 @@ def new_timings_owned() -> OwnedPointer[SinkPhaseTimings]:
     defeating ASAP-destruction without trait-bound widening.
 
     Implementation: `SinkPhaseTimings` is non-Movable (inline Atomics),
-    so the default `OwnedPointer[T](value=T)` ctor is illegal. We
+    so the default `OwnedPointer[T](T)` ctor is illegal. We
     `unsafe_alloc[SinkPhaseTimings](1)`, initialize each inner Atomic field's
     `.value` sub-slot via `init_pointee_move(UInt64(0))`, then adopt
     the raw pointer into the OwnedPointer. Matches the canonical
