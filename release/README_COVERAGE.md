@@ -210,6 +210,7 @@ Run by nobody:
 | [`lowering`](../src/lowering/README.md) | no | no | mojo_library | yes | build gate |
 | [`lowering_rules`](../src/lowering_rules/README.md) | no | no | mojo_library | yes | build gate |
 | [`lz4`](../src/lz4/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`macos_sys`](../src/macos_sys/README.md) | no | no | mojo_library | yes | build gate |
 | [`mail_address`](../src/mail_address/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`mail_auth`](../src/mail_auth/README.md) | no | no | mojo_library | yes | build gate |
 | [`mail_message`](../src/mail_message/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |

@@ -92,8 +92,8 @@ def test_a_live_process_has_one_start_time_in_microseconds() raises:
         var pid = _cat(sup)
         var started = start_time_usec(pid).value()
         assert_equal(start_time_usec(pid).value(), started)
-        # Past 2026-09-01 in microseconds; seconds would be a million times
-        # smaller.
+        # A time later than this test was written, in microseconds; in
+        # seconds it would be a million times smaller.
         assert_true(started > UInt64(1_788_000_000_000_000), String(started))
         _end(sup)
         assert_false(Bool(start_time_usec(pid)))

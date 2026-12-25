@@ -54,7 +54,7 @@ def _line(mut sup: Supervisor) raises -> String:
         var chunk = sup.read_blocking(sup.stdout_fd())
         assert_true(not (chunk.eof or chunk.error), "the child said nothing")
         said += chunk.text
-    return String(said[0 : len(said) - 1])
+    return String(said.removesuffix("\n"))
 
 
 def test_a_new_session_is_the_childs_and_not_the_tests() raises:
