@@ -637,11 +637,11 @@ into its block:
 <!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
 ```mojo
 from std.os import remove, rmdir
+from std.os.path import exists
 from std.sys.info import CompilationTarget
 from std.tempfile import mkdtemp
-from libc.at_calls import at_cwd, symlinkat
+from libc.at_calls import at_cwd, fchmodat, symlinkat
 from libc.fd_write_all import write_all_fd
-from libc.file_calls import fchmod
 from libc.ioctl_calls import IoctlArg, ioctl
 from libc.pipe import make_pipe
 from libc.process_calls import geteuid
@@ -650,18 +650,19 @@ from libc.xattr_calls import getxattr_size
 
 var dir = mkdtemp()
 var path = dir + "/hostkeeper.toml"
+var link = dir + "/link"
 try:
     with open(path, "w") as f:
         f.write("trusted")
+    fchmodat(at_cwd(), path, 0o644)  # whatever the umask gave it
     var rule = TrustRule(owner=geteuid(), forbidden=0o022)
     var fd = open_trusted(path, rule)
-    fchmod(fd.raw(), 0o644)
     _ = fd^
 
-    symlinkat(path, at_cwd(), dir + "/link")
+    symlinkat(path, at_cwd(), link)
     var refused = TrustRefusal.SYSTEM
     try:
-        _ = open_trusted(dir + "/link", rule)
+        _ = open_trusted(link, rule)
     except e:
         refused = e.refusal
     assert_true(refused == TrustRefusal.LINK)
@@ -684,8 +685,9 @@ try:
         _ = p^
         assert_equal(Int(arg.block[0]), 5)
 finally:
-    remove(dir + "/link")
-    remove(path)
+    for name in [link, path]:
+        if exists(name):
+            remove(name)
     rmdir(dir)
 ```
 

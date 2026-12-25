@@ -8,8 +8,10 @@
 #   a Unix socket (Linux): the request is an `ifreq` whose `ifr_data` points
 #   to a separate `ethtool_value`, the shape of an IPMI request. The call
 #   succeeds and the kernel writes the link state (0 or 1) into the attached
-#   buffer, over the 0xFFFFFFFF it held. Without the address written into
-#   the block the kernel answers EFAULT. Every network namespace has a
+#   buffer, over the 0xFFFFFFFF it held, and leaves a second attached
+#   buffer, in bytes it does not read, as it was. Without the address
+#   written into the block the kernel answers EFAULT. After the call, and
+#   after a call that fails, the block holds no address. Every network namespace has a
 #   loopback interface and asking its link state needs no privilege; no
 #   packet is sent.
 # - A request that encodes a larger argument than the block holds is
@@ -119,16 +121,32 @@ def test_an_attached_buffer_is_pointed_to_from_the_block() raises:
     ifreq[1] = UInt8(ord("o"))
     var arg = IoctlArg(ifreq^)
     arg.attach(_IFR_DATA_OFFSET, _u32_bytes(_ETHTOOL_GLINK, 0xFFFFFFFF))
+    # A second buffer in the union's unused bytes, which SIOCETHTOOL does not
+    # read: had the two slots been crossed, the kernel would have written
+    # the link state into this one and the first would be unchanged.
+    comptime word = size_of[Int]()
+    arg.attach(_IFR_DATA_OFFSET + word, _u32_bytes(0xA5A5A5A5, 0xA5A5A5A5))
     var rc = ioctl(pair.first.raw(), _SIOCETHTOOL, arg)
-    _ = pair^
     assert_equal(Int(rc), 0)
     var value = arg.attached(0)
     assert_equal(_read_u32(value, 0), UInt32(_ETHTOOL_GLINK))
     var link = _read_u32(value, 4)
     assert_true(link == 0 or link == 1, "link state " + String(link))
-    # The interface name the kernel read is left as it was.
+    var untouched = arg.attached(1)
+    assert_equal(_read_u32(untouched, 0), UInt32(0xA5A5A5A5))
+    assert_equal(_read_u32(untouched, 4), UInt32(0xA5A5A5A5))
+    # The interface name the kernel read is left as it was, and no address
+    # is left in the block: both slots are zero again.
     assert_equal(arg.block[0], UInt8(ord("l")))
     assert_equal(arg.block[1], UInt8(ord("o")))
+    for i in range(_IFR_DATA_OFFSET, _IFR_DATA_OFFSET + 2 * word):
+        assert_equal(arg.block[i], UInt8(0), "address byte " + String(i))
+    # A call that fails zeroes them too: TIOCGWINSZ is not a socket's.
+    var e = _ioctl_error(pair.first.raw(), _tiocgwinsz(), arg)
+    _ = pair^
+    assert_true(e.errno == Errno.ENOTTY, String(e))
+    for i in range(_IFR_DATA_OFFSET, _IFR_DATA_OFFSET + 2 * word):
+        assert_equal(arg.block[i], UInt8(0), "address byte " + String(i))
 
 
 def test_a_request_larger_than_the_block_is_refused() raises:
@@ -201,6 +219,12 @@ def test_attachments_that_do_not_fit_are_refused() raises:
     assert_equal(arg.attached_count(), 2)
     assert_equal(arg.attached(0)[0], UInt8(7))
     assert_equal(arg.attached(1)[0], UInt8(8))
+    # A second address wholly before the first does not overlap it.
+    var before = IoctlArg(List[UInt8](length=24, fill=UInt8(0)))
+    before.attach(word, List[UInt8](length=1, fill=UInt8(1)))
+    before.attach(0, List[UInt8](length=1, fill=UInt8(2)))
+    assert_equal(before.attached_count(), 2)
+    assert_equal(before.attached(1)[0], UInt8(2))
 
 
 def test_asking_for_a_slot_that_holds_no_buffer_is_refused() raises:

@@ -141,8 +141,8 @@ def test_a_fifo_is_refused_without_waiting_for_a_writer() raises:
     assert_true(e.refusal == TrustRefusal.NOT_REGULAR, String(e))
     assert_equal(
         String(e),
-        "open_trusted('" + d + "/pipe'): not a regular file (a FIFO, a"
-        " socket or a device)",
+        "open_trusted('" + d + "/pipe'): not a regular file (a FIFO or a"
+        " device)",
     )
 
 

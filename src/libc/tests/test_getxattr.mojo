@@ -4,7 +4,7 @@
 #
 # On scratch files under $TEST_TMPDIR (private to this run): a file with no
 # such attribute answers `None`; a file given the attribute answers its
-# length; a symbolic link to that file answers `None` (the link itself is
+# length, 0 for an empty value; a symbolic link to that file answers `None` (the link itself is
 # asked, never followed); a missing path raises ENOENT and a name holding a
 # NUL byte EINVAL, by exact text.
 #
@@ -120,6 +120,11 @@ def test_a_file_with_the_attribute_answers_its_length() raises:
     assert_equal(size.value(), String(_VALUE).byte_length())
     # Another name on the same file is still absent.
     assert_false(Bool(getxattr_size(d + "/f", "user.komira-other")))
+    # An attribute whose value is empty is present, of size 0.
+    assert_true(_set_attribute(d + "/f", "user.komira-empty", ""))
+    var empty = getxattr_size(d + "/f", "user.komira-empty")
+    assert_true(Bool(empty))
+    assert_equal(empty.value(), 0)
 
 
 def test_a_link_is_asked_itself_not_followed() raises:

@@ -11,9 +11,11 @@
 # whatever happens to its name meanwhile.
 #
 # Each refusal is a `TrustError` whose `refusal` names what was wrong:
-# `LINK`, `NOT_REGULAR`, `OWNER`, `MODE`, or `SYSTEM` (the open or the
-# fstat failed for another reason: a missing path, a denied one, a path
-# holding a NUL byte), which carries the `SysError` in `system`. It writes
+# `LINK`, `NOT_REGULAR` (a directory, a FIFO, a device), `OWNER`, `MODE`,
+# or `SYSTEM` (the open or the fstat failed for another reason: a missing
+# path, a denied one, a path holding a NUL byte, and a socket file, which
+# open(2) refuses with ENXIO on Linux and EOPNOTSUPP on macOS), which
+# carries the `SysError` in `system`. It writes
 # "open_trusted('<path>'): <why>".
 #
 # The two rules hostkeeper reads files under:
@@ -50,11 +52,12 @@ struct TrustRule(ImplicitlyCopyable, Movable):
 
 @fieldwise_init
 struct TrustRefusal(Equatable, ImplicitlyCopyable):
-    """Why `open_trusted` refused a file: `LINK` (a symbolic link, not
-    followed), `NOT_REGULAR` (a directory, a FIFO, a socket or a device),
-    `OWNER` (another owner than the rule's), `MODE` (a forbidden bit set or
-    a required one clear), `SYSTEM` (the open or the fstat failed for
-    another reason; `TrustError.system` holds it)."""
+    """Why `open_trusted` refused a file: `LINK` (the open answered ELOOP: a
+    symbolic link as the last component, not followed, or too many links on
+    the way), `NOT_REGULAR` (a directory, a FIFO or a device), `OWNER`
+    (another owner than the rule's), `MODE` (a forbidden bit set or a
+    required one clear), `SYSTEM` (the open or the fstat failed for another
+    reason, a socket file included; `TrustError.system` holds it)."""
 
     var _kind: Int32
 
@@ -70,9 +73,10 @@ struct TrustRefusal(Equatable, ImplicitlyCopyable):
 
 struct TrustError(Copyable, Movable, Writable):
     """A file `open_trusted` refused. `refusal` names why; `why` says it in
-    words; `system` holds the failed call for `LINK` (ELOOP) and `SYSTEM`,
-    and is `None` otherwise. It writes "open_trusted('<path>'): <why>", or
-    the `SysError` itself for `SYSTEM`."""
+    words (for `SYSTEM`, the whole text of the failed call); `system` holds
+    the failed call for `LINK` (ELOOP) and `SYSTEM`, and is `None`
+    otherwise. It writes "open_trusted('<path>'): <why>", or for `SYSTEM`
+    the failed call: "open_trusted('<path>'): ENOENT (errno 2)"."""
 
     var refusal: TrustRefusal
     var path: String
@@ -92,8 +96,8 @@ struct TrustError(Copyable, Movable, Writable):
         self.system = system^
 
     def write_to(self, mut writer: Some[Writer]):
-        if self.refusal == TrustRefusal.SYSTEM and self.system:
-            writer.write(self.system.value())
+        if self.refusal == TrustRefusal.SYSTEM:
+            writer.write(self.why)
             return
         writer.write("open_trusted(", _quoted(self.path), "): ", self.why)
 
@@ -102,25 +106,27 @@ def _call(path: String) -> String:
     return "open_trusted(" + _quoted(path) + ")"
 
 
-def _system(path: String, failed: SysError) -> TrustError:
-    """A `SYSTEM` refusal of `path`, written as `failed`'s errno under
-    `open_trusted`'s own name."""
-    var named = SysError(_call(path), failed.code)
-    return TrustError(TrustRefusal.SYSTEM, path, "", named^)
+def _system(path: String, var failed: SysError) -> TrustError:
+    """A `SYSTEM` refusal of `path` that carries `failed`."""
+    var text = String(failed)
+    return TrustError(TrustRefusal.SYSTEM, path, text^, failed^)
 
 
-def _judge(path: String, facts: FileStat, rule: TrustRule) raises TrustError:
-    """Refuses `facts`, the fstat of the open `path`, unless it is a regular
-    file that keeps `rule`: in that order, the kind, the owner, the mode."""
+def _judge(
+    path: String, facts: FileStat, rule: TrustRule
+) -> Optional[TrustError]:
+    """The refusal of `facts`, the fstat of the open `path`, or `None` when
+    it is a regular file that keeps `rule`: in that order, the kind, the
+    owner, the mode."""
     if facts.kind != FileKind.REGULAR:
-        var what = String("a FIFO, a socket or a device")
+        var what = String("a FIFO or a device")
         if facts.kind == FileKind.DIRECTORY:
             what = String("a directory")
-        raise TrustError(
+        return TrustError(
             TrustRefusal.NOT_REGULAR, path, "not a regular file (" + what + ")"
         )
     if facts.uid != rule.owner:
-        raise TrustError(
+        return TrustError(
             TrustRefusal.OWNER,
             path,
             "owned by uid " + String(Int(facts.uid)) + ", not uid "
@@ -128,7 +134,7 @@ def _judge(path: String, facts: FileStat, rule: TrustRule) raises TrustError:
         )
     var set_forbidden = facts.mode & rule.forbidden
     if set_forbidden != 0:
-        raise TrustError(
+        return TrustError(
             TrustRefusal.MODE,
             path,
             "mode 0o" + _octal(facts.mode) + " has bits 0o"
@@ -136,12 +142,13 @@ def _judge(path: String, facts: FileStat, rule: TrustRule) raises TrustError:
         )
     var missing = rule.required & ~facts.mode
     if missing != 0:
-        raise TrustError(
+        return TrustError(
             TrustRefusal.MODE,
             path,
             "mode 0o" + _octal(facts.mode) + " lacks bits 0o" + _octal(missing)
             + " the rule requires",
         )
+    return None
 
 
 def open_trusted(path: String, rule: TrustRule) raises TrustError -> OwnedFd:
@@ -158,27 +165,23 @@ def open_trusted(path: String, rule: TrustRule) raises TrustError -> OwnedFd:
     try:
         _check_no_nul("open_trusted", "the path", path)
     except e:
-        raise TrustError(TrustRefusal.SYSTEM, path, "", e.copy())
+        raise _system(path, e.copy())
     var fd: OwnedFd
+    var refusal: Optional[TrustError]
     try:
         fd = openat(
             at_cwd(),
             path,
             OpenFlags.READ_ONLY | OpenFlags.NO_FOLLOW | OpenFlags.NONBLOCK,
         )
+        refusal = _judge(path, fstat(fd.raw()), rule)
     except e:
+        var named = SysError(_call(path), e.code)
         if e.errno == Errno.ELOOP:
             raise TrustError(
-                TrustRefusal.LINK,
-                path,
-                "a symbolic link, not followed",
-                SysError(_call(path), e.code),
+                TrustRefusal.LINK, path, "a symbolic link, not followed", named^
             )
-        raise _system(path, e)
-    var facts: FileStat
-    try:
-        facts = fstat(fd.raw())
-    except e:
-        raise _system(path, e)
-    _judge(path, facts, rule)
+        raise _system(path, named^)
+    if refusal:
+        raise refusal.take()
     return fd^

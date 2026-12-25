@@ -6,9 +6,10 @@
 // platform's errno to the kind every platform shares (sys_error.mojo).
 //
 // Why wrappers: openat and ioctl are variadic in C, and a Mojo
-// `external_call` cannot pass arguments through a C variadic ABI safely. The open flags, the
-// resolve scopes and the errno kinds are this package's own numbers, mapped
-// here to the platform's, so no platform constant is spelled in Mojo.
+// `external_call` cannot pass arguments through a C variadic ABI safely.
+// The open flags, the resolve scopes and the errno kinds are this package's
+// own numbers, mapped here to the platform's, so no platform constant is
+// spelled in Mojo.
 //
 // Each call returns 0 or the positive errno, read right after the call; a
 // call that opens returns the descriptor or -errno. A call interrupted by a
