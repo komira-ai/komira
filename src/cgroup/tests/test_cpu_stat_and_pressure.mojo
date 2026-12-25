@@ -130,6 +130,7 @@ def test_pressure_lines_that_do_not_parse_are_absent() raises:
     cases.append("some avg10=x avg60=0.00 avg300=0.00 total=1")
     cases.append("some avg10=.5 avg60=0.00 avg300=0.00 total=1")
     cases.append("some avg10=0.0x avg60=0.00 avg300=0.00 total=1")
+    cases.append("some avg10=1.2.3 avg60=0.00 avg300=0.00 total=1")  # two dots
     cases.append("some avg10=0.00 avg60=0.00 avg300=0.00 total=-1")
     cases.append("some avg10=42949672.00 avg60=0 avg300=0 total=1")
     for i in range(len(cases)):

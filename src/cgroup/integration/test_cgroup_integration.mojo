@@ -64,8 +64,8 @@ def test_the_kernels_files_parse() raises:
     assert_true(Bool(stat.system_usec))
     if exists(d + "memory.current"):
         _ = own.memory_current()
-        var events = own.memory_events()
-        assert_true(events.oom_kill >= UInt64(0))
+        # memory.events parses only with every counter the kernel writes.
+        _ = own.memory_events()
         _ = own.memory_max()
     if exists(d + "cpu.max"):
         assert_true(own.cpu_max().period_us > UInt64(0))

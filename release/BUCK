@@ -134,6 +134,7 @@ release_set(
         "//src/clock:clock_conda",
         "//src/counters:counters_conda",
         "//src/fork_join:fork_join_conda",
+        "//src/cgroup:cgroup_conda",
         "//src/host_probe:host_probe_conda",
         "//src/job_report_proto:job_report_proto_conda",
         "//src/name_registry:name_registry_conda",

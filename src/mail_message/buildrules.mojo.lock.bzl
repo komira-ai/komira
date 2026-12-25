@@ -7,14 +7,15 @@ CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913
 MANIFEST_SHA256 = {
     "../atomic_alias/mopm.toml": "397daeb6e28dc079575eeb7efc7155ab0afc5eecf3a9c888e95201b1fe5e3f7c",
     "../byte_buffer/mopm.toml": "43fce007d05165ba2517a11df3a02876e0e1618ce26daf4e8b24300e870f87dc",
+    "../cgroup/mopm.toml": "6409c9a37e48494df069613db71f45be80be13869adc700c7c1dafab87eeee7d",
     "../datetime/mopm.toml": "e6f1de668b2838cb2fd2c6bf0b6ca84fbce036b8ea8db30633c64939e8c1def1",
     "../encoding/mopm.toml": "d9564875ec708dbd9ca97c063141eb88cb3e382ce7b1dfd1bc64a2a0917f8e35",
-    "../host_probe/mopm.toml": "420afc534dca76710fb278af369b7829eeea599e7959ad95c8d07316f3c9f33a",
+    "../host_probe/mopm.toml": "67d013cdee9228b05fc639a15e5670f3916030d725906dc917544fded5794f8a",
     "../libc/mopm.toml": "4118302732683d2299c1a6619a350ea94f59676cf102df5f820c6604cc97a608",
     "../mail_address/mopm.toml": "17cd23617317d858e3002f9089b149e8242db8aa339273c37ca0cdbfbb7e97be",
     "../simd_ops/mopm.toml": "247b0195039f9478b16cf99fc3e4c13adeebd7c6a468301a2e0c372d63a6420d",
     "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
-    "mopm.lock": "741ba391335e8f3b5520612771701c5819cc3d171545a549f64125aa190f357b",
+    "mopm.lock": "032dda8c8b48b1f034c49283c8740d4986d9fcdc3405ea7769762b51d5d8b26e",
     "mopm.toml": "7f68cf54b98909d295225a167ff1b03a898d5dff6816b636f98f98d38989ffba",
 }
 GRAPH_JSON = r'''{
@@ -61,6 +62,18 @@ GRAPH_JSON = r'''{
       "outputs": ["byte_buffer.mojoc"]
     },
     {
+      "id": "komira-ai/cgroup@0.1.0#mojo1.1.0/lib",
+      "package": "komira-ai/cgroup",
+      "import": "cgroup",
+      "version": "0.1.0",
+      "kind": "lib",
+      "root": "src/cgroup/src/cgroup",
+      "deps": [],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["cgroup.mojoc"]
+    },
+    {
       "id": "komira-ai/datetime@0.1.0#mojo1.1.0/lib",
       "package": "komira-ai/datetime",
       "import": "datetime",
@@ -91,7 +104,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/host_probe/src/host_probe",
-      "deps": [],
+      "deps": ["komira-ai/cgroup@0.1.0#mojo1.1.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["host_probe.mojoc"]
@@ -371,6 +384,18 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["byte_buffer.mojoc"]
     },
     {
+      "id": "komira-ai/cgroup@0.1.0#mojo1.1.0/lib",
+      "package": "komira-ai/cgroup",
+      "import": "cgroup",
+      "version": "0.1.0",
+      "kind": "lib",
+      "root": "src/cgroup/src/cgroup",
+      "deps": [],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["cgroup.mojoc"]
+    },
+    {
       "id": "komira-ai/datetime@0.1.0#mojo1.1.0/lib",
       "package": "komira-ai/datetime",
       "import": "datetime",
@@ -401,7 +426,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/host_probe/src/host_probe",
-      "deps": [],
+      "deps": ["komira-ai/cgroup@0.1.0#mojo1.1.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["host_probe.mojoc"]
@@ -678,6 +703,18 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["byte_buffer.mojoc"]
     },
     {
+      "id": "komira-ai/cgroup@0.1.0#mojo1.1.0/lib",
+      "package": "komira-ai/cgroup",
+      "import": "cgroup",
+      "version": "0.1.0",
+      "kind": "lib",
+      "root": "src/cgroup/src/cgroup",
+      "deps": [],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["cgroup.mojoc"]
+    },
+    {
       "id": "komira-ai/datetime@0.1.0#mojo1.1.0/lib",
       "package": "komira-ai/datetime",
       "import": "datetime",
@@ -708,7 +745,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/host_probe/src/host_probe",
-      "deps": [],
+      "deps": ["komira-ai/cgroup@0.1.0#mojo1.1.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["host_probe.mojoc"]

@@ -543,6 +543,7 @@ conda_release_set_check(
         "//src/clock:clock",
         "//src/counters:counters",
         "//src/fork_join:fork_join",
+        "//src/cgroup:cgroup",
         "//src/host_probe:host_probe",
         "//src/job_report_proto:job_report_proto",
         "//src/name_registry:name_registry",

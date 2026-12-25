@@ -18,14 +18,17 @@ limits, kill everything in it, and read what it used as plain values.
 A `Cgroup` is a mount and a name under it, so a test points it at a scratch
 directory shaped like `/sys/fs/cgroup` and a production caller at the real
 mount. Every file call is the standard library's (`open`, `mkdir`, `rmdir`,
-`listdir`): the package has no C shim, makes no foreign call and depends on
-nothing but the standard library. It applies no policy: which limits a child
+`listdir`): the package has no C shim and makes no foreign call, and the
+library depends on nothing but the standard library (its tests take their
+scratch directory from `runtime_paths`, a dev-dependency). It applies no policy: which limits a child
 gets, and what a caller does with the counters, are the caller's.
 
 Every call raises a `CgroupError` on failure: its `kind` says what was being
 done (`READ`, `WRITE`, `MAKE`, `REMOVE`, `PARSE`, or `REFUSED` for an argument
 refused before any call), `path` the file, `detail` why. A value the kernel
-does not accept is its refusal, a `WRITE`.
+does not accept is its refusal, a `WRITE`. A write into a cgroup whose
+directory is gone is a `WRITE` too ("no such cgroup"), checked before the file
+is opened, so no write ever makes a directory.
 
 Every example below runs as a test when the package is built, so it cannot
 go stale.
@@ -59,6 +62,9 @@ lease.write_memory_oom_group(True)  # an OOM kill takes the whole lease
 lease.write_memory_max(UInt64(3 << 30))  # 3 GiB; None writes "max"
 lease.write_cpu_weight(UInt64(250))  # 2.5 times the default share
 lease.write_cpu_max(CpuMax(UInt64(150_000), 100_000))  # 1.5 CPUs
+lease.write_cpuset_cpus("2-3")  # only CPUs 2 and 3
+lease.write_memory_high(UInt64(5 << 29))  # throttled above 2.5 GiB
+lease.write_memory_swap_max(UInt64(0))  # no swap
 
 assert_equal(lease.name(), "/system.slice/agent.service/lease-1")
 with open(lease.dir() + "/cpu.max", "r") as f:
@@ -66,7 +72,19 @@ with open(lease.dir() + "/cpu.max", "r") as f:
 with open(service.dir() + "/cgroup.subtree_control", "r") as f:
     assert_equal(f.read(), "+cpu +memory")
 
-lease.remove()  # the lease and every cgroup below it, deepest first
+# The kernel writes the counters; the scratch tree stands in for it.
+with open(lease.dir() + "/memory.current", "w") as f:
+    f.write("1056768\n")
+assert_equal(lease.memory_current(), UInt64(1056768))
+assert_equal(lease.memory_max().value(), UInt64(3 << 30))
+
+lease.kill()  # every process in the lease and below it
+
+# On the kernel's file system a cgroup's files go with it; on a scratch tree
+# a written file would keep its directory, so this child has none.
+var spare = service.make_child("spare")
+_ = spare.make_child("inner")
+spare.remove()  # the child and every cgroup below it, deepest first
 ```
 
 ## What a child used

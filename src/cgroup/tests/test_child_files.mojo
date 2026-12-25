@@ -13,7 +13,7 @@
 # missing file, a file whose text is wrong, and a removal blocked by a file.
 # =============================================================================
 
-from std.os import listdir, makedirs
+from std.os import listdir, makedirs, mkdir
 from std.os.path import exists
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -98,6 +98,14 @@ def _cpu_max_error(cg: Cgroup) -> CgroupError:
 def _events_error(cg: Cgroup) -> CgroupError:
     try:
         _ = cg.memory_events()
+    except e:
+        return e.copy()
+    return CgroupError(CgroupErrorKind.READ, "", "no error was raised")
+
+
+def _current_error(cg: Cgroup) -> CgroupError:
+    try:
+        _ = cg.memory_current()
     except e:
         return e.copy()
     return CgroupError(CgroupErrorKind.READ, "", "no error was raised")
@@ -216,6 +224,26 @@ def test_a_write_into_a_cgroup_that_is_gone_fails() raises:
     var e = _kill_error(gone)
     assert_true(e.kind == CgroupErrorKind.WRITE, String(e))
     assert_equal(e.path, gone.dir() + "/cgroup.kill")
+    assert_equal(e.detail, "no such cgroup")
+    assert_false(exists(gone.dir()), "the write made no cgroup")
+    # A file the cgroup's directory holds but `open` cannot write.
+    var lease = service.make_child("lease")
+    mkdir(lease.dir() + "/cgroup.kill")
+    var blocked = _kill_error(lease)
+    assert_true(blocked.kind == CgroupErrorKind.WRITE, String(blocked))
+    assert_equal(blocked.path, lease.dir() + "/cgroup.kill")
+
+
+def test_the_root_cgroup_is_never_removed() raises:
+    var service = _service("root")
+    var mount = test_tmpdir() + "/tree_root/sys/fs/cgroup"
+    for name in [String("/"), String("")]:
+        var root = Cgroup(mount.copy(), name)
+        var e = _remove_error(root)
+        assert_true(e.kind == CgroupErrorKind.REFUSED, String(e))
+        assert_equal(e.path, mount)
+        assert_equal(e.detail, "the root cgroup is not removed")
+    assert_true(exists(service.dir()), "nothing below the root was removed")
 
 
 def test_reads_give_plain_values() raises:
@@ -266,6 +294,11 @@ def test_reads_name_a_missing_file_or_a_wrong_text() raises:
     var missing = _peak_error(lease)
     assert_true(missing.kind == CgroupErrorKind.READ, String(missing))
     assert_equal(missing.path, d + "memory.peak")
+    # A name the directory holds that cannot be read as a file.
+    mkdir(d + "memory.current")
+    var unreadable = _current_error(lease)
+    assert_true(unreadable.kind == CgroupErrorKind.READ, String(unreadable))
+    assert_equal(unreadable.path, d + "memory.current")
     _write(d + "memory.peak", "lots\n")
     var wrong = _peak_error(lease)
     assert_true(wrong.kind == CgroupErrorKind.PARSE, String(wrong))

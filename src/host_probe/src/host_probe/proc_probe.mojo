@@ -26,10 +26,11 @@
 # This one has none; the engine's hardware profile (L3 size, L2-share
 # derivation) stays in the engine.
 #
-# DO NOT ADD AN IMPORT OF ANY NON-`std` MODULE TO THIS FILE. Its value is
-# that it is a LEAF: a single edge back into an engine package (or into
+# DO NOT ADD AN IMPORT OF ANY OTHER NON-`std` MODULE TO THIS FILE. Its value
+# is that it is a LEAF: a single edge back into an engine package (or into
 # anything that reaches one) restores the whole cost. This file deliberately
-# imports `std.ffi`, `std.memory` and `std.sys.info` and nothing else.
+# imports `std.ffi`, `std.memory`, `std.sys.info` and `cgroup`, which is a
+# leaf too (it imports the standard library alone), and nothing else.
 #
 # # PLATFORM
 #
@@ -50,6 +51,8 @@
 from std.ffi import external_call
 from std.memory import alloc
 from std.sys.info import CompilationTarget
+
+from cgroup import CGROUP_MOUNT, Cgroup, PROC_SELF_CGROUP
 
 
 # -----------------------------------------------------------------------------
@@ -253,61 +256,8 @@ def _linux_read_meminfo_available_bytes() -> Int:
     return kb * 1024
 
 
-def _cgroup_v2_self_rel_path() -> String:
-    """Return this process's cgroup-v2 path from `/proc/self/cgroup`
-    (the `0::<path>` line), or "" if unavailable (pure cgroup-v1 / no
-    procfs).
-
-    Format (unified hierarchy): a single line `0::/<path>`. A hybrid
-    (v1+v2) file has one `0::` line among several controller lines; we
-    scan for `0::` and take bytes up to the next newline
-    (`_cgroup_v2_rel_path_of`).
-    """
-    return _cgroup_v2_rel_path_of(
-        _read_small_file_to_string(String("/proc/self/cgroup"))
-    )
-
-
-def _cgroup_v2_rel_path_of(contents: String) -> String:
-    """Return the bytes after the first `0::` in `contents` up to the next
-    '\\n' or '\\r', or "" if there is no `0::`. The path is copied as a byte
-    slice: a cgroup name may hold bytes >= 0x80."""
-    var n = contents.byte_length()
-    if n == 0:
-        return String("")
-    var bs = contents.as_bytes()
-    var pos = _find_substring_bytes(bs, "0::")
-    if pos < 0:
-        return String("")
-    var start = pos + 3  # len("0::")
-    var i = start
-    while i < n:
-        var c = Int(bs[i])
-        if c == _NEWLINE or c == _CR:
-            break
-        i += 1
-    # The slice starts just after ':' and ends at '\n', '\r' or the end, so it
-    # never splits a UTF-8 sequence.
-    return String(contents[byte=start:i])
-
-
-def _parent_cgroup_path(p: String) -> String:
-    """Return the parent of cgroup path `p` (strip the last `/segment`):
-    "/a/b/c" -> "/a/b", "/a" -> "/", "/" -> "/"."""
-    var n = p.byte_length()
-    if n <= 1:
-        return String("/")
-    var bs = p.as_bytes()
-    var last_slash = -1
-    var i = 0
-    while i < n:
-        if Int(bs[i]) == 47:  # '/'
-            last_slash = i
-        i += 1
-    if last_slash <= 0:
-        return String("/")
-    # A byte slice up to the '/': a segment may hold bytes >= 0x80.
-    return String(p[byte=0:last_slash])
+# The most cgroups the memory cap walk reads, from the leaf up.
+comptime _MEM_MAX_WALK: Int = 12
 
 
 def _linux_read_cgroup_v2_mem_max_bytes() -> Int:
@@ -322,28 +272,42 @@ def _linux_read_cgroup_v2_mem_max_bytes() -> Int:
     budget, not the box total, and a capped verification run sizes to the
     cap. The leaf cgroup usually carries the enforced limit; if it reads
     "max" we walk up to a parent that carries a numeric limit (bounded).
+    The cgroup and its files are read by the `cgroup` package
+    (`_cgroup_v2_mem_max_bytes_at`).
 
     A pathological huge sentinel (some kernels report a near-Int64-max value
     instead of "max") is harmless: the caller `min`s this against host
     MemAvailable, so the sentinel can never inflate the basis above real
     free RAM.
     """
-    var rel = _cgroup_v2_self_rel_path()
-    if rel.byte_length() == 0:
+    return _cgroup_v2_mem_max_bytes_at(
+        String(CGROUP_MOUNT), String(PROC_SELF_CGROUP)
+    )
+
+
+def _cgroup_v2_mem_max_bytes_at(mount: String, proc_self_cgroup: String) -> Int:
+    """`_linux_read_cgroup_v2_mem_max_bytes` with the cgroup mount and the
+    proc file named, so a scratch tree stands in for the host's: the first
+    `memory.max` above 0 bytes from the process's cgroup up, reading at most
+    `_MEM_MAX_WALK` cgroups. `max`, a missing file and a file that is not a
+    number go one level up; 0 when the proc file cannot be read or has no
+    cgroup v2 line, or no cgroup read has a number."""
+    var at: Cgroup
+    try:
+        at = Cgroup.own(mount, proc_self_cgroup)
+    except:
         return 0
-    var depth = 0
-    while depth < 12:
-        var path = String("/sys/fs/cgroup") + rel + String("/memory.max")
-        var v = _read_small_file_to_string(path^)
-        if v.byte_length() > 0:
-            # Numeric limit -> return it. Literal "max" parses to 0 -> walk up.
-            var n = _parse_decimal_int(v)
-            if n > 0:
-                return n
-        if rel == "/" or rel.byte_length() == 0:
+    for _ in range(_MEM_MAX_WALK):
+        try:
+            var limit = at.memory_max()
+            if Bool(limit) and limit.value() > 0:
+                return Int(min(limit.value(), UInt64(Int.MAX)))
+        except:
+            pass
+        var up = at.parent()
+        if not up:
             break
-        rel = _parent_cgroup_path(rel)
-        depth += 1
+        at = up.value().copy()
     return 0
 
 

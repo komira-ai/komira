@@ -23,6 +23,7 @@ member anomaly
 member clock
 member counters
 member fork_join
+member cgroup
 member host_probe
 member job_report_proto
 member name_registry

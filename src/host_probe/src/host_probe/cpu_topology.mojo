@@ -83,7 +83,9 @@ from std.memory import OwnedPointer, UnsafePointer, alloc
 from std.sys import num_physical_cores
 from std.sys.info import CompilationTarget
 
-from host_probe.cpu_max import cpu_max_quota_cores
+from cgroup import CGROUP_MOUNT, Cgroup, PROC_SELF_CGROUP
+
+from host_probe.cpu_max import _quota_cores
 from host_probe.engine_placement import EnginePlacement
 
 
@@ -2335,7 +2337,7 @@ def _parse_cpu_list(s: String) -> List[Int]:
 
 
 # =============================================================================
-# Internal: cgroup v2 cpu.max quota reader (best-effort)
+# Internal: cgroup v2 cpu.max quota reader (best-effort), through `cgroup`
 # =============================================================================
 
 
@@ -2345,54 +2347,25 @@ def _read_cgroup_v2_quota_cores() -> Int:
     Returns 0 when there is no quota / not measurable (the common case) so the
     caller leaves the cpuset-derived count untouched.
 
-    We locate the leaf cgroup via the unified `/proc/self/cgroup` (a single
-    `0::<path>` line on v2) and read `/sys/fs/cgroup<path>/cpu.max`.
-    Best-effort: ANY read or parse miss returns 0."""
-    var rel = _read_unified_cgroup_path()
-    if rel.byte_length() == 0:
+    The leaf cgroup is the unified `0::<path>` line of `/proc/self/cgroup`,
+    and its `cpu.max` is read under `/sys/fs/cgroup`, both by the `cgroup`
+    package (`_cgroup_v2_quota_cores_at`). Best-effort: ANY read or parse miss
+    returns 0."""
+    return _cgroup_v2_quota_cores_at(
+        String(CGROUP_MOUNT), String(PROC_SELF_CGROUP)
+    )
+
+
+def _cgroup_v2_quota_cores_at(mount: String, proc_self_cgroup: String) -> Int:
+    """`_read_cgroup_v2_quota_cores` with the cgroup mount and the proc file
+    named, so a scratch tree stands in for the host's: the `cpu.max` of the
+    leaf cgroup alone (not of its parents) as whole CPUs, rounded up; 0 when
+    either file cannot be read or does not parse, or the quota is `max`."""
+    try:
+        var own = Cgroup.own(mount, proc_self_cgroup)
+        return _quota_cores(own.cpu_max())
+    except:
         return 0
-    var path = String("/sys/fs/cgroup")
-    path += rel
-    path += String("/cpu.max")
-    return cpu_max_quota_cores(_read_small_file(path^))
-
-
-def _read_unified_cgroup_path() -> String:
-    """Return the relative cgroup path from `/proc/self/cgroup`'s unified
-    (`0::<path>`) line, or "" if absent. See `_unified_cgroup_path_of`."""
-    return _unified_cgroup_path_of(_read_small_file(String("/proc/self/cgroup")))
-
-
-def _unified_cgroup_path_of(contents: String) -> String:
-    """Return the `<path>` of the first line of `contents` that begins `0::`,
-    or "" if there is none. v2 hosts have exactly one `0::` line; the `<path>`
-    is already leading-slash, e.g. "/user.slice/...". The path is copied as a
-    byte slice: a cgroup name may hold bytes >= 0x80."""
-    var n = contents.byte_length()
-    if n == 0:
-        return String("")
-    var bs = contents.as_bytes()
-    # Find a line beginning "0::". Lines are '\n'-separated.
-    var i = 0
-    while i < n:
-        # Is this the start of a "0::" line?
-        if (
-            i + 2 < n
-            and Int(bs[i]) == _ASCII_ZERO
-            and Int(bs[i + 1]) == 58  # ':'
-            and Int(bs[i + 2]) == 58  # ':'
-        ):
-            # Collect to end of line. The slice starts just after ':' and ends
-            # at a '\n' or the end, so it never splits a UTF-8 sequence.
-            var j = i + 3
-            while j < n and Int(bs[j]) != _ASCII_NEWLINE:
-                j += 1
-            return String(contents[byte = i + 3 : j])
-        # Advance to next line.
-        while i < n and Int(bs[i]) != _ASCII_NEWLINE:
-            i += 1
-        i += 1  # skip the newline
-    return String("")
 
 
 # =============================================================================
