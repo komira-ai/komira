@@ -37,6 +37,7 @@ from oci.oci_pull_manifest import (
     PULL_MAX_CONFIG_BYTES,
     PULL_MAX_LAYERS,
     PULL_MAX_MANIFEST_BYTES,
+    PULL_MAX_TOTAL_BYTES,
     OciPlatform,
     OciPullKind,
     check_config_platform,
@@ -253,6 +254,28 @@ def test_the_limits_are_held_at_their_boundaries() raises:
     print("  test_the_limits_are_held_at_their_boundaries: PASS")
 
 
+def test_layer_sizes_that_would_overflow_the_total_are_refused() raises:
+    var media = String(MEDIA_TYPE_OCI_LAYER_TAR_GZIP)
+    var cfg1 = _desc(MEDIA_TYPE_OCI_CONFIG, _hex(1), 1)
+    var refusal = String("the image's blobs is above the limit of 17179869184")
+    # 1 + Int64.max wraps negative in a running sum.
+    var wraps = String("[") + _desc(media, _hex(2), 9223372036854775807) + String("]")
+    _refused(_doc(_oci_head(), cfg1, wraps), refusal)
+    # Two layers whose sum passes Int64.max, each far above the bound.
+    var both = (
+        String("[") + _desc(media, _hex(2), 1 << 62) + String(",")
+        + _desc(media, _hex(3), 1 << 62) + String("]")
+    )
+    _refused(_doc(_oci_head(), cfg1, both), refusal)
+    # One layer one byte past the bound.
+    var just_over = String("[") + _desc(media, _hex(2), PULL_MAX_TOTAL_BYTES) + String("]")
+    _refused(_doc(_oci_head(), cfg1, just_over), refusal)
+    # Exactly at the bound.
+    var at_bound = String("[") + _desc(media, _hex(2), PULL_MAX_TOTAL_BYTES - 1) + String("]")
+    assert_equal(_parsed(_doc(_oci_head(), cfg1, at_bound)), 1)
+    print("  test_layer_sizes_that_would_overflow_the_total_are_refused: PASS")
+
+
 def test_a_config_for_another_platform_is_refused() raises:
     var kind = _kind()
     check_config_platform(_bytes(String("{}")), kind)
@@ -332,6 +355,7 @@ def main() raises:
     test_image_manifests_give_config_and_layers_in_order()
     test_a_manifest_outside_the_image_rules_is_refused()
     test_the_limits_are_held_at_their_boundaries()
+    test_layer_sizes_that_would_overflow_the_total_are_refused()
     test_a_config_for_another_platform_is_refused()
     test_a_fetched_config_is_checked_against_its_descriptor()
     test_a_manifest_the_registry_will_not_give_is_refused()
