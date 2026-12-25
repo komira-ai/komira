@@ -34,6 +34,7 @@ mojo_library(
         "tests/test_oci_location.mojo",
         "tests/test_oci_pull_bearer.mojo",
         "tests/test_oci_pull_blob_verified.mojo",
+        "tests/test_oci_pull_http_transport.mojo",
         "tests/test_oci_pull_index_platform.mojo",
         "tests/test_oci_pull_manifest_rules.mojo",
         "tests/test_oci_push_basic.mojo",

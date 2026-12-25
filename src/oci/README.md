@@ -192,3 +192,31 @@ with TemporaryDirectory() as dir:
         failure = String(e)
 assert_equal(failure, "")
 ```
+
+The bearer sign-in's pieces, as the puller uses them: read a registry's
+`WWW-Authenticate` challenge, escape the scope for the token request, and read
+the token out of the realm's answer:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_raises, assert_true -->
+```mojo
+from oci import parse_bearer_challenge, query_escape, token_from_answer
+
+var challenge = parse_bearer_challenge(
+    'Bearer realm="https://registry.example.com/token",'
+    + 'service="registry.example.com",scope="repository:team/app:pull"'
+)
+assert_equal(challenge.realm, "https://registry.example.com/token")
+assert_equal(challenge.service.value(), "registry.example.com")
+assert_equal(challenge.scope.value(), "repository:team/app:pull")
+with assert_raises():
+    _ = parse_bearer_challenge('Basic realm="registry"')  # only Bearer is answered
+
+assert_equal(query_escape("repository:team/app:pull"), "repository:team/app:pull")
+assert_equal(query_escape("a b&c"), "a%20b%26c")
+
+var answer: List[UInt8] = [123, 34, 116, 111, 107, 101, 110, 34, 58, 34, 116, 34, 125]  # {"token":"t"}
+assert_equal(token_from_answer(answer), "t")
+var empty: List[UInt8] = [123, 125]  # {}
+with assert_raises():
+    _ = token_from_answer(empty)  # an answer with no token
+```
