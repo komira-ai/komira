@@ -16,7 +16,7 @@
 #   ENODEV, naming the call and the interface.
 #
 # Linux kernels before 5.7 let only a process holding CAP_NET_RAW bind a
-# socket to an interface: there the first case is skipped with the reason
+# socket to an interface: there both cases are skipped with the reason
 # printed, never passed in silence. macOS has no SO_BINDTODEVICE (the unit
 # test `test_an_interface_is_refused_on_macos` holds its refusal): there both
 # cases are skipped, saying so.
@@ -97,7 +97,9 @@ def test_a_socket_bound_to_lo_receives_a_broadcast_on_it() raises:
 
 def test_a_missing_interface_is_refused_with_enodev() raises:
     """A socket bound to an interface no host has is refused with ENODEV,
-    naming the address, the broadcast flag and the interface."""
+    naming the address, the broadcast flag and the interface. A name of
+    exactly 15 bytes, the longest an interface has, reaches the kernel (and
+    is refused there with ENODEV), not the refusal of a name too long."""
     var e = _bind_error(UdpEndpoint(Ipv4Address.ANY, 0), "komira-none0")
     assert_true(e.errno == Errno.OTHER)
     assert_true(e.code == Int32(ErrNo.ENODEV.value))
@@ -108,6 +110,8 @@ def test_a_missing_interface_is_refused_with_enodev() raises:
         + String(Int(ErrNo.ENODEV.value))
         + ")",
     )
+    var fifteen = _bind_error(UdpEndpoint(Ipv4Address.ANY, 0), "komira-none-15b")
+    assert_true(fifteen.code == Int32(ErrNo.ENODEV.value), String(fifteen))
 
 
 def _lo_needs_cap_net_raw() -> Bool:
@@ -128,9 +132,16 @@ def main() raises:
             )
             suite.test[test_a_socket_bound_to_lo_receives_a_broadcast_on_it]()
             suite.skip[test_a_socket_bound_to_lo_receives_a_broadcast_on_it]()
+            print(
+                "SKIP test_a_missing_interface_is_refused_with_enodev: this"
+                " kernel checks CAP_NET_RAW before it looks the interface up,"
+                " so it answers EPERM, not ENODEV"
+            )
+            suite.test[test_a_missing_interface_is_refused_with_enodev]()
+            suite.skip[test_a_missing_interface_is_refused_with_enodev]()
         else:
             suite.test[test_a_socket_bound_to_lo_receives_a_broadcast_on_it]()
-        suite.test[test_a_missing_interface_is_refused_with_enodev]()
+            suite.test[test_a_missing_interface_is_refused_with_enodev]()
     else:
         print(
             "SKIP test_a_socket_bound_to_lo_receives_a_broadcast_on_it,"

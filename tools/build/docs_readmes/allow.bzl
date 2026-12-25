@@ -7,13 +7,17 @@ tools agree on fails that README's `:docs_readmes`, so the list holds only what 
 """
 
 ALLOW = {
-    "src/async_rt/README.md": {149: "The block opens a TCP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback."},
+    "src/async_rt/README.md": {
+        152: "The block opens a TCP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback.",
+        240: "The block opens a UDP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback.",
+    },
     "src/batch_eval/README.md": {73: "A fence with no language: docblocks refuses the page (fence-no-lang), and the README examples tool shows the block without running it."},
     "src/eval/README.md": {38: "A fence with no language: docblocks refuses the page (fence-no-lang), and the README examples tool shows the block without running it."},
     "src/http_core/README.md": {
         230: "The block opens a TCP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback.",
         372: "The block opens a TCP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback.",
     },
+    "src/libc/README.md": {635: "The block opens a UDP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback."},
     "src/mysql_wire/README.md": {55: "The block opens a TCP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback."},
     "src/op_spill_rows/README.md": {69: "The block's hidden setup reads TEST_TMPDIR; docblocks gives a block only PATH, HOME, LC_ALL and NO_COLOR, so the spill directory is not there."},
     "src/operator_api/README.md": {41: "A fence with no language: docblocks refuses the page (fence-no-lang), and the README examples tool shows the block without running it."},

@@ -12,7 +12,7 @@
 #   * a datagram goes from one socket to the other through the reactor, the
 #     receive names its sender, and the reply goes back;
 #   * a receive on an empty socket waits until a peer on another thread
-#     sends; the socket registers with the reactor only when a receive waits;
+#     sends; a new socket has no reactor registration;
 #   * a socket made from a descriptor is non-blocking;
 #   * a refusal of the kernel other than "would block" is raised, not
 #     waited on: a send to port 0 (EINVAL, Linux's answer), a receive on a
@@ -35,6 +35,7 @@ from std.memory import ArcPointer
 from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from libc.errno_text import _errno_text as _libc_errno_text
 from libc.owned_fd import OwnedFd
 from libc.pipe import make_pipe
 from libc.sys_error import Errno
@@ -164,7 +165,8 @@ def test_a_datagram_round_trips_through_the_reactor() raises:
 def test_recv_waits_for_a_peer_on_another_thread() raises:
     """A receive on an empty socket parks on the reactor until a peer, on an
     I/O lane thread, sends to it; then it takes the datagram. The socket has
-    no registration before, and has one after the receive waited."""
+    no registration before any receive. (Whether this receive waited depends
+    on which thread runs first, so its registration after is not asserted.)"""
     var lane = _lane()
     var rt = _blocking()
     ref reactor = rt.reactor()
@@ -180,7 +182,6 @@ def test_recv_waits_for_a_peer_on_another_thread() raises:
     assert_equal(got.byte_count, 4)
     assert_equal(_text(buf, 4), "late")
     assert_true(got.sender.address == Ipv4Address.LOOPBACK)
-    assert_true(socket.is_registered())
     _ = ticket^.wait()
     _ = socket^
     lane.shutdown()
@@ -285,7 +286,7 @@ def test_a_receive_the_kernel_refuses_is_raised_not_waited_on() raises:
         "udp_recv_from(fd "
         + String(Int(socket.fd()))
         + "): "
-        + _errno_text("ENOTSOCK", ErrNo.ENOTSOCK),
+        + _libc_errno_text(Int32(ErrNo.ENOTSOCK.value)),
     )
     assert_false(socket.is_registered())
     _ = socket^

@@ -13,9 +13,10 @@ load(":buildrules.mojo.bzl", "mojo_package")
 #
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"). `:lib` is the library
 # file and exists only once every test of tests/ has passed. The C it owns is `[native.komira_libc_posix]` of
-# mopm.toml, three files: native/komira_libc_posix.c (fixed-arity wrappers over the POSIX file, directory, lock,
+# mopm.toml, the files of native/: native/komira_libc_posix.c (fixed-arity wrappers over the POSIX file, directory, lock,
 # memory-map, socket, pipe and splice calls, and the memory-map counters), native/komira_libc_at.c (the *at calls,
-# openat2, fstat, statfs and the errno names and kinds) and native/komira_libc_host.c (the mount API, namespaces
+# openat2, fstat, statfs and the errno names and kinds), native/komira_libc_datagram.c (the UDP sockets and the
+# Unix datagram send) and native/komira_libc_host.c (the mount API, namespaces
 # and bind_in_netns, ids, limits, the priority, kill, execv and the XFS quota calls), the
 # only definition of each. `mojo_package` compiles them into `:native_komira_libc_posix`
 # (`libkomira_libc_posix.a`), links it into every test of the package and of the packages that depend on it,
@@ -70,6 +71,7 @@ staged_files(
     name = "posix_files",
     srcs = [
         "native/komira_libc_at.c",
+        "native/komira_libc_datagram.c",
         "native/komira_libc_host.c",
         "native/komira_libc_posix.c",
     ],
@@ -79,6 +81,7 @@ cxx_library(
     name = "komira_libc_posix",
     srcs = [
         ":posix_files[native/komira_libc_at.c]",
+        ":posix_files[native/komira_libc_datagram.c]",
         ":posix_files[native/komira_libc_host.c]",
         ":posix_files[native/komira_libc_posix.c]",
     ],
