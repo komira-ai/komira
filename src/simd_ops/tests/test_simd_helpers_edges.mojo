@@ -113,8 +113,8 @@ def test_min_max_arrays_zero_and_one() raises:
 
 
 def _width_loops[dtype: DType]() raises:
-    """H4 for one dtype: every value is below 4 * n + 8, so an int32 holds it
-    at any width."""
+    """H4 for one dtype: every value is at most 4 * n (the sum), so an int32
+    holds it at any width."""
     comptime width = simd_width_of[dtype]()
     comptime n = 4 * width + 3
     var a = alloc[Scalar[dtype]](n)
