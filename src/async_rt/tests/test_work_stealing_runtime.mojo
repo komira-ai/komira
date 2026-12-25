@@ -545,10 +545,12 @@ def test_searching_workers_never_exceed_half() raises:
 
 
 def test_worker_parks_after_one_failed_steal() raises:
-    """With no work, each park follows exactly one empty round of stealing:
-    on every worker, whenever the runtime is parked, `steal_rounds` equals
-    `park_count`. A worker that went round again before it parked (a spin)
-    would count more rounds than parks."""
+    """With no work, each park follows exactly one empty pass of the steal
+    step: on every worker, whenever the runtime is parked, `steal_rounds`
+    (counted inside the steal step, once per pass that found nothing)
+    equals `park_count` (counted inside the park). A worker that went
+    through the steal step again before it parked, a spin, counts more
+    rounds than parks."""
     var board = ArcPointer[_Board](_Board())
     var rt = _runtime(4, 64)
     for r in range(50):

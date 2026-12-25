@@ -53,9 +53,10 @@ struct WorkerMetrics(Copyable, Movable):
     var steal_operations: Int
     """Steals by this worker that took any task."""
     var steal_rounds: Int
-    """Times the worker's steal step found nothing (with or without a look
-    at the other rings: at most half of the workers search) and the worker
-    went to park."""
+    """Passes of the worker's steal step that found nothing (with or
+    without a look at the other rings: at most half of the workers search),
+    counted in the steal step itself. The loop parks after one such pass, so
+    on an idle runtime this equals `park_count`."""
     var park_count: Int
     """Times the worker parked."""
     var unpark_count: Int

@@ -698,7 +698,7 @@ so a test can see starvation:
 | `live_tasks` | runtime | Tasks spawned and not complete. |
 | `spawn_refused` | runtime | Spawns refused by `max_tasks`. |
 | `steal_count`, `steal_operations` | worker | Tasks taken by steals, and the steals that took any. |
-| `steal_rounds` | worker | Rounds of stealing that found nothing and led to a park. |
+| `steal_rounds` | worker | Passes of the steal step that found nothing, counted in the step itself; the loop parks after each. |
 | `overflow_count` | worker | Times a full ring moved half to the global queue. |
 | `park_count`, `unpark_count` | worker | Parks, and wakes that ended a park. |
 | `parked_workers` | runtime | Workers parked now, with no wake on its way to them. |

@@ -257,7 +257,6 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
             if task:
                 self._run_task(task.take())
                 continue
-            _add(self.counters[].steal_rounds[], 1)
             self._park()
 
     def _next_task(mut self) -> Optional[Notified[Self.T]]:
@@ -289,9 +288,13 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
 
     def _steal_work(mut self) -> Optional[Notified[Self.T]]:
         """One round of stealing, as a searcher; then the global queue once
-        more. Nothing when the worker may not search, or found nothing."""
+        more. Nothing when the worker may not search, or found nothing; each
+        such pass counts one `steal_rounds`, here and nowhere else, so a
+        worker that passed through here more than once before a park counts
+        more rounds than parks."""
         if not self.searching:
             if not _try_start_search(self.idle):
+                _add(self.counters[].steal_rounds[], 1)
                 return Optional[Notified[Self.T]]()
             self.searching = True
         var start = Int(self._next_random() % UInt32(self.workers))
@@ -312,7 +315,10 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
                 )
                 _add(self.counters[].steal_operations[], 1)
                 return got^
-        return self.global_q.pop()
+        var from_global = self.global_q.pop()
+        if not from_global:
+            _add(self.counters[].steal_rounds[], 1)
+        return from_global^
 
     def _stop_searching(mut self):
         """A searcher found a task. The last searcher to stop wakes another

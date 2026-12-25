@@ -537,6 +537,5 @@ def main() raises:
     assert_equal(len(m.workers[0].ready_wait_ns), READY_WAIT_BUCKETS)
 
     rt.signal_shutdown_all()
-    assert_false(waiting.is_finished())  # parked: never completed
     assert_equal(waiting^.join().kind(), OUTCOME_CANCELLED)
 ```
