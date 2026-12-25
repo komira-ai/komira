@@ -23,9 +23,8 @@
 // proves (tests/surface_capability_matrix.bzl, the ts_polars rows), and
 // `golden` false marks a program with no Python twin: the integer division
 // of nodejs-polars, which the Python frame spells otherwise. `refusal` marks
-// a program the engine refuses by name (the median and the sample statistics,
-// which no aggregation sink of the engine serves yet): its plan has a golden,
-// and its run is held to the refusal.
+// a program the engine refuses by name: its plan has a golden, and its run is
+// held to the refusal.
 
 import type * as Komira from "../src/index.ts";
 
@@ -177,7 +176,6 @@ export const PROGRAMS: Readonly<Record<string, Program>> = {
   group_by_statistics: {
     capability: "group_by",
     golden: true,
-    refusal: "does not serve aggregate tag",
     build: (k, trips) =>
       trips.groupBy("zone").agg(k.col("fare").median().alias("median"), k.col("fare").std().alias("std"), k.col("tip").var().alias("var")),
   },

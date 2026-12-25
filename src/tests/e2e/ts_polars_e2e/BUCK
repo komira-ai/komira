@@ -28,6 +28,7 @@ _PROGRAMS = [
     "filter_column",
     "group_by_agg",
     "group_by_len",
+    "group_by_statistics",
     "head",
     "head_default",
     "head_past_end",
