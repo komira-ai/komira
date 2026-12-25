@@ -52,13 +52,13 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/protobuf/tests/test_protobuf_cursor_guards.mojo", "sha256": "4df991a128c92154938330e0e9f3c628178940b860c15f1fb20338592fefb5a2"}
+        {"path": "src/protobuf/tests/test_protobuf_cursor_guards.mojo", "sha256": "5f78f334ef86a77c612f29c0d03b418d878fa2b3a28366df16ae373508ffa266"}
       ],
       "deps": ["komira-ai/protobuf@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_protobuf_cursor_guards.pass"],
-      "key": "8d72e0006a1283289d697a9c5b51ad9680b1220a5a0a5a39665c84f3a4cf9298"
+      "key": "1316f52442736dcfed02758f54860cac02ec3cd9bfec31e1ce501b8666699278"
     },
     {
       "id": "komira-ai/protobuf@0.1.0#mojo1.3.0/test:src/protobuf/tests/test_protobuf_malformed.mojo",
@@ -182,13 +182,13 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/protobuf/tests/test_protobuf_cursor_guards.mojo", "sha256": "4df991a128c92154938330e0e9f3c628178940b860c15f1fb20338592fefb5a2"}
+        {"path": "src/protobuf/tests/test_protobuf_cursor_guards.mojo", "sha256": "5f78f334ef86a77c612f29c0d03b418d878fa2b3a28366df16ae373508ffa266"}
       ],
       "deps": ["komira-ai/protobuf@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_protobuf_cursor_guards.pass"],
-      "key": "69ae73ba8752481dc80999b602488c7aaace474d0f4136387acb214f4bd17244"
+      "key": "7a5619b933a1ec8fec20795e6a54c4be9beb35125630ac8d557850b820e713ee"
     },
     {
       "id": "komira-ai/protobuf@0.1.0#mojo1.3.0/test:src/protobuf/tests/test_protobuf_malformed.mojo",
@@ -309,13 +309,13 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/protobuf/tests/test_protobuf_cursor_guards.mojo", "sha256": "4df991a128c92154938330e0e9f3c628178940b860c15f1fb20338592fefb5a2"}
+        {"path": "src/protobuf/tests/test_protobuf_cursor_guards.mojo", "sha256": "5f78f334ef86a77c612f29c0d03b418d878fa2b3a28366df16ae373508ffa266"}
       ],
       "deps": ["komira-ai/protobuf@0.1.0#mojo1.3.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_protobuf_cursor_guards.pass"],
-      "key": "182c09761c87d711fc56ffd224bedde7c9da7dbbd898f1f59c87d309f5f12e09"
+      "key": "296c058d48360279d0f37ec2ae4e844457829b2519070155aff63bb232ebfcbf"
     },
     {
       "id": "komira-ai/protobuf@0.1.0#mojo1.3.0/test:src/protobuf/tests/test_protobuf_malformed.mojo",

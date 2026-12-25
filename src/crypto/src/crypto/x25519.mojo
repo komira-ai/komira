@@ -102,5 +102,5 @@ def x25519_base_mult(scalar: Span[UInt8, _]) -> Array[UInt8, 32]:
     """
     var base = Array[UInt8, 32](fill=UInt8(0))
     base[0] = UInt8(9)
-    var base_span = Span[UInt8, origin_of(base)](base)
+    var base_span = Span(base)
     return x25519(scalar, base_span)

@@ -373,7 +373,7 @@ struct BoundedHeapStringPayload[N: Int, sort_dir: Int](Copyable, Movable):
     @always_inline
     def key_span_of_slot(self, slot: HeapSlotStr) -> Span[UInt8, origin_of(self.arena)]:
         """The key bytes of an extracted slot, as a view of the arena."""
-        return Span[UInt8, origin_of(self.arena)](self.arena)[
+        return Span(self.arena)[
             slot.key_off : slot.key_off + slot.key_len
         ]
 

@@ -75,7 +75,7 @@ def jwks_json_from_seed(var seed: SecretValue) raises -> String:
             + String(")")
         )
     var pubkey = ed25519_pubkey_from_seed(seed.revealed_bytes())
-    var kid = kid_for_pubkey(Span[UInt8, origin_of(pubkey)](pubkey))
+    var kid = kid_for_pubkey(Span(pubkey))
     var keys = List[Tuple[String, Array[UInt8, 32]]]()
     keys.append((kid^, pubkey^))
     return render_jwks_json(keys)

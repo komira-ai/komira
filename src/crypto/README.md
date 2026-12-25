@@ -99,14 +99,14 @@ assert_equal(
 var empty = List[UInt8]()
 var sig = ed25519_sign(Span(seed), Span(empty))
 assert_equal(
-    hex_lower(Span[UInt8, origin_of(sig)](sig)),
+    hex_lower(Span(sig)),
     "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b",
 )
 assert_true(ed25519_verify(
-    Span[UInt8, origin_of(pubkey)](pubkey), Span(empty), Span[UInt8, origin_of(sig)](sig)
+    Span(pubkey), Span(empty), Span(sig)
 ))
 assert_false(ed25519_verify(
-    Span[UInt8, origin_of(pubkey)](pubkey), "x".as_bytes(), Span[UInt8, origin_of(sig)](sig)
+    Span(pubkey), "x".as_bytes(), Span(sig)
 ))
 
 var alice = hex_decode("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a")
@@ -117,8 +117,8 @@ assert_equal(
     hex_lower_array_32(alice_pub),
     "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
 )
-var shared = x25519(Span(alice), Span[UInt8, origin_of(bob_pub)](bob_pub))
-assert_equal(hex_lower_array_32(shared), hex_lower_array_32(x25519(Span(bob), Span[UInt8, origin_of(alice_pub)](alice_pub))))
+var shared = x25519(Span(alice), Span(bob_pub))
+assert_equal(hex_lower_array_32(shared), hex_lower_array_32(x25519(Span(bob), Span(alice_pub))))
 assert_equal(
     hex_lower_array_32(shared),
     "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",

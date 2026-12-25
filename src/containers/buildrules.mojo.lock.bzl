@@ -51,7 +51,7 @@ GRAPH_JSON = r'''{
         {"path": "src/containers/src/containers/dyn_value.mojo", "sha256": "15f2844b4d0c5f67273377b17bf8c88595f7fc6c86af1f43d7e7fd490f127522"},
         {"path": "src/containers/src/containers/hyperloglog.mojo", "sha256": "733ff0bc272bfd622cefced53300405d9cf8a26e56bde4f7bfa6b5d45e12dabc"},
         {"path": "src/containers/src/containers/lru_index.mojo", "sha256": "2c270e5b351b92e3d72e2c6571391b5d41f04e4b95a3d76fb48fdfa72c0fed9a"},
-        {"path": "src/containers/src/containers/slab.mojo", "sha256": "bae44a38ccdf712da26c0164ef20b48925195b973ec026340101d7531552e5e2"},
+        {"path": "src/containers/src/containers/slab.mojo", "sha256": "213f223ce68b9dc4ffaa2844af1c6ec0ea7bc2cfb1b8c0b590237fe8ea6e6311"},
         {"path": "src/containers/src/containers/sorted_map.mojo", "sha256": "055e623669cf36c27b56d66cd2359fb7c13995a591ddf44fa888c4593d0aa10d"},
         {"path": "src/containers/src/containers/sorted_set.mojo", "sha256": "bda2d846adffa3ac44de35d9167b7a5f072f461c4dc5cc3232956380d17b22b0"},
         {"path": "src/containers/src/containers/variadic_pack.mojo", "sha256": "a98d6b5d3995bc09ae98a0e22214953bdf92eb03622e451867ae9d486050ae5e"}
@@ -246,7 +246,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/containers/src/containers/dyn_value.mojo", "sha256": "15f2844b4d0c5f67273377b17bf8c88595f7fc6c86af1f43d7e7fd490f127522"},
         {"path": "src/containers/src/containers/hyperloglog.mojo", "sha256": "733ff0bc272bfd622cefced53300405d9cf8a26e56bde4f7bfa6b5d45e12dabc"},
         {"path": "src/containers/src/containers/lru_index.mojo", "sha256": "2c270e5b351b92e3d72e2c6571391b5d41f04e4b95a3d76fb48fdfa72c0fed9a"},
-        {"path": "src/containers/src/containers/slab.mojo", "sha256": "bae44a38ccdf712da26c0164ef20b48925195b973ec026340101d7531552e5e2"},
+        {"path": "src/containers/src/containers/slab.mojo", "sha256": "213f223ce68b9dc4ffaa2844af1c6ec0ea7bc2cfb1b8c0b590237fe8ea6e6311"},
         {"path": "src/containers/src/containers/sorted_map.mojo", "sha256": "055e623669cf36c27b56d66cd2359fb7c13995a591ddf44fa888c4593d0aa10d"},
         {"path": "src/containers/src/containers/sorted_set.mojo", "sha256": "bda2d846adffa3ac44de35d9167b7a5f072f461c4dc5cc3232956380d17b22b0"},
         {"path": "src/containers/src/containers/variadic_pack.mojo", "sha256": "a98d6b5d3995bc09ae98a0e22214953bdf92eb03622e451867ae9d486050ae5e"}
@@ -438,7 +438,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/containers/src/containers/dyn_value.mojo", "sha256": "15f2844b4d0c5f67273377b17bf8c88595f7fc6c86af1f43d7e7fd490f127522"},
         {"path": "src/containers/src/containers/hyperloglog.mojo", "sha256": "733ff0bc272bfd622cefced53300405d9cf8a26e56bde4f7bfa6b5d45e12dabc"},
         {"path": "src/containers/src/containers/lru_index.mojo", "sha256": "2c270e5b351b92e3d72e2c6571391b5d41f04e4b95a3d76fb48fdfa72c0fed9a"},
-        {"path": "src/containers/src/containers/slab.mojo", "sha256": "bae44a38ccdf712da26c0164ef20b48925195b973ec026340101d7531552e5e2"},
+        {"path": "src/containers/src/containers/slab.mojo", "sha256": "213f223ce68b9dc4ffaa2844af1c6ec0ea7bc2cfb1b8c0b590237fe8ea6e6311"},
         {"path": "src/containers/src/containers/sorted_map.mojo", "sha256": "055e623669cf36c27b56d66cd2359fb7c13995a591ddf44fa888c4593d0aa10d"},
         {"path": "src/containers/src/containers/sorted_set.mojo", "sha256": "bda2d846adffa3ac44de35d9167b7a5f072f461c4dc5cc3232956380d17b22b0"},
         {"path": "src/containers/src/containers/variadic_pack.mojo", "sha256": "a98d6b5d3995bc09ae98a0e22214953bdf92eb03622e451867ae9d486050ae5e"}

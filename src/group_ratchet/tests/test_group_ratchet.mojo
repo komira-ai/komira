@@ -182,7 +182,7 @@ def test_kat_index0_key_schedule() raises:
     Confirms (a) the derive code wiring and (b) crypto's HKDF
     empty-salt handling == RFC 5869 HashLen-zero substitution."""
     var seed = _seed_0_to_127()
-    var r = GroupRatchet(Span[UInt8, origin_of(seed)](seed), UInt32(0))
+    var r = GroupRatchet(Span(seed), UInt32(0))
     var keys = r.derive_message_keys()
     _assert_aead_key_eq(
         keys,
@@ -200,7 +200,7 @@ def test_kat_index1_advance_per_step() raises:
     Asserts (a) parts 0/1/2 are UNCHANGED from the seed, (b) part 3 == the
     Python reference's H_3 value, and (c) the index-1 aead_key KAT."""
     var seed = _seed_0_to_127()
-    var r = GroupRatchet(Span[UInt8, origin_of(seed)](seed), UInt32(0))
+    var r = GroupRatchet(Span(seed), UInt32(0))
     r.advance()
     assert_equal(Int(r.index()), 1, "index after one advance")
 
@@ -230,7 +230,7 @@ def test_kat_index256_boundary_reseed() raises:
     R[3] (R[0]/R[1] still the seed). Pins the boundary-carry advance + the
     index-256 key schedule KAT."""
     var seed = _seed_0_to_127()
-    var r = GroupRatchet(Span[UInt8, origin_of(seed)](seed), UInt32(0))
+    var r = GroupRatchet(Span(seed), UInt32(0))
     r.advance_to(UInt32(256))
     assert_equal(Int(r.index()), 256, "index after advance_to(256)")
 
@@ -261,8 +261,8 @@ def test_advance_is_deterministic() raises:
     """Two independent ratchets from the same seed advance to the same state at
     the same index (the ratchet is a pure deterministic function)."""
     var seed = _seed_0_to_127()
-    var a = GroupRatchet(Span[UInt8, origin_of(seed)](seed), UInt32(0))
-    var b = GroupRatchet(Span[UInt8, origin_of(seed)](seed), UInt32(0))
+    var a = GroupRatchet(Span(seed), UInt32(0))
+    var b = GroupRatchet(Span(seed), UInt32(0))
     a.advance_to(UInt32(300))
     b.advance_to(UInt32(300))
     var sa = a.export_state()
@@ -274,7 +274,7 @@ def test_advance_is_deterministic() raises:
 def test_advance_to_backward_raises() raises:
     """advance_to a LOWER index raises (the forward-ratchet enforcement)."""
     var seed = _seed_0_to_127()
-    var r = GroupRatchet(Span[UInt8, origin_of(seed)](seed), UInt32(100))
+    var r = GroupRatchet(Span(seed), UInt32(100))
     var raised = False
     try:
         r.advance_to(UInt32(50))

@@ -68,7 +68,7 @@ def _parent(sub: List[UInt8], tail: List[UInt8]) -> List[UInt8]:
     return out^
 
 
-def _sub_of(parent: List[UInt8]) raises -> PbFieldCursor[origin_of(parent)]:
+def _sub_of(parent: List[UInt8]) raises -> PbFieldCursor[type_of(Span(parent)).origin]:
     var cur = PbFieldCursor.over(Span(parent))
     _ = cur.next_tag()
     return cur.read_message()

@@ -93,23 +93,23 @@ def _err(msg: String) -> String:
 def test_bits2octets_reduces_at_and_above_n() raises:
     var ff = _fill(0xFF)
     _same(
-        _bits2octets_p384_bytes(Span[UInt8, origin_of(ff)](ff)),
+        _bits2octets_p384_bytes(Span(ff)),
         _arr("000000000000000000000000000000000000000000000000389cb27e0bc8d220a7e5f24db74f58851313e695333ad68c"),
         "2^384-1 mod n",
     )
     # Above n with low bytes of zero: every lower byte borrows.
     var borrow = _arr("ffffffffffffffffffffffffffffffffffffffffffffffffc80000000000000000000000000000000000000000000000")
     _same(
-        _bits2octets_p384_bytes(Span[UInt8, origin_of(borrow)](borrow)),
+        _bits2octets_p384_bytes(Span(borrow)),
         _arr("000000000000000000000000000000000000000000000000009cb27e0bc8d220a7e5f24db74f58851313e695333ad68d"),
         "borrowing subtraction",
     )
     var n = _arr(_n())
-    _same(_bits2octets_p384_bytes(Span[UInt8, origin_of(n)](n)), _fill(0), "n mod n")
+    _same(_bits2octets_p384_bytes(Span(n)), _fill(0), "n mod n")
     var nm1 = _n_minus_1()
-    _same(_bits2octets_p384_bytes(Span[UInt8, origin_of(nm1)](nm1)), _n_minus_1(), "n-1 unchanged")
+    _same(_bits2octets_p384_bytes(Span(nm1)), _n_minus_1(), "n-1 unchanged")
     var low = _fill(0x11)
-    _same(_bits2octets_p384_bytes(Span[UInt8, origin_of(low)](low)), _fill(0x11), "below n unchanged")
+    _same(_bits2octets_p384_bytes(Span(low)), _fill(0x11), "below n unchanged")
 
 
 def test_big_endian_compare_edges() raises:
@@ -147,7 +147,7 @@ def test_public_api_sizes() raises:
         short_k.append(0x33)
     var e = String("no error")
     try:
-        _ = ecdsa_p384_sign_random(Span[UInt8, origin_of(priv)](priv), msg, Span(short_k))
+        _ = ecdsa_p384_sign_random(Span(priv), msg, Span(short_k))
     except err:
         e = String(err)
     assert_true(e.find("k_bytes must be 48 bytes").or_else(-1) >= 0, "short k: " + e)
@@ -156,34 +156,34 @@ def test_public_api_sizes() raises:
     long_k.append(0x33)
     e = String("no error")
     try:
-        _ = ecdsa_p384_sign_random(Span[UInt8, origin_of(priv)](priv), msg, Span(long_k))
+        _ = ecdsa_p384_sign_random(Span(priv), msg, Span(long_k))
     except err:
         e = String(err)
     assert_true(e.find("k_bytes must be 48 bytes").or_else(-1) >= 0, "long k: " + e)
 
     var k = _fill(0x33)
-    var sig = ecdsa_p384_sign_random(Span[UInt8, origin_of(priv)](priv), msg, Span[UInt8, origin_of(k)](k))
-    var pub = ecdsa_p384_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
-    assert_true(ecdsa_p384_verify(Span[UInt8, origin_of(pub)](pub), msg, Span[UInt8, origin_of(sig)](sig)), "baseline verifies")
+    var sig = ecdsa_p384_sign_random(Span(priv), msg, Span(k))
+    var pub = ecdsa_p384_generate_pubkey(Span(priv))
+    assert_true(ecdsa_p384_verify(Span(pub), msg, Span(sig)), "baseline verifies")
     var pub_short = List[UInt8]()
     for i in range(2 * W - 1):
         pub_short.append(pub[i])
-    assert_false(ecdsa_p384_verify(Span(pub_short), msg, Span[UInt8, origin_of(sig)](sig)), "short key")
+    assert_false(ecdsa_p384_verify(Span(pub_short), msg, Span(sig)), "short key")
     var sig_short = List[UInt8]()
     for i in range(2 * W - 1):
         sig_short.append(sig[i])
-    assert_false(ecdsa_p384_verify(Span[UInt8, origin_of(pub)](pub), msg, Span(sig_short)), "short signature")
+    assert_false(ecdsa_p384_verify(Span(pub), msg, Span(sig_short)), "short signature")
 
 
 def test_generate_pubkey_failure_is_all_zero() raises:
     var zero = _fill(0)
-    assert_true(_is_zero(ecdsa_p384_generate_pubkey(Span[UInt8, origin_of(zero)](zero))), "zero scalar")
+    assert_true(_is_zero(ecdsa_p384_generate_pubkey(Span(zero))), "zero scalar")
     var short = List[UInt8]()
     for _ in range(W - 1):
         short.append(0x22)
     assert_true(_is_zero(ecdsa_p384_generate_pubkey(Span(short))), "short scalar")
     var good = _fill(0x22)
-    assert_false(_is_zero(ecdsa_p384_generate_pubkey(Span[UInt8, origin_of(good)](good))), "valid scalar")
+    assert_false(_is_zero(ecdsa_p384_generate_pubkey(Span(good))), "valid scalar")
 
 
 # -----------------------------------------------------------------------------
@@ -195,7 +195,7 @@ def _sign_err(priv: List[UInt8], digest: List[UInt8], nonce: List[UInt8]) -> Str
     var r = Array[UInt8, W](fill=UInt8(0))
     var s = Array[UInt8, W](fill=UInt8(0))
     try:
-        p384_sign_with_nonce(Span[UInt8, origin_of(priv)](priv), Span(digest), Span(nonce), r, s)
+        p384_sign_with_nonce(Span(priv), Span(digest), Span(nonce), r, s)
     except e:
         return String(e)
     return String("no error")
@@ -224,8 +224,8 @@ def test_ffi_verify_refusals() raises:
     var priv = _fill(0x22)
     var k = _fill(0x33)
     var msg = String("m").as_bytes()
-    var sig = ecdsa_p384_sign_random(Span[UInt8, origin_of(priv)](priv), msg, Span[UInt8, origin_of(k)](k))
-    var pub = ecdsa_p384_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
+    var sig = ecdsa_p384_sign_random(Span(priv), msg, Span(k))
+    var pub = ecdsa_p384_generate_pubkey(Span(priv))
     var digest = _l(W, 5)
     var sig_l = List[UInt8]()
     for i in range(2 * W):

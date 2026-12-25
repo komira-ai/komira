@@ -80,6 +80,6 @@ def rsa_pkcs1_sha256_verify(
     return rsa_pkcs1_sha256_verify_ffi(
         n_be,
         e_value,
-        Span[UInt8, origin_of(digest)](digest),
+        Span(digest),
         signature,
     )

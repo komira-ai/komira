@@ -92,7 +92,7 @@ def test_rfc6979_a2_5_sample() raises:
     var priv = _rfc6979_priv()
     var msg = String("sample").as_bytes()
     var sig = ecdsa_p256_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg,
+        Span(priv), msg,
     )
     # Expected r || s per RFC 6979 §A.2.5
     var expected = _hex_to_64(
@@ -107,7 +107,7 @@ def test_rfc6979_a2_5_test() raises:
     var priv = _rfc6979_priv()
     var msg = String("test").as_bytes()
     var sig = ecdsa_p256_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg,
+        Span(priv), msg,
     )
     var expected = _hex_to_64(
         "f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d38367"
@@ -119,7 +119,7 @@ def test_rfc6979_a2_5_test() raises:
 def test_rfc6979_a2_5_pubkey_derives() raises:
     """privkey from §A.2.5 derives expected pubkey (Ux, Uy)."""
     var priv = _rfc6979_priv()
-    var pub = ecdsa_p256_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
+    var pub = ecdsa_p256_generate_pubkey(Span(priv))
     var expected_pub = _rfc6979_pub()
     for i in range(64):
         if pub[i] != expected_pub[i]:
@@ -137,7 +137,7 @@ def test_rfc6979_a2_5_sample_verify() raises:
         "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8"
     )
     var ok = ecdsa_p256_verify(
-        Span[UInt8, origin_of(pub)](pub), msg, Span[UInt8, origin_of(sig)](sig),
+        Span(pub), msg, Span(sig),
     )
     assert_true(ok, "RFC6979 §A.2.5 sample signature verifies")
 
@@ -151,7 +151,7 @@ def test_rfc6979_a2_5_test_verify() raises:
         "019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083"
     )
     var ok = ecdsa_p256_verify(
-        Span[UInt8, origin_of(pub)](pub), msg, Span[UInt8, origin_of(sig)](sig),
+        Span(pub), msg, Span(sig),
     )
     assert_true(ok, "RFC6979 §A.2.5 test signature verifies")
 

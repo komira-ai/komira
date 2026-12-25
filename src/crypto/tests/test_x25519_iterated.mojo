@@ -53,8 +53,8 @@ def _run_iterated(n_iters: Int) raises -> Array[UInt8, 32]:
     u[0] = UInt8(9)
 
     for _ in range(n_iters):
-        var k_span = Span[UInt8, origin_of(k)](k)
-        var u_span = Span[UInt8, origin_of(u)](u)
+        var k_span = Span(k)
+        var u_span = Span(u)
         var k_next = x25519(k_span, u_span)
         # u_next = k (the OLD k, before this iteration's update)
         var u_next = Array[UInt8, 32](fill=UInt8(0))
