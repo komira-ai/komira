@@ -44,7 +44,7 @@
 # worked" from "the test was always broken".
 #
 # Encapsulation: pure value flow — a local engine, comptime span names,
-# `List[String]` out. No `UnsafePointer`, no wildcard origin.
+# `List[String]` out. No `Pointer`, no wildcard origin.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true

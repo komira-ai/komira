@@ -9,7 +9,7 @@
 # only production caller; `_slice_column`'s STRING / BINARY arm reaches the
 # COPY arm here, the split loop reaches the VIEW arm directly.
 #
-# No `UnsafePointer` in this file. The payload VIEW is a
+# No `Pointer` in this file. The payload VIEW is a
 # `SharedAlignedBuffer.share_range_as` -- an Arc refcount bump whose raw
 # pointer never leaves `shared_aligned_buffer.mojo`.
 # =============================================================================

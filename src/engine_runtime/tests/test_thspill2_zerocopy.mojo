@@ -218,7 +218,7 @@ def _build_row_var(row_count: Int) raises -> _RowBlock:
         var s = payloads[i]
         var slen = s.byte_length()
         if slen > 0:
-            var src = ByteView(s.unsafe_ptr().bitcast[UInt8](), slen)
+            var src = ByteView(s.unsafe_ptr().unsafe_bitcast[UInt8](), slen)
             oab.copy_from_view_at(data_region + cursor, src)
         cursor += slen
         oab.write_i64_le_at(off_region + (i + 1) * 8, Int64(cursor))

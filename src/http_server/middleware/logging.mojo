@@ -23,7 +23,7 @@
 # sensitive headers (`Authorization`, `Cookie`)". The LogEntry stores
 # only allowlisted fields; never the full header map.
 #
-# Pointer discipline: pure value semantics. No UnsafePointer.
+# Pointer discipline: pure value semantics. No Pointer.
 # =============================================================================
 
 from http_core.codec.types import (

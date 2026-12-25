@@ -22,7 +22,7 @@
 # (live already superseded it) -> the guard refuses (raises). An aged-out entry
 # (range fully below the readable floor) -> the guard permits.
 #
-# Hard-rule audit: no UnsafePointer in any signature, no wildcard origins,
+# Hard-rule audit: no Pointer in any signature, no wildcard origins,
 # no unsafe_from_address / take_pointee.
 # =============================================================================
 

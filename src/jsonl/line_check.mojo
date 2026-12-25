@@ -259,7 +259,7 @@ def _check_string(bytes: Span[UInt8, _], start: Int, end: Int) -> JsonlFault:
         # Fast path: 16 bytes with no control byte, no backslash and no
         # non-ASCII byte need no further look.
         if i + 16 <= n_end:
-            var v = (p + i).load[width=16](0)
+            var v = (p + i).unsafe_load[width=16](0)
             var special = (
                 v.lt(lo).select(ones, zeros)
                 | v.ge(hi).select(ones, zeros)

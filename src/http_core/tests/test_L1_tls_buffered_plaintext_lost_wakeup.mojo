@@ -129,9 +129,9 @@ def _leaf_key() raises -> String:
 
 def _socketpair() raises -> Tuple[Int32, Int32]:
     var sv = Array[Int32, 2](fill=Int32(-1))
-    var sv_ptr = UnsafePointer(to=sv).unsafe_origin_cast[
+    var sv_ptr = Pointer(to=sv).unsafe_origin_cast[
         MutUntrackedOrigin
-    ]().bitcast[Int32]()
+    ]().unsafe_bitcast[Int32]()
     var rc = external_call["socketpair", Int32](
         _AF_UNIX, _SOCK_STREAM, Int32(0), sv_ptr,
     )
@@ -164,9 +164,9 @@ def _socket_has_readable_bytes(fd: Int32) -> Bool:
     even though decrypted plaintext is still buffered inside s2n.
     """
     var probe = Array[UInt8, 1](fill=UInt8(0))
-    var probe_ptr = UnsafePointer(to=probe).unsafe_origin_cast[
+    var probe_ptr = Pointer(to=probe).unsafe_origin_cast[
         MutUntrackedOrigin
-    ]().bitcast[UInt8]()
+    ]().unsafe_bitcast[UInt8]()
     # recv(fd, buf, 1, MSG_PEEK) — peek does not consume. fd is O_NONBLOCK
     # so an empty socket returns -1/EWOULDBLOCK instead of blocking.
     var n = external_call["recv", Int64](
@@ -212,9 +212,9 @@ def _socket_peekable_bytes(fd: Int32) -> Int:
     only ever PEEK, so the buffer is never partially consumed.
     """
     var scratch = Array[UInt8, 32768](fill=UInt8(0))
-    var scratch_ptr = UnsafePointer(to=scratch).unsafe_origin_cast[
+    var scratch_ptr = Pointer(to=scratch).unsafe_origin_cast[
         MutUntrackedOrigin
-    ]().bitcast[UInt8]()
+    ]().unsafe_bitcast[UInt8]()
     var n = external_call["recv", Int64](
         fd, scratch_ptr, Int64(32768), _MSG_PEEK,
     )

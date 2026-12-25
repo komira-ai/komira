@@ -55,7 +55,7 @@
 # never sees it. It removes; it never sets. (The kernel's copy of the initial
 # environment, /proc/<pid>/environ, is not rewritten by unsetenv.)
 #
-# Encapsulation: the `UnsafePointer[UInt8, MutUntrackedOrigin]` result of
+# Encapsulation: the `Pointer[UInt8, MutUntrackedOrigin]` result of
 # `getenv` IS the FFI boundary. It never leaves this file; `_read_env`
 # returns a `String`, and `_read_env_into` copies into a caller's `Array`.
 #
@@ -64,12 +64,12 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 
 # SAFETY: private FFI shim. The untracked-origin result is environ-managed
 # memory and never leaves this file.
-def _env_getenv_owned(var name: String) -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+def _env_getenv_owned(var name: String) -> Pointer[UInt8, MutUntrackedOrigin]:
     """Raw `getenv(3)` over a heap `String` (guarantees NUL termination).
 
     SAFETY: the untracked-origin pointer IS the FFI boundary. The returned
@@ -78,7 +78,7 @@ def _env_getenv_owned(var name: String) -> UnsafePointer[UInt8, MutUntrackedOrig
     # SAFETY: `name` is owned by this frame and outlives the synchronous
     # `getenv` call, which keeps no pointer to the NUL-terminated buffer.
     var name_ptr = name.as_c_string_span().ptr()
-    return external_call["getenv", UnsafePointer[UInt8, MutUntrackedOrigin]](
+    return external_call["getenv", Pointer[UInt8, MutUntrackedOrigin]](
         name_ptr
     )
 

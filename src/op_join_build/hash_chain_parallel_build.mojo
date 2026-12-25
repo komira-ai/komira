@@ -36,7 +36,7 @@
 from atomic_alias import AtomicI64
 from std.atomic import Ordering
 from std.io import FileDescriptor
-from std.memory import unsafe_memset, UnsafePointer
+from std.memory import unsafe_memset, Pointer
 from std.sys.intrinsics import prefetch, PrefetchOptions
 
 from arrow.primitive_array import PrimitiveArray
@@ -183,7 +183,7 @@ struct _ChainBuildTask[elide_bi: Bool, fused: Bool, pay: Bool](Segment):
         # SAFETY: `run_with_state` erases the concrete state type; the driver
         # below is the only dispatcher of this Segment and always pairs it with
         # `ChainBuildState`. Borrowed for the fork-join window only.
-        var sp = UnsafePointer(to=state).bitcast[ChainBuildState]()
+        var sp = Pointer(to=state).unsafe_bitcast[ChainBuildState]()
         var num_morsels = sp[].num_build_morsels
         var morsel_size = sp[].morsel_size
         var n = sp[].n
@@ -195,7 +195,7 @@ struct _ChainBuildTask[elide_bi: Bool, fused: Bool, pay: Bool](Segment):
         # SAFETY: `keys` is owned by the borrowed state, alive across the
         # fork-join barrier. `kview` keepalive holds the buffer for the loop.
         # INT64 storage; `keys.offset` folds any array slice offset.
-        var kptr = kview._unsafe_ptr().bitcast[Scalar[DType.int64]]() + keys.offset
+        var kptr = kview._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]() + keys.offset
         # SAFETY: `bk_ptr` views the borrowed state's `build_keys`, pre-sized to
         # `n` by the driver (empty, never dereferenced, when `fused`); each
         # worker writes only the rows of its own morsels; the pointer never
@@ -219,7 +219,7 @@ struct _ChainBuildTask[elide_bi: Bool, fused: Bool, pay: Bool](Segment):
         # that lets the aligned 64-bit chain-head slot bind
         # `AtomicI64.compare_exchange` directly. Origin is the borrowed
         # state's; the pointer never leaves this method.
-        var ht_ptr = sp[].hash_table.unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var ht_ptr = sp[].hash_table.unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         # SAFETY: as `bk_ptr`, for `next_chain`, pre-sized to `n` (empty, never
         # dereferenced, when `fused`); row `i`'s link is written only by the
         # worker owning row `i`.
@@ -377,7 +377,7 @@ def chain_build_parallel(
     if not fan_fill:
         # SAFETY: `cap` 64-bit slots owned by this frame; the pointer does not
         # escape.
-        unsafe_memset(ht.unsafe_ptr().bitcast[UInt8](), UInt8(0xFF), cap * 8)
+        unsafe_memset(ht.unsafe_ptr().unsafe_bitcast[UInt8](), UInt8(0xFF), cap * 8)
     # CHAIN-ENTRY LAYOUT: an elided array is NOT ALLOCATED AT ALL -- that is
     # where that array's allocation and first-touch write traffic go, and why
     # the lever is not merely "skip a load".

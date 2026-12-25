@@ -89,7 +89,7 @@
 # Every page here is hand-built bytes.
 #
 # Hard-rule audit:
-# - No UnsafePointer in any public signature (raw pointers stay inside the
+# - No Pointer in any public signature (raw pointers stay inside the
 #   single `_buf_from` helper and the snapshot reads).
 # - No wildcard origins introduced. No address made from an integer.
 # =============================================================================

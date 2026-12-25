@@ -41,7 +41,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys import size_of
 
 from ._cabi import CArrowDeviceArrayStream, CUdfCall, Void, Word, null_void, read_cstr
@@ -104,7 +104,7 @@ struct _Nest(Movable):
     spec and input batches, the pipe and the waiting call; and the outcome
     of the first failure it recorded in the pipe."""
 
-    var rt: UnsafePointer[UdfRuntime, MutUntrackedOrigin]
+    var rt: Pointer[UdfRuntime, MutUntrackedOrigin]
     var inst: Handle
     var spec: UdfSpec
     var inputs: List[Batch]
@@ -114,7 +114,7 @@ struct _Nest(Movable):
 
     def __init__(
         out self,
-        rt: UnsafePointer[UdfRuntime, MutUntrackedOrigin],
+        rt: Pointer[UdfRuntime, MutUntrackedOrigin],
         inst: Handle,
         spec: UdfSpec,
         inputs: List[Batch],
@@ -163,12 +163,12 @@ struct _Nest(Movable):
 def _nested_scalar(ctx: Void, index: Int64, out_p: Void) abi("C") -> Int32:
     # SAFETY: `ctx` is the _Nest block run_nested_frame allocated and frees
     # only after every frame is closed; `out_p` the get_next caller's slot.
-    return ctx.bitcast[_Nest]()[].scalar(Int(index), out_p)
+    return ctx.unsafe_bitcast[_Nest]()[].scalar(Int(index), out_p)
 
 
 def _scalar_word() -> Void:
     var g: _ScalarFn = _nested_scalar
-    return UnsafePointer(to=g).bitcast[Void]()[]
+    return Pointer(to=g).unsafe_bitcast[Void]()[]
 
 
 def _pipe_new(first_id: Int64) -> Void:
@@ -224,11 +224,11 @@ def run_nested_frame(
     var arr = word_array(rt._arena, prepared)
     var c = rt._begin(opts)
     var pipe = _pipe_new(rt._calls + 1)
-    var nest = alloc[_Nest](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var nest = unsafe_alloc[_Nest](1).unsafe_origin_cast[MutUntrackedOrigin]()
     nest.unsafe_write(
-        _Nest(UnsafePointer(to=rt).unsafe_origin_cast[MutUntrackedOrigin](), s_inst, s_spec, inputs, Word(pipe), c.call)
+        _Nest(Pointer(to=rt).unsafe_origin_cast[MutUntrackedOrigin](), s_inst, s_spec, inputs, Word(pipe), c.call)
     )
-    var nest_p = nest.bitcast[NoneType]()
+    var nest_p = nest.unsafe_bitcast[NoneType]()
     var producers = List[Void]()
     var streams = List[Word]()
     var inner = Word.null()
@@ -327,8 +327,8 @@ def run_nested_frame(
     out.cancel_was_set = cancel_value(c.call)
     var failed = Int32(_pipe_value(pipe, 0))
     var by_scalar = _pipe_value(pipe, 6) == 1
-    var nest_v = nest.take_pointee()
-    nest.free()
+    var nest_v = nest.unsafe_take_pointee()
+    nest.unsafe_free()
     var run = out.copy()
     if failed != OK and by_scalar and nest_v.first:
         # The nested call_batch's own outcome: its row, trace, fault, shape.

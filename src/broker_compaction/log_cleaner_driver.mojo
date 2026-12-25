@@ -52,7 +52,7 @@
 # A chunk with NO dropped records (already fully compacted / all-distinct keys)
 # is SKIPPED (no re-encode, no swap, no orphan) — the round is idempotent.
 #
-# No UnsafePointer in any signature (the surface is values, RecordBatch, List,
+# No Pointer in any signature (the surface is values, RecordBatch, List,
 # Slab and a store passed by mut ref); no wildcard origins, no
 # `unsafe_from_address`, no `take_pointee`.
 # =============================================================================

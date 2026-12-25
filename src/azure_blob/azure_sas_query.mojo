@@ -21,7 +21,7 @@
 # visible ASCII or is `#` is refused. The refusals never echo the token: it
 # is a secret.
 #
-# No UnsafePointer in any signature, no wildcard origin.
+# No Pointer in any signature, no wildcard origin.
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor

@@ -25,7 +25,6 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
 
 from libc.errno_text import _errno_text
 
@@ -42,7 +41,7 @@ struct AnonymousMap(Movable):
     # the receiver's origin, so a view cannot outlive the `AnonymousMap`.
     # The pages are the kernel's, never the allocator's, so no allocation
     # can reuse them while the mapping is alive. `_size` is at least 1.
-    var _addr: UnsafePointer[UInt8, MutUntrackedOrigin]
+    var _addr: Pointer[UInt8, MutUntrackedOrigin]
     var _size: Int
 
     def __init__(out self, size: Int) raises:
@@ -65,7 +64,7 @@ struct AnonymousMap(Movable):
         # `self` owns from here on.
         var addr = external_call[
             "komira_libc_mmap_anon",
-            Optional[UnsafePointer[UInt8, MutUntrackedOrigin]],
+            Optional[Pointer[UInt8, MutUntrackedOrigin]],
         ](Int64(size), err.unsafe_ptr())
         if not addr:
             raise Error(

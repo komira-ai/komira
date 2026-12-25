@@ -5,7 +5,7 @@
 # The
 # unified-engine kernels (filter_apply, project_apply, agg_combine_apply)
 # need a typed borrow-shape wrapper over a RecordBatch whose lifetime is
-# tracked by a concrete origin -- NO wildcard, NO UnsafePointer in the
+# tracked by a concrete origin -- NO wildcard, NO Pointer in the
 # public surface.
 #
 # Shape:
@@ -50,7 +50,7 @@
 # Decimal256 typed wrappers.
 #
 # Encapsulation invariants:
-# - No `UnsafePointer` in any public method signature.
+# - No `Pointer` in any public method signature.
 # - All borrows are tracked via `Pointer[T, origin]` with a concrete
 #   `origin: Origin[mut=False]` parameter.
 # - The wrapped `RecordBatch` lifetime is bound by `origin`; the
@@ -457,7 +457,7 @@ struct BatchView[origin: Origin[mut=False]](
 
     Per-column accessors return typed `ColView[dtype, origin]` /
     `BoolColView[origin]` wrappers that share the parent's origin.
-    No UnsafePointer in the public surface.
+    No Pointer in the public surface.
     """
 
     var _batch: Pointer[RecordBatch, Self.origin]
@@ -648,7 +648,7 @@ struct BatchView[origin: Origin[mut=False]](
         hash-agg AVG path, whose single op_tag spans multiple numeric
         source DTypes) pick the correct typed `col_*` reader instead of
         bitcast-misreading the raw bytes. Read-only; no widening, no
-        UnsafePointer in the surface (the DType is read via the parent
+        Pointer in the surface (the DType is read via the parent
         batch's `schema.field_dtype`, an origin-tracked borrow)."""
         return self._batch[].schema.field_dtype(idx)
 

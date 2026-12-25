@@ -223,7 +223,7 @@ def test_walk_subdir_emfile_raises() raises:
     # SAFETY: `old_soft` is a local out-param written during the synchronous
     # call only.
     var rc = external_call["komira_fs_test_allow_one_more_fd", Int32](
-        UnsafePointer(to=old_soft)
+        Pointer(to=old_soft)
     )
     assert_equal(Int(rc), 0, "could not lower RLIMIT_NOFILE")
     var msg = _err_walk(root)

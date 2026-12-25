@@ -55,7 +55,7 @@ def _extract_build_key_array(
       * `hash_build_sink._build_index_parallel` + its `_BloomPrefillTask` —
         `keys._typed_ptr_ro()`, read-only in the fork.
       * `hash_chain_parallel_build.chain_build_parallel`'s `_ChainBuildTask` —
-        `kview._unsafe_ptr().bitcast[...]() + keys.offset`.
+        `kview._unsafe_ptr().unsafe_bitcast[...]() + keys.offset`.
     NONE calls `set` / `set_valid` / `set_null` / `view_mut` /
     `_unsafe_data_ptr`, so the mutate-through-alias hazard
     cannot arise here. Widening the share to a THIRD call site is a

@@ -40,7 +40,7 @@
 # logic lives in `WatermarkBuffer` (test_firestore_watch_source). This module
 # is the transport wiring: `_LiveListenSessions` dials and opens the client.
 #
-# ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard
+# ENCAPSULATION. ZERO Pointer in any signature; ZERO wildcard
 # origins; ZERO unsafe_from_address. The reactor + the live client are owned by
 # move (the client in an `Optional`, opened per-dial); the config is owned
 # String/List. The source binds the concrete public-CA TLS h2 stream type; its
@@ -102,7 +102,7 @@ def _make_live_reactor() raises -> Reactor[NoopSink]:
 struct _LiveListenSessions[S: GcpTokenSource](ListenSessions, Movable):
     """Listen sessions over a fresh public-CA TLS h2 dial each.
 
-    Fields (all encapsulated; NO UnsafePointer, NO wildcard):
+    Fields (all encapsulated; NO Pointer, NO wildcard):
       _reactor        — the reactor driving the h2 recv.
       _slot           — the open Listen client and the last end
                         (`ListenClientSlot`, which holds everything after the
@@ -211,7 +211,7 @@ struct FirestoreWatchSource[S: GcpTokenSource = FixedBearer](
     (firestore_watch_drain), which drives the recv until a watermark boundary,
     handling RESET-discard and reconnects.
 
-    Fields (all encapsulated; NO UnsafePointer, NO wildcard):
+    Fields (all encapsulated; NO Pointer, NO wildcard):
       _sessions       — the live sessions (reactor, client, config, token
                         source, last end).
       _state          — the cross-poll watermark buffer and the committed

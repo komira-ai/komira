@@ -41,7 +41,7 @@
 # NO Arc; concurrent dispatch is safe BECAUSE each worker has its own
 # client.
 #
-# No UnsafePointer in any signature, no wildcard origin, no
+# No Pointer in any signature, no wildcard origin, no
 # unsafe_from_address, no take_pointee, no ArcPointer.
 # =============================================================================
 

@@ -28,7 +28,7 @@
 # sink inherits a no-op-equivalent path and is UNAFFECTED; only the row-text
 # sinks override `accept_row_blocks` to serialize rows directly.
 #
-# Encapsulation: zero `UnsafePointer` in any public signature; zero wildcard
+# Encapsulation: zero `Pointer` in any public signature; zero wildcard
 # origin; zero `unsafe_from_address`. The carrier owns its `Slab[RowBlock]` by
 # value and is moved by `^` across the package boundary.
 # =============================================================================

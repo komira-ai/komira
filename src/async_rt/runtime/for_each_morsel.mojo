@@ -32,7 +32,7 @@
 #     worker_pool_traits.mojo for the same shape on Segment).
 #
 # Pointer discipline:
-#   * `MorselBody` is the public surface — no UnsafePointer / wildcards.
+#   * `MorselBody` is the public surface — no Pointer / wildcards.
 #   * `_ForEachState` is per-dispatch (NOT a struct field of any long-
 #     lived type), constructed inside `for_each_morsel`, dropped at
 #     return. Wildcard-origin pointers (`outer_state_ptr`,
@@ -43,7 +43,7 @@
 #     Mojo 1.0.0b1's aliasing analyzer rejects the dispatch shape
 #     `run_with_state(wrapper, seg)` AND the body-extraction
 #     `init_pointee_move(wrapper^)` when the wrapper carries
-#     parametric-origin pointer fields (`Pointer` OR `UnsafePointer`
+#     parametric-origin pointer fields (`Pointer` OR `Pointer`
 #     with concrete origins). The analyzer treats parametric-origin
 #     pointer fields as "embedded references" that alias the live
 #     `mut state` / `var pool` / `var cancel_token` args.
@@ -57,7 +57,7 @@
 # their struct in Mojo 0.26.3.
 # =============================================================================
 
-from std.memory import OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
 
 from async_rt.cancellation.token import CancellationToken
 from async_rt.morsel.morsel_pool import MorselPool
@@ -87,7 +87,7 @@ trait MorselBody(Movable, Deinitable):
         def process[State: KeepAlive, MorselT: Movable & Copyable & ...](
             mut self, mut state: State, wid: Int, var morsel: MorselT,
         ) raises:
-            var s = UnsafePointer(to=state).bitcast[MyConcreteState]()
+            var s = Pointer(to=state).unsafe_bitcast[MyConcreteState]()
             # ...do work with s[] + morsel...
 
     `MorselT` is also a method-level parameter so a single body can
@@ -232,7 +232,7 @@ struct _ForEachStaticSegment[
     ) raises:
         # State-slot recover stays INLINE in execute (Mojo 1.0.0b1 rejects
         # hoisting a method-param-origin ref return — POC3 finding).
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _ForEachState[Self.State, Self.MorselT, Self.B]
         ]()
         # Cancel poll BETWEEN morsels (we have only one here, so check
@@ -269,7 +269,7 @@ struct _ForEachPooledSegment[
     ) raises:
         # State-slot recover stays INLINE in execute (Mojo 1.0.0b1 rejects
         # hoisting a method-param-origin ref return — POC3 finding).
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _ForEachState[Self.State, Self.MorselT, Self.B]
         ]()
         var wid = Int(worker_id)

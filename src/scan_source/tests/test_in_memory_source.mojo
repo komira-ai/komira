@@ -26,7 +26,7 @@
 # atomic.
 # =============================================================================
 
-from std.memory import ArcPointer, UnsafePointer
+from std.memory import ArcPointer, Pointer
 from std.testing import (
     TestSuite,
     assert_equal,
@@ -366,7 +366,7 @@ def test_in_memory_source_from_shared_batches_shares_the_arc() raises:
     )
     assert_equal(a.estimate_rows(), 7)
     assert_true(
-        Int(UnsafePointer(to=a.data[])) == Int(UnsafePointer(to=held[])),
+        Int(Pointer(to=a.data[])) == Int(Pointer(to=held[])),
         "the source wraps the caller's allocation, no batch copy",
     )
     assert_not_equal(

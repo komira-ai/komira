@@ -40,7 +40,7 @@
 # load-bearing for cross-engine partition pruning.
 #
 # Encapsulation: every type is a plain owned-field struct; every function takes
-# owned/borrowed typed values and returns owned values. ZERO UnsafePointer in
+# owned/borrowed typed values and returns owned values. ZERO Pointer in
 # any signature; ZERO wildcard origins; PartitionField/PartitionSpec live only
 # in plain Lists (no byte slab, no pointer fields).
 # =============================================================================

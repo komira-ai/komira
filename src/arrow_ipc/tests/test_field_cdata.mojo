@@ -232,7 +232,7 @@ def test_export_primitive_nonnullable_validity_ptr_null() raises:
     var exported = export_primitive[DType.float64](arr)
 
     # buffers[0] should be null for non-nullable.
-    # UnsafePointer does not conform to Boolable;
+    # Pointer does not conform to Boolable;
     # null-check via Int address comparison.
     var validity_ptr = (exported.buffers + 0)[]
     assert_equal(Int(validity_ptr), 0)
@@ -244,7 +244,7 @@ def test_export_primitive_data_ptr_nonnull() raises:
     var exported = export_primitive[DType.int32](arr)
 
     # buffers[1] should be non-null (points to data).
-    # UnsafePointer does not conform to Boolable;
+    # Pointer does not conform to Boolable;
     # null-check via Int address comparison.
     var data_ptr = (exported.buffers + 1)[]
     assert_true(Int(data_ptr) != 0)

@@ -37,21 +37,21 @@ GRAPH_JSON = r'''{
         {"path": "src/kafka_server/src/kafka_server/__init__.mojo", "sha256": "adb6e077153296fec9bb5360633bfc416bea93aac1f09c4e88bdb1ca1c88a7c5"},
         {"path": "src/kafka_server/src/kafka_server/produce_error.mojo", "sha256": "bb424b0f179fcd8abbaf4b4f31824366b39551c9cbfc6b5262c8352329925c1e"},
         {"path": "src/kafka_server/src/kafka_server/wire/__init__.mojo", "sha256": "dc109aefd0990a0b1b8ccac7f5cb993fa195e13f05da1a01975bb6c11dfec986"},
-        {"path": "src/kafka_server/src/kafka_server/wire/consumer_group.mojo", "sha256": "a79c868390c810adcd76a04d87108ddeb381907347fb3e528b9aceec63294deb"},
-        {"path": "src/kafka_server/src/kafka_server/wire/crc32c.mojo", "sha256": "2ce7458c307b0a06ecbb513d5e661eab3def3430e36ee63f2c2055863e812ab5"},
-        {"path": "src/kafka_server/src/kafka_server/wire/create_topics.mojo", "sha256": "9f3036ba5dd0bd498063d033e7c3d0105c384759d6356e9c8c82fcf8cf7134be"},
-        {"path": "src/kafka_server/src/kafka_server/wire/init_producer_id.mojo", "sha256": "525c73d067b042b6c33921520b2c823be9c8f3bfa0df8c892d91180a2b73ac8f"},
-        {"path": "src/kafka_server/src/kafka_server/wire/messages.mojo", "sha256": "6f066765014defbede6081b48a88090c4a9357d51aad34e8f6e3d09918ef8f45"},
-        {"path": "src/kafka_server/src/kafka_server/wire/produce_fetch.mojo", "sha256": "a9f0729c76ae4decc6f846ad656b47fa30cfce24bb408e04c3167d6789321e6e"},
-        {"path": "src/kafka_server/src/kafka_server/wire/record_batch_v2.mojo", "sha256": "3542bfd195be42729edce473636489ba8a8e171df6b8976b9b50186c3bf50a4f"},
-        {"path": "src/kafka_server/src/kafka_server/wire/transaction.mojo", "sha256": "04e4abc8b451beb043c1ae97ab93122c05e3f6ff5b814b301b3e6a51fc610a3d"},
-        {"path": "src/kafka_server/src/kafka_server/wire/wire.mojo", "sha256": "57cc3bd4ee29f7e062c69491fc503109ba24eb1e0f5c97e8a1d7a2393b36835d"}
+        {"path": "src/kafka_server/src/kafka_server/wire/consumer_group.mojo", "sha256": "b01b42d75b98654b5be424aed856f314acfdb62e6989778a8fcdc0be0adfbeee"},
+        {"path": "src/kafka_server/src/kafka_server/wire/crc32c.mojo", "sha256": "ecf30a826200229a676ab90604aa99f304185cddc0cd818cb85aa3c65958abd8"},
+        {"path": "src/kafka_server/src/kafka_server/wire/create_topics.mojo", "sha256": "739a83129ffde8ee2766848ef0e396c354a721cc8f253b43c99185360ced6d3e"},
+        {"path": "src/kafka_server/src/kafka_server/wire/init_producer_id.mojo", "sha256": "c2d071758351f532308cedc226752f702d8f6c72ba0d659cccf1aec90b80213e"},
+        {"path": "src/kafka_server/src/kafka_server/wire/messages.mojo", "sha256": "80cdb2be60408630ad87454c2235c0f320e28fe8a22073ed2c10453310f3f26d"},
+        {"path": "src/kafka_server/src/kafka_server/wire/produce_fetch.mojo", "sha256": "7d18a36c55edcb561234cd2c9a14c284337f21b2bcf58cd5873a852a507562f6"},
+        {"path": "src/kafka_server/src/kafka_server/wire/record_batch_v2.mojo", "sha256": "4cc191fd69d59c2a5a9abd8aea2240977ceb08b959fd19a3b4b48a3b18feefb9"},
+        {"path": "src/kafka_server/src/kafka_server/wire/transaction.mojo", "sha256": "27808fc3276efa30bf6a8c06df72ab044d5e5e27d7af258d6b5a84e64b1b73d1"},
+        {"path": "src/kafka_server/src/kafka_server/wire/wire.mojo", "sha256": "94f1d9ee2f4d91c06a24f7288447a09a892fef376dcbd5e0c39db489c79b4c75"}
       ],
       "deps": [],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["kafka_server.mojoc"],
-      "key": "9834caafc68fb1bd65cfa5768f909b72e30937696541a925433494242c172fec"
+      "key": "08e70c3a99f08bc19a3a671f552107a7965b27334c1d8cdead1158793687ac72"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_crc32c_portable.mojo",
@@ -66,7 +66,7 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_crc32c_portable.pass"],
-      "key": "97421c183a7c528217b14cd2b9032dde887594a6f8e4a0831470f401864bfcbc"
+      "key": "62774d313b0d0d78f9beb1288b0021c76cdfe35993bbe72db2b967f6c5d8f791"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_consumer_protocol.mojo",
@@ -81,7 +81,7 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_consumer_protocol.pass"],
-      "key": "ef16bb7a2a29929eb44058e02d53a05b6e84fc461ebf4b2ec2d8a08c335d0c11"
+      "key": "641a93179e3cd083f99cbae988113a80a408bbd50ada3e1f679f2c252925d34b"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_create_topics.mojo",
@@ -96,7 +96,7 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_create_topics.pass"],
-      "key": "d21e6a5833096709d3238d564660d20fe43a71e48af05aa636f55514bdb05504"
+      "key": "f5c4a358937a2ae29fa4f3e606557b3efde07a8723b83bb726910e87cd71e495"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_data_path.mojo",
@@ -111,7 +111,7 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_data_path.pass"],
-      "key": "e116ec6ee3dec77203afe647fb38fc2506520e92cf6a117b31649798c9b4e523"
+      "key": "4b785990023303b1cb66d8800e2b4af670cabe6ec5a5f3c940c653b6dfd12534"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_group_apis.mojo",
@@ -126,7 +126,7 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_group_apis.pass"],
-      "key": "0bde7bd8a2a5364465568caf5f25c886ce4c033d87793c813c57a2907f987661"
+      "key": "c251a1373b998fa35529730b85342fffad8dc56abb569164c18631f35871e5b7"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_init_producer_id.mojo",
@@ -141,7 +141,7 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_init_producer_id.pass"],
-      "key": "242d56ef6588da746b8ab098bbbcffa98ea7a1bde17c4a8430d8b9a4ac099037"
+      "key": "38905d63ec8f177cf348ff11b226a11ca34f4091702c024d708a6fc34efecb9d"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_metadata.mojo",
@@ -156,7 +156,7 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_metadata.pass"],
-      "key": "941e5ea9fe0f648efc9b4941be87a13be894954a2434da0ac0a649505be6dc37"
+      "key": "38491df92d528b70dd1b9417f493a7fd810c701456ad044fe25f56ec76bd6e97"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_offset_apis.mojo",
@@ -171,7 +171,7 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_offset_apis.pass"],
-      "key": "4d5eff980e914f1011a8f4921865d3b96d30f31da94642f73ef618feb82bf5ea"
+      "key": "42d6c3b0eb45c1ec792e4f521a4fa36c38c5cc5e35f196be10b3039e2f8df149"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_transaction.mojo",
@@ -186,7 +186,7 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_transaction.pass"],
-      "key": "a4e2d80aebcfe69f3acbe8b92d692071ba817d76c11e02b7dc4bc2f7847e3104"
+      "key": "6468d89ca6a7232f4078eb6892783cbf80fcf7c764047a6bba3bcc06de462852"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_edges.mojo",
@@ -201,7 +201,7 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_edges.pass"],
-      "key": "67ce177e0d64ae656b5bdca32335334b0ca68c7716167d756eaca3c297f201cd"
+      "key": "8a1679b470fd52609a5a7f7ef136eddb7e91a4a630afd4fed757f41167f3a5f1"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_hostile.mojo",
@@ -216,7 +216,7 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_hostile.pass"],
-      "key": "dfc0f3dec878c1ba4d5fe01e3f3065280e178f18c521567057e5914800b7de81"
+      "key": "159a54ca72a93b2cd7f420caad3a8e9fc9f6a9c9dacacc9897ab278fe270bcd8"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_v2.mojo",
@@ -231,7 +231,7 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_v2.pass"],
-      "key": "09b4de2c1f55b017a5638f2bc5fb9dfa9d4b4af317bea8fa8933e7ae653b2fc3"
+      "key": "321788e77601aaaa5b9cc188a44fdd97400fa3ab4b219d2f750bc8f50fbcc512"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_wire_codec.mojo",
@@ -246,7 +246,7 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_wire_codec.pass"],
-      "key": "678249e475b64816cb9a2ddc099d093c588de77087e802557bfe1d0481fefc43"
+      "key": "22d9271f1aad005871705b2f4336fd59b3ede92fbda5f1cf908812e096d120b5"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_wire_primitive_edges.mojo",
@@ -261,7 +261,7 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_wire_primitive_edges.pass"],
-      "key": "b2038d80461375b06298afb0b21d15e24d7b417e4bcc9fa14449d286be1b21ea"
+      "key": "2579d23115041d0261d59e039429b96592396e41579e1ae49551b6cfc5a5274f"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_produce_error_for.mojo",
@@ -276,7 +276,7 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_produce_error_for.pass"],
-      "key": "65f762c0223bac4e1bcd12a42aa6a1b33ca0decc992e410b91cd68191b8dcb12"
+      "key": "cd8ed0775959812508c723a85d287c5bdaeaecd965999ada7ab536b80b6d5009"
     }
   ]
 }
@@ -310,21 +310,21 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/kafka_server/src/kafka_server/__init__.mojo", "sha256": "adb6e077153296fec9bb5360633bfc416bea93aac1f09c4e88bdb1ca1c88a7c5"},
         {"path": "src/kafka_server/src/kafka_server/produce_error.mojo", "sha256": "bb424b0f179fcd8abbaf4b4f31824366b39551c9cbfc6b5262c8352329925c1e"},
         {"path": "src/kafka_server/src/kafka_server/wire/__init__.mojo", "sha256": "dc109aefd0990a0b1b8ccac7f5cb993fa195e13f05da1a01975bb6c11dfec986"},
-        {"path": "src/kafka_server/src/kafka_server/wire/consumer_group.mojo", "sha256": "a79c868390c810adcd76a04d87108ddeb381907347fb3e528b9aceec63294deb"},
-        {"path": "src/kafka_server/src/kafka_server/wire/crc32c.mojo", "sha256": "2ce7458c307b0a06ecbb513d5e661eab3def3430e36ee63f2c2055863e812ab5"},
-        {"path": "src/kafka_server/src/kafka_server/wire/create_topics.mojo", "sha256": "9f3036ba5dd0bd498063d033e7c3d0105c384759d6356e9c8c82fcf8cf7134be"},
-        {"path": "src/kafka_server/src/kafka_server/wire/init_producer_id.mojo", "sha256": "525c73d067b042b6c33921520b2c823be9c8f3bfa0df8c892d91180a2b73ac8f"},
-        {"path": "src/kafka_server/src/kafka_server/wire/messages.mojo", "sha256": "6f066765014defbede6081b48a88090c4a9357d51aad34e8f6e3d09918ef8f45"},
-        {"path": "src/kafka_server/src/kafka_server/wire/produce_fetch.mojo", "sha256": "a9f0729c76ae4decc6f846ad656b47fa30cfce24bb408e04c3167d6789321e6e"},
-        {"path": "src/kafka_server/src/kafka_server/wire/record_batch_v2.mojo", "sha256": "3542bfd195be42729edce473636489ba8a8e171df6b8976b9b50186c3bf50a4f"},
-        {"path": "src/kafka_server/src/kafka_server/wire/transaction.mojo", "sha256": "04e4abc8b451beb043c1ae97ab93122c05e3f6ff5b814b301b3e6a51fc610a3d"},
-        {"path": "src/kafka_server/src/kafka_server/wire/wire.mojo", "sha256": "57cc3bd4ee29f7e062c69491fc503109ba24eb1e0f5c97e8a1d7a2393b36835d"}
+        {"path": "src/kafka_server/src/kafka_server/wire/consumer_group.mojo", "sha256": "b01b42d75b98654b5be424aed856f314acfdb62e6989778a8fcdc0be0adfbeee"},
+        {"path": "src/kafka_server/src/kafka_server/wire/crc32c.mojo", "sha256": "ecf30a826200229a676ab90604aa99f304185cddc0cd818cb85aa3c65958abd8"},
+        {"path": "src/kafka_server/src/kafka_server/wire/create_topics.mojo", "sha256": "739a83129ffde8ee2766848ef0e396c354a721cc8f253b43c99185360ced6d3e"},
+        {"path": "src/kafka_server/src/kafka_server/wire/init_producer_id.mojo", "sha256": "c2d071758351f532308cedc226752f702d8f6c72ba0d659cccf1aec90b80213e"},
+        {"path": "src/kafka_server/src/kafka_server/wire/messages.mojo", "sha256": "80cdb2be60408630ad87454c2235c0f320e28fe8a22073ed2c10453310f3f26d"},
+        {"path": "src/kafka_server/src/kafka_server/wire/produce_fetch.mojo", "sha256": "7d18a36c55edcb561234cd2c9a14c284337f21b2bcf58cd5873a852a507562f6"},
+        {"path": "src/kafka_server/src/kafka_server/wire/record_batch_v2.mojo", "sha256": "4cc191fd69d59c2a5a9abd8aea2240977ceb08b959fd19a3b4b48a3b18feefb9"},
+        {"path": "src/kafka_server/src/kafka_server/wire/transaction.mojo", "sha256": "27808fc3276efa30bf6a8c06df72ab044d5e5e27d7af258d6b5a84e64b1b73d1"},
+        {"path": "src/kafka_server/src/kafka_server/wire/wire.mojo", "sha256": "94f1d9ee2f4d91c06a24f7288447a09a892fef376dcbd5e0c39db489c79b4c75"}
       ],
       "deps": [],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["kafka_server.mojoc"],
-      "key": "68581be81408f7917466d8aa7ea12bb5286772e363d0936cf747656041fc3e9e"
+      "key": "8bf99c6fbadfa67ea6ef567b989d7416a0800f28c4c3bc197d4c53d7e5d28a61"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_crc32c_portable.mojo",
@@ -339,7 +339,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_crc32c_portable.pass"],
-      "key": "b95414a68add9b61d82f789e7d37e32ca82f4dabd7faa129f703549bd1d9588e"
+      "key": "1cbde3d1c4c5c258c61acf80f770517217848993968e53525a5e0cbdaef2c5d5"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_consumer_protocol.mojo",
@@ -354,7 +354,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_consumer_protocol.pass"],
-      "key": "752bd471c09c488be34fd976e40ca3d6ed943000c345c31079cc9b6236130654"
+      "key": "88e8783d5b1eb8c3f592346d3ee322285e25b3ffeb8dea03955191d2d398a92c"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_create_topics.mojo",
@@ -369,7 +369,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_create_topics.pass"],
-      "key": "0b221e80d4b5423aa3a3d247172ba73e4ea677e2d8fafa1e04be79081126411e"
+      "key": "ff136f6fe31b3bc0d09570868438a09c279a77e2ba17ff9739ba10f39270d8e6"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_data_path.mojo",
@@ -384,7 +384,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_data_path.pass"],
-      "key": "3426cd802d842853e98e70a3c4533ed69d5f8f68c5a2b20eb11ab61b25b8723c"
+      "key": "9cbdeb40972cdffba8648eb562dab4c7d8c6fc2accc0a00ed813f00981968407"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_group_apis.mojo",
@@ -399,7 +399,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_group_apis.pass"],
-      "key": "4406756485a116057d68952114c705069b7a7a951c3691bd962081e355926b56"
+      "key": "7dcd0b11186c030b16130eafdfb046f36c0b2a36eda95a963b963453e793c66c"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_init_producer_id.mojo",
@@ -414,7 +414,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_init_producer_id.pass"],
-      "key": "9f9aa782cab74d1128fc23dccac5f74faf13ef2b98982856ec81a0895acd8729"
+      "key": "2b356b8b0a2920087528163df8941cf6b23602987ff2bd93d8be8fa23efd85d5"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_metadata.mojo",
@@ -429,7 +429,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_metadata.pass"],
-      "key": "c0af21bd781d8e5f031d3fc998989be2fa997ca0dca2654442a4aff7f612260e"
+      "key": "e459e2ca760119dd0c53b31d4cd68d5b0f16055a4fa837253c9b16d3642368a9"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_offset_apis.mojo",
@@ -444,7 +444,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_offset_apis.pass"],
-      "key": "3b79256beeb0aebdce07205fe083b8aebad59fa6a3b9dda19abc64f64c91bbbf"
+      "key": "79456bbacd49681228b193ab2ad119db08469ba1bd521a3e296625c77f2de1df"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_transaction.mojo",
@@ -459,7 +459,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_transaction.pass"],
-      "key": "95102b0fe8e4bcb3e307bf48b3f0ed6c31dd7f06ee750eadc40e3a529f74f7be"
+      "key": "3120dfad2b27d85c920dc2863cfe3e7a58a6a9e47a3603e131379a4e1dfa5896"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_edges.mojo",
@@ -474,7 +474,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_edges.pass"],
-      "key": "310b9763d39670a6f981116da695fd2ea2d655f05eb097e519f24faf83681299"
+      "key": "24258c4f2b47b56c030dafbe7207587abd004e385a177025f537aca3e8f77563"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_hostile.mojo",
@@ -489,7 +489,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_hostile.pass"],
-      "key": "ad61060492b8cd1cb4a5896c9ace98db93f586fde7983405e7c8d2d4e72fab32"
+      "key": "dd76433b4ff5a231f1da9277fec068c98b33c023d64994cce949b68359b2170c"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_v2.mojo",
@@ -504,7 +504,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_v2.pass"],
-      "key": "4b8b79b675016a16fb4132cd22d6540c2a455c40d4a83bf52a00a7375d361cbd"
+      "key": "bfa1c3965fda902ff022a13245182a1b5d7460de479d971f3c97acddd86a53bd"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_wire_codec.mojo",
@@ -519,7 +519,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_wire_codec.pass"],
-      "key": "2661a5a56f8db664ad27fb5f0d8e77a3b8a07dbd475c2cb46bc7d5213d634619"
+      "key": "46095e3d113173f4dbd9c0f3611f70c171055a20a0412361941f8fc0070e546c"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_wire_primitive_edges.mojo",
@@ -534,7 +534,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_wire_primitive_edges.pass"],
-      "key": "e5928d1e5fe9e046f0f8f72b9413d77d63107cf028e599f4e43b3fb96344f847"
+      "key": "7cc9c799e23ab7993d6162ff0b0ea3d2d6e9a71490640e5282e69fa46b4bfa0a"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_produce_error_for.mojo",
@@ -549,7 +549,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_produce_error_for.pass"],
-      "key": "fa1b4ef63dab3be5107998e315cea016feaa852dd7a81c5316a52e0b457f3735"
+      "key": "04f8fb2ba0a846b8258663a69d0bcfafb746924d622349224fd7bf052b387427"
     }
   ]
 }
@@ -580,21 +580,21 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/kafka_server/src/kafka_server/__init__.mojo", "sha256": "adb6e077153296fec9bb5360633bfc416bea93aac1f09c4e88bdb1ca1c88a7c5"},
         {"path": "src/kafka_server/src/kafka_server/produce_error.mojo", "sha256": "bb424b0f179fcd8abbaf4b4f31824366b39551c9cbfc6b5262c8352329925c1e"},
         {"path": "src/kafka_server/src/kafka_server/wire/__init__.mojo", "sha256": "dc109aefd0990a0b1b8ccac7f5cb993fa195e13f05da1a01975bb6c11dfec986"},
-        {"path": "src/kafka_server/src/kafka_server/wire/consumer_group.mojo", "sha256": "a79c868390c810adcd76a04d87108ddeb381907347fb3e528b9aceec63294deb"},
-        {"path": "src/kafka_server/src/kafka_server/wire/crc32c.mojo", "sha256": "2ce7458c307b0a06ecbb513d5e661eab3def3430e36ee63f2c2055863e812ab5"},
-        {"path": "src/kafka_server/src/kafka_server/wire/create_topics.mojo", "sha256": "9f3036ba5dd0bd498063d033e7c3d0105c384759d6356e9c8c82fcf8cf7134be"},
-        {"path": "src/kafka_server/src/kafka_server/wire/init_producer_id.mojo", "sha256": "525c73d067b042b6c33921520b2c823be9c8f3bfa0df8c892d91180a2b73ac8f"},
-        {"path": "src/kafka_server/src/kafka_server/wire/messages.mojo", "sha256": "6f066765014defbede6081b48a88090c4a9357d51aad34e8f6e3d09918ef8f45"},
-        {"path": "src/kafka_server/src/kafka_server/wire/produce_fetch.mojo", "sha256": "a9f0729c76ae4decc6f846ad656b47fa30cfce24bb408e04c3167d6789321e6e"},
-        {"path": "src/kafka_server/src/kafka_server/wire/record_batch_v2.mojo", "sha256": "3542bfd195be42729edce473636489ba8a8e171df6b8976b9b50186c3bf50a4f"},
-        {"path": "src/kafka_server/src/kafka_server/wire/transaction.mojo", "sha256": "04e4abc8b451beb043c1ae97ab93122c05e3f6ff5b814b301b3e6a51fc610a3d"},
-        {"path": "src/kafka_server/src/kafka_server/wire/wire.mojo", "sha256": "57cc3bd4ee29f7e062c69491fc503109ba24eb1e0f5c97e8a1d7a2393b36835d"}
+        {"path": "src/kafka_server/src/kafka_server/wire/consumer_group.mojo", "sha256": "b01b42d75b98654b5be424aed856f314acfdb62e6989778a8fcdc0be0adfbeee"},
+        {"path": "src/kafka_server/src/kafka_server/wire/crc32c.mojo", "sha256": "ecf30a826200229a676ab90604aa99f304185cddc0cd818cb85aa3c65958abd8"},
+        {"path": "src/kafka_server/src/kafka_server/wire/create_topics.mojo", "sha256": "739a83129ffde8ee2766848ef0e396c354a721cc8f253b43c99185360ced6d3e"},
+        {"path": "src/kafka_server/src/kafka_server/wire/init_producer_id.mojo", "sha256": "c2d071758351f532308cedc226752f702d8f6c72ba0d659cccf1aec90b80213e"},
+        {"path": "src/kafka_server/src/kafka_server/wire/messages.mojo", "sha256": "80cdb2be60408630ad87454c2235c0f320e28fe8a22073ed2c10453310f3f26d"},
+        {"path": "src/kafka_server/src/kafka_server/wire/produce_fetch.mojo", "sha256": "7d18a36c55edcb561234cd2c9a14c284337f21b2bcf58cd5873a852a507562f6"},
+        {"path": "src/kafka_server/src/kafka_server/wire/record_batch_v2.mojo", "sha256": "4cc191fd69d59c2a5a9abd8aea2240977ceb08b959fd19a3b4b48a3b18feefb9"},
+        {"path": "src/kafka_server/src/kafka_server/wire/transaction.mojo", "sha256": "27808fc3276efa30bf6a8c06df72ab044d5e5e27d7af258d6b5a84e64b1b73d1"},
+        {"path": "src/kafka_server/src/kafka_server/wire/wire.mojo", "sha256": "94f1d9ee2f4d91c06a24f7288447a09a892fef376dcbd5e0c39db489c79b4c75"}
       ],
       "deps": [],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["kafka_server.mojoc"],
-      "key": "9a4e7676050b83ab9fc79dac59fe15af54f66a9eb0686e6bf35d74271db58476"
+      "key": "64171848686925ae5b5e226277a74fc6c49f03cad344a3977a2b16f094d4b639"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_crc32c_portable.mojo",
@@ -609,7 +609,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_crc32c_portable.pass"],
-      "key": "d261d770dbfc258c6e82d06266a74dec477fdead81c4b30245f833f588de05f0"
+      "key": "c140d5d2f68a01da9c8ef7718f3a4f0187bcfd3cb73e09010feebe37d89ecd0d"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_consumer_protocol.mojo",
@@ -624,7 +624,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_consumer_protocol.pass"],
-      "key": "9fc4503b59a3d961517c126d62f5e528d846f978e1f4dfe387841a1e29b61052"
+      "key": "7eb00fc09e138ec4fe2d18a5a1268ba18d7f835d06c933907304bff1bcc0902e"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_create_topics.mojo",
@@ -639,7 +639,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_create_topics.pass"],
-      "key": "a83d0d8d9eaa47bc3fffeba333becfe65bee983856c4c51bce99ee5ada6e4fac"
+      "key": "d1f0684bb23c64c1ed1b57c8a7eee23dd531d97fd7c97fe8b8c246fd20edaebc"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_data_path.mojo",
@@ -654,7 +654,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_data_path.pass"],
-      "key": "3f048d370e47b8442a0335f584914beb25c6b543d5386057dc13426c015e2819"
+      "key": "30cdb922eb49c482229dac416a9faa03611f8444a6263e31e6937cee3e73e401"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_group_apis.mojo",
@@ -669,7 +669,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_group_apis.pass"],
-      "key": "5fb5be77f02d24833f4f4afc498b4844085f9e10d6da97709d4a2afae1b3d8d3"
+      "key": "a5aa4b65bb91d7c13f78a5329d63e3f45c22c20a3951d7cadf5eae95bf91b323"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_init_producer_id.mojo",
@@ -684,7 +684,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_init_producer_id.pass"],
-      "key": "98a3dfd8b321099e72251b7b8fff154f03b7d746a9d78ed6ab3e9c0e874058bd"
+      "key": "b3e6b9bacfb94ed55c97336526d618789165e2b603ed8222d917c2e70721f4a4"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_metadata.mojo",
@@ -699,7 +699,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_metadata.pass"],
-      "key": "baf3e9e4cb4ff6cb74edd09b4cc99879ccd53dfecdbc699014be7c2d77292c33"
+      "key": "e9de0827148a41488368a72698734c73d84c3b9a54321159e4fc4e4f58598699"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_offset_apis.mojo",
@@ -714,7 +714,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_offset_apis.pass"],
-      "key": "140a5595855482af51efe96778f0b3202b9b2f1ac25da54faf5559a2d2127636"
+      "key": "03937d3574c983a02ae31041f564f2333f0762a5a728d8d6b9f2b6e93cecc650"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_golden_transaction.mojo",
@@ -729,7 +729,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_golden_transaction.pass"],
-      "key": "9f1710676782185cc1563c4f86e0fdbf6ecfa2c100294fe49cbce00febffb427"
+      "key": "43c46d2d4b3480119e36be3834a5f4ae9cf1493f5c2183d03e8ab7fc90818e7b"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_edges.mojo",
@@ -744,7 +744,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_edges.pass"],
-      "key": "8dfef1d218b961194feda375247044f7c8b96f0b81e07a2b04b36b6c87c9a645"
+      "key": "e294f432ed8fbc12bae051f0f692527708becf4c2988a8095cd78eabd51146e7"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_hostile.mojo",
@@ -759,7 +759,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_hostile.pass"],
-      "key": "e703fe553ba5669069647c8ef01983447bf6745f1fb641c73685e451a485dfcc"
+      "key": "3697e6e1f3faf799e7e3812e0a54cf2cdacafc64d7a253cfc54cdf1b46cce26c"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_record_batch_v2.mojo",
@@ -774,7 +774,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_record_batch_v2.pass"],
-      "key": "d5ef31916f41181db811289bcf6b97d1016b1709ba2c0cbfc9cc1dd957a7e315"
+      "key": "38243b22a8ab153e3725504047a530a8f9076228915b42d667530bf83b110f17"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_wire_codec.mojo",
@@ -789,7 +789,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_wire_codec.pass"],
-      "key": "80f87e06948f5742c575c77cf6be1841e607356dc573b68e3bcbb14cfe084f14"
+      "key": "1a4dd39a300fb181c5efbdc3103dee19a435ed4fb6e6b7790999056351526d74"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_kafka_wire_primitive_edges.mojo",
@@ -804,7 +804,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_kafka_wire_primitive_edges.pass"],
-      "key": "eef6195eb447abae93146f6f03ee6dfeaf0ecfbc497f9302180e688f7fe54707"
+      "key": "9ce015dfb878358776af98d9184039d3a170791e015e9556026cc2b420904c72"
     },
     {
       "id": "komira-ai/kafka_server@0.1.0#mojo1.1.0/test:src/kafka_server/tests/test_produce_error_for.mojo",
@@ -819,7 +819,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_produce_error_for.pass"],
-      "key": "055ac021f7a9e3bc22b2780622c246099bc282234a2662afe373b021eddda3fe"
+      "key": "b21d0b22c0816d78bf28dab495dbfa6797929383ff922c67707452ddfa8c470c"
     }
   ]
 }

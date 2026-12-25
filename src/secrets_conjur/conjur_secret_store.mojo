@@ -187,7 +187,7 @@ struct ConjurSecretStore[C: Connector, T: ConjurAuthSource](
 
     Fields are a `def () thin -> C` fn-ptr (a code pointer, no heap), the
     moved-in auth source `T`, and the flat-String appliance config. No
-    wildcard-origin field, no UnsafePointer field; no secret is ever a struct
+    wildcard-origin field, no Pointer field; no secret is ever a struct
     field (the resolved value is built in the frame and returned)."""
 
     # The connector factory for the secret READ — a `thin` (non-raising,

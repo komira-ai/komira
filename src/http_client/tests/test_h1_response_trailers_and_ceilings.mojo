@@ -35,7 +35,7 @@
 # `test_h1_response_trailer_and_extension_limits_conformance.mojo` and are
 # RED on purpose — they are the finding, not a defect in the test.
 #
-# No UnsafePointer crosses a module boundary here; no wildcard origin.
+# No Pointer crosses a module boundary here; no wildcard origin.
 # =============================================================================
 
 from std.sys.info import CompilationTarget

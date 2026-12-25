@@ -71,7 +71,7 @@ def _build_byte_array_page(
         ptr[pos + 3] = UInt8((n >> 24) & 0xFF)
         pos += 4
         if n > 0:
-            var src = s.unsafe_ptr().bitcast[UInt8]()
+            var src = s.unsafe_ptr().unsafe_bitcast[UInt8]()
             for b in range(n):
                 ptr[pos + b] = src[b]
         pos += n
@@ -139,7 +139,7 @@ def _build_byte_array_page_cut(
         ptr[pos + 2] = UInt8((n >> 16) & 0xFF)
         ptr[pos + 3] = UInt8((n >> 24) & 0xFF)
         pos += 4
-        var src = s.unsafe_ptr().bitcast[UInt8]()
+        var src = s.unsafe_ptr().unsafe_bitcast[UInt8]()
         for b in range(n):
             ptr[pos + b] = src[b]
         pos += n

@@ -30,7 +30,7 @@
 # alignment/SIMD-tail-pad requirement, not a re-serialize).
 #
 # Encapsulation: this struct holds only owned `List` fields and exposes a
-# value-typed API (push spans / build a Column). No UnsafePointer crosses the
+# value-typed API (push spans / build a Column). No Pointer crosses the
 # module boundary.
 # =============================================================================
 

@@ -2,9 +2,9 @@
 # supervisor.proc_ffi — FFI thunks over _proc_shim.c.
 # =============================================================================
 #
-# Typed-scalar in/out only. Every UnsafePointer here is
+# Typed-scalar in/out only. Every Pointer here is
 # INTERNAL to a thunk, confined to:
-#   * out-param scalar slots the shim writes into (UnsafePointer(to=local)),
+#   * out-param scalar slots the shim writes into (Pointer(to=local)),
 #   * the byte-blob marshal for argv/envp (a function-LOCAL List[UInt8] kept
 #     alive across the syscall via an explicit anchor read),
 #   * the pipe-drain buffer (a caller-owned mut List[UInt8]).
@@ -125,7 +125,7 @@ def proc_spawn(
 
     # Always pass a VALID cwd pointer (an empty String still yields a
     # NUL-terminated C string); the C shim applies it only when has_cwd!=0.
-    # This sidesteps building a null UnsafePointer[Int8] (no default null ctor)
+    # This sidesteps building a null Pointer[Int8] (no default null ctor)
     # and keeps the FFI surface pointer-typed-uniform.
     var cwd_local = cwd
     var cwd_ptr = cwd_local.as_c_string_span().ptr()
@@ -133,9 +133,9 @@ def proc_spawn(
     var argv_ptr = argv_blob.unsafe_ptr()
     var env_ptr = env_blob.unsafe_ptr()
 
-    var sout_ptr = UnsafePointer(to=out_stdout_fd)
-    var serr_ptr = UnsafePointer(to=out_stderr_fd)
-    var pid_ptr = UnsafePointer(to=out_pid)
+    var sout_ptr = Pointer(to=out_stdout_fd)
+    var serr_ptr = Pointer(to=out_stderr_fd)
+    var pid_ptr = Pointer(to=out_pid)
 
     var rc = external_call["komira_proc_spawn", Int32](
         path_ptr,
@@ -196,10 +196,10 @@ def proc_spawn_stdin(
     var cwd_ptr = cwd_local.as_c_string_span().ptr()
     var argv_ptr = argv_blob.unsafe_ptr()
     var env_ptr = env_blob.unsafe_ptr()
-    var sout_ptr = UnsafePointer(to=out_stdout_fd)
-    var serr_ptr = UnsafePointer(to=out_stderr_fd)
-    var sin_ptr = UnsafePointer(to=out_stdin_fd)
-    var pid_ptr = UnsafePointer(to=out_pid)
+    var sout_ptr = Pointer(to=out_stdout_fd)
+    var serr_ptr = Pointer(to=out_stderr_fd)
+    var sin_ptr = Pointer(to=out_stdin_fd)
+    var pid_ptr = Pointer(to=out_pid)
 
     var rc = external_call["komira_proc_spawn_stdin", Int32](
         path_ptr,
@@ -269,7 +269,7 @@ def proc_spawn_detached(
     var path_ptr = path_local.as_c_string_span().ptr()
     var argv_ptr = argv_blob.unsafe_ptr()
     var env_ptr = env_blob.unsafe_ptr()
-    var pid_ptr = UnsafePointer(to=out_pid)
+    var pid_ptr = Pointer(to=out_pid)
 
     var rc = external_call["komira_proc_spawn_detached", Int32](
         path_ptr,
@@ -452,10 +452,10 @@ def proc_reap(pid: Int32, nohang: Bool) -> ReapStatus:
     var r = external_call["komira_proc_reap", Int32](
         pid,
         Int32(1) if nohang else Int32(0),
-        UnsafePointer(to=out_exited),
-        UnsafePointer(to=out_exitcode),
-        UnsafePointer(to=out_signaled),
-        UnsafePointer(to=out_signal),
+        Pointer(to=out_exited),
+        Pointer(to=out_exitcode),
+        Pointer(to=out_signaled),
+        Pointer(to=out_signal),
     )
     _ = out_exited
     _ = out_exitcode
@@ -513,8 +513,8 @@ def proc_probe_children() raises -> ChildProbe:
     # SAFETY: both pointers are to the two locals above, which outlive the
     # call; the shim writes them synchronously and keeps neither.
     var r = external_call["komira_proc_probe_children", Int32](
-        UnsafePointer(to=out_exited_pid),
-        UnsafePointer(to=out_errno),
+        Pointer(to=out_exited_pid),
+        Pointer(to=out_errno),
     )
     _ = out_exited_pid
     _ = out_errno

@@ -48,7 +48,6 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
 
 from crypto.cert.pki_types import (
     PKI_LIBRARY,
@@ -74,18 +73,18 @@ comptime _FFI_ORIGIN = ImmStaticOrigin
 # passed to `external_call`. Its concrete origin, ImmStaticOrigin, does not tie
 # the owner, so each call site keeps the owner alive past the call (see
 # Ownership above).
-comptime _FfiHandle = UnsafePointer[NoneType, _FFI_ORIGIN]
+comptime _FfiHandle = Pointer[NoneType, _FFI_ORIGIN]
 # SAFETY: `_FfiByte` points at bytes that are alive for one synchronous call:
 # a span the caller borrows (`_byte_ptr`), a list the caller holds mutably
 # (`_out_ptr`), or a buffer aws-lc allocated that a `_Bytes` owner frees once.
 # Mojo reads through it only in `_copy_out`, at most the length aws-lc
 # returned, while that owner is borrowed. Concrete origin: ImmStaticOrigin.
-comptime _FfiByte = UnsafePointer[UInt8, _FFI_ORIGIN]
+comptime _FfiByte = Pointer[UInt8, _FFI_ORIGIN]
 # SAFETY: `_FfiBytePtr` is the address of a local or a `_Bytes` field holding
 # a `_FfiByte` (`_addr_of`): a `uint8_t **` that aws-lc writes one pointer
 # through during one synchronous call while the caller's variable is alive.
 # Concrete origin: ImmStaticOrigin.
-comptime _FfiBytePtr = UnsafePointer[_FfiByte, _FFI_ORIGIN]
+comptime _FfiBytePtr = Pointer[_FfiByte, _FFI_ORIGIN]
 
 # aws-lc's numbers (include/openssl/nid.h, evp.h).
 comptime _EVP_PKEY_EC = Int32(408)  # EVP_PKEY_EC, NID_X9_62_id_ecPublicKey
@@ -97,13 +96,13 @@ def _ffi_null() -> _FfiHandle:
     """A NULL handle, for an owner that holds nothing yet and for a C NULL
     argument.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` has the layout of the bare
+    # SAFETY: `Optional[Pointer[...]]` has the layout of the bare
     # pointer, and `None` is its all-zero (NULL) bit pattern; reading the
     # `Optional` slot as the pointer type gives NULL without the removed null
     # constructor and without `unsafe_from_address` (rsa_sign_ffi.mojo).
     """
     var none: Optional[_FfiHandle] = None
-    return UnsafePointer(to=none).bitcast[_FfiHandle]()[]
+    return Pointer(to=none).unsafe_bitcast[_FfiHandle]()[]
 
 
 @always_inline
@@ -147,7 +146,7 @@ def _addr_of(mut p: _FfiByte) -> _FfiBytePtr:
     # keeps the address no longer than the call.
     """
     return (
-        UnsafePointer(to=p)
+        Pointer(to=p)
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[_FFI_ORIGIN]()
     )
@@ -155,7 +154,7 @@ def _addr_of(mut p: _FfiByte) -> _FfiBytePtr:
 
 def _null_bytes() -> _FfiByte:
     """A NULL byte pointer: an `i2d_*` output aws-lc allocates."""
-    return _ffi_null().bitcast[UInt8]()
+    return _ffi_null().unsafe_bitcast[UInt8]()
 
 
 def _clear_errors():
@@ -386,10 +385,10 @@ def _parse_pkcs8(der: Span[UInt8, _], function: StaticString) raises -> _Pkey:
     # SAFETY: `cbs` is this frame's; CBS_init writes its two words, and the
     # calls below read and advance it while `der` is borrowed by this function.
     var cbs_ptr = (
-        UnsafePointer(to=cbs)
+        Pointer(to=cbs)
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[_FFI_ORIGIN]()
-        .bitcast[NoneType]()
+        .unsafe_bitcast[NoneType]()
     )
     # FFI-BOUNDARY: CBS_init stores `der`'s address and length in `cbs`; no
     # allocation.
@@ -488,7 +487,7 @@ def _pkcs8_der(key: _Pkey, function: StaticString) raises -> List[UInt8]:
     ](info.p, _addr_of(out.p))
     _ = info.p  # `info` is alive across the call (see Ownership).
     _ = _need(
-        out.p.bitcast[NoneType](),
+        out.p.unsafe_bitcast[NoneType](),
         PKI_LIBRARY,
         function,
         "i2d_PKCS8_PRIV_KEY_INFO failed",
@@ -505,7 +504,7 @@ def _spki_der(key: _Pkey, function: StaticString) raises -> List[UInt8]:
         "komira_awslc_i2d_PUBKEY", Int32, _FfiHandle, _FfiBytePtr
     ](key.p, _addr_of(out.p))
     _ = _need(
-        out.p.bitcast[NoneType](), PKI_LIBRARY, function, "i2d_PUBKEY failed"
+        out.p.unsafe_bitcast[NoneType](), PKI_LIBRARY, function, "i2d_PUBKEY failed"
     )
     return _copy_out(out, Int(n))
 
@@ -589,7 +588,7 @@ def _sec1_der(key: _Pkey, function: StaticString) raises -> List[UInt8]:
         "komira_awslc_i2d_ECPrivateKey", Int32, _FfiHandle, _FfiBytePtr
     ](ec, _addr_of(out.p))
     _ = _need(
-        out.p.bitcast[NoneType](),
+        out.p.unsafe_bitcast[NoneType](),
         PKI_LIBRARY,
         function,
         "i2d_ECPrivateKey failed",

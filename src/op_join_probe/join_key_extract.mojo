@@ -31,7 +31,7 @@
 # its own rows' slots.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys import num_physical_cores
 from std.time import perf_counter_ns
 
@@ -101,17 +101,17 @@ struct _KeyHashWork(SharedChunkWork):
         # SAFETY: the driver below instantiates `fork_join_shared` with
         # In=StringArray[HeapRegion] and P=_KeyHashSlots; the bitcasts recover
         # those concrete types. Neither pointer escapes this function.
-        var sp = UnsafePointer(to=input).bitcast[StringArray[HeapRegion]]()
-        var bp = UnsafePointer(to=payload).bitcast[_KeyHashSlots]()
+        var sp = Pointer(to=input).unsafe_bitcast[StringArray[HeapRegion]]()
+        var bp = Pointer(to=payload).unsafe_bitcast[_KeyHashSlots]()
 
         var off_view = sp[].offsets.view_ro()
-        var off_ptr = off_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var off_ptr = off_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         var data_view = sp[].data.view_ro()
-        var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+        var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
         var has_validity = sp[].validity.__bool__()
 
         var dst_view = bp[].slots.value().view_mut()
-        var dst = dst_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var dst = dst_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
 
         var lo = self.chunk_lo[chunk_id]
         var hi = self.chunk_lo[chunk_id + 1]
@@ -356,9 +356,9 @@ def _numeric_key_slots[
         # is a fresh local allocation, so the two cannot alias even when the
         # caller's source was itself an Int64 array.
         var sv = src.view_ro()
-        var sp = sv._unsafe_ptr().bitcast[Scalar[dt]]()
+        var sp = sv._unsafe_ptr().unsafe_bitcast[Scalar[dt]]()
         var dv = out.view_mut()
-        var dp = dv._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var dp = dv._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         var has_validity = src.validity.__bool__()
         var soff = src.offset
         for r in range(n):
@@ -575,7 +575,7 @@ def extract_join_key_columns_typed[
             var da = col.as_dictionary()
             var dict_data_len = da.dictionary.data_length
             var dict_data_view_fp = da.dictionary.data.view_ro()
-            var dict_data_ptr = dict_data_view_fp._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+            var dict_data_ptr = dict_data_view_fp._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
             var fp = _fnv1a_hash_bytes(dict_data_ptr, dict_data_len)
             _ = da.dictionary.data  # keepalive for fingerprint loop
             var decoded = _decode_dict_to_string_array(da)

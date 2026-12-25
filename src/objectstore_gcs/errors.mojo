@@ -7,7 +7,7 @@
 # out of a raised message. The mapping from a gRPC status code onto those
 # kinds belongs to the gRPC backend (grpc_backend.mojo), not here.
 #
-# Pure functions over String; no UnsafePointer.
+# Pure functions over String; no Pointer.
 # =============================================================================
 
 comptime GCS_ERR_NONE: UInt8 = 0

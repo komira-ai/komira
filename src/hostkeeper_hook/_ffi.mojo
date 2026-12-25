@@ -6,7 +6,7 @@
 #   (`_hook_shim.c`, cxx_library `komira_hostkeeper_hook_posix`). Every
 #   pointer it passes is one of three things, each owned here and valid for
 #   the synchronous call only: a NUL-terminated copy of a path, held in a
-#   local `var` across the call; a local out-slot (`UnsafePointer(to=local)`);
+#   local `var` across the call; a local out-slot (`Pointer(to=local)`);
 #   or a local `List[UInt8]` buffer the shim writes at most `len` bytes of.
 #   The shim allocates nothing and keeps no pointer. A descriptor the shim
 #   returns is the caller's, closed with `_close`; the callers in this package

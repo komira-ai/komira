@@ -89,7 +89,7 @@ def _first_diff(a_list: List[UInt8], b_list: List[UInt8], n: Int) -> Int:
     var b = b_list.unsafe_ptr()
     var i = 0
     while i + 64 <= n:
-        if a.load[width=64](i).ne(b.load[width=64](i)).reduce_or():
+        if a.unsafe_load[width=64](i).ne(b.unsafe_load[width=64](i)).reduce_or():
             break
         i += 64
     while i < n:

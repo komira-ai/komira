@@ -31,7 +31,7 @@
 # presence of the `l0_posting` footer slot (`SplitView.has_l0_posting()`), not a
 # front byte, so a read fan-out routes per split.
 #
-# This module has no UnsafePointer in any signature. All substrate is plain
+# This module has no Pointer in any signature. All substrate is plain
 # `List[UInt8]`, `List[Int]`, `List[UInt64]` and `List[List[Int]]`. The borrowed
 # StringColumnView the analyzer reads has a concrete origin.
 # =============================================================================

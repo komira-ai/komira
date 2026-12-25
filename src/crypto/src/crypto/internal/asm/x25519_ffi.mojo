@@ -44,9 +44,9 @@
 # Public API:
 #   * `x25519_scalarmult(scalar, peer_public, mut shared_out) -> Bool`
 #     takes Span[UInt8, _] + mut Array[UInt8, 32] — ZERO
-#     UnsafePointer in the public signature.
+#     Pointer in the public signature.
 # Internal FFI:
-#   * The `external_call["komira_awslc_X25519", ...]` site uses `UnsafePointer(to=...)`
+#   * The `external_call["komira_awslc_X25519", ...]` site uses `Pointer(to=...)`
 #     with INFERRED origin (NOT wildcard widening), following the same
 #     pattern as `sha256_compress.mojo` (and `zeroize.mojo` for memset_s).
 #   * ZERO `unsafe_from_address`.
@@ -56,7 +56,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 
 # -----------------------------------------------------------------------------
@@ -115,7 +115,7 @@ def x25519_scalarmult(
     # three buffers are caller-owned for the duration of this
     # synchronous call; AWS-LC retains no pointer past the call.
     #
-    # Pointers are constructed via `UnsafePointer(to=x).bitcast[UInt8]()`
+    # Pointers are constructed via `Pointer(to=x).unsafe_bitcast[UInt8]()`
     # following the in-package pattern in `sha256_compress.mojo` and
     # `zeroize.mojo` (memset_s).
     # Origin is INFERRED from the locals `shared_out` (mut Array)
@@ -130,8 +130,8 @@ def x25519_scalarmult(
     # incompatible with `Span[UInt8, _]` inputs potentially having
     # immutable origin.
     var rc = external_call["komira_awslc_X25519", Int32](
-        UnsafePointer(to=shared_out[0]).bitcast[UInt8](),
-        scalar.unsafe_ptr().bitcast[UInt8](),
-        peer_public.unsafe_ptr().bitcast[UInt8](),
+        Pointer(to=shared_out[0]).unsafe_bitcast[UInt8](),
+        scalar.unsafe_ptr().unsafe_bitcast[UInt8](),
+        peer_public.unsafe_ptr().unsafe_bitcast[UInt8](),
     )
     return Int(rc) == 1

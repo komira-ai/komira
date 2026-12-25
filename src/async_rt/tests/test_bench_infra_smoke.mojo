@@ -11,7 +11,8 @@
 
 from std.testing import assert_equal, assert_true
 from atomic_alias import AtomicI32
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 from async_rt.spawner.spawner import (
     ForkJoinSpawner,
@@ -60,7 +61,7 @@ def test_bench_wake_round_trip_shape_compiles_and_runs() raises:
     """Smoke: wake_one_by_address with no waiter parked. Mirrors the
     bench_wake_round_trip API surface — no waiter parked → kernel
     returns 0 woken."""
-    var raw = alloc[AtomicI32](1)
+    var raw = unsafe_alloc[AtomicI32](1)
     raw[] = AtomicI32(Int32(0))
     var word = OwnedPointer[AtomicI32](unsafe_from_raw_pointer=raw)
     var i = 0

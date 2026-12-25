@@ -90,7 +90,7 @@ json (the JSON DOM, used only to DISCOVER descriptors, never to
 re-serialize a manifest) and async_rt (BlockingRuntime).
 
 Encapsulation: the public API exposes only typed values, owned
-`String` / `List[UInt8]`, and the seam conformer structs. No UnsafePointer
+`String` / `List[UInt8]`, and the seam conformer structs. No Pointer
 crosses the module boundary; no wildcard origins; no unsafe_from_address.
 """
 

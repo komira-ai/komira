@@ -25,7 +25,7 @@
 # assert equality, across all 6 codecs.
 #
 # Encapsulation: public API takes a borrowed RecordBatch + schema and a path /
-# returns owned List[UInt8]. No UnsafePointer crosses any module boundary.
+# returns owned List[UInt8]. No Pointer crosses any module boundary.
 # =============================================================================
 
 from arrow.arrow_types import ArrowType

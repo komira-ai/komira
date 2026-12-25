@@ -32,7 +32,7 @@
 #      right matches. No thread is involved (the task is driven inline here, as
 #      the spawner would).
 #
-# No UnsafePointer in any signature. The posting, doc-store and fast-field
+# No Pointer in any signature. The posting, doc-store and fast-field
 # builders use plain List storage; the views are owned function-local Lists.
 # =============================================================================
 

@@ -34,7 +34,7 @@
 #   `d > <micros>` kept NONE -- neither is DuckDB's answer, so each assertion
 #   below is red on the unfixed kernel for a reason, not by coincidence.
 #
-# Encapsulation: NO UnsafePointer / wildcard origins.
+# Encapsulation: NO Pointer / wildcard origins.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true

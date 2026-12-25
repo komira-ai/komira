@@ -38,7 +38,7 @@
 # data buffer, the highest-risk share shape (miss either and cells corrupt).
 #
 # Pointer rules: public Column / typed-array / batch /
-# cache surface only. No UnsafePointer, no wildcard origin, no
+# cache surface only. No Pointer, no wildcard origin, no
 # unsafe_from_address / take_pointee.
 # =============================================================================
 

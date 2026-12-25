@@ -256,13 +256,13 @@ def _run_case_overlay[
     # `out.data`'s mutable borrow; `default_view` pins
     # `default_col._data`'s read borrow. Both live across the memcpy.
     var out_view = out.view_mut()
-    var out_ptr = out_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var out_ptr = out_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime elem_size = size_of[Scalar[dtype]]()
     var default_view = default_col._data.view_ro()
-    var default_ptr = default_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var default_ptr = default_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     unsafe_memcpy(
-        dest=out_ptr.bitcast[UInt8](),
-        src=default_ptr.bitcast[UInt8](),
+        dest=out_ptr.unsafe_bitcast[UInt8](),
+        src=default_ptr.unsafe_bitcast[UInt8](),
         count=num_rows * elem_size,
     )
 
@@ -281,8 +281,8 @@ def _run_case_overlay[
             var out_v_view = out.validity.value().buffer.view_mut()
             var def_v_view = default_col._validity.value().buffer.view_ro()
             unsafe_memcpy(
-                dest=out_v_view._unsafe_ptr().bitcast[Scalar[DType.uint8]](),
-                src=def_v_view._unsafe_ptr().bitcast[Scalar[DType.uint8]](),
+                dest=out_v_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]](),
+                src=def_v_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]](),
                 count=n_bytes_def,
             )
 
@@ -340,13 +340,13 @@ def _run_case_overlay[
         # `*_view` locals pin each buffer's borrow across the inner
         # bytewise merge loop until end-of-iter scope drop.
         var res_v_view = out.validity.value().buffer.view_mut()
-        var res_v_ptr = res_v_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+        var res_v_ptr = res_v_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
         var eff_view = effective.buffer.view_ro()
-        var eff_ptr = eff_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+        var eff_ptr = eff_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
         if then_col._validity:
             any_nulls_possible = True
             var then_v_view = then_col._validity.value().buffer.view_ro()
-            var then_v_ptr = then_v_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+            var then_v_ptr = then_v_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
             for b in range(n_bytes):
                 var eb = (eff_ptr + b)[]
                 var rb = (res_v_ptr + b)[]
@@ -390,8 +390,8 @@ def _clone_bitmap(src: Bitmap[HeapRegion]) -> Bitmap[HeapRegion]:
         var dst_view = dst.buffer.view_mut()
         var src_view = src.buffer.view_ro()
         unsafe_memcpy(
-            dest=dst_view._unsafe_ptr().bitcast[Scalar[DType.uint8]](),
-            src=src_view._unsafe_ptr().bitcast[Scalar[DType.uint8]](),
+            dest=dst_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]](),
+            src=src_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]](),
             count=num_bytes,
         )
         dst.buffer.set_length(num_bytes)
@@ -611,7 +611,7 @@ def _run_case_overlay_utf8(
         # lives for this iter; `eff_view` ByteView pins the buffer
         # borrow across the bit-stamp loop until end-of-iter drop.
         var eff_view = effective.buffer.view_ro()
-        var eff_ptr = eff_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+        var eff_ptr = eff_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
         var n_bytes = (num_rows + 7) >> 3
         var r_base = 0
         for b in range(n_bytes):
@@ -658,7 +658,7 @@ def _run_case_overlay_utf8(
             # the size pass. `off_view` ByteView pins the buffer's
             # borrow across the two reads + drops at iter end.
             var off_view = src_col._offsets.value().view_ro()
-            var off_ptr = off_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+            var off_ptr = off_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
             var s = Int((off_ptr + r)[])
             var e2 = Int((off_ptr + r + 1)[])
             total_bytes += (e2 - s)
@@ -673,7 +673,7 @@ def _run_case_overlay_utf8(
     # mutable borrow across the entire copy loop until `offsets_buf^`
     # moves into the Column ctor at the bottom of the try.
     var offsets_view = offsets_buf.view_mut()
-    var offsets_out = offsets_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var offsets_out = offsets_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     (offsets_out + 0).unsafe_write(Int32(0))
 
     var data_buf = OwnedAlignedBuffer(max(total_bytes, 1))
@@ -683,7 +683,7 @@ def _run_case_overlay_utf8(
     # `offsets_view` above — `data_view` pins `data_buf`'s borrow
     # across the copy loop.
     var data_view = data_buf.view_mut()
-    var data_out = data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+    var data_out = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
 
     # Output validity is always allocated (nullable) because any branch
     # could contribute NULL. We start all-valid and clear per row.
@@ -713,13 +713,13 @@ def _run_case_overlay_utf8(
             # `then_cols` entry) which the caller holds alive
             # across the copy pass; both views drop at iter end.
             var off_view = src_col._offsets.value().view_ro()
-            var off_ptr = off_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+            var off_ptr = off_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
             var s = Int((off_ptr + r)[])
             var e2 = Int((off_ptr + r + 1)[])
             var span = e2 - s
             if span > 0:
                 var src_data_view = src_col._data.view_ro()
-                var src_data_ptr = src_data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+                var src_data_ptr = src_data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
                 unsafe_memcpy(
                     dest=data_out + offset,
                     src=src_data_ptr + s,

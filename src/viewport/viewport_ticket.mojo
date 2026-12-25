@@ -23,7 +23,7 @@
 # `Copyable & Movable` — the SAME reason `ExprArray = Slab[Expr]` in
 # logical_plan.mojo. `projection` stays `List[String]` (String is Copyable).
 #
-# Encapsulation: value-typed structs + owned Slabs/Lists. No UnsafePointer
+# Encapsulation: value-typed structs + owned Slabs/Lists. No Pointer
 # crosses the boundary. Mojo 1.0.0b2 (def-only).
 # =============================================================================
 

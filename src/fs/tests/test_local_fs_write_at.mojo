@@ -38,7 +38,7 @@
 # is byte-identical to a serial write. A serial rewrite would compile and pass
 # while proving nothing about `SUPPORTS_PARALLEL_WRITES`.
 #
-# The `UnsafePointer(to=...).bitcast[...]()` pair inside the `SharedChunkWork`
+# The `Pointer(to=...).unsafe_bitcast[...]()` pair inside the `SharedChunkWork`
 # body is the trait's own documented idiom (the `process` method is generic over
 # `In`/`P`, so the concrete types are recovered at the top of the body); it is
 # the same shape the join key extract and `test_parallel_fork_join.mojo` use,
@@ -46,7 +46,7 @@
 # =============================================================================
 
 from std.sys import argv
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.io import FileHandle
 from std.testing import assert_equal, assert_false, assert_true
 
@@ -403,8 +403,8 @@ struct _PwriteDisjoint(SharedChunkWork):
         # SAFETY: the call site below instantiates the driver with
         # In=_PwriteBufs and P=_PwriteTarget; the bitcasts recover those
         # concrete types. Neither pointer escapes this function.
-        var ip = UnsafePointer(to=input).bitcast[_PwriteBufs]()
-        var pp = UnsafePointer(to=payload).bitcast[_PwriteTarget]()
+        var ip = Pointer(to=input).unsafe_bitcast[_PwriteBufs]()
+        var pp = Pointer(to=payload).unsafe_bitcast[_PwriteTarget]()
         try:
             var offset = Int64(chunk_id * self.seg_bytes)
             var span = Span(ip[].bufs[chunk_id])

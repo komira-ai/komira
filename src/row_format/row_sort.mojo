@@ -22,7 +22,7 @@
 # kernels are stubbed).
 #
 # Encapsulation invariants identical to row_block.mojo:
-#   * Zero UnsafePointer in any public signature on RowSortBuffer.
+#   * Zero Pointer in any public signature on RowSortBuffer.
 #   * Zero wildcard origin.
 #   * Zero unsafe_from_address.
 #   * Zero ArcPointer.

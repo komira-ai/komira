@@ -59,7 +59,7 @@
 #     clone (the store by-value clone() stale-reuse contract); the in-flight create-CAS
 #     op lives INSIDE the appender's WAL conformer across the park — only typed
 #     CasOpProgress / AppendOutcome cross the seam.
-#   * ZERO UnsafePointer in any signature; ZERO wildcard origin; ZERO
+#   * ZERO Pointer in any signature; ZERO wildcard origin; ZERO
 #     unsafe_from_address; ZERO take_pointee. Partial moves via Optional.take().
 #     Mojo 1.0.0b1.
 # =============================================================================

@@ -38,8 +38,8 @@
 #
 # Encapsulation:
 #   * The HttpClient is held as `OwnedPointer[HttpClient[C]]`; the raw
-#     HttpClient never crosses the module boundary as an UnsafePointer.
-#   * ZERO UnsafePointer in any signature.
+#     HttpClient never crosses the module boundary as a Pointer.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * ZERO `take_pointee`.

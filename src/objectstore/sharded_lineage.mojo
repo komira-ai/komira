@@ -68,7 +68,7 @@
 #
 # Encapsulation / heap-reuse.
 # ---------------------------------------------------------------------------
-#   * ZERO UnsafePointer in ANY signature (public or private).
+#   * ZERO Pointer in ANY signature (public or private).
 #   * ZERO wildcard origins (MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
 #   * ZERO unsafe_from_address, ZERO take_pointee.
 #   * `[Store: CloneableConditionalWriteStore]` is the comptime backend selector;

@@ -51,7 +51,7 @@
 #   that moves a table store enumeration onto a nested prefix without folding
 #   common_prefixes is caught.
 #
-# Encapsulation / stale-reuse: ZERO UnsafePointer in any signature; ZERO wildcard
+# Encapsulation / stale-reuse: ZERO Pointer in any signature; ZERO wildcard
 # origins / unsafe_from_address / take_pointee. The store is a plain owned
 # value; the recovery drives through the typed TableStore surface.
 # =============================================================================

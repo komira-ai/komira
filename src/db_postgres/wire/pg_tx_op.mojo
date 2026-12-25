@@ -43,7 +43,7 @@
 # ERR only after `ROLLBACK` drains following a statement error.
 #
 # ── ENCAPSULATION ────────────────────────────────────────────────────────────
-# ZERO UnsafePointer in any public signature. ZERO wildcard origin. ZERO
+# ZERO Pointer in any public signature. ZERO wildcard origin. ZERO
 # unsafe_from_address. The reactor is threaded per-call, never stored. The op
 # OWNS its `PgConnection` (wrapped in Optional so `into_connection` extracts it
 # via the safe partial-move `Optional.take()`). Every field is a single-level

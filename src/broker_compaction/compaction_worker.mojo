@@ -29,7 +29,7 @@
 # composes the broker's ConsumeCore and CompactionIndex (held by value) with
 # the partition's segment store and live manifest.
 #
-# No UnsafePointer in any signature; the substrate is held by value.
+# No Pointer in any signature; the substrate is held by value.
 # =============================================================================
 
 from containers.slab import Slab

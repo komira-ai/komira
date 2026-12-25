@@ -41,7 +41,7 @@
 # miscompiled expression. (`test_orc_bloom_golden_vector` covers the
 # arithmetic width against orc-cpp's own bit positions.)
 #
-# Encapsulation: public surface only — no UnsafePointer, no wildcard origin.
+# Encapsulation: public surface only — no Pointer, no wildcard origin.
 # =============================================================================
 
 from orc.bloom_filter import orc_sext_u32_to_i64, wang64_hash

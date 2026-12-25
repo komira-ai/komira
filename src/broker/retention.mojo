@@ -53,7 +53,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature (surface is value / POD / String).
+#   * ZERO Pointer in any signature (surface is value / POD / String).
 #   * ZERO wildcard origins / `unsafe_from_address`.
 #   * The manifest substrate is taken BY MUTABLE REF (`mut manifest`) — a
 #     CasManifestStore is a Movable struct encapsulating its own internals; no

@@ -99,7 +99,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any public signature (the surface is value /
+#   * ZERO Pointer in any public signature (the surface is value /
 #     RecordBatch / List[UInt8] / POD).
 #   * ZERO wildcard origins (no MutAnyOrigin / MutExternalOrigin / ...).
 #   * ZERO `unsafe_from_address`.
@@ -332,7 +332,7 @@ def _append_buffer_bytes(
 ):
     """Copy the bytes of an encoded Arrow IPC frame into `out`. Frames are
     small (one schema + the buffered batches per flush); a bytewise copy is
-    fine and keeps the byte-view encapsulated (no UnsafePointer escapes)."""
+    fine and keeps the byte-view encapsulated (no Pointer escapes)."""
     var n = buf.len()
     for i in range(n):
         out.append(buf.read_u8_at(i))
@@ -613,7 +613,7 @@ def _manifest_prefix(cluster: String, topic: String, partition: Int64) -> String
 # DECLARED metadata for validation + the Metadata API, not the read path.
 #
 # Encapsulation: POD-ish (Int + two Lists + a Schema, all owned values). No
-# UnsafePointer in any signature; encode/decode are pure value transforms.
+# Pointer in any signature; encode/decode are pure value transforms.
 # =============================================================================
 
 

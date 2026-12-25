@@ -25,11 +25,11 @@
 # at drop. Mojo's borrow checker enforces single-ownership; the
 # `Optional[RegistrationHandle]` field uses `Optional.take()` semantics
 # (the canonical partial-move primitive — the replacement for a
-# partial move through an UnsafePointer).
+# partial move through a Pointer).
 #
 # Pointer + lint discipline:
 #   - All public methods accept / return typed scalars + Span[UInt8] +
-#     TryIoResult / TcpStream POD types. NO UnsafePointer in any signature.
+#     TryIoResult / TcpStream POD types. NO Pointer in any signature.
 #   - Per-call `ref reactor: Reactor[S]` parameterizes IO methods over the
 #     WakerSink type S; the Reactor is provided by the caller (worker
 #     loop or test). Construction-time ctx is NOT required.

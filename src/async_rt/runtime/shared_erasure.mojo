@@ -29,7 +29,7 @@
 #      a wildcard FIELD on any struct. The generalization of `_DispatchShard`
 #      (which carries SIX wildcard fields): the borrow rides as ONE
 #      `Pointer[Ctx, origin]` with a CONCRETE origin parameter on the struct
-#      (the `memory_region.mojo` precedent), NOT `UnsafePointer[_,
+#      (the `memory_region.mojo` precedent), NOT `Pointer[_,
 #      MutExternalOrigin]`. (Bundling the six borrows into ONE owner is
 #      load-bearing: a concrete origin parameter ENFORCES that every borrow
 #      bound to it shares that exact origin — which the wildcard erased — so the
@@ -56,7 +56,7 @@
 # the trampoline / cast-site bodies — NEVER on a 4-space FIELD line (the shape
 # `lint_wildcard_field.sh` gates on). `make_erased` takes `var work: W` (no
 # pointer) and returns `ErasedHandle` (no pointer in the signature). The
-# consumer API is step/run-via-fn-ptr. ZERO `UnsafePointer` in any PUBLIC
+# consumer API is step/run-via-fn-ptr. ZERO `Pointer` in any PUBLIC
 # signature. This file is the ONE allowlisted wildcard SITE: the three fn-ptr
 # alias fields are the FFI-POD carve-out (code pointers, no heap).
 #
@@ -85,7 +85,8 @@
 # regresses silently on any payload with a nested heap-owning field.
 # =============================================================================
 
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from async_rt.ops.waker_sink import WakerSink
 from async_rt.reactor.reactor import Reactor
@@ -247,7 +248,7 @@ struct ErasedStepResult(Movable, Deinitable):
     var _code: Int
     var _op_id: Int64
     # Heap-boxed, type-erased result/response (None for codes that carry no
-    # result). The raw bytes are an `alloc[R](1) + init_pointee_move` home,
+    # result). The raw bytes are an `unsafe_alloc[R](1) + init_pointee_move` home,
     # bitcast UInt8.
     var _result_blob: Optional[OwnedPointer[UInt8]]
     # The error text on STEP_ERR (empty otherwise). The handler ERR arm carries
@@ -366,7 +367,7 @@ struct ErasedStepResult(Movable, Deinitable):
         """Reconstruct the concrete `R` from the heap-boxed result and move it
         out (consuming the box). Caller MUST check `has_result()` first.
 
-        SAFETY: the box was produced as `alloc[R](1) + init_pointee_move(r) +
+        SAFETY: the box was produced as `unsafe_alloc[R](1) + init_pointee_move(r) +
         bitcast[UInt8]()`, so its bytes ARE a valid `R` (the seam supplies the
         SAME `R` the producer used). `unsafe_leak()` relinquishes the UInt8
         box's free, the bytes are retyped to `R*`, an `OwnedPointer[R]` is
@@ -376,7 +377,7 @@ struct ErasedStepResult(Movable, Deinitable):
         escapes this body."""
         var box = self._result_blob.take()
         var raw = box^.unsafe_take_allocation().unsafe_leak()
-        var owned = OwnedPointer[R](unsafe_from_raw_pointer=raw.bitcast[R]())
+        var owned = OwnedPointer[R](unsafe_from_raw_pointer=raw.unsafe_bitcast[R]())
         return owned^.into_inner()
 
     def take_response[R: Movable & Deinitable](mut self) -> R:
@@ -395,13 +396,13 @@ struct ErasedStepResult(Movable, Deinitable):
         consume primitive reserved alongside `take_result`.
 
         SAFETY: identical to `take_result` — the box was produced as
-        `alloc[Chunk](1) + init_pointee_move + bitcast[UInt8]()`, so its bytes
+        `unsafe_alloc[Chunk](1) + init_pointee_move + bitcast[UInt8]()`, so its bytes
         ARE a valid `Chunk` (the seam supplies the SAME `Chunk` the producer
         used)."""
         var box = self._chunk_blob.take()
         var raw = box^.unsafe_take_allocation().unsafe_leak()
         var owned = OwnedPointer[Chunk](
-            unsafe_from_raw_pointer=raw.bitcast[Chunk]()
+            unsafe_from_raw_pointer=raw.unsafe_bitcast[Chunk]()
         )
         return owned^.into_inner()
 
@@ -421,7 +422,7 @@ struct ErasedStepResult(Movable, Deinitable):
 # returns nothing (the `_TaskEntry.run_fnptr` shape). Reactor-FREE (no step
 # context) — the task/queue/dispatch arm uses this.
 comptime _RunFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin],
+    Pointer[UInt8, MutUntrackedOrigin],
 ) raises thin -> None
 
 
@@ -434,7 +435,7 @@ comptime _RunFn = def (
 # parameter of the alias, ONE `ErasedHandle[Ctx]` struct carries BOTH arms;
 # the `mut Ctx` carries through the thin fn-ptr with no wildcard leak.
 comptime _StepFn[Ctx: Movable & Deinitable] = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin],
+    Pointer[UInt8, MutUntrackedOrigin],
     mut Ctx,
 ) raises thin -> ErasedStepResult
 
@@ -445,7 +446,7 @@ comptime _StepFn[Ctx: Movable & Deinitable] = def (
 # so `W.__del__` + the buffer free are a SINGLE tracked consume. This avoids the
 # two-step `destroy_pointee()`-then-separate-`free()` double-free of a W with a
 # nested heap-owning field under Mojo 1.0.0b1.
-comptime _DropFn = def (UnsafePointer[UInt8, MutUntrackedOrigin]) thin -> None
+comptime _DropFn = def (Pointer[UInt8, MutUntrackedOrigin]) thin -> None
 
 
 # =============================================================================
@@ -496,7 +497,7 @@ struct ErasedHandleBase[Ctx: Movable & Deinitable = NoContext](
     field — so NOT the destroy-recreate lifecycle shape.
     """
 
-    # `_home` owns the raw bytes of the concrete payload (an `alloc[W](1) +
+    # `_home` owns the raw bytes of the concrete payload (an `unsafe_alloc[W](1) +
     # init_pointee_move(work) + bitcast[UInt8]()` home). CONCRETE origin. On
     # teardown, `__del__` `unsafe_leak()`s the bytes out of `_home` (relinquishing
     # its free) and the `_drop_fn` reconstructs a single `OwnedPointer[W]` that
@@ -617,17 +618,17 @@ def make_erased[W: ErasableWork](var work: W) -> ErasedHandle:
     PUBLIC signature is pointer-free: takes `var work: W` (consumed), returns
     `ErasedHandle[NoContext]` (spellable bare as `ErasedHandle`) by move.
 
-    SAFETY: `alloc[W](1)` returns a concrete-origin pointer we own; we
+    SAFETY: `unsafe_alloc[W](1)` returns a concrete-origin pointer we own; we
     move-construct `work` into it (`init_pointee_move`), then bitcast to a
     `UInt8` home wrapped in an `OwnedPointer[UInt8]` (single owner; its drop
     frees the raw allocation; W's destructor is run in-place by
     `_erased_drop_for[W]` in `ErasedHandle.__del__` first). Same alloc/bitcast/
     own shape as `make_erased` in `erased_frame.mojo`."""
-    var home_typed = alloc[W](1)
+    var home_typed = unsafe_alloc[W](1)
     # SAFETY: fresh allocation we own; in-place move-construct the work into it.
-    UnsafePointer(to=home_typed[]).unsafe_write(work^)
+    Pointer(to=home_typed[]).unsafe_write(work^)
     var home = OwnedPointer[UInt8](
-        unsafe_from_raw_pointer=home_typed.bitcast[UInt8]()
+        unsafe_from_raw_pointer=home_typed.unsafe_bitcast[UInt8]()
     )
     # TOP-LEVEL parametric trampolines captured as thin fn-ptrs. NOT closures.
     var run_t = _erased_run_for[W]
@@ -669,7 +670,7 @@ def make_erased[W: ErasableWork](var work: W) -> ErasedHandle:
 
 
 def make_borrowed_erased[W: ErasableWork](
-    home_byte: UnsafePointer[UInt8, MutUntrackedOrigin],
+    home_byte: Pointer[UInt8, MutUntrackedOrigin],
 ) -> ErasedHandle:
     """Erase a concrete work `W` whose bytes ALREADY live in a CALLER-OWNED home
     (the pool / slab) into a BORROWED `ErasedHandle`. The handle runs / steps the
@@ -711,7 +712,7 @@ def make_borrowed_erased[W: ErasableWork](
 
 
 def _borrowed_noop_drop(
-    p: UnsafePointer[UInt8, MutUntrackedOrigin],
+    p: Pointer[UInt8, MutUntrackedOrigin],
 ):
     """The BORROWED-mode drop trampoline — a NO-OP. The pool (caller) owns + frees
     the home bytes; the borrowed handle must NOT touch them on drop. Identical to
@@ -735,7 +736,7 @@ def _borrowed_noop_drop(
 
 
 def _erased_run_for[W: ErasableWork](
-    p: UnsafePointer[UInt8, MutUntrackedOrigin],
+    p: Pointer[UInt8, MutUntrackedOrigin],
 ) raises -> None:
     """Per-W VOID-arm trampoline. Reinterpret the byte ptr to `W` IN-PLACE and
     call `W.run()` — which dispatches to the CONCRETE `W`'s `run` because
@@ -747,12 +748,12 @@ def _erased_run_for[W: ErasableWork](
     was created by `make_erased[W]` binding THIS trampoline for THIS W. W is
     used IN-PLACE (`run` takes `mut self`); it is NOT moved or freed here. The
     pointer is dereferenced synchronously on this stack; it never escapes."""
-    var work_ptr = p.bitcast[W]()
+    var work_ptr = p.unsafe_bitcast[W]()
     work_ptr[].run()
 
 
 def _erased_step_for[W: ErasableWork](
-    p: UnsafePointer[UInt8, MutUntrackedOrigin],
+    p: Pointer[UInt8, MutUntrackedOrigin],
     mut ctx: NoContext,
 ) raises -> ErasedStepResult:
     """Per-W RESULT-arm trampoline (the reactor-FREE task arm — `Ctx ==
@@ -768,7 +769,7 @@ def _erased_step_for[W: ErasableWork](
     SAFETY: identical to `_erased_run_for` — `p` is reinterpreted to the SAME W
     the producer bound; W is used in-place; the pointer never escapes. The
     `NoContext` carries no state."""
-    var work_ptr = p.bitcast[W]()
+    var work_ptr = p.unsafe_bitcast[W]()
     var code = work_ptr[].step()
     if code == STEP_PARKED:
         return ErasedStepResult.parked(Int64(0))
@@ -780,7 +781,7 @@ def _erased_step_for[W: ErasableWork](
 
 @always_inline
 def single_consume_drop[W: Movable & Deinitable](
-    p: UnsafePointer[UInt8, MutUntrackedOrigin],
+    p: Pointer[UInt8, MutUntrackedOrigin],
 ):
     """THE single-consume teardown primitive — ONE source of truth for the
     dual-step-drop finding. Destroy a concrete `W`
@@ -808,7 +809,7 @@ def single_consume_drop[W: Movable & Deinitable](
     tracked consume — the SAME blessed pointer-rule shape `take_result` uses.
 
     # SAFETY: `p` is the raw byte home of a valid `W` placed by the caller's
-    # `alloc[W](1) + init_pointee_move`, whose OwnedPointer free was RELINQUISHED
+    # `unsafe_alloc[W](1) + init_pointee_move`, whose OwnedPointer free was RELINQUISHED
     # by the owning handle's `__del__` (`unsafe_leak()`) BEFORE this call, so this
     # helper is the SOLE owner of the bytes for teardown. We retype `p` to `W*`,
     # reconstruct an `OwnedPointer[W]` over the SAME allocation, and `.into_inner()` to
@@ -816,13 +817,13 @@ def single_consume_drop[W: Movable & Deinitable](
     # in one shot. The moved-out `W` drops at the end of this statement. No
     # double-free; the raw pointer never escapes this body. The wildcard origin is
     # the erasure-internals raw-home carve-out ((a) FFI-POD) confined here."""
-    var owned = OwnedPointer[W](unsafe_from_raw_pointer=p.bitcast[W]())
+    var owned = OwnedPointer[W](unsafe_from_raw_pointer=p.unsafe_bitcast[W]())
     var work = owned^.into_inner()
     _ = work^
 
 
 def _erased_drop_for[W: ErasableWork](
-    p: UnsafePointer[UInt8, MutUntrackedOrigin],
+    p: Pointer[UInt8, MutUntrackedOrigin],
 ):
     """Per-W drop trampoline (address-taken by `make_erased`). Forwards to the
     shared `single_consume_drop[W]` primitive (review C1 — ONE source of truth for
@@ -857,7 +858,7 @@ def _erased_drop_for[W: ErasableWork](
 
 
 def _erased_handler_run_noop(
-    p: UnsafePointer[UInt8, MutUntrackedOrigin],
+    p: Pointer[UInt8, MutUntrackedOrigin],
 ) raises -> None:
     """The handler arm's VOID `_run_fn` — a NO-OP. A `SuspendableHandler` has no
     void `run` (it is driven by `step(reactor)`), so the family base's `_run_fn`
@@ -872,7 +873,7 @@ def _erased_handler_step_for[
     H: SuspendableHandler,
     S: WakerSink & Movable & Deinitable,
 ](
-    p: UnsafePointer[UInt8, MutUntrackedOrigin],
+    p: Pointer[UInt8, MutUntrackedOrigin],
     mut r: Reactor[S],
 ) raises -> ErasedStepResult:
     """Per-(H, S) handler-frame step trampoline (`Ctx == Reactor[S]`). Reinterpret
@@ -892,7 +893,7 @@ def _erased_handler_step_for[
     it is NOT moved or freed here — the frame stays steppable across resumes, and
     `_erased_handler_drop_for[H]` destroys it later. The pointer is dereferenced
     synchronously on this stack; it never escapes."""
-    var sm_ptr = p.bitcast[H]()
+    var sm_ptr = p.unsafe_bitcast[H]()
     var sr = sm_ptr[].step[S](r)
     if sr.is_parked():
         return ErasedStepResult.parked(sr.op_id())
@@ -900,11 +901,11 @@ def _erased_handler_step_for[
         # Heap-box the Movable-not-Copyable DONE response into a UInt8 home (the
         # erased response box). Same alloc/bitcast/own shape as the SM home;
         # reconstructed by `ErasedStepResult.take_response[H.Resp]()`.
-        var resp_home = alloc[H.Resp](1)
+        var resp_home = unsafe_alloc[H.Resp](1)
         # SAFETY: fresh allocation we own; move the DONE response into it.
-        UnsafePointer(to=resp_home[]).unsafe_write(sr.take_response())
+        Pointer(to=resp_home[]).unsafe_write(sr.take_response())
         var resp_blob = OwnedPointer[UInt8](
-            unsafe_from_raw_pointer=resp_home.bitcast[UInt8]()
+            unsafe_from_raw_pointer=resp_home.unsafe_bitcast[UInt8]()
         )
         return ErasedStepResult.done(resp_blob^)
     elif sr.is_error():
@@ -915,11 +916,11 @@ def _erased_handler_step_for[
         # carry the resume op_id so the erased EMIT travels through
         # `take_chunk[H.Resp]()`. Kept here so the switch is EXHAUSTIVE the moment
         # EMIT is implemented — additive, not a re-shape of the erased ABI.
-        var chunk_home = alloc[H.Resp](1)
+        var chunk_home = unsafe_alloc[H.Resp](1)
         # SAFETY: fresh allocation we own; move the EMIT chunk into it.
-        UnsafePointer(to=chunk_home[]).unsafe_write(sr.take_chunk())
+        Pointer(to=chunk_home[]).unsafe_write(sr.take_chunk())
         var chunk_blob = OwnedPointer[UInt8](
-            unsafe_from_raw_pointer=chunk_home.bitcast[UInt8]()
+            unsafe_from_raw_pointer=chunk_home.unsafe_bitcast[UInt8]()
         )
         return ErasedStepResult.emit(chunk_blob^, sr.op_id())
     else:
@@ -932,7 +933,7 @@ def _erased_handler_step_for[
 
 def _erased_handler_drop_for[
     H: SuspendableHandler,
-](p: UnsafePointer[UInt8, MutUntrackedOrigin]):
+](p: Pointer[UInt8, MutUntrackedOrigin]):
     """Per-H handler-frame drop trampoline. Destroy the concrete `H` SM AND free
     its home buffer in ONE shot by reconstructing an `OwnedPointer[H]` over the
     home bytes and letting its drop run `H.__del__` + free the allocation
@@ -942,13 +943,13 @@ def _erased_handler_drop_for[
     under Mojo 1.0.0b1.
 
     SAFETY: `p` is the raw byte home of a valid `H` placed by
-    `make_handler_erased[H, _]` (`alloc[H](1) + init_pointee_move`), whose free
+    `make_handler_erased[H, _]` (`unsafe_alloc[H](1) + init_pointee_move`), whose free
     was RELINQUISHED by `ErasedHandle.__del__` (`unsafe_leak()`), so this trampoline
     is the SOLE owner of the bytes for teardown. We retype `p` to `H*`,
     reconstruct an `OwnedPointer[H]` over the SAME allocation, and `.into_inner()` to
     move the `H` out + free in one shot. No double-free; the pointer never escapes
     this body."""
-    var owned = OwnedPointer[H](unsafe_from_raw_pointer=p.bitcast[H]())
+    var owned = OwnedPointer[H](unsafe_from_raw_pointer=p.unsafe_bitcast[H]())
     var sm = owned^.into_inner()
     _ = sm^
 
@@ -967,17 +968,17 @@ def make_handler_erased[
     PUBLIC signature is pointer-free: takes `var sm: H` (consumed), returns
     `ErasedHandle[Reactor[S]]` by move. The seam supplies `S == RT.Sink`.
 
-    SAFETY: `alloc[H](1)` returns a concrete-origin pointer we own; we move-
+    SAFETY: `unsafe_alloc[H](1)` returns a concrete-origin pointer we own; we move-
     construct `sm` into it (`init_pointee_move`), then bitcast to a `UInt8` home
     wrapped in an `OwnedPointer[UInt8]` (single owner; its drop frees the raw
     allocation; the SM destructor is run in-place by `_erased_handler_drop_for[H]`
     in `ErasedHandle.__del__` first). Same alloc/bitcast/own shape as
     `make_erased`."""
-    var sm_home = alloc[H](1)
+    var sm_home = unsafe_alloc[H](1)
     # SAFETY: fresh allocation we own; in-place move-construct the SM into it.
-    UnsafePointer(to=sm_home[]).unsafe_write(sm^)
+    Pointer(to=sm_home[]).unsafe_write(sm^)
     var home = OwnedPointer[UInt8](
-        unsafe_from_raw_pointer=sm_home.bitcast[UInt8]()
+        unsafe_from_raw_pointer=sm_home.unsafe_bitcast[UInt8]()
     )
     var run_t: _RunFn = _erased_handler_run_noop
     var step_t = _erased_handler_step_for[H, S]
@@ -992,7 +993,7 @@ def make_handler_erased[
 # carries SIX wildcard pointer fields). The borrowed dispatch context rides as a
 # SINGLE `Pointer[Ctx, origin]` with a CONCRETE origin parameter on the STRUCT
 # (the `memory_region.mojo` `ref [origin] self → ByteView[origin]` precedent),
-# NOT `UnsafePointer[_, MutExternalOrigin]`. So `lint_wildcard_field.sh` (which
+# NOT `Pointer[_, MutExternalOrigin]`. So `lint_wildcard_field.sh` (which
 # gates on the wildcard origin identifiers) sees ZERO new owning wildcard
 # fields.
 #
@@ -1319,7 +1320,7 @@ def make_erased_handler_frame[
 # safe across destroy-recreate: the driver runs synchronously on the worker's own thread; the
 # parked slab holds `ErasedHandlerFrame[S]` (each a single heap blob reached via
 # OwnedPointer, NOT a Movable struct in a byte-slab); the delivered slab holds
-# `DeliveredResponse[Resp]`. ZERO UnsafePointer in any public signature; the
+# `DeliveredResponse[Resp]`. ZERO Pointer in any public signature; the
 # wildcard origin stays confined to the `ErasedHandle` internals.
 
 

@@ -147,7 +147,8 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import alloc, OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.sys.intrinsics import prefetch, PrefetchOptions
 
 from arrow.column import Column
@@ -257,7 +258,7 @@ def _init_ctr() -> OwnedPointer[AtomicI64]:
     # holds one int64). From then on the returned `OwnedPointer` owns the
     # slot and frees it when it is destroyed; `_Global` keeps that
     # `OwnedPointer` in its process-global slot.
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
@@ -268,7 +269,7 @@ comptime _G_ROLLED = _Global["komira_join_gather_rolled_rows", _init_ctr]
 
 def _init_on() -> OwnedPointer[AtomicI64]:
     # SAFETY: as `_init_ctr`, with 1 (ON) written instead of 0.
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](1))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
@@ -344,7 +345,7 @@ def reset_join_gather_counters() raises:
 
 
 # ⚠ THE PREFETCH IS SPELLED OUT AT ALL SIX SITES RATHER THAN WRAPPED IN A
-# ONE-LINE HELPER. A helper would take an `UnsafePointer` across a FUNCTION
+# ONE-LINE HELPER. A helper would take a `Pointer` across a FUNCTION
 # boundary, which the pointer rules ban, and it would be the only new
 # raw-pointer parameter site in this file. The stdlib `prefetch` itself takes
 # one, which is the same FFI-shaped exception `memcpy` already gets in
@@ -378,9 +379,9 @@ def gather_unrolled[IT: DType, VT: DType, nt: Bool](
     # idiom, and same argument, as `_gather_fixed_into_range`'s.
     var ip = idx.unsafe_ptr() + idx_start
     var src_view = src_col._data.view_ro()
-    var sp = src_view._unsafe_ptr().bitcast[Scalar[VT]]() + src_col._offset
+    var sp = src_view._unsafe_ptr().unsafe_bitcast[Scalar[VT]]() + src_col._offset
     var dst_view = dst.view_mut()
-    var dp = dst_view._unsafe_ptr().bitcast[Scalar[VT]]() + dst_row
+    var dp = dst_view._unsafe_ptr().unsafe_bitcast[Scalar[VT]]() + dst_row
 
     var main = num - GATHER_PF
     if main < 0:
@@ -390,7 +391,7 @@ def gather_unrolled[IT: DType, VT: DType, nt: Bool](
     while i < body:
         comptime for k in range(_UNROLL):
             prefetch[params=_RO](
-                (sp + Int(ip[i + GATHER_PF + k])).bitcast[
+                (sp + Int(ip[i + GATHER_PF + k])).unsafe_bitcast[
                     Scalar[DType.int64]
                 ]()
             )
@@ -402,7 +403,7 @@ def gather_unrolled[IT: DType, VT: DType, nt: Bool](
         i += _UNROLL
     while i < main:
         prefetch[params=_RO](
-            (sp + Int(ip[i + GATHER_PF])).bitcast[Scalar[DType.int64]]()
+            (sp + Int(ip[i + GATHER_PF])).unsafe_bitcast[Scalar[DType.int64]]()
         )
         comptime if nt:
             (dp + i).unsafe_store[non_temporal=True](sp[Int(ip[i])])
@@ -441,13 +442,13 @@ def gather_pair_unrolled[IT: DType, VT: DType, nt: Bool](
     # nothing escapes the frame.
     var ip = idx.unsafe_ptr() + idx_start
     var va = src_a._data.view_ro()
-    var sa = va._unsafe_ptr().bitcast[Scalar[VT]]() + src_a._offset
+    var sa = va._unsafe_ptr().unsafe_bitcast[Scalar[VT]]() + src_a._offset
     var vb = src_b._data.view_ro()
-    var sb = vb._unsafe_ptr().bitcast[Scalar[VT]]() + src_b._offset
+    var sb = vb._unsafe_ptr().unsafe_bitcast[Scalar[VT]]() + src_b._offset
     var wa = dst_a.view_mut()
-    var da = wa._unsafe_ptr().bitcast[Scalar[VT]]() + dst_row
+    var da = wa._unsafe_ptr().unsafe_bitcast[Scalar[VT]]() + dst_row
     var wb = dst_b.view_mut()
-    var db = wb._unsafe_ptr().bitcast[Scalar[VT]]() + dst_row
+    var db = wb._unsafe_ptr().unsafe_bitcast[Scalar[VT]]() + dst_row
 
     var main = num - GATHER_PF
     if main < 0:
@@ -457,8 +458,8 @@ def gather_pair_unrolled[IT: DType, VT: DType, nt: Bool](
     while i < body:
         comptime for k in range(_UNROLL):
             var p = Int(ip[i + GATHER_PF + k])
-            prefetch[params=_RO]((sa + p).bitcast[Scalar[DType.int64]]())
-            prefetch[params=_RO]((sb + p).bitcast[Scalar[DType.int64]]())
+            prefetch[params=_RO]((sa + p).unsafe_bitcast[Scalar[DType.int64]]())
+            prefetch[params=_RO]((sb + p).unsafe_bitcast[Scalar[DType.int64]]())
         comptime for k in range(_UNROLL):
             var ix = Int(ip[i + k])
             comptime if nt:
@@ -470,8 +471,8 @@ def gather_pair_unrolled[IT: DType, VT: DType, nt: Bool](
         i += _UNROLL
     while i < main:
         var p2 = Int(ip[i + GATHER_PF])
-        prefetch[params=_RO]((sa + p2).bitcast[Scalar[DType.int64]]())
-        prefetch[params=_RO]((sb + p2).bitcast[Scalar[DType.int64]]())
+        prefetch[params=_RO]((sa + p2).unsafe_bitcast[Scalar[DType.int64]]())
+        prefetch[params=_RO]((sb + p2).unsafe_bitcast[Scalar[DType.int64]]())
         var ix2 = Int(ip[i])
         comptime if nt:
             (da + i).unsafe_store[non_temporal=True](sa[ix2])

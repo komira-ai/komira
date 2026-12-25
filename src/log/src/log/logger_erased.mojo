@@ -80,7 +80,7 @@
 # # Encapsulation
 #
 # Identical to `_emit_through`: a concrete `mut ref SharedEngine`, no
-# `UnsafePointer` in the signature, no wildcard origin. `LogValue` owns Strings
+# `Pointer` in the signature, no wildcard origin. `LogValue` owns Strings
 # but is consumed in-method and never slab-stored (see log_value.mojo).
 # =============================================================================
 

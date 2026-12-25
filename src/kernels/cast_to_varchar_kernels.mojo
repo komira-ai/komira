@@ -136,7 +136,7 @@ def f32_to_str(v: Float32) -> String:
 def _emit_u64_itoa[
     o: Origin[mut=True],
 ](
-    data_ptr: UnsafePointer[UInt8, o],
+    data_ptr: Pointer[UInt8, o],
     write_pos_in: Int,
     u_in: UInt64,
 ) -> Int:
@@ -228,7 +228,7 @@ def _emit_u64_itoa[
 def _emit_i64_itoa[
     o: Origin[mut=True],
 ](
-    data_ptr: UnsafePointer[UInt8, o],
+    data_ptr: Pointer[UInt8, o],
     write_pos_in: Int,
     v: Int64,
 ) -> Int:
@@ -371,7 +371,7 @@ def _cast_int_to_string_andersson[
 
     Pre-grow strategy: `data` is sized to `n * max_digits_per_row` UP-FRONT
     via `resize(unsafe_uninit_length=)`, and `offsets` to `n + 1`. The
-    per-row inner kernel writes via a raw `UnsafePointer[UInt8]` cursor
+    per-row inner kernel writes via a raw `Pointer[UInt8]` cursor
     into `data.unsafe_ptr()`, avoiding per-byte List grow checks. After
     the loop, `data.unsafe_set_len(write_pos)` trims uninitialised tail.
 

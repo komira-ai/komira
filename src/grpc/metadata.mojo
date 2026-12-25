@@ -25,7 +25,7 @@
 #      ergonomics at call sites (codegen consumers store request metadata
 #      as `RpcMetadata`; the runtime drains into the request's HeaderMap).
 #
-# Encapsulation: NO UnsafePointer in any public sig; reuses HeaderMap;
+# Encapsulation: NO Pointer in any public sig; reuses HeaderMap;
 # no new container.
 # =============================================================================
 

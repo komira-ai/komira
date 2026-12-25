@@ -79,7 +79,7 @@
 #
 # SAFETY: the only raw-pointer use is a read-only unit-stride scan inside
 # `_dense_minmax` and `_masked_minmax`, bounded by the array length and
-# confined to those functions. No UnsafePointer in any public signature.
+# confined to those functions. No Pointer in any public signature.
 # =============================================================================
 
 from std.sys import size_of
@@ -228,7 +228,7 @@ def _dense_minmax[
         # here rather than by the `nan_count = seed` start.
         nan_count = 0
         while i < simd_end:
-            var chunk = p.load[width=W](i)
+            var chunk = p.unsafe_load[width=W](i)
             # A lane is NaN iff it is not equal to itself. `eq` is the
             # ORDERED compare (false for NaN); `ne` is ordered too, so
             # `chunk.ne(chunk)` is false on a NaN lane and counts nothing.

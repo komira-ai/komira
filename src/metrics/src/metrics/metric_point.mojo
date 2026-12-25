@@ -30,7 +30,7 @@
 # stride. A `ResourceAttrs` value built once at process start is passed to the
 # exporter, not to this struct.
 #
-# Encapsulation: scalars only. No `UnsafePointer`, no wildcard origin,
+# Encapsulation: scalars only. No `Pointer`, no wildcard origin,
 # no heap-owning field -- so a `MetricPoint` is trivially Copyable and can sit
 # in an `Array` or cross a drain boundary by value.
 # =============================================================================

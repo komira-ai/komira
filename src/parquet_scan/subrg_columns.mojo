@@ -51,7 +51,7 @@ def _resolve_codes[dt: DType](
     # buffer with at least `n_rows` codes) and `vout` the `n_rows` slots of
     # `arr`; every index below is in `[0, n_rows)`, and both pointers stay in
     # this function while `vview` and `arr` live.
-    var vptr = vview._unsafe_ptr().bitcast[Int32]()
+    var vptr = vview._unsafe_ptr().unsafe_bitcast[Int32]()
     var rows_val = min(n_rows, v_total)
     for r in range(rows_val):
         var code = Int((vptr + r)[])
@@ -106,7 +106,7 @@ def _copy_plain[src: DType, dst: DType](vbuf: OwnedAlignedBuffer, n_rows: Int, v
     # SAFETY: the cursor filled `rows_val` values of `src` (the view covers
     # exactly them) and `out` holds `n_rows >= rows_val` slots of `arr`; both
     # pointers stay in this function while `vview` and `arr` live.
-    var sp = vview._unsafe_ptr().bitcast[Scalar[src]]()
+    var sp = vview._unsafe_ptr().unsafe_bitcast[Scalar[src]]()
     for r in range(rows_val):
         (out + r)[] = (sp + r)[].cast[dst]()
     for r in range(rows_val, n_rows):

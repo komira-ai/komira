@@ -22,7 +22,7 @@
 # Why concrete struct, not trait, for v0.1: spec
 # What it does NOT do: spec
 # Pointer discipline:
-#   * No UnsafePointer in any method signature.
+#   * No Pointer in any method signature.
 #   * No wildcard origins (the struct is destroy-recreatable through
 #     EngineContext via the parquet_source it composes into; destroy-recreate
 #     hazard avoided by sticking to typed values).

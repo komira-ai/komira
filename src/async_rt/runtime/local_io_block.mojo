@@ -42,7 +42,7 @@
 #     via a per-op_id side-table).
 #
 # Pointer discipline:
-#   - ZERO `UnsafePointer` in any public method signature.
+#   - ZERO `Pointer` in any public method signature.
 #   - ZERO new `unsafe_from_address=Int(...)` sites.
 #   - ZERO new wildcard origins.
 #   - The single internal heap-stable atomic uses the same `OwnedPointer[
@@ -50,7 +50,8 @@
 #     package (Repro 7 / the canonical shape). No new patterns introduced.
 # =============================================================================
 
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32
 from std.time import perf_counter_ns
 
@@ -97,7 +98,7 @@ struct LocalIoBlock[
         heap-allocate via alloc + the OwnedPointer.unsafe_from_raw_pointer
         ctor (Repro 7 / the canonical shape). Same shape as Worker._shutdown_flag.
         """
-        var raw = alloc[AtomicI32](1)
+        var raw = unsafe_alloc[AtomicI32](1)
         # SAFETY: raw is a fresh allocation we own; we initialize it via
         # direct field-style assignment (the Atomic ctor accepts a Scalar
         # value), then transfer ownership to OwnedPointer. __del__ frees
@@ -157,7 +158,7 @@ struct LocalIoBlock[
         """Diagnostic accessor: returns the current value of the park-word.
         Useful for tests to verify the wake-word starts at 0 and to
         synchronize with future wake-from-reactor wiring. Returns a typed
-        scalar — public surface stays UnsafePointer-free.
+        scalar — public surface stays Pointer-free.
         """
         return self._park_word[].load()
 

@@ -237,9 +237,9 @@ def _short_read_size(path: String) -> Int:
     # writes during the synchronous call only.
     var rc = external_call["komira_objstore_open_for_read", Int32](
         p.as_c_string_span().ptr(),
-        UnsafePointer(to=fd),
-        UnsafePointer(to=size),
-        UnsafePointer(to=stage),
+        Pointer(to=fd),
+        Pointer(to=size),
+        Pointer(to=stage),
     )
     if rc != 0:
         return -1
@@ -250,7 +250,7 @@ def _short_read_size(path: String) -> Int:
     # SAFETY: `buf` holds n + 1 bytes and the shim writes at most n; it closes
     # `fd` on every path. `got` is a local out-param.
     var rrc = external_call["komira_objstore_read_exact_close", Int32](
-        fd, buf.unsafe_ptr(), Int64(n), UnsafePointer(to=got)
+        fd, buf.unsafe_ptr(), Int64(n), Pointer(to=got)
     )
     if rrc != 0 or Int(got) >= n:
         return -1

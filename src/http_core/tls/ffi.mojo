@@ -11,7 +11,7 @@
 # s2n-tls (which in turn brings in aws-lc's libcrypto).
 #
 # ENCAPSULATION DISCIPLINE:
-# This module IS the FFI boundary. UnsafePointer types in signatures here
+# This module IS the FFI boundary. Pointer types in signatures here
 # are PERMITTED because:
 #   - This module is inside `src/http_core/tls/`, the canonical FFI
 #     carve-out for TLS.
@@ -77,11 +77,11 @@ comptime _S2N_FFI_ORIGIN = ImmStaticOrigin
 # Opaque s2n handle (s2n_config_t* / s2n_connection_t* / s2n_cert_chain_and_key_t*)
 # and s2n-owned static-string pointers. The FFI-POD opaque-pointer shape: never
 # dereferenced Mojo-side, only handed back to libs2n. Held as
-# `UnsafePointer[NoneType, _S2N_FFI_ORIGIN]` (the existing NoneType opaque carrier)
-# / `UnsafePointer[UInt8, _S2N_FFI_ORIGIN]` (byte buffers + returned C strings).
-comptime S2nOpaquePtr = UnsafePointer[NoneType, _S2N_FFI_ORIGIN]
-comptime S2nBytePtr = UnsafePointer[UInt8, _S2N_FFI_ORIGIN]
-comptime S2nInt32Ptr = UnsafePointer[Int32, _S2N_FFI_ORIGIN]
+# `Pointer[NoneType, _S2N_FFI_ORIGIN]` (the existing NoneType opaque carrier)
+# / `Pointer[UInt8, _S2N_FFI_ORIGIN]` (byte buffers + returned C strings).
+comptime S2nOpaquePtr = Pointer[NoneType, _S2N_FFI_ORIGIN]
+comptime S2nBytePtr = Pointer[UInt8, _S2N_FFI_ORIGIN]
+comptime S2nInt32Ptr = Pointer[Int32, _S2N_FFI_ORIGIN]
 
 
 # -----------------------------------------------------------------------------
@@ -287,7 +287,7 @@ def s2n_config_append_protocol_preference(
 
 def s2n_config_set_protocol_preferences(
     config: S2nOpaquePtr,
-    protocols: UnsafePointer[S2nBytePtr, _S2N_FFI_ORIGIN],
+    protocols: Pointer[S2nBytePtr, _S2N_FFI_ORIGIN],
     protocol_count: Int32,
 ) -> Int32:
     """Set the ALPN protocol list. `protocols` is an argv-style array of

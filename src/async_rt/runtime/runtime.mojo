@@ -41,7 +41,7 @@
 #   * shutdown_token() — CancellationToken
 #
 # Pointer discipline:
-#   * Public API: ZERO `UnsafePointer`, ZERO wildcard origins.
+#   * Public API: ZERO `Pointer`, ZERO wildcard origins.
 #   * Internal: `OwnedPointer[Worker[S]]` for stable heap address;
 #     `Slab[OwnedPointer[Worker[S]]]` for multi-worker storage (safe across destroy-recreate
 #     per `lint_byteslab_heap_inner.sh` rules — OwnedPointer is the
@@ -996,7 +996,7 @@ struct PerCoreAsyncRuntime[
             # SAFETY: `self._workers[i][]` is a borrow of the Worker[S]
             # behind the i-th OwnedPointer slot. The pthread launched by
             # `launch_worker_pthread` extracts the address via
-            # `Int(UnsafePointer(to=worker))` and holds it for the
+            # `Int(Pointer(to=worker))` and holds it for the
             # pthread's lifetime. Drop ordering on this struct's
             # `shutdown()` joins the pthread BEFORE the slab drops, so
             # the FFI-laundered address remains valid for the pthread's

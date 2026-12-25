@@ -49,7 +49,8 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.time import perf_counter_ns
 from std.testing import assert_equal, assert_false, assert_true
 
@@ -79,17 +80,17 @@ from table_store.table_store import (
 )
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (replaces the b2-removed null
-    UnsafePointer ctor / the `_unsafe_null=()` b1 idiom).
+    Pointer ctor / the `_unsafe_null=()` b1 idiom).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Origin `o` is concrete; the NULL sentinel is never
     # dereferenced (placeholder / explicit C-NULL arg).
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 
@@ -419,11 +420,11 @@ struct _UArg(Movable, Deinitable):
 
 
 def _u_writer_entry(
-    arg: UnsafePointer[NoneType, MutUntrackedOrigin]
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
+    arg: Pointer[NoneType, MutUntrackedOrigin]
+) -> Pointer[NoneType, MutUntrackedOrigin]:
     # SAFETY: `arg` is the heap `_UArg*` from `alloc + init_pointee_move`.
     # Reconstruct the OwnedPointer so it frees at scope exit.
-    var typed = arg.bitcast[_UArg]()
+    var typed = arg.unsafe_bitcast[_UArg]()
     var owned = OwnedPointer[_UArg](unsafe_from_raw_pointer=typed)
     try:
         _run_u_writer(owned[])
@@ -439,10 +440,10 @@ def _run_u_writer(mut arg: _UArg) raises:
     # main thread joins this pthread. DISJOINTNESS: writer `w` writes ONLY its
     # own results slot; the barrier is an atomic counter (concurrent fetch_add).
     # No realloc of either slot.
-    var results_ptr = UnsafePointer[_UResults, MutUntrackedOrigin](
+    var results_ptr = Pointer[_UResults, MutUntrackedOrigin](
         unsafe_from_address=arg.results_addr
     )
-    var barrier_ptr = UnsafePointer[AtomicI64, MutUntrackedOrigin](
+    var barrier_ptr = Pointer[AtomicI64, MutUntrackedOrigin](
         unsafe_from_address=arg.barrier_addr
     )
     var ts = TableStore[SharedInMemoryConditionalStore].open(
@@ -525,14 +526,14 @@ def _run_u_writer(mut arg: _UArg) raises:
 
 def _spawn_u_writer(var arg: _UArg, mut tid_slot: Int64) raises -> Int32:
     # SAFETY: heap-box the arg; the thread reconstructs + frees it.
-    var raw = alloc[_UArg](1)
-    UnsafePointer(to=raw[]).unsafe_write(arg^)
-    var raw_void = raw.bitcast[NoneType]().unsafe_origin_cast[
+    var raw = unsafe_alloc[_UArg](1)
+    Pointer(to=raw[]).unsafe_write(arg^)
+    var raw_void = raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[
         MutUntrackedOrigin
     ]()
-    var slot_addr = UnsafePointer(to=tid_slot)
+    var slot_addr = Pointer(to=tid_slot)
     return external_call["pthread_create", Int32](
-        slot_addr.bitcast[UInt8](),
+        slot_addr.unsafe_bitcast[UInt8](),
         _null_ptr[UInt8, MutUntrackedOrigin](),
         _u_writer_entry,
         raw_void,
@@ -578,7 +579,7 @@ def _run_fcw(seed_committed: Bool) raises -> Int64:
     # The blessed heap-Atomic idiom (src/mojo-mcp/examples/
     # sequential_phase_state_sharing.mojo:223): alloc + init_pointee_move on
     # `.value`, then OwnedPointer(unsafe_from_raw_pointer=...).
-    var barrier_raw = alloc[AtomicI64](1)
+    var barrier_raw = unsafe_alloc[AtomicI64](1)
     barrier_raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(
         Scalar[DType.int64](0)
     )
@@ -589,13 +590,13 @@ def _run_fcw(seed_committed: Bool) raises -> Int64:
     for _w in range(2):
         tids.append(Int64(0))
 
-    var barrier_addr = Int(UnsafePointer(to=barrier[]))
+    var barrier_addr = Int(Pointer(to=barrier[]))
     var pkvals = List[UInt8]()
     pkvals.append(UInt8(1))
     pkvals.append(UInt8(2))
     var w = 0
     while w < 2:
-        var addr = Int(UnsafePointer(to=results[w][]))
+        var addr = Int(Pointer(to=results[w][]))
         var arg = _UArg(
             store=shared.clone(),
             prefix=prefix.copy(),

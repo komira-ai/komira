@@ -34,7 +34,7 @@
 #     scalar loop is correct for any (offset, length) including the
 #     small-offset cyclic case.
 #
-# Encapsulation: public API takes `Span[UInt8, _]`. NO `UnsafePointer`
+# Encapsulation: public API takes `Span[UInt8, _]`. NO `Pointer`
 # crosses the module boundary. Internal helpers
 # call `Span.unsafe_ptr()` confined to module scope.
 #
@@ -50,15 +50,15 @@
 #   * `llvm.aarch64.neon.tbl1.v16i8` is the correct bare-name LLVM
 #     intrinsic for the single-table `tbl.16b` instruction. Mojo derives
 #     operand + return types from the wrapper signature.
-#   * `UnsafePointer.store[width=N](offset, value)` is required — bare
+#   * `Pointer.store[width=N](offset, value)` is required — bare
 #     `dst.store(value)` errors with "no matching method".
-#   * `UnsafePointer.load[width=N](offset)` likewise.
+#   * `Pointer.load[width=N](offset)` likewise.
 #   * `comptime if CompilationTarget.is_x86():` — not `@parameter if`.
 #   * The `_cyclic_mask_16[period, base]()` helper builds a comptime
 #     SIMD constant — `comptime for k in range(16)` writes lane-by-lane.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.info import CompilationTarget
 from std.sys.intrinsics import llvm_intrinsic
 
@@ -103,28 +103,28 @@ def _neon_tbl_16b(
 
 @always_inline
 def _store_u8x16_unaligned[o: Origin[mut=True]](
-    dst: UnsafePointer[UInt8, o],
+    dst: Pointer[UInt8, o],
     v: SIMD[DType.uint8, 16],
 ) -> None:
     """Unaligned 16-byte store. SAFETY: caller guarantees 16 bytes of
     valid writable memory at `dst`.
     """
-    dst.store[width=16](0, v)
+    dst.unsafe_store[width=16](0, v)
 
 
 @always_inline
 def _load_u8x16_unaligned[o: Origin[mut=True]](
-    src: UnsafePointer[UInt8, o],
+    src: Pointer[UInt8, o],
 ) -> SIMD[DType.uint8, 16]:
     """Unaligned 16-byte load (mutable-origin source). SAFETY: caller
     guarantees 16 bytes of valid readable memory at `src`.
     """
-    return src.load[width=16](0)
+    return src.unsafe_load[width=16](0)
 
 
 @always_inline
 def _scalar_pattern_copy[o: Origin[mut=True]](
-    out_buf: UnsafePointer[UInt8, o],
+    out_buf: Pointer[UInt8, o],
     out_pos: Int,
     length: Int,
     offset: Int,
@@ -134,8 +134,8 @@ def _scalar_pattern_copy[o: Origin[mut=True]](
     length >= 0).
     """
     for k in range(length):
-        out_buf.store[width=1](
-            out_pos + k, out_buf.load[width=1](out_pos - offset + k)
+        out_buf.unsafe_store[width=1](
+            out_pos + k, out_buf.unsafe_load[width=1](out_pos - offset + k)
         )
 
 

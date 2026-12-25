@@ -76,7 +76,7 @@
 #     changes the LABEL, not the buffering);
 #   * a payload strictly larger than the scratch, and more than one read.
 #
-# Pointer discipline: UnsafePointer use is confined to the
+# Pointer discipline: Pointer use is confined to the
 # socketpair / setsockopt FFI thunks (concrete or MutExternalOrigin AT the FFI
 # boundary, never crossing a non-FFI module) — the same carve-out as the
 # harness this clones (test_L2_h2_over_tls_real_rekey.mojo).
@@ -165,9 +165,9 @@ def _socketpair() raises -> Tuple[Int32, Int32]:
     duration of the synchronous call; the pointer does not escape this frame.
     """
     var sv = Array[Int32, 2](fill=Int32(-1))
-    var sv_ptr = UnsafePointer(to=sv).unsafe_origin_cast[
+    var sv_ptr = Pointer(to=sv).unsafe_origin_cast[
         MutUntrackedOrigin
-    ]().bitcast[Int32]()
+    ]().unsafe_bitcast[Int32]()
     var rc = external_call["socketpair", Int32](
         _AF_UNIX, _SOCK_STREAM, Int32(0), sv_ptr,
     )

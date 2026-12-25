@@ -60,7 +60,7 @@
 #
 # Remediation: replace each wildcard with one of
 #   * a typed `ref [origin] T` return / parameter,
-#   * a private `UnsafePointer[T, concrete_origin]` field + `# SAFETY:`
+#   * a private `Pointer[T, concrete_origin]` field + `# SAFETY:`
 #     comment (inside a single struct only),
 #   * a byte-view (`ByteView` / `ByteViewMut`) + typed scalar reads/writes.
 #
@@ -154,7 +154,7 @@ struct AccumulatorVTable(ImplicitlyCopyable, Movable, Copyable, Deinitable):
 @always_inline
 def _cast_acc[T: Accumulator](
     ref box: DynValue[MAX_ACC_SIZE],
-) -> UnsafePointer[T, MutUntrackedOrigin]:
+) -> Pointer[T, MutUntrackedOrigin]:
     """The typed view of the accumulator stored in `box`.
 
     Private to the package: it is the one place a thunk widens the
@@ -174,7 +174,7 @@ def _cast_acc[T: Accumulator](
     """
     try:
         return (
-            UnsafePointer(to=box.get[T]())
+            Pointer(to=box.get[T]())
             .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutUntrackedOrigin]()
         )
@@ -363,7 +363,7 @@ struct DynAccumulator(Movable):
         # signature. `get` checks the stored type: a mismatch aborts here
         # instead of reading the wrong accumulator's bytes.
         try:
-            return UnsafePointer(to=self._value.get[T]()).unsafe_origin_cast[o]()[]
+            return Pointer(to=self._value.get[T]()).unsafe_origin_cast[o]()[]
         except e:
             abort(String("DynAccumulator.as_mut: ") + String(e))  # cov: unreachable a type mismatch is a caller bug that aborts the process, which no welded test can survive
 

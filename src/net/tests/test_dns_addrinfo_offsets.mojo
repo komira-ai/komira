@@ -44,27 +44,27 @@ comptime _SIN_OFF_ADDR: Int = 4
 
 
 def _write_i32_at(
-    buf: UnsafePointer[UInt8, MutUntrackedOrigin], off: Int, v: Int32
+    buf: Pointer[UInt8, MutUntrackedOrigin], off: Int, v: Int32
 ):
     """Write an Int32 at byte offset `off`."""
-    (buf + off).bitcast[Int32]()[0] = v
+    (buf + off).unsafe_bitcast[Int32]()[0] = v
 
 
 def _write_ptr_at(
-    buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    buf: Pointer[UInt8, MutUntrackedOrigin],
     off: Int,
-    p: UnsafePointer[UInt8, MutUntrackedOrigin],
+    p: Pointer[UInt8, MutUntrackedOrigin],
 ):
     """Write a pointer at byte offset `off`."""
-    (buf + off).bitcast[UnsafePointer[UInt8, MutUntrackedOrigin]]()[0] = p
+    (buf + off).unsafe_bitcast[Pointer[UInt8, MutUntrackedOrigin]]()[0] = p
 
 
-def _null_ptr() -> UnsafePointer[UInt8, MutUntrackedOrigin]:
-    # b2: the null UnsafePointer ctor was removed; build NULL via an
+def _null_ptr() -> Pointer[UInt8, MutUntrackedOrigin]:
+    # b2: the null Pointer ctor was removed; build NULL via an
     # Optional-None reinterpret (layout-compatible, all-zero bit pattern).
-    var none: Optional[UnsafePointer[UInt8, MutUntrackedOrigin]] = None
-    return UnsafePointer(to=none).bitcast[
-        UnsafePointer[UInt8, MutUntrackedOrigin]
+    var none: Optional[Pointer[UInt8, MutUntrackedOrigin]] = None
+    return Pointer(to=none).unsafe_bitcast[
+        Pointer[UInt8, MutUntrackedOrigin]
     ]()[]
 
 

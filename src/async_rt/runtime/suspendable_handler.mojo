@@ -40,7 +40,7 @@
 #      cross-core step needs no rewrite.
 #
 # ── ENCAPSULATION ───────────────────────────────────────────────────────────
-# ZERO UnsafePointer in any public signature. ZERO wildcard origin. ZERO
+# ZERO Pointer in any public signature. ZERO wildcard origin. ZERO
 # unsafe_from_address. The reactor is threaded per-call as `mut reactor:
 # Reactor[S]` (never stored as a field — no borrow held across the worker loop).
 # The handler state machine owns only POD + heap-owning value types (Strings,
@@ -287,7 +287,7 @@ struct PollPgRead(Movable, Deinitable):
       take_result()         — move the drained bytes out (caller checks
                               is_ready()).
 
-    ENCAPSULATION: no UnsafePointer in any signature; the fd is a plain Int32;
+    ENCAPSULATION: no Pointer in any signature; the fd is a plain Int32;
     the reactor is threaded per-call. destroy-recreate: `_result` is a plain List[UInt8]
     field on a stack/heap value, never in a byte-slab.
     """

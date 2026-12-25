@@ -93,7 +93,7 @@ def _materialize_dict_to_string(col: Column) raises -> StringArray[HeapRegion]:
     var num_rows = col._length
 
     # The typed pointer comes from the origin-tied
-    # `view_ro._unsafe_ptr.bitcast[Scalar[T]]`. The three ByteView
+    # `view_ro._unsafe_ptr.unsafe_bitcast[Scalar[T]]`. The three ByteView
     # locals pin the underlying AlignedBuffers' origin chain through
     # `col._offsets.value` / `col._dict_data.value` / `col._data`
     # for the whole function body (both passes + memcpy below).
@@ -101,7 +101,7 @@ def _materialize_dict_to_string(col: Column) raises -> StringArray[HeapRegion]:
     # via the trailing `_ = col` keepalive at function end.
     var dict_offsets_view = col._offsets.value().view_ro()
     var dict_offsets_ptr = (
-        dict_offsets_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        dict_offsets_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     )
     var dict_data_view = col._dict_data.value().view_ro()
     var dict_data_ptr = dict_data_view._unsafe_ptr()
@@ -131,8 +131,8 @@ def _materialize_dict_to_string(col: Column) raises -> StringArray[HeapRegion]:
     var idx_view = col._data.view_range_ro(
         col._offset * code_width, num_rows * code_width
     )
-    var idx_ptr = idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
-    var idx_ptr64 = idx_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var idx_ptr = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
+    var idx_ptr64 = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     var dict_size = col._dict_size
 
     # VALIDITY: the output validity is the source column's
@@ -173,13 +173,13 @@ def _materialize_dict_to_string(col: Column) raises -> StringArray[HeapRegion]:
     var out_offsets = OwnedAlignedBuffer((num_rows + 1) * int32_size)
     var out_data = OwnedAlignedBuffer(max(total_bytes, 1))
     # Origin-tied
-    # `view_mut._unsafe_ptr.bitcast[Scalar[T]]`. The two ByteView
+    # `view_mut._unsafe_ptr.unsafe_bitcast[Scalar[T]]`. The two ByteView
     # locals (off_view + data_view) pin out_offsets / out_data through
     # the second-pass write loop. SAFETY: both out_* buffers are local-mut
     # and remain alive across the loop via the trailing moves into
     # `StringArray(out_offsets^, out_data^, ...)`.
     var off_view = out_offsets.view_mut()
-    var off_ptr = off_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var off_ptr = off_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var data_view = out_data.view_mut()
     var data_ptr = data_view._unsafe_ptr()
     var write_pos = 0

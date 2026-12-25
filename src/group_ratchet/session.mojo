@@ -37,7 +37,7 @@
 # given derived key. Because derive_message_keys is per-INDEX (the ratchet
 # advances every message), the (key,nonce) pair never repeats within a session.
 #
-# ENCAPSULATION + gap6 (safety gate): ZERO UnsafePointer in any signature;
+# ENCAPSULATION + gap6 (safety gate): ZERO Pointer in any signature;
 # ZERO wildcard origins (Spans are origin_of(local)); ZERO unsafe_from_address;
 # ZERO take_pointee. The Ed25519 signing seed + ratchet are SECRET: zeroized on
 # drop. gap6 N/A: every field is Array / a Movable GroupRatchet (itself

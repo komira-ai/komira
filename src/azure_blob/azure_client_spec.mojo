@@ -19,7 +19,7 @@
 # A Shared Key signs for one account, so a spec whose key names a different
 # account than its endpoint is refused.
 #
-# No UnsafePointer in any signature, no wildcard origin.
+# No Pointer in any signature, no wildcard origin.
 # =============================================================================
 
 from azure_core import AzureSas, AzureSharedKey

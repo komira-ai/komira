@@ -20,7 +20,8 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_true
 
@@ -210,12 +211,12 @@ def test_delimiter_faithful_store() raises:
 # ---- DelimiterFaithful lock: a verb waits for a held lock -------------------
 
 
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
-    # SAFETY: `Optional[UnsafePointer]` is layout-compatible with the bare
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
+    # SAFETY: `Optional[Pointer]` is layout-compatible with the bare
     # pointer; `None` is the NULL bit pattern. Never dereferenced: it is the
     # C NULL passed to pthread_create / pthread_join.
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 struct _ReaderArg(Movable, Deinitable):
@@ -234,12 +235,12 @@ struct _ReaderArg(Movable, Deinitable):
 # `_ReaderArg` and hands it to the thread, whose OwnedPointer frees it; the
 # entry returns NULL, which pthread_join discards.
 def _reader_entry(
-    arg: UnsafePointer[NoneType, MutUntrackedOrigin]
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
+    arg: Pointer[NoneType, MutUntrackedOrigin]
+) -> Pointer[NoneType, MutUntrackedOrigin]:
     # SAFETY: `arg` is the heap `_ReaderArg*` written by `_spawn_reader`;
     # the OwnedPointer frees it at scope exit.
     var owned = OwnedPointer[_ReaderArg](
-        unsafe_from_raw_pointer=arg.bitcast[_ReaderArg]()
+        unsafe_from_raw_pointer=arg.unsafe_bitcast[_ReaderArg]()
     )
     try:
         # Spins while the main thread holds the lock; then reads the value
@@ -257,14 +258,14 @@ def test_delimiter_faithful_lock_waits() raises:
     _ = s.put(Path.parse(String("lock/k")), _b("old"))
     # Hold the store's lock, start a reader, give it time to reach the spin.
     s._acquire()
-    var raw = alloc[_ReaderArg](1)
-    UnsafePointer(to=raw[]).unsafe_write(_ReaderArg(s.clone()))
+    var raw = unsafe_alloc[_ReaderArg](1)
+    Pointer(to=raw[]).unsafe_write(_ReaderArg(s.clone()))
     var tid = Int64(0)
     var rc = external_call["pthread_create", Int32](
-        UnsafePointer(to=tid).bitcast[UInt8](),
+        Pointer(to=tid).unsafe_bitcast[UInt8](),
         _null_ptr[UInt8, MutUntrackedOrigin](),
         _reader_entry,
-        raw.bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin](),
+        raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin](),
     )
     if rc != 0:
         s._release()

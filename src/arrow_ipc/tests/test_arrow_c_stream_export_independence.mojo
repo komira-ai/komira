@@ -40,7 +40,6 @@
 # instead of 11.
 # =============================================================================
 
-from std.memory import alloc
 
 from std.testing import TestSuite, assert_equal, assert_true
 
@@ -62,6 +61,7 @@ from arrow_ipc.c_data_stream import (
 )
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from containers.slab import Slab
+from std.memory.alloc import unsafe_alloc
 from byte_buffer.heap_region import HeapRegion
 
 
@@ -81,13 +81,13 @@ comptime _I64_3: Int64 = 44
 # raw pointers never leave this file.
 
 
-def _child(ref a: CArrowArray, i: Int) raises -> UnsafePointer[
+def _child(ref a: CArrowArray, i: Int) raises -> Pointer[
     CArrowArray, MutUntrackedOrigin
 ]:
     """`a.children[i]`, checked."""
     assert_true(a.n_children > Int64(i), "array has child " + String(i))
-    var kids = a.children.bitcast[
-        UnsafePointer[CArrowArray, MutUntrackedOrigin]
+    var kids = a.children.unsafe_bitcast[
+        Pointer[CArrowArray, MutUntrackedOrigin]
     ]()
     var c = (kids + i)[]
     if Int(c) == 0:
@@ -95,7 +95,7 @@ def _child(ref a: CArrowArray, i: Int) raises -> UnsafePointer[
     return c
 
 
-def _buf(ref a: CArrowArray, i: Int) raises -> UnsafePointer[
+def _buf(ref a: CArrowArray, i: Int) raises -> Pointer[
     NoneType, MutUntrackedOrigin
 ]:
     """`a.buffers[i]`, checked non-NULL."""
@@ -106,15 +106,15 @@ def _buf(ref a: CArrowArray, i: Int) raises -> UnsafePointer[
     return p
 
 
-def _bit_set(p: UnsafePointer[NoneType, MutUntrackedOrigin], i: Int) -> Bool:
+def _bit_set(p: Pointer[NoneType, MutUntrackedOrigin], i: Int) -> Bool:
     """Read bit `i` of a packed Arrow bitmap (validity or BOOL values)."""
-    var bytes = p.bitcast[UInt8]()
+    var bytes = p.unsafe_bitcast[UInt8]()
     return ((bytes[i >> 3] >> UInt8(i & 7)) & UInt8(1)) == UInt8(1)
 
 
 def _utf8_at(
-    off_p: UnsafePointer[NoneType, MutUntrackedOrigin],
-    data_p: UnsafePointer[NoneType, MutUntrackedOrigin],
+    off_p: Pointer[NoneType, MutUntrackedOrigin],
+    data_p: Pointer[NoneType, MutUntrackedOrigin],
     i: Int,
 ) -> String:
     """Rebuild element `i` of a STRING array from its i32 offsets + utf8 bytes.
@@ -123,8 +123,8 @@ def _utf8_at(
     offset out of bounds": offsets[0] holds the low half of a freed block's
     freelist link while offsets[1..3] are an untouched 1, 2, 3.
     """
-    var offs = off_p.bitcast[Int32]()
-    var data = data_p.bitcast[UInt8]()
+    var offs = off_p.unsafe_bitcast[Int32]()
+    var data = data_p.unsafe_bitcast[UInt8]()
     var start = Int(offs[i])
     var end = Int(offs[i + 1])
     var out = String("")
@@ -249,31 +249,31 @@ def _struct_batch() raises -> RecordBatch:
     return rbb.build(_struct_schema())
 
 
-def _export(var batch: RecordBatch, var schema: Schema) raises -> UnsafePointer[
+def _export(var batch: RecordBatch, var schema: Schema) raises -> Pointer[
     CArrowArrayStream, MutUntrackedOrigin
 ]:
     """Heap-allocate a stream over one batch. Heap, not stack: `drain_record_
-    batch_stream` documents why a stack `var` + `UnsafePointer(to=)` is unsound
+    batch_stream` documents why a stack `var` + `Pointer(to=)` is unsound
     across an FFI callback, and the same applies here."""
     var batches = Slab[RecordBatch].with_capacity(1)
     batches.append(batch^)
-    var sp = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(CArrowArrayStream())
     build_record_batch_stream(batches^, schema^, sp)
     return sp
 
 
-def _pull(sp: UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]) raises -> (
-    UnsafePointer[CArrowArray, MutUntrackedOrigin]
+def _pull(sp: Pointer[CArrowArrayStream, MutUntrackedOrigin]) raises -> (
+    Pointer[CArrowArray, MutUntrackedOrigin]
 ):
     """One `get_next`, into a heap-allocated CArrowArray the caller owns."""
-    var cp = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var cp = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     cp.unsafe_write(CArrowArray())
     # Same shape `drain_record_batch_stream` uses to call the callback field:
     # bind a ref, then call through it. See this module's note on why indirect
     # calls through a BITCAST fn-ptr are a different (compiler-hostile) thing.
     ref st = sp[]
-    var rc = st.get_next(sp.bitcast[NoneType](), cp)
+    var rc = st.get_next(sp.unsafe_bitcast[NoneType](), cp)
     assert_equal(Int(rc), 0, "get_next rc")
     return cp
 
@@ -285,7 +285,7 @@ def _assert_wide_chunk(ref chunk: CArrowArray) raises:
 
     # col 0 — INT64 values, every element.
     var c0 = _child(chunk, 0)
-    var v0 = _buf(c0[], 1).bitcast[Int64]()
+    var v0 = _buf(c0[], 1).unsafe_bitcast[Int64]()
     assert_equal(v0[0], _I64_0, "i[0]")
     assert_equal(v0[1], _I64_1, "i[1]")
     assert_equal(v0[2], _I64_2, "i[2]")
@@ -294,7 +294,7 @@ def _assert_wide_chunk(ref chunk: CArrowArray) raises:
     # col 1 — FLOAT64 values. A borrowed buffer turns element 0 into a heap
     # pointer read as a double (~2.19e-314).
     var c1 = _child(chunk, 1)
-    var v1 = _buf(c1[], 1).bitcast[Float64]()
+    var v1 = _buf(c1[], 1).unsafe_bitcast[Float64]()
     assert_equal(v1[0], Float64(21168.23), "f[0]")
     assert_equal(v1[1], Float64(45983.16), "f[1]")
     assert_equal(v1[2], Float64(13309.6), "f[2]")
@@ -304,7 +304,7 @@ def _assert_wide_chunk(ref chunk: CArrowArray) raises:
     var c2 = _child(chunk, 2)
     var off2 = _buf(c2[], 1)
     var data2 = _buf(c2[], 2)
-    assert_equal(Int(off2.bitcast[Int32]()[0]), 0, "offsets[0] is 0")
+    assert_equal(Int(off2.unsafe_bitcast[Int32]()[0]), 0, "offsets[0] is 0")
     assert_equal(_utf8_at(off2, data2, 0), String("alpha"), "s[0]")
     assert_equal(_utf8_at(off2, data2, 1), String("beta"), "s[1]")
     assert_equal(_utf8_at(off2, data2, 2), String("gamma"), "s[2]")
@@ -325,7 +325,7 @@ def _assert_wide_chunk(ref chunk: CArrowArray) raises:
     assert_true(not _bit_set(val4, 1), "n[1] null")
     assert_true(_bit_set(val4, 2), "n[2] valid")
     assert_true(not _bit_set(val4, 3), "n[3] null")
-    var v4 = _buf(c4[], 1).bitcast[Int64]()
+    var v4 = _buf(c4[], 1).unsafe_bitcast[Int64]()
     assert_equal(v4[0], Int64(101), "n[0] value")
     assert_equal(v4[2], Int64(103), "n[2] value")
 
@@ -349,14 +349,14 @@ def test_every_buffer_survives_stream_release() raises:
 
     release_c_stream(sp)
     assert_true(sp[].is_released(), "stream released")
-    sp.free()
+    sp.unsafe_free()
 
     # THE ASSERTION THAT MATTERS. Same reads, stream gone.
     _assert_wide_chunk(cp[])
 
     release_c_array(cp)
     assert_true(cp[].is_released(), "chunk released")
-    cp.free()
+    cp.unsafe_free()
 
 
 def test_dictionary_value_table_survives_stream_release() raises:
@@ -371,11 +371,11 @@ def test_dictionary_value_table_survives_stream_release() raises:
 
     release_c_stream(sp)
     assert_true(sp[].is_released(), "stream released")
-    sp.free()
+    sp.unsafe_free()
 
     var c = _child(cp[], 0)
     # Parent: i32 dictionary codes.
-    var codes = _buf(c[], 1).bitcast[Int32]()
+    var codes = _buf(c[], 1).unsafe_bitcast[Int32]()
     assert_equal(Int(codes[0]), 2, "code[0]")
     assert_equal(Int(codes[1]), 0, "code[1]")
     assert_equal(Int(codes[2]), 1, "code[2]")
@@ -387,13 +387,13 @@ def test_dictionary_value_table_survives_stream_release() raises:
     assert_equal(Int(dict_a[].length), 3, "dictionary value count")
     var doff = _buf(dict_a[], 1)
     var ddat = _buf(dict_a[], 2)
-    assert_equal(Int(doff.bitcast[Int32]()[0]), 0, "dict offsets[0] is 0")
+    assert_equal(Int(doff.unsafe_bitcast[Int32]()[0]), 0, "dict offsets[0] is 0")
     assert_equal(_utf8_at(doff, ddat, 0), String("AIR"), "dict[0]")
     assert_equal(_utf8_at(doff, ddat, 1), String("RAIL"), "dict[1]")
     assert_equal(_utf8_at(doff, ddat, 2), String("SHIP"), "dict[2]")
 
     release_c_array(cp)
-    cp.free()
+    cp.unsafe_free()
 
 
 def test_nested_struct_children_survive_stream_release() raises:
@@ -408,13 +408,13 @@ def test_nested_struct_children_survive_stream_release() raises:
 
     release_c_stream(sp)
     assert_true(sp[].is_released(), "stream released")
-    sp.free()
+    sp.unsafe_free()
 
     var st = _child(cp[], 0)
     assert_equal(Int(st[].n_children), 2, "struct has 2 children")
     var ka = _child(st[], 0)
     var kb = _child(st[], 1)
-    var ints = _buf(ka[], 1).bitcast[Int32]()
+    var ints = _buf(ka[], 1).unsafe_bitcast[Int32]()
     assert_equal(Int(ints[0]), 7, "st.a[0]")
     assert_equal(Int(ints[1]), 8, "st.a[1]")
     assert_equal(Int(ints[2]), 9, "st.a[2]")
@@ -425,7 +425,7 @@ def test_nested_struct_children_survive_stream_release() raises:
     assert_equal(_utf8_at(boff, bdat, 2), String("six"), "st.b[2]")
 
     release_c_array(cp)
-    cp.free()
+    cp.unsafe_free()
 
 
 def test_sibling_chunks_are_independent() raises:
@@ -440,7 +440,7 @@ def test_sibling_chunks_are_independent() raises:
     var batches = Slab[RecordBatch].with_capacity(2)
     batches.append(_wide_batch())
     batches.append(_wide_batch())
-    var sp = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(CArrowArrayStream())
     build_record_batch_stream(batches^, _wide_schema(), sp)
 
@@ -450,14 +450,14 @@ def test_sibling_chunks_are_independent() raises:
     assert_equal(Int(c1[].length), _N, "chunk 1 rows")
 
     release_c_array(c0)
-    c0.free()
+    c0.unsafe_free()
     release_c_stream(sp)
-    sp.free()
+    sp.unsafe_free()
 
     _assert_wide_chunk(c1[])
 
     release_c_array(c1)
-    c1.free()
+    c1.unsafe_free()
 
 
 def test_release_chunk_before_stream_is_safe_and_idempotent() raises:
@@ -475,17 +475,17 @@ def test_release_chunk_before_stream_is_safe_and_idempotent() raises:
     assert_true(cp[].is_released(), "chunk released first")
     release_c_array(cp)  # idempotent
     assert_true(cp[].is_released(), "chunk still released")
-    cp.free()
+    cp.unsafe_free()
 
     # The stream is still usable: EOF on the next pull, then a clean release.
     var cp2 = _pull(sp)
     assert_true(cp2[].is_released(), "second pull is end-of-stream")
-    cp2.free()
+    cp2.unsafe_free()
     release_c_stream(sp)
     assert_true(sp[].is_released(), "stream released after its chunk")
     release_c_stream(sp)  # idempotent
     assert_true(sp[].is_released(), "stream still released")
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_export_import_cycles_do_not_leak() raises:
@@ -500,10 +500,10 @@ def test_export_import_cycles_do_not_leak() raises:
         var sp = _export(_wide_batch(), _wide_schema())
         var cp = _pull(sp)
         release_c_stream(sp)
-        sp.free()
+        sp.unsafe_free()
         _assert_wide_chunk(cp[])
         release_c_array(cp)
-        cp.free()
+        cp.unsafe_free()
 
 
 def main() raises:

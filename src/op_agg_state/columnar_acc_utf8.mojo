@@ -32,7 +32,7 @@
 #
 # Remediation: replace each wildcard with one of
 #   * a typed `ref [origin] T` return / parameter,
-#   * a private `UnsafePointer[T, concrete_origin]` field + `# SAFETY:`
+#   * a private `Pointer[T, concrete_origin]` field + `# SAFETY:`
 #     comment (inside a single struct only),
 #   * a byte-view (`ByteView` / `ByteViewMut`) + typed scalar reads/writes.
 #
@@ -42,7 +42,7 @@
 # monotonic-shrinking; do NOT add new wildcard sites to this file.
 # =============================================================================
 
-from std.memory import alloc, unsafe_memcpy
+from std.memory import unsafe_memcpy
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
@@ -80,7 +80,7 @@ struct MinUtf8Acc(Accumulator):
         imm values: List[String],
         num_rows: Int,
     ) raises:
-        # UTF-8 update takes List refs rather than UnsafePointer because
+        # UTF-8 update takes List refs rather than Pointer because
         # Mojo String is not trivially addressable via Scalar[T] —
         # pointer-based access would require String's buffer ptr plus
         # length, and at Phase 0a we prioritize readability over SIMD.

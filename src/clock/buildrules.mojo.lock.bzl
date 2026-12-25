@@ -49,14 +49,14 @@ GRAPH_JSON = r'''{
       "root": "src/clock/src/clock",
       "srcs": [
         {"path": "src/clock/src/clock/__init__.mojo", "sha256": "47a98be4026a5835997baaf44a9d91f769d047c51f020786375c27f23ba6882e"},
-        {"path": "src/clock/src/clock/clock.mojo", "sha256": "38754f67a2ffc44b7799fbddb9fbdfa9058280cbcef9ce54a8169dab97e5e0d4"},
+        {"path": "src/clock/src/clock/clock.mojo", "sha256": "e1c1635d460f43142cf646ac034d8d10e79ac9d156614b74392f34cf0ba7aeec"},
         {"path": "src/clock/src/clock/seam.mojo", "sha256": "dd93a6dcb53ac719d0bf671fbfc43fcd86edbc4f049ebf456d8dea479dd1dc29"}
       ],
       "deps": [],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["clock.mojoc"],
-      "key": "d34f18cd5035f2451d72d9728e07d802d8e0877d5d440b0f7197d7bbb3bdfdf0"
+      "key": "57ae24b78396a3a7c2781d740ce3d9d7a3eb362e65d437743323ff1a045cad19"
     },
     {
       "id": "komira-ai/clock@0.1.0#mojo1.1.0/test:src/clock/tests/test_clock.mojo",
@@ -140,14 +140,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/clock/src/clock",
       "srcs": [
         {"path": "src/clock/src/clock/__init__.mojo", "sha256": "47a98be4026a5835997baaf44a9d91f769d047c51f020786375c27f23ba6882e"},
-        {"path": "src/clock/src/clock/clock.mojo", "sha256": "38754f67a2ffc44b7799fbddb9fbdfa9058280cbcef9ce54a8169dab97e5e0d4"},
+        {"path": "src/clock/src/clock/clock.mojo", "sha256": "e1c1635d460f43142cf646ac034d8d10e79ac9d156614b74392f34cf0ba7aeec"},
         {"path": "src/clock/src/clock/seam.mojo", "sha256": "dd93a6dcb53ac719d0bf671fbfc43fcd86edbc4f049ebf456d8dea479dd1dc29"}
       ],
       "deps": [],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["clock.mojoc"],
-      "key": "46ca027fa31ffc9ba884ba7abcff6b79ebfef6300d02c6b683789272b87e22f5"
+      "key": "49a6dbd8f375a2568090eea2e4de1f3a43be03ce749ed2d9bbde5f5c53181eb8"
     },
     {
       "id": "komira-ai/clock@0.1.0#mojo1.1.0/test:src/clock/tests/test_clock.mojo",
@@ -228,14 +228,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/clock/src/clock",
       "srcs": [
         {"path": "src/clock/src/clock/__init__.mojo", "sha256": "47a98be4026a5835997baaf44a9d91f769d047c51f020786375c27f23ba6882e"},
-        {"path": "src/clock/src/clock/clock.mojo", "sha256": "38754f67a2ffc44b7799fbddb9fbdfa9058280cbcef9ce54a8169dab97e5e0d4"},
+        {"path": "src/clock/src/clock/clock.mojo", "sha256": "e1c1635d460f43142cf646ac034d8d10e79ac9d156614b74392f34cf0ba7aeec"},
         {"path": "src/clock/src/clock/seam.mojo", "sha256": "dd93a6dcb53ac719d0bf671fbfc43fcd86edbc4f049ebf456d8dea479dd1dc29"}
       ],
       "deps": [],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["clock.mojoc"],
-      "key": "f3a0e09bc2c074263e79217ae369fead3fe39b29c5d5dc197373f44775303abe"
+      "key": "cc9e07bfa8d8a0c067f1a9991eb596bfecdfacd9e9e9af1f5643c47361b22c66"
     },
     {
       "id": "komira-ai/clock@0.1.0#mojo1.1.0/test:src/clock/tests/test_clock.mojo",

@@ -20,7 +20,7 @@
 #   * `OwnedPointer[Atomic[...]]` because `Atomic` is NOT Movable on this
 #     compiler and `ArcPointer` requires `T: Movable`;
 #   * `ArcPointer[_BoundaryCell]` for the sharing, encapsulated in a private
-#     field -- no ArcPointer and no UnsafePointer in any public signature
+#     field -- no ArcPointer and no Pointer in any public signature
 # (maintainer directive);
 #   * an explicit `clone()` rather than implicit `Copyable`, because
 #     `List[ArcPointer[T]]` has no synthesised copy.
@@ -46,7 +46,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI64
-from std.memory import alloc, ArcPointer, OwnedPointer, UnsafePointer
+from std.memory import ArcPointer, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 
 comptime _ASC_UNSET: Int64 = Int64.MAX
@@ -61,7 +62,7 @@ struct _BoundaryCell(Movable, Deinitable):
     var _v: OwnedPointer[AtomicI64]
 
     def __init__(out self, initial: Int64):
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: `raw` is a fresh single-element allocation this call owns and
         # immediately hands to `OwnedPointer`; nothing else can observe it in
         # between. Atomic's ctor takes a Scalar value.

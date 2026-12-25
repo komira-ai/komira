@@ -49,7 +49,7 @@
 // WHAT THAT WOULD DO IS NOT AN OVERWRITE. `LogManager.install` is INSTALL-ONCE
 // (`if _holder_get() != 0: return`), so the second library's install would be a
 // silent NO-OP and its `_resolve()` would hand back the FIRST library's address,
-// reconstructed as `UnsafePointer[SharedEngine]` over a `SharedEngine` the OTHER
+// reconstructed as `Pointer[SharedEngine]` over a `SharedEngine` the OTHER
 // library elaborated independently. Type confusion across two elaborations,
 // with no diagnostic on either side, decided by load order. macOS's two-level
 // namespace does not do this, so the platform that ships would be the one that

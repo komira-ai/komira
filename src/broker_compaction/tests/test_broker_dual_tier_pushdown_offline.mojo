@@ -36,7 +36,7 @@
 #   * value == offset by construction, so a `val <op> literal` predicate's
 #     surviving row set is a closed-form integer set the test checks exactly.
 #
-# No UnsafePointer in any signature, no wildcard origins, no
+# No Pointer in any signature, no wildcard origins, no
 # unsafe_from_address / take_pointee.
 # =============================================================================
 
@@ -149,7 +149,7 @@ def _make_int64_batch(base_val: Int64, n: Int) raises -> RecordBatch:
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, base_val + Int64(i))
+        p.unsafe_store[width=1](i, base_val + Int64(i))
     var col = Column.from_primitive[DType.int64](arr^)
     return RecordBatch.from_typed_columns_1(schema^, col^)
 
@@ -169,11 +169,11 @@ def _make_two_col_batch(
     var val_arr = PrimitiveArray[DType.int64].allocate(n)
     var val_p = val_arr._typed_ptr_mut()
     for i in range(n):
-        val_p.store[width=1](i, val_base + Int64(i))
+        val_p.unsafe_store[width=1](i, val_base + Int64(i))
     var tag_arr = PrimitiveArray[DType.int64].allocate(n)
     var tag_p = tag_arr._typed_ptr_mut()
     for i in range(n):
-        tag_p.store[width=1](i, tag_base + Int64(i))
+        tag_p.unsafe_store[width=1](i, tag_base + Int64(i))
     var val_col = Column.from_primitive[DType.int64](val_arr^)
     var tag_col = Column.from_primitive[DType.int64](tag_arr^)
     return RecordBatch.from_typed_columns_2(schema^, val_col^, tag_col^)

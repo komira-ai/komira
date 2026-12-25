@@ -12,7 +12,8 @@
 # =============================================================================
 
 from std.ffi import _Global
-from std.memory import alloc, OwnedPointer
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 from atomic_alias import AtomicI64
 
@@ -20,7 +21,7 @@ from simd_ops.fast_copy import nt_release_fence
 
 
 def _init_ctr() -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: `raw` is a fresh one-element allocation; zeroing it as the
     # counter's int64 initialises it, and the `OwnedPointer` then owns and
     # frees it.

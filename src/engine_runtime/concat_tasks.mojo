@@ -13,10 +13,10 @@
 
 from std.collections.optional import Optional
 from std.memory import (
-    alloc,
     OwnedPointer,
-    UnsafePointer,
+    Pointer,
 )
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI8
 from arrow.arrow_types import ArrowType
 from arrow.schema import RecordBatch
@@ -87,14 +87,14 @@ struct _ConcatColumnsState(KeepAlive, Movable):
     ):
         # OwnedPointer[Slab[Optional[RecordBatch]]]: Slab is Movable;
         # construct on the heap via init_pointee_move.
-        var iraw = alloc[Slab[Optional[RecordBatch]]](1)
+        var iraw = unsafe_alloc[Slab[Optional[RecordBatch]]](1)
         iraw.unsafe_write(input_batches^)
         self.input_batches = OwnedPointer[Slab[Optional[RecordBatch]]](
             unsafe_from_raw_pointer=iraw
         )
 
         # OwnedPointer[Slab[Column]]: Slab is Movable; same pattern.
-        var craw = alloc[Slab[Column[HeapRegion]]](1)
+        var craw = unsafe_alloc[Slab[Column[HeapRegion]]](1)
         craw.unsafe_write(columns^)
         self.columns = OwnedPointer[Slab[Column[HeapRegion]]](
             unsafe_from_raw_pointer=craw
@@ -102,7 +102,7 @@ struct _ConcatColumnsState(KeepAlive, Movable):
 
         # OwnedPointer[Atomic[...]]: Atomic is non-Movable; construct
         # in place via init_pointee_move on the inner `.value` slot.
-        var raw = alloc[AtomicI8](1)
+        var raw = unsafe_alloc[AtomicI8](1)
         raw.unsafe_bitcast[Scalar[DType.int8]]().unsafe_write(Scalar[DType.int8](0))
         self.err_flag = OwnedPointer[AtomicI8](
             unsafe_from_raw_pointer=raw
@@ -110,7 +110,7 @@ struct _ConcatColumnsState(KeepAlive, Movable):
 
         # OwnedPointer[String]: String is Movable; init via
         # init_pointee_move(String("")).
-        var smsg = alloc[String](1)
+        var smsg = unsafe_alloc[String](1)
         smsg.unsafe_write(String(""))
         self.err_msg = OwnedPointer[String](unsafe_from_raw_pointer=smsg)
 
@@ -138,7 +138,7 @@ struct _ConcatColumnsTask(Segment):
         # SAFETY: the caller parameterizes run_with_state over
         # (_ConcatColumnsState, _ConcatColumnsTask), so the bitcast
         # resolves to the concrete state at the call site.
-        var sp = UnsafePointer(to=state).bitcast[_ConcatColumnsState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_ConcatColumnsState]()
         var col_idx = Int(task_id)
 
         # Short-circuit: another task already failed.
@@ -150,7 +150,7 @@ struct _ConcatColumnsTask(Segment):
             # SAFETY: `sp[].input_batches` is a live OwnedPointer; its
             # pointee is a live Slab[Optional[RecordBatch]] populated by
             # the driver before dispatch. `get_mut_interior(0)` returns
-            # a ref into the slab's interior buffer; `UnsafePointer(to=
+            # a ref into the slab's interior buffer; `Pointer(to=
             # ref)` lifts the ref to a pointer with a concrete origin
             # rooted at the slab. The pointer is valid for the full
             # dispatch window (the slab's heap allocation cannot move
@@ -161,7 +161,7 @@ struct _ConcatColumnsTask(Segment):
                 return
 
             ref slot0 = input_slab.get_mut_interior(0)
-            var staging_ptr = UnsafePointer(to=slot0)
+            var staging_ptr = Pointer(to=slot0)
 
             var schema_idx = Int(self.schema_idx)
             var at = (staging_ptr + schema_idx)[].value().column_at(col_idx).arrow_type
@@ -317,37 +317,37 @@ struct _ConcatTiledState(KeepAlive, Movable):
         var col_width: List[Int],
         var str_byte_prefix: List[List[Int]],
     ):
-        var iraw = alloc[Slab[Optional[RecordBatch]]](1)
+        var iraw = unsafe_alloc[Slab[Optional[RecordBatch]]](1)
         iraw.unsafe_write(input_batches^)
         self.input_batches = OwnedPointer[Slab[Optional[RecordBatch]]](
             unsafe_from_raw_pointer=iraw
         )
 
-        var oraw = alloc[Slab[Column[HeapRegion]]](1)
+        var oraw = unsafe_alloc[Slab[Column[HeapRegion]]](1)
         oraw.unsafe_write(out_columns^)
         self.out_columns = OwnedPointer[Slab[Column[HeapRegion]]](
             unsafe_from_raw_pointer=oraw
         )
 
-        var fraw = alloc[Slab[OwnedAlignedBuffer]](1)
+        var fraw = unsafe_alloc[Slab[OwnedAlignedBuffer]](1)
         fraw.unsafe_write(fixed_bufs^)
         self.fixed_bufs = OwnedPointer[Slab[OwnedAlignedBuffer]](
             unsafe_from_raw_pointer=fraw
         )
 
-        var sraw = alloc[Slab[OwnedAlignedBuffer]](1)
+        var sraw = unsafe_alloc[Slab[OwnedAlignedBuffer]](1)
         sraw.unsafe_write(str_off_bufs^)
         self.str_off_bufs = OwnedPointer[Slab[OwnedAlignedBuffer]](
             unsafe_from_raw_pointer=sraw
         )
 
-        var vraw = alloc[Slab[Optional[Bitmap[HeapRegion]]]](1)
+        var vraw = unsafe_alloc[Slab[Optional[Bitmap[HeapRegion]]]](1)
         vraw.unsafe_write(out_validity^)
         self.out_validity = OwnedPointer[Slab[Optional[Bitmap[HeapRegion]]]](
             unsafe_from_raw_pointer=vraw
         )
 
-        var nraw = alloc[Slab[Int]](1)
+        var nraw = unsafe_alloc[Slab[Int]](1)
         nraw.unsafe_write(out_nulls^)
         self.out_nulls = OwnedPointer[Slab[Int]](unsafe_from_raw_pointer=nraw)
 
@@ -356,13 +356,13 @@ struct _ConcatTiledState(KeepAlive, Movable):
         self.col_width = col_width^
         self.str_byte_prefix = str_byte_prefix^
 
-        var raw = alloc[AtomicI8](1)
+        var raw = unsafe_alloc[AtomicI8](1)
         raw.unsafe_bitcast[Scalar[DType.int8]]().unsafe_write(Scalar[DType.int8](0))
         self.err_flag = OwnedPointer[AtomicI8](
             unsafe_from_raw_pointer=raw
         )
 
-        var smsg = alloc[String](1)
+        var smsg = unsafe_alloc[String](1)
         smsg.unsafe_write(String(""))
         self.err_msg = OwnedPointer[String](unsafe_from_raw_pointer=smsg)
 
@@ -382,7 +382,7 @@ struct _ConcatTiledTask(Segment):
         # SAFETY: the caller parameterizes run_with_state over
         # (_ConcatTiledState, _ConcatTiledTask), so the bitcast resolves to the
         # concrete state at the call site.
-        var sp = UnsafePointer(to=state).bitcast[_ConcatTiledState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_ConcatTiledState]()
 
         # Short-circuit: another task already failed.
         if sp[].err_flag[].load() != Int8(0):
@@ -399,12 +399,12 @@ struct _ConcatTiledTask(Segment):
 
             # SAFETY: `input_batches` is a live OwnedPointer; its pointee is the
             # driver-populated Slab. `get_mut_interior(0)` returns a ref into the
-            # slab's interior buffer; `UnsafePointer(to=ref)` lifts it to a
+            # slab's interior buffer; `Pointer(to=ref)` lifts it to a
             # concrete-origin pointer rooted at the slab, valid for the whole
             # dispatch window (the heap allocation cannot move during the
             # barrier). Read-only use here (the concat helpers only read).
             ref slot0 = input_slab.get_mut_interior(0)
-            var staging_ptr = UnsafePointer(to=slot0)
+            var staging_ptr = Pointer(to=slot0)
 
             if w.kind == UInt8(1):
                 # STRING / BINARY whole-column concat → disjoint output slot.

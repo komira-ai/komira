@@ -29,7 +29,7 @@
 #
 # Pointer rules:
 #   - Pure POD struct (Movable + Copyable + Deinitable).
-#   - No UnsafePointer in public API; no heap allocations.
+#   - No Pointer in public API; no heap allocations.
 #   - Suitable for storage in Optional inside the (Movable-only)
 #     DynamicJoinFilter aggregate.
 # =============================================================================

@@ -54,7 +54,7 @@
 # bucket, which surfaces as a MISSING JOIN MATCH and nothing else.
 #
 # Encapsulation: public Column / BatchView / ColumnFormatStorage /
-# JoinBuildTable_Untyped surface only. No UnsafePointer, no wildcard origin,
+# JoinBuildTable_Untyped surface only. No Pointer, no wildcard origin,
 # no unsafe_from_address.
 # =============================================================================
 

@@ -53,7 +53,7 @@
 #      authoritative-head LISTs + ZERO per-chunk replay GETs after warmup (vs
 #      lease-OFF > 0) — the win mechanism holds BROADLY, not just on one schedule.
 #
-# Encapsulation / stale-reuse: ZERO UnsafePointer in any signature; ZERO wildcard
+# Encapsulation / stale-reuse: ZERO Pointer in any signature; ZERO wildcard
 # origins / unsafe_from_address / take_pointee. The fault/counting stores hold
 # their interior-mutable counters in a length-1 Slab[POD] (the established
 # in-tree conformer pattern, reuse-safe (no heap fields): POD counters, no byte-slab element with a

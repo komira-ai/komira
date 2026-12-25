@@ -15,7 +15,7 @@
 # Returns 0 (no deadline) when header is absent / empty / malformed; the
 # caller decides how to handle that — typically "deadline = none".
 #
-# Encapsulation: NO UnsafePointer in any public sig.
+# Encapsulation: NO Pointer in any public sig.
 # =============================================================================
 
 from http_core.transport.grpc_timeout import (

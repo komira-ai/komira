@@ -117,7 +117,8 @@
 from atomic_alias import AtomicI64
 from std.ffi import _Global
 from std.io import FileDescriptor
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from arrow.arrow_types import ArrowType
 from .join_key_cse import JoinKeyAliasMap
@@ -170,7 +171,7 @@ comptime JOIN_PAY_MAX_COLS: Int = 1
 
 
 def _init_pay_i64() -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 

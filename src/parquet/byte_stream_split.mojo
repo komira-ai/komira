@@ -60,10 +60,10 @@ comptime BLOCK_SIZE = 64
 def _decode_byte_stream_split_impl[
     _mut: Bool, o_data: Origin[mut=_mut], //, o_out: Origin[mut=True]
 ](
-    data: UnsafePointer[UInt8, o_data],
+    data: Pointer[UInt8, o_data],
     num_values: Int,
     type_size: Int,
-    output: UnsafePointer[UInt8, o_out],
+    output: Pointer[UInt8, o_out],
 ):
     """Decode BYTE_STREAM_SPLIT using block transposition for cache locality.
 
@@ -118,9 +118,9 @@ def _decode_byte_stream_split_impl[
 def _simd_decode_f32[
     _mut: Bool, o_data: Origin[mut=_mut], //, o_dst: Origin[mut=True]
 ](
-    data: UnsafePointer[UInt8, o_data],
+    data: Pointer[UInt8, o_data],
     num_values: Int,
-    dst: UnsafePointer[UInt8, o_dst],
+    dst: Pointer[UInt8, o_dst],
 ):
     """f32 BSS decode via stdlib comptime shuffle.
 
@@ -140,10 +140,10 @@ def _simd_decode_f32[
     var i = 0
     while i + 16 <= n:
         # Load 16 bytes from each of the 4 streams.
-        var b0 = (data + i).load[width=16](0)
-        var b1 = (data + n + i).load[width=16](0)
-        var b2 = (data + 2 * n + i).load[width=16](0)
-        var b3 = (data + 3 * n + i).load[width=16](0)
+        var b0 = (data + i).unsafe_load[width=16](0)
+        var b1 = (data + n + i).unsafe_load[width=16](0)
+        var b2 = (data + 2 * n + i).unsafe_load[width=16](0)
+        var b3 = (data + 3 * n + i).unsafe_load[width=16](0)
 
         # Round 1: byte-pair zip (interleave b0 with b1, b2 with b3).
         # zip_lo_01 = [b0[0], b1[0], b0[1], b1[1], ..., b0[7], b1[7]]
@@ -183,10 +183,10 @@ def _simd_decode_f32[
             12, 13, 28, 29, 14, 15, 30, 31,
         ](zip_hi_23)
 
-        (dst + i * 4).store(0, out0)
-        (dst + i * 4 + 16).store(0, out1)
-        (dst + i * 4 + 32).store(0, out2)
-        (dst + i * 4 + 48).store(0, out3)
+        (dst + i * 4).unsafe_store(0, out0)
+        (dst + i * 4 + 16).unsafe_store(0, out1)
+        (dst + i * 4 + 32).unsafe_store(0, out2)
+        (dst + i * 4 + 48).unsafe_store(0, out3)
 
         i += 16
 
@@ -203,9 +203,9 @@ def _simd_decode_f32[
 def _simd_decode_f64[
     _mut: Bool, o_data: Origin[mut=_mut], //, o_dst: Origin[mut=True]
 ](
-    data: UnsafePointer[UInt8, o_data],
+    data: Pointer[UInt8, o_data],
     num_values: Int,
-    dst: UnsafePointer[UInt8, o_dst],
+    dst: Pointer[UInt8, o_dst],
 ):
     """f64 BSS decode via stdlib comptime shuffle.
 
@@ -222,14 +222,14 @@ def _simd_decode_f64[
     var i = 0
     while i + 16 <= n:
         # Load 16 bytes from each of the 8 streams.
-        var b0 = (data + 0 * n + i).load[width=16](0)
-        var b1 = (data + 1 * n + i).load[width=16](0)
-        var b2 = (data + 2 * n + i).load[width=16](0)
-        var b3 = (data + 3 * n + i).load[width=16](0)
-        var b4 = (data + 4 * n + i).load[width=16](0)
-        var b5 = (data + 5 * n + i).load[width=16](0)
-        var b6 = (data + 6 * n + i).load[width=16](0)
-        var b7 = (data + 7 * n + i).load[width=16](0)
+        var b0 = (data + 0 * n + i).unsafe_load[width=16](0)
+        var b1 = (data + 1 * n + i).unsafe_load[width=16](0)
+        var b2 = (data + 2 * n + i).unsafe_load[width=16](0)
+        var b3 = (data + 3 * n + i).unsafe_load[width=16](0)
+        var b4 = (data + 4 * n + i).unsafe_load[width=16](0)
+        var b5 = (data + 5 * n + i).unsafe_load[width=16](0)
+        var b6 = (data + 6 * n + i).unsafe_load[width=16](0)
+        var b7 = (data + 7 * n + i).unsafe_load[width=16](0)
 
         # Round 1: byte-pair zip.
         var z01_lo = b0.shuffle[
@@ -333,14 +333,14 @@ def _simd_decode_f64[
             12, 13, 14, 15, 28, 29, 30, 31,
         ](q4567_3)
 
-        (dst + i * 8 +   0).store(0, o0)
-        (dst + i * 8 +  16).store(0, o1)
-        (dst + i * 8 +  32).store(0, o2)
-        (dst + i * 8 +  48).store(0, o3)
-        (dst + i * 8 +  64).store(0, o4)
-        (dst + i * 8 +  80).store(0, o5)
-        (dst + i * 8 +  96).store(0, o6)
-        (dst + i * 8 + 112).store(0, o7)
+        (dst + i * 8 +   0).unsafe_store(0, o0)
+        (dst + i * 8 +  16).unsafe_store(0, o1)
+        (dst + i * 8 +  32).unsafe_store(0, o2)
+        (dst + i * 8 +  48).unsafe_store(0, o3)
+        (dst + i * 8 +  64).unsafe_store(0, o4)
+        (dst + i * 8 +  80).unsafe_store(0, o5)
+        (dst + i * 8 +  96).unsafe_store(0, o6)
+        (dst + i * 8 + 112).unsafe_store(0, o7)
 
         i += 16
 
@@ -543,7 +543,7 @@ def decode_byte_stream_split_float64(
 # ALIGNMENT: the kernel's SIMD stores are 16 bytes wide and a destination
 # offset need not be 16-aligned. That is safe because the kernel is unaligned
 # on both sides: its source loads are `(data + k * n + i).load[width=16](0)`
-# at arbitrary byte offsets for arbitrary `n`, and Mojo's `UnsafePointer`
+# at arbitrary byte offsets for arbitrary `n`, and Mojo's `Pointer`
 # load/store default to element alignment (1 for `UInt8`) on CPU targets.
 
 

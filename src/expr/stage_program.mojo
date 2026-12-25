@@ -57,11 +57,11 @@
 #
 # # Encapsulation invariants
 #
-#   - NO UnsafePointer anywhere in this module.
+#   - NO Pointer anywhere in this module.
 #   - NO wildcard origins anywhere in this module (no fields hold
 #     references). Every struct is a single `var sentinel: Int` POD except
 #     `PredicateFilter`, which holds its predicate by value (`var pred`).
-#   - NO partial-move-via-UnsafePointer shapes.
+#   - NO partial-move-via-Pointer shapes.
 #
 # # Cross-references
 #

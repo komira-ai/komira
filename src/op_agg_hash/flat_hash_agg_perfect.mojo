@@ -17,7 +17,7 @@
 # `_F64_MIN_SEED_BITS` / `_F64_MAX_SEED_BITS` seeds for min/max.
 # =============================================================================
 
-from std.memory import unsafe_memset, UnsafePointer
+from std.memory import unsafe_memset, Pointer
 from std.math import max
 from udf.float_quotient_order import float_max_fold_f64, float_min_fold_f64
 
@@ -141,8 +141,8 @@ struct PerfectHashAggregator(Movable):
                 if tag == ACC_SUM_COUNT_MIN_MAX_F64:
                     # sum = 0.0 (already zero from memset)
                     # count = 0 (already zero from memset)
-                    (ap + 16).bitcast[UInt64]()[] = _F64_MIN_SEED_BITS
-                    (ap + 24).bitcast[UInt64]()[] = _F64_MAX_SEED_BITS
+                    (ap + 16).unsafe_bitcast[UInt64]()[] = _F64_MIN_SEED_BITS
+                    (ap + 24).unsafe_bitcast[UInt64]()[] = _F64_MAX_SEED_BITS
                 # Narrow layouts (ACC_SUM_COUNT_F64, etc.) init to zero.
 
     @staticmethod
@@ -195,8 +195,8 @@ struct PerfectHashAggregator(Movable):
                 var ap = slot_base + agg._layout.offsets[a]
                 var tag = agg._layout.tags[a]
                 if tag == ACC_SUM_COUNT_MIN_MAX_F64:
-                    (ap + 16).bitcast[UInt64]()[] = _F64_MIN_SEED_BITS
-                    (ap + 24).bitcast[UInt64]()[] = _F64_MAX_SEED_BITS
+                    (ap + 16).unsafe_bitcast[UInt64]()[] = _F64_MIN_SEED_BITS
+                    (ap + 24).unsafe_bitcast[UInt64]()[] = _F64_MAX_SEED_BITS
         return agg^
 
     @always_inline
@@ -205,7 +205,7 @@ struct PerfectHashAggregator(Movable):
         return self._num_groups
 
     @always_inline
-    def _accum_mut_ptr(ref self) -> UnsafePointer[UInt8, origin_of(self._accum)]:
+    def _accum_mut_ptr(ref self) -> Pointer[UInt8, origin_of(self._accum)]:
         """Pointer to the accumulator buffer, with the buffer's origin
         (mutable when the receiver is borrowed mutably)."""
         # SAFETY: the base of `_accum`, which is never reallocated after
@@ -215,14 +215,14 @@ struct PerfectHashAggregator(Movable):
     @always_inline
     def _slot_ptr(
         ref self, index: Int
-    ) -> UnsafePointer[UInt8, origin_of(self._accum)]:
+    ) -> Pointer[UInt8, origin_of(self._accum)]:
         """Pointer to the accumulator slot for the given array index."""
         return self._accum_mut_ptr() + index * self._slot_stride
 
     @always_inline
     def _agg_ptr[
         o_slot: Origin
-    ](self, slot: UnsafePointer[UInt8, o_slot], agg_idx: Int) -> UnsafePointer[UInt8, o_slot]:
+    ](self, slot: Pointer[UInt8, o_slot], agg_idx: Int) -> Pointer[UInt8, o_slot]:
         """Pointer to agg slot within an accumulator slot.
 
         PERF-CRITICAL: for the 32B quartet layout the offset is the
@@ -261,10 +261,10 @@ struct PerfectHashAggregator(Movable):
             # PERF-CRITICAL: quartet path -- 4 stores/row with
             # compile-time-known offsets.
             var ap = self._slot_ptr(idx) + agg_idx * _QUARTET_SLOT_BYTES
-            var sum_p = ap.bitcast[Float64]()
-            var count_p = (ap + 8).bitcast[Int64]()
-            var min_p = (ap + 16).bitcast[Float64]()
-            var max_p = (ap + 24).bitcast[Float64]()
+            var sum_p = ap.unsafe_bitcast[Float64]()
+            var count_p = (ap + 8).unsafe_bitcast[Int64]()
+            var min_p = (ap + 16).unsafe_bitcast[Float64]()
+            var max_p = (ap + 24).unsafe_bitcast[Float64]()
             sum_p[] = sum_p[] + value
             count_p[] = count_p[] + 1
             min_p[] = float_min_fold_f64(min_p[], value)
@@ -275,24 +275,24 @@ struct PerfectHashAggregator(Movable):
         var ap = self._slot_ptr(idx) + self._layout.offsets[agg_idx]
         var tag = self._layout.tags[agg_idx]
         if tag == ACC_SUM_COUNT_F64:
-            var sum_p = ap.bitcast[Float64]()
-            var count_p = (ap + 8).bitcast[Int64]()
+            var sum_p = ap.unsafe_bitcast[Float64]()
+            var count_p = (ap + 8).unsafe_bitcast[Int64]()
             sum_p[] = sum_p[] + value
             count_p[] = count_p[] + 1
         elif tag == ACC_SUM_F64:
-            var sum_p = ap.bitcast[Float64]()
+            var sum_p = ap.unsafe_bitcast[Float64]()
             sum_p[] = sum_p[] + value
         elif tag == ACC_COUNT_STAR or tag == ACC_COUNT_NONNULL:
-            var count_p = ap.bitcast[Int64]()
+            var count_p = ap.unsafe_bitcast[Int64]()
             count_p[] = count_p[] + 1
         else:
             # Unknown / ACC_SUM_COUNT_MIN_MAX_F64 fallback (safe quartet
             # body). Kept for completeness -- the predicate check above
             # already routes default_quartet to the fast path.
-            var sum_p = ap.bitcast[Float64]()
-            var count_p = (ap + 8).bitcast[Int64]()
-            var min_p = (ap + 16).bitcast[Float64]()
-            var max_p = (ap + 24).bitcast[Float64]()
+            var sum_p = ap.unsafe_bitcast[Float64]()
+            var count_p = (ap + 8).unsafe_bitcast[Int64]()
+            var min_p = (ap + 16).unsafe_bitcast[Float64]()
+            var max_p = (ap + 24).unsafe_bitcast[Float64]()
             sum_p[] = sum_p[] + value
             count_p[] = count_p[] + 1
             min_p[] = float_min_fold_f64(min_p[], value)
@@ -308,16 +308,16 @@ struct PerfectHashAggregator(Movable):
         """
         var idx = Int(key + self._key_offset)
         if self._layout_is_quartet:
-            var count_p = (self._slot_ptr(idx) + agg_idx * _QUARTET_SLOT_BYTES + 8).bitcast[Int64]()
+            var count_p = (self._slot_ptr(idx) + agg_idx * _QUARTET_SLOT_BYTES + 8).unsafe_bitcast[Int64]()
             count_p[] = count_p[] + 1
             return
         var ap = self._slot_ptr(idx) + self._layout.offsets[agg_idx]
         var tag = self._layout.tags[agg_idx]
         if tag == ACC_COUNT_STAR or tag == ACC_COUNT_NONNULL:
-            var count_p = ap.bitcast[Int64]()
+            var count_p = ap.unsafe_bitcast[Int64]()
             count_p[] = count_p[] + 1
         else:
-            var count_p = (ap + 8).bitcast[Int64]()
+            var count_p = (ap + 8).unsafe_bitcast[Int64]()
             count_p[] = count_p[] + 1
 
     # -----------------------------------------------------------------------
@@ -327,7 +327,7 @@ struct PerfectHashAggregator(Movable):
     # its per-row store WITHOUT re-deriving the slot from the key and WITHOUT
     # touching the min/max cells. They live HERE, not in the adapter, because
     # the accumulator buffer lives here: the project pointer rule is that
-    # `UnsafePointer` may be used inside the struct that owns the allocation
+    # `Pointer` may be used inside the struct that owns the allocation
     # and must never cross a module boundary, so the alternative — handing the
     # adapter `_accum`'s base pointer — is banned outright.
     #
@@ -367,8 +367,8 @@ struct PerfectHashAggregator(Movable):
         """
         if self._layout_is_quartet:
             var ap = self._slot_ptr(index) + agg_idx * _QUARTET_SLOT_BYTES
-            var sum_p = ap.bitcast[Float64]()
-            var count_p = (ap + 8).bitcast[Int64]()
+            var sum_p = ap.unsafe_bitcast[Float64]()
+            var count_p = (ap + 8).unsafe_bitcast[Int64]()
             sum_p[] = sum_p[] + value
             count_p[] = count_p[] + 1
             return
@@ -380,21 +380,21 @@ struct PerfectHashAggregator(Movable):
         var ap2 = self._slot_ptr(index) + self._layout.offsets[agg_idx]
         var tag = self._layout.tags[agg_idx]
         if tag == ACC_SUM_COUNT_F64:
-            var sum_p = ap2.bitcast[Float64]()
-            var count_p = (ap2 + 8).bitcast[Int64]()
+            var sum_p = ap2.unsafe_bitcast[Float64]()
+            var count_p = (ap2 + 8).unsafe_bitcast[Int64]()
             sum_p[] = sum_p[] + value
             count_p[] = count_p[] + 1
         elif tag == ACC_SUM_F64:
-            var sum_p = ap2.bitcast[Float64]()
+            var sum_p = ap2.unsafe_bitcast[Float64]()
             sum_p[] = sum_p[] + value
         elif tag == ACC_COUNT_STAR or tag == ACC_COUNT_NONNULL:
-            var count_p = ap2.bitcast[Int64]()
+            var count_p = ap2.unsafe_bitcast[Int64]()
             count_p[] = count_p[] + 1
         else:
-            var sum_p = ap2.bitcast[Float64]()
-            var count_p = (ap2 + 8).bitcast[Int64]()
-            var min_p = (ap2 + 16).bitcast[Float64]()
-            var max_p = (ap2 + 24).bitcast[Float64]()
+            var sum_p = ap2.unsafe_bitcast[Float64]()
+            var count_p = (ap2 + 8).unsafe_bitcast[Int64]()
+            var min_p = (ap2 + 16).unsafe_bitcast[Float64]()
+            var max_p = (ap2 + 24).unsafe_bitcast[Float64]()
             sum_p[] = sum_p[] + value
             count_p[] = count_p[] + 1
             min_p[] = float_min_fold_f64(min_p[], value)
@@ -405,16 +405,16 @@ struct PerfectHashAggregator(Movable):
         """`update_count_only` taking the resolved SLOT INDEX instead of the
         raw key. Byte-for-byte the same cell write."""
         if self._layout_is_quartet:
-            var count_p = (self._slot_ptr(index) + agg_idx * _QUARTET_SLOT_BYTES + 8).bitcast[Int64]()
+            var count_p = (self._slot_ptr(index) + agg_idx * _QUARTET_SLOT_BYTES + 8).unsafe_bitcast[Int64]()
             count_p[] = count_p[] + 1
             return
         var ap = self._slot_ptr(index) + self._layout.offsets[agg_idx]
         var tag = self._layout.tags[agg_idx]
         if tag == ACC_COUNT_STAR or tag == ACC_COUNT_NONNULL:
-            var count_p = ap.bitcast[Int64]()
+            var count_p = ap.unsafe_bitcast[Int64]()
             count_p[] = count_p[] + 1
         else:
-            var count_p = (ap + 8).bitcast[Int64]()
+            var count_p = (ap + 8).unsafe_bitcast[Int64]()
             count_p[] = count_p[] + 1
 
     @always_inline
@@ -433,7 +433,7 @@ struct PerfectHashAggregator(Movable):
         var tag = self._layout.tags[agg_idx]
         if tag == ACC_COUNT_STAR or tag == ACC_COUNT_NONNULL:
             return 0.0
-        return self._agg_ptr(self._slot_ptr(slot_index), agg_idx).bitcast[Float64]()[]
+        return self._agg_ptr(self._slot_ptr(slot_index), agg_idx).unsafe_bitcast[Float64]()[]
 
     def get_count(self, slot_index: Int, agg_idx: Int) -> Int:
         """Read count from an agg slot.
@@ -443,10 +443,10 @@ struct PerfectHashAggregator(Movable):
         var ap = self._agg_ptr(self._slot_ptr(slot_index), agg_idx)
         var tag = self._layout.tags[agg_idx]
         if tag == ACC_COUNT_STAR or tag == ACC_COUNT_NONNULL:
-            return Int(ap.bitcast[Int64]()[])
+            return Int(ap.unsafe_bitcast[Int64]()[])
         if tag == ACC_SUM_F64:
             return 0
-        return Int((ap + 8).bitcast[Int64]()[])
+        return Int((ap + 8).unsafe_bitcast[Int64]()[])
 
     def get_min(self, slot_index: Int, agg_idx: Int) -> Float64:
         """Read min from an agg slot.
@@ -458,8 +458,8 @@ struct PerfectHashAggregator(Movable):
         var tag = self._layout.tags[agg_idx]
         if tag != ACC_SUM_COUNT_MIN_MAX_F64:
             var scratch: UInt64 = _F64_MIN_SEED_BITS
-            return UnsafePointer(to=scratch).bitcast[Float64]()[]
-        return (self._agg_ptr(self._slot_ptr(slot_index), agg_idx) + 16).bitcast[Float64]()[]
+            return Pointer(to=scratch).unsafe_bitcast[Float64]()[]
+        return (self._agg_ptr(self._slot_ptr(slot_index), agg_idx) + 16).unsafe_bitcast[Float64]()[]
 
     def get_max(self, slot_index: Int, agg_idx: Int) -> Float64:
         """Read max from an agg slot. See `get_min` for the non-quartet
@@ -468,8 +468,8 @@ struct PerfectHashAggregator(Movable):
         var tag = self._layout.tags[agg_idx]
         if tag != ACC_SUM_COUNT_MIN_MAX_F64:
             var scratch: UInt64 = _F64_MAX_SEED_BITS
-            return UnsafePointer(to=scratch).bitcast[Float64]()[]
-        return (self._agg_ptr(self._slot_ptr(slot_index), agg_idx) + 24).bitcast[Float64]()[]
+            return Pointer(to=scratch).unsafe_bitcast[Float64]()[]
+        return (self._agg_ptr(self._slot_ptr(slot_index), agg_idx) + 24).unsafe_bitcast[Float64]()[]
 
     def get_avg(self, slot_index: Int, agg_idx: Int) -> Float64:
         """Compute average from an agg slot.
@@ -481,8 +481,8 @@ struct PerfectHashAggregator(Movable):
         if tag != ACC_SUM_COUNT_MIN_MAX_F64 and tag != ACC_SUM_COUNT_F64:
             return 0.0
         var ap = self._agg_ptr(self._slot_ptr(slot_index), agg_idx)
-        var s = ap.bitcast[Float64]()[]
-        var c = (ap + 8).bitcast[Int64]()[]
+        var s = ap.unsafe_bitcast[Float64]()[]
+        var c = (ap + 8).unsafe_bitcast[Int64]()[]
         if c > 0:
             return s / Float64(Int(c))
         return 0.0
@@ -513,61 +513,61 @@ struct PerfectHashAggregator(Movable):
                 # offset makes every write go through `self_ap` directly.
                 var count_offset_in_slot: Int = -1
                 if tag == ACC_COUNT_STAR or tag == ACC_COUNT_NONNULL:
-                    other_count_val = other_ap.bitcast[Int64]()[]
+                    other_count_val = other_ap.unsafe_bitcast[Int64]()[]
                     count_offset_in_slot = 0
                     other_has_data = other_count_val != 0
                 elif tag == ACC_SUM_F64:
                     # No count to key on; treat any non-zero sum as
                     # "has data" for group tracking (best-effort).
-                    other_has_data = other_ap.bitcast[Float64]()[] != 0.0
+                    other_has_data = other_ap.unsafe_bitcast[Float64]()[] != 0.0
                 else:
                     # quartet or sum+count: count at +8
-                    other_count_val = (other_ap + 8).bitcast[Int64]()[]
+                    other_count_val = (other_ap + 8).unsafe_bitcast[Int64]()[]
                     count_offset_in_slot = 8
                     other_has_data = other_count_val != 0
 
                 if not other_has_data:
                     continue
                 if tag != ACC_SUM_F64:
-                    var self_count_p = (self_ap + count_offset_in_slot).bitcast[Int64]()
+                    var self_count_p = (self_ap + count_offset_in_slot).unsafe_bitcast[Int64]()
                     if self_count_p[] == 0:
                         self._num_groups += 1
 
                 if tag == ACC_SUM_COUNT_MIN_MAX_F64:
                     # Fold sum + count + min + max.
-                    var self_sum = self_ap.bitcast[Float64]()
-                    self_sum[] = self_sum[] + other_ap.bitcast[Float64]()[]
-                    var self_count_p = (self_ap + 8).bitcast[Int64]()
+                    var self_sum = self_ap.unsafe_bitcast[Float64]()
+                    self_sum[] = self_sum[] + other_ap.unsafe_bitcast[Float64]()[]
+                    var self_count_p = (self_ap + 8).unsafe_bitcast[Int64]()
                     self_count_p[] = self_count_p[] + other_count_val
-                    var self_min = (self_ap + 16).bitcast[Float64]()
-                    var other_min = (other_ap + 16).bitcast[Float64]()[]
+                    var self_min = (self_ap + 16).unsafe_bitcast[Float64]()
+                    var other_min = (other_ap + 16).unsafe_bitcast[Float64]()[]
                     self_min[] = float_min_fold_f64(self_min[], other_min)
-                    var self_max = (self_ap + 24).bitcast[Float64]()
-                    var other_max = (other_ap + 24).bitcast[Float64]()[]
+                    var self_max = (self_ap + 24).unsafe_bitcast[Float64]()
+                    var other_max = (other_ap + 24).unsafe_bitcast[Float64]()[]
                     self_max[] = float_max_fold_f64(self_max[], other_max)
                 elif tag == ACC_SUM_COUNT_F64:
                     # Fold sum + count.
-                    var self_sum = self_ap.bitcast[Float64]()
-                    self_sum[] = self_sum[] + other_ap.bitcast[Float64]()[]
-                    var self_count_p = (self_ap + 8).bitcast[Int64]()
+                    var self_sum = self_ap.unsafe_bitcast[Float64]()
+                    self_sum[] = self_sum[] + other_ap.unsafe_bitcast[Float64]()[]
+                    var self_count_p = (self_ap + 8).unsafe_bitcast[Int64]()
                     self_count_p[] = self_count_p[] + other_count_val
                 elif tag == ACC_SUM_F64:
                     # Fold sum only. No count in this slot.
-                    var self_sum = self_ap.bitcast[Float64]()
-                    self_sum[] = self_sum[] + other_ap.bitcast[Float64]()[]
+                    var self_sum = self_ap.unsafe_bitcast[Float64]()
+                    self_sum[] = self_sum[] + other_ap.unsafe_bitcast[Float64]()[]
                 elif tag == ACC_COUNT_STAR or tag == ACC_COUNT_NONNULL:
                     # Fold count only; count at +0 in this slot.
-                    var self_count_p = self_ap.bitcast[Int64]()
+                    var self_count_p = self_ap.unsafe_bitcast[Int64]()
                     self_count_p[] = self_count_p[] + other_count_val
                 else:
                     # Defensive: quartet fold for unknown tags.
-                    var self_sum = self_ap.bitcast[Float64]()
-                    self_sum[] = self_sum[] + other_ap.bitcast[Float64]()[]
-                    var self_count_p = (self_ap + 8).bitcast[Int64]()
+                    var self_sum = self_ap.unsafe_bitcast[Float64]()
+                    self_sum[] = self_sum[] + other_ap.unsafe_bitcast[Float64]()[]
+                    var self_count_p = (self_ap + 8).unsafe_bitcast[Int64]()
                     self_count_p[] = self_count_p[] + other_count_val
-                    var self_min = (self_ap + 16).bitcast[Float64]()
-                    var other_min = (other_ap + 16).bitcast[Float64]()[]
+                    var self_min = (self_ap + 16).unsafe_bitcast[Float64]()
+                    var other_min = (other_ap + 16).unsafe_bitcast[Float64]()[]
                     self_min[] = float_min_fold_f64(self_min[], other_min)
-                    var self_max = (self_ap + 24).bitcast[Float64]()
-                    var other_max = (other_ap + 24).bitcast[Float64]()[]
+                    var self_max = (self_ap + 24).unsafe_bitcast[Float64]()
+                    var other_max = (other_ap + 24).unsafe_bitcast[Float64]()[]
                     self_max[] = float_max_fold_f64(self_max[], other_max)

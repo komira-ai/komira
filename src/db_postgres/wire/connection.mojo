@@ -36,7 +36,7 @@
 # Encapsulation: PgConnection owns the PgReactorStream (the socket); it does
 # NOT own a runtime/reactor (the caller supplies it per call). NOT Copyable
 # (single owner of the socket). The public surface returns PgRows / UInt64 /
-# typed scalars — no UnsafePointer crosses any boundary. The read buffer is a
+# typed scalars — no Pointer crosses any boundary. The read buffer is a
 # plain List[UInt8] (no byte-slab).
 # =============================================================================
 

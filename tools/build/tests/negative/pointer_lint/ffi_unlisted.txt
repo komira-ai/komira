@@ -4,6 +4,6 @@ def _write(fd: Int, n: Int) -> Int:
     return n
 
 
-def _wild(p: UnsafePointer[UInt8, MutAnyOrigin]):
+def _wild(p: Pointer[UInt8, MutAnyOrigin]):
     # Marked FFI-BOUNDARY, but the FFI ledger does not list this module.
     pass

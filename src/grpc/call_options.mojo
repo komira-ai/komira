@@ -13,7 +13,7 @@
 # CancellationToken is non-Copyable and is owned by the caller's request
 # tree, and a borrowed-pointer field would outlive it.
 #
-# Encapsulation: NO UnsafePointer; CallOptions is Movable (not Copyable),
+# Encapsulation: NO Pointer; CallOptions is Movable (not Copyable),
 # because RpcMetadata is Movable-only (owns its HeaderMap).
 # =============================================================================
 

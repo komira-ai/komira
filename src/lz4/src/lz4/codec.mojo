@@ -28,7 +28,7 @@
 #   * `lz4_compress_into(dst: Span[mut], src: Span) -> Int` and
 #     `lz4_decompress_into(dst: Span[mut], src: Span) -> Int`: into a buffer
 #     the caller owns, bytes written back; a too-small `dst` is refused.
-#   No UnsafePointer in ANY of these signatures; the FFI raw pointers are
+#   No Pointer in ANY of these signatures; the FFI raw pointers are
 #   confined to the `_lz4_*_ffi` entries + the output-buffer alloc/free inside
 #   the safe wrappers. Nothing crosses a module boundary except Span/List/Int.
 # INTERNAL FFI (underscore-prefixed: private to this module by convention; the
@@ -41,7 +41,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 
 
 # -----------------------------------------------------------------------------
@@ -55,9 +55,9 @@ from std.memory import alloc
 def _lz4_decompress_ffi[
     sori: Origin, dori: MutOrigin
 ](
-    dst: UnsafePointer[UInt8, dori],
+    dst: Pointer[UInt8, dori],
     dst_capacity: Int,
-    src: UnsafePointer[UInt8, sori],
+    src: Pointer[UInt8, sori],
     src_size: Int,
 ) raises -> Int:
     """LZ4 raw block decompression via liblz4's `LZ4_decompress_safe`.
@@ -92,9 +92,9 @@ def _lz4_decompress_ffi[
 def _lz4_compress_ffi[
     sori: Origin, dori: MutOrigin
 ](
-    dst: UnsafePointer[UInt8, dori],
+    dst: Pointer[UInt8, dori],
     dst_capacity: Int,
-    src: UnsafePointer[UInt8, sori],
+    src: Pointer[UInt8, sori],
     src_size: Int,
 ) raises -> Int:
     """LZ4 raw block compression via liblz4's `LZ4_compress_default`.
@@ -174,7 +174,7 @@ def lz4_compress(input: Span[UInt8, _]) raises -> List[UInt8]:
         return List[UInt8]()
 
     var cap = _lz4_compress_bound_ffi(n)
-    var out_buf = alloc[UInt8](cap)
+    var out_buf = unsafe_alloc[UInt8](cap)
     # SAFETY: `input.unsafe_ptr()` is borrowed for the synchronous FFI call only
     # (the Span's origin keeps the source alive across the call); `out_buf` is
     # this function's local heap scratch. liblz4 retains neither past the call.
@@ -182,13 +182,13 @@ def lz4_compress(input: Span[UInt8, _]) raises -> List[UInt8]:
     try:
         written = _lz4_compress_ffi(out_buf, cap, input.unsafe_ptr(), n)
     except e:
-        out_buf.free()
+        out_buf.unsafe_free()
         raise e^
 
     var out = List[UInt8](capacity=written)
     for i in range(written):
         out.append(out_buf[i])
-    out_buf.free()
+    out_buf.unsafe_free()
     return out^
 
 
@@ -222,7 +222,7 @@ def lz4_decompress(
             + String(uncompressed_len)
         )
 
-    var out_buf = alloc[UInt8](uncompressed_len)
+    var out_buf = unsafe_alloc[UInt8](uncompressed_len)
     # SAFETY: `compressed.unsafe_ptr()` borrowed for the synchronous FFI call
     # only; `out_buf` is local heap scratch. liblz4 retains neither.
     var written: Int
@@ -231,10 +231,10 @@ def lz4_decompress(
             out_buf, uncompressed_len, compressed.unsafe_ptr(), n
         )
     except e:
-        out_buf.free()
+        out_buf.unsafe_free()
         raise e^
     if written != uncompressed_len:
-        out_buf.free()
+        out_buf.unsafe_free()
         raise Error(
             "lz4_decompress: produced " + String(written)
             + " bytes, expected " + String(uncompressed_len)
@@ -244,7 +244,7 @@ def lz4_decompress(
     var out = List[UInt8](capacity=uncompressed_len)
     for i in range(uncompressed_len):
         out.append(out_buf[i])
-    out_buf.free()
+    out_buf.unsafe_free()
     return out^
 
 

@@ -15,7 +15,7 @@
 # it, SEMI drops a NULL probe row and ANTI keeps it.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.intrinsics import prefetch, PrefetchOptions
 
 from arrow.primitive_array import PrimitiveArray
@@ -167,7 +167,7 @@ struct SemiJoinHashSet(Movable):
                 (keys_ptr + i)[] = _EMPTY_KEY
 
     @always_inline
-    def _keys_mut_ptr(mut self) -> UnsafePointer[Int64, origin_of(self)]:
+    def _keys_mut_ptr(mut self) -> Pointer[Int64, origin_of(self)]:
         """Mutable-origin pointer to the keys buffer."""
         return self._keys.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             origin_of(self)
@@ -419,7 +419,7 @@ struct SemiJoinHashSet(Movable):
         # for this call; the views pin the buffers across the dispatch.
         var probe_key_ptr = (
             probe_view._unsafe_ptr()
-                .bitcast[Scalar[DType.int64]]()
+                .unsafe_bitcast[Scalar[DType.int64]]()
                 .unsafe_mut_cast[False]()
         )
         var probe_has_nulls = probe_keys.null_count != 0
@@ -434,7 +434,7 @@ struct SemiJoinHashSet(Movable):
             _ = valid_view
         else:
             var _no_valid = (
-                probe_view._unsafe_ptr().bitcast[UInt8]().unsafe_mut_cast[False]()
+                probe_view._unsafe_ptr().unsafe_bitcast[UInt8]().unsafe_mut_cast[False]()
             )
             self._probe_semi_parallel_ptrs(
                 dispatcher, cancel_token^, probe_key_ptr, num_probe_rows,
@@ -450,10 +450,10 @@ struct SemiJoinHashSet(Movable):
         mut self,
         mut dispatcher: LocalDispatcher[NoopSink],
         var cancel_token: CancellationToken,
-        probe_key_ptr: UnsafePointer[Scalar[DType.int64], o_probe],
+        probe_key_ptr: Pointer[Scalar[DType.int64], o_probe],
         num_probe_rows: Int,
         mut result: List[Int],
-        probe_valid_ptr: UnsafePointer[UInt8, o_valid],
+        probe_valid_ptr: Pointer[UInt8, o_valid],
         probe_valid_offset: Int,
         probe_has_nulls: Bool,
     ) raises:
@@ -613,9 +613,9 @@ struct SemiJoinHashSet(Movable):
         mut self,
         mut dispatcher: LocalDispatcher[NoopSink],
         var cancel_token: CancellationToken,
-        probe_key_ptr: UnsafePointer[Scalar[DType.int64], o_probe],
+        probe_key_ptr: Pointer[Scalar[DType.int64], o_probe],
         num_probe_rows: Int,
-        probe_valid_ptr: UnsafePointer[UInt8, o_valid],
+        probe_valid_ptr: Pointer[UInt8, o_valid],
         probe_valid_offset: Int,
         probe_has_nulls: Bool,
         is_anti: Bool,
@@ -735,7 +735,7 @@ struct SemiJoinHashSet(Movable):
         var probe_view = probe_keys.view_ro()
         var probe_key_ptr = (
             probe_view._unsafe_ptr()
-                .bitcast[Scalar[DType.int64]]()
+                .unsafe_bitcast[Scalar[DType.int64]]()
                 .unsafe_mut_cast[False]()
         )
         var probe_has_nulls = probe_keys.null_count != 0
@@ -751,7 +751,7 @@ struct SemiJoinHashSet(Movable):
             _ = valid_view
         else:
             var _no_valid = (
-                probe_view._unsafe_ptr().bitcast[UInt8]().unsafe_mut_cast[False]()
+                probe_view._unsafe_ptr().unsafe_bitcast[UInt8]().unsafe_mut_cast[False]()
             )
             total = self._probe_count_parallel(
                 dispatcher, cancel_token^, probe_key_ptr, num_probe_rows,

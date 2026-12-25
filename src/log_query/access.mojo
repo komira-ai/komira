@@ -40,7 +40,7 @@
 # answer depend on the window or the term.
 #
 # Encapsulation: value types only (`HttpRequest` borrowed in, `Bool` out). ZERO
-# UnsafePointer, ZERO wildcard origin.
+# Pointer, ZERO wildcard origin.
 # =============================================================================
 
 from http_core.codec.types import HttpRequest

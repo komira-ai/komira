@@ -604,7 +604,7 @@ The host serializes the calls on one frame and one groups object, in every mode;
 
 ### 4.4 Data, zero copy and ownership
 
-Every pointer that crosses the ABI has exactly one named owner. The Mojo binding states each owner in an `# FFI-BOUNDARY:` comment. It keeps every `UnsafePointer` private to the binding, and its public API takes and returns values (`docs/design/mojo_safety_and_idioms.md`).
+Every pointer that crosses the ABI has exactly one named owner. The Mojo binding states each owner in an `# FFI-BOUNDARY:` comment. It keeps every `Pointer` private to the binding, and its public API takes and returns values (`docs/design/mojo_safety_and_idioms.md`).
 
 | Object | Owner | Rule |
 |---|---|---|

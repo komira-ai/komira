@@ -43,13 +43,14 @@
 #
 # `LogConfig` itself holds `EnvFilter` (heap) + `StderrSink` (atomic) + an
 # `Atomic[uint8]` global level. It is NEVER stored in a byte-backed slab — it
-# lives in its own `alloc[LogConfig](1)` heap slot.
+# lives in its own `unsafe_alloc[LogConfig](1)` heap slot.
 # =============================================================================
 
 from std.ffi import external_call
 from atomic_alias import AtomicU8
-from std.memory import alloc, UnsafePointer
+from std.memory import Pointer
 from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 from log.levels import DEFAULT_GLOBAL_LEVEL, LEVEL_OFF, level_name
 from log.env_filter import (
@@ -83,7 +84,7 @@ struct LogConfig(Movable):
     var _enabled: Bool
 
     def __init__(out self, var filter: EnvFilter):
-        var raw = alloc[AtomicU8](1)
+        var raw = unsafe_alloc[AtomicU8](1)
         raw[] = AtomicU8(filter.global_level)
         self._global_level = OwnedPointer[AtomicU8](
             unsafe_from_raw_pointer=raw
@@ -100,7 +101,7 @@ struct LogConfig(Movable):
     def set_global_level(mut self, level: UInt8):
         """Runtime reconfiguration of the global threshold (relaxed store)."""
         AtomicU8.store(
-            UnsafePointer(to=self._global_level[]).unsafe_bitcast[
+            Pointer(to=self._global_level[]).unsafe_bitcast[
                 Scalar[DType.uint8]
             ](), level
         )
@@ -176,7 +177,7 @@ def _install_config(var config: LogConfig):
     first so the slot is built exactly once. SAFETY: the heap slot is an
     intentional process-lifetime leak (never freed).
     """
-    var slot = alloc[LogConfig](1)
+    var slot = unsafe_alloc[LogConfig](1)
     slot.unsafe_write(config^)
     external_call["komira_log_config_holder_set", NoneType](
         UInt64(Int(slot))
@@ -189,7 +190,7 @@ def is_installed() -> Bool:
 
 
 @always_inline
-def _resolve_config() -> UnsafePointer[LogConfig, MutUntrackedOrigin]:
+def _resolve_config() -> Pointer[LogConfig, MutUntrackedOrigin]:
     """Recover the process-global LogConfig pointer from the parked address.
 
     SAFETY: documented singleton exception for a process-lifetime heap slot.
@@ -201,7 +202,7 @@ def _resolve_config() -> UnsafePointer[LogConfig, MutUntrackedOrigin]:
     """
     return external_call[
         "komira_log_holder_get_config",
-        UnsafePointer[LogConfig, MutUntrackedOrigin],
+        Pointer[LogConfig, MutUntrackedOrigin],
     ]()
 
 
@@ -280,7 +281,7 @@ def _emit_banner(var lines: List[String]):
     Cloud Run those are two different `logName`s that interleave by arrival
     time, so the banner would routinely appear detached from the lines it
     explains."""
-    # `is_installed()` rather than a null test on the pointer: `UnsafePointer` is
+    # `is_installed()` rather than a null test on the pointer: `Pointer` is
     # non-null BY DESIGN in Mojo, so `if not cfg` does not compile. The
     # holder's own predicate is the check that means what we want anyway — "did
     # the install we just performed actually land".
@@ -367,7 +368,7 @@ def init_logging_with(var filter: EnvFilter):
     _install_config(LogConfig(filter^))
 
 
-def _ensure_config() -> UnsafePointer[LogConfig, MutUntrackedOrigin]:
+def _ensure_config() -> Pointer[LogConfig, MutUntrackedOrigin]:
     """Resolve the config, lazily initializing the built-in default if none is
     installed.
 

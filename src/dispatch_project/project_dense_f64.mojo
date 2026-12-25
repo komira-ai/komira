@@ -38,7 +38,7 @@
 # equals the schema's (FLOAT64 or INT64), it is not a numeric dictionary, and
 # it holds at least the batch's row count.
 #
-# No UnsafePointer anywhere in this file: the SIMD loops go through
+# No Pointer anywhere in this file: the SIMD loops go through
 # `PrimitiveArray.load[W]` / `store[W]` and `load_simd` on a borrowed
 # Column's buffer.
 # =============================================================================
@@ -452,7 +452,7 @@ def try_eval_dense_f64(
 #     task before it returns, so no task outlives the borrow or the payload.
 #   * No reallocation: `out` is allocated at its final length before the
 #     wave; tasks only store into live slots.
-# No UnsafePointer: `process` recovers its concrete `In` / `P` with `rebind`
+# No Pointer: `process` recovers its concrete `In` / `P` with `rebind`
 # (both are fixed at the one dispatch site, `_dense_run`); the shared input is
 # a `Pointer` at the batch's concrete origin (`_DenseIn`).
 # =============================================================================

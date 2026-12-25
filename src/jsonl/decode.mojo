@@ -18,7 +18,7 @@
 # This module holds only the trait-level `parse_record[T]` and the SIMD
 # line splitter; the columnar reader lives in `columnar_materializer`.
 #
-# Encapsulation discipline: no UnsafePointer in
+# Encapsulation discipline: no Pointer in
 # any public signature. Spans accepted are origin-poly; line strings are
 # owned heap-allocated; the SIMD scan uses `unsafe_ptr()` only at the
 # `load[width=16]` boundary inside the inner loop (sound — the source

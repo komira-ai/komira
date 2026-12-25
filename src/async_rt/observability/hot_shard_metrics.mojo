@@ -18,7 +18,7 @@
 #     hook) waits for a real task scheduler.
 #
 # Pointer discipline:
-#   - ZERO UnsafePointer in any public method signature.
+#   - ZERO Pointer in any public method signature.
 #   - ZERO ArcPointer — counter is per-worker single-owner.
 #   - ZERO wildcard origins on public surface.
 #   - ZERO unsafe_from_address.
@@ -36,7 +36,8 @@
 #   applies to List[OwnedPointer[T]]).
 # =============================================================================
 
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 from std.collections import List
 from std.math import sqrt
@@ -74,7 +75,7 @@ struct HotShardMetrics(Movable, Deinitable):
     def __init__(out self, worker_id: UInt16) raises:
         self._worker_id = worker_id
         self._last_snapshot_value = Int64(0)
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: raw is a fresh allocation we own; Atomic ctor accepts
         # a Scalar value; ownership transfers to OwnedPointer; __del__
         # runs free. Repro 7 pattern; matches ExecutionBudget._morsels.

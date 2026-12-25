@@ -96,7 +96,7 @@
 #   * `_build_claim_query` renders its own JSON and does not pass through here.
 #
 # ENCAPSULATION. Value types only — `String` / `Bool` / `List` of flat
-# PODs in and out. ZERO UnsafePointer, no wildcard origin, no
+# PODs in and out. ZERO Pointer, no wildcard origin, no
 # unsafe_from_address, no byte-slab. `def`-based, Mojo 1.0.0b2.
 # =============================================================================
 

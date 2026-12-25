@@ -71,7 +71,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature (whole surface is value / Int64 / List
+#   * ZERO Pointer in any signature (whole surface is value / Int64 / List
 #     / by-value store handle).
 #   * ZERO wildcard origins / `unsafe_from_address` / `take_pointee`.
 # * The store is held BY VALUE (clone-shared substrate). heap-reuse N/A

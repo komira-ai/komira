@@ -40,7 +40,7 @@
 # Output is ALWAYS Float64 (a correlation coefficient).
 #
 # Encapsulation invariants:
-#   - NO UnsafePointer in any signature.
+#   - NO Pointer in any signature.
 #   - NO wildcard origins — `bo: Origin[mut=False]` threads the per-batch witness.
 #   - NO partial-move-via-take_pointee.
 #   - POD `CoMomentRunningState` state (48 bytes, all primitive scalars; no heap —

@@ -17,7 +17,8 @@
 
 from std.sys.info import CompilationTarget
 from std.ffi import external_call
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32
 from std.testing import assert_true
 
@@ -29,17 +30,17 @@ from async_rt.runtime.wake_primitives import (
 )
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (replaces the b2-removed null
-    UnsafePointer ctor / the `_unsafe_null=()` b1 idiom).
+    Pointer ctor / the `_unsafe_null=()` b1 idiom).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Origin `o` is concrete; the NULL sentinel is never
     # dereferenced (placeholder / explicit C-NULL arg).
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 
@@ -69,14 +70,14 @@ struct _SmokeArg(Copyable, Movable, Deinitable):
 # =============================================================================
 
 def _producer_entry(
-    arg: UnsafePointer[NoneType, MutUntrackedOrigin],
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
-    var typed_arg = arg.bitcast[_SmokeArg]()
+    arg: Pointer[NoneType, MutUntrackedOrigin],
+) -> Pointer[NoneType, MutUntrackedOrigin]:
+    var typed_arg = arg.unsafe_bitcast[_SmokeArg]()
     var state_addr = typed_arg[].state_addr
     var n = typed_arg[].n
-    typed_arg.bitcast[UInt8]().free()
+    typed_arg.unsafe_bitcast[UInt8]().unsafe_free()
 
-    var state_ptr = UnsafePointer[_SmokeSharedState, MutUntrackedOrigin](
+    var state_ptr = Pointer[_SmokeSharedState, MutUntrackedOrigin](
         unsafe_from_address=state_addr,
     )
 
@@ -108,14 +109,14 @@ def _producer_entry(
 # =============================================================================
 
 def _consumer_entry(
-    arg: UnsafePointer[NoneType, MutUntrackedOrigin],
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
-    var typed_arg = arg.bitcast[_SmokeArg]()
+    arg: Pointer[NoneType, MutUntrackedOrigin],
+) -> Pointer[NoneType, MutUntrackedOrigin]:
+    var typed_arg = arg.unsafe_bitcast[_SmokeArg]()
     var state_addr = typed_arg[].state_addr
     var n = typed_arg[].n
-    typed_arg.bitcast[UInt8]().free()
+    typed_arg.unsafe_bitcast[UInt8]().unsafe_free()
 
-    var state_ptr = UnsafePointer[_SmokeSharedState, MutUntrackedOrigin](
+    var state_ptr = Pointer[_SmokeSharedState, MutUntrackedOrigin](
         unsafe_from_address=state_addr,
     )
 
@@ -138,12 +139,12 @@ def _consumer_entry(
 
 def _pthread_create(
     ref [_] thread_id_slot: Int64,
-    entry: def (UnsafePointer[NoneType, MutUntrackedOrigin]) thin -> UnsafePointer[NoneType, MutUntrackedOrigin],
-    arg_addr: UnsafePointer[NoneType, MutUntrackedOrigin],
+    entry: def (Pointer[NoneType, MutUntrackedOrigin]) thin -> Pointer[NoneType, MutUntrackedOrigin],
+    arg_addr: Pointer[NoneType, MutUntrackedOrigin],
 ) -> Int32:
-    var slot_addr = UnsafePointer(to=thread_id_slot)
+    var slot_addr = Pointer(to=thread_id_slot)
     return external_call["pthread_create", Int32](
-        slot_addr.bitcast[UInt8](),
+        slot_addr.unsafe_bitcast[UInt8](),
         _null_ptr[UInt8, MutUntrackedOrigin](),
         entry,
         arg_addr,
@@ -171,29 +172,29 @@ def test_wake_round_trip_mt_smoke() raises:
     comptime N: Int = 100
 
     # Allocate the shared state on heap.
-    var state_raw = alloc[_SmokeSharedState](1)
+    var state_raw = unsafe_alloc[_SmokeSharedState](1)
     state_raw[] = _SmokeSharedState()
     var state = OwnedPointer[_SmokeSharedState](
         unsafe_from_raw_pointer=state_raw,
     )
-    var state_addr = Int(UnsafePointer(to=state[]))
+    var state_addr = Int(Pointer(to=state[]))
 
     # Producer arg.
-    var producer_arg_raw = alloc[_SmokeArg](1)
-    UnsafePointer(to=producer_arg_raw[]).unsafe_write(
+    var producer_arg_raw = unsafe_alloc[_SmokeArg](1)
+    Pointer(to=producer_arg_raw[]).unsafe_write(
         _SmokeArg(state_addr=state_addr, n=N),
     )
     var producer_arg_void = (
-        producer_arg_raw.bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
+        producer_arg_raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
     )
 
     # Consumer arg.
-    var consumer_arg_raw = alloc[_SmokeArg](1)
-    UnsafePointer(to=consumer_arg_raw[]).unsafe_write(
+    var consumer_arg_raw = unsafe_alloc[_SmokeArg](1)
+    Pointer(to=consumer_arg_raw[]).unsafe_write(
         _SmokeArg(state_addr=state_addr, n=N),
     )
     var consumer_arg_void = (
-        consumer_arg_raw.bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
+        consumer_arg_raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
     )
 
     # Launch + join (no affinity in smoke — kernel scheduler picks CPUs).

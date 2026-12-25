@@ -154,7 +154,7 @@ struct LogEventRecord(
 # Encapsulation: `ArgBlobWriter` is a function-local value the facade
 # constructs over the on-stack `rec.arg_blob` (via a `mut` ref param). It is
 # NEVER stored in a slab or a struct field — it lives only for the encode call.
-# The one `UnsafePointer` it holds is a `mut`-ref to the record's own inline
+# The one `Pointer` it holds is a `mut`-ref to the record's own inline
 # array, with a concrete origin, confined to this module (the SAFETY note on the
 # field). No wildcard origin, no `unsafe_from_address`, no heap-owning field.
 # -----------------------------------------------------------------------------
@@ -170,7 +170,7 @@ struct ArgBlobWriter[origin: Origin[mut=True]](Movable):
     # value the facade constructs over an on-stack record's `arg_blob`; it is
     # never stored, never crosses a module boundary, and the origin ties its
     # lifetime to that record. Not a wildcard origin.
-    var _inline: UnsafePointer[UInt8, Self.origin]
+    var _inline: Pointer[UInt8, Self.origin]
     # Total bytes written so far (across inline + overflow). The inline blob
     # holds bytes [0, min(pos, ARG_INLINE_BYTES)); overflow holds the rest.
     var _pos: Int
@@ -181,7 +181,7 @@ struct ArgBlobWriter[origin: Origin[mut=True]](Movable):
     def __init__(
         out self, ref [Self.origin] blob: Array[UInt8, ARG_INLINE_BYTES]
     ):
-        self._inline = UnsafePointer(to=blob[0])
+        self._inline = Pointer(to=blob[0])
         self._pos = 0
         self._overflow = List[UInt8]()
 

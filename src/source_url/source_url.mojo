@@ -52,7 +52,7 @@
 # This package is for surfaces. A physical-plan package does not depend on it:
 # by the time a plan is compiled its source is named.
 #
-# Nothing here reads the environment. No UnsafePointer, no wildcard origin.
+# Nothing here reads the environment. No Pointer, no wildcard origin.
 # =============================================================================
 
 from plan_expr.fs_descriptor_pod import (

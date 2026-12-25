@@ -126,7 +126,7 @@ def _mark[
     # (the keepalives at the end); chain indices come from `build`, which only
     # writes valid entry indices or `_CHAIN_END`.
     var key_view = probe_keys.view_ro()
-    var key_ptr = key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var key_ptr = key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     var ht_ptr = b.hash_table.unsafe_ptr()
     var bk_ptr = b.build_keys.unsafe_ptr()
     var nc_ptr = b.next_chain.unsafe_ptr()
@@ -141,7 +141,7 @@ def _mark[
             var fk = Int64((key_ptr + i + _PREFETCH_DISTANCE)[])
             var fslot = Int(_hash_join_key(fk) & mask)
             prefetch[params = PrefetchOptions().for_read().high_locality()](
-                (ht_ptr + fslot).bitcast[Scalar[DType.int64]]()
+                (ht_ptr + fslot).unsafe_bitcast[Scalar[DType.int64]]()
             )
         if i + _PREFETCH_DISTANCE // 2 < n:
             var mk = Int64((key_ptr + i + _PREFETCH_DISTANCE // 2)[])
@@ -150,11 +150,11 @@ def _mark[
                 comptime if fused:
                     prefetch[
                         params = PrefetchOptions().for_read().high_locality()
-                    ]((kn_ptr + kn * mhead).bitcast[Scalar[DType.int64]]())
+                    ]((kn_ptr + kn * mhead).unsafe_bitcast[Scalar[DType.int64]]())
                 else:
                     prefetch[
                         params = PrefetchOptions().for_read().high_locality()
-                    ]((bk_ptr + mhead).bitcast[Scalar[DType.int64]]())
+                    ]((bk_ptr + mhead).unsafe_bitcast[Scalar[DType.int64]]())
 
         if probe_has_nulls and probe_keys.is_null(i):
             continue

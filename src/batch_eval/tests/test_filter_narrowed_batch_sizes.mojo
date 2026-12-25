@@ -26,8 +26,8 @@ def _make_int_batch(n_rows: Int) raises -> RecordBatch:
     var p0 = c0._typed_ptr_mut()
     var p1 = c1._typed_ptr_mut()
     for i in range(n_rows):
-        p0.store[width=1](i, Scalar[DType.int64](i % 50))
-        p1.store[width=1](i, Scalar[DType.int64](100 + (i % 7)))
+        p0.unsafe_store[width=1](i, Scalar[DType.int64](i % 50))
+        p1.unsafe_store[width=1](i, Scalar[DType.int64](100 + (i % 7)))
     var b = RecordBatchBuilder.with_capacity(2)
     var sb = SchemaBuilder()
     sb.add_field(Field("c0", ArrowType.INT64, False))

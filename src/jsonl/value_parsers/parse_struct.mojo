@@ -21,7 +21,7 @@
 #       row at struct level).
 #
 # Encapsulation discipline:
-#   - `Span[UInt8, _]` input, `StructuralIndex` ref input. No `UnsafePointer`
+#   - `Span[UInt8, _]` input, `StructuralIndex` ref input. No `Pointer`
 #     in any public surface.
 #   - Per-field child writes are routed via per-field accumulator List refs
 #     passed in by the caller (the materializer owns the per-row vectors).

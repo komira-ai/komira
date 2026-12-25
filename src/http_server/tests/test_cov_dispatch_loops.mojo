@@ -212,7 +212,7 @@ def _sockopt(fd: Int32, val: Array[Int32, 2], n: Int) raises:
         opt = Int32(0x80)
     # SAFETY: `val` is a stack local read synchronously; nothing retains it.
     var rc = external_call["setsockopt", Int32](
-        fd, level, opt, val.unsafe_ptr().bitcast[UInt8](), UInt32(4 * n)
+        fd, level, opt, val.unsafe_ptr().unsafe_bitcast[UInt8](), UInt32(4 * n)
     )
     if rc < 0:
         raise Error("setsockopt failed")

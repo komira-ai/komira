@@ -19,7 +19,7 @@
 #
 # Remediation: replace each wildcard with one of
 #   * a typed `ref [origin] T` return / parameter,
-#   * a private `UnsafePointer[T, concrete_origin]` field + `# SAFETY:`
+#   * a private `Pointer[T, concrete_origin]` field + `# SAFETY:`
 #     comment (inside a single struct only),
 #   * a byte-view (`ByteView` / `ByteViewMut`) + typed scalar reads/writes.
 #
@@ -818,7 +818,7 @@ struct RecordBatch(Movable):
         Safety:
             Uses stdlib `swap` to exchange `self._columns` with a fresh
             empty `Slab[Column]`. This is NOT a partial-move-via-
-            UnsafePointer (Hard ban #11) — both sides are valid Slabs
+            Pointer (Hard ban #11) — both sides are valid Slabs
             before and after; the swap leaves `self` in a
             destructor-safe state (an empty slab drops cleanly).
 
@@ -859,7 +859,7 @@ struct RecordBatch(Movable):
         self._columns.append(col^)
 
     @always_inline
-    def _columns_ptr(self) -> UnsafePointer[Column[HeapRegion], MutUntrackedOrigin]:
+    def _columns_ptr(self) -> Pointer[Column[HeapRegion], MutUntrackedOrigin]:
         """Return a raw pointer to the base of the column array.
 
         INTERNAL: prefixed with _ to indicate unsafe escape hatch. Prefer
@@ -885,11 +885,11 @@ struct RecordBatch(Movable):
 
     def _column_ref[
         _mut: Bool, o: Origin[mut=_mut], //,
-    ](ref [o] self, index: Int) raises -> UnsafePointer[Column[HeapRegion], o]:
+    ](ref [o] self, index: Int) raises -> Pointer[Column[HeapRegion], o]:
         """Return a pointer to the Column[HeapRegion] at `index` with
         ORIGIN TIED to this RecordBatch.
 
-        A wildcard-origin return (`UnsafePointer[..., MutExternalOrigin]`)
+        A wildcard-origin return (`Pointer[..., MutExternalOrigin]`)
         would sever the lifetime tie to `self`: the compiler could ASAP-drop
         `self` between the call and the pointer's first use, yielding a
         use-after-free (heap-pointer-garbage reads under AOT).

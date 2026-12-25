@@ -54,7 +54,7 @@
 # -----------------------------------------------------------------------------
 # ENCAPSULATION / SAFETY (owner re-audit)
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in ANY public (or private) signature.
+#   * ZERO Pointer in ANY public (or private) signature.
 #   * ZERO wildcard origins (MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
 #   * ZERO unsafe_from_address, ZERO take_pointee.
 #   * Every owning field is a POD List[Int] / List[UInt8], a plain Int,

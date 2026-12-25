@@ -49,7 +49,7 @@
 #
 # Encapsulation / stale-reuse (the repository pointer rules).
 # ---------------------------------------------------------------------------
-#   * ZERO UnsafePointer in ANY signature (public or private).
+#   * ZERO Pointer in ANY signature (public or private).
 #   * ZERO wildcard origins (MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
 #   * ZERO unsafe_from_address, ZERO take_pointee.
 #   * `[Store: CloneableConditionalWriteStore]` is the comptime backend selector
@@ -386,7 +386,7 @@ struct PartitionedTableStore[Store: CloneableConditionalWriteStore](
         `execute_sql` / `execute_sql_dual` executor (`mut store: TableStore[Store]`)
         so a partitioned table's statement runs against the ONE routed shard's
         WAL — WITHOUT editing the executor signature. Encapsulation: a `ref` with
-        the CONCRETE `self._shards` origin (NOT a raw UnsafePointer, NOT a
+        the CONCRETE `self._shards` origin (NOT a raw Pointer, NOT a
         wildcard) — the Slab's byte storage owns the OwnedPointer-boxed TableStore
         at a STABLE address, so the ref stays valid for the executor call's
         scope. The caller (driver) routes the key first, then asks for that

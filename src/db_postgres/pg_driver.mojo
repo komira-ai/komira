@@ -8,7 +8,7 @@
 # AND pg (wire-to-server over SCRAM-over-TLS).
 #
 # ENCAPSULATION — the STRONGEST possible: this driver contains ZERO
-# UnsafePointer, ZERO wildcard origin, ZERO unsafe_from_address. Every pointer /
+# Pointer, ZERO wildcard origin, ZERO unsafe_from_address. Every pointer /
 # raw-byte / FFI concern is already encapsulated INSIDE `db_postgres.wire` (the s2n
 # TLS shim + the pgwire framing); the pg driver speaks only `db_postgres.wire`'s safe
 # surface: `PgValue` in, `PgRow` / `PgRows` / `UInt64` out. The db public
@@ -110,7 +110,7 @@ struct PgDatabase(SqlDatabase, PooledResource):
     All execution routes through the db_postgres.wire PREPARED-STATEMENT BINARY path,
     so the typed surface gets exact-typed values with no text-parse ambiguity.
     The public surface is exactly `Database` (String / List[DbValue] in, DbRows
-    out); ZERO UnsafePointer crosses this boundary (db_postgres.wire already owns every
+    out); ZERO Pointer crosses this boundary (db_postgres.wire already owns every
     unsafe concern)."""
 
     var _conn: PgConnection

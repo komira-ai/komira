@@ -37,7 +37,7 @@
 # (`check_presign_ttl`, at most PRESIGN_MAX_TTL_SECONDS), which is far below
 # GCS's own 7-day maximum that `gcs_v4_signed_url` enforces.
 #
-# ENCAPSULATION: no UnsafePointer, no wildcard origin; values only.
+# ENCAPSULATION: no Pointer, no wildcard origin; values only.
 # =============================================================================
 
 from clock import now_unix_ms

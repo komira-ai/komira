@@ -14,7 +14,8 @@
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 
 from containers.slab import Slab
 
@@ -32,9 +33,9 @@ struct TrackedValue(Movable):
     to satisfy.
     """
     var _id: Int
-    var _counter: UnsafePointer[Int, MutUntrackedOrigin]
+    var _counter: Pointer[Int, MutUntrackedOrigin]
 
-    def __init__(out self, id: Int, counter: UnsafePointer[Int, MutUntrackedOrigin]):
+    def __init__(out self, id: Int, counter: Pointer[Int, MutUntrackedOrigin]):
         self._id = id
         self._counter = counter
 
@@ -52,8 +53,8 @@ struct TrackedValue(Movable):
         return self._id
 
 
-def _alloc_counter() -> UnsafePointer[Int, MutUntrackedOrigin]:
-    var ptr = alloc[Int](1)
+def _alloc_counter() -> Pointer[Int, MutUntrackedOrigin]:
+    var ptr = unsafe_alloc[Int](1)
     ptr.unsafe_write(0)
     return ptr
 
@@ -187,7 +188,7 @@ def test_unsafe_ptr_roundtrip() raises:
 # Drop-count tests using TrackedValue
 # =============================================================================
 
-def _build_and_drop_three(counter: UnsafePointer[Int, MutUntrackedOrigin]) raises:
+def _build_and_drop_three(counter: Pointer[Int, MutUntrackedOrigin]) raises:
     """Helper: build a slab with 3 TrackedValues and let it drop on return."""
     var slab = Slab[TrackedValue](capacity=4)
     slab.append(TrackedValue(1, counter))
@@ -207,10 +208,10 @@ def test_destructor_runs_on_all_live_elements() raises:
     # TrackedValues had __del__ run.
     assert_equal(counter[], 3)
     counter.unsafe_deinit_pointee()
-    counter.free()
+    counter.unsafe_free()
 
 
-def _build_grow_five(counter: UnsafePointer[Int, MutUntrackedOrigin]) raises:
+def _build_grow_five(counter: Pointer[Int, MutUntrackedOrigin]) raises:
     """Helper: build a slab that grows across reallocations."""
     var slab = Slab[TrackedValue](capacity=2)
     slab.append(TrackedValue(1, counter))
@@ -232,10 +233,10 @@ def test_destructor_runs_after_grow() raises:
     # All 5 live elements destroyed on slab drop.
     assert_equal(counter[], 5)
     counter.unsafe_deinit_pointee()
-    counter.free()
+    counter.unsafe_free()
 
 
-def _build_set_replace(counter: UnsafePointer[Int, MutUntrackedOrigin]) raises:
+def _build_set_replace(counter: Pointer[Int, MutUntrackedOrigin]) raises:
     """Helper: build, set-replace slot 0, assert mid-call count, return."""
     var slab = Slab[TrackedValue](capacity=4)
     slab.append(TrackedValue(1, counter))
@@ -253,7 +254,7 @@ def test_set_destroys_replaced_slot() raises:
     # Slab drop runs destructors for the 2 remaining live slots (net: 1 + 2 = 3).
     assert_equal(counter[], 3)
     counter.unsafe_deinit_pointee()
-    counter.free()
+    counter.unsafe_free()
 
 
 # =============================================================================
@@ -268,7 +269,7 @@ def test_move_empty_slab() raises:
     assert_equal(dst.capacity(), 0)
 
 
-def _move_populated(counter: UnsafePointer[Int, MutUntrackedOrigin]) raises:
+def _move_populated(counter: Pointer[Int, MutUntrackedOrigin]) raises:
     """Helper: build src, move to dst, verify dst, let dst drop on return."""
     var src = Slab[TrackedValue](capacity=4)
     src.append(TrackedValue(10, counter))
@@ -291,7 +292,7 @@ def test_move_populated_slab() raises:
     # If the moved-from `src` had also run destructors, this would be > 3.
     assert_equal(counter[], 3)
     counter.unsafe_deinit_pointee()
-    counter.free()
+    counter.unsafe_free()
 
 
 # =============================================================================

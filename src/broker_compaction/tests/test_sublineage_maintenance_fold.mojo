@@ -43,7 +43,7 @@
 #     retention; the sub-lineage consume resolver reads the resulting `_base`
 #     and serve tail.
 #
-# No UnsafePointer in any signature, no wildcard origins, no
+# No Pointer in any signature, no wildcard origins, no
 # unsafe_from_address / take_pointee. Substrate held / built by value.
 # =============================================================================
 
@@ -132,7 +132,7 @@ def _make_int64_batch(vals: List[Int64]) raises -> RecordBatch:
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, vals[i])
+        p.unsafe_store[width=1](i, vals[i])
     var col = Column.from_primitive[DType.int64](arr^)
     return RecordBatch.from_typed_columns_1(schema^, col^)
 

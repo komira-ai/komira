@@ -14,7 +14,7 @@
 # These return / accept the POD types declared here. Per: the public
 # Reactor surface is `Int / Int32 / Int64 / OpHandle / Completion /
 # RegistrationHandle / List[Completion] / void / boxed Error` — NO
-# UnsafePointer in any signature.
+# Pointer in any signature.
 #
 # =============================================================================
 
@@ -70,7 +70,7 @@ comptime INTEREST_WRITE: UInt8 = 2
 # OpHandle — track-agnostic IO operation handle.
 # -----------------------------------------------------------------------------
 # Per (header doc):
-#   "POD — no UnsafePointer in fields. Just an op_id (Int64) + a tag
+#   "POD — no Pointer in fields. Just an op_id (Int64) + a tag
 #   discriminating Ready/Pending/Err + an inline result for the Ready case.
 #   The OpHandle does NOT carry a reactor pointer. The owning IoOp /
 #   Awaitable wraps the OpHandle and threads ctx.reactor through for

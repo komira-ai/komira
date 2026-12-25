@@ -168,7 +168,7 @@ struct HashAggregator(Movable):
                 var fh = _hash_key(fk)
                 var fslot = Int(fh & UInt64(self.capacity - 1))
                 prefetch[params = PrefetchOptions().for_read().high_locality()](
-                    (ht_ptr + fslot).bitcast[Scalar[DType.int64]]()
+                    (ht_ptr + fslot).unsafe_bitcast[Scalar[DType.int64]]()
                 )
 
             var k = Int64((key_ptr + i)[])

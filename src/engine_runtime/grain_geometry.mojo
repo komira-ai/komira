@@ -37,7 +37,8 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 
 
@@ -80,7 +81,7 @@ comptime _GRAIN_N: Int = GRAIN_MAX_SITES * GRAIN_N_FIELDS
 
 def _init_grain_geom() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn: allocate the site x field array once per process."""
-    var raw = alloc[AtomicI64](_GRAIN_N)
+    var raw = unsafe_alloc[AtomicI64](_GRAIN_N)
     for i in range(_GRAIN_N):
         (raw + i).unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(
             Scalar[DType.int64](0)
@@ -131,7 +132,7 @@ def grain_geometry_record(
     # `_init_grain_geom` allocated `_GRAIN_N` contiguous elements and `s` is
     # range-checked above.
     var gp = _GRAIN_GEOM.get_or_create_ptr()
-    var base = UnsafePointer(to=gp[][])
+    var base = Pointer(to=gp[][])
     var off = s * GRAIN_N_FIELDS
     (base + off + GRAIN_F_ROWS)[].store(Scalar[DType.int64](rows))
     (base + off + GRAIN_F_GRAIN)[].store(Scalar[DType.int64](grain))
@@ -163,7 +164,7 @@ def grain_geometry_field(site: UInt32, field: Int) raises -> Int:
     # SAFETY: FFI carve-out (see `grain_geometry_record`); both indices are
     # range-checked above against the `_GRAIN_N` elements allocated.
     var gp = _GRAIN_GEOM.get_or_create_ptr()
-    var base = UnsafePointer(to=gp[][])
+    var base = Pointer(to=gp[][])
     return Int((base + s * GRAIN_N_FIELDS + field)[].load())
 
 
@@ -182,6 +183,6 @@ def grain_geometry_reset() raises:
     # SAFETY: FFI carve-out (see `grain_geometry_record`); the loop bound is the
     # allocation size.
     var gp = _GRAIN_GEOM.get_or_create_ptr()
-    var base = UnsafePointer(to=gp[][])
+    var base = Pointer(to=gp[][])
     for i in range(_GRAIN_N):
         (base + i)[].store(Scalar[DType.int64](0))

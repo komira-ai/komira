@@ -20,7 +20,7 @@
 # pathological/invalid patterns at compile time (`a**`, unbalanced parens,
 # trailing `\`, `a{2,1}`, backref-in-pattern `\1`, lookaround).
 #
-# Encapsulation: NO UnsafePointer in any public signature.  The whole engine
+# Encapsulation: NO Pointer in any public signature.  The whole engine
 # is `List[Inst]` + `List[Thread]` + byte iteration over a `List[UInt8]`
 # view of the subject.  Public API: `RegexProgram.compile(pattern, flags)`
 # -> a `RegexProgram` (Movable, Copyable POD-instruction list); the match

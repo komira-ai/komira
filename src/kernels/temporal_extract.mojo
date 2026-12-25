@@ -114,7 +114,7 @@
 #   must NOT carry their own parallelism.
 #
 # Encapsulation:
-#   - Public API: PrimitiveArray refs only; no UnsafePointer in signatures.
+#   - Public API: PrimitiveArray refs only; no Pointer in signatures.
 #   - Per-row scalar; the per-call [0, n) loop is the unit of work.
 #   - No `parallelize` / `parallel_fork_join` / atomics / dispatch-boundary
 #     unsafe pointers anywhere in this file.

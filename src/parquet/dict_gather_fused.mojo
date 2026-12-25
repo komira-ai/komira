@@ -46,7 +46,7 @@
 # value; the tests run both arms over the same input in one process and
 # assert element-wise equality plus the exact fire counts.
 #
-# SAFETY: `UnsafePointer` appears only INSIDE `_gather_range_*` /
+# SAFETY: `Pointer` appears only INSIDE `_gather_range_*` /
 # `_block_in_bounds`, all module-private, all reached through origin-tied
 # `view_ro()` / `view_mut()` borrows held live across the call. No public
 # signature in this module names a pointer.
@@ -89,7 +89,7 @@ comptime _DICT_PF_DISTANCE: Int = 16
 def _block_in_bounds[
     o: Origin[mut=False]
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o],
+    idx_ptr: Pointer[Scalar[DType.int32], o],
     start: Int,
     end: Int,
     dict_len: Int,
@@ -115,18 +115,18 @@ def _block_in_bounds[
     if n <= 0:
         return True
 
-    var min_code = idx_ptr.load[width=1](start)
+    var min_code = idx_ptr.unsafe_load[width=1](start)
     var max_code = min_code
     var i = start + 1
 
     var simd_end = start + (n // W) * W
     if simd_end > start:
-        var first = idx_ptr.load[width=W](start)
+        var first = idx_ptr.unsafe_load[width=W](start)
         var min_acc = first
         var max_acc = first
         i = start + W
         while i < simd_end:
-            var chunk = idx_ptr.load[width=W](i)
+            var chunk = idx_ptr.unsafe_load[width=W](i)
             min_acc = (min_acc.lt(chunk)).select(min_acc, chunk)
             max_acc = (max_acc.gt(chunk)).select(max_acc, chunk)
             i += W
@@ -134,7 +134,7 @@ def _block_in_bounds[
         max_code = max_acc.reduce_max()
 
     while i < end:
-        var v = idx_ptr.load[width=1](i)
+        var v = idx_ptr.unsafe_load[width=1](i)
         if v < min_code:
             min_code = v
         if v > max_code:
@@ -156,9 +156,9 @@ def _gather_range_flat[
     o_d: Origin[mut=False],
     o_o: Origin[mut=True],
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_i],
-    dict_ptr: UnsafePointer[Scalar[T], o_d],
-    out_ptr: UnsafePointer[Scalar[T], o_o],
+    idx_ptr: Pointer[Scalar[DType.int32], o_i],
+    dict_ptr: Pointer[Scalar[T], o_d],
+    out_ptr: Pointer[Scalar[T], o_o],
     start: Int,
     end: Int,
 ):
@@ -177,18 +177,18 @@ def _gather_range_flat[
     var i = start
     var unroll_end = start + ((end - start) >> 2 << 2)
     while i < unroll_end:
-        var c0 = Int(idx_ptr.load[width=1](i))
-        var c1 = Int(idx_ptr.load[width=1](i + 1))
-        var c2 = Int(idx_ptr.load[width=1](i + 2))
-        var c3 = Int(idx_ptr.load[width=1](i + 3))
-        out_ptr.store[width=1](i, dict_ptr.load[width=1](c0))
-        out_ptr.store[width=1](i + 1, dict_ptr.load[width=1](c1))
-        out_ptr.store[width=1](i + 2, dict_ptr.load[width=1](c2))
-        out_ptr.store[width=1](i + 3, dict_ptr.load[width=1](c3))
+        var c0 = Int(idx_ptr.unsafe_load[width=1](i))
+        var c1 = Int(idx_ptr.unsafe_load[width=1](i + 1))
+        var c2 = Int(idx_ptr.unsafe_load[width=1](i + 2))
+        var c3 = Int(idx_ptr.unsafe_load[width=1](i + 3))
+        out_ptr.unsafe_store[width=1](i, dict_ptr.unsafe_load[width=1](c0))
+        out_ptr.unsafe_store[width=1](i + 1, dict_ptr.unsafe_load[width=1](c1))
+        out_ptr.unsafe_store[width=1](i + 2, dict_ptr.unsafe_load[width=1](c2))
+        out_ptr.unsafe_store[width=1](i + 3, dict_ptr.unsafe_load[width=1](c3))
         i += 4
     while i < end:
-        var c = Int(idx_ptr.load[width=1](i))
-        out_ptr.store[width=1](i, dict_ptr.load[width=1](c))
+        var c = Int(idx_ptr.unsafe_load[width=1](i))
+        out_ptr.unsafe_store[width=1](i, dict_ptr.unsafe_load[width=1](c))
         i += 1
 
 
@@ -199,9 +199,9 @@ def _gather_range_prefetched[
     o_d: Origin[mut=False],
     o_o: Origin[mut=True],
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_i],
-    dict_ptr: UnsafePointer[Scalar[T], o_d],
-    out_ptr: UnsafePointer[Scalar[T], o_o],
+    idx_ptr: Pointer[Scalar[DType.int32], o_i],
+    dict_ptr: Pointer[Scalar[T], o_d],
+    out_ptr: Pointer[Scalar[T], o_o],
     start: Int,
     end: Int,
     pf_limit: Int,
@@ -225,22 +225,22 @@ def _gather_range_prefetched[
     var unroll_end = start + ((end - start) >> 2 << 2)
     while i < unroll_end:
         if i + _DICT_PF_DISTANCE < pf_limit:
-            var pf_idx = Int(idx_ptr.load[width=1](i + _DICT_PF_DISTANCE))
+            var pf_idx = Int(idx_ptr.unsafe_load[width=1](i + _DICT_PF_DISTANCE))
             prefetch[
                 params = PrefetchOptions().for_read().high_locality()
             ]((dict_ptr + pf_idx))
-        var c0 = Int(idx_ptr.load[width=1](i))
-        var c1 = Int(idx_ptr.load[width=1](i + 1))
-        var c2 = Int(idx_ptr.load[width=1](i + 2))
-        var c3 = Int(idx_ptr.load[width=1](i + 3))
-        out_ptr.store[width=1](i, dict_ptr.load[width=1](c0))
-        out_ptr.store[width=1](i + 1, dict_ptr.load[width=1](c1))
-        out_ptr.store[width=1](i + 2, dict_ptr.load[width=1](c2))
-        out_ptr.store[width=1](i + 3, dict_ptr.load[width=1](c3))
+        var c0 = Int(idx_ptr.unsafe_load[width=1](i))
+        var c1 = Int(idx_ptr.unsafe_load[width=1](i + 1))
+        var c2 = Int(idx_ptr.unsafe_load[width=1](i + 2))
+        var c3 = Int(idx_ptr.unsafe_load[width=1](i + 3))
+        out_ptr.unsafe_store[width=1](i, dict_ptr.unsafe_load[width=1](c0))
+        out_ptr.unsafe_store[width=1](i + 1, dict_ptr.unsafe_load[width=1](c1))
+        out_ptr.unsafe_store[width=1](i + 2, dict_ptr.unsafe_load[width=1](c2))
+        out_ptr.unsafe_store[width=1](i + 3, dict_ptr.unsafe_load[width=1](c3))
         i += 4
     while i < end:
-        var c = Int(idx_ptr.load[width=1](i))
-        out_ptr.store[width=1](i, dict_ptr.load[width=1](c))
+        var c = Int(idx_ptr.unsafe_load[width=1](i))
+        out_ptr.unsafe_store[width=1](i, dict_ptr.unsafe_load[width=1](c))
         i += 1
 
 
@@ -286,11 +286,11 @@ def resolve_gather_fused[
         return Optional[PrimitiveArray[T]](None)
 
     var idx_view = indices.view_ro()
-    var idx_ptr = idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var idx_ptr = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var dict_view = dict_values.view_ro()
-    var dict_ptr = dict_view._unsafe_ptr().bitcast[Scalar[T]]()
+    var dict_ptr = dict_view._unsafe_ptr().unsafe_bitcast[Scalar[T]]()
     var buf_view = buf.view_mut()
-    var out_ptr = buf_view._unsafe_ptr().bitcast[Scalar[T]]()
+    var out_ptr = buf_view._unsafe_ptr().unsafe_bitcast[Scalar[T]]()
 
     # ⚠ THE ARM CHOICE IS A MODEL (see `_PF_MIN_DICT_BYTES` in the header):
     # dictionary BYTES is exact, "fits in L2" is a claim about a box.
@@ -397,11 +397,11 @@ def gather_flat_clamped[
     var dict_size = len(col_dict)
     var arr = PrimitiveArray[T].allocate_uninitialized(n_rows)
     var out_view = arr.view_mut()
-    var out_ptr = out_view._unsafe_ptr().bitcast[Scalar[T]]()
+    var out_ptr = out_view._unsafe_ptr().unsafe_bitcast[Scalar[T]]()
     var cview = codes.view_range_ro(0, nv * 4)
     # SAFETY: `cview` covers nv*4 bytes, checked against the buffer's length
     # above; every read below is bounded by `nv`.
-    var cptr = cview._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var cptr = cview._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
 
     var fill = Scalar[T](0)
     if dict_size > 0:
@@ -416,30 +416,30 @@ def gather_flat_clamped[
             var i = blk
             var unroll_end = blk + ((end - blk) >> 2 << 2)
             while i < unroll_end:
-                var c0 = Int(cptr.load[width=1](i))
-                var c1 = Int(cptr.load[width=1](i + 1))
-                var c2 = Int(cptr.load[width=1](i + 2))
-                var c3 = Int(cptr.load[width=1](i + 3))
-                out_ptr.store[width=1](i, col_dict[c0])
-                out_ptr.store[width=1](i + 1, col_dict[c1])
-                out_ptr.store[width=1](i + 2, col_dict[c2])
-                out_ptr.store[width=1](i + 3, col_dict[c3])
+                var c0 = Int(cptr.unsafe_load[width=1](i))
+                var c1 = Int(cptr.unsafe_load[width=1](i + 1))
+                var c2 = Int(cptr.unsafe_load[width=1](i + 2))
+                var c3 = Int(cptr.unsafe_load[width=1](i + 3))
+                out_ptr.unsafe_store[width=1](i, col_dict[c0])
+                out_ptr.unsafe_store[width=1](i + 1, col_dict[c1])
+                out_ptr.unsafe_store[width=1](i + 2, col_dict[c2])
+                out_ptr.unsafe_store[width=1](i + 3, col_dict[c3])
                 i += 4
             while i < end:
-                out_ptr.store[width=1](i, col_dict[Int(cptr.load[width=1](i))])
+                out_ptr.unsafe_store[width=1](i, col_dict[Int(cptr.unsafe_load[width=1](i))])
                 i += 1
         else:
             # SLOW: byte-for-byte the legacy per-value clamping loop, so a
             # malformed row group produces IDENTICAL output.
             for r in range(blk, end):
-                var code = Int(cptr.load[width=1](r))
+                var code = Int(cptr.unsafe_load[width=1](r))
                 if code < 0 or code >= dict_size:
                     code = 0
-                out_ptr.store[width=1](r, col_dict[code] if dict_size > 0 else Scalar[T](0))
+                out_ptr.unsafe_store[width=1](r, col_dict[code] if dict_size > 0 else Scalar[T](0))
         blk = end
 
     for r in range(nv, n_rows):
-        out_ptr.store[width=1](r, fill)
+        out_ptr.unsafe_store[width=1](r, fill)
 
     _ = cview^
     _ = out_view^

@@ -2,7 +2,6 @@
 # Unit tests for Accumulator trait conformance
 # =============================================================================
 
-from std.memory import alloc
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
@@ -11,43 +10,44 @@ from op_agg_state.accumulator_trait import Accumulator
 from op_agg_state.columnar_acc_typed import (
     SumI64Acc, CountI64Acc, MinI64Acc, MaxI64Acc, SumF64KahanAcc,
 )
+from std.memory.alloc import unsafe_alloc
 from op_agg_state.columnar_acc_agg import CountDistinctAcc
 
 
 def _gid_span(
-    p: UnsafePointer[Int, MutUntrackedOrigin], n: Int
+    p: Pointer[Int, MutUntrackedOrigin], n: Int
 ) -> Span[Int, MutUntrackedOrigin]:
     """The group-id buffer as the trait takes it: a span over `n` Ints."""
     return Span[Int, MutUntrackedOrigin](unsafe_ptr=p, length=n)
 
 
 def _byte_span(
-    p: UnsafePointer[UInt8, MutUntrackedOrigin], n_bytes: Int
+    p: Pointer[UInt8, MutUntrackedOrigin], n_bytes: Int
 ) -> Span[UInt8, MutUntrackedOrigin]:
     """The value column's data buffer as the trait takes it: a span of bytes."""
     return Span[UInt8, MutUntrackedOrigin](unsafe_ptr=p, length=n_bytes)
 
 
-def _make_gids(values: List[Int]) -> UnsafePointer[Int, MutUntrackedOrigin]:
-    var buf = alloc[Int](len(values))
+def _make_gids(values: List[Int]) -> Pointer[Int, MutUntrackedOrigin]:
+    var buf = unsafe_alloc[Int](len(values))
     for i in range(len(values)):
         (buf + i).unsafe_write(values[i])
     return buf
 
 
-def _make_int64_data(values: List[Int64]) -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+def _make_int64_data(values: List[Int64]) -> Pointer[UInt8, MutUntrackedOrigin]:
     """Allocate an Int64 data buffer. Caller must free."""
-    var buf = alloc[Int64](len(values))
+    var buf = unsafe_alloc[Int64](len(values))
     for i in range(len(values)):
         (buf + i).unsafe_write(values[i])
-    return buf.bitcast[UInt8]()
+    return buf.unsafe_bitcast[UInt8]()
 
 
-def _make_float64_data(values: List[Float64]) -> UnsafePointer[UInt8, MutUntrackedOrigin]:
-    var buf = alloc[Float64](len(values))
+def _make_float64_data(values: List[Float64]) -> Pointer[UInt8, MutUntrackedOrigin]:
+    var buf = unsafe_alloc[Float64](len(values))
     for i in range(len(values)):
         (buf + i).unsafe_write(values[i])
-    return buf.bitcast[UInt8]()
+    return buf.unsafe_bitcast[UInt8]()
 
 
 def test_sum_i64_trait() raises:
@@ -68,8 +68,8 @@ def test_sum_i64_trait() raises:
     vl.append(Int64(50))
     var col_data = _make_int64_data(vl)
     acc.update_batch(_gid_span(gids, 5), _byte_span(col_data, 5 * 8), 0, 5)
-    gids.free()
-    col_data.free()
+    gids.unsafe_free()
+    col_data.unsafe_free()
     if acc.state[0] != Int64(50) or acc.state[1] != Int64(70) or acc.state[2] != Int64(30):
         raise Error("T1 FAIL: SumI64 wrong state")
     print("    PASS test_sum_i64_trait")
@@ -89,8 +89,8 @@ def test_count_i64_trait() raises:
     vl.append(Int64(99))
     var col_data = _make_int64_data(vl)
     acc.update_batch(_gid_span(gids, 3), _byte_span(col_data, 3 * 8), 0, 3)
-    gids.free()
-    col_data.free()
+    gids.unsafe_free()
+    col_data.unsafe_free()
     if acc.state[0] != Int64(2) or acc.state[1] != Int64(1):
         raise Error("T2 FAIL: CountI64 wrong state")
     print("    PASS test_count_i64_trait")
@@ -110,8 +110,8 @@ def test_min_i64_trait() raises:
     vl.append(Int64(50))
     var col_data = _make_int64_data(vl)
     acc.update_batch(_gid_span(gids, 3), _byte_span(col_data, 3 * 8), 0, 3)
-    gids.free()
-    col_data.free()
+    gids.unsafe_free()
+    col_data.unsafe_free()
     if acc.state[0] != Int64(10) or acc.state[1] != Int64(50):
         raise Error("T3 FAIL: MinI64 wrong state")
     print("    PASS test_min_i64_trait")
@@ -131,8 +131,8 @@ def test_max_i64_trait() raises:
     vl.append(Int64(5))
     var col_data = _make_int64_data(vl)
     acc.update_batch(_gid_span(gids, 3), _byte_span(col_data, 3 * 8), 0, 3)
-    gids.free()
-    col_data.free()
+    gids.unsafe_free()
+    col_data.unsafe_free()
     if acc.state[0] != Int64(30) or acc.state[1] != Int64(5):
         raise Error("T4 FAIL: MaxI64 wrong state")
     print("    PASS test_max_i64_trait")
@@ -152,8 +152,8 @@ def test_sum_f64_kahan_trait() raises:
     vl.append(Float64(3.0))
     var col_data = _make_float64_data(vl)
     acc.update_batch(_gid_span(gids, 3), _byte_span(col_data, 3 * 8), 0, 3)
-    gids.free()
-    col_data.free()
+    gids.unsafe_free()
+    col_data.unsafe_free()
     var diff = acc.sum[0] - Float64(7.0)
     if diff > Float64(0.0001) or diff < Float64(-0.0001):
         raise Error("T5 FAIL: SumF64Kahan wrong sum")
@@ -178,8 +178,8 @@ def test_count_distinct_trait() raises:
     vl.append(Int64(30))
     var col_data = _make_int64_data(vl)
     acc.update_batch(_gid_span(gids, 5), _byte_span(col_data, 5 * 8), 0, 5)
-    gids.free()
-    col_data.free()
+    gids.unsafe_free()
+    col_data.unsafe_free()
     var result = acc.finalize()
     if result[0] != Int64(2) or result[1] != Int64(1):
         raise Error("T6 FAIL: CountDistinct wrong result")

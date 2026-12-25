@@ -60,7 +60,7 @@ from byte_buffer.heap_region import HeapRegion
 from containers.slab import Slab
 from std.memory import bitcast
 
-comptime _StreamPtr = UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+comptime _StreamPtr = Pointer[CArrowArrayStream, MutUntrackedOrigin]
 comptime _EIO: Int32 = 5
 
 
@@ -271,7 +271,7 @@ def probe_export_failing_stream(out_stream: _StreamPtr) abi("C") -> Int32:
     return 0
 
 
-def _write_c_string(msg: String, dst: UnsafePointer[UInt8, MutUntrackedOrigin], cap: Int64):
+def _write_c_string(msg: String, dst: Pointer[UInt8, MutUntrackedOrigin], cap: Int64):
     """Copy `msg` into the caller's `dst[0:cap]`, truncated, NUL-terminated."""
     if cap <= 0:
         return
@@ -286,8 +286,8 @@ def _write_c_string(msg: String, dst: UnsafePointer[UInt8, MutUntrackedOrigin], 
 @export
 def probe_import_stream(
     in_stream: _StreamPtr,
-    out_checksum: UnsafePointer[UInt64, MutUntrackedOrigin],
-    err: UnsafePointer[UInt8, MutUntrackedOrigin],
+    out_checksum: Pointer[UInt64, MutUntrackedOrigin],
+    err: Pointer[UInt8, MutUntrackedOrigin],
     err_cap: Int64,
 ) abi("C") -> Int32:
     """Drain the caller's `*in_stream` (releasing it) and write the checksum of

@@ -35,7 +35,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
 
 from log.log_write import (
@@ -83,7 +83,7 @@ struct _FullPipe(Deinitable):
         self.r = Int32(-1)
         self.w = Int32(-1)
         self.ok = False
-        var fds = alloc[Int32](2)
+        var fds = unsafe_alloc[Int32](2)
         fds[0] = Int32(-1)
         fds[1] = Int32(-1)
         var rc = external_call["pipe", Int32](fds)

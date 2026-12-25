@@ -72,7 +72,8 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from std.sys import size_of
 
 from simd_ops.byte_class.byte_memmem import find_needle
@@ -95,7 +96,7 @@ path — see the module header."""
 def _init_contains_scan_counter() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn: allocate the process-wide counter once, set to 0.
     Mirrors `string_eq_arm_counter._init_string_eq_ladder_counter`."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 

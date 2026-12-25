@@ -92,7 +92,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any PUBLIC signature. The write-temp-then-rename
+#   * ZERO Pointer in any PUBLIC signature. The write-temp-then-rename
 #     byte-write reuses `RawWriteFd` (libc.posix_io) whose public
 #     surface is String/Span/Int; the create-if-absent temp write and its
 #     link(2) go through `_objectstore_shim.c`, which returns errno. The readdir FFI is confined to module-private helpers
@@ -478,8 +478,8 @@ def _list_dir_fnames(dir: String) raises -> List[String]:
     # `d` across the call. The malloc'd record buffer's ownership transfers to
     # this frame and is freed via `komira_free` before return. Single-syscall
     # FFI carve-out (identical to `_local_fs_list_dir_shallow`).
-    var buf_pp = UnsafePointer(to=buf_slot).bitcast[UInt8]()
-    var len_pp = UnsafePointer(to=len_slot).bitcast[UInt8]()
+    var buf_pp = Pointer(to=buf_slot).unsafe_bitcast[UInt8]()
+    var len_pp = Pointer(to=len_slot).unsafe_bitcast[UInt8]()
     var rc = external_call["komira_list_dir_shallow", Int32](
         c_dir, buf_pp, len_pp
     )
@@ -493,7 +493,7 @@ def _list_dir_fnames(dir: String) raises -> List[String]:
         # SAFETY: `nb` is a stack-local 32-byte buffer that outlives the
         # synchronous call; the shim writes at most 32 bytes and keeps nothing.
         var nlen = external_call["komira_fs_errno_name", Int64](
-            rc, UnsafePointer(to=nb).bitcast[UInt8](), Int64(32)
+            rc, Pointer(to=nb).unsafe_bitcast[UInt8](), Int64(32)
         )
         var name = List[UInt8]()
         for k in range(Int(nlen)):
@@ -505,8 +505,8 @@ def _list_dir_fnames(dir: String) raises -> List[String]:
         )
     # The malloc'd char* the shim wrote into the slot — the documented
     # kernel/malloc-returned carve-out, used as a LOCAL, never a field.
-    var out_buf = buf_pp.bitcast[UnsafePointer[UInt8, MutAnyOrigin]]()[0]
-    var out_len = len_pp.bitcast[Int64]()[0]
+    var out_buf = buf_pp.unsafe_bitcast[Pointer[UInt8, MutAnyOrigin]]()[0]
+    var out_len = len_pp.unsafe_bitcast[Int64]()[0]
     var names = List[String]()
     var n = Int(out_len)
     var i = 0
@@ -568,7 +568,7 @@ struct LocalFsConditionalStore(
     the same files. Content-hash etags need no shared counter state, so the
     clone shares nothing but the root path.
 
-    Encapsulation: `_root` is a single owned String; ZERO UnsafePointer in any
+    Encapsulation: `_root` is a single owned String; ZERO Pointer in any
     public signature; ZERO wildcard-origin field; heap-reuse N/A.
     """
 
@@ -844,7 +844,7 @@ def _create_exclusive_and_write(
         tmp.as_c_string_span().ptr(),
         bytes.unsafe_ptr(),
         Int64(len(bytes)),
-        UnsafePointer(to=stage),
+        Pointer(to=stage),
     )
     if wrc != 0 and stage == _STAGE_OPEN:
         # The temp was never created by us (its exclusive create failed), so

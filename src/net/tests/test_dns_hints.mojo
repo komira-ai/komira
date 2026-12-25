@@ -27,7 +27,7 @@ def test_hints_carry_no_flags() raises:
     var hints = _resolver_hints()
     # SAFETY: `hints` is a local 48-byte struct addrinfo; offset 0 is an
     # aligned Int32 inside it, read while `hints` is live.
-    var flags = hints.unsafe_ptr().bitcast[Int32]()[0]
+    var flags = hints.unsafe_ptr().unsafe_bitcast[Int32]()[0]
     assert_equal(flags, Int32(0), "ai_flags must be 0 (no AI_ADDRCONFIG)")
 
 
@@ -37,8 +37,8 @@ def test_hints_ask_for_ipv4_stream() raises:
     var hints = _resolver_hints()
     # SAFETY: as above; offsets 4 and 8 are aligned Int32s inside `hints`.
     var p = hints.unsafe_ptr()
-    assert_equal((p + 4).bitcast[Int32]()[0], Int32(2), "ai_family")
-    assert_equal((p + 8).bitcast[Int32]()[0], Int32(1), "ai_socktype")
+    assert_equal((p + 4).unsafe_bitcast[Int32]()[0], Int32(2), "ai_family")
+    assert_equal((p + 8).unsafe_bitcast[Int32]()[0], Int32(1), "ai_socktype")
 
 
 def main() raises:

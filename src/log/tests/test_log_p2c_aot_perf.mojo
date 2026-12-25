@@ -19,7 +19,7 @@
 #
 #   (B) THE AMBIENT PATH — the bare module-level `log.info[fmt](args)`. Reaches
 #       the engine through the process-global holder → an
-#       `UnsafePointer[SharedEngine]` with an UNTRACKED origin. The compiler
+#       `Pointer[SharedEngine]` with an UNTRACKED origin. The compiler
 #       cannot prove non-aliasing across it, so the dispatch need not inline.
 #
 # Both paths emit a fixed-arg site, draining every CHUNK emits (drain EXCLUDED

@@ -76,7 +76,7 @@ def _encode_int_be(value: Int64, width: Int) -> List[UInt8]:
 # output even on a single sample, the SIMD body is wrong.
 def _scalar_flba_value_to_int64_be[
     mut: Bool, //, o: Origin[mut=mut]
-](data: UnsafePointer[UInt8, o], type_length: Int) -> Int64:
+](data: Pointer[UInt8, o], type_length: Int) -> Int64:
     if type_length <= 0:
         return Int64(0)
     var sign_byte = Int(data[])

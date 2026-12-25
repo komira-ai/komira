@@ -30,7 +30,7 @@
 #       generic `Pool[T]` surface.
 #
 # ── ENCAPSULATION ──────────────────────────────────────────────────
-# ZERO UnsafePointer / wildcard origin / unsafe_from_address crosses this
+# ZERO Pointer / wildcard origin / unsafe_from_address crosses this
 # boundary. All storage + safety lives in `Pool[T]` (relocation-clean
 # `Slab[Optional[PgDatabase]]`; the only wildcard-origin use is INTERNAL to Slab,
 # already encapsulated + SAFETY-commented in slab.mojo). The public surface hands
@@ -71,7 +71,7 @@ struct PgPool(Movable):
     THIN specialization of the generic `Pool[PgDatabase]` (pool.mojo): all the
     cheap-vacate machinery is in `Pool[T]`; this wrapper exposes the
     pg-named surface (`connect` / `return_conn`). The public surface hands out opaque Int
-    leases; no UnsafePointer / wildcard origin crosses the boundary.
+    leases; no Pointer / wildcard origin crosses the boundary.
 
     See the module banner for the SCOPE note (this is the SIMPLE synchronous
     pool; async/pipelined reads are not its job), the

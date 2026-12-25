@@ -62,13 +62,12 @@
 #       get_next) because those bytes ARE what pyarrow reads.
 #
 # PINS (pass either way) — each nails a null test to its current meaning, so
-# a future non-nullable redefinition of `Bool(UnsafePointer)` cannot silently
+# a future non-nullable redefinition of `Bool(Pointer)` cannot silently
 # invert it:
 #   test_released_array_is_end_of_stream_not_an_empty_batch
 #   test_null_children_with_positive_n_children_is_refused
 # =============================================================================
 
-from std.memory import alloc
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
 
 from arrow.arrow_types import ArrowType
@@ -86,13 +85,14 @@ from arrow_ipc.c_data_stream import (
     release_c_stream,
 )
 from containers.slab import Slab
+from std.memory.alloc import unsafe_alloc
 from byte_buffer.heap_region import HeapRegion
 
 
-comptime _OpaquePtr = UnsafePointer[NoneType, MutUntrackedOrigin]
-comptime _CSchemaPtr = UnsafePointer[CArrowSchema, MutUntrackedOrigin]
-comptime _CArrayPtr = UnsafePointer[CArrowArray, MutUntrackedOrigin]
-comptime _CStreamPtr = UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+comptime _OpaquePtr = Pointer[NoneType, MutUntrackedOrigin]
+comptime _CSchemaPtr = Pointer[CArrowSchema, MutUntrackedOrigin]
+comptime _CArrayPtr = Pointer[CArrowArray, MutUntrackedOrigin]
+comptime _CStreamPtr = Pointer[CArrowArrayStream, MutUntrackedOrigin]
 
 comptime _ArrayReleaseFn = def (_CArrayPtr) thin -> None
 comptime _SchemaReleaseFn = def (_CSchemaPtr) thin -> None
@@ -100,18 +100,18 @@ comptime _StreamReleaseFn = def (_CStreamPtr) thin -> None
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer; `None` is the all-zero (NULL) bit pattern. Never dereferenced.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 @always_inline
-def _is_null[T: AnyType, o: Origin](p: UnsafePointer[T, o]) -> Bool:
+def _is_null[T: AnyType, o: Origin](p: Pointer[T, o]) -> Bool:
     """True iff `p` is the C NULL pointer. See the production helper of the
     same name in `c_data_stream.mojo` for why this is `Int(p) == 0` and not
     `Bool(p)`."""
@@ -129,7 +129,7 @@ def _is_null[T: AnyType, o: Origin](p: UnsafePointer[T, o]) -> Bool:
 # shapes at issue. So every pointer in every struct below is chosen here.
 #
 # All storage is heap; `drain_record_batch_stream` documents why a stack `var`
-# plus `UnsafePointer(to=)` is unsound across an FFI callback.
+# plus `Pointer(to=)` is unsound across an FFI callback.
 
 comptime _MODE_WELL_FORMED = 0
 """3-row string column, every buffer present. The control."""
@@ -171,7 +171,7 @@ comptime _P_VALIDITY = 17
 
 
 @always_inline
-def _slots(p: UnsafePointer[Int, MutUntrackedOrigin]) -> UnsafePointer[
+def _slots(p: Pointer[Int, MutUntrackedOrigin]) -> Pointer[
     _OpaquePtr, MutUntrackedOrigin
 ]:
     """A pointer-typed view of the same block — `Int` and `void*` are both one
@@ -180,7 +180,7 @@ def _slots(p: UnsafePointer[Int, MutUntrackedOrigin]) -> UnsafePointer[
     # SAFETY: same allocation, same word size; only slots this file writes as
     # pointers are read back as pointers.
     """
-    return p.bitcast[_OpaquePtr]()
+    return p.unsafe_bitcast[_OpaquePtr]()
 
 
 # --- release callbacks (the producer half; NULL out `release`, per spec) -----
@@ -225,13 +225,13 @@ def _p_release_stream(stream_ptr: _CStreamPtr) -> None:
 @always_inline
 def _install_array_release(mut a: CArrowArray):
     var f: _ArrayReleaseFn = _p_release_array
-    a.release = UnsafePointer(to=f).bitcast[_OpaquePtr]()[]
+    a.release = Pointer(to=f).unsafe_bitcast[_OpaquePtr]()[]
 
 
 @always_inline
 def _install_schema_release(mut s: CArrowSchema):
     var f: _SchemaReleaseFn = _p_release_schema
-    s.release = UnsafePointer(to=f).bitcast[_OpaquePtr]()[]
+    s.release = Pointer(to=f).unsafe_bitcast[_OpaquePtr]()[]
 
 
 # --- stream callbacks -------------------------------------------------------
@@ -243,10 +243,10 @@ def _p_get_schema(stream: _OpaquePtr, out_schema: _CSchemaPtr) abi("C") -> Int32
     The struct is copied field-by-field rather than moved so the fixture keeps
     its own copy to free; a real producer would hand over ownership.
     """
-    var sp = stream.bitcast[CArrowArrayStream]()
-    var fp = sp[].private_data.bitcast[Int]()
+    var sp = stream.unsafe_bitcast[CArrowArrayStream]()
+    var fp = sp[].private_data.unsafe_bitcast[Int]()
     var slots = _slots(fp)
-    var src = slots[_P_SCH_ROOT].bitcast[CArrowSchema]()
+    var src = slots[_P_SCH_ROOT].unsafe_bitcast[CArrowSchema]()
     var out = CArrowSchema()
     out.format = src[].format
     out.name = src[].name
@@ -268,8 +268,8 @@ def _p_get_next(stream: _OpaquePtr, out_array: _CArrayPtr) abi("C") -> Int32:
     state (`release == NULL`) and returning 0 — which is precisely why
     `release == NULL` cannot also be allowed to mean "this buffer is absent".
     """
-    var sp = stream.bitcast[CArrowArrayStream]()
-    var fp = sp[].private_data.bitcast[Int]()
+    var sp = stream.unsafe_bitcast[CArrowArrayStream]()
+    var fp = sp[].private_data.unsafe_bitcast[Int]()
     var slots = _slots(fp)
     if fp[_P_DELIVERED] != 0:
         out_array.unsafe_write(CArrowArray())  # zeroed => release == NULL
@@ -282,17 +282,17 @@ def _p_get_next(stream: _OpaquePtr, out_array: _CArrayPtr) abi("C") -> Int32:
     root.offset = 0
     root.n_buffers = 1  # struct root: validity only
     root.n_children = 1
-    root.buffers = slots[_P_ROOT_BUFS].bitcast[_OpaquePtr]()
+    root.buffers = slots[_P_ROOT_BUFS].unsafe_bitcast[_OpaquePtr]()
     if fp[_P_MODE] == _MODE_NULL_CHILDREN:
         root.children = _null_ptr[_CArrayPtr, MutUntrackedOrigin]()
     else:
-        root.children = slots[_P_ARR_KIDS].bitcast[_CArrayPtr]()
+        root.children = slots[_P_ARR_KIDS].unsafe_bitcast[_CArrayPtr]()
     _install_array_release(root)
     out_array.unsafe_write(root^)
     return Int32(0)
 
 
-def _p_get_last_error(stream: _OpaquePtr) abi("C") -> UnsafePointer[Int8, MutUntrackedOrigin]:
+def _p_get_last_error(stream: _OpaquePtr) abi("C") -> Pointer[Int8, MutUntrackedOrigin]:
     _ = stream
     return _null_ptr[Int8, MutUntrackedOrigin]()
 
@@ -308,34 +308,34 @@ struct _Fixture(Movable):
     behaviour under test may or may not reach."""
 
     var stream: _CStreamPtr
-    var priv: UnsafePointer[Int, MutUntrackedOrigin]
+    var priv: Pointer[Int, MutUntrackedOrigin]
 
-    def __init__(out self, stream: _CStreamPtr, priv: UnsafePointer[Int, MutUntrackedOrigin]):
+    def __init__(out self, stream: _CStreamPtr, priv: Pointer[Int, MutUntrackedOrigin]):
         self.stream = stream
         self.priv = priv
 
     def free_all(self):
         var slots = _slots(self.priv)
-        slots[_P_SCH_ROOT].bitcast[CArrowSchema]().free()
-        slots[_P_SCH_CHILD].bitcast[CArrowSchema]().free()
-        slots[_P_SCH_KIDS].bitcast[_CSchemaPtr]().free()
-        slots[_P_ARR_CHILD].bitcast[CArrowArray]().free()
-        slots[_P_ARR_KIDS].bitcast[_CArrayPtr]().free()
-        slots[_P_ROOT_BUFS].bitcast[_OpaquePtr]().free()
-        slots[_P_CHILD_BUFS].bitcast[_OpaquePtr]().free()
-        slots[_P_OFFSETS].bitcast[Int32]().free()
-        slots[_P_DATA].bitcast[UInt8]().free()
-        slots[_P_VALIDITY].bitcast[UInt8]().free()
-        self.priv.free()
-        self.stream.free()
+        slots[_P_SCH_ROOT].unsafe_bitcast[CArrowSchema]().unsafe_free()
+        slots[_P_SCH_CHILD].unsafe_bitcast[CArrowSchema]().unsafe_free()
+        slots[_P_SCH_KIDS].unsafe_bitcast[_CSchemaPtr]().unsafe_free()
+        slots[_P_ARR_CHILD].unsafe_bitcast[CArrowArray]().unsafe_free()
+        slots[_P_ARR_KIDS].unsafe_bitcast[_CArrayPtr]().unsafe_free()
+        slots[_P_ROOT_BUFS].unsafe_bitcast[_OpaquePtr]().unsafe_free()
+        slots[_P_CHILD_BUFS].unsafe_bitcast[_OpaquePtr]().unsafe_free()
+        slots[_P_OFFSETS].unsafe_bitcast[Int32]().unsafe_free()
+        slots[_P_DATA].unsafe_bitcast[UInt8]().unsafe_free()
+        slots[_P_VALIDITY].unsafe_bitcast[UInt8]().unsafe_free()
+        self.priv.unsafe_free()
+        self.stream.unsafe_free()
 
 
-def _c_string(s: String) -> UnsafePointer[Int8, MutUntrackedOrigin]:
+def _c_string(s: String) -> Pointer[Int8, MutUntrackedOrigin]:
     """Heap-allocate a null-terminated copy of `s` for a `format` / `name`
     slot. Leaked deliberately (a handful of bytes per test); freeing them would
     require tracking each one, and the memory under test is elsewhere."""
     var n = s.byte_length()
-    var buf = alloc[Int8](n + 1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var buf = unsafe_alloc[Int8](n + 1).unsafe_origin_cast[MutUntrackedOrigin]()
     var bytes = s.as_bytes()
     for i in range(n):
         (buf + i).unsafe_write(Int8(Int(bytes[i])))
@@ -349,7 +349,7 @@ def _make_stream(mode: Int) raises -> _Fixture:
     var length = 0 if mode == _MODE_EMPTY_NULL_OFFSETS else 3
     var null_count = 2 if mode == _MODE_NULL_VALIDITY_NC2 else 0
 
-    var priv = alloc[Int](_P_WORDS).unsafe_origin_cast[MutUntrackedOrigin]()
+    var priv = unsafe_alloc[Int](_P_WORDS).unsafe_origin_cast[MutUntrackedOrigin]()
     for i in range(_P_WORDS):
         (priv + i).unsafe_write(0)
     priv[_P_MODE] = mode
@@ -358,24 +358,24 @@ def _make_stream(mode: Int) raises -> _Fixture:
     var slots = _slots(priv)
 
     # --- payload blobs: offsets[0..3] over "aaabbbccc", validity 0b101 ---
-    var offs = alloc[Int32](4).unsafe_origin_cast[MutUntrackedOrigin]()
+    var offs = unsafe_alloc[Int32](4).unsafe_origin_cast[MutUntrackedOrigin]()
     (offs + 0).unsafe_write(Int32(0))
     (offs + 1).unsafe_write(Int32(3))
     (offs + 2).unsafe_write(Int32(6))
     (offs + 3).unsafe_write(Int32(9))
-    var data = alloc[UInt8](16).unsafe_origin_cast[MutUntrackedOrigin]()
+    var data = unsafe_alloc[UInt8](16).unsafe_origin_cast[MutUntrackedOrigin]()
     var payload = String("aaabbbccc")
     var pbytes = payload.as_bytes()
     for i in range(16):
         (data + i).unsafe_write(pbytes[i] if i < len(pbytes) else UInt8(0))
-    var validity = alloc[UInt8](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var validity = unsafe_alloc[UInt8](1).unsafe_origin_cast[MutUntrackedOrigin]()
     (validity + 0).unsafe_write(UInt8(0b101))
-    slots[_P_OFFSETS] = offs.bitcast[NoneType]()
-    slots[_P_DATA] = data.bitcast[NoneType]()
-    slots[_P_VALIDITY] = validity.bitcast[NoneType]()
+    slots[_P_OFFSETS] = offs.unsafe_bitcast[NoneType]()
+    slots[_P_DATA] = data.unsafe_bitcast[NoneType]()
+    slots[_P_VALIDITY] = validity.unsafe_bitcast[NoneType]()
 
     # --- child ARRAY: the STRING column, 3 buffers ---
-    var child_bufs = alloc[_OpaquePtr](3).unsafe_origin_cast[MutUntrackedOrigin]()
+    var child_bufs = unsafe_alloc[_OpaquePtr](3).unsafe_origin_cast[MutUntrackedOrigin]()
     # buffers[0] = validity. Present only when the mode is not testing its
     # absence; a well-formed all-valid column may legally omit it (case (1)),
     # and the control mode does exactly that with null_count == 0.
@@ -384,12 +384,12 @@ def _make_stream(mode: Int) raises -> _Fixture:
     if mode == _MODE_EMPTY_NULL_OFFSETS or mode == _MODE_LEN3_NULL_OFFSETS:
         (child_bufs + 1).unsafe_write(_null_ptr[NoneType, MutUntrackedOrigin]())
     else:
-        (child_bufs + 1).unsafe_write(offs.bitcast[NoneType]())
+        (child_bufs + 1).unsafe_write(offs.unsafe_bitcast[NoneType]())
     # buffers[2] = utf8 bytes.
-    (child_bufs + 2).unsafe_write(data.bitcast[NoneType]())
-    slots[_P_CHILD_BUFS] = child_bufs.bitcast[NoneType]()
+    (child_bufs + 2).unsafe_write(data.unsafe_bitcast[NoneType]())
+    slots[_P_CHILD_BUFS] = child_bufs.unsafe_bitcast[NoneType]()
 
-    var arr_child = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var arr_child = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     var ac = CArrowArray()
     ac.length = Int64(length)
     ac.null_count = Int64(null_count)
@@ -399,18 +399,18 @@ def _make_stream(mode: Int) raises -> _Fixture:
     ac.buffers = child_bufs
     _install_array_release(ac)
     arr_child.unsafe_write(ac^)
-    slots[_P_ARR_CHILD] = arr_child.bitcast[NoneType]()
+    slots[_P_ARR_CHILD] = arr_child.unsafe_bitcast[NoneType]()
 
-    var arr_kids = alloc[_CArrayPtr](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var arr_kids = unsafe_alloc[_CArrayPtr](1).unsafe_origin_cast[MutUntrackedOrigin]()
     (arr_kids + 0).unsafe_write(arr_child)
-    slots[_P_ARR_KIDS] = arr_kids.bitcast[NoneType]()
+    slots[_P_ARR_KIDS] = arr_kids.unsafe_bitcast[NoneType]()
 
-    var root_bufs = alloc[_OpaquePtr](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var root_bufs = unsafe_alloc[_OpaquePtr](1).unsafe_origin_cast[MutUntrackedOrigin]()
     (root_bufs + 0).unsafe_write(_null_ptr[NoneType, MutUntrackedOrigin]())
-    slots[_P_ROOT_BUFS] = root_bufs.bitcast[NoneType]()
+    slots[_P_ROOT_BUFS] = root_bufs.unsafe_bitcast[NoneType]()
 
     # --- SCHEMA: root '+s' with one 'u' child named "s" ---
-    var sch_child = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sch_child = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     var cs = CArrowSchema()
     cs.format = _c_string(String("u"))
     cs.name = _c_string(String("s"))
@@ -418,13 +418,13 @@ def _make_stream(mode: Int) raises -> _Fixture:
     cs.n_children = 0
     _install_schema_release(cs)
     sch_child.unsafe_write(cs^)
-    slots[_P_SCH_CHILD] = sch_child.bitcast[NoneType]()
+    slots[_P_SCH_CHILD] = sch_child.unsafe_bitcast[NoneType]()
 
-    var sch_kids = alloc[_CSchemaPtr](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sch_kids = unsafe_alloc[_CSchemaPtr](1).unsafe_origin_cast[MutUntrackedOrigin]()
     (sch_kids + 0).unsafe_write(sch_child)
-    slots[_P_SCH_KIDS] = sch_kids.bitcast[NoneType]()
+    slots[_P_SCH_KIDS] = sch_kids.unsafe_bitcast[NoneType]()
 
-    var sch_root = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sch_root = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     var rs = CArrowSchema()
     rs.format = _c_string(String("+s"))
     rs.name = _c_string(String(""))
@@ -432,17 +432,17 @@ def _make_stream(mode: Int) raises -> _Fixture:
     rs.children = sch_kids
     _install_schema_release(rs)
     sch_root.unsafe_write(rs^)
-    slots[_P_SCH_ROOT] = sch_root.bitcast[NoneType]()
+    slots[_P_SCH_ROOT] = sch_root.unsafe_bitcast[NoneType]()
 
     # --- the stream itself ---
-    var stream = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var stream = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     stream.unsafe_write(CArrowArrayStream())
     stream[].get_schema = _p_get_schema
     stream[].get_next = _p_get_next
     stream[].get_last_error = _p_get_last_error
-    stream[].private_data = priv.bitcast[NoneType]()
+    stream[].private_data = priv.unsafe_bitcast[NoneType]()
     var f: _StreamReleaseFn = _p_release_stream
-    stream[].release = UnsafePointer(to=f).bitcast[_OpaquePtr]()[]
+    stream[].release = Pointer(to=f).unsafe_bitcast[_OpaquePtr]()[]
 
     return _Fixture(stream=stream, priv=priv)
 
@@ -523,21 +523,21 @@ def test_zero_length_string_column_with_null_offsets_is_accepted() raises:
     assert_equal(batches[0].num_rows(), 0, "the chunk is empty")
 
     # Re-export and read offsets[0] back out of the C struct.
-    var out = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var out = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     out.unsafe_write(CArrowArrayStream())
     var schema = batches[0].schema.copy()
     build_record_batch_stream(batches^, schema^, out)
 
-    var arr = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var arr = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     arr.unsafe_write(CArrowArray())
-    var rc = out[].get_next(out.bitcast[NoneType](), arr)
+    var rc = out[].get_next(out.unsafe_bitcast[NoneType](), arr)
     assert_equal(Int(rc), 0, "get_next on the re-export succeeded")
     assert_false(arr[].is_released(), "the re-exported chunk is a live struct")
 
-    var kids = arr[].children.bitcast[_CArrayPtr]()
+    var kids = arr[].children.unsafe_bitcast[_CArrayPtr]()
     var col0 = (kids + 0)[]
     var col_bufs = col0[].buffers
-    var off_ptr = (col_bufs + 1)[].bitcast[Int32]()
+    var off_ptr = (col_bufs + 1)[].unsafe_bitcast[Int32]()
     assert_false(_is_null(off_ptr), "the re-export supplies an offsets buffer")
     assert_equal(
         Int(off_ptr[0]),
@@ -547,9 +547,9 @@ def test_zero_length_string_column_with_null_offsets_is_accepted() raises:
     )
 
     release_c_array(arr)
-    arr.free()
+    arr.unsafe_free()
     release_c_stream(out)
-    out.free()
+    out.unsafe_free()
     fx.free_all()
 
 

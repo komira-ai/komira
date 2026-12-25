@@ -28,7 +28,7 @@ def _make_plain_int32_buf(values: List[Int32]) -> List[UInt8]:
     var count = len(values)
     comptime elem_size = size_of[Int32]()
     var buf = List[UInt8](length=count * elem_size, fill=0)
-    var typed = buf.unsafe_ptr().bitcast[Int32]()
+    var typed = buf.unsafe_ptr().unsafe_bitcast[Int32]()
     for i in range(count):
         (typed + i).unsafe_write(values[i])
     return buf^
@@ -39,7 +39,7 @@ def _make_plain_int64_buf(values: List[Int64]) -> List[UInt8]:
     var count = len(values)
     comptime elem_size = size_of[Int64]()
     var buf = List[UInt8](length=count * elem_size, fill=0)
-    var typed = buf.unsafe_ptr().bitcast[Int64]()
+    var typed = buf.unsafe_ptr().unsafe_bitcast[Int64]()
     for i in range(count):
         (typed + i).unsafe_write(values[i])
     return buf^
@@ -50,7 +50,7 @@ def _make_plain_float64_buf(values: List[Float64]) -> List[UInt8]:
     var count = len(values)
     comptime elem_size = size_of[Float64]()
     var buf = List[UInt8](length=count * elem_size, fill=0)
-    var typed = buf.unsafe_ptr().bitcast[Float64]()
+    var typed = buf.unsafe_ptr().unsafe_bitcast[Float64]()
     for i in range(count):
         (typed + i).unsafe_write(values[i])
     return buf^
@@ -336,7 +336,7 @@ def test_plain_float32_known_values() raises:
     """Decode PLAIN Float32 with known values."""
     comptime elem_size = size_of[Float32]()
     var buf = List[UInt8](length=3 * elem_size, fill=0)
-    var typed = buf.unsafe_ptr().bitcast[Float32]()
+    var typed = buf.unsafe_ptr().unsafe_bitcast[Float32]()
     (typed + 0).unsafe_write(Float32(1.0))
     (typed + 1).unsafe_write(Float32(2.0))
     (typed + 2).unsafe_write(Float32(3.0))

@@ -25,7 +25,7 @@
 #
 # ── ENCAPSULATION ───────────────────────────────────────────────────────────
 # Public API takes / returns `String`, `Int`, `Bool`, `SpillPrefetcher`,
-# `SpillPrefetchWork`. ZERO `UnsafePointer` in any public signature. The IO
+# `SpillPrefetchWork`. ZERO `Pointer` in any public signature. The IO
 # senders are held as the encapsulated `Slab[OwnedPointer[MpscSender[...]]]`
 # (the safe across destroy-recreate shape the dispatcher uses); the page-cache prime FFI is fully
 # confined to `prefetch_file_into_page_cache` (libc/posix_io.mojo).

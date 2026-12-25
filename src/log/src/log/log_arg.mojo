@@ -31,7 +31,7 @@
 # frozen so P2 swaps only the facade backend, never the arg types or call sites.
 #
 # Encapsulation: every arg type is plain POD (scalars) or owns a `String`
-# (the `ArgStr` / `Field` key). No `UnsafePointer`, no wildcard origin, no
+# (the `ArgStr` / `Field` key). No `Pointer`, no wildcard origin, no
 # byte-slab storage of these types — they are passed by the variadic pack and
 # consumed in-method. None is stored in a byte-backed slab, so the stale-pointer
 # hazard of slab-stored heap owners does not apply.

@@ -17,7 +17,7 @@
 #     `Hash` surface contract for any caller that reads it.
 #
 # Encapsulation invariants:
-#   * ZERO UnsafePointer in any public method signature.
+#   * ZERO Pointer in any public method signature.
 #   * ZERO wildcard origins on public surface.
 #   * Inner FFI calls inherit the multi-line `# SAFETY:` discipline from
 #     sha256_ffi.mojo.

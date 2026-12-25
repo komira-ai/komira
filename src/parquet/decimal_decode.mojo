@@ -30,7 +30,7 @@
 #     reference reader byte-reverses the FLBA and sign-extends.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from arrow.decimal_array import Decimal128Array, DECIMAL128_BYTE_WIDTH
 from byte_buffer.heap_region import HeapRegion
@@ -89,7 +89,7 @@ def _resolve_precision(declared: Int, backing_bytes: Int) -> Int:
 @always_inline
 def _flba_bytes_to_i128[
     o: Origin
-](data: UnsafePointer[UInt8, o], type_length: Int) -> _I128:
+](data: Pointer[UInt8, o], type_length: Int) -> _I128:
     """Decode `type_length` big-endian 2's-complement bytes at `data` into a
     sign-extended native i128.
 
@@ -205,7 +205,7 @@ def decode_int32_buf_to_decimal128(
         # SAFETY: extent checked directly above; alignment-1 load handles
         # unaligned Parquet INT32 data.
         var v32 = (
-            (src + i * 4).bitcast[Scalar[DType.int32]]().load[alignment=1]()
+            (src + i * 4).unsafe_bitcast[Scalar[DType.int32]]().unsafe_load[alignment=1]()
         )
         var v128 = SIMD[DType.int128, 1](Int64(v32))
         arr.data.write_i128_le_at(i * DECIMAL128_BYTE_WIDTH, v128)
@@ -230,7 +230,7 @@ def decode_int64_buf_to_decimal128(
         # SAFETY: extent checked directly above; alignment-1 load handles
         # unaligned Parquet INT64 data.
         var v64 = (
-            (src + i * 8).bitcast[Scalar[DType.int64]]().load[alignment=1]()
+            (src + i * 8).unsafe_bitcast[Scalar[DType.int64]]().unsafe_load[alignment=1]()
         )
         var v128 = SIMD[DType.int128, 1](Int64(v64))
         arr.data.write_i128_le_at(i * DECIMAL128_BYTE_WIDTH, v128)

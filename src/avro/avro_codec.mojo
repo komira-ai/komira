@@ -23,7 +23,7 @@
 #
 # Encapsulation: the public entry `decompress_block(codec_tag, payload)` takes
 # a borrowed `Span[UInt8]` and returns an owned `List[UInt8]` of decompressed
-# bytes; `compress_block` is its inverse. No UnsafePointer crosses the module
+# bytes; `compress_block` is its inverse. No Pointer crosses the module
 # boundary, and none is taken here but the null codec's memcpy.
 #
 # The codec libraries are compression's: this module calls its codec

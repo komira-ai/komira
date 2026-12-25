@@ -13,7 +13,7 @@
 #   validity bitmap: optional, 1 bit per element (1=valid, 0=null).
 # =============================================================================
 
-from std.memory import alloc, unsafe_memcpy
+from std.memory import unsafe_memcpy
 from std.sys import size_of
 
 from byte_buffer.byte_view import ByteView
@@ -134,7 +134,7 @@ struct LargeStringArray[K: MemoryRegion = HeapRegion](Movable, Sized):
             var s_len = s.byte_length()
             if s_len > 0:
                 var src_view = ByteView(
-                    s.unsafe_ptr().bitcast[UInt8](), s_len
+                    s.unsafe_ptr().unsafe_bitcast[UInt8](), s_len
                 )
                 data_buf.view_range_mut(offset, s_len).copy_from_view_at(
                     0, src_view
@@ -216,7 +216,7 @@ struct LargeStringArray[K: MemoryRegion = HeapRegion](Movable, Sized):
                 var s_len = s.byte_length()
                 if s_len > 0:
                     var src_view = ByteView(
-                        s.unsafe_ptr().bitcast[UInt8](), s_len
+                        s.unsafe_ptr().unsafe_bitcast[UInt8](), s_len
                     )
                     data_buf.view_range_mut(offset, s_len).copy_from_view_at(
                         0, src_view

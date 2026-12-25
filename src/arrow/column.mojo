@@ -18,7 +18,7 @@
 # The Column owns its data and is Movable (not Copyable).
 # =============================================================================
 
-from std.memory import alloc, unsafe_memcpy
+from std.memory import unsafe_memcpy
 from std.sys import size_of
 
 from byte_buffer.byte_view import ByteView
@@ -2016,7 +2016,7 @@ struct Column[K: MemoryRegion = HeapRegion](Movable):
 
         Byte access is confined to THIS struct (the buffers are private
         fields); the public surface stays `UInt64 -> UInt64`. No
-        `UnsafePointer` crosses the module boundary.
+        `Pointer` crosses the module boundary.
         """
         comptime prime = UInt64(0x00000100000001B3)
         var h = seed

@@ -35,7 +35,7 @@
 # key/value pairs do not change the schema; they fold into the `_source` JSON
 # only.
 #
-# This module touches no UnsafePointer. The `LogRecordView`s carry owned
+# This module touches no Pointer. The `LogRecordView`s carry owned
 # Strings (the engine copied the arena before the seam), and the columns are
 # built through the public RecordBatchBuilder and Column factories.
 # =============================================================================
@@ -235,7 +235,7 @@ def log_views_to_record_batch(views: List[LogRecordView]) raises -> RecordBatch:
 # LogIndexBatchPlan — the (schema, batch) value the consumer drives into a
 # SearchSink. Carries the frozen schema (so the caller does not re-derive it) +
 # the transposed batch. POD-owned (Schema + RecordBatch are Movable); no
-# UnsafePointer. The caller: `sink.init_sink(plan.schema^)` then
+# Pointer. The caller: `sink.init_sink(plan.schema^)` then
 # `sink.accept_batch(plan.batch^)` then `sink.finish()`.
 # -----------------------------------------------------------------------------
 

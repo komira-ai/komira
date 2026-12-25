@@ -337,8 +337,8 @@ struct _HeapBuildWork(SharedChunkWork):
     ](self, chunk_id: Int, n_chunks: Int, ref input: In, mut payload: P) raises:
         # SAFETY: the driver runs this work with `_HeapBuildIn` input and a
         # `_HeapBuildOut` payload; the casts only name those types.
-        var ip = UnsafePointer(to=input).bitcast[_HeapBuildIn]()
-        var op = UnsafePointer(to=payload).bitcast[_HeapBuildOut]()
+        var ip = Pointer(to=input).unsafe_bitcast[_HeapBuildIn]()
+        var op = Pointer(to=payload).unsafe_bitcast[_HeapBuildOut]()
         var local = _ChunkHeaps()
         _build_heaps_range(
             ip[].part_keys, ip[].order_keys,

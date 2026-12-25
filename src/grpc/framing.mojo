@@ -27,7 +27,7 @@
 # size, the prefix is dropped via List-truncate-from-front (cheap memmove
 # bounded by remainder size).
 #
-# Encapsulation: NO UnsafePointer in any public sig. The framer's buffer
+# Encapsulation: NO Pointer in any public sig. The framer's buffer
 # is `List[UInt8]` (owned). Envelope views are typed Span[UInt8, ...]
 # parametric on the framer's origin (no wildcards).
 # =============================================================================

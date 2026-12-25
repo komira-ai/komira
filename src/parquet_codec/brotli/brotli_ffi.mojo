@@ -84,15 +84,15 @@ def _brotli_decompress_into[
         "komira_brotli_DecoderDecompress",
         Int32,
         UInt64,
-        UnsafePointer[UInt8, MutUntrackedOrigin],
-        UnsafePointer[UInt64, MutUntrackedOrigin],
-        UnsafePointer[UInt8, MutUntrackedOrigin],
+        Pointer[UInt8, MutUntrackedOrigin],
+        Pointer[UInt64, MutUntrackedOrigin],
+        Pointer[UInt8, MutUntrackedOrigin],
     ](
         UInt64(src_size),
         src.unsafe_ptr()
         .unsafe_mut_cast[True]()
         .unsafe_origin_cast[MutUntrackedOrigin](),
-        UnsafePointer(to=decoded_size).unsafe_origin_cast[MutUntrackedOrigin](),
+        Pointer(to=decoded_size).unsafe_origin_cast[MutUntrackedOrigin](),
         dst.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](),
     )
 

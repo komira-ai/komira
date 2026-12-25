@@ -28,7 +28,7 @@
 #
 # # Encapsulation discipline
 #
-#   * ZERO UnsafePointer in public sigs (functions take/return Array
+#   * ZERO Pointer in public sigs (functions take/return Array
 #     + Span over open origin).
 #   * ZERO wildcard origins on public surface.
 #   * ZERO unsafe_from_address / take_pointee / ArcPointer.
@@ -36,7 +36,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from crypto.internal.asm.sha256_ffi import (
     _evp_sha256,
@@ -48,7 +48,7 @@ from crypto.internal.asm.sha256_ffi import (
 # -----------------------------------------------------------------------------
 # The package's FFI origin (FFI-BOUNDARY).
 #
-# Mojo 1.0.0b2 removed the `UnsafePointer[T]()` null constructor and
+# Mojo 1.0.0b2 removed the `Pointer[T]()` null constructor and
 # `Boolable`/`__bool__` (non-null-by-design; see
 # the Mojo non-null-pointer proposal). A wildcard origin such as
 # `MutExternalOrigin` is banned; this uses `StaticConstantOrigin`,
@@ -61,8 +61,8 @@ from crypto.internal.asm.sha256_ffi import (
 # the synchronous external_call (AWS-LC retains no pointer past the call).
 # -----------------------------------------------------------------------------
 comptime _FFI_ORIGIN = ImmStaticOrigin
-comptime _FfiHandle = UnsafePointer[NoneType, _FFI_ORIGIN]
-comptime _FfiByte = UnsafePointer[UInt8, _FFI_ORIGIN]
+comptime _FfiHandle = Pointer[NoneType, _FFI_ORIGIN]
+comptime _FfiByte = Pointer[UInt8, _FFI_ORIGIN]
 
 
 @always_inline
@@ -110,7 +110,7 @@ def hkdf_extract_ffi[OUTPUT_SIZE: Int](
     # When salt is empty, AWS-LC substitutes 0^HashLen internally
     # (RFC 5869 §2.2).
     var md = _evp_md_for_size[OUTPUT_SIZE]()
-    var prk_ptr = UnsafePointer(to=prk[0]).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN]()
+    var prk_ptr = Pointer(to=prk[0]).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN]()
     var salt_ptr = _span_ptr_mut(salt)
     var ikm_ptr = _span_ptr_mut(ikm)
     var out_len = UInt(OUTPUT_SIZE)
@@ -118,7 +118,7 @@ def hkdf_extract_ffi[OUTPUT_SIZE: Int](
         "komira_awslc_HKDF_extract",
         Int,
         _FfiByte,     # out_key
-        UnsafePointer[UInt, _FFI_ORIGIN],      # out_len (in/out)
+        Pointer[UInt, _FFI_ORIGIN],      # out_len (in/out)
         _FfiHandle,  # digest
         _FfiByte,     # secret (ikm)
         UInt,                                         # secret_len
@@ -126,7 +126,7 @@ def hkdf_extract_ffi[OUTPUT_SIZE: Int](
         UInt,                                         # salt_len
     ](
         prk_ptr,
-        UnsafePointer(to=out_len).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
+        Pointer(to=out_len).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
         md,
         ikm_ptr,
         UInt(len(ikm)),

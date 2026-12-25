@@ -27,7 +27,7 @@
 # on typical numeric columns.
 #
 # Encapsulation: all public functions take `Span[UInt8, _]` and return
-# `Optional[T]` — no UnsafePointer crosses a module boundary. The
+# `Optional[T]` — no Pointer crosses a module boundary. The
 # internal SIMD loads use stdlib `SIMD[T, W]` value types.
 #
 # All SIMD ops below use the method form (`SIMD.lt(a, b)` for comparisons,
@@ -78,7 +78,7 @@ def _load_u8x8(cell: Span[UInt8, _], offset: Int) -> SIMD[DType.uint8, 8]:
 
     The caller MUST guarantee that `offset + 8 <= len(cell)`. This
     helper is module-internal; the SIMD load itself is a stdlib op
-    on the Span value (origin-poly), so no UnsafePointer crosses
+    on the Span value (origin-poly), so no Pointer crosses
     the API boundary.
 
     SAFETY: per-element gather is safe because the Span is bounds-aware

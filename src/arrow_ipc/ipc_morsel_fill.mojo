@@ -52,7 +52,7 @@
 # column.
 #
 # SAFETY / ENCAPSULATION
-#   * NO `UnsafePointer` in any signature here; the view holds
+#   * NO `Pointer` in any signature here; the view holds
 #     `Pointer[IpcMorselFill, origin]` (origin-tracked) and all byte access goes
 #     through `SharedAlignedBuffer`'s typed `load_simd` / `read_u8_at`.
 #   * NO wildcard origins. `IpcColDesc` is POD (an Array element, so no

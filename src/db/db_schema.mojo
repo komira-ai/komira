@@ -28,7 +28,7 @@
 # (No `PK` member, no `column_types`, no value cascade — that is exactly what
 # distinguishes DbSchema from DbStorable.)
 #
-# Encapsulation: String / List[String] only; no UnsafePointer crosses
+# Encapsulation: String / List[String] only; no Pointer crosses
 # any boundary, no wildcard origin, no unsafe_from_address.
 # =============================================================================
 
