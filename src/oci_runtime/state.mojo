@@ -8,8 +8,9 @@
 # `pid` alone, as a whole number of 0 or more (`Crun::pid`). `parse_state`
 # reads the `pid` the same way, and also gives the `id`, `status` and
 # `bundle` when they are strings; every other member is ignored, and a
-# member of those three that is not a string is taken as absent, so what
-# the Rust driver reads this reads too.
+# member of those three that is not a string is taken as absent. Of a
+# member named twice the last is read, as `serde_json` reads it, so what
+# the Rust driver reads this reads the same.
 # =============================================================================
 
 from json import JsonValue, parse_json_value
@@ -48,15 +49,27 @@ def _refused(text: String, why: String) -> OciRuntimeError:
     )
 
 
-def _text_member(doc: JsonValue, name: String) -> Optional[String]:
-    """The member `name` of `doc` when it is a string."""
-    try:
-        var member = doc.get(name)
-        if member.is_string():
-            return Optional[String](member.as_string())
-    except:
-        pass  # No member `name`.
+def _last(doc: JsonValue, name: String) -> Optional[JsonValue]:
+    """The value of the last member `name` of the object `doc`: what
+    `serde_json` keeps of a member named twice (`JsonValue.get` gives the
+    first)."""
+    var i = len(doc.obj_keys)
+    while i > 0:
+        i -= 1
+        if doc.obj_keys[i] == name:
+            return Optional[JsonValue](doc.children[i].copy())
     return None
+
+
+def _text_member(doc: JsonValue, name: String) -> Optional[String]:
+    """The last member `name` of `doc` when it is a string."""
+    var member = _last(doc, name)
+    if not member:
+        return None
+    try:
+        return Optional[String](member.value().as_string())
+    except:
+        return None  # Not a string.
 
 
 def parse_state(text: String) raises OciRuntimeError -> ContainerState:
@@ -73,12 +86,12 @@ def parse_state(text: String) raises OciRuntimeError -> ContainerState:
     if not doc.is_object():
         raise _refused(text, "no JSON object")
     var pid: Optional[UInt64] = None
-    try:
-        var member = doc.get("pid")
-        if member.is_number():
-            pid = member.as_uint64()
-    except:
-        pass  # No `pid`, or not a whole number of 64 bits.
+    var member = _last(doc, "pid")
+    if member and member.value().is_number():
+        try:
+            pid = member.value().as_uint64()
+        except:
+            pass  # Not a whole number of 64 bits.
     if not pid:
         raise _refused(text, "no pid")
     var id = _text_member(doc, "id")

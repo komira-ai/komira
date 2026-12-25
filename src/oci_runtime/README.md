@@ -18,9 +18,11 @@ side.)
   files: each key once, in byte order.
 - The spec's vocabularies are types: `NamespaceKind`, `RlimitKind`,
   `Capability`, `DeviceKind`, `SeccompAction`, `SeccompOperator`,
-  `SeccompArch`. Each value writes the name `config.json` holds, and
-  `parse(name)` refuses a name the vocabulary does not hold
-  (`UNKNOWN_NAME`). `Capability.every()` is every capability.
+  `SeccompArch`. Each value writes the name `config.json` holds. The four
+  that jobscheduler's Rust code reads by name, `Capability`,
+  `SeccompAction`, `SeccompOperator` and `SeccompArch`, have `parse(name)`,
+  which refuses a name the vocabulary does not hold (`UNKNOWN_NAME`).
+  `Capability.every()` is every capability.
 - `config_json(spec)` is the text of the file: the bytes jobscheduler's Rust
   writer (the `oci-spec` 0.7 crate through `serde_json`'s pretty form)
   writes for the same values. Every object's keys are in byte order, each
@@ -173,8 +175,8 @@ names:
 <!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
 ```mojo
 from oci_runtime import (
-    Capability, NamespaceKind, OciRuntimeError, OciRuntimeErrorKind,
-    StringMap,
+    Capability, NamespaceKind, OciRuntimeErrorKind, SeccompAction,
+    SeccompArch, SeccompOperator, StringMap,
 )
 
 var map = StringMap()
@@ -187,13 +189,17 @@ assert_equal(map.value_at(1), "3")
 assert_equal(map.get("b").value(), "3")
 assert_false(Bool(map.get("c")))
 
-assert_equal(String(NamespaceKind.parse("network")), "network")
+assert_equal(String(NamespaceKind.NETWORK), "network")
+assert_true(Capability.parse("CAP_SYS_ADMIN") == Capability.SYS_ADMIN)
+assert_true(SeccompAction.parse("SCMP_ACT_ERRNO") == SeccompAction.ERRNO)
+assert_true(SeccompOperator.parse("SCMP_CMP_EQ") == SeccompOperator.EQ)
+assert_true(SeccompArch.parse("SCMP_ARCH_X86_64") == SeccompArch.X86_64)
 assert_equal(len(Capability.every()), 41)
 try:
-    _ = NamespaceKind.parse("net")
+    _ = SeccompArch.parse("amd64")
 except e:
     assert_true(e.kind == OciRuntimeErrorKind.UNKNOWN_NAME)
-    assert_equal(String(e), "oci_runtime: 'net' is not a namespace type")
+    assert_equal(String(e), "oci_runtime: 'amd64' is not a seccomp architecture")
 ```
 
 Running a container with `crun`, reading its state and its end:

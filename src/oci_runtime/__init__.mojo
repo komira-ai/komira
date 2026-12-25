@@ -10,8 +10,9 @@
 #     annotations and the `unified` cgroup files, in key order (map.mojo).
 #   * The names of the spec's vocabularies: `NamespaceKind`, `RlimitKind`,
 #     `Capability`, `DeviceKind`, `SeccompAction`, `SeccompOperator`,
-#     `SeccompArch`; each writes its name and `parse(name)` refuses a name it
-#     does not hold (kinds.mojo).
+#     `SeccompArch`; each writes its name, and the four the Rust code reads by
+#     name (`Capability` and the seccomp three) have `parse(name)`, which
+#     refuses a name the vocabulary does not hold (kinds.mojo).
 #   * `config_json(spec)`: the text of `config.json`, the bytes
 #     jobscheduler's Rust writer writes for the same values (write.mojo).
 #   * `Crun(root, log, debug)` and `ContainerId`: the argument lists of

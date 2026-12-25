@@ -171,7 +171,7 @@ def _path_refusal(root: String, log: Optional[String]) raises -> OciRuntimeError
     raise Error(String("the state folder ", root, " was taken"))
 
 
-def test_a_relative_state_folder_log_or_bundle_is_refused() raises:
+def test_a_state_folder_log_bundle_or_pid_file_not_absolute_is_refused() raises:
     var e = _path_refusal("crun", None)
     assert_true(e.kind == OciRuntimeErrorKind.BAD_PATH)
     assert_equal(String(e), "oci_runtime: the state folder 'crun' is not an absolute path")
@@ -181,6 +181,12 @@ def test_a_relative_state_folder_log_or_bundle_is_refused() raises:
     assert_equal(String(e), "oci_runtime: the log 'crun.log' is not an absolute path")
     e = _path_refusal(String("/s", chr(0), "x"), None)
     assert_true(e.kind == OciRuntimeErrorKind.BAD_PATH)
+    assert_equal(
+        String(e),
+        String("oci_runtime: the state folder '/s", chr(0), "x' is not an absolute path"),
+    )
+    e = _path_refusal("/s", Optional[String](""))
+    assert_equal(String(e), "oci_runtime: the log '' is not an absolute path")
     e = _path_refusal("/s", Optional[String](String("/l", chr(0))))
     assert_equal(String(e), String("oci_runtime: the log '/l", chr(0), "' is not an absolute path"))
     var refused = 0
@@ -202,7 +208,7 @@ def test_a_relative_state_folder_log_or_bundle_is_refused() raises:
             refused += 1
     assert_equal(refused, 2 * len(bundles))
     # A pid file is held to the same rule, for create and for run.
-    var pid_files: List[String] = ["crun.pid", String("/p", chr(0))]
+    var pid_files: List[String] = ["crun.pid", "", String("/p", chr(0))]
     for i in range(len(pid_files)):
         try:
             _ = crun.run(ContainerId("c"), "/b", Optional[String](pid_files[i]))

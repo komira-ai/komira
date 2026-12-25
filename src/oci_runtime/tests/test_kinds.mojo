@@ -4,10 +4,11 @@
 #
 # Holds that every value of each vocabulary writes the name `oci-spec` 0.7
 # writes for it (`network` and `mount`, not `net` and `mnt`; `SCMP_` and
-# `RLIMIT_` names in capitals; device letters), that `parse` gives back the
-# value of each of its names, and that a name a vocabulary does not hold
-# (another spelling, another case, empty) is refused `UNKNOWN_NAME` with the
-# name in the message. Holds too that `Capability.every()` is every
+# `RLIMIT_` names in capitals; device letters), that `parse` of a
+# capability or a seccomp action, operator or architecture gives back the
+# value of each of its names, and that a name such a vocabulary does not
+# hold (another spelling, another case, empty) is refused `UNKNOWN_NAME`
+# with the name in the message. Holds too that `Capability.every()` is every
 # capability once, in name order, as a host container holds them, and the
 # names `OciRuntimeErrorKind` writes.
 # =============================================================================
@@ -27,14 +28,6 @@ from oci_runtime import (
 )
 
 
-def _refused_namespace(name: String) raises -> OciRuntimeError:
-    try:
-        _ = NamespaceKind.parse(name)
-    except e:
-        return e^
-    raise Error(String("'", name, "' was taken as a namespace type"))
-
-
 def test_namespace_types_write_their_spec_names() raises:
     var names: List[String] = [
         "pid", "network", "ipc", "uts", "user", "cgroup", "mount", "time",
@@ -52,12 +45,6 @@ def test_namespace_types_write_their_spec_names() raises:
     for i in range(len(names)):
         assert_equal(kinds[i].name(), names[i])
         assert_equal(String(kinds[i]), names[i])
-        assert_true(NamespaceKind.parse(names[i]) == kinds[i])
-    var bads: List[String] = ["net", "mnt", "PID", ""]
-    for bad in bads:
-        var e = _refused_namespace(bad)
-        assert_true(e.kind == OciRuntimeErrorKind.UNKNOWN_NAME)
-        assert_equal(String(e), String("oci_runtime: '", bad, "' is not a namespace type"))
 
 
 def test_rlimits_write_their_spec_names() raises:
@@ -76,14 +63,6 @@ def test_rlimits_write_their_spec_names() raises:
     ]
     for i in range(len(names)):
         assert_equal(String(kinds[i]), names[i])
-        assert_true(RlimitKind.parse(names[i]) == kinds[i])
-    var refused = False
-    try:
-        _ = RlimitKind.parse("nofile")
-    except e:
-        refused = True
-        assert_equal(String(e), "oci_runtime: 'nofile' is not an rlimit")
-    assert_true(refused, String("nofile", " was refused"))
 
 
 def test_every_capability_is_listed_once_in_name_order() raises:
@@ -121,14 +100,6 @@ def test_device_types_write_their_letters() raises:
     ]
     for i in range(len(names)):
         assert_equal(String(kinds[i]), names[i])
-        assert_true(DeviceKind.parse(names[i]) == kinds[i])
-    var refused = False
-    try:
-        _ = DeviceKind.parse("C")
-    except e:
-        refused = True
-        assert_equal(String(e), "oci_runtime: 'C' is not a device type")
-    assert_true(refused, String("C", " was refused"))
 
 
 def test_seccomp_actions_write_their_spec_names() raises:

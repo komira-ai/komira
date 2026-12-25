@@ -12,7 +12,8 @@
 # in the message: no JSON, no object, no pid, a pid that is a string, a
 # fraction, an exponent, negative, null or past 64 bits. Holds too that an
 # `id`, `status` or `bundle` that is not a string is taken as absent, as the
-# Rust driver, which reads the pid alone, reads such a state.
+# Rust driver, which reads the pid alone, reads such a state, and that of a
+# member named twice the last is read, as `serde_json` reads it.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -111,6 +112,24 @@ def test_an_id_status_or_bundle_that_is_not_a_string_is_taken_as_absent() raises
     assert_false(Bool(state.id))
     assert_false(Bool(state.status))
     assert_false(Bool(state.bundle))
+
+
+def test_of_a_member_named_twice_the_last_is_read() raises:
+    var state = parse_state(
+        '{"pid": 1, "id": "a", "status": 2, "pid": 2, "id": "b", "status": "running"}'
+    )
+    assert_equal(state.pid, 2)
+    assert_equal(state.id.value(), "b")
+    assert_equal(state.status.value(), "running")
+    # The last `pid` is the one judged: a whole number before it does not
+    # stand in for one that is not.
+    var refused = False
+    try:
+        _ = parse_state('{"pid": 7, "pid": "7"}')
+    except e:
+        refused = True
+        assert_equal(String(e), """oci_runtime: crun state: no pid in '{"pid": 7, "pid": "7"}'""")
+    assert_true(refused, "a last pid that is a string was refused")
 
 
 def main() raises:

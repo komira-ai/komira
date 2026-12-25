@@ -6,10 +6,12 @@
 # namespace type, an rlimit, a capability, a device type, a seccomp action,
 # a seccomp operator and a seccomp architecture. Each value writes the name
 # the spec gives it, which is what `config.json` holds (the names of the
-# Rust `oci-spec` 0.7 crate's serde forms), and `parse(name)` gives the value
-# a name stands for, refusing a name the vocabulary does not hold
-# (`UNKNOWN_NAME`): what the caller reads from a profile or a setting is
-# checked once, where it is read.
+# Rust `oci-spec` 0.7 crate's serde forms). The vocabularies jobscheduler's
+# Rust code reads by name have `parse(name)`, which gives the value a name
+# stands for and refuses a name the vocabulary does not hold
+# (`UNKNOWN_NAME`): a capability (`hardening.rs`, `capability`), and the
+# seccomp action, operator and architecture of the pinned seccomp profile
+# (`from_profile`).
 # =============================================================================
 
 from oci_runtime.error import OciRuntimeError, OciRuntimeErrorKind
@@ -66,12 +68,6 @@ struct NamespaceKind(Equatable, ImplicitlyCopyable, Writable):
     comptime MOUNT = NamespaceKind(6)
     comptime TIME = NamespaceKind(7)
 
-    @staticmethod
-    def parse(name: String) raises OciRuntimeError -> NamespaceKind:
-        """The namespace type `name` names (`pid`, `network`, ..., as
-        `config.json` writes them; not `net` or `mnt`)."""
-        return NamespaceKind(_index_of(_namespace_names(), name, "a namespace type"))
-
     def name(self) -> String:
         return _name_at(_namespace_names(), self._value)
 
@@ -127,11 +123,6 @@ struct RlimitKind(Equatable, ImplicitlyCopyable, Writable):
     comptime NICE = RlimitKind(13)
     comptime RTPRIO = RlimitKind(14)
     comptime RTTIME = RlimitKind(15)
-
-    @staticmethod
-    def parse(name: String) raises OciRuntimeError -> RlimitKind:
-        """The resource `name` names (`RLIMIT_NOFILE`, ...)."""
-        return RlimitKind(_index_of(_rlimit_names(), name, "an rlimit"))
 
     def name(self) -> String:
         return _name_at(_rlimit_names(), self._value)
@@ -282,11 +273,6 @@ struct DeviceKind(Equatable, ImplicitlyCopyable, Writable):
     comptime CHAR = DeviceKind(2)
     comptime UNBUFFERED = DeviceKind(3)
     comptime FIFO = DeviceKind(4)
-
-    @staticmethod
-    def parse(name: String) raises OciRuntimeError -> DeviceKind:
-        """The device type the letter `name` names."""
-        return DeviceKind(_index_of(_device_names(), name, "a device type"))
 
     def name(self) -> String:
         return _name_at(_device_names(), self._value)

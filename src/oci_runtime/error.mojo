@@ -17,9 +17,8 @@ struct OciRuntimeErrorKind(Equatable, ImplicitlyCopyable, Writable):
     var _value: Int
 
     comptime UNKNOWN_NAME = OciRuntimeErrorKind(0)
-    """A name of a vocabulary of the runtime spec (a namespace, an rlimit,
-    a capability, a seccomp action, operator or architecture, a device type)
-    that the vocabulary does not hold."""
+    """A name of a vocabulary of the runtime spec (a capability, a seccomp
+    action, operator or architecture) that the vocabulary does not hold."""
     comptime BAD_ID = OciRuntimeErrorKind(1)
     """A container id `crun` would refuse or read as an option: empty, `.`
     or `..`, starting with `-`, or holding a byte other than a letter, a

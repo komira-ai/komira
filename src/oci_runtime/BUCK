@@ -16,9 +16,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   replacement, capability sets sorted and deduplicated, string escapes,
 #   number extremes, syscall, device rule and device shapes.
 # - test_crun_args: each command's list as the Rust driver runs it, and the
-#   refusals of an id, a relative path and a signal.
+#   refusals of an id and of a path that is not absolute.
 # - test_crun_state: a running container's state, the stand-in crun's,
-#   a pid alone, and every refusal of a pid or a member.
+#   a pid alone, the last of a duplicated member, every refusal of a pid,
+#   and a member of the wrong type taken as absent.
 # - test_exit_status: exits, signals with and without a core dump, stops
 #   and continues.
 # - test_kinds: every name of each vocabulary, parse and its refusals, the
