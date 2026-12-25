@@ -636,6 +636,10 @@ def _eval_div_int_guarded[
     """
     var n = left.length
     var result = PrimitiveArray[dtype].allocate_nullable(n)
+    # The validity bitmap is taken out while the loop writes the values, and
+    # put back after it: Mojo 1.3 does not let a ref into `result.validity`
+    # live across writes through a view of `result`.
+    var bm = result.validity.take()
     # SAFETY: origin-tied views held in function scope keep all three buffers
     # alive across the loop; the typed pointers are internal to this function
     # and never cross a module boundary.
@@ -650,7 +654,6 @@ def _eval_div_int_guarded[
     # Hoisted: with no bitmap on either side the per-row validity test is
     # skipped entirely and this loop does no validity work.
     var any_nullable = left.validity.__bool__() or right.validity.__bool__()
-    ref bm = result.validity.value()
     for i in range(n):
         if any_nullable:
             var l_null = False
@@ -673,6 +676,7 @@ def _eval_div_int_guarded[
             nulls += 1
         else:
             res_ptr.unsafe_store[width=1](i, lp.unsafe_load[width=1](i) / b)
+    result.validity = bm^
     result.null_count = nulls
     return result^
 
@@ -856,10 +860,12 @@ def eval_div_scalar[dtype: DType](col: PrimitiveArray[dtype], scalar: Scalar[dty
                     var guarded = PrimitiveArray[dtype].allocate_nullable(
                         col.length
                     )
+                    # Taken out across the loop and put back, as in
+                    # `_eval_div_int_guarded`.
+                    var gbm = guarded.validity.take()
                     var gv = guarded.view_mut()
                     var gp = gv._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
                     var gnulls = 0
-                    ref gbm = guarded.validity.value()
                     for i in range(col.length):
                         if col.is_null(i):
                             gbm.clear(i)
@@ -868,6 +874,7 @@ def eval_div_scalar[dtype: DType](col: PrimitiveArray[dtype], scalar: Scalar[dty
                             gp.unsafe_store[width=1](
                                 i, pp.unsafe_load[width=1](i) / scalar
                             )
+                    guarded.validity = gbm^
                     guarded.null_count = gnulls
                     return guarded^
 
