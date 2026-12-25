@@ -294,7 +294,7 @@ them for musl, and the stack trace probe then fails (INFERRED).
   `-z stack-size=8388608`: every thread started without a size gets 8 MiB, as on glibc. MEASURED: the
   probe link, which did not state it, has a `PT_GNU_STACK` of 16 MiB, zig's default; stating it
   keeps the value from changing with a zig pin. komira's own threads that need a size set it
-  (`komira_pthread_create_sized`, `src/async_rt/reactor/_posix_shim.c`).
+  (`komira_pthread_create_sized`, `src/async_rt/native/_posix_shim.c`).
 - **No hidden threads.** The static runtime starts no thread pool (section 3.2), so a static
   program has only the threads its code starts. A dynamic program has Modular's pool as well.
 

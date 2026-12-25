@@ -1011,8 +1011,8 @@ would be handed two files for one name.
    Then `mopm add komira-ai/<name> --registry prod` for packages of
    [`packages.bzl`](../release/readme_e2e/packages.bzl): a library with no dependency (`json`), one with
    dependencies (`uuid`: `atomic_alias`, `awslc`, `clock`), and every package that ships a native archive
-   (the keys of `RELEASE_NATIVES` in [`release/BUCK`](../release/BUCK): `async_api`, `awslc`, `compression`,
-   `crypto`, `libc`, `log`, `metrics`), each by its own name; then
+   (the keys of `RELEASE_NATIVES` in [`release/BUCK`](../release/BUCK), `add_set` of
+   [`prod_add.zig`](../tools/build/ci/release_beta_fetch/prod_add.zig)), each by its own name; then
    `mopm sync --registry prod --cache <its own directory>`. `//tools/build/ci:prod_add_set_cases` fails the
    build when a package of `RELEASE_NATIVES` is not in that list or a name of the list is no package of
    `packages.bzl`, so a native package that joins the release is added from prod from its first release

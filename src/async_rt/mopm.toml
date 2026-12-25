@@ -1,0 +1,36 @@
+[package]
+name = "komira-ai/async_rt"
+version = "0.1.0"
+description = "The async runtime: a per-core reactor (epoll on Linux, kqueue on macOS), the worker pool and fork-join dispatcher, channels, timers, cancellation and async sync primitives."
+license = "Apache-2.0"
+repository = "https://github.com/komira-ai/komira"
+readme = "README.md"
+mojo = ["1.1.0"]
+
+[dependencies]
+"komira-ai/async_api" = { path = "../async_api", version = "0.1" }
+"komira-ai/atomic_alias" = { path = "../atomic_alias", version = "0.1" }
+"komira-ai/clock" = { path = "../clock", version = "0.1" }
+"komira-ai/containers" = { path = "../containers", version = "0.1" }
+"komira-ai/host_probe" = { path = "../host_probe", version = "0.1" }
+"komira-ai/libc" = { path = "../libc", version = "0.1" }
+"komira-ai/log" = { path = "../log", version = "0.1" }
+"komira-ai/retry" = { path = "../retry", version = "0.1" }
+"komira-ai/sync" = { path = "../sync", version = "0.1" }
+
+[dev-dependencies]
+"komira-ai/runtime_paths" = { path = "../runtime_paths", version = "0.1" }
+
+# The reactor's C side (signal handling, socket and filesystem wrappers with fixed arity, the scheduler-trace
+# counters): native/_posix_shim.c and the table it includes, native/_sched_labels.inc, built into
+# `libkomira_async_posix.a` by the `native_library` target `komira_async_posix_native` of BUCK, which BUCK's
+# `natives = {...}` names. It is an archive of the build rather than sources mopm compiles because the archive
+# check needs to be told that the C library provides pthread_rwlockattr_init and pthread_rwlockattr_destroy
+# (`allow` there), which its list of glibc names lacks.
+[native.komira_async_posix]
+kind = "static"
+provided = true
+
+[targets]
+lib = { path = "src/async_rt" }
+tests = ["tests"]

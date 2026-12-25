@@ -118,7 +118,7 @@ def _close_fd(fd: Int32):
 
 def _set_nonblock(fd: Int32) raises:
     """Set fd to non-blocking via the non-variadic posix shim. Mirrors
-    `src/async_rt/reactor/socket_setup.mojo:_create_listener` macOS
+    `src/async_rt/src/async_rt/reactor/socket_setup.mojo:_create_listener` macOS
     branch (the shim is the canonical way to set O_NONBLOCK on a fd
     across both Linux and macOS — avoids the fcntl-variadic-ABI bug
     that bit `external_call["fcntl", Int32]` directly).

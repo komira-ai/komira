@@ -1,0 +1,16 @@
+[package]
+name = "komira-ai/password"
+version = "0.1.0"
+description = "Password hashing in PHC string form, Argon2id and PBKDF2-HMAC-SHA256, constant-time verification, and a length and character-class password policy."
+license = "Apache-2.0"
+repository = "https://github.com/komira-ai/komira"
+readme = "README.md"
+mojo = ["1.1.0"]
+
+[dependencies]
+"komira-ai/crypto" = { path = "../crypto", version = "0.1" }
+"komira-ai/encoding" = { path = "../encoding", version = "0.1" }
+
+[targets]
+lib = { path = "src/password" }
+tests = ["tests"]

@@ -1,4 +1,5 @@
-load("@komira//tools/build/one_definition:libraries.bzl", "THIRD_PARTY_OWNERS", "third_party_archive")
+load("@buildrules//rules/native:defs.bzl", "native_library")
+load("@komira//tools/build/one_definition:libraries.bzl", "THIRD_PARTY_OWNERS", "third_party_archive", "third_party_upstream")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 load("@komira//tools/build/mojo:archive.bzl", "archive_files")
 load("@komira//tools/build/mojo:download.bzl", "pinned_file")
@@ -6,6 +7,7 @@ load("@komira//tools/build/native:defs.bzl", "checked_cxx_library", "prefix_head
 load("@komira//tools/build/third_party_srcs:defs.bzl", "third_party_srcs")
 load(":features.bzl", "S2N_FEATURES")
 load(":features_macos.bzl", "S2N_FEATURES_MACOS")
+load(":files.bzl", "EXPORTED_INCLUDES", "FILES", "INCLUDES", FILES_SRCS = "SRCS")
 load(":srcs.bzl", "PRIVATE_HEADERS", "PROBES", "PUBLIC_HEADERS", "SRCS")
 
 # aws/s2n-tls 1.5.6, Apache-2.0 (LICENSE in the archive).
@@ -154,4 +156,37 @@ checked_cxx_library(
     checks = [":s2n_symbols"],
     lib = ":s2n_prefixed",
     visibility = ["PUBLIC"],
+)
+
+# libs2n as buildrules' native_library builds it, for the mopm package that
+# holds http_core's TLS (`natives = {"libkomira_s2n.a": ...}`): the same
+# sources, flags and feature defines as :s2n above, with s2n_X renamed
+# komira_s2n_X and any other global X komira_s2n__X. s2n-tls's calls into
+# libcrypto bind to :awslc_native's komira_awslc_* names: the awslc prefix
+# header is force-included into every compile, and the archive leaves those
+# names undefined for the link to resolve from libawslc.a.
+native_library(
+    name = "s2n_native",
+    soname = "libkomira_s2n.a",
+    upstream = third_party_upstream("third_party/s2n-tls", "s2n-tls-1.5.6", FILES),
+    srcs = FILES_SRCS,
+    includes = INCLUDES,
+    exported_includes = EXPORTED_INCLUDES,
+    cflags = _C_FLAGS + [
+        "-include",
+        "$(location //src/awslc:awslc_native_prefix)",
+    ] + _DEFINES,
+    deps = ["//src/awslc:awslc_native"],
+    prefix = {"name": "komira_s2n_", "strip": "s2n_", "min": 100},
+    # Undefined in the archive and provided by libc: the stack trace functions
+    # of execinfo.h (S2N_EXECINFO_AVAILABLE) and the checked printf family
+    # that -D_FORTIFY_SOURCE=2 calls, names the archive check's floor list lacks.
+    allow = [
+        "__fprintf_chk",
+        "__printf_chk",
+        "__snprintf_chk",
+        "__vsnprintf_chk",
+        "backtrace",
+        "backtrace_symbols",
+    ],
 )

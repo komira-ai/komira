@@ -1,5 +1,6 @@
-load("@komira//tools/build/one_definition:libraries.bzl", "THIRD_PARTY_OWNERS", "third_party_archive")
+load("@komira//tools/build/one_definition:libraries.bzl", "THIRD_PARTY_OWNERS", "third_party_archive", "third_party_upstream")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+load("@buildrules//rules/native:defs.bzl", "native_library")
 load("@komira//tools/build/mojo:archive.bzl", "archive_files")
 load("@komira//tools/build/mojo:download.bzl", "pinned_file")
 load("@komira//tools/build/native:defs.bzl", "checked_cxx_library", "prefix_header", "prefixed_archive_check")
@@ -86,4 +87,24 @@ checked_cxx_library(
     checks = [":sqlite3_symbols"],
     lib = ":sqlite3_prefixed",
     visibility = ["PUBLIC"],
+)
+
+# SQLite as buildrules' native_library builds it, for the mopm package
+# db_sqlite (`natives = {"libkomira_sqlite3.a": ...}`): `libkomira_sqlite3.a`,
+# the same source, flags and renaming as :sqlite3 above (sqlite3_X becomes
+# komira_sqlite3_X, any other global X, komira_sqlite3__X), for linux and macOS
+# alike. :sqlite3 is what the packages still on the older rules link.
+native_library(
+    name = "sqlite3_native",
+    upstream = third_party_upstream("third_party/sqlite", "sqlite-autoconf-3530400", ["sqlite3.c", "sqlite3.h"]),
+    srcs = ["sqlite3.c"],
+    exported_includes = ["."],
+    cflags = [
+        "-O2",
+        "-DNDEBUG",
+        "-DSQLITE_OMIT_LOAD_EXTENSION",
+        "-DSQLITE_THREADSAFE=1",
+    ],
+    prefix = {"name": "komira_sqlite3_", "strip": "sqlite3_", "min": 200},
+    soname = "libkomira_sqlite3.a",
 )

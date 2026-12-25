@@ -1,0 +1,19 @@
+[package]
+name = "komira-ai/jose"
+version = "0.1.0"
+description = "JSON Web Signature and JSON Web Token signing and verification (RFC 7515, 7519) with one algorithm per signer or verifier, ES256, EdDSA or RS256, a header gate, claim policy, key rotation and RFC 7523 assertions."
+license = "Apache-2.0"
+repository = "https://github.com/komira-ai/komira"
+readme = "README.md"
+mojo = ["1.1.0"]
+
+[dependencies]
+"komira-ai/crypto" = { path = "../crypto", version = "0.1" }
+"komira-ai/encoding" = { path = "../encoding", version = "0.1" }
+"komira-ai/json" = { path = "../json", version = "0.1" }
+"komira-ai/jwks" = { path = "../jwks", version = "0.1" }
+"komira-ai/secret_store" = { path = "../secret_store", version = "0.1" }
+
+[targets]
+lib = { path = "src/jose" }
+tests = ["tests"]

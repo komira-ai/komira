@@ -1,0 +1,22 @@
+[package]
+name = "komira-ai/identity_token"
+version = "0.1.0"
+description = "Five-minute ES256 identity tokens that say who is calling and nothing about what the caller may do: minted under a keyring and verified against a published key set, with signing and verification by jose."
+license = "Apache-2.0"
+repository = "https://github.com/komira-ai/komira"
+readme = "README.md"
+mojo = ["1.1.0"]
+
+[dependencies]
+"komira-ai/jose" = { path = "../jose", version = "0.1" }
+"komira-ai/json" = { path = "../json", version = "0.1" }
+"komira-ai/jwks" = { path = "../jwks", version = "0.1" }
+"komira-ai/secret_store" = { path = "../secret_store", version = "0.1" }
+"komira-ai/uuid" = { path = "../uuid", version = "0.1" }
+
+[dev-dependencies]
+"komira-ai/encoding" = { path = "../encoding", version = "0.1" }
+
+[targets]
+lib = { path = "src/identity_token" }
+tests = ["tests"]

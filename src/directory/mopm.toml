@@ -1,0 +1,20 @@
+[package]
+name = "komira-ai/directory"
+version = "0.1.0"
+description = "The people and organizations of a login service, stored on any db Database: users, organizations, memberships with one role each, the rule that an organization with an admin keeps one, and invites bound to one email."
+license = "Apache-2.0"
+repository = "https://github.com/komira-ai/komira"
+readme = "README.md"
+mojo = ["1.1.0"]
+
+[dependencies]
+"komira-ai/async_rt" = { path = "../async_rt", version = "0.1" }
+"komira-ai/db" = { path = "../db", version = "0.1" }
+"komira-ai/login_tokens" = { path = "../login_tokens", version = "0.1" }
+
+[dev-dependencies]
+"komira-ai/db_sqlite" = { path = "../db_sqlite", version = "0.1" }
+
+[targets]
+lib = { path = "src/directory" }
+tests = ["tests"]

@@ -1,5 +1,5 @@
 # The connect errnos of reactor/socket_io.mojo, read by the values of the
-# platform the test is built for (over reactor/_posix_shim.c's <errno.h>):
+# platform the test is built for (over native/_posix_shim.c's <errno.h>):
 #
 #   errno_is_connection_refused  ECONNREFUSED: Linux 111, macOS 61;
 #   errno_is_connected           EISCONN:      Linux 106, macOS 56;

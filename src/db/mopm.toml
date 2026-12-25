@@ -1,0 +1,18 @@
+[package]
+name = "komira-ai/db"
+version = "0.1.0"
+description = "A backend-generic, schema-driven database layer: the Database and SqlDatabase traits generated DbStorable code compiles against, backend-neutral operations and their SQL rendering, a migration runner and a generic connection pool."
+license = "Apache-2.0"
+repository = "https://github.com/komira-ai/komira"
+readme = "README.md"
+mojo = ["1.1.0"]
+
+[dependencies]
+"komira-ai/async_rt" = { path = "../async_rt", version = "0.1" }
+"komira-ai/containers" = { path = "../containers", version = "0.1" }
+"komira-ai/json" = { path = "../json", version = "0.1" }
+"komira-ai/uuid" = { path = "../uuid", version = "0.1" }
+
+[targets]
+lib = { path = "src/db" }
+tests = ["tests"]

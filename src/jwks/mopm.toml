@@ -1,0 +1,18 @@
+[package]
+name = "komira-ai/jwks"
+version = "0.1.0"
+description = "JSON Web Keys (RFC 7517) for verifying signatures: Jwk and JwkSet parsed strictly from a key set document, key selection by kid and algorithm, and a signer's own published key set."
+license = "Apache-2.0"
+repository = "https://github.com/komira-ai/komira"
+readme = "README.md"
+mojo = ["1.1.0"]
+
+[dependencies]
+"komira-ai/crypto" = { path = "../crypto", version = "0.1" }
+"komira-ai/encoding" = { path = "../encoding", version = "0.1" }
+"komira-ai/json" = { path = "../json", version = "0.1" }
+"komira-ai/secret_store" = { path = "../secret_store", version = "0.1" }
+
+[targets]
+lib = { path = "src/jwks" }
+tests = ["tests"]

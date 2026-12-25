@@ -1,6 +1,11 @@
+load("@buildrules//rules/mojo:pack.bzl", "mojo_conda_holds")
+load("@buildrules//rules/native:defs.bzl", "native_library")
+load("@komira//tools/build/mojo:adopt.bzl", "mojo_adopted_library")
 load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
-load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_test")
 load("@komira//tools/build/native:shared.bzl", "native_shared_library")
+load("@komira//tools/build/package:conda.bzl", "conda_package")
+load(":buildrules.mojo.bzl", "mojo_package")
 
 # The async runtime: the per-core reactor (epoll on Linux, kqueue on macOS),
 # the worker pool and fork-join dispatcher, channels, timers, cancellation,
@@ -9,189 +14,130 @@ load("@komira//tools/build/native:shared.bzl", "native_shared_library")
 # atomic_alias and log (the worker loop drains its per-core log
 # ring). runtime_paths is declared because several tests take their
 # scratch directory from `test_tmpdir()`.
+#
+# Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
+# library file and exists only once every test of tests/ has passed. The package depends on
+# async_api, atomic_alias, clock, containers, host_probe, libc, log, retry and sync, sibling
+# packages (`[dependencies]` of mopm.toml): its `:lib` is built from those packages' `:lib`. The C
+# it owns, native/_posix_shim.c (with the table it includes, native/_sched_labels.inc), is
+# `[native.komira_async_posix]` of mopm.toml: `mojo_package` compiles it into
+# `:native_komira_async_posix` (`libkomira_async_posix.a`), links it into every test of the package
+# and of the packages that depend on it, and packs it into `:conda` (`lib/libkomira_async_posix.a`).
+mojo_package(
+    path = ".",
+    # test_spill_prefetch_producer writes to the test's private directory (`test_tmpdir`,
+    # TEST_TMPDIR). Only the installed layout gives the branch-coverage run one.
+    test_layout = "installed",
+    natives = {"libkomira_async_posix.a": ":komira_async_posix_native"},
+)
 
-# The reactor's C side: signal handling, socket and filesystem wrappers with
-# fixed arity, and the scheduler-trace counters.
+# libkomira_async_posix.a, `[native.komira_async_posix]` of mopm.toml: the reactor's C side as a static
+# archive. Every name it defines already begins `komira_`, so it takes no prefix. The archive check's list
+# of the C library's names lacks pthread_rwlockattr_init and pthread_rwlockattr_destroy, which glibc
+# defines (libc.so.6 from 2.34, the floor), so `allow` names those two.
+native_library(
+    name = "komira_async_posix_native",
+    srcs = ["native/_posix_shim.c"],
+    hdrs = {"_sched_labels.inc": "native/_sched_labels.inc"},
+    cflags = ["-O2", "-Wall", "-Werror"],
+    allow = [
+        "pthread_rwlockattr_destroy",
+        "pthread_rwlockattr_init",
+    ],
+    soname = "libkomira_async_posix.a",
+)
+
+# `:async_rt`, the target the packages that depend on this library name, is `:lib` as komira's Mojo
+# rules take it (tools/build/mojo/adopt.bzl): the same file, so a dependent builds only once the
+# tests have passed. `deps` is `[dependencies]` of mopm.toml, as the adopted targets of those
+# packages: the rule refuses a list that is not the closure `:lib` was built from. It carries the
+# README gate too (`[tests][readme]`): the examples run against `:lib`; the tests are not run again.
+mojo_adopted_library(
+    name = "async_rt",
+    deps = [
+        "//src/async_api:async_api",
+        "//src/atomic_alias:atomic_alias",
+        "//src/clock:clock",
+        "//src/containers:containers",
+        "//src/host_probe:host_probe",
+        "//src/libc:libc",
+        "//src/log:log",
+        "//src/retry:retry",
+        "//src/sync:sync",
+    ],
+    # `c_deps` and `native` carry the older packaging below as the facts `mojo_library` gave it. The
+    # native archive of `:lib` (this package's and those of async_api, libc, log and metrics) reaches
+    # a dependent's link from here (`MojoInfo.c_link`).
+    c_deps = [":komira_async_posix"],
+    lib = ":lib",
+    native = ":komira_async_native",
+    readme = "README.md",
+    srcs = glob(["src/async_rt/**/*.mojo"]),
+    test_srcs = glob(["tests/test_*.mojo"]),
+    test_runs = ":test",
+    visibility = ["PUBLIC"],
+)
+
+# What `:conda` holds, read back from the built file (buildrules' `prebuilt_unpack`): this package's
+# own `.mojoc` and nothing else under `lib/mojo/` (async_api, atomic_alias, clock, containers,
+# host_probe, libc, log, retry and sync are not in it), and exactly 9 dependencies,
+# `mojo-komira-ai.async_api >=0.1,<0.2`, `mojo-komira-ai.atomic_alias >=0.1,<0.2`,
+# `mojo-komira-ai.clock >=0.1,<0.2`, `mojo-komira-ai.containers >=0.1,<0.2`,
+# `mojo-komira-ai.host_probe >=0.1,<0.2`, `mojo-komira-ai.libc >=0.1,<0.2`, `mojo-komira-ai.log
+# >=0.1,<0.2`, `mojo-komira-ai.retry >=0.1,<0.2` and `mojo-komira-ai.sync >=0.1,<0.2`, which is what
+# installing the package pulls in; and `lib/libkomira_async_posix.a`, exactly the bytes of
+# `:native_komira_async_posix`. Red when the manifest drops a dependency, names another range, or the
+# file carries a sibling, loses the archive or holds another.
+mojo_conda_holds(
+    name = "conda_holds",
+    conda = ":conda",
+    depends = [
+        "mojo-komira-ai.async_api >=0.1,<0.2",
+        "mojo-komira-ai.atomic_alias >=0.1,<0.2",
+        "mojo-komira-ai.clock >=0.1,<0.2",
+        "mojo-komira-ai.containers >=0.1,<0.2",
+        "mojo-komira-ai.host_probe >=0.1,<0.2",
+        "mojo-komira-ai.libc >=0.1,<0.2",
+        "mojo-komira-ai.log >=0.1,<0.2",
+        "mojo-komira-ai.retry >=0.1,<0.2",
+        "mojo-komira-ai.sync >=0.1,<0.2",
+    ],
+    natives = {"libkomira_async_posix.a": ":native_komira_async_posix"},
+    package = "async_rt",
+    sole = True,
+    visibility = ["PUBLIC"],
+)
+
+# Kept for the release machine, which still builds it (release/BUCK, release/artifacts.textproto):
+# komira's conda packer over `:async_rt`. It goes when the release machine takes the mopm package.
+# This library's mopm package is `:conda` above.
+conda_package(
+    name = "async_rt_conda",
+    lib = ":async_rt",
+    native = ":komira_async_native",
+    summary = "The `async_rt` Mojo library of komira, as a conda package.",
+    visibility = ["PUBLIC"],
+)
+
+# The older packaging of the same C, kept while the release set ships it (tools/build/package/BUCK,
+# `native`) and the one-definition gate links it (tools/build/one_definition/libraries.bzl): the C
+# file as a `cxx_library`, and `komira_async_native` below, its shared library. No test or program
+# of this package links this archive: the Mojo side links `:native_komira_async_posix`, built from
+# the same file.
 staged_files(
     name = "posix_shim_files",
     srcs = [
-        "reactor/_posix_shim.c",
-        "reactor/_sched_labels.inc",
+        "native/_posix_shim.c",
+        "native/_sched_labels.inc",
     ],
 )
 
 cxx_library(
     name = "komira_async_posix",
-    srcs = [":posix_shim_files[reactor/_posix_shim.c]"],
-    headers = {"_sched_labels.inc": ":posix_shim_files[reactor/_sched_labels.inc]"},
+    srcs = [":posix_shim_files[native/_posix_shim.c]"],
+    headers = {"_sched_labels.inc": ":posix_shim_files[native/_sched_labels.inc]"},
     header_namespace = "",
     compiler_flags = ["-O2", "-Wall", "-Werror"],
-    visibility = ["PUBLIC"],
-)
-
-mojo_library(
-    name = "async_rt",
-    # Its C ships in its package as komira_async_native below (lib/libkomira_async_rt_native.so.1).
-    native = ":komira_async_native",
-    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
-    deps = [
-        ":komira_async_posix",
-        "//src/arrow:arrow",
-        "//src/async_api:async_api",
-        "//src/atomic_alias:atomic_alias",
-        "//src/byte_buffer:byte_buffer",
-        "//src/clock:clock",
-        "//src/containers:containers",
-        "//src/column_kernels:column_kernels",
-        "//src/host_probe:host_probe",
-        "//src/join_assembly:join_assembly",
-        "//src/libc:libc",
-        "//src/log:log",
-        "//src/retry:retry",
-        "//src/sync:sync",
-        "//tools/build/mojo/runtime_paths:runtime_paths",
-    ],
-    test_srcs = [
-        "tests/test_async_mutex.mojo",
-        "tests/test_async_rwlock.mojo",
-        "tests/test_bench_channel_throughput_mt_smoke.mojo",
-        "tests/test_bench_infra_smoke.mojo",
-        "tests/test_bench_mutex_contention_smoke.mojo",
-        "tests/test_bench_semaphore_acquire_smoke.mojo",
-        "tests/test_bench_wake_round_trip_mt_smoke.mojo",
-        "tests/test_blocking_runtime.mojo",
-        "tests/test_broadcast.mojo",
-        "tests/test_broadcast_cross_thread.mojo",
-        "tests/test_cancellation_concurrent_drop.mojo",
-        "tests/test_cancellation_mass_cancel.mojo",
-        "tests/test_cancellation_smoke.mojo",
-        "tests/test_cancellation_state_machine.mojo",
-        "tests/test_cancellation_torn_cascade.mojo",
-        "tests/test_channel_smoke.mojo",
-        "tests/test_connect_errno_per_os.mojo",
-        "tests/test_connection_registry.mojo",
-        "tests/test_cross_pthread_happens_before.mojo",
-        "tests/test_epoll_cycle_regression.mojo",
-        "tests/test_epoll_double_add_eexist.mojo",
-        "tests/test_erased_frame_drop.mojo",
-        "tests/test_erased_frame_spike.mojo",
-        "tests/test_erased_handle_borrowed_probe.mojo",
-        "tests/test_errors_smoke.mojo",
-        "tests/test_eventfd_wake.mojo",
-        "tests/test_fd_no_leak_after_runtime_drop.mojo",
-        "tests/test_fj_claim_dispatch.mojo",
-        "tests/test_fn_chain_authoring_poc.mojo",
-        "tests/test_for_each_morsel.mojo",
-        "tests/test_gcp_cloud_run_runtime.mojo",
-        "tests/test_hot_shard_metrics.mojo",
-        "tests/test_http_server_high_concurrency.mojo",
-        "tests/test_http_server_slow_writer.mojo",
-        "tests/test_io_lane_submit.mojo",
-        "tests/test_io_lane_two_lane_storage.mojo",
-        "tests/test_join_assemble_parallel_byte_equiv.mojo",
-        "tests/test_kqueue_accept_tcp.mojo",
-        "tests/test_kqueue_wake.mojo",
-        "tests/test_local_dispatcher.mojo",
-        "tests/test_local_dispatcher_barrier_bypass.mojo",
-        "tests/test_local_dispatcher_barrier_leak_stress.mojo",
-        "tests/test_local_dispatcher_barrier_never_wedges.mojo",
-        "tests/test_local_dispatcher_cold_paths.mojo",
-        "tests/test_local_dispatcher_stale_shard_generation.mojo",
-        "tests/test_local_dispatcher_stall_dump.mojo",
-        "tests/test_local_dispatcher_wid_mask_no_alias.mojo",
-        "tests/test_local_io_block.mojo",
-        "tests/test_local_spawner.mojo",
-        "tests/test_local_spawner_drop_no_leak.mojo",
-        "tests/test_message.mojo",
-        "tests/test_morsel_pool.mojo",
-        "tests/test_morsel_pool_no_leak.mojo",
-        "tests/test_morsel_smoke.mojo",
-        "tests/test_morsel_step_trampoline.mojo",
-        "tests/test_mpsc.mojo",
-        "tests/test_multi_worker_storage.mojo",
-        "tests/test_notify.mojo",
-        "tests/test_oneshot.mojo",
-        "tests/test_oneshot_cross_thread.mojo",
-        "tests/test_ops_smoke.mojo",
-        "tests/test_parallel_fork_join.mojo",
-        "tests/test_parallel_multiphase.mojo",
-        "tests/test_parallel_steal.mojo",
-        "tests/test_park_on_fds.mojo",
-        "tests/test_parked_frame_demux_scaling.mojo",
-        "tests/test_parked_morsel_slab.mojo",
-        "tests/test_plumbing_walkthrough.mojo",
-        "tests/test_primitives_smoke.mojo",
-        "tests/test_raii_ergonomics.mojo",
-        "tests/test_reactor_completion_queue_smoke.mojo",
-        "tests/test_reactor_modify_interest.mojo",
-        "tests/test_reactor_park_no_lost_wakeup.mojo",
-        "tests/test_reactor_smoke.mojo",
-        "tests/test_reactor_with_std_sleep.mojo",
-        "tests/test_real_timer_park_lifecycle.mojo",
-        "tests/test_runtime_portability.mojo",
-        "tests/test_runtime_smoke.mojo",
-        "tests/test_runtime_trait.mojo",
-        "tests/test_sched_fork_rows.mojo",
-        "tests/test_sched_region_instrument.mojo",
-        "tests/test_sched_trace_counters.mojo",
-        "tests/test_segment_trait_rename.mojo",
-        "tests/test_select_first_notify.mojo",
-        "tests/test_semaphore.mojo",
-        "tests/test_shared_erasure.mojo",
-        "tests/test_shared_erasure_real_shapes.mojo",
-        "tests/test_sigterm_drains_in_flight_requests.mojo",
-        "tests/test_sigterm_drains_morsel_pool.mojo",
-        "tests/test_so_error_optname_per_os.mojo",
-        "tests/test_soak_continuous_churn.mojo",
-        "tests/test_soak_http_24h.mojo",
-        "tests/test_socket_buffer_sizes.mojo",
-        "tests/test_socket_nonblock_mac.mojo",
-        "tests/test_socket_setup_fcntl_smoke.mojo",
-        "tests/test_socket_wait_readable_and_unsent.mojo",
-        "tests/test_socket_write_no_sigpipe.mojo",
-        "tests/test_spawner_smoke.mojo",
-        "tests/test_spill_prefetch_producer.mojo",
-        "tests/test_spsc.mojo",
-        "tests/test_staged_handler_variadic.mojo",
-        "tests/test_stall_detector.mojo",
-        "tests/test_standalone_runtime.mojo",
-        "tests/test_state_machine_cancellation_under_load.mojo",
-        "tests/test_state_machine_concurrent_connections.mojo",
-        "tests/test_state_machine_keep_alive_smoke.mojo",
-        "tests/test_state_machine_long_lived_registration.mojo",
-        "tests/test_state_machine_stress_1000_connections.mojo",
-        "tests/test_state_machine_tcp_loopback_smoke.mojo",
-        "tests/test_step_result.mojo",
-        "tests/test_stream.mojo",
-        "tests/test_stream_conn_lifecycle_poc.mojo",
-        "tests/test_stream_smoke.mojo",
-        "tests/test_suspendable_driver_exhaustive_switch.mojo",
-        "tests/test_sync_smoke.mojo",
-        "tests/test_task_scope_smoke.mojo",
-        "tests/test_task_state.mojo",
-        "tests/test_tcp_connect_dial_deadline.mojo",
-        "tests/test_tcp_stream_long_lived.mojo",
-        "tests/test_tcp_stream_smoke.mojo",
-        "tests/test_timer_advance.mojo",
-        "tests/test_timer_cancel.mojo",
-        "tests/test_timer_entry_and_math.mojo",
-        "tests/test_timer_high_cardinality.mojo",
-        "tests/test_timer_schedule.mojo",
-        "tests/test_timer_smoke.mojo",
-        "tests/test_timer_wheel_skeleton.mojo",
-        "tests/test_try_io_fast_path.mojo",
-        "tests/test_try_pop_any_completion.mojo",
-        "tests/test_unix_stream.mojo",
-        "tests/test_wake_elision_typed.mojo",
-        "tests/test_wake_primitives_smoke.mojo",
-        "tests/test_wheel_sleeper.mojo",
-        "tests/test_worker_adaptive_spin_tuning.mojo",
-        "tests/test_worker_no_leak_after_runtime_drop.mojo",
-        "tests/test_worker_observability_integration.mojo",
-        "tests/test_worker_shutdown_park_race.mojo",
-        "tests/test_worker_spin_kevent_frequency.mojo",
-        "tests/test_worker_stack_depth.mojo",
-    ],
     visibility = ["PUBLIC"],
 )
 
@@ -216,4 +162,18 @@ native_shared_library(
         "__gmon_start__",
     ],
     visibility = ["PUBLIC"],
+)
+
+# join_assembly's parallel join-output assemble over the runtime's dispatcher gives the bytes of the serial one. A
+# standalone test, not one of tests/test_*.mojo that `:test` runs: those may import only the
+# packages of mopm.toml, and arrow, column_kernels and join_assembly are not among them.
+mojo_test(
+    name = "test_join_assemble_parallel_byte_equiv",
+    srcs = ["tests/standalone/join_assemble_parallel_byte_equiv.mojo"],
+    deps = [
+        ":async_rt",
+        "//src/arrow:arrow",
+        "//src/column_kernels:column_kernels",
+        "//src/join_assembly:join_assembly",
+    ],
 )

@@ -185,21 +185,21 @@ The database sources ([database_source.md](database_source.md)) read through thr
 
 | File | Holds | Key types and functions |
 |---|---|---|
-| `src/db/database.mojo` | the two traits | `Database`, `SqlDatabase` |
-| `src/db/db_storable.mojo`, `db_schema.mojo` | the row-type contracts and the typed store | `DbStorable`, `DbSchema`, `Store` |
-| `src/db/neutral_ops.mojo` | operation value types | `Pred`, `Filter`, `Order`, `DbColVal`, `classify_raw_expr`, `derive_pod_name` |
-| `src/db/due_claim.mojo` | the claim of the next due row under a lease, and its compare-and-set release | `DueQueue`, `DueClaim`, `DUE_CLAIM_CANDIDATES` |
-| `src/db/sql_neutral_ops.mojo`, `sql_claim_ops.mojo` | SQL rendering of the ten operations (the claim in `sql_claim_ops.mojo`, re-exported) | `sql_op_query_rows`, `sql_op_claim_rows`, `render_where` |
-| `src/db/db_value.mojo`, `db_row.mojo`, `db_uuid.mojo`, `timestamptz.mojo`, `proto_json.mojo` | values, rows and nested-field JSON | `DbValue`, `DbRow`, `DbRows`, `Uuid`, `Timestamptz`, `to_proto_json` |
-| `src/db_sqlite/sqlite_driver.mojo`, `ffi.mojo` | the SQLite driver | `SqliteDatabase` |
-| `src/db_sqlite/table_reader.mojo` | the read-only read of a SQLite table or query into Arrow batches | `SqliteTableReader` |
-| `src/db_sqlite/sqlite_arg.mojo` | one value bound to a query parameter | `SqliteArg` |
-| `src/db_sqlite/sqlite_condition.mojo` | one condition a table read may write into its WHERE, and the rule that writes only the exact ones | `SqliteCondition`, `SQLITE_OP_EQ` and the other ops, `SQLITE_PUSHED_CONDITIONS_MAX`, `SQLITE_PUSHED_VALUES_MAX` |
-| `src/db_sqlite/reader_statement.mojo` | the connection and statement of `SqliteTableReader`: the read-only open, the one-statement prepare, the binding of arguments | none (internal to the package) |
-| `src/db_sqlite/reader_support.mojo` | the private helpers of `SqliteTableReader` (declared-type kinds, column values, parsers) | none (internal to the package) |
+| `src/db/src/db/database.mojo` | the two traits | `Database`, `SqlDatabase` |
+| `src/db/src/db/db_storable.mojo`, `db_schema.mojo` | the row-type contracts and the typed store | `DbStorable`, `DbSchema`, `Store` |
+| `src/db/src/db/neutral_ops.mojo` | operation value types | `Pred`, `Filter`, `Order`, `DbColVal`, `classify_raw_expr`, `derive_pod_name` |
+| `src/db/src/db/due_claim.mojo` | the claim of the next due row under a lease, and its compare-and-set release | `DueQueue`, `DueClaim`, `DUE_CLAIM_CANDIDATES` |
+| `src/db/src/db/sql_neutral_ops.mojo`, `sql_claim_ops.mojo` | SQL rendering of the ten operations (the claim in `sql_claim_ops.mojo`, re-exported) | `sql_op_query_rows`, `sql_op_claim_rows`, `render_where` |
+| `src/db/src/db/db_value.mojo`, `db_row.mojo`, `db_uuid.mojo`, `timestamptz.mojo`, `proto_json.mojo` | values, rows and nested-field JSON | `DbValue`, `DbRow`, `DbRows`, `Uuid`, `Timestamptz`, `to_proto_json` |
+| `src/db_sqlite/src/db_sqlite/sqlite_driver.mojo`, `ffi.mojo` | the SQLite driver | `SqliteDatabase` |
+| `src/db_sqlite/src/db_sqlite/table_reader.mojo` | the read-only read of a SQLite table or query into Arrow batches | `SqliteTableReader` |
+| `src/db_sqlite/src/db_sqlite/sqlite_arg.mojo` | one value bound to a query parameter | `SqliteArg` |
+| `src/db_sqlite/src/db_sqlite/sqlite_condition.mojo` | one condition a table read may write into its WHERE, and the rule that writes only the exact ones | `SqliteCondition`, `SQLITE_OP_EQ` and the other ops, `SQLITE_PUSHED_CONDITIONS_MAX`, `SQLITE_PUSHED_VALUES_MAX` |
+| `src/db_sqlite/src/db_sqlite/reader_statement.mojo` | the connection and statement of `SqliteTableReader`: the read-only open, the one-statement prepare, the binding of arguments | none (internal to the package) |
+| `src/db_sqlite/src/db_sqlite/reader_support.mojo` | the private helpers of `SqliteTableReader` (declared-type kinds, column values, parsers) | none (internal to the package) |
 | `src/db_postgres/pg_driver.mojo`, `pg_pool.mojo` | the Postgres driver and its pool | `PgDatabase`, `PgPool` |
-| `src/db/pool.mojo` | the generic pool | `Pool`, `PooledResource` |
-| `src/db/migration.mojo`, `blocking.mojo` | migrations, and blocking wrappers that run a call on a one-shot runtime | `MigrationRunner`, `Migration`, `db_blocking_query` |
+| `src/db/src/db/pool.mojo` | the generic pool | `Pool`, `PooledResource` |
+| `src/db/src/db/migration.mojo`, `blocking.mojo` | migrations, and blocking wrappers that run a call on a one-shot runtime | `MigrationRunner`, `Migration`, `db_blocking_query` |
 | `src/db_postgres/wire/connection.mojo`, `pg_tls.mojo`, `scram.mojo`, `pgwire.mojo` | connect, TLS, SCRAM, framing | `PgConfig`, `PgConnection`, `pg_reactor_connect`, `verify_server_signature` |
 | `src/db_postgres/wire/pg_config.mojo`, `pg_statement.mojo` | connection parameters, TLS modes, refusal messages, the cancel key; prepared statements | `PgConfig`, `PgTlsMode`, `PgSite`, `PgCancelKey`, `PreparedStatement` |
 | `src/db_postgres/wire/pg_copy_types.mojo`, `pg_copy_frame.mojo`, `pg_copy_op.mojo` | the binary COPY reader: type mapping and decoders, framing and batches, the operation, describe and cancel | `pg_copy_columns`, `PgCopyFrame`, `PgCopyBatch`, `PgCopyOutOp`, `pg_describe_columns`, `pg_cancel` |
@@ -207,7 +207,7 @@ The database sources ([database_source.md](database_source.md)) read through thr
 
 Entry points:
 
-- **Public API:** `Database` and `SqlDatabase` in `src/db/database.mojo`: a store is generic over one of them. A caller builds a driver, such as `SqliteDatabase(path)` or `PgDatabase.connect[RT](reactor, config)`, and passes it to the store. `SqliteTableReader(path, table=..., batch_rows=..., busy_timeout_ms=...)` reads a SQLite table into Arrow batches.
+- **Public API:** `Database` and `SqlDatabase` in `src/db/src/db/database.mojo`: a store is generic over one of them. A caller builds a driver, such as `SqliteDatabase(path)` or `PgDatabase.connect[RT](reactor, config)`, and passes it to the store. `SqliteTableReader(path, table=..., batch_rows=..., busy_timeout_ms=...)` reads a SQLite table into Arrow batches.
 - **Execution starts at:** the driver's operation method, for example `PgDatabase.query_rows`, which calls `sql_op_query_rows` and then `PgConnection.query_prepared`.
 
 ## How is it tested?

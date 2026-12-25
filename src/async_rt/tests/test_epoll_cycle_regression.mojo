@@ -18,7 +18,7 @@
 #   method) so that `__del__(deinit self)` does not re-enter `mut self`
 #   method dispatch on `self`.
 #
-#   See `src/async_rt/runtime/runtime.mojo:__del__` for the full
+#   See `src/async_rt/src/async_rt/runtime/runtime.mojo:__del__` for the full
 #   commentary on what was tried + what works.
 #
 # This test exists so any future regression in the destructor body

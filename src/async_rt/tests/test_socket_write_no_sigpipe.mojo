@@ -7,7 +7,7 @@
 # ⛔ READ THIS BEFORE CONCLUDING THE TEST IS BROKEN.
 #
 # BEFORE the fix, this file did not FAIL — it DIED. `try_send`
-# (src/async_rt/reactor/socket_io.mojo) passed `msg_dontwait()`
+# (src/async_rt/src/async_rt/reactor/socket_io.mojo) passed `msg_dontwait()`
 # and NOT `MSG_NOSIGNAL`, and nothing in `src/` set SIGPIPE's disposition, whose
 # POSIX default is TERMINATE. So the very first `try_io_write` to a departed
 # peer killed the test binary:
