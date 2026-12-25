@@ -49,8 +49,8 @@ from op_agg_state.aggregators_struct_builtin import (
 )
 
 
-def _bytes_i64(mut vals: List[Int64]) -> Span[UInt8, origin_of(vals)]:
-    return Span[UInt8, origin_of(vals)](
+def _bytes_i64(mut vals: List[Int64]) -> Span[UInt8, type_of(Span(vals)).origin]:
+    return Span(
         unsafe_ptr=vals.unsafe_ptr().unsafe_bitcast[UInt8](), length=len(vals) * 8
     )
 

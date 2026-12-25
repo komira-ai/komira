@@ -104,7 +104,7 @@ def test_flba_refuses_values_past_the_int32_offsets() raises:
     # One value of 2^31 bytes over a Span that claims them: the offsets would
     # wrap. Refused before any byte is read or allocated.
     var page = List[UInt8](length=8, fill=0)
-    var fake = Span[UInt8, origin_of(page)](
+    var fake = Span(
         unsafe_ptr=page.unsafe_ptr(), length=1 << 31
     )
     var msg = String("")

@@ -220,7 +220,7 @@ def _run_once(mut ctx: EngineContext, text: String) raises -> RunRecord:
 def _pad3(n: Int) -> String:
     var s = String(n)
     while s.byte_length() < 3:
-        s = String("0") + s
+        s = String("0") + s.copy()
     return s^
 
 
@@ -232,7 +232,7 @@ def ms_text(ns: Float64) -> String:
         us = -us
     var out = String(us // 1000) + "." + _pad3(us % 1000)
     if neg:
-        out = String("-") + out
+        out = String("-") + out.copy()
     return out^
 
 

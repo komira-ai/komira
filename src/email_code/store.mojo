@@ -183,16 +183,16 @@ struct EmailCodeStore[DB: Database](Movable):
     ](mut self, mut reactor: Reactor[RT.Sink], norm: String, purpose: EmailCodePurpose) raises:
         """Issue step 1: every pending code of the email and purpose becomes
         CODE_VOID."""
-        var guard = List[Pred]()
-        guard.append(Pred.eq(String("email"), _text(norm)))
-        guard.append(Pred.eq(String("purpose"), _i64(Int64(purpose.ordinal()))))
-        guard.append(Pred.eq(String("status"), _i64(CODE_PENDING)))
+        var `guard` = List[Pred]()
+        `guard`.append(Pred.eq(String("email"), _text(norm)))
+        `guard`.append(Pred.eq(String("purpose"), _i64(Int64(purpose.ordinal()))))
+        `guard`.append(Pred.eq(String("status"), _i64(CODE_PENDING)))
         var updates = List[DbColVal]()
         updates.append(DbColVal.bind(String("status"), _i64(CODE_VOID)))
         _ = self._db.conditional_update[RT](
             reactor,
             String(EMAIL_CODES),
-            Filter.all_of(guard^),
+            Filter.all_of(`guard`^),
             updates^,
             False,
             Optional[String](),
@@ -252,16 +252,16 @@ struct EmailCodeStore[DB: Database](Movable):
             compared = compared or (claimed == 1 and row_hash == presented)
         if not compared:
             return False
-        var guard = List[Pred]()
-        guard.append(Pred.eq(String("code_hash"), _text(presented)))
-        guard.append(Pred.eq(String("status"), _i64(CODE_PENDING)))
-        guard.append(Pred.gte(String("expires_at"), _i64(now_us + 1)))
+        var `guard` = List[Pred]()
+        `guard`.append(Pred.eq(String("code_hash"), _text(presented)))
+        `guard`.append(Pred.eq(String("status"), _i64(CODE_PENDING)))
+        `guard`.append(Pred.gte(String("expires_at"), _i64(now_us + 1)))
         var updates = List[DbColVal]()
         updates.append(DbColVal.bind(String("status"), _i64(CODE_USED)))
         var n = self._db.conditional_update[RT](
             reactor,
             String(EMAIL_CODES),
-            Filter.all_of(guard^),
+            Filter.all_of(`guard`^),
             updates^,
             False,
             Optional[String](),

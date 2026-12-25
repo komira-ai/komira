@@ -217,7 +217,7 @@ def _hex(value: UInt64) -> String:
     var v = value
     while True:
         var d = Int(v % 16)
-        digits = String(chr(48 + d) if d < 10 else chr(87 + d)) + digits
+        digits = String(chr(48 + d) if d < 10 else chr(87 + d)) + digits.copy()
         v //= 16
         if v == 0:
             break
@@ -228,7 +228,7 @@ def _hex8(value: UInt32) -> String:
     """`value` as exactly 8 lowercase hex digits (Rust's `{:08x}`)."""
     var digits = _hex(UInt64(value))
     while digits.byte_length() < 8:
-        digits = "0" + digits
+        digits = "0" + digits.copy()
     return digits^
 
 

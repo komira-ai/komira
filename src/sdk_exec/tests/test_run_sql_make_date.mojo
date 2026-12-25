@@ -279,9 +279,9 @@ def test_constant_arguments_out_of_range_are_refused_at_bind_with_duckdbs_text()
     _bind_refusal(ctx, "make_timestamp(2024, 1, 1, 9223372036854775807, 1, 0)", int32)
 
 
-def _execute_refusal(mut ctx: EngineContext, call: String, guard: String) raises:
+def _execute_refusal(mut ctx: EngineContext, call: String, `guard`: String) raises:
     var reason = _refusal(ctx, "SELECT " + call + " FROM t", String(STEP_EXECUTE))
-    assert_true(guard in reason, call + ": " + reason)
+    assert_true(`guard` in reason, call + ": " + reason)
 
 
 def test_column_arguments_out_of_range_fail_at_execute() raises:

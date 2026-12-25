@@ -105,12 +105,12 @@ def run_intent[
     ERR_BUSY when the claim loses."""
     var seq = rec.modseq + 1
     var cid = rec.calendar.id.copy()
-    var guard = List[Pred]()
-    guard.append(eq("id", txt(cid)))
-    guard.append(eq("modseq", i64(rec.modseq)))
-    guard.append(eq("pending_seq", i64(0)))
+    var `guard` = List[Pred]()
+    `guard`.append(eq("id", txt(cid)))
+    `guard`.append(eq("modseq", i64(rec.modseq)))
+    `guard`.append(eq("pending_seq", i64(0)))
     if calendar_version:
-        guard.append(eq("version", i64(Int(calendar_version.value()))))
+        `guard`.append(eq("version", i64(Int(calendar_version.value()))))
     var claim = List[DbColVal]()
     claim.append(set_to("pending_seq", i64(seq)))
     claim.append(set_to("pending_kind", i64(intent.kind)))
@@ -119,7 +119,7 @@ def run_intent[
     claim.append(set_to("pending_deleted", flag(intent.deleted)))
     claim.append(set_to("pending_first", i64(intent.first)))
     claim.append(set_to("pending_last", i64(intent.last)))
-    if update_rows[RT, DB](db, reactor, T_CALENDARS, Filter.all_of(guard^), claim^) != 1:
+    if update_rows[RT, DB](db, reactor, T_CALENDARS, Filter.all_of(`guard`^), claim^) != 1:
         raise busy()
     apply_intent[RT, DB](db, reactor, cid, rec.calendar.owner, seq, intent)
     finish_intent[RT, DB](db, reactor, cid, seq, intent.kind)
@@ -228,8 +228,8 @@ def finish_intent[
     done.append(set_to("pending_deleted", flag(False)))
     done.append(set_to("pending_first", i64(0)))
     done.append(set_to("pending_last", i64(0)))
-    var guard = all_of(eq("id", txt(calendar_id)), eq("pending_seq", i64(seq)))
-    if update_rows[RT, DB](db, reactor, T_CALENDARS, guard, done^) == 1:
+    var `guard` = all_of(eq("id", txt(calendar_id)), eq("pending_seq", i64(seq)))
+    if update_rows[RT, DB](db, reactor, T_CALENDARS, `guard`, done^) == 1:
         return
     var got = read_calendar[RT, DB](db, reactor, calendar_id)
     if got and got.value().modseq < seq:

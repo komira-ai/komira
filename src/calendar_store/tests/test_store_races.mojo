@@ -202,7 +202,7 @@ struct RacingDb(Database, Movable, Deinitable):
         mut self,
         mut reactor: Reactor[RT.Sink],
         table: String,
-        guard: Filter,
+        `guard`: Filter,
         updates: List[DbColVal],
         coalesce: Bool,
         bump_version_col: Optional[String],
@@ -233,7 +233,7 @@ struct RacingDb(Database, Movable, Deinitable):
             # A document store's CAS that lost to a moved updateTime.
             self.race = NO_RACE
             return UInt64(0)
-        var n = self.inner.conditional_update[RT](reactor, table, guard, updates, coalesce, bump_version_col, now_cols)
+        var n = self.inner.conditional_update[RT](reactor, table, `guard`, updates, coalesce, bump_version_col, now_cols)
         if self.race == RECLAIMED and calendars and first == String("modseq"):
             # The peer claims the calendar right after the finish.
             self.race = NO_RACE

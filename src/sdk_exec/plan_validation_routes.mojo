@@ -148,7 +148,7 @@ struct PlanValidationRoute(Movable, Copyable):
     """Why this row has the status it has. For UNCOVERED this MUST contain
     "Closes when: ..."; for WIRED_UNPROVEN it MUST say what the missing fixture is."""
 
-    var guard: String
+    var `guard`: String
     """The test that proves a COVERED row. Empty otherwise."""
 
     def __init__(
@@ -157,16 +157,16 @@ struct PlanValidationRoute(Movable, Copyable):
         entry: String,
         status: UInt8,
         note: String,
-        guard: String,
+        `guard`: String,
     ):
         self.route = route
         self.entry = entry
         self.status = status
         self.note = note
-        self.guard = guard
+        self.`guard` = `guard`
 
     def copy(self) -> Self:
-        return Self(self.route, self.entry, self.status, self.note, self.guard)
+        return Self(self.route, self.entry, self.status, self.note, self.`guard`)
 
 
 # -----------------------------------------------------------------------------
@@ -448,7 +448,7 @@ def ledger_self_check_rows(rows: List[PlanValidationRoute]) raises:
                     )
 
         if r.status == PV_ROUTE_COVERED:
-            if r.guard.byte_length() == 0:
+            if r.`guard`.byte_length() == 0:
                 raise Error(
                     "plan-validation route ledger: a COVERED route must name"
                     " the test that DRIVES it and shows the gate firing."

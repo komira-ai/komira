@@ -162,7 +162,7 @@ def _pad(n: Int, width: Int) -> String:
     """`n` (not negative) in decimal, zero-padded to `width` digits."""
     var s = String(n)
     while s.byte_length() < width:
-        s = "0" + s
+        s = "0" + s.copy()
     return s^
 
 
@@ -384,7 +384,7 @@ def csv_double_text[dtype: DType](v: Scalar[dtype]) raises -> String:
         return sign + _fixed(d)
     var digits = String(exp if exp >= 0 else -exp)
     if digits.byte_length() < 2:
-        digits = "0" + digits
+        digits = "0" + digits.copy()
     var e = String("e+") if exp >= 0 else String("e-")
     return sign + _mantissa(d) + e + digits
 

@@ -129,9 +129,9 @@ struct SessionPolicyStore[DB: Database](Movable):
             ):
                 raise Error(String(ERR_SESSION_POLICY_CONFLICT))
             return policy^
-        var guard = List[Pred]()
-        guard.append(_org_is(org))
-        guard.append(Pred.eq(String("version"), DbValue.int8(seen)))
+        var `guard` = List[Pred]()
+        `guard`.append(_org_is(org))
+        `guard`.append(Pred.eq(String("version"), DbValue.int8(seen)))
         var updates = List[DbColVal]()
         updates.append(DbColVal.bind(String("idle_timeout_s"), DbValue.int8(policy.idle_timeout_s)))
         updates.append(DbColVal.bind(String("absolute_timeout_s"), DbValue.int8(policy.absolute_timeout_s)))
@@ -142,7 +142,7 @@ struct SessionPolicyStore[DB: Database](Movable):
         var n = self._db.conditional_update[RT](
             reactor,
             String(SESSION_POLICIES),
-            Filter.all_of(guard^),
+            Filter.all_of(`guard`^),
             updates^,
             False,
             Optional[String](String("version")),

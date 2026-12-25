@@ -333,14 +333,14 @@ def _bind_sql_division(op: UInt8, var lhs: Expr, var rhs: Expr, typing: Schema) 
                 # The predicate reads the COLUMN's tag, so an integer divisor
                 # is compared against an integer zero.
                 zero = Expr.literal(ScalarValue.from_int64(0))
-            var guard = List[WhenCaseData]()
-            guard.append(
+            var `guard` = List[WhenCaseData]()
+            `guard`.append(
                 WhenCaseData(
                     Expr.binary(BIN_EQ, rhs.copy(), zero^),
                     Expr.literal(ScalarValue.null(DType.float64)),
                 )
             )
-            return Expr.when(guard^, Expr.binary(BIN_DIV, lhs^, rhs^))
+            return Expr.when(`guard`^, Expr.binary(BIN_DIV, lhs^, rhs^))
         return Expr.binary(BIN_DIV, lhs^, rhs^)
     if _integral_tri(lhs, typing) == 0 or _integral_tri(rhs, typing) == 0:
         # A FLOAT or DECIMAL operand: the engine already divides in that type,

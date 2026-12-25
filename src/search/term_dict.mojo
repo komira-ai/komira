@@ -225,7 +225,7 @@ struct SortedBlockTermMap(Movable, Deinitable):
 
     def _first_term_at(
         self, b: Int
-    ) raises -> Span[UInt8, origin_of(self._first_bytes)]:
+    ) raises -> type_of(Span(self._first_bytes)):
         """Borrowed view of block `b`'s FULL first term (the sparse-index key).
         Origin tied to the INNER field. Raises on `b` out of range."""
         if b < 0 or b >= self._num_blocks:

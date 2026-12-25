@@ -36,7 +36,7 @@ GRAPH_JSON = r'''{
       "root": "src/bench_report/src/bench_report",
       "srcs": [
         {"path": "src/bench_report/src/bench_report/__init__.mojo", "sha256": "b50b2d1c3ef01c7b9b61db073c38bc7ebf1b6e9bf003e79022c4124feb412b44"},
-        {"path": "src/bench_report/src/bench_report/format.mojo", "sha256": "40e5a8458ef7af57fd420afe57dbc445235dcb29f22cadeb4747798fe8850813"},
+        {"path": "src/bench_report/src/bench_report/format.mojo", "sha256": "1e6ce3cdc0e640591bc9fbf4c884eda3fd10f92e33888fba7daf6334b117ef37"},
         {"path": "src/bench_report/src/bench_report/json_read.mojo", "sha256": "45de72fcaa56b6507f6127c6bbcf36b730482f9b701b5f3bc756919e9d2acaca"},
         {"path": "src/bench_report/src/bench_report/json_write.mojo", "sha256": "575da9c3bb870546d085daa12102f94f64bb5a004b390aa52f44d6be81b59f3b"},
         {"path": "src/bench_report/src/bench_report/model.mojo", "sha256": "3845cff951cbca16b09d5baee00e9684b57b8c76365ad89f578953bf67142062"},
@@ -162,7 +162,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/bench_report/src/bench_report",
       "srcs": [
         {"path": "src/bench_report/src/bench_report/__init__.mojo", "sha256": "b50b2d1c3ef01c7b9b61db073c38bc7ebf1b6e9bf003e79022c4124feb412b44"},
-        {"path": "src/bench_report/src/bench_report/format.mojo", "sha256": "40e5a8458ef7af57fd420afe57dbc445235dcb29f22cadeb4747798fe8850813"},
+        {"path": "src/bench_report/src/bench_report/format.mojo", "sha256": "1e6ce3cdc0e640591bc9fbf4c884eda3fd10f92e33888fba7daf6334b117ef37"},
         {"path": "src/bench_report/src/bench_report/json_read.mojo", "sha256": "45de72fcaa56b6507f6127c6bbcf36b730482f9b701b5f3bc756919e9d2acaca"},
         {"path": "src/bench_report/src/bench_report/json_write.mojo", "sha256": "575da9c3bb870546d085daa12102f94f64bb5a004b390aa52f44d6be81b59f3b"},
         {"path": "src/bench_report/src/bench_report/model.mojo", "sha256": "3845cff951cbca16b09d5baee00e9684b57b8c76365ad89f578953bf67142062"},
@@ -285,7 +285,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/bench_report/src/bench_report",
       "srcs": [
         {"path": "src/bench_report/src/bench_report/__init__.mojo", "sha256": "b50b2d1c3ef01c7b9b61db073c38bc7ebf1b6e9bf003e79022c4124feb412b44"},
-        {"path": "src/bench_report/src/bench_report/format.mojo", "sha256": "40e5a8458ef7af57fd420afe57dbc445235dcb29f22cadeb4747798fe8850813"},
+        {"path": "src/bench_report/src/bench_report/format.mojo", "sha256": "1e6ce3cdc0e640591bc9fbf4c884eda3fd10f92e33888fba7daf6334b117ef37"},
         {"path": "src/bench_report/src/bench_report/json_read.mojo", "sha256": "45de72fcaa56b6507f6127c6bbcf36b730482f9b701b5f3bc756919e9d2acaca"},
         {"path": "src/bench_report/src/bench_report/json_write.mojo", "sha256": "575da9c3bb870546d085daa12102f94f64bb5a004b390aa52f44d6be81b59f3b"},
         {"path": "src/bench_report/src/bench_report/model.mojo", "sha256": "3845cff951cbca16b09d5baee00e9684b57b8c76365ad89f578953bf67142062"},

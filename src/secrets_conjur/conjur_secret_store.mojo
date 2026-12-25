@@ -287,7 +287,7 @@ struct ConjurSecretStore[C: Connector, T: ConjurAuthSource](
                 + secret_ref
                 + String("' returned 200 with an empty body")
             )
-        var value = SecretValue(Span[UInt8, origin_of(resp_bytes)](resp_bytes))
+        var value = SecretValue(Span(resp_bytes))
 
         # --- 6. Wipe the transient that held the plaintext, then return. ---
         # The raw response bytes held the secret. The SecretValue has its own

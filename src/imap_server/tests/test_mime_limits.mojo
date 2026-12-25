@@ -120,7 +120,7 @@ def _message_chain(links: Int) -> String:
     a plain message inside the last."""
     var out = String("Subject: end\r\n\r\ntext\r\n")
     for _ in range(links):
-        out = String("Subject: link\r\nContent-Type: message/rfc822\r\n\r\n") + out
+        out = String("Subject: link\r\nContent-Type: message/rfc822\r\n\r\n") + out.copy()
     return out^
 
 

@@ -398,7 +398,7 @@ struct _Indexer:
     def _local_id(mut self, owner_key: String, name: String) raises -> String:
         var base = _key_part(name)
         if owner_key.byte_length() > 0:
-            base = owner_key + "$" + base
+            base = owner_key + "$" + base.copy()
         var id = base
         if base in self.local_seen:
             var n = self.local_seen[base]

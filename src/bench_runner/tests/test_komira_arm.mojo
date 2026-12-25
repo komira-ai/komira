@@ -343,7 +343,7 @@ def _fixed(v: Int, scale: Int) -> String:
         unit *= 10
     var frac = String(v % unit)
     while frac.byte_length() < scale:
-        frac = "0" + frac
+        frac = "0" + frac.copy()
     return String(v // unit) + "." + frac
 
 

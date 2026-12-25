@@ -315,13 +315,13 @@ def _commit_chunk[
         eids[i] = handle._entry_idx
 
     # Build the Span[Int32, _] entry_ids buffer pointing into `eids` List.
-    var eids_span = Span[Int32, origin_of(eids)](
+    var eids_span = Span(
         unsafe_ptr=eids.unsafe_ptr(), length=n
     )
 
     # Build the Span[UInt8, _] values buffer pointing into `values` List
     # (reinterpret Float64 buffer as UInt8 byte buffer).
-    var vbytes_span = Span[UInt8, origin_of(values)](
+    var vbytes_span = Span(
         unsafe_ptr=values.unsafe_ptr().unsafe_bitcast[UInt8](), length=n * 8
     )
 
@@ -404,7 +404,7 @@ def test_T7_combine_donor_keys_with_struct_single_pass() raises:
 
     var out_list = List[Float64](capacity=n_groups)
     out_list.resize(unsafe_uninit_length=n_groups)
-    var out_span = Span[UInt8, origin_of(out_list)](
+    var out_span = Span(
         unsafe_ptr=out_list.unsafe_ptr().unsafe_bitcast[UInt8](),
         length=n_groups * 8,
     )
@@ -414,7 +414,7 @@ def test_T7_combine_donor_keys_with_struct_single_pass() raises:
 
     var keys_list = List[Int64](capacity=n_groups)
     keys_list.resize(unsafe_uninit_length=n_groups)
-    var keys_span = Span[UInt8, origin_of(keys_list)](
+    var keys_span = Span(
         unsafe_ptr=keys_list.unsafe_ptr().unsafe_bitcast[UInt8](),
         length=n_groups * 8,
     )

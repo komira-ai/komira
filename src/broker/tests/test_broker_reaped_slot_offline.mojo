@@ -516,13 +516,13 @@ def test_produce_path_does_not_ack_below_log_start() raises:
     _ = win.produce[NoopSink](_make_int64_batch(Int64(0), 3), Int64(0), reactor)
     win.reconfigure_at_least_once()
     _ = win.force[NoopSink](Int64(100), reactor)
-    var guard = 0
-    while win.is_inflight() and guard < 256:
+    var `guard` = 0
+    while win.is_inflight() and `guard` < 256:
         var ready = reactor.poll_completions(-1)
         for k in range(len(ready)):
             if ready[k].op_id == win.parked_op_id():
                 _ = win.poll[NoopSink](reactor)
-        guard += 1
+        `guard` += 1
     assert_false(win.is_inflight(), "the flush finished")
     assert_false(win.has_error(), "no error: " + win.err_text())
     var outcomes = win.take_outcomes()

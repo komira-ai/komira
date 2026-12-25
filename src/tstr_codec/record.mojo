@@ -405,7 +405,7 @@ def _octal(value: UInt16) -> String:
     var v = Int(value)
     var digits = String()
     while True:
-        digits = String(v % 8) + digits
+        digits = String(v % 8) + digits.copy()
         v //= 8
         if v == 0:
             break

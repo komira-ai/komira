@@ -61,11 +61,11 @@ def _read_ready(
     """try_read until Ready (driving the reactor on Pending, bounded)."""
     var buf = List[UInt8](length=cap, fill=UInt8(0))
     var r = c.try_read[RT](reactor=reactor, dst=Span[UInt8](buf))
-    var guard = 0
-    while r.is_pending() and guard < 50:
+    var `guard` = 0
+    while r.is_pending() and `guard` < 50:
         _ = reactor.poll_completions(timeout_us=Int32(100_000))
         r = c.try_read[RT](reactor=reactor, dst=Span[UInt8](buf))
-        guard += 1
+        `guard` += 1
     assert_true(r.is_ready(), "read did not become ready")
     return _text(buf, Int(r.n_bytes()))
 
@@ -222,11 +222,11 @@ def test_connector_and_stream_surface() raises:
     client^.close()
     var buf = List[UInt8](length=4, fill=UInt8(0))
     var r = peer.try_read[RT](reactor=reactor, dst=Span[UInt8](buf))
-    var guard = 0
-    while r.is_pending() and guard < 50:
+    var `guard` = 0
+    while r.is_pending() and `guard` < 50:
         _ = reactor.poll_completions(timeout_us=Int32(100_000))
         r = peer.try_read[RT](reactor=reactor, dst=Span[UInt8](buf))
-        guard += 1
+        `guard` += 1
     assert_true(r.is_eof())
 
 
@@ -257,11 +257,11 @@ def test_real_write_would_block_and_reset() raises:
     _ = server^
     var buf = List[UInt8](length=16, fill=UInt8(0))
     var r = client.try_read[RT](reactor=reactor, dst=Span[UInt8](buf))
-    var guard = 0
-    while r.is_pending() and guard < 50:
+    var `guard` = 0
+    while r.is_pending() and `guard` < 50:
         _ = reactor.poll_completions(timeout_us=Int32(100_000))
         r = client.try_read[RT](reactor=reactor, dst=Span[UInt8](buf))
-        guard += 1
+        `guard` += 1
     assert_true(r.is_error(), "expected a reset")
     assert_equal(r.errno(), Int64(104))
 

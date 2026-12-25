@@ -496,7 +496,7 @@ struct FirestoreDatabase[
         mut self,
         mut reactor: Reactor[RT.Sink],
         table: String,
-        guard: Filter,
+        `guard`: Filter,
         updates: List[DbColVal],
         coalesce: Bool,
         bump_version_col: Optional[String],
@@ -509,14 +509,14 @@ struct FirestoreDatabase[
         #     (`id=$`, or a declared key such as `owner_id=$`). NO query is
         #     issued; a point update must not become a collection query.
         # ---------------------------------------------------------------------
-        var pk_val_opt = _pk_pred_value(self._table_keys, guard, table)
+        var pk_val_opt = _pk_pred_value(self._table_keys, `guard`, table)
         if pk_val_opt:
             var pk_doc_id = _doc_id_for(pk_val_opt.value())
             var pk_doc_opt = self._get_doc_opt(table, pk_doc_id)
             if not pk_doc_opt:
                 return UInt64(0)  # the doc does not exist -> nothing updated
             var pk_doc = pk_doc_opt.take()
-            if not _guard_matches(pk_doc, guard):
+            if not _guard_matches(pk_doc, `guard`):
                 return UInt64(0)  # a phase/version mismatch — the pre-check fails
             var pk_fields = _apply_updates(
                 pk_doc, updates, coalesce, bump_version_col, now_cols, _now_micros()
@@ -556,7 +556,7 @@ struct FirestoreDatabase[
         # EVERY predicate is still evaluated CLIENT-SIDE against each candidate,
         # so the pushed filter is an optimisation and never the authority.
         # ---------------------------------------------------------------------
-        var pushed = _pushable_eq_filter(guard)
+        var pushed = _pushable_eq_filter(`guard`)
         if len(pushed.preds) == 0:
             # No EQ pred at all. REFUSE rather than scan the collection: a guard
             # made only of ranges would otherwise read every document in the
@@ -579,7 +579,7 @@ struct FirestoreDatabase[
         for i in range(len(docs)):
             if attempted >= FS_DB_BATCH_MAX:
                 break  # CHUNK cap — never attempt a >500-doc unit of work
-            if not _guard_matches(docs[i], guard):
+            if not _guard_matches(docs[i], `guard`):
                 continue  # the CAS pre-check, per candidate document
             attempted += 1
             # PER-DOCUMENT CAS on THAT document's own observed updateTime. A
@@ -1109,7 +1109,7 @@ def _key_is_pk(keys: TableKeys, table: String, key_col: String) -> Bool:
     return key_col == keys.pk_col(table)
 
 
-def _pushable_eq_filter(guard: Filter) raises -> Filter:
+def _pushable_eq_filter(`guard`: Filter) raises -> Filter:
     """The part of a CAS guard that may be PUSHED to a structuredQuery: every
     EQ predicate carrying a NON-NULL value, preserving the guard's combine mode.
 
@@ -1135,11 +1135,11 @@ def _pushable_eq_filter(guard: Filter) raises -> Filter:
     MULTIPLE EQUALITIES with no ordering and no range are served off Firestore's
     AUTOMATIC single-field indexes, so what this DOES push is index-free."""
     var kept = List[Pred]()
-    for i in range(len(guard.preds)):
-        ref p = guard.preds[i]
+    for i in range(len(`guard`.preds)):
+        ref p = `guard`.preds[i]
         if p.op == PRED_EQ and not p.val.is_null:
             kept.append(p.copy())
-    return Filter(kept^, guard.combine)
+    return Filter(kept^, `guard`.combine)
 
 
 def _refuse_minted_doc_id_for_declared_table(
@@ -1210,7 +1210,7 @@ def _pk_index(keys: TableKeys, table: String, cols: List[String]) -> Int:
 
 
 def _pk_pred_value(
-    keys: TableKeys, guard: Filter, table: String
+    keys: TableKeys, `guard`: Filter, table: String
 ) -> Optional[DbValue]:
     """Extract the PK predicate's value from a CAS guard Filter (the doc the
     conditional_update addresses). The PK column is resolved per-table via
@@ -1218,14 +1218,14 @@ def _pk_pred_value(
     `<declared key> = $`). The PK EQ pred names the doc; every other guard pred (phase/version) is a
     client-side pre-check on the read-back doc."""
     var pk_col = keys.pk_col(table)
-    for i in range(len(guard.preds)):
-        ref p = guard.preds[i]
+    for i in range(len(`guard`.preds)):
+        ref p = `guard`.preds[i]
         if p.op == PRED_EQ and pk_col.byte_length() > 0 and p.col == pk_col:
             return Optional[DbValue](p.val.copy())
     # Defensive fallback: if the table's PK column is not among the guard preds,
     # accept the conventional `id` / `key` EQ pred.
-    for i in range(len(guard.preds)):
-        ref p = guard.preds[i]
+    for i in range(len(`guard`.preds)):
+        ref p = `guard`.preds[i]
         if p.op == PRED_EQ and (p.col == String("id") or p.col == String("key")):
             return Optional[DbValue](p.val.copy())
     return Optional[DbValue]()
@@ -1236,7 +1236,7 @@ def _pk_pred_value(
 # =============================================================================
 
 
-def _guard_matches(doc: FirestoreDocument, guard: Filter) raises -> Bool:
+def _guard_matches(doc: FirestoreDocument, `guard`: Filter) raises -> Bool:
     """Evaluate every guard predicate CLIENT-SIDE against the read-back doc — the
     `... WHERE id=,phase=,version=` CAS pre-check. A mismatch -> False (the CAS
     loses without a write). Supports EQ / NE / LT / GTE / IS_NULL / IS_NOT_NULL
@@ -1250,8 +1250,8 @@ def _guard_matches(doc: FirestoreDocument, guard: Filter) raises -> Bool:
     EQ stays fail-closed. The predicate that CAN answer honestly is `PRED_NE`:
     "is the stored value distinct from `val`" is TRUE when there is no stored
     value, and that is how the restamp guard reaches a legacy row."""
-    for i in range(len(guard.preds)):
-        ref p = guard.preds[i]
+    for i in range(len(`guard`.preds)):
+        ref p = `guard`.preds[i]
         var present = doc.has_field(p.col)
         var is_null = (not present) or doc.get_field(p.col).is_null()
         if p.op == PRED_EQ:

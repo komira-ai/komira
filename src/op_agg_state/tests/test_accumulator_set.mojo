@@ -37,9 +37,9 @@ def _i64s(a: Int, b: Int, c: Int) -> List[Int64]:
     return out^
 
 
-def _bytes(mut vals: List[Int64]) -> Span[UInt8, origin_of(vals)]:
+def _bytes(mut vals: List[Int64]) -> Span[UInt8, type_of(Span(vals)).origin]:
     """The value column's data buffer, as the kernels take it: bytes."""
-    return Span[UInt8, origin_of(vals)](
+    return Span(
         unsafe_ptr=vals.unsafe_ptr().unsafe_bitcast[UInt8](), length=len(vals) * 8
     )
 

@@ -480,10 +480,10 @@ def test_reacquire_does_not_reconnect() raises:
     var sm = _StreamHandlerSM(pool.copy(), lease, conn^, 4)  # 4 bursts -> 3 idle gaps
 
     # Drive to completion: step until DONE (each idle park is ready after 1 poll).
-    var guard = 0
+    var `guard` = 0
     var done = False
     var final_id = Int(0)
-    while (not done) and guard < 100:
+    while (not done) and `guard` < 100:
         var sr = sm.step(reactor)
         if sr.is_done():
             done = True
@@ -493,7 +493,7 @@ def test_reacquire_does_not_reconnect() raises:
             final_id = sr.take_response()
         elif sr.is_error():
             raise Error("stream errored: " + sr.err_text())
-        guard += 1
+        `guard` += 1
     assert_true(done, "the stream completes within the guard bound")
     # socket_id 1 (slot 0), last burst read 1 row -> 1*1000 + 1 = 1001.
     assert_equal(final_id, 1001, "the final watermark reflects the last burst read")
@@ -605,17 +605,17 @@ def test_lifecycle_through_erased_frame() raises:
     var frame = make_erased_handler_frame[_StreamHandlerSM, NoopSink](sm^, Int64(7))
 
     # Step the ERASED frame BLIND through the full lifecycle until DONE.
-    var guard = 0
+    var `guard` = 0
     var done = False
     var final_id = Int(0)
-    while (not done) and guard < 100:
+    while (not done) and `guard` < 100:
         var sr = frame.step(reactor)
         if sr.is_done():
             done = True
             final_id = sr.take_response[Int]()
         elif sr.is_error():
             raise Error("erased stream errored: " + sr.err_text())
-        guard += 1
+        `guard` += 1
     assert_true(done, "the erased stream completes")
     assert_equal(final_id, 1001, "the watermark round-trips through the erasure")
     assert_equal(

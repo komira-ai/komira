@@ -226,14 +226,14 @@ def test_03_bool_clause_count_is_bounded() raises:
 def _nested_bool(depth: Int) -> String:
     var q = String('{"match":{"body":"a"}}')
     for _ in range(depth):
-        q = String('{"bool":{"must":[') + q + "]}}"
+        q = String('{"bool":{"must":[') + q.copy() + "]}}"
     return String('{"query":') + q + "}"
 
 
 def _nested_aggs(depth: Int) -> String:
     var aggs = String('{"v":{"avg":{"field":"price"}}}')
     for _ in range(depth):
-        aggs = String('{"g":{"terms":{"field":"genre"},"aggs":') + aggs + "}}"
+        aggs = String('{"g":{"terms":{"field":"genre"},"aggs":') + aggs.copy() + "}}"
     return String('{"query":{"match":{"body":"a"}},"aggs":') + aggs + "}"
 
 

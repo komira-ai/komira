@@ -102,7 +102,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/metrics/src/metrics/__init__.mojo", "sha256": "5641b91f2b6c3e09a0d871979ebde49918d951571545475b960175f343af3981"},
         {"path": "src/metrics/src/metrics/attr_set.mojo", "sha256": "57de100feae9d0ba7fcbabcf90888fd80db4254f0942a550988aafa3434a47d8"},
-        {"path": "src/metrics/src/metrics/explain_analyze.mojo", "sha256": "1379380e8859796de8ffbb6903da89c5d420936a3aead7e0fa8d2d99e28d764f"},
+        {"path": "src/metrics/src/metrics/explain_analyze.mojo", "sha256": "fec176e8e62db362d26e808d2b059e99dca933dcd172c2ac220c74753772b20b"},
         {"path": "src/metrics/src/metrics/explain_analyze_collect.mojo", "sha256": "edd247c8007d91018ede00cd8d6969cf2081d44b1b02b69d1090a3f9638cf254"},
         {"path": "src/metrics/src/metrics/family.mojo", "sha256": "43a7b8204044ccb74856bcc83685496b3e567606acd77368090701d896e825c8"},
         {"path": "src/metrics/src/metrics/histogram.mojo", "sha256": "3f5b885bb35a3c1c0f46add8ba2ed61947ae5b995dbf264e5bab7185912f0757"},
@@ -445,7 +445,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/metrics/src/metrics/__init__.mojo", "sha256": "5641b91f2b6c3e09a0d871979ebde49918d951571545475b960175f343af3981"},
         {"path": "src/metrics/src/metrics/attr_set.mojo", "sha256": "57de100feae9d0ba7fcbabcf90888fd80db4254f0942a550988aafa3434a47d8"},
-        {"path": "src/metrics/src/metrics/explain_analyze.mojo", "sha256": "1379380e8859796de8ffbb6903da89c5d420936a3aead7e0fa8d2d99e28d764f"},
+        {"path": "src/metrics/src/metrics/explain_analyze.mojo", "sha256": "fec176e8e62db362d26e808d2b059e99dca933dcd172c2ac220c74753772b20b"},
         {"path": "src/metrics/src/metrics/explain_analyze_collect.mojo", "sha256": "edd247c8007d91018ede00cd8d6969cf2081d44b1b02b69d1090a3f9638cf254"},
         {"path": "src/metrics/src/metrics/family.mojo", "sha256": "43a7b8204044ccb74856bcc83685496b3e567606acd77368090701d896e825c8"},
         {"path": "src/metrics/src/metrics/histogram.mojo", "sha256": "3f5b885bb35a3c1c0f46add8ba2ed61947ae5b995dbf264e5bab7185912f0757"},
@@ -785,7 +785,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/metrics/src/metrics/__init__.mojo", "sha256": "5641b91f2b6c3e09a0d871979ebde49918d951571545475b960175f343af3981"},
         {"path": "src/metrics/src/metrics/attr_set.mojo", "sha256": "57de100feae9d0ba7fcbabcf90888fd80db4254f0942a550988aafa3434a47d8"},
-        {"path": "src/metrics/src/metrics/explain_analyze.mojo", "sha256": "1379380e8859796de8ffbb6903da89c5d420936a3aead7e0fa8d2d99e28d764f"},
+        {"path": "src/metrics/src/metrics/explain_analyze.mojo", "sha256": "fec176e8e62db362d26e808d2b059e99dca933dcd172c2ac220c74753772b20b"},
         {"path": "src/metrics/src/metrics/explain_analyze_collect.mojo", "sha256": "edd247c8007d91018ede00cd8d6969cf2081d44b1b02b69d1090a3f9638cf254"},
         {"path": "src/metrics/src/metrics/family.mojo", "sha256": "43a7b8204044ccb74856bcc83685496b3e567606acd77368090701d896e825c8"},
         {"path": "src/metrics/src/metrics/histogram.mojo", "sha256": "3f5b885bb35a3c1c0f46add8ba2ed61947ae5b995dbf264e5bab7185912f0757"},

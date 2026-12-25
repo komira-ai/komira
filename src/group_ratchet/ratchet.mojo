@@ -344,7 +344,7 @@ struct GroupRatchet(Movable, Deinitable):
         var ikm = Span[UInt8, origin_of(self._state)](self._state)
         var empty_salt = List[UInt8]()
         var prk = Hkdf[Sha256].extract(
-            Span[UInt8, origin_of(empty_salt)](empty_salt), ikm
+            Span(empty_salt), ikm
         )
 
         var material = Array[UInt8, MSG_KEY_MATERIAL_SIZE](fill=UInt8(0))

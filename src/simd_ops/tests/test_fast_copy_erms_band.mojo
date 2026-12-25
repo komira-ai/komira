@@ -164,10 +164,10 @@ def _check_copy(n: Int, dst_off: Int, src_off: Int) raises -> None:
     var oracle = List[UInt8](length=arena, fill=GUARD)
 
     fast_copy_bytes(
-        Span[UInt8, origin_of(mine)](
+        Span(
             unsafe_ptr=mine.unsafe_ptr() + dst_off, length=n
         ),
-        Span[UInt8, origin_of(src)](
+        Span(
             unsafe_ptr=src.unsafe_ptr() + src_off, length=n
         ),
     )

@@ -370,7 +370,7 @@ def _run_frame(mut rt: UdfRuntime, c: Case) raises -> String:
         elif c.expect.then_batches:
             why = _same_batches(again.outputs, c.expect.then_batches.value())
             if why != "":
-                why = "the follow-up frame: " + why
+                why = "the follow-up frame: " + why.copy()
     elif why == "" and c.expect.then_inputs:
         why = "the follow-up frame found the context lost"
     _unbind(rt, b)

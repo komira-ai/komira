@@ -318,7 +318,7 @@ def test_byte_array_refuses_a_page_past_the_int32_offsets() raises:
     # before any byte is read. Without it the two-pass walk decodes the one
     # value and returns (the page itself is never past its 8 real bytes).
     var page = _ba_page(["abcd"])
-    var fake = Span[UInt8, origin_of(page)](
+    var fake = Span(
         unsafe_ptr=page.unsafe_ptr(), length=(1 << 31) + 8
     )
     for arm in range(2):
@@ -329,7 +329,7 @@ def test_byte_array_refuses_a_page_past_the_int32_offsets() raises:
         )
     # Exactly 2^31 - 1 bytes is not refused by that check (the walk then
     # refuses the count the page cannot hold: 2^29 values of 4 bytes).
-    var at_max = Span[UInt8, origin_of(page)](
+    var at_max = Span(
         unsafe_ptr=page.unsafe_ptr(), length=(1 << 31) - 1
     )
     var msg = _err_ba(at_max, 1 << 30, True)

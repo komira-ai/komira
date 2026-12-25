@@ -221,7 +221,7 @@ def _assert_history(r: HeartbeatReceiver, expected: List[Int]) raises:
 def _tail_line(i: Int) -> String:
     var n = String(i)
     while n.byte_length() < 3:
-        n = String("0") + n
+        n = String("0") + n.copy()
     return String("tail-") + n + String(" ") + String(_PAD) + String(" ") + n
 
 

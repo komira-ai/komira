@@ -578,7 +578,7 @@ def _zlib_skip_stream_ffi[
         )
 
     var rc: Int32
-    var guard = 0
+    var `guard` = 0
     while True:
         # Re-point the output at the scratch head each round: we are throwing
         # the bytes away, so the same 64 KiB serves the whole stream.
@@ -608,8 +608,8 @@ def _zlib_skip_stream_ffi[
                 "libz inflate: truncated deflate stream in skip (input_len="
                 + String(src_size) + ")"
             )
-        guard += 1
-        if guard > _SKIP_MAX_ROUNDS:  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
+        `guard` += 1
+        if `guard` > _SKIP_MAX_ROUNDS:  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
             _ = handle_ptr[].call["inflateEnd", Int32](strm)  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
             strm.unsafe_free()  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test
             scratch.unsafe_free()  # cov: unreachable only a stream that decodes to more than 16 GiB gets here, too slow for a unit test

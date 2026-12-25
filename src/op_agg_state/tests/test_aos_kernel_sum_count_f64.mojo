@@ -48,8 +48,8 @@ def _i64_at(mut table: List[UInt8], byte_off: Int) -> Int64:
     return (table.unsafe_ptr() + byte_off).unsafe_bitcast[Int64]()[]
 
 
-def _col(mut values: List[Float64]) -> Span[UInt8, origin_of(values)]:
-    return Span[UInt8, origin_of(values)](
+def _col(mut values: List[Float64]) -> Span[UInt8, List[Float64]._InteriorOrigin[origin_of(values)]]:
+    return Span(
         unsafe_ptr=values.unsafe_ptr().unsafe_bitcast[UInt8](), length=len(values) * 8
     )
 

@@ -93,7 +93,7 @@ struct _Sample(Movable):
     def index(self, path: String) raises -> MarkdownIndex:
         var text = _read(self.docs[path])
         if path in self.readme_of:
-            text = "---\ngoverns: [" + self.readme_of[path] + "]\n---\n" + text
+            text = "---\ngoverns: [" + self.readme_of[path] + "]\n---\n" + text.copy()
         return index_markdown(path, text, self.table)
 
 

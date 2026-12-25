@@ -1539,12 +1539,12 @@ struct ErasedHandlerDriver[
     def run_until_idle(mut self, mut reactor: Reactor[Self.S]) raises:
         """Drive parked frames to completion: until no frame is parked, poll the
         reactor for any completion, resume the matching frame."""
-        var guard = 0
-        while self._parked.len() > 0 and guard < 1_000_000:
+        var `guard` = 0
+        while self._parked.len() > 0 and `guard` < 1_000_000:
             var completions = reactor.poll_completions(Int32(-1))
             for ci in range(len(completions)):
                 self.resume(completions[ci].op_id, reactor)
-            guard += 1
+            `guard` += 1
 
 
 # -----------------------------------------------------------------------------

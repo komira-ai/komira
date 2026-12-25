@@ -482,10 +482,10 @@ struct SlabHashAggSinkStruct[
                     var r = Int(rows_p[k])
                     part_eids[k] = entry_ids[r]
                     part_vals[k] = (vptr + voff + r)[]
-                var part_eids_span = Span[Int32, origin_of(part_eids)](
+                var part_eids_span = Span(
                     unsafe_ptr=part_eids.unsafe_ptr(), length=n_p,
                 )
-                var part_vals_bytes = Span[UInt8, origin_of(part_vals)](
+                var part_vals_bytes = Span(
                     unsafe_ptr=part_vals.unsafe_ptr().unsafe_bitcast[UInt8](),
                     length=n_p * 8,
                 )
@@ -517,10 +517,10 @@ struct SlabHashAggSinkStruct[
                     var r = Int(rows_p[k])
                     part_eids[k] = entry_ids[r]
                     part_vals[k] = (vptr + voff + r)[]
-                var part_eids_span = Span[Int32, origin_of(part_eids)](
+                var part_eids_span = Span(
                     unsafe_ptr=part_eids.unsafe_ptr(), length=n_p,
                 )
-                var part_vals_bytes = Span[UInt8, origin_of(part_vals)](
+                var part_vals_bytes = Span(
                     unsafe_ptr=part_vals.unsafe_ptr().unsafe_bitcast[UInt8](),
                     length=n_p * 8,
                 )

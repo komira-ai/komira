@@ -128,13 +128,13 @@ def _driver(slow: _Slow) raises -> BrokerCoalescingProduce[_Slow]:
 
 
 def _drive(mut win: BrokerCoalescingProduce[_Slow], mut reactor: Reactor[NoopSink]) raises:
-    var guard = 0
-    while win.is_inflight() and guard < 256:
+    var `guard` = 0
+    while win.is_inflight() and `guard` < 256:
         var ready = reactor.poll_completions(-1)
         for k in range(len(ready)):
             if ready[k].op_id == win.parked_op_id():
                 _ = win.poll[NoopSink](reactor)
-        guard += 1
+        `guard` += 1
 
 
 def _meta(slow: _Slow) -> CasManifestStore[_Shared]:

@@ -63,7 +63,7 @@ def shell_argv_for(spec: ProcessSpec) raises -> List[String]:
     if spec.die_with_parent:
         script = String("exec ") + SETPRIV + ' --pdeathsig KILL -- "$@"'
     if spec.cwd.byte_length() > 0:
-        script = String('cd "$0" && ') + script
+        script = String('cd "$0" && ') + script.copy()
         argv.append(script)
         argv.append(spec.cwd)
     else:

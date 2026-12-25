@@ -221,7 +221,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/mail_message/tests/test_imap_gaps.mojo", "sha256": "a14a7696588f4dc143802f5bdd5b10be0475636b7108b30ad918750afe40e8c9"}
+        {"path": "src/mail_message/tests/test_imap_gaps.mojo", "sha256": "d742f515141a4f7daba77bba1bd53ba47f325c5bc487c25316bec55253a81afe"}
       ],
       "deps": ["komira-ai/mail_message@0.1.0#mojo1.3.0/lib"],
       "natives": [
@@ -529,7 +529,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/mail_message/tests/test_imap_gaps.mojo", "sha256": "a14a7696588f4dc143802f5bdd5b10be0475636b7108b30ad918750afe40e8c9"}
+        {"path": "src/mail_message/tests/test_imap_gaps.mojo", "sha256": "d742f515141a4f7daba77bba1bd53ba47f325c5bc487c25316bec55253a81afe"}
       ],
       "deps": ["komira-ai/mail_message@0.1.0#mojo1.3.0/lib"],
       "natives": [
@@ -834,7 +834,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/mail_message/tests/test_imap_gaps.mojo", "sha256": "a14a7696588f4dc143802f5bdd5b10be0475636b7108b30ad918750afe40e8c9"}
+        {"path": "src/mail_message/tests/test_imap_gaps.mojo", "sha256": "d742f515141a4f7daba77bba1bd53ba47f325c5bc487c25316bec55253a81afe"}
       ],
       "deps": ["komira-ai/mail_message@0.1.0#mojo1.3.0/lib"],
       "natives": [

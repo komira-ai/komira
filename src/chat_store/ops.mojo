@@ -116,7 +116,7 @@ def update[
     mut db: DB,
     mut reactor: Reactor[RT.Sink],
     table: StaticString,
-    guard: Filter,
+    `guard`: Filter,
     updates: List[DbColVal],
 ) raises -> Int:
     """`UPDATE <table> SET <updates> WHERE <guard>`; the rows it changed."""
@@ -124,7 +124,7 @@ def update[
         db.conditional_update[RT](
             reactor,
             String(table),
-            guard,
+            `guard`,
             updates,
             False,
             Optional[String](),
@@ -139,7 +139,7 @@ def update_all[
     mut db: DB,
     mut reactor: Reactor[RT.Sink],
     table: StaticString,
-    guard: Filter,
+    `guard`: Filter,
     updates: List[DbColVal],
 ) raises -> Int:
     """`update` repeated until it changes nothing, for a guard the update
@@ -147,7 +147,7 @@ def update_all[
     rows per call. Returns the total changed."""
     var total = 0
     while True:
-        var n = update[RT, DB](db, reactor, table, guard, updates)
+        var n = update[RT, DB](db, reactor, table, `guard`, updates)
         if n == 0:
             return total
         total += n

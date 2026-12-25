@@ -334,7 +334,7 @@ def _count_key(
         s.init_state_with_struct[0, CountAggregator](pair[0])
     var eids = List[Int32](length=times, fill=pair[0]._entry_idx)
     var vals = List[Int64](length=times, fill=1)
-    var vbytes = Span[UInt8, origin_of(vals)](
+    var vbytes = Span(
         unsafe_ptr=vals.unsafe_ptr().unsafe_bitcast[UInt8](), length=times * 8
     )
     s.commit_aggregator_with_struct[0, CountAggregator](
@@ -365,16 +365,16 @@ def test_ck_combine_donor_keys_2worker_overlap() raises:
 
     var n = a.num_groups()
     var counts = List[Int64](length=n, fill=0)
-    var counts_bytes = Span[UInt8, origin_of(counts)](
+    var counts_bytes = Span(
         unsafe_ptr=counts.unsafe_ptr().unsafe_bitcast[UInt8](), length=n * 8
     )
     a.finalize_aggregator_with_struct[0, CountAggregator](counts_bytes)
     var k0s = List[Int64](length=n, fill=0)
     var k1s = List[Int64](length=n, fill=0)
-    var k0_bytes = Span[UInt8, origin_of(k0s)](
+    var k0_bytes = Span(
         unsafe_ptr=k0s.unsafe_ptr().unsafe_bitcast[UInt8](), length=n * 8
     )
-    var k1_bytes = Span[UInt8, origin_of(k1s)](
+    var k1_bytes = Span(
         unsafe_ptr=k1s.unsafe_ptr().unsafe_bitcast[UInt8](), length=n * 8
     )
     a.finalize_keys_multi_2col(k0_bytes, k1_bytes)

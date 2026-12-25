@@ -130,13 +130,13 @@ def _drive_to_done(
 ) raises:
     """Drive the in-flight produce flush to completion via the reactor demux (the
     same loop the primitive's test uses)."""
-    var guard = 0
-    while win.is_inflight() and guard < guard_max:
+    var `guard` = 0
+    while win.is_inflight() and `guard` < guard_max:
         var ready = reactor.poll_completions(-1)
         for k in range(len(ready)):
             if ready[k].op_id == win.parked_op_id():
                 _ = win.poll[NoopSink](reactor)
-        guard += 1
+        `guard` += 1
 
 
 def _meta_chunks(slow: _Slow, cluster: String, topic: String, pid: Int64) raises -> Int64:

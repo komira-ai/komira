@@ -324,9 +324,9 @@ def test_g3_a_one_column_concat_stays_serial_under_a_pool_dispatch() raises:
     var ct = CancellationToken.new()
     ref disp = runtime.dispatcher()
     grain_geometry_reset()
-    var guard = _OnPoolDispatchGuard()
+    var `guard` = _OnPoolDispatchGuard()
     var out = concat_record_batches_column_parallel(batches^, disp, ct^)
-    guard.keepalive()
+    `guard`.keepalive()
     assert_equal(out.num_rows(), 150_000, "rows")
     assert_equal(
         grain_geometry_calls(SITE_CONCAT), 0,

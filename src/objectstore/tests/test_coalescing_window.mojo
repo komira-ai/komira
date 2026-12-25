@@ -741,13 +741,13 @@ def test_parked_resume_all_outcomes_one_chunk() raises:
     assert_true(op != Int64(0), "the flush parked on a biased op_id")
 
     # Drive the parked flush to completion (the reactor fires the read timers).
-    var guard = 0
-    while win.is_inflight() and guard < 64:
+    var `guard` = 0
+    while win.is_inflight() and `guard` < 64:
         var ready = reactor.poll_completions(-1)
         for k in range(len(ready)):
             if ready[k].op_id == win.parked_op_id():
                 _ = win.poll[NoopSink](reactor)
-        guard += 1
+        `guard` += 1
     assert_false(win.is_inflight(), "the parked flush completed")
     assert_false(win.has_error(), "no error: " + win.err_text())
 
@@ -792,13 +792,13 @@ def test_412_retry_converges() raises:
     # With instant reads the spine's 412 re-read loop runs synchronously within
     # the offer's start burst (each re-read is READY immediately), so the flush
     # converges in the start burst -> not in flight, no error.
-    var guard = 0
-    while win.is_inflight() and guard < 512:
+    var `guard` = 0
+    while win.is_inflight() and `guard` < 512:
         var ready = reactor.poll_completions(-1)
         for k in range(len(ready)):
             if ready[k].op_id == win.parked_op_id():
                 _ = win.poll[NoopSink](reactor)
-        guard += 1
+        `guard` += 1
     assert_false(win.is_inflight(), "the flush converged")
     assert_false(
         win.has_error(),
@@ -839,16 +839,16 @@ def test_timer_self_fires() raises:
     # NO further offer. Drive the reactor; the timer fires -> on_deadline ->
     # a LINGER flush. now_ms is past the deadline.
     var armed = win.timer_op_id()
-    var guard = 0
+    var `guard` = 0
     var flushed = False
-    while not flushed and guard < 64:
+    while not flushed and `guard` < 64:
         var ready = reactor.poll_completions(-1)
         for k in range(len(ready)):
             if ready[k].op_id == armed:
                 # The timer fired: route it to on_deadline (the self-fire).
                 _ = win.on_deadline[NoopSink](armed, Int64(1000), reactor)
                 flushed = True
-        guard += 1
+        `guard` += 1
     assert_true(flushed, "the linger timer self-fired")
     # Drive any park from the flush to completion.
     var g2 = 0
@@ -893,13 +893,13 @@ def test_singleton_explicit_fast_path() raises:
 
     # EXPLICIT force -> the singleton fast path.
     var op = win.force[NoopSink](FLUSH_REASON_EXPLICIT, reactor)
-    var guard = 0
-    while win.is_inflight() and guard < 64:
+    var `guard` = 0
+    while win.is_inflight() and `guard` < 64:
         var ready = reactor.poll_completions(-1)
         for k in range(len(ready)):
             if ready[k].op_id == win.parked_op_id():
                 _ = win.poll[NoopSink](reactor)
-        guard += 1
+        `guard` += 1
     assert_false(win.is_inflight(), "the singleton flush completed")
     assert_false(win.has_error(), "no error: " + win.err_text())
     var outcomes = win.take_outcomes()
@@ -945,13 +945,13 @@ def test_parkable_stage_blob_then_append() raises:
     assert_true(win.is_inflight(), "the 3rd offer started a flush")
     assert_true(op != Int64(0), "the flush parked (read -> stage-blob -> append)")
 
-    var guard = 0
-    while win.is_inflight() and guard < 128:
+    var `guard` = 0
+    while win.is_inflight() and `guard` < 128:
         var ready = reactor.poll_completions(-1)
         for k in range(len(ready)):
             if ready[k].op_id == win.parked_op_id():
                 _ = win.poll[NoopSink](reactor)
-        guard += 1
+        `guard` += 1
     assert_false(win.is_inflight(), "the stage-blob+append flush completed")
     assert_false(win.has_error(), "no error: " + win.err_text())
     var outcomes = win.take_outcomes()
@@ -1302,13 +1302,13 @@ def test_heap_reuse_412_retry_heap_items_freed_exactly_once() raises:
     # re-reads + RE-ENCODES the retained heap Slab `fail_n` times within the start
     # burst, then the real create-CAS wins.
     _ = win.force[NoopSink](FLUSH_REASON_EXPLICIT, reactor)
-    var guard = 0
-    while win.is_inflight() and guard < 512:
+    var `guard` = 0
+    while win.is_inflight() and `guard` < 512:
         var ready = reactor.poll_completions(-1)
         for k in range(len(ready)):
             if ready[k].op_id == win.parked_op_id():
                 _ = win.poll[NoopSink](reactor)
-        guard += 1
+        `guard` += 1
     assert_false(win.is_inflight(), "the 412-retry flush converged")
     assert_false(
         win.has_error(),
@@ -1394,13 +1394,13 @@ def test_heap_reuse_done_path_heap_items_freed_exactly_once() raises:
         )
     # FORCE the flush — instant reads + instant append -> WON in the start burst.
     _ = win.force[NoopSink](FLUSH_REASON_EXPLICIT, reactor)
-    var guard = 0
-    while win.is_inflight() and guard < 64:
+    var `guard` = 0
+    while win.is_inflight() and `guard` < 64:
         var ready = reactor.poll_completions(-1)
         for k in range(len(ready)):
             if ready[k].op_id == win.parked_op_id():
                 _ = win.poll[NoopSink](reactor)
-        guard += 1
+        `guard` += 1
     assert_false(win.is_inflight(), "the DONE-path flush completed")
     assert_false(win.has_error(), "no error on the DONE path: " + win.err_text())
     var outcomes = win.take_outcomes()
@@ -1624,9 +1624,9 @@ def _build_offer_force_and_drop_parked_on_write(
     # last in-line use, which could fall BEFORE a tail measurement — the same
     # reason _build_offer_force_and_assert_retained takes its measurement while
     # win is provably alive.)
-    var guard = 0
+    var `guard` = 0
     var live_at_write_park = -1
-    while win.is_inflight() and guard < 64:
+    while win.is_inflight() and `guard` < 64:
         var ph = win.debug_inflight_phase()
         if (
             ph == Int(_SP_PHASE_STAGE_BLOB) or ph == Int(_SP_PHASE_APPEND)
@@ -1658,7 +1658,7 @@ def _build_offer_force_and_drop_parked_on_write(
         for k in range(len(ready)):
             if ready[k].op_id == win.parked_op_id():
                 _ = win.poll[NoopSink](reactor)
-        guard += 1
+        `guard` += 1
 
     assert_true(
         win.is_inflight(),

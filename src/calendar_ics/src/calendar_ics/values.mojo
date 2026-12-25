@@ -129,7 +129,7 @@ def parse_ics_time(text: String, value_type: String, tzid: String) raises -> Ics
 def _pad(v: Int, width: Int) -> String:
     var s = String(v)
     while s.byte_length() < width:
-        s = "0" + s
+        s = "0" + s.copy()
     return s^
 
 

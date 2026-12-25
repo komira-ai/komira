@@ -352,15 +352,15 @@ struct OutboundGroupSession(Movable, Deinitable):
         var cipher = ChaCha20Poly1305(keys.aead_key)
         cipher.seal_in_place(
             nonce,
-            Span[UInt8, origin_of(aad)](aad),
-            Span[UInt8, origin_of(buf)](buf),
+            Span(aad),
+            Span(buf),
         )
 
         # Sign session_id || index || ciphertext_then_tag.
         var signed = envelope_signed_region(self._session_id, index, buf)
         var sig = ed25519_sign(
             Span[UInt8, origin_of(self._signing_seed)](self._signing_seed),
-            Span[UInt8, origin_of(signed)](signed),
+            Span(signed),
         )
 
         # Advance the ratchet so this index's key is never reused.
@@ -463,7 +463,7 @@ struct InboundGroupSession(Movable, Deinitable):
         )
         var sig_ok = ed25519_verify(
             Span[UInt8, origin_of(self._ed25519_pub)](self._ed25519_pub),
-            Span[UInt8, origin_of(signed)](signed),
+            Span(signed),
             Span[UInt8, origin_of(env.sig)](env.sig),
         )
         if not sig_ok:
@@ -493,8 +493,8 @@ struct InboundGroupSession(Movable, Deinitable):
         try:
             cipher.open_in_place(
                 nonce,
-                Span[UInt8, origin_of(aad)](aad),
-                Span[UInt8, origin_of(buf)](buf),
+                Span(aad),
+                Span(buf),
             )
         except e:
             # Whatever the failed open left in the buffer is not returned
@@ -595,7 +595,7 @@ def _derive_wrap_key(
     not uniformly random); HKDF-Extract conditions it first (RFC 5869)."""
     var empty_salt = List[UInt8]()
     var prk = Hkdf[Sha256].extract(
-        Span[UInt8, origin_of(empty_salt)](empty_salt),
+        Span(empty_salt),
         Span[UInt8, origin_of(shared)](shared),
     )
     var wrap_key = Array[UInt8, AEAD_KEY_SIZE](fill=UInt8(0))
@@ -659,8 +659,8 @@ def seal_session_key(
     var cipher = ChaCha20Poly1305(wrap_key)
     cipher.seal_in_place(
         zero_nonce,
-        Span[UInt8, origin_of(empty_aad)](empty_aad),
-        Span[UInt8, origin_of(buf)](buf),
+        Span(empty_aad),
+        Span(buf),
     )
 
     # Zeroize secret transients.
@@ -699,8 +699,8 @@ def open_session_key(
     var cipher = ChaCha20Poly1305(wrap_key)
     cipher.open_in_place(
         zero_nonce,
-        Span[UInt8, origin_of(empty_aad)](empty_aad),
-        Span[UInt8, origin_of(buf)](buf),
+        Span(empty_aad),
+        Span(buf),
     )
 
     var plain_len = len(buf) - AEAD_TAG_SIZE

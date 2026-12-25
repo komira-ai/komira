@@ -193,7 +193,7 @@ def parse_token_endpoint(url: String, what: String) raises -> TokenEndpoint:
     var authority = _sub(rest, 0, cut)
     var path = _sub(rest, cut, rest.byte_length())
     if path.byte_length() == 0 or path.startswith("?"):
-        path = String("/") + path
+        path = String("/") + path.copy()
     var hp = _split_authority(authority, 443 if scheme == "https" else 80, what)
     return TokenEndpoint(scheme^, hp[0].copy(), hp[1], path^)
 

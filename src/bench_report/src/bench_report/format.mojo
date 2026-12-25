@@ -22,10 +22,10 @@ def format_fixed(x: Float64, decimals: Int) -> String:
     if decimals > 0:
         var frac = String(scaled % scale)
         while frac.byte_length() < decimals:
-            frac = String("0") + frac
+            frac = String("0") + frac.copy()
         out += String(".") + frac
     if negative and scaled != 0:
-        out = String("-") + out
+        out = String("-") + out.copy()
     return out^
 
 

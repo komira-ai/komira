@@ -520,9 +520,9 @@ def test_grpc_pooled_h2_multiplex_resolves_once() raises:
             PerCoreAsyncRuntime[NoopSink], BytesBody
         ](req^, reactor)
         assert_equal(Int(resp.status), 200, String("rpc ") + String(i))
-        var guard = 0
-        while guard < 1_000_000:
-            guard = guard + 1
+        var `guard` = 0
+        while `guard` < 1_000_000:
+            `guard` = `guard` + 1
             var frame = resp.body.poll_frame[PerCoreAsyncRuntime[NoopSink]](
                 reactor, token,
             )

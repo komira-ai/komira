@@ -82,10 +82,10 @@ def test_rfc7515_a2_rs256_verifies() raises:
     var si = _rfc7515_a2_signing_input()
     assert_true(
         rsa_pkcs1_sha256_verify(
-            Span[UInt8, origin_of(n)](n),
+            Span(n),
             UInt64(65537),
             si.as_bytes(),
-            Span[UInt8, origin_of(sig)](sig),
+            Span(sig),
         ),
         "the PUBLISHED RFC 7515 A.2 RS256 signature MUST verify — if this fails"
         " the scheme is wrong (PSS vs PKCS#1 v1.5, or the wrong DigestInfo NID),"
@@ -103,10 +103,10 @@ def test_tampered_message_fails() raises:
     var tampered = String(si[byte=0 : si.byte_length() - 1]) + String("x")
     assert_false(
         rsa_pkcs1_sha256_verify(
-            Span[UInt8, origin_of(n)](n),
+            Span(n),
             UInt64(65537),
             tampered.as_bytes(),
-            Span[UInt8, origin_of(sig)](sig),
+            Span(sig),
         ),
         "a tampered payload MUST NOT verify",
     )
@@ -119,10 +119,10 @@ def test_tampered_signature_fails() raises:
     var si = _rfc7515_a2_signing_input()
     assert_false(
         rsa_pkcs1_sha256_verify(
-            Span[UInt8, origin_of(n)](n),
+            Span(n),
             UInt64(65537),
             si.as_bytes(),
-            Span[UInt8, origin_of(sig)](sig),
+            Span(sig),
         ),
         "a one-bit signature change MUST NOT verify",
     )
@@ -135,10 +135,10 @@ def test_truncated_signature_fails() raises:
     var si = _rfc7515_a2_signing_input()
     assert_false(
         rsa_pkcs1_sha256_verify(
-            Span[UInt8, origin_of(n)](n),
+            Span(n),
             UInt64(65537),
             si.as_bytes(),
-            Span[UInt8, origin_of(sig)](sig)[0:255],
+            Span(sig)[0:255],
         ),
         "a signature shorter than the modulus MUST NOT verify",
     )
@@ -155,10 +155,10 @@ def test_wrong_key_fails() raises:
     var si = _rfc7515_a2_signing_input()
     assert_false(
         rsa_pkcs1_sha256_verify(
-            Span[UInt8, origin_of(other)](other),
+            Span(other),
             UInt64(65537),
             si.as_bytes(),
-            Span[UInt8, origin_of(sig)](sig),
+            Span(sig),
         ),
         "a valid signature under a DIFFERENT key MUST NOT verify",
     )
@@ -170,10 +170,10 @@ def test_wrong_exponent_fails() raises:
     var si = _rfc7515_a2_signing_input()
     assert_false(
         rsa_pkcs1_sha256_verify(
-            Span[UInt8, origin_of(n)](n),
+            Span(n),
             UInt64(3),
             si.as_bytes(),
-            Span[UInt8, origin_of(sig)](sig),
+            Span(sig),
         ),
         "the right modulus with the wrong exponent MUST NOT verify",
     )
@@ -187,20 +187,20 @@ def test_empty_inputs_are_refused_not_crashes() raises:
     var si = _rfc7515_a2_signing_input()
     assert_false(
         rsa_pkcs1_sha256_verify(
-            Span[UInt8, origin_of(empty)](empty),
+            Span(empty),
             UInt64(65537),
             si.as_bytes(),
-            Span[UInt8, origin_of(sig)](sig),
+            Span(sig),
         ),
         "an empty modulus MUST NOT verify",
     )
     var n = base64_url_decode(_rfc7515_a2_n_b64())
     assert_false(
         rsa_pkcs1_sha256_verify(
-            Span[UInt8, origin_of(n)](n),
+            Span(n),
             UInt64(65537),
             si.as_bytes(),
-            Span[UInt8, origin_of(empty)](empty),
+            Span(empty),
         ),
         "an empty signature MUST NOT verify",
     )

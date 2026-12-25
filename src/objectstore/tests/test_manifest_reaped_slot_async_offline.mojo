@@ -78,11 +78,11 @@ def _body(tag: Int) -> List[UInt8]:
 
 def _mk[
     S: ConditionalWriteStore
-](var store: S, prefix: String, guard: Bool = True) -> CasManifestStore[S]:
+](var store: S, prefix: String, `guard`: Bool = True) -> CasManifestStore[S]:
     var m = CasManifestStore[S](
         store=store^, prefix=prefix.copy(), retry=RetryPolicy.fast_test()
     )
-    if guard:
+    if `guard`:
         m.enable_reaped_slot_guard()
     return m^
 
@@ -105,7 +105,7 @@ def _retire[
 
 
 def _durable_head_seq(store: _Store, prefix: String) raises -> Int64:
-    var r = _mk(store.clone(), prefix, guard=False)
+    var r = _mk(store.clone(), prefix, `guard`=False)
     return r.read_durable_head().chunk_seq
 
 
@@ -117,7 +117,7 @@ def _new_reactor() raises -> Reactor[NoopSink]:
 
 
 def _durable_head_seq_slow(store: _Slow, prefix: String) raises -> Int64:
-    var r = _mk(store.clone(), prefix, guard=False)
+    var r = _mk(store.clone(), prefix, `guard`=False)
     return r.read_durable_head().chunk_seq
 
 
@@ -436,7 +436,7 @@ def test_async_op_phase_branches() raises:
     )
     g.apply_async_append_win(Int64(3), Int64(30), _RPC, String("e"), Int64(2))
     assert_equal(_durable_head_seq(dstore, dprefix), Int64(3), "a live win advances")
-    var u = _mk(dstore.clone(), String("rs/b-apply-u"), guard=False)
+    var u = _mk(dstore.clone(), String("rs/b-apply-u"), `guard`=False)
     u.apply_async_append_win(Int64(0), Int64(0), _RPC, String("e"))
     print("  PASS")
 

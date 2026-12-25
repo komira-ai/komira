@@ -128,7 +128,7 @@ def _run_kat(
 
     # (ii) sign produces byte-identical RFC-expected signature
     # (Ed25519 is deterministic by construction per RFC 8032 §5.1.6)
-    var msg_span = Span[UInt8, origin_of(msg)](msg)
+    var msg_span = Span(msg)
     var got_sig = ed25519_sign(seed_span, msg_span)
     _assert_bytes_eq_64(got_sig, expected_sig, label + " — deterministic sign")
 
@@ -332,7 +332,7 @@ def test_keypair_generate_roundtrip() raises:
     var msg = List[UInt8]()
     for i in range(64):
         msg.append(UInt8(i))
-    var msg_span = Span[UInt8, origin_of(msg)](msg)
+    var msg_span = Span(msg)
     var sig = ed25519_sign(seed_span, msg_span)
     var pubkey_span = Span[UInt8, origin_of(pubkey)](pubkey)
     var sig_span = Span[UInt8, origin_of(sig)](sig)

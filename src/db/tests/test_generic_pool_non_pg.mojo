@@ -369,17 +369,17 @@ def test_reacquire_does_not_reconnect_generic() raises:
     var conn = pool[].vacate(lease)
     var sm = _MockStreamHandlerSM(pool.copy(), lease, conn^, 4)  # 4 bursts -> 3 idle gaps
 
-    var guard = 0
+    var `guard` = 0
     var done = False
     var final_id = Int(0)
-    while (not done) and guard < 100:
+    while (not done) and `guard` < 100:
         var sr = sm.step(reactor)
         if sr.is_done():
             done = True
             final_id = sr.take_response()
         elif sr.is_error():
             raise Error("generic stream errored: " + sr.err_text())
-        guard += 1
+        `guard` += 1
     assert_true(done, "the generic stream completes within the guard bound")
     # channel_id: base_id 0 + 1 = 1 (slot 0); last burst read 1 row -> 1*1000+1.
     assert_equal(final_id, 1001, "the final watermark reflects the last burst read")
@@ -470,17 +470,17 @@ def test_lifecycle_through_erased_frame_generic() raises:
 
     var frame = make_erased_handler_frame[_MockStreamHandlerSM, NoopSink](sm^, Int64(7))
 
-    var guard = 0
+    var `guard` = 0
     var done = False
     var final_id = Int(0)
-    while (not done) and guard < 100:
+    while (not done) and `guard` < 100:
         var sr = frame.step(reactor)
         if sr.is_done():
             done = True
             final_id = sr.take_response[Int]()
         elif sr.is_error():
             raise Error("erased generic stream errored: " + sr.err_text())
-        guard += 1
+        `guard` += 1
     assert_true(done, "the erased generic stream completes")
     assert_equal(final_id, 1001, "the watermark round-trips through the erasure")
     assert_equal(

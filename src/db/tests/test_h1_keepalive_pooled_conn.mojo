@@ -566,15 +566,15 @@ def test_reacquire_warm_conn_does_not_redial() raises:
     # 4 requests -> 3 idle gaps -> 3 warm re-acquires, none re-dialing.
     var sm = _H1StreamHandlerSM(pool.copy(), lease, conn^, 4)
 
-    var guard = 0
+    var `guard` = 0
     var done = False
-    while (not done) and guard < 100:
+    while (not done) and `guard` < 100:
         var sr = sm.step(reactor)
         if sr.is_done():
             done = True
         elif sr.is_error():
             raise Error("transport stream errored: " + sr.err_text())
-        guard += 1
+        `guard` += 1
     assert_true(done, "the transport stream completes within the guard bound")
 
     # THE GUARD (GREEN — cheap-vacate / keep-alive reuse): no new dial.
@@ -674,15 +674,15 @@ def test_lifecycle_through_erased_frame_transport() raises:
 
     var frame = make_erased_handler_frame[_H1StreamHandlerSM, NoopSink](sm^, Int64(9))
 
-    var guard = 0
+    var `guard` = 0
     var done = False
-    while (not done) and guard < 100:
+    while (not done) and `guard` < 100:
         var sr = frame.step(reactor)
         if sr.is_done():
             done = True
         elif sr.is_error():
             raise Error("erased transport stream errored: " + sr.err_text())
-        guard += 1
+        `guard` += 1
     assert_true(done, "the erased transport stream completes")
     assert_equal(
         pool[].connects_made(),

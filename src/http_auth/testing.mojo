@@ -38,12 +38,12 @@ def sign_rs256_compact(
     var p = base64_url_encode_nopad(Span(payload_json.as_bytes()))
     var signing_input = h + String(".") + p
     var sig = rsa_sha256_sign(
-        Span[UInt8, origin_of(pkcs8_der)](pkcs8_der), signing_input.as_bytes()
+        Span(pkcs8_der), signing_input.as_bytes()
     )
     return (
         signing_input
         + String(".")
-        + base64_url_encode_nopad(Span[UInt8, origin_of(sig)](sig))
+        + base64_url_encode_nopad(Span(sig))
     )
 
 
@@ -61,7 +61,7 @@ def rsa_public_jwk_parts(pkcs8_der: List[UInt8]) raises -> Tuple[String, String]
     """The base64url `n` and `e` of the RSA key in a PKCS#8 PrivateKeyInfo
     (RFC 5208: SEQUENCE { version, algorithm, OCTET STRING { RSAPrivateKey
     SEQUENCE { version, n, e, ... } } })."""
-    var der = Span[UInt8, origin_of(pkcs8_der)](pkcs8_der)
+    var der = Span(pkcs8_der)
     var outer = der_parse_tlv(der, 0)
     var version = der_parse_tlv(der, outer.value_pos)
     var algorithm = der_parse_tlv(der, version.end_pos)
@@ -77,8 +77,8 @@ def rsa_public_jwk_parts(pkcs8_der: List[UInt8]) raises -> Tuple[String, String]
         der_parse_integer_to_bytes(der[e.value_pos : e.value_pos + e.value_len])
     )
     return (
-        base64_url_encode_nopad(Span[UInt8, origin_of(n_bytes)](n_bytes)),
-        base64_url_encode_nopad(Span[UInt8, origin_of(e_bytes)](e_bytes)),
+        base64_url_encode_nopad(Span(n_bytes)),
+        base64_url_encode_nopad(Span(e_bytes)),
     )
 
 
@@ -116,7 +116,7 @@ def sign_es256_compact(
     var p = base64_url_encode_nopad(Span(payload_json.as_bytes()))
     var signing_input = h + String(".") + p
     var rs = ecdsa_p256_sign_deterministic(
-        Span[UInt8, origin_of(scalar)](scalar), signing_input.as_bytes()
+        Span(scalar), signing_input.as_bytes()
     )
     var sig = List[UInt8]()
     for i in range(64):
@@ -124,7 +124,7 @@ def sign_es256_compact(
     return (
         signing_input
         + String(".")
-        + base64_url_encode_nopad(Span[UInt8, origin_of(sig)](sig))
+        + base64_url_encode_nopad(Span(sig))
     )
 
 
@@ -132,13 +132,13 @@ def ec_public_jwk_parts(scalar: List[UInt8]) raises -> Tuple[String, String]:
     """The base64url `x` and `y` (32 bytes each) of the P-256 public key of
     `scalar`. Raises as `JwsSigner.es256` does for a bad scalar."""
     var key = JwsSigner.es256(
-        SecretValue(Span[UInt8, origin_of(scalar)](scalar))
+        SecretValue(Span(scalar))
     ).public_jwk()
     var x = key.x()
     var y = key.y()
     return (
-        base64_url_encode_nopad(Span[UInt8, origin_of(x)](x)),
-        base64_url_encode_nopad(Span[UInt8, origin_of(y)](y)),
+        base64_url_encode_nopad(Span(x)),
+        base64_url_encode_nopad(Span(y)),
     )
 
 

@@ -114,9 +114,9 @@ def test_the_shipped_ledger_passes_its_self_check() raises:
 
 
 def _row(
-    entry: String, status: UInt8, note: String, guard: String
+    entry: String, status: UInt8, note: String, `guard`: String
 ) -> PlanValidationRoute:
-    return PlanValidationRoute(String("a route"), entry, status, note, guard)
+    return PlanValidationRoute(String("a route"), entry, status, note, `guard`)
 
 
 def _good_rows() -> List[PlanValidationRoute]:
@@ -252,7 +252,7 @@ def test_an_uncovered_row_has_no_token_and_says_what_closes_it() raises:
         else:
             assert_true(rows[i].entry.byte_length() > 0)
         if rows[i].status == PV_ROUTE_COVERED:
-            assert_true(rows[i].guard.byte_length() > 0)
+            assert_true(rows[i].`guard`.byte_length() > 0)
     assert_true(uncovered > 0)
 
 
@@ -269,9 +269,9 @@ def test_every_covered_row_names_a_test_that_ships_in_this_package() raises:
     for i in range(len(rows)):
         if rows[i].status != PV_ROUTE_COVERED:
             continue
-        var dot = rows[i].guard.find(String(".")).or_else(-1)
+        var dot = rows[i].`guard`.find(String(".")).or_else(-1)
         assert_true(dot > 0, "guard has no '<file>.<test>' form: " + rows[i].entry)
-        var stem = String(rows[i].guard[byte=0:dot])
+        var stem = String(rows[i].`guard`[byte=0:dot])
         var found = False
         for j in range(len(shipped)):
             if shipped[j] == stem:

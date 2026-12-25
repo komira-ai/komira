@@ -422,7 +422,7 @@ def _without_exponent(text: String) -> String:
     else:
         out = String(digits[byte=0:point]) + "." + String(digits[byte=point:])
     if negative:
-        out = "-" + out
+        out = "-" + out.copy()
     return out^
 
 

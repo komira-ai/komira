@@ -96,7 +96,7 @@ def _leaf(n: Int) -> String:
     var out = String("")
     var v = n
     for _ in range(16):
-        out = String(digits[byte = v % 16 : v % 16 + 1]) + out
+        out = String(digits[byte = v % 16 : v % 16 + 1]) + out.copy()
         v = v // 16
     return out^
 

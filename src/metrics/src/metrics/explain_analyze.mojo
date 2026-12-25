@@ -214,7 +214,7 @@ def _format_time_value(ns: Int64) -> String:
     var frac_str = String(us_frac)
     # Pad to 3 digits.
     while frac_str.byte_length() < 3:
-        frac_str = "0" + frac_str
+        frac_str = "0" + frac_str.copy()
     return String(ms_whole) + "." + frac_str + " ms"
 
 

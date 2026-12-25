@@ -186,12 +186,12 @@ def _chain_membership(
     var out = List[Int]()
     for slot in range(builder._capacity):
         var cur = builder._hash_table[slot]
-        var guard = 0
+        var `guard` = 0
         while cur != _CHAIN_END:
             out.append(slot * 1_000_000 + cur)
             cur = builder._next_chain[cur]
-            guard += 1
-            if guard > builder.num_rows():
+            `guard` += 1
+            if `guard` > builder.num_rows():
                 raise Error(
                     "_chain_membership: a chain cycles (more links than"
                     " build rows) at bucket " + String(slot)
