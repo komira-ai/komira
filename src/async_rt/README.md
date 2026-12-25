@@ -31,11 +31,11 @@ async code is built from, in one package:
   (a `Stream[T]` trait and adapters), `morsel` (`MorselPool`) and `runtime`
   (`PerCoreAsyncRuntime`, `Worker`, `UnixListener` and `UnixStream`, and
   `submit_blocking` for blocking work on the fixed I/O lane).
-- `work_stealing`: the first pieces of the work-stealing runtime
-  ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)): a task cell any thread
-  may wake, cancel or run (`TaskRef`, `Notified`, `StealableTask`), and the
-  queues a worker takes tasks from (`LocalQueue`, `Stealer`, `GlobalQueue`).
-  There is no runtime on them yet: whoever holds a `Notified` runs it.
+- `work_stealing`: `WorkStealingRuntime`, unpinned workers that steal work,
+  for a service that shares its host
+  ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)); its tasks
+  (`StealableTask`, `TaskRef`, `Notified`) only yield or finish yet. Also its
+  queues (`LocalQueue`, `Stealer`, `GlobalQueue`) and `WorkStealingMetrics`.
 - `errors`: `IoError`, `AsyncError`, `CancelledError`, `TimeoutError`,
   `ChannelClosed`.
 
@@ -430,4 +430,60 @@ def main() raises:
     assert_false(Bool(stolen.take().run()))
     var next = mine.pop_lifo()  # task 4
     assert_false(Bool(next.take().run()))
+```
+
+A `WorkStealingRuntime` runs tasks of one body type on its workers. A spawn
+past `max_tasks` live tasks raises `TaskLimitError` at once; a join waits, on
+a thread outside the runtime, for the task's outcome. Shutting the runtime
+down (or dropping it) ends every task that has not finished CANCELLED:
+
+```mojo module
+from std.testing import assert_equal
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.task_cell import (
+    OUTCOME_CANCELLED,
+    StealableTask,
+    TaskStep,
+)
+
+struct Job(StealableTask):
+    comptime Output = Int
+    var n: Int
+
+    def __init__(out self, n: Int):
+        self.n = n
+
+    def step(mut self) -> TaskStep[Int]:
+        if self.n < 0:
+            return TaskStep[Int].parked()  # nothing wakes it in this example
+        if self.n > 0:
+            self.n -= 1
+            return TaskStep[Int].yielded()  # any worker may run the next step
+        return TaskStep[Int].done(42)
+
+
+def main() raises:
+    var rt = WorkStealingRuntime[Job](
+        WorkStealingConfig(max_tasks=2, worker_threads=Optional[Int](2))
+    )
+    var quick = rt.spawn(Job(3))
+    var answer = quick^.join()
+    assert_equal(answer.take_value(), 42)
+    var stuck = rt.spawn(Job(-1))
+    var also_stuck = rt.spawn(Job(-1))
+    var refused = String()
+    try:
+        _ = rt.spawn(Job(0))
+    except e:
+        refused = String(e)
+    assert_equal(
+        refused, "work-stealing runtime: task limit reached (max_tasks=2)"
+    )
+    assert_equal(rt.metrics().live_tasks, 2)
+    rt.signal_shutdown_all()  # dropping `rt` does the same
+    assert_equal(stuck^.join().kind(), OUTCOME_CANCELLED)
+    assert_equal(also_stuck^.join().kind(), OUTCOME_CANCELLED)
 ```

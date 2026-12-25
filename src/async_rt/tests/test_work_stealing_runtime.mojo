@@ -287,7 +287,7 @@ def test_work_stealing_runtime_conforms_runtime() raises:
     assert_equal(generic.drive(rt), 3)
     assert_equal(rt.poll_completions(2, Int32(-1)), 0)
 
-    var bads = List[Int](-1, 3)
+    var bads: List[Int] = [-1, 3]
     for i in range(len(bads)):
         var bad = bads[i]
         var refused = String()
@@ -332,6 +332,16 @@ def test_spawn_past_max_tasks_raises_task_limit_error() raises:
     accepted again."""
     var board = ArcPointer[_Board](_Board())
     var rt = _runtime(2, 4)
+    try:
+        _refuse_past_the_limit(rt, board)
+    except e:
+        _release(board, 1, 1, 1)
+        raise e^
+
+
+def _refuse_past_the_limit(
+    mut rt: WorkStealingRuntime[_Probe], mut board: ArcPointer[_Board]
+) raises:
     var handles = List[WorkStealingJoinHandle[_Probe]]()
     for _ in range(4):
         # Each raises word 0 when it starts, then waits for word 1.
@@ -366,7 +376,7 @@ def test_spawn_past_max_tasks_raises_task_limit_error() raises:
     assert_equal(board[].dropped[].load(), Int32(1))
 
     _raise(board, 1)
-    while len(handles) > 0:
+    for _ in range(len(handles)):
         assert_equal(_join_value(handles.pop()), 1)
     assert_equal(rt.metrics().live_tasks, 0)
     # The limit counts tasks alive, not tasks ever spawned.
@@ -387,6 +397,24 @@ def test_stalled_worker_queue_is_drained_by_others() raises:
     other task is in A's ring. H then holds A, and the second gate opens."""
     var board = ArcPointer[_Board](_Board())
     var rt = _runtime(2, 64)
+    try:
+        _drain_a_held_worker(rt, board)
+    except e:
+        # Let every held step finish, so the runtime can shut down and the
+        # failure is reported instead of a hang.
+        _release(board, 1, 2, 4)
+        raise e^
+
+
+def _release(mut board: ArcPointer[_Board], w1: Int, w2: Int, w3: Int):
+    _raise(board, w1)
+    _raise(board, w2)
+    _raise(board, w3)
+
+
+def _drain_a_held_worker(
+    mut rt: WorkStealingRuntime[_Probe], mut board: ArcPointer[_Board]
+) raises:
     # Word 0: the gates' arrivals; 1 and 2: the gates' releases; 3: H holds;
     # 4: H's release; 5: the yielders that finished.
     var gate_a = rt.spawn(_Probe(_HOLD, board, a=1, w1=0, w2=1))
@@ -426,7 +454,7 @@ def test_stalled_worker_queue_is_drained_by_others() raises:
 
     _raise(board, 4)
     assert_equal(_join_value(holder^), 1)
-    while len(yielders) > 0:
+    for _ in range(len(yielders)):
         assert_equal(_join_value(yielders.pop()), 1)
     _ = _join_value(gate_a^)
     _ = _join_value(gate_b^)
@@ -440,14 +468,16 @@ def test_parked_runtime_wake_is_not_lost() raises:
     var rt = _runtime(4, 64)
     for i in range(2000):
         assert_equal(_join_value(rt.spawn(_Probe(_DONE, board, a=i))), i)
-    for round in range(200):
+    for r in range(200):
         var batch = List[WorkStealingJoinHandle[_Probe]]()
         for i in range(8):
-            batch.append(rt.spawn(_Probe(_YIELD, board, a=round * 8 + i, left=i % 3)))
-        var i = 8
-        while len(batch) > 0:
-            i -= 1
-            assert_equal(_join_value(batch.pop()), round * 8 + i)
+            batch.append(
+                rt.spawn(_Probe(_YIELD, board, a=r * 8 + i, left=i % 3))
+            )
+        var expect = r * 8 + 8
+        for _ in range(len(batch)):
+            expect -= 1
+            assert_equal(_join_value(batch.pop()), expect)
     assert_equal(rt.metrics().live_tasks, 0)
 
 
@@ -468,6 +498,7 @@ def test_push_during_search_is_not_stranded() raises:
         var h = rt.spawn(_Probe(_HOLD, board, a=cycle + 1, w1=3, w2=5))
         assert_equal(_join_value(h^), cycle + 1)
         assert_equal(_join_value(y^), cycle + 1)
+    _ = rt^
 
 
 def test_one_spawn_wakes_one_worker() raises:
@@ -482,6 +513,7 @@ def test_one_spawn_wakes_one_worker() raises:
         assert_equal(_join_value(rt.spawn(_Probe(_DONE, board, a=i))), i)
         _await_all_parked(rt)
         assert_equal(_sum(rt.metrics(), 4), before + 1)
+    _ = rt^
 
 
 def test_searching_workers_never_exceed_half() raises:
@@ -495,11 +527,12 @@ def test_searching_workers_never_exceed_half() raises:
         var gates = List[WorkStealingJoinHandle[_Probe]]()
         for _ in range(4):
             gates.append(rt.spawn(_Probe(_GATE, board, a=4 * (cycle + 1), w1=0)))
-        while len(gates) > 0:
+        for _ in range(len(gates)):
             _ = _join_value(gates.pop())
     var peak = rt.metrics().searching_peak
     assert_true(peak >= 1, msg="a worker searched")
     assert_true(peak <= 2, msg="searching peak " + String(peak))
+    _ = rt^
 
 
 def test_worker_parks_after_one_failed_steal() raises:
@@ -509,17 +542,18 @@ def test_worker_parks_after_one_failed_steal() raises:
     would count more rounds than parks."""
     var board = ArcPointer[_Board](_Board())
     var rt = _runtime(4, 64)
-    for round in range(50):
+    for r in range(50):
         _await_all_parked(rt)
         var m = rt.metrics()
         for i in range(len(m.workers)):
             assert_equal(m.workers[i].steal_rounds, m.workers[i].park_count)
             assert_true(m.workers[i].park_count >= 1)
         var batch = List[WorkStealingJoinHandle[_Probe]]()
-        for i in range(round % 9):
+        for i in range(r % 9):
             batch.append(rt.spawn(_Probe(_YIELD, board, a=i, left=1)))
-        while len(batch) > 0:
+        for _ in range(len(batch)):
             _ = _join_value(batch.pop())
+    _ = rt^
 
 
 # -----------------------------------------------------------------------------
@@ -579,7 +613,7 @@ def test_shutdown_cancels_queued_tasks() raises:
     rt.signal_shutdown_all()
     assert_equal(rt.metrics().live_tasks, 0)
     assert_equal(rt.metrics().global_queue_depth, 0)
-    while len(handles) > 0:
+    for _ in range(len(handles)):
         assert_equal(_join_kind(handles.pop()), OUTCOME_CANCELLED)
     assert_equal(_word(board, 6), Int32(0))
     assert_equal(board[].dropped[].load(), Int32(41))
@@ -610,6 +644,7 @@ def test_config_refuses_bad_values() raises:
     assert_true(rt.worker_count() >= 1)
     var board = ArcPointer[_Board](_Board())
     assert_equal(_join_value(rt.spawn(_Probe(_DONE, board, a=2))), 2)
+    _ = rt^  # dropped only after the join: a dropped runtime shuts down
 
 
 def test_global_queue_interval_tunes_to_step_time() raises:

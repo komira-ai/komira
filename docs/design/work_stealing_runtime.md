@@ -286,7 +286,7 @@ read; this is the same as `host_probe` today.
 | **LIFO slot** (EXISTS, per worker, `LocalQueue` in `src/async_rt/work_stealing/local_queue.mojo`) | one task, touched only by its worker | 1 | The task already in it moves to the ring. |
 | **Local ring** (EXISTS, per worker, `LocalQueue` and `Stealer` in `local_queue.mojo`) | fixed ring; the owner pushes and pops, other workers steal | 256 | The owner moves 128 tasks and the new one to the global queue in one batch. |
 | **Global queue** (EXISTS, `GlobalQueue` in `src/async_rt/work_stealing/global_queue.mojo`) | intrusive linked list through the task headers, under a mutex, with an atomic length | no storage limit; its length is at most `max_tasks` | It cannot be full ([why](#why-a-wake-never-fails)). |
-| **Spawn limit** (NEW) | count of live tasks | `max_tasks` (config) | `spawn` raises `TaskLimitError` ("work-stealing runtime: task limit reached (max_tasks=N)"). |
+| **Spawn limit** (EXISTS, `WorkStealingRuntime.spawn` in `src/async_rt/work_stealing/runtime.mojo`) | count of live tasks | `max_tasks` (config) | `spawn` raises `TaskLimitError` ("work-stealing runtime: task limit reached (max_tasks=N)"). |
 
 **Where a task goes.**
 
@@ -614,9 +614,13 @@ through `wait_on_address` (EXISTS, `futex` on Linux, `__ulock_wait` on macOS) wi
 - **`notify_one`.** It reads the word with an atomic read-modify-write. If a worker is searching,
   or no worker is parked, it does nothing. Otherwise it takes the mutex, checks again, and wakes
   exactly one worker: the one that parked last. The woken worker starts as a searcher.
-- When a searcher finds work and it was the last searcher, it calls `notify_one`. Wake-ups chain,
-  one at a time. They never wake every worker at once.
-- At most half of the workers search at the same time.
+- When a searcher finds work and it was the last searcher, it looks at every worker's ring and
+  the global queue, and if any holds a task it calls `notify_one`. Wake-ups chain, one at a time.
+  They never wake every worker at once. tokio calls `notify_one` here without the look, so one
+  spawn into a parked runtime wakes two workers, and the second finds nothing; with the look it
+  wakes one. A task pushed after the look calls `notify_one` itself, which now finds no searcher.
+- At most half of the workers (rounded up) search at the same time. The check and the change of
+  the count are one compare-and-swap, so two workers that race cannot both pass it.
 - **Before it parks**, a worker records that it parks. If it was the last searcher, it then looks
   at every worker's ring and LIFO slot, the global queue and the driver once more, and if any has
   a task it calls `notify_one` (tokio's `notify_if_work_pending`). Without that look, a task pushed
@@ -683,7 +687,8 @@ its queues are full, and it returns no result.
 service's share of the host comes from the OS, through the cgroup's `cpu.weight` (and `cpu.max`
 when the host sets a quota). The runtime does not read `cpu.weight`; the host sets it.
 
-**Counters.** The runtime exports a snapshot (NEW `WorkStealingMetrics`, read with atomic loads)
+**Counters.** The runtime exports a snapshot (`WorkStealingMetrics`, read with atomic loads;
+EXISTS in `src/async_rt/work_stealing/metrics.mojo` with the counters of the parts built so far)
 so a test can see starvation:
 
 | Counter | Per | What it shows |
@@ -696,11 +701,13 @@ so a test can see starvation:
 | `steal_rounds` | worker | Rounds of stealing that found nothing and led to a park. |
 | `overflow_count` | worker | Times a full ring moved half to the global queue. |
 | `park_count`, `unpark_count` | worker | Parks, and wakes that ended a park. |
+| `parked_workers` | runtime | Workers parked now, with no wake on its way to them. |
 | `steps` | worker | Task steps run. |
 | `busy_ns` | worker | Time spent running steps. |
 | `ready_wait_ns` | worker | A histogram (powers of two) of the time from a task's wake to the start of its next step: the time it was ready but not running. |
 | `driver_polls`, `driver_events` | runtime | Driver polls and the events they returned. |
 | `registrations` | runtime | Registration entries in use. |
+| `searching_peak` | runtime | The most workers that searched at once. |
 | `registration_refused` | runtime | Registrations refused because the table was full. |
 | `budget_yields` | worker | Steps that ended because the task ran out of budget. |
 | `blocking_queue_depth`, `blocking_busy`, `blocking_refused` | runtime | The pool's queue, the threads running a job, and the jobs refused. |
@@ -736,7 +743,7 @@ change, or must stay off the new runtime, before a service uses it there.
 | `src/async_rt/runtime/task_context.mojo`, `TaskContext` | A task holds its worker's address and its reactor's address. | Not allowed in a stealable task. |
 | `src/azure_blob/azure_fs.mojo`, `src/gcp_firestore/firestore_watch_source.mojo`, `src/http_client/response_body.mojo`, `src/log_index/idle_index_hook.mojo`, `src/objectstore_gcs/grpc_backend.mojo` | Name `PerCoreAsyncRuntime` in library code. | Made generic over `[RT: Runtime]` (step 14). |
 | `src/async_rt/runtime/runtime.mojo`, `PerCoreAsyncRuntime.poll_completions` | Workers 0 and 1 are "independent async universes", and two threads must not drive one worker. | No change; the new runtime does not share this. |
-| `src/async_rt/runtime/runtime_trait.mojo`, the docstrings of `MODEL_*` and `Runtime` | They say the client branches on the model and sizes pools by `worker_count()`. | Correct the text when the conformer lands. |
+| `src/async_rt/runtime/runtime_trait.mojo`, the docstrings of `MODEL_*` and `Runtime` | They say the client branches on the model and sizes pools by `worker_count()`. | Corrected with the conformer (step 4). |
 
 ## Tests that fail first
 
