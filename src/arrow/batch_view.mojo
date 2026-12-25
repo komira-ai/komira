@@ -28,7 +28,7 @@
 #         fn length(self) -> Int
 #
 # IMPLEMENTATION NOTE — origin coercion (Mojo 1.0.0b1):
-#   RecordBatch.column_at(idx) returns `ref [self._columns._bytes]
+#   RecordBatch.column_at(idx) returns `ref [type_of(Span(self._columns._bytes)).origin]
 #   Column`, a sub-origin of the parent batch's lifetime. Mojo 1.0.0b1
 #   does NOT auto-coerce that sub-origin to the BatchView's parent
 #   `Self.origin` parameter, so a naive `Pointer(to=col)` in ColView's

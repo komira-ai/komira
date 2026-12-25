@@ -368,7 +368,7 @@ struct Morsel(Movable):
         return self.batch.num_columns()
 
     @always_inline
-    def column_at(self, index: Int) -> ref [self.batch._columns._bytes] Column[HeapRegion]:
+    def column_at(self, index: Int) -> ref [type_of(Span(self.batch._columns._bytes)).origin] Column[HeapRegion]:
         """Return a safe reference to the Column[HeapRegion] at the given index.
 
         The reference's lifetime is tied to the Morsel's batch column storage.
@@ -436,7 +436,7 @@ struct MorselArray(Movable, Sized):
         return len(self._inner)
 
     @always_inline
-    def __getitem__(self, index: Int) -> ref [self._inner._bytes] Morsel:
+    def __getitem__(self, index: Int) -> ref [type_of(Span(self._inner._bytes)).origin] Morsel:
         """Return a safe reference to the morsel at the given index.
 
         The reference's lifetime is tied to this MorselArray's storage.
@@ -453,7 +453,7 @@ struct MorselArray(Movable, Sized):
     #: the deprecated `_morsel_ref(index)`
     # wildcard-origin raw-pointer accessor was DELETED (zero callers; the
     # last 2 test callers migrated to the safe origin-tied `__getitem__`).
-    # Use `array[index]` (`ref [self._inner._bytes] Morsel`) for safe
+    # Use `array[index]` (`ref [type_of(Span(self._inner._bytes)).origin] Morsel`) for safe
     # access — holding the wildcard raw pointer across heap-owning
     # RecordBatch field reads was the gap6 byte-slab + wildcard hazard.
 
@@ -612,7 +612,7 @@ struct MorselViewArray(Movable, Sized):
         self._inner.append(view^)
 
     @always_inline
-    def __getitem__(self, index: Int) -> ref [self._inner._bytes] MorselView:
+    def __getitem__(self, index: Int) -> ref [type_of(Span(self._inner._bytes)).origin] MorselView:
         """Return a safe reference to the MorselView at the given index.
 
         The reference's lifetime is tied to this MorselViewArray's storage.

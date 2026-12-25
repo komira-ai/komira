@@ -47,7 +47,7 @@
 # _unsafe_ptr). So FinalizedIndex stores its COMPACTED arenas as List[Int] /
 # List[UInt8] (NOT Slab) and returns borrowed Spans the established way:
 # `Span[Int, origin_of(self._doc_ids_final)]` — the same constraint as
-# Slab.get returning `ref [self._bytes] T` (origin tied to the INNER field, not
+# Slab.get returning `ref [type_of(Span(self._bytes)).origin] T` (origin tied to the INNER field, not
 # bare self) — the same idiom as a string arena's get_span ->
 # `Span[UInt8, origin_of(self.bytes)]`. The BUILDER keeps Slab + the
 # forward-linked chain for the O(1) streaming append; finalize() compacts the

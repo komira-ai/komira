@@ -3491,7 +3491,7 @@ struct Column[K: MemoryRegion = HeapRegion](Movable):
         return len(self._children)
 
     @always_inline
-    def child_at(self, index: Int) -> ref [self._children._bytes] Column[HeapRegion]:
+    def child_at(self, index: Int) -> ref [type_of(Span(self._children._bytes)).origin] Column[HeapRegion]:
         """Safe reference to the child Column at `index`. The reference
         lifetime is tied to this Column's child storage."""
         return self._children[index]

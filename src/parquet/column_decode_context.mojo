@@ -204,7 +204,7 @@ struct ColumnDecodeContext(Movable, Deinitable):
     @always_inline
     def band_value_ref(
         ref self, idx: Int
-    ) -> ref [self._band_slots._bytes] OwnedAlignedBuffer:
+    ) -> ref [type_of(Span(self._band_slots._bytes)).origin] OwnedAlignedBuffer:
         """Column `idx`'s value or codes slot."""
         return self._band_slots[idx]
 
@@ -304,7 +304,7 @@ struct ColumnDecodeContext(Movable, Deinitable):
     @always_inline
     def band_cursor_read(
         self, c: Int
-    ) -> ref [self._band_cursors._bytes] ResumableColumnCursor:
+    ) -> ref [type_of(Span(self._band_cursors._bytes)).origin] ResumableColumnCursor:
         """Band cursor `c`, read-only."""
         return self._band_cursors[c]
 

@@ -17,7 +17,7 @@
 
 # =============================================================================
 # Children are reached through the safe
-# `child_at(index) -> ref [_children._bytes] Column` accessor. This file
+# `child_at(index) -> ref [type_of(Span(_children._bytes)).origin] Column` accessor. This file
 # contains zero wildcard-origin sites.
 # =============================================================================
 
@@ -340,7 +340,7 @@ struct StructArray(Movable, Sized):
         return self.field_names[index]
 
     @always_inline
-    def child_at(self, index: Int) -> ref [self._children._bytes] Column[HeapRegion]:
+    def child_at(self, index: Int) -> ref [type_of(Span(self._children._bytes)).origin] Column[HeapRegion]:
         """Return a safe reference to the child Column[HeapRegion] at `index`.
 
         The reference's lifetime is tied to this StructArray's child

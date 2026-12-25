@@ -824,11 +824,11 @@ struct PerCoreAsyncRuntime[
         """Multi-worker accessor. Returns a ref to the i-th worker.
 
         Origin form: Slab.__getitem__ returns
-        `ref [self._bytes] T`, so the parametric origin must propagate to
+        `ref [type_of(Span(self._bytes)).origin] T`, so the parametric origin must propagate to
         `self._workers._bytes`. The `[i]` returns
-        `ref [self._workers._bytes] OwnedPointer[Worker[S]]`; the trailing
+        `ref [type_of(Span(self._workers._bytes)).origin] OwnedPointer[Worker[S]]`; the trailing
         `[]` derefs the OwnedPointer to give `Worker[S]`. The compound
-        origin chain elaborates to `ref [self._workers._bytes] Worker[S]`.
+        origin chain elaborates to `ref [type_of(Span(self._workers._bytes)).origin] Worker[S]`.
 
         PANICS (via Slab.__getitem__) if `i` is out of bounds. Use
         `worker_count()` first.
