@@ -4,9 +4,9 @@
 #
 # On scratch files under $TEST_TMPDIR (private to this run): a file with no
 # such attribute answers `None`; a file given the attribute answers its
-# length, 0 for an empty value; a symbolic link to that file answers `None` (the link itself is
-# asked, never followed); a missing path raises ENOENT and a name holding a
-# NUL byte EINVAL, by exact text.
+# length, 0 for an empty value; a symbolic link to that file answers `None`
+# (the link itself is asked, never followed); a missing path raises ENOENT
+# and a name holding a NUL byte EINVAL, by exact text.
 #
 # The attribute is set with setxattr(2), called directly here the way
 # test_path_calls.mojo calls symlink: the package reads attributes and does
@@ -59,6 +59,14 @@ def _write(path: String, text: String) raises:
 def _set_attribute(path: String, name: String, value: String) -> Bool:
     """setxattr(2) of `name` = `value` on `path`; False when the file system
     refuses it."""
+    # FFI-BOUNDARY: libc's `setxattr(const char *path, const char *name,
+    # const void *value, size_t size, int flags)` on Linux, and
+    # `setxattr(const char *path, const char *name, const void *value,
+    # size_t size, u_int32_t position, int options)` on macOS. The three
+    # buffers `p`, `n` and `v` are lists this function owns and frees when
+    # it returns, after the synchronous call; the kernel copies the two
+    # NUL-terminated strings and the value's first `size` bytes, and keeps
+    # no pointer. Only this test sets an attribute: the package reads them.
     var p = _c(path)
     var n = _c(name)
     var v = _c(value)

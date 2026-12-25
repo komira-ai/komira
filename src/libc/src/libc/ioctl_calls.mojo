@@ -22,14 +22,24 @@
 # Bounded by construction: an `IoctlArg` has `IOCTL_MAX_ATTACHED` slots,
 # two fields fixed when it is made.
 #
+# The request numbers come from the platform's headers, never from Mojo:
+# `IoctlRequest.number()` for the requests named here, and `ioctl_request`
+# for a request built from a direction, a group, a number and a size (the
+# Linux IPMI device's IPMICTL_SEND_COMMAND is `_IOR('i', 13, struct
+# ipmi_req)`).
+#
 # FFI-BOUNDARY: `komira_libc_ioctl_size(unsigned long long) -> long long`
-# takes and returns integers; `komira_libc_ioctl(int fd, unsigned long long
-# request, unsigned char *block, long long len, long long off0, unsigned
-# char *buf0, long long off1, unsigned char *buf1, long long *result)`
-# (native/komira_libc_at.c) takes the block, the two attached buffers and
-# the result slot, all owned by the `IoctlArg` (or by `ioctl` as a local)
-# that outlives the call; the C side writes the two addresses into the
-# block, makes the call, zeroes them again, and keeps no pointer.
+# and `komira_libc_ioctl_request(int) -> unsigned long long` take and return
+# integers only. `komira_libc_ioctl_encode(int, unsigned, unsigned, unsigned long
+# long, unsigned long long *out) -> int` writes one value into `out`, a
+# local of `ioctl_request`, and keeps no pointer. `komira_libc_ioctl(int
+# fd, unsigned long long request, unsigned char *block, long long len, long
+# long off0, unsigned char *buf0, long long off1, unsigned char *buf1, long
+# long *result)` (native/komira_libc_at.c) takes the block, the two
+# attached buffers and the result slot, all owned by the `IoctlArg` (or by
+# `ioctl` as a local) that outlives the call; the C side writes the two
+# addresses into the block, makes the call, zeroes them again, and keeps no
+# pointer.
 # =============================================================================
 
 from std.ffi import external_call
@@ -43,6 +53,74 @@ comptime IOCTL_MAX_ATTACHED = 2
 
 # The bytes of an address written into the block: the size of a pointer.
 comptime _ADDRESS_BYTES = size_of[Int]()
+
+
+@fieldwise_init
+struct IoctlRequest(Equatable, ImplicitlyCopyable):
+    """A request named here and numbered by the platform: `number()` is
+    the value the platform's headers give it, 0 where the platform has no
+    such request. `FIONREAD`: the bytes waiting to be read, into an int.
+    `TIOCGWINSZ`: a terminal's window size. `SIOCETHTOOL`: an ethtool
+    command of a network interface, Linux only."""
+
+    var _ours: Int32
+
+    comptime FIONREAD = IoctlRequest(1)
+    comptime TIOCGWINSZ = IoctlRequest(2)
+    comptime SIOCETHTOOL = IoctlRequest(3)
+
+    def __eq__(self, other: Self) -> Bool:
+        return self._ours == other._ours
+
+    def number(self) -> UInt64:
+        """The platform's number of the request, 0 where it has none."""
+        return external_call["komira_libc_ioctl_request", UInt64](self._ours)
+
+
+@fieldwise_init
+struct IoctlDirection(Equatable, ImplicitlyCopyable):
+    """Which way the argument of an encoded request goes, as C's macros name
+    it: `NONE` (_IO), `READ` (_IOR: the kernel writes the argument), `WRITE`
+    (_IOW: the kernel reads it), `READ_WRITE` (_IOWR)."""
+
+    var _ours: Int32
+
+    comptime NONE = IoctlDirection(0)
+    comptime READ = IoctlDirection(1)
+    comptime WRITE = IoctlDirection(2)
+    comptime READ_WRITE = IoctlDirection(3)
+
+    def __eq__(self, other: Self) -> Bool:
+        return self._ours == other._ours
+
+
+def ioctl_request(
+    direction: IoctlDirection, group: UInt8, nr: UInt8, size: Int
+) raises SysError -> UInt64:
+    """The request number the platform's macros give for `direction`, the
+    type (group) `group`, the number `nr` and an argument of `size` bytes:
+    what `_IOR(group, nr, T)` and its kin write in C with
+    `size = sizeof(T)`.
+    `ioctl` refuses a block smaller than `size` for such a request.
+
+    Raises a `SysError` (EINVAL) for a size the encoding cannot hold
+    (negative, or 2^14 bytes and more on Linux, 2^13 on macOS).
+    """
+    if size < 0:
+        _refuse("a request of " + String(size) + " bytes cannot be encoded")
+    var number = List[UInt64](length=1, fill=UInt64(0))
+    # SAFETY: `number` is a local of one slot that outlives the synchronous
+    # call, which writes it and keeps no pointer.
+    var e = external_call["komira_libc_ioctl_encode", Int32](
+        direction._ours,
+        UInt32(group),
+        UInt32(nr),
+        UInt64(size),
+        number.unsafe_ptr(),
+    )
+    if e != 0:
+        _refuse("a request of " + String(size) + " bytes cannot be encoded")
+    return number[0]
 
 
 def _refuse(why: String) raises SysError:

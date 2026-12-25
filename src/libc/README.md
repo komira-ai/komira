@@ -59,7 +59,10 @@ each name from its module:
   buffers whose addresses are written into the block for the call (a
   request whose argument points to other buffers, such as the Linux IPMI
   device's). A block smaller than the size the request number encodes is
-  refused before the call.
+  refused before the call. Request numbers come from the platform's
+  headers: `IoctlRequest` (`FIONREAD`, `TIOCGWINSZ`, `SIOCETHTOOL`) and
+  `ioctl_request`, which encodes an `IoctlDirection`, a group, a number and
+  a size as C's `_IOR` and its kin do.
 - `libc.dir_walk`: `list_dir`, the entries of one directory in byte
   order of their names, and `walk_dir`, every entry below a root by relative
   path, bottom-up; each `DirEntry` carries the `lstat` facts, and no symbolic
@@ -630,19 +633,25 @@ comptime if CompilationTarget.is_linux():
 
 A file the host trusts is opened with `open_trusted`: here a file only its
 owner may write. A symbolic link to it is refused by name, not followed;
-the file itself opens. A fresh file carries no extended attribute, and on
-Linux `ioctl` with FIONREAD writes the count of bytes waiting in a pipe
-into its block:
+the file itself opens. A fresh file carries no extended attribute.
+`ioctl` with FIONREAD writes the count of bytes waiting in a pipe into its
+block, and a block can carry the address of an attached buffer, which
+`attach` refuses to place over another:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
 ```mojo
 from std.os import remove, rmdir
 from std.os.path import exists
-from std.sys.info import CompilationTarget
 from std.tempfile import mkdtemp
 from libc.at_calls import at_cwd, fchmodat, symlinkat
 from libc.fd_write_all import write_all_fd
-from libc.ioctl_calls import IoctlArg, ioctl
+from libc.ioctl_calls import (
+    IoctlArg,
+    IoctlDirection,
+    IoctlRequest,
+    ioctl,
+    ioctl_request,
+)
 from libc.pipe import make_pipe
 from libc.process_calls import geteuid
 from libc.trusted_open import TrustRefusal, TrustRule, open_trusted
@@ -674,16 +683,33 @@ try:
         size = None  # a file system that keeps no attributes: ENOTSUP
     assert_false(Bool(size))
 
-    comptime if CompilationTarget.is_linux():
-        var p = make_pipe()
-        var hello = List[UInt8]()
-        for b in "hello".as_bytes():
-            hello.append(b)
-        _ = write_all_fd(p.write_end.raw(), Span(hello), "pipe")
-        var arg = IoctlArg(List[UInt8](length=4, fill=UInt8(0)))
-        _ = ioctl(p.read_end.raw(), 0x541B, arg)  # FIONREAD
-        _ = p^
-        assert_equal(Int(arg.block[0]), 5)
+    var p = make_pipe()
+    var hello = List[UInt8]()
+    for b in "hello".as_bytes():
+        hello.append(b)
+    _ = write_all_fd(p.write_end.raw(), Span(hello), "pipe")
+    var count = IoctlArg(List[UInt8](length=4, fill=UInt8(0)))
+    _ = ioctl(p.read_end.raw(), IoctlRequest.FIONREAD.number(), count)
+    _ = p^
+    assert_equal(Int(count.block[0]), 5)
+
+    # A block whose first 8 bytes are to hold the address of a buffer, as
+    # an `ipmi_req` holds its message data; the request it would go with
+    # is built from the platform's macros.
+    var request = IoctlArg(List[UInt8](length=16, fill=UInt8(0)))
+    request.attach(0, List[UInt8](length=32, fill=UInt8(0)))
+    assert_equal(request.attached_count(), 1)
+    assert_equal(len(request.attached(0)), 32)
+    var overlapping = False
+    try:
+        request.attach(4, List[UInt8](length=1, fill=UInt8(0)))
+    except e:
+        overlapping = True
+    assert_true(overlapping)
+    var number = ioctl_request(
+        IoctlDirection.READ, UInt8(ord("i")), 13, len(request.block)
+    )
+    assert_true(number != 0)
 finally:
     for name in [link, path]:
         if exists(name):
@@ -702,7 +728,7 @@ finally:
 | `trusted_open.mojo` | `TrustRule`, `TrustRefusal`, `TrustError`, `open_trusted` |
 | `fd_write_all.mojo` | `write_all_fd` |
 | `file_calls.mojo` | `FsType`, `fstat`, `fchown`, `fchmod`, `statfs`, `fstatfs` |
-| `ioctl_calls.mojo` | `IOCTL_MAX_ATTACHED`, `IoctlArg`, `ioctl` |
+| `ioctl_calls.mojo` | `IOCTL_MAX_ATTACHED`, `IoctlRequest`, `IoctlDirection`, `ioctl_request`, `IoctlArg`, `ioctl` |
 | `mount_calls.mojo` | `MountAttrs`, `open_tree_clone`, `mount_setattr`, `move_mount` |
 | `namespaces.mojo` | `Namespace`, `NsListeners`, `unshare`, `setns`, `bind_in_netns` |
 | `native/komira_libc_at.c` | the C of `at_calls`, `file_calls`, `ioctl_calls` and `xattr_calls`, and the errno names and kinds |

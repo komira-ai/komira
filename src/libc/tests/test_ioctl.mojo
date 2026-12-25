@@ -15,7 +15,8 @@
 #   loopback interface and asking its link state needs no privilege; no
 #   packet is sent.
 # - A request that encodes a larger argument than the block holds is
-#   refused (EINVAL) before the call.
+#   refused (EINVAL) before the call; a block of exactly that size reaches
+#   the kernel.
 # - An attachment whose address would not fit in the block (past its end or
 #   at a negative offset), an empty one, a second one over the first's
 #   slot, and a third one are each refused by exact text, and so is asking
@@ -23,43 +24,60 @@
 # - A request the descriptor does not take (TIOCGWINSZ on a pipe) answers
 #   ENOTTY and a descriptor that is not open EBADF, by exact text.
 #
-# The request numbers are Linux's on x86_64 and arm64 and macOS's on arm64,
-# the release platforms; SIOCETHTOOL has no macOS counterpart, and that
-# case prints `SKIP <test>: <reason>` there.
+# - `ioctl_request` gives each direction, group and number its own request
+#   and refuses a size the encoding cannot hold; the named requests are the
+#   platform's own numbers.
+#
+# Every request number comes from the C shim (`IoctlRequest.number()`,
+# `ioctl_request`, `komira_libc_ethtool_glink`), none is spelled here.
+# SIOCETHTOOL has no macOS counterpart, and that case prints
+# `SKIP <test>: <reason>` there.
 # =============================================================================
 
+from std.ffi import external_call
 from std.sys import size_of
 from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true
 
 from libc.fd_write_all import write_all_fd
-from libc.ioctl_calls import IoctlArg, ioctl
+from libc.ioctl_calls import (
+    IoctlArg,
+    IoctlDirection,
+    IoctlRequest,
+    ioctl,
+    ioctl_request,
+)
 from libc.pipe import make_pipe
 from libc.sys_error import Errno, SysError
 from libc.unix_socket import unix_socketpair
 
 
 def _fionread() -> UInt64:
-    comptime if CompilationTarget.is_macos():
-        return 0x4004667F  # _IOR('f', 127, int)
-    else:
-        return 0x541B
+    return IoctlRequest.FIONREAD.number()
 
 
 def _tiocgwinsz() -> UInt64:
-    comptime if CompilationTarget.is_macos():
-        return 0x40087468  # _IOR('t', 104, struct winsize)
-    else:
-        return 0x5413
+    return IoctlRequest.TIOCGWINSZ.number()
 
 
-# Linux's SIOCETHTOOL and ETHTOOL_GLINK (linux/sockios.h, linux/ethtool.h).
-comptime _SIOCETHTOOL: UInt64 = 0x8946
-comptime _ETHTOOL_GLINK = 0x0000000A
-# struct ifreq: the interface name in 16 bytes, then the union whose
-# `ifr_data` is a pointer; 40 bytes in all on a 64-bit platform.
-comptime _IFREQ_BYTES = 40
-comptime _IFR_DATA_OFFSET = 16
+def _ethtool_glink() -> UInt32:
+    # FFI-BOUNDARY: `komira_libc_ethtool_glink(void) -> unsigned`
+    # (native/komira_libc_at.c) takes nothing and returns linux/ethtool.h's
+    # ETHTOOL_GLINK: no pointer crosses.
+    return external_call["komira_libc_ethtool_glink", UInt32]()
+
+
+def _ifreq_bytes() -> Int:
+    # FFI-BOUNDARY: `komira_libc_ifreq_bytes(void) -> long long` and
+    # `komira_libc_ifreq_data_offset(void) -> long long`
+    # (native/komira_libc_at.c) take nothing and return sizeof(struct ifreq)
+    # and offsetof(struct ifreq, ifr_data): no pointer crosses.
+    return Int(external_call["komira_libc_ifreq_bytes", Int64]())
+
+
+def _ifr_data_offset() -> Int:
+    # FFI-BOUNDARY: as `_ifreq_bytes`.
+    return Int(external_call["komira_libc_ifreq_data_offset", Int64]())
 
 
 def _read_u32(bytes: List[UInt8], at: Int) -> UInt32:
@@ -116,20 +134,21 @@ def test_fionread_writes_the_count_into_the_block() raises:
 
 def test_an_attached_buffer_is_pointed_to_from_the_block() raises:
     var pair = unix_socketpair()
-    var ifreq = List[UInt8](length=_IFREQ_BYTES, fill=UInt8(0))
+    var data_offset = _ifr_data_offset()
+    var ifreq = List[UInt8](length=_ifreq_bytes(), fill=UInt8(0))
     ifreq[0] = UInt8(ord("l"))
     ifreq[1] = UInt8(ord("o"))
     var arg = IoctlArg(ifreq^)
-    arg.attach(_IFR_DATA_OFFSET, _u32_bytes(_ETHTOOL_GLINK, 0xFFFFFFFF))
+    arg.attach(data_offset, _u32_bytes(_ethtool_glink(), 0xFFFFFFFF))
     # A second buffer in the union's unused bytes, which SIOCETHTOOL does not
     # read: had the two slots been crossed, the kernel would have written
     # the link state into this one and the first would be unchanged.
     comptime word = size_of[Int]()
-    arg.attach(_IFR_DATA_OFFSET + word, _u32_bytes(0xA5A5A5A5, 0xA5A5A5A5))
-    var rc = ioctl(pair.first.raw(), _SIOCETHTOOL, arg)
+    arg.attach(data_offset + word, _u32_bytes(0xA5A5A5A5, 0xA5A5A5A5))
+    var rc = ioctl(pair.first.raw(), IoctlRequest.SIOCETHTOOL.number(), arg)
     assert_equal(Int(rc), 0)
     var value = arg.attached(0)
-    assert_equal(_read_u32(value, 0), UInt32(_ETHTOOL_GLINK))
+    assert_equal(_read_u32(value, 0), _ethtool_glink())
     var link = _read_u32(value, 4)
     assert_true(link == 0 or link == 1, "link state " + String(link))
     var untouched = arg.attached(1)
@@ -139,31 +158,24 @@ def test_an_attached_buffer_is_pointed_to_from_the_block() raises:
     # is left in the block: both slots are zero again.
     assert_equal(arg.block[0], UInt8(ord("l")))
     assert_equal(arg.block[1], UInt8(ord("o")))
-    for i in range(_IFR_DATA_OFFSET, _IFR_DATA_OFFSET + 2 * word):
+    for i in range(data_offset, data_offset + 2 * word):
         assert_equal(arg.block[i], UInt8(0), "address byte " + String(i))
     # A call that fails zeroes them too: TIOCGWINSZ is not a socket's.
     var e = _ioctl_error(pair.first.raw(), _tiocgwinsz(), arg)
     _ = pair^
     assert_true(e.errno == Errno.ENOTTY, String(e))
-    for i in range(_IFR_DATA_OFFSET, _IFR_DATA_OFFSET + 2 * word):
+    for i in range(data_offset, data_offset + 2 * word):
         assert_equal(arg.block[i], UInt8(0), "address byte " + String(i))
 
 
 def test_a_request_larger_than_the_block_is_refused() raises:
     var pipe = make_pipe()
-    # FIONREAD's argument is a 4-byte int; a 2-byte block cannot hold it.
-    var arg = IoctlArg(List[UInt8](length=2, fill=UInt8(0)))
-    var request = _fionread()
-    comptime if not CompilationTarget.is_macos():
-        # Linux's FIONREAD encodes no size: ask _IOR('x', 1, 64 bytes)
-        # instead, which no descriptor here takes, so only the size check can
-        # refuse it before the call.
-        request = (
-            (UInt64(2) << 30) | (UInt64(64) << 16) | (UInt64(ord("x")) << 8) | 1
-        )
-    var e = _ioctl_error(pipe.read_end.raw(), request, arg)
     var fd = pipe.read_end.raw()
-    _ = pipe^
+    # _IOR('x', 1, 64 bytes), which no descriptor here takes: a 2-byte block
+    # is refused before the call, so only the size check can answer.
+    var request = ioctl_request(IoctlDirection.READ, UInt8(ord("x")), 1, 64)
+    var arg = IoctlArg(List[UInt8](length=2, fill=UInt8(0)))
+    var e = _ioctl_error(fd, request, arg)
     assert_true(e.errno == Errno.EINVAL, String(e))
     assert_equal(
         String(e),
@@ -173,6 +185,54 @@ def test_a_request_larger_than_the_block_is_refused() raises:
     )
     for b in arg.block:
         assert_equal(b, UInt8(0), "the block is left as it was")
+    # A block of exactly the encoded size passes the check and reaches the
+    # kernel, which does not take the request on a pipe.
+    var exact = IoctlArg(List[UInt8](length=64, fill=UInt8(0)))
+    var asked = _ioctl_error(fd, request, exact)
+    _ = pipe^
+    assert_true(asked.errno == Errno.ENOTTY, String(asked))
+
+
+def test_request_numbers_come_from_the_platform() raises:
+    # Each direction of one group, number and size is its own request, and
+    # the same arguments give the same number.
+    var x = UInt8(ord("x"))
+    var none = ioctl_request(IoctlDirection.NONE, x, 1, 0)
+    var read = ioctl_request(IoctlDirection.READ, x, 1, 8)
+    var write = ioctl_request(IoctlDirection.WRITE, x, 1, 8)
+    var both = ioctl_request(IoctlDirection.READ_WRITE, x, 1, 8)
+    assert_true(read != write and read != both and write != both)
+    assert_true(none != read)
+    assert_equal(read, ioctl_request(IoctlDirection.READ, x, 1, 8))
+    assert_true(read != ioctl_request(IoctlDirection.READ, x, 2, 8))
+    var y = UInt8(ord("y"))
+    assert_true(read != ioctl_request(IoctlDirection.READ, y, 1, 8))
+    assert_true(IoctlDirection.READ == IoctlDirection.READ)
+    assert_true(not (IoctlDirection.READ == IoctlDirection.WRITE))
+    # A size the encoding cannot hold is refused by exact text.
+    for size in [-1, 1 << 14]:
+        var refused = String("no error")
+        try:
+            _ = ioctl_request(IoctlDirection.READ, x, 1, size)
+        except e:
+            refused = String(e)
+        assert_equal(
+            refused,
+            "ioctl: a request of " + String(size)
+            + " bytes cannot be encoded: EINVAL (errno 22)",
+        )
+    # The named requests are the platform's: distinct, and SIOCETHTOOL only
+    # where the platform has it.
+    assert_true(_fionread() != 0 and _tiocgwinsz() != 0)
+    assert_true(_fionread() != _tiocgwinsz())
+    assert_true(IoctlRequest.FIONREAD == IoctlRequest.FIONREAD)
+    assert_true(not (IoctlRequest.FIONREAD == IoctlRequest.TIOCGWINSZ))
+    comptime if CompilationTarget.is_macos():
+        assert_equal(IoctlRequest.SIOCETHTOOL.number(), UInt64(0))
+        assert_equal(_ethtool_glink(), UInt32(0))
+    else:
+        assert_true(IoctlRequest.SIOCETHTOOL.number() != 0)
+        assert_true(_ethtool_glink() != 0)
 
 
 def test_attachments_that_do_not_fit_are_refused() raises:
@@ -282,6 +342,7 @@ def main() raises:
     else:
         suite.test[test_an_attached_buffer_is_pointed_to_from_the_block]()
     suite.test[test_a_request_larger_than_the_block_is_refused]()
+    suite.test[test_request_numbers_come_from_the_platform]()
     suite.test[test_attachments_that_do_not_fit_are_refused]()
     suite.test[test_asking_for_a_slot_that_holds_no_buffer_is_refused]()
     suite.test[test_a_request_the_descriptor_does_not_take_answers_its_errno]()

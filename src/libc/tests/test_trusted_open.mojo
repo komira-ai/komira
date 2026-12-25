@@ -64,6 +64,14 @@ def _c(text: String) -> List[UInt8]:
     return out^
 
 
+# FFI-BOUNDARY: libc's `chmod(const char *path, mode_t mode)` and
+# `mkfifo(const char *path, mode_t mode)`, called by the two fixtures below
+# to make the scratch files the cases need. Each fixture owns its path
+# buffer `p`, a NUL-terminated list it frees when it returns, after the
+# synchronous call; the kernel reads the path during the call and keeps no
+# pointer.
+
+
 def _chmod(path: String, mode: Int) raises:
     var p = _c(path)
     # SAFETY: `p` is a NUL-terminated local that outlives the synchronous

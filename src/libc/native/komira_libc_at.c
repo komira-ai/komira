@@ -37,6 +37,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -46,9 +47,12 @@
 #include <unistd.h>
 
 #if defined(__linux__)
+#include <linux/ethtool.h>
 #include <linux/ioctl.h>
 #include <linux/magic.h>
 #include <linux/openat2.h>
+#include <linux/sockios.h>
+#include <net/if.h>
 #include <sys/statfs.h>
 #include <sys/syscall.h>
 #else
@@ -492,6 +496,97 @@ long long komira_libc_ioctl_size(unsigned long long request) {
     return (long long)IOCPARM_LEN((unsigned long)request);
 #else
     return (long long)_IOC_SIZE((unsigned long)request);
+#endif
+}
+
+// The requests of `IoctlRequest` in ioctl_calls.mojo, as this platform
+// numbers them; 0 for one the platform does not have (SIOCETHTOOL on macOS).
+#define KOMIRA_IOCTL_FIONREAD 1
+#define KOMIRA_IOCTL_TIOCGWINSZ 2
+#define KOMIRA_IOCTL_SIOCETHTOOL 3
+unsigned long long komira_libc_ioctl_request(int ours) {
+    switch (ours) {
+        case KOMIRA_IOCTL_FIONREAD: return (unsigned long long)FIONREAD;
+        case KOMIRA_IOCTL_TIOCGWINSZ: return (unsigned long long)TIOCGWINSZ;
+#if defined(SIOCETHTOOL)
+        case KOMIRA_IOCTL_SIOCETHTOOL: return (unsigned long long)SIOCETHTOOL;
+#endif
+        default: return 0;
+    }
+}
+
+// The directions of `IoctlDirection` in ioctl_calls.mojo.
+#define KOMIRA_IOCTL_NONE 0
+#define KOMIRA_IOCTL_READ 1
+#define KOMIRA_IOCTL_WRITE 2
+#define KOMIRA_IOCTL_READ_WRITE 3
+
+// The request number the platform's own macros give for the direction
+// `ours`, the type `type`, the number `nr` and an argument of `size` bytes
+// (Linux _IOC, macOS _IOC with IOC_OUT, IOC_IN and IOC_VOID), into `*out`:
+// what _IOR, _IOW, _IOWR and _IO write in C. READ is the kernel writing the
+// argument (_IOR), WRITE the kernel reading it (_IOW). Returns 0, or EINVAL
+// for a direction this package does not name or a size the encoding cannot
+// hold.
+int komira_libc_ioctl_encode(int ours, unsigned int type, unsigned int nr,
+                             unsigned long long size,
+                             unsigned long long *out) {
+    unsigned long dir;
+#if defined(__APPLE__)
+    switch (ours) {
+        case KOMIRA_IOCTL_NONE: dir = IOC_VOID; break;
+        case KOMIRA_IOCTL_READ: dir = IOC_OUT; break;
+        case KOMIRA_IOCTL_WRITE: dir = IOC_IN; break;
+        case KOMIRA_IOCTL_READ_WRITE: dir = IOC_INOUT; break;
+        default: return EINVAL;
+    }
+    if (size > IOCPARM_MASK) {
+        return EINVAL;
+    }
+#else
+    switch (ours) {
+        case KOMIRA_IOCTL_NONE: dir = _IOC_NONE; break;
+        case KOMIRA_IOCTL_READ: dir = _IOC_READ; break;
+        case KOMIRA_IOCTL_WRITE: dir = _IOC_WRITE; break;
+        case KOMIRA_IOCTL_READ_WRITE: dir = _IOC_READ | _IOC_WRITE; break;
+        default: return EINVAL;
+    }
+    if (size >= (1ULL << _IOC_SIZEBITS)) {
+        return EINVAL;
+    }
+#endif
+    *out = (unsigned long long)_IOC(dir, type & 0xff, nr & 0xff,
+                                    (unsigned long)size);
+    return 0;
+}
+
+// The `cmd` of ETHTOOL_GLINK (linux/ethtool.h), the link state an
+// SIOCETHTOOL request reads; 0 on a platform without ethtool. Only the tests
+// of ioctl_calls ask it.
+unsigned int komira_libc_ethtool_glink(void) {
+#if defined(__linux__)
+    return ETHTOOL_GLINK;
+#else
+    return 0;
+#endif
+}
+
+// The size of a struct ifreq and the offset of its `ifr_data`, the shape
+// of an SIOCETHTOOL argument; 0 for both on a platform without ethtool.
+// Only the tests of ioctl_calls ask them.
+long long komira_libc_ifreq_bytes(void) {
+#if defined(__linux__)
+    return (long long)sizeof(struct ifreq);
+#else
+    return 0;
+#endif
+}
+
+long long komira_libc_ifreq_data_offset(void) {
+#if defined(__linux__)
+    return (long long)offsetof(struct ifreq, ifr_data);
+#else
+    return 0;
 #endif
 }
 
