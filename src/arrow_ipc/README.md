@@ -21,7 +21,7 @@ Encode a nullable `INT32` column and a `STRING` column as one RecordBatch
 message, then decode the frame back into columns. Values and nulls survive
 the round trip.
 
-```mojo
+```mojo module
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.column_builder import ColumnBuilder
@@ -32,40 +32,42 @@ from byte_buffer.heap_region import HeapRegion
 from containers.slab import Slab
 from std.testing import assert_equal, assert_false, assert_true
 
-var counts = ColumnBuilder[DType.int32].with_capacity(3)
-counts.append(Int32(7))
-counts.append_null()
-counts.append(Int32(-3))
 
-var words: List[String] = ["alpha", "beta", "gamma"]
+def main() raises:
+    var counts = ColumnBuilder[DType.int32].with_capacity(3)
+    counts.append(Int32(7))
+    counts.append_null()
+    counts.append(Int32(-3))
 
-var columns = Slab[Column[HeapRegion]]()
-columns.append(counts^.materialize())
-columns.append(Column.from_string(StringArray.from_strings(words)))
-var frame = encode_record_batch_message(columns^)
+    var words: List[String] = ["alpha", "beta", "gamma"]
 
-# The frame starts with the IPC continuation marker 0xFFFFFFFF.
-var view = frame.view_ro()
-for i in range(4):
-    assert_equal(view.get_typed[UInt8](i), UInt8(0xFF))
+    var columns = Slab[Column[HeapRegion]]()
+    columns.append(counts^.materialize())
+    columns.append(Column.from_string(StringArray.from_strings(words)))
+    var frame = encode_record_batch_message(columns^)
 
-var types: List[ArrowType] = [ArrowType.INT32, ArrowType.STRING]
-var decoded = decode_record_batch_message(frame^, types^)
-assert_equal(len(decoded), 2)
+    # The frame starts with the IPC continuation marker 0xFFFFFFFF.
+    var view = frame.view_ro()
+    for i in range(4):
+        assert_equal(view.get_typed[UInt8](i), UInt8(0xFF))
 
-assert_equal(decoded[0].arrow_type, ArrowType.INT32)
-assert_equal(decoded[0].length(), 3)
-assert_equal(decoded[0].null_count(), 1)
-assert_false(decoded[0].is_null_at(0))
-assert_true(decoded[0].is_null_at(1))
-var ints = decoded[0].as_primitive[DType.int32]()
-assert_equal(ints.get(0), Int32(7))
-assert_equal(ints.get(2), Int32(-3))
+    var types: List[ArrowType] = [ArrowType.INT32, ArrowType.STRING]
+    var decoded = decode_record_batch_message(frame^, types^)
+    assert_equal(len(decoded), 2)
 
-assert_equal(decoded[1].arrow_type, ArrowType.STRING)
-var strings = decoded[1].as_string()
-assert_equal(strings.get(0), "alpha")
-assert_equal(strings.get(2), "gamma")
+    assert_equal(decoded[0].arrow_type, ArrowType.INT32)
+    assert_equal(decoded[0].length(), 3)
+    assert_equal(decoded[0].null_count(), 1)
+    assert_false(decoded[0].is_null_at(0))
+    assert_true(decoded[0].is_null_at(1))
+    var ints = decoded[0].as_primitive[DType.int32]()
+    assert_equal(ints.get(0), Int32(7))
+    assert_equal(ints.get(2), Int32(-3))
+
+    assert_equal(decoded[1].arrow_type, ArrowType.STRING)
+    var strings = decoded[1].as_string()
+    assert_equal(strings.get(0), "alpha")
+    assert_equal(strings.get(2), "gamma")
 ```
 
 ## Record batches as an Arrow C stream
@@ -98,7 +100,7 @@ so when it returns they do not fail. It raises naming the column and its type
 still carries a selection mask, whose dropped rows the export would carry,
 and a batch whose column count is not the schema's.
 
-```mojo
+```mojo module
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -107,31 +109,33 @@ from arrow_ipc.c_data_stream_check import check_record_batch_stream
 from containers.slab import Slab
 from std.testing import assert_true
 
-var fields = SchemaBuilder()
-fields.add_field(Field("n", ArrowType.INT64, nullable=False))
-var schema = fields.build()
 
-var builder = RecordBatchBuilder.with_capacity(1)
-builder.add_column(
-    Column.from_primitive[DType.int64](
-        PrimitiveArray[DType.int64].from_list([Int64(1), Int64(2)])
+def main() raises:
+    var fields = SchemaBuilder()
+    fields.add_field(Field("n", ArrowType.INT64, nullable=False))
+    var schema = fields.build()
+
+    var builder = RecordBatchBuilder.with_capacity(1)
+    builder.add_column(
+        Column.from_primitive[DType.int64](
+            PrimitiveArray[DType.int64].from_list([Int64(1), Int64(2)])
+        )
     )
-)
-var batches = Slab[RecordBatch].with_capacity(1)
-batches.append(builder.build(schema.copy()))
+    var batches = Slab[RecordBatch].with_capacity(1)
+    batches.append(builder.build(schema.copy()))
 
-# One INT64 column crosses whole: no raise.
-check_record_batch_stream(schema, batches)
+    # One INT64 column crosses whole: no raise.
+    check_record_batch_stream(schema, batches)
 
-# A UTF8_VIEW column does not, and the refusal names it.
-var views = SchemaBuilder()
-views.add_field(Field("v", ArrowType.UTF8_VIEW, nullable=True))
-var refusal = String()
-try:
-    check_record_batch_stream(views.build(), Slab[RecordBatch]())
-except e:
-    refusal = String(e)
-assert_true(refusal.startswith("ArrowCStreamExport: column 'v' ("))
+    # A UTF8_VIEW column does not, and the refusal names it.
+    var views = SchemaBuilder()
+    views.add_field(Field("v", ArrowType.UTF8_VIEW, nullable=True))
+    var refusal = String()
+    try:
+        check_record_batch_stream(views.build(), Slab[RecordBatch]())
+    except e:
+        refusal = String(e)
+    assert_true(refusal.startswith("ArrowCStreamExport: column 'v' ("))
 ```
 
 ## Build files
