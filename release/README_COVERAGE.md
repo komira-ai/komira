@@ -118,6 +118,7 @@ Run by nobody:
 | [`db`](../src/db/README.md) | no | no | mojo_library | yes | build gate |
 | [`db_postgres`](../src/db_postgres/README.md) | no | no | mojo_library | yes | build gate |
 | [`db_source`](../src/db_source/README.md) | no | no | mojo_library | yes | build gate |
+| [`db_source_postgres`](../src/db_source_postgres/README.md) | no | no | mojo_library | yes | build gate |
 | [`db_source_sqlite`](../src/db_source_sqlite/README.md) | no | no | mojo_library | yes | build gate |
 | [`db_sqlite`](../src/db_sqlite/README.md) | no | no | mojo_library | yes | build gate |
 | [`decimal_literal`](../src/decimal_literal/README.md) | no | no | mojo_library | yes | build gate |
@@ -332,6 +333,7 @@ Run by nobody:
 | [`tpch_answers`](../src/tpch_answers/README.md) | no | no | mojo_library | yes | build gate |
 | [`trace`](../src/trace/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`tstr_codec`](../src/tstr_codec/README.md) | no | no | mojo_library | yes | build gate |
+| [`tstree_codec`](../src/tstree_codec/README.md) | no | no | mojo_library | yes | build gate |
 | [`udf`](../src/udf/README.md) | no | no | mojo_library | yes | build gate |
 | [`udf_abi`](../src/udf_abi/README.md) | no | no | none | no | nobody |
 | [`udf_python`](../src/udf_python/README.md) | no | no | none | no | nobody |

@@ -12,6 +12,10 @@
 #   - name_matcher.mojo   RFC 6125 hostname matcher
 #   - chain.mojo          RFC 5280 §6 chain validation
 #   - root_store.mojo     Mozilla CA root store (data in root_store_data.mojo)
+#   - pki_types.mojo      the values certificate issuing takes and returns
+#   - p256_key.mojo       a P-256 private key in PKCS#8 and SEC1 (over aws-lc)
+#   - csr.mojo            PKCS#10 parse and build (over aws-lc)
+#   - issue.mojo          X.509 certificate signing (over aws-lc)
 #
 # Encapsulation invariants:
 #   * ZERO UnsafePointer in any public function signature.
@@ -93,3 +97,28 @@ from .chain import chain_verify
 
 # Mozilla CA root store
 from .root_store import mozilla_root_store, root_store_verify
+
+# Certificate issuing over aws-lc: PKCS#10 requests, P-256 keys, signing.
+from .csr import (
+    csr_build,
+    csr_parse,
+)
+from .issue import (
+    certificate_self_sign,
+    certificate_sign,
+)
+from .p256_key import (
+    P256PrivateKey,
+    PEM_LABEL_EC_PRIVATE_KEY,
+)
+from .pki_types import (
+    CertificateRequest,
+    CertificateTemplate,
+    KeyUsage,
+    PKI_BAD_FIELD,
+    PKI_BAD_SIGNATURE,
+    PKI_KEY_MISMATCH,
+    PKI_LIBRARY,
+    PKI_NOT_DER,
+    PKI_NOT_P256,
+)

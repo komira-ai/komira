@@ -14,6 +14,10 @@
 #                         snapshot policy, required params) — pure data.
 #   build_binding(params) the kind's PLAN-side identity token: schema, identity
 #                         fold and pushdown gate, all decided by the kind.
+#   learn_binding(params, credential)
+#                         the same for a binding that names a session
+#                         credential (a database login). The default is
+#                         `build_binding` with the name kept on the result.
 #   open_scan(request)    the payload, for ONE execution, at the snapshot the
 #                         caller resolved with `resolve_for_execution`.
 #
@@ -251,6 +255,18 @@ trait ScanMorselResolver(ScanResolver):
         token is resolved per execution, never baked into a plan."""
         ...
 
+    def learn_binding(
+        self, params: ScanParams, credential: String
+    ) raises -> ScanBinding:
+        """`build_binding` for a plan binding that names the session
+        credential `credential` ("" for none). The learn pass calls this, so a
+        kind that needs a login to read its schema (a database server) gets
+        the name. The default builds with `build_binding` and keeps the name on
+        the result, so the binding's identity stays the plan's."""
+        var b = self.build_binding(params)
+        b.credential = credential.copy()
+        return b^
+
     def open_scan(self, req: ScanRequest) raises -> ScanOpened:
         """Drain the scan `req.binding` names, at the snapshot it names. See
         `ScanRequest` for what `projection` / `predicate` / `limit` may and may
@@ -275,6 +291,7 @@ comptime _ResolveSnapshotFn = def (
 ) raises thin -> UInt64
 comptime _BuildBindingFn = def (
     UnsafePointer[UInt8, MutUntrackedOrigin], ScanParams
+    , String
 ) raises thin -> ScanBinding
 comptime _OpenScanFn = def (
     UnsafePointer[UInt8, MutUntrackedOrigin], ScanRequest
@@ -436,9 +453,21 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
         return self._descriptor.copy()
 
     def build_binding(self, params: ScanParams) raises -> ScanBinding:
-        """The kind's binding for `params`. Refuses, BEFORE calling the kind, a
-        params map missing a key the descriptor requires; refuses, AFTER, a
-        binding the kind built for another kind. SAFETY: as `epoch`."""
+        """The kind's binding for `params`: `_build` with no credential."""
+        return self._build(params, String(""))
+
+    def learn_binding(
+        self, params: ScanParams, credential: String
+    ) raises -> ScanBinding:
+        """The kind's binding for `params` under the session credential
+        `credential`: `_build` with the name."""
+        return self._build(params, credential)
+
+    def _build(self, params: ScanParams, credential: String) raises -> ScanBinding:
+        """The kind's `learn_binding` for `params` and `credential`. Refuses,
+        BEFORE calling the kind, a params map missing a key the descriptor
+        requires; refuses, AFTER, a binding the kind built for another kind.
+        SAFETY: as `epoch`."""
         var missing = self._descriptor.missing_params(params)
         if len(missing) > 0:
             var names = String("")
@@ -459,7 +488,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
         var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
-        var b = self._build_binding_fn(p, params)
+        var b = self._build_binding_fn(p, params, credential)
         self._refuse_foreign(b, String("return"))
         return b^
 
@@ -526,9 +555,10 @@ def _erased_scan_build_binding_for[
     R: ScanMorselResolver
 ](
     home: UnsafePointer[UInt8, MutUntrackedOrigin], params: ScanParams
+    , credential: String
 ) raises -> ScanBinding:
     var rp = home.bitcast[R]()
-    return rp[].build_binding(params)
+    return rp[].learn_binding(params, credential)
 
 
 def _erased_scan_open_for[
