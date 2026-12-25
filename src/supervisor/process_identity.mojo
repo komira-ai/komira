@@ -18,7 +18,7 @@ from .proc_ffi import proc_bsd_identity, proc_read_stat
 
 
 @fieldwise_init
-struct ProcStat(Copyable, ImplicitlyCopyable, Movable):
+struct _ProcStat(Copyable, ImplicitlyCopyable, Movable):
     """What the process table says of one pid: its start time, and whether it
     is a zombie (ended, not yet reaped)."""
 
@@ -38,7 +38,7 @@ struct ProcessIdentity(Copyable, ImplicitlyCopyable, Movable):
         """Whether the process it names still runs: the pid is in the process
         table with the same start time, and is not a zombie. A pid reused by
         another process, a zombie and a reaped process all answer False."""
-        var found = proc_stat_of(self.pid)
+        var found = _proc_stat_of(self.pid)
         if not found:
             return False
         var stat = found.value()
@@ -49,13 +49,13 @@ def process_identity(pid: Int32) -> Optional[ProcessIdentity]:
     """The identity of the process `pid` now; None when the process table has
     no such process (a pid below 1 names none). A zombie still has one on
     Linux; macOS gives none for a zombie."""
-    var found = proc_stat_of(pid)
+    var found = _proc_stat_of(pid)
     if not found:
         return None
     return ProcessIdentity(pid=pid, start=found.value().start)
 
 
-def proc_stat_of(pid: Int32) -> Optional[ProcStat]:
+def _proc_stat_of(pid: Int32) -> Optional[_ProcStat]:
     """The process table's entry for `pid`, None when there is none."""
     if pid <= Int32(0):
         return None
@@ -64,7 +64,7 @@ def proc_stat_of(pid: Int32) -> Optional[ProcStat]:
         var zombie = Int32(0)
         if proc_bsd_identity(pid, start, zombie) != Int32(0):
             return None
-        return ProcStat(start=start, zombie=zombie != Int32(0))
+        return _ProcStat(start=start, zombie=zombie != Int32(0))
     else:
         # A stat line is a few hundred bytes; a name is at most 64. A line
         # that does not fit is not taken.
@@ -73,10 +73,10 @@ def proc_stat_of(pid: Int32) -> Optional[ProcStat]:
         if n < 0:
             return None
         buf.resize(n, UInt8(0))
-        return parse_proc_stat(buf)
+        return _parse_proc_stat(buf)
 
 
-def parse_proc_stat(text: List[UInt8]) -> Optional[ProcStat]:
+def _parse_proc_stat(text: List[UInt8]) -> Optional[_ProcStat]:
     """The state (field 3) and the start time (field 22) of a Linux
     `/proc/<pid>/stat` line. The name (field 2) is in parentheses and may hold
     any byte, a `)` and spaces included, so the fields are counted from the
@@ -115,4 +115,4 @@ def parse_proc_stat(text: List[UInt8]) -> Optional[ProcStat]:
             start = start * UInt64(10) + d
     if field < 19:
         return None
-    return ProcStat(start=start, zombie=state == UInt8(ord("Z")))
+    return _ProcStat(start=start, zombie=state == UInt8(ord("Z")))

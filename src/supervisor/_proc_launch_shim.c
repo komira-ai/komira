@@ -406,3 +406,33 @@ long komira_proc_read_stat(int pid, uint8_t *buf, long cap) {
     return -ENOTSUP;
 #endif
 }
+
+// -----------------------------------------------------------------------------
+// komira_proc_pipe / komira_proc_fd_is_open
+//   A pipe, both ends close-on-exec, its read and write ends written to two
+//   caller slots (0, or -errno with nothing open); and whether `fd` names an
+//   open descriptor (1 or 0, by fcntl(F_GETFD), so the platform's constant
+//   stays in C). Callers hand descriptors to komira_proc_launch with these.
+// -----------------------------------------------------------------------------
+int komira_proc_pipe(int *out_read, int *out_write) {
+    int fds[2];
+#ifdef __linux__
+    if (pipe2(fds, O_CLOEXEC) != 0) return -errno;
+#else
+    if (pipe(fds) != 0) return -errno;
+    if (fcntl(fds[0], F_SETFD, FD_CLOEXEC) != 0 ||
+        fcntl(fds[1], F_SETFD, FD_CLOEXEC) != 0) {
+        int e = errno;
+        close(fds[0]);
+        close(fds[1]);
+        return -e;
+    }
+#endif
+    *out_read = fds[0];
+    *out_write = fds[1];
+    return 0;
+}
+
+int komira_proc_fd_is_open(int fd) {
+    return fcntl(fd, F_GETFD) >= 0 ? 1 : 0;
+}

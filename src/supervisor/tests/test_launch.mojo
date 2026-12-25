@@ -75,6 +75,8 @@ from supervisor.launch import (
 from supervisor.proc_ffi import (
     SIGKILL,
     proc_close,
+    proc_fd_is_open,
+    proc_pipe,
     proc_probe_children,
     proc_write,
 )
@@ -91,17 +93,15 @@ comptime _EINVAL = Int32(-22)
 
 def _pipe() raises -> Tuple[Int32, Int32]:
     """A pipe: (read end, write end)."""
-    var fds: List[Int32] = [Int32(-1), Int32(-1)]
-    # SAFETY: `fds` is a local list of two Int32 that outlives the call;
-    # pipe(2) writes two descriptors into it and keeps no pointer.
-    var rc = external_call["pipe", Int32](fds.unsafe_ptr())
-    if rc != Int32(0):
-        raise Error("pipe() failed")
-    return (fds[0], fds[1])
+    var r = Int32(-1)
+    var w = Int32(-1)
+    if proc_pipe(r, w) != Int32(0):
+        raise Error("pipe failed")
+    return (r, w)
 
 
 def _is_open(fd: Int32) -> Bool:
-    return external_call["fcntl", Int32](fd, Int32(1)) >= Int32(0)  # F_GETFD
+    return proc_fd_is_open(fd)
 
 
 def _read_all(fd: Int32) -> String:
@@ -217,6 +217,9 @@ def test_one_descriptor_serves_two_streams() raises:
 def test_a_standard_descriptor_lands_where_asked() raises:
     var input = _pipe()
     var out = _pipe()
+    # FFI-BOUNDARY: libc dup and dup2 take and return descriptor numbers
+    # only; no pointer crosses. The test owns `saved` and closes it, and puts
+    # its own fd 0 back before any assertion can raise.
     var saved = external_call["dup", Int32](Int32(0))
     assert_true(saved >= Int32(0), "the test runs with fd 0 open")
     _ = external_call["dup2", Int32](out[1], Int32(0))

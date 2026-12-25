@@ -37,8 +37,8 @@ from std.testing import assert_equal, assert_false, assert_true
 
 from supervisor.process_identity import (
     ProcessIdentity,
-    parse_proc_stat,
-    proc_stat_of,
+    _parse_proc_stat,
+    _proc_stat_of,
     process_identity,
 )
 from supervisor.proc_ffi import (
@@ -132,7 +132,7 @@ def test_a_zombie_and_a_reaped_process_answer_gone() raises:
     _wait_ended_unreaped(pid)
     assert_false(id.alive(), "a zombie is not alive")
     comptime if CompilationTarget.is_linux():
-        var stat = proc_stat_of(pid)
+        var stat = _proc_stat_of(pid)
         assert_true(Bool(stat), "a zombie is still in /proc")
         assert_true(stat.value().zombie, "its state is Z")
         assert_equal(stat.value().start, id.start)
@@ -166,16 +166,16 @@ def test_the_start_time_is_field_22_of_the_stat() raises:
 
 
 def test_the_stat_line_is_read_from_the_last_parenthesis() raises:
-    var odd = parse_proc_stat(_stat_line("a) (b c) d", "S", "987654", " 20 21\n"))
+    var odd = _parse_proc_stat(_stat_line("a) (b c) d", "S", "987654", " 20 21\n"))
     assert_true(Bool(odd))
     assert_equal(odd.value().start, UInt64(987654))
     assert_false(odd.value().zombie)
-    var zombie = parse_proc_stat(_stat_line("z", "Z", "77", " 1\n"))
+    var zombie = _parse_proc_stat(_stat_line("z", "Z", "77", " 1\n"))
     assert_true(zombie.value().zombie, "state Z")
     assert_equal(zombie.value().start, UInt64(77))
-    var short = parse_proc_stat(_stat_line("e", "R", "12", ""))
+    var short = _parse_proc_stat(_stat_line("e", "R", "12", ""))
     assert_equal(short.value().start, UInt64(12), "ends at field 22")
-    var top = parse_proc_stat(_stat_line("m", "S", "18446744073709551615", "\n"))
+    var top = _parse_proc_stat(_stat_line("m", "S", "18446744073709551615", "\n"))
     assert_equal(top.value().start, UInt64.MAX, "the largest start")
     print("  test_the_stat_line_is_read_from_the_last_parenthesis: PASS")
 
@@ -183,19 +183,19 @@ def test_the_stat_line_is_read_from_the_last_parenthesis() raises:
 def test_a_malformed_stat_line_is_refused() raises:
     var no_paren = List[UInt8]()
     no_paren.extend("4242 cat S 1 2 3".as_bytes())
-    assert_false(Bool(parse_proc_stat(no_paren)), "no )")
-    assert_false(Bool(parse_proc_stat(List[UInt8]())), "empty")
+    assert_false(Bool(_parse_proc_stat(no_paren)), "no )")
+    assert_false(Bool(_parse_proc_stat(List[UInt8]())), "empty")
     var few = List[UInt8]()
     few.extend("4242 (cat) S 1 2 3\n".as_bytes())
-    assert_false(Bool(parse_proc_stat(few)), "too few fields")
+    assert_false(Bool(_parse_proc_stat(few)), "too few fields")
     assert_false(
-        Bool(parse_proc_stat(_stat_line("c", "S", "12a", "\n"))), "a letter"
+        Bool(_parse_proc_stat(_stat_line("c", "S", "12a", "\n"))), "a letter"
     )
     assert_false(
-        Bool(parse_proc_stat(_stat_line("c", "S", "-5", "\n"))), "a sign"
+        Bool(_parse_proc_stat(_stat_line("c", "S", "-5", "\n"))), "a sign"
     )
     assert_false(
-        Bool(parse_proc_stat(_stat_line("c", "S", "18446744073709551616", "\n"))),
+        Bool(_parse_proc_stat(_stat_line("c", "S", "18446744073709551616", "\n"))),
         "past 64 bits",
     )
     print("  test_a_malformed_stat_line_is_refused: PASS")

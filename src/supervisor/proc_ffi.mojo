@@ -664,3 +664,24 @@ def proc_read_stat(pid: Int32, mut buf: List[UInt8]) -> Int:
     )
     _ = buf[0]
     return Int(n)
+
+
+# FFI-BOUNDARY: the shim writes two caller stack slots during the call and
+# keeps no pointer. On 0 the caller owns both descriptors and closes them.
+def proc_pipe(mut out_read: Int32, mut out_write: Int32) -> Int32:
+    """A pipe whose ends are close-on-exec: 0 with `out_read` and `out_write`
+    written, or -errno with nothing open."""
+    # SAFETY: out_read / out_write are caller slots that outlive the call; the
+    # shim writes them once each and keeps no pointer.
+    var rc = external_call["komira_proc_pipe", Int32](
+        UnsafePointer(to=out_read), UnsafePointer(to=out_write)
+    )
+    _ = out_read
+    _ = out_write
+    return rc
+
+
+# FFI-BOUNDARY: a scalar in, a scalar out; F_GETFD stays in the shim.
+def proc_fd_is_open(fd: Int32) -> Bool:
+    """Whether `fd` names an open descriptor of this process."""
+    return external_call["komira_proc_fd_is_open", Int32](fd) == Int32(1)

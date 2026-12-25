@@ -88,7 +88,7 @@ struct Launch(Movable):
         refuses the launch with -ENOTSUP."""
         self.disclaim_responsibility = True
 
-    def flags(self, spec: ChildSpec) -> Int32:
+    def _flags(self, spec: ChildSpec) -> Int32:
         """The shim's launch flags for `spec` started this way."""
         var f = spec.spawn_flags()
         if self.new_session:
@@ -162,7 +162,7 @@ struct LaunchedChild(Movable):
             envc,
             spec.cwd,
             spec.has_cwd,
-            launch.flags(spec),
+            launch._flags(spec),
             io.stdin,
             io.stdout,
             io.stderr,
