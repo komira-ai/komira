@@ -264,10 +264,10 @@ PLATFORMS = {
                 size = 601301,
             ),
             "mojo_compiler": pin(
-                "mojo_compiler_1.1.0_linux-64.conda",
-                "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda",
-                "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0",
-                size = 69781261,
+                "mojo_compiler_1.3.0_linux-64.conda",
+                "https://conda.modular.com/max/linux-64/mojo-compiler-1.3.0-release.conda",
+                "447ca10a96813d70f8ae7e8cb6e5d0b43b426081456d1cd1b15eea78388448b4",
+                size = 55336156,
             ),
             # pixi, the raw static (musl) executable of the release: no archive,
             # nothing to unpack. Release validations install into an environment
@@ -450,10 +450,10 @@ PLATFORMS = {
             "llvm_branch_tools": none(_LLVM_BRANCH_NONE),  # komira-limit:coverage-linux-x86-64
             "llvm_branch_zstd": none(_LLVM_BRANCH_NONE),  # komira-limit:coverage-linux-x86-64
             "mojo_compiler": pin(
-                "mojo_compiler_1.1.0_osx-arm64.conda",
-                "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda",
-                "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9",
-                size = 62368467,
+                "mojo_compiler_1.3.0_osx-arm64.conda",
+                "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.3.0-release.conda",
+                "f9f65ca386c73f58d5fad58abb33f08ba2cbcff5d4d8b7360589f28be7c33307",
+                size = 59349113,
             ),
             # pixi, the raw executable of the same release as linux-x86_64's.
             "pixi": pin(
@@ -597,10 +597,10 @@ PLATFORMS = {
             "llvm_branch_tools": none(_LLVM_BRANCH_NONE),  # komira-limit:coverage-linux-x86-64
             "llvm_branch_zstd": none(_LLVM_BRANCH_NONE),  # komira-limit:coverage-linux-x86-64
             "mojo_compiler": pin(
-                "mojo_compiler_1.1.0_linux-aarch64.conda",
-                "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda",
-                "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1",
-                size = 67816551,
+                "mojo_compiler_1.3.0_linux-aarch64.conda",
+                "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.3.0-release.conda",
+                "367565fb1ced310ab0c42cc6fb3a681eb5e7eb9304054229222bb643c67c2f74",
+                size = 54073926,
             ),
             # pixi, the raw static (musl) executable of the same release as the
             # other rows'.

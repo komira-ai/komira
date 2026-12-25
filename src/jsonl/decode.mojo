@@ -132,7 +132,7 @@ def split_lines(bytes: Span[UInt8, _]) raises -> List[String]:
         # the inner pointer for SIMD lowering. The
         # `(ptr + i).load[width=16](0)` form is the idiom for offset SIMD
         # reads.
-        var chunk = (bytes.unsafe_ptr() + i).load[width=16](0)
+        var chunk = (bytes.unsafe_ptr() + i).unsafe_load[width=16](0)
         var mask = _byte_mask_eq_newline_u8x16(chunk)
         if mask == UInt8(0):
             # No newline in this chunk; skip ahead.

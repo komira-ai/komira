@@ -37,11 +37,10 @@
   # The commit of buildrules main that carries the affected-target selector (`rules/affected`, which
   # tools/build/ci/affected.bxl runs), docblocks (`tools/docs/docblocks`, which each package's `:docs_readmes` runs over
   # its README: tools/build/docs_readmes), `docs_site` with a skill's bundle and the site rendered behind its checks
-  # (`skill = True`, `skillbundle assemble` and `docsite render`, which skills/komira/BUCK calls) and reads mopm 0.0.138: unit graph format 6 and lock_version 3, whose packages
+  # (`skill = True`, `skillbundle assemble` and `docsite render`, which skills/komira/BUCK calls) and reads mopm 0.0.168: unit graph format 6 and lock_version 3, whose packages
   # have full names (`komira-ai/json`) that the rules map to import names, and a `.conda` named
-  # `mojo-<namespace>.<name>`; it pins mopm 0.0.138 (which repeats a request whose TLS handshake or TLS read fails)
-  # for every host, beside 0.0.135 (the first with the Mojo 1.1.0 toolchain), and its
-  # mojo unit rules read both the Mojo 1.0 and the Mojo 1.1 standard-library layouts for branch coverage. A bump is
+  # `mojo-<namespace>.<name>`; it pins mopm 0.0.168 (the first with the Mojo 1.3.0 toolchain) for every host,
+  # beside the older releases it has pinned, and its mojo rules know Mojo 1.3.0 (`toolchains//:mojo_1_3_0`). A bump is
   # one change: this line, then `buildrules mojo sync` (the pins in the directory `[cells] toolchains` names, and
   # each package's buildrules.mojo.lock.bzl) when the release pins another mopm. The docblocks the build runs is built
   # from this commit, the bytes a release of it ships; once a release ships the docs tools, this is that release's

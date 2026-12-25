@@ -216,7 +216,7 @@ takes it from the closure; this package owns no C. The files that are not source
 `komira//src/byte_buffer:lib` on the farm.
 
 `:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package
-(`mojo-komira-ai.byte_buffer-0.1.0-mojo1.1.0_0.conda`), packed with the siblings' manifests beside its own (`members`),
+(`mojo-komira-ai.byte_buffer-0.1.0-mojo1.3.0_0.conda`), packed with the siblings' manifests beside its own (`members`),
 which therefore exists only once the tests have passed. Publishing it (`mopm publish`) uploads, so it is a step of a
 CI job that takes that file, not a build action.
 

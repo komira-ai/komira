@@ -71,7 +71,7 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.io import FileDescriptor
+from std.sys import stderr
 from std.memory import OwnedPointer
 from std.memory.alloc import unsafe_alloc
 
@@ -79,7 +79,7 @@ from async_rt.runtime.sched_trace import sched_trace_enabled
 
 
 # fd 2: a query's stdout is its result stream.
-comptime _BLS_STDERR: FileDescriptor = FileDescriptor(2)
+comptime _BLS_STDERR = stderr
 
 
 # =============================================================================

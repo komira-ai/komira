@@ -20,7 +20,7 @@
 # =============================================================================
 
 from std.atomic import Ordering
-from std.io import FileDescriptor
+from std.sys import stderr
 from std.memory import unsafe_memset, OwnedPointer, Pointer
 from std.memory.alloc import unsafe_alloc
 from std.sys import num_physical_cores, size_of
@@ -71,7 +71,7 @@ comptime _MK_BUILD_PARALLEL_THRESHOLD: Int = JOIN_BUILD_PARALLEL_THRESHOLD
 as the single-key build's)."""
 
 # fd 2: a query's stdout is its result stream.
-comptime _MKB_STDERR: FileDescriptor = FileDescriptor(2)
+comptime _MKB_STDERR = stderr
 
 comptime _MK_CHUNKS_PER_CORE: Int = 4
 

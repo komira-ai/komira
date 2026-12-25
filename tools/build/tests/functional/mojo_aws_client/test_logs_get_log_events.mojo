@@ -131,7 +131,7 @@ def main() raises:
     # The stub's copy constructor must stay non-trivial, as json's:
     # a trivial one lets List.copy() memcpy elements and share their heap
     # buffers.
-    comptime assert not JsonValue.__copy_ctor_is_trivial, (
+    comptime assert not JsonValue.__unsafe_is_trivially_copyable, (
         "stub JsonValue must have a non-trivial copy constructor"
     )
     test_request()

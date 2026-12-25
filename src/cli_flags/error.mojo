@@ -10,7 +10,7 @@
 # it as it is (`exit_with`).
 # =============================================================================
 
-from std.sys import exit
+from std.sys import exit, stderr, stdout
 
 comptime EXIT_USAGE: Int = 2
 """The exit status of a command line that is refused, as `clap` exits."""
@@ -162,7 +162,10 @@ def exit_with(error: CliError):
     """Print `error.text` (to standard output for the help and the version,
     to standard error otherwise) and end the process with
     `error.exit_status`. Does not return."""
-    print(error.text, end="", file=FileDescriptor(output_fd(error)))
+    if output_fd(error) == 1:
+        print(error.text, end="", file=stdout)
+    else:
+        print(error.text, end="", file=stderr)
     exit(error.exit_status)
 
 
