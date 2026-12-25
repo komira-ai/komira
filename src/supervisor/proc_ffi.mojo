@@ -554,3 +554,93 @@ def proc_kqueue_exit_wait(pid: Int32, timeout_ms: Int32) -> Int32:
     return external_call["komira_proc_kqueue_exit_wait", Int32](
         pid, timeout_ms
     )
+
+
+# -----------------------------------------------------------------------------
+# komira_proc_launch (_proc_launch_shim.c): spawn on given descriptors, in a
+# new session, as given ids. The flag bits are this file's ABI with that shim
+# (KOMIRA_LAUNCH_* there); 1 and 2 mean what SPAWN_OWN_PGROUP and
+# SPAWN_DEFAULT_SIGNALS mean.
+# -----------------------------------------------------------------------------
+comptime LAUNCH_NEW_SESSION: Int32 = Int32(4)
+comptime LAUNCH_DISCLAIM: Int32 = Int32(8)
+comptime LAUNCH_IDS: Int32 = Int32(16)
+
+
+def proc_launch(
+    path: String,
+    mut argv_blob: List[UInt8],
+    argc: Int,
+    mut env_blob: List[UInt8],
+    envc: Int,
+    cwd: String,
+    has_cwd: Bool,
+    flags: Int32,
+    stdin_fd: Int32,
+    stdout_fd: Int32,
+    stderr_fd: Int32,
+    uid: UInt32,
+    gid: UInt32,
+    mut groups: List[UInt32],
+    ngroups: Int,
+    mut out_pid: Int32,
+) -> Int32:
+    """Fork and start `path` with the given descriptors as its fd 0, 1 and 2.
+    Returns 0 (with `out_pid` written) or -errno, with no child left behind.
+    `groups` holds at least one element (the shim reads `ngroups` of them)."""
+    # SAFETY: path_local / cwd_local are owned locals whose NUL-terminated
+    # bytes the shim reads during the call; the blobs and `groups` are caller
+    # Lists, each non-empty, read during the call only (the forked child
+    # copies them with the address space); out_pid is a stack slot the shim
+    # writes. Nothing escapes; every source is anchored past the call below.
+    var path_local = path
+    var path_ptr = path_local.as_c_string_slice().unsafe_ptr()
+    var cwd_local = cwd
+    var cwd_ptr = cwd_local.as_c_string_slice().unsafe_ptr()
+    var pid_ptr = UnsafePointer(to=out_pid)
+    var rc = external_call["komira_proc_launch", Int32](
+        path_ptr,
+        argv_blob.unsafe_ptr(),
+        Int32(argc),
+        env_blob.unsafe_ptr(),
+        Int32(envc),
+        cwd_ptr,
+        Int32(1) if has_cwd else Int32(0),
+        flags,
+        stdin_fd,
+        stdout_fd,
+        stderr_fd,
+        uid,
+        gid,
+        groups.unsafe_ptr(),
+        Int32(ngroups),
+        pid_ptr,
+    )
+    _ = path_local
+    _ = cwd_local
+    _ = argv_blob[0]
+    _ = env_blob[0]
+    _ = groups[0]
+    _ = out_pid
+    return rc
+
+
+def proc_responsible_pid(pid: Int32) -> Int32:
+    """macOS: the pid held responsible for `pid` under TCC, or -errno;
+    -ENOTSUP elsewhere. Scalars only."""
+    return external_call["komira_proc_responsible_pid", Int32](pid)
+
+
+def proc_bsd_identity(
+    pid: Int32, mut out_start: UInt64, mut out_zombie: Int32
+) -> Int32:
+    """macOS: the start time of `pid` (microseconds since the epoch) and
+    whether it is a zombie. 0, or -ESRCH; -ENOTSUP off macOS."""
+    # SAFETY: out_start / out_zombie are caller stack slots the shim writes
+    # during the call and keeps no pointer to; both outlive the call.
+    var rc = external_call["komira_proc_bsd_identity", Int32](
+        pid, UnsafePointer(to=out_start), UnsafePointer(to=out_zombie)
+    )
+    _ = out_start
+    _ = out_zombie
+    return rc

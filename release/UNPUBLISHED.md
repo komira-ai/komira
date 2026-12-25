@@ -275,7 +275,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`sql_shell`](../src/sql_shell/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `csv`, `parquet_footers`, `plan_wire`, `sql` |
 | [`ssh_client`](../src/ssh_client/) | depends on an unpublished library | imports `ssh_keys` |
 | [`ssh_keys`](../src/ssh_keys/) | none | every library it imports is published, and its README.md holds 2 examples |
-| [`supervisor`](../src/supervisor/) | native dependency pending | owns C (_proc_shim.c, _proc_io_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
+| [`supervisor`](../src/supervisor/) | native dependency pending | owns C (the `_proc*.c` shims of its folder) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`table_store`](../src/table_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`tar`](../src/tar/) | none | it imports no library, and its README.md holds examples |
 | [`telemetry_read`](../src/telemetry_read/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
