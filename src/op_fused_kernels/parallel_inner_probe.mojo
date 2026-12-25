@@ -585,7 +585,7 @@ def parallel_perfect_inner_probe_into(
     var per_worker = max((num_probe_rows + num_workers - 1) // num_workers, 1024)
 
     comptime probe_o = origin_of(left_key_arr.data)
-    comptime perfect_o = origin_of(perfect._entries)
+    comptime perfect_o = type_of(Span(perfect._entries)).origin
     var probe_key_view = left_key_arr.data.view_ro()
     # SAFETY: as in `parallel_inner_join_probe_into`.
     var probe_key_ptr = (

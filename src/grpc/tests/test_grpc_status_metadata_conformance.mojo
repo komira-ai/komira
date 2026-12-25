@@ -76,7 +76,7 @@ def _strip_padding(s: String) -> String:
     grpc-go and grpc-java emit by default."""
     var n = s.byte_length()
     var end = n
-    while end > 0 and ord(s[byte = end - 1]) == ord("="):
+    while end > 0 and Int(s.as_bytes()[end - 1]) == ord("="):
         end = end - 1
     if end == 0:
         return String("")
@@ -262,7 +262,7 @@ def test_http_status_diagnostic_message_survives_the_mapping() raises:
         var ok = True
         var j = 0
         while j < needle.byte_length():
-            if ord(hay[byte = i + j]) != ord(needle[byte=j]):
+            if Int(hay.as_bytes()[i + j]) != Int(needle.as_bytes()[j]):
                 ok = False
                 break
             j = j + 1

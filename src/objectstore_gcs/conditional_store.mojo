@@ -93,7 +93,7 @@ def _version_to_generation(version: String) raises -> Int64:
     var max_mod10 = Int64(7)  # Int64.MAX % 10
     var acc = Int64(0)
     for i in range(n):
-        var c = ord(version[byte=i])
+        var c = Int(version.as_bytes()[i])
         if c < ord("0") or c > ord("9"):
             raise Error(
                 String("GcsConditionalStore.compare_and_swap: malformed")

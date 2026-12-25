@@ -75,8 +75,12 @@ def main() raises:
         SmtpSecurity.plaintext(),
         String("client.example.com"),
     )
+    # one byte a read, so each reply is all the client has read when it
+    # sends the next command (a client refuses bytes it did not ask for)
+    var stream = ScriptedStream.from_read_script(server^)
+    stream.set_max_read_per_call(1)
     var session = SmtpSession[ScriptedStream, NoWaitHook].new(
-        ScriptedStream.from_read_script(server^), NoWaitHook(), config
+        stream^, NoWaitHook(), config
     )
     var recipients = List[String]()
     recipients.append(String("bob@example.org"))

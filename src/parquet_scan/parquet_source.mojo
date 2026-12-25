@@ -405,10 +405,15 @@ struct ParquetSource[
             return
         if self._topn_prune_active or self._cg.enabled:
             return
+        # The units are located before `expr` is taken: `_resolve_unit`
+        # borrows all of `self`, which would end the borrow `expr` is.
+        var locs = List[Tuple[Int, Int]](capacity=self._num_rgs)
+        for flat in range(self._num_rgs):
+            locs.append(self._resolve_unit(flat))
         ref expr = self._expr_pool.value()[].resolve(self._caps.pushed_predicate.value())
         var surviving = List[Int]()
         for flat in range(self._num_rgs):
-            var loc = self._resolve_unit(flat)
+            var loc = locs[flat]
             if not self._readers[0][loc[0]].can_prune_unit(loc[1], expr):
                 surviving.append(flat)
         var n_surv = len(surviving)
