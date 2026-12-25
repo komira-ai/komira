@@ -332,13 +332,13 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/simd_ops/tests/test_simd_helpers.mojo", "sha256": "1d972a868cd5d6141203800910d38c021d49d097c1eea10fc5fc44d7a214dc8e"}
+        {"path": "src/simd_ops/tests/test_simd_helpers.mojo", "sha256": "c23da33c3dd8f31622c7f8a06f62bdbca3486e5aece98d62719f46bd5007f387"}
       ],
       "deps": ["komira-ai/simd_ops@0.1.0#mojo1.1.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_simd_helpers.pass"],
-      "key": "83985683f188c9998d3d09162099aab356d67b84235bdd266b79a08652796eac"
+      "key": "4dd148cd4483e9fc4f5a17fc3b698914b7e14b907cc0bd3eb848c70ea47d4b86"
     },
     {
       "id": "komira-ai/simd_ops@0.1.0#mojo1.1.0/test:src/simd_ops/tests/test_simd_helpers_edges.mojo",
@@ -757,13 +757,13 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/simd_ops/tests/test_simd_helpers.mojo", "sha256": "1d972a868cd5d6141203800910d38c021d49d097c1eea10fc5fc44d7a214dc8e"}
+        {"path": "src/simd_ops/tests/test_simd_helpers.mojo", "sha256": "c23da33c3dd8f31622c7f8a06f62bdbca3486e5aece98d62719f46bd5007f387"}
       ],
       "deps": ["komira-ai/simd_ops@0.1.0#mojo1.1.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_simd_helpers.pass"],
-      "key": "bd7a6280cef10d2eec7e46493037857612eeb62274e3ee34c6d081f91189d59e"
+      "key": "36f244533abec7616d613078def696fb84c1c33cbf50d76e215a3a732a97b344"
     },
     {
       "id": "komira-ai/simd_ops@0.1.0#mojo1.1.0/test:src/simd_ops/tests/test_simd_helpers_edges.mojo",
@@ -1179,13 +1179,13 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/simd_ops/tests/test_simd_helpers.mojo", "sha256": "1d972a868cd5d6141203800910d38c021d49d097c1eea10fc5fc44d7a214dc8e"}
+        {"path": "src/simd_ops/tests/test_simd_helpers.mojo", "sha256": "c23da33c3dd8f31622c7f8a06f62bdbca3486e5aece98d62719f46bd5007f387"}
       ],
       "deps": ["komira-ai/simd_ops@0.1.0#mojo1.1.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_simd_helpers.pass"],
-      "key": "3cbb98fe2f3f9fe3a099d522f53b177d7dac7b1c3b11a30766eec485c081a5ed"
+      "key": "1095a1a3f7b32668be9422b44c355fda6fe2ee0dc5e04e08bb37d9f6200bbb98"
     },
     {
       "id": "komira-ai/simd_ops@0.1.0#mojo1.1.0/test:src/simd_ops/tests/test_simd_helpers_edges.mojo",

@@ -270,14 +270,14 @@ def _check_min_max_extremes_in_tail[dtype: DType](n: Int) raises:
     """`_simd_min_max` over `0, 1, ..., n - 2, -1000`: the maximum is the
     element before the last and the minimum the last, so whatever the SIMD
     width, both lie in the scalar tail, or the whole input is the tail."""
-    var ptr = alloc[Scalar[dtype]](n)
+    var ptr = unsafe_alloc[Scalar[dtype]](n)
     for k in range(n - 1):
-        ptr.store[width=1](k, Scalar[dtype](k))
-    ptr.store[width=1](n - 1, Scalar[dtype](-1000))
+        ptr.unsafe_store[width=1](k, Scalar[dtype](k))
+    ptr.unsafe_store[width=1](n - 1, Scalar[dtype](-1000))
     var res = _simd_min_max[dtype](ptr, n)
     assert_equal(res[0], Scalar[dtype](-1000))
     assert_equal(res[1], Scalar[dtype](n - 2))
-    ptr.free()
+    ptr.unsafe_free()
 
 
 def test_min_max_extremes_in_tail_every_length() raises:
