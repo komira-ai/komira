@@ -153,8 +153,9 @@ def test_a_missing_path_or_a_nul_is_refused() raises:
 
 
 def main() raises:
+    var supported = _attributes_supported()
     var suite = TestSuite()
-    if _attributes_supported():
+    if supported:
         suite.test[test_a_file_without_the_attribute_answers_none]()
         suite.test[test_a_file_with_the_attribute_answers_its_length]()
         suite.test[test_a_link_is_asked_itself_not_followed]()

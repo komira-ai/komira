@@ -14,8 +14,10 @@
 #   packet is sent.
 # - A request that encodes a larger argument than the block holds is
 #   refused (EINVAL) before the call.
-# - An attachment whose address would not fit in the block, a second one
-#   over the first's slot, and a third one are each refused by exact text.
+# - An attachment whose address would not fit in the block (past its end or
+#   at a negative offset), an empty one, a second one over the first's
+#   slot, and a third one are each refused by exact text, and so is asking
+#   for a slot that holds no buffer.
 # - A request the descriptor does not take (TIOCGWINSZ on a pipe) answers
 #   ENOTTY and a descriptor that is not open EBADF, by exact text.
 #
@@ -173,6 +175,12 @@ def test_attachments_that_do_not_fit_are_refused() raises:
         "ioctl: an address at offset -1 does not fit in a block of 24 bytes:"
         " EINVAL (errno 22)",
     )
+    var empty = _attach_error(arg, 0, List[UInt8]())
+    assert_equal(
+        String(empty),
+        "ioctl: an attached buffer holds no bytes: EINVAL (errno 22)",
+    )
+    assert_equal(arg.attached_count(), 0)
     arg.attach(0, List[UInt8](length=1, fill=UInt8(7)))
     var overlap = _attach_error(
         arg, word - 1, List[UInt8](length=1, fill=UInt8(0))
@@ -190,8 +198,31 @@ def test_attachments_that_do_not_fit_are_refused() raises:
         String(third),
         "ioctl: a block takes at most 2 attached buffers: EINVAL (errno 22)",
     )
+    assert_equal(arg.attached_count(), 2)
     assert_equal(arg.attached(0)[0], UInt8(7))
     assert_equal(arg.attached(1)[0], UInt8(8))
+
+
+def test_asking_for_a_slot_that_holds_no_buffer_is_refused() raises:
+    var arg = IoctlArg(List[UInt8](length=16, fill=UInt8(0)))
+    var none_yet = String("no error")
+    try:
+        _ = arg.attached(0)
+    except e:
+        none_yet = String(e)
+    assert_equal(
+        none_yet, "ioctl: no buffer is attached at index 0: EINVAL (errno 22)"
+    )
+    arg.attach(0, List[UInt8](length=1, fill=UInt8(1)))
+    assert_equal(arg.attached_count(), 1)
+    var second = String("no error")
+    try:
+        _ = arg.attached(1)
+    except e:
+        second = String(e)
+    assert_equal(
+        second, "ioctl: no buffer is attached at index 1: EINVAL (errno 22)"
+    )
 
 
 def test_a_request_the_descriptor_does_not_take_answers_its_errno() raises:
@@ -228,5 +259,6 @@ def main() raises:
         suite.test[test_an_attached_buffer_is_pointed_to_from_the_block]()
     suite.test[test_a_request_larger_than_the_block_is_refused]()
     suite.test[test_attachments_that_do_not_fit_are_refused]()
+    suite.test[test_asking_for_a_slot_that_holds_no_buffer_is_refused]()
     suite.test[test_a_request_the_descriptor_does_not_take_answers_its_errno]()
     suite^.run()
