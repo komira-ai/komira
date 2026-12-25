@@ -68,6 +68,7 @@ def main() raises:
         'while IFS= read -r l; do case "$l" in'
         ' ".print "*) echo "${l#.print }";;'
         ' "SELECT 1"*) echo \'[{"one":1}]\';;'
+        ' "DESCRIBE SELECT 1"*) echo \'[{"column_name":"one","column_type":"INTEGER"}]\';;'
         " esac; done"
     )
     var s = DuckDbSession[ProcessTransport](

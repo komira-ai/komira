@@ -378,17 +378,12 @@ def _merge_impl(mut agg: FlatHashAggregator, other: FlatHashAggregator):
     # (stable across a growth of agg._entries), then the target and source
     # entry pointers re-derived in phase 1b, then the per-aggregate slot
     # pointer arrays of phase 2. Each pointer carries the origin of the
-    # entry buffer it points into.
+    # entry buffer it points into; the arrays into agg's entries are made
+    # per chunk after its probes, which take `mut agg`.
     var self_idxs = Array[Int, MERGE_CHUNK](fill=0)
     var src_ptrs = Array[
         Pointer[UInt8, type_of(Span(other._entries)).origin], MERGE_CHUNK
     ](fill=_null_ptr[UInt8, type_of(Span(other._entries)).origin]())
-    var self_ptrs = Array[
-        Pointer[UInt8, type_of(Span(agg._entries)).origin], MERGE_CHUNK
-    ](fill=_null_ptr[UInt8, type_of(Span(agg._entries)).origin]())
-    var self_aps = Array[
-        Pointer[UInt8, type_of(Span(agg._entries)).origin], MERGE_CHUNK
-    ](fill=_null_ptr[UInt8, type_of(Span(agg._entries)).origin]())
     var src_aps = Array[
         Pointer[UInt8, type_of(Span(other._entries)).origin], MERGE_CHUNK
     ](fill=_null_ptr[UInt8, type_of(Span(other._entries)).origin]())
@@ -423,6 +418,12 @@ def _merge_impl(mut agg: FlatHashAggregator, other: FlatHashAggregator):
 
         # Phase 1b: derive both entry pointers AFTER all of the chunk's
         # probes (`agg._entries` may have grown during them).
+        var self_ptrs = Array[
+            Pointer[UInt8, type_of(Span(agg._entries)).origin], MERGE_CHUNK
+        ](fill=_null_ptr[UInt8, type_of(Span(agg._entries)).origin]())
+        var self_aps = Array[
+            Pointer[UInt8, type_of(Span(agg._entries)).origin], MERGE_CHUNK
+        ](fill=_null_ptr[UInt8, type_of(Span(agg._entries)).origin]())
         for b in range(chunk_n):
             var other_entry_idx = idx + b
             src_ptrs[b] = other._entry_ptr_by_idx(other_entry_idx)

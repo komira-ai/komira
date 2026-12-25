@@ -388,7 +388,7 @@ def _hex(n: Int) -> String:
     var out = String()
     var v = n
     while True:
-        out = digits[byte = (v & 15) : (v & 15) + 1] + out
+        out = digits[byte = (v & 15) : (v & 15) + 1] + out.copy()
         v >>= 4
         if v == 0:
             return out^

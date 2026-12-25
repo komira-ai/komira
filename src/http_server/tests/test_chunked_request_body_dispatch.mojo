@@ -198,7 +198,7 @@ def _hex_no_prefix(n: Int) -> String:
     var out = String()
     var v = n
     while v > 0:
-        out = digits[byte = (v & 15) : (v & 15) + 1] + out
+        out = digits[byte = (v & 15) : (v & 15) + 1] + out.copy()
         v = v >> 4
     return out^
 

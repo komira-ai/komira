@@ -58,6 +58,8 @@ def main() raises:
     b.add_to("Bob", AddrSpec("bob", "example.org"))
     b.set_subject("hello")
     b.set_text("a line\n.a line that starts with a dot\n")
+    b.set_date(1790000000)
+    b.set_message_id("m1", "example.com")
     var message = b.build()
 
     var script = String(

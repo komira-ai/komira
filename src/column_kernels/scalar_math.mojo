@@ -20,7 +20,7 @@
 # correct + clear and SIMD widening is deliberately deferred.
 # =============================================================================
 
-from std.math import sqrt, sin, cos, asin, atan2, pi, ceil, floor
+from std.math import sqrt, sin, cos, asin, pi, ceil, floor
 from std.ffi import external_call
 
 from arrow.bitmap import Bitmap
@@ -152,6 +152,14 @@ comptime _RAD_TO_DEG: Float64 = 180.0 / pi
 def libm_pow(base: Float64, exponent: Float64) -> Float64:
     """`base ** exponent` through libm's correctly-rounded `pow`."""
     return external_call["pow", Float64](base, exponent)
+
+
+@always_inline
+def _libm_atan2(y: Float64, x: Float64) -> Float64:
+    """`atan2(y, x)` through libm's, as DuckDB calls it. The standard library's
+    atan2 is its own polynomial from Mojo 1.3, a unit in the last place off
+    libm's (atan2(2, 1) = 1.1071487177940906 against 1.1071487177940904)."""
+    return external_call["atan2", Float64](y, x)
 
 
 
@@ -406,7 +414,7 @@ def _apply_binary(op: UInt8, y: Float64, x: Float64) -> Float64:
         # reason. `y` is the base, `x` the exponent.
         return libm_pow(y, x)
     # KMATH2_ATAN2.
-    return atan2(y, x)
+    return _libm_atan2(y, x)
 
 
 def eval_math_binary(
