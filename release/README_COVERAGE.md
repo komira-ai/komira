@@ -231,6 +231,7 @@ Run by nobody:
 | [`objectstore_gcs`](../src/objectstore_gcs/README.md) | no | no | mojo_library | yes | build gate |
 | [`objectstore_s3`](../src/objectstore_s3/README.md) | no | no | mojo_library | yes | build gate |
 | [`oci`](../src/oci/README.md) | no | no | mojo_library | yes | build gate |
+| [`oci_runtime`](../src/oci_runtime/README.md) | no | no | mojo_library | yes | build gate |
 | [`op_agg_distinct`](../src/op_agg_distinct/README.md) | no | no | mojo_library | yes | build gate |
 | [`op_agg_hash`](../src/op_agg_hash/README.md) | no | no | mojo_library | yes | build gate |
 | [`op_agg_row_api`](../src/op_agg_row_api/README.md) | no | no | mojo_library | yes | build gate |
