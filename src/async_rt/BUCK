@@ -20,9 +20,10 @@ load(":buildrules.mojo.bzl", "mojo_package")
 # async_api, atomic_alias, clock, containers, host_probe, libc, log, retry and sync, sibling
 # packages (`[dependencies]` of mopm.toml): its `:lib` is built from those packages' `:lib`. The C
 # it owns, native/_posix_shim.c (with the table it includes, native/_sched_labels.inc), is
-# `[native.komira_async_posix]` of mopm.toml: `mojo_package` compiles it into
-# `:native_komira_async_posix` (`libkomira_async_posix.a`), links it into every test of the package
-# and of the packages that depend on it, and packs it into `:conda` (`lib/libkomira_async_posix.a`).
+# `[native.komira_async_posix]` of mopm.toml, a provided archive: `:komira_async_posix_native` below
+# builds it (`libkomira_async_posix.a`), and `mojo_package` takes it through `natives` as
+# `:native_komira_async_posix`, links it into every test of the package and of the packages that
+# depend on it, and packs it into `:conda` (`lib/libkomira_async_posix.a`).
 mojo_package(
     path = ".",
     # test_spill_prefetch_producer writes to the test's private directory (`test_tmpdir`,

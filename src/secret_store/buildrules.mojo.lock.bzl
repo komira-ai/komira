@@ -111,6 +111,24 @@ GRAPH_JSON = r'''{
       "outputs": ["test_secret_store_port.pass"]
     },
     {
+      "id": "komira-ai/secret_store@0.1.0#mojo1.1.0/test:src/secret_store/tests/test_secret_store_share_and_empty.mojo",
+      "package": "komira-ai/secret_store",
+      "import": "secret_store",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/secret_store/tests/test_secret_store_share_and_empty.mojo", "sha256": "e9eeb027d854a0f88ca393e0680aabcef4e478a53c33d6183df91889e55ae76a"}
+      ],
+      "deps": ["komira-ai/secret_store@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_secret_store_share_and_empty.pass"]
+    },
+    {
       "id": "native:komira-ai/awslc/awslc",
       "package": "komira-ai/awslc",
       "import": "awslc",
@@ -257,6 +275,24 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_secret_store_port.pass"]
     },
     {
+      "id": "komira-ai/secret_store@0.1.0#mojo1.1.0/test:src/secret_store/tests/test_secret_store_share_and_empty.mojo",
+      "package": "komira-ai/secret_store",
+      "import": "secret_store",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/secret_store/tests/test_secret_store_share_and_empty.mojo", "sha256": "e9eeb027d854a0f88ca393e0680aabcef4e478a53c33d6183df91889e55ae76a"}
+      ],
+      "deps": ["komira-ai/secret_store@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_secret_store_share_and_empty.pass"]
+    },
+    {
       "id": "native:komira-ai/awslc/awslc",
       "package": "komira-ai/awslc",
       "import": "awslc",
@@ -398,6 +434,24 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_secret_store_port.pass"]
+    },
+    {
+      "id": "komira-ai/secret_store@0.1.0#mojo1.1.0/test:src/secret_store/tests/test_secret_store_share_and_empty.mojo",
+      "package": "komira-ai/secret_store",
+      "import": "secret_store",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/secret_store/tests/test_secret_store_share_and_empty.mojo", "sha256": "e9eeb027d854a0f88ca393e0680aabcef4e478a53c33d6183df91889e55ae76a"}
+      ],
+      "deps": ["komira-ai/secret_store@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_secret_store_share_and_empty.pass"]
     },
     {
       "id": "native:komira-ai/awslc/awslc",

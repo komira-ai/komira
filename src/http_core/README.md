@@ -338,7 +338,10 @@ syLPHd+jRNKe+6wHopk=
 
 def fixture_file(name: String) raises -> String:
     """`pem(name)` written to a file of the run's private TMPDIR; its path."""
-    var path = String(getenv("TMPDIR", "/tmp")) + "/" + name
+    var dir = getenv("TMPDIR")
+    if not dir:
+        raise Error("fixture_file: TMPDIR is not set; the README run gives each example its own")
+    var path = dir + "/" + name
     Path(path).write_text(pem(name))
     return path
 
@@ -631,7 +634,10 @@ syLPHd+jRNKe+6wHopk=
 
 def fixture_file(name: String) raises -> String:
     """`pem(name)` written to a file of the run's private TMPDIR; its path."""
-    var path = String(getenv("TMPDIR", "/tmp")) + "/" + name
+    var dir = getenv("TMPDIR")
+    if not dir:
+        raise Error("fixture_file: TMPDIR is not set; the README run gives each example its own")
+    var path = dir + "/" + name
     Path(path).write_text(pem(name))
     return path
 
