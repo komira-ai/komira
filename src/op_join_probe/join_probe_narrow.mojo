@@ -277,8 +277,8 @@ struct NarrowMatchSink(Movable):
             var pv = (ps + i).unsafe_load[width=W]()
             var bv = (bs + i).unsafe_load[width=W]()
             vacc |= pv | bv
-            (pd + i).store(pv.cast[DType.int32]())
-            (bd + i).store(bv.cast[DType.int32]())
+            (pd + i).unsafe_store(pv.cast[DType.int32]())
+            (bd + i).unsafe_store(bv.cast[DType.int32]())
             i += W
         var acc = vacc.reduce_or()
         while i < count:

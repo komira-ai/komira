@@ -39,9 +39,9 @@ What it needs:
 
 ### What is in the wheel
 
-libkomira needs three Mojo runtime libraries, which are Modular's and come
+libkomira needs the Mojo runtime libraries, which are Modular's and come
 under Modular's licence. The wheel carries libkomira in `komira/_lib/` and, in `komira/_lib/lib/`,
-those three Mojo runtime libraries (the native owners are linked into libkomira, on Linux
+those Mojo runtime libraries (the native owners are linked into libkomira, on Linux
 as on macOS, so it is one file), with Modular's licence and
 third-party notices beside komira's own. The Linux wheel also carries, beside
 libkomira, `libkomira_udf_python.so`, the runtime that will run Python UDFs in
@@ -646,7 +646,7 @@ test `BUCK` declares, so the check set lists the package as that one
 target and a new test changes no generated list.
 
 The Linux wheel is `./buck2 build //python:komira_wheel`: the package and, in
-`komira/_lib/`, `libkomira[dist]` whole: `libkomira.so` (the native owners are linked into it), and in `lib/` the three Mojo runtime libraries, taken from the
+`komira/_lib/`, `libkomira[dist]` whole: `libkomira.so` (the native owners are linked into it), and in `lib/` the Mojo runtime libraries, taken from the
 toolchain's Mojo package so that runtime and compiler are one build; beside
 `libkomira.so`, the komira/python UDF runtime `libkomira_udf_python.so`
 (`//src/udf_python:komira_udf_python`), which no query opens yet
@@ -663,7 +663,7 @@ The macOS wheel is `//python:komira_wheel_macos_arm64`, built with
 the same package and metadata as `:komira_wheel` (including the licence
 expression and the licence files, which are those of the pinned Linux package, the runtime libraries
 being under the same Modular licence), and `libkomira[dist]` for macOS arm64,
-which is `libkomira.dylib` and, in `lib/`, the three Mojo runtime libraries
+which is `libkomira.dylib` and, in `lib/`, the Mojo runtime libraries
 (`libAsyncRTRuntimeGlobals.dylib`, `libKGENCompilerRTShared.dylib`,
 `libMSupportGlobals.dylib`) and no native owner libraries, as on Linux. It is tagged
 `py3-none-macosx_11_0_arm64`. It is
@@ -687,7 +687,7 @@ interpreter pinned), from the release workflow only. That test holds:
 | nothing else | no `modular/` directory and no distribution in the environment but komira, pyarrow and protobuf; `import komira` imports neither protobuf nor the plan modules |
 | the library | `abi_version()` is the version of `src/so/abi/komira.tsv`; a Parquet file registers, a missing one raises `KomiraError`; `SELECT 1 AS n` and an aggregate over `tests/fixtures/readings.parquet` answer their rows through pyarrow; a DataFrame of `tests/fixtures/readings.parquet`, filtered, projected, given a computed column, sorted and cut with `head`, answers its two rows through the plan door; a serialized plan renders |
 | the quickstart | `examples/quickstart.py`, run in an empty directory, prints exactly `examples/quickstart.expected` (its version, ABI version and directory filled in) and leaves only the `weather.parquet` it wrote |
-| where it loaded from | `/proc/self/maps` (on macOS, the images dyld has loaded) lists libkomira from `komira/_lib` (no owner library is mapped, on either platform), and the three Mojo runtime libraries from `komira/_lib/lib` |
+| where it loaded from | `/proc/self/maps` (on macOS, the images dyld has loaded) lists libkomira from `komira/_lib` (no owner library is mapped, on either platform), and the Mojo runtime libraries from `komira/_lib/lib` |
 
 Each `//python:refuses_*` target runs the same install and test on one broken
 case and passes only if it fails with the line it names: no `libkomira.so` in

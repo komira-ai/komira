@@ -67,7 +67,9 @@ const PUBLIC_NAMES = [
 /** The library's file name and the Mojo runtime libraries the platform package's native directory carries. */
 const LIBRARY_SUFFIX = MACOS ? ".dylib" : ".so";
 const LIBRARY = "libkomira" + LIBRARY_SUFFIX;
-const RUNTIME = ["libAsyncRTRuntimeGlobals", "libKGENCompilerRTShared", "libMSupportGlobals"].map((n) => n + LIBRARY_SUFFIX);
+const RUNTIME = MACOS
+  ? ["libAsyncRTRuntimeGlobals.so", "libKGENCompilerRTShared.dylib", "libLLVMSupport.dylib", "libMSupportGlobals.dylib"]
+  : ["libAsyncRTRuntimeGlobals", "libKGENCompilerRTShared", "libLLVMSupport", "libMSupportGlobals"].map((n) => n + LIBRARY_SUFFIX);
 
 function json(file: string): Record<string, unknown> {
   return JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;

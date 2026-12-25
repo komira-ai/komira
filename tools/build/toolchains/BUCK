@@ -202,6 +202,7 @@ mojo_runtime(
     libs = [
         "libAsyncRTRuntimeGlobals.so",
         "libKGENCompilerRTShared.so",
+        "libLLVMSupport.so",
         "libMSupportGlobals.so",
         "libgcc_s.so.1",
         "libstdc++.so.6",

@@ -399,6 +399,7 @@ PLATFORMS = {
         "runtime_libs": [
             "libAsyncRTRuntimeGlobals.so",
             "libKGENCompilerRTShared.so",
+            "libLLVMSupport.so",
             "libMSupportGlobals.so",
             "libgcc_s.so.1",
             "libstdc++.so.6",
@@ -526,11 +527,13 @@ PLATFORMS = {
         "re_key": "darwin_arm64_properties",
         "registered": True,
         "remote_required": False,
-        # The compiler's three runtime libraries. Everything else a built binary
-        # loads (libc++, libSystem, frameworks) is the operating system's.
+        # The compiler's runtime libraries (the package names the AsyncRT one
+        # `.so` on macOS too). Everything else a built binary loads (libc++,
+        # libSystem, frameworks) is the operating system's.
         "runtime_libs": [
-            "libAsyncRTRuntimeGlobals.dylib",
+            "libAsyncRTRuntimeGlobals.so",
             "libKGENCompilerRTShared.dylib",
+            "libLLVMSupport.dylib",
             "libMSupportGlobals.dylib",
         ],
         # The first Apple silicon generation, so a built binary runs on every
@@ -677,6 +680,7 @@ PLATFORMS = {
         "runtime_libs": [
             "libAsyncRTRuntimeGlobals.so",
             "libKGENCompilerRTShared.so",
+            "libLLVMSupport.so",
             "libMSupportGlobals.so",
             "libgcc_s.so.1",
             "libstdc++.so.6",

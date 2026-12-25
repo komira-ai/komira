@@ -33,8 +33,14 @@ from collections.abc import Callable, Sequence
 from ._errors import LibraryLoadError
 
 # The Mojo runtime libraries, as libkomira's NEEDED entries and their own name
-# them: libkomira needs the first, which needs the other two.
-RUNTIME_LIBRARIES = ("libKGENCompilerRTShared.so", "libAsyncRTRuntimeGlobals.so", "libMSupportGlobals.so")
+# them: libkomira needs the first, which needs the next two, and all three need
+# the last.
+RUNTIME_LIBRARIES = (
+    "libKGENCompilerRTShared.so",
+    "libAsyncRTRuntimeGlobals.so",
+    "libMSupportGlobals.so",
+    "libLLVMSupport.so",
+)
 
 # dlinfo(3) request for the directory a loaded library came from.
 _RTLD_DI_ORIGIN = 6

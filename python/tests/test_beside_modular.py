@@ -46,7 +46,7 @@ import os
 import sys
 from importlib import metadata
 
-_RUNTIME = ("libKGENCompilerRTShared.so", "libAsyncRTRuntimeGlobals.so", "libMSupportGlobals.so")
+_RUNTIME = ("libKGENCompilerRTShared.so", "libAsyncRTRuntimeGlobals.so", "libMSupportGlobals.so", "libLLVMSupport.so")
 
 _VALUED = ("--site", "--order", "--runtime", "--modular-version", "--toolchain-mojo-version", "--parquet")
 

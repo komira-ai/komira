@@ -54,8 +54,9 @@ mojo_runtime(
     compiler = ":mojo_compiler",
     target_compatible_with = DARWIN_ARM64,  # komira-limit:darwin-mojo-runtime
     libs = [
-        "libAsyncRTRuntimeGlobals.dylib",
+        "libAsyncRTRuntimeGlobals.so",
         "libKGENCompilerRTShared.dylib",
+        "libLLVMSupport.dylib",
         "libMSupportGlobals.dylib",
         "liblz4.dylib",
     ],

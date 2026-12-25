@@ -1001,7 +1001,7 @@ would be handed two files for one name.
    whether to run it.
 6. **`prod-add`** runs after the smoke, so the channel already serves every file. `release_staged_verify add`
    ([source](../tools/build/ci/release_beta_fetch/prod_add.zig)) does what a user does, with the mopm that
-   staged and committed the set (`toolchains//:mopm_0_0_138`), in a directory it makes on the runner (both
+   staged and committed the set (`toolchains//:mopm_0_0_168`), in a directory it makes on the runner (both
    paths absolute):
    `mopm init --name release-check/prod_add`; then it sets `[toolchain] mojo` of the `mopm.toml` that init
    wrote to the Mojo this release was built for, the `<mojo>` of the build string `mojo<mojo>_<n>` of the
@@ -1064,7 +1064,7 @@ the full names under the namespace's channel at this run's version and install e
   run gives the members the version `0.1.<run number>` (below).
 
 **Needs a mopm with `--no-commit` and `--abort`.** The jobs run the mopm that `mopm-stage` built: the pin
-`MOPM` in [`packages.bzl`](../release/readme_e2e/packages.bzl) (`toolchains//:mopm_0_0_138` in the
+`MOPM` in [`packages.bzl`](../release/readme_e2e/packages.bzl) (`toolchains//:mopm_0_0_168` in the
 `mopm-stage` job). The first mopm release with both flags is 0.0.66, so the pin has them; a later move of
 the pin must keep them, in the same change as the toolchain entry the job builds.
 
