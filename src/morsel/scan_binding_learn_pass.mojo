@@ -7,8 +7,9 @@
 # kind's `build_binding` reads them. `learn_binding_columns` is that step. For
 # a PLAN_SCAN whose binding is an open kind (binding-backed, no legacy source
 # type) that `resolvers` serves and whose schema has no columns, it replaces
-# the binding with the one `build_binding` returns for the binding's own
-# params, and the leaf's output schema with the learned schema (the leaf's
+# the binding with the one `learn_binding` returns for the binding's own
+# params and credential name, and the leaf's output schema with the learned
+# schema (the leaf's
 # projection and filter stay). A PLAN_LIMIT above the leaf restates its output
 # schema from its child.
 #
@@ -76,7 +77,7 @@ def _learn_leaf(
     if cached.schema.num_columns() > 0:
         return 0
     ref r = resolvers.get(cached.kind_id)
-    var learned = r.build_binding(cached.params)
+    var learned = r.learn_binding(cached.params, cached.credential)
     var schema = learned.schema.copy()
     var projection: Optional[List[String]] = None
     if sd.projection:
