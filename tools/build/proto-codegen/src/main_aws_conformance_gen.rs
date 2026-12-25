@@ -679,7 +679,7 @@ fn emit_utf8_probe(o: &mut Out, parser: &str) {
     o.indent -= 1;
     o.line("except e:");
     o.indent += 1;
-    o.line("_utf8_refused = String(e).find(\"UTF-8\") >= 0");
+    o.line("_utf8_refused = String(e).find(\"UTF-8\").or_else(-1) >= 0");
     o.indent -= 1;
     o.line("if not _utf8_refused:");
     o.indent += 1;
