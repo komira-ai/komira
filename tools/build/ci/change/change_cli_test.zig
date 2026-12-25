@@ -10,6 +10,8 @@
 //!  - a pull request and a merge group each exit 0 and write changed.txt and held.txt read
 //!    against their base;
 //!  - a refusal exits 1 with its `::error::` line, after git's stderr, and writes nothing;
+//!  - a row added to a file that only shrinks exits 1 with a line naming the row, then the refusal's
+//!    line, after git's stderr, and writes nothing;
 //!  - an event other than the two exits 1 before any git;
 //!  - wrong usage, and an output directory that cannot be opened, exit 2 with their line, before any git;
 //!  - a git that cannot be started exits 1 with the git failure line.
@@ -17,6 +19,7 @@ const std = @import("std");
 const t = std.testing;
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
+const KNOWN = "tools/build/lint/runtime_choice_known.tsv";
 const USAGE = "usage: change --event <pull_request|merge_group> --group-base <sha or empty> --out <dir>\n";
 
 const Outcome = struct { code: u8, stderr: []const u8, dir: []const u8 };
@@ -76,18 +79,20 @@ test "a pull request exits 0 and writes its change read against HEAD^1" {
     const dir = try caseDir(ar,
         "0\trev-parse --verify --quiet HEAD^2\t" ++ SHA ++ "\\n\n" ++
         "0\tdiff --no-renames --name-only HEAD^1...HEAD\tsrc/containers/BUCK\\ndocs/ci.md\\n\n" ++
-        "0\tgrep -n  HEAD^1 HEAD -- *coverage_held\tHEAD^1:src/containers/coverage_held:1:line 99\\nHEAD:src/containers/coverage_held:1:line 100\\n\n", true);
+        "0\tgrep -n  HEAD^1 HEAD -- *coverage_held\tHEAD^1:src/containers/coverage_held:1:line 99\\nHEAD:src/containers/coverage_held:1:line 100\\n\n" ++
+        "0\tgrep -a -n  HEAD^1 HEAD -- " ++ KNOWN ++ "\tHEAD^1:" ++ KNOWN ++ ":1:apns\\treason\\nHEAD^1:" ++ KNOWN ++ ":2:db\\treason\\nHEAD:" ++ KNOWN ++ ":1:db\\treason\\n\n", true);
     const o = try runTool(ar, dir, &.{ "--event", "pull_request", "--group-base", "", "--out", try outDir(ar, dir) });
     try t.expectEqualStrings(
         "stand-in git: rev-parse --verify --quiet HEAD^2\n" ++
             "stand-in git: diff --no-renames --name-only HEAD^1...HEAD\n" ++
-            "stand-in git: grep -n  HEAD^1 HEAD -- *coverage_held\n",
+            "stand-in git: grep -n  HEAD^1 HEAD -- *coverage_held\n" ++
+            "stand-in git: grep -a -n  HEAD^1 HEAD -- " ++ KNOWN ++ "\n",
         o.stderr,
     );
     try t.expectEqual(@as(u8, 0), o.code);
     try t.expectEqualStrings("src/containers/BUCK\ndocs/ci.md\n", try read(ar, dir, "out/changed.txt"));
     try t.expectEqualStrings("HEAD^1:src/containers/coverage_held:1:line 99\nHEAD:src/containers/coverage_held:1:line 100\n", try read(ar, dir, "out/held.txt"));
-    try t.expectEqualStrings("rev-parse --verify --quiet HEAD^2\ndiff --no-renames --name-only HEAD^1...HEAD\ngrep -n  HEAD^1 HEAD -- *coverage_held\n", try read(ar, dir, "asked"));
+    try t.expectEqualStrings("rev-parse --verify --quiet HEAD^2\ndiff --no-renames --name-only HEAD^1...HEAD\ngrep -n  HEAD^1 HEAD -- *coverage_held\ngrep -a -n  HEAD^1 HEAD -- " ++ KNOWN ++ "\n", try read(ar, dir, "asked"));
 }
 
 test "a merge group exits 0 and writes its change read against its base_sha" {
@@ -97,13 +102,14 @@ test "a merge group exits 0 and writes its change read against its base_sha" {
     const dir = try caseDir(ar,
         "0\tmerge-base --is-ancestor " ++ SHA ++ " HEAD\t\n" ++
         "0\tdiff --no-renames --name-only " ++ SHA ++ "...HEAD\tdocs/ci.md\\n\n" ++
-        "1\tgrep -n  " ++ SHA ++ " HEAD -- *coverage_held\t\n", true);
+        "1\tgrep -n  " ++ SHA ++ " HEAD -- *coverage_held\t\n" ++
+        "1\tgrep -a -n  " ++ SHA ++ " HEAD -- " ++ KNOWN ++ "\t\n", true);
     const o = try runTool(ar, dir, &.{ "--out", try outDir(ar, dir), "--event", "merge_group", "--group-base", SHA });
     try t.expectEqual(@as(u8, 0), o.code);
     try t.expectEqualStrings("docs/ci.md\n", try read(ar, dir, "out/changed.txt"));
     // no hold on either side: an empty file, not a failure
     try t.expectEqualStrings("", try read(ar, dir, "out/held.txt"));
-    try t.expectEqualStrings("merge-base --is-ancestor " ++ SHA ++ " HEAD\ndiff --no-renames --name-only " ++ SHA ++ "...HEAD\ngrep -n  " ++ SHA ++ " HEAD -- *coverage_held\n", try read(ar, dir, "asked"));
+    try t.expectEqualStrings("merge-base --is-ancestor " ++ SHA ++ " HEAD\ndiff --no-renames --name-only " ++ SHA ++ "...HEAD\ngrep -n  " ++ SHA ++ " HEAD -- *coverage_held\ngrep -a -n  " ++ SHA ++ " HEAD -- " ++ KNOWN ++ "\n", try read(ar, dir, "asked"));
 }
 
 test "a refusal exits 1 with its line after git's stderr, and writes nothing" {
@@ -114,6 +120,30 @@ test "a refusal exits 1 with its line after git's stderr, and writes nothing" {
     const o = try runTool(ar, dir, &.{ "--event", "merge_group", "--group-base", SHA, "--out", try outDir(ar, dir) });
     try t.expectEqual(@as(u8, 1), o.code);
     try t.expectEqualStrings("stand-in git: merge-base --is-ancestor " ++ SHA ++ " HEAD\n::error::the change base is the merge group's base_sha, and it is not an ancestor of HEAD\n", o.stderr);
+    try expectAbsent(ar, dir, "out/changed.txt");
+    try expectAbsent(ar, dir, "out/held.txt");
+}
+
+test "a row added to the known-uses file exits 1 naming the row, after git's stderr, and writes nothing" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const dir = try caseDir(ar,
+        "0\trev-parse --verify --quiet HEAD^2\t" ++ SHA ++ "\\n\n" ++
+        "0\tdiff --no-renames --name-only HEAD^1...HEAD\t" ++ KNOWN ++ "\\n\n" ++
+        "1\tgrep -n  HEAD^1 HEAD -- *coverage_held\t\n" ++
+        "0\tgrep -a -n  HEAD^1 HEAD -- " ++ KNOWN ++ "\tHEAD^1:" ++ KNOWN ++ ":1:apns\\treason\\nHEAD:" ++ KNOWN ++ ":1:apns\\treason\\nHEAD:" ++ KNOWN ++ ":2:blob_store\\treason\\n\n", true);
+    const o = try runTool(ar, dir, &.{ "--event", "pull_request", "--group-base", "", "--out", try outDir(ar, dir) });
+    try t.expectEqual(@as(u8, 1), o.code);
+    try t.expectEqualStrings(
+        "stand-in git: rev-parse --verify --quiet HEAD^2\n" ++
+            "stand-in git: diff --no-renames --name-only HEAD^1...HEAD\n" ++
+            "stand-in git: grep -n  HEAD^1 HEAD -- *coverage_held\n" ++
+            "stand-in git: grep -a -n  HEAD^1 HEAD -- " ++ KNOWN ++ "\n" ++
+            "::error::" ++ KNOWN ++ ":2: a row for blob_store, a package the change base's copy of the file has no row for: the file only shrinks, so no row is added\n" ++
+            "::error::the change adds a row to a file that only shrinks (the lines above name each); the file's header says why no row is added\n",
+        o.stderr,
+    );
     try expectAbsent(ar, dir, "out/changed.txt");
     try expectAbsent(ar, dir, "out/held.txt");
 }

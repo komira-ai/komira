@@ -129,8 +129,10 @@ pub fn change(a: std.mem.Allocator, git: Git, from: []const u8) (Refusal || std.
 }
 
 /// The whole step: the base of `opts`' event, the change against it, and changed.txt and held.txt
-/// written into `out` (nothing written when anything before fails).
-pub fn run(a: std.mem.Allocator, git: Git, opts: Options, out: std.fs.Dir) !void {
+/// written into `out` (nothing written when anything before fails). `err` takes the lines that
+/// name what a refusal refuses.
+pub fn run(a: std.mem.Allocator, git: Git, opts: Options, out: std.fs.Dir, err: *std.Io.Writer) !void {
+    _ = err;
     const event = try parseEvent(opts.event);
     const from = try base(git, event, opts.group_base);
     const c = try change(a, git, from);
@@ -189,7 +191,7 @@ pub fn main() !u8 {
     };
     defer out.close();
     var real = Real{ .a = a };
-    run(a, .{ .ctx = &real, .runFn = Real.runFn }, opts, out) catch |e| {
+    run(a, .{ .ctx = &real, .runFn = Real.runFn }, opts, out, &err.interface) catch |e| {
         const line = describe(e) orelse return e;
         try err.interface.print("{s}\n", .{line});
         try err.interface.flush();
