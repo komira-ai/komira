@@ -192,7 +192,7 @@ def _list_dir_reading(
         # outlive the synchronous call, which writes at most `cap` bytes into
         # `buf` and one value into each slot, and keeps no pointer.
         var e = external_call["komira_libc_list_dir", Int32](
-            p.as_c_string_slice().unsafe_ptr(),
+            p.as_c_string_span().ptr(),
             buf.unsafe_ptr(),
             Int64(cap),
             needed_out.unsafe_ptr(),

@@ -112,7 +112,7 @@ struct RowSelectionVector(Movable):
 
     Fields:
         _data: OwnedPointer[UInt8] over the raw heap allocation. The
-            aligned working pointer is `_data.unsafe_ptr() + _align_offset`.
+            aligned working pointer is `_data.ptr() + _align_offset`.
             Storage is `_capacity * sizeof(UInt32)` bytes of usable
             payload plus 63 bytes of alignment padding (rounded up to
             the next 64-byte boundary) plus a `+ 8` reservation for
@@ -174,7 +174,7 @@ struct RowSelectionVector(Movable):
         # Compute the 64-byte-aligned offset from the raw base. The
         # +63 / &~63 trick rounds the base address UP to the next 64-byte
         # boundary; the OwnedPointer's underlying address is the
-        # `unsafe_ptr()` we expose later.
+        # `ptr()` we expose later.
         var raw_addr = Int(raw)
         var aligned_addr = (raw_addr + 63) // 64 * 64
         self._align_offset = aligned_addr - raw_addr
@@ -231,8 +231,8 @@ struct RowSelectionVector(Movable):
         # from the OwnedPointer base + alignment offset; the typed UInt32
         # store goes through a bitcast on the local pointer (no new
         # field-level UnsafePointer). The origin of the local pointer is
-        # `origin_of(self)` via `self._data.unsafe_ptr()`.
-        var base = self._data.unsafe_ptr() + self._align_offset
+        # `origin_of(self)` via `self._data.ptr()`.
+        var base = self._data.ptr() + self._align_offset
         var typed = base.bitcast[UInt32]()
         (typed + self._len)[] = idx
         self._len += 1
@@ -305,7 +305,7 @@ struct RowSelectionVector(Movable):
         # wildcard origin. The bitcast from UInt8 base to UInt32 typed is
         # the established pattern used by `append()` / `get()` /
         # `_unsafe_typed_ptr_ro` above.
-        var base = self._data.unsafe_ptr() + self._align_offset
+        var base = self._data.ptr() + self._align_offset
         var typed = base.bitcast[UInt32]()
         var dst = typed + self._len
         # Comptime-unrolled per-lane store with runtime `lane < k` guard.
@@ -337,7 +337,7 @@ struct RowSelectionVector(Movable):
         )
         # SAFETY: bounds-checked above. Local pointer arithmetic only —
         # no UnsafePointer crosses the public boundary.
-        var base = self._data.unsafe_ptr() + self._align_offset
+        var base = self._data.ptr() + self._align_offset
         var typed = base.bitcast[UInt32]()
         return (typed + k)[]
 
@@ -383,7 +383,7 @@ struct RowSelectionVector(Movable):
         # `append_vec_first_k`. SIMD load[W] on the typed pointer is the
         # canonical stdlib bulk-load (NEON: 2-cycle ld1; AVX-512: 1-cycle
         # vmovdqu).
-        var base = self._data.unsafe_ptr() + self._align_offset
+        var base = self._data.ptr() + self._align_offset
         var typed = base.bitcast[UInt32]()
         return (typed + k).load[width=W]()
 
@@ -456,7 +456,7 @@ struct RowSelectionVector(Movable):
         The single in-tree consumer is the `load_via_sel` free function
         below; do not propagate this pointer across module boundaries.
         """
-        var base_byte = self._data.unsafe_ptr() + self._align_offset
+        var base_byte = self._data.ptr() + self._align_offset
         return base_byte.bitcast[UInt32]().unsafe_origin_cast[o]()
 
 

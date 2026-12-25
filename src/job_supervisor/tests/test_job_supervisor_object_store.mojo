@@ -316,7 +316,7 @@ def _setenv(name: String, value: String):
     var n = name
     var v = value
     _ = external_call["setenv", Int32](
-        n.as_c_string_slice().unsafe_ptr(), v.as_c_string_slice().unsafe_ptr(), Int32(1)
+        n.as_c_string_span().ptr(), v.as_c_string_span().ptr(), Int32(1)
     )
 
 

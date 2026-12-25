@@ -66,7 +66,7 @@ def main() raises:
     var t = loop
     # SAFETY: `t`/`l` pin both NUL-terminated paths across the synchronous call.
     var rc = external_call["symlink", Int32](
-        t.as_c_string_slice().unsafe_ptr(), l.as_c_string_slice().unsafe_ptr()
+        t.as_c_string_span().ptr(), l.as_c_string_span().ptr()
     )
     assert_equal(Int(rc), 0)
     _assert_real_error(_err_list(loop), String("ELOOP"), loop)
