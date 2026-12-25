@@ -200,7 +200,7 @@ def _load_schema_payload() raises -> SharedAlignedBuffer[HeapRegion]:
     var file_size = Int(f.seek(0, 1))  # SEEK_CUR == tell
     _ = f.seek(0, 0)
     var raw = f.read_bytes(file_size)
-    f.close()
+    f^.close()
     var frame_buf = SharedAlignedBuffer[HeapRegion].heap_owned(len(raw))
     for i in range(len(raw)):
         frame_buf.write_u8_at(i, raw[i])

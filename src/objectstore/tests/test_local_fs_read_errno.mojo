@@ -67,12 +67,12 @@ def _reads_as_not_found(msg: String) -> Bool:
     """Every needle a not-found classifier in this tree matches on
     (`cas_manifest._is_not_found` and the broker copies)."""
     return (
-        msg.find("not_found") >= 0
-        or msg.find("NotFound") >= 0
-        or msg.find("NoSuchKey") >= 0
-        or msg.find("status=404") >= 0
-        or msg.find("StoreError[NOT_FOUND]") >= 0
-        or msg.find("(404)") >= 0
+        msg.find("not_found").or_else(-1) >= 0
+        or msg.find("NotFound").or_else(-1) >= 0
+        or msg.find("NoSuchKey").or_else(-1) >= 0
+        or msg.find("status=404").or_else(-1) >= 0
+        or msg.find("StoreError[NOT_FOUND]").or_else(-1) >= 0
+        or msg.find("(404)").or_else(-1) >= 0
     )
 
 
@@ -83,9 +83,9 @@ def _assert_real_error(msg: String, errno_name: String, path: String) raises:
     assert_false(
         _reads_as_not_found(msg), "reads as not-found: " + msg
     )
-    assert_true(msg.find(errno_name) >= 0, "errno not named: " + msg)
-    assert_true(msg.find(path) >= 0, "path not named: " + msg)
-    assert_false(msg.find("precondition") >= 0, "reads as a 412: " + msg)
+    assert_true(msg.find(errno_name).or_else(-1) >= 0, "errno not named: " + msg)
+    assert_true(msg.find(path).or_else(-1) >= 0, "path not named: " + msg)
+    assert_false(msg.find("precondition").or_else(-1) >= 0, "reads as a 412: " + msg)
 
 
 def _err_get(store: LocalFsConditionalStore, key: String) -> String:
@@ -184,7 +184,7 @@ def test_missing_key_and_missing_root_stay_not_found() raises:
     assert_true(_reads_as_not_found(_err_head(store, String("nope"))))
     assert_true(_reads_as_not_found(_err_get_range(store, String("nope"))))
     var m = _err_if_match(store, String("nope"))
-    assert_true(m.find("precondition") >= 0, "If-Match on absent: " + m)
+    assert_true(m.find("precondition").or_else(-1) >= 0, "If-Match on absent: " + m)
     # A root that was never created (the infallible clone-ctor skips mkdir):
     # ENOENT on the root itself is still "absent", and it lists empty.
     var gone = LocalFsConditionalStore(root + "/never_made", True)

@@ -146,7 +146,7 @@ def test_name_taken() raises:
     )
     assert_equal(aws_json_error_info(exists).code, "ResourceExistsException")
     var e = SecretsManagerResourceExistsException.from_aws_json(parse_json_value(exists.body_text()))
-    assert_true(e.message.value().find("already exists") >= 0)
+    assert_true(e.message.value().find("already exists").or_else(-1) >= 0)
     # The name of a secret scheduled for deletion is still taken, and the
     # service says so as an InvalidRequestException.
     var held = AwsResponse.of_text(
@@ -158,7 +158,7 @@ def test_name_taken() raises:
     )
     assert_equal(aws_json_error_info(held).code, "InvalidRequestException")
     var h = SecretsManagerInvalidRequestException.from_aws_json(parse_json_value(held.body_text()))
-    assert_true(h.message.value().find("scheduled for deletion") >= 0)
+    assert_true(h.message.value().find("scheduled for deletion").or_else(-1) >= 0)
 
 
 def main() raises:

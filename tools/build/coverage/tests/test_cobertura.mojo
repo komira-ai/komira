@@ -50,7 +50,7 @@ def _refused(text: String, want: String) raises:
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find(want) >= 0, msg + String(" lacks ") + want)
+        assert_true(msg.find(want).or_else(-1) >= 0, msg + String(" lacks ") + want)
     assert_true(raised, String("accepted: ") + text)
 
 

@@ -219,7 +219,7 @@ def missing_cpu_flags(cpuinfo: String) -> List[String]:
     var processors = List[List[String]]()
     for i in range(len(lines)):
         var line = String(lines[i])
-        var colon = line.find(":")
+        var colon = line.find(":").or_else(-1)
         if colon < 0:
             continue
         var key = _words(String(line[byte=:colon]))

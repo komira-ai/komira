@@ -153,7 +153,7 @@ def _make_root_a_regular_file(root: String) raises:
     # RAISES out of the setup rather than silently leaving a working directory
     # (the failure mode the chmod injection had).
     var fh = open(root, "w")
-    fh.close()
+    fh^.close()
 
 
 # -----------------------------------------------------------------------------
@@ -281,7 +281,7 @@ def test_a_non_eexist_failure_whose_message_spells_412_is_not_a_precondition() r
         store_msg = String(e)
     assert_true(store_msg.byte_length() > 0, msg="the create must raise")
     # The boundary under test is present: the message spells `412`.
-    assert_true(store_msg.find(String("412")) >= 0, msg=store_msg)
+    assert_true(store_msg.find(String("412")).or_else(-1) >= 0, msg=store_msg)
     assert_false(is_precondition(store_msg), msg=store_msg)
 
     var claim_msg = String("")
@@ -294,7 +294,7 @@ def test_a_non_eexist_failure_whose_message_spells_412_is_not_a_precondition() r
     except e:
         claim_msg = String(e)
     assert_false(claim_returned, msg="claim_partition must re-raise")
-    assert_true(claim_msg.find(String("412")) >= 0, msg=claim_msg)
+    assert_true(claim_msg.find(String("412")).or_else(-1) >= 0, msg=claim_msg)
     assert_false(is_precondition(claim_msg), msg=claim_msg)
 
     _ = store^

@@ -78,7 +78,7 @@ struct _Sample(Movable):
                     self.docs[path] = root + "/" + path
                     if path == "src/" + staged[s] + "/README.md":
                         self.readme_of[path] = staged[s]
-                if not path.endswith(".mojo") or path.find("/tests/") >= 0 or not path.startswith("src/" + staged[s] + "/"):
+                if not path.endswith(".mojo") or path.find("/tests/").or_else(-1) >= 0 or not path.startswith("src/" + staged[s] + "/"):
                     continue
                 var module = String(path[byte = 4 : path.byte_length() - 5]).replace("/", ".")
                 if module.endswith(".__init__"):
@@ -121,14 +121,14 @@ def test_every_document_is_well_formed() raises:
             var where = e.key + ":" + String(cb.range[0] + 1)
             assert_true(cb.closed, where + ": a fenced block nothing closes")
             assert_true(cb.info.startswith(cb.language), where)
-            assert_true(cb.language.find(" ") < 0, where)
+            assert_true(cb.language.find(" ").or_else(-1) < 0, where)
             blocks += 1
     assert_true(headings >= 100, "fewer than 100 headings: " + String(headings))
     assert_true(blocks >= 20, "fewer than 20 fenced blocks: " + String(blocks))
 
 
 def _dirname(path: String) -> String:
-    var at = path.rfind("/")
+    var at = path.rfind("/").or_else(-1)
     return String(path[byte=0:at]) if at >= 0 else String("")
 
 
@@ -166,8 +166,8 @@ def test_every_relative_anchor_link_resolves() raises:
         ref links = e.value.links
         for k in range(len(links)):
             var t = links[k].target
-            var hash = t.find("#")
-            if hash < 0 or t.find("://") >= 0 or t.startswith("mailto:"):
+            var hash = t.find("#").or_else(-1)
+            if hash < 0 or t.find("://").or_else(-1) >= 0 or t.startswith("mailto:"):
                 continue
             var file = String(t[byte=0:hash])
             var anchor = String(t[byte = hash + 1 : t.byte_length()])

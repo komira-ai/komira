@@ -695,4 +695,4 @@ def write_parquet_file(
     var b = parquet_file_bytes(columns, layout)
     var fh = open(path, "w")
     fh.write_bytes(Span(b))
-    fh.close()
+    fh^.close()

@@ -223,7 +223,7 @@ def _topic_name_from_config_key(key: String, prefix: String) -> String:
     var key_bytes = key.as_bytes()
     var mid = String(StringSlice(unsafe_from_utf8=key_bytes[start:end]))
     # Defensive: a well-formed config key has no `/` in the topic segment.
-    if mid.find(String("/")) >= 0:
+    if mid.find(String("/")).or_else(-1) >= 0:
         return String("")
     return mid^
 
@@ -395,10 +395,10 @@ def maintain_topic[
         # transport / CAS error should surface).
         var msg = String(e)
         var is_absent = (
-            msg.find("not_found") >= 0
-            or msg.find("NotFound") >= 0
-            or msg.find("404") >= 0
-            or msg.find("NoSuchKey") >= 0
+            msg.find("not_found").or_else(-1) >= 0
+            or msg.find("NotFound").or_else(-1) >= 0
+            or msg.find("404").or_else(-1) >= 0
+            or msg.find("NoSuchKey").or_else(-1) >= 0
         )
         if not is_absent:
             raise e^

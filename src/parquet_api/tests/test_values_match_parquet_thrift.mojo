@@ -105,10 +105,10 @@ def _parse_enum(text: String, name: String) raises -> _Enum:
     the spec has commented out) is not a member; a member-shaped line this
     cannot parse is an error, never skipped.
     """
-    var open_at = text.find(String("\nenum ") + name + " {")
+    var open_at = text.find(String("\nenum ") + name + " {").or_else(-1)
     if open_at < 0:
         raise Error("parquet.thrift has no enum " + name)
-    var close_at = text.find("\n}", open_at)
+    var close_at = text.find("\n}", open_at).or_else(-1)
     if close_at < 0:
         raise Error("parquet.thrift enum " + name + " is not closed")
     var out = _Enum(name)
@@ -119,8 +119,8 @@ def _parse_enum(text: String, name: String) raises -> _Enum:
         var s = 2
         if len(b) <= s or b[0] != 32 or b[1] != 32 or not _is_member_start(Int(b[s])):
             continue
-        var eq = raw.find(" = ", s)
-        var semi = raw.find(";", s)
+        var eq = raw.find(" = ", s).or_else(-1)
+        var semi = raw.find(";", s).or_else(-1)
         if eq < 0 or semi < eq:
             raise Error("parquet.thrift enum " + name + ": unparsed line: " + raw)
         out.members.append(String(raw[byte=s:eq]))
@@ -133,8 +133,8 @@ def _parse_enum(text: String, name: String) raises -> _Enum:
 def test_the_spec_is_the_pinned_one() raises:
     # Not vacuous: the staged file is parquet.thrift, whole.
     var text = _read(_THRIFT)
-    assert_true(text.find("namespace java org.apache.parquet.format") >= 0)
-    assert_true(text.find("\nstruct FileMetaData {") >= 0)
+    assert_true(text.find("namespace java org.apache.parquet.format").or_else(-1) >= 0)
+    assert_true(text.find("\nstruct FileMetaData {").or_else(-1) >= 0)
 
 
 def test_physical_type() raises:
@@ -238,10 +238,10 @@ def test_converted_type() raises:
 
 
 def _struct_block(text: String, name: String) raises -> String:
-    var open_at = text.find(String("\nstruct ") + name + " {")
+    var open_at = text.find(String("\nstruct ") + name + " {").or_else(-1)
     if open_at < 0:
         raise Error("parquet.thrift has no struct " + name)
-    var close_at = text.find("\n}", open_at)
+    var close_at = text.find("\n}", open_at).or_else(-1)
     if close_at < 0:
         raise Error("parquet.thrift struct " + name + " is not closed")
     return String(text[byte=open_at:close_at])
@@ -252,7 +252,7 @@ def test_statistics_field_9_is_the_spec_nan_count() raises:
     # is the spec's i64 nan_count, so registers must not be written to or read
     # from it. This keeps both true for the pinned spec.
     var block = _struct_block(_read(_THRIFT), "Statistics")
-    assert_true(block.find("\n   9: optional i64 nan_count;") >= 0)
+    assert_true(block.find("\n   9: optional i64 nan_count;").or_else(-1) >= 0)
     assert_equal(STATISTICS_NAN_COUNT_FIELD_ID, 9)
 
 
@@ -262,15 +262,15 @@ def test_column_meta_data_field_8_is_key_value_metadata() raises:
     # field 8, an optional list of KeyValue, so a reader that does not know
     # the key skips it.
     var block = _struct_block(_read(_THRIFT), "ColumnMetaData")
-    assert_true(block.find("\n  8: optional list<KeyValue> key_value_metadata") >= 0)
+    assert_true(block.find("\n  8: optional list<KeyValue> key_value_metadata").or_else(-1) >= 0)
 
 
 def test_page_header_crc_is_optional_standard_crc32() raises:
     # metadata.mojo's PageHeader.crc doc: field 4, optional i32, the standard
     # CRC-32 (gzip's polynomial), not CRC-32C.
     var block = _struct_block(_read(_THRIFT), "PageHeader")
-    assert_true(block.find("\n  4: optional i32 crc") >= 0)
-    assert_true(block.find("The standard CRC32 algorithm is used (with polynomial 0x04C11DB7") >= 0)
+    assert_true(block.find("\n  4: optional i32 crc").or_else(-1) >= 0)
+    assert_true(block.find("The standard CRC32 algorithm is used (with polynomial 0x04C11DB7").or_else(-1) >= 0)
 
 
 def main() raises:

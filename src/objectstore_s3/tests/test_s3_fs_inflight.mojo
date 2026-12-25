@@ -239,11 +239,11 @@ def _precondition_failed() -> List[UInt8]:
 
 def _xml_text(s: String, tag: String, start: Int) -> String:
     var open_tag = String("<") + tag + ">"
-    var a = s.find(open_tag, start)
+    var a = s.find(open_tag, start).or_else(-1)
     if a < 0:
         return String("")
     a += open_tag.byte_length()
-    var b = s.find(String("</") + tag + ">", a)
+    var b = s.find(String("</") + tag + ">", a).or_else(-1)
     return _sub(s, a, b).replace("&quot;", '"').replace("&#34;", '"')
 
 
@@ -279,15 +279,15 @@ def _serve(written: List[UInt8]) raises -> List[UInt8]:
     var request_line = String(lines[0]).split(" ")
     var method = String(request_line[0])
     var target = String(request_line[1])
-    if method == "POST" and target.find("uploads") >= 0 and target.find("uploadId=") < 0:
+    if method == "POST" and target.find("uploads").or_else(-1) >= 0 and target.find("uploadId=").or_else(-1) < 0:
         return _ok(
             "Content-Type: application/xml\r\n",
             "<InitiateMultipartUploadResult><UploadId>up-0</UploadId></InitiateMultipartUploadResult>",
         )
     # Objects under `fast/` are answered without the delay.
-    var slow = target.find("/fast/") < 0
-    if method == "PUT" and target.find("uploadId=up-0") >= 0:
-        var at = target.find("partNumber=")
+    var slow = target.find("/fast/").or_else(-1) < 0
+    if method == "PUT" and target.find("uploadId=up-0").or_else(-1) >= 0:
+        var at = target.find("partNumber=").or_else(-1)
         var stop = at + 11
         while stop < target.byte_length() and target.as_bytes()[stop] >= 48 and target.as_bytes()[stop] <= 57:
             stop += 1
@@ -298,13 +298,13 @@ def _serve(written: List[UInt8]) raises -> List[UInt8]:
         for i in range(end + 4, n):
             sum += Int(written[i])
         return _ok(String("ETag: ") + _part_etag(number, n - end - 4, sum) + "\r\n", "")
-    if method == "POST" and target.find("uploadId=up-0") >= 0:
+    if method == "POST" and target.find("uploadId=up-0").or_else(-1) >= 0:
         return _complete(String(unsafe_from_utf8=Span(written)[end + 4 : n]))
     var range_ = String("")
     var if_match = String("")
     for i in range(1, len(lines)):
         var line = String(lines[i])
-        var colon = line.find(":")
+        var colon = line.find(":").or_else(-1)
         if colon > 0 and _sub(line, 0, colon).lower() == "range":
             range_ = String(_sub(line, colon + 1, line.byte_length()).strip())
         if colon > 0 and _sub(line, 0, colon).lower() == "if-match":
@@ -312,7 +312,7 @@ def _serve(written: List[UInt8]) raises -> List[UInt8]:
     if range_.byte_length() == 0:
         raise Error("the fake S3 answers ranged GETs only")
     var spec = _sub(range_, 6, range_.byte_length())
-    var dash = spec.find("-")
+    var dash = spec.find("-").or_else(-1)
     var first = Int(_sub(spec, 0, dash))
     var last = min(Int(_sub(spec, dash + 1, spec.byte_length())), _SIZE - 1)
     if slow:
@@ -320,7 +320,7 @@ def _serve(written: List[UInt8]) raises -> List[UInt8]:
     # An object under `ver/` answers by its request's precondition (the
     # test of every request carrying the handle's ETag, below).
     var version = 1
-    if target.find("/ver/") >= 0:
+    if target.find("/ver/").or_else(-1) >= 0:
         if if_match.byte_length() > 0 and if_match != '"v1"':
             return _precondition_failed()
         if if_match.byte_length() == 0 and first > 0:

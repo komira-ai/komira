@@ -265,7 +265,7 @@ def _signed_host(authority: String) raises -> String:
             )
     var host_end = len(b)
     if b[0] == UInt8(0x5B):
-        var close = authority.find("]")
+        var close = authority.find("]").or_else(-1)
         if close < 2:
             raise Error(
                 "gcs v4: an unclosed or empty '[' in the host '"
@@ -278,9 +278,9 @@ def _signed_host(authority: String) raises -> String:
                 "gcs v4: the host '" + authority + "' has bytes after ']'"
             )
     else:
-        var colon = authority.find(":")
+        var colon = authority.find(":").or_else(-1)
         if colon >= 0:
-            if authority.find(":", colon + 1) >= 0:
+            if authority.find(":", colon + 1).or_else(-1) >= 0:
                 raise Error(
                     "gcs v4: the host '"
                     + authority

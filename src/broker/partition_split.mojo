@@ -289,8 +289,8 @@ def _is_already_retired_error(msg: String) -> Bool:
     idempotent proposal swallows as a no-op. The "too narrow" (hot-key) +
     "fixed-mode" + "CAS lost N times" errors do NOT match (they are surfaced)."""
     return (
-        msg.find("not a LIVE partition") >= 0
-        or msg.find("already retired") >= 0
+        msg.find("not a LIVE partition").or_else(-1) >= 0
+        or msg.find("already retired").or_else(-1) >= 0
     )
 
 

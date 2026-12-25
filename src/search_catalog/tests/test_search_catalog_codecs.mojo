@@ -305,7 +305,7 @@ def test_decode_refuses_ill_formed_utf8_in_string_slots() raises:
             var msg = _raise_message(_body_with_string_slot(slot, payload))
             var what = names[slot] + " case " + String(c) + ": "
             assert_true(
-                msg.find(names[slot] + " is not well-formed UTF-8") >= 0,
+                msg.find(names[slot] + " is not well-formed UTF-8").or_else(-1) >= 0,
                 what + "got '" + msg + "'",
             )
         # The same slot with a well-formed multi-byte sequence decodes to its
@@ -324,7 +324,7 @@ def test_decode_refuses_ill_formed_utf8_in_string_slots() raises:
         cut.append(UInt8(0xA6))
         var cmsg = _raise_message(_body_with_string_slot(slot, cut))
         assert_true(
-            cmsg.find(names[slot] + " is not well-formed UTF-8") >= 0,
+            cmsg.find(names[slot] + " is not well-formed UTF-8").or_else(-1) >= 0,
             names[slot] + " cut 4-byte at slot end: got '" + cmsg + "'",
         )
 
@@ -345,7 +345,7 @@ def test_merge_input_at_refuses_out_of_range() raises:
         except e:
             msg = String(e)
         assert_true(
-            msg.find("index " + String(bad[j]) + " out of range [0, 3)") >= 0,
+            msg.find("index " + String(bad[j]) + " out of range [0, 3)").or_else(-1) >= 0,
             "index " + String(bad[j]) + " raised: " + msg,
         )
     var none = String("")
@@ -353,7 +353,7 @@ def test_merge_input_at_refuses_out_of_range() raises:
         _ = _ingest().merge_input_at(0)
     except e:
         none = String(e)
-    assert_true(none.find("out of range [0, 0)") >= 0, "no inputs: " + none)
+    assert_true(none.find("out of range [0, 0)").or_else(-1) >= 0, "no inputs: " + none)
 
 
 def test_decode_refuses_a_short_header() raises:
@@ -361,13 +361,13 @@ def test_decode_refuses_a_short_header() raises:
     for n in range(17):
         var msg = _raise_message(_prefix(b, n))
         assert_true(
-            msg.find("body too short for header (" + String(n) + " < 17") >= 0,
+            msg.find("body too short for header (" + String(n) + " < 17").or_else(-1) >= 0,
             "length " + String(n) + ": " + msg,
         )
     # 17 bytes: the header is whole, the first i64 is not.
     var msg = _raise_message(_prefix(b, 17))
     assert_true(
-        msg.find("truncated i64 at offset 17") >= 0, "length 17: " + msg
+        msg.find("truncated i64 at offset 17").or_else(-1) >= 0, "length 17: " + msg
     )
 
 
@@ -396,7 +396,7 @@ def test_decode_refuses_truncation_at_every_offset() raises:
             # komira-ai/komira#1372: 1 to 7 bytes of merge_ops must not
             # decode as an ingest split that lost its merge inputs.
             assert_true(
-                msg.find("truncated i64 at offset " + String(ingest_end))
+                msg.find("truncated i64 at offset " + String(ingest_end)).or_else(-1)
                 >= 0,
                 "cut at " + String(n) + " inside merge_ops: " + msg,
             )
@@ -405,7 +405,7 @@ def test_decode_refuses_truncation_at_every_offset() raises:
             assert_equal(msg, String(""), "the ingest prefix decodes")
             continue
         assert_true(
-            msg.find("corrupt)") >= 0,
+            msg.find("corrupt)").or_else(-1) >= 0,
             "cut at " + String(n) + " of " + String(len(b)) + ": " + msg,
         )
         refused += 1
@@ -421,14 +421,14 @@ def test_decode_refuses_truncation_at_every_offset() raises:
         ib.append(UInt8(9))
         var m_extra = _raise_message(ib)
         assert_true(
-            m_extra.find("truncated i64 at offset " + String(ingest_len))
+            m_extra.find("truncated i64 at offset " + String(ingest_len)).or_else(-1)
             >= 0,
             "ingest body + " + String(extra) + " bytes: " + m_extra,
         )
     # The cut that leaves the merge_ops field but not its inputs' length.
     var msg = _raise_message(_prefix(b, ingest_end + 8))
     assert_true(
-        msg.find("truncated i64 at offset " + String(ingest_end + 8)) >= 0,
+        msg.find("truncated i64 at offset " + String(ingest_end + 8)).or_else(-1) >= 0,
         msg,
     )
     # One byte short of the inputs.
@@ -439,7 +439,7 @@ def test_decode_refuses_truncation_at_every_offset() raises:
             + String(len(b))
             + " > "
             + String(len(b) - 1)
-        )
+        ).or_else(-1)
         >= 0,
         msg,
     )
@@ -475,7 +475,7 @@ def test_decode_refuses_bad_length_prefixes() raises:
             _put_le(b, fields[f], negatives[k])
             var msg = _raise_message(b)
             assert_true(
-                msg.find("negative length-prefix (corrupt)") >= 0,
+                msg.find("negative length-prefix (corrupt)").or_else(-1) >= 0,
                 "field " + String(f) + " value " + String(k) + ": " + msg,
             )
         for k in range(len(too_long)):
@@ -483,7 +483,7 @@ def test_decode_refuses_bad_length_prefixes() raises:
             _put_le(b, fields[f], too_long[k])
             var msg = _raise_message(b)
             assert_true(
-                msg.find("truncated length-prefixed field") >= 0,
+                msg.find("truncated length-prefixed field").or_else(-1) >= 0,
                 "field " + String(f) + " value " + String(k) + ": " + msg,
             )
 
@@ -520,7 +520,7 @@ def test_decode_refuses_length_prefixes_that_wrap() raises:
                     + " > "
                     + String(len(b))
                     + "; corrupt)"
-                )
+                ).or_else(-1)
                 >= 0,
                 "field " + String(f) + " length " + String(lengths[k]) + ": "
                 + msg,
@@ -538,7 +538,7 @@ def test_decode_refuses_length_prefixes_that_wrap() raises:
     except e:
         msg = String(e)
     assert_true(
-        msg.find("truncated length-prefixed field") >= 0,
+        msg.find("truncated length-prefixed field").or_else(-1) >= 0,
         "retired shard id of length Int64.max: " + msg,
     )
 
@@ -559,7 +559,7 @@ def test_decode_refuses_merge_inputs_not_a_multiple_of_16() raises:
                 "merge_input_uuids length "
                 + String(bad[k])
                 + " is not a multiple of 16"
-            )
+            ).or_else(-1)
             >= 0,
             String(bad[k]) + ": " + msg,
         )
@@ -599,7 +599,7 @@ def test_generation_record_codecs_refuse_corrupt_bodies() raises:
         except e:
             floor_msg = String(e)
         assert_true(
-            floor_msg.find("unknown _GENERATION_FLOOR version") >= 0,
+            floor_msg.find("unknown _GENERATION_FLOOR version").or_else(-1) >= 0,
             "floor body " + String(k) + ": " + floor_msg,
         )
         var bumps_msg = String("")
@@ -608,7 +608,7 @@ def test_generation_record_codecs_refuse_corrupt_bodies() raises:
         except e:
             bumps_msg = String(e)
         assert_true(
-            bumps_msg.find("unknown _GENERATION_BUMPS version") >= 0,
+            bumps_msg.find("unknown _GENERATION_BUMPS version").or_else(-1) >= 0,
             "bumps body " + String(k) + ": " + bumps_msg,
         )
         var shards_msg = String("")
@@ -617,7 +617,7 @@ def test_generation_record_codecs_refuse_corrupt_bodies() raises:
         except e:
             shards_msg = String(e)
         assert_true(
-            shards_msg.find("unknown _RETIRED_SHARDS version") >= 0,
+            shards_msg.find("unknown _RETIRED_SHARDS version").or_else(-1) >= 0,
             "shards body " + String(k) + ": " + shards_msg,
         )
     for n in range(1, 9):
@@ -627,7 +627,7 @@ def test_generation_record_codecs_refuse_corrupt_bodies() raises:
             _ = decode_generation_bumps(short)
         except e:
             msg = String(e)
-        assert_true(msg.find("truncated i64 at offset 1") >= 0, msg)
+        assert_true(msg.find("truncated i64 at offset 1").or_else(-1) >= 0, msg)
 
     # Retired shards: round trip, a negative count, a count past the body.
     var r = RetiredShards()
@@ -647,7 +647,7 @@ def test_generation_record_codecs_refuse_corrupt_bodies() raises:
         _ = decode_retired_shards(neg)
     except e:
         msg = String(e)
-    assert_true(msg.find("negative _RETIRED_SHARDS count") >= 0, msg)
+    assert_true(msg.find("negative _RETIRED_SHARDS count").or_else(-1) >= 0, msg)
     var many = enc.copy()
     _put_le(many, 1, UInt64(0x0100000000000003))
     msg = String("")
@@ -655,7 +655,7 @@ def test_generation_record_codecs_refuse_corrupt_bodies() raises:
         _ = decode_retired_shards(many)
     except e:
         msg = String(e)
-    assert_true(msg.find("corrupt") >= 0, "count past the body: " + msg)
+    assert_true(msg.find("corrupt").or_else(-1) >= 0, "count past the body: " + msg)
     var empty = RetiredShards()
     assert_equal(len(decode_retired_shards(encode_retired_shards(empty))), 0)
 

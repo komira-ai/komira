@@ -117,11 +117,11 @@ def _expect(r: PushResult, outcome: Int, needle: String, why: String) raises:
         + r.detail,
     )
     assert_true(
-        r.detail.find(needle) >= 0,
+        r.detail.find(needle).or_else(-1) >= 0,
         why + String(": expected '") + needle + String("' in: ") + r.detail,
     )
     assert_true(
-        r.detail.find(String("cred-q7xT")) < 0,
+        r.detail.find(String("cred-q7xT")).or_else(-1) < 0,
         why + String(": the credential is never in the detail"),
     )
 
@@ -201,7 +201,7 @@ def test_tag_read_paths() raises:
     var r2 = p2.push(layout, _HOST, _REPO, _TAG)
     _expect(r2, PUSH_FAILED, String("HEAD manifest returned HTTP 400"), String("GET 404"))
     assert_equal(p2.transport().call_method(1), HTTP_METHOD_GET)
-    assert_true(p2.transport().call_path(2).find(layout.manifest_digest) >= 0)
+    assert_true(p2.transport().call_path(2).find(layout.manifest_digest).or_else(-1) >= 0)
 
     # No digest header, and the GET says 400: unreadable.
     var t3 = ScriptedOciTransport()
@@ -293,7 +293,7 @@ def test_manifest_put_refusals() raises:
     var p2 = _pusher(t2^)
     var r2 = p2.push(layout, _HOST, _REPO, _TAG)
     _expect(r2, PUSH_FAILED, String(" returned HTTP 400"), String("manifest PUT 400"))
-    assert_true(r2.detail.find(String("the registry")) < 0, "a 400 carries no credential words: " + r2.detail)
+    assert_true(r2.detail.find(String("the registry")).or_else(-1) < 0, "a 400 carries no credential words: " + r2.detail)
 
     var t3 = ScriptedOciTransport()
     _manifest_absent_blobs_present(t3)

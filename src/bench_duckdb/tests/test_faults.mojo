@@ -115,7 +115,7 @@ struct CountingFake(DuckDbTransport):
     def send(mut self, text: String) raises:
         var rest = text
         while rest.byte_length() > 0:
-            var nl = rest.find(String("\n"))
+            var nl = rest.find(String("\n")).or_else(-1)
             var line = rest
             if nl >= 0:
                 line = String(rest[byte=0:nl])

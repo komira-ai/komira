@@ -57,7 +57,7 @@ def _scratch_path(name: String) -> String:
 def _write(path: String, bytes: Span[UInt8, _]) raises:
     var handle = open(path, "w")
     write_chunked(handle, bytes)
-    handle.close()
+    handle^.close()
 
 
 def _bytes_of(text: String) -> List[UInt8]:
@@ -266,8 +266,8 @@ def test_codec_for_path_maps_each_extension() raises:
         _ = _codec_for_path("a.csv.bz2")
     except e:
         msg = String(e)
-    assert_true(msg.find("unrecognized compression extension") >= 0, msg)
-    assert_true(msg.find("a.csv.bz2") >= 0, msg)
+    assert_true(msg.find("unrecognized compression extension").or_else(-1) >= 0, msg)
+    assert_true(msg.find("a.csv.bz2").or_else(-1) >= 0, msg)
 
 
 # =============================================================================
@@ -452,7 +452,7 @@ def test_lz4_frame_declared_content_size_sizes_the_first_allocation() raises:
     _ = buf^
     # The same frame without the field cannot fit under that cap.
     var msg = _decode_error(Span(frame), "a.csv.lz4", len(payload) + 64)
-    assert_true(msg.find("decompressed size exceeds") >= 0, msg)
+    assert_true(msg.find("decompressed size exceeds").or_else(-1) >= 0, msg)
 
 
 def test_non_frame_codecs_grow_and_retry() raises:
@@ -493,12 +493,12 @@ def test_cap_is_inclusive() raises:
 
     var msg = _decode_error(Span(zst), "a.csv.zst", 16383)
     assert_true(
-        msg.find("decompressed size exceeds the 16383-byte cap") >= 0, msg
+        msg.find("decompressed size exceeds the 16383-byte cap").or_else(-1) >= 0, msg
     )
-    assert_true(msg.find("path 'a.csv.zst'") >= 0, msg)
-    assert_true(msg.find("compressed_len=" + String(len(zst))) >= 0, msg)
-    assert_true(msg.find("framing=ZSTD,") >= 0, msg)
-    var at = msg.find("last decoder error: ")
+    assert_true(msg.find("path 'a.csv.zst'").or_else(-1) >= 0, msg)
+    assert_true(msg.find("compressed_len=" + String(len(zst))).or_else(-1) >= 0, msg)
+    assert_true(msg.find("framing=ZSTD,").or_else(-1) >= 0, msg)
+    var at = msg.find("last decoder error: ").or_else(-1)
     assert_true(at >= 0, msg)
     assert_true(
         msg.byte_length() > at + 21, "the decoder's last error is named: " + msg
@@ -512,15 +512,15 @@ def test_ceiling_refusal_names_the_lz4_framing_and_gzip_without_hint() raises:
     taken from the codec for `.lz4`, the last decoder error not kept."""
     var junk = List[UInt8](length=20, fill=0xFF)
     var msg = _decode_error(Span(junk), "a.csv.lz4", 4096)
-    assert_true(msg.find("framing=LZ4_RAW_BLOCK,") >= 0, msg)
-    assert_true(msg.find("last decoder error: )") < 0, msg)
+    assert_true(msg.find("framing=LZ4_RAW_BLOCK,").or_else(-1) >= 0, msg)
+    assert_true(msg.find("last decoder error: )").or_else(-1) < 0, msg)
 
     var short = List[UInt8](length=10, fill=0x55)
     assert_false(Bool(_gzip_isize_hint(Span(short))), "premise: no hint")
     var msg2 = _decode_error(Span(short), "a.csv.gz", 4096)
-    assert_true(msg2.find("4096-byte cap") >= 0, msg2)
-    assert_true(msg2.find("framing=GZIP,") >= 0, msg2)
-    assert_true(msg2.find("last decoder error: )") < 0, msg2)
+    assert_true(msg2.find("4096-byte cap").or_else(-1) >= 0, msg2)
+    assert_true(msg2.find("framing=GZIP,").or_else(-1) >= 0, msg2)
+    assert_true(msg2.find("last decoder error: )").or_else(-1) < 0, msg2)
 
 
 def test_corrupt_frame_is_refused_at_the_first_capacity() raises:
@@ -532,16 +532,16 @@ def test_corrupt_frame_is_refused_at_the_first_capacity() raises:
     var bad = _compress_frame(Span(payload))
     bad[6] = bad[6] ^ UInt8(0xFF)
     var msg = _decode_error(Span(bad), "a.json.lz4", 1 << 30)
-    assert_true(msg.find("NOT a capacity failure") >= 0, msg)
-    assert_true(msg.find("path 'a.json.lz4'") >= 0, msg)
+    assert_true(msg.find("NOT a capacity failure").or_else(-1) >= 0, msg)
+    assert_true(msg.find("path 'a.json.lz4'").or_else(-1) >= 0, msg)
     assert_true(
         msg.find(
             "output_capacity=" + String(_initial_output_guess(len(bad))) + ")"
-        )
+        ).or_else(-1)
         >= 0,
         msg,
     )
-    assert_true(msg.find("decompressed size exceeds") < 0, msg)
+    assert_true(msg.find("decompressed size exceeds").or_else(-1) < 0, msg)
 
 
 def main() raises:

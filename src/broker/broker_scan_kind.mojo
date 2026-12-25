@@ -210,7 +210,7 @@ def broker_split_key(topic: String, partition: Int64) -> String:
 def _partition_of_split_key(key: String) raises -> Int64:
     """The partition id after the LAST `/` of a split key (a topic name may
     itself hold a `/`)."""
-    var at = key.rfind("/")
+    var at = key.rfind("/").or_else(-1)
     if at < 0:
         raise Error(
             String(BROKER_SCAN_BAD_PARAM)

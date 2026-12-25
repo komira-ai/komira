@@ -271,7 +271,7 @@ def test_queue_name_exists() raises:
     assert_equal(info.code, "QueueAlreadyExists")
     assert_equal(aws_error_code_from_body(resp.body), "QueueNameExists")
     var e = SQSQueueNameExists.from_aws_json(parse_json_value(resp.body_text()))
-    assert_true(e.message.value().find("VisibilityTimeout") >= 0)
+    assert_true(e.message.value().find("VisibilityTimeout").or_else(-1) >= 0)
 
 
 def test_receipt_handle_is_invalid_from_the_header() raises:

@@ -43,7 +43,7 @@ def _read_file_bytes(path: String) raises -> List[UInt8]:
     var file_size = Int(f.seek(0, 1))
     _ = f.seek(0, 0)  # SEEK_SET
     var raw = f.read_bytes(file_size)
-    f.close()
+    f^.close()
     return raw^
 
 

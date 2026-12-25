@@ -241,8 +241,8 @@ def test_c_park_lose_40001() raises:
         " competitor's write on the same key (INV-4 first-committer-wins)",
     )
     assert_true(
-        op_a.err_text().find("40001") >= 0
-        or op_a.err_text().find("conflict") >= 0,
+        op_a.err_text().find("40001").or_else(-1) >= 0
+        or op_a.err_text().find("conflict").or_else(-1) >= 0,
         "A's terminal error is the OCC 40001 conflict, not a transport crash: "
         + op_a.err_text(),
     )
@@ -443,8 +443,8 @@ def test_c_park_store_raise() raises:
             # The serve loop catches HERE: surface as a clean drop, free the op.
             caught = True
             assert_true(
-                String(poll_e).find("errno=61") >= 0
-                or String(poll_e).find("transport") >= 0,
+                String(poll_e).find("errno=61").or_else(-1) >= 0
+                or String(poll_e).find("transport").or_else(-1) >= 0,
                 "the propagated error is the simulated transport fault: "
                 + String(poll_e),
             )

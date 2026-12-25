@@ -66,7 +66,7 @@ def test_error_mapper_log_entry_out_of_range_is_empty() raises:
     var em = ErrorMappingMiddleware.default()
     _ = em.map_error(Error("boom"))
     assert_equal(em.diagnostic_log_len(), 1)
-    assert_true(em.diagnostic_log_entry(0).find(String("boom")) >= 0)
+    assert_true(em.diagnostic_log_entry(0).find(String("boom")).or_else(-1) >= 0)
     assert_equal(em.diagnostic_log_entry(1), String(""))
     assert_equal(em.diagnostic_log_entry(-1), String(""))
 
@@ -119,7 +119,7 @@ def test_capturing_sink_out_of_range_raises() raises:
         except e:
             raised = True
             assert_true(
-                String(e).find(String("index out of range: ") + String(idx))
+                String(e).find(String("index out of range: ") + String(idx)).or_else(-1)
                 >= 0,
                 String(e),
             )
@@ -335,7 +335,7 @@ def _refused(pattern: String, needle: String) raises:
         r.add(HttpMethod.get(), pattern, 1)
     except e:
         raised = True
-        assert_true(String(e).find(needle) >= 0, String(e))
+        assert_true(String(e).find(needle).or_else(-1) >= 0, String(e))
     assert_true(raised, "pattern '" + pattern + "' was accepted")
     assert_equal(r.len(), 0)
 

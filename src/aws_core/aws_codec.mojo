@@ -205,10 +205,10 @@ def aws_error_code(raw: String) -> String:
     the first ':', then after the last '#'; only [A-Za-z0-9_.-] kept, at
     most AWS_ERROR_CODE_MAX_BYTES."""
     var s = raw
-    var colon = s.find(":")
+    var colon = s.find(":").or_else(-1)
     if colon >= 0:
         s = sub(s, 0, colon)
-    var hash = s.rfind("#")
+    var hash = s.rfind("#").or_else(-1)
     if hash >= 0:
         s = sub(s, hash + 1, s.byte_length())
     var out = String("")

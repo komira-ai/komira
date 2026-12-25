@@ -384,7 +384,7 @@ def _decode_into(mut out: List[UInt8], b: Span[UInt8, _]):
 
 def _split_target(target: String) -> Tuple[String, String]:
     """(path, query) of a request target; the query excludes the '?'."""
-    var q = target.find("?")
+    var q = target.find("?").or_else(-1)
     if q < 0:
         return (target, String(""))
     return (_sub(target, 0, q), _sub(target, q + 1, target.byte_length()))
@@ -911,7 +911,7 @@ def sigv4_presign(
 
     var signed_target = target
     var tb = target.as_bytes()
-    if target.find("?") < 0:
+    if target.find("?").or_else(-1) < 0:
         signed_target += "?"
     elif len(tb) > 0 and tb[len(tb) - 1] != UInt8(0x3F) and tb[len(tb) - 1] != _AMP:
         signed_target += "&"

@@ -124,7 +124,7 @@ struct _FailStore(ConditionalWriteStore, ObjectStore, Movable, Deinitable):
     def conditional_put(
         self, path: Path, bytes: List[UInt8], precond: WritePrecondition
     ) raises -> ObjectMeta:
-        if path.raw().find(self.marker) >= 0:
+        if path.raw().find(self.marker).or_else(-1) >= 0:
             raise Error("StoreError[TRANSPORT] put mem://bucket/ status=503")
         return self.inner.conditional_put(path, bytes, precond)
 
@@ -386,7 +386,7 @@ def test_trace_headers_are_exact() raises:
         String("a@b.test"), String("c.test"), String("p"), String(""), True,
         String("h"), String("q"), String("r@h"), _NOW,
     )
-    assert_true(tls_only.find("with ESMTPS id q") >= 0)
+    assert_true(tls_only.find("with ESMTPS id q").or_else(-1) >= 0)
 
 
 def test_peer_text_cannot_add_a_header() raises:
@@ -405,7 +405,7 @@ def test_peer_text_cannot_add_a_header() raises:
     var r = d.deliver(s, String("a@b>\r\nX-Sender: 1"), rcpts, Span(msg), _NOW)
     assert_equal(r.code, 250)
     var text = _only_message(view, "bob@example.com")
-    var cut = text.find("BODYSTART")
+    var cut = text.find("BODYSTART").or_else(-1)
     assert_true(cut > 0)
     var head = String(unsafe_from_utf8=text.as_bytes()[0:cut])
     # Return-Path, three Received lines, Authentication-Results: nothing else.
@@ -414,15 +414,15 @@ def test_peer_text_cannot_add_a_header() raises:
         if b == 0x0A:
             lines += 1
     assert_equal(lines, 5)
-    assert_false(head.find("\r\nBcc") >= 0)
-    assert_false(head.find("\r\nX-Inject") >= 0)
-    assert_false(head.find("\r\nX-Sender") >= 0)
-    assert_false(head.find("\r\nX:") >= 0)
+    assert_false(head.find("\r\nBcc").or_else(-1) >= 0)
+    assert_false(head.find("\r\nX-Inject").or_else(-1) >= 0)
+    assert_false(head.find("\r\nX-Sender").or_else(-1) >= 0)
+    assert_false(head.find("\r\nX:").or_else(-1) >= 0)
     # What the peer said is still there, neutralised.
-    assert_true(head.find("from evil??Bcc:?x?y (") >= 0)
-    assert_true(head.find('(authenticated as "al\\"ice??X-Inject: 1")') >= 0)
-    assert_true(head.find("(1.2.3.4? ??X: y?)") >= 0)
-    assert_true(head.find("Return-Path: <a@b???X-Sender:?1>") >= 0)
+    assert_true(head.find("from evil??Bcc:?x?y (").or_else(-1) >= 0)
+    assert_true(head.find('(authenticated as "al\\"ice??X-Inject: 1")').or_else(-1) >= 0)
+    assert_true(head.find("(1.2.3.4? ??X: y?)").or_else(-1) >= 0)
+    assert_true(head.find("Return-Path: <a@b???X-Sender:?1>").or_else(-1) >= 0)
 
 
 def test_a_path_cannot_leave_its_brackets() raises:
@@ -440,7 +440,7 @@ def test_a_path_cannot_leave_its_brackets() raises:
         _NOW,
     )
     assert_true(h.startswith("Return-Path: <a@b???x??y??z>\r\n"), h)
-    assert_true(h.find("\tfor <r@h???Mon,?1?Jan?2001>; Mon, 21 Sep 2026") >= 0, h)
+    assert_true(h.find("\tfor <r@h???Mon,?1?Jan?2001>; Mon, 21 Sep 2026").or_else(-1) >= 0, h)
 
 
 def test_inbound_trace_fields_are_renamed() raises:
@@ -463,7 +463,7 @@ def test_inbound_trace_fields_are_renamed() raises:
     var r = d.deliver(_session(), String("a@b.test"), rcpts, Span(msg), _NOW)
     assert_equal(r.code, 250)
     var text = _only_message(view, "bob@example.com")
-    var cut = text.find("Subject: s")
+    var cut = text.find("Subject: s").or_else(-1)
     assert_true(cut > 0)
     var tail = String(unsafe_from_utf8=text.as_bytes()[cut:])
     assert_equal(
@@ -482,7 +482,7 @@ def test_inbound_trace_fields_are_renamed() raises:
     )
     # Ours is the only unrenamed Return-Path and Authentication-Results in the
     # header: the first lines, and each exactly once before the blank line.
-    var head_end = text.find("\r\n\r\n")
+    var head_end = text.find("\r\n\r\n").or_else(-1)
     var head = String(unsafe_from_utf8=text.as_bytes()[0:head_end])
     assert_true(head.startswith("Return-Path: <a@b.test>\r\n"))
     assert_equal(len(head.split("\r\nReturn-Path:")), 1)

@@ -335,7 +335,7 @@ def test_failed_advance_tombstones_are_skipped_then_reclaimed() raises:
         _ = rp.run(m, Int64(10_000))
     except e:
         raised = True
-        assert_true(String(e).find("injected fault") >= 0, String(e))
+        assert_true(String(e).find("injected fault").or_else(-1) >= 0, String(e))
     assert_true(raised, "the advance failed")
     var tombs = m.tombstone_seqs()
     assert_equal(len(tombs), 3, "3 tombstones stranded on live chunks")
@@ -395,7 +395,7 @@ def test_unreadable_log_start_reaps_nothing() raises:
         _ = _reap(inner, pid, Int64(10_000) + _GRACE)
     except e:
         raised = True
-        assert_true(String(e).find("injected fault") >= 0, String(e))
+        assert_true(String(e).find("injected fault").or_else(-1) >= 0, String(e))
     assert_true(raised, "the reaper reports the unreadable log start")
     _assert_live(inner, pid, segs, 3, "fail closed")
 
@@ -454,7 +454,7 @@ def test_parent_compaction_failed_advance_marks_nothing() raises:
         _schedule_parent_chunks_for_delete[_FaultStore](maint, Int64(50_000))
     except e:
         raised = True
-        assert_true(String(e).find("injected fault") >= 0, String(e))
+        assert_true(String(e).find("injected fault").or_else(-1) >= 0, String(e))
     assert_true(raised, "the failed advance raises")
     assert_equal(len(maint.tombstone_seqs()), 0, "no tombstone before the advance")
     var r = _reap(inner, pid, Int64(50_000) + _GRACE)
@@ -552,7 +552,7 @@ def test_parent_compaction_resumes_after_failed_advance() raises:
         _ = _compact_gen(inner, a, b, batches^)
     except e:
         raised = True
-        assert_true(String(e).find("injected fault") >= 0, String(e))
+        assert_true(String(e).find("injected fault").or_else(-1) >= 0, String(e))
     assert_true(raised, "step 5 failed after the collapse")
     var m = _manifest(inner, Int64(0))
     assert_equal(len(m.tombstone_seqs()), 0, "no parent tombstone yet")
@@ -610,7 +610,7 @@ def test_parent_compaction_failed_tombstone_then_resume() raises:
         _ = _compact_gen(inner, a, b, batches^)
     except e:
         raised = True
-        assert_true(String(e).find("injected fault") >= 0, String(e))
+        assert_true(String(e).find("injected fault").or_else(-1) >= 0, String(e))
     assert_true(raised, "the failed tombstone write is raised")
     var m = _manifest(inner, Int64(0))
     assert_equal(m.read_log_start_seq(), Int64(3), "the advance had landed")
@@ -642,7 +642,7 @@ def test_parent_compaction_of_a_never_split_pid_raises() raises:
         _ = _compact_gen(inner, 1, 2, Slab[RecordBatch]())
     except e:
         raised = True
-        assert_true(String(e).find("is not a retired partition") >= 0, String(e))
+        assert_true(String(e).find("is not a retired partition").or_else(-1) >= 0, String(e))
     assert_true(raised, "a live, never-split pid is refused")
     print("[test_parent_compaction_of_a_never_split_pid_raises] PASS")
 
@@ -697,7 +697,7 @@ def test_advance_retries_a_lost_cas_then_gives_up() raises:
         _ = advance_log_start_monotone(m, Int64(2), Int64(20))
     except e:
         raised = True
-        assert_true(String(e).find("exhausted retries") >= 0, String(e))
+        assert_true(String(e).find("exhausted retries").or_else(-1) >= 0, String(e))
     assert_true(raised, "a CAS lost on every attempt gives up")
     _disarm(inner, _LOSE_CAS, lk)
     assert_equal(m.read_log_start_seq(), Int64(1), "still at 1")
@@ -741,7 +741,7 @@ def test_segment_fold_retire_raises_on_a_live_chunk_read_error() raises:
         _ = fold._retire_folded_source(String("w01"), Int64(30), Int64(50_000))
     except e:
         raised = True
-        assert_true(String(e).find("injected fault") >= 0, String(e))
+        assert_true(String(e).find("injected fault").or_else(-1) >= 0, String(e))
     assert_true(raised, "the read error is raised")
     _disarm(inner, _FAIL_GET, ck)
     _assert_untouched(inner, sp, "segment fold")
@@ -767,7 +767,7 @@ def test_migration_retire_raises_on_a_live_chunk_read_error() raises:
         _ = mig._retire_migrated_legacy(legacy, Int64(30), Int64(50_000))
     except e:
         raised = True
-        assert_true(String(e).find("injected fault") >= 0, String(e))
+        assert_true(String(e).find("injected fault").or_else(-1) >= 0, String(e))
     assert_true(raised, "the read error is raised")
     _disarm(inner, _FAIL_GET, ck)
     _assert_untouched(inner, _prefix(pid), "migration")
@@ -795,7 +795,7 @@ def test_retire_walks_raise_on_a_live_chunk_reading_as_absent() raises:
         _ = fold._retire_folded_source(String("w01"), Int64(30), Int64(50_000))
     except e:
         raised = True
-        assert_true(String(e).find("reads as absent") >= 0, String(e))
+        assert_true(String(e).find("reads as absent").or_else(-1) >= 0, String(e))
     assert_true(raised, "segment fold: a live chunk reading as absent raises")
     _disarm(inner, _ABSENT_GET, ck)
     _assert_untouched(inner, sp, "segment fold, absent")
@@ -814,7 +814,7 @@ def test_retire_walks_raise_on_a_live_chunk_reading_as_absent() raises:
         _ = mig._retire_migrated_legacy(legacy, Int64(30), Int64(50_000))
     except e:
         raised2 = True
-        assert_true(String(e).find("reads as absent") >= 0, String(e))
+        assert_true(String(e).find("reads as absent").or_else(-1) >= 0, String(e))
     assert_true(raised2, "migration: a live chunk reading as absent raises")
     _disarm(inner, _ABSENT_GET, lk)
     _assert_untouched(inner, _prefix(pid), "migration, absent")

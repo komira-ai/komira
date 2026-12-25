@@ -26,7 +26,7 @@ def split_tag(text: String) -> List[String]:
     """`text` cut at its first colon: the tag, and the detail after it. A text
     with no colon gives the tag alone."""
     var out = List[String]()
-    var at = text.find(String(":"))
+    var at = text.find(String(":")).or_else(-1)
     if at < 0:
         out.append(text.copy())
         return out^

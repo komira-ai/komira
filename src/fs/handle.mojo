@@ -275,7 +275,7 @@ struct FileHandleReader(Movable, Deinitable, ReadableHandle):
         """Idempotent close. See FileHandleWriter.close."""
         if self._handle:
             var h = self._handle.take()
-            h.close()
+            h^.close()
 
 
 # =============================================================================

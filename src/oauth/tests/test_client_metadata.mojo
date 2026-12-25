@@ -40,7 +40,7 @@ def _read(name: String) raises -> String:
 
 def _first(s: String, old: String, new: String) raises -> String:
     """`s` with the first `old` replaced by `new`."""
-    var at = s.find(old)
+    var at = s.find(old).or_else(-1)
     if at < 0:
         raise Error(String("fixture edit: not found: ") + old)
     return (

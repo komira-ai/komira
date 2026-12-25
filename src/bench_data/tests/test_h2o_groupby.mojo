@@ -276,7 +276,7 @@ def test_a_row_is_the_same_in_every_batch() raises:
 def test_one_group_and_id3_range_edges() raises:
     var rows = _batch_rows(h2o_groupby_batch(5, 5, _SEED, 0, 5))
     for i in range(5):
-        assert_true(rows[i].find("|id0000000001|") >= 0, rows[i])
+        assert_true(rows[i].find("|id0000000001|").or_else(-1) >= 0, rows[i])
     var single = _batch_rows(h2o_groupby_batch(20, 1, _SEED, 0, 20))
     for i in range(20):
         assert_true(single[i].startswith("id001|id001|"), single[i])

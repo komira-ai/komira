@@ -150,7 +150,7 @@ def test_01_the_frozen_log_batch_publishes_as_time_partitioned_parquet() raises:
 
     # --- the key carries the day the DATA is in ------------------------------
     assert_true(
-        e.object_key.find(String("telemetry/logs/20260902/data/")) == 0,
+        e.object_key.find(String("telemetry/logs/20260902/data/")).or_else(-1) == 0,
         "1: the object key carries the UTC day of its own rows, COMPUTED from"
         " the transposed timestamps. Got: " + e.object_key,
     )
@@ -220,7 +220,7 @@ def test_02_a_time_range_read_resolves_to_the_parquet_base() raises:
     )
     assert_equal(len(hit), 1, "2: a point query selects exactly ONE segment")
     assert_true(
-        hit[0].object_key.find(String(".parquet")) > 0,
+        hit[0].object_key.find(String(".parquet")).or_else(-1) > 0,
         "2: and it resolves to the .parquet BASE. That is the inversion:"
         " the text split stays produced by the existing sink and stops being"
         " the artifact a time query must open. Got: " + hit[0].object_key,

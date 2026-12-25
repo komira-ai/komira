@@ -53,7 +53,7 @@ def test_the_flag_and_source_names() raises:
         "the source a binary passes when the spec came from its flag",
     )
     assert_true(
-        String(LOG_SPEC_SOURCE_DEFAULT).find(String("built-in default")) >= 0,
+        String(LOG_SPEC_SOURCE_DEFAULT).find(String("built-in default")).or_else(-1) >= 0,
         "the default source must say NOBODY CONFIGURED THIS",
     )
     print("  test_the_flag_and_source_names PASS")
@@ -93,9 +93,9 @@ def test_malformed_tokens_are_recorded_not_merely_skipped() raises:
         " formatting, not a typo, and reporting it would be noise)",
     )
     var rep = f.malformed_report()
-    assert_true(rep.find(String("boguslevel")) >= 0, "names the bad bare token")
-    assert_true(rep.find(String("komira_y=verbose")) >= 0, "names the bad level")
-    assert_true(rep.find(String("=debug")) >= 0, "names the empty-key token")
+    assert_true(rep.find(String("boguslevel")).or_else(-1) >= 0, "names the bad bare token")
+    assert_true(rep.find(String("komira_y=verbose")).or_else(-1) >= 0, "names the bad level")
+    assert_true(rep.find(String("=debug")).or_else(-1) >= 0, "names the empty-key token")
     print("  test_malformed_tokens_are_recorded_not_merely_skipped PASS")
 
 
@@ -121,11 +121,11 @@ def test_the_banner_states_level_source_and_spec() raises:
     )
     assert_equal(len(lines), 1, "a clean config is exactly ONE line")
     var b = lines[0]
-    assert_true(b.find(String("log:")) >= 0, "prefixed, so it is greppable")
-    assert_true(b.find(String("level=DEBUG")) >= 0, "the RESOLVED level")
-    assert_true(b.find(String("source=--log-level")) >= 0, "WHERE it came from")
-    assert_true(b.find(String("debug,komira_pg=warn")) >= 0, "the spec verbatim")
-    assert_true(b.find(String("module_overrides=1")) >= 0, "and the override count")
+    assert_true(b.find(String("log:")).or_else(-1) >= 0, "prefixed, so it is greppable")
+    assert_true(b.find(String("level=DEBUG")).or_else(-1) >= 0, "the RESOLVED level")
+    assert_true(b.find(String("source=--log-level")).or_else(-1) >= 0, "WHERE it came from")
+    assert_true(b.find(String("debug,komira_pg=warn")).or_else(-1) >= 0, "the spec verbatim")
+    assert_true(b.find(String("module_overrides=1")).or_else(-1) >= 0, "and the override count")
     print("  test_the_banner_states_level_source_and_spec PASS")
 
 
@@ -137,13 +137,13 @@ def test_the_banner_names_the_default_when_nothing_configured() raises:
         f, String(LOG_SPEC_SOURCE_DEFAULT), String("")
     )
     assert_equal(len(lines), 1, "one line")
-    assert_true(lines[0].find(String("level=INFO")) >= 0, "the compiled floor")
+    assert_true(lines[0].find(String("level=INFO")).or_else(-1) >= 0, "the compiled floor")
     assert_true(
-        lines[0].find(String("built-in default")) >= 0,
+        lines[0].find(String("built-in default")).or_else(-1) >= 0,
         "and it must say NOBODY CONFIGURED THIS, not merely report INFO",
     )
     assert_true(
-        lines[0].find(String("--log-level")) >= 0,
+        lines[0].find(String("--log-level")).or_else(-1) >= 0,
         "naming the flag an operator would pass is the whole point of the"
         " line — a level with no instruction is a dead end",
     )
@@ -159,9 +159,9 @@ def test_the_banner_adds_a_second_line_for_a_malformed_directive() raises:
         len(lines), 2, "the malformed report is its OWN line, never appended to"
         " the status line — an operator greps for one or the other"
     )
-    assert_true(lines[1].find(String("boguslevel")) >= 0, "names the token")
+    assert_true(lines[1].find(String("boguslevel")).or_else(-1) >= 0, "names the token")
     assert_true(
-        lines[1].find(String("trace")) >= 0 and lines[1].find(String("error")) >= 0,
+        lines[1].find(String("trace")).or_else(-1) >= 0 and lines[1].find(String("error")).or_else(-1) >= 0,
         "and names the accepted vocabulary, so the fix is in the message",
     )
     print("  test_the_banner_adds_a_second_line_for_a_malformed_directive PASS")

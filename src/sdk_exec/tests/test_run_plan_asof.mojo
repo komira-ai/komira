@@ -321,8 +321,8 @@ def test_every_case_is_run() raises:
         if not l.startswith("COPY ("):
             continue
         answered += 1
-        var tsv = l.rfind(".tsv'")
-        var to = l.rfind(") TO '")
+        var tsv = l.rfind(".tsv'").or_else(-1)
+        var to = l.rfind(") TO '").or_else(-1)
         var name = String(l[byte = to + 6 : tsv])
         var found = False
         for i in range(len(named)):

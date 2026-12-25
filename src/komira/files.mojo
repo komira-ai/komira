@@ -111,7 +111,7 @@ def files(location: String) raises KomiraError -> Files:
     scheme it does not read when the source is bound."""
     if location == "":
         raise KomiraError(Stage.SETUP, "location is empty", code=String(ARGUMENT_INVALID))
-    if location.find("\0") >= 0:
+    if location.find("\0").or_else(-1) >= 0:
         raise KomiraError(Stage.SETUP, "location holds a NUL byte", code=String(ARGUMENT_INVALID))
     var scheme = _scheme_length(location)
     if scheme != 0:

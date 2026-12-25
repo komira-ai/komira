@@ -208,7 +208,7 @@ def test_outside_the_harness_a_point_does_nothing() raises:
 # code and no output, and the point that stopped it was the target. The
 # variables are named as the Rust constants are.
 def test_a_parked_step_announces_itself_and_does_not_return() raises:
-    assert_true(String(PARKED).find("parked") >= 0)
+    assert_true(String(PARKED).find("parked").or_else(-1) >= 0)
     assert_equal(String(GATE_DIR_VAR), "UPDATE_HOOK_GATE_DIR")
     assert_equal(String(KILL_AT_VAR), "UPDATE_HOOK_KILL_AT")
     var base = _scratch("gate-parked")

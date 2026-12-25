@@ -88,7 +88,7 @@ def test_xml_echo() raises:
     assert_equal(aws_response_error_code(res), AWS_ECHO_CODE)
     var msg = aws_xml_error_info(res.status, res.body, String("")).message
     assert_true(msg.startswith("DELETE /k?x=1 HTTP/1.1 | "), msg)
-    assert_true(msg.find("a<b&c>") >= 0, msg)
+    assert_true(msg.find("a<b&c>").or_else(-1) >= 0, msg)
     var c = AwsEchoConnector.xml()
     assert_equal(Int(c.transport_kind()), Int(TRANSPORT_KIND_KERNEL_TCP))
     assert_true(not c.is_tls())

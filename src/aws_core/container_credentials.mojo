@@ -98,7 +98,7 @@ def _http_host_allowed(host: String) -> Bool:
 def container_endpoint_relative(relative_uri: String) raises -> ContainerEndpoint:
     """AWS_CONTAINER_CREDENTIALS_RELATIVE_URI on http://169.254.170.2."""
     var r = trim(relative_uri)
-    if r.byte_length() == 0 or sub(r, 0, 1) != "/" or has_control(r) or r.find(" ") >= 0:
+    if r.byte_length() == 0 or sub(r, 0, 1) != "/" or has_control(r) or r.find(" ").or_else(-1) >= 0:
         raise Error(
             "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI is not a path starting with '/'"
         )
@@ -122,7 +122,7 @@ def parse_http_url(url: String, setting: String) raises -> ContainerEndpoint:
     """Splits an http:// or https:// URL into scheme, host (an IPv6 literal
     keeps its brackets), port and target. Refusals name `setting`."""
     var u = trim(url)
-    if has_control(u) or u.find(" ") >= 0:
+    if has_control(u) or u.find(" ").or_else(-1) >= 0:
         raise Error(setting + " holds whitespace or control bytes")
     var scheme: String
     var rest: String
@@ -134,16 +134,16 @@ def parse_http_url(url: String, setting: String) raises -> ContainerEndpoint:
         rest = sub(u, 8, u.byte_length())
     else:
         raise Error(setting + " is not an http:// or https:// URL")
-    var slash = rest.find("/")
+    var slash = rest.find("/").or_else(-1)
     var authority = rest if slash < 0 else sub(rest, 0, slash)
     var target = String("/") if slash < 0 else sub(rest, slash, rest.byte_length())
-    if authority.find("@") >= 0:
+    if authority.find("@").or_else(-1) >= 0:
         raise Error(setting + " must not carry user information")
     var host = authority
     var port = 80 if scheme == "http" else 443
     var port_at = -1
     if sub(authority, 0, 1) == "[":
-        var close = authority.find("]")
+        var close = authority.find("]").or_else(-1)
         if close < 0:
             raise Error(setting + " has an unterminated IPv6 literal")
         host = sub(authority, 0, close + 1)
@@ -152,7 +152,7 @@ def parse_http_url(url: String, setting: String) raises -> ContainerEndpoint:
                 raise Error(setting + " has text after its IPv6 literal")
             port_at = close + 1
     else:
-        port_at = authority.find(":")
+        port_at = authority.find(":").or_else(-1)
         if port_at >= 0:
             host = sub(authority, 0, port_at)
     if port_at >= 0:

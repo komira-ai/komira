@@ -246,7 +246,7 @@ struct _HookStore(
                         WritePrecondition.if_none_match_star(),
                     )
                 except e:
-                    if String(e).find("precondition") < 0:
+                    if String(e).find("precondition").or_else(-1) < 0:
                         raise e^
             for i in range(len(self._trigger_deletes)):
                 self._inner.delete(Path.parse(self._trigger_deletes[i]))

@@ -466,10 +466,10 @@ def test_an_unknown_outcome_deletes_nothing() raises:
             + _uuid(4)
             + String(", manifest list ")
             + _list_uri(String("t"), 102, 0, 3)
-        )
+        ).or_else(-1)
         >= 0
     )
-    assert_true(o.message.find(String("main moved from 101 to 8001")) >= 0)
+    assert_true(o.message.find(String("main moved from 101 to 8001")).or_else(-1) >= 0)
     assert_equal(len(o.deleted), 0)
     assert_equal(len(o.delete_failures), 0)
     # The statement's data file, manifest and list are all still there.

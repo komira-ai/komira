@@ -176,8 +176,8 @@ def parse_endpoint_refusal(text: String) raises -> EndpointRefusal:
     )
     if not s.startswith("PLAN_ENDPOINT_"):
         raise unreadable
-    var open = s.find("(")
-    var close = s.find("): ")
+    var open = s.find("(").or_else(-1)
+    var close = s.find("): ").or_else(-1)
     if open < 0 or close < open:
         raise unreadable
     var name = String(s[byte=:open])

@@ -105,7 +105,7 @@ def _got(sql: String) raises -> String:
 def _has(sql: String, var fragments: List[String]) raises:
     var text = _got(sql)
     for i in range(len(fragments)):
-        assert_true(text.find(fragments[i]) >= 0, fragments[i] + " in " + text)
+        assert_true(text.find(fragments[i]).or_else(-1) >= 0, fragments[i] + " in " + text)
 
 
 def _refused(sql: String, reason: String) raises:
@@ -157,7 +157,7 @@ def _inner(sql: String) raises -> String:
 def _inner_has(sql: String, var fragments: List[String]) raises:
     var text = _inner(sql)
     for i in range(len(fragments)):
-        assert_true(text.find(fragments[i]) >= 0, fragments[i] + " in " + text)
+        assert_true(text.find(fragments[i]).or_else(-1) >= 0, fragments[i] + " in " + text)
 
 
 def test_a_correlated_scalar_binds_grouped_by_its_keys() raises:
@@ -182,21 +182,21 @@ def test_a_correlated_scalar_binds_grouped_by_its_keys() raises:
 def test_a_count_is_coalesced_and_aggregates_are_numbered_in_order() raises:
     var sql = "SELECT k FROM t WHERE v > (SELECT count(*) * 2 + max(w) FROM u WHERE u.k = t.k)"
     var inner = _inner(sql)
-    var a0 = inner.find("__corr0_a0")
-    var a1 = inner.find("__corr0_a1")
+    var a0 = inner.find("__corr0_a0").or_else(-1)
+    var a1 = inner.find("__corr0_a1").or_else(-1)
     assert_true(a0 >= 0 and a1 > a0, inner)
-    assert_true(inner.find("COUNT(*)") >= 0, inner)
-    assert_true(inner.find("MAX(ColRef(w))") >= 0, inner)
+    assert_true(inner.find("COUNT(*)").or_else(-1) >= 0, inner)
+    assert_true(inner.find("MAX(ColRef(w))").or_else(-1) >= 0, inner)
     # The value reads the count through coalesce and the max as it is.
-    var value_end = inner.find("\n")
+    var value_end = inner.find("\n").or_else(-1)
     var value = String(inner[byte=0:value_end])
-    assert_true(value.find("ColRef(__corr0_a1)") >= 0, value)
-    assert_true(value.find("Literal(ScalarValue(int64, 0))") >= 0, value)
+    assert_true(value.find("ColRef(__corr0_a1)").or_else(-1) >= 0, value)
+    assert_true(value.find("Literal(ScalarValue(int64, 0))").or_else(-1) >= 0, value)
     var plain = _inner("SELECT k FROM t WHERE v > (SELECT max(w) FROM u WHERE u.k = t.k)")
     assert_false("Literal(ScalarValue(int64, 0))" in plain, plain)
     var col = _inner("SELECT k FROM t WHERE v > (SELECT count(w) FROM u WHERE u.k = t.k)")
-    var col_value = String(col[byte=0:col.find("\n")])
-    assert_true(col_value.find("Literal(ScalarValue(int64, 0))") >= 0, col_value)
+    var col_value = String(col[byte=0:col.find("\n").or_else(-1)])
+    assert_true(col_value.find("Literal(ScalarValue(int64, 0))").or_else(-1) >= 0, col_value)
 
 
 def test_keys_are_read_on_either_side_and_inner_conjuncts_stay() raises:
@@ -377,7 +377,7 @@ def test_unserved_bodies_are_refused_by_name() raises:
 def _filter_text(sql: String) raises -> String:
     """The bound plan from its Filter on, or the whole text (an `ERR: `)."""
     var text = _got(sql)
-    var at = text.find("Filter(")
+    var at = text.find("Filter(").or_else(-1)
     if at < 0:
         return text^
     return String(text[byte=at:])
@@ -390,20 +390,20 @@ def test_a_decimal_compared_with_a_float_is_cast_to_the_float() raises:
     var konst = _filter_text("SELECT k FROM m WHERE dc < -CAST(1 AS DOUBLE) / 4.0")
     assert_false("Cast(ColRef(dc)" in konst, konst)
     var t1 = _filter_text("SELECT k FROM m WHERE dc < f")
-    assert_true(t1.find(cast64) >= 0, t1)
-    assert_true(t1.find("float64") >= 0, t1)
+    assert_true(t1.find(cast64).or_else(-1) >= 0, t1)
+    assert_true(t1.find("float64").or_else(-1) >= 0, t1)
     var t2 = _filter_text("SELECT k FROM m WHERE f > dc")
-    assert_true(t2.find(cast64) >= 0, t2)
+    assert_true(t2.find(cast64).or_else(-1) >= 0, t2)
     var t3 = _filter_text("SELECT k FROM m WHERE dc = f32")
-    assert_true(t3.find(cast64) >= 0 and t3.find("float32") >= 0, t3)
+    assert_true(t3.find(cast64).or_else(-1) >= 0 and t3.find("float32").or_else(-1) >= 0, t3)
     var t4 = _filter_text("SELECT k FROM m WHERE dc > (SELECT avg(f) FROM m)")
-    assert_true(t4.find(cast64) >= 0, t4)
+    assert_true(t4.find(cast64).or_else(-1) >= 0, t4)
     var t5 = _filter_text("SELECT k FROM m WHERE dc > -(SELECT avg(f) FROM m)")
-    assert_true(t5.find(cast64) >= 0, t5)
+    assert_true(t5.find(cast64).or_else(-1) >= 0, t5)
     var t6 = _filter_text("SELECT k FROM m WHERE dc > CAST((SELECT max(k) FROM m) AS DOUBLE) * 0.5")
-    assert_true(t6.find(cast64) >= 0, t6)
+    assert_true(t6.find(cast64).or_else(-1) >= 0, t6)
     var t7 = _filter_text("SELECT k FROM m WHERE dc > CASE WHEN f > 0 THEN f ELSE 1.5 END")
-    assert_true(t7.find(cast64) >= 0, t7)
+    assert_true(t7.find(cast64).or_else(-1) >= 0, t7)
     # Not a DECIMAL against a float: no cast.
     var t8 = _filter_text("SELECT k FROM m WHERE dc > 1 AND f > k AND dc <> (SELECT max(dc) FROM m)")
     assert_false("Cast(" in t8, t8)
@@ -431,7 +431,7 @@ def test_comma_joins_and_nested_subqueries_bind_inside_the_body() raises:
 def _parsed_where(sql: String) raises -> String:
     """The bound plan from its Filter on, or the whole text (an `ERR: `)."""
     var text = _got(sql)
-    var at = text.find("Filter(")
+    var at = text.find("Filter(").or_else(-1)
     if at < 0:
         return text^
     return String(text[byte=at:])

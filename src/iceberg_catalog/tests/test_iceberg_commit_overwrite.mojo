@@ -355,7 +355,7 @@ def test_an_overwrite_counts_what_left_main() raises:
                 '"deleted-data-files":"2","deleted-records":"10",'
                 '"removed-files-size":"1000","total-data-files":"1",'
             )
-        )
+        ).or_else(-1)
         >= 0
     )
 

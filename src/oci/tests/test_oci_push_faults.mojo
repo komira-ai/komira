@@ -157,12 +157,12 @@ def test_absolute_other_host_location_is_refused_and_nothing_leaks() raises:
     var pusher = _pusher(reg^)
     var r = pusher.push(layout, _HOST, _REPO, _TAG)
     _expect(r, PUSH_FAILED)
-    assert_true(r.detail.find(String("evil.example.net")) >= 0, "names the host: " + r.detail)
+    assert_true(r.detail.find(String("evil.example.net")).or_else(-1) >= 0, "names the host: " + r.detail)
     ref seen = pusher.transport()
     assert_equal(seen.calls_to_other_hosts(), 0)
     assert_equal(seen.count_calls(HTTP_METHOD_PUT, String("")), 0)
     # No credential ever went to another host (there was no call to one).
-    assert_true(r.detail.find(String("secret-token-value")) < 0, "no secret in the message")
+    assert_true(r.detail.find(String("secret-token-value")).or_else(-1) < 0, "no secret in the message")
     print("  test_absolute_other_host_location_is_refused_and_nothing_leaks: PASS")
 
 
@@ -173,7 +173,7 @@ def test_plaintext_location_is_refused() raises:
     var pusher = _pusher(reg^)
     var r = pusher.push(layout, _HOST, _REPO, _TAG)
     _expect(r, PUSH_FAILED)
-    assert_true(r.detail.find(String("PLAINTEXT")) >= 0, r.detail)
+    assert_true(r.detail.find(String("PLAINTEXT")).or_else(-1) >= 0, r.detail)
     assert_equal(pusher.transport().count_calls(HTTP_METHOD_PUT, String("")), 0)
     print("  test_plaintext_location_is_refused: PASS")
 
@@ -185,7 +185,7 @@ def test_empty_location_is_refused() raises:
     var pusher = _pusher(reg^)
     var r = pusher.push(layout, _HOST, _REPO, _TAG)
     _expect(r, PUSH_FAILED)
-    assert_true(r.detail.find(String("no Location")) >= 0, r.detail)
+    assert_true(r.detail.find(String("no Location")).or_else(-1) >= 0, r.detail)
     print("  test_empty_location_is_refused: PASS")
 
 
@@ -302,7 +302,7 @@ def test_blob_changed_after_verification_is_caught_before_send() raises:
     var pusher = _pusher(FakeOciRegistry(_HOST))
     var r = pusher.push(layout, _HOST, _REPO, _TAG)
     _expect(r, PUSH_REFUSED)
-    assert_true(r.detail.find(String("DIGEST MISMATCH")) >= 0, r.detail)
+    assert_true(r.detail.find(String("DIGEST MISMATCH")).or_else(-1) >= 0, r.detail)
     ref seen = pusher.transport()
     assert_equal(seen.count_calls(HTTP_METHOD_PUT, String("/manifests/")), 0)
     assert_true(not seen.has_blob(_REPO, layout.layers[1].digest), "the bad blob never reached the registry")
@@ -322,7 +322,7 @@ def test_over_the_ceiling_layout_makes_no_request() raises:
         var _l = read_oci_layout(dir)
     except e:
         raised = True
-        assert_true(String(e).find(String("Chunked upload is not implemented")) >= 0, String(e))
+        assert_true(String(e).find(String("Chunked upload is not implemented")).or_else(-1) >= 0, String(e))
     assert_true(raised, "the layout is refused before there is anything to push")
     assert_equal(reg.call_count(), 0)
     print("  test_over_the_ceiling_layout_makes_no_request: PASS")

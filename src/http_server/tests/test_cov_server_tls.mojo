@@ -251,7 +251,7 @@ def _http11_round_trip(server_alpn: List[String], client_alpn: List[String]) rai
     for _ in range(200):
         r.step()
         _ = r.read()
-        if _text(r.got).find("\r\n\r\n") >= 0:
+        if _text(r.got).find("\r\n\r\n").or_else(-1) >= 0:
             break
     var t = _text(r.got)
     assert_true(t.startswith("HTTP/1.1 200 OK\r\n"), t)

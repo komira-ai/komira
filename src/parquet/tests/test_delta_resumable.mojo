@@ -240,7 +240,7 @@ def test_a_destination_too_small_is_refused_before_any_write() raises:
         try:
             _ = dec.resume_fill_int64(dst, cases[2 * k], cases[2 * k + 1])
         except e:
-            raised = String(e).find("destination too small") >= 0
+            raised = String(e).find("destination too small").or_else(-1) >= 0
         assert_true(raised, "int64 case " + String(k))
     var d32 = _buf(10, 4)
     var raised32 = False
@@ -278,14 +278,14 @@ def test_a_cap_whose_byte_size_wraps_is_refused() raises:
     try:
         _ = dec.resume_fill_int64(dst, 0, c64)
     except e:
-        raised64 = String(e).find("destination too small") >= 0
+        raised64 = String(e).find("destination too small").or_else(-1) >= 0
     assert_true(raised64)
     var d32 = _buf(10, 4)
     var raised32 = False
     try:
         _ = dec.resume_fill_int32(d32, 0, c32)
     except e:
-        raised32 = String(e).find("destination too small") >= 0
+        raised32 = String(e).find("destination too small").or_else(-1) >= 0
     assert_true(raised32)
     for i in range(80):
         assert_equal(dst.get_typed[UInt8](i), UInt8(0xEE))
@@ -294,7 +294,7 @@ def test_a_cap_whose_byte_size_wraps_is_refused() raises:
     try:
         _ = dec.resume_fill_int64(dst, 11, 1)
     except e:
-        raised_off = String(e).find("destination too small") >= 0
+        raised_off = String(e).find("destination too small").or_else(-1) >= 0
     assert_true(raised_off)
     # Nothing was consumed: the decoder still starts at the first value.
     var ok = _buf(20, 8)

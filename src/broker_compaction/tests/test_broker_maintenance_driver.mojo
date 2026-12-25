@@ -473,7 +473,7 @@ def test_bad_topic_skipped_not_fatal() raises:
     # The bad topic is recorded as a skipped error — NOT a raised abort.
     assert_equal(len(summary.errors), 1, "the bad topic was logged + skipped")
     assert_true(
-        summary.errors[0].find(String("badT")) >= 0,
+        summary.errors[0].find(String("badT")).or_else(-1) >= 0,
         "the skipped-error names the bad topic",
     )
     _ = store^

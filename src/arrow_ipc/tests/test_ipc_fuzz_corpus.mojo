@@ -149,7 +149,7 @@ def _load(path: String) raises -> SharedAlignedBuffer[HeapRegion]:
     var n = Int(f.seek(0, 1))
     _ = f.seek(0, 0)
     var raw = f.read_bytes(n)
-    f.close()
+    f^.close()
     var out = SharedAlignedBuffer[HeapRegion].heap_owned(max(n, 1))
     out.copy_from_bytes_list(raw)
     return out^
@@ -874,14 +874,14 @@ def _gate(names: List[String], verdicts: List[_Verdict]) raises -> List[String]:
         if not used[i]:
             problems.append("UNKNOWN entry: " + listed[i])
     for ref n in _gate_lines("NAMED"):
-        var bar = n.find("|")
+        var bar = n.find("|").or_else(-1)
         var key = String(n[byte=0:bar])
         var text = String(n[byte=bar + 1 :])
         var found = False
         for v in verdicts:
             if v.key() == key:
                 found = True
-                if v.code != V_RAISED or v.detail.find(text) < 0:
+                if v.code != V_RAISED or v.detail.find(text).or_else(-1) < 0:
                     problems.append("SIZE NOT NAMED: " + key + " must raise naming `" + text + "`, now " + v.describe())
         if not found:
             problems.append("UNKNOWN size entry: " + key)
@@ -894,8 +894,8 @@ def _shape(v: _Verdict) -> String:
     var d = v.detail
     var start = 0
     if d.startswith("reader: ") or d.startswith("n/a: "):
-        start = d.find(" ") + 1
-    var end = d.find(":", start)
+        start = d.find(" ").or_else(-1) + 1
+    var end = d.find(":", start).or_else(-1)
     if end < 0 or end - start > 60:
         end = min(d.byte_length(), start + 60)
     var out = v.letter + " "
@@ -926,7 +926,7 @@ def _summarize(names: List[String], verdicts: List[_Verdict]):
         var any = False
         for m in range(N_MODES):
             ref v = verdicts[k * N_MODES + m]
-            counts[letters.find(v.letter)] += 1
+            counts[letters.find(v.letter).or_else(-1)] += 1
             dict_slots += v.dict_slots
             if v.calls > 0:
                 pairs_calling += 1

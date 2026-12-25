@@ -225,11 +225,11 @@ def test_every_case_is_staged() raises:
         if not l.startswith("COPY ("):
             continue
         assert_true(
-            l.find("sqlite_scan('types.db', 't')") >= 0,
+            l.find("sqlite_scan('types.db', 't')").or_else(-1) >= 0,
             "a case does not read types.db: " + l,
         )
-        var to = l.rfind(") TO '")
-        var tsv = l.rfind(".tsv'")
+        var to = l.rfind(") TO '").or_else(-1)
+        var tsv = l.rfind(".tsv'").or_else(-1)
         assert_true(to > 0 and tsv > to, "a COPY line of cases.sql: " + l)
         var name = String(l[byte = to + 6 : tsv])
         assert_true(

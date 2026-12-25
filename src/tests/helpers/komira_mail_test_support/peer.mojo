@@ -172,13 +172,13 @@ struct Peer(Movable):
 
     def has(self, marker: String) -> Bool:
         """True when `inbox` holds `marker`."""
-        return self.text().find(marker) >= 0
+        return self.text().find(marker).or_else(-1) >= 0
 
     def take_through(mut self, marker: String) -> String:
         """Remove and return the text up to and including the first `marker`
         in `inbox`; empty (and nothing removed) when it is not there."""
         var all = self.text()
-        var at = all.find(marker)
+        var at = all.find(marker).or_else(-1)
         if at < 0:
             return String("")
         var end = at + marker.byte_length()

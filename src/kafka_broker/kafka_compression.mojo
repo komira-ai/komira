@@ -201,7 +201,7 @@ def _decompress_lz4(src: Span[UInt8, _]) raises -> List[UInt8]:
             return out^
         except e:
             var msg = String(e)
-            if msg.find("dst buffer too small") < 0:
+            if msg.find("dst buffer too small").or_else(-1) < 0:
                 raise Error("kafka_compression(lz4): " + msg)
         cap = _grow(cap, "lz4")
 

@@ -285,7 +285,7 @@ def test_next_invocation_returns_the_id_and_the_event() raises:
         ),
         wire,
     )
-    assert_true(wire.lower().find("host: " + String(_API) + "\r\n") >= 0, wire)
+    assert_true(wire.lower().find("host: " + String(_API) + "\r\n").or_else(-1) >= 0, wire)
 
 
 def test_next_invocation_without_a_request_id_raises() raises:
@@ -323,7 +323,7 @@ def test_respond_ok_posts_the_payload() raises:
         wire,
     )
     assert_true(
-        wire.lower().find("content-type: application/json\r\n") >= 0, wire
+        wire.lower().find("content-type: application/json\r\n").or_else(-1) >= 0, wire
     )
     assert_true(wire.endswith('\r\n\r\n{"statusCode":200}'), wire)
 
@@ -413,11 +413,11 @@ def test_lambda_arm_answers_an_event_through_the_router() raises:
     var wire = _text(capture[])
     var post = wire.find(
         String("POST ") + _path("/invocation/req-7/response") + " HTTP/1.1\r\n"
-    )
+    ).or_else(-1)
     assert_true(post > 0, wire)
     var answer = String(wire[byte = post:])
-    assert_true(answer.find('"statusCode":200') >= 0, answer)
-    assert_true(answer.find('"body":"hello, Ada"') >= 0, answer)
+    assert_true(answer.find('"statusCode":200').or_else(-1) >= 0, answer)
+    assert_true(answer.find('"body":"hello, Ada"').or_else(-1) >= 0, answer)
 
 
 def test_lambda_arm_reports_an_event_it_cannot_read() raises:
@@ -432,7 +432,7 @@ def test_lambda_arm_reports_an_event_it_cannot_read() raises:
     assert_true(
         wire.find(
             String("POST ") + _path("/invocation/req-8/error") + " HTTP/1.1\r\n"
-        )
+        ).or_else(-1)
         > 0,
         wire,
     )

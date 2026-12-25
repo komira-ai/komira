@@ -150,7 +150,7 @@ def test_public_api_sizes() raises:
         _ = ecdsa_p384_sign_random(Span[UInt8, origin_of(priv)](priv), msg, Span(short_k))
     except err:
         e = String(err)
-    assert_true(e.find("k_bytes must be 48 bytes") >= 0, "short k: " + e)
+    assert_true(e.find("k_bytes must be 48 bytes").or_else(-1) >= 0, "short k: " + e)
     var long_k = short_k.copy()
     long_k.append(0x33)
     long_k.append(0x33)
@@ -159,7 +159,7 @@ def test_public_api_sizes() raises:
         _ = ecdsa_p384_sign_random(Span[UInt8, origin_of(priv)](priv), msg, Span(long_k))
     except err:
         e = String(err)
-    assert_true(e.find("k_bytes must be 48 bytes") >= 0, "long k: " + e)
+    assert_true(e.find("k_bytes must be 48 bytes").or_else(-1) >= 0, "long k: " + e)
 
     var k = _fill(0x33)
     var sig = ecdsa_p384_sign_random(Span[UInt8, origin_of(priv)](priv), msg, Span[UInt8, origin_of(k)](k))
@@ -211,13 +211,13 @@ def _l(n: Int, v: Int) -> List[UInt8]:
 def test_ffi_sign_refusals() raises:
     assert_equal(_sign_err(_l(W, 0x22), _l(W, 5), _l(W, 0x33)), String("no error"), "baseline")
     var e = _sign_err(_l(W - 1, 0x22), _l(W, 5), _l(W, 0x33))
-    assert_true(e.find("priv_be must be 48 bytes") >= 0, e)
+    assert_true(e.find("priv_be must be 48 bytes").or_else(-1) >= 0, e)
     e = _sign_err(_l(W, 0x22), _l(W - 1, 5), _l(W, 0x33))
-    assert_true(e.find("digest must be 48 bytes") >= 0, e)
+    assert_true(e.find("digest must be 48 bytes").or_else(-1) >= 0, e)
     e = _sign_err(_l(W, 0x22), _l(W, 5), _l(W + 1, 0x33))
-    assert_true(e.find("nonce_be must be 48 bytes") >= 0, e)
+    assert_true(e.find("nonce_be must be 48 bytes").or_else(-1) >= 0, e)
     e = _sign_err(_l(W, 0x22), _l(W, 5), _l(W, 0))
-    assert_true(e.find("ECDSA signing failed") >= 0, "zero nonce: " + e)
+    assert_true(e.find("ECDSA signing failed").or_else(-1) >= 0, "zero nonce: " + e)
 
 
 def test_ffi_verify_refusals() raises:
@@ -250,14 +250,14 @@ def test_ffi_pubkey_refusals() raises:
         p384_pubkey_from_priv(Span(long_priv), out)
     except err:
         e = String(err)
-    assert_true(e.find("priv_be must be 48 bytes") >= 0, e)
+    assert_true(e.find("priv_be must be 48 bytes").or_else(-1) >= 0, e)
     e = String("no error")
     try:
         var zero_priv = _l(W, 0)
         p384_pubkey_from_priv(Span(zero_priv), out)
     except err:
         e = String(err)
-    assert_true(e.find("EC_POINT_point2oct failed") >= 0, "zero scalar: " + e)
+    assert_true(e.find("EC_POINT_point2oct failed").or_else(-1) >= 0, "zero scalar: " + e)
 
 
 def main() raises:

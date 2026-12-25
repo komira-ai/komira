@@ -115,7 +115,7 @@ struct _FaultStore(
         if not cnt or Int(cnt.value()) == 0:
             return
         var raw = path.raw()
-        if raw.startswith(_FK) or raw.find(self._get(verb + "/sub").value()) < 0:
+        if raw.startswith(_FK) or raw.find(self._get(verb + "/sub").value()).or_else(-1) < 0:
             return
         var skip = Int(self._get(verb + "/skip").value())
         if skip > 0:

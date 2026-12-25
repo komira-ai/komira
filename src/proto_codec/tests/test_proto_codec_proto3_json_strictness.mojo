@@ -251,7 +251,7 @@ def _refusal_of(doc: String) raises -> String:
 
 
 def _says(msg: String, needle: String) -> Bool:
-    return msg.find(needle) >= 0
+    return msg.find(needle).or_else(-1) >= 0
 
 
 def _must_say(msg: String, needle: String, why: String) raises:

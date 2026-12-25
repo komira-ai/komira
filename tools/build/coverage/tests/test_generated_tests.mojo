@@ -93,17 +93,17 @@ def test_unmapped_repository_paths_stay_errors() raises:
     var prefix = String("unmapped paths (each names a repository directory but no repository file)")
     # A file missing from a repository directory, in a test's report.
     var e = _error_of(String(LISTEN), String(PKG) + "/gone.mojo")
-    assert_true(e.startswith(prefix) and e.find("gone.mojo") >= 0, e)
+    assert_true(e.startswith(prefix) and e.find("gone.mojo").or_else(-1) >= 0, e)
     # In an output directory, but not the report's own test.
     e = _error_of(String(LISTEN), String(PKG) + "/gen/komira_gcp_firestore_listen/firestore.mojo")
-    assert_true(e.startswith(prefix) and e.find("firestore.mojo") >= 0, e)
+    assert_true(e.startswith(prefix) and e.find("firestore.mojo").or_else(-1) >= 0, e)
     # The report's own test name, in a repository directory (a deleted
     # hand-written test): the checkout and the report disagree.
     e = _error_of(String(LISTEN), String(PKG) + "/tests/_layout_probe.mojo")
-    assert_true(e.startswith(prefix) and e.find("tests/_layout_probe.mojo") >= 0, e)
+    assert_true(e.startswith(prefix) and e.find("tests/_layout_probe.mojo").or_else(-1) >= 0, e)
     # The same generated path from a report that is no test's.
     e = _error_of(String("cov.xml"), String(LISTEN_PROBE))
-    assert_true(e.startswith(prefix) and e.find("_layout_probe.mojo") >= 0, e)
+    assert_true(e.startswith(prefix) and e.find("_layout_probe.mojo").or_else(-1) >= 0, e)
     # A report under cov/ that is not a test's (cov/gate/...).
     e = _error_of(String("x/cov/gate/_layout_probe.xml"), String(LISTEN_PROBE))
     assert_true(e.startswith(prefix), e)
@@ -120,7 +120,7 @@ def test_generated_environment_scan_is_a_test_source_only_outside_tests() raises
     var a = _run(r, Options())
     assert_equal(a.excluded_test_files, 1)
     var e = _error_of(origin, String(PKG) + "/tests/_no_env_reads.mojo")
-    assert_true(e.startswith(String("unmapped paths")) and e.find("tests/_no_env_reads.mojo") >= 0, e)
+    assert_true(e.startswith(String("unmapped paths")) and e.find("tests/_no_env_reads.mojo").or_else(-1) >= 0, e)
 
 
 def test_report_test_main() raises:

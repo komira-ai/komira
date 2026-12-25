@@ -159,7 +159,7 @@ def _batch(rows: Int, base: Int, shape: Int = _NORMAL) raises -> RecordBatch:
 def _put(path: String, data: List[UInt8]) raises:
     var fh = open(path, "w")
     fh.write_bytes(Span(data))
-    fh.close()
+    fh^.close()
 
 
 def _root(name: String) raises -> String:
@@ -319,7 +319,7 @@ def test_files_with_different_schemas_are_refused_by_name() raises:
         var second = _write(dir, "b.parquet", 3, 0, shapes[i])
         var text = _refusal(dir + "/*.parquet")
         assert_true(text.startswith(PARQUET_FILES_SCHEMA_MISMATCH + ": '" + second))
-        assert_true(text.find("differs from '" + first + "': " + needles[i]) >= 0)
+        assert_true(text.find("differs from '" + first + "': " + needles[i]).or_else(-1) >= 0)
     var ddir = _root("schema_decimal")
     var d1 = _decimal_file(ddir, "a.parquet", 2)
     var d2 = _decimal_file(ddir, "b.parquet", 3)
@@ -452,9 +452,9 @@ def test_hive_values_that_may_be_cast_differently_are_refused() raises:
         _ = _write(root + "/" + bad[i], "f.parquet", 2, 0)
         var text = _refusal(root + "/**/*.parquet")
         assert_true(text.startswith(HIVE_PARTITION_VALUE_UNSUPPORTED + ": "))
-        assert_true(text.find("/f.parquet") >= 0 or text.find(root) >= 0)
+        assert_true(text.find("/f.parquet").or_else(-1) >= 0 or text.find(root).or_else(-1) >= 0)
     var repeated = _refusal(_root("bad_17") + "/**/*.parquet")
-    assert_true(repeated.find("the key 'a' appears twice") >= 0)
+    assert_true(repeated.find("the key 'a' appears twice").or_else(-1) >= 0)
     # With partitioning off, the same values are never read.
     var off_root = _root("bad_off")
     _ = _write(off_root + "/k=NULL", "f.parquet", 2, 0)
@@ -469,12 +469,12 @@ def test_a_column_of_dates_and_timestamps_is_refused() raises:
     _ = _write(first + "/dt=2028-01-02", "f.parquet", 2, 0)
     var text = _refusal(first + "/**/*.parquet")
     assert_true(text.startswith(HIVE_PARTITION_VALUE_UNSUPPORTED + ": "))
-    assert_true(text.find("holds both dates and timestamps") >= 0)
+    assert_true(text.find("holds both dates and timestamps").or_else(-1) >= 0)
     var second = _root("date_ts_b")
     _ = _write(second + "/dt=2028-01-01", "f.parquet", 2, 0)
     _ = _write(second + "/dt=2028-01-02 10:00:00", "f.parquet", 2, 0)
     assert_true(
-        _refusal(second + "/**/*.parquet").find("holds both dates and timestamps")
+        _refusal(second + "/**/*.parquet").find("holds both dates and timestamps").or_else(-1)
         >= 0
     )
 

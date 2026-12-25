@@ -140,7 +140,7 @@ def test_the_file_is_read_for_every_beat() raises:
     var req = build_heartbeat_request(String(_URL), body^, hs)
     var head = _head_lower(req.request_bytes.copy())
     assert_true(
-        head.find(String("authorization: bearer tok-second-bbbb\r\n")) >= 0,
+        head.find(String("authorization: bearer tok-second-bbbb\r\n")).or_else(-1) >= 0,
         "the bearer header is on the serialized wire: " + head,
     )
     _ = req^
@@ -169,22 +169,22 @@ def test_an_unusable_file_refuses_the_start() raises:
     var empty = _tmp(String("credential-empty"))
     _write(empty, String("\n"))
     var r = _refusal_from_file(empty)
-    assert_true(r.find(String("is empty")) >= 0, "empty: " + r)
+    assert_true(r.find(String("is empty")).or_else(-1) >= 0, "empty: " + r)
 
     var missing = _tmp(String("credential-never-written"))
     r = _refusal_from_file(missing)
-    assert_true(r.find(String("cannot read")) >= 0, "missing: " + r)
+    assert_true(r.find(String("cannot read")).or_else(-1) >= 0, "missing: " + r)
 
     var spaced = _tmp(String("credential-spaced"))
     _write(spaced, String("tok-left tok-right"))
     r = _refusal_from_file(spaced)
-    assert_true(r.find(String("not visible ASCII")) >= 0, "a space: " + r)
-    assert_false(r.find(String("tok-left")) >= 0, "the refusal never quotes the token")
+    assert_true(r.find(String("not visible ASCII")).or_else(-1) >= 0, "a space: " + r)
+    assert_false(r.find(String("tok-left")).or_else(-1) >= 0, "the refusal never quotes the token")
 
     var split = _tmp(String("credential-split"))
     _write(split, String("tok-a\r\nX-Injected: 1"))
     r = _refusal_from_file(split)
-    assert_true(r.find(String("not visible ASCII")) >= 0, "a CRLF inside: " + r)
+    assert_true(r.find(String("not visible ASCII")).or_else(-1) >= 0, "a CRLF inside: " + r)
 
     # The top of visible ASCII: DEL (0x7F) is refused, `~` (0x7E) accepted.
     # Nothing downstream checks a header value, so a bound one byte too
@@ -192,7 +192,7 @@ def test_an_unusable_file_refuses_the_start() raises:
     var del_file = _tmp(String("credential-del"))
     _write(del_file, String("tok-del") + chr(0x7F) + String("x"))
     r = _refusal_from_file(del_file)
-    assert_true(r.find(String("not visible ASCII at offset 7")) >= 0, "a DEL: " + r)
+    assert_true(r.find(String("not visible ASCII at offset 7")).or_else(-1) >= 0, "a DEL: " + r)
     # The LAST byte is checked too. Only trailing space, tab, CR and LF are
     # dropped before the check, so a final DEL or vertical tab (0x0B) is
     # still part of the token; a byte loop that stopped one short would
@@ -201,13 +201,13 @@ def test_an_unusable_file_refuses_the_start() raises:
     _write(del_last, String("tok-del") + chr(0x7F))
     r = _refusal_from_file(del_last)
     assert_true(
-        r.find(String("not visible ASCII at offset 7")) >= 0, "a final DEL: " + r
+        r.find(String("not visible ASCII at offset 7")).or_else(-1) >= 0, "a final DEL: " + r
     )
     var vt_last = _tmp(String("credential-vt-last"))
     _write(vt_last, String("tok-vt") + chr(0x0B) + String("\n"))
     r = _refusal_from_file(vt_last)
     assert_true(
-        r.find(String("not visible ASCII at offset 6")) >= 0,
+        r.find(String("not visible ASCII at offset 6")).or_else(-1) >= 0,
         "a final vertical tab before the newline: " + r,
     )
     var tilde = _tmp(String("credential-tilde"))
@@ -244,8 +244,8 @@ def test_the_token_length_cap_is_4096_bytes() raises:
     var over_file = _tmp(String("credential-4097"))
     _write(over_file, over_cap)
     var r = _refusal_from_file(over_file)
-    assert_true(r.find(String("is longer than 4096 bytes")) >= 0, "file, 4097: " + r)
-    assert_false(r.find(String("k9k9")) >= 0, "the refusal never quotes the token")
+    assert_true(r.find(String("is longer than 4096 bytes")).or_else(-1) >= 0, "file, 4097: " + r)
+    assert_false(r.find(String("k9k9")).or_else(-1) >= 0, "the refusal never quotes the token")
     var at_file = _tmp(String("credential-4096"))
     _write(at_file, at_cap + String("\n"))
     var fa = BearerHeartbeatAuth.from_file(at_file)
@@ -257,8 +257,8 @@ def test_the_token_length_cap_is_4096_bytes() raises:
 
     assert_true(setenv(String(_ENV_LONG), over_cap), "setenv 4097")
     r = _refusal_from_env(String(_ENV_LONG))
-    assert_true(r.find(String("4096")) >= 0, "env, 4097: refused naming the cap: " + r)
-    assert_false(r.find(String("k9k9")) >= 0, "the refusal never quotes the token")
+    assert_true(r.find(String("4096")).or_else(-1) >= 0, "env, 4097: refused naming the cap: " + r)
+    assert_false(r.find(String("k9k9")).or_else(-1) >= 0, "the refusal never quotes the token")
     assert_true(setenv(String(_ENV_LONG), at_cap), "setenv 4096")
     var ea = BearerHeartbeatAuth.from_env(String(_ENV_LONG))
     assert_equal(
@@ -354,13 +354,13 @@ def test_the_env_credential_is_read_once_and_removed() raises:
 
     # Read once: a second read of the same variable now refuses.
     var again = _refusal_from_env(String(_ENV_CREDENTIAL))
-    assert_true(again.find(String("is not set")) >= 0, "read once: " + again)
+    assert_true(again.find(String("is not set")).or_else(-1) >= 0, "read once: " + again)
     print("  test_the_env_credential_is_read_once_and_removed: PASS")
 
 
 def test_an_unusable_variable_refuses_the_start() raises:
     var r = _refusal_from_env(String("KOMIRA_JOB_SUPERVISOR_TEST_NEVER_SET"))
-    assert_true(r.find(String("is not set")) >= 0, "unset: " + r)
+    assert_true(r.find(String("is not set")).or_else(-1) >= 0, "unset: " + r)
     r = _refusal_from_env(String("not a name"))
     assert_true(r.byte_length() > 0, "a name outside the grammar is refused")
     print("  test_an_unusable_variable_refuses_the_start: PASS")

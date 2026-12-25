@@ -37,13 +37,13 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/bench_report/src/bench_report/__init__.mojo", "sha256": "b50b2d1c3ef01c7b9b61db073c38bc7ebf1b6e9bf003e79022c4124feb412b44"},
         {"path": "src/bench_report/src/bench_report/format.mojo", "sha256": "40e5a8458ef7af57fd420afe57dbc445235dcb29f22cadeb4747798fe8850813"},
-        {"path": "src/bench_report/src/bench_report/json_read.mojo", "sha256": "fd8179adb0c245c0805f154066da9b25c05a18fc32f17c4c07c86f40299efa10"},
+        {"path": "src/bench_report/src/bench_report/json_read.mojo", "sha256": "45de72fcaa56b6507f6127c6bbcf36b730482f9b701b5f3bc756919e9d2acaca"},
         {"path": "src/bench_report/src/bench_report/json_write.mojo", "sha256": "575da9c3bb870546d085daa12102f94f64bb5a004b390aa52f44d6be81b59f3b"},
         {"path": "src/bench_report/src/bench_report/model.mojo", "sha256": "3845cff951cbca16b09d5baee00e9684b57b8c76365ad89f578953bf67142062"},
         {"path": "src/bench_report/src/bench_report/stats.mojo", "sha256": "530cd10f3672093fd6a3132d38924e0a7fd05fdbad1dcbc9249aa5784d28349e"},
         {"path": "src/bench_report/src/bench_report/summary.mojo", "sha256": "e5db63c410b18570d1c685bd3892c3d7063de32fd7aabd3858f95b461bab762a"},
         {"path": "src/bench_report/src/bench_report/table.mojo", "sha256": "5368ff4c48781a29dbeecfa0d7e53cfcdd2d3bb7004e088b293986c2c048a43e"},
-        {"path": "src/bench_report/src/bench_report/verdict.mojo", "sha256": "8e0e0436a82207067cdefc10ab6294737a1076a97acf8eedba5d2a87cccaa841"}
+        {"path": "src/bench_report/src/bench_report/verdict.mojo", "sha256": "e488bd53005f1d6b3e70f74ef6c1d24613460e93fd1a8229e1ed378688d7e038"}
       ],
       "deps": ["komira-ai/json@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -57,7 +57,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/bench_report/tests/test_departure.mojo", "sha256": "801c86df2b0749a8efb494555e538a19838ec7859b4187035fe68aca0e2c6436"}
+        {"path": "src/bench_report/tests/test_departure.mojo", "sha256": "cb37933f198bddba3a01bde1ff4275569f86b0ef0f1bb4c329d898001e9872e2"}
       ],
       "deps": ["komira-ai/bench_report@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -71,7 +71,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/bench_report/tests/test_json_schema.mojo", "sha256": "ac655c7bce6dc8828b759ade6bf853f97b86508a9b5e178be3b05407d697e1c3"}
+        {"path": "src/bench_report/tests/test_json_schema.mojo", "sha256": "63fb30ba8f8adf143364a5e054f27f6e3678fe8d018a9904cfabf92c1a19e9c4"}
       ],
       "deps": ["komira-ai/bench_report@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -113,7 +113,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/bench_report/tests/test_table.mojo", "sha256": "adbacea43176bd5e332a26ae1a73a86b86137f7b62df189782946040395541cc"}
+        {"path": "src/bench_report/tests/test_table.mojo", "sha256": "c63b9b2439aa6f1a32a3452ff542b7467de33d431d26e8c2f5ce0bfb27043d00"}
       ],
       "deps": ["komira-ai/bench_report@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -163,13 +163,13 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/bench_report/src/bench_report/__init__.mojo", "sha256": "b50b2d1c3ef01c7b9b61db073c38bc7ebf1b6e9bf003e79022c4124feb412b44"},
         {"path": "src/bench_report/src/bench_report/format.mojo", "sha256": "40e5a8458ef7af57fd420afe57dbc445235dcb29f22cadeb4747798fe8850813"},
-        {"path": "src/bench_report/src/bench_report/json_read.mojo", "sha256": "fd8179adb0c245c0805f154066da9b25c05a18fc32f17c4c07c86f40299efa10"},
+        {"path": "src/bench_report/src/bench_report/json_read.mojo", "sha256": "45de72fcaa56b6507f6127c6bbcf36b730482f9b701b5f3bc756919e9d2acaca"},
         {"path": "src/bench_report/src/bench_report/json_write.mojo", "sha256": "575da9c3bb870546d085daa12102f94f64bb5a004b390aa52f44d6be81b59f3b"},
         {"path": "src/bench_report/src/bench_report/model.mojo", "sha256": "3845cff951cbca16b09d5baee00e9684b57b8c76365ad89f578953bf67142062"},
         {"path": "src/bench_report/src/bench_report/stats.mojo", "sha256": "530cd10f3672093fd6a3132d38924e0a7fd05fdbad1dcbc9249aa5784d28349e"},
         {"path": "src/bench_report/src/bench_report/summary.mojo", "sha256": "e5db63c410b18570d1c685bd3892c3d7063de32fd7aabd3858f95b461bab762a"},
         {"path": "src/bench_report/src/bench_report/table.mojo", "sha256": "5368ff4c48781a29dbeecfa0d7e53cfcdd2d3bb7004e088b293986c2c048a43e"},
-        {"path": "src/bench_report/src/bench_report/verdict.mojo", "sha256": "8e0e0436a82207067cdefc10ab6294737a1076a97acf8eedba5d2a87cccaa841"}
+        {"path": "src/bench_report/src/bench_report/verdict.mojo", "sha256": "e488bd53005f1d6b3e70f74ef6c1d24613460e93fd1a8229e1ed378688d7e038"}
       ],
       "deps": ["komira-ai/json@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -183,7 +183,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/bench_report/tests/test_departure.mojo", "sha256": "801c86df2b0749a8efb494555e538a19838ec7859b4187035fe68aca0e2c6436"}
+        {"path": "src/bench_report/tests/test_departure.mojo", "sha256": "cb37933f198bddba3a01bde1ff4275569f86b0ef0f1bb4c329d898001e9872e2"}
       ],
       "deps": ["komira-ai/bench_report@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -197,7 +197,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/bench_report/tests/test_json_schema.mojo", "sha256": "ac655c7bce6dc8828b759ade6bf853f97b86508a9b5e178be3b05407d697e1c3"}
+        {"path": "src/bench_report/tests/test_json_schema.mojo", "sha256": "63fb30ba8f8adf143364a5e054f27f6e3678fe8d018a9904cfabf92c1a19e9c4"}
       ],
       "deps": ["komira-ai/bench_report@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -239,7 +239,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/bench_report/tests/test_table.mojo", "sha256": "adbacea43176bd5e332a26ae1a73a86b86137f7b62df189782946040395541cc"}
+        {"path": "src/bench_report/tests/test_table.mojo", "sha256": "c63b9b2439aa6f1a32a3452ff542b7467de33d431d26e8c2f5ce0bfb27043d00"}
       ],
       "deps": ["komira-ai/bench_report@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -286,13 +286,13 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/bench_report/src/bench_report/__init__.mojo", "sha256": "b50b2d1c3ef01c7b9b61db073c38bc7ebf1b6e9bf003e79022c4124feb412b44"},
         {"path": "src/bench_report/src/bench_report/format.mojo", "sha256": "40e5a8458ef7af57fd420afe57dbc445235dcb29f22cadeb4747798fe8850813"},
-        {"path": "src/bench_report/src/bench_report/json_read.mojo", "sha256": "fd8179adb0c245c0805f154066da9b25c05a18fc32f17c4c07c86f40299efa10"},
+        {"path": "src/bench_report/src/bench_report/json_read.mojo", "sha256": "45de72fcaa56b6507f6127c6bbcf36b730482f9b701b5f3bc756919e9d2acaca"},
         {"path": "src/bench_report/src/bench_report/json_write.mojo", "sha256": "575da9c3bb870546d085daa12102f94f64bb5a004b390aa52f44d6be81b59f3b"},
         {"path": "src/bench_report/src/bench_report/model.mojo", "sha256": "3845cff951cbca16b09d5baee00e9684b57b8c76365ad89f578953bf67142062"},
         {"path": "src/bench_report/src/bench_report/stats.mojo", "sha256": "530cd10f3672093fd6a3132d38924e0a7fd05fdbad1dcbc9249aa5784d28349e"},
         {"path": "src/bench_report/src/bench_report/summary.mojo", "sha256": "e5db63c410b18570d1c685bd3892c3d7063de32fd7aabd3858f95b461bab762a"},
         {"path": "src/bench_report/src/bench_report/table.mojo", "sha256": "5368ff4c48781a29dbeecfa0d7e53cfcdd2d3bb7004e088b293986c2c048a43e"},
-        {"path": "src/bench_report/src/bench_report/verdict.mojo", "sha256": "8e0e0436a82207067cdefc10ab6294737a1076a97acf8eedba5d2a87cccaa841"}
+        {"path": "src/bench_report/src/bench_report/verdict.mojo", "sha256": "e488bd53005f1d6b3e70f74ef6c1d24613460e93fd1a8229e1ed378688d7e038"}
       ],
       "deps": ["komira-ai/json@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -306,7 +306,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/bench_report/tests/test_departure.mojo", "sha256": "801c86df2b0749a8efb494555e538a19838ec7859b4187035fe68aca0e2c6436"}
+        {"path": "src/bench_report/tests/test_departure.mojo", "sha256": "cb37933f198bddba3a01bde1ff4275569f86b0ef0f1bb4c329d898001e9872e2"}
       ],
       "deps": ["komira-ai/bench_report@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -320,7 +320,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/bench_report/tests/test_json_schema.mojo", "sha256": "ac655c7bce6dc8828b759ade6bf853f97b86508a9b5e178be3b05407d697e1c3"}
+        {"path": "src/bench_report/tests/test_json_schema.mojo", "sha256": "63fb30ba8f8adf143364a5e054f27f6e3678fe8d018a9904cfabf92c1a19e9c4"}
       ],
       "deps": ["komira-ai/bench_report@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -362,7 +362,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/bench_report/tests/test_table.mojo", "sha256": "adbacea43176bd5e332a26ae1a73a86b86137f7b62df189782946040395541cc"}
+        {"path": "src/bench_report/tests/test_table.mojo", "sha256": "c63b9b2439aa6f1a32a3452ff542b7467de33d431d26e8c2f5ce0bfb27043d00"}
       ],
       "deps": ["komira-ai/bench_report@0.1.0#mojo1.3.0/lib"],
       "natives": [],

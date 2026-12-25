@@ -111,7 +111,7 @@ def test_bad_chunk_size_line_reports_chunk_size_invalid() raises:
     returns -1 and the decoder latches PARSE_ERR_CHUNK_SIZE_INVALID."""
     var detail = _drain_detail(String("zz\r\nAAAA\r\n0\r\n\r\n"))
     assert_true(
-        detail.find(_kind_token(PARSE_ERR_CHUNK_SIZE_INVALID)) >= 0,
+        detail.find(_kind_token(PARSE_ERR_CHUNK_SIZE_INVALID)).or_else(-1) >= 0,
         String("expected CHUNK_SIZE_INVALID kind in detail, got: ") + detail,
     )
 
@@ -132,7 +132,7 @@ def test_chunk_data_without_crlf_reports_missing_crlf() raises:
     behind the emitted bytes."""
     var detail = _drain_detail(String("5\r\nhelloXX"))
     assert_true(
-        detail.find(_kind_token(PARSE_ERR_CHUNK_MISSING_CRLF)) >= 0,
+        detail.find(_kind_token(PARSE_ERR_CHUNK_MISSING_CRLF)).or_else(-1) >= 0,
         String("expected CHUNK_MISSING_CRLF kind in detail, got: ") + detail,
     )
 
@@ -153,7 +153,7 @@ def test_trailer_without_colon_reports_trailer_invalid() raises:
     correct, and only the trailer is malformed."""
     var detail = _drain_detail(String("0\r\nnocolon\r\n\r\n"))
     assert_true(
-        detail.find(_kind_token(PARSE_ERR_CHUNK_TRAILER_INVALID)) >= 0,
+        detail.find(_kind_token(PARSE_ERR_CHUNK_TRAILER_INVALID)).or_else(-1) >= 0,
         String("expected CHUNK_TRAILER_INVALID kind in detail, got: ") + detail,
     )
 

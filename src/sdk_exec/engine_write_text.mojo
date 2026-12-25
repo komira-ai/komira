@@ -324,11 +324,11 @@ struct _Digits(Movable):
         value (`12.5`, `0.0001`, `1e+16`, `1.25e-07`)."""
         var mantissa = shortest
         var exp = 0
-        var e = shortest.find("e")
+        var e = shortest.find("e").or_else(-1)
         if e >= 0:
             mantissa = String(shortest[byte = 0:e])
             exp = _exponent(String(shortest[byte = e + 1 :]))
-        var dot = mantissa.find(".")
+        var dot = mantissa.find(".").or_else(-1)
         var ds = mantissa
         var point = mantissa.byte_length()
         if dot >= 0:

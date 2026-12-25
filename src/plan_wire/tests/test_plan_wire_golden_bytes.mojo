@@ -1258,7 +1258,7 @@ def _assert_kind_leaf(name: String, kind: String, var plan: LogicalPlan) raises:
     every EXPLAIN a human reads."""
     var text = String(plan)
     assert_true(
-        text.find(kind) >= 0,
+        text.find(kind).or_else(-1) >= 0,
         name + ": the plan text does not name its scan kind `" + kind
         + "`:\n" + text,
     )

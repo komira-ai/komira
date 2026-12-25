@@ -117,14 +117,14 @@ def _write(dir: String, name: String, first: Int, n: Int, extra: Bool = False) r
     )
     var fh = open(dir + "/" + name, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
 
 
 def _write_text(dir: String, name: String, text: String) raises:
     makedirs(dir, exist_ok=True)
     var fh = open(dir + "/" + name, "w")
     fh.write(text)
-    fh.close()
+    fh^.close()
 
 
 def _run(mut ctx: EngineContext, sql: String) raises -> SqlOutcome:
@@ -200,7 +200,7 @@ def _expect_refusal(
     assert_equal(out.refusal.value().step, step)
     var reason = out.refusal.value().reason
     assert_true(
-        reason.find(token) >= 0,
+        reason.find(token).or_else(-1) >= 0,
         "reason '" + reason + "' does not hold '" + token + "'",
     )
     assert_equal(len(out.batches), 0)
@@ -454,7 +454,7 @@ def test_a_glob_with_no_file_is_refused_by_name() raises:
     _write(dir, "part-0.parquet", 1, 2)
     var missing = dir + "/nothing-*.parquet"
     assert_true(
-        _register_error(missing).find(PARQUET_GLOB_NO_MATCH) >= 0,
+        _register_error(missing).find(PARQUET_GLOB_NO_MATCH).or_else(-1) >= 0,
         "register_parquet of a glob that matches no file",
     )
     var ctx = _new_context()
@@ -483,14 +483,14 @@ def test_files_with_different_schemas_are_refused_by_name() raises:
     _write(dir, "part-0.parquet", 1, 2)
     _write(dir, "part-1.parquet", 3, 2, extra=True)
     var message = _register_error(dir)
-    assert_true(message.find(PARQUET_FILES_SCHEMA_MISMATCH) >= 0, message)
-    assert_true(message.find("part-1.parquet") >= 0, message)
+    assert_true(message.find(PARQUET_FILES_SCHEMA_MISMATCH).or_else(-1) >= 0, message)
+    assert_true(message.find("part-1.parquet").or_else(-1) >= 0, message)
     var ctx = _new_context()
     var out = run_sql(
         ctx, "select * from read_parquet('" + dir + "/part-*.parquet')"
     )
     _expect_refusal(out, String(STEP_BIND), PARQUET_FILES_SCHEMA_MISMATCH)
-    assert_true(out.refusal.value().reason.find("part-1.parquet") >= 0)
+    assert_true(out.refusal.value().reason.find("part-1.parquet").or_else(-1) >= 0)
 
 
 def test_a_file_replaced_between_queries_is_read_again() raises:

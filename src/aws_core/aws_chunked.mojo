@@ -423,7 +423,7 @@ struct AwsChunkedDecoder(Movable):
         if text.byte_length() == 0:
             self._end_trailer()
             return
-        var colon = text.find(":")
+        var colon = text.find(":").or_else(-1)
         var name: String
         var value: String
         var tb = text.as_bytes()

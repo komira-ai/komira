@@ -80,23 +80,23 @@ def _wire(capture: ArcPointer[List[UInt8]]) -> String:
 
 
 def _request_line(wire: String) -> String:
-    return String(wire[byte = 0 : wire.find("\r\n")])
+    return String(wire[byte = 0 : wire.find("\r\n").or_else(-1)])
 
 
 def _body(wire: String) -> String:
-    return String(wire[byte = wire.find("\r\n\r\n") + 4 :])
+    return String(wire[byte = wire.find("\r\n\r\n").or_else(-1) + 4 :])
 
 
 def _header(wire: String, name: String) -> String:
     """The value of the one header `name` (case-insensitive), or "" when
     the request has none; a header given twice fails the test."""
-    var head = String(wire[byte = 0 : wire.find("\r\n\r\n")])
+    var head = String(wire[byte = 0 : wire.find("\r\n\r\n").or_else(-1)])
     var lines = head.split("\r\n")
     var found = String("")
     var n = 0
     for i in range(1, len(lines)):
         var line = String(lines[i])
-        var colon = line.find(":")
+        var colon = line.find(":").or_else(-1)
         if String(line[byte=0:colon]).lower() == name.lower():
             found = String(String(line[byte = colon + 1 :]).strip())
             n += 1

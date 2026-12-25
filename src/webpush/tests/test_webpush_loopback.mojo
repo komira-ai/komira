@@ -197,7 +197,7 @@ struct _FakePushService(RequestDispatcher):
         self.types.append(_header(req, String("content-type")))
         self.auths.append(_header(req, String("authorization")))
         self.bodies.append(req.body.copy())
-        var answer = String(path[byte = path.rfind("/") + 1 :])
+        var answer = String(path[byte = path.rfind("/").or_else(-1) + 1 :])
         var resp = HttpResponse(Int32(_status_of(answer)))
         resp.headers[String("content-length")] = String("0")
         return resp^
@@ -353,7 +353,7 @@ def _check_authorization(auth: String, port: UInt16, what: String) raises:
     subject, under a signature that verifies."""
     var key = VapidKey.from_base64url(_VAPID_KEY)
     assert_true(auth.startswith("vapid t="), what)
-    var comma = auth.find(", k=")
+    var comma = auth.find(", k=").or_else(-1)
     assert_true(comma > 0, what)
     assert_equal(String(auth[byte = comma + 4 :]), key.public_key_base64url(), what)
     var token = String(auth[byte = 8 : comma])

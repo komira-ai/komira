@@ -143,13 +143,13 @@ def test_every_field_corruption_is_detected() raises:
 def test_bad_magic_is_refused_by_name() raises:
     var bytes = pplan_to_bytes(_mk_rich(), _mk_ops())
     bytes[0] = UInt8(0x00)
-    assert_true(_error_of(bytes^).find(PPLAN_WIRE_BAD_MAGIC) >= 0)
+    assert_true(_error_of(bytes^).find(PPLAN_WIRE_BAD_MAGIC).or_else(-1) >= 0)
 
 
 def test_trailing_byte_is_refused_by_name() raises:
     var bytes = pplan_to_bytes(_mk_rich(), _mk_ops())
     bytes.append(UInt8(0x07))
-    assert_true(_error_of(bytes^).find(PPLAN_WIRE_TRAILING_BYTES) >= 0)
+    assert_true(_error_of(bytes^).find(PPLAN_WIRE_TRAILING_BYTES).or_else(-1) >= 0)
 
 
 def test_truncation_is_refused_by_name() raises:
@@ -157,7 +157,7 @@ def test_truncation_is_refused_by_name() raises:
     var cut = List[UInt8]()
     for i in range(len(bytes) - 3):
         cut.append(bytes[i])
-    assert_true(_error_of(cut^).find(PPLAN_WIRE_TRUNCATED) >= 0)
+    assert_true(_error_of(cut^).find(PPLAN_WIRE_TRUNCATED).or_else(-1) >= 0)
 
 
 def test_a_round_to_digits_is_refused_by_tag_at_encode() raises:

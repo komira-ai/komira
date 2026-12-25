@@ -169,15 +169,15 @@ def test_chunk_elide_rules() raises:
     assert_equal(len(c.build_idx32), 0, "no build32")
     assert_equal(len(c.build_pay), 3, "pay")
     var m = _refusal_of([1], List[Int](), List[Int64](), -1, List[Int32](), True)
-    assert_true(m.find("no inlined payload") >= 0, "no payload: " + m)
+    assert_true(m.find("no inlined payload").or_else(-1) >= 0, "no payload: " + m)
     m = _refusal_of([1], [1], [5], 0, [-1], True)
-    assert_true(m.find("build index list holds 1") >= 0, "build list: " + m)
+    assert_true(m.find("build index list holds 1").or_else(-1) >= 0, "build list: " + m)
     m = _refusal_of([1], List[Int](), [5], 1, [-1], True)
-    assert_true(m.find("does not cover pay_col 1") >= 0, "short alias: " + m)
+    assert_true(m.find("does not cover pay_col 1").or_else(-1) >= 0, "short alias: " + m)
     m = _refusal_of([1], List[Int](), [5], 0, [-1, -1], True)
-    assert_true(m.find("build column 1 has no probe-side alias") >= 0, "uncovered: " + m)
+    assert_true(m.find("build column 1 has no probe-side alias").or_else(-1) >= 0, "uncovered: " + m)
     m = _refusal_of([1, 2], [1, 2], [5], 0, List[Int32](), False)
-    assert_true(m.find("build_pay length 1 != retained match count 2") >= 0, "pay length: " + m)
+    assert_true(m.find("build_pay length 1 != retained match count 2").or_else(-1) >= 0, "pay length: " + m)
 
 
 def test_retained_bytes_and_state() raises:
@@ -335,8 +335,8 @@ def _assert_named_reasons(reasons: List[String], expected: Int) raises:
     assert_equal(len(reasons), expected, "every length mismatch is refused")
     for i in range(len(reasons)):
         assert_true(
-            reasons[i].find("build_idx holds") >= 0
-            and reasons[i].find("probe_idx holds 3") >= 0,
+            reasons[i].find("build_idx holds").or_else(-1) >= 0
+            and reasons[i].find("probe_idx holds 3").or_else(-1) >= 0,
             "named reason: " + reasons[i],
         )
 

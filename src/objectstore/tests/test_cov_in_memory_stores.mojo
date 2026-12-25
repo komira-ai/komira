@@ -90,7 +90,7 @@ def test_in_memory_store() raises:
     try:
         _ = s.head(Path.parse(String("d/none")))
     except e:
-        missing = String(e).find("not_found") >= 0
+        missing = String(e).find("not_found").or_else(-1) >= 0
     assert_true(missing, "head of an absent key did not raise not_found")
     # list: only keys under the prefix (the prefix shorter than a key, a key
     # shorter than the prefix, and a same-length non-match).
@@ -105,11 +105,11 @@ def test_in_memory_store() raises:
     assert_equal(s.coalesce_policy().max_concurrency, 8)
     # The three 412 arms: none of them may write.
     var c = _im_err(s, String("d/k"), WritePrecondition.if_none_match_star())
-    assert_true(c.find("key already exists") >= 0, c)
+    assert_true(c.find("key already exists").or_else(-1) >= 0, c)
     var a = _im_err(s, String("d/absent"), WritePrecondition.if_match(String("1")))
-    assert_true(a.find("If-Match on absent key") >= 0, a)
+    assert_true(a.find("If-Match on absent key").or_else(-1) >= 0, a)
     var st = _im_err(s, String("d/k"), WritePrecondition.if_match(String("nope")))
-    assert_true(st.find("If-Match etag mismatch") >= 0, st)
+    assert_true(st.find("If-Match etag mismatch").or_else(-1) >= 0, st)
     assert_equal(_s(s.get(k)), String("hello world"))
     var absent_written = False
     try:
@@ -129,19 +129,19 @@ def test_in_memory_store() raises:
     try:
         _ = s.get_range(k, Int64(7), Int64(4))
     except e:
-        oob = String(e).find("out-of-range") >= 0
+        oob = String(e).find("out-of-range").or_else(-1) >= 0
     assert_true(oob, "a range past the end was served")
     var neg = False
     try:
         _ = s.get_range(k, Int64(-1), Int64(2))
     except e:
-        neg = String(e).find("out-of-range") >= 0
+        neg = String(e).find("out-of-range").or_else(-1) >= 0
     assert_true(neg, "a negative start was served")
     var nf = False
     try:
         _ = s.get_range(Path.parse(String("zz")), Int64(0), Int64(1))
     except e:
-        nf = String(e).find("not_found") >= 0
+        nf = String(e).find("not_found").or_else(-1) >= 0
     assert_true(nf, "a range of an absent key did not raise not_found")
 
 
@@ -181,11 +181,11 @@ def test_delimiter_faithful_store() raises:
     # The three 412 arms leave the bytes as they were; the lock is released
     # after each (the next verb would spin forever otherwise).
     var c = _df_err(s, String("p/k"), WritePrecondition.if_none_match_star())
-    assert_true(c.find("key already exists") >= 0, c)
+    assert_true(c.find("key already exists").or_else(-1) >= 0, c)
     var a = _df_err(s, String("p/nope"), WritePrecondition.if_match(String("1")))
-    assert_true(a.find("If-Match on absent key") >= 0, a)
+    assert_true(a.find("If-Match on absent key").or_else(-1) >= 0, a)
     var st = _df_err(s, String("p/k"), WritePrecondition.if_match(String("x")))
-    assert_true(st.find("If-Match etag mismatch") >= 0, st)
+    assert_true(st.find("If-Match etag mismatch").or_else(-1) >= 0, st)
     assert_equal(_s(s.get(k)), String("abcdef"))
     var m2 = s.compare_and_swap(k, _b("ABCDEF"), m1.etag)
     assert_true(m2.etag != m1.etag)
@@ -195,13 +195,13 @@ def test_delimiter_faithful_store() raises:
     try:
         _ = s.get_range(k, Int64(4), Int64(3))
     except e:
-        oob = String(e).find("out-of-range") >= 0
+        oob = String(e).find("out-of-range").or_else(-1) >= 0
     assert_true(oob, "a range past the end was served")
     var nf = False
     try:
         _ = s.get_range(Path.parse(String("p/zz")), Int64(0), Int64(1))
     except e:
-        nf = String(e).find("not_found") >= 0
+        nf = String(e).find("not_found").or_else(-1) >= 0
     assert_true(nf, "a range of an absent key did not raise not_found")
     # And the store is still usable: every arm above released the lock.
     _ = s.put(Path.parse(String("p/after")), _b("ok"))
@@ -295,29 +295,29 @@ def test_slow_cas_store_arms() raises:
     # A poll with nothing in flight is an ERR, not a raise and not READY.
     var rp = s.read_poll[NoopSink](reactor)
     assert_true(rp.is_error())
-    assert_true(rp.err_text().find("no read in flight") >= 0, rp.err_text())
+    assert_true(rp.err_text().find("no read in flight").or_else(-1) >= 0, rp.err_text())
     var pp = s.cas_put_poll[NoopSink](reactor)
     assert_true(pp.is_error())
-    assert_true(pp.err_text().find("no put in flight") >= 0, pp.err_text())
+    assert_true(pp.err_text().find("no put in flight").or_else(-1) >= 0, pp.err_text())
     # A take before anything completed raises.
     var rt = String("")
     try:
         _ = s.read_take()
     except e:
         rt = String(e)
-    assert_true(rt.find("read not ready") >= 0, rt)
+    assert_true(rt.find("read not ready").or_else(-1) >= 0, rt)
     var pt = String("")
     try:
         _ = s.cas_put_take()
     except e:
         pt = String(e)
-    assert_true(pt.find("put not ready") >= 0, pt)
+    assert_true(pt.find("put not ready").or_else(-1) >= 0, pt)
     # Create, then an If-Match CAS: a stale etag is an ERR, the live one wins.
     assert_true(s.cas_put_start[NoopSink](k, _b("v1"), String(""), reactor).is_ready())
     var m1 = s.cas_put_take()
     var stale = s.cas_put_start[NoopSink](k, _b("v2"), String("bogus"), reactor)
     assert_true(stale.is_error())
-    assert_true(stale.err_text().find("etag mismatch") >= 0, stale.err_text())
+    assert_true(stale.err_text().find("etag mismatch").or_else(-1) >= 0, stale.err_text())
     assert_true(
         s.cas_put_start[NoopSink](k, _b("v3"), m1.etag, reactor).is_ready()
     )
@@ -341,12 +341,12 @@ def test_slow_cas_store_arms() raises:
         _ = s.cas_put_poll[NoopSink](reactor)
     except e:
         pf = String(e)
-    assert_true(pf.find("cas_put_poll final tick") >= 0, pf)
+    assert_true(pf.find("cas_put_poll final tick").or_else(-1) >= 0, pf)
     var f_absent = False
     try:
         _ = s.get(Path.parse(String("slow/f")))
     except e:
-        f_absent = String(e).find("not_found") >= 0
+        f_absent = String(e).find("not_found").or_else(-1) >= 0
     assert_true(f_absent, "a faulted poll wrote the object")
     # Disarmed again: the same parked shape completes.
     s.set_raise_on_poll(False)
@@ -361,7 +361,7 @@ def test_slow_cas_store_arms() raises:
         _ = faulty.cas_put_start[NoopSink](k, _b("x"), String(""), reactor)
     except e:
         cf = String(e)
-    assert_true(cf.find("cas_put_start, errno=61") >= 0, cf)
+    assert_true(cf.find("cas_put_start, errno=61").or_else(-1) >= 0, cf)
     # Base surface delegates to the shared map.
     _ = s.conditional_put(
         Path.parse(String("slow/c")), _b("c"), WritePrecondition.if_none_match_star()

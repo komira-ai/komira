@@ -40,28 +40,28 @@ def main() raises:
     assert_true(_gate_error(listed) == String(""), "a failure listed with its fragment passes")
 
     var e1 = _gate_error(List[KnownGap]())
-    assert_true(e1.find(String("FAILED f: boom: X")) >= 0, String("an unlisted failure fails: ") + e1)
+    assert_true(e1.find(String("FAILED f: boom: X")).or_else(-1) >= 0, String("an unlisted failure fails: ") + e1)
 
     var stale = List[KnownGap]()
     stale.append(_gap("f", "boom"))
     stale.append(_gap("p", "anything"))
     var e2 = _gate_error(stale)
-    assert_true(e2.find(String("STALE known gap (the check passes): p")) >= 0, String("a stale entry fails: ") + e2)
+    assert_true(e2.find(String("STALE known gap (the check passes): p")).or_else(-1) >= 0, String("a stale entry fails: ") + e2)
 
     var other = List[KnownGap]()
     other.append(_gap("f", "different"))
     var e3 = _gate_error(other)
-    assert_true(e3.find(String("known gap f failed differently")) >= 0, String("a different failure fails: ") + e3)
+    assert_true(e3.find(String("known gap f failed differently")).or_else(-1) >= 0, String("a different failure fails: ") + e3)
 
     var typo = List[KnownGap]()
     typo.append(_gap("f", "boom"))
     typo.append(_gap("no_such_check", "x"))
     var e4 = _gate_error(typo)
-    assert_true(e4.find(String("known gap names no check: no_such_check")) >= 0, String("a misspelt entry fails: ") + e4)
+    assert_true(e4.find(String("known gap names no check: no_such_check")).or_else(-1) >= 0, String("a misspelt entry fails: ") + e4)
     var empty_refused = False
     try:
         _ = _gap("f", "")
     except e:
-        empty_refused = String(e).find(String("empty must_contain")) >= 0
+        empty_refused = String(e).find(String("empty must_contain")).or_else(-1) >= 0
     assert_true(empty_refused, "a gap with an empty fragment is refused")
     print("PASS komira_db_conformance gate")

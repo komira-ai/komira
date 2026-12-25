@@ -545,7 +545,7 @@ def test_arith_out_of_range_literal_add_mul_sub() raises:
     except e:
         msg = String(e)
     assert_true(
-        msg.find("Overflow in multiplication of INT32 (2147483647 * 2)!") >= 0,
+        msg.find("Overflow in multiplication of INT32 (2147483647 * 2)!").or_else(-1) >= 0,
         String("INT32_MAX * 2 must raise DuckDB's sentence, got `") + msg + "`",
     )
 

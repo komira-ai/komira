@@ -171,7 +171,7 @@ def _assert_utf8_slots(
 
 def _raises_with(msg_part: String, err: Error) raises:
     assert_true(
-        String(err).find(msg_part) >= 0,
+        String(err).find(msg_part).or_else(-1) >= 0,
         msg=String("expected '") + msg_part + "' in: " + String(err),
     )
 

@@ -76,7 +76,7 @@ def test_process_files() raises:
     var files = ProcessFiles()
     var path = String(_FIX) + "container.response.json"
     assert_true(files.exists(path))
-    assert_true(files.read(path).find('"AccessKeyId": "ASIACONTAINEREXAMPLE"') >= 0)
+    assert_true(files.read(path).find('"AccessKeyId": "ASIACONTAINEREXAMPLE"').or_else(-1) >= 0)
     # A directory is not a file.
     assert_false(files.exists(String(_FIX)))
     var absent = String(_FIX) + "no-such-file"

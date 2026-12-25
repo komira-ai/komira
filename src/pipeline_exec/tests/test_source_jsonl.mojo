@@ -85,7 +85,7 @@ def _write(name: String, text: String) raises -> String:
     var path = test_tmpdir() + "/" + name
     var fh = open(path, "w")
     fh.write(text)
-    fh.close()
+    fh^.close()
     return path^
 
 
@@ -310,7 +310,7 @@ def test_a_compressed_file_is_read() raises:
     var path = test_tmpdir() + "/rows.jsonl.gz"
     var fh = open(path, "w")
     fh.write_bytes(Span(out))
-    fh.close()
+    fh^.close()
     var morsels = _source(path, _schema("id", ArrowType.INT64, "s", ArrowType.STRING))
     var ids = _ints(morsels, 0)
     assert_equal(len(ids), 3)

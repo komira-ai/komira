@@ -383,7 +383,7 @@ def test_walker_dict_index_out_of_range_raises() raises:
             AsofTolerance.none(), lb, lr, rb, rr,
         )
     except e:
-        raised = String(e).find("out of range") >= 0
+        raised = String(e).find("out of range").or_else(-1) >= 0
     assert_true(raised, "out-of-range dictionary index must raise")
 
 

@@ -427,8 +427,8 @@ def test_a_dropped_response_is_resent() raises:
     except e:
         raised = String(e)
     assert_equal(len(t2.sent), 3, raised)
-    assert_true(raised.find("(3 attempts)") >= 0, raised)
-    assert_true(raised.find("HttpError[") >= 0, raised)
+    assert_true(raised.find("(3 attempts)").or_else(-1) >= 0, raised)
+    assert_true(raised.find("HttpError[").or_else(-1) >= 0, raised)
 
 
 def _precondition(name: String, value: String) -> List[Header]:
@@ -553,8 +553,8 @@ def test_a_conditional_put_is_not_resent_after_a_dropped_response() raises:
         raised = String(e)
     assert_equal(len(t.sent), 1, raised)
     assert_equal(len(loop.sleeper().slept), 0, raised)
-    assert_true(raised.find("conditional write") >= 0, raised)
-    assert_true(raised.find("HttpError[") >= 0, raised)
+    assert_true(raised.find("conditional write").or_else(-1) >= 0, raised)
+    assert_true(raised.find("HttpError[").or_else(-1) >= 0, raised)
 
 
 def test_a_conditional_get_is_resent() raises:
@@ -919,8 +919,8 @@ def test_the_free_send_honors_the_callers_request_timeout() raises:
     except e:
         raised = String(e)
     var elapsed_us = Int(now_ns() // 1000) - start_us
-    assert_true(raised.find("deadline exceeded") >= 0, "got: " + raised)
-    assert_true(raised.find("(3 attempts)") >= 0, "got: " + raised)
+    assert_true(raised.find("deadline exceeded").or_else(-1) >= 0, "got: " + raised)
+    assert_true(raised.find("(3 attempts)").or_else(-1) >= 0, "got: " + raised)
     assert_true(
         elapsed_us < _STUCK_CEILING_US,
         "elapsed " + String(elapsed_us) + " us for a 150 ms budget",
@@ -966,10 +966,10 @@ def test_the_request_on_the_wire() raises:
         "x-amz-date: 20260921t141320z",
         "credential=akidexample/20260921/us-east-1/sqs/aws4_request",
     ]:
-        assert_true(wire.find(want) >= 0, String(want) + " not in " + wire)
+        assert_true(wire.find(want).or_else(-1) >= 0, String(want) + " not in " + wire)
     # The signed headers are what went out: the recorded request's
     # Authorization is on the wire as it is.
-    assert_true(wire.find(_header(t.sent[0], "Authorization").lower()) >= 0, wire)
+    assert_true(wire.find(_header(t.sent[0], "Authorization").lower()).or_else(-1) >= 0, wire)
 
 
 def test_a_refused_kernel_dial_is_resent() raises:
@@ -1008,8 +1008,8 @@ def test_a_refused_kernel_dial_is_resent() raises:
     # the standard mode's two waits, then the dial's own text.
     assert_equal(len(t.sent), 3, raised)
     assert_equal(len(loop.sleeper().slept), 2, raised)
-    assert_true(raised.find("(3 attempts)") >= 0, raised)
-    assert_true(raised.find("TcpStream.connect: ") >= 0, raised)
+    assert_true(raised.find("(3 attempts)").or_else(-1) >= 0, raised)
+    assert_true(raised.find("TcpStream.connect: ").or_else(-1) >= 0, raised)
 
 
 def main() raises:

@@ -101,7 +101,7 @@ def parse_flags(args: List[String], start: Int, allowed: List[String]) raises ->
             raise Error(String("not a flag: ") + word)
         var body = String(word[byte=2:word.byte_length()])
         var value = String("")
-        var eq = body.find(String("="))
+        var eq = body.find(String("=")).or_else(-1)
         if eq >= 0:
             value = String(body[byte=eq + 1:body.byte_length()])
             var name = String(body[byte=0:eq])

@@ -110,10 +110,10 @@ def _quoted(left: String) -> List[String]:
     var out = List[String]()
     var at = 0
     while True:
-        var q = left.find("\"", at)
+        var q = left.find("\"", at).or_else(-1)
         if q < 0:
             break
-        var e = left.find("\"", q + 1)
+        var e = left.find("\"", q + 1).or_else(-1)
         if e < 0:
             break
         out.append(String(left[byte = q + 1 : e]))
@@ -128,8 +128,8 @@ def ladder_rows(source: String) raises -> List[FnRow]:
         When the function is not in `source`, or a line of it that starts a
         row has no `SqlFnSpec(` call (a row shape this reader would skip).
     """
-    var start = source.find("def sql_scalar_fn_spec(")
-    var stop = source.find("def sql_date_part_unit(")
+    var start = source.find("def sql_scalar_fn_spec(").or_else(-1)
+    var stop = source.find("def sql_date_part_unit(").or_else(-1)
     if start < 0 or stop <= start:
         raise Error("sql_scalar_fn_spec is not in the source text")
     var body = String(source[byte = start : stop])
@@ -139,7 +139,7 @@ def ladder_rows(source: String) raises -> List[FnRow]:
         var l = String(raw.strip())
         if not l.startswith("if name == "):
             continue
-        var ret = l.find(_CALL_PREFIX)
+        var ret = l.find(_CALL_PREFIX).or_else(-1)
         if ret < 0:
             raise Error("a row without a SqlFnSpec call: " + l)
         var left = String(l[byte = 0 : ret])
@@ -151,7 +151,7 @@ def ladder_rows(source: String) raises -> List[FnRow]:
             # a name held in a constant: `if name == CAST_DESUGAR_NAME`
             var token = String(left[byte = String("if name == ").byte_length() : left.byte_length()])
             names.append(String("$") + token)
-        var comma = right.find(",")
+        var comma = right.find(",").or_else(-1)
         if comma < 0:
             raise Error("a SqlFnSpec call with one argument: " + l)
         var kind = String(right[byte = 0 : comma])
@@ -163,7 +163,7 @@ def ladder_rows(source: String) raises -> List[FnRow]:
             if rest.startswith("\""):
                 family = String("inline")
             else:
-                var close = rest.find(")")
+                var close = rest.find(")").or_else(-1)
                 if close < 0:
                     raise Error("a refusal row without a reason: " + l)
                 family = String(rest[byte = 0 : close])
@@ -227,7 +227,7 @@ def compare_answer(
         if c > 0:
             header += "\t"
         header += batch.schema.field_name(c)
-    var body_at = tsv.find("\n")
+    var body_at = tsv.find("\n").or_else(-1)
     if body_at < 0:
         raise Error("an answer without a header line")
     var expected = duckdb_tsv_canon(
@@ -414,7 +414,7 @@ def _folded_outcome(outcome: String) raises -> String:
     var parts = List[String]()
     for part in outcome.split(","):
         var p = String(part)
-        var colon = p.rfind(":")
+        var colon = p.rfind(":").or_else(-1)
         var label = String(p[byte = 0 : colon]) if colon >= 0 else p
         if label == "equal" or label == "equal_within_4_ulps":
             if colon < 0:

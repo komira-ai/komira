@@ -332,8 +332,8 @@ def test_everything_else_stays_float() raises:
 
 def test_literals_past_38_digits_stay_float() raises:
     var bound = _bound(_w("dc < 0.12345678901234567890123456789012345678901"))
-    assert_true(bound.find("float64") >= 0, bound)
-    assert_true(bound.find("decimal128") < 0, bound)
+    assert_true(bound.find("float64").or_else(-1) >= 0, bound)
+    assert_true(bound.find("decimal128").or_else(-1) < 0, bound)
 
 
 def test_a_minus_before_a_minus_keeps_the_value() raises:
@@ -466,16 +466,16 @@ def test_folded_constants_are_capped_like_duckdb() raises:
 def test_constants_duckdb_raises_on_are_refused() raises:
     var product = _bound(_w("dc < 12345678.123 * 12345678.123"))
     assert_true(product.startswith("ERR: "), product)
-    assert_true(product.find("Overflow in multiplication of DECIMAL(18)") >= 0, product)
+    assert_true(product.find("Overflow in multiplication of DECIMAL(18)").or_else(-1) >= 0, product)
     var sum = _bound(_w("dc < 99999999999999999.9 + 99999999999999999.9"))
-    assert_true(sum.find("Overflow in addition of DECIMAL(18)") >= 0, sum)
+    assert_true(sum.find("Overflow in addition of DECIMAL(18)").or_else(-1) >= 0, sum)
     var scale = _bound(
         _w("dc < 0.1234567890123456789 * 0.1234567890123456789012345")
     )
-    assert_true(scale.find("Needed scale 44") >= 0, scale)
+    assert_true(scale.find("Needed scale 44").or_else(-1) >= 0, scale)
     # On the left of the column it is the same comparison.
     var left = _bound(_w("12345678.123 * 12345678.123 > dc"))
-    assert_true(left.find("Overflow in multiplication of DECIMAL(18)") >= 0, left)
+    assert_true(left.find("Overflow in multiplication of DECIMAL(18)").or_else(-1) >= 0, left)
     # A constant that is not facing a DECIMAL column is not this rule's.
     var float_col = _bound(_w("v < 12345678.123 * 12345678.123"))
     assert_true(float_col.startswith("ERR: ") == False, float_col)
@@ -517,13 +517,13 @@ def test_integer_subexpressions_fold_as_integers() raises:
     # Integer overflow is an error in DuckDB, not a promotion.
     var over = _bound(_w("dc = (2147483647+1)*0.1"))
     assert_true(over.startswith("ERR: "), over)
-    assert_true(over.find("Overflow in addition of INT32") >= 0, over)
+    assert_true(over.find("Overflow in addition of INT32").or_else(-1) >= 0, over)
     var times = _bound(_w("dc = (2147483647*2)*0.1"))
-    assert_true(times.find("Overflow in multiplication of INT32") >= 0, times)
+    assert_true(times.find("Overflow in multiplication of INT32").or_else(-1) >= 0, times)
     # A division is DOUBLE: the constant stays a float expression.
     var div = _bound(_w("dc = (1/2)+0.1"))
-    assert_true(div.find("float64") >= 0, div)
-    assert_true(div.find("decimal128") < 0, div)
+    assert_true(div.find("float64").or_else(-1) >= 0, div)
+    assert_true(div.find("decimal128").or_else(-1) < 0, div)
 
 
 def test_unary_plus_is_the_literal() raises:
@@ -562,17 +562,17 @@ def test_integer_remainder_division_and_negation_in_a_constant() raises:
     # Over a decimal operand DuckDB's % is exact decimal arithmetic: refused.
     var dec = _bound(_w("dc = 0.5 % 2"))
     assert_true(dec.startswith("ERR: "), dec)
-    assert_true(dec.find("not supported") >= 0, dec)
+    assert_true(dec.find("not supported").or_else(-1) >= 0, dec)
     var idiv = _bound(_w("dc = 7.5 // 2"))
-    assert_true(idiv.find("not supported") >= 0, idiv)
+    assert_true(idiv.find("not supported").or_else(-1) >= 0, idiv)
     # A zero divisor is NULL in DuckDB: refused.
     var zero = _bound(_w("dc = (7 % 0) + 0.5"))
-    assert_true(zero.find("division by zero") >= 0, zero)
+    assert_true(zero.find("division by zero").or_else(-1) >= 0, zero)
     # Negating an integer minimum raises.
     var neg32 = _bound(_w("dc = -(-2147483647 - 1) + 0.5"))
-    assert_true(neg32.find("Overflow in negation of integer") >= 0, neg32)
+    assert_true(neg32.find("Overflow in negation of integer").or_else(-1) >= 0, neg32)
     var neg64 = _bound(_w("dc = -(-9223372036854775807 - 1) + 0.5"))
-    assert_true(neg64.find("Overflow in negation of integer") >= 0, neg64)
+    assert_true(neg64.find("Overflow in negation of integer").or_else(-1) >= 0, neg64)
     # -2147483648 is a BIGINT: its negation is 2147483648, fine.
     assert_equal(
         _bound(_w("dc = -(-2147483648) + 0.5")),
@@ -598,7 +598,7 @@ def test_integers_past_bigint_are_hugeint_decimals() raises:
     var past = _bound(_w("dc <= 170141183460469231731687303715884105728"))
     assert_true(past.startswith("ERR: SQL not supported: "), past)
     assert_true(
-        past.find("the integer literal 170141183460469231731687303715884105728 is past BIGINT")
+        past.find("the integer literal 170141183460469231731687303715884105728 is past BIGINT").or_else(-1)
         >= 0,
         past,
     )
@@ -615,14 +615,14 @@ def test_integers_past_bigint_are_hugeint_decimals() raises:
     var neg_past = _bound(_w("dc > -170141183460469231731687303715884105728"))
     assert_true(neg_past.startswith("ERR: SQL not supported: "), neg_past)
     assert_true(
-        neg_past.find("the integer literal 170141183460469231731687303715884105728 is past BIGINT")
+        neg_past.find("the integer literal 170141183460469231731687303715884105728 is past BIGINT").or_else(-1)
         >= 0,
         neg_past,
     )
     # HUGEINT arithmetic overflows like DuckDB's (conformance errors.sql: the
     # sum, product and difference of the maximum raise).
     var sum = _bound(_w("dc = (170141183460469231731687303715884105727 + 1)*0.1"))
-    assert_true(sum.find("Overflow in addition of INT128") >= 0, sum)
+    assert_true(sum.find("Overflow in addition of INT128").or_else(-1) >= 0, sum)
 
 
 def test_a_negated_expression_constant() raises:
@@ -640,8 +640,8 @@ def test_a_negated_expression_constant() raises:
     )
     # A division is DOUBLE: the negated constant keeps its float binding.
     var div = _bound(_w("dc < -(1.5/2)"))
-    assert_true(div.find("float64") >= 0, div)
-    assert_true(div.find("decimal128") < 0, div)
+    assert_true(div.find("float64").or_else(-1) >= 0, div)
+    assert_true(div.find("decimal128").or_else(-1) < 0, div)
 
 
 def main() raises:

@@ -176,7 +176,7 @@ def _account_of_host(host: String, allow_dfs: Bool) raises -> String:
     `allow_dfs`, `<account>.dfs.core.windows.net`), compared
     case-insensitively."""
     var h = _ascii_lower(host)
-    var dot = h.find(".")
+    var dot = h.find(".").or_else(-1)
     var svc = String("")
     # The first dot must come before the suffix: on the bare service host
     # (`blob.core.windows.net`) it is the suffix's own, and there is no
@@ -297,7 +297,7 @@ def _percent_decode_path(path: String, url: String) raises -> String:
 
 def _split_first(s: String) -> Tuple[String, String]:
     """`s` split at its first `/`: (before, after), after "" when none."""
-    var at = s.find("/")
+    var at = s.find("/").or_else(-1)
     if at < 0:
         return (s, String(""))
     return (_slice(s, 0, at), _slice(s, at + 1, s.byte_length()))
@@ -307,12 +307,12 @@ def parse_azure_url(url: String) raises -> AzureUrl:
     """The account, container, path and endpoint `url` names (module
     header for the accepted forms). Raises `azure_url: ...` naming the
     form expected for anything else; see the header for each refusal."""
-    if url.find("?") >= 0 or url.find("#") >= 0:
+    if url.find("?").or_else(-1) >= 0 or url.find("#").or_else(-1) >= 0:
         raise Error(
             "azure_url: an Azure URL must not carry a query or fragment"
             " (a SAS token is a credential, not part of the URL)"
         )
-    var sep = url.find("://")
+    var sep = url.find("://").or_else(-1)
     var scheme = String("")
     if sep > 0:
         scheme = _ascii_lower(_slice(url, 0, sep))
@@ -329,7 +329,7 @@ def parse_azure_url(url: String) raises -> AzureUrl:
     var endpoint = String("")
     var path_style = False
     if scheme == "az" or scheme == "abfs" or scheme == "abfss":
-        var at = authority.find("@")
+        var at = authority.find("@").or_else(-1)
         if at >= 0:
             container = _slice(authority, 0, at)
             account = _account_of_host(
@@ -339,7 +339,7 @@ def parse_azure_url(url: String) raises -> AzureUrl:
             if scheme != "az":
                 path = _percent_decode_path(tail, url)
             names_endpoint = True
-        elif authority.find(".") >= 0:
+        elif authority.find(".").or_else(-1) >= 0:
             account = _account_of_host(authority, True)
             var p = _split_first(tail)
             container = p[0]
@@ -356,7 +356,7 @@ def parse_azure_url(url: String) raises -> AzureUrl:
         names_endpoint = True
     elif scheme == "http":
         var host = authority
-        var colon = authority.find(":")
+        var colon = authority.find(":").or_else(-1)
         if colon >= 0:
             host = _slice(authority, 0, colon)
         if _ascii_lower(host).endswith(_AZURE_SUFFIX):
@@ -502,7 +502,7 @@ def azure_config_for(config: AzureFsConfig) raises -> AzureConfig:
     )
     if authority.endswith("/"):
         authority = _slice(authority, 0, authority.byte_length() - 1)
-    if authority.find("/") >= 0:
+    if authority.find("/").or_else(-1) >= 0:
         raise Error(
             "azure_url: an Azure endpoint is scheme://host[:port] with no"
             " path, got '"
@@ -511,7 +511,7 @@ def azure_config_for(config: AzureFsConfig) raises -> AzureConfig:
         )
     var host = authority
     var port = 0
-    var colon = authority.find(":")
+    var colon = authority.find(":").or_else(-1)
     if colon >= 0:
         host = _slice(authority, 0, colon)
         var digits = _slice(authority, colon + 1, authority.byte_length())

@@ -51,7 +51,7 @@ GRAPH_JSON = r'''{
         {"path": "src/vcard/src/vcard/card.mojo", "sha256": "9db968d10de86b86793379e58b0e2e1d25794b5feac30c9b71b97226560226f1"},
         {"path": "src/vcard/src/vcard/contact.mojo", "sha256": "ed95f17752f82626c419a87124921c717fcac4d89a1dadca5ee347263f6cad3a"},
         {"path": "src/vcard/src/vcard/read.mojo", "sha256": "ab5f7107cd9d24d0afb637e8d672ea89672393d10700625c2a7442b323bfcfa6"},
-        {"path": "src/vcard/src/vcard/write.mojo", "sha256": "e324bd34ca032865ba064ab0056ff8ba2068484d389481b9a88137647c42dd42"}
+        {"path": "src/vcard/src/vcard/write.mojo", "sha256": "4a0b290e5c370bb9be474d2b2501e9eeb92da242b29d1fa9bb466e5d3fd925d8"}
       ],
       "deps": ["komira-ai/content_line@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -145,7 +145,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/vcard/src/vcard/card.mojo", "sha256": "9db968d10de86b86793379e58b0e2e1d25794b5feac30c9b71b97226560226f1"},
         {"path": "src/vcard/src/vcard/contact.mojo", "sha256": "ed95f17752f82626c419a87124921c717fcac4d89a1dadca5ee347263f6cad3a"},
         {"path": "src/vcard/src/vcard/read.mojo", "sha256": "ab5f7107cd9d24d0afb637e8d672ea89672393d10700625c2a7442b323bfcfa6"},
-        {"path": "src/vcard/src/vcard/write.mojo", "sha256": "e324bd34ca032865ba064ab0056ff8ba2068484d389481b9a88137647c42dd42"}
+        {"path": "src/vcard/src/vcard/write.mojo", "sha256": "4a0b290e5c370bb9be474d2b2501e9eeb92da242b29d1fa9bb466e5d3fd925d8"}
       ],
       "deps": ["komira-ai/content_line@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -236,7 +236,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/vcard/src/vcard/card.mojo", "sha256": "9db968d10de86b86793379e58b0e2e1d25794b5feac30c9b71b97226560226f1"},
         {"path": "src/vcard/src/vcard/contact.mojo", "sha256": "ed95f17752f82626c419a87124921c717fcac4d89a1dadca5ee347263f6cad3a"},
         {"path": "src/vcard/src/vcard/read.mojo", "sha256": "ab5f7107cd9d24d0afb637e8d672ea89672393d10700625c2a7442b323bfcfa6"},
-        {"path": "src/vcard/src/vcard/write.mojo", "sha256": "e324bd34ca032865ba064ab0056ff8ba2068484d389481b9a88137647c42dd42"}
+        {"path": "src/vcard/src/vcard/write.mojo", "sha256": "4a0b290e5c370bb9be474d2b2501e9eeb92da242b29d1fa9bb466e5d3fd925d8"}
       ],
       "deps": ["komira-ai/content_line@0.1.0#mojo1.3.0/lib"],
       "natives": [],

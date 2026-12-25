@@ -662,12 +662,12 @@ def _values_of(enum_name: String) raises -> String:
 def _tokens(text: String) raises -> List[String]:
     """The tokens of `text` with `//` comments removed: words, and `{`, `}`
     and `;` each on their own, split on any whitespace."""
-    if text.find("/*") >= 0:
+    if text.find("/*").or_else(-1) >= 0:
         raise Error("the .proto text holds a /* */ comment, which the declaration scan does not read")
     var out = List[String]()
     for raw in text.split("\n"):
         var line = String(raw)
-        var c = line.find("//")
+        var c = line.find("//").or_else(-1)
         var code = String(line[byte=0:c]) if c >= 0 else line
         code = code.replace("\t", " ").replace("\r", " ").replace("\f", " ").replace("\v", " ")
         code = code.replace("{", " { ").replace("}", " } ").replace(";", " ; ")
@@ -742,7 +742,7 @@ def _ledger_rows(source: String, what: String) raises -> List[String]:
     """The `<Type>.<member>` of every row of `source`'s LEDGER block."""
     var out = List[String]()
     for line in _block(source, "LEDGER", what, True):
-        var sp = line.find(" ")
+        var sp = line.find(" ").or_else(-1)
         out.append(String(line[byte=0:sp]) if sp >= 0 else line)
     return out^
 
@@ -873,7 +873,7 @@ def _census(proto_text: String, rows: List[String], one_hot: List[String]) raise
         except e:
             problems.append("the .proto declares enum " + en + ", which the census does not cover (" + String(e) + ")")
     for i in range(len(rows)):
-        var dot = rows[i].find(".")
+        var dot = rows[i].find(".").or_else(-1)
         var t = String(rows[i][byte=0:dot]) if dot >= 0 else rows[i]
         if not _in(types, t):
             problems.append("census row " + rows[i] + " names a type the .proto does not declare")
@@ -915,7 +915,7 @@ def _report(problems: List[String]) -> String:
 
 def _has(problems: List[String], needle: String) -> Bool:
     for i in range(len(problems)):
-        if problems[i].find(needle) >= 0:
+        if problems[i].find(needle).or_else(-1) >= 0:
             return True
     return False
 
@@ -925,7 +925,7 @@ def _refuses(text: String, needle: String) -> Bool:
     try:
         _ = _declared(text, "message")
     except e:
-        return String(e).find(needle) >= 0
+        return String(e).find(needle).or_else(-1) >= 0
     return False
 
 

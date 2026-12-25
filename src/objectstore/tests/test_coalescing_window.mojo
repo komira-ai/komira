@@ -196,11 +196,11 @@ struct IdReader(AuthHeadReader, Movable, Deinitable):
         return self._store.read_take()
 
     def classify_read_error(self, msg: String) -> UInt8:
-        if msg.find("connect failed") >= 0 or msg.find("errno") >= 0:
+        if msg.find("connect failed").or_else(-1) >= 0 or msg.find("errno").or_else(-1) >= 0:
             return READ_ERR_FATAL
         if (
-            msg.find("412") >= 0
-            or msg.find("precondition") >= 0
+            msg.find("412").or_else(-1) >= 0
+            or msg.find("precondition").or_else(-1) >= 0
         ):
             return READ_ERR_CONFLICT
         return READ_ERR_TORN
@@ -346,10 +346,10 @@ struct _ExactSlotAppender(BatchAppender, Movable, Deinitable):
     def classify_append_error(self, msg: String) -> UInt8:
         # The exact-slot mode: a 412/precondition is a real lost slot.
         if (
-            msg.find("412") >= 0
-            or msg.find("precondition") >= 0
-            or msg.find("If-None-Match") >= 0
-            or msg.find("If-Match") >= 0
+            msg.find("412").or_else(-1) >= 0
+            or msg.find("precondition").or_else(-1) >= 0
+            or msg.find("If-None-Match").or_else(-1) >= 0
+            or msg.find("If-Match").or_else(-1) >= 0
         ):
             # A fresh op for the re-encode re-drive (the in-flight op is dropped).
             return APPEND_LOST_SLOT
@@ -470,10 +470,10 @@ struct _FlakyAppender(BatchAppender, Movable, Deinitable):
 
     def classify_append_error(self, msg: String) -> UInt8:
         if (
-            msg.find("412") >= 0
-            or msg.find("precondition") >= 0
-            or msg.find("If-None-Match") >= 0
-            or msg.find("If-Match") >= 0
+            msg.find("412").or_else(-1) >= 0
+            or msg.find("precondition").or_else(-1) >= 0
+            or msg.find("If-None-Match").or_else(-1) >= 0
+            or msg.find("If-Match").or_else(-1) >= 0
         ):
             return APPEND_LOST_SLOT
         return APPEND_ERR

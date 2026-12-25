@@ -210,7 +210,7 @@ def test_file_size_not_found_raises() raises:
         _ = fs.file_size(String("data/nope.parquet"))
     except e:
         raised = True
-        assert_true(String(e).find(String("status=404")) >= 0)
+        assert_true(String(e).find(String("status=404")).or_else(-1) >= 0)
     assert_true(raised)
 
 
@@ -326,7 +326,7 @@ def test_read_at_short_read_raises() raises:
         _ = fs.read_at(h, Int64(0), Int64(12))
     except e:
         raised = True
-        assert_true(String(e).find(String("short read")) >= 0)
+        assert_true(String(e).find(String("short read")).or_else(-1) >= 0)
     assert_true(raised, "read_at must raise on a short response")
 
 
@@ -366,7 +366,7 @@ def test_read_footer_too_small_raises() raises:
         _ = fs.read_footer(String("data/b.parquet"), FOOTER_SPECULATIVE_WINDOW)
     except e:
         raised = True
-        assert_true(String(e).find(String("too small")) >= 0)
+        assert_true(String(e).find(String("too small")).or_else(-1) >= 0)
     assert_true(raised)
 
 
@@ -429,14 +429,14 @@ def test_read_at_refuses_negative_offset_or_length() raises:
         _ = fs.read_at(h, Int64(-4), Int64(4))
     except e:
         raised_offset = True
-        assert_true(String(e).find(String("negative")) >= 0)
+        assert_true(String(e).find(String("negative")).or_else(-1) >= 0)
     assert_true(raised_offset, "a negative offset must be refused")
     var raised_length = False
     try:
         _ = fs.read_at(h, Int64(0), Int64(-1))
     except e:
         raised_length = True
-        assert_true(String(e).find(String("negative")) >= 0)
+        assert_true(String(e).find(String("negative")).or_else(-1) >= 0)
     assert_true(raised_length, "a negative length must be refused")
 
 
@@ -533,7 +533,7 @@ def _make_looping_fs(end_at: Int) raises -> GcsFs[_LoopingListBackend]:
 
 def _assert_page_cap_error(msg: String) raises:
     assert_true(
-        msg.find(String("page cap exceeded")) >= 0,
+        msg.find(String("page cap exceeded")).or_else(-1) >= 0,
         String("want the GcsFs page-cap error, got: ") + msg,
     )
 

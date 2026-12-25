@@ -149,7 +149,7 @@ def parse_query(query: String, allowed: List[String]) raises WireError -> List[Q
             continue
         var part = String(query[byte=start:i])
         start = i + 1
-        var eq = part.find("=")
+        var eq = part.find("=").or_else(-1)
         var name = part.copy() if eq < 0 else String(part[byte=0:eq])
         var value = String("") if eq < 0 else String(part[byte = eq + 1 : part.byte_length()])
         if name.byte_length() == 0:
@@ -203,7 +203,7 @@ def is_json_content_type(value: String) -> Bool:
     """True for `application/json`, with an optional `; charset=utf-8`, any
     case, with optional spaces or tabs around the parts."""
     var v = _lower_ascii(value)
-    var semi = v.find(";")
+    var semi = v.find(";").or_else(-1)
     if semi < 0:
         return _trim_ows(v) == "application/json"
     if _trim_ows(String(v[byte=0:semi])) != "application/json":

@@ -30,7 +30,7 @@ struct Scale(Copyable, Movable):
 
 
 def _stem(rel_path: String) raises -> String:
-    var slash = rel_path.rfind("/")
+    var slash = rel_path.rfind("/").or_else(-1)
     var base = String(rel_path[byte = slash + 1 : rel_path.byte_length()])
     if not base.endswith(".parquet"):
         raise Error("not a parquet file: " + rel_path)
@@ -48,7 +48,7 @@ def table_name_of(dataset: String, rel_path: String) raises -> String:
     if dataset == String("h2o_groupby"):
         return String("x")
     if dataset == String("h2o_join"):
-        var us = stem.rfind("_")
+        var us = stem.rfind("_").or_else(-1)
         if us < 0:
             raise Error("not an h2o join file: " + rel_path)
         return String(stem[byte = us + 1 : stem.byte_length()])

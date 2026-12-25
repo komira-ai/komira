@@ -428,7 +428,7 @@ def ledger_self_check_rows(rows: List[PlanValidationRoute]) raises:
                     " carry an entry token -- a token means the gate is wired"
                     + where
                 )
-            if r.note.find(String("Closes when:")) < 0:
+            if r.note.find(String("Closes when:")).or_else(-1) < 0:
                 raise Error(
                     "plan-validation route ledger: an UNCOVERED route must say"
                     " what will close it (\"Closes when: ...\")" + where

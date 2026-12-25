@@ -203,7 +203,7 @@ def _seq_ts_from_orphan_key(key: String) -> Int64:
     """Extract the schedule_ts (the first :020d field) from an orphan marker
     location for the ascending-by-schedule LIST sort. Returns -1 on no match."""
     var marker = String("/compaction_orphans/")
-    var idx = key.rfind(marker)
+    var idx = key.rfind(marker).or_else(-1)
     if idx < 0:
         return Int64(-1)
     var start = idx + marker.byte_length()

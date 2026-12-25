@@ -188,7 +188,7 @@ def parse_rrule(text: String, start_day: Int) -> RuleRead:
         var p = String(part)
         if p.byte_length() == 0:
             continue
-        var eq = p.find("=")
+        var eq = p.find("=").or_else(-1)
         if eq <= 0:
             return _bad('RRULE part "' + p + '" is not NAME=VALUE')
         var name = String(p[byte=0:eq]).upper()

@@ -62,7 +62,7 @@ def _refuses(dir: String, needle: String, why: String) raises:
     except e:
         raised = True
         assert_true(
-            String(e).find(needle) >= 0,
+            String(e).find(needle).or_else(-1) >= 0,
             why + String(": the refusal must mention '") + needle + String("', got: ") + String(e),
         )
     assert_true(raised, why + String(": must be refused"))
@@ -131,9 +131,9 @@ def test_layer_over_the_ceiling_is_refused_up_front() raises:
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find(String("monolithic upload limit")) >= 0, msg)
-        assert_true(msg.find(String("Chunked upload is not implemented")) >= 0, msg)
-        assert_true(msg.find(String(String(declared))) >= 0, "names the size: " + msg)
+        assert_true(msg.find(String("monolithic upload limit")).or_else(-1) >= 0, msg)
+        assert_true(msg.find(String("Chunked upload is not implemented")).or_else(-1) >= 0, msg)
+        assert_true(msg.find(String(String(declared))).or_else(-1) >= 0, "names the size: " + msg)
     assert_true(raised, "a layer above the ceiling must be refused")
     print("  test_layer_over_the_ceiling_is_refused_up_front: PASS")
 
@@ -150,7 +150,7 @@ def test_layer_at_the_ceiling_passes_the_ceiling_check() raises:
         var _l = read_oci_layout(dir)
     except e:
         raised = True
-        assert_true(String(e).find(String("monolithic upload limit")) < 0, String(e))
+        assert_true(String(e).find(String("monolithic upload limit")).or_else(-1) < 0, String(e))
     assert_true(raised, "the file is not 256 MiB, so it fails the length check")
     print("  test_layer_at_the_ceiling_passes_the_ceiling_check: PASS")
 
@@ -160,8 +160,8 @@ def test_two_images_and_nested_index_and_bad_version_are_refused() raises:
     _ = write_test_layout(dir, _layers_two())
     var idx = Path(dir + String("/index.json")).read_text()
     # Duplicate the single manifest entry: two images.
-    var start = idx.find(String("{\n      \"mediaType\""))
-    var end = idx.find(String("\n    }")) + 6
+    var start = idx.find(String("{\n      \"mediaType\"")).or_else(-1)
+    var end = idx.find(String("\n    }")).or_else(-1) + 6
     var entry = String(idx[byte=start:end])
     var two = String(idx[byte=:end]) + String(",\n    ") + entry + String(idx[byte=end:])
     Path(dir + String("/index.json")).write_text(two)
@@ -172,7 +172,7 @@ def test_two_images_and_nested_index_and_bad_version_are_refused() raises:
     var idx2 = Path(dir2 + String("/index.json")).read_text()
     var swapped = String("")
     var needle = String("application/vnd.oci.image.manifest.v1+json")
-    var at = idx2.find(needle)
+    var at = idx2.find(needle).or_else(-1)
     swapped = String(idx2[byte=:at]) + String("application/vnd.oci.image.index.v1+json") + String(idx2[byte = at + needle.byte_length() :])
     Path(dir2 + String("/index.json")).write_text(swapped)
     _refuses(dir2, String("multi-arch"), String("an entry that is itself an index"))
@@ -196,8 +196,8 @@ def test_read_blob_reverifies() raises:
         var _b = layout.read_blob(layout.layers[0])
     except e:
         raised = True
-        assert_true(String(e).find(String("DIGEST MISMATCH")) >= 0, String(e))
-        assert_true(String(e).find(String("nothing was sent")) >= 0, String(e))
+        assert_true(String(e).find(String("DIGEST MISMATCH")).or_else(-1) >= 0, String(e))
+        assert_true(String(e).find(String("nothing was sent")).or_else(-1) >= 0, String(e))
     assert_true(raised, "a file changed after verification must not be returned")
     print("  test_read_blob_reverifies: PASS")
 

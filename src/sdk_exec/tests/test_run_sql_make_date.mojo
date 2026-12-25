@@ -107,7 +107,7 @@ def _compare(batch: RecordBatch, tsv: String) raises -> String:
         if c > 0:
             header += "\t"
         header += batch.schema.field_name(c)
-    var body_at = tsv.find("\n")
+    var body_at = tsv.find("\n").or_else(-1)
     if body_at < 0:
         return String("an answer without a header line")
     try:

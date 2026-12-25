@@ -901,8 +901,8 @@ def _splice_repaired(
 @always_inline
 def _is_not_found_msg(msg: String) -> Bool:
     return (
-        msg.find("not_found") >= 0
-        or msg.find("NotFound") >= 0
-        or msg.find("404") >= 0
-        or msg.find("NoSuchKey") >= 0
+        msg.find("not_found").or_else(-1) >= 0
+        or msg.find("NotFound").or_else(-1) >= 0
+        or msg.find("404").or_else(-1) >= 0
+        or msg.find("NoSuchKey").or_else(-1) >= 0
     )

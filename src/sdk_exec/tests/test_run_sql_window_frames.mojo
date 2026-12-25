@@ -127,8 +127,8 @@ def _cases() raises -> List[_Case]:
         var l = String(line)
         if not l.startswith("COPY ("):
             continue
-        var to = l.rfind(") TO '")
-        var tsv = l.rfind(".tsv'")
+        var to = l.rfind(") TO '").or_else(-1)
+        var tsv = l.rfind(".tsv'").or_else(-1)
         assert_true(to > 0 and tsv > to, "a COPY line of cases.sql: " + l)
         out.append(
             _Case(String(l[byte = to + 6 : tsv]), String(l[byte=6:to]))
@@ -312,14 +312,14 @@ def _one_sided_frames(query: String) raises -> List[_OneSided]:
     `OVER ([PARTITION BY <p> ]ORDER BY <key>[ DESC] RANGE BETWEEN ...)`."""
     var out = List[_OneSided]()
     var rest = query
-    var at = rest.find("OVER (")
+    var at = rest.find("OVER (").or_else(-1)
     while at >= 0:
-        var close = rest.find(")", at)
+        var close = rest.find(")", at).or_else(-1)
         var spec = String(rest[byte = at + 6 : close])
         var after = String(rest[byte = close + 1 : rest.byte_length()])
         rest = after^
-        at = rest.find("OVER (")
-        var r = spec.find(" RANGE BETWEEN ")
+        at = rest.find("OVER (").or_else(-1)
+        var r = spec.find(" RANGE BETWEEN ").or_else(-1)
         if r < 0:
             continue
         var frame = String(spec[byte = r + 15 : spec.byte_length()])
@@ -341,7 +341,7 @@ def _one_sided_frames(query: String) raises -> List[_OneSided]:
         else:
             continue
         var partition = String("")
-        var o = head.find("ORDER BY ")
+        var o = head.find("ORDER BY ").or_else(-1)
         assert_true(o >= 0, "a RANGE window orders by a key: " + spec)
         if head.startswith("PARTITION BY "):
             partition = String(head[byte = 13 : o - 1])
@@ -351,7 +351,7 @@ def _one_sided_frames(query: String) raises -> List[_OneSided]:
         if desc:
             key = String(order[byte = 0 : order.byte_length() - 5])
         assert_true(
-            key.find(" ") < 0, "a RANGE window's key is a column: " + spec
+            key.find(" ").or_else(-1) < 0, "a RANGE window's key is a column: " + spec
         )
         # `n PRECEDING` measures toward a smaller key ascending and a larger
         # one descending; `n FOLLOWING` the other way.
@@ -362,9 +362,9 @@ def _one_sided_frames(query: String) raises -> List[_OneSided]:
 
 def _table_of(query: String) raises -> String:
     """The `read_parquet('<file>')` that `query` reads."""
-    var at = query.find("read_parquet('")
+    var at = query.find("read_parquet('").or_else(-1)
     assert_true(at >= 0, "a case reads a table: " + query)
-    var end = query.find("')", at)
+    var end = query.find("')", at).or_else(-1)
     return String(query[byte = at : end + 2])
 
 

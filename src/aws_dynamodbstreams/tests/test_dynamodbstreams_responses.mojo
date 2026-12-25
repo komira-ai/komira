@@ -139,10 +139,10 @@ def test_resource_not_found() raises:
     assert_true(aws_is_error_status(resp.status))
     var info = aws_json_error_info(resp)
     assert_equal(info.code, "ResourceNotFoundException")
-    assert_true(info.message.find("Requested resource not found") >= 0)
+    assert_true(info.message.find("Requested resource not found").or_else(-1) >= 0)
     assert_equal(info.request_id, "KT3V6KDLQ7N6F1GA9OR5H0KK6RVV4KQNSO5AEMVJF66Q9ASUAAJG")
     var e = DynamoDBStreamsResourceNotFoundException.from_aws_json(parse_json_value(resp.body_text()))
-    assert_true(e.message.value().find("not found") >= 0)
+    assert_true(e.message.value().find("not found").or_else(-1) >= 0)
 
 
 def test_iterator_errors() raises:
@@ -165,7 +165,7 @@ def test_iterator_errors() raises:
     )
     assert_equal(aws_json_error_info(trimmed).code, "TrimmedDataAccessException")
     var t = DynamoDBStreamsTrimmedDataAccessException.from_aws_json(parse_json_value(trimmed.body_text()))
-    assert_true(t.message.value().find("trim horizon") >= 0)
+    assert_true(t.message.value().find("trim horizon").or_else(-1) >= 0)
 
 
 def main() raises:

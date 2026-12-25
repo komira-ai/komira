@@ -132,7 +132,7 @@ def _write(name: String, ref t: LineitemTable) raises -> String:
     )
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 
@@ -292,7 +292,7 @@ def test_a_self_join_counts_the_key_pairs() raises:
     )
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     var ctx = _new_context()
     register_parquet(ctx, "lineitem", path)
     var out = run_sql(
@@ -338,7 +338,7 @@ def test_a_left_join_counts_the_matched_pairs_and_the_unmatched_rows() raises:
     )
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     var ctx = _new_context()
     register_parquet(ctx, "lineitem", path)
     var out = run_sql(
@@ -397,11 +397,11 @@ def test_an_unknown_table_and_a_missing_file_are_refused_at_bind() raises:
     var ctx = _new_context()
     var out = run_sql(ctx, "select count(*) from nowhere")
     _expect_refusal(out, String(STEP_BIND), "")
-    assert_true(out.refusal.value().reason.find("nowhere") >= 0)
+    assert_true(out.refusal.value().reason.find("nowhere").or_else(-1) >= 0)
     var missing = test_tmpdir() + "/sql_no_such_file.parquet"
     var out2 = run_sql(ctx, "select count(*) from read_parquet('" + missing + "')")
     _expect_refusal(out2, String(STEP_BIND), "")
-    assert_true(out2.refusal.value().reason.find("sql_no_such_file") >= 0)
+    assert_true(out2.refusal.value().reason.find("sql_no_such_file").or_else(-1) >= 0)
 
 
 def test_a_statement_that_is_not_a_query_is_refused() raises:
@@ -486,10 +486,10 @@ def test_a_file_replaced_between_queries_is_read_again() raises:
     )
     var fh = open(narrow, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     var out = run_sql(ctx, _q6())
     _expect_refusal(out, String(STEP_LOWER), "")
-    assert_true(out.refusal.value().reason.find("lineitem") >= 0)
+    assert_true(out.refusal.value().reason.find("lineitem").or_else(-1) >= 0)
 
 
 def test_a_tiny_memory_budget_is_refused_at_execute() raises:
@@ -500,7 +500,7 @@ def test_a_tiny_memory_budget_is_refused_at_execute() raises:
     register_parquet(ctx, "lineitem", _write("sql_budget", t))
     var out = run_sql(ctx, _q6())
     _expect_refusal(out, String(STEP_EXECUTE), "")
-    assert_true(out.refusal.value().reason.find("was denied") >= 0)
+    assert_true(out.refusal.value().reason.find("was denied").or_else(-1) >= 0)
     assert_true(
         out.refusal.value().reason.startswith(
             "[Processor] MEMORY_BUDGET_EXCEEDED: "
@@ -522,7 +522,7 @@ def test_a_sum_past_int64_is_answered_exactly_and_the_context_runs_on() raises:
     var bytes = write_record_batch_to_parquet_bytes(_keys(big))
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     register_parquet(ctx, "big", path)
     var out = run_sql(ctx, "select sum(l_orderkey) from big")
     assert_true(out.ok(), "the sum was refused")

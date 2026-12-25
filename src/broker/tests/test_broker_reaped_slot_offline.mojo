@@ -355,7 +355,7 @@ def test_eos_refusal_is_err_channel_then_commits() raises:
             body.copy(), Int64(-1), Int64(0), Int64(0), Int64(0), reactor
         )
     except e:
-        raised = String(e).find("negative record_count") >= 0
+        raised = String(e).find("negative record_count").or_else(-1) >= 0
     assert_true(raised, "a non-slot_reaped failure is raised as before")
     print("  PASS")
 

@@ -63,8 +63,8 @@ def _cases() raises -> List[_Case]:
         var l = String(line)
         if not l.startswith("COPY ("):
             continue
-        var to = l.rfind(") TO '")
-        var tsv = l.rfind(".tsv'")
+        var to = l.rfind(") TO '").or_else(-1)
+        var tsv = l.rfind(".tsv'").or_else(-1)
         assert_true(to > 0 and tsv > to, "a COPY line of cases.sql: " + l)
         out.append(
             _Case(String(l[byte = to + 6 : tsv]), String(l[byte=6:to]))

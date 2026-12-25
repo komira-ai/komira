@@ -187,13 +187,13 @@ def _fs(var creds: _Creds) raises -> S3Fs[AwsEchoConnector, _Creds, FixedClock]:
 
 def _assert_signed_with(wire: String, n: Int) raises:
     var id = "credential=asiarotating" + String(n) + "/20260921/us-east-1/s3/"
-    assert_true(wire.find(id) >= 0, id + " is not in " + wire)
+    assert_true(wire.find(id).or_else(-1) >= 0, id + " is not in " + wire)
     var token = "x-amz-security-token: canary-token-" + String(n)
-    assert_true(wire.find(token) >= 0, token + " is not in " + wire)
+    assert_true(wire.find(token).or_else(-1) >= 0, token + " is not in " + wire)
     # Never the other one.
     var other = 1 if n != 1 else 2
     assert_true(
-        wire.find("asiarotating" + String(other) + "/") < 0,
+        wire.find("asiarotating" + String(other) + "/").or_else(-1) < 0,
         "the other credential signed " + wire,
     )
 
@@ -242,9 +242,9 @@ def test_a_failed_refresh_and_the_named_error() raises:
     # credential material.
     rig.now[].seconds = _EXPIRED
     var wire = _signed_with_fs(clone_fs)
-    assert_true(wire.find("refreshing them failed") >= 0, wire)
-    assert_true(wire.find("canary") < 0, "credential material in: " + wire)
-    assert_true(wire.find("asiarotating") < 0, "a key id in: " + wire)
+    assert_true(wire.find("refreshing them failed").or_else(-1) >= 0, wire)
+    assert_true(wire.find("canary").or_else(-1) < 0, "credential material in: " + wire)
+    assert_true(wire.find("asiarotating").or_else(-1) < 0, "a key id in: " + wire)
     # The endpoint back: signing resumes, with the new credential.
     rig.script[].down = False
     var next = rig.script[].calls + 1

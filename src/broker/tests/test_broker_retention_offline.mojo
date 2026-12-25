@@ -507,7 +507,7 @@ def test_reap_grace_and_failloud() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("ScheduledForDelete") >= 0,
+            String(e).find("ScheduledForDelete").or_else(-1) >= 0,
             "fail-loud message names tombstone-first",
         )
     assert_true(raised, "reap of non-tombstoned chunk must raise")

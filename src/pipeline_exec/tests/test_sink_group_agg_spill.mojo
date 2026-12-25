@@ -323,8 +323,8 @@ def test_count_distinct_does_not_spill_and_the_refusal_says_why() raises:
         _feed(plain, ROWS, 1, False)
     except e:
         plain_said = String(e)
-    assert_true(plain_said.find("was denied") >= 0, plain_said)
-    assert_true(plain_said.find("spill") < 0, plain_said)
+    assert_true(plain_said.find("was denied").or_else(-1) >= 0, plain_said)
+    assert_true(plain_said.find("spill").or_else(-1) < 0, plain_said)
 
 
 def _capped(max_groups: Int, dir: String) raises -> GroupAggSink:

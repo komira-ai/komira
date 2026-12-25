@@ -98,7 +98,7 @@ def parse_summary_object(snap_obj: String) raises -> List[SummaryKV]:
     strings, and stamped position KVs are strings). A targeted scanner reads the
     key + string value pairs at depth 1."""
     var out = List[SummaryKV]()
-    var at = snap_obj.find('"summary":{')
+    var at = snap_obj.find('"summary":{').or_else(-1)
     if at < 0:
         return out^
     var bs = snap_obj.as_bytes()

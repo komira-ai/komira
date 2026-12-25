@@ -146,7 +146,7 @@ def _split_authority(
         if b[i] == UInt8(0x2F) or b[i] == UInt8(0x3F) or b[i] == UInt8(0x23):
             raise Error(what + ": the host holds a byte a host cannot")
     if b[0] == UInt8(0x5B):
-        var close = authority.find("]")
+        var close = authority.find("]").or_else(-1)
         if close < 0:
             raise Error(what + ": an IPv6 host has no closing bracket")
         var host = _sub(authority, 0, close + 1)
@@ -156,7 +156,7 @@ def _split_authority(
         if not rest.startswith(":"):
             raise Error(what + ": bytes follow the IPv6 host")
         return (host^, _parse_port(_sub(rest, 1, rest.byte_length()), what))
-    var colon = authority.find(":")
+    var colon = authority.find(":").or_else(-1)
     if colon < 0:
         return (authority.copy(), default_port)
     if colon == 0:
@@ -181,10 +181,10 @@ def parse_token_endpoint(url: String, what: String) raises -> TokenEndpoint:
         rest = _sub(url, 7, url.byte_length())
     else:
         raise Error(what + ": the token URI is not an http or https URL")
-    if rest.find("#") >= 0:
+    if rest.find("#").or_else(-1) >= 0:
         raise Error(what + ": the token URI has a fragment")
-    var slash = rest.find("/")
-    var q = rest.find("?")
+    var slash = rest.find("/").or_else(-1)
+    var q = rest.find("?").or_else(-1)
     var cut = rest.byte_length()
     if slash >= 0:
         cut = slash

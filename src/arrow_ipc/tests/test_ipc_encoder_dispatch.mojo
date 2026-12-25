@@ -1286,7 +1286,7 @@ def _load_arrow_stream(name: String) raises -> SharedAlignedBuffer[HeapRegion]:
     var file_size = Int(f.seek(0, 1))
     _ = f.seek(0, 0)
     var raw = f.read_bytes(file_size)
-    f.close()
+    f^.close()
     var out = SharedAlignedBuffer[HeapRegion].heap_owned(file_size)
     for i in range(file_size):
         out.write_u8_at(i, raw[i])

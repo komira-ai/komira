@@ -374,7 +374,7 @@ def _float_text(value: Float64) -> String:
     if (value - value) != 0.0:
         return "inf" if value > 0.0 else "-inf"
     var text = _without_exponent(String(value))
-    if text.find(".") < 0:
+    if text.find(".").or_else(-1) < 0:
         text += ".0"
     return text^
 
@@ -382,9 +382,9 @@ def _float_text(value: Float64) -> String:
 def _without_exponent(text: String) -> String:
     """`text`, the digits of a float with an optional exponent (`1e+22`,
     `-1.5e-07`), as plain digits."""
-    var at = text.find("e")
+    var at = text.find("e").or_else(-1)
     if at < 0:
-        at = text.find("E")
+        at = text.find("E").or_else(-1)
     if at < 0:
         return text.copy()
     var mantissa = String(text[byte=0:at])
@@ -401,7 +401,7 @@ def _without_exponent(text: String) -> String:
             exponent = exponent * 10 + Int(c - 0x30)
     if exponent_negative:
         exponent = -exponent
-    var dot = mantissa.find(".")
+    var dot = mantissa.find(".").or_else(-1)
     var whole = mantissa.copy()
     var fraction = String()
     if dot >= 0:

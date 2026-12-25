@@ -104,7 +104,7 @@ def main() raises:
     var found = False
     var got = String("")
     for i in range(len(res.common_prefixes)):
-        if res.common_prefixes[i].find(String("ascii")) < 0:
+        if res.common_prefixes[i].find(String("ascii")).or_else(-1) < 0:
             got = res.common_prefixes[i].copy()
             found = True
     if not found:

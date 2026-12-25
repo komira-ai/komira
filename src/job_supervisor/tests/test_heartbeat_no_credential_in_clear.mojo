@@ -104,7 +104,7 @@ struct FailingAuth(HeartbeatAuth):
 
 
 def _contains(haystack: String, needle: String) -> Bool:
-    return haystack.find(needle) >= 0
+    return haystack.find(needle).or_else(-1) >= 0
 
 
 comptime _AF_INET: Int32 = 2

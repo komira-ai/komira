@@ -36,7 +36,7 @@ def _write_pattern(path: String, n: Int) raises:
     for i in range(n):
         buf[i] = UInt8(i % 251)
     fh.write_bytes(buf)
-    fh.close()
+    fh^.close()
 
 
 def _byte_at(buf: SharedAlignedBuffer[HeapRegion], offset: Int) -> Int:

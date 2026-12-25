@@ -201,8 +201,8 @@ def test_refuses_a_PROXY_event_whose_only_difference_is_the_absent_type() raises
         _ = parse_api_gateway_authorizer_event(_without_type_json())
     except e:
         message = String(e)
-    assert_true(message.find(String("PROXY")) >= 0)
-    assert_true(message.find(String("type")) >= 0)
+    assert_true(message.find(String("PROXY")).or_else(-1) >= 0)
+    assert_true(message.find(String("type")).or_else(-1) >= 0)
 
 
 def test_refuses_a_TOKEN_authorizer_event() raises:
@@ -403,8 +403,8 @@ def test_a_DENY_serializes_an_EMPTY_context_EVEN_WHEN_ONE_WAS_ADDED() raises:
     assert_equal(_context_value_of(payload, String("subject_id")), String(""))
     # And the string itself must not contain the leaked value anywhere — a
     # member emitted under a different key would satisfy the count assertion.
-    assert_true(payload.find(String("subject-victim")) < 0)
-    assert_true(payload.find(String("session-victim")) < 0)
+    assert_true(payload.find(String("subject-victim")).or_else(-1) < 0)
+    assert_true(payload.find(String("session-victim")).or_else(-1) < 0)
 
 
 def test_the_UNAVAILABLE_ordinal_also_drops_its_context() raises:
@@ -416,7 +416,7 @@ def test_the_UNAVAILABLE_ordinal_also_drops_its_context() raises:
     var payload = authorizer_simple_response_json(a)
     assert_false(_is_authorized_of(payload))
     assert_equal(_context_member_count_of(payload), 0)
-    assert_true(payload.find(String("subject-victim")) < 0)
+    assert_true(payload.find(String("subject-victim")).or_else(-1) < 0)
 
 
 def test_context_is_ALWAYS_emitted_so_the_shape_never_depends_on_the_verdict() raises:

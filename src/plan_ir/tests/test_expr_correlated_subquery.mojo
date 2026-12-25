@@ -79,9 +79,9 @@ def test_factory_exists() raises:
     assert_equal(e.tag, EXPR_CORRELATED_SUBQUERY)
     # Round-trip via write_to so we exercise the new EXPLAIN arm.
     var s = String(e)
-    assert_true(s.find("CorrelatedSubquery") >= 0)
-    assert_true(s.find("kind=0") >= 0)
-    assert_true(s.find("outer_refs=#1") >= 0)
+    assert_true(s.find("CorrelatedSubquery").or_else(-1) >= 0)
+    assert_true(s.find("kind=0").or_else(-1) >= 0)
+    assert_true(s.find("outer_refs=#1").or_else(-1) >= 0)
 
 
 def test_factory_not_exists() raises:
@@ -92,7 +92,7 @@ def test_factory_not_exists() raises:
     var e = Expr.correlated_subquery(inner^, refs^, CORR_KIND_NOT_EXISTS)
     assert_equal(e.tag, EXPR_CORRELATED_SUBQUERY)
     var s = String(e)
-    assert_true(s.find("kind=1") >= 0)
+    assert_true(s.find("kind=1").or_else(-1) >= 0)
 
 
 def test_factory_scalar() raises:
@@ -103,7 +103,7 @@ def test_factory_scalar() raises:
     var e = Expr.correlated_subquery(inner^, refs^, CORR_KIND_SCALAR)
     assert_equal(e.tag, EXPR_CORRELATED_SUBQUERY)
     var s = String(e)
-    assert_true(s.find("kind=2") >= 0)
+    assert_true(s.find("kind=2").or_else(-1) >= 0)
 
 
 def test_factory_multi_key() raises:
@@ -114,7 +114,7 @@ def test_factory_multi_key() raises:
     refs.append(String("ps_suppkey"))
     var e = Expr.correlated_subquery(inner^, refs^, CORR_KIND_EXISTS)
     var s = String(e)
-    assert_true(s.find("outer_refs=#2") >= 0)
+    assert_true(s.find("outer_refs=#2").or_else(-1) >= 0)
 
 
 def test_copy_preserves_kind_and_refs() raises:
@@ -272,7 +272,7 @@ def test_unbox_refuses_a_wrong_type_tag() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find(String(CORR_SUBQ_PLAN_TYPE_TAG_MISMATCH)) >= 0,
+            String(e).find(String(CORR_SUBQ_PLAN_TYPE_TAG_MISMATCH)).or_else(-1) >= 0,
             "the refusal must name CORR_SUBQ_PLAN_TYPE_TAG_MISMATCH, so the"
             " failure is greppable rather than a generic Error",
         )
@@ -307,7 +307,7 @@ def test_empty_outer_refs() raises:
     var refs = List[String]()
     var e = Expr.correlated_subquery(inner^, refs^, CORR_KIND_EXISTS)
     var s = String(e)
-    assert_true(s.find("outer_refs=#0") >= 0)
+    assert_true(s.find("outer_refs=#0").or_else(-1) >= 0)
 
 
 def main() raises:

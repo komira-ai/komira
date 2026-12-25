@@ -57,7 +57,7 @@ def _sink_text(mut eng: SharedEngine, tag: String) raises -> String:
     # loaded disk can take tens of seconds.
     var f = FileHandle(_base(tag) + ".log", "r")
     var s = String(f.read())
-    f.close()
+    f^.close()
     _rm(_base(tag) + ".log")
     return s^
 

@@ -96,7 +96,7 @@ def test_zero_values_decode_to_empty() raises:
 
 
 def _refused(msg: String, e: Error) -> Bool:
-    return String(e).find(msg) >= 0
+    return String(e).find(msg).or_else(-1) >= 0
 
 
 def test_a_short_page_or_a_negative_count_is_refused() raises:

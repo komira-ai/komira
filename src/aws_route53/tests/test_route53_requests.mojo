@@ -274,7 +274,7 @@ def test_only_top_level_ids_are_cut() raises:
     )
     assert_equal(req.uri, "/2013-04-01/hostedzone/Z1D633PJN98FT9/rrset/")
     assert_true(
-        req.body_text().find("<HostedZoneId>/hostedzone/Z2FDTNDATAQYW2</HostedZoneId>") >= 0,
+        req.body_text().find("<HostedZoneId>/hostedzone/Z2FDTNDATAQYW2</HostedZoneId>").or_else(-1) >= 0,
         req.body_text(),
     )
 

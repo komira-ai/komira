@@ -128,20 +128,20 @@ def _parse_gcs_endpoint(endpoint: String) -> _GcsEndpoint:
             "a gs:// endpoint must start with https://: Cloud Storage is read"
             " over gRPC on TLS, with no plaintext route"
         )
-    if endpoint.find("?") >= 0 or endpoint.find("#") >= 0:
+    if endpoint.find("?").or_else(-1) >= 0 or endpoint.find("#").or_else(-1) >= 0:
         return _bad_endpoint("a gs:// endpoint must not carry a query or a fragment")
     var rest = String(endpoint[byte = 8 : endpoint.byte_length()])
     var authority = rest.copy()
-    var slash = rest.find("/")
+    var slash = rest.find("/").or_else(-1)
     if slash >= 0:
         if slash + 1 != rest.byte_length():
             return _bad_endpoint("a gs:// endpoint must not carry a path")
         authority = String(rest[byte=0:slash])
-    if authority.find("@") >= 0:
+    if authority.find("@").or_else(-1) >= 0:
         return _bad_endpoint("a gs:// endpoint must not carry user information")
     var host = authority.copy()
     var port = Int(GCS_GRPC_PORT)
-    var colon = authority.find(":")
+    var colon = authority.find(":").or_else(-1)
     if colon >= 0:
         host = String(authority[byte=0:colon])
         port = _parse_port(

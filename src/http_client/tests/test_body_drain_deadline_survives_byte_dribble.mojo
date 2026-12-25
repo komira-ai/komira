@@ -294,8 +294,8 @@ def test_dribbling_body_cannot_defeat_the_response_body_deadline() raises:
     # out). It keys on the PHASE WORD, never on the bare word TIMEOUT, so the
     # iteration cap cannot satisfy it.
     assert_true(
-        detail.find(String("TIMEOUT")) >= 0
-        and detail.find(_PHASE_WORD) >= 0,
+        detail.find(String("TIMEOUT")).or_else(-1) >= 0
+        and detail.find(_PHASE_WORD).or_else(-1) >= 0,
         msg=(
             "a dribbling body must fail via the body drain's wall-clock"
             " deadline; got: " + detail + " (elapsed_us="
@@ -363,8 +363,8 @@ def test_stalled_body_is_bounded_by_the_response_body_deadline() raises:
 
     assert_true(raised, msg="a stalled body must raise, not return")
     assert_true(
-        detail.find(String("TIMEOUT")) >= 0
-        and detail.find(_PHASE_WORD) >= 0,
+        detail.find(String("TIMEOUT")).or_else(-1) >= 0
+        and detail.find(_PHASE_WORD).or_else(-1) >= 0,
         msg=(
             "a stalled body must fail via the body drain's wall-clock"
             " deadline; got: " + detail + " (elapsed_us="
@@ -497,14 +497,14 @@ def test_expired_deadline_fires_on_first_poll_even_with_bytes_ready() raises:
         ),
     )
     assert_true(
-        detail.find(_PHASE_WORD) >= 0,
+        detail.find(_PHASE_WORD).or_else(-1) >= 0,
         msg="wrong error for an expired body deadline: " + detail,
     )
     # The message must carry the BYTES DRAINED SO FAR — the single most
     # useful number for telling "the peer never started" from "the peer
     # started and stalled". Zero emitted + 64 accumulated.
     assert_true(
-        detail.find(String("64 body bytes")) >= 0,
+        detail.find(String("64 body bytes")).or_else(-1) >= 0,
         msg="body timeout must report the bytes drained so far: " + detail,
     )
 
@@ -709,8 +709,8 @@ def test_one_stalled_stream_among_k_still_hits_its_own_deadline() raises:
         msg="a silent stream among K must not be kept alive by its peers",
     )
     assert_true(
-        detail.find(String("TIMEOUT")) >= 0
-        and detail.find(_PHASE_WORD) >= 0,
+        detail.find(String("TIMEOUT")).or_else(-1) >= 0
+        and detail.find(_PHASE_WORD).or_else(-1) >= 0,
         msg=(
             "the K-stream drain must fail on the stalled body's OWN deadline;"
             " got: " + detail

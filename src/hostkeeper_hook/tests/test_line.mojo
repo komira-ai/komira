@@ -221,7 +221,7 @@ def test_a_report_prints_as_one_line_and_reads_back() raises:
     reports.append(_full())
     for report in reports:
         var line = report.to_line()
-        assert_true(line.find("\n") < 0, line)
+        assert_true(line.find("\n").or_else(-1) < 0, line)
         var strict: StepReport
         try:
             strict = StepReport.parse_line(line)
@@ -234,9 +234,9 @@ def test_a_report_prints_as_one_line_and_reads_back() raises:
         assert_equal(StepReport.read("noise\n" + line + "\n"), report)
     # Left-out optional fields are not printed as null.
     var line = StepReport().to_line()
-    assert_true(line.find("null") < 0, line)
-    assert_true(line.find("reason") < 0, line)
-    assert_true(line.find("detail") < 0, line)
+    assert_true(line.find("null").or_else(-1) < 0, line)
+    assert_true(line.find("reason").or_else(-1) < 0, line)
+    assert_true(line.find("detail").or_else(-1) < 0, line)
 
 
 # the line, byte for byte: the keys in byte order, `reversible` only when
@@ -388,7 +388,7 @@ def test_the_lenient_read_keeps_every_valid_field() raises:
     assert_false(Bool(read.report.reason))
     assert_true(read.report.class_ == Class.ENVIRONMENT)
     assert_equal(len(read.warnings), 1)
-    assert_true(read.warnings[0].find("reason") >= 0, read.warnings[0])
+    assert_true(read.warnings[0].find("reason").or_else(-1) >= 0, read.warnings[0])
     # an unknown class takes the default and keeps the rest
     read = _lenient(
         '{"class":"sideways","reversible":false,"retry_after_secs":9}'

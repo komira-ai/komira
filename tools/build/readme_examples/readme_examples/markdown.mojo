@@ -56,7 +56,7 @@ def opening_fence(line: String, mut fence: Fence) -> Bool:
     if run < 3:
         return False
     var info = strip(suffix(line, i + run))
-    if c == 96 and info.find("`") >= 0:
+    if c == 96 and info.find("`").or_else(-1) >= 0:
         return False
     fence.indent = i
     fence.char = c
@@ -305,7 +305,7 @@ def _html_comment_mask(lines: List[String], code: List[Bool]) -> List[Bool]:
             i += 1
             continue
         var j = i
-        while j < len(lines) and suffix(lines[j], 0 if j > i else lines[j].find("<!--") + 4).find("-->") < 0:
+        while j < len(lines) and suffix(lines[j], 0 if j > i else lines[j].find("<!--").or_else(-1) + 4).find("-->").or_else(-1) < 0:
             mask[j] = True
             j += 1
         if j < len(lines):

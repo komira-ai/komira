@@ -149,7 +149,7 @@ def decode_probe(body: List[UInt8]) raises -> Int:
 
 
 def _has(haystack: String, needle: String) -> Bool:
-    return haystack.find(needle) >= 0
+    return haystack.find(needle).or_else(-1) >= 0
 
 
 # =============================================================================

@@ -141,7 +141,7 @@ def avro_file_bytes(columns: List[TableColumn], rows: List[TableRow]) raises -> 
 
 def dirname_of(path: String) -> String:
     """`path` without its last `/` component (empty when it has no `/`)."""
-    var at = path.rfind("/")
+    var at = path.rfind("/").or_else(-1)
     if at < 0:
         return String("")
     return String(path[byte=0:at])
@@ -152,7 +152,7 @@ def write_file_bytes(path: String, bytes: List[UInt8]) raises:
     makedirs(dirname_of(path), exist_ok=True)
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
 
 
 def write_file_text(path: String, text: String) raises:
@@ -160,4 +160,4 @@ def write_file_text(path: String, text: String) raises:
     makedirs(dirname_of(path), exist_ok=True)
     var fh = open(path, "w")
     fh.write(text)
-    fh.close()
+    fh^.close()

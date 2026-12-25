@@ -632,17 +632,17 @@ def _block_from(lines: List[String], head: String) raises -> List[String]:
     "found nothing wrong"."""
     var out = List[String]()
     var inside = False
-    var indent_is_method = head.find(String("    def ")) == 0
+    var indent_is_method = head.find(String("    def ")).or_else(-1) == 0
     for i in range(len(lines)):
         var row = lines[i]
         if not inside:
-            if row.find(head) == 0:
+            if row.find(head).or_else(-1) == 0:
                 inside = True
                 out.append(row)
             continue
         if indent_is_method:
-            var is_def = row.find(String("    def ")) == 0
-            var is_dec = row.find(String("    @")) == 0
+            var is_def = row.find(String("    def ")).or_else(-1) == 0
+            var is_dec = row.find(String("    @")).or_else(-1) == 0
             if is_def or is_dec:
                 break
         if _starts_at_column_zero(row):

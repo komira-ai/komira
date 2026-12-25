@@ -45,10 +45,10 @@ def _ready() -> SmtpTestSession:
 
 def _count(s: String, needle: String) -> Int:
     var n = 0
-    var at = s.find(needle, 0)
+    var at = s.find(needle, 0).or_else(-1)
     while at >= 0:
         n += 1
-        at = s.find(needle, at + 1)
+        at = s.find(needle, at + 1).or_else(-1)
     return n
 
 
@@ -219,7 +219,7 @@ def test_delivery_text_cannot_add_a_reply_line() raises:
     # MAIL, RCPT, 354 and the one 451 line: four lines.
     assert_equal(_count(d, "\r\n"), 4)
     assert_true(d.endswith("\r\n"))
-    assert_true(d.find("\r\n451 4.3.0 bad") >= 0)
+    assert_true(d.find("\r\n451 4.3.0 bad").or_else(-1) >= 0)
     # Long text is cut.
     var u = _ready()
     u.delivery.result_code = 554

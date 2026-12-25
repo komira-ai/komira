@@ -379,11 +379,11 @@ def test_eof_mid_chunked_body_raises_the_chunked_truncation_error() raises:
     except e:
         msg = String(e)
     assert_true(
-        msg.find(String("chunked body unterminated")) >= 0,
+        msg.find(String("chunked body unterminated")).or_else(-1) >= 0,
         String("expected the chunked truncation error, got: ") + msg,
     )
     assert_true(
-        msg.find(String("TIMEOUT")) < 0,
+        msg.find(String("TIMEOUT")).or_else(-1) < 0,
         String("a truncated chunked body must NOT surface as a timeout: ")
         + msg,
     )
@@ -412,7 +412,7 @@ def test_eof_mid_chunked_body_delivers_the_bytes_that_arrived() raises:
     var got = List[UInt8]()
     var detail = _drain_body_detail(resp, got)
     assert_true(
-        detail.find(String("chunked body unterminated")) >= 0,
+        detail.find(String("chunked body unterminated")).or_else(-1) >= 0,
         String("expected chunked truncation, got detail=<") + detail
         + String(">"),
     )
@@ -448,20 +448,20 @@ def test_eof_mid_cl_body_detail_names_cl_and_got_and_is_not_chunked() raises:
     var got = List[UInt8]()
     var detail = _drain_body_detail(resp, got)
     assert_true(
-        detail.find(String("EOF_MID_RESPONSE")) >= 0,
+        detail.find(String("EOF_MID_RESPONSE")).or_else(-1) >= 0,
         String("expected EOF_MID_RESPONSE, got detail=<") + detail
         + String(">"),
     )
     assert_true(
-        detail.find(String("CL=123")) >= 0,
+        detail.find(String("CL=123")).or_else(-1) >= 0,
         String("short-body detail must name the declared length: ") + detail,
     )
     assert_true(
-        detail.find(String("got=26")) >= 0,
+        detail.find(String("got=26")).or_else(-1) >= 0,
         String("short-body detail must name what arrived: ") + detail,
     )
     assert_true(
-        detail.find(String("chunked body unterminated")) < 0,
+        detail.find(String("chunked body unterminated")).or_else(-1) < 0,
         String("a CL short body must NOT read as chunked truncation: ")
         + detail,
     )

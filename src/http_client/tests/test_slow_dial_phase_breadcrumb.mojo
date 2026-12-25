@@ -275,7 +275,7 @@ def test_dns_site_is_wired_on_both_arms() raises:
         ),
     )
     assert_true(
-        code.find(String("raise resolve_err")) >= 0,
+        code.find(String("raise resolve_err")).or_else(-1) >= 0,
         (
             "the DNS breadcrumb's `except` arm no longer RE-RAISES. Swallowing"
             " a resolve failure to emit a breadcrumb turns an instrument into a"

@@ -277,10 +277,10 @@ def _body(n: Int) -> List[UInt8]:
 
 def _count(hay: String, needle: String) -> Int:
     var n = 0
-    var at = hay.find(needle)
+    var at = hay.find(needle).or_else(-1)
     while at >= 0:
         n += 1
-        at = hay.find(needle, at + 1)
+        at = hay.find(needle, at + 1).or_else(-1)
     return n
 
 
@@ -378,7 +378,7 @@ struct _Client(Movable):
         for _ in range(200):
             self.step()
             self.drain()
-            if _text(self.got).find(needle) >= 0:
+            if _text(self.got).find(needle).or_else(-1) >= 0:
                 return
         raise Error("no '" + needle + "' in: " + _text(self.got))
 
@@ -578,10 +578,10 @@ def test_chained_pipelined_requests_are_answered_in_order() raises:
         c.drain()
     var t = _text(c.got)
     assert_equal(_count(t, "HTTP/1.1 200"), 3, t)
-    var first = t.find("len=0 sum=0")
-    var mid = t.find(_answer(_bytes("hello")))
+    var first = t.find("len=0 sum=0").or_else(-1)
+    var mid = t.find(_answer(_bytes("hello"))).or_else(-1)
     assert_true(first >= 0 and mid > first, t)
-    assert_true(t.find("len=0 sum=0", mid) > mid, t)
+    assert_true(t.find("len=0 sum=0", mid).or_else(-1) > mid, t)
     assert_equal(c.calls(), 3)
     assert_equal(c.server.live_conn_count(), 1)
 

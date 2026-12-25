@@ -94,9 +94,9 @@ struct Flags(Movable):
         var raw = argv()
         for i in range(1, len(raw)):
             var a = String(raw[i])
-            if not a.startswith("--") or a.find("=") < 0:
+            if not a.startswith("--") or a.find("=").or_else(-1) < 0:
                 raise Error("shuffle_task: argument is not --name=value: " + a)
-            var eq = a.find("=")
+            var eq = a.find("=").or_else(-1)
             var name = String(a[byte=2:eq])
             var value = String(a[byte=eq + 1:])
             if name == "role":

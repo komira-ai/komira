@@ -696,7 +696,7 @@ def test_key_arity_one_three_and_ragged_delegation() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("has length") >= 0,
+            String(e).find("has length").or_else(-1) >= 0,
             "ragged: not the canonical length-mismatch error: " + String(e),
         )
     assert_true(raised, "ragged key columns did not raise")

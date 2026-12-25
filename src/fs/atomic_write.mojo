@@ -63,7 +63,7 @@ def _split_path(path: String) -> Tuple[String, String, String]:
     """`path` as (the directory prefix up to and including the last `/`, the
     file name after it, the directory to sync): `a/b/c` is (`a/b/`, `c`,
     `a/b`), `/c` is (`/`, `c`, `/`) and `c` is (``, `c`, `.`)."""
-    var slash = path.rfind(String("/"))
+    var slash = path.rfind(String("/")).or_else(-1)
     if slash < 0:
         return (String(""), path, String("."))
     var dir = String(path[byte=0:slash]) if slash > 0 else String("/")

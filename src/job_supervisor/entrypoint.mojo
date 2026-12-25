@@ -192,7 +192,7 @@ def resolve_job_binary(binary: String, search_path: String) raises -> String:
     var flag = String(FLAG_JOB_BINARY)
     if binary.byte_length() == 0:
         raise Error(String("job supervisor: ") + flag + String(" is empty"))
-    if binary.find(String("/")) >= 0:
+    if binary.find(String("/")).or_else(-1) >= 0:
         if not _path_is_executable(binary):
             raise Error(
                 String("job supervisor: ")

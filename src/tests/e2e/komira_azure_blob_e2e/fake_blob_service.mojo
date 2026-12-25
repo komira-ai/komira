@@ -206,7 +206,7 @@ struct FakeBlobService(RequestDispatcher):
             if not range_hdr.startswith("bytes="):
                 return Self._error(400, "InvalidHeaderValue", "Range: " + range_hdr, False)
             var spec = String(range_hdr[byte = 6 : range_hdr.byte_length()])
-            var dash = spec.find("-")
+            var dash = spec.find("-").or_else(-1)
             if dash <= 0:
                 return Self._error(400, "InvalidHeaderValue", "Range: " + range_hdr, False)
             start = _parse_decimal(String(spec[byte=0:dash]))
@@ -248,7 +248,7 @@ struct FakeBlobService(RequestDispatcher):
                 continue
             if delimiter.byte_length() > 0:
                 var rest = String(name[byte = prefix.byte_length() : name.byte_length()])
-                var at = rest.find(delimiter)
+                var at = rest.find(delimiter).or_else(-1)
                 if at >= 0:
                     var folded = prefix + String(rest[byte = 0 : at + delimiter.byte_length()])
                     var n = len(entries)
@@ -346,7 +346,7 @@ struct FakeBlobService(RequestDispatcher):
         if not req.path.startswith(head):
             return Self._error(400, "InvalidUri", req.path, is_head)
         var rest = String(req.path[byte = head.byte_length() : req.path.byte_length()])
-        var slash = rest.find("/")
+        var slash = rest.find("/").or_else(-1)
         var container = rest.copy()
         var blob = String("")
         if slash >= 0:

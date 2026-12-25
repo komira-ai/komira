@@ -317,7 +317,7 @@ def test_recv_ring_eof_mid_body_yields_error() raises:
     var detail = f2.error_detail()
     # The detail string should mention EOF_MID_RESPONSE.
     assert_true(
-        detail.find(String("EOF_MID_RESPONSE")) >= 0,
+        detail.find(String("EOF_MID_RESPONSE")).or_else(-1) >= 0,
     )
 
 

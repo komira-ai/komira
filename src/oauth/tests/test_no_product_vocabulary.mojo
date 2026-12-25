@@ -37,7 +37,7 @@ def _oauth_term() -> String:
 def _imported_modules(text: String) -> List[String]:
     """The `<module>` of each `from oauth.<module> import` in `text`."""
     var out = List[String]()
-    var at = text.find(_IMPORT)
+    var at = text.find(_IMPORT).or_else(-1)
     while at >= 0:
         var start = at + String(_IMPORT).byte_length()
         var b = text.as_bytes()
@@ -45,7 +45,7 @@ def _imported_modules(text: String) -> List[String]:
         while end < len(b) and b[end] != 0x20 and b[end] != 0x0A:
             end += 1
         out.append(String(text[byte = start:end]))
-        at = text.find(_IMPORT, end)
+        at = text.find(_IMPORT, end).or_else(-1)
     return out^
 
 

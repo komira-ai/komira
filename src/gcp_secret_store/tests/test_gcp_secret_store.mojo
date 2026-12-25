@@ -79,7 +79,7 @@ def _wire(capture: ArcPointer[List[UInt8]]) -> String:
 
 def _line(capture: ArcPointer[List[UInt8]]) -> String:
     var w = _wire(capture)
-    var end = w.find(" HTTP/1.1\r\n")
+    var end = w.find(" HTTP/1.1\r\n").or_else(-1)
     return String(w[byte=0:end]) if end >= 0 else w
 
 
@@ -143,7 +143,7 @@ def test_handle_grammar() raises:
         except e:
             text = String(e)
         assert_true(text.startswith("secret_ref"), refused[i] + " -> " + text)
-        assert_false(text.find("canary-zz9") >= 0, text)
+        assert_false(text.find("canary-zz9").or_else(-1) >= 0, text)
     print("  test_handle_grammar PASS")
 
 
@@ -240,7 +240,7 @@ def test_resolve_error_names_the_handle() raises:
         ),
         text,
     )
-    assert_false(text.find("leak-canary-52") >= 0, text)
+    assert_false(text.find("leak-canary-52").or_else(-1) >= 0, text)
     print("  test_resolve_error_names_the_handle PASS")
 
 
@@ -313,8 +313,8 @@ def test_handle_shapes() raises:
     assert_equal(len(refused), len(why))
     for i in range(len(refused)):
         var text = _refusal(refused[i])
-        assert_true(text.find(why[i]) >= 0, String(i) + ": " + text)
-        assert_false(text.find("canary") >= 0, text)
+        assert_true(text.find(why[i]).or_else(-1) >= 0, String(i) + ": " + text)
+        assert_false(text.find("canary").or_else(-1) >= 0, text)
     print("  test_handle_shapes PASS")
 
 
@@ -357,8 +357,8 @@ def test_version_aliases() raises:
     ]
     for i in range(len(refused)):
         var text = _refusal(refused[i])
-        assert_true(text.find("version is neither") >= 0, String(i) + ": " + text)
-        assert_false(text.find("canary") >= 0, text)
+        assert_true(text.find("version is neither").or_else(-1) >= 0, String(i) + ": " + text)
+        assert_false(text.find("canary").or_else(-1) >= 0, text)
     print("  test_version_aliases PASS")
 
 
@@ -374,7 +374,7 @@ def test_resolve_bad_handle_and_long_payload() raises:
     except e:
         text = String(e)
     assert_true(text.startswith("GcpSecretManagerStore: secret_ref"), text)
-    assert_false(text.find("canary") >= 0, text)
+    assert_false(text.find("canary").or_else(-1) >= 0, text)
     assert_equal(len(capture[]), 0)
 
     # 1366 x base64("AAA") = 4098 decoded bytes, over MAX_SECRET_LEN (4096).
@@ -406,7 +406,7 @@ def test_resolve_bad_handle_and_long_payload() raises:
         ),
         text,
     )
-    assert_false(text.find("AAAAAAAA") >= 0, text)
+    assert_false(text.find("AAAAAAAA").or_else(-1) >= 0, text)
     print("  test_resolve_bad_handle_and_long_payload PASS")
 
 
@@ -430,11 +430,11 @@ def test_crc_mismatch_error_holds_no_payload() raises:
         _ = damaged.resolve(String("projects/demo-project/secrets/smtp"))
     except e:
         text = String(e)
-    assert_true(text.find("CRC32C") >= 0, text)
+    assert_true(text.find("CRC32C").or_else(-1) >= 0, text)
     assert_true(text.startswith("GcpSecretManagerStore: resolve of secret_ref projects/demo-project/secrets/smtp failed:"), text)
-    assert_false(text.find("hunter") >= 0, text)
-    assert_false(text.find("aHVudGVy") >= 0, text)
-    assert_false(text.find("1736498283") >= 0, text)
+    assert_false(text.find("hunter").or_else(-1) >= 0, text)
+    assert_false(text.find("aHVudGVy").or_else(-1) >= 0, text)
+    assert_false(text.find("1736498283").or_else(-1) >= 0, text)
     # The same for an answer with no checksum.
     var no_sum = GcpSecretManagerStore(
         _client(
@@ -447,9 +447,9 @@ def test_crc_mismatch_error_holds_no_payload() raises:
         _ = no_sum.resolve(String("projects/demo-project/secrets/smtp"))
     except e:
         text = String(e)
-    assert_true(text.find("dataCrc32c") >= 0, text)
-    assert_false(text.find("hunter") >= 0, text)
-    assert_false(text.find("aHVudGVy") >= 0, text)
+    assert_true(text.find("dataCrc32c").or_else(-1) >= 0, text)
+    assert_false(text.find("hunter").or_else(-1) >= 0, text)
+    assert_false(text.find("aHVudGVy").or_else(-1) >= 0, text)
     print("  test_crc_mismatch_error_holds_no_payload PASS")
 
 

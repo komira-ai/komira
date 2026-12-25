@@ -230,7 +230,7 @@ def _bind_query(
             if len(sd.col_names) > 0:
                 var ncols = dplan.output_schema.num_columns()
                 if len(sd.col_names) != ncols:
-                    var hash_at = sd.derived_alias.find("#")
+                    var hash_at = sd.derived_alias.find("#").or_else(-1)
                     raise Error(
                         "SQL bind error: derived-table '"
                         + String(sd.derived_alias[byte=0:hash_at])

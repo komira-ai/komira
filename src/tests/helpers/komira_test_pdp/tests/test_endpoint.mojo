@@ -534,8 +534,8 @@ def test_what_is_kept() raises:
         ref e = log[i]
         var all = e.subject_type + e.subject + e.action + e.resource_type + e.resource_id
         # The two tokens are the strings "subject" and "bearer".
-        assert_true(all.find("subject") < 0, "subject token in the log")
-        assert_true(all.find("bearer") < 0, "bearer in the log")
+        assert_true(all.find("subject").or_else(-1) < 0, "subject token in the log")
+        assert_true(all.find("bearer").or_else(-1) < 0, "bearer in the log")
     assert_equal(pdp.last_reason(), String(REASON_DECIDED))
 
 

@@ -6372,7 +6372,7 @@ struct _SlotRegistry(Copyable, Movable):
         var want = msg + String("|") + String(num)
         for i in range(len(self.key)):
             if self.key[i] == want:
-                var dot = self.name[i].find(String("."))
+                var dot = self.name[i].find(String(".")).or_else(-1)
                 if dot >= 0:
                     return String(self.name[i][byte=dot + 1:])
                 return self.name[i]
@@ -6957,7 +6957,7 @@ def _v_bytelen(v: String) raises -> Int:
         var e = String(parts[i])
         if not e.startswith(String("L")):
             return -1
-        var c = e.find(String(":"))
+        var c = e.find(String(":")).or_else(-1)
         if c < 2:
             return -1
         var n = _atoi(String(e[byte=1:c]))
@@ -7267,7 +7267,7 @@ def _assert_every_wire_slot_is_observable(reg: _SlotRegistry, led: _SlotLedger) 
             )
             n += 1
         var reason = String(parts[2])
-        var colon = reason.find(String(":"))
+        var colon = reason.find(String(":")).or_else(-1)
         if colon < 0 or reason.byte_length() - colon < 41:
             problems += (
                 "\n  EXEMPTION WITH NO REASON: " + key + " — a scope word is"
@@ -7344,7 +7344,7 @@ def _assert_every_wire_slot_is_observable(reg: _SlotRegistry, led: _SlotLedger) 
         var got = led.occ_noticed[i]
         if seen <= 0 or got >= seen:
             continue
-        var at = led.occ_key[i].find(String("@"))
+        var at = led.occ_key[i].find(String("@")).or_else(-1)
         var slot = String(led.occ_key[i][byte=0:at]) if at > 0 else led.occ_key[i]
         var where = String(led.occ_key[i][byte=at + 1:]) if at > 0 else String("?")
         partials += (

@@ -149,7 +149,7 @@ def test_the_s3_entry_point_builds_the_stores_it_is_given() raises:
     except e:
         r = String(e)
     assert_true(r.byte_length() > 0, "an unreachable binary store refuses the run")
-    assert_false(r.find(String("no binary store")) >= 0, "the store was given: " + r)
+    assert_false(r.find(String("no binary store")).or_else(-1) >= 0, "the store was given: " + r)
     assert_equal(len(fbeats[]), 0, "refused before the first beat")
     print("  test_the_s3_entry_point_builds_the_stores_it_is_given: PASS")
 

@@ -124,7 +124,7 @@ def _refused(location: String, needle: String) raises:
         var _t = resolve_upload_location(_HOST, location)
     except e:
         raised = True
-        assert_true(String(e).find(needle) >= 0, "'" + location + "': " + String(e))
+        assert_true(String(e).find(needle).or_else(-1) >= 0, "'" + location + "': " + String(e))
     assert_true(raised, "'" + location + "' must be refused")
 
 
@@ -196,7 +196,7 @@ def test_copier_refuses_cross_host_and_plaintext_locations() raises:
         )
     except e:
         raised = True
-        assert_true(String(e).find(String("another host")) >= 0, String(e))
+        assert_true(String(e).find(String("another host")).or_else(-1) >= 0, String(e))
     assert_true(raised, "a cross-host upload Location is refused by the copier too")
     assert_equal(copier.transport().calls_to_other_hosts(), 0)
     assert_equal(copier.transport().count_calls(HTTP_METHOD_PUT, String("/blobs/uploads/")), 0)
@@ -211,7 +211,7 @@ def test_copier_refuses_cross_host_and_plaintext_locations() raises:
         )
     except e:
         raised2 = True
-        assert_true(String(e).find(String("PLAINTEXT")) >= 0, String(e))
+        assert_true(String(e).find(String("PLAINTEXT")).or_else(-1) >= 0, String(e))
     assert_true(raised2, "a plaintext upload Location is refused by the copier")
     print("  test_copier_refuses_cross_host_and_plaintext_locations: PASS")
 

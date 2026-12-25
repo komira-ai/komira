@@ -80,7 +80,7 @@ def test_the_request_carries_the_token_in_the_body() raises:
     assert_equal(req.header(String("Content-Type")), "application/x-www-form-urlencoded")
     # Form-encoded: `/` and `+` are escaped, so the token reads back whole.
     assert_equal(req.body_text(), "access_token=ya29.a%2Fb%2Bc")
-    assert_true(req.target.find("ya29") < 0, "the token is never in the URL")
+    assert_true(req.target.find("ya29").or_else(-1) < 0, "the token is never in the URL")
 
 
 def test_a_port_other_than_the_scheme_default_is_in_the_host_header() raises:
@@ -121,25 +121,25 @@ def test_the_principal_is_the_email_then_the_subject_then_the_client() raises:
 def test_expires_in_as_a_number_or_digits() raises:
     assert_equal(parse_token_info(_res(200, '{"sub":"1","expires_in":42}')).expires_in, 42)
     assert_equal(parse_token_info(_res(200, '{"sub":"1","expires_in":"7"}')).expires_in, 7)
-    assert_true(_raises(200, '{"sub":"1","expires_in":"7s"}').find("expires_in") >= 0)
-    assert_true(_raises(200, '{"sub":"1","expires_in":true}').find("expires_in") >= 0)
+    assert_true(_raises(200, '{"sub":"1","expires_in":"7s"}').find("expires_in").or_else(-1) >= 0)
+    assert_true(_raises(200, '{"sub":"1","expires_in":true}').find("expires_in").or_else(-1) >= 0)
 
 
 def test_a_200_naming_nobody_is_refused() raises:
-    assert_true(_raises(200, '{"scope":"x","expires_in":"10"}').find("naming no principal") >= 0)
-    assert_true(_raises(200, '{"email":"","sub":""}').find("naming no principal") >= 0)
+    assert_true(_raises(200, '{"scope":"x","expires_in":"10"}').find("naming no principal").or_else(-1) >= 0)
+    assert_true(_raises(200, '{"email":"","sub":""}').find("naming no principal").or_else(-1) >= 0)
 
 
 def test_a_member_of_the_wrong_kind_is_refused() raises:
-    assert_true(_raises(200, '{"email":7,"sub":"1"}').find("email that is not a string") >= 0)
-    assert_true(_raises(200, "[]").find("not a JSON object") >= 0)
-    assert_true(_raises(200, "not json").find("not JSON") >= 0)
+    assert_true(_raises(200, '{"email":7,"sub":"1"}').find("email that is not a string").or_else(-1) >= 0)
+    assert_true(_raises(200, "[]").find("not a JSON object").or_else(-1) >= 0)
+    assert_true(_raises(200, "not json").find("not JSON").or_else(-1) >= 0)
 
 
 def test_a_refusal_names_the_status_and_the_oauth_word_only() raises:
     var msg = _raises(400, '{"error":"invalid_token","error_description":"Invalid Value ya29.a/b+c"}')
     assert_equal(msg, "token info refused: HTTP 400 (invalid_token)")
-    assert_false(msg.find("ya29") >= 0, "a refusal never repeats the body")
+    assert_false(msg.find("ya29").or_else(-1) >= 0, "a refusal never repeats the body")
     # A body that is not an OAuth error object adds nothing.
     assert_equal(_raises(500, "<html>ya29.a/b+c</html>"), "token info refused: HTTP 500")
     # An `error` that is not a plain word is not repeated either.

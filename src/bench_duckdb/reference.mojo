@@ -163,7 +163,7 @@ def _tokens(line: String) -> List[String]:
     var out = List[String]()
     var rest = line
     while True:
-        var sp = rest.find(String(" "))
+        var sp = rest.find(String(" ")).or_else(-1)
         if sp < 0:
             if rest.byte_length() > 0:
                 out.append(rest)
@@ -177,18 +177,18 @@ def _parse_order(spec: String) raises -> List[OrderKey]:
     var keys = List[OrderKey]()
     var rest = spec
     while rest.byte_length() > 0:
-        var comma = rest.find(String(","))
+        var comma = rest.find(String(",")).or_else(-1)
         var item = rest
         if comma >= 0:
             item = String(rest[byte=0:comma])
             rest = slice_bytes(rest, comma + 1, rest.byte_length())
         else:
             rest = String("")
-        var a = item.find(String(":"))
+        var a = item.find(String(":")).or_else(-1)
         if a < 0:
             raise Error(String("bad order key: ") + item)
         var tail = String(item[byte = a + 1 : item.byte_length()])
-        var b = tail.find(String(":"))
+        var b = tail.find(String(":")).or_else(-1)
         if b < 0:
             raise Error(String("bad order key: ") + item)
         var dir = String(tail[byte=0:b])
@@ -250,7 +250,7 @@ def parse_references(text: String) raises -> ReferenceSet:
     var have_rows = False
     var have_format = False
     while rest.byte_length() > 0:
-        var nl = rest.find(String("\n"))
+        var nl = rest.find(String("\n")).or_else(-1)
         var line = rest
         if nl >= 0:
             line = String(rest[byte=0:nl])

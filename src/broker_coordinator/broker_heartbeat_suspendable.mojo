@@ -257,10 +257,10 @@ struct AsyncReassignOp[
         the op needs only the AsyncCasStore bound, not the ClusterAssignmentStore
         wrapper)."""
         return (
-            msg.find("status=412") >= 0
-            or msg.find("precondition") >= 0
-            or msg.find("If-Match") >= 0
-            or msg.find("If-None-Match") >= 0
+            msg.find("status=412").or_else(-1) >= 0
+            or msg.find("precondition").or_else(-1) >= 0
+            or msg.find("If-Match").or_else(-1) >= 0
+            or msg.find("If-None-Match").or_else(-1) >= 0
         )
 
     def _handle_cas_error[

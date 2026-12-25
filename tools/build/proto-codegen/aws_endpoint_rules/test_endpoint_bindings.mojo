@@ -210,7 +210,7 @@ def _only(p: JsonValue, known: String) raises:
     """Refuses an operation parameter not in `known` (comma-separated)."""
     var all = "," + known + ","
     for i in range(len(p.obj_keys)):
-        if all.find("," + p.obj_keys[i] + ",") < 0:
+        if all.find("," + p.obj_keys[i] + ",").or_else(-1) < 0:
             raise Error("an operation parameter the test does not bind: " + p.obj_keys[i])
 
 
@@ -372,7 +372,7 @@ def _check(
             why = "endpoint " + got.url + ", expected the error '" + msg + "'"
             return False
         except e:
-            if String(e).find(msg) < 0:
+            if String(e).find(msg).or_else(-1) < 0:
                 why = "raised '" + String(e) + "', expected '" + msg + "'"
                 return False
         return True
@@ -514,7 +514,7 @@ def _refused(got: ResolvedEndpoint, want: String) raises:
     try:
         _ = aws_signing_target(got, "us-west-2", "s3")
     except e:
-        if String(e).find(want) < 0:
+        if String(e).find(want).or_else(-1) < 0:
             raise Error("signing refused with '" + String(e) + "', not '" + want + "'")
         return
     raise Error("signed; expected a refusal saying '" + want + "'")

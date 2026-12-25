@@ -121,7 +121,7 @@ def _tls_client(
 
 
 def _body_of(req: String) -> String:
-    var at = req.find("\r\n\r\n")
+    var at = req.find("\r\n\r\n").or_else(-1)
     if at < 0:
         return String("")
     return String(req[byte = at + 4 :])

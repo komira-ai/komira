@@ -146,7 +146,7 @@ struct Part(Copyable, Movable):
         """`type/subtype` in lower case; `text/plain` when the part has no
         readable `Content-Type`."""
         var v = self._content_type.value()
-        if v.find("/") < 0:
+        if v.find("/").or_else(-1) < 0:
             return String("text/plain")
         return v
 

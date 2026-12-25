@@ -245,7 +245,7 @@ def _extract_int_after(msg: String, key: String) -> Int:
     `_extract_int_after(msg, "parks=")`. Returns -1 if `key` is absent or is
     not followed by a digit. Deliberately tiny: the driver's own instrumentation
     is the evidence, so the test reads it rather than re-deriving it."""
-    var at = msg.find(key)
+    var at = msg.find(key).or_else(-1)
     if at < 0:
         return -1
     var i = at + key.byte_length()

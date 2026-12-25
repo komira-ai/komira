@@ -44,7 +44,7 @@ def _refused_list(text: String, why: String) raises:
     try:
         _ = aws_header_list_from(text)
     except e:
-        assert_true(String(e).find(why) >= 0, String(e))
+        assert_true(String(e).find(why).or_else(-1) >= 0, String(e))
         return
     raise Error("list header '" + text + "' was read")
 
@@ -121,7 +121,7 @@ def test_http_date_lists() raises:
             _ = aws_header_http_date_list_from(bad[i])
             raise Error("http-date list '" + bad[i] + "' was read")
         except e:
-            assert_true(String(e).find("http-date") >= 0, String(e))
+            assert_true(String(e).find("http-date").or_else(-1) >= 0, String(e))
 
 
 def test_response_fields() raises:
@@ -160,13 +160,13 @@ def test_prefix_headers() raises:
             aws_set_prefix_headers(q, "x-amz-meta-", [refused[i]], ["v"])
             raise Error("prefix key '" + refused[i] + "' was set")
         except e:
-            assert_true(String(e).find("header") >= 0, String(e))
+            assert_true(String(e).find("header").or_else(-1) >= 0, String(e))
     try:
         var q = AwsRequest("PUT", "/")
         aws_set_prefix_headers(q, "p-", ["a", "b"], ["v"])
         raise Error("unequal prefix-header lists were set")
     except e:
-        assert_true(String(e).find("differ in length") >= 0, String(e))
+        assert_true(String(e).find("differ in length").or_else(-1) >= 0, String(e))
     # [F] keys that differ only in case would be one field: refused, and
     # nothing of the map is set.
     var dup = AwsRequest("PUT", "/")
@@ -174,7 +174,7 @@ def test_prefix_headers() raises:
         aws_set_prefix_headers(dup, "x-c-", ["Color", "color"], ["a", "b"])
         raise Error("prefix keys differing only in case were set")
     except e:
-        assert_true(String(e).find("differ only in case") >= 0, String(e))
+        assert_true(String(e).find("differ only in case").or_else(-1) >= 0, String(e))
     assert_equal(len(dup.header_names), 0)
     # [H] an httpHeader member wins over a prefix-header entry naming the
     # same header, in any case; the other entries are set.

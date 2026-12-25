@@ -264,7 +264,7 @@ def test_out_of_range_code_is_refused_by_name() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("outside the column's dictionary") >= 0,
+            String(e).find("outside the column's dictionary").or_else(-1) >= 0,
             "the refusal must name the defect, got: " + String(e),
         )
     assert_true(raised, "an out-of-range code must raise")

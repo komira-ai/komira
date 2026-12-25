@@ -147,7 +147,7 @@ def _terminated(sql: String) -> String:
         var line_start = n
         while line_start > 0 and b[line_start - 1] != UInt8(10):
             line_start -= 1
-        if String(sql[byte=line_start:n]).find(String("--")) < 0:
+        if String(sql[byte=line_start:n]).find(String("--")).or_else(-1) < 0:
             return body + String("\n")
     return body + String("\n;\n")
 
@@ -230,7 +230,7 @@ struct DuckDbSession[T: DuckDbTransport](Movable):
         self._partial += chunk.text
         var from_byte = 0
         while True:
-            var nl = self._partial.find(String("\n"), from_byte)
+            var nl = self._partial.find(String("\n"), from_byte).or_else(-1)
             if nl < 0:
                 break
             var line = String(self._partial[byte=from_byte:nl])

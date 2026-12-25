@@ -144,7 +144,7 @@ struct _FaultStore(CloneableConditionalWriteStore, ConditionalWriteStore, Object
         var raw = path.raw()
         if raw.startswith(_FK):
             return
-        if raw.find(self._get(verb + "/sub").value()) < 0:
+        if raw.find(self._get(verb + "/sub").value()).or_else(-1) < 0:
             return
         var skip = Int(self._get(verb + "/skip").value())
         if skip > 0:
@@ -155,7 +155,7 @@ struct _FaultStore(CloneableConditionalWriteStore, ConditionalWriteStore, Object
         var msg = self._get(verb + "/msg").value()
         if msg.startswith("@reap:"):
             var spec = String(msg[byte=6 : msg.byte_length()])
-            var bar = spec.find("|")
+            var bar = spec.find("|").or_else(-1)
             var src = String(spec[byte=0:bar])
             var dst = String(spec[byte=bar + 1 : spec.byte_length()])
             _ = self.inner.put(Path.parse(dst), self.inner.get(Path.parse(src)))

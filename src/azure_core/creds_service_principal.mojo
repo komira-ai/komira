@@ -366,7 +366,7 @@ def _check_dns_name(what: String, s: String) raises:
                 " [A-Za-z0-9.-]"
             )
     var dot = UInt8(ord("."))
-    if b[0] == dot or b[len(b) - 1] == dot or s.find("..") >= 0:
+    if b[0] == dot or b[len(b) - 1] == dot or s.find("..").or_else(-1) >= 0:
         raise Error("ServicePrincipalProvider: " + what + " has an empty label")
 
 

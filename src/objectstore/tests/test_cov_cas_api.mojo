@@ -129,14 +129,14 @@ def test_refusals_write_nothing() raises:
         msgs.append(String(e))
     assert_equal(len(msgs), 7)
     assert_equal(msgs[0], String("CasManifestStore.append: negative record_count"))
-    assert_true(msgs[1].find("lease_fenced") >= 0, msgs[1])
-    assert_true(msgs[1].find("writer_lease_epoch 2 < current_lease_epoch 3") >= 0, msgs[1])
-    assert_true(msgs[1].find("prefix=a/ref") >= 0, msgs[1])
+    assert_true(msgs[1].find("lease_fenced").or_else(-1) >= 0, msgs[1])
+    assert_true(msgs[1].find("writer_lease_epoch 2 < current_lease_epoch 3").or_else(-1) >= 0, msgs[1])
+    assert_true(msgs[1].find("prefix=a/ref").or_else(-1) >= 0, msgs[1])
     assert_true(is_lease_fenced(msgs[1]))
     assert_equal(msgs[2], String("CasManifestStore.try_append_at_seq: negative record_count"))
     assert_equal(msgs[3], String("CasManifestStore.try_append_at_seq: negative candidate_seq"))
-    assert_true(msgs[4].find("lease_fenced") >= 0, msgs[4])
-    assert_true(msgs[4].find("writer_lease_epoch 4 < current_lease_epoch 5") >= 0, msgs[4])
+    assert_true(msgs[4].find("lease_fenced").or_else(-1) >= 0, msgs[4])
+    assert_true(msgs[4].find("writer_lease_epoch 4 < current_lease_epoch 5").or_else(-1) >= 0, msgs[4])
     assert_true(is_lease_fenced(msgs[4]))
     assert_equal(msgs[5], String("CasManifestStore.async_append_build_chunk: negative record_count"))
     assert_equal(msgs[6], String("CasManifestStore.async_append_build_chunk: negative candidate_seq"))
@@ -147,7 +147,7 @@ def test_refusals_write_nothing() raises:
     var w = m.try_append_at_seq(Int64(1), Int64(0), _body(4), Int64(1), Int64(5), Int64(5))
     assert_true(Bool(w))
     var built = m.async_append_build_chunk(Int64(0), _body(4), Int64(0))
-    assert_true(built[0].raw().find("a/ref/manifest/") >= 0)
+    assert_true(built[0].raw().find("a/ref/manifest/").or_else(-1) >= 0)
 
 
 def test_decode_chunk_body_refuses_truncation() raises:
@@ -227,13 +227,13 @@ def test_sidecar_and_catalog() raises:
         _ = m.cas_catalog_sidecar(_body(6), c1.etag)
     except e:
         stale = String(e)
-    assert_true(stale.find("precondition") >= 0, stale)
+    assert_true(stale.find("precondition").or_else(-1) >= 0, stale)
     var dup = String("")
     try:
         _ = m.cas_catalog_sidecar(_body(6), String(""))
     except e:
         dup = String(e)
-    assert_true(dup.find("precondition") >= 0, dup)
+    assert_true(dup.find("precondition").or_else(-1) >= 0, dup)
     assert_equal(len(m.read_catalog_sidecar().blob), 4)
     # The gate was released on the refusals: a write-locked verb runs.
     _ = m.advance_log_start(Int64(0), Int64(0), String(""))
@@ -423,7 +423,7 @@ def test_async_take_arms() raises:
         _ = resumed.take(wal)
     except e:
         msg = String(e)
-    assert_true(msg.find("put not ready") >= 0, msg)
+    assert_true(msg.find("put not ready").or_else(-1) >= 0, msg)
     # A resumed op over a completed create finishes it.
     _ = wal.store_mut().inner.cas_put_start[NoopSink](
         Path.parse(String("a/async/manifest/00000000000000000001.chunk")),

@@ -341,7 +341,7 @@ def test_spread_corners() raises:
     # A minted shard id with no nonce supplied draws one (never "-1").
     var sid = mint_shard_id("inst", 2)
     assert_true(sid.startswith("inst-"))
-    assert_true(sid.find("-w2-") > 0)
+    assert_true(sid.find("-w2-").or_else(-1) > 0)
     assert_false(sid.endswith("--1"))
 
 

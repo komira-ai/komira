@@ -209,8 +209,8 @@ def test_a_nested_type_keeps_its_json_text() raises:
     )
     var tags = md.schema_by_id(0).fields[2].type_name
     assert_true(tags.startswith("{"))
-    assert_true(tags.find("\"list\"") >= 0)
-    assert_true(tags.find("\"element\"") >= 0)
+    assert_true(tags.find("\"list\"").or_else(-1) >= 0)
+    assert_true(tags.find("\"element\"").or_else(-1) >= 0)
     assert_false(Bool(md.current_snapshot_id))
 
 

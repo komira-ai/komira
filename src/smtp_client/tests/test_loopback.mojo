@@ -177,7 +177,7 @@ def test_starttls_auth_and_message() raises:
     assert_true(res.is_accepted(), res.stage + " " + String(res.code) + " " + res.text)
     assert_equal(res.code, 250)
     var marker = String("queued as ")
-    assert_true(res.text.find(marker) >= 0, res.text)
+    assert_true(res.text.find(marker).or_else(-1) >= 0, res.text)
     assert_equal(len(res.recipients), 1)
     assert_true(res.recipients[0].accepted)
     assert_equal(_inbox_count(rig, String("bob@example.com")), 1)
@@ -213,7 +213,7 @@ def test_wrong_password() raises:
     assert_true(res.is_permanent())
     assert_equal(res.stage, "auth")
     assert_equal(res.code, 535)
-    assert_false(res.text.find("not-the-password") >= 0, res.text)
+    assert_false(res.text.find("not-the-password").or_else(-1) >= 0, res.text)
     assert_equal(_inbox_count(rig, String("bob@example.com")), 0)
     assert_equal(rig[].delivery.deliveries, 0)
 
@@ -283,7 +283,7 @@ def test_starttls_not_offered_by_server() raises:
     except e:
         msg = String(e)
     assert_true(msg.startswith("SmtpSecurity"), msg)
-    assert_true(msg.find("STARTTLS") >= 0, msg)
+    assert_true(msg.find("STARTTLS").or_else(-1) >= 0, msg)
     assert_equal(rig[].delivery.deliveries, 0)
     assert_equal(_inbox_count(rig, String("bob@example.com")), 0)
 

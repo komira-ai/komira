@@ -581,7 +581,7 @@ def test_abi_version_mismatch_is_refused_by_name() raises:
         _ = bad^
     except e:
         raised = True
-        assert_true(String(e).find(String("vtable ABI")) >= 0)
+        assert_true(String(e).find(String("vtable ABI")).or_else(-1) >= 0)
     assert_true(raised)
     # ⭐ AND THE CONNECTOR WAS NEVER OPENED -- the refusal is before the first
     # side effect, not after it.

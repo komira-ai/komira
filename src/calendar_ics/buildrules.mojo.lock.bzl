@@ -56,11 +56,11 @@ GRAPH_JSON = r'''{
       "root": "src/calendar_ics/src/calendar_ics",
       "srcs": [
         {"path": "src/calendar_ics/src/calendar_ics/__init__.mojo", "sha256": "ecacef237e9bfd43db5b934b93abe19fb044c16b6b2d12e71cbf2aecb8bc3c9f"},
-        {"path": "src/calendar_ics/src/calendar_ics/props.mojo", "sha256": "3fdae050d9b2c200a2f77ba36a32edfa3a909d7fe7c04c17618130834904c89a"},
+        {"path": "src/calendar_ics/src/calendar_ics/props.mojo", "sha256": "331d23281b77dcb42afbbfd85c46285c6c2ac5140e10e77e3341f9b32984da0d"},
         {"path": "src/calendar_ics/src/calendar_ics/read.mojo", "sha256": "7d5e9cb53f64cec289d16db5f7195131991425805928c0ac8b17fb27b06693c1"},
         {"path": "src/calendar_ics/src/calendar_ics/read_event.mojo", "sha256": "a46201e76abb99bcedb661181a58663ce9d0c5a71ec0b799490c3b49adda5883"},
         {"path": "src/calendar_ics/src/calendar_ics/report.mojo", "sha256": "835deeff3ab86cf280510e4f261f52e888dff1ffafb43e862c054651bf942256"},
-        {"path": "src/calendar_ics/src/calendar_ics/rrule.mojo", "sha256": "12fe7214592424d490b269c85919dd7506858c458a3ccdc9ab01973d3c8463ae"},
+        {"path": "src/calendar_ics/src/calendar_ics/rrule.mojo", "sha256": "93ebe76b56692ccd10d27fd4bfaf5555c18d70389ea8638d3e469178adebfd56"},
         {"path": "src/calendar_ics/src/calendar_ics/tree.mojo", "sha256": "caf6b199c8aa57017802fc11edf76639e075f42569eeab75f13939fcc8157c57"},
         {"path": "src/calendar_ics/src/calendar_ics/values.mojo", "sha256": "d941a72bf069c44113b0491f597dec71ef100aaf1df8a81233cca5450bc3a381"},
         {"path": "src/calendar_ics/src/calendar_ics/vtimezone.mojo", "sha256": "97713b6a969b4e7140844021fd56c0cafc0e967e5406952aaa7761830c3de3be"},
@@ -79,7 +79,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_read.mojo", "sha256": "da1780c0e95e636e7f09ef43276168f4135e586a72c0323dfa9e49eaf7843498"}
+        {"path": "src/calendar_ics/tests/test_read.mojo", "sha256": "286ce464958ca75cf11bb4c5d33318cdc95c0167504c36a1af44fc323d645dad"}
       ],
       "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -121,7 +121,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "49afdf0a5610578f1154afd60c5395a0bc8f02ef4b1d2ee863d210403c107eda"}
+        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "40e156cd6f6e8f3a0c2df15392155ae928f126121a395ae4e3f0fcd9295b71e9"}
       ],
       "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -163,7 +163,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "7d033f842c394cc33cf8f5c2ea8560682094ba067a44cd4a7e5b808f7837c381"}
+        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "4212ae5d84b8ce70cbf6ca1c5e3b870bd81c98f1bd6300a7556a145d3bac62d2"}
       ],
       "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -308,11 +308,11 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/calendar_ics/src/calendar_ics",
       "srcs": [
         {"path": "src/calendar_ics/src/calendar_ics/__init__.mojo", "sha256": "ecacef237e9bfd43db5b934b93abe19fb044c16b6b2d12e71cbf2aecb8bc3c9f"},
-        {"path": "src/calendar_ics/src/calendar_ics/props.mojo", "sha256": "3fdae050d9b2c200a2f77ba36a32edfa3a909d7fe7c04c17618130834904c89a"},
+        {"path": "src/calendar_ics/src/calendar_ics/props.mojo", "sha256": "331d23281b77dcb42afbbfd85c46285c6c2ac5140e10e77e3341f9b32984da0d"},
         {"path": "src/calendar_ics/src/calendar_ics/read.mojo", "sha256": "7d5e9cb53f64cec289d16db5f7195131991425805928c0ac8b17fb27b06693c1"},
         {"path": "src/calendar_ics/src/calendar_ics/read_event.mojo", "sha256": "a46201e76abb99bcedb661181a58663ce9d0c5a71ec0b799490c3b49adda5883"},
         {"path": "src/calendar_ics/src/calendar_ics/report.mojo", "sha256": "835deeff3ab86cf280510e4f261f52e888dff1ffafb43e862c054651bf942256"},
-        {"path": "src/calendar_ics/src/calendar_ics/rrule.mojo", "sha256": "12fe7214592424d490b269c85919dd7506858c458a3ccdc9ab01973d3c8463ae"},
+        {"path": "src/calendar_ics/src/calendar_ics/rrule.mojo", "sha256": "93ebe76b56692ccd10d27fd4bfaf5555c18d70389ea8638d3e469178adebfd56"},
         {"path": "src/calendar_ics/src/calendar_ics/tree.mojo", "sha256": "caf6b199c8aa57017802fc11edf76639e075f42569eeab75f13939fcc8157c57"},
         {"path": "src/calendar_ics/src/calendar_ics/values.mojo", "sha256": "d941a72bf069c44113b0491f597dec71ef100aaf1df8a81233cca5450bc3a381"},
         {"path": "src/calendar_ics/src/calendar_ics/vtimezone.mojo", "sha256": "97713b6a969b4e7140844021fd56c0cafc0e967e5406952aaa7761830c3de3be"},
@@ -331,7 +331,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_read.mojo", "sha256": "da1780c0e95e636e7f09ef43276168f4135e586a72c0323dfa9e49eaf7843498"}
+        {"path": "src/calendar_ics/tests/test_read.mojo", "sha256": "286ce464958ca75cf11bb4c5d33318cdc95c0167504c36a1af44fc323d645dad"}
       ],
       "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -373,7 +373,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "49afdf0a5610578f1154afd60c5395a0bc8f02ef4b1d2ee863d210403c107eda"}
+        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "40e156cd6f6e8f3a0c2df15392155ae928f126121a395ae4e3f0fcd9295b71e9"}
       ],
       "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -415,7 +415,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "7d033f842c394cc33cf8f5c2ea8560682094ba067a44cd4a7e5b808f7837c381"}
+        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "4212ae5d84b8ce70cbf6ca1c5e3b870bd81c98f1bd6300a7556a145d3bac62d2"}
       ],
       "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -557,11 +557,11 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/calendar_ics/src/calendar_ics",
       "srcs": [
         {"path": "src/calendar_ics/src/calendar_ics/__init__.mojo", "sha256": "ecacef237e9bfd43db5b934b93abe19fb044c16b6b2d12e71cbf2aecb8bc3c9f"},
-        {"path": "src/calendar_ics/src/calendar_ics/props.mojo", "sha256": "3fdae050d9b2c200a2f77ba36a32edfa3a909d7fe7c04c17618130834904c89a"},
+        {"path": "src/calendar_ics/src/calendar_ics/props.mojo", "sha256": "331d23281b77dcb42afbbfd85c46285c6c2ac5140e10e77e3341f9b32984da0d"},
         {"path": "src/calendar_ics/src/calendar_ics/read.mojo", "sha256": "7d5e9cb53f64cec289d16db5f7195131991425805928c0ac8b17fb27b06693c1"},
         {"path": "src/calendar_ics/src/calendar_ics/read_event.mojo", "sha256": "a46201e76abb99bcedb661181a58663ce9d0c5a71ec0b799490c3b49adda5883"},
         {"path": "src/calendar_ics/src/calendar_ics/report.mojo", "sha256": "835deeff3ab86cf280510e4f261f52e888dff1ffafb43e862c054651bf942256"},
-        {"path": "src/calendar_ics/src/calendar_ics/rrule.mojo", "sha256": "12fe7214592424d490b269c85919dd7506858c458a3ccdc9ab01973d3c8463ae"},
+        {"path": "src/calendar_ics/src/calendar_ics/rrule.mojo", "sha256": "93ebe76b56692ccd10d27fd4bfaf5555c18d70389ea8638d3e469178adebfd56"},
         {"path": "src/calendar_ics/src/calendar_ics/tree.mojo", "sha256": "caf6b199c8aa57017802fc11edf76639e075f42569eeab75f13939fcc8157c57"},
         {"path": "src/calendar_ics/src/calendar_ics/values.mojo", "sha256": "d941a72bf069c44113b0491f597dec71ef100aaf1df8a81233cca5450bc3a381"},
         {"path": "src/calendar_ics/src/calendar_ics/vtimezone.mojo", "sha256": "97713b6a969b4e7140844021fd56c0cafc0e967e5406952aaa7761830c3de3be"},
@@ -580,7 +580,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_read.mojo", "sha256": "da1780c0e95e636e7f09ef43276168f4135e586a72c0323dfa9e49eaf7843498"}
+        {"path": "src/calendar_ics/tests/test_read.mojo", "sha256": "286ce464958ca75cf11bb4c5d33318cdc95c0167504c36a1af44fc323d645dad"}
       ],
       "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -622,7 +622,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "49afdf0a5610578f1154afd60c5395a0bc8f02ef4b1d2ee863d210403c107eda"}
+        {"path": "src/calendar_ics/tests/test_round_trip_edges.mojo", "sha256": "40e156cd6f6e8f3a0c2df15392155ae928f126121a395ae4e3f0fcd9295b71e9"}
       ],
       "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -664,7 +664,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "7d033f842c394cc33cf8f5c2ea8560682094ba067a44cd4a7e5b808f7837c381"}
+        {"path": "src/calendar_ics/tests/test_write.mojo", "sha256": "4212ae5d84b8ce70cbf6ca1c5e3b870bd81c98f1bd6300a7556a145d3bac62d2"}
       ],
       "deps": ["komira-ai/calendar_ics@0.1.0#mojo1.3.0/lib", "komira-ai/proto_codec@0.1.0#mojo1.3.0/lib"],
       "natives": [],

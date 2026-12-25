@@ -146,7 +146,7 @@ struct _Expr(Copyable, Movable):
 
 def _listed(words: String, word: String) -> Bool:
     """Whether `word` is one of the space-separated `words`."""
-    return words.find(" " + word + " ") >= 0
+    return words.find(" " + word + " ").or_else(-1) >= 0
 
 
 def _summary(doc: String) -> String:
@@ -713,11 +713,11 @@ def _resume_offset(text: String, p: _Parser) -> Int:
             return t.offset
     var b = text.as_bytes()
     var offset = p.stmt_offset
-    var i = text.find("\n", offset)
+    var i = text.find("\n", offset).or_else(-1)
     while i >= 0:
         if i + 1 < len(b) and is_starlark_name_start(b[i + 1]):
             return i + 1
-        i = text.find("\n", i + 1)
+        i = text.find("\n", i + 1).or_else(-1)
     return -1
 
 

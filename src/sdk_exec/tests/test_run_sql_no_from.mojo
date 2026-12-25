@@ -173,7 +173,7 @@ def test_int32_range_bounds_of_a_result_literal() raises:
     var big = run_sql(ctx, "select 18446744073709551615 as b")
     assert_false(big.ok())
     assert_equal(big.refusal.value().step, "bind")
-    assert_true(big.refusal.value().reason.find("past BIGINT") >= 0)
+    assert_true(big.refusal.value().reason.find("past BIGINT").or_else(-1) >= 0)
 
 
 def test_a_from_less_expression_and_count() raises:
@@ -225,7 +225,7 @@ def test_a_literal_over_a_parquet_table() raises:
     )
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     register_parquet(ctx, "t", path)
     var batch = _run(ctx, "select 1 as one from t")
     assert_equal(batch.num_rows(), 5)
@@ -243,7 +243,7 @@ def test_the_context_runs_on_after_from_less_queries() raises:
     var bytes = write_record_batch_to_parquet_bytes(_i64_batch("k", values))
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     register_parquet(ctx, "t", path)
     _expect_int32(_run(ctx, "select 1 as n"), 0, "n", 1)
     var count = _run(ctx, "select count(*) as c from t")

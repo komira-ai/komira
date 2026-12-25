@@ -94,7 +94,7 @@ def test_a_file_is_pinned_when_the_digest_matches() raises:
     assert_false(flipped.is_pinned())
     assert_equal(flipped.sha256, _digest(String("the binary byteS")))
     assert_equal(flipped.size, 16)
-    assert_true(flipped.describe().find(flipped.sha256) >= 0)
+    assert_true(flipped.describe().find(flipped.sha256).or_else(-1) >= 0)
     var longer = check_against_pins(String("the binary bytes!").as_bytes(), pins, String("9.9.9"))
     assert_equal(longer.status, PIN_MISMATCH)
     assert_equal(longer.size, 17)
@@ -125,7 +125,7 @@ def test_the_release_archive_is_recognised_and_refused() raises:
     var got = check_against_pins(String("the archive bytes").as_bytes(), _table(), String("9.9.9"))
     assert_equal(got.status, PIN_IS_ARCHIVE)
     assert_false(got.is_pinned())
-    assert_true(got.describe().find(String("unpack")) >= 0)
+    assert_true(got.describe().find(String("unpack")).or_else(-1) >= 0)
 
 
 def test_an_unpinned_version_is_refused_whatever_the_bytes() raises:
@@ -176,9 +176,9 @@ def test_open_pinned_refuses_a_file_that_is_not_the_pinned_binary() raises:
     var path = dir + String("/not_duckdb.bin")
     Path(path).write_text(String("#!/bin/sh\nexit 0\n"))
     var other_bytes = _open_message(path, String("1.5.6"))
-    assert_true(other_bytes.find(String("is not the pinned duckdb 1.5.6 binary")) >= 0)
+    assert_true(other_bytes.find(String("is not the pinned duckdb 1.5.6 binary")).or_else(-1) >= 0)
     var unpinned = _open_message(path, String("8.8.8"))
-    assert_true(unpinned.find(String("no pin for duckdb 8.8.8")) >= 0)
+    assert_true(unpinned.find(String("no pin for duckdb 8.8.8")).or_else(-1) >= 0)
     assert_true(_open_message(dir + String("/missing.bin"), String("1.5.6")).byte_length() > 0)
 
 

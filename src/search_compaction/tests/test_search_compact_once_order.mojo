@@ -140,17 +140,17 @@ struct OrderProbeStore(
     def _note(self, path: Path) raises:
         var raw = path.raw()
         # Never observe our own marker writes.
-        if raw.find(String("__probe__/")) == 0:
+        if raw.find(String("__probe__/")).or_else(-1) == 0:
             return
-        if raw.find(String("/splits/merged-")) > 0:
+        if raw.find(String("/splits/merged-")).or_else(-1) > 0:
             if self._exists(_PROBE_FAIL_PUT):
                 raise Error("injected: the merged object write failed")
             self._mark(_PROBE_DATA_SEEN)
             self._mark(String(_PROBE_WROTE) + raw)
             return
         if (
-            raw.find(String("/_lineage/_base/manifest/")) > 0
-            and raw.find(String(".chunk")) > 0
+            raw.find(String("/_lineage/_base/manifest/")).or_else(-1) > 0
+            and raw.find(String(".chunk")).or_else(-1) > 0
         ):
             # The question, asked at the only moment it can be answered.
             if self._exists(_PROBE_DATA_SEEN):
@@ -193,11 +193,11 @@ struct OrderProbeStore(
         # The reap is the only reader of a tombstone, so the first tombstone
         # read marks the point where the pass has left the snapshot (which also
         # reads chunks) and entered the reap.
-        if raw.find(String("/logs/meta/tombstones/")) > 0:
+        if raw.find(String("/logs/meta/tombstones/")).or_else(-1) > 0:
             self._mark(_PROBE_REAP_REACHED)
         if (
-            raw.find(String("/logs/meta/manifest/")) > 0
-            and raw.find(String(".chunk")) > 0
+            raw.find(String("/logs/meta/manifest/")).or_else(-1) > 0
+            and raw.find(String(".chunk")).or_else(-1) > 0
             and self._exists(_PROBE_FAIL_READS)
             and self._exists(_PROBE_REAP_REACHED)
             and not self._exists(_PROBE_FAIL_FIRED)
@@ -450,7 +450,7 @@ def test_a_failed_object_write_publishes_nothing_and_an_orphan_is_replaced() rai
     try:
         _ = _pass(probe, Int64(1_000_000), 953)
     except e:
-        raised = String(e).find(String("injected")) >= 0
+        raised = String(e).find(String("injected")).or_else(-1) >= 0
     assert_true(raised, "3: the pass raises the object write failure")
     # Nothing was published and nothing was retired.
     assert_false(

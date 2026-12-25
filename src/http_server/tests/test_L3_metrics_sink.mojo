@@ -444,7 +444,7 @@ def _code_lines(text: String) -> List[String]:
             if triples % 2 == 1:
                 in_doc = True
             continue
-        var hash_at = raw.find(String("#"))
+        var hash_at = raw.find(String("#")).or_else(-1)
         if hash_at >= 0:
             out.append(String(raw[byte=0:hash_at]))
         else:
@@ -493,7 +493,7 @@ def test_shipped_source_has_no_deferred_send_machinery() raises:
         )
         for f in range(len(forbidden)):
             assert_true(
-                code.find(forbidden[f]) < 0,
+                code.find(forbidden[f]).or_else(-1) < 0,
                 String("`")
                 + forbidden[f]
                 + String("` appears in the CODE of ")
@@ -508,7 +508,7 @@ def test_shipped_source_has_no_deferred_send_machinery() raises:
     # call site must be present.
     var metrics_code = _joined_code(String(_METRICS_SRC))
     assert_true(
-        metrics_code.find(String("self._sink.record(")) >= 0,
+        metrics_code.find(String("self._sink.record(")).or_else(-1) >= 0,
         "MetricsMiddleware must call the sink INLINE in its after phase",
     )
     print("    OK — 1 source, 5 forbidden tokens, inline call site present")

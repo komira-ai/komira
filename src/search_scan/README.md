@@ -107,6 +107,6 @@ var refused = False
 try:
     _ = drain_scan(resolver, ScanRequest(resolve_for_execution(resolver, plan)))
 except e:
-    refused = String(e).find("SEARCH_ANALYZER_MISMATCH") >= 0
+    refused = String(e).find("SEARCH_ANALYZER_MISMATCH").or_else(-1) >= 0
 assert_true(refused)
 ```

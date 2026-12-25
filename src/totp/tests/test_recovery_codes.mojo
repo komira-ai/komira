@@ -110,8 +110,8 @@ def test_stored_form() raises:
     codes.append("0a0b0c0d0e0f10111213")
     var stored = recovery_hashes_json(codes)
     assert_equal(stored, '["' + HASH_00_09 + '","' + HASH_0A_13 + '"]')
-    assert_true(stored.find(codes[0]) < 0)
-    assert_true(stored.find(codes[1]) < 0)
+    assert_true(stored.find(codes[0]).or_else(-1) < 0)
+    assert_true(stored.find(codes[1]).or_else(-1) < 0)
     assert_equal(recovery_hashes_json(List[String]()), "[]")
 
 

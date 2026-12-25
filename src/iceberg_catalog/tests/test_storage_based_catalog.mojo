@@ -49,7 +49,7 @@ def test_dotted_namespace_and_table_do_not_collide() raises:
         var _r = c.load_table(String("a"), String("b.c"))
     except e:
         raised = True
-        assert_true(String(e).find("no table registered") >= 0)
+        assert_true(String(e).find("no table registered").or_else(-1) >= 0)
     assert_true(raised)
 
     # Both identifiers registered: each resolves to its own location.

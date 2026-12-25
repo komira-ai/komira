@@ -423,7 +423,7 @@ def _read(
                 + _position(i)
                 + String(" (flags are --name=value)")
             )
-        var eq = a.find(String("="))
+        var eq = a.find(String("=")).or_else(-1)
         if eq < 0:
             if not _is_flag_name(a):
                 raise Error(

@@ -365,7 +365,7 @@ def _check_setting_url(flag: String, value: String) raises:
     var b = value.as_bytes()
     if len(b) > SETTING_URL_MAX_BYTES or not _printable_ascii(b, False):
         _refuse(flag + String(" is not an absolute URI of printable ASCII"))
-    var colon = value.find(String(":"))
+    var colon = value.find(String(":")).or_else(-1)
     if not _is_scheme(b, colon) or colon == len(b) - 1:
         _refuse(flag + String(" is not an absolute URI (a scheme, :, the rest)"))
     var start = colon + 1

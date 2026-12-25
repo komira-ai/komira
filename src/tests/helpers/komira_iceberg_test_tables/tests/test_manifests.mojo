@@ -465,10 +465,10 @@ def test_long_int_and_date_partitions() raises:
     partition.append(TableColumn(2, "b", TT_INT, True))
     partition.append(TableColumn(3, "c", TT_DATE, True))
     var schema = manifest_entry_schema_json(partition)
-    assert_true(schema.find('{"name":"a","type":["null","long"],"default":null,"field-id":1000}') >= 0, schema)
-    assert_true(schema.find('{"name":"b","type":["null","int"],"default":null,"field-id":1001}') >= 0, schema)
+    assert_true(schema.find('{"name":"a","type":["null","long"],"default":null,"field-id":1000}').or_else(-1) >= 0, schema)
+    assert_true(schema.find('{"name":"b","type":["null","int"],"default":null,"field-id":1001}').or_else(-1) >= 0, schema)
     assert_true(
-        schema.find('{"name":"c","type":["null",{"type":"int","logicalType":"date"}],"default":null,"field-id":1002}') >= 0,
+        schema.find('{"name":"c","type":["null",{"type":"int","logicalType":"date"}],"default":null,"field-id":1002}').or_else(-1) >= 0,
         schema,
     )
     var cells = List[TableCell]()
@@ -491,7 +491,7 @@ def test_long_int_and_date_partitions() raises:
     var raw = _payload(bytes, 1)
     var reader = AvroByteReader(Span(raw))
     var line = _entry(reader, partition)
-    assert_true(line.find(" part=-5000000000,7,20819 ") >= 0, line)
+    assert_true(line.find(" part=-5000000000,7,20819 ").or_else(-1) >= 0, line)
 
 
 def test_a_partition_column_of_another_type_is_refused() raises:

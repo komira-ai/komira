@@ -37,7 +37,7 @@ def _green() -> String:
 
 def _has(problems: List[String], fragment: String) -> Bool:
     for ref p in problems:
-        if p.find(fragment) >= 0:
+        if p.find(fragment).or_else(-1) >= 0:
             return True
     return False
 

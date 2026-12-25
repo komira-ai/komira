@@ -40,10 +40,10 @@ def _read_file_bytes(path: String) raises -> List[UInt8]:
     var n = Int(fh.seek(0, 1))
     _ = fh.seek(0, 0)
     if n == 0:
-        fh.close()
+        fh^.close()
         return List[UInt8]()
     var out = fh.read_bytes(n)
-    fh.close()
+    fh^.close()
     return out^
 
 

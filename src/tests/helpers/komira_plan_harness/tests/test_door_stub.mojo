@@ -167,7 +167,7 @@ def test_fill_length_mismatch_is_caught() raises:
     var door = PlanDoor.open(LIB)
     var msg = _error_of(door, _plan(PLAN_SHORT_FILL), True)
     _assert_starts(msg, "PLAN_DOOR_LENGTH_MISMATCH: the probe reported ")
-    assert_true(msg.find(" bytes, the fill reported ") > 0, msg)
+    assert_true(msg.find(" bytes, the fill reported ").or_else(-1) > 0, msg)
     # Door A answers the same plan with the table.
     require_table_matches(EXPECTED, door.plan_stream(_plan(PLAN_SHORT_FILL)))
 

@@ -307,7 +307,7 @@ def test_start_path_412_reruns_prelude_and_commits() raises:
         "the victim's commit DONE after the START-path 412 re-run",
     )
     assert_true(
-        op_v.err_text().find("create-CAS start") < 0,
+        op_v.err_text().find("create-CAS start").or_else(-1) < 0,
         "the victim must NOT carry the terminal 'create-CAS start: ...412...'"
         " error the buggy START path set: " + op_v.err_text(),
     )

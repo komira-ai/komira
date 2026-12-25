@@ -62,7 +62,7 @@ def _first_line_with(text: String, key: String) -> String:
     for line in text.split("\n"):
         var l = String(line)
         if l.startswith(key):
-            var at = l.find(":")
+            var at = l.find(":").or_else(-1)
             return String(l[byte = at + 1 : l.byte_length()].strip()) if at >= 0 else ""
     return ""
 

@@ -223,7 +223,7 @@ def _validate_repository(repository: String) raises:
         raise Error(String("oci: the repository is empty"))
     if repository.startswith(String("/")) or repository.endswith(String("/")):
         raise Error(String("oci: the repository '") + repository + String("' has a leading or trailing '/'"))
-    if repository.find(String("//")) >= 0 or repository.find(String("..")) >= 0:
+    if repository.find(String("//")).or_else(-1) >= 0 or repository.find(String("..")).or_else(-1) >= 0:
         raise Error(String("oci: the repository '") + repository + String("' has an empty or '..' segment"))
     for i in range(n):
         var c = UInt8(ord(repository[byte=i]))
@@ -246,7 +246,7 @@ def _validate_repository(repository: String) raises:
 def _validate_registry(registry: String) raises:
     if registry.byte_length() == 0:
         raise Error(String("oci: the registry host is empty"))
-    if registry.find(String("/")) >= 0 or registry.find(String(":")) >= 0:
+    if registry.find(String("/")).or_else(-1) >= 0 or registry.find(String(":")).or_else(-1) >= 0:
         raise Error(
             String("oci: the registry '")
             + registry

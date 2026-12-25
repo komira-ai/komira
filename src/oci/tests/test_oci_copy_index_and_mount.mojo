@@ -174,9 +174,9 @@ def test_manifest_list_copies_every_child() raises:
     var fetched_b = False
     for i in range(log.call_count()):
         if log.call_method(i) == HTTP_METHOD_GET:
-            if log.call_path(i).find(digest_a) >= 0:
+            if log.call_path(i).find(digest_a).or_else(-1) >= 0:
                 fetched_a = True
-            if log.call_path(i).find(digest_b) >= 0:
+            if log.call_path(i).find(digest_b).or_else(-1) >= 0:
                 fetched_b = True
     assert_true(fetched_a, "the amd64 child manifest was fetched")
     assert_true(fetched_b, "the arm64 child manifest was fetched")
@@ -187,10 +187,10 @@ def test_manifest_list_copies_every_child() raises:
         if log.call_method(i) == HTTP_METHOD_HEAD:
             var p = log.call_path(i)
             if (
-                p.find(cfg_a) >= 0
-                or p.find(lay_a) >= 0
-                or p.find(cfg_b) >= 0
-                or p.find(lay_b) >= 0
+                p.find(cfg_a).or_else(-1) >= 0
+                or p.find(lay_a).or_else(-1) >= 0
+                or p.find(cfg_b).or_else(-1) >= 0
+                or p.find(lay_b).or_else(-1) >= 0
             ):
                 probed += 1
     assert_equal(
@@ -268,11 +268,11 @@ def test_blob_mount_declined_falls_back_to_upload() raises:
     assert_equal(log.call_method(2), HTTP_METHOD_POST, "call 2 is the mount POST")
     var mount_path = log.call_path(2)
     assert_true(
-        mount_path.find(String("mount=") + config_digest) >= 0,
+        mount_path.find(String("mount=") + config_digest).or_else(-1) >= 0,
         "the mount names the blob digest, got: " + mount_path,
     )
     assert_true(
-        mount_path.find(String("from=") + _SRC_REPO) >= 0,
+        mount_path.find(String("from=") + _SRC_REPO).or_else(-1) >= 0,
         "the mount names the SOURCE repository, got: " + mount_path,
     )
 

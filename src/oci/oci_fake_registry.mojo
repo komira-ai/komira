@@ -239,7 +239,7 @@ struct FakeOciRegistry(OciTransport, Movable, Deinitable):
     def count_calls(self, method: UInt8, path_contains: String) -> Int:
         var n = 0
         for i in range(len(self._call_path)):
-            if self._call_method[i] == method and self._call_path[i].find(path_contains) >= 0:
+            if self._call_method[i] == method and self._call_path[i].find(path_contains).or_else(-1) >= 0:
                 n += 1
         return n
 
@@ -265,7 +265,7 @@ struct FakeOciRegistry(OciTransport, Movable, Deinitable):
             if (
                 self._fault_left[i] > 0
                 and self._fault_method[i] == request.method
-                and request.path.find(self._fault_path[i]) >= 0
+                and request.path.find(self._fault_path[i]).or_else(-1) >= 0
             ):
                 if self._fault_skip[i] > 0:
                     self._fault_skip[i] -= 1
@@ -291,7 +291,7 @@ struct FakeOciRegistry(OciTransport, Movable, Deinitable):
             return _plain(404)
         var rest = String(request.path[byte=4:])
 
-        var up = rest.find(String("/blobs/uploads/"))
+        var up = rest.find(String("/blobs/uploads/")).or_else(-1)
         if up >= 0:
             var repo = String(rest[byte=:up])
             var tail = String(rest[byte = up + 15 :])
@@ -300,7 +300,7 @@ struct FakeOciRegistry(OciTransport, Movable, Deinitable):
             if request.method == HTTP_METHOD_PUT:
                 return self._finish_upload(repo, tail, request)
             return _plain(405)
-        var bl = rest.find(String("/blobs/"))
+        var bl = rest.find(String("/blobs/")).or_else(-1)
         if bl >= 0:
             var repo = String(rest[byte=:bl])
             var digest = String(rest[byte = bl + 7 :])
@@ -314,7 +314,7 @@ struct FakeOciRegistry(OciTransport, Movable, Deinitable):
                         return r^
                 return _plain(404)
             return _plain(405)
-        var mf = rest.find(String("/manifests/"))
+        var mf = rest.find(String("/manifests/")).or_else(-1)
         if mf >= 0:
             var repo = String(rest[byte=:mf])
             var reference = String(rest[byte = mf + 11 :])
@@ -353,7 +353,7 @@ struct FakeOciRegistry(OciTransport, Movable, Deinitable):
     def _finish_upload(
         mut self, repo: String, tail: String, mut request: OciRequest
     ) -> OciResponse:
-        var q = tail.find(String("?"))
+        var q = tail.find(String("?")).or_else(-1)
         if q < 0:
             return _plain(400)
         var id = String(tail[byte=:q])
@@ -364,11 +364,11 @@ struct FakeOciRegistry(OciTransport, Movable, Deinitable):
                 idx = i
         if idx < 0 or not self._sess_live[idx]:
             return _plain(404)
-        var d = query.find(String("digest="))
+        var d = query.find(String("digest=")).or_else(-1)
         if d < 0:
             return _plain(400)
         var digest = String(query[byte = d + 7 :])
-        var amp = digest.find(String("&"))
+        var amp = digest.find(String("&")).or_else(-1)
         if amp >= 0:
             var trimmed = String(digest[byte=:amp])
             digest = trimmed^

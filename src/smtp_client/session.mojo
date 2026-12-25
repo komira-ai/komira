@@ -87,12 +87,12 @@ struct NoWaitHook(WaitHook, Movable, Deinitable):
 
 def _redact(text: String, needle: String) -> String:
     """`text` with every occurrence of `needle` replaced by `***`."""
-    if needle.byte_length() == 0 or text.find(needle) < 0:
+    if needle.byte_length() == 0 or text.find(needle).or_else(-1) < 0:
         return text
     var out = String("")
     var at = 0
     while True:
-        var i = text.find(needle, at)
+        var i = text.find(needle, at).or_else(-1)
         if i < 0:
             out += String(text[byte=at : text.byte_length()])
             break

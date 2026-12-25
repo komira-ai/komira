@@ -335,7 +335,7 @@ struct SharedInMemoryConditionalStore(
         var p = prefix.raw()
         # Isolate the shard-DISCOVERY LIST (the `/_lineage/` keyspace) from the
         # LEAF's WAL-head + catalog LISTs (adaptive index sharding).
-        if p.find("/_lineage/") >= 0:
+        if p.find("/_lineage/").or_else(-1) >= 0:
             self._map[].n_list_lineage += Int64(1)
         var objects = List[ObjectMeta]()
         ref m = self._map[]

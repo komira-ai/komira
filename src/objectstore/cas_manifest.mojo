@@ -376,7 +376,7 @@ def is_lease_fenced(msg: String) -> Bool:
     at-least-once `append` path for a stale displaced writer.
     The broker maps a true result to the same fenced Kafka code the idempotent
     `IDEMPOTENT_FENCED` outcome maps to."""
-    return msg.find(_LEASE_FENCED_MARKER) >= 0
+    return msg.find(_LEASE_FENCED_MARKER).or_else(-1) >= 0
 
 # THROUGHPUT GATE (exactly-once): whether the WINNER advances its staged sentinel ->
 # committed on the HOT commit path (Step 3 finalize). OFF by default — the
@@ -1223,7 +1223,7 @@ def _seq_from_moved_tombstone_key(key: String) -> Int64:
 
 @always_inline
 def _seq_after_marker(key: String, marker: String) -> Int64:
-    var idx = key.rfind(marker)
+    var idx = key.rfind(marker).or_else(-1)
     if idx < 0:
         return Int64(-1)
     var start = idx + marker.byte_length()
@@ -3706,7 +3706,7 @@ def _body_matches_producer_batch(
 def _seq_from_key(key: String) -> Int64:
     # Extract the <chunk_seq:020d> from "..../manifest/<020d>.chunk".
     var marker = String("/manifest/")
-    var idx = key.rfind(marker)
+    var idx = key.rfind(marker).or_else(-1)
     if idx < 0:
         return Int64(-1)
     var start = idx + marker.byte_length()
@@ -3776,11 +3776,11 @@ def _is_not_found(msg: String) -> Bool:
     `_is_precondition` below is narrowed the same way: `status=412`, never a
     bare `412`."""
     return (
-        msg.find("StoreError[NOT_FOUND]") >= 0
-        or msg.find("status=404") >= 0
-        or msg.find("not_found") >= 0
-        or msg.find("NotFound") >= 0
-        or msg.find("NoSuchKey") >= 0
+        msg.find("StoreError[NOT_FOUND]").or_else(-1) >= 0
+        or msg.find("status=404").or_else(-1) >= 0
+        or msg.find("not_found").or_else(-1) >= 0
+        or msg.find("NotFound").or_else(-1) >= 0
+        or msg.find("NoSuchKey").or_else(-1) >= 0
     )
 
 
@@ -3795,10 +3795,10 @@ def _is_precondition(msg: String) -> Bool:
     `precondition (412)`. Falsifier: `tests/test_precondition_is_anchored.mojo`
     (komira-ai/komira#1275)."""
     return (
-        msg.find("precondition") >= 0
-        or msg.find("Precondition") >= 0
-        or msg.find("status=412") >= 0
-        or msg.find("PreconditionFailed") >= 0
+        msg.find("precondition").or_else(-1) >= 0
+        or msg.find("Precondition").or_else(-1) >= 0
+        or msg.find("status=412").or_else(-1) >= 0
+        or msg.find("PreconditionFailed").or_else(-1) >= 0
     )
 
 
@@ -3835,7 +3835,7 @@ def is_retryable_contention(msg: String) -> Bool:
     `MetadataStore` trait raises `Error`, not a typed variant, in Mojo 1.0.0b1).
     The `exhausted` token is required too so an unrelated message that merely
     contains `(retryable)` is not mis-classified."""
-    return msg.find("(retryable)") >= 0 and msg.find("exhausted") >= 0
+    return msg.find("(retryable)").or_else(-1) >= 0 and msg.find("exhausted").or_else(-1) >= 0
 
 
 # =============================================================================

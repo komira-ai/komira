@@ -116,7 +116,7 @@ struct NoParquetFooters(SqlParquetFooters):
 
 def path_has_glob(path: String) -> Bool:
     """`path` holds a glob character (`*`, `?` or `[`)."""
-    return path.find("*") >= 0 or path.find("?") >= 0 or path.find("[") >= 0
+    return path.find("*").or_else(-1) >= 0 or path.find("?").or_else(-1) >= 0 or path.find("[").or_else(-1) >= 0
 
 
 def _tvf_format(kind: UInt8) -> String:

@@ -94,8 +94,8 @@ def test_service_code_only() raises:
     var req = build_get_products_request(PricingGetProductsRequest(String("AmazonS3")))
     _check_envelope(req)
     assert_equal(req.body_text(), '{"ServiceCode":"AmazonS3"}')
-    assert_false(req.body_text().find("Filters") >= 0)
-    assert_false(req.body_text().find("NextToken") >= 0)
+    assert_false(req.body_text().find("Filters").or_else(-1) >= 0)
+    assert_false(req.body_text().find("NextToken").or_else(-1) >= 0)
 
 
 def test_an_empty_filter_list_is_sent_as_empty() raises:

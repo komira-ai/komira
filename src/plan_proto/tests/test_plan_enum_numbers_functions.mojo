@@ -451,7 +451,7 @@ def main() raises:
     var last = String("")
     for i in range(len(L.names)):
         var row = L.names[i]
-        var dot = row.find(".")
+        var dot = row.find(".").or_else(-1)
         var enum_name = String(row[byte=0:dot])
         var value = String(row[byte = dot + 1 : row.byte_length()])
         if enum_name != last:

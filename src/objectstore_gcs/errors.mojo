@@ -39,7 +39,7 @@ def gcs_store_error_kind_from_message(msg: String) -> UInt8:
     after its kind (`StoreError[<KIND>] <method> gs://<bucket>/<key> ...`),
     and a key may itself contain `StoreError[...]`, which must not change the
     kind."""
-    var at = msg.find(String("StoreError["))
+    var at = msg.find(String("StoreError[")).or_else(-1)
     if at < 0:
         return GCS_ERR_NONE
     if _kind_at(msg, at, String("StoreError[NOT_FOUND]")):

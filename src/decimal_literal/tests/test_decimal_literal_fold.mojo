@@ -206,24 +206,24 @@ def test_limits() raises:
     # ... and raises when it does not: 38 nines plus one is 10^38.
     var nines38 = _digits_value("99999999999999999999999999999999999999", 38, 0)
     assert_true(
-        _refusal(BIN_ADD, nines38, _d(1, 1, 0)).find("Overflow in addition of DECIMAL(38)") >= 0,
+        _refusal(BIN_ADD, nines38, _d(1, 1, 0)).find("Overflow in addition of DECIMAL(38)").or_else(-1) >= 0,
         "38 nines + 1",
     )
     assert_true(
-        _refusal(BIN_SUB, _d(-1, 1, 0), nines38).find("Overflow in subtraction of DECIMAL(38)") >= 0,
+        _refusal(BIN_SUB, _d(-1, 1, 0), nines38).find("Overflow in subtraction of DECIMAL(38)").or_else(-1) >= 0,
         "-1 - 38 nines",
     )
     # An operand that does not fit the cut type is a cast error before any sum:
     # 38 nines plus 0.5 is cut to DECIMAL(38, 1), and the 38 nines at scale 1
     # are 39 digits. DuckDB: "Could not cast value ... to DECIMAL(38,1)".
     var cast_message = _refusal(BIN_ADD, nines38, _d(5, 2, 1))
-    assert_true(cast_message.find("Could not cast value") >= 0, cast_message)
-    assert_true(cast_message.find("DECIMAL(38,1)") >= 0, cast_message)
+    assert_true(cast_message.find("Could not cast value").or_else(-1) >= 0, cast_message)
+    assert_true(cast_message.find("DECIMAL(38,1)").or_else(-1) >= 0, cast_message)
     # The cast is of both operands: the same sum with the wide one on the
     # right is the same error.
     var cast_right = _refusal(BIN_ADD, _d(5, 2, 1), nines38)
-    assert_true(cast_right.find("Could not cast value") >= 0, cast_right)
-    assert_true(cast_right.find("DECIMAL(38,1)") >= 0, cast_right)
+    assert_true(cast_right.find("Could not cast value").or_else(-1) >= 0, cast_right)
+    assert_true(cast_right.find("DECIMAL(38,1)").or_else(-1) >= 0, cast_right)
     # A scale pushes the result past the limit the same way: 19 + 19.
     assert_true(
         Bool(decimal_fold_binary(BIN_ADD, _d(1, 19, 18), _d(1, 19, 18))),
@@ -309,19 +309,19 @@ def test_a_result_that_does_not_fit_its_cut_width_is_refused() raises:
     # 12345678.123 * 12345678.123: DECIMAL(11, 3) * DECIMAL(11, 3), cut to
     # DECIMAL(18, 6); the product 12345678123^2 is past 10^18.
     var m = _refusal(BIN_MUL, _d(12345678123, 11, 3), _d(12345678123, 11, 3))
-    assert_true(m.find("Overflow in multiplication of DECIMAL(18)") >= 0, m)
+    assert_true(m.find("Overflow in multiplication of DECIMAL(18)").or_else(-1) >= 0, m)
     # 123456789.12345 * 1234567: 12345678912345 * 1234567 > 10^18.
     m = _refusal(BIN_MUL, _d(12345678912345, 14, 5), _i(1234567))
-    assert_true(m.find("Overflow in multiplication of DECIMAL(18)") >= 0, m)
+    assert_true(m.find("Overflow in multiplication of DECIMAL(18)").or_else(-1) >= 0, m)
     # 1000000000 * 1000000000.5: DECIMAL(10, 0) * DECIMAL(11, 1), cut to 18.
     m = _refusal(BIN_MUL, _i(1000000000), _d(10000000005, 11, 1))
-    assert_true(m.find("Overflow in multiplication of DECIMAL(18)") >= 0, m)
+    assert_true(m.find("Overflow in multiplication of DECIMAL(18)").or_else(-1) >= 0, m)
     # 99999999999999999.9 + 99999999999999999.9 and the subtraction of the
     # negative.
     m = _refusal(BIN_ADD, _d(999999999999999999, 18, 1), _d(999999999999999999, 18, 1))
-    assert_true(m.find("Overflow in addition of DECIMAL(18)") >= 0, m)
+    assert_true(m.find("Overflow in addition of DECIMAL(18)").or_else(-1) >= 0, m)
     m = _refusal(BIN_SUB, _d(-999999999999999999, 18, 1), _d(999999999999999999, 18, 1))
-    assert_true(m.find("Overflow in subtraction of DECIMAL(18)") >= 0, m)
+    assert_true(m.find("Overflow in subtraction of DECIMAL(18)").or_else(-1) >= 0, m)
     # The sum just under the limit folds: 10^17 - 1 + 10^17 - 1 at 18 digits.
     _expect(
         BIN_ADD, _d(499999999999999999, 18, 1), _d(499999999999999999, 18, 1),
@@ -331,12 +331,12 @@ def test_a_result_that_does_not_fit_its_cut_width_is_refused() raises:
     # 40 digits, cut to 38, and the value has 40 digits.
     var big = _digits_value("99999999999999999999", 20, 10)
     m = _refusal(BIN_MUL, big, big)
-    assert_true(m.find("Overflow in multiplication of DECIMAL(38)") >= 0, m)
+    assert_true(m.find("Overflow in multiplication of DECIMAL(38)").or_else(-1) >= 0, m)
     # A product with a scale past 38: 0.00000000000000000001 (scale 20) times a
     # scale-36 factor.
     m = _refusal(BIN_MUL, _d(1, 21, 20), _d(1, 37, 36))
-    assert_true(m.find("Needed scale 56") >= 0, m)
-    assert_true(m.find("Max scale is 38") >= 0, m)
+    assert_true(m.find("Needed scale 56").or_else(-1) >= 0, m)
+    assert_true(m.find("Max scale is 38").or_else(-1) >= 0, m)
 
 
 def test_pairs_the_fold_does_not_cover() raises:
@@ -406,27 +406,27 @@ def test_integer_arithmetic_raises_where_duckdb_does() raises:
     # No promotion: INTEGER + INTEGER past int32 is an error, as are BIGINT
     # past int64 and HUGEINT past 2^127 - 1.
     var m = _refusal_int(BIN_ADD, _int(2147483647, 10), _int(1, 10))
-    assert_true(m.find("Overflow in addition of INT32") >= 0, m)
+    assert_true(m.find("Overflow in addition of INT32").or_else(-1) >= 0, m)
     m = _refusal_int(BIN_MUL, _int(2147483647, 10), _int(2, 10))
-    assert_true(m.find("Overflow in multiplication of INT32") >= 0, m)
+    assert_true(m.find("Overflow in multiplication of INT32").or_else(-1) >= 0, m)
     m = _refusal_int(BIN_SUB, _int(2147483647, 10), _int(-1, 10))
-    assert_true(m.find("Overflow in subtraction of INT32") >= 0, m)
+    assert_true(m.find("Overflow in subtraction of INT32").or_else(-1) >= 0, m)
     m = _refusal_int(BIN_SUB, _int(-2147483647, 10), _int(2, 10))
-    assert_true(m.find("INT32") >= 0, m)
+    assert_true(m.find("INT32").or_else(-1) >= 0, m)
     m = _refusal_int(BIN_ADD, _int(Int(Int64.MAX), 19), _int(1, 10))
-    assert_true(m.find("Overflow in addition of INT64") >= 0, m)
+    assert_true(m.find("Overflow in addition of INT64").or_else(-1) >= 0, m)
     m = _refusal_int(BIN_MUL, _int(Int(Int64.MAX), 19), _int(2, 10))
-    assert_true(m.find("INT64") >= 0, m)
+    assert_true(m.find("INT64").or_else(-1) >= 0, m)
     var max128 = ScalarValue.decimal128_i128((I128(1) << I128(127)) - I128(1), 38, 0)
     m = _refusal_int(BIN_ADD, max128, _int(1, 10))
-    assert_true(m.find("INT128") >= 0, m)
+    assert_true(m.find("INT128").or_else(-1) >= 0, m)
     # -2^127 is a HUGEINT (DuckDB: -170141183460469231731687303715884105727 - 1
     # is -170141183460469231731687303715884105728); one below it is not.
     m = _refusal_int(BIN_MUL, max128, _int(2, 10))
-    assert_true(m.find("INT128") >= 0, m)
+    assert_true(m.find("INT128").or_else(-1) >= 0, m)
     var negmax = ScalarValue.decimal128_i128(-((I128(1) << I128(127)) - I128(1)), 38, 0)
     m = _refusal_int(BIN_SUB, negmax, _int(2, 10))
-    assert_true(m.find("INT128") >= 0, m)
+    assert_true(m.find("INT128").or_else(-1) >= 0, m)
 
 
 def _refusal_int(op: UInt8, a: ScalarValue, b: ScalarValue) -> String:
@@ -452,17 +452,17 @@ def test_integer_remainder_and_division_truncate() raises:
     # A zero divisor is NULL in DuckDB; it is refused here, and so is the one
     # quotient outside the type (INTEGER minimum over -1).
     var m = _refusal_int(BIN_MOD, _int(7, 10), _int(0, 10))
-    assert_true(m.find("division by zero") >= 0, m)
+    assert_true(m.find("division by zero").or_else(-1) >= 0, m)
     m = _refusal_int(INTEGER_FOLD_IDIV, _int(7, 10), _int(0, 10))
-    assert_true(m.find("division by zero") >= 0, m)
+    assert_true(m.find("division by zero").or_else(-1) >= 0, m)
     m = _refusal_int(INTEGER_FOLD_IDIV, _int(-2147483648, 10), _int(-1, 10))
-    assert_true(m.find("INT32") >= 0, m)
+    assert_true(m.find("INT32").or_else(-1) >= 0, m)
     # `/` is a DOUBLE in DuckDB, not an integer: an integer fold of it is
     # refused rather than rounded.
     m = _refusal_int(BIN_DIV, _int(7, 10), _int(2, 10))
-    assert_true(m.find("only + - * % // are folded") >= 0, m)
+    assert_true(m.find("only + - * % // are folded").or_else(-1) >= 0, m)
     m = _refusal_int(BIN_MOD, _int(-2147483648, 10), _int(-1, 10))
-    assert_true(m.find("INT32") >= 0, m)
+    assert_true(m.find("INT32").or_else(-1) >= 0, m)
 
 
 def test_negating_an_integer_minimum_raises() raises:
@@ -471,12 +471,12 @@ def test_negating_an_integer_minimum_raises() raises:
     assert_equal(String(integer_negate(_int(-5, 19))), String(_int(5, 19)))
     # -(-2147483647 - 1), the INT32 and INT64 minima, and the HUGEINT minimum.
     var m = _refusal_negate(_int(-2147483648, 10))
-    assert_true(m.find("Overflow in negation of integer") >= 0, m)
+    assert_true(m.find("Overflow in negation of integer").or_else(-1) >= 0, m)
     m = _refusal_negate(_int(-Int(Int64.MAX) - 1, 19))
-    assert_true(m.find("Overflow in negation of integer") >= 0, m)
+    assert_true(m.find("Overflow in negation of integer").or_else(-1) >= 0, m)
     var min128 = ScalarValue.decimal128_i128(-(I128(1) << I128(127)), 38, 0)
     m = _refusal_negate(min128)
-    assert_true(m.find("Overflow in negation of integer") >= 0, m)
+    assert_true(m.find("Overflow in negation of integer").or_else(-1) >= 0, m)
     # The maxima negate; the INT32 minimum as a BIGINT (-2147483648 the literal)
     # negates; the HUGEINT minimum is a value (-(2^127 - 1) - 1).
     assert_equal(

@@ -202,7 +202,7 @@ def _put(path: String, batch: RecordBatch, rows_per_group: Int) raises:
     var bytes = write_record_batch_to_parquet_bytes(batch, max_rows_per_rg=rows_per_group)
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
 
 
 # The table `times`, 5 rows, k BIGINT NOT NULL 0..4 and nullable columns,
@@ -315,7 +315,7 @@ def _refusal(mut ctx: EngineContext, sql: String, step: String, reason: String) 
 def _footer(path: String) raises -> FileMetaData:
     var fh = open(path, "r")
     var bytes = fh.read_bytes()
-    fh.close()
+    fh^.close()
     var n = len(bytes)
     var flen = (
         Int(bytes[n - 8])

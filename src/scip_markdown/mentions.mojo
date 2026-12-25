@@ -82,12 +82,12 @@ def mention_parts(text: String) -> List[String]:
 
 def governed_package(entry: String) -> String:
     """The package a `governs:` entry names, or empty when it names none."""
-    var at = entry.find("//")
+    var at = entry.find("//").or_else(-1)
     if at >= 0 and (at == 0 or _is_identifier(String(entry[byte=0:at]))):
         var label = String(entry[byte = at + 2 : entry.byte_length()])
-        var colon = label.find(":")
+        var colon = label.find(":").or_else(-1)
         var name = String(label[byte = colon + 1 : label.byte_length()]) if colon >= 0 else String(
-            label[byte = label.rfind("/") + 1 : label.byte_length()]
+            label[byte = label.rfind("/").or_else(-1) + 1 : label.byte_length()]
         )
         return name if _is_identifier(name) else String()
     return entry if _is_identifier(entry) else String()

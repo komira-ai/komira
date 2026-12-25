@@ -71,13 +71,13 @@ def _request_complete(raw: List[UInt8]) raises -> Bool:
     var text = String(from_utf8=Span(raw))
     if text == "BYE":
         return True
-    var end = text.find("\r\n\r\n")
+    var end = text.find("\r\n\r\n").or_else(-1)
     if end < 0:
         return False
-    var at = text.find("Content-Length: ")
+    var at = text.find("Content-Length: ").or_else(-1)
     if at < 0 or at > end:
         return True
-    var line_end = text.find("\r\n", at)
+    var line_end = text.find("\r\n", at).or_else(-1)
     var length = atol(String(text[byte = at + 16 : line_end]))
     return text.byte_length() >= end + 4 + length
 
@@ -308,7 +308,7 @@ struct _EchoDispatcher(RequestDispatcher, Movable, Deinitable):
 
 
 def _body_of(request: String) -> String:
-    var at = request.find("\r\n\r\n")
+    var at = request.find("\r\n\r\n").or_else(-1)
     return String(request[byte = at + 4 : request.byte_length()])
 
 

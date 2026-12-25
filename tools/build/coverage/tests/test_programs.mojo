@@ -137,10 +137,10 @@ def test_program_nothing_runs_is_a_finding() raises:
     var f = a.findings[0].copy()
     assert_equal(f.package, "src/p")
     assert_equal(f.line, 0)
-    assert_true(f.message.find("`tool`") >= 0, f.message)
-    assert_true(f.message.find("src/p/mopm.toml") >= 0, f.message)
-    assert_true(f.message.find("no test target of the package depends on its built program") >= 0, f.message)
-    assert_true(f.message.find("add a test") >= 0, f.message)
+    assert_true(f.message.find("`tool`").or_else(-1) >= 0, f.message)
+    assert_true(f.message.find("src/p/mopm.toml").or_else(-1) >= 0, f.message)
+    assert_true(f.message.find("no test target of the package depends on its built program").or_else(-1) >= 0, f.message)
+    assert_true(f.message.find("add a test").or_else(-1) >= 0, f.message)
 
 
 def test_program_a_test_runs_is_excluded_without_a_finding() raises:
@@ -175,7 +175,7 @@ def test_evidence_is_per_program_path() raises:
     )
     var b = analyze(_report(), List[Input](), _repo(True, True), _held(), _sources(two), _enforce(_ran()))
     assert_equal(_kinds(b), "UnrunProgram@src/p/bins/other.mojo")
-    assert_true(b.findings[0].message.find("`other`") >= 0, b.findings[0].message)
+    assert_true(b.findings[0].message.find("`other`").or_else(-1) >= 0, b.findings[0].message)
     assert_equal(len(b.program_paths), 2)
     assert_equal(b.packages[b.package_index(String("src/p"))].line_found, 2)
 
@@ -456,7 +456,7 @@ def test_the_program_targets_flag() raises:
         _ = parse_args(twice)
     except e:
         raised = True
-        assert_true(String(e).find("given twice") >= 0, String(e))
+        assert_true(String(e).find("given twice").or_else(-1) >= 0, String(e))
     assert_true(raised)
     # A runs file that cannot be read is an input error, not "no program runs".
     var missing = args.copy()
@@ -712,7 +712,7 @@ def test_the_report_reads_the_program_targets() raises:
         var want = String("failure") if m == 2 else String("neutral")
         assert_equal(_result_kinds(dir + String("/result.json")), want + String(" UnrunProgram@src/p/bins/tool.mojo"))
         var summary = read_text(dir + String("/summary.md"))
-        assert_true(summary.find("**UnrunProgram** `src/p` `src/p/bins/tool.mojo`: bins entry `tool` of src/p/mopm.toml") >= 0, summary)
+        assert_true(summary.find("**UnrunProgram** `src/p` `src/p/bins/tool.mojo`: bins entry `tool` of src/p/mopm.toml").or_else(-1) >= 0, summary)
         var ran = _report_args(dir, mode, mode + String("_ran"))
         ran.append("--program-targets")
         ran.append(dir + String("/ran.json"))

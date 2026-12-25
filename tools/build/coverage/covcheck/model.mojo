@@ -74,7 +74,7 @@ struct FileCov(Copyable, Movable):
 
 def branch_line(key: String) -> Int:
     """The line of a branch key (the number before its first comma)."""
-    var c = key.find(",")
+    var c = key.find(",").or_else(-1)
     return parse_count(String(key[byte=0:c])) if c > 0 else -1
 
 

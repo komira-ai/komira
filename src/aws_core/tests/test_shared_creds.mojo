@@ -240,9 +240,9 @@ def _assert_named_error_without_canary(mut src: _Shared, expect: String) raises:
         raised = True
         var m = String(e)
         assert_true(m.startswith(SHARED_CREDS_REFRESH_FAILED), m)
-        assert_true(m.find(expect) >= 0, m)
-        assert_true(m.find("CANARY") < 0, "credential material in: " + m)
-        assert_true(m.find("ASIAROTATING") < 0, "a key id in: " + m)
+        assert_true(m.find(expect).or_else(-1) >= 0, m)
+        assert_true(m.find("CANARY").or_else(-1) < 0, "credential material in: " + m)
+        assert_true(m.find("ASIAROTATING").or_else(-1) < 0, "a key id in: " + m)
     assert_true(raised, "a credential that could expire in flight was served")
 
 

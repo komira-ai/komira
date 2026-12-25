@@ -135,7 +135,7 @@ def bare_int64_field(s: String, key: String) raises -> Int64:
     """Parse a bare-number `"key":<int>` value from OUR json (mirrors the
     reader's `_json_int64_field`)."""
     var needle = '"' + key + '":'
-    var at = s.find(needle)
+    var at = s.find(needle).or_else(-1)
     if at < 0:
         raise Error("bare_int64_field: key not found: " + key)
     var bs = s.as_bytes()
@@ -223,7 +223,7 @@ def matching_object_end(s: String, start: Int) -> Int:
 def json_str_field(s: String, key: String) raises -> String:
     """The decoded value of the first `"key":"value"` in `s`."""
     var needle = '"' + key + '":'
-    var at = s.find(needle)
+    var at = s.find(needle).or_else(-1)
     if at < 0:
         raise Error("json_str_field: key not found: " + key)
     var bs = s.as_bytes()
@@ -240,7 +240,7 @@ def object_array_items(json: String, key: String) -> List[String]:
     end an object (`matching_object_end`)."""
     var out = List[String]()
     var needle = '"' + key + '":['
-    var at = json.find(needle)
+    var at = json.find(needle).or_else(-1)
     if at < 0:
         return out^
     var bs = json.as_bytes()

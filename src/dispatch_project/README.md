@@ -165,15 +165,15 @@ var text = format_project_decline_census(
 assert_true(
     text.find(
         "[project-decline] CENSUS out_exprs=2 out_schema_cols=2 in_batch_cols=2"
-    )
+    ).or_else(-1)
     >= 0
 )
 assert_true(
-    text.find("expr[0] tag=EXPR_COL_REF out_name='url' declared=string(id=13)") >= 0
+    text.find("expr[0] tag=EXPR_COL_REF out_name='url' declared=string(id=13)").or_else(-1) >= 0
 )
 assert_true(
-    text.find("src='url'@in[0] src_type=large_string(id=26) src_nullable=1") >= 0
+    text.find("src='url'@in[0] src_type=large_string(id=26) src_nullable=1").or_else(-1) >= 0
 )
-assert_true(text.find("expr[1] tag=EXPR_ALIAS>EXPR_COL_REF out_name='n'") >= 0)
-assert_true(text.find("in_batch[1] name='c' type=int64(id=5) nullable=0") >= 0)
+assert_true(text.find("expr[1] tag=EXPR_ALIAS>EXPR_COL_REF out_name='n'").or_else(-1) >= 0)
+assert_true(text.find("in_batch[1] name='c' type=int64(id=5) nullable=0").or_else(-1) >= 0)
 ```

@@ -60,7 +60,7 @@ struct _Rig(Movable):
         self.id = self.s.connect()
         _ = self.s.login(self.id, String("bob@example.com"), String("pw"))
         var r = self.s.send(self.id, String("s1 SELECT INBOX\r\n"))
-        assert_true(r.find("s1 OK") >= 0, r)
+        assert_true(r.find("s1 OK").or_else(-1) >= 0, r)
 
     def ask(mut self, line: String) -> String:
         return self.s.send(self.id, line)

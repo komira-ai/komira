@@ -96,7 +96,7 @@ def test_inconsistent_concurrent_advance_raises() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("INCONSISTENT") >= 0,
+            String(e).find("INCONSISTENT").or_else(-1) >= 0,
             "raise names the inconsistent concurrent advance",
         )
     assert_true(

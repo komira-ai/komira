@@ -222,7 +222,7 @@ def test_resolve_404_raises() raises:
         raised = True
         var msg = String(e)
         assert_true(
-            msg.find(String("404")) >= 0, "the error names the 404 status"
+            msg.find(String("404")).or_else(-1) >= 0, "the error names the 404 status"
         )
     assert_true(raised, "a 404 resolve raises (fail fast and loud)")
     _ = store^
@@ -242,7 +242,7 @@ def test_resolve_401_raises() raises:
         raised = True
         var msg = String(e)
         assert_true(
-            msg.find(String("401")) >= 0, "the error names the 401 status"
+            msg.find(String("401")).or_else(-1) >= 0, "the error names the 401 status"
         )
     assert_true(raised, "a 401 resolve raises (fail fast and loud)")
     _ = store^
@@ -279,7 +279,7 @@ def test_resolve_malformed_ref_raises() raises:
         raised = True
         var msg = String(e)
         assert_true(
-            msg.find(String("malformed")) >= 0,
+            msg.find(String("malformed")).or_else(-1) >= 0,
             "the error names the malformed ref",
         )
     assert_true(raised, "a malformed secret_ref raises")
@@ -305,7 +305,7 @@ def test_live_authn_401_raises() raises:
         raised = True
         var msg = String(e)
         assert_true(
-            msg.find(String("401")) >= 0, "the authn error names the 401 status"
+            msg.find(String("401")).or_else(-1) >= 0, "the authn error names the 401 status"
         )
     assert_true(raised, "a 401 authn POST raises (fail fast and loud)")
     _ = auth^
@@ -331,7 +331,7 @@ def test_build_read_request_headers_stamps_conjur_token() raises:
     )
     # It must be the Conjur scheme, NOT OAuth2 Bearer.
     assert_true(
-        auth_val.find(String("Bearer")) < 0,
+        auth_val.find(String("Bearer")).or_else(-1) < 0,
         "the Conjur header is NOT the Bearer scheme",
     )
     # Accept is text/plain (the raw-body read).
@@ -479,37 +479,37 @@ def test_read_error_has_status_hint_and_no_body_or_token() raises:
     """A refused read names the status and a hint for 401, 403 and 404, none for
     another status, and never the response body or the access token."""
     var forbidden = _store_error(_mk_403_read_connector)
-    assert_true(forbidden.find(String("HTTP 403")) >= 0, "names 403")
-    assert_true(forbidden.find(String("FORBIDDEN")) >= 0, "403 hint")
+    assert_true(forbidden.find(String("HTTP 403")).or_else(-1) >= 0, "names 403")
+    assert_true(forbidden.find(String("FORBIDDEN")).or_else(-1) >= 0, "403 hint")
     var other = _store_error(_mk_500_read_connector)
-    assert_true(other.find(String("HTTP 500")) >= 0, "names 500")
-    assert_true(other.find(String("(")) < 0, "no hint for 500")
+    assert_true(other.find(String("HTTP 500")).or_else(-1) >= 0, "names 500")
+    assert_true(other.find(String("(")).or_else(-1) < 0, "no hint for 500")
     var missing = _store_error(_mk_404_read_connector)
-    assert_true(missing.find(String("NOT_FOUND")) >= 0, "404 hint")
+    assert_true(missing.find(String("NOT_FOUND")).or_else(-1) >= 0, "404 hint")
     var denied = _store_error(_mk_401_read_connector)
-    assert_true(denied.find(String("UNAUTHENTICATED")) >= 0, "401 hint")
+    assert_true(denied.find(String("UNAUTHENTICATED")).or_else(-1) >= 0, "401 hint")
     var all = forbidden + other + missing + denied
-    assert_true(all.find(String("leaky-body-detail")) < 0, "no response body")
-    assert_true(all.find(String(_CANNED_TOKEN)) < 0, "no access token")
-    assert_true(all.find(String("CONJ00076E")) < 0, "no response body (404)")
+    assert_true(all.find(String("leaky-body-detail")).or_else(-1) < 0, "no response body")
+    assert_true(all.find(String(_CANNED_TOKEN)).or_else(-1) < 0, "no access token")
+    assert_true(all.find(String("CONJ00076E")).or_else(-1) < 0, "no response body (404)")
 
 
 def test_authn_error_has_status_hint_and_no_body_or_key() raises:
     """A refused authn POST names the status and a hint for 401 and 404, none
     for another status, and never the response body or the API key."""
     var bad_key = _live_error(_mk_401_authn_connector)
-    assert_true(bad_key.find(String("HTTP 401")) >= 0, "names 401")
-    assert_true(bad_key.find(String("API key was rejected")) >= 0, "401 hint")
+    assert_true(bad_key.find(String("HTTP 401")).or_else(-1) >= 0, "names 401")
+    assert_true(bad_key.find(String("API key was rejected")).or_else(-1) >= 0, "401 hint")
     var missing = _live_error(_mk_404_authn_connector)
-    assert_true(missing.find(String("HTTP 404")) >= 0, "names 404")
-    assert_true(missing.find(String("does not exist")) >= 0, "404 hint")
+    assert_true(missing.find(String("HTTP 404")).or_else(-1) >= 0, "names 404")
+    assert_true(missing.find(String("does not exist")).or_else(-1) >= 0, "404 hint")
     var other = _live_error(_mk_500_authn_connector)
-    assert_true(other.find(String("HTTP 500")) >= 0, "names 500")
-    assert_true(other.find(String("(")) < 0, "no hint for 500")
+    assert_true(other.find(String("HTTP 500")).or_else(-1) >= 0, "names 500")
+    assert_true(other.find(String("(")).or_else(-1) < 0, "no hint for 500")
     var all = bad_key + missing + other
-    assert_true(all.find(String(_CANNED_API_KEY)) < 0, "no API key")
-    assert_true(all.find(String("leaky-body-detail")) < 0, "no response body")
-    assert_true(all.find(String("CONJ00002E")) < 0, "no response body (401)")
+    assert_true(all.find(String(_CANNED_API_KEY)).or_else(-1) < 0, "no API key")
+    assert_true(all.find(String("leaky-body-detail")).or_else(-1) < 0, "no response body")
+    assert_true(all.find(String("CONJ00002E")).or_else(-1) < 0, "no response body (401)")
 
 
 def test_live_authn_trims_whitespace_around_token() raises:
@@ -531,7 +531,7 @@ def test_live_authn_blank_token_raises() raises:
     """A 200 whose body is only whitespace raises rather than yielding an empty
     token."""
     var msg = _live_error(_mk_blank_authn_connector)
-    assert_true(msg.find(String("empty access-token body")) >= 0, "refused as empty")
+    assert_true(msg.find(String("empty access-token body")).or_else(-1) >= 0, "refused as empty")
 
 
 def test_build_authn_request_headers_holds_no_key() raises:
@@ -570,10 +570,10 @@ def test_host_bearing_handle_sends_nothing() raises:
             _ = sv^
         except e:
             msg = String(e)
-        assert_true(msg.find(String("names a host")) >= 0, "refused as host-bearing: " + msg)
-        assert_true(msg.find(String("evil.example")) < 0, "host not quoted: " + msg)
-        assert_true(msg.find(String("127.0.0.1")) < 0, "host not quoted: " + msg)
-        assert_true(msg.find(String("myorg")) < 0, "handle not quoted: " + msg)
+        assert_true(msg.find(String("names a host")).or_else(-1) >= 0, "refused as host-bearing: " + msg)
+        assert_true(msg.find(String("evil.example")).or_else(-1) < 0, "host not quoted: " + msg)
+        assert_true(msg.find(String("127.0.0.1")).or_else(-1) < 0, "host not quoted: " + msg)
+        assert_true(msg.find(String("myorg")).or_else(-1) < 0, "handle not quoted: " + msg)
         _ = store^
 
 
@@ -622,9 +622,9 @@ def test_control_bytes_in_handle_are_refused() raises:
     bad.append(String("myorg/app") + chr(0x7F) + "db")
     for i in range(len(bad)):
         var msg = _refuses(bad[i])
-        assert_true(msg.find(String("control character")) >= 0, "refused: " + msg)
-        assert_true(msg.find(String("myorg")) < 0, "no handle in the refusal")
-        assert_true(msg.find(String("Evil")) < 0, "no handle in the refusal")
+        assert_true(msg.find(String("control character")).or_else(-1) >= 0, "refused: " + msg)
+        assert_true(msg.find(String("myorg")).or_else(-1) < 0, "no handle in the refusal")
+        assert_true(msg.find(String("Evil")).or_else(-1) < 0, "no handle in the refusal")
 
 
 def _no_dial_conn() -> ScriptedConnector:
@@ -645,7 +645,7 @@ def test_control_bytes_send_nothing_through_resolve() raises:
         _ = sv^
     except e:
         msg = String(e)
-    assert_true(msg.find(String("control character")) >= 0, msg)
+    assert_true(msg.find(String("control character")).or_else(-1) >= 0, msg)
     _ = store^
 
 
@@ -675,10 +675,10 @@ def test_dot_segments_are_refused() raises:
     """A variable id (or account) of `.` or `..` is a dot segment: after the
     other bytes are encoded it would still walk the path. Refused; ids that only
     contain dots are fine."""
-    assert_true(_refuses(String("myorg/..")).find(String("dot segment")) >= 0, "..")
-    assert_true(_refuses(String("myorg/.")).find(String("dot segment")) >= 0, ".")
-    assert_true(_refuses(String("../x")).find(String("dot segment")) >= 0, "account ..")
-    assert_true(_refuses(String("./x")).find(String("dot segment")) >= 0, "account .")
+    assert_true(_refuses(String("myorg/..")).find(String("dot segment")).or_else(-1) >= 0, "..")
+    assert_true(_refuses(String("myorg/.")).find(String("dot segment")).or_else(-1) >= 0, ".")
+    assert_true(_refuses(String("../x")).find(String("dot segment")).or_else(-1) >= 0, "account ..")
+    assert_true(_refuses(String("./x")).find(String("dot segment")).or_else(-1) >= 0, "account .")
     assert_equal(_refuses(String("myorg/...")), String(""), "three dots are a name")
     assert_equal(_refuses(String("myorg/a/../b")), String(""), "inside an encoded id")
     assert_equal(
@@ -717,7 +717,7 @@ def test_token_with_control_bytes_is_refused() raises:
             _ = h^
         except e:
             raised = True
-            assert_true(String(e).find(String("Evil")) < 0, "token not echoed")
+            assert_true(String(e).find(String("Evil")).or_else(-1) < 0, "token not echoed")
         assert_true(raised, "refused token " + String(i))
 
 
@@ -754,7 +754,7 @@ def test_builder_refuses_quote_backslash_del_and_empty() raises:
             _ = h^
         except e:
             raised = True
-            assert_true(String(e).find(String("not a valid access token")) >= 0, "message")
+            assert_true(String(e).find(String("not a valid access token")).or_else(-1) >= 0, "message")
         assert_true(raised, "refused token " + String(i))
     var ok = build_read_request_headers(String("abc"))
     assert_equal(
@@ -772,8 +772,8 @@ def test_live_source_refuses_interior_control_bytes() raises:
     """An authn answer with an interior CR/LF is refused (the edges are trimmed,
     the interior is not trusted); the message does not echo it."""
     var msg = _live_error(_mk_injected_token_connector)
-    assert_true(msg.find(String("not a valid access token")) >= 0, msg)
-    assert_true(msg.find(String("Evil")) < 0, msg)
+    assert_true(msg.find(String("not a valid access token")).or_else(-1) >= 0, msg)
+    assert_true(msg.find(String("Evil")).or_else(-1) < 0, msg)
 
 
 def test_static_token_with_crlf_sends_nothing() raises:
@@ -789,7 +789,7 @@ def test_static_token_with_crlf_sends_nothing() raises:
         _ = sv^
     except e:
         msg = String(e)
-    assert_true(msg.find(String("not a valid access token")) >= 0, msg)
+    assert_true(msg.find(String("not a valid access token")).or_else(-1) >= 0, msg)
     _ = store^
 
 

@@ -75,7 +75,7 @@ from sdk_exec.engine_sql import run_sql
 def _key(line: String) -> String:
     """A line's name (its text before the first tab; a comment line is its
     own key)."""
-    var tab = line.find("\t")
+    var tab = line.find("\t").or_else(-1)
     if tab < 0 or line.startswith("#"):
         return line
     return String(line[byte=:tab])

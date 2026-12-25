@@ -155,13 +155,13 @@ def _best_effort_unlink(path: String):
 def _needs_quoting(s: String, delimiter: String, quote: String) -> Bool:
     """True if `s` must be RFC-4180 quoted (contains the delimiter, the quote
     char, `\\n`, or `\\r`)."""
-    if delimiter.byte_length() > 0 and s.find(delimiter) >= 0:
+    if delimiter.byte_length() > 0 and s.find(delimiter).or_else(-1) >= 0:
         return True
-    if quote.byte_length() > 0 and s.find(quote) >= 0:
+    if quote.byte_length() > 0 and s.find(quote).or_else(-1) >= 0:
         return True
-    if s.find("\n") >= 0:
+    if s.find("\n").or_else(-1) >= 0:
         return True
-    if s.find("\r") >= 0:
+    if s.find("\r").or_else(-1) >= 0:
         return True
     return False
 
@@ -471,13 +471,13 @@ def _append_string_to_bytes(mut out: List[UInt8], s: String):
 def _needs_quoting_bytes(s: String, delimiter: String, quote: String) -> Bool:
     """Same as `_needs_quoting` — kept distinct to avoid mixing the
     String-cell and packed-bytes call shapes during code review."""
-    if delimiter.byte_length() > 0 and s.find(delimiter) >= 0:
+    if delimiter.byte_length() > 0 and s.find(delimiter).or_else(-1) >= 0:
         return True
-    if quote.byte_length() > 0 and s.find(quote) >= 0:
+    if quote.byte_length() > 0 and s.find(quote).or_else(-1) >= 0:
         return True
-    if s.find("\n") >= 0:
+    if s.find("\n").or_else(-1) >= 0:
         return True
-    if s.find("\r") >= 0:
+    if s.find("\r").or_else(-1) >= 0:
         return True
     return False
 

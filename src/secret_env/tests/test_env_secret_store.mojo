@@ -83,7 +83,7 @@ def test_unset_after_set_stops_resolving() raises:
     var store = EnvSecretStore[MapEnv](env^)
     _ = store.resolve("A_TOKEN")
     handle.unset("A_TOKEN")
-    assert_true(_refusal(store, "A_TOKEN").find("is not set") >= 0)
+    assert_true(_refusal(store, "A_TOKEN").find("is not set").or_else(-1) >= 0)
 
 
 def test_bad_names_are_refused_before_lookup_and_not_quoted() raises:

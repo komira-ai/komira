@@ -32,7 +32,7 @@ def _refuses_text(var body: List[UInt8], what: String) raises:
     try:
         _ = r.body_text()
     except e:
-        assert_true(String(e).find("not well-formed UTF-8") >= 0, String(e))
+        assert_true(String(e).find("not well-formed UTF-8").or_else(-1) >= 0, String(e))
         return
     raise Error("body_text accepted " + what)
 
@@ -49,7 +49,7 @@ def test_request_body() raises:
         _ = req.body_text()
         raise Error("AwsRequest.body_text accepted a lone continuation byte")
     except e:
-        assert_true(String(e).find("the AWS request body") >= 0, String(e))
+        assert_true(String(e).find("the AWS request body").or_else(-1) >= 0, String(e))
 
 
 def test_response_headers() raises:
@@ -160,7 +160,7 @@ def test_json_error_info() raises:
         "Json10.Op failed: HTTP 400 ComplexError: bad thing"
         + " (request id 6c1e9b5c-0f1a-4e3e-9d7e)",
     )
-    assert_true(text.find("hunter2") < 0, text)
+    assert_true(text.find("hunter2").or_else(-1) < 0, text)
     # A body that names nothing: only the status.
     var bare = aws_json_error_info(AwsResponse.of_text(503, String("<html/>")))
     assert_equal(bare.code, "")
@@ -238,7 +238,7 @@ def test_credential_response_of_bytes() raises:
         _ = CredentialHttpResponse.of_bytes(200, Span(bad))
         raise Error("of_bytes accepted a truncated sequence")
     except e:
-        assert_true(String(e).find("not well-formed UTF-8") >= 0, String(e))
+        assert_true(String(e).find("not well-formed UTF-8").or_else(-1) >= 0, String(e))
 
 
 def main() raises:

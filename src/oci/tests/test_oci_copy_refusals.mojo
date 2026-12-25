@@ -174,7 +174,7 @@ def _copy_refused(
     except e:
         raised = True
         assert_true(
-            String(e).find(needle) >= 0,
+            String(e).find(needle).or_else(-1) >= 0,
             why + String(": expected '") + needle + String("' in: ") + String(e),
         )
     assert_true(raised, why + String(": must raise"))
@@ -234,13 +234,13 @@ def test_manifest_get_non_200_raises_with_status_and_body_excerpt() raises:
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find(String("returned HTTP 500 — ")) >= 0, msg)
+        assert_true(msg.find(String("returned HTTP 500 — ")).or_else(-1) >= 0, msg)
         assert_true(
             msg.endswith(String(" — ") + first_400),
             "the message ends with exactly the first 400 bytes: " + msg,
         )
         assert_true(
-            msg.find(first_400 + String("Z")) < 0,
+            msg.find(first_400 + String("Z")).or_else(-1) < 0,
             "byte 401 (the sentinel) is cut: " + msg,
         )
     assert_true(raised, "a manifest GET answered 500 must raise")
@@ -279,7 +279,7 @@ def test_index_naming_a_child_twice_fetches_it_once() raises:
     assert_equal(log.call_count(), 6, "GET index, GET child ONCE, 2 HEAD, 2 PUT")
     var child_gets = 0
     for i in range(log.call_count()):
-        if log.call_method(i) == HTTP_METHOD_GET and log.call_path(i).find(img.digest) >= 0:
+        if log.call_method(i) == HTTP_METHOD_GET and log.call_path(i).find(img.digest).or_else(-1) >= 0:
             child_gets += 1
     assert_equal(child_gets, 1, "the shared child is fetched once")
     print("  test_index_naming_a_child_twice_fetches_it_once: PASS")
@@ -420,10 +420,10 @@ def test_mount_created_transfers_nothing() raises:
     ref log = copier.transport()
     assert_equal(log.call_count(), 6, "GET, (HEAD, mount) x2, PUT manifest")
     assert_equal(log.call_method(2), HTTP_METHOD_POST)
-    assert_true(log.call_path(2).find(String("?mount=") + img.config_digest) >= 0)
+    assert_true(log.call_path(2).find(String("?mount=") + img.config_digest).or_else(-1) >= 0)
     for i in range(log.call_count()):
         assert_true(
-            log.call_path(i).find(String("/blobs/sha256:")) < 0
+            log.call_path(i).find(String("/blobs/sha256:")).or_else(-1) < 0
             or log.call_method(i) != HTTP_METHOD_GET,
             "a mounted blob is never fetched",
         )
@@ -511,7 +511,7 @@ def test_cross_registry_copy_skips_the_mount() raises:
     assert_equal(log.call_count(), 7)
     for i in range(log.call_count()):
         assert_true(
-            log.call_path(i).find(String("mount=")) < 0,
+            log.call_path(i).find(String("mount=")).or_else(-1) < 0,
             "no mount is tried across registries",
         )
     assert_equal(log.call_registry(2), String(_OTHER))

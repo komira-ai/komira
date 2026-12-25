@@ -113,7 +113,7 @@ def test_write_scalars() raises:
         + "<Fl>0.1</Fl></Input>",
     )
     # The text is escaped on the wire, not merely canonically equal.
-    assert_true(got.find("a&lt;b&amp;c") >= 0, got)
+    assert_true(got.find("a&lt;b&amp;c").or_else(-1) >= 0, got)
 
 
 def test_write_special_floats() raises:
@@ -163,7 +163,7 @@ def test_write_blob_and_timestamps() raises:
         aws_xml_write_ts(w2, "T", z / z, AWS_TS_ISO8601)
         raise Error("a timestamp that is not a number was written")
     except e:
-        assert_true(String(e).find("NaN") >= 0, String(e))
+        assert_true(String(e).find("NaN").or_else(-1) >= 0, String(e))
 
 
 def test_write_lists() raises:
@@ -316,7 +316,7 @@ def _body_refused(var w: XmlWriter, why: String) raises:
     try:
         aws_xml_set_body(req, w)
     except e:
-        assert_true(String(e).find("namespace-well-formed") >= 0, String(e))
+        assert_true(String(e).find("namespace-well-formed").or_else(-1) >= 0, String(e))
         return
     raise Error("a body with " + why + " was set")
 
@@ -379,7 +379,7 @@ def test_write_refusals() raises:
         aws_xml_write_string(w, "B", "x" + chr(1) + "y")
         raise Error("a C0 control was written")
     except e:
-        assert_true(String(e).find("XML cannot represent") >= 0, String(e))
+        assert_true(String(e).find("XML cannot represent").or_else(-1) >= 0, String(e))
     # The body refuses an element left open.
     var w2 = XmlWriter()
     aws_xml_start(w2, "A")
@@ -388,7 +388,7 @@ def test_write_refusals() raises:
         aws_xml_set_body(req, w2)
         raise Error("a body with an open element was set")
     except e:
-        assert_true(String(e).find("left open") >= 0, String(e))
+        assert_true(String(e).find("left open").or_else(-1) >= 0, String(e))
 
 
 def test_set_body() raises:
@@ -618,12 +618,12 @@ def test_read_maps() raises:
         _ = aws_xml_get_string_map(d, "Bad", "key", "value", False)
         raise Error("an entry with an unknown child was read")
     except e:
-        assert_true(String(e).find("neither its key nor") >= 0, String(e))
+        assert_true(String(e).find("neither its key nor").or_else(-1) >= 0, String(e))
     try:
         _ = aws_xml_get_string_map(d, "NoValue", "key", "value", False)
         raise Error("an entry with no value was read")
     except e:
-        assert_true(String(e).find("has no <value>") >= 0, String(e))
+        assert_true(String(e).find("has no <value>").or_else(-1) >= 0, String(e))
     # A map of structures, through the entry helpers.
     var entries = aws_xml_map_entries(d, "S", False).value().copy()
     assert_equal(len(entries), 1)
@@ -657,12 +657,12 @@ def test_parse_body() raises:
         _ = aws_xml_parse(bad)
         raise Error("an ill-formed body was parsed")
     except err:
-        assert_true(String(err).find("UTF-8") >= 0, String(err))
+        assert_true(String(err).find("UTF-8").or_else(-1) >= 0, String(err))
     try:
         _ = aws_xml_parse(_bytes("<a><b></a>secret"))
         raise Error("a body that is not XML was parsed")
     except err:
-        assert_true(String(err).find("not well-formed XML") >= 0, String(err))
+        assert_true(String(err).find("not well-formed XML").or_else(-1) >= 0, String(err))
         assert_true("secret" not in String(err))
 
 

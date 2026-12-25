@@ -40,7 +40,7 @@ def _nan() -> Float64:
 
 
 def _says(msg: String, needle: String) -> Bool:
-    return msg.find(needle) >= 0
+    return msg.find(needle).or_else(-1) >= 0
 
 
 def test_int64_bounds() raises:
@@ -101,7 +101,7 @@ def test_accessors_from_parsed_values() raises:
 
 def _raises(msg: String, needle: String, label: String) raises:
     assert_true(
-        msg.find(String("JsonError: ")) == 0 and msg.find(needle) >= 0,
+        msg.find(String("JsonError: ")).or_else(-1) == 0 and msg.find(needle).or_else(-1) >= 0,
         label + ": got '" + msg + "'",
     )
 

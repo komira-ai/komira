@@ -75,7 +75,7 @@ comptime _MANGLED_E: StaticString = "Ã©"
 
 
 def _contains(hay: String, needle: String) -> Bool:
-    return hay.find(needle) >= 0
+    return hay.find(needle).or_else(-1) >= 0
 
 
 def _scripted_store(

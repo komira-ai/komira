@@ -229,7 +229,7 @@ def _open[
     _ = s.login(id, String("bob@example.com"), String("pw"))
     var verb = String("EXAMINE") if examine else String("SELECT")
     var r = s.send(id, String("s1 ") + verb + " " + folder + "\r\n")
-    assert_true(r.find("s1 OK") >= 0, r)
+    assert_true(r.find("s1 OK").or_else(-1) >= 0, r)
     return id
 
 
@@ -674,9 +674,9 @@ struct _Faulty(Movable):
 def _quiet(reply: String) -> Bool:
     """The reply names nothing of the failure or of the mailbox."""
     return not (
-        reply.find("injected") >= 0
-        or reply.find("bob") >= 0
-        or reply.find("mailboxes") >= 0
+        reply.find("injected").or_else(-1) >= 0
+        or reply.find("bob").or_else(-1) >= 0
+        or reply.find("mailboxes").or_else(-1) >= 0
     )
 
 

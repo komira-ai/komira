@@ -572,7 +572,7 @@ def test_prepare_async_heartbeat() raises:
         _ = r.coord.prepare_async_heartbeat(_hb_without_node(), Int64(1))
     except e:
         raised = String(e)
-    assert_true(raised.find("node_id absent") >= 0, "absent node_id raises")
+    assert_true(raised.find("node_id absent").or_else(-1) >= 0, "absent node_id raises")
 
     var owned = List[UInt32]()
     owned.append(UInt32(0))

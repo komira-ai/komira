@@ -116,8 +116,8 @@ def test_endpoint_token_already_stale_is_refused() raises:
         _ = src.access_token()
     except e:
         msg = String(e)
-    assert_true(msg.find("unusable") >= 0, msg)
-    assert_false(msg.find("short") >= 0, String("the token's bytes leaked: ") + msg)
+    assert_true(msg.find("unusable").or_else(-1) >= 0, msg)
+    assert_false(msg.find("short").or_else(-1) >= 0, String("the token's bytes leaked: ") + msg)
 
 
 def test_static_source_never_changes() raises:

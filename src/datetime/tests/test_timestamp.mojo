@@ -405,10 +405,10 @@ def test_errors_name_no_protocol() raises:
         except e:
             msg = String(e)
         assert_true(msg.byte_length() > 0)
-        assert_true(msg.find("AWS") < 0)
-        assert_true(msg.find("Wkt") < 0)
-        assert_true(msg.find("proto") < 0)
-        assert_true(msg.find("timestamp") >= 0 or msg.find("month") >= 0)
+        assert_true(msg.find("AWS").or_else(-1) < 0)
+        assert_true(msg.find("Wkt").or_else(-1) < 0)
+        assert_true(msg.find("proto").or_else(-1) < 0)
+        assert_true(msg.find("timestamp").or_else(-1) >= 0 or msg.find("month").or_else(-1) >= 0)
 
 
 def test_parse_format_round_trip_with_every_fraction_width() raises:

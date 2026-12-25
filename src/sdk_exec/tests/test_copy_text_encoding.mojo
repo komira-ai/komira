@@ -722,7 +722,7 @@ def test_write_refuses_a_timestamp_format_it_cannot_apply() raises:
     assert_equal(write_copy_result(_one_timestamp("ms", ArrowType.TIMESTAMP_MS, "", 1577934245123), dest, WFMT_CSV, WCOMP_UNCOMPRESSED), 1)
     var fh = open(dest, "r")
     assert_equal(fh.read(), "ms\n2020-01-02 03:04:05.123\n")
-    fh.close()
+    fh^.close()
     assert_equal(
         write_copy_result(_one_timestamp("zns", ArrowType.TIMESTAMP_NS, "UTC", 1577934245123456789), dir + "/t.json", WFMT_JSONL, WCOMP_UNCOMPRESSED, dialect), 1
     )

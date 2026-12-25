@@ -143,7 +143,7 @@ def assert_raises_with(
     if not err:
         raise Error(what + String(": the call returned instead of raising"))
     assert_true(
-        err.value().find(fragment) >= 0,
+        err.value().find(fragment).or_else(-1) >= 0,
         what
         + String(": the error does not contain '")
         + fragment

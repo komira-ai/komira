@@ -150,7 +150,7 @@ def test_markers_apply_to_a_file_no_test_compiled() raises:
         if a.findings[i].kind == String("UnmeasuredFile"):
             assert_equal(a.findings[i].count, 3)
             assert_equal(a.findings[i].line, 0)
-            assert_true(a.findings[i].message.find("its 3 executable lines") >= 0, a.findings[i].message)
+            assert_true(a.findings[i].message.find("its 3 executable lines").or_else(-1) >= 0, a.findings[i].message)
 
 
 def test_test_sources_and_helpers() raises:
@@ -180,10 +180,10 @@ def test_gate_equals_report_with_unmeasured_files() raises:
     var gate = analyze(_report(), List[Input](), _repo(), rat, _sources(), o)
     assert_equal(package_json(gate.packages[0]), package_json(full.packages[full.package_index(String("src/p"))]))
     assert_equal(_kinds(gate), _kinds(full))
-    assert_true(package_json(gate.packages[0]).find("\"unmeasured_files\":1") >= 0, package_json(gate.packages[0]))
+    assert_true(package_json(gate.packages[0]).find("\"unmeasured_files\":1").or_else(-1) >= 0, package_json(gate.packages[0]))
     # Neutral mode: the same findings; the held line under the target is a
     # Regression, which fails in every mode.
-    assert_true(_kinds(full).find("Regression") >= 0, _kinds(full))
+    assert_true(_kinds(full).find("Regression").or_else(-1) >= 0, _kinds(full))
     assert_equal(full.conclusion, "failure")
 
 
@@ -267,7 +267,7 @@ def test_measured_means_a_report_recorded_a_line() raises:
     var a = analyze(r, List[Input](), repo_files_of(l), Held(), s, _enforce())
     assert_equal(a.packages[0].exempt_lines, 1)
     assert_equal(a.packages[0].line_found, 0)
-    assert_true((String(" ") + _kinds(a)).find(" NotMeasured") < 0, _kinds(a))
+    assert_true((String(" ") + _kinds(a)).find(" NotMeasured").or_else(-1) < 0, _kinds(a))
     # The report names only z.mojo, with no record, and z.mojo's line 7 is
     # exempt: an exemption in a file no test compiled does not make the
     # package measured, so NotMeasured stays.
@@ -280,7 +280,7 @@ def test_measured_means_a_report_recorded_a_line() raises:
     var b = analyze(only, List[Input](), _repo(), Held(), z, _enforce())
     var k = b.package_index(String("src/p"))
     assert_equal(b.packages[k].exempt_lines, 1)
-    assert_true((String(" ") + _kinds(b)).find(" NotMeasured") >= 0, _kinds(b))
+    assert_true((String(" ") + _kinds(b)).find(" NotMeasured").or_else(-1) >= 0, _kinds(b))
 
 
 def main() raises:

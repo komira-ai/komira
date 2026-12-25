@@ -120,7 +120,7 @@ def _assert_bulk_reply(reply: WireReply, ids: List[String]) raises:
     var docs = len(ids)
     assert_equal(reply.status, 200, "bulk status")
     assert_true(
-        reply.head.find(String("content-type: application/json")) >= 0,
+        reply.head.find(String("content-type: application/json")).or_else(-1) >= 0,
         "bulk is JSON: " + reply.head,
     )
     var root = parse_json_value(reply.body)
@@ -165,7 +165,7 @@ def _assert_ranked_reply(reply: WireReply) raises:
         var line = _doc(order[rank])
         assert_equal(hit.get(String("_source")).serialize(), line, label + "_source")
         assert_true(
-            reply.body.find(String('"_source":') + line) >= 0,
+            reply.body.find(String('"_source":') + line).or_else(-1) >= 0,
             label + "_source verbatim in the wire body",
         )
 

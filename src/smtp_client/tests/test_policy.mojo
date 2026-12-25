@@ -171,7 +171,7 @@ def test_starttls_on_secure_stream() raises:
         wire,
     )
     assert_true(r.is_accepted())
-    assert_false(_text(wire).find("STARTTLS") >= 0, _text(wire))
+    assert_false(_text(wire).find("STARTTLS").or_else(-1) >= 0, _text(wire))
 
 
 def test_starttls_not_offered() raises:
@@ -188,7 +188,7 @@ def test_starttls_not_offered() raises:
     except e:
         msg = String(e)
     assert_true(msg.startswith("SmtpSecurity"), msg)
-    assert_true(msg.find("STARTTLS") >= 0, msg)
+    assert_true(msg.find("STARTTLS").or_else(-1) >= 0, msg)
     assert_equal(_text(wire), "EHLO client.test\r\n")
 
 
@@ -289,7 +289,7 @@ def test_auth_policy() raises:
     assert_equal(r1.stage, "auth")
     assert_equal(r1.code, 535)
     assert_equal(r1.enhanced, "5.7.8")
-    assert_false(_text(w1).find("MAIL") >= 0, _text(w1))
+    assert_false(_text(w1).find("MAIL").or_else(-1) >= 0, _text(w1))
     assert_true(_text(w1).endswith("QUIT\r\n"))
 
     var w2 = _wire()

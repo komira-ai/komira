@@ -275,8 +275,8 @@ def test_heterogeneous_types_raises() raises:
         msg = String(e)
     assert_true(raised)
     # Message mentions the offending column + types + recovery hint.
-    assert_true(msg.find("'col'") >= 0)
-    assert_true(msg.find("ctx.read_json_batch") >= 0)
+    assert_true(msg.find("'col'").or_else(-1) >= 0)
+    assert_true(msg.find("ctx.read_json_batch").or_else(-1) >= 0)
 
     print("  PASS")
 
@@ -304,7 +304,7 @@ def test_nested_object_raises() raises:
         raised = True
         msg = String(e)
     assert_true(raised)
-    assert_true(msg.find("ctx.read_json_batch") >= 0)
+    assert_true(msg.find("ctx.read_json_batch").or_else(-1) >= 0)
 
     print("  PASS")
 
@@ -512,7 +512,7 @@ def test_bool_int_cross_family_raises() raises:
         raised = True
         msg = String(e)
     assert_true(raised)
-    assert_true(msg.find("'flag'") >= 0)
+    assert_true(msg.find("'flag'").or_else(-1) >= 0)
 
     print("  PASS")
 

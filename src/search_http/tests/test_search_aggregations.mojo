@@ -809,19 +809,19 @@ def test_17_render_terms_block() raises:
     var ar = result.take_aggs()
     var obj = agg_results_to_aggregations_object(ar)
     var s = obj.serialize()
-    assert_true(s.find('"by_genre"') >= 0, "17: agg name key")
+    assert_true(s.find('"by_genre"').or_else(-1) >= 0, "17: agg name key")
     # Single-split DIRECT render (no cross-split merge): the per-split AggResult's
     # doc_count_error_upper_bound stays 0 (the ctor default; the leaf only records
     # last_bucket_doc_count). A single shard's bound is 0 by OpenSearch definition
     # (§5.2) — the multi-split computed bound is exercised in
     # test_multi_split_merge.mojo.
     assert_true(
-        s.find('"doc_count_error_upper_bound":0') >= 0,
+        s.find('"doc_count_error_upper_bound":0').or_else(-1) >= 0,
         "17: single-split error bound 0",
     )
-    assert_true(s.find('"sum_other_doc_count":0') >= 0, "17: other 0")
-    assert_true(s.find('"electronic"') >= 0, "17: bucket key")
-    assert_true(s.find('"doc_count":3') >= 0, "17: electronic count")
+    assert_true(s.find('"sum_other_doc_count":0').or_else(-1) >= 0, "17: other 0")
+    assert_true(s.find('"electronic"').or_else(-1) >= 0, "17: bucket key")
+    assert_true(s.find('"doc_count":3').or_else(-1) >= 0, "17: electronic count")
 
 
 def test_17b_render_metric_value() raises:
@@ -832,8 +832,8 @@ def test_17b_render_metric_value() raises:
     var result = core.search(_q_match_aggs(aggs^))
     var ar = result.take_aggs()
     var s = agg_results_to_aggregations_object(ar).serialize()
-    assert_true(s.find('"a"') >= 0, "17b: metric name")
-    assert_true(s.find('"value":110') >= 0, "17b: avg value")
+    assert_true(s.find('"a"').or_else(-1) >= 0, "17b: metric name")
+    assert_true(s.find('"value":110').or_else(-1) >= 0, "17b: avg value")
 
 
 def test_17c_render_stats_five_value() raises:
@@ -844,10 +844,10 @@ def test_17c_render_stats_five_value() raises:
     var result = core.search(_q_match_aggs(aggs^))
     var ar = result.take_aggs()
     var s = agg_results_to_aggregations_object(ar).serialize()
-    assert_true(s.find('"count":5') >= 0, "17c: count")
-    assert_true(s.find('"min":50') >= 0, "17c: min")
-    assert_true(s.find('"max":200') >= 0, "17c: max")
-    assert_true(s.find('"sum":550') >= 0, "17c: sum")
+    assert_true(s.find('"count":5').or_else(-1) >= 0, "17c: count")
+    assert_true(s.find('"min":50').or_else(-1) >= 0, "17c: min")
+    assert_true(s.find('"max":200').or_else(-1) >= 0, "17c: max")
+    assert_true(s.find('"sum":550').or_else(-1) >= 0, "17c: sum")
 
 
 def test_17d_render_empty_set_metric_m3() raises:
@@ -861,9 +861,9 @@ def test_17d_render_empty_set_metric_m3() raises:
     lst.append(vc_r^)
     var ar = AggResults(lst^)
     var s = agg_results_to_aggregations_object(ar).serialize()
-    assert_true(s.find('"a":{"value":null}') >= 0, "17d: avg null")
-    assert_true(s.find('"s":{"value":0') >= 0, "17d: sum 0.0 (not null)")
-    assert_true(s.find('"vc":{"value":0}') >= 0, "17d: value_count 0")
+    assert_true(s.find('"a":{"value":null}').or_else(-1) >= 0, "17d: avg null")
+    assert_true(s.find('"s":{"value":0').or_else(-1) >= 0, "17d: sum 0.0 (not null)")
+    assert_true(s.find('"vc":{"value":0}').or_else(-1) >= 0, "17d: value_count 0")
 
 
 # =============================================================================
@@ -888,20 +888,20 @@ def test_18_size0_envelope_has_aggregations_and_empty_hits() raises:
         batch, String("docs"), List[String](), result.total_matches,
         TRACK_TOTAL_DEFAULT, True, agg_results^, True,
     )
-    assert_true(env.find('"aggregations"') >= 0, "18: aggregations present")
-    assert_true(env.find('"hits":[]') >= 0, "18: empty hits array")
-    assert_true(env.find('"by_genre"') < 0, "18: only the requested agg name")
-    assert_true(env.find('"g":{') >= 0, "18: agg name 'g'")
+    assert_true(env.find('"aggregations"').or_else(-1) >= 0, "18: aggregations present")
+    assert_true(env.find('"hits":[]').or_else(-1) >= 0, "18: empty hits array")
+    assert_true(env.find('"by_genre"').or_else(-1) < 0, "18: only the requested agg name")
+    assert_true(env.find('"g":{').or_else(-1) >= 0, "18: agg name 'g'")
 
 
 def test_18b_empty_splits_envelope_skeleton() raises:
     # No live splits + aggs requested -> the aggregations skeleton (empty).
     var env = empty_hits_envelope(String("docs"), AggResults(), True)
-    assert_true(env.find('"aggregations":{}') >= 0, "18b: empty skeleton")
-    assert_true(env.find('"hits":[]') >= 0, "18b: empty hits")
+    assert_true(env.find('"aggregations":{}').or_else(-1) >= 0, "18b: empty skeleton")
+    assert_true(env.find('"hits":[]').or_else(-1) >= 0, "18b: empty hits")
     # No aggs requested -> NO aggregations member.
     var env2 = empty_hits_envelope(String("docs"), AggResults(), False)
-    assert_true(env2.find('"aggregations"') < 0, "18b: absent when no aggs")
+    assert_true(env2.find('"aggregations"').or_else(-1) < 0, "18b: absent when no aggs")
 
 
 def main() raises:

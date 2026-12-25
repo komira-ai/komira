@@ -31,8 +31,8 @@ def _sql_type_name_is_decimal(ty: String) -> Bool:
     return (
         ty == "decimal"
         or ty == "numeric"
-        or ty.find("decimal(") == 0
-        or ty.find("numeric(") == 0
+        or ty.find("decimal(").or_else(-1) == 0
+        or ty.find("numeric(").or_else(-1) == 0
     )
 
 
@@ -57,14 +57,14 @@ def _sql_decimal_type_ps(ty: String) raises -> Tuple[Int, Int]:
     made on the TYPE before any value is seen, which is why it is made here."""
     if ty == "decimal" or ty == "numeric":
         return Tuple[Int, Int](18, 3)
-    var lp = ty.find("(")
-    var rp = ty.find(")")
+    var lp = ty.find("(").or_else(-1)
+    var rp = ty.find(")").or_else(-1)
     if lp < 0 or rp < 0 or rp < lp:
         raise Error(
             "SQL bind error: malformed DECIMAL type '" + ty.upper() + "'; want"
             " DECIMAL(<precision>) or DECIMAL(<precision>,<scale>)"
         )
-    var comma = ty.find(",")
+    var comma = ty.find(",").or_else(-1)
     var precision: Int
     var scale: Int
     if comma < 0 or comma > rp:

@@ -891,7 +891,7 @@ def _is_temp_fname(fname: String) -> Bool:
     """True iff `fname` is one of THIS store's in-flight temp files
     (`<final>.tmp.<nonce>`). They must be excluded from `list_with_delimiter`
     so a crash mid-rename never surfaces a half-written object as a key."""
-    return fname.find(".tmp.") >= 0
+    return fname.find(".tmp.").or_else(-1) >= 0
 
 
 @always_inline

@@ -106,7 +106,7 @@ def _write(name: String, bytes: Span[UInt8, _]) raises -> String:
     var path = _scratch_path(name)
     var handle = open(path, "w")
     write_chunked(handle, bytes)
-    handle.close()
+    handle^.close()
     return path^
 
 
@@ -234,8 +234,8 @@ def test_csv_blank_file_raises_zero_columns() raises:
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find("inferred ZERO columns") >= 0, msg)
-        assert_true(msg.find("read_csv('") >= 0, msg)
+        assert_true(msg.find("inferred ZERO columns").or_else(-1) >= 0, msg)
+        assert_true(msg.find("read_csv('").or_else(-1) >= 0, msg)
     assert_true(raised, "a CSV file of blank lines must raise")
 
 
@@ -272,8 +272,8 @@ def test_json_blank_file_raises_zero_columns() raises:
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find("inferred ZERO columns") >= 0, msg)
-        assert_true(msg.find("read_json('") >= 0, msg)
+        assert_true(msg.find("inferred ZERO columns").or_else(-1) >= 0, msg)
+        assert_true(msg.find("read_json('").or_else(-1) >= 0, msg)
     assert_true(raised, "a JSONL file of blank lines must raise")
 
 

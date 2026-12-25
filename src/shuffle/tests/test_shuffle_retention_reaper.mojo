@@ -186,7 +186,7 @@ def _count_epoch_objects(
     var n = 0
     for i in range(len(res.objects)):
         var loc = res.objects[i].location
-        if loc.find(prefix) == 0:
+        if loc.find(prefix).or_else(-1) == 0:
             n += 1
     return n
 

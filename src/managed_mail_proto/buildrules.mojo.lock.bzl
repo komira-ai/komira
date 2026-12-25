@@ -96,7 +96,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/managed_mail_proto/tests/test_mail_goldens.mojo", "sha256": "962dc4fa31c91e9e79e39fa28c3a55bd22b873ae695ded9eccfc3779ca8db60c"}
+        {"path": "src/managed_mail_proto/tests/test_mail_goldens.mojo", "sha256": "de117570859b0a9b39d80642a6d4c1381494a94159b2138c3bb4da45b9c31c4e"}
       ],
       "deps": ["komira-ai/managed_mail_proto@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -214,7 +214,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/managed_mail_proto/tests/test_mail_goldens.mojo", "sha256": "962dc4fa31c91e9e79e39fa28c3a55bd22b873ae695ded9eccfc3779ca8db60c"}
+        {"path": "src/managed_mail_proto/tests/test_mail_goldens.mojo", "sha256": "de117570859b0a9b39d80642a6d4c1381494a94159b2138c3bb4da45b9c31c4e"}
       ],
       "deps": ["komira-ai/managed_mail_proto@0.1.0#mojo1.3.0/lib"],
       "natives": [],
@@ -329,7 +329,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/managed_mail_proto/tests/test_mail_goldens.mojo", "sha256": "962dc4fa31c91e9e79e39fa28c3a55bd22b873ae695ded9eccfc3779ca8db60c"}
+        {"path": "src/managed_mail_proto/tests/test_mail_goldens.mojo", "sha256": "de117570859b0a9b39d80642a6d4c1381494a94159b2138c3bb4da45b9c31c4e"}
       ],
       "deps": ["komira-ai/managed_mail_proto@0.1.0#mojo1.3.0/lib"],
       "natives": [],

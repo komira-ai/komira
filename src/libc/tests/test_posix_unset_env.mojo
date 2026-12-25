@@ -67,9 +67,9 @@ def _refusal(name: String) -> String:
 
 def test_a_name_libc_refuses_raises() raises:
     var r = _refusal(String(""))
-    assert_true(r.find(String("cannot remove")) >= 0, "empty name: " + r)
+    assert_true(r.find(String("cannot remove")).or_else(-1) >= 0, "empty name: " + r)
     r = _refusal(String("A=B"))
-    assert_true(r.find(String("cannot remove A=B")) >= 0, "a name with '=': " + r)
+    assert_true(r.find(String("cannot remove A=B")).or_else(-1) >= 0, "a name with '=': " + r)
     print("  test_a_name_libc_refuses_raises: PASS")
 
 

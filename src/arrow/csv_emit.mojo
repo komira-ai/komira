@@ -104,13 +104,13 @@ def _needs_quoting(s: String) -> Bool:
     # We cannot iterate bytes of a String directly and portably, but we can
     # use `.find` which is O(n) per character.  Four O(n) scans is O(4n) --
     # still O(n), and result strings are short.  `find` returns -1 on miss.
-    if s.find(",") >= 0:
+    if s.find(",").or_else(-1) >= 0:
         return True
-    if s.find('"') >= 0:
+    if s.find('"').or_else(-1) >= 0:
         return True
-    if s.find("\n") >= 0:
+    if s.find("\n").or_else(-1) >= 0:
         return True
-    if s.find("\r") >= 0:
+    if s.find("\r").or_else(-1) >= 0:
         return True
     return False
 

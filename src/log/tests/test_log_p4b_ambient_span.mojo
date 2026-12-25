@@ -39,7 +39,7 @@ from log.levels import LEVEL_TRACE
 
 def _field_int(json: String, key: String) -> Int:
     var needle = String("\"") + key + String("\":")
-    var pos = json.find(needle)
+    var pos = json.find(needle).or_else(-1)
     if pos < 0:
         return -1
     var b = json.as_bytes()
@@ -57,7 +57,7 @@ def _field_int(json: String, key: String) -> Int:
 
 def _field_str(json: String, key: String) -> String:
     var needle = String("\"") + key + String("\":\"")
-    var pos = json.find(needle)
+    var pos = json.find(needle).or_else(-1)
     if pos < 0:
         return String("")
     var b = json.as_bytes()

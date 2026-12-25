@@ -283,7 +283,7 @@ def is_valid_host_label(value: String, allow_subdomains: Bool) -> Bool:
     """The ruleset function `isValidHostLabel`: `value` is one host label,
     or with `allow_subdomains` a dot-separated run of them."""
     if not allow_subdomains:
-        if value.find(".") >= 0:
+        if value.find(".").or_else(-1) >= 0:
             return False
         return _is_host_label(value)
     var labels = _split(value, UInt8(ord(".")))
@@ -361,7 +361,7 @@ def _urlparse(value: String) -> _Url:
     var n = len(b)
     var rest_at = 0
     # The scheme: an ASCII letter, then letters, digits, '+', '-', '.'.
-    var colon = s.find(":")
+    var colon = s.find(":").or_else(-1)
     if colon > 0 and _is_alpha(b[0]):
         var all_ok = True
         for i in range(colon):
@@ -391,15 +391,15 @@ def _urlparse(value: String) -> _Url:
                 break
         u.netloc = sub(rest, 2, delim)
         at = delim
-        var has_open = u.netloc.find("[") >= 0
-        var has_close = u.netloc.find("]") >= 0
+        var has_open = u.netloc.find("[").or_else(-1) >= 0
+        var has_close = u.netloc.find("]").or_else(-1) >= 0
         if has_open != has_close:
             return u^  # "Invalid IPv6 URL"
     var tail = sub(rest, at, rn)
-    var hash = tail.find("#")
+    var hash = tail.find("#").or_else(-1)
     if hash >= 0:
         tail = sub(tail, 0, hash)
-    var q = tail.find("?")
+    var q = tail.find("?").or_else(-1)
     if q >= 0:
         u.query = sub(tail, q + 1, tail.byte_length())
         tail = sub(tail, 0, q)
@@ -434,20 +434,20 @@ def _hostinfo(netloc: String) -> String:
 def _url_host_and_port(netloc: String, mut host: String, mut port: String):
     """urlparse's `hostname` (before lower-casing) and raw port text."""
     var hi = _hostinfo(netloc)
-    var ob = hi.find("[")
+    var ob = hi.find("[").or_else(-1)
     if ob >= 0:
         var bracketed = sub(hi, ob + 1, hi.byte_length())
-        var cb = bracketed.find("]")
+        var cb = bracketed.find("]").or_else(-1)
         if cb < 0:
             host = bracketed
             port = String("")
             return
         host = sub(bracketed, 0, cb)
         var after = sub(bracketed, cb + 1, bracketed.byte_length())
-        var c = after.find(":")
+        var c = after.find(":").or_else(-1)
         port = sub(after, c + 1, after.byte_length()) if c >= 0 else String("")
         return
-    var c = hi.find(":")
+    var c = hi.find(":").or_else(-1)
     if c >= 0:
         host = sub(hi, 0, c)
         port = sub(hi, c + 1, hi.byte_length())
@@ -458,7 +458,7 @@ def _url_host_and_port(netloc: String, mut host: String, mut port: String):
 
 def _hostname_lower(host: String) -> String:
     """urlparse's `hostname`: lower-cased up to a '%' zone suffix."""
-    var p = host.find("%")
+    var p = host.find("%").or_else(-1)
     if p < 0:
         return ascii_lower(host)
     return ascii_lower(sub(host, 0, p)) + sub(host, p, host.byte_length())
@@ -976,14 +976,14 @@ struct EndpointRuleSet(Copyable, Movable):
             return JsonValue.null()
         if u.query.byte_length() > 0:
             return JsonValue.null()
-        if u.netloc.find("[") >= 0:
+        if u.netloc.find("[").or_else(-1) >= 0:
             # urlsplit refuses a bracketed host that is not an IPv6 address
             # (or a `v` IPvFuture form) and anything between '@' and '['.
             var hi = _hostinfo(u.netloc)
-            if hi.find("[") != 0:
+            if hi.find("[").or_else(-1) != 0:
                 return JsonValue.null()
             # Nothing but a ':port' may follow the ']'.
-            var cb = hi.find("]")
+            var cb = hi.find("]").or_else(-1)
             if cb >= 0 and cb + 1 < hi.byte_length():
                 if hi.as_bytes()[cb + 1] != UInt8(ord(":")):
                     return JsonValue.null()
@@ -1001,9 +1001,9 @@ struct EndpointRuleSet(Copyable, Movable):
             var lowered = _hostname_lower(host)
             is_ip = self._ipv4.matches(lowered)
             var unsafe = (
-                v.text.find("\t") >= 0
-                or v.text.find("\r") >= 0
-                or v.text.find("\n") >= 0
+                v.text.find("\t").or_else(-1) >= 0
+                or v.text.find("\r").or_else(-1) >= 0
+                or v.text.find("\n").or_else(-1) >= 0
             )
             if not is_ip and not unsafe:
                 is_ip = self._ipv6.matches("[" + lowered + "]")
@@ -1059,7 +1059,7 @@ def _get_attr(value: JsonValue, path: String) raises -> JsonValue:
     for p in range(len(parts)):
         ref part = parts[p]
         var b = part.as_bytes()
-        var lb = part.find("[")
+        var lb = part.find("[").or_else(-1)
         var is_index = (
             lb >= 0
             and len(b) > lb + 2

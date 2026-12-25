@@ -215,13 +215,13 @@ def test_08_bulk_escaped_source_survives() raises:
     assert_equal(parsed.count, 1)
     # The text value is UNESCAPED: a real newline + real quotes.
     var t = _text_at(parsed.docbatch, 0)
-    assert_true(t.find("line1") >= 0)
-    assert_true(t.find("line2") >= 0)
-    assert_true(t.find("\n") >= 0)  # the escaped \n decoded to a real newline.
-    assert_true(t.find("\"q\"") >= 0)  # the escaped quotes decoded.
+    assert_true(t.find("line1").or_else(-1) >= 0)
+    assert_true(t.find("line2").or_else(-1) >= 0)
+    assert_true(t.find("\n").or_else(-1) >= 0)  # the escaped \n decoded to a real newline.
+    assert_true(t.find("\"q\"").or_else(-1) >= 0)  # the escaped quotes decoded.
     # The _source blob is the VERBATIM line (escapes intact).
     var src = _source_at(parsed.docbatch, 0)
-    assert_true(src.find("\\n") >= 0)  # the literal backslash-n in the source.
+    assert_true(src.find("\\n").or_else(-1) >= 0)  # the literal backslash-n in the source.
 
 
 # =============================================================================
@@ -299,9 +299,9 @@ def test_15_search_escaped_query_decodes() raises:
     """An escaped query string (\\n / \\") decodes to the raw text correctly."""
     var body = _bytes('{"query":{"match":{"body":"a\\nb \\"c\\""}}}')
     var q = search_json_to_queryir(Span(body), Int64(0), DEFAULT_TEXT_FIELD)
-    assert_true(q.query_text.find("a") >= 0)
-    assert_true(q.query_text.find("\n") >= 0)  # decoded newline.
-    assert_true(q.query_text.find("\"c\"") >= 0)  # decoded quotes.
+    assert_true(q.query_text.find("a").or_else(-1) >= 0)
+    assert_true(q.query_text.find("\n").or_else(-1) >= 0)  # decoded newline.
+    assert_true(q.query_text.find("\"c\"").or_else(-1) >= 0)  # decoded quotes.
 
 
 # =============================================================================
@@ -324,24 +324,24 @@ def test_20_hits_envelope_three_rows() raises:
     var env = hitbatch_to_hits_envelope(hb, String("docs"), List[String](), 3)
 
     # total.value 3, relation eq.
-    assert_true(env.find('"total":{"value":3,"relation":"eq"}') >= 0)
+    assert_true(env.find('"total":{"value":3,"relation":"eq"}').or_else(-1) >= 0)
     # max_score == the top (descending) score.
-    assert_true(env.find('"max_score":1.5') >= 0)
+    assert_true(env.find('"max_score":1.5').or_else(-1) >= 0)
     # The single-shard _shards object.
     assert_true(
-        env.find('"_shards":{"total":1,"successful":1,"skipped":0,"failed":0}')
+        env.find('"_shards":{"total":1,"successful":1,"skipped":0,"failed":0}').or_else(-1)
         >= 0
     )
-    assert_true(env.find('"timed_out":false') >= 0)
+    assert_true(env.find('"timed_out":false').or_else(-1) >= 0)
     # Three hits with _index / _id / _score / embedded-verbatim _source.
-    assert_true(env.find('"_index":"docs"') >= 0)
-    assert_true(env.find('"_id":"0"') >= 0)  # _id = doc_id stringified.
-    assert_true(env.find('"_id":"2"') >= 0)
-    assert_true(env.find('"_score":1.5') >= 0)
+    assert_true(env.find('"_index":"docs"').or_else(-1) >= 0)
+    assert_true(env.find('"_id":"0"').or_else(-1) >= 0)  # _id = doc_id stringified.
+    assert_true(env.find('"_id":"2"').or_else(-1) >= 0)
+    assert_true(env.find('"_score":1.5').or_else(-1) >= 0)
     # The _source blob is embedded as a JSON VALUE (an object), NOT a quoted
     # string: the rendered envelope contains the nested object form.
-    assert_true(env.find('"_source":{"body":"alpha"}') >= 0)
-    assert_true(env.find('"_source":{"body":"gamma"}') >= 0)
+    assert_true(env.find('"_source":{"body":"alpha"}').or_else(-1) >= 0)
+    assert_true(env.find('"_source":{"body":"gamma"}').or_else(-1) >= 0)
 
 
 def test_21_hits_envelope_zero_rows() raises:
@@ -351,20 +351,20 @@ def test_21_hits_envelope_zero_rows() raises:
     var sources = List[String]()
     var hb = _make_hitbatch(scores, ids, sources)
     var env = hitbatch_to_hits_envelope(hb, String("docs"), List[String](), 0)
-    assert_true(env.find('"total":{"value":0,"relation":"eq"}') >= 0)
-    assert_true(env.find('"max_score":null') >= 0)
-    assert_true(env.find('"hits":[]') >= 0)
+    assert_true(env.find('"total":{"value":0,"relation":"eq"}').or_else(-1) >= 0)
+    assert_true(env.find('"max_score":null').or_else(-1) >= 0)
+    assert_true(env.find('"hits":[]').or_else(-1) >= 0)
     # _shards still present on the empty result.
-    assert_true(env.find('"_shards":') >= 0)
+    assert_true(env.find('"_shards":').or_else(-1) >= 0)
 
 
 def test_22_empty_hits_envelope() raises:
     """The no-live-splits empty envelope: total 0, max_score null, hits []."""
     var env = empty_hits_envelope(String("missing"))
-    assert_true(env.find('"total":{"value":0,"relation":"eq"}') >= 0)
-    assert_true(env.find('"max_score":null') >= 0)
-    assert_true(env.find('"hits":[]') >= 0)
-    assert_true(env.find('"_shards":') >= 0)
+    assert_true(env.find('"total":{"value":0,"relation":"eq"}').or_else(-1) >= 0)
+    assert_true(env.find('"max_score":null').or_else(-1) >= 0)
+    assert_true(env.find('"hits":[]').or_else(-1) >= 0)
+    assert_true(env.find('"_shards":').or_else(-1) >= 0)
 
 
 # =============================================================================
@@ -377,25 +377,25 @@ def test_30_bulk_response_status_not_underscore() raises:
     The wire field is `status` (NOT `_status`)."""
     var ids: List[String] = [String("1"), String("2")]
     var env = bulk_response_envelope(String("docs"), ids)
-    assert_true(env.find('"errors":false') >= 0)
-    assert_true(env.find('"took":0') >= 0)
+    assert_true(env.find('"errors":false').or_else(-1) >= 0)
+    assert_true(env.find('"took":0').or_else(-1) >= 0)
     # Each item is keyed by the action verb `index`.
-    assert_true(env.find('"index":{') >= 0)
-    assert_true(env.find('"_index":"docs"') >= 0)
-    assert_true(env.find('"_id":"1"') >= 0)
-    assert_true(env.find('"_id":"2"') >= 0)
-    assert_true(env.find('"_version":1') >= 0)
-    assert_true(env.find('"result":"created"') >= 0)
+    assert_true(env.find('"index":{').or_else(-1) >= 0)
+    assert_true(env.find('"_index":"docs"').or_else(-1) >= 0)
+    assert_true(env.find('"_id":"1"').or_else(-1) >= 0)
+    assert_true(env.find('"_id":"2"').or_else(-1) >= 0)
+    assert_true(env.find('"_version":1').or_else(-1) >= 0)
+    assert_true(env.find('"result":"created"').or_else(-1) >= 0)
     # status, NOT _status.
-    assert_true(env.find('"status":201') >= 0)
-    assert_false(env.find('"_status"') >= 0)
+    assert_true(env.find('"status":201').or_else(-1) >= 0)
+    assert_false(env.find('"_status"').or_else(-1) >= 0)
 
 
 def test_31_bulk_response_empty() raises:
     """Empty count -> items []."""
     var env = bulk_response_envelope(String("docs"), List[String]())
-    assert_true(env.find('"items":[]') >= 0)
-    assert_true(env.find('"errors":false') >= 0)
+    assert_true(env.find('"items":[]').or_else(-1) >= 0)
+    assert_true(env.find('"errors":false').or_else(-1) >= 0)
 
 
 def test_32_bulk_response_per_item_mixed() raises:
@@ -412,16 +412,16 @@ def test_32_bulk_response_per_item_mixed() raises:
         )
     )
     var env = bulk_response_envelope_items(String("docs"), items, True)
-    assert_true(env.find('"errors":true') >= 0, "32: errors true")
+    assert_true(env.find('"errors":true').or_else(-1) >= 0, "32: errors true")
     # The success item.
-    assert_true(env.find('"_id":"a"') >= 0)
-    assert_true(env.find('"status":201') >= 0)
-    assert_true(env.find('"result":"created"') >= 0)
+    assert_true(env.find('"_id":"a"').or_else(-1) >= 0)
+    assert_true(env.find('"status":201').or_else(-1) >= 0)
+    assert_true(env.find('"result":"created"').or_else(-1) >= 0)
     # The failure item: status 400 + error{type,reason}; no result/_version.
-    assert_true(env.find('"_id":"b"') >= 0)
-    assert_true(env.find('"status":400') >= 0)
-    assert_true(env.find('"type":"mapper_parsing_exception"') >= 0)
-    assert_true(env.find('"reason":"bad field"') >= 0)
+    assert_true(env.find('"_id":"b"').or_else(-1) >= 0)
+    assert_true(env.find('"status":400').or_else(-1) >= 0)
+    assert_true(env.find('"type":"mapper_parsing_exception"').or_else(-1) >= 0)
+    assert_true(env.find('"reason":"bad field"').or_else(-1) >= 0)
 
 
 def test_33_bulk_response_per_item_all_success_errors_false() raises:
@@ -431,10 +431,10 @@ def test_33_bulk_response_per_item_all_success_errors_false() raises:
     items.append(BulkItem.created(String("0")))
     items.append(BulkItem.created(String("1")))
     var env = bulk_response_envelope_items(String("docs"), items, False)
-    assert_true(env.find('"errors":false') >= 0)
-    assert_true(env.find('"status":201') >= 0)
-    assert_false(env.find('"status":400') >= 0, "33: no failure item")
-    assert_false(env.find('"error"') >= 0, "33: no error object")
+    assert_true(env.find('"errors":false').or_else(-1) >= 0)
+    assert_true(env.find('"status":201').or_else(-1) >= 0)
+    assert_false(env.find('"status":400').or_else(-1) >= 0, "33: no failure item")
+    assert_false(env.find('"error"').or_else(-1) >= 0, "33: no error object")
 
 
 # =============================================================================
@@ -447,10 +447,10 @@ def test_40_error_envelope_4xx() raises:
     var env = error_envelope(
         String("parse_exception"), String("bad body"), 400
     )
-    assert_true(env.find('"error":{') >= 0)
-    assert_true(env.find('"type":"parse_exception"') >= 0)
-    assert_true(env.find('"reason":"bad body"') >= 0)
-    assert_true(env.find('"status":400') >= 0)
+    assert_true(env.find('"error":{').or_else(-1) >= 0)
+    assert_true(env.find('"type":"parse_exception"').or_else(-1) >= 0)
+    assert_true(env.find('"reason":"bad body"').or_else(-1) >= 0)
+    assert_true(env.find('"status":400').or_else(-1) >= 0)
 
 
 def test_41_error_envelope_escapes_reason() raises:
@@ -462,7 +462,7 @@ def test_41_error_envelope_escapes_reason() raises:
         400,
     )
     # The embedded quote is escaped as \" and the newline as \n.
-    assert_true(env.find('he said \\"hi\\"\\nbye') >= 0)
+    assert_true(env.find('he said \\"hi\\"\\nbye').or_else(-1) >= 0)
 
 
 # -----------------------------------------------------------------------------

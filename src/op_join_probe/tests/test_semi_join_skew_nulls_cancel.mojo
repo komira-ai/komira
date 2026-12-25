@@ -339,7 +339,7 @@ def test_empty_sides() raises:
 def _raises_naming_cancel(imm what: String, raised: Bool, imm message: String) raises:
     assert_true(raised, what + ": a cancelled token did not raise")
     assert_true(
-        message.find("ancel") >= 0,
+        message.find("ancel").or_else(-1) >= 0,
         what + ": the error does not name the cancellation: " + message,
     )
 

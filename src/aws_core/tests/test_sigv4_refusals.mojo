@@ -104,7 +104,7 @@ def _sign_error(
     except e:
         var msg = String(e)
         # No refusal carries the secret or the session token.
-        if msg.find(_SECRET) >= 0 or msg.find(_TOKEN) >= 0:
+        if msg.find(_SECRET).or_else(-1) >= 0 or msg.find(_TOKEN).or_else(-1) >= 0:
             return String("LEAKED A SECRET: ") + msg
         return msg
     return String("")
@@ -127,8 +127,8 @@ def _presign_error(target: String, expires: Int) -> String:
 
 def _refused(msg: String, needle: String) raises:
     assert_true(msg.byte_length() > 0, "expected a refusal naming " + needle)
-    assert_true(msg.find("LEAKED") < 0, msg)
-    assert_true(msg.find(needle) >= 0, msg)
+    assert_true(msg.find("LEAKED").or_else(-1) < 0, msg)
+    assert_true(msg.find(needle).or_else(-1) >= 0, msg)
 
 
 def test_refusals() raises:
@@ -272,9 +272,9 @@ def test_omit_session_token() raises:
     var r = sigv4_sign_payload_hash(
         String("GET"), String("/"), _host(), String(EMPTY_PAYLOAD_SHA256), omit
     )
-    assert_true(r.signed_headers.find("x-amz-security-token") < 0, r.signed_headers)
-    assert_true(r.canonical_request.find("x-amz-security-token") < 0)
-    assert_true(r.canonical_request.find(_TOKEN) < 0)
+    assert_true(r.signed_headers.find("x-amz-security-token").or_else(-1) < 0, r.signed_headers)
+    assert_true(r.canonical_request.find("x-amz-security-token").or_else(-1) < 0)
+    assert_true(r.canonical_request.find(_TOKEN).or_else(-1) < 0)
     assert_true(
         _has_header(r.headers_to_add, "X-Amz-Security-Token", String(_TOKEN))
     )
@@ -282,17 +282,17 @@ def test_omit_session_token() raises:
     var signed = sigv4_sign_payload_hash(
         String("GET"), String("/"), _host(), String(EMPTY_PAYLOAD_SHA256), _ctx()
     )
-    assert_true(signed.signed_headers.find("x-amz-security-token") >= 0)
-    assert_true(signed.canonical_request.find(_TOKEN) >= 0)
+    assert_true(signed.signed_headers.find("x-amz-security-token").or_else(-1) >= 0)
+    assert_true(signed.canonical_request.find(_TOKEN).or_else(-1) >= 0)
 
     # Query signing: the token is in the signed target, not the canonical query.
     var p = sigv4_presign(
         String("GET"), String("/"), _host(), String(UNSIGNED_PAYLOAD), omit, 60
     )
-    assert_true(p.canonical_request.find("X-Amz-Security-Token") < 0)
-    assert_true(p.canonical_request.find(_TOKEN) < 0)
+    assert_true(p.canonical_request.find("X-Amz-Security-Token").or_else(-1) < 0)
+    assert_true(p.canonical_request.find(_TOKEN).or_else(-1) < 0)
     assert_true(
-        p.signed_target.find(String("X-Amz-Security-Token=") + _TOKEN) >= 0,
+        p.signed_target.find(String("X-Amz-Security-Token=") + _TOKEN).or_else(-1) >= 0,
         p.signed_target,
     )
     assert_true(
@@ -302,7 +302,7 @@ def test_omit_session_token() raises:
         String("GET"), String("/"), _host(), String(UNSIGNED_PAYLOAD), _ctx(), 60
     )
     assert_true(
-        ps.canonical_request.find(String("X-Amz-Security-Token=") + _TOKEN) >= 0
+        ps.canonical_request.find(String("X-Amz-Security-Token=") + _TOKEN).or_else(-1) >= 0
     )
 
 
@@ -330,10 +330,10 @@ def test_s3express_session_token() raises:
         r.signed_headers, "host;x-amz-content-sha256;x-amz-date;x-amz-s3session-token"
     )
     assert_true(
-        r.canonical_request.find(String("\nx-amz-s3session-token:") + _TOKEN + "\n") >= 0,
+        r.canonical_request.find(String("\nx-amz-s3session-token:") + _TOKEN + "\n").or_else(-1) >= 0,
         r.canonical_request,
     )
-    assert_true(r.canonical_request.find("x-amz-security-token") < 0)
+    assert_true(r.canonical_request.find("x-amz-security-token").or_else(-1) < 0)
     # The signature an independent SigV4 implementation computes for the
     # same canonical request, key, date, region and signing name.
     assert_equal(

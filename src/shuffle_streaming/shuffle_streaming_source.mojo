@@ -141,7 +141,7 @@ def _is_seal_absent_error(msg: String) -> Bool:
     """True iff a `read_shuffle_partition` raise was the block-on-absence of an
     unsealed epoch (-> IDLE), vs a real error (torn set / corrupt -> propagate).
     Matches the proven `read_seal` absence message ("seal absent after ...")."""
-    return msg.find(String("absent")) >= 0
+    return msg.find(String("absent")).or_else(-1) >= 0
 
 
 # =============================================================================

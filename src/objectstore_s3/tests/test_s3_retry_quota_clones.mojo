@@ -141,14 +141,14 @@ def test_an_s3fs_clone_retries_after_the_original_spent_its_quota() raises:
             _ = fs.read_at(file, 0, 4)
         except e:
             raised = String(e)
-        assert_true(raised.find("status=500") >= 0, "read " + String(i) + " got: " + raised)
+        assert_true(raised.find("status=500").or_else(-1) >= 0, "read " + String(i) + " got: " + raised)
     # Spent: the next 500 is not retried.
     var raised = String("")
     try:
         _ = fs.read_at(file, 0, 4)
     except e:
         raised = String(e)
-    assert_true(raised.find("status=500") >= 0, "the spent read got: " + raised)
+    assert_true(raised.find("status=500").or_else(-1) >= 0, "the spent read got: " + raised)
     # It made one attempt: the 206 after its 500 is still there.
     assert_equal(_buf_text(fs.read_at(file, 0, 4)), "abcd")
     # The clone's own quota is full: its 500 is retried.
@@ -167,13 +167,13 @@ def test_an_s3_conditional_store_clone_retries_after_the_original_spent_its_quot
             _ = store.get_range(path, 0, 4)
         except e:
             raised = String(e)
-        assert_true(raised.find("status=500") >= 0, "read " + String(i) + " got: " + raised)
+        assert_true(raised.find("status=500").or_else(-1) >= 0, "read " + String(i) + " got: " + raised)
     var raised = String("")
     try:
         _ = store.get_range(path, 0, 4)
     except e:
         raised = String(e)
-    assert_true(raised.find("status=500") >= 0, "the spent read got: " + raised)
+    assert_true(raised.find("status=500").or_else(-1) >= 0, "the spent read got: " + raised)
     assert_equal(_text(store.get_range(path, 0, 4)), "abcd")
     var clone_store = store.clone()
     assert_equal(_text(clone_store.get_range(path, 0, 4)), "abcd")

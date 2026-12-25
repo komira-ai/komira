@@ -204,7 +204,7 @@ def main() raises:
         ),
     )
     var table = render_table(back)
-    assert_true(table.find(String("NO_RATIO(UNSUPPORTED:window frame)")) >= 0)
+    assert_true(table.find(String("NO_RATIO(UNSUPPORTED:window frame)")).or_else(-1) >= 0)
     assert_equal(format_fixed(1.005, 1), String("1.0"))
     assert_equal(pad_left(String("7"), 3), String("  7"))
     assert_equal(pad_right(String("7"), 3), String("7  "))

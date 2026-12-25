@@ -371,7 +371,7 @@ def test_an_integer_overflow_under_a_float_cast_raises_on_the_f64_channel() rais
     except err:
         msg = String(err)
     assert_true(
-        msg.find("Overflow in multiplication of INT64") >= 0,
+        msg.find("Overflow in multiplication of INT64").or_else(-1) >= 0,
         "the overflow propagates: " + msg,
     )
 

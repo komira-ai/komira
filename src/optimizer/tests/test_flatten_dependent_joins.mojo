@@ -277,7 +277,7 @@ def test_unresolved_outer_ref_raises() raises:
         var _lowered = flatten_dependent_joins(plan^)
     except e:
         var msg = String(e)
-        if msg.find("UnresolvedOuterRef") >= 0:
+        if msg.find("UnresolvedOuterRef").or_else(-1) >= 0:
             raised = True
     assert_true(raised)
 

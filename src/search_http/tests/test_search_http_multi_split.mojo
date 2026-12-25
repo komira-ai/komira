@@ -310,21 +310,21 @@ def test_merged_envelope_shards_and_namespaced_id() raises:
         sa, sb, 10, 50, _q_price(SORT_ASC), 0, 10, SORT_MODE_I64, False
     )
     # Real _shards counts (not the static {1,1,0,0}).
-    assert_true(env.find('"total":2') >= 0)
-    assert_true(env.find('"successful":2') >= 0)
-    assert_true(env.find('"failed":0') >= 0)
+    assert_true(env.find('"total":2').or_else(-1) >= 0)
+    assert_true(env.find('"successful":2').or_else(-1) >= 0)
+    assert_true(env.find('"failed":0').or_else(-1) >= 0)
     # Global total = 4 matched docs across the 2 splits.
-    assert_true(env.find('"total":{"value":4,"relation":"eq"}') >= 0)
+    assert_true(env.find('"total":{"value":4,"relation":"eq"}').or_else(-1) >= 0)
     # Namespaced _id disambiguates the cross-split doc-id collision: split A's
     # doc0 and split B's doc0 are <shortA>_0 and <shortB>_0 (distinct).
     var sha = _short_id(10)
     var shb = _short_id(50)
-    assert_true(env.find('"_id":"' + sha + '_0"') >= 0)
-    assert_true(env.find('"_id":"' + shb + '_0"') >= 0)
+    assert_true(env.find('"_id":"' + sha + '_0"').or_else(-1) >= 0)
+    assert_true(env.find('"_id":"' + shb + '_0"').or_else(-1) >= 0)
     assert_false(sha == shb)
     # The merged page carries all 4 sources.
-    assert_true(env.find('"A0"') >= 0)
-    assert_true(env.find('"B0"') >= 0)
+    assert_true(env.find('"A0"').or_else(-1) >= 0)
+    assert_true(env.find('"B0"').or_else(-1) >= 0)
 
 
 # =============================================================================
@@ -390,13 +390,13 @@ def test_same_run_uuid_id_collision_regression() raises:
     assert_false(sha == shb)  # the core regression assertion.
     # Both doc-0 `_id`s appear in the envelope and are DISTINCT (no `019eacbb_0`
     # collision: the full-UUID prefix disambiguates the two same-run docs).
-    assert_true(env.find('"_id":"' + sha + '_0"') >= 0)
-    assert_true(env.find('"_id":"' + shb + '_0"') >= 0)
+    assert_true(env.find('"_id":"' + sha + '_0"').or_else(-1) >= 0)
+    assert_true(env.find('"_id":"' + shb + '_0"').or_else(-1) >= 0)
     # The buggy `019eacbb_0` MUST NOT appear (it would conflate A0 and B0).
-    assert_true(env.find('"_id":"019eacbb_0"') < 0)
+    assert_true(env.find('"_id":"019eacbb_0"').or_else(-1) < 0)
     # All 4 distinct docs render.
-    assert_true(env.find('"A0"') >= 0)
-    assert_true(env.find('"B0"') >= 0)
+    assert_true(env.find('"A0"').or_else(-1) >= 0)
+    assert_true(env.find('"B0"').or_else(-1) >= 0)
 
 
 # =============================================================================
@@ -419,12 +419,12 @@ def test_pagination_rendered() raises:
         sa, sb, 10, 50, _q_price(SORT_ASC), 1, 2, SORT_MODE_I64, False
     )
     # The page is the GLOBAL [1,3) slice: B0(25), B1(45). A0/A1 excluded.
-    assert_true(env.find('"B0"') >= 0)
-    assert_true(env.find('"B1"') >= 0)
-    assert_true(env.find('"A0"') < 0)
-    assert_true(env.find('"A1"') < 0)
+    assert_true(env.find('"B0"').or_else(-1) >= 0)
+    assert_true(env.find('"B1"').or_else(-1) >= 0)
+    assert_true(env.find('"A0"').or_else(-1) < 0)
+    assert_true(env.find('"A1"').or_else(-1) < 0)
     # The true total is still the global 4 (not the page size).
-    assert_true(env.find('"total":{"value":4,"relation":"eq"}') >= 0)
+    assert_true(env.find('"total":{"value":4,"relation":"eq"}').or_else(-1) >= 0)
 
 
 # =============================================================================
@@ -446,16 +446,16 @@ def test_fastfield_sort_rendered() raises:
     var env = _render_two_split(
         sa, sb, 10, 50, _q_price(SORT_DESC), 0, 10, SORT_MODE_I64, False
     )
-    var pa0 = env.find('"A0"')
-    var pb0 = env.find('"B0"')
-    var pb1 = env.find('"B1"')
-    var pa1 = env.find('"A1"')
+    var pa0 = env.find('"A0"').or_else(-1)
+    var pb0 = env.find('"B0"').or_else(-1)
+    var pb1 = env.find('"B1"').or_else(-1)
+    var pa1 = env.find('"A1"').or_else(-1)
     assert_true(pa0 >= 0 and pb0 >= 0 and pb1 >= 0 and pa1 >= 0)
     assert_true(pa0 < pb0)  # 70 before 40.
     assert_true(pb0 < pb1)  # 40 before 20.
     assert_true(pb1 < pa1)  # 20 before 10.
     # max_score is null under a field sort.
-    assert_true(env.find('"max_score":null') >= 0)
+    assert_true(env.find('"max_score":null').or_else(-1) >= 0)
 
 
 # =============================================================================
@@ -487,19 +487,19 @@ def test_size0_aggs_rendered() raises:
         sa, sb, 10, 50, q, 0, 0, SORT_MODE_SCORE, True
     )
     # Empty hits page (size 0) but the aggregations block present + merged.
-    assert_true(env.find('"hits":[]') >= 0)
-    assert_true(env.find('"aggregations"') >= 0)
+    assert_true(env.find('"hits":[]').or_else(-1) >= 0)
+    assert_true(env.find('"aggregations"').or_else(-1) >= 0)
     # terms genre merged: rock=3 (2 from A + 1 from B).
-    assert_true(env.find('"g"') >= 0)
-    assert_true(env.find('"rock"') >= 0)
-    assert_true(env.find('"doc_count":3') >= 0)  # rock summed across splits.
+    assert_true(env.find('"g"').or_else(-1) >= 0)
+    assert_true(env.find('"rock"').or_else(-1) >= 0)
+    assert_true(env.find('"doc_count":3').or_else(-1) >= 0)  # rock summed across splits.
     # avg price re-derived from merged sum/count: (10+20+30+40+60)/5 = 32.
-    assert_true(env.find('"ap"') >= 0)
+    assert_true(env.find('"ap"').or_else(-1) >= 0)
     # doc_count_error_upper_bound: NEITHER split dropped a bucket (each has <=2
     # distinct genres, well under shard_size), so the count-desc bound is 0 — the
     # correct value here, NOT a hardcoded literal. The computed NON-zero bound (a
     # split that DOES drop a bucket) is exercised by test_multi_split_render_doc_count_error.
-    assert_true(env.find('"doc_count_error_upper_bound":0') >= 0)
+    assert_true(env.find('"doc_count_error_upper_bound":0').or_else(-1) >= 0)
 
 
 # =============================================================================
@@ -558,10 +558,10 @@ def test_multi_split_render_doc_count_error() raises:
         2, 2, 0,  # shards total/successful/failed
     )
     # The renderer emits the COMPUTED bound (1), not a hardcoded 0.
-    assert_true(env.find('"doc_count_error_upper_bound":1') >= 0)
+    assert_true(env.find('"doc_count_error_upper_bound":1').or_else(-1) >= 0)
     # rock summed across splits = 3 (2 from A + 1 from B).
-    assert_true(env.find('"rock"') >= 0)
-    assert_true(env.find('"doc_count":3') >= 0)
+    assert_true(env.find('"rock"').or_else(-1) >= 0)
+    assert_true(env.find('"doc_count":3').or_else(-1) >= 0)
 
 
 # =============================================================================
@@ -582,12 +582,12 @@ def test_zero_match_split_rendered() raises:
         sa, sb, 10, 50, _q_score(), 0, 10, SORT_MODE_SCORE, True
     )
     # Only A's 2 docs render; total = 2 (B contributes 0).
-    assert_true(env.find('"A0"') >= 0)
-    assert_true(env.find('"A1"') >= 0)
-    assert_true(env.find('"B0"') < 0)
-    assert_true(env.find('"total":{"value":2,"relation":"eq"}') >= 0)
+    assert_true(env.find('"A0"').or_else(-1) >= 0)
+    assert_true(env.find('"A1"').or_else(-1) >= 0)
+    assert_true(env.find('"B0"').or_else(-1) < 0)
+    assert_true(env.find('"total":{"value":2,"relation":"eq"}').or_else(-1) >= 0)
     # _shards still reports the 2 fanned-out splits.
-    assert_true(env.find('"total":2') >= 0)
+    assert_true(env.find('"total":2').or_else(-1) >= 0)
 
 
 def main() raises:

@@ -51,7 +51,7 @@ def _raises_with(data: List[UInt8], wire_type: Int, needle: String) -> Bool:
         var r = ThriftCompactReader(_view(Span(data)))
         r._skip_field(wire_type)
     except e:
-        return String(e).find(needle) >= 0
+        return String(e).find(needle).or_else(-1) >= 0
     return False
 
 
@@ -86,14 +86,14 @@ def test_load_i64_le_at_reads_and_refuses_a_partial_word() raises:
     try:
         _ = r.load_i64_le_at(-1)
     except e:
-        low = String(e).find("load_i64_le_at") >= 0
+        low = String(e).find("load_i64_le_at").or_else(-1) >= 0
     assert_true(low)
     # Offset 2 leaves 7 bytes: the word would end one byte past the view.
     var high = False
     try:
         _ = r.load_i64_le_at(2)
     except e:
-        high = String(e).find("load_i64_le_at") >= 0
+        high = String(e).find("load_i64_le_at").or_else(-1) >= 0
     assert_true(high)
 
 
@@ -144,7 +144,7 @@ def test_varint_past_64_bits_is_refused() raises:
     try:
         _ = r._read_varint()
     except e:
-        raised = String(e).find("past 64 bits") >= 0
+        raised = String(e).find("past 64 bits").or_else(-1) >= 0
     assert_true(raised)
 
 
@@ -158,7 +158,7 @@ def test_varint_with_the_sign_bit_set_is_refused() raises:
     try:
         _ = r._read_varint()
     except e:
-        raised = String(e).find("does not fit") >= 0
+        raised = String(e).find("does not fit").or_else(-1) >= 0
     assert_true(raised)
 
 
@@ -226,7 +226,7 @@ def test_read_binary_to_list_refuses_negative_short_and_wrapping_lengths() raise
         try:
             _ = r._read_binary_to_list(lengths[i])
         except e:
-            raised = String(e).find("binary read past end") >= 0
+            raised = String(e).find("binary read past end").or_else(-1) >= 0
         assert_true(raised, "length " + String(lengths[i]))
         assert_equal(r.pos, 2)
 
@@ -241,7 +241,7 @@ def test_checked_list_size_bounds_the_count_by_the_bytes_left() raises:
     try:
         _ = r._checked_list_size(7)
     except e:
-        over = String(e).find("list declares 7") >= 0
+        over = String(e).find("list declares 7").or_else(-1) >= 0
     assert_true(over)
     var negative = False
     try:
@@ -260,7 +260,7 @@ def test_advance_stays_inside_the_view() raises:
     try:
         r._advance(1)
     except e:
-        past = String(e).find("runs past the end") >= 0
+        past = String(e).find("runs past the end").or_else(-1) >= 0
     assert_true(past)
     var back = False
     try:
@@ -413,7 +413,7 @@ def test_skip_struct_reads_at_most_10000_fields() raises:
     try:
         r._skip_struct(65)
     except e:
-        deep = String(e).find("malformed struct") >= 0
+        deep = String(e).find("malformed struct").or_else(-1) >= 0
     assert_true(deep)
 
 
@@ -495,7 +495,7 @@ def test_summary_refuses_a_list_count_the_bytes_cannot_hold() raises:
     try:
         _ = parse_metadata_summary(_view(Span(schema)))
     except e:
-        raised = String(e).find("list declares 1000") >= 0
+        raised = String(e).find("list declares 1000").or_else(-1) >= 0
     assert_true(raised)
     var groups = List[UInt8]()
     _fh(groups, 4, 9)
@@ -505,7 +505,7 @@ def test_summary_refuses_a_list_count_the_bytes_cannot_hold() raises:
     try:
         _ = parse_metadata_summary(_view(Span(groups)))
     except e:
-        raised = String(e).find("list declares 1000") >= 0
+        raised = String(e).find("list declares 1000").or_else(-1) >= 0
     assert_true(raised)
 
 

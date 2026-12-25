@@ -234,7 +234,7 @@ def test_resolve_404_raises() raises:
         # name the status for the operator.
         var msg = String(e)
         assert_true(
-            msg.find(String("404")) >= 0, "the error names the 404 status"
+            msg.find(String("404")).or_else(-1) >= 0, "the error names the 404 status"
         )
     assert_true(raised, "a 404 resolve raises (fail fast and loud)")
     _ = store^
@@ -252,7 +252,7 @@ def test_resolve_403_raises() raises:
         raised = True
         var msg = String(e)
         assert_true(
-            msg.find(String("403")) >= 0, "the error names the 403 status"
+            msg.find(String("403")).or_else(-1) >= 0, "the error names the 403 status"
         )
     assert_true(raised, "a 403 resolve raises (fail fast and loud)")
     _ = store^
@@ -380,7 +380,7 @@ def test_audience_pivots_to_key_vault() raises:
         "the IMDS resource is the Key Vault audience",
     )
     assert_false(
-        String(AZURE_KV_SP_SCOPE).find(String("storage")) >= 0,
+        String(AZURE_KV_SP_SCOPE).find(String("storage")).or_else(-1) >= 0,
         "the SP scope is NOT the storage audience",
     )
     assert_equal(
@@ -487,7 +487,7 @@ def test_resolve_undecodable_value_raises() raises:
         _ = sv^
     except e:
         raised = True
-        assert_true(String(e).find(String("half")) < 0, "no value in the error")
+        assert_true(String(e).find(String("half")).or_else(-1) < 0, "no value in the error")
     assert_true(raised, "an undecodable value raises")
     _ = store^
 
@@ -595,15 +595,15 @@ def test_refusals_do_not_quote_the_handle() raises:
     for i in range(len(bad)):
         var msg = _refusal_text(bad[i])
         assert_true(msg.byte_length() > 0, "refused: " + String(i))
-        assert_true(msg.find(String("canary")) < 0, "not quoted: " + msg)
+        assert_true(msg.find(String("canary")).or_else(-1) < 0, "not quoted: " + msg)
 
 
 def test_http_scheme_is_refused_as_a_scheme() raises:
     """`http://` with a valid vault label is refused for its scheme, not by some
     other rule: the message says https."""
     var msg = _refusal_text(String("http://ab.vault.azure.net/secrets/x"))
-    assert_true(msg.find(String("https://")) >= 0, msg)
-    assert_true(msg.find(String("ab.vault")) < 0, msg)
+    assert_true(msg.find(String("https://")).or_else(-1) >= 0, msg)
+    assert_true(msg.find(String("ab.vault")).or_else(-1) < 0, msg)
 
 
 def test_malformed_documents_are_refused() raises:
@@ -653,9 +653,9 @@ def test_store_builds_the_request_for_the_parsed_handle() raises:
     assert_true(
         wire.startswith("GET /secrets/pg-conn/abc123def456?api-version=7.4 HTTP/1.1\r\n"), wire
     )
-    assert_true(wire.find(String("\r\nhost: ") + String(_DIAL_HOST)) >= 0 or wire.find(String("\r\nHost: ") + String(_DIAL_HOST)) >= 0, wire)
+    assert_true(wire.find(String("\r\nhost: ") + String(_DIAL_HOST)).or_else(-1) >= 0 or wire.find(String("\r\nHost: ") + String(_DIAL_HOST)).or_else(-1) >= 0, wire)
     assert_true(
-        wire.find(String("\r\nauthorization: Bearer ") + String(_CANNED_TOKEN) + "\r\n") >= 0, wire
+        wire.find(String("\r\nauthorization: Bearer ") + String(_CANNED_TOKEN) + "\r\n").or_else(-1) >= 0, wire
     )
     var plain = store.build_request(String(_TEST_REF))
     var w2 = String(unsafe_from_utf8=Span(plain.request_bytes))
@@ -714,11 +714,11 @@ def test_request_bytes_carry_bearer_and_exact_target() raises:
         wire,
     )
     assert_true(
-        wire.find(String("\r\nauthorization: Bearer ") + String(_CANNED_TOKEN) + "\r\n") >= 0,
+        wire.find(String("\r\nauthorization: Bearer ") + String(_CANNED_TOKEN) + "\r\n").or_else(-1) >= 0,
         wire,
     )
-    assert_true(wire.find(String("\r\naccept: application/json\r\n")) >= 0, wire)
-    assert_equal(wire.find(String("api-version")), wire.rfind(String("api-version")), "one api-version")
+    assert_true(wire.find(String("\r\naccept: application/json\r\n")).or_else(-1) >= 0, wire)
+    assert_equal(wire.find(String("api-version")).or_else(-1), wire.rfind(String("api-version")).or_else(-1), "one api-version")
     assert_true(wire.endswith(String("\r\n\r\n")), "no body")
 
 
@@ -768,8 +768,8 @@ def test_service_principal_source_refusal_raises_without_secret() raises:
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find(String("app-secret")) < 0, "no client secret")
-        assert_true(msg.find(String("s3cret-detail")) < 0, "no response body")
+        assert_true(msg.find(String("app-secret")).or_else(-1) < 0, "no client secret")
+        assert_true(msg.find(String("s3cret-detail")).or_else(-1) < 0, "no response body")
     assert_true(raised, "a refused grant raises")
 
 
@@ -821,27 +821,27 @@ def test_resolve_error_hints_and_no_body_or_token() raises:
     """A refused read names the status and a hint for 401, 403 and 404, none for
     another status, and never the response body or the Bearer token."""
     var denied = _resolve_error(_mk_401_connector)
-    assert_true(denied.find(String("HTTP 401")) >= 0, "names 401")
-    assert_true(denied.find(String("Unauthorized")) >= 0, "401 hint")
+    assert_true(denied.find(String("HTTP 401")).or_else(-1) >= 0, "names 401")
+    assert_true(denied.find(String("Unauthorized")).or_else(-1) >= 0, "401 hint")
     var forbidden = _resolve_error(_mk_403_connector)
-    assert_true(forbidden.find(String("Forbidden")) >= 0, "403 hint")
+    assert_true(forbidden.find(String("Forbidden")).or_else(-1) >= 0, "403 hint")
     var missing = _resolve_error(_mk_404_connector)
-    assert_true(missing.find(String("SecretNotFound")) >= 0, "404 hint")
+    assert_true(missing.find(String("SecretNotFound")).or_else(-1) >= 0, "404 hint")
     var other = _resolve_error(_mk_500_connector)
-    assert_true(other.find(String("HTTP 500")) >= 0, "names 500")
-    assert_true(other.find(String("(")) < 0, "no hint for 500")
+    assert_true(other.find(String("HTTP 500")).or_else(-1) >= 0, "names 500")
+    assert_true(other.find(String("(")).or_else(-1) < 0, "no hint for 500")
     var all = denied + forbidden + missing + other
-    assert_true(all.find(String("leaky-body-detail")) < 0, "no response body")
-    assert_true(all.find(String(_CANNED_TOKEN)) < 0, "no Bearer token")
+    assert_true(all.find(String("leaky-body-detail")).or_else(-1) < 0, "no response body")
+    assert_true(all.find(String(_CANNED_TOKEN)).or_else(-1) < 0, "no Bearer token")
 
 
 def test_resolve_value_over_max_raises_without_value() raises:
     """A value over `MAX_SECRET_LEN` raises, naming the handle and not the
     value."""
     var msg = _resolve_error(_mk_too_long_connector)
-    assert_true(msg.find(String("failed")) >= 0, "raised")
-    assert_true(msg.find(String(_TEST_REF)) >= 0, "names the handle")
-    assert_true(msg.find(String("xxxxxxxx")) < 0, "no value in the error")
+    assert_true(msg.find(String("failed")).or_else(-1) >= 0, "raised")
+    assert_true(msg.find(String(_TEST_REF)).or_else(-1) >= 0, "names the handle")
+    assert_true(msg.find(String("xxxxxxxx")).or_else(-1) < 0, "no value in the error")
 
 
 def test_service_principal_source_refuses_bad_tenant() raises:

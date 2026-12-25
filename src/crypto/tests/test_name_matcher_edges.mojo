@@ -41,12 +41,12 @@ def test_dns_pattern_edges() raises:
 
 
 def test_ipv4_literal_refusals() raises:
-    assert_true(_ip_err("1..2.3").find("ipv4: empty octet") >= 0, "empty octet")
-    assert_true(_ip_err(".1.2.3").find("ipv4: empty octet") >= 0, "leading dot")
-    assert_true(_ip_err("1.2.3.4.5").find("ipv4: > 4 octets") >= 0, "five octets")
-    assert_true(_ip_err("256.1.1.1").find("ipv4: octet > 255") >= 0, "256")
-    assert_true(_ip_err("1.2.3.1000").find("ipv4: octet > 255") >= 0, "1000 in the last octet")
-    assert_true(_ip_err("1.2.3.").find("ipv4: trailing empty") >= 0, "trailing dot")
+    assert_true(_ip_err("1..2.3").find("ipv4: empty octet").or_else(-1) >= 0, "empty octet")
+    assert_true(_ip_err(".1.2.3").find("ipv4: empty octet").or_else(-1) >= 0, "leading dot")
+    assert_true(_ip_err("1.2.3.4.5").find("ipv4: > 4 octets").or_else(-1) >= 0, "five octets")
+    assert_true(_ip_err("256.1.1.1").find("ipv4: octet > 255").or_else(-1) >= 0, "256")
+    assert_true(_ip_err("1.2.3.1000").find("ipv4: octet > 255").or_else(-1) >= 0, "1000 in the last octet")
+    assert_true(_ip_err("1.2.3.").find("ipv4: trailing empty").or_else(-1) >= 0, "trailing dot")
     assert_equal(_ip_err("1.2.3"), String("ok 0"), "three octets is not IPv4")
     assert_equal(_ip_err("example.com"), String("ok 0"), "a DNS name")
 
@@ -122,7 +122,7 @@ def test_san_must_be_a_sequence() raises:
         _ = match_hostname(cert, String("example.com"))
     except err:
         e = String(err)
-    assert_true(e.find("SAN: top is not a SEQUENCE") >= 0, e)
+    assert_true(e.find("SAN: top is not a SEQUENCE").or_else(-1) >= 0, e)
 
 
 def main() raises:

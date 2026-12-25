@@ -23,7 +23,7 @@ def test_every_corpus_query_has_an_entry() raises:
     for i in range(len(corpus.queries)):
         ref q = corpus.queries[i]
         var keys = tpch_order_keys(q.id)
-        var has_order = q.text.find(String("\norder by\n")) >= 0
+        var has_order = q.text.find(String("\norder by\n")).or_else(-1) >= 0
         assert_equal(len(keys) > 0, has_order)
 
 

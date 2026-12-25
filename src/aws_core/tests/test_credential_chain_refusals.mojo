@@ -57,7 +57,7 @@ struct StsOnly(CredentialTransport, Movable):
         mut self, req: CredentialHttpRequest
     ) raises -> CredentialHttpResponse:
         self.sent.append(req.copy())
-        if req.host.startswith("sts.") and req.body_text().find("Action=AssumeRole&") >= 0:
+        if req.host.startswith("sts.") and req.body_text().find("Action=AssumeRole&").or_else(-1) >= 0:
             return CredentialHttpResponse(200, String(_STS_ANSWER))
         raise Error("connection refused")
 
@@ -177,7 +177,7 @@ def test_source_profile_depth_bound() raises:
     assert_equal(r.credential.access_key_id, "ASIAHOP")
     assert_equal(len(t.sent), MAX_SOURCE_PROFILE_DEPTH)
     assert_true(
-        t.sent[0].header("Authorization").find("Credential=AKIDBASE/") >= 0,
+        t.sent[0].header("Authorization").find("Credential=AKIDBASE/").or_else(-1) >= 0,
         t.sent[0].header("Authorization"),
     )
     # Nine hops: refused before any request.
@@ -214,7 +214,7 @@ def test_credential_sources() raises:
     assert_equal(r.credential.access_key_id, "ASIAHOP")
     assert_equal(len(t.sent), 1)
     assert_true(
-        t.sent[0].header("Authorization").find("Credential=AKIDLATE/") >= 0,
+        t.sent[0].header("Authorization").find("Credential=AKIDLATE/").or_else(-1) >= 0,
         t.sent[0].header("Authorization"),
     )
     # EcsContainer with neither container URI set.

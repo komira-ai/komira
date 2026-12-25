@@ -370,7 +370,7 @@ def test_known_log_record_still_renders_and_counts_nothing() raises -> None:
     var lines = eng.drain_worker_to_lines(0, 64)
     assert_equal(len(lines), 1, "a REC_LOG record still renders")
     assert_true(
-        lines[0].find("<unknown site") < 0,
+        lines[0].find("<unknown site").or_else(-1) < 0,
         "and renders as a real line, not a site miss",
     )
     assert_equal(

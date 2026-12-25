@@ -111,7 +111,7 @@ def test_an_io_error_whose_path_spells_412_is_not_a_lost_cas() raises:
     var errs = _io_errors()
     for i in range(len(errs)):
         var m = errs[i]
-        assert_true(m.find("412") >= 0, msg="premise: carries 412: " + m)
+        assert_true(m.find("412").or_else(-1) >= 0, msg="premise: carries 412: " + m)
         assert_false(_is_precondition_seg(m), msg="broker_core: " + m)
         assert_false(_conflict_is_precondition(m), msg="partition_map: " + m)
         assert_false(_pr_is_precondition(m), msg="producer_registry: " + m)

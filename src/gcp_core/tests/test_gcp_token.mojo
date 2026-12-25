@@ -72,8 +72,8 @@ def test_short_lived_token_is_refused_not_looped() raises:
     except e:
         raised = True
         var text = String(e)
-        assert_true(text.find("unusable access token (5 bytes") >= 0, text)
-        assert_false(text.find("tok-1") >= 0, text)
+        assert_true(text.find("unusable access token (5 bytes").or_else(-1) >= 0, text)
+        assert_false(text.find("tok-1").or_else(-1) >= 0, text)
     assert_true(raised)
     assert_equal(src.fetches(), 1)
 
@@ -107,7 +107,7 @@ def test_access_token_freshness_and_describe() raises:
     assert_false(AccessToken(String(), 99_999).is_fresh(0, 0))
     var d = t.describe(1000)
     assert_equal(d, "access token (11 bytes, expires in 10000 ms)")
-    assert_false(d.find("ya29") >= 0)
+    assert_false(d.find("ya29").or_else(-1) >= 0)
 
 
 def test_static_source_and_bad_margin() raises:

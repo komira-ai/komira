@@ -324,11 +324,11 @@ def test_listing_url_restype_comp() raises:
     )
     assert_equal(String(url.path), String("/c"))
     var q = String(url.query)
-    assert_true(q.find(String("restype=container")) >= 0)
-    assert_true(q.find(String("comp=list")) >= 0)
-    assert_true(q.find(String("prefix=data%2F")) >= 0)
-    assert_true(q.find(String("delimiter=%2F")) >= 0)
-    assert_true(q.find(String("marker=tok123")) >= 0)
+    assert_true(q.find(String("restype=container")).or_else(-1) >= 0)
+    assert_true(q.find(String("comp=list")).or_else(-1) >= 0)
+    assert_true(q.find(String("prefix=data%2F")).or_else(-1) >= 0)
+    assert_true(q.find(String("delimiter=%2F")).or_else(-1) >= 0)
+    assert_true(q.find(String("marker=tok123")).or_else(-1) >= 0)
 
 
 # -----------------------------------------------------------------------------
@@ -1204,11 +1204,11 @@ def test_azurefs_read_verbs_reach_the_transport() raises:
     for which in range(3):
         var msg = _transport_error_of_read_verb(which)
         assert_true(
-            msg.find(String("HttpError[")) >= 0,
+            msg.find(String("HttpError[")).or_else(-1) >= 0,
             String("read verb ") + String(which)
             + String(" must raise the transport's error; got: ") + msg,
         )
-        assert_false(msg.find(String("read-only")) >= 0, msg)
+        assert_false(msg.find(String("read-only")).or_else(-1) >= 0, msg)
 
 
 def test_azurefs_write_verbs_refused_read_only() raises:
@@ -1362,7 +1362,7 @@ def _azure_fs_looping(
 
 def _assert_azure_page_cap_error(msg: String, verb: String) raises:
     assert_true(
-        msg.find(String("AzureFs.") + verb + String(": page cap exceeded"))
+        msg.find(String("AzureFs.") + verb + String(": page cap exceeded")).or_else(-1)
         >= 0,
         String("want the AzureFs.") + verb + String(" page-cap error, got: ")
         + msg,

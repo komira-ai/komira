@@ -135,7 +135,7 @@ def sorted_unique(xs: List[String]) -> List[String]:
 
 def dirname(p: String) -> String:
     """Python's os.path.dirname."""
-    var i = p.rfind("/")
+    var i = p.rfind("/").or_else(-1)
     if i < 0:
         return String("")
     var head = substr(p, 0, i + 1)

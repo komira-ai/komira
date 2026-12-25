@@ -671,25 +671,25 @@ def test_concurrent_append_rebases_after_wait_and_keeps_both_snapshots() raises:
     assert_true(
         first_body.find(
             String('{"type":"assert-ref-snapshot-id","ref":"main","snapshot-id":null}')
-        )
+        ).or_else(-1)
         >= 0
     )
-    assert_true(first_body.find(String('"sequence-number":1,')) >= 0)
-    assert_true(first_body.find(_ml(7001, 0)) >= 0)
+    assert_true(first_body.find(String('"sequence-number":1,')).or_else(-1) >= 0)
+    assert_true(first_body.find(_ml(7001, 0)).or_else(-1) >= 0)
     assert_true(
         retry_body.find(
             String('{"type":"assert-ref-snapshot-id","ref":"main","snapshot-id":8001}')
-        )
+        ).or_else(-1)
         >= 0
     )
     assert_true(
         retry_body.find(
             String('"snapshot-id":7001,"parent-snapshot-id":8001,"sequence-number":2,')
-        )
+        ).or_else(-1)
         >= 0
     )
-    assert_true(retry_body.find(_ml(7001, 1)) >= 0)
-    assert_equal(retry_body.find(_ml(7001, 0)), -1)
+    assert_true(retry_body.find(_ml(7001, 1)).or_else(-1) >= 0)
+    assert_equal(retry_body.find(_ml(7001, 0)).or_else(-1), -1)
 
 
 def test_statement_that_read_its_target_fails_on_conflict() raises:

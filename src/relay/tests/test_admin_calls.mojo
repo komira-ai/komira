@@ -297,11 +297,11 @@ def test_list_rows_filters_and_pages() raises:
     )
     var t = _text(first)
     assert_equal(Int(first.status), 200)
-    assert_true(t.find(conn_name(ids[0])) >= 0)
-    assert_true(t.find(conn_name(ids[2])) >= 0)
-    assert_true(t.find(conn_name(ids[4])) < 0)
+    assert_true(t.find(conn_name(ids[0])).or_else(-1) >= 0)
+    assert_true(t.find(conn_name(ids[2])).or_else(-1) >= 0)
+    assert_true(t.find(conn_name(ids[4])).or_else(-1) < 0)
     assert_true(
-        t.find(String('"next_page_token":"') + conn_name(ids[2]) + '"') >= 0
+        t.find(String('"next_page_token":"') + conn_name(ids[2]) + '"').or_else(-1) >= 0
     )
     var second = _call(
         relay, token, HttpMethod.get(), "/v1/conns", "",
@@ -309,15 +309,15 @@ def test_list_rows_filters_and_pages() raises:
         + conn_name(ids[2]),
     )
     var t2 = _text(second)
-    assert_true(t2.find(conn_name(ids[4])) >= 0)
-    assert_true(t2.find(conn_name(ids[0])) < 0)
-    assert_true(t2.find('"next_page_token":""') >= 0)
+    assert_true(t2.find(conn_name(ids[4])).or_else(-1) >= 0)
+    assert_true(t2.find(conn_name(ids[0])).or_else(-1) < 0)
+    assert_true(t2.find('"next_page_token":""').or_else(-1) >= 0)
     # Rows are in conn order: ids[1] before ids[3].
     var all = _text(_call(relay, token, HttpMethod.get(), "/v1/conns", "", "sub=u-1&unknown=1"))
-    var p1 = all.find(conn_name(ids[1]))
-    var p3 = all.find(conn_name(ids[3]))
+    var p1 = all.find(conn_name(ids[1])).or_else(-1)
+    var p3 = all.find(conn_name(ids[3])).or_else(-1)
     assert_true(p1 >= 0 and p3 > p1)
-    assert_true(all.find("hub/registry") < 0)
+    assert_true(all.find("hub/registry").or_else(-1) < 0)
 
 
 def test_list_clamps_the_limit_to_500() raises:
@@ -330,19 +330,19 @@ def test_list_clamps_the_limit_to_500() raises:
     var r = _call(relay, token, HttpMethod.get(), "/v1/conns", "", "limit=100000")
     var t = _text(r)
     var rows = 0
-    var at = t.find('"conn":')
+    var at = t.find('"conn":').or_else(-1)
     while at >= 0:
         rows += 1
-        at = t.find('"conn":', at + 1)
+        at = t.find('"conn":', at + 1).or_else(-1)
     assert_equal(rows, 500)
-    assert_true(t.find('"next_page_token":"c_') >= 0)
+    assert_true(t.find('"next_page_token":"c_').or_else(-1) >= 0)
     # The default page is 100 rows.
     var d = _text(_call(relay, token, HttpMethod.get(), "/v1/conns", ""))
     rows = 0
-    at = d.find('"conn":')
+    at = d.find('"conn":').or_else(-1)
     while at >= 0:
         rows += 1
-        at = d.find('"conn":', at + 1)
+        at = d.find('"conn":', at + 1).or_else(-1)
     assert_equal(rows, 100)
 
 

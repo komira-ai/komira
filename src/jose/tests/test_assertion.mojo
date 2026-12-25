@@ -496,7 +496,7 @@ def _assertion_imports(init: String) raises -> List[String]:
     """The names `init` imports from jose.assertion, as written
     (an `x as y` entry stays one entry). `init` must name the module
     exactly once, in one parenthesized `from ... import (...)`."""
-    var at = init.find("from jose.assertion import (")
+    var at = init.find("from jose.assertion import (").or_else(-1)
     assert_true(at >= 0, "__init__ has no assertion import block")
     var rest = String(init[byte = at : init.byte_length()])
     assert_false(
@@ -508,8 +508,8 @@ def _assertion_imports(init: String) raises -> List[String]:
         "jose.assertion" in String(init[byte = 0 : at]),
         "__init__ names jose.assertion twice",
     )
-    var lpar = rest.find("(")
-    var rpar = rest.find(")")
+    var lpar = rest.find("(").or_else(-1)
+    var rpar = rest.find(")").or_else(-1)
     var out = List[String]()
     for part in String(rest[byte = lpar + 1 : rpar]).split(","):
         var name = String(String(part).strip())
@@ -565,7 +565,7 @@ def _public_signatures_with_jti(text: String) -> List[String]:
                 var public = not name.startswith("_") or (
                     name.startswith("__") and name.endswith("__")
                 )
-                if public and (sig.find(" jti:") >= 0 or sig.find("(jti:") >= 0 or sig.find(" jti :") >= 0):
+                if public and (sig.find(" jti:").or_else(-1) >= 0 or sig.find("(jti:").or_else(-1) >= 0 or sig.find(" jti :").or_else(-1) >= 0):
                     out.append(owner + "." + name if owner != "" else name)
         elif l.byte_length() > 0 and not l.startswith(" ") and not l.startswith("@"):
             owner = ""

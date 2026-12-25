@@ -181,7 +181,7 @@ def parse_aws_secret_ref(secret_ref: String) raises -> AwsSecretRef:
     without quoting the handle, for an empty or malformed SecretId, more
     than one selector, a selector other than `versionId` and `versionStage`,
     or a selector value that is empty or outside its set."""
-    var q = secret_ref.find("?")
+    var q = secret_ref.find("?").or_else(-1)
     if q < 0:
         if secret_ref.byte_length() == 0:
             raise Error("secret_ref is empty: it must name a secret")
@@ -195,12 +195,12 @@ def parse_aws_secret_ref(secret_ref: String) raises -> AwsSecretRef:
         raise Error("secret_ref names no secret before its '?'")
     secret_id = _secret_id_checked(secret_id^)
     var selector = String(secret_ref[byte = q + 1 : secret_ref.byte_length()])
-    if selector.find("&") >= 0 or selector.find("?") >= 0:
+    if selector.find("&").or_else(-1) >= 0 or selector.find("?").or_else(-1) >= 0:
         raise Error(
             "secret_ref holds more than one selector: it names at most one of"
             " versionId and versionStage"
         )
-    var eq = selector.find("=")
+    var eq = selector.find("=").or_else(-1)
     if eq < 0:
         raise Error("secret_ref's selector has no '=': write versionId=<id> or versionStage=<label>")
     var key = String(selector[byte=0:eq])

@@ -216,7 +216,7 @@ def _assert_ends_at_the_budget(fs: _Fs, who: String) raises:
     except e:
         raised = String(e)
     var elapsed_us = clock[] - _CLOCK_START_US
-    assert_true(raised.find(_REQUEST_DEADLINE) >= 0, who + " got: " + raised)
+    assert_true(raised.find(_REQUEST_DEADLINE).or_else(-1) >= 0, who + " got: " + raised)
     assert_true(
         elapsed_us >= _STUCK_BUDGET_US,
         who + " ended after " + String(elapsed_us) + " us of manual time",

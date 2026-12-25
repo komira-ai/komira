@@ -105,7 +105,7 @@ def _compress_raw_block(payload: Span[UInt8, _]) raises -> OwnedAlignedBuffer:
 def _write(path: String, bytes: Span[UInt8, _]) raises:
     var handle = open(path, "w")
     write_chunked(handle, bytes)
-    handle.close()
+    handle^.close()
 
 
 def _scratch_path(name: String) -> String:
@@ -436,14 +436,14 @@ def test_scanframe_malformed_frame_is_not_reported_as_a_size_limit() raises:
 
     assert_true(raised, "a corrupt LZ4 frame must not decode silently")
     assert_true(
-        msg.find("NOT a capacity failure") >= 0,
+        msg.find("NOT a capacity failure").or_else(-1) >= 0,
         String(
             "the refusal must state that growing cannot help. Got: "
         )
         + msg,
     )
     assert_true(
-        msg.find("decompressed size exceeds") < 0,
+        msg.find("decompressed size exceeds").or_else(-1) < 0,
         String(
             "the refusal must NOT blame the size cap for a"
             " capacity-independent decode failure. Got: "

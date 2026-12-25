@@ -119,8 +119,8 @@ def test_header_list_flood_is_refused_by_the_default_budget() raises:
     default budget."""
     var decoder = HpackDecoder(max_table_size=4096)
     var msg = _decode_error(decoder, _indexed_get(4096))
-    assert_true(msg.find("header list size") >= 0, "got: '" + msg + "'")
-    assert_true(msg.find("SETTINGS_MAX_HEADER_LIST_SIZE") >= 0, msg)
+    assert_true(msg.find("header list size").or_else(-1) >= 0, "got: '" + msg + "'")
+    assert_true(msg.find("SETTINGS_MAX_HEADER_LIST_SIZE").or_else(-1) >= 0, msg)
 
 
 def test_header_list_budget_boundary() raises:
@@ -132,7 +132,7 @@ def test_header_list_budget_boundary() raises:
     var decoder3 = HpackDecoder(max_table_size=4096)
     decoder3.max_header_list_size = 84
     var msg = _decode_error(decoder3, _indexed_get(3))
-    assert_true(msg.find("header list size 126") >= 0, "got: '" + msg + "'")
+    assert_true(msg.find("header list size 126").or_else(-1) >= 0, "got: '" + msg + "'")
 
 
 def test_ordinary_header_list_decodes() raises:

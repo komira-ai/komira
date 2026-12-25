@@ -202,8 +202,8 @@ def test_stacked_projects_merge_into_one() raises:
     assert_equal(mul.tag, EXPR_BINARY_OP)
     assert_equal(mul.binary_op(), BIN_MUL)
     var rendered = _render(mul.binary_left_ref())
-    assert_true(rendered.find("ColRef(a)") >= 0, rendered)
-    assert_true(rendered.find("ColRef(x)") < 0, rendered)
+    assert_true(rendered.find("ColRef(a)").or_else(-1) >= 0, rendered)
+    assert_true(rendered.find("ColRef(x)").or_else(-1) < 0, rendered)
 
 
 def test_unsafe_merge_is_left_standing() raises:

@@ -107,7 +107,7 @@ def test_small_mixed_schema_equivalence() raises:
     )
     var f = FileHandle(path, "w")
     f.write(text)
-    f.close()
+    f^.close()
 
     var full = _schema_from_full_decode(path)
     var sample = _schema_from_sample(path)
@@ -149,7 +149,7 @@ def test_lineitem_shaped_numeric_large_schema_equivalence() raises:
         )
         f.write(ln)
         i = i + 1
-    f.close()
+    f^.close()
 
     var full = _schema_from_full_decode(path)
     var sample = _schema_from_sample(path)
@@ -169,7 +169,7 @@ def test_all_i64_schema_equivalence() raises:
     var text = String("a,b\n1,10\n6,20\n3,30\n9,40\n5,50\n7,60\n")
     var f = FileHandle(path, "w")
     f.write(text)
-    f.close()
+    f^.close()
 
     var full = _schema_from_full_decode(path)
     var sample = _schema_from_sample(path)

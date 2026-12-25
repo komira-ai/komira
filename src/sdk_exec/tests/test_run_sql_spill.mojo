@@ -106,7 +106,7 @@ def _table_path(name: String) raises -> String:
     )
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 
@@ -226,11 +226,11 @@ def test_the_same_budget_without_a_spill_directory_is_refused_at_execute() raise
     assert_true(
         out.refusal.value().reason.find(
             "the grouped aggregation sink of segment"
-        )
+        ).or_else(-1)
         >= 0,
         out.refusal.value().reason,
     )
-    assert_true(out.refusal.value().reason.find("was denied") >= 0)
+    assert_true(out.refusal.value().reason.find("was denied").or_else(-1) >= 0)
     assert_true(
         out.refusal.value().reason.startswith(
             "[Processor] MEMORY_BUDGET_EXCEEDED: "
@@ -264,7 +264,7 @@ def test_a_spill_directory_that_cannot_be_made_fails_the_query_at_execute() rais
     var file = test_tmpdir() + "/sql_spill_a_file"
     var fh = open(file, "w")
     fh.write("not a directory")
-    fh.close()
+    fh^.close()
     var ctx = _context("bad_dir", 1, BUDGET, file + "/spill")
     var out = run_sql(ctx, QUERY)
     assert_true(out.refusal, "a spill under a regular file succeeded")

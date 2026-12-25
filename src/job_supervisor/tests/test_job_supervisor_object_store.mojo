@@ -155,7 +155,7 @@ def test_download_verifies_then_writes() raises:
     try:
         _ = download_binary(bad, store)
     except e:
-        refused = String(e).find(String("SHA-256 mismatch")) >= 0
+        refused = String(e).find(String("SHA-256 mismatch")).or_else(-1) >= 0
     assert_true(refused, "a digest mismatch must be refused, naming it")
     assert_false(exists(bad_path), "a refused binary is never written")
     print("  test_download_verifies_then_writes: PASS")
@@ -180,12 +180,12 @@ def test_terminal_writes_land_under_the_prefix() raises:
     var fr = FailureReport(Optional[Int32](Int32(3)), None, tail^, None)
     assert_true(upload_crash_report(cfg, store, fr), "crash report written")
     var cr = _text(store.get(Path.parse(String("logs/run-1/crash_report.json"))))
-    assert_true(cr.find(String('"job_name":"j"')) >= 0, cr)
-    assert_true(cr.find(String('"instance_name":"instance-1"')) >= 0, cr)
-    assert_true(cr.find(String('"exit_code":3')) >= 0, cr)
-    assert_true(cr.find(String('bad \\"quote\\"')) >= 0, "escaped: " + cr)
+    assert_true(cr.find(String('"job_name":"j"')).or_else(-1) >= 0, cr)
+    assert_true(cr.find(String('"instance_name":"instance-1"')).or_else(-1) >= 0, cr)
+    assert_true(cr.find(String('"exit_code":3')).or_else(-1) >= 0, cr)
+    assert_true(cr.find(String('bad \\"quote\\"')).or_else(-1) >= 0, "escaped: " + cr)
     # CONTROL: no signal key when no signal killed the job.
-    assert_false(cr.find(String('"signal"')) >= 0, cr)
+    assert_false(cr.find(String('"signal"')).or_else(-1) >= 0, cr)
     print("  test_terminal_writes_land_under_the_prefix: PASS")
 
 
@@ -241,7 +241,7 @@ def test_run_fetches_runs_reports_and_writes() raises:
         phases[][len(phases[]) - 1], String("COMPLETED"), "the last is terminal"
     )
     var logs = _text(reader.get(Path.parse(String("logs/run-1/logs.txt"))))
-    assert_true(logs.find(String("RUN_MARKER_42")) >= 0, "logs.txt: " + logs)
+    assert_true(logs.find(String("RUN_MARKER_42")).or_else(-1) >= 0, "logs.txt: " + logs)
     # The stream wrote at least one chunk (8-byte chunks), and chunk 0 starts
     # the job's stdout.
     var c0 = _text(reader.get(Path.parse(String("logs/run-1/chunks/0.log"))))
@@ -304,7 +304,7 @@ def test_run_writes_the_record_and_honours_cancel() raises:
             None, None,
         )
     except e:
-        refused = String(e).find(String("no binary store")) >= 0
+        refused = String(e).find(String("no binary store")).or_else(-1) >= 0
     assert_true(refused, "a --binary-key with no binary store must be refused")
     print("  test_run_writes_the_record_and_honours_cancel: PASS")
 

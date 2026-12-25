@@ -58,11 +58,11 @@ def test_a_non_boolean_value_is_refused() raises:
 
 def test_the_option_is_refused_on_the_other_readers() raises:
     var csv = _refusal("SELECT a FROM read_csv('p.csv', hive_partitioning = true)")
-    assert_true(csv.find("read_csv option 'hive_partitioning' is a read_parquet option") >= 0)
+    assert_true(csv.find("read_csv option 'hive_partitioning' is a read_parquet option").or_else(-1) >= 0)
     var json = _refusal("SELECT a FROM read_json('p.jsonl', hive_partitioning = true)")
-    assert_true(json.find("read_json option 'hive_partitioning' is a read_parquet option") >= 0)
+    assert_true(json.find("read_json option 'hive_partitioning' is a read_parquet option").or_else(-1) >= 0)
     var avro = _refusal("SELECT a FROM read_avro('p.avro', hive_partitioning = true)")
-    assert_true(avro.find("read_avro('p.avro', ...) takes NO options") >= 0)
+    assert_true(avro.find("read_avro('p.avro', ...) takes NO options").or_else(-1) >= 0)
     assert_equal(_mode("SELECT a FROM read_csv('p.csv')"), HIVE_PARTITIONING_AUTO)
 
 

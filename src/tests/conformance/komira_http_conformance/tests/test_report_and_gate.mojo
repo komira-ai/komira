@@ -72,7 +72,7 @@ def test_parse_junit() raises:
     assert_equal(r[0].outcome, CASE_PASSED)
     assert_equal(r[1].id, String("http2/3.5/2"))
     assert_equal(r[1].outcome, CASE_FAILED, "an <error> is a failure")
-    assert_true(r[1].detail.find("Timeout") >= 0, "the failure text is kept")
+    assert_true(r[1].detail.find("Timeout").or_else(-1) >= 0, "the failure text is kept")
     assert_equal(r[2].id, String("http2/6.5/1"), "numbering restarts per suite")
     assert_equal(r[3].outcome, CASE_FAILED, "a <failure> is a failure")
     assert_equal(r[3].desc, String('Sends a "SETTINGS" frame & more'))
@@ -83,7 +83,7 @@ def test_parse_junit() raises:
     try:
         _ = parse_junit(bad)
     except e:
-        raised = String(e).find("declares 4 tests and holds 3") >= 0
+        raised = String(e).find("declares 4 tests and holds 3").or_else(-1) >= 0
     assert_true(raised, "a suite whose count disagrees is refused")
     var stray = String(_REPORT).replace(
         "<testsuites>\n",
@@ -94,7 +94,7 @@ def test_parse_junit() raises:
     try:
         _ = parse_junit(stray)
     except e:
-        raised = String(e).find("outside a <testsuite>") >= 0
+        raised = String(e).find("outside a <testsuite>").or_else(-1) >= 0
     assert_true(raised, "a case outside every suite is refused")
     print("  test_parse_junit PASS")
 
@@ -118,7 +118,7 @@ def _problems(allow: String, expected_cases: Int = 5) raises -> List[String]:
 
 def _has(p: List[String], needle: String) -> Bool:
     for ref s in p:
-        if s.find(needle) >= 0:
+        if s.find(needle).or_else(-1) >= 0:
             return True
     return False
 

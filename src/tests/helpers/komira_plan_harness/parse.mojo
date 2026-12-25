@@ -112,7 +112,7 @@ def parse_canon(text: String) raises -> CanonText:
     if len(lines) == 0 or lines[0] != CANON_MAGIC:
         raise Error("canon: the first line must be '" + String(CANON_MAGIC) + "'")
     for li in range(len(lines)):
-        if lines[li].find("\r") >= 0:
+        if lines[li].find("\r").or_else(-1) >= 0:
             raise Error(
                 "canon: line " + String(li + 1)
                 + " holds a raw CR (a CR in a value is written \\r)"

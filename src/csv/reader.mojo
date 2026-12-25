@@ -143,7 +143,7 @@ def read_csv_to_batch_with_options[
     """Read a CSV file at `path` with explicit Q + options."""
     var f = FileHandle(path, "r")
     var content = f.read()
-    f.close()
+    f^.close()
     var content_bytes = content.as_bytes()
     return read_csv_bytes_to_batch[Q, SCANNER_VARIANT](content_bytes, options)
 

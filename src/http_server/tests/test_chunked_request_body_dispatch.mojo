@@ -182,7 +182,7 @@ def _to_str(b: List[UInt8]) -> String:
 
 
 def _contains(hay: List[UInt8], needle: String) -> Bool:
-    return _to_str(hay).find(needle) >= 0
+    return _to_str(hay).find(needle).or_else(-1) >= 0
 
 
 # =============================================================================

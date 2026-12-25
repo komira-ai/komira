@@ -81,7 +81,7 @@ assert_equal(
     + "Signature=adc12ae3fb53dd6bd84d4e3d83cced795f392b959673a4323604188e64e6d52b",
 )
 # The secret signs; it is never sent.
-assert_true(String(unsafe_from_utf8=Span(signed.to_wire())).find("wJalrXUtnFEMI") < 0)
+assert_true(String(unsafe_from_utf8=Span(signed.to_wire())).find("wJalrXUtnFEMI").or_else(-1) < 0)
 ```
 
 An S3 Express One Zone directory bucket is signed with a session its

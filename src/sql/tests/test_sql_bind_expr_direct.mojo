@@ -215,10 +215,10 @@ def _predicate_of(sql: String) raises -> String:
     """The text of the Filter predicate `_got` binds for `sql`."""
     var text = _got(sql)
     var key = String("Filter(predicate=")
-    var at = text.find(key)
+    var at = text.find(key).or_else(-1)
     assert_true(at >= 0, text)
     var rest = String(text[byte = at + key.byte_length():])
-    var nl = rest.find("\n")
+    var nl = rest.find("\n").or_else(-1)
     return String(rest[byte = 0:nl - 1])
 
 

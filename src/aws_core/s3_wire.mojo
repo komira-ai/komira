@@ -93,11 +93,11 @@ def s3_content_range_total(value: String) raises -> Optional[Int]:
     Raises on any other form, a range whose last byte precedes its first,
     and a range that ends at or past the stated length."""
     var v = trim(value)
-    var sp = v.find(" ")
+    var sp = v.find(" ").or_else(-1)
     if sp < 0 or ascii_lower(sub(v, 0, sp)) != "bytes":
         raise Error("Content-Range '" + value + "' is not a bytes range")
     var rest = trim(sub(v, sp + 1, v.byte_length()))
-    var slash = rest.find("/")
+    var slash = rest.find("/").or_else(-1)
     if slash < 0:
         raise Error("Content-Range '" + value + "' has no '/length'")
     var range_part = sub(rest, 0, slash)
@@ -109,7 +109,7 @@ def s3_content_range_total(value: String) raises -> Optional[Int]:
         if not total:
             raise Error("Content-Range '" + value + "' states neither range nor length")
         return total
-    var dash = range_part.find("-")
+    var dash = range_part.find("-").or_else(-1)
     if dash < 0:
         raise Error("Content-Range '" + value + "' has no 'first-last'")
     var first = _digits(sub(range_part, 0, dash), "the first byte", value)

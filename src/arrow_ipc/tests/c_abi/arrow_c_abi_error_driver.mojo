@@ -218,7 +218,7 @@ def _eq(what: String, got: Int64, want: Int64) raises:
 
 
 def _contains(what: String, text: String, want: String) raises:
-    if text.find(want) < 0:
+    if text.find(want).or_else(-1) < 0:
         _fail(what + " is '" + text + "', expected it to contain '" + want + "'")
 
 

@@ -100,7 +100,7 @@ def _is_not_found(store: LocalFsConditionalStore, key: String) -> Bool:
         _ = store.get(Path.parse(key))
         return False
     except e:
-        return String(e).find("not_found") >= 0
+        return String(e).find("not_found").or_else(-1) >= 0
 
 
 def _head_not_found(store: LocalFsConditionalStore, key: String) -> Bool:
@@ -108,14 +108,14 @@ def _head_not_found(store: LocalFsConditionalStore, key: String) -> Bool:
         _ = store.head(Path.parse(key))
         return False
     except e:
-        return String(e).find("not_found") >= 0
+        return String(e).find("not_found").or_else(-1) >= 0
 
 
 def _assert_no_temp(root: String) raises:
     var names = _list_dir_fnames(root)
     for i in range(len(names)):
         assert_false(
-            names[i].find(".tmp.") >= 0, "temp file left behind: " + names[i]
+            names[i].find(".tmp.").or_else(-1) >= 0, "temp file left behind: " + names[i]
         )
 
 
@@ -126,11 +126,11 @@ def test_write_failure_publishes_nothing(root: String) raises:
 
     var msg = _err_create_limited(store, key, big)
     assert_true(msg.byte_length() > 0, "create under RLIMIT_FSIZE succeeded")
-    assert_true(msg.find("I/O error") >= 0, "not an I/O error: " + msg)
-    assert_true(msg.find("(EFBIG)") >= 0, "EFBIG not named: " + msg)
-    assert_false(msg.find("412") >= 0, "write failure reads as a 412: " + msg)
+    assert_true(msg.find("I/O error").or_else(-1) >= 0, "not an I/O error: " + msg)
+    assert_true(msg.find("(EFBIG)").or_else(-1) >= 0, "EFBIG not named: " + msg)
+    assert_false(msg.find("412").or_else(-1) >= 0, "write failure reads as a 412: " + msg)
     assert_false(
-        msg.find("precondition") >= 0, "write failure reads as a 412: " + msg
+        msg.find("precondition").or_else(-1) >= 0, "write failure reads as a 412: " + msg
     )
 
     # Nothing was published at the key.
@@ -152,8 +152,8 @@ def test_create_loss_is_412(root: String) raises:
     var first = _payload(8)
     assert_equal(_err_create(store, key, first), String(""))
     var msg = _err_create(store, key, _payload(16))
-    assert_true(msg.find("precondition") >= 0, "not a 412: " + msg)
-    assert_true(msg.find("412") >= 0, "not a 412: " + msg)
+    assert_true(msg.find("precondition").or_else(-1) >= 0, "not a 412: " + msg)
+    assert_true(msg.find("412").or_else(-1) >= 0, "not a 412: " + msg)
     assert_true(_bytes_eq(store.get(Path.parse(key)), first), "bytes changed")
     _assert_no_temp(root)
 
@@ -192,7 +192,7 @@ def _remove_temps(root: String) raises -> Int:
     var names = _list_dir_fnames(root)
     var n = 0
     for i in range(len(names)):
-        if names[i].find(".tmp.") >= 0:
+        if names[i].find(".tmp.").or_else(-1) >= 0:
             var p = root + "/" + names[i]
             # SAFETY: `p` pins the NUL-terminated path across the call.
             var rc = external_call["komira_objstore_remove", Int32](
@@ -204,10 +204,10 @@ def _remove_temps(root: String) raises -> Int:
 
 
 def _assert_io_not_412(msg: String) raises:
-    assert_true(msg.find("I/O error") >= 0, "not an I/O error: " + msg)
-    assert_false(msg.find("412") >= 0, "I/O failure reads as a 412: " + msg)
+    assert_true(msg.find("I/O error").or_else(-1) >= 0, "not an I/O error: " + msg)
+    assert_false(msg.find("412").or_else(-1) >= 0, "I/O failure reads as a 412: " + msg)
     assert_false(
-        msg.find("precondition") >= 0, "I/O failure reads as a 412: " + msg
+        msg.find("precondition").or_else(-1) >= 0, "I/O failure reads as a 412: " + msg
     )
 
 
@@ -227,9 +227,9 @@ def test_link_failure_is_io_error(root: String) raises:
     var msg = _err_create(store, key, bytes)
     _assert_faults_consumed()
     _assert_io_not_412(msg)
-    assert_true(msg.find("link failed with errno ") >= 0, "no link: " + msg)
-    assert_true(msg.find("(EMLINK)") >= 0, "EMLINK not named: " + msg)
-    assert_false(msg.find("temp unlink failed") >= 0, "unlink failed: " + msg)
+    assert_true(msg.find("link failed with errno ").or_else(-1) >= 0, "no link: " + msg)
+    assert_true(msg.find("(EMLINK)").or_else(-1) >= 0, "EMLINK not named: " + msg)
+    assert_false(msg.find("temp unlink failed").or_else(-1) >= 0, "unlink failed: " + msg)
     _assert_absent(store, key)
     _assert_no_temp(root)
 
@@ -249,12 +249,12 @@ def test_link_failure_then_unlink_failure(root: String) raises:
     var msg = _err_create(store, key, bytes)
     _assert_faults_consumed()
     _assert_io_not_412(msg)
-    assert_true(msg.find("(EMLINK)") >= 0, "EMLINK not named: " + msg)
+    assert_true(msg.find("(EMLINK)").or_else(-1) >= 0, "EMLINK not named: " + msg)
     assert_true(
-        msg.find("; temp unlink failed with errno ") >= 0,
+        msg.find("; temp unlink failed with errno ").or_else(-1) >= 0,
         "unlink failure not reported: " + msg,
     )
-    assert_true(msg.find("(EBUSY)") >= 0, "EBUSY not named: " + msg)
+    assert_true(msg.find("(EBUSY)").or_else(-1) >= 0, "EBUSY not named: " + msg)
     _assert_absent(store, key)
     # The refused unlink left exactly one temp; it is not a key.
     assert_equal(_remove_temps(root), 1, "expected one stray temp")
@@ -280,7 +280,7 @@ def test_unlink_failure_after_publish_succeeds(root: String) raises:
     _assert_no_temp(root)
     # The key is published: a second create is the 412.
     var again = _err_create(store, key, bytes)
-    assert_true(again.find("412") >= 0, "second create not a 412: " + again)
+    assert_true(again.find("412").or_else(-1) >= 0, "second create not a 412: " + again)
 
 
 def main() raises:

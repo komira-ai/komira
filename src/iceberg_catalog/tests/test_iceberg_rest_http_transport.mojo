@@ -235,7 +235,7 @@ def _request(path: String, port: UInt16) -> IcebergRestRequest:
 
 
 def _has(haystack: String, needle: String) -> Bool:
-    return haystack.find(needle) >= 0
+    return haystack.find(needle).or_else(-1) >= 0
 
 
 # =============================================================================
@@ -328,7 +328,7 @@ def test_plaintext_post_sends_request_line_headers_and_exact_body() raises:
     # The body is echoed once, right after the head.
     assert_equal(
         resp.body.byte_length(),
-        resp.body.find(_BODY_MARKER)
+        resp.body.find(_BODY_MARKER).or_else(-1)
         + _BODY_MARKER.byte_length()
         + body.byte_length(),
     )

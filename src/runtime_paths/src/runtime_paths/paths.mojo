@@ -67,7 +67,7 @@ def executable_path() raises -> String:
 
 
 def _parent(p: String) -> String:
-    var i = p.rfind("/")
+    var i = p.rfind("/").or_else(-1)
     if i <= 0:
         return String("/")
     return String(p[byte=:i])

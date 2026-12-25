@@ -244,7 +244,7 @@ def test_bug1_closed_queue_unwind_waits_for_posted_shards() raises:
     # error is raised (after the barrier), not WHETHER.
     assert_true(raised, "closed worker queue must still raise")
     assert_true(
-        msg.find("queue closed") >= 0,
+        msg.find("queue closed").or_else(-1) >= 0,
         "expected the queue-closed error, got: " + msg,
     )
     # THE FALSIFIER. Shard 0 was posted and is a live borrower of the frame that

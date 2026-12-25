@@ -213,7 +213,7 @@ def test_the_auth_conformers_edges() raises:
         _ = BearerHeartbeatAuth.from_file(String(""))
     except e:
         r = String(e)
-    assert_true(r.find(String("credential file path is empty")) >= 0, r)
+    assert_true(r.find(String("credential file path is empty")).or_else(-1) >= 0, r)
 
     var name = String("KOMIRA_JOB_SUPERVISOR_EDGE_TOKEN")
     _ = setenv(name, String("tok-edge-0123456789"), True)
@@ -227,7 +227,7 @@ def test_the_auth_conformers_edges() raises:
         _ = empty.headers(String("POST"), String("https://hb.example.com/"), List[UInt8]())
     except e:
         r = String(e)
-    assert_true(r.find(String("no heartbeat credential is held")) >= 0, r)
+    assert_true(r.find(String("no heartbeat credential is held")).or_else(-1) >= 0, r)
     print("  test_the_auth_conformers_edges: PASS")
 
 
@@ -246,15 +246,15 @@ def _dial_error(scheme: String) -> String:
 def test_the_credential_transport_dials_only_http_and_https() raises:
     var ftp = _dial_error(String("ftp"))
     assert_true(
-        ftp.find(String("a provider asked for scheme ftp, not http or https")) >= 0,
+        ftp.find(String("a provider asked for scheme ftp, not http or https")).or_else(-1) >= 0,
         ftp,
     )
     var http = _dial_error(String("http"))
-    assert_false(http.find(String("not http or https")) >= 0, "http is dialled: " + http)
+    assert_false(http.find(String("not http or https")).or_else(-1) >= 0, "http is dialled: " + http)
     assert_false(http == String("<answered>"), "the closed port answers nothing")
     var https = _dial_error(String("https"))
     assert_false(
-        https.find(String("not http or https")) >= 0, "https is dialled: " + https
+        https.find(String("not http or https")).or_else(-1) >= 0, "https is dialled: " + https
     )
     assert_false(https == String("<answered>"))
     print("  test_the_credential_transport_dials_only_http_and_https: PASS")

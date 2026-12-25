@@ -200,7 +200,7 @@ def test_fcm_send_ok_is_accepted() raises:
         ("Bearer " + String(_BEARER) + "\r\n") in request,
         "the bearer from the token source",
     )
-    var at = request.find("\r\n\r\n")
+    var at = request.find("\r\n\r\n").or_else(-1)
     assert_true(at > 0, "a request with a body")
     var body = String(request[byte = at + 4 : request.byte_length()])
     assert_equal(

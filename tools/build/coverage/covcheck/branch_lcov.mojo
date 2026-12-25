@@ -94,11 +94,11 @@ struct BranchId(Copyable, Movable):
 
 def split_id(key: String) -> BranchId:
     """The parts of a key this module wrote (`BranchId`)."""
-    var c1 = key.find(",")
-    var c2 = key.rfind(",")
+    var c1 = key.find(",").or_else(-1)
+    var c2 = key.rfind(",").or_else(-1)
     var block = substr(key, c1 + 1, c2)
-    var slash = block.rfind("/")
-    var colon = block.rfind(":")
+    var slash = block.rfind("/").or_else(-1)
+    var colon = block.rfind(":").or_else(-1)
     return BranchId(
         parse_count(substr(key, 0, c1)),
         substr(key, 0, c1 + 1 + colon),
@@ -175,7 +175,7 @@ def _close(origin: String, n: Int, f: FileCov, r: _Record) raises:
         var k = e.value
         if r.max_arm[d] != k - 1:
             _fail(origin, n, f.path + String(": the arms of ") + d + String(" are not 0 to ") + String(k - 1) + String(" (highest ") + String(r.max_arm[d]) + String(")"))
-        var two = d.find(":switch:") < 0
+        var two = d.find(":switch:").or_else(-1) < 0
         if (two and k != 2) or k < 2:
             _fail(origin, n, f.path + String(": ") + d + String(" has ") + String(k) + String(" arms, not ") + (String("2") if two else String("2 or more")))
     for e in r.totals.items():
@@ -205,7 +205,7 @@ def parse_branch_lcov(text: String, origin: String) raises -> List[FileCov]:
             files.append(current.copy())
             in_record = False
             continue
-        var colon = line.find(":")
+        var colon = line.find(":").or_else(-1)
         if colon <= 0:
             _fail(origin, n, String("not a record: '") + line + String("' (a branch record file holds SF, BRDA and end_of_record only)"))
         var kind = substr(line, 0, colon)

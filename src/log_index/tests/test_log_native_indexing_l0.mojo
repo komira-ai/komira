@@ -138,7 +138,7 @@ def _line_message(line: String) -> String:
     "<ts> LEVEL [module] " prefix (the part interpolate() produced)."""
     # The layout is: "<ts> LEVEL [module] <message> [ <field>...]". We find the
     # "] " after the module and take the remainder (the message + any fields).
-    var idx = line.find(String("] "))
+    var idx = line.find(String("] ")).or_else(-1)
     if idx < 0:
         return line
     var b = line.as_bytes()
@@ -346,7 +346,7 @@ def test_05_shard_id_role_axis() raises:
     # The legacy id is distinct from a roled id at the same (node, worker).
     assert_true(legacy != drain0, "5: legacy != drain0")
     # A roled id carries the role prefix on the worker segment.
-    assert_true(drain0.find(String("drain0")) >= 0, "5: drain id carries role")
+    assert_true(drain0.find(String("drain0")).or_else(-1) >= 0, "5: drain id carries role")
 
 
 # =============================================================================

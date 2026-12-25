@@ -133,7 +133,7 @@ def test_head_reader_stages_and_refuses_empty_take() raises:
     except e:
         refused = String(e)
     assert_true(
-        refused.find("TableStoreHeadReader.take_read: no staged head") >= 0,
+        refused.find("TableStoreHeadReader.take_read: no staged head").or_else(-1) >= 0,
         "a second take_read is refused: " + refused,
     )
     assert_true(
@@ -203,7 +203,7 @@ def test_codec_decode_head_and_estimate() raises:
     except e:
         err = String(e)
     assert_true(
-        err.find("group_commit: truncated i64 head body") >= 0,
+        err.find("group_commit: truncated i64 head body").or_else(-1) >= 0,
         "a 12-byte head body is refused: " + err,
     )
 
@@ -232,7 +232,7 @@ def test_occ_scan_missing_chunk_is_retryable() raises:
         err = String(e)
     assert_true(is_commit_retryable(err), "the in-flight chunk is retryable: " + err)
     assert_true(
-        err.find("group_commit OCC scan saw an in-flight chunk at seq 0") >= 0,
+        err.find("group_commit OCC scan saw an in-flight chunk at seq 0").or_else(-1) >= 0,
         "names the seq: " + err,
     )
 

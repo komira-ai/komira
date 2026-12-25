@@ -74,7 +74,7 @@ assert_equal(page.next_token.value(), "tok-2")
 
 input.set_next_token(page.next_token.value().copy())
 var next = build_get_products_request(input)
-assert_true(next.body_text().find('"NextToken":"tok-2"') >= 0)
+assert_true(next.body_text().find('"NextToken":"tok-2"').or_else(-1) >= 0)
 ```
 
 Resolve the endpoint of the call:

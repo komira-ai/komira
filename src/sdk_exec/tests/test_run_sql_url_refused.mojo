@@ -71,7 +71,7 @@ def _local_file() raises -> String:
     var path = test_tmpdir() + "/local.parquet"
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 

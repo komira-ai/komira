@@ -522,7 +522,7 @@ def test_each_bucket_signs_with_its_own_credential() raises:
         _ = _check_size(o.open_scan_fs(FS_SCHEME_S3, "denied"))
     except e:
         message = String(e)
-    assert_true(message.find("PERMISSION_DENIED") >= 0)
+    assert_true(message.find("PERMISSION_DENIED").or_else(-1) >= 0)
     assert_false(_SECRET in message, message)
 
 

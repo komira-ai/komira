@@ -149,7 +149,7 @@ def test_a_sas_token_rides_in_the_query() raises:
         wire.startswith("GET /devstoreaccount1/lake/data/a.parquet?" + TOKEN + " HTTP/1.1\r\n"),
         wire,
     )
-    assert_false(wire.lower().find("authorization") >= 0, wire)
+    assert_false(wire.lower().find("authorization").or_else(-1) >= 0, wire)
 
 
 def test_a_shared_key_signs() raises:
@@ -159,8 +159,8 @@ def test_a_shared_key_signs() raises:
     assert_equal(_read(h), "plai")
     var wire = _wire(h)
     assert_true(wire.startswith("GET /devstoreaccount1/lake/data/a.parquet HTTP/1.1\r\n"), wire)
-    assert_true(wire.lower().find("authorization: sharedkey devstoreaccount1:") >= 0, wire)
-    assert_false(wire.find("sig=") >= 0, wire)
+    assert_true(wire.lower().find("authorization: sharedkey devstoreaccount1:").or_else(-1) >= 0, wire)
+    assert_false(wire.find("sig=").or_else(-1) >= 0, wire)
 
 
 def test_anonymous_sends_neither() raises:
@@ -168,7 +168,7 @@ def test_anonymous_sends_neither() raises:
     assert_equal(_read(h), "plai")
     var wire = _wire(h)
     assert_true(wire.startswith("GET /devstoreaccount1/lake/data/a.parquet HTTP/1.1\r\n"), wire)
-    assert_false(wire.lower().find("authorization") >= 0, wire)
+    assert_false(wire.lower().find("authorization").or_else(-1) >= 0, wire)
 
 
 def test_a_clone_reads_with_the_same_credential() raises:

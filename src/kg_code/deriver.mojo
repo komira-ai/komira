@@ -150,28 +150,28 @@ def _string_list(v: JsonValue, key: String, what: String) raises -> List[String]
 
 def _cell_path(label: String) -> String:
     """`cell//a/b:c` -> `a/b`; `cell//a/b.mojo` -> `a/b.mojo`."""
-    var at = label.find("//")
+    var at = label.find("//").or_else(-1)
     var rest = String(label[byte = at + 2 : label.byte_length()]) if at >= 0 else label
-    var colon = rest.find(":")
+    var colon = rest.find(":").or_else(-1)
     if colon >= 0:
         return String(rest[byte=0:colon])
     return rest^
 
 
 def _target_name(label: String) -> String:
-    var colon = label.rfind(":")
+    var colon = label.rfind(":").or_else(-1)
     return String(label[byte = colon + 1 : label.byte_length()])
 
 
 def _basename(path: String) -> String:
-    var slash = path.rfind("/")
+    var slash = path.rfind("/").or_else(-1)
     return String(path[byte = slash + 1 : path.byte_length()])
 
 
 def _dirname(path: String) -> String:
     """The directory of `path`, which holds a `/` (the one caller passes
     a path ending in `/__init__.mojo`)."""
-    var slash = path.rfind("/")
+    var slash = path.rfind("/").or_else(-1)
     return String(path[byte=0:slash])
 
 
@@ -403,7 +403,7 @@ struct CodeGraphBuilder(Movable):
             for m in range(len(mods)):
                 if mods[m].startswith("."):
                     continue
-                var dot = mods[m].find(".")
+                var dot = mods[m].find(".").or_else(-1)
                 var top = mods[m] if dot < 0 else String(mods[m][byte=0:dot])
                 if top not in import_names:
                     continue
@@ -719,10 +719,10 @@ def _read_markdown(path: String, text: String, mut g: _Graph) raises:
 def _starlark_package(file_id: String) raises -> String:
     """The package of the BUCK, RULES or `.bzl` file `file_id`
     (`cell//a/b/BUCK` -> `cell//a/b`, `cell//BUCK` -> `cell//`)."""
-    var at = file_id.find("//")
+    var at = file_id.find("//").or_else(-1)
     if at < 0:
         raise _err("Starlark file " + file_id + " is not a label `cell//path`")
-    var slash = file_id.rfind("/")
+    var slash = file_id.rfind("/").or_else(-1)
     if slash == at + 1:
         return String(file_id[byte = 0 : at + 2])
     return String(file_id[byte=0:slash])
@@ -751,8 +751,8 @@ def _load_file_id(file_id: String, module: String) raises -> String:
     `@cell//a:b.bzl` and `cell//a:b.bzl` are `cell//a/b.bzl`, `//a:b.bzl` is
     in the cell of `file_id`, and `:b.bzl` (or `b.bzl`) in its package."""
     var m = String(module[byte = 1 : module.byte_length()]) if module.startswith("@") else module
-    var at = m.find("//")
-    var cut = file_id.find("//")
+    var at = m.find("//").or_else(-1)
+    var cut = file_id.find("//").or_else(-1)
     var cell = String(file_id[byte=0:cut])
     var rest: String
     if at < 0:
@@ -770,7 +770,7 @@ def _load_file_id(file_id: String, module: String) raises -> String:
 def _is_path(s: String) -> Bool:
     """Whether a `srcs` entry is a path, not a label (`:x`, `//a:b`,
     `cell//a:b`)."""
-    return s.byte_length() > 0 and not s.startswith(":") and s.find("//") < 0
+    return s.byte_length() > 0 and not s.startswith(":") and s.find("//").or_else(-1) < 0
 
 
 def _define(mut defined: Dict[String, String], id: String, file_id: String) raises:

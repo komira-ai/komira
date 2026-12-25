@@ -171,7 +171,7 @@ def resolve_redirect_location(
 def _split_authority(after_scheme: String) -> RedirectTarget:
     """Split `host/path…` into its host and its path (the path keeps its
     leading `/` and any query string)."""
-    var slash = after_scheme.find(String("/"))
+    var slash = after_scheme.find(String("/")).or_else(-1)
     if slash < 0:
         return _refused(REDIRECT_REFUSED_NO_PATH)
     if slash == 0:

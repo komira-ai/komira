@@ -548,10 +548,10 @@ def _is_precondition_seg(msg: String) -> Bool:
     substring convention the CAS-manifest `_is_precondition` uses (the store
     trait raises `Error`, not a typed variant)."""
     return (
-        msg.find("precondition") >= 0
-        or msg.find("Precondition") >= 0
-        or msg.find("status=412") >= 0
-        or msg.find("PreconditionFailed") >= 0
+        msg.find("precondition").or_else(-1) >= 0
+        or msg.find("Precondition").or_else(-1) >= 0
+        or msg.find("status=412").or_else(-1) >= 0
+        or msg.find("PreconditionFailed").or_else(-1) >= 0
     )
 
 
@@ -561,10 +561,10 @@ def _is_not_found_msg_bc(msg: String) -> Bool:
     retire-tombstone race in `_recover_seq_in_sublineage`'s TOP-DOWN walk).
     Mirrors `consume_core._is_not_found_msg`."""
     return (
-        msg.find("not_found") >= 0
-        or msg.find("NotFound") >= 0
-        or msg.find("404") >= 0
-        or msg.find("NoSuchKey") >= 0
+        msg.find("not_found").or_else(-1) >= 0
+        or msg.find("NotFound").or_else(-1) >= 0
+        or msg.find("404").or_else(-1) >= 0
+        or msg.find("NoSuchKey").or_else(-1) >= 0
     )
 
 

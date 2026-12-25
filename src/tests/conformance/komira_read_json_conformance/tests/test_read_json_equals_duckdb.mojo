@@ -46,7 +46,7 @@ from sdk_exec.engine_sql import run_sql
 def _read(name: String) raises -> String:
     var fh = open(data_path(name), "r")
     var text = fh.read()
-    fh.close()
+    fh^.close()
     return text^
 
 

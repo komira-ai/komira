@@ -342,7 +342,7 @@ def test_encode_round_trip() raises:
     _check_round_trip(euros)
     # Many words: none splits a three-byte sequence.
     var words = encode_header_text(euros)
-    assert_true(words.find(" ") > 0, words)
+    assert_true(words.find(" ").or_else(-1) > 0, words)
 
 
 def main() raises:

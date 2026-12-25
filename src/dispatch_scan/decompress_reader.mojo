@@ -375,7 +375,7 @@ def decompress_text_bytes_to_buffer(
             # (LZ4_decompress_safe returns one negative code for both), so
             # they keep the grow-and-retry policy described below.
             var _lz4_msg = String(e)
-            if is_lz4_frame and _lz4_msg.find(_LZ4F_TOO_SMALL_MARKER) < 0:
+            if is_lz4_frame and _lz4_msg.find(_LZ4F_TOO_SMALL_MARKER).or_else(-1) < 0:
                 # No explicit `out_buf^` transfer here: the `raise` unwinds
                 # the scope and the destructor frees it. Consuming it on only
                 # ONE branch would leave the fall-through path below with a

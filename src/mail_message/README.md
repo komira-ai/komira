@@ -33,8 +33,8 @@ b.set_html("<p>Your code is <b>123456</b>.</p>\n")
 var message = b.build()  # List[UInt8], ready for SMTP DATA
 var text = String(StringSlice(from_utf8=Span(message)))
 assert_true(text.startswith("Date: Mon, 21 Sep 2026 14:13:20 +0000\r\n"))
-assert_true(text.find("To: =?UTF-8?Q?Zo=C3=AB?= <zoe@example.com>\r\n") > 0)
-assert_true(text.find('Content-Type: multipart/alternative; boundary="=_komira_0"') > 0)
+assert_true(text.find("To: =?UTF-8?Q?Zo=C3=AB?= <zoe@example.com>\r\n").or_else(-1) > 0)
+assert_true(text.find('Content-Type: multipart/alternative; boundary="=_komira_0"').or_else(-1) > 0)
 ```
 
 ## Parse a message

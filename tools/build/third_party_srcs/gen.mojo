@@ -76,7 +76,7 @@ struct Archive(Movable):
             if not members[i].is_file():
                 continue
             var name = members[i].name
-            var slash = name.find("/")
+            var slash = name.find("/").or_else(-1)
             var root = name if slash < 0 else substr(name, 0, slash)
             var known = False
             for r in range(len(roots)):
@@ -277,10 +277,10 @@ def cmake_block(text: String, anchor: String, what: String) raises -> List[Strin
                 break
             j += 1
         var line = substr(text, i, j)
-        var hash = line.find("#")
+        var hash = line.find("#").or_else(-1)
         if hash >= 0:
             line = substr(line, 0, hash)
-        var close = line.find(")")
+        var close = line.find(")").or_else(-1)
         var ws = split_words(line if close < 0 else substr(line, 0, close))
         for w in range(len(ws)):
             words.append(ws[w])
@@ -343,7 +343,7 @@ def _includes(text: String) -> List[String]:
                     out.append(kind + substr(text, start, i))
                     pos = i + 1
         # The next line start.
-        var nl = text.find("\n", ls)
+        var nl = text.find("\n", ls).or_else(-1)
         if nl < 0:
             break
         ls = nl + 1
@@ -865,9 +865,9 @@ def s2n_sources(arc: Archive) raises -> List[String]:
         var recursive = dirs[d] == "tls/"
         var var_name = substr(dirs[d], 0, dirs[d].byte_length() - 1).upper()
         var glob = "file(GLOB" + ("_RECURSE" if recursive else "") + " " + var_name + '_SRC "' + dirs[d] + '*.c")'
-        if cmake.find(glob) < 0:
+        if cmake.find(glob).or_else(-1) < 0:
             die("s2n-tls CMakeLists.txt no longer globs " + dirs[d] + "*.c the way gen.mojo expects")
-    if cmake.lower().find('file(glob feature_srcs "${cmake_current_list_dir}/tests/features/*.c")') < 0:
+    if cmake.lower().find('file(glob feature_srcs "${cmake_current_list_dir}/tests/features/*.c")').or_else(-1) < 0:
         die("s2n-tls feature probes are no longer tests/features/*.c")
 
     var srcs = List[String]()
@@ -876,7 +876,7 @@ def s2n_sources(arc: Archive) raises -> List[String]:
         if not f.endswith(".c"):
             continue
         for d in range(len(dirs)):
-            if f.startswith(dirs[d]) and (dirs[d] == "tls/" or suffix(f, dirs[d].byte_length()).find("/") < 0):
+            if f.startswith(dirs[d]) and (dirs[d] == "tls/" or suffix(f, dirs[d].byte_length()).find("/").or_else(-1) < 0):
                 srcs.append(f)
     sort_strings(srcs)
     return srcs^

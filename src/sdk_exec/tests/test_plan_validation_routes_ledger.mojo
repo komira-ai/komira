@@ -248,7 +248,7 @@ def test_an_uncovered_row_has_no_token_and_says_what_closes_it() raises:
         if rows[i].status == PV_ROUTE_UNCOVERED:
             uncovered += 1
             assert_equal(rows[i].entry.byte_length(), 0)
-            assert_true(rows[i].note.find(String("Closes when:")) >= 0)
+            assert_true(rows[i].note.find(String("Closes when:")).or_else(-1) >= 0)
         else:
             assert_true(rows[i].entry.byte_length() > 0)
         if rows[i].status == PV_ROUTE_COVERED:
@@ -269,7 +269,7 @@ def test_every_covered_row_names_a_test_that_ships_in_this_package() raises:
     for i in range(len(rows)):
         if rows[i].status != PV_ROUTE_COVERED:
             continue
-        var dot = rows[i].guard.find(String("."))
+        var dot = rows[i].guard.find(String(".")).or_else(-1)
         assert_true(dot > 0, "guard has no '<file>.<test>' form: " + rows[i].entry)
         var stem = String(rows[i].guard[byte=0:dot])
         var found = False

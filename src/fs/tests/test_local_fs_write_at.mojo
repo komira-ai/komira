@@ -109,7 +109,7 @@ def _write_via_filehandle(path: String, bytes: List[UInt8]) raises:
     baseline for T4)."""
     var fh = open(path, "w")
     fh.write_bytes(bytes)
-    fh.close()
+    fh^.close()
 
 
 def _read_file_bytes(path: String) raises -> List[UInt8]:

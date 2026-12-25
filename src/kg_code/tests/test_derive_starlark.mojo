@@ -210,7 +210,7 @@ def test_kg_code_golden_unchanged() raises:
     var lines = golden.split("\n")
     for i in range(len(lines)):
         if lines[i].byte_length() > 0:
-            assert_true(got.find("\n" + lines[i] + "\n") >= 0, "the golden line is gone: " + lines[i])
+            assert_true(got.find("\n" + lines[i] + "\n").or_else(-1) >= 0, "the golden line is gone: " + lines[i])
     var declared = g.targets_of(String(_P) + "BUCK", EDGE_DECLARES)
     assert_equal(len(declared), 4)
     assert_equal(declared[0], "komira//src/kg_code/tests/fixtures/repo:files")

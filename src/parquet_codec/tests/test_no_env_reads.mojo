@@ -18,10 +18,10 @@ from std.testing import assert_equal, assert_true
 
 def _count(hay: String, needle: String) -> Int:
     var n = 0
-    var at = hay.find(needle)
+    var at = hay.find(needle).or_else(-1)
     while at >= 0:
         n += 1
-        at = hay.find(needle, at + needle.byte_length())
+        at = hay.find(needle, at + needle.byte_length()).or_else(-1)
     return n
 
 
@@ -42,14 +42,14 @@ def _raw_pointer_count(hay: String) -> Int:
     var names: List[String] = ["Pointer", "UnsafePointer"]
     var n = 0
     for k in range(len(names)):
-        var at = hay.find(names[k])
+        var at = hay.find(names[k]).or_else(-1)
         while at >= 0:
             var end = at + names[k].byte_length()
             var starts = at == 0 or not _is_name_byte(Int(bytes[at - 1]))
             var ends = end == len(bytes) or not _is_name_byte(Int(bytes[end]))
             if starts and ends:
                 n += 1
-            at = hay.find(names[k], end)
+            at = hay.find(names[k], end).or_else(-1)
     return n
 
 
@@ -106,8 +106,8 @@ def _public_signatures(text: String) raises -> List[String]:
         if stripped.startswith("def "):
             var rest = String(stripped[byte=4:])
             var end = rest.byte_length()
-            var paren = rest.find("(")
-            var bracket = rest.find("[")
+            var paren = rest.find("(").or_else(-1)
+            var bracket = rest.find("[").or_else(-1)
             if paren >= 0 and paren < end:
                 end = paren
             if bracket >= 0 and bracket < end:
@@ -177,7 +177,7 @@ def _import_root(line: String) -> String:
     var rest = String("")
     if s.startswith("from "):
         # `from X import ...`: a docstring line that starts with "from" names no module.
-        if s.find(" import") < 0:
+        if s.find(" import").or_else(-1) < 0:
             return ""
         rest = String(s[byte=5:])
     elif s.startswith("import "):
@@ -187,7 +187,7 @@ def _import_root(line: String) -> String:
     var end = rest.byte_length()
     var stops: List[String] = [".", " ", ",", "("]
     for k in range(len(stops)):
-        var at = rest.find(stops[k])
+        var at = rest.find(stops[k]).or_else(-1)
         if at >= 0 and at < end:
             end = at
     return String(rest[byte=0:end])

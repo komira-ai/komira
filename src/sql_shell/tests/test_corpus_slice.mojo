@@ -83,7 +83,7 @@ def _refusals() raises -> Dict[String, String]:
         var l = String(line)
         if l == "" or l.startswith("#"):
             continue
-        var tab = l.find("\t")
+        var tab = l.find("\t").or_else(-1)
         out[String(l[byte = 0 : tab])] = String(l[byte = tab + 1 : l.byte_length()])
     return out^
 

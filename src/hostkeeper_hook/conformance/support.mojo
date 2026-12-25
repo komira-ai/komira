@@ -39,7 +39,7 @@ def _slice(steps: List[Step], start: Int, end: Int) -> List[Step]:
 def _write(path: String, text: String) raises Violation:
     """Writes `text` to `path`, whose folder must be there: `open` does not
     refuse a path under a missing folder, so it is asked first."""
-    var folder = String(path[byte = 0 : path.rfind("/")])
+    var folder = String(path[byte = 0 : path.rfind("/").or_else(-1)])
     if not isdir(folder):
         raise Violation.io_error("no folder " + folder)
     try:

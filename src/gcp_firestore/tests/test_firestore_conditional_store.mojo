@@ -157,21 +157,21 @@ comptime _DATABASE: StaticString = "example-db"
 
 def _consumer_says_precondition(msg: String) -> Bool:
     return (
-        msg.find("StoreError[PRECONDITION]") >= 0
-        or msg.find("precondition") >= 0
-        or msg.find("Precondition") >= 0
-        or msg.find("PreconditionFailed") >= 0
-        or msg.find("412") >= 0
+        msg.find("StoreError[PRECONDITION]").or_else(-1) >= 0
+        or msg.find("precondition").or_else(-1) >= 0
+        or msg.find("Precondition").or_else(-1) >= 0
+        or msg.find("PreconditionFailed").or_else(-1) >= 0
+        or msg.find("412").or_else(-1) >= 0
     )
 
 
 def _consumer_says_not_found(msg: String) -> Bool:
     return (
-        msg.find("StoreError[NOT_FOUND]") >= 0
-        or msg.find("not_found") >= 0
-        or msg.find("NotFound") >= 0
-        or msg.find("NoSuchKey") >= 0
-        or msg.find("404") >= 0
+        msg.find("StoreError[NOT_FOUND]").or_else(-1) >= 0
+        or msg.find("not_found").or_else(-1) >= 0
+        or msg.find("NotFound").or_else(-1) >= 0
+        or msg.find("NoSuchKey").or_else(-1) >= 0
+        or msg.find("404").or_else(-1) >= 0
     )
 
 
@@ -200,7 +200,7 @@ def _assert_reads_as(
 
 
 def _assert_contains(hay: String, needle: String, ctx: String) raises:
-    if hay.find(needle) < 0:
+    if hay.find(needle).or_else(-1) < 0:
         raise Error(
             ctx + ": expected the text to contain '" + needle + "' but it was: "
             + hay
@@ -208,7 +208,7 @@ def _assert_contains(hay: String, needle: String, ctx: String) raises:
 
 
 def _assert_lacks(hay: String, needle: String, ctx: String) raises:
-    if hay.find(needle) >= 0:
+    if hay.find(needle).or_else(-1) >= 0:
         raise Error(
             ctx + ": expected the text NOT to contain '" + needle
             + "' but it was: " + hay
@@ -311,7 +311,7 @@ def _body_internal() -> String:
 
 def _key_of(name: String) raises -> String:
     var marker = String("/documents/")
-    var at = name.find(marker)
+    var at = name.find(marker).or_else(-1)
     if at < 0:
         raise Error("fake firestore: not a document name: " + name)
     return String(unsafe_from_utf8=name.as_bytes()[at + marker.byte_length() :])

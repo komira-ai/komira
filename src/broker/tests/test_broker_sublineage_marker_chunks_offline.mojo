@@ -281,7 +281,7 @@ def test_empty_key_chunk_in_shard() raises:
     except e:
         refused = True
         assert_true(
-            String(e).find("no segment object") >= 0,
+            String(e).find("no segment object").or_else(-1) >= 0,
             "the fold names the chunk without a segment",
         )
     assert_true(refused, "the fold refuses a chunk with records but no segment")
@@ -383,7 +383,7 @@ def test_migration_refuses_empty_key_chunk() raises:
     except e:
         refused = True
         assert_true(
-            String(e).find("no segment object") >= 0,
+            String(e).find("no segment object").or_else(-1) >= 0,
             "the migration names the chunk without a segment",
         )
     assert_true(refused, "the migration refuses a chunk with records, no seg")

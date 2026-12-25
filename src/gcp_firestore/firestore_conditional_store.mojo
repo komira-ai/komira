@@ -324,7 +324,7 @@ def key_from_document_name(name: String) raises -> String:
     `list_with_delimiter` return keys a caller can feed straight back to
     `get`."""
     var marker = String("/documents/")
-    var at = name.find(marker)
+    var at = name.find(marker).or_else(-1)
     if at < 0:
         raise _store_error(
             String(STORE_KIND_MALFORMED),

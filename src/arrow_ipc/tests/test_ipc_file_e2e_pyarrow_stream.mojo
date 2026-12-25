@@ -103,7 +103,7 @@ def _load(path: String) raises -> SharedAlignedBuffer[HeapRegion]:
     var n = Int(f.seek(0, 1))
     _ = f.seek(0, 0)
     var raw = f.read_bytes(n)
-    f.close()
+    f^.close()
     var out = SharedAlignedBuffer[HeapRegion].heap_owned(max(n, 1))
     out.copy_from_bytes_list(raw)
     return out^

@@ -237,7 +237,7 @@ def _publish(store: LocalFsConditionalStore, out_dir: String) raises:
     for i in range(len(listed.objects)):
         var key = String(listed.objects[i].location)
         var bytes = store.get(Path.parse(key))
-        var slash = key.rfind("/")
+        var slash = key.rfind("/").or_else(-1)
         if slash > 0:
             makedirs(out_dir + "/" + String(key[byte = 0 : slash]), exist_ok=True)
         write_file_atomic(out_dir + "/" + key, Span(bytes))

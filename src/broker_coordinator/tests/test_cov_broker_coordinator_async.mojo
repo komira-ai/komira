@@ -680,7 +680,7 @@ def _drive_parked(trace: Bool) raises -> String:
 
 def test_parked_frame_trace_lines() raises:
     var got = _drive_parked(True)
-    var bar = got.find("|")
+    var bar = got.find("|").or_else(-1)
     var out = String(got[byte=0:bar])
     var ids = String(got[byte = bar + 1 :]).split(";")
     # Four parks: read x2, write x2; the last resume finishes.
@@ -785,13 +785,13 @@ def test_make_frame_routes_and_rejections() raises:
     )
     var f = _run(d, reactor, _hb_req(String(_NIL), Optional[String]()))
     assert_equal(f.status, Int32(400), "no node_id")
-    assert_true(_text(f.body).find("node_id required") >= 0, _text(f.body))
+    assert_true(_text(f.body).find("node_id required").or_else(-1) >= 0, _text(f.body))
     var g = _run(d, reactor, _hb_req(String("job-3"), Optional[String](String("1"))))
     assert_equal(g.status, Int32(400), "node_id and job_id")
-    assert_true(_text(g.body).find("cross-leg") >= 0, _text(g.body))
+    assert_true(_text(g.body).find("cross-leg").or_else(-1) >= 0, _text(g.body))
     var h = _run(d, reactor, _hb_req(String("job-3"), Optional[String]()))
     assert_true(
-        _text(h.body).find("node_id required") >= 0,
+        _text(h.body).find("node_id required").or_else(-1) >= 0,
         "node_id is checked before job_id",
     )
     assert_equal(

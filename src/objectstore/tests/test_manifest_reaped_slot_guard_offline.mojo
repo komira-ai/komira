@@ -690,8 +690,8 @@ def test_refusal_classification() raises:
         assert_false(is_lease_fenced(msg), "not a lease fence: " + msg)
         assert_false(is_retryable_contention(msg), "not exhaustion: " + msg)
         assert_false(is_not_found(msg), "not absence: " + msg)
-        assert_false(msg.find("If-None-Match") >= 0, "no lost-slot token")
-        assert_false(msg.find("If-Match") >= 0, "no lost-slot token")
+        assert_false(msg.find("If-None-Match").or_else(-1) >= 0, "no lost-slot token")
+        assert_false(msg.find("If-Match").or_else(-1) >= 0, "no lost-slot token")
         # The bytes are read from a copy: Mojo 1.1.0 refuses a read of `msg`
         # (the message below) while a borrow of its own bytes is live.
         var msg_text = msg.copy()
@@ -704,7 +704,7 @@ def test_refusal_classification() raises:
     var u = String(log_start_unread_error(String("append"), String("boom")))
     assert_true(is_log_start_unread(u), u)
     assert_false(is_slot_reaped(u), u)
-    assert_true(u.find("boom") >= 0, "the cause is kept for the operator")
+    assert_true(u.find("boom").or_else(-1) >= 0, "the cause is kept for the operator")
     # A cause can spell the other marker (a topic named `slot_reaped` in a key
     # path): only the LEADING sentinel classifies. Mutant: substring match.
     var spelled = String(
@@ -739,7 +739,7 @@ def test_create_failure_is_raised() raises:
         msg = "committed at " + String(won.chunk_seq)
     except e:
         msg = String(e)
-    assert_true(msg.find("simulated create failure") >= 0, msg)
+    assert_true(msg.find("simulated create failure").or_else(-1) >= 0, msg)
     print("  PASS")
 
 

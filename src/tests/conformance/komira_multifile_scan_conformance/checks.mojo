@@ -134,7 +134,7 @@ def _sorted(var lines: List[String]) -> List[String]:
 
 
 def _is_ordered(text: String) -> Bool:
-    return text.lower().find(" order by ") >= 0
+    return text.lower().find(" order by ").or_else(-1) >= 0
 
 
 struct _Result(Movable):

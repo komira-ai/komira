@@ -109,7 +109,7 @@ def _count(haystack: String, needle: String) -> Int:
     var n = 0
     var at = 0
     while True:
-        var i = haystack.find(needle, at)
+        var i = haystack.find(needle, at).or_else(-1)
         if i < 0:
             return n
         n += 1
@@ -143,7 +143,7 @@ def test_unknown_paths_are_404() raises:
     for i in range(len(paths)):
         var r = _post(d, paths[i], String("{}"))
         assert_equal(r.status, Int32(404), String("path ") + paths[i])
-        assert_true(_text(r).find('"type":"not_found"') >= 0)
+        assert_true(_text(r).find('"type":"not_found"').or_else(-1) >= 0)
     assert_equal(_objects_under(store, "catalog/"), 0)
     assert_equal(_objects_under(store, "data/"), 0)
 
@@ -174,7 +174,7 @@ def test_percent_escapes_are_not_decoded() raises:
     # An encoded dot-dot is not decoded into a traversal; the name is refused.
     r = _post(d, String("/%2e%2e/_bulk"), _bulk_two())
     assert_equal(r.status, Int32(400))
-    assert_true(_text(r).find("invalid_index_name_exception") >= 0)
+    assert_true(_text(r).find("invalid_index_name_exception").or_else(-1) >= 0)
     assert_equal(_objects_under(store, "catalog/"), 0)
     assert_equal(_objects_under(store, "data/"), 0)
 
@@ -191,7 +191,7 @@ def test_wrong_verb_is_405_with_allow() raises:
         var r = _send(d, verbs[i], String("/idx/_bulk"), _bulk_two())
         assert_equal(r.status, Int32(405))
         assert_equal(r.headers[String("allow")], String("POST"))
-        assert_true(_text(r).find('"type":"method_not_allowed"') >= 0)
+        assert_true(_text(r).find('"type":"method_not_allowed"').or_else(-1) >= 0)
         r = _send(d, verbs[i], String("/idx/_search"), String("{}"))
         assert_equal(r.status, Int32(405))
     assert_equal(_objects_under(store, "data/"), 0)
@@ -209,7 +209,7 @@ def test_harmless_query_parameters_are_accepted() raises:
         String('{"query":{"match":{"body":"fox"}}}'),
     )
     assert_equal(r.status, Int32(200))
-    assert_true(_text(r).find('"total":{"value":1,"relation":"eq"}') >= 0)
+    assert_true(_text(r).find('"total":{"value":1,"relation":"eq"}').or_else(-1) >= 0)
 
 
 def test_result_changing_query_parameters_are_400() raises:
@@ -233,7 +233,7 @@ def test_result_changing_query_parameters_are_400() raises:
     for i in range(len(names)):
         var r = _post(d, String("/idx/_search?") + names[i], body)
         assert_equal(r.status, Int32(400))
-        assert_true(_text(r).find('"type":"illegal_argument_exception"') >= 0)
+        assert_true(_text(r).find('"type":"illegal_argument_exception"').or_else(-1) >= 0)
     var before = _objects_under(store, "data/")
     var r2 = _post(d, String("/idx/_bulk?pipeline=p"), _bulk_two())
     assert_equal(r2.status, Int32(400))
@@ -254,7 +254,7 @@ def test_split_query_string_is_read_like_a_whole_target() raises:
     req.query_string = String("size=1")
     var r = d.dispatch[_Rt](reactor, req^)
     assert_equal(r.status, Int32(400))
-    assert_true(_text(r).find('"type":"illegal_argument_exception"') >= 0)
+    assert_true(_text(r).find('"type":"illegal_argument_exception"').or_else(-1) >= 0)
     var ok = _req(
         HttpMethod.post(),
         String("/idx/_search"),
@@ -292,7 +292,7 @@ def test_invalid_index_names_are_400_and_write_nothing() raises:
     for i in range(len(names)):
         var r = _post(d, String("/") + names[i] + String("/_bulk"), _bulk_two())
         assert_equal(r.status, Int32(400), String("name ") + names[i])
-        assert_true(_text(r).find('"type":"invalid_index_name_exception"') >= 0)
+        assert_true(_text(r).find('"type":"invalid_index_name_exception"').or_else(-1) >= 0)
         r = _post(
             d,
             String("/") + names[i] + String("/_search"),
@@ -319,7 +319,7 @@ def test_body_over_the_limit_is_413_and_writes_nothing() raises:
     var big = String("x" * 65)
     var r = _post(d, String("/idx/_bulk"), big)
     assert_equal(r.status, Int32(413))
-    assert_true(_text(r).find('"type":"content_too_long_exception"') >= 0)
+    assert_true(_text(r).find('"type":"content_too_long_exception"').or_else(-1) >= 0)
     r = _post(d, String("/idx/_search"), big)
     assert_equal(r.status, Int32(413))
     assert_equal(_objects_under(store, "catalog/"), 0)
@@ -343,7 +343,7 @@ def test_bulk_body_with_too_many_lines_is_413_and_writes_nothing() raises:
         pairs += String("1\n1\n")
     var r = _post(d, String("/idx/_bulk"), pairs)
     assert_equal(r.status, Int32(413))
-    assert_true(_text(r).find('"type":"content_too_long_exception"') >= 0)
+    assert_true(_text(r).find('"type":"content_too_long_exception"').or_else(-1) >= 0)
     assert_equal(_objects_under(store, "catalog/"), 0)
     assert_equal(_objects_under(store, "data/"), 0)
     # Four lines (two good items) are at the cap and are served; blank lines do
@@ -367,9 +367,9 @@ def test_bulk_then_search_roundtrip_one_split() raises:
     var r = _post(d, String("/docs/_bulk"), _bulk_two())
     assert_equal(r.status, Int32(200))
     var t = _text(r)
-    assert_true(t.find('"errors":false') >= 0)
-    assert_true(t.find('"_id":"a"') >= 0)
-    assert_true(t.find('"_id":"b"') >= 0)
+    assert_true(t.find('"errors":false').or_else(-1) >= 0)
+    assert_true(t.find('"_id":"a"').or_else(-1) >= 0)
+    assert_true(t.find('"_id":"b"').or_else(-1) >= 0)
     assert_equal(_count(t, '"status":201'), 2)
 
     r = _post(
@@ -377,12 +377,12 @@ def test_bulk_then_search_roundtrip_one_split() raises:
     )
     assert_equal(r.status, Int32(200))
     t = _text(r)
-    assert_true(t.find('"total":{"value":1,"relation":"eq"}') >= 0)
-    assert_true(t.find('"_index":"docs"') >= 0)
-    assert_true(t.find('"_id":"0"') >= 0)  # one split: the bare doc id
-    assert_true(t.find('"_source":{"body":"the quick brown fox"') >= 0)
-    assert_true(t.find('"_shards":{"total":1,"successful":1') >= 0)
-    assert_false(t.find("lazy dog") >= 0)
+    assert_true(t.find('"total":{"value":1,"relation":"eq"}').or_else(-1) >= 0)
+    assert_true(t.find('"_index":"docs"').or_else(-1) >= 0)
+    assert_true(t.find('"_id":"0"').or_else(-1) >= 0)  # one split: the bare doc id
+    assert_true(t.find('"_source":{"body":"the quick brown fox"').or_else(-1) >= 0)
+    assert_true(t.find('"_shards":{"total":1,"successful":1').or_else(-1) >= 0)
+    assert_false(t.find("lazy dog").or_else(-1) >= 0)
 
 
 def test_two_splits_namespace_the_ids() raises:
@@ -399,13 +399,13 @@ def test_two_splits_namespace_the_ids() raises:
     )
     assert_equal(r.status, Int32(200))
     var t = _text(r)
-    assert_true(t.find('"total":{"value":2,"relation":"eq"}') >= 0)
-    assert_true(t.find('"_shards":{"total":2,"successful":2') >= 0)
+    assert_true(t.find('"total":{"value":2,"relation":"eq"}').or_else(-1) >= 0)
+    assert_true(t.find('"_shards":{"total":2,"successful":2').or_else(-1) >= 0)
     # Doc id 0 of both splits: the ids differ by the split uuid prefix.
     assert_equal(_count(t, '_0"'), 2)
-    assert_true(t.find('"_id":"0"') < 0)
-    assert_true(t.find("the quick brown fox") >= 0)
-    assert_true(t.find("another fox appears") >= 0)
+    assert_true(t.find('"_id":"0"').or_else(-1) < 0)
+    assert_true(t.find("the quick brown fox").or_else(-1) >= 0)
+    assert_true(t.find("another fox appears").or_else(-1) >= 0)
 
 
 def test_filter_sort_and_aggs_over_two_splits() raises:
@@ -426,7 +426,7 @@ def test_filter_sort_and_aggs_over_two_splits() raises:
         ),
     )
     assert_equal(r.status, Int32(200))
-    assert_true(_text(r).find('"total":{"value":1,"relation":"eq"}') >= 0)
+    assert_true(_text(r).find('"total":{"value":1,"relation":"eq"}').or_else(-1) >= 0)
 
     r = _post(
         d,
@@ -437,8 +437,8 @@ def test_filter_sort_and_aggs_over_two_splits() raises:
     )
     assert_equal(r.status, Int32(200))
     var t = _text(r)
-    assert_true(t.find('"total":{"value":2,"relation":"eq"}') >= 0)
-    assert_true(t.find("fox three") < t.find("quick brown fox"))
+    assert_true(t.find('"total":{"value":2,"relation":"eq"}').or_else(-1) >= 0)
+    assert_true(t.find("fox three").or_else(-1) < t.find("quick brown fox").or_else(-1))
 
     r = _post(
         d,
@@ -450,9 +450,9 @@ def test_filter_sort_and_aggs_over_two_splits() raises:
     )
     assert_equal(r.status, Int32(200))
     t = _text(r)
-    assert_true(t.find('"aggregations":{') >= 0)
-    assert_true(t.find('"value":6') >= 0)
-    assert_true(t.find('"key":"x","doc_count":2') >= 0)
+    assert_true(t.find('"aggregations":{').or_else(-1) >= 0)
+    assert_true(t.find('"value":6').or_else(-1) >= 0)
+    assert_true(t.find('"key":"x","doc_count":2').or_else(-1) >= 0)
 
 
 def test_pagination_applies_once_over_the_merged_splits() raises:
@@ -474,9 +474,9 @@ def test_pagination_applies_once_over_the_merged_splits() raises:
     )
     assert_equal(r.status, Int32(200))
     var t = _text(r)
-    assert_true(t.find('"total":{"value":3,"relation":"eq"}') >= 0)
+    assert_true(t.find('"total":{"value":3,"relation":"eq"}').or_else(-1) >= 0)
     assert_equal(_count(t, '"_source"'), 1)
-    assert_true(t.find("fox 1") >= 0)
+    assert_true(t.find("fox 1").or_else(-1) >= 0)
 
 
 # -----------------------------------------------------------------------------
@@ -489,7 +489,7 @@ def test_malformed_requests_are_400() raises:
     var d = _new_dispatcher(store)
     var r = _post(d, String("/docs/_search"), String("{not json"))
     assert_equal(r.status, Int32(400))
-    assert_true(_text(r).find('"type":"parse_exception"') >= 0)
+    assert_true(_text(r).find('"type":"parse_exception"').or_else(-1) >= 0)
     r = _post(d, String("/docs/_search"), String('{"size":5}'))
     assert_equal(r.status, Int32(400))
     r = _post(d, String("/docs/_search"), String(""))
@@ -513,7 +513,7 @@ def test_unfiltered_field_is_400_after_indexing() raises:
         ),
     )
     assert_equal(r.status, Int32(400))
-    assert_true(_text(r).find('"type":"parse_exception"') >= 0)
+    assert_true(_text(r).find('"type":"parse_exception"').or_else(-1) >= 0)
 
 
 def test_empty_bulk_and_all_failed_bulk_write_nothing() raises:
@@ -521,7 +521,7 @@ def test_empty_bulk_and_all_failed_bulk_write_nothing() raises:
     var d = _new_dispatcher(store)
     var r = _post(d, String("/docs/_bulk"), String(""))
     assert_equal(r.status, Int32(200))
-    assert_true(_text(r).find('"items":[]') >= 0)
+    assert_true(_text(r).find('"items":[]').or_else(-1) >= 0)
     # Both items fail (no text field): HTTP 200, errors true, no split.
     r = _post(
         d,
@@ -530,7 +530,7 @@ def test_empty_bulk_and_all_failed_bulk_write_nothing() raises:
     )
     assert_equal(r.status, Int32(200))
     var t = _text(r)
-    assert_true(t.find('"errors":true') >= 0)
+    assert_true(t.find('"errors":true').or_else(-1) >= 0)
     assert_equal(_count(t, '"status":400'), 2)
     assert_equal(_objects_under(store, "data/"), 0)
     assert_equal(_objects_under(store, "catalog/"), 0)
@@ -546,13 +546,13 @@ def test_a_bad_item_fails_alone() raises:
     )
     assert_equal(r.status, Int32(200))
     var t = _text(r)
-    assert_true(t.find('"errors":true') >= 0)
+    assert_true(t.find('"errors":true').or_else(-1) >= 0)
     assert_equal(_count(t, '"status":201'), 1)
     assert_equal(_count(t, '"status":400'), 1)
     r = _post(
         d, String("/docs/_search"), String('{"query":{"match":{"body":"good"}}}')
     )
-    assert_true(_text(r).find('"total":{"value":1,"relation":"eq"}') >= 0)
+    assert_true(_text(r).find('"total":{"value":1,"relation":"eq"}').or_else(-1) >= 0)
 
 
 def test_unknown_index_answers_like_an_empty_one() raises:
@@ -563,8 +563,8 @@ def test_unknown_index_answers_like_an_empty_one() raises:
     )
     assert_equal(r.status, Int32(200))
     var t = _text(r)
-    assert_true(t.find('"total":{"value":0,"relation":"eq"}') >= 0)
-    assert_true(t.find('"hits":[]') >= 0)
+    assert_true(t.find('"total":{"value":0,"relation":"eq"}').or_else(-1) >= 0)
+    assert_true(t.find('"hits":[]').or_else(-1) >= 0)
 
 
 def test_indexes_do_not_see_each_other() raises:
@@ -574,7 +574,7 @@ def test_indexes_do_not_see_each_other() raises:
     var r = _post(
         d, String("/two/_search"), String('{"query":{"match":{"body":"fox"}}}')
     )
-    assert_true(_text(r).find('"total":{"value":0') >= 0)
+    assert_true(_text(r).find('"total":{"value":0').or_else(-1) >= 0)
 
 
 def test_a_second_dispatcher_on_the_store_sees_the_splits() raises:
@@ -586,11 +586,11 @@ def test_a_second_dispatcher_on_the_store_sees_the_splits() raises:
     var r = _post(
         other, String("/docs/_search"), String('{"query":{"match":{"body":"fox"}}}')
     )
-    assert_true(_text(r).find('"total":{"value":2') >= 0)
+    assert_true(_text(r).find('"total":{"value":2').or_else(-1) >= 0)
     r = _post(
         writer, String("/docs/_search"), String('{"query":{"match":{"body":"fox"}}}')
     )
-    assert_true(_text(r).find('"total":{"value":2') >= 0)
+    assert_true(_text(r).find('"total":{"value":2').or_else(-1) >= 0)
 
 
 def test_split_cap_refuses_a_search_with_503() raises:
@@ -602,7 +602,7 @@ def test_split_cap_refuses_a_search_with_503() raises:
         d, String("/docs/_search"), String('{"query":{"match":{"body":"fox"}}}')
     )
     assert_equal(r.status, Int32(503))
-    assert_true(_text(r).find('"type":"search_unavailable_exception"') >= 0)
+    assert_true(_text(r).find('"type":"search_unavailable_exception"').or_else(-1) >= 0)
     # Within the cap the same search is served.
     var d2 = _new_dispatcher(store, 1, 5000, max_splits=3)
     r = _post(

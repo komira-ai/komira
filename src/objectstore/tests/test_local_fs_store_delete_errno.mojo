@@ -39,10 +39,10 @@ def _one_byte() -> List[UInt8]:
 
 def _assert_remove_error(msg: String, a: String, b: String, path: String) raises:
     assert_true(msg.byte_length() > 0, "expected a raised error, got success")
-    assert_true(msg.find(a) >= 0 or msg.find(b) >= 0, "errno not named: " + msg)
-    assert_true(msg.find(path) >= 0, "path not named: " + msg)
-    assert_false(msg.find("not_found") >= 0, "reads as not-found: " + msg)
-    assert_false(msg.find("precondition") >= 0, "reads as a 412: " + msg)
+    assert_true(msg.find(a).or_else(-1) >= 0 or msg.find(b).or_else(-1) >= 0, "errno not named: " + msg)
+    assert_true(msg.find(path).or_else(-1) >= 0, "path not named: " + msg)
+    assert_false(msg.find("not_found").or_else(-1) >= 0, "reads as not-found: " + msg)
+    assert_false(msg.find("precondition").or_else(-1) >= 0, "reads as a 412: " + msg)
 
 
 def main() raises:
@@ -59,7 +59,7 @@ def main() raises:
     try:
         _ = store.get(Path.parse(String("k")))
     except e:
-        gone = String(e).find("not_found") >= 0
+        gone = String(e).find("not_found").or_else(-1) >= 0
     assert_true(gone, "deleted key still readable")
     assert_equal(_err_delete(store, String("missing")), String(""))
 

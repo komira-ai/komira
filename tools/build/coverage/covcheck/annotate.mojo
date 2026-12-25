@@ -155,8 +155,8 @@ def uncovered_ranges(f: FileCov, exempt: List[Int]) -> List[LineRange]:
 
 
 def _extension(path: String) -> String:
-    var slash = path.rfind("/")
-    var dot = path.rfind(".")
+    var slash = path.rfind("/").or_else(-1)
+    var dot = path.rfind(".").or_else(-1)
     if dot <= slash + 1:
         return String("")
     return suffix(path, dot)

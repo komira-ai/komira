@@ -29,7 +29,7 @@ comptime _GIB: Int = 1024 * 1024 * 1024
 
 
 def _stem(rel_path: String) -> String:
-    var slash = rel_path.rfind("/")
+    var slash = rel_path.rfind("/").or_else(-1)
     var base = String(rel_path[byte = slash + 1 : rel_path.byte_length()])
     return String(base[byte=0 : base.byte_length() - 8])
 

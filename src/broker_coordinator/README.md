@@ -113,6 +113,6 @@ var refused = False
 try:
     _ = coord.handle_broker_heartbeat(anonymous, 0)
 except e:
-    refused = String(e).find("node_id absent") >= 0
+    refused = String(e).find("node_id absent").or_else(-1) >= 0
 assert_true(refused)
 ```

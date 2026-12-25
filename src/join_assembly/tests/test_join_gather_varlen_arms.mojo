@@ -258,7 +258,7 @@ def test_c_string_without_offsets_is_refused() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("variable-length column missing offsets") >= 0,
+            String(e).find("variable-length column missing offsets").or_else(-1) >= 0,
             "§C message: " + String(e),
         )
     assert_true(raised, "§C a STRING column with no offsets must raise")
@@ -384,7 +384,7 @@ def test_h_large_string_without_offsets_is_refused() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("missing offsets (arrow_type=") >= 0,
+            String(e).find("missing offsets (arrow_type=").or_else(-1) >= 0,
             "§H message: " + String(e),
         )
     assert_true(raised, "§H a LARGE_STRING column with no offsets must raise")

@@ -304,7 +304,7 @@ def test_update_authorizer_not_found() raises:
 
 def _wire_of(text: String, op: String) raises -> String:
     var marker = op + " failed: HTTP 400 " + AWS_ECHO_CODE + " "
-    var at = text.find(marker)
+    var at = text.find(marker).or_else(-1)
     assert_true(at >= 0, text)
     return String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
 
@@ -318,9 +318,9 @@ def _check(wire: String, line: String, has_body: Bool) raises:
     if has_body:
         want.append("content-type: application/json")
     for i in range(len(want)):
-        assert_true(wire.find(want[i]) >= 0, want[i] + " is not in " + wire)
+        assert_true(wire.find(want[i]).or_else(-1) >= 0, want[i] + " is not in " + wire)
     if not has_body:
-        assert_true(wire.find("content-type") < 0, wire)
+        assert_true(wire.find("content-type").or_else(-1) < 0, wire)
 
 
 def test_create_api_on_the_wire() raises:

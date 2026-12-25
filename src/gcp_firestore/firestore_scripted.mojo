@@ -85,7 +85,7 @@ struct _Request(Copyable, Movable):
         self.host = String("")
         self.authorization = String("")
         self.body = String("")
-        var end = text.find("\r\n\r\n")
+        var end = text.find("\r\n\r\n").or_else(-1)
         var head = text
         if end >= 0:
             head = String(unsafe_from_utf8=text.as_bytes()[:end])

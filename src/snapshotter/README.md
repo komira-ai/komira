@@ -60,7 +60,7 @@ var refused = False
 try:
     bad.validate()
 except e:
-    refused = String(e).find("INSERT with non-empty old_image") >= 0
+    refused = String(e).find("INSERT with non-empty old_image").or_else(-1) >= 0
 assert_true(refused)
 ```
 

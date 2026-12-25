@@ -111,7 +111,7 @@ def check_seq_interleaving[T: ChatTarget](mut t: T) raises:
         cursor = p.seen[len(p.seen) - 1].seq
     var later = a.events_after[Rt](reactor, String(GENERAL), cursor, 100)
     var saw = bodies_of(p.seen) + bodies_of(later.events)
-    if saw.find(String(FIRST_BODY)) < 0:
+    if saw.find(String(FIRST_BODY)).or_else(-1) < 0:
         raise Error(
             String("a reader paging from its cursor never saw the first")
             + String(" sender's message (seq ")

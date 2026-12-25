@@ -94,8 +94,8 @@ def _raises_with(imm expected: Schema, imm actual: Schema, needle: String) raise
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find("site_x") >= 0, msg)
-        assert_true(msg.find(needle) >= 0, msg)
+        assert_true(msg.find("site_x").or_else(-1) >= 0, msg)
+        assert_true(msg.find(needle).or_else(-1) >= 0, msg)
     assert_true(raised, "a disagreement must raise")
 
 
