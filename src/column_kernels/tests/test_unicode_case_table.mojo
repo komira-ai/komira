@@ -114,14 +114,16 @@ def test_every_scalar_against_the_standard_library() raises:
             want_lower = std_lower[0]
         else:
             full_lower += 1
-            want_lower = cp
+            # İ's full lowercase is "i" + U+0307 (SpecialCasing); its simple
+            # one, the table's, is "i" (UnicodeData).
+            want_lower = 0x69 if cp == 0x130 else cp
         assert_equal(simple_lower_cp(cp), want_lower, String("lower ") + hex(cp))
     # How many full mappings the pinned standard library applies (SpecialCasing:
-    # ß, ŉ, ǰ, ΐ, ΰ, և, ẖ..ẚ, sixteen Greek letters with diacritics, the
-    # Latin and Armenian ligatures). A change here is the oracle moving, not
-    # this file: compare the two before trusting either.
+    # upper ß, ŉ, ǰ, ΐ, ΰ, և, ẖ..ẚ, sixteen Greek letters with diacritics, the
+    # Latin and Armenian ligatures; lower İ, from Mojo 1.3). A change here is
+    # the oracle moving, not this file: compare the two before trusting either.
     assert_equal(full_upper, 39)
-    assert_equal(full_lower, 0)
+    assert_equal(full_lower, 1)
 
 
 def main() raises:
