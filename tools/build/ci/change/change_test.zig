@@ -296,11 +296,12 @@ test "a row added in a merge group is read against its base_sha" {
 test "a row is its package, the text before its first tab: a longer name is a new row, another reason is not" {
     const head =
         "HEAD:" ++ KNOWN ++ ":1:apns\tanother reason: the same package\n" ++
-        "HEAD:" ++ KNOWN ++ ":2:db\n" ++ // one field: the lint holds the fields, the package is db
-        "HEAD:" ++ KNOWN ++ ":3:db_x\tstarts a private BlockingRuntime\n" ++
-        "HEAD:" ++ KNOWN ++ ":4:gcp_core\tstarts a private BlockingRuntime\n";
+        "HEAD:" ++ KNOWN ++ ":2:apns\ta second row: the lint refuses it, and it adds no package\n" ++
+        "HEAD:" ++ KNOWN ++ ":3:db\n" ++ // one field: the lint holds the fields, the package is db
+        "HEAD:" ++ KNOWN ++ ":4:db_x\tstarts a private BlockingRuntime\n" ++
+        "HEAD:" ++ KNOWN ++ ":5:gcp_core\tstarts a private BlockingRuntime\n";
     const answers = pullRequestReading(BASE_ROWS ++ head);
-    try expectRefusedSaying(opts("pull_request", ""), &answers, error.RowAdded, 4, "::error::" ++ KNOWN ++ ":3: a row for db_x, a package the change base's copy of the file has no row for: the file only shrinks, so no row is added\n");
+    try expectRefusedSaying(opts("pull_request", ""), &answers, error.RowAdded, 4, "::error::" ++ KNOWN ++ ":4: a row for db_x, a package the change base's copy of the file has no row for: the file only shrinks, so no row is added\n");
 }
 
 test "a known-uses file the base does not hold has every row of HEAD added" {
@@ -380,7 +381,7 @@ test "each refusal has its own message, and an error that is not a refusal has n
     try t.expectEqualStrings("::error::the change base is the merge group's base_sha, and it is not a full commit id", c.describe(error.NoGroupBase).?);
     try t.expectEqualStrings("::error::the change base is the merge group's base_sha, and it is not an ancestor of HEAD", c.describe(error.GroupBaseNotAncestor).?);
     try t.expectEqualStrings("::error::a git command of the change failed", c.describe(error.GitFailed).?);
-    try t.expectEqualStrings("::error::the change adds a row to a file that only shrinks (the lines above name each); the file's header says why no row is added", c.describe(error.RowAdded) orelse "no message");
+    try t.expectEqualStrings("::error::the change adds a row to a file that only shrinks (the lines above name each)", c.describe(error.RowAdded) orelse "no message");
     try t.expectEqualStrings("::error::git grep of the files that only shrink printed a line that is not <revision>:<path>:<line>:<text>", c.describe(error.UnreadableGrep) orelse "no message");
     try t.expect(c.describe(error.OutOfMemory) == null);
 }

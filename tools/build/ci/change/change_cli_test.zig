@@ -141,7 +141,7 @@ test "a row added to the known-uses file exits 1 naming the row, after git's std
             "stand-in git: grep -n  HEAD^1 HEAD -- *coverage_held\n" ++
             "stand-in git: grep -a -n  HEAD^1 HEAD -- " ++ KNOWN ++ "\n" ++
             "::error::" ++ KNOWN ++ ":2: a row for blob_store, a package the change base's copy of the file has no row for: the file only shrinks, so no row is added\n" ++
-            "::error::the change adds a row to a file that only shrinks (the lines above name each); the file's header says why no row is added\n",
+            "::error::the change adds a row to a file that only shrinks (the lines above name each)\n",
         o.stderr,
     );
     try expectAbsent(ar, dir, "out/changed.txt");
