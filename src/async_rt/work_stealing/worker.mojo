@@ -30,10 +30,10 @@
 # spawn comes from outside the workers and goes to the global queue, so the
 # loop does not look at the slot.
 #
-# The thread. A worker's state (`_WorkerCore`) lives in a list the runtime
+# The thread. A worker's state (`_WorkerCore`) lives in a slab the runtime
 # owns, which it neither grows nor frees until it has joined every worker
 # thread. The thread is started with the address of its own entry of that
-# list, the one raw pointer here, and it alone touches that entry until it is
+# slab, the one raw pointer here, and it alone touches that entry until it is
 # joined. Everything it shares with other threads it reaches through its own
 # `ArcPointer` handles.
 # =============================================================================
@@ -51,6 +51,7 @@ from atomic_alias import (
     AtomicI64,
 )
 from clock.clock import now_ns
+from containers.slab import Slab
 
 from async_rt.runtime.wake_primitives import wake_all_by_address
 from async_rt.work_stealing.global_queue import GlobalQueue
@@ -135,7 +136,7 @@ struct _Shared[T: StealableTask](Movable, Deinitable):
 
     var idle: ArcPointer[_Idle]
     # One handle per worker's ring, read only for its depth.
-    var rings: List[Stealer[Self.T]]
+    var rings: Slab[Stealer[Self.T]]
     # A handle to the global queue, read only for its depth.
     var global_q: GlobalQueue[Self.T]
     var counters: List[ArcPointer[_WorkerCounters]]
@@ -156,7 +157,7 @@ struct _Shared[T: StealableTask](Movable, Deinitable):
         out self,
         max_tasks: Int,
         var idle: ArcPointer[_Idle],
-        var rings: List[Stealer[Self.T]],
+        var rings: Slab[Stealer[Self.T]],
         var global_q: GlobalQueue[Self.T],
         var counters: List[ArcPointer[_WorkerCounters]],
     ):
@@ -212,7 +213,7 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
     var local: LocalQueue[Self.T]
     var global_q: GlobalQueue[Self.T]
     # One handle per worker's ring, in worker order; its own is not used.
-    var stealers: List[Stealer[Self.T]]
+    var stealers: Slab[Stealer[Self.T]]
     var searching: Bool
     var tick: UInt32
     var interval: UInt32
@@ -225,7 +226,7 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
         var shared: ArcPointer[_Shared[Self.T]],
         var local: LocalQueue[Self.T],
         var global_q: GlobalQueue[Self.T],
-        var stealers: List[Stealer[Self.T]],
+        var stealers: Slab[Stealer[Self.T]],
     ):
         self.index = index
         self.workers = len(stealers)
@@ -370,9 +371,15 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
 
 # FFI-BOUNDARY: the worker threads. The runtime owns each thread from
 # `_start_worker_thread` to `_join_worker_thread`; the C side holds the
-# `_WorkerCore` address it is given (an entry of the runtime's list) for the
-# thread's life and frees nothing. The pointers cross as opaque `void *` with
-# a concrete origin.
+# `_WorkerCore` address it is given (an entry of the runtime's `_cores` slab)
+# for the thread's life and frees nothing. The pointers cross as opaque
+# `void *` with a concrete origin.
+# SAFETY: a `_ThreadArg` is only ever the address of one `_WorkerCore` entry
+# of `WorkStealingRuntime._cores`, or NULL. Its origin is `ImmStaticOrigin`
+# because the entry outlives the thread that holds the address: the slab is
+# built at its final length before any thread starts and is neither grown,
+# moved out of, nor freed until `_stop` has joined every thread. The only
+# write through it is the worker's own, from its thread (`_worker_entry`).
 comptime _ThreadArg = UnsafePointer[NoneType, ImmStaticOrigin]
 
 # The stack of every worker thread, as `pthread_worker.mojo` gives the
@@ -395,7 +402,7 @@ def _worker_entry[T: StealableTask](arg: _ThreadArg) -> _ThreadArg:
     """The thread's start routine: run the worker's loop.
 
     # SAFETY: FFI-BOUNDARY. `arg` is the address of this thread's
-    # `_WorkerCore`, an entry of the runtime's `_cores` list, which the
+    # `_WorkerCore`, an entry of the runtime's `_cores` slab, which the
     # runtime neither grows nor frees until it has joined this thread. No
     # other thread touches that entry until then.
     """
@@ -409,7 +416,7 @@ def _start_worker_thread[
 ](mut thread_id: Int64, mut core: _WorkerCore[T]) -> Int32:
     """Start the thread of `core`; its handle goes to `thread_id`. Returns
     the code of `pthread_create` (0 on success)."""
-    # SAFETY: `core` is an entry of the runtime's `_cores` list, which has
+    # SAFETY: `core` is an entry of the runtime's `_cores` slab, which has
     # its final length and is neither grown nor freed until the thread is
     # joined (`_stop` in runtime.mojo), so the address stays valid for the
     # thread's life.

@@ -27,6 +27,7 @@ from std.testing import (
 )
 
 from atomic_alias import AtomicI32
+from containers.slab import Slab
 
 from async_rt.runtime.runtime_trait import (
     MODEL_WORK_STEALING,
@@ -199,6 +200,14 @@ def _runtime(workers: Int, max_tasks: Int) raises -> WorkStealingRuntime[_Probe]
     )
 
 
+def _pop(
+    mut handles: Slab[WorkStealingJoinHandle[_Probe]],
+) -> WorkStealingJoinHandle[_Probe]:
+    """The last handle of `handles`, taken out; the caller loops `len` times."""
+    var last = handles.pop()
+    return last.take()
+
+
 def _join_value(var handle: WorkStealingJoinHandle[_Probe]) raises -> Int:
     """Join a task that must finish with a value, and return it."""
     var outcome = handle^.join()
@@ -342,7 +351,7 @@ def test_spawn_past_max_tasks_raises_task_limit_error() raises:
 def _refuse_past_the_limit(
     mut rt: WorkStealingRuntime[_Probe], mut board: ArcPointer[_Board]
 ) raises:
-    var handles = List[WorkStealingJoinHandle[_Probe]]()
+    var handles = Slab[WorkStealingJoinHandle[_Probe]]()
     for _ in range(4):
         # Each raises word 0 when it starts, then waits for word 1.
         handles.append(rt.spawn(_Probe(_HOLD, board, a=1, w1=0, w2=1)))
@@ -377,7 +386,7 @@ def _refuse_past_the_limit(
 
     _raise(board, 1)
     for _ in range(len(handles)):
-        assert_equal(_join_value(handles.pop()), 1)
+        assert_equal(_join_value(_pop(handles)), 1)
     assert_equal(rt.metrics().live_tasks, 0)
     # The limit counts tasks alive, not tasks ever spawned.
     assert_equal(_join_value(rt.spawn(_Probe(_DONE, board, a=7))), 7)
@@ -422,7 +431,7 @@ def _drain_a_held_worker(
     _wait_until(board, 0, Int32(2))
 
     comptime K = 16
-    var yielders = List[WorkStealingJoinHandle[_Probe]]()
+    var yielders = Slab[WorkStealingJoinHandle[_Probe]]()
     for _ in range(K):
         yielders.append(rt.spawn(_Probe(_YIELD_UNTIL, board, a=1, w1=3, w2=5)))
     var holder = rt.spawn(_Probe(_HOLD, board, a=1, w1=3, w2=4))
@@ -455,7 +464,7 @@ def _drain_a_held_worker(
     _raise(board, 4)
     assert_equal(_join_value(holder^), 1)
     for _ in range(len(yielders)):
-        assert_equal(_join_value(yielders.pop()), 1)
+        assert_equal(_join_value(_pop(yielders)), 1)
     _ = _join_value(gate_a^)
     _ = _join_value(gate_b^)
 
@@ -469,7 +478,7 @@ def test_parked_runtime_wake_is_not_lost() raises:
     for i in range(2000):
         assert_equal(_join_value(rt.spawn(_Probe(_DONE, board, a=i))), i)
     for r in range(200):
-        var batch = List[WorkStealingJoinHandle[_Probe]]()
+        var batch = Slab[WorkStealingJoinHandle[_Probe]]()
         for i in range(8):
             batch.append(
                 rt.spawn(_Probe(_YIELD, board, a=r * 8 + i, left=i % 3))
@@ -477,7 +486,7 @@ def test_parked_runtime_wake_is_not_lost() raises:
         var expect = r * 8 + 8
         for _ in range(len(batch)):
             expect -= 1
-            assert_equal(_join_value(batch.pop()), expect)
+            assert_equal(_join_value(_pop(batch)), expect)
     assert_equal(rt.metrics().live_tasks, 0)
 
 
@@ -524,11 +533,11 @@ def test_searching_workers_never_exceed_half() raises:
     var board = ArcPointer[_Board](_Board())
     var rt = _runtime(4, 8)
     for cycle in range(200):
-        var gates = List[WorkStealingJoinHandle[_Probe]]()
+        var gates = Slab[WorkStealingJoinHandle[_Probe]]()
         for _ in range(4):
             gates.append(rt.spawn(_Probe(_GATE, board, a=4 * (cycle + 1), w1=0)))
         for _ in range(len(gates)):
-            _ = _join_value(gates.pop())
+            _ = _join_value(_pop(gates))
     var peak = rt.metrics().searching_peak
     assert_true(peak >= 1, msg="a worker searched")
     assert_true(peak <= 2, msg="searching peak " + String(peak))
@@ -548,11 +557,11 @@ def test_worker_parks_after_one_failed_steal() raises:
         for i in range(len(m.workers)):
             assert_equal(m.workers[i].steal_rounds, m.workers[i].park_count)
             assert_true(m.workers[i].park_count >= 1)
-        var batch = List[WorkStealingJoinHandle[_Probe]]()
+        var batch = Slab[WorkStealingJoinHandle[_Probe]]()
         for i in range(r % 9):
             batch.append(rt.spawn(_Probe(_YIELD, board, a=i, left=1)))
         for _ in range(len(batch)):
-            _ = _join_value(batch.pop())
+            _ = _join_value(_pop(batch))
     _ = rt^
 
 
@@ -605,7 +614,7 @@ def test_shutdown_cancels_queued_tasks() raises:
     way."""
     var board = ArcPointer[_Board](_Board())
     var rt = _runtime(2, 64)
-    var handles = List[WorkStealingJoinHandle[_Probe]]()
+    var handles = Slab[WorkStealingJoinHandle[_Probe]]()
     for _ in range(40):
         # Word 7 is never raised: each yields until shutdown.
         handles.append(rt.spawn(_Probe(_YIELD_UNTIL, board, a=1, w1=7, w2=6)))
@@ -614,7 +623,7 @@ def test_shutdown_cancels_queued_tasks() raises:
     assert_equal(rt.metrics().live_tasks, 0)
     assert_equal(rt.metrics().global_queue_depth, 0)
     for _ in range(len(handles)):
-        assert_equal(_join_kind(handles.pop()), OUTCOME_CANCELLED)
+        assert_equal(_join_kind(_pop(handles)), OUTCOME_CANCELLED)
     assert_equal(_word(board, 6), Int32(0))
     assert_equal(board[].dropped[].load(), Int32(41))
 

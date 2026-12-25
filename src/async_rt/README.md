@@ -487,3 +487,56 @@ def main() raises:
     assert_equal(stuck^.join().kind(), OUTCOME_CANCELLED)
     assert_equal(also_stuck^.join().kind(), OUTCOME_CANCELLED)
 ```
+
+The runtime conforms to `Runtime`: `worker_count` is fixed at start, and until
+the driver and the timer wheel come, `poll_completions` checks its worker
+index and returns 0 and the timer calls are stubs. `is_finished` asks whether
+a join would return at once. `metrics()` gives each worker a histogram of how
+long its tasks waited on a queue, bucketed by `ready_wait_bucket`:
+
+```mojo module
+from std.testing import assert_equal, assert_false
+from async_rt.work_stealing.metrics import READY_WAIT_BUCKETS, ready_wait_bucket
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.task_cell import (
+    OUTCOME_CANCELLED,
+    StealableTask,
+    TaskStep,
+)
+
+struct Wait(StealableTask):
+    comptime Output = Int
+    var id: Int
+
+    def __init__(out self, id: Int):
+        self.id = id
+
+    def step(mut self) -> TaskStep[Int]:
+        return TaskStep[Int].parked()  # nothing wakes it in this example
+
+
+def main() raises:
+    var rt = WorkStealingRuntime[Wait](
+        WorkStealingConfig(max_tasks=4, worker_threads=Optional[Int](3))
+    )
+    assert_equal(rt.worker_count(), 3)
+    assert_equal(rt.poll_completions(0, Int32(0)), 0)  # no driver yet
+    rt.timer_advance(0, Int64(1000))  # no timer wheel yet
+    assert_equal(rt.timer_now_ns(0), Int64(0))
+
+    var waiting = rt.spawn(Wait(1))
+    assert_false(waiting.is_finished())
+
+    # A wait of 1000 ns lands in bucket 9 (512 to 1023 ns).
+    assert_equal(ready_wait_bucket(UInt64(1000)), 9)
+    var m = rt.metrics()
+    assert_equal(len(m.workers), 3)
+    assert_equal(len(m.workers[0].ready_wait_ns), READY_WAIT_BUCKETS)
+
+    rt.signal_shutdown_all()
+    assert_false(waiting.is_finished())  # parked: never completed
+    assert_equal(waiting^.join().kind(), OUTCOME_CANCELLED)
+```

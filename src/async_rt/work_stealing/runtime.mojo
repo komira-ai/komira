@@ -52,6 +52,7 @@ from atomic_alias import (
     AtomicI64,
 )
 from clock.clock import now_ns
+from containers.slab import Slab
 from host_probe.service_workers import service_worker_count
 
 from async_rt.ops.waker_sink import NoopSink
@@ -213,7 +214,7 @@ def _stop[T: StealableTask](
     mut shared: ArcPointer[_Shared[T]],
     mut idle: ArcPointer[_Idle],
     mut global_q: GlobalQueue[T],
-    mut cores: List[_WorkerCore[T]],
+    mut cores: Slab[_WorkerCore[T]],
     thread_ids: List[Int64],
     started: Int,
     mut stopped: Bool,
@@ -264,7 +265,7 @@ struct WorkStealingRuntime[T: StealableTask](Runtime):
     var _global: GlobalQueue[Self.T]
     # The workers' state, one entry per worker thread. Neither grown nor
     # freed, and not touched by this thread, until every thread is joined.
-    var _cores: List[_WorkerCore[Self.T]]
+    var _cores: Slab[_WorkerCore[Self.T]]
     var _thread_ids: List[Int64]
     var _started: Int
     var _stopped: Bool
@@ -290,16 +291,16 @@ struct WorkStealingRuntime[T: StealableTask](Runtime):
 
         var idle = ArcPointer[_Idle](_Idle(n))
         var global_q = GlobalQueue[Self.T]()
-        var locals = List[LocalQueue[Self.T]](capacity=n)
+        var locals = Slab[LocalQueue[Self.T]].with_capacity(n)
         for _ in range(n):
             locals.append(LocalQueue[Self.T]())
-        var rings = List[Stealer[Self.T]](capacity=n)
+        var rings = Slab[Stealer[Self.T]].with_capacity(n)
         var counters = List[ArcPointer[_WorkerCounters]](capacity=n)
-        var stealers = List[List[Stealer[Self.T]]](capacity=n)
+        var stealers = Slab[Slab[Stealer[Self.T]]].with_capacity(n)
         for i in range(n):
             rings.append(locals[i].stealer())
             counters.append(ArcPointer[_WorkerCounters](_WorkerCounters()))
-            var mine = List[Stealer[Self.T]](capacity=n)
+            var mine = Slab[Stealer[Self.T]].with_capacity(n)
             for j in range(n):
                 mine.append(locals[j].stealer())
             stealers.append(mine^)
@@ -312,15 +313,15 @@ struct WorkStealingRuntime[T: StealableTask](Runtime):
                 counters^,
             )
         )
-        var cores = List[_WorkerCore[Self.T]](capacity=n)
+        var cores = Slab[_WorkerCore[Self.T]].with_capacity(n)
         for i in range(n):
             cores.append(
                 _WorkerCore[Self.T](
                     i,
                     ArcPointer[_Shared[Self.T]](copy=shared),
-                    locals.pop(0),
+                    locals.take_at(0),
                     global_q.clone(),
-                    stealers.pop(0),
+                    stealers.take_at(0),
                 )
             )
 
