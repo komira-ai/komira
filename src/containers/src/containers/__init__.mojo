@@ -1,1 +1,1 @@
-"""The typed slab, a type-erased inline value, a variadic pack, a HyperLogLog cardinality sketch: generic containers with no dependencies. `LruIndex` keeps a recency order of keys within a count budget and a byte budget."""
+"""Generic containers with no dependency beyond atomic_alias; README.md names each one and its module."""

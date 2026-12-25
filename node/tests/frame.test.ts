@@ -62,6 +62,8 @@ function readerOf(fields: Field[], source: Message = {}): SourceReader & { calls
       calls.push(`source ${p} ${hive}`);
       return Promise.resolve(encode("WireParquetSource", source));
     },
+    csvBinding: () => assert.fail("a Parquet frame reads no CSV binding"),
+    jsonBinding: () => assert.fail("a Parquet frame reads no NDJSON binding"),
   };
 }
 
@@ -509,6 +511,7 @@ const METHODS: readonly (readonly [string, object, readonly string[]])[] = [
       "alias",
       "and",
       "as",
+      "cast",
       "count",
       "div",
       "divideBy",
@@ -546,7 +549,7 @@ const METHODS: readonly (readonly [string, object, readonly string[]])[] = [
       "var",
     ],
   ],
-  ["LazyDataFrame", LazyDataFrame.prototype, ["collect", "filter", "groupBy", "select"]],
+  ["LazyDataFrame", LazyDataFrame.prototype, ["collect", "filter", "groupBy", "head", "limit", "select", "sort", "withColumns"]],
   ["LazyGroupBy", LazyGroupBy.prototype, ["agg", "len"]],
 ];
 

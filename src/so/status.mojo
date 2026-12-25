@@ -55,6 +55,8 @@ comptime KOMIRA_CRED_BEARER: Int32 = 7
 comptime KOMIRA_CRED_OAUTH2_CLIENT: Int32 = 8
 """OAuth2 client credentials: `CLIENT_ID` and `CLIENT_SECRET`, and
 optionally `SCOPE` and `TOKEN_URL`."""
+comptime KOMIRA_CRED_PASSWORD: Int32 = 9
+"""A database login: `USER` and `PASSWORD`."""
 
 comptime KOMIRA_FIELD_KEY_ID: Int32 = 1
 """The access key id of `KOMIRA_CRED_AWS_KEYS`."""
@@ -82,6 +84,10 @@ comptime KOMIRA_FIELD_SCOPE: Int32 = 12
 """The scope `KOMIRA_CRED_OAUTH2_CLIENT` asks for."""
 comptime KOMIRA_FIELD_TOKEN_URL: Int32 = 13
 """The token endpoint `KOMIRA_CRED_OAUTH2_CLIENT` exchanges at."""
+comptime KOMIRA_FIELD_USER: Int32 = 14
+"""The user name of `KOMIRA_CRED_PASSWORD`."""
+comptime KOMIRA_FIELD_PASSWORD: Int32 = 15
+"""The password of `KOMIRA_CRED_PASSWORD`."""
 
 # The step of the pipeline a refused call stopped at, what `komira_last_error_step`
 # returns. A failure of a registration, a schema or binding read, or a
@@ -118,7 +124,7 @@ comptime KOMIRA_HIVE_OFF: Int32 = 2
 # below 1000 so that the integer decodes uniquely.
 comptime ABI_MAJOR: Int32 = 1
 """The major version: raised by a change that breaks an existing caller."""
-comptime ABI_MINOR: Int32 = 14
+comptime ABI_MINOR: Int32 = 15
 """The minor version: raised by an addition that breaks no caller."""
 comptime _ABI_MINOR_LIMIT: Int32 = 1000
 
