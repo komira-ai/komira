@@ -53,6 +53,7 @@ mojo_conda(
     lib = ":lib",
     manifest = "mopm.toml",
     members = {
+        "../atomic_alias": "//src/atomic_alias:mopm.toml",
         "../byte_buffer": "//src/byte_buffer:mopm.toml",
         "../datetime": "//src/datetime:mopm.toml",
         "../encoding": "//src/encoding:mopm.toml",
