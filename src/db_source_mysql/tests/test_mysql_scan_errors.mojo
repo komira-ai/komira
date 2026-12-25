@@ -647,7 +647,7 @@ def test_a_write_refused_by_the_read_only_transaction_is_a_server_error() raises
 
 
 def test_more_than_one_result_is_query_not_one_result() raises:
-    var more = FakeMyAnswer.more_results(_names("id", "name"), _id_name_rows())
+    var more = FakeMyAnswer.more_results(_query_columns(), _id_name_rows())
     var body = _Body(mode=_OPEN, query=True)
     _ = run_fake_mysql(_query_script(more^), body)
     assert_equal(
@@ -660,7 +660,7 @@ def test_more_than_one_result_is_query_not_one_result() raises:
 
 def test_a_connection_that_closes_mid_read_is_transport() raises:
     var cut = FakeMyAnswer.rows_then_close(
-        _names("id", "name"), _id_name_rows()
+        _query_columns(), _id_name_rows()
     )
     var body = _Body(mode=_OPEN, query=True)
     _ = run_fake_mysql(_query_script(cut^), body)
