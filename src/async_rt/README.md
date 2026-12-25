@@ -32,10 +32,10 @@ async code is built from, in one package:
   (`PerCoreAsyncRuntime`, `Worker`, `UnixListener` and `UnixStream`, and
   `submit_blocking` for blocking work on the fixed I/O lane).
 - `work_stealing`: the first pieces of the work-stealing runtime
-  ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)): a task cell whose
-  atomic state word lets any thread wake, cancel or run the task
-  (`TaskRef`, `Notified`), and the `StealableTask` trait a task's body
-  states. There is no runtime on it yet: whoever holds a `Notified` runs it.
+  ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)): a task cell any thread
+  may wake, cancel or run (`TaskRef`, `Notified`, `StealableTask`), and the
+  queues a worker takes tasks from (`LocalQueue`, `Stealer`, `GlobalQueue`).
+  There is no runtime on them yet: whoever holds a `Notified` runs it.
 - `errors`: `IoError`, `AsyncError`, `CancelledError`, `TimeoutError`,
   `ChannelClosed`.
 
@@ -261,7 +261,10 @@ from async_rt.runtime.io_lane import (
     IoWork,
     submit_blocking,
 )
-from async_rt.runtime.runtime import PLACEMENT_FIXED, PerCoreAsyncRuntime
+from async_rt.runtime.runtime import (
+    PLACEMENT_FIXED,
+    PerCoreAsyncRuntime,
+)
 
 
 struct Stat(IoWork):
@@ -336,7 +339,11 @@ A work-stealing task, run by hand: a wake hands back the queue reference
 reference again when the task must go back on a queue:
 
 ```mojo module
-from std.testing import assert_equal, assert_false, assert_true
+from std.testing import (
+    assert_equal,
+    assert_false,
+    assert_true,
+)
 from async_rt.work_stealing.task_cell import (
     OUTCOME_DONE,
     StealableTask,
@@ -371,6 +378,76 @@ def main() raises:
     var outcome = finished.take()
     assert_equal(outcome.kind(), OUTCOME_DONE)
     assert_equal(outcome.take_value(), "lift-off")
+```
+
+The queues of a work-stealing worker, filled and emptied by hand. A push
+never fails: the LIFO slot hands its task on to the ring, and a full ring
+hands half of itself to the global queue. A steal takes the older half of
+another worker's ring and never its LIFO slot:
+
+```mojo module
+from std.testing import (
+    assert_equal,
+    assert_false,
+    assert_true,
+)
+from async_rt.work_stealing.global_queue import GlobalQueue
+from async_rt.work_stealing.local_queue import (
+    LOCAL_RING_CAPACITY,
+    LocalQueue,
+)
+from async_rt.work_stealing.task_cell import (
+    Notified,
+    StealableTask,
+    TaskRef,
+    TaskStep,
+)
+
+struct Job(StealableTask):
+    comptime Output = Int
+    var n: Int
+
+    def __init__(out self, n: Int):
+        self.n = n
+
+    def step(mut self) -> TaskStep[Int]:
+        return TaskStep[Int].done(self.n)
+
+
+def queued(n: Int) -> Notified[Job]:
+    var task = TaskRef[Job].new(Job(n))
+    var woken = task.wake()
+    return woken.take()
+
+
+def main() raises:
+    var global_q = GlobalQueue[Job]()  # clone() gives each thread a handle
+    var mine = LocalQueue[Job]()
+    for n in range(4):
+        mine.push_back(queued(n), global_q)  # the back of my ring
+    assert_false(mine.push_lifo(queued(4), global_q))  # the slot was empty
+    assert_equal(mine.len(), 4)  # the LIFO slot is not in the ring
+    assert_equal(mine.remaining_slots(), LOCAL_RING_CAPACITY - 4)
+
+    var theirs = LocalQueue[Job]()  # another worker's queues
+    var stealer = mine.stealer()  # a handle for the other worker
+    var stolen = stealer.steal_into(theirs)  # half: tasks 0 and 1
+    assert_equal(theirs.len(), 1)  # task 1 runs now, task 0 waits
+    assert_equal(stealer.len(), 2)  # tasks 2 and 3 are left
+    var waiting = theirs.pop()  # task 0, from the front of their ring
+    assert_false(Bool(waiting.take().run()))  # done: off every queue
+
+    var outside = global_q.clone()  # the handle of a thread outside
+    outside.push(queued(5))  # a wake from outside a worker
+    outside.push(queued(6))
+    var first = global_q.pop()  # task 5: the queue is FIFO
+    assert_false(Bool(first.take().run()))
+    var pulled = mine.pull_from(global_q, 8)  # task 6; at most 8 at once
+    assert_equal(global_q.len(), 0)
+    assert_false(Bool(pulled.take().run()))
+    assert_false(Bool(stolen.take().run()))
+    var next = mine.pop_lifo()  # task 4
+    assert_false(Bool(next.take().run()))
 ```
 
 ## Build files
