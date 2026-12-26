@@ -19,34 +19,23 @@ Path("orders.csv").write_text(
     "13,4,200,Rome\n"
 )
 
-# SQL: JOIN ... ON keeps the rows that match, LEFT JOIN keeps every order and
-# gives NULL where no customer matches.
-with komira.Session() as s:
-    s.register_csv("customers", "customers.csv")
-    s.register_csv("orders", "orders.csv")
-    inner = s.sql(
-        "SELECT o.order_id AS order_id, c.name AS name, o.amount AS amount"
-        " FROM orders AS o JOIN customers AS c ON o.customer_id = c.customer_id"
-        " ORDER BY order_id"
-    )
-    print(inner.to_arrow().to_pylist())
-    left = s.sql(
-        "SELECT o.order_id AS order_id, c.name AS name"
-        " FROM orders AS o LEFT JOIN customers AS c ON o.customer_id = c.customer_id"
-        " ORDER BY order_id"
-    )
-    print(left.to_arrow().to_pylist())
-
-# pandas-shaped: merge is an inner join on the key column. A name both frames
-# have besides the key is suffixed, _x and _y unless you say otherwise.
+# pandas-shaped: merge keeps the rows that match (an inner join); how="left"
+# keeps every order and gives None where no customer matches.
 orders = komira.read_csv("orders.csv")
 customers = komira.read_csv("customers.csv")
+pick = ["order_id", "name", "amount"]
+
+# A join has no row order: sort before you print.
+inner = orders.merge(customers, on="customer_id", how="inner")
+print(inner[pick].sort_values("order_id").materialize().to_arrow().to_pylist())
+left = orders.merge(customers, on="customer_id", how="left")
+print(left[["order_id", "name"]].sort_values("order_id").materialize().to_arrow().to_pylist())
+
+# A name both frames have besides the key is suffixed, _x and _y unless you
+# say otherwise.
 print(orders.merge(customers, on="customer_id").columns)
 joined = orders.merge(customers, on="customer_id", suffixes=("_order", "_customer"))
 print(joined.columns)
-
-# A join has no row order: sort before you print.
-pick = ["order_id", "name", "amount"]
 print(joined[pick].sort_values("order_id").materialize().to_arrow().to_pylist())
 
 kept = orders.merge(customers, on="customer_id", how="left")

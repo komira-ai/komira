@@ -10,19 +10,14 @@ Path("orders.csv").write_text(
     "3,Cy,45\n"
 )
 
-# SQL: AS gives a column a new name in the result.
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    table = s.sql(
-        "SELECT order_id AS id, customer AS name, amount AS total"
-        " FROM orders ORDER BY id"
-    ).to_arrow()
-    print(table.column_names)
-    print(table.to_pylist())
-
 # pandas-shaped: rename(columns=...) takes a dict of old to new names.
-# A name the frame lacks ("region") is skipped.
 df = komira.read_csv("orders.csv")
+renamed = df.rename(columns={"order_id": "id", "customer": "name", "amount": "total"})
+table = renamed.sort_values("id").materialize().to_arrow()
+print(table.column_names)
+print(table.to_pylist())
+
+# A name the frame lacks ("region") is skipped.
 print(df.rename(columns={"order_id": "id", "amount": "total", "region": "area"}).columns)
 
 # Or a function of each name, or a prefix on every column.
