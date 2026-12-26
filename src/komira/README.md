@@ -242,6 +242,35 @@ assert_equal(big.table().value_str(1, 1), "Ana")
 assert_equal(big.table().value_i64(2, 1), 75)
 ```
 
+`sink_parquet(path, partition_by=[...])` (or one name as a string) writes a
+Hive-partitioned directory instead, the tree SQL `COPY ... (PARTITION_BY
+(...))` writes: one `column=value` level per name, in order, one
+`data_0.parquet` in each directory, and the partition columns kept out of the
+files; scan_parquet of the directory reads them back as columns. The
+directory must not exist or be empty, and its parent must exist. A
+name the frame does not have is refused by name
+(`PLAN_WIRE_PARTITION_COLUMN_MISSING`) before anything is written; so are a
+name given twice and a list of every column
+(`PLAN_WIRE_UNSUPPORTED_WRITE_TARGET`), and a float or other partition column
+the directory names do not hold (`COPY_TYPE_UNSUPPORTED`).
+
+```mojo
+from komira import scan_csv, scan_parquet
+from std.os.path import exists
+from std.testing import assert_equal, assert_true
+
+with open("monthly.csv", "w") as f:
+    f.write("order_id,amount,year,month\n1,120,2027,1\n2,40,2027,2\n3,75,2028,1\n4,200,2027,1\n")
+scan_csv("monthly.csv").sink_parquet("monthly", partition_by=["year", "month"])
+assert_true(exists("monthly/year=2027/month=2/data_0.parquet"))
+assert_true(exists("monthly/year=2028/month=1/data_0.parquet"))
+# Read back, the folders are the columns year and month again.
+var back = scan_parquet("monthly").select("order_id", "amount", "year", "month").sort("order_id").collect()
+assert_equal(back.num_rows(), 4)
+assert_equal(back.table().value_i64(2, 2), 2028)
+assert_equal(back.table().value_i64(3, 1), 2)
+```
+
 JSON Lines in, CSV and compressed JSON Lines out, and a refused keyword:
 
 ```mojo

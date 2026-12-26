@@ -631,11 +631,15 @@ class Union:
 class WriteTarget:
     """Where a plan's rows are written, in which format and with which
     compression. `codec` None is the format's default: snappy for Parquet,
-    uncompressed for CSV and JSONL."""
+    uncompressed for CSV and JSONL. `partition_by`, when not empty, names the
+    columns `path` is partitioned by: a Hive-partitioned directory with one
+    level per column, in order, as SQL `COPY ... (PARTITION_BY (...))` writes
+    it, for Parquet or CSV."""
 
     path: str
     format: str
     codec: str | None = None
+    partition_by: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         _need_name(self.path, "path", "WriteTarget")
@@ -644,6 +648,12 @@ class WriteTarget:
             _need_op(self.codec, WRITE_CODECS, "WriteTarget codec")
             if self.codec == "snappy" and self.format != "parquet":
                 raise ValueError(f"WriteTarget: no file sink writes {self.format} with snappy")
+        _need_names(self.partition_by, "partition_by", "WriteTarget")
+        for i, name in enumerate(self.partition_by):
+            if name in self.partition_by[:i]:
+                raise ValueError(f"WriteTarget.partition_by names the column '{name}' twice")
+        if self.partition_by and self.format == "jsonl":
+            raise ValueError("WriteTarget: partition columns are written for parquet or csv, not jsonl")
 
 
 @dataclass(frozen=True, slots=True)
@@ -660,7 +670,13 @@ class Write:
             raise TypeError(
                 f"Write.target must be a WriteTarget, not {type(self.target).__name__}"
             )
-        _set_columns(self, self.child.columns)
+        columns = self.child.columns
+        require_columns(self.target.partition_by, columns)
+        if self.target.partition_by and len(self.target.partition_by) >= len(columns):
+            raise ValueError(
+                "Write: the partition columns name every column of the plan's output (" + ", ".join(columns) + ")"
+            )
+        _set_columns(self, columns)
 
     @property
     def columns(self) -> tuple[str, ...]:

@@ -31,7 +31,8 @@ inputs differ in a column's type or nullability.
 
 A `Write` is the root of a plan only. It is not a node: `encode_plan` encodes its
 child as the envelope's plan and its target as `WirePlanEnvelope.write_target`,
-and gives the envelope the format version that carries a write target.
+and gives the envelope the format version that carries a write target (the
+version that carries partition columns when the target names them).
 
 The `UdfRef`s of the plan's user functions are collected in a `UdfTable` while
 the nodes are encoded, leaf to root, and become `WirePlanEnvelope.udfs`.
@@ -87,6 +88,11 @@ WRITE_FORMAT_VERSION = 5
 # src/plan_wire/plan_wire_admit.mojo). A plan with a write target and an access
 # declares this one, the highest floor it needs.
 ACCESS_FORMAT_VERSION = 6
+
+# The format version of a plan whose write target carries partition columns
+# (`PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION`, in src/plan_wire/plan_wire_admit.mojo),
+# the highest floor of the four.
+PARTITIONED_FORMAT_VERSION = 7
 
 # Each write format's wire name and its default codec: the codec a target that
 # names none gets (komira/_ops/_rel.py, `WriteTarget`).
@@ -255,8 +261,9 @@ def _carries_access(message) -> bool:
 
 def encode_plan(plan, sources: Mapping[str, pb.WireScanSource]) -> pb.WirePlanEnvelope:
     """The plan `plan` as the `WirePlanEnvelope` the plan door takes; a `Write`
-    root adds its target to the envelope. `sources` maps the path of each scan
-    to what it reads (`parquet_source`, `binding_source`). Raises `UnsupportedOperation` for a node the engine
+    root adds its target to the envelope, with its partition columns.
+    `sources` maps the path of each scan to what it reads (`parquet_source`,
+    `binding_source`). Raises `UnsupportedOperation` for a node the engine
     cannot run as written, and the errors of `encode_expr` for an expression."""
     if not isinstance(plan, PLAN_NODES):
         raise TypeError(f"plan must be a plan node, not {type(plan).__name__}")
@@ -277,4 +284,7 @@ def encode_plan(plan, sources: Mapping[str, pb.WireScanSource]) -> pb.WirePlanEn
         out.write_target.path = target.path
         out.write_target.format = getattr(vocab, wire_format)
         out.write_target.codec = getattr(vocab, "WCOMP_" + (target.codec or default_codec).upper())
+        if target.partition_by:
+            out.format_version = PARTITIONED_FORMAT_VERSION
+            out.write_target.partition_by.extend(target.partition_by)
     return out

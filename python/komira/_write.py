@@ -2,16 +2,19 @@
 door (docs/design/credentials_and_writes.md, section 10).
 
 `write` wraps a plan in a `Write` root, encodes it and runs it on a session;
-`destination`, `text_codec` and `parquet_codec` check a terminal's arguments
-and name the path and the codec the engine is given, before the library is
-called, and `unsupported` is the refusal of an argument komira writes
-otherwise. The pandas-shaped frame's terminals (komira/_frame.py) use them with
-pandas' own parameter names; the polars-shaped frame's sinks
-(komira/pl/_frame.py) use `write`, `destination` and `unsupported`, with
-polars' names checked in komira/pl/_sink.py.
+`destination`, `text_codec`, `parquet_codec` and `partition_columns` check a
+terminal's arguments and name the path, the codec and the partition columns
+the engine is given, before the library is called, and `unsupported` is the
+refusal of an argument komira writes otherwise. The pandas-shaped frame's
+terminals (komira/_frame.py) use them with pandas' own parameter names; the
+polars-shaped frame's sinks (komira/pl/_frame.py) use `write`, `destination`,
+`partition_columns` and `unsupported`, with polars' names checked in
+komira/pl/_sink.py.
 
-The engine writes the file all or nothing, and refuses a destination that is a
-URL (`STORAGE_URL_REFUSED`) or a codec the format does not take by name.
+The engine writes a file all or nothing, and refuses a destination that is a
+URL (`STORAGE_URL_REFUSED`) or a codec the format does not take by name. A
+partitioned write writes each file of its directory whole, but not the
+directory as one unit: a failure part way leaves the files written so far.
 """
 
 from __future__ import annotations
@@ -23,7 +26,16 @@ from . import _ops
 from ._errors import UnsupportedOperation
 from ._session import Session, _local_path
 
-__all__ = ["ALWAYS_HEADER", "COMMA", "destination", "parquet_codec", "text_codec", "unsupported", "write"]
+__all__ = [
+    "ALWAYS_HEADER",
+    "COMMA",
+    "destination",
+    "parquet_codec",
+    "partition_columns",
+    "text_codec",
+    "unsupported",
+    "write",
+]
 
 # What komira's CSV writer does where pandas and polars take an option: the
 # defaults of DuckDB's COPY, the only form the writer has.
@@ -55,14 +67,16 @@ def write(
     path: str,
     fmt: str,
     codec: str | None,
+    partition_by: tuple[str, ...] = (),
 ) -> None:
     """Runs `plan` (reading `sources`) on `session` and writes its rows to
     `path` as `fmt`, one of `_ops.WRITE_FORMATS`, compressed with `codec`
-    (None for the format's default). Returns once the file is complete; a
-    refusal of the engine raises its error."""
+    (None for the format's default); with `partition_by`, columns of `plan`
+    (`partition_columns`), as a Hive-partitioned directory. Returns once the
+    write is complete; a refusal of the engine raises its error."""
     from . import _plan
 
-    root = _ops.Write(plan, _ops.WriteTarget(path, fmt, codec))
+    root = _ops.Write(plan, _ops.WriteTarget(path, fmt, codec, partition_by))
     session._plan_write(_plan.encode_plan(root, sources).SerializeToString())
 
 
@@ -70,6 +84,41 @@ def unsupported(verb: str, name: str, value: object, what: str) -> UnsupportedOp
     """The refusal of `verb`'s argument `name` at `value`, which komira does
     not write: `what` says what komira writes instead. The caller raises it."""
     return UnsupportedOperation(f"{verb}({name}={value!r}) is not supported: {what}")
+
+
+def partition_columns(verb: str, name: str, value: object, columns: tuple[str, ...]) -> tuple[str, ...]:
+    """The partition columns of `verb`'s argument `name` over a frame of
+    `columns`: None is none (one file), a str is one column, and a list or
+    tuple of str are those columns, one directory level each, in order. A
+    value of another type is a `TypeError`; an empty list and a name given
+    twice a `ValueError`; a name the frame lacks the frames' `KeyError`; and
+    every column of the frame named is refused, since each file holds the
+    columns that are not partition columns."""
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        names = (value,)
+    elif isinstance(value, (list, tuple)):
+        names = tuple(value)
+    else:
+        raise TypeError(f"{verb} {name} must be a str or a list of str, not {type(value).__name__}")
+    for item in names:
+        if not isinstance(item, str):
+            raise TypeError(f"{verb} {name} must hold str, not {type(item).__name__}")
+    if not names:
+        raise ValueError(f"{verb}({name}={value!r}) names no column: pass None to write one file")
+    for i, item in enumerate(names):
+        if item in names[:i]:
+            raise ValueError(f"{verb}({name}={value!r}) names the column '{item}' twice")
+    _ops.require_columns(names, columns)
+    if len(names) >= len(columns):
+        raise unsupported(
+            verb,
+            name,
+            value,
+            "komira writes at least one column into each file: leave a column out of the partition",
+        )
+    return names
 
 
 def destination(path: object, verb: str) -> str:

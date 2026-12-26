@@ -1,6 +1,6 @@
 # How do I write a dataset partitioned by a column?
 
-Add `PARTITION_BY (<columns>)` to a `COPY` run through `Session.sql`: it writes one `column=value` directory per distinct value, one file in each, and returns the row count.
+Pass `partition_cols=[<columns>]` to a frame's `to_parquet`, or add `PARTITION_BY (<columns>)` to a `COPY` run through `Session.sql`: each writes one `column=value` directory per distinct value, one file in each, and `COPY` returns the row count.
 
 The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
@@ -12,7 +12,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 - The target must not exist or be an empty directory; its parent directory must exist. A target that is a file or holds anything is refused with `COPY_TARGET_EXISTS`, and `OVERWRITE`, `OVERWRITE_OR_IGNORE`, `APPEND`, `WRITE_PARTITION_COLUMNS`, `FILE_SIZE_BYTES`, `PER_THREAD_OUTPUT` and `FILENAME_PATTERN` are refused by name. `FORMAT json` with `PARTITION_BY` is refused, as DuckDB refuses it.
 - A partition column may be an integer, a boolean, a string, a date or a decimal. A float, timestamp or other column is refused with `COPY_TYPE_UNSUPPORTED` before anything is written. A column the query does not have is a `BindError`.
 - The whole result is computed in memory and then grouped, as for a `COPY` to one file. Each file is written whole, but the tree is not written as one unit: a failure part way leaves the files written so far.
-- The pandas-shaped `df.to_parquet(path, partition_cols=[...])` and `komira.pl`'s `sink_parquet(path, partition_by=...)` do not write a partitioned tree yet; they come in a later change, with the plan's write target carrying the partition columns. Today, write the tree with `COPY`.
+- The pandas-shaped `df.to_parquet(path, partition_cols=[...])` and `komira.pl`'s `sink_parquet(path, partition_by=...)` write the same tree as `COPY`, with no SQL: the example writes it from a frame too and checks that it holds the same files and rows. Each takes a column name or a list of them; a name the frame does not have is a `KeyError` naming it, raised before anything is written ([Writing files](../../dataframe/writing_files.md#a-partitioned-dataset)).
 
 ## Related
 

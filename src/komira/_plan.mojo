@@ -36,7 +36,8 @@ rows, as in polars.
 A scan of a binding reads the binding's schema with the layout it declares
 (columnar or row); one that declares neither is refused (RESULT_NOT_READ), as
 Python's encoder refuses it. An envelope with a write target is of version 5,
-the version that carries one; without, of version 4.
+the version that carries one, or of version 7 when the target carries
+partition columns; without, of version 4.
 
 What the library would refuse for a reason a user can fix here is refused by
 name first, at stage BIND: a column that is not there (COLUMN_NOT_FOUND), an
@@ -123,8 +124,6 @@ from plan_proto.plan_vocabulary import (
     ScalarTimeUnit,
     SourceOrientation,
     UnaryOp,
-    WriteCompression,
-    WriteFormat,
 )
 from proto_codec import encode_proto
 
@@ -187,13 +186,7 @@ from ._window import (
     slot_typed,
     windowed,
 )
-
-comptime FORMAT_VERSION: UInt32 = 4
-"""The envelope version of a plan with no write target."""
-
-comptime WRITE_FORMAT_VERSION: UInt32 = 5
-"""The envelope version of a plan with a write target, the version that
-carries one."""
+from ._write_target import envelope_version
 
 # A verb's kind.
 comptime FILTER = 0
@@ -978,16 +971,10 @@ def head(var input: Node, n: Int) raises KomiraError -> Node:
     return Node(plan^, input.fields.copy())
 
 
-def write_target(path: String, file_format: Int, codec: Int) -> WireWriteTarget:
-    """A write of the plan's rows to the file `path`, as `file_format` (a
-    WriteFormat) compressed with `codec` (a WriteCompression)."""
-    return WireWriteTarget(path, WriteFormat(file_format), WriteCompression(codec), List[String]())
-
-
 def envelope(var node: Node, var target: Optional[WireWriteTarget] = None) -> WirePlanEnvelope:
-    """The envelope of `node`'s plan: of version 4, or of version 5 with
-    `target`."""
-    var version = WRITE_FORMAT_VERSION if target else FORMAT_VERSION
+    """The envelope of `node`'s plan, with `target` when one is given, of
+    the version `envelope_version` gives (`_write_target`)."""
+    var version = envelope_version(target)
     return WirePlanEnvelope(version, node.plan.copy(), target^, List[UdfRef]())
 
 

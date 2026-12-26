@@ -785,15 +785,25 @@ class LazyFrame:
         maintain_order: bool = True,
         mkdir: bool = False,
         lazy: bool = False,
+        partition_by: str | list[str] | tuple[str, ...] | None = None,
     ) -> None:
         """Writes the frame's rows to the Parquet file `path`, with the frame's
         column names and types. `compression` is "zstd" (polars' default),
         "snappy", "gzip", "lz4" or "uncompressed". The other keywords are as
-        for `sink_csv`."""
+        for `sink_csv`.
+
+        `partition_by`, a column name or a list of them, writes `path` as a
+        Hive-partitioned directory instead, the tree SQL `COPY ... (PARTITION_BY
+        (...))` writes: one `column=value` level per name, in order, one
+        `data_0.parquet` in each directory, the partition columns kept out of
+        the files. `path` must not exist or be an empty directory. Its
+        arguments and refusals are those of the pandas-shaped frame's
+        `to_parquet(partition_cols=...)`."""
         dest = _sink.destination("sink_parquet", path)
         _sink.write_options("sink_parquet", compression_level, maintain_order, mkdir, lazy)
         codec = _sink.parquet_codec(compression)
-        _write.write(self._session, self._plan, self._sources, dest, "parquet", codec)
+        by = _write.partition_columns("sink_parquet", "partition_by", partition_by, self._plan.columns)
+        _write.write(self._session, self._plan, self._sources, dest, "parquet", codec, by)
 
     def sink_ndjson(
         self,

@@ -75,6 +75,9 @@ load("@komira//tools/build/node:defs.bzl", "c_shared_lib")
 #   against libkomira itself.
 # - test_sink: what the sinks and readers take and refuse before the library
 #   is called, with no library.
+# - test_sink_partitioned: sink_parquet with partition_by against libkomira
+#   itself, the tree it writes and what the library refuses, and the plan it
+#   sends, with no library.
 # - test_statistics: median, std, var and quantile against libkomira itself,
 #   equal to the answers the pinned DuckDB committed
 #   (//src/tests/helpers/komira_test_oracle:frame_stats).
@@ -136,6 +139,7 @@ mojo_library(
         "tests/test_run_handle.mojo",
         "tests/test_session.mojo",
         "tests/test_sink.mojo",
+        "tests/test_sink_partitioned.mojo",
         "tests/test_statistics.mojo",
         "tests/test_statistics_plan.mojo",
         "tests/test_windows_plan.mojo",
