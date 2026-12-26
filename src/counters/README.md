@@ -18,9 +18,10 @@ go stale.
 
 ## A counter
 
-```mojo
+```mojo module
 from counters.global_counter import GlobalCounter
 from std.testing import assert_equal
+
 
 comptime Requests = GlobalCounter["readme_example_requests"]
 
@@ -35,34 +36,38 @@ def requests_seen() raises -> Int:
     return Seen.read()
 
 
-Requests.reset()
-handle_request()
-handle_request()
-Requests.add(5)
-Requests.try_add(-1)
-assert_equal(requests_seen(), 6)
-Requests.reset()
-assert_equal(requests_seen(), 0)
+def main() raises:
+    Requests.reset()
+    handle_request()
+    handle_request()
+    Requests.add(5)
+    Requests.try_add(-1)
+    assert_equal(requests_seen(), 6)
+    Requests.reset()
+    assert_equal(requests_seen(), 0)
 ```
 
 ## A table of counters
 
 A slot outside the table is refused rather than written.
 
-```mojo
+```mojo module
 from counters.global_counter import GlobalCounterTable
 from std.testing import assert_equal, assert_raises
 
+
 comptime ByWidth = GlobalCounterTable["readme_example_by_width", 4]
 
-ByWidth.reset()
-ByWidth.incr(1)
-ByWidth.add(3, 40)
-assert_equal(ByWidth.read(0), 0)
-assert_equal(ByWidth.read(1), 1)
-assert_equal(ByWidth.read(3), 40)
-with assert_raises(contains="slot out of range"):
-    ByWidth.incr(4)
+
+def main() raises:
+    ByWidth.reset()
+    ByWidth.incr(1)
+    ByWidth.add(3, 40)
+    assert_equal(ByWidth.read(0), 0)
+    assert_equal(ByWidth.read(1), 1)
+    assert_equal(ByWidth.read(3), 40)
+    with assert_raises(contains="slot out of range"):
+        ByWidth.incr(4)
 ```
 
 ## The counters in this package

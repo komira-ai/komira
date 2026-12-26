@@ -61,41 +61,45 @@ Every example below runs as a test when the package is built.
 Another subject's PERSONAL book is not found; a SHARED book is readable by
 everyone and writable by an admin only:
 
-```mojo
+```mojo module
 from contacts import Caller, ERR_FORBIDDEN, ERR_NOT_FOUND, can_read_book, check_write_book
 from contacts_proto.contacts import BookKind
 from std.testing import assert_equal, assert_false, assert_true
 
-var bob = Caller(String("bob"), False)
-assert_false(can_read_book(bob, BookKind.PERSONAL, String("alice")))
-assert_true(can_read_book(bob, BookKind.SHARED, String("")))
 
-var refusal = String()
-try:
-    check_write_book(bob, BookKind.PERSONAL, String("alice"))
-except e:
-    refusal = String(e)
-assert_equal(refusal, ERR_NOT_FOUND)
+def main() raises:
+    var bob = Caller(String("bob"), False)
+    assert_false(can_read_book(bob, BookKind.PERSONAL, String("alice")))
+    assert_true(can_read_book(bob, BookKind.SHARED, String("")))
 
-try:
-    check_write_book(bob, BookKind.SHARED, String(""))
-except e:
-    refusal = String(e)
-assert_equal(refusal, ERR_FORBIDDEN)
+    var refusal = String()
+    try:
+        check_write_book(bob, BookKind.PERSONAL, String("alice"))
+    except e:
+        refusal = String(e)
+    assert_equal(refusal, ERR_NOT_FOUND)
+
+    try:
+        check_write_book(bob, BookKind.SHARED, String(""))
+    except e:
+        refusal = String(e)
+    assert_equal(refusal, ERR_FORBIDDEN)
 ```
 
 A card is checked before it is stored:
 
-```mojo
+```mojo module
 from contacts import check_card
 from contacts_proto.contacts import Card
 from proto_codec import decode_json
 from std.testing import assert_equal
 
-var refusal = String()
-try:
-    check_card(decode_json[Card]('{"kind":"INDIVIDUAL","members":["urn:uuid:7f1c"]}'))
-except e:
-    refusal = String(e)
-assert_equal(refusal, "contacts: invalid members: only a GROUP card has members")
+
+def main() raises:
+    var refusal = String()
+    try:
+        check_card(decode_json[Card]('{"kind":"INDIVIDUAL","members":["urn:uuid:7f1c"]}'))
+    except e:
+        refusal = String(e)
+    assert_equal(refusal, "contacts: invalid members: only a GROUP card has members")
 ```
