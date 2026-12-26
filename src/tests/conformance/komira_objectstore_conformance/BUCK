@@ -1,0 +1,40 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Test-only: the object-store conformance suite, the cases of what a
+# create-only object store must do (claims, create-only, identical put,
+# create race, streamed, range, head, delete, list, pages), written once,
+# generic over any `objectstore` `RefinedStore`, and run against each store
+# a build action can run:
+#
+#   tests/test_in_memory.mojo      SharedInMemoryConditionalStore, and the
+#                                  FaultStore and GateStore wrappers over it
+#                                  with nothing planned.
+#   tests/test_local_fs.mojo       LocalFsConditionalStore under the test's
+#                                  scratch directory, then reopened.
+#   tests/test_defects_write.mojo  DefectStore, broken one way at a time:
+#   tests/test_defects_read.mojo   each case fails on the defect it is
+#                                  there for.
+#
+# S3, GCS and Azure are not run here: their stores do not conform to
+# `RefinedStore` yet. The race case runs its writers on threads of their own
+# (`fork_join`). Nothing depends on this package.
+mojo_library(
+    name = "komira_objectstore_conformance",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/fork_join:fork_join",
+        "//src/objectstore:objectstore",
+        "//src/sync:sync",
+    ],
+    conda = False,
+    test_deps = [
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_srcs = [
+        "tests/test_defects_read.mojo",
+        "tests/test_defects_write.mojo",
+        "tests/test_in_memory.mojo",
+        "tests/test_local_fs.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
