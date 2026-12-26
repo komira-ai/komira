@@ -6,7 +6,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 
 ## Notes
 
-- komira reads JSON Lines and JSON array files; a nested object is a struct column ([rank 14](../14-read-json-file-table/page.md)).
+- `read_json` reads a JSON Lines file (one object per line) with `lines=True`, as pandas does, and a file that is one JSON array of records with the default `lines=False`; a nested object is a struct column ([rank 14](../14-read-json-file-table/page.md)). A key a record lacks is a missing value, which `to_sql` writes as `NULL`.
 - `to_sql` writes the frame's rows into a SQLite table, creating it with the SQLite type of each column's type (`BIGINT`, `DOUBLE`, `VARCHAR`, `BLOB`), and `if_exists="append"` adds to a table that exists. The default, `"fail"`, refuses a table that exists with `DatabaseError`. The rows are written in one transaction: all of them or none.
 - SQLite and Postgres are written; a `mysql://` string is refused (komira-ai/komira#2335 tracks MySQL). This page stays `partial` until the held integration run against a real Postgres server has passed, and it also waits on komira-ai/komira#2338.
 - The SQL form of the task is partial: komira's SQL reads the file and aggregates it, but writes the rows to no database yet. Its page is `python/docs/sql_tasks/22-read-json-file-write-records-database/page.md`, and its probe `probe_native_insert.sql` tries `INSERT INTO ... SELECT`.

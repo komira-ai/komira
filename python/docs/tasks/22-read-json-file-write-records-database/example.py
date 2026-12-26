@@ -4,7 +4,7 @@ from pathlib import Path
 
 import komira
 
-# A JSON Lines file: one object per line. A key a record lacks reads as NULL.
+# A JSON Lines file: one object per line. A key a record lacks reads as missing.
 events = [
     {"id": 1, "name": "ana", "kind": "click", "ms": 120},
     {"id": 2, "name": "bo", "kind": "view", "ms": 40},
