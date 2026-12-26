@@ -65,7 +65,10 @@ held in memory, which `Session.register` hands it from a frame or any object
 with the Arrow PyCapsule stream interface.
 `add_sql_binding` (ABI 1.10) binds a SQL name to the bytes of a
 `WireBoundSource`, which `Session.add_sql_binding` makes of a `komira.files`
-source after it seals the source's credential.
+source after it seals the source's credential. `bind_source` (ABI 1.14) is
+the same call under the name of what it does, and `bound_source` (ABI 1.15)
+answers the `WireParquetSource` bytes of a name so bound, which a frame
+reader builds its scan from (`Session._bind_frame_source`).
 """
 
 from __future__ import annotations
@@ -198,6 +201,12 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_int32],
     ),
     "komira_arrow_binding": (13, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
+    "komira_bind_source": (
+        14,
+        ctypes.c_int32,
+        [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_int32],
+    ),
+    "komira_bound_source": (15, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
 }
 
 _log = logging.getLogger("komira")
@@ -598,8 +607,9 @@ class Native:
         self._check(op, ctx, fn(ctx, c_name, c_path, d, h, a))
 
     def register_json(self, ctx: int, name: str, path: str | os.PathLike[str]) -> None:
-        """Registers the newline-delimited JSON file at `path` in the context
-        as the table `name`. The library infers the schema now."""
+        """Registers the JSON file at `path` (one object per line, or one
+        array of records) in the context as the table `name`. The library
+        infers the schema now."""
         op = "komira_register_json"
         fn = self._fn(op)
         self._check(op, ctx, fn(ctx, _c_string("name", name), _c_path(path)))
@@ -627,7 +637,8 @@ class Native:
         return self._out("komira_csv_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, d, h, a, b, c, n))
 
     def json_binding(self, ctx: int, path: str | os.PathLike[str]) -> bytes:
-        """The `WireScanBinding` bytes of the newline-delimited JSON file at `path`."""
+        """The `WireScanBinding` bytes of the JSON file at `path`; a file that
+        is one array of records carries the param `format` = "array"."""
         c_path = _c_path(path)
         return self._out("komira_json_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
 
@@ -767,6 +778,25 @@ class Native:
         if not isinstance(source, bytes):
             raise TypeError("source must be bytes, not {}".format(type(source).__name__))
         self._check(op, ctx, fn(ctx, _c_string("name", name), source, len(source), scope))
+
+    def bind_source(self, ctx: int, name: str, source: bytes, scope: int = KOMIRA_BIND_SESSION) -> None:
+        """Binds the name `name` on the context to the source `source`, the
+        bytes of a `WireBoundSource` (which may hold NUL bytes), in `scope`,
+        so that a plan can scan it: `add_sql_binding` under the name of what
+        it does. Needs ABI 1.14."""
+        op = "komira_bind_source"
+        fn = self._fn(op)
+        if not isinstance(source, bytes):
+            raise TypeError("source must be bytes, not {}".format(type(source).__name__))
+        self._check(op, ctx, fn(ctx, _c_string("name", name), source, len(source), scope))
+
+    def bound_source(self, ctx: int, name: str) -> bytes:
+        """The `WireParquetSource` bytes of the table `name` that
+        `bind_source` bound on the context: the object keys, the schema and
+        the binding's name for an object-store source, the local files for a
+        local one. Needs ABI 1.15."""
+        c_name = _c_string("name", name)
+        return self._out("komira_bound_source", ctx, lambda fn, b, c, n: fn(ctx, c_name, b, c, n))
 
     def _out(self, op: str, ctx: int, call: Callable[[ctypes._CFuncPtr, object, int, object], int]) -> bytes:
         """The bytes of the two-call `op`, or its KomiraError."""

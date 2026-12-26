@@ -73,7 +73,17 @@ def test_every_varied_input_changes_the_fingerprint_and_core_identity() raises:
     _all_differ_from_baseline(table)
     var query = postgres_query_identity_corpus()
     var query_labels: List[String] = [
-        "baseline", "host", "port", "database", "tls", "query"
+        "baseline",
+        "host",
+        "partition",
+        "partition column",
+        "partition num",
+        "partition range",
+        "partition range hi",
+        "port",
+        "database",
+        "tls",
+        "query",
     ]
     assert_equal(query.num_entries(), len(query_labels))
     for i in range(len(query_labels)):

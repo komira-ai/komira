@@ -36,6 +36,7 @@ Run by nobody:
 | [`agg_api`](../src/agg_api/README.md) | no | no | mojo_library | yes | build gate |
 | [`anomaly`](../src/anomaly/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`apns`](../src/apns/README.md) | no | no | mojo_library | yes | build gate |
+| [`app_entry`](../src/app_entry/README.md) | no | no | mojo_library | yes | build gate |
 | [`app_framework`](../src/app_framework/README.md) | no | no | mojo_library | yes | build gate |
 | [`app_record`](../src/app_record/README.md) | no | no | mojo_library | yes | build gate |
 | [`app_registry`](../src/app_registry/README.md) | no | no | mojo_library | yes | build gate |
@@ -211,6 +212,7 @@ Run by nobody:
 | [`lowering`](../src/lowering/README.md) | no | no | mojo_library | yes | build gate |
 | [`lowering_rules`](../src/lowering_rules/README.md) | no | no | mojo_library | yes | build gate |
 | [`lz4`](../src/lz4/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`macos_sys`](../src/macos_sys/README.md) | no | no | mojo_library | yes | build gate |
 | [`mail_address`](../src/mail_address/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`mail_auth`](../src/mail_auth/README.md) | no | no | mojo_library | yes | build gate |
 | [`mail_message`](../src/mail_message/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
@@ -232,6 +234,7 @@ Run by nobody:
 | [`objectstore_gcs`](../src/objectstore_gcs/README.md) | no | no | mojo_library | yes | build gate |
 | [`objectstore_s3`](../src/objectstore_s3/README.md) | no | no | mojo_library | yes | build gate |
 | [`oci`](../src/oci/README.md) | no | no | mojo_library | yes | build gate |
+| [`oci_runtime`](../src/oci_runtime/README.md) | no | no | mojo_library | yes | build gate |
 | [`op_agg_distinct`](../src/op_agg_distinct/README.md) | no | no | mojo_library | yes | build gate |
 | [`op_agg_hash`](../src/op_agg_hash/README.md) | no | no | mojo_library | yes | build gate |
 | [`op_agg_row_api`](../src/op_agg_row_api/README.md) | no | no | mojo_library | yes | build gate |

@@ -45,8 +45,11 @@ WINDOW_ARGS = frozenset({"int8", "int16", "int32", "int64", "float64"})
 _POLARS_NAME = {
     "count_distinct": "n_unique",
     "median": "median",
+    "quantile_cont": "quantile",
     "stddev_samp": "std",
     "var_samp": "var",
+    "stddev_pop": "std",
+    "var_pop": "var",
 }
 
 

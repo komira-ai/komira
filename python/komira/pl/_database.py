@@ -1,5 +1,5 @@
 """`read_database` and `read_database_uri`, polars' two database readers, over a
-SQLite file or a MySQL database (docs/design/database_source.md, "The
+SQLite file, a Postgres database or a MySQL database (docs/design/database_source.md, "The
 polars-shaped skin").
 
 Both return a `LazyFrame`. polars' readers are eager, and komira.pl refuses
@@ -13,11 +13,17 @@ connection string into the path of the file (`sqlite:///<path>`,
 `sqlite:////<absolute path>` or polars' `sqlite://<path>`), the plan carries a
 `komira.sqlite.query` binding of that path and the query's text, sent to
 SQLite as written, and the frame's columns are learned by the zero-row probe
-the pandas-shaped readers run. `partition_on` with `partition_num`, and
-`partition_range` when given, splits the read into ranges of an integer
-column: the binding carries them as typed params, and the engine reads the
-ranges in order inside one read transaction, so the frame's rows are exactly
-the rows of one read. `schema_overrides` casts the named columns after the
+the pandas-shaped readers run. A `postgres://`, `postgresql://` or
+`postgresql+<driver>://` string is read as `komira.read_sql_query` reads it:
+the string is parsed into host, port, database, TLS mode and login, the login
+is sealed in the session as a password credential before the probe, and the
+plan carries a `komira.postgres.query` binding and the credential's name, never
+the string. `partition_on` with `partition_num`, and `partition_range` when
+given, splits the read into ranges of an integer column: the binding carries
+them as typed params. On SQLite the engine reads the ranges in order inside
+one read transaction; on Postgres it reads them on several connections that
+share one exported snapshot, so on either the frame's rows are exactly the
+rows of one read. `schema_overrides` casts the named columns after the
 read. Every other argument polars has is refused by name unless it is left at
 its default.
 """
@@ -123,7 +129,7 @@ def _overrides(schema_overrides: object) -> dict:
 
 def _lazy_frame(session: Session, binding) -> LazyFrame:
     """The frame of a read whose columns the binding carries; its scan key is
-    the read's identity, and names the login when the binding has one."""
+    the read's identity, and holds the login's name when the binding has one."""
     key = f"{binding.name}#{binding.fingerprint:016x}"
     if binding.HasField("access"):
         key += "@" + binding.access.credential
@@ -131,9 +137,29 @@ def _lazy_frame(session: Session, binding) -> LazyFrame:
     return _scan_frame(session, key, "database", source, binding.schema)
 
 
-def _read(session: Session, path: str, query: str, partition: _db.Partition | None, overrides: dict) -> LazyFrame:
-    fields = _db._probe(session, _db.query_binding(path, query, partition=partition))
-    frame = _lazy_frame(session, _db.query_binding(path, query, (), fields, partition))
+def _read(
+    session: Session,
+    connection: object,
+    query: str,
+    partition: _db.Partition | None,
+    overrides: dict,
+    reader: str,
+    arg: str,
+) -> LazyFrame:
+    if _db.names_mysql(connection):
+        mysql = _db.parse_mysql_connection(connection, reader, arg)
+        if partition is not None:
+            raise _partition_on_mysql(reader)
+        return _read_mysql(session, mysql, query, overrides)
+    if _db.names_postgres(connection):
+        conn = _db.parse_postgres_connection(connection, reader, arg)
+        _db._seal_login(session, conn)
+        fields = _db._probe(session, _db.postgres_query_binding(conn, query, partition=partition))
+        frame = _lazy_frame(session, _db.postgres_query_binding(conn, query, fields, partition=partition))
+    else:
+        path = _db.parse_sqlite_connection(connection, reader, arg)
+        fields = _db._probe(session, _db.query_binding(path, query, partition=partition))
+        frame = _lazy_frame(session, _db.query_binding(path, query, (), fields, partition))
     return _finish(frame, overrides)
 
 
@@ -172,15 +198,19 @@ def read_database(
     session: Session | None = None,
 ) -> LazyFrame:
     """A lazy frame of the rows of `query`, in the database's own SQL, over
-    the SQLite file the connection string `connection` names:
-    `sqlite:///<path>` (relative to the working directory now),
-    `sqlite:////<absolute path>` or `sqlite://<path>`, or over the MySQL
-    database of `mysql://<user>:<password>@<host>[:<port>]/<database>` (also
+    the SQLite file the connection string `connection` names: `sqlite:///<path>`
+    (relative to the working directory now), `sqlite:////<absolute path>` or
+    `sqlite://<path>`; or over the Postgres database a `postgres://`,
+    `postgresql://` or `postgresql+<driver>://` string names, with
+    `?sslmode=verify-full` (the default) or `?sslmode=require`, as
+    `komira.read_sql_query` reads it; or over the MySQL database of
+    `mysql://<user>:<password>@<host>[:<port>]/<database>` (also
     `mysql+<driver>://`; the password is sealed in the session, never in the
-    plan; a DECIMAL column stays a decimal). Another library's connection object, and a string that
-    is not a SQLite URL komira reads, are `UnsupportedOperation`. The text is
-    sent as written. The columns are learned now, so a missing file, a text
-    SQLite cannot prepare and a file that is not a database raise here; the
+    plan; a DECIMAL column stays a decimal). Another library's connection
+    object, and a string that is not a URL of one of those komira reads, are
+    `UnsupportedOperation`. The text is sent as written. The columns are
+    learned now, so a missing file, a text the database cannot prepare, a file
+    that is not a database and a Postgres or MySQL login or TLS failure raise here; the
     rows are read when the frame runs. `schema_overrides` casts the named
     columns after the read. `iter_batches`, `batch_size`, `execute_options`
     and an `infer_schema_length` other than 100 raise `UnsupportedOperation`.
@@ -196,11 +226,7 @@ def read_database(
         raise _refused(reader, "execute_options", execute_options)
     text = _db._need_str(query, "query")
     overrides = _overrides(schema_overrides)
-    if _db.names_mysql(connection):
-        conn = _db.parse_mysql_connection(connection, reader, "connection")
-        return _read_mysql(_session_of(session), conn, text, overrides)
-    path = _db.parse_sqlite_connection(connection, reader, "connection")
-    return _read(_session_of(session), path, text, None, overrides)
+    return _read(_session_of(session), connection, text, None, overrides, reader, "connection")
 
 
 def read_database_uri(
@@ -217,16 +243,19 @@ def read_database_uri(
     pre_execution_query: str | list[str] | None = None,
     session: Session | None = None,
 ) -> LazyFrame:
-    """A lazy frame of the rows of `query` over the SQLite file `uri` names,
-    as `read_database` reads them. `partition_on` names an integer column of
+    """A lazy frame of the rows of `query` over the SQLite file or Postgres
+    database `uri` names, as `read_database` reads them. `partition_on` names an integer column of
     the result and `partition_num` how many ranges of it to read;
     `partition_range`, a (low, high) pair, places the cuts, and without it
     the column's minimum and maximum do. The first range also reads NULLs and
     the first and last are open-ended, so the frame's rows are exactly those
-    of one read, range by range: sort the frame for an order. On a `mysql://`
+    of one read, range by range (on Postgres, read on several connections
+    that share one snapshot): sort the frame for an order. On a `mysql://`
     `uri`, `partition_on` raises `UnsupportedOperation`
     (`DATABASE_PARTITION_UNSUPPORTED`) before any connection. A column that is not an integer column of the result, and a
-    query that cannot be read as a subquery (a `;` at its end), raise
+    query that cannot be read as a subquery (on SQLite, a `;` at its end;
+    on Postgres, one final `;` is left out and a text that is not one
+    SELECT is refused), raise
     `UnsupportedOperation` (`DATABASE_PARTITION_UNSUPPORTED`) here. A list
     of queries, `protocol`, `engine`, `execute_options` and
     `pre_execution_query` raise `UnsupportedOperation`."""
@@ -247,10 +276,4 @@ def read_database_uri(
     text = _db._need_str(query, "query")
     partition = _partition(reader, partition_on, partition_range, partition_num)
     overrides = _overrides(schema_overrides)
-    if _db.names_mysql(uri):
-        conn = _db.parse_mysql_connection(uri, reader, "uri")
-        if partition is not None:
-            raise _partition_on_mysql(reader)
-        return _read_mysql(_session_of(session), conn, text, overrides)
-    path = _db.parse_sqlite_connection(uri, reader, "uri")
-    return _read(_session_of(session), path, text, partition, overrides)
+    return _read(_session_of(session), uri, text, partition, overrides, reader, "uri")

@@ -24,14 +24,17 @@
 #   postgres_table_resolver, postgres_query_resolver
 #     — the erased resolvers an engine registers
 #   POSTGRES_SCAN_BATCH_ROWS
-#     — the rows of a batch
+#     — the rows of a batch (postgres_connect.mojo)
+#   PgPartition, POSTGRES_SCAN_MAX_CONNECTIONS
+#     — a query read split on an integer column, and the most connections
+#       that read the splits of one scan (postgres_split.mojo)
 #   pg_columns_schema, pg_batch_to_record_batch
 #     — the Arrow schema of a COPY's columns and a decoded COPY batch as a
 #       RecordBatch (postgres_arrow.mojo)
 #
 # A binding's params are typed: `host`, `port`, `database`, `tls`, then
-# `schema` and `table`, or `query`; there is no connection string and no user
-# or password. The shared pieces (codes, param keys, fingerprint, schema
+# `schema` and `table`, or `query` (and a query's partition params); there is
+# no connection string and no user or password. The shared pieces (codes, param keys, fingerprint, schema
 # check, location check) are in db_source; the wire client is db_postgres's.
 # =============================================================================
 
@@ -54,9 +57,13 @@ from db_source_postgres.postgres_scan_binding import (
     postgres_table_identity_corpus,
     postgres_table_kind_id,
 )
+from db_source_postgres.postgres_connect import POSTGRES_SCAN_BATCH_ROWS
 from db_source_postgres.postgres_scan_kind import (
-    POSTGRES_SCAN_BATCH_ROWS,
     PostgresScanResolver,
     postgres_query_resolver,
     postgres_table_resolver,
+)
+from db_source_postgres.postgres_split import (
+    POSTGRES_SCAN_MAX_CONNECTIONS,
+    PgPartition,
 )

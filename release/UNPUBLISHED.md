@@ -46,6 +46,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`agg`](../src/agg/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`agg_api`](../src/agg_api/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`apns`](../src/apns/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `push_provider`, `secret_store` |
+| [`app_entry`](../src/app_entry/) | depends on an unpublished library | imports `async_rt`, `aws_lambda_http`, `http_core`, `http_server` |
 | [`app_framework`](../src/app_framework/) | depends on an unpublished library | imports `authz_live`, `http_auth`, `identity_token`, `secret_store` |
 | [`app_record`](../src/app_record/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`app_registry`](../src/app_registry/) | depends on an unpublished library | imports `async_rt`, `db` |
@@ -186,6 +187,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`login_tokens`](../src/login_tokens/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`lowering`](../src/lowering/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`lowering_rules`](../src/lowering_rules/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `plan_ir`, `plan_stats` |
+| [`macos_sys`](../src/macos_sys/) | native dependency pending | owns C (_macos_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`mail_auth`](../src/mail_auth/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`mail_store`](../src/mail_store/) | depends on an unpublished library | imports `objectstore` |
 | [`mail_tls`](../src/mail_tls/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
@@ -201,6 +203,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`objectstore_gcs`](../src/objectstore_gcs/) | depends on an unpublished library | imports `async_rt`, `fs`, `gcp_core`, `gcp_storage`, `grpc`, `http_client`, `http_core`, `objectstore`, `plan_expr` |
 | [`objectstore_s3`](../src/objectstore_s3/) | depends on an unpublished library | imports `aws_core`, `aws_s3`, `fs`, `http_client`, `http_core`, `objectstore`, `plan_expr` |
 | [`oci`](../src/oci/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core` |
+| [`oci_runtime`](../src/oci_runtime/) | none | every library it imports is published, and its README.md holds examples |
 | [`op_agg_distinct`](../src/op_agg_distinct/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`op_agg_hash`](../src/op_agg_hash/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`op_agg_row_api`](../src/op_agg_row_api/) | depends on an unpublished library | imports `column_format` |
@@ -276,7 +279,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`sql_shell`](../src/sql_shell/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `csv`, `parquet_footers`, `plan_wire`, `sql` |
 | [`ssh_client`](../src/ssh_client/) | depends on an unpublished library | imports `ssh_keys` |
 | [`ssh_keys`](../src/ssh_keys/) | none | every library it imports is published, and its README.md holds 2 examples |
-| [`supervisor`](../src/supervisor/) | native dependency pending | owns C (_proc_shim.c, _proc_io_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
+| [`supervisor`](../src/supervisor/) | native dependency pending | owns C (the `_proc*.c` shims of its folder) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`table_store`](../src/table_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`tar`](../src/tar/) | none | it imports no library, and its README.md holds examples |
 | [`telemetry_read`](../src/telemetry_read/) | no README example | its README.md holds no mojo example, which the release README gate refuses |

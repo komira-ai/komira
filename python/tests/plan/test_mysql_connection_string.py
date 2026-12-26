@@ -302,7 +302,7 @@ def test_the_reader_and_the_argument_named_in_a_message_are_the_ones_called():
     refuses(
         lambda: parse("mysql://db.example.com/crm", "read_database_uri", "uri"),
         UnsupportedOperation,
-        location(f"has no user: {SPELLING}", "read_database_uri", "uri"),
+        location(f"has no user: {SPELLING.replace('con=', 'uri=')}", "read_database_uri", "uri"),
         "DATABASE_LOCATION_REFUSED",
         "bind",
     )

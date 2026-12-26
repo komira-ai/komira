@@ -17,29 +17,23 @@ Path("sales.csv").write_text(
 targets = pa.table({"region": ["east", "west", "north"], "target": [100, 100, 150]})
 pq.write_table(targets, "targets.parquet")
 
-with komira.Session() as s:
-    # SQL straight on a file: the path in FROM, or read_csv / read_parquet.
-    by_region = s.sql(
-        "SELECT region, count(*) AS orders, max(amount) AS biggest, avg(amount) AS mean"
-        " FROM 'sales.csv' GROUP BY region ORDER BY region"
-    )
-    for row in by_region.to_arrow().to_pylist():
-        print(row)
-    print(s.sql("SELECT * FROM read_parquet('targets.parquet') ORDER BY region").to_arrow().to_pylist())
+# Each file is read into a frame, and the query is the frame's verbs: here a
+# group, three aggregates with the names you give, sorted by the key.
+sales = komira.read_csv("sales.csv")
+by_region = sales.groupby("region").agg(
+    orders=("id", "size"), biggest=("amount", "max"), mean=("amount", "mean")
+)
+for row in by_region.materialize().to_arrow().to_pylist():
+    print(row)
+goals = komira.read_parquet("targets.parquet")
+print(goals.sort_values("region").materialize().to_arrow().to_pylist())
 
-    # Register the files as tables to join them.
-    s.register_csv("sales", "sales.csv")
-    s.register_parquet("targets", "targets.parquet")
-    over = s.sql(
-        "SELECT s.id AS id, s.region AS region, s.amount AS amount, t.target AS target"
-        " FROM sales AS s JOIN targets AS t ON s.region = t.region"
-        " WHERE s.amount > t.target ORDER BY s.id"
-    )
-    print(over.to_arrow().to_pylist())
+# Two files join as two frames: merge on the key, then keep the rows over target.
+both = sales.merge(goals, on="region")
+over = both[both["amount"] > both["target"]].sort_values("id")
+print(over[["id", "region", "amount", "target"]].materialize().to_arrow().to_pylist())
 
-    # A DataFrame or an Arrow table in memory is a table once registered.
-    df = komira.read_csv("sales.csv")
-    s.register("big", df[df["amount"] > 100])
-    print(s.sql("SELECT id, amount FROM big ORDER BY id").to_arrow().to_pylist())
-    s.register("goals", targets)
-    print(s.sql("SELECT region FROM goals WHERE target > 100").to_arrow().to_pylist())
+# A frame is a query you can keep building on: filter it, then select from it.
+big = sales[sales["amount"] > 100]
+print(big[["id", "amount"]].sort_values("id").materialize().to_arrow().to_pylist())
+print(goals[goals["target"] > 100][["region"]].materialize().to_arrow().to_pylist())
