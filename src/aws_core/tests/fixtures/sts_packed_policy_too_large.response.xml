@@ -1,0 +1,8 @@
+<ErrorResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/">
+  <Error>
+    <Type>Sender</Type>
+    <Code>PackedPolicyTooLarge</Code>
+    <Message>Packed size of the session policy exceeds the limit</Message>
+  </Error>
+  <RequestId>00000000-0000-4000-8000-000000000004</RequestId>
+</ErrorResponse>
