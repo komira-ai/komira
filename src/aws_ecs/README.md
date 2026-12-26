@@ -31,66 +31,72 @@ A `RunTask` request for a Fargate task: the one required member,
 `taskDefinition`, is the constructor's argument and is written where the
 model puts it, last:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_ecs.aws_ecs import ECSAwsVpcConfiguration, ECSNetworkConfiguration, ECSRunTaskRequest, build_run_task_request
 
-var input = ECSRunTaskRequest(String("jobs:3"))
-input.set_cluster(String("jobs"))
-input.set_launch_type(String("FARGATE"))
-var subnets: List[String] = [String("subnet-12345678")]
-var vpc = ECSAwsVpcConfiguration(subnets^)
-vpc.set_assign_public_ip(String("ENABLED"))
-var net = ECSNetworkConfiguration()
-net.set_awsvpc_configuration(vpc^)
-input.set_network_configuration(net^)
-input.set_client_token(String("run-0001"))
 
-var req = build_run_task_request(input)
-assert_equal(req.method, "POST")
-assert_equal(req.uri, "/")
-assert_equal(req.header(String("X-Amz-Target")), "AmazonEC2ContainerServiceV20141113.RunTask")
-assert_equal(req.header(String("Content-Type")), "application/x-amz-json-1.1")
-assert_equal(
-    req.body_text(),
-    '{"cluster":"jobs","launchType":"FARGATE",'
-    + '"networkConfiguration":{"awsvpcConfiguration":{"subnets":["subnet-12345678"],'
-    + '"assignPublicIp":"ENABLED"}},"taskDefinition":"jobs:3","clientToken":"run-0001"}',
-)
+def main() raises:
+    var input = ECSRunTaskRequest(String("jobs:3"))
+    input.set_cluster(String("jobs"))
+    input.set_launch_type(String("FARGATE"))
+    var subnets: List[String] = [String("subnet-12345678")]
+    var vpc = ECSAwsVpcConfiguration(subnets^)
+    vpc.set_assign_public_ip(String("ENABLED"))
+    var net = ECSNetworkConfiguration()
+    net.set_awsvpc_configuration(vpc^)
+    input.set_network_configuration(net^)
+    input.set_client_token(String("run-0001"))
+
+    var req = build_run_task_request(input)
+    assert_equal(req.method, "POST")
+    assert_equal(req.uri, "/")
+    assert_equal(req.header(String("X-Amz-Target")), "AmazonEC2ContainerServiceV20141113.RunTask")
+    assert_equal(req.header(String("Content-Type")), "application/x-amz-json-1.1")
+    assert_equal(
+        req.body_text(),
+        '{"cluster":"jobs","launchType":"FARGATE",'
+        + '"networkConfiguration":{"awsvpcConfiguration":{"subnets":["subnet-12345678"],'
+        + '"assignPublicIp":"ENABLED"}},"taskDefinition":"jobs:3","clientToken":"run-0001"}',
+    )
 ```
 
 Where a call goes, from the endpoint ruleset:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_ecs.aws_ecs import ECSEndpointConfig, ECSListClustersRequest, aws_ecs_endpoint_rules, resolve_list_clusters_endpoint
 
-var got = resolve_list_clusters_endpoint(
-    aws_ecs_endpoint_rules(), ECSEndpointConfig(String("us-west-2")), ECSListClustersRequest()
-)
-assert_equal(got.url, "https://ecs.us-west-2.amazonaws.com")
+
+def main() raises:
+    var got = resolve_list_clusters_endpoint(
+        aws_ecs_endpoint_rules(), ECSEndpointConfig(String("us-west-2")), ECSListClustersRequest()
+    )
+    assert_equal(got.url, "https://ecs.us-west-2.amazonaws.com")
 ```
 
 Reading answers: a `RunTask` that found no capacity is an HTTP 200 with no
 task and a failure naming why; an error is read through
 `aws_core.aws_json_error_info` and then as its modeled shape:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_core import AwsResponse, aws_json_error_info
 from aws_ecs.aws_ecs import ECSClusterNotFoundException, parse_run_task_response
 from json import parse_json_value
 
-var none = parse_run_task_response(
-    AwsResponse.of_text(200, String('{"tasks":[],"failures":[{"reason":"RESOURCE:CPU","detail":"no capacity"}]}'))
-)
-assert_equal(len(none.tasks.value()), 0)
-assert_equal(none.failures.value()[0].reason.value(), "RESOURCE:CPU")
 
-var resp = AwsResponse.of_text(400, String('{"__type":"ClusterNotFoundException","message":"Cluster not found."}'))
-assert_equal(aws_json_error_info(resp).code, "ClusterNotFoundException")
-var e = ECSClusterNotFoundException.from_aws_json(parse_json_value(resp.body_text()))
-assert_equal(e.message.value(), "Cluster not found.")
+def main() raises:
+    var none = parse_run_task_response(
+        AwsResponse.of_text(200, String('{"tasks":[],"failures":[{"reason":"RESOURCE:CPU","detail":"no capacity"}]}'))
+    )
+    assert_equal(len(none.tasks.value()), 0)
+    assert_equal(none.failures.value()[0].reason.value(), "RESOURCE:CPU")
+
+    var resp = AwsResponse.of_text(400, String('{"__type":"ClusterNotFoundException","message":"Cluster not found."}'))
+    assert_equal(aws_json_error_info(resp).code, "ClusterNotFoundException")
+    var e = ECSClusterNotFoundException.from_aws_json(parse_json_value(resp.body_text()))
+    assert_equal(e.message.value(), "Cluster not found.")
 ```
 
 The client end to end, with no socket: `http_core`'s
@@ -98,12 +104,13 @@ The client end to end, with no socket: `http_core`'s
 built, resolved, signed, sent, and its answer decoded or raised, all in
 memory. A real program passes a connector that dials the network instead.
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_raises
 from aws_core import AwsCredential, StaticCredsSource
 from aws_ecs.aws_ecs import ECSClient, ECSEndpointConfig, ECSListClustersRequest, ECSStopTaskRequest
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
 
 def _answer(status: Int, reason: String, body: String) -> ScriptedStream:
     var text = (
@@ -116,15 +123,18 @@ def _answer(status: Int, reason: String, body: String) -> ScriptedStream:
     raw.extend(Span(text.as_bytes()))
     return ScriptedStream.from_read_script(raw^)
 
+
 def _clusters_answer() raises -> ScriptedConnector:
     return ScriptedConnector.with_stream(
         _answer(200, "OK", '{"clusterArns":["arn:aws:ecs:us-east-1:000000000000:cluster/jobs"],"nextToken":"page-2"}')
     )
 
+
 def _no_cluster_answer() raises -> ScriptedConnector:
     return ScriptedConnector.with_stream(
         _answer(400, "Bad Request", '{"__type":"ClusterNotFoundException","message":"Cluster not found."}')
     )
+
 
 def _ecs(mk: def () raises thin -> ScriptedConnector) raises -> ECSClient[ScriptedConnector, StaticCredsSource]:
     # A custom endpoint: the scripted connector is plain HTTP and dials nothing.
@@ -138,14 +148,16 @@ def _ecs(mk: def () raises thin -> ScriptedConnector) raises -> ECSClient[Script
         config^,
     )
 
-var client = _ecs(_clusters_answer)
-var out = client.list_clusters(ECSListClustersRequest())
-assert_equal(out.cluster_arns.value()[0], "arn:aws:ecs:us-east-1:000000000000:cluster/jobs")
-assert_equal(out.next_token.value(), "page-2")
 
-var stop = ECSStopTaskRequest(String("arn:aws:ecs:us-east-1:000000000000:task/gone/0123456789abcdef"))
-stop.set_cluster(String("gone"))
-var failing = _ecs(_no_cluster_answer)
-with assert_raises(contains="ECS.StopTask failed: HTTP 400 ClusterNotFoundException Cluster not found."):
-    _ = failing.stop_task(stop)
+def main() raises:
+    var client = _ecs(_clusters_answer)
+    var out = client.list_clusters(ECSListClustersRequest())
+    assert_equal(out.cluster_arns.value()[0], "arn:aws:ecs:us-east-1:000000000000:cluster/jobs")
+    assert_equal(out.next_token.value(), "page-2")
+
+    var stop = ECSStopTaskRequest(String("arn:aws:ecs:us-east-1:000000000000:task/gone/0123456789abcdef"))
+    stop.set_cluster(String("gone"))
+    var failing = _ecs(_no_cluster_answer)
+    with assert_raises(contains="ECS.StopTask failed: HTTP 400 ClusterNotFoundException Cluster not found."):
+        _ = failing.stop_task(stop)
 ```

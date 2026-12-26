@@ -25,7 +25,8 @@
 # declaration.
 #
 # Identity: FNV-1a-64 over the path + folded mtime — BYTE-FOR-BYTE the
-# `AvroSource` fold. The mtime fold makes the plan-cache invalidate when the
+# `AvroSource` fold; a file that is one JSON array of records folds one more
+# step (`is_array`), so a source that is not an array keeps its identity. The mtime fold makes the plan-cache invalidate when the
 # underlying file is rewritten (stale-cache contract).
 #
 # ⚠ THE PLAN MUST SEE THAT MTIME. `ScanData.fingerprint()` is not what the
@@ -107,18 +108,23 @@ struct JsonSource(SourceLike, Movable, Copyable, Deinitable):
         _mtime_ns: file mtime in nanoseconds since unix epoch at ctor.
             Folded into identity (stale-cache invalidation).
             Defaults to 0 — the ctor does NOT stat() the file.
+        is_array: the file is one JSON array of records (`[{...}, {...}]`)
+            and not JSON Lines. Default False. Folded into identity only when
+            True, so every JSON Lines source keeps the fingerprint it had.
     """
 
     var path: String
     var schema_cached: Schema
     var _identity: UInt64
     var _mtime_ns: UInt64
+    var is_array: Bool
 
     def __init__(
         out self,
         var path: String,
         var schema: Schema,
         mtime_ns: UInt64 = 0,
+        is_array: Bool = False,
     ):
         """Primary ctor. The identity hash is computed once here and
         stored so `.fingerprint()` is O(1) and stable across moves /
@@ -132,10 +138,13 @@ struct JsonSource(SourceLike, Movable, Copyable, Deinitable):
         h = _hash_combine(h, UInt64(path.byte_length()))
         h = _hash_combine(h, _hash_string(path))
         h = _hash_combine(h, mtime_ns)
+        if is_array:
+            h = _hash_combine(h, _hash_string(String("array")))
         self.path = path^
         self.schema_cached = schema^
         self._identity = h
         self._mtime_ns = mtime_ns
+        self.is_array = is_array
 
     def copy(self) -> Self:
         """Explicit deep clone. Schema is auto-synth Copyable; String,
@@ -144,7 +153,12 @@ struct JsonSource(SourceLike, Movable, Copyable, Deinitable):
         # NOTE: re-using the primary ctor would re-hash the path; we
         # want fingerprint stability across clones, so build a Self
         # directly with the stored `_identity`.
-        var out = JsonSource(String(self.path), self.schema_cached.copy(), self._mtime_ns)
+        var out = JsonSource(
+            String(self.path),
+            self.schema_cached.copy(),
+            self._mtime_ns,
+            self.is_array,
+        )
         # The primary ctor above already populated `_identity` via the
         # same FNV-1a shape, so the resulting `out._identity` matches
         # `self._identity` by construction. We assert this invariant
@@ -165,7 +179,8 @@ struct JsonSource(SourceLike, Movable, Copyable, Deinitable):
         return -1
 
     def fingerprint(self) -> UInt64:
-        """Stable identity = FNV-1a-64 over path + folded mtime.
+        """Stable identity = FNV-1a-64 over path + folded mtime (+ the array
+        flag, when set).
         Stored field (not recomputed) ⇒ stable across `value^` moves and
         `value.copy()` clones — the cache-discrimination contract."""
         return self._identity

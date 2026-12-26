@@ -2,8 +2,8 @@
 //! Run in a case's directory, it appends its arguments, joined by one space, as one line to the file
 //! `asked`, writes `stand-in git: <arguments>` to stderr, and answers from the file `answers`: one
 //! line per command, `<exit code>\t<arguments joined by one space>\t<stdout>`, where `\n` in stdout
-//! stands for a newline. The first line whose arguments match is the answer. A command with no
-//! answer exits 99. It runs nothing.
+//! stands for a newline and `\t` for a tab. The first line whose arguments match is the answer. A
+//! command with no answer exits 99. It runs nothing.
 const std = @import("std");
 
 pub fn main() !u8 {
@@ -29,7 +29,8 @@ pub fn main() !u8 {
         const want = cols.next() orelse continue;
         const stdout = cols.next() orelse "";
         if (!std.mem.eql(u8, want, joined)) continue;
-        try std.fs.File.stdout().writeAll(try std.mem.replaceOwned(u8, a, stdout, "\\n", "\n"));
+        const lines_out = try std.mem.replaceOwned(u8, a, stdout, "\\n", "\n");
+        try std.fs.File.stdout().writeAll(try std.mem.replaceOwned(u8, a, lines_out, "\\t", "\t"));
         return try std.fmt.parseInt(u8, code, 10);
     }
     return 99;

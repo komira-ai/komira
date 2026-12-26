@@ -8,12 +8,18 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # parse_content_range and check_partial (a 206's Content-Range read and held
 # against the range asked for, for any server; objectstore_s3 calls them),
 # a response body read in pieces of a fixed window (body_pieces.mojo;
-# test_body_pieces), and an object-store HTTP adapter. It depends on http_core
-# and not on http_server.
+# test_body_pieces), ClientTlsConnector (trust of one given CA file or the
+# bundled roots of crypto, a client certificate read again before each
+# request), JudgedAddressConnector, AddressGuard, UnixConnector, the
+# Retry-After reader, and an object-store HTTP adapter. It depends on
+# http_core and not on http_server; crypto gives the bundled roots and
+# encoding their PEM form.
 #
 # The TLS tests read the certificates of http_core (exported there); the
 # h2 corpus test reads tests/fuzz_corpus; two source-census tests read the
-# client files whose shape they pin.
+# client files whose shape they pin. runtime_paths is declared because the
+# tests that write files or bind a socket path take their scratch directory
+# from `test_tmpdir()`.
 
 mojo_library(
     name = "http_client",
@@ -22,9 +28,12 @@ mojo_library(
         "//src/async_rt:async_rt",
         "//src/clock:clock",
         "//src/containers:containers",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
         "//src/http_core:http_core",
         "//src/libc:libc",
         "//src/net:net",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
         "tests/test_L1_tls13_only_server.mojo",
@@ -56,6 +65,7 @@ mojo_library(
         "tests/test_L2_special_status_framing.mojo",
         "tests/test_L2_tls_connector_construction.mojo",
         "tests/test_L2_tls_starttls_upgrade.mojo",
+        "tests/test_address_guard.mojo",
         "tests/test_body.mojo",
         "tests/test_body_drain_deadline.mojo",
         "tests/test_body_drain_deadline_survives_byte_dribble.mojo",
@@ -65,6 +75,8 @@ mojo_library(
         "tests/test_broker_keepalive_reuse_across_ticks.mojo",
         "tests/test_bulk_extend_recv_buf.mojo",
         "tests/test_client_send_buffered_honors_request_timeout.mojo",
+        "tests/test_client_tls_on_loopback.mojo",
+        "tests/test_client_tls_refusals.mojo",
         "tests/test_clock.mojo",
         "tests/test_content_length_body_cap.mojo",
         "tests/test_content_range.mojo",
@@ -125,6 +137,7 @@ mojo_library(
         "tests/test_request_timeout_binds_on_h2_and_h1.mojo",
         "tests/test_request_writer.mojo",
         "tests/test_response_parser.mojo",
+        "tests/test_retry_after.mojo",
         "tests/test_retry_layer.mojo",
         "tests/test_rng.mojo",
         "tests/test_rss_gate.mojo",
@@ -137,6 +150,7 @@ mojo_library(
         "tests/test_streaming_scheme_check.mojo",
         "tests/test_timeout_layer.mojo",
         "tests/test_timeout_layer_bounds_wall_time.mojo",
+        "tests/test_unix_connector.mojo",
         "tests/test_url.mojo",
     ],
     test_data = {
@@ -201,6 +215,25 @@ mojo_library(
         "tests/test_L2_tls_starttls_upgrade.mojo": {
             "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
             "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+        },
+        "tests/test_client_tls_on_loopback.mojo": {
+            "src/http_core/tests/fixtures/tls/client_cert.pem": "//src/http_core:tests/fixtures/tls/client_cert.pem",
+            "src/http_core/tests/fixtures/tls/client_key.pem": "//src/http_core:tests/fixtures/tls/client_key.pem",
+            "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+            "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+            "src/http_core/tests/fixtures/tls/other_ca.pem": "//src/http_core:tests/fixtures/tls/other_ca.pem",
+            "src/http_core/tests/fixtures/tls/other_client_cert.pem": "//src/http_core:tests/fixtures/tls/other_client_cert.pem",
+            "src/http_core/tests/fixtures/tls/other_client_key.pem": "//src/http_core:tests/fixtures/tls/other_client_key.pem",
+            "src/http_core/tests/fixtures/tls/other_leaf_cert.pem": "//src/http_core:tests/fixtures/tls/other_leaf_cert.pem",
+            "src/http_core/tests/fixtures/tls/other_leaf_key.pem": "//src/http_core:tests/fixtures/tls/other_leaf_key.pem",
+            "src/http_core/tests/fixtures/tls/root_ca.pem": "//src/http_core:tests/fixtures/tls/root_ca.pem",
+        },
+        "tests/test_client_tls_refusals.mojo": {
+            "src/http_core/tests/fixtures/tls/client_cert.pem": "//src/http_core:tests/fixtures/tls/client_cert.pem",
+            "src/http_core/tests/fixtures/tls/client_key.pem": "//src/http_core:tests/fixtures/tls/client_key.pem",
+            "src/http_core/tests/fixtures/tls/other_client_cert.pem": "//src/http_core:tests/fixtures/tls/other_client_cert.pem",
+            "src/http_core/tests/fixtures/tls/other_client_key.pem": "//src/http_core:tests/fixtures/tls/other_client_key.pem",
+            "src/http_core/tests/fixtures/tls/root_ca.pem": "//src/http_core:tests/fixtures/tls/root_ca.pem",
         },
         "tests/test_dial_resolve_is_lazy.mojo": [
             "client.mojo",

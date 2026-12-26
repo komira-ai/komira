@@ -298,7 +298,7 @@ def test_an_unserved_source_kind_is_refused_listing_the_served_ones() raises:
             "pipeline_exec: source kind 200 of segment 0 is not served"
             " (SOURCE_PARQUET, SOURCE_BATCH, SOURCE_SINK_OUTPUT, SOURCE_CSV,"
             " SOURCE_ICEBERG, SOURCE_CONCAT, SOURCE_JSONL, SOURCE_ARROW_IPC,"
-            " SOURCE_GENERATE_SERIES and SOURCE_ORC are)"
+            " SOURCE_GENERATE_SERIES, SOURCE_ORC and SOURCE_AVRO are)"
         )
     ):
         _ = run_plan(
