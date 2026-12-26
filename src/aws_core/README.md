@@ -232,6 +232,38 @@ def main() raises:
     assert_equal(resolve_aws_region(params, env, files), "eu-west-1")
 ```
 
+An STS AssumeRole with an inline session policy, which narrows what the
+returned credential may do: the policy is the form's last field, inside the
+signed body. The signature is the one an independent SigV4 implementation
+computes for the same bytes:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from aws_core import AwsCredential, build_assume_role
+
+var policy = String(
+    '{"Statement":[{"Effect":"Allow","Action":["s3:PutObject","s3:DeleteObject"],'
+    + '"Resource":"arn:aws:s3:::example-logs/js-0123456789abcdef/*"}]}'
+)
+var req = build_assume_role(
+    String("arn:aws:iam::123456789012:role/example-log-role"),
+    String("js-0123456789abcdef"),
+    String(""),  # no external id
+    String("3600"),
+    String("us-west-2"),
+    AwsCredential(String("AKIAIOSFODNN7EXAMPLE"), String("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"), String("")),
+    String("20260915T120000Z"),
+    policy=policy,
+)
+assert_true(req.body_text().find("&DurationSeconds=3600&Policy=%7B%22Statement%22") > 0)
+assert_equal(
+    req.header("Authorization"),
+    "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20260915/us-west-2/sts/aws4_request, "
+    + "SignedHeaders=content-type;host;x-amz-date, "
+    + "Signature=5825371a9d591327714767407a5e0b81101775ca366ffb830577780016504a0c",
+)
+```
+
 Reading a failed answer: an awsJson error (the code from `__type`, cut to
 its short name) and an awsQuery error document:
 

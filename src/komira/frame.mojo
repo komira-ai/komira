@@ -47,10 +47,10 @@ from ._plan import (
     verb,
     write_target,
 )
-from ._run import CSV, NDJSON, Scan, parquet_scan, run_frame, run_frame_reporting, write_frame
+from ._run import CSV, NDJSON, Scan, files_scan, parquet_scan, run_frame, run_frame_reporting, write_frame
 from ._sink import csv_options, parquet_codec, path_of, shown, text_codec, write_options
 from .expr import Expr, col
-from .files import _scheme_length, files
+from .files import Files, _is_object_store, _scheme_length, files
 from .progress import Progress
 from .result import Result
 from ._session import Session
@@ -66,6 +66,13 @@ struct LazyFrame(Copyable, Movable):
     def __init__(out self, *, var _scan: Scan, var _verbs: List[Verb]):
         self._scan = _scan^
         self._verbs = _verbs^
+
+    def _source_name(self, mut session: Session) -> String:
+        """The name this frame's `files` source is bound as on `session`; "" for
+        a scan that binds nothing."""
+        if self._scan.source:
+            return session._next_source_name()
+        return String("")
 
     def _then(self, var v: Verb) -> LazyFrame:
         var verbs = self._verbs.copy()
@@ -169,7 +176,8 @@ struct LazyFrame(Copyable, Movable):
         that, and its plan runs on. On a library of ABI 1.11 the plan cannot
         be interrupted."""
         var session = Session()
-        return run_frame(session._lib, session._ctx, self._scan, self._verbs)
+        var name = self._source_name(session)
+        return run_frame(session._lib, session._ctx, self._scan, self._verbs, name)
 
     def collect[P: Progress](self, mut progress: P) raises KomiraError -> Result:
         """`collect`, with `progress(done, total)` called with the plan
@@ -178,7 +186,8 @@ struct LazyFrame(Copyable, Movable):
         run and is raised from here. A library of ABI 1.11 has no run handle
         to read the progress from: LIBRARY_VERSION_UNSUPPORTED."""
         var session = Session()
-        return run_frame_reporting(session._lib, session._ctx, self._scan, self._verbs, progress)
+        var name = self._source_name(session)
+        return run_frame_reporting(session._lib, session._ctx, self._scan, self._verbs, progress, name)
 
     # Each sink runs the query in a new Session, as `collect` does, and the
     # library writes its rows to the file `path`: a local path, made absolute
@@ -258,7 +267,8 @@ struct LazyFrame(Copyable, Movable):
 
     def _write(self, var target: WireWriteTarget) raises KomiraError:
         var session = Session()
-        write_frame(session._lib, session._ctx, self._scan, self._verbs, target^)
+        var name = self._source_name(session)
+        write_frame(session._lib, session._ctx, self._scan, self._verbs, target^, name)
 
 
 struct LazyGroupBy(Copyable, Movable):
@@ -292,6 +302,71 @@ def scan_parquet(source: String) raises KomiraError -> LazyFrame:
             code=String(ARGUMENT_INVALID),
         )
     return LazyFrame(_scan=parquet_scan(location^), _verbs=List[Verb]())
+
+
+def scan_parquet(source: Files) raises KomiraError -> LazyFrame:
+    """A LazyFrame over the Parquet files of the `files` value `source`, local
+    or in an object store (`s3://`, `gs://`, `az://` and their other
+    schemes). Nothing is read until `collect` or a sink: then its credential
+    is sealed on the frame's own session, the source bound there under a name
+    of the session (`#frame-source-<n>`), and the plan built over the files
+    the library lists. The plan carries that name, the keys and the schema,
+    never the credential. A library older than ABI 1.15 refuses it
+    (LIBRARY_VERSION_UNSUPPORTED) before anything is sealed; one that cannot read
+    the source refuses it by name when it is bound (for example
+    STORAGE_REGION_UNKNOWN, or STORAGE_URL_REFUSED for `https://`)."""
+    return LazyFrame(_scan=files_scan(source.copy()), _verbs=List[Verb]())
+
+
+def _refuse_url(reader: String, kind: String, source: Files) -> KomiraError:
+    """The refusal of a CSV or JSON reader given a `files` value of a URL,
+    naming what is missing: an object store's (`s3://`, `gs://`, `az://` and
+    their other schemes) is BIND_SOURCE_UNSUPPORTED, since the engine has no
+    reader of CSV or JSON objects in an object store yet; any other scheme's,
+    `https://` among them, is STORAGE_URL_REFUSED, since the library has no
+    source of those locations yet."""
+    var location = source.location()
+    var scheme = String(location[byte = : location.find("://").or_else(-1)])
+    if _is_object_store(scheme):
+        return KomiraError(
+            Stage.SETUP,
+            "BIND_SOURCE_UNSUPPORTED: " + reader + " was given a files source of '" + scheme + "://', and the"
+            " engine does not read " + kind + " objects from an object store yet: that needs an object-store"
+            " reader of CSV and JSON objects, which is not built. Parquet objects of an object store are read"
+            " by scan_parquet, and a local " + kind + " file by a files source of its path",
+            code=String("BIND_SOURCE_UNSUPPORTED"),
+        )
+    var missing: String
+    if scheme == "http" or scheme == "https":
+        missing = "an " + scheme + ":// source, with its credential rules, is not built (komira-ai/komira#2345)"
+    else:
+        missing = "no store of this library reads '" + scheme + "://' locations"
+    return KomiraError(
+        Stage.SETUP,
+        "STORAGE_URL_REFUSED: " + reader + " was given a files source of '" + scheme + "://', which this"
+        " library does not read: " + missing + ". A local " + kind + " file is read by a files source of its path",
+        code=String("STORAGE_URL_REFUSED"),
+    )
+
+
+def scan_csv(source: Files, *, separator: String = ",", has_header: Bool = True) raises KomiraError -> LazyFrame:
+    """`scan_csv` over the local file a `files` value names, read as its path.
+    A `files` value of a URL is refused before the library is called, naming
+    what is missing (`_refuse_url`): an object store's is
+    BIND_SOURCE_UNSUPPORTED, since the engine does not read CSV objects from
+    an object store yet, and any other URL's, `https://` among them,
+    STORAGE_URL_REFUSED."""
+    if source._is_url():
+        raise _refuse_url("scan_csv", "CSV", source)
+    return scan_csv(source.location(), separator=separator, has_header=has_header)
+
+
+def scan_ndjson(source: Files) raises KomiraError -> LazyFrame:
+    """`scan_ndjson` over the local file a `files` value names, refused for a
+    URL as `scan_csv` refuses it."""
+    if source._is_url():
+        raise _refuse_url("scan_ndjson", "JSON", source)
+    return scan_ndjson(source.location())
 
 
 def scan_csv(source: String, *, separator: String = ",", has_header: Bool = True) raises KomiraError -> LazyFrame:

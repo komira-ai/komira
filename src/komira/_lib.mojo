@@ -26,6 +26,12 @@
 #   `_source_bytes` asks for the length into a List[UInt64] it owns, with an
 #   empty List[UInt8] and a capacity of 0, then for the bytes into a
 #   List[UInt8] of exactly that length, which it returns.
+# - Credential names, field values and a source's WireBoundSource bytes (the
+#   calls komira_credential_add, _set and _seal and komira_bind_source): a
+#   NUL-ended copy of the name, an Int32 slot for the id the library writes, and
+#   a List[UInt8] of the value or the bytes, each owned by the calling frame and
+#   borrowed for the one call; the library copies what it keeps. WireParquetSource
+#   bytes of komira_bound_source: `bound_source` asks as `_source_bytes` does.
 # - Error text and code (the two-call protocol of komira_last_error and
 #   komira_last_error_code): `_two_call` asks for the length into a List[UInt64]
 #   it owns, then for the bytes into a List[UInt8] of exactly that length, and
@@ -59,6 +65,11 @@ the CPU is checked against x86-64-v3, the level the library is built for. After
 it is opened, its ABI version must be 1.11 or a later 1.x (`komira_parquet_source`
 is 1.11; `komira_csv_binding` and `komira_json_binding` are 1.1), and every call
 this package makes must be there.
+
+A frame over a `files` source also needs komira_credential_add, _set and _seal
+(1.2), komira_bind_source (1.14) and komira_bound_source (1.15): a library of
+ABI 1.15 or later must have them (`files_calls`); an older one opens as before
+and refuses such a frame, before anything is sealed (`check_files_abi`).
 
 On a library of ABI 1.12 or later, a plan runs under a run handle
 (`_Running`): komira_plan_stream_run on a helper thread, while the calling
@@ -143,6 +154,13 @@ comptime PLAN_RUN_MINOR = 12
 """The ABI minor that added komira_plan_stream_run: a plan runs under a run
 handle on a library of this minor or later."""
 
+comptime FILES_MINOR = 15
+"""The ABI minor that added komira_bound_source, the last call a `files` source
+needs: a frame over one reads on a library of this minor or later."""
+
+comptime KOMIRA_BIND_SESSION: Int32 = 1
+"""The scope of a credential and of a bound source: the session's own."""
+
 comptime POLL_MS: Int32 = 50
 """How long the calling thread waits for a plan's run before it reads the
 run's progress and looks for a SIGINT."""
@@ -164,6 +182,20 @@ def run_calls() -> List[String]:
         "komira_run_cancel",
         "komira_run_progress",
         "komira_plan_stream_run",
+    ]
+
+
+def files_calls() -> List[String]:
+    """The calls a library of ABI 1.15 or later must have besides `calls()`: the
+    sealing of a credential (1.2), and the binding of a source (1.14) and the
+    answer of its Parquet source (1.15). An older library is opened without
+    them, and refuses a frame over a `files` source when it is run."""
+    return [
+        "komira_credential_add",
+        "komira_credential_set",
+        "komira_credential_seal",
+        "komira_bind_source",
+        "komira_bound_source",
     ]
 
 
@@ -359,6 +391,8 @@ def open_library(path: String) raises KomiraError -> Library:
     var names = calls()
     if version % 1000 >= PLAN_RUN_MINOR:
         names.extend(run_calls())
+    if version % 1000 >= FILES_MINOR:
+        names.extend(files_calls())
     for i in range(len(names)):
         ref name = names[i]
         if not slot[].check_symbol(name):
@@ -828,6 +862,114 @@ def json_binding(lib: Library, ctx: Int, path: String) raises KomiraError -> Lis
     every column typed as the library infers it (komira_json_binding), read as
     `_source_bytes` reads them."""
     return _source_bytes(lib, ctx, JSON_BINDING, "komira_json_binding", path, 0, False)
+
+
+def check_files_abi(lib: Library) raises KomiraError:
+    """Refuses a library older than ABI 1.15 before a `files` source is read
+    through it, so that nothing is sealed or bound first: LIBRARY_VERSION_UNSUPPORTED
+    naming komira_bound_source and both versions."""
+    var minor = lib.version % 1000
+    if minor < FILES_MINOR:
+        raise KomiraError(
+            Stage.SETUP,
+            String("reading a files source needs komira_bound_source, which is ABI 1.") + String(FILES_MINOR)
+            + "; libkomira at " + lib.path + " has ABI version " + String(lib.version // 1000) + "." + String(minor),
+            code=String(LIBRARY_VERSION_UNSUPPORTED),
+        )
+
+
+def credential_add(lib: Library, ctx: Int, kind: Int, name: String) raises KomiraError -> Int:
+    """Opens the definition of a credential of `kind` (a KOMIRA_CRED_*) named
+    `name` (komira_credential_add) and answers its id."""
+    var c_name = c_string("name", name)
+    var out = List[Int32](length=1, fill=0)
+    # SAFETY: `c_name` and `out` are lists this frame owns and keeps alive
+    # across the call, borrowed for it; the library reads the name and writes
+    # one Int32 into `out`, and keeps no pointer.
+    var rc = Int(lib.handle[].call["komira_credential_add", Int32](ctx, Int32(kind), c_name.unsafe_ptr(), out.unsafe_ptr()))
+    if rc != KOMIRA_OK:
+        raise refusal(lib, ctx, "komira_credential_add", rc)
+    return Int(out[0])
+
+
+def credential_set(lib: Library, ctx: Int, cred_id: Int, field: Int, value: String) raises KomiraError:
+    """Sets the field `field` (a KOMIRA_FIELD_*) of the open definition
+    `cred_id` to the bytes of `value` (komira_credential_set). The refusal's
+    text is the library's, which holds no value."""
+    var bytes = List[UInt8](value.as_bytes())
+    # SAFETY: `bytes` is a list this frame owns and keeps alive across the
+    # call, borrowed for it; the library copies len(bytes) bytes and keeps no
+    # pointer.
+    var rc = Int(
+        lib.handle[].call["komira_credential_set", Int32](
+            ctx, Int32(cred_id), Int32(field), bytes.unsafe_ptr(), UInt64(len(bytes))
+        )
+    )
+    if rc != KOMIRA_OK:
+        raise refusal(lib, ctx, "komira_credential_set", rc)
+
+
+def credential_seal(lib: Library, ctx: Int, cred_id: Int) raises KomiraError:
+    """Makes the definition `cred_id` the session's value of its name
+    (komira_credential_seal)."""
+    var rc = Int(lib.handle[].call["komira_credential_seal", Int32](ctx, Int32(cred_id), KOMIRA_BIND_SESSION))
+    if rc != KOMIRA_OK:
+        raise refusal(lib, ctx, "komira_credential_seal", rc)
+
+
+def bind_source(lib: Library, ctx: Int, name: String, wire: List[UInt8]) raises KomiraError:
+    """Binds `name` on the session to the source of the WireBoundSource bytes
+    `wire` (komira_bind_source, session scope)."""
+    var c_name = c_string("name", name)
+    # SAFETY: `c_name` and `wire` are lists the caller owns and keeps alive
+    # across the call, borrowed for it; the library decodes the bytes and
+    # keeps no pointer.
+    var rc = Int(
+        lib.handle[].call["komira_bind_source", Int32](
+            ctx, c_name.unsafe_ptr(), wire.unsafe_ptr(), UInt64(len(wire)), KOMIRA_BIND_SESSION
+        )
+    )
+    if rc != KOMIRA_OK:
+        raise refusal(lib, ctx, "komira_bind_source", rc)
+
+
+def _bound_call(lib: Library, ctx: Int, c_name: List[UInt8], mut buf: List[UInt8], mut got: List[UInt64]) -> Int:
+    # SAFETY: `c_name`, `buf` and `got` are lists the caller owns and keeps
+    # alive across the call, borrowed for it; the library reads the name,
+    # writes at most len(buf) bytes into `buf` and one UInt64 into `got`, and
+    # keeps no pointer. An empty `buf` goes with a capacity of 0.
+    return Int(
+        lib.handle[].call["komira_bound_source", Int32](
+            ctx, c_name.unsafe_ptr(), buf.unsafe_ptr(), UInt64(len(buf)), got.unsafe_ptr()
+        )
+    )
+
+
+def bound_source(lib: Library, ctx: Int, name: String) raises KomiraError -> List[UInt8]:
+    """The WireParquetSource bytes of the table `name` bound on the session
+    (komira_bound_source), by the two-call protocol of `_source_bytes`."""
+    var c_name = c_string("name", name)
+    var buf = List[UInt8]()
+    var need = List[UInt64](length=1, fill=0)
+    var rc = _bound_call(lib, ctx, c_name, buf, need)
+    if rc == KOMIRA_OK:
+        return List[UInt8]()
+    if rc != KOMIRA_ERR_BUFFER_TOO_SMALL:
+        raise refusal(lib, ctx, "komira_bound_source", rc)
+    var n = Int(need[0])
+    buf = List[UInt8](length=n, fill=0)
+    var got = List[UInt64](length=1, fill=0)
+    rc = _bound_call(lib, ctx, c_name, buf, got)
+    if rc != KOMIRA_OK:
+        raise refusal(lib, ctx, "komira_bound_source", rc)
+    if Int(got[0]) != n:
+        raise KomiraError(
+            Stage.BIND,
+            "komira_bound_source changed its length between the two calls",
+            code=String(RESULT_NOT_READ),
+            status=rc,
+        )
+    return buf^
 
 
 def working_directory() raises KomiraError -> String:

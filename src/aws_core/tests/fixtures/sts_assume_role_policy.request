@@ -1,0 +1,8 @@
+POST / HTTP/1.1
+Host: sts.us-west-2.amazonaws.com
+Content-Type: application/x-www-form-urlencoded; charset=utf-8
+Content-Length: 390
+X-Amz-Date: 20260915T120000Z
+Authorization: AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20260915/us-west-2/sts/aws4_request, SignedHeaders=content-type;host;x-amz-date, Signature=5825371a9d591327714767407a5e0b81101775ca366ffb830577780016504a0c
+
+Action=AssumeRole&Version=2011-06-15&RoleArn=arn%3Aaws%3Aiam%3A%3A123456789012%3Arole%2Fexample-log-role&RoleSessionName=js-0123456789abcdef&DurationSeconds=3600&Policy=%7B%22Statement%22%3A%5B%7B%22Effect%22%3A%22Allow%22%2C%22Action%22%3A%5B%22s3%3APutObject%22%2C%22s3%3ADeleteObject%22%5D%2C%22Resource%22%3A%22arn%3Aaws%3As3%3A%3A%3Aexample-logs%2Fjs-0123456789abcdef%2F%2A%22%7D%5D%7D

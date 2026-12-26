@@ -22,7 +22,11 @@ context by the workers it asks for. The decimal digits of that word choose:
 - ten thousands: komira_parquet_source, komira_csv_binding and
   komira_json_binding: 0 status -3; then, over the bytes `abc`, the tens
   digit's meanings for komira_last_error from 1 on (1 the bytes; 2 a length
-  that changes; 3 none; 4 status -2 on the second call).
+  that changes; 3 none; 4 status -2 on the second call);
+- hundred thousands: komira_credential_add, komira_credential_set,
+  komira_credential_seal and komira_bind_source: 0 status 0; otherwise status
+  -3. komira_credential_add writes the id 7. komira_bound_source answers as
+  komira_parquet_source does, by the ten thousands digit.
 
 komira_ctx_free does nothing. The stand-in has no SQL call: komira makes none.
 """
@@ -172,3 +176,51 @@ def komira_json_binding(
     out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     return komira_parquet_source(ctx, path, 0, buf, cap, out_len)
+
+
+@export
+def komira_credential_add(
+    ctx: Int,
+    kind: Int32,
+    name: Int,
+    # SAFETY: the caller's one Int32 id slot (a List[Int32] of length 1), alive
+    # for this call; written once, and no pointer is kept after it returns.
+    out_id: Pointer[Int32, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    if _digit(ctx, 100000) != 0:
+        return -3
+    out_id[] = 7
+    return 0
+
+
+@export
+def komira_credential_set(ctx: Int, cred_id: Int32, field: Int32, value: Int, value_len: UInt64) abi("C") -> Int32:
+    return 0 if _digit(ctx, 100000) == 0 else -3
+
+
+@export
+def komira_credential_seal(ctx: Int, cred_id: Int32, scope: Int32) abi("C") -> Int32:
+    return 0 if _digit(ctx, 100000) == 0 else -3
+
+
+@export
+def komira_bind_source(ctx: Int, name: Int, source: Int, source_len: UInt64, scope: Int32) abi("C") -> Int32:
+    return 0 if _digit(ctx, 100000) == 0 else -3
+
+
+@export
+def komira_bound_source(
+    ctx: Int,
+    name: Int,
+    # SAFETY: the caller's buffer (komira._lib.bound_source's List[UInt8]),
+    # alive for this call and writable for `cap` bytes; forwarded to
+    # komira_parquet_source, which writes at most `cap` bytes into it and keeps
+    # no pointer after it returns.
+    buf: Pointer[UInt8, MutUntrackedOrigin],
+    cap: UInt64,
+    # SAFETY: the caller's one UInt64 length slot (a List[UInt64] of length 1),
+    # alive for this call; forwarded to komira_parquet_source, which writes it
+    # once and keeps no pointer after it returns.
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    return komira_parquet_source(ctx, name, 0, buf, cap, out_len)
