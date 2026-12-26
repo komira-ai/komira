@@ -14,7 +14,7 @@
 # This module is the SOLE owner of the `rename`/`unlink` external_calls in the
 # `log` package (one declaration per FFI symbol). The public API takes/returns
 # only `String` + `Bool`/`raises` — no `UnsafePointer` crosses. The
-# `as_c_string_slice().unsafe_ptr()` cast is confined to the two call sites
+# `as_c_string_span().ptr()` cast is confined to the two call sites
 # below with `# SAFETY:` notes; the path String is held alive across the
 # syscall by a local var.
 # =============================================================================
@@ -36,8 +36,8 @@ def rename_path(src: String, dst: String) raises:
     # synchronous syscall; the kernel copies the path bytes and returns. The
     # NUL-terminated views never escape this function. `rename` is fixed-arity.
     var rc = external_call["rename", Int32](
-        s.as_c_string_slice().unsafe_ptr(),
-        d.as_c_string_slice().unsafe_ptr(),
+        s.as_c_string_span().ptr(),
+        d.as_c_string_span().ptr(),
     )
     if Int(rc) != 0:
         raise Error(
@@ -55,7 +55,7 @@ def unlink_path(path: String) raises:
     # SAFETY: `p` holds the path bytes alive across the syscall; the kernel
     # copies the path and returns. `unlink` is fixed-arity.
     var rc = external_call["unlink", Int32](
-        p.as_c_string_slice().unsafe_ptr()
+        p.as_c_string_span().ptr()
     )
     if Int(rc) != 0:
         raise Error(

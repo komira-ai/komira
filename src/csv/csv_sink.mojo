@@ -121,11 +121,11 @@ def _path_exists(path: String) -> Bool:
     Used by `CsvSink.init_sink` to decide whether we are *creating* the file
     (so we may unlink it on error) or overwriting a pre-existing one (which the
     user may want preserved — same non-transactional `COPY` semantics)."""
-    # `as_c_string_slice()` is a mutating method (appends a NUL) — needs an
+    # `as_c_string_span()` is a mutating method (appends a NUL) — needs an
     # owned local that outlives the external_call. F_OK == 0.
     var p = path
     var rc = external_call["access", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int32(0)
+        p.as_c_string_span().ptr(), Int32(0)
     )
     return rc == 0
 
@@ -135,7 +135,7 @@ def _best_effort_unlink(path: String):
     of a half-written `.csv` (a plan that raised mid-write left a partial
     file)."""
     var p = path
-    _ = external_call["remove", Int32](p.as_c_string_slice().unsafe_ptr())
+    _ = external_call["remove", Int32](p.as_c_string_span().ptr())
 
 
 # =============================================================================
