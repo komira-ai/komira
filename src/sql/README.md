@@ -101,8 +101,8 @@ replaces an earlier declaration of the same name.
 
 `sql.sql_tvf_bind` gives the `read_csv`, `read_json`, `read_avro` and `read_orc`
 table functions their schema at bind time and builds their scan leaf. A CSV
-schema is inferred from a bounded prefix with the call's `delimiter` and
-`has_header` (`all_varchar` then types every column STRING); a JSONL schema is
+schema is inferred from a bounded prefix with the call's `delimiter`,
+`has_header` and `skip` (`all_varchar` then types every column STRING); a JSONL schema is
 inferred from a newline-snapped 256 KiB prefix; an Avro schema is read from the
 OCF container header; an ORC schema is read from the file footer (no row is decoded),
 and a column type outside BOOLEAN, TINYINT, SMALLINT, INTEGER, BIGINT, FLOAT, DOUBLE,

@@ -1,6 +1,6 @@
 # How do I read a CSV with an odd delimiter, no header or extra lines?
 
-Name the delimiter, `read_csv('<file>', delim = '|')`, and read a file with no header line with `read_csv('<file>', header = false)`. Lines to skip above the header are not read yet.
+Name the delimiter, `read_csv('<file>', delim = '|')`, read a file with no header line with `read_csv('<file>', header = false)`, and skip the lines above the header with `read_csv('<file>', skip = n)`.
 
 The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
 
@@ -15,7 +15,7 @@ To run the statements:
 - The input files are made in the example itself, each with `COPY (<query of literal rows>) TO '<file>' (FORMAT csv, ...)`, which answers one column, `Count`, with the number of rows it wrote. `DELIMITER` is the character `COPY` writes between the cells, and `HEADER false` writes no header line; a cell that holds the delimiter is quoted (`"Bo, Jr."`).
 - A delimiter is one ASCII character: `|`, `;`, a tab, or any other single ASCII character.
 - A file with no header line: `read_csv('<file>', header = false)` reads every line as a row, and names the columns `column0`, `column1`, ... as DuckDB does (with eleven or more columns the index is padded to the same width: `column00`, `column01`, ..., `column10`).
-- Skipping lines above the header (DuckDB's `skip`) is not read yet: `read_csv` refuses the `skip` option by name rather than ignore it. `probe_skip_lines.sql` beside this page tries it and must fail with the line in `probe_skip_lines.error.txt`. komira-ai/komira#2365 tracks it. The day the probe runs to the end, this page's check goes red, and the page and the catalogue status change with it.
+- Lines above the header: `read_csv('<file>', skip = n)` skips the first `n` lines, as DuckDB's `skip` does, and the next line holds the column names (or the first record, with `header = false`). A skipped line ends at a line feed, a carriage return plus line feed, or a lone carriage return, and a quote in it does not open a field. A negative `skip` is refused, and a `skip` that leaves no line to read is refused with `CSV_SKIP_PAST_END`.
 - Every value the example prints is an integer or a string, so the Python lines and the TypeScript lines print the same bytes.
 - Rows come back in no promised order unless the query sorts them, so every query that returns more than one row ends in `ORDER BY`.
 

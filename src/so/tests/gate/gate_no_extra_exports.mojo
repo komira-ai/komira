@@ -82,6 +82,7 @@ def _exports() -> List[String]:
         "komira_parquet_schema",
         "komira_parquet_source",
         "komira_csv_binding",
+        "komira_csv_binding_with_skip",
         "komira_json_binding",
         "komira_plan_render",
         "komira_credential_add",
