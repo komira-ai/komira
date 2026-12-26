@@ -55,7 +55,7 @@ mojo_binary(
 tpch_sf1_data(
     name = "tpch_sf1",
     answers = ":komira_tpch_answers_main",
-    stage = "//src/bench_q6_phases:komira_bench_q6_stage_main",
+    stage = "//src/sql_shell:komira_bench_q6_stage_main",
     tpch_extension = "//third_party/duckdb:tpch.duckdb_extension.gz",
     visibility = ["PUBLIC"],
 )

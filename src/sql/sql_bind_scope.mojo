@@ -598,7 +598,7 @@ def _dedupe_join_right(
 #
 # A plain `*` is every column of the FROM scope, in order. Two forms narrow
 # it, as DuckDB does (the messages quoted are DuckDB's; the oracle test
-# sdk_exec/tests/test_run_sql_star_exclude.mojo holds the answers to the
+# sql_shell/tests/test_run_sql_star_exclude.mojo holds the answers to the
 # pinned DuckDB):
 #
 #   `q.*`               the columns of the one relation `q` names, in its

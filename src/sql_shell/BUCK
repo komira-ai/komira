@@ -1,6 +1,10 @@
+load(":bench_plans.bzl", "bench_plans")
+load(":copy_cases.bzl", "copy_cases")
+load(":q6_probe.bzl", "q6_phase_probe")
 load("@komira//src/tests/conformance/komira_sql_conformance:tables.bzl", "CORPUS_TABLES")
 load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
-load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library", "mojo_test")
+load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 
 # The SQL shell's library (docs/design/sql_frontend.md, section 2.4): what the
 # SQL process holds for one session. `SqlShell` owns a table catalog (sql's
@@ -46,6 +50,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 # - test_library: the checks before libkomira is used and every way a
 #   refusal of the plan door is read, against komira's stand-in libraries.
 # - test_output: the table, CSV and Arrow output of answers built in process.
+# - test_run_sql_*: the engine's SQL door (sdk_exec's `run_sql`) driven
+#   from SQL text, held to DuckDB's answers (the oracle blocks below) or to
+#   answers the test computes; each file's header says what it covers.
 # - test_script: SQL text split into statements at `;`, with their positions.
 # - test_shell: queries, COPY files and refusals against libkomira itself,
 #   each held to what `run_sql` answers or refuses.
@@ -57,8 +64,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 # the thread a run waits on) and `komira_sql_input` (native/, a poll and a
 # read of the input). sdk_exec (the engine's `run_sql`, the old path
 # the tests compare with), komira_corpus_answer (an answer as the corpus
-# writes DuckDB's), komira_plan_harness (the canonical result text) and
-# runtime_paths are for the welded tests only.
+# writes DuckDB's), komira_plan_harness (the canonical result text),
+# runtime_paths, and the object-store fakes and clients the test_run_sql_*
+# files read a bucket through are for the welded tests only.
 _CONFORMANCE = "//src/tests/conformance/komira_sql_conformance:"
 
 # The corpus as its runners read it: every case and its answer, the refusal
@@ -156,6 +164,975 @@ _DEPS = [
     "//src/zlib:zlib",
 ]
 
+# The test data of the test_run_sql_* tests below is a block per test (its
+# cases, its oracle, its *_TEST_DATA map) and one `test_data` entry per test.
+# The existing blocks keep the order they were added in and are not
+# re-sorted. A new one is placed by name all the same: a new block directly
+# after the block of the test whose name sorts last before its own, and a new
+# list or `test_data` entry on its own line directly after the entry that
+# sorts last before it (first when none does), never at the end.
+
+
+# DuckDB's answers for test_run_sql_csv: each line of tests/csv/cases.sql runs
+# one query over the committed CSV files and writes its answer.
+_CSV_CASES = [
+    "typed_types",
+    "typed_rows",
+    "typed_filter",
+    "typed_group",
+    "typed_agg",
+    "typed_varchar",
+    "quoted_types",
+    "quoted_rows",
+    "nulls_types",
+    "nulls_rows",
+    "nulls_counts",
+    "nulls_filter",
+    "nulls_group",
+    "pipe_types",
+    "pipe_rows",
+    "header_only_types",
+    "header_only_count",
+    "no_header_types",
+    "no_header_rows",
+    "no_header_filter",
+    "no_header_varchar",
+    "no_header_pipe_types",
+    "no_header_pipe_rows",
+    "no_header_wide_types",
+    "no_header_wide_rows",
+]
+
+_CSV_FILES = [
+    "typed",
+    "quoted",
+    "nulls",
+    "pipe",
+    "header_only",
+    "no_header",
+    "no_header_wide",
+]
+
+sql_oracle(
+    name = "csv_oracle",
+    srcs = ["tests/csv/cases.sql"],
+    inputs = {f + ".csv": "tests/csv/" + f + ".csv" for f in _CSV_FILES},
+    outputs = [c + ".tsv" for c in _CSV_CASES],
+)
+
+_CSV_TEST_DATA = {"cases.sql": "tests/csv/cases.sql"}
+
+_CSV_TEST_DATA.update({f + ".csv": "tests/csv/" + f + ".csv" for f in _CSV_FILES})
+
+_CSV_TEST_DATA.update({c + ".tsv": ":csv_oracle[" + c + ".tsv]" for c in _CSV_CASES})
+
+# DuckDB reading back the Parquet, CSV and JSON files COPY writes, for
+# test_copy_readback_duckdb (the `copy_readback` library at the end of this
+# file). Each line of tests/copy/cases.sql is one case, named by its file up
+# to the first `.`: `:copy_komira` runs every line through run_sql
+# (copy_runner below) and `:copy_readback_oracle` runs the same lines in the
+# pinned DuckDB, then tests/copy/readback.sql compares the two files of each
+# case.
+_COPY_FILES = [
+    "typed_default.parquet",
+    "typed_zstd.parquet",
+    "nulls_gzip.parquet",
+    "nulls_lz4.parquet",
+    "quoted_uncompressed.parquet",
+    "grouped_snappy.parquet",
+    "empty.parquet",
+    "typed_csv.csv",
+    "quoted_csv.csv",
+    "nulls_csv.csv",
+    "empty_string_csv.csv",
+    "empty_csv.csv",
+    "grouped_csv.csv.gz",
+    "typed_zstd_csv.csv.zst",
+    "typed_json.json",
+    "quoted_json.json",
+    "nulls_json.json",
+    "grouped_json.json.gz",
+    "typed_zstd_json.json.zst",
+    "times_default.parquet",
+    "times_csv.csv",
+    "times_json.json",
+    "quoted_semicolon_csv.csv",
+    "nulls_tab_csv.csv",
+    "quoted_escape_csv.csv",
+    "typed_dateformat_csv.csv",
+    "times_format_csv.csv",
+]
+
+# The cases that write a Hive-partitioned directory (PARTITION_BY), named like
+# a file: komira's tree is a directory input of the oracle, and DuckDB's an
+# output directory of it.
+_COPY_DIRS = [
+    "hive_years.parquet",
+    "hive_types.parquet",
+    "hive_nulls.parquet",
+    "hive_escaped.parquet",
+    "hive_csv.csv",
+    "hive_empty.parquet",
+]
+
+_COPY_CASES = [f.split(".")[0] for f in _COPY_FILES + _COPY_DIRS]
+
+# The timestamp and integer cases read a Parquet file the pinned DuckDB
+# writes (tests/copy/times.sql says what it holds).
+sql_oracle(
+    name = "copy_times_input",
+    srcs = ["tests/copy/times.sql"],
+    outputs = ["times.parquet"],
+)
+
+# The DECIMAL, BOOLEAN and DATE partition columns of the hive_types case
+# read a Parquet file the pinned DuckDB writes from typed.csv
+# (tests/copy/typed_decimal.sql says what it holds).
+sql_oracle(
+    name = "copy_typed_decimal_input",
+    srcs = ["tests/copy/typed_decimal.sql"],
+    inputs = {"typed.csv": "tests/csv/typed.csv"},
+    outputs = ["typed_decimal.parquet"],
+)
+
+_COPY_INPUTS = {f + ".csv": "tests/csv/" + f + ".csv" for f in ["typed", "nulls", "quoted"]}
+
+_COPY_INPUTS["times.parquet"] = ":copy_times_input[times.parquet]"
+
+_COPY_INPUTS["typed_decimal.parquet"] = ":copy_typed_decimal_input[typed_decimal.parquet]"
+
+# The program that runs each COPY line of a cases file through run_sql
+# (copy_runner/main.mojo says how).
+mojo_binary(
+    name = "copy_runner",
+    srcs = ["copy_runner/main.mojo"],
+    main = "copy_runner/main.mojo",
+    deps = ["//src/sdk_exec:sdk_exec"],
+)
+
+copy_cases(
+    name = "copy_komira",
+    cases = "tests/copy/cases.sql",
+    inputs = _COPY_INPUTS,
+    outputs = _COPY_FILES + _COPY_DIRS + ["counts.tsv"],
+    runner = ":copy_runner",
+)
+
+_COPY_READBACK_INPUTS = dict(_COPY_INPUTS)
+
+_COPY_READBACK_INPUTS.update({"komira/" + f: ":copy_komira[" + f + "]" for f in _COPY_FILES + _COPY_DIRS})
+
+sql_oracle(
+    name = "copy_readback_oracle",
+    srcs = ["tests/copy/cases.sql", "tests/copy/readback.sql"],
+    inputs = _COPY_READBACK_INPUTS,
+    input_dirs = ["komira/" + d for d in _COPY_DIRS],
+    outputs = _COPY_FILES + [c + ".check.tsv" for c in _COPY_CASES],
+    output_dirs = _COPY_DIRS,
+)
+
+_COPY_TEST_DATA = {"cases.sql": "tests/copy/cases.sql", "counts.tsv": ":copy_komira[counts.tsv]"}
+
+_COPY_TEST_DATA.update({c + ".check.tsv": ":copy_readback_oracle[" + c + ".check.tsv]" for c in _COPY_CASES})
+
+# The trees of two partitioned cases komira reads back itself, DuckDB's and
+# its own (test_copy_readback_duckdb).
+_READ_BACK_TREES = ["hive_years.parquet", "hive_types.parquet"]
+
+_COPY_TEST_DATA.update({"duckdb/" + d: ":copy_readback_oracle[" + d + "]" for d in _READ_BACK_TREES})
+
+_COPY_TEST_DATA.update({"komira/" + d: ":copy_komira[" + d + "]" for d in _READ_BACK_TREES})
+
+# DuckDB's answers for test_run_sql_cte: each line of tests/cte/cases.sql runs
+# one WITH query over the committed tests/cte/sales.csv and writes its answer.
+_CTE_CASES = [
+    "one_filtered_group",
+    "one_chain",
+    "one_unused",
+    "one_null_counts",
+    "one_sorted_body",
+    "one_in_derived",
+    "twice_group",
+    "twice_split",
+    "twice_distinct_thrice",
+    "twice_scan",
+    "twice_limit",
+    "twice_nested",
+    "twice_nested_scan",
+    "twice_self_join",
+    "twice_ungrouped",
+]
+
+sql_oracle(
+    name = "cte_oracle",
+    srcs = ["tests/cte/cases.sql"],
+    inputs = {"sales.csv": "tests/cte/sales.csv"},
+    outputs = [c + ".tsv" for c in _CTE_CASES],
+)
+
+_CTE_TEST_DATA = {
+    "cases.sql": "tests/cte/cases.sql",
+    "sales.csv": "tests/cte/sales.csv",
+}
+
+_CTE_TEST_DATA.update({c + ".tsv": ":cte_oracle[" + c + ".tsv]" for c in _CTE_CASES})
+
+# DuckDB's table and answers for test_run_sql_group_keys_mixed:
+# tests/group_keys_mixed/data.sql writes mixed.parquet, and each line of
+# tests/group_keys_mixed/cases.sql runs one GROUP BY over it and writes its
+# answer.
+_MIXED_CASES = [
+    "int_string_date",
+    "date_string_int",
+    "bigint_int",
+    "bool_decimal_string",
+    "filtered",
+    "having",
+    "count_distinct",
+    "distinct",
+    "all_null",
+    "no_row",
+]
+
+sql_oracle(
+    name = "group_keys_mixed_oracle",
+    srcs = [
+        "tests/group_keys_mixed/data.sql",
+        "tests/group_keys_mixed/cases.sql",
+    ],
+    outputs = ["mixed.parquet"] + [c + ".tsv" for c in _MIXED_CASES],
+)
+
+_MIXED_TEST_DATA = {
+    "cases.sql": "tests/group_keys_mixed/cases.sql",
+    "mixed.parquet": ":group_keys_mixed_oracle[mixed.parquet]",
+}
+
+_MIXED_TEST_DATA.update({c + ".tsv": ":group_keys_mixed_oracle[" + c + ".tsv]" for c in _MIXED_CASES})
+
+# DuckDB's table and answers for test_run_sql_expr_beside_agg:
+# tests/expr_beside_agg/data.sql writes expr.parquet, and each line of
+# tests/expr_beside_agg/cases.sql runs one SELECT with a literal or an
+# expression of the GROUP BY keys beside an aggregate and writes its answer.
+_EXPR_BESIDE_AGG_CASES = [
+    "literal_ungrouped",
+    "literal_ungrouped_no_row",
+    "literal_grouped_no_row",
+    "literal_union_labels",
+    "literal_grouped_union",
+    "int_literal_grouped",
+    "coalesce_of_key",
+    "upper_of_key",
+    "arith_of_key",
+    "expr_of_two_keys",
+    "item_under_where_having",
+]
+
+sql_oracle(
+    name = "expr_beside_agg_oracle",
+    srcs = [
+        "tests/expr_beside_agg/data.sql",
+        "tests/expr_beside_agg/cases.sql",
+    ],
+    outputs = ["expr.parquet"] + [c + ".tsv" for c in _EXPR_BESIDE_AGG_CASES],
+)
+
+_EXPR_BESIDE_AGG_TEST_DATA = {
+    "cases.sql": "tests/expr_beside_agg/cases.sql",
+    "expr.parquet": ":expr_beside_agg_oracle[expr.parquet]",
+}
+
+_EXPR_BESIDE_AGG_TEST_DATA.update({c + ".tsv": ":expr_beside_agg_oracle[" + c + ".tsv]" for c in _EXPR_BESIDE_AGG_CASES})
+
+# DuckDB's table and answers for test_run_sql_date_shift:
+# tests/date_shift/data.sql writes orders.parquet (two DATE columns), and each
+# line of tests/date_shift/cases.sql shifts a DATE column by an INTERVAL or by
+# an integer and writes DuckDB's answer.
+_DATE_SHIFT_CASES = [
+    "date_add_form",
+    "filter_on_integer_shift",
+    "integer_on_left",
+    "interval_chain",
+    "interval_on_left",
+    "minus_integer",
+    "minus_month_interval",
+    "minus_year_clamps",
+    "negative_count_interval",
+    "negative_integer",
+    "plus_days_interval",
+    "plus_integer",
+    "plus_month_clamps",
+    "probe_ship_after_a_week",
+]
+
+sql_oracle(
+    name = "date_shift_oracle",
+    srcs = [
+        "tests/date_shift/data.sql",
+        "tests/date_shift/cases.sql",
+    ],
+    outputs = ["orders.parquet"] + [c + ".tsv" for c in _DATE_SHIFT_CASES],
+)
+
+_DATE_SHIFT_TEST_DATA = {
+    "cases.sql": "tests/date_shift/cases.sql",
+    "orders.parquet": ":date_shift_oracle[orders.parquet]",
+}
+
+_DATE_SHIFT_TEST_DATA.update({c + ".tsv": ":date_shift_oracle[" + c + ".tsv]" for c in _DATE_SHIFT_CASES})
+
+# DuckDB's tables and answers for test_run_sql_star_exclude:
+# tests/star_exclude/data.sql writes orders.parquet and customers.parquet, and
+# each line of tests/star_exclude/cases.sql runs one SELECT of a star with an
+# EXCLUDE list or a table-qualified star and writes its answer.
+_STAR_EXCLUDE_CASES = [
+    "exclude_one",
+    "exclude_two_any_case",
+    "exclude_bare_name",
+    "exclude_under_where",
+    "exclude_order_by_dropped",
+    "exclude_distinct",
+    "exclude_in_cte",
+    "exclude_join_key",
+    "qualified_left_exclude",
+    "qualified_right",
+    "qualified_right_of_left_join",
+]
+
+sql_oracle(
+    name = "star_exclude_oracle",
+    srcs = [
+        "tests/star_exclude/data.sql",
+        "tests/star_exclude/cases.sql",
+    ],
+    outputs = ["orders.parquet", "customers.parquet"] + [c + ".tsv" for c in _STAR_EXCLUDE_CASES],
+)
+
+_STAR_EXCLUDE_TEST_DATA = {
+    "cases.sql": "tests/star_exclude/cases.sql",
+    "customers.parquet": ":star_exclude_oracle[customers.parquet]",
+    "orders.parquet": ":star_exclude_oracle[orders.parquet]",
+}
+
+_STAR_EXCLUDE_TEST_DATA.update({c + ".tsv": ":star_exclude_oracle[" + c + ".tsv]" for c in _STAR_EXCLUDE_CASES})
+
+# The cases of komira_sql_conformance's order_by_limit corpus with a LIMIT or an
+# OFFSET: test_run_sql_topn runs each SELECT and holds it to DuckDB's answer.
+_TOPN_CASES = [
+    "fetch_first_3",
+    "limit_0",
+    "limit_1",
+    "limit_3",
+    "limit_desc_3",
+    "limit_exact",
+    "limit_offset",
+    "limit_offset_desc",
+    "limit_over",
+    "offset_0",
+    "offset_only",
+    "offset_past_end",
+    "offset_past_end_no_limit",
+    "set_limit_0",
+    "set_limit_1",
+    "set_limit_5",
+    "set_limit_over",
+    "topn_a_asc_nulls_first_offset",
+    "topn_a_asc_nulls_last_limit",
+    "topn_a_asc_nulls_last_tail",
+    "topn_a_desc_nulls_first_offset_in_ties",
+    "topn_a_desc_nulls_last_offset",
+    "topn_a_k_desc_nulls_last_offset",
+    "topn_a_k_limit",
+    "topn_a_k_nulls_first_offset",
+    "topn_a_limit_0_offset",
+    "topn_c_asc_offset_ties",
+    "topn_c_desc_nulls_first_offset",
+    "topn_d_asc_nulls_first_limit",
+    "topn_d_asc_nulls_last_offset",
+    "topn_d_desc_nulls_first_cut_in_nan",
+    "topn_d_desc_nulls_first_zero_ties",
+    "topn_d_desc_nulls_last_offset",
+    "topn_s_asc_nulls_first_limit",
+    "topn_s_asc_nulls_last_offset",
+    "topn_s_desc_nulls_first_offset",
+    "topn_s_desc_nulls_last_tail",
+    "topn_u_x_asc_nulls_last_offset",
+    "topn_u_x_desc_nulls_first_offset",
+    "topn_u_x_k_deep_offset",
+    "topn_u_x_k_desc_nulls_last_offset",
+    "topn_u_x_k_limit",
+    "topn_u_x_k_nulls_first_offset",
+]
+
+_TOPN_TEST_DATA = {
+    "sql/" + c + ".sql": "//src/tests/conformance/komira_sql_conformance:order_by_limit_sql/" + c
+    for c in _TOPN_CASES
+}
+
+_TOPN_TEST_DATA.update({
+    "duckdb/" + c + ".tsv": "//src/tests/conformance/komira_sql_conformance:order_by_limit/" + c
+    for c in _TOPN_CASES
+})
+
+# The make_date, last_day and make_timestamp cases of komira_sql_conformance's
+# scalar_fn corpus: test_run_sql_make_date runs each SELECT over the corpus's
+# table T and holds it to DuckDB's answer.
+_MAKE_DATE_CASES = [
+    "last_day_date_column",
+    "last_day_literals",
+    "last_day_of_make_date",
+    "last_day_timestamp_columns",
+    "make_date_columns",
+    "make_date_from_k",
+    "make_date_in_where",
+    "make_date_integer_columns",
+    "make_date_literals",
+    "make_date_null_argument",
+    "make_timestamp_columns",
+    "make_timestamp_epoch_micros",
+    "make_timestamp_integer_seconds",
+    "make_timestamp_literals",
+]
+
+_MAKE_DATE_TEST_DATA = {
+    "scalar_fn_t.parquet": "//src/tests/conformance/komira_sql_conformance:scalar_fn_t[scalar_fn_t.parquet]",
+}
+
+_MAKE_DATE_TEST_DATA.update({
+    "sql/" + c + ".sql": "//src/tests/conformance/komira_sql_conformance:scalar_fn_sql/" + c
+    for c in _MAKE_DATE_CASES
+})
+
+_MAKE_DATE_TEST_DATA.update({
+    "duckdb/" + c + ".tsv": "//src/tests/conformance/komira_sql_conformance:scalar_fn/" + c
+    for c in _MAKE_DATE_CASES
+})
+
+# DuckDB's tables and answers for test_run_sql_join_kinds:
+# tests/join_kinds/data.sql writes l, r, n, e and big (Parquet, small row
+# groups), and each line of tests/join_kinds/cases.sql runs one join over them
+# and writes its answer.
+_JOIN_KINDS_CASES = [
+    "left_rows",
+    "right_rows",
+    "full_rows",
+    "left_outer_keyword",
+    "left_string",
+    "right_string",
+    "full_string",
+    "left_int32_int64",
+    "right_int32_int64",
+    "full_int32_int64",
+    "full_int32_int32",
+    "left_double",
+    "full_double",
+    "left_two_keys",
+    "right_two_keys",
+    "full_two_keys",
+    "left_count",
+    "right_count",
+    "full_count",
+    "left_right_conjunct",
+    "left_anti_idiom",
+    "left_where_left",
+    "left_chain",
+    "inner_then_left",
+    "left_empty_build",
+    "left_empty_probe",
+    "right_empty_build",
+    "right_empty_probe",
+    "full_empty_build",
+    "full_empty_probe",
+    "exists",
+    "exists_inner_filter",
+    "exists_two_keys",
+    "exists_string",
+    "not_exists",
+    "not_exists_two_keys",
+    "exists_empty",
+    "not_exists_empty",
+    "in_subquery",
+    "in_int32_int64",
+    "in_string",
+    "semi_keyword",
+    "anti_keyword",
+    "semi_count",
+    "not_in_with_nulls",
+    "not_in_null_free",
+    "not_in_empty_filtered",
+    "not_in_empty_table",
+    "not_in_nulls_filtered",
+    "not_in_string_nulls_filtered",
+    "not_in_string_with_nulls",
+    "cross_rows",
+    "comma_rows",
+    "cross_count",
+    "cross_empty_build",
+    "cross_empty_probe",
+    "cross_chunked",
+    "scalar_max",
+    "scalar_count",
+]
+
+_JOIN_KINDS_TABLES = ["l", "r", "n", "e", "big"]
+
+sql_oracle(
+    name = "join_kinds_oracle",
+    srcs = [
+        "tests/join_kinds/data.sql",
+        "tests/join_kinds/cases.sql",
+    ],
+    outputs = [t + ".parquet" for t in _JOIN_KINDS_TABLES] + [c + ".tsv" for c in _JOIN_KINDS_CASES],
+)
+
+_JOIN_KINDS_TEST_DATA = {"cases.sql": "tests/join_kinds/cases.sql"}
+
+_JOIN_KINDS_TEST_DATA.update({t + ".parquet": ":join_kinds_oracle[" + t + ".parquet]" for t in _JOIN_KINDS_TABLES})
+
+_JOIN_KINDS_TEST_DATA.update({c + ".tsv": ":join_kinds_oracle[" + c + ".tsv]" for c in _JOIN_KINDS_CASES})
+
+# DuckDB's tables and answers for test_run_sql_correlated:
+# tests/correlated/data.sql writes the eight TPC-H-typed tables (Parquet, small
+# row groups), and each line of tests/correlated/cases.sql runs one query with
+# a correlated subquery or EXISTS over them and writes its answer.
+_CORRELATED_CASES = [
+    "tpch_q2",
+    "tpch_q2_body",
+    "tpch_q4",
+    "tpch_q17",
+    "tpch_q20",
+    "tpch_q21",
+    "tpch_q22",
+    "scalar_count_no_match",
+    "scalar_count_compare",
+    "scalar_avg_no_match",
+    "scalar_two_keys",
+    "scalar_left_operand",
+    "scalar_select_item",
+    "exists_null_outer_key",
+    "not_exists_null_outer_key",
+    "not_exists_null_inner_key",
+    "exists_join_body",
+    "exists_non_equi",
+    "not_exists_count",
+    "scalar_null_outer_key_avg",
+    "scalar_null_outer_key_count",
+    "scalar_null_inner_key",
+    "scalar_two_in_where",
+    "scalar_under_or",
+    "scalar_count_expr",
+    "scalar_count_column_nulls",
+    "scalar_select_count",
+    "scalar_select_date",
+    "scalar_qualified_outer",
+    "scalar_empty_body",
+    "scalar_in_derived",
+    "decimal_vs_double",
+    "scalar_between_count",
+    "scalar_between_max",
+]
+
+_CORRELATED_TABLES = [
+    "region",
+    "nation",
+    "supplier",
+    "part",
+    "partsupp",
+    "customer",
+    "orders",
+    "lineitem",
+]
+
+sql_oracle(
+    name = "correlated_oracle",
+    srcs = [
+        "tests/correlated/data.sql",
+        "tests/correlated/cases.sql",
+    ],
+    outputs = [t + ".parquet" for t in _CORRELATED_TABLES] + [c + ".tsv" for c in _CORRELATED_CASES],
+)
+
+_CORRELATED_TEST_DATA = {"cases.sql": "tests/correlated/cases.sql"}
+
+_CORRELATED_TEST_DATA.update({t + ".parquet": ":correlated_oracle[" + t + ".parquet]" for t in _CORRELATED_TABLES})
+
+_CORRELATED_TEST_DATA.update({c + ".tsv": ":correlated_oracle[" + c + ".tsv]" for c in _CORRELATED_CASES})
+
+# DuckDB's tables and answers for test_run_sql_subquery: tests/subquery/data.sql
+# writes t, u, nn and e (Parquet, small row groups), and each line of
+# tests/subquery/cases.sql runs one scalar, IN or NOT IN subquery over them and
+# writes its answer.
+_SUBQUERY_CASES = [
+    "scalar_eq_max",
+    "scalar_left_operand",
+    "scalar_avg_double",
+    "scalar_sum",
+    "scalar_decimal_eq",
+    "scalar_decimal_lt",
+    "scalar_date",
+    "scalar_int32_count",
+    "scalar_empty_max",
+    "scalar_empty_count",
+    "scalar_empty_is_null",
+    "scalar_two_bounds",
+    "scalar_and_chain",
+    "scalar_or",
+    "scalar_filtered_body",
+    "scalar_nested",
+    "scalar_count_star_where",
+    "scalar_limit_one_row",
+    "scalar_limit_no_row_select",
+    "scalar_limit_no_row_is_null",
+    "scalar_limit_date_select",
+    "scalar_limit_decimal_no_row",
+    "scalar_select_item",
+    "scalar_select_expr",
+    "scalar_select_empty",
+    "scalar_select_no_from",
+    "scalar_select_case",
+    "scalar_select_coalesce",
+    "scalar_grouped_select",
+    "scalar_agg_plus",
+    "scalar_having",
+    "scalar_having_decimal",
+    "scalar_cte_max",
+    "scalar_derived_body",
+    "in_with_nulls",
+    "in_int32",
+    "in_int32_int64",
+    "in_string",
+    "in_distinct",
+    "in_group_having",
+    "in_join_body",
+    "in_expr_body",
+    "in_limit_body",
+    "in_agg_body",
+    "in_empty",
+    "in_two",
+    "in_and_scalar",
+    "in_count",
+    "in_grouped_after",
+    "not_in_with_nulls",
+    "not_in_null_free",
+    "not_in_empty",
+    "not_in_int32",
+    "not_in_int32_nulls",
+    "not_in_string",
+    "not_in_date",
+    "not_in_distinct_nulls",
+    "not_in_distinct_null_free",
+    "not_in_group_having_nulls",
+    "not_in_group_having_null_free",
+    "not_in_group_empty",
+    "not_in_limit_body",
+    "not_in_expr_body_nulls",
+    "not_in_expr_body_null_free",
+    "not_in_and_filter",
+    "not_in_count",
+    "in_list_null",
+    "not_in_list",
+    "not_in_list_null",
+]
+
+_SUBQUERY_TABLES = ["t", "u", "nn", "e"]
+
+sql_oracle(
+    name = "subquery_oracle",
+    srcs = [
+        "tests/subquery/data.sql",
+        "tests/subquery/cases.sql",
+    ],
+    outputs = [t + ".parquet" for t in _SUBQUERY_TABLES] + [c + ".tsv" for c in _SUBQUERY_CASES],
+)
+
+_SUBQUERY_TEST_DATA = {"cases.sql": "tests/subquery/cases.sql"}
+
+_SUBQUERY_TEST_DATA.update({t + ".parquet": ":subquery_oracle[" + t + ".parquet]" for t in _SUBQUERY_TABLES})
+
+_SUBQUERY_TEST_DATA.update({c + ".tsv": ":subquery_oracle[" + c + ".tsv]" for c in _SUBQUERY_CASES})
+# DuckDB's tables and answers for test_run_sql_set_ops: tests/set_ops/data.sql
+# writes the Parquet files, and each line of tests/set_ops/cases.sql runs one
+# UNION, INTERSECT or EXCEPT query over them and writes its answer.
+_SET_OPS_FILES = ["ta", "tb", "tn", "te", "tv", "ab", "z0", "zn", "l", "r"]
+
+_SET_OPS_CASES = [
+    "arms_intersect",
+    "arms_except",
+    "arms_except_reversed",
+    "arms_intersect_k",
+    "null_arm_intersect",
+    "null_arm_except",
+    "null_arm_self_except",
+    "empty_arm_intersect",
+    "empty_arm_except",
+    "empty_left_except",
+    "mixed_intersect",
+    "mixed_except",
+    "mixed_except_reversed",
+    "mixed_self_intersect",
+    "int_except",
+    "bigint_intersect",
+    "string_except",
+    "date_intersect",
+    "decimal_except",
+    "double_nan_intersect",
+    "double_nan_except",
+    "widen_int_bigint",
+    "widen_decimal_int",
+    "widen_int_double",
+    "union_all_then_intersect",
+    "intersect_then_union_all",
+    "except_then_intersect",
+    "except_twice",
+    "union_all_then_except",
+    "except_then_union_all",
+    "order_by",
+    "count_over_derived",
+    "group_over_derived",
+    "distinct_inputs",
+    "literals",
+    "union_basic",
+    "union_twocol",
+    "union_three_arms",
+    "union_empty_arm",
+    "union_allnull_arm",
+    "union_self",
+    "union_in_cte",
+    "union_in_derived",
+    "union_scan_vs_literal",
+    "union_then_intersect",
+    "union_widen_int_varchar",
+    "union_distinct_twocol",
+    "union_empty_left",
+    "union_mixed",
+    "union_varchar_key",
+    "union_double_nan",
+    "union_double_zero",
+    "union_widen_int_bigint",
+    "union_varchar_then_bigint",
+    "union_then_union_all",
+    "union_all_then_union",
+    "union_all_union_union_all",
+    "union_then_except",
+    "except_then_union",
+    "intersect_then_union",
+    "union_order_by_limit",
+    "union_group_over_derived",
+    "union_literals",
+    "intersect_in_cte",
+    "union_all_widen_int_varchar",
+    "union_widen_integer_varchar",
+    "intersect_widen_int_varchar",
+    "except_widen_varchar_int",
+]
+
+sql_oracle(
+    name = "set_ops_oracle",
+    srcs = [
+        "tests/set_ops/data.sql",
+        "tests/set_ops/cases.sql",
+    ],
+    outputs = [f + ".parquet" for f in _SET_OPS_FILES] + [c + ".tsv" for c in _SET_OPS_CASES],
+)
+
+_SET_OPS_TEST_DATA = {"cases.sql": "tests/set_ops/cases.sql"}
+
+_SET_OPS_TEST_DATA.update({f + ".parquet": ":set_ops_oracle[" + f + ".parquet]" for f in _SET_OPS_FILES})
+
+_SET_OPS_TEST_DATA.update({c + ".tsv": ":set_ops_oracle[" + c + ".tsv]" for c in _SET_OPS_CASES})
+
+# DuckDB's table and answers for test_run_sql_window: tests/window/data.sql
+# writes win.parquet, and each line of tests/window/cases.sql runs one window
+# query over it and writes its answer.
+_WINDOW_CASES = [
+    "cte_window_join_shared",
+    "cte_window_over_group",
+    "cte_window_over_union",
+    "cte_window_split",
+    "cte_window_twice",
+    "expr_order_by_window",
+    "expr_percent_of_total",
+    "expr_qualified_star_and_window",
+    "expr_star_and_window",
+    "expr_two_windows",
+    "expr_window_in_case",
+    "expr_window_in_function",
+    "group_order_by_unselected_count",
+    "group_order_by_unselected_key",
+    "group_partition_rank_by_sum",
+    "group_rank_by_count",
+    "group_rank_by_sum",
+    "group_windows_having",
+    "lag_f_default",
+    "lag_lead_default",
+    "lag_lead_t",
+    "lag_lead_v",
+    "last_value_whole_frame",
+    "no_partition",
+    "no_row",
+    "ntile4",
+    "ordered_output",
+    "over_where",
+    "percent_rank_cume_dist",
+    "rank_decimal_m",
+    "rank_dense_rank",
+    "row_number_g",
+    "row_number_s_desc",
+    "running_aggs_integer",
+    "running_aggs_peers",
+    "running_sum_f",
+    "running_sum_v",
+    "several_windows",
+    "subquery_rank_by_sum",
+    "two_keys",
+    "value_functions",
+    "whole_partition_aggs",
+    "whole_partition_f",
+    "whole_partition_integer",
+]
+
+sql_oracle(
+    name = "window_oracle",
+    srcs = [
+        "tests/window/data.sql",
+        "tests/window/cases.sql",
+    ],
+    outputs = ["win.parquet"] + [c + ".tsv" for c in _WINDOW_CASES],
+)
+
+_WINDOW_TEST_DATA = {
+    "cases.sql": "tests/window/cases.sql",
+    "win.parquet": ":window_oracle[win.parquet]",
+}
+
+_WINDOW_TEST_DATA.update({c + ".tsv": ":window_oracle[" + c + ".tsv]" for c in _WINDOW_CASES})
+
+# DuckDB's tables and answers for test_run_sql_window_frames:
+# tests/window_frames/data.sql writes frames.parquet and edge.parquet, and
+# each line of tests/window_frames/cases.sql runs one framed window query over
+# one of them and writes its answer.
+_WINDOW_FRAMES_FILES = ["frames", "edge"]
+
+_WINDOW_FRAMES_CASES = [
+    "rows_sliding",
+    "rows_empty_edges",
+    "rows_running_and_tail",
+    "rows_value_fns",
+    "rows_desc",
+    "rows_wide_offsets",
+    "range_bigint",
+    "range_bigint_one_sided",
+    "range_bigint_desc",
+    "range_int32",
+    "range_double",
+    "no_partition",
+    "frame_ignored",
+    "over_where",
+    "no_row",
+    "edge_bigint_wide",
+    "edge_int32_wide",
+]
+
+sql_oracle(
+    name = "window_frames_oracle",
+    srcs = [
+        "tests/window_frames/data.sql",
+        "tests/window_frames/cases.sql",
+    ],
+    outputs = [f + ".parquet" for f in _WINDOW_FRAMES_FILES] + [c + ".tsv" for c in _WINDOW_FRAMES_CASES],
+)
+
+_WINDOW_FRAMES_TEST_DATA = {"cases.sql": "tests/window_frames/cases.sql"}
+
+_WINDOW_FRAMES_TEST_DATA.update({f + ".parquet": ":window_frames_oracle[" + f + ".parquet]" for f in _WINDOW_FRAMES_FILES})
+
+_WINDOW_FRAMES_TEST_DATA.update({c + ".tsv": ":window_frames_oracle[" + c + ".tsv]" for c in _WINDOW_FRAMES_CASES})
+
+# DuckDB's answers for test_run_sql_generate_series: each line of
+# tests/generate_series/cases.sql runs one query over generate_series or range
+# (and the committed tests/generate_series/events.csv) and writes its answer.
+_GENERATE_SERIES_CASES = [
+    "int_inclusive",
+    "int_exclusive",
+    "int_step",
+    "int_negative_step",
+    "int_range_negative_step",
+    "int_one_argument",
+    "int_range_one_argument",
+    "int_wrong_direction",
+    "int_one_value",
+    "int_range_empty",
+    "int_null_bound",
+    "int_null_step",
+    "int_alias",
+    "int_largest",
+    "int_filter",
+    "int_aggregate",
+    "int_limit",
+    "int_join",
+    "int_types",
+    "date_by_day",
+    "date_by_week",
+    "date_by_month",
+    "date_range_by_year",
+    "date_timestamp_by_hour",
+    "date_timestamp_down_by_month",
+    "date_range_by_seconds",
+    "date_types",
+    "fill_gaps_by_day",
+    "fill_gaps_sum",
+]
+
+sql_oracle(
+    name = "generate_series_oracle",
+    srcs = ["tests/generate_series/cases.sql"],
+    inputs = {"events.csv": "tests/generate_series/events.csv"},
+    outputs = [c + ".tsv" for c in _GENERATE_SERIES_CASES],
+)
+
+_GENERATE_SERIES_TEST_DATA = {
+    "cases.sql": "tests/generate_series/cases.sql",
+    "events.csv": "tests/generate_series/events.csv",
+}
+
+_GENERATE_SERIES_TEST_DATA.update({c + ".tsv": ":generate_series_oracle[" + c + ".tsv]" for c in _GENERATE_SERIES_CASES})
+
+# DuckDB's table and answers for test_run_sql_partition_topn:
+# tests/partition_topn/data.sql writes top.parquet, and each line of
+# tests/partition_topn/cases.sql runs one `WHERE rn <= N` query over it and
+# writes its answer.
+_PARTITION_TOPN_CASES = [
+    "rn_le_2",
+    "qualify_rn_le_2",
+    "rn_lt_3_kept",
+    "rn_one_int_key",
+    "rn_no_partition",
+    "rn_k_past_every_group",
+    "rank_le_2_ties",
+    "rank_ties_one_int_key",
+    "rank_lt_3_null_partition",
+    "rank_null_order_keys_last",
+    "rn_le_0",
+    "rank_lt_1",
+    "rn_over_where_ordered",
+]
+
+sql_oracle(
+    name = "partition_topn_oracle",
+    srcs = [
+        "tests/partition_topn/data.sql",
+        "tests/partition_topn/cases.sql",
+    ],
+    outputs = ["top.parquet"] + [c + ".tsv" for c in _PARTITION_TOPN_CASES],
+)
+
+_PARTITION_TOPN_TEST_DATA = {
+    "cases.sql": "tests/partition_topn/cases.sql",
+    "top.parquet": ":partition_topn_oracle[top.parquet]",
+}
+
+_PARTITION_TOPN_TEST_DATA.update({c + ".tsv": ":partition_topn_oracle[" + c + ".tsv]" for c in _PARTITION_TOPN_CASES})
+
 mojo_library(
     name = "sql_shell",
     srcs = glob(["*.mojo"]),
@@ -169,11 +1146,36 @@ mojo_library(
         },
         "tests/test_interrupt.mojo": _STANDINS,
         "tests/test_library.mojo": _STANDINS,
+        "tests/test_run_sql_correlated.mojo": _CORRELATED_TEST_DATA,
+        "tests/test_run_sql_csv.mojo": _CSV_TEST_DATA,
+        "tests/test_run_sql_cte.mojo": _CTE_TEST_DATA,
+        "tests/test_run_sql_date_shift.mojo": _DATE_SHIFT_TEST_DATA,
+        "tests/test_run_sql_expr_beside_agg.mojo": _EXPR_BESIDE_AGG_TEST_DATA,
+        "tests/test_run_sql_generate_series.mojo": _GENERATE_SERIES_TEST_DATA,
+        "tests/test_run_sql_group_keys_mixed.mojo": _MIXED_TEST_DATA,
+        "tests/test_run_sql_join_kinds.mojo": _JOIN_KINDS_TEST_DATA,
+        "tests/test_run_sql_make_date.mojo": _MAKE_DATE_TEST_DATA,
+        "tests/test_run_sql_partition_topn.mojo": _PARTITION_TOPN_TEST_DATA,
+        "tests/test_run_sql_set_ops.mojo": _SET_OPS_TEST_DATA,
+        "tests/test_run_sql_star_exclude.mojo": _STAR_EXCLUDE_TEST_DATA,
+        "tests/test_run_sql_subquery.mojo": _SUBQUERY_TEST_DATA,
+        "tests/test_run_sql_topn.mojo": _TOPN_TEST_DATA,
+        "tests/test_run_sql_window.mojo": _WINDOW_TEST_DATA,
+        "tests/test_run_sql_window_frames.mojo": _WINDOW_FRAMES_TEST_DATA,
     },
     test_deps = [
+        "//src/aws_core:aws_core",
+        "//src/azure_blob:azure_blob",
+        "//src/azure_core:azure_core",
+        "//src/bench_corpus:bench_corpus",
+        "//src/objectstore_gcs:objectstore_gcs",
+        "//src/objectstore_s3:objectstore_s3",
         "//src/sdk_exec:sdk_exec",
+        "//src/source_url:source_url",
         "//src/tests/helpers/komira_corpus_answer:komira_corpus_answer",
         "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+        "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure",
+        "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3",
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
@@ -184,10 +1186,68 @@ mojo_library(
         "tests/test_interrupt.mojo",
         "tests/test_library.mojo",
         "tests/test_output.mojo",
+        "tests/test_run_sql_copy_csv_options.mojo",
+        "tests/test_run_sql_copy_parquet.mojo",
+        "tests/test_run_sql_copy_partitioned.mojo",
+        "tests/test_run_sql_copy_text.mojo",
+        "tests/test_run_sql_correlated.mojo",
+        "tests/test_run_sql_csv.mojo",
+        "tests/test_run_sql_cte.mojo",
+        "tests/test_run_sql_date_shift.mojo",
+        "tests/test_run_sql_distinct.mojo",
+        "tests/test_run_sql_expr_beside_agg.mojo",
+        "tests/test_run_sql_float_sum_workers.mojo",
+        "tests/test_run_sql_gcs_azure.mojo",
+        "tests/test_run_sql_generate_series.mojo",
+        "tests/test_run_sql_group_keys.mojo",
+        "tests/test_run_sql_group_keys_mixed.mojo",
+        "tests/test_run_sql_grouped_float_workers.mojo",
+        "tests/test_run_sql_iceberg.mojo",
+        "tests/test_run_sql_int_sum.mojo",
+        "tests/test_run_sql_join_kinds.mojo",
+        "tests/test_run_sql_joins.mojo",
+        "tests/test_run_sql_make_date.mojo",
+        "tests/test_run_sql_multifile.mojo",
+        "tests/test_run_sql_no_from.mojo",
+        "tests/test_run_sql_partition_topn.mojo",
+        "tests/test_run_sql_q6.mojo",
+        "tests/test_run_sql_refusal_position.mojo",
+        "tests/test_run_sql_s3.mojo",
+        "tests/test_run_sql_set_ops.mojo",
+        "tests/test_run_sql_spill.mojo",
+        "tests/test_run_sql_star_exclude.mojo",
+        "tests/test_run_sql_subquery.mojo",
+        "tests/test_run_sql_timers_off.mojo",
+        "tests/test_run_sql_topn.mojo",
+        "tests/test_run_sql_union_all.mojo",
+        "tests/test_run_sql_url_refused.mojo",
+        "tests/test_run_sql_window.mojo",
+        "tests/test_run_sql_window_frames.mojo",
         "tests/test_script.mojo",
         "tests/test_shell.mojo",
         "tests/test_statement.mojo",
     ],
+    visibility = ["PUBLIC"],
+)
+
+# Test-only: the pinned DuckDB reading back the files run_sql's COPY writes
+# (copy_readback/__init__.mojo says why this is a library of its own).
+# Nothing depends on it. Its
+# test, tests/test_copy_readback_duckdb.mojo, says in its header what it
+# covers.
+mojo_library(
+    name = "copy_readback",
+    srcs = glob(["copy_readback/**/*.mojo"]),
+    deps = ["//tools/build/mojo/runtime_paths:runtime_paths"],
+    conda = False,
+    readme = False,
+    test_srcs = ["tests/test_copy_readback_duckdb.mojo"],
+    # run_sql reads the trees back (test_komira_reads_both_trees_alike).
+    test_deps = [
+        "//src/sdk_exec:sdk_exec",
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+    ],
+    test_data = {"tests/test_copy_readback_duckdb.mojo": _COPY_TEST_DATA},
     visibility = ["PUBLIC"],
 )
 
@@ -240,11 +1300,812 @@ mojo_library(
     visibility = ["PUBLIC"],
 )
 
+# ---- sql_e2e (sql_e2e/, moved here from its own package) ----
+
+# Test-only: komira's SQL surface held end to end to the pinned DuckDB.
+#
+# A case is sql_e2e/cases/<case>.sql: comment lines, then one SELECT over
+# komira_test_oracle's datasets (types, nulls, join_left, join_right) or
+# the regression tables below (lj_customer and lj_orders also as
+# lj_customer_mem and lj_orders_mem, the same rows registered from memory:
+# sql_e2e/runner.mojo, has_resident_twin), whose outermost ORDER BY is total. A
+# regression case (regress_*) says in its comment which engine defect it
+# catches. Its expected answer is the sql_oracle target
+# :oracle/<case>: the pinned DuckDB reads the same Parquet files
+# (sql_e2e/sql/tables.sql), komira_test_oracle's discipline refuses a case
+# whose answer could depend on the order DuckDB happened to produce, and its
+# run.sql writes the answer as expected.tsv. Nothing komira builds is an
+# input of an answer.
+#
+# The library (sql_e2e/corpus.mojo, runner.mojo, capability.mojo) runs each
+# case through the SQL shell (`SqlShell`: the SQL library binds and encodes
+# it, libkomira's plan door runs it) and holds komira's answer to DuckDB's by
+# value and in row order; a case komira refuses must be listed in
+# sql_e2e/refusals.tsv with its refusal, word for word. A case the shell does
+# not answer yet is listed in sql_e2e/shell_gaps.tsv with the shell's refusal,
+# word for word, and runs through `so.sql_result` (the call on values
+# libkomira's komira_sql_stream wraps, the resident twins registered from
+# memory) held to the same answer or refusal. libkomira reaches the runs of
+# the library and of the tests below through `:sql_shell`'s `lib_dirs`, which
+# every library or test that depends on it carries. Nothing ships, so
+# `conda = False`.
+#
+# The tests, each run as a build action:
+#   test_sql_e2e -- every case equals DuckDB's answer or is refused as
+#     listed; the staged corpus holds as many cases as sql_e2e/cases/ does
+#     (the count is `len(_E2E_CASES)`, given to the test as the define
+#     SQL_E2E_CASES); every line of shell_gaps.tsv names a case the shell
+#     refuses with that text; the whole corpus with one DuckDB answer changed
+#     in one cell fails that case alone, by name.
+#   test_sql_e2e_checks -- the runner and the corpus reader fed wrong
+#     answers and broken lists: a wrong cell, a missing or extra row, another
+#     row order or column name; a refusal not listed, listed but answered, or
+#     worded otherwise; a malformed refusal or gap list; a gap case the shell
+#     answers or words otherwise, a shell refusal no gap lists, a gap line
+#     naming no case; a case with no answer, an answer with no case, a file
+#     that is no case; a session or shell with no table; a resident twin not
+#     registered from memory or not holding its rows.
+#   test_sql_capability_checks -- the check of one capability's cases
+#     (capability.mojo) fed wrong flags and stagings: a flag absent, empty or
+#     given twice; a case named but not staged, staged but not named, named
+#     twice or empty; a staged refusal list; a refused or wrong case; a gap
+#     case answered through the old door and the gap lines of other
+#     capabilities' cases left alone.
+#   test_sql_<capability> (below, mojo_test, run by `buck2 test`) -- one
+#     capability's cases alone, each equal to DuckDB's answer: the test the
+#     capability's cell of the surface capability matrix names.
+#
+# `deps` is the full transitive closure: the shell's, so's, so itself and
+# komira_plan_harness.
+
+_E2E_DATASETS = [
+    "types",
+    "nulls",
+    "join_left",
+    "join_right",
+]
+
+_E2E_TABLES = {
+    d + ".parquet": "//src/tests/helpers/komira_test_oracle:datasets[" + d + ".parquet]"
+    for d in _E2E_DATASETS
+}
+
+# The small tables the regression cases (sql_e2e/cases/regress_*.sql) read,
+# written by the pinned DuckDB from sql_e2e/sql/regression_tables.sql: each is shaped so one
+# engine defect (a NULL-padded row lost in an outer or anti join, a
+# string-key join, a join fan-out, a correlated IN, a distinct count across
+# a cross join, ...) changes a case's answer.
+_E2E_REGRESSION_TABLES = [
+    "agg_scalar",
+    "count_groups",
+    "stat_groups",
+    "lj_customer",
+    "lj_orders",
+    "distinct_pairs",
+    "cross_a",
+    "cross_b",
+    "skey_probe",
+    "skey_build",
+    "derived_l",
+    "derived_r",
+    "profit_lineitem",
+    "profit_partsupp",
+    "profit_supplier",
+    "pad_probe",
+    "pad_build",
+    "fan_probe",
+    "fan_build",
+    "full_l",
+    "full_r",
+    "in_outer",
+    "in_inner",
+    "in_supplier",
+    "in_partsupp",
+    "in_part",
+    "floats",
+    "cast_text",
+]
+
+sql_oracle(
+    name = "regression_tables",
+    srcs = "sql_e2e/sql/regression_tables.sql",
+    outputs = [t + ".parquet" for t in _E2E_REGRESSION_TABLES],
+)
+
+_E2E_TABLES.update({
+    t + ".parquet": ":regression_tables[" + t + ".parquet]"
+    for t in _E2E_REGRESSION_TABLES
+})
+
+_E2E_ORACLE = "//src/tests/helpers/komira_test_oracle:"
+
+_E2E_CASES = [p[len("sql_e2e/cases/"):-len(".sql")] for p in glob(["sql_e2e/cases/*.sql"])]
+
+[sql_oracle(
+    name = "oracle/" + case,
+    srcs = [
+        _E2E_ORACLE + "sql/discipline.sql",
+        "sql_e2e/sql/tables.sql",
+        _E2E_ORACLE + "sql/run.sql",
+    ],
+    inputs = dict(_E2E_TABLES, **{"case.sql": "sql_e2e/cases/" + case + ".sql"}),
+    outputs = ["expected.tsv"],
+) for case in _E2E_CASES]
+
+# The tables under tables/, as open_doors reads them.
+_E2E_TABLE_DATA = {"tables/" + t: src for t, src in _E2E_TABLES.items()}
+
+# The corpus as test_sql_e2e reads it: cases/, answers/, refusals.tsv,
+# shell_gaps.tsv and the tables under tables/.
+_E2E_CORPUS = dict(
+    [("cases/" + c + ".sql", "sql_e2e/cases/" + c + ".sql") for c in _E2E_CASES] +
+    [("answers/" + c + ".tsv", ":oracle/" + c + "[expected.tsv]") for c in _E2E_CASES] +
+    [("tables/" + t, src) for t, src in _E2E_TABLES.items()] +
+    [("refusals.tsv", "sql_e2e/refusals.tsv"), ("shell_gaps.tsv", "sql_e2e/shell_gaps.tsv")],
+)
+
+_E2E_DEPS = [":sql_shell"] + _DEPS + [
+    "//src/agg:agg",
+    "//src/agg_api:agg_api",
+    "//src/awslc:awslc",
+    "//src/batch_eval:batch_eval",
+    "//src/column_format:column_format",
+    "//src/crypto:crypto",
+    "//src/engine_runtime:engine_runtime",
+    "//src/exec_types:exec_types",
+    "//src/expr:expr",
+    "//src/http_client:http_client",
+    "//src/http_core:http_core",
+    "//src/iceberg_catalog:iceberg_catalog",
+    "//src/kernels:kernels",
+    "//src/morsel:morsel",
+    "//src/net:net",
+    "//src/objectstore:objectstore",
+    "//src/op_agg_state:op_agg_state",
+    "//src/op_asof:op_asof",
+    "//src/op_join_probe:op_join_probe",
+    "//src/op_sort:op_sort",
+    "//src/op_sources:op_sources",
+    "//src/op_spill_rows:op_spill_rows",
+    "//src/op_window:op_window",
+    "//src/operator_api:operator_api",
+    "//src/optimizer:optimizer",
+    "//src/parquet_scan:parquet_scan",
+    "//src/parquet_writer:parquet_writer",
+    "//src/phase_timers:phase_timers",
+    "//src/pipeline_exec:pipeline_exec",
+    "//src/scan_planning:scan_planning",
+    "//src/sdk:sdk",
+    "//src/sdk_exec:sdk_exec",
+    "//src/secret_registry:secret_registry",
+    "//src/secret_store:secret_store",
+    "//src/shuffle:shuffle",
+    "//src/so:so",
+    "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+    "//src/uuid:uuid",
+    "//tools/build/mojo/runtime_paths:runtime_paths",
+]
+
+mojo_library(
+    name = "sql_e2e",
+    srcs = glob(["sql_e2e/**/*.mojo"], exclude = ["sql_e2e/tests/**/*.mojo"]),
+    readme = False,
+    conda = False,
+    deps = _E2E_DEPS,
+    # The number of cases under cases/, for test_sql_e2e: derived here, so a
+    # change that adds a case edits no count.
+    test_defines = ["SQL_E2E_CASES=" + str(len(_E2E_CASES))],
+    test_srcs = [
+        "sql_e2e/tests/test_sql_e2e.mojo",
+        "sql_e2e/tests/test_sql_capability_checks.mojo",
+        "sql_e2e/tests/test_sql_e2e_checks.mojo",
+    ],
+    test_data = {
+        "sql_e2e/tests/test_sql_capability_checks.mojo": _E2E_TABLE_DATA,
+        "sql_e2e/tests/test_sql_e2e.mojo": _E2E_CORPUS,
+        # The tables, and a tree for load_corpus at tree/ (case a with its
+        # answer and a gap, case b with none, answer c with no case, notes.txt).
+        "sql_e2e/tests/test_sql_e2e_checks.mojo": dict(
+            _E2E_TABLE_DATA.items() +
+            [(f[len("sql_e2e/tests/data/"):], f) for f in glob(["sql_e2e/tests/data/tree/**"])],
+        ),
+    },
+    visibility = ["PUBLIC"],
+)
+
+# One test per capability of the SQL surface, for the surface capability
+# matrix (docs/surface_capability_matrix.md), whose lint takes one test target
+# for each filled cell: test_sql_<capability> runs the cases below through
+# the SQL shell (so.sql_result for a case the shell does not answer yet), each
+# held to its DuckDB answer by value and in row order
+# (sql_e2e/capability.mojo, sql_e2e/tests/test_sql_capability.mojo). Only those
+# cases and their answers are staged, with the tables, the shell's gap list
+# (its lines for other capabilities' cases are left alone) and no refusal
+# list, so a case komira refuses fails its capability, and the staged cases
+# must be exactly the ones named. A case may serve more than one capability; a refused case
+# (refusals.tsv) serves none. Each row of tests/surface_capability_matrix.bzl
+# whose surface is sql names one of these targets. The whole corpus, refusals
+# included, is still test_sql_e2e above.
+_E2E_CAPABILITY_CASES = {
+    "aggregate": [
+        "aggregate_avg",
+        "aggregate_counts",
+        "aggregate_median_even_count",
+        "aggregate_median_odd_count",
+        "aggregate_median_stddev_var_all_null",
+        "aggregate_median_stddev_var_float",
+        "aggregate_median_stddev_var_float_ungrouped",
+        "aggregate_median_stddev_var_grouped",
+        "aggregate_median_stddev_var_groups",
+        "aggregate_median_stddev_var_no_rows",
+        "aggregate_median_stddev_var_one_row",
+        "aggregate_median_stddev_var_ungrouped",
+        "aggregate_no_rows",
+        "aggregate_numeric",
+        "aggregate_quantile_cont_cte_join",
+        "aggregate_quantile_cont_extremes",
+        "aggregate_quantile_cont_grouped",
+        "aggregate_quantile_cont_groups",
+        "aggregate_quantile_cont_subquery",
+        "aggregate_quantile_cont_ungrouped",
+        "aggregate_variance_large_mean",
+        "aggregate_variance_large_mean_grouped",
+        "regress_agg_scalar_filtered",
+        "regress_agg_scalar_whole",
+        "regress_count_distinct_global",
+        "regress_count_distinct_no_rows",
+    ],
+    "between": ["between"],
+    "case_when": ["case_when"],
+    "cast": [
+        "cast_decimal_to_double",
+        "cast_numeric",
+        "cast_text_strict",
+        "cast_text_to_integer",
+        "cast_text_try_floats",
+        "cast_text_try_integers",
+    ],
+    "computed_column": [
+        "computed_arithmetic",
+        "computed_comparison",
+        "computed_division",
+        "computed_typed_literals",
+    ],
+    "distinct": ["distinct"],
+    "filter": [
+        "filter_compare",
+        "filter_is_null",
+        "filter_three_valued",
+        "filter_where_boolean_column",
+        "regress_float_scan_filtered",
+    ],
+    "group_by": [
+        "aggregate_median_stddev_var_grouped",
+        "aggregate_median_stddev_var_groups",
+        "aggregate_quantile_cont_grouped",
+        "aggregate_quantile_cont_groups",
+        "aggregate_variance_large_mean_grouped",
+        "group_by_count_distinct",
+        "group_by_counts_sums",
+        "group_by_having",
+        "group_by_string",
+        "group_by_two_keys",
+        "regress_count_all_null_group",
+        "regress_count_distinct_grouped",
+        "regress_derived_agg_grouped",
+    ],
+    "in_list": [
+        "in_list",
+        "in_list_value",
+    ],
+    "join_anti": [
+        "join_anti_not_exists",
+        "join_anti_not_in_null",
+        "regress_anti_join_unmatched",
+        "regress_string_key_anti",
+    ],
+    "join_cross": [
+        "join_cross",
+        "regress_cross_join_empty_left",
+        "regress_cross_join_empty_right",
+        "regress_cross_join_pairs",
+    ],
+    "join_full": [
+        "join_full",
+        "regress_full_join_both_empty",
+        "regress_full_join_both_sides",
+        "regress_full_join_empty_left",
+        "regress_full_join_empty_right",
+    ],
+    "join_inner": [
+        "join_inner",
+        "join_residual",
+        "join_string_key",
+        "join_two_keys",
+        "regress_join_fanout",
+        "regress_string_key_inner",
+    ],
+    "join_left": [
+        "join_left",
+        "regress_count_left_join_distribution",
+        "regress_count_left_join_zero",
+        "regress_left_join_null_pad",
+        "regress_string_key_left",
+    ],
+    "join_right": ["join_right"],
+    "join_semi": [
+        "join_semi_exists",
+        "join_semi_in",
+        "regress_string_key_semi",
+    ],
+    "limit": ["limit_offset"],
+    "math_functions": ["math_functions", "math_round_digits"],
+    # NULL in comparisons and logic, IN lists, joins, aggregates, windows and
+    # ordering.
+    "null_semantics": [
+        "aggregate_median_stddev_var_all_null",
+        "aggregate_median_stddev_var_no_rows",
+        "aggregate_no_rows",
+        "coalesce_bigint",
+        "filter_is_null",
+        "filter_three_valued",
+        "in_list_value",
+        "join_anti_not_in_null",
+        "regress_count_all_null_group",
+        "regress_left_join_null_pad",
+        "sort_keys_directions",
+        "window_lag_lead_nulls_first",
+    ],
+    # Float columns holding NaN, infinities and NULL, scanned, filtered and
+    # sorted; a NaN cell and a NULL cell compare as different values.
+    "output_nan_null": [
+        "regress_float_scan_filtered",
+        "regress_float_scan_row_groups",
+        "scan_floats",
+        "sort_float_specials",
+    ],
+    "project": ["project_rename_reorder"],
+    "regexp": ["regexp_matches"],
+    "scan_in_memory": [
+        "inmem_left_join_file",
+        "inmem_scan_filter_aggregate",
+    ],
+    "scan_parquet": [
+        "regress_float_scan_row_groups",
+        "scan_dates",
+        "scan_decimals",
+        "scan_floats",
+        "scan_row_groups",
+        "scan_signed_ints",
+        "scan_strings",
+        "scan_unsigned_ints",
+    ],
+    "sort": [
+        "sort_float_specials",
+        "sort_keys_directions",
+        "sort_strings",
+    ],
+    "string_functions": [
+        "string_functions",
+        "string_like",
+        "string_unicode_length",
+    ],
+    "subquery": [
+        "subquery_correlated_count",
+        "subquery_scalar",
+    ],
+    "temporal_extract": ["temporal_extract"],
+    "topn": ["topn"],
+    "union": [
+        "union_all",
+        "union_all_widening",
+    ],
+    "window": [
+        "distinct_on",
+        "distinct_on_order_not_led_by_key",
+        "distinct_on_two_keys",
+        "distinct_on_unselected_key",
+        "qualify",
+        "qualify_alias",
+        "qualify_distinct_limit",
+        "qualify_star",
+        "qualify_top_two",
+        "window_int_aggregates_by_partition",
+        "window_lag",
+        "window_lag_lead_nulls_first",
+        "window_lag_nulls_last_desc",
+        "window_narrow_int_aggregates",
+        "window_partition_count",
+        "window_range_frame_nulls_first",
+        "window_rank_nulls_first",
+        "window_row_number",
+        "window_rows_frame_nulls_first",
+        "window_running_sum",
+        "window_star",
+        "window_sum_integer",
+    ],
+}
+
+[mojo_test(
+    name = "test_sql_" + capability,
+    srcs = ["sql_e2e/tests/test_sql_capability.mojo"],
+    args = [
+        "--capability=" + capability,
+        "--cases=" + ",".join(cases),
+    ],
+    data = dict(
+        _E2E_TABLE_DATA,
+        **dict(
+            [("cases/" + c + ".sql", "sql_e2e/cases/" + c + ".sql") for c in cases] +
+            [("answers/" + c + ".tsv", ":oracle/" + c + "[expected.tsv]") for c in cases] +
+            [("shell_gaps.tsv", "sql_e2e/shell_gaps.tsv")],
+        )
+    ),
+    deps = [":sql_e2e"] + _E2E_DEPS,
+    visibility = ["PUBLIC"],
+) for capability, cases in _E2E_CAPABILITY_CASES.items()]
+
 # The program. It finds libkomira as the package's tests do not: by its file
 # name from the loader's search path, or at `--libkomira PATH`.
 mojo_binary(
     name = "komira-sql",
     srcs = ["main/komira_sql.mojo"],
     deps = [":sql_shell"] + _DEPS,
+    visibility = ["PUBLIC"],
+)
+
+# ---- bench_runner (bench_runner/, moved here from its own package) ----
+
+# The benchmark runner: for a query, it registers the dataset in the pinned
+# DuckDB and in the komira arm, checks the komira answer against DuckDB's
+# before anything is timed, times warm and cold runs of both engines at the
+# same thread count and memory limit, and fills a `BenchResult`
+# (bench_report) written as result.json. The komira side is a trait
+# (`EngineArm`); the arm of the program is `StoredPlanArm`, which runs the
+# plan the SQL library made for the query before the run (`bench_plans`, below)
+# on an `EngineContext` (sdk_exec) and refuses by name what the engine
+# refuses; `KomiraArm` hands the query text to `run_sql` instead, and
+# `RefusalArm` refuses everything and is for tests. See
+# __init__.mojo and docs/design/lowering_and_pipeline.md section 7.4, of which
+# it implements the thread count on both engines, cold and warm reported
+# separately, results checked before timing with the stated float tolerance,
+# and refusals listed. It does not mark shortcuts both engines take and does
+# not disclose grain state.
+#
+# The welded tests (each file's header says what each test proves):
+# - test_entrypoint: the query text trim, the cache dropper's control file, the
+#   dataset lock, and the exit status 2 of a bad command line.
+# - test_js_measure: the optional `--js-measure-result` summary line: its exact
+#   shape for a PASS cell, a null for a value the run did not produce, no line
+#   without the flag, the line last, and the ids of the example run.
+# - test_inputs: the query digest, the tables and scale of a manifest, the
+#   flags (`--plans` included), the refusal arm and the settings checks.
+# - test_runner: the run over a DuckDB transport, a komira arm and a cache
+#   dropper that live in the test and a manual clock: a matching answer is
+#   timed, a wrong one is recorded and never timed, a refusal is listed, cold
+#   and warm are separate results, and the files round-trip; every run of
+#   every sweep is recorded (rep 0 included) with its page faults for both
+#   engines, and the first-run and steady-state figures come from them.
+# - test_readme_examples: the examples of README.md as tests: the flags, a
+#   query and the refusal arm, and the layout of stored plans.
+# - test_plan_paths: the layout of a directory of stored plans: the placeholder
+#   path of each table, the index text and its refusals, a real path padded to
+#   a placeholder's length naming the same file, and the placeholders of a
+#   plan's bytes replaced by real paths and nothing else.
+# - test_stored_plan_arm: the stored-plan arm over plans written in the test
+#   with the SQL library and tiny h2o files: the answer of a plan equals the
+#   expected rows, a key with no plan, a query whose text changed and a
+#   recorded refusal are refused as their tokens say, a path too long for its
+#   placeholder ends `prepare` naming the table, and cold reps prepare again.
+# - test_komira_arm: the real engine arm in the same run over a lineitem-shaped
+#   Parquet file and a DuckDB stand-in: TPC-H Q6's corpus text equals an
+#   independently computed answer and is timed, a LEFT JOIN with a residual over both sides is listed as refused, a
+#   wrong answer is recorded and not timed, an uncounted run returns the checked
+#   run's row count, cold reps prepare a new context, and the conversion of the
+#   engine's batches (DECIMAL exact, DATE as text, NULLs).
+# - test_worker_arm: a lane's worker as the arm over a worker that lives in the
+#   test: the line protocol both ways, every broken reply a fault by name, and
+#   a whole run where a values-only arm meets DuckDB's decimals as floats while
+#   a typed one is a wrong answer; the arm named in arm.json.
+mojo_library(
+    name = "bench_runner",
+    srcs = glob(["bench_runner/**/*.mojo"], exclude = ["bench_runner/tests/**/*.mojo", "bench_runner/main/**/*.mojo"]),
+    # Direct dependencies: the rule adds each one's own closure to the compiler.
+    deps = [
+        "//src/bench_data:bench_data",
+        "//src/bench_duckdb:bench_duckdb",
+        "//src/bench_report:bench_report",
+        "//src/arrow:arrow",
+        "//src/byte_buffer:byte_buffer",
+        "//src/crypto:crypto",
+        "//src/json:json",
+        "//src/plan_wire:plan_wire",
+        "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/sdk_exec:sdk_exec",
+    ],
+    test_deps = [
+        ":sql_shell",
+        "//src/bench_corpus:bench_corpus",
+        "//src/parquet_footers:parquet_footers",
+        "//src/parquet_writer:parquet_writer",
+        "//src/pipeline_exec:pipeline_exec",
+        "//src/sql:sql",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_srcs = [
+        "bench_runner/tests/test_entrypoint.mojo",
+        "bench_runner/tests/test_inputs.mojo",
+        "bench_runner/tests/test_js_measure.mojo",
+        "bench_runner/tests/test_komira_arm.mojo",
+        "bench_runner/tests/test_plan_paths.mojo",
+        "bench_runner/tests/test_readme_examples.mojo",
+        "bench_runner/tests/test_runner.mojo",
+        "bench_runner/tests/test_stored_plan_arm.mojo",
+        "bench_runner/tests/test_worker_arm.mojo",
+    ],
+    conda = False,
+    readme = False,
+    visibility = ["PUBLIC"],
+)
+
+# The program, run with the flags entrypoint.mojo lists; its exit status is described there.
+# (see entrypoint.mojo for the flags and the exit status).
+mojo_binary(
+    name = "komira_bench_runner_main",
+    srcs = ["bench_runner/main/bench_runner_main.mojo"],
+    main = "bench_runner/main/bench_runner_main.mojo",
+    deps = [":bench_runner"],
+    visibility = ["PUBLIC"],
+)
+
+# ---- bench_q6_phases (bench_q6_phases/, moved here from its own package) ----
+
+# A profiling probe of TPC-H Q6 on the komira engine: where the time of one
+# run goes, per phase, at several thread counts. README.md says what it
+# measures, how to run it and how far to trust it.
+#
+# The probe is a library (`run_probe` and the phase aggregation, the plan
+# render, the statistics, the command line) and two programs: the probe
+# (`komira_bench_q6_phases_main`) and the staging of TPC-H scale factor 1
+# (`komira_bench_q6_stage_main`). `q6_phase_probe` below runs both on the
+# build farm. The phase timers it reads (phase_timers) are compiled in
+# only by -D KOMIRA_PHASE_TIMERS=1, which the probe program and this
+# library's tests are built with; no other target has them.
+#
+# The welded tests are built with the timers on (each file's header says what
+# it proves):
+# - test_stats: median and quartiles of a few samples, and when the warm-up's
+#   page-fault counts have settled.
+# - test_thread_census: the status and schedstat parsers, the live census, and
+#   how a delta is split into the driver, the task workers and the rest.
+# - test_cli: the defaults (five thread counts, both modes), the mode flag, the
+#   staged-file path, the expected answer, and every refusal of the command
+#   line.
+# - test_readme_examples: the example of README.md as a test: the median and
+#   quartiles of four samples, and when page-fault counts have settled.
+# - test_probe_phases: every stage of a Q6 run is timed on the right threads
+#   and the nested phases agree; the JSON is valid and complete; the plan text
+#   holds the three plans; a wrong expected answer is reported; the decode-only
+#   query decodes without evaluating a predicate; the per-thread usage nests
+#   like the phases; each mode can be run alone.
+mojo_library(
+    name = "bench_q6_phases",
+    srcs = glob(["bench_q6_phases/**/*.mojo"], exclude = ["bench_q6_phases/tests/**/*.mojo", "bench_q6_phases/main/**/*.mojo"]),
+    deps = [
+        "//src/bench_corpus:bench_corpus",
+        "//src/engine_runtime:engine_runtime",
+        "//src/host_probe:host_probe",
+        "//src/lowering:lowering",
+        "//src/optimizer:optimizer",
+        "//src/parquet:parquet",
+        "//src/parquet_footers:parquet_footers",
+        "//src/phase_timers:phase_timers",
+        "//src/plan_ir:plan_ir",
+        "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/sdk_exec:sdk_exec",
+        "//src/sql:sql",
+    ],
+    test_deps = [
+        "//src/json:json",
+        "//src/parquet_writer:parquet_writer",
+        "//src/pipeline_exec:pipeline_exec",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_defines = ["KOMIRA_PHASE_TIMERS=1"],
+    test_srcs = [
+        "bench_q6_phases/tests/test_cli.mojo",
+        "bench_q6_phases/tests/test_probe_phases.mojo",
+        "bench_q6_phases/tests/test_readme_examples.mojo",
+        "bench_q6_phases/tests/test_stats.mojo",
+        "bench_q6_phases/tests/test_thread_census.mojo",
+    ],
+    conda = False,
+    readme = False,
+    visibility = ["PUBLIC"],
+)
+
+# The probe program, with the phase timers compiled in.
+mojo_binary(
+    name = "komira_bench_q6_phases_main",
+    srcs = ["bench_q6_phases/main/probe_main.mojo"],
+    main = "bench_q6_phases/main/probe_main.mojo",
+    deps = [":bench_q6_phases"],
+    defines = ["KOMIRA_PHASE_TIMERS=1"],
+    visibility = ["PUBLIC"],
+)
+
+# Stages TPC-H scale factor 1 through bench_data (the same staging as
+# komira-bench-stage), into a directory the build gives it.
+mojo_binary(
+    name = "komira_bench_q6_stage_main",
+    srcs = ["bench_q6_phases/main/stage_main.mojo"],
+    main = "bench_q6_phases/main/stage_main.mojo",
+    deps = ["//src/bench_data:bench_data"],
+    visibility = ["PUBLIC"],
+)
+
+# The probe on the build farm: stages TPC-H scale factor 1 (one action, its
+# output cached for the next run), then runs the probe program on it (a second
+# action). Its output directory holds phases.json and plan.txt:
+#
+#   ./buck2 build komira//src/sql_shell:q6_phase_probe
+#   ./buck2 build komira//src/sql_shell:q6_phase_probe[phases.json] --show-output
+q6_phase_probe(
+    name = "q6_phase_probe",
+    stage = ":komira_bench_q6_stage_main",
+    probe = ":komira_bench_q6_phases_main",
+    tpch_extension = "//third_party/duckdb:tpch.duckdb_extension.gz",
+)
+
+# The same probe with 11 timed runs instead of 9. A second sample: its inputs
+# differ from `q6_phase_probe`, so the farm runs it again instead of replaying
+# the first one's output.
+q6_phase_probe(
+    name = "q6_phase_probe_repeat",
+    stage = ":komira_bench_q6_stage_main",
+    probe = ":komira_bench_q6_phases_main",
+    runs = 11,
+    tpch_extension = "//third_party/duckdb:tpch.duckdb_extension.gz",
+)
+
+# The decode-only query alone over a finer ladder of thread counts: where the
+# per-row-group decode time starts to climb.
+q6_phase_probe(
+    name = "q6_phase_probe_decode_sweep",
+    stage = ":komira_bench_q6_stage_main",
+    probe = ":komira_bench_q6_phases_main",
+    mode = "decode-only",
+    threads = "1,2,4,8,12,16,24,32,40,49,64,88",
+    tpch_extension = "//third_party/duckdb:tpch.duckdb_extension.gz",
+)
+
+# ---- bench_plans, bench_plan_answers (bench_plans/, bench_plan_answers/) ----
+
+# The stored plans of the benchmark corpus (bench_plans/, whose files' headers
+# say what each holds). Test-only: no package; its README's examples run as a test. For every query of
+# `bench_corpus` (TPC-H q1 to q22, the h2o group-by and join queries) it binds
+# and encodes the text with the SQL library alone (`sql_shell.plan_statement`
+# over a `SqlCatalog` and the Parquet footers; no engine, no libkomira is
+# opened) over tables registered at placeholder paths (`bench_runner`'s
+# `placeholder_path`), and writes the plan bytes and an index
+# (`bench_runner`'s `PLAN_INDEX_FILE`) that also lists each query the SQL
+# library refuses, with its refusal. `bench_runner`'s `StoredPlanArm` runs such a
+# directory. Two programs: `bench_plan_writer` writes the plans and the tiny h2o
+# files, and `bench_h2o_answers` records DuckDB's answers to the h2o queries over
+# those files. `bench_plan_files` runs both on the build farm.
+#
+# The welded tests (each file's header says what each test proves):
+# - test_plan_writer: a corpus subset planned over tiny h2o files: the index
+#   lines in byte order with each query's digest and tables, a refused query
+#   listed with its refusal, a plan holding the placeholder paths and nothing of
+#   the machine that made it, a directory of plans never written twice, and the
+#   flags of the program.
+# - test_readme_examples: the examples of README.md as tests: planning over tiny
+#   h2o files, writing and checking the paths of the plans, the tables of the
+#   datasets and the refusals of the two programs.
+mojo_library(
+    name = "bench_plans",
+    srcs = glob(["bench_plans/*.mojo"]),
+    conda = False,
+    readme = False,
+    deps = [
+        ":bench_runner",
+        ":sql_shell",
+        "//src/arrow:arrow",
+        "//src/bench_corpus:bench_corpus",
+        "//src/bench_data:bench_data",
+        "//src/bench_duckdb:bench_duckdb",
+        "//src/parquet_footers:parquet_footers",
+        "//src/scan_source:scan_source",
+        "//src/sql:sql",
+        "//src/tpch_answers:tpch_answers",
+    ],
+    test_deps = [
+        "//src/plan_ir:plan_ir",
+        "//src/plan_wire:plan_wire",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_srcs = [
+        "bench_plans/tests/test_plan_writer.mojo",
+        "bench_plans/tests/test_readme_examples.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+# The plan writer: `bench_plan_writer --tpch-data DIR --out DIR`.
+mojo_binary(
+    name = "bench_plan_writer",
+    srcs = ["bench_plans/main/bench_plan_writer.mojo"],
+    main = "bench_plans/main/bench_plan_writer.mojo",
+    deps = [":bench_plans"],
+    visibility = ["PUBLIC"],
+)
+
+# The recorder of DuckDB's answers to the h2o queries:
+# `bench_h2o_answers --duckdb FILE --data-dir DIR --out FILE`.
+mojo_binary(
+    name = "bench_h2o_answers",
+    srcs = ["bench_plans/main/bench_h2o_answers.mojo"],
+    main = "bench_plans/main/bench_h2o_answers.mojo",
+    deps = [":bench_plans"],
+    visibility = ["PUBLIC"],
+)
+
+# The stored plans on the build farm, over the staged TPC-H scale factor 1
+# files, with the tiny h2o data and DuckDB's answers to its queries. Consumers
+# name `[plans]`, `[data]` and `[h2o_answers.txt]` (bench_plans.bzl says what
+# each holds):
+#
+#   ./buck2 build komira//src/sql_shell:bench_plan_files
+#   ./buck2 build komira//src/sql_shell:bench_plan_files[plans] --show-output
+bench_plans(
+    name = "bench_plan_files",
+    answers = ":bench_h2o_answers",
+    tpch_data = "//src/tpch_answers:tpch_sf1[data]",
+    writer = ":bench_plan_writer",
+    visibility = ["PUBLIC"],
+)
+
+# The stored plans of the corpus run by `bench_runner`'s `StoredPlanArm` and
+# held to DuckDB's answers (bench_plan_answers/tests, whose header says what
+# each test holds), and the benchmark program's whole command line with
+# `--plans` over them (test_entrypoint_plans: the exit status and result files of
+# a completed run, and the refusal of a directory of plans without the query).
+# It is a library of its own because its test data is built by
+# programs made from `bench_plans`, which depends on `bench_runner`: in
+# `bench_runner`'s own tests the data would make a cycle. Test-only: no code, no
+# package, no README.
+mojo_library(
+    name = "bench_plan_answers",
+    srcs = glob(["bench_plan_answers/*.mojo"]),
+    conda = False,
+    readme = False,
+    test_data = {
+        "bench_plan_answers/tests/test_entrypoint_plans.mojo": {
+            "duckdb": "//third_party/duckdb:duckdb",
+            "plans": ":bench_plan_files[plans]",
+            "tpch_data": "//src/tpch_answers:tpch_sf1[data]",
+        },
+        "bench_plan_answers/tests/test_stored_plan_answers.mojo": {
+            "h2o_answers.txt": ":bench_plan_files[h2o_answers.txt]",
+            "h2o_data": ":bench_plan_files[data]",
+            "plans": ":bench_plan_files[plans]",
+            "stored_plan_gaps.tsv": "bench_plan_answers/tests/stored_plan_gaps.tsv",
+            "tpch_answers.txt": "//src/tpch_answers:tpch_sf1[answers.txt]",
+            "tpch_data": "//src/tpch_answers:tpch_sf1[data]",
+        },
+    },
+    test_deps = [
+        ":bench_plans",
+        ":bench_runner",
+        "//src/bench_corpus:bench_corpus",
+        "//src/bench_duckdb:bench_duckdb",
+        "//src/bench_report:bench_report",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_srcs = [
+        "bench_plan_answers/tests/test_entrypoint_plans.mojo",
+        "bench_plan_answers/tests/test_stored_plan_answers.mojo",
+    ],
     visibility = ["PUBLIC"],
 )

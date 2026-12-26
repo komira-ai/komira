@@ -7,7 +7,7 @@
 # BIGINT), TRY_CAST('<text>' AS INTEGER)` or `SELECT TRY_CAST('<text>' AS
 # DOUBLE)::VARCHAR, TRY_CAST('<text>' AS FLOAT)::VARCHAR` for the text named,
 # a NULL written as `_no_*`. The SQL end-to-end cases `cast_text_*`
-# (src/tests/e2e/sql_e2e) run texts like these through komira and hold the
+# (src/sql_shell/sql_e2e) run texts like these through komira and hold the
 # answers to the pinned DuckDB's.
 #
 #   * the integer grammar: digits, sign, whitespace, the fraction's

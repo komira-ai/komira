@@ -1,0 +1,10 @@
+# The cases the SQL shell does not answer yet, each with the shell's refusal
+# word for word: <case> TAB <refusal>, the text SqlShell.run raises
+# (`<step>: <reason>`). A listed case must be refused by the shell with
+# exactly that text; it still runs through so.sql_result, held to DuckDB's
+# answer or to its line of refusals.tsv. A case the shell answers, a refusal
+# with other text and a line naming no case are failures, so closing a gap
+# shows as a line to remove. One line per case, in byte order.
+computed_typed_literals	bind: PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY: the scan leaf holds an InMemorySource, i.e. ArcPointer[Slab[RecordBatch]] — LIVE HEAP DATA INSIDE THE IR. There is nothing to encode: a plan carrying this arm is a container OF the data, not a description of work. It becomes encodable only once in-memory scans are binding-backed.
+inmem_left_join_file	bind: PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY: the scan leaf holds an InMemorySource, i.e. ArcPointer[Slab[RecordBatch]] — LIVE HEAP DATA INSIDE THE IR. There is nothing to encode: a plan carrying this arm is a container OF the data, not a description of work. It becomes encodable only once in-memory scans are binding-backed.
+inmem_scan_filter_aggregate	bind: PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY: the scan leaf holds an InMemorySource, i.e. ArcPointer[Slab[RecordBatch]] — LIVE HEAP DATA INSIDE THE IR. There is nothing to encode: a plan carrying this arm is a container OF the data, not a description of work. It becomes encodable only once in-memory scans are binding-backed.

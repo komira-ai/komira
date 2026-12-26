@@ -41,8 +41,10 @@ holds four lists:
 - `NOT_CAPABILITIES`: `(identifiers, reason)`, the plan constants of the
   grounding families that are no capability, each with why.
 - `MATRIX`: `(surface, capability, test target, note)`, one row per pair. The
-  target is a label (`komira//src/tests/e2e/<surface>_e2e:<name>`) or `-`
-  when no test exercises the capability yet.
+  target is a label (`komira//src/tests/e2e/<surface>_e2e:<name>`, or a
+  target of the package the root BUCK's `packages` gives the surface:
+  `komira//src/sql_shell:<name>` for `sql`) or `-` when no test exercises
+  the capability yet.
 
 The ledger is Starlark, not a TSV, so the build graph resolves every target a
 row names: the macro makes each one a dependency of the lint, so a target that
@@ -152,6 +154,8 @@ build fails on:
 - **A lying row**: a target that does not exist (Buck2 refuses the graph:
   "Unknown target", or a package that does not exist); a target outside its
   surface's own package, `src/tests/e2e/<surface>_e2e` of the komira cell
+  (or the package the lint's `packages` attribute gives that surface:
+  `src/sql_shell` for `sql`, every other surface keeping the default)
   exactly, not a subpackage and not a longer name (the package Buck2 puts the
   target in, however the label is spelt); a target whose default outputs a
   target of another package made (an `alias` forwards its actual target's
@@ -237,7 +241,8 @@ rebuild them for today's numbers:
 **Totals.** The lint's `[report]` counts the cells, the filled ones and the
 floor; this page does not copy the counts, so a change that fills a cell
 changes only its row below. A filled `sql` cell
-is named by its own `test_sql_<capability>` target of `src/tests/e2e/sql_e2e`;
+is named by its own `test_sql_<capability>` target of `src/sql_shell`
+(its `sql_e2e` library);
 a filled `pandas` or `polars` cell by its own `test_<capability>_equals_pandas`
 or `test_<capability>_equals_polars` target of `src/tests/e2e/pandas_e2e` or
 `polars_e2e`, a `python_binding_test` that holds komira's skin to the pinned
@@ -324,7 +329,10 @@ elsewhere, a target that is no test (a file; a `mojo_library` with no
 form the lint cannot read, a pair with no row, an empty field, a capability
 re-grounded in a constant no file declares, a family constant no capability
 names, a repeated capability, fewer filled cells than the floor, and no
-surface; five of them must yield exactly one finding. The negative
+surface, and, for a surface given a package, a target of its default package,
+another surface's target outside its own package, and a `packages` key that is
+no surface; five of the others must yield exactly one finding, and so
+must each case of a surface given a package. The negative
 `incompatible`, alone in its package, is built by a package pattern and must
 fail naming the incompatible test. In `tests//negative/surface_capability_matrix/python`, a
 matrix whose filled cells name a `py_test` and a `python_binding_test` must

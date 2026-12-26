@@ -24,6 +24,16 @@
 //!     package is refused: Python that is no test fills no cell
 //!     (`python_not_test`). Catches a lint that counts no Python test, and
 //!     one that counts every Python target.
+//!   - The surface capability matrix's `packages`
+//!     (tools/build/tests/functional/surface_capability_matrix:given_package,
+//!     tools/build/tests/negative/surface_capability_matrix:given_package_*):
+//!     a surface given a package fills its cells with that package's tests
+//!     (`given_package` analyses) and no longer with its default package's
+//!     (`given_package_default_refused`); a surface it does not name keeps
+//!     the default (`given_package_leaves_other_surfaces`); a key that is no
+//!     surface is refused (`given_package_not_a_surface`). Catches a lint
+//!     that ignores `packages`, applies it to every surface, or applies it
+//!     to none.
 //!   - The surface capability matrix and the Node tests
 //!     (tools/build/tests/negative/surface_capability_matrix/node): a stand-in
 //!     polars_e2e package holds a node_binding_test. A matrix whose one
@@ -94,6 +104,24 @@ const ROWS = [_]lib.Row{
         .also = &.{ "surface_capability_matrix tests//negative/surface_capability_matrix:both_tree_and_files (" },
     },
     .{
+        .name = "surface_capability_matrix_given_package_default_refused",
+        .target = "tests//negative/surface_capability_matrix:given_package_default_refused",
+        .text = "matrix row 7 (polars, filter): " ++ E ++ "/polars_e2e:test_filter is in " ++ E ++ "/polars_e2e, not " ++ E ++ "/pandas_e2e, the surface's own package",
+        .also = &.{"surface_capability_matrix: 1 finding line(s)"},
+    },
+    .{
+        .name = "surface_capability_matrix_given_package_leaves_other_surfaces",
+        .target = "tests//negative/surface_capability_matrix:given_package_leaves_other_surfaces",
+        .text = "matrix row 5 (pandas, errors): " ++ E ++ "/polars_e2e:test_filter is in " ++ E ++ "/polars_e2e, not " ++ E ++ "/pandas_e2e, the surface's own package",
+        .also = &.{"surface_capability_matrix: 1 finding line(s)"},
+    },
+    .{
+        .name = "surface_capability_matrix_given_package_not_a_surface",
+        .target = "tests//negative/surface_capability_matrix:given_package_not_a_surface",
+        .text = "packages: `spark` is not a surface",
+        .also = &.{"surface_capability_matrix: 1 finding line(s)"},
+    },
+    .{
         .name = "retired_names_stale_unchecked",
         .target = "tests//negative/retired_names:stale_unchecked",
         .text = "unchecked names negative/retired_names/gone.json, which is not in the tree; delete the entry",
@@ -109,6 +137,7 @@ const N = "tests//negative/surface_capability_matrix/node";
 fn body(c: *lib.Ctx) !void {
     try c.refusals(&ROWS);
     try pythonTests(c);
+    try givenPackage(c);
     try nodeTests(c);
     const tree = c.scratchTree() catch return;
     try lib.scratch.copy(tree, D ++ "/dangling.BUCK", D ++ "/dangling/BUCK");
@@ -127,6 +156,17 @@ fn body(c: *lib.Ctx) !void {
             .cwd = tree.root,
         },
     });
+}
+
+/// A surface given a package fills its cells from that package.
+fn givenPackage(c: *lib.Ctx) !void {
+    const target = "tests//functional/surface_capability_matrix:given_package";
+    const res = try c.run(&.{ "audit", "providers", target }, .{});
+    if (res.ok()) {
+        c.pass("surface_capability_matrix_given_package: {s} analyses, polars filled by a test of the package it is given", .{target});
+    } else {
+        c.fail("surface_capability_matrix_given_package: {s} must analyse (see {s}); its last lines:\n{s}", .{ target, res.log, lib.text.tail(res.stderr, 12) });
+    }
 }
 
 /// A Python test fills a cell; a Python target that is no test does not.

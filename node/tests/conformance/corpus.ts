@@ -70,7 +70,7 @@ const ORDER_LINES: ReadonlyMap<string, RowOrder> = new Map([
  * The row order and query of the case `name` from its file's text: the first
  * line names the order; every comment line and blank line is dropped and the
  * others are trimmed and joined with a space, so the query is one line, as
- * sql_e2e's corpus reader makes it (src/tests/e2e/sql_e2e/corpus.mojo), and a
+ * sql_e2e's corpus reader makes it (src/sql_shell/sql_e2e/corpus.mojo), and a
  * refusal at a position reads `line 1`.
  */
 export function parseCase(name: string, text: string): { order: RowOrder; query: string } {

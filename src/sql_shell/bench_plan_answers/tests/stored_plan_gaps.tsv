@@ -1,0 +1,23 @@
+# The queries of the benchmark corpus whose stored plan the stored-plan arm does
+# not answer yet, each with the arm's refusal word for word:
+# <suite>/<id> TAB the refusal (`<step>: <reason>`). test_stored_plan_answers
+# reads this list: a listed query that is answered, a refusal other than the
+# line, and a line naming no query each fail it, so closing a gap shows as a
+# line to remove. One line per query, in byte order.
+h2o/j1	bind: SQL not supported: '*' mixed with other SELECT items
+h2o/j2	bind: SQL not supported: '*' mixed with other SELECT items
+h2o/j3	bind: SQL not supported: '*' mixed with other SELECT items
+h2o/j4	bind: SQL not supported: '*' mixed with other SELECT items
+h2o/j5	bind: SQL not supported: '*' mixed with other SELECT items
+h2o/q6	execute: pipeline_exec: the composite-keyed aggregation sink of segment 0 does not serve aggregate tag 10 (SUM, COUNT, COUNT(DISTINCT), MIN, MAX and AVG are)
+h2o/q7	execute: [Processor] PipelineCompiler: unsupported column types for binary op: int32 and int32
+h2o/q9	execute: pipeline_exec: the composite-keyed aggregation sink of segment 0 does not serve aggregate tag 9 (SUM, COUNT, COUNT(DISTINCT), MIN, MAX and AVG are)
+tpch/q10	execute: pipeline_exec: the sort sink of segment 4 sorts by 'revenue', of unsupported sort key type decimal128
+tpch/q11	execute: pipeline_exec: the sort sink of segment 7 sorts by 'value', of unsupported sort key type decimal128
+tpch/q14	execute: [Processor] PipelineCompiler: CASE/WHEN THEN type mismatch at case 0: expected int64, got decimal128
+tpch/q18	execute: pipeline_exec: the sort sink of segment 5 sorts by 'o_totalprice', of unsupported sort key type decimal128
+tpch/q2	execute: pipeline_exec: the sort sink of segment 9 sorts by 's_acctbal', of unsupported sort key type decimal128
+tpch/q21	lower: LOWERING_JOIN_UNSERVED: Join (a residual predicate) is not served by the hash join
+tpch/q3	execute: pipeline_exec: the sort sink of segment 3 sorts by 'revenue', of unsupported sort key type decimal128
+tpch/q5	execute: pipeline_exec: the sort sink of segment 6 sorts by 'revenue', of unsupported sort key type decimal128
+tpch/q8	execute: [Processor] PipelineCompiler: CASE/WHEN THEN type mismatch at case 0: expected int64, got decimal128

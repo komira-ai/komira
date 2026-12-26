@@ -511,9 +511,11 @@ assert_equal(refusal, "run_sql refused at step bind: no column nope")
 
 The tests are every `tests/test_*.mojo` file of the package. They run when the
 package is built (the `sdk_exec` target), and each file's header says what it
-covers. A new test is a new file there, with no list to extend. The one test
-that needs DuckDB to read back the files `COPY` wrote,
-`tests/test_copy_readback_duckdb.mojo`, runs with the `copy_readback` target.
+covers. A new test is a new file there, with no list to extend. The tests of
+this package run plans (`run_plan`, `run_plan_with`, `run_plan_write`) and the
+modules below them; the tests that drive the engine from SQL text
+(`test_run_sql_*`, the `COPY` read-back against DuckDB and `copy_runner`) are
+the SQL library's, in `src/sql_shell`.
 
 ## Limits
 

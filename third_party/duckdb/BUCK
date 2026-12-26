@@ -38,9 +38,9 @@ _LICENSE_SIZE = 1072
 _USERS = [
     "komira//node:",
     "komira//python/tests:",
-    "komira//src/bench_q6_phases:",
     "komira//src/iceberg_catalog:",
     "komira//src/sdk_exec:",
+    "komira//src/sql_shell:",
     "komira//src/tests/...",
     "komira//src/tpch_answers:",
 ] + ([
@@ -111,7 +111,7 @@ pinned_file(
     url = "https://extensions.duckdb.org/v{}/linux_amd64/tpch.duckdb_extension.gz".format(_VERSION),
     sha256 = "51959cc795f6ea8c95cf8cc6cc4065358998ce959bf863e21ff1aa471c06bc41",
     size_bytes = 5649100,
-    visibility = ["komira//src/bench_q6_phases:", "komira//src/tpch_answers:"],
+    visibility = ["komira//src/sql_shell:", "komira//src/tpch_answers:"],
 )
 
 # The iceberg and avro extensions of this DuckDB release for linux amd64,
