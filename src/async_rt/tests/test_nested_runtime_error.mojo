@@ -28,7 +28,8 @@
 #     `NestedRuntimeError` (its `call` field and full message) after it.
 #   * test_a_per_core_worker_is_not_marked_by_its_runtime: a worker of
 #     `PerCoreAsyncRuntime` starts unmarked and can build a BlockingRuntime
-#     (an engine shard that opens an S3 store builds one today).
+#     (an engine shard that opens an S3 store builds one today). Its shards
+#     mark nothing, since one worker may run both.
 #   * test_the_mark_stays_on_the_thread_that_set_it: after workers marked
 #     themselves, the test's own thread is unmarked and builds and drives a
 #     BlockingRuntime.
@@ -121,6 +122,24 @@ struct _MarkThenBuild(Segment, Deinitable):
         slots[].before[Int(task_id)] = _try_build()
         mark_thread_drives_runtime()
         slots[].after[Int(task_id)] = _try_build()
+
+
+@fieldwise_init
+struct _BuildOnly(Segment, Deinitable):
+    """Builds a BlockingRuntime (`before`) and marks nothing, so what a shard
+    sees does not depend on which worker ran an earlier shard."""
+
+    var _pad: Int
+
+    def execute[S: KeepAlive](
+        mut self, mut state: S, worker_id: Int32, task_id: Int64
+    ) raises:
+        _ = worker_id
+        # SAFETY: the one call site binds S to _Slots (run_with_state[_Slots,
+        # _BuildOnly]); `state` is the caller's _Slots, alive for the
+        # dispatch, and this shard writes only the slot of its own task_id.
+        var slots = UnsafePointer(to=state).bitcast[_Slots]()
+        slots[].before[Int(task_id)] = _try_build()
 
 
 @fieldwise_init
@@ -233,8 +252,8 @@ def test_a_per_core_worker_is_not_marked_by_its_runtime() raises:
     var rt = _started_runtime(2)
     ref d = rt.dispatcher()
     var slots = _Slots(2)
-    var back = d.run_with_state[_Slots, _MarkThenBuild](
-        slots, _MarkThenBuild(_pad=0), 2, CancellationToken.never(),
+    var back = d.run_with_state[_Slots, _BuildOnly](
+        slots, _BuildOnly(_pad=0), 2, CancellationToken.never(),
     )
     _ = back^
     rt.shutdown()

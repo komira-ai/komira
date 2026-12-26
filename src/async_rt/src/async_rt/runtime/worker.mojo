@@ -654,7 +654,14 @@ struct Worker[S: WakerSink & Movable & Deinitable](
         permanently.
         """
         var now = Int64(perf_counter_ns())
-        var spin_ns = now - self._spin_started_ns
+        self._absorb_spin_sample(now - self._spin_started_ns)
+
+    def _absorb_spin_sample(mut self, observed_spin_ns: Int64):
+        """The sample half of `_on_found_work_in_spin`: clamp one observed
+        spin wall, fold it into the EWMA, recompute spin_limit and reset the
+        empty-window counter. Split from the clock read so a test feeds an
+        exact sample."""
+        var spin_ns = observed_spin_ns
         # Clamp pathological negative spans (perf_counter_ns is
         # monotonic but defensive — a non-monotonic clock would
         # corrupt the EWMA).
@@ -786,18 +793,11 @@ struct Worker[S: WakerSink & Movable & Deinitable](
 
     def _test_simulate_found_work_with_spin(mut self, spin_ns: Int64):
         """Test-only — simulate one "found work in spin" event with a
-        SPECIFIC observed spin wall (instead of using wall-clock). Sets
-        `_spin_started_ns` so the computed `now - _spin_started_ns`
-        delta inside `_on_found_work_in_spin` equals exactly `spin_ns`.
-
-        Tolerates the small wall-clock delta between the setup and the
-        `perf_counter_ns()` call inside the mutator by reading `now`
-        here and adjusting `_spin_started_ns` to `now - spin_ns`
-        before calling the mutator.
+        SPECIFIC observed spin wall (instead of using wall-clock): the
+        sample half of `_on_found_work_in_spin` takes exactly `spin_ns`,
+        with no clock read between the test and the EWMA.
         """
-        var now = Int64(perf_counter_ns())
-        self._spin_started_ns = now - spin_ns
-        self._on_found_work_in_spin()
+        self._absorb_spin_sample(spin_ns)
 
     def _test_simulate_empty_window(mut self):
         """Test-only — simulate one "spin window completed empty" event."""
