@@ -13,6 +13,17 @@ the generated `aws_s3` client:
   `S3ConditionalStore` presents one bucket as objectstore's
   `CloneableConditionalWriteStore`; `S3Fs` presents one as fs's
   `FileSystem` (each open file reads one object version).
+- `S3ConditionalStore.get_stream` and `put_stream`: objectstore's
+  `StreamingStore` on S3. A GET is read in pieces of a fixed window and handed
+  on in chunks; a PUT is drawn into a fixed set of pieces and sent as one
+  PutObject when the body ends before they fill, else as a multipart upload
+  of parts of that size, aborted if anything fails. `S3StreamConfig` sets
+  the piece size, how many pieces a read holds and how many make a part; the
+  pieces are allocated once, so a body of any length holds no more. The
+  precondition of a streamed PUT rides on its PutObject or
+  CompleteMultipartUpload: a create over a held key is `ALREADY_EXISTS`, a
+  409 `ConditionalRequestConflict` is `CONFLICT`. `list_page` is the
+  `PagedListStore` listing, one page per call.
 - `classify_http_status` and `s3_store_error`: an S3 answer as a
   `StoreError` kind (a 409 `ConditionalRequestConflict` counts as a lost
   precondition, like a 412) and the one message shape every verb raises.
@@ -65,6 +76,26 @@ with assert_raises(contains="the region is empty"):
     _ = S3Config("", retry=s3_standard_retry_policy())
 with assert_raises(contains="list_page_size must be 1 to 1000"):
     _ = S3Config("us-east-1", list_page_size=1001, retry=s3_standard_retry_policy())
+```
+
+The pieces of the streamed verbs: 1 MiB pieces, a read in 2 of them, and a
+part of 8 by default; a part must be one S3 takes (5 MiB to 5 GiB):
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
+```mojo
+from objectstore_s3 import S3Config, S3StreamConfig, s3_standard_retry_policy
+
+var streams = S3StreamConfig.defaults()
+assert_equal(streams.piece_bytes, 1024 * 1024)
+assert_equal(streams.read_pieces, 2)
+assert_equal(streams.part_bytes(), 8 * 1024 * 1024)
+
+var small = S3StreamConfig(piece_bytes=1024 * 1024, read_pieces=1, part_pieces=5)
+var streamed = S3Config("us-east-1", retry=s3_standard_retry_policy(), streams=small)
+assert_equal(streamed.streams.part_bytes(), 5 * 1024 * 1024)
+
+with assert_raises(contains="part_pieces * piece_bytes must be 5242880 to 5368709120 bytes, got 4 * 1048576"):
+    _ = S3StreamConfig(piece_bytes=1024 * 1024, part_pieces=4)
 ```
 
 An S3 answer as an object-store error:

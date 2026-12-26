@@ -25,11 +25,11 @@
 # its docstring does not say what it answers.
 # =============================================================================
 
-from objectstore.refined_store import RefinedStore
 from objectstore.types import GetRange, ObjectMeta, STORE_ERR_MALFORMED, STORE_ERR_NOT_FOUND
 
 from .bodies import Collect, body, bytes_got, same_bytes, slice_of
 from .calls import (
+    ConformingStore,
     READ_CHUNK,
     absent,
     create,
@@ -95,7 +95,7 @@ def window(key: String, start: Int, end: Int) -> String:
     return key + " bytes=" + String(start) + "-" + String(end - 1)
 
 
-def read_is[S: RefinedStore](
+def read_is[S: ConformingStore](
     store: S, key: String, whole: List[UInt8], written: ObjectMeta, probe: Probe
 ) raises Violation:
     """A streamed read of the probe's range gives its bytes of `whole` and
@@ -118,7 +118,7 @@ def read_is[S: RefinedStore](
         )
 
 
-def ranged_is[S: RefinedStore](
+def ranged_is[S: ConformingStore](
     store: S, key: String, whole: List[UInt8], start: Int, end: Int
 ) raises Violation:
     """`get_range` of the bytes `[start, end)` gives exactly them."""
@@ -139,7 +139,7 @@ def ranged_is[S: RefinedStore](
         )
 
 
-def range_case[S: RefinedStore](store: S, p: String) raises Violation:
+def range_case[S: ConformingStore](store: S, p: String) raises Violation:
     """Ranged reads (module header)."""
     var case_id = CASE_RANGE
     var key = p + "object"
@@ -184,7 +184,7 @@ def range_case[S: RefinedStore](store: S, p: String) raises Violation:
 # ---- head -------------------------------------------------------------------
 
 
-def head_case[S: RefinedStore](store: S, p: String) raises Violation:
+def head_case[S: ConformingStore](store: S, p: String) raises Violation:
     """Lengths without a read (module header)."""
     var case_id = CASE_HEAD
     var names = List[String]()
@@ -237,7 +237,7 @@ def head_case[S: RefinedStore](store: S, p: String) raises Violation:
 # ---- delete -----------------------------------------------------------------
 
 
-def delete_case[S: RefinedStore](store: S, p: String) raises Violation:
+def delete_case[S: ConformingStore](store: S, p: String) raises Violation:
     """Deletes (module header)."""
     var case_id = CASE_DELETE
     var key = p + "object"

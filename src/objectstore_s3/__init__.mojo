@@ -2,12 +2,14 @@
 objectstore store, built on the generated `aws_s3` client.
 
 - `config.mojo`: `S3Config` (region, endpoint, `AddressingStyle`, FIPS and
-  dual-stack, retry policy, `max_inflight`, listing page size and cap). Every
-  setting is a constructor parameter; nothing reads the environment.
+  dual-stack, retry policy, `max_inflight`, listing page size and cap, and
+  `S3StreamConfig`, the fixed pieces of the streamed verbs). Every setting
+  is a constructor parameter; nothing reads the environment.
 - `errors.mojo`: `classify_http_status` (an S3 answer as a objectstore
   `StoreError` kind, a 409 ConditionalRequestConflict a lost precondition),
-  `s3_store_error` (the `StoreError[<KIND>] ...` message every verb raises)
-  and `store_error_kind_from_message`.
+  `s3_store_error` (the `StoreError[<KIND>] ...` message every verb raises),
+  `s3_write_error` (a streamed write's refusals: ALREADY_EXISTS, CONFLICT),
+  `s3_transport_error` and `store_error_kind_from_message`.
 - `ranges.mojo`: `S3ByteRange`, the one place a half-open window becomes
   HTTP's closed Range, and the checks a 206's Content-Range must pass.
 - `store.mojo`: `S3Store[C, T, K]`, the object verbs (HEAD, GET, ranged and
@@ -26,7 +28,12 @@ objectstore store, built on the generated `aws_s3` client.
   `s3express_session_expired` (S3's refusal of an expired session).
 - `url_decode.mojo`: `s3_url_decode`, a name a listing sent URL-encoded.
 - `conditional_store.mojo`: `S3ConditionalStore[C, T, K]`, one bucket as a
-  `CloneableConditionalWriteStore` and `RangeFetchStore`.
+  `CloneableConditionalWriteStore`, `RangeFetchStore`, `StreamingStore` and
+  `PagedListStore`.
+- `stream.mojo`: `S3Streams[C, K]`, the streamed GET and PUT over aws_core's
+  streaming transport: a GET's body read in a fixed window of pieces, a
+  PUT's drawn into fixed pieces and sent as one PutObject or a multipart
+  upload, part by part.
 - `s3_fs.mojo`: `S3Fs[C, T, K]`, one bucket as fs's `FileSystem`
   (listing, shallow listing, ranged reads of one object version per file
   handle, one-request footers, multipart writes, delete, and up to the
@@ -50,9 +57,13 @@ objectstore store, built on the generated `aws_s3` client.
 from .config import (
     AddressingStyle,
     S3Config,
+    S3StreamConfig,
     S3_DEFAULT_LIST_MAX_PAGES,
     S3_DEFAULT_LIST_PAGE_SIZE,
     S3_DEFAULT_MAX_INFLIGHT,
+    S3_DEFAULT_STREAM_PART_PIECES,
+    S3_DEFAULT_STREAM_PIECE_BYTES,
+    S3_DEFAULT_STREAM_READ_PIECES,
     s3_standard_retry_policy,
 )
 from .errors import (
@@ -60,6 +71,8 @@ from .errors import (
     classify_http_status,
     s3_malformed,
     s3_store_error,
+    s3_transport_error,
+    s3_write_error,
     store_error_kind_from_message,
     store_error_kind_name,
 )
@@ -80,6 +93,7 @@ from .store import (
     S3UploadedPart,
     S3_MAX_PART_NUMBER,
 )
+from .stream import S3Streams
 from .s3express import (
     S3EXPRESS_CREATE_SESSION_URI,
     S3EXPRESS_EXPIRED_SESSION_CODE,

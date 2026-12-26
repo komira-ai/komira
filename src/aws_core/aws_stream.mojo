@@ -212,10 +212,14 @@ def send_sigv4_signed_streaming_request[
     var body: B,
     extra: List[Header],
     payload: AwsPayloadSigning,
+    s3express_session: Bool = False,
 ) raises -> AwsStreamingResponse[C.Stream]:
     """Sign `method uri` for (`region`, `service`) with `cred` at `clock`'s
     time, with `payload` as its payload hash, and send it once through
-    `transport`, its body drawn from `body` (module header). Refuses
+    `transport`, its body drawn from `body` (module header).
+    `s3express_session` states that `cred` is an S3 Express One Zone
+    session, whose token is sent as `x-amz-s3session-token` rather than
+    `X-Amz-Security-Token`, as `build_sigv4_signed_request` signs it. Refuses
     `.hashed()` for a body that is not empty, and what
     `AwsStreamingTransport.send` refuses."""
     if payload.is_hashed() and body.content_length() != 0:
@@ -236,5 +240,6 @@ def send_sigv4_signed_streaming_request[
         extra,
         clock,
         payload,
+        s3express_session,
     )
     return transport.send(req, body^)

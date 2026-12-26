@@ -14,7 +14,8 @@
 
 from objectstore.cas_manifest import is_not_found, is_precondition
 from objectstore.path import Path
-from objectstore.refined_store import ListCursor, RefinedStore
+from objectstore.refined_store import ListCursor, PagedListStore, StreamingStore
+from objectstore.store import CloneableConditionalWriteStore
 from objectstore.types import (
     GetRange,
     ObjectMeta,
@@ -26,6 +27,13 @@ from objectstore.types import (
 
 from .bodies import Collect, PieceSource, bytes_got, same_bytes
 from .violation import Violation
+
+
+comptime ConformingStore = CloneableConditionalWriteStore & PagedListStore & StreamingStore
+"""What a store the suite measures must be: the verbs its cases call
+(the conditional and whole-object verbs, `clone` for the race, the streamed
+get and put, and the paged listing). A `RefinedStore` is one; so is a store
+that has those verbs and not yet multipart, copy or `delete_if_match`."""
 
 
 comptime READ_CHUNK = 64
@@ -119,7 +127,7 @@ def path_of(case_id: UInt8, key: String) raises Violation -> Path:
 # ---- writes -----------------------------------------------------------------
 
 
-def whole_create[S: RefinedStore](
+def whole_create[S: ConformingStore](
     store: S, path: Path, bytes: List[UInt8], precond: WritePrecondition
 ) -> Optional[String]:
     """The answer of a whole `conditional_put`: none, or the error."""
@@ -130,7 +138,7 @@ def whole_create[S: RefinedStore](
     return None
 
 
-def stream_create[S: RefinedStore](
+def stream_create[S: ConformingStore](
     store: S, path: Path, mut source: PieceSource, chunk_bytes: Int
 ) -> Optional[String]:
     """The answer of a create-only `put_stream` from `source`."""
@@ -141,7 +149,7 @@ def stream_create[S: RefinedStore](
     return None
 
 
-def create[S: RefinedStore](
+def create[S: ConformingStore](
     case_id: UInt8, store: S, key: String, bytes: List[UInt8]
 ) raises Violation -> ObjectMeta:
     """A create-only `conditional_put` that must succeed; its answer."""
@@ -152,7 +160,7 @@ def create[S: RefinedStore](
         raise Violation(case_id, String("conditional_put"), key, String(SUCCESS), String(e))
 
 
-def create_stream[S: RefinedStore](
+def create_stream[S: ConformingStore](
     case_id: UInt8, store: S, key: String, var bytes: List[UInt8], piece: Int, chunk_bytes: Int
 ) raises Violation -> ObjectMeta:
     """A create-only `put_stream` of `bytes`, given `piece` bytes per read,
@@ -167,7 +175,7 @@ def create_stream[S: RefinedStore](
         raise Violation(case_id, String("put_stream"), key, String(SUCCESS), String(e))
 
 
-def remove[S: RefinedStore](case_id: UInt8, store: S, key: String) raises Violation:
+def remove[S: ConformingStore](case_id: UInt8, store: S, key: String) raises Violation:
     """A `delete` that must succeed."""
     var path = path_of(case_id, key)
     try:
@@ -190,7 +198,7 @@ struct WindowRead(Movable, Deinitable):
         self.meta = meta^
 
 
-def read_window[S: RefinedStore](
+def read_window[S: ConformingStore](
     case_id: UInt8, store: S, key: String, byte_range: Optional[GetRange]
 ) raises Violation -> WindowRead:
     """A streamed read of `byte_range` of `key` that must succeed in chunks
@@ -214,7 +222,7 @@ def read_window[S: RefinedStore](
     return WindowRead(sink.bytes.copy(), meta^)
 
 
-def stream_answer[S: RefinedStore](
+def stream_answer[S: ConformingStore](
     store: S, path: Path, byte_range: Optional[GetRange]
 ) -> Optional[String]:
     """The answer of a streamed read whose bytes do not matter."""
@@ -226,7 +234,7 @@ def stream_answer[S: RefinedStore](
     return None
 
 
-def head_meta[S: RefinedStore](case_id: UInt8, store: S, key: String) raises Violation -> ObjectMeta:
+def head_meta[S: ConformingStore](case_id: UInt8, store: S, key: String) raises Violation -> ObjectMeta:
     """A `head` that must succeed."""
     var path = path_of(case_id, key)
     try:
@@ -235,7 +243,7 @@ def head_meta[S: RefinedStore](case_id: UInt8, store: S, key: String) raises Vio
         raise Violation(case_id, String("head"), key, String(SUCCESS), String(e))
 
 
-def holds[S: RefinedStore](
+def holds[S: ConformingStore](
     case_id: UInt8, store: S, key: String, want: List[UInt8]
 ) raises Violation:
     """`key` holds exactly `want`, read whole as a stream, with `get`, and
@@ -271,7 +279,7 @@ def holds[S: RefinedStore](
         )
 
 
-def sized[S: RefinedStore](case_id: UInt8, store: S, key: String, want: Int) raises Violation:
+def sized[S: ConformingStore](case_id: UInt8, store: S, key: String, want: Int) raises Violation:
     """`head` gives `want` bytes for `key`."""
     var meta = head_meta(case_id, store, key)
     if meta.size != Int64(want):
@@ -281,7 +289,7 @@ def sized[S: RefinedStore](case_id: UInt8, store: S, key: String, want: Int) rai
         )
 
 
-def absent[S: RefinedStore](case_id: UInt8, store: S, key: String) raises Violation:
+def absent[S: ConformingStore](case_id: UInt8, store: S, key: String) raises Violation:
     """`key` holds nothing: `head` and a streamed read are NOT_FOUND."""
     var path = path_of(case_id, key)
     var answer = Optional[String]()
@@ -323,7 +331,7 @@ def same_listing(a: List[ObjectMeta], b: List[ObjectMeta]) -> Bool:
     return True
 
 
-def page_at[S: RefinedStore](
+def page_at[S: ConformingStore](
     case_id: UInt8, store: S, prefix: String, start: Optional[ListCursor], max_keys: Int
 ) raises Violation -> ListPageRead:
     """One `list_page` that must succeed, and hold at most `max_keys`."""
@@ -356,7 +364,7 @@ struct ListPageRead(Movable, Deinitable):
         self.next = next^
 
 
-def walk[S: RefinedStore](
+def walk[S: ConformingStore](
     case_id: UInt8, store: S, prefix: String, max_keys: Int, bound: Int
 ) raises Violation -> List[ObjectMeta]:
     """Every object under `prefix`, page by page with `max_keys` a page,
@@ -377,7 +385,7 @@ def walk[S: RefinedStore](
     )
 
 
-def listed[S: RefinedStore](
+def listed[S: ConformingStore](
     case_id: UInt8, store: S, prefix: String, want: List[ObjectMeta]
 ) raises Violation:
     """The whole listing of `prefix` is exactly `want` (keys and sizes, in

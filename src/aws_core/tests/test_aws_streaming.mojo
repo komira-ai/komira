@@ -13,7 +13,9 @@
 # in pieces, with the Content-Length and payload hash it was given; an
 # error answer is read whole up to the cap, and refused past it; and the
 # refusals: a streamed body signed `.hashed()`, a body of unknown length,
-# and a request that carries bytes of its own beside the streamed body.
+# and a request that carries bytes of its own beside the streamed body; and
+# an S3 Express session's token sent as `x-amz-s3session-token`, an STS
+# token as `X-Amz-Security-Token`.
 # =============================================================================
 
 from std.memory import ArcPointer
@@ -301,6 +303,50 @@ def test_a_request_body_larger_than_the_cap_goes_out_in_pieces() raises:
     assert_false(t.next_piece(resp, window))
 
 
+def _signed_head(s3express_session: Bool) raises -> String:
+    """The head of a GET sent with a credential that carries a token,
+    lower-cased."""
+    var wire = ArcPointer(List[UInt8]())
+    var t = AwsStreamingTransport[ScriptedConnector](
+        _config(),
+        ScriptedConnector.with_stream(
+            ScriptedStream.from_read_script_with_capture(
+                _answer(200, "OK", List[UInt8]()), wire
+            )
+        ),
+    )
+    var clock = FixedClock(_T0)
+    _ = send_sigv4_signed_streaming_request(
+        t,
+        clock,
+        String("GET"),
+        AwsCredential(
+            String("AKIDEXAMPLE"),
+            String("wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"),
+            String("TOKEN"),
+        ),
+        String("us-east-1"),
+        String("s3express"),
+        _endpoint(),
+        String("/bucket/key"),
+        String(""),
+        EmptyBody.new(),
+        List[Header](),
+        AwsPayloadSigning.hashed(),
+        s3express_session=s3express_session,
+    )
+    return String(unsafe_from_utf8=Span(wire[])).lower()
+
+
+def test_a_session_token_is_sent_as_the_s3express_header() raises:
+    var session = _signed_head(True)
+    assert_true("x-amz-s3session-token: token\r\n" in session, session)
+    assert_false("x-amz-security-token" in session, session)
+    var sts = _signed_head(False)
+    assert_true("x-amz-security-token: token\r\n" in sts, sts)
+    assert_false("x-amz-s3session-token" in sts, sts)
+
+
 def test_an_error_answer_is_read_whole_up_to_the_cap() raises:
     var xml = _bytes(
         "<Error><Code>AccessDenied</Code><Message>no</Message></Error>"
@@ -392,6 +438,7 @@ def main() raises:
     test_a_response_body_larger_than_the_cap_passes_in_pieces()
     test_at_most_n_pieces_are_held_at_once()
     test_a_request_body_larger_than_the_cap_goes_out_in_pieces()
+    test_a_session_token_is_sent_as_the_s3express_header()
     test_an_error_answer_is_read_whole_up_to_the_cap()
     test_a_success_has_no_error_result()
     test_the_refusals()
