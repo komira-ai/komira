@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import komira
+from komira import pl
 
 # Ten order totals; two of them are far from the rest.
 totals = [10, 12, 11, 13, 12, 11, 10, 95, 12, -40]
@@ -9,27 +10,22 @@ Path("orders.csv").write_text(
 )
 
 # A z-score rule: flag a value more than 1.5 standard deviations from the mean.
-# The standard deviation is written as sqrt(avg(x*x) - avg(x)^2), the population form.
-query = """
-WITH stats AS (
-    SELECT avg(total) AS mean,
-           sqrt(avg(total * total) - avg(total) * avg(total)) AS sd
-    FROM orders
+# The standard deviation is the population one, Series.std(ddof=0), a float at
+# once; the mean is the polars-shaped pl.col("total").mean() over the whole column.
+df = komira.read_csv("orders.csv")
+sd = df["total"].std(ddof=0)
+z = (pl.col("total") - pl.col("total").mean()) / sd
+flagged = (
+    pl.scan_csv("orders.csv")
+    .with_columns(z=z)
+    .filter(pl.col("z").abs() > 1.5)
+    .sort("id")
 )
-SELECT id, total, (total - mean) / sd AS z
-FROM orders, stats
-WHERE abs(total - mean) > 1.5 * sd
-ORDER BY id
-"""
-
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    for row in s.sql(query).to_arrow().to_pylist():
-        print(f"id={row['id']} total={row['total']} z={row['z']:.2f}")
+for row in flagged.collect().to_arrow().to_pylist():
+    print(f"id={row['id']} total={row['total']} z={row['z']:.2f}")
 
 # The interquartile-range rule: flag a value below Q1 - 1.5 * IQR or above
 # Q3 + 1.5 * IQR. Series.quantile runs at once and gives a float.
-df = komira.read_csv("orders.csv")
 q1, q3 = df["total"].quantile(0.25), df["total"].quantile(0.75)
 iqr = q3 - q1
 low, high = q1 - 1.5 * iqr, q3 + 1.5 * iqr

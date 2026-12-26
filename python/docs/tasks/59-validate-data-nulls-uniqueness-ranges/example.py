@@ -6,24 +6,25 @@ Path("people.csv").write_text(
     "id,name,age\n1,Ana,34\n2,Bo,\n3,Cy,29\n3,Di,150\n5,,41\n6,Ed,-2\n"
 )
 
-# One query per rule; each returns the number of rows that break it.
+df = komira.read_csv("people.csv")
+per_id = df.groupby("id").size()
+
+# One frame per rule, with a bool column `bad` that is true for each row breaking it;
+# summing the column counts them.
 checks = {
-    "name is null": "SELECT count(*) AS bad FROM people WHERE name IS NULL",
-    "age is null": "SELECT count(*) AS bad FROM people WHERE age IS NULL",
-    "age outside 0..120": "SELECT count(*) AS bad FROM people WHERE age < 0 OR age > 120",
-    "id repeated": (
-        "SELECT count(*) AS bad FROM (SELECT id FROM people GROUP BY id HAVING count(*) > 1) AS d"
-    ),
+    "name is null": df.assign(bad=df["name"].isna()),
+    "age is null": df.assign(bad=df["age"].isna()),
+    "age outside 0..120": df.assign(bad=(df["age"] < 0) | (df["age"] > 120)),
+    "id repeated": per_id.assign(bad=per_id["size"] > 1),
 }
 
-with komira.Session() as s:
-    s.register_csv("people", "people.csv")
-    for rule, sql in checks.items():
-        bad = s.sql(sql).to_arrow().to_pylist()[0]["bad"]
-        print(f"{'FAIL' if bad else 'ok  '} {rule}: {bad}")
-    # The offending rows, not just their count.
-    for row in s.sql(
-        "SELECT id, name, age FROM people"
-        " WHERE name IS NULL OR age IS NULL OR age < 0 OR age > 120 ORDER BY id, name"
-    ).to_arrow().to_pylist():
-        print(row)
+for rule, frame in checks.items():
+    bad = frame[["bad"]].sum().materialize().to_arrow().to_pylist()[0]["bad"]
+    print(f"{'FAIL' if bad else 'ok  '} {rule}: {bad}")
+
+# The offending rows, not just their count.
+offending = df[
+    df["name"].isna() | df["age"].isna() | (df["age"] < 0) | (df["age"] > 120)
+].sort_values(["id", "name"])
+for row in offending.materialize().to_arrow().to_pylist():
+    print(row)

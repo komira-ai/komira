@@ -13,28 +13,24 @@ Path("tickets.csv").write_text(
     "data,high\n"
 )
 
-# SQL: one count per value of the second column, one row per value of the first.
-# A pair that never occurs counts 0.
-with komira.Session() as s:
-    s.register_csv("tickets", "tickets.csv")
-    table = s.sql(
-        "SELECT team,"
-        " count(CASE WHEN priority = 'high' THEN 1 END) AS high,"
-        " count(CASE WHEN priority = 'low' THEN 1 END) AS low"
-        " FROM tickets GROUP BY team ORDER BY team"
-    )
-    sql_table = table.to_arrow().to_pylist()
-    print(sql_table)
+# pandas-shaped: crosstab counts the rows of each pair, one column per value of
+# the second column, 0 for a pair that never occurs; it finds those values from
+# the data.
+df = komira.read_csv("tickets.csv")
+counts = komira.crosstab(df["team"], df["priority"])
+print(counts.materialize().to_arrow().to_pylist())
 
-    # The long form: one row per pair that occurs.
-    pairs = s.sql(
-        "SELECT team, priority, count(*) AS n FROM tickets"
-        " GROUP BY team, priority ORDER BY team, priority"
-    )
-    print(pairs.to_arrow().to_pylist())
+# polars-shaped: the long form, one row per pair that occurs.
+long_form = (
+    pl.scan_csv("tickets.csv")
+    .group_by("team", "priority")
+    .agg(pl.len().alias("n"))
+    .sort("team", "priority")
+    .collect()
+)
+print(long_form.to_arrow().to_pylist())
 
 # pandas-shaped: the long form, one row per pair.
-df = komira.read_csv("tickets.csv")
 pairs = df.groupby(["team", "priority"]).agg(n=("priority", "count"))
 print(pairs.sort_values(["team", "priority"]).materialize().to_arrow().to_pylist())
 
@@ -49,8 +45,3 @@ wide = (
     .collect()
 )
 print(wide.to_arrow().to_pylist())
-
-# pandas-shaped: crosstab counts the rows of each pair, 0 for a pair that never
-# occurs, and finds the second column's values from the data.
-counts = komira.crosstab(df["team"], df["priority"])
-assert counts.materialize().to_arrow().to_pylist() == sql_table
