@@ -204,8 +204,8 @@ def test_an_index_without_the_platform_names_what_it_lists() raises:
         _ = _selected(_index(MEDIA_TYPE_OCI_INDEX, many))
     except e:
         said = String(e)
-    assert_true(said.find(String("'linux/a15'")) >= 0, said)
-    assert_true(said.find(String("a16")) < 0, String("sixteen at most: ") + said)
+    assert_true(said.find(String("'linux/a15'")).or_else(-1) >= 0, said)
+    assert_true(said.find(String("a16")).or_else(-1) < 0, String("sixteen at most: ") + said)
     assert_true(said.endswith(String(", and 4 more")), said)
     var sixteen = List[String]()
     for n in range(16):
@@ -215,7 +215,7 @@ def test_an_index_without_the_platform_names_what_it_lists() raises:
         _ = _selected(_index(MEDIA_TYPE_OCI_INDEX, sixteen))
     except e:
         said = String(e)
-    assert_true(said.find(String("more")) < 0, String("exactly sixteen: ") + said)
+    assert_true(said.find(String("more")).or_else(-1) < 0, String("exactly sixteen: ") + said)
     print("  test_an_index_without_the_platform_names_what_it_lists: PASS")
 
 

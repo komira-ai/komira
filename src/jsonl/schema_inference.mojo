@@ -58,7 +58,7 @@
 # =============================================================================
 
 from std.collections import Optional
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys import num_physical_cores
 
 from async_rt.cancellation.token import CancellationToken
@@ -256,7 +256,7 @@ struct _InferInput[byte_o: Origin[mut=False]](Deinitable):
     # for the synchronous dispatch; never exposed publicly.
     """
 
-    var bytes_ptr: UnsafePointer[UInt8, Self.byte_o]
+    var bytes_ptr: Pointer[UInt8, Self.byte_o]
     var bytes_len: Int
     var los: List[Int]
     var his: List[Int]
@@ -282,7 +282,7 @@ struct _InferPartialWork[byte_o: Origin[mut=False]](ChunkWork):
         # SAFETY: the helper binds In=_InferInput[byte_o],
         # O=_PartialInferOut at the parallel_fork_join[...] call site; the
         # bitcasts resolve to those concrete types. Internal to this module.
-        var ip = UnsafePointer(to=input).bitcast[_InferInput[Self.byte_o]]()
+        var ip = Pointer(to=input).unsafe_bitcast[_InferInput[Self.byte_o]]()
         var lo = ip[].los[chunk_id]
         var hi = ip[].his[chunk_id]
         var slice = Span(unsafe_ptr=ip[].bytes_ptr + lo, length=hi - lo)
@@ -292,7 +292,7 @@ struct _InferPartialWork[byte_o: Origin[mut=False]](ChunkWork):
         var children = List[StructChildren]()
         _infer_partial_with_children_into(slice, idx, names, inferred, children)
         var out = _PartialInferOut(names^, inferred^, children^, idx^)
-        var op = UnsafePointer(to=out_slot).bitcast[
+        var op = Pointer(to=out_slot).unsafe_bitcast[
             Optional[_PartialInferOut]
         ]()
         op[] = Optional[_PartialInferOut](out^)

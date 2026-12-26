@@ -211,7 +211,7 @@ def rsa_pkcs8_der_from_pem(pem: Span[UInt8, _]) raises -> List[UInt8]:
         )
     var der = pem_decode(pem, PEM_LABEL_PRIVATE_KEY)
     try:
-        _check_private_key_info(Span[UInt8, origin_of(der)](der))
+        _check_private_key_info(Span(der))
     except e:
         zeroize_list(der)
         raise e^

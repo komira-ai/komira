@@ -126,7 +126,7 @@ def _value(args: List[String], mut i: Int, flag: String) raises -> String:
     the next argument (moving `i` past it). Raises naming the flag when there
     is none."""
     var arg = args[i]
-    var eq = arg.find("=")
+    var eq = arg.find("=").or_else(-1)
     if arg.startswith("--") and eq >= 0:
         return String(arg[byte = eq + 1 :])
     if i + 1 >= len(args):
@@ -145,7 +145,7 @@ def parse_args(args: List[String]) raises -> CliOptions:
     var i = 0
     while i < len(args):
         var arg = args[i]
-        var eq = arg.find("=")
+        var eq = arg.find("=").or_else(-1)
         var name = String(arg[byte=0:eq]) if arg.startswith("--") and eq >= 0 else arg.copy()
         if name == "-h" or name == "--help":
             opts.help = True

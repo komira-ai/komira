@@ -96,7 +96,7 @@ def _raises_with(scope: BindScope, q: String, name: String, needle: String) rais
     try:
         _ = scope.resolve_qualified(q, name)
     except e:
-        return String(e).find(needle) >= 0
+        return String(e).find(needle).or_else(-1) >= 0
     return False
 
 
@@ -236,14 +236,14 @@ def test_relation_scan_sources() raises:
         _ = _relation_scan(rel, cat, CteScope(ParquetFacts()))
     except e:
         missing = String(e)
-    assert_true(missing.find("no parquet footer was read for 'p.parquet'") >= 0)
+    assert_true(missing.find("no parquet footer was read for 'p.parquet'").or_else(-1) >= 0)
     # A `#`-keyed derived relation with no scope entry is refused by alias.
     var raised = String("")
     try:
         _ = _relation_scan(FromRelation.named("d#3", "d"), cat, cte)
     except e:
         raised = String(e)
-    assert_true(raised.find("a derived table `(SELECT ...) AS d` inside a CTE body") >= 0)
+    assert_true(raised.find("a derived table `(SELECT ...) AS d` inside a CTE body").or_else(-1) >= 0)
 
 
 def test_alias_hides_the_table_name() raises:
@@ -268,7 +268,7 @@ def test_shared_qualifier_and_slice() raises:
         _ = s.source_name_of("z", "k")
     except e:
         err = String(e)
-    assert_true(err.find("ambiguous reference to table `z`") >= 0)
+    assert_true(err.find("ambiguous reference to table `z`").or_else(-1) >= 0)
     # A join's ON sees only its two inputs, so the later `z` is not in play.
     var two = s.slice(0, 2)
     assert_equal(two.resolve_qualified("z", "k"), "k")
@@ -345,13 +345,13 @@ def test_resolve_col() raises:
         _ = _resolve_col(items[2].expr, s.out_schema, s)
     except e:
         unqualified = String(e)
-    assert_true(unqualified.find("unknown column 'zz'") >= 0)
+    assert_true(unqualified.find("unknown column 'zz'").or_else(-1) >= 0)
     var qualified = String("")
     try:
         _ = _resolve_col(items[3].expr, s.out_schema, s)
     except e:
         qualified = String(e)
-    assert_true(qualified.find("unknown column 'u.k'") >= 0)
+    assert_true(qualified.find("unknown column 'u.k'").or_else(-1) >= 0)
 
 
 def test_result_names_and_rename_exprs() raises:
@@ -399,7 +399,7 @@ def test_catalog_name_and_spelling() raises:
         _ = _catalog_name(FromRelation.named("d#3", "d"))
     except e:
         raised = String(e)
-    assert_true(raised.find("a derived table `(SELECT ...) AS d` inside a CTE body") >= 0)
+    assert_true(raised.find("a derived table `(SELECT ...) AS d` inside a CTE body").or_else(-1) >= 0)
     var sch = _cols("Key", "v")
     assert_equal(_schema_col_spelling(sch, "kEY"), "Key")
     assert_equal(_schema_col_spelling(sch, "zz"), "")

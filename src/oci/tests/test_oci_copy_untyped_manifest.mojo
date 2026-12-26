@@ -147,7 +147,7 @@ def _copy(var t: ScriptedOciTransport, root: String) raises -> OciCopier[
 def _fetched(log: ScriptedOciTransport, digest: String) -> Bool:
     for i in range(log.call_count()):
         if log.call_method(i) == HTTP_METHOD_GET:
-            if log.call_path(i).find(String("/manifests/") + digest) >= 0:
+            if log.call_path(i).find(String("/manifests/") + digest).or_else(-1) >= 0:
                 return True
     return False
 
@@ -377,11 +377,11 @@ def _untyped_manifest_with_manifests_value(
         log.call_method(1), HTTP_METHOD_HEAD, "the config blob is checked"
     )
     assert_true(
-        log.call_path(1).find(String("/blobs/") + cfg) >= 0,
+        log.call_path(1).find(String("/blobs/") + cfg).or_else(-1) >= 0,
         "the first HEAD is the config blob",
     )
     assert_true(
-        log.call_path(2).find(String("/blobs/") + lay) >= 0,
+        log.call_path(2).find(String("/blobs/") + lay).or_else(-1) >= 0,
         "the second HEAD is the layer blob",
     )
     _assert_put(log, 3, digest, MEDIA_TYPE_OCI_MANIFEST)

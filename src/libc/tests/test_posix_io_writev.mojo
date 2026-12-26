@@ -59,7 +59,7 @@ def _read_file_bytes(path: String) raises -> List[UInt8]:
     # only what's available. For 1 KB test files this is always one
     # call.
     var raw = h.read_bytes(1024 * 1024)
-    h.close()
+    h^.close()
     return raw^
 
 
@@ -296,7 +296,7 @@ def test_open_existing_append_dual_fd_interleave() raises:
     _ = fh.seek(0, 2)  # SEEK_END
     var footer = _make_bytes(0x46, 0x4F, 0x4F)  # "FOO"
     fh.write_bytes(Span(footer))
-    fh.close()
+    fh^.close()
 
     # Verify byte-identity: "HDR" + "BDY" + "12" + "FOO".
     var bytes = _read_file_bytes(path)
@@ -357,7 +357,7 @@ def test_fsync_path_helper() raises:
     var fh = FileHandle(path, "w")
     var data = _make_bytes(0xDE, 0xAD, 0xBE, 0xEF, 0x42)
     fh.write_bytes(Span(data))
-    fh.close()
+    fh^.close()
 
     # fsync_path on the just-written file: no error, content preserved.
     fsync_path(path)

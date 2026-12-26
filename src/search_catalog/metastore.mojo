@@ -114,7 +114,7 @@ comptime _MAX_SEQ = Int64(0x7FFFFFFFFFFFFFFF)
 @always_inline
 def is_shard_retired(msg: String) -> Bool:
     """True iff `msg` is the error of a publish into a retired shard."""
-    return msg.find(SHARD_RETIRED_MARKER) >= 0
+    return msg.find(SHARD_RETIRED_MARKER).or_else(-1) >= 0
 
 
 @always_inline
@@ -235,7 +235,7 @@ struct SearchMetastore[Storage: ConditionalWriteStore](
                 self._last_won = r.chunk_seq
                 return r^
             except e:
-                if String(e).find(_TORN_LINEAGE) < 0:
+                if String(e).find(_TORN_LINEAGE).or_else(-1) < 0:
                     raise e^
                 var ls = self._manifest.read_log_start().log_start_seq
                 if ls == last_log_start:
@@ -369,7 +369,7 @@ struct SearchMetastore[Storage: ConditionalWriteStore](
             try:
                 return self._manifest.read_head_fresh()
             except e:
-                if String(e).find(_TORN_LINEAGE) < 0:
+                if String(e).find(_TORN_LINEAGE).or_else(-1) < 0:
                     raise e^
                 var ls = self._manifest.read_log_start().log_start_seq
                 if ls == last_log_start:

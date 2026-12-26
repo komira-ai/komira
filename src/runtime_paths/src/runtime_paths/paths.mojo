@@ -57,7 +57,7 @@ def executable_path() raises -> String:
         # writes at most `_PATH_CAP - 1` bytes into the zero-filled `buf`, so
         # the byte after them is a NUL.
         var n = external_call["readlink", Int](
-            link.as_c_string_slice().unsafe_ptr(),
+            link.as_c_string_span().ptr(),
             buf.unsafe_ptr(),
             UInt(_PATH_CAP - 1),
         )
@@ -67,7 +67,7 @@ def executable_path() raises -> String:
 
 
 def _parent(p: String) -> String:
-    var i = p.rfind("/")
+    var i = p.rfind("/").or_else(-1)
     if i <= 0:
         return String("/")
     return String(p[byte=:i])

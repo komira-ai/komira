@@ -128,7 +128,7 @@ def test_lz4_raw_refuses_a_source_past_the_liblz4_limit() raises:
         # buffer. liblz4's bound for it is 0, so nothing is allocated, and
         # lz4_compress_into checks the length first and raises before reading
         # any byte; `one` outlives the call.
-        var big = Span[UInt8, origin_of(one)](
+        var big = Span(
             unsafe_ptr=one.unsafe_ptr(), length=0x7E000000 + 1
         )
         _ = Lz4Raw.compress(big)

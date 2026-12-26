@@ -57,6 +57,8 @@
 # No pointer type crosses this file's surface.
 # =============================================================================
 
+from std.sys import stderr
+
 from gcp_core import (
     AdcFetcher,
     AdcOptions,
@@ -190,7 +192,7 @@ def resolve_job_binary(binary: String, search_path: String) raises -> String:
     var flag = String(FLAG_JOB_BINARY)
     if binary.byte_length() == 0:
         raise Error(String("job supervisor: ") + flag + String(" is empty"))
-    if binary.find(String("/")) >= 0:
+    if binary.find(String("/")).or_else(-1) >= 0:
         if not _path_is_executable(binary):
             raise Error(
                 String("job supervisor: ")
@@ -398,5 +400,5 @@ def run_entrypoint(args: List[String]) -> Int:
     try:
         return exit_status_of(start_and_run(args))
     except e:
-        print(String(e), file=FileDescriptor(2))
+        print(String(e), file=stderr)
         return EXIT_REFUSED

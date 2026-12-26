@@ -390,7 +390,7 @@ def test_a_lineage_that_stays_torn_raises_the_torn_error() raises:
     inner.delete(chunk_key(_L, Int64(0)))
     var cold = _meta(_plain(inner), _L)
     var msg = _error_of_publish(cold, 3)
-    assert_true(msg.find(_TORN) >= 0, "publish: " + msg)
+    assert_true(msg.find(_TORN).or_else(-1) >= 0, "publish: " + msg)
     assert_false(
         _exists(inner, chunk_key(_L, Int64(3)).raw()), "nothing was written"
     )
@@ -451,7 +451,7 @@ def test_a_torn_recovery_is_tried_exactly_twice_at_log_start_0() raises:
         var cold = _meta(_plain(inner), _L)
         var msg = _error_of_op(cold, op)
         assert_true(
-            msg.find("UNAVAILABLE") >= 0,
+            msg.find("UNAVAILABLE").or_else(-1) >= 0,
             names[op] + ": the second recovery reads chunk 0: " + msg,
         )
         assert_equal(_fired(inner, "get", chunk0), 1, names[op])
@@ -461,7 +461,7 @@ def test_a_torn_recovery_is_tried_exactly_twice_at_log_start_0() raises:
         _arm(inner2, "get", chunk0, _UNAVAILABLE, skip=2, count=1)
         var cold2 = _meta(_plain(inner2), _L)
         var msg2 = _error_of_op(cold2, op)
-        assert_true(msg2.find(_TORN) >= 0, names[op] + ": " + msg2)
+        assert_true(msg2.find(_TORN).or_else(-1) >= 0, names[op] + ": " + msg2)
         assert_equal(
             _fired(inner2, "get", chunk0), 0, names[op] + ": no third try"
         )
@@ -487,9 +487,9 @@ def test_publish_past_a_stale_head_below_the_log_start_is_refused() raises:
     var cold = _meta(_plain(inner), _L)
     var msg = _error_of_publish(cold, 1)
     assert_true(
-        msg.find("publish won chunk 1 below the log start 5") >= 0, msg
+        msg.find("publish won chunk 1 below the log start 5").or_else(-1) >= 0, msg
     )
-    assert_true(msg.find("publish again") >= 0, msg)
+    assert_true(msg.find("publish again").or_else(-1) >= 0, msg)
     assert_equal(
         len(_meta(_plain(inner), _L).list_live_splits()),
         0,
@@ -513,9 +513,9 @@ def test_publish_one_below_the_log_start_is_refused() raises:
     var cold = _meta(_plain(inner), _L)
     var msg = _error_of_publish(cold, 1)
     assert_true(
-        msg.find("publish won chunk 4 below the log start 5") >= 0, msg
+        msg.find("publish won chunk 4 below the log start 5").or_else(-1) >= 0, msg
     )
-    assert_true(msg.find("publish again") >= 0, msg)
+    assert_true(msg.find("publish again").or_else(-1) >= 0, msg)
     assert_equal(
         len(_meta(_plain(inner), _L).list_live_splits()),
         0,
@@ -573,7 +573,7 @@ def test_retirement_check_raises_a_store_failure() raises:
     # write, so it reads chunk 0 and meets the failure.
     var cold = _meta(_plain(inner), _L)
     var msg = _error_of_publish(cold, 2)
-    assert_true(msg.find("PERMISSION_DENIED") >= 0, msg)
+    assert_true(msg.find("PERMISSION_DENIED").or_else(-1) >= 0, msg)
     assert_equal(_fired(inner, "get", below), 1)
     _ = inner^
 
@@ -753,7 +753,7 @@ def test_tombstone_reads() raises:
     except e:
         reaped = String(e)
     assert_true(is_not_found(reaped), "a stub: " + reaped)
-    assert_true(reaped.find("chunk 1 of " + _L + " was already reaped") >= 0)
+    assert_true(reaped.find("chunk 1 of " + _L + " was already reaped").or_else(-1) >= 0)
     var gone = String("")
     try:
         _ = w.tombstoned_chunk_object_key(Int64(7))

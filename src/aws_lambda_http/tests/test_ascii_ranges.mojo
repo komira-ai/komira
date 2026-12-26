@@ -146,7 +146,7 @@ def _prefix_must_be_refused(prefix: String, mention: String) raises:
         _ = p.value()
     except e:
         raised = True
-        if String(e).find(mention) < 0:
+        if String(e).find(mention).or_else(-1) < 0:
             raise Error(
                 String("prefix '")
                 + prefix

@@ -73,7 +73,7 @@ def _open_fd(path: String) -> Int32:
     # syscall; the kernel copies the path and the pointer does not escape.
     return external_call["komira_openat_creat", Int32](
         _at_fdcwd(),
-        p.as_c_string_slice().unsafe_ptr(),
+        p.as_c_string_span().ptr(),
         _O_WRONLY | _o_creat() | _o_trunc(),
         Int32(0o644),
     )
@@ -82,7 +82,7 @@ def _open_fd(path: String) -> Int32:
 def _read(path: String) raises -> String:
     var f = FileHandle(path, "r")
     var s = String(f.read())
-    f.close()
+    f^.close()
     return s^
 
 

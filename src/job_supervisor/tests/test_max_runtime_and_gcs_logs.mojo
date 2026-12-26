@@ -98,7 +98,7 @@ def test_the_limit_stops_the_job_and_reports_it() raises:
     assert_true(js.terminal_phase() == JobSupervisorPhase.failed(), "FAILED")
     assert_true(js.state.timed_out, "marked as a timeout")
     var msg = js.state.message.value()
-    assert_true(msg.find(String("max runtime of 3 s exceeded")) >= 0, msg)
+    assert_true(msg.find(String("max runtime of 3 s exceeded")).or_else(-1) >= 0, msg)
     assert_equal(
         js.state.failure.value().signal.value(), Int32(15), "stopped by SIGTERM"
     )
@@ -186,7 +186,7 @@ def test_the_logs_go_to_the_gs_prefix() raises:
     ref st = js.log_store.value()
     var logs = st.get(Path.parse(String("runs/r-1/logs.txt")))
     var text = String(unsafe_from_utf8=Span(logs))
-    assert_true(text.find(String("GCS_LOG_MARKER")) >= 0, "logs.txt: " + text)
+    assert_true(text.find(String("GCS_LOG_MARKER")).or_else(-1) >= 0, "logs.txt: " + text)
     _ = st.get(Path.parse(String("runs/r-1/crash_report.json")))
     var at_job_name = False
     try:

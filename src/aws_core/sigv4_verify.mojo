@@ -382,7 +382,7 @@ def _header_claim(
     var signature = Optional[String]()
     for i in range(len(fields)):
         var field = _trim_spaces(fields[i])
-        var eq = field.find("=")
+        var eq = field.find("=").or_else(-1)
         if eq < 1:
             raise _header_malformed()
         var name = _sub(field, 0, eq)

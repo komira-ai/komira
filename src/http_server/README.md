@@ -333,7 +333,7 @@ def main() raises:
     var answer = String()
     serve_until(unix, handler, client, answer, "2345")
     assert_true(answer.startswith("HTTP/1.1 206 Partial Content\r\n"))
-    assert_true(answer.find("content-range: bytes 2-5/10\r\n") > 0)
+    assert_true(answer.find("content-range: bytes 2-5/10\r\n").or_else(-1) > 0)
     assert_true(FILE_BODY_CHUNK_BYTES >= 4)  # larger files go out in pieces
 
     # An upgrade: the bytes behind the head are the new protocol's first.

@@ -28,7 +28,7 @@
 # - All length arithmetic is `Int`; max length is 4 GiB - 1 (well past any
 #   realistic single RPC message).
 #
-# Encapsulation: NO UnsafePointer in any sig; pure Span / List arithmetic.
+# Encapsulation: NO Pointer in any sig; pure Span / List arithmetic.
 # =============================================================================
 
 

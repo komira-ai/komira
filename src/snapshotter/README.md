@@ -60,7 +60,7 @@ var refused = False
 try:
     bad.validate()
 except e:
-    refused = String(e).find("INSERT with non-empty old_image") >= 0
+    refused = String(e).find("INSERT with non-empty old_image").or_else(-1) >= 0
 assert_true(refused)
 ```
 
@@ -145,7 +145,7 @@ After any change to a source, a test, or a manifest of this package or of the si
 with both packages staged, commit what it writes, and build `komira//src/snapshotter:lib` on the farm.
 
 `:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package
-(`mojo-komira-ai.snapshotter-0.1.0-mojo1.1.0_0.conda`), packed with the sibling's manifest beside its own (`members`).
+(`mojo-komira-ai.snapshotter-0.1.0-mojo1.3.0_0.conda`), packed with the sibling's manifest beside its own (`members`).
 Publishing it (`mopm publish`) uploads, so it is a step of a CI job that takes that file, not a build action.
 
 `:snapshotter` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`): its `deps` are the adopted

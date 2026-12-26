@@ -133,7 +133,7 @@ def test_ping_on_the_wire() raises:
     except e:
         var text = String(e)
         var marker = String("Ping failed: HTTP 400 ") + AWS_ECHO_CODE + " "
-        var at = text.find(marker)
+        var at = text.find(marker).or_else(-1)
         assert_true(at >= 0, text)
         wire = String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
     assert_true(wire.startswith("post / http/1.1 | "), wire)
@@ -142,7 +142,7 @@ def test_ping_on_the_wire() raises:
         "content-type: application/x-www-form-urlencoded; charset=utf-8",
         "/us-east-1/tinyquery/aws4_request, signedheaders=",
     ]:
-        assert_true(wire.find(want) >= 0, String(want) + " is not in " + wire)
+        assert_true(wire.find(want).or_else(-1) >= 0, String(want) + " is not in " + wire)
 
 
 struct _NoCreds(AwsCredsSource, Movable, Deinitable):
@@ -170,7 +170,7 @@ def _anonymous_client() raises -> TinyQueryClient[AwsEchoConnector, _NoCreds]:
 def _wire_of(text: String, op: String) raises -> String:
     """The echoed request head in `text`, the error a call to `op` raised."""
     var marker = op + String(" failed: HTTP 400 ") + AWS_ECHO_CODE + " "
-    var at = text.find(marker)
+    var at = text.find(marker).or_else(-1)
     assert_true(at >= 0, text)
     return String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
 
@@ -181,9 +181,9 @@ def _assert_unsigned_on_the_wire(wire: String) raises:
         "host: 127.0.0.1:4566",
         "content-type: application/x-www-form-urlencoded; charset=utf-8",
     ]:
-        assert_true(wire.find(want) >= 0, String(want) + " is not in " + wire)
+        assert_true(wire.find(want).or_else(-1) >= 0, String(want) + " is not in " + wire)
     for absent in ["authorization", "x-amz-date", "x-amz-security-token", "aws4_request"]:
-        assert_true(wire.find(absent) < 0, String(absent) + " is in " + wire)
+        assert_true(wire.find(absent).or_else(-1) < 0, String(absent) + " is in " + wire)
 
 
 def test_anonymous_operations_are_sent_unsigned() raises:

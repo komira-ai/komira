@@ -22,7 +22,7 @@
 #   CorsMiddleware.permissive()  — sane defaults (wildcard origin, common methods)
 #   CorsMiddleware.strict(...)   — user-locked-down (specific origin / methods)
 #
-# Pointer discipline: pure value semantics. No UnsafePointer.
+# Pointer discipline: pure value semantics. No Pointer.
 # =============================================================================
 
 from http_core.codec.types import (

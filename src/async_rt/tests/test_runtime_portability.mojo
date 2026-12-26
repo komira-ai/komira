@@ -32,7 +32,7 @@
 #   - run_workload source diff is empty by construction (one source,
 #     two monomorphizations — Mojo's parametric struct/trait combo).
 #
-# Pointer discipline: ZERO UnsafePointer in public sigs; ZERO
+# Pointer discipline: ZERO Pointer in public sigs; ZERO
 # wildcard origins; ZERO unsafe_from_address. Both Runtime impls hold
 # their underlying state via OwnedPointer/value-typed fields.
 # =============================================================================

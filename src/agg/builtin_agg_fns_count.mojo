@@ -13,7 +13,7 @@
 # COUNT(*) is a runtime engine-level concept (no input columns); not a kernel
 # fanout — handled by the agg compile path independently.
 #
-# Mojo discipline: no UnsafePointer in signatures, no wildcard origins,
+# Mojo discipline: no Pointer in signatures, no wildcard origins,
 # file < 1000 LOC.
 # =============================================================================
 

@@ -39,7 +39,7 @@
 #   unary GrpcResponse — keep them sibling traits so the unary fast-path stays
 #   a single buffered emit.
 #
-# Encapsulation: NO UnsafePointer in any public sig; ZERO wildcard origins;
+# Encapsulation: NO Pointer in any public sig; ZERO wildcard origins;
 # ZERO `unsafe_from_address`; ZERO ArcPointer. GrpcResponse is plain data
 # (List[UInt8] + String + scalars).
 # =============================================================================
@@ -314,7 +314,7 @@ def emit_grpc_response(
         )
         h2.append_out_bytes(hbuf_f^)
         if body_len > 0:
-            # Swap the body out (the pointer rules: no UnsafePointer partial move).
+            # Swap the body out (the pointer rules: no Pointer partial move).
             var body_f = List[UInt8]()
             swap(resp.body, body_f)
             var data_f = List[UInt8]()
@@ -337,7 +337,7 @@ def emit_grpc_response(
 
     # Extract the trailer fields + body BEFORE consuming the body (so `resp`
     # is not used after a partial-move of `resp.body`). Per the pointer
-    # rules: pull the body out via stdlib swap (no UnsafePointer partial
+    # rules: pull the body out via stdlib swap (no Pointer partial
     # move); the moved-from field holds an empty list (destructor-safe).
     var grpc_status = resp.grpc_status
     var grpc_message = resp.grpc_message
@@ -373,7 +373,7 @@ def emit_grpc_response(
 # pointer:  the streaming handler lives in `connect` (or user code)
 # and the h2 frame machinery lives here in `komira_http`. A response-sink
 # callback would have to receive an `H2ConnectionState` ref or an
-# UnsafePointer across the module boundary — banned (encapsulation rule). So
+# Pointer across the module boundary — banned (encapsulation rule). So
 # the cycle-free seam is: the conformer RETURNS a `GrpcStreamResponse` (a plain
 # List of already-framed-or-raw message bodies + the close status), and THIS
 # module frames + emits each message as its own h2 DATA frame. The sink is a
@@ -534,7 +534,7 @@ def emit_grpc_stream_response(
     h2.append_out_bytes(hbuf^)
 
     # Extract the close status + the messages BEFORE consuming (per the
-    # pointer rules: no partial-move via UnsafePointer; swap the messages out).
+    # pointer rules: no partial-move via Pointer; swap the messages out).
     var grpc_status = resp.grpc_status
     var grpc_message = resp.grpc_message
     var messages = List[List[UInt8]]()

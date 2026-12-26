@@ -762,7 +762,7 @@ def test_a_partition_range_places_the_cuts_and_reads_no_bounds() raises:
     read.hi = Int64(99)
     var log = run_fake_postgres(script^, read)
     assert_equal(read.error, "")
-    assert_true(copies[1].find('"id" >= 50') >= 0)
+    assert_true(copies[1].find('"id" >= 50').or_else(-1) >= 0)
     _expect(
         log.statements(1),
         [
@@ -820,7 +820,7 @@ def test_negative_bounds_are_cut_between_them() raises:
     var read = _Read(query=True, partition_column="id", partition_num=2)
     var log = run_fake_postgres(script^, read)
     assert_equal(read.error, "")
-    assert_true(copies[0].find('"id" < 0 OR "id" IS NULL') >= 0)
+    assert_true(copies[0].find('"id" < 0 OR "id" IS NULL').or_else(-1) >= 0)
     for i in range(2):
         _expect(
             log.statements(log.connection_of(copies[i])),

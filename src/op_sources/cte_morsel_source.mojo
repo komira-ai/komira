@@ -64,7 +64,7 @@
 # are all upstream of the registry by construction.
 # =============================================================================
 
-from std.memory import ArcPointer, UnsafePointer
+from std.memory import ArcPointer, Pointer
 from atomic_alias import AtomicI8
 
 from arrow.schema import RecordBatch, Schema
@@ -103,7 +103,7 @@ struct _CteState:
                       Atomic CAS-driven one-shot gate so concurrent first
                       pulls serialize on the lookup + deep-copy.
     inner          -- the embedded BatchMorselSource, initialized on
-                      first pull. Reached via UnsafePointer so we can
+                      first pull. Reached via Pointer so we can
                       init_pointee_move into the slot under the atomic
                       gate without making the slab Movable.
     morsel_rows    -- forwarded to BatchMorselSource at init time.
@@ -173,18 +173,18 @@ struct CteMorselSource(MorselSourceImpl):
         # the registry refcount) and frees the backing allocation --
         # no manual __del__ required on CteMorselSource.
         self._state = Slab[_CteState].create_prefilled(1)
-        var state_ptr = UnsafePointer(to=self._state.get_mut_interior(0))
-        UnsafePointer(to=state_ptr[].handle).unsafe_write(handle^)
+        var state_ptr = Pointer(to=self._state.get_mut_interior(0))
+        Pointer(to=state_ptr[].handle).unsafe_write(handle^)
         # ArcPointer is Movable; init_pointee_move handles the transfer
         # (no refcount bump on move, just the value relocation).
-        UnsafePointer(to=state_ptr[].registry).unsafe_write(registry^)
+        Pointer(to=state_ptr[].registry).unsafe_write(registry^)
         state_ptr[].init_state = AtomicI8(Int8(0))
         # Placeholder inner BatchMorselSource -- built from an empty
         # RecordBatch so destruction is well-defined if the source is
         # dropped before first use. First pull destroys this and
         # re-initializes with the real batch.
         var empty = RecordBatch()
-        UnsafePointer(to=state_ptr[].inner).unsafe_write(
+        Pointer(to=state_ptr[].inner).unsafe_write(
             BatchMorselSource(empty^, morsel_rows=1)
         )
         state_ptr[].morsel_rows = rows
@@ -213,7 +213,7 @@ struct CteMorselSource(MorselSourceImpl):
         """
         # SAFETY: slot 0 is initialized in __init__; state_ptr lifetime
         # is tied to self._state which outlives this call.
-        var state_ptr = UnsafePointer(to=self._state.get_mut_interior(0))
+        var state_ptr = Pointer(to=self._state.get_mut_interior(0))
         var cur = state_ptr[].init_state.load()
         if Int(cur) == 2:
             return

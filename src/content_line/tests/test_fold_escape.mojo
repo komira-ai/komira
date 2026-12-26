@@ -23,8 +23,11 @@
 #                           same line value (the "quote only on ','" mutant
 #                           lets `home;VALUE=uri` add a parameter and `x:y`
 #                           move the value boundary).
+#   format_encodes_caret    a '^' in a parameter value is written '^^' and
+#                           reads back as one '^' (RFC 6868).
 #   format_refusals         a group, name or parameter value that would break
-#                           the line is refused with an exact message.
+#                           the line is refused with an exact message; an
+#                           empty property name or parameter name is refused.
 # =============================================================================
 
 from std.testing import assert_equal, assert_true
@@ -170,6 +173,18 @@ def test_format_quotes_separators() raises:
     print("  test_format_quotes_separators PASS")
 
 
+def test_format_encodes_caret() raises:
+    var vals = List[String]()
+    vals.append("a^b")
+    var ps = List[Param]()
+    ps.append(Param("X-P", vals^))
+    var text = format_content_line(ContentLine("", "X", ps^, "v"))
+    assert_equal(text, "X;X-P=a^^b:v")
+    var back = parse_content_line(text, 1)
+    assert_equal(back.params[0].values[0], "a^b")
+    print("  test_format_encodes_caret PASS")
+
+
 def _fmt_err(cl: ContentLine) -> String:
     try:
         _ = format_content_line(cl)
@@ -180,6 +195,10 @@ def _fmt_err(cl: ContentLine) -> String:
 
 def test_format_refusals() raises:
     var no_params = List[Param]()
+    assert_equal(
+        _fmt_err(ContentLine("", "", no_params.copy(), "x")),
+        "content line: empty property name",
+    )
     assert_equal(
         _fmt_err(ContentLine("a\r\nEND", "FN", no_params.copy(), "x")),
         "content line: group 'a\r\nEND' has a character outside ALPHA, DIGIT"
@@ -202,6 +221,12 @@ def test_format_refusals() raises:
         _fmt_err(ContentLine("", "FN", p^, "x")),
         "content line: a parameter value holds a CR",
     )
+    var unnamed = List[Param]()
+    unnamed.append(Param("", List[String]()))
+    assert_equal(
+        _fmt_err(ContentLine("", "FN", unnamed^, "x")),
+        "content line: empty parameter name",
+    )
     print("  test_format_refusals PASS")
 
 
@@ -214,5 +239,6 @@ def main() raises:
     test_split_before_unescape()
     test_format_round_trip()
     test_format_quotes_separators()
+    test_format_encodes_caret()
     test_format_refusals()
     print("ALL TESTS PASS")

@@ -33,7 +33,7 @@
 # generated message body is unchanged in spirit: a flat sequence of
 # `enc.write_*_field(...)` calls.
 #
-# Encapsulation: no UnsafePointer crosses this module boundary.
+# Encapsulation: no Pointer crosses this module boundary.
 # An encoder is a `List[UInt8]`-backed accumulator; a decoder is a `Span`- /
 # `JsonValue`-backed cursor — both owned/view types. The generated body never
 # sees a raw pointer.

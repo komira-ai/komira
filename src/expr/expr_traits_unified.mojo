@@ -38,7 +38,7 @@
 # the BatchView from the live RecordBatch at the segment seam.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from arrow.batch_view import BatchView
 from byte_buffer.byte_view import ByteView

@@ -150,8 +150,8 @@ def _send_refusal(mut c: _Client, token: String) -> String:
 
 def _mint(text: String) -> String:
     var s = String(token_mint_error(text))
-    var start = s.find(_NOTHING_SENT_TOKEN)
-    var end = s.find(")")
+    var start = s.find(_NOTHING_SENT_TOKEN).or_else(-1)
+    var end = s.find(")").or_else(-1)
     if start != 0 or end < 0:
         return String("<unexpected: ") + s + ">"
     return String(s[byte = String(_NOTHING_SENT_TOKEN).byte_length() : end])

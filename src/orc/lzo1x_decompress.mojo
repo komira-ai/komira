@@ -69,7 +69,7 @@
 #
 # # Encapsulation
 #
-# There is no `UnsafePointer` in this file at all — not in the signature and
+# There is no `Pointer` in this file at all — not in the signature and
 # not in the body. Input is a borrowed `Span[UInt8, _]`; output is appended to
 # a caller-owned `List[UInt8]`; every read and write goes through an index. The
 # scratch buffer is a plain `List[UInt8]`, so the decoder holds no pointer

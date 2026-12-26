@@ -18,7 +18,7 @@
 # Note on Float reductions: Highway provides `ReduceAnd` / `ReduceOr`
 # for floats via bit-pun; Mojo's SIMD[Float] does NOT expose these
 # directly (the bit interpretation is unsafe for IEEE-754).  Callers
-# must `.bitcast[uintN]()` first if they want bit-level float reduction.
+# must `.unsafe_bitcast[uintN]()` first if they want bit-level float reduction.
 #
 # Note on Bool reductions: `reduce_or` / `reduce_and` ON `SIMD[bool, W]`
 # are Highway's `AnyTrue` / `AllTrue` equivalents.  We expose them

@@ -520,7 +520,7 @@ def _jws_signer_constructors(text: String) -> List[String]:
     wherever `text` has that decorator (it would add a constructor taking
     the fields as given)."""
     var out = List[String]()
-    if text.find("@fieldwise_init") >= 0:
+    if text.find("@fieldwise_init").or_else(-1) >= 0:
         out.append("@fieldwise_init")
     var inside = False
     var sig = String("")
@@ -542,12 +542,12 @@ def _jws_signer_constructors(text: String) -> List[String]:
             sig += (" " if sig != "" else "") + s
             if s.endswith(":"):
                 in_sig = False
-                var arrow = sig.find("->")
+                var arrow = sig.find("->").or_else(-1)
                 var ret = String(sig[byte = arrow : sig.byte_length()]) if arrow >= 0 else String("")
                 if (
                     sig.startswith("def __init__")
-                    or ret.find("JwsSigner") >= 0
-                    or ret.find("Self") >= 0
+                    or ret.find("JwsSigner").or_else(-1) >= 0
+                    or ret.find("Self").or_else(-1) >= 0
                 ):
                     out.append(sig)
     return out^
@@ -573,7 +573,7 @@ def _public_writes_outside_init(text: String) -> List[String]:
         var s = String(l.strip())
         if s.startswith("def "):
             in_init = inside and s.startswith("def __init__")
-        var at = s.find("._public")
+        var at = s.find("._public").or_else(-1)
         while at >= 0:
             var b = s.as_bytes()
             var i = at + 8
@@ -585,7 +585,7 @@ def _public_writes_outside_init(text: String) -> List[String]:
             if assigns and not in_init:
                 out.append(s)
                 break
-            at = s.find("._public", at + 8)
+            at = s.find("._public", at + 8).or_else(-1)
     return out^
 
 

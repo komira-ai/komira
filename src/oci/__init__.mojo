@@ -103,7 +103,7 @@ re-serialize a manifest), async_rt (BlockingRuntime) and libc (`lstat`, and
 the no-replace `link` that names a verified blob).
 
 Encapsulation: the public API exposes only typed values, owned
-`String` / `List[UInt8]`, and the seam conformer structs. No UnsafePointer
+`String` / `List[UInt8]`, and the seam conformer structs. No Pointer
 crosses the module boundary; no wildcard origins; no unsafe_from_address.
 """
 

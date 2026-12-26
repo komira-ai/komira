@@ -318,7 +318,7 @@ def test_emit_unknown_reader_raises() raises:
         _ = _emit(ArrowType.BOOL, _MINMAX_ORD_NONE, True, 0, 0, "")
     except e:
         raised = True
-        assert_true(String(e).find("no emitter for ord_kind 0") >= 0)
+        assert_true(String(e).find("no emitter for ord_kind 0").or_else(-1) >= 0)
     assert_true(raised)
 
 

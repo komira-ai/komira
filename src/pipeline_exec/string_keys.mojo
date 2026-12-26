@@ -106,7 +106,7 @@ struct InternTable(Movable):
         self.max_entries = max_entries
         self.too_many = False
 
-    def value(ref self, id: Int) -> Span[UInt8, origin_of(self.bytes)]:
+    def value(ref self, id: Int) -> Span[UInt8, type_of(Span(self.bytes)).origin]:
         """The bytes of entry `id`."""
         var s = self.starts[id]
         return Span(self.bytes)[s : s + Int(self.lens[id])]

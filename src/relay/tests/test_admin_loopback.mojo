@@ -143,7 +143,7 @@ def _http(
             break
     close_fd(fd)
     var t = _text(got)
-    var head_end = t.find("\r\n\r\n")
+    var head_end = t.find("\r\n\r\n").or_else(-1)
     assert_true(head_end > 0, "the reply arrived")
     return _Reply(
         Int(String(t[byte=9:12])), String(t[byte = head_end + 4 : t.byte_length()])
@@ -177,7 +177,7 @@ def _open_socket(
     var out = serve_one_iteration(relay, listen_fd)
     assert_equal(out.handshakes_completed, 1, "the ticket is admitted")
     var reply = _text(_recv(fd))
-    assert_true(reply.find("101 Switching Protocols") > 0, reply)
+    assert_true(reply.find("101 Switching Protocols").or_else(-1) > 0, reply)
     return fd
 
 
@@ -222,8 +222,8 @@ def test_admin_calls_over_http_reach_websocket_clients() raises:
 
     var listed = _http(server, relay, "GET", "/v1/conns?share=demo%2Fa", token, "")
     assert_equal(listed.status, 200)
-    assert_true(listed.body.find(conn_name(a_id)) > 0, listed.body)
-    assert_true(listed.body.find('"sub":"u-2"') < 0, listed.body)
+    assert_true(listed.body.find(conn_name(a_id)).or_else(-1) > 0, listed.body)
+    assert_true(listed.body.find('"sub":"u-2"').or_else(-1) < 0, listed.body)
 
     var closed = _http(
         server, relay, "POST", "/v1/close", token,

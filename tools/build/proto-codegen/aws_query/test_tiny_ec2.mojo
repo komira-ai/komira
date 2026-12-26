@@ -135,7 +135,7 @@ def test_the_error_document() raises:
     assert_equal(e.code, "InvalidThingID.NotFound")
     assert_equal(e.message, "no such thing")
     assert_equal(e.request_id, "r-2")
-    assert_true(String(e.to_error(String("TinyEc2.DescribeThings"))).find("r-2") > 0)
+    assert_true(String(e.to_error(String("TinyEc2.DescribeThings"))).find("r-2").or_else(-1) > 0)
 
 
 def main() raises:

@@ -103,6 +103,6 @@ def secret_name_is_scheduled_for_deletion(error_text: String) -> Bool:
     InvalidRequestException saying the secret is scheduled for deletion.
     RestoreSecret brings that secret back, versions and all."""
     return (
-        error_text.find("InvalidRequestException") >= 0
-        and error_text.find("scheduled for deletion") >= 0
+        error_text.find("InvalidRequestException").or_else(-1) >= 0
+        and error_text.find("scheduled for deletion").or_else(-1) >= 0
     )

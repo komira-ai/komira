@@ -130,7 +130,7 @@ try:
     add_parquet_files_scan(inputs, footers, source)
 except e:
     no_file = String(e)
-assert_true(no_file.find(absent) >= 0)  # the error names the file
+assert_true(no_file.find(absent).or_else(-1) >= 0)  # the error names the file
 assert_equal(len(inputs.scans), 0)  # and no scan was added
 
 var no_table = String()

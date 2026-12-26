@@ -338,7 +338,7 @@ def test_binary_column_offsets_stop_at_the_int32_limit() raises:
         raised = True
         message = String(e)
     assert_true(raised, "a length past Int32 was accepted")
-    assert_true(message.find("2 GiB") >= 0, message)
+    assert_true(message.find("2 GiB").or_else(-1) >= 0, message)
 
 
 def main() raises:

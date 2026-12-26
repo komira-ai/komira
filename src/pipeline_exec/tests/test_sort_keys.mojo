@@ -303,7 +303,7 @@ def test_the_scratch_estimate_covers_the_string_encoding_of_a_multi_key_sort() r
         var v = n - i
         var text = String("")
         for _ in range(7):
-            text = String(v % 10) + text
+            text = String(v % 10) + text.copy()
             v //= 10
         values.append(String("s") + text)
     var sb = SchemaBuilder()

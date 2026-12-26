@@ -569,7 +569,7 @@ def _decimal_parts(t: String) -> List[Int]:
     if not t.startswith(String("decimal(")) or not t.endswith(String(")")):
         return out^
     var inner = String(t[byte=8 : t.byte_length() - 1])
-    var comma = inner.find(String(","))
+    var comma = inner.find(String(",")).or_else(-1)
     if comma < 0:
         return out^
     try:

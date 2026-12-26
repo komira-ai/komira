@@ -49,7 +49,7 @@ struct InMemoryRegistry(Movable):
         self._names.append(name)
         self._batches.append(batch^)
 
-    def lookup(self, name: String) raises -> ref [self._batches._bytes] RecordBatch:
+    def lookup(self, name: String) raises -> ref [type_of(Span(self._batches._bytes)).origin] RecordBatch:
         """Look up a RecordBatch by name.
 
         Returns a borrow of the RecordBatch stored in the registry. Mojo's

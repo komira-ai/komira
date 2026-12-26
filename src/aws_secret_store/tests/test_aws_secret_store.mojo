@@ -186,8 +186,8 @@ def test_handle_grammar() raises:
             _ = parse_aws_secret_ref(refused[i])
         except e:
             text = String(e)
-        assert_true(text.find(why[i]) >= 0, text)
-        assert_false(text.find("canary-zz9") >= 0, text)
+        assert_true(text.find(why[i]).or_else(-1) >= 0, text)
+        assert_false(text.find("canary-zz9").or_else(-1) >= 0, text)
     print("  test_handle_grammar PASS")
 
 
@@ -228,7 +228,7 @@ def test_resolve_error_names_the_handle() raises:
         ),
         text,
     )
-    assert_false(text.find("leak-canary-71") >= 0, text)
+    assert_false(text.find("leak-canary-71").or_else(-1) >= 0, text)
     # A handle outside the grammar is refused before any send.
     var none = AwsSecretsManagerStore(_client(_no_dial))
     text = String("")
@@ -335,8 +335,8 @@ def test_handle_shapes() raises:
     assert_equal(len(refused), len(why))
     for i in range(len(refused)):
         var text = _refusal(refused[i])
-        assert_true(text.find(why[i]) >= 0, String(i) + ": " + text)
-        assert_false(text.find("canary") >= 0, text)
+        assert_true(text.find(why[i]).or_else(-1) >= 0, String(i) + ": " + text)
+        assert_false(text.find("canary").or_else(-1) >= 0, text)
     print("  test_handle_shapes PASS")
 
 
@@ -369,7 +369,7 @@ def test_resolve_value_over_max_raises_without_value() raises:
     except e:
         text = String(e)
     assert_true(text.startswith("AwsSecretsManagerStore: resolve of secret_ref app/db failed:"), text)
-    assert_false(text.find("LLLLLLLL") >= 0, text)
+    assert_false(text.find("LLLLLLLL").or_else(-1) >= 0, text)
     text = String("")
     var b = AwsSecretsManagerStore(_client(_long_binary_answer))
     try:
@@ -377,7 +377,7 @@ def test_resolve_value_over_max_raises_without_value() raises:
     except e:
         text = String(e)
     assert_true(text.startswith("AwsSecretsManagerStore: resolve of secret_ref app/blob failed:"), text)
-    assert_false(text.find("AAAAAAAA") >= 0, text)
+    assert_false(text.find("AAAAAAAA").or_else(-1) >= 0, text)
     print("  test_resolve_value_over_max_raises_without_value PASS")
 
 

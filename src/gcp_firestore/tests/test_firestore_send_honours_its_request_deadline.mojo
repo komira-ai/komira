@@ -105,14 +105,14 @@ comptime _MUST_HAVE_WAITED_AT_LEAST_US: Int = 1_000_000  # 1s
 def _socketpair() -> SIMD[DType.int32, 2]:
     """libc socketpair(2): connected AF_UNIX SOCK_STREAM pair, (a_fd, b_fd).
     SAFETY: stack-local SIMD pair; libc writes 2 int32 into it; never escapes —
-    the UnsafePointer is confined to this FFI thunk per the encapsulation
+    the Pointer is confined to this FFI thunk per the encapsulation
     rule."""
     var fds = SIMD[DType.int32, 2](-1, -1)
     var rc = external_call["socketpair", Int32](
         _AF_UNIX,
         _SOCK_STREAM,
         Int32(0),
-        UnsafePointer(to=fds).bitcast[UInt8](),
+        Pointer(to=fds).unsafe_bitcast[UInt8](),
     )
     if rc < 0:
         return SIMD[DType.int32, 2](-1, -1)

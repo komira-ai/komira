@@ -32,7 +32,7 @@
 #   into the fused-stage inner loop.
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any public method signature.
+#   - NO `Pointer` in any public method signature.
 #   - NO wildcard origins.
 #   - `StateTy` is an associated AnyType; conformers
 #     pick the concrete state representation (scalar Float64 for SumF64,

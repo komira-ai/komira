@@ -11,8 +11,8 @@
 #     (Array[UInt8], fn-ptr, Bool, two StaticStrings). The synthesized
 #     move copies `_storage` byte for byte, so `create[T]` refuses at compile
 #     time a T whose move constructor is not trivial.
-#   - NO UnsafePointer fields -- avoids the mojo 0.26 packager bug that
-#     fires on hand-written __moveinit__ with UnsafePointer fields.
+#   - NO Pointer fields -- avoids the mojo 0.26 packager bug that
+#     fires on hand-written __moveinit__ with Pointer fields.
 #   - Destructor calls the stored _destroy function pointer on drop.
 #   - `get[T]()` is the one typed accessor. It is CHECKED against a type tag:
 #     the linkage (symbol) name of `_type_tag[T]`, one instantiation per T.
@@ -59,10 +59,10 @@ def _tag_of[T: AnyType]() -> StaticString:
 # type references a wildcard origin, with no heap and no raw-address round-trip.
 # The caller (`__deinit__`) passes a `self`-origin-tied byte pointer; the fn-ptr
 # reconstructs `T*` via `bitcast[T]()` (no banned address-reconstruction API).
-comptime _DestroyFn = def(UnsafePointer[UInt8, MutUntrackedOrigin]) thin -> None
+comptime _DestroyFn = def(Pointer[UInt8, MutUntrackedOrigin]) thin -> None
 
 
-def _noop_destroy(ptr: UnsafePointer[UInt8, MutUntrackedOrigin]) -> None:
+def _noop_destroy(ptr: Pointer[UInt8, MutUntrackedOrigin]) -> None:
     """No-op destructor for unoccupied DynValue slots."""
     pass
 
@@ -79,13 +79,13 @@ def _make_destroy[T: Deinitable & Movable]() -> _DestroyFn:
     address is undefined behavior.
     """
     # Leading underscore: this is a private, type-erased local closure (the
-    # stored fn-ptr), NOT a public API — its `UnsafePointer` arg is the
+    # stored fn-ptr), NOT a public API — its `Pointer` arg is the
     # FFI-POD fn-ptr carve-out, not a boundary leak.
-    def _destroy_impl(base: UnsafePointer[UInt8, MutUntrackedOrigin]) -> None:
+    def _destroy_impl(base: Pointer[UInt8, MutUntrackedOrigin]) -> None:
         # SAFETY: `base` points at the live `_storage` bytes (passed from
         # DynValue.__deinit__ as a self-origin-tied byte pointer). Reconstruct the
         # typed pointer with `bitcast[T]()` — no Int, no raw-address rebuild.
-        base.bitcast[T]().unsafe_deinit_pointee()
+        base.unsafe_bitcast[T]().unsafe_deinit_pointee()
     return _destroy_impl
 
 
@@ -158,14 +158,14 @@ struct DynValue[MAX_SIZE: Int](Movable):
         comptime assert align_of[T]() <= align_of[Self](), (
             "DynValue: align_of(T) exceeds the DynValue's alignment"
         )
-        comptime assert T.__move_ctor_is_trivial, (
+        comptime assert T.__unsafe_is_trivially_movable, (
             "DynValue: T's move constructor is not trivial; the DynValue"
             " moves its bytes without running it"
         )
         var result = Self()
         # SAFETY: _storage is MAX_SIZE bytes, size_of[T]() <= MAX_SIZE.
         # We cast the Array storage to a T* and move the value in.
-        var dst = UnsafePointer(to=result._storage).bitcast[T]()
+        var dst = Pointer(to=result._storage).unsafe_bitcast[T]()
         dst.unsafe_write(value^)
         result._destroy = _make_destroy[T]()
         result._occupied = True
@@ -216,7 +216,7 @@ struct DynValue[MAX_SIZE: Int](Movable):
         # is built from the inline `_storage` field, so it carries
         # `self._storage`'s concrete origin, and is dereferenced at once: no
         # pointer leaves this body.
-        return UnsafePointer(to=self._storage).bitcast[T]()[]
+        return Pointer(to=self._storage).unsafe_bitcast[T]()[]
 
     def __deinit__(deinit self):
         """Destroy the stored value (if occupied) via the fn-ptr destructor."""
@@ -225,7 +225,7 @@ struct DynValue[MAX_SIZE: Int](Movable):
             # type erases the origin to MutUntrackedOrigin (signatures can't
             # carry origin params), but this is `self`-tied at the call site.
             self._destroy(
-                UnsafePointer(to=self._storage)
-                .bitcast[UInt8]()
+                Pointer(to=self._storage)
+                .unsafe_bitcast[UInt8]()
                 .unsafe_origin_cast[MutUntrackedOrigin]()
             )

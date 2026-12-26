@@ -145,11 +145,11 @@ def _classify(message: String) -> Int32:
     function does not recognise degrades to `PASS_REFUSED` (still an error) and
     never to success.
     """
-    if message.find(String(SCAN_BINDING_EPOCH_MISMATCH)) >= 0:
+    if message.find(String(SCAN_BINDING_EPOCH_MISMATCH)).or_else(-1) >= 0:
         return OPTIMIZE_ERR_SCAN_BINDING
-    if message.find(String(SCAN_BINDING_HANDLE_NOT_BOUND)) >= 0:
+    if message.find(String(SCAN_BINDING_HANDLE_NOT_BOUND)).or_else(-1) >= 0:
         return OPTIMIZE_ERR_SCAN_BINDING
-    if message.find(String(OPTIMIZE_REFUSAL_UNRESOLVED_DEPS)) >= 0:
+    if message.find(String(OPTIMIZE_REFUSAL_UNRESOLVED_DEPS)).or_else(-1) >= 0:
         return OPTIMIZE_ERR_UNRESOLVED_DEPS
     return OPTIMIZE_ERR_PASS_REFUSED
 

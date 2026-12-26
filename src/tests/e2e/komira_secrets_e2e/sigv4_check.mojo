@@ -129,11 +129,11 @@ def _param(auth: String, name: String) -> String:
     """The value of `name=` in the Authorization header's parameter list,
     "" when absent. Values end at ',' or the end of the header."""
     var key = name + "="
-    var at = auth.find(key)
+    var at = auth.find(key).or_else(-1)
     if at < 0:
         return String("")
     var start = at + key.byte_length()
-    var end = auth.find(",", start)
+    var end = auth.find(",", start).or_else(-1)
     if end < 0:
         end = auth.byte_length()
     return canonical_header_value(_sub(auth, start, end))
@@ -143,7 +143,7 @@ def _split(s: String, sep: String) -> List[String]:
     var out = List[String]()
     var start = 0
     while True:
-        var at = s.find(sep, start)
+        var at = s.find(sep, start).or_else(-1)
         if at < 0:
             out.append(_sub(s, start, s.byte_length()))
             return out^

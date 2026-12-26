@@ -122,15 +122,15 @@ def test_the_auth_headers_reach_the_serialized_request() raises:
         "the POST goes to the URL's path: " + head,
     )
     assert_true(
-        head.find(String("authorization: bearer ") + _TOKEN) >= 0,
+        head.find(String("authorization: bearer ") + _TOKEN).or_else(-1) >= 0,
         "the conformer's credential header is on the serialized wire",
     )
     assert_true(
-        head.find(String("x-body-length: ") + String(len(body))) >= 0,
+        head.find(String("x-body-length: ") + String(len(body))).or_else(-1) >= 0,
         "a second conformer header is on the wire too",
     )
     assert_true(
-        head.find(String("content-type: application/protobuf")) >= 0,
+        head.find(String("content-type: application/protobuf")).or_else(-1) >= 0,
         "the content type is protobuf",
     )
     _ = req^
@@ -143,7 +143,7 @@ def test_the_auth_headers_reach_the_serialized_request() raises:
     var none_req = build_heartbeat_request(url, body.copy(), none_hs)
     var none_head = _head_lower(none_req.request_bytes.copy())
     assert_false(
-        none_head.find(String("authorization")) >= 0,
+        none_head.find(String("authorization")).or_else(-1) >= 0,
         "CONTROL: no authorization header is serialized under none",
     )
     _ = none_req^
@@ -159,7 +159,7 @@ def test_a_url_with_userinfo_is_refused() raises:
         refused = True
         msg = String(e)
     assert_true(refused, "userinfo in the heartbeat URL must be refused")
-    assert_false(msg.find(String("s3cret")) >= 0, "the refusal does not echo it")
+    assert_false(msg.find(String("s3cret")).or_else(-1) >= 0, "the refusal does not echo it")
 
     var bad_scheme = False
     try:

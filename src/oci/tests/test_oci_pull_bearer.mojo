@@ -192,7 +192,7 @@ def _refused_with(var reg: FakeOciRegistry, needle: String) raises -> Int:
     except e:
         said = String(e)
     assert_true(
-        said.find(needle) >= 0,
+        said.find(needle).or_else(-1) >= 0,
         String("must be refused naming '") + needle + String("', got: '") + said + String("'"),
     )
     return puller.transport().call_count()

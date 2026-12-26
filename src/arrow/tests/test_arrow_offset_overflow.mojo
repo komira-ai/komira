@@ -122,23 +122,23 @@ def test_from_strings_one_byte_over_int32_max() raises:
         " returned an array with silently wrapped offsets instead",
     )
     assert_true(
-        msg.find("ArrowOffsetOverflow") >= 0,
+        msg.find("ArrowOffsetOverflow").or_else(-1) >= 0,
         "error must be the named ArrowOffsetOverflow class, got: " + msg,
     )
     assert_true(
-        msg.find("StringArray.from_strings") >= 0,
+        msg.find("StringArray.from_strings").or_else(-1) >= 0,
         "error must name the producing site, got: " + msg,
     )
     assert_true(
-        msg.find("2147483648") >= 0,
+        msg.find("2147483648").or_else(-1) >= 0,
         "error must name the exact byte count that overflowed, got: " + msg,
     )
     assert_true(
-        msg.find("2147483647") >= 0,
+        msg.find("2147483647").or_else(-1) >= 0,
         "error must name the Int32 offset limit, got: " + msg,
     )
     assert_true(
-        msg.find("-2147483648") >= 0,
+        msg.find("-2147483648").or_else(-1) >= 0,
         "error must name the wrapped value the narrowing would have produced,"
         " got: " + msg,
     )
@@ -168,11 +168,11 @@ def test_from_byte_lists_one_byte_over_int32_max() raises:
         raised, "from_byte_lists MUST raise at INT32_MAX+1 data bytes"
     )
     assert_true(
-        msg.find("ArrowOffsetOverflow") >= 0,
+        msg.find("ArrowOffsetOverflow").or_else(-1) >= 0,
         "error must be the named ArrowOffsetOverflow class, got: " + msg,
     )
     assert_true(
-        msg.find("StringArray.from_byte_lists") >= 0,
+        msg.find("StringArray.from_byte_lists").or_else(-1) >= 0,
         "error must name the producing site, got: " + msg,
     )
 
@@ -200,11 +200,11 @@ def test_binary_array_one_byte_over_int32_max() raises:
         raised, "BinaryArray.from_bytes_list MUST raise at INT32_MAX+1 bytes"
     )
     assert_true(
-        msg.find("ArrowOffsetOverflow") >= 0,
+        msg.find("ArrowOffsetOverflow").or_else(-1) >= 0,
         "error must be the named ArrowOffsetOverflow class, got: " + msg,
     )
     assert_true(
-        msg.find("BinaryArray.from_bytes_list") >= 0,
+        msg.find("BinaryArray.from_bytes_list").or_else(-1) >= 0,
         "error must name the producing site, got: " + msg,
     )
 
@@ -297,11 +297,11 @@ def test_with_validity_all_valid_delegation_keeps_its_own_identity() raises:
         " on its all-valid fast path",
     )
     assert_true(
-        msg.find("ArrowOffsetOverflow") >= 0,
+        msg.find("ArrowOffsetOverflow").or_else(-1) >= 0,
         "error must be the named ArrowOffsetOverflow class, got: " + msg,
     )
     assert_true(
-        msg.find("from_strings_with_validity") >= 0,
+        msg.find("from_strings_with_validity").or_else(-1) >= 0,
         "THE MESSAGE MUST NAME THE CONSTRUCTOR THE CALLER ACTUALLY INVOKED."
         " A message saying only `at StringArray.from_strings` sends"
         " readers searching for call sites that do not exist. Got: " + msg,
@@ -332,11 +332,11 @@ def test_explicit_producer_identity_reaches_the_message() raises:
 
     assert_true(raised, "must still raise at INT32_MAX+1 data bytes")
     assert_true(
-        msg.find("test_explicit_producer_identity (the caller)") >= 0,
+        msg.find("test_explicit_producer_identity (the caller)").or_else(-1) >= 0,
         "the caller's stated identity must appear in the message, got: " + msg,
     )
     assert_true(
-        msg.find("StringArray.from_strings") >= 0,
+        msg.find("StringArray.from_strings").or_else(-1) >= 0,
         "the detecting SITE must still be named -- the producer identity is an"
         " ADDITION, not a replacement, got: " + msg,
     )
@@ -361,7 +361,7 @@ def test_unattributed_call_says_so_rather_than_looking_complete() raises:
     except e:
         msg = String(e)
     assert_true(
-        msg.find("UNATTRIBUTED") >= 0,
+        msg.find("UNATTRIBUTED").or_else(-1) >= 0,
         "an unconverted call site must be reported as unattributed rather"
         " than as a complete diagnosis, got: " + msg,
     )

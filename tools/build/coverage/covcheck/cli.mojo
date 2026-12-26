@@ -10,7 +10,7 @@ manifest of the run declares a program and no `--program-targets` is given;
 never a finding).
 """
 
-from std.io import FileDescriptor
+from std.sys import stderr
 from std.os import listdir, makedirs
 
 from covcheck.analyze import FORMAT_BRANCH_LCOV, FORMAT_COBERTURA, FORMAT_LCOV, Analysis, Input, Options, Sources, analyze
@@ -106,7 +106,7 @@ def _usage(why: String) raises:
 def file_arg(format: String, v: String) -> FileArg:
     """`[PKGDIR=]FILE`: the package directory is before the first `=`
     (without a trailing `/`); a FILE holding `=` is given as `=FILE`."""
-    var eq = v.find("=")
+    var eq = v.find("=").or_else(-1)
     if eq < 0:
         return FileArg(format, String(""), v)
     var dir = substr(v, 0, eq)
@@ -183,7 +183,7 @@ def parse_args(args: List[String]) raises -> Args:
             var d = v
             while d.endswith("/"):
                 d = substr(d, 0, d.byte_length() - 1)
-            if d.byte_length() == 0 or d.startswith("/") or d.find("//") >= 0 or d == String("."):
+            if d.byte_length() == 0 or d.startswith("/") or d.find("//").or_else(-1) >= 0 or d == String("."):
                 _usage(String("--info-package '") + v + String("' is not a repository directory"))
             a.info_packages.append(d)
         else:
@@ -378,7 +378,7 @@ def run_program_query(a: Args) raises -> Int:
 def run(args: List[String]) -> Int:
     """Runs the command line `args` (without the program name); errors go
     to stderr. Returns the exit code."""
-    var err = FileDescriptor(2)
+    var err = stderr
     try:
         var parsed = parse_args(args)
         try:

@@ -157,7 +157,7 @@ def _list_cases() raises -> List[String]:
 
 def _json_value_start(text: String, key: String) -> Int:
     """Index of the value after `"key":`, or -1 when the key is absent."""
-    var at = text.find('"' + key + '"')
+    var at = text.find('"' + key + '"').or_else(-1)
     if at < 0:
         return -1
     var b = text.as_bytes()
@@ -281,14 +281,14 @@ struct _Request(Movable):
 def _parse_request(text: String) raises -> _Request:
     var head = text
     var body = String("")
-    var sep = text.find("\n\n")
+    var sep = text.find("\n\n").or_else(-1)
     if sep >= 0:
         head = String(StringSlice(unsafe_from_utf8=text.as_bytes()[0:sep]))
         var tb = text.as_bytes()
         body = String(StringSlice(unsafe_from_utf8=tb[sep + 2 : len(tb)]))
     var lines = head.split("\n")
     var first = String(lines[0])
-    var sp = first.find(" ")
+    var sp = first.find(" ").or_else(-1)
     if sp < 0 or not first.endswith(" HTTP/1.1"):
         raise Error("bad request line: " + first)
     var fb = first.as_bytes()
@@ -305,7 +305,7 @@ def _parse_request(text: String) raises -> _Request:
                 raise Error("continuation line before any header")
             headers[len(headers) - 1].value += " " + line
             continue
-        var colon = line.find(":")
+        var colon = line.find(":").or_else(-1)
         if colon < 0:
             raise Error("bad header line: " + line)
         var lb = line.as_bytes()

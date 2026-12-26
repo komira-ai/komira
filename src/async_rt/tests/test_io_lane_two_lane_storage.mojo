@@ -27,7 +27,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI64
-from std.memory import alloc, ArcPointer, OwnedPointer
+from std.memory import ArcPointer, OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_equal, assert_true
 from std.sys.info import CompilationTarget
 
@@ -63,7 +64,7 @@ struct _HitFlag(Movable, Deinitable):
     var cell: OwnedPointer[AtomicI64]
 
     def __init__(out self):
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: fresh allocation we exclusively own, handed straight to the
         # OwnedPointer. Exactly one init, no aliasing.
         raw[] = AtomicI64(Int64(0))

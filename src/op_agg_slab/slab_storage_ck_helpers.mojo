@@ -7,14 +7,14 @@
 # packed key, and byte equality of two packed keys. `slab_storage.mojo`
 # calls them from its probe, insert, rehash and combine paths.
 #
-# The `UnsafePointer[UInt8]` arguments never leave this package: the only
+# The `Pointer[UInt8]` arguments never leave this package: the only
 # caller is `slab_storage.mojo`, and the pointers are borrows over key bytes
 # (a caller's stack buffer, or a row of `SlabStorage._key_bytes`) that live
 # for the call.
 # =============================================================================
 
 from std.collections import Array
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from counters.keyeq_census import keyeq_record, KEYEQ_SLAB_CK_MEMCMP
 from op_agg_hash.flat_hash_agg_hash import _fib_hash_1, _fib_hash_2
@@ -36,7 +36,7 @@ def _ck_dtype_byte_width(dt: DType) -> Int:
 
 
 def _ck_hash_key_bytes(
-    key_ptr: UnsafePointer[UInt8, _],
+    key_ptr: Pointer[UInt8, _],
     dtypes: Array[DType, 8],
     offsets: Array[Int, 8],
     widths: Array[Int, 8],
@@ -64,7 +64,7 @@ def _ck_hash_key_bytes(
     """
     if num_cols == 1 and widths[0] == 8:
         # SAFETY: key_ptr is valid for 8 bytes per the stride invariant.
-        return _fib_hash_1(key_ptr.bitcast[Int64]()[])
+        return _fib_hash_1(key_ptr.unsafe_bitcast[Int64]()[])
     if (
         num_cols == 2
         and widths[0] == 8
@@ -73,8 +73,8 @@ def _ck_hash_key_bytes(
         and offsets[1] == 8
     ):
         # SAFETY: key_ptr is valid for 16 bytes per the stride invariant.
-        var k0 = key_ptr.bitcast[Int64]()[]
-        var k1 = (key_ptr + 8).bitcast[Int64]()[]
+        var k0 = key_ptr.unsafe_bitcast[Int64]()[]
+        var k1 = (key_ptr + 8).unsafe_bitcast[Int64]()[]
         return _fib_hash_2(k0, k1)
     var h: UInt64 = 0
     for i in range(num_cols):
@@ -83,14 +83,14 @@ def _ck_hash_key_bytes(
         var col_h: UInt64
         if w == 8:
             # SAFETY: key_ptr + off is in bounds per the stride invariant.
-            col_h = _fib_hash_1((key_ptr + off).bitcast[Int64]()[])
+            col_h = _fib_hash_1((key_ptr + off).unsafe_bitcast[Int64]()[])
         elif w == 4:
             col_h = _fib_hash_1(
-                Int64((key_ptr + off).bitcast[Int32]()[])
+                Int64((key_ptr + off).unsafe_bitcast[Int32]()[])
             )
         elif w == 2:
             col_h = _fib_hash_1(
-                Int64((key_ptr + off).bitcast[Int16]()[])
+                Int64((key_ptr + off).unsafe_bitcast[Int16]()[])
             )
         else:  # w == 1
             # A one-byte column is ZERO-extended. The insert and the probe
@@ -108,7 +108,7 @@ def _ck_hash_key_bytes(
 
 @always_inline
 def _ck_memcmp_keys(
-    a: UnsafePointer[UInt8, _], b: UnsafePointer[UInt8, _], n: Int
+    a: Pointer[UInt8, _], b: Pointer[UInt8, _], n: Int
 ) -> Bool:
     """True iff the `n` bytes at `a` equal the `n` bytes at `b` (a scalar
     byte loop; the 8- and 16-byte strides compare as Int64 lanes in

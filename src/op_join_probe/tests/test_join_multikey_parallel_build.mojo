@@ -69,7 +69,7 @@ def _i64_arr(imm values: List[Int64]) -> PrimitiveArray[I64]:
     var arr = PrimitiveArray[I64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, values[i])
+        p.unsafe_store[width=1](i, values[i])
     return arr^
 
 
@@ -186,12 +186,12 @@ def _chain_membership(
     var out = List[Int]()
     for slot in range(builder._capacity):
         var cur = builder._hash_table[slot]
-        var guard = 0
+        var `guard` = 0
         while cur != _CHAIN_END:
             out.append(slot * 1_000_000 + cur)
             cur = builder._next_chain[cur]
-            guard += 1
-            if guard > builder.num_rows():
+            `guard` += 1
+            if `guard` > builder.num_rows():
                 raise Error(
                     "_chain_membership: a chain cycles (more links than"
                     " build rows) at bucket " + String(slot)
@@ -696,7 +696,7 @@ def test_key_arity_one_three_and_ragged_delegation() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("has length") >= 0,
+            String(e).find("has length").or_else(-1) >= 0,
             "ragged: not the canonical length-mismatch error: " + String(e),
         )
     assert_true(raised, "ragged key columns did not raise")

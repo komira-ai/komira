@@ -66,10 +66,10 @@ def _files() raises -> List[String]:
 
 def _count(hay: String, needle: String) -> Int:
     var n = 0
-    var at = hay.find(needle)
+    var at = hay.find(needle).or_else(-1)
     while at >= 0:
         n += 1
-        at = hay.find(needle, at + needle.byte_length())
+        at = hay.find(needle, at + needle.byte_length()).or_else(-1)
     return n
 
 
@@ -195,9 +195,9 @@ def test_only_the_called_methods_are_generated() raises:
 
 def test_the_operation_is_computes_own() raises:
     var text = _module("compute.mojo")
-    var at = text.find("\nstruct Operation(")
+    var at = text.find("\nstruct Operation(").or_else(-1)
     assert_true(at >= 0, "no Operation struct")
-    var end = text.find("\n    def __deinit__", at)
+    var end = text.find("\n    def __deinit__", at).or_else(-1)
     var fields = String(text[byte=at:end])
     assert_equal(_count(fields, "    var status: Optional[Operation_Status]\n"), 1)
     assert_equal(_count(fields, "    var error: Optional[Error_]\n"), 1)

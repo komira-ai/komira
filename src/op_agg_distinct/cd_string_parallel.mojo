@@ -69,7 +69,7 @@
 #
 # Safety
 # ------
-# * No `UnsafePointer` in the public entry point's signature: the driver takes
+# * No `Pointer` in the public entry point's signature: the driver takes
 #   the `RecordBatch` and a column index. Each task takes its OWN `view_ro()`
 #   of the column's buffers inside `execute`, so every raw pointer is a local
 #   whose borrow is pinned by the view for the duration of the row loop.
@@ -87,8 +87,9 @@ from std.collections import List
 from std.ffi import _Global
 from std.builtin.swap import swap
 from std.memory import (
-    OwnedPointer, Pointer, UnsafePointer, alloc, bitcast,
+    OwnedPointer, Pointer, bitcast,
 )
+from std.memory.alloc import unsafe_alloc
 
 from async_rt.cancellation.token import CancellationToken
 from async_rt.ops.waker_sink import NoopSink
@@ -178,7 +179,7 @@ comptime _CDSTR_ROW_COST_BYTES: Int = 16
 
 
 def _init_cdstr_kernel_taken() -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
@@ -340,7 +341,7 @@ struct _CDStrScanTask[
         #     are this task's own locals until the final move.
         # The bitcast restores the exact State type: the Task carries the
         # State's two read-only origins.
-        var sp = UnsafePointer(to=state).bitcast[ConcreteState]()
+        var sp = Pointer(to=state).unsafe_bitcast[ConcreteState]()
         var s = Int(task_id)
         ref slc = sp[].slices[][s]
         var row_lo = slc.lo
@@ -358,9 +359,9 @@ struct _CDStrScanTask[
 
         ref col = sp[].batch[].column_at(sp[].col_idx)
         var data_view = col._data.view_ro()
-        var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+        var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
         var offs_view = col._offsets.value().view_ro()
-        var offs_ptr = offs_view._unsafe_ptr().bitcast[
+        var offs_ptr = offs_view._unsafe_ptr().unsafe_bitcast[
             Scalar[Self.OffsetType]
         ]()
 
@@ -461,7 +462,7 @@ struct _CDStrDedupTask[OffsetType: DType, bo: Origin[mut=False]](Segment):
         #     by phase 1 before this dispatch; this task only ELEMENT-ASSIGNS
         #     (a slot swap) and never appends, so no task can observe another's
         #     reallocation. `counts` is pre-sized to `np`.
-        var sp = UnsafePointer(to=state).bitcast[ConcreteState]()
+        var sp = Pointer(to=state).unsafe_bitcast[ConcreteState]()
         var p = Int(task_id)
         var ns = sp[].ns
 
@@ -474,9 +475,9 @@ struct _CDStrDedupTask[OffsetType: DType, bo: Origin[mut=False]](Segment):
 
         ref col = sp[].batch[].column_at(sp[].col_idx)
         var data_view = col._data.view_ro()
-        var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+        var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
         var offs_view = col._offsets.value().view_ro()
-        var offs_ptr = offs_view._unsafe_ptr().bitcast[
+        var offs_ptr = offs_view._unsafe_ptr().unsafe_bitcast[
             Scalar[Self.OffsetType]
         ]()
 
@@ -550,9 +551,9 @@ def _cdstr_count_serial[
     ref col = batch.column_at(col_idx)
     var has_nulls = col.null_count() != 0
     var data_view = col._data.view_ro()
-    var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+    var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
     var offs_view = col._offsets.value().view_ro()
-    var offs_ptr = offs_view._unsafe_ptr().bitcast[Scalar[OffsetType]]()
+    var offs_ptr = offs_view._unsafe_ptr().unsafe_bitcast[Scalar[OffsetType]]()
 
     var cap = _cdstr_next_pow2(n_rows * 2)
     if cap < 16:

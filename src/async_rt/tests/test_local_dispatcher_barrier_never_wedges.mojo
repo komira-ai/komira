@@ -50,7 +50,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI64
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_equal, assert_true
 
 from async_rt.cancellation.token import CancellationToken
@@ -75,7 +76,7 @@ struct _CounterState(KeepAlive, Movable, Deinitable):
     var _ran: OwnedPointer[AtomicI64]
 
     def __init__(out self):
-        var p = alloc[AtomicI64](1)
+        var p = unsafe_alloc[AtomicI64](1)
         # SAFETY: fresh allocation we own; ownership transfers to OwnedPointer,
         # whose __del__ frees it.
         p[] = AtomicI64(Int64(0))
@@ -95,7 +96,7 @@ struct _TickSegment(Segment, Deinitable):
     def execute[S: KeepAlive](
         mut self, mut state: S, worker_id: Int32, task_id: Int64
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[_CounterState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_CounterState]()
         _ = sp[]._ran[].fetch_add(Int64(1))
         _ = worker_id
         _ = task_id
@@ -152,7 +153,7 @@ def test_invariant_a_refused_shard_never_wedges_the_barrier() raises:
                 # A dispatch that loses work MUST say so. Any other error here
                 # is a different defect and should not be swallowed.
                 assert_true(
-                    String(e).find("refused by the stale-generation guard")
+                    String(e).find("refused by the stale-generation guard").or_else(-1)
                     >= 0,
                     "run_with_state raised something other than the"
                     " stale-generation refusal: " + String(e),

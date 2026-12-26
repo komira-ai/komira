@@ -120,10 +120,10 @@ struct _Api(Movable):
     def inherited(self, entry: String) raises -> Bool:
         """Whether `entry` (`<kind> <type path>.<name>`) is a member its type
         takes from a parent trait (or a parent's parent) that declares it."""
-        var space = entry.find(" ")
+        var space = entry.find(" ").or_else(-1)
         var kind = String(entry[byte = 0:space])
         var path = String(entry[byte = space + 1 :])
-        var dot = path.rfind(".")
+        var dot = path.rfind(".").or_else(-1)
         var owner = String(path[byte = 0:dot])
         var name = String(path[byte = dot + 1 :])
         # The JSON names some parents with no path; their members come

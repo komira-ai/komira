@@ -291,7 +291,7 @@ struct _RivalFirst[D: Database](Database, Movable, Deinitable):
         mut self,
         mut reactor: Reactor[RT.Sink],
         table: String,
-        guard: Filter,
+        `guard`: Filter,
         updates: List[DbColVal],
         coalesce: Bool,
         bump_version_col: Optional[String],
@@ -301,7 +301,7 @@ struct _RivalFirst[D: Database](Database, Movable, Deinitable):
             self.armed = False
             var q = self.queue.copy()
             self.rival = q.claim_next[RT](self.inner, reactor, self.now_us, self.lease_us)
-        return self.inner.conditional_update[RT](reactor, table, guard, updates, coalesce, bump_version_col, now_cols)
+        return self.inner.conditional_update[RT](reactor, table, `guard`, updates, coalesce, bump_version_col, now_cols)
 
     def delete_where[RT: Runtime](mut self, mut reactor: Reactor[RT.Sink], table: String, filter: Filter) raises -> UInt64:
         return self.inner.delete_where[RT](reactor, table, filter)

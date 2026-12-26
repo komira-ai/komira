@@ -27,7 +27,7 @@
 #
 # # Encapsulation discipline
 #
-#   * ZERO UnsafePointer in any public function signature.
+#   * ZERO Pointer in any public function signature.
 #   * ZERO wildcard origins — `Span[UInt8, _]` is origin-inferred per
 #     call site (NOT wildcard widening).
 #   * ZERO `unsafe_from_address`.
@@ -63,7 +63,7 @@ def x25519(scalar: Span[UInt8, _], u: Span[UInt8, _]) -> Array[UInt8, 32]:
     inside AWS-LC's `X25519` implementation.
 
     # Encapsulation
-    Public API takes `Span[UInt8, _]` (origin-inferred). No UnsafePointer.
+    Public API takes `Span[UInt8, _]` (origin-inferred). No Pointer.
     No wildcard origins.
 
     # Constant-time
@@ -102,5 +102,5 @@ def x25519_base_mult(scalar: Span[UInt8, _]) -> Array[UInt8, 32]:
     """
     var base = Array[UInt8, 32](fill=UInt8(0))
     base[0] = UInt8(9)
-    var base_span = Span[UInt8, origin_of(base)](base)
+    var base_span = Span(base)
     return x25519(scalar, base_span)

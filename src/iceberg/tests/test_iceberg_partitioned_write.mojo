@@ -363,7 +363,7 @@ def test_a_second_commit_under_another_spec_id_is_refused() raises:
         raised = True
         var msg = String(e)
         assert_true(
-            msg.find("the partition spec of '" + location + "' cannot change")
+            msg.find("the partition spec of '" + location + "' cannot change").or_else(-1)
             >= 0,
             msg,
         )

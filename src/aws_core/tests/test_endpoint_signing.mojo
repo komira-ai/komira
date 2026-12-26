@@ -31,7 +31,7 @@ def _refused(r: ResolvedEndpoint, want: String) raises:
     try:
         _ = aws_signing_target(r, "us-east-1", "s3")
     except e:
-        if String(e).find(want) < 0:
+        if String(e).find(want).or_else(-1) < 0:
             raise Error("refused with '" + String(e) + "', not '" + want + "'")
         return
     raise Error("not refused; expected '" + want + "'")
@@ -270,7 +270,7 @@ def test_no_region_is_refused() raises:
     try:
         _ = aws_signing_target(r, "", "logs")
     except e:
-        assert_true(String(e).find("no signing region") >= 0)
+        assert_true(String(e).find("no signing region").or_else(-1) >= 0)
         return
     raise Error("an endpoint with no signing region was accepted")
 

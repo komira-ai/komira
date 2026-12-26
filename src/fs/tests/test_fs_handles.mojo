@@ -38,7 +38,7 @@ def _bytes(s: String) -> List[UInt8]:
 def _read_file(path: String) raises -> String:
     var fh = open(path, "r")
     var s = fh.read()
-    fh.close()
+    fh^.close()
     return s^
 
 

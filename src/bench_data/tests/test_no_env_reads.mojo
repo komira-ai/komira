@@ -16,10 +16,38 @@ from std.testing import assert_equal, assert_true
 
 def _count(hay: String, needle: String) -> Int:
     var n = 0
-    var at = hay.find(needle)
+    var at = hay.find(needle).or_else(-1)
     while at >= 0:
         n += 1
-        at = hay.find(needle, at + needle.byte_length())
+        at = hay.find(needle, at + needle.byte_length()).or_else(-1)
+    return n
+
+
+def _is_name_byte(b: Int) -> Bool:
+    # [A-Za-z0-9_]: a byte that continues an identifier.
+    return (b >= 97 and b <= 122) or (b >= 65 and b <= 90) or (b >= 48 and b <= 57) or (
+        b == 95
+    )
+
+
+def _raw_pointer_count(hay: String) -> Int:
+    """How often `Pointer` or `UnsafePointer` appears as a whole name.
+
+    `ArcPointer`, `OwnedPointer` and `OpaquePointer` are other names, so a
+    signature that takes an `Optional[ArcPointer[...]]` names no raw pointer.
+    """
+    var bytes = hay.as_bytes()
+    var names: List[String] = ["Pointer", "UnsafePointer"]
+    var n = 0
+    for k in range(len(names)):
+        var at = hay.find(names[k]).or_else(-1)
+        while at >= 0:
+            var end = at + names[k].byte_length()
+            var starts = at == 0 or not _is_name_byte(Int(bytes[at - 1]))
+            var ends = end == len(bytes) or not _is_name_byte(Int(bytes[end]))
+            if starts and ends:
+                n += 1
+            at = hay.find(names[k], end).or_else(-1)
     return n
 
 
@@ -72,8 +100,8 @@ def _public_signatures(text: String) raises -> List[String]:
         if stripped.startswith("def "):
             var rest = String(stripped[byte=4:])
             var end = rest.byte_length()
-            var paren = rest.find("(")
-            var bracket = rest.find("[")
+            var paren = rest.find("(").or_else(-1)
+            var bracket = rest.find("[").or_else(-1)
             if paren >= 0 and paren < end:
                 end = paren
             if bracket >= 0 and bracket < end:
@@ -117,7 +145,7 @@ def test_no_raw_pointer_in_a_public_signature() raises:
         seen += len(sigs)
         for j in range(len(sigs)):
             assert_equal(
-                _count(sigs[j], "UnsafePointer"),
+                _raw_pointer_count(sigs[j]),
                 0,
                 files[i] + ": a public signature names a raw pointer:\n" + sigs[j],
             )
@@ -151,7 +179,7 @@ def _import_root(line: String) -> String:
     var rest = String("")
     if s.startswith("from "):
         # `from X import ...`: a docstring line that starts with "from" names no module.
-        if s.find(" import") < 0:
+        if s.find(" import").or_else(-1) < 0:
             return ""
         rest = String(s[byte=5:])
     elif s.startswith("import "):
@@ -161,7 +189,7 @@ def _import_root(line: String) -> String:
     var end = rest.byte_length()
     var stops: List[String] = [".", " ", ",", "("]
     for k in range(len(stops)):
-        var at = rest.find(stops[k])
+        var at = rest.find(stops[k]).or_else(-1)
         if at >= 0 and at < end:
             end = at
     return String(rest[byte=0:end])
@@ -222,7 +250,19 @@ def test_the_scan_saw_the_package() raises:
     assert_equal(_count(_read("stage_cli.mojo"), "\ndef run_stage("), 1)
 
 
+def test_raw_pointer_count_reads_whole_names() raises:
+    # An Optional[ArcPointer[...]] argument is a shared owner, not a raw
+    # pointer; only Pointer and UnsafePointer as whole names count.
+    assert_equal(_raw_pointer_count("var mmap: Optional[ArcPointer[MmapRegion]]"), 0)
+    assert_equal(_raw_pointer_count("a: OwnedPointer[T], b: OpaquePointer, c: PointerLike"), 0)
+    assert_equal(_raw_pointer_count("p: Pointer[UInt8, o]"), 1)
+    assert_equal(_raw_pointer_count("(p: UnsafePointer[UInt8, o]) -> Pointer[Int, o]"), 2)
+    assert_equal(_raw_pointer_count("Pointer"), 1)
+    assert_equal(_raw_pointer_count(""), 0)
+
+
 def main() raises:
+    test_raw_pointer_count_reads_whole_names()
     test_no_environment_read()
     test_no_raw_pointer_in_a_public_signature()
     test_no_address_from_an_integer_no_wildcard_origin_no_stdlib_parallelize()

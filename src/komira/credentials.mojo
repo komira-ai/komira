@@ -132,7 +132,7 @@ def _check_value(setting: String, value: String) raises KomiraError:
     checks it: not empty, no NUL byte, at most MAX_VALUE_BYTES bytes."""
     if value == "":
         raise _refuse(setting + "= is empty")
-    if value.find("\0") >= 0:
+    if value.find("\0").or_else(-1) >= 0:
         raise _refuse(setting + "= holds a NUL byte")
     if len(value.as_bytes()) > MAX_VALUE_BYTES:
         raise _refuse(setting + "= is longer than " + String(MAX_VALUE_BYTES) + " bytes of UTF-8")

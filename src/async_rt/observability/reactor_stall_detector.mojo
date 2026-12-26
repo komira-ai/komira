@@ -23,7 +23,7 @@
 #     `worker._stall_detector.need_preempt() OR <quota check>`.
 #
 # Pointer discipline:
-#   - ZERO UnsafePointer in any public method signature.
+#   - ZERO Pointer in any public method signature.
 #   - ZERO ArcPointer in any field — single-owner
 #   - ZERO wildcard origins on public surface.
 #   - ZERO unsafe_from_address.
@@ -32,7 +32,8 @@
 #     indirection makes the struct Movable; matches Worker._shutdown_flag).
 # =============================================================================
 
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32
 
 
@@ -86,7 +87,7 @@ struct ReactorStallDetector(Movable, Deinitable):
         self._has_recorded = False
         self._current_task_id = Int64(0)
         self._current_task_start_ns = Int64(0)
-        var raw = alloc[AtomicI32](1)
+        var raw = unsafe_alloc[AtomicI32](1)
         # SAFETY: raw is a fresh allocation we own; Atomic ctor accepts a
         # Scalar value; ownership transfers to OwnedPointer; __del__ runs
         # free. Pattern matches Worker._shutdown_flag (worker.mojo:71-79).
@@ -145,7 +146,7 @@ struct ReactorStallDetector(Movable, Deinitable):
             # Set the need_preempt flag (relaxed store — the read side
             # is also relaxed; no synchronization beyond visibility).
             AtomicI32.store(
-                UnsafePointer(to=self._need_preempt_flag[]).unsafe_bitcast[Scalar[DType.int32]](), Int32(1)
+                Pointer(to=self._need_preempt_flag[]).unsafe_bitcast[Scalar[DType.int32]](), Int32(1)
             )
 
     def need_preempt(self) -> Bool:
@@ -160,5 +161,5 @@ struct ReactorStallDetector(Movable, Deinitable):
         Worker calls this at task-yield boundaries to acknowledge that
         the preempt signal has been honored."""
         AtomicI32.store(
-            UnsafePointer(to=self._need_preempt_flag[]).unsafe_bitcast[Scalar[DType.int32]](), Int32(0)
+            Pointer(to=self._need_preempt_flag[]).unsafe_bitcast[Scalar[DType.int32]](), Int32(0)
         )

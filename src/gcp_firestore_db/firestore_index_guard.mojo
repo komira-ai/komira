@@ -96,7 +96,7 @@
 #   * `_build_claim_query` renders its own JSON and does not pass through here.
 #
 # ENCAPSULATION. Value types only — `String` / `Bool` / `List` of flat
-# PODs in and out. ZERO UnsafePointer, no wildcard origin, no
+# PODs in and out. ZERO Pointer, no wildcard origin, no
 # unsafe_from_address, no byte-slab. `def`-based, Mojo 1.0.0b2.
 # =============================================================================
 
@@ -203,7 +203,7 @@ struct DeclaredIndexSet(Copyable, Movable, Deinitable):
             var ok = True
             for i in range(1, len(parts)):
                 var tok = String(parts[i])
-                var cut = tok.rfind(String(":"))
+                var cut = tok.rfind(String(":")).or_else(-1)
                 if cut < 0:
                     ok = False
                     break
@@ -240,7 +240,7 @@ struct DeclaredIndexSet(Copyable, Movable, Deinitable):
             var fields = List[DeclaredIndexField]()
             for i in range(1, len(parts)):
                 var tok = String(parts[i])
-                var cut = tok.rfind(String(":"))
+                var cut = tok.rfind(String(":")).or_else(-1)
                 if cut < 0:
                     raise Error(
                         String(

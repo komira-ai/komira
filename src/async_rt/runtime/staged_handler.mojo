@@ -50,8 +50,8 @@
 #
 # ── ENCAPSULATION ───────────────────────────────────────────────────
 # The user surface is value-typed: a route factory passes `Tuple[*Stages]` + a
-# Renderer + a seed input, and gets a SuspendableHandler back. ZERO UnsafePointer
-# crosses any public boundary; the only UnsafePointer is the `init_pointee_move`
+# Renderer + a seed input, and gets a SuspendableHandler back. ZERO Pointer
+# crosses any public boundary; the only Pointer is the `init_pointee_move`
 # inside `_box` (the blessed pointer-rule heap-box, never escaping the body) +
 # the OwnedPointer reconstruct in `_unbox`. No wildcard origin in any field; no
 # `unsafe_from_address`. destroy-recreate: the active op + the carry live HEAP-ERASED in
@@ -59,7 +59,8 @@
 # Mojo 1.0.0b1.
 # =============================================================================
 
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from async_rt.ops.waker_sink import NoopSink, WakerSink
 from async_rt.reactor.reactor import Reactor
@@ -85,13 +86,13 @@ from async_rt.runtime.suspendable_handler import (
 def _box[T: Movable & Deinitable](var v: T) -> OwnedPointer[UInt8]:
     """Heap-box a Movable `T` into a type-erased `OwnedPointer[UInt8]`.
 
-    SAFETY: `alloc[T](1)` is a fresh concrete-origin allocation we own;
+    SAFETY: `unsafe_alloc[T](1)` is a fresh concrete-origin allocation we own;
     `init_pointee_move` move-constructs `v` into it; the bytes are bitcast to a
     `UInt8` home wrapped in an OwnedPointer (single owner). Recovered ONLY by
     `_unbox[T]` for the SAME `T`. The pointer never escapes this body."""
-    var home = alloc[T](1)
-    UnsafePointer(to=home[]).unsafe_write(v^)
-    return OwnedPointer[UInt8](unsafe_from_raw_pointer=home.bitcast[UInt8]())
+    var home = unsafe_alloc[T](1)
+    Pointer(to=home[]).unsafe_write(v^)
+    return OwnedPointer[UInt8](unsafe_from_raw_pointer=home.unsafe_bitcast[UInt8]())
 
 
 def _unbox[T: Movable & Deinitable](var box: OwnedPointer[UInt8]) -> T:
@@ -104,7 +105,7 @@ def _unbox[T: Movable & Deinitable](var box: OwnedPointer[UInt8]) -> T:
     `OwnedPointer.into_inner()` moves the `T` out + frees in one shot — no double-free.
     The pointer never escapes this body; no module boundary is crossed."""
     var raw = box^.unsafe_take_allocation().unsafe_leak()
-    var owned = OwnedPointer[T](unsafe_from_raw_pointer=raw.bitcast[T]())
+    var owned = OwnedPointer[T](unsafe_from_raw_pointer=raw.unsafe_bitcast[T]())
     return owned^.into_inner()
 
 

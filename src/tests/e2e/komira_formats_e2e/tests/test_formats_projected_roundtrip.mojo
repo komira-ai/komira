@@ -285,7 +285,7 @@ def _read_csv(path: String, names: List[String]) raises -> RecordBatch:
 
 
 def _ext_of(path: String) -> String:
-    var dot = path.rfind(".")
+    var dot = path.rfind(".").or_else(-1)
     return String(path[byte = dot + 1 : path.byte_length()])
 
 

@@ -22,8 +22,8 @@
 from std.memory import (
     ArcPointer,
     OwnedPointer,
-    alloc,
 )
+from std.memory.alloc import unsafe_alloc
 
 from atomic_alias import AtomicI64
 from sync import SpinMutex
@@ -45,7 +45,7 @@ struct _GlobalShared[T: StealableTask](Movable, Deinitable):
     def __init__(out self):
         self.lock = SpinMutex()
         self.list = _TaskList[Self.T]()
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: `raw` is a fresh allocation of one AtomicI64 that only this
         # constructor holds; it is initialised once and handed to the
         # OwnedPointer, which frees it with the queue.

@@ -62,7 +62,8 @@
 # =============================================================================
 
 from std.testing import assert_equal, assert_true, assert_false
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from async_rt.ops.waker_sink import NoopSink, WakerSink
 from async_rt.reactor.reactor import (
@@ -114,12 +115,12 @@ def _move_reinterpret[
     take_pointee, no double-free (the box is unsafe_leak()'d so it relinquishes its
     free). Same shape as `ErasedStepResult.take_response[Resp]`."""
     comptime assert (Src == Dst), "_move_reinterpret requires Src == Dst (a proven no-op reinterpret)"
-    var home = alloc[Src](1)
+    var home = unsafe_alloc[Src](1)
     # SAFETY: fresh allocation we own; in-place move-construct src into it.
-    UnsafePointer(to=home[]).unsafe_write(src^)
-    var box = OwnedPointer[UInt8](unsafe_from_raw_pointer=home.bitcast[UInt8]())
+    Pointer(to=home[]).unsafe_write(src^)
+    var box = OwnedPointer[UInt8](unsafe_from_raw_pointer=home.unsafe_bitcast[UInt8]())
     var raw = box^.unsafe_take_allocation().unsafe_leak()
-    var dst_owned = OwnedPointer[Dst](unsafe_from_raw_pointer=raw.bitcast[Dst]())
+    var dst_owned = OwnedPointer[Dst](unsafe_from_raw_pointer=raw.unsafe_bitcast[Dst]())
     return dst_owned^.into_inner()
 
 
@@ -685,10 +686,10 @@ def test_fn_chain_through_erased_frame() raises:
     # direct test (stage0 start+park, stage0 poll, stage0->stage1 advance+park,
     # stage1 poll, stage1 ready+render).
     var done = False
-    var guard = 0
+    var `guard` = 0
     var final_status = 0
     var final_body = String("")
-    while (not done) and guard < 100:
+    while (not done) and `guard` < 100:
         var sr = frames[0].step(reactor)
         if sr.is_parked():
             frames[0].set_parked_op_id(sr.op_id())
@@ -699,7 +700,7 @@ def test_fn_chain_through_erased_frame() raises:
             done = True
         elif sr.is_error():
             raise Error(String("unexpected ERR: ") + sr.err_text())
-        guard += 1
+        `guard` += 1
 
     assert_true(done, "the erased chain finished")
     assert_equal(final_status, 200)

@@ -71,7 +71,8 @@ from async_rt.runtime.sched_trace import SITE_CD_STRENC
 from atomic_alias import AtomicI8, AtomicI64
 from std.ffi import _Global
 from std.builtin.swap import swap
-from std.memory import alloc, OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from async_api.worker_pool_traits import KeepAlive, Segment
 
@@ -112,8 +113,8 @@ comptime _ROWDICT_MODE_REMAP: Int32 = 1
 def _strenc_fnv_row[
     OffsetType: DType, data_origin: ImmOrigin, offs_origin: ImmOrigin
 ](
-    data_ptr: UnsafePointer[UInt8, data_origin],
-    offs_ptr: UnsafePointer[Scalar[OffsetType], offs_origin],
+    data_ptr: Pointer[UInt8, data_origin],
+    offs_ptr: Pointer[Scalar[OffsetType], offs_origin],
     row: Int,
 ) -> Int64:
     """FNV-1a 64 over row `row`'s bytes, then a length-mix to disambiguate
@@ -139,7 +140,7 @@ def _strenc_fnv_row[
 
 def _init_rowdict_counter() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn for the two counters below."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
@@ -194,21 +195,21 @@ def _rowdict_note(declined: Bool) raises:
 
 def _owned_li(var v: List[Int]) -> OwnedPointer[List[Int]]:
     """Heap-stable home for a `List[Int]` State field."""
-    var raw = alloc[List[Int]](1)
+    var raw = unsafe_alloc[List[Int]](1)
     raw.unsafe_write(v^)
     return OwnedPointer[List[Int]](unsafe_from_raw_pointer=raw)
 
 
 def _owned_lli(var v: List[List[Int]]) -> OwnedPointer[List[List[Int]]]:
     """Heap-stable home for a `List[List[Int]]` State field."""
-    var raw = alloc[List[List[Int]]](1)
+    var raw = unsafe_alloc[List[List[Int]]](1)
     raw.unsafe_write(v^)
     return OwnedPointer[List[List[Int]]](unsafe_from_raw_pointer=raw)
 
 
 def _owned_llh(var v: List[List[Int64]]) -> OwnedPointer[List[List[Int64]]]:
     """Heap-stable home for a `List[List[Int64]]` State field."""
-    var raw = alloc[List[List[Int64]]](1)
+    var raw = unsafe_alloc[List[List[Int64]]](1)
     raw.unsafe_write(v^)
     return OwnedPointer[List[List[Int64]]](unsafe_from_raw_pointer=raw)
 
@@ -249,8 +250,8 @@ struct _RowDictState[
     var err_msg: OwnedPointer[String]
     var decline: OwnedPointer[AtomicI8]
 
-    var data_ptr: UnsafePointer[UInt8, Self.data_origin]
-    var offs_ptr: UnsafePointer[Scalar[Self.OffsetType], Self.offs_origin]
+    var data_ptr: Pointer[UInt8, Self.data_origin]
+    var offs_ptr: Pointer[Scalar[Self.OffsetType], Self.offs_origin]
 
     var max_local: Int
     var hash_and: Int64
@@ -259,8 +260,8 @@ struct _RowDictState[
     def __init__(
         out self,
         n_tasks: Int,
-        data_ptr: UnsafePointer[UInt8, Self.data_origin],
-        offs_ptr: UnsafePointer[Scalar[Self.OffsetType], Self.offs_origin],
+        data_ptr: Pointer[UInt8, Self.data_origin],
+        offs_ptr: Pointer[Scalar[Self.OffsetType], Self.offs_origin],
         var row_starts: List[Int],
         var encoded: List[Int],
         max_local: Int,
@@ -281,18 +282,18 @@ struct _RowDictState[
         self.row_starts = _owned_li(row_starts^)
         self.encoded = _owned_li(encoded^)
 
-        var fraw = alloc[AtomicI8](1)
+        var fraw = unsafe_alloc[AtomicI8](1)
         fraw.unsafe_bitcast[Scalar[DType.int8]]().unsafe_write(
             Scalar[DType.int8](0)
         )
         self.err_flag = OwnedPointer[AtomicI8](unsafe_from_raw_pointer=fraw)
-        var draw = alloc[AtomicI8](1)
+        var draw = unsafe_alloc[AtomicI8](1)
         draw.unsafe_bitcast[Scalar[DType.int8]]().unsafe_write(
             Scalar[DType.int8](0)
         )
         self.decline = OwnedPointer[AtomicI8](unsafe_from_raw_pointer=draw)
 
-        var smsg = alloc[String](1)
+        var smsg = unsafe_alloc[String](1)
         smsg.unsafe_write(String(""))
         self.err_msg = OwnedPointer[String](unsafe_from_raw_pointer=smsg)
 
@@ -328,7 +329,7 @@ struct _RowDictTask[
         #   * No-realloc: the OUTER per-task Lists are pre-sized to T and not
         #     appended to during a dispatch, so no inner List ever moves;
         #     `encoded` was sized before the first dispatch.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _RowDictState[Self.OffsetType, Self.data_origin, Self.offs_origin]
         ]()
 
@@ -558,8 +559,8 @@ def _assign_dict_ids_rowdict[
     offs_origin: ImmOrigin,
 ](
     mut dispatcher: LocalDispatcher[NoopSink],
-    data_ptr: UnsafePointer[UInt8, data_origin],
-    offs_ptr: UnsafePointer[Scalar[OffsetType], offs_origin],
+    data_ptr: Pointer[UInt8, data_origin],
+    offs_ptr: Pointer[Scalar[OffsetType], offs_origin],
     num_rows: Int,
     census_site: Int,
     n_tasks: Int,

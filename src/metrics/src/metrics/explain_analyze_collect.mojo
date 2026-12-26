@@ -102,7 +102,8 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global, external_call
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from metrics.explain_analyze import (
     ExecutionReport,
@@ -257,7 +258,7 @@ def ea_kind_name(kind: Int) -> String:
 def _init_ea_slots() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn: the whole per-kind slot table, zeroed."""
     var n = EA_N_KINDS * EA_SLOT_STRIDE
-    var raw = alloc[AtomicI64](n)
+    var raw = unsafe_alloc[AtomicI64](n)
     for i in range(n):
         (raw + i).unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(
             Scalar[DType.int64](0)
@@ -325,7 +326,7 @@ def ea_reset() raises:
     """Zero every slot. Called by the SDK entry BEFORE the query so a report
     describes ONE query rather than every query the process has run."""
     var g = _EA_SLOTS.get_or_create_ptr()
-    var base = UnsafePointer(to=g[][])
+    var base = Pointer(to=g[][])
     for i in range(EA_N_KINDS * EA_SLOT_STRIDE):
         (base + i)[].store(Int64(0))
 
@@ -361,7 +362,7 @@ def ea_record(kind: Int, rows: Int, elapsed_ns: Int) raises:
         return
     # SAFETY: FFI carve-out (see `ea_armed`).
     var g = _EA_SLOTS.get_or_create_ptr()
-    var base = UnsafePointer(to=g[][]) + kind * EA_SLOT_STRIDE
+    var base = Pointer(to=g[][]) + kind * EA_SLOT_STRIDE
     _ = (base + EA_F_CALLS)[].fetch_add(Int64(1))
     if rows != 0:
         _ = (base + EA_F_ROWS)[].fetch_add(Int64(rows))
@@ -375,7 +376,7 @@ def ea_slot(kind: Int, field: Int) raises -> Int64:
         return Int64(0)
     # SAFETY: FFI carve-out (see `ea_armed`).
     var g = _EA_SLOTS.get_or_create_ptr()
-    var base = UnsafePointer(to=g[][]) + kind * EA_SLOT_STRIDE
+    var base = Pointer(to=g[][]) + kind * EA_SLOT_STRIDE
     return (base + field)[].load()
 
 

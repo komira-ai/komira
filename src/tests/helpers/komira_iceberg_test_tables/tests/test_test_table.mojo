@@ -122,7 +122,7 @@ def _text(table: TestTable, rel: String) raises -> String:
 
 
 def _has(text: String, part: String) -> Bool:
-    return text.find(part) >= 0
+    return text.find(part).or_else(-1) >= 0
 
 
 def _overwrite_error(mut table: TestTable, removed: List[String]) raises -> String:

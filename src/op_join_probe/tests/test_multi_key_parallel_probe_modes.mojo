@@ -105,7 +105,7 @@ def _int_col(
     var p = arr._typed_ptr_mut()
     for i in range(n):
         var v = i % k0_mod if which == 0 else (i * mul) % k1_mod
-        p.store[width=1](i, Int64(v))
+        p.unsafe_store[width=1](i, Int64(v))
         if null_every > 0 and i % null_every == 0:
             arr._set_null(i)
     return Column.from_primitive(arr^)

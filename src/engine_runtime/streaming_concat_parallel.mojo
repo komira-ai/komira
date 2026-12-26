@@ -91,7 +91,7 @@ from async_rt.runtime.sched_trace import (
 )
 from std.time import perf_counter_ns
 from std.collections.optional import Optional
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from arrow.arrow_types import ArrowType
 from arrow.schema import (
     Field,
@@ -568,15 +568,15 @@ def _concat_serial(
     var owned_input = input_slab^
 
     # Acquire a typed pointer into the slab's interior to feed the
-    # existing helpers (which take `UnsafePointer[Optional[RecordBatch],
+    # existing helpers (which take `Pointer[Optional[RecordBatch],
     # o]`).
     # SAFETY: `owned_input` is a stack-rooted Slab; its interior buffer
     # is alive for the function body. `get_mut_interior(0)` produces a
-    # ref to slot 0; UnsafePointer(to=ref) lifts the ref to a pointer
+    # ref to slot 0; Pointer(to=ref) lifts the ref to a pointer
     # rooted at the slab's storage. Used only for the in-function
     # helper calls below — the pointer never escapes.
     ref slot0 = owned_input.get_mut_interior(0)
-    var staging_ptr = UnsafePointer(to=slot0)
+    var staging_ptr = Pointer(to=slot0)
 
     # Build per-column results, then assemble.
     #

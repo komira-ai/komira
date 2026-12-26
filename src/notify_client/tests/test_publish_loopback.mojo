@@ -583,7 +583,7 @@ def test_a_failing_service_never_raises_into_the_caller_and_is_named_once() rais
         if i != 1:
             assert_equal(leg.outcomes[i].notification_id, "", "a failure names no notification")
             ref line = leg.lines[i]
-            var at = line.find("failed: ") + 8
+            var at = line.find("failed: ").or_else(-1) + 8
             assert_equal(
                 leg.outcomes[i].detail,
                 String(line[byte = at : line.byte_length()]),

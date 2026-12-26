@@ -25,7 +25,7 @@
 # `comptime` member.
 #
 # # Encapsulation invariants
-#   - Pure POD value type (UInt8 tags + Int offsets). NO UnsafePointer, NO
+#   - Pure POD value type (UInt8 tags + Int offsets). NO Pointer, NO
 #     wildcard origin, NO heap. Comptime-constructible.
 # =============================================================================
 

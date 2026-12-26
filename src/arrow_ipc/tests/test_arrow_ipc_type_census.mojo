@@ -270,10 +270,10 @@ def _body_verdict(type_id: Int) raises -> Int:
         return V_ENCODABLE
     except e:
         var msg = String(e)
-        var names_it = msg.find("ArrowType " + String(type_id)) >= 0
-        if msg.find("not yet wired in the IPC column encoder") >= 0:
+        var names_it = msg.find("ArrowType " + String(type_id)).or_else(-1) >= 0
+        if msg.find("not yet wired in the IPC column encoder").or_else(-1) >= 0:
             return V_ABSENT_NAMED if names_it else V_UNNAMED
-        if msg.find("View-type encode") >= 0:
+        if msg.find("View-type encode").or_else(-1) >= 0:
             return V_REFUSED_NAMED if names_it else V_UNNAMED
         # An arm ran. It raised about the probe's missing offsets / child /
         # inner-size, which is a statement about THIS column and not about the
@@ -327,7 +327,7 @@ def _schema_verdict(type_id: Int) raises -> Int:
         return V_ENCODABLE if n > 0 else V_UNNAMED
     except e:
         var msg = String(e)
-        if msg.find("ArrowType type_id " + String(type_id)) >= 0:
+        if msg.find("ArrowType type_id " + String(type_id)).or_else(-1) >= 0:
             return V_REFUSED_NAMED
         return V_UNNAMED
 
@@ -413,7 +413,7 @@ def _declared_arrow_type_ids(src: String) raises -> List[Int]:
         var line = String(raw[byte=s:])
         if not line.startswith(String("comptime ")):
             continue
-        var at = line.find(needle)
+        var at = line.find(needle).or_else(-1)
         if at < 0:
             continue
         var i = at + needle.byte_length()
@@ -1112,7 +1112,7 @@ def test_decimal_field_with_no_precision_is_refused_not_defaulted() raises:
         ),
     )
     assert_true(
-        msg.find("_write_type_for_arrow_type:") >= 0,
+        msg.find("_write_type_for_arrow_type:").or_else(-1) >= 0,
         String(
             "the precision refusal does not name `_write_type_for_arrow_type:`,"
             " so `result_ipc.is_unwritable_type_message` hands it to the door"
@@ -1122,7 +1122,7 @@ def test_decimal_field_with_no_precision_is_refused_not_defaulted() raises:
         ),
     )
     assert_true(
-        msg.find("ArrowType type_id 18") >= 0,
+        msg.find("ArrowType type_id 18").or_else(-1) >= 0,
         String(
             "the precision refusal does not name the numeric type id, which is"
             " what `_schema_verdict` reads to tell a NAMED refusal from an"

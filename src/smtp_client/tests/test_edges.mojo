@@ -114,10 +114,10 @@ def test_data_answered_2xx() raises:
     except e:
         msg = String(e)
     assert_true(msg.startswith("SmtpProtocol: DATA"), msg)
-    assert_true(msg.find("not 354") >= 0, msg)
+    assert_true(msg.find("not 354").or_else(-1) >= 0, msg)
     assert_false(error_is_retryable(msg))
     assert_true(rig.session.is_closed())
-    assert_false(rig.sent().find("Subject") >= 0)
+    assert_false(rig.sent().find("Subject").or_else(-1) >= 0)
 
 
 def test_421_mid_rcpt() raises:
@@ -137,8 +137,8 @@ def test_421_mid_rcpt() raises:
     assert_equal(r.recipients[1].code, 421)
     assert_false(r.all_accepted())
     assert_true(rig.session.is_closed())
-    assert_false(rig.sent().find("DATA") >= 0)
-    assert_false(rig.sent().find("RSET") >= 0)
+    assert_false(rig.sent().find("DATA").or_else(-1) >= 0)
+    assert_false(rig.sent().find("RSET").or_else(-1) >= 0)
 
 
 def _budget_rig(script: String, command_us: Int, data_us: Int, stall: Int) raises -> _Rig:
@@ -174,7 +174,7 @@ def test_end_of_data_warning() raises:
     )
     var m1 = _send_error(stall)
     assert_true(m1.startswith("SmtpTimeout: end-of-data"), m1)
-    assert_true(m1.find(warn) >= 0 and m1.find(twice) >= 0, m1)
+    assert_true(m1.find(warn).or_else(-1) >= 0 and m1.find(twice).or_else(-1) >= 0, m1)
     assert_true(error_is_retryable(m1))
 
     var gone = _budget_rig(
@@ -185,14 +185,14 @@ def test_end_of_data_warning() raises:
     )
     var m2 = _send_error(gone)
     assert_true(m2.startswith("SmtpTransport: end-of-data"), m2)
-    assert_true(m2.find(twice) >= 0, m2)
+    assert_true(m2.find(twice).or_else(-1) >= 0, m2)
 
     var rcpt = _budget_rig(
         String(_G) + _EHLO + "250 ok\r\n", 5000, 1_000_000_000_000, 1000
     )
     var m3 = _send_error(rcpt)
     assert_true(m3.startswith("SmtpTimeout: RCPT TO"), m3)
-    assert_false(m3.find(twice) >= 0, m3)
+    assert_false(m3.find(twice).or_else(-1) >= 0, m3)
 
 
 def test_size_refusal_quits() raises:

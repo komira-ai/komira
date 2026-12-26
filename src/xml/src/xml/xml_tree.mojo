@@ -29,7 +29,7 @@
 # WRONG oracle for that corpus: the expected request bodies are pretty-printed
 # with newlines and four-space indentation.
 #
-# Encapsulation: no `UnsafePointer` in any signature.
+# Encapsulation: no `Pointer` in any signature.
 # =============================================================================
 
 from .xml_escape import xml_escape_attr, xml_escape_text
@@ -385,10 +385,10 @@ def _canon_into(root: XmlNode, mut out: String) raises:
     # On the refusal path the function raises with pointers still on the
     # stack; dropping the list frees only its own buffer and dereferences
     # none of them, and none is reachable after the call.
-    var open_nodes = List[UnsafePointer[XmlNode, origin_of(root)]]()
+    var open_nodes = List[Pointer[XmlNode, origin_of(root)]]()
     var next_child = List[Int]()
     _canon_open(root, out)
-    open_nodes.append(UnsafePointer(to=root))
+    open_nodes.append(Pointer(to=root))
     next_child.append(0)
     while len(open_nodes) > 0:
         var top = len(open_nodes) - 1
@@ -405,7 +405,7 @@ def _canon_into(root: XmlNode, mut out: String) raises:
             # A child's origin is a part of `root`'s; the cast widens it to
             # the whole of `root`, which is borrowed for the whole walk.
             open_nodes.append(
-                UnsafePointer(to=node[].children[c]).unsafe_origin_cast[
+                Pointer(to=node[].children[c]).unsafe_origin_cast[
                     origin_of(root)
                 ]()
             )

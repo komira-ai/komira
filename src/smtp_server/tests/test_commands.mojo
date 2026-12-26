@@ -45,7 +45,7 @@ def _ready() -> SmtpTestSession:
 
 
 def _has_line(reply: String, line: String) -> Bool:
-    return ("\r\n" + reply).find("\r\n" + line + "\r\n") >= 0
+    return ("\r\n" + reply).find("\r\n" + line + "\r\n").or_else(-1) >= 0
 
 
 def _cap(reply: String, name: String) -> Bool:
@@ -173,8 +173,8 @@ def test_ehlo_advertises_what_is_supported() raises:
     # AUTH is not offered on a clear channel.
     assert_true("AUTH" not in r)
     # The last line, and only the last, has the space after 250.
-    var last = r.rfind("250 ")
-    assert_equal(r.find("250 ", 0), last)
+    var last = r.rfind("250 ").or_else(-1)
+    assert_equal(r.find("250 ", 0).or_else(-1), last)
     assert_true(r.endswith("\r\n"))
     # On TLS: AUTH, no STARTTLS.
     s.reg.mark_tls_active(s.conn_id)

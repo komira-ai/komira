@@ -235,6 +235,13 @@ def main() raises:
     var c = code_set("./native_c.so", root)
     var m = code_set("./native_mojo.so", root)
 
+    # The first runtime a process opens on native.so allocates once, in its
+    # first measured rounds after the warm-up ones, and never again: with Mojo
+    # 1.3.0 a first run grew the heap over its 64 rounds, and a second run of
+    # 256 rounds in the same process did not grow it at all. So one run, not
+    # counted, comes before the measured ones; a block leaked per round still
+    # grows every measured run.
+    _ = _handles("./native.so", c, mismatch, directory)
     var echo = _handles("./echo.so", c, mismatch, directory)
     _same(_handles("./native.so", c, mismatch, directory), echo, ROUNDS * SLACK, "the C library's handles")
     _same(_handles("./native.so", m, mismatch, directory), echo, ROUNDS * SLACK, "the Mojo library's handles")

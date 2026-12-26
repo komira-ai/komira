@@ -74,8 +74,8 @@ def test_small_order_u_zero() raises:
     """u = 0 (the point at infinity in some representations) → zero output."""
     var scalar = _vector_scalar()
     var u = Array[UInt8, 32](fill=UInt8(0))
-    var sc_span = Span[UInt8, origin_of(scalar)](scalar)
-    var u_span = Span[UInt8, origin_of(u)](u)
+    var sc_span = Span(scalar)
+    var u_span = Span(u)
     var result = x25519(sc_span, u_span)
     _assert_all_zero(result, "u=0 result")
 
@@ -90,8 +90,8 @@ def test_small_order_u_one() raises:
     var scalar = _vector_scalar()
     var u = Array[UInt8, 32](fill=UInt8(0))
     u[0] = UInt8(1)
-    var sc_span = Span[UInt8, origin_of(scalar)](scalar)
-    var u_span = Span[UInt8, origin_of(u)](u)
+    var sc_span = Span(scalar)
+    var u_span = Span(u)
     var result = x25519(sc_span, u_span)
     _assert_all_zero(result, "u=1 result")
 
@@ -122,8 +122,8 @@ def test_small_order_wycheproof_8torsion() raises:
     var u = _hex_to_32(
         "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800"
     )
-    var sc_span = Span[UInt8, origin_of(scalar)](scalar)
-    var u_span = Span[UInt8, origin_of(u)](u)
+    var sc_span = Span(scalar)
+    var u_span = Span(u)
     var result = x25519(sc_span, u_span)
     _assert_all_zero(result, "Wycheproof 8-torsion result")
 
@@ -144,8 +144,8 @@ def test_small_order_u_p_minus_one() raises:
     var u = Array[UInt8, 32](fill=UInt8(0xFF))
     u[0] = UInt8(0xEC)
     u[31] = UInt8(0x7F)
-    var sc_span = Span[UInt8, origin_of(scalar)](scalar)
-    var u_span = Span[UInt8, origin_of(u)](u)
+    var sc_span = Span(scalar)
+    var u_span = Span(u)
     var result = x25519(sc_span, u_span)
     _assert_all_zero(result, "u=p-1 result")
 

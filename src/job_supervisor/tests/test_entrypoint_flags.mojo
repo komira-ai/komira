@@ -143,27 +143,27 @@ def test_a_missing_credential_refuses_the_start() raises:
         _without(_contract(List[String]()), String("--heartbeat-credential-file="))
     )
     assert_true(
-        r.find(String("needs a credential")) >= 0
-        and r.find(String("--heartbeat-credential-file")) >= 0
-        and r.find(String("--heartbeat-credential-env")) >= 0,
+        r.find(String("needs a credential")).or_else(-1) >= 0
+        and r.find(String("--heartbeat-credential-file")).or_else(-1) >= 0
+        and r.find(String("--heartbeat-credential-env")).or_else(-1) >= 0,
         "no credential: refused naming both flags: " + r,
     )
     r = _refusal(_contract(_args("--heartbeat-credential-env=JOB_CREDENTIAL")))
-    assert_true(r.find(String("not both")) >= 0, "both: " + r)
+    assert_true(r.find(String("not both")).or_else(-1) >= 0, "both: " + r)
     r = _refusal(
         _without(
             _contract(_args("--heartbeat-credential-env=")),
             String("--heartbeat-credential-file="),
         )
     )
-    assert_true(r.find(String("--heartbeat-credential-env is empty")) >= 0, r)
+    assert_true(r.find(String("--heartbeat-credential-env is empty")).or_else(-1) >= 0, r)
     r = _refusal(
         _without(
             _contract(_args("--heartbeat-credential-file=")),
             String("--heartbeat-credential-file=/"),
         )
     )
-    assert_true(r.find(String("--heartbeat-credential-file is empty")) >= 0, r)
+    assert_true(r.find(String("--heartbeat-credential-file is empty")).or_else(-1) >= 0, r)
     print("  test_a_missing_credential_refuses_the_start: PASS")
 
 
@@ -171,33 +171,33 @@ def test_each_other_bad_flag_is_refused_naming_it() raises:
     var r = _refusal(
         _without(_contract(List[String]()), String("--max-runtime-secs="))
     )
-    assert_true(r.find(String("missing required flag --max-runtime-secs")) >= 0, r)
+    assert_true(r.find(String("missing required flag --max-runtime-secs")).or_else(-1) >= 0, r)
     r = _refusal(
         _without(_contract(_args("--max-runtime-secs=0")), String("--max-runtime-secs=3"))
     )
-    assert_true(r.find(String("--max-runtime-secs must be at least 1")) >= 0, r)
+    assert_true(r.find(String("--max-runtime-secs must be at least 1")).or_else(-1) >= 0, r)
     r = _refusal(_without(_contract(List[String]()), String("--log-prefix=")))
-    assert_true(r.find(String("missing required flag --log-prefix")) >= 0, r)
+    assert_true(r.find(String("missing required flag --log-prefix")).or_else(-1) >= 0, r)
     r = _refusal(
         _without(_contract(_args("--log-prefix=s3://job-logs/runs/x")), String("--log-prefix=gs"))
     )
-    assert_true(r.find(String("must be gs://BUCKET/PREFIX")) >= 0, "s3://: " + r)
+    assert_true(r.find(String("must be gs://BUCKET/PREFIX")).or_else(-1) >= 0, "s3://: " + r)
     r = _refusal(
         _without(_contract(_args("--log-prefix=runs/x")), String("--log-prefix=gs"))
     )
-    assert_true(r.find(String("must be gs://BUCKET/PREFIX")) >= 0, "no scheme: " + r)
+    assert_true(r.find(String("must be gs://BUCKET/PREFIX")).or_else(-1) >= 0, "no scheme: " + r)
     r = _refusal(_contract(_args("--job-arg=x")))
-    assert_true(r.find(String("unknown flag --job-arg")) >= 0, r)
+    assert_true(r.find(String("unknown flag --job-arg")).or_else(-1) >= 0, r)
     r = _refusal(_contract(_args("--binary-key=bin/x")))
-    assert_true(r.find(String("unknown flag --binary-key")) >= 0, r)
+    assert_true(r.find(String("unknown flag --binary-key")).or_else(-1) >= 0, r)
     r = _refusal(_contract(_args("--job-name=again")))
-    assert_true(r.find(String("--job-name given more than once")) >= 0, r)
+    assert_true(r.find(String("--job-name given more than once")).or_else(-1) >= 0, r)
     r = _refusal(_without(_contract(List[String]()), String("--job-binary=")))
-    assert_true(r.find(String("missing required flag --job-binary")) >= 0, r)
+    assert_true(r.find(String("missing required flag --job-binary")).or_else(-1) >= 0, r)
     r = _refusal(_without(_contract(List[String]()), String("--heartbeat-url=")))
-    assert_true(r.find(String("missing required flag --heartbeat-url")) >= 0, r)
+    assert_true(r.find(String("missing required flag --heartbeat-url")).or_else(-1) >= 0, r)
     r = _refusal(_contract(_args("stray")))
-    assert_true(r.find(String("unexpected argument")) >= 0, r)
+    assert_true(r.find(String("unexpected argument")).or_else(-1) >= 0, r)
     print("  test_each_other_bad_flag_is_refused_naming_it: PASS")
 
 
@@ -261,7 +261,7 @@ def test_a_bare_job_binary_is_found_on_path() raises:
     except e:
         not_found = String(e)
     assert_true(
-        not_found.find(String("--job-binary komira-no-such-binary was not found")) >= 0,
+        not_found.find(String("--job-binary komira-no-such-binary was not found")).or_else(-1) >= 0,
         not_found,
     )
     var empty_path = String("")
@@ -269,7 +269,7 @@ def test_a_bare_job_binary_is_found_on_path() raises:
         _ = resolve_job_binary(String("sh"), String(""))
     except e:
         empty_path = String(e)
-    assert_true(empty_path.find(String("not found")) >= 0, "an empty PATH finds nothing")
+    assert_true(empty_path.find(String("not found")).or_else(-1) >= 0, "an empty PATH finds nothing")
 
     # A path with a `/` is used as given, and must be executable.
     assert_equal(resolve_job_binary(String("/bin/sh"), search), String("/bin/sh"))
@@ -278,7 +278,7 @@ def test_a_bare_job_binary_is_found_on_path() raises:
         _ = resolve_job_binary(plain + String("/sh"), search)
     except e:
         not_exec = String(e)
-    assert_true(not_exec.find(String("is not an executable file")) >= 0, not_exec)
+    assert_true(not_exec.find(String("is not an executable file")).or_else(-1) >= 0, not_exec)
     print("  test_a_bare_job_binary_is_found_on_path: PASS")
 
 
@@ -300,8 +300,8 @@ def test_the_start_is_refused_before_anything_runs() raises:
         _ = start_and_run(http_args)
     except e:
         r = String(e)
-    assert_true(r.find(String("REFUSED heartbeat auth")) >= 0, "http: " + r)
-    assert_false(r.find(String("tok-start")) >= 0, "never quotes the token")
+    assert_true(r.find(String("REFUSED heartbeat auth")).or_else(-1) >= 0, "http: " + r)
+    assert_false(r.find(String("tok-start")).or_else(-1) >= 0, "never quotes the token")
 
     var env_args = _without(
         _without(_contract(List[String]()), String("--heartbeat-credential-file=")),
@@ -314,7 +314,7 @@ def test_the_start_is_refused_before_anything_runs() raises:
         _ = start_and_run(env_args)
     except e:
         r = String(e)
-    assert_true(r.find(String("is not set")) >= 0, "unset variable: " + r)
+    assert_true(r.find(String("is not set")).or_else(-1) >= 0, "unset variable: " + r)
 
     # The binary maps a refusal to exit status 2.
     assert_equal(run_entrypoint(_args("--job-name=x")), 2, "refused: exit 2")

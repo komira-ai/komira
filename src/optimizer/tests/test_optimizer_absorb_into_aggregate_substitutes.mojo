@@ -75,14 +75,14 @@ def test_a_math_fn_aggregand_over_a_REPLACED_column_reads_the_NEW_column() raise
         "sqrt(x) over x * 4.0 AS x is absorbed",
     )
     var r = _aggregand_render(out)
-    assert_true(r.find("BinaryOp(MUL, ColRef(x)") >= 0, r)
+    assert_true(r.find("BinaryOp(MUL, ColRef(x)").or_else(-1) >= 0, r)
 
 
 def test_a_plain_column_aggregand_is_absorbed_the_control() raises:
     var out = absorb_expression_into_aggregate(_plan(Expr.col_ref("x")))
     assert_equal(Int(out._aggregate.value()[].child[].tag), Int(PLAN_SCAN))
     var r = _aggregand_render(out)
-    assert_true(r.find("BinaryOp(MUL, ColRef(x)") >= 0, r)
+    assert_true(r.find("BinaryOp(MUL, ColRef(x)").or_else(-1) >= 0, r)
 
 
 # -----------------------------------------------------------------------------

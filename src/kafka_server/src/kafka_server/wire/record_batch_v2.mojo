@@ -62,7 +62,7 @@
 # that ends in a fragment. The fields after `crc` are parsed from the checked
 # bytes. `baseOffset` and `partitionLeaderEpoch` sit outside the CRC by design.
 #
-# Encapsulation: ZERO UnsafePointer in any signature. Encode appends to an owned
+# Encapsulation: ZERO Pointer in any signature. Encode appends to an owned
 # `List[UInt8]`; decode borrows a `Span[UInt8, origin]` via the wire decoder.
 # =============================================================================
 

@@ -14,7 +14,7 @@
 # file exists. A reader and a writer that read it this way agree on the table's
 # state even while the hint lags.
 #
-# Encapsulation: the store is taken by `ref`. ZERO UnsafePointer in any
+# Encapsulation: the store is taken by `ref`. ZERO Pointer in any
 # signature; ZERO wildcard origins.
 # =============================================================================
 

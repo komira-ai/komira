@@ -127,7 +127,7 @@ def _catalog_name(rel: FromRelation) raises -> String:
     missing from that scope only when the derived table sits in a CTE body:
     CTE bodies bind before any derived table is registered. Refused by its
     alias rather than reported as an unknown table under the internal key."""
-    if rel.name.find("#") >= 0:
+    if rel.name.find("#").or_else(-1) >= 0:
         raise Error(
             "SQL not supported: a derived table `(SELECT ...) AS "
             + rel.rel_alias + "` inside a CTE body"

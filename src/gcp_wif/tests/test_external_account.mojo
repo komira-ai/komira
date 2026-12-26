@@ -215,7 +215,7 @@ def _fetcher(file_text: String, caps: Caps, var source_script: List[UInt8]) rais
 
 
 def _body_of(req: String) -> String:
-    var at = req.find("\r\n\r\n")
+    var at = req.find("\r\n\r\n").or_else(-1)
     if at < 0:
         return String("")
     return String(req[byte = at + 4 :])
@@ -241,7 +241,7 @@ def _header_names(req: String) raises -> String:
     var lines = _head_lines(req)
     var names = List[String]()
     for i in range(1, len(lines)):
-        var colon = lines[i].find(":")
+        var colon = lines[i].find(":").or_else(-1)
         if colon <= 0:
             raise Error("a head line with no name: " + lines[i])
         names.append(String(lines[i][byte=0:colon]).lower())
@@ -258,7 +258,7 @@ def _header_value(req: String, name: String) raises -> String:
     var lines = _head_lines(req)
     var found = List[String]()
     for i in range(1, len(lines)):
-        var colon = lines[i].find(":")
+        var colon = lines[i].find(":").or_else(-1)
         if colon > 0 and String(lines[i][byte=0:colon]).lower() == name:
             found.append(String(String(lines[i][byte=colon + 1 :]).strip()))
     if len(found) != 1:
@@ -422,9 +422,9 @@ def test_every_source_header_reaches_the_get_in_the_files_order() raises:
     )
     assert_equal(_header_value(req, String("x-alpha")), "alpha-3")
     var low = req.lower()
-    var at_zeta = low.find("\r\nx-zeta:")
-    var at_auth = low.find("\r\nauthorization:")
-    var at_alpha = low.find("\r\nx-alpha:")
+    var at_zeta = low.find("\r\nx-zeta:").or_else(-1)
+    var at_auth = low.find("\r\nauthorization:").or_else(-1)
+    var at_alpha = low.find("\r\nx-alpha:").or_else(-1)
     assert_true(at_zeta > 0 and at_zeta < at_auth and at_auth < at_alpha, req)
     _check_sts(_text(caps.sts))
 

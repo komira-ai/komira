@@ -126,7 +126,7 @@ def _list(file: String) raises -> Dict[String, String]:
         var l = String(line)
         if l == "" or l.startswith("#"):
             continue
-        var tab = l.find("\t")
+        var tab = l.find("\t").or_else(-1)
         if tab <= 0 or tab == l.byte_length() - 1:
             raise Error(file + ": not `<corpus>/<case>` TAB a text: " + l)
         var key = String(l[byte = 0 : tab])

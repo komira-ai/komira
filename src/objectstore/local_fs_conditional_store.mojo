@@ -92,7 +92,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any PUBLIC signature. The write-temp-then-rename
+#   * ZERO Pointer in any PUBLIC signature. The write-temp-then-rename
 #     byte-write reuses `RawWriteFd` (libc.posix_io) whose public
 #     surface is String/Span/Int; the create-if-absent temp write and its
 #     link(2) go through `_objectstore_shim.c`, which returns errno. The readdir FFI is confined to module-private helpers
@@ -315,7 +315,7 @@ def _mkdir_one(path: String) raises:
     # (sidesteps the stdlib's reserved `mkdir` FFI declaration, which conflicts
     # in this binary's large transitive closure — see _posix_shim.c).
     var rc = external_call["komira_mkdir", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int32(0o755)
+        p.as_c_string_span().ptr(), Int32(0o755)
     )
     if Int(rc) != 0:
         # EEXIST (17) is fine — the dir already exists (re-open of an existing
@@ -394,7 +394,7 @@ def _is_existing_dir(path: String) -> Bool:
     # SAFETY: synchronous `access(2)`; `probe` pins the path bytes across the
     # call; no pointer escapes. F_OK == 0.
     var rc = external_call["access", Int32](
-        probe.as_c_string_slice().unsafe_ptr(), Int32(0)
+        probe.as_c_string_span().ptr(), Int32(0)
     )
     return rc == 0
 
@@ -420,8 +420,8 @@ def _write_atomic(dir: String, final_path: String, bytes: List[UInt8]) raises:
     # synchronous syscall; the kernel copies the NUL-terminated paths. No
     # pointer escapes. `rename` is fixed-arity.
     var rc = external_call["rename", Int32](
-        src.as_c_string_slice().unsafe_ptr(),
-        dst.as_c_string_slice().unsafe_ptr(),
+        src.as_c_string_span().ptr(),
+        dst.as_c_string_span().ptr(),
     )
     if Int(rc) != 0:
         # Best-effort cleanup of the temp file so a failed rename does not leak.
@@ -439,7 +439,7 @@ def _remove_best_effort(path: String):
     var p = path
     # SAFETY: `p` pins the path bytes across the synchronous syscall; no pointer
     # escapes. `remove` is fixed-arity.
-    _ = external_call["remove", Int32](p.as_c_string_slice().unsafe_ptr())
+    _ = external_call["remove", Int32](p.as_c_string_span().ptr())
 
 
 def _hex(v: UInt64, digits: Int) -> String:
@@ -493,14 +493,14 @@ def _list_dir_fnames(dir: String) raises -> List[String]:
     var buf_slot = Array[UInt8, 8](fill=UInt8(0))
     var len_slot = Array[UInt8, 8](fill=UInt8(0))
     var d = dir
-    var c_dir = d.as_c_string_slice().unsafe_ptr()
+    var c_dir = d.as_c_string_span().ptr()
     # SAFETY: `buf_slot`/`len_slot` are stack-local out-param slots the shim
     # writes through; they outlive the synchronous call. `c_dir` is pinned by
     # `d` across the call. The malloc'd record buffer's ownership transfers to
     # this frame and is freed via `komira_free` before return. Single-syscall
     # FFI carve-out (identical to `_local_fs_list_dir_shallow`).
-    var buf_pp = UnsafePointer(to=buf_slot).bitcast[UInt8]()
-    var len_pp = UnsafePointer(to=len_slot).bitcast[UInt8]()
+    var buf_pp = Pointer(to=buf_slot).unsafe_bitcast[UInt8]()
+    var len_pp = Pointer(to=len_slot).unsafe_bitcast[UInt8]()
     var rc = external_call["komira_list_dir_shallow", Int32](
         c_dir, buf_pp, len_pp
     )
@@ -514,7 +514,7 @@ def _list_dir_fnames(dir: String) raises -> List[String]:
         # SAFETY: `nb` is a stack-local 32-byte buffer that outlives the
         # synchronous call; the shim writes at most 32 bytes and keeps nothing.
         var nlen = external_call["komira_fs_errno_name", Int64](
-            rc, UnsafePointer(to=nb).bitcast[UInt8](), Int64(32)
+            rc, Pointer(to=nb).unsafe_bitcast[UInt8](), Int64(32)
         )
         var name = List[UInt8]()
         for k in range(Int(nlen)):
@@ -526,8 +526,8 @@ def _list_dir_fnames(dir: String) raises -> List[String]:
         )
     # The malloc'd char* the shim wrote into the slot — the documented
     # kernel/malloc-returned carve-out, used as a LOCAL, never a field.
-    var out_buf = buf_pp.bitcast[UnsafePointer[UInt8, MutAnyOrigin]]()[0]
-    var out_len = len_pp.bitcast[Int64]()[0]
+    var out_buf = buf_pp.unsafe_bitcast[Pointer[UInt8, MutAnyOrigin]]()[0]
+    var out_len = len_pp.unsafe_bitcast[Int64]()[0]
     var names = List[String]()
     var n = Int(out_len)
     var i = 0
@@ -590,7 +590,7 @@ struct LocalFsConditionalStore(
     the same files. Content-hash etags need no shared counter state, so the
     clone shares nothing but the root path.
 
-    Encapsulation: `_root` is a single owned String; ZERO UnsafePointer in any
+    Encapsulation: `_root` is a single owned String; ZERO Pointer in any
     public signature; ZERO wildcard-origin field; heap-reuse N/A.
     """
 
@@ -900,10 +900,10 @@ def _create_exclusive_and_write(
     # unchanged) pins its buffer across the synchronous call; the shim reads at
     # most `len(bytes)` bytes. `stage` is a local out-param.
     var wrc = external_call["komira_objstore_write_new_file", Int32](
-        tmp.as_c_string_slice().unsafe_ptr(),
+        tmp.as_c_string_span().ptr(),
         bytes.unsafe_ptr(),
         Int64(len(bytes)),
-        UnsafePointer(to=stage),
+        Pointer(to=stage),
     )
     if wrc != 0 and stage == _STAGE_OPEN:
         # The temp was never created by us (its exclusive create failed), so
@@ -919,8 +919,8 @@ def _create_exclusive_and_write(
         # SAFETY: `tmp` / `dst` pin both NUL-terminated paths across the
         # synchronous call; the kernel copies them and the shim keeps nothing.
         var lrc = external_call["komira_objstore_link", Int32](
-            tmp.as_c_string_slice().unsafe_ptr(),
-            dst.as_c_string_slice().unsafe_ptr(),
+            tmp.as_c_string_span().ptr(),
+            dst.as_c_string_span().ptr(),
         )
         if lrc == _eexist():
             outcome = _CREATE_LOST_EEXIST
@@ -930,7 +930,7 @@ def _create_exclusive_and_write(
     # SAFETY: `tmp` pins the path across the synchronous call; no pointer
     # escapes. The temp is ours (its exclusive create succeeded above).
     var urc = external_call["komira_objstore_remove", Int32](
-        tmp.as_c_string_slice().unsafe_ptr()
+        tmp.as_c_string_span().ptr()
     )
     if urc != 0 and outcome == _CREATE_IO_ERROR:
         detail += "; temp unlink failed with errno " + String(Int(urc)) + " ("
@@ -950,7 +950,7 @@ def _is_temp_fname(fname: String) -> Bool:
     """True iff `fname` is one of THIS store's in-flight temp files
     (`<final>.tmp.<nonce>`). They must be excluded from `list_with_delimiter`
     so a crash mid-rename never surfaces a half-written object as a key."""
-    return fname.find(".tmp.") >= 0
+    return fname.find(".tmp.").or_else(-1) >= 0
 
 
 @always_inline

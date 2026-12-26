@@ -49,7 +49,7 @@
 #
 # Encapsulation / stale-reuse (the repository pointer rules).
 # ---------------------------------------------------------------------------
-#   * ZERO UnsafePointer in ANY signature (public or private).
+#   * ZERO Pointer in ANY signature (public or private).
 #   * ZERO wildcard origins (MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
 #   * ZERO unsafe_from_address, ZERO take_pointee.
 #   * `[Store: CloneableConditionalWriteStore]` is the comptime backend selector
@@ -131,7 +131,7 @@ def is_cross_shard_unsupported(msg: String) -> Bool:
     """True iff `msg` is the v1 cross-shard-DML rejection. A caller that
     genuinely needs cross-shard atomicity must wait for a cross-shard 2PC; v1
     keeps single-shard DML as the whole write guarantee and rejects a spanning DML LOUDLY rather than corrupting."""
-    return msg.find(CROSS_SHARD_UNSUPPORTED_TOKEN) >= 0
+    return msg.find(CROSS_SHARD_UNSUPPORTED_TOKEN).or_else(-1) >= 0
 
 
 # =============================================================================
@@ -386,7 +386,7 @@ struct PartitionedTableStore[Store: CloneableConditionalWriteStore](
         `execute_sql` / `execute_sql_dual` executor (`mut store: TableStore[Store]`)
         so a partitioned table's statement runs against the ONE routed shard's
         WAL — WITHOUT editing the executor signature. Encapsulation: a `ref` with
-        the CONCRETE `self._shards` origin (NOT a raw UnsafePointer, NOT a
+        the CONCRETE `self._shards` origin (NOT a raw Pointer, NOT a
         wildcard) — the Slab's byte storage owns the OwnedPointer-boxed TableStore
         at a STABLE address, so the ref stays valid for the executor call's
         scope. The caller (driver) routes the key first, then asks for that

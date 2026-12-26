@@ -135,7 +135,7 @@ def read_goldens(rel: String) raises -> List[GoldenChange]:
 def first_line(rel: String) raises -> String:
     """The first line of a declared data file."""
     var text = Path(data_path(rel)).read_text()
-    var at = text.find("\n")
+    var at = text.find("\n").or_else(-1)
     if at < 0:
         return text
     return String(text[byte=0:at])

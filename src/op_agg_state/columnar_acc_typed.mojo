@@ -38,7 +38,7 @@
 #     variable-length per-gid slabs (PercentileAcc, CountDistinctAcc) we use
 #     `List[List[Float64]]` / `List[List[Int64]]` which is fine because
 #     List[Scalar] is Copyable.
-#   - `UnsafePointer[Scalar[T]]` replaces the removed `DTypePointer`.
+#   - `Pointer[Scalar[T]]` replaces the removed `DTypePointer`.
 #   - `parallelize()` closures cannot raise — all allocation growth happens
 #     in `ensure_capacity`, monotonic, never inside update_batch's inner
 #     loop except via List.append under the non-parallel path.
@@ -60,7 +60,7 @@
 #
 # Remediation: replace each wildcard with one of
 #   * a typed `ref [origin] T` return / parameter,
-#   * a private `UnsafePointer[T, concrete_origin]` field + `# SAFETY:`
+#   * a private `Pointer[T, concrete_origin]` field + `# SAFETY:`
 #     comment (inside a single struct only),
 #   * a byte-view (`ByteView` / `ByteViewMut`) + typed scalar reads/writes.
 #
@@ -199,13 +199,13 @@ struct SumI64Acc(Accumulator):
         var simd_end = (n // W) * W
         var i = 0
         while i < simd_end:
-            var da = dst_ptr.load[width=W](i)
-            var sa = src_ptr.load[width=W](i)
-            dst_ptr.store[width=W](i, da + sa)
+            var da = dst_ptr.unsafe_load[width=W](i)
+            var sa = src_ptr.unsafe_load[width=W](i)
+            dst_ptr.unsafe_store[width=W](i, da + sa)
             i += W
         # Scalar tail.
         while i < n:
-            dst_ptr.store[width=1](i, dst_ptr.load[width=1](i) + src_ptr.load[width=1](i))
+            dst_ptr.unsafe_store[width=1](i, dst_ptr.unsafe_load[width=1](i) + src_ptr.unsafe_load[width=1](i))
             i += 1
 
     def finalize(self) -> List[Int64]:
@@ -242,7 +242,7 @@ struct SumI64Acc(Accumulator):
             .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutUntrackedOrigin]()
         )
-        var data_ptr = col_data_ptr.bitcast[Int64]()
+        var data_ptr = col_data_ptr.unsafe_bitcast[Int64]()
         var off = col_offset
         for i in range(n):
             var g = gids_ptr[i]
@@ -329,12 +329,12 @@ struct CountI64Acc(Accumulator):
         var simd_end = (n // W) * W
         var i = 0
         while i < simd_end:
-            var da = dst_ptr.load[width=W](i)
-            var sa = src_ptr.load[width=W](i)
-            dst_ptr.store[width=W](i, da + sa)
+            var da = dst_ptr.unsafe_load[width=W](i)
+            var sa = src_ptr.unsafe_load[width=W](i)
+            dst_ptr.unsafe_store[width=W](i, da + sa)
             i += W
         while i < n:
-            dst_ptr.store[width=1](i, dst_ptr.load[width=1](i) + src_ptr.load[width=1](i))
+            dst_ptr.unsafe_store[width=1](i, dst_ptr.unsafe_load[width=1](i) + src_ptr.unsafe_load[width=1](i))
             i += 1
 
     def finalize(self) -> List[Int64]:
@@ -476,15 +476,15 @@ struct MinI64Acc(Accumulator):
         var simd_end = (n // W) * W
         var i = 0
         while i < simd_end:
-            var da = dst_ptr.load[width=W](i)
-            var sa = src_ptr.load[width=W](i)
-            dst_ptr.store[width=W](i, _simd_min_i64[W](da, sa))
+            var da = dst_ptr.unsafe_load[width=W](i)
+            var sa = src_ptr.unsafe_load[width=W](i)
+            dst_ptr.unsafe_store[width=W](i, _simd_min_i64[W](da, sa))
             i += W
         while i < n:
-            var a = dst_ptr.load[width=1](i)
-            var b = src_ptr.load[width=1](i)
+            var a = dst_ptr.unsafe_load[width=1](i)
+            var b = src_ptr.unsafe_load[width=1](i)
             if b < a:
-                dst_ptr.store[width=1](i, b)
+                dst_ptr.unsafe_store[width=1](i, b)
             i += 1
 
         # Fold seen bitmap. Not SIMD (List[Bool] lacks typed ptr semantics
@@ -529,7 +529,7 @@ struct MinI64Acc(Accumulator):
             .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutUntrackedOrigin]()
         )
-        var data_ptr = col_data_ptr.bitcast[Int64]()
+        var data_ptr = col_data_ptr.unsafe_bitcast[Int64]()
         var off = col_offset
         for i in range(n):
             var g = gids_ptr[i]
@@ -618,15 +618,15 @@ struct MaxI64Acc(Accumulator):
         var simd_end = (n // W) * W
         var i = 0
         while i < simd_end:
-            var da = dst_ptr.load[width=W](i)
-            var sa = src_ptr.load[width=W](i)
-            dst_ptr.store[width=W](i, _simd_max_i64[W](da, sa))
+            var da = dst_ptr.unsafe_load[width=W](i)
+            var sa = src_ptr.unsafe_load[width=W](i)
+            dst_ptr.unsafe_store[width=W](i, _simd_max_i64[W](da, sa))
             i += W
         while i < n:
-            var a = dst_ptr.load[width=1](i)
-            var b = src_ptr.load[width=1](i)
+            var a = dst_ptr.unsafe_load[width=1](i)
+            var b = src_ptr.unsafe_load[width=1](i)
             if b > a:
-                dst_ptr.store[width=1](i, b)
+                dst_ptr.unsafe_store[width=1](i, b)
             i += 1
 
         for j in range(n):
@@ -667,7 +667,7 @@ struct MaxI64Acc(Accumulator):
             .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutUntrackedOrigin]()
         )
-        var data_ptr = col_data_ptr.bitcast[Int64]()
+        var data_ptr = col_data_ptr.unsafe_bitcast[Int64]()
         var off = col_offset
         for i in range(n):
             var g = gids_ptr[i]
@@ -831,7 +831,7 @@ struct SumF64KahanAcc(Accumulator):
             .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutUntrackedOrigin]()
         )
-        var data_ptr = col_data_ptr.bitcast[Float64]()
+        var data_ptr = col_data_ptr.unsafe_bitcast[Float64]()
         var off = col_offset
         for i in range(n):
             var g = gids_ptr[i]
@@ -876,7 +876,7 @@ struct SumF64KahanAcc(Accumulator):
 #    num_groups jumps by 64K it's 64K bounds-checked appends. v0.3's
 #    ArenaGroupStore uses bulk `resize`. Phase 0b should switch to
 #    `List.resize(n, default)` once a Mojo equivalent is available, or reserve
-#    + memset via UnsafePointer. Not a hot path at Phase 0a.
+#    + memset via Pointer. Not a hot path at Phase 0a.
 #
 # 3. PercentileAcc.finalize COPIES each per-gid buffer before quickselect
 #    (lines 692-694 "don't destroy raw values for idempotence"). This is an

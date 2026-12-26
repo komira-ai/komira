@@ -631,7 +631,7 @@ impl AwsEmitter<'_> {
         self.line("\"\"\"The part of a Route 53 Id after its last `/`, as botocore's");
         self.line("`fix_route53_ids` sends it: `/hostedzone/Z1D633PJN98FT9` is");
         self.line("`Z1D633PJN98FT9`, and an Id with no `/` is itself.\"\"\"");
-        self.line("var slash = id.rfind(\"/\")");
+        self.line("var slash = id.rfind(\"/\").or_else(-1)");
         self.line("if slash < 0:");
         self.push();
         self.line("return id.copy()");
@@ -1495,7 +1495,7 @@ mod tests {
         let src = emit_route53("Route 53", true, "Strs").unwrap();
         // The helper, once.
         assert_eq!(src.matches("_route53_bare_id(id: String) -> String:").count(), 1, "{src}");
-        assert!(src.contains("var slash = id.rfind(\"/\")"), "{src}");
+        assert!(src.contains("var slash = id.rfind(\"/\").or_else(-1)"), "{src}");
         // A required label: the public builder cuts the copy and calls the
         // builder proper, which validates and builds from it.
         assert!(src.contains("build_get_zone_request(input: "), "{src}");

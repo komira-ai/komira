@@ -135,7 +135,7 @@ def test_t3_connect_json_unary_e2e() raises:
     var json_str = String("{\"name\":\"alice\",\"age\":30}")
     var request_body = List[UInt8]()
     for i in range(json_str.byte_length()):
-        request_body.append(UInt8(ord(json_str[byte=i])))
+        request_body.append(json_str.as_bytes()[i])
 
     var result = svc.handle_request(
         String("/test.Echo/Echo"),

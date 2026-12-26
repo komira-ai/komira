@@ -44,7 +44,7 @@ specified.
 
 ## Example
 
-```mojo
+```mojo module
 from optimized_plan_header import (
     admit_optimized_plan_header,
     encode_optimized_plan_header,

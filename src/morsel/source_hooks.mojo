@@ -4,7 +4,7 @@
 #
 # Per an internal doc Rev 4.2 §4.3 ("hook
 # ordering") and §4.2.5.1 ("ExprPool handoff from plan to source is made
-# explicit -- apply_source_hooks passes an UnsafePointer[ExprPool] alongside
+# explicit -- apply_source_hooks passes a Pointer[ExprPool] alongside
 # List[ExprId]").
 #
 # Phase 1e.1 revision (ExprPool architectural fix)
@@ -14,7 +14,7 @@
 # the pool alive itself. In Rev 4.2 the pool is owned by the PIPELINE
 # COMPILER (or the test harness's stack), and it outlives every source,
 # every sink, and every worker by construction -- so refcounting is
-# pure overhead. We switch to a non-owning raw `UnsafePointer[ExprPool,
+# pure overhead. We switch to a non-owning raw `Pointer[ExprPool,
 # _]` threaded through the hooks and the source trait via the new
 # `set_expr_pool` hook. The framework-level invariant (pool outlives
 # apply -> next_morsel -> combine) is what makes this sound; concrete
@@ -58,7 +58,7 @@
 #
 # Remediation: replace each wildcard with one of
 #   * a typed `ref [origin] T` return / parameter,
-#   * a private `UnsafePointer[T, concrete_origin]` field + `# SAFETY:`
+#   * a private `Pointer[T, concrete_origin]` field + `# SAFETY:`
 #     comment (inside a single struct only),
 #   * a byte-view (`ByteView` / `ByteViewMut`) + typed scalar reads/writes.
 #
@@ -102,7 +102,7 @@ struct LoweredSourceHooks(Copyable, Movable):
         note in `MorselSourceImpl.set_cancel_flag` on why it is int8 and
         not bool. `None` = source is uncancellable.
     expr_pool: REQUIRED if any `ExprId`-valued field above is set, otherwise
-        optional. Non-owning `UnsafePointer[ExprPool]` -- the pool is
+        optional. Non-owning `Pointer[ExprPool]` -- the pool is
         owned by the caller (plan compiler / test harness) whose stack
         frame outlives every `apply_source_hooks` -> `next_morsel` ->
         `combine` cycle. No refcounting; the framework-level lifetime
@@ -122,17 +122,17 @@ struct LoweredSourceHooks(Copyable, Movable):
     #: the trait method `set_cancel_flag` is now
     # origin-parameterized, but `LoweredSourceHooks` is Copyable and a
     # Copyable struct cannot carry per-instance origins on its fields
-    # -- this is the one legitimate UnsafePointer private field per
+    # -- this is the one legitimate Pointer private field per
     # safety model §5.1. Public-API narrowing lives at the trait
     # boundary.
     var cancel_flag_ptr: Optional[
-        UnsafePointer[AtomicI8, MutUntrackedOrigin]
+        Pointer[AtomicI8, MutUntrackedOrigin]
     ]
     # SAFETY: same rationale as `cancel_flag_ptr`. Non-owning pointer
     # to an ExprPool the caller guarantees outlives every
     # source/sink/worker reachable from the hooks. Phase 1e.1 contract;
     # see module header.
-    var expr_pool: Optional[UnsafePointer[ExprPool, MutUntrackedOrigin]]
+    var expr_pool: Optional[Pointer[ExprPool, MutUntrackedOrigin]]
     # Phase 1g: intra-RG split target rows per sub-morsel (opt #6).
     # 0 = disabled (one morsel per RG, default).
     var morsel_rows: Int
@@ -160,7 +160,7 @@ struct LoweredSourceHooks(Copyable, Movable):
     # fields. v0.3 source: `morsel_join.rs::ColumnarBuildSink::
     # probe_side_filter_stages` (the cross-segment filter handoff).
     var dynamic_filter_ptr: Optional[
-        UnsafePointer[DynamicJoinFilter, MutUntrackedOrigin]
+        Pointer[DynamicJoinFilter, MutUntrackedOrigin]
     ]
     var dynamic_filter_key_name: String
 
@@ -234,7 +234,7 @@ struct LoweredSourceHooks(Copyable, Movable):
         origin: Origin[mut=True]
     ](
         mut self,
-        flag: UnsafePointer[AtomicI8, origin],
+        flag: Pointer[AtomicI8, origin],
     ) -> None:
         """Install shared cancel-flag pointer (heap-allocated Atomic[int8]).
 
@@ -242,7 +242,7 @@ struct LoweredSourceHooks(Copyable, Movable):
         but `LoweredSourceHooks` is Copyable and cannot parameterize on
         a per-instance origin, so the pointer widens at the
         hook-staging boundary (see field-level SAFETY comment). This
-        is the one legitimate UnsafePointer in a private field per
+        is the one legitimate Pointer in a private field per
         safety model §5.1. `apply_source_hooks` re-binds the trait
         method's origin parameter when it forwards to the concrete
         source.
@@ -265,7 +265,7 @@ struct LoweredSourceHooks(Copyable, Movable):
         origin: Origin[mut=True]
     ](
         mut self,
-        df_ptr: UnsafePointer[DynamicJoinFilter, origin],
+        df_ptr: Pointer[DynamicJoinFilter, origin],
         var key_name: String,
     ) -> None:
         """Phase 3.6 (bloom-pushdown): install a dynamic join filter.
@@ -313,7 +313,7 @@ struct LoweredSourceHooks(Copyable, Movable):
         origin: Origin[mut=True]
     ](
         mut self,
-        pool: UnsafePointer[ExprPool, origin],
+        pool: Pointer[ExprPool, origin],
     ) -> None:
         """Install a non-owning ExprPool pointer for ExprId resolution.
 

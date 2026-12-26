@@ -194,7 +194,7 @@ struct of a pointer and a `size_t` (INFERRED from the two ABIs; the behaviour te
 | `PrintStackTraceOnFault` | does nothing | a fault ends the program by the signal's default action, with no stack trace printed. Modular's installs LLVM's handler, which prints one |
 | `fprintf` | `System.cpp:53-60`, as it is | none |
 
-The C file holds no `UnsafePointer`; the Mojo safety rules (M1 to M10) apply to Mojo code and do not
+The C file holds no `Pointer`; the Mojo safety rules (M1 to M10) apply to Mojo code and do not
 reach it. It carries one `FFI-BOUNDARY` comment at its top, as rule M9 asks of FFI, because
 compiled Mojo calls it by C name:
 

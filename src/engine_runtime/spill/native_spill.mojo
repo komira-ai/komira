@@ -24,7 +24,7 @@
 #
 # # Encapsulation rule
 #
-# No `UnsafePointer` on any public surface. The public boundary carries
+# No `Pointer` on any public surface. The public boundary carries
 # `RecordBatch`, `Schema` and `NativeRowBlock`; the storage owns the file I/O.
 # =============================================================================
 

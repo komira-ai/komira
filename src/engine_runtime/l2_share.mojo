@@ -123,7 +123,7 @@
 # The thin probe that reads real sysfs lives in `hardware_detect.mojo` (which already
 # owns those readers), so this module has no import cycle with it.
 #
-# Mojo safety: no `UnsafePointer` anywhere (public or private); every type is a
+# Mojo safety: no `Pointer` anywhere (public or private); every type is a
 # POD `Int` / `List[Int]` / a two-Int struct. Nothing here can be a gap6 shape.
 # =============================================================================
 

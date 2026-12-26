@@ -80,10 +80,10 @@ def _rename_error_store_text(msg: String, final_path: String) raises -> String:
     check over the raw message is flaky. With the paths cut, the rest is fixed
     text, and a bare "412" in it is a status."""
     var tmp_open = String("('") + final_path + ".tmp."
-    var start = msg.find(tmp_open)
+    var start = msg.find(tmp_open).or_else(-1)
     assert_true(start >= 0, msg)
     var tmp_close = String("' -> '") + final_path + "'"
-    var end = msg.find(tmp_close, start)
+    var end = msg.find(tmp_close, start).or_else(-1)
     assert_true(end >= 0, msg)
     # The suffix between `.tmp.` and the closing quote is the mixed clock, the
     # pid and the thread id: 16, 8 and 16 hex digits joined by dashes.
@@ -103,10 +103,10 @@ def _libc_path_call(name: StaticString, a: String, b: String) -> Int32:
     # libc call; no pointer escapes.
     if name == "rename":
         return external_call["rename", Int32](
-            x.as_c_string_slice().unsafe_ptr(), y.as_c_string_slice().unsafe_ptr()
+            x.as_c_string_span().ptr(), y.as_c_string_span().ptr()
         )
     return external_call["symlink", Int32](
-        x.as_c_string_slice().unsafe_ptr(), y.as_c_string_slice().unsafe_ptr()
+        x.as_c_string_span().ptr(), y.as_c_string_span().ptr()
     )
 
 
@@ -120,9 +120,9 @@ def test_root_under_a_regular_file_is_refused() raises:
         _ = LocalFsConditionalStore(root + "/f/sub")
     except e:
         msg = String(e)
-    assert_true(msg.find("failed to create root dir") >= 0, msg)
-    assert_true(msg.find("not an existing directory") >= 0, msg)
-    assert_true(msg.find(root + "/f") >= 0, msg)
+    assert_true(msg.find("failed to create root dir").or_else(-1) >= 0, msg)
+    assert_true(msg.find("not an existing directory").or_else(-1) >= 0, msg)
+    assert_true(msg.find(root + "/f").or_else(-1) >= 0, msg)
     # An empty root is a no-op mkdir (nothing to create), not an error.
     var empty = LocalFsConditionalStore(String(""))
     assert_equal(empty.coalesce_policy().max_concurrency, 8)
@@ -143,14 +143,14 @@ def test_put_over_a_directory_fails_loud() raises:
         _ = s.put(Path.parse(String("d")), _b("payload"))
     except e:
         msg = String(e)
-    assert_true(msg.find("atomic rename failed") >= 0, msg)
-    assert_true(msg.find(root + "/d'") >= 0, msg)
+    assert_true(msg.find("atomic rename failed").or_else(-1) >= 0, msg)
+    assert_true(msg.find(root + "/d'").or_else(-1) >= 0, msg)
     # Any spelling a downstream classifier reads as a precondition failure
     # (`cas_manifest`'s accepts "status=412", "precondition", "Precondition"
     # and "PreconditionFailed"; older copies accepted a bare "412") must be absent from the store's own text.
     var own = _rename_error_store_text(msg, root + "/d")
-    assert_false(own.find("412") >= 0, msg)
-    assert_false(own.find("recondition") >= 0, msg)
+    assert_false(own.find("412").or_else(-1) >= 0, msg)
+    assert_false(own.find("recondition").or_else(-1) >= 0, msg)
     # The directory under the key is intact.
     assert_equal(len(inner.get(Path.parse(String("x")))), 1)
 
@@ -170,8 +170,8 @@ def test_create_losing_at_link_is_a_412() raises:
         )
     except e:
         msg = String(e)
-    assert_true(msg.find("precondition (412)") >= 0, msg)
-    assert_true(msg.find("exclusive create lost the race for: k") >= 0, msg)
+    assert_true(msg.find("precondition (412)").or_else(-1) >= 0, msg)
+    assert_true(msg.find("exclusive create lost the race for: k").or_else(-1) >= 0, msg)
 
 
 def test_create_with_missing_root_is_an_io_error() raises:
@@ -185,13 +185,13 @@ def test_create_with_missing_root_is_an_io_error() raises:
         )
     except e:
         msg = String(e)
-    assert_true(msg.find("I/O error on exclusive create") >= 0, msg)
-    assert_true(msg.find("temp open failed with errno") >= 0, msg)
-    assert_true(msg.find("ENOENT") >= 0, msg)
+    assert_true(msg.find("I/O error on exclusive create").or_else(-1) >= 0, msg)
+    assert_true(msg.find("temp open failed with errno").or_else(-1) >= 0, msg)
+    assert_true(msg.find("ENOENT").or_else(-1) >= 0, msg)
     # This message names the call and errno only, never a path, so a bare
     # "412" anywhere in it is a status.
-    assert_false(msg.find("412") >= 0, msg)
-    assert_false(msg.find("recondition") >= 0, msg)
+    assert_false(msg.find("412").or_else(-1) >= 0, msg)
+    assert_false(msg.find("recondition").or_else(-1) >= 0, msg)
 
 
 def test_lowercase_escape_decodes() raises:
@@ -236,10 +236,10 @@ def _short_read_size(path: String) -> Int:
     # SAFETY: `p` pins the path; `fd`/`size`/`stage` are locals the shim
     # writes during the synchronous call only.
     var rc = external_call["komira_objstore_open_for_read", Int32](
-        p.as_c_string_slice().unsafe_ptr(),
-        UnsafePointer(to=fd),
-        UnsafePointer(to=size),
-        UnsafePointer(to=stage),
+        p.as_c_string_span().ptr(),
+        Pointer(to=fd),
+        Pointer(to=size),
+        Pointer(to=stage),
     )
     if rc != 0:
         return -1
@@ -250,7 +250,7 @@ def _short_read_size(path: String) -> Int:
     # SAFETY: `buf` holds n + 1 bytes and the shim writes at most n; it closes
     # `fd` on every path. `got` is a local out-param.
     var rrc = external_call["komira_objstore_read_exact_close", Int32](
-        fd, buf.unsafe_ptr(), Int64(n), UnsafePointer(to=got)
+        fd, buf.unsafe_ptr(), Int64(n), Pointer(to=got)
     )
     if rrc != 0 or Int(got) >= n:
         return -1
@@ -283,9 +283,9 @@ def test_short_read_is_an_error() raises:
         _ = s.get(Path.parse(String("k")))
     except e:
         msg = String(e)
-    assert_true(msg.find("short read (") >= 0, msg)
-    assert_true(msg.find(" < " + String(n) + ") for '" + root + "/k'") >= 0, msg)
-    assert_false(msg.find("not_found") >= 0, msg)
+    assert_true(msg.find("short read (").or_else(-1) >= 0, msg)
+    assert_true(msg.find(" < " + String(n) + ") for '" + root + "/k'").or_else(-1) >= 0, msg)
+    assert_false(msg.find("not_found").or_else(-1) >= 0, msg)
 
 
 def test_temp_suffix_differs_by_thread_and_process_at_one_clock_reading() raises:

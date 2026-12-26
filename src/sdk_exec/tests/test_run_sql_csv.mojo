@@ -116,8 +116,8 @@ def _cases() raises -> List[_Case]:
         var l = String(line)
         if not l.startswith("COPY ("):
             continue
-        var to = l.rfind(") TO '")
-        var tsv = l.rfind(".tsv'")
+        var to = l.rfind(") TO '").or_else(-1)
+        var tsv = l.rfind(".tsv'").or_else(-1)
         assert_true(to > 0 and tsv > to, "a COPY line of cases.sql: " + l)
         out.append(
             _Case(
@@ -150,7 +150,7 @@ def _write_gzip_copies() raises:
         var gz = Gzip.compress_gzip_file(text.as_bytes())
         var fh = open(test_tmpdir() + "/" + f + ".gz", "w")
         fh.write_bytes(Span(gz))
-        fh.close()
+        fh^.close()
 
 
 def _duckdb_type(t: ArrowType) -> String:

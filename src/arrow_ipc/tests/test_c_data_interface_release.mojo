@@ -25,10 +25,10 @@
 #
 # STORAGE. Every exported struct below lives on the HEAP and is read back
 # THROUGH ITS POINTER. A stack local passed as
-# `UnsafePointer(to=local).unsafe_origin_cast[MutExternalOrigin]()` to
+# `Pointer(to=local).unsafe_origin_cast[MutExternalOrigin]()` to
 # `release_c_*` and then read afterwards is the pattern
 # `drain_record_batch_stream` documents as unsound ("Mojo does not extend `c`'s
-# lifetime through the UnsafePointer, so the compiler is free to reuse the
+# lifetime through the Pointer, so the compiler is free to reuse the
 # stack slot"), and a wildcard-origin cast severs lifetime tracking. The
 # consequence is concrete: a crash in `TCMallocInternalCfree` — the release
 # NULLs the fields through the pointer while the idempotence check reads a
@@ -39,12 +39,12 @@
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
 
-from std.memory import alloc
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field
 from arrow.primitive_array import PrimitiveArray
 from arrow_ipc.c_data_interface import CArrowSchema, CArrowArray, export_schema, export_primitive, release_c_schema, release_c_array
+from std.memory.alloc import unsafe_alloc
 
 
 # =============================================================================
@@ -56,7 +56,7 @@ def test_export_schema_release_is_live_post_export() raises:
     """After export_schema, the CArrowSchema `release` member is non-NULL,
     per the Arrow C Data Interface 'live struct' contract."""
     var field = Field("x", ArrowType.INT32, nullable=False)
-    var sp = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(export_schema(field))
 
     assert_false(sp[].is_released())
@@ -64,14 +64,14 @@ def test_export_schema_release_is_live_post_export() raises:
 
     # Cleanup so the test itself does not leak.
     release_c_schema(sp)
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_export_schema_release_nulls_format_and_name() raises:
     """After release_c_schema, the heap-allocated format + name strings
     are freed and the pointers are NULL."""
     var field = Field("my_column", ArrowType.INT64, nullable=True)
-    var sp = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(export_schema(field))
 
     # Pre-release: format + name are heap-allocated.
@@ -86,13 +86,13 @@ def test_export_schema_release_nulls_format_and_name() raises:
     assert_equal(Int(sp[].release), 0)
     assert_equal(Int(sp[].format), 0)
     assert_equal(Int(sp[].name), 0)
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_export_schema_release_idempotent() raises:
     """release_c_schema is idempotent — calling it twice is safe."""
     var field = Field("x", ArrowType.FLOAT64, nullable=False)
-    var sp = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(export_schema(field))
 
     release_c_schema(sp)
@@ -101,21 +101,21 @@ def test_export_schema_release_idempotent() raises:
     # Second release: must be a no-op (no double-free).
     release_c_schema(sp)
     assert_true(sp[].is_released())
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_export_primitive_release_is_live_post_export() raises:
     """After export_primitive, the CArrowArray `release` member is
     non-NULL, per the Arrow C Data Interface 'live struct' contract."""
     var arr = PrimitiveArray[DType.int32].allocate(16)
-    var ap = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var ap = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     ap.unsafe_write(export_primitive[DType.int32](arr))
 
     assert_false(ap[].is_released())
     assert_true(Int(ap[].release) != 0)
 
     release_c_array(ap)
-    ap.free()
+    ap.unsafe_free()
 
 
 def test_export_primitive_release_frees_buffers_array() raises:
@@ -123,7 +123,7 @@ def test_export_primitive_release_frees_buffers_array() raises:
     freed and the pointer is NULL. (The buffer BYTES are NOT freed —
     they belong to the source PrimitiveArray.)"""
     var arr = PrimitiveArray[DType.int64].allocate(32)
-    var ap = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var ap = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     ap.unsafe_write(export_primitive[DType.int64](arr))
 
     # Pre-release: buffers array is heap-allocated.
@@ -136,13 +136,13 @@ def test_export_primitive_release_frees_buffers_array() raises:
     assert_true(ap[].is_released())
     assert_equal(Int(ap[].release), 0)
     assert_equal(Int(ap[].buffers), 0)
-    ap.free()
+    ap.unsafe_free()
 
 
 def test_export_primitive_release_idempotent() raises:
     """release_c_array is idempotent — calling it twice is safe."""
     var arr = PrimitiveArray[DType.float64].allocate(8)
-    var ap = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var ap = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     ap.unsafe_write(export_primitive[DType.float64](arr))
 
     release_c_array(ap)
@@ -151,7 +151,7 @@ def test_export_primitive_release_idempotent() raises:
     # Second release: must be a no-op (no double-free).
     release_c_array(ap)
     assert_true(ap[].is_released())
-    ap.free()
+    ap.unsafe_free()
 
 
 # =============================================================================
@@ -174,26 +174,26 @@ def test_export_primitive_release_idempotent() raises:
 
 def test_export_schema_release_cycle_1000_iterations() raises:
     """1000 export/release cycles of a primitive schema."""
-    var sp = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     for _ in range(1000):
         var field = Field("col", ArrowType.INT32, nullable=False)
         sp.unsafe_write(export_schema(field))
         assert_false(sp[].is_released())
         release_c_schema(sp)
         assert_true(sp[].is_released())
-    sp.free()
+    sp.unsafe_free()
 
 
 def test_export_primitive_release_cycle_1000_iterations() raises:
     """1000 export/release cycles of a primitive array."""
     var arr = PrimitiveArray[DType.int32].allocate(64)
-    var ap = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var ap = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     for _ in range(1000):
         ap.unsafe_write(export_primitive[DType.int32](arr))
         assert_false(ap[].is_released())
         release_c_array(ap)
         assert_true(ap[].is_released())
-    ap.free()
+    ap.unsafe_free()
 
 
 def test_export_primitive_nullable_release_cycle() raises:
@@ -202,7 +202,7 @@ def test_export_primitive_nullable_release_cycle() raises:
     var arr = PrimitiveArray[DType.int32].allocate_nullable(16)
     arr._set_null(3)
     arr.null_count = 1
-    var ap = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var ap = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     for _ in range(100):
         ap.unsafe_write(export_primitive[DType.int32](arr))
         assert_false(ap[].is_released())
@@ -211,7 +211,7 @@ def test_export_primitive_nullable_release_cycle() raises:
         assert_true(Int(validity_ptr) != 0)
         release_c_array(ap)
         assert_true(ap[].is_released())
-    ap.free()
+    ap.unsafe_free()
 
 
 def main() raises:

@@ -74,14 +74,14 @@
 #
 # Public API:
 #   * `sha2_oneshot[N]` free function takes `Span[UInt8, _]` + returns
-#     `Array[UInt8, N]`. ZERO UnsafePointer in public signature.
+#     `Array[UInt8, N]`. ZERO Pointer in public signature.
 #   * `Sha2Hasher[OUTPUT_SIZE]` struct: opaque wrapper around AWS-LC's
 #     heap-allocated EVP_MD_CTX*. Private `_ctx` field is the
 #     FFI-OPAQUE-HANDLE carve-out (same shape as AesGcmCtx._ctx in
 #     aes_gcm_ffi.mojo:201).
 #   * `update(self, mut: data: Span[UInt8, _])`, `finalize_into[o](self, dst: Span[UInt8, o])`,
 #     `fork(self) -> Self`, `reset(mut self)` — all take typed Mojo args;
-#     no UnsafePointer surface.
+#     no Pointer surface.
 #
 # Internal FFI:
 #   * external_call sites use the `MutExternalOrigin` shape via
@@ -94,13 +94,13 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 
 # -----------------------------------------------------------------------------
 # The package's FFI origin (FFI-BOUNDARY).
 #
-# Mojo 1.0.0b2 removed the `UnsafePointer[T]()` null constructor and
+# Mojo 1.0.0b2 removed the `Pointer[T]()` null constructor and
 # `Boolable`/`__bool__` (non-null-by-design; see
 # the Mojo non-null-pointer proposal). A wildcard origin such as
 # `MutExternalOrigin` is banned; this uses `StaticConstantOrigin`,
@@ -113,17 +113,17 @@ from std.memory import UnsafePointer
 # the synchronous external_call (AWS-LC retains no pointer past the call).
 # -----------------------------------------------------------------------------
 comptime _FFI_ORIGIN = ImmStaticOrigin
-comptime _FfiHandle = UnsafePointer[NoneType, _FFI_ORIGIN]
-comptime _FfiByte = UnsafePointer[UInt8, _FFI_ORIGIN]
+comptime _FfiHandle = Pointer[NoneType, _FFI_ORIGIN]
+comptime _FfiByte = Pointer[UInt8, _FFI_ORIGIN]
 
 
 @always_inline
 def _ffi_null() -> _FfiHandle:
-    """A raw NULL opaque-handle (stands in for the removed `UnsafePointer[T]()`
+    """A raw NULL opaque-handle (stands in for the removed `Pointer[T]()`
     null ctor) for pre-declared-then-reassigned handle locals and explicit
     C-NULL arguments.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer (the Mojo non-null-pointer proposal), and `None`
     # is the all-zero (NULL) bit pattern. We reinterpret an `Optional`-None
     # slot to obtain a raw NULL handle WITHOUT the removed null ctor and
@@ -131,7 +131,7 @@ def _ffi_null() -> _FfiHandle:
     # detect NULL via `Int(h) == 0` and AWS-LC free fns are NULL-safe.
     """
     var none: Optional[_FfiHandle] = None
-    return UnsafePointer(to=none).bitcast[_FfiHandle]()[]
+    return Pointer(to=none).unsafe_bitcast[_FfiHandle]()[]
 
 
 
@@ -256,7 +256,7 @@ def sha2_oneshot[OUTPUT_SIZE: Int](data: Span[UInt8, _]) -> Array[UInt8, OUTPUT_
     # (len=0): AWS-LC still writes the canonical empty-string digest
     # to `out`. For SHA-256 that is `e3b0c4...7852b855` (load-bearing
     # for SigV4's empty-payload hash).
-    var out_ptr = UnsafePointer(to=out[0]).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN]()
+    var out_ptr = Pointer(to=out[0]).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN]()
     var data_ptr = _span_ptr_mut(data)
 
     comptime if OUTPUT_SIZE == 32:
@@ -304,7 +304,7 @@ def sha1_oneshot(data: Span[UInt8, _]) -> Array[UInt8, 20]:
     # synchronous call duration; AWS-LC retains no pointer past the call.
     # Empty input (len=0) still writes the canonical empty-string digest
     # `da39a3ee...afd80709`.
-    var out_ptr = UnsafePointer(to=out[0]).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN]()
+    var out_ptr = Pointer(to=out[0]).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN]()
     var data_ptr = _span_ptr_mut(data)
     _ = external_call[
         "komira_awslc_SHA1",
@@ -339,7 +339,7 @@ def blake2b_256_oneshot(data: Span[UInt8, _]) -> Array[UInt8, 32]:
     # are caller-owned for the synchronous call duration; AWS-LC retains no
     # pointer past the call. It returns void. Empty input (len=0) still writes
     # the canonical empty-message digest `0e5751c0...f12fe3a8`.
-    var out_ptr = UnsafePointer(to=out[0]).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN]()
+    var out_ptr = Pointer(to=out[0]).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN]()
     var data_ptr = _span_ptr_mut(data)
     external_call[
         "komira_awslc_BLAKE2B256",
@@ -412,7 +412,7 @@ struct Sha2Hasher[OUTPUT_SIZE: Int](Movable, Deinitable):
         )
 
         # SAFETY: EVP_DigestInit_ex initializes the ctx for the given
-        # EVP_MD method. ENGINE* = NULL (we pass an UnsafePointer of the
+        # EVP_MD method. ENGINE* = NULL (we pass a Pointer of the
         # all-zero address via `_ffi_null()`).
         var md = _evp_md_for_size[Self.OUTPUT_SIZE]()
         var rc = external_call[
@@ -497,11 +497,11 @@ struct Sha2Hasher[OUTPUT_SIZE: Int](Movable, Deinitable):
             Int,
             _FfiHandle,
             _FfiByte,
-            UnsafePointer[UInt32, _FFI_ORIGIN],
+            Pointer[UInt32, _FFI_ORIGIN],
         ](
             clone_ctx,
             dst_ptr,
-            UnsafePointer(to=out_len).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
+            Pointer(to=out_len).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
         )
         debug_assert(rc2 == 1, "Sha2Hasher.finalize_into: EVP_DigestFinal_ex failed")
         debug_assert(

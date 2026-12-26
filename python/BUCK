@@ -179,12 +179,13 @@ _UDF_RUNTIME = {"komira/_lib/libkomira_udf_python.so": "komira//src/udf_python:k
 _LINUX_NATIVE_FILES = _NATIVE_FILES | _UDF_RUNTIME
 
 # The Mojo runtime libraries, as libkomira's NEEDED entries and their own name
-# them: libkomira needs the first, which needs the other two (the order of
-# komira/_runtime.py's RUNTIME_LIBRARIES).
+# them: libkomira needs the first, which needs the next two, and all three
+# need the last (the order of komira/_runtime.py's RUNTIME_LIBRARIES).
 _RUNTIME = [
     "libKGENCompilerRTShared.so",
     "libAsyncRTRuntimeGlobals.so",
     "libMSupportGlobals.so",
+    "libLLVMSupport.so",
 ]
 
 # The files of `[dist]` one by one, by file name: the files the refusing cases
@@ -768,8 +769,9 @@ wheel_file(
 
 _RUNTIME_MACOS = [
     "libKGENCompilerRTShared.dylib",
-    "libAsyncRTRuntimeGlobals.dylib",
+    "libAsyncRTRuntimeGlobals.so",
     "libMSupportGlobals.dylib",
+    "libLLVMSupport.dylib",
 ]
 
 wheel_libs_check(

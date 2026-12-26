@@ -57,13 +57,13 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 
 # -----------------------------------------------------------------------------
 # The package's FFI origin (FFI-BOUNDARY).
 #
-# Mojo 1.0.0b2 removed the `UnsafePointer[T]()` null constructor and
+# Mojo 1.0.0b2 removed the `Pointer[T]()` null constructor and
 # `Boolable`/`__bool__` (non-null-by-design; see
 # the Mojo non-null-pointer proposal). A wildcard origin such as
 # `MutExternalOrigin` is banned; this uses `StaticConstantOrigin`,
@@ -76,8 +76,8 @@ from std.memory import UnsafePointer
 # the synchronous external_call (AWS-LC retains no pointer past the call).
 # -----------------------------------------------------------------------------
 comptime _FFI_ORIGIN = ImmStaticOrigin
-comptime _FfiHandle = UnsafePointer[NoneType, _FFI_ORIGIN]
-comptime _FfiByte = UnsafePointer[UInt8, _FFI_ORIGIN]
+comptime _FfiHandle = Pointer[NoneType, _FFI_ORIGIN]
+comptime _FfiByte = Pointer[UInt8, _FFI_ORIGIN]
 
 
 # -----------------------------------------------------------------------------
@@ -255,12 +255,12 @@ struct ChaCha20Poly1305Ctx(Movable, Deinitable):
         # without it, the compiler rejects in==out as aliased writable
         # arguments).
         var buf_ptr = _span_ptr_mut(plaintext_then_tag)
-        var nonce_span = Span[UInt8, origin_of(nonce)](nonce)
+        var nonce_span = Span(nonce)
         var nonce_ptr = _span_ptr_mut(nonce_span)
 
         # AAD pointer: when ad_len=0 AWS-LC reads zero bytes, so the
         # pointer value is unused. We pass `buf_ptr` as a safe non-null
-        # dummy (Mojo 1.0.0b1 deprecated `UnsafePointer[T]()` null ctor).
+        # dummy (Mojo 1.0.0b1 deprecated `Pointer[T]()` null ctor).
         var aad_ptr: _FfiByte
         if len(aad) == 0:
             aad_ptr = buf_ptr
@@ -284,7 +284,7 @@ struct ChaCha20Poly1305Ctx(Movable, Deinitable):
             Int,
             _FfiHandle,  # ctx
             _FfiByte,     # out
-            UnsafePointer[UInt, _FFI_ORIGIN],      # out_len
+            Pointer[UInt, _FFI_ORIGIN],      # out_len
             UInt,                                         # max_out_len
             _FfiByte,     # nonce
             UInt,                                         # nonce_len
@@ -295,7 +295,7 @@ struct ChaCha20Poly1305Ctx(Movable, Deinitable):
         ](
             self._ctx,
             buf_ptr,
-            UnsafePointer(to=out_len).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
+            Pointer(to=out_len).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
             UInt(pt_len + 16),
             nonce_ptr,
             UInt(12),
@@ -345,7 +345,7 @@ struct ChaCha20Poly1305Ctx(Movable, Deinitable):
 
         var out_len = UInt(0)
         var buf_ptr = _span_ptr_mut(ciphertext_then_tag)
-        var nonce_span = Span[UInt8, origin_of(nonce)](nonce)
+        var nonce_span = Span(nonce)
         var nonce_ptr = _span_ptr_mut(nonce_span)
 
         # See seal_in_place: ad_len=0 lets AWS-LC skip the AAD read; pass
@@ -371,7 +371,7 @@ struct ChaCha20Poly1305Ctx(Movable, Deinitable):
             Int,
             _FfiHandle,
             _FfiByte,
-            UnsafePointer[UInt, _FFI_ORIGIN],
+            Pointer[UInt, _FFI_ORIGIN],
             UInt,
             _FfiByte,
             UInt,
@@ -382,7 +382,7 @@ struct ChaCha20Poly1305Ctx(Movable, Deinitable):
         ](
             self._ctx,
             buf_ptr,
-            UnsafePointer(to=out_len).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
+            Pointer(to=out_len).unsafe_mut_cast[False]().unsafe_origin_cast[_FFI_ORIGIN](),
             UInt(pt_len),
             nonce_ptr,
             UInt(12),

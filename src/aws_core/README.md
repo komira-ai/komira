@@ -83,7 +83,7 @@ def main() raises:
         + "Signature=adc12ae3fb53dd6bd84d4e3d83cced795f392b959673a4323604188e64e6d52b",
     )
     # The secret signs; it is never sent.
-    assert_true(String(unsafe_from_utf8=Span(signed.to_wire())).find("wJalrXUtnFEMI") < 0)
+    assert_true(String(unsafe_from_utf8=Span(signed.to_wire())).find("wJalrXUtnFEMI").or_else(-1) < 0)
 ```
 
 An S3 Express One Zone directory bucket is signed with a session its
@@ -261,7 +261,7 @@ var req = build_assume_role(
     String("20260915T120000Z"),
     policy=policy,
 )
-assert_true(req.body_text().find("&DurationSeconds=3600&Policy=%7B%22Statement%22") > 0)
+assert_true(req.body_text().find("&DurationSeconds=3600&Policy=%7B%22Statement%22").or_else(-1) > 0)
 assert_equal(
     req.header("Authorization"),
     "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20260915/us-west-2/sts/aws4_request, "

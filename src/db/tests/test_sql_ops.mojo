@@ -286,14 +286,14 @@ struct _RecDb[D: Int](SqlDatabase):
         mut self,
         mut reactor: Reactor[RT.Sink],
         table: String,
-        guard: Filter,
+        `guard`: Filter,
         updates: List[DbColVal],
         coalesce: Bool,
         bump_version_col: Optional[String],
         now_cols: List[String],
     ) raises -> UInt64:
         return sql_op_conditional_update[RT, Self](
-            self, reactor, table, guard, updates, coalesce, bump_version_col, now_cols
+            self, reactor, table, `guard`, updates, coalesce, bump_version_col, now_cols
         )
 
     def delete_where[RT: Runtime](
@@ -716,11 +716,11 @@ def test_conditional_update_params_set_then_guard() raises:
     u.append(DbColVal.bind("phase", _t("RUNNING")))
     u.append(DbColVal.raw_expr("version", "version + 1"))
     u.append(DbColVal.coalesce("progress", DbValue.null(3)))
-    var guard = Filter.all_of(
+    var `guard` = Filter.all_of(
         _p2(Pred.eq("id", _t("j1")), Pred.in_list("phase", _v2(_t("P"), _t("Q"))))
     )
     var n = db.conditional_update[RT](
-        reactor, "jobs", guard, u, False, _no_bump(), _s("updated_at")
+        reactor, "jobs", `guard`, u, False, _no_bump(), _s("updated_at")
     )
     assert_equal(n, UInt64(1))
     _expect_log(

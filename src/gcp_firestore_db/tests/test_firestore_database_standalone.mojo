@@ -380,7 +380,7 @@ def test_declared_table_keys() raises:
         _ = db.put[_Rt](reactor, _GADGET, lacks.copy(), only_owner.copy())
     except e:
         refused = True
-        assert_true(String(e).find(String("primary key \"sku\"")) >= 0, String(e))
+        assert_true(String(e).find(String("primary key \"sku\"")).or_else(-1) >= 0, String(e))
     assert_true(refused, "put without the declared key column must raise")
 
     # An UNDECLARED table whose projection has no `id` still mints (the
@@ -410,7 +410,7 @@ def _ids(docs: List[FirestoreDocument]) -> String:
     var out = String("")
     for i in range(len(docs)):
         var name = docs[i].name
-        out += String(unsafe_from_utf8=name.as_bytes()[name.rfind("/") + 1 :])
+        out += String(unsafe_from_utf8=name.as_bytes()[name.rfind("/").or_else(-1) + 1 :])
     return out^
 
 

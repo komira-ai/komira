@@ -44,7 +44,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer, OwnedPointer
+from std.memory import Pointer, OwnedPointer
 
 from log.engine.shared_engine import SharedEngine
 
@@ -102,7 +102,7 @@ struct LogManager:
         # Move onto the heap, then unsafe_leak() to LEAK: the engine keeps its
         # stable heap address forever (never freed) — the immortal target the
         # `_resolve` accessor's SAFETY rests on.
-        var op = OwnedPointer[SharedEngine](value=engine^)
+        var op = OwnedPointer[SharedEngine](engine^)
         var raw = op^.unsafe_take_allocation().unsafe_leak()
         _holder_set(Int(raw))
 
@@ -114,7 +114,7 @@ struct LogManager:
 
     @staticmethod
     @always_inline
-    def _resolve() -> UnsafePointer[SharedEngine, MutUntrackedOrigin]:
+    def _resolve() -> Pointer[SharedEngine, MutUntrackedOrigin]:
         """Resolve the immortal global engine (null pointer if none installed).
 
         # SAFETY: The parked address names the IMMORTAL global engine — moved
@@ -127,7 +127,7 @@ struct LogManager:
         # test_log_manager_global, num_workers())."""
         return external_call[
             "komira_log_holder_get_engine",
-            UnsafePointer[SharedEngine, MutUntrackedOrigin],
+            Pointer[SharedEngine, MutUntrackedOrigin],
         ]()
 
     @staticmethod
@@ -145,4 +145,4 @@ struct LogManager:
         alive across the log calls + drain, then `_test_reset()` before it drops
         (a test-scoped forever-root borrow). Production uses `install` (move + immortal); this exists so
         facade/emit tests can keep owning + directly draining their engine."""
-        _holder_set(Int(UnsafePointer(to=engine)))
+        _holder_set(Int(Pointer(to=engine)))

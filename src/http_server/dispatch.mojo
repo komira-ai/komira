@@ -31,7 +31,7 @@
 # ENCAPSULATION: the dispatcher surface is value-typed — `HttpRequest` in
 # (moved), `HttpResponse` out (moved). The reactor is a `mut` borrow threaded
 # per-call (never stored — no wildcard-origin field, no borrow held across the
-# accept-loop poll). No UnsafePointer crosses the boundary; no wildcard origin.
+# accept-loop poll). No Pointer crosses the boundary; no wildcard origin.
 # The `[D: RequestDispatcher, RT: Runtime]` parameters are comptime-
 # monomorphized (no dynamic dispatch). pointer-free: nothing here is stored in
 # a byte-slab.
@@ -110,7 +110,7 @@ from http_server.connection import (
 # Content-Length is split across recvs — drains the remainder into the
 # request's `req.body` (a heap-owning `List[UInt8]`) before dispatching.
 #
-# ENCAPSULATION: no UnsafePointer crosses any boundary here. `accumulate_body_
+# ENCAPSULATION: no Pointer crosses any boundary here. `accumulate_body_
 # remainder` reads into a stack-local `Array` scratch buffer and copies
 # bytes into the caller's `out_body: List[UInt8]` by value. pointer-free:
 # `out_body` is a stack-local request field, never stored in a byte-slab.
@@ -274,7 +274,7 @@ def accumulate_chunked_body(
 
     ENCAPSULATION: `pending` / `out_body` are plain `List[UInt8]` locals owned by
     this frame and the caller's request; the recv lands in a stack `Array`.
-    No UnsafePointer crosses a boundary; nothing here is stored in a byte-slab.
+    No Pointer crosses a boundary; nothing here is stored in a byte-slab.
     """
     var dec = ChunkedDecoder.init()
     var pending = List[UInt8]()
@@ -1177,7 +1177,7 @@ def write_delivered_to_conn[
     `SD.Handler.Resp`). `Resp` MUST be `HttpResponse` — enforced by the
     constraint below; the caller's seam has the same constraint. `serialize_
     response` wants a concrete `HttpResponse` BORROW; we reinterpret the
-    proven-equal `Resp` borrow via a concrete-origin `UnsafePointer` reinterpret
+    proven-equal `Resp` borrow via a concrete-origin `Pointer` reinterpret
     (the documented internal escape for a `_type_is_eq`-proven generic→concrete
     borrow that `rebind[T]` cannot serve — `rebind` requires `T:
     ImplicitlyCopyable`, but `HttpResponse` is Movable-only). No pointer crosses
@@ -1207,7 +1207,7 @@ def write_delivered_to_conn[
     # reinterpret it as `HttpResponse` to call `serialize_response` (which reads
     # it). The pointer is dereferenced once, synchronously, on this stack; it
     # never escapes this function and no module boundary is crossed.
-    var p = UnsafePointer(to=response).bitcast[HttpResponse]()
+    var p = Pointer(to=response).unsafe_bitcast[HttpResponse]()
     serialize_response(p[], resp_list)
     var rw = _write_all_or_buffer(entry, resp_list, bytes_sent)
     if rw >= 0:

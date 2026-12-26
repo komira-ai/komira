@@ -546,10 +546,10 @@ def test_a_tampered_payload_fails_the_signature() raises:
     var other = sign_rs256_compact(
         _header(KID), _std(String('"admin":true')), key
     )
-    var d1 = tok.find(String("."))
-    var d2 = tok.rfind(String("."))
-    var o1 = other.find(String("."))
-    var o2 = other.rfind(String("."))
+    var d1 = tok.find(String(".")).or_else(-1)
+    var d2 = tok.rfind(String(".")).or_else(-1)
+    var o1 = other.find(String(".")).or_else(-1)
+    var o2 = other.rfind(String(".")).or_else(-1)
     # other's payload under tok's header and signature.
     var spliced = (
         String(tok[byte=0:d1])

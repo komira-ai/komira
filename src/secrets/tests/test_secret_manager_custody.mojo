@@ -140,14 +140,14 @@ def test_ddl_emits_no_value_column() raises:
     var ddl = SecretManager.create_table_ddl()
     # The opaque handle column IS present.
     assert_true(
-        ddl.find(String("secret_ref")) >= 0, "DDL emits the secret_ref handle"
+        ddl.find(String("secret_ref")).or_else(-1) >= 0, "DDL emits the secret_ref handle"
     )
     # No value-bearing column tokens.
-    assert_true(ddl.find(String("ciphertext")) < 0, "DDL has no ciphertext col")
-    assert_true(ddl.find(String("password")) < 0, "DDL has no password col")
-    assert_true(ddl.find(String("_token")) < 0, "DDL has no token col")
+    assert_true(ddl.find(String("ciphertext")).or_else(-1) < 0, "DDL has no ciphertext col")
+    assert_true(ddl.find(String("password")).or_else(-1) < 0, "DDL has no password col")
+    assert_true(ddl.find(String("_token")).or_else(-1) < 0, "DDL has no token col")
     assert_true(
-        ddl.find(String("secret_value")) < 0, "DDL has no secret_value col"
+        ddl.find(String("secret_value")).or_else(-1) < 0, "DDL has no secret_value col"
     )
 
 

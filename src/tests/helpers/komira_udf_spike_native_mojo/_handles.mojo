@@ -10,10 +10,10 @@
 # this library never frees.
 # =============================================================================
 
-from std.memory import alloc
 from std.sys import size_of
 
 from komira_udf_spike_abi._cabi import CUdfHost, Void, free_zeroed, zeroed
+from std.memory.alloc import unsafe_alloc
 
 from ._fixtures import Fixture
 
@@ -91,13 +91,13 @@ struct _Frame(Movable):
 def _reserve(host: Void, n: Int):
     # SAFETY: `host` is the komira_udf_host native_init got, alive until
     # shutdown returns.
-    var h = host.bitcast[CUdfHost]()
+    var h = host.unsafe_bitcast[CUdfHost]()
     _ = h[].mem_reserve(h[].host_data, Int64(n))
 
 
 def _release(host: Void, n: Int):
     # SAFETY: as _reserve.
-    var h = host.bitcast[CUdfHost]()
+    var h = host.unsafe_bitcast[CUdfHost]()
     h[].mem_release(h[].host_data, Int64(n))
 
 
@@ -105,16 +105,16 @@ def _box[T: Movable & Deinitable](host: Void, var v: T) -> Void:
     # SAFETY: a heap slot of this library, untracked because the host holds
     # it across calls; written before the pointer leaves, freed by _unbox.
     _reserve(host, size_of[T]())
-    var p = alloc[T](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[T](1).unsafe_origin_cast[MutUntrackedOrigin]()
     p.unsafe_write(v^)
-    return p.bitcast[NoneType]()
+    return p.unsafe_bitcast[NoneType]()
 
 
 def _unbox[T: Movable & Deinitable](host: Void, p: Void):
     # SAFETY: `p` came from _box[T] and is freed once, by its close entry.
-    var q = p.bitcast[T]()
+    var q = p.unsafe_bitcast[T]()
     q.unsafe_deinit_pointee()
-    q.free()
+    q.unsafe_free()
     _release(host, size_of[T]())
 
 
@@ -131,5 +131,5 @@ def _free_scratch(host: Void, p: Void, n: Int):
 
 def _set_out_slot(slot: Void, v: Void):
     # SAFETY: `slot` is the host's `komira_udf_xxx** out`.
-    slot.bitcast[Void]()[] = v
+    slot.unsafe_bitcast[Void]()[] = v
 

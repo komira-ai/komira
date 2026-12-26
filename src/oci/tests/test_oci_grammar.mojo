@@ -46,7 +46,7 @@ comptime _HEX: String = "0123456789abcdef0123456789abcdef0123456789abcdef0123456
 def _raises_with(needle: String, why: String, msg: String, raised: Bool) raises:
     assert_true(raised, why + String(": must raise"))
     assert_true(
-        msg.find(needle) >= 0,
+        msg.find(needle).or_else(-1) >= 0,
         why + String(": expected '") + needle + String("' in: ") + msg,
     )
 
@@ -60,7 +60,7 @@ def _digest_refused(digest: String, needle: String, why: String) raises:
         raised = True
         msg = String(e)
     _raises_with(needle, why, msg, raised)
-    assert_true(msg.find(String("the test digest")) >= 0, "names its context: " + msg)
+    assert_true(msg.find(String("the test digest")).or_else(-1) >= 0, "names its context: " + msg)
 
 
 def _with_byte(at: Int, c: String) -> String:
@@ -256,7 +256,7 @@ def _push_refused(
         + push_outcome_name(r.outcome) + String(": ") + r.detail,
     )
     assert_true(
-        r.detail.find(needle) >= 0,
+        r.detail.find(needle).or_else(-1) >= 0,
         String("expected '") + needle + String("' in: ") + r.detail,
     )
     assert_equal(pusher.transport().call_count(), 0, "refused before any request")

@@ -25,7 +25,8 @@
 # sets RUNNING).
 # =============================================================================
 
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 from atomic_alias import AtomicU64
 
@@ -97,7 +98,7 @@ struct TaskStateWord(Movable):
 
     def __init__(out self):
         """A new task: no flag set. It is not queued until its first wake."""
-        var raw = alloc[AtomicU64](1)
+        var raw = unsafe_alloc[AtomicU64](1)
         # SAFETY: `raw` is a fresh allocation of one AtomicU64 that only this
         # constructor holds; it is initialised once and handed to the
         # OwnedPointer, which frees it with the word.

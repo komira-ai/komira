@@ -141,7 +141,7 @@ def _fmt_gbs(bytes_moved: Int, ns: Int) -> String:
     var frac = hundredths % 100
     var fs = String(frac)
     if frac < 10:
-        fs = String("0") + fs
+        fs = String("0") + fs.copy()
     return String(whole) + String(".") + fs
 
 
@@ -156,7 +156,7 @@ def _fmt_size(n: Int) -> String:
 def _pad(s: String, width: Int) -> String:
     var out = s
     while out.byte_length() < width:
-        out = String(" ") + out
+        out = String(" ") + out.copy()
     return out
 
 
@@ -200,10 +200,10 @@ def _run_cell[
                     )
                 )
             ](
-                Span[UInt8, origin_of(dst)](
+                Span(
                     unsafe_ptr=dst.unsafe_ptr() + dst_off, length=n
                 ),
-                Span[UInt8, origin_of(src)](
+                Span(
                     unsafe_ptr=src.unsafe_ptr() + src_off, length=n
                 ),
             )
@@ -226,10 +226,10 @@ def _run_cell[
                     )
                 )
             ](
-                Span[UInt8, origin_of(dst)](
+                Span(
                     unsafe_ptr=dst.unsafe_ptr() + dst_off, length=n
                 ),
-                Span[UInt8, origin_of(src)](
+                Span(
                     unsafe_ptr=src.unsafe_ptr() + src_off, length=n
                 ),
             )

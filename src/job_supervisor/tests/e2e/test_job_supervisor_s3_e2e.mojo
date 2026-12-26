@@ -107,13 +107,13 @@ def test_happy_download_run_upload(mut bucket: JobSupervisorTestBucket) raises:
     var captured = job_supervisor.log_lines()
     for i in range(len(captured)):
         joined += captured[i] + "\n"
-    assert_true(joined.find(marker) >= 0, "the captured stdout lacks the marker")
+    assert_true(joined.find(marker).or_else(-1) >= 0, "the captured stdout lacks the marker")
 
     var up = supervisor_store(bucket)
     assert_true(upload_logs(job_supervisor.config, up, job_supervisor.log_lines()), "upload_logs returned False")
 
     var log_text = text_of(bucket.client().get(prefix + "/logs.txt"))
-    assert_true(log_text.find(marker) >= 0, "logs.txt lacks the marker: '" + log_text + "'")
+    assert_true(log_text.find(marker).or_else(-1) >= 0, "logs.txt lacks the marker: '" + log_text + "'")
     print("[s3-e2e] scenario 1 PASS")
 
 
@@ -142,8 +142,8 @@ def test_failure_crash_report(mut bucket: JobSupervisorTestBucket) raises:
     )
 
     var cr_text = text_of(bucket.client().get(prefix + "/crash_report.json"))
-    assert_true(cr_text.find('"exit_code":7') >= 0, "crash_report.json lacks exit_code 7: '" + cr_text + "'")
-    assert_true(cr_text.find(err_line) >= 0, "crash_report.json lacks the stderr line: '" + cr_text + "'")
+    assert_true(cr_text.find('"exit_code":7').or_else(-1) >= 0, "crash_report.json lacks exit_code 7: '" + cr_text + "'")
+    assert_true(cr_text.find(err_line).or_else(-1) >= 0, "crash_report.json lacks the stderr line: '" + cr_text + "'")
     print("[s3-e2e] scenario 2 PASS")
 
 

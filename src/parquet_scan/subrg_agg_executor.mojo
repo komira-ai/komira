@@ -33,8 +33,8 @@
 
 from atomic_alias import AtomicI64
 from std.builtin.swap import swap
-from std.io import FileDescriptor
-from std.memory import Pointer, UnsafePointer
+from std.sys import stderr
+from std.memory import Pointer
 
 from arrow.arrow_types import ArrowType
 from arrow.record_batch import RecordBatch
@@ -58,7 +58,7 @@ from .subrg_agg_fold import FOLD_DECLINED_DIRTY, FOLD_OK, fold_one_rg_subrg
 from .subrg_agg_plan import SUBRG_SLOTS, SubrgAggPlan
 
 
-comptime _STDERR: FileDescriptor = FileDescriptor(2)
+comptime _STDERR = stderr
 
 
 def _is_int_key_type(t: ArrowType) -> Bool:
@@ -219,7 +219,7 @@ struct _SubrgAggTask[FS: FileSystem, SINK: ScanChunkSink](Segment):
         # (State, Task) pair together, so `state` is a
         # `_SubrgAggState[Self.FS, Self.SINK]`. The pointer is to the whole
         # state and stays in this call.
-        var sp = UnsafePointer(to=state).bitcast[_SubrgAggState[Self.FS, Self.SINK]]()
+        var sp = Pointer(to=state).unsafe_bitcast[_SubrgAggState[Self.FS, Self.SINK]]()
         var wid = Int(task_id)
         ref ctx = sp[].worker_ctx[wid]
         ctx.ensure_subrg_codes(SUBRG_SLOTS * 4)

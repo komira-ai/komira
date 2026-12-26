@@ -119,9 +119,9 @@ def test_control_is_clean() raises:
 
 def test_status_and_reason() raises:
     var r = _report(PdpReply(403, "{}", "decided"), _scenario(200, _bools(True)))
-    assert_true(r.find("status 403 want 200") >= 0, r)
+    assert_true(r.find("status 403 want 200").or_else(-1) >= 0, r)
     r = _report(_ok('{"decision":true}', "other"), _scenario(200, _bools(True)))
-    assert_true(r.find("reason other want decided") >= 0, r)
+    assert_true(r.find("reason other want decided").or_else(-1) >= 0, r)
     # Without check_reasons the reason is not compared.
     r = _report(_ok('{"decision":true}', "other"), _scenario(200, _bools(True)), False)
     assert_equal(r, String(""))
@@ -129,36 +129,36 @@ def test_status_and_reason() raises:
 
 def test_cache_control() raises:
     var r = _report(PdpReply(200, '{"decision":true}', "decided"), _scenario(200, _bools(True)))
-    assert_true(r.find("no Cache-Control") >= 0, r)
+    assert_true(r.find("no Cache-Control").or_else(-1) >= 0, r)
     r = _report(
         PdpReply(200, '{"decision":true}', "decided", cache_control=String("no-cache")),
         _scenario(200, _bools(True)),
     )
-    assert_true(r.find("no Cache-Control") >= 0, r)
+    assert_true(r.find("no Cache-Control").or_else(-1) >= 0, r)
 
 
 def test_decisions() raises:
     var r = _report(_ok('{"decision":false}'), _scenario(200, _bools(True)))
-    assert_true(r.find("decisions [false] want [true]") >= 0, r)
+    assert_true(r.find("decisions [false] want [true]").or_else(-1) >= 0, r)
     var batch = String("/access/v1/evaluations")
     r = _report(_ok('{"evaluations":[{"decision":true}]}'), _scenario(200, _bools(True, False), batch))
-    assert_true(r.find("decisions [true] want [true,false]") >= 0, r)
+    assert_true(r.find("decisions [true] want [true,false]").or_else(-1) >= 0, r)
     r = _report(
         _ok('{"evaluations":[{"decision":true},{"decision":false},{"decision":false}]}'),
         _scenario(200, _bools(True, False), batch),
     )
-    assert_true(r.find("want [true,false]") >= 0, r)
+    assert_true(r.find("want [true,false]").or_else(-1) >= 0, r)
     r = _report(
         _ok('{"evaluations":[{"decision":false},{"decision":true}]}'),
         _scenario(200, _bools(True, False), batch),
     )
-    assert_true(r.find("decisions [false,true] want [true,false]") >= 0, r)
+    assert_true(r.find("decisions [false,true] want [true,false]").or_else(-1) >= 0, r)
     # The last decision differs.
     r = _report(
         _ok('{"evaluations":[{"decision":true},{"decision":true}]}'),
         _scenario(200, _bools(True, False), batch),
     )
-    assert_true(r.find("decisions [true,true] want [true,false]") >= 0, r)
+    assert_true(r.find("decisions [true,true] want [true,false]").or_else(-1) >= 0, r)
 
 
 def test_unreadable_decisions() raises:
@@ -171,7 +171,7 @@ def test_unreadable_decisions() raises:
     bad.append(String("{"))
     for i in range(len(bad)):
         var r = _report(_ok(bad[i]), _scenario(200, _bools(True)))
-        assert_true(r.find("unreadable decision body") >= 0, bad[i] + ": " + r)
+        assert_true(r.find("unreadable decision body").or_else(-1) >= 0, bad[i] + ": " + r)
     var batch = String("/access/v1/evaluations")
     var bad_batch = List[String]()
     bad_batch.append(String('{"decision":true}'))
@@ -181,7 +181,7 @@ def test_unreadable_decisions() raises:
     bad_batch.append(String('{"evaluations":[{"decision":true},true]}'))
     for i in range(len(bad_batch)):
         var r = _report(_ok(bad_batch[i]), _scenario(200, _bools(True, False), batch))
-        assert_true(r.find("unreadable decision body") >= 0, bad_batch[i] + ": " + r)
+        assert_true(r.find("unreadable decision body").or_else(-1) >= 0, bad_batch[i] + ": " + r)
     # Read directly: the top-level boolean is what counts.
     var d = read_decisions('{"decision":false,"x":{"decision":true}}', False)
     assert_true(Bool(d))
@@ -191,14 +191,14 @@ def test_unreadable_decisions() raises:
 
 def test_leaks() raises:
     var r = _report(_ok('{"decision":true,"t":"SUBJECTTOKEN"}'), _scenario(200, _bools(True)))
-    assert_true(r.find("a token in the reply") >= 0, r)
+    assert_true(r.find("a token in the reply").or_else(-1) >= 0, r)
     r = _report(PdpReply(401, "{}", "decided", www_authenticate=String("Bearer BEARERTOKEN")), _scenario(401, _bools()))
-    assert_true(r.find("a token in the reply") >= 0, r)
+    assert_true(r.find("a token in the reply").or_else(-1) >= 0, r)
     r = _report(
         PdpReply(200, '{"decision":true}', "decided", cache_control=String("no-store BEARERTOKEN")),
         _scenario(200, _bools(True)),
     )
-    assert_true(r.find("a token in the reply") >= 0, r)
+    assert_true(r.find("a token in the reply").or_else(-1) >= 0, r)
 
 
 def test_templates_and_policy_steps() raises:
@@ -223,16 +223,16 @@ def test_templates_and_policy_steps() raises:
     var pdp = ScriptedPdp(_ok("{}"))
     pdp.revoke_finds = False
     var r = run_scenario(pdp, PdpScenario("s", steps.copy()), toks, True)
-    assert_true(r.find("revoke found no rule") >= 0, r)
+    assert_true(r.find("revoke found no rule").or_else(-1) >= 0, r)
     steps.append(PdpStep(STEP_ALLOW, PolicyRule("a", "b", "c", "d", "e")))
     pdp.revoke_finds = True
     pdp.allow_raises = True
     r = run_scenario(pdp, PdpScenario("s", steps^), toks, True)
-    assert_true(r.find("allow refused") >= 0, r)
+    assert_true(r.find("allow refused").or_else(-1) >= 0, r)
     var bad = _scenario(200, _bools(True))
     bad.steps[0].body = String("<<nobody>>")
     r = _report(_ok('{"decision":true}'), bad^)
-    assert_true(r.find("no token supplied for <<nobody>>") >= 0, r)
+    assert_true(r.find("no token supplied for <<nobody>>").or_else(-1) >= 0, r)
 
 
 def main() raises:

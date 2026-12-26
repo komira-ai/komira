@@ -177,7 +177,7 @@ def _raises_with(var plan: LogicalPlan, needle: String) raises -> Bool:
     try:
         _ = flatten_dependent_joins(plan^)
     except e:
-        return String(e).find(needle) >= 0
+        return String(e).find(needle).or_else(-1) >= 0
     return False
 
 

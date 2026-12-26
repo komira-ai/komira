@@ -112,7 +112,7 @@ def _slice(b: Span[UInt8, _], start: Int, end: Int) raises -> String:
 def _decode_caret(raw: String) -> String:
     """RFC 6868 decoding of one parameter value."""
     var b = raw.as_bytes()
-    if raw.find("^") < 0:
+    if raw.find("^").or_else(-1) < 0:
         return raw.copy()
     var out = String()
     var i = 0

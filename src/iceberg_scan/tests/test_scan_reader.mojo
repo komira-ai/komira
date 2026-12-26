@@ -91,7 +91,7 @@ def _dir(name: String) raises -> String:
 def _put(path: String, data: List[UInt8]) raises:
     var fh = open(path, "w")
     fh.write_bytes(Span(data))
-    fh.close()
+    fh^.close()
 
 
 def _view[

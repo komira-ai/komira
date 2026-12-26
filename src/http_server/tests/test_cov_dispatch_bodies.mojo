@@ -29,7 +29,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -84,7 +84,7 @@ def _sockopt(fd: Int32, linux_opt: Int32, macos_opt: Int32, val: Array[Int32, 2]
         opt = macos_opt
     # SAFETY: `val` is a stack local read synchronously; nothing retains it.
     var rc = external_call["setsockopt", Int32](
-        fd, level, opt, val.unsafe_ptr().bitcast[UInt8](), UInt32(4 * n)
+        fd, level, opt, val.unsafe_ptr().unsafe_bitcast[UInt8](), UInt32(4 * n)
     )
     if rc < 0:
         raise Error("setsockopt failed")
@@ -218,7 +218,7 @@ struct _Client(Movable):
         for _ in range(200):
             self.step()
             self.drain()
-            if _text(self.got).find(needle) >= 0:
+            if _text(self.got).find(needle).or_else(-1) >= 0:
                 return
         raise Error("no '" + needle + "' in: " + _text(self.got))
 
@@ -336,12 +336,12 @@ def test_long_body_stops_at_its_content_length() raises:
     for _ in range(200):
         c.step()
         c.drain()
-        if c.probe.calls > 0 and _text(c.got).find(" sum=") >= 0:
+        if c.probe.calls > 0 and _text(c.got).find(" sum=").or_else(-1) >= 0:
             break
     var t = _text(c.got)
     assert_true(c.probe.calls >= 1, "the POST was not dispatched: " + t)
     assert_true(
-        t.find("len=20000 sum=" + String(_sum(body))) >= 0,
+        t.find("len=20000 sum=" + String(_sum(body))).or_else(-1) >= 0,
         "the body reader over-read: " + t,
     )
 
@@ -388,7 +388,7 @@ def _hex(n: Int) -> String:
     var out = String()
     var v = n
     while True:
-        out = digits[byte = (v & 15) : (v & 15) + 1] + out
+        out = digits[byte = (v & 15) : (v & 15) + 1] + out.copy()
         v >>= 4
         if v == 0:
             return out^

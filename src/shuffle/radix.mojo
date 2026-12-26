@@ -98,7 +98,7 @@
 #
 # # Pointer discipline
 #
-# ZERO UnsafePointer. Pure UInt64/Int arithmetic free functions. No fields, no
+# ZERO Pointer. Pure UInt64/Int arithmetic free functions. No fields, no
 # slab elements, no origins — heap-reuse is N/A.
 # =============================================================================
 

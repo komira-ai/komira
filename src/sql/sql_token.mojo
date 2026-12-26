@@ -11,7 +11,7 @@
 # identifiers that the parser classifies (DuckDB-ish case-insensitive dialect).
 #
 # POD-of-owned: a Token is a UInt8 tag + a String + an Int64 + a Float64. No
-# UnsafePointer, no wildcard origins; stored in a plain `List[Token]`.
+# Pointer, no wildcard origins; stored in a plain `List[Token]`.
 # =============================================================================
 
 from jsonl.value_parsers.parse_float import parse_float_f64

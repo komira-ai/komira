@@ -89,8 +89,8 @@ def test_the_token_request_on_the_wire() raises:
     var wire = _wire(written)
     assert_true(wire.startswith("POST /token HTTP/1.1\r\n"), wire)
     var lower = wire.lower()
-    assert_true(lower.find("content-type: application/x-www-form-urlencoded\r\n") >= 0, wire)
-    assert_true(lower.find("accept: application/json\r\n") >= 0, wire)
+    assert_true(lower.find("content-type: application/x-www-form-urlencoded\r\n").or_else(-1) >= 0, wire)
+    assert_true(lower.find("accept: application/json\r\n").or_else(-1) >= 0, wire)
     assert_true(wire.endswith("\r\n\r\ngrant_type=client_credentials&x=1"), wire)
 
     var refused = String('{"error":"invalid_client"}')
@@ -165,13 +165,13 @@ def test_the_production_composition() raises:
 
     var tw = _wire(token_wire)
     assert_true(tw.startswith("POST /token HTTP/1.1\r\n"), tw)
-    assert_true(tw.find("grant_type=client_credentials") >= 0, tw)
+    assert_true(tw.find("grant_type=client_credentials").or_else(-1) >= 0, tw)
     var pw = _wire(publish_wire)
     assert_true(pw.startswith("POST /v1/notifications HTTP/1.1\r\n"), pw)
     var lower = pw.lower()
-    assert_true(lower.find("host: notify.example.com\r\n") >= 0, pw)
-    assert_true(lower.find("authorization: bearer tok-app-9\r\n") >= 0, pw)
-    assert_true(lower.find("content-type: application/json; charset=utf-8\r\n") >= 0, pw)
+    assert_true(lower.find("host: notify.example.com\r\n").or_else(-1) >= 0, pw)
+    assert_true(lower.find("authorization: bearer tok-app-9\r\n").or_else(-1) >= 0, pw)
+    assert_true(lower.find("content-type: application/json; charset=utf-8\r\n").or_else(-1) >= 0, pw)
     assert_true(pw.endswith(String("\r\n\r\n") + notice_json(notice, False)), pw)
 
     # The token endpoint refuses the connection: the publish fails, named,

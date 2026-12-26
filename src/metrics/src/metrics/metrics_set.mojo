@@ -31,7 +31,7 @@
 #
 # Encapsulation:
 #   * Public-API surface is `Counter`, `Time`, `Gauge`, `MetricsSet`,
-#     `MetricsSnapshot`, `TimeScope`. No raw UnsafePointer in any
+#     `MetricsSnapshot`, `TimeScope`. No raw Pointer in any
 #     signature — fields use Slab[T] / OwnedPointer[T] for indirection,
 #     and the per-worker arrays are direct `Array` fields.
 #   * Slab[T] is the canonical container for non-Movable Atomic-bearing
@@ -44,7 +44,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI32, AtomicI64
-from std.memory import alloc, OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from containers.slab import Slab
 
@@ -155,10 +156,10 @@ struct Counter(Deinitable):
         """
         for i in range(MAX_WORKERS):
             self.per_worker[i] = Int64(0)
-        # SAFETY: Atomic.store via UnsafePointer(to=field.value) is the
+        # SAFETY: Atomic.store via Pointer(to=field.value) is the
         # validated 0.26.3 pattern.
         AtomicI64.store(
-            UnsafePointer(to=self.out_of_pipeline)
+            Pointer(to=self.out_of_pipeline)
             .unsafe_bitcast[Scalar[DType.int64]](),
             Int64(0),
         )
@@ -221,7 +222,7 @@ struct Time(Deinitable):
             self.per_worker[i] = Int64(0)
         # SAFETY: see Counter.reset.
         AtomicI64.store(
-            UnsafePointer(to=self.out_of_pipeline)
+            Pointer(to=self.out_of_pipeline)
             .unsafe_bitcast[Scalar[DType.int64]](),
             Int64(0),
         )
@@ -268,7 +269,7 @@ struct Gauge(Deinitable):
         """Out-of-pipeline set. Atomic store (Relaxed)."""
         # SAFETY: see Counter.reset for the validated store pattern.
         AtomicI64.store(
-            UnsafePointer(to=self.out_of_pipeline)
+            Pointer(to=self.out_of_pipeline)
             .unsafe_bitcast[Scalar[DType.int64]](),
             v,
         )
@@ -307,7 +308,7 @@ struct Gauge(Deinitable):
             self.per_worker[i] = Int64(0)
         # SAFETY: see Counter.reset for the validated store pattern.
         AtomicI64.store(
-            UnsafePointer(to=self.out_of_pipeline)
+            Pointer(to=self.out_of_pipeline)
             .unsafe_bitcast[Scalar[DType.int64]](),
             Int64(0),
         )
@@ -799,7 +800,7 @@ def new_owned_metrics_set() raises -> OwnedPointer[MetricsSet]:
     `MetricsSet` is non-Movable (its inner Slab[NamedCounter] /
     NamedTime / NamedGauge hold Atomic[Int64] fields, which propagate
     the move restriction up the type tree). The standard
-    `OwnedPointer[T](value=t^)` shape requires `T: Movable`, so this
+    `OwnedPointer[T](t^)` shape requires `T: Movable`, so this
     factory uses the `unsafe_from_raw_pointer=` constructor instead.
 
     Callers (every MorselOperatorImpl conformer that emits metrics) use
@@ -811,7 +812,7 @@ def new_owned_metrics_set() raises -> OwnedPointer[MetricsSet]:
     callers should bypass the OwnedPointer wrapper to extract the raw
     underlying pointer (encapsulation rule).
     """
-    # SAFETY: alloc[MetricsSet](1) returns one slot of MetricsSet-sized
+    # SAFETY: unsafe_alloc[MetricsSet](1) returns one slot of MetricsSet-sized
     # UNINITIALIZED bytes (a reused heap block holds whatever its last owner
     # left there). Every field is initialized in place through
     # `init_pointee_move` on a pointer to that field: plain assignment
@@ -821,26 +822,26 @@ def new_owned_metrics_set() raises -> OwnedPointer[MetricsSet]:
     # option either: the compiler treats `out self` as a value-construction
     # site, not an interior-initialization site. Every field is written
     # exactly once, so the OwnedPointer below owns a fully constructed value.
-    var raw = alloc[MetricsSet](1)
+    var raw = unsafe_alloc[MetricsSet](1)
     # +1 for the quarantine slot; see QUARANTINE_COUNTER above. This is the
     # SECOND construction path — it initializes fields directly rather than
     # calling `__init__`, so it must mirror every field the ctor sets.
-    UnsafePointer(to=raw[].counters).unsafe_write(
+    Pointer(to=raw[].counters).unsafe_write(
         Slab[NamedCounter].create_prefilled(MAX_COUNTERS + 1)
     )
-    UnsafePointer(to=raw[].times).unsafe_write(
+    Pointer(to=raw[].times).unsafe_write(
         Slab[NamedTime].create_prefilled(MAX_TIMES + 1)
     )
-    UnsafePointer(to=raw[].gauges).unsafe_write(
+    Pointer(to=raw[].gauges).unsafe_write(
         Slab[NamedGauge].create_prefilled(MAX_GAUGES + 1)
     )
-    UnsafePointer(to=raw[].lookup_misses).unsafe_write(
+    Pointer(to=raw[].lookup_misses).unsafe_write(
         Slab[Counter].create_prefilled(1)
     )
-    UnsafePointer(to=raw[].n_counters).unsafe_write(UInt8(0))
-    UnsafePointer(to=raw[].n_times).unsafe_write(UInt8(0))
-    UnsafePointer(to=raw[].n_gauges).unsafe_write(UInt8(0))
-    UnsafePointer(to=raw[].dropped_registrations).unsafe_write(
+    Pointer(to=raw[].n_counters).unsafe_write(UInt8(0))
+    Pointer(to=raw[].n_times).unsafe_write(UInt8(0))
+    Pointer(to=raw[].n_gauges).unsafe_write(UInt8(0))
+    Pointer(to=raw[].dropped_registrations).unsafe_write(
         AtomicI32(Int32(0))
     )
     return OwnedPointer[MetricsSet](unsafe_from_raw_pointer=raw)

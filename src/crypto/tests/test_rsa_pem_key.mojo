@@ -71,7 +71,7 @@ def _good_der() -> List[UInt8]:
 
 
 def _pem(label: String, der: List[UInt8]) raises -> String:
-    return pem_encode(label, Span[UInt8, origin_of(der)](der))
+    return pem_encode(label, Span(der))
 
 
 def _outcome(pem: String) -> String:
@@ -154,7 +154,7 @@ def test_the_rsa_key_itself_is_left_to_aws_lc() raises:
     var msg = String("message").as_bytes()
     var err = String("OK")
     try:
-        _ = rsa_sha256_sign(Span[UInt8, origin_of(der)](der), msg)
+        _ = rsa_sha256_sign(Span(der), msg)
     except e:
         err = String(e)
     assert_true(err != String("OK"), "a placeholder key must not sign")

@@ -154,7 +154,7 @@ def _check_path(path: String, name: String, origin: String, line: Int) raises:
     var why = String("")
     if path.byte_length() == 0:
         why = String("is empty")
-    elif path.startswith("/") or path.find("\\") >= 0:
+    elif path.startswith("/") or path.find("\\").or_else(-1) >= 0:
         why = String("is not a relative path with `/` separators")
     elif not path.endswith(".mojo"):
         why = String("is not a `.mojo` file")
@@ -383,11 +383,11 @@ def program_sources(repo: RepoFiles, manifests: Dict[String, String], packages: 
 
 def _repo_path(label_path: String, origin: String) raises -> String:
     """`<cell>//<path>` (or `<cell>//<package>:<path>`) as a repository path."""
-    var at = label_path.find("//")
+    var at = label_path.find("//").or_else(-1)
     if at < 0:
         raise Error(origin + String(": a source that is not `<cell>//<path>`: ") + label_path)
     var rest = suffix(label_path, at + 2)
-    var colon = rest.find(":")
+    var colon = rest.find(":").or_else(-1)
     if colon < 0:
         return rest^
     if colon == 0:
@@ -397,7 +397,7 @@ def _repo_path(label_path: String, origin: String) raises -> String:
 
 def _cell(label: String) -> String:
     """The cell of a label or source the caller has checked is `<cell>//...`: the text before `//`."""
-    return substr(label, 0, label.find("//"))
+    return substr(label, 0, label.find("//").or_else(-1))
 
 
 def _json(text: String, origin: String) raises -> JsonValue:
@@ -422,7 +422,7 @@ def parse_program_targets(text: String, origin: String) raises -> Dict[String, B
     for i in range(doc.num_members()):
         var label = doc.key_at(i)
         var attrs = doc.value_at(i)
-        if label.find("//") < 0:
+        if label.find("//").or_else(-1) < 0:
             raise Error(origin + String(": a target label that is not `<cell>//<package>:<name>`: ") + label)
         if not attrs.is_object():
             raise Error(origin + String(": ") + label + String(": not an object of attributes"))

@@ -242,11 +242,11 @@ def test_parse_of_render_is_the_same_record() raises:
 def test_team_owner_renders_as_a_team_member() raises:
     var r = parse_record(String(_POINTER_ONLY))
     assert_true(r.owner.is_team)
-    assert_true(render_record(r).find('"owner":{"team":"' + _ORG + '"}') >= 0)
-    assert_true(render_record(r).find('"person"') < 0)
+    assert_true(render_record(r).find('"owner":{"team":"' + _ORG + '"}').or_else(-1) >= 0)
+    assert_true(render_record(r).find('"person"').or_else(-1) < 0)
     r.owner = Owner.person(String(_PERSON))
-    assert_true(render_record(r).find('"owner":{"person":"' + _PERSON + '"}') >= 0)
-    assert_true(render_record(r).find('"team"') < 0)
+    assert_true(render_record(r).find('"owner":{"person":"' + _PERSON + '"}').or_else(-1) >= 0)
+    assert_true(render_record(r).find('"team"').or_else(-1) < 0)
 
 
 def test_description_with_a_line_feed_renders_as_backslash_n_and_round_trips() raises:
@@ -255,7 +255,7 @@ def test_description_with_a_line_feed_renders_as_backslash_n_and_round_trips() r
     assert_equal(r.description, "First line.\nSecond line.")
     assert_equal(r.description.byte_length(), 24)
     assert_equal(render_record(r), text)
-    assert_true(render_record(r).find("\n") < 0)
+    assert_true(render_record(r).find("\n").or_else(-1) < 0)
     assert_true(parse_record(render_record(r)) == r)
 
 
@@ -311,7 +311,7 @@ def test_check_record_accepts_a_built_record_with_no_credential_keys() raises:
     var r = _built()
     r.auth = Optional[Auth](Auth(credential_keys=List[CredentialKey]()))
     check_record(r)
-    assert_true(render_record(r).find('"auth":{"credential_keys":[]}') >= 0)
+    assert_true(render_record(r).find('"auth":{"credential_keys":[]}').or_else(-1) >= 0)
     assert_false(r.is_pointer_only())
 
 

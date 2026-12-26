@@ -73,7 +73,7 @@ def _id(n: Int) raises -> Uuid:
     """A fixed UUID whose last group ends in the decimal digits of `n`."""
     var tail = String(n)
     while tail.byte_length() < 12:
-        tail = "0" + tail
+        tail = "0" + tail.copy()
     return from_hyphenated("019a0000-0000-7000-8000-" + tail)
 
 

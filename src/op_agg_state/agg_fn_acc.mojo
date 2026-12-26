@@ -56,7 +56,7 @@
 # `cols[3]` only inside a `comptime if N_IN == 4` arm.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
@@ -340,7 +340,7 @@ struct AggFnAcc[F: AggFn](Accumulator):
             # column buffer (the Accumulator contract — the caller keeps the
             # backing RecordBatch alive for the call's duration; we do not
             # stash the pointer). `n` valid `Scalar[dt0]` elements follow.
-            var data_ptr = col_data_ptr.bitcast[Scalar[dt0]]()
+            var data_ptr = col_data_ptr.unsafe_bitcast[Scalar[dt0]]()
             for i in range(n):
                 var g = gids_ptr[i]
                 if g >= len(self._states):

@@ -131,7 +131,7 @@ def test_coalesce_of_nothing_raises() raises:
         _ = coalesce()
     except e:
         raised = True
-        assert_true(String(e).find("at least 1 argument") >= 0, String(e))
+        assert_true(String(e).find("at least 1 argument").or_else(-1) >= 0, String(e))
     assert_true(raised, "coalesce() must refuse zero arguments by name")
 
 
@@ -224,7 +224,7 @@ def test_is_between_refuses_an_unknown_closed_by_name() raises:
         _ = col("v").is_between(2, 5, "open")
     except e:
         raised = True
-        assert_true(String(e).find("'both', 'left', 'right', 'none'") >= 0, String(e))
+        assert_true(String(e).find("'both', 'left', 'right', 'none'").or_else(-1) >= 0, String(e))
     assert_true(raised, "closed='open' must raise naming the four words")
 
 

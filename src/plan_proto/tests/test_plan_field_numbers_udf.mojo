@@ -565,7 +565,7 @@ def _host(got: String, again: List[UInt8], sent: List[UInt8], v: String, q: Stri
 def test_enum_values(mut L: _Ledger) raises:
     for i in range(len(L.names)):
         var row = L.names[i]
-        var dot = row.find(".")
+        var dot = row.find(".").or_else(-1)
         var head = String(row[byte=0:dot])
         if head == "UdfKind" or head == "CodeForm" or head == "UdfStability" or head == "UdfNullMode":
             var value = String(row[byte = dot + 1 : row.byte_length()])

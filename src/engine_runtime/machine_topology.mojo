@@ -35,13 +35,13 @@
 #   * cgroup/cpuset      — `sched_getaffinity` allowed set (D.6).
 #
 # Mojo safety (an internal doc):
-#   * NO UnsafePointer crosses a module boundary — the public API exposes only
+#   * NO Pointer crosses a module boundary — the public API exposes only
 #     `Int` / `List[Int]` / `CpuTier` / `MachineTopology`. All FFI buffers are
 #     confined to private helpers with `# SAFETY:` blocks (mirrors
 #     cpu_topology.mojo / hardware_topology.mojo, kept local so the FFI surface
 #     is auditable in one place).
 #   * NO owning wildcard-origin FIELDS — every field is a plain value / List.
-#   * All `alloc[UInt8]` FFI buffers are function-local and freed before return.
+#   * All `unsafe_alloc[UInt8]` FFI buffers are function-local and freed before return.
 #   * Detection NEVER raises and NEVER returns < 1 tier — any probe failure
 #     falls soft to `flat_topology()` (design §D.3 clean-degrade guarantee).
 # =============================================================================
@@ -54,7 +54,8 @@
 # =============================================================================
 
 from std.ffi import external_call, c_int
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 
 # The ONE process-wide CPU snapshot (). This module used to
@@ -881,23 +882,23 @@ def _read_small_file(var path: String) -> String:
     `_read_small_file`.
 
     SAFETY: `buf` heap-allocated + freed before return; `fp` null-checked;
-    `path` by-value so `.as_c_string_slice()` may NUL-append."""
+    `path` by-value so `.as_c_string_span()` may NUL-append."""
     comptime if CompilationTarget.is_linux():
-        var c_path = path.as_c_string_slice().unsafe_ptr()
+        var c_path = path.as_c_string_span().ptr()
         var mode_str = String("rb")
-        var c_mode = mode_str.as_c_string_slice().unsafe_ptr()
+        var c_mode = mode_str.as_c_string_span().ptr()
         # FFI-BOUNDARY: libc fopen. Library: libc.so.6.
         var fp = external_call["fopen", Int64](c_path, c_mode)
         if fp == 0:
             return String("")
-        var buf = alloc[UInt8](_SYSFS_FILE_MAX)
+        var buf = unsafe_alloc[UInt8](_SYSFS_FILE_MAX)
         # FFI-BOUNDARY: fread(ptr, size, nmemb, FILE*) -> size_t.
         var n_read = external_call["fread", Int64](
             buf, Int64(1), Int64(_SYSFS_FILE_MAX), fp
         )
         _ = external_call["fclose", Int32](fp)
         if n_read <= 0:
-            buf.free()
+            buf.unsafe_free()
             return String("")
         var n_int = Int(n_read)
         # ⛔ DO NOT REWRITE THIS AS `s += chr(Int(buf[i]))` PER BYTE. That was
@@ -924,7 +925,7 @@ def _read_small_file(var path: String) -> String:
         var s = String(
             StringSlice(unsafe_from_utf8=Span(unsafe_ptr=buf, length=n_int))
         )
-        buf.free()
+        buf.unsafe_free()
         return s
     else:
         return String("")
@@ -936,8 +937,8 @@ def _sysctl_u64(var name: String) -> Int:
 
     SAFETY: `val_buf`/`len_buf` heap-allocated + freed before return; result
     read little-endian byte-by-byte (no aliasing cast)."""
-    var val_buf = alloc[UInt8](8)
-    var len_buf = alloc[UInt8](8)
+    var val_buf = unsafe_alloc[UInt8](8)
+    var len_buf = unsafe_alloc[UInt8](8)
     for i in range(8):
         val_buf[i] = 0
     len_buf[0] = 8
@@ -946,13 +947,13 @@ def _sysctl_u64(var name: String) -> Int:
 
     var result: Int = 0
     comptime if CompilationTarget.is_macos():
-        var name_ptr = name.as_c_string_slice().unsafe_ptr()
+        var name_ptr = name.as_c_string_span().ptr()
         # FFI-BOUNDARY: darwin sysctlbyname(). The (newp,newlen)=(NULL,0)
-        # no-write sentinel is passed as an Optional[UnsafePointer] None
+        # no-write sentinel is passed as an Optional[Pointer] None
         # (all-zero NULL bit pattern), avoiding the banned MutExternalOrigin.
-        var none: Optional[UnsafePointer[UInt8, ImmStaticOrigin]] = None
-        var null_ptr = UnsafePointer(to=none).bitcast[
-            UnsafePointer[UInt8, ImmStaticOrigin]
+        var none: Optional[Pointer[UInt8, ImmStaticOrigin]] = None
+        var null_ptr = Pointer(to=none).unsafe_bitcast[
+            Pointer[UInt8, ImmStaticOrigin]
         ]()[]
         var ret = external_call["sysctlbyname", c_int](
             name_ptr, val_buf, len_buf, null_ptr, UInt64(0)
@@ -964,6 +965,6 @@ def _sysctl_u64(var name: String) -> Int:
             result = Int(acc)
     else:
         result = 0
-    val_buf.free()
-    len_buf.free()
+    val_buf.unsafe_free()
+    len_buf.unsafe_free()
     return result

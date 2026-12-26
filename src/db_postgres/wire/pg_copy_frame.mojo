@@ -262,7 +262,7 @@ def _tag_name(tag: UInt8) -> String:
 def _split_code(text: String) -> Tuple[String, String]:
     """`<CODE>: <reason>` from a decoder, as (code, reason)."""
     var b = text.as_bytes()
-    var i = text.find(": ")
+    var i = text.find(": ").or_else(-1)
     return (
         String(StringSlice(unsafe_from_utf8=b[0:i])),
         String(StringSlice(unsafe_from_utf8=b[i + 2 : len(b)])),

@@ -34,7 +34,7 @@ extension names no format."""
 
 def _lower_name(dest: String) -> String:
     """The file-name part of `dest` (after the last `/`), lower-cased."""
-    var slash = dest.rfind(String("/"))
+    var slash = dest.rfind(String("/")).or_else(-1)
     var name = String(dest[byte = slash + 1 :]) if slash >= 0 else dest
     return name.lower()
 

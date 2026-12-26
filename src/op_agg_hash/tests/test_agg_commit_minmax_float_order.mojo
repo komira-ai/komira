@@ -31,7 +31,7 @@
 # =============================================================================
 
 from std.math import inf, isnan
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.testing import TestSuite, assert_equal, assert_true
 
 from agg_api.agg_layout import AggLayout
@@ -116,7 +116,7 @@ def _check(c: Int, got_min: Float64, got_max: Float64, where: String) raises:
 def test_commit_batch_min_max_float_order() raises:
     var rows = _rows()
     var n = len(rows[0])
-    var col_buf = alloc[Float64](n)
+    var col_buf = unsafe_alloc[Float64](n)
     for r in range(n):
         (col_buf + r)[] = rows[1][r]
     var agg = FlatHashAggregator(num_keys=1, num_aggs=1)
@@ -126,7 +126,7 @@ def test_commit_batch_min_max_float_order() raises:
     var plan = AggCommitPlan[ImmStaticOrigin](1)
     plan._push_f64(
         0,
-        col_buf.bitcast[Scalar[DType.float64]]()
+        col_buf.unsafe_bitcast[Scalar[DType.float64]]()
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin](),
         0,
@@ -138,14 +138,14 @@ def test_commit_batch_min_max_float_order() raises:
         var h = agg.find_or_create_1(Int64(c))
         assert_equal(agg.get_count(h, 0), 4 if c == 4 else (2 if c == 3 else 1))
         _check(c, agg.get_min(h, 0), agg.get_max(h, 0), "commit_batch")
-    col_buf.free()
+    col_buf.unsafe_free()
     _ = plan^
 
 
 def test_commit_batch_partitioned_min_max_float_order() raises:
     var rows = _rows()
     var n = len(rows[0])
-    var col_buf = alloc[Float64](n)
+    var col_buf = unsafe_alloc[Float64](n)
     for r in range(n):
         (col_buf + r)[] = rows[1][r]
     var pagg = PartitionedFlatHashAggregator(num_keys=1, num_aggs=1)
@@ -159,7 +159,7 @@ def test_commit_batch_partitioned_min_max_float_order() raises:
     var plan = AggCommitPlan[ImmStaticOrigin](1)
     plan._push_f64(
         0,
-        col_buf.bitcast[Scalar[DType.float64]]()
+        col_buf.unsafe_bitcast[Scalar[DType.float64]]()
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin](),
         0,
@@ -170,14 +170,14 @@ def test_commit_batch_partitioned_min_max_float_order() raises:
         var hit = pagg.find_or_create_1_prehashed(Int64(c), _fib_hash_1(Int64(c)))
         ref sub = pagg.partition(hit[0])
         _check(c, sub.get_min(hit[1], 0), sub.get_max(hit[1], 0), "partitioned")
-    col_buf.free()
+    col_buf.unsafe_free()
     _ = plan^
 
 
 def test_commit_batch_indexed_min_max_float_order() raises:
     var rows = _rows()
     var n = len(rows[0])
-    var col_buf = alloc[Float64](n)
+    var col_buf = unsafe_alloc[Float64](n)
     for r in range(n):
         (col_buf + r)[] = rows[1][r]
     var pagg = PartitionedFlatHashAggregator(num_keys=1, num_aggs=1)
@@ -191,7 +191,7 @@ def test_commit_batch_indexed_min_max_float_order() raises:
     var plan = AggCommitPlan[ImmStaticOrigin](1)
     plan._push_f64(
         0,
-        col_buf.bitcast[Scalar[DType.float64]]()
+        col_buf.unsafe_bitcast[Scalar[DType.float64]]()
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin](),
         0,
@@ -211,7 +211,7 @@ def test_commit_batch_indexed_min_max_float_order() raises:
         var hit = pagg.find_or_create_1_prehashed(Int64(c), _fib_hash_1(Int64(c)))
         ref sub = pagg.partition(hit[0])
         _check(c, sub.get_min(hit[1], 0), sub.get_max(hit[1], 0), "indexed")
-    col_buf.free()
+    col_buf.unsafe_free()
     _ = plan^
 
 

@@ -120,7 +120,7 @@ def main() raises:
     var out = optimize(_filter_over_scan(), config, deps)
     var text = _render(out)
     assert_equal(Int(out.tag), Int(PLAN_SCAN), text)
-    assert_true(text.find(want) >= 0, text)
+    assert_true(text.find(want).or_else(-1) >= 0, text)
     assert_false(deps.has_requests())
 
     var deps2 = ScalarDepTable()

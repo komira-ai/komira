@@ -455,7 +455,7 @@ def test_send_over_loopback() raises:
     assert_equal(wrong.http_status, 401)
 
     for o in leg.outcomes:
-        assert_true(o.detail.find("SECRET") < 0, "a detail quoted the body")
+        assert_true(o.detail.find("SECRET").or_else(-1) < 0, "a detail quoted the body")
 
     ref closed = leg.closed[0]
     assert_equal(_kind(closed), fcm_outcome_name(FCM_TRANSIENT), "closed port")

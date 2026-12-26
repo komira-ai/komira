@@ -394,7 +394,7 @@ def _assert_gcp_error(text: String, method: String, name: String, code: Int) rai
     assert_true(text.endswith(" bytes"), text)
     assert_equal(_count(text, "[grpc:"), 1, text)
     for leak in ["logs/a.parquet", "acme", "leaked@example.com", "no such object"]:
-        assert_false(text.find(leak) >= 0, String("echoed: ") + leak + " in " + text)
+        assert_false(text.find(leak).or_else(-1) >= 0, String("echoed: ") + leak + " in " + text)
 
 
 def _new_capture() -> ArcPointer[List[UInt8]]:
@@ -418,10 +418,10 @@ def _text(bytes: List[UInt8], lower: Bool) -> String:
 
 def _count(hay: String, needle: String) -> Int:
     var n = 0
-    var at = hay.find(needle)
+    var at = hay.find(needle).or_else(-1)
     while at >= 0:
         n += 1
-        at = hay.find(needle, at + needle.byte_length())
+        at = hay.find(needle, at + needle.byte_length()).or_else(-1)
     return n
 
 
@@ -432,17 +432,17 @@ def _header_values(sent: List[UInt8], name: String) -> List[String]:
     var raw = _text(sent, False)
     var key = String("\r\n") + name + ":"
     var out = List[String]()
-    var at = low.find(key)
+    var at = low.find(key).or_else(-1)
     while at >= 0:
         var start = at + key.byte_length()
         while start < len(sent) and sent[start] == UInt8(ord(" ")):
             start += 1
-        var end = raw.find("\r\n", start)
+        var end = raw.find("\r\n", start).or_else(-1)
         var value = String()
         for k in range(start, end):
             value += chr(Int(sent[k]))
         out.append(value^)
-        at = low.find(key, end)
+        at = low.find(key, end).or_else(-1)
     return out^
 
 
@@ -1100,7 +1100,7 @@ def test_routing_and_bearer_replace_a_callers_entries() raises:
     var user_project = _header_values(capture[], "x-goog-user-project")
     assert_equal(len(user_project), 1)
     assert_equal(user_project[0], "billing-project")
-    assert_false(_text(capture[], False).find("stale") >= 0)
+    assert_false(_text(capture[], False).find("stale").or_else(-1) >= 0)
 
 
 def main() raises:

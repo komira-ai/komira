@@ -105,12 +105,12 @@ def test_each_bad_flag_is_refused_naming_it() raises:
     var missing = _refusal(
         _args("--job-binary=/opt/job/run", "--heartbeat-url=http://h/beat")
     )
-    assert_true(missing.find(String("--job-name")) >= 0, "missing: " + missing)
+    assert_true(missing.find(String("--job-name")).or_else(-1) >= 0, "missing: " + missing)
 
     var empty = _base()
     empty.append(String("--job-name="))
     var e2 = _refusal(empty^)
-    assert_true(e2.find(String("--job-name")) >= 0, "twice/empty: " + e2)
+    assert_true(e2.find(String("--job-name")).or_else(-1) >= 0, "twice/empty: " + e2)
 
     var empty_only = _args(
         "--job-name=",
@@ -118,52 +118,52 @@ def test_each_bad_flag_is_refused_naming_it() raises:
         "--heartbeat-url=http://h/beat",
     )
     var e3 = _refusal(empty_only^)
-    assert_true(e3.find(String("is empty")) >= 0, "empty: " + e3)
+    assert_true(e3.find(String("is empty")).or_else(-1) >= 0, "empty: " + e3)
 
     var typo = _base()
     typo.append(String("--heartbeat-intervl-secs=9"))
     var t = _refusal(typo^)
     assert_true(
-        t.find(String("unknown flag --heartbeat-intervl-secs")) >= 0, "typo: " + t
+        t.find(String("unknown flag --heartbeat-intervl-secs")).or_else(-1) >= 0, "typo: " + t
     )
 
     var twice = _base()
     twice.append(String("--job-binary=/other"))
     var tw = _refusal(twice^)
-    assert_true(tw.find(String("more than once")) >= 0, "twice: " + tw)
+    assert_true(tw.find(String("more than once")).or_else(-1) >= 0, "twice: " + tw)
 
     var garbage = _base()
     garbage.append(String("--heartbeat-interval-secs=5s"))
     var g = _refusal(garbage^)
     assert_true(
-        g.find(String("--heartbeat-interval-secs")) >= 0, "garbage int: " + g
+        g.find(String("--heartbeat-interval-secs")).or_else(-1) >= 0, "garbage int: " + g
     )
 
     var zero = _base()
     zero.append(String("--max-stderr-lines=0"))
     var z = _refusal(zero^)
-    assert_true(z.find(String("--max-stderr-lines")) >= 0, "zero: " + z)
+    assert_true(z.find(String("--max-stderr-lines")).or_else(-1) >= 0, "zero: " + z)
 
     var bad_sha = _base()
     bad_sha.append(String("--binary-sha256=ABC"))
     var bs = _refusal(bad_sha^)
-    assert_true(bs.find(String("--binary-sha256")) >= 0, "digest: " + bs)
+    assert_true(bs.find(String("--binary-sha256")).or_else(-1) >= 0, "digest: " + bs)
 
     var no_value = _base()
     no_value.append(String("--job-arg"))
     var nv = _refusal(no_value^)
-    assert_true(nv.find(String("has no value")) >= 0, "no value: " + nv)
+    assert_true(nv.find(String("has no value")).or_else(-1) >= 0, "no value: " + nv)
 
     var bare = _base()
     bare.append(String("stray"))
     var br = _refusal(bare^)
-    assert_true(br.find(String("unexpected argument")) >= 0, "bare: " + br)
+    assert_true(br.find(String("unexpected argument")).or_else(-1) >= 0, "bare: " + br)
 
     var bad_url = _args(
         "--job-name=j", "--job-binary=/b", "--heartbeat-url=hb.example.com"
     )
     var bu = _refusal(bad_url^)
-    assert_true(bu.find(String("--heartbeat-url")) >= 0, "url: " + bu)
+    assert_true(bu.find(String("--heartbeat-url")).or_else(-1) >= 0, "url: " + bu)
 
     # CONTROL: the base set itself is accepted, so each refusal above is the
     # one flag's.

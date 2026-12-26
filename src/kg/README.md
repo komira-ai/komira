@@ -697,7 +697,7 @@ closed while the edge another source states stays open:
 <!-- mojo-hidden
 from std.testing import assert_equal, assert_true
 -->
-```mojo
+```mojo module
 from kg import (
     IngestConfig,
     SnapshotWorkingSet,

@@ -2156,7 +2156,7 @@ impl<'a> AwsEmitter<'a> {
         self.blank();
         self.line("    The connector factory is a `def () raises thin -> C` function");
         self.line("    pointer (a code pointer, no heap); the credential source is moved");
-        self.line("    in. No field is an `UnsafePointer`.");
+        self.line("    in. No field is a `Pointer`.");
         self.blank();
         self.line("    `http_config` is the caller's and has no default: the HTTP client is");
         self.line("    built inside `send_sigv4_signed_request`, so this argument is the only");

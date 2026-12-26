@@ -91,5 +91,5 @@ def body_name(i: Int) -> String:
     """`000.json`, `001.json`, ...: sorted order is send order."""
     var s = String(i)
     while s.byte_length() < 3:
-        s = String("0") + s
+        s = String("0") + s.copy()
     return s + String(".json")

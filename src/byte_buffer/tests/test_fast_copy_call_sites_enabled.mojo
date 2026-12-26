@@ -403,10 +403,10 @@ def test_auto_crosses_libc_handoff() raises -> None:
                 count=n,
             )
             fast_copy_bytes(
-                Span[UInt8, origin_of(mine)](
+                Span(
                     unsafe_ptr=mine.unsafe_ptr() + dst_off, length=n
                 ),
-                Span[UInt8, origin_of(src)](
+                Span(
                     unsafe_ptr=src.unsafe_ptr() + src_off, length=n
                 ),
             )

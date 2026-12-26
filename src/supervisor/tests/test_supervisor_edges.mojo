@@ -94,14 +94,14 @@ def _spawned(pid: Int32) raises:
 
 
 def _setenv(name: String, value: String):
-    # SAFETY: both locals are rebound to `var` so as_c_string_slice() can be
+    # SAFETY: both locals are rebound to `var` so as_c_string_span() can be
     # called; setenv copies both strings before returning; both are anchored
     # past the call.
     var n = name
     var v = value
     _ = external_call["setenv", Int32](
-        n.as_c_string_slice().unsafe_ptr(),
-        v.as_c_string_slice().unsafe_ptr(),
+        n.as_c_string_span().ptr(),
+        v.as_c_string_span().ptr(),
         Int32(1),
     )
     _ = n
@@ -440,7 +440,7 @@ def test_exit_watch_posts_the_cookie_on_exit_and_unwatch_closes() raises:
         _ = watch_process_exit(efd, Int32(-1), UInt64(1))
     except e:
         raised = String(e)
-    assert_true(raised.find("pidfd_open failed") >= 0, "bad pid: " + raised)
+    assert_true(raised.find("pidfd_open failed").or_else(-1) >= 0, "bad pid: " + raised)
 
     var sup = Supervisor()
     var pid = sup.spawn(ChildSpec.shell(String("sleep 0.3")))

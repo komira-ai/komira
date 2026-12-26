@@ -303,8 +303,8 @@ def test_malformed_compact_shapes_are_refused_before_any_fetch() raises:
     bad.append(good + String(".x"))  # four segments
     bad.append(good + String("="))  # padding (RFC 7515 section 2: none)
     bad.append(String(".") + good)  # empty header segment
-    bad.append(String(good[byte = 0 : good.find(String(".")) + 1]) + String(".sig"))
-    bad.append(String(good[byte = 0 : good.rfind(String(".")) + 1]))  # no sig
+    bad.append(String(good[byte = 0 : good.find(String(".")).or_else(-1) + 1]) + String(".sig"))
+    bad.append(String(good[byte = 0 : good.rfind(String(".")).or_else(-1) + 1]))  # no sig
     for i in range(len(bad)):
         var out = rig.verifier.verify(bad[i])
         assert_equal(out.reason, String(REASON_MALFORMED_TOKEN), "case " + String(i))

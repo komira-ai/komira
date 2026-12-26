@@ -184,7 +184,7 @@ def test_old_file_nullfills_new_column_after_evolution() raises:
     for i in range(len(mb)):
         meta += chr(Int(mb[i]))
     assert_true(
-        meta.find('"current-schema-id":1') >= 0,
+        meta.find('"current-schema-id":1').or_else(-1) >= 0,
         "metadata current-schema-id bumped to 1 after add-column",
     )
 

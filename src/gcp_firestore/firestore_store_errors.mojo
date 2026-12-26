@@ -101,7 +101,7 @@
 # service named `404` would otherwise turn every TRANSPORT error about it into
 # an absent-object verdict.
 #
-# Encapsulation: pure value functions over String / Error. ZERO UnsafePointer,
+# Encapsulation: pure value functions over String / Error. ZERO Pointer,
 # ZERO wildcard origins, ZERO unsafe_from_address, ZERO FFI.
 # =============================================================================
 
@@ -269,7 +269,7 @@ def defusing_changed(s: String) -> Bool:
     emitted message states that a rewrite happened (a silent rewrite of an
     operator-facing string is its own small lie)."""
     for t in range(_N_TOKENS):
-        if s.find(String(_token(t))) >= 0:
+        if s.find(String(_token(t))).or_else(-1) >= 0:
             return True
     return False
 
@@ -283,22 +283,22 @@ def store_error_says_precondition(msg: String) -> Bool:
     """The consumer-side `_is_precondition_failed` substring predicate, token
     for token — the predicate the emitted message will be read by."""
     return (
-        msg.find("StoreError[PRECONDITION]") >= 0
-        or msg.find("precondition") >= 0
-        or msg.find("Precondition") >= 0
-        or msg.find("PreconditionFailed") >= 0
-        or msg.find("412") >= 0
+        msg.find("StoreError[PRECONDITION]").or_else(-1) >= 0
+        or msg.find("precondition").or_else(-1) >= 0
+        or msg.find("Precondition").or_else(-1) >= 0
+        or msg.find("PreconditionFailed").or_else(-1) >= 0
+        or msg.find("412").or_else(-1) >= 0
     )
 
 
 def store_error_says_not_found(msg: String) -> Bool:
     """The consumer-side `_is_not_found` substring predicate, token for token."""
     return (
-        msg.find("StoreError[NOT_FOUND]") >= 0
-        or msg.find("not_found") >= 0
-        or msg.find("NotFound") >= 0
-        or msg.find("NoSuchKey") >= 0
-        or msg.find("404") >= 0
+        msg.find("StoreError[NOT_FOUND]").or_else(-1) >= 0
+        or msg.find("not_found").or_else(-1) >= 0
+        or msg.find("NotFound").or_else(-1) >= 0
+        or msg.find("NoSuchKey").or_else(-1) >= 0
+        or msg.find("404").or_else(-1) >= 0
     )
 
 
@@ -334,7 +334,7 @@ def firestore_http_status(err: String) -> Int:
     path routinely contains digits (`api-service-us-central1`). Anchoring on
     the frame gcp_core writes is the difference between a status and a
     coincidence."""
-    var at = err.find(": HTTP ")
+    var at = err.find(": HTTP ").or_else(-1)
     if at < 0:
         return -1
     var bs = err.as_bytes()

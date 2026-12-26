@@ -116,18 +116,18 @@ assert_equal(rows.row(0).get_text(0), "bolt")
 assert_equal(rows.row(0).get_int8(1), Int64(40))
 
 # Move "nut" from new to done only if it is still new: the guard is the filter.
-var guard = List[Pred]()
-guard.append(Pred.eq("name", DbValue.text("nut")))
-guard.append(Pred.eq("state", DbValue.text("new")))
+var `guard` = List[Pred]()
+`guard`.append(Pred.eq("name", DbValue.text("nut")))
+`guard`.append(Pred.eq("state", DbValue.text("new")))
 var updates = List[DbColVal]()
 updates.append(DbColVal.bind("state", DbValue.text("done")))
 var changed = db.conditional_update[RT](
-    reactor, "items", Filter.all_of(guard.copy()), updates.copy(),
+    reactor, "items", Filter.all_of(`guard`.copy()), updates.copy(),
     False, Optional[String](), List[String](),
 )
 assert_equal(changed, UInt64(1))
 var again = db.conditional_update[RT](
-    reactor, "items", Filter.all_of(guard^), updates^,
+    reactor, "items", Filter.all_of(`guard`^), updates^,
     False, Optional[String](), List[String](),
 )
 assert_equal(again, UInt64(0))  # the guard no longer matches

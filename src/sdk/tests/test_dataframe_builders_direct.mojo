@@ -357,7 +357,7 @@ def test_join_merges_the_registries() raises:
     var sb = SchemaBuilder()
     sb.add_field(Field("a", ArrowType.INT64, False))
     var arr = PrimitiveArray[DType.int64].allocate(1)
-    arr._typed_ptr_mut().store[width=1](0, Int64(5))
+    arr._typed_ptr_mut().unsafe_store[width=1](0, Int64(5))
     var b = RecordBatchBuilder()
     b.add_column(Column.from_primitive[DType.int64](arr))
     var right = InMemoryRegistry()

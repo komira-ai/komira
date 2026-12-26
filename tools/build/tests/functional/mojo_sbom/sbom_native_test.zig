@@ -107,9 +107,9 @@ test "every SBOM names the Mojo compiler of the toolchain pin last" {
         try expectPinned(
             s.components[s.components.len - 1],
             "toolchain:mojo-compiler",
-            "1.1.0",
-            "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0",
-            "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda",
+            "1.3.0",
+            "447ca10a96813d70f8ae7e8cb6e5d0b43b426081456d1cd1b15eea78388448b4",
+            "https://conda.modular.com/max/linux-64/mojo-compiler-1.3.0-release.conda",
         );
     }
 }

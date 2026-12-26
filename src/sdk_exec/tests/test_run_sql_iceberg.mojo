@@ -104,7 +104,7 @@ def _new_context() raises -> EngineContext:
 def _put(path: String, text: String) raises:
     var fh = open(path, "w")
     fh.write(text)
-    fh.close()
+    fh^.close()
 
 
 def _table(name: String, with_hint: Bool = True) raises -> String:
@@ -355,7 +355,7 @@ def test_an_iceberg_table_and_a_parquet_table_in_one_query() raises:
     var bytes = write_record_batch_to_parquet_bytes(_ids(1, 5))
     var fh = open(pq_dir + "/p.parquet", "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     var ctx = _new_context()
     register_parquet(ctx, "p", pq_dir + "/p.parquet")
     assert_equal(_count(ctx, "SELECT count(*) FROM p"), 5)

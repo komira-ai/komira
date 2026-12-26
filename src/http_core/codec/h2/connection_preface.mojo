@@ -12,7 +12,7 @@
 # as a connection PROTOCOL_ERROR; sending GOAWAY for a misbehaved
 # client that may not even be an HTTP/2 client is wasted I/O).
 #
-# No UnsafePointer in any public sig. No
+# No Pointer in any public sig. No
 # wildcard origin.
 # =============================================================================
 

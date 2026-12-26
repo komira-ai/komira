@@ -26,7 +26,7 @@
 # linearizes conditional PUTs server-side; the spinlock models that).
 #
 # Encapsulation discipline:
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcard origins / `unsafe_from_address`.
 #   * Shared state behind `ArcPointer` (the sanctioned shared-ownership
 #     pointer — this is genuinely shared cross-thread
@@ -35,7 +35,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI32
-from std.memory import alloc, ArcPointer, OwnedPointer, UnsafePointer
+from std.memory import ArcPointer, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from objectstore.path import Path
 from objectstore.refined_store import (
@@ -158,7 +159,7 @@ struct _SharedMap(Movable, Deinitable):
     def __init__(out self):
         self.entries = List[_SharedEntry]()
         self.etag_counter = Int64(0)
-        var raw = alloc[AtomicI32](1)
+        var raw = unsafe_alloc[AtomicI32](1)
         raw[] = AtomicI32(Int32(0))
         self.lock = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=raw
@@ -224,7 +225,7 @@ struct SharedInMemoryConditionalStore(
     def _release(self):
         ref m = self._map[]
         AtomicI32.store(
-            UnsafePointer(to=m.lock[]).unsafe_bitcast[Scalar[DType.int32]](), Int32(0)
+            Pointer(to=m.lock[]).unsafe_bitcast[Scalar[DType.int32]](), Int32(0)
         )
 
     def _find(self, key: String) -> Int:
@@ -378,7 +379,7 @@ struct SharedInMemoryConditionalStore(
         var p = prefix.raw()
         # Isolate the shard-DISCOVERY LIST (the `/_lineage/` keyspace) from the
         # LEAF's WAL-head + catalog LISTs (adaptive index sharding).
-        if p.find("/_lineage/") >= 0:
+        if p.find("/_lineage/").or_else(-1) >= 0:
             self._map[].n_list_lineage += Int64(1)
         var objects = List[ObjectMeta]()
         ref m = self._map[]

@@ -649,7 +649,7 @@ def _route53_bare_id(id: String) -> String:
     """The part of a Route 53 Id after its last `/`, as botocore's
     `fix_route53_ids` sends it: `/hostedzone/Z1D633PJN98FT9` is
     `Z1D633PJN98FT9`, and an Id with no `/` is itself."""
-    var slash = id.rfind("/")
+    var slash = id.rfind("/").or_else(-1)
     if slash < 0:
         return id.copy()
     return String(id[byte=slash + 1 :])

@@ -68,7 +68,7 @@ def _suffix(s: String) -> String:
 
 
 def _has(s: String, needle: String) -> Bool:
-    return s.find(needle) >= 0
+    return s.find(needle).or_else(-1) >= 0
 
 
 def _fixed_anchor() -> CalibrationAnchor:
@@ -274,12 +274,12 @@ def test_arena_spill_long_string() raises:
     )
     var lines = drain_to_lines(ring2, dict, anchor)
     assert_equal(len(lines), 1)
-    assert_true(lines[0].find(String("msg ")) >= 0)
+    assert_true(lines[0].find(String("msg ")).or_else(-1) >= 0)
     # The 100-x payload survived the spill round-trip.
     var xs = String("")
     for _ in range(100):
         xs += "x"
-    assert_true(lines[0].find(xs) >= 0)
+    assert_true(lines[0].find(xs).or_else(-1) >= 0)
 
 
 def test_microbench_emit() raises:

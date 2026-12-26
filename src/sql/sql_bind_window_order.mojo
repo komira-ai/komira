@@ -492,7 +492,7 @@ def _bind_window_projection(stmt: SelectStmt, schema: Schema, scope: BindScope, 
             # the input `v`. Such a window is computed under an internal name
             # and aliased back in pass 2.
             if _schema_has_col(schema, out_name):
-                out_name = String("_w_shadow_") + String(i) + String("_") + out_name
+                out_name = String("_w_shadow_") + String(i) + String("_") + out_name.copy()
             plan = _apply_window(item.expr, schema, scope, out_name, plan^)
         else:
             _collect_windows(item.expr, hidden, nested)

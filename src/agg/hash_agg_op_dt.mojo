@@ -42,7 +42,7 @@
 # template would touch every one of their call sites.
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any signature.
+#   - NO `Pointer` in any signature.
 #   - NO wildcard origins — `bo: Origin[mut=False]` threads the per-batch
 #     lifetime witness.
 #   - POD-only field-less conformers + adapter (slab-safe: `StateTy` is a POD

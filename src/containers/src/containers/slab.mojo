@@ -29,7 +29,7 @@
 #      (CAS is atomic). Concurrent mutation of non-Atomic fields by
 #      DIFFERENT threads on the SAME slot is UB.
 #   4. The primitive lives IN `slab.mojo`; callers only see `get_mut_interior`,
-#      never the internal `_wild_ptr()` path or raw `UnsafePointer`.
+#      never the internal `_wild_ptr()` path or raw `Pointer`.
 #
 # `_mut_ptr(self, i)` is a deprecated pointer-returning alias that forwards
 # to `get_mut_interior`.
@@ -72,7 +72,8 @@
 #   with stdlib List[Int].
 # =============================================================================
 
-from std.memory import UnsafePointer, unsafe_memset, unsafe_uninit_move_n
+from std.memory import Pointer, unsafe_memset, unsafe_uninit_move_n
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 from std.sys import size_of
 
@@ -106,7 +107,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
     """
 
     # SAFETY: List[UInt8] holds the heap allocation. We treat its bytes as
-    # a strided T buffer via unsafe_ptr().bitcast[T](). UInt8 is Copyable +
+    # a strided T buffer via unsafe_ptr().unsafe_bitcast[T](). UInt8 is Copyable +
     # Deinitable so List[UInt8] auto-synths Movable.
     var _bytes: List[UInt8]
     var _len_t: Int
@@ -225,7 +226,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
         # bitcast is sound while self._bytes is still live (auto-drop of
         # fields runs AFTER this __deinit__ body).
         if self._len_t > 0:
-            var t_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
+            var t_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
             for i in range(self._len_t):
                 (t_ptr + i).unsafe_deinit_pointee()
 
@@ -262,13 +263,13 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
     # =========================================================================
     # Element access -- universal (any T: Deinitable)
     # -------------------------------------------------------------------------
-    # __getitem__ returns `ref [self._bytes] T` (the compiler
+    # __getitem__ returns a ref into `self._bytes`, at the origin of its elements (the compiler
     # tracks liveness transitively through `self`, so callers see a
     # functionally-equivalent borrow).
     # =========================================================================
 
     @always_inline
-    def __getitem__(ref self, idx: Int) -> ref [self._bytes] Self.T:
+    def __getitem__(ref self, idx: Int) -> ref [type_of(Span(self._bytes)).origin] Self.T:
         """Return a reference to slot `idx`.
 
         PANICS if idx >= _len_t or idx < 0. Returns a tight-origin ref
@@ -284,11 +285,11 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
         # SAFETY: idx is bounds-checked. The bitcast is sound while
         # self._bytes is live (which it is -- we are inside a method on
         # self and the returned ref borrows through self._bytes).
-        var t_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
+        var t_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
         return (t_ptr + idx)[]
 
     @always_inline
-    def get(ref self, idx: Int) -> ref [self._bytes] Self.T:
+    def get(ref self, idx: Int) -> ref [type_of(Span(self._bytes)).origin] Self.T:
         """Return a reference to slot `idx`. Identical semantics to
         `__getitem__`.
         """
@@ -297,7 +298,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
             "Slab.get: index out of bounds",
         )
         # SAFETY: idx is bounds-checked. See __getitem__.
-        var t_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
+        var t_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
         return (t_ptr + idx)[]
 
     # =========================================================================
@@ -342,7 +343,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
         # idx >= _len_t, so by I3/I4 it holds no live value: writing without
         # dropping neither leaks nor double-frees. The typed pointer keeps
         # `self._bytes`'s concrete origin and does not leave this body.
-        var t_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
+        var t_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
         (t_ptr + idx).unsafe_write(init_fn())
 
     # =========================================================================
@@ -353,7 +354,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
     # origin-generic over `o: MutOrigin`, NOT `self`. Inside
     # the accessor body, subfield access yields `ref [o.<field>] U`, so the
     # accessor must widen back to `ref [o] U` via
-    # `UnsafePointer(to=inner).unsafe_origin_cast[o]()[]`.
+    # `Pointer(to=inner).unsafe_origin_cast[o]()[]`.
     # =========================================================================
 
     @always_inline
@@ -377,12 +378,12 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
             "Slab.field_load_i64: idx out of bounds",
         )
         # SAFETY: idx bounds-checked. Widen slot-ref from `self._bytes`
-        # origin to `origin_of(self)` via UnsafePointer+unsafe_origin_cast
+        # origin to `origin_of(self)` via Pointer+unsafe_origin_cast
         # so the field_accessor's `o: MutOrigin` parameter can unify with
         # the slab-level origin.
         var t_ptr = (
             self._bytes.unsafe_ptr()
-            .bitcast[Self.T]()
+            .unsafe_bitcast[Self.T]()
             .unsafe_origin_cast[origin_of(self)]()
         )
         ref slot = (t_ptr + idx)[]
@@ -410,7 +411,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
         # the slot-ref origin to `origin_of(self)` before the accessor.
         var t_ptr = (
             self._bytes.unsafe_ptr()
-            .bitcast[Self.T]()
+            .unsafe_bitcast[Self.T]()
             .unsafe_origin_cast[origin_of(self)]()
         )
         ref slot = (t_ptr + idx)[]
@@ -424,7 +425,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
     def clear(mut self):
         """Destroy all live slots; set _len_t = 0. Keeps _bytes allocated."""
         if self._len_t > 0:
-            var t_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
+            var t_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
             for i in range(self._len_t):
                 (t_ptr + i).unsafe_deinit_pointee()
             self._len_t = 0
@@ -534,7 +535,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
             "Slab.__setitem__: index out of bounds",
         )
         # SAFETY: idx is bounds-checked; slot is initialized (idx < _len_t).
-        var t_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
+        var t_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
         (t_ptr + idx).unsafe_deinit_pointee()
         (t_ptr + idx).unsafe_write(value^)
 
@@ -547,7 +548,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
             "Slab.set: index out of bounds",
         )
         # SAFETY: idx is bounds-checked; slot is initialized (idx < _len_t).
-        var t_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
+        var t_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
         (t_ptr + idx).unsafe_deinit_pointee()
         (t_ptr + idx).unsafe_write(value^)
 
@@ -578,8 +579,8 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
         # take_pointee moves the old occupant out; init_pointee_move
         # installs `value` byte-aligned. No leak (old returned), no
         # double-free (slot stays initialized exactly once at all times).
-        var t_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
-        var old = (t_ptr + idx).take_pointee()
+        var t_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
+        var old = (t_ptr + idx).unsafe_take_pointee()
         (t_ptr + idx).unsafe_write(value^)
         return old^
 
@@ -597,7 +598,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
         if self._len_t < self._cap_t:
             # SAFETY: len_t < cap_t means slot _len_t is in-bounds and
             # uninitialized. init_pointee_move initializes it.
-            var t_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
+            var t_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
             (t_ptr + self._len_t).unsafe_write(value^)
             self._len_t += 1
             return
@@ -615,7 +616,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
             new_cap = _MIN_CAP_T
         self._reserve_t(new_cap)
         # SAFETY: after _reserve_t, slot _len_t is in-bounds and uninitialized.
-        var t_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
+        var t_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
         (t_ptr + self._len_t).unsafe_write(value^)
         self._len_t += 1
 
@@ -624,9 +625,9 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
         if self._len_t == 0:
             return None
         # SAFETY: _len_t > 0 so slot _len_t - 1 is initialized.
-        var t_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
+        var t_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
         self._len_t -= 1
-        var val = (t_ptr + self._len_t).take_pointee()
+        var val = (t_ptr + self._len_t).unsafe_take_pointee()
         return val^
 
     def extend(mut self, var src: Self):
@@ -647,10 +648,10 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
                 new_cap = new_cap * 2
             self._reserve_t(new_cap)
         # SAFETY: bounds are in range for both sides after reserve.
-        var dst_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
-        var src_ptr = src._bytes.unsafe_ptr().bitcast[Self.T]()
+        var dst_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
+        var src_ptr = src._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
         for i in range(n):
-            var val = (src_ptr + i).take_pointee()
+            var val = (src_ptr + i).unsafe_take_pointee()
             (dst_ptr + self._len_t + i).unsafe_write(val^)
         self._len_t += n
         # Src slots [0, n) have been moved-out; prevent src.__deinit__ from
@@ -679,10 +680,10 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
                 new_cap = new_cap * 2
             self._reserve_t(new_cap)
         # SAFETY: bounds are in range for both sides after reserve.
-        var dst_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
-        var src_ptr = src._bytes.unsafe_ptr().bitcast[Self.T]()
+        var dst_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
+        var src_ptr = src._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
         for i in range(n):
-            var val = (src_ptr + i).take_pointee()
+            var val = (src_ptr + i).unsafe_take_pointee()
             (dst_ptr + self._len_t + i).unsafe_write(val^)
         self._len_t += n
         # Src slots [0, n) have been moved-out; mark src empty so its
@@ -699,11 +700,11 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
         # SAFETY: idx is bounds-checked. take_pointee moves out of the
         # slot (pointee is now invalid); subsequent slots are shifted via
         # take_pointee/init_pointee_move pairs.
-        var t_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
-        var val = (t_ptr + idx).take_pointee()
+        var t_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
+        var val = (t_ptr + idx).unsafe_take_pointee()
         var tail = self._len_t - idx - 1
         for i in range(tail):
-            var moved = (t_ptr + idx + 1 + i).take_pointee()
+            var moved = (t_ptr + idx + 1 + i).unsafe_take_pointee()
             (t_ptr + idx + i).unsafe_write(moved^)
         self._len_t -= 1
         return val^
@@ -719,7 +720,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
         in forward order before dropping the slab. Prefer it over the
         pointer pattern:
 
-            for i in range(len): val = slab._mut_ptr(i).take_pointee()
+            for i in range(len): val = slab._mut_ptr(i).unsafe_take_pointee()
             slab.set_len(0)
 
         with the safer:
@@ -795,8 +796,8 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
         )
         # SAFETY: idx bounds-checked; we do not touch `_len_t`, so the
         # destructor contract shifts to the caller (documented above).
-        var t_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
-        return (t_ptr + idx).take_pointee()
+        var t_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
+        return (t_ptr + idx).unsafe_take_pointee()
 
     def swap_remove(mut self, idx: Int) -> Self.T:
         """Remove slot `idx` in O(1) by swapping the last slot into its
@@ -805,11 +806,11 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
             idx >= 0 and idx < self._len_t,
             "Slab.swap_remove: index out of bounds",
         )
-        var t_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
-        var val = (t_ptr + idx).take_pointee()
+        var t_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
+        var val = (t_ptr + idx).unsafe_take_pointee()
         var last = self._len_t - 1
         if idx != last:
-            var moved = (t_ptr + last).take_pointee()
+            var moved = (t_ptr + last).unsafe_take_pointee()
             (t_ptr + idx).unsafe_write(moved^)
         self._len_t -= 1
         return val^
@@ -828,10 +829,10 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
             )
             # SAFETY: both sides have _len_t initialized slots at the
             # start; we move each T then set the new List as our storage.
-            var src_ptr = self._bytes.unsafe_ptr().bitcast[Self.T]()
-            var dst_ptr = new_bytes.unsafe_ptr().bitcast[Self.T]()
+            var src_ptr = self._bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
+            var dst_ptr = new_bytes.unsafe_ptr().unsafe_bitcast[Self.T]()
             for i in range(self._len_t):
-                var moved = (src_ptr + i).take_pointee()
+                var moved = (src_ptr + i).unsafe_take_pointee()
                 (dst_ptr + i).unsafe_write(moved^)
         # Replace self._bytes. Old List[UInt8] auto-drops its (now
         # moved-out, byte-only) buffer; T-level slots were already handed
@@ -850,7 +851,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
     # =========================================================================
 
     @always_inline
-    def _wild_ptr(self) -> UnsafePointer[Self.T, MutUntrackedOrigin]:
+    def _wild_ptr(self) -> Pointer[Self.T, MutUntrackedOrigin]:
         """T-typed base pointer with a wildcard origin (module-internal).
 
         SAFETY: wildcard origin — compiler does NOT track use-after-move.
@@ -859,7 +860,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
         """
         return self._bytes.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
-        ]().bitcast[Self.T]()
+        ]().unsafe_bitcast[Self.T]()
 
     # =========================================================================
     # Interior-mutability primitive -- PERMANENT
@@ -944,7 +945,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
         #     this call site.
         # (4) Atomic-discipline is caller-carried per the contract.
         #
-        # `_wild_ptr()` returns `UnsafePointer[Self.T, MutExternalOrigin]`
+        # `_wild_ptr()` returns `Pointer[Self.T, MutExternalOrigin]`
         # pointing at slot 0 of the byte-backed buffer. Offsetting by
         # `i` and dereferencing yields the `ref [MutExternalOrigin] T`.
         # The wildcard-origin laundering is confined to this one line
@@ -954,17 +955,17 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
     # =========================================================================
     # Deprecated alias for `get_mut_interior`
     # -------------------------------------------------------------------------
-    # `_mut_ptr(self, i) -> UnsafePointer[Self.T, ...]` is the
+    # `_mut_ptr(self, i) -> Pointer[Self.T, ...]` is the
     # pointer-returning spelling of the interior-mutability primitive
     # `get_mut_interior` (which returns a `ref`). Prefer
     # `slab.get_mut_interior(i)` over `slab._mut_ptr(i)[]`, and
-    # `UnsafePointer(to=slab.get_mut_interior(i))` over `slab._mut_ptr(i)`.
+    # `Pointer(to=slab.get_mut_interior(i))` over `slab._mut_ptr(i)`.
     # =========================================================================
 
     @always_inline
-    def _mut_ptr(self, i: Int) -> UnsafePointer[Self.T, MutUntrackedOrigin]:
+    def _mut_ptr(self, i: Int) -> Pointer[Self.T, MutUntrackedOrigin]:
         """DEPRECATED — use `get_mut_interior(i)` for the interior-mutability
-        ref, or `UnsafePointer(to=get_mut_interior(i))` when a pointer is
+        ref, or `Pointer(to=get_mut_interior(i))` when a pointer is
         required.
 
         Same wildcard-origin, same semantics as `get_mut_interior`;
@@ -981,7 +982,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
     @always_inline
     def _unsafe_as_pointer(
         self,
-    ) -> UnsafePointer[Self.T, MutUntrackedOrigin]:
+    ) -> Pointer[Self.T, MutUntrackedOrigin]:
         """Base pointer with a wildcard origin, for `@parameter parallelize`
         captures: the raw pointer is lifted out of `mut self` so the
         closure can access disjoint worker slots without re-borrowing
@@ -998,7 +999,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
     @always_inline
     def _unsafe_ptr[
         _mut: Bool, o: Origin[mut=_mut], //,
-    ](ref [o] self) -> UnsafePointer[Self.T, o]:
+    ](ref [o] self) -> Pointer[Self.T, o]:
         """Return a pointer to the base of the T array with ORIGIN TIED to
         `self` (and therefore to the owning container — e.g. the RecordBatch
         whose `_columns` Slab this is).
@@ -1016,7 +1017,7 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
         Origin `o` is inferred from the receiver borrow `ref [o] self`,
         binding the returned pointer's lifetime to `self`; the compiler
         tracks every deref site against `self`'s liveness. Callers that
-        immediately chain `+ i` / `.bitcast[...]()` / `[]` are unaffected
+        immediately chain `+ i` / `.unsafe_bitcast[...]()` / `[]` are unaffected
         (those ops preserve the origin). Callers that need a TRULY
         lifetime-severed pointer for a parallelize-closure capture must use
         the explicitly-wildcard `_unsafe_as_pointer` instead.
@@ -1042,14 +1043,14 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
         # into its byte buffer and `free`s the source). The pointer is
         # encapsulated BY the Slab here, not leaked outward. See the
         # docstring below.
-        data: UnsafePointer[_T, MutUntrackedOrigin],
+        data: Pointer[_T, MutUntrackedOrigin],
         size: Int,
         capacity: Int,
     ) -> Slab[_T]:
         """Adopt a raw buffer into a typed Slab.
 
         Parallel combine helpers build an output buffer via raw
-        `alloc[T](n)` for parallelize worker-slot mutation and return the
+        `unsafe_alloc[T](n)` for parallelize worker-slot mutation and return the
         base pointer; this adopts it into a Slab.
 
         Movable-gated via an explicit `_T` parameter (no default —
@@ -1066,18 +1067,18 @@ struct Slab[T: Movable & Deinitable](Movable, Sized):
             # into the new slab's byte buffer. Both buffers have room
             # for `capacity` slots; the destination starts uninitialized.
             # b2: `uninit_move_n` requires a `Movable` pointee. `_wild_ptr()`
-            # returns `UnsafePointer[_T, ...]` carrying only the struct's
+            # returns `Pointer[_T, ...]` carrying only the struct's
             # weaker `Deinitable` bound; bitcast to the enclosing
             # method's `_T` (`Movable & Deinitable`) re-establishes
             # the Movable pointee trait `uninit_move_n` needs.
             unsafe_uninit_move_n[overlapping=False](
-                dest=slab._wild_ptr().bitcast[_T](),
+                dest=slab._wild_ptr().unsafe_bitcast[_T](),
                 src=data,
                 count=size,
             )
             slab._len_t = size
         if capacity > 0:
-            data.free()
+            data.unsafe_free()
         return slab^
 
     @staticmethod

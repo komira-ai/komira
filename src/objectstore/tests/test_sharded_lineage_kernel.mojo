@@ -29,7 +29,7 @@
 # from the broker's i64/segment `_base` fold-body guards (test_sublineage_base_fold
 # / test_sublineage_segment_fold), which stay GREEN unchanged.
 #
-# Encapsulation / heap-reuse: ZERO UnsafePointer / wildcard origin / unsafe_from_address.
+# Encapsulation / heap-reuse: ZERO Pointer / wildcard origin / unsafe_from_address.
 # All state is value / List / POD. No byte-slab element introduced.
 # =============================================================================
 
@@ -96,7 +96,7 @@ def test_claim_writer_shard_ids() raises:
     assert_true(a != c, "distinct role -> distinct shard_id")
     # The role axis keeps a drain writer and a default writer disjoint even at
     # the SAME (node, pid, worker) — the cross-role `_HEAD` collision guard.
-    assert_true(c.find("drain") >= 0, "role prefix present in shard_id")
+    assert_true(c.find("drain").or_else(-1) >= 0, "role prefix present in shard_id")
     # A writer can NEVER claim the reserved fold-target.
     assert_false(_Kernel.is_reserved(a), "writer shard is not reserved")
     assert_false(_Kernel.is_reserved(c), "drain writer shard is not reserved")

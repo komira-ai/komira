@@ -296,7 +296,7 @@ def test_default_signals_reset_an_ignored_signal() raises:
     assert_equal(reset, String("SigIgn:\t0000000000000000"), "nothing ignored")
     var last = String(inherited[byte=inherited.byte_length() - 1 :])
     assert_true(
-        String("13579bdf").find(last) >= 0,
+        String("13579bdf").find(last).or_else(-1) >= 0,
         "CONTROL: without the flag SIGHUP (bit 0) stays ignored: " + inherited,
     )
     print("  test_default_signals_reset_an_ignored_signal: PASS")

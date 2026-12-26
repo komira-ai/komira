@@ -44,7 +44,7 @@
 # uses `seen` (visible via `finalize`'s OutputSchema nullability) to emit
 # NULL for unseen groups in SQL.
 #
-# Mojo discipline: no UnsafePointer in signatures, no wildcard origins,
+# Mojo discipline: no Pointer in signatures, no wildcard origins,
 # file < 1000 LOC.
 # =============================================================================
 

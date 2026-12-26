@@ -39,7 +39,7 @@
 # both raise `StoreError[PRECONDITION] ... status=412` — the backend's error,
 # passed through unchanged.
 #
-# Encapsulation: no UnsafePointer in any public signature, no wildcard
+# Encapsulation: no Pointer in any public signature, no wildcard
 # origin. The factory field is a thin function pointer: a code address, no
 # heap.
 # =============================================================================
@@ -93,7 +93,7 @@ def _version_to_generation(version: String) raises -> Int64:
     var max_mod10 = Int64(7)  # Int64.MAX % 10
     var acc = Int64(0)
     for i in range(n):
-        var c = ord(version[byte=i])
+        var c = Int(version.as_bytes()[i])
         if c < ord("0") or c > ord("9"):
             raise Error(
                 String("GcsConditionalStore.compare_and_swap: malformed")

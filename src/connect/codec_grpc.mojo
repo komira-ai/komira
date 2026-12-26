@@ -20,7 +20,7 @@
 # primitives that BOTH the server and the gRPC client share (one
 # implementation, no parallel API).
 #
-# Encapsulation: NO UnsafePointer in any public sig; ZERO wildcard origins.
+# Encapsulation: NO Pointer in any public sig; ZERO wildcard origins.
 # =============================================================================
 
 from .envelope import (

@@ -440,7 +440,7 @@ def read_systemctl_show(text: String) raises UnitTextError -> ShownUnit:
     var keys = List[String]()
     var values = List[String]()
     for line in _lines(text):
-        var at = line.find("=")
+        var at = line.find("=").or_else(-1)
         if at < 0:
             continue
         keys.append(String(line[byte=0:at]))
@@ -713,7 +713,7 @@ def read_launchctl_print(text: String) raises UnitTextError -> PrintedJob:
         elif line.endswith("{"):
             depth += 1
         elif inside:
-            var at = line.find(" = ")
+            var at = line.find(" = ").or_else(-1)
             if at >= 0:
                 keys.append(String(line[byte=0:at].strip()))
                 values.append(String(line[byte = at + 3 :].strip()))
@@ -742,7 +742,7 @@ def read_launchctl_print(text: String) raises UnitTextError -> PrintedJob:
     if exit_at >= 0 and values[exit_at] != "(never exited)":
         var value = String(values[exit_at])
         var digits = String(value)
-        var colon = value.find(":")
+        var colon = value.find(":").or_else(-1)
         if colon >= 0:
             digits = String(value[byte=0:colon])
         last_exit_status = Optional[Int](
@@ -754,7 +754,7 @@ def read_launchctl_print(text: String) raises UnitTextError -> PrintedJob:
     if signal_at >= 0:
         var value = String(values[signal_at])
         var digits = String(value)
-        var colon = value.rfind(":")
+        var colon = value.rfind(":").or_else(-1)
         if colon >= 0:
             digits = String(value[byte = colon + 1 :])
         last_terminating_signal = Optional[Int](

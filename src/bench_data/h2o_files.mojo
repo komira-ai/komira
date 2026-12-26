@@ -99,7 +99,7 @@ def write_new_file(cache_dir: String, relative_path: String, bytes: List[UInt8])
     var full = cache_dir + "/" + relative_path
     if exists(full):
         raise Error("write_new_file: " + full + " exists; it is never overwritten")
-    var slash = relative_path.rfind("/")
+    var slash = relative_path.rfind("/").or_else(-1)
     if slash > 0:
         makedirs(cache_dir + "/" + String(relative_path[byte=0:slash]), exist_ok=True)
     var failure = String()

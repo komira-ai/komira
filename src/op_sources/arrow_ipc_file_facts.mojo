@@ -112,7 +112,7 @@ def read_arrow_ipc_file_facts(path: String) raises -> ArrowIpcFileFacts:
     """
     var fh = _open(path)
     var facts = _facts_of(path, fh)
-    fh.close()
+    fh^.close()
     return facts^
 
 

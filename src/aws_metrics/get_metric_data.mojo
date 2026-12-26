@@ -127,11 +127,11 @@ def ecs_service_dimensions(service_arn: String) raises -> List[CloudWatchDimensi
     the service name alone matches that name in every cluster of the account,
     and returns numbers that are another service's."""
     var marker = String(":service/")
-    var at = service_arn.find(marker)
+    var at = service_arn.find(marker).or_else(-1)
     if not service_arn.startswith(String("arn:")) or at < 0:
         raise Error("not an ECS service ARN (want arn:...:service/<cluster>/<service>)")
     var rest = String(service_arn[byte = at + marker.byte_length() :])
-    var slash = rest.find(String("/"))
+    var slash = rest.find(String("/")).or_else(-1)
     if slash <= 0:
         raise Error(
             "an ECS service ARN without a cluster cannot be dimensioned: the"
@@ -139,7 +139,7 @@ def ecs_service_dimensions(service_arn: String) raises -> List[CloudWatchDimensi
         )
     var cluster = String(rest[byte=0:slash])
     var service = String(rest[byte = slash + 1 :])
-    if service.byte_length() == 0 or service.find(String("/")) >= 0:
+    if service.byte_length() == 0 or service.find(String("/")).or_else(-1) >= 0:
         raise Error("an ECS service ARN names no service after its cluster")
     var out = List[CloudWatchDimension]()
     out.append(CloudWatchDimension(String("ClusterName"), cluster^))

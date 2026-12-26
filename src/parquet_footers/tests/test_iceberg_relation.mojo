@@ -76,7 +76,7 @@ comptime _METADATA: String = (
 def _put(path: String, text: String) raises:
     var fh = open(path, "w")
     fh.write(text)
-    fh.close()
+    fh^.close()
 
 
 def _table(name: String, with_hint: Bool) raises -> String:

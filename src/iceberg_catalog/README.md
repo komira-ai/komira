@@ -209,7 +209,7 @@ var refused = False
 try:
     _ = catalog.load_table("db", "missing")
 except e:
-    refused = String(e).find("no table registered for 'db.missing'") >= 0
+    refused = String(e).find("no table registered for 'db.missing'").or_else(-1) >= 0
 assert_true(refused)
 ```
 
@@ -239,7 +239,7 @@ var catalog = IcebergRestCatalog[ScriptedIcebergRestTransport, StaticBearerToken
 var t = catalog.load_table("db", "orders")
 assert_equal(t.metadata_location, "s3://wh/prod/db/orders/metadata/00003.metadata.json")
 assert_equal(t.config_value("write.parquet.compression-codec"), "zstd")
-assert_true(t.metadata.find("format-version") >= 0)
+assert_true(t.metadata.find("format-version").or_else(-1) >= 0)
 assert_equal(catalog.prefix(), "prod")
 assert_equal(catalog.config_value("clients"), "4")
 

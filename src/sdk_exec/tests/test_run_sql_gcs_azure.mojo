@@ -135,7 +135,7 @@ def _write(dir: String, name: String, bytes: List[UInt8]) raises -> String:
     var path = dir + "/" + name
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 
@@ -293,8 +293,8 @@ def _store(url: String) raises -> FsDescriptorPod:
     """The store of `<scheme>://<bucket>/...`: its scheme code as source_url
     maps the URL's prefix, and its bucket (container)."""
     var scheme = source_scheme_for_url(url)
-    var start = url.find("://") + 3
-    var end = url.find("/", start)
+    var start = url.find("://").or_else(-1) + 3
+    var end = url.find("/", start).or_else(-1)
     return FsDescriptorPod.cloud(scheme, String(url[byte=start:end]), 0)
 
 

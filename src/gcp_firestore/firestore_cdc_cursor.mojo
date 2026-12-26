@@ -35,7 +35,7 @@
 #     the watch; the read_time is the resume boundary. A consumer of the seam
 #     treats it as an opaque String.
 #
-# ENCAPSULATION. ZERO UnsafePointer; ZERO wildcard origins; ZERO
+# ENCAPSULATION. ZERO Pointer; ZERO wildcard origins; ZERO
 # unsafe_from_address. Pure String / List[UInt8] helpers — NO cross-package dep
 # (the cursor is provider-internal; the generic pipeline only ever sees the
 # opaque String). `def`-based, Mojo 1.0.0b2.

@@ -91,9 +91,9 @@ _DARWIN = sys.platform == "darwin"
 
 # The Mojo runtime libraries the wheel carries.
 _RUNTIME = (
-    ("libKGENCompilerRTShared.dylib", "libAsyncRTRuntimeGlobals.dylib", "libMSupportGlobals.dylib")
+    ("libKGENCompilerRTShared.dylib", "libAsyncRTRuntimeGlobals.so", "libMSupportGlobals.dylib", "libLLVMSupport.dylib")
     if _DARWIN
-    else ("libKGENCompilerRTShared.so", "libAsyncRTRuntimeGlobals.so", "libMSupportGlobals.so")
+    else ("libKGENCompilerRTShared.so", "libAsyncRTRuntimeGlobals.so", "libMSupportGlobals.so", "libLLVMSupport.so")
 )
 
 _LIBKOMIRA = "libkomira.dylib" if _DARWIN else "libkomira.so"

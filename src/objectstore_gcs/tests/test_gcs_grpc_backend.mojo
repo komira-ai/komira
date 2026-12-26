@@ -516,7 +516,7 @@ def _check_call(
 
 def _assert_no_server_text(msg: String) raises:
     for leak in ["leaked@example.com", "no such object", "logs/a.parquet of"]:
-        assert_false(msg.find(leak) >= 0, String("echoed the server's text: ") + msg)
+        assert_false(msg.find(leak).or_else(-1) >= 0, String("echoed the server's text: ") + msg)
 
 
 # =============================================================================
@@ -754,7 +754,7 @@ def test_read_status_after_data_is_raised() raises:
     except e:
         msg = String(e)
     assert_equal(gcs_store_error_kind_from_message(msg), GCS_ERR_TRANSPORT, msg)
-    assert_true(msg.find("grpc_code=15") >= 0, msg)
+    assert_true(msg.find("grpc_code=15").or_else(-1) >= 0, msg)
     _assert_no_server_text(msg)
 
 
@@ -787,7 +787,7 @@ def test_read_chunk_crc_mismatch_fails() raises:
     messages.append(_read_response_crc("world", _crc("worle")))
     var msg = _read_fails(_messages_script(messages), 0, 11)
     assert_equal(gcs_store_error_kind_from_message(msg), GCS_ERR_TRANSPORT, msg)
-    assert_true(msg.find("response 2 does not match its CRC-32C") >= 0, msg)
+    assert_true(msg.find("response 2 does not match its CRC-32C").or_else(-1) >= 0, msg)
 
 
 def test_read_cut_off_message_with_ok_status_fails() raises:
@@ -813,7 +813,7 @@ def test_read_without_a_status_fails() raises:
     var body = _frame(_read_first_whole("hello ", 11, UInt32(0)))
     var msg = _read_fails(_body_script(body^, trailers=False), 0, 0)
     assert_equal(gcs_store_error_kind_from_message(msg), GCS_ERR_TRANSPORT, msg)
-    assert_true(msg.find("grpc_code=13 (INTERNAL)") >= 0, msg)
+    assert_true(msg.find("grpc_code=13 (INTERNAL)").or_else(-1) >= 0, msg)
 
 
 def test_read_that_states_no_length_fails() raises:
@@ -822,14 +822,14 @@ def test_read_that_states_no_length_fails() raises:
     var messages = List[List[UInt8]]()
     messages.append(_read_response("hello"))
     var msg = _read_fails(_messages_script(messages), 0, 0)
-    assert_true(msg.find("states neither the range nor the object") >= 0, msg)
+    assert_true(msg.find("states neither the range nor the object").or_else(-1) >= 0, msg)
     msg = _read_fails(_body_script(List[UInt8]()), 0, 0)
-    assert_true(msg.find("the stream ended without a response") >= 0, msg)
+    assert_true(msg.find("the stream ended without a response").or_else(-1) >= 0, msg)
     # A range that does not start at the offset asked for.
     var shifted = List[List[UInt8]]()
     shifted.append(_read_first("hello", 5, 10))
     msg = _read_fails(_messages_script(shifted), 0, 5)
-    assert_true(msg.find("states the range [5, 10) for offset 0") >= 0, msg)
+    assert_true(msg.find("states the range [5, 10) for offset 0").or_else(-1) >= 0, msg)
 
 
 def test_read_envelope_the_decoder_refuses_fails() raises:
@@ -960,7 +960,7 @@ def test_every_status_maps_to_its_kind() raises:
         assert_equal(gcs_error_kind_from_code(code), want[code], String("code ") + String(code))
         var msg = String(gcs_store_error_from_code("GetObject", "b", "k", code))
         assert_equal(gcs_store_error_kind_from_message(msg), want[code], msg)
-        assert_true(msg.find(String(" status=") + String(http[code]) + " ") >= 0, msg)
+        assert_true(msg.find(String(" status=") + String(http[code]) + " ").or_else(-1) >= 0, msg)
         # The same, from the error the generated client raises.
         var raised = String(
             gcp_grpc_status_error(
@@ -1047,7 +1047,7 @@ def test_call_deadline_must_be_positive() raises:
         )
     except e:
         raised = True
-        assert_true(String(e).find("call_deadline_ms") >= 0, String(e))
+        assert_true(String(e).find("call_deadline_ms").or_else(-1) >= 0, String(e))
     assert_true(raised)
 
 

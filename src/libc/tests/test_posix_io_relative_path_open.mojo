@@ -32,7 +32,7 @@ from libc.posix_io import RawWriteFd
 def _read_file_bytes(path: String) raises -> List[UInt8]:
     var h = FileHandle(path, "r")
     var raw = h.read_bytes(1024 * 1024)
-    h.close()
+    h^.close()
     return raw^
 
 

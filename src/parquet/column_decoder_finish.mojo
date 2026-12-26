@@ -18,7 +18,7 @@
 #     type.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from arrow.arrow_types import ArrowType
 from arrow.bitmap import Bitmap
@@ -212,7 +212,7 @@ def _all_null_column[
     converted_type: Int,
     scale: Int,
     precision: Int,
-    bits: UnsafePointer[UInt8, o],
+    bits: Pointer[UInt8, o],
     total: Int,
 ) raises -> Optional[Column[HeapRegion]]:
     """`total` null rows of the chunk's type, with every validity bit clear;

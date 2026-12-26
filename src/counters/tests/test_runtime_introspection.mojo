@@ -57,7 +57,7 @@ def _begin_capture(path: String) raises -> Int32:
     # `creat` is open(O_WRONLY|O_CREAT|O_TRUNC) under a symbol the stdlib's
     # `open` does not also declare.
     var fd = external_call["creat", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int32(0o644)
+        p.as_c_string_span().ptr(), Int32(0o644)
     )
     if fd < Int32(0):
         raise Error("creat(capture) failed")
@@ -83,12 +83,12 @@ def _end_capture(saved: Int32, path: String) raises -> List[String]:
 
 def _site_of(line: String, key: String) raises -> Tuple[String, Int]:
     """The `<file>:<line>` after ` site=` (or a leading `site=`), as a pair."""
-    var at = line.find(key)
+    var at = line.find(key).or_else(-1)
     assert_true(at >= 0, String("no ") + key + String(" in: ") + line)
     var rest = String(line[byte=at + key.byte_length() :])
-    var sp = rest.find(" ")
+    var sp = rest.find(" ").or_else(-1)
     var site = String(rest[byte=:sp]) if sp >= 0 else rest
-    var colon = site.rfind(":")
+    var colon = site.rfind(":").or_else(-1)
     assert_true(colon > 0, String("no file:line in: ") + site)
     return (String(site[byte=:colon]), Int(String(site[byte=colon + 1 :])))
 

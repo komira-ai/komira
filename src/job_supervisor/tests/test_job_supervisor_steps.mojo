@@ -319,7 +319,7 @@ def test_a_failed_spawn_raises_and_marks_nothing_spawned() raises:
         js.spawn_child()
     except e:
         r = String(e)
-    assert_true(r.find(String("spawn failed for job steps")) >= 0, r)
+    assert_true(r.find(String("spawn failed for job steps")).or_else(-1) >= 0, r)
     assert_false(js.spawned, "nothing was spawned")
 
     var beats = ArcPointer[List[String]](List[String]())
@@ -330,7 +330,7 @@ def test_a_failed_spawn_raises_and_marks_nothing_spawned() raises:
         )
     except e:
         r = String(e)
-    assert_true(r.find(String("spawn failed for job steps")) >= 0, "run: " + r)
+    assert_true(r.find(String("spawn failed for job steps")).or_else(-1) >= 0, "run: " + r)
     assert_equal(len(beats[]), 1, "only the first RUNNING beat went out")
     assert_true(beats[][0].startswith(String("RUNNING|")))
     print("  test_a_failed_spawn_raises_and_marks_nothing_spawned: PASS")

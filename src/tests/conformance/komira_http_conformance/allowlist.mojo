@@ -60,7 +60,7 @@ def parse_allowlist(text: String) raises -> List[AllowEntry]:
         var line = String(String(raw).strip())
         if line.byte_length() == 0 or line.startswith("#"):
             continue
-        var sp = line.find(" ")
+        var sp = line.find(" ").or_else(-1)
         if sp < 0:
             raise Error("allowlist line " + String(n) + ": '" + line + "' has no reason")
         var id = String(line[byte=0:sp])

@@ -218,8 +218,8 @@ def test_missing_live_chunk_is_refused() raises:
     except e:
         msg = String(e)
     assert_true(
-        msg.find("MISSING committed chunk at seq 1") >= 0
-        and msg.find("torn manifest lineage") >= 0,
+        msg.find("MISSING committed chunk at seq 1").or_else(-1) >= 0
+        and msg.find("torn manifest lineage").or_else(-1) >= 0,
         "expected a torn-lineage refusal naming chunk 1, got: " + msg,
     )
     print("  PASS")
@@ -347,8 +347,8 @@ def test_missing_chunk_at_log_start_is_refused() raises:
     # gate's hang limit.
     var msg = _retry(m, Int64(2))
     assert_true(
-        msg.find("MISSING committed chunk at seq 0") >= 0
-        and msg.find("torn manifest lineage") >= 0,
+        msg.find("MISSING committed chunk at seq 0").or_else(-1) >= 0
+        and msg.find("torn manifest lineage").or_else(-1) >= 0,
         "expected a torn-lineage refusal naming chunk 0, got: " + msg,
     )
     print("  PASS")

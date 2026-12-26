@@ -32,7 +32,7 @@
 # Cases (1)-(3) run for all four variants. The counters on `flush_leak_stats()`
 # are asserted on every path.
 #
-# Hard-rule audit: no UnsafePointer in any signature, no wildcard origins,
+# Hard-rule audit: no Pointer in any signature, no wildcard origins,
 # no unsafe_from_address / take_pointee.
 # =============================================================================
 
@@ -135,7 +135,7 @@ struct _ChunkFaultStore(ConditionalWriteStore, ObjectStore, Movable, Deinitable)
         self, path: Path, bytes: List[UInt8], precond: WritePrecondition
     ) raises -> ObjectMeta:
         var raw = path.raw()
-        if raw.find("/manifest/") >= 0 and raw.endswith(".chunk"):
+        if raw.find("/manifest/").or_else(-1) >= 0 and raw.endswith(".chunk"):
             var armed = self._armed()
             if armed:
                 raise Error(armed.value())
@@ -179,7 +179,7 @@ def _batch(base_val: Int64, n: Int) raises -> RecordBatch:
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, base_val + Int64(i))
+        p.unsafe_store[width=1](i, base_val + Int64(i))
     var col = Column.from_primitive[DType.int64](arr^)
     return RecordBatch.from_typed_columns_1(schema^, col^)
 

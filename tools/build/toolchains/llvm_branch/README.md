@@ -8,7 +8,7 @@ reads the profile the test writes. The branch coverage runs of
 
 | target | what |
 |---|---|
-| `:lld24` | a directory: `bin/lld` of the pinned Mojo package (LLD 24, the LLVM the Mojo compiler is built on), with `lib/libstdc++.so.6` and `lib/libgcc_s.so.1`, which it loads |
+| `:lld24` | a directory: `bin/lld` of the pinned Mojo package (LLD 24, the LLVM the Mojo compiler is built on), with `lib/libLLVM.so` and `lib/libLLVMSupport.so` of the same package and `lib/libstdc++.so.6` and `lib/libgcc_s.so.1`, which it loads |
 | `:llvm23` | a directory: `bin/llvm-profdata` and `bin/llvm-nm` of LLVM 23.1.3, the libraries they load under `lib/`, and `runtime/libclang_rt.profile-x86_64.a`, the compiler-rt 23.1.3 profile runtime |
 | `:llvm_branch` | both directories, gated by the checks below; `LlvmBranchInfo` ([`defs.bzl`](defs.bzl)) has `lld`, `profdata` (each a command line with its directory as a hidden input), `runtime`, `lld_dir` and `tools_dir`; sub-targets `[lld]`, `[tools]` and `[runtime]` |
 
@@ -122,7 +122,7 @@ The roles of the linux-x86_64 row of
 
 and the toolchain's own pins, fetched here again because those targets are
 private to [`toolchains/BUCK`](../BUCK) (the same sha256 and size, so nothing
-new is downloaded): `mojo_compiler` (`bin/lld`), `libstdcxx`
+new is downloaded): `mojo_compiler` (`bin/lld`, `libLLVM.so`, `libLLVMSupport.so`), `libstdcxx`
 (`libstdc++.so.6`), `libzlib` (`libz.so.1`), and `libgcc`
 (`libgcc_s.so.1`, through its public target).
 
@@ -162,8 +162,8 @@ made the build fail with the message shown, then removed.
 
 | target | proves | catches | mutant planted |
 |---|---|---|---|
-| `:lld24_check` | `:lld24` holds `bin/lld` and its two libraries, regular files, nothing else; `lld -flavor gnu --version` prints `LLD 24.` | a Mojo built on another LLVM | `lld = "25"`: `does not print 'LLD 25.'` |
-| `:lld24_closure` | `bin/lld` has the system's interpreter and maps `lib/libstdc++.so.6` and `lib/libgcc_s.so.1` through its `DT_RPATH` (searched before `LD_LIBRARY_PATH`) and glibc from the system, nothing else | a library taken from `LD_LIBRARY_PATH` or the worker | the `lib/libstdc++.so.6` member left out: `bin/lld needs libstdc++.so.6, which is not in the prefix` |
+| `:lld24_check` | `:lld24` holds `bin/lld` and its four libraries, regular files, nothing else; `lld -flavor gnu --version` prints `LLD 24.` | a Mojo built on another LLVM | `lld = "25"`: `does not print 'LLD 25.'` |
+| `:lld24_closure` | `bin/lld` has the system's interpreter and maps `lib/libLLVM.so`, `lib/libLLVMSupport.so`, `lib/libstdc++.so.6` and `lib/libgcc_s.so.1` through its `DT_RPATH` (searched before `LD_LIBRARY_PATH`) and glibc from the system, nothing else | a library taken from `LD_LIBRARY_PATH` or the worker | the `lib/libstdc++.so.6` member left out: `bin/lld needs libstdc++.so.6, which is not in the prefix` |
 | `:llvm23_closure` | the same for `llvm-profdata` and `llvm-nm`: every library they map, transitively, is in `lib/` and reached through a `DT_RPATH`, and the rest is glibc from the system | a library missing from `lib/` (the worker has some, e.g. `libz.so.1`, so the tool would run there and nowhere else) | the `lib/libz.so.1` member left out: `lib/libLLVM.so.23.1 needs libz.so.1, which is not in the prefix` (and `lib/libxml2.so.16`) |
 | `:llvm23_check` | `:llvm23` holds exactly its files; `llvm-profdata --version` prints `LLVM version 23.1.3`; the runtime is an ar archive defining `__llvm_profile_runtime` and `__llvm_profile_write_file` | a file missing from the directory or added to it; another tool version; another runtime | `profdata = "23.1.4"`; the runtime member pointed at `libclang_rt.ctx_profile-x86_64.a`: `does not define __llvm_profile_runtime` |
 | `:raw_version_check` | [`fixtures/profile_fixture.c`](fixtures/profile_fixture.c), compiled to bitcode by zig, instrumented by `bin/lld` with the passes above, linked with the runtime and run, writes a raw profile with the 64-bit magic; the instrumented object defines `__llvm_profile_raw_version` strongly and the runtime only weakly, and the profile's flags carry the IR bit `0x01000000`; `llvm-profdata` merges it, its version is `RAW_PROFILE_VERSION` of [`defs.bzl`](defs.bzl) (11), and `show` reports 3 functions and `classify`'s counters 2 and 3; the same profile with its version raised by one is refused as LLVM's `raw profile version mismatch`, with llvm-profdata expecting the measured version | the version coupling (above); a profile whose version is the runtime's default rather than the instrumenter's; a runtime that writes no or another profile; a check of the version that cannot fail, or that takes any other refusal for a version refusal; a `RAW_PROFILE_VERSION` that is not the version written and read | the profile's version raised before the merge: `raw profile version 12 not accepted by llvm-profdata 23.1.3, which expects 11`; the merge's failure ignored: `llvm-profdata accepted raw version 12: the version check cannot fail`; the doctored profile also cut to 24 bytes: `the doctored profile was refused, but not for its version: ... (file header is corrupt)`; the instrumented object's `__llvm_profile_raw_version` renamed in its string table: `does not define __llvm_profile_raw_version strongly (llvm-nm class '')`, and with that check bypassed: `variant flags 0x00000000 lack the IR-instrumentation bit`; the runtime lookup pointed at `__llvm_profile_write_file`: `does not define __llvm_profile_raw_version once and weakly (llvm-nm classes 'T')`; `RAW_PROFILE_VERSION = 12`: `llvm-profdata accepts raw version 11, but RAW_PROFILE_VERSION of defs.bzl ... is 12` |

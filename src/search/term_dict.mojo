@@ -54,7 +54,7 @@
 # -----------------------------------------------------------------------------
 # ENCAPSULATION / SAFETY (owner re-audit)
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in ANY public (or private) signature.
+#   * ZERO Pointer in ANY public (or private) signature.
 #   * ZERO wildcard origins (MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
 #   * ZERO unsafe_from_address, ZERO take_pointee.
 #   * Every owning field is a POD List[Int] / List[UInt8], a plain Int,
@@ -225,7 +225,7 @@ struct SortedBlockTermMap(Movable, Deinitable):
 
     def _first_term_at(
         self, b: Int
-    ) raises -> Span[UInt8, origin_of(self._first_bytes)]:
+    ) raises -> type_of(Span(self._first_bytes)):
         """Borrowed view of block `b`'s FULL first term (the sparse-index key).
         Origin tied to the INNER field. Raises on `b` out of range."""
         if b < 0 or b >= self._num_blocks:

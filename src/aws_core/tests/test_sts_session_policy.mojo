@@ -67,14 +67,14 @@ def test_policy_signed_form() raises:
     percent-encoded, inside the signed body: byte for byte the golden."""
     var req = _with_policy(String(_POLICY))
     var want = _read("sts_assume_role_policy.request")
-    assert_true(want.find("\r\n") >= 0, "the golden lost its CRLF line ends")
+    assert_true(want.find("\r\n").or_else(-1) >= 0, "the golden lost its CRLF line ends")
     var got = _wire(req)
     if got != want:
         raise Error(
             "request differs from the golden\n--- got ---\n" + got
             + "\n--- want ---\n" + want
         )
-    assert_true(got.find(_SECRET) < 0, "the secret is on the wire")
+    assert_true(got.find(_SECRET).or_else(-1) < 0, "the secret is on the wire")
 
 
 def test_policy_value_encoded() raises:
@@ -105,7 +105,7 @@ def test_empty_policy_omitted() raises:
         policy=String(""),
     )
     assert_equal(_wire(a), _read("sts_assume_role.request"))
-    assert_true(a.body_text().find("Policy") < 0, a.body_text())
+    assert_true(a.body_text().find("Policy").or_else(-1) < 0, a.body_text())
 
 
 def test_policy_answer_parses() raises:

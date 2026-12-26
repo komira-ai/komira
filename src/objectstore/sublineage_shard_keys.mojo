@@ -27,7 +27,7 @@
 #
 # ENCAPSULATION / SAFETY
 # ---------------------------------------------------------------------------
-#   * ZERO UnsafePointer in ANY signature (public or private).
+#   * ZERO Pointer in ANY signature (public or private).
 #   * ZERO wildcard origins (MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
 #   * ZERO unsafe_from_address, ZERO take_pointee.
 #   * Every value is a plain owned String / List[String] / List[UInt8] / Int /
@@ -78,10 +78,10 @@ mints this id (`is_reserved_shard_id` / `make_shard_id` enforce)."""
 @always_inline
 def _shard_keys_is_not_found(msg: String) -> Bool:
     return (
-        msg.find("not_found") >= 0
-        or msg.find("NotFound") >= 0
-        or msg.find("404") >= 0
-        or msg.find("NoSuchKey") >= 0
+        msg.find("not_found").or_else(-1) >= 0
+        or msg.find("NotFound").or_else(-1) >= 0
+        or msg.find("404").or_else(-1) >= 0
+        or msg.find("NoSuchKey").or_else(-1) >= 0
     )
 
 

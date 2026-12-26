@@ -404,7 +404,7 @@ def test_the_request_on_the_wire() raises:
         "x-amz-date: 20260912t100000z\r\n",
         "credential=akidexample/20260912/us-east-1/monitoring/aws4_request",
     ]:
-        assert_true(lower.find(want) >= 0, String(want) + " is not in " + wire)
+        assert_true(lower.find(want).or_else(-1) >= 0, String(want) + " is not in " + wire)
     assert_true(
         wire.endswith(
             '{"StartTime":1789120740,"EndTime":1789124340,"MetricDataQueries":'

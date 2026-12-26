@@ -38,7 +38,7 @@
 # level.
 #
 # Encapsulation: this module's public API is pure SIMD-value-in,
-# SIMD-value-out (per-lane). NO `UnsafePointer`, no `Span`, no buffer
+# SIMD-value-out (per-lane). NO `Pointer`, no `Span`, no buffer
 # mutation.
 #
 # Mojo gotchas:

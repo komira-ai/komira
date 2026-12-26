@@ -146,11 +146,11 @@ def test_display_is_redacted() raises:
     var sv = SecretValue.from_string(String("topsecretvalue"))
     var rendered = String(sv)
     assert_false(
-        rendered.find(String("topsecretvalue")) >= 0,
+        rendered.find(String("topsecretvalue")).or_else(-1) >= 0,
         "the secret NEVER appears in Display",
     )
     assert_true(
-        rendered.find(String("redacted")) >= 0, "Display says it is redacted"
+        rendered.find(String("redacted")).or_else(-1) >= 0, "Display says it is redacted"
     )
     _ = sv^
 
@@ -195,7 +195,7 @@ def test_secret_meta_carries_names_only() raises:
     var meta = SecretMeta(String("prod-pg"), Int32(1), Int32(0))
     var rendered = String(meta)
     assert_true(
-        rendered.find(String("prod-pg")) >= 0,
+        rendered.find(String("prod-pg")).or_else(-1) >= 0,
         "SecretMeta Display shows the handle — a NAME, safe to log",
     )
 

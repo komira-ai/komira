@@ -18,7 +18,7 @@
 from std.collections import Array
 from std.collections.optional import Optional
 from std.math import sqrt
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.testing import TestSuite, assert_equal, assert_true
 
 from op_agg_hash.flat_hash_agg import EntryHandle
@@ -296,7 +296,7 @@ def _commit_corr_chunk(
         var k = keys[i]
         var h = _fib_hash_1(k)
         var key_buf = List[UInt8](length=8, fill=0)
-        key_buf.unsafe_ptr().bitcast[Int64]()[] = k
+        key_buf.unsafe_ptr().unsafe_bitcast[Int64]()[] = k
         var pair = storage.probe_or_insert_multi_key_with_hash(
             h, Span(key_buf)
         )
@@ -306,14 +306,14 @@ def _commit_corr_chunk(
             storage.init_state_with_struct[0, CorrelationAggregator](handle)
         eids[i] = handle._entry_idx
 
-    var eids_span = Span[Int32, origin_of(eids)](
+    var eids_span = Span(
         unsafe_ptr=eids.unsafe_ptr(), length=n
     )
-    var x_bytes_span = Span[UInt8, origin_of(xs)](
-        unsafe_ptr=xs.unsafe_ptr().bitcast[UInt8](), length=n * 8
+    var x_bytes_span = Span(
+        unsafe_ptr=xs.unsafe_ptr().unsafe_bitcast[UInt8](), length=n * 8
     )
-    var y_bytes_span = Span[UInt8, origin_of(ys)](
-        unsafe_ptr=ys.unsafe_ptr().bitcast[UInt8](), length=n * 8
+    var y_bytes_span = Span(
+        unsafe_ptr=ys.unsafe_ptr().unsafe_bitcast[UInt8](), length=n * 8
     )
 
     storage.commit_corr_aggregator_with_struct[0](
@@ -402,8 +402,8 @@ def test_T7_end_to_end_through_slab_storage() raises:
 
     var out_list = List[Float64](capacity=n_groups)
     out_list.resize(unsafe_uninit_length=n_groups)
-    var out_span = Span[UInt8, origin_of(out_list)](
-        unsafe_ptr=out_list.unsafe_ptr().bitcast[UInt8](),
+    var out_span = Span(
+        unsafe_ptr=out_list.unsafe_ptr().unsafe_bitcast[UInt8](),
         length=n_groups * 8,
     )
     w1_storage.finalize_aggregator_with_struct[0, CorrelationAggregator](
@@ -412,8 +412,8 @@ def test_T7_end_to_end_through_slab_storage() raises:
 
     var keys_list = List[Int64](capacity=n_groups)
     keys_list.resize(unsafe_uninit_length=n_groups)
-    var keys_span = Span[UInt8, origin_of(keys_list)](
-        unsafe_ptr=keys_list.unsafe_ptr().bitcast[UInt8](),
+    var keys_span = Span(
+        unsafe_ptr=keys_list.unsafe_ptr().unsafe_bitcast[UInt8](),
         length=n_groups * 8,
     )
     w1_storage.finalize_keys_int64(keys_span)

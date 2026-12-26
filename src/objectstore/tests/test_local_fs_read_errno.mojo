@@ -67,12 +67,12 @@ def _reads_as_not_found(msg: String) -> Bool:
     """Every needle a not-found classifier in this tree matches on
     (`cas_manifest._is_not_found` and the broker copies)."""
     return (
-        msg.find("not_found") >= 0
-        or msg.find("NotFound") >= 0
-        or msg.find("NoSuchKey") >= 0
-        or msg.find("status=404") >= 0
-        or msg.find("StoreError[NOT_FOUND]") >= 0
-        or msg.find("(404)") >= 0
+        msg.find("not_found").or_else(-1) >= 0
+        or msg.find("NotFound").or_else(-1) >= 0
+        or msg.find("NoSuchKey").or_else(-1) >= 0
+        or msg.find("status=404").or_else(-1) >= 0
+        or msg.find("StoreError[NOT_FOUND]").or_else(-1) >= 0
+        or msg.find("(404)").or_else(-1) >= 0
     )
 
 
@@ -83,9 +83,9 @@ def _assert_real_error(msg: String, errno_name: String, path: String) raises:
     assert_false(
         _reads_as_not_found(msg), "reads as not-found: " + msg
     )
-    assert_true(msg.find(errno_name) >= 0, "errno not named: " + msg)
-    assert_true(msg.find(path) >= 0, "path not named: " + msg)
-    assert_false(msg.find("precondition") >= 0, "reads as a 412: " + msg)
+    assert_true(msg.find(errno_name).or_else(-1) >= 0, "errno not named: " + msg)
+    assert_true(msg.find(path).or_else(-1) >= 0, "path not named: " + msg)
+    assert_false(msg.find("precondition").or_else(-1) >= 0, "reads as a 412: " + msg)
 
 
 def _err_get(store: LocalFsConditionalStore, key: String) -> String:
@@ -148,7 +148,7 @@ def _chmod(path: String, mode: Int32) raises:
     var p = path
     # SAFETY: `p` pins the NUL-terminated path across the synchronous call.
     var rc = external_call["chmod", Int32](
-        p.as_c_string_slice().unsafe_ptr(), mode
+        p.as_c_string_span().ptr(), mode
     )
     if rc != 0:
         raise Error("test: chmod failed for '" + path + "'")
@@ -159,7 +159,7 @@ def _symlink(target: String, link: String) raises:
     var l = link
     # SAFETY: `t`/`l` pin both NUL-terminated paths across the synchronous call.
     var rc = external_call["symlink", Int32](
-        t.as_c_string_slice().unsafe_ptr(), l.as_c_string_slice().unsafe_ptr()
+        t.as_c_string_span().ptr(), l.as_c_string_span().ptr()
     )
     if rc != 0:
         raise Error("test: symlink failed for '" + link + "'")
@@ -169,7 +169,7 @@ def _readable(path: String) -> Bool:
     var p = path
     # SAFETY: as `_chmod`. R_OK == 4 on every POSIX platform this builds for.
     var rc = external_call["access", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int32(4)
+        p.as_c_string_span().ptr(), Int32(4)
     )
     return rc == 0
 
@@ -184,7 +184,7 @@ def test_missing_key_and_missing_root_stay_not_found() raises:
     assert_true(_reads_as_not_found(_err_head(store, String("nope"))))
     assert_true(_reads_as_not_found(_err_get_range(store, String("nope"))))
     var m = _err_if_match(store, String("nope"))
-    assert_true(m.find("precondition") >= 0, "If-Match on absent: " + m)
+    assert_true(m.find("precondition").or_else(-1) >= 0, "If-Match on absent: " + m)
     # A root that was never created (the infallible clone-ctor skips mkdir):
     # ENOENT on the root itself is still "absent", and it lists empty.
     var gone = LocalFsConditionalStore(root + "/never_made", True)

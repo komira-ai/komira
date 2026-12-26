@@ -151,7 +151,7 @@ struct FcmEndpoint(Copyable, Movable, Deinitable):
 def _http_status_in(text: String) -> Int:
     """The number after the first `HTTP ` in `text`, -1 when there is none.
     gcp_core's token errors say `<who> answered HTTP <status>`."""
-    var at = text.find("HTTP ")
+    var at = text.find("HTTP ").or_else(-1)
     if at < 0:
         return -1
     var b = text.as_bytes()
@@ -185,10 +185,10 @@ def token_mint_error(source_error: String) -> Error:
 def _transport_kind(text: String) -> String:
     """`HttpError[<KIND>]` from a http_client failure, else
     `transport error`. Nothing else of the text is kept."""
-    var at = text.find("HttpError[")
+    var at = text.find("HttpError[").or_else(-1)
     if at < 0:
         return String("transport error")
-    var end = text.find("]", at)
+    var end = text.find("]", at).or_else(-1)
     if end < 0 or end - at > 64:
         return String("transport error")
     return String(text[byte = at : end + 1])

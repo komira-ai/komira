@@ -3,7 +3,7 @@
 # caller owns every buffer passed in; this library writes into the ones it is
 # given (at most their stated capacity) and keeps no pointer. It allocates
 # nothing, so nothing is freed. Its exports take the caller's buffers as
-# `UnsafePointer[..., MutUntrackedOrigin]` because the C interface they
+# `Pointer[..., MutUntrackedOrigin]` because the C interface they
 # stand in for does; tests/pointer_lint_ffi.tsv names this file.
 """A stand-in libkomira whose answers are chosen by the context word.
 
@@ -43,9 +43,9 @@ def _digit(ctx: Int, place: Int) -> Int:
 def _answer(
     text: StaticString,
     mode: Int,
-    buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    buf: Pointer[UInt8, MutUntrackedOrigin],
     cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) -> Int32:
     """The two-call protocol over `text`, bent by `mode` (the tens digit's
     meanings for komira_last_error)."""
@@ -92,9 +92,9 @@ def komira_ctx_free(ctx: Int) abi("C"):
 @export
 def komira_last_error(
     ctx: Int,
-    buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    buf: Pointer[UInt8, MutUntrackedOrigin],
     cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     return _answer(_TEXT, _digit(ctx, 10), buf, cap, out_len)
 
@@ -102,9 +102,9 @@ def komira_last_error(
 @export
 def komira_last_error_code(
     ctx: Int,
-    buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    buf: Pointer[UInt8, MutUntrackedOrigin],
     cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     var mode = _digit(ctx, 100)
     if mode == 2:
@@ -129,9 +129,9 @@ def komira_parquet_source(
     ctx: Int,
     path: Int,
     hive: Int32,
-    buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    buf: Pointer[UInt8, MutUntrackedOrigin],
     cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     var mode = _digit(ctx, 10000)
     if mode == 0:
@@ -150,12 +150,12 @@ def komira_csv_binding(
     # alive for this call and writable for `cap` bytes; forwarded to
     # komira_parquet_source, which writes at most `cap` bytes into it and keeps
     # no pointer after it returns.
-    buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    buf: Pointer[UInt8, MutUntrackedOrigin],
     cap: UInt64,
     # SAFETY: the caller's one UInt64 length slot (a List[UInt64] of length 1),
     # alive for this call; forwarded to komira_parquet_source, which writes it
     # once and keeps no pointer after it returns.
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     return komira_parquet_source(ctx, path, 0, buf, cap, out_len)
 
@@ -168,12 +168,12 @@ def komira_json_binding(
     # alive for this call and writable for `cap` bytes; forwarded to
     # komira_parquet_source, which writes at most `cap` bytes into it and keeps
     # no pointer after it returns.
-    buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    buf: Pointer[UInt8, MutUntrackedOrigin],
     cap: UInt64,
     # SAFETY: the caller's one UInt64 length slot (a List[UInt64] of length 1),
     # alive for this call; forwarded to komira_parquet_source, which writes it
     # once and keeps no pointer after it returns.
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     return komira_parquet_source(ctx, path, 0, buf, cap, out_len)
 
@@ -185,7 +185,7 @@ def komira_credential_add(
     name: Int,
     # SAFETY: the caller's one Int32 id slot (a List[Int32] of length 1), alive
     # for this call; written once, and no pointer is kept after it returns.
-    out_id: UnsafePointer[Int32, MutUntrackedOrigin],
+    out_id: Pointer[Int32, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     if _digit(ctx, 100000) != 0:
         return -3
@@ -216,11 +216,11 @@ def komira_bound_source(
     # alive for this call and writable for `cap` bytes; forwarded to
     # komira_parquet_source, which writes at most `cap` bytes into it and keeps
     # no pointer after it returns.
-    buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    buf: Pointer[UInt8, MutUntrackedOrigin],
     cap: UInt64,
     # SAFETY: the caller's one UInt64 length slot (a List[UInt64] of length 1),
     # alive for this call; forwarded to komira_parquet_source, which writes it
     # once and keeps no pointer after it returns.
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     return komira_parquet_source(ctx, name, 0, buf, cap, out_len)

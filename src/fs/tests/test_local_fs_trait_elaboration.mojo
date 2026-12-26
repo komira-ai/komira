@@ -57,7 +57,7 @@ def _write_payload(path: String, n: Int) raises:
     var buf = List[UInt8]()
     buf.resize(n, UInt8(0xAA))
     fh.write_bytes(buf)
-    fh.close()
+    fh^.close()
 
 
 def test_local_file_placeholder_has_minus_one_fd() raises:
@@ -105,11 +105,11 @@ def test_local_fs_list_returns_empty() raises:
     var d = base + String("/traitelab_empty_") + String(Int(pid))
     var rm = String("rm -rf '") + d + String("'")
     var rm_l = rm
-    _ = external_call["system", Int32](rm_l.as_c_string_slice().unsafe_ptr())
+    _ = external_call["system", Int32](rm_l.as_c_string_span().ptr())
     var mk = String("mkdir -p '") + d + String("'")
     var mk_l = mk
     var rc = external_call["system", Int32](
-        mk_l.as_c_string_slice().unsafe_ptr()
+        mk_l.as_c_string_span().ptr()
     )
     assert_equal(Int(rc), 0)
     var fs = LocalFs[NoopSink].new()

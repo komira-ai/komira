@@ -77,7 +77,7 @@ def test_q6_is_exact_and_no_timer_records() raises:
     )
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     var ctx = EngineContext(EngineOptions(worker_count=4))
     register_parquet(ctx, "lineitem", path)
     var outcome = run_sql(ctx, find_query(String("tpch/q6")).text)

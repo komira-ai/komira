@@ -20,7 +20,7 @@
 #
 # Discipline (mirrors test_local_fs_list_recursive.mojo):
 #   * Tree built under the runner's private TEST_TMPDIR (never /tmp).
-#   * ZERO UnsafePointer in test code; assertions over owned List/String/Bool.
+#   * ZERO Pointer in test code; assertions over owned List/String/Bool.
 # =============================================================================
 
 from std.ffi import external_call
@@ -37,7 +37,7 @@ comptime _Fs = LocalFs[NoopSink]
 def _sh(cmd: String) raises:
     var cmd_local = cmd
     var rc = external_call["system", Int32](
-        cmd_local.as_c_string_slice().unsafe_ptr()
+        cmd_local.as_c_string_span().ptr()
     )
     if Int(rc) != 0:
         raise Error("shell command failed rc=" + String(Int(rc)) + ": " + cmd)

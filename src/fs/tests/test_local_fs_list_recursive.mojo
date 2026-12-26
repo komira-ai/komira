@@ -25,7 +25,7 @@
 #
 # Discipline:
 #   * Tree is built under the runner's private TEST_TMPDIR (never /tmp).
-#   * ZERO UnsafePointer in test code (setup via `system()`; assertions over
+#   * ZERO Pointer in test code (setup via `system()`; assertions over
 #     owned List[String] / String).
 #   * ZERO new wildcard origins in test code.
 # =============================================================================
@@ -51,7 +51,7 @@ def _sh(cmd: String) raises:
     """Run a shell command via system(); raise on non-zero rc."""
     var cmd_local = cmd
     var rc = external_call["system", Int32](
-        cmd_local.as_c_string_slice().unsafe_ptr()
+        cmd_local.as_c_string_span().ptr()
     )
     if Int(rc) != 0:
         raise Error("shell command failed rc=" + String(Int(rc)) + ": " + cmd)

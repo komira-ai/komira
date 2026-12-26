@@ -417,7 +417,8 @@ stripped library reads the same). A refusal names its check:
   libgcc_s, the dynamic loader), or in `external_needed`;
 - `external`: no member is a library of `external_needed`, the sonames another
   package provides. komira's wheel names none: it carries the Mojo runtime
-  (libMSupportGlobals, libAsyncRTRuntimeGlobals, libKGENCompilerRTShared);
+  (libMSupportGlobals, libAsyncRTRuntimeGlobals, libKGENCompilerRTShared,
+  libLLVMSupport);
 - `platform`: an ELF member only in a manylinux wheel;
 - `size`: no member over 90 MB (90,000,000 bytes; PyPI takes 100 MB a file).
 

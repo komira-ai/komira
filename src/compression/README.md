@@ -37,9 +37,10 @@ this package's API in follow-up changes.
   `lz4_frames_decompress_into` for concatenated frames.
 
 Every entry takes Spans: the destination's length is its capacity, and no
-signature holds a pointer. When libbz2 or liblzma cannot be loaded, the
-process aborts at first use with the message
-`compression: cannot load <soname>: <the loader's error>`. libz is opened by
+signature holds a pointer. When libbz2 or liblzma cannot be loaded, every
+bzip2 or xz call raises
+`compression: cannot load <soname>: <the loader's error>`, and the process
+goes on. libz is opened by
 `zlib`, which aborts with its own message
 (`libz dlopen failed (zlib FFI handle init)`), naming neither the soname nor
 the loader's error.
@@ -170,7 +171,7 @@ This package is built with buildrules' `mojo_package` and packaged for mopm as `
 `mopm.toml`, `mopm.lock` or `mopm-toolchain.toml`, run `buildrules mojo sync`, commit what it writes, and build
 `komira//src/compression:lib` on the farm.
 
-`:conda` is the `.conda` of the mopm package (`mojo-komira-ai.compression-0.1.0-mojo1.1.0_0.conda`): the `.mojoc` and
+`:conda` is the `.conda` of the mopm package (`mojo-komira-ai.compression-0.1.0-mojo1.3.0_0.conda`): the `.mojoc` and
 `lib/libsnappy.a` and `lib/libkomira_zstd.a`, requiring `lz4`, `zlib` and the two conda packages above;
 `:conda_holds` reads it back. `:compression` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`); it
 declares the two sonames in `dlopen`, which `:compression_conda` (the release set's packaging) turns into the same

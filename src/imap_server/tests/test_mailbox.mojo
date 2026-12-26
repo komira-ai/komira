@@ -367,8 +367,8 @@ def _check_list[S: CloneableConditionalWriteStore](var store: S) raises:
     )
     # Alice's folder is not in bob's list, and bob cannot select it.
     var r = s.send(id, String('b2 LIST "" "*"\r\n'))
-    assert_false(r.find("alices") >= 0)
-    assert_false(r.find("%") >= 0)
+    assert_false(r.find("alices").or_else(-1) >= 0)
+    assert_false(r.find("%").or_else(-1) >= 0)
 
 
 def test_list_over_the_shared_in_memory_store() raises:
@@ -435,8 +435,8 @@ def test_objects_that_are_not_messages_are_ignored() raises:
     assert_true(r.startswith("* 2 EXISTS\r\n"), r)
     r = s.send(id, String("a2 FETCH 1:* (UID)\r\n"))
     assert_true(r.endswith("a2 OK FETCH completed\r\n"), r)
-    assert_true(r.find("* 2 FETCH (UID ") >= 0)
-    assert_false(r.find("* 3 FETCH") >= 0)
+    assert_true(r.find("* 2 FETCH (UID ").or_else(-1) >= 0)
+    assert_false(r.find("* 3 FETCH").or_else(-1) >= 0)
     assert_equal(len(leaves), 2)
 
 
@@ -467,7 +467,7 @@ def test_uids_come_from_the_message_and_do_not_change() raises:
     assert_equal(filed.leaf, leaves[0])
     var archive = s.send(first, String("a2 SELECT Archive\r\n"))
     assert_equal(s.reg.uid_at(first, 1), assign_uid(leaves[0]))
-    assert_false(archive.find(String("[UIDVALIDITY ") + String(uidvalidity_for(normalize_recipient(String("bob@example.com")))) + "]") >= 0)
+    assert_false(archive.find(String("[UIDVALIDITY ") + String(uidvalidity_for(normalize_recipient(String("bob@example.com")))) + "]").or_else(-1) >= 0)
 
 
 def test_uids_and_uidvalidity_are_pinned() raises:
@@ -484,9 +484,9 @@ def test_uids_and_uidvalidity_are_pinned() raises:
     var id = s.connect()
     _ = s.login(id, String("bob@example.com"), String("pw"))
     var r = s.send(id, String("a1 SELECT INBOX\r\n"))
-    assert_true(r.find("[UIDVALIDITY 743030446]") >= 0, r)
+    assert_true(r.find("[UIDVALIDITY 743030446]").or_else(-1) >= 0, r)
     r = s.send(id, String("a2 SELECT Archive\r\n"))
-    assert_true(r.find("[UIDVALIDITY 753819319]") >= 0, r)
+    assert_true(r.find("[UIDVALIDITY 753819319]").or_else(-1) >= 0, r)
 
 
 def test_mail_of_one_user_is_not_visible_to_another() raises:

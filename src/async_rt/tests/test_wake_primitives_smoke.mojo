@@ -21,7 +21,8 @@
 
 from std.sys.info import CompilationTarget
 
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32
 from std.testing import assert_true
 
@@ -56,7 +57,7 @@ def test_wake_all_no_waiters_no_op() raises:
     """wake_all_by_address on a word with no waiters returns
     a kernel-defined success value (Linux: 0; Darwin: -ENOENT). Either
     is a valid no-op."""
-    var raw = alloc[AtomicI32](1)
+    var raw = unsafe_alloc[AtomicI32](1)
     raw[] = AtomicI32(Int32(0))
     var word = OwnedPointer[AtomicI32](unsafe_from_raw_pointer=raw)
     var rc = wake_all_by_address(word[])
@@ -69,7 +70,7 @@ def test_wake_all_no_waiters_no_op() raises:
 def test_wake_one_no_waiters_no_op() raises:
     """wake_one_by_address on a word with no waiters returns
     a kernel-defined success value (Linux: 0; Darwin: -ENOENT)."""
-    var raw = alloc[AtomicI32](1)
+    var raw = unsafe_alloc[AtomicI32](1)
     raw[] = AtomicI32(Int32(0))
     var word = OwnedPointer[AtomicI32](unsafe_from_raw_pointer=raw)
     var rc = wake_one_by_address(word[])
@@ -84,13 +85,13 @@ def test_wait_on_address_stale_expected_returns_immediately() raises:
     immediately with -EAGAIN (or equivalent); we just verify it doesn't park
     forever. We bump the word + then call wait with the OLD value — kernel
     sees mismatch + returns immediately."""
-    var raw = alloc[AtomicI32](1)
+    var raw = unsafe_alloc[AtomicI32](1)
     raw[] = AtomicI32(Int32(0))
     var word = OwnedPointer[AtomicI32](unsafe_from_raw_pointer=raw)
     # Bump word from 0 to 5. Use static form (the canonical shape) — instance
     # `.store()` on Atomic[Int32] takes `mut self` which conflicts
     # with the OwnedPointer[]= deref form here.
-    AtomicI32.store(UnsafePointer(to=word[]).unsafe_bitcast[Scalar[DType.int32]](), Int32(5))
+    AtomicI32.store(Pointer(to=word[]).unsafe_bitcast[Scalar[DType.int32]](), Int32(5))
     # Wait with `expected=0` — kernel sees 5 != 0 + returns immediately.
     var rc = wait_on_address(word[], expected=Int32(0))
     # rc < 0 (EAGAIN) or 0 (already-woken) — either is acceptable; we

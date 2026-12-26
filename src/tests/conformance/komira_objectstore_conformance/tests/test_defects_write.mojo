@@ -60,7 +60,7 @@ def found(case_id: UInt8, defect: UInt8, identical: IdenticalPut) raises -> Stri
 
 
 def starts(text: String, head: String) -> Bool:
-    return text.find(head) == 0
+    return text.find(head).or_else(-1) == 0
 
 
 # ---- the rule the suite exists for ------------------------------------------

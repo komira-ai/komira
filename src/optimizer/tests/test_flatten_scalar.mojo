@@ -153,7 +153,7 @@ def _raises_with(var plan: LogicalPlan, needle: String) raises -> Bool:
     try:
         _ = flatten_dependent_joins(plan^)
     except e:
-        assert_true(String(e).find(needle) >= 0, String(e))
+        assert_true(String(e).find(needle).or_else(-1) >= 0, String(e))
         return True
     return False
 

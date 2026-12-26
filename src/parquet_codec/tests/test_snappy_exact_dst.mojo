@@ -46,10 +46,10 @@ def _decoder(d: Int) -> SnappyDecoder:
     return SnappyDecoder.MOJO if d == 1 else SnappyDecoder.C_LIBRARY
 
 
-def _guarded(cap: Int, guard: Int = _GUARD) -> List[UInt8]:
+def _guarded(cap: Int, `guard`: Int = _GUARD) -> List[UInt8]:
     """`cap` bytes for the destination, then `guard` sentinel bytes."""
-    var buf = List[UInt8](capacity=cap + guard)
-    for _ in range(cap + guard):
+    var buf = List[UInt8](capacity=cap + `guard`)
+    for _ in range(cap + `guard`):
         buf.append(_SENTINEL)
     return buf^
 

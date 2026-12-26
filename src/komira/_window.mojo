@@ -157,7 +157,7 @@ struct Windows(Movable):
                 if t == name:
                     free = False
             if not free:
-                name = "_" + name
+                name = "_" + name.copy()
         self._taken.append(name)
         return name
 

@@ -26,7 +26,7 @@
 # AOT-monomorphization treatment as production. No fn-ptr table.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcard origins.
 #   * ZERO unsafe_from_address.
 #   * Internal storage: `List[UInt8]` for the script byte sequences
@@ -421,7 +421,7 @@ struct ScriptedStream(IoStream, Movable, Deinitable):
         `try_read_call_count`; the write-side half of a spin assertion."""
         return self._try_write_calls
 
-    def capture_view(self) -> Span[UInt8, origin_of(self._write_capture)]:
+    def capture_view(self) -> Span[UInt8, type_of(Span(self._write_capture)).origin]:
         """Borrow the write-side capture buffer for assertion. Tests
         inspect this AFTER the client has run to verify it emitted the
         expected bytes."""
@@ -535,7 +535,7 @@ struct ScriptedStream(IoStream, Movable, Deinitable):
         # `_read_cursor + i for i in [0, n_to_copy)`. memcpy is the
         # canonical encapsulated bulk-copy primitive — both pointers
         # are valid for the duration of this function frame, never
-        # stored. Internal UnsafePointer use is allowed (not in a
+        # stored. Internal Pointer use is allowed (not in a
         # public signature) per pointer-hierarchy item 4.
         # Bounds-check assertions above ensure n_to_copy <=
         # min(dst.__len__(), script-remaining).

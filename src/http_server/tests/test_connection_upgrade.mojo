@@ -560,7 +560,7 @@ def test_a_101_before_the_body_is_read_is_answered_500_and_closes() raises:
     assert_equal(handler.upgraded_calls, 0)
     var answer = _text(_read_all(rig.peer).data)
     _assert_500(answer)
-    assert_true(answer.find("connection: close\r\n") >= 0, answer)
+    assert_true(answer.find("connection: close\r\n").or_else(-1) >= 0, answer)
     _ = rig^  # the client end lives to here
 
 

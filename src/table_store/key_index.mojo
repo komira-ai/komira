@@ -15,7 +15,7 @@
 #     `List` — NOT a `Slab[T]` whose element owns an inner `List` (the
 #     inner-heap-field double-free trap).
 #   * `KeyChain.chain` is a plain `List[RowVersion]`.
-#   * ZERO UnsafePointer in any signature; ZERO wildcard origins; the public
+#   * ZERO Pointer in any signature; ZERO wildcard origins; the public
 #     methods take/return refs + typed values only.
 # =============================================================================
 

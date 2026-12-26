@@ -548,7 +548,7 @@ def _outcome(name: String) raises -> String:
             # A `PLAN_WIRE_` refusal this file does not name. Returned VERBATIM
             # up to the first `:` so the ledger diff says which one, instead of
             # collapsing to "some other token".
-            var colon = msg.find(":")
+            var colon = msg.find(":").or_else(-1)
             if colon > 0:
                 return String(msg[byte=0:colon])
             return msg^
@@ -557,7 +557,7 @@ def _outcome(name: String) raises -> String:
         # `PLAN_ENDPOINT_MALFORMED`, i.e. "your producer is broken" — so a
         # reader of this table needs to see what the caller would actually be
         # told. Truncated to one line because some of these are paragraphs.
-        var nl = msg.find("\n")
+        var nl = msg.find("\n").or_else(-1)
         var head = msg^ if nl < 0 else String(msg[byte=0:nl])
         if head.byte_length() > 160:
             # 1.0.0 refuses `head = String(head[...])`: `head` is borrowed

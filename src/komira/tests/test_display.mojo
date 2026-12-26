@@ -38,7 +38,7 @@ def _i64(vals: List[Int]) -> Column[HeapRegion]:
     # inside it, and `arr` outlives the stores.
     var ptr = arr._typed_ptr_mut()
     for i in range(len(vals)):
-        ptr.store[width=1](i, Scalar[DType.int64](vals[i]))
+        ptr.unsafe_store[width=1](i, Scalar[DType.int64](vals[i]))
     return Column.from_primitive[DType.int64](arr)
 
 
@@ -47,7 +47,7 @@ def _f64(vals: List[Float64]) -> Column[HeapRegion]:
     # SAFETY: as in _i64, for float64 slots.
     var ptr = arr._typed_ptr_mut()
     for i in range(len(vals)):
-        ptr.store[width=1](i, vals[i])
+        ptr.unsafe_store[width=1](i, vals[i])
     return Column.from_primitive[DType.float64](arr)
 
 
@@ -56,7 +56,7 @@ def _ints[dtype: DType](vals: List[Int]) -> Column[HeapRegion]:
     # SAFETY: as in _i64, for `dtype` slots.
     var ptr = arr._typed_ptr_mut()
     for i in range(len(vals)):
-        ptr.store[width=1](i, Scalar[dtype](vals[i]))
+        ptr.unsafe_store[width=1](i, Scalar[dtype](vals[i]))
     return Column.from_primitive[dtype](arr)
 
 
@@ -178,9 +178,9 @@ def _dict_batch() raises -> RecordBatch:
     var idx = PrimitiveArray[DType.int32].allocate(3)
     # SAFETY: the array's own buffer of 3 int32 slots; every store is inside it.
     var p = idx._typed_ptr_mut()
-    p.store[width=1](0, Int32(1))
-    p.store[width=1](1, Int32(0))
-    p.store[width=1](2, Int32(1))
+    p.unsafe_store[width=1](0, Int32(1))
+    p.unsafe_store[width=1](1, Int32(0))
+    p.unsafe_store[width=1](2, Int32(1))
     var arr = StringDictionaryArray(idx^, StringArray.from_strings(["red", "green"]), 3)
     var columns = List[Column[HeapRegion]]()
     columns.append(Column.from_dictionary(arr))

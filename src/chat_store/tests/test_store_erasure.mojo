@@ -336,7 +336,7 @@ struct ScriptedSql[DIALECT: StaticString](SqlDatabase):
         mut self,
         mut reactor: Reactor[RT.Sink],
         table: String,
-        guard: Filter,
+        `guard`: Filter,
         updates: List[DbColVal],
         coalesce: Bool,
         bump_version_col: Optional[String],

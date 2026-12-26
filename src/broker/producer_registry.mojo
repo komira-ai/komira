@@ -37,7 +37,7 @@
 # Encapsulation
 # -----------------------------------------------------------------------------
 # Generic over `ConditionalWriteStore` (the SAME trait the manifest + segment
-# stores use). ZERO UnsafePointer in any signature — bytes flow as owned
+# stores use). ZERO Pointer in any signature — bytes flow as owned
 # `List[UInt8]`, the precondition is a value POD, the returned ObjectMeta
 # carries the etag by value. POD-ish struct (Int64 fields + one owned String
 # etag); not a byte-slab element. This module is a broker
@@ -80,20 +80,20 @@ def _pr_get_i64_le(bytes: List[UInt8], off: Int) raises -> Int64:
 @always_inline
 def _pr_is_not_found(msg: String) -> Bool:
     return (
-        msg.find("not_found") >= 0
-        or msg.find("NotFound") >= 0
-        or msg.find("404") >= 0
-        or msg.find("NoSuchKey") >= 0
+        msg.find("not_found").or_else(-1) >= 0
+        or msg.find("NotFound").or_else(-1) >= 0
+        or msg.find("404").or_else(-1) >= 0
+        or msg.find("NoSuchKey").or_else(-1) >= 0
     )
 
 
 @always_inline
 def _pr_is_precondition(msg: String) -> Bool:
     return (
-        msg.find("precondition") >= 0
-        or msg.find("Precondition") >= 0
-        or msg.find("status=412") >= 0
-        or msg.find("PreconditionFailed") >= 0
+        msg.find("precondition").or_else(-1) >= 0
+        or msg.find("Precondition").or_else(-1) >= 0
+        or msg.find("status=412").or_else(-1) >= 0
+        or msg.find("PreconditionFailed").or_else(-1) >= 0
     )
 
 

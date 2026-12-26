@@ -106,7 +106,7 @@ def test_a_missing_file_is_refused_at_bind() raises:
     assert_true(e.stage == Stage.BIND, String(e))
     assert_equal(e.step.value(), "bind")
     assert_equal(e.status.value(), -3)
-    assert_true(String(e).find(dir + "/absent.parquet") >= 0, String(e))
+    assert_true(String(e).find(dir + "/absent.parquet").or_else(-1) >= 0, String(e))
 
 
 def test_a_glob_that_matches_nothing_is_refused() raises:
@@ -121,12 +121,12 @@ def test_a_scheme_the_library_does_not_read_is_refused() raises:
     var e = _collect_refusal(scan_csv("http://example.com/trips.csv"))
     assert_true(e.stage == Stage.BIND, String(e))
     assert_equal(e.code.value(), "STORAGE_URL_REFUSED")
-    assert_true(String(e).find("'http://'") >= 0, String(e))
+    assert_true(String(e).find("'http://'").or_else(-1) >= 0, String(e))
     var session = Session()
     e = _source_refusal(session, "http://example.com/trips.parquet")
     assert_true(e.stage == Stage.BIND, String(e))
     assert_equal(e.code.value(), "STORAGE_URL_REFUSED")
-    assert_true(String(e).find("'http://'") >= 0, String(e))
+    assert_true(String(e).find("'http://'").or_else(-1) >= 0, String(e))
 
 
 def test_a_plan_that_cannot_be_lowered_is_physical_plan() raises:

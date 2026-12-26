@@ -278,12 +278,12 @@ def test_upsert_driver_over_localfs() raises:
     for i in range(len(mb)):
         meta += chr(Int(mb[i]))
     assert_true(
-        meta.find('"current-schema-id":1') >= 0,
+        meta.find('"current-schema-id":1').or_else(-1) >= 0,
         "current-schema-id bumped to 1 after add-column commit",
     )
     # and the partition spec is recorded (identity on region).
     assert_true(
-        meta.find('"transform":"identity"') >= 0,
+        meta.find('"transform":"identity"').or_else(-1) >= 0,
         "partition spec (identity region) recorded in metadata",
     )
 

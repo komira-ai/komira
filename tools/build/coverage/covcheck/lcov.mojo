@@ -75,7 +75,7 @@ def parse_lcov(text: String, origin: String) raises -> List[FileCov]:
             files.append(current.copy())
             in_record = False
             continue
-        var colon = line.find(":")
+        var colon = line.find(":").or_else(-1)
         if colon <= 0:
             _fail(origin, n, String("not a record: '") + line + String("'"))
         var kind = substr(line, 0, colon)

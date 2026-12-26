@@ -184,7 +184,7 @@ def test_the_request_on_the_wire() raises:
     # end_time first) and leaves out `view`, whose FULL is the enum's zero
     # value and the service's default.
     assert_equal(
-        String(wire[byte = 0 : wire.find("\r\n")]),
+        String(wire[byte = 0 : wire.find("\r\n").or_else(-1)]),
         String(
             "GET /v3/projects/demo-project/timeSeries"
             "?filter=metric.type%20%3D%20%22run.googleapis.com%2Frequest_count%22"
@@ -198,7 +198,7 @@ def test_the_request_on_the_wire() raises:
             "&pageSize=1000 HTTP/1.1"
         ),
     )
-    assert_true(wire.lower().find("authorization: bearer test-token\r\n") >= 0, wire)
+    assert_true(wire.lower().find("authorization: bearer test-token\r\n").or_else(-1) >= 0, wire)
 
 
 def test_pages_merge_and_resource_labels() raises:

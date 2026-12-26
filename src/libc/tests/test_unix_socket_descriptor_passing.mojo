@@ -16,7 +16,6 @@
 # =============================================================================
 
 from std.ffi import ErrNo, external_call
-from std.io import FileDescriptor
 from std.os import remove, rmdir
 from std.sys.info import CompilationTarget
 from std.tempfile import mkdtemp
@@ -49,13 +48,13 @@ def _text(bytes: List[UInt8], count: Int) -> String:
 
 
 def _raw(handle: FileHandle) -> Int32:
-    return Int32(FileDescriptor(handle).value)
+    return RawFileDescriptor(handle)._raw()
 
 
 def _read_text(fd: Int32, count: Int) raises -> String:
     """Read up to `count` bytes at `fd`'s own offset (which this advances)."""
     var buf = List[UInt8](length=count, fill=0)
-    var reader = FileDescriptor(Int(fd))
+    var reader = RawFileDescriptor(fd)
     var n = reader.read_bytes(Span(buf))
     return _text(buf, n)
 

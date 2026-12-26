@@ -477,7 +477,7 @@ fn accepts(c: *Ctx, file: []const u8, out: []const u8) ?[]const u8 {
 
 fn lldMode(c: *Ctx) void {
     const major = c.want("lld");
-    c.exactly(c.lld_dir, &.{ "bin/lld", "lib/libgcc_s.so.1", "lib/libstdc++.so.6" });
+    c.exactly(c.lld_dir, &.{ "bin/lld", "lib/libLLVM.so", "lib/libLLVMSupport.so", "lib/libgcc_s.so.1", "lib/libstdc++.so.6" });
     const lld = c.join(&.{ c.lld_dir, "bin/lld" });
     if (!c.executable(lld)) c.red("bin/lld is not executable", .{});
     c.pass();

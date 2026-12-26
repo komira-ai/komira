@@ -106,7 +106,7 @@ def test_normalize_refusals() raises:
     try:
         _ = azure_sas_query_normalize("sv=1&sig=SECRETVALUE ")
     except e:
-        assert_false(String(e).find("SECRETVALUE") >= 0, String(e))
+        assert_false(String(e).find("SECRETVALUE").or_else(-1) >= 0, String(e))
 
 
 # ---- SasQueryLayer ----------------------------------------------------------
@@ -177,7 +177,7 @@ def test_the_layer_appends_the_token() raises:
     # Every header after the request line is the request's own.
     var plain = _get("")
     var original = _text(plain.request_bytes)
-    var at = original.find("\r\n")
+    var at = original.find("\r\n").or_else(-1)
     assert_true(svc.wire.endswith(String(original[byte=at:original.byte_length()])), svc.wire)
 
 
@@ -202,7 +202,7 @@ def test_a_body_after_the_request_line_is_kept() raises:
     var svc = _through(TOKEN, req^)
     assert_true(svc.wire.startswith("PUT /devstoreaccount1/c/k.bin?" + TOKEN + " HTTP/1.1\r\n"), svc.wire)
     assert_true(svc.wire.endswith("\r\n\r\nPAYLOAD-BYTES"), svc.wire)
-    var at = original.find("\r\n")
+    var at = original.find("\r\n").or_else(-1)
     assert_true(svc.wire.endswith(String(original[byte=at:original.byte_length()])), svc.wire)
 
 
@@ -249,7 +249,7 @@ def test_a_sas_client_puts_the_token_on_the_wire() raises:
     assert_true(
         wire.startswith("GET /devstoreaccount1/c/k.bin?" + TOKEN + " HTTP/1.1\r\n"), wire
     )
-    assert_false(wire.lower().find("authorization") >= 0, wire)
+    assert_false(wire.lower().find("authorization").or_else(-1) >= 0, wire)
 
 
 def test_a_sas_listing_keeps_its_own_query_first() raises:
@@ -388,7 +388,7 @@ def test_a_spec_built_fs_dials_nothing_until_its_first_verb() raises:
     assert_true(
         wire.startswith("GET /devstoreaccount1/c/data/k.bin?" + TOKEN + " HTTP/1.1\r\n"), wire
     )
-    assert_false(wire.lower().find("authorization") >= 0, wire)
+    assert_false(wire.lower().find("authorization").or_else(-1) >= 0, wire)
 
 
 def test_a_clone_builds_its_client_from_the_same_spec() raises:
@@ -402,14 +402,14 @@ def test_a_clone_builds_its_client_from_the_same_spec() raises:
     )
     var wire = _read_and_wire(fs)
     assert_true(wire.startswith("GET /devstoreaccount1/c/data/k.bin HTTP/1.1\r\n"), wire)
-    assert_true(wire.lower().find("authorization: sharedkey devstoreaccount1:") >= 0, wire)
+    assert_true(wire.lower().find("authorization: sharedkey devstoreaccount1:").or_else(-1) >= 0, wire)
     var c = fs.clone()
     assert_false(c.client_built())
     var cwire = _read_and_wire(c)
     # The clone's wire is its own connector's: one request, signed the same way.
     assert_true(cwire.startswith("GET /devstoreaccount1/c/data/k.bin HTTP/1.1\r\n"), cwire)
     assert_true("GET " not in String(cwire[byte=1:]))
-    assert_true(cwire.lower().find("authorization: sharedkey devstoreaccount1:") >= 0, cwire)
+    assert_true(cwire.lower().find("authorization: sharedkey devstoreaccount1:").or_else(-1) >= 0, cwire)
 
 
 def main() raises:

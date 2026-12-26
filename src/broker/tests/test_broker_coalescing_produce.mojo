@@ -30,7 +30,7 @@
 #   (2) the EOS singleton invariant GUARD: an EOS append with no producer identity
 #       raises (the N==1 singleton contract — defense-in-depth).
 #
-# Hard-rule audit: no UnsafePointer in any signature, no wildcard origins, no
+# Hard-rule audit: no Pointer in any signature, no wildcard origins, no
 # unsafe_from_address / take_pointee.
 # =============================================================================
 
@@ -110,7 +110,7 @@ def _make_int64_batch(base_val: Int64, n: Int) raises -> RecordBatch:
     var arr = PrimitiveArray[DType.int64].allocate(n)
     var p = arr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, base_val + Int64(i))
+        p.unsafe_store[width=1](i, base_val + Int64(i))
     var col = Column.from_primitive[DType.int64](arr^)
     return RecordBatch.from_typed_columns_1(schema^, col^)
 
@@ -130,13 +130,13 @@ def _drive_to_done(
 ) raises:
     """Drive the in-flight produce flush to completion via the reactor demux (the
     same loop the primitive's test uses)."""
-    var guard = 0
-    while win.is_inflight() and guard < guard_max:
+    var `guard` = 0
+    while win.is_inflight() and `guard` < guard_max:
         var ready = reactor.poll_completions(-1)
         for k in range(len(ready)):
             if ready[k].op_id == win.parked_op_id():
                 _ = win.poll[NoopSink](reactor)
-        guard += 1
+        `guard` += 1
 
 
 def _meta_chunks(slow: _Slow, cluster: String, topic: String, pid: Int64) raises -> Int64:
@@ -465,7 +465,7 @@ def test_eos_singleton_invariant_guard_raises_without_producer() raises:
         body.append(UInt8(1))
         _ = appender.append_start[NoopSink](body^, Int64(1), Int64(1), Int64(0), Int64(0), reactor)
     except e:
-        if String(e).find("singleton invariant") >= 0 or String(e).find("producer identity") >= 0:
+        if String(e).find("singleton invariant").or_else(-1) >= 0 or String(e).find("producer identity").or_else(-1) >= 0:
             raised = True
     assert_true(
         raised,

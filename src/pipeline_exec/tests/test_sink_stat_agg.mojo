@@ -584,7 +584,7 @@ def test_a_variance_that_is_not_finite_is_refused_by_name() raises:
             _ = _sink_one(func, _some(1.0, inf[DType.float64]()))
         except e:
             said = String(e)
-        assert_true(said.find("is out of range: the answer is not finite") >= 0, said)
+        assert_true(said.find("is out of range: the answer is not finite").or_else(-1) >= 0, said)
 
 
 def _built_with(var aggs: Slab[AggExpr], var schema: Schema) -> String:
@@ -744,7 +744,7 @@ def test_kept_values_the_pool_denies_are_refused_by_name() raises:
         said.find(
             "the aggregation sink of segment 0 was denied 3200 bytes of the"
             " segment's memory pool for its MEDIAN and QUANTILE_CONT values"
-        )
+        ).or_else(-1)
         >= 0,
         said,
     )

@@ -13,7 +13,7 @@
 from std.ffi import external_call
 
 # SAFETY: the three pointers are passed through to the C init, never read here.
-comptime Void = UnsafePointer[NoneType, MutUntrackedOrigin]
+comptime Void = Pointer[NoneType, MutUntrackedOrigin]
 
 
 @export

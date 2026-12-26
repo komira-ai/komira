@@ -50,7 +50,7 @@
 # pointer: the entries take a batch and names and return a batch.
 # =============================================================================
 
-from std.memory import bitcast, UnsafePointer
+from std.memory import bitcast, Pointer
 from std.builtin.swap import swap
 from std.sys import num_physical_cores
 
@@ -473,8 +473,8 @@ struct _SliceSortWork(SharedChunkWork):
         # SAFETY: the driver passes a `List[Int64]` as `input` and a
         # `_PermScratch` as `payload` to the `pool.run` that dispatches this
         # work, so each cast is to the exact type of the referent.
-        var kp = UnsafePointer(to=input).bitcast[List[Int64]]()
-        var pp = UnsafePointer(to=payload).bitcast[_PermScratch]()
+        var kp = Pointer(to=input).unsafe_bitcast[List[Int64]]()
+        var pp = Pointer(to=payload).unsafe_bitcast[_PermScratch]()
         var lo = self.slice_lo[chunk_id]
         var hi = self.slice_lo[chunk_id + 1]
         _stable_msort_slice(kp[], pp[].perm, lo, hi, pp[].scratch, self.desc)
@@ -517,8 +517,8 @@ struct _CorankMergeWork(SharedChunkWork):
         # SAFETY: the driver passes a `_CorankMergeIn` as `input` and a
         # `List[Int]` as `payload` to the `pool.run` that dispatches this work,
         # so each cast is to the exact type of the referent.
-        var ip = UnsafePointer(to=input).bitcast[_CorankMergeIn]()
-        var op = UnsafePointer(to=payload).bitcast[List[Int]]()
+        var ip = Pointer(to=input).unsafe_bitcast[_CorankMergeIn]()
+        var op = Pointer(to=payload).unsafe_bitcast[List[Int]]()
         var w_lo = ip[].bounds[chunk_id]
         var w_hi = ip[].bounds[chunk_id + 1]
         if w_hi <= w_lo:

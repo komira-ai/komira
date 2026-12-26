@@ -96,7 +96,7 @@ def test_a_silent_process_ends_in_an_error_and_can_be_killed() raises:
         _ = s.run_timed(String("SELECT 'never ends"))
     except e:
         message = String(e)
-    assert_true(message.find(String("printed nothing for 100 ms")) >= 0)
+    assert_true(message.find(String("printed nothing for 100 ms")).or_else(-1) >= 0)
     var refused = False
     try:
         _ = s.run_timed(String("SELECT 1"))

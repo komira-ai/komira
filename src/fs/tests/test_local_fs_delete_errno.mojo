@@ -38,7 +38,7 @@ comptime _Fs = LocalFs[NoopSink]
 def _sh(cmd: String) raises:
     var cmd_local = cmd
     var rc = external_call["system", Int32](
-        cmd_local.as_c_string_slice().unsafe_ptr()
+        cmd_local.as_c_string_span().ptr()
     )
     if Int(rc) != 0:
         raise Error("shell command failed rc=" + String(Int(rc)) + ": " + cmd)
@@ -57,7 +57,7 @@ def _access(path: String, mode: Int32) -> Bool:
     var p = path
     # SAFETY: `p` pins the NUL-terminated path across the synchronous call.
     var rc = external_call["access", Int32](
-        p.as_c_string_slice().unsafe_ptr(), mode
+        p.as_c_string_span().ptr(), mode
     )
     return rc == 0
 
@@ -74,12 +74,12 @@ def _err_delete(path: String) -> String:
 def _assert_remove_error(msg: String, names: List[String], path: String) raises:
     assert_true(msg.byte_length() > 0, "expected a raised error, got success")
     assert_true(
-        msg.find("cannot remove '" + path + "'") >= 0,
+        msg.find("cannot remove '" + path + "'").or_else(-1) >= 0,
         "not a remove error naming the path: " + msg,
     )
     var named = False
     for i in range(len(names)):
-        if msg.find(names[i]) >= 0:
+        if msg.find(names[i]).or_else(-1) >= 0:
             named = True
     assert_true(named, "errno not named: " + msg)
 

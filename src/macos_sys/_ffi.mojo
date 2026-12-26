@@ -120,7 +120,7 @@ def _sysctl_int(name: String, mut out: List[Int64]) -> Int64:
     # the caller's, both for the synchronous call only; the shim keeps no
     # pointer.
     var rc = external_call["komira_macos_sys_sysctl_int", Int32](
-        n.as_c_string_slice().unsafe_ptr(), out.unsafe_ptr()
+        n.as_c_string_span().ptr(), out.unsafe_ptr()
     )
     _ = n
     return Int64(rc)
@@ -160,7 +160,7 @@ def _sandbox_apply(
     # the shim reads the first two, writes at most `len(msg)` bytes of the
     # third, and keeps no pointer.
     var rc = external_call["komira_macos_sys_sandbox_apply", Int64](
-        p.as_c_string_slice().unsafe_ptr(),
+        p.as_c_string_span().ptr(),
         params.unsafe_ptr(),
         Int64(len(params)),
         Int32(count),
@@ -188,7 +188,7 @@ def _unmount_forced(path: String) -> Int64:
     var p = path
     # SAFETY: `p` pins the NUL-terminated path for the synchronous call.
     var rc = external_call["komira_macos_sys_unmount_forced", Int32](
-        p.as_c_string_slice().unsafe_ptr()
+        p.as_c_string_span().ptr()
     )
     _ = p
     return Int64(rc)
@@ -205,7 +205,7 @@ def _flags_at(dirfd: Int32, name: String, mut out: List[Int64]) -> Int64:
     # SAFETY: `n` pins the NUL-terminated name and `out` holds one slot of
     # the caller's, both for the synchronous call only.
     var rc = external_call["komira_macos_sys_flags_at", Int32](
-        dirfd, n.as_c_string_slice().unsafe_ptr(), out.unsafe_ptr()
+        dirfd, n.as_c_string_span().ptr(), out.unsafe_ptr()
     )
     _ = n
     return Int64(rc)
@@ -215,7 +215,7 @@ def _change_flags_at(dirfd: Int32, name: String, set: Int32, clear: Int32) -> In
     var n = name
     # SAFETY: `n` pins the NUL-terminated name for the synchronous call.
     var rc = external_call["komira_macos_sys_change_flags_at", Int32](
-        dirfd, n.as_c_string_slice().unsafe_ptr(), set, clear
+        dirfd, n.as_c_string_span().ptr(), set, clear
     )
     _ = n
     return Int64(rc)
@@ -231,7 +231,7 @@ def _remove_acl_at(dirfd: Int32, name: String) -> Int64:
     var n = name
     # SAFETY: `n` pins the NUL-terminated name for the synchronous call.
     var rc = external_call["komira_macos_sys_remove_acl_at", Int32](
-        dirfd, n.as_c_string_slice().unsafe_ptr()
+        dirfd, n.as_c_string_span().ptr()
     )
     _ = n
     return Int64(rc)
@@ -248,9 +248,9 @@ def _clone_at(src_dirfd: Int32, src: String, dst_dirfd: Int32, dst: String) -> I
     # call.
     var rc = external_call["komira_macos_sys_clone_at", Int32](
         src_dirfd,
-        s.as_c_string_slice().unsafe_ptr(),
+        s.as_c_string_span().ptr(),
         dst_dirfd,
-        d.as_c_string_slice().unsafe_ptr(),
+        d.as_c_string_span().ptr(),
     )
     _ = s
     _ = d
@@ -261,7 +261,7 @@ def _clone_fd_at(src_fd: Int32, dst_dirfd: Int32, dst: String) -> Int64:
     var d = dst
     # SAFETY: `d` pins the NUL-terminated name for the synchronous call.
     var rc = external_call["komira_macos_sys_clone_fd_at", Int32](
-        src_fd, dst_dirfd, d.as_c_string_slice().unsafe_ptr()
+        src_fd, dst_dirfd, d.as_c_string_span().ptr()
     )
     _ = d
     return Int64(rc)

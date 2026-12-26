@@ -57,9 +57,9 @@ def _key(user_id: Uuid, org: Uuid) -> List[Pred]:
 
 def _at_version(user_id: Uuid, org: Uuid, version: Int64) -> Filter:
     """The factor of (user, organization), only while it is at `version`."""
-    var guard = _key(user_id, org)
-    guard.append(Pred.eq(String("version"), DbValue.int8(version)))
-    return Filter.all_of(guard^)
+    var `guard` = _key(user_id, org)
+    `guard`.append(Pred.eq(String("version"), DbValue.int8(version)))
+    return Filter.all_of(`guard`^)
 
 
 struct SecondFactorStore[DB: Database](Movable):

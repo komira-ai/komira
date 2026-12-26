@@ -96,7 +96,7 @@ def _slot(base: String, index: Int, mut taken: List[String]) -> String:
     """`<base>_<index>`, prefixed with `_` until no column has the name."""
     var name = base + "_" + String(index)
     while _has(taken, name):
-        name = "_" + name
+        name = "_" + name.copy()
     taken.append(name)
     return name
 

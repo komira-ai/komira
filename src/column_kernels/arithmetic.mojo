@@ -11,7 +11,7 @@
 #     hold origin-tied `view_ro/mut()` ByteView locals in function scope and
 #     capture a typed pointer (`_unsafe_ptr()` + `bitcast[Scalar[T]]`) into
 #     the `vectorize` closure by value through an explicit
-#     `{var left_ptr, ...}` capture list (UnsafePointer is
+#     `{var left_ptr, ...}` capture list (Pointer is
 #     ImplicitlyCopyable + Movable). The borrow keeps the buffer alive across
 #     every closure invocation; SIMD codegen is the same as a raw pointer.
 # =============================================================================
@@ -144,15 +144,15 @@ def _scan_int_divisor[
     var n = left.length
     var lo = left.view_ro()
     var ro = right.view_ro()
-    var lp = lo._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var rp = ro._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var lp = lo._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var rp = ro._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     var zero = Scalar[dtype](0)
     var found_zero = False
     # Hoisted: with no bitmap on either side every row is valid and the
     # per-row `is_null` calls are skipped entirely (the hot path is unchanged).
     var any_nullable = left.validity.__bool__() or right.validity.__bool__()
     for i in range(n):
-        var b = rp.load[width=1](i)
+        var b = rp.unsafe_load[width=1](i)
         if b == zero:
             found_zero = True
             continue
@@ -161,7 +161,7 @@ def _scan_int_divisor[
             # MIN / -1 overflows the signed range and raises #DE on x86-64,
             # the same trap as the zero divisor and a different answer.
             if b == Scalar[dtype](-1):
-                if lp.load[width=1](i) == Scalar[dtype].MIN:
+                if lp.unsafe_load[width=1](i) == Scalar[dtype].MIN:
                     if any_nullable and (
                         left.is_null(i) or right.is_null(i)
                     ):
@@ -278,14 +278,14 @@ def _raise_first_overflow_cc[
     # pointers never leave this function.
     var lv = left.view_ro()
     var rv = right.view_ro()
-    var lp = lv._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var rp = rv._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var lp = lv._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var rp = rv._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     var any_nullable = left.validity.__bool__() or right.validity.__bool__()
     for i in range(n):
         if any_nullable and (left.is_null(i) or right.is_null(i)):
             continue
-        var a = lp.load[width=1](i)
-        var b = rp.load[width=1](i)
+        var a = lp.unsafe_load[width=1](i)
+        var b = rp.unsafe_load[width=1](i)
         if _row_overflows[dtype, op](a, b):
             raise Error(
                 int_overflow_message[dtype](_arith_word(op), a, _arith_sym(op), b)
@@ -301,7 +301,7 @@ def _raise_first_overflow_cs[
     var n = col.length
     # SAFETY: as `_raise_first_overflow_cc`.
     var cv = col.view_ro()
-    var cp = cv._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var cp = cv._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     var nullable = col.validity.__bool__()
     for i in range(n):
         if nullable and col.is_null(i):
@@ -310,9 +310,9 @@ def _raise_first_overflow_cs[
         var b: Scalar[dtype]
         comptime if scalar_left:
             a = scalar
-            b = cp.load[width=1](i)
+            b = cp.unsafe_load[width=1](i)
         else:
-            a = cp.load[width=1](i)
+            a = cp.unsafe_load[width=1](i)
             b = scalar
         if _row_overflows[dtype, op](a, b):
             raise Error(
@@ -331,9 +331,9 @@ def _int_arith_cc[
     var lv = left.view_ro()
     var rv = right.view_ro()
     var ov = result.view_mut()
-    var lp = lv._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var rp = rv._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var op_ = ov._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var lp = lv._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var rp = rv._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var op_ = ov._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     # 4x the native width: the loop carries the accumulator (a dependency a
     # plain `vectorize` body does not have), and a 4-register-wide logical vector
     # lets LLVM keep four independent chains in flight. It measured faster than
@@ -344,35 +344,35 @@ def _int_arith_cc[
     var i = 0
     var vend = n - (n % W)
     while i < vend:
-        var a = lp.load[width=W](i)
-        var b = rp.load[width=W](i)
+        var a = lp.unsafe_load[width=W](i)
+        var b = rp.unsafe_load[width=W](i)
         comptime if op == _ARITH_ADD:
             var r = a + b
-            op_.store[width=W](i, r)
+            op_.unsafe_store[width=W](i, r)
             bits |= add_overflow_bits[dtype, W](a, b, r)
         elif op == _ARITH_SUB:
             var r = a - b
-            op_.store[width=W](i, r)
+            op_.unsafe_store[width=W](i, r)
             bits |= sub_overflow_bits[dtype, W](a, b, r)
         else:
-            op_.store[width=W](i, a * b)
+            op_.unsafe_store[width=W](i, a * b)
             screen = max(screen, mul_screen[dtype, W](a, b))
         i += W
     var tail_bits = Scalar[dtype](0)
     var tail_screen = Float64(0.0)
     while i < n:
-        var a = lp.load[width=1](i)
-        var b = rp.load[width=1](i)
+        var a = lp.unsafe_load[width=1](i)
+        var b = rp.unsafe_load[width=1](i)
         comptime if op == _ARITH_ADD:
             var r = a + b
-            op_.store[width=1](i, r)
+            op_.unsafe_store[width=1](i, r)
             tail_bits |= add_overflow_bits[dtype, 1](a, b, r)
         elif op == _ARITH_SUB:
             var r = a - b
-            op_.store[width=1](i, r)
+            op_.unsafe_store[width=1](i, r)
             tail_bits |= sub_overflow_bits[dtype, 1](a, b, r)
         else:
-            op_.store[width=1](i, a * b)
+            op_.unsafe_store[width=1](i, a * b)
             tail_screen = max(tail_screen, mul_screen[dtype, 1](a, b)[0])
         i += 1
     var suspect: Bool
@@ -408,45 +408,45 @@ def _int_arith_cs[
     # SAFETY: as `_int_arith_cc`.
     var cv = col.view_ro()
     var ov = result.view_mut()
-    var cp = cv._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var op_ = ov._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var cp = cv._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var op_ = ov._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     # 4x the native width, as `_int_arith_cc`.
     comptime W = simd_width_of[dtype]() * 4
     var sv = SIMD[dtype, W](scalar)
-    var first = cp.load[width=1](0)
+    var first = cp.unsafe_load[width=1](0)
     var vmin = SIMD[dtype, W](first)
     var vmax = SIMD[dtype, W](first)
     var i = 0
     var vend = n - (n % W)
     while i < vend:
-        var x = cp.load[width=W](i)
+        var x = cp.unsafe_load[width=W](i)
         vmin = min(vmin, x)
         vmax = max(vmax, x)
         comptime if op == _ARITH_ADD:
-            op_.store[width=W](i, x + sv)
+            op_.unsafe_store[width=W](i, x + sv)
         elif op == _ARITH_SUB:
             comptime if scalar_left:
-                op_.store[width=W](i, sv - x)
+                op_.unsafe_store[width=W](i, sv - x)
             else:
-                op_.store[width=W](i, x - sv)
+                op_.unsafe_store[width=W](i, x - sv)
         else:
-            op_.store[width=W](i, x * sv)
+            op_.unsafe_store[width=W](i, x * sv)
         i += W
     var cmin = vmin.reduce_min()
     var cmax = vmax.reduce_max()
     while i < n:
-        var x = cp.load[width=1](i)
+        var x = cp.unsafe_load[width=1](i)
         cmin = min(cmin, x)
         cmax = max(cmax, x)
         comptime if op == _ARITH_ADD:
-            op_.store[width=1](i, x + scalar)
+            op_.unsafe_store[width=1](i, x + scalar)
         elif op == _ARITH_SUB:
             comptime if scalar_left:
-                op_.store[width=1](i, scalar - x)
+                op_.unsafe_store[width=1](i, scalar - x)
             else:
-                op_.store[width=1](i, x - scalar)
+                op_.unsafe_store[width=1](i, x - scalar)
         else:
-            op_.store[width=1](i, x * scalar)
+            op_.unsafe_store[width=1](i, x * scalar)
         i += 1
     var suspect: Bool
     comptime if scalar_left:
@@ -486,16 +486,16 @@ def eval_add[dtype: DType](left: PrimitiveArray[dtype], right: PrimitiveArray[dt
     var left_view = left.view_ro()
     var right_view = right.view_ro()
     var res_view = result.view_mut()
-    var left_ptr = left_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var right_ptr = right_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var left_ptr = left_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var right_ptr = right_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
     def kernel[w: Int](idx: Int) {var left_ptr, var right_ptr, var res_ptr}:
-        var a = left_ptr.load[width=w](idx)
-        var b = right_ptr.load[width=w](idx)
-        res_ptr.store[width=w](idx, a + b)
+        var a = left_ptr.unsafe_load[width=w](idx)
+        var b = right_ptr.unsafe_load[width=w](idx)
+        res_ptr.unsafe_store[width=w](idx, a + b)
 
     vectorize[width](left.length, kernel)
     return result^
@@ -520,16 +520,16 @@ def eval_sub[dtype: DType](left: PrimitiveArray[dtype], right: PrimitiveArray[dt
     var left_view = left.view_ro()
     var right_view = right.view_ro()
     var res_view = result.view_mut()
-    var left_ptr = left_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var right_ptr = right_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var left_ptr = left_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var right_ptr = right_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
     def kernel[w: Int](idx: Int) {var left_ptr, var right_ptr, var res_ptr}:
-        var a = left_ptr.load[width=w](idx)
-        var b = right_ptr.load[width=w](idx)
-        res_ptr.store[width=w](idx, a - b)
+        var a = left_ptr.unsafe_load[width=w](idx)
+        var b = right_ptr.unsafe_load[width=w](idx)
+        res_ptr.unsafe_store[width=w](idx, a - b)
 
     vectorize[width](left.length, kernel)
     return result^
@@ -554,16 +554,16 @@ def eval_mul[dtype: DType](left: PrimitiveArray[dtype], right: PrimitiveArray[dt
     var left_view = left.view_ro()
     var right_view = right.view_ro()
     var res_view = result.view_mut()
-    var left_ptr = left_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var right_ptr = right_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var left_ptr = left_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var right_ptr = right_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
     def kernel[w: Int](idx: Int) {var left_ptr, var right_ptr, var res_ptr}:
-        var a = left_ptr.load[width=w](idx)
-        var b = right_ptr.load[width=w](idx)
-        res_ptr.store[width=w](idx, a * b)
+        var a = left_ptr.unsafe_load[width=w](idx)
+        var b = right_ptr.unsafe_load[width=w](idx)
+        res_ptr.unsafe_store[width=w](idx, a * b)
 
     vectorize[width](left.length, kernel)
     return result^
@@ -596,16 +596,16 @@ def eval_div[dtype: DType](left: PrimitiveArray[dtype], right: PrimitiveArray[dt
     var left_view = left.view_ro()
     var right_view = right.view_ro()
     var res_view = result.view_mut()
-    var left_ptr = left_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var right_ptr = right_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var left_ptr = left_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var right_ptr = right_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
     def kernel[w: Int](idx: Int) {var left_ptr, var right_ptr, var res_ptr}:
-        var a = left_ptr.load[width=w](idx)
-        var b = right_ptr.load[width=w](idx)
-        res_ptr.store[width=w](idx, a / b)
+        var a = left_ptr.unsafe_load[width=w](idx)
+        var b = right_ptr.unsafe_load[width=w](idx)
+        res_ptr.unsafe_store[width=w](idx, a / b)
 
     vectorize[width](left.length, kernel)
     return result^
@@ -636,21 +636,24 @@ def _eval_div_int_guarded[
     """
     var n = left.length
     var result = PrimitiveArray[dtype].allocate_nullable(n)
+    # The validity bitmap is taken out while the loop writes the values, and
+    # put back after it: Mojo 1.3 does not let a ref into `result.validity`
+    # live across writes through a view of `result`.
+    var bm = result.validity.take()
     # SAFETY: origin-tied views held in function scope keep all three buffers
     # alive across the loop; the typed pointers are internal to this function
     # and never cross a module boundary.
     var lo = left.view_ro()
     var ro = right.view_ro()
     var res_view = result.view_mut()
-    var lp = lo._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var rp = ro._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var lp = lo._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var rp = ro._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     var zero = Scalar[dtype](0)
     var nulls = 0
     # Hoisted: with no bitmap on either side the per-row validity test is
     # skipped entirely and this loop does no validity work.
     var any_nullable = left.validity.__bool__() or right.validity.__bool__()
-    ref bm = result.validity.value()
     for i in range(n):
         if any_nullable:
             var l_null = False
@@ -666,13 +669,14 @@ def _eval_div_int_guarded[
                 bm.clear(i)
                 nulls += 1
                 continue
-        var b = rp.load[width=1](i)
+        var b = rp.unsafe_load[width=1](i)
         if b == zero:
             # The value is left at its allocated zero; the NULL is the answer.
             bm.clear(i)
             nulls += 1
         else:
-            res_ptr.store[width=1](i, lp.load[width=1](i) / b)
+            res_ptr.unsafe_store[width=1](i, lp.unsafe_load[width=1](i) / b)
+    result.validity = bm^
     result.null_count = nulls
     return result^
 
@@ -700,14 +704,14 @@ def eval_add_scalar[dtype: DType](col: PrimitiveArray[dtype], scalar: Scalar[dty
     # captures the typed pointer by value, preserving SIMD codegen).
     var col_view = col.view_ro()
     var res_view = result.view_mut()
-    var col_ptr = col_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var col_ptr = col_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
     def kernel[w: Int](idx: Int) {var col_ptr, var res_ptr, var scalar}:
-        var values = col_ptr.load[width=w](idx)
-        res_ptr.store[width=w](idx, values + SIMD[dtype, w](scalar))
+        var values = col_ptr.unsafe_load[width=w](idx)
+        res_ptr.unsafe_store[width=w](idx, values + SIMD[dtype, w](scalar))
 
     vectorize[width](col.length, kernel)
     return result^
@@ -731,14 +735,14 @@ def eval_mul_scalar[dtype: DType](col: PrimitiveArray[dtype], scalar: Scalar[dty
     # captures the typed pointer by value, preserving SIMD codegen).
     var col_view = col.view_ro()
     var res_view = result.view_mut()
-    var col_ptr = col_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var col_ptr = col_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
     def kernel[w: Int](idx: Int) {var col_ptr, var res_ptr, var scalar}:
-        var values = col_ptr.load[width=w](idx)
-        res_ptr.store[width=w](idx, values * SIMD[dtype, w](scalar))
+        var values = col_ptr.unsafe_load[width=w](idx)
+        res_ptr.unsafe_store[width=w](idx, values * SIMD[dtype, w](scalar))
 
     vectorize[width](col.length, kernel)
     return result^
@@ -762,14 +766,14 @@ def eval_sub_scalar[dtype: DType](col: PrimitiveArray[dtype], scalar: Scalar[dty
     # captures the typed pointer by value, preserving SIMD codegen).
     var col_view = col.view_ro()
     var res_view = result.view_mut()
-    var col_ptr = col_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var col_ptr = col_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
     def kernel[w: Int](idx: Int) {var col_ptr, var res_ptr, var scalar}:
-        var values = col_ptr.load[width=w](idx)
-        res_ptr.store[width=w](idx, values - SIMD[dtype, w](scalar))
+        var values = col_ptr.unsafe_load[width=w](idx)
+        res_ptr.unsafe_store[width=w](idx, values - SIMD[dtype, w](scalar))
 
     vectorize[width](col.length, kernel)
     return result^
@@ -797,14 +801,14 @@ def eval_rsub_scalar[dtype: DType](scalar: Scalar[dtype], col: PrimitiveArray[dt
     # across every `vectorize` closure invocation (same shape as eval_sub_scalar).
     var col_view = col.view_ro()
     var res_view = result.view_mut()
-    var col_ptr = col_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var col_ptr = col_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
     def kernel[w: Int](idx: Int) {var col_ptr, var res_ptr, var scalar}:
-        var values = col_ptr.load[width=w](idx)
-        res_ptr.store[width=w](idx, SIMD[dtype, w](scalar) - values)
+        var values = col_ptr.unsafe_load[width=w](idx)
+        res_ptr.unsafe_store[width=w](idx, SIMD[dtype, w](scalar) - values)
 
     vectorize[width](col.length, kernel)
     return result^
@@ -839,11 +843,11 @@ def eval_div_scalar[dtype: DType](col: PrimitiveArray[dtype], scalar: Scalar[dty
                 # perform, so it must not raise — but it must not reach `idiv`
                 # either, so it takes the per-row guarded loop below.
                 var probe = col.view_ro()
-                var pp = probe._unsafe_ptr().bitcast[Scalar[dtype]]()
+                var pp = probe._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
                 var nullable = col.validity.__bool__()
                 var min_at_null_row = False
                 for i in range(col.length):
-                    if pp.load[width=1](i) == Scalar[dtype].MIN:
+                    if pp.unsafe_load[width=1](i) == Scalar[dtype].MIN:
                         if nullable and col.is_null(i):
                             min_at_null_row = True
                             continue
@@ -856,18 +860,21 @@ def eval_div_scalar[dtype: DType](col: PrimitiveArray[dtype], scalar: Scalar[dty
                     var guarded = PrimitiveArray[dtype].allocate_nullable(
                         col.length
                     )
+                    # Taken out across the loop and put back, as in
+                    # `_eval_div_int_guarded`.
+                    var gbm = guarded.validity.take()
                     var gv = guarded.view_mut()
-                    var gp = gv._unsafe_ptr().bitcast[Scalar[dtype]]()
+                    var gp = gv._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
                     var gnulls = 0
-                    ref gbm = guarded.validity.value()
                     for i in range(col.length):
                         if col.is_null(i):
                             gbm.clear(i)
                             gnulls += 1
                         else:
-                            gp.store[width=1](
-                                i, pp.load[width=1](i) / scalar
+                            gp.unsafe_store[width=1](
+                                i, pp.unsafe_load[width=1](i) / scalar
                             )
+                    guarded.validity = gbm^
                     guarded.null_count = gnulls
                     return guarded^
 
@@ -880,14 +887,14 @@ def eval_div_scalar[dtype: DType](col: PrimitiveArray[dtype], scalar: Scalar[dty
     # captures the typed pointer by value, preserving SIMD codegen).
     var col_view = col.view_ro()
     var res_view = result.view_mut()
-    var col_ptr = col_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var col_ptr = col_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
     def kernel[w: Int](idx: Int) {var col_ptr, var res_ptr, var scalar}:
-        var values = col_ptr.load[width=w](idx)
-        res_ptr.store[width=w](idx, values / SIMD[dtype, w](scalar))
+        var values = col_ptr.unsafe_load[width=w](idx)
+        res_ptr.unsafe_store[width=w](idx, values / SIMD[dtype, w](scalar))
 
     vectorize[width](col.length, kernel)
     return result^

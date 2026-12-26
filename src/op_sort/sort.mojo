@@ -26,7 +26,8 @@
 # =============================================================================
 
 from std.math import isnan
-from std.memory import alloc, unsafe_memcpy
+from std.memory import unsafe_memcpy
+from std.memory.alloc import unsafe_alloc
 from std.sys import simd_width_of
 
 from arrow.primitive_array import PrimitiveArray
@@ -137,7 +138,7 @@ def _identity_indices(n: Int) -> PrimitiveArray[DType.int32]:
         return indices^
     # PERF-CRITICAL: SIMD iota — 4x speedup on index initialization.
     var indices_view = indices.view_mut()
-    var idx_ptr = indices_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var idx_ptr = indices_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     comptime _W = simd_width_of[DType.int32]()
     var lane_off = SIMD[DType.int32, _W](0)
     comptime for j in range(_W):
@@ -147,7 +148,7 @@ def _identity_indices(n: Int) -> PrimitiveArray[DType.int32]:
     var simd_end = (n // _W) * _W
     var i = 0
     while i < simd_end:
-        idx_ptr.store[width=_W](i, base)
+        idx_ptr.unsafe_store[width=_W](i, base)
         base += stride
         i += _W
     while i < n:
@@ -167,19 +168,19 @@ def _sort_indices[dt: DType](
         return indices^
 
     var indices_view = indices.view_mut()
-    var idx_ptr = indices_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var idx_ptr = indices_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var keys_view = keys.view_ro()
-    var key_ptr = keys_view._unsafe_ptr().bitcast[Scalar[dt]]()
+    var key_ptr = keys_view._unsafe_ptr().unsafe_bitcast[Scalar[dt]]()
 
     # SAFETY: `tmp` is owned by this frame and freed before return; `idx_ptr`
     # and `key_ptr` borrow `indices` and `keys`, which outlive the sort.
-    var tmp = alloc[Scalar[DType.int32]](n)
+    var tmp = unsafe_alloc[Scalar[DType.int32]](n)
     _merge_sort(idx_ptr, tmp, key_ptr, 0, n, descending)
-    tmp.free()
+    tmp.unsafe_free()
     return indices^
 
 
-# SAFETY: the helpers below take origin-tied `UnsafePointer`s. Each call site
+# SAFETY: the helpers below take origin-tied `Pointer`s. Each call site
 # derives them from a `PrimitiveArray` view held by the public entry for the
 # whole sort, or from a scratch buffer that entry allocates and frees. Raw
 # pointers keep bounds checks out of the O(n log n) inner loop.
@@ -189,9 +190,9 @@ def _merge_sort[
     dt: DType, _mut_k: Bool, //,
     o_idx: Origin[mut=True], o_tmp: Origin[mut=True], o_key: Origin[mut=_mut_k]
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_idx],
-    tmp: UnsafePointer[Scalar[DType.int32], o_tmp],
-    key_ptr: UnsafePointer[Scalar[dt], o_key],
+    idx_ptr: Pointer[Scalar[DType.int32], o_idx],
+    tmp: Pointer[Scalar[DType.int32], o_tmp],
+    key_ptr: Pointer[Scalar[dt], o_key],
     lo: Int,
     hi: Int,
     descending: Bool,
@@ -213,8 +214,8 @@ def _insertion_sort[
     dt: DType, _mut_k: Bool, //,
     o_idx: Origin[mut=True], o_key: Origin[mut=_mut_k]
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_idx],
-    key_ptr: UnsafePointer[Scalar[dt], o_key],
+    idx_ptr: Pointer[Scalar[DType.int32], o_idx],
+    key_ptr: Pointer[Scalar[dt], o_key],
     lo: Int,
     hi: Int,
     descending: Bool,
@@ -226,7 +227,7 @@ def _insertion_sort[
         var key_val = (key_ptr + Int(key_idx))[]
         var j = i
         while j > lo:
-            var prev_idx = (idx_ptr + j - 1)[]
+            var prev_idx = (idx_ptr + (j - 1))[]
             var prev_val = (key_ptr + Int(prev_idx))[]
             var should_move: Bool
             if descending:
@@ -244,9 +245,9 @@ def _merge[
     dt: DType, _mut_k: Bool, //,
     o_idx: Origin[mut=True], o_tmp: Origin[mut=True], o_key: Origin[mut=_mut_k]
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_idx],
-    tmp: UnsafePointer[Scalar[DType.int32], o_tmp],
-    key_ptr: UnsafePointer[Scalar[dt], o_key],
+    idx_ptr: Pointer[Scalar[DType.int32], o_idx],
+    tmp: Pointer[Scalar[DType.int32], o_tmp],
+    key_ptr: Pointer[Scalar[dt], o_key],
     lo: Int,
     mid: Int,
     hi: Int,
@@ -294,11 +295,11 @@ def _gather_by_indices[dt: DType](
     var n = indices.length
     var result = PrimitiveArray[dt].allocate(n)
     var result_view = result.view_mut()
-    var result_ptr = result_view._unsafe_ptr().bitcast[Scalar[dt]]()
+    var result_ptr = result_view._unsafe_ptr().unsafe_bitcast[Scalar[dt]]()
     var data_view = data.view_ro()
-    var data_ptr = data_view._unsafe_ptr().bitcast[Scalar[dt]]()
+    var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[Scalar[dt]]()
     var indices_view = indices.view_ro()
-    var idx_ptr = indices_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var idx_ptr = indices_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     # NOT-VECTORIZABLE: an indirect gather (the source index is data).
     for i in range(n):
         var src_idx = Int((idx_ptr + i)[])

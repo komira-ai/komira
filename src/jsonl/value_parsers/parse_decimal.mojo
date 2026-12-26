@@ -18,7 +18,7 @@
 #   The exponent is RFC 8259's: `1e2`, `1.5E-1` and `-2e+3` are numbers.
 #
 # Encapsulation:
-#   - Spans + scalar return; no UnsafePointer.
+#   - Spans + scalar return; no Pointer.
 #
 # Algorithm (no allocation; the digits are read from `bytes` in place):
 #   1. Read the optional sign, the integer digits, the optional fraction

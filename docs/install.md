@@ -35,7 +35,7 @@ query's answer is read as, and protobuf, which a DataFrame's plan is encoded wit
 | C++ runtime | on Linux, the system `libstdc++`. Most systems have it; a minimal container image may need the `libstdc++6` package (Debian, Ubuntu) or `libstdc++` (Fedora, RHEL). macOS has its own. |
 
 The wheel carries everything else: `libkomira`, the engine as one shared library, its native libraries,
-and the three Mojo runtime libraries `libkomira` loads, which are Modular's and come under Modular's
+and the Mojo runtime libraries `libkomira` loads, which are Modular's and come under Modular's
 licence (in the wheel's `.dist-info/licenses/`, beside komira's Apache-2.0 `LICENSE` and `NOTICE`). It
 needs no Mojo installation and no package of Modular's.
 

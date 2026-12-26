@@ -76,11 +76,11 @@ def test_pubkey_on_curve_384() raises:
     var priv = _test_priv_384()
     var msg = String("on-curve-probe-p384").as_bytes()
     var sig = ecdsa_p384_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg,
+        Span(priv), msg,
     )
-    var pub = ecdsa_p384_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
+    var pub = ecdsa_p384_generate_pubkey(Span(priv))
     var ok = ecdsa_p384_verify(
-        Span[UInt8, origin_of(pub)](pub), msg, Span[UInt8, origin_of(sig)](sig),
+        Span(pub), msg, Span(sig),
     )
     assert_true(
         ok,
@@ -93,11 +93,11 @@ def test_signverify_deterministic_384() raises:
     var priv = _test_priv_384()
     var msg = String("sample").as_bytes()
     var sig = ecdsa_p384_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg,
+        Span(priv), msg,
     )
-    var pub = ecdsa_p384_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
+    var pub = ecdsa_p384_generate_pubkey(Span(priv))
     var ok = ecdsa_p384_verify(
-        Span[UInt8, origin_of(pub)](pub), msg, Span[UInt8, origin_of(sig)](sig),
+        Span(pub), msg, Span(sig),
     )
     assert_true(ok, "P-384 deterministic sign-verify round-trip")
 
@@ -112,13 +112,13 @@ def test_signverify_random_384() raises:
         "1234567890abcdef1234567890abcdef"
     )
     var sig = ecdsa_p384_sign_random(
-        Span[UInt8, origin_of(priv)](priv),
+        Span(priv),
         msg,
-        Span[UInt8, origin_of(k_bytes)](k_bytes),
+        Span(k_bytes),
     )
-    var pub = ecdsa_p384_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
+    var pub = ecdsa_p384_generate_pubkey(Span(priv))
     var ok = ecdsa_p384_verify(
-        Span[UInt8, origin_of(pub)](pub), msg, Span[UInt8, origin_of(sig)](sig),
+        Span(pub), msg, Span(sig),
     )
     assert_true(ok, "P-384 random-k sign-verify round-trip")
 
@@ -129,11 +129,11 @@ def test_modified_message_rejected_384() raises:
     var msg1 = String("sample").as_bytes()
     var msg2 = String("Sample").as_bytes()  # capital S
     var sig = ecdsa_p384_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg1,
+        Span(priv), msg1,
     )
-    var pub = ecdsa_p384_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
+    var pub = ecdsa_p384_generate_pubkey(Span(priv))
     var ok = ecdsa_p384_verify(
-        Span[UInt8, origin_of(pub)](pub), msg2, Span[UInt8, origin_of(sig)](sig),
+        Span(pub), msg2, Span(sig),
     )
     assert_false(ok, "P-384 modified message → verify=False")
 
@@ -143,13 +143,13 @@ def test_modified_signature_rejected_384() raises:
     var priv = _test_priv_384()
     var msg = String("sample").as_bytes()
     var sig = ecdsa_p384_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg,
+        Span(priv), msg,
     )
     # Flip the LSB of r (sig[47] is the last byte of r in BE for P-384).
     sig[47] = sig[47] ^ UInt8(0x01)
-    var pub = ecdsa_p384_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
+    var pub = ecdsa_p384_generate_pubkey(Span(priv))
     var ok = ecdsa_p384_verify(
-        Span[UInt8, origin_of(pub)](pub), msg, Span[UInt8, origin_of(sig)](sig),
+        Span(pub), msg, Span(sig),
     )
     assert_false(ok, "P-384 modified sig → verify=False")
 
@@ -159,13 +159,13 @@ def test_modified_pubkey_rejected_384() raises:
     var priv = _test_priv_384()
     var msg = String("sample").as_bytes()
     var sig = ecdsa_p384_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg,
+        Span(priv), msg,
     )
-    var pub = ecdsa_p384_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
+    var pub = ecdsa_p384_generate_pubkey(Span(priv))
     # Flip a byte in pub's x-coord (pub[47] = LSB of x in BE for P-384).
     pub[47] = pub[47] ^ UInt8(0x01)
     var ok = ecdsa_p384_verify(
-        Span[UInt8, origin_of(pub)](pub), msg, Span[UInt8, origin_of(sig)](sig),
+        Span(pub), msg, Span(sig),
     )
     assert_false(ok, "P-384 modified pubkey → verify=False")
 
@@ -175,10 +175,10 @@ def test_signature_determinism_384() raises:
     var priv = _test_priv_384()
     var msg = String("sample").as_bytes()
     var sig1 = ecdsa_p384_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg,
+        Span(priv), msg,
     )
     var sig2 = ecdsa_p384_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg,
+        Span(priv), msg,
     )
     for i in range(96):
         assert_equal(Int(sig1[i]), Int(sig2[i]), "P-384 deterministic-k same byte")
@@ -189,15 +189,15 @@ def test_signature_byte_format_384() raises:
     var priv = _test_priv_384()
     var msg = String("sample").as_bytes()
     var sig = ecdsa_p384_sign_deterministic(
-        Span[UInt8, origin_of(priv)](priv), msg,
+        Span(priv), msg,
     )
     # The Array[UInt8, 96] return type makes 96-byte length a
     # compile-time invariant.
     assert_equal(96, 96, "P-384 sig is 96 bytes (compile-time)")
     # Verify the round-trip works (smoke).
-    var pub = ecdsa_p384_generate_pubkey(Span[UInt8, origin_of(priv)](priv))
+    var pub = ecdsa_p384_generate_pubkey(Span(priv))
     var ok = ecdsa_p384_verify(
-        Span[UInt8, origin_of(pub)](pub), msg, Span[UInt8, origin_of(sig)](sig),
+        Span(pub), msg, Span(sig),
     )
     assert_true(ok, "P-384 fmt sanity: sig verifies")
 

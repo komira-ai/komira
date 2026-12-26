@@ -86,7 +86,7 @@ def columns_of(spec: String) -> List[Column]:
         var item = String(String(parts[i]).strip())
         if item.byte_length() == 0:
             continue
-        var at = item.find(String(" "))
+        var at = item.find(String(" ")).or_else(-1)
         out.append(
             Column(String(item[byte=:at]), String(item[byte = at + 1 :]))
         )

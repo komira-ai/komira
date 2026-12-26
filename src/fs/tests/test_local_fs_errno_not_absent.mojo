@@ -70,7 +70,7 @@ comptime _Fs = LocalFs[NoopSink]
 def _sh(cmd: String) raises:
     var cmd_local = cmd
     var rc = external_call["system", Int32](
-        cmd_local.as_c_string_slice().unsafe_ptr()
+        cmd_local.as_c_string_span().ptr()
     )
     if Int(rc) != 0:
         raise Error("shell command failed rc=" + String(Int(rc)) + ": " + cmd)
@@ -90,7 +90,7 @@ def _readable(path: String) -> Bool:
     # SAFETY: `p` pins the NUL-terminated path across the synchronous call.
     # R_OK == 4 on every POSIX platform this builds for.
     var rc = external_call["access", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int32(4)
+        p.as_c_string_span().ptr(), Int32(4)
     )
     return rc == 0
 
@@ -99,9 +99,9 @@ def _assert_real_error(msg: String, errno_name: String, path: String) raises:
     """`msg` is a raised error naming the errno and the path, and does not
     read as "not found"."""
     assert_true(msg.byte_length() > 0, "expected a raised error, got success")
-    assert_true(msg.find(errno_name) >= 0, "errno not named: " + msg)
-    assert_true(msg.find(path) >= 0, "path not named: " + msg)
-    assert_false(msg.find("not found") >= 0, "reads as not-found: " + msg)
+    assert_true(msg.find(errno_name).or_else(-1) >= 0, "errno not named: " + msg)
+    assert_true(msg.find(path).or_else(-1) >= 0, "path not named: " + msg)
+    assert_false(msg.find("not found").or_else(-1) >= 0, "reads as not-found: " + msg)
 
 
 def _err_list(path: String) -> String:
@@ -168,7 +168,7 @@ def test_missing_paths_keep_absent_answers() raises:
     assert_equal(_err_walk(missing), String("<listed 0>"))
     assert_equal(_err_shallow_shim(missing), String("<listed 0>"))
     var m = _err_is_dir(missing)
-    assert_true(m.find("not found") >= 0, "is_dir on missing: " + m)
+    assert_true(m.find("not found").or_else(-1) >= 0, "is_dir on missing: " + m)
     assert_equal(_err_delete(missing), String(""))
     # A regular-file prefix is "matched nothing", not an error.
     assert_equal(_err_list(root + "/f.parquet"), String("<listed 0>"))
@@ -223,7 +223,7 @@ def test_walk_subdir_emfile_raises() raises:
     # SAFETY: `old_soft` is a local out-param written during the synchronous
     # call only.
     var rc = external_call["komira_fs_test_allow_one_more_fd", Int32](
-        UnsafePointer(to=old_soft)
+        Pointer(to=old_soft)
     )
     assert_equal(Int(rc), 0, "could not lower RLIMIT_NOFILE")
     var msg = _err_walk(root)
@@ -232,8 +232,8 @@ def test_walk_subdir_emfile_raises() raises:
     var want = (
         String("walk of '") + root + "' failed at '" + sub + "': errno "
     )
-    assert_true(msg.find(want) >= 0, "below-root failure not raised: " + msg)
-    assert_true(msg.find("(EMFILE)") >= 0, "EMFILE not named: " + msg)
+    assert_true(msg.find(want).or_else(-1) >= 0, "below-root failure not raised: " + msg)
+    assert_true(msg.find("(EMFILE)").or_else(-1) >= 0, "EMFILE not named: " + msg)
     # With the limit restored the same walk lists the file.
     assert_equal(_err_walk(root), String("<listed 1>"))
     _sh(String("rm -rf '") + root + String("'"))
@@ -315,13 +315,13 @@ def _walk_entry_lstat_enametoolong_under(pad: Int) raises:
         String("walk of '") + root + "' failed at '" + shown + "': errno "
     )
     assert_true(
-        msg.find(want) >= 0,
+        msg.find(want).or_else(-1) >= 0,
         "below-root lstat failure not raised (pad " + String(pad)
         + ", deep " + String(deep.byte_length()) + "): "
         + String(msg.byte_length())
         + " bytes, starts " + String(msg[byte=0:min(80, msg.byte_length())]),
     )
-    assert_true(msg.find("(ENAMETOOLONG)") >= 0, "ENAMETOOLONG not named")
+    assert_true(msg.find("(ENAMETOOLONG)").or_else(-1) >= 0, "ENAMETOOLONG not named")
 
 
 def test_walk_entry_lstat_enametoolong_raises() raises:

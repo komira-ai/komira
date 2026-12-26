@@ -70,13 +70,13 @@ def _content_length(buf: List[UInt8], head_end: Int) raises -> Int:
     frames by length only, and the generated clients always send one."""
     var head = String(unsafe_from_utf8=Span(buf)[0:head_end])
     var lower = head.lower()
-    if lower.find("\r\ntransfer-encoding:") >= 0:
+    if lower.find("\r\ntransfer-encoding:").or_else(-1) >= 0:
         raise Error("TlsFront: a chunked request; the front frames by Content-Length")
-    var at = lower.find("\r\ncontent-length:")
+    var at = lower.find("\r\ncontent-length:").or_else(-1)
     if at < 0:
         return 0
     var start = at + String("\r\ncontent-length:").byte_length()
-    var end = lower.find("\r\n", start)
+    var end = lower.find("\r\n", start).or_else(-1)
     var digits = String(lower[byte=start:end])
     return Int(atol(String(digits.strip())))
 

@@ -151,7 +151,7 @@ the npm packages carry, links the C archives of the owners in, so the code of
 items 1 to 6 and 9 is inside it as well, under the same notices. The owners' own shared libraries (`libkomira_<name>_native.so.1`) are
 carried by their conda packages
 (docs/design/wheel_licence_audit.md lists every native file of the wheel). The
-other native code is komira's own, except the three Mojo runtime libraries the
+other native code is komira's own, except the Mojo runtime libraries the
 wheel carries, which are Modular's (the section on the Mojo runtime). Redistributed here in
 binary form, with the notices their licenses require.
 
@@ -366,31 +366,33 @@ The Mojo runtime: Modular's libraries, carried in the wheel
 
 komira's libraries, the shared library libkomira among them, are compiled
 by Modular's Mojo compiler and need the Mojo runtime libraries when they are
-loaded (libKGENCompilerRTShared, libAsyncRTRuntimeGlobals and
-libMSupportGlobals; .so on Linux, .dylib on macOS). These libraries are
-Modular's, are not part of this repository, and are not covered by its
-Apache License grant.
+loaded (libKGENCompilerRTShared, libAsyncRTRuntimeGlobals, libMSupportGlobals
+and libLLVMSupport; .so on Linux, and on macOS .dylib but for
+libAsyncRTRuntimeGlobals.so). These libraries are Modular's, are not part of
+this repository, and are not covered by its Apache License grant.
 
-The Python wheel `komira` carries these three files, unmodified, at
-`komira/_lib/lib/`: libKGENCompilerRTShared.so, libAsyncRTRuntimeGlobals.so
-and libMSupportGlobals.so (.dylib in the macOS arm64 wheel), taken from the
-Mojo compiler package that compiled
-libkomira (Modular's conda package `mojo-compiler` 1.1.0, pinned by sha256 in
+The Python wheel `komira` carries these files, unmodified, at
+`komira/_lib/lib/`: libKGENCompilerRTShared.so, libAsyncRTRuntimeGlobals.so,
+libMSupportGlobals.so and libLLVMSupport.so (their macOS names in the macOS
+arm64 wheel), taken from the Mojo compiler package that compiled
+libkomira (Modular's conda package `mojo-compiler` 1.3.0, pinned by sha256 in
 tools/build/platforms/table.bzl). It carries no other file of Modular's and
 requires no distribution of Modular's.
 
 The licence those files are distributed under is the one their package
 states. That package's metadata declares `LicenseRef-Modular-Proprietary`,
-and its licence file, `info/licenses/LICENSE`, is the Modular Community
-License Terms; its `info/licenses/Third-Party-Notices` lists the third-party
-components of Modular's software. Neither file, nor the three libraries,
-states the Apache License: Modular's statement that Mojo is licensed under
-the Apache License v2.0 with LLVM Exceptions is made for the source code it
-publishes, and the package of these binary files does not repeat it. The
+and its licence file, `info/licenses/MAX_LICENSE`, is the MAX License; its
+`info/licenses/Third-Party-Notices` lists the third-party components of
+Modular's software, and its first section states that the licensee's use of
+LLVM is subject to the Apache License v2.0 with LLVM Exceptions
+(libLLVMSupport is LLVM's support library). Neither MAX_LICENSE nor the
+libraries states the Apache License for Modular's own code: Modular's
+statement that Mojo is licensed under the Apache License v2.0 with LLVM
+Exceptions is made for the source code it publishes. The
 wheel carries both files, unmodified, as `.dist-info/licenses/MODULAR_LICENSE`
 and `.dist-info/licenses/MODULAR_THIRD_PARTY_NOTICES`, and its
 License-Expression is `Apache-2.0 AND LicenseRef-Modular-Proprietary`: komira's
-own files under the first, the three Mojo runtime libraries under the second.
+own files under the first, the Mojo runtime libraries under the second.
 docs/design/mojo_runtime_pypi_vs_conda.md records where each statement was
 read.
 
@@ -410,7 +412,7 @@ A program built with `mojo_binary(static = True)` (tools/build/mojo/static.bzl;
 docs/design/static_mojo_programs.md) is one file. No wheel or conda package
 carries one; a program that ships as one file carries, in binary form, the
 code below, under these notices. It carries no file of Modular's binary
-package: none of the three Mojo runtime libraries of the section above.
+package: none of the Mojo runtime libraries of the section above.
 
 1. The static Mojo runtime, third_party/mojo_compiler_rt/static_rt.c. komira's
    own file, Apache-2.0, except the functions derived from Modular's

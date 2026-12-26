@@ -92,7 +92,7 @@ def _create_blocking_client_socket() raises -> Int32:
 
 def _connect_blocking(fd: Int32, port: UInt16) raises:
     var addr = _build_sockaddr_in_loopback(port)
-    var addr_ptr = UnsafePointer(to=addr).bitcast[UInt8]()
+    var addr_ptr = Pointer(to=addr).unsafe_bitcast[UInt8]()
     var rc = external_call["connect", Int32](fd, addr_ptr, UInt32(16))
     if rc < Int32(0):
         _ = external_call["close", Int32](fd)
@@ -126,7 +126,7 @@ def _wait_readable(fd: Int32) raises:
     pfd[0] = fd
     pfd[1] = Int32(1)  # events = POLLIN, revents = 0
     var rc = external_call["poll", Int32](
-        UnsafePointer(to=pfd).bitcast[UInt8](), UInt64(1), _RECV_WAIT_MS
+        Pointer(to=pfd).unsafe_bitcast[UInt8](), UInt64(1), _RECV_WAIT_MS
     )
     if rc < Int32(0):
         raise Error("test: poll() failed")

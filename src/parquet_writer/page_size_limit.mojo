@@ -61,7 +61,8 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 
 comptime PARQUET_PAGE_SIZE_MAX: Int = 2147483647
@@ -75,7 +76,7 @@ parquet.thrift, so the inclusive ceiling is `INT32_MAX`.
 def _init_page_size_limit_slot() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn: one process-wide AtomicI64 holding the lowered
     limit, 0 meaning "not lowered"."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: module-private init with a concrete origin from `alloc`.
     # `Atomic` is not movable by value, so its scalar is initialised in place
     # before `OwnedPointer` takes ownership; the raw pointer never leaves this

@@ -99,15 +99,16 @@
 #
 # # SAFETY
 #
-# No `UnsafePointer` crosses a module boundary. The public API is `Int` /
-# `Bool` / `String`. The FFI buffer is a function-local `alloc[UInt8]` freed
+# No `Pointer` crosses a module boundary. The public API is `Int` /
+# `Bool` / `String`. The FFI buffer is a function-local `unsafe_alloc[UInt8]` freed
 # before return. The cached snapshot is strictly plain data (four `Int`s — no
 # `List`, no `String`, no `OwnedPointer` field, no wildcard origin), so it is
 # safe as `_Global` process-lifetime storage.
 # =============================================================================
 
 from std.ffi import external_call, _Global
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 
 
@@ -363,25 +364,25 @@ def _read_small_file(var path: String) -> String:
     SAFETY:
       (a) `buf` is heap-allocated and freed on every return path.
       (b) `fopen` returns FILE* as Int64; 0 = null-on-failure; we branch.
-      (c) `path` is by-value so `.as_c_string_slice()` may NUL-append; the
+      (c) `path` is by-value so `.as_c_string_span()` may NUL-append; the
           C-string pointer is valid until the call returns.
     """
     comptime if CompilationTarget.is_linux():
-        var c_path = path.as_c_string_slice().unsafe_ptr()
+        var c_path = path.as_c_string_span().ptr()
         var mode_str = String("rb")
-        var c_mode = mode_str.as_c_string_slice().unsafe_ptr()
+        var c_mode = mode_str.as_c_string_span().ptr()
         # FFI-BOUNDARY: libc fopen. Library: libc.so.6.
         var fp = external_call["fopen", Int64](c_path, c_mode)
         if fp == 0:
             return String("")
-        var buf = alloc[UInt8](_THP_FILE_MAX)
+        var buf = unsafe_alloc[UInt8](_THP_FILE_MAX)
         # FFI-BOUNDARY: fread(ptr, size, nmemb, FILE*) -> size_t.
         var n_read = external_call["fread", Int64](
             buf, Int64(1), Int64(_THP_FILE_MAX), fp
         )
         _ = external_call["fclose", Int32](fp)
         if n_read <= 0:
-            buf.free()
+            buf.unsafe_free()
             return String("")
         var n_int = Int(n_read)
         # ⚠ NOT `s += chr(Int(buf[i]))`. `chr` takes a CODE POINT, so handing
@@ -392,7 +393,7 @@ def _read_small_file(var path: String) -> String:
         var bytes = List[UInt8](capacity=n_int)
         for i in range(n_int):
             bytes.append(buf[i])
-        buf.free()
+        buf.unsafe_free()
         var s = String(StringSlice(unsafe_from_utf8=Span[UInt8](bytes)))
         return s^
     else:
@@ -463,7 +464,7 @@ def _probe_thp_policy_uncached() -> _ThpSnapshot:
 
 
 def _init_thp_probe_counter() -> OwnedPointer[Int]:
-    var raw = alloc[Int](1)
+    var raw = unsafe_alloc[Int](1)
     # SAFETY: FFI carve-out — fresh uninitialized storage handed straight to
     # the `_Global` OwnedPointer, which owns it for process lifetime. Exactly
     # one `init_pointee_move` into it, no aliasing.
@@ -514,7 +515,7 @@ def _init_thp_snapshot() -> OwnedPointer[_ThpSnapshot]:
     """
     _bump_thp_probe_count()
     var probed = _probe_thp_policy_uncached()
-    var raw = alloc[_ThpSnapshot](1)
+    var raw = unsafe_alloc[_ThpSnapshot](1)
     # SAFETY: FFI carve-out — `raw` is fresh uninitialized storage handed
     # straight to the `_Global` OwnedPointer, which owns it for process
     # lifetime. Exactly one `init_pointee_move` into it, no aliasing.

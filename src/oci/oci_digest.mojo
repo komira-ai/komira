@@ -62,7 +62,7 @@ def validate_digest_format(digest: String, ctx: String) raises:
             + String(hex.byte_length())
         )
     for i in range(hex.byte_length()):
-        var c = UInt8(ord(hex[byte=i]))
+        var c = hex.as_bytes()[i]
         var is_digit = c >= UInt8(48) and c <= UInt8(57)
         var is_lower_hex = c >= UInt8(97) and c <= UInt8(102)
         if not (is_digit or is_lower_hex):

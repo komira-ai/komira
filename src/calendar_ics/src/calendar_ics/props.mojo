@@ -39,7 +39,7 @@ def split_refusal(e: Error) -> SplitRefusal:
     """The code and message of an Error `refusal` made, or VALUE_MALFORMED
     and the whole text for any other Error."""
     var s = String(e)
-    var tab = s.find("\t")
+    var tab = s.find("\t").or_else(-1)
     if tab < 0:
         return SplitRefusal(IcsCode.VALUE_MALFORMED, s^)
     return SplitRefusal(String(s[byte=0:tab]), String(s[byte = tab + 1 : s.byte_length()]))

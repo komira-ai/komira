@@ -130,25 +130,25 @@ def test_the_summary_never_counts_a_departure_as_a_pass() raises:
     assert_equal(s.overall.n_ratio, 2)
     var line = summary_line(s.overall, 1.05, r.env.duckdb)
     assert_true(line.startswith(String("PASS 1/2 at <= 1.05x")), line)
-    assert_true(line.find(String("DEPARTURE 1/2")) >= 0, line)
+    assert_true(line.find(String("DEPARTURE 1/2")).or_else(-1) >= 0, line)
     var plain = List[Cell]()
     plain.append(_build(String("tpch/q01"), 1.0, ValueVerdict.identical()))
     var p = _result(plain^)
     var plain_line = summary_line(summarize(p).overall, 1.05, p.env.duckdb)
-    assert_true(plain_line.find(String("DEPARTURE")) < 0, plain_line)
+    assert_true(plain_line.find(String("DEPARTURE")).or_else(-1) < 0, plain_line)
 
 
 def test_the_table_shows_the_departure_and_its_reason() raises:
     var text = render_table(_mixed())
     var row = String("")
     for line in text.split(String("\n")):
-        if String(line).find(String("tpch/q02")) >= 0:
+        if String(line).find(String("tpch/q02")).or_else(-1) >= 0:
             row = String(line)
     assert_true(row.byte_length() > 0, text)
-    assert_true(row.find(String("DEPART")) >= 0, row)
-    assert_true(row.find(String("DEPARTURE(") + String(_REASON) + String(")")) >= 0, row)
-    assert_true(row.find(String("0.500")) >= 0, row)
-    assert_true(row.find(String("PASS")) < 0, row)
+    assert_true(row.find(String("DEPART")).or_else(-1) >= 0, row)
+    assert_true(row.find(String("DEPARTURE(") + String(_REASON) + String(")")).or_else(-1) >= 0, row)
+    assert_true(row.find(String("0.500")).or_else(-1) >= 0, row)
+    assert_true(row.find(String("PASS")).or_else(-1) < 0, row)
 
 
 def test_the_exit_status_allows_a_departure() raises:
@@ -162,12 +162,12 @@ def test_the_exit_status_allows_a_departure() raises:
 def test_a_departure_round_trips_through_result_json() raises:
     var r = _mixed()
     var text = write_result_json(r)
-    assert_true(text.find(String('"DEPARTURE:') + String(_REASON)) >= 0, text)
+    assert_true(text.find(String('"DEPARTURE:') + String(_REASON)).or_else(-1) >= 0, text)
     var back = parse_result_json(text)
     assert_equal(back.cells[1].value.text(), String("DEPARTURE:") + String(_REASON))
     assert_equal(back.cells[1].verdict, String("DEPARTURE"))
     assert_equal(summarize(back).overall.n_departure, 1)
-    assert_true(text.find(String('"n_departure":1')) >= 0, text)
+    assert_true(text.find(String('"n_departure":1')).or_else(-1) >= 0, text)
     assert_equal(write_result_json(back), text)
 
 

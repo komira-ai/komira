@@ -119,7 +119,7 @@ struct _Marker(Copyable, Movable):
 
 def _keyword(word: String) -> Bool:
     comptime KEYWORDS = " return in and or not if elif else while for yield raise assert is lambda comptime var ref del with as from import await case match "
-    return String(KEYWORDS).find(String(" ") + word + " ") >= 0
+    return String(KEYWORDS).find(String(" ") + word + " ").or_else(-1) >= 0
 
 
 def _split_ws(s: String) -> List[String]:

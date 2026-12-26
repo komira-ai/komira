@@ -93,7 +93,7 @@ def _sub(var e: Expr) -> Expr:
 
 
 def _has(e: Expr, name: String) -> Bool:
-    return _render(e).find("ColRef(" + name + ")") >= 0
+    return _render(e).find("ColRef(" + name + ")").or_else(-1) >= 0
 
 
 def _regexp_on(name: String) -> Expr:
@@ -189,7 +189,7 @@ def test_substitute_substring_string_op_string_fn_in_list() raises:
     var so = _sub(Expr.string_op(STR_LIKE, Expr.col_ref("w"), "%a%"))
     assert_equal(Int(so.tag), Int(EXPR_STRING_OP))
     assert_true(_has(so, "y") and not _has(so, "w"))
-    assert_true(_render(so).find("%a%") >= 0, "the pattern is kept")
+    assert_true(_render(so).find("%a%").or_else(-1) >= 0, "the pattern is kept")
     var sf = _sub(Expr.string_fn(STRFN_UPPER, Expr.col_ref("w")))
     assert_equal(Int(sf.tag), Int(EXPR_STRING_FN))
     assert_true(_has(sf, "y") and not _has(sf, "w"))
@@ -327,9 +327,9 @@ def test_below_computed_row_local_is_substituted_without_alias() raises:
     var got = _below(_gt(Expr.col_ref("v"), 8))
     assert_true(Bool(got))
     var r = _render(got.value())
-    assert_true(r.find("ColRef(x)") >= 0, r)
-    assert_false(r.find("ColRef(v)") >= 0, r)
-    assert_false(r.find("Alias(") >= 0, "alias must be stripped: " + r)
+    assert_true(r.find("ColRef(x)").or_else(-1) >= 0, r)
+    assert_false(r.find("ColRef(v)").or_else(-1) >= 0, r)
+    assert_false(r.find("Alias(").or_else(-1) >= 0, "alias must be stripped: " + r)
 
 
 def test_below_strips_nested_aliases() raises:
@@ -343,7 +343,7 @@ def test_below_strips_nested_aliases() raises:
     )
     var got = predicate_below_project(_gt(Expr.col_ref("v"), 0), names, inner)
     assert_true(Bool(got))
-    assert_false(_render(got.value()).find("Alias(") >= 0)
+    assert_false(_render(got.value()).find("Alias(").or_else(-1) >= 0)
 
 
 def test_below_rename_and_unary_and_literal_are_row_local() raises:
@@ -358,7 +358,7 @@ def test_below_rename_and_unary_and_literal_are_row_local() raises:
     var pred = Expr.binary(BIN_GT, Expr.col_ref("n"), Expr.col_ref("c"))
     var got = predicate_below_project(pred, names, inner)
     assert_true(Bool(got))
-    assert_true(_render(got.value()).find("ColRef(x)") >= 0)
+    assert_true(_render(got.value()).find("ColRef(x)").or_else(-1) >= 0)
 
 
 def test_below_refuses_raising_and_non_row_local_exprs() raises:

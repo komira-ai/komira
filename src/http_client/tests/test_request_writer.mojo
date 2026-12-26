@@ -58,7 +58,7 @@ def test_authority_with_explicit_port() raises:
     var out = List[UInt8]()
     serialize_request_head(method_get(), url, hdrs, 0, out)
     var wire = _bytes_to_str(out)
-    assert_true(wire.find(String("Host: localhost:8080\r\n")) >= 0)
+    assert_true(wire.find(String("Host: localhost:8080\r\n")).or_else(-1) >= 0)
 
 
 def test_authority_omits_default_port_for_https() raises:
@@ -68,7 +68,7 @@ def test_authority_omits_default_port_for_https() raises:
     serialize_request_head(method_get(), url, hdrs, 0, out)
     var wire = _bytes_to_str(out)
     # 443 is default for https — must be omitted.
-    assert_true(wire.find(String("Host: api.example.com\r\n")) >= 0)
+    assert_true(wire.find(String("Host: api.example.com\r\n")).or_else(-1) >= 0)
 
 
 def test_caller_set_host_overrides() raises:
@@ -81,9 +81,9 @@ def test_caller_set_host_overrides() raises:
     # Default Host should NOT be injected when the caller set one.
     # HeaderMap lowercases names on insert; emission is the lowercase
     # canonical form (HTTP is case-insensitive on the wire).
-    assert_true(wire.find(String("host: real-host.example.com\r\n")) >= 0)
+    assert_true(wire.find(String("host: real-host.example.com\r\n")).or_else(-1) >= 0)
     # And we must NOT have a separate Host line with the URL's host.
-    assert_true(wire.find(String("192.0.2.1")) < 0)
+    assert_true(wire.find(String("192.0.2.1")).or_else(-1) < 0)
 
 
 def test_caller_set_user_agent_overrides() raises:
@@ -94,9 +94,9 @@ def test_caller_set_user_agent_overrides() raises:
     serialize_request_head(method_get(), url, hdrs, 0, out)
     var wire = _bytes_to_str(out)
     # Lowercase emission per HeaderMap canonicalization.
-    assert_true(wire.find(String("user-agent: custom-agent/2.0\r\n")) >= 0)
+    assert_true(wire.find(String("user-agent: custom-agent/2.0\r\n")).or_else(-1) >= 0)
     # Default UA must NOT appear.
-    assert_true(wire.find(String("komira-http/1.0")) < 0)
+    assert_true(wire.find(String("komira-http/1.0")).or_else(-1) < 0)
 
 
 def test_post_with_body() raises:
@@ -107,8 +107,8 @@ def test_post_with_body() raises:
     serialize_request_head(method_post(), url, hdrs, 13, out)
     var wire = _bytes_to_str(out)
     assert_true(wire.startswith(String("POST /items HTTP/1.1\r\n")))
-    assert_true(wire.find(String("Content-Length: 13\r\n")) >= 0)
-    assert_true(wire.find(String("content-type: application/json\r\n")) >= 0)
+    assert_true(wire.find(String("Content-Length: 13\r\n")).or_else(-1) >= 0)
+    assert_true(wire.find(String("content-type: application/json\r\n")).or_else(-1) >= 0)
 
 
 def test_put_with_chunked_te() raises:
@@ -118,9 +118,9 @@ def test_put_with_chunked_te() raises:
     var out = List[UInt8]()
     serialize_request_head(method_put(), url, hdrs, -1, out)
     var wire = _bytes_to_str(out)
-    assert_true(wire.find(String("Transfer-Encoding: chunked\r\n")) >= 0)
+    assert_true(wire.find(String("Transfer-Encoding: chunked\r\n")).or_else(-1) >= 0)
     # No Content-Length should appear.
-    assert_true(wire.find(String("Content-Length")) < 0)
+    assert_true(wire.find(String("Content-Length")).or_else(-1) < 0)
 
 
 def test_caller_cl_overrides_injected() raises:
@@ -131,9 +131,9 @@ def test_caller_cl_overrides_injected() raises:
     # Caller says content_length=10, but their header says 42 — caller wins.
     serialize_request_head(method_post(), url, hdrs, 10, out)
     var wire = _bytes_to_str(out)
-    assert_true(wire.find(String("content-length: 42\r\n")) >= 0)
+    assert_true(wire.find(String("content-length: 42\r\n")).or_else(-1) >= 0)
     # No second Content-Length line with 10.
-    assert_true(wire.find(String("Content-Length: 10\r\n")) < 0)
+    assert_true(wire.find(String("Content-Length: 10\r\n")).or_else(-1) < 0)
 
 
 def test_head_method() raises:

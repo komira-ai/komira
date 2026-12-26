@@ -31,7 +31,7 @@
 # nothing (module header EVICTION SAFETY). These tests exercise
 # insert→evict→lookup interleavings to confirm no use-after-free.
 #
-# Pointer rules: NO UnsafePointer in any signature, NO wildcard origins, NO
+# Pointer rules: NO Pointer in any signature, NO wildcard origins, NO
 # unsafe_from_address / take_pointee. Pure value API.
 # =============================================================================
 

@@ -63,7 +63,7 @@
 # RAISES on a mismatch. One tag per boxed type, declared next to the boxing
 # function — see `corr_subquery_data.CORR_SUBQ_PLAN_TYPE_TAG`.
 #
-# ⚠ POINTER RULES. `UnsafePointer` never crosses a module boundary as a public
+# ⚠ POINTER RULES. `Pointer` never crosses a module boundary as a public
 # API here: the two thunk aliases and the two `unsafe_origin_cast` bodies are
 # the only wildcard-origin sites, they live in fn-ptr aliases and cast bodies —
 # never a struct FIELD. `_home` is a concrete-origin `OwnedPointer`, the
@@ -76,13 +76,14 @@
 # added to `Expr`.
 # =============================================================================
 
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 
-comptime _RawHome = UnsafePointer[UInt8, MutUntrackedOrigin]
+comptime _RawHome = Pointer[UInt8, MutUntrackedOrigin]
 """The erased home, mutable. Wildcard origin confined to fn-ptr aliases + casts."""
 
-comptime _ConstHome = UnsafePointer[UInt8, ImmUntrackedOrigin]
+comptime _ConstHome = Pointer[UInt8, ImmUntrackedOrigin]
 """The erased home, READ-ONLY — what the copy thunk gets. A copy reads its
 source; giving it a mutable view would be a wider claim than it needs."""
 
@@ -137,7 +138,7 @@ struct ErasedBox(Movable):
         # view of our bytes and returns the raw home of an independent clone,
         # which we immediately place under a single-owner `OwnedPointer`. The
         # borrowed view never escapes this body."""
-        var src = self._home.unsafe_ptr().unsafe_origin_cast[ImmUntrackedOrigin]()
+        var src = self._home.ptr().unsafe_origin_cast[ImmUntrackedOrigin]()
         var fresh = self._copy(src)
         return Self(
             OwnedPointer[UInt8](unsafe_from_raw_pointer=fresh),
@@ -152,7 +153,7 @@ struct ErasedBox(Movable):
         return self._type_tag
 
     @always_inline
-    def unsafe_as[T: AnyType](ref self) -> ref [origin_of(self._home)] T:
+    def unsafe_as[T: AnyType](ref self) -> ref [origin_of(self._home[])] T:
         """Borrow the boxed value as `T`.
 
         ⚠ THE BYTES CARRY NO TYPE. This cannot verify `T`; the caller must have
@@ -162,7 +163,7 @@ struct ErasedBox(Movable):
         # SAFETY: `_home` owns a valid `T` for this box's lifetime when the tag
         # matches. The returned `ref` is origin-tied to `_home`, so it cannot
         # outlive the box, and no pointer leaves this body."""
-        return self._home.unsafe_ptr().bitcast[T]()[]
+        return self._home.ptr().unsafe_bitcast[T]()[]
 
     def __deinit__(deinit self):
         """Destroy the value AND free its home in ONE tracked consume.
@@ -190,7 +191,7 @@ def single_consume_drop[W: Movable & Deinitable](p: _RawHome):
     # whose `OwnedPointer` free `ErasedBox.__del__` already RELINQUISHED via
     # `unsafe_leak()` — this helper is the SOLE owner of the bytes for teardown.
     # The raw pointer never escapes this body."""
-    var owned = OwnedPointer[W](unsafe_from_raw_pointer=p.bitcast[W]())
+    var owned = OwnedPointer[W](unsafe_from_raw_pointer=p.unsafe_bitcast[W]())
     var work = owned^.into_inner()
     _ = work^
 
@@ -207,13 +208,13 @@ def erased_box_copy_for[W: DeepCopyable](p: _ConstHome) -> _RawHome:
 
     # SAFETY: `p` is the raw home of a live `W` owned by the SOURCE box, read
     # only. `W.copy()` produces an INDEPENDENT value, which is moved into a
-    # fresh `alloc[W](1)` (no double-init). The returned home is owned by
+    # fresh `unsafe_alloc[W](1)` (no double-init). The returned home is owned by
     # nobody until `ErasedBox.copy` wraps it, on the next statement."""
-    var src = p.bitcast[W]()
+    var src = p.unsafe_bitcast[W]()
     var clone = src[].copy()
-    var home = alloc[W](1)
-    UnsafePointer(to=home[]).unsafe_write(clone^)
-    return home.bitcast[UInt8]().unsafe_origin_cast[MutUntrackedOrigin]()
+    var home = unsafe_alloc[W](1)
+    Pointer(to=home[]).unsafe_write(clone^)
+    return home.unsafe_bitcast[UInt8]().unsafe_origin_cast[MutUntrackedOrigin]()
 
 
 def make_erased_box[W: DeepCopyable](var value: W, type_tag: UInt32) -> ErasedBox:
@@ -223,15 +224,15 @@ def make_erased_box[W: DeepCopyable](var value: W, type_tag: UInt32) -> ErasedBo
     Both thunks are derived from `W` here, so a mismatched vtable cannot be
     constructed by a caller.
 
-    # SAFETY: `alloc[W](1)` is a fresh allocation we own; `init_pointee_move`
+    # SAFETY: `unsafe_alloc[W](1)` is a fresh allocation we own; `init_pointee_move`
     # consumes `value` into it (no double-init); the bitcast home is wrapped in
     # a single-owner `OwnedPointer[UInt8]`. `W`'s destructor runs via
     # `erased_box_destroy_for[W]` in `ErasedBox.__del__`. Identical shape to
     # `shared_erasure.make_erased` and `udf_registry.make_udf_box`."""
-    var home_typed = alloc[W](1)
-    UnsafePointer(to=home_typed[]).unsafe_write(value^)
+    var home_typed = unsafe_alloc[W](1)
+    Pointer(to=home_typed[]).unsafe_write(value^)
     var home = OwnedPointer[UInt8](
-        unsafe_from_raw_pointer=home_typed.bitcast[UInt8]()
+        unsafe_from_raw_pointer=home_typed.unsafe_bitcast[UInt8]()
     )
     return ErasedBox(
         home^, erased_box_destroy_for[W], erased_box_copy_for[W], type_tag

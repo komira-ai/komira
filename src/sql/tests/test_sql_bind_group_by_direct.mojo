@@ -216,7 +216,7 @@ def _got_expr(expr: String) raises -> String:
     var p = _got("SELECT " + expr + " AS x FROM t")
     var head = String("Project(exprs=[Alias(")
     var tail = String(", \"x\")])\n")
-    var end = p.find(tail)
+    var end = p.find(tail).or_else(-1)
     assert_true(p.startswith(head) and end > 0, p)
     return String(p[byte = head.byte_length() : end])
 

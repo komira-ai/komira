@@ -215,7 +215,7 @@ def test_the_longest_ordinal_is_sent_as_written() raises:
         _check(c, _principal(_token()), _resource("123456789012345678"))
     )
     assert_true(
-        c.transport().bodies[0].find('"resourceType":123456789012345678,') > 0
+        c.transport().bodies[0].find('"resourceType":123456789012345678,').or_else(-1) > 0
     )
 
 

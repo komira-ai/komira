@@ -106,7 +106,7 @@
 # surfaces a need to call them through the Aggregator trait surface.
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any signature.
+#   - NO `Pointer` in any signature.
 #   - NO wildcard origins — `bo: Origin[mut=False]` threads the per-batch
 #     lifetime witness end-to-end.
 #

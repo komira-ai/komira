@@ -74,7 +74,7 @@ def _scratch_dir() raises -> String:
 
 
 def _has(s: String, needle: String) -> Bool:
-    return s.find(needle) >= 0
+    return s.find(needle).or_else(-1) >= 0
 
 
 def _schema() -> IcebergSchema:
@@ -552,7 +552,7 @@ def test_a_writer_must_be_the_tables() raises:
     try:
         _ = stale.commit_append(List[DataFileInfo]())
     except e:
-        said_older = String(e).find("older than the table's current") >= 0
+        said_older = String(e).find("older than the table's current").or_else(-1) >= 0
     assert_true(said_older, "an older schema id must be refused as older")
     # An older schema id whose columns are the current schema's: only the
     # older-id check refuses it (the columns alone would pass the prefix check).

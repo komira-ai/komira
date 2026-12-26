@@ -291,7 +291,7 @@ def parse_pulled_manifest(
         var entry = wire.element_at(i)
         var what = String("layer ") + String(i)
         var layer = _descriptor(entry, what)
-        var foreign = layer.media_type.find(String("foreign")) >= 0
+        var foreign = layer.media_type.find(String("foreign")).or_else(-1) >= 0
         if entry.has(String("urls")):
             var urls = entry.get(String("urls"))
             foreign = foreign or not urls.is_array() or urls.array_len() > 0

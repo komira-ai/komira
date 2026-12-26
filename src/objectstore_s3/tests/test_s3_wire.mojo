@@ -57,7 +57,7 @@ def _wire(e: Error) raises -> String:
     var text = String(e)
     assert_true(text.startswith("StoreError[MALFORMED] "), text)
     var marker = String("status=400 s3_code=Echo s3_message=")
-    var at = text.find(marker)
+    var at = text.find(marker).or_else(-1)
     if at < 0:
         raise Error("not the echo's answer: " + text)
     return String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
@@ -76,7 +76,7 @@ def _check(wire: String, line: String, *wants: String) raises:
     all.append(String("x-amz-date: 20260921t141320z"))
     all.append(String("x-amz-content-sha256: "))
     for i in range(len(all)):
-        assert_true(wire.find(all[i].lower()) >= 0, all[i] + " is not in " + wire)
+        assert_true(wire.find(all[i].lower()).or_else(-1) >= 0, all[i] + " is not in " + wire)
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -153,7 +153,7 @@ def test_writes() raises:
     except e:
         var w = _wire(e)
         _check(w, "PUT /lake/m.json HTTP/1.1")
-        assert_true(w.find("if-match") < 0 and w.find("if-none-match") < 0, w)
+        assert_true(w.find("if-match").or_else(-1) < 0 and w.find("if-none-match").or_else(-1) < 0, w)
     try:
         s.delete("lake", "k")
         raise Error("the echo answered with a success")
@@ -187,8 +187,8 @@ def test_the_clock_is_the_parameter() raises:
         raise Error("the echo answered with a success")
     except e:
         var w = _wire(e)
-        assert_true(w.find("x-amz-date: 20260921t151320z") >= 0, w)
-        assert_true(w.find("20260921t141320z") < 0, w)
+        assert_true(w.find("x-amz-date: 20260921t151320z").or_else(-1) >= 0, w)
+        assert_true(w.find("20260921t141320z").or_else(-1) < 0, w)
 
 
 def main() raises:

@@ -65,10 +65,10 @@ def _read(path: String) raises -> String:
 
 def _after(src: String, marker: String) raises -> Int:
     """The offset just past the one occurrence of `marker` in `src`."""
-    var at = src.find(marker)
+    var at = src.find(marker).or_else(-1)
     if at < 0:
         raise Error(String("botocore has no `") + marker + "`")
-    if src.find(marker, at + 1) >= 0:
+    if src.find(marker, at + 1).or_else(-1) >= 0:
         raise Error(String("botocore has `") + marker + "` twice")
     return at + marker.byte_length()
 
@@ -78,21 +78,21 @@ def _int_const(src: String, name: String, indented: Bool) raises -> Int:
     class body)."""
     var lead = String(" ") if indented else String("\n")
     var start = _after(src, lead + name + " = ")
-    var end = src.find("\n", start)
+    var end = src.find("\n", start).or_else(-1)
     return Int(String(src[byte=start:end].strip()))
 
 
 def _str_const(body: String, name: String) raises -> String:
     """`name = '<text>'` in `body`, the one occurrence."""
     var start = _after(body, name + " = '")
-    var end = body.find("'", start)
+    var end = body.find("'", start).or_else(-1)
     return String(body[byte=start:end])
 
 
 def _class_body(src: String, name: String) raises -> String:
     """The text of `class <name>` up to the next class at the margin."""
     var start = _after(src, String("\nclass ") + name)
-    var end = src.find("\nclass ", start)
+    var end = src.find("\nclass ", start).or_else(-1)
     if end < 0:
         end = src.byte_length()
     return String(src[byte=start:end])
@@ -101,7 +101,7 @@ def _class_body(src: String, name: String) raises -> String:
 def _list_body(src: String, name: String) raises -> String:
     """The text between the brackets of `name = [...]`."""
     var start = _after(src, name + " = [")
-    var end = src.find("]", start)
+    var end = src.find("]", start).or_else(-1)
     if end < 0:
         raise Error(String(_STANDARD) + ": `" + name + "` is not closed")
     return String(src[byte=start:end])
@@ -112,10 +112,10 @@ def _quoted(body: String) -> List[String]:
     var out = List[String]()
     var i = 0
     while True:
-        var open = body.find("'", i)
+        var open = body.find("'", i).or_else(-1)
         if open < 0:
             return out^
-        var close = body.find("'", open + 1)
+        var close = body.find("'", open + 1).or_else(-1)
         if close < 0:
             return out^
         out.append(String(body[byte=open + 1 : close]))
@@ -210,9 +210,9 @@ def test_no_condition_reads_the_operation(src: String) raises:
         "special.RetryIDPCommunicationError()",
         "special.RetryDDBChecksumError()",
     ]:
-        assert_true(conditions.find(checker) >= 0, checker)
-    assert_true(src.lower().find("idempot") < 0)
-    assert_true(src.find(".method") < 0)
+        assert_true(conditions.find(checker).or_else(-1) >= 0, checker)
+    assert_true(src.lower().find("idempot").or_else(-1) < 0)
+    assert_true(src.find(".method").or_else(-1) < 0)
 
 
 def test_policy_and_costs_are_botocores(src: String) raises:

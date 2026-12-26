@@ -53,13 +53,13 @@ def _account() raises -> GcsV4ServiceAccount:
 
 def _query_value(url: String, name: String) -> String:
     """The raw value of query parameter `name` in `url`, or "" if absent."""
-    var q = url.find("?")
+    var q = url.find("?").or_else(-1)
     if q < 0:
         return String()
     var query = String(url[byte = q + 1 :])
     for part in query.split("&"):
         var p = String(part)
-        var eq = p.find("=")
+        var eq = p.find("=").or_else(-1)
         if eq >= 0 and String(p[byte=:eq]) == name:
             return String(p[byte = eq + 1 :])
     return String()

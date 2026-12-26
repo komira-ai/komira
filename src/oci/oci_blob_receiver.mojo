@@ -117,8 +117,8 @@ struct OciBlobReceiver(Movable, Deinitable):
             )
         # Closed here with its error raised: a write the disk did not take
         # shows up as a failed close, and the blob must not be named then.
-        self._file.value().close()
-        self._file = None
+        var file = self._file.take()
+        file^.close()
         var answer = link_create_only(self._partial, self._path)
         try:
             remove(self._partial)
@@ -143,8 +143,8 @@ struct OciBlobReceiver(Movable, Deinitable):
 
     def _close(mut self):
         if self._file:
+            var file = self._file.take()
             try:
-                self._file.value().close()
+                file^.close()
             except:
                 pass
-            self._file = None

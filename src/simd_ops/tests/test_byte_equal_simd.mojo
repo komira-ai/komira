@@ -248,9 +248,9 @@ def test_every_byte_position_is_compared() raises:
     for n in range(0, 81):
         # `n % 32`, not `1 + (n % 31)`: the latter covers residues 1..31 and
         # NEVER residue 0, which the non-vacuity assertion below caught.
-        var guard = n % 32
-        var a_off = guard
-        var b_off = 4096 + guard
+        var `guard` = n % 32
+        var a_off = `guard`
+        var b_off = 4096 + `guard`
         residues_seen[a_off % 32] = 1
 
         var v = _fill(0x61, n)

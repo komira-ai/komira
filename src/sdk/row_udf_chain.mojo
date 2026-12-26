@@ -91,7 +91,7 @@
 # error at the `.filter[p]()` call, not a wrong answer.
 #
 # ── Encapsulation invariants ──────────── ──────────────────────────
-#   - NO `UnsafePointer` in any signature; the carriers hold a `LogicalPlan`
+#   - NO `Pointer` in any signature; the carriers hold a `LogicalPlan`
 #     by value inside an `Optional`, taken with `.take()`.
 #   - NO wildcard origins, no `unsafe_from_address`, no `take_pointee`.
 #   - This module imports NO SDK sibling that imports it back: it names the

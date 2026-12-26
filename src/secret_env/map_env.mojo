@@ -62,4 +62,4 @@ struct MapEnv(EnvReader, Movable):
         if name not in self._p[].vars:
             return None
         ref bytes = self._p[].vars[name]
-        return SecretValue(Span[UInt8, origin_of(bytes)](bytes))
+        return SecretValue(Span(bytes))

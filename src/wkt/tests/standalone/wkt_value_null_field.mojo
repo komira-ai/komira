@@ -56,7 +56,7 @@ def test_oneof_value_arm_null_sets_the_arm() raises:
     var h = decode_json[Holder](String('{"armV":null}'))
     assert_equal(h._oneof0_case, 1)
     assert_equal(h.arm_v.value().kind, VALUE_KIND_NULL)
-    assert_true(encode_json[Holder](h).find('"armV":null') >= 0)
+    assert_true(encode_json[Holder](h).find('"armV":null').or_else(-1) >= 0)
 
 
 def test_value_field_non_null_is_unchanged() raises:

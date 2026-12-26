@@ -122,7 +122,7 @@ def _decode_page_keys[
         # SAFETY: `buf` holds at least `num_keys * 4` bytes (allocated just
         # above); `buf_view` keeps it borrowed for the call.
         var dest = Span[Int32, buf_view.origin](
-            unsafe_ptr=buf_view._unsafe_ptr().bitcast[Int32](),
+            unsafe_ptr=buf_view._unsafe_ptr().unsafe_bitcast[Int32](),
             length=num_keys,
         )
         dict.decode_indices_into(page_view.into_span(), num_keys, dest)
@@ -202,20 +202,20 @@ def _materialize_byte_array[
     )
     # Writers via origin-tied views.
     var offsets_view = offsets_buf.view_mut()
-    var offsets_ptr = offsets_view._unsafe_ptr().bitcast[Int32]()
+    var offsets_ptr = offsets_view._unsafe_ptr().unsafe_bitcast[Int32]()
     offsets_ptr[0] = Int32(0)
 
     var dict_size = dict_strings.length
     var dict_offsets_view = dict_strings.offsets.view_ro()
     var dict_data_view = dict_strings.data.view_ro()
     var dict_offsets_ptr = (
-        dict_offsets_view._unsafe_ptr().bitcast[Int32]()
+        dict_offsets_view._unsafe_ptr().unsafe_bitcast[Int32]()
     )
     var dict_data_ptr = dict_data_view._unsafe_ptr()
 
     # First pass: compute total bytes so we can size the data buffer once.
     var keys_view = selected_keys.view_ro()
-    var keys_ptr = keys_view._unsafe_ptr().bitcast[Int32]()
+    var keys_ptr = keys_view._unsafe_ptr().unsafe_bitcast[Int32]()
     var total_bytes = 0
     for i in range(num_selected):
         var idx = Int(keys_ptr[i])
@@ -324,7 +324,7 @@ def _gather_dict_encoded(
         max(num_selected * int32_size, 1)
     )
     var sel_view = selected_keys.view_mut()
-    var sel_ptr = sel_view._unsafe_ptr().bitcast[Int32]()
+    var sel_ptr = sel_view._unsafe_ptr().unsafe_bitcast[Int32]()
     var written: Int = 0
 
     var pos: Int = 0
@@ -361,7 +361,7 @@ def _gather_dict_encoded(
             ref keys_rec = page_keys[page_idx]
             # Keys source via origin-tied view (per-iter, inlined).
             var keys_view = keys_rec.keys.view_ro()
-            var keys_ptr = keys_view._unsafe_ptr().bitcast[Int32]()
+            var keys_ptr = keys_view._unsafe_ptr().unsafe_bitcast[Int32]()
             # The page decoded `num_values` keys and `r` stays below the
             # page's `num_values`, so every `keys_ptr[r]` is a decoded key.
             for r in range(row_in_page, row_in_page + take):
@@ -504,7 +504,7 @@ def _gather_dict_encoded_nullable(
         max(num_selected * int32_size, 1)
     )
     var sel_view = selected_keys.view_mut()
-    var sel_ptr = sel_view._unsafe_ptr().bitcast[Int32]()
+    var sel_ptr = sel_view._unsafe_ptr().unsafe_bitcast[Int32]()
     var validity = Bitmap.create_all_valid(max(num_selected, 1))
     var null_count: Int = 0
     var has_any_null: Bool = False
@@ -555,7 +555,7 @@ def _gather_dict_encoded_nullable(
             ref keys_rec = page_keys[page_idx]
             # Keys source via origin-tied view.
             var keys_view = keys_rec.keys.view_ro()
-            var keys_ptr = keys_view._unsafe_ptr().bitcast[Int32]()
+            var keys_ptr = keys_view._unsafe_ptr().unsafe_bitcast[Int32]()
             var keys_len = keys_rec.length
 
             for r in range(row_in_page, row_in_page + take):

@@ -28,7 +28,7 @@
 # materialize semantics are byte-correct).
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any public method signature.
+#   - NO `Pointer` in any public method signature.
 #   - NO wildcard origins.
 #   - List[Scalar[T]] for the value backing; List[Bool] for the validity
 #     backing (lazy-allocated on first null).

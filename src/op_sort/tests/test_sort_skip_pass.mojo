@@ -43,7 +43,7 @@ def verify_sorted(keys: PrimitiveArray[DType.int64], perm: PrimitiveArray[DType.
     var perm_ptr = perm._typed_ptr_ro()
     var n = perm.length
     for i in range(1, n):
-        var prev = (key_ptr + Int((perm_ptr + i - 1)[]))[]
+        var prev = (key_ptr + Int((perm_ptr + (i - 1))[]))[]
         var curr = (key_ptr + Int((perm_ptr + i)[]))[]
         assert_true(
             prev <= curr,

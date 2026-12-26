@@ -15,10 +15,10 @@
 # sinks (the plan is bound BEFORE the first commit_row).
 # =============================================================================
 
-from std.memory import alloc
 from std.testing import assert_equal, assert_true
 
 from op_agg_hash.flat_hash_agg import FlatHashAggregator, EntryHandle
+from std.memory.alloc import unsafe_alloc
 from op_agg_hash.agg_commit import AggCommitPlan
 from agg_api.agg_layout import (
     AggLayout,
@@ -47,12 +47,12 @@ def test_commit_row_after_resizes_quartet() raises:
 
     # Build an f64 column: 200 values, one per distinct key, contiguous.
     var num_rows = 200
-    var col_buf = alloc[Float64](num_rows)
+    var col_buf = unsafe_alloc[Float64](num_rows)
     for r in range(num_rows):
         col_buf.unsafe_write(Float64(r) + 0.5)
-        col_buf += 1
+        col_buf = col_buf.unsafe_offset(1)
     # Reset to the beginning for reading.
-    col_buf -= num_rows
+    col_buf = col_buf.unsafe_offset(-num_rows)
 
     # AggCommitPlan directly (bypass build_agg_commit_plan -- that helper
     # reads from a RecordBatch which is overkill for this unit test).
@@ -62,7 +62,7 @@ def test_commit_row_after_resizes_quartet() raises:
     # the plan, so it is labeled with the static origin.
     var plan = AggCommitPlan[ImmStaticOrigin](1)
     var col_ptr = (
-        col_buf.bitcast[Scalar[DType.float64]]()
+        col_buf.unsafe_bitcast[Scalar[DType.float64]]()
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin]()
     )
@@ -89,7 +89,7 @@ def test_commit_row_after_resizes_quartet() raises:
         # Float64 equality is exact here (no accumulation).
         assert_equal(agg.get_sum(e, 0), Float64(r) + 0.5)
 
-    col_buf.free()
+    col_buf.unsafe_free()
     _ = plan^
     _ = agg^
 
@@ -110,15 +110,15 @@ def test_commit_row_repeat_keys_quartet() raises:
     var num_rows = 10_000
     var num_groups = 100
 
-    var col_buf = alloc[Float64](num_rows)
+    var col_buf = unsafe_alloc[Float64](num_rows)
     for r in range(num_rows):
         col_buf.unsafe_write(Float64(1.0))
-        col_buf += 1
-    col_buf -= num_rows
+        col_buf = col_buf.unsafe_offset(1)
+    col_buf = col_buf.unsafe_offset(-num_rows)
 
     var plan = AggCommitPlan[ImmStaticOrigin](1)
     var col_ptr = (
-        col_buf.bitcast[Scalar[DType.float64]]()
+        col_buf.unsafe_bitcast[Scalar[DType.float64]]()
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin]()
     )
@@ -141,7 +141,7 @@ def test_commit_row_repeat_keys_quartet() raises:
         assert_equal(agg.get_count(e, 0), num_rows // num_groups)
         assert_equal(agg.get_sum(e, 0), Float64(num_rows // num_groups))
 
-    col_buf.free()
+    col_buf.unsafe_free()
     _ = plan^
     _ = agg^
 
@@ -160,13 +160,13 @@ def test_commit_row_narrow_matches_quartet_sum_count() raises:
     var num_groups = 50
 
     # Shared value buffer.
-    var col_buf = alloc[Float64](num_rows)
+    var col_buf = unsafe_alloc[Float64](num_rows)
     for r in range(num_rows):
         col_buf.unsafe_write(Float64(r) / 10.0)
-        col_buf += 1
-    col_buf -= num_rows
+        col_buf = col_buf.unsafe_offset(1)
+    col_buf = col_buf.unsafe_offset(-num_rows)
     var col_ptr = (
-        col_buf.bitcast[Scalar[DType.float64]]()
+        col_buf.unsafe_bitcast[Scalar[DType.float64]]()
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin]()
     )
@@ -206,7 +206,7 @@ def test_commit_row_narrow_matches_quartet_sum_count() raises:
         assert_equal(agg_q.get_count(eq, 0), agg_n.get_count(en, 0))
         assert_equal(agg_q.get_sum(eq, 0), agg_n.get_sum(en, 0))
 
-    col_buf.free()
+    col_buf.unsafe_free()
     _ = plan_q^
     _ = plan_n^
     _ = agg_q^

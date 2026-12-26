@@ -58,11 +58,11 @@ def main() raises:
         vals[i] = Int64(i % 1000)
         fvals[i] = Float64(i % 1000)
     var gspan = Span(gids)
-    var vbytes = Span[UInt8, origin_of(vals)](
-        unsafe_ptr=vals.unsafe_ptr().bitcast[UInt8](), length=N * 8
+    var vbytes = Span(
+        unsafe_ptr=vals.unsafe_ptr().unsafe_bitcast[UInt8](), length=N * 8
     )
-    var fbytes = Span[UInt8, origin_of(fvals)](
-        unsafe_ptr=fvals.unsafe_ptr().bitcast[UInt8](), length=N * 8
+    var fbytes = Span(
+        unsafe_ptr=fvals.unsafe_ptr().unsafe_bitcast[UInt8](), length=N * 8
     )
 
     # --- SoA monomorphic kernel (Sum/Count/Min i64) ---
@@ -92,7 +92,7 @@ def main() raises:
             while off + 64 <= N:
                 acc_set.update(
                     0,
-                    Span[Int, origin_of(gids)](
+                    Span(
                         unsafe_ptr=gids.unsafe_ptr() + off, length=64
                     ),
                     vbytes,
@@ -129,7 +129,7 @@ def main() raises:
         for r in range(REPS):
             for i in range(N):
                 rt.call(
-                    Span[UInt8, origin_of(tbl)](
+                    Span(
                         unsafe_ptr=tbl.unsafe_ptr() + offsets[i], length=16
                     ),
                     0,

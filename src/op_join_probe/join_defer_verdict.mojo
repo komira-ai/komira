@@ -14,7 +14,8 @@
 # =============================================================================
 
 from std.ffi import _Global
-from std.memory import alloc, OwnedPointer
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 from atomic_alias import AtomicI64
 
@@ -52,7 +53,7 @@ comptime DEFER_VERDICT_COUNT: Int = 8
 
 
 def _init_jdv_i64() -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: `raw` is a fresh one-element allocation; zeroing it as the
     # counter's int64 initialises it, and the `OwnedPointer` then owns and
     # frees it.

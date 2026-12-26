@@ -76,7 +76,7 @@
 # either is noise; against a one-worker clamp, it is not close.
 #
 # Encapsulation: the public entry takes a `Span` + `List[Int]` out-params and
-# returns nothing. No `UnsafePointer` in any signature here; the only raw
+# returns nothing. No `Pointer` in any signature here; the only raw
 # pointer is inside `_load_u8x64`, which is package-internal to
 # `csv_scanner_phase1` and never crosses out of it.
 # =============================================================================

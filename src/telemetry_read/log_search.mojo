@@ -165,7 +165,7 @@ struct TelemetryLogSearch[Storage: CloneableConditionalWriteStore](
                             + "' column to match it against"
                         )
                     var msg = batch.column_at(msg_col).as_string().get(r)
-                    if msg.find(q.term) < 0:
+                    if msg.find(q.term).or_else(-1) < 0:
                         continue
                 # `score` is 0.0 - this conformer has no notion of relevance, and
                 # `hit.mojo` states that a conformer without one reports zero

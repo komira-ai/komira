@@ -32,7 +32,7 @@
 # the terminator is reached at every k that does not divide the message
 # length, instead of at one hand-picked arithmetic accident.
 #
-# No UnsafePointer crosses a boundary here; no wildcard origin.
+# No Pointer crosses a boundary here; no wildcard origin.
 # =============================================================================
 
 from std.sys.info import CompilationTarget

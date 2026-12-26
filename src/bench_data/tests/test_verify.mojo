@@ -221,10 +221,10 @@ def test_the_summary_counts_and_the_text() raises:
     assert_equal(report.count(FILE_UNRECORDED), 1)
     assert_equal(report.count(FILE_MISSING), 1)
     var text = report.render()
-    assert_true(text.find("VERIFIED 10 ok.parquet\n") >= 0, text)
-    assert_true(text.find("UNRECORDED 10 new.parquet\n") >= 0, text)
-    assert_true(text.find("MISSING -1 gone.parquet\n") >= 0, text)
-    assert_true(text.find("3 files: 1 verified, 1 unrecorded, 1 failed\n") >= 0, text)
+    assert_true(text.find("VERIFIED 10 ok.parquet\n").or_else(-1) >= 0, text)
+    assert_true(text.find("UNRECORDED 10 new.parquet\n").or_else(-1) >= 0, text)
+    assert_true(text.find("MISSING -1 gone.parquet\n").or_else(-1) >= 0, text)
+    assert_true(text.find("3 files: 1 verified, 1 unrecorded, 1 failed\n").or_else(-1) >= 0, text)
 
 
 def test_arguments_are_checked() raises:

@@ -21,7 +21,7 @@
 # inputs are files the driver writes under $TEST_TMPDIR.
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.os import getenv
 from std.sys import CompilationTarget
 
@@ -46,7 +46,7 @@ def _cstr(s: String) -> Int:
     # The address of a NUL-terminated copy of `s`. It is not freed: the driver
     # is a short-lived process and holds a handful of these.
     var b = s.as_bytes()
-    var p = alloc[UInt8](len(b) + 1)
+    var p = unsafe_alloc[UInt8](len(b) + 1)
     for i in range(len(b)):
         p[i] = b[i]
     p[len(b)] = UInt8(0)
@@ -104,15 +104,15 @@ def _contains(haystack: List[UInt8], needle: String) -> Bool:
 def _last_error(lib: OwnedDLHandle, ctx: Int) raises -> List[UInt8]:
     # SAFETY: allocated here and freed below; the library writes the 8 bytes of
     # `out_len` and at most CAP bytes of `buf`.
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](CAP)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](CAP)
     var rc = lib.call["komira_last_error", Int32](ctx, buf, UInt64(CAP), out_len)
     _expect(rc == 0, "komira_last_error returned " + String(rc))
     var text = List[UInt8]()
     for i in range(Int(out_len[0])):
         text.append(buf[i])
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return text^
 
 comptime SCAN_PLAN_HEX = "080412a903124c0a200a0161100518052000280030003a00400450005a04756e6974620563656e74730a130a0162100518052001280030003a00400450000a130a0173100d18002001280030003a004004500022d8020af90112f60108c0c2d2f703120a6b6f6d6972612e6f72631a066f7264657273221b0a0a6861735f666f6f74657210051a00200129000000000000000022250a047061746810011a102f646174612f6f72646572732e6f72632000290000000000000000221d0a0c7374726970655f636f756e7410021a0020072900000000000000002a4c0a200a0161100518052000280030003a00400450005a04756e6974620563656e74730a130a0162100518052001280030003a00400450000a130a0173100d18002001280030003a004004500030effdb6f50d38cef5b7f70f420a0803103f180120012801500258d285d8cc04600180010068007008780010011a4c0a200a0161100518052000280030003a00400450005a04756e6974620563656e74730a130a0162100518052001280030003a00400450000a130a0173100d18002001280030003a0040045000200030004000480050015800"
@@ -131,8 +131,8 @@ def _check_protocol(
     # an exact buffer and a larger one. Returns the bytes.
     # SAFETY: allocated here and freed below; the library writes the 8 bytes of
     # `out_len` and at most `cap` bytes of `buf`, where cap is what is passed.
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](CAP)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](CAP)
     for i in range(CAP):
         buf[i] = SENTINEL
 
@@ -168,8 +168,8 @@ def _check_protocol(
 
     # A call that succeeded leaves no error behind from an earlier refusal.
     _expect(len(_last_error(lib, ctx)) == 0, "a good call left an error")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return first^
 
 
@@ -182,8 +182,8 @@ def _check_refusals(
     bad_len: UInt64,
 ) raises:
     # SAFETY: allocated here and freed below.
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](CAP)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](CAP)
 
     # A NULL context is -1 and writes nothing, even beside NULL arguments.
     out_len[0] = UInt64(77)
@@ -209,8 +209,8 @@ def _check_refusals(
     _expect(rc == -3, "a bad input returned " + String(rc) + ", want -3")
     _expect(len(_last_error(lib, ctx)) > 0, "a bad input stored no error")
     _expect(out_len[0] == 77, "a refused call set the length")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
 
 
 comptime MAX_INPUT = 64 * 1024 * 1024
@@ -220,8 +220,8 @@ def _check_cap(lib: OwnedDLHandle, ctx: Int, plan: Int) raises:
     # SAFETY: allocated here and freed below. `plan` holds 3 bytes; the
     # over-cap calls must not read it past that (the library refuses first),
     # and the exact-cap call gets its own MAX_INPUT-byte buffer.
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](CAP)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](CAP)
     buf[0] = UInt8(5)
     for k in range(2):
         var n = UInt64(MAX_INPUT + 1) if k == 0 else UInt64.MAX
@@ -231,14 +231,14 @@ def _check_cap(lib: OwnedDLHandle, ctx: Int, plan: Int) raises:
         _expect(out_len[0] == 77 and buf[0] == 5, "an over-cap call wrote")
         _expect(len(_last_error(lib, ctx)) > 0, "an over-cap call stored no error")
 
-    var big = alloc[UInt8](MAX_INPUT)
+    var big = unsafe_alloc[UInt8](MAX_INPUT)
     for i in range(MAX_INPUT):
         big[i] = UInt8(0xFF)
     var rc = _call(lib, ctx, Int(big), UInt64(MAX_INPUT), Int(buf), UInt64(CAP), Int(out_len))
     _expect(rc == -3, "an exactly-64-MiB garbage plan returned " + String(rc) + ", want -3")
-    big.free()
-    buf.free()
-    out_len.free()
+    big.unsafe_free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
 
 
 def main() raises:
@@ -246,10 +246,10 @@ def main() raises:
     var plan = _from_hex(String(SCAN_PLAN_HEX))
     # SAFETY: allocated here; the library reads len(plan) and len(garbage)
     # bytes of them and keeps no pointer.
-    var plan_p = alloc[UInt8](len(plan))
+    var plan_p = unsafe_alloc[UInt8](len(plan))
     for i in range(len(plan)):
         plan_p[i] = plan[i]
-    var garbage_p = alloc[UInt8](3)
+    var garbage_p = unsafe_alloc[UInt8](3)
     for i in range(3):
         garbage_p[i] = UInt8(0xFF)
     var ctx = lib.call["komira_ctx_new", Int]()
@@ -260,6 +260,6 @@ def main() raises:
     _expect(_contains(text, String('Scan(path="orders"')), "the text does not start with the scan")
     _expect(text[0] == UInt8(ord("S")), "the text does not start with the scan")
     lib.call["komira_ctx_free", NoneType](ctx)
-    plan_p.free()
-    garbage_p.free()
+    plan_p.unsafe_free()
+    garbage_p.unsafe_free()
     print("ok")

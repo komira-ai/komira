@@ -22,7 +22,7 @@
 # returns the resident batch's schema.
 #
 # Pointers: the batch is a plain owned value held in an `Optional` (moved out
-# with `Optional.take`). No `UnsafePointer`, no wildcard origin.
+# with `Optional.take`). No `Pointer`, no wildcard origin.
 # =============================================================================
 
 from std.memory import ArcPointer

@@ -117,7 +117,7 @@ def _answer(name: String, sql: String) raises -> ArrowResult:
     var bytes = write_record_batch_to_parquet_bytes(_table())
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     register_parquet(ctx, "t", path)
     var result = arrow_result(run_sql(ctx, sql))
     _ = ctx^

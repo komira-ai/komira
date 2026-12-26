@@ -324,7 +324,7 @@ def test_rendered_line_matches_specialised_path() raises:
     assert_equal(len(erased), 1)
 
     assert_equal(_suffix(spec[0]), _suffix(erased[0]))
-    assert_true(_suffix(erased[0]).find(String("job j-9 finished in 120ms")) >= 0)
+    assert_true(_suffix(erased[0]).find(String("job j-9 finished in 120ms")).or_else(-1) >= 0)
 
 
 def test_rendered_line_matches_with_fields() raises:
@@ -348,7 +348,7 @@ def test_rendered_line_matches_with_fields() raises:
     assert_equal(len(spec), 1)
     assert_equal(len(erased), 1)
     assert_equal(_suffix(spec[0]), _suffix(erased[0]))
-    assert_true(_suffix(erased[0]).find(String("attempt=3")) >= 0)
+    assert_true(_suffix(erased[0]).find(String("attempt=3")).or_else(-1) >= 0)
 
 
 def test_rendered_line_zero_args() raises:
@@ -381,9 +381,9 @@ def test_erased_registers_the_site_for_decode() raises:
     )
     var lines = eng.drain_worker_to_lines(0, 16)
     assert_equal(len(lines), 2)
-    assert_true(lines[0].find(String("registered 1 once")) >= 0)
-    assert_true(lines[1].find(String("registered 2 once")) >= 0)
-    assert_true(lines[0].find(String("erase_reg")) >= 0)
+    assert_true(lines[0].find(String("registered 1 once")).or_else(-1) >= 0)
+    assert_true(lines[1].find(String("registered 2 once")).or_else(-1) >= 0)
+    assert_true(lines[0].find(String("erase_reg")).or_else(-1) >= 0)
 
 
 # -----------------------------------------------------------------------------

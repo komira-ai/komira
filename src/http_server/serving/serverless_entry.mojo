@@ -54,7 +54,7 @@
 #
 # ENCAPSULATION
 # ----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature on this file.
+#   * ZERO Pointer in any signature on this file.
 #   * ZERO wildcard origins; ZERO `unsafe_from_address=Int(...)`; ZERO
 #     `take_pointee`; ZERO ArcPointer.
 #   * The runtime is a COMPTIME TYPE (`Self.RT`), never a stored owning field —

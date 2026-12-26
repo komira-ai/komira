@@ -109,12 +109,12 @@ def test_group_ratchet_seed_length() raises:
         short.append(UInt8(i))
     var raised = False
     try:
-        _ = GroupRatchet(Span[UInt8, origin_of(short)](short), UInt32(0))
+        _ = GroupRatchet(Span(short), UInt32(0))
     except:
         raised = True
     assert_true(raised, "a 127-byte seed must be refused")
     short.append(UInt8(127))
-    var ok = GroupRatchet(Span[UInt8, origin_of(short)](short), UInt32(7))
+    var ok = GroupRatchet(Span(short), UInt32(7))
     assert_equal(Int(ok.index()), 7)
 
 

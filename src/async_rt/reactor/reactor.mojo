@@ -36,7 +36,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI64
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 from std.time import sleep
 
@@ -287,7 +288,7 @@ struct Reactor[S: WakerSink & Movable & Deinitable](
         # Reactor handle remains Movable. The OwnedPointer ctor accepts
         # `value=Atomic(...)` because Atomic itself can be constructed
         # in-place via the OwnedPointer's heap allocation path.
-        var op_id_ptr = alloc[AtomicI64](1)
+        var op_id_ptr = unsafe_alloc[AtomicI64](1)
         # SAFETY: op_id_ptr is fresh; we initialize the slot with an
         # in-place Atomic ctor via direct field-style assignment (per
         # Repro 7 pattern: `rawA[].c = Atomic(...)`). Then transfer
@@ -1324,7 +1325,7 @@ struct Reactor[S: WakerSink & Movable & Deinitable](
 
         SAFETY: `op_ids` is taken by VALUE (Int64 List is Copyable so the
         caller can share); the reactor doesn't retain it. No
-        UnsafePointer / wildcard origin in the public signature.
+        Pointer / wildcard origin in the public signature.
         """
         # walk the existing pending buffer for an early match.
         # This is the fast path when a prior `try_pop_any_completion`

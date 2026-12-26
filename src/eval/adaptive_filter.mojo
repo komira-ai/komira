@@ -50,7 +50,7 @@
 # different exploration paths.
 #
 # Encapsulation:
-# - No UnsafePointer in any public signature.
+# - No Pointer in any public signature.
 # - `Movable, Deinitable` — fits any container (Slab, List).
 #   NOT Copyable (`permutation` and `swap_likeliness` are heap-owning
 #   `List[UInt32]`).
@@ -273,7 +273,7 @@ struct AdaptiveFilter(Movable, Deinitable):
 
     def get_permutation(
         self,
-    ) -> Span[UInt32, origin_of(self.permutation)]:
+    ) -> Span[UInt32, type_of(Span(self.permutation)).origin]:
         """Read-only view of the current permutation.
 
         Returns:
@@ -282,7 +282,7 @@ struct AdaptiveFilter(Movable, Deinitable):
             uses this to determine the actual predicate-evaluation order
             for the next batch.
         """
-        return Span[UInt32, origin_of(self.permutation)](
+        return Span[UInt32, type_of(Span(self.permutation)).origin](
             unsafe_ptr=self.permutation.unsafe_ptr(),
             length=len(self.permutation),
         )

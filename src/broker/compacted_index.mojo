@@ -55,7 +55,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any public signature (surface is value / List /
+#   * ZERO Pointer in any public signature (surface is value / List /
 #     POD / the Movable substrate structs held by value).
 #   * ZERO wildcard origins. ZERO unsafe_from_address. ZERO take_pointee.
 #   * The compaction-index reuses `CasManifestStore[Storage]` (held by value)
@@ -580,8 +580,8 @@ def _ci_is_not_found(msg: String) -> Bool:
     """Classify a not-found / 404 store error (the reaped-compacted-entry race
     in `resolve_compacted`)."""
     return (
-        msg.find("not_found") >= 0
-        or msg.find("NotFound") >= 0
-        or msg.find("404") >= 0
-        or msg.find("NoSuchKey") >= 0
+        msg.find("not_found").or_else(-1) >= 0
+        or msg.find("NotFound").or_else(-1) >= 0
+        or msg.find("404").or_else(-1) >= 0
+        or msg.find("NoSuchKey").or_else(-1) >= 0
     )

@@ -380,7 +380,7 @@ struct ECSClient[C: Connector, T: AwsCredsSource](Movable, Deinitable):
 
         The connector factory is a `def () raises thin -> C` function
         pointer (a code pointer, no heap); the credential source is moved
-        in. No field is an `UnsafePointer`.
+        in. No field is a `Pointer`.
 
         `http_config` is the caller's and has no default: the HTTP client is
         built inside `send_sigv4_signed_request`, so this argument is the only

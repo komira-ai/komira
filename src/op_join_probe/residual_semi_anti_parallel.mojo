@@ -13,8 +13,9 @@
 # =============================================================================
 
 from std.atomic import Atomic
-from std.io import FileDescriptor
-from std.memory import alloc, UnsafePointer, OwnedPointer
+from std.sys import stderr
+from std.memory import Pointer, OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from std.sys.intrinsics import prefetch, PrefetchOptions
 
 from async_rt.runtime.sched_trace import (
@@ -62,7 +63,7 @@ comptime _MARK_PARALLEL_THRESHOLD: Int = 100_000
 comptime _MARK_PF_DIST: Int = 8
 
 # fd 2: a query's stdout is its result stream.
-comptime _RM_STDERR: FileDescriptor = FileDescriptor(2)
+comptime _RM_STDERR = stderr
 
 
 struct _ResidualMarkCtx(Movable):
@@ -180,12 +181,12 @@ struct _ResidualMarkState(KeepAlive):
         self.ht = ht^
         self.next_chain = next_chain^
         self.has_pass = has_pass^
-        var raw = alloc[Atomic[Int64]](1)
+        var raw = unsafe_alloc[Atomic[Int64]](1)
         raw.unsafe_write(Atomic[Int64](Int64(0)))
         self.morsel_counter = OwnedPointer[Atomic[Int64]](
             unsafe_from_raw_pointer=raw
         )
-        var raw2 = alloc[Atomic[Int64]](1)
+        var raw2 = unsafe_alloc[Atomic[Int64]](1)
         raw2.unsafe_write(Atomic[Int64](Int64(0)))
         self.workers_active = OwnedPointer[Atomic[Int64]](
             unsafe_from_raw_pointer=raw2
@@ -210,7 +211,7 @@ struct _ResidualPrepareTask(Segment):
     def execute[State: KeepAlive](
         mut self, mut state: State, worker_id: Int32, task_id: Int64
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[_ResidualMarkState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_ResidualMarkState]()
         var M = sp[].fill_morsel
         var cap = sp[].cap
         var nb = sp[].chain_fill_rows
@@ -262,7 +263,7 @@ struct _ResidualBuildTask(Segment):
     def execute[State: KeepAlive](
         mut self, mut state: State, worker_id: Int32, task_id: Int64
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[_ResidualMarkState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_ResidualMarkState]()
         var num_morsels = sp[].num_build_morsels
         var morsel_size = sp[].build_morsel_size
         var num_build_rows = sp[].num_build_rows
@@ -273,7 +274,7 @@ struct _ResidualBuildTask(Segment):
         # SAFETY: build_key is owned by the borrowed state, alive across the
         # fork-join barrier. `bk_view` keepalive holds the buffer for the loop.
         # INT64 storage; `bk.offset` folds any array slice offset.
-        var bk_ptr = bk_view._unsafe_ptr().bitcast[Scalar[DType.int64]]() + bk.offset
+        var bk_ptr = bk_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]() + bk.offset
         var ht_ptr = sp[].ht.unsafe_ptr()
         var nc_ptr = sp[].next_chain.unsafe_ptr()
 
@@ -294,7 +295,7 @@ struct _ResidualBuildTask(Segment):
                     var fk = Int64((bk_ptr + i + _MARK_PF_DIST)[])
                     var fslot = Int(_hash_join_key(fk) & mask)
                     prefetch[params = PrefetchOptions().for_write().high_locality()](
-                        (ht_ptr + fslot).bitcast[Scalar[DType.int64]]()
+                        (ht_ptr + fslot).unsafe_bitcast[Scalar[DType.int64]]()
                     )
 
                 var key = Int64((bk_ptr + i)[])
@@ -331,7 +332,7 @@ struct _ResidualProbeTask(Segment):
     def execute[State: KeepAlive](
         mut self, mut state: State, worker_id: Int32, task_id: Int64
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[_ResidualMarkState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_ResidualMarkState]()
         var num_morsels = sp[].num_probe_morsels
         var morsel_size = sp[].probe_morsel_size
         var num_probe_rows = sp[].num_probe_rows
@@ -343,8 +344,8 @@ struct _ResidualProbeTask(Segment):
         var bk_view = bkk.data.view_ro()
         # SAFETY: probe_key/build_key owned by the borrowed state across the
         # barrier; the `*_view` keepalives hold the buffers. INT64 storage.
-        var pk_ptr = pk_view._unsafe_ptr().bitcast[Scalar[DType.int64]]() + pk.offset
-        var bk_ptr = bk_view._unsafe_ptr().bitcast[Scalar[DType.int64]]() + bkk.offset
+        var pk_ptr = pk_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]() + pk.offset
+        var bk_ptr = bk_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]() + bkk.offset
         var ht_ptr = sp[].ht.unsafe_ptr()
         var nc_ptr = sp[].next_chain.unsafe_ptr()
         var hp_ptr = sp[].has_pass.unsafe_ptr()
@@ -369,7 +370,7 @@ struct _ResidualProbeTask(Segment):
                     var fk = Int64((pk_ptr + p + _MARK_PF_DIST)[])
                     var fslot = Int(_hash_join_key(fk) & mask)
                     prefetch[params = PrefetchOptions().for_read().high_locality()](
-                        (ht_ptr + fslot).bitcast[Scalar[DType.int64]]()
+                        (ht_ptr + fslot).unsafe_bitcast[Scalar[DType.int64]]()
                     )
 
                 var key = Int64((pk_ptr + p)[])

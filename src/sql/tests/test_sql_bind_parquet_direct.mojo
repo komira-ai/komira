@@ -119,7 +119,7 @@ def test_facts_keep_the_first_record() raises:
         _ = f.schema_of("q", HIVE_PARTITIONING_AUTO)
     except e:
         raised = True
-        assert_true(String(e).find("no parquet footer was read for 'q'") >= 0)
+        assert_true(String(e).find("no parquet footer was read for 'q'").or_else(-1) >= 0)
     assert_true(raised)
 
 
@@ -226,7 +226,7 @@ def test_no_footers_reader_refuses_by_name() raises:
         )
     except e:
         raised = True
-        assert_true(String(e).find("read_parquet('p.parquet') needs a parquet footer reader") >= 0)
+        assert_true(String(e).find("read_parquet('p.parquet') needs a parquet footer reader").or_else(-1) >= 0)
     assert_true(raised)
     assert_false(NoParquetFooters().column_null_count("p", "a").__bool__())
     var rel_raised = False

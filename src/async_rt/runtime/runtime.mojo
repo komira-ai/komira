@@ -41,7 +41,7 @@
 #   * shutdown_token() — CancellationToken
 #
 # Pointer discipline:
-#   * Public API: ZERO `UnsafePointer`, ZERO wildcard origins.
+#   * Public API: ZERO `Pointer`, ZERO wildcard origins.
 #   * Internal: `OwnedPointer[Worker[S]]` for stable heap address;
 #     `Slab[OwnedPointer[Worker[S]]]` for multi-worker storage (safe across destroy-recreate
 #     per `lint_byteslab_heap_inner.sh` rules — OwnedPointer is the
@@ -518,11 +518,11 @@ struct PerCoreAsyncRuntime[
         # (lifetime tied to the OwnedPointer slot below). The handle
         # carries a clone of the worker's `_sleeping_arc`.
         var wake_handle = worker.wake_handle()
-        var owned_worker = OwnedPointer[Worker[Self.S]](value=worker^)
+        var owned_worker = OwnedPointer[Worker[Self.S]](worker^)
         self._workers.append(owned_worker^)
         self._thread_ids.append(Int64(0))
         var owned_sender = OwnedPointer[MpscSender[ErasedHandle]](
-            value=sender^
+            sender^
         )
         self._worker_senders.append(owned_sender^)
         # step 5: wire a sender clone + a per-producer wake
@@ -579,7 +579,7 @@ struct PerCoreAsyncRuntime[
         # WAITS on the IO lane; it only SIGNALS it, exactly as the compute lane
         # does. See `LocalDispatcher._register_io_worker_handle`.
         var io_wake_handle = worker.wake_handle()
-        var owned_worker = OwnedPointer[Worker[Self.S]](value=worker^)
+        var owned_worker = OwnedPointer[Worker[Self.S]](worker^)
         self._workers.append(owned_worker^)
         self._thread_ids.append(Int64(0))
         # IO-lane prefetch-offload: register a CLONE of the
@@ -595,7 +595,7 @@ struct PerCoreAsyncRuntime[
             sender.clone(), io_wake_handle^
         )
         var owned_sender = OwnedPointer[MpscSender[ErasedHandle]](
-            value=sender^
+            sender^
         )
         # IO senders live in their OWN slab — NOT the dispatcher's shard set.
         self._io_worker_senders.append(owned_sender^)
@@ -824,11 +824,11 @@ struct PerCoreAsyncRuntime[
         """Multi-worker accessor. Returns a ref to the i-th worker.
 
         Origin form: Slab.__getitem__ returns
-        `ref [self._bytes] T`, so the parametric origin must propagate to
+        `ref [type_of(Span(self._bytes)).origin] T`, so the parametric origin must propagate to
         `self._workers._bytes`. The `[i]` returns
-        `ref [self._workers._bytes] OwnedPointer[Worker[S]]`; the trailing
+        `ref [type_of(Span(self._workers._bytes)).origin] OwnedPointer[Worker[S]]`; the trailing
         `[]` derefs the OwnedPointer to give `Worker[S]`. The compound
-        origin chain elaborates to `ref [self._workers._bytes] Worker[S]`.
+        origin chain elaborates to `ref [type_of(Span(self._workers._bytes)).origin] Worker[S]`.
 
         PANICS (via Slab.__getitem__) if `i` is out of bounds. Use
         `worker_count()` first.
@@ -996,7 +996,7 @@ struct PerCoreAsyncRuntime[
             # SAFETY: `self._workers[i][]` is a borrow of the Worker[S]
             # behind the i-th OwnedPointer slot. The pthread launched by
             # `launch_worker_pthread` extracts the address via
-            # `Int(UnsafePointer(to=worker))` and holds it for the
+            # `Int(Pointer(to=worker))` and holds it for the
             # pthread's lifetime. Drop ordering on this struct's
             # `shutdown()` joins the pthread BEFORE the slab drops, so
             # the FFI-laundered address remains valid for the pthread's

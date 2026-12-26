@@ -75,7 +75,7 @@ def _three_row_parquet(path: String) raises -> String:
     var bytes = write_record_batch_to_parquet_bytes(rbb.build(sb.build()))
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path
 
 
@@ -181,7 +181,7 @@ def test_a_lower_refusal_keeps_its_own_text() raises:
     control.cancel()
     var message = _message_of(s, bytes^, control)
     assert_true(message.startswith("lower: "), message)
-    assert_true(message.find(name) >= 0, message)
+    assert_true(message.find(name).or_else(-1) >= 0, message)
     assert_false(is_cancelled_error(message))
     assert_equal(s.last_error_step(), KOMIRA_STEP_LOWER)
     assert_equal(control.snapshot().total, 0)

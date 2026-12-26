@@ -59,7 +59,7 @@
 #
 # Pointer discipline
 # ----------------------------------------------------------------------------
-# - ZERO UnsafePointer in any public signature on this file.
+# - ZERO Pointer in any public signature on this file.
 # - ZERO wildcard origins (MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
 # - ZERO `unsafe_from_address=Int(...)`.
 # - ZERO `take_pointee`.
@@ -316,7 +316,7 @@ def block_on[
     drives one` and does not call `work`.
 
     Pointer discipline: `work` takes `mut reactor: Reactor[S]` — a typed
-    reference, no UnsafePointer crosses the boundary. The reactor is owned
+    reference, no Pointer crosses the boundary. The reactor is owned
     by `rt` for the call's duration; the closure borrows it.
     """
     _refuse_on_runtime_thread("block_on")

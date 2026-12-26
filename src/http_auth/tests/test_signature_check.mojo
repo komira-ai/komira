@@ -210,11 +210,11 @@ def test_the_signature_is_checked() raises:
     var forged = String(tok[byte = 0 : n - 1]) + swap
     assert_equal(_refusal(c, forged), "JoseError: the signature does not verify")
     var other = sign_rs256_compact(header, String('{"sub":"someone-else"}'), key)
-    var d1 = tok.find(String("."))
-    var d2 = tok.rfind(String("."))
+    var d1 = tok.find(String(".")).or_else(-1)
+    var d2 = tok.rfind(String(".")).or_else(-1)
     var mixed = (
         String(tok[byte = 0 : d1 + 1])
-        + String(other[byte = other.find(String(".")) + 1 : other.rfind(String("."))])
+        + String(other[byte = other.find(String(".")).or_else(-1) + 1 : other.rfind(String(".")).or_else(-1)])
         + String(tok[byte = d2 : n])
     )
     assert_equal(_refusal(c, mixed), "JoseError: the signature does not verify")

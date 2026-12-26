@@ -1110,7 +1110,7 @@ test "the reader of pull request workflows sees each macOS line added to the rea
         "          darwin-config: ${{ runner.temp }}/darwin.buckconfig",
         "    runs-on: macos-15",
         "          args: build komira//tools/build/mojo:act_darwin",
-        "          args: build toolchains//:mojo_compiler_1.1.0_osx-arm64",
+        "          args: build toolchains//:mojo_compiler_1.3.0_osx-arm64",
         // the analysis of the macOS set, written as release-macos.yml writes it or otherwise: a build of the
         // set, a target platform added to it, a test
         "          args: build --config-file release/darwin_analysis.buckconfig //release:mopm_darwin_libs",

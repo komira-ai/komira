@@ -24,7 +24,7 @@
 #   (a) Chunk's arena is a `List[UInt8]` byte region behind `OwnedPointer` with a
 #       CONCRETE origin -- NEVER a wildcard cast at a byte-slab boundary.
 #   (b) ChunkVector is POD (inline-array-safe) -- no heap field to dangle.
-#   (c) HeapRowProbe access is `ref [slab._bytes] T` (tight-origin) -- the byte
+#   (c) HeapRowProbe access is `ref [type_of(Span(slab._bytes)).origin] T` (tight-origin) -- the byte
 #       buffer outlives the borrow, so `state`'s heap buffer is kept alive.
 # =============================================================================
 
@@ -88,7 +88,7 @@ struct StressHarness(Movable, Deinitable):
 
     # Tight-origin accessor: chains through the inner Slab's `_bytes` field
     # (the tight-origin accessor shape).
-    def get_probe(ref self, idx: Int) -> ref [self.probes._bytes] HeapRowProbe:
+    def get_probe(ref self, idx: Int) -> ref [type_of(Span(self.probes._bytes)).origin] HeapRowProbe:
         return self.probes.get(idx)
 
 

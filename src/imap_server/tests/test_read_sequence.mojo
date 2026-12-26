@@ -119,18 +119,18 @@ def test_read_full_sequence() raises:
     var id = s.connect()
     var greeting = s.take(id)
     assert_true(greeting.startswith("* OK [CAPABILITY IMAP4rev1"), greeting)
-    assert_true(greeting.find("IMAP4rev1 ready") > 0, greeting)
+    assert_true(greeting.find("IMAP4rev1 ready").or_else(-1) > 0, greeting)
 
     var login = s.send(id, String("a001 LOGIN bob@example.com pw\r\n"))
     assert_equal(login, "a001 OK [CAPABILITY IMAP4rev1] LOGIN completed\r\n")
 
     var select = s.send(id, String("a002 SELECT INBOX\r\n"))
     assert_true(select.startswith("* 1 EXISTS\r\n"), select)
-    assert_true(select.find("* 0 RECENT\r\n") > 0, select)
-    assert_true(select.find("* FLAGS (") > 0, select)
-    assert_true(select.find("[PERMANENTFLAGS (") > 0, select)
-    assert_true(select.find("[UIDVALIDITY ") > 0, select)
-    assert_true(select.find("[UIDNEXT ") > 0, select)
+    assert_true(select.find("* 0 RECENT\r\n").or_else(-1) > 0, select)
+    assert_true(select.find("* FLAGS (").or_else(-1) > 0, select)
+    assert_true(select.find("[PERMANENTFLAGS (").or_else(-1) > 0, select)
+    assert_true(select.find("[UIDVALIDITY ").or_else(-1) > 0, select)
+    assert_true(select.find("[UIDNEXT ").or_else(-1) > 0, select)
     assert_true(select.endswith("a002 OK [READ-WRITE] SELECT completed\r\n"), select)
     var uid = s.reg.uid_at(id, 1)
 
@@ -214,13 +214,13 @@ def test_read_full_sequence() raises:
     # The header and the text of the message, as stored.
     var header_reply = s.send(id, String("a012 FETCH 1 (BODY[HEADER])\r\n"))
     assert_true(header_reply.startswith("* 1 FETCH (BODY[HEADER] {"), header_reply)
-    assert_true(header_reply.find("Subject: Read over IMAP\r\n") > 0, header_reply)
-    assert_true(header_reply.find("Read this over IMAP.") < 0, header_reply)
-    assert_true(header_reply.find("Return-Path: <alice@sender.test>\r\n") > 0, header_reply)
+    assert_true(header_reply.find("Subject: Read over IMAP\r\n").or_else(-1) > 0, header_reply)
+    assert_true(header_reply.find("Read this over IMAP.").or_else(-1) < 0, header_reply)
+    assert_true(header_reply.find("Return-Path: <alice@sender.test>\r\n").or_else(-1) > 0, header_reply)
     var text_reply = s.send(id, String("a013 FETCH 1 (BODY[TEXT])\r\n"))
     assert_true(text_reply.startswith("* 1 FETCH (BODY[TEXT] {"), text_reply)
-    assert_true(text_reply.find("Read this over IMAP.") > 0, text_reply)
-    assert_true(text_reply.find("Subject:") < 0, text_reply)
+    assert_true(text_reply.find("Read this over IMAP.").or_else(-1) > 0, text_reply)
+    assert_true(text_reply.find("Subject:").or_else(-1) < 0, text_reply)
 
     assert_equal(
         s.send(id, String("a014 CLOSE\r\n")), "a014 OK CLOSE completed\r\n"

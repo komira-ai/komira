@@ -82,11 +82,11 @@ def _same(a: List[UInt8], b: List[UInt8]) -> Bool:
 
 def _mk[
     S: ConditionalWriteStore
-](var store: S, prefix: String, guard: Bool = True) -> CasManifestStore[S]:
+](var store: S, prefix: String, `guard`: Bool = True) -> CasManifestStore[S]:
     var m = CasManifestStore[S](
         store=store^, prefix=prefix.copy(), retry=RetryPolicy.fast_test()
     )
-    if guard:
+    if `guard`:
         m.enable_reaped_slot_guard()
     return m^
 
@@ -133,7 +133,7 @@ def _count_in_live_range(
 
 
 def _durable_head_seq(store: _Store, prefix: String) raises -> Int64:
-    var r = _mk(store.clone(), prefix, guard=False)
+    var r = _mk(store.clone(), prefix, `guard`=False)
     return r.read_durable_head().chunk_seq
 
 
@@ -535,7 +535,7 @@ def test_legit_win_retired_before_check_is_refused_duplicate() raises:
         raised = True
         msg = String(e)
     assert_true(raised and is_slot_reaped(msg), "refused as slot_reaped: " + msg)
-    var r = _mk(store.clone(), prefix, guard=False)
+    var r = _mk(store.clone(), prefix, `guard`=False)
     assert_true(_same(r.read_chunk(Int64(2)), body), "copy 1 stays at slot 2")
     var again = w.append_idempotent(
         body, _RPC, pid, Int64(0), Int64(0), _RPC - 1, Int64(0)
@@ -588,7 +588,7 @@ def test_log_start_read_failure_fails_closed() raises:
 def test_unguarded_manifest_pays_nothing() raises:
     print("[reaped-slot] 10. an unguarded manifest issues no extra GET")
     var store = _Store()
-    var u = _mk(store.clone(), String("rs/f6u"), guard=False)
+    var u = _mk(store.clone(), String("rs/f6u"), `guard`=False)
     var g = _mk(store.clone(), String("rs/f6g"))
     assert_false(u.reaped_slot_guard_enabled(), "default off")
     assert_true(g.reaped_slot_guard_enabled(), "opted in")
@@ -608,9 +608,9 @@ def test_unguarded_manifest_pays_nothing() raises:
     var s = _mk(
         _FaultStore(store.clone(), 0, _chunk(prefix, Int64(1)), String(""), _ls(prefix)),
         prefix,
-        guard=False,
+        `guard`=False,
     )
-    var n = _mk(store.clone(), prefix, guard=False)
+    var n = _mk(store.clone(), prefix, `guard`=False)
     _ = s.append(_body(0), _RPC)  # S warm at chunk 0, durable _HEAD 0
     _ = n.append(_body(1), _RPC)  # N wins 1 (S's next slot)
     var won = s.append(_body(2), _RPC)  # 412 on 1 -> deleted -> probe 404
@@ -690,8 +690,8 @@ def test_refusal_classification() raises:
         assert_false(is_lease_fenced(msg), "not a lease fence: " + msg)
         assert_false(is_retryable_contention(msg), "not exhaustion: " + msg)
         assert_false(is_not_found(msg), "not absence: " + msg)
-        assert_false(msg.find("If-None-Match") >= 0, "no lost-slot token")
-        assert_false(msg.find("If-Match") >= 0, "no lost-slot token")
+        assert_false(msg.find("If-None-Match").or_else(-1) >= 0, "no lost-slot token")
+        assert_false(msg.find("If-Match").or_else(-1) >= 0, "no lost-slot token")
         # The bytes are read from a copy: Mojo 1.1.0 refuses a read of `msg`
         # (the message below) while a borrow of its own bytes is live.
         var msg_text = msg.copy()
@@ -704,7 +704,7 @@ def test_refusal_classification() raises:
     var u = String(log_start_unread_error(String("append"), String("boom")))
     assert_true(is_log_start_unread(u), u)
     assert_false(is_slot_reaped(u), u)
-    assert_true(u.find("boom") >= 0, "the cause is kept for the operator")
+    assert_true(u.find("boom").or_else(-1) >= 0, "the cause is kept for the operator")
     # A cause can spell the other marker (a topic named `slot_reaped` in a key
     # path): only the LEADING sentinel classifies. Mutant: substring match.
     var spelled = String(
@@ -739,7 +739,7 @@ def test_create_failure_is_raised() raises:
         msg = "committed at " + String(won.chunk_seq)
     except e:
         msg = String(e)
-    assert_true(msg.find("simulated create failure") >= 0, msg)
+    assert_true(msg.find("simulated create failure").or_else(-1) >= 0, msg)
     print("  PASS")
 
 

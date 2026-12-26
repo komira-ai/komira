@@ -30,7 +30,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI8
-from std.memory import alloc, OwnedPointer, Pointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from arrow.arrow_types import ArrowType
 from arrow.bitmap import Bitmap
@@ -97,12 +98,12 @@ struct _PnWidenState(KeepAlive, Movable):
         # `unsafe_write` (through an int8 view for an `AtomicI8`, which holds
         # one int8) initialises it first. From then on that field's
         # `OwnedPointer` owns the slot and frees it when the State drops.
-        var craw = alloc[Slab[RecordBatch]](1)
+        var craw = unsafe_alloc[Slab[RecordBatch]](1)
         craw.unsafe_write(chunks^)
         self.chunks = OwnedPointer[Slab[RecordBatch]](
             unsafe_from_raw_pointer=craw
         )
-        var oraw = alloc[Slab[OwnedAlignedBuffer]](1)
+        var oraw = unsafe_alloc[Slab[OwnedAlignedBuffer]](1)
         oraw.unsafe_write(out^)
         self.out = OwnedPointer[Slab[OwnedAlignedBuffer]](
             unsafe_from_raw_pointer=oraw
@@ -111,12 +112,12 @@ struct _PnWidenState(KeepAlive, Movable):
         self.swid = swid^
         self.ocol = ocol^
         self.work = work^
-        var eraw = alloc[AtomicI8](1)
+        var eraw = unsafe_alloc[AtomicI8](1)
         eraw.unsafe_bitcast[Scalar[DType.int8]]().unsafe_write(Scalar[DType.int8](0))
         self.err_flag = OwnedPointer[AtomicI8](
             unsafe_from_raw_pointer=eraw
         )
-        var mraw = alloc[String](1)
+        var mraw = unsafe_alloc[String](1)
         mraw.unsafe_write(String(""))
         self.err_msg = OwnedPointer[String](unsafe_from_raw_pointer=mraw)
 
@@ -137,7 +138,7 @@ struct _PnWidenTask(Segment):
         # SAFETY: the caller parameterizes `run_with_state` over
         # (_PnWidenState, _PnWidenTask), so the bitcast resolves to the
         # concrete state at the call site.
-        var sp = UnsafePointer(to=state).bitcast[_PnWidenState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_PnWidenState]()
         if sp[].err_flag[].load() != Int8(0):
             return
         try:
@@ -177,7 +178,7 @@ def _pn_rebuild_chunk(
     shipped path" is not "by construction", and a widen that silently dropped a
     bitmap would turn nulls into values. `Bitmap` is Movable-only, so it comes
     across via `Optional.take()` on the OLD column (the sanctioned spelling;
-    `UnsafePointer(to=field).take_pointee()` is banned by the pointer rules)."""
+    `Pointer(to=field).unsafe_take_pointee()` is banned by the pointer rules)."""
     var rows = chunk.num_rows()
     var cols = chunk.take_columns()
     _ = chunk^

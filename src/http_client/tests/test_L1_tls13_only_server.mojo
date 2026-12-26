@@ -216,7 +216,7 @@ def test_tls12_capped_client_is_refused_by_a_tls13_only_server() raises:
         "a TLS 1.2-only client was not refused: the server is not TLS 1.3-only",
     )
     assert_true(
-        r.error.find("protocol version") >= 0,
+        r.error.find("protocol version").or_else(-1) >= 0,
         "refused, but not for its protocol version: '" + r.error + "'",
     )
     assert_equal(r.client_version, -1, "a refused client reports a version")

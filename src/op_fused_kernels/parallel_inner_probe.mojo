@@ -26,7 +26,8 @@
 # or returns one.
 # =============================================================================
 
-from std.memory import alloc, OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.sys.intrinsics import prefetch, PrefetchOptions
 
 from arrow.primitive_array import PrimitiveArray
@@ -54,7 +55,7 @@ def _new_morsel_counter() -> OwnedPointer[AtomicI64]:
 
     `Atomic` is not movable, so it is constructed in place in the allocation
     `OwnedPointer` then owns and frees."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
@@ -141,7 +142,7 @@ struct _InnerProbeState[
     var worker_probe: Slab[List[Int]]
     # SAFETY: the probe key column's values, valid while the caller's
     # `PrimitiveArray` borrow (`probe_origin`) is live, which spans the fork.
-    var probe_key_ptr: UnsafePointer[Scalar[DType.int64], Self.probe_origin]
+    var probe_key_ptr: Pointer[Scalar[DType.int64], Self.probe_origin]
     var builder: Pointer[HashJoinBuilder, Self.builder_origin]
     var morsel_counter: OwnedPointer[AtomicI64]
 
@@ -154,7 +155,7 @@ struct _InnerProbeState[
         var probe_nulls: ProbeNullMask,
         var worker_build: Slab[List[Int]],
         var worker_probe: Slab[List[Int]],
-        probe_key_ptr: UnsafePointer[Scalar[DType.int64], Self.probe_origin],
+        probe_key_ptr: Pointer[Scalar[DType.int64], Self.probe_origin],
         builder: Pointer[HashJoinBuilder, Self.builder_origin],
     ):
         self.num_morsels = num_morsels
@@ -200,7 +201,7 @@ struct _InnerProbeTask[
         # SAFETY: `run_with_state` erases the state type; the only dispatcher
         # of this Segment is `parallel_inner_join_probe_into`, which always
         # pairs it with `_InnerProbeState` of the same origins.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _InnerProbeState[Self.probe_origin, Self.builder_origin]
         ]()
         var wid = Int(task_id)
@@ -239,7 +240,7 @@ struct _InnerProbeTask[
                     var fk = Int64((probe_key_ptr + probe_idx + _PROBE_PF_DIST)[])
                     var fslot = Int(_hash_join_key(fk) & mask)
                     prefetch[params = PrefetchOptions().for_read().high_locality()](
-                        (ht_ptr + fslot).bitcast[Scalar[DType.int64]]()
+                        (ht_ptr + fslot).unsafe_bitcast[Scalar[DType.int64]]()
                     )
                 if probe_idx + _PROBE_PF_DIST // 2 < end:
                     var mk = Int64((probe_key_ptr + probe_idx + _PROBE_PF_DIST // 2)[])
@@ -247,11 +248,11 @@ struct _InnerProbeTask[
                     if mc != _CHAIN_END:
                         comptime if Self.fused:
                             prefetch[params = PrefetchOptions().for_read().high_locality()](
-                                (kn_ptr + 2 * mc).bitcast[Scalar[DType.int64]]()
+                                (kn_ptr + 2 * mc).unsafe_bitcast[Scalar[DType.int64]]()
                             )
                         else:
                             prefetch[params = PrefetchOptions().for_read().high_locality()](
-                                (bk_ptr + mc).bitcast[Scalar[DType.int64]]()
+                                (bk_ptr + mc).unsafe_bitcast[Scalar[DType.int64]]()
                             )
 
                 var probe_key = Int64((probe_key_ptr + probe_idx)[])
@@ -368,7 +369,7 @@ def parallel_inner_join_probe_into(
     # which the caller's borrow of `left_key_arr` keeps alive through the fork.
     var probe_key_ptr = (
         probe_key_view._unsafe_ptr()
-        .bitcast[Scalar[DType.int64]]()
+        .unsafe_bitcast[Scalar[DType.int64]]()
         .unsafe_origin_cast[probe_o]()
         + left_key_arr.offset
     )
@@ -471,10 +472,10 @@ struct _PerfectProbeState[
     var worker_build: Slab[List[Int]]
     var worker_probe: Slab[List[Int]]
     # SAFETY: as `_InnerProbeState.probe_key_ptr`.
-    var probe_key_ptr: UnsafePointer[Scalar[DType.int64], Self.probe_origin]
+    var probe_key_ptr: Pointer[Scalar[DType.int64], Self.probe_origin]
     # SAFETY: the perfect table's entries, at the origin of the caller's
     # borrow of the table, which spans the fork; not written during the probe.
-    var entries_ptr: UnsafePointer[Int, Self.perfect_origin]
+    var entries_ptr: Pointer[Int, Self.perfect_origin]
     var morsel_counter: OwnedPointer[AtomicI64]
 
     def __init__(
@@ -487,8 +488,8 @@ struct _PerfectProbeState[
         var probe_nulls: ProbeNullMask,
         var worker_build: Slab[List[Int]],
         var worker_probe: Slab[List[Int]],
-        probe_key_ptr: UnsafePointer[Scalar[DType.int64], Self.probe_origin],
-        entries_ptr: UnsafePointer[Int, Self.perfect_origin],
+        probe_key_ptr: Pointer[Scalar[DType.int64], Self.probe_origin],
+        entries_ptr: Pointer[Int, Self.perfect_origin],
     ):
         self.num_morsels = num_morsels
         self.morsel_size = morsel_size
@@ -519,7 +520,7 @@ struct _PerfectProbeTask[
         # SAFETY: the only dispatcher of this Segment is
         # `parallel_perfect_inner_probe_into`, which always pairs it with
         # `_PerfectProbeState` of the same origins.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _PerfectProbeState[Self.probe_origin, Self.perfect_origin]
         ]()
         var wid = Int(task_id)
@@ -584,12 +585,12 @@ def parallel_perfect_inner_probe_into(
     var per_worker = max((num_probe_rows + num_workers - 1) // num_workers, 1024)
 
     comptime probe_o = origin_of(left_key_arr.data)
-    comptime perfect_o = origin_of(perfect._entries)
+    comptime perfect_o = type_of(Span(perfect._entries)).origin
     var probe_key_view = left_key_arr.data.view_ro()
     # SAFETY: as in `parallel_inner_join_probe_into`.
     var probe_key_ptr = (
         probe_key_view._unsafe_ptr()
-        .bitcast[Scalar[DType.int64]]()
+        .unsafe_bitcast[Scalar[DType.int64]]()
         .unsafe_origin_cast[probe_o]()
         + left_key_arr.offset
     )

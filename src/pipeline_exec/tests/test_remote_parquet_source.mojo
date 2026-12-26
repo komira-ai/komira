@@ -77,7 +77,7 @@ def _write(name: String, start: Int, rows: Int) raises -> String:
     var bytes = write_record_batch_to_parquet_bytes(sample_batch(start, rows), max_rows_per_rg=7)
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 

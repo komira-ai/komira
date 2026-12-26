@@ -33,7 +33,7 @@
 # pins the flow-control and durability contract without a real thread. The
 # publish target is the in-memory conditional store, so the test is hermetic.
 #
-# Encapsulation: no UnsafePointer in any signature.
+# Encapsulation: no Pointer in any signature.
 # =============================================================================
 
 from std.testing import (

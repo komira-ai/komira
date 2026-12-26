@@ -82,7 +82,8 @@
 # instead: a shard whose dispatch generation has closed must not run.
 # =============================================================================
 
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 from std.testing import assert_equal, assert_true
 
@@ -134,14 +135,14 @@ struct _LedgerState(KeepAlive, Movable, Deinitable):
         var recv: MpscReceiver[ErasedHandle],
         var send: MpscSender[ErasedHandle],
     ):
-        var e = alloc[AtomicI64](1)
+        var e = unsafe_alloc[AtomicI64](1)
         # SAFETY: fresh allocation we own; ownership transfers to OwnedPointer.
         e[] = AtomicI64(Int64(0))
         self._entered = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=e,
         )
-        self._recv = OwnedPointer[MpscReceiver[ErasedHandle]](value=recv^)
-        self._send = OwnedPointer[MpscSender[ErasedHandle]](value=send^)
+        self._recv = OwnedPointer[MpscReceiver[ErasedHandle]](recv^)
+        self._send = OwnedPointer[MpscSender[ErasedHandle]](send^)
 
     def entered(self) -> Int64:
         return self._entered[].load()
@@ -165,7 +166,7 @@ struct _LedgerSegment(Segment, Deinitable):
     def execute[S: KeepAlive](
         mut self, mut state: S, worker_id: Int32, task_id: Int64
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[_LedgerState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_LedgerState]()
         _ = sp[]._entered[].fetch_add(Int64(1))
         _ = worker_id
         if task_id != Int64(0):

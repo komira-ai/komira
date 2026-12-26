@@ -140,7 +140,7 @@ def test_partitions() raises:
         _ = AwsPartitionSet('{"version": "1.0", "partitions": []}')
         raise Error("a version 1.0 partitions document was accepted")
     except e:
-        assert_true(String(e).find("is not 1.1") >= 0, String(e))
+        assert_true(String(e).find("is not 1.1").or_else(-1) >= 0, String(e))
 
 
 def test_host_labels() raises:
@@ -370,17 +370,17 @@ def test_parameter_checks() raises:
         '{"conditions": [], ' + _url("https://{Def}") + "}",
     )
     var p = EndpointParams()
-    assert_true(_run(rs, p).find("required parameter 'Req' is not set") >= 0)
+    assert_true(_run(rs, p).find("required parameter 'Req' is not set").or_else(-1) >= 0)
     p.set_bool("Req", True)
     assert_equal(_run(rs, p), "url:https://d")
     p.set_string("Def", "given")
     assert_equal(_run(rs, p), "url:https://given")
     p.set_string("Nope", "x")
-    assert_true(_run(rs, p).find("'Nope' is not a parameter") >= 0)
+    assert_true(_run(rs, p).find("'Nope' is not a parameter").or_else(-1) >= 0)
     p.set_json("Nope", JsonValue.null())  # unsets it
     assert_equal(_run(rs, p), "url:https://given")
     p.set_bool("In", True)
-    assert_true(_run(rs, p).find("parameter 'In' is a boolean") >= 0)
+    assert_true(_run(rs, p).find("parameter 'In' is a boolean").or_else(-1) >= 0)
     p.set_string("In", "s")
     var arr = List[String]()
     arr.append("a")
@@ -393,7 +393,7 @@ def test_parameter_checks() raises:
         + _url("x")
         + "}",
     )
-    assert_true(_one(twice, "v").find("already in scope") >= 0)
+    assert_true(_one(twice, "v").find("already in scope").or_else(-1) >= 0)
 
 
 def test_load_refusals() raises:
@@ -427,7 +427,7 @@ def test_load_refusals() raises:
         try:
             _ = _ruleset(_IN, rows[i][0])
         except e:
-            assert_true(String(e).find(rows[i][1]) >= 0, String(e))
+            assert_true(String(e).find(rows[i][1]).or_else(-1) >= 0, String(e))
             assert_true(String(e).startswith("EndpointRules: "), String(e))
             continue
         raise Error("not refused: " + rows[i][0])
@@ -435,7 +435,7 @@ def test_load_refusals() raises:
         _ = _ruleset('"In": {"type": "integer"}', _NONE)
         raise Error("an integer parameter was accepted")
     except e:
-        assert_true(String(e).find("unknown type 'integer'") >= 0, String(e))
+        assert_true(String(e).find("unknown type 'integer'").or_else(-1) >= 0, String(e))
 
 
 def main() raises:

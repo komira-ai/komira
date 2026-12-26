@@ -156,10 +156,10 @@ def _plan_text(sql: String) raises -> String:
 def _count(text: String, sub: String) -> Int:
     """How many times `sub` occurs in `text`, not overlapping."""
     var n = 0
-    var at = text.find(sub)
+    var at = text.find(sub).or_else(-1)
     while at >= 0:
         n += 1
-        at = text.find(sub, at + sub.byte_length())
+        at = text.find(sub, at + sub.byte_length()).or_else(-1)
     return n
 
 

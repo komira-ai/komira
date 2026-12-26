@@ -381,7 +381,7 @@ def test_a_compare_and_swap_lost_every_time_gives_up_after_64() raises:
         except e:
             msg = String(e)
         assert_true(
-            msg.find("lost the compare-and-swap on " + key + " 64 times") >= 0,
+            msg.find("lost the compare-and-swap on " + key + " 64 times").or_else(-1) >= 0,
             "writer " + String(which) + ": " + msg,
         )
         assert_equal(_fired(inner, "put", key), 64, key)
@@ -399,7 +399,7 @@ def test_a_store_failure_in_a_record_write_is_not_retried() raises:
             _write(which, _plain(inner))
         except e:
             msg = String(e)
-        assert_true(msg.find("UNAVAILABLE") >= 0, key + ": " + msg)
+        assert_true(msg.find("UNAVAILABLE").or_else(-1) >= 0, key + ": " + msg)
         assert_equal(_fired(inner, "put", key), 1, "one attempt: " + key)
         _ = inner^
 

@@ -177,9 +177,9 @@ def _check_body(sql: String, fragments: List[String]) raises:
         "    Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n")
     var inner = _member_body(sql)
     assert_true(inner.startswith("Filter(predicate=BinaryOp(EQ, ColRef(__in_y), "), inner)
-    assert_true(inner.find("\"__in_y\")") >= 0, inner)
+    assert_true(inner.find("\"__in_y\")").or_else(-1) >= 0, inner)
     for i in range(len(fragments)):
-        assert_true(inner.find(fragments[i]) >= 0, fragments[i] + " in " + inner)
+        assert_true(inner.find(fragments[i]).or_else(-1) >= 0, fragments[i] + " in " + inner)
 
 
 def test_in_over_a_general_body_is_a_semi_subquery() raises:
@@ -216,7 +216,7 @@ def test_not_in_over_a_general_body_keeps_both_null_checks() raises:
         "    Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n")
     var inner = _member_body("SELECT k FROM t WHERE k NOT IN (SELECT DISTINCT k FROM u)")
     assert_true(inner.startswith("Filter(predicate=BinaryOp(EQ, ColRef(__in_y), "), inner)
-    assert_true(inner.find("Distinct(") >= 0, inner)
+    assert_true(inner.find("Distinct(").or_else(-1) >= 0, inner)
     _check(
         "SELECT k FROM t WHERE k NOT IN (SELECT k FROM u GROUP BY k HAVING count(*) > 1)",
         "Project(exprs=[ColRef(k)])\n"

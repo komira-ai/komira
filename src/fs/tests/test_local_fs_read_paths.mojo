@@ -16,8 +16,8 @@
 # =============================================================================
 
 from std.ffi import external_call
+from std.memory.alloc import unsafe_alloc
 from std.os.path import exists
-from std.memory import alloc
 from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
 
@@ -36,7 +36,7 @@ def _write_pattern(path: String, n: Int) raises:
     for i in range(n):
         buf[i] = UInt8(i % 251)
     fh.write_bytes(buf)
-    fh.close()
+    fh^.close()
 
 
 def _byte_at(buf: SharedAlignedBuffer[HeapRegion], offset: Int) -> Int:
@@ -60,7 +60,7 @@ struct _Pipe(Movable):
     var w: Int32
 
     def __init__(out self) raises:
-        var fds = alloc[Int32](2)
+        var fds = unsafe_alloc[Int32](2)
         fds[0] = Int32(-1)
         fds[1] = Int32(-1)
         var rc = external_call["pipe", Int32](fds)

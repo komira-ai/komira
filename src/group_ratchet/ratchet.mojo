@@ -38,7 +38,7 @@
 #   session.mojo. The derivation MECHANISM (HKDF-SHA-256 over the full 128-byte
 #   ratchet) is identical to Megolm.
 #
-# ENCAPSULATION + gap6 (safety gate): ZERO UnsafePointer in any signature;
+# ENCAPSULATION + gap6 (safety gate): ZERO Pointer in any signature;
 # ZERO wildcard origins (every Span is origin_of(local) — a concrete origin, NOT
 # wildcard widening); ZERO unsafe_from_address; ZERO take_pointee. gap6 N/A: the
 # ratchet state is an `Array[UInt8, 128]` — inline-stored bytes, no
@@ -229,9 +229,9 @@ struct GroupRatchet(Movable, Deinitable):
         ratchet part. Constant-time: HMAC-SHA-256 is data-oblivious."""
         var mac = Hmac[Sha256](part_key)
         var data = Array[UInt8, 1](fill=discriminator)
-        mac.update(Span[UInt8, origin_of(data)](data))
+        mac.update(Span(data))
         var out = Array[UInt8, RATCHET_PART_SIZE](fill=UInt8(0))
-        mac.finalize_into(Span[UInt8, origin_of(out)](out))
+        mac.finalize_into(Span(out))
         return out^
 
     @always_inline
@@ -242,7 +242,7 @@ struct GroupRatchet(Movable, Deinitable):
         span's origin is the concrete `_state` borrow (NOT a wildcard). Never
         escapes the struct."""
         var base = part * RATCHET_PART_SIZE
-        return Span[UInt8, origin_of(self._state)](self._state)[
+        return Span(self._state)[
             base : base + RATCHET_PART_SIZE
         ]
 
@@ -341,17 +341,17 @@ struct GroupRatchet(Movable, Deinitable):
         substitution; crypto's Hkdf handles the empty-salt case
         internally. The Extract step folds the 128-byte ratchet into a 32-byte
         PRK; Expand stretches it to the 44-byte output."""
-        var ikm = Span[UInt8, origin_of(self._state)](self._state)
+        var ikm = Span(self._state)
         var empty_salt = List[UInt8]()
         var prk = Hkdf[Sha256].extract(
-            Span[UInt8, origin_of(empty_salt)](empty_salt), ikm
+            Span(empty_salt), ikm
         )
 
         var material = Array[UInt8, MSG_KEY_MATERIAL_SIZE](fill=UInt8(0))
         Hkdf[Sha256].expand(
-            Span[UInt8, origin_of(prk)](prk),
+            Span(prk),
             KEY_SCHEDULE_INFO.as_bytes(),
-            Span[UInt8, origin_of(material)](material),
+            Span(material),
         )
 
         var keys = DerivedMessageKeys()

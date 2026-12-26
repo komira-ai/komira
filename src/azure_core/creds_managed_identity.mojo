@@ -36,7 +36,7 @@
 # `AzureImdsProvider.make()` (system-assigned) or `.for_client_id(...)`
 # (user-assigned) and drives the refresh. The provider never auto-probes.
 #
-# No UnsafePointer in any signature, no wildcard origin.
+# No Pointer in any signature, no wildcard origin.
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor

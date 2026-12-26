@@ -37,7 +37,7 @@
 # table property that metadata.json carries.
 #
 # Encapsulation: every public function takes owned/borrowed typed values and
-# returns owned List[UInt8] / owned List[List[RowCell]]. ZERO UnsafePointer in
+# returns owned List[UInt8] / owned List[List[RowCell]]. ZERO Pointer in
 # any signature; ZERO wildcard origins; no address rebuilt from an integer and
 # no partial move through a pointer.
 # The bytes-view construction is confined to a `SharedAlignedBuffer` (which owns

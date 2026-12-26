@@ -35,7 +35,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 
@@ -129,7 +129,7 @@ def _client_socket() raises -> Int32:
 
 def _connect(fd: Int32, port: UInt16) raises:
     var addr = _build_sockaddr_in_loopback(port)
-    var addr_ptr = UnsafePointer(to=addr).bitcast[UInt8]()
+    var addr_ptr = Pointer(to=addr).unsafe_bitcast[UInt8]()
     var rc = external_call["connect", Int32](fd, addr_ptr, UInt32(16))
     if rc < Int32(0):
         _ = external_call["close", Int32](fd)
@@ -182,7 +182,7 @@ def _to_str(b: List[UInt8]) -> String:
 
 
 def _contains(hay: List[UInt8], needle: String) -> Bool:
-    return _to_str(hay).find(needle) >= 0
+    return _to_str(hay).find(needle).or_else(-1) >= 0
 
 
 # =============================================================================
@@ -198,7 +198,7 @@ def _hex_no_prefix(n: Int) -> String:
     var out = String()
     var v = n
     while v > 0:
-        out = digits[byte = (v & 15) : (v & 15) + 1] + out
+        out = digits[byte = (v & 15) : (v & 15) + 1] + out.copy()
         v = v >> 4
     return out^
 

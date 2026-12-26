@@ -171,8 +171,8 @@ def _zero_divisor_null(r64: Expr) -> Expr:
     reads the NULL scalar's zero payload). A zero LITERAL divisor takes this
     same CASE — its condition is literal-against-literal, the shape the SQL
     binder's `//` guard already runs."""
-    var guard = List[WhenCaseData]()
-    guard.append(
+    var `guard` = List[WhenCaseData]()
+    `guard`.append(
         WhenCaseData(
             Expr.binary(
                 BIN_EQ, r64.copy(), Expr.literal(ScalarValue.from_float(0.0))
@@ -180,7 +180,7 @@ def _zero_divisor_null(r64: Expr) -> Expr:
             Expr.literal(ScalarValue.null(DType.float64)),
         )
     )
-    return Expr.when(guard^, r64.copy())
+    return Expr.when(`guard`^, r64.copy())
 
 
 def _bind_division(

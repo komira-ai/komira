@@ -37,7 +37,7 @@
 # (`check_presign_ttl`, at most PRESIGN_MAX_TTL_SECONDS), which is far below
 # GCS's own 7-day maximum that `gcs_v4_signed_url` enforces.
 #
-# ENCAPSULATION: no UnsafePointer, no wildcard origin; values only.
+# ENCAPSULATION: no Pointer, no wildcard origin; values only.
 # =============================================================================
 
 from clock import now_unix_ms
@@ -104,7 +104,7 @@ struct SystemSigningClock(GcsSigningClock, ImplicitlyCopyable):
 def _check_bucket(bucket: String) raises:
     if len(bucket.as_bytes()) == 0:
         raise Error("gcs v4 signer: refusing an empty bucket name")
-    if bucket.find("/") >= 0:
+    if bucket.find("/").or_else(-1) >= 0:
         raise Error(
             "gcs v4 signer: refusing the bucket name '"
             + bucket

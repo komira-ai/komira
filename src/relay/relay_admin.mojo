@@ -185,7 +185,7 @@ def authenticate_app(
             if c.kind == JSON_STRING:
                 client_id = Optional[String](c.text.copy())
     except e:
-        if String(e).find("has expired") >= 0:
+        if String(e).find("has expired").or_else(-1) >= 0:
             return AdminCaller(401, String("token_expired"), String(""))
         return AdminCaller(401, String("token_invalid"), String(""))
     if not client_id or client_id.value() != sub or not is_app_name(sub):
@@ -256,7 +256,7 @@ def _query_param(query: String, key: String) -> Optional[String]:
     byte outside ASCII, reads as a value no grammar accepts (a lone `%`)."""
     for ref part in query.split("&"):
         var pair = String(part)
-        var eq = pair.find("=")
+        var eq = pair.find("=").or_else(-1)
         var name = pair if eq < 0 else String(pair[byte=0:eq])
         if name != key:
             continue

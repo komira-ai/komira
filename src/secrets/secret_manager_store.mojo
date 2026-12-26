@@ -241,13 +241,13 @@ struct SecretManagerStore[DB: Database](Movable):
         updates.append(
             DbColVal.raw_expr(String("version"), String("version + 1"))
         )
-        var guard = List[Pred]()
-        guard.append(Pred.eq(String("id"), DbValue.uuid(manager_id.bytes())))
-        guard.append(Pred.eq(String("version"), DbValue.int8(expected_version)))
+        var `guard` = List[Pred]()
+        `guard`.append(Pred.eq(String("id"), DbValue.uuid(manager_id.bytes())))
+        `guard`.append(Pred.eq(String("version"), DbValue.int8(expected_version)))
         var affected = self._db.conditional_update[RT](
             reactor,
             String(SecretManager.TABLE),
-            Filter.all_of(guard^),
+            Filter.all_of(`guard`^),
             updates^,
             False,
             Optional[String](),

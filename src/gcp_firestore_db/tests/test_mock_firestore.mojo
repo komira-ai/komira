@@ -37,7 +37,7 @@ def _ids(docs: List[FirestoreDocument]) -> String:
     var out = String("")
     for i in range(len(docs)):
         var name = docs[i].name
-        out += String(unsafe_from_utf8=name.as_bytes()[name.rfind("/") + 1 :])
+        out += String(unsafe_from_utf8=name.as_bytes()[name.rfind("/").or_else(-1) + 1 :])
     return out^
 
 
@@ -91,7 +91,7 @@ def test_routing_faults_and_batch_get() raises:
     h.set_fault(True)
     var down = h.answer(String("POST"), batch, body)
     assert_equal(down.status, 503)
-    assert_true(down.body.find(String('"status":"UNAVAILABLE"')) >= 0, down.body)
+    assert_true(down.body.find(String('"status":"UNAVAILABLE"')).or_else(-1) >= 0, down.body)
     assert_equal(mock.get_count(), gets + 2)
     assert_equal(h.answer(String("POST"), c, String("{}")).status, 503)
     h.set_fault(False)
@@ -125,7 +125,7 @@ def test_commit_arms() raises:
     var gone = String('{"delete":"') + _DOCS + '/col/zz","currentDocument":{"exists":true}}'
     var r404 = h.answer(String("POST"), c, _commit(gone))
     assert_equal(r404.status, 404)
-    assert_true(r404.body.find(String("NOT_FOUND")) >= 0)
+    assert_true(r404.body.find(String("NOT_FOUND")).or_else(-1) >= 0)
     var blind = String('{"delete":"') + _DOCS + '/col/zz"}'
     assert_equal(
         h.answer(String("POST"), c, _commit(blind)).status, 200,
@@ -142,7 +142,7 @@ def test_commit_arms() raises:
     var create = _upd("col", "a", String('{"exists":false}'))
     var made = h.answer(String("POST"), c, _commit(create))
     assert_equal(made.status, 200)
-    assert_true(made.body.find(String('"updateTime":"2026-10-01T00:00:01Z"')) >= 0, made.body)
+    assert_true(made.body.find(String('"updateTime":"2026-10-01T00:00:01Z"')).or_else(-1) >= 0, made.body)
     assert_equal(h.answer(String("POST"), c, _commit(create)).status, 409)
 
     # A CAS on a missing document, on a stale version, and on the current one.
@@ -151,7 +151,7 @@ def test_commit_arms() raises:
     var stale = _upd("col", "a", String('{"updateTime":"2026-10-01T00:00:09Z"}'))
     var r400 = h.answer(String("POST"), c, _commit(stale))
     assert_equal(r400.status, 400)
-    assert_true(r400.body.find(String("FAILED_PRECONDITION")) >= 0)
+    assert_true(r400.body.find(String("FAILED_PRECONDITION")).or_else(-1) >= 0)
     var stale_nanos = _upd(
         "col", "a", String('{"updateTime":"2026-10-01T00:00:01.5Z"}')
     )
@@ -162,7 +162,7 @@ def test_commit_arms() raises:
     var fresh = _upd("col", "a", String('{"updateTime":"2026-10-01T00:00:01Z"}'))
     var ok = h.answer(String("POST"), c, _commit(fresh))
     assert_equal(ok.status, 200)
-    assert_true(ok.body.find(String("2026-10-01T00:00:02Z")) >= 0, "a fresh updateTime")
+    assert_true(ok.body.find(String("2026-10-01T00:00:02Z")).or_else(-1) >= 0, "a fresh updateTime")
 
     # The same id in another collection is another document.
     _ = h.answer(String("POST"), c, _commit(_upd("other", "a", "")))
@@ -259,7 +259,7 @@ def test_run_query_arms() raises:
     )
     assert_equal(mock.run_query_count(), before + 1)
     assert_true(
-        mock.run_query_body(before).find(String('"collectionId":"q"')) >= 0,
+        mock.run_query_body(before).find(String('"collectionId":"q"')).or_else(-1) >= 0,
         mock.run_query_body(before),
     )
 

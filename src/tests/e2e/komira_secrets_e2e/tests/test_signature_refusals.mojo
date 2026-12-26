@@ -159,7 +159,7 @@ def test_a_wrong_key_is_refused_over_the_wire() raises:
         leg.refused.find(
             "SecretsManager.CreateSecret failed: HTTP 400 InvalidSignatureException"
             " The request signature we calculated does not match"
-        ) >= 0,
+        ).or_else(-1) >= 0,
         leg.refused,
     )
     assert_equal(len(f.log), 2)

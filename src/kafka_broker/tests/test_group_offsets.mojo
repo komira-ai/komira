@@ -408,7 +408,7 @@ def test_json_without_an_offset_is_refused() raises:
         raised = True
         message = String(e)
     assert_true(raised, "a body with no offset was accepted")
-    assert_true(message.find("malformed offset JSON") >= 0, message)
+    assert_true(message.find("malformed offset JSON").or_else(-1) >= 0, message)
 
 
 def test_committed_offset_and_fetched_offset_copy() raises:
@@ -437,7 +437,7 @@ def test_failed_conditional_write_raises_and_stores_nothing() raises:
         raised = True
         message = String(e)
     assert_true(raised, "a failed write was swallowed")
-    assert_true(message.find("precondition (412)") >= 0, message)
+    assert_true(message.find("precondition (412)").or_else(-1) >= 0, message)
     var reader = GroupOffsetStore(inner.clone(), String("c"))
     assert_false(Bool(reader.fetch(String("g"), String("t"), Int32(0))), "stored")
 
@@ -456,7 +456,7 @@ def test_fetch_raises_a_store_error_that_is_not_not_found() raises:
         raised = True
         message = String(e)
     assert_true(raised, "a transport failure was reported as no offset")
-    assert_true(message.find("connection reset by peer") >= 0, message)
+    assert_true(message.find("connection reset by peer").or_else(-1) >= 0, message)
 
 
 def test_fetch_reads_a_not_found_error_as_no_offset() raises:
@@ -570,13 +570,13 @@ def test_unlistable_commits_are_refused() raises:
     try:
         s.commit(String("g"), String(""), Int32(0), _rec(Int64(1)))
     except e:
-        raised = String(e).find("empty topic") >= 0
+        raised = String(e).find("empty topic").or_else(-1) >= 0
     assert_true(raised, "empty topic")
     raised = False
     try:
         s.commit(String("g"), String("t"), Int32(-1), _rec(Int64(1)))
     except e:
-        raised = String(e).find("negative partition") >= 0
+        raised = String(e).find("negative partition").or_else(-1) >= 0
     assert_true(raised, "negative partition")
 
 
@@ -593,7 +593,7 @@ def test_failing_list_raises_from_fetch_all() raises:
         raised = True
         message = String(e)
     assert_true(raised, "a failed listing was reported as no offsets")
-    assert_true(message.find("list failed") >= 0, message)
+    assert_true(message.find("list failed").or_else(-1) >= 0, message)
 
 
 def main() raises:

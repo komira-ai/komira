@@ -8,7 +8,7 @@
 # representation; v0.2 may add `from_names(schema, names)` ctor.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any public method signature.
+#   * ZERO Pointer in any public method signature.
 #   * Indexes carrier is `List[Int]` — Mojo's canonical int-list shape.
 # =============================================================================
 

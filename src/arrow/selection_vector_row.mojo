@@ -27,7 +27,8 @@
 #    `array[sel[k]]` through the selection vector.
 # =============================================================================
 
-from std.memory import OwnedPointer, alloc, unsafe_memcpy
+from std.memory import OwnedPointer, unsafe_memcpy
+from std.memory.alloc import unsafe_alloc
 
 from arrow.primitive_array import PrimitiveArray
 
@@ -82,7 +83,7 @@ comptime HIGH_SELECTIVITY_THRESHOLD: Float32 = 0.95
 # - Backed by a `_raw: OwnedPointer[UInt8]` over `capacity *
 #   sizeof(UInt32)` bytes plus 64-byte tail padding for SIMD over-read
 #   safety, matching the MmapAlignedBuffer pattern in the core packages.
-# - The OwnedPointer wraps an UnsafePointer with a CONCRETE origin —
+# - The OwnedPointer wraps a Pointer with a CONCRETE origin —
 #   no wildcard origin, so destroy-recreate cycles cannot reinterpret stale
 #   bytes under a new struct's lifetime.
 # - The `OwnedPointer[UInt8]` field stores the *raw* (pre-alignment) pointer
@@ -92,7 +93,7 @@ comptime HIGH_SELECTIVITY_THRESHOLD: Float32 = 0.95
 #
 # Encapsulation:
 # - Public API: `__init__`, `__del__`, `reset`, `append`, `len`, `capacity`,
-#   `get`, `identity_selection`. NO UnsafePointer in any public signature.
+#   `get`, `identity_selection`. NO Pointer in any public signature.
 # - The aligned base pointer + sel-buf raw view are private accessors
 #   (`_aligned_ptr` / `_raw_ptr`) used internally by `load_via_sel` on
 #   `PrimitiveArray` via friend-access through a typed view method.
@@ -112,7 +113,7 @@ struct RowSelectionVector(Movable):
 
     Fields:
         _data: OwnedPointer[UInt8] over the raw heap allocation. The
-            aligned working pointer is `_data.unsafe_ptr() + _align_offset`.
+            aligned working pointer is `_data.ptr() + _align_offset`.
             Storage is `_capacity * sizeof(UInt32)` bytes of usable
             payload plus 63 bytes of alignment padding (rounded up to
             the next 64-byte boundary) plus a `+ 8` reservation for
@@ -163,18 +164,18 @@ struct RowSelectionVector(Movable):
         # can shift to the next 64-byte boundary).
         var raw_size = padded_bytes + 63
 
-        # SAFETY: `alloc[UInt8](n)` returns an UnsafePointer with concrete
+        # SAFETY: `unsafe_alloc[UInt8](n)` returns a Pointer with concrete
         # origin (no wildcard). We wrap it in OwnedPointer for single-owner
         # ownership; OwnedPointer.__del__ frees the wrapped allocation.
         # `unsafe_from_raw_pointer` is the OwnedPointer constructor that
         # takes ownership of a raw pointer.
-        var raw = alloc[UInt8](raw_size)
+        var raw = unsafe_alloc[UInt8](raw_size)
         self._data = OwnedPointer[UInt8](unsafe_from_raw_pointer=raw)
 
         # Compute the 64-byte-aligned offset from the raw base. The
         # +63 / &~63 trick rounds the base address UP to the next 64-byte
         # boundary; the OwnedPointer's underlying address is the
-        # `unsafe_ptr()` we expose later.
+        # `ptr()` we expose later.
         var raw_addr = Int(raw)
         var aligned_addr = (raw_addr + 63) // 64 * 64
         self._align_offset = aligned_addr - raw_addr
@@ -230,10 +231,10 @@ struct RowSelectionVector(Movable):
         # SAFETY: bounds-checked above. The aligned pointer is computed
         # from the OwnedPointer base + alignment offset; the typed UInt32
         # store goes through a bitcast on the local pointer (no new
-        # field-level UnsafePointer). The origin of the local pointer is
-        # `origin_of(self)` via `self._data.unsafe_ptr()`.
-        var base = self._data.unsafe_ptr() + self._align_offset
-        var typed = base.bitcast[UInt32]()
+        # field-level Pointer). The origin of the local pointer is
+        # `origin_of(self)` via `self._data.ptr()`.
+        var base = self._data.ptr() + self._align_offset
+        var typed = base.unsafe_bitcast[UInt32]()
         (typed + self._len)[] = idx
         self._len += 1
 
@@ -301,12 +302,12 @@ struct RowSelectionVector(Movable):
         if k == 0:
             return
         # SAFETY: bounds-checked above; pointer derived from self._data
-        # OwnedPointer + alignment offset; no field-level UnsafePointer; no
+        # OwnedPointer + alignment offset; no field-level Pointer; no
         # wildcard origin. The bitcast from UInt8 base to UInt32 typed is
         # the established pattern used by `append()` / `get()` /
         # `_unsafe_typed_ptr_ro` above.
-        var base = self._data.unsafe_ptr() + self._align_offset
-        var typed = base.bitcast[UInt32]()
+        var base = self._data.ptr() + self._align_offset
+        var typed = base.unsafe_bitcast[UInt32]()
         var dst = typed + self._len
         # Comptime-unrolled per-lane store with runtime `lane < k` guard.
         # `lane` is a comptime constant inside the unroll body; the guard
@@ -336,9 +337,9 @@ struct RowSelectionVector(Movable):
             "RowSelectionVector.get: index out of range",
         )
         # SAFETY: bounds-checked above. Local pointer arithmetic only —
-        # no UnsafePointer crosses the public boundary.
-        var base = self._data.unsafe_ptr() + self._align_offset
-        var typed = base.bitcast[UInt32]()
+        # no Pointer crosses the public boundary.
+        var base = self._data.ptr() + self._align_offset
+        var typed = base.unsafe_bitcast[UInt32]()
         return (typed + k)[]
 
     @always_inline
@@ -383,9 +384,9 @@ struct RowSelectionVector(Movable):
         # `append_vec_first_k`. SIMD load[W] on the typed pointer is the
         # canonical stdlib bulk-load (NEON: 2-cycle ld1; AVX-512: 1-cycle
         # vmovdqu).
-        var base = self._data.unsafe_ptr() + self._align_offset
-        var typed = base.bitcast[UInt32]()
-        return (typed + k).load[width=W]()
+        var base = self._data.ptr() + self._align_offset
+        var typed = base.unsafe_bitcast[UInt32]()
+        return (typed + k).unsafe_load[width=W]()
 
     # --- Identity selection (the 0.95-selectivity escape primitive) --------
 
@@ -434,7 +435,7 @@ struct RowSelectionVector(Movable):
     # `Origin[mut=False]` ensures the borrow is read-only — the caller
     # cannot reseat the selection through this pointer.
     #
-    # This DOES NOT violate the encapsulation rule (no UnsafePointer in a
+    # This DOES NOT violate the encapsulation rule (no Pointer in a
     # public signature) because:
     # - The method name is leading-underscore (file-private signal).
     # - The returned pointer carries a concrete origin tied to `self`,
@@ -446,7 +447,7 @@ struct RowSelectionVector(Movable):
     @always_inline
     def _unsafe_typed_ptr_ro[
         _mut: Bool, o: Origin[mut=_mut], //,
-    ](ref [o] self) -> UnsafePointer[UInt32, o]:
+    ](ref [o] self) -> Pointer[UInt32, o]:
         """File-private: typed read-only pointer to the aligned UInt32 base.
 
         Origin-polymorphic. The returned pointer's origin is tied to
@@ -456,8 +457,8 @@ struct RowSelectionVector(Movable):
         The single in-tree consumer is the `load_via_sel` free function
         below; do not propagate this pointer across module boundaries.
         """
-        var base_byte = self._data.unsafe_ptr() + self._align_offset
-        return base_byte.bitcast[UInt32]().unsafe_origin_cast[o]()
+        var base_byte = self._data.ptr() + self._align_offset
+        return base_byte.unsafe_bitcast[UInt32]().unsafe_origin_cast[o]()
 
 
 # -----------------------------------------------------------------------------

@@ -99,7 +99,7 @@
 # ENCAPSULATION
 # ---------------------------------------------------------------------------
 #
-# No `UnsafePointer` anywhere in this file, no wildcard origin, no
+# No `Pointer` anywhere in this file, no wildcard origin, no
 # `unsafe_from_address`. The plan builds one `ConsumeCore` per partition on the
 # stack and drops it; the per-partition facts it yields are Copyable values. A
 # reader owns its own `ConsumeCore` by value.
@@ -210,7 +210,7 @@ def broker_split_key(topic: String, partition: Int64) -> String:
 def _partition_of_split_key(key: String) raises -> Int64:
     """The partition id after the LAST `/` of a split key (a topic name may
     itself hold a `/`)."""
-    var at = key.rfind("/")
+    var at = key.rfind("/").or_else(-1)
     if at < 0:
         raise Error(
             String(BROKER_SCAN_BAD_PARAM)

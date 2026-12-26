@@ -37,7 +37,7 @@ def test_every_weekday_and_month_name() raises:
     ]
     for m in range(1, 13):
         var s = format_http_date(seconds_from_fields(2023, m, 15, 13, 5, 9))
-        assert_true(s.find(" 15 " + months[m - 1] + " 2023 13:05:09 GMT") == 4)
+        assert_true(s.find(" 15 " + months[m - 1] + " 2023 13:05:09 GMT").or_else(-1) == 4)
         assert_equal(
             parse_http_date(s), seconds_from_fields(2023, m, 15, 13, 5, 9)
         )
@@ -156,8 +156,8 @@ def test_errors_name_no_protocol() raises:
         except e:
             msg = String(e)
         assert_true(msg.byte_length() > 0)
-        assert_true(msg.find("AWS") < 0)
-        assert_true(msg.find("http-date") >= 0)
+        assert_true(msg.find("AWS").or_else(-1) < 0)
+        assert_true(msg.find("http-date").or_else(-1) >= 0)
 
 
 # Each of the three zone bytes is checked on its own. The 29-byte list above

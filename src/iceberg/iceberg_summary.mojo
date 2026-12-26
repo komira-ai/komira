@@ -16,7 +16,7 @@
 # table has NEVER been committed, it returns an empty summary.
 #
 # Encapsulation: the store is taken by `ref`; every buffer is an owned
-# List[UInt8]; the return is an owned List[SummaryKV]. ZERO UnsafePointer in any
+# List[UInt8]; the return is an owned List[SummaryKV]. ZERO Pointer in any
 # signature; ZERO wildcard origins.
 # =============================================================================
 
@@ -98,7 +98,7 @@ def parse_summary_object(snap_obj: String) raises -> List[SummaryKV]:
     strings, and stamped position KVs are strings). A targeted scanner reads the
     key + string value pairs at depth 1."""
     var out = List[SummaryKV]()
-    var at = snap_obj.find('"summary":{')
+    var at = snap_obj.find('"summary":{').or_else(-1)
     if at < 0:
         return out^
     var bs = snap_obj.as_bytes()

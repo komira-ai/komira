@@ -88,7 +88,7 @@ struct WarmMergedCache[Store: CloneableConditionalWriteStore](Movable):
             )
             self._head = head
 
-    def get(self) raises -> ref [self._merged._value] SnapshotWorkingSet:
+    def get(self) raises -> ref [self._merged.value()] SnapshotWorkingSet:
         """The resident merged set, read-only: the borrow is immutable because
         `self` is, so a caller cannot edit what the next call lends. It ends at
         the next call on the cache.

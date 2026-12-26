@@ -154,12 +154,12 @@ def encode_plain_values[dtype: DType](
         # `n` readable elements; `out` holds `n * elem_size` bytes.
         unsafe_memcpy(
             dest=out.unsafe_ptr(),
-            src=src.bitcast[UInt8](),
+            src=src.unsafe_bitcast[UInt8](),
             count=n * elem_size,
         )
         return out^
     ref bm = array.validity.value()
-    var dst = out.unsafe_ptr().bitcast[Scalar[dtype]]()
+    var dst = out.unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     var w = 0
     for i in range(n):
         if bm.test(array.offset + i):

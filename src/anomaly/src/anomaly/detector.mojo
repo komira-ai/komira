@@ -94,7 +94,7 @@
 # EQUALITY (an assertion such as `fired > 1` would hold for 2 and 3 alike), so
 # none of them can drift away from the data.
 #
-# Encapsulation: value types only, ZERO UnsafePointer, no wildcard origins.
+# Encapsulation: value types only, ZERO Pointer, no wildcard origins.
 # =============================================================================
 
 from anomaly.bounds import (
@@ -608,7 +608,7 @@ struct SeriesDetector(Copyable, Movable, Deinitable):
             # empty result read as compliance — so it is UNCALIBRATED, which is
             # not green either.
             new_state = STATE_UNCALIBRATED
-            detail = String(NO_ARM_RULED) + String(" ") + detail
+            detail = String(NO_ARM_RULED) + String(" ") + detail.copy()
 
         var v = Verdict(
             new_state, self.key, n, self.config.min_points, detail

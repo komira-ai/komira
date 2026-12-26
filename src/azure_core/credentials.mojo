@@ -8,7 +8,7 @@
 # reads it from where its own flags say (a file, a secret store) and hands it
 # in here.
 #
-# No UnsafePointer in any signature, no wildcard origin.
+# No Pointer in any signature, no wildcard origin.
 # =============================================================================
 
 

@@ -26,7 +26,7 @@
 #
 # Writes are not supported: every write verb raises.
 #
-# Encapsulation: no UnsafePointer in any public signature, no wildcard-origin
+# Encapsulation: no Pointer in any public signature, no wildcard-origin
 # field. `_backend` is a length-1 `Slab[Optional[B]]` holding an owned `B`,
 # reached mutably from an immutable `self` through `get_mut_interior(0)`.
 # `_mk_backend` is a thin function pointer: a code address, no heap.

@@ -43,12 +43,13 @@ _STATIC_TRIPLES = {
 
 # The runtime libraries of the toolchain (`MojoToolchainInfo.runtime`) whose
 # exported names a static program may not import unless the static runtime
-# defines them: Modular's three. The C++ runtime the toolchain also carries
+# defines them: Modular's. The C++ runtime the toolchain also carries
 # (libstdc++, libgcc_s) is not Mojo's: a name of theirs that the object imports
 # (a compiler helper such as `__udivti3`) is zig's compiler runtime's to define.
 _MODULAR_RUNTIME_LIBS = [
     "libAsyncRTRuntimeGlobals.so",
     "libKGENCompilerRTShared.so",
+    "libLLVMSupport.so",
     "libMSupportGlobals.so",
 ]
 

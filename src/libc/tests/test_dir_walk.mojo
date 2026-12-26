@@ -178,7 +178,7 @@ def test_a_directory_larger_than_the_first_buffer_lists_whole() raises:
     for i in range(1200):
         var n = String(i)
         while n.byte_length() < 4:
-            n = "0" + n
+            n = "0" + n.copy()
         _write(d + "/" + stem + n, "")
     var entries = list_dir(d)
     assert_equal(len(entries), 1200)

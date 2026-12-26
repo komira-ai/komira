@@ -21,7 +21,7 @@
 # the slab's origin and is mutable when the aggregator is borrowed mutably.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from containers.slab import Slab
 
@@ -219,7 +219,7 @@ struct PartitionedFlatHashAggregator(Movable):
     @always_inline
     def partition(
         ref self, p: Int
-    ) -> ref [self._partitions._bytes] FlatHashAggregator:
+    ) -> ref [type_of(Span(self._partitions._bytes)).origin] FlatHashAggregator:
         """Sub-HT `p` (mutable when `self` is borrowed mutably). Used by
         the commit and combine paths to reach one sub-table."""
         return self._partitions[p]
@@ -289,7 +289,7 @@ struct PartitionedFlatHashAggregator(Movable):
         count) with a single-agg update."""
         var num_keys = len(keys)
         var keys_ptr = keys.unsafe_ptr()
-        var h = _fib_hash_n(keys_ptr.bitcast[UInt8](), num_keys)
+        var h = _fib_hash_n(keys_ptr.unsafe_bitcast[UInt8](), num_keys)
         var p = self._partition_for(h)
         ref sub = self._partitions[p]
         var handle = sub._find_or_create_n_prehashed(keys_ptr, num_keys, h)
@@ -340,7 +340,7 @@ struct PartitionedFlatHashAggregator(Movable):
         o_keys: Origin
     ](
         mut self,
-        keys: UnsafePointer[Int64, o_keys],
+        keys: Pointer[Int64, o_keys],
         num_keys: Int,
         h: UInt64,
     ) -> Tuple[Int, EntryHandle]:

@@ -99,7 +99,7 @@ def _check_refused(name: String) raises:
         # The refusal names the decoder that made it, which proves the
         # selection reached `snappy_decompress`: the C path reports the C
         # call, the Mojo decoder its own "snappy: ..." diagnosis.
-        var from_c = msg.find("snappy_uncompress failed") >= 0
+        var from_c = msg.find("snappy_uncompress failed").or_else(-1) >= 0
         assert_equal(from_c, d == 0, name + ": refused by the wrong decoder: " + msg)
 
 

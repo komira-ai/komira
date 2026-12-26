@@ -30,7 +30,7 @@
 # materialization belongs to the source operator.
 #
 # Pointer discipline:
-#   * NO UnsafePointer in any signature — `Bool`/`Int`/`String`/`ArrowType`
+#   * NO Pointer in any signature — `Bool`/`Int`/`String`/`ArrowType`
 #     and the POD value types only.
 #   * safe across destroy-recreate: the per-file PartitionValues are NOT stored as a
 #     `Slab[PartitionValues]` (which would put `List[String]` inside a slab

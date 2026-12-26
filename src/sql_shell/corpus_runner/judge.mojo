@@ -284,7 +284,7 @@ def lines_of_no_case(corpus: Corpus, lists: Lists, mut report: Report):
 
 def _stray(file: String, list: Dict[String, String], corpora: List[String], mut report: Report):
     for entry in list.items():
-        var slash = entry.key.find("/")
+        var slash = entry.key.find("/").or_else(-1)
         var corpus = String(entry.key[byte = 0 : slash])
         var found = False
         for c in corpora:

@@ -156,7 +156,7 @@ def test_names_union_and_identity() raises:
     try:
         _ = _build_union_by_name_schema(schemas, ["f0", "f1", "f2"])
     except e:
-        assert_true(String(e).find("f0") >= 0 and String(e).find("f2") >= 0)
+        assert_true(String(e).find("f0").or_else(-1) >= 0 and String(e).find("f2").or_else(-1) >= 0)
 
 
 def test_the_by_name_decode() raises:

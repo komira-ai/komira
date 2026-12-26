@@ -260,10 +260,10 @@ def aws_transport_error_kind(message: String) -> String:
     if not message.startswith(prefix):
         return String("")
     var start = prefix.byte_length()
-    var end = message.find("]", start)
+    var end = message.find("]", start).or_else(-1)
     if end < 0:
         return String("")
-    var colon = message.find(":", start)
+    var colon = message.find(":", start).or_else(-1)
     if colon >= 0 and colon < end:
         end = colon
     return sub(message, start, end)
@@ -284,8 +284,8 @@ def aws_transport_error_unsent(message: String) -> Bool:
         return True
     if kind == "RETRYABLE_TRANSPORT":
         return (
-            message.find(HTTP_NOTHING_WRITTEN_TOKEN) >= 0
-            or message.find("RST_STREAM(REFUSED_STREAM)") >= 0
+            message.find(HTTP_NOTHING_WRITTEN_TOKEN).or_else(-1) >= 0
+            or message.find("RST_STREAM(REFUSED_STREAM)").or_else(-1) >= 0
         )
     if kind.byte_length() > 0:
         return is_h2_goaway_unprocessed(message)

@@ -178,7 +178,7 @@ def test_describe_vpcs_on_the_wire() raises:
     except e:
         var text = String(e)
         var marker = String("DescribeVpcs failed: HTTP 400 ") + AWS_ECHO_CODE + " "
-        var at = text.find(marker)
+        var at = text.find(marker).or_else(-1)
         assert_true(at >= 0, text)
         wire = String(text[byte = at + marker.byte_length() : text.byte_length()]).lower()
     assert_true(wire.startswith("post / http/1.1 | "), wire)
@@ -187,7 +187,7 @@ def test_describe_vpcs_on_the_wire() raises:
         "content-type: application/x-www-form-urlencoded; charset=utf-8",
         "/us-east-1/ec2/aws4_request, signedheaders=content-type;host;x-amz-date,",
     ]:
-        assert_true(wire.find(want) >= 0, String(want) + " is not in " + wire)
+        assert_true(wire.find(want).or_else(-1) >= 0, String(want) + " is not in " + wire)
 
 
 struct Script(AwsHttpTransport, Movable, Deinitable):
@@ -667,7 +667,7 @@ def test_a_capacity_block_purchase_returns_the_reservation() raises:
     assert_equal(transport.form_value(0, String("InstancePlatform")), "Windows")
     # The operation has no idempotency token, so the client adds none.
     assert_equal(transport.form_value(0, String("ClientToken")), "")
-    assert_false(transport.sent[0].body_text().find("ClientToken") >= 0)
+    assert_false(transport.sent[0].body_text().find("ClientToken").or_else(-1) >= 0)
 
 
 def _mk_no_capacity() raises -> ScriptedConnector:

@@ -23,7 +23,7 @@
 # (Dict[String, Int] isn't `ImplicitlyCopyable` anyway).
 #
 # Encapsulation invariants:
-#   - NO UnsafePointer in any public method signature.
+#   - NO Pointer in any public method signature.
 #   - NO wildcard origins.
 #   - NO unsafe_from_address.
 #   - Public API exposes Int / DType / String / raises Error only.

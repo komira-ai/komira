@@ -16,7 +16,7 @@
 #   - has_duplicate_keys flag set on collision.
 #   - Capacity grow correctness (write keys past initial_capacity).
 #
-# Encapsulation: tests use ONLY the public surface — no UnsafePointer,
+# Encapsulation: tests use ONLY the public surface — no Pointer,
 # no wildcard origin, no unsafe_from_address.
 # =============================================================================
 

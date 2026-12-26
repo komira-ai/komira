@@ -152,7 +152,7 @@ def _expect_named(msg: String, raised: Bool, name: String, token: String) raises
     """`raised` must be True and `msg` must carry `token`."""
     assert_true(raised, name + ": expected an Error, got a successful read")
     assert_true(
-        msg.find(token) >= 0,
+        msg.find(token).or_else(-1) >= 0,
         name + ": expected the error to name '" + token + "', got: " + msg,
     )
     print("  [ok] " + name + " -> " + msg)

@@ -92,12 +92,12 @@ def test_presign_ttl_bounds() raises:
     assert_equal(_err_of_ttl(1), String(""))
     assert_equal(_err_of_ttl(PRESIGN_MAX_TTL_SECONDS), String(""))
     var low = _err_of_ttl(0)
-    assert_true(low.find("TTL of 0s") >= 0, low)
-    assert_true(low.find("already dead") >= 0, low)
+    assert_true(low.find("TTL of 0s").or_else(-1) >= 0, low)
+    assert_true(low.find("already dead").or_else(-1) >= 0, low)
     var high = _err_of_ttl(PRESIGN_MAX_TTL_SECONDS + 1)
-    assert_true(high.find("TTL of 3601s") >= 0, high)
-    assert_true(high.find("caps presigned capabilities at 3600s") >= 0, high)
-    assert_true(_err_of_ttl(-5).find("TTL of -5s") >= 0)
+    assert_true(high.find("TTL of 3601s").or_else(-1) >= 0, high)
+    assert_true(high.find("caps presigned capabilities at 3600s").or_else(-1) >= 0, high)
+    assert_true(_err_of_ttl(-5).find("TTL of -5s").or_else(-1) >= 0)
 
 
 def test_presign_percent_encode() raises:
@@ -207,7 +207,7 @@ def test_latency_store_delegates() raises:
     try:
         _ = s.compare_and_swap(p, _bytes(String("x")), m.etag)
     except e:
-        stale = String(e).find("precondition") >= 0
+        stale = String(e).find("precondition").or_else(-1) >= 0
     assert_true(stale, "stale CAS through the latency store accepted")
     _ = s.conditional_put(
         Path.parse(String("a/n")), _bytes(String("n")),
@@ -226,7 +226,7 @@ def test_latency_store_delegates() raises:
     try:
         _ = s.get(p)
     except e:
-        gone = String(e).find("not_found") >= 0
+        gone = String(e).find("not_found").or_else(-1) >= 0
     assert_true(gone, "delete through a clone not seen by the original")
     assert_true(s.inner_ref().n_get() >= Int64(2))
 
@@ -274,7 +274,7 @@ def test_shared_store_counters() raises:
     try:
         _ = s.compare_and_swap(p, _bytes(String("z")), m.etag)
     except e:
-        bad = String(e).find("etag mismatch") >= 0
+        bad = String(e).find("etag mismatch").or_else(-1) >= 0
     assert_true(bad, "compare_and_swap accepted a stale etag")
     # 3 puts tallied (the refused one too), with every byte offered.
     assert_equal(s.n_put(), Int64(3))
@@ -288,13 +288,13 @@ def test_shared_store_counters() raises:
     try:
         _ = s.get_range(p, Int64(8), Int64(3))
     except e:
-        oob = String(e).find("out-of-range") >= 0
+        oob = String(e).find("out-of-range").or_else(-1) >= 0
     assert_true(oob, "get_range past the end accepted")
     var nf = False
     try:
         _ = s.get_range(Path.parse(String("x/none")), Int64(0), Int64(1))
     except e:
-        nf = String(e).find("get_range: not_found") >= 0
+        nf = String(e).find("get_range: not_found").or_else(-1) >= 0
     assert_true(nf, "get_range of an absent key did not raise not_found")
     assert_equal(s.n_get_range(), Int64(3))
     _ = s.get(p)

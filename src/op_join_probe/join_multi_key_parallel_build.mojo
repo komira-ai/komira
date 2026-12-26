@@ -20,8 +20,9 @@
 # =============================================================================
 
 from std.atomic import Ordering
-from std.io import FileDescriptor
-from std.memory import alloc, unsafe_memset, OwnedPointer, UnsafePointer
+from std.sys import stderr
+from std.memory import unsafe_memset, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.sys import num_physical_cores, size_of
 
 from arrow.primitive_array import PrimitiveArray
@@ -70,7 +71,7 @@ comptime _MK_BUILD_PARALLEL_THRESHOLD: Int = JOIN_BUILD_PARALLEL_THRESHOLD
 as the single-key build's)."""
 
 # fd 2: a query's stdout is its result stream.
-comptime _MKB_STDERR: FileDescriptor = FileDescriptor(2)
+comptime _MKB_STDERR = stderr
 
 comptime _MK_CHUNKS_PER_CORE: Int = 4
 
@@ -175,7 +176,7 @@ struct _MkFillWork(SharedChunkWork):
         # SAFETY: the driver below instantiates `fork_join_shared` with
         # P=_MkFillSlots; the bitcast recovers that concrete type and the
         # pointer never escapes this function. `input` is not read at all.
-        var bp = UnsafePointer(to=payload).bitcast[_MkFillSlots]()
+        var bp = Pointer(to=payload).unsafe_bitcast[_MkFillSlots]()
         var lo = self.chunk_lo[chunk_id]
         var hi = self.chunk_lo[chunk_id + 1]
         if hi <= lo:
@@ -186,7 +187,7 @@ struct _MkFillWork(SharedChunkWork):
         # `memset` writes in the gate-OFF arm.
         var ht_ptr = bp[].hash_table.value().unsafe_ptr()
         unsafe_memset(
-            (ht_ptr + lo).bitcast[UInt8](),
+            (ht_ptr + lo).unsafe_bitcast[UInt8](),
             UInt8(0xFF),
             (hi - lo) * size_of[Int](),
         )
@@ -211,7 +212,7 @@ struct _MkBuildSlots(Movable, Deinitable):
         self.next_chain = Optional[List[Int]](next_chain^)
         self.hash_table = Optional[List[Int]](hash_table^)
         self.bloom = Optional[BloomFilter](bloom^)
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: `raw` is a fresh one-element allocation this frame owns; the
         # assignment initialises it and ownership moves to the `OwnedPointer`,
         # which frees it. The chunks only `fetch_add` through the payload.
@@ -239,10 +240,10 @@ struct _MkBuildWork(SharedChunkWork):
         # SAFETY: the driver below instantiates `fork_join_shared` with
         # In=Slab[PrimitiveArray[DType.int64]] and P=_MkBuildSlots; the bitcasts
         # recover those concrete types. Neither pointer escapes this function.
-        var sp = UnsafePointer(to=input).bitcast[
+        var sp = Pointer(to=input).unsafe_bitcast[
             Slab[PrimitiveArray[DType.int64]]
         ]()
-        var bp = UnsafePointer(to=payload).bitcast[_MkBuildSlots]()
+        var bp = Pointer(to=payload).unsafe_bitcast[_MkBuildSlots]()
 
         var lo = self.chunk_lo[chunk_id]
         var hi = self.chunk_lo[chunk_id + 1]
@@ -265,7 +266,7 @@ struct _MkBuildWork(SharedChunkWork):
             # reads is precisely how a build silently mismatches. The view local
             # holds the borrow across the loop; the pointer never escapes.
             var kview = kcol.view_ro()
-            var kptr = kview._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+            var kptr = kview._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
             for j in range(rows):
                 # SAFETY: `lo + j < hi <= n`, and every key column has `n`
                 # rows (the driver refuses ragged columns before dispatch).
@@ -283,7 +284,7 @@ struct _MkBuildWork(SharedChunkWork):
         # bind `Atomic[Int64].compare_exchange` directly. Same shape as the
         # single-key `hash_chain_parallel_build`. Origin is the borrowed
         # payload's; the pointers never leave this method.
-        var ht_ptr = bp[].hash_table.value().unsafe_ptr().bitcast[
+        var ht_ptr = bp[].hash_table.value().unsafe_ptr().unsafe_bitcast[
             Scalar[DType.int64]
         ]()
         var nc_ptr = bp[].next_chain.value().unsafe_ptr()
@@ -477,7 +478,7 @@ def multi_key_hash_join_build_parallel[
         # SAFETY: `cap` Int slots owned by this frame; the pointer does not
         # escape.
         unsafe_memset(
-            ht.unsafe_ptr().bitcast[UInt8](), UInt8(0xFF), cap * size_of[Int]()
+            ht.unsafe_ptr().unsafe_bitcast[UInt8](), UInt8(0xFF), cap * size_of[Int]()
         )
 
     var _fk_on = sched_trace_enabled()

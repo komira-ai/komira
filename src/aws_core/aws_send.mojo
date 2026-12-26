@@ -154,7 +154,7 @@ def _url_of(req: CredentialHttpRequest) -> Url:
         host = sub(req.host, 1, n - 1)
     var path = req.target.copy()
     var query = String("")
-    var q = req.target.find("?")
+    var q = req.target.find("?").or_else(-1)
     if q >= 0:
         path = sub(req.target, 0, q)
         query = sub(req.target, q + 1, req.target.byte_length())

@@ -7,7 +7,7 @@
 # depending on an engine package.
 #
 # These are PURE INTERFACES — no implementations, no struct fields,
-# no UnsafePointer. The concrete dispatcher that drives
+# no Pointer. The concrete dispatcher that drives
 # `run_with_state[State: KeepAlive, T: Segment]` (`LocalDispatcher`) lives
 # in `async_rt`.
 #
@@ -75,7 +75,7 @@ trait KeepAlive(Deinitable):
 # `execute` method instead. Every Segment impl reaches its concrete State
 # via one line at the top of `execute`:
 #
-#     var s = UnsafePointer(to=state).bitcast[MyConcreteState]()
+#     var s = Pointer(to=state).unsafe_bitcast[MyConcreteState]()
 #
 # The dispatcher's per-(State, T) trampoline still monomorphizes correctly.
 # No loss of type-safety; the bitcast is bound at the
@@ -111,7 +111,7 @@ trait Segment(Movable, Deinitable):
         def execute[State: KeepAlive](
             mut self, mut state: State, wid: Int32, tid: Int64
         ) raises:
-            var s = UnsafePointer(to=state).bitcast[MyConcreteState]()
+            var s = Pointer(to=state).unsafe_bitcast[MyConcreteState]()
             # ...body reads/writes through s[]...
 
     `Movable` is required because the unit itself IS moved into the

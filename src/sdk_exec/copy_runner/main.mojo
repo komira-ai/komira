@@ -49,9 +49,9 @@ def main() raises:
         var line = String(String(raw).strip())
         if not line.startswith("COPY ("):
             continue
-        var to = line.rfind(") TO '")
-        var end = line.find("'", to + 6) if to >= 0 else -1
-        var dot = line.find(".", to + 6) if to >= 0 else -1
+        var to = line.rfind(") TO '").or_else(-1)
+        var end = line.find("'", to + 6).or_else(-1) if to >= 0 else -1
+        var dot = line.find(".", to + 6).or_else(-1) if to >= 0 else -1
         if to < 0 or dot < 0 or end < dot:
             raise Error("copy_runner: no destination with an extension in: " + line)
         var name = String(line[byte = to + 6 : dot])

@@ -24,7 +24,7 @@
 # handler)` once per RPC method. No generator in this repository emits
 # such calls yet.
 #
-# Encapsulation: NO UnsafePointer in any public sig.
+# Encapsulation: NO Pointer in any public sig.
 # =============================================================================
 
 from http_core.transport.grpc_emit import (

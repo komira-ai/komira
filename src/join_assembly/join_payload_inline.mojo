@@ -116,8 +116,9 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.io import FileDescriptor
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.sys import stderr
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from arrow.arrow_types import ArrowType
 from .join_key_cse import JoinKeyAliasMap
@@ -132,7 +133,7 @@ from .join_key_cse import JoinKeyAliasMap
 # there is not a log line, it is a CORRUPTED ANSWER. Same spelling and same
 # reason as `komira_engine_operators/join_layout_counter.mojo:67`, which is
 # this marker family's other three members.
-comptime _PAY_STDERR: FileDescriptor = FileDescriptor(2)
+comptime _PAY_STDERR = stderr
 
 comptime JOIN_KN_WORDS: Int = 2
 
@@ -170,7 +171,7 @@ comptime JOIN_PAY_MAX_COLS: Int = 1
 
 
 def _init_pay_i64() -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 

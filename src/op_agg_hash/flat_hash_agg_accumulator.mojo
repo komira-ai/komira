@@ -15,7 +15,7 @@
 # fields their slot holds. Entry rows stay array-of-structs.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from udf.float_quotient_order import float_max_fold_f64, float_min_fold_f64
 
 from .flat_hash_agg import EntryHandle, FlatHashAggregator
@@ -55,7 +55,7 @@ def _init_agg_slot_impl[
 ](
     layout: AggLayout,
     aggs_offset: Int,
-    entry: UnsafePointer[UInt8, o_entry],
+    entry: Pointer[UInt8, o_entry],
     agg_idx: Int,
 ):
     """Initialize an agg slot based on its layout tag.
@@ -69,26 +69,26 @@ def _init_agg_slot_impl[
     var tag = layout.tags[agg_idx]
     if tag == ACC_SUM_COUNT_MIN_MAX_F64:
         # 32B quartet: sum=0, count=0, min and max seeded.
-        ap.bitcast[Float64]()[] = 0.0
-        (ap + 8).bitcast[Int64]()[] = Int64(0)
-        (ap + 16).bitcast[UInt64]()[] = _F64_MIN_SEED_BITS
-        (ap + 24).bitcast[UInt64]()[] = _F64_MAX_SEED_BITS
+        ap.unsafe_bitcast[Float64]()[] = 0.0
+        (ap + 8).unsafe_bitcast[Int64]()[] = Int64(0)
+        (ap + 16).unsafe_bitcast[UInt64]()[] = _F64_MIN_SEED_BITS
+        (ap + 24).unsafe_bitcast[UInt64]()[] = _F64_MAX_SEED_BITS
     elif tag == ACC_SUM_COUNT_F64:
         # 16B: [sum:f64 @+0][count:i64 @+8]
-        ap.bitcast[Float64]()[] = 0.0
-        (ap + 8).bitcast[Int64]()[] = Int64(0)
+        ap.unsafe_bitcast[Float64]()[] = 0.0
+        (ap + 8).unsafe_bitcast[Int64]()[] = Int64(0)
     elif tag == ACC_SUM_F64:
         # 8B: [sum:f64 @+0]
-        ap.bitcast[Float64]()[] = 0.0
+        ap.unsafe_bitcast[Float64]()[] = 0.0
     elif tag == ACC_COUNT_STAR or tag == ACC_COUNT_NONNULL:
         # 8B: [count:i64 @+0]
-        ap.bitcast[Int64]()[] = Int64(0)
+        ap.unsafe_bitcast[Int64]()[] = Int64(0)
     else:
         # Defensive default: initialize as a quartet.
-        ap.bitcast[Float64]()[] = 0.0
-        (ap + 8).bitcast[Int64]()[] = Int64(0)
-        (ap + 16).bitcast[UInt64]()[] = _F64_MIN_SEED_BITS
-        (ap + 24).bitcast[UInt64]()[] = _F64_MAX_SEED_BITS
+        ap.unsafe_bitcast[Float64]()[] = 0.0
+        (ap + 8).unsafe_bitcast[Int64]()[] = Int64(0)
+        (ap + 16).unsafe_bitcast[UInt64]()[] = _F64_MIN_SEED_BITS
+        (ap + 24).unsafe_bitcast[UInt64]()[] = _F64_MAX_SEED_BITS
 
 
 @always_inline
@@ -97,7 +97,7 @@ def _init_all_agg_slots_impl[
 ](
     layout: AggLayout,
     aggs_offset: Int,
-    entry: UnsafePointer[UInt8, o_entry],
+    entry: Pointer[UInt8, o_entry],
 ):
     """Initialize all agg slots in an entry (`layout.num_aggs` of them)."""
     for a in range(layout.num_aggs):
@@ -127,36 +127,36 @@ def _update_agg_impl(
     var tag = agg._layout.tags[agg_idx]
     if tag == ACC_SUM_COUNT_MIN_MAX_F64:
         # 32B quartet: sum/count/min/max.
-        var sum_p = ap.bitcast[Float64]()
-        var count_p = (ap + 8).bitcast[Int64]()
-        var min_p = (ap + 16).bitcast[Float64]()
-        var max_p = (ap + 24).bitcast[Float64]()
+        var sum_p = ap.unsafe_bitcast[Float64]()
+        var count_p = (ap + 8).unsafe_bitcast[Int64]()
+        var min_p = (ap + 16).unsafe_bitcast[Float64]()
+        var max_p = (ap + 24).unsafe_bitcast[Float64]()
         sum_p[] = sum_p[] + value
         count_p[] = count_p[] + 1
         min_p[] = float_min_fold_f64(min_p[], value)
         max_p[] = float_max_fold_f64(max_p[], value)
     elif tag == ACC_SUM_COUNT_F64:
         # 16B: sum + count
-        var sum_p = ap.bitcast[Float64]()
-        var count_p = (ap + 8).bitcast[Int64]()
+        var sum_p = ap.unsafe_bitcast[Float64]()
+        var count_p = (ap + 8).unsafe_bitcast[Int64]()
         sum_p[] = sum_p[] + value
         count_p[] = count_p[] + 1
     elif tag == ACC_SUM_F64:
         # 8B: sum only
-        var sum_p = ap.bitcast[Float64]()
+        var sum_p = ap.unsafe_bitcast[Float64]()
         sum_p[] = sum_p[] + value
     elif tag == ACC_COUNT_STAR or tag == ACC_COUNT_NONNULL:
         # 8B: count only. `value` is ignored; the caller typically
         # routes COUNT through `_update_count_only_impl` for brevity,
         # but incrementing by 1 here preserves semantics.
-        var count_p = ap.bitcast[Int64]()
+        var count_p = ap.unsafe_bitcast[Int64]()
         count_p[] = count_p[] + 1
     else:
         # Defensive default: quartet shape.
-        var sum_p = ap.bitcast[Float64]()
-        var count_p = (ap + 8).bitcast[Int64]()
-        var min_p = (ap + 16).bitcast[Float64]()
-        var max_p = (ap + 24).bitcast[Float64]()
+        var sum_p = ap.unsafe_bitcast[Float64]()
+        var count_p = (ap + 8).unsafe_bitcast[Int64]()
+        var min_p = (ap + 16).unsafe_bitcast[Float64]()
+        var max_p = (ap + 24).unsafe_bitcast[Float64]()
         sum_p[] = sum_p[] + value
         count_p[] = count_p[] + 1
         min_p[] = float_min_fold_f64(min_p[], value)
@@ -190,10 +190,10 @@ def _merge_quartet_prehashed_impl(
     # bitcasts below stay within the entry's quartet slot
     # (32 bytes), and the slot layout matches _update_agg_impl's
     # ACC_SUM_COUNT_MIN_MAX_F64 arm byte-for-byte.
-    var sum_p = ap.bitcast[Float64]()
-    var count_p = (ap + 8).bitcast[Int64]()
-    var min_p = (ap + 16).bitcast[Float64]()
-    var max_p = (ap + 24).bitcast[Float64]()
+    var sum_p = ap.unsafe_bitcast[Float64]()
+    var count_p = (ap + 8).unsafe_bitcast[Int64]()
+    var min_p = (ap + 16).unsafe_bitcast[Float64]()
+    var max_p = (ap + 24).unsafe_bitcast[Float64]()
     var cur_count = count_p[]
     if cur_count == Int64(0):
         # Fresh slot — replace identity values with the incoming deltas.
@@ -223,11 +223,11 @@ def _update_count_only_impl(
     var tag = agg._layout.tags[agg_idx]
     if tag == ACC_COUNT_STAR or tag == ACC_COUNT_NONNULL:
         # 8B slot: count at +0.
-        var count_p = ap.bitcast[Int64]()
+        var count_p = ap.unsafe_bitcast[Int64]()
         count_p[] = count_p[] + 1
     else:
         # 32B quartet or 16B sum+count: count at +8.
-        var count_p = (ap + 8).bitcast[Int64]()
+        var count_p = (ap + 8).unsafe_bitcast[Int64]()
         count_p[] = count_p[] + 1
 
 
@@ -248,10 +248,10 @@ def _add_count_bulk_impl(
     var ap = (agg._entry_ptr_by_idx(Int(entry._entry_idx)) + agg._agg_off(agg_idx))
     var tag = agg._layout.tags[agg_idx]
     if tag == ACC_COUNT_STAR or tag == ACC_COUNT_NONNULL:
-        var count_p = ap.bitcast[Int64]()
+        var count_p = ap.unsafe_bitcast[Int64]()
         count_p[] = count_p[] + Int64(n)
     else:
-        var count_p = (ap + 8).bitcast[Int64]()
+        var count_p = (ap + 8).unsafe_bitcast[Int64]()
         count_p[] = count_p[] + Int64(n)
 
 
@@ -273,7 +273,7 @@ def _get_sum_impl(
     var tag = agg._layout.tags[agg_idx]
     if tag == ACC_COUNT_STAR or tag == ACC_COUNT_NONNULL:
         return 0.0
-    return ap.bitcast[Float64]()[]
+    return ap.unsafe_bitcast[Float64]()[]
 
 
 @always_inline
@@ -289,10 +289,10 @@ def _get_count_impl(
     var ap = (agg._entry_ptr_by_idx(Int(entry._entry_idx)) + agg._agg_off(agg_idx))
     var tag = agg._layout.tags[agg_idx]
     if tag == ACC_COUNT_STAR or tag == ACC_COUNT_NONNULL:
-        return Int(ap.bitcast[Int64]()[])
+        return Int(ap.unsafe_bitcast[Int64]()[])
     if tag == ACC_SUM_F64:
         return 0
-    return Int((ap + 8).bitcast[Int64]()[])
+    return Int((ap + 8).unsafe_bitcast[Int64]()[])
 
 
 @always_inline
@@ -309,8 +309,8 @@ def _get_min_impl(
     if tag != ACC_SUM_COUNT_MIN_MAX_F64:
         # Reinterpret the seed bits through a scratch UInt64 store.
         var scratch: UInt64 = _F64_MIN_SEED_BITS
-        return UnsafePointer(to=scratch).bitcast[Float64]()[]
-    return ((agg._entry_ptr_by_idx(Int(entry._entry_idx)) + agg._agg_off(agg_idx)) + 16).bitcast[Float64]()[]
+        return Pointer(to=scratch).unsafe_bitcast[Float64]()[]
+    return ((agg._entry_ptr_by_idx(Int(entry._entry_idx)) + agg._agg_off(agg_idx)) + 16).unsafe_bitcast[Float64]()[]
 
 
 @always_inline
@@ -326,8 +326,8 @@ def _get_max_impl(
     var tag = agg._layout.tags[agg_idx]
     if tag != ACC_SUM_COUNT_MIN_MAX_F64:
         var scratch: UInt64 = _F64_MAX_SEED_BITS
-        return UnsafePointer(to=scratch).bitcast[Float64]()[]
-    return ((agg._entry_ptr_by_idx(Int(entry._entry_idx)) + agg._agg_off(agg_idx)) + 24).bitcast[Float64]()[]
+        return Pointer(to=scratch).unsafe_bitcast[Float64]()[]
+    return ((agg._entry_ptr_by_idx(Int(entry._entry_idx)) + agg._agg_off(agg_idx)) + 24).unsafe_bitcast[Float64]()[]
 
 
 @always_inline
@@ -343,8 +343,8 @@ def _get_avg_impl(
     if tag != ACC_SUM_COUNT_MIN_MAX_F64 and tag != ACC_SUM_COUNT_F64:
         return 0.0
     var ap = (agg._entry_ptr_by_idx(Int(entry._entry_idx)) + agg._agg_off(agg_idx))
-    var s = ap.bitcast[Float64]()[]
-    var c = (ap + 8).bitcast[Int64]()[]
+    var s = ap.unsafe_bitcast[Float64]()[]
+    var c = (ap + 8).unsafe_bitcast[Int64]()[]
     if c > 0:
         return s / Float64(Int(c))
     return 0.0
@@ -369,45 +369,45 @@ def _fold_slot_inline[
     o_self: Origin[mut=True], o_src: Origin
 ](
     tag: UInt8,
-    self_ap: UnsafePointer[UInt8, o_self],
-    src_ap: UnsafePointer[UInt8, o_src],
+    self_ap: Pointer[UInt8, o_self],
+    src_ap: Pointer[UInt8, o_src],
     src_slot_stride: Int,
 ):
     """Fold src agg slot into self_ap; field selection keyed by the
     destination slot's tag."""
     if tag == ACC_SUM_COUNT_MIN_MAX_F64:
-        var self_sum = self_ap.bitcast[Float64]()
-        self_sum[] = self_sum[] + src_ap.bitcast[Float64]()[]
-        var self_count = (self_ap + 8).bitcast[Int64]()
-        self_count[] = self_count[] + (src_ap + 8).bitcast[Int64]()[]
-        var self_min = (self_ap + 16).bitcast[Float64]()
-        var src_min = (src_ap + 16).bitcast[Float64]()[]
+        var self_sum = self_ap.unsafe_bitcast[Float64]()
+        self_sum[] = self_sum[] + src_ap.unsafe_bitcast[Float64]()[]
+        var self_count = (self_ap + 8).unsafe_bitcast[Int64]()
+        self_count[] = self_count[] + (src_ap + 8).unsafe_bitcast[Int64]()[]
+        var self_min = (self_ap + 16).unsafe_bitcast[Float64]()
+        var src_min = (src_ap + 16).unsafe_bitcast[Float64]()[]
         self_min[] = float_min_fold_f64(self_min[], src_min)
-        var self_max = (self_ap + 24).bitcast[Float64]()
-        var src_max = (src_ap + 24).bitcast[Float64]()[]
+        var self_max = (self_ap + 24).unsafe_bitcast[Float64]()
+        var src_max = (src_ap + 24).unsafe_bitcast[Float64]()[]
         self_max[] = float_max_fold_f64(self_max[], src_max)
     elif tag == ACC_SUM_COUNT_F64:
-        var self_sum = self_ap.bitcast[Float64]()
-        self_sum[] = self_sum[] + src_ap.bitcast[Float64]()[]
-        var self_count = (self_ap + 8).bitcast[Int64]()
-        self_count[] = self_count[] + (src_ap + 8).bitcast[Int64]()[]
+        var self_sum = self_ap.unsafe_bitcast[Float64]()
+        self_sum[] = self_sum[] + src_ap.unsafe_bitcast[Float64]()[]
+        var self_count = (self_ap + 8).unsafe_bitcast[Int64]()
+        self_count[] = self_count[] + (src_ap + 8).unsafe_bitcast[Int64]()[]
     elif tag == ACC_SUM_F64:
-        var self_sum = self_ap.bitcast[Float64]()
-        self_sum[] = self_sum[] + src_ap.bitcast[Float64]()[]
+        var self_sum = self_ap.unsafe_bitcast[Float64]()
+        self_sum[] = self_sum[] + src_ap.unsafe_bitcast[Float64]()[]
     elif tag == ACC_COUNT_STAR or tag == ACC_COUNT_NONNULL:
-        var self_count = self_ap.bitcast[Int64]()
+        var self_count = self_ap.unsafe_bitcast[Int64]()
         if src_slot_stride >= 16:
             # Scatter src writes count at +8 of the 32B quartet.
-            self_count[] = self_count[] + (src_ap + 8).bitcast[Int64]()[]
+            self_count[] = self_count[] + (src_ap + 8).unsafe_bitcast[Int64]()[]
         else:
             # Matched 8B layout: count at +0.
-            self_count[] = self_count[] + src_ap.bitcast[Int64]()[]
+            self_count[] = self_count[] + src_ap.unsafe_bitcast[Int64]()[]
     else:
         # Defensive default: quartet fold.
-        var self_sum = self_ap.bitcast[Float64]()
-        self_sum[] = self_sum[] + src_ap.bitcast[Float64]()[]
-        var self_count = (self_ap + 8).bitcast[Int64]()
-        self_count[] = self_count[] + (src_ap + 8).bitcast[Int64]()[]
+        var self_sum = self_ap.unsafe_bitcast[Float64]()
+        self_sum[] = self_sum[] + src_ap.unsafe_bitcast[Float64]()[]
+        var self_count = (self_ap + 8).unsafe_bitcast[Int64]()
+        self_count[] = self_count[] + (src_ap + 8).unsafe_bitcast[Int64]()[]
 
 
 # PERF-CRITICAL: the combine step re-inserts the rows the abandon cycle
@@ -422,7 +422,7 @@ def _merge_flushed_row_impl[
     o_row: Origin
 ](
     mut agg: FlatHashAggregator,
-    row: UnsafePointer[UInt8, o_row],
+    row: Pointer[UInt8, o_row],
 ):
     """Re-insert a flushed entry row (hash+keys+aggs).
 
@@ -431,14 +431,14 @@ def _merge_flushed_row_impl[
     """
     var self_entry_handle: EntryHandle
     if agg._num_keys == 1:
-        var k = (row + agg._keys_offset).bitcast[Int64]()[]
+        var k = (row + agg._keys_offset).unsafe_bitcast[Int64]()[]
         self_entry_handle = agg.find_or_create_1(k)
     elif agg._num_keys == 2:
-        var kp = (row + agg._keys_offset).bitcast[Int64]()
+        var kp = (row + agg._keys_offset).unsafe_bitcast[Int64]()
         self_entry_handle = agg.find_or_create_2(kp[], (kp + 1)[])
     else:
         self_entry_handle = agg._find_or_create_n(
-            (row + agg._keys_offset).bitcast[Int64](), agg._num_keys
+            (row + agg._keys_offset).unsafe_bitcast[Int64](), agg._num_keys
         )
     # Resolve by insertion-order entry index (one load), anchored to
     # agg._entries through `agg`'s mut borrow.

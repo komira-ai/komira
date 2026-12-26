@@ -238,9 +238,9 @@ def _jose_code(message: String) -> String:
     refusals by fixed text only, so the row is chosen by that text: a `kid`
     that selects no key, a signature that fails, and every other refusal,
     which `jose` makes in its header gate before any key work."""
-    if message.find("kid names") >= 0:
+    if message.find("kid names").or_else(-1) >= 0:
         return String("unknown_kid")
-    if message.find("signature") >= 0:
+    if message.find("signature").or_else(-1) >= 0:
         return String("signature_invalid")
     return String("ticket_header")
 

@@ -298,7 +298,7 @@ def test_each_unary_call_carries_its_own_bearer_token() raises:
         sent,
     )
     # The request message is on the wire (protobuf: field 1, "things/a").
-    assert_true(sent.find("things/a") >= 0, sent)
+    assert_true(sent.find("things/a").or_else(-1) >= 0, sent)
 
 
 def test_a_callers_authorization_entry_is_replaced() raises:
@@ -318,7 +318,7 @@ def test_a_callers_authorization_entry_is_replaced() raises:
     var sent = _sent(capture)
     assert_equal(_count(sent, "authorization:"), 1, sent)
     assert_equal(_count(sent, "authorization: bearer tok-1\r\n"), 1, sent)
-    assert_false(sent.find("stale") >= 0, sent)
+    assert_false(sent.find("stale").or_else(-1) >= 0, sent)
     # The caller's other metadata travels unchanged.
     assert_equal(_count(sent, "x-caller: kept\r\n"), 1, sent)
 
@@ -400,7 +400,7 @@ def test_every_streaming_shape_carries_the_bearer_token() raises:
         assert_true(_find_from(sent, bearer, 0) > at, String(path) + " carries " + bearer)
     # The streamed request messages are on the wire.
     for name in ["things/", "u1", "u2", "q1"]:
-        assert_true(sent.find(name) >= 0, String(name) + " not sent: " + sent)
+        assert_true(sent.find(name).or_else(-1) >= 0, String(name) + " not sent: " + sent)
 
 
 # =============================================================================
@@ -446,7 +446,7 @@ def test_a_grpc_status_is_raised_with_its_google_rpc_code() raises:
         var text = _unary_failure(statuses[k])
         var want = _expected(_GET, codes[k])
         assert_true(text.startswith(want + ", error text "), text)
-        assert_false(text.find("grpc-status") >= 0, text)
+        assert_false(text.find("grpc-status").or_else(-1) >= 0, text)
         # The count is of the grpc-message, not of grpc's wrapper.
         assert_true(
             text.endswith(String(", error text ") + String(_SERVER_TEXT.byte_length()) + " bytes"),
@@ -455,7 +455,7 @@ def test_a_grpc_status_is_raised_with_its_google_rpc_code() raises:
         # The code reads back the way grpc's own errors do.
         assert_equal(parse_grpc_status_code(text), codes[k], text)
         for leak in ["acme-secret-bucket", "leaked@example.com", "busy"]:
-            assert_false(text.find(leak) >= 0, String("echoed: ") + leak + " in " + text)
+            assert_false(text.find(leak).or_else(-1) >= 0, String("echoed: ") + leak + " in " + text)
 
 
 def test_a_status_grpc_does_not_define_is_unknown() raises:
@@ -482,7 +482,7 @@ def test_a_streaming_call_maps_its_status_too() raises:
     except e:
         text = String(e)
     assert_true(text.startswith(_expected(_WATCH, CODE_PERMISSION_DENIED)), text)
-    assert_false(text.find("acme-secret-bucket") >= 0, text)
+    assert_false(text.find("acme-secret-bucket").or_else(-1) >= 0, text)
 
 
 def _upload_failure(var script: List[UInt8]) raises -> String:
@@ -524,10 +524,10 @@ def _sync_failure(var script: List[UInt8]) raises -> String:
 def test_client_streaming_and_bidi_calls_map_their_status() raises:
     var up = _upload_failure(_status_only(14))
     assert_true(up.startswith(_expected(_UPLOAD, CODE_UNAVAILABLE) + ", error text "), up)
-    assert_false(up.find("acme-secret-bucket") >= 0, up)
+    assert_false(up.find("acme-secret-bucket").or_else(-1) >= 0, up)
     var sync = _sync_failure(_status_only(14))
     assert_true(sync.startswith(_expected(_SYNC, CODE_UNAVAILABLE) + ", error text "), sync)
-    assert_false(sync.find("acme-secret-bucket") >= 0, sync)
+    assert_false(sync.find("acme-secret-bucket").or_else(-1) >= 0, sync)
 
 
 def test_a_client_stream_with_no_response_message_is_unknown() raises:
@@ -535,7 +535,7 @@ def test_a_client_stream_with_no_response_message_is_unknown() raises:
     # error, which is mapped like a server's, not passed through.
     var text = _upload_failure(_http_200(List[UInt8](), "grpc-status: 0\r\n"))
     assert_true(text.startswith(_expected(_UPLOAD, CODE_UNKNOWN) + ", error text "), text)
-    assert_false(text.find("client-stream") >= 0, text)
+    assert_false(text.find("client-stream").or_else(-1) >= 0, text)
 
 
 comptime _PAGE = "<html><body>502 for acme-secret-bucket of leaked@example.com</body></html>"
@@ -545,10 +545,10 @@ comptime _PAGE = "<html><body>502 for acme-secret-bucket of leaked@example.com</
 def _assert_no_response_bytes(text: String, rpc: String) raises:
     assert_true(text.byte_length() > 0, rpc)
     for leak in ["acme-secret-bucket", "leaked@example.com", "<html", "502 for"]:
-        assert_false(text.find(leak) >= 0, String("echoed: ") + leak + " in " + text)
+        assert_false(text.find(leak).or_else(-1) >= 0, String("echoed: ") + leak + " in " + text)
     # grpc raised it with a status, so it is mapped, not passed through.
     assert_true(text.startswith("[grpc:"), text)
-    assert_true(text.find(String("] gRPC ") + rpc + ": ") >= 0, text)
+    assert_true(text.find(String("] gRPC ") + rpc + ": ").or_else(-1) >= 0, text)
 
 
 def test_a_response_that_is_not_grpc_raises_without_its_bytes() raises:

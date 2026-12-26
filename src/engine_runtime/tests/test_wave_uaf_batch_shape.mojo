@@ -15,7 +15,7 @@
 # outer List now live on the borrowed State, and the same post-drain
 # keepalive trampoline shields both slots from ASAP-destruction.
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from containers.slab import Slab
 from engine_runtime.hardware_topology import HardwareTopology
@@ -82,7 +82,7 @@ struct BatchSegment(Segment, Deinitable):
     def execute[S: KeepAlive](
         mut self, mut state: S, worker_id: Int32, task_id: Int64
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[BatchState]()
+        var sp = Pointer(to=state).unsafe_bitcast[BatchState]()
         var tid = Int(task_id)
         if tid < len(sp[].outer_slots):
             # Two parallel paths that both hit heap buffers:
@@ -90,7 +90,7 @@ struct BatchSegment(Segment, Deinitable):
             # (b) Slab[InnerOp]'s inner InnerOp.payload — gap6 shape.
             for k in range(1024):
                 sp[].outer_slots[tid].append(k)
-            var op_ptr = UnsafePointer(to=sp[].ops.get_mut_interior(tid))
+            var op_ptr = Pointer(to=sp[].ops.get_mut_interior(tid))
             for k in range(1024):
                 op_ptr[].payload.append(k)
             op_ptr[].counter += 1

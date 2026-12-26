@@ -15,7 +15,7 @@
 #   * `pending_min` / `pending_final` two-field pipeline for SETTINGS_HEADER_TABLE_SIZE
 #     concurrency
 #
-# No UnsafePointer in any public sig. No wildcard origin. No
+# No Pointer in any public sig. No wildcard origin. No
 # `unsafe_from_address`. Pointer audit: `_HpackEntry` carries `String × 2`
 # heap-owning fields; lives only in `List[_HpackEntry]` (NOT in any
 # byte-backed slab). Safe per the pointer rules.

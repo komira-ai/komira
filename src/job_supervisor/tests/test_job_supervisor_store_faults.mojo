@@ -285,7 +285,7 @@ def test_the_crash_report_escapes_and_lists_its_fields() raises:
     assert_true(json.startswith(want), json)
     assert_equal(json.byte_length(), want.byte_length() + 16 + 2, "stamp then \"}")
     assert_true(json.endswith(String('Z"}')), json)
-    assert_false(json.find(String("exit_code")) >= 0, "no exit_code: it did not exit")
+    assert_false(json.find(String("exit_code")).or_else(-1) >= 0, "no exit_code: it did not exit")
     print("  test_the_crash_report_escapes_and_lists_its_fields: PASS")
 
 

@@ -213,7 +213,7 @@ def _pair_error(a: Column[HeapRegion], b: Column[HeapRegion]) -> String:
 
 def _assert_refused(msg: String, name: String, reason: String, label: String) raises:
     assert_true(
-        msg.startswith(name + ": ") and msg.find(reason) >= 0,
+        msg.startswith(name + ": ") and msg.find(reason).or_else(-1) >= 0,
         label + ": want " + name + " (" + reason + "), got '" + msg + "'",
     )
 

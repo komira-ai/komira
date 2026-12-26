@@ -200,7 +200,7 @@ def validate_oci_tag(tag: String) raises:
             String("oci: the tag is ") + String(n) + String(" bytes; the limit is 128")
         )
     for i in range(n):
-        var c = UInt8(ord(tag[byte=i]))
+        var c = tag.as_bytes()[i]
         var alnum = (
             (c >= UInt8(48) and c <= UInt8(57))
             or (c >= UInt8(65) and c <= UInt8(90))
@@ -223,10 +223,10 @@ def _validate_repository(repository: String) raises:
         raise Error(String("oci: the repository is empty"))
     if repository.startswith(String("/")) or repository.endswith(String("/")):
         raise Error(String("oci: the repository '") + repository + String("' has a leading or trailing '/'"))
-    if repository.find(String("//")) >= 0 or repository.find(String("..")) >= 0:
+    if repository.find(String("//")).or_else(-1) >= 0 or repository.find(String("..")).or_else(-1) >= 0:
         raise Error(String("oci: the repository '") + repository + String("' has an empty or '..' segment"))
     for i in range(n):
-        var c = UInt8(ord(repository[byte=i]))
+        var c = repository.as_bytes()[i]
         var ok = (
             (c >= UInt8(97) and c <= UInt8(122))
             or (c >= UInt8(48) and c <= UInt8(57))
@@ -246,7 +246,7 @@ def _validate_repository(repository: String) raises:
 def _validate_registry(registry: String) raises:
     if registry.byte_length() == 0:
         raise Error(String("oci: the registry host is empty"))
-    if registry.find(String("/")) >= 0 or registry.find(String(":")) >= 0:
+    if registry.find(String("/")).or_else(-1) >= 0 or registry.find(String(":")).or_else(-1) >= 0:
         raise Error(
             String("oci: the registry '")
             + registry
@@ -308,7 +308,7 @@ def _printable(text: String, limit: Int) -> String:
     if n > limit:
         n = limit
     for i in range(n):
-        var c = UInt8(ord(text[byte=i]))
+        var c = text.as_bytes()[i]
         if c >= UInt8(32) and c < UInt8(127):
             out += String(text[byte = i : i + 1])
     return out^

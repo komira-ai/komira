@@ -116,7 +116,7 @@ def test_golden_frame_into_a_too_small_buffer_says_so() raises:
         msg = String(e)
     # A caller's grow-and-retry loop matches this substring.
     assert_true(
-        msg.find("LZ4F dst buffer too small") >= 0,
+        msg.find("LZ4F dst buffer too small").or_else(-1) >= 0,
         "expected the dst-too-small marker, got: " + msg,
     )
 
@@ -315,7 +315,7 @@ def test_deprecated_lz4_garbage_names_all_three_framings() raises:
         _ = decompress(CompressionCodec.LZ4, Span(junk), Span(out))
     except e:
         msg = String(e)
-    assert_true(msg.find("NONE of its three known framings") >= 0, msg)
+    assert_true(msg.find("NONE of its three known framings").or_else(-1) >= 0, msg)
 
 
 def main() raises:

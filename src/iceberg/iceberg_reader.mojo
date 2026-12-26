@@ -27,7 +27,7 @@
 # in-memory and local-filesystem conformers and any object store, unchanged.
 #
 # Encapsulation: the store is taken by `ref`; every buffer is an owned
-# List[UInt8]; rows are owned List[RowCell]. ZERO UnsafePointer in any
+# List[UInt8]; rows are owned List[RowCell]. ZERO Pointer in any
 # signature; ZERO wildcard origins.
 # =============================================================================
 
@@ -439,7 +439,7 @@ def parse_partition_spec_from_metadata(meta: String) raises -> PartitionSpec:
     param. An absent / empty `partition-specs` array yields the unpartitioned
     spec."""
     var spec = PartitionSpec(0)
-    var specs_at = meta.find('"partition-specs":[')
+    var specs_at = meta.find('"partition-specs":[').or_else(-1)
     if specs_at < 0:
         return spec^
     var bs = meta.as_bytes()
@@ -457,11 +457,11 @@ def parse_partition_spec_from_metadata(meta: String) raises -> PartitionSpec:
     i = matching_object_end(meta, i)
     var spec_obj = substr(meta, obj_start, i)
     # spec-id.
-    var sid_at = spec_obj.find('"spec-id":')
+    var sid_at = spec_obj.find('"spec-id":').or_else(-1)
     if sid_at >= 0:
         spec = PartitionSpec(Int(bare_int64_field(spec_obj, "spec-id")))
     # fields array.
-    var fields_at = spec_obj.find('"fields":[')
+    var fields_at = spec_obj.find('"fields":[').or_else(-1)
     if fields_at < 0:
         return spec^
     var fb = spec_obj.as_bytes()
@@ -480,7 +480,7 @@ def parse_partition_spec_from_metadata(meta: String) raises -> PartitionSpec:
             var source_id = Int(bare_int64_field(field_obj, "source-id"))
             if transform == String("identity"):
                 spec.add_identity(source_id, name^)
-            elif transform.find("bucket[") == 0:
+            elif transform.find("bucket[").or_else(-1) == 0:
                 var nbuckets = _parse_bucket_n(transform)
                 spec.add_bucket(source_id, nbuckets, name^)
             else:

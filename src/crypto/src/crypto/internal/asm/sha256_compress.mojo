@@ -65,10 +65,10 @@
 # Public API:
 #   * `sha256_compress_blocks(mut state, blocks)` and
 #     `sha256_compress_blocks_portable(mut state, blocks)` take
-#     `mut Array[UInt32, 8]` + `Span[UInt8, _]` — ZERO UnsafePointer
+#     `mut Array[UInt32, 8]` + `Span[UInt8, _]` — ZERO Pointer
 #     in the public signature; `sha256_compress_uses_hw()` returns a Bool.
 # Internal FFI:
-#   * The block `external_call` sites use `UnsafePointer(to=...)` with inferred origin (NOT MutAnyOrigin —
+#   * The block `external_call` sites use `Pointer(to=...)` with inferred origin (NOT MutAnyOrigin —
 #     no wildcard widening), then `bitcast` to re-type. Same shape as
 #     `zeroize.mojo`'s `external_call["memset_s", Int]`
 #     site (the established in-tree FFI pattern for non-libcrypto symbols
@@ -80,7 +80,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 
 # -----------------------------------------------------------------------------
@@ -144,15 +144,15 @@ def sha256_compress_blocks(
     # caller-owned for the duration of this synchronous call; neither the
     # wrapper nor AWS-LC retains a pointer past the call.
     #
-    # Pointers are constructed via `UnsafePointer(to=x).bitcast[T]()`
+    # Pointers are constructed via `Pointer(to=x).unsafe_bitcast[T]()`
     # following the in-package pattern in `zeroize.mojo`. Origin is
     # INFERRED from the local `state` and the `blocks` span — NOT a
     # wildcard widening. The pointers do not escape this function body.
     # The typed-args list is omitted so Mojo infers from the value types
     # (`blocks: Span[UInt8, _]` may have an immutable origin).
     external_call["komira_crypto_sha256_block_data_order", NoneType](
-        UnsafePointer(to=state[0]).bitcast[UInt32](),
-        blocks.unsafe_ptr().bitcast[UInt8](),
+        Pointer(to=state[0]).unsafe_bitcast[UInt32](),
+        blocks.unsafe_ptr().unsafe_bitcast[UInt8](),
         UInt(num_blocks),
     )
 
@@ -174,7 +174,7 @@ def sha256_compress_blocks_portable(
     # `state`, both caller-owned across this synchronous call, and retains
     # neither pointer. Origins are inferred, not widened.
     external_call["komira_crypto_sha256_block_data_order_nohw", NoneType](
-        UnsafePointer(to=state[0]).bitcast[UInt32](),
-        blocks.unsafe_ptr().bitcast[UInt8](),
+        Pointer(to=state[0]).unsafe_bitcast[UInt32](),
+        blocks.unsafe_ptr().unsafe_bitcast[UInt8](),
         UInt(num_blocks),
     )

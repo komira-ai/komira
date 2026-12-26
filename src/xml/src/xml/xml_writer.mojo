@@ -19,7 +19,7 @@
 # document carrying one could not be read back. Element and attribute NAMES
 # are written as given and are not checked; the caller owns them.
 #
-# Encapsulation: no `UnsafePointer` in any signature.
+# Encapsulation: no `Pointer` in any signature.
 # =============================================================================
 
 from .xml_escape import append_escaped_attr, append_escaped_text

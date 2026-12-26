@@ -61,7 +61,7 @@
 #
 # # Pointer discipline
 #
-# No `UnsafePointer` appears in this file. Bytes flow as owned `List[UInt8]` and
+# No `Pointer` appears in this file. Bytes flow as owned `List[UInt8]` and
 # as `Span[UInt8, _]` into `write_at`.
 # =============================================================================
 

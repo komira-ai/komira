@@ -26,7 +26,7 @@
 #         extensions      [3]  EXPLICIT Extensions OPTIONAL
 #     }
 #
-# # Public surface (no UnsafePointer, no wildcards)
+# # Public surface (no Pointer, no wildcards)
 #
 #   * `X509Certificate` — POD struct holding all parsed fields.
 #   * `Extension` — single parsed extension (oid, critical, value bytes).

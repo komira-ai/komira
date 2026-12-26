@@ -131,7 +131,7 @@ def _send_failure(text: String) raises -> DeliveryOutcome:
     `HttpError[URL_INVALID]` raises (the endpoint's scheme and the connector
     disagree, so every send fails the same way); any other failure is
     TRANSIENT."""
-    if text.find(_URL_INVALID_KIND) >= 0:
+    if text.find(_URL_INVALID_KIND).or_else(-1) >= 0:
         raise Error(
             "apns: http_client refused the request URL"
             " (HttpError[URL_INVALID]: the endpoint's scheme and the"

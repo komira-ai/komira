@@ -352,6 +352,6 @@ def _octal(n: Int) -> String:
     var digits = String()
     var rest = n
     while rest > 0:
-        digits = String(rest % 8) + digits
+        digits = String(rest % 8) + digits.copy()
         rest //= 8
     return digits^

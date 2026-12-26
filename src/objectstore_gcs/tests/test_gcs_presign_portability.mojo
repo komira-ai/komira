@@ -107,13 +107,13 @@ def _gcs() raises -> GcsV4Signer[FixedSigningClock]:
 
 def _query_value(url: String, name: String) -> String:
     """The raw value of query parameter `name` in `url`, or "" if absent."""
-    var q = url.find("?")
+    var q = url.find("?").or_else(-1)
     if q < 0:
         return String()
     var query = String(url[byte = q + 1 :])
     for part in query.split("&"):
         var p = String(part)
-        var eq = p.find("=")
+        var eq = p.find("=").or_else(-1)
         if eq >= 0 and String(p[byte=:eq]) == name:
             return String(p[byte = eq + 1 :])
     return String()
@@ -121,9 +121,9 @@ def _query_value(url: String, name: String) -> String:
 
 def _url_path(url: String) -> String:
     """The path of `scheme://authority/path?query`."""
-    var start = url.find("://")
-    var slash = url.find("/", start + 3)
-    var q = url.find("?")
+    var start = url.find("://").or_else(-1)
+    var slash = url.find("/", start + 3).or_else(-1)
+    var q = url.find("?").or_else(-1)
     if q < 0:
         q = url.byte_length()
     return String(url[byte=slash:q])
@@ -192,7 +192,7 @@ def test_gate4_expiry_is_the_signing_instant_plus_ttl() raises:
     )
     assert_equal(_query_value(u.url, "X-Goog-Expires"), String(_TTL))
     assert_true(
-        _query_value(u.url, "X-Goog-Credential").find("%2F20260921%2Fauto%2F")
+        _query_value(u.url, "X-Goog-Credential").find("%2F20260921%2Fauto%2F").or_else(-1)
         > 0
     )
 
@@ -233,7 +233,7 @@ def _refuses_ttl(ttl: Int, upload: Bool) raises -> Bool:
         else:
             _ = gcs.presign_download(String(_KEY), ttl)
     except e:
-        assert_true(String(e).find(_TTL_REFUSAL) >= 0, String(e))
+        assert_true(String(e).find(_TTL_REFUSAL).or_else(-1) >= 0, String(e))
         return True
     return False
 
@@ -265,7 +265,7 @@ def test_gate5_policy_ceiling_refuses_rather_than_clamps() raises:
     try:
         _ = stepping.presign_download(String(_KEY), PRESIGN_MAX_TTL_SECONDS + 1)
     except e:
-        assert_true(String(e).find(_TTL_REFUSAL) >= 0, String(e))
+        assert_true(String(e).find(_TTL_REFUSAL).or_else(-1) >= 0, String(e))
         refused = True
     assert_true(refused)
     var after = stepping.presign_download(String(_KEY), _TTL)
@@ -374,7 +374,7 @@ def _refuses_bucket(var account: GcsV4ServiceAccount, bucket: String) raises -> 
     try:
         _ = GcsV4Signer(account^, bucket, FixedSigningClock(_FIXED_NOW))
     except e:
-        assert_true(String(e).find(_SIGNER_REFUSAL) >= 0, String(e))
+        assert_true(String(e).find(_SIGNER_REFUSAL).or_else(-1) >= 0, String(e))
         return True
     return False
 
@@ -391,7 +391,7 @@ def _refuses_instant(unix_seconds: Int, upload: Bool) raises -> Bool:
         else:
             _ = gcs.presign_download(String(_KEY), _TTL)
     except e:
-        assert_true(String(e).find(_INSTANT_REFUSAL) >= 0, String(e))
+        assert_true(String(e).find(_INSTANT_REFUSAL).or_else(-1) >= 0, String(e))
         return True
     return False
 
@@ -410,7 +410,7 @@ def test_gate9_bucket_is_the_signers_and_empty_names_are_refused() raises:
     try:
         _ = gcs.presign_upload(String(""), _TTL)
     except e:
-        assert_true(String(e).find(_SIGNER_REFUSAL) >= 0, String(e))
+        assert_true(String(e).find(_SIGNER_REFUSAL).or_else(-1) >= 0, String(e))
         refused = True
     assert_true(refused)
 

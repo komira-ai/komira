@@ -234,7 +234,7 @@ def test_manifest_digest_mismatch_refuses() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find(String("DIGEST MISMATCH")) >= 0,
+            String(e).find(String("DIGEST MISMATCH")).or_else(-1) >= 0,
             "the refusal must name the content-address violation, got: "
             + String(e),
         )
@@ -266,7 +266,7 @@ def test_by_tag_source_refuses() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find(String("by-TAG")) >= 0,
+            String(e).find(String("by-TAG")).or_else(-1) >= 0,
             "the refusal must name the by-tag source, got: " + String(e),
         )
     assert_true(raised, "a by-TAG source is not a content-addressed copy")
@@ -299,7 +299,7 @@ def test_docker_content_digest_disagreement_refuses() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find(String("DIFFERENT digest")) >= 0,
+            String(e).find(String("DIFFERENT digest")).or_else(-1) >= 0,
             "the refusal must name the destination's disagreement, got: "
             + String(e),
         )

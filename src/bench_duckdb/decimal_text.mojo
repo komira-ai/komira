@@ -243,7 +243,7 @@ struct ExactSum(Copyable, Movable):
             digits += part
             i -= 1
         while digits.byte_length() < MAX_FRACTION_DIGITS + 1:
-            digits = String("0") + digits
+            digits = String("0") + digits.copy()
         var cut = digits.byte_length() - MAX_FRACTION_DIGITS
         var int_part = String(digits[byte=0:cut])
         var frac_part = String(digits[byte=cut : digits.byte_length()])

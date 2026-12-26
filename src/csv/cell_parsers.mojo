@@ -17,7 +17,7 @@
 # follow it in temporal_parsers.mojo.
 #
 # Encapsulation: every parser takes `Span[UInt8, _]` (origin-poly view)
-# and returns owned typed scalars; NO UnsafePointer crosses a module
+# and returns owned typed scalars; NO Pointer crosses a module
 # boundary. The unescape path uses a small `String` working buffer.
 # =============================================================================
 

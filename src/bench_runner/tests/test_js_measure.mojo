@@ -170,7 +170,7 @@ def test_a_pass_cell_gives_the_line_in_its_exact_shape() raises:
         String('js-measure-result {"steady_ms":1.5,"first_run_ms":12.25,"duckdb_steady_ms":2.5,"verdict":"PASS"}'),
     )
     assert_equal(line, js_measure_line_of(_result(cell.copy())))
-    assert_false(line.find(String("\n")) >= 0)
+    assert_false(line.find(String("\n")).or_else(-1) >= 0)
     var json = parse_json_value(String(line[byte = JS_MEASURE_PREFIX.byte_length() : line.byte_length()]))
     assert_true(json.is_object())
 
@@ -181,13 +181,13 @@ def test_a_value_the_run_did_not_produce_is_null_never_zero() raises:
         String('js-measure-result {"steady_ms":null,"first_run_ms":null,"duckdb_steady_ms":2.5,"verdict":"NO_RATIO"}'),
     )
     var no_first = js_measure_line(_timed(Optional[Float64]()))
-    assert_true(no_first.find(String('"steady_ms":1.5,"first_run_ms":null,"duckdb_steady_ms":2.5')) >= 0)
+    assert_true(no_first.find(String('"steady_ms":1.5,"first_run_ms":null,"duckdb_steady_ms":2.5')).or_else(-1) >= 0)
     assert_equal(
         js_measure_line(_wrong_answer()),
         String('js-measure-result {"steady_ms":null,"first_run_ms":null,"duckdb_steady_ms":null,"verdict":"NO_RATIO"}'),
     )
-    assert_false(js_measure_line(_unserved()).find(String(":0,")) >= 0)
-    assert_false(js_measure_line(_wrong_answer()).find(String(":0,")) >= 0)
+    assert_false(js_measure_line(_unserved()).find(String(":0,")).or_else(-1) >= 0)
+    assert_false(js_measure_line(_wrong_answer()).find(String(":0,")).or_else(-1) >= 0)
 
 
 def test_a_timed_cell_gives_its_first_run_not_a_check_run() raises:
@@ -249,7 +249,7 @@ def test_without_the_flag_the_console_text_is_the_report_alone() raises:
     var out = _output(_timed(Optional[Float64](12.25)))
     var text = console_text(out, False)
     assert_equal(text, format_run(out))
-    assert_false(text.find(String("js-measure-result")) >= 0)
+    assert_false(text.find(String("js-measure-result")).or_else(-1) >= 0)
 
 
 def test_with_the_flag_the_line_is_the_last_line_of_the_console_text() raises:
@@ -281,8 +281,8 @@ def test_a_failing_line_does_not_hide_the_report() raises:
     var report = format_run(out)
     var text = console_text(out, True)
     assert_true(text.startswith(report))
-    assert_true(text.find(String("\nerror: js-measure-result")) >= 0)
-    assert_true(text.find(String("exactly one query")) >= 0)
+    assert_true(text.find(String("\nerror: js-measure-result")).or_else(-1) >= 0)
+    assert_true(text.find(String("exactly one query")).or_else(-1) >= 0)
     for line in _lines(text):
         assert_false(line.startswith(JS_MEASURE_PREFIX))
 

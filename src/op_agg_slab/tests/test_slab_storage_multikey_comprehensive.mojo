@@ -22,7 +22,7 @@
 #      reading or writing past its end.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.testing import TestSuite, assert_equal, assert_true
 
 from std.collections.optional import Optional
@@ -51,7 +51,7 @@ def test_ck_single_col_int64_1k_groups() raises:
     var buf = List[UInt8]()
     buf.resize(unsafe_uninit_length=8)
     for i in range(N):
-        (buf.unsafe_ptr().bitcast[Int64]())[] = Int64(i)
+        (buf.unsafe_ptr().unsafe_bitcast[Int64]())[] = Int64(i)
         var pair = s.probe_or_insert_multi_key(Span(buf))
         assert_equal(pair[1], True)  # was_new
         assert_equal(Int(pair[0]._entry_idx), i)
@@ -60,7 +60,7 @@ def test_ck_single_col_int64_1k_groups() raises:
 
     # Re-probe: every key must map to the same eid with was_new=False.
     for i in range(N):
-        (buf.unsafe_ptr().bitcast[Int64]())[] = Int64(i)
+        (buf.unsafe_ptr().unsafe_bitcast[Int64]())[] = Int64(i)
         var pair = s.probe_or_insert_multi_key(Span(buf))
         assert_equal(pair[1], False)
         assert_equal(Int(pair[0]._entry_idx), i)
@@ -89,7 +89,7 @@ def test_ck_two_int64_keys_10k_groups_parity() raises:
 
     var buf = List[UInt8]()
     buf.resize(unsafe_uninit_length=16)
-    var ptr_i64 = buf.unsafe_ptr().bitcast[Int64]()
+    var ptr_i64 = buf.unsafe_ptr().unsafe_bitcast[Int64]()
     for k0 in range(K):
         for k1 in range(K):
             ptr_i64[] = Int64(k0)
@@ -134,8 +134,8 @@ def test_ck_mixed_int32_int64_200_groups() raises:
     var inserted = 0
     for k0 in range(20):
         for k1 in range(10):
-            (buf.unsafe_ptr().bitcast[Int32]())[] = Int32(k0)
-            ((buf.unsafe_ptr() + 4).bitcast[Int64]())[] = Int64(k1)
+            (buf.unsafe_ptr().unsafe_bitcast[Int32]())[] = Int32(k0)
+            ((buf.unsafe_ptr() + 4).unsafe_bitcast[Int64]())[] = Int64(k1)
             var pair = s.probe_or_insert_multi_key(Span(buf))
             assert_equal(pair[1], True)
             inserted += 1
@@ -146,8 +146,8 @@ def test_ck_mixed_int32_int64_200_groups() raises:
     # Duplicate insertion: num_groups unchanged.
     for k0 in range(20):
         for k1 in range(10):
-            (buf.unsafe_ptr().bitcast[Int32]())[] = Int32(k0)
-            ((buf.unsafe_ptr() + 4).bitcast[Int64]())[] = Int64(k1)
+            (buf.unsafe_ptr().unsafe_bitcast[Int32]())[] = Int32(k0)
+            ((buf.unsafe_ptr() + 4).unsafe_bitcast[Int64]())[] = Int64(k1)
             var pair = s.probe_or_insert_multi_key(Span(buf))
             assert_equal(pair[1], False)
 
@@ -173,7 +173,7 @@ def test_ck_three_int64_keys_125_groups() raises:
 
     var buf = List[UInt8]()
     buf.resize(unsafe_uninit_length=24)
-    var ptr_i64 = buf.unsafe_ptr().bitcast[Int64]()
+    var ptr_i64 = buf.unsafe_ptr().unsafe_bitcast[Int64]()
 
     for k0 in range(5):
         for k1 in range(5):
@@ -220,7 +220,7 @@ def test_ck_asymmetry_across_key_order() raises:
 
     var buf = List[UInt8]()
     buf.resize(unsafe_uninit_length=16)
-    var ptr_i64 = buf.unsafe_ptr().bitcast[Int64]()
+    var ptr_i64 = buf.unsafe_ptr().unsafe_bitcast[Int64]()
 
     # (0, 1)
     ptr_i64[] = Int64(0)
@@ -283,7 +283,7 @@ def test_ck_forced_multi_rehash_500_inserts() raises:
     for i in range(N):
         # Deterministic but non-trivial key; avoid k=i which we already
         # exercised in Test 1.
-        (buf.unsafe_ptr().bitcast[Int64]())[] = Int64(i * 17 + 1)
+        (buf.unsafe_ptr().unsafe_bitcast[Int64]())[] = Int64(i * 17 + 1)
         var pair = s.probe_or_insert_multi_key(Span(buf))
         assert_equal(pair[1], True)
         inserted_eids.append(Int(pair[0]._entry_idx))
@@ -294,7 +294,7 @@ def test_ck_forced_multi_rehash_500_inserts() raises:
 
     # Re-probe each key: same eid, was_new=False.
     for i in range(N):
-        (buf.unsafe_ptr().bitcast[Int64]())[] = Int64(i * 17 + 1)
+        (buf.unsafe_ptr().unsafe_bitcast[Int64]())[] = Int64(i * 17 + 1)
         var pair = s.probe_or_insert_multi_key(Span(buf))
         assert_equal(pair[1], False)
         assert_equal(Int(pair[0]._entry_idx), inserted_eids[i])
@@ -326,7 +326,7 @@ def _count_key(
     mut s: SlabStorage, mut buf: List[UInt8], k0: Int, k1: Int, times: Int
 ) raises:
     """Count the key (k0, k1) `times` times into `s`."""
-    var ptr_i64 = buf.unsafe_ptr().bitcast[Int64]()
+    var ptr_i64 = buf.unsafe_ptr().unsafe_bitcast[Int64]()
     ptr_i64[] = Int64(k0)
     (ptr_i64 + 1)[] = Int64(k1)
     var pair = s.probe_or_insert_multi_key(Span(buf))
@@ -334,8 +334,8 @@ def _count_key(
         s.init_state_with_struct[0, CountAggregator](pair[0])
     var eids = List[Int32](length=times, fill=pair[0]._entry_idx)
     var vals = List[Int64](length=times, fill=1)
-    var vbytes = Span[UInt8, origin_of(vals)](
-        unsafe_ptr=vals.unsafe_ptr().bitcast[UInt8](), length=times * 8
+    var vbytes = Span(
+        unsafe_ptr=vals.unsafe_ptr().unsafe_bitcast[UInt8](), length=times * 8
     )
     s.commit_aggregator_with_struct[0, CountAggregator](
         Span(eids), vbytes, times
@@ -365,17 +365,17 @@ def test_ck_combine_donor_keys_2worker_overlap() raises:
 
     var n = a.num_groups()
     var counts = List[Int64](length=n, fill=0)
-    var counts_bytes = Span[UInt8, origin_of(counts)](
-        unsafe_ptr=counts.unsafe_ptr().bitcast[UInt8](), length=n * 8
+    var counts_bytes = Span(
+        unsafe_ptr=counts.unsafe_ptr().unsafe_bitcast[UInt8](), length=n * 8
     )
     a.finalize_aggregator_with_struct[0, CountAggregator](counts_bytes)
     var k0s = List[Int64](length=n, fill=0)
     var k1s = List[Int64](length=n, fill=0)
-    var k0_bytes = Span[UInt8, origin_of(k0s)](
-        unsafe_ptr=k0s.unsafe_ptr().bitcast[UInt8](), length=n * 8
+    var k0_bytes = Span(
+        unsafe_ptr=k0s.unsafe_ptr().unsafe_bitcast[UInt8](), length=n * 8
     )
-    var k1_bytes = Span[UInt8, origin_of(k1s)](
-        unsafe_ptr=k1s.unsafe_ptr().bitcast[UInt8](), length=n * 8
+    var k1_bytes = Span(
+        unsafe_ptr=k1s.unsafe_ptr().unsafe_bitcast[UInt8](), length=n * 8
     )
     a.finalize_keys_multi_2col(k0_bytes, k1_bytes)
     var seen = 0
@@ -429,7 +429,7 @@ def test_ck_float64_single_col_100_groups() raises:
 
     var buf = List[UInt8]()
     buf.resize(unsafe_uninit_length=8)
-    var ptr_f64 = buf.unsafe_ptr().bitcast[Float64]()
+    var ptr_f64 = buf.unsafe_ptr().unsafe_bitcast[Float64]()
 
     for i in range(N):
         # Choose values whose bit patterns differ across i. `Float64(i) +

@@ -115,7 +115,7 @@ def _write(name: String, bytes: Span[UInt8, _]) raises -> String:
     var path = _scratch_path(name)
     var handle = open(path, "w")
     write_chunked(handle, bytes)
-    handle.close()
+    handle^.close()
     return path^
 
 
@@ -243,8 +243,8 @@ def test_csv_blank_file_raises_zero_columns() raises:
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find("inferred ZERO columns") >= 0, msg)
-        assert_true(msg.find("read_csv('") >= 0, msg)
+        assert_true(msg.find("inferred ZERO columns").or_else(-1) >= 0, msg)
+        assert_true(msg.find("read_csv('").or_else(-1) >= 0, msg)
     assert_true(raised, "a CSV file of blank lines must raise")
 
 
@@ -281,8 +281,8 @@ def test_json_blank_file_raises_zero_columns() raises:
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find("inferred ZERO columns") >= 0, msg)
-        assert_true(msg.find("read_json('") >= 0, msg)
+        assert_true(msg.find("inferred ZERO columns").or_else(-1) >= 0, msg)
+        assert_true(msg.find("read_json('").or_else(-1) >= 0, msg)
     assert_true(raised, "a JSONL file of blank lines must raise")
 
 
@@ -419,7 +419,7 @@ def _expect_bind_error(
         raised = True
         var msg = String(e)
         for n in needles:
-            assert_true(msg.find(n) >= 0, "missing '" + n + "' in: " + msg)
+            assert_true(msg.find(n).or_else(-1) >= 0, "missing '" + n + "' in: " + msg)
     assert_true(raised, "the bind must raise")
 
 
@@ -502,7 +502,7 @@ def test_json_relation_schema_honours_the_format_option() raises:
         _ = tvf_relation_schema(FromRelation.tvf_of(lines, TVF_JSON, o^))
     except e:
         raised = True
-        assert_true(String(e).find("format='array'") >= 0, String(e))
+        assert_true(String(e).find("format='array'").or_else(-1) >= 0, String(e))
     assert_true(raised, "format='array' on a lines file must be refused")
 
 

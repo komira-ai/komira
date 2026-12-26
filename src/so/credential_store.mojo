@@ -124,4 +124,4 @@ struct SessionSecretStore(SecretStore, Movable, Deinitable):
                 String("SessionSecretStore: no value for ") + secret_ref
             )
         ref held = self._p[].values[at]
-        return SecretValue(Span[UInt8, origin_of(held)](held))
+        return SecretValue(Span(held))

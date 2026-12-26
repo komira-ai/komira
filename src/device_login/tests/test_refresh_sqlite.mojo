@@ -109,7 +109,7 @@ def _rt() raises -> Rt:
 def _id(n: Int) raises -> Uuid:
     var tail = String(n)
     while tail.byte_length() < 12:
-        tail = "0" + tail
+        tail = "0" + tail.copy()
     return from_hyphenated("019a0000-0000-7000-8000-" + tail)
 
 

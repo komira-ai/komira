@@ -449,11 +449,11 @@ The rule is `wheel_file`
   License-File: NOTICE
   ```
 
-  and no `Requires-Dist`: the wheel carries the three Mojo runtime libraries
+  and no `Requires-Dist`: the wheel carries the Mojo runtime libraries
   itself (`//src/so:libkomira[dist]`, python/BUCK). `LICENSE` and `NOTICE` are
   the repository root's, byte for byte; `MODULAR_LICENSE` and
   `MODULAR_THIRD_PARTY_NOTICES` are the pinned `mojo-compiler` conda package's
-  `info/licenses/LICENSE` and `info/licenses/Third-Party-Notices`, unmodified
+  `info/licenses/MAX_LICENSE` and `info/licenses/Third-Party-Notices`, unmodified
   (third_party/modular/BUCK). There is no `License ::` classifier (PEP 639
   deprecates it beside an expression). `NOTICE`'s last section says which
   files are Modular's and under which text. The read-back check refuses a

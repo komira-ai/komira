@@ -90,7 +90,7 @@
 #     element-heap-field laundered through a wildcard origin.
 #   * The in-flight store op stays INSIDE the conformer (the AsyncCasStore /
 #     BatchAppender surface is typed values only: CasReadResult / AppendOutcome /
-#     CasOpProgress / op_id:Int64 — ZERO UnsafePointer / wildcard origin crosses
+#     CasOpProgress / op_id:Int64 — ZERO Pointer / wildcard origin crosses
 #     ANY module boundary). This holds for the REWORK's new carried-across-park
 #     state too: the in-flight STAGE-BLOB op and the in-flight APPEND op both
 #     live INSIDE their conformer (the reader's / the appender's own
@@ -109,7 +109,7 @@
 #     take_pointee.
 #
 # ── ENCAPSULATION ────────────────────────────────────────────────────────────
-# ZERO UnsafePointer in any signature; ZERO wildcard origin; ZERO
+# ZERO Pointer in any signature; ZERO wildcard origin; ZERO
 # unsafe_from_address. The reactor is threaded into every poll method per-call
 # (never a struct field); the op_id is a plain biased Int64 from the store's poll
 # ops / reactor.register_timer (>= 1<<40). Mojo 1.0.0b1.
@@ -300,7 +300,7 @@ trait AuthHeadReader(Movable, Deinitable):
     `H.Head` with `C.Head` (Mojo 1.0.0b1 does not support cross-trait
     associated-type equality constraints). The reader is Head-agnostic.
 
-    Pointer discipline: ZERO UnsafePointer / wildcard origin in any signature.
+    Pointer discipline: ZERO Pointer / wildcard origin in any signature.
     The reactor is threaded per-call; the in-flight read op stays INSIDE the
     conformer (only CasReadResult / CasOpProgress cross the boundary)."""
 
@@ -498,7 +498,7 @@ trait BatchCodec(Movable, Deinitable):
     winner_idxs; losers get a (orig_idx, Outcome) pair (empty for the identity
     codec — every item a winner, zero extra alloc).
 
-    Pointer discipline: ZERO UnsafePointer / wildcard origin in any signature.
+    Pointer discipline: ZERO Pointer / wildcard origin in any signature.
     `estimate_bytes` borrows an item by `ref` (no move) for the size band."""
 
     comptime Item: Movable & Deinitable
@@ -677,7 +677,7 @@ struct RamAccumulator[Item_: Movable & Deinitable](
 # reactor. It returns CasOpProgress (start/poll) and the AppendOutcome (take).
 # NO key arithmetic, NO offset vocabulary, NO pointer crosses the seam.
 #
-# Pointer discipline: ZERO UnsafePointer / wildcard origin in any signature. The
+# Pointer discipline: ZERO Pointer / wildcard origin in any signature. The
 # reactor is threaded per-call; the in-flight create-CAS op stays INSIDE the
 # conformer (only CasOpProgress / AppendOutcome cross the boundary).
 
@@ -774,7 +774,7 @@ trait BatchAppender(Movable, Deinitable):
     in-mem AsyncManifestAppendOp), so this invariant is documented but not
     test-covered here.
 
-    Pointer discipline: ZERO UnsafePointer / wildcard origin in any signature.
+    Pointer discipline: ZERO Pointer / wildcard origin in any signature.
     The reactor is threaded per-call; the in-flight op stays INSIDE the conformer
     (only CasReadResult / CasOpProgress / AppendOutcome cross the boundary)."""
 
@@ -1281,7 +1281,7 @@ struct CoalescingWindow[
     The suspended spine lives behind a SINGLE OwnedPointer[SM] frame (`_frame`) —
     never a Movable in a byte-slab (the heap-reuse GATE).
 
-    Pointer discipline: ZERO UnsafePointer / wildcard origin in any signature.
+    Pointer discipline: ZERO Pointer / wildcard origin in any signature.
     The reactor is threaded into offer/force/on_deadline/poll per-call (never a
     field). The op_id is a plain biased Int64 from the store's poll ops /
     reactor.register_timer."""
@@ -1512,7 +1512,7 @@ struct CoalescingWindow[
         # Parked — stash behind the single OwnedPointer frame.
         self._parked_op_id = op
         self._frame = Optional[OwnedPointer[Self.Spine]](
-            OwnedPointer[Self.Spine](value=spine^)
+            OwnedPointer[Self.Spine](spine^)
         )
         return op
 

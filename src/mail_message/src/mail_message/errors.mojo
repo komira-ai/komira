@@ -91,7 +91,7 @@ def error_kind(e: Error) -> String:
     if not msg.startswith(prefix):
         return String("")
     var rest = String(msg[byte = prefix.byte_length() : msg.byte_length()])
-    var colon = rest.find(":")
+    var colon = rest.find(":").or_else(-1)
     if colon < 0:
         return String("")
     return String(rest[byte=0:colon])

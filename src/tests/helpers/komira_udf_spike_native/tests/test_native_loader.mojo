@@ -353,7 +353,7 @@ def _malformed(tmp: String) raises:
     # Near-miss roles, each beside this host's good library (after it and
     # before it), so only the role's own check can refuse the spec.
     var host = host_role()
-    var dash = host.find("-")
+    var dash = host.find("-").or_else(-1)
     var os = String(host[byte=4:dash])
     var cpu = String(host[byte = dash + 1 :])
     var near: List[String] = [

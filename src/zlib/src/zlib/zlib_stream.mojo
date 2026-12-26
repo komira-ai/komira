@@ -28,7 +28,7 @@
 # =============================================================================
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 
 from .zlib_ffi import (
     ZLIB_WINDOW_BITS_AUTO,
@@ -85,10 +85,10 @@ struct ZlibInflater(Movable):
     # (the struct is not Copyable), and `__del__` hands it to `inflateEnd`
     # and frees it exactly once. Only libz and the `_z_stream_*` field
     # accessors of zlib_ffi.mojo dereference it.
-    var _strm: UnsafePointer[UInt8, MutUntrackedOrigin]
+    var _strm: Pointer[UInt8, MutUntrackedOrigin]
     # SAFETY: the process-lifetime libz handle (`zlib_ffi.mojo`'s `_Global`
     # slot), never freed, so valid for the life of every inflater.
-    var _libz: UnsafePointer[OwnedDLHandle, MutUntrackedOrigin]
+    var _libz: Pointer[OwnedDLHandle, MutUntrackedOrigin]
     var _ended: Bool
 
     def __init__(out self, window_bits: Int32 = ZLIB_WINDOW_BITS_AUTO) raises:
@@ -102,12 +102,12 @@ struct ZlibInflater(Movable):
         # SAFETY: `version` is libz's static version string, read once by
         # `inflateInit2_` below and never written or kept.
         var version = libz[].call[
-            "zlibVersion", UnsafePointer[UInt8, MutUntrackedOrigin]
+            "zlibVersion", Pointer[UInt8, MutUntrackedOrigin]
         ]()
         # SAFETY: a fresh 112-byte allocation, zeroed before libz reads it
         # (NULL zalloc / zfree / opaque: libz's own allocator); owned by this
         # inflater from here, freed on the refusal below or by `__del__`.
-        var strm = alloc[UInt8](_Z_STREAM_BYTES).unsafe_origin_cast[
+        var strm = unsafe_alloc[UInt8](_Z_STREAM_BYTES).unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         _z_stream_init_zero(strm)
@@ -115,7 +115,7 @@ struct ZlibInflater(Movable):
             strm, window_bits, version, Int32(_Z_STREAM_BYTES)
         )
         if Int(rc) != Int(_Z_OK):
-            strm.free()
+            strm.unsafe_free()
             raise Error(
                 "ZlibInflater: libz inflateInit2_ failed (rc="
                 + String(Int(rc))
@@ -131,7 +131,7 @@ struct ZlibInflater(Movable):
         # SAFETY: `_strm` was initialised by `inflateInit2_` and is ended and
         # freed here, once; libz keeps no pointer to it after `inflateEnd`.
         _ = self._libz[].call["inflateEnd", Int32](self._strm)
-        self._strm.free()
+        self._strm.unsafe_free()
 
     def inflate[
         dori: MutOrigin
@@ -207,13 +207,13 @@ struct ZlibInflater(Movable):
         # (the caller's destination Span, or `inflate`'s local one-byte
         # scratch with `cap == 0`), alive for this synchronous call; libz
         # writes at most `cap` bytes there and keeps no pointer after it.
-        dst: UnsafePointer[UInt8, dori],
+        dst: Pointer[UInt8, dori],
         cap: Int,
         # SAFETY: `src` is the start of `n` readable bytes of origin `sori`
         # (the caller's source Span), alive for this synchronous call; libz
         # reads at most `n` bytes there, never writes them, and keeps no
         # pointer after it.
-        src: UnsafePointer[UInt8, sori],
+        src: Pointer[UInt8, sori],
         n: Int,
     ) -> Int32:
         """One `inflate(Z_NO_FLUSH)` over `n` bytes at `src` into `cap` bytes

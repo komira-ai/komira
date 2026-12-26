@@ -35,7 +35,7 @@
 # by pair.
 #
 # Safety: the public entry takes the `RecordBatch` and returns an
-# `Optional[RecordBatch]`; no `UnsafePointer` crosses it. Inside, the key
+# `Optional[RecordBatch]`; no `Pointer` crosses it. Inside, the key
 # buffers are cast to `origin_of(batch)` and the batch outlives every
 # dispatch. Every `run_with_state` carries the PARALLELIZE-BOUNDARY block.
 # =============================================================================
@@ -46,7 +46,8 @@ from atomic_alias import AtomicI8, AtomicI64
 from std.ffi import _Global
 from std.math import min
 from std.builtin.swap import swap
-from std.memory import alloc, OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
@@ -147,7 +148,7 @@ def cd_fused_shard_of(h: Int64, p_shards: Int) -> Int:
 
 def _init_fused_counter() -> OwnedPointer[AtomicI64]:
     """`_Global` init_fn for the two counters below."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
@@ -305,9 +306,9 @@ struct _FusedState[
     var err_flag: OwnedPointer[AtomicI8]
     var err_msg: OwnedPointer[String]
 
-    var data_ptr: UnsafePointer[UInt8, Self.bo]
-    var offs_ptr: UnsafePointer[Scalar[Self.OffsetType], Self.bo]
-    var hashes_ptr: UnsafePointer[Int64, Self.hash_origin]
+    var data_ptr: Pointer[UInt8, Self.bo]
+    var offs_ptr: Pointer[Scalar[Self.OffsetType], Self.bo]
+    var hashes_ptr: Pointer[Int64, Self.hash_origin]
 
     var num_rows: Int
     var p_shards: Int
@@ -318,14 +319,14 @@ struct _FusedState[
         out self,
         var shards: Slab[_FusedShard],
         var val_ptrs: TypedColumnPtrs[Self.bo],
-        data_ptr: UnsafePointer[UInt8, Self.bo],
-        offs_ptr: UnsafePointer[Scalar[Self.OffsetType], Self.bo],
-        hashes_ptr: UnsafePointer[Int64, Self.hash_origin],
+        data_ptr: Pointer[UInt8, Self.bo],
+        offs_ptr: Pointer[Scalar[Self.OffsetType], Self.bo],
+        hashes_ptr: Pointer[Int64, Self.hash_origin],
         num_rows: Int,
         p_shards: Int,
         num_aggs: Int,
     ):
-        var sraw = alloc[Slab[_FusedShard]](1)
+        var sraw = unsafe_alloc[Slab[_FusedShard]](1)
         sraw.unsafe_write(shards^)
         self.shards = OwnedPointer[Slab[_FusedShard]](unsafe_from_raw_pointer=sraw)
         self.first_rows = _owned_lli(List[List[Int]]())
@@ -333,22 +334,22 @@ struct _FusedState[
         self.split_g0 = _owned_li(List[Int]())
         self.out_starts = _owned_li(List[Int]())
         self.out_lens = _owned_li(List[Int]())
-        var araw = alloc[Slab[PrimitiveArray[DType.int64]]](1)
+        var araw = unsafe_alloc[Slab[PrimitiveArray[DType.int64]]](1)
         araw.unsafe_write(Slab[PrimitiveArray[DType.int64]]())
         self.out_arrs = OwnedPointer[Slab[PrimitiveArray[DType.int64]]](
             unsafe_from_raw_pointer=araw
         )
-        var vraw = alloc[TypedColumnPtrs[Self.bo]](1)
+        var vraw = unsafe_alloc[TypedColumnPtrs[Self.bo]](1)
         vraw.unsafe_write(val_ptrs^)
         self.val_ptrs = OwnedPointer[TypedColumnPtrs[Self.bo]](
             unsafe_from_raw_pointer=vraw
         )
-        var fraw = alloc[AtomicI8](1)
+        var fraw = unsafe_alloc[AtomicI8](1)
         fraw.unsafe_bitcast[Scalar[DType.int8]]().unsafe_write(
             Scalar[DType.int8](0)
         )
         self.err_flag = OwnedPointer[AtomicI8](unsafe_from_raw_pointer=fraw)
-        var smsg = alloc[String](1)
+        var smsg = unsafe_alloc[String](1)
         smsg.unsafe_write(String(""))
         self.err_msg = OwnedPointer[String](unsafe_from_raw_pointer=smsg)
         self.data_ptr = data_ptr
@@ -361,13 +362,13 @@ struct _FusedState[
 
 
 def _owned_li(var v: List[Int]) -> OwnedPointer[List[Int]]:
-    var raw = alloc[List[Int]](1)
+    var raw = unsafe_alloc[List[Int]](1)
     raw.unsafe_write(v^)
     return OwnedPointer[List[Int]](unsafe_from_raw_pointer=raw)
 
 
 def _owned_lli(var v: List[List[Int]]) -> OwnedPointer[List[List[Int]]]:
-    var raw = alloc[List[List[Int]]](1)
+    var raw = unsafe_alloc[List[List[Int]]](1)
     raw.unsafe_write(v^)
     return OwnedPointer[List[List[Int]]](unsafe_from_raw_pointer=raw)
 
@@ -560,7 +561,7 @@ struct _FusedTask[OffsetType: DType, bo: ImmOrigin, hash_origin: ImmOrigin](
         #     the batch and the hash List outlive both dispatches.
         #   * No-realloc: `shards` pre-sized to P; every List a merge task
         #     writes was sized by the driver before the dispatch.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _FusedState[Self.OffsetType, Self.bo, Self.hash_origin]
         ]()
         try:
@@ -648,7 +649,7 @@ def _fused_run[
     var data_ptr = (
         kcol._data.view_ro()
         ._unsafe_ptr()
-        .bitcast[Scalar[DType.uint8]]()
+        .unsafe_bitcast[Scalar[DType.uint8]]()
         .unsafe_mut_cast[bo.mut]()
         .unsafe_origin_cast[bo]()
     )
@@ -656,7 +657,7 @@ def _fused_run[
         kcol._offsets.value()
         .view_ro()
         ._unsafe_ptr()
-        .bitcast[Scalar[OffsetType]]()
+        .unsafe_bitcast[Scalar[OffsetType]]()
         .unsafe_mut_cast[bo.mut]()
         .unsafe_origin_cast[bo]()
     ) + kcol._offset
@@ -684,7 +685,7 @@ def _fused_run[
     var shards = Slab[_FusedShard](p_shards)
     for _ in range(p_shards):
         shards.append(_FusedShard(num_aggs, rows_hint))
-    var state = _FusedState[OffsetType, bo, origin_of(hashes)](
+    var state = _FusedState[OffsetType, bo, type_of(Span(hashes)).origin](
         shards^,
         val_ptrs^,
         data_ptr,
@@ -697,11 +698,11 @@ def _fused_run[
 
     # ---- pass 1: shard = dictionary + distinct pairs, in parallel ----
     var back1 = dispatcher.run_with_state[
-        _FusedState[OffsetType, bo, origin_of(hashes)],
-        _FusedTask[OffsetType, bo, origin_of(hashes)],
+        _FusedState[OffsetType, bo, type_of(Span(hashes)).origin],
+        _FusedTask[OffsetType, bo, type_of(Span(hashes)).origin],
     ](
         state,
-        _FusedTask[OffsetType, bo, origin_of(hashes)](_FUSED_MODE_SHARD),
+        _FusedTask[OffsetType, bo, type_of(Span(hashes)).origin](_FUSED_MODE_SHARD),
         p_shards,
         CancellationToken.never(),
         site_id=SITE_CD_STRENC,
@@ -747,11 +748,11 @@ def _fused_run[
 
     # ---- pass 2: order-preserving merge, counts carried ----
     var back2 = dispatcher.run_with_state[
-        _FusedState[OffsetType, bo, origin_of(hashes)],
-        _FusedTask[OffsetType, bo, origin_of(hashes)],
+        _FusedState[OffsetType, bo, type_of(Span(hashes)).origin],
+        _FusedTask[OffsetType, bo, type_of(Span(hashes)).origin],
     ](
         state,
-        _FusedTask[OffsetType, bo, origin_of(hashes)](_FUSED_MODE_MERGE),
+        _FusedTask[OffsetType, bo, type_of(Span(hashes)).origin](_FUSED_MODE_MERGE),
         n_tasks,
         CancellationToken.never(),
         site_id=SITE_CD_STRENC,

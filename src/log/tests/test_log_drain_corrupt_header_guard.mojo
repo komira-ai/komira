@@ -43,7 +43,7 @@
 # materialize logic, so a guard on one and not the other is a half fix.
 #
 # Encapsulation: pure value/ref flow — a local ring, a local dictionary,
-# POD records built field-by-field. No `UnsafePointer`, no wildcard origin.
+# POD records built field-by-field. No `Pointer`, no wildcard origin.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true

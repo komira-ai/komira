@@ -326,7 +326,7 @@ def _refuse_url(reader: String, kind: String, source: Files) -> KomiraError:
     `https://` among them, is STORAGE_URL_REFUSED, since the library has no
     source of those locations yet."""
     var location = source.location()
-    var scheme = String(location[byte = : location.find("://")])
+    var scheme = String(location[byte = : location.find("://").or_else(-1)])
     if _is_object_store(scheme):
         return KomiraError(
             Stage.SETUP,

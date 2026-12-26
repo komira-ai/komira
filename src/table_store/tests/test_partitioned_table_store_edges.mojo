@@ -110,7 +110,7 @@ def test_begin_shard_mismatch_and_read_only() raises:
         err = String(e)
     assert_true(is_cross_shard_unsupported(err), "cross-shard token: " + err)
     assert_true(
-        err.find("txn begun on shard slot 0 but its write-set routes to shard slot 1")
+        err.find("txn begun on shard slot 0 but its write-set routes to shard slot 1").or_else(-1)
         >= 0,
         "names both slots: " + err,
     )
@@ -168,9 +168,9 @@ def test_reopen_with_smaller_k_refused() raises:
     except e:
         err = String(e)
     assert_true(
-        err.find("reopen-with-smaller-K: durable partition shard p3 exists") >= 0
-        and err.find("but spec.k=3") >= 0
-        and err.find("Reopen with K >= 4") >= 0,
+        err.find("reopen-with-smaller-K: durable partition shard p3 exists").or_else(-1) >= 0
+        and err.find("but spec.k=3").or_else(-1) >= 0
+        and err.find("Reopen with K >= 4").or_else(-1) >= 0,
         "k=3 reopen refused: " + err,
     )
 

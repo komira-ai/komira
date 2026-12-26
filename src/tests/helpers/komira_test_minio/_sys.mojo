@@ -6,7 +6,7 @@
 # The libc declaration lives here, not in libc, so that this
 # library touches only its own package. The wrapper returns a plain value;
 # the `external_call` and its pointer stay inside this file, so no
-# `UnsafePointer` crosses a module boundary.
+# `Pointer` crosses a module boundary.
 #
 # `chmod` is declared nowhere else in the tree; if a second site ever needs
 # it, move the declaration to libc in one change instead. (The
@@ -24,7 +24,7 @@ def _chmod(path: String, mode: Int) -> Bool:
     32 bits on Linux and 16 on Darwin, where the callee reads the low 16 bits
     of the register, so one declaration serves both.
 
-    `as_c_string_slice()` is a mutating method (appends a NUL), so it runs on
+    `as_c_string_span()` is a mutating method (appends a NUL), so it runs on
     an owned local that outlives the call.
     """
     var p = path
@@ -32,6 +32,6 @@ def _chmod(path: String, mode: Int) -> Bool:
     # SAFETY: `p` owns the NUL-terminated buffer and lives to the end of this
     # function, past the synchronous call; the pointer does not escape.
     var rc = external_call["chmod", Int32](
-        p.as_c_string_slice().unsafe_ptr(), UInt32(mode)
+        p.as_c_string_span().ptr(), UInt32(mode)
     )
     return rc == 0

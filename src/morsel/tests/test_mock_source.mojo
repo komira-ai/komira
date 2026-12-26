@@ -9,12 +9,13 @@
 #
 # Phase 1d.4.1: trait `next_morsel` now takes `self` (immutable borrow).
 # Mutable counters live in a heap `_Counters` slab behind an
-# UnsafePointer -- the same pattern ParquetMorselSource uses. The mock
-# source remains Movable (UnsafePointer fields move trivially); the
+# Pointer -- the same pattern ParquetMorselSource uses. The mock
+# source remains Movable (Pointer fields move trivially); the
 # slab is freed in __del__.
 # =============================================================================
 
-from std.memory import alloc, UnsafePointer
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 
 from arrow.schema import Schema
@@ -24,7 +25,7 @@ from morsel.morsel_source import MorselSourceImpl, SourceCapabilities
 
 # -----------------------------------------------------------------------------
 # Shared mutable-state slabs (Atomic is non-Movable, so it lives on the heap
-# reached through an UnsafePointer).
+# reached through a Pointer).
 # -----------------------------------------------------------------------------
 
 
@@ -54,18 +55,18 @@ struct MockMorselSource(MorselSourceImpl):
     """
 
     var num_morsels: Int
-    var _counters: UnsafePointer[_MockCounters, MutUntrackedOrigin]
+    var _counters: Pointer[_MockCounters, MutUntrackedOrigin]
 
     def __init__(out self, num_morsels: Int):
         self.num_morsels = num_morsels
         # SAFETY: alloc returns uninitialized storage. Atomic is non-Movable,
         # so we construct the field in place through the pointer.
-        self._counters = alloc[_MockCounters](1)
+        self._counters = unsafe_alloc[_MockCounters](1)
         self._counters[].emitted = AtomicI64(0)
 
     def __deinit__(deinit self):
         if Int(self._counters) != 0:
-            self._counters.free()
+            self._counters.unsafe_free()
 
     def next_morsel(self, worker_id: Int) raises -> Optional[Morsel]:
         # Claim next morsel id via atomic fetch_add. Immutable-borrow safe.
@@ -95,16 +96,16 @@ struct ConstantMorselSource(MorselSourceImpl):
     """
 
     var parts: Int
-    var _counters: UnsafePointer[_ConstCounters, MutUntrackedOrigin]
+    var _counters: Pointer[_ConstCounters, MutUntrackedOrigin]
 
     def __init__(out self, parts: Int):
         self.parts = parts
-        self._counters = alloc[_ConstCounters](1)
+        self._counters = unsafe_alloc[_ConstCounters](1)
         self._counters[].calls = AtomicI64(0)
 
     def __deinit__(deinit self):
         if Int(self._counters) != 0:
-            self._counters.free()
+            self._counters.unsafe_free()
 
     def next_morsel(self, worker_id: Int) raises -> Optional[Morsel]:
         var c = Int(self._counters[].calls.fetch_add(Int64(1))) + 1

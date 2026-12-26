@@ -71,7 +71,7 @@ def found(case_id: UInt8, defect: UInt8) raises -> String:
 
 
 def starts(text: String, head: String) -> Bool:
-    return text.find(head) == 0
+    return text.find(head).or_else(-1) == 0
 
 
 # ---- range ------------------------------------------------------------------
@@ -220,7 +220,7 @@ def test_list_finds_a_deleted_key_listed() raises:
     """A key deleted and not written again must not be listed."""
     var v = found(CASE_LIST, DEFECT_LISTS_DELETED)
     assert_true(starts(v, String("list: list_page of d/: wanted ") + String(LIVE_KEYS)), v)
-    assert_true(v.find("d/c (4 bytes)") > 0, v)
+    assert_true(v.find("d/c (4 bytes)").or_else(-1) > 0, v)
 
 
 # ---- pages ------------------------------------------------------------------

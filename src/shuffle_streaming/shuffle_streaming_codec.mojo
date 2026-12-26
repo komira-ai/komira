@@ -19,7 +19,7 @@
 # columnar body drops in later with no seal change — the codec is
 # the only thing that changes, and it stays in this one shared module.
 #
-# Pointer discipline: ZERO UnsafePointer. Pure byte-list value transforms; no
+# Pointer discipline: ZERO Pointer. Pure byte-list value transforms; no
 # struct fields, no slabs, no wildcard origins.
 # =============================================================================
 

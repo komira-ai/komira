@@ -178,7 +178,7 @@ struct _Found(Copyable, Movable):
 
 
 def _parent(scope: String) -> String:
-    var dot = scope.rfind(".")
+    var dot = scope.rfind(".").or_else(-1)
     if dot < 0:
         return String()
     return String(scope[byte=0:dot])
@@ -270,7 +270,7 @@ struct _Linker(Movable):
             found = self.find(String(name[byte = 1 : name.byte_length()]), visible)
             hidden = found.hidden
         else:
-            var dot = name.find(".")
+            var dot = name.find(".").or_else(-1)
             var first = name if dot < 0 else String(name[byte=0:dot])
             var s = scope
             found = _Found(-1, -1, -1, False)

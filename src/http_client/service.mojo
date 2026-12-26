@@ -20,7 +20,7 @@
 # parameter), NOT via a ref-return through self.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 # =============================================================================

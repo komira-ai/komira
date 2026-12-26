@@ -181,27 +181,27 @@ def pack_thsplc_header[
     (base + 7)[] = THSPLC_MAGIC_7
 
     # bytes 8..11 — version (UInt32 LE)
-    (base + 8).bitcast[UInt32]().store[alignment=1](header.version)
+    (base + 8).unsafe_bitcast[UInt32]().unsafe_store[alignment=1](header.version)
 
     # bytes 12..15 — n_cols (UInt32 LE)
-    (base + 12).bitcast[UInt32]().store[alignment=1](header.n_cols)
+    (base + 12).unsafe_bitcast[UInt32]().unsafe_store[alignment=1](header.n_cols)
 
     # bytes 16..23 — body_length (UInt64 LE)
-    (base + 16).bitcast[UInt64]().store[alignment=1](header.body_length)
+    (base + 16).unsafe_bitcast[UInt64]().unsafe_store[alignment=1](header.body_length)
 
     # bytes 24..31 — row_count (UInt64 LE)
-    (base + 24).bitcast[UInt64]().store[alignment=1](header.row_count)
+    (base + 24).unsafe_bitcast[UInt64]().unsafe_store[alignment=1](header.row_count)
 
     # bytes 32..39 — schema_fingerprint (UInt64 LE)
-    (base + 32).bitcast[UInt64]().store[alignment=1](
+    (base + 32).unsafe_bitcast[UInt64]().unsafe_store[alignment=1](
         header.schema_fingerprint
     )
 
     # bytes 40..43 — flags (UInt32 LE)
-    (base + 40).bitcast[UInt32]().store[alignment=1](header.flags)
+    (base + 40).unsafe_bitcast[UInt32]().unsafe_store[alignment=1](header.flags)
 
     # bytes 44..47 — descriptors_byte_len (UInt32 LE)
-    (base + 44).bitcast[UInt32]().store[alignment=1](
+    (base + 44).unsafe_bitcast[UInt32]().unsafe_store[alignment=1](
         header.descriptors_byte_len
     )
 
@@ -260,7 +260,7 @@ def parse_thsplc_header(src: Span[UInt8, _]) raises -> THSPLCHeader:
         )
 
     # bytes 8..11 — version
-    var version = (base + 8).bitcast[UInt32]().load[alignment=1]()
+    var version = (base + 8).unsafe_bitcast[UInt32]().unsafe_load[alignment=1]()
     if version != THSPLC_VERSION_V1:
         raise Error(
             "parse_thsplc_header: unknown version "
@@ -270,15 +270,15 @@ def parse_thsplc_header(src: Span[UInt8, _]) raises -> THSPLCHeader:
             + ")"
         )
 
-    var n_cols = (base + 12).bitcast[UInt32]().load[alignment=1]()
-    var body_length = (base + 16).bitcast[UInt64]().load[alignment=1]()
-    var row_count = (base + 24).bitcast[UInt64]().load[alignment=1]()
+    var n_cols = (base + 12).unsafe_bitcast[UInt32]().unsafe_load[alignment=1]()
+    var body_length = (base + 16).unsafe_bitcast[UInt64]().unsafe_load[alignment=1]()
+    var row_count = (base + 24).unsafe_bitcast[UInt64]().unsafe_load[alignment=1]()
     var schema_fingerprint = (
-        (base + 32).bitcast[UInt64]().load[alignment=1]()
+        (base + 32).unsafe_bitcast[UInt64]().unsafe_load[alignment=1]()
     )
-    var flags = (base + 40).bitcast[UInt32]().load[alignment=1]()
+    var flags = (base + 40).unsafe_bitcast[UInt32]().unsafe_load[alignment=1]()
     var descriptors_byte_len = (
-        (base + 44).bitcast[UInt32]().load[alignment=1]()
+        (base + 44).unsafe_bitcast[UInt32]().unsafe_load[alignment=1]()
     )
 
     return THSPLCHeader(

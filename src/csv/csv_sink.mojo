@@ -55,7 +55,7 @@
 # teardown, which closes the fd); the POSIX `access`/`remove` probes derive a
 # `c_string` pointer from an owned local `String` (same pattern as
 # `streaming_parquet_writer._path_exists` / `_best_effort_unlink`) — no
-# wildcard origin, no `unsafe_from_address`, no `UnsafePointer` crossing a
+# wildcard origin, no `unsafe_from_address`, no `Pointer` crossing a
 # module boundary.
 # =============================================================================
 
@@ -121,11 +121,11 @@ def _path_exists(path: String) -> Bool:
     Used by `CsvSink.init_sink` to decide whether we are *creating* the file
     (so we may unlink it on error) or overwriting a pre-existing one (which the
     user may want preserved — same non-transactional `COPY` semantics)."""
-    # `as_c_string_slice()` is a mutating method (appends a NUL) — needs an
+    # `as_c_string_span()` is a mutating method (appends a NUL) — needs an
     # owned local that outlives the external_call. F_OK == 0.
     var p = path
     var rc = external_call["access", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int32(0)
+        p.as_c_string_span().ptr(), Int32(0)
     )
     return rc == 0
 
@@ -135,7 +135,7 @@ def _best_effort_unlink(path: String):
     of a half-written `.csv` (a plan that raised mid-write left a partial
     file)."""
     var p = path
-    _ = external_call["remove", Int32](p.as_c_string_slice().unsafe_ptr())
+    _ = external_call["remove", Int32](p.as_c_string_span().ptr())
 
 
 # =============================================================================
@@ -155,13 +155,13 @@ def _best_effort_unlink(path: String):
 def _needs_quoting(s: String, delimiter: String, quote: String) -> Bool:
     """True if `s` must be RFC-4180 quoted (contains the delimiter, the quote
     char, `\\n`, or `\\r`)."""
-    if delimiter.byte_length() > 0 and s.find(delimiter) >= 0:
+    if delimiter.byte_length() > 0 and s.find(delimiter).or_else(-1) >= 0:
         return True
-    if quote.byte_length() > 0 and s.find(quote) >= 0:
+    if quote.byte_length() > 0 and s.find(quote).or_else(-1) >= 0:
         return True
-    if s.find("\n") >= 0:
+    if s.find("\n").or_else(-1) >= 0:
         return True
-    if s.find("\r") >= 0:
+    if s.find("\r").or_else(-1) >= 0:
         return True
     return False
 
@@ -471,13 +471,13 @@ def _append_string_to_bytes(mut out: List[UInt8], s: String):
 def _needs_quoting_bytes(s: String, delimiter: String, quote: String) -> Bool:
     """Same as `_needs_quoting` — kept distinct to avoid mixing the
     String-cell and packed-bytes call shapes during code review."""
-    if delimiter.byte_length() > 0 and s.find(delimiter) >= 0:
+    if delimiter.byte_length() > 0 and s.find(delimiter).or_else(-1) >= 0:
         return True
-    if quote.byte_length() > 0 and s.find(quote) >= 0:
+    if quote.byte_length() > 0 and s.find(quote).or_else(-1) >= 0:
         return True
-    if s.find("\n") >= 0:
+    if s.find("\n").or_else(-1) >= 0:
         return True
-    if s.find("\r") >= 0:
+    if s.find("\r").or_else(-1) >= 0:
         return True
     return False
 
@@ -818,7 +818,7 @@ struct _CsvFormatColsState[
     # SAFETY: Internal typed pointer — never exposed to public API. The
     # `rb_o: ImmutOrigin` parameter is CONCRETE (not wildcard), so this is
     # the canonical typed-origin-borrow pattern (no stale-pointer hazard across destroy and recreate).
-    var rb_ptr: UnsafePointer[RecordBatch, Self.rb_o]
+    var rb_ptr: Pointer[RecordBatch, Self.rb_o]
     # OWNED outputs (Optional.take pattern so the State drop sees None
     # placeholders rather than moved-out bits).
     var columns: Optional[List[_PackedCells]]
@@ -831,7 +831,7 @@ struct _CsvFormatColsState[
 
     def __init__(
         out self,
-        rb_ptr: UnsafePointer[RecordBatch, Self.rb_o],
+        rb_ptr: Pointer[RecordBatch, Self.rb_o],
         var columns: List[_PackedCells],
         var errors: List[Optional[String]],
         var delimiter: String,
@@ -865,7 +865,7 @@ struct _CsvFormatColsTask[
         # SAFETY: the dispatch helper parameterizes run_with_state over
         # (_CsvFormatColsState[rb_o], _CsvFormatColsTask[rb_o]); the bitcast
         # resolves to the concrete state at the call site.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _CsvFormatColsState[Self.rb_o]
         ]()
         var tid = Int(task_id)
@@ -983,7 +983,7 @@ def _parallel_format_columns_packed_impl[
         # (immutable-origin lesson — anchor
         # on the borrowed input, NOT a mutable local).
         comptime rb_o = origin_of(rb)
-        var rb_ptr = UnsafePointer(to=rb).unsafe_origin_cast[rb_o]()
+        var rb_ptr = Pointer(to=rb).unsafe_origin_cast[rb_o]()
         var state = _CsvFormatColsState[rb_o](
             rb_ptr,
             columns^,
@@ -1000,7 +1000,7 @@ def _parallel_format_columns_packed_impl[
             _CsvFormatColsTask[rb_o],
         ](state, task^, n_workers, cancel_token^, site_id=SITE_FORMAT_WRITE)
         # Reclaim the outputs from State via Optional.take (never a
-        # partial move through UnsafePointer).
+        # partial move through Pointer).
         columns = state.columns.take()
         col_errors = state.errors.take()
         _ = state^
@@ -1110,7 +1110,7 @@ struct _CsvEmitRowsState[
     # Borrowed read-only input — pinned to caller via `cols_o`.
     # SAFETY: Internal typed pointer — never exposed to public API. The
     # `cols_o: ImmutOrigin` parameter is CONCRETE (not wildcard).
-    var cols_ptr: UnsafePointer[List[_PackedCells], Self.cols_o]
+    var cols_ptr: Pointer[List[_PackedCells], Self.cols_o]
     # OWNED output (Optional.take pattern).
     var per_worker_bytes: Optional[List[List[UInt8]]]
     # OWNED per-worker row-partition bounds + scalars (workers read only).
@@ -1122,7 +1122,7 @@ struct _CsvEmitRowsState[
 
     def __init__(
         out self,
-        cols_ptr: UnsafePointer[List[_PackedCells], Self.cols_o],
+        cols_ptr: Pointer[List[_PackedCells], Self.cols_o],
         var per_worker_bytes: List[List[UInt8]],
         var row_los: List[Int],
         var row_his: List[Int],
@@ -1156,7 +1156,7 @@ struct _CsvEmitRowsTask[
         # SAFETY: the dispatch helper parameterizes run_with_state over
         # (_CsvEmitRowsState[cols_o], _CsvEmitRowsTask[cols_o]); the bitcast
         # resolves to the concrete state at the call site.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _CsvEmitRowsState[Self.cols_o]
         ]()
         var tid = Int(task_id)
@@ -1271,7 +1271,7 @@ def _parallel_emit_rows_packed_impl[
         # origin lesson — anchor on the borrowed input, NOT a mutable
         # local).
         comptime cols_o = origin_of(columns)
-        var cols_ptr = UnsafePointer(to=columns).unsafe_origin_cast[cols_o]()
+        var cols_ptr = Pointer(to=columns).unsafe_origin_cast[cols_o]()
         var state = _CsvEmitRowsState[cols_o](
             cols_ptr,
             per_worker_bytes^,
@@ -1413,7 +1413,7 @@ def _emit_row_output_to_bytes(
 #   * No-realloc: `errors`, `per_worker_bytes`, `worker_offsets` are all
 #     pre-sized before dispatch; workers ONLY read their slot + write
 #     `errors[tid]`.
-#   * Encapsulation: no UnsafePointer crosses the public signature; the raw
+#   * Encapsulation: no Pointer crosses the public signature; the raw
 #     fd + ptr arithmetic is confined to `RawWriteFd.pwrite_at`.
 # =============================================================================
 
@@ -1435,20 +1435,20 @@ struct _CsvPwriteState[
     # Borrowed read-only fd — pinned to caller via `fd_o`. pwrite_at takes
     # `file` NON-MUT, so an ImmutOrigin borrow is correct.
     # SAFETY: Internal typed pointer — never exposed to public API.
-    var fd_ptr: UnsafePointer[LocalWriteFile, Self.fd_o]
+    var fd_ptr: Pointer[LocalWriteFile, Self.fd_o]
     # Borrowed read-only per-worker byte buffers + offsets.
     # SAFETY: Internal typed pointers — never exposed to public API.
-    var bufs_ptr: UnsafePointer[List[List[UInt8]], Self.bufs_o]
-    var offs_ptr: UnsafePointer[List[Int], Self.offs_o]
+    var bufs_ptr: Pointer[List[List[UInt8]], Self.bufs_o]
+    var offs_ptr: Pointer[List[Int], Self.offs_o]
     # OWNED per-task error slot (Optional.take pattern).
     var errors: Optional[List[Optional[String]]]
     var n_workers: Int
 
     def __init__(
         out self,
-        fd_ptr: UnsafePointer[LocalWriteFile, Self.fd_o],
-        bufs_ptr: UnsafePointer[List[List[UInt8]], Self.bufs_o],
-        offs_ptr: UnsafePointer[List[Int], Self.offs_o],
+        fd_ptr: Pointer[LocalWriteFile, Self.fd_o],
+        bufs_ptr: Pointer[List[List[UInt8]], Self.bufs_o],
+        offs_ptr: Pointer[List[Int], Self.offs_o],
         var errors: List[Optional[String]],
         n_workers: Int,
     ):
@@ -1478,7 +1478,7 @@ struct _CsvPwriteTask[
         # SAFETY: the dispatch helper parameterizes run_with_state over
         # (_CsvPwriteState[fd_o, bufs_o, offs_o], _CsvPwriteTask[...]); the
         # bitcast resolves to the concrete state at the call site.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _CsvPwriteState[Self.fd_o, Self.bufs_o, Self.offs_o]
         ]()
         var tid = Int(task_id)
@@ -1840,13 +1840,13 @@ struct CsvSink(RowSink, Movable):
         # (immutable-origin lesson — NOT on a mutable local).
         ref fd_ref = self._handle.value()
         comptime fd_o = origin_of(fd_ref)
-        var fd_ptr = UnsafePointer(to=fd_ref).unsafe_origin_cast[fd_o]()
+        var fd_ptr = Pointer(to=fd_ref).unsafe_origin_cast[fd_o]()
         comptime bufs_o = origin_of(per_worker_bytes)
-        var bufs_ptr = UnsafePointer(
+        var bufs_ptr = Pointer(
             to=per_worker_bytes
         ).unsafe_origin_cast[bufs_o]()
         comptime offs_o = origin_of(worker_offsets)
-        var offs_ptr = UnsafePointer(
+        var offs_ptr = Pointer(
             to=worker_offsets
         ).unsafe_origin_cast[offs_o]()
         var pw_state = _CsvPwriteState[fd_o, bufs_o, offs_o](

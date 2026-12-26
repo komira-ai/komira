@@ -122,19 +122,19 @@ def _run_kat(
 ) raises:
     """Run all four KAT assertions for one RFC 8032 §7.1 test vector."""
     # (i) pubkey derivation matches RFC expectation
-    var seed_span = Span[UInt8, origin_of(seed)](seed)
+    var seed_span = Span(seed)
     var got_pubkey = ed25519_pubkey_from_seed(seed_span)
     _assert_bytes_eq_32(got_pubkey, expected_pubkey, label + " — pubkey from seed")
 
     # (ii) sign produces byte-identical RFC-expected signature
     # (Ed25519 is deterministic by construction per RFC 8032 §5.1.6)
-    var msg_span = Span[UInt8, origin_of(msg)](msg)
+    var msg_span = Span(msg)
     var got_sig = ed25519_sign(seed_span, msg_span)
     _assert_bytes_eq_64(got_sig, expected_sig, label + " — deterministic sign")
 
     # (iii) verify returns True on the valid signature
-    var pubkey_span = Span[UInt8, origin_of(expected_pubkey)](expected_pubkey)
-    var sig_span = Span[UInt8, origin_of(got_sig)](got_sig)
+    var pubkey_span = Span(expected_pubkey)
+    var sig_span = Span(got_sig)
     var ok = ed25519_verify(pubkey_span, msg_span, sig_span)
     assert_true(ok, label + " — verify(valid) returns True")
 
@@ -143,7 +143,7 @@ def _run_kat(
     for i in range(64):
         tampered_sig[i] = got_sig[i]
     tampered_sig[63] = tampered_sig[63] ^ UInt8(0x01)
-    var tampered_span = Span[UInt8, origin_of(tampered_sig)](tampered_sig)
+    var tampered_span = Span(tampered_sig)
     var ok_tamper = ed25519_verify(pubkey_span, msg_span, tampered_span)
     assert_false(ok_tamper, label + " — verify(tampered) returns False")
 
@@ -322,7 +322,7 @@ def test_keypair_generate_roundtrip() raises:
     var pubkey = pair[1].copy()
 
     # (a) Round-trip: pubkey must match deterministic derivation from seed
-    var seed_span = Span[UInt8, origin_of(seed)](seed)
+    var seed_span = Span(seed)
     var derived = ed25519_pubkey_from_seed(seed_span)
     _assert_bytes_eq_32(
         derived, pubkey, "generated pubkey == pubkey_from_seed(seed)"
@@ -332,10 +332,10 @@ def test_keypair_generate_roundtrip() raises:
     var msg = List[UInt8]()
     for i in range(64):
         msg.append(UInt8(i))
-    var msg_span = Span[UInt8, origin_of(msg)](msg)
+    var msg_span = Span(msg)
     var sig = ed25519_sign(seed_span, msg_span)
-    var pubkey_span = Span[UInt8, origin_of(pubkey)](pubkey)
-    var sig_span = Span[UInt8, origin_of(sig)](sig)
+    var pubkey_span = Span(pubkey)
+    var sig_span = Span(sig)
     var ok = ed25519_verify(pubkey_span, msg_span, sig_span)
     assert_true(ok, "generated keypair sign/verify round-trip")
 

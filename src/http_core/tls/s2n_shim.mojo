@@ -21,7 +21,7 @@
 #
 # ENCAPSULATION DISCIPLINE:
 # The public `TlsConfig` / `TlsConnection` surface NEVER exposes an
-# UnsafePointer. The opaque-handle structs hold the raw s2n pointer as a
+# Pointer. The opaque-handle structs hold the raw s2n pointer as a
 # private field (the FFI-POD opaque-handle carve-out).
 #
 # Mirroring discipline: every method body that touches the raw pointer
@@ -37,7 +37,8 @@
 # =============================================================================
 
 from std.ffi import external_call, _Global
-from std.memory import ArcPointer, OwnedPointer, alloc, unsafe_memcpy
+from std.memory import ArcPointer, OwnedPointer, unsafe_memcpy
+from std.memory.alloc import unsafe_alloc
 
 # ★ s2n does its own bare `write(2)` on the fd we hand it and documents that it
 # does NOT handle SIGPIPE (s2n.h:1713 @ s2n_connection_set_fd). MSG_NOSIGNAL
@@ -107,16 +108,16 @@ from http_core.tls.key_update import KeyUpdateCounts, PeerKeyUpdate
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (replaces the b2-removed null
-    UnsafePointer constructor).
+    Pointer constructor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Used only for NULL pointer sentinels / FFI NULL args.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 
@@ -502,7 +503,7 @@ def _init_s2n_once() -> OwnedPointer[Int32]:
     what the caller had anyway.
     """
     _ = ignore_sigpipe()
-    var raw = alloc[Int32](1)
+    var raw = unsafe_alloc[Int32](1)
     raw[0] = s2n_init()
     return OwnedPointer[Int32](unsafe_from_raw_pointer=raw)
 
@@ -563,7 +564,7 @@ struct _S2nConfigHandle(Movable, Deinitable):
     `s2n_config_free()` in `__deinit__`, which then frees every cert chain
     in `_chains`. Field set:
 
-      var _raw: S2nOpaquePtr  # UnsafePointer[NoneType, _S2N_FFI_ORIGIN]
+      var _raw: S2nOpaquePtr  # Pointer[NoneType, _S2N_FFI_ORIGIN]
         # SAFETY: opaque s2n_config_t pointer; never dereferenced
         # outside the FFI boundary. CONCRETE StaticConstantOrigin (NOT the
         # banned MutExternalOrigin wildcard) — stale-pointer fix. Null
@@ -575,7 +576,7 @@ struct _S2nConfigHandle(Movable, Deinitable):
     """
 
     # SAFETY: opaque s2n_config_t pointer. Stored as `S2nOpaquePtr` =
-    # `UnsafePointer[NoneType, _S2N_FFI_ORIGIN]` — the CONCRETE
+    # `Pointer[NoneType, _S2N_FFI_ORIGIN]` — the CONCRETE
     # `StaticConstantOrigin` FFI origin (the `db_sqlite/ffi.mojo`
     # `_FFI_ORIGIN` precedent), NOT the banned `MutExternalOrigin` wildcard.
     # stale-pointer fix: the wildcard origin defeated
@@ -656,7 +657,7 @@ struct _S2nConnectionHandle(Movable, Deinitable):
     """
 
     # SAFETY: opaque s2n_connection_t pointer, stored as `S2nOpaquePtr` =
-    # `UnsafePointer[NoneType, _S2N_FFI_ORIGIN]` (CONCRETE StaticConstantOrigin,
+    # `Pointer[NoneType, _S2N_FFI_ORIGIN]` (CONCRETE StaticConstantOrigin,
     # NOT the banned MutExternalOrigin wildcard). This is THE stale-pointer fix
     # this Movable owning-pointer FIELD (with a `__del__`) is
     # nested inside `TlsConnection` -> `TlsClientStream`; the prior wildcard
@@ -935,14 +936,14 @@ struct TlsConfig(Copyable, Movable, Deinitable):
         # its static table and stores a pointer to the STATIC policy
         # struct on the config; it does not retain the `version` buffer.
         # The String borrow is held alive across the external_call via the
-        # `version_local` rebind (as_c_string_slice is mutating; can't be
-        # called on a function-arg rvalue). `as_c_string_slice().unsafe_ptr()`
+        # `version_local` rebind (as_c_string_span is mutating; can't be
+        # called on a function-arg rvalue). `as_c_string_span().ptr()`
         # returns Int8*; s2n's `const char *version` matches that ABI. We
         # bitcast to UInt8 to satisfy our typed FFI binding's UInt8*
         # signature (same pattern as add_trust_pem / set_server_name).
         var version_local = version
-        var version_ptr = version_local.as_c_string_slice().unsafe_ptr(
-        ).bitcast[UInt8]().unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
+        var version_ptr = version_local.as_c_string_span().ptr(
+        ).unsafe_bitcast[UInt8]().unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
         var rc = s2n_config_set_cipher_preferences(
             self._handle[]._raw, version_ptr
         )
@@ -1031,7 +1032,7 @@ struct TlsConfig(Copyable, Movable, Deinitable):
 
         `pem` must be a NUL-terminated PEM-encoded cert. The String
         type stores its bytes with a trailing NUL (per Mojo's String
-        contract), so we pass `as_c_string_slice().unsafe_ptr()`
+        contract), so we pass `as_c_string_span().ptr()`
         directly.
 
         Raises on s2n FFI failure (malformed PEM, OOM, etc).
@@ -1040,7 +1041,7 @@ struct TlsConfig(Copyable, Movable, Deinitable):
         # its config arena before returning, so the `pem` String can be
         # released after this call. The String borrow is alive across
         # the external_call.
-        # `as_c_string_slice().unsafe_ptr()` returns `UnsafePointer[Int8]`
+        # `as_c_string_span().ptr()` returns `Pointer[Int8]`
         # (the C `char *` ABI); s2n's `const char *pem` expects the same
         # byte ABI. We bitcast to `UInt8` to match our typed FFI binding
         # signature (which uses UInt8 throughout for consistency with
@@ -1048,8 +1049,8 @@ struct TlsConfig(Copyable, Movable, Deinitable):
         # Order: unsafe_mut_cast[True]() BEFORE unsafe_origin_cast
         # (matches existing _span_ptr / load_cert pattern).
         var pem_local = pem
-        var pem_ptr = pem_local.as_c_string_slice().unsafe_ptr(
-        ).bitcast[UInt8]().unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
+        var pem_ptr = pem_local.as_c_string_span().ptr(
+        ).unsafe_bitcast[UInt8]().unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
         var rc = s2n_config_add_pem_to_trust_store(
             self._handle[]._raw, pem_ptr
         )
@@ -1314,15 +1315,15 @@ struct TlsConnection(Movable, Deinitable):
         """
         # SAFETY: synchronous FFI call. s2n copies the bytes synchronously;
         # the `host` String borrow is alive across the external_call via
-        # the `host_local` rebind (as_c_string_slice is mutating; can't
+        # the `host_local` rebind (as_c_string_span is mutating; can't
         # be called on a function-arg rvalue).
-        # `as_c_string_slice().unsafe_ptr()` returns Int8*; s2n's
+        # `as_c_string_span().ptr()` returns Int8*; s2n's
         # `const char *server_name` matches that ABI. We bitcast to
         # UInt8 to satisfy our typed FFI binding's UInt8* signature
         # (same pattern as TlsConfig.add_trust_pem above).
         var host_local = host
-        var host_ptr = host_local.as_c_string_slice().unsafe_ptr(
-        ).bitcast[UInt8]().unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
+        var host_ptr = host_local.as_c_string_span().ptr(
+        ).unsafe_bitcast[UInt8]().unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
         var rc = s2n_set_server_name(self._handle[]._raw, host_ptr)
         if rc != S2N_SUCCESS:
             raise Error(
@@ -1371,7 +1372,7 @@ struct TlsConnection(Movable, Deinitable):
         # returning; we read it immediately. The OwnedPointer access
         # to the handle's raw field is safe — handle is alive.
         var blocked_local = Int32(0)
-        var blocked_ptr = UnsafePointer(to=blocked_local).unsafe_mut_cast[False]().unsafe_origin_cast[
+        var blocked_ptr = Pointer(to=blocked_local).unsafe_mut_cast[False]().unsafe_origin_cast[
             _S2N_FFI_ORIGIN
         ]()
         var rc = s2n_negotiate(self._handle[]._raw, blocked_ptr)
@@ -1480,7 +1481,7 @@ struct TlsConnection(Movable, Deinitable):
             # "nothing to send" into a BLOCKED_ON_WRITE.
             return (TLS_OUTCOME_DONE, 0)
         var blocked_local = Int32(0)
-        var blocked_ptr = UnsafePointer(to=blocked_local).unsafe_mut_cast[False]().unsafe_origin_cast[
+        var blocked_ptr = Pointer(to=blocked_local).unsafe_mut_cast[False]().unsafe_origin_cast[
             _S2N_FFI_ORIGIN
         ]()
         # Order matters: unsafe_mut_cast[True]() BEFORE unsafe_origin_cast
@@ -1605,7 +1606,7 @@ struct TlsConnection(Movable, Deinitable):
         # via the caller's frame (origin parameter propagates the
         # lifetime). `blocked_local` is a stack out-parameter.
         var blocked_local = Int32(0)
-        var blocked_ptr = UnsafePointer(to=blocked_local).unsafe_mut_cast[False]().unsafe_origin_cast[
+        var blocked_ptr = Pointer(to=blocked_local).unsafe_mut_cast[False]().unsafe_origin_cast[
             _S2N_FFI_ORIGIN
         ]()
         var capacity = len(dst)
@@ -1742,7 +1743,7 @@ struct TlsConnection(Movable, Deinitable):
         # write directly into the List's buffer via unsafe_ptr() and
         # then resize the List to the byte count s2n produced.
         var blocked_local = Int32(0)
-        var blocked_ptr = UnsafePointer(to=blocked_local).unsafe_mut_cast[False]().unsafe_origin_cast[
+        var blocked_ptr = Pointer(to=blocked_local).unsafe_mut_cast[False]().unsafe_origin_cast[
             _S2N_FFI_ORIGIN
         ]()
         var buf_ptr = buf.unsafe_ptr().unsafe_mut_cast[False]().unsafe_origin_cast[
@@ -1776,7 +1777,7 @@ struct TlsConnection(Movable, Deinitable):
         """
         # SAFETY: synchronous call; stack out-parameter for blocked.
         var blocked_local = Int32(0)
-        var blocked_ptr = UnsafePointer(to=blocked_local).unsafe_mut_cast[False]().unsafe_origin_cast[
+        var blocked_ptr = Pointer(to=blocked_local).unsafe_mut_cast[False]().unsafe_origin_cast[
             _S2N_FFI_ORIGIN
         ]()
         var rc = s2n_shutdown(self._handle[]._raw, blocked_ptr)
@@ -2117,8 +2118,8 @@ struct TlsConnection(Movable, Deinitable):
         var received = UInt8(0)
         # SAFETY: both out-pointers address the two stack bytes above, alive
         # across the synchronous call; s2n writes one uint8_t through each.
-        var sent_ptr = UnsafePointer(to=sent).unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
-        var received_ptr = UnsafePointer(to=received).unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
+        var sent_ptr = Pointer(to=sent).unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
+        var received_ptr = Pointer(to=received).unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
         var rc = s2n_connection_get_key_update_counts(
             self._handle[]._raw, sent_ptr, received_ptr
         )

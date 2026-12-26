@@ -75,7 +75,7 @@ def test_every_mismatch_is_reported() raises:
     assert_equal(report.mismatches[2].actual, "9")
     var text = String(report)
     assert_true(text.startswith("3 mismatch(es)"))
-    assert_true(text.find("cell row 2 column k: expected [3] actual [9]") >= 0)
+    assert_true(text.find("cell row 2 column k: expected [3] actual [9]").or_else(-1) >= 0)
 
 
 def test_row_count_and_extra_rows() raises:
@@ -148,7 +148,7 @@ def test_column_tolerance_override() raises:
     )
     assert_equal(compare_canon(e, a2).count(), 1)
     # The text form keeps the override.
-    assert_true(e.to_text().find("#  float[y]: ulps=1\n") >= 0)
+    assert_true(e.to_text().find("#  float[y]: ulps=1\n").or_else(-1) >= 0)
 
 
 def test_policy_from_the_api_matches_the_text() raises:

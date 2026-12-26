@@ -40,7 +40,7 @@ def test_pr_set_thp_disable_resolves_off_and_is_reported() raises:
         )
         assert_equal(Int(rc), 0, "prctl(PR_SET_THP_DISABLE) failed")
         var status = _read_small_file("/proc/self/status")
-        if status.find("THP_enabled:") < 0:
+        if status.find("THP_enabled:").or_else(-1) < 0:
             # A kernel before 5.0: absent reads as available, and row 1
             # cannot be observed through /proc/self/status on this host.
             raise Error(
@@ -52,7 +52,7 @@ def test_pr_set_thp_disable_resolves_off_and_is_reported() raises:
         assert_equal(hugepage_auto_advice_mode(), ADVICE_OFF)
         var report = thp_policy_report()
         assert_true(
-            report.find(" THP_enabled=0(PR_SET_THP_DISABLE) ") >= 0, report
+            report.find(" THP_enabled=0(PR_SET_THP_DISABLE) ").or_else(-1) >= 0, report
         )
         assert_true(report.endswith(" -> auto=off"), report)
         assert_equal(thp_probe_count(), 1)

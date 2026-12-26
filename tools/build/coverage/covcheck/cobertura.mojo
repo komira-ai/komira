@@ -158,10 +158,10 @@ def _number(origin: String, b: List[UInt8], at: Int, attrs: List[_Attr], name: S
 
 def _condition(origin: String, b: List[UInt8], at: Int, value: String) raises -> List[Int]:
     """`NN% (k/n)` as [k, n]."""
-    var lp = value.find("(")
-    var slash = value.find("/")
-    var close = value.find(")")
-    var pct = value.find("%")
+    var lp = value.find("(").or_else(-1)
+    var slash = value.find("/").or_else(-1)
+    var close = value.find(")").or_else(-1)
+    var pct = value.find("%").or_else(-1)
     if pct <= 0 or lp < pct or slash < lp or close < slash or close != value.byte_length() - 1:
         _fail(origin, b, at, String("condition-coverage '") + value + String("' is not 'NN% (k/n)'"))
     var k = parse_count(String(value[byte = lp + 1 : slash]))

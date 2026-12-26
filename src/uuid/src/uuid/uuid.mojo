@@ -31,7 +31,7 @@
 # Encapsulation rule: the public surface is the `Uuid` value type
 # (Copyable/Movable, 16 inline bytes), the `generate_uuidv7()` free fn,
 # the `Uuidv7Generator` struct, and the format/parse helpers. NO
-# UnsafePointer crosses this module's boundary. There is no raw pointer
+# Pointer crosses this module's boundary. There is no raw pointer
 # arithmetic in this file at all — all byte access goes through `SIMD` /
 # `Array` indexing, so there is no `# SAFETY:` site to annotate.
 #

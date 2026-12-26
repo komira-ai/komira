@@ -197,7 +197,7 @@ def sort_ints(mut xs: List[Int]):
 
 def dirname(p: String) -> String:
     """Everything before the last `/` of `p`, or the empty string."""
-    var i = p.rfind("/")
+    var i = p.rfind("/").or_else(-1)
     if i < 0:
         return String("")
     return substr(p, 0, i)
@@ -205,7 +205,7 @@ def dirname(p: String) -> String:
 
 def first_segment(p: String) -> String:
     """Everything before the first `/` of `p` (all of `p` when it has none)."""
-    var i = p.find("/")
+    var i = p.find("/").or_else(-1)
     if i < 0:
         return p
     return substr(p, 0, i)

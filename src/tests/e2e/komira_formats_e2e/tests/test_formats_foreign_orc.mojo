@@ -500,7 +500,7 @@ def _crafted_id_direct() raises -> List[UInt8]:
 def _check_failed(raised: Bool, msg: String) raises:
     assert_true(raised, "id's RLE v2 bytes read as RLE v1 must fail")
     assert_true(
-        msg.find("column 0") >= 0,
+        msg.find("column 0").or_else(-1) >= 0,
         "the failure names output column 0 (id): " + msg,
     )
 
@@ -604,7 +604,7 @@ def test_cancelled_parallel_read_leaves_reader_usable() raises:
         raised = True
         msg = String(e)
     assert_true(raised, "a cancelled read must raise")
-    assert_true(msg.find("CancelledError") >= 0, "the error says cancelled: " + msg)
+    assert_true(msg.find("CancelledError").or_else(-1) >= 0, "the error says cancelled: " + msg)
     for k in range(2):
         var batch = read_orc_bytes_with_dispatcher[origin_of(disp)](
             Span(good), Pointer(to=disp), CancellationToken.never()

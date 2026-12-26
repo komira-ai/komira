@@ -14,7 +14,7 @@
 #   - (fixed32/64 are unused by ORC metadata; not emitted.)
 #
 # Every encoder builds an owned `List[UInt8]`; sub-messages are encoded into a
-# child buffer then length-prefixed into the parent. No UnsafePointer crosses
+# child buffer then length-prefixed into the parent. No Pointer crosses
 # any module boundary (owned List/String only; pure index arithmetic).
 # =============================================================================
 

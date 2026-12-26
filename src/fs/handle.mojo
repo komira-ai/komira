@@ -35,14 +35,14 @@
 #
 # === SAFETY contract on each conformer ===
 #
-#   - No raw `UnsafePointer` crosses the trait boundary. `write_all` takes
+#   - No raw `Pointer` crosses the trait boundary. `write_all` takes
 #     `Span[UInt8, _]` (the canonical view-of-bytes in this codebase, see
 #     `csv/reader.mojo` for the established idiom); `read_all`
 #     returns `List[UInt8]` by value.
 #   - No wildcard origins. `Span[UInt8, _]` infers a concrete origin per
 #     call site.
 #   - No `unsafe_from_address=Int(...)`.
-#   - No partial-move-via-UnsafePointer. `FileHandleWriter` /
+#   - No partial-move-via-Pointer. `FileHandleWriter` /
 #     `FileHandleReader` use `Optional[FileHandle].take()` to extract the
 #     inner FileHandle on close (idempotent — `take()` on `None` returns
 #     `None`, second `close()` is a no-op).
@@ -275,7 +275,7 @@ struct FileHandleReader(Movable, Deinitable, ReadableHandle):
         """Idempotent close. See FileHandleWriter.close."""
         if self._handle:
             var h = self._handle.take()
-            h.close()
+            h^.close()
 
 
 # =============================================================================
@@ -372,7 +372,7 @@ struct BytesHandle(Movable, Deinitable, WritableHandle, ReadableHandle):
         """
         self._cursor = 0
 
-    def bytes_view(self) -> Span[UInt8, origin_of(self._buf)]:
+    def bytes_view(self) -> Span[UInt8, type_of(Span(self._buf)).origin]:
         """Read-only view of the underlying buffer (the entire buffer, not
         just the post-cursor region). Test-only — production callers should
         use `read_all()` instead."""

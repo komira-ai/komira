@@ -127,7 +127,7 @@ def _raises(data: List[UInt8], needle: String) -> Bool:
     try:
         _ = parse_full_metadata(_view(Span(data)))
     except e:
-        return String(e).find(needle) >= 0
+        return String(e).find(needle).or_else(-1) >= 0
     return False
 
 
@@ -589,7 +589,7 @@ def test_column_metadata_odd_lists_wrong_types_and_no_stop() raises:
     try:
         _ = _parse_column_metadata(r3)
     except e:
-        raised = String(e).find("list declares 20") >= 0
+        raised = String(e).find("list declares 20").or_else(-1) >= 0
     assert_true(raised)
 
 
@@ -634,7 +634,7 @@ def test_column_chunk_fields_and_missing_meta_data() raises:
     try:
         _ = _parse_column_chunk(r3)
     except e:
-        raised = String(e).find("ColumnChunk missing meta_data") >= 0
+        raised = String(e).find("ColumnChunk missing meta_data").or_else(-1) >= 0
     assert_true(raised)
 
 

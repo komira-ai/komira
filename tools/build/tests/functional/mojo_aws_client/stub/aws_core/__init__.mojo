@@ -233,10 +233,10 @@ def aws_error_code(raw: String) -> String:
     """The short error code of a `__type` value: cut at the first ':', then
     after the last '#'; only [A-Za-z0-9_.-] kept."""
     var s = raw
-    var colon = s.find(":")
+    var colon = s.find(":").or_else(-1)
     if colon >= 0:
         s = _sub(s, 0, colon)
-    var hash = s.rfind("#")
+    var hash = s.rfind("#").or_else(-1)
     if hash >= 0:
         s = _sub(s, hash + 1, s.byte_length())
     var out = String("")
@@ -458,15 +458,15 @@ def aws_json_error_info(resp: AwsResponse) -> AwsErrorInfo:
     var code = String("")
     if resp.has_header(String("x-amzn-query-error")):
         var v = resp.header(String("x-amzn-query-error"))
-        var semi = v.find(";")
-        if semi > 0 and v.find(";", semi + 1) < 0:
+        var semi = v.find(";").or_else(-1)
+        if semi > 0 and v.find(";", semi + 1).or_else(-1) < 0:
             code = aws_error_code(_sub(v, 0, semi))
     if code.byte_length() == 0 and resp.has_header(String("X-Amzn-Errortype")):
         code = aws_error_code(resp.header(String("X-Amzn-Errortype")))
     if code.byte_length() == 0:
         code = aws_error_code_from_body(resp.body)
     var request_id = resp.header(String("x-amzn-RequestId"))
-    if request_id.find(" ") >= 0:
+    if request_id.find(" ").or_else(-1) >= 0:
         request_id = String("")
     return AwsErrorInfo(
         resp.status,

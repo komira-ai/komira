@@ -33,7 +33,7 @@
 # monomorph == the same result on identical data.
 #
 # # Encapsulation invariants
-#   - NO `UnsafePointer` in any trait method signature (views return typed
+#   - NO `Pointer` in any trait method signature (views return typed
 #     scalars / typed SIMD / typed sub-views, never raw pointers).
 #   - NO wildcard origins -- each conformer carries its own concrete origin.
 #   - Traits only; no storage, no partial-move, no ArcPointer.

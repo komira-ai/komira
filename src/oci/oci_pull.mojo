@@ -270,7 +270,7 @@ struct OciPuller[T: OciTransport](Movable, Deinitable):
     def _fetch_token(mut self, challenge: BearerChallenge) raises -> String:
         """Ask the challenge's realm for a pull token (file header)."""
         var realm = challenge.realm.copy()
-        var fragment = realm.find(String("#"))
+        var fragment = realm.find(String("#")).or_else(-1)
         if fragment >= 0:
             var before = String(realm[byte=:fragment])
             realm = before^
@@ -288,7 +288,7 @@ struct OciPuller[T: OciTransport](Movable, Deinitable):
                 + String("' has no host or no path")
             )
         var path = target.path.copy()
-        if path.find(String("?")) >= 0:
+        if path.find(String("?")).or_else(-1) >= 0:
             path += String("&")
         else:
             path += String("?")

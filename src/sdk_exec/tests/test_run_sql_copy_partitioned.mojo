@@ -225,7 +225,7 @@ def _put_keys(path: String) raises:
     var bytes = write_record_batch_to_parquet_bytes(rb.build(sb.build()))
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
 
 
 def test_escaped_null_and_empty_values() raises:

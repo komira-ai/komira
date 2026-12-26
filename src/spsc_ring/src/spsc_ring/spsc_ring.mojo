@@ -226,11 +226,11 @@ struct SpscRing[T: Copyable & Movable & Deinitable, lazy: Bool = True](
         capacity: Int = DEFAULT_RING_CAPACITY,
         overflow_policy: UInt8 = OVERFLOW_BLOCK,
     ) raises:
-        comptime assert Self.T.__del__is_trivial, (
+        comptime assert Self.T.__unsafe_is_trivially_deinitable, (
             "SpscRing[T] requires a trivially destructible T: slots are"
             " zero-filled and overwritten by assignment"
         )
-        comptime assert Self.T.__copy_ctor_is_trivial, (
+        comptime assert Self.T.__unsafe_is_trivially_copyable, (
             "SpscRing[T] requires a trivially copyable T: a push copies the"
             " record over a slot that was never constructed"
         )

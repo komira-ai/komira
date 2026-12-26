@@ -426,7 +426,7 @@ def _find(hay: List[UInt8], needle: String) -> Int:
 
 def _content_length(head: String) -> Int:
     var key = "content-length: "
-    var at = head.lower().find(key)
+    var at = head.lower().find(key).or_else(-1)
     if at < 0:
         return 0
     var b = head.as_bytes()

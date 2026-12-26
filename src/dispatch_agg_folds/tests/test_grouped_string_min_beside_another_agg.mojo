@@ -66,7 +66,7 @@
 # returns None, which is the out-of-envelope raise the caller reports. §4, §5
 # and §6 stay GREEN under that mutant, BY CONSTRUCTION.
 #
-# Encapsulation (pointer rules): NO UnsafePointer / wildcard origins /
+# Encapsulation (pointer rules): NO Pointer / wildcard origins /
 #   unsafe_from_address / take_pointee in THIS test.
 # =============================================================================
 

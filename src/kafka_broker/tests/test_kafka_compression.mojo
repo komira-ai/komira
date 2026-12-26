@@ -178,7 +178,7 @@ def _assert_refused(codec_id: Int, blob: List[UInt8], reason: String) raises:
         message = String(e)
     if not raised:
         raise Error(_name(codec_id) + ": a bad blob was accepted")
-    if message.find(reason) < 0:
+    if message.find(reason).or_else(-1) < 0:
         raise Error(
             _name(codec_id) + ": refused for another reason: " + message
         )
@@ -592,7 +592,7 @@ def test_flipped_bit_in_a_compressed_batch_is_refused() raises:
         raised = True
         message = String(e)
     assert_true(raised, "a corrupt batch was accepted")
-    assert_true(message.find("CRC-32C mismatch") >= 0, message)
+    assert_true(message.find("CRC-32C mismatch").or_else(-1) >= 0, message)
 
 
 def test_corrupt_compressed_records_are_refused_with_the_codec_named() raises:
@@ -611,7 +611,7 @@ def test_corrupt_compressed_records_are_refused_with_the_codec_named() raises:
         raised = True
         message = String(e)
     assert_true(raised, "a bad gzip blob was accepted")
-    assert_true(message.find("kafka_compression(gzip)") >= 0, message)
+    assert_true(message.find("kafka_compression(gzip)").or_else(-1) >= 0, message)
 
 
 # =============================================================================

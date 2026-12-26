@@ -112,8 +112,8 @@ def test_pinned_digest_mismatch_is_refused_before_any_request() raises:
     var wrong = String("sha256:") + String("0") * 64
     var r = pusher.push_by_digest(layout, _HOST, _REPO, wrong)
     _expect(r, PUSH_REFUSED)
-    assert_true(r.detail.find(wrong) >= 0, "names the pinned digest: " + r.detail)
-    assert_true(r.detail.find(layout.manifest_digest) >= 0, "names the layout's: " + r.detail)
+    assert_true(r.detail.find(wrong).or_else(-1) >= 0, "names the pinned digest: " + r.detail)
+    assert_true(r.detail.find(layout.manifest_digest).or_else(-1) >= 0, "names the layout's: " + r.detail)
     assert_equal(pusher.transport().call_count(), 0)
     # A pin that is not even a digest is refused the same way.
     var junk = pusher.push_by_digest(layout, _HOST, _REPO, String("latest"))
@@ -133,7 +133,7 @@ def test_blob_put_with_wrong_digest_header_is_refused() raises:
     var pusher = _pusher(reg^)
     var r = pusher.push(layout, _HOST, _REPO, _TAG)
     _expect(r, PUSH_FAILED)
-    assert_true(r.detail.find(other) >= 0, "names the digest the registry claimed: " + r.detail)
+    assert_true(r.detail.find(other).or_else(-1) >= 0, "names the digest the registry claimed: " + r.detail)
     # The manifest and the tag were never written over a blob it mis-stored.
     assert_equal(pusher.transport().count_calls(HTTP_METHOD_PUT, String("/manifests/")), 0)
     print("  test_blob_put_with_wrong_digest_header_is_refused: PASS")
@@ -157,7 +157,7 @@ def _read_refused(dir: String, needle: String) raises:
         var _l = read_oci_layout(dir)
     except e:
         raised = True
-        assert_true(String(e).find(needle) >= 0, "wrong refusal: " + String(e))
+        assert_true(String(e).find(needle).or_else(-1) >= 0, "wrong refusal: " + String(e))
     assert_true(raised, "the layout must be refused: " + needle)
 
 
@@ -214,14 +214,14 @@ def test_unauthorized_names_the_scope_and_the_challenge_without_secrets() raises
     var pusher = _pusher(reg^)
     var r = pusher.push(layout, _HOST, _REPO, _TAG)
     assert_true(not r.is_success(), "a 401 is not a success")
-    assert_true(r.detail.find(String("HTTP 401")) >= 0, "names the status: " + r.detail)
+    assert_true(r.detail.find(String("HTTP 401")).or_else(-1) >= 0, "names the status: " + r.detail)
     assert_true(
-        r.detail.find(String("repository:") + _REPO + String(":pull,push")) >= 0,
+        r.detail.find(String("repository:") + _REPO + String(":pull,push")).or_else(-1) >= 0,
         "names the push scope: " + r.detail,
     )
-    assert_true(r.detail.find(challenge) >= 0, "carries the challenge: " + r.detail)
-    assert_true(r.detail.find(_SECRET) < 0, "no credential in the message")
-    assert_true(r.detail.find(String("oauth2accesstoken")) < 0, "no user in the message")
+    assert_true(r.detail.find(challenge).or_else(-1) >= 0, "carries the challenge: " + r.detail)
+    assert_true(r.detail.find(_SECRET).or_else(-1) < 0, "no credential in the message")
+    assert_true(r.detail.find(String("oauth2accesstoken")).or_else(-1) < 0, "no user in the message")
     print("  test_unauthorized_names_the_scope_and_the_challenge_without_secrets: PASS")
 
 

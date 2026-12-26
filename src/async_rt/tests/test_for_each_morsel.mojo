@@ -16,7 +16,8 @@
 #   8. re-entrance — concurrent dispatch from same dispatcher raises
 # =============================================================================
 
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI64
 from std.testing import assert_equal, assert_false, assert_true
 
@@ -46,13 +47,13 @@ struct _CounterState(KeepAlive, Movable, Deinitable):
     var per_worker: OwnedPointer[AtomicI64]
 
     def __init__(out self):
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         raw[] = AtomicI64(Int64(0))
         self.counter = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=raw,
         )
         # 32 workers max in tests (we use 2-4); zero-init each slot.
-        var pw_raw = alloc[AtomicI64](32)
+        var pw_raw = unsafe_alloc[AtomicI64](32)
         for i in range(32):
             (pw_raw + i)[] = AtomicI64(Int64(0))
         self.per_worker = OwnedPointer[AtomicI64](
@@ -64,7 +65,7 @@ struct _CounterState(KeepAlive, Movable, Deinitable):
 
     def load_worker(self, wid: Int) -> Int64:
         # SAFETY: bounds checked at call site (tests use < 32).
-        var ptr = UnsafePointer(to=self.per_worker[]) + wid
+        var ptr = Pointer(to=self.per_worker[]) + wid
         return ptr[].load()
 
 
@@ -95,9 +96,9 @@ struct _IncBody(MorselBody, Deinitable):
     ](
         mut self, mut state: State, wid: Int, var morsel: MorselT,
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[_CounterState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_CounterState]()
         _ = sp[].counter[].fetch_add(Int64(1))
-        var pw_ptr = UnsafePointer(to=sp[].per_worker[]) + wid
+        var pw_ptr = Pointer(to=sp[].per_worker[]) + wid
         _ = pw_ptr[].fetch_add(Int64(1))
         _ = morsel^
 
@@ -118,16 +119,16 @@ struct _SkewBody(MorselBody, Deinitable):
     ](
         mut self, mut state: State, wid: Int, var morsel: MorselT,
     ) raises:
-        var sp = UnsafePointer(to=state).bitcast[_CounterState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_CounterState]()
         # Burn cycles proportional to whether this is the heavy morsel
         # (10x heavier).
-        var idx = UnsafePointer(to=morsel).bitcast[Int]()[]
+        var idx = Pointer(to=morsel).unsafe_bitcast[Int]()[]
         var burn = 1000 if idx == self.heavy_idx else 100
         var sink: Int64 = 0
         for i in range(burn):
             sink = sink + Int64(i)
         _ = sp[].counter[].fetch_add(Int64(1))
-        var pw_ptr = UnsafePointer(to=sp[].per_worker[]) + wid
+        var pw_ptr = Pointer(to=sp[].per_worker[]) + wid
         _ = pw_ptr[].fetch_add(Int64(1))
         # Avoid the optimizer eliding the burn loop.
         _ = sink
@@ -152,7 +153,7 @@ struct _RaisingBody(MorselBody, Deinitable):
     ) raises:
         _ = state
         _ = wid
-        var idx = UnsafePointer(to=morsel).bitcast[Int]()[]
+        var idx = Pointer(to=morsel).unsafe_bitcast[Int]()[]
         _ = morsel^
         if idx == self.raise_on_idx:
             raise Error(

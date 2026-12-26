@@ -29,7 +29,7 @@
 # Provider-agnostic / signing-agnostic disclaimer.
 #
 # Encapsulation discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * ZERO `take_pointee`.
@@ -403,7 +403,7 @@ struct HttpClientObjectStoreHttp[C: Connector](
             # into caller-supplied dst (Span[UInt8, O:mut=True]). Both
             # pointers are valid for the method-frame; the caller holds
             # `dst`'s underlying storage live across the call. Internal
-            # UnsafePointer use is allowed per pointer-hierarchy item 4 — public
+            # Pointer use is allowed per pointer-hierarchy item 4 — public
             # signature carries only Span/refs.
             var dst_ptr = dst.unsafe_ptr() + dst_off
             var src_ptr = body_bytes.unsafe_ptr()

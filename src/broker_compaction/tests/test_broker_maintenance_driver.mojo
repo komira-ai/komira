@@ -89,7 +89,7 @@ def _make_kv_batch(
     var karr = PrimitiveArray[DType.int64].allocate(n)
     var p = karr._typed_ptr_mut()
     for i in range(n):
-        p.store[width=1](i, keys[i])
+        p.unsafe_store[width=1](i, keys[i])
     var kcol = Column.from_primitive[DType.int64](karr^)
     var varr = StringArray.from_strings_with_validity(values, valids)
     var vcol = Column.from_string(varr^)
@@ -473,7 +473,7 @@ def test_bad_topic_skipped_not_fatal() raises:
     # The bad topic is recorded as a skipped error — NOT a raised abort.
     assert_equal(len(summary.errors), 1, "the bad topic was logged + skipped")
     assert_true(
-        summary.errors[0].find(String("badT")) >= 0,
+        summary.errors[0].find(String("badT")).or_else(-1) >= 0,
         "the skipped-error names the bad topic",
     )
     _ = store^

@@ -69,9 +69,9 @@ def _assert_outputs_match_oracle(
     """Run x25519_4way, run x25519 4× sequentially, assert byte-identity."""
     # 4-way path.
     var mojo_out = Array[UInt8, 128](fill=UInt8(0))
-    var scalars_span = Span[UInt8, origin_of(scalars_128)](scalars_128)
-    var bases_span = Span[UInt8, origin_of(bases_128)](bases_128)
-    var out_span = Span[UInt8, origin_of(mojo_out)](mojo_out)
+    var scalars_span = Span(scalars_128)
+    var bases_span = Span(bases_128)
+    var out_span = Span(mojo_out)
     x25519_4way(scalars_span, bases_span, out_span)
 
     # Scalar oracle path.
@@ -81,8 +81,8 @@ def _assert_outputs_match_oracle(
         for i in range(32):
             s_lane[i] = scalars_128[lane * 32 + i]
             u_lane[i] = bases_128[lane * 32 + i]
-        var s_span = Span[UInt8, origin_of(s_lane)](s_lane)
-        var u_span = Span[UInt8, origin_of(u_lane)](u_lane)
+        var s_span = Span(s_lane)
+        var u_span = Span(u_lane)
         var oracle = x25519(s_span, u_span)
         # Compare lane k of mojo_out to oracle.
         for i in range(32):

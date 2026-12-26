@@ -211,7 +211,7 @@ def test_deflate_and_several_blocks_decode_in_file_order() raises:
     assert_equal(d.metadata("avro.codec").value(), "deflate")
     assert_equal(d.metadata("iceberg.note").value(), "kept")
     assert_false(Bool(d.metadata("absent")))
-    assert_true(d.metadata("avro.schema").value().find("\"long\"") >= 0)
+    assert_true(d.metadata("avro.schema").value().find("\"long\"").or_else(-1) >= 0)
 
 
 def test_a_header_map_in_negative_count_blocks_reads() raises:

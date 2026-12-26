@@ -107,11 +107,11 @@ def _cpu_flags_have_sha_ni() raises -> Bool:
     var info: String
     with open("/proc/cpuinfo", "r") as f:
         info = f.read()
-    var at = info.find("\nflags")
+    var at = info.find("\nflags").or_else(-1)
     assert_equal(at >= 0, True, "/proc/cpuinfo has a flags line")
-    var end = info.find("\n", at + 1)
+    var end = info.find("\n", at + 1).or_else(-1)
     var flags = String(info[byte=at:end]) + " "
-    return flags.find(" sha_ni ") >= 0
+    return flags.find(" sha_ni ").or_else(-1) >= 0
 
 
 def test_dispatch_matches_the_cpu() raises:

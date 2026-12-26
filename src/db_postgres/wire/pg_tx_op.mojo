@@ -43,7 +43,7 @@
 # ERR only after `ROLLBACK` drains following a statement error.
 #
 # ── ENCAPSULATION ────────────────────────────────────────────────────────────
-# ZERO UnsafePointer in any public signature. ZERO wildcard origin. ZERO
+# ZERO Pointer in any public signature. ZERO wildcard origin. ZERO
 # unsafe_from_address. The reactor is threaded per-call, never stored. The op
 # OWNS its `PgConnection` (wrapped in Optional so `into_connection` extracts it
 # via the safe partial-move `Optional.take()`). Every field is a single-level
@@ -426,9 +426,9 @@ struct PgTxAsyncOp(Movable, Deinitable):
     def _advance_if_statement_done[
         RT: Runtime,
     ](mut self, mut reactor: Reactor[RT.Sink]) raises:
-        var guard = 0
-        while guard < 1_000_000:
-            guard += 1
+        var `guard` = 0
+        while `guard` < 1_000_000:
+            `guard` += 1
             if self._frame.is_pending():
                 return  # current statement still parked; nothing to advance
             if self._frame.is_error():
@@ -633,8 +633,8 @@ struct PgTxAsyncOp(Movable, Deinitable):
         if self._frame.drain_complete():
             self._maybe_deregister(reactor)
             return
-        var guard = 0
-        while guard < 1_000_000:
+        var `guard` = 0
+        while `guard` < 1_000_000:
             var res = self._conn.value().try_recv_chunk[RT](reactor, 16384)
             var status = res[0]
             if status == PG_RECV_PENDING:
@@ -650,7 +650,7 @@ struct PgTxAsyncOp(Movable, Deinitable):
             if self._frame.drain_complete():
                 self._maybe_deregister(reactor)
                 return
-            guard += 1
+            `guard` += 1
 
     def _maybe_deregister[
         RT: Runtime,

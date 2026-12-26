@@ -233,7 +233,7 @@ def test_01_marquee_points_become_a_series_sorted_metrics_object() raises:
         + String("/data/")
     )
     assert_true(
-        e.object_key.find(want_prefix) == 0,
+        e.object_key.find(want_prefix).or_else(-1) == 0,
         String("1: key '") + e.object_key + String("' is under ") + want_prefix,
     )
     assert_equal(
@@ -564,7 +564,7 @@ def test_06_a_midnight_flush_splits_and_a_day_scoped_read_prunes() raises:
     assert_true(
         plan.segments[0].object_key.find(
             String("/") + day_string_from_ns(_DAY_T0) + String("/")
-        )
+        ).or_else(-1)
         > 0,
         "6: and it is the day-0 object",
     )

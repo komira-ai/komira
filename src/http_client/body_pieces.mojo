@@ -70,7 +70,7 @@ struct BodyPiece(Deinitable, Movable, Sized):
         """The number of body bytes in this piece."""
         return self._len
 
-    def bytes(ref self) -> Span[UInt8, origin_of(self._buf)]:
+    def bytes(ref self) -> Span[UInt8, type_of(Span(self._buf)).origin]:
         """This piece's body bytes."""
         return Span(self._buf)[0 : self._len]
 

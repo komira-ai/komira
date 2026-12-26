@@ -331,7 +331,7 @@ def test_the_verdict_ledger_is_greppable_and_names_the_line() raises:
     """`name=value` with NO interior space, and `why=` in both directions."""
     reset_defer_verdict_counters()
     var line = defer_verdict_fields()
-    if line.find("= ") >= 0:
+    if line.find("= ").or_else(-1) >= 0:
         raise Error(
             "the verdict ledger contains `= ` (a SPACE after an equals): `"
             + line + "`: a grep for `defer_traffic=[0-9]` would match nothing."
@@ -347,13 +347,13 @@ def test_the_verdict_ledger_is_greppable_and_names_the_line() raises:
         String("defer_unpriceable="),
         String("defer_why="),
     ]:
-        if line.find(probe) < 0:
+        if line.find(probe).or_else(-1) < 0:
             raise Error(
                 "the verdict ledger is missing `" + probe + "`. Every decline"
                 " reason must be on the line or its zero is unreadable against"
                 " the others. Line: `" + line + "`"
             )
-    if line.find("defer_why=unreached") < 0:
+    if line.find("defer_why=unreached").or_else(-1) < 0:
         raise Error(
             "over ZEROED counters the ledger does not say `defer_why=unreached`."
             " All-zero is emitted both by `the site was never entered` and by"

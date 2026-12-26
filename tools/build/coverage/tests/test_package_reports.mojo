@@ -206,7 +206,7 @@ def test_a_branch_arm_no_test_takes_is_below_the_held_branch() raises:
     assert_equal(a.packages[k].branch_found, 2)
     assert_equal(a.packages[k].branch_hit, 1)
     assert_equal(a.packages[k].branch_bp(), 5000)
-    assert_true(_kinds(a).find(String("Regression")) >= 0, _kinds(a))
+    assert_true(_kinds(a).find(String("Regression")).or_else(-1) >= 0, _kinds(a))
     assert_equal(a.conclusion, "failure")
 
 
@@ -219,7 +219,7 @@ def test_a_held_branch_with_no_branch_records_is_a_regression() raises:
         _two_tests(_hits(1, 1, 1, 1), _hits(1, 1, 1, 1)),
         List[Input](), _repo(), _held_line_and_branch(), _sources(), o,
     )
-    assert_true(_kinds(a).find(String("Regression")) >= 0, _kinds(a))
+    assert_true(_kinds(a).find(String("Regression")).or_else(-1) >= 0, _kinds(a))
     assert_equal(a.conclusion, "failure")
 
 

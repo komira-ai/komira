@@ -147,7 +147,7 @@ def test_fresh_push() raises:
         if reg.call_method(i) != HTTP_METHOD_PUT:
             continue
         var p = reg.call_path(i)
-        if p.find(String("/blobs/uploads/")) >= 0:
+        if p.find(String("/blobs/uploads/")).or_else(-1) >= 0:
             last_blob_put = i
         elif p.endswith(layout.manifest_digest):
             digest_put = i
@@ -173,7 +173,7 @@ def test_credential_on_every_request_and_not_in_result() raises:
             "request " + String(i) + " carries the Basic credential",
         )
     var blob = r.detail + r.registry + r.repository + r.reference() + r.tag
-    assert_true(blob.find(String("secret-token-value")) < 0, "no secret in the result")
+    assert_true(blob.find(String("secret-token-value")).or_else(-1) < 0, "no secret in the result")
     print("  test_credential_on_every_request_and_not_in_result: PASS")
 
 

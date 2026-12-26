@@ -41,7 +41,7 @@
 #   * Both are ALWAYS written. Caller passes disjoint buffers.
 #   * NO boolean array is ever materialized — direct sel-vector write.
 #
-# Encapsulation: no UnsafePointer in any public signature and no wildcard
+# Encapsulation: no Pointer in any public signature and no wildcard
 # origins. All pointer arithmetic is internal to
 # `PrimitiveArray.load[W]` and `RowSelectionVector.append`; this module
 # stays at the typed-ref / typed-scalar / Int boundary.

@@ -36,11 +36,11 @@ def pg_sqlstate_of(text: String) -> String:
     <sqlstate>]` string, or the `sqlstate=<s>` field of a named message; ""
     when the text names none."""
     if text.startswith("PgError["):
-        var close = text.find("]")
+        var close = text.find("]").or_else(-1)
         var open_end = String("PgError[").byte_length()
         if close > open_end:
             var inside = String(StringSlice(unsafe_from_utf8=text.as_bytes()[open_end:close]))
-            var space = inside.find(" ")
+            var space = inside.find(" ").or_else(-1)
             if space >= 0:
                 return String(
                     StringSlice(
@@ -49,7 +49,7 @@ def pg_sqlstate_of(text: String) -> String:
                 )
         return String("")
     var field = String("sqlstate=")
-    var at = text.find(field)
+    var at = text.find(field).or_else(-1)
     if at < 0:
         return String("")
     var start = at + field.byte_length()

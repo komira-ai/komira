@@ -60,10 +60,10 @@ def _google() -> List[String]:
 
 def _count(hay: String, needle: String) -> Int:
     var n = 0
-    var at = hay.find(needle)
+    var at = hay.find(needle).or_else(-1)
     while at >= 0:
         n += 1
-        at = hay.find(needle, at + needle.byte_length())
+        at = hay.find(needle, at + needle.byte_length()).or_else(-1)
     return n
 
 
@@ -163,11 +163,11 @@ def _ident_at(text: String, at: Int) -> String:
 
 def _quoted_after(text: String, at: Int) raises -> String:
     """The first double-quoted string at or after byte `at`, on its line."""
-    var q = text.find("\"", at)
-    var nl = text.find("\n", at)
+    var q = text.find("\"", at).or_else(-1)
+    var nl = text.find("\n", at).or_else(-1)
     if q < 0 or (nl >= 0 and nl < q):
         return String("")
-    var close = text.find("\"", q + 1)
+    var close = text.find("\"", q + 1).or_else(-1)
     assert_true(close >= 0, "an unterminated string after byte " + String(at))
     var b = text.as_bytes()
     return String(StringSlice(unsafe_from_utf8=b[q + 1 : close]))
@@ -187,7 +187,7 @@ def test_names_are_googles() raises:
         var text: String
         with open(String(_DIR) + "/" + name, "r") as f:
             text = f.read()
-        var at = text.find("comptime ENV_")
+        var at = text.find("comptime ENV_").or_else(-1)
         while at >= 0:
             var ident = _ident_at(text, at + 9)
             var value = _quoted_after(text, at)
@@ -197,7 +197,7 @@ def test_names_are_googles() raises:
                 " not a variable Google's auth libraries read",
             )
             declared.append(ident)
-            at = text.find("comptime ENV_", at + 1)
+            at = text.find("comptime ENV_", at + 1).or_else(-1)
     # Pass 2: every `env.get(` takes one of those constants; and in a file
     # that takes an `EnvSource` (sources.mojo, which defines it, aside),
     # every `.get(` is such an `env.get(`, so a read through another name
@@ -216,7 +216,7 @@ def test_names_are_googles() raises:
                 name + " takes an EnvSource and calls a .get( that is not"
                 " env.get(ENV_...)",
             )
-        var at = text.find("env.get(")
+        var at = text.find("env.get(").or_else(-1)
         while at >= 0:
             var ident = _ident_at(text, at + 8)
             assert_true(
@@ -225,7 +225,7 @@ def test_names_are_googles() raises:
                 + "`, which is not an ENV_* constant of a Google variable",
             )
             reads += 1
-            at = text.find("env.get(", at + 1)
+            at = text.find("env.get(", at + 1).or_else(-1)
     assert_equal(len(declared), len(google), "an ENV_* constant per variable")
     assert_true(reads >= len(google), "only " + String(reads) + " env.get( reads seen")
 

@@ -32,7 +32,7 @@ def _in_schema() raises -> Schema:
 
 
 def _has(text: String, want: String) raises:
-    assert_true(text.find(want) >= 0, "the census holds `" + want + "`:\n" + text)
+    assert_true(text.find(want).or_else(-1) >= 0, "the census holds `" + want + "`:\n" + text)
 
 
 def test_each_expression_and_input_column_has_its_line() raises:
@@ -65,8 +65,8 @@ def test_each_expression_and_input_column_has_its_line() raises:
     _has(text, "src=<computed>")
     _has(text, "in_batch[0] name='url' type=large_string(id=26) nullable=1")
     _has(text, "in_batch[1] name='c' type=int64(id=5) nullable=0")
-    assert_false(text.find("ARITY MISMATCH") >= 0)
-    assert_false(text.find("EMPTY EXPR LIST") >= 0)
+    assert_false(text.find("ARITY MISMATCH").or_else(-1) >= 0)
+    assert_false(text.find("EMPTY EXPR LIST").or_else(-1) >= 0)
 
 
 def test_a_column_under_nested_aliases_is_reported_as_its_source() raises:
@@ -83,7 +83,7 @@ def test_a_column_under_nested_aliases_is_reported_as_its_source() raises:
     var text = format_project_decline_census(_in_schema(), exprs, sb.build())
     _has(text, "expr[0] tag=EXPR_ALIAS>EXPR_ALIAS out_name='n'")
     _has(text, "src='c'@in[1] src_type=int64(id=5) src_nullable=0")
-    assert_false(text.find("src=<computed>") >= 0)
+    assert_false(text.find("src=<computed>").or_else(-1) >= 0)
 
 
 def test_the_two_declines_before_any_expression_are_named() raises:
@@ -118,14 +118,14 @@ def test_a_long_expression_is_reported_by_its_length() raises:
     sb.add_field(Field(String("p"), ArrowType.INT64, True))
     sb.add_field(Field(String("c"), ArrowType.INT64, False))
     var text = format_project_decline_census(_in_schema(), exprs, sb.build())
-    var line1 = text.find("expr[1]")
+    var line1 = text.find("expr[1]").or_else(-1)
     assert_true(line1 >= 0)
-    var omitted = text.find(" bytes, omitted>")
+    var omitted = text.find(" bytes, omitted>").or_else(-1)
     assert_true(
         omitted >= 0 and omitted < line1, "the long expression (expr[0]) is omitted"
     )
     assert_true(
-        text.find(" bytes, omitted>", line1) < 0, "the short expression (expr[1]) is rendered"
+        text.find(" bytes, omitted>", line1).or_else(-1) < 0, "the short expression (expr[1]) is rendered"
     )
 
 

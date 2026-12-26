@@ -96,7 +96,7 @@ def test_only_the_stream_is_required() raises:
     )
     assert_equal(req.body_text(), '{"logStreamName":"s"}')
     # `unmask` is never sent unless a caller sets it.
-    assert_false(req.body_text().find("unmask") >= 0)
+    assert_false(req.body_text().find("unmask").or_else(-1) >= 0)
 
 
 def test_strings_are_escaped() raises:

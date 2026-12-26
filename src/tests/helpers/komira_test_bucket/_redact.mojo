@@ -35,10 +35,10 @@ struct _Redactor(Copyable, Movable):
             var cut = String(rest[byte = 0 : rest.byte_length() - 1])
             rest = cut^
         self._add(rest, ep)
-        var slash = rest.find("/")
+        var slash = rest.find("/").or_else(-1)
         var hostport = rest if slash < 0 else String(rest[byte=0:slash])
         self._add(hostport, ep)
-        var colon = hostport.find(":")
+        var colon = hostport.find(":").or_else(-1)
         if colon > 0:
             self._add(String(hostport[byte=0:colon]), ep)
         self._add(credentials_file, String("<object_store.credentials_file>"))

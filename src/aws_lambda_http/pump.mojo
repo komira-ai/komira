@@ -137,7 +137,7 @@
 #   one loop is not a rule that holds in the code.
 #
 # ENCAPSULATION: owned values across every boundary; the reactor is a `mut`
-# borrow threaded per invocation and never stored. No `UnsafePointer` crosses
+# borrow threaded per invocation and never stored. No `Pointer` crosses
 # any boundary; no wildcard origin.
 # =============================================================================
 

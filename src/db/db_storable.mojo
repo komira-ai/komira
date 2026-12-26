@@ -25,7 +25,7 @@
 # build, identity col_index) need no backend.
 
 #
-# Encapsulation: ZERO UnsafePointer crosses any boundary; the typed
+# Encapsulation: ZERO Pointer crosses any boundary; the typed
 # surface is values / List / Optional only.
 # =============================================================================
 

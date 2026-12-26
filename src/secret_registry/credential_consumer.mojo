@@ -33,7 +33,7 @@
 #
 # ENCAPSULATION: `consume(mut self, secret: Span[UInt8, _]) raises` takes a
 # read-only byte `Span` and returns nothing (the consumer's effect is on its own
-# state, e.g. it opens a connection or records the bytes). No UnsafePointer
+# state, e.g. it opens a connection or records the bytes). No Pointer
 # crosses any boundary; the `Span` origin is the reveal-local `SecretValue`; no
 # wildcard origin.
 # =============================================================================

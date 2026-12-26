@@ -255,8 +255,8 @@ def test_put_blob_signs_length_md5_and_type_and_sends_the_body() raises:
     assert_equal(svc.authorization, PUT_BLOB_GOLDEN)
     var wire = _wire_text(svc.wire)
     assert_true(wire.startswith("PUT /devstoreaccount1/c/hello.txt HTTP/1.1\r\n"), wire)
-    assert_true(wire.find("\r\nContent-Length: 11\r\n") > 0, wire)
-    assert_true(wire.find("\r\nauthorization: " + String(PUT_BLOB_GOLDEN) + "\r\n") > 0, wire)
+    assert_true(wire.find("\r\nContent-Length: 11\r\n").or_else(-1) > 0, wire)
+    assert_true(wire.find("\r\nauthorization: " + String(PUT_BLOB_GOLDEN) + "\r\n").or_else(-1) > 0, wire)
     assert_true(wire.endswith("\r\n\r\nhello world"), wire)
     # One head, one body: the body is not duplicated or dropped.
     assert_equal(len(wire.split("\r\n\r\n")), 2)
@@ -297,7 +297,7 @@ def test_streamed_body_is_signed_with_its_length() raises:
     # The same string-to-sign as the buffered Put Blob: length 11, MD5, type.
     assert_equal(svc.authorization, PUT_BLOB_GOLDEN)
     var wire = _wire_text(svc.wire)
-    assert_true(wire.find("\r\nContent-Length: 11\r\n") > 0, wire)
+    assert_true(wire.find("\r\nContent-Length: 11\r\n").or_else(-1) > 0, wire)
     assert_true(wire.endswith("\r\n\r\n"), wire)
 
 

@@ -47,7 +47,7 @@
 # symptom. An assertion that cannot tell the bug from the fix is not an
 # assertion.
 #
-# No UnsafePointer crosses a boundary here; no wildcard origin.
+# No Pointer crosses a boundary here; no wildcard origin.
 # =============================================================================
 
 from std.sys.info import CompilationTarget
@@ -184,7 +184,7 @@ def _sweep_every_proper_prefix(wire: String, label: String) raises:
         var got = List[UInt8]()
         var detail = _drain(body, reactor, tok, got)
         assert_true(
-            detail.find(String(_CHUNKED_EOF)) >= 0,
+            detail.find(String(_CHUNKED_EOF)).or_else(-1) >= 0,
             label
             + String(" prefix i=")
             + String(i)
@@ -305,7 +305,7 @@ def test_eof_after_last_chunk_line_before_final_crlf_is_incomplete() raises:
     var got = List[UInt8]()
     var detail = _drain(body, reactor, tok, got)
     assert_true(
-        detail.find(String(_CHUNKED_EOF)) >= 0,
+        detail.find(String(_CHUNKED_EOF)).or_else(-1) >= 0,
         String("EOF after '0\\r\\n' must be INCOMPLETE, got detail=<")
         + detail
         + String(">"),
@@ -396,7 +396,7 @@ def test_partial_chunk_data_is_delivered_before_the_error() raises:
     var got = List[UInt8]()
     var detail = _drain(body, reactor, tok, got)
     assert_true(
-        detail.find(String(_CHUNKED_EOF)) >= 0,
+        detail.find(String(_CHUNKED_EOF)).or_else(-1) >= 0,
         String("7-of-9 chunk must report truncation, got detail=<")
         + detail
         + String(">"),
@@ -422,7 +422,7 @@ def test_partial_chunk_data_from_pre_body_is_delivered_before_the_error() raises
     var tok = CancellationToken.never()
     var got = List[UInt8]()
     var detail = _drain(body, reactor, tok, got)
-    assert_true(detail.find(String(_CHUNKED_EOF)) >= 0, detail)
+    assert_true(detail.find(String(_CHUNKED_EOF)).or_else(-1) >= 0, detail)
     assert_true(_bytes_eq(got, String("foo bar")))
 
 
@@ -454,19 +454,19 @@ def test_io_error_mid_chunk_is_not_reclassified_as_truncation() raises:
     var got = List[UInt8]()
     var detail = _drain(body, reactor, tok, got)
     assert_true(
-        detail.find(String("IO_ERROR")) >= 0,
+        detail.find(String("IO_ERROR")).or_else(-1) >= 0,
         String("a transport error must surface as IO_ERROR, got detail=<")
         + detail
         + String(">"),
     )
     assert_true(
-        detail.find(String("104")) >= 0,
+        detail.find(String("104")).or_else(-1) >= 0,
         String("the IO_ERROR detail must name the errno, got detail=<")
         + detail
         + String(">"),
     )
     assert_true(
-        detail.find(String(_CHUNKED_EOF)) < 0,
+        detail.find(String(_CHUNKED_EOF)).or_else(-1) < 0,
         String("a transport error must NOT be reported as truncation, got: ")
         + detail,
     )
@@ -512,17 +512,17 @@ def test_truncation_error_names_the_decode_position() raises:
     var got = List[UInt8]()
     var detail = _drain(body, reactor, tok, got)
     assert_true(
-        detail.find(String("decoded=7")) >= 0,
+        detail.find(String("decoded=7")).or_else(-1) >= 0,
         String("truncation detail must name bytes decoded (decoded=7), got: ")
         + detail,
     )
     assert_true(
-        detail.find(String("state=")) >= 0,
+        detail.find(String("state=")).or_else(-1) >= 0,
         String("truncation detail must name the decoder state, got: ")
         + detail,
     )
     assert_true(
-        detail.find(String("chunk_remaining=2")) >= 0,
+        detail.find(String("chunk_remaining=2")).or_else(-1) >= 0,
         String(
             "truncation detail must name how much of the current chunk was"
             " still owed (chunk_remaining=2), got: "
@@ -556,8 +556,8 @@ def test_truncation_error_position_distinguishes_byte_zero_from_the_end() raises
     var got_b = List[UInt8]()
     var detail_b = _drain(b_near, reactor, tok, got_b)
 
-    assert_true(detail_a.find(String(_CHUNKED_EOF)) >= 0, detail_a)
-    assert_true(detail_b.find(String(_CHUNKED_EOF)) >= 0, detail_b)
+    assert_true(detail_a.find(String(_CHUNKED_EOF)).or_else(-1) >= 0, detail_a)
+    assert_true(detail_b.find(String(_CHUNKED_EOF)).or_else(-1) >= 0, detail_b)
     assert_true(
         detail_a != detail_b,
         String(

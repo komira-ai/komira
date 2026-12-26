@@ -166,7 +166,7 @@ def _raise_text(imm e: Expr) -> String:
 def _assert_refused(imm e: Expr, want: String) raises:
     var got = _raise_text(e)
     assert_true(
-        got.startswith("UnsupportedByLowerUntypedExpr:") and got.find(want) >= 0,
+        got.startswith("UnsupportedByLowerUntypedExpr:") and got.find(want).or_else(-1) >= 0,
         String("want a refusal naming `") + want + "`, got `" + got + "`",
     )
 
@@ -546,7 +546,7 @@ def test_the_overload_without_a_when_pool_refuses_a_case() raises:
     except err:
         msg = String(err)
     assert_true(
-        msg.find("reached the 7-arg translate_expr overload") >= 0,
+        msg.find("reached the 7-arg translate_expr overload").or_else(-1) >= 0,
         "a CASE through the 7-argument overload is refused: " + msg,
     )
 

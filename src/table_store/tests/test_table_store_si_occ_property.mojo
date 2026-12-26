@@ -31,7 +31,7 @@
 # randomized property runs in test_table_store_si_thread_property.mojo (C-SI-THREAD-
 # PROPERTY).
 #
-# Encapsulation / stale-reuse: ZERO UnsafePointer in any signature; ZERO wildcard
+# Encapsulation / stale-reuse: ZERO Pointer in any signature; ZERO wildcard
 # origins / unsafe_from_address / take_pointee. Sessions / handles are plain
 # owned TableStore values; the reference checks are plain Lists.
 # =============================================================================

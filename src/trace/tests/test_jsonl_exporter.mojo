@@ -53,7 +53,7 @@ def _read_lines(path: String) raises -> List[String]:
     var size = Int(f.seek(0, 1))
     _ = f.seek(0, 0)
     var raw = f.read_bytes(size)
-    f.close()
+    f^.close()
 
     # Lines are rebuilt from the bytes read, copied verbatim, so a non-ASCII
     # name compares byte for byte (re-encoding each byte with `chr` would not).

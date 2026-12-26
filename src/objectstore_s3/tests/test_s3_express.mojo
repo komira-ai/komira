@@ -289,7 +289,7 @@ def test_create_only_and_compare_and_swap_puts_on_a_directory_bucket() raises:
         raise Error("a second create-only PUT won")
     except e:
         assert_equal(store_error_kind_from_message(String(e)), STORE_ERR_PRECONDITION)
-        assert_true(String(e).find("status=412") >= 0, String(e))
+        assert_true(String(e).find("status=412").or_else(-1) >= 0, String(e))
     try:
         _ = store.conditional_put(
             Path.parse("m.json"), _bytes("3"), WritePrecondition.if_match('"stale"')
@@ -400,11 +400,11 @@ def test_the_create_session_request_on_the_wire() raises:
         assert_true(text.startswith(marker), text)
         var wire = String(text[byte = marker.byte_length() : text.byte_length()]).lower()
         assert_true(wire.startswith("get /lake--use1-az4--x-s3?session http/1.1 | "), wire)
-        assert_true(wire.find("credential=akidexample/20260921/us-east-1/s3express/aws4_request") >= 0, wire)
+        assert_true(wire.find("credential=akidexample/20260921/us-east-1/s3express/aws4_request").or_else(-1) >= 0, wire)
         # CreateSession is signed with the account credential, STS token
         # included, and carries no session token.
-        assert_true(wire.find("x-amz-security-token: sts-token") >= 0, wire)
-        assert_true(wire.find("x-amz-s3session-token") < 0, wire)
+        assert_true(wire.find("x-amz-security-token: sts-token").or_else(-1) >= 0, wire)
+        assert_true(wire.find("x-amz-s3session-token").or_else(-1) < 0, wire)
 
 
 def _mk_denied() raises -> FakeS3Connector:
@@ -482,7 +482,7 @@ def test_session_auth_off_signs_a_directory_bucket_with_the_account_key() raises
         raise Error("a second create-only PUT won")
     except e:
         assert_equal(store_error_kind_from_message(String(e)), STORE_ERR_PRECONDITION)
-        assert_true(String(e).find("status=412") >= 0, String(e))
+        assert_true(String(e).find("status=412").or_else(-1) >= 0, String(e))
     var all = s.list(_DIR, "", "")
     assert_equal(len(all.objects), 4)
     assert_equal(_sessions_made(s), "none")
@@ -520,9 +520,9 @@ def test_session_auth_off_on_the_wire_and_in_the_ruleset() raises:
         assert_true(text.startswith(marker), text)
         var wire = String(text[byte = marker.byte_length() : text.byte_length()]).lower()
         assert_true(wire.startswith("get /lake--use1-az4--x-s3/a/k http/1.1 | "), wire)
-        assert_true(wire.find("credential=akidexample/20260921/us-east-1/s3express/aws4_request") >= 0, wire)
-        assert_true(wire.find("x-amz-security-token: sts-token") >= 0, wire)
-        assert_true(wire.find("x-amz-s3session-token") < 0, wire)
+        assert_true(wire.find("credential=akidexample/20260921/us-east-1/s3express/aws4_request").or_else(-1) >= 0, wire)
+        assert_true(wire.find("x-amz-security-token: sts-token").or_else(-1) >= 0, wire)
+        assert_true(wire.find("x-amz-s3session-token").or_else(-1) < 0, wire)
     # The ruleset's answer for AWS's own endpoint: the zonal host, plain
     # SigV4 under s3express.
     var off = S3Config("us-west-2", s3express_session_auth=False, retry=s3_standard_retry_policy())

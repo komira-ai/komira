@@ -6,7 +6,7 @@
 #
 # An earlier revision of eval/string_comparison.mojo and eval/dict_filter.mojo
 # extracted a raw pointer into a stack-local `String` via
-# `unsafe_from_address=Int(val.as_c_string_slice().unsafe_ptr())`. Laundering
+# `unsafe_from_address=Int(val.as_c_string_span().ptr())`. Laundering
 # the pointer through `unsafe_from_address=Int(...)` detaches it from the
 # compiler's lifetime tracking, so the String could be destroyed before the
 # per-row comparison loop dereferenced the pointer. Small strings live in
@@ -179,7 +179,7 @@ def _build_mktsegment_dict_array() raises -> StringDictionaryArray:
         var s_copy = strings[i]
         var s_len = s_copy.byte_length()
         if s_len > 0:
-            var s_ptr = s_copy.as_c_string_slice().unsafe_ptr().bitcast[UInt8]()
+            var s_ptr = s_copy.as_c_string_span().ptr().unsafe_bitcast[UInt8]()
             unsafe_memcpy(
                 dest=dict_data.view_typed_mut[DType.uint8]() + write_pos,
                 src=s_ptr,

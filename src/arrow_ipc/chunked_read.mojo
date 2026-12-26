@@ -71,14 +71,14 @@
 # `mmap(2)` (effectively the process's virtual address space).
 #
 # Encapsulation:
-#   - No `UnsafePointer` in public signatures. Public API takes
+#   - No `Pointer` in public signatures. Public API takes
 #     `String` (path) and returns `MmapAlignedBuffer[64]` /
 #     `List[UInt8]` — both standard owned-value shapes.
 #   - No wildcard origins crossing the helper's boundary. The
 #     `ArcPointer[MmapRegion]` keepalive's wildcard hop is internal to
 #     `MmapAlignedBuffer.borrow_from_mmap`'s body.
 #   - No `unsafe_from_address=Int(...)`.
-#   - No partial-move-via-UnsafePointer.
+#   - No partial-move-via-Pointer.
 #
 # A zero-byte file raises (mmap of a zero-length file is undefined per
 # POSIX).

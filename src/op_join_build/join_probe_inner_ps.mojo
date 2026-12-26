@@ -10,7 +10,7 @@
 # row-at-a-time chunked probe, INCLUDING THE ORDER of the emitted pairs.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.intrinsics import prefetch, PrefetchOptions
 
 from arrow.primitive_array import PrimitiveArray
@@ -41,9 +41,9 @@ def _probe_row_walk[
     probe_keys: PrimitiveArray[DType.int64],
     probe_idx: Int,
     start_chain: Int,
-    build_buf: UnsafePointer[Int, o_build],
-    probe_buf: UnsafePointer[Int, o_probe],
-    pay_buf: UnsafePointer[Int64, o_pay],
+    build_buf: Pointer[Int, o_build],
+    probe_buf: Pointer[Int, o_probe],
+    pay_buf: Pointer[Int64, o_pay],
     chunk_capacity: Int,
     mut count: Int,
     mut state: ProbeInnerState,
@@ -93,7 +93,7 @@ def _probe_row_walk[
     # because this is `@always_inline`.
     var mask = UInt64(b.capacity - 1)
     var probe_key_view = probe_keys.view_ro()
-    var probe_key_ptr = probe_key_view._unsafe_ptr().bitcast[
+    var probe_key_ptr = probe_key_view._unsafe_ptr().unsafe_bitcast[
         Scalar[DType.int64]
     ]()
     var ht_ptr = b.hash_table.unsafe_ptr()
@@ -180,9 +180,9 @@ def _probe_inner_chunk_ps[
     b: HashJoinBuilder,
     probe_keys: PrimitiveArray[DType.int64],
     mut state: ProbeInnerState,
-    build_buf: UnsafePointer[Int, o_build],
-    probe_buf: UnsafePointer[Int, o_probe],
-    pay_buf: UnsafePointer[Int64, o_pay],
+    build_buf: Pointer[Int, o_build],
+    probe_buf: Pointer[Int, o_probe],
+    pay_buf: Pointer[Int64, o_pay],
     chunk_capacity: Int,
 ) raises -> Int:
     """PHASE-SPLIT chunked inner probe -- the memory-level-parallelism arm.
@@ -320,7 +320,7 @@ def _probe_inner_chunk_ps[
     var n = probe_keys.length
     var probe_has_nulls = probe_keys.null_count != 0
     var probe_key_view = probe_keys.view_ro()
-    var probe_key_ptr = probe_key_view._unsafe_ptr().bitcast[
+    var probe_key_ptr = probe_key_view._unsafe_ptr().unsafe_bitcast[
         Scalar[DType.int64]
     ]()
 
@@ -423,7 +423,7 @@ def _probe_inner_chunk_ps[
             var s = Int(_hash_join_key(k) & mask)
             d_cur[j] = Int64(s)
             prefetch[params = PrefetchOptions().for_read().high_locality()](
-                (ht_ptr + s).bitcast[Scalar[DType.int64]]()
+                (ht_ptr + s).unsafe_bitcast[Scalar[DType.int64]]()
             )
 
         # ---- PHASE 0b: nb INDEPENDENT directory loads, compacted in place.
@@ -454,11 +454,11 @@ def _probe_inner_chunk_ps[
             comptime if fused:
                 prefetch[
                     params = PrefetchOptions().for_read().high_locality()
-                ]((kn_ptr + _KNW * Int(d_cur[t])).bitcast[Scalar[DType.int64]]())
+                ]((kn_ptr + _KNW * Int(d_cur[t])).unsafe_bitcast[Scalar[DType.int64]]())
             else:
                 prefetch[
                     params = PrefetchOptions().for_read().high_locality()
-                ]((bk_ptr + Int(d_cur[t])).bitcast[Scalar[DType.int64]]())
+                ]((bk_ptr + Int(d_cur[t])).unsafe_bitcast[Scalar[DType.int64]]())
 
         # ---- ROUNDS
         var nmatch = 0
@@ -514,7 +514,7 @@ def _probe_inner_chunk_ps[
                             .for_read()
                             .high_locality()
                         ](
-                            (kn_ptr + _KNW * Int(nx)).bitcast[
+                            (kn_ptr + _KNW * Int(nx)).unsafe_bitcast[
                                 Scalar[DType.int64]
                             ]()
                         )
@@ -524,7 +524,7 @@ def _probe_inner_chunk_ps[
                             .for_read()
                             .high_locality()
                         ](
-                            (bk_ptr + Int(nx)).bitcast[
+                            (bk_ptr + Int(nx)).unsafe_bitcast[
                                 Scalar[DType.int64]
                             ]()
                         )

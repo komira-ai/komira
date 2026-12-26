@@ -110,7 +110,7 @@ def _refused(bytes: List[UInt8], needle: String) raises:
     except e:
         said = String(e)
     assert_true(
-        said.find(needle) >= 0,
+        said.find(needle).or_else(-1) >= 0,
         String("must be refused naming '") + needle + String("', got: '") + said + String("'"),
     )
 

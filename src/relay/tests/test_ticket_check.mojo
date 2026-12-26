@@ -199,7 +199,7 @@ def test_a_changed_signature_is_signature_invalid() raises:
     var token = _sign(iss, _Claims())
     var b = token.as_bytes()
     # Change the signature's first character to another base64url one.
-    var dot = token.rfind(".")
+    var dot = token.rfind(".").or_else(-1)
     var swapped = String("A") if b[dot + 1] != UInt8(ord("A")) else String("B")
     var bad = (
         String(token[byte = 0 : dot + 1])

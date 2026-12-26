@@ -13,7 +13,7 @@
 #     metadata.json, recovered by a targeted scan of the file this package
 #     wrote (never a general JSON parse).
 #
-# Encapsulation: ZERO UnsafePointer in any signature; ZERO wildcard origins.
+# Encapsulation: ZERO Pointer in any signature; ZERO wildcard origins.
 # =============================================================================
 
 from uuid.uuid import generate_uuidv7
@@ -282,7 +282,7 @@ def _parse_one_snapshot(obj: String) raises -> SnapshotInfo:
     var mlist = json_str_field(obj, "manifest-list")
     var schema_id = Int(bare_int64_field(obj, "schema-id"))
     var parent = Int64(-1)
-    if obj.find('"parent-snapshot-id"') >= 0:
+    if obj.find('"parent-snapshot-id"').or_else(-1) >= 0:
         parent = bare_int64_field(obj, "parent-snapshot-id")
     var summary = parse_summary_object(obj)
     var operation = String("append")

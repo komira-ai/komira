@@ -162,7 +162,7 @@ struct _FaultStore(
     def put(self, path: Path, bytes: List[UInt8]) raises -> ObjectMeta:
         if (
             self.fail_put_containing.byte_length() > 0
-            and path.raw().find(self.fail_put_containing) >= 0
+            and path.raw().find(self.fail_put_containing).or_else(-1) >= 0
         ):
             raise Error(String("fault store: put refused: ") + path.raw())
         return self.inner.put(path, bytes)

@@ -10,7 +10,7 @@
 # Encode/decode bodies plus the type surface and constants downstream
 # modules import.
 #
-# No UnsafePointer in any public sig. No wildcard origin. No
+# No Pointer in any public sig. No wildcard origin. No
 # `unsafe_from_address`.
 # =============================================================================
 

@@ -193,7 +193,7 @@ def test_t10_http_non_200_synthesis() raises:
         var matches = True
         var j = 0
         while j < needle_len:
-            if ord(err.message[byte=i + j]) != ord(needle[byte=j]):
+            if Int(err.message.as_bytes()[i + j]) != Int(needle.as_bytes()[j]):
                 matches = False
                 break
             j = j + 1

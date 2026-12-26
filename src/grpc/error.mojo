@@ -22,7 +22,7 @@
 #     Connect-JSON error envelope (`code` string + `message`) into a
 #     GrpcError; reuses connect.codec_connect_json's parser.
 #
-# Encapsulation: NO UnsafePointer in any public sig. ZERO wildcard origins.
+# Encapsulation: NO Pointer in any public sig. ZERO wildcard origins.
 # ZERO take_pointee. ZERO new ArcPointer.
 # =============================================================================
 
@@ -153,7 +153,7 @@ def parse_grpc_status_code(msg: String) -> Int:
     This is the SINGLE shared definition; error mappers built on this client
     (for example `gcp_storage`'s) consume it rather than carrying their
     own hand-scanner."""
-    var anchor = msg.find(String("[grpc:"))
+    var anchor = msg.find(String("[grpc:")).or_else(-1)
     if anchor < 0:
         return -1
     var i = anchor + 6  # past "[grpc:"

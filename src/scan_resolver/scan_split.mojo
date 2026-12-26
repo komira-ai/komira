@@ -27,7 +27,8 @@
 # constructor takes the concrete reader and binds its own trampolines.
 # =============================================================================
 
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from arrow.record_batch import RecordBatch
 from scan_source.scan_params import ScanParams
@@ -399,10 +400,10 @@ trait SplitReader(Movable, Deinitable):
 # call only; only the drop arm consumes the home, once, from the destructor.
 # SAFETY: private vtable slot type for `_home` (see the block above).
 comptime _PollFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin], Int64, Int64
+    Pointer[UInt8, MutUntrackedOrigin], Int64, Int64
 ) raises thin -> SplitPoll
 # SAFETY: private vtable slot type for `_home` (see the block above).
-comptime _DropReaderFn = def (UnsafePointer[UInt8, MutUntrackedOrigin]) thin -> None
+comptime _DropReaderFn = def (Pointer[UInt8, MutUntrackedOrigin]) thin -> None
 
 
 struct ErasedSplitReader(SplitReader, Movable, Deinitable):
@@ -417,7 +418,7 @@ struct ErasedSplitReader(SplitReader, Movable, Deinitable):
     # FIRST FIELD, deliberately: the layout version, readable before any other
     # field is trusted (see `SCAN_RESOLVER_ABI_VERSION`).
     var _abi: UInt32
-    # `_home` owns the raw bytes of the concrete R (`alloc[R](1)` + a move into
+    # `_home` owns the raw bytes of the concrete R (`unsafe_alloc[R](1)` + a move into
     # it + `bitcast[UInt8]()`). CONCRETE origin, ASAP-tracked. The single
     # pointer field — no wildcard origin in any field.
     var _home: OwnedPointer[UInt8]
@@ -447,7 +448,7 @@ struct ErasedSplitReader(SplitReader, Movable, Deinitable):
         for another type, and no pointer or fn-ptr type appears in the
         signature.
 
-        SAFETY: `alloc[R](1)` + an in-place move puts `reader` on a fresh heap
+        SAFETY: `unsafe_alloc[R](1)` + an in-place move puts `reader` on a fresh heap
         slot; `OwnedPointer(unsafe_from_raw_pointer=...)` takes single ownership
         of the byte-cast slot (concrete origin, ASAP-tracked). Both trampolines
         are bound for the SAME `R`, so the in-body reinterpret of the home ptr
@@ -455,13 +456,13 @@ struct ErasedSplitReader(SplitReader, Movable, Deinitable):
         """
         # SAFETY: one uninitialised slot for R, filled on the next line;
         # `_home` below owns it and `_drop_fn` frees it exactly once.
-        var home_typed = alloc[R](1)
+        var home_typed = unsafe_alloc[R](1)
         # SAFETY: fresh allocation we own; move-construct `reader` into it.
-        UnsafePointer(to=home_typed[]).unsafe_write(reader^)
+        Pointer(to=home_typed[]).unsafe_write(reader^)
         self._abi = SCAN_RESOLVER_ABI_VERSION
         self._home = OwnedPointer[UInt8](
             # SAFETY: `_home` becomes the single owner of the R slot.
-            unsafe_from_raw_pointer=home_typed.bitcast[UInt8]()
+            unsafe_from_raw_pointer=home_typed.unsafe_bitcast[UInt8]()
         )
         self._kind_id = kind_id
         self._position_version = position_version
@@ -515,7 +516,7 @@ struct ErasedSplitReader(SplitReader, Movable, Deinitable):
             )
         # SAFETY: see the docstring: only the bound `_poll_fn` reaches the
         # home, for this call only.
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         var out = self._poll_fn(p, max_rows, max_bytes)
@@ -559,21 +560,21 @@ def _erased_split_poll_for[
     R: SplitReader
 ](
     # SAFETY: private trampoline; `home` is the R home bound at construction.
-    home: UnsafePointer[UInt8, MutUntrackedOrigin], max_rows: Int64, max_bytes: Int64
+    home: Pointer[UInt8, MutUntrackedOrigin], max_rows: Int64, max_bytes: Int64
 ) raises -> SplitPoll:
     """SAFETY: `home` is the byte-cast of the live `OwnedPointer[R]` home the
     facade owns (the same R bound here at construction); it is reinterpreted to
     `R*` and R's `poll` runs in place — R is neither moved nor freed."""
     # SAFETY: `home` holds the live R bound at construction; R is
     # borrowed for this call, neither moved nor freed.
-    var rp = home.bitcast[R]()
+    var rp = home.unsafe_bitcast[R]()
     return rp[].poll(max_rows, max_bytes)
 
 
 # SAFETY: private trampoline; `home` is the R home bound at construction.
 def _erased_split_drop_for[
     R: SplitReader
-](home: UnsafePointer[UInt8, MutUntrackedOrigin]):
+](home: Pointer[UInt8, MutUntrackedOrigin]):
     """Reconstruct ONE `OwnedPointer[R]` over the home bytes and let it run R's
     destructor + free the allocation in a single tracked consume.
 
@@ -583,6 +584,6 @@ def _erased_split_drop_for[
     """
     # SAFETY: rebuilds the single owner of the home whose free `__deinit__`
     # relinquished, so destroy + free run exactly once.
-    var owned = OwnedPointer[R](unsafe_from_raw_pointer=home.bitcast[R]())
+    var owned = OwnedPointer[R](unsafe_from_raw_pointer=home.unsafe_bitcast[R]())
     var r = owned^.into_inner()
     _ = r^

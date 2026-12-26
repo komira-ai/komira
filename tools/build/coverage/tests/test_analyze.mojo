@@ -281,7 +281,7 @@ def test_branch_not_measured() raises:
     var e = _lcov(String("SF:src/alpha/a.mojo\nDA:1,1\nDA:2,1\nBRDA:2,0,0,0\nBRDA:2,0,1,1\nend_of_record\n"))
     var x = analyze(e, _none(), _repo(), _held(String("src/alpha"), String("line\n")), s, Options())
     assert_equal(x.packages[0].branch_found, 0)
-    assert_true(_kinds(x).find("BranchNotMeasured") < 0, _kinds(x))
+    assert_true(_kinds(x).find("BranchNotMeasured").or_else(-1) < 0, _kinds(x))
     # With no target there is nothing to fall short of; a package with no
     # line record is NotMeasured, not BranchNotMeasured as well.
     var z = Options()
@@ -376,7 +376,7 @@ def test_mixed_formats_refused() raises:
         _ = _run(r, _none(), _sources(), Options())
     except e:
         raised = True
-        assert_true(String(e).find("the reports mix lcov (t.info) and cobertura (c.xml)") >= 0, String(e))
+        assert_true(String(e).find("the reports mix lcov (t.info) and cobertura (c.xml)").or_else(-1) >= 0, String(e))
     assert_true(raised)
 
 
@@ -387,8 +387,8 @@ def test_unmapped_paths_are_an_error_naming_each() raises:
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find("src/alpha/gone.mojo") >= 0, msg)
-        assert_true(msg.find("src/beta/gone2.mojo") >= 0, msg)
+        assert_true(msg.find("src/alpha/gone.mojo").or_else(-1) >= 0, msg)
+        assert_true(msg.find("src/beta/gone2.mojo").or_else(-1) >= 0, msg)
     assert_true(raised)
 
 
@@ -409,7 +409,7 @@ def test_missing_source_is_an_error() raises:
         _ = _run(_lcov(String("SF:src/alpha/a.mojo\nDA:1,1\nend_of_record\n")), _none(), Sources(String("")), Options())
     except e:
         raised = True
-        assert_true(String(e).find("no source for src/alpha/a.mojo") >= 0)
+        assert_true(String(e).find("no source for src/alpha/a.mojo").or_else(-1) >= 0)
     assert_true(raised)
 
 
@@ -438,8 +438,8 @@ def test_unmapped_mutant_path_is_an_error() raises:
     except e:
         raised = True
         var msg = String(e)
-        assert_true(msg.find("m.tsv") >= 0, msg)
-        assert_true(msg.find("src/alpha/gone.mojo") >= 0, msg)
+        assert_true(msg.find("m.tsv").or_else(-1) >= 0, msg)
+        assert_true(msg.find("src/alpha/gone.mojo").or_else(-1) >= 0, msg)
     assert_true(raised)
 
 
@@ -487,7 +487,7 @@ def test_info_packages() raises:
     var info = String("")
     for i in range(len(c.info_findings)):
         info += c.info_findings[i].kind + String(" ")
-    assert_true(info.find("Regression") >= 0, info)
+    assert_true(info.find("Regression").or_else(-1) >= 0, info)
     for i in range(len(c.findings)):
         assert_true(c.findings[i].package != "src/beta")
     o2.info_packages = List[String]()
@@ -495,7 +495,7 @@ def test_info_packages() raises:
     var kinds = String("")
     for i in range(len(d.findings)):
         kinds += d.findings[i].package + String(":") + d.findings[i].kind + String(" ")
-    assert_true(kinds.find("src/beta:Regression") >= 0, kinds)
+    assert_true(kinds.find("src/beta:Regression").or_else(-1) >= 0, kinds)
     # In census mode a Regression fails the conclusion (step 10), but not
     # a test-only package's: it is out of `findings`.
     var o3 = Options()

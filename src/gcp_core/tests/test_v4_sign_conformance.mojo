@@ -155,7 +155,7 @@ def _authority_of(endpoint: String) -> String:
     elif endpoint.startswith("http://"):
         start = 7
     var end = endpoint.byte_length()
-    var slash = endpoint.find("/", start)
+    var slash = endpoint.find("/", start).or_else(-1)
     if slash >= 0:
         end = slash
     return String(endpoint[byte=start:end])
@@ -272,7 +272,7 @@ def _account() raises -> GcsV4ServiceAccount:
 
 
 def _last_line(s: String) -> String:
-    var at = s.rfind("\n")
+    var at = s.rfind("\n").or_else(-1)
     return String(s[byte = at + 1 :])
 
 
@@ -312,7 +312,7 @@ def _diff(what: String, v: Vector, got: String, want: String) -> Error:
 
 
 def _signature_of(url: String) raises -> String:
-    var at = url.find(_SIG_MARKER)
+    var at = url.find(_SIG_MARKER).or_else(-1)
     assert_true(at > 0, "no signature in " + url)
     return String(url[byte = at + _SIG_MARKER.byte_length() :])
 
@@ -525,7 +525,7 @@ def test_headers_join_duplicates_and_refuse_host() raises:
     h.append(GcsV4Header("X-b", "3"))
     var cr = _cr("storage.googleapis.com", h)
     assert_true(
-        cr.find("\nhost:storage.googleapis.com\nx-a:1\nx-b:2,3\n\nhost;x-a;x-b\n")
+        cr.find("\nhost:storage.googleapis.com\nx-a:1\nx-b:2,3\n\nhost;x-a;x-b\n").or_else(-1)
         > 0,
         cr,
     )
@@ -560,8 +560,8 @@ def test_header_refusals() raises:
         _ = _cr("storage.googleapis.com", h)
     except e:
         msg = String(e)
-    assert_true(msg.find("x-goog-encryption-key") >= 0, msg)
-    assert_true(msg.find("secret") < 0, msg)
+    assert_true(msg.find("x-goog-encryption-key").or_else(-1) >= 0, msg)
+    assert_true(msg.find("secret").or_else(-1) < 0, msg)
 
     # A second payload hash, in any case: the header block would carry
     # both values and the payload line one.
@@ -584,18 +584,18 @@ def test_non_ascii_header_value_is_kept_byte_for_byte() raises:
     var h = List[GcsV4Header]()
     h.append(GcsV4Header("x-goog-meta-name", "\tcafé  au  lait "))
     var cr = _cr("storage.googleapis.com", h)
-    assert_true(cr.find("\nx-goog-meta-name:café au lait\n") > 0, cr)
+    assert_true(cr.find("\nx-goog-meta-name:café au lait\n").or_else(-1) > 0, cr)
 
 
 def test_authority_port_is_not_signed() raises:
     # The vectors cover `host:port`; an IPv6 literal is bracketed and keeps
     # its brackets in the signed host.
     var cr = _cr("[::1]:9000", List[GcsV4Header]())
-    assert_true(cr.find("\nhost:[::1]\n") > 0, cr)
+    assert_true(cr.find("\nhost:[::1]\n").or_else(-1) > 0, cr)
     cr = _cr("[::1]", List[GcsV4Header]())
-    assert_true(cr.find("\nhost:[::1]\n") > 0, cr)
+    assert_true(cr.find("\nhost:[::1]\n").or_else(-1) > 0, cr)
     cr = _cr("h.example:8080", List[GcsV4Header]())
-    assert_true(cr.find("\nhost:h.example\n") > 0, cr)
+    assert_true(cr.find("\nhost:h.example\n").or_else(-1) > 0, cr)
 
 
 def test_authority_refusals() raises:
@@ -724,8 +724,8 @@ def test_url_carries_the_signed_authority_and_instant() raises:
         10,
     )
     assert_true(url.startswith("http://h.example:8080/b/o?"), url)
-    assert_true(url.find("%2F20261001%2Fauto%2Fstorage%2Fgoog4_request&") > 0, url)
-    assert_true(url.find("&X-Goog-Date=20261001T090000Z&") > 0, url)
+    assert_true(url.find("%2F20261001%2Fauto%2Fstorage%2Fgoog4_request&").or_else(-1) > 0, url)
+    assert_true(url.find("&X-Goog-Date=20261001T090000Z&").or_else(-1) > 0, url)
 
 
 def test_signing_needs_a_key() raises:

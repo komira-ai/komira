@@ -567,7 +567,7 @@ of these:
   clone; the producer side of an `mpsc` channel),
 - a registration-table op id of the shared reactor.
 
-A task must not hold: an `UnsafePointer` or a `Pointer[` borrow; a worker id or a reactor address
+A task must not hold: a `Pointer`; a worker id or a reactor address
 (`TaskContext.worker_addr`, `TaskContext.reactor_addr`); a `Reactor` or `IoSubsystem`;
 `MorselStepCtx`; a borrowed erased handle (`make_borrowed_erased`, `StateBoundWork`,
 `NestedBorrowBundle`); or a per-thread pool (`PerCorePool`, the TLS session cache, `HttpServer`

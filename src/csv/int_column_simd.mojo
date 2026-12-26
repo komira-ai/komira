@@ -65,11 +65,11 @@
 # single-thread `reader._build_int64_column` keeps its own loop.
 #
 # Safety properties of this module:
-#   * No UnsafePointer in public signatures (only Span / ScannedCells /
+#   * No Pointer in public signatures (only Span / ScannedCells /
 #     CsvReadOptions / Column).
 #   * No wildcard origins in any field (this module has no struct).
 #   * No `unsafe_from_address=Int(...)`.
-#   * No `UnsafePointer(to=struct.field).take_pointee()` partial-moves.
+#   * No `Pointer(to=struct.field).unsafe_take_pointee()` partial-moves.
 #   * No additive parallel API — `_build_int64_column` calls into this
 #     module; there is no second public column-builder surface.
 #   * No byte-erased fn-ptr dispatch.

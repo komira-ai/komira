@@ -263,7 +263,7 @@ def test_round_trip() raises:
     assert_true(not Bool(back.cells[3].komira))
     assert_equal(back.cells[3].value.text(), String("UNVERIFIED:not run"))
     assert_equal(back.run.pass_max, 1.05)
-    assert_true(text.find(String("warmup_runs")) < 0)
+    assert_true(text.find(String("warmup_runs")).or_else(-1) < 0)
     assert_equal(back.run.scale_kind, String("sf"))
     assert_equal(back.run.scale_value, 10)
     assert_equal(back.env.hostclass, String("bench-class-a"))
@@ -275,10 +275,10 @@ def test_round_trip() raises:
 
 def test_text_shape() raises:
     var text = write_result_json(_sample())
-    assert_true(text.find(String("\n")) < 0)
+    assert_true(text.find(String("\n")).or_else(-1) < 0)
     assert_true(text.startswith(String('{"schema":"komira-bench-result/3","run":')))
-    assert_true(text.find(String('"scale":{"sf":10}')) >= 0)
-    assert_true(text.find(String('"summary":{')) >= 0)
+    assert_true(text.find(String('"scale":{"sf":10}')).or_else(-1) >= 0)
+    assert_true(text.find(String('"summary":{')).or_else(-1) >= 0)
 
 
 def test_runs_and_faults_round_trip() raises:
@@ -299,7 +299,7 @@ def test_runs_and_faults_round_trip() raises:
     assert_equal(k.first_ms().value(), 99.0)
     assert_equal(k.first_minor.value(), Int64(7000))
     assert_equal(k.first_major.value(), Int64(4))
-    assert_true(text.find(String('"first_run":{"ms":')) >= 0)
+    assert_true(text.find(String('"first_run":{"ms":')).or_else(-1) >= 0)
     assert_equal(back.cells[1].duckdb.value().first_minor.value(), Int64(6000))
     assert_true(not Bool(back.cells[0].duckdb.value().first_minor))
     # the faults of each run
@@ -313,17 +313,17 @@ def test_runs_and_faults_round_trip() raises:
     assert_equal(len(back.cells[0].duckdb.value().minor_faults), 0)
     assert_equal(len(back.cells[0].duckdb.value().major_faults), 0)
     assert_equal(len(back.cells[1].duckdb.value().minor_faults), 2)
-    assert_true(text.find(String('"minor_faults":null,"major_faults":null')) >= 0)
+    assert_true(text.find(String('"minor_faults":null,"major_faults":null')).or_else(-1) >= 0)
     # the first-run ratio of each cell, beside its steady-state ratio
     assert_equal(back.cells[0].ratio.value(), 1.5)
     assert_equal(back.cells[0].first_ratio.value(), 3.0)
     assert_equal(back.cells[1].first_ratio.value(), 1.0)
     assert_true(not Bool(back.cells[2].first_ratio))
     assert_true(not Bool(back.cells[3].first_ratio))
-    assert_true(text.find(String('"first_ratio":null')) >= 0)
-    assert_true(text.find(String('"geomean_first_run":')) >= 0)
-    assert_true(text.find(String("steady-state geomean")) >= 0)
-    assert_true(text.find(String("first-run geomean")) >= 0)
+    assert_true(text.find(String('"first_ratio":null')).or_else(-1) >= 0)
+    assert_true(text.find(String('"geomean_first_run":')).or_else(-1) >= 0)
+    assert_true(text.find(String("steady-state geomean")).or_else(-1) >= 0)
+    assert_true(text.find(String("first-run geomean")).or_else(-1) >= 0)
 
 
 def _value_end(text: String, at: Int) -> Int:
@@ -351,7 +351,7 @@ def _nth_member(text: String, key: String, nth: Int) raises -> Int:
     var needle = String('"') + key + String('":')
     var at = -1
     for _ in range(nth + 1):
-        at = text.find(needle, at + 1)
+        at = text.find(needle, at + 1).or_else(-1)
         assert_true(at >= 0)
     return at
 
@@ -371,12 +371,12 @@ def _cut_all(text: String, key: String) raises -> String:
     """`text` without every member named `key` (each preceded by a comma)."""
     var needle = String(',"') + key + String('":')
     var out = text.copy()
-    var at = out.find(needle)
+    var at = out.find(needle).or_else(-1)
     assert_true(at >= 0)
     while at >= 0:
         var end = _value_end(out, at + needle.byte_length())
         out = String(out[byte=0:at]) + String(out[byte = end : out.byte_length()])
-        at = out.find(needle)
+        at = out.find(needle).or_else(-1)
     return out^
 
 
@@ -396,22 +396,22 @@ def _as_schema_2(text: String) raises -> String:
     t = _cut_all(t, String("median_first_run"))
     t = t.replace(String("steady-state geomean"), String("geomean"))
     t = t.replace(String("steady-state median"), String("median"))
-    var from_at = t.find(String(" | first-run geomean"))
+    var from_at = t.find(String(" | first-run geomean")).or_else(-1)
     assert_true(from_at >= 0)
     while from_at >= 0:
-        var to_at = t.find(String('"'), from_at)
+        var to_at = t.find(String('"'), from_at).or_else(-1)
         t = String(t[byte=0:from_at]) + String(t[byte = to_at : t.byte_length()])
-        from_at = t.find(String(" | first-run geomean"))
+        from_at = t.find(String(" | first-run geomean")).or_else(-1)
     return t^
 
 
 def test_reader_reads_schema_2_derived_from_a_current_document() raises:
     var good = write_result_json(_sample())
     var old = _as_schema_2(good)
-    assert_true(old.find(String("runs_ms")) < 0)
-    assert_true(old.find(String("first")) < 0)
-    assert_true(old.find(String("check_runs")) < 0)
-    assert_true(old.find(String("n_departure")) >= 0)
+    assert_true(old.find(String("runs_ms")).or_else(-1) < 0)
+    assert_true(old.find(String("first")).or_else(-1) < 0)
+    assert_true(old.find(String("check_runs")).or_else(-1) < 0)
+    assert_true(old.find(String("n_departure")).or_else(-1) >= 0)
     var back = parse_result_json(old)
     assert_equal(back.cells[0].id, String("tpch/q01"))
     assert_equal(back.cells[0].komira.value().ms, 3.0)
@@ -548,7 +548,7 @@ def _refusal(text: String) -> String:
 
 def test_schema_3_round_trip() raises:
     var text = write_result_json(_sample())
-    assert_true(text.find(String('"schema":"komira-bench-result/3"')) >= 0)
+    assert_true(text.find(String('"schema":"komira-bench-result/3"')).or_else(-1) >= 0)
     assert_true(_refusal(text) == String(""))
     assert_equal(write_result_json(parse_result_json(text)), text)
 
@@ -613,7 +613,7 @@ def _check_committed(text: String) raises:
 
 def test_reader_reads_a_schema_2_document_as_the_previous_writer_wrote_it() raises:
     var text = _schema_2_document()
-    assert_true(text.find(String('"n_departure":0')) >= 0)
+    assert_true(text.find(String('"n_departure":0')).or_else(-1) >= 0)
     _check_committed(text)
     var back = parse_result_json(text)
     assert_equal(back.cells[0].verdict, String("FAIL"))
@@ -625,8 +625,8 @@ def test_reader_reads_a_schema_2_document_as_the_previous_writer_wrote_it() rais
 
 def test_reader_reads_a_schema_2_departure_document_with_its_clause() raises:
     var text = _schema_2_departure_document()
-    assert_true(text.find(String('"n_departure":1')) >= 0)
-    assert_true(text.find(String("| DEPARTURE 1/1 |")) >= 0)
+    assert_true(text.find(String('"n_departure":1')).or_else(-1) >= 0)
+    assert_true(text.find(String("| DEPARTURE 1/1 |")).or_else(-1) >= 0)
     var back = parse_result_json(text)
     assert_equal(back.cells[0].value.text(), String("DEPARTURE:") + String(_HUGEINT_REASON))
     assert_equal(back.cells[0].verdict, String("DEPARTURE"))
@@ -663,7 +663,7 @@ def test_an_unverified_cell_keeps_its_check_runs() raises:
     var r = _sample()
     r.cells.append(_unverified_cell())
     var text = write_result_json(r)
-    assert_true(text.find(String('"check_runs":{"komira":{"ms":')) >= 0)
+    assert_true(text.find(String('"check_runs":{"komira":{"ms":')).or_else(-1) >= 0)
     var back = parse_result_json(text)
     assert_equal(write_result_json(back), text)
     ref c = back.cells[5]
@@ -697,14 +697,14 @@ def test_an_unverified_cell_keeps_its_check_runs() raises:
 
 def test_reader_refuses_schema_1_naming_both_versions() raises:
     var good = write_result_json(_sample())
-    var at = good.find(String('"run":'))
+    var at = good.find(String('"run":')).or_else(-1)
     assert_true(at > 0)
     var old = String('{"schema":"komira-bench-result/1",') + String(good[byte=at:])
     var msg = _refusal(old)
-    assert_true(msg.find(String("BenchResultError: schema")) >= 0)
-    assert_true(msg.find(String("komira-bench-result/1")) >= 0)
-    assert_true(msg.find(String("komira-bench-result/2")) >= 0)
-    assert_true(msg.find(String("komira-bench-result/3")) >= 0)
+    assert_true(msg.find(String("BenchResultError: schema")).or_else(-1) >= 0)
+    assert_true(msg.find(String("komira-bench-result/1")).or_else(-1) >= 0)
+    assert_true(msg.find(String("komira-bench-result/2")).or_else(-1) >= 0)
+    assert_true(msg.find(String("komira-bench-result/3")).or_else(-1) >= 0)
 
 
 def test_reader_refuses_a_ratio_on_an_unverified_cell() raises:
@@ -715,7 +715,7 @@ def test_reader_refuses_a_ratio_on_an_unverified_cell() raises:
     assert_true(_write_refused(r))
     var good = write_result_json(_sample())
     var old = String('"ratio":null,"verdict":"NO_RATIO"')
-    var at = good.find(old)
+    var at = good.find(old).or_else(-1)
     assert_true(at >= 0)
     var tampered = (
         String(good[byte=0:at])
@@ -919,7 +919,7 @@ def test_details_refuse_paths() raises:
 def _with_number(text: String, key: String, start_at: Int, new: Float64) raises -> String:
     """`text` with the number after the first `key` at or past `start_at`
     replaced by `new`."""
-    var at = text.find(key, start_at)
+    var at = text.find(key, start_at).or_else(-1)
     assert_true(at >= 0)
     var from_at = at + key.byte_length()
     var to_at = from_at
@@ -936,8 +936,8 @@ def _with_number(text: String, key: String, start_at: Int, new: Float64) raises 
 def test_reader_tolerates_the_last_digits_of_the_geomean() raises:
     var good = write_result_json(_sample())
     var key = String('"geomean_ratio_verified":')
-    var summary_at = good.find(String('"summary":{'))
-    var at = good.find(key, summary_at) + key.byte_length()
+    var summary_at = good.find(String('"summary":{')).or_else(-1)
+    var at = good.find(key, summary_at).or_else(-1) + key.byte_length()
     var to_at = at
     var b = good.as_bytes()
     while b[to_at] != 0x2C:

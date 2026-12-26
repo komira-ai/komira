@@ -24,7 +24,7 @@
 #   * COMPACT_ARRAY:   UNSIGNED_VARINT(count+1) (0 == null) (header only)
 #   * TAG_BUFFER:      UNSIGNED_VARINT(tagged-field-count); 0 == empty
 #
-# Encapsulation: ZERO UnsafePointer in any public signature. The
+# Encapsulation: ZERO Pointer in any public signature. The
 # encoder owns a `List[UInt8]`; the decoder borrows a `Span[UInt8, origin]`
 # via a typed cursor. No raw pointer arithmetic, no wildcard origins, no
 # `unsafe_from_address`. All byte access is index-checked through the cursor.

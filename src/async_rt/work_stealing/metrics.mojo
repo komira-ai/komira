@@ -21,8 +21,8 @@
 from std.bit import count_leading_zeros
 from std.memory import (
     OwnedPointer,
-    alloc,
 )
+from std.memory.alloc import unsafe_alloc
 
 from atomic_alias import AtomicI64
 
@@ -89,7 +89,7 @@ struct WorkStealingMetrics(Copyable, Movable):
 
 
 def _new_counter() -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicI64 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
     # which frees it.

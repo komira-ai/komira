@@ -668,9 +668,9 @@ gets no promise.
 
   Some of those private values hold owned pointers inside (`Expr`'s children are `OwnedPointer`s,
   and `ParamTable`'s resident batches hold an `ArcPointer`). No public field or signature of
-  `komira_direct` names them, which is what M1 asks. `komira_direct` adds no `UnsafePointer` and no
+  `komira_direct` names them, which is what M1 asks. `komira_direct` adds no `Pointer` and no
   pointer of its own.
-- **No FFI.** `komira_direct` calls no foreign function and has no `UnsafePointer`, so it needs no
+- **No FFI.** `komira_direct` calls no foreign function and has no `Pointer`, so it needs no
   `# SAFETY:` or `# FFI-BOUNDARY:` comment and no row in `tests/pointer_lint_ffi.tsv`. Native code
   stays in the engine libraries that own it. `//:pointer_lint` runs over it like every library.
 - **Packaging (M11).** It is a `mojo_package` from its first commit: one `.mojoc`, `deps` naming

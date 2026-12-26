@@ -409,7 +409,7 @@ def copy_checks_the_source[S: RefinedStore](store: S) raises:
         _ = store.copy_object(Path.parse("cp/missing"), String(""), Path.parse("cp/no"))
     except e:
         k = kind(e)
-        assert_true(String(e).find("cp/missing") >= 0, "the source is named")
+        assert_true(String(e).find("cp/missing").or_else(-1) >= 0, "the source is named")
     assert_equal(k, Int(STORE_ERR_NOT_FOUND))
 
 

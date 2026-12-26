@@ -158,9 +158,9 @@ def _check(
                 + ")"
             )
         elif (
-            got.refusal.find("DECIMAL(") < 0
-            and got.refusal.find("INT") < 0
-            and got.refusal.find("Overflow") < 0
+            got.refusal.find("DECIMAL(").or_else(-1) < 0
+            and got.refusal.find("INT").or_else(-1) < 0
+            and got.refusal.find("Overflow").or_else(-1) < 0
         ):
             problems.append(
                 where_text
@@ -280,10 +280,10 @@ def _lowered_plan(mut ctx: EngineContext, where_text: String) raises -> String:
 
 def _filter_of(plan: String) -> String:
     """The `filter=` text of the plan's source line, or the whole plan."""
-    var at = plan.find("filter=")
+    var at = plan.find("filter=").or_else(-1)
     if at < 0:
         return plan
-    var end = plan.find("\n", at)
+    var end = plan.find("\n", at).or_else(-1)
     if end < 0:
         end = plan.byte_length()
     return String(plan[byte=at:end])
@@ -308,8 +308,8 @@ def _decimal_literal(value: String, type_name: String) raises -> String:
 
 def _scale_of(type_name: String) raises -> String:
     """`DECIMAL(w,s)` -> `w,s`."""
-    var open = type_name.find("(")
-    var close = type_name.find(")")
+    var open = type_name.find("(").or_else(-1)
+    var close = type_name.find(")").or_else(-1)
     assert_true(
         open >= 0 and close > open, type_name + " is not a DECIMAL(w,s) type"
     )
@@ -329,7 +329,7 @@ def check_folded_constants() raises:
         var want = _decimal_literal(cells[3], type_name)
         try:
             var plan = _lowered_plan(ctx, "a = " + expr)
-            if plan.find(want) < 0:
+            if plan.find(want).or_else(-1) < 0:
                 problems.append(
                     expr
                     + ": DuckDB gives "
@@ -374,10 +374,10 @@ def check_fold_refusals() raises:
                     expr + ": DuckDB raises an error, komira folds it"
                 )
             elif (
-                message.find("DECIMAL(") < 0
-                and message.find("scale") < 0
-                and message.find("INT") < 0
-                and message.find("Overflow") < 0
+                message.find("DECIMAL(").or_else(-1) < 0
+                and message.find("scale").or_else(-1) < 0
+                and message.find("INT").or_else(-1) < 0
+                and message.find("Overflow").or_else(-1) < 0
             ):
                 problems.append(
                     expr
@@ -401,15 +401,15 @@ def check_q6_bounds() raises:
     )
     # 0.06 - 0.01 and 0.06 + 0.01 are DECIMAL(4, 2) in DuckDB: 0.05 and 0.07.
     assert_true(
-        plan.find("ScalarValue(decimal128(4,2), hi=0, lo=5)") >= 0,
+        plan.find("ScalarValue(decimal128(4,2), hi=0, lo=5)").or_else(-1) >= 0,
         "the lower bound is not the DECIMAL(4,2) 0.05: " + _filter_of(plan),
     )
     assert_true(
-        plan.find("ScalarValue(decimal128(4,2), hi=0, lo=7)") >= 0,
+        plan.find("ScalarValue(decimal128(4,2), hi=0, lo=7)").or_else(-1) >= 0,
         "the upper bound is not the DECIMAL(4,2) 0.07: " + _filter_of(plan),
     )
     assert_true(
-        plan.find("float64") < 0,
+        plan.find("float64").or_else(-1) < 0,
         "the plan still holds a float literal: " + _filter_of(plan),
     )
 

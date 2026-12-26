@@ -19,7 +19,7 @@
 #      FOREVER in this design.
 #
 # Encapsulation: the public API exposes only typed values (AvroSchema,
-# String, UInt64, ArrowType, raised errors). No UnsafePointer crosses any
+# String, UInt64, ArrowType, raised errors). No Pointer crosses any
 # module boundary. Internal storage uses owned List/String only.
 # =============================================================================
 
@@ -312,7 +312,7 @@ struct AvroSchema(Movable):
 
     Internal storage is a flat arena of AvroNode; child links are arena
     indices. Because `_build_node` appends children before their parent, the
-    root is the LAST-appended node — `root_idx` records it. No UnsafePointer.
+    root is the LAST-appended node — `root_idx` records it. No Pointer.
     """
 
     var nodes: List[AvroNode]

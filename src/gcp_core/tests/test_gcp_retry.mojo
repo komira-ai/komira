@@ -120,7 +120,7 @@ def test_default_retryable_set_is_unavailable_only() raises:
             assert_false(c.classify_code(code).throttled)
             continue
         assert_false(d.retry, String("retried code ") + String(code))
-        assert_true(d.reason.find("not retryable") >= 0, d.reason)
+        assert_true(d.reason.find("not retryable").or_else(-1) >= 0, d.reason)
 
 
 def test_must_never_codes_cannot_be_added() raises:
@@ -176,11 +176,11 @@ def test_attempt_limit_and_deadline() raises:
     assert_true(p.decide(2, 0, c.classify_code(CODE_UNAVAILABLE), hi).retry)
     var d = p.decide(3, 0, c.classify_code(CODE_UNAVAILABLE), hi)
     assert_false(d.retry)
-    assert_true(d.reason.find("gave up after 3 attempts") >= 0, d.reason)
+    assert_true(d.reason.find("gave up after 3 attempts").or_else(-1) >= 0, d.reason)
     # Second retry waits up to 2000 ms; at 3500 ms elapsed that ends past 5000.
     var late = p.decide(2, 3500, c.classify_code(CODE_UNAVAILABLE), hi)
     assert_false(late.retry)
-    assert_true(late.reason.find("deadline") >= 0, late.reason)
+    assert_true(late.reason.find("deadline").or_else(-1) >= 0, late.reason)
     var lo = FixedRng(0)
     assert_true(p.decide(2, 3500, c.classify_code(CODE_UNAVAILABLE), lo).retry)
 
@@ -208,7 +208,7 @@ def test_retry_info_is_the_server_delay() raises:
     # even when the jittered backoff would be 0.
     var err = parse_gcp_status("GET", "S", 503, _envelope("UNAVAILABLE", "3.5s"))
     assert_equal(err.retry_delay_ms, 3500)
-    assert_true(err.message().find("RetryInfo 3500 ms") >= 0, err.message())
+    assert_true(err.message().find("RetryInfo 3500 ms").or_else(-1) >= 0, err.message())
     var c = GcpRetryClassifier()
     var v = c.classify(err)
     assert_true(v.retryable)
@@ -221,7 +221,7 @@ def test_retry_info_is_the_server_delay() raises:
     var long_err = parse_gcp_status("GET", "S", 503, _envelope("UNAVAILABLE", "120s"))
     var g = gcp_retry_policy().decide(1, 0, c.classify(long_err), lo)
     assert_false(g.retry)
-    assert_true(g.reason.find("server asked to wait 120000 ms") >= 0, g.reason)
+    assert_true(g.reason.find("server asked to wait 120000 ms").or_else(-1) >= 0, g.reason)
     # RetryInfo on a non-retryable code does not make it retryable.
     var denied = parse_gcp_status("GET", "S", 403, _envelope("PERMISSION_DENIED", "1s"))
     assert_false(c.classify(denied).retryable)

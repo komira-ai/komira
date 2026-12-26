@@ -94,7 +94,7 @@ def _lower(s: String) -> String:
 def _content_length(head_lower: String) -> Int:
     """The Content-Length in a lower-cased request head, or 0."""
     var key = "content-length:"
-    var at = head_lower.find(key)
+    var at = head_lower.find(key).or_else(-1)
     if at < 0:
         return 0
     var bytes = head_lower.as_bytes()

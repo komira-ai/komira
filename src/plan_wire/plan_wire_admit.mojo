@@ -180,7 +180,7 @@
 # separately capped by `PLAN_WIRE_MAX_NODES`.
 #
 # Encapsulation: pure index arithmetic over a borrowed `List[UInt8]`. No
-# UnsafePointer, no Span stored anywhere, nothing recursive.
+# Pointer, no Span stored anywhere, nothing recursive.
 # =============================================================================
 
 

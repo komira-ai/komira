@@ -201,7 +201,7 @@ def scan_flags(args: List[String], known: List[String]) raises -> FlagValues:
                 + a
                 + String("' (flags are --name=value; job arguments go after --)")
             )
-        var eq = a.find(String("="))
+        var eq = a.find(String("=")).or_else(-1)
         if eq < 0:
             raise Error(
                 String("job supervisor: flag ")

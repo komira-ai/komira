@@ -49,7 +49,8 @@
 # the same shape as `ScanRegistry` in `scan_source/scan_registry.mojo`.
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, UnsafePointer, alloc
+from std.memory import ArcPointer, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from arrow.record_batch import RecordBatch
 from containers.slab import Slab
@@ -336,30 +337,30 @@ def refuse_discover_splits(kind_name: String) raises -> SplitDelta:
 # call only; only the drop arm consumes the home, once, from the destructor.
 
 # SAFETY: private vtable slot type for `_home` (see the block above).
-comptime _EpochFn = def (UnsafePointer[UInt8, MutUntrackedOrigin]) thin -> UInt64
+comptime _EpochFn = def (Pointer[UInt8, MutUntrackedOrigin]) thin -> UInt64
 # SAFETY: private vtable slot type for `_home` (see the block above).
 comptime _IsBoundFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin], UInt32, Int
+    Pointer[UInt8, MutUntrackedOrigin], UInt32, Int
 ) thin -> Bool
 # SAFETY: private vtable slot type for `_home` (see the block above).
 comptime _ResolveSnapshotFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin], ScanBinding
+    Pointer[UInt8, MutUntrackedOrigin], ScanBinding
 ) raises thin -> UInt64
 # SAFETY: private vtable slot type for `_home` (see the block above).
 comptime _BuildBindingFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin], ScanParams
+    Pointer[UInt8, MutUntrackedOrigin], ScanParams
 ) raises thin -> ScanBinding
 # SAFETY: private vtable slot type for `_home` (see the block above).
 comptime _PlanSplitsFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin], ScanRequest
+    Pointer[UInt8, MutUntrackedOrigin], ScanRequest
 ) raises thin -> ScanSplitPlan
 # SAFETY: private vtable slot type for `_home` (see the block above).
 comptime _DiscoverSplitsFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin], ScanRequest, List[String]
+    Pointer[UInt8, MutUntrackedOrigin], ScanRequest, List[String]
 ) raises thin -> SplitDelta
 # SAFETY: private vtable slot type for `_home` (see the block above).
 comptime _OpenSplitFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin],
+    Pointer[UInt8, MutUntrackedOrigin],
     ScanRequest,
     ScanSplit,
     UInt32,
@@ -368,14 +369,14 @@ comptime _OpenSplitFn = def (
 ) raises thin -> ErasedSplitReader
 # SAFETY: private vtable slot type for `_home` (see the block above).
 comptime _ResolveDrainedFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin],
+    Pointer[UInt8, MutUntrackedOrigin],
     ScanRequest,
     ScanParams,
     List[DrainedSplit],
 ) raises thin -> ScanParams
 # SAFETY: private vtable slot type for `_home` (see the block above).
 comptime _DropScanResolverFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin]
+    Pointer[UInt8, MutUntrackedOrigin]
 ) thin -> None
 
 
@@ -402,7 +403,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
     # FIRST FIELD, deliberately: the layout version, readable before any other
     # field is trusted (see `SCAN_RESOLVER_ABI_VERSION`).
     var _abi: UInt32
-    # `_home` owns the raw bytes of the concrete R (`alloc[R](1)` + a move into
+    # `_home` owns the raw bytes of the concrete R (`unsafe_alloc[R](1)` + a move into
     # it + `bitcast[UInt8]()`). CONCRETE origin, ASAP-tracked. The single
     # pointer field — no wildcard origin in any field.
     #
@@ -438,7 +439,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
         constructor: no caller can pair a home with a vtable bound for another
         type, and no pointer or fn-ptr type appears in the signature.
 
-        SAFETY: `alloc[R](1)` + an in-place move puts `resolver` on a fresh heap
+        SAFETY: `unsafe_alloc[R](1)` + an in-place move puts `resolver` on a fresh heap
         slot; `OwnedPointer(unsafe_from_raw_pointer=...)` takes single ownership
         of the byte-cast slot (concrete origin, ASAP-tracked). Every trampoline
         is bound for the SAME `R`, so the in-body reinterpret of the home ptr is
@@ -448,13 +449,13 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
         var position_version = resolver.position_version()
         # SAFETY: one uninitialised slot for R, filled on the next line;
         # `_home` below owns it and `_drop_fn` frees it exactly once.
-        var home_typed = alloc[R](1)
+        var home_typed = unsafe_alloc[R](1)
         # SAFETY: fresh allocation we own; move-construct `resolver` into it.
-        UnsafePointer(to=home_typed[]).unsafe_write(resolver^)
+        Pointer(to=home_typed[]).unsafe_write(resolver^)
         self._abi = SCAN_RESOLVER_ABI_VERSION
         self._home = OwnedPointer[UInt8](
             # SAFETY: `_home` becomes the single owner of the R slot.
-            unsafe_from_raw_pointer=home_typed.bitcast[UInt8]()
+            unsafe_from_raw_pointer=home_typed.unsafe_bitcast[UInt8]()
         )
         self._descriptor = descriptor^
         self._position_version = position_version
@@ -529,7 +530,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
 
     def epoch(self) -> UInt64:
         # SAFETY: as the `_home` field note (a read-only in-place use of R).
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         return self._epoch_fn(p)
@@ -539,7 +540,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
         if kind_id != self._descriptor.kind_id:
             return False
         # SAFETY: as the `_home` field note (a read-only in-place use of R).
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         return self._is_bound_fn(p, kind_id, handle)
@@ -549,7 +550,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
         kind."""
         self._refuse_foreign(binding, String("resolve"))
         # SAFETY: as the `_home` field note (a read-only in-place use of R).
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         return self._resolve_snapshot_fn(p, binding)
@@ -584,7 +585,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
                 + String("}")
             )
         # SAFETY: as the `_home` field note (a read-only in-place use of R).
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         var b = self._build_binding_fn(p, params)
@@ -596,7 +597,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
         foreign or mis-versioned position on the way out."""
         self._refuse_foreign(req.binding, String("plan"))
         # SAFETY: as the `_home` field note (a read-only in-place use of R).
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         var plan = self._plan_splits_fn(p, req)
@@ -610,7 +611,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
         """As `plan_splits`, for splits discovered since."""
         self._refuse_foreign(req.binding, String("discover splits of"))
         # SAFETY: as the `_home` field note (a read-only in-place use of R).
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         var delta = self._discover_splits_fn(p, req, known)
@@ -624,7 +625,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
         self._refuse_foreign(req.binding, String("open"))
         self._refuse_foreign_split(split)
         # SAFETY: as the `_home` field note (a read-only in-place use of R).
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         return self._open_split_fn(
@@ -654,7 +655,7 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
                 String("drained '") + stopped[i].split_key + String("'"),
             )
         # SAFETY: as the `_home` field note (a read-only in-place use of R).
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         return self._resolve_drained_fn(p, req, resolved, stopped)
@@ -690,20 +691,20 @@ struct ErasedScanSourceResolver(ScanSourceResolver, Movable, Deinitable):
 # SAFETY: private trampoline; `home` is the R home bound at construction.
 def _erased_scan_epoch_for[
     R: ScanSourceResolver
-](home: UnsafePointer[UInt8, MutUntrackedOrigin]) -> UInt64:
+](home: Pointer[UInt8, MutUntrackedOrigin]) -> UInt64:
     # SAFETY: `home` holds the live R bound at construction; R is
     # borrowed for this call, neither moved nor freed.
-    var rp = home.bitcast[R]()
+    var rp = home.unsafe_bitcast[R]()
     return rp[].epoch()
 
 
 # SAFETY: private trampoline; `home` is the R home bound at construction.
 def _erased_scan_is_bound_for[
     R: ScanSourceResolver
-](home: UnsafePointer[UInt8, MutUntrackedOrigin], kind_id: UInt32, handle: Int) -> Bool:
+](home: Pointer[UInt8, MutUntrackedOrigin], kind_id: UInt32, handle: Int) -> Bool:
     # SAFETY: `home` holds the live R bound at construction; R is
     # borrowed for this call, neither moved nor freed.
-    var rp = home.bitcast[R]()
+    var rp = home.unsafe_bitcast[R]()
     return rp[].is_bound(kind_id, handle)
 
 
@@ -711,11 +712,11 @@ def _erased_scan_resolve_snapshot_for[
     R: ScanSourceResolver
 ](
     # SAFETY: private trampoline; `home` is the R home bound at construction.
-    home: UnsafePointer[UInt8, MutUntrackedOrigin], binding: ScanBinding
+    home: Pointer[UInt8, MutUntrackedOrigin], binding: ScanBinding
 ) raises -> UInt64:
     # SAFETY: `home` holds the live R bound at construction; R is
     # borrowed for this call, neither moved nor freed.
-    var rp = home.bitcast[R]()
+    var rp = home.unsafe_bitcast[R]()
     return rp[].resolve_snapshot(binding)
 
 
@@ -723,11 +724,11 @@ def _erased_scan_build_binding_for[
     R: ScanSourceResolver
 ](
     # SAFETY: private trampoline; `home` is the R home bound at construction.
-    home: UnsafePointer[UInt8, MutUntrackedOrigin], params: ScanParams
+    home: Pointer[UInt8, MutUntrackedOrigin], params: ScanParams
 ) raises -> ScanBinding:
     # SAFETY: `home` holds the live R bound at construction; R is
     # borrowed for this call, neither moved nor freed.
-    var rp = home.bitcast[R]()
+    var rp = home.unsafe_bitcast[R]()
     return rp[].build_binding(params)
 
 
@@ -735,11 +736,11 @@ def _erased_scan_plan_splits_for[
     R: ScanSourceResolver
 ](
     # SAFETY: private trampoline; `home` is the R home bound at construction.
-    home: UnsafePointer[UInt8, MutUntrackedOrigin], req: ScanRequest
+    home: Pointer[UInt8, MutUntrackedOrigin], req: ScanRequest
 ) raises -> ScanSplitPlan:
     # SAFETY: `home` holds the live R bound at construction; R is
     # borrowed for this call, neither moved nor freed.
-    var rp = home.bitcast[R]()
+    var rp = home.unsafe_bitcast[R]()
     return rp[].plan_splits(req)
 
 
@@ -747,13 +748,13 @@ def _erased_scan_discover_splits_for[
     R: ScanSourceResolver
 ](
     # SAFETY: private trampoline; `home` is the R home bound at construction.
-    home: UnsafePointer[UInt8, MutUntrackedOrigin],
+    home: Pointer[UInt8, MutUntrackedOrigin],
     req: ScanRequest,
     known: List[String],
 ) raises -> SplitDelta:
     # SAFETY: `home` holds the live R bound at construction; R is
     # borrowed for this call, neither moved nor freed.
-    var rp = home.bitcast[R]()
+    var rp = home.unsafe_bitcast[R]()
     return rp[].discover_splits(req, known)
 
 
@@ -761,7 +762,7 @@ def _erased_scan_open_split_for[
     R: ScanSourceResolver
 ](
     # SAFETY: private trampoline; `home` is the R home bound at construction.
-    home: UnsafePointer[UInt8, MutUntrackedOrigin],
+    home: Pointer[UInt8, MutUntrackedOrigin],
     req: ScanRequest,
     split: ScanSplit,
     kind_id: UInt32,
@@ -771,7 +772,7 @@ def _erased_scan_open_split_for[
     """Open R's reader and erase it here, where `R.Reader` is still known."""
     # SAFETY: `home` holds the live R bound at construction; R is
     # borrowed for this call, neither moved nor freed.
-    var rp = home.bitcast[R]()
+    var rp = home.unsafe_bitcast[R]()
     var reader = rp[].open_split(req, split)
     return ErasedSplitReader.erase[R.Reader](
         reader^, kind_id, position_version, String(kind_name), String(split.split_key)
@@ -782,21 +783,21 @@ def _erased_scan_resolve_drained_for[
     R: ScanSourceResolver
 ](
     # SAFETY: private trampoline; `home` is the R home bound at construction.
-    home: UnsafePointer[UInt8, MutUntrackedOrigin],
+    home: Pointer[UInt8, MutUntrackedOrigin],
     req: ScanRequest,
     resolved: ScanParams,
     stopped: List[DrainedSplit],
 ) raises -> ScanParams:
     # SAFETY: `home` holds the live R bound at construction; R is
     # borrowed for this call, neither moved nor freed.
-    var rp = home.bitcast[R]()
+    var rp = home.unsafe_bitcast[R]()
     return rp[].resolve_drained(req, resolved.copy(), stopped)
 
 
 # SAFETY: private trampoline; `home` is the R home bound at construction.
 def _erased_scan_drop_for[
     R: ScanSourceResolver
-](home: UnsafePointer[UInt8, MutUntrackedOrigin]):
+](home: Pointer[UInt8, MutUntrackedOrigin]):
     """Reconstruct ONE `OwnedPointer[R]` over the home bytes and let it run R's
     destructor + free the allocation in a single tracked consume.
 
@@ -806,7 +807,7 @@ def _erased_scan_drop_for[
     """
     # SAFETY: rebuilds the single owner of the home whose free `__deinit__`
     # relinquished, so destroy + free run exactly once.
-    var owned = OwnedPointer[R](unsafe_from_raw_pointer=home.bitcast[R]())
+    var owned = OwnedPointer[R](unsafe_from_raw_pointer=home.unsafe_bitcast[R]())
     var r = owned^.into_inner()
     _ = r^
 

@@ -15,7 +15,7 @@
 # =============================================================================
 
 from std.collections.optional import Optional
-from std.memory import OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
 from std.sys import size_of
 
 from arrow.column import Column
@@ -293,15 +293,15 @@ struct SlabHashAggSinkStructCorr[
                     part_eids[k] = entry_ids[r]
                     part_x[k] = x_arr_f64.get_typed[Float64](r)
                     part_y[k] = y_arr_f64.get_typed[Float64](r)
-                var part_eids_span = Span[Int32, origin_of(part_eids)](
+                var part_eids_span = Span(
                     unsafe_ptr=part_eids.unsafe_ptr(), length=n_p,
                 )
-                var part_x_bytes = Span[UInt8, origin_of(part_x)](
-                    unsafe_ptr=part_x.unsafe_ptr().bitcast[UInt8](),
+                var part_x_bytes = Span(
+                    unsafe_ptr=part_x.unsafe_ptr().unsafe_bitcast[UInt8](),
                     length=n_p * 8,
                 )
-                var part_y_bytes = Span[UInt8, origin_of(part_y)](
-                    unsafe_ptr=part_y.unsafe_ptr().bitcast[UInt8](),
+                var part_y_bytes = Span(
+                    unsafe_ptr=part_y.unsafe_ptr().unsafe_bitcast[UInt8](),
                     length=n_p * 8,
                 )
                 ref part_storage = sink_global.partition_storage_ref(
@@ -332,15 +332,15 @@ struct SlabHashAggSinkStructCorr[
                     part_eids[k] = entry_ids[r]
                     part_x[k] = Float64(x_arr_i64.get_typed[Int64](r))
                     part_y[k] = Float64(y_arr_i64.get_typed[Int64](r))
-                var part_eids_span = Span[Int32, origin_of(part_eids)](
+                var part_eids_span = Span(
                     unsafe_ptr=part_eids.unsafe_ptr(), length=n_p,
                 )
-                var part_x_bytes = Span[UInt8, origin_of(part_x)](
-                    unsafe_ptr=part_x.unsafe_ptr().bitcast[UInt8](),
+                var part_x_bytes = Span(
+                    unsafe_ptr=part_x.unsafe_ptr().unsafe_bitcast[UInt8](),
                     length=n_p * 8,
                 )
-                var part_y_bytes = Span[UInt8, origin_of(part_y)](
-                    unsafe_ptr=part_y.unsafe_ptr().bitcast[UInt8](),
+                var part_y_bytes = Span(
+                    unsafe_ptr=part_y.unsafe_ptr().unsafe_bitcast[UInt8](),
                     length=n_p * 8,
                 )
                 ref part_storage = sink_global.partition_storage_ref(
@@ -554,11 +554,11 @@ struct SlabHashAggSinkStructCorr[
                 var n_p = part_storage.num_groups()
                 if n_p > 0:
                     var part_k0_bytes = Span[UInt8, origin_of(k0_arr)](
-                        unsafe_ptr=(k0_ptr + k_offset_groups).bitcast[UInt8](),
+                        unsafe_ptr=(k0_ptr + k_offset_groups).unsafe_bitcast[UInt8](),
                         length=n_p * 8,
                     )
                     var part_k1_bytes = Span[UInt8, origin_of(k1_arr)](
-                        unsafe_ptr=(k1_ptr + k_offset_groups).bitcast[UInt8](),
+                        unsafe_ptr=(k1_ptr + k_offset_groups).unsafe_bitcast[UInt8](),
                         length=n_p * 8,
                     )
                     part_storage.finalize_keys_multi_2col(
@@ -577,7 +577,7 @@ struct SlabHashAggSinkStructCorr[
                 var n_p = part_storage.num_groups()
                 if n_p > 0:
                     var part_k_bytes = Span[UInt8, origin_of(k_arr)](
-                        unsafe_ptr=(k_ptr + k_offset_groups).bitcast[UInt8](),
+                        unsafe_ptr=(k_ptr + k_offset_groups).unsafe_bitcast[UInt8](),
                         length=n_p * 8,
                     )
                     part_storage.finalize_keys_int64(part_k_bytes)
@@ -596,7 +596,7 @@ struct SlabHashAggSinkStructCorr[
             if n_p == 0:
                 continue
             var part_bytes = Span[UInt8, origin_of(arr)](
-                unsafe_ptr=(arr_ptr + offset).bitcast[UInt8](),
+                unsafe_ptr=(arr_ptr + offset).unsafe_bitcast[UInt8](),
                 length=n_p * size_of[Scalar[DType.float64]](),
             )
             part_storage.finalize_aggregator_with_struct[

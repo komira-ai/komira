@@ -298,7 +298,7 @@ def test_an_ALLOW_is_POSTED_with_its_context_and_no_error() raises:
     assert_equal(transport.post_count, 1)
     assert_equal(transport.error_count, 0)
     assert_true(_is_authorized_of(transport.last_payload))
-    assert_true(transport.last_payload.find(String("subject-proven")) >= 0)
+    assert_true(transport.last_payload.find(String("subject-proven")).or_else(-1) >= 0)
     # And the decider was handed the REAL parsed fields, not a default event.
     assert_equal(authorizer.authorize_count, 1)
     assert_equal(authorizer.seen_route_key, String("POST /v1/messages"))
@@ -344,7 +344,7 @@ def test_UNAVAILABLE_takes_the_ERROR_channel_and_POSTS_NO_VERDICT() raises:
     assert_equal(transport.post_count, 0)
     assert_equal(transport.last_payload, String(""))
     assert_true(
-        transport.last_error.find(String("authorizer-cannot-decide")) >= 0
+        transport.last_error.find(String("authorizer-cannot-decide")).or_else(-1) >= 0
     )
 
 
@@ -396,7 +396,7 @@ def test_an_UNPARSEABLE_event_never_reaches_the_decider_and_posts_no_verdict() r
     assert_equal(transport.post_count, 0)
     assert_equal(transport.last_payload, String(""))
     assert_true(
-        transport.last_error.find(String("authorizer-event-unparseable")) >= 0
+        transport.last_error.find(String("authorizer-event-unparseable")).or_else(-1) >= 0
     )
 
 
@@ -418,7 +418,7 @@ def test_a_RAISING_decider_takes_the_ERROR_channel_and_posts_no_verdict() raises
     assert_equal(transport.error_count, 1)
     assert_equal(transport.post_count, 0)
     assert_equal(transport.last_payload, String(""))
-    assert_true(transport.last_error.find(String("authorizer-raised")) >= 0)
+    assert_true(transport.last_error.find(String("authorizer-raised")).or_else(-1) >= 0)
 
 
 # =============================================================================

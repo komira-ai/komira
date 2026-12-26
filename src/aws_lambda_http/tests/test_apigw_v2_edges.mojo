@@ -83,7 +83,7 @@ def _must_raise_naming(event: String, needle: String) raises:
         msg = String(e)
     if not raised:
         raise Error(String("expected a refusal naming: ") + needle)
-    if msg.find(needle) < 0:
+    if msg.find(needle).or_else(-1) < 0:
         raise Error(
             String("refusal does not name '") + needle + String("': ") + msg
         )

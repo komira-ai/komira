@@ -104,10 +104,10 @@ def test_the_same_value_at_another_scale_fails_with_a_type_message() raises:
     assert_equal(len(v.type_reasons), 1)
     assert_equal(len(v.reasons), 1, "the values are equal: the type is the only failure")
     ref why = v.type_reasons[0]
-    assert_true(why.find(String("column 0")) >= 0, why)
-    assert_true(why.find(String("declared type")) >= 0, why)
-    assert_true(why.find(String("DECIMAL(38,2)")) >= 0, why)
-    assert_true(why.find(String("DECIMAL(38,4)")) >= 0, why)
+    assert_true(why.find(String("column 0")).or_else(-1) >= 0, why)
+    assert_true(why.find(String("declared type")).or_else(-1) >= 0, why)
+    assert_true(why.find(String("DECIMAL(38,2)")).or_else(-1) >= 0, why)
+    assert_true(why.find(String("DECIMAL(38,4)")).or_else(-1) >= 0, why)
     assert_equal(v.reasons[0], why)
 
 
@@ -126,8 +126,8 @@ def test_a_whole_number_as_bigint_against_decimal_18_0_fails() raises:
     assert_false(v.identical)
     assert_equal(len(v.type_reasons), 1)
     assert_equal(len(v.reasons), 1, "equal whole values: only the type differs")
-    assert_true(v.type_reasons[0].find(String("BIGINT")) >= 0, v.type_reasons[0])
-    assert_true(v.type_reasons[0].find(String("DECIMAL(18,0)")) >= 0, v.type_reasons[0])
+    assert_true(v.type_reasons[0].find(String("BIGINT")).or_else(-1) >= 0, v.type_reasons[0])
+    assert_true(v.type_reasons[0].find(String("DECIMAL(18,0)")).or_else(-1) >= 0, v.type_reasons[0])
     var back = _compare(dec, big)
     assert_false(back.identical, "the other direction fails too")
     assert_equal(len(back.type_reasons), 1)
@@ -146,18 +146,18 @@ def test_an_unmapped_type_is_reported_not_passed() raises:
     var raw = String("TIMESTAMP")
     var mapped = duckdb_declared_type(raw)
     assert_true(is_unmapped(mapped), "TIMESTAMP is in no vocabulary entry: " + mapped)
-    assert_true(mapped.find(raw) >= 0, "the unmapped entry keeps the name it came with: " + mapped)
+    assert_true(mapped.find(raw).or_else(-1) >= 0, "the unmapped entry keeps the name it came with: " + mapped)
     assert_false(is_unmapped(String("BIGINT")))
     var a = _typed_ints(mapped, _one_int())
     var b = _typed_ints(mapped, _one_int())
     var same = _compare(a, b)
     assert_false(same.identical, "an unmapped type never passes, even against itself")
     assert_true(len(same.type_reasons) >= 1)
-    assert_true(same.type_reasons[0].find(String("not in the mapping")) >= 0, same.type_reasons[0])
-    assert_true(same.type_reasons[0].find(raw) >= 0, same.type_reasons[0])
+    assert_true(same.type_reasons[0].find(String("not in the mapping")).or_else(-1) >= 0, same.type_reasons[0])
+    assert_true(same.type_reasons[0].find(raw).or_else(-1) >= 0, same.type_reasons[0])
     var one_side = _compare(a, _typed_ints(String("BIGINT"), _one_int()))
     assert_false(one_side.identical)
-    assert_true(one_side.type_reasons[0].find(String("not in the mapping")) >= 0, one_side.type_reasons[0])
+    assert_true(one_side.type_reasons[0].find(String("not in the mapping")).or_else(-1) >= 0, one_side.type_reasons[0])
 
 
 def _maps(raw: String, want: String) -> Bool:
@@ -189,7 +189,7 @@ def test_the_duckdb_names_map_onto_the_vocabulary() raises:
     for i in range(len(unmapped)):
         var got = duckdb_declared_type(unmapped[i])
         assert_true(is_unmapped(got), String("`") + unmapped[i] + String("` is unmapped, got: ") + got)
-        assert_true(got.find(unmapped[i]) >= 0, "the name it came with is kept: " + got)
+        assert_true(got.find(unmapped[i]).or_else(-1) >= 0, "the name it came with is kept: " + got)
 
 
 def test_types_recorded_on_one_side_only_fail() raises:
@@ -199,7 +199,7 @@ def test_types_recorded_on_one_side_only_fail() raises:
     var v = _compare(typed, bare)
     assert_false(v.identical)
     assert_equal(len(v.type_reasons), 1)
-    assert_true(v.type_reasons[0].find(String("declared types")) >= 0, v.type_reasons[0])
+    assert_true(v.type_reasons[0].find(String("declared types")).or_else(-1) >= 0, v.type_reasons[0])
     var w = _compare(bare, typed)
     assert_false(w.identical)
     assert_equal(len(w.type_reasons), 1)
@@ -232,7 +232,7 @@ def test_signature_of_keeps_the_declared_types() raises:
         _ = signature_of(wrong)
     except e:
         raised = True
-        assert_true(String(e).find(String("declared types")) >= 0, String(e))
+        assert_true(String(e).find(String("declared types")).or_else(-1) >= 0, String(e))
     assert_true(raised, "two types for one column are refused")
 
 

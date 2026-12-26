@@ -74,43 +74,43 @@ from so.status import (
 # SAFETY: `void *`, the context handle: an address returned by `komira_ctx_new`, valid until
 # `komira_ctx_free`; and the run handle, returned by `komira_run_new`, valid until
 # `komira_run_free`. The golden knows one opaque handle type, so both are `komira_handle`.
-comptime Handle = UnsafePointer[NoneType, MutUntrackedOrigin]
+comptime Handle = Pointer[NoneType, MutUntrackedOrigin]
 # SAFETY: `uint8_t *`, a caller-owned output buffer with its capacity beside it.
-comptime _Bytes = UnsafePointer[UInt8, MutUntrackedOrigin]
+comptime _Bytes = Pointer[UInt8, MutUntrackedOrigin]
 # SAFETY: `uint64_t *`, one caller-owned output slot.
-comptime _Len = UnsafePointer[UInt64, MutUntrackedOrigin]
+comptime _Len = Pointer[UInt64, MutUntrackedOrigin]
 # SAFETY: `const char *`, a NUL-terminated string the caller keeps alive for the call; it is
 # copied into a `String` before any use.
-comptime CStr = UnsafePointer[UInt8, MutUntrackedOrigin]
+comptime CStr = Pointer[UInt8, MutUntrackedOrigin]
 # SAFETY: `const uint8_t *`, the bytes of `komira_plan_render`, `komira_plan_stream` (and `_run`),
 # `komira_bind_source`, `komira_add_sql_binding` and `komira_credential_set`: read for their length, copied whole.
-comptime ConstBytes = UnsafePointer[UInt8, MutUntrackedOrigin]
+comptime ConstBytes = Pointer[UInt8, MutUntrackedOrigin]
 # SAFETY: `struct ArrowArrayStream *`, a stream the caller allocated. As an output
 # (`komira_sql_stream`, `komira_plan_stream`, their `_run` forms) it is never read, written once,
 # whole, only on `KOMIRA_OK`; then the caller owns what it holds. As
 # `komira_register_arrow_stream`'s input it is the caller's live stream, drained and released
 # during the call and kept nowhere.
-comptime ArrowStream = UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+comptime ArrowStream = Pointer[CArrowArrayStream, MutUntrackedOrigin]
 
 
 @always_inline
 def _null_handle() -> Handle:
     """The NULL context handle, what `komira_ctx_new` returns on failure."""
     # SAFETY: the stdlib has no null pointer constructor and the tree bans `unsafe_from_address=`.
-    # `Optional[UnsafePointer[...]]` is layout-compatible with the bare pointer and `None` is the
+    # `Optional[Pointer[...]]` is layout-compatible with the bare pointer and `None` is the
     # all-zero bit pattern, so reading the `None` slot as a `Handle` gives NULL. The origin is the
     # handle's own (`MutUntrackedOrigin`, the host's `void *`); the value is only returned to the
     # caller and never dereferenced.
     var none: Optional[Handle] = None
-    return UnsafePointer(to=none).bitcast[Handle]()[]
+    return Pointer(to=none).unsafe_bitcast[Handle]()[]
 
 
 @always_inline
-def _session(ctx: Handle) -> UnsafePointer[Session, MutUntrackedOrigin]:
+def _session(ctx: Handle) -> Pointer[Session, MutUntrackedOrigin]:
     """The session behind a non-NULL handle."""
     # SAFETY: `ctx` was returned by `komira_ctx_new` and has not been passed to `komira_ctx_free`
     # (the handle's contract); every caller tests for NULL first. The slot holds one live `Session`.
-    return ctx.bitcast[Session]()
+    return ctx.unsafe_bitcast[Session]()
 
 
 @export
@@ -151,7 +151,7 @@ def _leak_session(var session: Optional[Session]) -> Handle:
     # SAFETY: `unsafe_leak` relinquishes the OwnedPointer's free, so the only owner of the
     # allocation from here on is whoever holds the returned address; `komira_ctx_free` rebuilds
     # the single OwnedPointer over it.
-    return owned^.unsafe_take_allocation().unsafe_leak().bitcast[NoneType]().unsafe_origin_cast[
+    return owned^.unsafe_take_allocation().unsafe_leak().unsafe_bitcast[NoneType]().unsafe_origin_cast[
         MutUntrackedOrigin
     ]()
 
@@ -170,7 +170,7 @@ def komira_ctx_free(ctx: Handle) abi("C"):
 
 
 def _copy_error_field(
-    session: UnsafePointer[Session, MutUntrackedOrigin],
+    session: Pointer[Session, MutUntrackedOrigin],
     call: String,
     text: String,
     out_buf: _Bytes,
@@ -188,9 +188,9 @@ def _copy_error_field(
 @export
 def komira_last_error(
     ctx: Handle,
-    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    out_buf: Pointer[UInt8, MutUntrackedOrigin],
     out_cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """Copy the session's last error text into `out_buf` (two-call protocol).
 
@@ -210,9 +210,9 @@ def komira_last_error(
 @export
 def komira_last_error_code(
     ctx: Handle,
-    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    out_buf: Pointer[UInt8, MutUntrackedOrigin],
     out_cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """Copy the last error's code (`SQL_SYNTAX_ERROR`; empty when it has
     none) into `out_buf`, as `komira_last_error` copies the text."""
@@ -310,7 +310,7 @@ def _bind_refusal(mut session: Session, e: Error) -> Int32:
 
 
 def _emit(
-    session: UnsafePointer[Session, MutUntrackedOrigin],
+    session: Pointer[Session, MutUntrackedOrigin],
     data: Span[UInt8, _],
     out_buf: _Bytes,
     out_cap: UInt64,
@@ -359,9 +359,9 @@ def komira_register_parquet(ctx: Handle, name: CStr, path: CStr) abi("C") -> Int
 def komira_parquet_schema(
     ctx: Handle,
     path: CStr,
-    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    out_buf: Pointer[UInt8, MutUntrackedOrigin],
     out_cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """Write the Arrow schema of the Parquet file at `path` as `WireSchema` bytes (two-call protocol).
     NULL `ctx`: `KOMIRA_ERR_NULL_CTX`; NULL `path` or `out_len`: `KOMIRA_ERR_NULL_ARG`; an unreadable file:
@@ -383,10 +383,10 @@ def komira_parquet_source(
     path: CStr,
     hive_partitioning: Int32,
     # SAFETY: the caller's buffer of `out_cap` writable bytes, alive for the call (`_emit`).
-    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    out_buf: Pointer[UInt8, MutUntrackedOrigin],
     out_cap: UInt64,
     # SAFETY: the caller's one `uint64_t` slot, alive for the call, written after `_nulls` refuses NULL.
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """Write the `WireParquetSource` of the Parquet files at `path` (a file, a glob or a directory),
     Hive columns as `hive_partitioning` (`KOMIRA_HIVE_*`) asks; errors as `komira_parquet_schema`."""
@@ -408,9 +408,9 @@ def komira_csv_binding(
     delimiter: UInt8,
     has_header: Int32,
     all_varchar: Int32,
-    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    out_buf: Pointer[UInt8, MutUntrackedOrigin],
     out_cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """Write the `WireScanBinding` of the CSV file at `path` (two-call protocol), its schema inferred from a bounded
     prefix (a compressed file is read whole); non-zero `has_header`, `all_varchar` are true; errors as `komira_parquet_schema`."""
@@ -431,9 +431,9 @@ def komira_csv_binding(
 def komira_json_binding(
     ctx: Handle,
     path: CStr,
-    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    out_buf: Pointer[UInt8, MutUntrackedOrigin],
     out_cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """Write the `WireScanBinding` of the JSON file at `path`, JSON Lines or one array of records
     (two-call protocol); errors as `komira_parquet_schema`."""
@@ -453,10 +453,10 @@ def komira_arrow_binding(
     ctx: Handle,
     path: CStr,
     # SAFETY: the caller's buffer of `out_cap` writable bytes, alive for the call (`_emit`).
-    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    out_buf: Pointer[UInt8, MutUntrackedOrigin],
     out_cap: UInt64,
     # SAFETY: the caller's one `uint64_t` slot, alive for the call, written after `_nulls` refuses NULL.
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """Write the `WireScanBinding` of the Arrow IPC file (not a stream) at `path` (two-call
     protocol); errors are those of `komira_parquet_schema`."""
@@ -476,9 +476,9 @@ def komira_plan_render(
     ctx: Handle,
     plan: ConstBytes,
     plan_len: UInt64,
-    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    out_buf: Pointer[UInt8, MutUntrackedOrigin],
     out_cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """Decode the serialized plan `plan[0..plan_len]` and write its text
     (two-call protocol). The plan is not run.
@@ -511,7 +511,7 @@ def komira_credential_add(
     kind: Int32,
     name: CStr,
     # SAFETY: `int32_t *`, one caller-owned slot, written only on KOMIRA_OK.
-    out_id: UnsafePointer[Int32, MutUntrackedOrigin],
+    out_id: Pointer[Int32, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """Open a definition of the credential `name` of kind `kind` (a
     `KOMIRA_CRED_*` constant) and store its id in `*out_id`.
@@ -612,7 +612,7 @@ def komira_credential_seal(ctx: Handle, id: Int32, scope: Int32) abi("C") -> Int
 
 
 def _sql_stream(
-    session: UnsafePointer[Session, MutUntrackedOrigin],
+    session: Pointer[Session, MutUntrackedOrigin],
     call: String,
     sql: CStr,
     control: RunControl,
@@ -682,12 +682,12 @@ def komira_sql_stream(ctx: Handle, sql: CStr, out_stream: ArrowStream) abi("C") 
 
 
 @always_inline
-def _run(run: Handle) -> UnsafePointer[RunControl, MutUntrackedOrigin]:
+def _run(run: Handle) -> Pointer[RunControl, MutUntrackedOrigin]:
     """The run control behind a non-NULL run handle."""
     # SAFETY: `run` was returned by `komira_run_new` and has not been passed to `komira_run_free`
     # (the handle's contract); every caller tests for NULL first. The slot holds one live
     # `RunControl`.
-    return run.bitcast[RunControl]()
+    return run.unsafe_bitcast[RunControl]()
 
 
 @export
@@ -698,7 +698,7 @@ def komira_run_new() abi("C") -> Handle:
     # SAFETY: `unsafe_leak` relinquishes the OwnedPointer's free, so the only owner of the
     # allocation from here on is whoever holds the returned address; `komira_run_free` rebuilds
     # the single OwnedPointer over it.
-    return owned^.unsafe_take_allocation().unsafe_leak().bitcast[NoneType]().unsafe_origin_cast[
+    return owned^.unsafe_take_allocation().unsafe_leak().unsafe_bitcast[NoneType]().unsafe_origin_cast[
         MutUntrackedOrigin
     ]()
 
@@ -738,8 +738,8 @@ def komira_run_progress(
     run: Handle,
     # SAFETY: `uint64_t *`, one caller-owned slot each, written only on
     # KOMIRA_OK.
-    out_done: UnsafePointer[UInt64, MutUntrackedOrigin],
-    out_total: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_done: Pointer[UInt64, MutUntrackedOrigin],
+    out_total: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """Store in `*out_done` the segments finished, and in `*out_total` the
     segments counted, by the runs given `run`. Callable from any thread,
@@ -860,7 +860,7 @@ def komira_register_json(ctx: Handle, name: CStr, path: CStr) abi("C") -> Int32:
 def _plan_stream(
     # SAFETY: the live Session of a non-NULL `komira_ctx_new` handle the export just tested; the
     # caller uses a context on one thread and frees it only after this call returns.
-    session: UnsafePointer[Session, MutUntrackedOrigin],
+    session: Pointer[Session, MutUntrackedOrigin],
     call: String,
     plan: ConstBytes,
     plan_len: UInt64,
@@ -982,10 +982,10 @@ def komira_add_sql_binding(
 def komira_bound_source(
     ctx: Handle, name: CStr,
     # SAFETY: the caller's buffer of `out_cap` writable bytes, alive for the call, not kept; `_emit` writes at most `out_cap`.
-    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    out_buf: Pointer[UInt8, MutUntrackedOrigin],
     out_cap: UInt64,
     # SAFETY: the caller's one `uint64_t` slot, alive for the call, not kept, written after `_nulls` refuses NULL.
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """The `WireParquetSource` of the table `name` bound by `komira_bind_source` (two-call); -3 (bind) if unbound or not Parquet."""
     var refused = _nulls(ctx, Int(name), Int(out_len), "komira_bound_source: name or out_len is NULL")

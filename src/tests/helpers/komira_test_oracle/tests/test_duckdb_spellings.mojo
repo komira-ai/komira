@@ -25,7 +25,7 @@ def _read() raises -> CanonText:
 
 
 def _bits64(cell: String) -> String:
-    return String(cell[byte = cell.find("|") + 1 : cell.byte_length()])
+    return String(cell[byte = cell.find("|").or_else(-1) + 1 : cell.byte_length()])
 
 
 def _hex64(x: Float64) -> String:

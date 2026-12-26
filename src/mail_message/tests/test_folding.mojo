@@ -188,7 +188,7 @@ def test_long_name_first_word_holds_one_whole_character() raises:
     var b = _builder()
     b.add_header(_name(58), "😀")
     var built = b.build()
-    assert_true(_s(built).find("=?UTF-8?B?8J+YgA==?=") >= 0, _s(built))
+    assert_true(_s(built).find("=?UTF-8?B?8J+YgA==?=").or_else(-1) >= 0, _s(built))
     var m = parse_message(Span(built))
     assert_equal(m.header(_name(58)).value().text(), "😀")
 

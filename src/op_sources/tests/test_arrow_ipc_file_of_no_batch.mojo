@@ -52,7 +52,7 @@ def _write_file_of_no_batch(name: String) raises -> String:
     var path = test_tmpdir() + "/" + name
     var h = FileHandle(path, "w")
     h.write_bytes(Span(out))
-    h.close()
+    h^.close()
     return path^
 
 

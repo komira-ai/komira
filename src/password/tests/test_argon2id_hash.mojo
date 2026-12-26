@@ -156,7 +156,7 @@ def test_create_round_trip() raises:
     assert_false(h.verify(_PW_B))
     assert_true(Argon2idHash.from_encoded(stored).verify(_PW_A))
     _assert_cost(h, 64, 1, 1)
-    assert_true(stored.find(_PW_A) == -1, "the value holds no password")
+    assert_true(stored.find(_PW_A).or_else(-1) == -1, "the value holds no password")
     var again = Argon2idHash.create(_PW_A, cost)
     assert_true(_fields(again.as_str())[4] != f[4], "a fresh salt each time")
     assert_true(again.verify(_PW_A))

@@ -79,7 +79,7 @@ def test_a_local_files_source_reads_the_rows_of_the_path() raises:
     var expected = _table(scan_parquet(path))
     assert_true("Paris" in expected)
     assert_equal(_table(scan_parquet(files(path))), expected)
-    var dir = String(path[byte = : path.rfind("/")])
+    var dir = String(path[byte = : path.rfind("/").or_else(-1)])
     assert_equal(_table(scan_parquet(files(dir + "/*.parquet"))), expected)
     assert_equal(_table(scan_parquet(files(dir))), expected)
     makedirs(dir + "/copy", exist_ok=True)

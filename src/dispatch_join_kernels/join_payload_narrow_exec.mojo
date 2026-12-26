@@ -63,7 +63,7 @@
 # `join_payload_narrow_all_sizes()` bypasses it so the gate's own contribution
 # stays MEASURABLE in one binary rather than argued.
 #
-# POINTER DISCIPLINE: no `UnsafePointer` in
+# POINTER DISCIPLINE: no `Pointer` in
 # any public signature here. The two dispatch States own every heap value
 # behind `OwnedPointer` and carry NO wildcard-origin field; the only
 # raw pointers are inside the kernels and inside the `Segment.execute` bitcast
@@ -71,7 +71,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI8
-from std.memory import alloc, OwnedPointer, Pointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from arrow.arrow_types import ArrowType, arrow_fixed_byte_width
 from arrow.bitmap import Bitmap
@@ -173,14 +174,14 @@ def _init_pn_on() -> OwnedPointer[AtomicI8]:
     # From then on the returned `OwnedPointer` owns the slot and frees it when
     # it is destroyed; `_Global` keeps that `OwnedPointer` in its
     # process-global slot.
-    var raw = alloc[AtomicI8](1)
+    var raw = unsafe_alloc[AtomicI8](1)
     raw.unsafe_bitcast[Scalar[DType.int8]]().unsafe_write(Scalar[DType.int8](1))
     return OwnedPointer[AtomicI8](unsafe_from_raw_pointer=raw)
 
 
 def _init_pn_off() -> OwnedPointer[AtomicI8]:
     # SAFETY: as `_init_pn_on`, with 0 (OFF) written instead of 1.
-    var raw = alloc[AtomicI8](1)
+    var raw = unsafe_alloc[AtomicI8](1)
     raw.unsafe_bitcast[Scalar[DType.int8]]().unsafe_write(Scalar[DType.int8](0))
     return OwnedPointer[AtomicI8](unsafe_from_raw_pointer=raw)
 
@@ -389,10 +390,10 @@ def _pn_narrow_range(
     # the disjoint slice the driver's parallelize contract is stated over.
     var off = src._offset
     var sview = src._data.view_ro()
-    var s = sview._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var s = sview._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     var dview = dst.view_mut()
     if target_bytes == PAYLOAD_NARROW_2B:
-        var d = dview._unsafe_ptr().bitcast[Scalar[DType.uint16]]()
+        var d = dview._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint16]]()
         for i in range(row_start, row_end):
             var delta = (s + off + i)[] - base
             if delta < 0 or delta > 65535:
@@ -400,7 +401,7 @@ def _pn_narrow_range(
             (d + i)[] = delta.cast[DType.uint16]()
         return True
     if target_bytes == PAYLOAD_NARROW_1B:
-        var d = dview._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+        var d = dview._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
         for i in range(row_start, row_end):
             var delta = (s + off + i)[] - base
             if delta < 0 or delta > 255:
@@ -408,7 +409,7 @@ def _pn_narrow_range(
             (d + i)[] = delta.cast[DType.uint8]()
         return True
     if target_bytes == PAYLOAD_NARROW_4B:
-        var d = dview._unsafe_ptr().bitcast[Scalar[DType.uint32]]()
+        var d = dview._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint32]]()
         for i in range(row_start, row_end):
             var delta = (s + off + i)[] - base
             if delta < 0 or delta > 4294967295:
@@ -437,19 +438,19 @@ def _pn_widen_range(
     var off = src._offset
     var sview = src._data.view_ro()
     var dview = dst.view_mut()
-    var d = dview._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var d = dview._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     if src_bytes == PAYLOAD_NARROW_2B:
-        var s = sview._unsafe_ptr().bitcast[Scalar[DType.uint16]]()
+        var s = sview._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint16]]()
         for i in range(row_start, row_end):
             (d + i)[] = (s + off + i)[].cast[DType.int64]() + base
         return
     if src_bytes == PAYLOAD_NARROW_1B:
-        var s = sview._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+        var s = sview._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
         for i in range(row_start, row_end):
             (d + i)[] = (s + off + i)[].cast[DType.int64]() + base
         return
     if src_bytes == PAYLOAD_NARROW_4B:
-        var s = sview._unsafe_ptr().bitcast[Scalar[DType.uint32]]()
+        var s = sview._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint32]]()
         for i in range(row_start, row_end):
             (d + i)[] = (s + off + i)[].cast[DType.int64]() + base
         return
@@ -502,12 +503,12 @@ struct _PnNarrowState(KeepAlive, Movable):
         # `unsafe_write` (through an int8 view for an `AtomicI8`, which holds
         # one int8) initialises it first. From then on that field's
         # `OwnedPointer` owns the slot and frees it when the State drops.
-        var sraw = alloc[Slab[Column[HeapRegion]]](1)
+        var sraw = unsafe_alloc[Slab[Column[HeapRegion]]](1)
         sraw.unsafe_write(src^)
         self.src = OwnedPointer[Slab[Column[HeapRegion]]](
             unsafe_from_raw_pointer=sraw
         )
-        var oraw = alloc[Slab[OwnedAlignedBuffer]](1)
+        var oraw = unsafe_alloc[Slab[OwnedAlignedBuffer]](1)
         oraw.unsafe_write(out^)
         self.out = OwnedPointer[Slab[OwnedAlignedBuffer]](
             unsafe_from_raw_pointer=oraw
@@ -515,17 +516,17 @@ struct _PnNarrowState(KeepAlive, Movable):
         self.bases = bases^
         self.widths = widths^
         self.work = work^
-        var braw = alloc[AtomicI8](1)
+        var braw = unsafe_alloc[AtomicI8](1)
         braw.unsafe_bitcast[Scalar[DType.int8]]().unsafe_write(Scalar[DType.int8](0))
         self.bad = OwnedPointer[AtomicI8](
             unsafe_from_raw_pointer=braw
         )
-        var eraw = alloc[AtomicI8](1)
+        var eraw = unsafe_alloc[AtomicI8](1)
         eraw.unsafe_bitcast[Scalar[DType.int8]]().unsafe_write(Scalar[DType.int8](0))
         self.err_flag = OwnedPointer[AtomicI8](
             unsafe_from_raw_pointer=eraw
         )
-        var mraw = alloc[String](1)
+        var mraw = unsafe_alloc[String](1)
         mraw.unsafe_write(String(""))
         self.err_msg = OwnedPointer[String](unsafe_from_raw_pointer=mraw)
 
@@ -545,7 +546,7 @@ struct _PnNarrowTask(Segment):
         # SAFETY: the caller parameterizes `run_with_state` over
         # (_PnNarrowState, _PnNarrowTask), so the bitcast resolves to the
         # concrete state at the call site.
-        var sp = UnsafePointer(to=state).bitcast[_PnNarrowState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_PnNarrowState]()
         if sp[].err_flag[].load() != Int8(0):  # no narrow task raises: _pn_narrow_range raises nothing
             return  # cov: unreachable see the line above
         try:
@@ -581,7 +582,7 @@ struct NarrowedBuild(Movable):
     a field out of a returned struct is a PARTIAL MOVE, and Mojo 1.0.0 then
     refuses to destroy the remainder ("destroyed out of the middle of a
     value"). `Optional.take()` is the sanctioned spelling in this tree --
-    the pointer rules ban the `UnsafePointer(to=struct.field).take_pointee()`
+    the pointer rules ban the `Pointer(to=struct.field).unsafe_take_pointee()`
     workaround by name."""
 
     var _batch: Optional[RecordBatch]

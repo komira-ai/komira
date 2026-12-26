@@ -45,7 +45,7 @@
 # cap, so a regression that breaks the wiring fails rather than hangs.
 #
 # The test drives only the safe public surface (install_native_index_idle_hook
-# and the read fan-out). No UnsafePointer here.
+# and the read fan-out). No Pointer here.
 # =============================================================================
 
 from std.testing import (
@@ -72,7 +72,7 @@ from async_rt.runtime.runtime import (
     PLACEMENT_FIXED,
 )
 
-from std.memory import OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
 
 from log_index import (
     LOG_INDEX_TEXT_FIELD,
@@ -116,7 +116,7 @@ def _make_engine_owned(num_workers: Int) raises -> OwnedPointer[SharedEngine]:
     hook reaches the engine through a handle baked in at install, and a by-value
     local could be moved to a different stack slot."""
     var eng = OwnedPointer[SharedEngine](
-        value=SharedEngine(num_workers=num_workers, filter=_all_filter())
+        SharedEngine(num_workers=num_workers, filter=_all_filter())
     )
     _register_sites(eng[])
     LogManager._test_install_borrow(eng[])

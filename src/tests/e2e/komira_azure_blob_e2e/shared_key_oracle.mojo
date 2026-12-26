@@ -135,7 +135,7 @@ def parse_query(query: String) raises -> List[QueryParam]:
         var p = String(part)
         if p.byte_length() == 0:
             continue
-        var eq = p.find("=")
+        var eq = p.find("=").or_else(-1)
         if eq < 0:
             out.append(QueryParam(percent_decode(p), String("")))
         else:

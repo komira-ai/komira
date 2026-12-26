@@ -118,9 +118,9 @@ def test_orders_has_six_snapshots_in_the_order_the_cases_expect() raises:
     assert_equal(Path(root + "/metadata/version-hint.text").read_text(), "6")
     assert_equal(len(orders_columns()), 7)
     var json = Path(root + "/metadata/v6.metadata.json").read_text()
-    assert_true(json.find('"location" : "' + String(ORDERS_LOCATION) + '",') >= 0, json)
-    assert_true(json.find('"current-snapshot-id" : 6000000006,') >= 0, json)
-    assert_true(json.find('"last-sequence-number" : 6,') >= 0, json)
+    assert_true(json.find('"location" : "' + String(ORDERS_LOCATION) + '",').or_else(-1) >= 0, json)
+    assert_true(json.find('"current-snapshot-id" : 6000000006,').or_else(-1) >= 0, json)
+    assert_true(json.find('"last-sequence-number" : 6,').or_else(-1) >= 0, json)
 
 
 def test_orders_data_files_hold_the_rows_the_cases_expect() raises:

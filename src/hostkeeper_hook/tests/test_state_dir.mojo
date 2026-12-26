@@ -229,7 +229,7 @@ def _chmod(path: String, mode: Int) raises:
     # SAFETY: `p` pins the NUL-terminated path for the synchronous call;
     # chmod keeps no pointer.
     var rc = external_call["chmod", Int32](
-        p.as_c_string_slice().unsafe_ptr(), UInt32(mode)
+        p.as_c_string_span().ptr(), UInt32(mode)
     )
     if rc != 0:
         raise Error("test: chmod failed for '" + path + "'")
@@ -273,7 +273,7 @@ def _mkfifo(path: String) raises:
     # SAFETY: `p` pins the NUL-terminated path for the synchronous call;
     # mkfifo keeps no pointer.
     var rc = external_call["mkfifo", Int32](
-        p.as_c_string_slice().unsafe_ptr(), UInt32(0o600)
+        p.as_c_string_span().ptr(), UInt32(0o600)
     )
     if rc != 0:
         raise Error("test: mkfifo failed for '" + path + "'")

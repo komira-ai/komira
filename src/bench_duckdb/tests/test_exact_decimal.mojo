@@ -207,13 +207,13 @@ def test_a_decimal_column_signature_is_exact_and_order_independent() raises:
     assert_equal(sig.columns[0].dmin, String("-7.25"))
     assert_equal(sig.columns[0].dmax, String("123141078.2283"))
     var last_digit = _column(_strings(String("123141078.2284"), String("0.5"), String("-7.25")))
-    assert_true(_reason(base, last_digit).find(String("sum differs")) >= 0)
+    assert_true(_reason(base, last_digit).find(String("sum differs")).or_else(-1) >= 0)
     # the same sum from other cells is still another answer
     var moved = _column(_strings(String("123141078.2284"), String("0.4999"), String("-7.25")))
     var r = compare_signatures(signature_of(base), signature_of(moved))
     assert_false(r.identical)
     var fewer = _column(_strings(String("123141078.2283"), String("-6.75")))
-    assert_true(_reason(base, fewer).find(String("count differs")) >= 0)
+    assert_true(_reason(base, fewer).find(String("count differs")).or_else(-1) >= 0)
 
 
 def _wide_and_small(small: Int64, wide: String) raises -> ResultSet:
@@ -233,8 +233,8 @@ def test_integers_among_decimals_are_compared_as_integers() raises:
     var x = _wide_and_small(Int64(5), wide)
     assert_equal(signature_of(x).columns[0].kind(), KIND_DECIMAL)
     assert_equal(_reason(x, _wide_and_small(Int64(5), wide)), String(""))
-    assert_true(_reason(x, _wide_and_small(Int64(6), wide)).find(String("integer sum")) >= 0)
-    assert_true(_reason(x, _wide_and_small(Int64(5), String("18446744073709551614"))).find(String("sum differs")) >= 0)
+    assert_true(_reason(x, _wide_and_small(Int64(6), wide)).find(String("integer sum")).or_else(-1) >= 0)
+    assert_true(_reason(x, _wide_and_small(Int64(5), String("18446744073709551614"))).find(String("sum differs")).or_else(-1) >= 0)
 
 
 def test_a_decimal_column_does_not_compare_with_other_kinds() raises:
@@ -258,10 +258,10 @@ def test_a_decimal_column_does_not_compare_with_other_kinds() raises:
     for other in [ints.copy(), floats.copy(), texts.copy()]:
         var forward = _reason(d, other)
         var backward = _reason(other, d)
-        assert_true(forward.find(String("has kind")) >= 0, forward)
-        assert_true(backward.find(String("has kind")) >= 0, backward)
-        assert_true(forward.find(String("exact decimal")) >= 0, forward)
-    assert_true(_reason(d, floats).find(String("double")) >= 0)
+        assert_true(forward.find(String("has kind")).or_else(-1) >= 0, forward)
+        assert_true(backward.find(String("has kind")).or_else(-1) >= 0, backward)
+        assert_true(forward.find(String("exact decimal")).or_else(-1) >= 0, forward)
+    assert_true(_reason(d, floats).find(String("double")).or_else(-1) >= 0)
     # decimals and doubles in one column have no signature to compare
     var mixed = ResultSet()
     mixed.names.append(String("v"))

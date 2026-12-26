@@ -381,8 +381,9 @@ def _i64_bytes(vals: List[Int64]) -> List[UInt8]:
 def _band_sum_count[
     o: Origin[mut=False]
 ](ref [o] raw: List[UInt8], n: Int) -> Tuple[Int64, Int64]:
-    var band = BandView[o](n, 1)
-    band.push_flat_col(ByteView[o](raw.unsafe_ptr(), len(raw)))
+    comptime ro = type_of(Span(raw)).origin
+    var band = BandView[ro](n, 1)
+    band.push_flat_col(ByteView[ro](raw.unsafe_ptr(), len(raw)))
     comptime AS = HashAggOpAgg[SumOp[DType.int64], 0]
     comptime AC = HashAggOpAgg[CountOp[DType.int64], 0]
     var a_s = AS()

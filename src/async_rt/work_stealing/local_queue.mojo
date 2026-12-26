@@ -44,8 +44,8 @@ from std.builtin.swap import swap
 from std.memory import (
     ArcPointer,
     OwnedPointer,
-    alloc,
 )
+from std.memory.alloc import unsafe_alloc
 
 from atomic_alias import (
     AtomicU32,
@@ -83,7 +83,7 @@ def _pack(steal: UInt32, real: UInt32) -> UInt64:
 
 
 def _new_u64() -> OwnedPointer[AtomicU64]:
-    var raw = alloc[AtomicU64](1)
+    var raw = unsafe_alloc[AtomicU64](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicU64 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
     # which frees it.
@@ -92,7 +92,7 @@ def _new_u64() -> OwnedPointer[AtomicU64]:
 
 
 def _new_u32() -> OwnedPointer[AtomicU32]:
-    var raw = alloc[AtomicU32](1)
+    var raw = unsafe_alloc[AtomicU32](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicU32 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
     # which frees it.

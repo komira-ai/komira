@@ -205,7 +205,7 @@ def test_c_unequal_index_lists_are_refused() raises:
     except e:
         raised = True
         assert_true(
-            String(e).find("index-list length mismatch left=2 right=1") >= 0,
+            String(e).find("index-list length mismatch left=2 right=1").or_else(-1) >= 0,
             "§C message: " + String(e),
         )
     assert_true(raised, "§C unequal lists must raise")

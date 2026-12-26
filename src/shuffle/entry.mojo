@@ -33,7 +33,7 @@
 #   [ key bytes       : key_len UTF-8 ]
 #   [ R × ( offset: Int64 LE, len: Int64 LE, row_count: Int64 LE ) ]
 #
-# Pointer discipline: ZERO UnsafePointer. The struct is a transient value
+# Pointer discipline: ZERO Pointer. The struct is a transient value
 # (Copyable/Movable POD-with-owned-List/String) — never a byte-slab element,
 # never a long-lived or wildcard-origin field, so heap-reuse is N/A.
 # =============================================================================

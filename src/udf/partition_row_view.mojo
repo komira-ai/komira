@@ -20,7 +20,7 @@
 # siblings.
 #
 # # Encapsulation invariants
-#   - NO UnsafePointer in any signature; NO wildcard origins; NO
+#   - NO Pointer in any signature; NO wildcard origins; NO
 #     unsafe_from_address; NO take_pointee; NO ArcPointer. This is the canonical
 #     `BatchView` shape: a `Pointer[RecordBatch, origin]` field with a CONCRETE
 #     origin parameter, re-deriving the typed cell read per call. The view's

@@ -66,7 +66,7 @@ def _bytes_of(s: String) -> List[UInt8]:
     var n = s.byte_length()
     var i = 0
     while i < n:
-        out.append(UInt8(ord(s[byte=i])))
+        out.append(s.as_bytes()[i])
         i = i + 1
     return out^
 
@@ -76,14 +76,14 @@ def _strip_padding(s: String) -> String:
     grpc-go and grpc-java emit by default."""
     var n = s.byte_length()
     var end = n
-    while end > 0 and ord(s[byte = end - 1]) == ord("="):
+    while end > 0 and Int(s.as_bytes()[end - 1]) == ord("="):
         end = end - 1
     if end == 0:
         return String("")
     var out = List[UInt8]()
     var i = 0
     while i < end:
-        out.append(UInt8(ord(s[byte=i])))
+        out.append(s.as_bytes()[i])
         i = i + 1
     return String(unsafe_from_utf8=Span(out))
 
@@ -262,7 +262,7 @@ def test_http_status_diagnostic_message_survives_the_mapping() raises:
         var ok = True
         var j = 0
         while j < needle.byte_length():
-            if ord(hay[byte = i + j]) != ord(needle[byte=j]):
+            if Int(hay.as_bytes()[i + j]) != Int(needle.as_bytes()[j]):
                 ok = False
                 break
             j = j + 1

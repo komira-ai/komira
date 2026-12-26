@@ -5,7 +5,8 @@
 # measure.mojo). Where `getrusage` fails the reading is absent, never zero.
 
 from std.ffi import c_int, external_call
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 
 from bench_duckdb import FaultCount
 
@@ -19,7 +20,7 @@ comptime _OFF_MAJFLT: Int = 72
 
 
 @always_inline
-def _read_i64(buf: UnsafePointer[UInt8, _], offset: Int) -> Int64:
+def _read_i64(buf: Pointer[UInt8, _], offset: Int) -> Int64:
     # SAFETY: the caller guarantees `buf` holds at least `offset + 8` bytes.
     var acc: UInt64 = 0
     for i in range(8):
@@ -34,12 +35,12 @@ def process_faults() -> Optional[FaultCount]:
     # before it returns; no pointer leaves the function.
     # SAFETY: the buffer is `_RUSAGE_BYTES` long, zero-filled, and read only at
     # offsets inside it.
-    var buf = alloc[UInt8](_RUSAGE_BYTES)
+    var buf = unsafe_alloc[UInt8](_RUSAGE_BYTES)
     for i in range(_RUSAGE_BYTES):
         buf[i] = 0
     var out = Optional[FaultCount]()
     var rc = external_call["getrusage", c_int](c_int(_RUSAGE_SELF), buf)
     if rc == 0:
         out = Optional[FaultCount](FaultCount(_read_i64(buf, _OFF_MINFLT), _read_i64(buf, _OFF_MAJFLT)))
-    buf.free()
+    buf.unsafe_free()
     return out^

@@ -22,7 +22,7 @@
 # (live already superseded it) -> the guard refuses (raises). An aged-out entry
 # (range fully below the readable floor) -> the guard permits.
 #
-# Hard-rule audit: no UnsafePointer in any signature, no wildcard origins,
+# Hard-rule audit: no Pointer in any signature, no wildcard origins,
 # no unsafe_from_address / take_pointee.
 # =============================================================================
 
@@ -97,7 +97,7 @@ def test_refuse_reap_sole_copy_of_servable_range() raises:
     except err:
         raised = True
         assert_true(
-            String(err).find("REFUSING to reap") >= 0,
+            String(err).find("REFUSING to reap").or_else(-1) >= 0,
             "raise names the refusal",
         )
     assert_true(raised, "assert form RAISES on the sole-copy reap attempt")

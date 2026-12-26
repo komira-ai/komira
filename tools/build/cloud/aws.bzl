@@ -251,10 +251,10 @@ def _all_files() raises -> List[String]:
 
 def _count(hay: String, needle: String) -> Int:
     var n = 0
-    var at = hay.find(needle)
+    var at = hay.find(needle).or_else(-1)
     while at >= 0:
         n += 1
-        at = hay.find(needle, at + needle.byte_length())
+        at = hay.find(needle, at + needle.byte_length()).or_else(-1)
     return n
 
 
@@ -372,12 +372,12 @@ def _imports(name: String, text: String) raises -> List[String]:
         var line = String(String(raw).strip())
         if line.startswith("from "):
             var rest = String(String(line[byte=5:]).strip())
-            var sp = rest.find(" ")
+            var sp = rest.find(" ").or_else(-1)
             out.append(String(rest[byte=0:sp]) if sp >= 0 else rest)
         elif line.startswith("import "):
             for item in String(line[byte=7:]).split(","):
                 var it = String(String(item).strip())
-                var sp = it.find(" ")
+                var sp = it.find(" ").or_else(-1)
                 out.append(String(it[byte=0:sp]) if sp >= 0 else it)
     return out^
 

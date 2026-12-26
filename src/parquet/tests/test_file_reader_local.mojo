@@ -67,7 +67,7 @@ def _write(name: String, data: List[UInt8]) raises -> String:
     var path = test_tmpdir() + "/" + name
     var fh = open(path, "w")
     fh.write_bytes(Span(data))
-    fh.close()
+    fh^.close()
     return path
 
 
@@ -80,7 +80,7 @@ def _raises(path: String, needle: String) -> Bool:
     try:
         _ = ParquetFileReader[_Fs].open(path)
     except e:
-        return String(e).find(needle) >= 0
+        return String(e).find(needle).or_else(-1) >= 0
     return False
 
 
@@ -131,7 +131,7 @@ def test_read_bytes_refuses_ranges_outside_the_file() raises:
         try:
             _ = r.read_bytes(offsets[i], lengths[i])
         except e:
-            raised = String(e).find("read out of bounds") >= 0
+            raised = String(e).find("read out of bounds").or_else(-1) >= 0
         assert_true(raised, "offset " + String(offsets[i]) + " length " + String(lengths[i]))
 
 
@@ -186,7 +186,7 @@ def test_validate_magic_checks_both_ends() raises:
     try:
         r.validate_magic()
     except e:
-        raised = String(e).find("leading PAR1") >= 0
+        raised = String(e).find("leading PAR1").or_else(-1) >= 0
     assert_true(raised)
     # A preamble that places the end of the file 4 bytes early: the bytes it
     # calls the trailer are not "PAR1".
@@ -199,7 +199,7 @@ def test_validate_magic_checks_both_ends() raises:
     try:
         r2.validate_magic()
     except e:
-        raised = String(e).find("trailing PAR1") >= 0
+        raised = String(e).find("trailing PAR1").or_else(-1) >= 0
     assert_true(raised)
 
 
@@ -215,7 +215,7 @@ def test_metadata_only_reader_has_no_mapping() raises:
     try:
         _ = r.read_bytes(0, 4)
     except e:
-        raised = String(e).find("METADATA-ONLY") >= 0
+        raised = String(e).find("METADATA-ONLY").or_else(-1) >= 0
     assert_true(raised)
     var clone = r.clone_sharing_mmap()
     assert_equal(clone.mmap_share_count(), 0)

@@ -26,7 +26,7 @@ def _chdir(path: String) raises:
     var c = path.copy()
     # SAFETY: `c` is a local that outlives the call; chdir reads the
     # NUL-terminated string and keeps no pointer to it.
-    var rc = external_call["chdir", Int32](c.as_c_string_slice().unsafe_ptr())
+    var rc = external_call["chdir", Int32](c.as_c_string_span().ptr())
     if rc != 0:
         raise Error("chdir failed: " + path)
 
@@ -55,7 +55,7 @@ def _exit_status(path: String) raises -> Int:
     var argv = Array[Int, 2](fill=0)
     # FFI-BOUNDARY: execv reads argv as a NULL-terminated char*[]; its one
     # entry is the address of `p`'s NUL-terminated bytes.
-    argv[0] = Int(p.as_c_string_slice().unsafe_ptr())
+    argv[0] = Int(p.as_c_string_span().ptr())
     var status = List[Int32](length=1, fill=Int32(0))
     var pid = external_call["fork", Int32]()
     if pid < 0:
@@ -64,7 +64,7 @@ def _exit_status(path: String) raises -> Int:
         # SAFETY: `p` and `argv` are live locals; execv only returns on
         # failure, and the child then leaves without running destructors.
         _ = external_call["execv", Int32](
-            p.as_c_string_slice().unsafe_ptr(), argv.unsafe_ptr()
+            p.as_c_string_span().ptr(), argv.unsafe_ptr()
         )
         external_call["_exit", NoneType](Int32(127))
     # SAFETY: `status` holds one Int32 and outlives the call.

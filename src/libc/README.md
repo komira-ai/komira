@@ -306,7 +306,6 @@ the directory it enters:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
 ```mojo
-from std.io import FileDescriptor
 from std.os import chdir, remove, rmdir
 from std.os.path import exists
 from std.pathlib import cwd
@@ -331,7 +330,7 @@ with open(path, "w") as f:
 chdir(dir)
 try:
     var file = open(path, "r")
-    var fd = Int32(FileDescriptor(file).value)
+    var fd = RawFileDescriptor(file)._raw()
     var pair = unix_socketpair()
     var tag = List[UInt8]("F".as_bytes())
     _ = send_frame(pair.first.raw(), Span(tag), Optional(fd))
@@ -342,7 +341,7 @@ try:
     assert_equal(frame.byte_count, 1)
     var received = frame.descriptor.take()  # a new descriptor, same file
     var text = List[UInt8](length=5, fill=0)
-    var reader = FileDescriptor(Int(received.raw()))
+    var reader = RawFileDescriptor(received.raw())
     _ = reader.read_bytes(Span(text))
     assert_equal(String(StringSlice(unsafe_from_utf8=Span(text))), "hello")
     _ = received^
@@ -601,7 +600,7 @@ comptime if CompilationTarget.is_linux():
             _ = made^
         except e:
             step = String(e)
-        assert_true(step.find("): setns: E") >= 0)
+        assert_true(step.find("): setns: E").or_else(-1) >= 0)
         _ = file^
 
         var nul = Errno.OTHER
@@ -767,7 +766,7 @@ installed package links that archive. The files that are not sources:
 source, a test, the C file, `mopm.toml`, `mopm.lock` or `mopm-toolchain.toml`, run `buildrules mojo sync`,
 commit what it writes, and build `komira//src/libc:lib` on the farm.
 
-`:conda` is the `.conda` of the mopm package (`mojo-komira-ai.libc-0.1.0-mojo1.1.0_0.conda`): the `.mojoc` and
+`:conda` is the `.conda` of the mopm package (`mojo-komira-ai.libc-0.1.0-mojo1.3.0_0.conda`): the `.mojoc` and
 `lib/libkomira_libc_posix.a`. `:libc` is `:lib` as komira's Mojo rules take it
 (`mojo_adopted_library`): a package that lists it in `deps` links the same archive. It also compiles and runs
 the README's examples above (`[tests][readme]`) against `:lib` and the archive. The shared library

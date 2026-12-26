@@ -192,7 +192,7 @@ def _refused(
         var fs = _MemFs(_file(40), mode)
         _ = read_parquet_preamble[_MemFs](fs, "mem://f", window=window)
     except e:
-        return String(e).find(needle) >= 0
+        return String(e).find(needle).or_else(-1) >= 0
     return False
 
 

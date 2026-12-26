@@ -117,14 +117,14 @@ def _query_param(query: String, key: String) -> String:
     var parts = query.split("&")
     for i in range(len(parts)):
         var kv = String(parts[i])
-        var eq = kv.find("=")
+        var eq = kv.find("=").or_else(-1)
         if eq > 0 and String(kv[byte=0:eq]) == key:
             return String(kv[byte = eq + 1 : kv.byte_length()])
     return String("")
 
 
 def _host_only(host: String) -> String:
-    var colon = host.find(":")
+    var colon = host.find(":").or_else(-1)
     if colon < 0:
         return host.copy()
     return String(host[byte=0:colon])
@@ -153,7 +153,7 @@ struct _Route(Copyable, Movable):
 
 
 def _split_verb(seg: String, mut verb: String) -> String:
-    var colon = seg.find(":")
+    var colon = seg.find(":").or_else(-1)
     if colon < 0:
         return seg.copy()
     verb = String(seg[byte = colon + 1 : seg.byte_length()])

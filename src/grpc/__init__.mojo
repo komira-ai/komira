@@ -23,7 +23,7 @@ Dependency direction (cycle-free):
 The client operates on opaque message bytes; message (de)serialization is the
 generated stub's concern, so this package does not depend on a codec.
 
-Encapsulation: NO UnsafePointer in any public sig. ZERO wildcard origins.
+Encapsulation: NO Pointer in any public sig. ZERO wildcard origins.
 ZERO `unsafe_from_address`. ZERO `take_pointee` (Optional.take +
 OwnedPointer.into_inner instead). ZERO new ArcPointer (stream structs are
 short-lived, one per call).

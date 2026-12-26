@@ -71,7 +71,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature (whole surface is value / Int64 / List
+#   * ZERO Pointer in any signature (whole surface is value / Int64 / List
 #     / by-value store handle).
 #   * ZERO wildcard origins / `unsafe_from_address` / `take_pointee`.
 # * The store is held BY VALUE (clone-shared substrate). heap-reuse N/A
@@ -197,7 +197,7 @@ def reap_epoch[
             producers.append(seal.committed_producers[i])
     except e:
         var msg = String(e)
-        if msg.find(String("absent")) >= 0:
+        if msg.find(String("absent")).or_else(-1) >= 0:
             # Seal absent — fall back to the plan-fixed expected set (sweep a
             # never-sealed epoch's `.seg` bodies defensively).
             seal_present = False

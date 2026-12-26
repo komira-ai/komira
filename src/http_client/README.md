@@ -220,16 +220,16 @@ assert_true(classify_address(private) == AddressClass.PRIVATE)
 
 var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
 ref reactor = rt.reactor()
-var guard = AddressGuard[ScriptedConnector](ScriptedConnector())
-guard.set_dial_host("registry.example")
+var guarded = AddressGuard[ScriptedConnector](ScriptedConnector())
+guarded.set_dial_host("registry.example")
 with assert_raises(contains="a private address"):
-    _ = guard.connect[BlockingRuntime[NoopSink]](reactor, private.v4_be, 443)
-assert_equal(guard.inner().connect_call_count(), 0)
-guard.allow_private("registry.example", 443)  # an operator's own registry
-guard.inner().arm(ScriptedStream())
-var stream = guard.connect[BlockingRuntime[NoopSink]](reactor, private.v4_be, 443)
+    _ = guarded.connect[BlockingRuntime[NoopSink]](reactor, private.v4_be, 443)
+assert_equal(guarded.inner().connect_call_count(), 0)
+guarded.allow_private("registry.example", 443)  # an operator's own registry
+guarded.inner().arm(ScriptedStream())
+var stream = guarded.connect[BlockingRuntime[NoopSink]](reactor, private.v4_be, 443)
 _ = stream^
-assert_equal(guard.inner().connect_call_count(), 1)
+assert_equal(guarded.inner().connect_call_count(), 1)
 
 var judged = JudgedAddressConnector[ScriptedConnector](ScriptedConnector(), private)
 assert_true(judged.ignores_dial_address())

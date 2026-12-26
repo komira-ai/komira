@@ -34,7 +34,7 @@
 # Copyable). The driver constructs a `Slab[MapOp]` of N instances
 # (one per worker) and the executor hands each worker a mutable pointer
 # to its own slot. Dropping Copyable lets `_pool` drop from raw
-# `UnsafePointer` (the last vestige of "every field must be bitwise-
+# `Pointer` (the last vestige of "every field must be bitwise-
 # Copyable") to the safer `ArcPointer[ExprPool]`.
 #
 # Execute contract
@@ -224,7 +224,7 @@ struct MapOp(MorselOperatorImpl):
     var _expr_ids: List[ExprId]
     var _names: List[String]
     # ArcPointer[ExprPool]: shared ownership. Replaces the pre
-    # raw wildcard-origin UnsafePointer field. Arc lets the driver
+    # raw wildcard-origin Pointer field. Arc lets the driver
     # distribute refcount handles to N per-worker MapOp instances; the
     # pool drops when the last holder releases. No per-morsel cost --
     # refcount bumps occur only at driver-side construction.
@@ -366,7 +366,7 @@ struct MapOp(MorselOperatorImpl):
             if needs_dense:
                 # `swap` + `replace_batch` — the encapsulated batch extraction
                 # (`op_chain_adapter._apply_filter`'s idiom). NOT
-                # `UnsafePointer(to=morsel.batch).take_pointee()`: that is the
+                # `Pointer(to=morsel.batch).unsafe_take_pointee()`: that is the
                 # banned partial-move-through-a-raw-pointer shape.
                 var extracted = RecordBatch()
                 swap(morsel.batch, extracted)
@@ -434,7 +434,7 @@ struct MapOp(MorselOperatorImpl):
 
         # S5 (OpChainAdapter review): swap new_batch into
         # morsel.batch via the safe encapsulated `Morsel.replace_batch`
-        # (previously an inline UnsafePointer destroy_pointee/init_pointee_move
+        # (previously an inline Pointer destroy_pointee/init_pointee_move
         # dance). The C.1 selection-mask transfer above already moved any
         # unapplied mask onto new_batch, so replace_batch dropping the old
         # batch's (already-taken) mask is correct.

@@ -34,7 +34,7 @@
 # =============================================================================
 
 from std.collections import Array
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from udf.float_quotient_order import float_max_fold_f64, float_min_fold_f64
 from agg_api.agg_layout import (
@@ -68,50 +68,50 @@ from .partitioned_flat_hash_agg import PartitionedFlatHashAggregator
 @always_inline
 def _inline_count_star[
     o: Origin[mut=True]
-](entry_ptr: UnsafePointer[UInt8, o], slot_off: Int) -> None:
+](entry_ptr: Pointer[UInt8, o], slot_off: Int) -> None:
     """ACC_COUNT_STAR / ACC_COUNT_NONNULL (8B count slot): `count += 1`.
     COUNT(*) ignores the value."""
-    var count_p = (entry_ptr + slot_off).bitcast[Int64]()
+    var count_p = (entry_ptr + slot_off).unsafe_bitcast[Int64]()
     count_p[] = count_p[] + Int64(1)
 
 
 @always_inline
 def _inline_sum_f64[
     o: Origin[mut=True]
-](entry_ptr: UnsafePointer[UInt8, o], slot_off: Int, value: Float64) -> None:
+](entry_ptr: Pointer[UInt8, o], slot_off: Int, value: Float64) -> None:
     """ACC_SUM_F64 (8B sum slot): `sum += value`."""
-    var sum_p = (entry_ptr + slot_off).bitcast[Float64]()
+    var sum_p = (entry_ptr + slot_off).unsafe_bitcast[Float64]()
     sum_p[] = sum_p[] + value
 
 
 @always_inline
 def _inline_sum_count_f64[
     o: Origin[mut=True]
-](entry_ptr: UnsafePointer[UInt8, o], slot_off: Int, value: Float64) -> None:
+](entry_ptr: Pointer[UInt8, o], slot_off: Int, value: Float64) -> None:
     """ACC_SUM_COUNT_F64 (16B [sum:f64][count:i64] slot):
     `sum += value; count += 1`."""
     var ap = entry_ptr + slot_off
-    var sum_p = ap.bitcast[Float64]()
+    var sum_p = ap.unsafe_bitcast[Float64]()
     sum_p[] = sum_p[] + value
-    var count_p = (ap + 8).bitcast[Int64]()
+    var count_p = (ap + 8).unsafe_bitcast[Int64]()
     count_p[] = count_p[] + Int64(1)
 
 
 @always_inline
 def _inline_sum_count_min_max_f64[
     o: Origin[mut=True]
-](entry_ptr: UnsafePointer[UInt8, o], slot_off: Int, value: Float64) -> None:
+](entry_ptr: Pointer[UInt8, o], slot_off: Int, value: Float64) -> None:
     """ACC_SUM_COUNT_MIN_MAX_F64 (32B quartet slot): sum += value,
     count += 1, min and max folded with the NaN-aware float order."""
     var ap = entry_ptr + slot_off
-    var sum_p = ap.bitcast[Float64]()
+    var sum_p = ap.unsafe_bitcast[Float64]()
     sum_p[] = sum_p[] + value
-    var count_p = (ap + 8).bitcast[Int64]()
+    var count_p = (ap + 8).unsafe_bitcast[Int64]()
     count_p[] = count_p[] + Int64(1)
-    var min_p = (ap + 16).bitcast[Float64]()
+    var min_p = (ap + 16).unsafe_bitcast[Float64]()
     var cur_min = min_p[]
     min_p[] = float_min_fold_f64(cur_min, value)
-    var max_p = (ap + 24).bitcast[Float64]()
+    var max_p = (ap + 24).unsafe_bitcast[Float64]()
     var cur_max = max_p[]
     max_p[] = float_max_fold_f64(cur_max, value)
 
@@ -121,7 +121,7 @@ def _commit_batch_impl[
 ](
     plan: AggCommitPlan[batch_origin],
     mut agg: FlatHashAggregator,
-    entries: UnsafePointer[EntryHandle, o_entries],
+    entries: Pointer[EntryHandle, o_entries],
     num_rows: Int,
 ):
     """Body of `AggCommitPlan.commit_batch`: outer loop over
@@ -204,7 +204,7 @@ def _commit_batch_impl[
     # consumer calls this once per partition per morsel.
     var entry_stride = agg._entry_stride
     var entry_ptrs = Array[
-        UnsafePointer[UInt8, origin_of(agg._entries)], COMMIT_CHUNK
+        Pointer[UInt8, type_of(Span(agg._entries)).origin], COMMIT_CHUNK
     ](uninitialized=True)
 
     var row_base = 0
@@ -359,8 +359,8 @@ def _commit_batch_partitioned_impl[
 ](
     plan: AggCommitPlan[batch_origin],
     mut pagg: PartitionedFlatHashAggregator,
-    partition_ids: UnsafePointer[UInt8, o_ids],
-    entries: UnsafePointer[EntryHandle, o_entries],
+    partition_ids: Pointer[UInt8, o_ids],
+    entries: Pointer[EntryHandle, o_entries],
     num_rows: Int,
 ):
     """Body of `AggCommitPlan.commit_batch_partitioned`.
@@ -606,8 +606,8 @@ def _commit_batch_indexed_impl[
 ](
     plan: AggCommitPlan[batch_origin],
     mut agg: FlatHashAggregator,
-    entries: UnsafePointer[EntryHandle, o_entries],
-    row_indices: UnsafePointer[Int32, o_rows],
+    entries: Pointer[EntryHandle, o_entries],
+    row_indices: Pointer[Int32, o_rows],
     num_indexed_rows: Int,
 ):
     """Body of `AggCommitPlan.commit_batch_indexed`.
@@ -686,7 +686,7 @@ def _commit_batch_indexed_impl[
     # phase 2b reads.
     var entry_stride = agg._entry_stride
     var entry_ptrs = Array[
-        UnsafePointer[UInt8, origin_of(agg._entries)], COMMIT_CHUNK
+        Pointer[UInt8, type_of(Span(agg._entries)).origin], COMMIT_CHUNK
     ](uninitialized=True)
     var row_in = Array[Int, COMMIT_CHUNK](uninitialized=True)
 

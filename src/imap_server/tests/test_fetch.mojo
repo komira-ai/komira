@@ -119,7 +119,7 @@ struct _Rig(Movable):
         _ = self.s.login(self.id, String("bob@example.com"), String("pw"))
         var verb = String("EXAMINE") if examine else String("SELECT")
         var r = self.s.send(self.id, String("s1 ") + verb + " INBOX\r\n")
-        assert_true(r.find("s1 OK") >= 0, r)
+        assert_true(r.find("s1 OK").or_else(-1) >= 0, r)
 
     def seq_of(self, uid: Int) -> Int:
         for k in range(1, len(self.leaves) + 1):
@@ -485,11 +485,11 @@ def test_a_message_deleted_by_another_connection() raises:
     _ = r.s.send(other, String("s SELECT INBOX\r\n"))
     _ = r.s.send(other, String("d1 STORE 2 +FLAGS (\\Deleted)\r\n"))
     var done = r.s.send(other, String("d2 EXPUNGE\r\n"))
-    assert_true(done.find("* 2 EXPUNGE") >= 0, done)
+    assert_true(done.find("* 2 EXPUNGE").or_else(-1) >= 0, done)
     # The first connection still lists three; asked for the bodies, it answers
     # the two that exist and ends the command NO.
     var listed = r.text(String("f1 FETCH 1:3 (UID)\r\n"))
-    assert_true(listed.find("* 3 FETCH") >= 0)
+    assert_true(listed.find("* 3 FETCH").or_else(-1) >= 0)
     assert_true(listed.endswith("f1 OK FETCH completed\r\n"), listed)
     var body = r.text(String("f2 FETCH 1:3 BODY.PEEK[]\r\n"))
     var tail = String(
@@ -499,7 +499,7 @@ def test_a_message_deleted_by_another_connection() raises:
     var answers = 0
     var at = 0
     while True:
-        var found = body.find("FETCH (BODY[]", at)
+        var found = body.find("FETCH (BODY[]", at).or_else(-1)
         if found < 0:
             break
         answers += 1

@@ -40,7 +40,7 @@
 # transport-pool buffer is laundered through a wildcard origin.
 #
 # ── ENCAPSULATION ─────────────────────────────────────────────────────────────
-# ZERO UnsafePointer in any signature; ZERO wildcard origin; ZERO
+# ZERO Pointer in any signature; ZERO wildcard origin; ZERO
 # unsafe_from_address. The reactor is threaded into `step()` per-call (never a
 # field). Every SM field is a value type (the store clone is a Movable value;
 # the inputs are Strings / Lists / PODs).
@@ -257,10 +257,10 @@ struct AsyncReassignOp[
         the op needs only the AsyncCasStore bound, not the ClusterAssignmentStore
         wrapper)."""
         return (
-            msg.find("status=412") >= 0
-            or msg.find("precondition") >= 0
-            or msg.find("If-Match") >= 0
-            or msg.find("If-None-Match") >= 0
+            msg.find("status=412").or_else(-1) >= 0
+            or msg.find("precondition").or_else(-1) >= 0
+            or msg.find("If-Match").or_else(-1) >= 0
+            or msg.find("If-None-Match").or_else(-1) >= 0
         )
 
     def _handle_cas_error[

@@ -180,7 +180,7 @@ def find_sync_marker_from(
     # the 16-byte marker. `find_needle` returns an offset relative to the
     # suffix start (or -1); translate back to an absolute offset and return
     # the byte AFTER the marker (next-block start).
-    var marker_span = Span[UInt8, origin_of(marker)](marker)
+    var marker_span = Span(marker)
     var rel = find_needle(bytes[start:], marker_span)
     if rel < 0:
         return -1

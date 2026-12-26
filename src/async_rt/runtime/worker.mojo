@@ -57,7 +57,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI32
-from std.memory import ArcPointer, OwnedPointer, alloc
+from std.memory import ArcPointer, OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from std.time import perf_counter_ns
 
 from async_rt.channel.mpsc import (
@@ -366,7 +367,7 @@ struct Worker[S: WakerSink & Movable & Deinitable](
         _ = sender^
         self._worker_id = worker_id
         self._io_subsystem = IoSubsystem[Self.S](sink^, backend)
-        var sf_ptr = alloc[AtomicI32](1)
+        var sf_ptr = unsafe_alloc[AtomicI32](1)
         # SAFETY: fresh allocation we own.
         sf_ptr[] = AtomicI32(Int32(0))
         self._shutdown_flag = OwnedPointer[AtomicI32](
@@ -379,7 +380,7 @@ struct Worker[S: WakerSink & Movable & Deinitable](
         # — pre-allocate the ready-cache table.
         # (The only completion table.)
         self._ready_cache = OwnedPointer[Slab[OpHandle]](
-            value=Slab[OpHandle](capacity=READY_CACHE_INITIAL_CAPACITY),
+            Slab[OpHandle](capacity=READY_CACHE_INITIAL_CAPACITY),
         )
         # wake elision sleeping arc init (0=awake).
         # _SleepingFlag's __init__ allocates the inner Atomic on heap;
@@ -426,7 +427,7 @@ struct Worker[S: WakerSink & Movable & Deinitable](
         """
         self._worker_id = worker_id
         self._io_subsystem = IoSubsystem[Self.S](sink^, backend)
-        var flag_ptr = alloc[AtomicI32](1)
+        var flag_ptr = unsafe_alloc[AtomicI32](1)
         # SAFETY: flag_ptr is a fresh allocation we own; we initialize via
         # direct field-style assignment (Repro 7 pattern) since the
         # Atomic ctor accepts a Scalar value. Ownership transfers to
@@ -443,7 +444,7 @@ struct Worker[S: WakerSink & Movable & Deinitable](
         # — pre-allocate the ready-cache table.
         # (The only completion table.)
         self._ready_cache = OwnedPointer[Slab[OpHandle]](
-            value=Slab[OpHandle](capacity=READY_CACHE_INITIAL_CAPACITY),
+            Slab[OpHandle](capacity=READY_CACHE_INITIAL_CAPACITY),
         )
         # wake elision sleeping arc init (0=awake).
         self._sleeping_arc = ArcPointer[_SleepingFlag](_SleepingFlag())
@@ -516,7 +517,7 @@ struct Worker[S: WakerSink & Movable & Deinitable](
         """
         # Step 1: set the flag.
         AtomicI32.store(
-            UnsafePointer(to=self._shutdown_flag[]).unsafe_bitcast[Scalar[DType.int32]](), Int32(1),
+            Pointer(to=self._shutdown_flag[]).unsafe_bitcast[Scalar[DType.int32]](), Int32(1),
         )
         # Step 2: wake the eventfd via the Reactor's public wake_self.
         # Best-effort; eventfd write surface is no-raise (EBADF/EAGAIN

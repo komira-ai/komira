@@ -32,15 +32,15 @@
 #     OwnedPointer[Atomic[..]] — the canonical heap-stable
 #     atomic shape.
 #   * Per-call shard descriptors (`_DispatchShard[State, T]`) are
-#     allocated freshly inside `run_with_state` (one alloc[] per shard)
+#     allocated freshly inside `run_with_state` (one unsafe_alloc[] per shard)
 #     and freed after the barrier.
 #
 # Pointer discipline:
-#   - ZERO `UnsafePointer` in any public method signature.
+#   - ZERO `Pointer` in any public method signature.
 #   - ZERO new `unsafe_from_address=Int(...)` sites.
 #
 # The per-dispatch shard descriptor
-# `_DispatchShard` formerly carried SIX `UnsafePointer[_, MutExternalOrigin]`
+# `_DispatchShard` formerly carried SIX `Pointer[_, MutExternalOrigin]`
 # wildcard FIELDS (state_ptr, seg_ptr, in_flight_ptr, wake_word_ptr,
 # error_slot_ptr, cancel_token_ptr). Those are now RETIRED onto the
 # `StateBoundWork` concrete-origin pattern (shared_erasure.mojo,
@@ -63,11 +63,12 @@
 # crossing (identical to how `ErasedHandle` recovers `StateBoundWork`'s origin).
 # =============================================================================
 
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32, AtomicI64, AtomicU8
 from std.sys import num_physical_cores, size_of
 from std.ffi import external_call
-from std.io import FileDescriptor
+from std.sys import stderr
 from std.time import perf_counter_ns
 
 from async_rt.cancellation.token import CancellationToken
@@ -139,7 +140,7 @@ from async_api.parallel_dispatch import ParallelDispatch
 # `print(file=...)` needs no FFI declaration of its own.
 # -----------------------------------------------------------------------------
 
-comptime _STDERR: FileDescriptor = FileDescriptor(2)
+comptime _STDERR = stderr
 
 
 # =============================================================================
@@ -158,7 +159,7 @@ struct _LdErrorSlot(Movable, Deinitable):
     var _message: String
 
     def __init__(out self):
-        var raw = alloc[AtomicU8](1)
+        var raw = unsafe_alloc[AtomicU8](1)
         # SAFETY: as for Worker._shutdown_flag / LocalIoBlock._park_word.
         raw[] = AtomicU8(UInt8(0))
         self._flag = OwnedPointer[AtomicU8](
@@ -334,7 +335,7 @@ struct _DispatchCtx[
     # outlive every worker — the runtime joins all workers in its `__del__`
     # before the dispatcher drops) and NEVER the caller's stack frame again.
     #
-    # NOT a wildcard cast and NOT an `UnsafePointer`: `Pointer[T, origin]` is the
+    # NOT a wildcard cast and NOT a `Pointer`: `Pointer[T, origin]` is the
     # safe reference type and the origin travels with the copy.
     @always_inline
     def in_flight_ptr(
@@ -415,7 +416,7 @@ struct _ShardMarkTable(Deinitable):
     # SAFETY: plain Int64 storage, mutated ONLY through the static
     # `Atomic[Int64]` ops below (the same shape the dispatcher already
     # uses for `_in_flight`). Never read or written non-atomically after
-    # construction. `UnsafePointer` never leaves this struct.
+    # construction. `Pointer` never leaves this struct.
     var _delivered: Array[Int64, Self.WORDS]
     var _entered: Array[Int64, Self.WORDS]
     # Marks refused for being outside [0, CAPACITY). See the header.
@@ -429,7 +430,7 @@ struct _ShardMarkTable(Deinitable):
     @always_inline
     def _bump_overflow(mut self):
         _ = AtomicI64.fetch_add(
-            UnsafePointer(to=self._overflow), Int64(1)
+            Pointer(to=self._overflow), Int64(1)
         )
 
     @always_inline
@@ -440,7 +441,7 @@ struct _ShardMarkTable(Deinitable):
             self._bump_overflow()
             return
         _ = AtomicI64.fetch_add(
-            UnsafePointer(to=self._delivered[w >> 6]),
+            Pointer(to=self._delivered[w >> 6]),
             Int64(1) << Int64(w & 63),
         )
 
@@ -454,7 +455,7 @@ struct _ShardMarkTable(Deinitable):
             self._bump_overflow()
             return
         _ = AtomicI64.fetch_add(
-            UnsafePointer(to=self._entered[w >> 6]),
+            Pointer(to=self._entered[w >> 6]),
             Int64(1) << Int64(w & 63),
         )
 
@@ -475,27 +476,27 @@ struct _ShardMarkTable(Deinitable):
         var i = 0
         while i < Self.WORDS:
             AtomicI64.store(
-                UnsafePointer(to=self._delivered[i]), Int64(0)
+                Pointer(to=self._delivered[i]), Int64(0)
             )
             AtomicI64.store(
-                UnsafePointer(to=self._entered[i]), Int64(0)
+                Pointer(to=self._entered[i]), Int64(0)
             )
             i += 1
         AtomicI64.store(
-            UnsafePointer(to=self._overflow), Int64(0)
+            Pointer(to=self._overflow), Int64(0)
         )
 
     def delivered_word(self, i: Int) -> Int64:
         """Raw word `i` of the DELIVERED mask — wids `64*i .. 64*i+63`."""
         if i < 0 or i >= Self.WORDS:
             return Int64(0)
-        return AtomicI64.load(UnsafePointer(to=self._delivered[i]))
+        return AtomicI64.load(Pointer(to=self._delivered[i]))
 
     def entered_word(self, i: Int) -> Int64:
         """Raw word `i` of the ENTERED mask — wids `64*i .. 64*i+63`."""
         if i < 0 or i >= Self.WORDS:
             return Int64(0)
-        return AtomicI64.load(UnsafePointer(to=self._entered[i]))
+        return AtomicI64.load(Pointer(to=self._entered[i]))
 
     def delivered_bit(self, wid: Int) -> Bool:
         if wid < 0 or wid >= Self.CAPACITY:
@@ -514,7 +515,7 @@ struct _ShardMarkTable(Deinitable):
     def overflow_marks(self) -> Int64:
         """Marks dropped for being outside [0, CAPACITY). Non-zero means the
         masks UNDER-report; it never means a neighbour was corrupted."""
-        return AtomicI64.load(UnsafePointer(to=self._overflow))
+        return AtomicI64.load(Pointer(to=self._overflow))
 
 
 # =============================================================================
@@ -522,7 +523,7 @@ struct _ShardMarkTable(Deinitable):
 # =============================================================================
 #
 # The production `StateBoundWork`-shaped
-# shard. Formerly carried SIX `UnsafePointer[_, MutExternalOrigin]` wildcard
+# shard. Formerly carried SIX `Pointer[_, MutExternalOrigin]` wildcard
 # fields; now holds ONE `Pointer[_DispatchCtx, origin]` concrete-origin field +
 # lo/hi/wid (the `_RealShard` shape proven in test_shared_erasure_real_shapes).
 #
@@ -578,7 +579,7 @@ struct _DispatchShard[
     range + worker id. The `origin` ties the borrow to the caller's `ctx` home;
     the wake-word barrier guarantees no `run` reads through it after the `ctx`
     could go out of scope. POD (one Pointer + 3 ints; no heap-owning interior),
-    so the bytes are a plain `alloc[ShardT](1)` home owned by this shard's handle
+    so the bytes are a plain `unsafe_alloc[ShardT](1)` home owned by this shard's handle
     and freed with it (safe across destroy-recreate). They are NOT reused across dispatches — see
     the per-shard home on the enqueue loop for why that reuse was the UAF.
 
@@ -817,7 +818,7 @@ struct _DispatchShard[
             _ = self._viol_cell[].fetch_add(Int64(1))
             # Record WHICH shard refused and against WHICH pair of generations.
             AtomicI64.store(
-                UnsafePointer(to=self._detail_cell[]).unsafe_bitcast[Scalar[DType.int64]](),
+                Pointer(to=self._detail_cell[]).unsafe_bitcast[Scalar[DType.int64]](),
                 ((seen_gen & Int64(0xFFFFFF)) << 40)
                 | ((self._gen & Int64(0xFFFFFF)) << 16)
                 | (Int64(self.wid) & Int64(0xFFFF)),
@@ -978,7 +979,7 @@ struct _DispatchShard[
 # tracked parameters), so the analyzer had no aliasing partner to relate.
 #
 # `make_erased[W](var work)` has the IDENTICAL single-opaque-`W` shape and the
-# identical `alloc[W](1)` + `init_pointee_move` body — it just KEEPS the
+# identical `unsafe_alloc[W](1)` + `init_pointee_move` body — it just KEEPS the
 # allocation as the handle's home instead of memcpy-ing out of it and freeing.
 # So the enqueue loop now calls `make_erased[ShardT]` directly: same laundering
 # property, same allocation count, one memcpy and one free fewer, and no pooled
@@ -1170,7 +1171,7 @@ struct LocalDispatcher[
         PerCoreAsyncRuntime.attach_worker[s] via
         `_register_worker_handle`.
         """
-        var in_dispatch_raw = alloc[AtomicI32](1)
+        var in_dispatch_raw = unsafe_alloc[AtomicI32](1)
         # SAFETY: in_dispatch_raw is a fresh allocation we own. Initialize
         # via direct field-style assignment (the Atomic ctor accepts a
         # Scalar value); ownership transfers to OwnedPointer; __del__ frees.
@@ -1179,14 +1180,14 @@ struct LocalDispatcher[
             unsafe_from_raw_pointer=in_dispatch_raw,
         )
 
-        var in_flight_raw = alloc[AtomicI64](1)
+        var in_flight_raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: as above.
         in_flight_raw[] = AtomicI64(Int64(0))
         self._in_flight = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=in_flight_raw,
         )
 
-        var wake_word_raw = alloc[AtomicI32](1)
+        var wake_word_raw = unsafe_alloc[AtomicI32](1)
         # SAFETY: as above.
         wake_word_raw[] = AtomicI32(Int32(0))
         self._wake_word = OwnedPointer[AtomicI32](
@@ -1195,28 +1196,28 @@ struct LocalDispatcher[
 
         # generation counter + violation counter.
         # Both heap-stable so a shard can read them out of a recycled pool slot.
-        var gen_raw = alloc[AtomicI64](1)
+        var gen_raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: as above.
         gen_raw[] = AtomicI64(Int64(0))
         self._dispatch_gen = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=gen_raw,
         )
 
-        var viol_raw = alloc[AtomicI64](1)
+        var viol_raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: as above.
         viol_raw[] = AtomicI64(Int64(0))
         self._viol_stale_shard = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=viol_raw,
         )
 
-        var leftover_raw = alloc[AtomicI64](1)
+        var leftover_raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: as above.
         leftover_raw[] = AtomicI64(Int64(0))
         self._viol_entry_leftover = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=leftover_raw,
         )
 
-        var marks_raw = alloc[_ShardMarkTable](1)
+        var marks_raw = unsafe_alloc[_ShardMarkTable](1)
         # SAFETY: as above. `_ShardMarkTable.__init__` zeroes both mask word
         # arrays + the overflow counter; ownership transfers to OwnedPointer, so
         # the table's address is stable for the dispatcher's whole life (which
@@ -1226,7 +1227,7 @@ struct LocalDispatcher[
             unsafe_from_raw_pointer=marks_raw,
         )
 
-        var detail_raw = alloc[AtomicI64](1)
+        var detail_raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: as above.
         detail_raw[] = AtomicI64(Int64(-1))
         self._refusal_detail = OwnedPointer[AtomicI64](
@@ -1234,7 +1235,7 @@ struct LocalDispatcher[
         )
 
         # FORK-JOIN CLAIMING: the shared per-dispatch task cursor, heap-stable.
-        var cursor_raw = alloc[AtomicI64](1)
+        var cursor_raw = unsafe_alloc[AtomicI64](1)
         # SAFETY: as above.
         cursor_raw[] = AtomicI64(Int64(0))
         self._task_cursor = OwnedPointer[AtomicI64](
@@ -1288,7 +1289,7 @@ struct LocalDispatcher[
         clone semantics to make the refcount-bump visible at the
         boundary.
         """
-        var owned = OwnedPointer[MpscSender[ErasedHandle]](value=sender^)
+        var owned = OwnedPointer[MpscSender[ErasedHandle]](sender^)
         self._worker_senders.append(owned^)
         self._worker_wake_handles.append(wake_handle^)
 
@@ -1326,7 +1327,7 @@ struct LocalDispatcher[
         Same handle API, unmodified; no change to spin limits, park timeouts, or
         the eventfd protocol.
         """
-        var owned = OwnedPointer[MpscSender[ErasedHandle]](value=sender^)
+        var owned = OwnedPointer[MpscSender[ErasedHandle]](sender^)
         self._io_senders.append(owned^)
         self._io_wake_handles.append(wake_handle^)
 
@@ -1592,7 +1593,7 @@ struct LocalDispatcher[
         """Release the re-entrance CAS guard. Called on EVERY exit path
         from `run_with_state`."""
         AtomicI32.store(
-            UnsafePointer(to=self._in_dispatch[]).unsafe_bitcast[Scalar[DType.int32]](), Int32(0),
+            Pointer(to=self._in_dispatch[]).unsafe_bitcast[Scalar[DType.int32]](), Int32(0),
         )
 
     def _drain_in_flight_barrier(
@@ -2017,14 +2018,14 @@ struct LocalDispatcher[
         if self._in_flight[].load() != Int64(0):
             _ = self._viol_entry_leftover[].fetch_add(Int64(1))
         AtomicI64.store(
-            UnsafePointer(to=self._in_flight[]).unsafe_bitcast[Scalar[DType.int64]](), Int64(1),
+            Pointer(to=self._in_flight[]).unsafe_bitcast[Scalar[DType.int64]](), Int64(1),
         )
         # Diagnostic: zero the per-dispatch DELIVERED / ENTERED shard masks.
         # Read by the barrier's stall dump to separate "a posted shard never
         # reached run()" from "a shard ran and never came back".
         self._shard_marks[].reset()
         AtomicI32.store(
-            UnsafePointer(to=self._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](), Int32(0),
+            Pointer(to=self._wake_word[]).unsafe_bitcast[Scalar[DType.int32]](), Int32(0),
         )
         # OPEN this dispatch's generation. Every
         # shard posted below is stamped with `my_gen`; `_drain_in_flight_barrier`
@@ -2051,11 +2052,11 @@ struct LocalDispatcher[
         elif self._seg_buf.len() < SegSize:
             self._seg_buf.set_len_unchecked(SegSize)
         var seg_byte_ptr = self._seg_buf._mut_ptr(0)
-        var seg_typed_ptr = seg_byte_ptr.bitcast[T]()
-        # SAFETY: Slab._mut_ptr returns a typed UnsafePointer into
+        var seg_typed_ptr = seg_byte_ptr.unsafe_bitcast[T]()
+        # SAFETY: Slab._mut_ptr returns a typed Pointer into
         # heap-stable backing buffer; init_pointee_move consumes seg^
         # for the dispatch window.
-        UnsafePointer(to=seg_typed_ptr[]).unsafe_write(seg^)
+        Pointer(to=seg_typed_ptr[]).unsafe_write(seg^)
 
         # --- build the ONE per-dispatch context the shards
         # borrow INTO (the StateBoundWork concrete-origin Ctx) ---
@@ -2108,7 +2109,7 @@ struct LocalDispatcher[
         # never reads the cell; the store is one uncontended 8-byte write per
         # dispatch either way.
         AtomicI64.store(
-            UnsafePointer(to=self._task_cursor[]).unsafe_bitcast[Scalar[DType.int64]](), Int64(0)
+            Pointer(to=self._task_cursor[]).unsafe_bitcast[Scalar[DType.int64]](), Int64(0)
         )
         var claim_on = self._claim_on
 
@@ -2313,9 +2314,9 @@ struct LocalDispatcher[
                     # `_ = ctx^` above the barrier -- see the note there.)
                     # Take the moved-in seg back so the caller doesn't
                     # leak it either.
-                    var seg_back_err = UnsafePointer(
+                    var seg_back_err = Pointer(
                         to=seg_typed_ptr[]
-                    ).take_pointee()
+                    ).unsafe_take_pointee()
                     _ = seg_back_err^
                     self._seg_buf.set_len_unchecked(0)
                     # consume the var cancel_token
@@ -2396,9 +2397,9 @@ struct LocalDispatcher[
                 # The bundled-borrow `ctx` is dropped ABOVE the barrier
                 # under 1.0.0 (see the note there); what still matters here is
                 # that `seg` / `cancel_token` are consumed only after it.
-                var seg_back_err2 = UnsafePointer(
+                var seg_back_err2 = Pointer(
                     to=seg_typed_ptr[]
-                ).take_pointee()
+                ).unsafe_take_pointee()
                 _ = seg_back_err2^
                 self._seg_buf.set_len_unchecked(0)
                 # see twin _ = cancel_token^ above.
@@ -2492,7 +2493,7 @@ struct LocalDispatcher[
         # are init'd with `seg^` at dispatch entry; we extract via
         # take_pointee and mark the slab empty so no destructor runs on
         # moved-out bytes.
-        var seg_back = UnsafePointer(to=seg_typed_ptr[]).take_pointee()
+        var seg_back = Pointer(to=seg_typed_ptr[]).unsafe_take_pointee()
         self._seg_buf.set_len_unchecked(0)
 
         # --- Release re-entrance flag BEFORE possibly raising ---
@@ -2665,13 +2666,13 @@ struct LocalDispatcher[
         # The three wildcard borrow pointers are formed ONCE here, at the bundle
         # boundary, and handed to `NestedBorrowBundle.new` which confines them
         # behind its ONE blessed `_home` byte-ptr handle.
-        var outer_state_ptr = UnsafePointer(to=state).unsafe_origin_cast[
+        var outer_state_ptr = Pointer(to=state).unsafe_origin_cast[
             MutUntrackedOrigin,
         ]()
-        var cancel_token_ptr = UnsafePointer(
+        var cancel_token_ptr = Pointer(
             to=cancel_token,
         ).unsafe_origin_cast[MutUntrackedOrigin]()
-        var pool_ptr = UnsafePointer(to=pool).unsafe_origin_cast[
+        var pool_ptr = Pointer(to=pool).unsafe_origin_cast[
             MutUntrackedOrigin,
         ]()
         var borrows = NestedBorrowBundle[State, MorselT].new(
@@ -2729,21 +2730,21 @@ struct LocalDispatcher[
         # heap-stash + OwnedPointer.into_inner pattern.
         # Each take_pointee operates on POD bytes (the OwnedPointer
         # handle); the inner value is then extracted via .take().
-        var buf = alloc[_ForEachState[State, MorselT, B]](1)
-        UnsafePointer(to=buf[]).unsafe_write(wrapper^)
-        var body_handle = UnsafePointer(to=buf[].body).take_pointee()
-        var _morsels_handle = UnsafePointer(to=buf[].morsels).take_pointee()
+        var buf = unsafe_alloc[_ForEachState[State, MorselT, B]](1)
+        Pointer(to=buf[]).unsafe_write(wrapper^)
+        var body_handle = Pointer(to=buf[].body).unsafe_take_pointee()
+        var _morsels_handle = Pointer(to=buf[].morsels).unsafe_take_pointee()
         # The encapsulated `borrows` bundle OWNS one small POD carrier
         # — extract it via take_pointee (the bundle
         # itself is POD: one byte-ptr handle) and explicitly drop it below so
         # its `__del__` frees the carrier exactly once (no leak). The three
         # borrows it reached are caller-owned and outlive the bundle (the
         # wake-word barrier already joined every worker above).
-        var borrows_handle = UnsafePointer(to=buf[].borrows).take_pointee()
+        var borrows_handle = Pointer(to=buf[].borrows).unsafe_take_pointee()
         # use_pool is POD; safe to leave in place. Free the heap stash without
         # running destructors over the moved-out fields (each was take_pointee'd
         # out, so the stash bytes hold no live owner).
-        buf.bitcast[UInt8]().free()
+        buf.unsafe_bitcast[UInt8]().unsafe_free()
 
         var body_back = body_handle^.into_inner()
         _ = _morsels_handle^

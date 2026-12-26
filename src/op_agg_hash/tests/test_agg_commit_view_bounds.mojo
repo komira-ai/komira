@@ -70,7 +70,7 @@ def test_ptr_views_within_ptr_root() raises:
     var plan = AggCommitPlan[ImmStaticOrigin](n)
 
     var root = Int(plan._ptr_root._mut_ptr(0))
-    var root_end = root + 3 * n * 8  # 3 * n UnsafePointers, each 8 bytes
+    var root_end = root + 3 * n * 8  # 3 * n Pointers, each 8 bytes
 
     var f64_start = Int(plan._f64_ptrs())
     var i64_start = Int(plan._i64_ptrs())

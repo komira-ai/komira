@@ -18,7 +18,7 @@
 # Encapsulation: the dictionary is plain `List[DictEntry]` /
 # `List[ModuleEntry]` (owned heap, NOT a byte-slab of heap-owning records — the
 # entries hold `String`s but the List itself is the owner, never stored in a
-# wildcard-cast byte slab). No `UnsafePointer`, no wildcard origin. The records
+# wildcard-cast byte slab). No `Pointer`, no wildcard origin. The records
 # on the RING carry only the u32 ids (POD); the strings live only here, on the
 # decode side.
 # =============================================================================
