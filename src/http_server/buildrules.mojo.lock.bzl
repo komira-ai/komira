@@ -1002,6 +1002,30 @@ GRAPH_JSON = r'''{
       "outputs": ["test_cov_dispatch_round_parks.pass"]
     },
     {
+      "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_cov_entry_and_grpc_server.mojo",
+      "package": "komira-ai/http_server",
+      "import": "http_server",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/http_server/tests/test_cov_entry_and_grpc_server.mojo", "sha256": "3191f141bbddf978eac562bc6b9c3d33e09b59421ac9d2697975757cc1b2997f"}
+      ],
+      "deps": ["komira-ai/http_server@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_s2n", "soname": "libkomira_s2n.a", "package": "komira-ai/http_core", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/http_core/komira_s2n"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_cov_entry_and_grpc_server.pass"]
+    },
+    {
       "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_cov_h2_guards.mojo",
       "package": "komira-ai/http_server",
       "import": "http_server",
@@ -1120,6 +1144,54 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cov_server_tls.pass"]
+    },
+    {
+      "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_cov_stale_events.mojo",
+      "package": "komira-ai/http_server",
+      "import": "http_server",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/http_server/tests/test_cov_stale_events.mojo", "sha256": "c9fa8df89c2ccb8a00f7d04c02d1c83bf377e68dc99cd25fb183870ed0e4d4f5"}
+      ],
+      "deps": ["komira-ai/http_server@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_s2n", "soname": "libkomira_s2n.a", "package": "komira-ai/http_core", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/http_core/komira_s2n"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_cov_stale_events.pass"]
+    },
+    {
+      "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_cov_unrun_helpers.mojo",
+      "package": "komira-ai/http_server",
+      "import": "http_server",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/http_server/tests/test_cov_unrun_helpers.mojo", "sha256": "1742eed57c544a126ccf1991b539ca1db519b880587bb13e2f0648bd650c9c3e"}
+      ],
+      "deps": ["komira-ai/http_server@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_s2n", "soname": "libkomira_s2n.a", "package": "komira-ai/http_core", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/http_core/komira_s2n"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_cov_unrun_helpers.pass"]
     },
     {
       "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_custom_middleware.mojo",
@@ -2768,6 +2840,30 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_cov_dispatch_round_parks.pass"]
     },
     {
+      "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_cov_entry_and_grpc_server.mojo",
+      "package": "komira-ai/http_server",
+      "import": "http_server",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/http_server/tests/test_cov_entry_and_grpc_server.mojo", "sha256": "3191f141bbddf978eac562bc6b9c3d33e09b59421ac9d2697975757cc1b2997f"}
+      ],
+      "deps": ["komira-ai/http_server@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_s2n", "soname": "libkomira_s2n.a", "package": "komira-ai/http_core", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/http_core/komira_s2n"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_cov_entry_and_grpc_server.pass"]
+    },
+    {
       "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_cov_h2_guards.mojo",
       "package": "komira-ai/http_server",
       "import": "http_server",
@@ -2886,6 +2982,54 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cov_server_tls.pass"]
+    },
+    {
+      "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_cov_stale_events.mojo",
+      "package": "komira-ai/http_server",
+      "import": "http_server",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/http_server/tests/test_cov_stale_events.mojo", "sha256": "c9fa8df89c2ccb8a00f7d04c02d1c83bf377e68dc99cd25fb183870ed0e4d4f5"}
+      ],
+      "deps": ["komira-ai/http_server@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_s2n", "soname": "libkomira_s2n.a", "package": "komira-ai/http_core", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/http_core/komira_s2n"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_cov_stale_events.pass"]
+    },
+    {
+      "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_cov_unrun_helpers.mojo",
+      "package": "komira-ai/http_server",
+      "import": "http_server",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/http_server/tests/test_cov_unrun_helpers.mojo", "sha256": "1742eed57c544a126ccf1991b539ca1db519b880587bb13e2f0648bd650c9c3e"}
+      ],
+      "deps": ["komira-ai/http_server@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_s2n", "soname": "libkomira_s2n.a", "package": "komira-ai/http_core", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/http_core/komira_s2n"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_cov_unrun_helpers.pass"]
     },
     {
       "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_custom_middleware.mojo",
@@ -4531,6 +4675,30 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_cov_dispatch_round_parks.pass"]
     },
     {
+      "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_cov_entry_and_grpc_server.mojo",
+      "package": "komira-ai/http_server",
+      "import": "http_server",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/http_server/tests/test_cov_entry_and_grpc_server.mojo", "sha256": "3191f141bbddf978eac562bc6b9c3d33e09b59421ac9d2697975757cc1b2997f"}
+      ],
+      "deps": ["komira-ai/http_server@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_s2n", "soname": "libkomira_s2n.a", "package": "komira-ai/http_core", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/http_core/komira_s2n"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_cov_entry_and_grpc_server.pass"]
+    },
+    {
       "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_cov_h2_guards.mojo",
       "package": "komira-ai/http_server",
       "import": "http_server",
@@ -4649,6 +4817,54 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cov_server_tls.pass"]
+    },
+    {
+      "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_cov_stale_events.mojo",
+      "package": "komira-ai/http_server",
+      "import": "http_server",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/http_server/tests/test_cov_stale_events.mojo", "sha256": "c9fa8df89c2ccb8a00f7d04c02d1c83bf377e68dc99cd25fb183870ed0e4d4f5"}
+      ],
+      "deps": ["komira-ai/http_server@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_s2n", "soname": "libkomira_s2n.a", "package": "komira-ai/http_core", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/http_core/komira_s2n"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_cov_stale_events.pass"]
+    },
+    {
+      "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_cov_unrun_helpers.mojo",
+      "package": "komira-ai/http_server",
+      "import": "http_server",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/http_server/tests/test_cov_unrun_helpers.mojo", "sha256": "1742eed57c544a126ccf1991b539ca1db519b880587bb13e2f0648bd650c9c3e"}
+      ],
+      "deps": ["komira-ai/http_server@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_s2n", "soname": "libkomira_s2n.a", "package": "komira-ai/http_core", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/http_core/komira_s2n"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_cov_unrun_helpers.pass"]
     },
     {
       "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_custom_middleware.mojo",
