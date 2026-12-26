@@ -45,10 +45,10 @@ from ._plan import (
     Verb,
     WITH_COLUMNS,
     verb,
-    write_target,
 )
 from ._run import CSV, NDJSON, Scan, files_scan, parquet_scan, run_frame, run_frame_reporting, write_frame
 from ._sink import csv_options, parquet_codec, path_of, shown, text_codec, write_options
+from ._write_target import write_target
 from .expr import Expr, col
 from .files import Files, _is_object_store, _scheme_length, files
 from .progress import Progress

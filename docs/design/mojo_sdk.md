@@ -401,7 +401,8 @@ function may call only functions that raise `KomiraError`.
 &stream)` (1.8), with a `komira.plan.v1.WirePlanEnvelope`. Python's DataFrame terminals send one,
 and so does `komira`'s `LazyFrame.collect()`:
 - `src/komira/_plan.mojo` builds the envelope (version 4) from the published `plan_proto` messages
-  and encodes it with `proto_codec`, with no I/O;
+  and encodes it with `proto_codec`, with no I/O; a sink's write target and the version it needs (5,
+  or 7 with partition columns) are `src/komira/_write_target.mojo`'s;
 - the library derives each node's output schema again and compares it
   (`PLAN_WIRE_OUTPUT_SCHEMA_DIVERGED`), so `_plan.mojo` computes each node's schema by the rules
   Python's `komira.pl` encodes, and its header states them;

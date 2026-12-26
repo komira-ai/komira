@@ -34,8 +34,9 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from komira import LazyFrame, col, scan_csv, scan_parquet
 from komira._build import build
-from komira._plan import Verb, encode, field, write_target
+from komira._plan import Verb, encode, field
 from komira._types import ARROW_INT64
+from komira._write_target import write_target
 from komira_error import KomiraError, Stage
 from plan_proto.plan import WireField, WireParquetSource, WirePlanEnvelope, WireSchema, WireWriteTarget
 from plan_proto.plan_vocabulary import WriteCompression, WriteFormat
