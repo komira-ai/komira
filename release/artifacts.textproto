@@ -200,6 +200,15 @@ artifacts {
 }
 
 artifacts {
+  name: "cgroup"
+  build_system: "buck2"
+  args: "//src/cgroup:cgroup_conda[release]"
+  args: "--out"
+  args: "{out_dir}"
+  targets: "//src/cgroup:cgroup_conda"
+}
+
+artifacts {
   name: "host_probe"
   build_system: "buck2"
   args: "//src/host_probe:host_probe_conda[release]"
@@ -874,6 +883,8 @@ artifacts {
   args: "{release_dir}/counters/manifest.json"
   args: "--member-manifest"
   args: "{release_dir}/fork_join/manifest.json"
+  args: "--member-manifest"
+  args: "{release_dir}/cgroup/manifest.json"
   args: "--member-manifest"
   args: "{release_dir}/host_probe/manifest.json"
   args: "--member-manifest"

@@ -83,7 +83,10 @@ from std.memory import OwnedPointer, UnsafePointer, alloc
 from std.sys import num_physical_cores
 from std.sys.info import CompilationTarget
 
-from host_probe.cpu_max import cpu_max_quota_cores
+from cgroup import CGROUP_MOUNT, Cgroup, PROC_SELF_CGROUP
+
+from host_probe._probe_count import PROBE_TOPOLOGY, _probe_count_add
+from host_probe.cpu_max import _quota_cores
 from host_probe.engine_placement import EnginePlacement
 
 
@@ -309,33 +312,15 @@ struct CpuTopology(Copyable, Movable, Writable):
     def _detect_linux() -> CpuTopology:
         """Linux probe arm. Fails soft to `_fallback()` at every step."""
         var allowed = _read_allowed_cpus()
-        if len(allowed) == 0:
-            # sched_getaffinity failed (or empty mask) -- fall back.
-            return CpuTopology._fallback()
-
-        # Build the per-allowed-cpu sibling-group lookup from sysfs. If the
-        # sibling file is unreadable for a cpu (hardened container), that cpu
-        # is treated as a singleton core (no IO sibling).
-        var siblings_of = List[List[Int]]()
+        # The sibling file of each allowed cpu, as read: EMPTY when it is
+        # unreadable (hardened container). `_derive_linux_topology` decides
+        # what each read, the empty mask and the quota mean.
+        var read_siblings = List[List[Int]]()
         for i in range(len(allowed)):
-            var sibs = _read_thread_siblings(allowed[i])
-            if len(sibs) == 0:
-                # No sysfs topology -- treat as a lone core.
-                var lone = List[Int]()
-                lone.append(allowed[i])
-                siblings_of.append(lone^)
-            else:
-                siblings_of.append(sibs^)
-
-        var pools = derive_pools(allowed, siblings_of)
-
-        # Best-effort cgroup v2 quota cap: if a CPU quota is tighter than the
-        # cpuset-derived physical-core count, cap the compute pool to it.
-        var quota = _read_cgroup_v2_quota_cores()
-        if quota > 0 and quota < len(pools._compute):
-            pools = _cap_compute(pools^, quota)
-
-        return pools^
+            read_siblings.append(_read_thread_siblings(allowed[i]))
+        return _derive_linux_topology(
+            allowed, read_siblings, _read_cgroup_v2_quota_cores()
+        )
 
     @staticmethod
     def _fallback() -> CpuTopology:
@@ -345,16 +330,7 @@ struct CpuTopology(Copyable, Movable, Writable):
         Sources the count from `_process_physical_core_count()` (the snapshot),
         NOT a live `num_physical_cores()` — the latter is affinity-aware on
         Linux and would re-introduce the thread-pin collapse on this path."""
-        var n = _process_physical_core_count()
-        if n < 1:
-            n = 1
-        var allowed = List[Int]()
-        var compute = List[Int]()
-        for i in range(n):
-            allowed.append(i)
-            compute.append(i)
-        var io = List[Int]()
-        return CpuTopology(allowed^, compute^, io^)
+        return _single_lane(_process_physical_core_count())
 
     # --- Writable ------------------------------------------------------------
 
@@ -449,11 +425,7 @@ def derive_pools(
         # members are appended in ascending cpu order already (we walk
         # sorted_allowed ascending), but sort defensively. Pass by ref into
         # `_sorted_unique` (read-borrow) -- no implicit copy of the inner list.
-        var sm = _sorted_unique(core_members[k])
-        if len(sm) >= 1:
-            compute.append(sm[0])
-        if len(sm) >= 2:
-            io.append(sm[1])
+        _append_core_lanes(core_members[k], compute, io)
 
     var compute_sorted = _sorted_unique(compute)
     var io_sorted = _sorted_unique(io)
@@ -715,8 +687,9 @@ def derive_driver_reservation(var topo: CpuTopology) -> CpuTopology:
 #     SIBLING with a 2-thread IO lane. Correct with no carve-out.
 #   * 4-core no-HT: P=4 < 17 -> CORESIDENT if a driver CPU is reserved, else
 #     INLINE.
-#   * 1-2 CPU container: the `_MIN_COMPUTE_AFTER_IO_DEDICATE` floor blocks the
-#     steal and there is no free CPU -> INLINE.
+#   * 1-2 CPU container: P < 17, so the DEDICATED threshold blocks the steal
+#     (and a `comptime assert` keeps it above the floor) and there is no free
+#     CPU -> INLINE.
 #   * NO driver reservation (the default `EnginePlacement`): CORESIDENT is
 #     unavailable (there is no non-compute CPU to be co-resident ON), so a
 #     small no-HT box lands on INLINE. That is the honest answer: on that
@@ -742,9 +715,10 @@ comptime _IO_ASSUMED_BLOCKING_FRACTION_INV: Int = 16
 comptime _IO_DEDICATE_MIN_COMPUTE: Int = 1 + _IO_ASSUMED_BLOCKING_FRACTION_INV
 
 # Floor mirroring `_MIN_COMPUTE_AFTER_DRIVER_RESERVE`: never let the IO steal
-# drop the compute pool below this. (Subsumed by the threshold above on any
-# realistic host; kept as an independent guard so the two policies cannot
-# compose into a pathological pool size.)
+# drop the compute pool below this. (Subsumed by the threshold above; a
+# `comptime assert` in `derive_io_placement` refuses a build where the
+# threshold stops leaving this floor, so the two policies cannot compose into
+# a pathological pool size.)
 comptime _MIN_COMPUTE_AFTER_IO_DEDICATE: Int = 2
 
 
@@ -795,10 +769,10 @@ def derive_io_placement(var topo: CpuTopology) -> CpuTopology:
 
     # --- RULE 2a: no sibling, but the machine is big -> DEDICATED. -----------
     var n_compute = len(topo._compute)
-    if (
-        n_compute >= _IO_DEDICATE_MIN_COMPUTE
-        and n_compute - 1 >= _MIN_COMPUTE_AFTER_IO_DEDICATE
-    ):
+    comptime assert (
+        _IO_DEDICATE_MIN_COMPUTE - 1 >= _MIN_COMPUTE_AFTER_IO_DEDICATE
+    ), "the DEDICATED threshold must leave at least the post-steal compute floor"
+    if n_compute >= _IO_DEDICATE_MIN_COMPUTE:
         # Steal the HIGHEST-numbered compute CPU, for the same reason
         # `derive_driver_reservation` CASE 2 does: the fork-join driver hands
         # shards out in worker-index order, so the highest index is the last to
@@ -1123,16 +1097,25 @@ def derive_numa_locality(
         return topo^
 
     var node = numa_preferred_node(topo._compute, node_cpulists)
+    return _restrict_to_node(topo^, node_cpulists, node)
+
+
+def _restrict_to_node(
+    var topo: CpuTopology, node_cpulists: List[List[Int]], node: Int
+) -> CpuTopology:
+    """`topo` filtered to the CPUs of NUMA node ORDINAL `node`, order
+    preserved; `topo` itself when `node` is out of range or the node holds no
+    compute CPU. `derive_numa_locality` passes the preferred node, which when
+    the lane spans >= 2 nodes is always in range and holds a compute CPU; a
+    zero-worker pool is catastrophic enough that the guards are cheaper than
+    that reasoning."""
     if node < 0 or node >= len(node_cpulists):
-        return topo^  # cov: unreachable spanned >= 2 means some node holds a compute CPU, so the preferred ordinal is in range
+        return topo^
 
     var members = node_cpulists[node].copy()
     var new_compute = _intersect_preserving_order(topo._compute, members)
     if len(new_compute) == 0:
-        # Cannot happen given `spanned >= 2` (the preferred node holds at least
-        # one compute CPU), but a zero-worker pool is catastrophic enough that
-        # the guard is cheaper than the reasoning.
-        return topo^  # cov: unreachable the preferred node holds at least one compute CPU when spanned >= 2
+        return topo^
 
     var new_allowed = _intersect_preserving_order(topo._allowed, members)
     var new_io = _intersect_preserving_order(topo._io, members)
@@ -1190,6 +1173,19 @@ def _sorted_unique(xs: List[Int]) -> List[Int]:
     return out^
 
 
+def _append_core_lanes(
+    members: List[Int], mut compute: List[Int], mut io: List[Int]
+):
+    """Add one core's allowed members to the lanes: the lowest member to
+    `compute`, the next to `io`, any further sibling dropped (at most a
+    compute+IO pair per core). No member adds nothing."""
+    var sm = _sorted_unique(members)
+    if len(sm) >= 1:
+        compute.append(sm[0])
+    if len(sm) >= 2:
+        io.append(sm[1])
+
+
 def _siblings_for(
     cpu: Int, allowed: List[Int], siblings_of: List[List[Int]]
 ) -> List[Int]:
@@ -1224,6 +1220,22 @@ def _contains(xs: List[Int], v: Int) -> Bool:
     return False
 
 
+def _single_lane(cores: Int) -> CpuTopology:
+    """The single-lane layout for `cores` physical cores: cpus 0..cores-1 all
+    allowed and all compute, IO empty. A count below 1 is 1, so the compute
+    lane is never empty."""
+    var n = cores
+    if n < 1:
+        n = 1
+    var allowed = List[Int]()
+    var compute = List[Int]()
+    for i in range(n):
+        allowed.append(i)
+        compute.append(i)
+    var io = List[Int]()
+    return CpuTopology(allowed^, compute^, io^)
+
+
 def _cap_compute(var topo: CpuTopology, max_compute: Int) -> CpuTopology:
     """Cap the compute pool to `max_compute` cores (cgroup quota tighter than
     the cpuset). Drops the highest-numbered cores' compute+IO lanes so the
@@ -1248,6 +1260,42 @@ def _cap_compute(var topo: CpuTopology, max_compute: Int) -> CpuTopology:
         topo._driver,
         topo._io_mode,
     )
+
+
+def _derive_linux_topology(
+    allowed: List[Int], read_siblings: List[List[Int]], quota: Int
+) -> CpuTopology:
+    """What the Linux probe builds from what it read: the allowed set, the
+    `thread_siblings_list` of each allowed cpu (`read_siblings[i]` for
+    `allowed[i]`, EMPTY when unreadable), and the cgroup v2 quota in cores (0
+    for none).
+
+    An empty allowed set (sched_getaffinity failed) is the single-lane
+    fallback. A cpu whose sibling file is unreadable is a lone core (no IO
+    sibling). A quota tighter than the cpuset-derived core count caps the
+    compute pool to it."""
+    if len(allowed) == 0:
+        # sched_getaffinity failed (or empty mask) -- fall back.
+        return CpuTopology._fallback()
+
+    var siblings_of = List[List[Int]]()
+    for i in range(len(allowed)):
+        if len(read_siblings[i]) == 0:
+            # No sysfs topology -- treat as a lone core.
+            var lone = List[Int]()
+            lone.append(allowed[i])
+            siblings_of.append(lone^)
+        else:
+            siblings_of.append(read_siblings[i].copy())
+
+    var pools = derive_pools(allowed, siblings_of)
+
+    # Best-effort cgroup v2 quota cap: if a CPU quota is tighter than the
+    # cpuset-derived physical-core count, cap the compute pool to it.
+    if quota > 0 and quota < len(pools._compute):
+        pools = _cap_compute(pools^, quota)
+
+    return pools^
 
 
 # =============================================================================
@@ -1293,9 +1341,18 @@ def engine_worker_count(placement: EnginePlacement) -> Int:
         The compute-lane parallelism: `max(physical_core_count(), 1)`, always
         `>= 1`.
     """
-    var n = engine_topology(placement).physical_core_count()
+    return _at_least_one_worker(
+        engine_topology(placement).physical_core_count()
+    )
+
+
+def _at_least_one_worker(n: Int) -> Int:
+    """`n`, or 1 when `n` is below one: a pool is never sized to zero workers.
+
+    Private so the floor can be tested on its own; every probe answer today is
+    already >= 1, so no host reaches the floor."""
     if n < 1:
-        n = 1
+        return 1
     return n
 
 
@@ -1398,10 +1455,9 @@ def pin_driver_thread(placement: EnginePlacement) -> Bool:
     """
     if not placement.driver_reserved():
         return False
-    var cpu = engine_driver_cpu(placement)
-    if cpu < 0:
-        return False
-    return pin_current_thread_to(cpu)
+    # No reservation derivable (-1) needs no branch here: `pin_current_thread_to`
+    # refuses an id outside [0, 1024) with False, without touching the kernel.
+    return pin_current_thread_to(engine_driver_cpu(placement))
 
 
 def engine_compute_cpus(placement: EnginePlacement) -> List[Int]:
@@ -1540,7 +1596,14 @@ def engine_numa_node_cpus(placement: EnginePlacement) -> List[Int]:
     that `confine_thread_to_engine_numa_node` reads, so the no-op needs no
     separate branch at any call site.
     """
-    if engine_numa_node_id(placement) < 0:
+    return _numa_node_cpus_of_node(engine_numa_node_id(placement))
+
+
+def _numa_node_cpus_of_node(chosen_node: Int) -> List[Int]:
+    """The restricted topology's allowed set when a node was chosen (id >= 0),
+    else an empty list. Private so the chosen-node arm can be tested on a host
+    with one NUMA node, where no node is ever chosen."""
+    if chosen_node < 0:
         return List[Int]()
     return _frozen_numa_local_topology().allowed_cpus()
 
@@ -1559,7 +1622,14 @@ def confine_thread_to_engine_numa_node(placement: EnginePlacement) -> Bool:
         non-Linux, or an EINVAL/EPERM from the kernel. False always means
         "ran unconfined".
     """
-    var cpus = engine_numa_node_cpus(placement)
+    return _confine_to_node_cpus(engine_numa_node_cpus(placement))
+
+
+def _confine_to_node_cpus(cpus: List[Int]) -> Bool:
+    """Confine the calling thread to `cpus`; False, with the thread and the
+    allowed-CPU snapshot untouched, when `cpus` is empty (the no-op signal of
+    `engine_numa_node_cpus`). Private so both arms can be tested on a host with
+    one NUMA node, where no node is ever chosen."""
     if len(cpus) == 0:
         return False
     return confine_current_thread_to(cpus)
@@ -1812,14 +1882,45 @@ def _process_physical_core_count() -> Int:
 
     Degrades to a LIVE `num_physical_cores()` if the snapshot is unavailable,
     which is never worse than the pre-fix behaviour."""
+    return _cores_or_live(_allowed_cpu_view().fallback_cores)
+
+
+struct _AllowedCpuView(Movable):
+    """What the frozen allowed-CPU snapshot answers, read out of the `_Global`
+    slot in one place (`_allowed_cpu_view`)."""
+
+    var cpus: List[Int]
+    var fallback_cores: Int
+
+    def __init__(out self, var cpus: List[Int], fallback_cores: Int):
+        self.cpus = cpus^
+        self.fallback_cores = fallback_cores
+
+    def into_cpus(deinit self) -> List[Int]:
+        """The allowed set, moved out of the view."""
+        return self.cpus^
+
+
+def _allowed_cpu_view() -> _AllowedCpuView:
+    """The process-wide allowed-CPU snapshot as a view: the allowed set and
+    the physical-core count sampled with it. An unavailable snapshot reads
+    as an empty set and 0 cores, which each caller turns into a live probe."""
     try:
-        # SAFETY: FFI carve-out (see `_read_allowed_cpus`).
-        var gp = _ALLOWED_CPU_SNAPSHOT.get_or_create_ptr()
-        var n = gp[][].fallback_cores
-        if n > 0:
-            return n
-    except:  # cov: unreachable _Global.get_or_create_ptr raises only when given on_error_msg, and this one is not
-        pass
+        # SAFETY: FFI carve-out — `get_or_create_ptr` targets KGEN-runtime
+        # static storage (process-lifetime); the wildcard is the stdlib
+        # `_Global` API's own return type, confined here.
+        var gp = _ALLOWED_CPU_SNAPSHOT.get_or_create_ptr()  # cov: unreachable _Global.get_or_create_ptr raises only when given on_error_msg, and this one is not
+        return _AllowedCpuView(gp[][].to_list(), gp[][].fallback_cores)
+    except:
+        return _AllowedCpuView(List[Int](), 0)  # cov: unreachable _Global.get_or_create_ptr raises only when given on_error_msg, and this one is not
+
+
+def _cores_or_live(snapshot_cores: Int) -> Int:
+    """The frozen physical-core count when it is positive, else a LIVE
+    `num_physical_cores()` (a snapshot taken where the count could not be read
+    holds 0)."""
+    if snapshot_cores > 0:
+        return snapshot_cores
     return num_physical_cores()
 
 
@@ -1920,25 +2021,8 @@ comptime _DETECTED_TOPOLOGY = _Global[
 ]
 
 
-def _init_topology_probe_counter() -> OwnedPointer[Int]:
-    var raw = alloc[Int](1)
-    # SAFETY: FFI carve-out — as `_init_topology_snapshot`.
-    raw.unsafe_write(0)
-    return OwnedPointer[Int](unsafe_from_raw_pointer=raw)
-
-
-comptime _TOPOLOGY_PROBE_COUNTER = _Global[
-    "komira_host_runtime_topology_probe_count",
-    _init_topology_probe_counter,
-]
-
-
 def _bump_topology_probe_count():
-    try:
-        var gp = _TOPOLOGY_PROBE_COUNTER.get_or_create_ptr()
-        gp[][] += 1
-    except:
-        pass
+    _ = _probe_count_add(PROBE_TOPOLOGY, 1)
 
 
 def topology_probe_count() -> Int:
@@ -1953,19 +2037,15 @@ def topology_probe_count() -> Int:
     NOT platform-conditional: `detect()` routes every target through
     `_frozen_detected_topology()`, so the counter reaches 1 on the first call
     and stays there on macOS exactly as it does on Linux."""
-    try:
-        var gp = _TOPOLOGY_PROBE_COUNTER.get_or_create_ptr()
-        return gp[][]
-    except:
-        return 0
+    return _probe_count_add(PROBE_TOPOLOGY, 0)
 
 
 def _frozen_detected_topology() -> CpuTopology:
     """The process-frozen `detect()` result. Degrades to a live probe if the
     global is unavailable, which is never worse than not freezing."""
     try:
-        # SAFETY: FFI carve-out (see `_read_allowed_cpus`).
-        var gp = _DETECTED_TOPOLOGY.get_or_create_ptr()
+        # SAFETY: FFI carve-out (see `_allowed_cpu_view`).
+        var gp = _DETECTED_TOPOLOGY.get_or_create_ptr()  # cov: unreachable _Global.get_or_create_ptr raises only when given on_error_msg, and this one is not
         return gp[][].to_topology()
     except:
         return CpuTopology.detect_uncached()  # cov: unreachable _Global.get_or_create_ptr raises only when given on_error_msg, and this one is not
@@ -1988,8 +2068,15 @@ def _read_numa_node_ids() -> List[Int]:
     land here, and an empty list makes every NUMA derivation take its identity
     no-op arm. `_read_small_file` already returns "" rather than raising.
     """
+    return _numa_node_ids_at(String("/sys/devices/system/node/online"))
+
+
+def _numa_node_ids_at(path: String) -> List[Int]:
+    """`_read_numa_node_ids` with the file named, so a scratch file stands in
+    for the host's: the ids the cpu-list file at `path` holds, or an EMPTY list
+    when it is missing, empty or names no id (and always off Linux)."""
     comptime if CompilationTarget.is_linux():
-        var online = _read_small_file(String("/sys/devices/system/node/online"))
+        var online = _read_small_file(path.copy())
         if online.byte_length() == 0:
             return List[Int]()
         return _parse_cpu_list(online)
@@ -2055,6 +2142,15 @@ struct _NumaLocalSnapshot(Copyable, Movable):
         self.topo = _TopologySnapshot(topo)
 
 
+def _numa_chosen_node_id(spanned: Int, ordinal: Int, ids: List[Int]) -> Int:
+    """The KERNEL node id for the preferred node's ORDINAL, or -1 when nothing
+    is restricted: the compute lane spans fewer than two nodes, or the ordinal
+    is not an index of `ids`."""
+    if spanned > 1 and ordinal >= 0 and ordinal < len(ids):
+        return ids[ordinal]
+    return -1
+
+
 def _init_numa_local_snapshot() -> OwnedPointer[_NumaLocalSnapshot]:
     """`_Global` init_fn — runs EXACTLY ONCE per process. THE
     `/sys/devices/system/node` walk for the whole process happens here.
@@ -2068,10 +2164,8 @@ def _init_numa_local_snapshot() -> OwnedPointer[_NumaLocalSnapshot]:
     var lists = _read_numa_node_cpulists(ids)
     var spanned = numa_nodes_spanned(detected.compute_cpus(), lists)
     var ordinal = numa_preferred_node(detected.compute_cpus(), lists)
-    var node_id = -1
+    var node_id = _numa_chosen_node_id(spanned, ordinal, ids)
     var restricted = derive_numa_locality(detected^, lists)
-    if spanned > 1 and ordinal >= 0 and ordinal < len(ids):
-        node_id = ids[ordinal]
     var raw = alloc[_NumaLocalSnapshot](1)
     # SAFETY: FFI carve-out — `raw` is fresh uninitialized storage handed
     # straight to the `_Global` OwnedPointer, which owns it for process
@@ -2086,36 +2180,53 @@ comptime _NUMA_LOCAL_SNAPSHOT = _Global[
 ]
 
 
-def _frozen_numa_local_topology() -> CpuTopology:
-    """The process-frozen NUMA-restricted topology. Degrades to the
-    unrestricted `CpuTopology.detect()` if the global is unavailable — never
-    worse than running without the restriction."""
+struct _NumaLocalView(Movable):
+    """What the frozen NUMA snapshot answers, read out of the `_Global` slot in
+    one place (`_numa_local_view`): the nodes the compute lane spans, the
+    chosen kernel node id, and the restricted topology."""
+
+    var spanned: Int
+    var node_id: Int
+    var topology: CpuTopology
+
+    def __init__(out self, spanned: Int, node_id: Int, var topology: CpuTopology):
+        self.spanned = spanned
+        self.node_id = node_id
+        self.topology = topology^
+
+    def into_topology(deinit self) -> CpuTopology:
+        """The restricted topology, moved out of the view."""
+        return self.topology^
+
+
+def _numa_local_view() -> _NumaLocalView:
+    """The process-frozen NUMA snapshot as a view. When the global is
+    unavailable it restricts nothing: 0 nodes spanned, node -1, and the
+    unrestricted `CpuTopology.detect()` — never worse than running without
+    the restriction."""
     try:
-        # SAFETY: FFI carve-out (see `_read_allowed_cpus`).
-        var gp = _NUMA_LOCAL_SNAPSHOT.get_or_create_ptr()
-        return gp[][].topo.to_topology()
+        # SAFETY: FFI carve-out (see `_allowed_cpu_view`).
+        var gp = _NUMA_LOCAL_SNAPSHOT.get_or_create_ptr()  # cov: unreachable _Global.get_or_create_ptr raises only when given on_error_msg, and this one is not
+        return _NumaLocalView(
+            gp[][].spanned, gp[][].node_id, gp[][].topo.to_topology()
+        )
     except:
-        return CpuTopology.detect()  # cov: unreachable _Global.get_or_create_ptr raises only when given on_error_msg, and this one is not
+        return _NumaLocalView(0, -1, CpuTopology.detect())  # cov: unreachable _Global.get_or_create_ptr raises only when given on_error_msg, and this one is not
+
+
+def _frozen_numa_local_topology() -> CpuTopology:
+    """The process-frozen NUMA-restricted topology (`_numa_local_view`)."""
+    return _numa_local_view().into_topology()
 
 
 def _frozen_numa_snapshot_spanned() -> Int:
     """Distinct NUMA nodes the detected compute lane spans; 0 on any failure."""
-    try:
-        # SAFETY: FFI carve-out (see `_read_allowed_cpus`).
-        var gp = _NUMA_LOCAL_SNAPSHOT.get_or_create_ptr()
-        return gp[][].spanned
-    except:
-        return 0
+    return _numa_local_view().spanned
 
 
 def _frozen_numa_snapshot_node_id() -> Int:
     """The chosen KERNEL node id, or -1 (also on any failure)."""
-    try:
-        # SAFETY: FFI carve-out (see `_read_allowed_cpus`).
-        var gp = _NUMA_LOCAL_SNAPSHOT.get_or_create_ptr()
-        return gp[][].node_id
-    except:
-        return -1  # cov: unreachable _Global.get_or_create_ptr raises only when given on_error_msg, and this one is not
+    return _numa_local_view().node_id
 
 
 def _read_allowed_cpus() -> List[Int]:
@@ -2176,22 +2287,21 @@ def _read_allowed_cpus() -> List[Int]:
         failure (callers fall back to `num_physical_cores()`).
     """
     comptime if CompilationTarget.is_linux():
-        try:
-            # SAFETY: FFI carve-out — `get_or_create_ptr` targets
-            # KGEN-runtime static storage (process-lifetime); the wildcard is
-            # the stdlib `_Global` API's own return type, confined here.
-            var gp = _ALLOWED_CPU_SNAPSHOT.get_or_create_ptr()
-            var snap = gp[][].to_list()
-            if len(snap) > 0:
-                return snap^
-        except:  # cov: unreachable _Global.get_or_create_ptr raises only when given on_error_msg, and this one is not
-            pass
-        # Snapshot unavailable, or the one-shot probe failed at snapshot time
-        # (hardened kernel, non-Linux emulation). Degrade to a live probe
-        # rather than reporting an empty set from a transient failure.
-        return _probe_allowed_cpus_uncached()
+        # An unavailable snapshot reads empty, and `_allowed_or_live` then
+        # degrades to a live probe rather than reporting an empty set.
+        return _allowed_or_live(_allowed_cpu_view().into_cpus())
     else:
         return List[Int]()
+
+
+def _allowed_or_live(var snap: List[Int]) -> List[Int]:
+    """The frozen allowed set when it holds a CPU, else a LIVE probe: an empty
+    snapshot means the one-shot probe failed at snapshot time (hardened kernel,
+    non-Linux emulation), and a transient failure must not report an empty
+    set."""
+    if len(snap) > 0:
+        return snap^
+    return _probe_allowed_cpus_uncached()
 
 
 def _probe_allowed_cpus_uncached() -> List[Int]:
@@ -2235,25 +2345,36 @@ def _probe_allowed_cpus_uncached() -> List[Int]:
         var ret = external_call["sched_getaffinity", c_int](
             c_int(0), _CPU_SET_BYTES, mask
         )
-        # Failure is a NEGATIVE return (errno). Success is 0 (glibc wrapper)
-        # OR a positive byte-count (raw syscall) -- accept both via `< 0`.
-        if Int(ret) < 0:
-            mask.free()
-            return List[Int]()
-        var out = List[Int]()
-        for byte_i in range(_CPU_SET_BYTES):
-            var b = Int(mask[byte_i])
-            if b == 0:
-                continue
-            for bit_i in range(8):
-                if (b & (1 << bit_i)) != 0:
-                    out.append(byte_i * 8 + bit_i)
+        # The mask is copied out and freed BEFORE the result is judged, so no
+        # exit path can leak it; `_affinity_cpus` decides on plain values.
+        var bytes = List[UInt8](capacity=_CPU_SET_BYTES)
+        for i in range(_CPU_SET_BYTES):
+            bytes.append(mask[i])
         mask.free()
-        # A "success with an empty mask" is degenerate -- treat as a probe
-        # failure so the caller falls back to num_physical_cores().
-        return out^
+        return _affinity_cpus(Int(ret), bytes)
     else:
         return List[Int]()
+
+
+def _affinity_cpus(ret: Int, mask: List[UInt8]) -> List[Int]:
+    """The CPUs of a `sched_getaffinity` result: `ret` is its return value
+    and `mask` the buffer it filled. Failure is a NEGATIVE return (errno);
+    success is 0 (glibc wrapper) OR a positive byte-count (raw syscall), so
+    both are accepted via `< 0`, and a failure gives an EMPTY list whatever the
+    buffer holds. Bit `cpu` lives at byte cpu//8, bit cpu%8. A "success with an
+    empty mask" is degenerate and also gives the empty list, so the caller
+    falls back to num_physical_cores()."""
+    if ret < 0:
+        return List[Int]()
+    var out = List[Int]()
+    for byte_i in range(len(mask)):
+        var b = Int(mask[byte_i])
+        if b == 0:
+            continue
+        for bit_i in range(8):
+            if (b & (1 << bit_i)) != 0:
+                out.append(byte_i * 8 + bit_i)
+    return out^
 
 
 # =============================================================================
@@ -2335,7 +2456,7 @@ def _parse_cpu_list(s: String) -> List[Int]:
 
 
 # =============================================================================
-# Internal: cgroup v2 cpu.max quota reader (best-effort)
+# Internal: cgroup v2 cpu.max quota reader (best-effort), through `cgroup`
 # =============================================================================
 
 
@@ -2345,54 +2466,25 @@ def _read_cgroup_v2_quota_cores() -> Int:
     Returns 0 when there is no quota / not measurable (the common case) so the
     caller leaves the cpuset-derived count untouched.
 
-    We locate the leaf cgroup via the unified `/proc/self/cgroup` (a single
-    `0::<path>` line on v2) and read `/sys/fs/cgroup<path>/cpu.max`.
-    Best-effort: ANY read or parse miss returns 0."""
-    var rel = _read_unified_cgroup_path()
-    if rel.byte_length() == 0:
+    The leaf cgroup is the unified `0::<path>` line of `/proc/self/cgroup`,
+    and its `cpu.max` is read under `/sys/fs/cgroup`, both by the `cgroup`
+    package (`_cgroup_v2_quota_cores_at`). Best-effort: ANY read or parse miss
+    returns 0."""
+    return _cgroup_v2_quota_cores_at(
+        String(CGROUP_MOUNT), String(PROC_SELF_CGROUP)
+    )
+
+
+def _cgroup_v2_quota_cores_at(mount: String, proc_self_cgroup: String) -> Int:
+    """`_read_cgroup_v2_quota_cores` with the cgroup mount and the proc file
+    named, so a scratch tree stands in for the host's: the `cpu.max` of the
+    leaf cgroup alone (not of its parents) as whole CPUs, rounded up; 0 when
+    either file cannot be read or does not parse, or the quota is `max`."""
+    try:
+        var own = Cgroup.own(mount, proc_self_cgroup)
+        return _quota_cores(own.cpu_max())
+    except:
         return 0
-    var path = String("/sys/fs/cgroup")
-    path += rel
-    path += String("/cpu.max")
-    return cpu_max_quota_cores(_read_small_file(path^))
-
-
-def _read_unified_cgroup_path() -> String:
-    """Return the relative cgroup path from `/proc/self/cgroup`'s unified
-    (`0::<path>`) line, or "" if absent. See `_unified_cgroup_path_of`."""
-    return _unified_cgroup_path_of(_read_small_file(String("/proc/self/cgroup")))
-
-
-def _unified_cgroup_path_of(contents: String) -> String:
-    """Return the `<path>` of the first line of `contents` that begins `0::`,
-    or "" if there is none. v2 hosts have exactly one `0::` line; the `<path>`
-    is already leading-slash, e.g. "/user.slice/...". The path is copied as a
-    byte slice: a cgroup name may hold bytes >= 0x80."""
-    var n = contents.byte_length()
-    if n == 0:
-        return String("")
-    var bs = contents.as_bytes()
-    # Find a line beginning "0::". Lines are '\n'-separated.
-    var i = 0
-    while i < n:
-        # Is this the start of a "0::" line?
-        if (
-            i + 2 < n
-            and Int(bs[i]) == _ASCII_ZERO
-            and Int(bs[i + 1]) == 58  # ':'
-            and Int(bs[i + 2]) == 58  # ':'
-        ):
-            # Collect to end of line. The slice starts just after ':' and ends
-            # at a '\n' or the end, so it never splits a UTF-8 sequence.
-            var j = i + 3
-            while j < n and Int(bs[j]) != _ASCII_NEWLINE:
-                j += 1
-            return String(contents[byte = i + 3 : j])
-        # Advance to next line.
-        while i < n and Int(bs[i]) != _ASCII_NEWLINE:
-            i += 1
-        i += 1  # skip the newline
-    return String("")
 
 
 # =============================================================================

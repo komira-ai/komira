@@ -101,6 +101,7 @@ EXCLUDED = [
     ("komira//node/docs/tasks:docs_mcp", _MCP_OFF),
     ("komira//python/docs/tasks:docs_mcp", _MCP_OFF),
     ("komira//skills/komira:docs_mcp", _MCP_OFF),
+    ("komira//src/cgroup/integration:cgroup_integration", "the cases of the cgroup package on the host's real cgroup v2: it reads /proc/self/cgroup and /sys/fs/cgroup and makes a child of the process's own cgroup, so it is run on the farm by name (`buck2 test //src/cgroup/integration:cgroup_integration`) and never by a pull request (the scratch-tree tests of the package are the aggregate's)"),
     ("komira//third_party/python/...", "the pinned CPython and wheels: inputs of Python tests only"),
     ("tests//functional/surface_capability_matrix/src/tests/e2e/pandas_e2e:test_mac", "the surface capability matrix's fixture of a test incompatible with Linux (its negative `incompatible`): the lint only analyses it, and a change that selects it by name, such as one to src/scip_mojo/libraries.bzl, would fail the Linux build as incompatible"),
     ("komira//release/ci/tests:", "py_test of the CI scripts, not of the Python SDK"),

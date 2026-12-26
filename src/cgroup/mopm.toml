@@ -1,0 +1,15 @@
+[package]
+name = "komira-ai/cgroup"
+version = "0.1.0"
+description = "cgroup v2 for a process that bounds its children: find the own cgroup, enable controllers, make and remove a child, write its CPU, cpuset and memory limits and cgroup.kill, and read memory.current, memory.peak, memory.events, cpu.stat and the pressure files into plain values, with no dependencies."
+license = "Apache-2.0"
+repository = "https://github.com/komira-ai/komira"
+readme = "README.md"
+mojo = ["1.1.0"]
+
+[dev-dependencies]
+"komira-ai/runtime_paths" = { path = "../runtime_paths", version = "0.1" }
+
+[targets]
+lib = { path = "src/cgroup" }
+tests = ["tests"]

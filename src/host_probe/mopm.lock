@@ -13,5 +13,12 @@
   "channels": [
     "https://conda.mopm.dev/"
   ],
-  "packages": []
+  "packages": [
+    {
+      "name": "komira-ai/cgroup",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../cgroup"
+    }
+  ]
 }
