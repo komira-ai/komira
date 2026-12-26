@@ -299,6 +299,13 @@ wheel_install_test(
 # One directory per line, in sorted order.
 _FRAMES_ONLY = [
     "1-read-csv-file",
+    "10-join-two-tables-on-key",
+    "12-change-column-data-type",
+    "13-remove-duplicate-rows",
+    "14-read-json-file-table",
+    "15-read-parquet-file",
+    "16-rename-columns",
+    "18-concatenate-tables-same-columns",
     "2-select-columns-filter-rows",
     "3-add-computed-column",
     "33-turn-query-result-pandas-polars-arrow",
