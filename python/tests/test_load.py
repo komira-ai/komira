@@ -83,6 +83,22 @@ def main(args):
     def load(directory):
         return _native.load(directory)
 
+    # The runtime a directory lacks is named by the platform's own file names:
+    # on macOS the AsyncRT library is `.so` and the others `.dylib`. Read with
+    # `sys.platform` set to each, on a directory holding exactly that list.
+    for platform, names in (("linux", _runtime.RUNTIME_LIBRARIES), ("darwin", _runtime.RUNTIME_LIBRARIES_MACOS)):
+        held = tempfile.mkdtemp()
+        for name in names:
+            open(os.path.join(held, name), "wb").close()
+        real_platform = sys.platform
+        sys.platform = platform
+        try:
+            assert _native._missing_runtime(held) == [], (platform, _native._missing_runtime(held))
+            os.remove(os.path.join(held, names[-1]))
+            assert _native._missing_runtime(held) == [os.path.join(held, names[-1])], platform
+        finally:
+            sys.platform = real_platform
+
     # The public names, and importing the package loaded no library.
     want = [
         "AMBIENT",

@@ -562,8 +562,8 @@ How the loader behaves:
     the library; a file it cannot read raises `LibraryLoadError`. On other
     platforms, macOS among them, it reads nothing.
 - **The runtime check.** libkomira's NEEDED names for the Mojo runtime
-  (`libMSupportGlobals`, `libAsyncRTRuntimeGlobals`, `libKGENCompilerRTShared`;
-  `.so` on Linux) resolve to a library already loaded under the same name
+  (`libMSupportGlobals`, `libAsyncRTRuntimeGlobals`, `libKGENCompilerRTShared`,
+  `libLLVMSupport`; `.so` on Linux) resolve to a library already loaded under the same name
   before any path is searched. So when other Mojo code is in the process,
   libkomira would bind to that code's runtime without a message. The check
   looks at each of the three names with `dlopen(name, RTLD_NOLOAD)` and reads
@@ -664,8 +664,8 @@ the same package and metadata as `:komira_wheel` (including the licence
 expression and the licence files, which are those of the pinned Linux package, the runtime libraries
 being under the same Modular licence), and `libkomira[dist]` for macOS arm64,
 which is `libkomira.dylib` and, in `lib/`, the Mojo runtime libraries
-(`libAsyncRTRuntimeGlobals.dylib`, `libKGENCompilerRTShared.dylib`,
-`libMSupportGlobals.dylib`) and no native owner libraries, as on Linux. It is tagged
+(`libAsyncRTRuntimeGlobals.so`, `libKGENCompilerRTShared.dylib`,
+`libLLVMSupport.dylib`, `libMSupportGlobals.dylib`) and no native owner libraries, as on Linux. It is tagged
 `py3-none-macosx_11_0_arm64`. It is
 built and tested only in the macOS jobs of `.github/workflows/pypi.yml`,
 never in a pull request, and a run publishes it only from main. After the upload, a GitHub-hosted macOS runner installs it from the

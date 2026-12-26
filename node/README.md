@@ -443,7 +443,7 @@ call to return, then destroys the context.
 (`@komira-ai/komira-linux-x64-gnu`: the addon, `//src/so:libkomira[dist]` as it is at `native/`,
 and the wheel's licence files) and `:package_macos_arm64` (`@komira-ai/komira-darwin-arm64`: the
 same for macOS arm64, the Mach-O addon and libkomira's macOS directory, `libkomira.dylib` and the
-three Mojo runtime libraries) are the tarballs `npm pack` would write, by `npm_tarball`
+Mojo runtime libraries) are the tarballs `npm pack` would write, by `npm_tarball`
 ([tools/build/package/README.md](../tools/build/package/README.md#the-npm-packages)): byte for byte
 reproducible, read back by their `[check]`, and refused when a file is not one the manifest's `files`
 names, when a native library needs what the platform does not give (a Mojo runtime library missing
@@ -570,7 +570,7 @@ target platform they still stage the Linux library, which the Linux-executed nod
 | [`plan_wire.test.ts`](tests/plan_wire.test.ts) | the encoder's messages, field by field, against [`plan.proto`](../src/plan_proto/plan.proto) as written; the engine's plan goldens decode and re-encode byte for byte; protoc's rules of defaults, order, packing, negative integers and unknown fields; every malformed input refused by name |
 | [`sql.test.ts`](tests/sql.test.ts) | against a stand-in of ABI 1.9 ([`tests/fake_sql.c`](tests/fake_sql.c)) whose `komira_sql_stream` answers fixed queries: `toArrow` is one `Table` of the user's `apache-arrow`, with its schema and its two batches in order, and `for await` yields the same `RecordBatch`es; every second read, whichever way each reads, rejects with "the result was already read", and so does a read after a loop left early; an answer of no batch is an empty `Table` with its schema; an answer reads after its session is closed; a batch that breaks the C Data Interface rejects the read with a `KomiraError` naming the column, and an Arrow type the package does not read is an `UnsupportedOperation`, both ways of reading; a failing `get_next` rejects `sql` with the stream's text and no status, and the session answers the next query; refusals carry -3, the engine's text, the code and step the library gives and the class the code picks, each step by name, none for 0 or 9, and an unknown code as it is spelt; `registerParquet`'s refusal its step and no code; the module-level `sql` makes one default session and never closes it |
 | [`default_session.test.ts`](tests/default_session.test.ts) | a worker thread makes a default session of its own, once for two calls, and the main thread's is untouched |
-| [`missing_runtime.test.ts`](tests/missing_runtime.test.ts) | a native directory of the real library with `libMSupportGlobals.so`, one of the three Mojo runtime libraries, left out (`//tools/build/package/libkomira:dist_without_msupport`) is a `LibraryLoadError`, no other class, whose message names the library it tried and the missing file |
+| [`missing_runtime.test.ts`](tests/missing_runtime.test.ts) | a native directory of the real library with `libMSupportGlobals.so`, one of the Mojo runtime libraries, left out (`//tools/build/package/libkomira:dist_without_msupport`) is a `LibraryLoadError`, no other class, whose message names the library it tried and the missing file |
 
 `:sql_conformance_test` runs every case of the SQL conformance corpus
 ([`src/tests/conformance/komira_sql_conformance`](../src/tests/conformance/komira_sql_conformance/README.md))

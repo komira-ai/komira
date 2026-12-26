@@ -42,6 +42,15 @@ RUNTIME_LIBRARIES = (
     "libLLVMSupport.so",
 )
 
+# The same libraries as the macOS package names them: `.dylib`, but for the
+# AsyncRT one, which Modular's package names `.so` on macOS too.
+RUNTIME_LIBRARIES_MACOS = (
+    "libKGENCompilerRTShared.dylib",
+    "libAsyncRTRuntimeGlobals.so",
+    "libMSupportGlobals.dylib",
+    "libLLVMSupport.dylib",
+)
+
 # dlinfo(3) request for the directory a loaded library came from.
 _RTLD_DI_ORIGIN = 6
 
