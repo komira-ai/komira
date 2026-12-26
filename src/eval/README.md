@@ -23,19 +23,19 @@ Everything else the old layer held is its own package, imported directly:
 
 | Package | Holds |
 | --- | --- |
-| `row_format` | row blocks, directory, sort, Arrow row encoding, xxh3, `RowOutput` / `RowSink`, `cell_source` |
+| `row_format` | row blocks, directory, sort, Arrow row encoding, `RowOutput` / `RowSink`, `cell_source` |
 | `kernels` | selection and comparison kernels, Kleene logic, builtin binary, match and hash functions |
 | `udf` | the UDF trait surface, schema descriptors, and `float_quotient_order` (the float equality and ordering model) |
 | `expr` | the runtime expression trees, `ExprX` traits, `stage_program` |
 | `agg` | aggregate-function traits, builtin aggregates, hash-aggregate state |
 | `column_kernels` | the evaluation kernels (arithmetic, comparison, casts, selection vectors, regexp) |
-| `hashing` | the FNV-1a constants and byte-span hash |
+| `hashing` | the FNV-1a constants and byte-span hash, and the xxh3-64 scalar reference |
 
 There are no root re-exports: import each name from the module that defines it.
 
 ## Dependency direction
 
-```
+```text
 eval -> row_format, kernels, expr, udf,
                agg, arrow, byte_buffer, containers,
                column_kernels, plan_expr,
