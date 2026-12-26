@@ -73,6 +73,7 @@ mojo_library(
         "tests/test_string_column_view.mojo",
         "tests/test_table_to_record_batch.mojo",
         "tests/test_untyped_multi_column_sink.mojo",
+        "tests/test_write_target.mojo",
     ],
     visibility = ["PUBLIC"],
 )

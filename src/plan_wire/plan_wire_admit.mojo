@@ -312,7 +312,12 @@ write target) is ACCEPTED. The version is a MINIMUM READER CAPABILITY, so
 declaring a floor higher than you need is conservative: it can only cause an
 older reader to refuse bytes it would in fact have handled, which is a lost
 capability and never a wrong answer. Understating is the one direction that
-produces silence."""
+produces silence.
+
+The codec raises this same token for `WireWriteTarget.partition_by` (field 5
+of the target) present under a declared version below
+`PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION` (7); that check runs after decoding,
+since this file's prescan does not parse field 3."""
 
 
 # =============================================================================
@@ -338,7 +343,7 @@ struct PlanWireVersionSet(Copyable, Movable, Deinitable):
     version is readable by any reader that speaks a lower one. The whole reason
     this field exists (see `PLAN_WIRE_FORMAT_VERSION`'s docstring) is the CHANGE
     A MEANING case, and a version that changed a meaning must be able to LEAVE
-    the set. `{4, 5, 6}` today, and 2 and 3 are outside it.
+    the set. `{4, 5, 6, 7}` today, and 2 and 3 are outside it.
 
     Versions must be < 32 (one bit each). That is checked rather than assumed:
     at 32 the shift is undefined and the set would silently gain or lose a
@@ -378,7 +383,7 @@ struct PlanWireVersionSet(Copyable, Movable, Deinitable):
         return (self._mask & (UInt32(1) << v)) != 0
 
     def render(self) -> String:
-        """`{4, 5, 6}` — for the refusal message. A reader that says only "wrong
+        """`{4, 5, 6, 7}` — for the refusal message. A reader that says only "wrong
         version" tells a frontend author nothing about what to write."""
         var out = String("{")
         var first = True
@@ -683,6 +688,20 @@ and reads a database as if it needed no login, so the version is what makes it
 refuse; bytes that carry the field and do not declare it are refused here, as
 the write-target twin is. Declaring 6 with no access is accepted. Not a prefix
 extension of another token: the door classifies by `startswith`."""
+
+
+comptime PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION: UInt32 = 7
+"""The `format_version` floor of an envelope whose write target carries
+partition columns (`WireWriteTarget.partition_by`, field 5).
+
+The same argument as `PLAN_WIRE_WRITE_TARGET_MIN_VERSION`, one field down: a
+reader of `{4, 5, 6}` that skipped field 5 would write ONE FILE at the path
+where the producer asked for a partitioned directory, and say nothing. Version 7
+makes such a reader refuse the bytes by name instead. It is above
+`PLAN_WIRE_ACCESS_MIN_VERSION` (6), so a partitioned write over a scan with a
+credential name declares 7 and carries both. The field sits inside field 3,
+which this file's prescan does not parse, so the codec checks this floor once
+the target is decoded and before anything runs."""
 
 
 def plan_wire_admit(bytes: List[UInt8], accepted: PlanWireVersionSet) raises:
