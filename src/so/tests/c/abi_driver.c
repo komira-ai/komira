@@ -103,6 +103,7 @@ DECLARE(komira_register_arrow_stream);
 DECLARE(komira_bind_source);
 DECLARE(komira_bound_source);
 DECLARE(komira_add_sql_binding);
+DECLARE(komira_udf_runtime_set);
 
 static int bind_all(void *lib) {
     int missing = 0;
@@ -146,6 +147,7 @@ static int bind_all(void *lib) {
     BIND(komira_bind_source);
     BIND(komira_bound_source);
     BIND(komira_add_sql_binding);
+    BIND(komira_udf_runtime_set);
 #undef BIND
     return missing;
 }

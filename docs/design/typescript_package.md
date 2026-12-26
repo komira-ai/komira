@@ -206,7 +206,7 @@ Fixed before this design, and not reopened here:
 
 ### The library under it
 
-- **EXISTS** `libkomira` is at ABI 1.15, with the exports of its golden
+- **EXISTS** `libkomira` is at ABI 1.16, with the exports of its golden
   ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)).
   - `komira_sql_stream` (1.3) runs SQL text and answers an Arrow C stream.
     `komira_sql_stream_run` (1.6) runs it under a run handle that another thread cancels
@@ -231,6 +231,8 @@ Fixed before this design, and not reopened here:
     plan's Parquet scan reads the source by that name (`WireParquetSource.bound_source`).
   - `komira_bound_source` (1.15) answers the `WireParquetSource` of a table bound that way, with
     its keys, schema and that name. The addon does not bind it.
+  - `komira_udf_runtime_set` (1.16) gives the session a UDF runtime library to run the UDFs of a
+    plan on; the addon does not bind it.
   - On linux-x86_64 it is one file with its native owners' C linked in, as on macOS, with run path
     `$ORIGIN/lib:$ORIGIN`; its size is in the table of [src/so/README.md](../../src/so/README.md).
   - It needs the three Mojo runtime libraries at load time: `libKGENCompilerRTShared`,
@@ -428,7 +430,9 @@ session's thread, so it is not offered.
 - **The Excel SDK** (§6).
 - **UDFs written in TypeScript.** They run in Node worker processes, the `komira/node` runtime of
   [udf_runtime_interface.md](udf_runtime_interface.md), never in the engine's process or in an
-  isolate. The plan door refuses an envelope with UDFs by name until then.
+  isolate. The plan door runs the UDFs of an envelope on the session's UDF runtime
+  (`komira_udf_runtime_set`, ABI 1.16) and refuses one by name when the session holds none;
+  no `komira/node` runtime exists yet, so none could be set.
 - **Remote jobs.** These submit an `OptimizedPlan` to a job manager, after its codec exists
   ([optimized_plan.md](optimized_plan.md)).
 - **Also later:** a source bound for one statement, `s.sql(query, { orders_table })`

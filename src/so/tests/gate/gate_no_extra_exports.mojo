@@ -103,6 +103,7 @@ def _exports() -> List[String]:
         "komira_bound_source",
         "komira_add_sql_binding",
         "komira_arrow_binding",
+        "komira_udf_runtime_set",
     ]:
         names.append(String(name))
     return names^
