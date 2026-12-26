@@ -29,6 +29,7 @@ const PUBLIC_NAMES = [
   "UnsupportedOperation",
   "abiVersion",
   "col",
+  "concat",
   "files",
   "lit",
   "registerParquet",
