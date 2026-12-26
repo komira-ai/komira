@@ -299,8 +299,15 @@ wheel_install_test(
 # One directory per line, in sorted order.
 _FRAMES_ONLY = [
     "1-read-csv-file",
+    "19-read-many-files-matching-pattern-table",
     "2-select-columns-filter-rows",
+    "22-read-json-file-write-records-database",
+    "23-parse-strings-dates",
+    "27-write-table-parquet",
+    "28-process-csv-larger-than-memory",
+    "29-filter-rows-value-list",
     "3-add-computed-column",
+    "30-add-column-if-else-logic",
     "33-turn-query-result-pandas-polars-arrow",
     "34-select-drop-columns",
     "35-count-rows-per-group",

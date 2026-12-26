@@ -1,15 +1,14 @@
 # How do I add a column with if/else (case when) logic?
 
-Use `CASE WHEN ... THEN ... ELSE ... END` in SQL, or `when(...).then(...).otherwise(...)` in `komira.pl`, or `Series.case_when([...])` on the pandas-shaped frame.
+Use `Series.case_when([...])` on the pandas-shaped frame, or `when(...).then(...).otherwise(...)` in `komira.pl`.
 
 The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
-- `CASE` tries its `WHEN` branches in order and takes the first that holds; a row no branch holds for gets the `ELSE` value, or NULL if there is no `ELSE`.
-- A comparison with NULL is not true, so a missing amount falls through to the next branch. The SQL example catches it with `WHEN amount IS NULL`; the `komira.pl` example has no such branch, so row 5 gets `small`.
-- `komira.pl` chains more branches with `.when(...).then(...)` before `.otherwise(...)`; the values are numbers or strings, and boolean values are not supported yet.
-- On the pandas-shaped frame, `Series.case_when([(condition, value), ...])` is the same chain: the first pair whose condition holds wins, and a row none holds for keeps the Series' own value, so the example starts the column at `small` and the `isna()` pair names the missing amount. The example checks its rows equal the SQL rows. `Series.where` and `mask` are the one-condition forms; `apply` is not supported.
+- `Series.case_when([(condition, value), ...])` tries the pairs in order and the first whose condition holds wins; a row none holds for keeps the Series' own value, so the example starts the column at `small`. `Series.where` and `mask` are the one-condition forms; `apply` is not supported.
+- A comparison with a missing value is not true, so a missing amount falls through to the next branch. The pandas-shaped example catches it with the `amount.isna()` pair; the `komira.pl` example has no such branch, so order 5 gets `small`.
+- `komira.pl` chains more branches with `.when(...).then(...)` before `.otherwise(...)`, and a row no branch holds for gets the `otherwise` value; the values are numbers or strings, and boolean values are not supported yet.
 
 ## Related
 
