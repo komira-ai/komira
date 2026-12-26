@@ -78,4 +78,5 @@ constant	KOMIRA_HIVE_AUTO	0	1.11
 constant	KOMIRA_HIVE_ON	1	1.11
 constant	KOMIRA_HIVE_OFF	2	1.11
 komira_bind_source	Int32	Handle,CStr,ConstBytes,UInt64,Int32	1.14
+komira_bound_source	Int32	Handle,CStr,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.15
 komira_add_sql_binding	Int32	Handle,CStr,ConstBytes,UInt64,Int32	1.10

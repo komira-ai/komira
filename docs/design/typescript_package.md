@@ -229,6 +229,8 @@ Fixed before this design, and not reopened here:
     `komira_json_binding` does for a JSON Lines file. The addon does not bind it.
   - `komira_bind_source` (1.14) is `komira_add_sql_binding` under the name of what it does; a
     plan's Parquet scan reads the source by that name (`WireParquetSource.bound_source`).
+  - `komira_bound_source` (1.15) answers the `WireParquetSource` of a table bound that way, with
+    its keys, schema and that name. The addon does not bind it.
   - On linux-x86_64 it is one file with its native owners' C linked in, as on macOS, with run path
     `$ORIGIN/lib:$ORIGIN`; its size is in the table of [src/so/README.md](../../src/so/README.md).
   - It needs the three Mojo runtime libraries at load time: `libKGENCompilerRTShared`,
@@ -413,12 +415,14 @@ session's thread, so it is not offered.
 
 - **The rest of the DataFrame-style builder.** Its first verbs are in the package: the readers
   `scanParquet`, `scanCsv` and `scanNdjson`; `filter`, `select`, `withColumns`, `sort`, `head`,
-  `limit`, `groupBy` with `agg` and `len`; `Expr.cast` with its `DataType`s; and `collect`, which
-  builds a `WirePlanEnvelope` with the TypeScript encoder of `komira.plan.v1`
-  (`node/src/plan_wire.ts`, to be shared with the Excel SDK) and submits it through
-  `komira_plan_stream_run`, as the Python surfaces do (the `ts_polars` cells of
-  `tests/surface_capability_matrix.bzl`). The other nodejs-polars verbs (`join`, `over`, `unique`,
-  the `str` and `dt` namespaces, ...) follow.
+  `limit`, `groupBy` with `agg` and `len`, and `join` of every kind; `Expr.cast` with its
+  `DataType`s, `over` and the window functions, and the `str` and `dt` namespaces of the Python
+  frame's functions; `collect`, which builds a `WirePlanEnvelope` with the TypeScript encoder of
+  `komira.plan.v1` (`node/src/plan_wire.ts`, to be shared with the Excel SDK) and submits it
+  through `komira_plan_stream_run`, as the Python surfaces do (the `ts_polars` cells of
+  `tests/surface_capability_matrix.bzl`); and `sinkCSV`, `sinkParquet` and `sinkNdJson`, which
+  submit the same envelope with a write target. The other nodejs-polars verbs (`unique`, `tail`,
+  the regular expressions of `str`, the parts of `dt`, ...) follow.
 - **The Excel SDK** (§6).
 - **UDFs written in TypeScript.** They run in Node worker processes, the `komira/node` runtime of
   [udf_runtime_interface.md](udf_runtime_interface.md), never in the engine's process or in an

@@ -49,7 +49,8 @@
   `register_json`, `register_arrow`
   (a table already in memory, replacing one of its name) and its name check
   `check_table_name`,
-  `parquet_schema_bytes`, `parquet_source_bytes`, `csv_binding_bytes`,
+  `parquet_schema_bytes`, `parquet_source_bytes`, `bound_source_bytes` (a bound
+  table's `WireParquetSource`), `csv_binding_bytes`,
   `json_binding_bytes`, `arrow_binding_bytes` (the binding of an Arrow IPC
   File: the footer's schema and the first record batch's codec),
   `plan_render_text`, `sql_result`, the answer of
@@ -64,7 +65,7 @@
 render calls, the three credential calls, `komira_sql_stream`,
 `komira_register_csv` and `komira_register_json`, the four run-control
 calls, `komira_sql_stream_run`, `komira_plan_stream`, `komira_plan_stream_run`, `komira_register_arrow_stream`,
-`komira_add_sql_binding` and `komira_arrow_binding`). It is the one file that holds pointers and is not part of this
+`komira_add_sql_binding`, `komira_bound_source` and `komira_arrow_binding`). It is the one file that holds pointers and is not part of this
 Mojo package; `libkomira` is built from it by the `libkomira` target.
 """
 
@@ -110,6 +111,7 @@ from .sources import (
     QUERY_CANCELLED,
     TABLE_TYPE_UNSUPPORTED,
     arrow_binding_bytes,
+    bound_source_bytes,
     check_table_name,
     csv_binding_bytes,
     STEP_DECODE,

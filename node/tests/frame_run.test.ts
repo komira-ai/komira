@@ -6,16 +6,17 @@
 // names the stand-in's answer in its scan's path: "stand-in:rows" answers the
 // rows 1, 2 and 3 of a column n, "stand-in:wait" holds the run at 1 of 3
 // segments until it is cancelled. The stand-in's Parquet schema is empty, so
-// these frames scan no column. What the real engine answers is held by
-// frame_engine.test.ts.
+// these frames scan no column. A sink, whose plan door answers one row of
+// Count, rejects the stand-in's answer of three rows. What the real engine
+// answers is held by frame_engine.test.ts.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { KomiraError } from "../src/errors.ts";
+import { KomiraError, UnsupportedOperation } from "../src/errors.ts";
 import { Result, Session, scanParquet } from "../src/index.ts";
 import { loadFrom, setHost } from "../src/native.ts";
-import { ADDON_FILE, LINUX_X64, fake, rejected } from "./helpers.ts";
+import { ADDON_FILE, LINUX_X64, fake, refused, rejected } from "./helpers.ts";
 
 setHost(LINUX_X64);
 loadFrom(ADDON_FILE, fake("plan"), LINUX_X64);
@@ -82,4 +83,20 @@ test("collect refuses options of the wrong shape, and a closed session", async (
   const s = new Session();
   s.close();
   await rejected(scanParquet(ROWS, { session: s }).collect(), KomiraError);
+});
+
+test("a sink whose answer is not one row of Count rejects with a KomiraError naming what the plan door answered", async () => {
+  assert.equal(
+    await rejected(scanParquet(ROWS).sinkParquet("/stand-in:rows/out.parquet"), KomiraError),
+    "the plan door answered a write with 3 rows of the columns (n), not one row of Count",
+  );
+});
+
+test("a join of frames of two sessions is refused at the call", async () => {
+  const s = new Session();
+  assert.equal(
+    refused(() => scanParquet(ROWS, { session: s }).join(scanParquet(ROWS), { on: "n" }), UnsupportedOperation),
+    "join: the other frame runs on another session than this one; frames of two sessions never meet",
+  );
+  await s[Symbol.asyncDispose]();
 });
