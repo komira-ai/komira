@@ -224,7 +224,7 @@ the host's cgroup mount:
 - `tests/test_child_files.mojo`: the files written for a child, the reads, and
   `remove`.
 
-The cases on a real cgroup v2 are `//src/cgroup:cgroup_integration`
+The cases on a real cgroup v2 are `//src/cgroup/integration:cgroup_integration`
 (`integration/test_cgroup_integration.mojo`), a named target the farm runs and
 the pull request check leaves out: it reads `/proc/self/cgroup` and
 `/sys/fs/cgroup`, and makes a child of the process's own cgroup when the

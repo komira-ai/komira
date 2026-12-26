@@ -97,6 +97,7 @@ LIBRARIES = [
     "//src/calendar_proto:komira_calendar_proto_generated",
     "//src/calendar_store:calendar_store",
     "//src/cdc_ingest:cdc_ingest",
+    "//src/cgroup:cgroup",
     "//src/chat_proto:chat_proto",
     "//src/chat_proto:komira_chat_proto_generated",
     "//src/chat_store:chat_store",

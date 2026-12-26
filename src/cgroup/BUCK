@@ -1,6 +1,5 @@
 load("@buildrules//rules/mojo:pack.bzl", "mojo_conda", "mojo_conda_holds")
 load("@komira//tools/build/mojo:adopt.bzl", "mojo_adopted_library")
-load("@komira//tools/build/mojo:defs.bzl", "mojo_test")
 load("@komira//tools/build/package:conda.bzl", "conda_package")
 load(":buildrules.mojo.bzl", "mojo_package")
 
@@ -67,17 +66,4 @@ conda_package(
     lib = ":cgroup",
     summary = "The `cgroup` Mojo library of komira, as a conda package.",
     visibility = ["PUBLIC"],
-)
-
-# The cases on the host's real cgroup v2: the own cgroup and the kernel's own files, and a child
-# made below the own cgroup when its user may write there (skipped, with the reason printed, when
-# it may not). It reads /proc/self/cgroup and /sys/fs/cgroup, so it is a named target the farm runs
-# (`buck2 test //src/cgroup:cgroup_integration`) and is left out of the pull request check
-# (tools/build/ci/rules.bzl, EXCLUDED); it is not in `test_srcs`.
-mojo_test(
-    name = "cgroup_integration",
-    srcs = ["integration/test_cgroup_integration.mojo"],
-    # cgroup v2 is Linux's; macOS has no /proc/self/cgroup or cgroup mount.
-    target_compatible_with = ["prelude//os/constraints:linux"],  # komira-limit:cgroup-linux
-    deps = [":cgroup"],
 )
