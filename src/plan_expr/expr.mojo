@@ -383,6 +383,20 @@ comptime EXPR_ROUND_DIGITS: UInt8 = 28
 # INTERVAL value.
 comptime EXPR_DATE_ADD: UInt8 = 29
 
+# LIST[index] subscript, as DuckDB's `l[i]` / `list_extract(l, i)`.
+#
+# `EXPR_LIST_GET` (tag 30) — per-row element of a LIST-typed parent.
+# Payload `ListGetData{parent: Expr, index: Expr}`; both are Expr because
+# the index may be a per-row column. The index is 1-based: `l[1]` is the
+# first element and `l[-1]` the last (a negative index counts from the
+# end). An index of 0, an index past either end, a NULL list, a NULL index
+# and a NULL element all give NULL. The output type is the list's element
+# type, always nullable.
+#
+# Not `EXPR_MAP_GET`: that tag looks a key up among a map's entries; this
+# one takes a position in a list.
+comptime EXPR_LIST_GET: UInt8 = 30
+
 
 
 # =============================================================================
@@ -403,7 +417,7 @@ comptime EXPR_DATE_ADD: UInt8 = 29
 # Adding an `EXPR_*` constant above means bumping the count and adding one arm
 # below.
 
-comptime EXPR_TAG_COUNT: Int = 30
+comptime EXPR_TAG_COUNT: Int = 31
 """One past the highest `EXPR_*` tag id.
 
 Every `EXPR_*` constant is declared in this file, so this covers the whole
@@ -508,6 +522,9 @@ def _write_expr_tag_name[W: Writer](mut writer: W, tag: UInt8):
         return
     if tag == EXPR_DATE_ADD:
         writer.write(String("EXPR_DATE_ADD"))
+        return
+    if tag == EXPR_LIST_GET:
+        writer.write(String("EXPR_LIST_GET"))
         return
     writer.write(String("tag#") + String(Int(tag)))
     return
@@ -2146,6 +2163,31 @@ struct MapGetData(Movable):
         pass
 
 
+struct ListGetData(Movable):
+    """Payload for `EXPR_LIST_GET` (tag 30).
+
+    Per-row LIST[index] subscript. `parent` evaluates to a LIST-typed
+    Column; `index` evaluates to an integer literal (broadcast) or a
+    per-row integer column. Constructed via `Expr.list_get(parent, index)`;
+    the 1-based, NULL-on-miss rule is the tag's (see `EXPR_LIST_GET`).
+    """
+    var parent: OwnedPointer[Expr]
+    var index: OwnedPointer[Expr]
+
+    def __init__(out self, var parent: Expr, var index: Expr):
+        self.parent = OwnedPointer(parent^)
+        self.index = OwnedPointer(index^)
+
+    def copy(self) -> Self:
+        return Self(self.parent[].copy(), self.index[].copy())
+
+    # PORT(1.0.0): explicit destructor breaks the non-co-inductive
+    # Deinitable check on this struct's recursive self-reference, as on
+    # `MapGetData`.
+    def __deinit__(deinit self):
+        pass
+
+
 struct JsonExtractData(Movable):
     """Payload for `EXPR_JSON_EXTRACT` (tag 19).
 
@@ -2946,6 +2988,8 @@ struct Expr(Movable, Writable):
     # Populated when tag == EXPR_MAP_GET.  No comptime-idx twin (Map keys
     # are inherently runtime values — see header note).
     var _map_get: Optional[MapGetData]
+    # LIST[index] subscript. Populated when tag == EXPR_LIST_GET.
+    var _list_get: Optional[ListGetData]
     # Json_extract + SQL `->` / `->>` operators.
     # Populated when tag == EXPR_JSON_EXTRACT.
     var _json_extract: Optional[JsonExtractData]
@@ -3000,6 +3044,7 @@ struct Expr(Movable, Writable):
         self._struct_field = None
         self._struct_field_idx = None
         self._map_get = None
+        self._list_get = None
         self._json_extract = None
         self._extract = None
         self._math_fn = None
@@ -3081,6 +3126,8 @@ struct Expr(Movable, Writable):
             e._round_digits = self._round_digits.value().copy()
         elif self.tag == EXPR_DATE_ADD:
             e._date_add = self._date_add.value().copy()
+        elif self.tag == EXPR_LIST_GET:
+            e._list_get = self._list_get.value().copy()
         # else: unknown tag — return placeholder Expr(tag) as-is.
         return e^
 
@@ -3534,6 +3581,33 @@ struct Expr(Movable, Writable):
     def map_get_key_ref(self) -> ref [origin_of(self._map_get.value().key[])] Expr:
         """Reference to the key expression.  Requires tag == EXPR_MAP_GET."""
         return self._map_get.value().key[]
+
+    # --- LIST[index] subscript ---
+
+    @staticmethod
+    @always_inline
+    def list_get(var parent: Expr, var index: Expr) -> Expr:
+        """Create an `EXPR_LIST_GET` node: the element of the LIST `parent`
+        at the 1-based `index` (negative counts from the end; 0, out of
+        range or NULL gives NULL). SQL `l[i]` and `list_extract(l, i)`."""
+        var e = Expr(EXPR_LIST_GET)
+        e._list_get = ListGetData(parent^, index^)
+        return e^
+
+    @always_inline
+    def is_list_get(self) -> Bool:
+        """True if tag == EXPR_LIST_GET."""
+        return self.tag == EXPR_LIST_GET
+
+    @always_inline
+    def list_get_parent_ref(self) -> ref [origin_of(self._list_get.value().parent[])] Expr:
+        """Reference to the list expression. Requires tag == EXPR_LIST_GET."""
+        return self._list_get.value().parent[]
+
+    @always_inline
+    def list_get_index_ref(self) -> ref [origin_of(self._list_get.value().index[])] Expr:
+        """Reference to the index expression. Requires tag == EXPR_LIST_GET."""
+        return self._list_get.value().index[]
 
     # --- json_extract + `->` / `->>` ---
 
@@ -5327,6 +5401,14 @@ struct Expr(Movable, Writable):
             mg.parent[].write_to(writer)
             writer.write(", ")
             mg.key[].write_to(writer)
+            writer.write(")")
+        elif self.tag == EXPR_LIST_GET:
+            # Surface for EXPLAIN.
+            ref lg = self._list_get.value()
+            writer.write("ListGet(")
+            lg.parent[].write_to(writer)
+            writer.write(", ")
+            lg.index[].write_to(writer)
             writer.write(")")
         elif self.tag == EXPR_EXTRACT:
             # Surface

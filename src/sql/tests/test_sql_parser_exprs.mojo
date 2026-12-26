@@ -65,6 +65,7 @@ from sql.sql_fn_table import (
     CAST_DESUGAR_NAME,
     TRY_CAST_DESUGAR_NAME,
     POSITION_IN_DESUGAR_NAME,
+    LIST_GET_DESUGAR_NAME,
 )
 from sql.sql_parser import parse_sql
 
@@ -568,6 +569,54 @@ def test_select_list_aliases_and_operator_words() raises:
     assert_equal(w.query.select_items[0].out_alias.value(), "filter")
     assert_equal(w.query.select_items[1].out_alias.value(), "at")
     assert_equal(w.query.select_items[2].out_alias.value(), "within")
+
+
+def test_postfix_subscript_desugars_to_a_list_get_call() raises:
+    """`x[i]` is a call named `LIST_GET_DESUGAR_NAME` over (list, index);
+    it chains with itself and with `::`, binds tighter than unary minus, and
+    a missing `]` or a slice is a named syntax error."""
+    var g = _e("s[1]")
+    assert_equal(Int(g.tag), Int(SX_CALL))
+    assert_equal(g.text, String(LIST_GET_DESUGAR_NAME))
+    _is_col(_arg(g, 0), "s")
+    _is_int(_arg(g, 1), 1)
+    _is_int(_arg(_e("s[-1]"), 1), -1)
+    var chain = _e("s[1][2]")
+    assert_equal(chain.text, String(LIST_GET_DESUGAR_NAME))
+    _is_int(_arg(chain, 1), 2)
+    assert_equal(_arg(chain, 0).text, String(LIST_GET_DESUGAR_NAME))
+    _is_int(_arg(_arg(chain, 0), 1), 1)
+    var cast = _e("s[1]::int")
+    assert_equal(cast.text, String(CAST_DESUGAR_NAME))
+    assert_equal(_arg(cast, 0).text, String(LIST_GET_DESUGAR_NAME))
+    var cast_first = _e("(s::int)[1]")
+    assert_equal(cast_first.text, String(LIST_GET_DESUGAR_NAME))
+    assert_equal(_arg(cast_first, 0).text, String(CAST_DESUGAR_NAME))
+    var call = _e("string_split(s, ',')[2]")
+    assert_equal(call.text, String(LIST_GET_DESUGAR_NAME))
+    assert_equal(_arg(call, 0).text, "string_split")
+    var neg = _e("-s[1]")
+    assert_equal(Int(neg.tag), Int(SX_UNARY))
+    assert_equal(_child(neg).text, String(LIST_GET_DESUGAR_NAME))
+    var arith = _e("s[1 + 1]")
+    _is_bin(_arg(arith, 1), SXOP_ADD)
+    _refuses("s[1", "expected ']' to close the list subscript")
+    _refuses("s[]", "SQL syntax error")
+    _refuses("s[1:2]", "list slices `x[a:b]` are not supported")
+
+
+def test_a_list_literal_is_refused_naming_the_file_pattern() raises:
+    """A `[` where an expression starts is a DuckDB list literal, which this
+    dialect has not got: it is refused by name, with the glob form of a list
+    of files; a `[` after an expression stays the list subscript."""
+    assert_equal(
+        _err("select * from read_csv(['a.csv', 'b.csv'])"),
+        "SQL not supported: a list `[...]`, such as the list of files of"
+        " `read_csv(['a.csv', 'b.csv'])`, is not implemented; name the files"
+        " with a glob pattern, as `read_csv('dir/*.csv')`",
+    )
+    _refuses("[1, 2]", "SQL not supported: a list `[...]`")
+    _refuses("s + [1]", "SQL not supported: a list `[...]`")
 
 
 def _wrefuses(pred: String, needle: String) raises:

@@ -28,6 +28,7 @@ from komira._ops._expr import (
     ColRef,
     Compare,
     Extract,
+    ListGet,
     Lit,
     MathFn,
     MathFn2,
@@ -334,6 +335,16 @@ def _struct_field(node: StructField, columns: dict[str, pb.WireField]) -> pb.Wir
     )
 
 
+def _list_get(node: ListGet, columns: dict[str, pb.WireField]) -> pb.WireField:
+    parent = field_of(node.parent, columns)
+    if parent.arrow_type_id != _LIST:
+        raise TypeError(
+            f"ListGet reads an element of a value of Arrow type id {parent.arrow_type_id}, "
+            f"and only a list (id {_LIST}) has elements"
+        )
+    return field("list_get", parent.child_type_ids[0], True)
+
+
 def call_ref(node: UdfCall, columns: dict[str, pb.WireField]) -> pb.UdfRef:
     """The `UdfRef` a call names: its arguments' fields over `columns`, refused
     when one is not a type the komira/python runtime carries."""
@@ -383,6 +394,8 @@ def field_of(node: Node, columns: dict[str, pb.WireField]) -> pb.WireField:
         return field("extract", _INT64, True)
     if isinstance(node, UdfCall):
         return call_ref(node, columns).return_type
+    if isinstance(node, ListGet):
+        return _list_get(node, columns)
     return _struct_field(node, columns)
 
 

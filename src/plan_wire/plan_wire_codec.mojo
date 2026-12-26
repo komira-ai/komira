@@ -161,7 +161,7 @@
 #   MODELLED   COL_REF, COL_IDX, LITERAL, BINARY_OP, UNARY_OP, ALIAS, IN_LIST,
 #              CAST, CORRELATED_SUBQUERY, WHEN, AGG_FN, EXTRACT, MATH_FN,
 #              MATH_FN2, SUBSTRING, STRING_OP, STRING_FN, STRING_FN_N, REGEXP,
-#              STRUCT_FIELD, STRUCT_FIELD_IDX, MAP_GET, JSON_EXTRACT,
+#              STRUCT_FIELD, STRUCT_FIELD_IDX, MAP_GET, LIST_GET, JSON_EXTRACT,
 #              WINDOW_FN, UDF_CALL, UDF_APPLY, ROUND_DIGITS, DATE_ADD
 #   REFUSED    the other 2 — BETWEEN and SORT_KEY. They are tags NO factory
 #              builds a payload for: `Expr` declares no `_between` /
@@ -425,6 +425,7 @@ from plan_proto.plan import (
     WireRegexp,
     WireStructField,
     WireStructFieldIdx,
+    WireListGet,
     WireMapGet,
     WireJsonExtract,
     WireFrame,
@@ -539,6 +540,7 @@ from plan_expr.expr import (
     EXPR_REGEXP,
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
+    EXPR_LIST_GET,
     EXPR_MAP_GET,
     EXPR_JSON_EXTRACT,
     EXPR_WINDOW_FN,
@@ -1557,6 +1559,7 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
     var struct_field = List[WireStructField]()
     var struct_field_idx = List[WireStructFieldIdx]()
     var map_get = List[WireMapGet]()
+    var list_get = List[WireListGet]()
     var json_extract = List[WireJsonExtract]()
     var window_fn: Optional[WireWindowFn] = None
     # Declared, not initialised: every branch below either assigns `arm` or
@@ -1846,6 +1849,16 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
         var mkk = List[WireExpr]()
         mkk.append(_expr_to_wire(e.map_get_key_ref(), optimized, has_access))
         map_get.append(WireMapGet(mpk^, mkk^))
+    elif tag == EXPR_LIST_GET:
+        # Arm ordinal, not field number — field 30, arm 29.
+        arm = 29
+        # `parent` and `index` are two recursion boxes of the same type in a
+        # non-interchangeable order, like `WireMapGet`.
+        var lgp = List[WireExpr]()
+        lgp.append(_expr_to_wire(e.list_get_parent_ref(), optimized, has_access))
+        var lgi = List[WireExpr]()
+        lgi.append(_expr_to_wire(e.list_get_index_ref(), optimized, has_access))
+        list_get.append(WireListGet(lgp^, lgi^))
     elif tag == EXPR_JSON_EXTRACT:
         # Arm ordinal, not field number — field 22, arm 21.
         arm = 21
@@ -2024,6 +2037,7 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
         math_fn^, math_fn2^, substring^, string_op^, regexp^, struct_field^,
         struct_field_idx^, map_get^, json_extract^, window_fn^,
         string_fn^, string_fn_n^, udf_call^, udf_apply^, round_digits^, date_add^,
+        list_get^,
     )
 
 
@@ -2142,6 +2156,8 @@ def _expr_tag_of_arm(arm: Int) raises -> UInt8:
         return EXPR_ROUND_DIGITS
     if arm == 28:
         return EXPR_DATE_ADD
+    if arm == 29:
+        return EXPR_LIST_GET
     if arm == 0:
         raise _malformed(
             "a WireExpr with NO `node` arm set. The arm IS the node kind — the"
@@ -2558,6 +2574,16 @@ def _expr_from_wire(w: WireExpr, ctx: _DecodeCtx) raises -> Expr:
             _one_expr(mg.parent, "WireMapGet.parent", ctx),
             _one_expr(mg.key, "WireMapGet.key", ctx),
         )
+    if tag == EXPR_LIST_GET:
+        if not w.list_get:
+            raise _malformed("EXPR_LIST_GET with no list_get payload")  # cov: unreachable the generated decoder sets the oneof case with its payload
+        var lg = w.list_get[0].copy()
+        # Both boxes, in order, through `_one_expr`: a message with one box
+        # empty is refused.
+        return Expr.list_get(
+            _one_expr(lg.parent, "WireListGet.parent", ctx),
+            _one_expr(lg.index, "WireListGet.index", ctx),
+        )
     if tag == EXPR_JSON_EXTRACT:
         if not w.json_extract:
             raise _malformed("EXPR_JSON_EXTRACT with no json_extract payload")  # cov: unreachable the generated decoder sets the oneof case with its payload
@@ -2644,7 +2670,7 @@ def _expr_from_wire(w: WireExpr, ctx: _DecodeCtx) raises -> Expr:
             da.months, da.days, _one_expr(da.child, "WireDateAdd.child", ctx)
         )
     # UNREACHABLE BY CONSTRUCTION and kept anyway: `_expr_tag_of_arm` returns
-    # only the 22 tags the ladder above handles and raises on everything else,
+    # only the tags the ladder above handles and raises on everything else,
     # so this line fires only if the two fall out of step — which is exactly
     # when a reader must hear about it rather than fall through.
     raise Error(  # cov: unreachable the if-chain above handles every tag its arm map returns
