@@ -35,7 +35,7 @@ from http_core.transport.kernel_tcp import KernelTcpConnector
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from komira_test_fake_s3 import FakeS3Connector
 from objectstore.path import Path
-from objectstore.types import ObjectMeta, STORE_ERR_TRANSPORT, StoreError
+from objectstore.types import ObjectMeta
 from objectstore_s3 import AddressingStyle, S3ConditionalStore, S3Config, s3_connector_factory
 from objectstore_s3.trust import _S3Dial
 from retry import Backoff, Jitter, RetryPolicy
@@ -253,8 +253,9 @@ def test_a_custom_ca_is_trusted_for_the_endpoint_it_signed() raises:
 
 def test_an_unknown_ca_is_refused_before_a_request_is_sent() raises:
     """The same endpoint, trusting a CA that did not sign its certificate:
-    the handshake fails, so no request is sent (the server answers only
-    after a handshake that completes), and the PUT raises TRANSPORT."""
+    the handshake fails as the certificate is untrusted, so no request is
+    sent (the server answers only after a handshake that completes), and
+    the PUT raises that refusal."""
     tls_init()
     var lane = _lane()
     var listener = TcpListener.bind(inet_loopback_be(), UInt16(0), Int32(8))
@@ -272,7 +273,10 @@ def test_an_unknown_ca_is_refused_before_a_request_is_sent() raises:
         _ = store.put(Path.parse("k"), _bytes("must not arrive"))
         raise Error("a PUT under an unknown CA was answered")
     except e:
-        assert_equal(StoreError.kind_of(String(e)), STORE_ERR_TRANSPORT, String(e))
+        # The store raises a failure to reach S3 in aws_core's words: here
+        # the TLS handshake's refusal of the server's certificate.
+        assert_true(String(e).find("handshake failed") >= 0, String(e))
+        assert_true(String(e).find("Certificate is untrusted") >= 0, String(e))
     var served = server^.wait()
     # The lane runs the server: it lives until the server is done.
     lane.shutdown()
