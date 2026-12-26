@@ -236,14 +236,14 @@ def test_a_challenge_is_read_as_registries_write_it() raises:
     assert_equal(hub.realm, String("https://auth.example/token"))
     assert_equal(hub.service.value(), String("registry.example"))
     assert_equal(hub.scope.value(), String("repository:library/x:pull,push"), "a comma inside quotes")
-    var loose = parse_bearer_challenge(String("bearer Realm=https://a/t, service=s"))
-    assert_equal(loose.realm, String("https://a/t"), "any case, unquoted")
+    var loose = parse_bearer_challenge(String("bearer Realm=https://auth.example/t, service=s"))
+    assert_equal(loose.realm, String("https://auth.example/t"), "any case, unquoted")
     assert_equal(loose.service.value(), String("s"))
     assert_true(not loose.scope, "no scope named")
     var extra = parse_bearer_challenge(String('Bearer realm="r",error="invalid_token"'))
     assert_equal(extra.realm, String("r"), "an unknown parameter is skipped")
-    var open_quote = parse_bearer_challenge(String('Bearer realm="https://a/t'))
-    assert_equal(open_quote.realm, String("https://a/t"), "an unclosed quote runs to the end")
+    var open_quote = parse_bearer_challenge(String('Bearer realm="https://auth.example/t'))
+    assert_equal(open_quote.realm, String("https://auth.example/t"), "an unclosed quote runs to the end")
     with assert_raises(contains="'Basic'"):
         _ = parse_bearer_challenge(String('Basic realm="x"'))
     with assert_raises(contains="names no realm"):
