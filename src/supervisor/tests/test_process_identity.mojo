@@ -150,7 +150,7 @@ def test_no_process_has_no_identity() raises:
 
 
 def test_the_start_time_is_field_22_of_the_stat() raises:
-    var spec = ChildSpec.shell("cut -d' ' -f22 /proc/$$/stat; read l")
+    var spec = ChildSpec.shell("cut -d' ' -f22 /proc/$$/stat; read l; exit 0")
     spec.set_stdin_pipe()
     var sup = Supervisor()
     var pid = sup.spawn(spec)
