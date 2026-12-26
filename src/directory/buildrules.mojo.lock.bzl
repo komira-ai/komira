@@ -15,7 +15,7 @@ MANIFEST_SHA256 = {
     "../compression/mopm.toml": "d31801681163388686fc1b8767f8d00ff063f3f14a1381fd1e2a8a91a0b6fe1e",
     "../containers/mopm.toml": "2bfb7cf9fa4b3adb0e6bac637fa6da32c6376c6e72b1f4ed06a0ca88459f9eac",
     "../counters/mopm.toml": "4fb8dfe5d097f1b5a2798bf4446d778322bc74a3a6c28a5383cabff1420bef83",
-    "../crypto/mopm.toml": "9ae5f68eded809a7b99ff894002b42f8617822da94cc68c34dba916f32b0ba8d",
+    "../crypto/mopm.toml": "f09f78a76405d73b5fe57c0def70deee17d7e9074df08fe0c0d47e53d27833b0",
     "../datetime/mopm.toml": "e6f1de668b2838cb2fd2c6bf0b6ca84fbce036b8ea8db30633c64939e8c1def1",
     "../db/mopm.toml": "f7640075e4b7136fdce8398f046a03f066e6f0c358e0a3c4fa80c33c13646e26",
     "../db_sqlite/mopm.toml": "9793d85caceb7d7f3696e14daad8dce32629aa2334823c58fa930d1776a243df",

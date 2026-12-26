@@ -8,7 +8,7 @@ MANIFEST_SHA256 = {
     "../atomic_alias/mopm.toml": "397daeb6e28dc079575eeb7efc7155ab0afc5eecf3a9c888e95201b1fe5e3f7c",
     "../awslc/mopm.toml": "9da42a790fa7c23f07220ff9eb8237874fca7c82273f3ada9f18f9a2b7a68eb5",
     "../clock/mopm.toml": "f8c00cd13f00a21cfe7eb0c382aa7d0b99b22ac331cd8af5ac491560ded313c7",
-    "../crypto/mopm.toml": "9ae5f68eded809a7b99ff894002b42f8617822da94cc68c34dba916f32b0ba8d",
+    "../crypto/mopm.toml": "f09f78a76405d73b5fe57c0def70deee17d7e9074df08fe0c0d47e53d27833b0",
     "../encoding/mopm.toml": "d9564875ec708dbd9ca97c063141eb88cb3e382ce7b1dfd1bc64a2a0917f8e35",
     "../jose/mopm.toml": "a2258b546249aab91955463e2f57a1e41b7dd9af684eace81f40d31c9954f8e5",
     "../json/mopm.toml": "7cca5a2e36734233b459f459c5834d170f268d72fabafdc92b3b0f346f95b782",
