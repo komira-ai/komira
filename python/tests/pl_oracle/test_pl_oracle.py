@@ -8,9 +8,9 @@ twice; collect() calls the plan entry and never the SQL entry; explain()
 renders the plan; a missing file is refused at the reader with the engine's
 message; frames of two sessions are refused by concat; an Arrow IPC stream, a
 Parquet file, a missing file and a decimal column are refused by `scan_ipc` at
-the reader with the engine's message; and median, std, var
-and the min of a string column, which the engine's aggregation sinks do not
-serve yet, are refused at the terminal at execute.
+the reader with the engine's message; and the min of a string column, which
+the engine's aggregation sinks do not serve yet, is refused at the terminal at
+execute.
 
 The file the edges read is a Parquet file pyarrow writes here, with nulls in
 every column but the key.
@@ -178,12 +178,13 @@ def test_two_sessions_never_meet(session, path):
 
 
 def test_statistics_the_engine_does_not_serve_are_refused_at_the_terminal(session, path):
-    """median, std and var, and min of a string column, build the plan's own
-    aggregates (the engine's to refuse, rules section 6); the engine's
-    aggregation sinks serve none of them yet, so collect() raises its refusal
-    at execute."""
+    """The min of a string column builds the plan's own aggregate (the
+    engine's to refuse, rules section 6); the engine's aggregation sinks do
+    not serve it yet, so collect() raises its refusal at execute. (median, std
+    and var run: the polars cells of src/tests/e2e/polars_e2e hold them to
+    polars.)"""
     lf = kpl.scan_parquet(path, session=session)
-    for expr in (kpl.col("y").median(), kpl.col("y").std(), kpl.col("y").var(), kpl.col("s").min()):
+    for expr in (kpl.col("s").min(),):
         frame = lf.select(expr)
         e = raised(frame.collect)
         assert isinstance(e, KomiraError), repr(e)
