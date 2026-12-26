@@ -7,9 +7,8 @@
 # holds each answer as DuckDB's CSV writer writes it, a TAB between cells and a
 # header line. This module writes an Arrow Table or a list of RecordBatches
 # in that form, spelled as the TypeScript runner's render.ts spells it
-# (node/tests/conformance/render.ts), and states the line of differences.tsv
-# the way that runner's `difference()` (corpus.ts) does, so a whole-corpus
-# differential test compares the two byte for byte.
+# (node/tests/conformance/render.ts), so a whole-corpus differential test
+# compares the two (difference.mojo states the line of differences.tsv).
 #
 # A cell is spelled as DuckDB spells the value: NULL as an empty unquoted
 # cell, the empty string as `""`, a cell holding a TAB, LF, CR or `"` quoted
@@ -810,91 +809,3 @@ def answer_text_of_batches(batches: List[RecordBatch], rows_order: Bool) raises 
     for i in range(len(batches)):
         _batch_rows_into(batches[i], len(names), rows)
     return _answer_of(names, rows, rows_order)
-
-
-# ---------------------------------------------------------------------------
-# The difference line
-# ---------------------------------------------------------------------------
-
-
-def _split_lf(text: String) -> List[String]:
-    """JavaScript's `text.split("\\n")`: n LFs make n + 1 pieces."""
-    var parts = List[String]()
-    var raw = text.as_bytes()
-    var start = 0
-    for i in range(len(raw)):
-        if raw[i] == 10:
-            parts.append(String(text[byte = start : i]))
-            start = i + 1
-    parts.append(String(text[byte = start : len(raw)]))
-    return parts^
-
-
-def _json_string(text: String) -> String:
-    """`JSON.stringify(text)` of a well-formed string: `"` and `\\` escaped,
-    the controls as `\\b \\f \\r \\t` or `\\u00xx` (lower-case hex), all
-    else as is. (A line holds no LF, so there is no `\\n`.)"""
-    var digits = "0123456789abcdef".as_bytes()
-    var out = List[UInt8]()
-    out.append(34)
-    for b in text.as_bytes():
-        if b == 34 or b == 92:
-            out.append(92)
-            out.append(b)
-        elif b == 8:
-            out.append(92)
-            out.append(98)
-        elif b == 12:
-            out.append(92)
-            out.append(102)
-        elif b == 13:
-            out.append(92)
-            out.append(114)
-        elif b == 9:
-            out.append(92)
-            out.append(116)
-        elif b < 0x20:
-            out.append(92)
-            out.append(117)
-            out.append(48)
-            out.append(48)
-            out.append(digits[Int(b >> 4)])
-            out.append(digits[Int(b & 0xF)])
-        else:
-            out.append(b)
-    out.append(34)
-    return _text_of(out)
-
-
-def _show(lines: List[String], n: Int) -> String:
-    if n < len(lines):
-        return _json_string(lines[n])
-    return String("no line")
-
-
-def answer_difference(got: String, want: String) -> Optional[String]:
-    """How the answer `got` differs from DuckDB's `want`, or None when the
-    texts are equal byte for byte. The header line and the rows are compared
-    apart, so a column named otherwise does not hide a wrong value: `header:
-    got "<line>", want "<line>"` when the headers differ, `line <n>: got
-    "<line>", want "<line>"` at the first row line that differs (`no line` past
-    the end of one text; the final LF counts), and both, joined by `; `. A line
-    is shown as a JSON string, so the text holds no TAB or LF of its own."""
-    if got == want:
-        return None
-    var g = _split_lf(got)
-    var w = _split_lf(want)
-    var out = String()
-    if g[0] != w[0]:
-        out += "header: got " + _show(g, 0) + ", want " + _show(w, 0)
-    var n = 1
-    while n < len(g) and n < len(w) and g[n] == w[n]:
-        n += 1
-    if n < len(g) or n < len(w):
-        if out.byte_length() > 0:
-            out += "; "
-        out += (
-            "line " + String(n + 1) + ": got " + _show(g, n) + ", want "
-            + _show(w, n)
-        )
-    return out^

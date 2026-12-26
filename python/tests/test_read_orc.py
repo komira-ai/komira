@@ -231,7 +231,7 @@ def main(args):
     # action started.
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
     _native.load(os.path.join(lib_dir, "libkomira"))
-    assert komira.abi_version() >= 1015, komira.abi_version()
+    assert komira.abi_version() >= 1016, komira.abi_version()
     for test in TESTS:
         test(lib_dir)
         print("ok", test.__name__)

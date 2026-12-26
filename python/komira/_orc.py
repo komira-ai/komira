@@ -1,6 +1,6 @@
 """The reader of an ORC file: `read_orc`, in the shape of pandas' `read_orc`.
 
-The binding comes from libkomira (`komira_orc_binding`, ABI 1.15), the binding
+The binding comes from libkomira (`komira_orc_binding`, ABI 1.16), the binding
 of the very source SQL's `read_orc('f.orc')` scans: the columns and their
 types are read from the file's footer when the frame is made, and the rows
 when it runs. `columns` keeps the named columns in the file's order, as pandas

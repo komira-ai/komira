@@ -11,8 +11,11 @@
 // factories of src/plan_ir/logical_plan.mojo):
 //
 //   Scan       the source libkomira described, its whole schema, read with no
-//              projection, filter or row count
+//              projection, filter or row count: the schema of Parquet files,
+//              or the binding of a CSV or NDJSON file
 //   Filter     the child's fields
+//   Sort       the child's fields
+//   Limit      the child's fields
 //   Project    one field per item; an item that is not a column of its own
 //              name is aliased to it
 //   Aggregate  the keys' fields, then one per aggregate
@@ -46,9 +49,21 @@ export type CompareOp = "eq" | "ne" | "lt" | "le" | "gt" | "ge";
 /** The arithmetic operators. */
 export type ArithOp = "add" | "sub" | "mul" | "div" | "mod";
 /** The unary operators a frame writes. */
-export type UnaryOp = "not" | "is_null" | "is_not_null";
-/** The primitive types a cast of a frame targets. */
-export type CastTarget = "int32" | "int64" | "float32" | "float64";
+export type UnaryOp = "not" | "is_null" | "is_not_null" | "trunc";
+/** The types a cast of a frame targets: a primitive type, or the Arrow string type. */
+export type CastTarget =
+  | "bool"
+  | "int8"
+  | "int16"
+  | "int32"
+  | "int64"
+  | "uint8"
+  | "uint16"
+  | "uint32"
+  | "uint64"
+  | "float32"
+  | "float64"
+  | "string";
 
 /** An expression node. */
 export type Node =
@@ -58,7 +73,7 @@ export type Node =
   | { readonly k: "arith"; readonly op: ArithOp; readonly left: Node; readonly right: Node }
   | { readonly k: "bool"; readonly op: "and" | "or"; readonly left: Node; readonly right: Node }
   | { readonly k: "unary"; readonly op: UnaryOp; readonly child: Node }
-  | { readonly k: "cast"; readonly child: Node; readonly target: CastTarget }
+  | { readonly k: "cast"; readonly child: Node; readonly target: CastTarget; readonly tryCast?: true }
   | { readonly k: "when"; readonly cases: readonly (readonly [Node, Node])[]; readonly otherwise: Node }
   | { readonly k: "alias"; readonly child: Node; readonly name: string };
 
@@ -83,8 +98,9 @@ export const arith = (op: ArithOp, left: Node, right: Node): Node => ({ k: "arit
 export const boolOp = (op: "and" | "or", left: Node, right: Node): Node => ({ k: "bool", op, left, right });
 /** NOT, or a test for null. */
 export const unary = (op: UnaryOp, child: Node): Node => ({ k: "unary", op, child });
-/** `child` as the type `target`. */
-export const cast = (child: Node, target: CastTarget): Node => ({ k: "cast", child, target });
+/** `child` as the type `target`; with `tryCast`, null where a value does not convert. */
+export const cast = (child: Node, target: CastTarget, tryCast = false): Node =>
+  tryCast ? { k: "cast", child, target, tryCast: true } : { k: "cast", child, target };
 /** The value of the first case whose predicate holds, else `otherwise`. */
 export const when = (cases: readonly (readonly [Node, Node])[], otherwise: Node): Node => ({ k: "when", cases, otherwise });
 /** `child` under the name `name`. */
@@ -146,12 +162,21 @@ export function columnRefs(node: Node): string[] {
 
 // ---- plans ---------------------------------------------------------------------
 
+/** One key of a sort: a column, its direction and where its nulls go. */
+export interface SortKey {
+  readonly column: string;
+  readonly descending: boolean;
+  readonly nullsFirst: boolean;
+}
+
 /** A plan node. */
 export type Plan =
   | { readonly k: "scan"; readonly path: string; readonly source: Message }
   | { readonly k: "filter"; readonly child: Plan; readonly predicate: Node }
   | { readonly k: "project"; readonly child: Plan; readonly items: readonly (readonly [string, Node])[] }
-  | { readonly k: "aggregate"; readonly child: Plan; readonly keys: readonly string[]; readonly aggs: readonly (readonly [string, Agg])[] };
+  | { readonly k: "aggregate"; readonly child: Plan; readonly keys: readonly string[]; readonly aggs: readonly (readonly [string, Agg])[] }
+  | { readonly k: "sort"; readonly child: Plan; readonly keys: readonly SortKey[] }
+  | { readonly k: "limit"; readonly child: Plan; readonly n: number; readonly offset: number };
 
 /** The column names of `plan`'s output, in order. */
 export function columnsOf(plan: Plan): string[] {
@@ -163,6 +188,8 @@ export function columnsOf(plan: Plan): string[] {
     case "aggregate":
       return [...plan.keys, ...plan.aggs.map(([name]) => name)];
     case "filter":
+    case "sort":
+    case "limit":
       return columnsOf(plan.child);
   }
 }
@@ -327,8 +354,12 @@ function arithField(node: Extract<Node, { k: "arith" }>, columns: Columns): Fiel
   return field("expr", result, true);
 }
 
-/** A boolean: `not` nullable, a null check never. */
-function unaryField(node: Extract<Node, { k: "unary" }>): Field {
+/** A boolean: `not` nullable, a null check never; `trunc` of its operand's type, named `trunc`. */
+function unaryField(node: Extract<Node, { k: "unary" }>, columns: Columns): Field {
+  if (node.op === "trunc") {
+    const child = fieldOf(node.child, columns);
+    return field("trunc", typeOf(child), child.nullable as boolean);
+  }
   return node.op === "not" ? field("not", BOOL, true) : field(node.op, BOOL, false);
 }
 
@@ -360,10 +391,11 @@ function fieldOf(node: Node, columns: Columns): Field {
     case "arith":
       return arithField(node, columns);
     case "unary":
-      return unaryField(node);
+      return unaryField(node, columns);
     case "cast": {
+      // A cast that may fail is null where it does.
       const child = fieldOf(node.child, columns);
-      return field(child.name as string, arrowId(node.target), child.nullable as boolean);
+      return field(child.name as string, arrowId(node.target), (child.nullable as boolean) || node.tryCast === true);
     }
     case "when":
       return whenField(node, columns);
@@ -448,8 +480,14 @@ function encodeNode(node: Node, columns: Columns): Message {
     case "unary":
       return { unary_op: { op: UNARY_OP[node.op], child: encodeNode(node.child, columns) } };
     case "cast":
+      // A cast to a string carries no DType: the engine has none for it.
       return {
-        cast: { child: encodeNode(node.child, columns), target_dtype_code: DTYPE[node.target], target_arrow_type_id: arrowId(node.target) },
+        cast: {
+          child: encodeNode(node.child, columns),
+          target_dtype_code: node.target === "string" ? DTYPE.invalid : DTYPE[node.target],
+          target_arrow_type_id: arrowId(node.target),
+          try_cast: node.tryCast === true,
+        },
       };
     case "when": {
       return {
@@ -536,16 +574,39 @@ function aggExpr(name: string, agg: Agg, fields: readonly Field[]): Message {
 /** The format version of a plan that carries no write target (`PLAN_WIRE_FORMAT_VERSION`). */
 export const FORMAT_VERSION = 4;
 
-/** The columns a Parquet scan reads: the files' columns, then their Hive partition columns. */
+/** The columns a scan reads: a binding's schema; Parquet files' columns, then their Hive partition columns. */
 export function scanSchema(scan: Extract<Plan, { k: "scan" }>): Field[] {
+  const binding = scan.source.binding as Message | undefined;
+  if (binding !== undefined) {
+    return ((binding.schema as Message | undefined)?.fields as Field[] | undefined) ?? [];
+  }
   const parquet = scan.source.parquet as Message;
   const schema = (parquet.schema as Message | undefined) ?? {};
   return [...((schema.fields as Field[] | undefined) ?? []), ...((parquet.partition_cols as Field[] | undefined) ?? [])];
 }
 
-/** A Parquet scan: the whole schema, read with no projection, filter or row count, laid out by column. */
+/** The layouts a scan of a binding takes: the binding's own, columnar or by row. */
+const LAYOUTS: readonly number[] = [SOURCE_KIND.columnar, SOURCE_KIND.row];
+
+/**
+ * A scan: the whole schema, read with no projection, filter or row count;
+ * Parquet files laid out by column, a binding as it declares.
+ */
 function encodeScan(scan: Extract<Plan, { k: "scan" }>): Message {
   const fields = scanSchema(scan);
+  const binding = scan.source.binding as Message | undefined;
+  if (binding !== undefined) {
+    const layout = (binding.orientation as number | undefined) ?? 0;
+    if (!LAYOUTS.includes(layout)) {
+      throw new UnsupportedOperation(
+        `the binding of '${scan.path}' declares no columnar or row layout (orientation ${layout}), so its scan cannot be encoded`,
+      );
+    }
+    return {
+      output_schema: { fields },
+      scan: { source: scan.source, has_schema: true, schema: binding.schema ?? {}, source_kind: layout },
+    };
+  }
   const parquet = scan.source.parquet as Message;
   const own = (parquet.schema as Message | undefined) ?? {};
   const schema = parquet.partition_cols === undefined ? own : { ...own, fields };
@@ -574,6 +635,18 @@ export function encodePlan(plan: Plan): Message {
   switch (plan.k) {
     case "filter":
       return { output_schema: { fields }, filter: { predicate: encodeExpr(plan.predicate, fields), child } };
+    case "sort":
+      return {
+        output_schema: { fields },
+        sort: {
+          keys: plan.keys.map((key) => key.column),
+          descending: plan.keys.map((key) => key.descending),
+          nulls_first: plan.keys.map((key) => key.nullsFirst),
+          child,
+        },
+      };
+    case "limit":
+      return { output_schema: { fields }, limit: { n: plan.n, offset: plan.offset, child } };
     case "project": {
       const items = plan.items.map(([name, node]) => itemExpr(name, node));
       return {

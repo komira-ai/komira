@@ -35,6 +35,18 @@ Byte inputs are `Span[UInt8, _]`; fixed-size outputs are `Array[UInt8, N]`.
   `x509_oid_kp_server_auth` / `x509_oid_kp_client_auth`) and
   `x509_basic_constraints` (cA and pathLenConstraint); each is None when the
   certificate does not carry the extension.
+- `crypto.cert` also issues certificates, over aws-lc's own X.509 code (no
+  certificate encoding is written in Mojo): `P256PrivateKey` (generate; read
+  and write PKCS#8 DER, PKCS#8 PEM `PRIVATE KEY` and SEC1 PEM
+  `EC PRIVATE KEY`; the public key as a SubjectPublicKeyInfo; and
+  `matches_certificate`, the check that a key is a certificate's), PKCS#10
+  `csr_parse` (which checks the request's self-signature) and `csr_build`
+  (deterministic: the RFC 6979 nonce), and `certificate_sign` /
+  `certificate_self_sign` over a `CertificateTemplate` (serial, validity,
+  one commonName, URI and DNS subjectAltNames, basicConstraints, keyUsage,
+  extKeyUsage). A refusal's message starts with its kind: `NotDer`,
+  `NotP256`, `BadSignature`, `KeyMismatch` or `BadField`, and
+  `LibraryFailure` when aws-lc fails in a step no input makes fail.
 
 It is not a TLS stack (the record layer and handshake are in
 `http_core`). Base64 and base32 are in `encoding`.
@@ -188,15 +200,18 @@ with assert_raises(contains="ARGON2 error -6"):
 The three X.509 decoders on the roots `mozilla_root_store` ships: each root
 is a CA certificate, so `x509_basic_constraints` gives cA with no
 pathLenConstraint, and a root carries neither a subjectAltName nor an
-extKeyUsage, so the other two decoders give None:
+extKeyUsage, so the other two decoders give None. `mozilla_root_ders` gives
+the same roots as DER, in the same order, for a TLS library's trust store:
 
-<!-- mojo-hidden from std.testing import assert_false, assert_true -->
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
 ```mojo
-from crypto.cert import mozilla_root_store, x509_basic_constraints
+from crypto.cert import mozilla_root_ders, mozilla_root_store
+from crypto.cert import x509_basic_constraints
 from crypto.cert import x509_extended_key_usage, x509_subject_alt_names
 
 var roots = mozilla_root_store()
 assert_true(len(roots) > 0)
+assert_equal(len(mozilla_root_ders()), len(roots))
 for i in range(len(roots)):
     var constraints = x509_basic_constraints(roots[i]).value().copy()
     assert_true(constraints.ca)
@@ -258,6 +273,70 @@ var no_purpose: List[UInt8] = [0x30, 0x00]
 bare.extensions.append(Extension(eku_oid^, False, no_purpose^))
 with assert_raises(contains="extKeyUsage: no key purpose"):
     _ = x509_extended_key_usage(bare)
+```
+
+A CA, a host's request, and the host's certificate issued from it. The
+request's self-signature is checked as it is parsed; the certificate carries
+the request's key, and a key that is not the CA's is refused as the issuer
+key:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from crypto.cert import (
+    CertificateTemplate,
+    KeyUsage,
+    P256PrivateKey,
+    certificate_self_sign,
+    certificate_sign,
+    csr_build,
+    csr_parse,
+    x509_parse_certificate,
+    x509_subject_alt_names,
+)
+
+var ca_key = P256PrivateKey.generate()
+var ca = CertificateTemplate(1, 1796083200, 2427235200, "Example CA")
+ca.is_ca = True
+ca.path_len = 0
+ca.key_usage = KeyUsage(False, True, True)  # keyCertSign, cRLSign
+var ca_cert = certificate_self_sign(ca, ca_key)
+
+# The forms of a key: PKCS#8 DER and PEM, SEC1 PEM, and its public key.
+var host_key = P256PrivateKey.from_pem(P256PrivateKey.generate().sec1_pem())
+var pkcs8 = host_key.pkcs8_der()
+var again = P256PrivateKey.from_pkcs8_der(Span(pkcs8))
+assert_equal(again.pkcs8_pem(), host_key.pkcs8_pem())
+assert_true(again.pkcs8_pem().startswith("-----BEGIN PRIVATE KEY-----"))
+var spki = host_key.public_key_der()
+assert_equal(len(spki), 91)  # a P-256 SubjectPublicKeyInfo, uncompressed point
+
+var request = csr_parse(Span(csr_build(host_key, "host:pending")))
+assert_equal(request.subject_common_name.value(), "host:pending")
+assert_equal(len(request.public_key_der), len(spki))
+for i in range(len(spki)):
+    assert_equal(request.public_key_der[i], spki[i])  # the request carries the key
+
+var host = CertificateTemplate(2, 1796083200, 1796688000, "host:h-1")
+host.uri_names.append("urn:example:host-role:host")
+host.dns_names.append("h-1")
+host.key_usage = KeyUsage(True, False, False)  # digitalSignature
+host.client_auth = True
+var cert = certificate_sign(host, Span(request.public_key_der), ca_key, Span(ca_cert))
+
+assert_true(host_key.matches_certificate(Span(cert)))
+assert_false(ca_key.matches_certificate(Span(cert)))
+var names = x509_subject_alt_names(x509_parse_certificate(Span(cert))).value().copy()
+assert_equal(names.dns_names[0], "h-1")
+
+var refused = String()
+try:
+    _ = certificate_sign(host, Span(request.public_key_der), host_key, Span(ca_cert))
+except e:
+    refused = String(e)
+assert_equal(
+    refused,
+    "KeyMismatch: certificate_sign: the issuer key is not the key of the issuer certificate",
+)
 ```
 
 ## Build files

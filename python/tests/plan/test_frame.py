@@ -984,6 +984,7 @@ FRAME_MODULES = (
 PRIVATE_SESSION = {
     "_plan_stream", "_plan_render", "_plan_write", "_parquet_schema", "_parquet_source", "_csv_binding", "_json_binding",
     "_arrow_binding",
+    "_bind_frame_source",  # read_parquet and scan_parquet bind a komira.files source by a frame name
     "_orc_binding",
 }
 ALLOWED_IMPORTS = {
@@ -1035,9 +1036,11 @@ ALLOWED_IMPORTS = {
     "._session:Result",
     "._session:Session",
     "._session:_HIVE_AUTO",
+    "._session:_local_files_path",  # komira/_frame.py: read_csv and read_json take a local files source or refuse it
     "._session:_local_path",
     "._session:_names_many_files",
     "._session:default_session",
+    "._sources:_FileSource",  # komira/_frame.py: the readers tell a komira.files source from a path
     "._unpivot:unpivot_plan",  # komira/_unpivot.py: the plan melt builds
     "._windows:Windows",
     "._windows:_Built",  # komira/_fills.py: the layered windows of a fill

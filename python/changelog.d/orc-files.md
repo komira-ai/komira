@@ -4,4 +4,4 @@
   file's order, not the list's. `dtype_backend` and `filesystem` raise `UnsupportedOperation`. A
   missing file and a file that is not ORC raise `BindError`, and a timestamp, decimal, binary or nested
   column, a Hive ACID file and a glob raise `UnsupportedOperation`, each with the engine's message
-  naming the file. It needs libkomira ABI 1.15.
+  naming the file. It needs libkomira ABI 1.16.

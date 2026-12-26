@@ -11,7 +11,32 @@ reader; paths are taken as `register_parquet` takes them. A URL (`s3://...`,
 `UnsupportedOperation` (`STORAGE_URL_REFUSED`). For Parquet on `s3://`, `gs://`
 or `az://` the message says to bind the objects with `komira.files` and
 `Session.add_sql_binding` and query the name; CSV, Arrow IPC and JSON objects
-are not read from an object store yet. `read_parquet`
+are not read from an object store yet.
+
+A `komira.files` source takes the place of the path. `read_parquet` and
+`komira.pl.scan_parquet` read a source of a local path or of an `s3://`,
+`gs://` or `az://` location (the credential is the source's): the reader seals
+the credential on the session as the session's value of its name, binds the
+source under a new name, `#frame-source-<n>` (n counts the sources the session
+bound for frames, from 1), and the frame scans what that name is bound to. For
+an object store the plan carries the name, the object keys and the schema, and
+no credential, endpoint or bucket (for a local path, the files' paths); the
+objects are read through the session's store with the sealed value when
+the frame runs, so the last value sealed under a credential's name is the one
+every frame and SQL table bound with it reads with. Each read takes a name of
+its own, so two reads of one location concat into one frame. `scan_parquet` of
+a source takes `hive_partitioning=None` only. The library reads the schema,
+and lists a glob, when the reader is called, and a refusal is the library's
+named error, as `add_sql_binding`'s (`CredentialsError`, `StorageError`,
+`UnsupportedOperation` for an `https://` location, `BindError`). `read_csv`,
+`read_json`, `komira.pl.scan_csv` and `scan_ndjson` read a source of a local
+path as that path, and refuse one of an object store with `UnsupportedOperation`
+(code `BIND_SOURCE_UNSUPPORTED`) before any call of the library: the engine
+does not read CSV or JSON objects from an object store yet; one of any other
+URL, `https://` among them, with `UnsupportedOperation` (code
+`STORAGE_URL_REFUSED`): no https source is built yet. A frame source
+needs libkomira ABI 1.15; an older library raises `KomiraError` naming
+`komira_bound_source`, before anything is sealed. `read_parquet`
 also takes a glob (`"sales/*.parquet"`, `"ds/**/*.parquet"`), whose matching
 files read as one frame in sorted order of their paths, or a folder, whose
 `.parquet` files below it do; the `key=value` folders of their paths (any
@@ -53,6 +78,6 @@ boolean, an integer of 8 to 64 bits, a float32 or float64, a string or a date; a
 column (a timestamp, decimal, binary, list, map or struct), a Hive ACID file and a glob raise
 `UnsupportedOperation`, and a missing file and a file that is not ORC raise `BindError`, each with the
 engine's message naming the file. An ORC object on a store is not read yet (`STORAGE_URL_REFUSED`).
-The file is read again when the frame runs. It needs libkomira ABI 1.15.
+The file is read again when the frame runs. It needs libkomira ABI 1.16.
 
 Back to [the DataFrame overview](overview.md).

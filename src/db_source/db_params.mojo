@@ -4,10 +4,11 @@
 # =============================================================================
 #
 # A database binding's params are a flat sorted map (`ScanParams`). Its
-# location keys are `path`, `table` and `query`. A query read split on an
-# integer column (polars' `partition_on`) adds `partition_column` and
-# `partition_num`, and `partition_lo` and `partition_hi` when the range that
-# places the cut points is given. The values of a parametrized
+# location keys are `database`, `host`, `path`, `port`, `query`, `schema`,
+# `table` and `tls`. A query read split on an integer column (polars'
+# `partition_on`) adds `partition_column` and `partition_num`, and
+# `partition_lo` and `partition_hi` when the range that places the cut points
+# is given. The values of a parametrized
 # query are `arg.0`, `arg.1`, ...: one key per value, the index in decimal with
 # no leading zero, contiguous from 0. `ScanParams` sorts keys as text, so
 # `arg.10` comes before `arg.2` in the map; `db_args_from_params` puts the
@@ -23,12 +24,22 @@ from scan_source.scan_params import ParamValue, ScanParams
 from db_source.db_codes import DATABASE_LOCATION_REFUSED
 
 
+comptime DB_PARAM_DATABASE: String = "database"
+"""The database a server scan reads."""
+comptime DB_PARAM_HOST: String = "host"
+"""The host of the server a scan connects to."""
 comptime DB_PARAM_PATH: String = "path"
 """The database file."""
+comptime DB_PARAM_PORT: String = "port"
+"""The TCP port of the server."""
 comptime DB_PARAM_TABLE: String = "table"
 """The table a table scan reads."""
+comptime DB_PARAM_TLS: String = "tls"
+"""The transport security mode: `verify-full` or `require`."""
 comptime DB_PARAM_QUERY: String = "query"
 """The one statement a query scan runs."""
+comptime DB_PARAM_SCHEMA: String = "schema"
+"""The schema a server table scan reads from."""
 comptime DB_PARAM_ARG_PREFIX: String = "arg."
 """The prefix of a bound value's key; `db_arg_key` appends the index."""
 comptime DB_PARAM_PARTITION_COLUMN: String = "partition_column"

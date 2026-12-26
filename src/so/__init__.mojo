@@ -39,13 +39,18 @@
 - `credentials.mojo`: `SessionCredentials`, a session's credentials by name:
   defined in three steps (`add`, `set`, `seal`), held in a
   `SessionSecretStore` (`credential_store.mojo`) and read back only through a
-  reveal of `secret_bindings` over `secret_store`.
+  reveal of `secret_bindings` over `secret_store`. `sealed_kinds` is a handle
+  on the kind of each sealed name that sees later seals.
+- `session_logins.mojo`: `SessionLogins`, the login source the session's
+  Postgres scan kinds connect with: the user and password of a `Password`
+  credential, read from the session's store when a scan connects.
 - `sources.mojo`: what the source and render exports do on values:
   `register_parquet` (replacing a table of its name), `register_csv`,
   `register_json`, `register_arrow`
   (a table already in memory, replacing one of its name) and its name check
   `check_table_name`,
-  `parquet_schema_bytes`, `parquet_source_bytes`, `csv_binding_bytes`,
+  `parquet_schema_bytes`, `parquet_source_bytes`, `bound_source_bytes` (a bound
+  table's `WireParquetSource`), `csv_binding_bytes`,
   `json_binding_bytes`, `arrow_binding_bytes` (the binding of an Arrow IPC
   File: the footer's schema and the first record batch's codec),
   `plan_render_text`, `sql_result`, the answer of
@@ -62,7 +67,7 @@
 render calls, the three credential calls, `komira_sql_stream`,
 `komira_register_csv` and `komira_register_json`, the four run-control
 calls, `komira_sql_stream_run`, `komira_plan_stream`, `komira_plan_stream_run`, `komira_register_arrow_stream`,
-`komira_add_sql_binding` and `komira_arrow_binding`). It is the one file that holds pointers and is not part of this
+`komira_add_sql_binding`, `komira_bound_source` and `komira_arrow_binding`). It is the one file that holds pointers and is not part of this
 Mojo package; `libkomira` is built from it by the `libkomira` target.
 """
 
@@ -108,6 +113,7 @@ from .sources import (
     QUERY_CANCELLED,
     TABLE_TYPE_UNSUPPORTED,
     arrow_binding_bytes,
+    bound_source_bytes,
     check_table_name,
     csv_binding_bytes,
     STEP_DECODE,
@@ -147,6 +153,7 @@ from .status import (
     KOMIRA_CRED_GCP_SERVICE_ACCOUNT,
     KOMIRA_CRED_GCP_TOKEN,
     KOMIRA_CRED_OAUTH2_CLIENT,
+    KOMIRA_CRED_PASSWORD,
     KOMIRA_ERR_BUFFER_TOO_SMALL,
     KOMIRA_ERR_CANCELLED,
     KOMIRA_ERR_ENGINE,
@@ -159,6 +166,7 @@ from .status import (
     KOMIRA_FIELD_FILE,
     KOMIRA_FIELD_KEY,
     KOMIRA_FIELD_KEY_ID,
+    KOMIRA_FIELD_PASSWORD,
     KOMIRA_FIELD_PROFILE,
     KOMIRA_FIELD_SAS,
     KOMIRA_FIELD_SCOPE,
@@ -166,6 +174,7 @@ from .status import (
     KOMIRA_FIELD_SESSION_TOKEN,
     KOMIRA_FIELD_TOKEN,
     KOMIRA_FIELD_TOKEN_URL,
+    KOMIRA_FIELD_USER,
     KOMIRA_HIVE_AUTO,
     KOMIRA_HIVE_OFF,
     KOMIRA_HIVE_ON,

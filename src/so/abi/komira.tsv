@@ -1,4 +1,4 @@
-version	1.15
+version	1.16
 # The C ABI of libkomira. One row per export: symbol, return type, argument types, the version that added it.
 # Types are Mojo's, origins dropped; see tools/build/mojo/abi_golden.bzl. Adding a row raises the minor version.
 # Changing or removing one raises the major version (status.mojo: ABI_MAJOR, ABI_MINOR).
@@ -30,7 +30,7 @@ komira_plan_stream_run	Int32	Handle,ConstBytes,UInt64,Handle,ArrowStream	1.12
 komira_register_arrow_stream	Int32	Handle,CStr,ArrowStream	1.9
 komira_parquet_source	Int32	Handle,CStr,Int32,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.11
 komira_arrow_binding	Int32	Handle,CStr,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.13
-komira_orc_binding	Int32	Handle,CStr,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.15
+komira_orc_binding	Int32	Handle,CStr,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.16
 # Status codes (status.mojo): zero is success, every failure is negative.
 constant	KOMIRA_OK	0	1.0
 constant	KOMIRA_ERR_NULL_CTX	-1	1.0
@@ -51,6 +51,7 @@ constant	KOMIRA_CRED_AZURE_KEY	5	1.2
 constant	KOMIRA_CRED_AZURE_SAS	6	1.2
 constant	KOMIRA_CRED_BEARER	7	1.2
 constant	KOMIRA_CRED_OAUTH2_CLIENT	8	1.2
+constant	KOMIRA_CRED_PASSWORD	9	1.15
 constant	KOMIRA_FIELD_KEY_ID	1	1.2
 constant	KOMIRA_FIELD_SECRET	2	1.2
 constant	KOMIRA_FIELD_SESSION_TOKEN	3	1.2
@@ -64,6 +65,8 @@ constant	KOMIRA_FIELD_CLIENT_ID	10	1.2
 constant	KOMIRA_FIELD_CLIENT_SECRET	11	1.2
 constant	KOMIRA_FIELD_SCOPE	12	1.2
 constant	KOMIRA_FIELD_TOKEN_URL	13	1.2
+constant	KOMIRA_FIELD_USER	14	1.15
+constant	KOMIRA_FIELD_PASSWORD	15	1.15
 # The step a refused call stopped at (status.mojo), what komira_last_error_step returns.
 constant	KOMIRA_STEP_NONE	0	1.7
 constant	KOMIRA_STEP_PARSE	1	1.7
@@ -76,4 +79,5 @@ constant	KOMIRA_HIVE_AUTO	0	1.11
 constant	KOMIRA_HIVE_ON	1	1.11
 constant	KOMIRA_HIVE_OFF	2	1.11
 komira_bind_source	Int32	Handle,CStr,ConstBytes,UInt64,Int32	1.14
+komira_bound_source	Int32	Handle,CStr,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.15
 komira_add_sql_binding	Int32	Handle,CStr,ConstBytes,UInt64,Int32	1.10
