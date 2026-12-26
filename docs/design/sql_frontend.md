@@ -258,8 +258,6 @@ gaps known today, in `python/komira`:
 
 - Date and timestamp arithmetic at the frame level: differences, adding days, building from epoch.
   The plan has interval arithmetic; the frame verbs are not all there.
-- `shift` and `diff` (lag and lead) over timestamps: today they read int64, float64 and string
-  columns only.
 - String functions: `.str.split` without `n` (`expand=True`), `.str.rsplit` and `.str.rpartition`
   are refused by name; `+`, `.str.cat`, `.str.strip`, `.str.split` with `n` and `.str.partition`
   are built from the plan's `concat`, regular expressions and CASE.

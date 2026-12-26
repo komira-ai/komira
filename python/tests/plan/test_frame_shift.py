@@ -9,7 +9,7 @@ plan bytes it is given. Checked:
   column less that window, cast to float64 over an int64 column and left a
   float64 over a float64 one; `pct_change(n)` the quotient less 1 under the
   CASE that gives pandas' inf, -inf and NaN over a previous value of 0;
-- the output types: shift keeps int64, float64 and string; diff and
+- the output types: shift keeps int64, float64, string and timestamp; diff and
   pct_change are float64;
 - the wire: the window is a partition-by node with the function LAG or LEAD,
   the row distance as its offset and the frame's sort key as its order, and
@@ -54,8 +54,8 @@ EXPRESSION = (
 )
 NEEDS_NUMBER = "{verb} needs a numeric column, and the column {column!r} is {dtype}"
 NOT_READ = (
-    "{verb} reads the column {column!r} of type {dtype}, and the window reads int64, float64 and "
-    'string columns: assign it as one of those first, as df.assign({column}=df["{column}"].astype("int64"))'
+    "{verb} reads the column {column!r} of type {dtype}, and the window reads int64, float64, string and "
+    'timestamp columns: assign it as one of those first, as df.assign({column}=df["{column}"].astype("int64"))'
 )
 
 
