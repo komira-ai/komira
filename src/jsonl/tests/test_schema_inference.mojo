@@ -4,8 +4,8 @@
 #
 # Contract:
 #   1. Inference of the 5 scalar inferable types (Int64 / Float64 /
-#      Bool / NULL / String). LIST / STRUCT / MAP wide-default inference
-#      raises with a recovery hint.
+#      Bool / NULL / String), and one level of STRUCT. A LIST (an array
+#      member) raises with a recovery hint.
 #   2. Type promotion (Int64 + Float64 -> Float64; String + null ->
 #      String nullable; cross-family -> raises).
 #   3. Round-trip: inferred-schema-read of a JSONL fixture matches the
@@ -282,53 +282,66 @@ def test_heterogeneous_types_raises() raises:
 
 
 # =============================================================================
-# Test 10 — nested values (object) raise with recovery hint
+# Test 10 — a nested object infers a STRUCT column; one level only
 # =============================================================================
 
 
-def test_nested_object_raises() raises:
-    """Nested JSON object values surface a clear
-    inference-not-supported error (no recursive Struct inference)."""
-    print("T10: nested object value raises")
+def test_nested_object_infers_struct() raises:
+    """An object value infers a STRUCT column with its fields typed; an
+    object inside that object is refused naming the field and the byte."""
+    print("T10: nested object value infers a STRUCT")
 
-    var input = String(
-        '{"x":{"a":1}}\n'
-    )
-    var bytes = input.as_bytes()
-    var raised = False
+    var input = String('{"x":{"a":1,"b":"s"}}\n')
+    var s = infer_jsonl_schema(input.as_bytes())
+    assert_equal(s.num_columns(), 1)
+    assert_true(s.field_arrow_type(0) == ArrowType.STRUCT)
+    var f = s.field_at(0)
+    assert_equal(f.num_children(), 2)
+    assert_equal(f.child_name(0), "a")
+    assert_true(f.child_arrow_type(0) == ArrowType.INT64)
+    assert_equal(f.child_name(1), "b")
+    assert_true(f.child_arrow_type(1) == ArrowType.STRING)
+
+    var deep = String('{"x":{"a":{"c":1}}}\n')
     var msg = String("")
     try:
-        var _s = infer_jsonl_schema(bytes)
-        _ = _s^
+        _ = infer_jsonl_schema(deep.as_bytes())
     except e:
-        raised = True
         msg = String(e)
-    assert_true(raised)
-    assert_true(msg.find("ctx.read_json_batch") >= 0)
+    assert_equal(
+        msg,
+        "infer_jsonl_schema: 'x.a' is an object inside an object at byte 10:"
+        " only one level of nesting is inferred. Pass an explicit schema via"
+        " ctx.read_json_batch(path, schema).",
+    )
 
     print("  PASS")
 
 
 # =============================================================================
-# Test 11 — nested values (array) raise with recovery hint
+# Test 11 — array values raise with recovery hint
 # =============================================================================
 
 
 def test_nested_array_raises() raises:
-    """Same as T10, but for JSON arrays."""
-    print("T11: nested array value raises")
+    """A JSON array value is refused: LIST is not inferred."""
+    print("T11: array value raises")
 
     var input = String(
         '{"tags":["a","b"]}\n'
     )
-    var bytes = input.as_bytes()
-    var raised = False
+    var msg = String("")
     try:
-        var _s = infer_jsonl_schema(bytes)
+        var _s = infer_jsonl_schema(input.as_bytes())
         _ = _s^
-    except _:
-        raised = True
-    assert_true(raised)
+    except e:
+        msg = String(e)
+    assert_equal(
+        msg,
+        "infer_jsonl_schema: 'tags' is an array at byte 8: LIST inference is"
+        " not supported. Pass an explicit schema via"
+        " ctx.read_json_batch(path, schema).",
+    )
 
     print("  PASS")
 
@@ -533,7 +546,7 @@ def main() raises:
     test_all_null_column()
     test_first_seen_key_order()
     test_heterogeneous_types_raises()
-    test_nested_object_raises()
+    test_nested_object_infers_struct()
     test_nested_array_raises()
     test_empty_input()
     test_single_record_concrete_scalars()
