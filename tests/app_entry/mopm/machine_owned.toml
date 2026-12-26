@@ -1,0 +1,12 @@
+# show_choice.mojo as a mopm package, built by mopm build for this place
+# (tests/app_entry/BUCK, mopm_machine_owned).
+[package]
+name = "example/show_choice"
+version = "0.1.0"
+
+[targets]
+bins = [{ name = "show_choice", path = "show_choice.mojo" }]
+
+[build]
+runs-on = "machine"
+host = "owned"

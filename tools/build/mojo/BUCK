@@ -200,6 +200,33 @@ zig_exe(
     visibility = ["PUBLIC"],
 )
 
+# mopm_build (tools/mopm_build.zig): the action of `mopm_build_parity`
+# (mopm_build_parity.bzl) that builds a program with a real `mopm build`, and
+# the environment's `mojo` that action gives mopm. Built behind its unit
+# tests; its cases are //tests/app_entry:mopm_* (each value of the build
+# setting) and tests//negative/mopm_build_parity (a program whose two builds
+# print different lines, and one mopm builds with no setting), which the
+# scenario //tools/build/selftest:red_builds_mopm_build_parity builds.
+zig_test(
+    name = "mopm_build_unit",
+    exec_compatible_with = TOOL_EXEC,
+    imports = ["tools/mopm_build.zig"],
+    src = "tools/mopm_build_test.zig",
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+)
+
+zig_exe(
+    name = "mopm_build",
+    exec_compatible_with = TOOL_EXEC,
+    src = "tools/mopm_build.zig",
+    target = exec_tool_target(),
+    unit_tests = [":mopm_build_unit", "komira//tools/build/toolchains:zig_next_version"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+    visibility = ["PUBLIC"],
+)
+
 # abi_golden (tools/abi_golden.zig): the checks and the C header of
 # komira_abi_golden (abi_golden.bzl). Built behind its unit tests; the cases are
 # tests//negative/abi_golden and the example //tools/build/examples/abi_golden.

@@ -1,0 +1,10 @@
+# place.mojo as a mopm package for AWS Lambda: another place than :cloud_run.
+[package]
+name = "example/place"
+version = "0.1.0"
+
+[targets]
+bins = [{ name = "place", path = "place.mojo" }]
+
+[build]
+runs-on = "aws-lambda"

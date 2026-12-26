@@ -1,0 +1,38 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary")
+load("@komira//tools/build/mojo:mopm_build_parity.bzl", "mopm_build_parity")
+
+# The negative cases of mopm_build_parity (tools/build/mojo/mopm_build_parity.bzl).
+# Each target must fail; tools/build/selftest:red_builds_mopm_build_parity
+# requires the failure written above it. What works is
+# //tests/app_entry:mopm_aws_lambda and the other values of the build setting.
+
+# place.mojo built for Cloud Run by mojo_binary: it prints `runs-on=cloud-run`.
+mojo_binary(
+    name = "cloud_run",
+    srcs = ["place.mojo"],
+    expected_stdout = "runs-on=cloud-run\n",
+    optimization_level = "1",
+    runs_on = "cloud-run",
+)
+
+# RED (`stdout of ... differs from ...`): mopm builds place.mojo for AWS
+# Lambda, so the program prints `runs-on=aws-lambda`, not what :cloud_run
+# printed.
+mopm_build_parity(
+    name = "other_place",
+    srcs = ["place.mojo"],
+    binary = ":cloud_run",
+    manifest = "aws_lambda.toml",
+    mopm = "toolchains//:mopm_0_0_168",
+)
+
+# RED (`mopm build exited 1`, with `place.mojo needs the build setting` in the
+# compiler's output): a manifest with no [build] gets no define from mopm, and
+# nothing else writes one.
+mopm_build_parity(
+    name = "no_setting",
+    srcs = ["place.mojo"],
+    binary = ":cloud_run",
+    manifest = "no_build.toml",
+    mopm = "toolchains//:mopm_0_0_168",
+)

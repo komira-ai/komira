@@ -1,5 +1,6 @@
 load("@komira//tools/build/mojo:compile_refusals.bzl", "mojo_compile_refusals")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_test")
+load("@komira//tools/build/mojo:mopm_build_parity.bzl", "mopm_build_parity")
 
 # The programs of //src/app_entry:app_entry.
 #
@@ -30,6 +31,26 @@ _PROGRAMS = [
     optimization_level = "1",
     **attrs
 ) for name, attrs, runtime, entry in _PROGRAMS]
+
+# The same program built by mopm build, for each value of the build setting:
+# show_choice.mojo as a mopm package whose mopm.toml (mopm/<name>.toml) says
+# where it runs in [build], built by the pinned mopm, which puts the setting's
+# defines on the compile itself. The program it builds must print the two
+# lines the program of the same name above printed: the same runtime and the
+# same request entry from both build paths (mopm_build_parity.bzl).
+[mopm_build_parity(
+    name = "mopm_" + name,
+    srcs = ["show_choice.mojo"],
+    binary = ":" + name,
+    deps = [
+        "//src/app_entry:app_entry",
+        "//src/async_rt:async_rt",
+        "//src/http_core:http_core",
+        "//src/http_server:http_server",
+    ],
+    manifest = "mopm/" + name + ".toml",
+    mopm = "toolchains//:mopm_0_0_168",
+) for name, _attrs, _runtime, _entry in _PROGRAMS]
 
 # The public serve and run, in a real process, for each value of the build
 # setting: test_serve_and_run.mojo built with that setting starts itself as
