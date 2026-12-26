@@ -154,6 +154,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/compression:compression": "its four tests' branches all classify (100 arms of 6 files, 36 of them `try` arms)",
     "komira//src/counters:counters": "its six tests' branches all classify (80 arms of 3 files, 2 of them `try` arms)",
     "komira//src/db_source:db_source": "its tests' branches all classify",
+    "komira//src/db_source_postgres:db_source_postgres": "its tests' branches all classify",
     "komira//src/db_source_sqlite:db_source_sqlite": "its tests' branches all classify",
     "komira//src/device_login:device_login": "its tests' branches all classify",
     "komira//src/dynamic_filter:dynamic_filter": "its nine tests' branches all classify (76 arms of 5 files)",
@@ -168,8 +169,10 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/komira_error:komira_error": "its tests' branches all classify",
     "komira//src/libc:libc": "its eight tests' branches all classify (94 arms of 5 files)",
     "komira//src/lz4:lz4": "its three tests' branches all classify (76 arms of 2 files, 16 of them `try` arms)",
+    "komira//src/macos_sys:macos_sys": "its tests' branches all classify",
     "komira//src/name_registry:name_registry": "its test's branches all classify (32 arms of 1 file)",
     "komira//src/nfs3_server:nfs3_server": "its tests' branches all classify",
+    "komira//src/oci_runtime:oci_runtime": "its tests' branches all classify",
     "komira//src/optimized_plan:optimized_plan": "its six tests' branches all classify (114 arms of 4 files)",
     # parquet left the list: ten of its tests' branches do not all
     # classify at this head, without the `try` rule as with it. An `or` and

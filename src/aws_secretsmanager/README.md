@@ -38,111 +38,119 @@ generated. The package reads no environment.
 
 Build a CreateSecret request. Nothing is sent; the request is plain data:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_raises, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_raises, assert_true
 from aws_secretsmanager.aws_secretsmanager import SecretsManagerCreateSecretRequest
 from aws_secretsmanager.aws_secretsmanager import build_create_secret_request
 
-var input = SecretsManagerCreateSecretRequest(String("app/db"))
-input.set_client_request_token(String("EXAMPLE1-90ab-cdef-fedc-ba987SECRET1"))
-input.set_secret_string(String('{"user":"app"}'))
-var req = build_create_secret_request(input)
-assert_equal(req.method, "POST")
-assert_equal(req.uri, "/")
-assert_equal(req.header(String("X-Amz-Target")), "secretsmanager.CreateSecret")
-assert_equal(req.header(String("Content-Type")), "application/x-amz-json-1.1")
-assert_equal(
-    req.body_text(),
-    '{"Name":"app/db","ClientRequestToken":"EXAMPLE1-90ab-cdef-fedc-ba987SECRET1",'
-    + '"SecretString":"{\\"user\\":\\"app\\"}"}',
-)
+
+def main() raises:
+    var input = SecretsManagerCreateSecretRequest(String("app/db"))
+    input.set_client_request_token(String("EXAMPLE1-90ab-cdef-fedc-ba987SECRET1"))
+    input.set_secret_string(String('{"user":"app"}'))
+    var req = build_create_secret_request(input)
+    assert_equal(req.method, "POST")
+    assert_equal(req.uri, "/")
+    assert_equal(req.header(String("X-Amz-Target")), "secretsmanager.CreateSecret")
+    assert_equal(req.header(String("Content-Type")), "application/x-amz-json-1.1")
+    assert_equal(
+        req.body_text(),
+        '{"Name":"app/db","ClientRequestToken":"EXAMPLE1-90ab-cdef-fedc-ba987SECRET1",'
+        + '"SecretString":"{\\"user\\":\\"app\\"}"}',
+    )
 ```
 
 DeleteSecret's arguments, checked before anything is sent:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_raises, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_raises, assert_true
 from aws_secretsmanager.aws_secretsmanager import SecretsManagerDeleteSecretRequest
 from aws_secretsmanager.aws_secretsmanager import build_delete_secret_request
 from aws_secretsmanager.secretsmanager_overrides import check_delete_secret_request
 from aws_secretsmanager.secretsmanager_overrides import secret_name_is_scheduled_for_deletion
 
-var window = SecretsManagerDeleteSecretRequest(String("app/db"))
-window.set_recovery_window_in_days(Int64(7))
-check_delete_secret_request(window)
-assert_equal(
-    build_delete_secret_request(window).body_text(),
-    '{"SecretId":"app/db","RecoveryWindowInDays":7}',
-)
 
-var too_short = SecretsManagerDeleteSecretRequest(String("app/db"))
-too_short.set_recovery_window_in_days(Int64(3))
-with assert_raises(contains="accepts 7..30"):
-    check_delete_secret_request(too_short)
-
-var both = SecretsManagerDeleteSecretRequest(String("app/db"))
-both.set_recovery_window_in_days(Int64(7))
-both.set_force_delete_without_recovery(True)
-with assert_raises(contains="mutually exclusive"):
-    check_delete_secret_request(both)
-
-assert_true(
-    secret_name_is_scheduled_for_deletion(
-        String("InvalidRequestException: You can't create this secret because a secret")
-        + " with this name is already scheduled for deletion."
+def main() raises:
+    var window = SecretsManagerDeleteSecretRequest(String("app/db"))
+    window.set_recovery_window_in_days(Int64(7))
+    check_delete_secret_request(window)
+    assert_equal(
+        build_delete_secret_request(window).body_text(),
+        '{"SecretId":"app/db","RecoveryWindowInDays":7}',
     )
-)
-assert_false(secret_name_is_scheduled_for_deletion(String("ResourceExistsException")))
+
+    var too_short = SecretsManagerDeleteSecretRequest(String("app/db"))
+    too_short.set_recovery_window_in_days(Int64(3))
+    with assert_raises(contains="accepts 7..30"):
+        check_delete_secret_request(too_short)
+
+    var both = SecretsManagerDeleteSecretRequest(String("app/db"))
+    both.set_recovery_window_in_days(Int64(7))
+    both.set_force_delete_without_recovery(True)
+    with assert_raises(contains="mutually exclusive"):
+        check_delete_secret_request(both)
+
+    assert_true(
+        secret_name_is_scheduled_for_deletion(
+            String("InvalidRequestException: You can't create this secret because a secret")
+            + " with this name is already scheduled for deletion."
+        )
+    )
+    assert_false(secret_name_is_scheduled_for_deletion(String("ResourceExistsException")))
 ```
 
 Decode a GetSecretValue answer, and read an error with aws_core's
 `aws_json_error_info` and the modeled error shape:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false
 from aws_core import AwsResponse, aws_json_error_info
 from aws_secretsmanager.aws_secretsmanager import SecretsManagerResourceNotFoundException
 from aws_secretsmanager.aws_secretsmanager import parse_get_secret_value_response
 from json import parse_json_value
 
-var out = parse_get_secret_value_response(
-    AwsResponse.of_text(
-        200,
+
+def main() raises:
+    var out = parse_get_secret_value_response(
+        AwsResponse.of_text(
+            200,
+            String(
+                '{"Name":"app/db","SecretString":"s3cr3t","VersionStages":["AWSCURRENT"]}'
+            ),
+        )
+    )
+    assert_equal(out.name.value(), "app/db")
+    assert_equal(out.secret_string.value(), "s3cr3t")
+    assert_false(Bool(out.secret_binary))
+
+    var resp = AwsResponse.of_text(
+        400,
         String(
-            '{"Name":"app/db","SecretString":"s3cr3t","VersionStages":["AWSCURRENT"]}'
+            "{\"__type\":\"ResourceNotFoundException\","
+            + "\"Message\":\"Secrets Manager can't find the specified secret.\"}"
         ),
     )
-)
-assert_equal(out.name.value(), "app/db")
-assert_equal(out.secret_string.value(), "s3cr3t")
-assert_false(Bool(out.secret_binary))
-
-var resp = AwsResponse.of_text(
-    400,
-    String(
-        "{\"__type\":\"ResourceNotFoundException\","
-        + "\"Message\":\"Secrets Manager can't find the specified secret.\"}"
-    ),
-)
-var info = aws_json_error_info(resp)
-assert_equal(info.code, "ResourceNotFoundException")
-var err = SecretsManagerResourceNotFoundException.from_aws_json(parse_json_value(resp.body_text()))
-assert_equal(err.message.value(), "Secrets Manager can't find the specified secret.")
+    var info = aws_json_error_info(resp)
+    assert_equal(info.code, "ResourceNotFoundException")
+    var err = SecretsManagerResourceNotFoundException.from_aws_json(parse_json_value(resp.body_text()))
+    assert_equal(err.message.value(), "Secrets Manager can't find the specified secret.")
 ```
 
 Resolve the endpoint a call goes to:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_secretsmanager.aws_secretsmanager import SecretsManagerEndpointConfig
 from aws_secretsmanager.aws_secretsmanager import SecretsManagerGetSecretValueRequest
 from aws_secretsmanager.aws_secretsmanager import aws_secretsmanager_endpoint_rules
 from aws_secretsmanager.aws_secretsmanager import resolve_get_secret_value_endpoint
 
-var resolved = resolve_get_secret_value_endpoint(
-    aws_secretsmanager_endpoint_rules(),
-    SecretsManagerEndpointConfig(String("us-west-2")),
-    SecretsManagerGetSecretValueRequest(String("app/db")),
-)
-assert_equal(resolved.url, "https://secretsmanager.us-west-2.amazonaws.com")
+
+def main() raises:
+    var resolved = resolve_get_secret_value_endpoint(
+        aws_secretsmanager_endpoint_rules(),
+        SecretsManagerEndpointConfig(String("us-west-2")),
+        SecretsManagerGetSecretValueRequest(String("app/db")),
+    )
+    assert_equal(resolved.url, "https://secretsmanager.us-west-2.amazonaws.com")
 ```

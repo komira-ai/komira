@@ -11,25 +11,49 @@
 // factories of src/plan_ir/logical_plan.mojo):
 //
 //   Scan       the source libkomira described, its whole schema, read with no
-//              projection, filter or row count
+//              projection, filter or row count: the schema of Parquet files,
+//              or the binding of a CSV or NDJSON file
 //   Filter     the child's fields
+//   Sort       the child's fields
+//   Limit      the child's fields
 //   Project    one field per item; an item that is not a column of its own
-//              name is aliased to it
+//              name is aliased to it. A window item is computed by a
+//              partition-by node under it, which appends the window's column
+//              (`window_stack`, python/komira/_plan/_window.py)
 //   Aggregate  the keys' fields, then one per aggregate
+//   Join       the left fields, then the right ones unless the join is a semi
+//              or anti join, as they are (join.ts names the right side apart
+//              from the left first); the side an outer join pads with nulls
+//              is nullable
+//
+// A plan that writes its rows carries the write target in its envelope,
+// whose format version is then the one that has a write target.
 //
 // Nothing is optimized or reordered: the engine's optimizer gets the plan as
 // the tree says it.
 
 import { UnsupportedOperation } from "./errors.ts";
+import { windowStack } from "./plan_window.ts";
 import {
   AGG_FN,
   BINARY_OP,
   COL_SIDE,
   DTYPE,
+  EXTRACT,
+  FRAME_BOUND,
+  FRAME_UNITS,
+  JOIN_ALGO,
+  JOIN_TYPE,
+  REGEXP_OP,
   SCALAR_KIND,
   SCALAR_TIME_UNIT,
   SOURCE_KIND,
+  STRING_FN,
+  STRING_OP,
   UNARY_OP,
+  WINDOW_FN,
+  WRITE_CODEC,
+  WRITE_FORMAT,
   arrowId,
   arrowName,
   type ArrowName,
@@ -46,9 +70,38 @@ export type CompareOp = "eq" | "ne" | "lt" | "le" | "gt" | "ge";
 /** The arithmetic operators. */
 export type ArithOp = "add" | "sub" | "mul" | "div" | "mod";
 /** The unary operators a frame writes. */
-export type UnaryOp = "not" | "is_null" | "is_not_null";
-/** The primitive types a cast of a frame targets. */
-export type CastTarget = "int32" | "int64" | "float32" | "float64";
+export type UnaryOp = "not" | "is_null" | "is_not_null" | "trunc";
+/**
+ * The types a cast of a frame targets: a primitive type, or an Arrow type
+ * alone: the string type, the date, and a timestamp or a duration of a unit.
+ */
+export type CastTarget =
+  | "bool"
+  | "int8"
+  | "int16"
+  | "int32"
+  | "int64"
+  | "uint8"
+  | "uint16"
+  | "uint32"
+  | "uint64"
+  | "float32"
+  | "float64"
+  | "string"
+  | "date32"
+  | `timestamp_${TimeUnit}`
+  | `duration_${TimeUnit}`;
+
+/** The units of a timestamp or a duration. */
+export type TimeUnit = "s" | "ms" | "us" | "ns";
+/** The truncations an extract of a frame reads: `dt.truncate`'s. */
+export type ExtractUnit = "trunc_day" | "trunc_month" | "trunc_week";
+/** The string tests against a literal pattern. */
+export type StringOpName = keyof typeof STRING_OP;
+/** The regular expressions a frame writes. */
+export type RegexpName = keyof typeof REGEXP_OP;
+/** The one-argument string functions a frame writes. */
+export type StringFnName = keyof typeof STRING_FN;
 
 /** An expression node. */
 export type Node =
@@ -58,9 +111,21 @@ export type Node =
   | { readonly k: "arith"; readonly op: ArithOp; readonly left: Node; readonly right: Node }
   | { readonly k: "bool"; readonly op: "and" | "or"; readonly left: Node; readonly right: Node }
   | { readonly k: "unary"; readonly op: UnaryOp; readonly child: Node }
-  | { readonly k: "cast"; readonly child: Node; readonly target: CastTarget }
+  | { readonly k: "cast"; readonly child: Node; readonly target: CastTarget; readonly tryCast?: true }
   | { readonly k: "when"; readonly cases: readonly (readonly [Node, Node])[]; readonly otherwise: Node }
-  | { readonly k: "alias"; readonly child: Node; readonly name: string };
+  | { readonly k: "alias"; readonly child: Node; readonly name: string }
+  | { readonly k: "extract"; readonly unit: ExtractUnit; readonly child: Node }
+  | { readonly k: "string_op"; readonly op: StringOpName; readonly child: Node; readonly pattern: string }
+  | {
+      readonly k: "regexp";
+      readonly op: RegexpName;
+      readonly child: Node;
+      readonly pattern: string;
+      readonly replacement: string;
+      readonly flags: string;
+      readonly group: number;
+    }
+  | { readonly k: "string_fn"; readonly op: StringFnName; readonly child: Node };
 
 /** The aggregate functions a frame writes. */
 export type AggFunc = keyof typeof AGG_FN;
@@ -83,12 +148,29 @@ export const arith = (op: ArithOp, left: Node, right: Node): Node => ({ k: "arit
 export const boolOp = (op: "and" | "or", left: Node, right: Node): Node => ({ k: "bool", op, left, right });
 /** NOT, or a test for null. */
 export const unary = (op: UnaryOp, child: Node): Node => ({ k: "unary", op, child });
-/** `child` as the type `target`. */
-export const cast = (child: Node, target: CastTarget): Node => ({ k: "cast", child, target });
+/** `child` as the type `target`; with `tryCast`, null where a value does not convert. */
+export const cast = (child: Node, target: CastTarget, tryCast = false): Node =>
+  tryCast ? { k: "cast", child, target, tryCast: true } : { k: "cast", child, target };
 /** The value of the first case whose predicate holds, else `otherwise`. */
 export const when = (cases: readonly (readonly [Node, Node])[], otherwise: Node): Node => ({ k: "when", cases, otherwise });
 /** `child` under the name `name`. */
 export const alias = (child: Node, name: string): Node => ({ k: "alias", child, name });
+/** A part of a date or a timestamp, or its truncation to a unit. */
+export const extract = (unit: ExtractUnit, child: Node): Node => ({ k: "extract", unit, child });
+/** A test of a string against the literal text `pattern`. */
+export const stringOp = (op: StringOpName, child: Node, pattern: string): Node => ({ k: "string_op", op, child, pattern });
+/** A regular expression over a string: its replacement, flags and group as the op takes them. */
+export const regexp = (op: RegexpName, child: Node, pattern: string, replacement = "", flags = "", group = 0): Node => ({
+  k: "regexp",
+  op,
+  child,
+  pattern,
+  replacement,
+  flags,
+  group,
+});
+/** A string function of one string. */
+export const stringFn = (op: StringFnName, child: Node): Node => ({ k: "string_fn", op, child });
 
 /** Whether two nodes, aggregates or plans are the same tree. */
 export function same(a: unknown, b: unknown): boolean {
@@ -114,7 +196,10 @@ export function isPredicate(node: Node): boolean {
   switch (node.k) {
     case "compare":
     case "bool":
+    case "string_op":
       return true;
+    case "regexp":
+      return node.op === "full_match";
     case "unary":
       return node.op === "not" || node.op === "is_null" || node.op === "is_not_null";
     case "lit":
@@ -146,12 +231,69 @@ export function columnRefs(node: Node): string[] {
 
 // ---- plans ---------------------------------------------------------------------
 
+/** One key of a sort: a column, its direction and where its nulls go. */
+export interface SortKey {
+  readonly column: string;
+  readonly descending: boolean;
+  readonly nullsFirst: boolean;
+}
+
+/** The window functions a frame writes. */
+export type WindowFunc = keyof typeof WINDOW_FN;
+
+/** A bound of a window frame: unbounded, the current row, or an offset of rows before or after it. */
+export type FrameBound = keyof typeof FRAME_BOUND;
+
+/** The rows a window reads around each row: by row count or by value, from `start` to `end`. */
+export interface WindowFrame {
+  readonly units: keyof typeof FRAME_UNITS;
+  readonly start: FrameBound;
+  readonly end: FrameBound;
+  readonly startOffset: number;
+  readonly endOffset: number;
+}
+
+/**
+ * A window: the function `func` of the column `arg` (none for a ranking),
+ * over each partition of the columns `partitionBy`, its rows ordered by
+ * `orderBy`, reading `frame` (the engine's default when null); `offset` is
+ * the row distance of a lag or a lead. Only an item of a projection is one.
+ */
+export interface Window {
+  readonly k: "window";
+  readonly func: WindowFunc;
+  readonly arg: string | null;
+  readonly offset: number;
+  readonly partitionBy: readonly string[];
+  readonly orderBy: readonly SortKey[];
+  readonly frame: WindowFrame | null;
+}
+
+/** An item of a projection: an expression, or a window. */
+export type Item = Node | Window;
+
+/** The join kinds a plan's join takes. */
+export type JoinHow = keyof typeof JOIN_TYPE;
+
 /** A plan node. */
 export type Plan =
   | { readonly k: "scan"; readonly path: string; readonly source: Message }
   | { readonly k: "filter"; readonly child: Plan; readonly predicate: Node }
-  | { readonly k: "project"; readonly child: Plan; readonly items: readonly (readonly [string, Node])[] }
-  | { readonly k: "aggregate"; readonly child: Plan; readonly keys: readonly string[]; readonly aggs: readonly (readonly [string, Agg])[] };
+  | { readonly k: "project"; readonly child: Plan; readonly items: readonly (readonly [string, Item])[] }
+  | { readonly k: "aggregate"; readonly child: Plan; readonly keys: readonly string[]; readonly aggs: readonly (readonly [string, Agg])[] }
+  | { readonly k: "sort"; readonly child: Plan; readonly keys: readonly SortKey[] }
+  | { readonly k: "limit"; readonly child: Plan; readonly n: number; readonly offset: number }
+  | {
+      readonly k: "join";
+      readonly left: Plan;
+      readonly right: Plan;
+      readonly how: JoinHow;
+      readonly leftOn: readonly string[];
+      readonly rightOn: readonly string[];
+    };
+
+/** The joins whose output holds the left columns only. */
+const LEFT_ONLY: ReadonlySet<JoinHow> = new Set(["semi", "anti"]);
 
 /** The column names of `plan`'s output, in order. */
 export function columnsOf(plan: Plan): string[] {
@@ -162,7 +304,17 @@ export function columnsOf(plan: Plan): string[] {
       return plan.items.map(([name]) => name);
     case "aggregate":
       return [...plan.keys, ...plan.aggs.map(([name]) => name)];
+    case "join": {
+      const left = columnsOf(plan.left);
+      if (LEFT_ONLY.has(plan.how)) {
+        return left;
+      }
+      // joinPlan names each right column apart from the left's.
+      return [...left, ...columnsOf(plan.right)];
+    }
     case "filter":
+    case "sort":
+    case "limit":
       return columnsOf(plan.child);
   }
 }
@@ -187,6 +339,7 @@ const STRING = arrowId("string");
 const DECIMAL128 = arrowId("decimal128");
 const DECIMAL256 = arrowId("decimal256");
 const INTERVAL_MDN = arrowId("interval_month_day_nano");
+const LIST = arrowId("list");
 
 const DEC128_MAX_PRECISION = 38n;
 const INT32_MIN = -(2n ** 31n);
@@ -327,19 +480,60 @@ function arithField(node: Extract<Node, { k: "arith" }>, columns: Columns): Fiel
   return field("expr", result, true);
 }
 
-/** A boolean: `not` nullable, a null check never. */
-function unaryField(node: Extract<Node, { k: "unary" }>): Field {
+/** A boolean: `not` nullable, a null check never; `trunc` of its operand's type, named `trunc`. */
+function unaryField(node: Extract<Node, { k: "unary" }>, columns: Columns): Field {
+  if (node.op === "trunc") {
+    const child = fieldOf(node.child, columns);
+    return field("trunc", typeOf(child), child.nullable as boolean);
+  }
   return node.op === "not" ? field("not", BOOL, true) : field(node.op, BOOL, false);
 }
 
+/** A literal a float64 CASE makes a float64: a NULL (the CASEs a frame builds hold no integer literal beside a float64). */
+function promotable(node: Node): boolean {
+  return node.k === "lit" && node.value === null;
+}
+
 /**
- * A CASE is of its first result's type, nullable. The engine makes an int or
- * NULL literal result a float64 in a CASE with a float64 result; the CASEs a
- * frame writes never pair such a literal with a float64 result (each zero
- * they hold is of their work type), so no literal here is promoted.
+ * Whether a CASE is a float64, a result or its default being one: its NULL
+ * literal results are then float64 literals, as the SQL binder
+ * makes them (`promotes`, python/komira/_plan/_field.py).
  */
+function promotes(node: Extract<Node, { k: "when" }>, columns: Columns): boolean {
+  return [...node.cases.map(([, r]) => r), node.otherwise].some((r) => typeOf(fieldOf(r, columns)) === FLOAT64);
+}
+
+/** A CASE is of its first result's type, a literal one as `promotes` makes it, nullable. */
 function whenField(node: Extract<Node, { k: "when" }>, columns: Columns): Field {
-  return field("case", typeOf(fieldOf((node.cases[0] as readonly [Node, Node])[1], columns)), true);
+  const first = (node.cases[0] as readonly [Node, Node])[1];
+  const type = promotable(first) && promotes(node, columns) ? FLOAT64 : typeOf(fieldOf(first, columns));
+  return field("case", type, true);
+}
+
+/** The field of a regular expression: a boolean, a string, or a list of strings, named by its op. */
+function regexpField(node: Extract<Node, { k: "regexp" }>): Field {
+  switch (node.op) {
+    case "full_match":
+      return field("regexp_full_match", BOOL, true);
+    case "replace":
+      return field("regexp_replace", STRING, true);
+    case "extract":
+      return field("regexp", STRING, true);
+    case "split_to_array": {
+      const f = field("regexp_split", LIST, true);
+      f.child_names = ["item"];
+      f.child_type_ids = [STRING];
+      f.child_nullables = [true];
+      return f;
+    }
+  }
+}
+
+/** A truncation keeps its operand's field, named `date_trunc`. */
+function extractField(node: Extract<Node, { k: "extract" }>, columns: Columns): Field {
+  const f = fieldOf(node.child, columns);
+  f.name = "date_trunc";
+  return f;
 }
 
 /** The field of `node` over `columns`, whose names `checkColumns` found in it. */
@@ -360,13 +554,22 @@ function fieldOf(node: Node, columns: Columns): Field {
     case "arith":
       return arithField(node, columns);
     case "unary":
-      return unaryField(node);
+      return unaryField(node, columns);
     case "cast": {
+      // A cast that may fail is null where it does.
       const child = fieldOf(node.child, columns);
-      return field(child.name as string, arrowId(node.target), child.nullable as boolean);
+      return field(child.name as string, arrowId(node.target), (child.nullable as boolean) || node.tryCast === true);
     }
     case "when":
       return whenField(node, columns);
+    case "string_op":
+      return field("str_op", BOOL, true);
+    case "regexp":
+      return regexpField(node);
+    case "string_fn":
+      return field("string_fn", node.op === "length" ? INT64 : STRING, true);
+    case "extract":
+      return extractField(node, columns);
   }
 }
 
@@ -377,11 +580,6 @@ export function exprField(node: Node, fields: readonly Field[]): Field {
   return fieldOf(node, columns);
 }
 
-/** The name of the Arrow type the engine derives for `node` over `fields`. */
-export function arrowTypeOf(node: Node, fields: readonly Field[]): string {
-  return arrowName(typeOf(exprField(node, fields)));
-}
-
 // ---- literals ------------------------------------------------------------------
 
 function refuseLiteral(what: string, why: string): UnsupportedOperation {
@@ -390,12 +588,15 @@ function refuseLiteral(what: string, why: string): UnsupportedOperation {
 
 /**
  * The `WireScalar` of a literal value: an integer an int64, or a uint64 past
- * int64's range; a float a float64; a NULL of no type an int64 NULL.
+ * int64's range; a float a float64; a NULL of no type an int64 NULL, or with
+ * `asFloat` a float64 NULL: the NULL results of a float64 CASE. (The CASEs a
+ * frame builds hold no integer literal beside a float64 result: scope.ts
+ * makes it a float literal first.)
  */
-export function scalar(value: LitValue): Message {
+export function scalar(value: LitValue, asFloat = false): Message {
   const s: Message = { kind: SCALAR_KIND.dtype, time_unit: SCALAR_TIME_UNIT.micro };
   if (value === null) {
-    s.null_dtype_code = DTYPE.int64;
+    s.null_dtype_code = asFloat ? DTYPE.float64 : DTYPE.int64;
   } else if (typeof value === "boolean") {
     s.dtype_code = DTYPE.bool;
     s.bool_val = value;
@@ -433,6 +634,26 @@ function literalField(s: Message): Field {
 
 // ---- expressions on the wire -------------------------------------------------------
 
+/**
+ * The DType a cast to an Arrow type alone carries beside it
+ * (`_arrow_to_physical_dtype`, src/plan_expr/expr.mojo): a date's int32, a
+ * timestamp's and a duration's int64, none for a string.
+ */
+function castDtype(target: CastTarget): number {
+  if (target in DTYPE) {
+    return DTYPE[target as keyof typeof DTYPE];
+  }
+  if (target === "date32") {
+    return DTYPE.int32;
+  }
+  return target === "string" ? DTYPE.invalid : DTYPE.int64;
+}
+
+/** A CASE's result `node`: a NULL literal one as a float64 when the CASE `promote`s it. */
+function encodeResult(node: Node, columns: Columns, promote: boolean): Message {
+  return promote && node.k === "lit" ? { literal: scalar(node.value, true) } : encodeNode(node, columns);
+}
+
 function encodeNode(node: Node, columns: Columns): Message {
   switch (node.k) {
     case "col":
@@ -449,18 +670,41 @@ function encodeNode(node: Node, columns: Columns): Message {
       return { unary_op: { op: UNARY_OP[node.op], child: encodeNode(node.child, columns) } };
     case "cast":
       return {
-        cast: { child: encodeNode(node.child, columns), target_dtype_code: DTYPE[node.target], target_arrow_type_id: arrowId(node.target) },
+        cast: {
+          child: encodeNode(node.child, columns),
+          target_dtype_code: castDtype(node.target),
+          target_arrow_type_id: arrowId(node.target),
+          try_cast: node.tryCast === true,
+        },
       };
     case "when": {
+      const promote = promotes(node, columns);
       return {
         when: {
-          cases: node.cases.map(([c, r]) => ({ condition: encodeNode(c, columns), result: encodeNode(r, columns) })),
-          default_expr: encodeNode(node.otherwise, columns),
+          cases: node.cases.map(([c, r]) => ({ condition: encodeNode(c, columns), result: encodeResult(r, columns, promote) })),
+          default_expr: encodeResult(node.otherwise, columns, promote),
         },
       };
     }
     case "alias":
       return { alias: { child: encodeNode(node.child, columns), name: node.name } };
+    case "extract":
+      return { extract: { unit: EXTRACT[node.unit], child: encodeNode(node.child, columns) } };
+    case "string_op":
+      return { string_op: { op: STRING_OP[node.op], child: encodeNode(node.child, columns), pattern: node.pattern } };
+    case "regexp":
+      return {
+        regexp: {
+          op: REGEXP_OP[node.op],
+          child: encodeNode(node.child, columns),
+          pattern: node.pattern,
+          replacement: node.replacement,
+          flags: node.flags,
+          group: node.group,
+        },
+      };
+    case "string_fn":
+      return { string_fn: { op: STRING_FN[node.op], child: encodeNode(node.child, columns) } };
   }
 }
 
@@ -536,16 +780,42 @@ function aggExpr(name: string, agg: Agg, fields: readonly Field[]): Message {
 /** The format version of a plan that carries no write target (`PLAN_WIRE_FORMAT_VERSION`). */
 export const FORMAT_VERSION = 4;
 
-/** The columns a Parquet scan reads: the files' columns, then their Hive partition columns. */
+/** The format version of a plan that carries a write target (`PLAN_WIRE_WRITE_TARGET_MIN_VERSION`). */
+export const WRITE_FORMAT_VERSION = 5;
+
+/** The columns a scan reads: a binding's schema; Parquet files' columns, then their Hive partition columns. */
 export function scanSchema(scan: Extract<Plan, { k: "scan" }>): Field[] {
+  const binding = scan.source.binding as Message | undefined;
+  if (binding !== undefined) {
+    return ((binding.schema as Message | undefined)?.fields as Field[] | undefined) ?? [];
+  }
   const parquet = scan.source.parquet as Message;
   const schema = (parquet.schema as Message | undefined) ?? {};
   return [...((schema.fields as Field[] | undefined) ?? []), ...((parquet.partition_cols as Field[] | undefined) ?? [])];
 }
 
-/** A Parquet scan: the whole schema, read with no projection, filter or row count, laid out by column. */
+/** The layouts a scan of a binding takes: the binding's own, columnar or by row. */
+const LAYOUTS: readonly number[] = [SOURCE_KIND.columnar, SOURCE_KIND.row];
+
+/**
+ * A scan: the whole schema, read with no projection, filter or row count;
+ * Parquet files laid out by column, a binding as it declares.
+ */
 function encodeScan(scan: Extract<Plan, { k: "scan" }>): Message {
   const fields = scanSchema(scan);
+  const binding = scan.source.binding as Message | undefined;
+  if (binding !== undefined) {
+    const layout = (binding.orientation as number | undefined) ?? 0;
+    if (!LAYOUTS.includes(layout)) {
+      throw new UnsupportedOperation(
+        `the binding of '${scan.path}' declares no columnar or row layout (orientation ${layout}), so its scan cannot be encoded`,
+      );
+    }
+    return {
+      output_schema: { fields },
+      scan: { source: scan.source, has_schema: true, schema: binding.schema ?? {}, source_kind: layout },
+    };
+  }
   const parquet = scan.source.parquet as Message;
   const own = (parquet.schema as Message | undefined) ?? {};
   const schema = parquet.partition_cols === undefined ? own : { ...own, fields };
@@ -555,7 +825,8 @@ function encodeScan(scan: Extract<Plan, { k: "scan" }>): Message {
   };
 }
 
-function outputFields(plan: Message): Field[] {
+/** The output fields a `WirePlan` declares. */
+export function outputFields(plan: Message): Field[] {
   return ((plan.output_schema as Message).fields as Field[] | undefined) ?? [];
 }
 
@@ -564,21 +835,58 @@ function itemExpr(name: string, node: Node): Node {
   return node.k === "col" && node.name === name ? node : alias(node, name);
 }
 
+// ---- joins -------------------------------------------------------------------------
+
+const LEFT_PADDED: ReadonlySet<JoinHow> = new Set(["right", "full"]);
+const RIGHT_PADDED: ReadonlySet<JoinHow> = new Set(["left", "full"]);
+
+/** A join: its output the left fields, then the right ones unless it is a semi or anti join, each nullable on a padded side. */
+function encodeJoin(plan: Extract<Plan, { k: "join" }>): Message {
+  const left = encodePlan(plan.left);
+  const right = encodePlan(plan.right);
+  const fields = outputFields(left).map((f) => (LEFT_PADDED.has(plan.how) ? { ...f, nullable: true } : { ...f }));
+  if (!LEFT_ONLY.has(plan.how)) {
+    // joinPlan names each right column apart from the left's.
+    fields.push(...outputFields(right).map((f) => (RIGHT_PADDED.has(plan.how) ? { ...f, nullable: true } : { ...f })));
+  }
+  return {
+    output_schema: { fields },
+    join: { left, right, left_on: plan.leftOn, right_on: plan.rightOn, join_type: JOIN_TYPE[plan.how], algo_hint: JOIN_ALGO.auto },
+  };
+}
+
 /** `plan` as a `WirePlan`, each node with the output schema the engine derives for it. */
 export function encodePlan(plan: Plan): Message {
   if (plan.k === "scan") {
     return encodeScan(plan);
+  }
+  if (plan.k === "join") {
+    return encodeJoin(plan);
   }
   const child = encodePlan(plan.child);
   const fields = outputFields(child);
   switch (plan.k) {
     case "filter":
       return { output_schema: { fields }, filter: { predicate: encodeExpr(plan.predicate, fields), child } };
-    case "project": {
-      const items = plan.items.map(([name, node]) => itemExpr(name, node));
+    case "sort":
       return {
-        output_schema: { fields: items.map((item) => exprField(item, fields)) },
-        project: { exprs: items.map((item) => encodeExpr(item, fields)), child },
+        output_schema: { fields },
+        sort: {
+          keys: plan.keys.map((key) => key.column),
+          descending: plan.keys.map((key) => key.descending),
+          nulls_first: plan.keys.map((key) => key.nullsFirst),
+          child,
+        },
+      };
+    case "limit":
+      return { output_schema: { fields }, limit: { n: plan.n, offset: plan.offset, child } };
+    case "project": {
+      const [below, nodes] = windowStack(plan.items, child);
+      const inputs = outputFields(below);
+      const items = nodes.map(([name, node]) => itemExpr(name, node));
+      return {
+        output_schema: { fields: items.map((item) => exprField(item, inputs)) },
+        project: { exprs: items.map((item) => encodeExpr(item, inputs)), child: below },
       };
     }
     case "aggregate":
@@ -600,7 +908,26 @@ export function planFields(plan: Plan): Field[] {
   return outputFields(encodePlan(plan));
 }
 
-/** `plan` as the `WirePlanEnvelope` the plan door takes. */
-export function envelope(plan: Plan): Message {
-  return { format_version: FORMAT_VERSION, plan: encodePlan(plan) };
+/** The write formats of a plan that writes its rows. */
+export type WriteFormat = keyof typeof WRITE_FORMAT;
+/** The compressions a write target names. */
+export type WriteCodec = keyof typeof WRITE_CODEC;
+
+/** Where a plan's rows are written: a local path, a format and a compression. */
+export interface WriteTarget {
+  readonly path: string;
+  readonly format: WriteFormat;
+  readonly codec: WriteCodec;
+}
+
+/** `plan` as the `WirePlanEnvelope` the plan door takes; with `target`, the envelope of a plan that writes its rows there. */
+export function envelope(plan: Plan, target?: WriteTarget): Message {
+  if (target === undefined) {
+    return { format_version: FORMAT_VERSION, plan: encodePlan(plan) };
+  }
+  return {
+    format_version: WRITE_FORMAT_VERSION,
+    plan: encodePlan(plan),
+    write_target: { path: target.path, format: WRITE_FORMAT[target.format], codec: WRITE_CODEC[target.codec] },
+  };
 }

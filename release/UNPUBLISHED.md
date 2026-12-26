@@ -104,6 +104,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`db`](../src/db/) | depends on an unpublished library | imports `async_rt` |
 | [`db_postgres`](../src/db_postgres/) | depends on an unpublished library | imports `async_rt`, `db`, `http_core`, `net` |
 | [`db_source`](../src/db_source/) | depends on an unpublished library | imports `arrow`, `scan_source` |
+| [`db_source_postgres`](../src/db_source_postgres/) | depends on an unpublished library | imports `arrow`, `db_postgres`, `db_source`, `morsel`, `scan_source` |
 | [`db_source_sqlite`](../src/db_source_sqlite/) | depends on an unpublished library | imports `arrow`, `db_source`, `db_sqlite`, `morsel`, `scan_source` |
 | [`db_sqlite`](../src/db_sqlite/) | native dependency pending | links SQLite, built from third_party/sqlite; its conda package ships it as a static archive (`native_static`), and no mopm package declares that archive yet |
 | [`decimal_literal`](../src/decimal_literal/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
@@ -182,6 +183,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`login_tokens`](../src/login_tokens/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`lowering`](../src/lowering/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`lowering_rules`](../src/lowering_rules/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `plan_ir`, `plan_stats` |
+| [`macos_sys`](../src/macos_sys/) | native dependency pending | owns C (_macos_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`mail_auth`](../src/mail_auth/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`mail_store`](../src/mail_store/) | depends on an unpublished library | imports `objectstore` |
 | [`mail_tls`](../src/mail_tls/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
@@ -197,6 +199,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`objectstore_gcs`](../src/objectstore_gcs/) | depends on an unpublished library | imports `async_rt`, `fs`, `gcp_core`, `gcp_storage`, `grpc`, `http_client`, `http_core`, `objectstore`, `plan_expr` |
 | [`objectstore_s3`](../src/objectstore_s3/) | depends on an unpublished library | imports `aws_core`, `aws_s3`, `fs`, `http_client`, `http_core`, `objectstore`, `plan_expr` |
 | [`oci`](../src/oci/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core` |
+| [`oci_runtime`](../src/oci_runtime/) | none | every library it imports is published, and its README.md holds examples |
 | [`op_agg_distinct`](../src/op_agg_distinct/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`op_agg_hash`](../src/op_agg_hash/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`op_agg_row_api`](../src/op_agg_row_api/) | depends on an unpublished library | imports `column_format` |

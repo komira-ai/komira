@@ -61,59 +61,63 @@ op, each parameter name and the metric are tokens (one or more of `a`-`z`, `0`-`
 once, and a shown value is a finite number; `result_line` refuses anything else by name, so no line can take another
 shape:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from bench.harness import Param, result_line
 
-var params = List[Param]()
-params.append(Param("cap", 1024))
-assert_equal(
-    result_line("push_pop", params, "ns_per_op", 11.25),
-    "RESULT push_pop cap=1024 ns_per_op=11.25",
-)
-# With the times hidden the value is `-`:
-assert_equal(
-    result_line("push_pop", params, "ns_per_op", 11.25, True),
-    "RESULT push_pop cap=1024 ns_per_op=-",
-)
 
-var message = String()
-try:
-    _ = result_line("push pop", params, "ns_per_op", 11.25)
-except e:
-    message = String(e)
-assert_equal(message, "bench: a RESULT op is one or more of a-z, 0-9 and _, got 'push pop'")
+def main() raises:
+    var params = List[Param]()
+    params.append(Param("cap", 1024))
+    assert_equal(
+        result_line("push_pop", params, "ns_per_op", 11.25),
+        "RESULT push_pop cap=1024 ns_per_op=11.25",
+    )
+    # With the times hidden the value is `-`:
+    assert_equal(
+        result_line("push_pop", params, "ns_per_op", 11.25, True),
+        "RESULT push_pop cap=1024 ns_per_op=-",
+    )
+
+    var message = String()
+    try:
+        _ = result_line("push pop", params, "ns_per_op", 11.25)
+    except e:
+        message = String(e)
+    assert_equal(message, "bench: a RESULT op is one or more of a-z, 0-9 and _, got 'push pop'")
 ```
 
 `parse_args` takes the arguments without the program name and the defaults of the program:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from bench.harness import parse_args
 
-var defaults = List[Int]()
-defaults.append(64)
-defaults.append(1024)
 
-var args = List[String]()
-args.append("--total-ops=5000")
-args.append("--hide-times")
-var parsed = parse_args(args, 20_000_000, defaults)
-assert_equal(parsed.total_ops, 5000)
-assert_equal(len(parsed.caps), 2)  # not given: the defaults
-assert_true(parsed.hide_times)
+def main() raises:
+    var defaults = List[Int]()
+    defaults.append(64)
+    defaults.append(1024)
 
-var message = String()
-try:
-    var bad = List[String]()
-    bad.append("--total-ops=0")
-    _ = parse_args(bad, 20_000_000, defaults)
-except e:
-    message = String(e)
-assert_equal(
-    message,
-    "bench: --total-ops must be a positive integer (decimal digits, at most 9223372036854775807), got '0'",
-)
+    var args = List[String]()
+    args.append("--total-ops=5000")
+    args.append("--hide-times")
+    var parsed = parse_args(args, 20_000_000, defaults)
+    assert_equal(parsed.total_ops, 5000)
+    assert_equal(len(parsed.caps), 2)  # not given: the defaults
+    assert_true(parsed.hide_times)
+
+    var message = String()
+    try:
+        var bad = List[String]()
+        bad.append("--total-ops=0")
+        _ = parse_args(bad, 20_000_000, defaults)
+    except e:
+        message = String(e)
+    assert_equal(
+        message,
+        "bench: --total-ops must be a positive integer (decimal digits, at most 9223372036854775807), got '0'",
+    )
 ```
 
 `parse_args` returns a `BenchArgs`, which can also be made directly; it refuses settings no program can run with (a
@@ -121,29 +125,31 @@ count below 1, no capacity, a capacity below 1), so a program never starts with 
 for the program's defaults, and `command_line` is the process's own arguments without the program name, what a
 program's `main` passes on:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from bench.harness import BenchArgs, command_line, usage
 
-var caps = List[Int]()
-caps.append(64)
-var settings = BenchArgs(1000, caps^)
-assert_equal(settings.total_ops, 1000)
-assert_false(settings.hide_times)
 
-var refused = String()
-try:
-    _ = BenchArgs(0, List[Int]())
-except e:
-    refused = String(e)
-assert_equal(refused, "bench: total_ops must be at least 1, got 0")
+def main() raises:
+    var caps = List[Int]()
+    caps.append(64)
+    var settings = BenchArgs(1000, caps^)
+    assert_equal(settings.total_ops, 1000)
+    assert_false(settings.hide_times)
 
-var defaults = List[Int]()
-defaults.append(64)
-assert_true(usage("spsc_ring", 1000, defaults).startswith("usage: spsc_ring [--total-ops=N]"))
+    var refused = String()
+    try:
+        _ = BenchArgs(0, List[Int]())
+    except e:
+        refused = String(e)
+    assert_equal(refused, "bench: total_ops must be at least 1, got 0")
 
-var arguments = command_line()  # without the program name
-_ = len(arguments)
+    var defaults = List[Int]()
+    defaults.append(64)
+    assert_true(usage("spsc_ring", 1000, defaults).startswith("usage: spsc_ring [--total-ops=N]"))
+
+    var arguments = command_line()  # without the program name
+    _ = len(arguments)
 ```
 
 A new program is a file under `bins/` whose `main` is one call into the library, a line in `[targets] bins` of `mopm.toml`, and a module in
@@ -151,22 +157,24 @@ A new program is a file under `bins/` whose `main` is one call into the library,
 public names are what its program needs: `program_lines` (the lines for a command line), `run_program` (prints
 them), `DEFAULT_TOTAL_OPS`, `default_caps` and `MAX_CAP`:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from bench.spsc_ring_bench import DEFAULT_TOTAL_OPS, MAX_CAP, default_caps, program_lines
 
-var arguments = List[String]()
-arguments.append("--total-ops=100")
-arguments.append("--caps=8")
-arguments.append("--hide-times")
-var lines = program_lines(arguments)
-assert_equal(len(lines), 3)
-assert_equal(lines[0], "RESULT push_only cap=8 ns_per_op=-")
-assert_equal(lines[1], "RESULT push_pop cap=8 ns_per_op=-")
-assert_equal(lines[2], "RESULT drop_push cap=8 ns_per_op=-")
-assert_equal(DEFAULT_TOTAL_OPS, 20_000_000)
-assert_equal(len(default_caps()), 4)
-assert_equal(MAX_CAP, 16777216)
+
+def main() raises:
+    var arguments = List[String]()
+    arguments.append("--total-ops=100")
+    arguments.append("--caps=8")
+    arguments.append("--hide-times")
+    var lines = program_lines(arguments)
+    assert_equal(len(lines), 3)
+    assert_equal(lines[0], "RESULT push_only cap=8 ns_per_op=-")
+    assert_equal(lines[1], "RESULT push_pop cap=8 ns_per_op=-")
+    assert_equal(lines[2], "RESULT drop_push cap=8 ns_per_op=-")
+    assert_equal(DEFAULT_TOTAL_OPS, 20_000_000)
+    assert_equal(len(default_caps()), 4)
+    assert_equal(MAX_CAP, 16777216)
 ```
 
 ## Build files
