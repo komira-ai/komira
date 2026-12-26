@@ -185,6 +185,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`login_tokens`](../src/login_tokens/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`lowering`](../src/lowering/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`lowering_rules`](../src/lowering_rules/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `plan_ir`, `plan_stats` |
+| [`macos_sys`](../src/macos_sys/) | native dependency pending | owns C (_macos_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`mail_auth`](../src/mail_auth/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`mail_store`](../src/mail_store/) | depends on an unpublished library | imports `objectstore` |
 | [`mail_tls`](../src/mail_tls/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
