@@ -48,7 +48,7 @@
   # compile a fixed CPU: on a platform with no ISA level, `--target-cpu x86-64-v3` on linux x86_64 and `apple-m1` on
   # macOS arm64, never the CPU of the worker that runs the compile, so a test binary built on one worker runs on any other
   # (rules/mojo/target_cpu.bzl).
-  commit_hash = fbb876ccbb57b9b4055947b82349224517b683a4
+  commit_hash = 4b582a346ae532f8357e50ed6fe68f8dd8faa798
 
 # buildrules reads every `[buildrules_re]` key from the root cell's configuration, whichever cell evaluates its
 # rules. Komira is the root cell when it is built standalone, so this section is the one read; a repository that
