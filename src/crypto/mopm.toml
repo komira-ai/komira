@@ -1,7 +1,7 @@
 [package]
 name = "komira-ai/crypto"
 version = "0.1.0"
-description = "Cryptographic primitives: SHA-1 and SHA-2, BLAKE2b-256, HMAC, HKDF, PBKDF2, Argon2id (over libsodium), AES-GCM, ChaCha20-Poly1305, X25519, Ed25519, ECDSA P-256 and P-384, RSA, a health-tested entropy source and DRBG, X.509 chain validation, and PKCS#10 requests, P-256 keys and X.509 certificates issued over aws-lc."
+description = "Cryptographic primitives: SHA-1 and SHA-2, MD5, BLAKE2b-256, HMAC, HKDF, PBKDF2, Argon2id (over libsodium), AES-GCM, ChaCha20-Poly1305, X25519, Ed25519, ECDSA P-256 and P-384, RSA, a health-tested entropy source and DRBG, X.509 chain validation, and PKCS#10 requests, P-256 keys and X.509 certificates issued over aws-lc."
 license = "Apache-2.0"
 repository = "https://github.com/komira-ai/komira"
 readme = "README.md"
