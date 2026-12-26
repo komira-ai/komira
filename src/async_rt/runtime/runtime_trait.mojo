@@ -1,11 +1,18 @@
 # =============================================================================
 # async_rt.runtime.runtime_trait — the `Runtime` seam
 # =============================================================================
-# The `Runtime` trait the HTTP client codes against. The trait makes
-# `async_rt` a multi-runtime provider:
-# `PerCoreAsync` (the existing thread-per-core reactor, this file conforms it)
-# and a future tokio-style work-stealing runtime both implement this seam.
-# Downstream code parametric on `[RT: Runtime]` monomorphizes against either.
+# The trait every `async_rt` runtime conforms to, so code generic over
+# `[RT: Runtime]` monomorphizes against whichever runtime the program picks:
+# `PerCoreAsyncRuntime` (runtime/runtime.mojo), `BlockingRuntime`,
+# `GcpCloudRunRuntime`, `AwsLambdaRuntime`, and `WorkStealingRuntime`
+# (`async_rt.work_stealing.runtime`).
+#
+# What generic code uses today (docs/design/work_stealing_runtime.md, "The
+# Runtime trait"): outside `async_rt`, only `RT.Sink`, to name the
+# `Reactor[RT.Sink]` its caller passes in. No code outside tests branches on
+# `RT.RUNTIME_MODEL` or `RT.TASKS_ARE_THREAD_PINNED`, and none calls
+# `worker_count`, `poll_completions`, `timer_advance` or `timer_now_ns`
+# through the trait.
 #
 # DESIGN — delegating methods, not ref accessors
 # ----------------------------------------------------------------------------
@@ -20,17 +27,17 @@
 # conformer's body forwards each method to its concrete reactor / timer-
 # wheel field. The associated-type alias `Self.Sink` and comptime-value
 # aliases (`RUNTIME_MODEL`, `TASKS_ARE_THREAD_PINNED`) ARE expressible —
-# those don't return refs. The seam's intent (one trait the HTTP client
-# is generic over; comptime-branchable runtime-model selector) is
+# those don't return refs. The seam's intent (one trait that generic code
+# is generic over; a comptime-branchable runtime-model selector) is
 # preserved.
 #
 # Properties
 # ----------------------------------------------------------------------------
 # (a) The `Runtime` trait compiles.
-# (b) `PerCoreAsyncRuntime[S]` conforms (`PerCoreAsyncRuntimeRT` adapter
-#     below).
-# (c) Downstream-generic monomorphization against `PerCoreAsync` — verified
-#     by `test_runtime_trait.mojo`.
+# (b) Each runtime conforms in its own module.
+# (c) Downstream-generic monomorphization — verified against `PerCoreAsync`
+#     by `test_runtime_trait.mojo` and against `WorkStealingRuntime` by
+#     `test_work_stealing_runtime.mojo`.
 #
 # Pointer discipline
 # ----------------------------------------------------------------------------
@@ -62,9 +69,10 @@ The engine's default runtime. Tasks are thread-pinned: a task started on
 worker i resumes on worker i."""
 
 comptime MODEL_WORK_STEALING: UInt8 = 1
-"""Tokio-style multi-threaded work-stealing runtime. Tasks may resume on a
-different worker than they started on. Reserved for the future
-`WorkStealingRuntime` conformer."""
+"""WorkStealingRuntime (`async_rt.work_stealing.runtime`) — a tokio-style
+multi-threaded work-stealing runtime of unpinned workers, for a service that
+shares its host. Tasks may resume on a different worker than they started
+on; conformers set `TASKS_ARE_THREAD_PINNED = False`."""
 
 comptime MODEL_CURRENT_THREAD_BLOCKING: UInt8 = 2
 """BlockingRuntime — current-thread, synchronous, single-task. No pthreads,
@@ -134,63 +142,59 @@ which core resumes a frozen environment."""
 
 
 # =============================================================================
-# Runtime trait — the seam the HTTP client is generic over
+# Runtime trait — the seam generic code is generic over
 # =============================================================================
 
 
 trait Runtime(Movable, Deinitable):
-    """A first-party async_rt runtime. Owns the I/O readiness/
-    completion mechanism, the task scheduler, the timer wheel, and the
-    thread model. `PerCoreAsync` and the work-stealing runtime both conform.
-    The HTTP client is generic over THIS trait — `HttpClient[RT: Runtime]`.
+    """A first-party async_rt runtime. Owns the I/O readiness/completion
+    mechanism, the task scheduler, the timer wheel, and the thread model.
+    `PerCoreAsyncRuntime`, `BlockingRuntime`, `GcpCloudRunRuntime`,
+    `AwsLambdaRuntime` and `WorkStealingRuntime` conform. A library takes the
+    runtime from its caller and is generic over this trait.
 
     Associated members
     ------------------------------------------------------------------
     `Sink: WakerSink & Movable & Deinitable`
-        The waker-sink type the runtime's reactor uses. The HTTP client
-        recovers it as `RT.Sink` for any reactor-touching operations that
-        forward to `Reactor[S]`-parametric helpers in `async_rt`.
+        The waker-sink type of the runtime's reactor. Generic code names
+        `Reactor[RT.Sink]` with it, for the reactor its caller passes in.
 
     `RUNTIME_MODEL: UInt8`
-        Comptime value: which runtime-model bucket the conformer is in.
-        Allowed values: `MODEL_SHARE_NOTHING_PER_CORE` (PerCoreAsync),
-        `MODEL_WORK_STEALING` (the future tokio-style runtime). Read by
-        `comptime if RT.RUNTIME_MODEL == ...` at the call site — used by
-        the connection-pool selection.
+        Comptime value: which model the conformer is, one of the `MODEL_*`
+        values above. Code can branch on it with
+        `comptime if RT.RUNTIME_MODEL == ...`; no code outside tests does
+        today.
 
     `TASKS_ARE_THREAD_PINNED: Bool`
-        Comptime value. True iff a task started on worker i can ONLY
-        resume on worker i. PerCoreAsync sets this True; the future
-        work-stealing runtime sets it False. The HTTP client's
-        connection-affinity logic branches on this.
+        Comptime value. True iff a task started on worker i only ever
+        resumes on worker i. `PerCoreAsyncRuntime` and `BlockingRuntime` set
+        it True; `WorkStealingRuntime` and the serverless runtimes set it
+        False.
 
     Methods
     ------------------------------------------------------------------
     `worker_count(self) -> Int`
-        Number of attached workers. PerCoreAsync returns N (one per
-        pinned core); the work-stealing runtime returns its worker-thread
-        pool size. The client uses this to size per-worker connection
-        sub-pools under PerCoreAsync.
+        The number of workers: one per pinned core on `PerCoreAsyncRuntime`,
+        the worker-thread count on `WorkStealingRuntime`, 1 on the
+        single-threaded runtimes.
 
-    `poll_completions[worker_idx](mut self, timeout_us) raises -> Int`
-        Drive ONE pass of the worker's I/O reactor. The conformer
-        forwards to `Reactor[Self.Sink].poll_completions(timeout_us)` for
-        worker `worker_idx`. Returns the number of completions drained.
-        Under PerCoreAsync, `worker_idx` selects the per-worker reactor;
-        under work-stealing, the conformer chooses which worker's reactor
-        to drive (typically the calling thread's).
+    `poll_completions(mut self, worker_idx, timeout_us) raises -> Int`
+        Drive one pass of the I/O reactor that serves worker `worker_idx`, a
+        run-time argument; returns the completions drained. On
+        `PerCoreAsyncRuntime` it selects that worker's reactor. On the
+        single-threaded runtimes `worker_idx` must be 0. On
+        `WorkStealingRuntime` there is no reactor yet and it returns 0. Every
+        conformer raises for a `worker_idx` outside `[0, worker_count())`.
 
-    `timer_advance[worker_idx](mut self, now_ns)` and
-    `timer_now_ns[worker_idx](self) -> Int64`
-        Advance / query the worker's timer wheel. Forwards to
-        `TimerWheel.advance` and `TimerWheel.now_ns` respectively. Used
-        by the client's retry / timeout layers.
+    `timer_advance(mut self, worker_idx, now_ns) raises` and
+    `timer_now_ns(self, worker_idx) -> Int64`
+        Advance and read the timer wheel of worker `worker_idx`. Stubs on
+        every conformer today: `timer_advance` does nothing past its index
+        check and `timer_now_ns` returns 0.
 
-    Migration / monomorphization invariants
-    ------------------------------------------------------------------
-    The trait is designed so that AOT inspection verifies the "no fn-ptr table"
-    property — the conformer's methods are fully inlined at the
-    downstream-generic call site.
+    `signal_shutdown_all(mut self)`
+        Ask every worker to stop. What waits, and for what, is each
+        conformer's (see its docstring).
 
     Conformer authoring guidance
     ------------------------------------------------------------------

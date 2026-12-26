@@ -200,15 +200,18 @@ with assert_raises(contains="ARGON2 error -6"):
 The three X.509 decoders on the roots `mozilla_root_store` ships: each root
 is a CA certificate, so `x509_basic_constraints` gives cA with no
 pathLenConstraint, and a root carries neither a subjectAltName nor an
-extKeyUsage, so the other two decoders give None:
+extKeyUsage, so the other two decoders give None. `mozilla_root_ders` gives
+the same roots as DER, in the same order, for a TLS library's trust store:
 
-<!-- mojo-hidden from std.testing import assert_false, assert_true -->
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
 ```mojo
-from crypto.cert import mozilla_root_store, x509_basic_constraints
+from crypto.cert import mozilla_root_ders, mozilla_root_store
+from crypto.cert import x509_basic_constraints
 from crypto.cert import x509_extended_key_usage, x509_subject_alt_names
 
 var roots = mozilla_root_store()
 assert_true(len(roots) > 0)
+assert_equal(len(mozilla_root_ders()), len(roots))
 for i in range(len(roots)):
     var constraints = x509_basic_constraints(roots[i]).value().copy()
     assert_true(constraints.ca)

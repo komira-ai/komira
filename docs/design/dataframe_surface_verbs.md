@@ -594,7 +594,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN, `SOURCE_AVRO`.
 
-Engine today: refused at lower, with `LOWERING_UNCUTTABLE_NODE: Scan (a avro source) is not cut`.
+Engine today: cut (`SOURCE_AVRO`, one local file).
 
 pandas-shaped (`km`):
 
@@ -700,6 +700,7 @@ pandas-shaped (`km`):
 - `km.read_parquet(directory)`, a directory (`komira_parquet_source`)
 - `km.read_parquet(glob)`, a glob (`komira_parquet_source`)
 - `km.read_parquet(path)`, one local file
+- `km.read_parquet(komira.files(...))`, a local or object-store source bound on the session (`komira_bind_source`)
 - Hive columns when every file has the same keys
 
 polars-shaped (`kpl`):
@@ -708,6 +709,7 @@ polars-shaped (`kpl`):
 - `kpl.scan_parquet(directory)`, a directory
 - `kpl.scan_parquet(glob)`, a glob
 - `kpl.scan_parquet(path, hive_partitioning=None)`, one local file
+- `kpl.scan_parquet(komira.files(...))`, a local or object-store source bound on the session (`hive_partitioning=None` only)
 - Hive columns as polars reads them (a directory by default, a glob with `hive_partitioning=True`)
 
 ### `scan_s3`
@@ -750,12 +752,13 @@ pandas-shaped (`km`):
 
 polars-shaped (`kpl`):
 
-- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of SQLite's own SQL;
+- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of the database's own SQL, over a SQLite file or a
+  Postgres database (the strings `km.read_sql_query` reads);
   `iter_batches`, `batch_size`, `execute_options` and an `infer_schema_length` other than 100 refused
 - `kpl.read_database_uri(query, uri, partition_on=None, partition_range=None, partition_num=None,
   schema_overrides=None)`, the same, read in `partition_num` ranges of an integer column with
-  `partition_on`; a list of queries, `protocol`, `engine`, `execute_options` and
-  `pre_execution_query` refused
+  `partition_on` (on Postgres on several connections that share one exported snapshot); a list of
+  queries, `protocol`, `engine`, `execute_options` and `pre_execution_query` refused
 
 ### `sort`
 
@@ -1151,8 +1154,8 @@ A verb that does exist but refuses some arguments, or an unordered frame, is not
 
 In the lazy `read_*` message, `<format>` is the format of the name looked up (`parquet`, `csv`,
 `ndjson`). `read_avro` and `read_ipc` name no `scan_*`, since `komira.pl` has none for those formats:
-the first says komira does not read Avro files (SQL's `read_avro` binds, and lowering refuses its
-scan), the second points at `Session.register` of a table pyarrow reads.
+the first says komira does not read Avro files (SQL's `read_avro` reads one local Avro file; the
+frame verbs do not), the second points at `Session.register` of a table pyarrow reads.
 
 ### `DataFrame` and `Series`
 

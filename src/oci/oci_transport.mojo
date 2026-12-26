@@ -1,19 +1,27 @@
 # =============================================================================
-# oci_transport.mojo — the ONE-METHOD registry
-#   transport seam + its scripted (test) and HTTP (production) conformers.
+# oci_transport.mojo — the registry transport seam (`send`, and `fetch_into`
+#   for a blob that streams) + its scripted (test) and HTTP (production)
+#   conformers.
 # =============================================================================
 #
-# WHY ONE METHOD AND NOT SIX. The OCI distribution protocol needs six distinct
+# WHY `send` AND NOT SIX METHODS. The OCI distribution protocol needs six distinct
 # operations (GET manifest, PUT manifest, HEAD blob, GET blob, POST upload
 # session, PUT blob). A six-method trait would put the PROTOCOL in the seam —
 # every double would have to reimplement six things, and any protocol change
 # (a new verb, a query parameter) would be a breaking change to the trait.
 #
 # The protocol belongs in the CLIENT; the transport's whole job is "move bytes
-# over HTTP". So the seam is one method — `send(request) -> response`. The
-# payoff is concrete: `ScriptedOciTransport` below is ~60 lines and can
+# over HTTP". So the seam's one request method is `send(request) -> response`.
+# The payoff is concrete: `ScriptedOciTransport` below is small and can
 # script ANY sequence of registry interactions, including ones the client does
 # not yet perform.
+#
+# The second method, `fetch_into`, is `send` for a GET whose body is too big
+# to hold: on a 2xx status the transport hands the body to an
+# `OciBlobReceiver` in pieces as it comes off the wire, so a pull hashes and
+# writes a layer without ever holding it whole. It adds no protocol: its
+# default (which the doubles use) is `send` followed by handing the body over
+# in pieces.
 #
 # WHY THE REGISTRY HOST IS ON THE REQUEST, NOT THE TRANSPORT. A registry-to-
 # registry copy talks to TWO registries. Binding a host to the transport would
@@ -26,10 +34,15 @@
 # UnsafePointer crosses the boundary; no wildcard origin.
 # =============================================================================
 
+from std.builtin.swap import swap
+
+from async_rt.cancellation.token import CancellationToken
 from encoding.base64 import base64_encode
+from http_client.body_pieces import BodyPieceReader, BodyPieceWindow
 from http_client.client import HttpClient, build_request_with_body
 from http_client.body import BytesBody, EmptyBody
 from http_client.header_map import HeaderMap
+from http_client.response_body import RecvRingBody, collect_body
 from http_client.url import Url
 from http_core.codec.types import (
     HttpMethod,
@@ -42,11 +55,18 @@ from http_core.transport.io_stream import Connector
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 
+from .oci_blob_receiver import OciBlobReceiver
+
 
 # The registry API port. Every registry this client speaks to is HTTPS on 443;
 # a plaintext registry is deliberately unsupported (a bearer token must never
 # leave the process in the clear).
 comptime OCI_REGISTRY_PORT: UInt16 = 443
+
+# The piece a blob body is handed to an `OciBlobReceiver` in, and the most of
+# an error answer's body a streamed GET reads.
+comptime OCI_BLOB_PIECE_BYTES: Int = 64 << 10
+comptime _ERROR_BODY_CAP: Int = 64 << 10
 
 
 # =============================================================================
@@ -236,6 +256,22 @@ trait OciTransport(Movable, Deinitable):
     def send(mut self, var request: OciRequest) raises -> OciResponse:
         ...
 
+    def fetch_into(
+        mut self, var request: OciRequest, mut receiver: OciBlobReceiver
+    ) raises -> OciResponse:
+        """Send `request` (a GET). On a 2xx status the body goes to `receiver`
+        in pieces as it arrives and the returned response holds no body; on
+        any other status the response is what `send` returns, body included,
+        and `receiver` gets nothing. Raises a transport fault, or what
+        `receiver.accept` raises.
+
+        The default is `send`, then the body handed over in pieces of
+        `OCI_BLOB_PIECE_BYTES`: right for a transport that holds the whole
+        body anyway. `HttpOciTransport` reads it off the wire in pieces."""
+        var response = self.send(request^)
+        _deliver_in_pieces(response, receiver, OCI_BLOB_PIECE_BYTES)
+        return response^
+
 
 # =============================================================================
 # §3 — ScriptedOciTransport — the TEST DOUBLE (no sockets, no network).
@@ -397,6 +433,70 @@ struct HttpOciTransport[C: Connector](
             req2^, reactor
         )
         return _lower_response(Int(cr2.status), cr2.headers, cr2.body.take_bytes())
+
+    def fetch_into(
+        mut self, var request: OciRequest, mut receiver: OciBlobReceiver
+    ) raises -> OciResponse:
+        """A GET whose 2xx body is read off the wire in pieces of
+        `OCI_BLOB_PIECE_BYTES` (one piece held at a time) and handed to
+        `receiver` as each arrives; an error answer's body is read whole, up
+        to 64 KiB."""
+        var headers = HeaderMap()
+        for i in range(len(request.header_names)):
+            headers.append(
+                String(request.header_names[i]),
+                String(request.header_values[i]),
+            )
+        var url = Url.https(
+            request.registry.copy(), OCI_REGISTRY_PORT, request.path.copy()
+        )
+        var connector = self._mk_connector(request.registry.copy())
+        var client = HttpClient[Self.C].with_defaults(connector^)
+        var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+        ref reactor = rt.reactor()
+        var req = build_request_with_body[EmptyBody](
+            HttpMethod(code=request.method), url^, headers^, EmptyBody.new()
+        )
+        var resp = client.send[BlockingRuntime[NoopSink], EmptyBody](req^, reactor)
+        var status = Int(resp.status)
+        var token = CancellationToken.never()
+        if status < 200 or status >= 300:
+            resp.body.set_max_body_bytes(_ERROR_BODY_CAP)
+            var error_body = collect_body[BlockingRuntime[NoopSink], Self.C.Stream](
+                resp.body, reactor, token
+            )
+            return _lower_response(status, resp.headers, error_body^)
+        # The body leaves the response by a swap with an empty one.
+        var body = RecvRingBody[Self.C.Stream].from_buffered_bytes(List[UInt8]())
+        swap(body, resp.body)
+        var reader = BodyPieceReader[Self.C.Stream](body^)
+        var window = BodyPieceWindow(1, OCI_BLOB_PIECE_BYTES)
+        while True:
+            var next = reader.next_piece[BlockingRuntime[NoopSink]](
+                window, reactor, token
+            )
+            if not next:
+                break
+            var piece = next.take()
+            receiver.accept(piece.bytes())
+            window.give_back(piece^)
+        return _lower_response(status, resp.headers, List[UInt8]())
+
+
+def _deliver_in_pieces(
+    mut response: OciResponse, mut receiver: OciBlobReceiver, piece_bytes: Int
+) raises:
+    """Hand a 2xx response's body to `receiver` in pieces of `piece_bytes`,
+    leaving the response bodiless; any other status is left as it is. The
+    default `fetch_into`, and the fake registry's."""
+    if response.status < 200 or response.status >= 300:
+        return
+    var body = response.take_body()
+    var at = 0
+    while at < len(body):
+        var end = min(at + piece_bytes, len(body))
+        receiver.accept(Span(body)[at:end])
+        at = end
 
 
 def _lower_response(
