@@ -94,8 +94,14 @@ runtime panics with "Cannot start a runtime from within a runtime"
   programs. The packages that break the rule today are rows of a known-uses file
   (`tools/build/lint/runtime_choice_known.tsv`, one package per line in sorted order). The file only
   shrinks: the lint fails on a row whose package no longer breaks the rule, so each fix removes its
-  row. Its negative cases are the scenarios of `tools/build/lint/runtime_choice_lint_test.zig`, which
-  name each runtime type in a library (rule T15).
+  row. No row is added: the pull request's check reads the file at the change base and at HEAD and
+  refuses a row whose package the base's copy has no row for, naming the row
+  (`tools/build/ci/change/change.zig`, `only_shrinks`), so a new library cannot pass the lint by
+  adding its own row. A package renamed with its row is refused too: a package fixes the rule before
+  it is renamed. The check reads rows only; a package added to the lint's `not_read` or a known-uses
+  file at another path is an edit of `//:runtime_choice_lint` itself, which review reads. Its
+  negative cases are the scenarios of `tools/build/lint/runtime_choice_lint_test.zig`, which name
+  each runtime type in a library (rule T15).
 - **A run-time check**, as in tokio. The C shim of `async_rt` keeps a per-thread "drives a
   runtime" mark (`async_rt/runtime/nested_runtime.mojo`: `mark_thread_drives_runtime`,
   `thread_drives_runtime`). Building a `BlockingRuntime` and `block_on` raise
@@ -808,6 +814,7 @@ That is what the OS does to the thread when it gives the core to another process
 | runtime choice | `test_blocking_runtime_on_a_worker_thread_raises_nested_runtime_error` | A shard on a worker of `PerCoreAsyncRuntime` that the shard marks itself (the engine's workers are not marked until the steps of step 15 for `aws_core` and `db_source_postgres`, because an S3 read and a Postgres scan build a `BlockingRuntime` on the worker), and from step 4 a task on `WorkStealingRuntime`, that build a `BlockingRuntime` get `NestedRuntimeError` with the full message. |
 | runtime choice | `test_a_task_that_starts_a_blocking_runtime_gets_nested_runtime_error` | From step 4 (EXISTS, `src/async_rt/tests/test_work_stealing_runtime.mojo`): every worker of `WorkStealingRuntime` marks itself at start, so a task that builds a `BlockingRuntime` fails with `NestedRuntimeError` and its full message; the thread that spawns and joins is not marked. |
 | runtime choice | the negative cases of `//:runtime_choice_lint`, and `test_known_use_row_for_a_clean_package_fails` | A library that names each runtime type fails the lint; a known-uses row for a package that no longer breaks the rule fails it too. |
+| runtime choice | `a row added to the known-uses file is refused, naming the row, and nothing is written` (`//tools/build/ci:change_unit`) | The pull request's check refuses a known-uses row for a package the change base's copy has no row for; a removed row and a reordered file pass. |
 | conformance | `test_work_stealing_runtime_conforms_runtime` | `RUNTIME_MODEL == MODEL_WORK_STEALING`, `TASKS_ARE_THREAD_PINNED == False`, and generic code monomorphizes over it. |
 
 **The outside measurement that decides it.** A service's p99 request latency on a host where other
