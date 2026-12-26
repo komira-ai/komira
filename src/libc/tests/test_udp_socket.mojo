@@ -320,15 +320,15 @@ def test_an_address_writes_as_its_four_octets() raises:
     """An address writes as `a.b.c.d` and an endpoint as `a.b.c.d:port`;
     the named addresses are 0.0.0.0, 127.0.0.1 and 255.255.255.255, and two
     endpoints are equal only with the same address and port."""
-    assert_equal(String(Ipv4Address(192, 168, 7, 254)), "192.168.7.254")
+    assert_equal(String(Ipv4Address(203, 0, 113, 254)), "203.0.113.254")
     assert_equal(String(Ipv4Address.ANY), "0.0.0.0")
     assert_equal(String(Ipv4Address.LOOPBACK), "127.0.0.1")
     assert_equal(String(Ipv4Address.BROADCAST), "255.255.255.255")
-    assert_equal(String(UdpEndpoint(Ipv4Address(10, 0, 0, 1), 67)), "10.0.0.1:67")
-    var here = UdpEndpoint(Ipv4Address(10, 0, 0, 1), 67)
-    assert_true(here == UdpEndpoint(Ipv4Address(10, 0, 0, 1), 67))
-    assert_false(here == UdpEndpoint(Ipv4Address(10, 0, 0, 1), 68))
-    assert_false(here == UdpEndpoint(Ipv4Address(10, 0, 0, 2), 67))
+    assert_equal(String(UdpEndpoint(Ipv4Address(192, 0, 2, 1), 67)), "192.0.2.1:67")
+    var here = UdpEndpoint(Ipv4Address(192, 0, 2, 1), 67)
+    assert_true(here == UdpEndpoint(Ipv4Address(192, 0, 2, 1), 67))
+    assert_false(here == UdpEndpoint(Ipv4Address(192, 0, 2, 1), 68))
+    assert_false(here == UdpEndpoint(Ipv4Address(192, 0, 2, 2), 67))
     assert_false(Ipv4Address(1, 2, 3, 4) == Ipv4Address(4, 3, 2, 1))
 
 

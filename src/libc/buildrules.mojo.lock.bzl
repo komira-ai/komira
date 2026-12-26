@@ -429,7 +429,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_udp_socket.mojo", "sha256": "07175b9270aa80cd5b6194c9f17b97261c5b1d2246b9e4194acd9ed290d78bf4"}
+        {"path": "src/libc/tests/test_udp_socket.mojo", "sha256": "7e2782fdecec400b3e32851602fd63ce1e909c0bd944635a02e1c0f005e434c5"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -437,7 +437,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_udp_socket.pass"],
-      "key": "566341fc7e9f887767847f6bc24df68bb30cabfa03faff31d199f1a20a88a212"
+      "key": "cc794bd39a29afb1aa7a37bf89ce8e540b930933feae1ead55f9cc595ff67b86"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_datagram.mojo",
@@ -949,7 +949,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_udp_socket.mojo", "sha256": "07175b9270aa80cd5b6194c9f17b97261c5b1d2246b9e4194acd9ed290d78bf4"}
+        {"path": "src/libc/tests/test_udp_socket.mojo", "sha256": "7e2782fdecec400b3e32851602fd63ce1e909c0bd944635a02e1c0f005e434c5"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -957,7 +957,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_udp_socket.pass"],
-      "key": "295c6b853ced286d881b8319c8cd9c0bdf83350d2ba88785208b9d53dacbb31d"
+      "key": "7b00e7b671416f1f442d7a3387071d004c5fb1ff396d5d66d98eca73fa2d8843"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_datagram.mojo",
@@ -1466,7 +1466,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_udp_socket.mojo", "sha256": "07175b9270aa80cd5b6194c9f17b97261c5b1d2246b9e4194acd9ed290d78bf4"}
+        {"path": "src/libc/tests/test_udp_socket.mojo", "sha256": "7e2782fdecec400b3e32851602fd63ce1e909c0bd944635a02e1c0f005e434c5"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1474,7 +1474,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_udp_socket.pass"],
-      "key": "a47ec4907fcd82a1aef4cf0300a4c882b953c5144c1b79c2b870a47192911d59"
+      "key": "31e66207c15a935e8cef643e1d380e3dc63a1c0778db239931657679b0d8d117"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_datagram.mojo",
