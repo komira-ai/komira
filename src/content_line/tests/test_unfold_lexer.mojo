@@ -16,6 +16,10 @@
 #                              would refuse it).
 #   invalid_utf8_refused       an ill-formed octet is refused with its line
 #                              and offset (the "skip UTF-8 validation" mutant).
+#   invalid_utf8_truncated_and_bad_continuation
+#                              a multi-octet sequence cut off by the end of
+#                              the line, or followed by a non-continuation
+#                              octet, is refused with the lead octet's offset.
 #   line_limit / input_limit   the octet bounds hold, with exact messages (the
 #                              "remove the size cap" mutant).
 #   leading_continuation       a first line that starts with white space is
@@ -157,6 +161,28 @@ def test_invalid_utf8_refused() raises:
         "content line: line 1 is not valid UTF-8 (octet 2 of the unfolded line)",
     )
     print("  test_invalid_utf8_refused PASS")
+
+
+def test_invalid_utf8_truncated_and_bad_continuation() raises:
+    # A three-octet sequence (E2 82 ..) that ends the line after two octets.
+    var t = _b("X:")
+    t.append(0xE2)
+    t.append(0x82)
+    assert_equal(
+        _unfold_err(t, ContentLimits()),
+        "content line: line 1 is not valid UTF-8 (octet 2 of the unfolded line)",
+    )
+    # The same lead and second octet, then an ASCII octet where the third
+    # octet of the sequence must be a continuation octet.
+    var c = _b("X:")
+    c.append(0xE2)
+    c.append(0x82)
+    _extend(c, "A")
+    assert_equal(
+        _unfold_err(c, ContentLimits()),
+        "content line: line 1 is not valid UTF-8 (octet 2 of the unfolded line)",
+    )
+    print("  test_invalid_utf8_truncated_and_bad_continuation PASS")
 
 
 def test_line_limit() raises:
@@ -349,6 +375,11 @@ def test_lex_refusals() raises:
     assert_equal(
         _lex_err("FN"), "content line: line 7 has no ':' after the property name"
     )
+    # A parameter that runs to the end of the line: no ':' follows it.
+    assert_equal(
+        _lex_err("FN;A=x"),
+        "content line: line 7 has no ':' after the property name",
+    )
     assert_equal(
         _lex_err(":x"), "content line: line 7 has an empty property name"
     )
@@ -391,6 +422,7 @@ def main() raises:
     test_folds_recorded()
     test_fold_inside_multibyte()
     test_invalid_utf8_refused()
+    test_invalid_utf8_truncated_and_bad_continuation()
     test_line_limit()
     test_input_limit()
     test_leading_continuation()
