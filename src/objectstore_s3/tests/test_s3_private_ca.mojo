@@ -1,0 +1,330 @@
+# A custom `https://` endpoint whose certificate a private CA signed
+# (`S3Config.ca_file`, trust.mojo): the store trusts that CA, and no other.
+#
+# A server on an I/O lane thread listens on 127.0.0.1 at a port the kernel
+# picks and serves a fixed number of connections: the TLS handshake with
+# http_core's test leaf certificate (CN and SAN `localhost`, signed by the
+# test root CA), then one HTTP/1.1 request, read whole and answered by
+# komira's fake S3 (`FakeS3Connector.serve`), which closes the connection.
+# The store dials `https://localhost:<port>` over the kernel TCP connector,
+# one attempt per request, so each request is one connection.
+#
+# Fixtures: http_core's test certificates (root_ca signs leaf_cert;
+# other_ca signs other_leaf_cert and is a CA the leaf does not chain to).
+
+from std.testing import assert_equal, assert_false, assert_true
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_MOCK
+from async_rt.reactor.socket_setup import inet_loopback_be
+from async_rt.runtime.io_lane import IoTicket, IoWork, submit_blocking
+from async_rt.runtime.runtime import PLACEMENT_FIXED, PerCoreAsyncRuntime
+from async_rt.runtime.tcp_stream import TcpListener, TcpStream
+from aws_core import AwsCredential, FixedClock, StaticCredsSource
+from http_client.client import HttpClientConfig
+from http_core.tls import (
+    ServerTls,
+    TLS_OUTCOME_BLOCKED_ON_READ,
+    TLS_OUTCOME_BLOCKED_ON_WRITE,
+    TLS_OUTCOME_DONE,
+    TlsConnection,
+    tls_init,
+)
+from http_core.transport.kernel_tcp import KernelTcpConnector
+from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+from komira_test_fake_s3 import FakeS3Connector
+from objectstore.path import Path
+from objectstore.types import STORE_ERR_TRANSPORT, StoreError
+from objectstore_s3 import AddressingStyle, S3ConditionalStore, S3Config, s3_connector_factory
+from retry import Backoff, Jitter, RetryPolicy
+
+
+comptime _T0 = 1790000000
+comptime _FIXTURES = "src/http_core/tests/fixtures/tls/"
+comptime _Cond = S3ConditionalStore[KernelTcpConnector, StaticCredsSource, FixedClock]
+# The server's waits spin on non-blocking calls; this bounds each one, so a
+# client that never comes ends the job with an error instead of a hang.
+comptime _SPIN_CAP = 1 << 26
+
+
+def _fixture(name: String) raises -> String:
+    with open(_FIXTURES + name, "r") as f:
+        return f.read()
+
+
+def _noop_sink_factory() -> NoopSink:
+    return NoopSink(_placeholder=UInt8(0))
+
+
+def _lane() raises -> PerCoreAsyncRuntime[NoopSink]:
+    var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
+    rt.attach_workers(1, _noop_sink_factory, BACKEND_MOCK)
+    rt.attach_io_workers(1, _noop_sink_factory, BACKEND_MOCK)
+    rt.start()
+    return rt^
+
+
+def _accept(listener: TcpListener) raises -> Int32:
+    for _ in range(_SPIN_CAP):
+        var r = listener.try_accept()
+        if r.is_ready():
+            return Int32(r.value())
+        if r.is_error():
+            raise Error("test server: accept failed, errno " + String(r.value()))
+    raise Error("test server: no client connected")
+
+
+def _handshake(mut conn: TlsConnection) -> Bool:
+    for _ in range(_SPIN_CAP):
+        var outcome = conn.handshake()
+        if outcome == TLS_OUTCOME_DONE:
+            return True
+        if outcome != TLS_OUTCOME_BLOCKED_ON_READ and outcome != TLS_OUTCOME_BLOCKED_ON_WRITE:
+            return False
+    return False
+
+
+def _content_length(head: String) raises -> Int:
+    var lines = head.split("\r\n")
+    for i in range(1, len(lines)):
+        var line = String(lines[i])
+        var colon = line.find(":")
+        if colon > 0 and String(line[byte=0:colon]).lower() == "content-length":
+            return Int(String(String(line[byte = colon + 1 :]).strip()))
+    return 0
+
+
+def _read_request(mut conn: TlsConnection) raises -> List[UInt8]:
+    """One whole request: its head, then the bytes its Content-Length says."""
+    var got = List[UInt8]()
+    var want = -1
+    for _ in range(_SPIN_CAP):
+        if want < 0:
+            var text = String(unsafe_from_utf8=Span(got))
+            var end = text.find("\r\n\r\n")
+            if end >= 0:
+                want = end + 4 + _content_length(String(text[byte=0:end]))
+        if want >= 0 and len(got) >= want:
+            return got^
+        var buf = List[UInt8](capacity=65536)
+        var r = conn.recv(buf, 65536)
+        if r[0] == TLS_OUTCOME_DONE:
+            if r[1] == 0:
+                raise Error("test server: the client closed before its request ended")
+            got.extend(Span(buf)[0 : r[1]])
+        elif r[0] != TLS_OUTCOME_BLOCKED_ON_READ:
+            raise Error("test server: the request could not be read")
+    raise Error("test server: the request never ended")
+
+
+def _send_all(mut conn: TlsConnection, data: List[UInt8]) raises:
+    var sent = 0
+    for _ in range(_SPIN_CAP):
+        if sent == len(data):
+            return
+        var r = conn.send(Span(data)[sent:])
+        if r[0] == TLS_OUTCOME_DONE:
+            sent += r[1]
+        elif r[0] != TLS_OUTCOME_BLOCKED_ON_WRITE:
+            raise Error("test server: the answer could not be sent")
+    raise Error("test server: the answer was never sent")
+
+
+struct _FakeS3OverTls(IoWork):
+    """Serves `connections` connections on `listener`, one after another,
+    each request answered by `fake`; records whether each handshake
+    completed."""
+
+    var listener: TcpListener
+    var tls: ServerTls
+    var connections: Int
+    var fake: FakeS3Connector
+    var handshakes: List[Bool]
+
+    def __init__(out self, var listener: TcpListener, var tls: ServerTls, connections: Int):
+        self.listener = listener^
+        self.tls = tls^
+        self.connections = connections
+        self.fake = FakeS3Connector()
+        self.handshakes = List[Bool]()
+
+    def run(mut self) raises:
+        for _ in range(self.connections):
+            var fd = _accept(self.listener)
+            var socket = TcpStream(fd)
+            var conn = self.tls.connection()
+            conn.bind_fd(fd)
+            var done = _handshake(conn)
+            if done:
+                _send_all(conn, self.fake.serve(_read_request(conn)))
+                _ = conn.shutdown()
+            self.handshakes.append(done)
+            _ = conn^
+            _ = socket^
+
+
+def _serve(mut lane: PerCoreAsyncRuntime[NoopSink], var listener: TcpListener, connections: Int) raises -> IoTicket[
+    _FakeS3OverTls
+]:
+    var alpn: List[String] = ["http/1.1"]
+    var tls = ServerTls(_fixture("leaf_cert.pem"), _fixture("leaf_key.pem"), alpn)
+    var sub = submit_blocking(lane.dispatcher(), _FakeS3OverTls(listener^, tls^, connections))
+    return sub.take_ticket()
+
+
+def _config(endpoint: String, ca_file: String) raises -> S3Config:
+    return S3Config(
+        "us-east-1",
+        endpoint=endpoint,
+        addressing=AddressingStyle.path(),
+        retry=RetryPolicy(
+            Backoff(initial_ms=1, multiplier=2.0, max_ms=2, jitter=Jitter.full()),
+            max_attempts=1,
+            deadline_ms=Int64(60_000),
+        ),
+        ca_file=ca_file,
+    )
+
+
+def _creds() -> StaticCredsSource:
+    return StaticCredsSource(
+        AwsCredential(String("AKIDEXAMPLE"), String("wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"), String(""))
+    )
+
+
+def _mk_tcp() raises -> KernelTcpConnector:
+    return KernelTcpConnector.new()
+
+
+def _bytes(s: String) -> List[UInt8]:
+    var out = List[UInt8]()
+    out.extend(Span(s.as_bytes()))
+    return out^
+
+
+def test_a_custom_ca_is_trusted_for_the_endpoint_it_signed() raises:
+    """A PUT and a GET over TLS to an endpoint whose certificate the named
+    CA signed: both handshakes complete and the object reads back."""
+    tls_init()
+    var lane = _lane()
+    var listener = TcpListener.bind(inet_loopback_be(), UInt16(0), Int32(8))
+    var endpoint = String("https://localhost:") + String(listener.local_port())
+    var server = _serve(lane, listener^, 2)
+    var store = _Cond.built(
+        "lake",
+        _config(endpoint, _FIXTURES + "root_ca.pem"),
+        _mk_tcp,
+        HttpClientConfig.defaults(),
+        _creds(),
+        FixedClock(_T0),
+    )
+    var meta = store.put(Path.parse("k"), _bytes("over a private CA"))
+    var got = store.get(Path.parse("k"))
+    var served = server^.wait()
+    assert_equal(String(unsafe_from_utf8=Span(got)), "over a private CA")
+    assert_true(meta.etag.byte_length() > 0)
+    assert_equal(len(served.handshakes), 2)
+    assert_true(served.handshakes[0] and served.handshakes[1], "a handshake under the named CA failed")
+
+
+def test_an_unknown_ca_is_refused_and_nothing_reaches_the_endpoint() raises:
+    """The same endpoint, trusting a CA that did not sign its certificate:
+    the handshake fails, the PUT raises TRANSPORT, and no request was
+    sent."""
+    tls_init()
+    var lane = _lane()
+    var listener = TcpListener.bind(inet_loopback_be(), UInt16(0), Int32(8))
+    var endpoint = String("https://localhost:") + String(listener.local_port())
+    var server = _serve(lane, listener^, 1)
+    var store = _Cond.built(
+        "lake",
+        _config(endpoint, _FIXTURES + "other_ca.pem"),
+        _mk_tcp,
+        HttpClientConfig.defaults(),
+        _creds(),
+        FixedClock(_T0),
+    )
+    try:
+        _ = store.put(Path.parse("k"), _bytes("must not arrive"))
+        raise Error("a PUT under an unknown CA was answered")
+    except e:
+        assert_equal(StoreError.kind_of(String(e)), STORE_ERR_TRANSPORT, String(e))
+    var served = server^.wait()
+    assert_equal(len(served.handshakes), 1)
+    assert_false(served.handshakes[0], "the handshake under an unknown CA completed")
+    assert_equal(served.fake.put_body_bytes(), 0)
+
+
+def test_a_ca_file_that_cannot_be_read_is_refused_when_the_store_is_built() raises:
+    try:
+        _ = _Cond.built(
+            "lake",
+            _config("https://localhost:1", "absent/ca.pem"),
+            _mk_tcp,
+            HttpClientConfig.defaults(),
+            _creds(),
+            FixedClock(_T0),
+        )
+        raise Error("a store trusting an absent CA file was built")
+    except e:
+        assert_true(String(e).startswith("TlsTrust: absent/ca.pem cannot be read: "), String(e))
+
+
+def _mk_claims_tls() raises -> ScriptedConnector:
+    return ScriptedConnector.with_stream_tls(ScriptedStream.from_read_script(List[UInt8]()))
+
+
+def _mk_scripted_plain() raises -> ScriptedConnector:
+    return ScriptedConnector()
+
+
+def test_a_connector_that_dials_tls_itself_is_refused_with_a_ca_file() raises:
+    try:
+        _ = S3ConditionalStore[ScriptedConnector, StaticCredsSource, FixedClock].built(
+            "lake",
+            _config("https://localhost:1", _FIXTURES + "root_ca.pem"),
+            _mk_claims_tls,
+            HttpClientConfig.defaults(),
+            _creds(),
+            FixedClock(_T0),
+        )
+        raise Error("TLS was laid over a connector that dials TLS")
+    except e:
+        assert_equal(
+            String(e),
+            "S3Config.ca_file: the connector dials TLS itself; with a CA file it must dial plain TCP, and the"
+            + " store lays TLS trusting that file over it",
+        )
+
+
+def test_a_ca_file_is_only_for_a_custom_https_endpoint() raises:
+    for endpoint in ["http://127.0.0.1:9000", ""]:
+        try:
+            _ = _config(endpoint, _FIXTURES + "root_ca.pem")
+            raise Error("a CA file was taken for '" + endpoint + "'")
+        except e:
+            assert_equal(
+                String(e),
+                "S3Config: ca_file is for a custom https:// endpoint, and the endpoint is '" + endpoint + "'",
+            )
+
+
+def test_the_production_factory_dials_plain_under_a_ca_file() raises:
+    """With a CA file the factory gives the plain connector, which the
+    store's own TLS goes over; without one an https endpoint gets TLS."""
+    var with_ca = s3_connector_factory[ScriptedConnector](
+        "https://localhost:1", _mk_scripted_plain, _mk_claims_tls, "ca.pem"
+    )
+    assert_false(with_ca().is_tls())
+    var without = s3_connector_factory[ScriptedConnector]("https://localhost:1", _mk_scripted_plain, _mk_claims_tls)
+    assert_true(without().is_tls())
+
+
+def main() raises:
+    test_a_custom_ca_is_trusted_for_the_endpoint_it_signed()
+    test_an_unknown_ca_is_refused_and_nothing_reaches_the_endpoint()
+    test_a_ca_file_that_cannot_be_read_is_refused_when_the_store_is_built()
+    test_a_connector_that_dials_tls_itself_is_refused_with_a_ca_file()
+    test_a_ca_file_is_only_for_a_custom_https_endpoint()
+    test_the_production_factory_dials_plain_under_a_ca_file()
+    print("OK")

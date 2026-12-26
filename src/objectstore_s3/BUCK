@@ -14,15 +14,19 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # closed range conversion and the checks a 206 must pass (which
 # http_client's check_partial makes), listing drained
 # with a continuation guard and keys URL-decoded, the conditional PUT,
-# multipart, S3ConditionalStore (one bucket as a
-# CloneableConditionalWriteStore and RangeFetchStore), S3PresignSigner
+# multipart, CopyObject and UploadPartCopy (copy.mojo), DeleteObject under
+# If-Match and DeleteObjects (delete.mojo), the SHA-256 checksum of every
+# streamed PUT and part, the TLS that trusts a custom endpoint's private CA
+# (trust.mojo), S3ConditionalStore (one bucket as objectstore's
+# RefinedStore and a RangeFetchStore), S3PresignSigner
 # (an ObjectUrlSigner over aws_core's sigv4_presign) and S3Fs (one
 # bucket as fs's FileSystem: listings, ranged reads of one object
 # version per file handle, one-request footers, multipart writes, delete,
 # and up to its in-flight bounds of requests at once on threads of
 # fork_join, each over a store of its own; its settings in
 # S3FsOptions), and s3_prod_fs, the production S3Fs over http_client's
-# KernelSchemeConnector, which dials plaintext only for an http:// endpoint.
+# KernelSchemeConnector, which dials plaintext only for an http:// endpoint
+# (or under the store's own TLS when S3Config names a CA file).
 #
 # the core packages supplies the ByteView of objectstore's RangeFetchStore
 # signature, and S3Fs's buffers, Slab and FS_SCHEME_S3. async_rt is the
@@ -37,7 +41,23 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # aws_core's
 # AwsEchoConnector (each request as it reached the wire). They are:
 # test_s3_basics (the configuration, the status table and the error
-# message, the range arithmetic, the key decoding), test_s3_store (each
+# message, the range arithmetic, the key decoding), test_s3_checksums (the
+# SHA-256 of a streamed PutObject, of the upload it asks for and of each
+# part on the wire, no CRC-32 of a body a request was built without, a body
+# stored whole and in parts under the checksums the fake checks, a body of
+# another SHA-256 than named refused as BAD_DIGEST with nothing stored, and
+# BadDigest and InvalidPart as named kinds), test_s3_conditional_verbs (a
+# GET and a DELETE under If-Match, a completion under If-Match or
+# If-None-Match: *, and the multipart steps' refusals: INVALID_PART,
+# NOT_FOUND, TOO_LARGE, MALFORMED), test_s3_copy_and_batch_delete (a copy,
+# its source's ETag and absence, a source larger than one copy request
+# copied in parts, copy_part_bytes's refusals, a batch delete reporting the
+# one key it failed alone, escaped and absent keys, more keys than one
+# request takes, and no key), test_s3_private_ca (over a TLS server on
+# 127.0.0.1 answered by the fake: a private CA trusted for the endpoint it
+# signed, an unknown CA refused with nothing sent, an unreadable CA file, a
+# connector that dials TLS itself, and a CA file for any other endpoint),
+# test_s3_store (each
 # verb against scripted answers: reads, ranges, listing pages and its
 # guards, delete, multipart, retries), test_s3_wire (each verb's request on
 # the wire, signed at a fixed clock), test_s3_conditional_store (the
@@ -105,7 +125,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # fake) and test_no_env_reads (the package's sources read no environment).
 #
 # The streamed verbs (stream.mojo) hash each body they send with crypto's
-# Sha256. komira_objectstore_conformance is test_s3_conformance's suite,
+# Sha256, and send the digest in base64 (encoding). test_s3_private_ca reads
+# http_core's test certificates (`test_data`). komira_objectstore_conformance is test_s3_conformance's suite,
 # named in `test_deps` like the fake.
 #
 # test_s3_conditional_store and test_s3_fs share one fake S3,
@@ -126,6 +147,7 @@ mojo_library(
         "//src/byte_buffer:byte_buffer",
         "//src/containers:containers",
         "//src/crypto:crypto",
+        "//src/encoding:encoding",
         "//src/fork_join:fork_join",
         "//src/fs:fs",
         "//src/http_client:http_client",
@@ -146,12 +168,21 @@ mojo_library(
             "src/" + f: f
             for f in glob(["*.mojo"])
         },
+        "tests/test_s3_private_ca.mojo": {
+            "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+            "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+            "src/http_core/tests/fixtures/tls/other_ca.pem": "//src/http_core:tests/fixtures/tls/other_ca.pem",
+            "src/http_core/tests/fixtures/tls/root_ca.pem": "//src/http_core:tests/fixtures/tls/root_ca.pem",
+        },
     },
     test_srcs = [
         "tests/test_no_env_reads.mojo",
         "tests/test_s3_basics.mojo",
+        "tests/test_s3_checksums.mojo",
         "tests/test_s3_conditional_store.mojo",
+        "tests/test_s3_conditional_verbs.mojo",
         "tests/test_s3_conformance.mojo",
+        "tests/test_s3_copy_and_batch_delete.mojo",
         "tests/test_s3_endpoint_scheme.mojo",
         "tests/test_s3_express.mojo",
         "tests/test_s3_express_sessions.mojo",
@@ -164,6 +195,7 @@ mojo_library(
         "tests/test_s3_fs_shared_creds_clone.mojo",
         "tests/test_s3_http_config.mojo",
         "tests/test_s3_presign.mojo",
+        "tests/test_s3_private_ca.mojo",
         "tests/test_s3_retry_quota_clones.mojo",
         "tests/test_s3_scan_fs.mojo",
         "tests/test_s3_shared_creds.mojo",
