@@ -1,4 +1,4 @@
-// File sources: `files(location, options?)`, what Session.addSqlBinding binds
+// File sources: `files(location, options?)`, what Session.addSqlBinding binds and a lazy frame's readers (scan.ts) read
 // (docs/design/credentials_and_writes.md, decision 1), as the Python
 // package's `komira.files` (python/komira/_sources.py).
 //
@@ -127,22 +127,42 @@ function locationOf(location: unknown): [string, string | null] {
   if (USERINFO.test(text)) {
     throw new RangeError("the location holds a user name or password; give a credential instead");
   }
-  const url = URL_TEXT.exec(text);
-  if (url !== null) {
-    return [text, (url[1] as string).toLowerCase()];
-  }
-  return [path.resolve(text), null];
+  const scheme = schemeOf(text);
+  return scheme === null ? [path.resolve(text), null] : [text, scheme];
 }
 
-/** Each source `files` made: what the addon is given to bind it. */
-const SOURCES = new WeakMap<object, { readonly credential: Credential; readonly wire: Uint8Array }>();
+/** The scheme of the URL `text` in lower case, or null for a local path. */
+export function schemeOf(text: string): string | null {
+  const url = URL_TEXT.exec(text);
+  return url === null ? null : (url[1] as string).toLowerCase();
+}
+
+/** The text of `source` when it is a URL, a `file:` URL object being a local path; null for anything else. */
+export function urlOf(source: unknown): string | null {
+  if (source instanceof URL) {
+    return source.protocol === "file:" ? null : source.href;
+  }
+  return typeof source === "string" && schemeOf(source) !== null ? source : null;
+}
+
+/** What a source holds: its location as the library is given it, its scheme (null for a local path), its credential and its bytes. */
+export interface SourceParts {
+  readonly location: string;
+  readonly scheme: string | null;
+  readonly credential: Credential;
+  readonly wire: Uint8Array;
+}
+
+/** Each source `files` made. */
+const SOURCES = new WeakMap<object, SourceParts>();
 
 /** Makes a FileSource, whose constructor is private: set by the class's static block. */
 let makeSource: (shown: string) => FileSource;
 
 /**
  * Data files at a location, how to reach their store, and the credential that
- * reads them: what `files` makes and Session.addSqlBinding binds. It has no
+ * reads them: what `files` makes, and Session.addSqlBinding binds or
+ * `scanParquet` reads. It has no
  * own property; its toString() shows a secret of its credential as `<set>`.
  */
 export class FileSource {
@@ -169,8 +189,8 @@ export class FileSource {
 }
 
 /**
- * Parquet files at `location`, a source Session.addSqlBinding binds to a SQL
- * name.
+ * Parquet files at `location`, a source `scanParquet` reads and
+ * Session.addSqlBinding binds to a SQL name.
  *
  * `location` is a local path or glob, or the URL of an object store:
  * `s3://bucket/key` (`s3a://` too), `gs://bucket/object` (`gcs://` too), or
@@ -227,12 +247,12 @@ export function files(location: string | URL, options?: FilesOptions): FileSourc
     }
   }
   const source = makeSource(`files(${shown[0]}, { ${shown.slice(1).join(", ")} })`);
-  SOURCES.set(source, { credential, wire: wire(where, credential.name, endpoint, region, urlStyle) });
+  SOURCES.set(source, { location: where, scheme, credential, wire: wire(where, credential.name, endpoint, region, urlStyle) });
   return source;
 }
 
-/** What the addon is given to bind `source`, or null when `source` is not one `files` made. */
-export function sourceOf(source: unknown): { readonly credential: Credential; readonly wire: Uint8Array } | null {
+/** What `source` holds, or null when `source` is not one `files` made. */
+export function sourceOf(source: unknown): SourceParts | null {
   return typeof source === "object" && source !== null ? (SOURCES.get(source) ?? null) : null;
 }
 
