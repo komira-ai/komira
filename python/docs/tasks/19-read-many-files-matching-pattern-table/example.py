@@ -20,19 +20,19 @@ for month, rows in months.items():
     Path(f"sales/sales_{month}.csv").write_text(csv)
 pq.write_table(pa.table({"id": [9], "name": ["skip"], "amt": [9.0]}), "sales/notes.parquet")
 
-# Parquet and SQL: the pattern goes in the path, and the files read as one table.
-with komira.Session() as s:
-    s.add_sql_binding("sales", komira.files("sales/sales_*.parquet"))
-    print(s.sql("SELECT * FROM sales ORDER BY id").to_arrow().to_pylist())
-    both = s.sql("SELECT count(*) AS n, sum(amt) AS total FROM read_parquet('sales/sales_*.parquet')")
-    print(both.to_arrow().to_pylist())
-
-# pandas-shaped and polars-shaped: the pattern in the path reads every file
-# it matches as one frame.
+# pandas-shaped: the pattern in the path reads every file it matches as one
+# frame, and the frame aggregates like any other.
 df = komira.read_parquet("sales/sales_*.parquet")
 print(df.sort_values("id").materialize().to_arrow().to_pylist())
+print(df.agg(n=("id", "size"), total=("amt", "sum")).materialize().to_arrow().to_pylist())
+
+# polars-shaped: the same pattern.
 lf = pl.scan_parquet("sales/sales_*.parquet")
 print(lf.sort("id").collect().to_arrow().to_pylist())
+
+# A pattern can also list the names it matches, in braces.
+listed = komira.read_parquet("sales/sales_{jan,feb,mar}.parquet")
+print(listed.sort_values("id").materialize().to_arrow().to_pylist())
 
 # A folder of key=value folders reads as one frame, the key a column.
 print(komira.read_parquet("by_month").sort_values("id").materialize().to_arrow().to_pylist())
@@ -42,13 +42,6 @@ print(pl.scan_parquet("by_month").sort("id").collect().to_arrow().to_pylist())
 files = sorted(Path("sales").glob("sales_*.csv"))
 print(len(files), "csv files")
 
-# SQL: register each file, then stack them with UNION ALL.
-with komira.Session() as s:
-    for i, f in enumerate(files):
-        s.register_csv(f"part{i}", str(f))
-    stacked = " UNION ALL ".join(f"SELECT * FROM part{i}" for i in range(len(files)))
-    print(s.sql(f"SELECT * FROM ({stacked}) ORDER BY id").to_arrow().to_pylist())
-
 # pandas-shaped: read each file, then concat.
 df = komira.concat([komira.read_csv(str(f)) for f in files])
 print(df.sort_values("id").materialize().to_arrow().to_pylist())
@@ -56,3 +49,8 @@ print(df.sort_values("id").materialize().to_arrow().to_pylist())
 # polars-shaped: scan each file lazily, then concat.
 lf = pl.concat([pl.scan_csv(str(f)) for f in files])
 print(lf.sort("id").collect().to_arrow().to_pylist())
+
+# The frames of a concat may come from different readers: January's CSV
+# file and a pattern over the other months' Parquet files.
+mixed = komira.concat([komira.read_csv("sales/sales_jan.csv"), komira.read_parquet("sales/sales_{feb,mar}.parquet")])
+print(mixed.sort_values("id").materialize().to_arrow().to_pylist())
