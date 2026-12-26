@@ -584,12 +584,16 @@ _TESTS_LINTS = [
 # (docs/design/work_stealing_runtime.md; tools/build/lint/runtime_choice_lint.bzl):
 # no library file under src/ names a concrete runtime type in code, outside
 # the packages of tools/build/lint/runtime_choice_known.tsv, which only
-# shrinks. Not read: async_rt, which defines the runtimes, and the engine's
-# entry points engine_runtime and sdk_exec, which build one.
+# shrinks. Not read: async_rt, which defines the runtimes; the engine's entry
+# points engine_runtime and sdk_exec, which build one; and app_entry, the komira
+# entry point the build setting drives, which builds the runtime of the place
+# the setting names (komira-ai/mopm docs/design/build-settings.md, "A library
+# stays runtime-neutral").
 [runtime_choice_lint(
     name = "runtime_choice_lint",
     known = "tools/build/lint/runtime_choice_known.tsv",
     not_read = [
+        "app_entry",
         "async_rt",
         "engine_runtime",
         "sdk_exec",
