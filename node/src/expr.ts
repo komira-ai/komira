@@ -21,201 +21,54 @@
 // own, else the type of the column beside it), any other number a Float64.
 
 import { castTarget, type DataType } from "./datatypes.ts";
+import { dateNamespace, temporalArith, type ExprDateTimeNameSpace } from "./dates.ts";
 import { UnsupportedOperation } from "./errors.ts";
+import { optionsOf } from "./options.ts";
 import {
-  aggField,
   arith,
-  arrowTypeOf,
   boolOp,
   cast,
-  col as colNode,
   compare,
-  isPredicate,
   litNode,
   unary,
-  unknownColumn,
   when,
   type Agg,
   type ArithOp,
   type CastTarget,
   type CompareOp,
-  type Field,
   type LitValue,
   type Node,
 } from "./plan_tree.ts";
-
-// ---- the types the lowering reads (python/komira/pl/_types.py) ---------------------
-
-const DYN_INT = "dyn_int";
-const DYN_FLOAT = "dyn_float";
-const NULL = "null";
-const NUM4 = new Set(["int32", "int64", "float32", "float64"]);
-const NUMBERS = new Set([...NUM4, DYN_INT, DYN_FLOAT]);
-const SMALL_INTEGERS = new Set(["int8", "int16", "uint8", "uint16", "uint32"]);
-const STRINGS = new Set(["string", "large_string", "utf8_view"]);
-
-const INT32_MIN = -(2n ** 31n);
-const INT32_END = 2n ** 31n;
-
-/**
- * The scope an expression is lowered in: the columns of one frame, and what
- * the verb gathers. A row scope reads columns and refuses an aggregate; an
- * aggregate scope (a `select` of aggregates) gathers each aggregate under a
- * name of its own; a grouped scope (`groupBy().agg()`) does too and refuses a
- * column outside an aggregate.
- */
-export class Scope {
-  readonly #fields: readonly Field[];
-  readonly #columns: readonly string[];
-  readonly #verb: string;
-  readonly #aggregates: [string, Agg][] | null;
-  readonly #grouped: boolean;
-  readonly #taken: Set<string>;
-
-  constructor(fields: readonly Field[], verb: string, mode: "row" | "aggregates" | "grouped" = "row") {
-    this.#fields = fields;
-    this.#columns = fields.map((f) => f.name as string);
-    this.#verb = verb;
-    this.#aggregates = mode === "row" ? null : [];
-    this.#grouped = mode === "grouped";
-    this.#taken = new Set(this.#columns);
-  }
-
-  /** The aggregates gathered so far, each under its own name. */
-  get aggregates(): readonly (readonly [string, Agg])[] {
-    return this.#aggregates ?? [];
-  }
-
-  /** Keeps the names of gathered aggregates apart from `names` too. */
-  reserve(names: Iterable<string>): void {
-    for (const n of names) {
-      this.#taken.add(n);
-    }
-  }
-
-  /** A scope over the same columns that gathers nothing: an aggregate's argument's. */
-  row(): Scope {
-    return new Scope(this.#fields, this.#verb);
-  }
-
-  /** A reference to the column `name`; Broadcast in an aggregate scope, refused in a grouped one. */
-  column(name: string): Node {
-    if (!this.#columns.includes(name)) {
-      throw unknownColumn(name, this.#columns);
-    }
-    if (this.#grouped) {
-      throw new UnsupportedOperation(
-        `${this.#verb}: the column '${name}' is not aggregated, and polars would give a list of each group's values, ` +
-          `which is not supported; aggregate it, for example with col(${JSON.stringify(name)}).max()`,
-      );
-    }
-    if (this.#aggregates !== null) {
-      throw new Broadcast();
-    }
-    return colNode(name);
-  }
-
-  /** The name of the Arrow type the engine derives for `node` (over the gathered aggregates in a scope that gathers them). */
-  arrowType(node: Node): string {
-    const fields = this.#aggregates === null ? this.#fields : this.#aggregates.map(([slot, agg]) => aggField(slot, agg, this.#fields));
-    return arrowTypeOf(node, fields);
-  }
-
-  /** `node` as a predicate: a boolean value is compared with true; another type is a TypeError naming `what`. */
-  predicate(node: Node, what: string): Node {
-    if (isPredicate(node)) {
-      return node;
-    }
-    const found = this.arrowType(node);
-    if (found === "bool") {
-      return compare("eq", node, litNode(true));
-    }
-    throw new TypeError(`${what} needs a boolean expression, and this one is of type ${found}`);
-  }
-
-  /** A reference to the aggregate `agg` of an expression named `name`: gathered under a slot of its own, or refused in a row scope. */
-  aggregate(agg: Agg, name: string): Node {
-    if (this.#aggregates === null) {
-      throw new UnsupportedOperation(
-        `${this.#verb}: the aggregate of '${name}' is a value of the whole frame beside each row (a window), ` +
-          "which is not supported yet; aggregate in groupBy().agg(...) or in a select of aggregates only",
-      );
-    }
-    let slot = `__komira_agg_${this.#aggregates.length}`;
-    while (this.#taken.has(slot)) {
-      slot = "_" + slot;
-    }
-    this.#taken.add(slot);
-    this.#aggregates.push([slot, agg]);
-    return colNode(slot);
-  }
-}
-
-/** Thrown in an aggregate scope when an expression reads a column outside an aggregate: the select is a broadcast. */
-export class Broadcast extends Error {}
-
-/** The type of `node` as the lowering reads it: a dynamic literal, a null, or the Arrow type the engine derives. */
-function kind(node: Node, scope: Scope): string {
-  if (node.k === "lit") {
-    const v = node.value;
-    if (v === null) {
-      return NULL;
-    }
-    if (typeof v === "boolean") {
-      return "bool";
-    }
-    if (typeof v === "bigint") {
-      return v >= INT32_MIN && v < INT32_END ? DYN_INT : "int64";
-    }
-    if (typeof v === "object") {
-      return DYN_FLOAT;
-    }
-  }
-  return scope.arrowType(node);
-}
-
-/** (work type, polars' result type) of two numbers of the types `kinds`. */
-function numericTypes(kinds: readonly string[]): [string, string] {
-  const columns = kinds.filter((k) => NUM4.has(k));
-  let final: string;
-  if (columns.includes("float64")) {
-    final = "float64";
-  } else if (columns.includes("float32")) {
-    final = columns.includes("int32") || columns.includes("int64") ? "float64" : "float32";
-  } else if (kinds.includes(DYN_FLOAT)) {
-    final = "float64";
-  } else if (columns.includes("int64")) {
-    final = "int64";
-  } else {
-    final = "int32";
-  }
-  return [final.startsWith("float") ? "float64" : "int64", final];
-}
-
-/** `node`, of type `k`, as a value of the work type `work` (int64 or float64). */
-function toWork(node: Node, k: string, work: string): Node {
-  if (k === DYN_INT && work === "float64") {
-    return litNode({ float: Number((node as Extract<Node, { k: "lit" }>).value as bigint) });
-  }
-  // A literal is already of the work type the literal's own kind gives.
-  return k === work || k === DYN_INT || k === DYN_FLOAT ? node : cast(node, work as CastTarget);
-}
-
-/** `node`, computed in `work`, as polars' type `final`. */
-function finish(node: Node, work: string, final: string): Node {
-  return work === final ? node : cast(node, final as CastTarget);
-}
-
-/** An Int32 or Float32 value as Int64 or Float64; any other node itself. */
-function wide(node: Node, k: string): Node {
-  if (k === "int32") {
-    return cast(node, "int64");
-  }
-  if (k === "float32") {
-    return cast(node, "float64");
-  }
-  return node;
-}
+import {
+  NUM4,
+  NUMBERS,
+  SMALL_INTEGERS,
+  STRINGS,
+  SUMS,
+  finish,
+  isTrue,
+  kind,
+  numericTypes,
+  toWork,
+  wide,
+  type Scope,
+} from "./scope.ts";
+import { stringNamespace, type ExprStringNameSpace } from "./text.ts";
+import {
+  RANK_METHODS,
+  cumulative,
+  diff,
+  fill,
+  interpolate,
+  over,
+  rank,
+  rolling,
+  shift,
+  type OverOrder,
+  type Parts,
+  type Rolling,
+  type Running,
+} from "./window.ts";
 
 function asFloat64(node: Node, k: string): Node {
   return toWork(node, k, "float64");
@@ -246,6 +99,10 @@ type Build = (a: Node, b: Node, scope: Scope) => Node;
 /** `+`, `-` and `*`: an Int32 or Float32 operand computed wide, cast back where polars' type is narrow. */
 function plain(op: "add" | "sub" | "mul", verb: string): Build {
   return (a, b, scope) => {
+    const temporal = temporalArith(op, a, b, scope);
+    if (temporal !== null) {
+      return temporal;
+    }
     const ka = kind(a, scope);
     const kb = kind(b, scope);
     if (ka === "string" || kb === "string") {
@@ -313,11 +170,6 @@ function logical(op: "and" | "or"): Build {
   return (a, b, scope) => boolOp(op, scope.predicate(a, op), scope.predicate(b, op));
 }
 
-/** A boolean value as a predicate: itself when it is one, else compared with true. */
-function isTrue(node: Node): Node {
-  return isPredicate(node) ? node : compare("eq", node, litNode(true));
-}
-
 /**
  * `node` cast to `target` where the engine runs that cast
  * (python/komira/pl/_expr.py, `_checked_cast`): a value of the type itself
@@ -346,20 +198,6 @@ function checkedCast(node: Node, scope: Scope, target: CastTarget, tryCast: bool
 
 // ---- the sums and statistics (python/komira/pl/_expr.py) ---------------------------
 
-/** The sum of each input type: [the type it is summed as, or null for itself; polars' type]. */
-const SUMS: Record<string, [CastTarget | null, string]> = {
-  bool: [null, "int64"],
-  int8: [null, "int64"],
-  int16: [null, "int64"],
-  int32: ["int64", "int32"],
-  int64: [null, "int64"],
-  uint8: ["int64", "int64"],
-  uint16: ["int64", "int64"],
-  uint32: ["int64", "int64"],
-  float32: ["float64", "float32"],
-  float64: [null, "float64"],
-};
-
 const STATISTICS = { mean: "mean", median: "median", std: "stddev_samp", var: "var_samp" } as const;
 
 type Finish = (ref: Node) => Node;
@@ -370,11 +208,7 @@ const keep: Finish = (ref) => ref;
 type Lower = (scope: Scope) => Node;
 
 /** What an Expr's lowering needs of it, for the verbs of frame.ts. */
-export interface ExprParts {
-  readonly lower: Lower;
-  readonly name: string;
-  readonly hasAgg: boolean;
-}
+export type ExprParts = Parts;
 
 let partsOf: (e: Expr) => ExprParts;
 let makeExpr: (lower: Lower, name: string, hasAgg: boolean) => Expr;
@@ -694,6 +528,297 @@ export class Expr {
   var(): Expr {
     return this.#statistic("var");
   }
+
+  // ---- windows (window.ts) ----
+
+  #parts(): Parts {
+    return { lower: this.#lower, name: this.#name, hasAgg: this.#hasAgg };
+  }
+
+  static #of(parts: Parts): Expr {
+    return new Expr(parts.lower, parts.name, parts.hasAgg);
+  }
+
+  /**
+   * This expression computed per partition of the columns `partitionBy`
+   * (names or `col(name)`): an aggregate is broadcast over its partition's
+   * rows. Given as arguments, or as one options object whose `orderBy` (with
+   * `descending` and `nullsLast`) is the order the running and rolling
+   * windows inside read rows in. `mappingStrategy` other than
+   * "group_to_rows" is refused.
+   */
+  over(...partitionBy: (string | Expr | readonly (string | Expr)[])[]): Expr;
+  over(options: OverOptions): Expr;
+  over(...args: unknown[]): Expr {
+    const [first] = args;
+    if (args.length === 1 && typeof first === "object" && first !== null && !Array.isArray(first) && !(first instanceof Expr)) {
+      const o = optionsOf("the over options", first, ["descending", "mappingStrategy", "nullsLast", "orderBy", "partitionBy"]);
+      const strategy = o["mappingStrategy"] ?? "group_to_rows";
+      if (strategy !== "group_to_rows") {
+        throw new UnsupportedOperation(
+          `over: mappingStrategy ${JSON.stringify(strategy)} changes the number of rows or gives a list; only mappingStrategy 'group_to_rows' is supported`,
+        );
+      }
+      const descending = flagOf("over", "descending", o["descending"]);
+      const nullsLast = flagOf("over", "nullsLast", o["nullsLast"]);
+      const keys = keysOf("over", o["partitionBy"] === undefined ? [] : [o["partitionBy"]]);
+      const ordering = keysOf("over", o["orderBy"] === undefined ? [] : [o["orderBy"]]);
+      const order: OverOrder | null = ordering.length === 0 ? null : { keys: ordering, descending, nullsLast };
+      return Expr.#of(over(this.#parts(), keys, order));
+    }
+    return Expr.#of(over(this.#parts(), keysOf("over", args), null));
+  }
+
+  /**
+   * The rank of each value among the frame's (or, inside `over`, its
+   * partition's): "average" (the default), "min", "max" or "dense". A null
+   * ranks null. An Int64 (polars: UInt32), a Float64 for "average".
+   * "ordinal" and "random" are refused, as a plan has no row order.
+   */
+  rank(method?: RankMethod, descending?: boolean): Expr;
+  rank(options: { readonly method?: RankMethod | undefined; readonly descending?: boolean | undefined; readonly seed?: number | undefined }): Expr;
+  rank(...args: unknown[]): Expr {
+    const [first, second] = args;
+    let o: Record<string, unknown> = { method: first, descending: second };
+    if (typeof first === "object" && first !== null) {
+      o = optionsOf("the rank options", first, ["descending", "method", "seed"]);
+    }
+    const method = o["method"] ?? "average";
+    if (!(RANK_METHODS as readonly unknown[]).includes(method)) {
+      throw new RangeError(`rank: method must be one of ${RANK_METHODS.map((m) => `'${m}'`).join(", ")}, not ${JSON.stringify(method)}`);
+    }
+    if (o["seed"] !== undefined) {
+      throw new UnsupportedOperation("rank: seed is for the method 'random', which is not supported");
+    }
+    return Expr.#of(rank(this.#parts(), method as RankMethod, flagOf("rank", "descending", o["descending"])));
+  }
+
+  #running(func: Running, reverse: unknown): Expr {
+    const verb = `cum${func[0]?.toUpperCase() as string}${func.slice(1)}`;
+    const r = typeof reverse === "object" && reverse !== null ? optionsOf(`the ${verb} options`, reverse, ["reverse"])["reverse"] : reverse;
+    return Expr.#of(cumulative(this.#parts(), func, flagOf(verb, "reverse", r)));
+  }
+
+  /** The running sum in the frame's sorted order (or `over({ orderBy })`), null where the value is null; `reverse` reads the rows from the last. */
+  cumSum(reverse?: boolean | { readonly reverse?: boolean | undefined }): Expr {
+    return this.#running("sum", reverse);
+  }
+  /** The running count of values that are not null, an Int64 (polars: UInt32). */
+  cumCount(reverse?: boolean | { readonly reverse?: boolean | undefined }): Expr {
+    return this.#running("count", reverse);
+  }
+  /** The running minimum, null where the value is null. */
+  cumMin(reverse?: boolean | { readonly reverse?: boolean | undefined }): Expr {
+    return this.#running("min", reverse);
+  }
+  /** The running maximum, null where the value is null. */
+  cumMax(reverse?: boolean | { readonly reverse?: boolean | undefined }): Expr {
+    return this.#running("max", reverse);
+  }
+
+  #rolling(func: Rolling, args: readonly unknown[]): Expr {
+    const verb = `rolling${func[0]?.toUpperCase() as string}${func.slice(1)}`;
+    const [first] = args;
+    let o: Record<string, unknown>;
+    if (typeof first === "object" && first !== null) {
+      o = optionsOf(`the ${verb} options`, first, ["center", "minPeriods", "minSamples", "weights", "windowSize"]);
+    } else {
+      o = { windowSize: first, weights: args[1], minPeriods: args[2], center: args[3] };
+    }
+    const size = countArg(verb, "windowSize", o["windowSize"]);
+    const given = o["minSamples"] ?? o["minPeriods"];
+    const least = given === undefined || given === null ? size : countArg(verb, "minPeriods", given);
+    if (least > size) {
+      throw new RangeError(`${verb}: minPeriods (${least}) must be at most windowSize (${size})`);
+    }
+    if (o["weights"] !== undefined && o["weights"] !== null) {
+      throw new UnsupportedOperation(`${verb}: weights are not supported; a window frame has no weights`);
+    }
+    if (flagOf(verb, "center", o["center"])) {
+      throw new UnsupportedOperation(`${verb}: center true is not supported; the window is the rows up to the current one`);
+    }
+    return Expr.#of(rolling(this.#parts(), func, size, least));
+  }
+
+  /**
+   * The sum of the `windowSize` rows up to this one, in the frame's sorted
+   * order (or `over({ orderBy })`); null where fewer than `minPeriods` of
+   * them (`windowSize` when undefined) are not null. `weights` and `center`
+   * are refused.
+   */
+  rollingSum(windowSize: number, weights?: null, minPeriods?: number, center?: boolean): Expr;
+  rollingSum(options: RollingOptions): Expr;
+  rollingSum(...args: unknown[]): Expr {
+    return this.#rolling("sum", args);
+  }
+  /** The mean of the `windowSize` rows up to this one, as `rollingSum`. */
+  rollingMean(windowSize: number, weights?: null, minPeriods?: number, center?: boolean): Expr;
+  rollingMean(options: RollingOptions): Expr;
+  rollingMean(...args: unknown[]): Expr {
+    return this.#rolling("mean", args);
+  }
+  /** The minimum of the `windowSize` rows up to this one, as `rollingSum`. */
+  rollingMin(windowSize: number, weights?: null, minPeriods?: number, center?: boolean): Expr;
+  rollingMin(options: RollingOptions): Expr;
+  rollingMin(...args: unknown[]): Expr {
+    return this.#rolling("min", args);
+  }
+  /** The maximum of the `windowSize` rows up to this one, as `rollingSum`. */
+  rollingMax(windowSize: number, weights?: null, minPeriods?: number, center?: boolean): Expr;
+  rollingMax(options: RollingOptions): Expr;
+  rollingMax(...args: unknown[]): Expr {
+    return this.#rolling("max", args);
+  }
+
+  /**
+   * The value `periods` rows (1 when undefined) before this one in the
+   * frame's sorted order (or `over({ orderBy })`), `-periods` rows after it
+   * when negative; null where there is no such row. It keeps the column's
+   * type.
+   */
+  shift(periods?: number | { readonly periods?: number | undefined }): Expr {
+    const n = typeof periods === "object" && periods !== null ? optionsOf("the shift options", periods, ["periods"])["periods"] : periods;
+    return Expr.#of(shift(this.#parts(), rowsArg("shift", n ?? 1)));
+  }
+
+  /**
+   * The value less its `shift(n)` (1 when undefined), in the column's type;
+   * null where there is no such row (`nullBehavior` "ignore"). "drop"
+   * changes the number of rows and is refused.
+   */
+  diff(n?: number, nullBehavior?: "ignore" | "drop"): Expr;
+  diff(options: { readonly n?: number | undefined; readonly nullBehavior?: "ignore" | "drop" | undefined }): Expr;
+  diff(...args: unknown[]): Expr {
+    const [first, second] = args;
+    const o = typeof first === "object" && first !== null ? optionsOf("the diff options", first, ["n", "nullBehavior"]) : { n: first, nullBehavior: second };
+    const behavior = o["nullBehavior"] ?? "ignore";
+    if (behavior === "drop") {
+      throw new UnsupportedOperation(
+        "diff: nullBehavior 'drop' leaves out the first rows, which changes the number of rows; only nullBehavior 'ignore' is supported",
+      );
+    }
+    if (behavior !== "ignore") {
+      throw new RangeError(`diff: nullBehavior must be 'ignore' or 'drop', not ${JSON.stringify(behavior)}`);
+    }
+    return Expr.#of(diff(this.#parts(), rowsArg("diff", o["n"] ?? 1)));
+  }
+
+  /** Each null replaced by the nearest value before it in the frame's sorted order (or `over({ orderBy })`); `limit` is refused. */
+  forwardFill(limit?: number): Expr {
+    if (limit !== undefined) {
+      throw new UnsupportedOperation("forwardFill: a limit is not supported; every null is filled");
+    }
+    return Expr.#of(fill(this.#parts(), true));
+  }
+
+  /** Each null replaced by the nearest value after it, as `forwardFill`. */
+  backwardFill(limit?: number): Expr {
+    if (limit !== undefined) {
+      throw new UnsupportedOperation("backwardFill: a limit is not supported; every null is filled");
+    }
+    return Expr.#of(fill(this.#parts(), false));
+  }
+
+  /** Each null between two values on the line between them by row position ("linear"); nulls before the first and after the last stay null. */
+  interpolate(method: "linear" | "nearest" = "linear"): Expr {
+    if (method === "nearest") {
+      throw new UnsupportedOperation("interpolate: the method 'nearest' is not supported; only 'linear' is");
+    }
+    if (method !== "linear") {
+      throw new RangeError(`interpolate: method must be 'linear' or 'nearest', not ${JSON.stringify(method)}`);
+    }
+    return Expr.#of(interpolate(this.#parts()));
+  }
+
+  // ---- namespaces ----
+
+  /** The string functions of this expression (text.ts). */
+  get str(): ExprStringNameSpace {
+    return stringNamespace(this.#parts(), (lower, name, hasAgg) => new Expr(lower, name, hasAgg));
+  }
+
+  /** The temporal functions of this expression (dates.ts). */
+  get dt(): ExprDateTimeNameSpace {
+    return dateNamespace(this.#parts(), (lower, name, hasAgg) => new Expr(lower, name, hasAgg));
+  }
+
+  /** The same as `dt`: nodejs-polars' name of the temporal functions. */
+  get date(): ExprDateTimeNameSpace {
+    return this.dt;
+  }
+}
+
+/** The rank methods polars has; "ordinal" and "random" are refused. */
+export type RankMethod = "average" | "min" | "max" | "dense" | "ordinal" | "random";
+
+/** The options of `over`, in the shape of nodejs-polars. */
+export interface OverOptions {
+  /** The partition columns: names or `col(name)`, one or an array. */
+  readonly partitionBy?: string | Expr | readonly (string | Expr)[] | undefined;
+  /** The order the running and rolling windows inside read rows in: columns, one or an array. */
+  readonly orderBy?: string | Expr | readonly (string | Expr)[] | undefined;
+  /** Whether `orderBy` sorts from the largest value; false when undefined. */
+  readonly descending?: boolean | undefined;
+  /** Whether the nulls of `orderBy` come last; false (nulls first) when undefined. */
+  readonly nullsLast?: boolean | undefined;
+  /** "group_to_rows": any other strategy is refused. */
+  readonly mappingStrategy?: "group_to_rows" | "join" | "explode" | undefined;
+}
+
+/** The options of the rolling functions, in the shape of nodejs-polars. */
+export interface RollingOptions {
+  /** The number of rows each window reads, at least 1. */
+  readonly windowSize: number;
+  /** Refused: a window frame has no weights. */
+  readonly weights?: null | undefined;
+  /** The fewest rows that are not null a window needs, from 1 to `windowSize`; `windowSize` when undefined. */
+  readonly minPeriods?: number | undefined;
+  /** The same as `minPeriods`, polars' newer name. */
+  readonly minSamples?: number | undefined;
+  /** Refused: the window is the rows up to the current one. */
+  readonly center?: boolean | undefined;
+}
+
+function flagOf(verb: string, what: string, value: unknown): boolean {
+  if (value === undefined) {
+    return false;
+  }
+  if (typeof value !== "boolean") {
+    throw new TypeError(`${verb}: ${what} must be a boolean`);
+  }
+  return value;
+}
+
+/** A count of rows at least 1. */
+function countArg(verb: string, what: string, value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+    throw new TypeError(`${verb}: ${what} must be a whole number`);
+  }
+  if (value < 1) {
+    throw new RangeError(`${verb}: ${what} must be at least 1, not ${value}`);
+  }
+  return value;
+}
+
+/** A row distance, a whole number. */
+function rowsArg(verb: string, value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+    throw new TypeError(`${verb}: n must be a whole number, the number of rows`);
+  }
+  return value;
+}
+
+/** The parts of the key columns `values` names: names and `col(name)`, in arrays or not. */
+function keysOf(verb: string, values: readonly unknown[]): Parts[] {
+  return values.flat().map((item) => {
+    if (typeof item === "string") {
+      return partsOf(col(item));
+    }
+    if (!(item instanceof Expr)) {
+      throw new TypeError(`${verb} takes column names and col(...), not ${item === null ? "null" : typeof item}`);
+    }
+    return partsOf(item);
+  });
 }
 
 /** What an Expr's lowering needs of it. */
