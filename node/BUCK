@@ -179,6 +179,15 @@ c_shared_lib(
     out = "libkomira_fake_v1_12_no_run.so",
 )
 
+# And 1.15 without komira_bound_source, which the stand-in never has.
+c_shared_lib(
+    name = "fake_v1_15_no_bound",
+    srcs = ["tests/fake_sql.c"],
+    headers = ["arrow_c.h"],
+    copts = ["-DFAKE_VERSION=1015"],
+    out = "libkomira_fake_v1_15_no_bound.so",
+)
+
 # A stand-in whose parquet_schema and plan_render results hold the capacity the
 # addon passed and the length the call reported.
 c_shared_lib(
@@ -208,6 +217,7 @@ node_binding_test(
         "fake/libkomira_fake_v1_8_no_plan.so": ":fake_v1_8_no_plan",
         "fake/libkomira_fake_v1_11_no_source.so": ":fake_v1_11_no_source",
         "fake/libkomira_fake_v1_12_no_run.so": ":fake_v1_12_no_run",
+        "fake/libkomira_fake_v1_15_no_bound.so": ":fake_v1_15_no_bound",
     },
 )
 
@@ -243,6 +253,7 @@ _DEVTOOLS = "//node/devtools:modules"
 
 _SRCS = [
     "src/arrow_import.ts",
+    "src/cloud_options.ts",
     "src/cpu.ts",
     "src/credentials.ts",
     "src/datatypes.ts",
@@ -255,11 +266,14 @@ _SRCS = [
     "src/join.ts",
     "src/native.ts",
     "src/options.ts",
+    "src/order.ts",
     "src/plan_tree.ts",
     "src/plan_window.ts",
     "src/plan_wire.ts",
     "src/platform.ts",
+    "src/reshape.ts",
     "src/result.ts",
+    "src/scan.ts",
     "src/scope.ts",
     "src/session.ts",
     "src/sink.ts",
@@ -284,7 +298,10 @@ _TESTS = [
     "tests/frame_engine.test.ts",
     "tests/frame_goldens.test.ts",
     "tests/frame_join.test.ts",
+    "tests/frame_reshape.test.ts",
+    "tests/frame_reshape_run.test.ts",
     "tests/frame_run.test.ts",
+    "tests/frame_sources.test.ts",
     "tests/frame_text.test.ts",
     "tests/frame_verbs.test.ts",
     "tests/frame_window.test.ts",
@@ -307,6 +324,7 @@ _TEST_MODULES = [
     "tests/default_session_worker.ts",
     "tests/frame_programs.ts",
     "tests/helpers.ts",
+    "tests/reshape_programs.ts",
 ]
 
 # The frame programs and the renderer of an answer, for the ts_polars tests,
@@ -323,7 +341,8 @@ _TEST_MODULES = [
     ]
 ]
 
-# The plan bytes of each frame program with a golden (tests/frame_programs.ts):
+# The plan bytes of each frame program with a golden (tests/frame_programs.ts
+# and tests/reshape_programs.ts):
 # one directory of `<program>.hex`, which :package_test's frame_goldens test
 # holds the TypeScript programs to and python/tests' frame_plan_goldens test
 # the same programs written with komira.pl.
@@ -333,6 +352,15 @@ filegroup(
         f.removeprefix("tests/fixtures/frame_plans/"): f
         for f in glob(["tests/fixtures/frame_plans/*.hex"])
     },
+    visibility = ["komira//python/tests:"],
+)
+
+# The answers of the programs of tests/reshape_programs.ts, which
+# :package_test's frame_reshape_run test holds the TypeScript programs to and
+# python/tests' frame_reshape_run test the same programs written with
+# komira.pl.
+export_file(
+    name = "tests/fixtures/reshape_answers.json",
     visibility = ["komira//python/tests:"],
 )
 
@@ -558,7 +586,8 @@ npm_tarball(
 # CommonJS; and install/objectstore.test.ts binds Parquet objects of the
 # loopback S3 and Azure stand-ins (install/store_fakes.ts, port 0 on
 # 127.0.0.1, checking each request's signature) with `files` and
-# Session.addSqlBinding, and holds their rows and column types to the same
+# Session.addSqlBinding, scans them with scanParquet by `files` and by
+# `cloudOptions`, and holds their rows and column types to the same
 # bytes read locally, and a wrong credential to the store's refusal, naming
 # no secret. Once per pinned Node.js line, 22, 24 and 26 (`[node_22]`,
 # `[node_24]`, `[node_26]`), each its own action; a package npm marks as
@@ -716,6 +745,8 @@ node_binding_test(
         "fixtures/plan_proto/plan.proto": "komira//src/plan_proto:plan.proto",
         "fixtures/plan_proto/plan_vocabulary.proto": "komira//src/plan_proto:plan_vocabulary.proto",
         "fixtures/plan_wire_golden": "komira//src/plan_wire:golden_fixtures",
+        "fixtures/reshape_answers.json": ":tests/fixtures/reshape_answers.json",
+        "fixtures/trips.csv": "komira//src/tests/e2e/ts_polars_e2e:fixtures/trips.csv",
         "fixtures/two_columns.parquet": "komira//src/so:tests/fixtures/two_columns.parquet",
         "package.json": "package.json",
         # The README and the task example its object-store section shows (tests/files.test.ts).

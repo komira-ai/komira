@@ -184,14 +184,22 @@ def test_read_database_connection_takes_the_sqlite_strings_and_refuses_the_rest(
             )
         finally:
             connection.close()
-        secret = "postgresql://app:secret@db.example.com:5432/crm"
+        pg_spelling = 'pass connection="postgresql://<user>:<password>@<host>[:<port>]/<database>"'
+        failed(
+            lambda: kpl.read_database(ALL, "postgresql://app@db.example.com:5432/crm?sslmode=require", session=s),
+            komira.CredentialsError,
+            "CREDENTIAL_UNBOUND",
+            "bind",
+            "CREDENTIAL_UNBOUND: read_database(connection=...) has no password, which komira reads from the URL "
+            f"alone (no ~/.pgpass, no environment): {pg_spelling}",
+        )
         e = failed(
-            lambda: kpl.read_database(ALL, secret, session=s),
+            lambda: kpl.read_database_uri(ALL, "postgres://app:secret@db.example.com/crm?sslmode=disable", session=s),
             komira.UnsupportedOperation,
             "DATABASE_LOCATION_REFUSED",
             "bind",
-            "DATABASE_LOCATION_REFUSED: read_database(connection=...) is a postgresql URL, which komira does "
-            f"not read yet: {spelling}",
+            "DATABASE_LOCATION_REFUSED: read_database_uri(uri=...) has an sslmode other than verify-full or "
+            "require, which komira does not read: write sslmode=verify-full (the default) or sslmode=require",
         )
         assert "secret" not in str(e), str(e)
         failed(

@@ -12,10 +12,12 @@
 #   - JSON Bool                          -> Bool
 #   - JSON String                        -> String (Utf8 with i32 offsets)
 #   - JSON Null                          -> NULL bottom (promotable)
-#   - JSON Array  / JSON Object          -> not inferred: raises with a
-#     hint to pass an explicit schema (LIST / STRUCT / MAP recursive
-#     inference is possible future work; the explicit-schema materializer
-#     reads them).
+#   - JSON Object                        -> STRUCT whose fields are the union
+#     of the keys seen, each typed by this lattice (nested_inference.mojo);
+#     one level only: an object or an array inside the object is refused.
+#   - JSON Array                         -> not inferred: raises with a
+#     hint to pass an explicit schema (LIST inference is possible future
+#     work; the explicit-schema materializer reads it).
 #
 # Promotion lattice ("inference precedence"):
 #
@@ -23,6 +25,7 @@
 #       NULL  <  Bool
 #       NULL  <  String
 #       Int64 + Float64  ->  Float64
+#       NULL  <  STRUCT  (STRUCT against a scalar is a conflict)
 #       any T1 + T2 (mixed numeric/bool/string) -> conflict: raises
 #         clearly on mismatch so the user can supply an explicit schema
 #         via `ctx.read_json_batch(path, schema)` (a STRING column that
@@ -46,6 +49,8 @@
 #   - Internal byte indexing uses Span subscripting (Mojo lowers without
 #     bounds-check overhead in -O3).
 #
+# The lattice tags and the scalar classifier are in inference_lattice.mojo.
+#
 # Cross-references:
 #   - Stage 1 structural index: `json_index.structural_index`.
 #   - Typed materializer (companion read path):
@@ -64,15 +69,29 @@ from async_rt.runtime.parallel_fork_join import (
     parallel_fork_join,
     parallel_fork_join_serial,
 )
-from arrow.arrow_types import ArrowType
-from arrow.schema import Field, Schema, SchemaBuilder
+from arrow.schema import Schema
 from containers.slab import Slab
 
 from jsonl.columnar_materializer import _compute_jsonl_line_ranges
+from jsonl.inference_lattice import (
+    INF_NULL,
+    INF_STRING,
+    INF_STRUCT,
+    INF_MIXED_STRING,
+    _heterogeneous_error,
+    _promote_pair,
+    _scalar_tag_at,
+)
+from jsonl.nested_inference import (
+    StructChildren,
+    array_value_error,
+    build_inferred_schema,
+    infer_object_into,
+    merge_partial_with_children_into,
+)
 from json_index.input_limits import check_json_column_count
 from jsonl.key_dispatch import KeyRegistryBuilder
 from jsonl.key_unescape import key_has_escape, unescape_key
-from jsonl.line_check import _byte_text
 from json_index.simd_primitives import (
     TAG_OPEN_BRACE,
     TAG_CLOSE_BRACE,
@@ -91,202 +110,22 @@ from json_index.structural_index import (
 
 
 # =============================================================================
-# Inferred-type lattice — internal representation
-# =============================================================================
-#
-# We use a UInt8 tag rather than an enum so the per-column inferred
-# state list is a flat List[UInt8] (cheap to mutate, no per-element
-# heap). The tag maps to ArrowType as follows:
-
-comptime INF_NULL: UInt8 = 0          # Lattice bottom — promotable
-comptime INF_INT64: UInt8 = 1         # JSON Number, integer
-comptime INF_FLOAT64: UInt8 = 2       # JSON Number, decimal / exponent
-comptime INF_BOOL: UInt8 = 3          # true / false literal
-comptime INF_STRING: UInt8 = 4        # JSON string literal
-comptime INF_MIXED_STRING: UInt8 = 5  # Heterogeneous (raises; never
-                                   # mapped to an Arrow type)
-
-
-@always_inline
-def _inferred_to_arrow(tag: UInt8) -> ArrowType:
-    """Map an internal lattice tag to the public ArrowType.
-
-    Lattice tags map 1:1 to Arrow types except `INF_NULL`, which
-    surfaces as `ArrowType.NULL` (all-null column — the wide-default
-    lattice bottom; a future re-read promotes the column to whatever
-    type non-null values resolve to)."""
-    if tag == INF_INT64:
-        return ArrowType.INT64
-    elif tag == INF_FLOAT64:
-        return ArrowType.FLOAT64
-    elif tag == INF_BOOL:
-        return ArrowType.BOOL
-    elif tag == INF_STRING:
-        return ArrowType.STRING
-    elif tag == INF_MIXED_STRING:
-        # Mixed-type columns cannot be materialized through the existing
-        # parser path (the STRING-column-with-unquoted-scalar arm in
-        # `columnar_materializer` raises), so reaching this
-        # arm at schema-emit time is a programmer-error.
-        # `_promote_pair` raises before we ever map MIXED to ArrowType.
-        return ArrowType.STRING
-    else:
-        # INF_NULL — all-null column.
-        return ArrowType.NULL
-
-
-# =============================================================================
-# Type promotion (lattice join)
-# =============================================================================
-#
-# Combines the existing per-column inferred tag with the observed type
-# from a new record:
-#   * NULL is the bottom — any T promotes NULL to T (and back).
-#   * Int64 + Float64 -> Float64 (the only allowed numeric widening).
-#   * Same-type joins stay at that type.
-#   * Cross-family (Int/Float vs Bool vs String) -> MIXED, which is
-#     surfaced by raising at `infer_jsonl_schema` exit time.
-
-
-@always_inline
-def _promote_pair(curr: UInt8, observed: UInt8) raises -> UInt8:
-    """Lattice join of `curr` (existing column tag) and `observed`
-    (new record's value tag).
-
-    Raises (with a helpful message) if the join would yield
-    INF_MIXED_STRING — a mixed-type column cannot be materialized
-    through the existing parsers, so the inferrer is the right place
-    to surface the conflict. Callers can recover by supplying an
-    explicit schema via `ctx.read_json_batch(path, schema)`."""
-    if curr == observed:
-        return curr
-    # NULL is bottom — any non-NULL absorbs.
-    if curr == INF_NULL:
-        return observed
-    if observed == INF_NULL:
-        return curr
-    # Int64 + Float64 -> Float64.
-    if (curr == INF_INT64 and observed == INF_FLOAT64) or (
-        curr == INF_FLOAT64 and observed == INF_INT64
-    ):
-        return INF_FLOAT64
-    # Cross-family conflict.
-    return INF_MIXED_STRING
-
-
-# =============================================================================
-# Scalar classification — peek-value-type
-# =============================================================================
-#
-# Given a byte range [start, end) holding the scalar value (after
-# whitespace trim), classify it as INT64 / FLOAT64 / BOOL / NULL.
-# String values are classified separately at the structural-tape walk
-# (TAG_QUOTE_OPEN at the value position bypasses this fn).
-
-
-@always_inline
-def _is_digit(b: UInt8) -> Bool:
-    return b >= UInt8(0x30) and b <= UInt8(0x39)  # '0'..'9'
-
-
-@always_inline
-def _is_ws(b: UInt8) -> Bool:
-    """Per RFC 8259 §2 JSON whitespace: space, tab, LF, CR."""
-    return (
-        b == UInt8(0x20)
-        or b == UInt8(0x09)
-        or b == UInt8(0x0A)
-        or b == UInt8(0x0D)
-    )
-
-
-def _classify_scalar(bytes: Span[UInt8, _], start: Int, end: Int) raises -> UInt8:
-    """Classify a scalar JSON value (number / true / false / null) in
-    `bytes[start:end]` to an INF_* lattice tag.
-
-    Whitespace at the boundaries is assumed already trimmed by the
-    caller (the structural-index walker handles this).
-
-    Raises if the scalar is unrecognized — surfaces the offending byte
-    range so the user can inspect."""
-    if end <= start:
-        raise Error(
-            "_classify_scalar: empty scalar at byte " + String(start)
-        )
-    var first = bytes[start]
-    # Bool: 'true' (4 chars) or 'false' (5 chars).
-    if first == UInt8(0x74):  # 't'
-        return INF_BOOL
-    if first == UInt8(0x66):  # 'f'
-        return INF_BOOL
-    # Null literal.
-    if first == UInt8(0x6E):  # 'n'
-        return INF_NULL
-    # Number: starts with '-' or digit. Scan the byte range for `.` or
-    # `e` / `E` to distinguish Int64 vs Float64.
-    if first == UInt8(0x2D) or _is_digit(first):  # '-' or digit
-        var has_float_marker = False
-        for i in range(start, end):
-            var b = bytes[i]
-            if b == UInt8(0x2E) or b == UInt8(0x65) or b == UInt8(0x45):
-                # '.' or 'e' or 'E'
-                has_float_marker = True
-                break
-        if has_float_marker:
-            return INF_FLOAT64
-        return INF_INT64
-    # Anything else is malformed JSON — the caller's structural walk
-    # should have raised already, but defensively surface the issue.
-    raise Error(
-        "_classify_scalar: unrecognized scalar starting with "
-        + _byte_text(first)
-        + " at byte "
-        + String(start)
-    )
-
-
-# =============================================================================
-# Column-name registry — first-seen key insertion order
-# =============================================================================
-#
-# We do NOT use a Mojo Dict here — its API is awkward for the
-# "insert-if-absent, return index" pattern. A linear-scan List of
-# `String` is fast enough for the typical column count (≤ 30 in
-# practice); the hot paths use `KeyRegistryBuilder` from
-# `jsonl.key_dispatch`.
-
-
-def _lookup_or_insert(
-    mut names: List[String],
-    mut inferred: List[UInt8],
-    var key: String,
-) -> Int:
-    """Linear-scan for `key` in `names`. If found, return its index.
-    Otherwise append (`key`, INF_NULL) and return the new index.
-
-    `key` is consumed (moved into the names List on insert; dropped on
-    hit). Caller must transfer via `key^`."""
-    var n = len(names)
-    for i in range(n):
-        if names[i] == key:
-            return i
-    names.append(key^)
-    inferred.append(INF_NULL)
-    return n
-
-
-# =============================================================================
 # Public entry point — infer_jsonl_schema
 # =============================================================================
 
 
-def infer_jsonl_schema(bytes: Span[UInt8, _]) raises -> Schema:
+def infer_jsonl_schema(
+    bytes: Span[UInt8, _], null_fields_as_string: Bool = True
+) raises -> Schema:
     """Wide-default schema inferrer for a JSONL byte stream.
 
     Walks the Stage 1 structural index once, collecting per-key
     observed types and merging via the lattice (`_promote_pair`).
     Emits a Schema whose fields are first-seen-key insertion order,
     all nullable=True, with the lattice-resolved Arrow type per column.
+    A STRUCT column's field null in every record is STRING, or NULL with
+    `null_fields_as_string=False`, for a caller that merges the schema with
+    other files' first (`nested_inference.build_inferred_schema`).
 
     Algorithm (wide-default):
       1. Build structural index over `bytes`.
@@ -294,10 +133,9 @@ def infer_jsonl_schema(bytes: Span[UInt8, _]) raises -> Schema:
          - Look up or insert the key in the column registry.
          - Peek the value at structural tape position `t`:
              TAG_QUOTE_OPEN  -> INF_STRING
-             TAG_OPEN_BRACE  -> raise (nested struct inference is
-                                 not supported)
-             TAG_OPEN_BRACKET-> raise (nested list inference is not
-                                 supported)
+             TAG_OPEN_BRACE  -> INF_STRUCT, its fields folded in
+                                 (nested_inference.mojo)
+             TAG_OPEN_BRACKET-> raise (list inference is not supported)
              else            -> scalar (classify via _classify_scalar)
          - Promote `inferred[ki]` with the observed type.
       3. After all records consumed, build a Schema with one Field
@@ -314,7 +152,8 @@ def infer_jsonl_schema(bytes: Span[UInt8, _]) raises -> Schema:
       * Heterogeneous types in the same column (cross-family
         Int/Float vs Bool vs String). Recovery: supply an explicit
         schema via `ctx.read_json_batch(path, schema)`.
-      * Nested object / array values (not inferred).
+      * An array value, an object inside an object, or a struct column that
+        only ever held `{}` (not inferred).
 
     Performance: one pass over the structural index + one pass at
     schema-build time. The inference cost is dominated by the
@@ -328,7 +167,7 @@ def infer_jsonl_schema(bytes: Span[UInt8, _]) raises -> Schema:
     into `materialize_jsonl_to_batch` and skip the second full-file
     Stage-1 SIMD walk (one full pass over the input saved)."""
     var idx = build_structural_index(bytes)
-    return _infer_jsonl_schema_from_index(bytes, idx)
+    return _infer_jsonl_schema_from_index(bytes, idx, null_fields_as_string)
 
 
 def infer_jsonl_schema_with_index(
@@ -383,16 +222,19 @@ struct _PartialInferOut(Movable, Deinitable):
 
     var names: List[String]
     var inferred: List[UInt8]
+    var children: List[StructChildren]
     var index: StructuralIndex
 
     def __init__(
         out self,
         var names: List[String],
         var inferred: List[UInt8],
+        var children: List[StructChildren],
         var index: StructuralIndex,
     ):
         self.names = names^
         self.inferred = inferred^
+        self.children = children^
         self.index = index^
 
     def into_index(deinit self) -> StructuralIndex:
@@ -447,8 +289,9 @@ struct _InferPartialWork[byte_o: Origin[mut=False]](ChunkWork):
         var idx = build_structural_index(slice)
         var names = List[String]()
         var inferred = List[UInt8]()
-        _infer_partial_into(slice, idx, names, inferred)
-        var out = _PartialInferOut(names^, inferred^, idx^)
+        var children = List[StructChildren]()
+        _infer_partial_with_children_into(slice, idx, names, inferred, children)
+        var out = _PartialInferOut(names^, inferred^, children^, idx^)
         var op = UnsafePointer(to=out_slot).bitcast[
             Optional[_PartialInferOut]
         ]()
@@ -663,14 +506,15 @@ def _infer_parallel_into_impl[
     # ---------------------------------------------------------------------
     var merged_names = List[String]()
     var merged_inferred = List[UInt8]()
+    var merged_children = List[StructChildren]()
     var part_indices = List[StructuralIndex]()
     var m = 0
     while m < k:
         ref slot = fj_out.get_mut_interior(m)
         var partial = slot.take()
-        _merge_partial_into(
-            merged_names, merged_inferred,
-            partial.names, partial.inferred,
+        merge_partial_with_children_into(
+            merged_names, merged_inferred, merged_children,
+            partial.names, partial.inferred, partial.children,
         )
         # Consume the partial: its index is handed to the caller; names +
         # inferred (already merged above) drop inside `into_index` via the
@@ -682,20 +526,21 @@ def _infer_parallel_into_impl[
     # Same ceiling as the serial inferrer, stated on the MERGED name set --
     # each worker's partial can be under the cap while their union is not.
     check_json_column_count(len(merged_names))
-    var sb = SchemaBuilder()
-    for i in range(len(merged_names)):
-        var at = _inferred_to_arrow(merged_inferred[i])
-        sb.add_field(Field(merged_names[i].copy(), at, True))
+    var schema = build_inferred_schema(
+        merged_names, merged_inferred, merged_children
+    )
     # Hand the per-worker indices + boundaries off to the
     # caller via the mut `partitions` out-arg.
     partitions.los = los^
     partitions.his = his^
     partitions.indices = part_indices^
-    return sb.build()
+    return schema^
 
 
 def _infer_jsonl_schema_from_index(
-    bytes: Span[UInt8, _], ref idx: StructuralIndex
+    bytes: Span[UInt8, _],
+    ref idx: StructuralIndex,
+    null_fields_as_string: Bool = True,
 ) raises -> Schema:
     """Core inferrer over an already-built structural index. Shared by
     `infer_jsonl_schema` (builds the index, discards it) and
@@ -703,15 +548,16 @@ def _infer_jsonl_schema_from_index(
     Takes `idx` by `ref` — NO copy of the (large) offsets/tags Lists."""
     var column_names = List[String]()
     var column_inferred = List[UInt8]()
-    _infer_partial_into(bytes, idx, column_names, column_inferred)
+    var column_children = List[StructChildren]()
+    _infer_partial_with_children_into(
+        bytes, idx, column_names, column_inferred, column_children
+    )
 
     # Build the Schema. All fields are nullable=True (inference cannot prove
     # non-null from a sample).
-    var sb = SchemaBuilder()
-    for i in range(len(column_names)):
-        var at = _inferred_to_arrow(column_inferred[i])
-        sb.add_field(Field(column_names[i].copy(), at, True))
-    return sb.build()
+    return build_inferred_schema(
+        column_names, column_inferred, column_children, null_fields_as_string
+    )
 
 
 def _infer_partial_into(
@@ -720,9 +566,48 @@ def _infer_partial_into(
     mut column_names: List[String],
     mut column_inferred: List[UInt8],
 ) raises:
+    """`_infer_partial_with_children_into` for a caller that keeps only the
+    column names and tags: the fields of a STRUCT column are not kept."""
+    var column_children = List[StructChildren]()
+    for _ in range(len(column_names)):
+        column_children.append(StructChildren())
+    _infer_partial_with_children_into(
+        bytes, idx, column_names, column_inferred, column_children
+    )
+
+
+def _merge_partial_into(
+    mut dst_names: List[String],
+    mut dst_inferred: List[UInt8],
+    src_names: List[String],
+    src_inferred: List[UInt8],
+) raises:
+    """`merge_partial_with_children_into` for partials that keep only the
+    column names and tags: a STRUCT column joins with no fields."""
+    var dst_children = List[StructChildren]()
+    for _ in range(len(dst_names)):
+        dst_children.append(StructChildren())
+    var src_children = List[StructChildren]()
+    for _ in range(len(src_names)):
+        src_children.append(StructChildren())
+    merge_partial_with_children_into(
+        dst_names, dst_inferred, dst_children,
+        src_names, src_inferred, src_children,
+    )
+
+
+def _infer_partial_with_children_into(
+    bytes: Span[UInt8, _],
+    ref idx: StructuralIndex,
+    mut column_names: List[String],
+    mut column_inferred: List[UInt8],
+    mut column_children: List[StructChildren],
+) raises:
     """Walk one structural index and accumulate per-column observed-type
     lattice cells into the caller's parallel `(column_names,
-    column_inferred)` lists (first-seen insertion order).
+    column_inferred, column_children)` lists (first-seen insertion order;
+    `column_children` holds the fields of a STRUCT column, empty for the
+    others).
 
     Factored out of `_infer_jsonl_schema_from_index` so the PARALLEL
     inferrer (`infer_jsonl_schema_parallel`) can run this per line-range
@@ -752,7 +637,6 @@ def _infer_partial_into(
             s_i = s_i + 1
 
     var tape_len = idx.size()
-    var input_len = len(bytes)
     # The decoded spelling of a key that holds an escape, reused per key.
     var key_buf = List[UInt8]()
 
@@ -815,6 +699,22 @@ def _infer_partial_into(
                     + String(colon_offset)
                     + ")"
                 )
+            # Lookup-or-insert by byte span (O(1) avg hash hit; String
+            # allocation only on first-seen insert). The column is named by
+            # the text the key spells, as the reader looks it up
+            # (key_unescape.mojo).
+            var ki: Int
+            if key_has_escape(bytes[key_start:key_end]):
+                unescape_key(bytes[key_start:key_end], key_buf)
+                ki = builder.lookup_or_insert_bytes(key_buf)
+            else:
+                ki = builder.lookup_or_insert_bytes(bytes[key_start:key_end])
+            # Grow the parallel lists to keep in lockstep with the builder's
+            # column count (the builder appended a new column iff
+            # ki == len(column_inferred)).
+            if ki == len(column_inferred):
+                column_inferred.append(INF_NULL)
+                column_children.append(StructChildren())
             var value_tag = idx.tags[t]
             var observed: UInt8
             if value_tag == TAG_QUOTE_OPEN:
@@ -828,57 +728,25 @@ def _infer_partial_into(
                     )
                 t += 1  # quote_close
                 observed = INF_STRING
-            elif value_tag == TAG_OPEN_BRACE or value_tag == TAG_OPEN_BRACKET:
-                # Nested types (LIST / STRUCT / MAP) surface as an
-                # inference-not-supported error. Users who need nested
-                # columns can supply an explicit schema via
-                # `ctx.read_json_batch(path, schema)`.
+            elif value_tag == TAG_OPEN_BRACE:
+                # An object value: a STRUCT column; its fields are folded
+                # into `column_children[ki]` (nested_inference.mojo).
+                infer_object_into(
+                    bytes, idx, t, builder.name_at(ki), column_children[ki]
+                )
+                observed = INF_STRUCT
+            elif value_tag == TAG_OPEN_BRACKET:
+                # LIST is not inferred; an explicit schema reads it.
                 raise Error(
-                    "infer_jsonl_schema: nested JSON value (object or"
-                    " array) at byte "
-                    + String(Int(idx.offsets[t]))
-                    + " — wide-default inference of LIST / STRUCT /"
-                    + " MAP is not supported. Pass an explicit"
-                    + " schema via ctx.read_json_batch(path, schema)"
-                    + " to read this file."
+                    array_value_error(
+                        builder.name_at(ki), Int(idx.offsets[t])
+                    )
                 )
             else:
-                # Scalar value (number / true / false / null). Compute
-                # its byte range = colon_offset+1 .. next-tape-pos
-                # (or end of input if at the tail).
-                var next_tape_pos: Int
-                if t < tape_len:
-                    next_tape_pos = Int(idx.offsets[t])
-                else:
-                    next_tape_pos = input_len
-                var s_start = colon_offset + 1
-                while s_start < next_tape_pos and _is_ws(bytes[s_start]):
-                    s_start += 1
-                var s_end = next_tape_pos
-                while s_end > s_start and _is_ws(bytes[s_end - 1]):
-                    s_end -= 1
-                if s_end <= s_start:
-                    raise Error(
-                        "infer_jsonl_schema: empty scalar value after"
-                        " key at byte "
-                        + String(quote_open_offset)
-                    )
-                observed = _classify_scalar(bytes, s_start, s_end)
-            # Lookup-or-insert by byte span (O(1)
-            # avg hash hit; String allocation only on first-seen insert).
-            # The column is named by the text the key spells, as the
-            # reader looks it up (key_unescape.mojo).
-            var ki: Int
-            if key_has_escape(bytes[key_start:key_end]):
-                unescape_key(bytes[key_start:key_end], key_buf)
-                ki = builder.lookup_or_insert_bytes(key_buf)
-            else:
-                ki = builder.lookup_or_insert_bytes(bytes[key_start:key_end])
-            # Grow the parallel `column_inferred` list to keep in lockstep
-            # with the builder's column count (the builder appended a new
-            # column iff ki == len(column_inferred)).
-            if ki == len(column_inferred):
-                column_inferred.append(INF_NULL)
+                # Scalar value (number / true / false / null).
+                observed = _scalar_tag_at(
+                    bytes, idx, t, colon_offset, quote_open_offset
+                )
             var promoted = _promote_pair(column_inferred[ki], observed)
             if promoted == INF_MIXED_STRING:
                 # Heterogeneous types across rows — surface clearly so
@@ -888,16 +756,9 @@ def _infer_partial_into(
                 # fallback would just defer the failure to materialize
                 # time with a less helpful error.
                 raise Error(
-                    "infer_jsonl_schema: heterogeneous types for column"
-                    " '"
-                    + builder.name_at(ki)
-                    + "' across records (existing="
-                    + _inferred_tag_name(column_inferred[ki])
-                    + ", observed="
-                    + _inferred_tag_name(observed)
-                    + "). Wide-default inference requires uniform"
-                    + " types per column. Recovery: pass an explicit"
-                    + " schema via ctx.read_json_batch(path, schema)."
+                    _heterogeneous_error(
+                        builder.name_at(ki), column_inferred[ki], observed
+                    )
                 )
             column_inferred[ki] = promoted
 
@@ -928,100 +789,3 @@ def _infer_partial_into(
         column_names.append(final_names[i].copy())
 
 
-# =============================================================================
-# PARALLEL schema inference (line-range sharded).
-# =============================================================================
-
-
-def _merge_partial_into(
-    mut dst_names: List[String],
-    mut dst_inferred: List[UInt8],
-    src_names: List[String],
-    src_inferred: List[UInt8],
-) raises:
-    """Merge a partial `(src_names, src_inferred)` into the running
-    `(dst_names, dst_inferred)` accumulator via the wide-default lattice.
-
-    For each src column: look up (or insert, preserving first-seen order)
-    the column in dst, then promote dst's cell with src's observed cell via
-    `_promote_pair`. Because partitions are processed in FILE ORDER and dst
-    starts from worker 0, the resulting insertion order is identical to the
-    single-thread first-seen order — so the emitted Schema is byte-identical
-    to the serial inferrer's. Heterogeneous-type promotion (INF_MIXED_STRING)
-    raises here exactly as it would in the serial walk.
-    """
-    for i in range(len(src_names)):
-        var ki = _lookup_or_insert(
-            dst_names, dst_inferred, src_names[i].copy()
-        )
-        var promoted = _promote_pair(dst_inferred[ki], src_inferred[i])
-        if promoted == INF_MIXED_STRING:
-            raise Error(
-                "infer_jsonl_schema: heterogeneous types for column '"
-                + dst_names[ki]
-                + "' across records (existing="
-                + _inferred_tag_name(dst_inferred[ki])
-                + ", observed="
-                + _inferred_tag_name(src_inferred[i])
-                + "). Wide-default inference requires uniform types"
-                + " per column. Recovery: pass an explicit schema via"
-                + " ctx.read_json_batch(path, schema)."
-            )
-        dst_inferred[ki] = promoted
-
-
-# =============================================================================
-# Helpers
-# =============================================================================
-
-
-def _bytes_to_string(bytes: Span[UInt8, _], start: Int, end: Int) -> String:
-    """Build a Mojo `String` from a byte range. No escape decoding
-    (JSON key strings cannot contain `\\uXXXX` per RFC 8259 in a sane
-    schema; non-ASCII bytes are valid UTF-8 and copied verbatim).
-
-    A single bulk byte-slice copy via `String(unsafe_from_utf8=...)` — the
-    same idiom the ORC / Avro readers use. A per-character
-    `out += chr(Int(b))` loop would grow one heap String PER BYTE and
-    RE-ENCODE bytes >127, mangling multi-byte UTF-8 keys; here raw bytes
-    are preserved verbatim (correct UTF-8)."""
-    return String(unsafe_from_utf8=bytes[start:end])
-
-
-@always_inline
-def _write_inferred_tag_name[W: Writer](mut writer: W, tag: UInt8):
-    """WRITE what `_inferred_tag_name` returns. ⚠ THIS WRITES; IT DOES NOT RETURN.
-
-    The arms live here so no string constant is ever SELECTED and
-    returned. A literal-returning ladder lowers to two parallel
-    (pointer, length) constant arrays whose two call-site references
-    an `--emit shared-lib` link binds INDEPENDENTLY, and a shared library
-    can bind such a pair CROSSED and take the host interpreter down with
-    it."""
-    if tag == INF_NULL:
-        writer.write(String("NULL"))
-        return
-    elif tag == INF_INT64:
-        writer.write(String("Int64"))
-        return
-    elif tag == INF_FLOAT64:
-        writer.write(String("Float64"))
-        return
-    elif tag == INF_BOOL:
-        writer.write(String("Bool"))
-        return
-    elif tag == INF_STRING:
-        writer.write(String("String"))
-        return
-    else:
-        writer.write(String("MIXED"))
-        return
-
-
-@always_inline
-def _inferred_tag_name(tag: UInt8) -> String:
-    """Human-readable name for an internal lattice tag — used in the
-    heterogeneous-type error message."""
-    var out = String()
-    _write_inferred_tag_name(out, tag)
-    return out^

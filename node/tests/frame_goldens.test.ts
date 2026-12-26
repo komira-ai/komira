@@ -1,4 +1,5 @@
-// The plan bytes of each frame program (frame_programs.ts) with a golden equal
+// The plan bytes of each frame program (frame_programs.ts and
+// reshape_programs.ts) with a golden equal
 // its golden, tests/fixtures/frame_plans/<program>.hex, byte for byte. The
 // same file holds komira's polars-shaped Python frame to the same program
 // (python/tests/test_frame_plan_goldens.py), so a program written in either
@@ -15,13 +16,17 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { planBytes, type SourceReader } from "../src/frame.ts";
+import { planBytes } from "../src/frame.ts";
 import { csvTarget, ndjsonTarget, parquetTarget } from "../src/sink.ts";
 import * as k from "../src/index.ts";
 import { field } from "../src/plan_tree.ts";
 import { arrowId, decode, encode, type ArrowName, type Message } from "../src/plan_wire.ts";
-import { CSV_SEPARATOR, EVENTS_COLUMNS, PROGRAMS, TEXT_COLUMNS, TRIPS_COLUMNS } from "./frame_programs.ts";
+import type { SourceReader } from "../src/scan.ts";
+import { CSV_SEPARATOR, EVENTS_COLUMNS, PROGRAMS as FRAME_PROGRAMS, TEXT_COLUMNS, TRIPS_COLUMNS, type Program } from "./frame_programs.ts";
 import { ROOT } from "./helpers.ts";
+import { RESHAPE_PROGRAMS, type ReshapeProgram } from "./reshape_programs.ts";
+
+const PROGRAMS: Readonly<Record<string, Program | ReshapeProgram>> = { ...FRAME_PROGRAMS, ...RESHAPE_PROGRAMS };
 
 const GOLDEN = path.join(ROOT, "fixtures", "frame_plans");
 
@@ -54,6 +59,7 @@ const READER: SourceReader = {
     return Promise.resolve(encode("WireSchema", { fields }));
   },
   parquetSource: () => assert.fail("a scan of one file reads no many-file source"),
+  boundSource: () => assert.fail("a scan of one file binds no source"),
   csvBinding: (p, delimiter, hasHeader) => {
     assert.deepEqual([p, delimiter, hasHeader], [CSV_PATH, CSV_SEPARATOR.charCodeAt(0), true]);
     return Promise.resolve(binding(p, "csv", LAYOUT.row));
