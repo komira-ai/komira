@@ -145,10 +145,10 @@ mojo_adopted_library(
 )
 
 # What `:conda` holds, read back from the built file (buildrules' `prebuilt_unpack`): this package's
-# own `.mojoc` and nothing else under `lib/mojo/` (async_rt, clock and containers are not in it),
-# and exactly 3 dependencies, `mojo-komira-ai.async_rt >=0.1,<0.2`, `mojo-komira-ai.clock
-# >=0.1,<0.2` and `mojo-komira-ai.containers >=0.1,<0.2`, which is what installing the package pulls
-# in. Red when the manifest drops a dependency, names another range, or the file carries a sibling.
+# own `.mojoc` and nothing else under `lib/mojo/` (none of its dependencies is in it), and exactly
+# the dependencies `depends` lists, one `mojo-komira-ai.<name> >=0.1,<0.2` for each package of
+# `[dependencies]` of mopm.toml, which is what installing the package pulls in. Red when the
+# manifest drops a dependency, names another range, or the file carries a sibling.
 mojo_conda_holds(
     name = "conda_holds",
     conda = ":conda",
