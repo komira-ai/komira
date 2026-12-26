@@ -266,7 +266,7 @@ def socket_tcp_nonblocking() raises -> Int32:
     # on macOS this is SO_NOSIGPIPE, without which the first write to a
     # departed peer TERMINATES the process. Best-effort — a failure degrades
     # to the behaviour without SO_NOSIGPIPE and must not fail socket creation.
-    # See socket_io.mojo's SIGPIPE block comment. ⚠ macOS arm UNVERIFIED.
+    # See socket_io.mojo's SIGPIPE block comment.
     _ = set_nosigpipe(fd)
     return fd
 
