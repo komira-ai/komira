@@ -51,6 +51,32 @@ sql_oracle(
     outputs = [c + ".tsv" for c in CASES],
 )
 
+mojo_binary(
+    name = "written_writer",
+    srcs = ["runner/written.mojo"],
+    main = "runner/written.mojo",
+    deps = [
+        "//src/arrow:arrow",
+        "//src/db_sqlite:db_sqlite",
+    ],
+)
+
+sqlite_database(
+    name = "komira_written",
+    outputs = {"komira.db": "komira.db"},
+    writer = ":written_writer",
+)
+
+sql_oracle(
+    name = "duck_written",
+    srcs = ["oracle/written.sql"],
+    extensions = [
+        "komira//third_party/duckdb:sqlite_scanner_extension[sqlite_scanner.duckdb_extension]",
+    ],
+    outputs = ["done.tsv"],
+    output_dirs = ["duck"],
+)
+
 _PARITY_DATA = {
     "cases.sql": "oracle/cases.sql",
     "types.db": ":types_database[types.db]",
@@ -113,7 +139,16 @@ mojo_library(
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     conda = False,
-    test_srcs = ["tests/test_sqlite_scan_parity.mojo"],
-    test_data = {"tests/test_sqlite_scan_parity.mojo": _PARITY_DATA},
+    test_srcs = [
+        "tests/test_sqlite_scan_parity.mojo",
+        "tests/test_sqlite_types_match_duckdb.mojo",
+    ],
+    test_data = {
+        "tests/test_sqlite_scan_parity.mojo": _PARITY_DATA,
+        "tests/test_sqlite_types_match_duckdb.mojo": {
+            "duck": ":duck_written[duck]",
+            "komira.db": ":komira_written[komira.db]",
+        },
+    },
     visibility = ["PUBLIC"],
 )

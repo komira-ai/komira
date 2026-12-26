@@ -335,7 +335,7 @@ const MESSAGES = {
     ["partition_by", 14, "WirePartitionByNode", "oneof node"],
   ],
   WireWriteTarget: [
-    ["path", 1, "string", ""],
+    ["path", 1, "string", "oneof destination"],
     ["format", 2, "enum", ""],
     ["codec", 3, "enum", ""],
   ],

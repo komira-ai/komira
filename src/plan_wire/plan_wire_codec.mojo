@@ -670,11 +670,17 @@ from .plan_wire_admit import (
     PLAN_WIRE_TOO_MANY_NODES,
     PLAN_WIRE_TOO_LARGE,
     PLAN_WIRE_VERSION_MISMATCH,
+    PLAN_WIRE_DATABASE_WRITE_MIN_VERSION,
     PLAN_WIRE_WRITE_TARGET_MIN_VERSION,
     PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED,
     _walk,
 )
 from .plan_wire_bound import PlanBoundSources
+from .plan_wire_write_database import (
+    DatabaseTableTarget,
+    database_arm_target,
+    database_envelope_bytes,
+)
 
 # THE THIRD PASS. `plan_wire_admit` bounds FRAMING before the parse; the ledger
 # in this file refuses SHAPES the format cannot carry; this one refuses VALUES
@@ -800,12 +806,21 @@ declares 6 too), a reader that speaks only `{4, 5}` refuses it by name before
 the parse, and this build refuses an access under a lower declared version after
 the parse (`PLAN_WIRE_ACCESS_VERSION_UNDERSTATED`). Declaring 6 with no access is
 accepted. A plan with no access still declares 4 or 5, so a reader of `{4, 5}`
-keeps reading every plan that needs no credential. This build reads `{4, 5, 6}`.
+keeps reading every plan that needs no credential.
+
+VERSION 7 IS THE DATABASE WRITE TARGET (`WireWriteTarget.database`, field 14).
+The same argument as version 3: a reader that skips the case runs the query and
+writes no row. An envelope whose target is that arm declares
+`PLAN_WIRE_DATABASE_WRITE_MIN_VERSION` (7), the highest of its floors even when
+a scan carries an access, and a file target still declares 5 (or 6 with an
+access). A reader of `{4, 5, 6}` refuses a version-7 envelope by
+`PLAN_WIRE_VERSION_MISMATCH`, and a database arm under a version below 7 is
+refused as understated. This build reads `{4, 5, 6, 7}`.
 """
 
 
 def plan_wire_supported_versions() raises -> PlanWireVersionSet:
-    """THE VERSIONS THIS BUILD READS. `{4, 5, 6}`.
+    """THE VERSIONS THIS BUILD READS. `{4, 5, 6, 7}`.
 
     ⚠ A FUNCTION AND NOT A `comptime`, because `PlanWireVersionSet` construction
     is `raises` (it refuses a version >= 32 rather than shifting past the end of
@@ -815,12 +830,15 @@ def plan_wire_supported_versions() raises -> PlanWireVersionSet:
     ⚠ AND IT IS A SET, WHICH IS THE WHOLE POINT. `>=` would claim that any
     reader speaking a lower version can read a higher one, which is precisely
     false for the CHANGE-A-MEANING case this format's version field exists for.
-    A DELETE-a-field bump needs the same: this build reads `{4, 5, 6}` and
+    A DELETE-a-field bump needs the same: this build reads `{4, 5, 6, 7}` and
     refuses 2 and 3, which an ordering could not express.
     """
-    return PlanWireVersionSet.only(PLAN_WIRE_FORMAT_VERSION).plus(
-        PLAN_WIRE_WRITE_TARGET_MIN_VERSION
-    ).plus(PLAN_WIRE_ACCESS_MIN_VERSION)
+    return (
+        PlanWireVersionSet.only(PLAN_WIRE_FORMAT_VERSION)
+        .plus(PLAN_WIRE_WRITE_TARGET_MIN_VERSION)
+        .plus(PLAN_WIRE_ACCESS_MIN_VERSION)
+        .plus(PLAN_WIRE_DATABASE_WRITE_MIN_VERSION)
+    )
 
 
 def _envelope_version_for(has_write_target: Bool, has_access: Bool) -> UInt32:
@@ -4490,6 +4508,18 @@ def plan_to_bytes_with_write_target(
     )
 
 
+def plan_to_bytes_with_database_target(
+    p: LogicalPlan, target: DatabaseTableTarget
+) raises -> List[UInt8]:
+    """Encode a plan AND A DATABASE TABLE to write it to, at format_version 7
+    (`database_envelope_bytes`, plan_wire_write_database.mojo). 7 is above the
+    access floor (6), so whether a scan carries an access does not change the
+    version."""
+    var has_access = False
+    var wire_plan = _plan_to_wire(p, False, has_access)
+    return database_envelope_bytes(wire_plan^, target)
+
+
 def _check_write_target(target: WriteTarget) raises:
     """The two things about a destination that are wrong REGARDLESS of the
     receiver's filesystem. Everything else — does the directory exist, is it
@@ -4518,9 +4548,11 @@ def _check_write_target(target: WriteTarget) raises:
 
 def _write_target_to_wire(target: WriteTarget) raises -> WireWriteTarget:
     return WireWriteTarget(
-        target.path,
         WriteFormat(Int(write_format_to_wire(target.fmt))),
         WriteCompression(Int(write_compression_to_wire(target.codec))),
+        1,
+        Optional(target.path),
+        None,
     )
 
 
@@ -4530,8 +4562,10 @@ def _write_target_from_wire(w: WireWriteTarget) raises -> WriteTarget:
     does not publish — which is the `_params_from_wire` lesson (a wire tag of
     256 narrowed to 0 and decoded as a VALID member). Then the PAIR is checked,
     because the two spaces are independent and their product is not."""
+    # A target with neither arm set is refused as the empty path it always was.
+    var path = w.path.value() if w.path else String("")
     var target = WriteTarget(
-        w.path,
+        path,
         write_format_from_wire(Int32(w.format.number())),
         write_compression_from_wire(Int32(w.codec.number())),
     )
@@ -4557,6 +4591,11 @@ struct DecodedPlanEnvelope(Movable):
 
     var _plan: Optional[LogicalPlan]
     var write_target: Optional[WriteTarget]
+    # The database table a write goes to, when the target is the database arm.
+    # `write_target` and this are never both set; a consumer that reads only
+    # `write_target` would run a database write as a plain query, so every
+    # consumer checks both.
+    var database_target: Optional[DatabaseTableTarget]
     # The `UdfRef` list the plan's UDF calls index, in order
     # (`WirePlanEnvelope.udfs`); empty for a plan that calls none.
     var udfs: List[UdfRef]
@@ -4566,9 +4605,11 @@ struct DecodedPlanEnvelope(Movable):
         var plan: LogicalPlan,
         var write_target: Optional[WriteTarget],
         var udfs: List[UdfRef] = List[UdfRef](),
+        var database_target: Optional[DatabaseTableTarget] = None,
     ):
         self._plan = Optional(plan^)
         self.write_target = write_target^
+        self.database_target = database_target^
         self.udfs = udfs^
 
     def take_plan(mut self) -> LogicalPlan:
@@ -4632,11 +4673,15 @@ def plan_from_bytes(var bytes: List[UInt8], bound: PlanBoundSources) raises -> L
     """`plan_from_bytes`, resolving each scan of a bound source against
     `bound` (`plan_envelope_from_bytes`)."""
     var decoded = _decode_envelope(bytes^, bound.copy())
-    if decoded.write_target:
+    if decoded.write_target or decoded.database_target:
+        var described = (
+            decoded.write_target.value().describe() if decoded.write_target
+            else decoded.database_target.value().describe()
+        )
         raise Error(
             PLAN_WIRE_WRITE_TARGET_DROPPED
             + ": these bytes carry a write target ("
-            + decoded.write_target.value().describe()
+            + described
             + ") and `plan_from_bytes` returns a `LogicalPlan`, which cannot"
             " express one. Returning the plan alone would run the query and"
             " return rows with NOTHING WRITTEN and no error — call"
@@ -4698,8 +4743,11 @@ def _decode_envelope(
             " the prescan and the decoder disagree about whether field 3 is"
             " present."
         )
+    # Field 14 is inside field 3, where the prescan does not look: its floor
+    # is checked on what the decoder bound (`database_arm_target`).
+    var database_target = database_arm_target(env.write_target, env.format_version)
     var write_target = Optional[WriteTarget](None)
-    if env.write_target:
+    if not database_target and env.write_target:
         write_target = Optional(_write_target_from_wire(env.write_target.value()))
     var udfs = List[UdfRef]()
     for i in range(len(env.udfs)):
@@ -4725,7 +4773,9 @@ def _decode_envelope(
     # (`plan_wire_udf_check.mojo`). After the value gate, for the same reason
     # that gate runs after `_check_output_schema`.
     plan_wire_check_udfs(plan, ctx.udfs)
-    return DecodedPlanEnvelope(plan^, write_target^, _copy_udfs(ctx.udfs))
+    return DecodedPlanEnvelope(
+        plan^, write_target^, _copy_udfs(ctx.udfs), database_target^
+    )
 
 
 def _copy_udfs(udfs: List[UdfRef]) -> List[UdfRef]:

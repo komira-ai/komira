@@ -1,0 +1,8 @@
+Count
+6
+loaded	total
+4	945
+region	n	total
+north	2	195
+south	1	340
+west	1	410

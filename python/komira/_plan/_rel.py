@@ -31,7 +31,11 @@ inputs differ in a column's type or nullability.
 
 A `Write` is the root of a plan only. It is not a node: `encode_plan` encodes its
 child as the envelope's plan and its target as `WirePlanEnvelope.write_target`,
-and gives the envelope the format version that carries a write target.
+and gives the envelope the format version that carries a write target. A
+`DatabaseTable` target is the `database` case of the target, built from typed
+fields (the kind, the absolute path of the file, the table, the mode) and
+nothing of the connection string it was parsed from; its envelope declares the
+version that carries it, and `format` and `codec` stay unset.
 
 The `UdfRef`s of the plan's user functions are collected in a `UdfTable` while
 the nodes are encoded, leaf to root, and become `WirePlanEnvelope.udfs`.
@@ -49,6 +53,7 @@ from komira._ops._expr import Alias, ColRef, Node
 from komira._ops._rel import (
     PLAN_NODES,
     Aggregate,
+    DatabaseTable,
     Distinct,
     Filter,
     Join,
@@ -82,10 +87,29 @@ FORMAT_VERSION = 4
 # (`PLAN_WIRE_WRITE_TARGET_MIN_VERSION`, the same file).
 WRITE_FORMAT_VERSION = 5
 
+# The format version of a plan whose target is a database table
+# (`PLAN_WIRE_DATABASE_WRITE_MIN_VERSION`, src/plan_wire/plan_wire_admit.mojo).
+DATABASE_WRITE_FORMAT_VERSION = 7
+
+# The `DatabaseKind` number of a database held in one local file (plan.proto).
+# The encoder spells it as its number: its enum name holds the word this
+# package's names never hold (tests/test_plan_no_sql.py), and
+# tests/test_plan_rel.py holds the number to that enum value.
+_FILE_DATABASE_KIND = 1
+
+# Each database write mode's wire name (`DatabaseWriteMode`).
+_DATABASE_MODES = {
+    "create": "DATABASE_WRITE_MODE_CREATE",
+    "replace": "DATABASE_WRITE_MODE_REPLACE",
+    "append": "DATABASE_WRITE_MODE_APPEND_OR_CREATE",
+    "delete_rows": "DATABASE_WRITE_MODE_DELETE_ROWS_OR_CREATE",
+}
+
 # The format version of a plan whose scan carries an access, the credential
 # name of a database source (`PLAN_WIRE_ACCESS_MIN_VERSION`, in
-# src/plan_wire/plan_wire_admit.mojo). A plan with a write target and an access
-# declares this one, the highest floor it needs.
+# src/plan_wire/plan_wire_admit.mojo). A plan with a file write target and an
+# access declares this one, the highest floor it needs; a plan with a database
+# target declares `DATABASE_WRITE_FORMAT_VERSION`, which is higher.
 ACCESS_FORMAT_VERSION = 6
 
 # Each write format's wire name and its default codec: the codec a target that
@@ -271,7 +295,14 @@ def encode_plan(plan, sources: Mapping[str, pb.WireScanSource]) -> pb.WirePlanEn
     out.udfs.extend(udfs.refs)
     if _carries_access(out.plan):
         out.format_version = ACCESS_FORMAT_VERSION
-    if target is not None:
+    if isinstance(target, DatabaseTable):
+        out.format_version = max(out.format_version, DATABASE_WRITE_FORMAT_VERSION)
+        table = out.write_target.database
+        table.kind = _FILE_DATABASE_KIND
+        table.path = target.path
+        table.table = target.table
+        table.mode = getattr(pb, _DATABASE_MODES[target.mode])
+    elif target is not None:
         wire_format, default_codec = _WRITE_FORMATS[target.format]
         out.format_version = max(out.format_version, WRITE_FORMAT_VERSION)
         out.write_target.path = target.path

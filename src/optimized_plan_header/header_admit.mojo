@@ -16,9 +16,11 @@
 #              OPTIMIZED_PLAN_DIGEST_MALFORMED. Recomputing it needs the body
 #              and is the host's (§7.1).
 #   needs      required (invariant 5): OPTIMIZED_PLAN_NEEDS_MISSING.
-#   write      an empty `write_target.path` is refused, as in
-#              `WirePlanEnvelope` (invariant 6):
-#              OPTIMIZED_PLAN_WRITE_TARGET_EMPTY_PATH.
+#   write      a `write_target` that is the database arm (field 14) is
+#              refused as understated, as the decoder refuses it:
+#              OPTIMIZED_PLAN_VERSION_UNSUPPORTED. An empty
+#              `write_target.path` is refused, as in `WirePlanEnvelope`
+#              (invariant 6): OPTIMIZED_PLAN_WRITE_TARGET_EMPTY_PATH.
 #
 # `admit_optimized_plan_header` is decode (steps 1 and 2) then this check.
 #
@@ -40,7 +42,11 @@
 
 from plan_proto.optimized_plan import OptimizedPlan
 
-from .header_codec import decode_optimized_plan_header, version_set_text
+from .header_codec import (
+    OPTIMIZED_PLAN_VERSION_UNSUPPORTED,
+    decode_optimized_plan_header,
+    version_set_text,
+)
 
 comptime OPTIMIZED_PLAN_PRODUCER_MISSING: String = "OPTIMIZED_PLAN_PRODUCER_MISSING"
 """`producer` is absent, or its `engine_build` is empty (§4.2 invariant 2)."""
@@ -135,7 +141,17 @@ def check_optimized_plan_header(header: OptimizedPlan, revoked_builds: List[List
             + " bytes; it is a sha256, 32 bytes"
         )
     require_header_needs(header)
-    if header.write_target and header.write_target.value().path.byte_length() == 0:
+    if header.write_target and header.write_target.value().database:
+        raise Error(
+            OPTIMIZED_PLAN_VERSION_UNSUPPORTED
+            + ": format_version "
+            + String(Int(header.format_version))
+            + " does not include a database write_target (field 14); a header"
+            " that carries it understates its version (docs/design/optimized_plan.md §9.2)"
+        )
+    if header.write_target and (
+        not header.write_target.value().path or header.write_target.value().path.value().byte_length() == 0
+    ):
         raise Error(
             OPTIMIZED_PLAN_WRITE_TARGET_EMPTY_PATH
             + ": write_target.path is empty, which is certainly not a destination"

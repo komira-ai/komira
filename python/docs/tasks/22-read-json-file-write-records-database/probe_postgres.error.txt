@@ -1,0 +1,1 @@
+UnsupportedOperation: DATABASE_LOCATION_REFUSED: to_sql(con=...) is a postgresql URL, which komira does not write yet: pass con="sqlite:///<path>"

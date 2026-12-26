@@ -10,6 +10,9 @@ pandas' own parameter names; the polars-shaped frame's sinks
 (komira/pl/_frame.py) use `write`, `destination` and `unsupported`, with
 polars' names checked in komira/pl/_sink.py.
 
+`write_table` is the same for a table of a SQLite file, and returns the rows
+written (the verb is `to_sql`, komira/_db.py).
+
 The engine writes the file all or nothing, and refuses a destination that is a
 URL (`STORAGE_URL_REFUSED`) or a codec the format does not take by name.
 """
@@ -23,7 +26,16 @@ from . import _ops
 from ._errors import UnsupportedOperation
 from ._session import Session, _local_path
 
-__all__ = ["ALWAYS_HEADER", "COMMA", "destination", "parquet_codec", "text_codec", "unsupported", "write"]
+__all__ = [
+    "ALWAYS_HEADER",
+    "COMMA",
+    "destination",
+    "parquet_codec",
+    "text_codec",
+    "unsupported",
+    "write",
+    "write_table",
+]
 
 # What komira's CSV writer does where pandas and polars take an option: the
 # defaults of DuckDB's COPY, the only form the writer has.
@@ -64,6 +76,25 @@ def write(
 
     root = _ops.Write(plan, _ops.WriteTarget(path, fmt, codec))
     session._plan_write(_plan.encode_plan(root, sources).SerializeToString())
+
+
+def write_table(
+    session: Session,
+    plan: _ops.Plan,
+    sources: Mapping[str, object],
+    path: str,
+    table: str,
+    mode: str,
+) -> int:
+    """Runs `plan` (reading `sources`) on `session` and writes its rows to the
+    table `table` of the SQLite file at the absolute `path`, in one of
+    `_ops.DATABASE_WRITE_MODES`. Returns the number of rows written, which the
+    engine answers once the write is committed; a refusal of the engine raises
+    its error and leaves the table as it was."""
+    from . import _plan
+
+    root = _ops.Write(plan, _ops.DatabaseTable(path, table, mode))
+    return session._plan_write(_plan.encode_plan(root, sources).SerializeToString())
 
 
 def unsupported(verb: str, name: str, value: object, what: str) -> UnsupportedOperation:

@@ -251,6 +251,7 @@ mojo_library(
         "tests/test_sql_cancel.mojo",
         "tests/test_sqlite_plan.mojo",
         "tests/test_sqlite_pushdown_plan.mojo",
+        "tests/test_sqlite_write_plan.mojo",
         "tests/test_status.mojo",
         "tests/test_store_fs.mojo",
         "tests/test_url_path_refused.mojo",

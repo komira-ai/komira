@@ -1,7 +1,9 @@
 """The readers of a database: `read_sql`, `read_sql_query` and `read_sql_table`
-over a SQLite file (docs/design/database_source.md, "Python surface"), and the
+over a SQLite file (docs/design/database_source.md, "Python surface"), the
 connection string, binding and probe that `komira.pl`'s `read_database` and
-`read_database_uri` (komira/pl/_database.py) share with them.
+`read_database_uri` (komira/pl/_database.py) share with them, and
+`DataFrame.to_sql`, which writes a frame's rows to a table of one
+(docs/design/database_table_write.md).
 
 The connection string is read here and nowhere else. `parse_sqlite_connection`
 turns a `sqlite:` string into the absolute path of the file, and the plan
@@ -33,6 +35,11 @@ and password in the session as a password credential under that generated
 name before the probe, so they reach the library through the credential calls
 and never through a plan, a message or a log.
 
+`to_sql` is defined here and attached to `DataFrame` at the end of the module,
+since a frame module may not name SQL and `_frame` cannot import this module.
+The write's plan carries a `DatabaseTable` target of typed fields (the
+absolute path, the table name, the mode), never the connection string.
+
 The module imports no database library and no protobuf at import: the plan
 modules are imported on the first reader.
 """
@@ -53,11 +60,12 @@ from ._credentials import MAX_VALUE_BYTES, _PasswordCredential
 from ._errors import CredentialsError, KomiraError, UnsupportedOperation
 from ._frame import DataFrame, _encoder, _scan_frame, _session_of, _wire
 from ._session import Session
+from ._write import unsupported, write_table
 
 if TYPE_CHECKING:
     from .plan.v1 import plan_pb2
 
-__all__ = ["read_sql", "read_sql_query", "read_sql_table"]
+__all__ = ["read_sql", "read_sql_query", "read_sql_table", "to_sql"]
 
 TABLE_KIND_NAME = "komira.sqlite.table"
 QUERY_KIND_NAME = "komira.sqlite.query"
@@ -160,7 +168,11 @@ def _type_name(value: object) -> str:
     return cls.__qualname__ if cls.__module__ == "builtins" else f"{cls.__module__}.{cls.__qualname__}"
 
 
-def parse_sqlite_connection(con: object, reader: str, arg: str = "con") -> str:
+_READING = ("read", "reads", "read from")
+_WRITING = ("write", "writes", "written to")
+
+
+def parse_sqlite_connection(con: object, reader: str, arg: str = "con", *, writing: bool = False) -> str:
     """The absolute path of the SQLite file the connection string `con` names.
 
     `sqlite:///<path>` is relative to the working directory now,
@@ -173,32 +185,36 @@ def parse_sqlite_connection(con: object, reader: str, arg: str = "con") -> str:
     Another library's connection object is `UnsupportedOperation`; a string
     that is not a SQLite URL komira reads is `UnsupportedOperation` with the
     code `DATABASE_LOCATION_REFUSED` (a path holding `://`:
-    `STORAGE_URL_REFUSED`), step "bind". No message holds the string."""
+    `STORAGE_URL_REFUSED`), step "bind". No message holds the string. With
+    `writing` the messages say write where they say read."""
+    verb, verbs, verbed = _WRITING if writing else _READING
     spelling = f'pass {arg}="sqlite:///<path>"'
     if not isinstance(con, str):
-        raise UnsupportedOperation(f"{reader}({arg}=<{_type_name(con)}>) reads through komira's own driver: {spelling}")
+        raise UnsupportedOperation(
+            f"{reader}({arg}=<{_type_name(con)}>) {verbs} through komira's own driver: {spelling}"
+        )
     head = _URL_HEAD.fullmatch(con)
     if head is None:
         raise _refused(reader, arg, f"is not a URL: {spelling}")
     scheme = head.group(1).lower()
     if scheme.startswith("sqlite+"):
         raise _refused(
-            reader, arg, f"names a driver after sqlite: komira reads through its own driver, so {spelling}"
+            reader, arg, f"names a driver after sqlite: komira {verbs} through its own driver, so {spelling}"
         )
     if scheme != "sqlite":
         base = scheme.split("+", 1)[0]
         if base in _SERVERS:
-            raise _refused(reader, arg, f"is a {base} URL, which komira does not read yet: {spelling}")
-        raise _refused(reader, arg, f"is a {scheme} URL, which komira does not read: {spelling}")
+            raise _refused(reader, arg, f"is a {base} URL, which komira does not {verb} yet: {spelling}")
+        raise _refused(reader, arg, f"is a {scheme} URL, which komira does not {verb}: {spelling}")
     rest, hash_, _ = head.group(2).partition("#")
     rest, question, query = rest.partition("?")
     if question:
         name = query.split("&", 1)[0].partition("=")[0]
         if name == "":
-            raise _refused(reader, arg, "has a query string, which komira does not read on sqlite: remove it")
+            raise _refused(reader, arg, f"has a query string, which komira does not {verb} on sqlite: remove it")
         name = _decode(name, reader, arg)
         raise _refused(
-            reader, arg, f"has the query parameter '{name}', which komira does not read on sqlite: remove it"
+            reader, arg, f"has the query parameter '{name}', which komira does not {verb} on sqlite: remove it"
         )
     if hash_:
         raise _refused(reader, arg, "has a fragment: remove it, and write a '#' in the path as %23")
@@ -212,10 +228,10 @@ def parse_sqlite_connection(con: object, reader: str, arg: str = "con") -> str:
     if "\0" in path:
         raise _refused(reader, arg, "has a path that holds a NUL character")
     if path.startswith("file:"):
-        raise _refused(reader, arg, "has a path that starts with 'file:', a SQLite URI, which komira does not read")
+        raise _refused(reader, arg, f"has a path that starts with 'file:', a SQLite URI, which komira does not {verb}")
     if "://" in path:
         raise _refused(
-            reader, arg, "names a database file at a URL, and a SQLite file is read from a local path", URL_REFUSED
+            reader, arg, f"names a database file at a URL, and a SQLite file is {verbed} a local path", URL_REFUSED
         )
     return os.path.abspath(path)
 
@@ -916,3 +932,89 @@ def read_sql_table(
     path = parse_sqlite_connection(con, "read_sql_table")
     session = _session_of(session)
     return _table_frame(session, path, table_name, selected)
+
+
+# ---- the writer ---------------------------------------------------------------------
+
+_IF_EXISTS = {
+    "fail": "create",
+    "replace": "replace",
+    "append": "append",
+    "delete_rows": "delete_rows",
+}
+
+_METHODS = 'use method=None or method="multi"'
+
+
+def to_sql(
+    self: DataFrame,
+    name: str,
+    con: str,
+    *,
+    schema: str | None = None,
+    if_exists: str = "fail",
+    index: bool = True,
+    index_label: object = None,
+    chunksize: int | None = None,
+    dtype: object = None,
+    method: object = None,
+) -> int:
+    """Runs the frame's plan and writes all its rows to the table `name` of the
+    SQLite file `con` names, as pandas' `to_sql`, and returns the number of
+    rows written. `con` is `sqlite:///<path>` (relative to the working
+    directory now), `sqlite:////<absolute path>` or `sqlite://<path>`; a
+    connection object and any other string are `UnsupportedOperation`. The
+    write is one transaction: all the rows or none, and a failed write leaves
+    the table as it was, and removes a file it created. `if_exists` is "fail"
+    (the default: an existing table raises `DatabaseError`,
+    `DATABASE_TABLE_EXISTS`), "replace" (drop the table, then create it),
+    "append" or "delete_rows" (add the rows to the table, or delete its rows
+    first; both create a missing table). The table is created with the SQLite
+    type each column's type is written as. A row a constraint of the table
+    refuses, a column the table lacks and a column type SQLite cannot hold
+    raise `DatabaseError` or `UnsupportedOperation` with the engine's code.
+    `index` is accepted and changes nothing, since a frame has no index, and
+    `chunksize` is accepted and changes nothing but speed. `schema`,
+    `index_label`, `dtype` and a `method` other than None and "multi" raise
+    `UnsupportedOperation`, before the library is called and before any file
+    exists."""
+    _need_str(name, "to_sql name")
+    if name == "":
+        raise unsupported("to_sql", "name", name, "name the table")
+    _utf8(name, "to_sql name")
+    if "\x00" in name:
+        raise unsupported("to_sql", "name", name, "a table name holds no NUL byte")
+    if not isinstance(if_exists, str):
+        raise TypeError(f"to_sql if_exists must be a str, not {type(if_exists).__name__}")
+    if if_exists not in _IF_EXISTS:
+        raise unsupported("to_sql", "if_exists", if_exists, "use 'fail', 'replace', 'append' or 'delete_rows'")
+    if schema is not None:
+        raise unsupported("to_sql", "schema", schema, "SQLite has no schemas: write the table without a schema")
+    if not isinstance(index, bool):
+        raise TypeError(f"to_sql index must be a bool, not {type(index).__name__}")
+    if index_label is not None:
+        raise unsupported(
+            "to_sql", "index_label", index_label, "komira writes no index column, so none has a label: leave it out"
+        )
+    if chunksize is not None:
+        if isinstance(chunksize, bool) or not isinstance(chunksize, int):
+            raise TypeError(f"to_sql chunksize must be a positive int or None, not {type(chunksize).__name__}")
+        if chunksize < 1:
+            raise unsupported("to_sql", "chunksize", chunksize, "pass a positive int or None")
+    if dtype is not None:
+        raise UnsupportedOperation(
+            "to_sql(dtype=...) is not supported: komira writes each column with the SQLite type of its "
+            "own type: cast the column with astype instead"
+        )
+    if callable(method):
+        raise UnsupportedOperation(
+            f"to_sql(method=<{_type_name(method)}>) is not supported: komira runs no Python on the rows "
+            f"it writes: {_METHODS}"
+        )
+    if method is not None and method != "multi":
+        raise unsupported("to_sql", "method", method, _METHODS)
+    path = parse_sqlite_connection(con, "to_sql", writing=True)
+    return write_table(self._session, self._plan, self._sources, path, name, _IF_EXISTS[if_exists])
+
+
+DataFrame.to_sql = to_sql  # type: ignore[attr-defined]

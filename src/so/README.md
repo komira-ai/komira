@@ -509,6 +509,17 @@ the plan needs no table registered on the session.
   one-row stream `COPY` answers, one `NOT NULL` int64 column `Count` holding
   the rows written. The destination is checked at `bind`, before the plan runs
   or any file is touched, so a refused write leaves the destination as it was.
+- An envelope that carries a database target (`WirePlanEnvelope.database_target`,
+  format version 7) is written to a table of a SQLite file, in one transaction:
+  the plan's rows go to the table in the mode the target names (create,
+  replace, append or delete rows), and `*out` is the same one-row `Count`
+  stream. The checks that need no row (the location, the column types, an
+  existing table the rows do not fit) run before the file is touched. A write
+  that is refused at `execute` (`DATABASE_CONSTRAINT_VIOLATED`,
+  `DATABASE_CAST_FAILED`, `DATABASE_TABLE_EXISTS`, `DATABASE_BUSY`, ...) or
+  cancelled rolls back and leaves the file as it was, or absent when the write
+  created it. The engine's whole answer is in memory before the first row is
+  written, as for a file write.
 - Refusals: NULL `ctx` is -1; a NULL `plan` or `out` is -2; a `plan_len` above
   `KOMIRA_MAX_INPUT_BYTES` is -5 before any byte of `plan` is read (exactly
   64 MiB is read, and the decoder then refuses what is above its own 16 MiB
@@ -532,7 +543,9 @@ as the last error with its step and code. The route from the optimizer down
 is `sdk_exec.engine_plan.run_plan_with` over the session's stores
 (`so.store_opener`), the one `run_sql_with` takes after it binds; an envelope
 with a write target takes `sdk_exec.engine_plan.run_plan_write`, the route
-`run_sql` takes for `COPY ... TO`. `plan_result_with` is the same call over
+`run_sql` takes for `COPY ... TO`; an envelope with a database target takes
+`sdk_exec.engine_plan_sink.run_plan_into_sink` into a
+`db_source_sqlite.SqliteTableSink`. `plan_result_with` is the same call over
 connectors of the caller's (the tests' fake stores).
 
 ```mojo

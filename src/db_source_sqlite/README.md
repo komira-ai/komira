@@ -51,6 +51,13 @@ The kind ids are 238064540 (table) and 1131527260 (query).
   the statement `open_scan(request)` runs.
 - `sqlite_scan_identity_corpus()` lists what makes two scans of a kind
   different, for core's identity audit.
+- `SqliteTableSink(path, table, mode, busy_timeout_ms)` is the write side: a
+  table of a SQLite file as a `scan_source.sink.Sink`. `init_sink(schema)`
+  begins `db_sqlite.SqliteTableWriter` (its checks, then the file and one
+  transaction), `accept_batch` appends every row of a batch, `finish` commits
+  and `rows()` then gives the rows written. A sink dropped before `finish`, or
+  after one of its calls refused, rolls the write back and removes a file the
+  write created. Every refusal is the writer's own message.
 
 ## Examples
 

@@ -1918,15 +1918,81 @@ message UdfResources {
 // unreachable from the medium that caused it. See `SourceVariantTag`'s
 // `SOURCE_VARIANT_IN_MEMORY` exemption in plan_vocabulary.proto.
 message WireWriteTarget {
-  // The destination, VERBATIM as the producer wrote it. Not resolved, not
-  // canonicalised, not checked — the receiver's filesystem is the only one that
-  // can answer any of those, and a producer-side check is a claim about a
-  // machine it cannot see. An empty path is REFUSED on decode: it is the one
-  // value that is certainly not a destination, and proto3 cannot distinguish it
-  // from an absent field.
-  string path = 1;
+  // WHERE THE ROWS GO: ONE of a file or a database table. Neither set is a
+  // write with no destination, and a decoder refuses it.
+  oneof destination {
+    // A FILE. The destination, VERBATIM as the producer wrote it. Not resolved,
+    // not canonicalised, not checked — the receiver's filesystem is the only
+    // one that can answer any of those, and a producer-side check is a claim
+    // about a machine it cannot see. An empty path is REFUSED on decode: it is
+    // the one value that is certainly not a destination.
+    string path = 1;
+    // A TABLE of a database (docs/design/database_table_write.md). An old
+    // reader that skipped this case would run the plan and write nothing, so an
+    // envelope that carries it declares `format_version` 7 and older readers
+    // refuse it by version. `format` and `codec` stay unset on this case.
+    WireDatabaseTable database = 14;
+  }
   WriteFormat format = 2;
   WriteCompression codec = 3;
+  // held: 4 access (docs/design/credentials_and_writes.md), 5 partition_by
+  // (open PR komira-ai/komira#2637), 10 iceberg and 11 to 13
+  // (docs/design/plan_models.md, docs/design/iceberg_tables.md).
+}
+
+// Which database a `WireDatabaseTable` names.
+enum DatabaseKind {
+  DATABASE_KIND_UNSPECIFIED = 0;
+  DATABASE_KIND_SQLITE = 1;
+  DATABASE_KIND_POSTGRES = 2;
+  DATABASE_KIND_MYSQL = 3;
+}
+
+// How a server connection is encrypted. Server kinds only.
+enum DatabaseTlsMode {
+  DATABASE_TLS_MODE_UNSPECIFIED = 0;
+  DATABASE_TLS_MODE_VERIFY_FULL = 1;
+  DATABASE_TLS_MODE_REQUIRE = 2;
+}
+
+// What a write does to the table it names.
+enum DatabaseWriteMode {
+  DATABASE_WRITE_MODE_UNSPECIFIED = 0;
+  // Create the table; refuse when it exists.
+  DATABASE_WRITE_MODE_CREATE = 1;
+  // Drop the table if it exists, then create it.
+  DATABASE_WRITE_MODE_REPLACE = 2;
+  // Append to the table, creating it when it is missing.
+  DATABASE_WRITE_MODE_APPEND_OR_CREATE = 3;
+  // Delete every row of the table and write the new rows, creating the table
+  // when it is missing.
+  DATABASE_WRITE_MODE_DELETE_ROWS_OR_CREATE = 4;
+}
+
+// A TABLE OF A DATABASE, as a typed location. NEVER A CONNECTION STRING, a
+// password or a user name: no field here can carry one.
+message WireDatabaseTable {
+  DatabaseKind kind = 1;
+  // SQLite: the database file, an absolute local path. Empty for a server.
+  string path = 2;
+  // Server kinds only.
+  string host = 3;
+  // Server kinds only.
+  uint32 port = 4;
+  // Server kinds only.
+  string database = 5;
+  // Server kinds only.
+  DatabaseTlsMode tls = 6;
+  // Postgres schema; empty means the server's default. Empty for SQLite.
+  string schema = 7;
+  // Required: the table name as the user wrote it. The writer quotes it as an
+  // identifier.
+  string table = 8;
+  // Required.
+  DatabaseWriteMode mode = 9;
+  // held: 10 access, the credential's NAME (WireSourceAccess, never a value),
+  // for the server kinds. It is not declared here because bound_source.proto
+  // is not among the files the Python plan modules are generated from.
 }
 
 // THE ENVELOPE. A bare `WirePlan` on the wire has no way to say which build
@@ -1953,8 +2019,12 @@ message WirePlanEnvelope {
   //     {4, 5} refuses it by name rather than skipping the field and running a
   //     credentialed source with no credential. A plan with both a write target
   //     and an access declares 6, the highest of the floors it needs.
+  //   * an envelope whose write target is the DATABASE arm declares 7, and a
+  //     reader of `{4, 5, 6}` refuses it by name for the same reason; 7 is the
+  //     highest floor, so a database target over a scan with an access
+  //     declares 7 too.
   //
-  // The reader's check is SET MEMBERSHIP (`{4, 5, 6}` today), never equality and
+  // The reader's check is SET MEMBERSHIP (`{4, 5, 6, 7}` today), never equality and
   // never `>=`: a future version whose meaning genuinely changed must be able to
   // leave the set. See `PLAN_WIRE_FORMAT_VERSION` and `PlanWireVersionSet` in
   // plan_wire's codec and admission check.

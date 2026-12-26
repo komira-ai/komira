@@ -67,6 +67,32 @@ batches show the table at one moment. A WAL database whose `-shm` file is
 missing, in a directory the reader may not write, is refused
 (`STORAGE_ACCESS_DENIED`) rather than read as immutable.
 
+`SqliteTableWriter` writes Arrow record batches into one table in one
+transaction. `begin(path, table, mode, schema, busy_timeout_ms)` checks
+everything that needs no row before it touches the file (a `file:` path or a
+URL, a type SQLite cannot hold, an existing table the frame does not fit), then
+opens the file read-write (creating it only when it is missing), starts
+`BEGIN IMMEDIATE`, makes or empties the table as `mode` says and prepares one
+`INSERT`; `append` (or `append_range(batch, start, count)`) binds every column
+of every row to that one statement, with NULL bound as NULL; `commit` commits
+and returns the rows written. The modes are `TABLE_WRITE_CREATE` (an existing
+table is `DATABASE_TABLE_EXISTS`), `TABLE_WRITE_REPLACE` (drop, then create),
+`TABLE_WRITE_APPEND_OR_CREATE` and `TABLE_WRITE_DELETE_ROWS_OR_CREATE` (the
+table's rows are deleted first). A writer that is dropped before `commit`, or
+whose row failed, rolls back, and removes the file if it created it. A new
+table's declared types are those the pinned DuckDB's `sqlite` extension writes:
+BOOLEAN and every integer up to UINTEGER as `BIGINT` (INTEGER), FLOAT and
+DOUBLE as `DOUBLE` (REAL), BLOB as `BLOB`, and VARCHAR, DECIMAL, DATE, TIME,
+TIMESTAMP and TIMESTAMPTZ as `VARCHAR`, in DuckDB's cast-to-VARCHAR text. UINT64,
+128-bit integers, intervals and nested types are `DATABASE_TYPE_UNSUPPORTED`,
+naming the column and the type. A row the table refuses is
+`DATABASE_CONSTRAINT_VIOLATED` (naming the kind, the table and the 1-based row
+of the write) or, for a STRICT table's cast, `DATABASE_CAST_FAILED`; a frame
+column the table lacks, or a NOT NULL column without a default that the frame
+omits, is `DATABASE_COLUMN_MISMATCH`. Every message is
+`<CODE>: write sqlite:<path> table=<t>[ column=<c>]: <reason>` and holds no value
+of a row.
+
 ## Examples
 
 Create a table, insert through the structured `put`, read back with a filter,
@@ -290,6 +316,62 @@ var next = big_eu.next_batch()
 var batch = next.take()
 assert_equal(batch.column_at(0).as_primitive[DType.int64]().get(0), Int64(3))
 assert_false(Bool(big_eu.next_batch()))
+```
+
+Write a frame into a new table in one transaction, then append to it; a writer
+that is dropped before its commit leaves nothing behind:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from std.os.path import exists
+from std.tempfile import mkdtemp
+from arrow.arrow_types import ArrowType
+from arrow.column_builder import ColumnBuilder
+from arrow.record_batch import RecordBatchBuilder
+from arrow.schema import Field, SchemaBuilder
+from arrow.string_builder import ArrowStringBuilder
+from db_sqlite import (
+    SqliteTableReader,
+    SqliteTableWriter,
+    TABLE_WRITE_APPEND_OR_CREATE,
+    TABLE_WRITE_CREATE,
+)
+
+var sb = SchemaBuilder()
+sb.add_field(Field("id", ArrowType.INT64, True))
+sb.add_field(Field("region", ArrowType.STRING, True))
+var schema = sb.build()
+
+var ids = ColumnBuilder[DType.int64].with_capacity(2)
+ids.append(Int64(1))
+ids.append(Int64(2))
+var regions = ArrowStringBuilder()
+regions.push_bytes(Span(String("eu").as_bytes()))
+regions.push_null()
+var rbb = RecordBatchBuilder()
+rbb.add_column(ids^.materialize())
+rbb.add_column(regions^.build())
+var batch = rbb.build(schema.copy())
+
+var path = mkdtemp() + "/shop.db"
+var writer = SqliteTableWriter.begin(path, "orders", TABLE_WRITE_CREATE, schema.copy(), 5000)
+writer.append(batch)
+assert_equal(writer.commit(), 2)
+
+# The file holds the table: BIGINT and VARCHAR columns, a NULL kept as NULL.
+var reader = SqliteTableReader(path, table=String("orders"), batch_rows=10, busy_timeout_ms=5000)
+var next_read = reader.next_batch()
+var read = next_read.take()
+assert_equal(read.num_rows(), 2)
+assert_true(read.schema.field_arrow_type(0) == ArrowType.INT64)
+assert_true(read.column_at(1).is_null_at(1))
+
+# A writer dropped before its commit rolls back; the file it created goes too.
+var other = mkdtemp() + "/draft.db"
+var draft = SqliteTableWriter.begin(other, "t", TABLE_WRITE_APPEND_OR_CREATE, schema.copy(), 5000)
+draft.append(batch)
+_ = draft^
+assert_false(exists(other))
 ```
 
 Read a query in three ranges of its integer column: the ranges, read in one

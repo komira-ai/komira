@@ -301,6 +301,7 @@ _FRAMES_ONLY = [
     "1-read-csv-file",
     "19-read-many-files-matching-pattern-table",
     "2-select-columns-filter-rows",
+    "21-write-dataframe-database-table",
     "22-read-json-file-write-records-database",
     "23-parse-strings-dates",
     "27-write-table-parquet",
@@ -348,6 +349,8 @@ _FRAMES_ONLY = [
     "79-add-days-date-take-difference-dates",
     "80-group-month-week",
     "82-convert-unix-timestamp-datetime-back",
+    "88-append-rows-existing-database-table",
+    "92-export-table-sqlite-duckdb-file",
 ]
 
 filegroup(

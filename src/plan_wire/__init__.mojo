@@ -2,13 +2,15 @@ from .plan_wire_codec import (
     PLAN_WIRE_FORMAT_VERSION,
     # ★ THE VERSION IS A SET, NOT A NUMBER. A write-carrying envelope
     # declares `PLAN_WIRE_WRITE_TARGET_MIN_VERSION` (5), one whose scan carries
-    # a credential name declares `PLAN_WIRE_ACCESS_MIN_VERSION` (6), and a plain
-    # one `PLAN_WIRE_FORMAT_VERSION` (4), so a reader that compares against
+    # a credential name declares `PLAN_WIRE_ACCESS_MIN_VERSION` (6), a database
+    # target `PLAN_WIRE_DATABASE_WRITE_MIN_VERSION` (7), and a plain one
+    # `PLAN_WIRE_FORMAT_VERSION` (4), so a reader that compares against
     # `PLAN_WIRE_FORMAT_VERSION` alone refuses every write envelope.
     # `PLAN_WIRE_FORMAT_VERSION` remains exported because it is what a PLAIN
     # envelope declares and several tests author bytes by hand.
     plan_wire_supported_versions,
     plan_to_bytes,
+    plan_to_bytes_with_database_target,
     plan_to_bytes_with_write_target,
     plan_from_bytes,
     plan_envelope_from_bytes,
@@ -134,8 +136,26 @@ from .plan_wire_admit import (
     PLAN_WIRE_TOO_MANY_NODES,
     PLAN_WIRE_TOO_LARGE,
     PLAN_WIRE_VERSION_MISMATCH,
+    PLAN_WIRE_DATABASE_WRITE_MIN_VERSION,
     PLAN_WIRE_WRITE_TARGET_MIN_VERSION,
     PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED,
+)
+
+# The database arm of the write target (`WireWriteTarget.database`).
+from .plan_wire_write_database import (
+    DATABASE_WRITE_APPEND_OR_CREATE,
+    DATABASE_WRITE_CREATE,
+    DATABASE_WRITE_DELETE_ROWS_OR_CREATE,
+    DATABASE_WRITE_REPLACE,
+    DatabaseTableTarget,
+    PLAN_WIRE_DATABASE_FIELD_NOT_ALLOWED,
+    PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED,
+    PLAN_WIRE_DATABASE_KIND_UNSPECIFIED,
+    PLAN_WIRE_DATABASE_KIND_UNSUPPORTED,
+    PLAN_WIRE_DATABASE_MODE_INVALID,
+    PLAN_WIRE_DATABASE_PATH_EMPTY,
+    PLAN_WIRE_DATABASE_PATH_RELATIVE,
+    PLAN_WIRE_DATABASE_TABLE_EMPTY,
 )
 
 # ★ THE VALUE GATE. Exported for the same reason the structural one is: a caller

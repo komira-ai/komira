@@ -63,6 +63,7 @@ _CENSUS = [
     "tests/test_plan_field_numbers_expr.mojo",
     "tests/test_plan_field_numbers_plan.mojo",
     "tests/test_plan_enum_numbers_nodes.mojo",
+    "tests/test_plan_field_numbers_database.mojo",
     "tests/test_plan_enum_numbers_functions.mojo",
     "tests/test_optimized_plan_field_numbers.mojo",
     "tests/test_plan_field_numbers_udf.mojo",

@@ -13,16 +13,13 @@ with Path("sales.csv").open("w") as f:
 
 db = sqlite3.connect("sales.db")
 db.execute("CREATE TABLE sales (id INTEGER PRIMARY KEY, region TEXT, cents INTEGER)")
-
-with komira.Session() as s:
-    s.register_csv("sales", "sales.csv")
-    print(s.sql("SELECT count(*) AS n FROM sales").to_arrow().to_pylist())
-    # komira reads the file and drops the test rows; the answer arrives as
-    # Arrow record batches, and each batch is bulk-inserted before the next.
-    reader = s.sql("SELECT id, region, cents FROM sales WHERE cents > 0").to_reader()
-    for batch in reader:
-        db.executemany("INSERT INTO sales VALUES (:id, :region, :cents)", batch.to_pylist())
 db.commit()
+
+# komira reads the file, drops the test rows and writes the rest into the
+# table in one transaction: all 11,988 rows or none.
+df = komira.read_csv("sales.csv")
+loaded = df[df["cents"] > 0]
+print(loaded.to_sql("sales", "sqlite:///sales.db", if_exists="append", index=False, chunksize=4000), "rows written")
 
 print(db.execute("SELECT count(*), sum(cents) FROM sales").fetchone())
 for row in db.execute("SELECT region, count(*), sum(cents) FROM sales GROUP BY region ORDER BY region"):

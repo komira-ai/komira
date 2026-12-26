@@ -132,7 +132,7 @@ from plan_wire import (
     PLAN_WIRE_TOO_MANY_NODES,
     PLAN_WIRE_TOO_LARGE,
     PLAN_WIRE_VERSION_MISMATCH,
-    PLAN_WIRE_ACCESS_MIN_VERSION,
+    PLAN_WIRE_DATABASE_WRITE_MIN_VERSION,
     PLAN_WIRE_WRITE_TARGET_MIN_VERSION,
     PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED,
     PLAN_WIRE_UNSUPPORTED_WRITE_TARGET,
@@ -815,9 +815,10 @@ def test_the_version_gate_still_fires_on_an_otherwise_perfect_message() raises:
     # ⚠ NOT `PLAN_WIRE_FORMAT_VERSION + 1`: that is a real version (the write
     # envelope). The version check is SET MEMBERSHIP, not `!=`, so "one more
     # than the plain version" is inside the set. The unsupported value has to
-    # be derived from the TOP of the set, not from the bottom.
+    # be derived from the TOP of the set (the database write version), not from
+    # the bottom.
     var good = plan_to_bytes(_filter_over_scan())
-    var unsupported = PLAN_WIRE_ACCESS_MIN_VERSION + 1
+    var unsupported = PLAN_WIRE_DATABASE_WRITE_MIN_VERSION + 1
     assert_false(
         plan_wire_supported_versions().contains(unsupported),
         "this leg's premise is that "
@@ -828,7 +829,7 @@ def test_the_version_gate_still_fires_on_an_otherwise_perfect_message() raises:
     var reversioned = _envelope(unsupported, _nested_plan(1))
     _ = good
     _assert_refused(
-        "version = ACCESS_MIN_VERSION + 1",
+        "version = DATABASE_WRITE_MIN_VERSION + 1",
         reversioned,
         PLAN_WIRE_VERSION_MISMATCH,
     )

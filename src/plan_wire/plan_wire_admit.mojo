@@ -338,7 +338,7 @@ struct PlanWireVersionSet(Copyable, Movable, Deinitable):
     version is readable by any reader that speaks a lower one. The whole reason
     this field exists (see `PLAN_WIRE_FORMAT_VERSION`'s docstring) is the CHANGE
     A MEANING case, and a version that changed a meaning must be able to LEAVE
-    the set. `{4, 5, 6}` today, and 2 and 3 are outside it.
+    the set. `{4, 5, 6, 7}` today, and 2 and 3 are outside it.
 
     Versions must be < 32 (one bit each). That is checked rather than assumed:
     at 32 the shift is undefined and the set would silently gain or lose a
@@ -378,7 +378,7 @@ struct PlanWireVersionSet(Copyable, Movable, Deinitable):
         return (self._mask & (UInt32(1) << v)) != 0
 
     def render(self) -> String:
-        """`{4, 5, 6}` — for the refusal message. A reader that says only "wrong
+        """`{4, 5, 6, 7}` — for the refusal message. A reader that says only "wrong
         version" tells a frontend author nothing about what to write."""
         var out = String("{")
         var first = True
@@ -683,6 +683,18 @@ and reads a database as if it needed no login, so the version is what makes it
 refuse; bytes that carry the field and do not declare it are refused here, as
 the write-target twin is. Declaring 6 with no access is accepted. Not a prefix
 extension of another token: the door classifies by `startswith`."""
+
+
+comptime PLAN_WIRE_DATABASE_WRITE_MIN_VERSION: UInt32 = 7
+"""The `format_version` floor an envelope whose write target is the DATABASE arm
+(`WireWriteTarget.database`, field 14) must declare.
+
+It is above `PLAN_WIRE_ACCESS_MIN_VERSION` (6), so an envelope with a database
+target declares 7 whether or not a scan carries an access. The prescan cannot see field 14, which is inside
+field 3, so the floor is enforced after the decode (`_decode_envelope`) with the
+same `PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED` token. A reader that speaks
+only `{4, 5, 6}` refuses version 7 by `PLAN_WIRE_VERSION_MISMATCH` before it reads
+the arm, and that is what keeps it from running the query and writing no row."""
 
 
 def plan_wire_admit(bytes: List[UInt8], accepted: PlanWireVersionSet) raises:

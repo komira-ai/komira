@@ -246,7 +246,7 @@ def test_goldens() raises:
     assert_equal(_hex(op.plan_digest), _PLAN_DIGEST, "optimized_plan.plan_digest")
     assert_equal(_hex(op.recurring_signature), _RECURRING, "optimized_plan.recurring_signature")
     _check_needs(op.needs.value(), "optimized_plan.needs")
-    assert_equal(op.write_target.value().path, "out/orders/", "optimized_plan.write_target.path")
+    assert_equal(op.write_target.value().path.value(), "out/orders/", "optimized_plan.write_target.path")
     assert_equal(op.write_target.value().format.json_name(), "WFMT_PARQUET", "optimized_plan.write_target.format")
     assert_equal(op.write_target.value().codec.json_name(), "WCOMP_ZSTD", "optimized_plan.write_target.codec")
     _check_advice(op.advice.value(), "optimized_plan.advice")
