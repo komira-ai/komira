@@ -690,7 +690,8 @@ def main() raises:
     var reader = rt.spawn(Reader(reactor.register(pair.first.raw()), want=200))
     var bytes = List[UInt8](length=200, fill=UInt8(7))
     _ = try_io_write(pair.second.raw(), Span(bytes))
-    assert_equal(reader^.join().take_value(), 200)
+    var read = reader^.join()
+    assert_equal(read.take_value(), 200)
 
     var quiet = unix_socketpair()  # nothing is ever written to it
     var parked = rt.spawn(Reader(reactor.register(quiet.first.raw()), want=1))
