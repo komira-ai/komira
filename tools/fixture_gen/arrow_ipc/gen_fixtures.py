@@ -4,7 +4,8 @@ gen_fixtures.py: pyarrow-written Arrow IPC fixtures (stream format, File
 format and a Tensor message) for byte-level parity tests of the
 arrow_ipc FlatBuffer reader and record-batch decoders.
 
-USAGE (from this directory, with pyarrow installed):
+USAGE (from tools/fixture_gen/arrow_ipc/, with pyarrow installed; it writes
+into src/arrow_ipc/tests/fixtures/arrow_ipc/):
     python3 gen_fixtures.py                    # every fixture
     python3 gen_fixtures.py schema_only        # one fixture
 
@@ -40,7 +41,12 @@ if pa.__version__ != PYARROW_VERSION:
     )
 
 
-FIXTURE_DIR = os.path.dirname(os.path.abspath(__file__))
+# The fixtures live in the arrow_ipc package; this script sits outside it
+# (tools/fixture_gen/arrow_ipc/), so the package holds no Python file.
+FIXTURE_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "..", "..", "..", "src", "arrow_ipc", "tests", "fixtures", "arrow_ipc",
+)
 
 
 def _write_bytes(name: str, payload: bytes) -> None:

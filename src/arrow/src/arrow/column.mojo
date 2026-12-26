@@ -2578,23 +2578,26 @@ struct Column[K: MemoryRegion = HeapRegion](Movable):
         #   * int32: DATE32, TIME32_S, TIME32_MS, INTERVAL_YEAR_MONTH
         #   * int64: DATE64, TIME64_US, TIME64_NS, DURATION_*, INTERVAL_DAY_TIME,
         #            TIMESTAMP*
+        # The storage DType is a parameter, so the choice between the two
+        # lists is made at compile time: each instantiation holds at most one
+        # of them, and no runtime branch tests `dtype`.
         if not storage_compatible:
-            if dtype == DType.int32 and (
-                self.arrow_type == ArrowType.DATE32
-                or self.arrow_type == ArrowType.TIME32_S
-                or self.arrow_type == ArrowType.TIME32_MS
-                or self.arrow_type == ArrowType.INTERVAL_YEAR_MONTH
-            ):
-                storage_compatible = True
-            elif dtype == DType.int64 and (
-                self.arrow_type == ArrowType.DATE64
-                or self.arrow_type == ArrowType.TIME64_US
-                or self.arrow_type == ArrowType.TIME64_NS
-                or self.arrow_type.is_duration()
-                or self.arrow_type == ArrowType.INTERVAL_DAY_TIME
-                or self.arrow_type.is_timestamp()
-            ):
-                storage_compatible = True
+            comptime if dtype == DType.int32:
+                storage_compatible = (
+                    self.arrow_type == ArrowType.DATE32
+                    or self.arrow_type == ArrowType.TIME32_S
+                    or self.arrow_type == ArrowType.TIME32_MS
+                    or self.arrow_type == ArrowType.INTERVAL_YEAR_MONTH
+                )
+            elif dtype == DType.int64:
+                storage_compatible = (
+                    self.arrow_type == ArrowType.DATE64
+                    or self.arrow_type == ArrowType.TIME64_US
+                    or self.arrow_type == ArrowType.TIME64_NS
+                    or self.arrow_type.is_duration()
+                    or self.arrow_type == ArrowType.INTERVAL_DAY_TIME
+                    or self.arrow_type.is_timestamp()
+                )
         if not storage_compatible:
             raise Error(
                 "Column.as_primitive: arrow_type mismatch: column is "

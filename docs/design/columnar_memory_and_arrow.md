@@ -71,7 +71,7 @@ A `Schema` stores its fields column-wise, one list per attribute (`_names`, `_ar
 
 A `Table` is a query result: one schema and a `Slab[RecordBatch]` of chunks in output order. `to_record_batch` returns one batch, concatenating the chunks when there are several. `into_single_batch` does not concatenate: it returns the only chunk, returns an empty batch with the table's schema when there are none, and raises when there are more.
 
-`ColumnNativeBatch` (`src/arrow/column_native.mojo`) is a second batch type, used by engine stages such as sort, top-N, window and join probing. In wrapped mode it holds a `RecordBatch`'s columns, moved in without a copy. In contiguous mode it holds one body buffer in the layout the spill codec writes. The engine's spill layer converts between the two.
+`ColumnNativeBatch` (`src/arrow/src/arrow/column_native.mojo`) is a second batch type, used by engine stages such as sort, top-N, window and join probing. In wrapped mode it holds a `RecordBatch`'s columns, moved in without a copy. In contiguous mode it holds one body buffer in the layout the spill codec writes. The engine's spill layer converts between the two.
 
 ### How are Arrow IPC messages encoded and decoded?
 
@@ -187,13 +187,13 @@ At execution, `ScanResolver` (`src/scan_source/scan_resolver.mojo`) answers only
 | `src/byte_buffer/src/byte_buffer/memory_region.mojo` | The region trait | `MemoryRegion`; `HeapRegion`, `MmapRegion` in siblings |
 | `src/byte_buffer/src/byte_buffer/owned_aligned_buffer.mojo` | Single-owner buffers | `OwnedAlignedBuffer` |
 | `src/byte_buffer/src/byte_buffer/shared_aligned_buffer.mojo` | Refcounted buffers | `SharedAlignedBuffer`, `borrow_mmap_erased`, `share` |
-| `src/arrow/column.mojo` | The type-erased column | `Column`, `as_primitive`, `share`, `slice` |
-| `src/arrow/arrow_types.mojo` | Type tags | `ArrowType` |
-| `src/arrow/schema.mojo`, `record_batch.mojo`, `table.mojo` | Schemas, batches, results | `Field`, `Schema`, `RecordBatch`, `Table` |
-| `src/arrow_ipc/ipc_encoder_dispatch.mojo`, `ipc_decoder_dispatch.mojo` | IPC messages | `encode_record_batch_message`, `decode_record_batch_message` |
-| `src/arrow_ipc/ipc_flatbuf.mojo` | IPC metadata | `FlatbufWriter`, `FlatbufReader` |
+| `src/arrow/src/arrow/column.mojo` | The type-erased column | `Column`, `as_primitive`, `share`, `slice` |
+| `src/arrow/src/arrow/arrow_types.mojo` | Type tags | `ArrowType` |
+| `src/arrow/src/arrow/schema.mojo`, `record_batch.mojo`, `table.mojo` | Schemas, batches, results | `Field`, `Schema`, `RecordBatch`, `Table` |
+| `src/arrow_ipc/src/arrow_ipc/ipc_encoder_dispatch.mojo`, `ipc_decoder_dispatch.mojo` | IPC messages | `encode_record_batch_message`, `decode_record_batch_message` |
+| `src/arrow_ipc/src/arrow_ipc/ipc_flatbuf.mojo` | IPC metadata | `FlatbufWriter`, `FlatbufReader` |
 | `src/compression/src/compression/compression_codecs.mojo` | Codec bindings | `Lz4Frame`, `Zstd`, `Snappy` |
-| `src/arrow_ipc/c_data_stream.mojo` | C stream export and import | `build_record_batch_stream`, `drain_record_batch_stream` |
+| `src/arrow_ipc/src/arrow_ipc/c_data_stream.mojo` | C stream export and import | `build_record_batch_stream`, `drain_record_batch_stream` |
 | `src/containers/src/containers/slab.mojo` | Typed slab | `Slab` |
 | `src/simd_ops/width_policy.mojo` | SIMD width policy | `komira_simd_width`, `komira_simd_width_bitpack`, `komira_simd_width_delta` |
 | `src/scan_source/scan_binding.mojo`, `scan_resolver.mojo`, `scan_registry.mojo` | Scan descriptions and resolution | `ScanBinding`, `ScanResolver`, `ScanRegistry` |
