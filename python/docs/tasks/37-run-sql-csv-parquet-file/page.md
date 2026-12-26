@@ -6,7 +6,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 
 ## Notes
 
-- `komira.read_csv(path)` and `komira.read_parquet(path)` read a file into a frame; `read_parquet` also takes a glob or a directory, and `komira.read_json(path, lines=True)` reads newline-delimited JSON. Nothing is read until the frame runs, at `materialize()`.
+- `komira.read_csv(path)` and `komira.read_parquet(path)` read a file into a frame; `read_parquet` also takes a glob or a directory, and `komira.read_json(path, lines=True)` reads newline-delimited JSON. The reader reads the file's column names and types when you call it, so a missing file or a glob that matches nothing fails there; the rows are read when the frame runs, at `materialize()`.
 - `groupby(key).agg(name=(column, func))` names each output column: `"size"` counts rows, `"max"` keeps the column's type and `"mean"` of an integer column answers a float, as in expected_output.txt. `groupby` sorts the groups by their keys.
 - `merge(other, on=key)` is an inner join; `how="left"`, `"right"`, `"outer"` and `"cross"` are the others. A join promises no row order, so the example sorts by `id`.
 - A filtered or joined frame is a frame: `big = sales[sales["amount"] > 100]` is a query you can select from, filter again or join, as a SQL view would be.
