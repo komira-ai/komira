@@ -583,3 +583,45 @@ def main() raises:
     var next = mine.pop_lifo()  # task 4
     assert_false(Bool(next.take().run()))
 ```
+
+A runtime is never started on a thread that drives one. A thread that drives
+a runtime marks itself with `mark_thread_drives_runtime()` (no runtime's
+workers call it yet: `PerCoreAsyncRuntime`'s do not, because an engine scan of
+S3 objects still builds a `BlockingRuntime` on a worker); on a marked thread,
+building a `BlockingRuntime` or calling `block_on` raises `NestedRuntimeError`
+instead of blocking the worker and every task queued behind it.
+`refuse_nested_runtime(call)` is the check itself. A program's thread starts
+unmarked and keeps a mark until it ends, so this example marks its own thread
+last:
+
+```mojo module
+from std.testing import (
+    assert_equal,
+    assert_false,
+    assert_true,
+)
+from async_rt.runtime.nested_runtime import (
+    mark_thread_drives_runtime,
+    refuse_nested_runtime,
+    thread_drives_runtime,
+)
+
+
+def attempt(call: String) -> String:
+    """`returned`, or the text of the NestedRuntimeError it raised."""
+    try:
+        refuse_nested_runtime(call)
+    except e:
+        return String(e)
+    return String("returned")
+
+
+def main() raises:
+    assert_false(thread_drives_runtime())
+    assert_equal(attempt("BlockingRuntime"), "returned")  # no runtime here
+    mark_thread_drives_runtime()  # the mark a worker is meant to set
+    assert_true(thread_drives_runtime())
+    var expected = String("NestedRuntimeError: block_on: ")
+    expected += "cannot start a runtime on a thread that drives one"
+    assert_equal(attempt("block_on"), expected)
+```

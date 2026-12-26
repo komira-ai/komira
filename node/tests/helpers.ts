@@ -1,5 +1,6 @@
 // What the package's tests share: where node/BUCK (:package_test) stages the
-// fixtures, a scratch directory, and the check of an error's exact class.
+// fixtures, a scratch directory, the check of an error's exact class, a
+// stand-in reader of Parquet schemas, and the windows of a plan.
 //
 // The staged directory is the package's: src/ and tests/ at their paths,
 // package.json and dist/ beside them, and
@@ -17,6 +18,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import type { Host } from "../src/cpu.ts";
+import type { SourceReader } from "../src/frame.ts";
+import { field, type Field, type Plan, type Window } from "../src/plan_tree.ts";
+import { arrowId, encode, type ArrowName } from "../src/plan_wire.ts";
 
 /** The staged package directory. */
 export const ROOT = path.dirname(import.meta.dirname);
@@ -76,4 +80,30 @@ export async function rejected(p: Promise<unknown>, cls: ErrorClass): Promise<st
     return (e as Error).message;
   }
   assert.fail(`nothing was rejected; a ${cls.name} was expected`);
+}
+
+/** Each window of `plan`'s projections, from the root down, as its function and its partition keys. */
+export function windowsOf(plan: Plan): [Window["func"], readonly string[]][] {
+  const own = plan.k === "project" ? plan.items.flatMap(([, item]) => (item.k === "window" ? [[item.func, item.partitionBy] as [Window["func"], readonly string[]]] : [])) : [];
+  const below = "child" in plan ? windowsOf(plan.child) : plan.k === "join" ? [...windowsOf(plan.left), ...windowsOf(plan.right)] : [];
+  return [...own, ...below];
+}
+
+/** A column of a stand-in Parquet file: its name, its Arrow type, and a time zone for a timestamp that has one. */
+export type StandInColumn = readonly [string, ArrowName, string?];
+
+/** The fields of `columns`, each nullable, as komira_parquet_schema answers them. */
+export function standInFields(columns: readonly StandInColumn[]): Field[] {
+  return columns.map(([name, type, tz]) => (tz === undefined ? field(name, arrowId(type), true) : { ...field(name, arrowId(type), true), tz }));
+}
+
+/** A reader that answers `columns` for the schema of every Parquet path, and reads no text file or many-file source. */
+export function standInReader(columns: readonly StandInColumn[]): SourceReader {
+  const fields = standInFields(columns);
+  return {
+    parquetSchema: () => Promise.resolve(encode("WireSchema", { fields })),
+    parquetSource: () => assert.fail("a stand-in frame reads no many-file source"),
+    csvBinding: () => assert.fail("a stand-in frame reads no CSV file"),
+    jsonBinding: () => assert.fail("a stand-in frame reads no NDJSON file"),
+  };
 }
