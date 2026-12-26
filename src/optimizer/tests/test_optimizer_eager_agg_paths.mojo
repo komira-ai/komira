@@ -21,6 +21,7 @@ from plan_expr.agg_expr import (
     count as agg_count,
     min as agg_min,
     max as agg_max,
+    quantile_cont as agg_quantile_cont,
     AGG_SUM,
     AGG_COUNT,
     AGG_MIN,
@@ -36,6 +37,7 @@ from plan_ir.logical_plan import (
     LogicalPlan,
     SOURCE_PARQUET,
     JOIN_ALGO_HASH,
+    JOIN_CROSS,
     JOIN_INNER,
     JOIN_LEFT,
     JOIN_RIGHT,
@@ -579,6 +581,25 @@ def test_walk_declines_rebuild_the_aggregate_unchanged() raises:
 
     var leaf = eager_aggregate_pushdown(_fact())
     assert_equal(Int(leaf.tag), Int(PLAN_SCAN))
+
+
+def test_walk_keeps_a_quantile_fraction_below_a_join() raises:
+    """An Aggregate the walk does not rewrite keeps every argument: the
+    quantile_cont below a cross join (a CTE of quartiles joined to its
+    rows) keeps its constant fraction in slot 1. Catches a copy that keeps
+    slot 0 only, which the sink refuses as "takes two arguments"."""
+    var aggs = AggExprArray()
+    aggs.append(agg_quantile_cont(col("measure"), 0.25).alias("q1"))
+    var quartiles = LogicalPlan.aggregate(ExprArray(), aggs^, _fact())
+    var j = LogicalPlan.join(
+        _dim(), quartiles^, List[String](), List[String](), JOIN_CROSS
+    )
+    var out = eager_aggregate_pushdown(j^)
+    ref q = out._join.value()[].right[]._aggregate.value()[].agg_exprs[0]
+    assert_equal(q.num_children(), 2, "value and fraction")
+    assert_true(q.child1.value().is_literal(), "the fraction stays a literal")
+    assert_equal(q.child1.value().literal_value().float_val, 0.25)
+    assert_equal(q.alias_name.value(), "q1")
 
 
 def main() raises:

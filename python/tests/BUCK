@@ -1034,12 +1034,33 @@ _PLAN_EXPR_RUNTIMES = [
 [py_test(
     name = "frame_plan_goldens_test" + p["suffix"],
     src = "test_frame_plan_goldens.py",
+    srcs = ["frame_reshape_programs.py"],
     deps = [
         "//python:komira_with_plan_modules",
         _PROTOBUF[p["suffix"]]["7.36.2"],
         _PYARROW[p["suffix"]],
     ],
     args = ["--golden", "$(location komira//node:frame_plan_goldens)"],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
+# komira.pl's unique, drop_nulls, unpivot and concat on the real library, over
+# the trips table's CSV copy and over no row of it, held to the answers the
+# TypeScript frame's same programs are held to (node/BUCK, :package_test).
+[python_binding_test(
+    name = "frame_reshape_run_test" + p["suffix"],
+    src = "test_frame_reshape_run.py",
+    srcs = ["frame_reshape_programs.py"],
+    data = {
+        "libkomira": LIBKOMIRA,
+        "reshape_answers.json": "komira//node:tests/fixtures/reshape_answers.json",
+        "trips.csv": "komira//src/tests/e2e/ts_polars_e2e:fixtures/trips.csv",
+    },
+    deps = [
+        "//python:komira_with_plan_modules",
+        _PROTOBUF[p["suffix"]]["7.36.2"],
+        _PYARROW[p["suffix"]],
+    ],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
@@ -1544,6 +1565,28 @@ python_binding_test(
     deps = [
         "//python:komira_with_plan_modules",
         "komira//third_party/python:duckdb",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
+# The median, the standard deviation, the variance and the quantile of the
+# pandas- and polars-shaped frames (test_frame_statistics_answers.py), every
+# spelling of each, against the answers the pinned DuckDB committed for a
+# table with NULLs, an odd and an even group, a group of one value, a group of
+# only NULLs and no row: both files are the build outputs of
+# //src/tests/helpers/komira_test_oracle:frame_stats, staged at
+# <lib-dir>/frame_stats/, so the test runs no DuckDB itself.
+python_binding_test(
+    name = "frame_statistics_answers_test",
+    src = "test_frame_statistics_answers.py",
+    data = {
+        "frame_stats/answers.parquet": "komira//src/tests/helpers/komira_test_oracle:frame_stats[answers.parquet]",
+        "frame_stats/stats.parquet": "komira//src/tests/helpers/komira_test_oracle:frame_stats[stats.parquet]",
+        "libkomira": LIBKOMIRA,
+    },
+    deps = [
+        "//python:komira_with_plan_modules",
         "komira//third_party/python:protobuf",
         "komira//third_party/python:pyarrow",
     ],

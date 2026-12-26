@@ -1,8 +1,8 @@
 """`iceberg_write_files`: the Iceberg tables komira writes, as one build
 action, for DuckDB's iceberg extension to read back.
 
-The action runs `iceberg_write_runner` (iceberg_write_runner/main.mojo) with
-the output directory:
+The action runs `iceberg_write_runner` (iceberg_write_runner/main.mojo, whose
+body is iceberg_readback_tables.mojo) with the output directory:
 
     iceberg_write_runner --out-dir <out>
 

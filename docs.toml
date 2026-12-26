@@ -289,6 +289,7 @@ pages = [
 [[section]]
 name = "Runtime support and change data capture"
 pages = [
+    "src/app_entry/README.md",
     "src/cli_flags/README.md",
     "src/resources/README.md",
     "src/retry/README.md",
