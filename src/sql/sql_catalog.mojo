@@ -18,7 +18,7 @@
 #   - `add_source(name, source)` binds any resolved `SourceVariant` under its own
 #                                   schema (an Iceberg table).
 #   - `add_sources(name, sources)` binds the sources of several files read as
-#                                   one table (a CSV or JSON Lines pattern); its
+#                                   one table (a CSV or JSON pattern); its
 #                                   scan is their UNION ALL (`scan_of_sources`).
 #   - `schema_of(name)`   resolves a table's schema (for column binding).
 #   - `build_scan(name)`  builds the PLAN_SCAN node (copies the source + schema),
@@ -63,7 +63,7 @@ def catalog_relation_schema(source: ParquetSource) -> Schema:
 
 struct CatalogTable(Copyable, Movable):
     """One registered table: a name + its schema + its data source, and the
-    sources of its further files when it is several CSV or JSON Lines files
+    sources of its further files when it is several CSV or JSON files
     (`SqlCatalog.add_sources`)."""
 
     var name: String  # stored lower-cased for case-insensitive resolution
@@ -238,7 +238,7 @@ struct SqlCatalog(Copyable, Movable):
 
     def add_sources(mut self, name: String, var sources: List[SourceVariant]) raises:
         """Register the sources of several files read as one table under
-        `name` (a CSV or JSON Lines pattern), every one at the first's schema;
+        `name` (a CSV or JSON pattern), every one at the first's schema;
         a scan of it is their UNION ALL in this order (`scan_of_sources`).
         One source registers as `add_source` does.
 

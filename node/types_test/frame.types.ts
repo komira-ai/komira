@@ -12,11 +12,16 @@ import {
   Result,
   Session,
   col,
+  concat,
+  files,
   lit,
   scanCsv,
   scanNdjson,
   scanParquet,
+  type CloudOptions,
   type CollectOptions,
+  type ColumnSelection,
+  type ConcatOptions,
   type ExprDateTimeNameSpace,
   type ExprStringNameSpace,
   type JoinOptions,
@@ -34,6 +39,9 @@ import {
   type SortBy,
   type SortOptions,
   type ToDatetimeOptions,
+  type UniqueKeep,
+  type UniqueOptions,
+  type UnpivotOptions,
 } from "@komira-ai/komira";
 
 const options: ScanParquetOptions = { hivePartitioning: true, session: new Session() };
@@ -97,14 +105,45 @@ export const strings: LazyDataFrame = trips.select(
 const csvSink: SinkCsvOptions = { includeHeader: true, compression: "gzip" };
 const parquetSink: SinkParquetOptions = { compression: "snappy" };
 const ndjsonSink: SinkNdJsonOptions = { maintainOrder: true };
-export const written: Promise<void>[] = [
+export const written: Promise<number>[] = [
   trips.sinkCSV("out.csv", csvSink),
   trips.sinkParquet(new URL("file:///out.parquet"), parquetSink),
   trips.sinkNdJson("out.ndjson", ndjsonSink),
 ];
 
-// @ts-expect-error: a path is a string or a URL
+const cloudOptions: CloudOptions = { aws_access_key_id: "AKID", aws_secret_access_key: "s", aws_allow_http: undefined, aws_skip_signature: false };
+export const remote: LazyDataFrame[] = [
+  scanParquet("s3://lake/t.parquet", { cloudOptions }),
+  scanParquet(files("s3://lake/t.parquet")),
+  scanCsv(files("t.csv")),
+  scanNdjson(files("t.ndjson"), { session: new Session() }),
+];
+const zone: ColumnSelection = ["zone", col("id")];
+const keep: UniqueKeep = "none";
+const uniqueOptions: UniqueOptions = { subset: zone, keep, maintainOrder: false };
+const unpivotOptions: UnpivotOptions = { variableName: "what", valueName: null };
+const concatOptions: ConcatOptions = { how: "vertical", rechunk: true };
+export const reshaped: LazyDataFrame = concat(
+  [
+    trips.dropNulls(),
+    trips.dropNulls("zone", "fare").dropNulls(["tip"]),
+    trips.unique(),
+    trips.unique("zone", "any").unique(uniqueOptions),
+    trips.unpivot("id", ["fare", "tip"], unpivotOptions),
+  ],
+  concatOptions,
+);
+
+// @ts-expect-error: a path is a string, a URL or a files source
 scanParquet(1);
+// @ts-expect-error: a cloud option is a string, a number or a boolean
+scanParquet("s3://lake/t.parquet", { cloudOptions: { aws_region: ["eu-west-1"] } });
+// @ts-expect-error: keep is one of polars' strategies
+trips.unique("zone", "all");
+// @ts-expect-error: unpivot names its columns by strings
+trips.unpivot(col("id"));
+// @ts-expect-error: concat takes an array of frames
+concat(trips, trips);
 // @ts-expect-error: hivePartitioning is a boolean
 scanParquet("t.parquet", { hivePartitioning: "yes" });
 // @ts-expect-error: a column is named by a string
