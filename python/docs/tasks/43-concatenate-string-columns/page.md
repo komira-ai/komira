@@ -1,16 +1,16 @@
 # How do I concatenate string columns?
 
-In SQL, `concat(a, ' ', b)` joins columns and `concat_ws(' ', a, b, c)` joins them with a separator and skips a missing one; on the pandas-shaped frame `+` joins string columns, and on the polars-shaped frame `concat_str` does both. The SQL `||` operator is not supported yet.
+On the pandas-shaped frame, `+` joins string columns and text row by row, and `Series.str.cat` joins a column with others and a separator; a missing value gives a missing result, as in pandas. On the polars-shaped frame, `concat_str` does the same and can skip a missing value.
 
 The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
-- `concat` and `concat_ws` both skip a NULL value, as in DuckDB: `concat('Cy', NULL)` is `'Cy'`. `concat_ws` also leaves out the separator for it, which is why `'Bo Lee'` in expected_output.txt has no double space.
-- The `||` operator is refused by name. In DuckDB `'a' || NULL` is NULL, which differs from `concat`, and the engine cannot yet return a NULL string for it, so it does not answer with the `concat` result instead. Use `concat` where no value can be NULL.
-- On the pandas-shaped frame `+` of string columns, and `df["first"].str.cat([df["middle"], df["last"]], sep=" ")`, give a missing value where any part is missing, as pandas does; `str.cat(..., na_rep="")` puts a stand-in in its place. On the polars-shaped frame `+` and `concat_str` do the same, and `concat_str(..., ignore_nulls=True)` skips a missing part, as `concat_ws` does.
-- `concat` takes string columns only: `concat(1, first)` is refused, so cast a number to text first.
-- Because `||` is missing, this task is partial: komira-ai/komira#2373. `probe_pipe_operator.py` beside this page tries it and must fail with the line in `probe_pipe_operator.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
+- `+` on string Series and `str.cat(others, sep=...)` give a missing value where any side is missing, as pandas does. The CSV reader reads Bo's empty middle field as missing, so his `full` is `None`.
+- `str.cat`'s `na_rep` puts the given text in place of a missing value, so Bo's `full_or_dash` is `'Bo - Lee'`.
+- `others` is a Series of the same frame, or a list of them. `str.cat()` with no `others` would reduce a whole column to one string, and is refused by name.
+- `+` of a string Series and a number raises `TypeError`, as in pandas. Convert the number to text first.
+- On the polars-shaped frame `+` and `concat_str` also give a missing value where any part is missing; `concat_str(..., ignore_nulls=True)` skips a missing part, which is why Bo's name in expected_output.txt has no double space.
 
 ## Related
 

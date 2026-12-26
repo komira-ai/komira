@@ -1,4 +1,4 @@
-[{'id': 1, 'name': 'Ana Diaz'}, {'id': 2, 'name': 'Bo Lee'}, {'id': 3, 'name': 'Cy Ito'}]
-[{'id': 1, 'name': 'Ana Q Diaz'}, {'id': 2, 'name': 'Bo Lee'}, {'id': 3, 'name': 'Cy R Ito'}]
-[{'id': 1, 'name': 'Ana Diaz'}, {'id': 2, 'name': 'Bo Lee'}, {'id': 3, 'name': 'Cy Ito'}]
+{'id': 1, 'first': 'Ana', 'middle': 'Q', 'last': 'Diaz', 'name': 'Ana Diaz', 'full': 'Ana Q Diaz', 'full_or_dash': 'Ana Q Diaz'}
+{'id': 2, 'first': 'Bo', 'middle': None, 'last': 'Lee', 'name': 'Bo Lee', 'full': None, 'full_or_dash': 'Bo - Lee'}
+{'id': 3, 'first': 'Cy', 'middle': 'R', 'last': 'Ito', 'name': 'Cy Ito', 'full': 'Cy R Ito', 'full_or_dash': 'Cy R Ito'}
 [{'id': 1, 'name': 'Ana Q Diaz'}, {'id': 2, 'name': 'Bo Lee'}, {'id': 3, 'name': 'Cy R Ito'}]
