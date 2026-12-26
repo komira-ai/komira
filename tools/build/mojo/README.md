@@ -19,6 +19,7 @@ where to read the environment the compiler sees) and
 | `mojo_library(srcs, deps, test_srcs, import_name, test_optimization_level, readme)` | `<name>.mojoc` via `mojo precompile`. Each file in `test_srcs` is built against the package and run, and so are the ```` ```mojo ```` examples of the package's `README.md` (see [README examples](#readme-examples)); the package is published only if every one passes. `[ungated]` is the package file before its tests; it carries no `MojoInfo`, so it cannot be named in `deps`. | [`hellopkg`](../examples/BUCK), [`libgate_ok`](../examples/libgate_ok/BUCK) |
 | `mojo_binary(srcs, deps, main, optimization_level, expected_stdout, helpers, static)` | an executable via `mojo build`, and `RunInfo` for `buck2 run`. `[runnable]` is the binary together with its runtime libraries and its `helpers` (programs it runs, beside it: [helpers.bzl](helpers.bzl)). `[run_check]` runs it remotely and, with `expected_stdout`, fails unless its stdout matches exactly. `[shared]` is the same program as `lib<name>.so`, for a bundle (see [Packaging](../package/README.md)). `[sbom]` is its CycloneDX SBOM, `<name>.cdx.json` ([below](#the-sbom-of-a-program-sbom)). With `static = True`, one ELF file with no program interpreter and no shared library ([Static programs](#static-programs)). | [`hello`, `hello_pkg_user`](../examples/BUCK), [`static`](../examples/static/BUCK) |
 | `mojo_test(srcs, deps, main, optimization_level, data, env, args, labels)` | a test executable for `buck2 test`; `buck2 run` and `[runnable]` as for `mojo_binary`. | [`test_hellopkg`](../examples/BUCK) |
+| `mopm_build_parity(manifest, srcs, deps, binary, mopm)` ([`mopm_build_parity.bzl`](mopm_build_parity.bzl)) | `<name>.stdout`: the stdout of the program a real `mopm build` makes of `manifest` and `srcs`, built only if it is what the mojo_binary `binary` printed (see [The same program from mopm build](#the-same-program-from-mopm-build-mopm_build_parity)). `[mopm_build]` is that program beside its runtime libraries. | [`mopm_machine_owned`](../../../tests/app_entry/BUCK) |
 | `mojo_shared_lib(srcs, main, deps, out_name, exports, c_exports, unlisted_exports, exports_exact, gate_srcs, force_load, native_owners, extra_runpath, optimization_level, toolchain)` | `<out_name>.so` (Linux) or `<out_name>.dylib` (macOS arm64): a C-ABI shared library via `mojo build --emit shared-lib` from one file of `@export` functions, published only if its gate passes (see [C-ABI shared libraries](#c-abi-shared-libraries)). | [`spike`](../examples/shared_lib/BUCK), [`mid`](../examples/shared_lib_mid/BUCK), [`spike_native`](../examples/shared_lib_native/README.md) |
 | `komira_abi_golden(src, golden, header_name, constants_src)` ([`abi_golden.bzl`](abi_golden.bzl)) | `<header_name>` (default `<name>.h`): the C header of a golden list of C-ABI symbols and constants, built only if the `@export abi("C")` functions of `src` are exactly its rows, with the same types, and the constants match `constants_src` (see [The ABI golden and the C header](#the-abi-golden-and-the-c-header)). | [`abi_header`](../examples/abi_golden/BUCK) |
 | `komira_c_abi_check(driver, lib, native_owners, data)` ([`c_abi_check.bzl`](c_abi_check.bzl)) | `<name>.passed`: the marker of a C program (`driver`, a `cxx_binary` that includes the generated header, or a `mojo_binary` where no C program links, as on macOS arm64) run against the `mojo_shared_lib` `lib` from a staged tree, with the `data` files beside it; it exists only if the program exited 0. | [`c_abi_check`](../../../src/so/BUCK) |
@@ -707,6 +708,42 @@ their `expected_stdout`; the refused inputs are in
 held by the selftest scenarios
 [`analysis_refusals_mojo`](../selftest/analysis_refusals_mojo.zig) and
 [`config_refusals`](../selftest/config_refusals.zig).
+
+### The same program from mopm build: mopm_build_parity
+
+```python
+load("@komira//tools/build/mojo:mopm_build_parity.bzl", "mopm_build_parity")
+
+mopm_build_parity(
+    name = "mopm_cloud_run",
+    srcs = ["show_choice.mojo"],
+    binary = ":cloud_run",
+    deps = ["//src/app_entry:app_entry"],
+    manifest = "mopm/cloud_run.toml",
+    mopm = "toolchains//:mopm_0_0_168",
+)
+```
+
+The other build path of a setting: `manifest` (a mopm.toml whose
+`[targets] bins` names one program, a path of `srcs`, and whose `[build]`
+says where it runs) is staged as `mopm.toml` beside `srcs`, and the pinned
+`mopm` (a release with `[build]`, 0.0.157 or later) runs `mopm build` in that
+package. mopm resolves the setting and writes its defines onto the program's
+`mojo build` itself. The action, the Zig tool
+[`tools/mopm_build.zig`](tools/mopm_build.zig), gives mopm an environment
+(`--prefix`) whose `lib/mojo` is empty and whose `bin/mojo` is the compile
+wrapper, with `--target-cpu` and one `-I` per package of the closure of `deps`
+after `build`: those, and the wrapper, are what differ from a user's
+`mopm build`, whose environment holds its installed packages. The program is
+run as a mojo_binary's run check runs (`act run-check`), with the stdout of
+`binary`'s `[run_check]` as the stdout it must print, so the target builds
+only when both build paths gave a program that prints the same bytes.
+[`tests/app_entry`](../../../tests/app_entry/BUCK) builds `show_choice.mojo`
+both ways for each value of the setting. The rule's negative cases, a
+manifest that names another place than `binary` and one with no `[build]`,
+are [`tests//negative/mopm_build_parity`](../tests/negative/mopm_build_parity/BUCK),
+built by the scenario
+[`red_builds_mopm_build_parity`](../selftest/red_builds_mopm_build_parity.zig).
 
 ## Test data, environment and scratch
 
@@ -1531,6 +1568,9 @@ rules, sub-targets, scope and fixtures are in [coverage.md](coverage.md).
 | ``mojo_compile_refusals: <target>: <fixture> is refused (exit N), but its output does not hold `<text>` `` | [`compile_refusals.bzl`](compile_refusals.bzl) | the fixture fails to compile for another reason than its fault (a mistake in the fixture, a check that reports another message, or another check met first); the compiler's last lines follow |
 | ``mojo_compile_refusals <target>: `fixtures` is empty ...`` / `fixture <f> has an empty message ...` / `fixture <f> is not a .mojo file` / `<f> is both a fixture and in` `` `srcs` `` | [`compile_refusals.bzl`](compile_refusals.bzl) | analysis refused the target: a target that would check nothing, a text every refusal holds, a fixture that is not a Mojo source, or a fixture also staged as a module |
 | `mojo_compile_refusals: <target>: <fixture>: the compile watchdog stopped an idle compiler (exit 124)` / `the compiler crashed (...)` / `the compile wrapper failed (exit N)` | [`compile_refusals.bzl`](compile_refusals.bzl) | the compile ended without a verdict on the fixture; none of these is a refusal |
+| `mopm_build: <target>: mopm build exited N in the package <dir>` | [`mopm_build_parity.bzl`](mopm_build_parity.bzl) | mopm refused the package (its message, and the compiler's when the compile failed, follow): a manifest mopm does not accept, or a program that does not compile with the setting mopm wrote |
+| `mopm_build: <target>: mopm build exited 0 but wrote no program ...` / `mopm build wrote N files to its out dir ...` | [`mopm_build_parity.bzl`](mopm_build_parity.bzl) | the manifest's `[targets] bins` does not name exactly one program |
+| `run_check: stdout of <program> differs from <file>` (from a `mopm_build_parity`) | [`mopm_build_parity.bzl`](mopm_build_parity.bzl) | the program mopm built printed other bytes than `binary` did: the two build paths gave it another setting (`--- expected` is the mojo_binary's stdout, `--- actual` mopm's program's) |
 | `unable to locate module '<pkg>'` | the compiler | the importing target does not list that package in `deps` |
 
 ## Not yet supported
