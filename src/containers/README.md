@@ -30,8 +30,8 @@ their values.
 
 A slab of values that cannot be copied:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo module
+from std.testing import assert_equal, assert_true
 from containers.slab import Slab
 
 
@@ -64,8 +64,8 @@ def main() raises:
 
 A pack of values of different types, visited at compile time:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
 ```mojo module
+from std.testing import assert_equal
 from containers.variadic_pack import VariadicElement, VariadicPack
 
 
@@ -100,24 +100,26 @@ def main() raises:
 
 Counting distinct values, and merging two sketches:
 
-<!-- mojo-hidden from std.testing import assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_true
 from containers.hyperloglog import HyperLogLog
 
-var evens = HyperLogLog()
-var odds = HyperLogLog()
-for i in range(10_000):
-    if i % 2 == 0:
-        evens.add_int64(Int64(i))
-    else:
-        odds.add_int64(Int64(i))
-    evens.add_int64(Int64(0))  # repeats do not count again
 
-var seen = evens.estimate()
-assert_true(seen > 4_750 and seen < 5_250)  # about 1.6% standard error
-evens.merge(odds)
-var both = evens.estimate()
-assert_true(both > 9_500 and both < 10_500)
+def main() raises:
+    var evens = HyperLogLog()
+    var odds = HyperLogLog()
+    for i in range(10_000):
+        if i % 2 == 0:
+            evens.add_int64(Int64(i))
+        else:
+            odds.add_int64(Int64(i))
+        evens.add_int64(Int64(0))  # repeats do not count again
+
+    var seen = evens.estimate()
+    assert_true(seen > 4_750 and seen < 5_250)  # about 1.6% standard error
+    evens.merge(odds)
+    var both = evens.estimate()
+    assert_true(both > 9_500 and both < 10_500)
 ```
 
 A recency index within two budgets. `insert` evicts the least recently used
@@ -186,8 +188,8 @@ def main() raises:
 
 An ordered map, visited over a range of keys:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_raises, assert_true -->
 ```mojo module
+from std.testing import assert_equal, assert_raises, assert_true
 from containers.sorted_map import SortedMap
 from containers.sorted_set import SortedSet
 

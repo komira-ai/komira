@@ -53,25 +53,27 @@ Every example below runs as a test when the package is built.
 
 A card as a client sends it, read and written back:
 
-```mojo
+```mojo module
 from contacts_proto.contacts import Card, CardKind
 from proto_codec import decode_json, encode_json
 from std.testing import assert_equal
 
-var body = String(
-    '{"uid":"urn:uuid:7f1c","kind":"INDIVIDUAL","name":{"full":"Jane Doe",'
-    + '"given":"Jane","surname":"Doe"},"emails":[{"address":"jane@example.org",'
-    + '"label":"work","pref":1}]}'
-)
-var card = decode_json[Card](body)
-assert_equal(card.kind.value, CardKind.INDIVIDUAL)
-assert_equal(card.name.value().surname, "Doe")
-assert_equal(card.emails[0].pref, UInt32(1))
-assert_equal(
-    encode_json(card),
-    '{"uid":"urn:uuid:7f1c","name":{"full":"Jane Doe","given":"Jane","surname":"Doe"},'
-    + '"emails":[{"address":"jane@example.org","label":"work","pref":1}]}',
-)
+
+def main() raises:
+    var body = String(
+        '{"uid":"urn:uuid:7f1c","kind":"INDIVIDUAL","name":{"full":"Jane Doe",'
+        + '"given":"Jane","surname":"Doe"},"emails":[{"address":"jane@example.org",'
+        + '"label":"work","pref":1}]}'
+    )
+    var card = decode_json[Card](body)
+    assert_equal(card.kind.value, CardKind.INDIVIDUAL)
+    assert_equal(card.name.value().surname, "Doe")
+    assert_equal(card.emails[0].pref, UInt32(1))
+    assert_equal(
+        encode_json(card),
+        '{"uid":"urn:uuid:7f1c","name":{"full":"Jane Doe","given":"Jane","surname":"Doe"},'
+        + '"emails":[{"address":"jane@example.org","label":"work","pref":1}]}',
+    )
 ```
 
 A field at its default is not written, so the zero value of `kind`
