@@ -2,7 +2,7 @@
 
 Status: design, not built. **EXISTS** names code on `main`; **NEW** names code this design adds.
 The runtime this document describes is `WorkStealingRuntime`, the conformer that
-`MODEL_WORK_STEALING` in `src/async_rt/runtime/runtime_trait.mojo` reserves. The engine keeps
+`MODEL_WORK_STEALING` in `src/async_rt/src/async_rt/runtime/runtime_trait.mojo` reserves. The engine keeps
 `PerCoreAsyncRuntime` ([async_runtime.md](async_runtime.md)). This runtime is a second one beside
 it, not a replacement.
 
@@ -43,7 +43,7 @@ worker?"](async_runtime.md#why-does-every-task-stay-on-one-worker)). On a host w
 processes use every core, Linux sometimes gives a worker's core to another process. Then the
 queued tasks and the completions of that worker wait, while other workers have nothing to do.
 Workers also spin before they park: up to 8,192 turns (`SPIN_LIMIT_MAX` in
-`src/async_rt/runtime/worker.mojo`, whose comment gives about 390 µs) while work keeps arriving,
+`src/async_rt/src/async_rt/runtime/worker.mojo`, whose comment gives about 390 µs) while work keeps arriving,
 and 256 turns per window after three empty windows ([async_runtime.md, "How does a worker
 loop?"](async_runtime.md#how-does-a-worker-loop)). On a shared host that spin is CPU taken from
 the other processes.
@@ -108,7 +108,7 @@ runtime panics with "Cannot start a runtime from within a runtime"
   `NestedRuntimeError` ("cannot start a runtime on a thread that drives one") on a marked thread,
   so a call that the lint cannot see still fails by name instead of holding a worker. The worker
   threads of `WorkStealingRuntime` set the mark at start (step 4; EXISTS, `_worker_entry` in
-  `src/async_rt/work_stealing/worker.mojo`). The worker threads of
+  `src/async_rt/src/async_rt/work_stealing/worker.mojo`). The worker threads of
   `PerCoreAsyncRuntime` do not set it yet: an engine scan of S3 objects builds each worker's S3
   store on its first read, on the worker, and the store's `aws_core` transport starts a private
   `BlockingRuntime` (`src/objectstore_s3/s3_fs.mojo`, `_ensure_stores`;
@@ -138,7 +138,7 @@ These packages also name a runtime type in code, and the known-uses file lists t
 
 - `aws_lambda_http`: its Lambda entry (`src/aws_lambda_http/serverless_entry.mojo`) builds
   `AwsLambdaRuntime`, which belongs to the komira entry point that the build setting drives.
-- `http_server`: its Cloud Run entry (`src/http_server/serving/serverless_entry.mojo`) builds
+- `http_server`: its Cloud Run entry (`src/http_server/src/http_server/serving/serverless_entry.mojo`) builds
   `GcpCloudRunRuntime`, which belongs to the komira entry point that the build setting drives.
 - `db_source_postgres`: its scan kinds (`src/db_source_postgres/postgres_scan_kind.mojo`) start a
   private `BlockingRuntime` inside a call, on the engine's worker.
@@ -148,7 +148,7 @@ Each is one step in the [order of work](#order-of-work).
 
 ### The Runtime trait: what is generic over it, and what must change
 
-`trait Runtime` (EXISTS, `src/async_rt/runtime/runtime_trait.mojo`) has the members `Sink`,
+`trait Runtime` (EXISTS, `src/async_rt/src/async_rt/runtime/runtime_trait.mojo`) has the members `Sink`,
 `RUNTIME_MODEL`, `TASKS_ARE_THREAD_PINNED`, `worker_count()`, `poll_completions(worker_idx,
 timeout_us)`, `timer_advance(worker_idx, now_ns)`, `timer_now_ns(worker_idx)` and
 `signal_shutdown_all()`.
@@ -169,7 +169,7 @@ What generic code uses today:
 
 - **`RT.Sink` only.** Outside `async_rt`, generic code uses `RT` only to name `Reactor[RT.Sink]`.
   The caller passes the reactor in as a `mut reactor` argument (for example
-  `IoStream.try_read[RT, o]` in `src/http_core/transport/io_stream.mojo`).
+  `IoStream.try_read[RT, o]` in `src/http_core/src/http_core/transport/io_stream.mojo`).
 - **No model branch.** No code outside tests reads `RT.RUNTIME_MODEL` or
   `RT.TASKS_ARE_THREAD_PINNED`. The comment in `src/http_client/pool.mojo` (section 7, "the
   comptime selection happens at the consumer call site via `@parameter if RT.RUNTIME_MODEL ==
@@ -219,7 +219,7 @@ are still necessary:
 
 A **task** (NEW) is a heap cell with a header and a body. The body is a state machine with a
 `step` method, the same idea as `SuspendableHandler` (EXISTS,
-`src/async_rt/runtime/suspendable_handler.mojo`). A step runs until the task parks, yields or
+`src/async_rt/src/async_rt/runtime/suspendable_handler.mojo`). A step runs until the task parks, yields or
 finishes. It returns `PARKED`, `YIELDED`, `DONE` or `ERR`. The runtime resumes no coroutines
 ([async_runtime.md, "Why are suspensions explicit state
 machines?"](async_runtime.md#why-are-suspensions-explicit-state-machines)).
@@ -309,10 +309,10 @@ read; this is the same as `host_probe` today.
 
 | Queue | Shape | Capacity | Full |
 |---|---|---|---|
-| **LIFO slot** (EXISTS, per worker, `LocalQueue` in `src/async_rt/work_stealing/local_queue.mojo`) | one task, touched only by its worker | 1 | The task already in it moves to the ring. |
+| **LIFO slot** (EXISTS, per worker, `LocalQueue` in `src/async_rt/src/async_rt/work_stealing/local_queue.mojo`) | one task, touched only by its worker | 1 | The task already in it moves to the ring. |
 | **Local ring** (EXISTS, per worker, `LocalQueue` and `Stealer` in `local_queue.mojo`) | fixed ring; the owner pushes and pops, other workers steal | 256 | The owner moves 128 tasks and the new one to the global queue in one batch. |
-| **Global queue** (EXISTS, `GlobalQueue` in `src/async_rt/work_stealing/global_queue.mojo`) | intrusive linked list through the task headers, under a mutex, with an atomic length | no storage limit; its length is at most `max_tasks` | It cannot be full ([why](#why-a-wake-never-fails)). |
-| **Spawn limit** (EXISTS, `WorkStealingRuntime.spawn` in `src/async_rt/work_stealing/runtime.mojo`) | count of live tasks | `max_tasks` (config) | `spawn` raises `TaskLimitError` ("work-stealing runtime: task limit reached (max_tasks=N)"). |
+| **Global queue** (EXISTS, `GlobalQueue` in `src/async_rt/src/async_rt/work_stealing/global_queue.mojo`) | intrusive linked list through the task headers, under a mutex, with an atomic length | no storage limit; its length is at most `max_tasks` | It cannot be full ([why](#why-a-wake-never-fails)). |
+| **Spawn limit** (EXISTS, `WorkStealingRuntime.spawn` in `src/async_rt/src/async_rt/work_stealing/runtime.mojo`) | count of live tasks | `max_tasks` (config) | `spawn` raises `TaskLimitError` ("work-stealing runtime: task limit reached (max_tasks=N)"). |
 
 **Where a task goes.**
 
@@ -379,7 +379,7 @@ A wake must not fail: the completion has happened, and the task must run.
 
 So the spawn limit is the only place where the runtime says no to a task, and it says it to the
 caller who asked for new work. A ring of fixed slots was weighed for the global queue (like
-`MorselPool`'s `_VyukovMpmcQueue`, EXISTS in `src/async_rt/morsel/morsel_pool.mojo`) and refused:
+`MorselPool`'s `_VyukovMpmcQueue`, EXISTS in `src/async_rt/src/async_rt/morsel/morsel_pool.mojo`) and refused:
 a thread descheduled in the middle of a push or a pop holds its slot, so such a ring can report
 full with fewer entries than its capacity.
 
@@ -429,7 +429,7 @@ hand-off (switched on). There is no spin in tokio's park, and none in ours.
 
 **What we do differently, and why.** A tokio worker waits on a condition variable; ours waits on a
 32-bit word through `wait_on_address`, which the repository already has (EXISTS,
-`src/async_rt/runtime/wake_primitives.mojo`).
+`src/async_rt/src/async_rt/runtime/wake_primitives.mojo`).
 
 #### The registration table
 
@@ -466,7 +466,7 @@ There are three kinds of entry:
   waiter for each half. A task only fills a waiter field. It
   is added once with `EPOLL_CTL_ADD`, edge-triggered (`EPOLLET` with read, write and hang-up;
   `EV_CLEAR` on kqueue), as `register_long_lived` does today. Today's per-op registrations
-  (`register_read`, `register_write` in `src/async_rt/reactor/reactor.mojo`) are level-triggered
+  (`register_read`, `register_write` in `src/async_rt/src/async_rt/reactor/reactor.mojo`) are level-triggered
   and one `epoll_ctl` per wait; they are not used here.
 - **A timer entry**, one per pending deadline, in the timer wheel ([timers](#timers)).
 - **A completion entry** for a wait with no descriptor: a blocking-pool result, a `oneshot` send,
@@ -527,7 +527,7 @@ stand-in for a `Waker`.
 #### Timers
 
 We copy tokio's time driver ([`time/mod.rs`][tokio-time]). The timer wheel (EXISTS,
-`src/async_rt/timer/timer_wheel.mojo`, `TimerWheel`) sits behind one mutex, **the timer lock**. Its
+`src/async_rt/src/async_rt/timer/timer_wheel.mojo`, `TimerWheel`) sits behind one mutex, **the timer lock**. Its
 own header says it has one owner and no internal lock; whoever holds the timer lock is that owner.
 
 - A task adds a timer by taking a timer entry, then, under the timer lock, inserting the entry in
@@ -623,7 +623,7 @@ these, after tokio's `budget_forced_yield_count`.
 **What we do differently, and why.** A tokio operation that runs out of budget returns `Pending`
 and wakes its own task. We have no futures: the operation returns a "yield" result to the step,
 and the step must return `YIELDED`. The budget lives in the worker, not in a thread-local, because
-the repository has no thread-locals for this (`src/async_rt/primitives/need_preempt.mojo`); the
+the repository has no thread-locals for this (`src/async_rt/src/async_rt/primitives/need_preempt.mojo`); the
 runtime passes it to the step with the `ReactorHandle` ([thread safety](#thread-safety-in-mojo)).
 As in tokio, the budget does not stop a step that runs long without calling the runtime.
 
@@ -660,7 +660,7 @@ waits in `epoll_wait` with no timeout, and the others wait on their wait words w
 thread runs.
 
 **What we do differently from `PerCoreAsyncRuntime`.** That runtime spins before it parks, up to
-8,192 turns and at least 256 (the tiers in `src/async_rt/runtime/worker.mojo`), because there a
+8,192 turns and at least 256 (the tiers in `src/async_rt/src/async_rt/runtime/worker.mojo`), because there a
 parked worker pays a wake on each of many closely spaced dispatches. Here the CPU that a spin takes
 belongs to other processes. A worker that parks too soon costs one wake: a write to a wait word or
 to the driver's wake channel, and a return from the kernel. A spin costs CPU in every idle period
@@ -691,7 +691,7 @@ with it. The pool never adds a thread.
 - What goes here: file reads and writes, file-system requests (`open`, `stat`, `fsync`), hashing a
   large buffer, and every call that parks its thread on its own reactor. That last group is the
   private `BlockingRuntime` calls that many libraries make today (for example
-  `src/aws_core/aws_send.mojo`, `src/gcp_core/token_http.mojo` and `src/db/blocking.mojo`). On
+  `src/aws_core/aws_send.mojo`, `src/gcp_core/token_http.mojo` and `src/db/src/db/blocking.mojo`). On
   the new runtime they run in the pool until they take the runtime from their caller ([a library
   never picks or starts a runtime](#a-library-never-picks-or-starts-a-runtime)).
 
@@ -714,7 +714,7 @@ service's share of the host comes from the OS, through the cgroup's `cpu.weight`
 when the host sets a quota). The runtime does not read `cpu.weight`; the host sets it.
 
 **Counters.** The runtime exports a snapshot (`WorkStealingMetrics`, read with atomic loads;
-EXISTS in `src/async_rt/work_stealing/metrics.mojo` with the counters of the parts built so far)
+EXISTS in `src/async_rt/src/async_rt/work_stealing/metrics.mojo` with the counters of the parts built so far)
 so a test can see starvation:
 
 | Counter | Per | What it shows |
@@ -762,14 +762,14 @@ change, or must stay off the new runtime, before a service uses it there.
 |---|---|---|
 | `src/http_client/pool.mojo`, `PerCorePool` ("per-pthread, lock-free"; "NO atomics. NO locks") | A connection checked out on one thread is checked back in on the same thread. | Add a `SharedPool` (named in the file but not built), and select it with a new `comptime if` on `RT.RUNTIME_MODEL` where the client declares `_h1_pool` (`src/http_client/client.mojo`). The comment in `pool.mojo` (section 7) says this branch exists; it does not. |
 | `src/http_client/session_cache.mojo` (per-pthread TLS session cache) and the HTTP/2 client pool in `src/http_client/client.mojo` | The same: one thread per cache and per pool. | Shared with a lock, or one per task. |
-| `src/http_server/server.mojo`, `HttpServer` (one `Reactor[NoopSink]`, the connection slab and the descriptor map, "per-pthread state") | One thread owns the reactor and every connection on it. Its generic dispatch also asserts `RT.Sink == NoopSink`. | A server shape on the shared reactor, with one task per connection. |
-| `src/async_rt/runtime/tcp_stream.mojo` and `src/db_postgres/wire/pg_tls.mojo` (`poll_completions(-1)`), and `IoOp.wait` in `src/async_rt/ops/io_op.mojo` (`run_once`) | A wait drives the thread's own reactor and blocks the thread until the descriptor is ready. | A blocked worker cannot run other tasks. Such calls run on the blocking pool until they are step machines. |
-| The `BlockingRuntime` per call or per client (for example `src/db/blocking.mojo`, `src/aws_core/aws_send.mojo`, `src/gcp_core/token_http.mojo`, `src/http_auth/jwks_fetch.mojo`) | The call parks its own thread, and the library picks its own runtime. | Until its step in the order of work (step 15), the call runs on the blocking pool, whose threads are not marked, so `NestedRuntimeError` does not fire there. Then it takes the reactor handle from its caller. On the engine (`PerCoreAsyncRuntime`) there is no blocking pool: an S3 read builds the `aws_core` transport, and with it the `BlockingRuntime`, on the worker itself (`src/objectstore_s3/s3_fs.mojo`, `_ensure_stores`), and a Postgres scan starts one there too (`src/db_source_postgres/postgres_scan_kind.mojo`). So the engine's workers are not marked until the steps for `aws_core` and `db_source_postgres`. |
-| `src/async_rt/runtime/worker.mojo`, `Worker._ready_cache`; `src/async_rt/runtime/morsel_step_driver.mojo`; `src/async_rt/runtime/parked_morsel_slab.mojo` | A completion is routed only to the worker that owns the reactor. | Not used. The registration table replaces them. |
-| `src/async_rt/runtime/task_context.mojo`, `TaskContext` | A task holds its worker's address and its reactor's address. | Not allowed in a stealable task. |
+| `src/http_server/src/http_server/server.mojo`, `HttpServer` (one `Reactor[NoopSink]`, the connection slab and the descriptor map, "per-pthread state") | One thread owns the reactor and every connection on it. Its generic dispatch also asserts `RT.Sink == NoopSink`. | A server shape on the shared reactor, with one task per connection. |
+| `src/async_rt/src/async_rt/runtime/tcp_stream.mojo` and `src/db_postgres/wire/pg_tls.mojo` (`poll_completions(-1)`), and `IoOp.wait` in `src/async_rt/src/async_rt/ops/io_op.mojo` (`run_once`) | A wait drives the thread's own reactor and blocks the thread until the descriptor is ready. | A blocked worker cannot run other tasks. Such calls run on the blocking pool until they are step machines. |
+| The `BlockingRuntime` per call or per client (for example `src/db/src/db/blocking.mojo`, `src/aws_core/aws_send.mojo`, `src/gcp_core/token_http.mojo`, `src/http_auth/jwks_fetch.mojo`) | The call parks its own thread, and the library picks its own runtime. | Until its step in the order of work (step 15), the call runs on the blocking pool, whose threads are not marked, so `NestedRuntimeError` does not fire there. Then it takes the reactor handle from its caller. On the engine (`PerCoreAsyncRuntime`) there is no blocking pool: an S3 read builds the `aws_core` transport, and with it the `BlockingRuntime`, on the worker itself (`src/objectstore_s3/s3_fs.mojo`, `_ensure_stores`), and a Postgres scan starts one there too (`src/db_source_postgres/postgres_scan_kind.mojo`). So the engine's workers are not marked until the steps for `aws_core` and `db_source_postgres`. |
+| `src/async_rt/src/async_rt/runtime/worker.mojo`, `Worker._ready_cache`; `src/async_rt/src/async_rt/runtime/morsel_step_driver.mojo`; `src/async_rt/src/async_rt/runtime/parked_morsel_slab.mojo` | A completion is routed only to the worker that owns the reactor. | Not used. The registration table replaces them. |
+| `src/async_rt/src/async_rt/runtime/task_context.mojo`, `TaskContext` | A task holds its worker's address and its reactor's address. | Not allowed in a stealable task. |
 | `src/azure_blob/azure_fs.mojo`, `src/gcp_firestore/firestore_watch_source.mojo`, `src/http_client/response_body.mojo`, `src/log_index/idle_index_hook.mojo`, `src/objectstore_gcs/grpc_backend.mojo` | Name `PerCoreAsyncRuntime` in library code. | Made generic over `[RT: Runtime]` (step 14). |
-| `src/async_rt/runtime/runtime.mojo`, `PerCoreAsyncRuntime.poll_completions` | Workers 0 and 1 are "independent async universes", and two threads must not drive one worker. | No change; the new runtime does not share this. |
-| `src/async_rt/runtime/runtime_trait.mojo`, the docstrings of `MODEL_*` and `Runtime` | They say the client branches on the model and sizes pools by `worker_count()`. | Corrected with the conformer (step 4). |
+| `src/async_rt/src/async_rt/runtime/runtime.mojo`, `PerCoreAsyncRuntime.poll_completions` | Workers 0 and 1 are "independent async universes", and two threads must not drive one worker. | No change; the new runtime does not share this. |
+| `src/async_rt/src/async_rt/runtime/runtime_trait.mojo`, the docstrings of `MODEL_*` and `Runtime` | They say the client branches on the model and sizes pools by `worker_count()`. | Corrected with the conformer (step 4). |
 
 ## Tests that fail first
 
@@ -908,7 +908,7 @@ traffic runs on the shared reactor. After step 15 no library picks a runtime.
 - "Making the Tokio scheduler 10x faster", a post on the tokio blog that describes
   the local queue, steal-half, the LIFO slot and the searching limit.
 - [`std::thread::available_parallelism`][rust-available-parallelism].
-- In this repository: [async_runtime.md](async_runtime.md), `src/async_rt/runtime/` and
+- In this repository: [async_runtime.md](async_runtime.md), `src/async_rt/src/async_rt/runtime/` and
   `src/host_probe/src/host_probe/cpu_topology.mojo`.
 
 [tokio-queue]: https://github.com/tokio-rs/tokio/blob/master/tokio/src/runtime/scheduler/multi_thread/queue.rs

@@ -1,4 +1,8 @@
-load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@buildrules//rules/mojo:pack.bzl", "mojo_conda", "mojo_conda_holds")
+load("@komira//tools/build/mojo:adopt.bzl", "mojo_adopted_library")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_test")
+load("@komira//tools/build/package:conda.bzl", "conda_package")
+load(":buildrules.mojo.bzl", "mojo_package")
 
 # Opaque bearer tokens for a login service: session tokens (64 lowercase hex
 # characters), API keys (`ak_` and 64 hex) and invite tokens (`oi_` and 64 hex),
@@ -18,29 +22,92 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # - test_email_code: each byte below 250 one digit, leading zeros kept; each of
 #   250 to 255 drawn again wherever it falls; every digit reachable at every
 #   position; 25 bytes per digit; a wrong-length or failed draw makes no code.
-# - test_no_product_vocabulary: the sources name no product concept and hold
+# - test_no_product_vocabulary (a standalone test, below): the sources name no product concept and hold
 #   no early date (komira_test_vocabulary).
-mojo_library(
+#
+# Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
+# library file and exists only once every test of tests/ has passed. The package depends on crypto,
+# a sibling package (`[dependencies]` of mopm.toml): its `:lib` is built from that package's `:lib`.
+mojo_package(path = ".")
+
+# `:login_tokens`, the target the packages that depend on this library name, is `:lib` as komira's
+# Mojo rules take it (tools/build/mojo/adopt.bzl): the same file, so a dependent builds only once
+# the tests have passed. `deps` is `[dependencies]` of mopm.toml, as the adopted targets of those
+# packages: the rule refuses a list that is not the closure `:lib` was built from. It carries the
+# README gate too (`[tests][readme]`): the examples run against `:lib`; the tests are not run again.
+mojo_adopted_library(
     name = "login_tokens",
-    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
-    # The full transitive closure of the Mojo libraries this package builds on.
-    deps = [
-        "//src/crypto:crypto",
-        "//src/encoding:encoding",
-    ],
-    test_srcs = [
-        "tests/test_email_code.mojo",
-        "tests/test_no_product_vocabulary.mojo",
-        "tests/test_tokens.mojo",
-    ],
-    test_deps = ["//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary"],
-    test_data = {
-        # The vocabulary test reads the library's own sources, staged at their
-        # repository paths.
-        "tests/test_no_product_vocabulary.mojo": glob(
-            ["**/*.mojo"],
-            exclude = ["tests/**/*.mojo"],
-        ),
-    },
+    deps = ["//src/crypto:crypto"],
+    # awslc and crypto, in the closure, declare C of their own (static natives), so `lib`'s closure
+    # carries those archives and a dependent's link takes them from here. This package owns no C, so
+    # it names no `c_deps`: it takes the C toolchain's link facts directly.
+    cxx_toolchain = "komira//tools/build/mojo:adopt_cxx_link_facts",
+    lib = ":lib",
+    readme = "README.md",
+    srcs = glob(["src/login_tokens/**/*.mojo"]),
+    test_srcs = glob(["tests/test_*.mojo"]),
+    test_runs = ":test",
     visibility = ["PUBLIC"],
+)
+
+# The mopm package: `mopm pack` over `:lib`, the `.conda` a mopm registry serves
+# (`mojo-komira-ai.login_tokens-0.1.0-mojo1.1.0_0.conda`), which records crypto as a dependency
+# (`mojo-komira-ai.crypto >=0.1,<0.2`) and holds that package's files nowhere. `members` is the
+# manifests of the path dependencies, staged at their repository paths, because `mopm pack` reads
+# the manifest of each beside the one it is given. `:lib` exists only once the tests passed, so this
+# file exists only then. Publishing it (`mopm publish`) uploads, which is not a build action: it is
+# a step of a CI job that takes this target's output. `mopm` is the one `mojo_package` pins
+# (mopm-toolchain.toml).
+mojo_conda(
+    name = "conda",
+    dir = "src/login_tokens",
+    lib = ":lib",
+    manifest = "mopm.toml",
+    members = {
+        "../awslc": "//src/awslc:mopm.toml",
+        "../crypto": "//src/crypto:mopm.toml",
+        "../encoding": "//src/encoding:mopm.toml",
+    },
+    mojo = "1.1.0",
+    mopm = "toolchains//:mopm_0_0_138",
+    package = "komira-ai/login_tokens",
+    version = "0.1.0",
+    visibility = ["PUBLIC"],
+)
+
+# What `:conda` holds, read back from the built file (buildrules' `prebuilt_unpack`): this package's
+# own `.mojoc` and nothing else under `lib/mojo/` (crypto is not in it), and exactly one dependency,
+# `mojo-komira-ai.crypto >=0.1,<0.2`, which is what installing the package pulls in. Red when the
+# manifest drops the dependency, names another range, or the file carries the sibling.
+mojo_conda_holds(
+    name = "conda_holds",
+    conda = ":conda",
+    depends = ["mojo-komira-ai.crypto >=0.1,<0.2"],
+    package = "login_tokens",
+    sole = True,
+    visibility = ["PUBLIC"],
+)
+
+# Kept so the label `:login_tokens_conda` stays valid: komira's conda packer over `:login_tokens`.
+# It goes when the release machine takes the mopm package. This library's mopm package is `:conda`
+# above.
+conda_package(
+    name = "login_tokens_conda",
+    lib = ":login_tokens",
+    summary = "The `login_tokens` Mojo library of komira, as a conda package.",
+    visibility = ["PUBLIC"],
+)
+
+# The library's sources name no product concept and hold no early date: the scan of
+# komira_test_vocabulary over every file of src/login_tokens/, staged at its repository path. A standalone
+# test, not one of tests/test_*.mojo that `:test` runs: those may import only the packages of
+# mopm.toml, and komira_test_vocabulary is a komira test helper, not a mopm package.
+mojo_test(
+    name = "test_no_product_vocabulary",
+    srcs = ["tests/standalone/no_product_vocabulary.mojo"],
+    data = glob(["src/login_tokens/**/*.mojo"]),
+    deps = [
+        ":login_tokens",
+        "//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary",
+    ],
 )

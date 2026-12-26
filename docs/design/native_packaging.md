@@ -101,14 +101,14 @@ thread-local storage (async, http_core); async_api, metrics and scan_source had 
 |---|---|---|---|
 | crypto | aws-lc, prefixed `komira_awslc_`; `komira_crypto_sha256_hw` (the SHA-NI wrapper); libsodium's Argon2, prefixed `komira_sodium_`, with its entry `native/komira_crypto_argon2id.c` | `libkomira_crypto_native.so.1`; and, as a mopm package, `libkomira_crypto_sha256_hw.a` (the wrapper) and `libkomira_sodium.a` (libsodium's Argon2), with aws-lc as the archive of `awslc` | glibc |
 | awslc | aws-lc 1.39.0 as a `native_library` (buildrules), every symbol prefixed `komira_awslc_`; the one aws-lc archive of `crypto` and `uuid` | `libawslc.a` (mopm package, static) | none |
-| http_core | s2n-tls, prefixed `komira_s2n_`, built against the prefixed aws-lc | `libkomira_http_core_native.so.1` | `libkomira_crypto_native.so.1` |
+| http_core | s2n-tls, prefixed `komira_s2n_`, built against the prefixed aws-lc | `libkomira_http_core_native.so.1`; and, as a mopm package, `libkomira_s2n.a` (static), the `native_library` `//third_party/s2n-tls:s2n_native`, which calls the aws-lc of `awslc`'s `libawslc.a` | `libkomira_crypto_native.so.1` |
 | compression | snappy 1.3.1 (C API prefixed `komira_snappy_`) and zstd 1.5.7 (every symbol prefixed `komira_zstd_`); in the shared library snappy's C++ runtime is static and local; as a mopm package snappy and zstd are the `native_library` targets `//third_party/snappy:snappy_native` (declared `link = ["c++"]` so every consumer's link ends with `-lc++`) and `//third_party/zstd:zstd_native` | `libkomira_compression_native.so.1`; and, as a mopm package, `libsnappy.a` and `libkomira_zstd.a` (static) | glibc; opens libbz2 and liblzma (below) |
 | lz4 | lz4 1.10.0 (every symbol prefixed `komira_lz4_`), the `native_library` `//third_party/lz4:lz4_native` | `libkomira_lz4.a` (static, `native_static`: no shared library of its own) | none |
-| libc / async_rt / async_api / fs | `komira_libc_posix` / `komira_async_posix` / `komira_concurrency_pool_depth` / `komira_fs_posix` | `libkomira_<lib>_native.so.1` | glibc |
+| libc / async_rt / async_api / fs | `komira_libc_posix` / `komira_async_posix` / `komira_concurrency_pool_depth` / `komira_fs_posix` | `libkomira_<lib>_native.so.1`; and, as mopm packages, `libkomira_libc_posix.a`, `libkomira_async_posix.a` (from `src/async_rt/native/`) and `libkomira_concurrency_pool_depth.a` (static) | glibc |
 | objectstore / metrics / scan_source / supervisor | `komira_objectstore_posix` / `komira_metrics_ea_flag` / `komira_scan_source_inmem_id` / `komira_supervisor_proc` | `libkomira_<lib>_native.so.1` | glibc |
 | log | `komira_log_holder` (per-library state) | `libkomira_log_holder.a`; with question 2 (A) also `libkomira_log_holder_jit.so.1` and its link name `libkomira_log_holder_jit.so` | none |
 | parquet_codec | the brotli decoder, prefixed `komira_brotli_` | `libkomira_parquet_codec_native.so.1` | glibc |
-| db_sqlite | SQLite, prefixed `komira_sqlite3_` | `libkomira_db_sqlite_native.so.1`, built and checked; shipped by no package until the library has welded tests (its BUCK file has no `test_srcs`, so no conda package) | glibc |
+| db_sqlite | SQLite 3.53.4, prefixed `komira_sqlite3_` | `libkomira_db_sqlite_native.so.1`, built and checked; as a mopm package, `libkomira_sqlite3.a` (static), the `native_library` `//third_party/sqlite:sqlite3_native` | glibc |
 
 `//third_party/sha1collisiondetection:sha1dc` is in `THIRD_PARTY_C_LIBRARIES` but only a conformance
 test (`src/tests/conformance/komira_git_conformance`) links it; `git` is Mojo, so no package
@@ -245,7 +245,7 @@ which is the limit the table above states.
 
 A `.mojoc` holds no machine code, so Mojo is compiled into the consumer and every native package of
 the closure is named at its link. `DT_NEEDED` does not cover a call made from Mojo: http_core's
-TLS init calls async_rt's `ignore_sigpipe` (`src/http_core/tls/s2n_shim.mojo` imports it
+TLS init calls async_rt's `ignore_sigpipe` (`src/http_core/src/http_core/tls/s2n_shim.mojo` imports it
 from `async_rt.reactor.graceful_shutdown`), yet s2n-tls's `.so` has no reason to need
 async_rt's. A program using http_core needs eight owners (http_core, crypto, async,
 async_api, metrics, compression, scan_source, libc) plus log's holder. Below, `<env>` is the

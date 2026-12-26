@@ -605,7 +605,7 @@ A claim's bytes in the stream's counter are:
     set of batches
   keeps alive, with every shared buffer counted once. Today a column holds its buffers as
   `SharedAlignedBuffer`s, and nothing sums what a column keeps alive or tells two views of one buffer
-  apart (`src/arrow/column.mojo`). The function counts each underlying buffer once by its identity: the
+  apart (`src/arrow/src/arrow/column.mojo`). The function counts each underlying buffer once by its identity: the
   whole region behind a `SharedAlignedBuffer`, not the view's length, identified by the region's shared
   pointer. So the many morsels of one decoded row group are counted once, at the first that reaches the
   sink. A column whose buffers borrow a file mapping counts its window (its rows, not the whole column
@@ -1520,7 +1520,7 @@ Every batch a stream hands out goes through one step in the result sink, in this
 5. **Offsets.** Which columns of a handed-out batch can start at a non-zero offset:
    - The morsel split leaves only non-nullable fixed-width and dictionary columns at a non-zero offset,
      as zero-copy views (`morsel.mojo:838-841`, `Column.supports_zero_copy_slice`,
-     `src/arrow/column.mojo:634-660`). It gives strings, binaries, booleans and nullable fixed-width
+     `src/arrow/src/arrow/column.mojo:634-660`). It gives strings, binaries, booleans and nullable fixed-width
      columns offset 0: strings get rebased offsets (`morsel.mojo:863`), and the rest are copied (`:975`).
    - It refuses nested, large string and large binary columns outright (§5.3), so a cut morsel never
      holds one. Such a column reaches the step before queueing only uncut:
@@ -1548,7 +1548,7 @@ Every batch a stream hands out goes through one step in the result sink, in this
        per morsel.
 
      A morsel's column is a slice that shares the whole buffer (`Column.slice`,
-     `src/arrow/column.mojo:662-716`), so copying the buffer instead of the window would copy the whole
+     `src/arrow/src/arrow/column.mojo:662-716`), so copying the buffer instead of the window would copy the whole
      column chunk once per morsel. The copy is counted (§5.3). The file-change rule (§5.9) depends on
      this, and `a_mapping_backed_column_has_its_window_copied_at_hand_out` (§9.2) shows the copy is made.
 6. **Export check.** The batch is checked as `check_record_batch_stream` checks every batch of a

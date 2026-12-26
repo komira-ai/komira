@@ -34,7 +34,7 @@ DATA frame so Firestore held the stream open and pushed nothing (bytes_seen
 stuck at 0), and (Mode 1) the S2N_ERR_SEND_SIZE crash once the buffer/`consumed`
 state diverged on the congested TCP socket.
 
-THE FIX (src/http_core/tls/s2n_shim.mojo `TlsConnection.send`):
+THE FIX (src/http_core/src/http_core/tls/s2n_shim.mojo `TlsConnection.send`):
 a POSITIVE `rc` is surfaced as `(TLS_OUTCOME_DONE, rc)` REGARDLESS of the
 `*blocked` status — i.e. "s2n consumed `rc` bytes; advance by exactly `rc`" —
 and BLOCKED-with-0 is reserved for the case where s2n accepted NOTHING. The

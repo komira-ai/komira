@@ -1,0 +1,23 @@
+[package]
+name = "komira-ai/auth_store"
+version = "0.1.0"
+description = "The sessions, password credentials, API keys, second factors, elevations and organization session policies of a login service, stored on any db Database, with ids, times and token entropy given by the caller."
+license = "Apache-2.0"
+repository = "https://github.com/komira-ai/komira"
+readme = "README.md"
+mojo = ["1.1.0"]
+
+[dependencies]
+"komira-ai/async_rt" = { path = "../async_rt", version = "0.1" }
+"komira-ai/db" = { path = "../db", version = "0.1" }
+"komira-ai/directory" = { path = "../directory", version = "0.1" }
+"komira-ai/login_tokens" = { path = "../login_tokens", version = "0.1" }
+"komira-ai/password" = { path = "../password", version = "0.1" }
+"komira-ai/totp" = { path = "../totp", version = "0.1" }
+
+[dev-dependencies]
+"komira-ai/db_sqlite" = { path = "../db_sqlite", version = "0.1" }
+
+[targets]
+lib = { path = "src/auth_store" }
+tests = ["tests"]

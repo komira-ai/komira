@@ -1,7 +1,7 @@
 """SCHED-TRACE + unit coverage
 for the a/b/c/d wall-attribution counter block AND the per-site call-site
 histogram (`async_rt/runtime/sched_trace.mojo` +
-`async_rt/reactor/_posix_shim.c`).
+`async_rt/native/_posix_shim.c`).
 
 These tests exercise the process-global counter primitives directly (reset /
 add_segment / add_dispatch / worker store / per-site getters / ambient site /

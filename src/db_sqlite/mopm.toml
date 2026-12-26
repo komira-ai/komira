@@ -1,0 +1,26 @@
+[package]
+name = "komira-ai/db_sqlite"
+version = "0.1.0"
+description = "The SQLite driver for db: SqliteDatabase over an in-process SQLite (a static archive with every symbol renamed), and SqliteTableReader, which reads a table or a query into Arrow record batches."
+license = "Apache-2.0"
+repository = "https://github.com/komira-ai/komira"
+readme = "README.md"
+mojo = ["1.1.0"]
+
+[dependencies]
+"komira-ai/arrow" = { path = "../arrow", version = "0.1" }
+"komira-ai/async_rt" = { path = "../async_rt", version = "0.1" }
+"komira-ai/byte_buffer" = { path = "../byte_buffer", version = "0.1" }
+"komira-ai/datetime" = { path = "../datetime", version = "0.1" }
+"komira-ai/db" = { path = "../db", version = "0.1" }
+
+# libkomira_sqlite3.a is built by the `native_library` target //third_party/sqlite:sqlite3_native (the SQLite
+# amalgamation, every global symbol renamed komira_sqlite3_*), which BUCK's `natives = {...}` names: an archive
+# of the build, not compiled from sources by mopm.
+[native.komira_sqlite3]
+kind = "static"
+provided = true
+
+[targets]
+lib = { path = "src/db_sqlite" }
+tests = ["tests"]
