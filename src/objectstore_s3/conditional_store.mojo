@@ -464,7 +464,8 @@ struct S3ConditionalStore[
         completion)."""
         self._build_streams_if_absent()
         return self._streams[].value().put(
-            self._store[].value(), self._bucket, path.raw(), precond, chunk_bytes, body, sha256
+            self._store[].value(), self._bucket, path.raw(), precond, chunk_bytes, body,
+            Optional[Array[UInt8, 32]](sha256.copy()),
         )
 
     # ---- MultipartStore -------------------------------------------------------

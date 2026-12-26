@@ -183,7 +183,7 @@ def _sha256_of(
         i += 1
     var digest = Array[UInt8, 32](fill=0)
     h.finalize_into(Span(digest))
-    return digest
+    return digest^
 
 
 def _sha256_hex_of(bytes: List[UInt8]) -> String:
@@ -632,7 +632,10 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         var input = S3PutObjectRequest(bucket, key)
         var unused = Sha256()
         var digest = _sha256_of(Span(self._pieces), length, unused, False)
-        input.set_checksum_sha256(_base64_of(sha256.value() if sha256 else digest))
+        if sha256:
+            input.set_checksum_sha256(_base64_of(sha256.value()))
+        else:
+            input.set_checksum_sha256(_base64_of(digest))
         var resp = _send_streamed(
             self._transport,
             self._clock,
