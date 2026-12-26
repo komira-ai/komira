@@ -18,22 +18,21 @@ pq.write_table(
     "people.parquet",
 )
 
-# SQL: bind the file to a name, or name it in the query.
-with komira.Session() as s:
-    s.add_sql_binding("people", komira.files("people.parquet"))
-    print(s.sql("SELECT * FROM people ORDER BY id").to_arrow().to_pylist())
-    print(s.sql("SELECT name FROM read_parquet('people.parquet') ORDER BY name").to_arrow().to_pylist())
-    print(s.sql("SELECT count(*) AS n FROM 'people.parquet'").to_arrow().to_pylist())
-
 # pandas-shaped: komira.read_parquet reads the schema from the file's footer
 # now and the rows when the frame runs.
 df = komira.read_parquet(Path("people.parquet"))
+print(df.sort_values("id").materialize().to_arrow().to_pylist())
+print(df[["name"]].sort_values("name").materialize().to_arrow().to_pylist())
+
+# polars-shaped: scan_parquet is lazy; collect() runs it. select(len()) is one
+# row holding the count.
+lf = kpl.scan_parquet("people.parquet")
+print(lf.select(kpl.len().alias("n")).collect().to_arrow().to_pylist())
+
+# The columns and their types come from the footer, before any row is read.
 print(df.columns)
 print(df.dtypes["id"], df.dtypes["name"], df.dtypes["score"])
 print(df[["id", "name"]].sort_values("id").materialize().to_arrow().to_pylist())
-
-# polars-shaped: scan_parquet is lazy; collect() runs it.
-lf = kpl.scan_parquet("people.parquet")
 print(lf.select("id", "score").sort("id").collect().to_arrow().to_pylist())
 
 # A komira.files source goes to the same readers: the file is bound on the
