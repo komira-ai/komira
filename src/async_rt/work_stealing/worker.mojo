@@ -53,6 +53,7 @@ from atomic_alias import (
 from clock.clock import now_ns
 from containers.slab import Slab
 
+from async_rt.runtime.nested_runtime import mark_thread_drives_runtime
 from async_rt.runtime.wake_primitives import wake_all_by_address
 from async_rt.work_stealing.global_queue import GlobalQueue
 from async_rt.work_stealing.idle import (
@@ -405,13 +406,16 @@ def _null_arg() -> _ThreadArg:
 
 
 def _worker_entry[T: StealableTask](arg: _ThreadArg) -> _ThreadArg:
-    """The thread's start routine: run the worker's loop.
+    """The thread's start routine: mark the thread as one that drives a
+    runtime (a task that starts a `BlockingRuntime` on it then gets
+    `NestedRuntimeError`), and run the worker's loop.
 
     # SAFETY: FFI-BOUNDARY. `arg` is the address of this thread's
     # `_WorkerCore`, an entry of the runtime's `_cores` slab, which the
     # runtime neither grows nor frees until it has joined this thread. No
     # other thread touches that entry until then.
     """
+    mark_thread_drives_runtime()
     var core = arg.bitcast[_WorkerCore[T]]().unsafe_mut_cast[True]()
     core[].run()
     return _null_arg()

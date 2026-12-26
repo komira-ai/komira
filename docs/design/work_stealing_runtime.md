@@ -101,7 +101,8 @@ runtime panics with "Cannot start a runtime from within a runtime"
   `thread_drives_runtime`). Building a `BlockingRuntime` and `block_on` raise
   `NestedRuntimeError` ("cannot start a runtime on a thread that drives one") on a marked thread,
   so a call that the lint cannot see still fails by name instead of holding a worker. The worker
-  threads of `WorkStealingRuntime` set the mark at start (step 4). The worker threads of
+  threads of `WorkStealingRuntime` set the mark at start (step 4; EXISTS, `_worker_entry` in
+  `src/async_rt/work_stealing/worker.mojo`). The worker threads of
   `PerCoreAsyncRuntime` do not set it yet: an engine scan of S3 objects builds each worker's S3
   store on its first read, on the worker, and the store's `aws_core` transport starts a private
   `BlockingRuntime` (`src/objectstore_s3/s3_fs.mojo`, `_ensure_stores`;
@@ -805,6 +806,7 @@ That is what the OS does to the thread when it gives the core to another process
 | thread safety | the negative cases of `//:steal_lint` | A `StealableTask` with each denied field type fails the lint. |
 | channels | `test_oneshot_receiver_never_takes_an_empty_slot`, `test_broadcast_lap_during_copy_is_detected` | The two cross-thread races in the channel table above. |
 | runtime choice | `test_blocking_runtime_on_a_worker_thread_raises_nested_runtime_error` | A shard on a worker of `PerCoreAsyncRuntime` that the shard marks itself (the engine's workers are not marked until the steps of step 15 for `aws_core` and `db_source_postgres`, because an S3 read and a Postgres scan build a `BlockingRuntime` on the worker), and from step 4 a task on `WorkStealingRuntime`, that build a `BlockingRuntime` get `NestedRuntimeError` with the full message. |
+| runtime choice | `test_a_task_that_starts_a_blocking_runtime_gets_nested_runtime_error` | From step 4 (EXISTS, `src/async_rt/tests/test_work_stealing_runtime.mojo`): every worker of `WorkStealingRuntime` marks itself at start, so a task that builds a `BlockingRuntime` fails with `NestedRuntimeError` and its full message; the thread that spawns and joins is not marked. |
 | runtime choice | the negative cases of `//:runtime_choice_lint`, and `test_known_use_row_for_a_clean_package_fails` | A library that names each runtime type fails the lint; a known-uses row for a package that no longer breaks the rule fails it too. |
 | conformance | `test_work_stealing_runtime_conforms_runtime` | `RUNTIME_MODEL == MODEL_WORK_STEALING`, `TASKS_ARE_THREAD_PINNED == False`, and generic code monomorphizes over it. |
 

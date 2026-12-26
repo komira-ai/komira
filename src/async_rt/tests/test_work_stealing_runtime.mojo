@@ -29,6 +29,9 @@ from std.testing import (
 from atomic_alias import AtomicI32
 from containers.slab import Slab
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.nested_runtime import thread_drives_runtime
 from async_rt.runtime.runtime_trait import (
     MODEL_WORK_STEALING,
     Runtime,
@@ -128,6 +131,7 @@ comptime _GATE: Int = 4  # raise word `w1`, wait until it holds `a`, finish
 comptime _HOLD: Int = 5  # raise word `w1`, wait until word `w2` holds `a`
 comptime _YIELD_UNTIL: Int = 6  # yield until word `w1` holds `a`; then raise
 # word `w2` and finish
+comptime _NESTED: Int = 7  # start a BlockingRuntime; fail with its error
 
 
 struct _Probe(StealableTask):
@@ -180,6 +184,15 @@ struct _Probe(StealableTask):
             if _word(self.board, self.w1) < Int32(self.a):
                 return TaskStep[Int].yielded()
             _raise(self.board, self.w2)
+            return TaskStep[Int].done(self.a)
+        if self.kind == _NESTED:
+            try:
+                var nested = BlockingRuntime[NoopSink].new(
+                    NoopSink(_placeholder=UInt8(0))
+                )
+                _ = nested^
+            except e:
+                return TaskStep[Int].error(String(e))
             return TaskStep[Int].done(self.a)
         return TaskStep[Int].done(self.a)
 
@@ -567,6 +580,28 @@ def test_worker_parks_after_one_failed_steal() raises:
     _ = rt^
 
 
+def test_a_task_that_starts_a_blocking_runtime_gets_nested_runtime_error() raises:
+    """A worker thread is marked as one that drives a runtime: a task that
+    builds a `BlockingRuntime` on it fails with `NestedRuntimeError` and its
+    full message, on every worker. The thread that spawns and joins is not
+    marked."""
+    var board = ArcPointer[_Board](_Board())
+    var rt = _runtime(3, 16)
+    var handles = Slab[WorkStealingJoinHandle[_Probe]]()
+    for _ in range(12):
+        handles.append(rt.spawn(_Probe(_NESTED, board)))
+    for _ in range(len(handles)):
+        var outcome = _pop(handles)^.join()
+        assert_equal(outcome.kind(), OUTCOME_ERR)
+        assert_equal(
+            outcome.message(),
+            "NestedRuntimeError: BlockingRuntime: cannot start a runtime on"
+            " a thread that drives one",
+        )
+    assert_false(thread_drives_runtime())
+    _ = rt^
+
+
 # -----------------------------------------------------------------------------
 # Join, shutdown, config, and the metrics.
 # -----------------------------------------------------------------------------
@@ -697,6 +732,7 @@ def main() raises:
     test_one_spawn_wakes_one_worker()
     test_searching_workers_never_exceed_half()
     test_worker_parks_after_one_failed_steal()
+    test_a_task_that_starts_a_blocking_runtime_gets_nested_runtime_error()
     test_join_gives_each_outcome()
     test_shutdown_cancels_queued_tasks()
     test_config_refuses_bad_values()
