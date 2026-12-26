@@ -17,6 +17,13 @@ bytes it is given. Checked:
   `index`, `index_label`, `chunksize`, `dtype`, `method`, a connection object,
   and each connection string `parse_sqlite_connection` refuses, in the words of
   a write;
+- a `postgres://`, `postgresql://` or `postgresql+<driver>://` string writes a
+  Postgres table: the plan is built from typed fields (kind Postgres, host,
+  port, database, TLS mode, schema, table, mode and `access.credential`), two
+  strings that differ only in the password give the same bytes, no byte holds
+  the password or the user, the login is sealed on the session before the
+  write, and each refusal (schema, string) is made before anything is sealed
+  or sent;
 - the readers' messages are the words they were: the parser says write only
   when it is asked to.
 
@@ -52,7 +59,11 @@ class Stub:
 
     def __init__(self, count=7):
         self.writes = []
+        self.sealed = []
         self.count = count
+
+    def _seal_credential(self, credential):
+        self.sealed.append(credential)
 
     def _plan_write(self, plan):
         self.writes.append(plan)
@@ -104,6 +115,7 @@ def refuses(call, cls, message, stub, code=None, step=None):
     assert str(e) == message, str(e)
     assert (getattr(e, "code", None), getattr(e, "step", None)) == (code, step), (e.code, e.step)
     assert stub.writes == [], "the session was asked to write"
+    assert stub.sealed == [], "the session was asked to seal a login"
 
 
 def location(reason, code="DATABASE_LOCATION_REFUSED"):
@@ -137,6 +149,150 @@ def test_to_sql_plan_has_only_typed_fields():
     assert [d.name for d, _ in sent.write_target.database.ListFields()] == ["kind", "path", "table", "mode"]
     for text in (b"sqlite:", b"SQLITE", b"%2", b"%7", b"..", b"://"):
         assert text not in stub.writes[0], text
+
+
+def typed_postgres_envelope(scan, sources, *, host, port, database, tls, schema, table, mode, credential):
+    """The envelope of a write to a Postgres table, from typed fields alone."""
+    plan = encode_plan(scan, sources).plan
+    envelope = pb.WirePlanEnvelope(
+        format_version=7,
+        plan=plan,
+        write_target=pb.WireWriteTarget(
+            database=pb.WireDatabaseTable(
+                kind=pb.DATABASE_KIND_POSTGRES,
+                host=host,
+                port=port,
+                database=database,
+                tls=tls,
+                schema=schema,
+                table=table,
+                mode=mode,
+            )
+        ),
+    )
+    envelope.write_target.database.access.credential = credential
+    return envelope
+
+
+def test_to_sql_postgres_plan_has_only_typed_fields():
+    stub = Stub()
+    df, scan, sources = frame(stub)
+    conn = _db.parse_postgres_connection("postgresql://app:pw-one-zq9@db.example.com:6543/crm", "to_sql")
+    golden = typed_postgres_envelope(
+        scan,
+        sources,
+        host="db.example.com",
+        port=6543,
+        database="crm",
+        tls=pb.DATABASE_TLS_MODE_VERIFY_FULL,
+        schema="public",
+        table="orders",
+        mode=pb.DATABASE_WRITE_MODE_CREATE,
+        credential=conn.credential_name(),
+    )
+    spellings = [
+        "postgresql://app:pw-one-zq9@db.example.com:6543/crm",
+        "postgres://app:pw-one-zq9@db.example.com:6543/crm",
+        "postgresql+psycopg2://app:pw-one-zq9@db.example.com:6543/crm?sslmode=verify-full",
+        "postgresql://app:another-zq9@db.example.com:6543/crm",
+    ]
+    for con in spellings:
+        assert df.to_sql("orders", con) == 7, con
+    assert set(stub.writes) == {golden.SerializeToString()}, "strings of one database gave different bytes"
+    sent = pb.WirePlanEnvelope.FromString(stub.writes[0])
+    assert sent == golden
+    assert [d.name for d, _ in sent.write_target.ListFields()] == ["database"]
+    assert [d.name for d, _ in sent.write_target.database.ListFields()] == [
+        "kind",
+        "host",
+        "port",
+        "database",
+        "tls",
+        "schema",
+        "table",
+        "mode",
+        "access",
+    ]
+    for text in (b"pw-one-zq9", b"another-zq9", b"app:", b"postgres", b"sslmode", b"://"):
+        assert text not in stub.writes[0], text
+    assert len(stub.sealed) == len(spellings), "each write seals its login first"
+
+
+def test_to_sql_postgres_schema_tls_and_mode_are_the_plans():
+    stub = Stub()
+    df, scan, sources = frame(stub)
+    df.to_sql(
+        "Orders",
+        "postgresql://app:pw@db.example.com/crm?sslmode=require",
+        schema="sales",
+        if_exists="delete_rows",
+    )
+    table = pb.WirePlanEnvelope.FromString(stub.writes[0]).write_target.database
+    assert (table.host, table.port, table.database, table.schema, table.table) == (
+        "db.example.com",
+        5432,
+        "crm",
+        "sales",
+        "Orders",
+    )
+    assert table.tls == pb.DATABASE_TLS_MODE_REQUIRE
+    assert table.mode == pb.DATABASE_WRITE_MODE_DELETE_ROWS_OR_CREATE
+    assert table.access.credential.startswith("uri.")
+
+
+def test_to_sql_postgres_seals_the_login_before_the_write():
+    stub = Stub()
+    order = []
+    stub._seal_credential = lambda credential: order.append("seal")
+    stub._plan_write = lambda plan: order.append("write") or 4
+    df, _, _ = frame(stub)
+    assert df.to_sql("t", "postgresql://app:pw@db.example.com/crm") == 4
+    assert order == ["seal", "write"]
+
+
+def test_to_sql_postgres_refuses_a_schema_before_sealing_anything():
+    stub = Stub()
+    df, _, _ = frame(stub)
+    con = "postgresql://app:pw-zq9@db.example.com/crm"
+    refuses(
+        lambda: df.to_sql("t", con, schema=""),
+        UnsupportedOperation,
+        "to_sql(schema='') is not supported: name the schema, or leave it out for 'public'",
+        stub,
+    )
+    refuses(
+        lambda: df.to_sql("t", con, schema="a\x00b"),
+        UnsupportedOperation,
+        "to_sql(schema='a\\x00b') is not supported: a schema name holds no NUL byte",
+        stub,
+    )
+    refuses(lambda: df.to_sql("t", con, schema=7), TypeError, "to_sql schema must be a str, not int", stub)
+    refuses(lambda: df.to_sql("t", con, schema="a\ud800"), ValueError, "to_sql schema is not valid UTF-8", stub)
+
+
+def test_to_sql_postgres_refuses_a_string_komira_does_not_read_with_no_password_in_the_message():
+    stub = Stub()
+    df, _, _ = frame(stub)
+    cases = [
+        (
+            "postgresql://app@db.example.com/crm",
+            _db.CredentialsError,
+            "CREDENTIAL_UNBOUND: to_sql(con=...) has no password, which komira reads from the URL alone "
+            '(no ~/.pgpass, no environment): pass con="postgresql://<user>:<password>@<host>[:<port>]/<database>"',
+        ),
+        (
+            "postgresql://app:pw-zq9@db.example.com/crm?sslmode=disable",
+            UnsupportedOperation,
+            "DATABASE_LOCATION_REFUSED: to_sql(con=...) has an sslmode other than verify-full or require, "
+            "which komira does not read: write sslmode=verify-full (the default) or sslmode=require",
+        ),
+    ]
+    for con, cls, message in cases:
+        e = raised(lambda: df.to_sql("t", con))
+        assert type(e) is cls, repr(e)
+        assert str(e) == message, str(e)
+        assert "pw-zq9" not in str(e)
+    assert stub.writes == [] and stub.sealed == []
 
 
 def test_to_sql_relative_spellings_of_one_file_give_identical_bytes():
@@ -293,8 +449,6 @@ def test_to_sql_refuses_each_connection_string_in_the_words_of_a_write():
     stub = Stub()
     df, _, _ = frame(stub)
     cases = [
-        ("postgresql://u:secret@db.example.com/db", f"is a postgresql URL, which komira does not write yet: {SPELLING}", None),
-        ("postgres+psycopg://u@db.example.com/db", f"is a postgres URL, which komira does not write yet: {SPELLING}", None),
         ("mysql://u@db.example.com/db", f"is a mysql URL, which komira does not write yet: {SPELLING}", None),
         ("oracle://db.example.com/db", f"is a oracle URL, which komira does not write: {SPELLING}", None),
         (
