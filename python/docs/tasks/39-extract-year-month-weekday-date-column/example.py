@@ -10,17 +10,16 @@ Path("days.csv").write_text(
     "4,2026-12-25\n"
 )
 
-# SQL: year(), month() and isodow() (Monday is 1 ... Sunday is 7) read a date.
-with komira.Session() as s:
-    s.register_csv("days", "days.csv")
-    parts = s.sql(
-        "SELECT d, year(d) AS yr, month(d) AS mon, isodow(d) AS dow"
-        " FROM days ORDER BY id"
-    )
-    print(parts.to_arrow().to_pylist())
-
-# pandas-shaped: the .dt accessor of a date column. Monday is 0, as in pandas.
+# pandas-shaped: the .dt accessor of a date column. Monday is 0, as in pandas;
+# add 1 for the ISO numbering, Monday 1 to Sunday 7.
 df = komira.read_csv("days.csv")
+iso = df.assign(
+    yr=df["d"].dt.year,
+    mon=df["d"].dt.month,
+    dow=df["d"].dt.weekday + 1,
+).sort_values("id")[["d", "yr", "mon", "dow"]]
+print(iso.materialize().to_arrow().to_pylist())
+
 parts = df.assign(
     year=df["d"].dt.year,
     month=df["d"].dt.month,

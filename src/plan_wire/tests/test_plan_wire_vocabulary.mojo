@@ -194,7 +194,7 @@ def test_countless_space_totals_are_pinned() raises:
     # `test_published_total_is_the_sum_of_every_space`, by the drive below and
     # by test_plan_wire_vocabulary_names.mojo, which holds every space's
     # members to protoc's reading of the .proto.
-    assert_equal(AGG_FN_WIRE_MEMBERS, 38, "AGG_* has no engine count constant")
+    assert_equal(AGG_FN_WIRE_MEMBERS, 39, "AGG_* has no engine count constant")
     assert_equal(PLAN_WIRE_SPACE_COUNT, 34, "enumerated tag spaces")
     # ArrowType has no engine count constant either, and it is the space LEG 2
     # of the round trip compares. Its members are declared in a shape a

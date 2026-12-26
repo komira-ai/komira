@@ -1,0 +1,59 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# What a program calls so that its build setting picks where it runs
+# (komira-ai/mopm, docs/design/build-settings.md): serve(router), run(program)
+# with the Program trait, and built_choice(). It is the entry library of the
+# setting, `entry = True`: the one package that reads MOPM_RUNS_ON and
+# MOPM_HOST, inside a function body, so its .mojoc is the same for every
+# setting (tools/build/mojo/setting_reads.bzl). It depends on the runtimes and
+# request entries of every place; only the place the setting names is
+# generated into a program.
+#
+# Its start check reads the markers a place sets (AWS_LAMBDA_RUNTIME_API,
+# K_SERVICE, CLOUD_RUN_JOB) through an EnvironmentSource, so the tests hand it
+# a fixed environment.
+#
+# The welded tests are given no setting, as every library's are: they drive
+# serve_in and run_in, the bodies of serve and run with the place as a value.
+# test_start_check (each row of the start-check table, every refusal by its
+# whole message, the names each place reads, the process environment),
+# test_start_exit (a refused start in a child process: the message on
+# standard error and exit status 2, through ProcessEnvironment over an
+# environment the test sets in full, a test-only dep on supervisor),
+# test_run_in (the runtime each place hands a Program, and the status of a
+# refused start), test_serve_in (what serve_in hands a place's entry, the
+# status of a refused start, and the port flag), test_places (what each place names, the start line, the Lambda arm's
+# address and prefix) and test_env_reads (the sources read the environment in
+# one file, and only the three markers). The programs that call serve and run
+# with each setting, and the one that calls serve with none, are
+# tests/app_entry.
+mojo_library(
+    name = "app_entry",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    entry = True,
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/aws_lambda_http:aws_lambda_http",
+        "//src/http_core:http_core",
+        "//src/http_server:http_server",
+        "//src/libc:libc",
+    ],
+    test_data = {
+        "tests/test_env_reads.mojo": {
+            "src/" + f: f
+            for f in glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"])
+        },
+    },
+    test_deps = ["//src/supervisor:supervisor"],
+    # Read by test_start_check through ProcessEnvironment; not a place marker.
+    test_env = {"APP_ENTRY_TEST_VALUE": "set by the library's test_env"},
+    test_srcs = [
+        "tests/test_env_reads.mojo",
+        "tests/test_places.mojo",
+        "tests/test_run_in.mojo",
+        "tests/test_serve_in.mojo",
+        "tests/test_start_check.mojo",
+        "tests/test_start_exit.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
