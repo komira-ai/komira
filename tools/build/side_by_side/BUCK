@@ -1,13 +1,12 @@
-# The side-by-side check of the BXL scripts tools/build/rerun/check.bxl and
-# tools/build/coverage/no_gate.bxl against their buildrules-query twins (README.md),
-# which the pull request's check runs from `:tools`.
+# The side-by-side check of BXL scripts against their buildrules-query twins (README.md), which the
+# pull request's check and release-macos.yml run from `:tools`.
 load("@buildrules//rules/coverage:zig_cover.bzl", "zig_coverage")
 load("@buildrules//rules/zig:zig.bzl", "zig_exe", "zig_module", "zig_test")
 load("@komira//tools/build/coverage:policy.bzl", "COVERAGE_NO_GATE", "COVERAGE_NO_GATE_CEILING")
 load("@komira//tools/build/lint:defs.bzl", "tar_member")
 load("@komira//tools/build/mojo:download.bzl", "pinned_file")
 load(":buildrules_pins.bzl", "BUILDRULES_CLI")
-load(":defs.bzl", "side_by_side_tools")
+load(":defs.bzl", "side_by_side_tools", "twins_data")
 
 _ZIG = "buildrules//rules/pins:zig_next"
 
@@ -16,11 +15,34 @@ zig_module(
     name = "testkit",
     src = "testkit.zig",
     visibility = [
+        "//release/query:",
+        "//tools/build/ci/query:",
         "//tools/build/coverage:",
+        "//tools/build/readme_e2e/query:",
         "//tools/build/rerun:",
         "//tools/build/side_by_side:",
         "//tools/build/skill_links:",
     ],
+)
+
+# What the twins of the target-list scripts share (twinkit.zig): their command line, data file and
+# query JSON.
+zig_module(
+    name = "twinkit",
+    src = "twinkit.zig",
+    visibility = [
+        "//release/query:",
+        "//tools/build/ci/query:",
+        "//tools/build/readme_e2e/query:",
+    ],
+)
+
+zig_test(
+    name = "twinkit_unit",
+    src = "twinkit_test.zig",
+    imports = ["twinkit.zig"],
+    deps = [":testkit"],
+    zig = _ZIG,
 )
 
 zig_test(
@@ -31,11 +53,17 @@ zig_test(
     zig = _ZIG,
 )
 
-# The coverage of side_by_side.zig, held to coverage_floor.txt. side_by_side_main.zig forwards
-# to side_by_side.run with the runner that spawns the commands, which the cases answer instead.
+# The coverage of side_by_side.zig and twinkit.zig, held to coverage_floor.txt. side_by_side_main.zig
+# forwards to side_by_side.run with the runner that spawns the commands, which the cases answer instead.
 zig_coverage(
-    test_targets = [":side_by_side_unit"],
-    expect = ["tools/build/side_by_side/side_by_side.zig"],
+    test_targets = [
+        ":side_by_side_unit",
+        ":twinkit_unit",
+    ],
+    expect = [
+        "tools/build/side_by_side/side_by_side.zig",
+        "tools/build/side_by_side/twinkit.zig",
+    ],
 )
 
 zig_exe(
@@ -66,10 +94,16 @@ tar_member(
 side_by_side_tools(
     name = "tools",
     ceiling = COVERAGE_NO_GATE_CEILING,
+    data = twins_data(),
     ledger = sorted(COVERAGE_NO_GATE.keys()),
     tools = {
         "buildrules": ":buildrules",
+        "ci_cases_check": "//tools/build/ci/query:ci_cases_check",
+        "ci_roots": "//tools/build/ci/query:ci_roots_twin",
+        "darwin_analysis_check": "//release/query:darwin_analysis_check",
+        "darwin_src_list": "//release/query:darwin_src_list",
         "no_gate_check": "//tools/build/coverage:no_gate_check",
+        "readme_e2e_cases_check": "//tools/build/readme_e2e/query:readme_e2e_cases_check",
         "rerun_check": "//tools/build/rerun:rerun_check",
         "side_by_side": ":side_by_side",
     },

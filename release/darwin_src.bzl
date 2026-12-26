@@ -56,6 +56,20 @@ DARWIN_SRC_EXCLUDED = {
     "komira//src/tests/helpers/komira_test_s3_adapter:komira_test_s3_adapter": "komira-limit:s3-adapter-runner-linux: the embedded MinIO's runner starts the server through setpriv and PR_SET_PDEATHSIG, which only Linux has",
 }
 
+# One library of each kind the query names (kind -> label), so a query that stopped finding one fails
+# release/darwin_src.bxl's `real_cases`.
+DARWIN_SRC_ONE_OF_EACH = {
+    "_c_shared_lib": "komira//src/udf_python:komira_udf_python",
+    "_native_shared_library": "komira//src/async_rt:komira_async_native",
+    "cxx_library": "komira//src/async_rt:komira_async_posix",
+    "mojo_gated_lib_rule": "komira//src/atomic_alias:lib",
+    "mojo_library_rule": "komira//src/agg:agg",
+    "mojo_shared_lib_rule": "komira//src/so:libkomira",
+    "mojo_system_lib_rule": "komira//src/compression:syslib_bzip2",
+    "native_archive": "komira//src/awslc:awslc_native_archive",
+    "native_library_rule": "komira//src/awslc:awslc_native",
+}
+
 # The command that writes every file from the graph (release/darwin_src.bxl says why it is this shape).
 DARWIN_SRC_REGENERATE = "out=$(./buck2 bxl komira//release/darwin_src.bxl:generate) && [ -d \"$out\" ] && [ \"$out\" != / ] && git rm -rqf --ignore-unmatch release/darwin_src && git clean -fdq -- release/darwin_src && cp -rL --no-preserve=mode \"$out\"/. release/ && git add release/darwin_src"
 

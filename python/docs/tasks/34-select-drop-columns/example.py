@@ -10,16 +10,17 @@ Path("orders.csv").write_text(
     "3,Cy,north,200,gift\n"
 )
 
-# SQL: select the columns you want by name, or drop some with * EXCLUDE.
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    kept = s.sql("SELECT order_id, customer, amount FROM orders ORDER BY order_id")
-    print(kept.to_arrow().to_pylist())
-    rest = s.sql("SELECT * EXCLUDE (region, note) FROM orders ORDER BY order_id")
-    print(rest.to_arrow().to_pylist())
-
-# pandas-shaped: a list of names selects columns, and drop removes them.
+# pandas-shaped: a list of names selects those columns, in that order.
 df = komira.read_csv("orders.csv")
+kept = df[["order_id", "customer", "amount"]]
+print(kept.sort_values("order_id").materialize().to_arrow().to_pylist())
+
+# polars-shaped: select takes names or column expressions.
+lf = kpl.scan_csv("orders.csv")
+chosen = lf.select(kpl.col("order_id"), kpl.col("customer"), kpl.col("amount"))
+print(chosen.sort("order_id").collect().to_arrow().to_pylist())
+
+# columns lists the names; drop removes the columns you name.
 print(df.columns)
 picked = df[["order_id", "customer"]]
 print(picked.sort_values("order_id").materialize().to_arrow().to_pylist())
@@ -29,6 +30,5 @@ print(dropped.sort_values("order_id").materialize().to_arrow().to_pylist())
 print(df.drop(["note"], axis=1).columns)
 
 # polars-shaped: select keeps columns, drop removes them.
-lf = kpl.scan_csv("orders.csv")
 print(lf.select("order_id", "customer").sort("order_id").collect().to_arrow().to_pylist())
 print(lf.drop("region", "note").sort("order_id").collect().to_arrow().to_pylist())
