@@ -22,7 +22,9 @@
 # the wrong partition. Partition and endpoint resolution is not here yet.
 #
 # AssumeRoleWithWebIdentity is unsigned (the web identity token is the
-# proof); AssumeRole is SigV4-signed with the source credential.
+# proof); AssumeRole is SigV4-signed with the source credential, and may
+# carry an inline session policy (the form field Policy) that narrows what
+# the returned credential may do.
 #
 # The request holds the web identity token or a signature; the response holds
 # the new secret. Refusals name the STS error code and message, which carry no
@@ -265,9 +267,16 @@ def build_assume_role(
     region: String,
     source: AwsCredential,
     amz_date: String,
+    policy: String = String(""),
 ) raises -> CredentialHttpRequest:
     """The SigV4-signed STS AssumeRole request, signed with `source` at
-    `amz_date`. `external_id` and `duration_seconds` are omitted when ""."""
+    `amz_date`. `external_id` and `duration_seconds` are omitted when "".
+    `policy` is an inline session policy, the IAM policy JSON text STS
+    intersects with the role's own policies; it is sent percent-encoded as
+    the form's last field, `Policy`, and omitted when "". It is sent as
+    given: STS checks its grammar and size and refuses it by its error
+    code (MalformedPolicyDocument, PackedPolicyTooLarge), which
+    parse_sts_credentials names."""
     _check_role_arn(role_arn, "the profile's role_arn")
     check_role_session_name(role_session_name, "the role session name setting")
     if has_control(external_id):
@@ -285,6 +294,8 @@ def build_assume_role(
         _form(body, "ExternalId", external_id)
     if duration_seconds.byte_length() > 0:
         _form(body, "DurationSeconds", duration_seconds)
+    if policy.byte_length() > 0:
+        _form(body, "Policy", policy)
     var req = _sts_request(region, body^)
     var ctx = SigV4SigningContext(
         source, sts_signing_region(region), String("sts"), amz_date

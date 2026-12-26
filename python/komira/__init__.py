@@ -1,13 +1,15 @@
 """komira: SQL over local files, with libkomira, the komira query engine, in process.
 
 This is an early release: a `Session` registers Parquet, CSV and
-newline-delimited JSON files, and frames and Arrow data in memory
+JSON files (one object per line, or one array of records), and frames and Arrow data in memory
 (`Session.register`), and runs SQL over them, and each `Result` reads
 as Arrow (pyarrow). `Session.add_sql_binding` binds a SQL name to a
 `files` source: Parquet objects of `s3://` or Azure, read with a named
 credential (`AwsKeys`, `AzureKey`, `AzureSas`, ...). The pandas-shaped `DataFrame` reads the same files
 (`read_parquet`, `read_csv`, `read_json`, `read_feather`), reads a SQLite file by
-`sqlite:` connection string (`read_sql`, `read_sql_query`, `read_sql_table`), groups and reduces them
+`sqlite:` connection string and a Postgres table or query by `postgresql:`
+connection string (`read_sql`, `read_sql_query`, `read_sql_table`; the
+password is sealed as a session credential and never enters the plan), groups and reduces them
 (`groupby`, `agg`), stacks frames (`concat`), melts wide columns into long
 rows (`melt`), reads integers and text as timestamps (`to_datetime`), and builds a plan that runs, with no SQL, at
 `materialize()` (docs/design/dataframe_surface.md). The public names

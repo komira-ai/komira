@@ -22,6 +22,7 @@ from column_kernels.arithmetic import (
 )
 from column_kernels.compiler_helpers import (
     broadcast_scalar,
+    clone_array_validity,
     int64_to_float64,
     merge_binary_arith_validity,
 )
@@ -357,6 +358,19 @@ def _project_binary_op(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegi
         )
 
 
+def _negate_float64(col: Column[HeapRegion]) raises -> Column[HeapRegion]:
+    """`-x` over a FLOAT64 column: IEEE negation, which flips the sign bit of
+    every value, a NaN's and a zero's included (`-nan` for `nan`, as DuckDB
+    answers). `x * -1` is not that: IEEE multiplication returns a NaN operand
+    with its sign unchanged. A NULL lane stays NULL (its validity is cloned)."""
+    var arr = col.as_primitive[DType.float64]()
+    var result = PrimitiveArray[DType.float64].allocate(arr.length)
+    for i in range(arr.length):
+        result.set(i, -arr.get(i))
+    clone_array_validity[DType.float64, DType.float64](arr, result)
+    return Column.from_primitive[DType.float64](result)
+
+
 def _project_unary_op(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion]:
     """The `EXPR_UNARY_OP` arm of `_eval_column_expr`."""
     # ★ THE PROJECTION ARM FOR `NOT x` / `-x`. `EXPR_UNARY_OP` has a
@@ -383,7 +397,10 @@ def _project_unary_op(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegio
         var child_ba = child_col.as_boolean()
         return Column.from_boolean(eval_not(child_ba))
     elif uop == UN_NEGATE:
-        # `-x` is `x * -1` — routed through the SAME tested scalar path
+        # A FLOAT64 `-x` is IEEE negation (`_negate_float64`): `x * -1`
+        # hands a NaN back with its sign bit unchanged.
+        #
+        # Every other `-x` is `x * -1` — routed through the SAME tested scalar path
         # the BIN_SUB scalar-swap above uses, so it inherits that path's
         # validity preservation (`clone_array_validity`) and its INT32 /
         # INT64 / FLOAT64 width rules for free. Deliberately NOT a
@@ -396,6 +413,8 @@ def _project_unary_op(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegio
         # numeric value!`, measured) rather than the multiplication this arm
         # happens to be spelled as.
         var neg_child = _eval_column_expr(expr.unary_child_ref(), batch)
+        if neg_child.arrow_type == ArrowType.FLOAT64:
+            return _negate_float64(neg_child)
         try:
             return _eval_binary_col_scalar(
                 neg_child, BIN_MUL, ScalarValue.from_int(-1)

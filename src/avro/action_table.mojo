@@ -519,12 +519,17 @@ def _output_field(
 ) raises -> Field:
     """The output Arrow field of a record field whose type node is `idx`. A
     general union is a dense union with one child per branch; a `null` type is
-    a nullable NULL column."""
+    a nullable NULL column. A decimal field carries the precision and scale
+    its schema states."""
     if not is_general_union(schema, idx):
         var nullable = (
             rfd.nullability != NULL_NONE or rfd.arrow_type == ArrowType.NULL
         )
-        return Field(name, rfd.arrow_type, nullable)
+        var f = Field(name, rfd.arrow_type, nullable)
+        if rfd.arrow_type == ArrowType.DECIMAL128:
+            f.decimal_precision = rfd.precision
+            f.decimal_scale = rfd.scale
+        return f^
     var branches = schema.nodes[idx].children.copy()
     var specs = _union_branch_specs(schema, idx)
     var type_ids = List[Int]()

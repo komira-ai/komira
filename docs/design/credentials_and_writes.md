@@ -531,7 +531,8 @@ message WireFileSource {
 
 // Fields added to existing messages; each is optional, and absent means today's meaning.
 //   WireParquetSource.access = 11  (WireSourceAccess; absent = a local file)
-//   WireScanBinding.access   = 17  (WireSourceAccess; absent = a local file)
+//   WireScanBinding.access   = 17  (WireSourceAccess; absent = a local file) EXISTS, added by the
+//                                  database source; the object-store slice reuses it
 // The Iceberg design's IcebergTableRef: field 1 becomes `WireIcebergCatalog catalog = 1`, not a name.
 // IcebergTableRef has never shipped (it is design only, in optimized_plan_sources.md §15.3.1), so
 // re-typing field 1 breaks no plan anyone wrote.
@@ -606,6 +607,9 @@ message WireWriteTarget {
     version 6** when it carries a `WireSourceAccess` anywhere, or the Iceberg write arm. The places a
     `WireSourceAccess` can appear are:
     - a file source's `access`;
+    - a scan binding's `access` (**EXISTS**: `WireScanBinding.access = 17`, added with envelope
+      format version 6 and the accepted set `{4, 5, 6}` by the database source, which sets only
+      `credential`; the object-store slice reuses the field and the version);
     - `WireWriteTarget.access`;
     - an `IcebergTableRef`, whose catalog holds `access`.
   - Consequences, the same number and rule as the Iceberg design's:
@@ -791,8 +795,8 @@ read for identity A.
 
 ### 8. The C ABI
 
-The three credential rows **EXIST** at ABI 1.2, with session scope only, the eight kinds and the
-thirteen fields below, the two error rows **EXIST** at ABI 1.7, and `komira_add_sql_binding`
+The three credential rows **EXIST** at ABI 1.2, with session scope only, the kinds and the
+fields below (the `Password` kind and its two fields at ABI 1.15), the two error rows **EXIST** at ABI 1.7, and `komira_add_sql_binding`
 **EXISTS** at ABI 1.10, with session scope only and the `files` kind only (a local path, or
 Parquet objects of an `s3://`, `az://` or `gs://` location; see [Where is the code?](#where-is-the-code)),
 in the golden's spelling ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)):
@@ -819,11 +823,13 @@ komira_last_error_step	Int32	Handle	1.7
     another call value of it, is refused with `CREDENTIAL_NAME_CONFLICT` (decision 2).
   - Kinds and fields are `constant` rows: `KOMIRA_CRED_AWS_KEYS` 1, `_AWS_PROFILE` 2,
     `_GCP_SERVICE_ACCOUNT` 3, `_GCP_TOKEN` 4, `_AZURE_KEY` 5, `_AZURE_SAS` 6, `_BEARER` 7,
-    `_OAUTH2_CLIENT` 8.
+    `_OAUTH2_CLIENT` 8, `_PASSWORD` 9 (**EXISTS** at ABI 1.15: a database login, `USER` and
+    `PASSWORD`, both required).
   - Each field of decision 1's table has a `KOMIRA_FIELD_*` constant (**EXISTS**): `KEY_ID` 1,
     `SECRET` 2, `SESSION_TOKEN` 3, `PROFILE` 4, `FILE` 5, `TOKEN` 6 (of `GCP_TOKEN` and `BEARER`),
     `ACCOUNT` 7 (of both Azure kinds), `KEY` 8, `SAS` 9, `CLIENT_ID` 10, `CLIENT_SECRET` 11, `SCOPE` 12
-    and `TOKEN_URL` 13. `komira_credential_seal` refuses a definition without a field its kind
+    `TOKEN_URL` 13, and, at ABI 1.15, `USER` 14 and `PASSWORD` 15 (of `PASSWORD`).
+    `komira_credential_seal` refuses a definition without a field its kind
     requires; `komira_credential_set` refuses a field its kind does not take, an empty value, one
     longer than 4096 bytes (the `SecretValue` bound) and one that is not UTF-8. Each refusal is
     `CREDENTIALS_INVALID` naming the credential and the setting, and discards the definition. A
@@ -1030,6 +1036,13 @@ is a `KomiraError` too and is **PROPOSED**.
 | `PLAN_URL_QUERY_REFUSED` | a plan exported for a job manager has a URL with a query string | none: the export call is the job manager's milestone | `UnsupportedOperation` |
 | `SQL_STATEMENT_UNSUPPORTED`, `COPY_OPTION_UNSUPPORTED`, `COPY_FORMAT_NOT_INFERRED` | decision 10 | `parse` or `bind` | `UnsupportedOperation` |
 
+- **A database refusal's message** names the operation, the location and what failed, and never a
+  password, a user name, a server's own error text or a row:
+  `<CODE>: <operation> <location> [table=<t>] [column=<c>] [sqlstate=<s>] [tls=<mode>] [credential=<name>]`,
+  where `<location>` is `sqlite:<path>`, `postgres://<host>:<port>/<database>` or
+  `mysql://<host>:<port>/<database>`. For example
+  `execute: DATABASE_AUTH_FAILED: connect postgres://db.example.com:5432/crm sqlstate=28P01 credential=uri.3f9a0c1d2b7e4a51`.
+  The `DATABASE_*` codes and their classes are in [database_source.md](database_source.md#errors).
 - **Refusals outside libkomira carry no step.**
   - `ENDPOINT_NOT_ALLOWED` and `OPTIMIZED_NEEDS_CREDENTIALS_MISMATCH` come only from a job manager's
     admission.
@@ -1096,7 +1109,7 @@ var result = session.sql("SELECT * FROM sales_catalog.sales.orders LIMIT 10")
 | bindings | `komira_add_sql_binding`, `Session.add_sql_binding`, `sql` with call bindings and the unnamed source, `komira.files` for local files and frames, `BIND_NAME_UNBOUND`. `register_parquet` becomes `add_sql_binding` underneath, which fixes its re-registration defect |
 | object stores | credentials and their ABI calls; `WireSourceAccess` on the wire; the S3 read arm with `ambient`; `https://` reads; the S3 write arm; GCS and Azure reads. Built: the credential calls, the S3 and Azure read arms of a bound `files` source at ABI 1.10 (S3 with `AwsKeys`, Azure with `AzureKey`, `AzureSas` or `anonymous`), and the GCS read arm with `GcpToken`, which adds no ABI row; not built: `ambient`, `AwsProfile`, `GcpServiceAccount`, `https://` reads and every write |
 | catalogs | `komira.iceberg` and the Iceberg statements ([the Iceberg design](#reconciling-with-the-iceberg-design)) |
-| DataFrame surface | built: the pandas-shaped write terminals (`to_parquet`, `to_csv`, `to_json`) with `compression=`, through `komira_plan_stream`, which no longer refuses a write target. Built too: the polars-shaped `sink_parquet`, `sink_csv` and `sink_ndjson` of `komira.pl`. To come: `write_table`, and readers taking `komira.files` sources |
+| DataFrame surface | built: the pandas-shaped write terminals (`to_parquet`, `to_csv`, `to_json`) with `compression=`, through `komira_plan_stream`, which no longer refuses a write target. Built too: the polars-shaped `sink_parquet`, `sink_csv` and `sink_ndjson` of `komira.pl`. Built too: `komira.read_parquet` and `komira.pl.scan_parquet` take `komira.files` sources, bound on the session under a name (ABI 1.15). To come: `write_table`, and the CSV and JSON readers over object stores |
 | job manager | the resolver interface of decision 5, with its header check, kind check and endpoint allow-list; `DeclaredNeeds.credentials`; `PLAN_URL_QUERY_REFUSED` |
 
 Every step is additive:
@@ -1110,19 +1123,21 @@ A pipeline that pulls from a customer's database fits the model without new mach
 [database_source.md](database_source.md) designs it. It is not a source object with a credential
 argument: the connection string is the one spelling, and the readers take it.
 - **Python.** The readers of the pandas surface take a connection string:
-  `komira.read_sql_table("accounts", "sqlite:///crm.db")` is built today; `postgresql:` and `mysql:`
-  strings are refused until their slices. No `komira.postgres` and no `komira.Password` exist. When a
-  server engine is read, the SDK parses the password out of the string into a credential under a
-  generated name, so no value is in the plan.
+  `komira.read_sql_table("accounts", "sqlite:///crm.db")` and the same call with a `postgresql:` string
+  are built today; `mysql:` strings are refused until their slice. No `komira.postgres` and no public
+  `komira.Password` exist (the kind is in the C ABI at 1.15). For a `postgresql:` string the SDK parses
+  the user and password out of the string into a `Password` credential under a generated name
+  (`uri.` and 16 hex digits) before the probe, so no value is in the plan.
 - **Plan.** It carries a `WireScanBinding` of a database kind (`komira.sqlite.table` and
-  `komira.sqlite.query` are built, and need no `access`); a server kind's params hold the host,
+  `komira.sqlite.query` need no `access`; `komira.postgres.table` and `komira.postgres.query` are
+  built, and set it); a server kind's params hold the host,
   database and table, and its `access.credential` names the password credential
   ([database_source.md](database_source.md#the-plan)).
 - **Job manager.** It resolves the credential name from the customer's secret store, inside the
   customer's boundary when the row says so, as it does for any other source.
 
-The credential kind and the plan fields a server engine needs are rows of decisions 8 and 11 when
-that slice lands ([database_source.md](database_source.md#changes-to-other-documents)).
+The credential kind and the plan fields a server engine needs are rows of decisions 8 and 11: the
+`Password` kind and `WireScanBinding.access` are built, and MySQL adds no row ([database_source.md](database_source.md#changes-to-other-documents)).
 
 ## Reconciling with the Iceberg design
 
@@ -1383,7 +1398,10 @@ and `OAuth2ClientCredentials` stay private until a catalog can be bound.
 the source's `WireBoundSource` bytes, under one hold of its lock. `files` checks types, a
 credential that fits the location's store, and no setting on a local path when it is built;
 `hive_partitioning=` is not taken yet, since the library reads a local path's partitioning by itself
-and refuses it on an object store. The module-level `komira.add_sql_binding`, call bindings
+and refuses it on an object store. `komira.read_parquet(source)` and `komira.pl.scan_parquet(source)`
+bind the source the same way under a name `#frame-source-<n>` (`komira_bind_source`) and scan the
+bytes of `komira_bound_source`; `read_csv`, `read_json`, `scan_csv` and `scan_ndjson` read a source of
+a local path as a path and refuse an object store's with `BIND_SOURCE_UNSUPPORTED`. The module-level `komira.add_sql_binding`, call bindings
 (`sql(query, **sources)`) and the unnamed source are not built.
 Section 1's `komira.iceberg`, `catalog.table` and `komira.SigV4` are built as Python values, checked when
 built and private until `add_sql_binding` exports them (`python/komira/_iceberg.py`).
@@ -1394,7 +1412,7 @@ only; a local path, or Parquet objects (one key or a glob) of an `s3://`/`s3a://
 `anonymous`, or of a `gs://`/`gcs://` location read with `GcpToken` (its token is each call's bearer
 token, over google.storage.v2 gRPC on TLS at Google's endpoint or an `https://host[:port]` endpoint
 of the source's own; `so.gcs_access`), footers read through the store at the call;
-`komira_bind_source` (ABI 1.14) is the same call under the name of what it does, and a plan's
+`komira_bind_source` (ABI 1.14) is the same call under the name of what it does, `komira_bound_source` (ABI 1.15) answers the `WireParquetSource` of a table so bound, and a plan's
 Parquet scan that names a bound source (`WireParquetSource.bound_source`) is run by
 `komira_plan_stream` through the same stores (`so.plan_result_with`, decision 4).
 `komira_sql_stream` reads those tables through `so.store_fs`, revealing the sealed values for each

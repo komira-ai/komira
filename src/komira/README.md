@@ -76,6 +76,14 @@ Names and behaviour follow polars, and komira's Python frames (`komira.pl`):
   rows). A `select` of aggregates
   only gives one row; an aggregate beside a column is broadcast over the
   rows ([Case logic and windows](#case-logic-and-windows)).
+- The statistics `median()`, `std(ddof=1)`, `var(ddof=1)` and
+  `quantile(q, interpolation)` are Float64 aggregates over Int64 and Float64,
+  NULL over no values. `std` and `var` take `ddof` 1 (the sample one, NULL
+  over one value) or 0 (the population one); another is refused
+  (`EXPRESSION_UNSUPPORTED`). `quantile` interpolates linearly, SQL's
+  `quantile_cont`, and takes only `interpolation="linear"`: polars' default,
+  `"nearest"`, is refused (`EXPRESSION_UNSUPPORTED`), and so is a `q` outside
+  0 to 1 (`ARGUMENT_INVALID`).
 - `sort("k", descending=True, nulls_last=True)`: ascending and NULLs first by
   default, as in polars. There is no row order without `sort`, so `head(n)`
   (5 by default) on an unsorted frame keeps some `n` rows.
@@ -128,6 +136,26 @@ assert_equal(top.table().value_i64(0, 0), 3)
 var stats = nw.select(col("w").mean().alias("mean"), col("w").min().alias("low"), col("n").max().alias("high")).collect()
 assert_equal(stats.column_names()[2], "high")
 assert_equal(stats.table().value_i64(2, 0), 3)
+```
+
+The median, the spread and a quantile of a column:
+
+```mojo
+from komira import col, scan_csv
+from std.testing import assert_equal
+
+with open("prices.csv", "w") as f:
+    f.write("price\n10\n20\n20\n30\n50\n")
+var spread = scan_csv("prices.csv").select(
+    col("price").median().alias("median"),
+    col("price").var().alias("var"),
+    col("price").var(ddof=0).alias("var_pop"),
+    col("price").quantile(0.75, interpolation="linear").alias("q3"),
+).collect()
+assert_equal(spread.table().value_f64(0, 0), 20.0)
+assert_equal(spread.table().value_f64(1, 0), 230.0)
+assert_equal(spread.table().value_f64(2, 0), 184.0)
+assert_equal(spread.table().value_f64(3, 0), 30.0)
 ```
 
 ### Ctrl-C and progress
@@ -191,9 +219,14 @@ existing file is replaced. Names and defaults are polars':
   cell. A keyword komira writes otherwise (`separator=";"`,
   `include_header=False`, `compression_level`, `mkdir=True`, `lazy=True`, ...)
   is refused by name before anything runs (`ARGUMENT_INVALID`).
-- A local path is made absolute as `files` makes it. A URL is refused by the
-  engine (`STORAGE_URL_REFUSED`), and so is a sink into a directory that is
-  not there (`STORAGE_NOT_FOUND`).
+- A local path is made absolute as `files` makes it. A URL given as a string
+  is refused by the engine (`STORAGE_URL_REFUSED`), and so is a sink into a
+  directory that is not there (`STORAGE_NOT_FOUND`). `scan_csv` and
+  `scan_ndjson` also take a `files` value of a local path, read as that path;
+  of a URL they refuse it before the library is called
+  (`BIND_SOURCE_UNSUPPORTED` for an object store, since the engine does not
+  read CSV or JSON from one yet; `STORAGE_URL_REFUSED` for any other URL; see
+  [Sources](#sources)).
 
 ```mojo
 from komira import col, scan_csv, scan_parquet
@@ -440,7 +473,10 @@ frames do:
 
 A window does not change the number of rows, and a sorted frame stays sorted
 through it. A window inside an aggregate, a window of a window's result, and
-a window in `group_by(...).agg(...)` are refused (`EXPRESSION_UNSUPPORTED`).
+a window in `group_by(...).agg(...)` are refused (`EXPRESSION_UNSUPPORTED`),
+and so are `median`, `std`, `var` and `quantile` over rows, inside `over` or
+beside a column, which no window function computes: aggregate them in
+`group_by(...).agg(...)` and join the result.
 
 ```mojo
 from komira import col, scan_csv, when
@@ -539,8 +575,11 @@ absolute against the working directory when it is called, after a leading `~`
 is expanded, so a later change of directory does not move the files. The
 readers and the sinks make their paths absolute the same way. A URL (`s3://`,
 `gs://`, `az://`, `abfs://`, `abfss://`) is kept as written, with its scheme
-in lower case; `scan_parquet` reads local files only and refuses a URL. `files`
-does no I/O: a frame reads its files when it is collected.
+in lower case. `files` does no I/O: a frame reads its files when it is
+collected. `scan_parquet` given a path as a String reads local files only and
+refuses a URL; given a `files` value it reads local files and the Parquet
+files of an object store (`s3://` and `s3a://`, `az://`, `abfs://` and
+`abfss://`, `gs://` and `gcs://`).
 
 ```mojo
 from komira import files
@@ -549,6 +588,46 @@ from std.testing import assert_equal, assert_true
 assert_true(files("trips.parquet").location().endswith("/trips.parquet"))
 assert_equal(files("/data/./2026/../trips/*.parquet").location(), "/data/trips/*.parquet")
 assert_equal(files("S3://bucket/trips.parquet").location(), "s3://bucket/trips.parquet")
+```
+
+`files(location, *, credential=..., endpoint=..., region=..., url_style=...)`
+says who reads the files and how to reach their store. A credential is built
+with `aws_keys(name, key_id=..., secret=..., session_token=...)` for `s3://`,
+`gcp_token(name, token=...)` for `gs://`, `azure_key(name, account=..., key=...)`
+or `azure_sas(name, account=..., sas=...)` for Azure, `anonymous()` for an
+unsigned read and `ambient()`, the default, for the process's own identity. A
+credential does no I/O when it is built; it writes its kind and name, and each
+secret as `<set>`. When a frame over such a source is collected or written,
+the frame's own session seals the credential in the engine and binds the source
+there as `#frame-source-<n>`; the plan carries that name, the file keys and the
+schema, never a secret, and no error text holds one. A local path takes only
+`ambient()` and none of the settings, and a credential of another store than
+the URL's is refused by `files`. A library older than ABI 1.15 refuses a frame
+over a `files` source (`LIBRARY_VERSION_UNSUPPORTED`) before it seals anything.
+
+A local `files` source reads as the path does. An object-store source is
+refused by the library by name, here for lack of a region, with no request
+made and no key in the message:
+
+```mojo
+from komira import aws_keys, files, scan_csv, scan_parquet
+from std.testing import assert_equal, assert_false, assert_true
+
+with open("lake.csv", "w") as f:
+    f.write("city,fare\nParis,8.5\nLyon,12.0\n")
+scan_csv("lake.csv").sink_parquet("lake.parquet")
+assert_equal(scan_parquet(files("lake.parquet")).collect().num_rows(), 2)
+
+var keys = aws_keys("lake", key_id="AKIDEXAMPLE", secret="EXAMPLESECRET")
+assert_equal(String(keys), "AwsKeys(lake, key_id=<set>, secret=<set>)")
+var why = String("")
+try:
+    _ = scan_parquet(files("s3://lake/trips.parquet", credential=keys.copy())).collect()
+except e:
+    assert_equal(e.code.value(), "STORAGE_REGION_UNKNOWN")
+    why = String(e)
+assert_true(why != "")
+assert_false("AKIDEXAMPLE" in why or "EXAMPLESECRET" in why)
 ```
 
 A frame reads CSV and newline-delimited JSON files with `scan_csv` and

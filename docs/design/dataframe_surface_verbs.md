@@ -468,11 +468,12 @@ Engine today: in its node.
 
 pandas-shaped (`km`):
 
-- `s.struct.field(name)` (not built)
+- `s.struct.field(name)`, or a position, `s.struct.field(0)`
 
 polars-shaped (`kpl`):
 
-- `expr.struct.field(name)` (not built)
+- `expr.struct.field(name)`, named by the field
+- `lf.unnest(columns)`, each struct column replaced in its place by one column per field
 
 ### `null_semantics`
 
@@ -594,7 +595,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN, `SOURCE_AVRO`.
 
-Engine today: refused at lower, with `LOWERING_UNCUTTABLE_NODE: Scan (a avro source) is not cut`.
+Engine today: cut (`SOURCE_AVRO`, one local file).
 
 pandas-shaped (`km`):
 
@@ -668,7 +669,7 @@ Engine today: cut (`SOURCE_JSONL`, one local file).
 
 pandas-shaped (`km`):
 
-- `km.read_json(path, lines=True)`; `lines=False` refused
+- `km.read_json(path, lines=True)`; `lines=False` reads one JSON array of records
 
 polars-shaped (`kpl`):
 
@@ -700,6 +701,7 @@ pandas-shaped (`km`):
 - `km.read_parquet(directory)`, a directory (`komira_parquet_source`)
 - `km.read_parquet(glob)`, a glob (`komira_parquet_source`)
 - `km.read_parquet(path)`, one local file
+- `km.read_parquet(komira.files(...))`, a local or object-store source bound on the session (`komira_bind_source`)
 - Hive columns when every file has the same keys
 
 polars-shaped (`kpl`):
@@ -708,6 +710,7 @@ polars-shaped (`kpl`):
 - `kpl.scan_parquet(directory)`, a directory
 - `kpl.scan_parquet(glob)`, a glob
 - `kpl.scan_parquet(path, hive_partitioning=None)`, one local file
+- `kpl.scan_parquet(komira.files(...))`, a local or object-store source bound on the session (`hive_partitioning=None` only)
 - Hive columns as polars reads them (a directory by default, a glob with `hive_partitioning=True`)
 
 ### `scan_s3`
@@ -731,28 +734,32 @@ Not a capability of the matrix yet, so no cell of it is filled; the section list
 
 Plan: SCAN, a binding-backed open kind: `komira.sqlite.table` (`path`, `table`) or `komira.sqlite.query`
 (`path`, `query`, `arg.<i>`, and with `partition_on` `partition_column`, `partition_num`,
-`partition_lo`, `partition_hi`), with `SOURCE_VARIANT_BINDING` and the columns learned by a zero-row
-plan.
+`partition_lo`, `partition_hi`), or `komira.postgres.table` (`host`, `port`, `database`, `tls`, `schema`,
+`table`) or `komira.postgres.query` (the same with `query`), with `SOURCE_VARIANT_BINDING` and the columns
+learned by a zero-row plan (on Postgres, Parse and Describe only). A Postgres scan names its credential in
+the binding's `access`.
 
 Engine today: cut, for a local SQLite file: one read-only statement, so one snapshot and one split; with
 `partition_on`, one statement per range on one connection, read in order inside one read transaction,
 so still one snapshot and one split. The projection and a row limit with no filter are passed to the
-scan; the frame's filter is kept above it.
+scan; the frame's filter is kept above it. For Postgres the read is one `REPEATABLE READ READ ONLY`
+transaction and one binary `COPY`, one split; the whole filter is kept above the scan.
 
 pandas-shaped (`km`):
 
 - `km.read_sql(sql, con)`, a table name is a table read and any other string a query
-- `km.read_sql_query(sql, con, params=None)`, SQLite's own SQL with `?` placeholders
-- `km.read_sql_table(table_name, con, columns=None)`, a whole table; `schema` other than `None` refused
+- `km.read_sql_query(sql, con, params=None)`, SQLite's own SQL with `?` placeholders; on Postgres the query is sent as written and `params` is refused
+- `km.read_sql_table(table_name, con, columns=None)`, a whole table; `schema` other than `None` refused on SQLite, read on Postgres (`public` when left out)
 
 polars-shaped (`kpl`):
 
-- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of SQLite's own SQL;
+- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of the database's own SQL, over a SQLite file or a
+  Postgres database (the strings `km.read_sql_query` reads);
   `iter_batches`, `batch_size`, `execute_options` and an `infer_schema_length` other than 100 refused
 - `kpl.read_database_uri(query, uri, partition_on=None, partition_range=None, partition_num=None,
   schema_overrides=None)`, the same, read in `partition_num` ranges of an integer column with
-  `partition_on`; a list of queries, `protocol`, `engine`, `execute_options` and
-  `pre_execution_query` refused
+  `partition_on` (on Postgres on several connections that share one exported snapshot); a list of
+  queries, `protocol`, `engine`, `execute_options` and `pre_execution_query` refused
 
 ### `sort`
 
@@ -1082,7 +1089,7 @@ These verbs have no capability of their own. Each one builds the plan of the cap
 | replace values, or turn them into NULL | `df.replace(to_replace, value)` with a value, a list, `{col: old}` or, with no value, `{old: new}` and `{col: {old: new}}`; `s.replace(...)`; `regex=True` and `inplace=True` refused | `kpl.when(c.is_in([...])).then(None).otherwise(c)`; `expr.replace` not built | `computed_column` (`EXPR_WHEN`) |
 | count values per key | `df.groupby(c).size().sort_values("size", ascending=False)`: `s.value_counts()` is refused by name, since pandas gives a `Series` indexed by value and a komira `Series` has no index (rules section 8, ruling 1) | `lf.group_by(c).len()` | `group_by`, `sort` |
 | distinct count | `nunique()` | `n_unique()` | `aggregate`, `group_by` |
-| median, standard deviation, variance | `median()`, `std()`, `var()` (`ddof=1`); other `ddof` refused | `median()`, `std()`, `var()` (`ddof=1`) | `aggregate`, `group_by` |
+| median, standard deviation, variance | `median()`, `std()`, `var()` (`ddof=1` the sample one, `ddof=0` the population one; other `ddof` refused by name); `Series.quantile(q)`, which runs at once and returns a float | `median()`, `std()`, `var()` (`ddof=1` or `0`; other `ddof` refused by name) | `aggregate`, `group_by` |
 | last rows of an ordered frame | `tail(n)` | `tail(n)` | `topn` (rules section 7) |
 | copy | `df.copy()` returns an equal frame | none: frames are values | none |
 | render the plan | `explain()` | `explain()` | none |
@@ -1151,8 +1158,8 @@ A verb that does exist but refuses some arguments, or an unordered frame, is not
 
 In the lazy `read_*` message, `<format>` is the format of the name looked up (`parquet`, `csv`,
 `ndjson`). `read_avro` and `read_ipc` name no `scan_*`, since `komira.pl` has none for those formats:
-the first says komira does not read Avro files (SQL's `read_avro` binds, and lowering refuses its
-scan), the second points at `Session.register` of a table pyarrow reads.
+the first says komira does not read Avro files (SQL's `read_avro` reads one local Avro file; the
+frame verbs do not), the second points at `Session.register` of a table pyarrow reads.
 
 ### `DataFrame` and `Series`
 

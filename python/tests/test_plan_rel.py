@@ -37,6 +37,7 @@ from komira._ops import (
 )
 from komira._plan import binding_source, encode_plan, parquet_source
 from komira._plan._expr import encode_residual
+from komira.plan.v1 import bound_source_pb2 as bound
 from komira.plan.v1 import plan_pb2 as pb
 from komira.plan.v1 import plan_vocabulary_pb2 as vocab
 
@@ -157,6 +158,44 @@ def test_a_write_over_a_composed_plan_encodes_the_plan_under_it():
     out = encode_plan(Write(child, WriteTarget("/out/o.csv", "csv")), ORDERS_SOURCES)
     assert out.plan == encode_plan(child, ORDERS_SOURCES).plan
     assert out.format_version == 5 and out.HasField("write_target")
+
+
+def access_scan(credential="uri.0123456789abcdef"):
+    """A scan of a database table: a CSV-variant binding that sets `access`."""
+    binding = pb.WireScanBinding(
+        kind_name="komira.x",
+        schema=pb.WireSchema(fields=[column("k", "int64")]),
+        orientation=vocab.SOURCE_KIND_ROW,
+        variant_tag=vocab.SOURCE_VARIANT_CSV,
+        access=bound.WireSourceAccess(credential=credential),
+    )
+    node = Scan("/data/x", "csv", (Field("k", "int64"),))
+    return node, {"/data/x": binding_source(binding.SerializeToString())}
+
+
+def test_a_scan_with_an_access_is_format_6_and_carries_it():
+    node, sources = access_scan()
+    out = encode_plan(node, sources)
+    assert out.format_version == 6
+    assert out.plan.scan.source.binding.access.credential == "uri.0123456789abcdef"
+    assert [d.name for d, _ in out.ListFields()] == ["format_version", "plan"]
+
+
+def test_an_access_under_one_side_of_a_join_is_format_6():
+    node, sources = access_scan()
+    out = encode_plan(Join(ORDERS, node, "inner", ("o_id",), ("k",)), {**ORDERS_SOURCES, **sources})
+    assert out.format_version == 6
+
+
+def test_a_write_over_a_scan_with_an_access_is_format_6():
+    node, sources = access_scan()
+    out = encode_plan(Write(node, WriteTarget("/out/o.parquet", "parquet")), sources)
+    assert out.format_version == 6 and out.HasField("write_target")
+
+
+def test_a_binding_scan_without_an_access_stays_format_4():
+    node, sources = binding_scan("csv", vocab.SOURCE_VARIANT_CSV)
+    assert encode_plan(node, sources).format_version == 4
 
 
 def test_a_plan_without_a_write_has_no_write_target():
@@ -490,6 +529,28 @@ def test_regression_and_covariance_slots_hold_x_first_and_corr_keeps_order():
         e = root(Aggregate(ORDERS, (), (("r", Agg(func, (y, x))),))).aggregate.agg_exprs[0]
         names = (e.child0.col_ref.name, e.child1.col_ref.name)
         assert names == (first, "qty" if first == "price" else "price"), func
+
+
+def test_quantile_cont_fills_the_value_slot_then_the_fraction_slot_and_is_a_nullable_float64():
+    plan = root(Aggregate(ORDERS, (), (("q", Agg("quantile_cont", (ColRef("qty"), Lit(0.25)))),)))
+    e = plan.aggregate.agg_exprs[0]
+    assert e.func == vocab.AGG_QUANTILE_CONT and e.has_child0 and e.has_child1
+    assert not e.has_child2 and not e.has_child3
+    assert e.child0.col_ref.name == "qty"
+    assert (e.child1.literal.dtype_code, e.child1.literal.float_val) == (vocab._DT_FLOAT64, 0.25)
+    f = plan.output_schema.fields[0]
+    assert (f.name, arrow_name(f), f.nullable) == ("q", "float64", True)
+
+
+def test_quantile_cont_refuses_a_fraction_that_is_not_a_float_literal_in_range():
+    for bad in (ColRef("price"), Lit(1), Lit(True), Lit("0.5"), Lit(1.5), Lit(-0.1), Lit(float("nan"))):
+        node = Aggregate(ORDERS, (), (("q", Agg("quantile_cont", (ColRef("qty"), bad))),))
+        refuses(
+            lambda: encode_plan(node, ORDERS_SOURCES),
+            UnsupportedOperation,
+            "the aggregate 'q' is quantile_cont, whose second argument is the "
+            f"fraction: a float literal in [0, 1], not {bad!r}",
+        )
 
 
 def test_largest_k_is_the_engines_two_only():

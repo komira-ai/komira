@@ -1,0 +1,92 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The `komira.postgres.table` and `komira.postgres.query` scan kinds: a
+# Postgres table, or one statement's result, read as a scan. Their
+# descriptors, typed and validating binding builders, identity corpora, the
+# login seam (`PgLoginSource`, which hands the resolver the user and password
+# sealed under a credential's name), the conversion of a binary COPY to Arrow
+# batches, and the tier-2 resolvers an engine registers. The build learns the
+# columns with Parse and Describe only; an open checks the columns have not
+# changed inside one read-only REPEATABLE READ transaction and reads one
+# binary COPY there, or, for a table of more than one ctid split or a query
+# split on an integer column (`partition_on`), exports that transaction's
+# snapshot and reads the splits on up to 8 connections at once, one thread
+# each (`fork_join`), every split importing the snapshot before its COPY. It
+# sits above db_postgres (the wire client) and db_source (the codes, param
+# keys, fingerprint, location and schema checks) and implements morsel's
+# resolver contract, so neither depends on an engine.
+#
+# The welded tests run the real wire client against the fake Postgres server of
+# //src/tests/helpers/komira_test_fake_postgres (loopback, port 0, TLS with
+# http_core's throwaway certificate staged below). That helper is a
+# `test_deps` package: it reaches the tests only and ships in no package.
+# - test_postgres_scan_binding: the kind ids and names, descriptors, golden
+#   fingerprints, canonical bindings, that the only params are the typed keys
+#   (a free-form key, an `arg.<i>`, a bad host, port, database, tls, a wrong
+#   tag and an empty name are each refused by full message), and that an
+#   encoded binding holds the typed params and the credential name and no
+#   user, password or connection string.
+# - test_postgres_scan_identity: both corpora pass core's identity audit, and
+#   the credential's name moves the identity and not the fingerprint.
+# - test_postgres_scan_arrow: every column type of the COPY reader as an Arrow
+#   column, values and nulls compared one by one.
+# - test_postgres_scan_read: a table and a query read end to end: rows,
+#   projection, limit, the exact statements sent, and that a probe sends no
+#   BEGIN and no COPY.
+# - test_postgres_scan_split: the splits of a read: the ctid ranges of a
+#   table and the ranges of a partition column (their texts and bounds), and,
+#   against the fake, the statements every connection sent and their order:
+#   the coordinator's export, every split's SET TRANSACTION SNAPSHOT of that
+#   id before its COPY, the coordinator's COMMIT after the last split, at
+#   most the resolver's connections, and the partition params refused by
+#   name.
+# - test_postgres_scan_split_failures: what ends a read of several splits (a
+#   refused import, split COPY, export or coordinator COMMIT, each with no
+#   batches, and a failed split stopping its connection), pages answers that
+#   make a table one split, and a connection lost at the partition bounds'
+#   describe.
+# - test_postgres_scan_errors: each refusal by full message, none holding the
+#   password, the user or a server's text.
+_TLS_FIXTURES = {
+    "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+    "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+}
+
+mojo_library(
+    name = "db_source_postgres",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/arrow:arrow",
+        "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
+        "//src/byte_buffer:byte_buffer",
+        "//src/containers:containers",
+        "//src/db_postgres:db_postgres",
+        "//src/db_source:db_source",
+        "//src/fork_join:fork_join",
+        "//src/morsel:morsel",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_wire:plan_wire",
+        "//src/scan_source:scan_source",
+        "//src/secret_store:secret_store",
+    ],
+    test_deps = [
+        "//src/tests/helpers/komira_test_fake_postgres:komira_test_fake_postgres",
+    ],
+    test_srcs = [
+        "tests/test_postgres_scan_arrow.mojo",
+        "tests/test_postgres_scan_binding.mojo",
+        "tests/test_postgres_scan_errors.mojo",
+        "tests/test_postgres_scan_identity.mojo",
+        "tests/test_postgres_scan_read.mojo",
+        "tests/test_postgres_scan_split.mojo",
+        "tests/test_postgres_scan_split_failures.mojo",
+    ],
+    test_data = {
+        "tests/test_postgres_scan_errors.mojo": _TLS_FIXTURES,
+        "tests/test_postgres_scan_read.mojo": _TLS_FIXTURES,
+        "tests/test_postgres_scan_split.mojo": _TLS_FIXTURES,
+        "tests/test_postgres_scan_split_failures.mojo": _TLS_FIXTURES,
+    },
+    visibility = ["PUBLIC"],
+)

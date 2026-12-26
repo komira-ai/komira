@@ -30,8 +30,8 @@ function session() {
   return addon.newSession();
 }
 
-test('abiVersion is 1.14', () => {
-  assert.equal(addon.abiVersion(), 1014);
+test('abiVersion is 1.15', () => {
+  assert.equal(addon.abiVersion(), 1015);
 });
 
 test('a missing Parquet file rejects with an Error with status -3 and the last error text', async () => {
@@ -285,7 +285,29 @@ test('addSqlBinding seals a credential and binds a source on the session thread,
   }
 });
 
-test('addSqlBinding refuses arguments of the wrong kind before anything is queued', async () => {
+test('bindSource binds as addSqlBinding does and answers the files a scan reads, naming the call that failed', async () => {
+  const s = session();
+  try {
+    const keys = { kind: 1, name: 'lake', fields: [[1, 'AKIDEXAMPLE'], [2, 'not-a-real-secret-value']] };
+    const local = boundSource(PARQUET, 'ambient');
+    const want = (await addon.parquetSource(s, PARQUET, 0)).toString('hex');
+    assert.equal((await addon.bindSource(s, '#source-1', local, null)).toString('hex'), want);
+    assert.equal((await addon.bindSource(s, '#source-1', local, keys)).toString('hex'), want);
+    const failed = (source, credential) =>
+      addon.bindSource(s, 't', source, credential).then(() => assert.fail('not refused'), (e) => `${e.status} ${e.message}`);
+    assert.match(await failed(new Uint8Array(), null), /^-3 komira_add_sql_binding failed \(status -3\): BIND_SOURCE_MALFORMED: /);
+    assert.equal(
+      await failed(local, { kind: 1, name: 'x', fields: [[1, 'AKIDEXAMPLE']] }),
+      '-3 komira_credential_seal failed (status -3): CREDENTIALS_INVALID: seal credential=x: AwsKeys needs secret=',
+    );
+    // The session takes its next call.
+    assert.equal(await addon.registerParquet(s, 'two', PARQUET), undefined);
+  } finally {
+    await addon.freeSession(s);
+  }
+});
+
+test('addSqlBinding and bindSource refuse arguments of the wrong kind before anything is queued', async () => {
   const s = session();
   const source = boundSource(PARQUET, 'ambient');
   const cases = [
@@ -307,10 +329,12 @@ test('addSqlBinding refuses arguments of the wrong kind before anything is queue
   ];
   for (const [args, message] of cases) {
     assert.throws(() => addon.addSqlBinding(...args), { name: 'TypeError', code: 'KOMIRA_ARG', message });
+    assert.throws(() => addon.bindSource(...args), { name: 'TypeError', code: 'KOMIRA_ARG', message });
   }
   assert.throws(() => addon.addSqlBinding(s, 'two', source), { name: 'TypeError', code: 'KOMIRA_ARG', message: 'too few arguments' });
   await addon.freeSession(s);
   assert.throws(() => addon.addSqlBinding(s, 'two', source, null), { code: 'KOMIRA_SESSION_FREED' });
+  assert.throws(() => addon.bindSource(s, 'two', source, null), { code: 'KOMIRA_SESSION_FREED' });
 });
 
 test('parquetSource, csvBinding and jsonBinding answer the bytes of a source that names the files and their columns', async () => {

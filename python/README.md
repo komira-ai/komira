@@ -70,7 +70,7 @@ import pyarrow.parquet as pq
 import komira
 
 print(komira.__version__)     # the installed version
-print(komira.abi_version())   # the engine's C ABI version: 1014 is 1.14
+print(komira.abi_version())   # the engine's C ABI version: 1015 is 1.15
 
 # A small Parquet file to query: six days of weather in three cities.
 weather = pa.table({
@@ -117,7 +117,7 @@ It prints:
 
 ```text
 0.1.1623
-1014
+1015
 [{'days': 6, 'rain': 9.5}]
 city: string
 days: int64 not null
@@ -170,8 +170,8 @@ package, and each compares what it prints with that file, every line.
     objects with `add_sql_binding` and `komira.files` and query the name.
 - `register_csv(name, path, *, delimiter=",", header=True, all_varchar=False)`
   registers a CSV file as the table `name`, the table SQL's `read_csv` makes
-  of the same file, and `register_json(name, path)` a newline-delimited JSON
-  file (one object per line), the table `read_json` makes.
+  of the same file, and `register_json(name, path)` a JSON file, the table
+  `read_json` makes.
   - The engine infers the column names and types when the call is made, and
     every later query reads the file with them. An empty CSV field and a JSON
     `null` or missing key read as NULL.
@@ -249,6 +249,18 @@ package, and each compares what it prints with that file, every line.
   - A credential of another store than the location's, and a setting or a
     credential other than `AMBIENT` on a local path, raise `ValueError` when
     the source is built.
+  - A source is also what the Parquet readers take: `komira.read_parquet(source)` and
+    `komira.pl.scan_parquet(source)`, local or of an object store. The reader
+    seals the credential and binds the source on the session under a new
+    name, `#frame-source-<n>`. For an object store the frame's plan holds that
+    name, the object keys and the schema, never a credential, an endpoint or
+    a bucket; for a local path it holds the files' paths.
+    `komira.read_csv`, `read_json`, `komira.pl.scan_csv` and `scan_ndjson`
+    read a source of a local path as that path, and refuse one of an object
+    store (`UnsupportedOperation`, `BIND_SOURCE_UNSUPPORTED`: the engine does
+    not read CSV or JSON objects from an object store yet) and one of any
+    other URL, `https://` among them (`STORAGE_URL_REFUSED`). A frame source
+    needs libkomira ABI 1.15.
   - The page [How do I read Parquet or CSV files from S3?](https://github.com/komira-ai/komira/blob/main/python/docs/tasks/31-read-parquet-csv-files-s3/page.md)
     shows a complete program, which the pull request check runs.
 - `Session.sql(query)` runs one SQL statement over the session's tables and
@@ -371,6 +383,12 @@ with the overview in `dataframe/` for the pandas-shaped one and with `pl/` for
 `komira.pl`. The install test runs the overview's first program on the
 installed wheel.
 
+`komira.read_json(path)` reads a file that is one JSON array of records, as
+pandas does by default, and `lines=True` a file of one object per line. A
+record's nested object is a struct column: `df["s"].struct.field("name")`
+takes one field out, and in `komira.pl` `col("s").struct.field("name")` does
+the same and `lf.unnest("s")` replaces the column by its fields.
+
 protobuf and the generated plan modules are imported by the first reader, not
 by `import komira`.
 
@@ -390,7 +408,7 @@ by `import komira`.
 - Iceberg tables: reading one, and writing to one by its name in a catalog.
 - Of object stores: `https://` locations, CSV or JSON objects,
   a URL written in the SQL text (`FROM 's3://...'`), the DataFrame readers
-  on a URL, `COPY ... TO` a URL, the process's own identity (`AMBIENT`),
+  on a URL string (a `komira.files` source is read, for Parquet), `COPY ... TO` a URL, the process's own identity (`AMBIENT`),
   `ANONYMOUS` or `AwsProfile` on `s3://`, and `ANONYMOUS` or
   `GcpServiceAccount` on `gs://` (komira-ai/komira#2337).
 - Python user functions: no verb takes one and no query runs one yet.
@@ -408,7 +426,7 @@ The package's layout and API are designed in
 | path | what it is |
 |---|---|
 | `komira/__init__.py` | the public names, exactly `__all__`, and the module's `__getattr__`, which refuses the pandas names of `_refusals.MODULE` with their message |
-| `komira/_accessors.py` | `s.str` and `s.dt`: each method one expression node (`StringFn`, `StringOp`, `StringFnN`, `Substring`, `Regexp`, `Extract`) over the Series' node |
+| `komira/_accessors.py` | `s.str`, `s.dt` and `s.struct`: each method one expression node (`StringFn`, `StringOp`, `StringFnN`, `Substring`, `Regexp`, `Extract`, `StructField`) over the Series' node |
 | `komira/_arrow.py` | the Arrow C stream of a query: `ArrowArrayStream`, the C struct for `ctypes`, and `import_stream`, which hands a filled stream to pyarrow's public `RecordBatchReader.from_stream` through a PyCapsule with no destructor, and releases it itself if pyarrow did not take it |
 | `komira/_capture/` | the capture of Python user functions (private; no query runs them yet): `udf`, the decorator that records a function's call shape (`scalar`, `map_batches_column`, `row`, `map_batches_frame`), its return type (`return_dtype=`, `schema=` or the type hints) and, for `row` and `map_batches_frame`, its read set (`columns=`, a `TypedDict` or dataclass annotation, or for `row` a scan of the function's bytecode, refused with `UDF_READ_SET_REQUIRED` when the reads are not bounded); `Udf.spec()`, the `UdfSpec` the plan encodes, with the function's code as a bundle named by its sha256 or as a reference into an installed distribution; and `write_code`, which writes each code object under its digest. Calling a decorated function calls the function, which is how the komira/python worker runs it. It imports no `ctypes` |
 | `komira/_cast.py` | the dtype names `astype` takes (the design's table, pandas' spellings, Python's types and pyarrow types) and the `Cast` node of each |

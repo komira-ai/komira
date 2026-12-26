@@ -21,21 +21,87 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 _PROGRAMS = [
     "aggregate_select",
     "arithmetic",
+    "cast",
     "compare",
     "design_example",
+    "dt_epoch",
+    "dt_total",
+    "dt_truncate",
     "filter",
     "filter_column",
     "group_by_agg",
     "group_by_len",
+    "group_by_statistics",
+    "head",
+    "head_default",
+    "head_past_end",
+    "head_then_filter",
+    "head_zero",
     "integer_division",
+    "join_anti",
+    "join_cross",
+    "join_full",
+    "join_full_coalesce",
+    "join_inner",
+    "join_inner_keys",
+    "join_left",
+    "join_right",
+    "join_semi",
+    "limit",
     "modulo",
     "nulls",
+    "scan_csv",
+    "scan_csv_sorted",
+    "scan_ndjson",
     "scan_parquet",
     "select",
     "select_literal",
+    "sink_csv",
+    "sink_ndjson",
+    "sink_parquet",
+    "sink_parquet_snappy",
+    "sort",
+    "sort_descending",
+    "sort_nulls_last",
+    "sort_per_key",
+    "sort_then_group_by",
+    "sort_then_select",
+    "sort_then_with_columns",
+    "str_case",
+    "str_match",
+    "str_parse",
+    "str_split",
+    "str_strip",
+    "window_broadcast",
+    "window_cum_over",
+    "window_cumulative",
+    "window_fill",
+    "window_filter",
+    "window_over",
+    "window_rank",
+    "window_rolling",
+    "window_shift",
+    "with_columns",
 ]
 
-# The trips table as Parquet and DuckDB's answer to each program, written by
+# The trips table's CSV and NDJSON copies, committed: the programs whose
+# `source` names one read it, and DuckDB reads the same file for its answer.
+_COPIES = {
+    "trips.csv": "fixtures/trips.csv",
+    "trips.ndjson": "fixtures/trips.ndjson",
+}
+
+# The CSV copy is also the table of the reshape programs, whose answers are
+# komira.pl's (node/tests/reshape_programs.ts).
+export_file(
+    name = "fixtures/trips.csv",
+    visibility = [
+        "komira//node:",
+        "komira//python/tests:",
+    ],
+)
+
+# The trips and events tables as Parquet and DuckDB's answer to each program, written by
 # the pinned DuckDB (sql/trips.sql, sql/answers.sql). Nothing komira builds is
 # an input of an answer.
 sql_oracle(
@@ -44,7 +110,11 @@ sql_oracle(
         "sql/trips.sql",
         "sql/answers.sql",
     ],
-    outputs = ["trips.parquet"] + [p + ".tsv" for p in _PROGRAMS],
+    inputs = _COPIES,
+    outputs = [
+        "events.parquet",
+        "trips.parquet",
+    ] + [p + ".tsv" for p in _PROGRAMS],
 )
 
 _PACKAGE = {
@@ -63,8 +133,9 @@ _TESTS = {f[len("test_"):-len(".mjs")]: f for f in glob(["test_*.mjs"])}
     data = _PACKAGE | {
         "answers/{}.tsv".format(p): ":oracle[{}.tsv]".format(p)
         for p in _PROGRAMS
-    } | {
+    } | _COPIES | {
         "duckdb_oracle.mjs": "duckdb_oracle.mjs",
+        "events.parquet": ":oracle[events.parquet]",
         "frame_programs.ts": "komira//node:tests/frame_programs.ts",
         "render.ts": "komira//node:tests/conformance/render.ts",
         "trips.parquet": ":oracle[trips.parquet]",

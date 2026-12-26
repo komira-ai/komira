@@ -23,6 +23,7 @@ LEFT_OUT = {
     "//src/scip_mojo:scip_mojo": "this library: its tests cannot depend on its own target",
     "//src/tests/helpers/komira_test_arrow_c_consumer:komira_test_arrow_c_consumer": "a test helper or fixture, visible only to the targets that test with it",
     "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure": "a test helper or fixture, visible only to the targets that test with it",
+    "//src/tests/helpers/komira_test_fake_postgres:komira_test_fake_postgres": "a test helper or fixture, visible only to the targets that test with it",
     "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3": "a test helper or fixture, visible only to the targets that test with it",
     "//src/tests/helpers/komira_test_parquet_file:komira_test_parquet_file": "a test helper or fixture, visible only to the targets that test with it",
     "//src/tests/helpers/komira_test_rss:komira_test_rss": "a test helper or fixture, visible only to the targets that test with it",
@@ -122,6 +123,7 @@ LIBRARIES = [
     "//src/db:db",
     "//src/db_postgres:db_postgres",
     "//src/db_source:db_source",
+    "//src/db_source_postgres:db_source_postgres",
     "//src/db_source_sqlite:db_source_sqlite",
     "//src/db_sqlite:db_sqlite",
     "//src/decimal_literal:decimal_literal",
@@ -344,6 +346,7 @@ LIBRARIES = [
     "//src/tests/conformance/komira_json_conformance:komira_json_conformance",
     "//src/tests/conformance/komira_lowering_rules_conformance:komira_lowering_rules_conformance",
     "//src/tests/conformance/komira_multifile_scan_conformance:komira_multifile_scan_conformance",
+    "//src/tests/conformance/komira_objectstore_conformance:komira_objectstore_conformance",
     "//src/tests/conformance/komira_plan_conformance:komira_plan_conformance",
     "//src/tests/conformance/komira_read_json_conformance:komira_read_json_conformance",
     "//src/tests/conformance/komira_sql_conformance:komira_sql_conformance",
@@ -406,6 +409,7 @@ LINUX_X86_64_ONLY = {
 }
 
 LINUX_ONLY = {
+    "//src/fuse:fuse": "fuse-linux",
     "//src/tests/helpers/komira_test_s3_adapter:komira_test_s3_adapter": "s3-adapter-runner-linux",
 }
 

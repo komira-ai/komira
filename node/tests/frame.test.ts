@@ -13,12 +13,13 @@ import { test } from "node:test";
 
 import { UnsupportedOperation } from "../src/errors.ts";
 import { Expr, LazyDataFrame, LazyGroupBy, col, lit, scanParquet } from "../src/index.ts";
-import { planBytes, planOf, type SourceReader } from "../src/frame.ts";
+import { planBytes, planOf } from "../src/frame.ts";
 import {
   arith,
   boolOp,
   cast,
   col as c,
+  columnsOf,
   compare,
   field,
   litNode,
@@ -30,7 +31,8 @@ import {
   type Plan,
 } from "../src/plan_tree.ts";
 import { arrowId, decode, encode, type ArrowName, type Message } from "../src/plan_wire.ts";
-import { refused, rejected, scratch } from "./helpers.ts";
+import type { SourceReader } from "../src/scan.ts";
+import { refused, rejected, scratch, windowsOf } from "./helpers.ts";
 
 /** The stand-in file; never opened. */
 const PATH = "/stand-in/t.parquet";
@@ -62,6 +64,9 @@ function readerOf(fields: Field[], source: Message = {}): SourceReader & { calls
       calls.push(`source ${p} ${hive}`);
       return Promise.resolve(encode("WireParquetSource", source));
     },
+    boundSource: () => assert.fail("a frame of a path binds no source"),
+    csvBinding: () => assert.fail("a Parquet frame reads no CSV binding"),
+    jsonBinding: () => assert.fail("a Parquet frame reads no NDJSON binding"),
   };
 }
 
@@ -155,14 +160,13 @@ test("filter: a predicate is the filter's; a boolean column, by Expr or by name,
   assert.deepEqual(await plan(frame().filter(col("g").isNull().alias("n"))), filter(SCAN, unary("is_null", c("g"))));
 });
 
-test("filter refuses a predicate of another type at collect, and an argument that is no expression at the call", async () => {
+test("filter refuses a predicate of another type at collect, and an argument that is no expression at the call; an aggregate in it is a window of the whole frame", async () => {
   assert.equal(await rejected(plan(frame().filter(col("x"))), TypeError), "filter needs a boolean expression, and this one is of type int64");
   assert.equal(refused(() => frame().filter(3 as never), TypeError), "filter takes an expression or a column name, not number");
   assert.equal(await rejected(plan(frame().filter("nosuch")), RangeError), "no column named 'nosuch' in this frame; the frame's columns are: id, x, y, g, flag, i32, f32, i8, u16");
-  assert.equal(
-    await rejected(plan(frame().filter(col("y").sum().gt(1))), UnsupportedOperation),
-    "filter: the aggregate of 'y' is a value of the whole frame beside each row (a window), which is not supported yet; aggregate in groupBy().agg(...) or in a select of aggregates only",
-  );
+  const windowed = await plan(frame().filter(col("y").sum().gt(1)));
+  assert.deepEqual(windowsOf(windowed), [["sum", []]]);
+  assert.deepEqual(columnsOf(windowed), columnsOf(await plan(frame())));
 });
 
 // ---- select -------------------------------------------------------------------------
@@ -194,11 +198,10 @@ test("select of aggregates is one row: the aggregate alone when each item is one
   );
 });
 
-test("select refuses an aggregate beside a row's value, literals only, no items, a name twice and an item of another kind", async () => {
-  assert.equal(
-    await rejected(plan(frame().select(col("y").sum(), "id")), UnsupportedOperation),
-    "select: an aggregate beside a value of each row (a window over the whole frame) is not supported yet; select aggregates only, or aggregate in groupBy().agg(...)",
-  );
+test("select puts an aggregate beside a row's value as a window of the whole frame; it refuses literals only, no items, a name twice and an item of another kind", async () => {
+  const broadcast = await plan(frame().select(col("y").sum(), "id"));
+  assert.deepEqual(windowsOf(broadcast), [["sum", []]]);
+  assert.deepEqual(columnsOf(broadcast), ["y", "id"]);
   assert.equal(
     await rejected(plan(frame().select(lit(1).alias("a"), lit(2).alias("b"))), UnsupportedOperation),
     "select: an expression of literals only has no rows of the frame to give it",
@@ -509,15 +512,24 @@ const METHODS: readonly (readonly [string, object, readonly string[]])[] = [
       "alias",
       "and",
       "as",
+      "backwardFill",
+      "cast",
       "count",
+      "cumCount",
+      "cumMax",
+      "cumMin",
+      "cumSum",
+      "diff",
       "div",
       "divideBy",
       "eq",
       "equals",
+      "forwardFill",
       "greaterThan",
       "greaterThanEquals",
       "gt",
       "gtEq",
+      "interpolate",
       "isNotNull",
       "isNull",
       "lessThan",
@@ -537,8 +549,15 @@ const METHODS: readonly (readonly [string, object, readonly string[]])[] = [
       "not",
       "notEquals",
       "or",
+      "over",
       "plus",
+      "rank",
       "rem",
+      "rollingMax",
+      "rollingMean",
+      "rollingMin",
+      "rollingSum",
+      "shift",
       "std",
       "sub",
       "sum",
@@ -546,16 +565,66 @@ const METHODS: readonly (readonly [string, object, readonly string[]])[] = [
       "var",
     ],
   ],
-  ["LazyDataFrame", LazyDataFrame.prototype, ["collect", "filter", "groupBy", "select"]],
+  ["ExprDateTimeNameSpace", Object.getPrototypeOf(col("a").dt) as object, ["epoch", "totalDays", "totalSeconds", "truncate"]],
+  [
+    "ExprStringNameSpace",
+    Object.getPrototypeOf(col("a").str) as object,
+    [
+      "contains",
+      "endsWith",
+      "lenChars",
+      "split",
+      "startsWith",
+      "stripChars",
+      "stripCharsEnd",
+      "stripCharsStart",
+      "strptime",
+      "toDate",
+      "toDatetime",
+      "toLowerCase",
+      "toUpperCase",
+    ],
+  ],
+  [
+    "LazyDataFrame",
+    LazyDataFrame.prototype,
+    [
+      "collect",
+      "dropNulls",
+      "filter",
+      "groupBy",
+      "head",
+      "join",
+      "limit",
+      "select",
+      "sinkCSV",
+      "sinkNdJson",
+      "sinkParquet",
+      "sort",
+      "unique",
+      "unpivot",
+      "withColumns",
+    ],
+  ],
   ["LazyGroupBy", LazyGroupBy.prototype, ["agg", "len"]],
 ];
 
-test("each frame verb and expression method is there under its nodejs-polars name, and no other", () => {
+/** Each class's getters by name: Expr's namespaces, `date` the nodejs-polars name of `dt`. */
+const GETTERS: [string, object, string[]][] = [["Expr", Expr.prototype, ["date", "dt", "str"]]];
+
+test("each frame verb, expression method and namespace function is there under its nodejs-polars name, and no other", () => {
   for (const [name, prototype, methods] of METHODS) {
-    const own = Object.getOwnPropertyNames(prototype).filter((m) => m !== "constructor");
+    const getters = GETTERS.find(([n]) => n === name)?.[2] ?? [];
+    const own = Object.getOwnPropertyNames(prototype).filter((m) => m !== "constructor" && !getters.includes(m));
     assert.deepEqual(own.sort(), [...methods].sort(), name);
     for (const m of methods) {
       assert.equal(typeof (prototype as Record<string, unknown>)[m], "function", `${name}.${m}`);
     }
   }
+  for (const [name, prototype, getters] of GETTERS) {
+    for (const g of getters) {
+      assert.equal(typeof Object.getOwnPropertyDescriptor(prototype, g)?.get, "function", `${name}.${g}`);
+    }
+  }
+  assert.equal(Object.getPrototypeOf(col("a").date), Object.getPrototypeOf(col("a").dt));
 });

@@ -19,9 +19,9 @@ older than ABI 1.12). No SQL text is written or read anywhere on this path.
   will, so `columns`, `dtypes`, `repr` and the notebook display
   (`_repr_html_`, the names and types) run nothing, and an unknown column is
   a `KeyError` at the verb that names it.
-- `groupby` gives a `GroupBy`, and `agg`, `sum`, `mean`, `median`, `std`,
-  `var`, `min`, `max`, `count` and `nunique` reduce the whole frame to one
-  row; each builds one aggregate node (komira/_groupby.py).
+- `groupby` gives a `GroupBy`, and `agg`, `sum`, `mean`, `median`,
+  `quantile`, `std`, `var`, `min`, `max`, `count` and `nunique` reduce the
+  whole frame to one row; each builds one aggregate node (komira/_groupby.py).
   `drop_duplicates` builds a distinct over every column, and over a `subset`
   of them, as `duplicated` does, a window per value (komira/_windows.py).
   `resample(rule, on=column)` gives a `GroupBy` by the day, week or month of
@@ -90,7 +90,16 @@ from ._errors import UnsupportedOperation
 from ._groupby import GroupBy
 from ._missing import present
 from ._series import Series, _Membership, operand
-from ._session import _HIVE_AUTO, Result, Session, _local_path, _names_many_files, default_session
+from ._session import (
+    _HIVE_AUTO,
+    Result,
+    Session,
+    _local_files_path,
+    _local_path,
+    _names_many_files,
+    default_session,
+)
+from ._sources import _FileSource
 from ._windows import Windows, merged
 
 if TYPE_CHECKING:
@@ -881,19 +890,48 @@ class DataFrame:
         """One row: the median of each column, as float64."""
         return self._reduce("median", axis, skipna, numeric_only)
 
+    def quantile(
+        self,
+        q: float = 0.5,
+        axis: int | str = 0,
+        numeric_only: bool = False,
+        interpolation: str = "linear",
+        method: str = "single",
+    ) -> DataFrame:
+        """One row: the `q` quantile of each column, as float64, by linear
+        interpolation between the two nearest values (SQL's
+        `quantile_cont`). `q` is one number from 0 to 1; a list of fractions,
+        another interpolation and `method="table"` are refused by name."""
+        q = _groupby.check_quantile(
+            q,
+            interpolation,
+            "quantile",
+            "quantile() of several fractions gives a frame indexed by them in pandas, and a komira frame "
+            "has no index: ask for one fraction at a time, as quantile(0.25)",
+        )
+        if method != "single":
+            raise UnsupportedOperation(
+                f"quantile(method={method!r}) is not supported: only 'single', a quantile of each column "
+                "on its own, is"
+            )
+        _groupby._check_axis(axis, "quantile")
+        return _groupby.reduce_frame(self, "quantile", numeric_only, q=q)
+
     def std(
         self, axis: int | str = 0, skipna: bool = True, ddof: int = 1, numeric_only: bool = False
     ) -> DataFrame:
-        """One row: the sample standard deviation (ddof=1) of each column."""
-        _groupby._check_ddof(ddof, "std")
-        return self._reduce("std", axis, skipna, numeric_only)
+        """One row: the standard deviation of each column, the sample one
+        (`ddof=1`) or the population one (`ddof=0`); another ddof is refused."""
+        ddof = _groupby._check_ddof(ddof, "std")
+        return self._reduce("std", axis, skipna, numeric_only, ddof)
 
     def var(
         self, axis: int | str = 0, skipna: bool = True, ddof: int = 1, numeric_only: bool = False
     ) -> DataFrame:
-        """One row: the sample variance (ddof=1) of each column."""
-        _groupby._check_ddof(ddof, "var")
-        return self._reduce("var", axis, skipna, numeric_only)
+        """One row: the variance of each column, the sample one (`ddof=1`)
+        or the population one (`ddof=0`); another ddof is refused."""
+        ddof = _groupby._check_ddof(ddof, "var")
+        return self._reduce("var", axis, skipna, numeric_only, ddof)
 
     def min(self, axis: int | str = 0, skipna: bool = True, numeric_only: bool = False) -> DataFrame:
         """One row: the least value of each column, of its type."""
@@ -916,10 +954,10 @@ class DataFrame:
         _groupby._check_dropna(dropna, "nunique")
         return _groupby.reduce_frame(self, "nunique")
 
-    def _reduce(self, how: str, axis: object, skipna: object, numeric_only: bool) -> DataFrame:
+    def _reduce(self, how: str, axis: object, skipna: object, numeric_only: bool, ddof: int = 1) -> DataFrame:
         _groupby._check_axis(axis, how)
         _groupby._check_skipna(skipna, how)
-        return _groupby.reduce_frame(self, how, numeric_only)
+        return _groupby.reduce_frame(self, how, numeric_only, ddof=ddof)
 
     def drop_duplicates(
         self,
@@ -1294,8 +1332,9 @@ def _scan_frame(session: Session, path: str, fmt: str, schema: object, source: o
     return DataFrame._new(session, _ops.scan(path, fmt, fields), {path: source})
 
 
-def read_parquet(path: str | os.PathLike[str], *, session: Session | None = None) -> DataFrame:
-    """A frame of the local Parquet files at `path`: one file, a glob (`*`,
+def read_parquet(path: str | os.PathLike[str] | _FileSource, *, session: Session | None = None) -> DataFrame:
+    """A frame of the Parquet files at `path`: a `komira.files` source (below),
+    or local files: one file, a glob (`*`,
     `?`, `[...]`, `{a,b}`, `**`), whose matches are read as one frame in
     byte-wise sorted order, or a directory, whose `.parquet` files below it
     are (names starting with `.` skipped). The Hive `key=value` folders of a
@@ -1306,8 +1345,27 @@ def read_parquet(path: str | os.PathLike[str], *, session: Session | None = None
     whose schemas differ raise here; the rows are read when the frame runs.
     `session` is the session the frame runs on, the process's default session
     when None. A relative `path` is resolved against the working directory
-    now and `~` is expanded."""
+    now and `~` is expanded.
+
+    A `komira.files` source, local or of an object store (`s3://`, `az://`,
+    `gs://`), is bound on the session under a new name, `#frame-source-<n>`:
+    the source's credential is sealed on the session as the session's value of
+    its name (a later seal of the name replaces it, for every frame read with
+    it), the library reads the footers now and lists a glob, and the frame
+    scans what the name is bound to. For an object store the plan holds the
+    name, the object keys and the schema, and no credential, endpoint or
+    bucket, and the objects are read through the session's store with the
+    sealed value when the frame runs; for a local path it holds the files'
+    paths, as for a path read. A source the
+    library refuses raises its named error, as `Session.add_sql_binding`'s do.
+    A library older than ABI 1.15 raises `KomiraError` naming
+    `komira_bound_source`, before anything is sealed. A string URL is refused
+    (`STORAGE_URL_REFUSED`): pass `komira.files(url, ...)`."""
     session = _session_of(session)
+    if isinstance(path, _FileSource):
+        name, wire = session._bind_frame_source(path)
+        source = _encoder().parquet_files_source(wire)
+        return _scan_frame(session, name, "parquet", _encoder().scan_schema(source), source)
     path = _local_path(path)
     if _names_many_files(path):
         source = _encoder().parquet_files_source(session._parquet_source(path, _HIVE_AUTO))
@@ -1318,7 +1376,7 @@ def read_parquet(path: str | os.PathLike[str], *, session: Session | None = None
 
 
 def read_csv(
-    path: str | os.PathLike[str],
+    path: str | os.PathLike[str] | _FileSource,
     *,
     sep: str = ",",
     header: int | str | None = "infer",
@@ -1326,13 +1384,19 @@ def read_csv(
     iterator: bool = False,
     session: Session | None = None,
 ) -> DataFrame:
-    """A frame of the local CSV file at `path`, its column names and types
+    """A frame of the local CSV file at `path` (or of a `komira.files` source
+    of a local path, read as that path), its column names and types
     inferred by the engine now, from the start of the file. `sep` is the one
     ASCII character between fields; `header` is "infer" or 0 when the first
     line holds the column names, None when it does not. Failures, paths and
     `session` are as for `read_parquet`. pandas' chunked reading,
     `chunksize` other than None and `iterator` other than False, raises
-    `UnsupportedOperation` before the file is touched."""
+    `UnsupportedOperation` before the file is touched. A `komira.files` source
+    of an object store raises `UnsupportedOperation` (code
+    `BIND_SOURCE_UNSUPPORTED`) before any library call: the engine does not
+    read CSV objects from an object store yet, and nothing is sealed or
+    bound; a source of any other URL, `https://` among them, raises
+    `UnsupportedOperation` (code `STORAGE_URL_REFUSED`) the same way."""
     for name, value, default in (("chunksize", chunksize, None), ("iterator", iterator, False)):
         if value is not default:
             raise UnsupportedOperation(
@@ -1348,6 +1412,8 @@ def read_csv(
             f"read_csv(header={header!r}) reads the column names from another line than the first: "
             'use header="infer" (or 0) for names on the first line, or header=None for none'
         )
+    if isinstance(path, _FileSource):
+        path = _local_files_path("read_csv", "CSV", path)
     session = _session_of(session)
     path = _local_path(path)
     binding = session._csv_binding(path, delimiter=sep, header=has_header)
@@ -1356,25 +1422,57 @@ def read_csv(
 
 
 def read_json(
-    path: str | os.PathLike[str],
+    path: str | os.PathLike[str] | _FileSource,
     *,
+    orient: str | None = None,
     lines: bool = False,
     session: Session | None = None,
 ) -> DataFrame:
-    """A frame of the local newline-delimited JSON file at `path` (one object
-    per line), which needs `lines=True`, as in pandas; its column names and
-    types are inferred by the engine now, from the leading records. Failures,
-    paths and `session` are as for `read_parquet`."""
-    if lines is not True:
+    """A frame of the local JSON file of records at `path`, its column names
+    and types inferred by the engine now, from the leading records. As in
+    pandas, `lines=False` (the default) reads a file that is one JSON array of
+    records, `[{...}, {...}]`, and `lines=True` a file of one object per line;
+    the file of the other kind is refused by name. Only the records
+    orientation is read: `orient` is None or "records". A record's nested
+    object reads as a struct column (one level; its fields are the keys the
+    records hold, first seen first), and a nested array, an object that holds
+    an object or an array, and a value that is an object in one record and
+    something else in another are refused by name. A `komira.files` source of
+    a local path is read as that path; one of an object store raises
+    `UnsupportedOperation` (code `BIND_SOURCE_UNSUPPORTED`) before any library
+    call, and one of any other URL `STORAGE_URL_REFUSED`, as for `read_csv`.
+    Failures, paths and `session` are as for `read_parquet`."""
+    if orient is not None and orient != "records":
         raise UnsupportedOperation(
-            f"read_json(lines={lines!r}) reads one JSON document, which komira does not read: "
-            "write one object per line and pass lines=True"
+            f"read_json(orient={orient!r}) is not read: only records-oriented files are read "
+            "(a JSON array of objects, or one object per line), so leave orient out or pass "
+            'orient="records"'
         )
+    if not isinstance(lines, bool):
+        raise UnsupportedOperation(
+            f"read_json(lines={lines!r}) is not a bool: pass lines=True for one object per line, "
+            "or lines=False for one JSON array of records"
+        )
+    if isinstance(path, _FileSource):
+        path = _local_files_path("read_json", "JSON", path)
     session = _session_of(session)
+    given = os.fspath(path)
     path = _local_path(path)
     binding = session._json_binding(path)
-    schema = _wire().pb.WireScanBinding.FromString(binding).schema
-    return _scan_frame(session, path, "ndjson", schema, _encoder().binding_source(binding))
+    parsed = _wire().pb.WireScanBinding.FromString(binding)
+    is_array = _encoder().json_binding_is_array(parsed)
+    name = os.path.basename(given) or given
+    if lines and is_array:
+        raise UnsupportedOperation(
+            f"read_json(lines=True) reads one JSON object per line, and '{name}' is one JSON array "
+            "of records: pass lines=False"
+        )
+    if not lines and not is_array:
+        raise UnsupportedOperation(
+            f"read_json(lines=False) reads a file that is one JSON array of records, and '{name}' "
+            "holds one object per line: pass lines=True"
+        )
+    return _scan_frame(session, path, "ndjson", parsed.schema, _encoder().binding_source(binding))
 
 
 def read_feather(

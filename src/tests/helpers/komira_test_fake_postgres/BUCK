@@ -1,0 +1,57 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# A fake Postgres server for tests of the real client path
+# (`PgConnection.connect`, `pg_describe_columns`, simple queries and
+# `PgCopyOutOp`): a loopback listener on 127.0.0.1 port 0 that answers
+# SSLRequest `S` (TLS with http_core's throwaway certificate) or `N`, takes the
+# StartupMessage, runs SCRAM-SHA-256 verified against a scripted password (or
+# asks for an MD5 or a cleartext password), answers Parse and Describe with
+# scripted columns, errors or NoData, BEGIN, COMMIT and ROLLBACK, a simple
+# Query that is a scripted COPY with a binary COPY of typed rows built by one
+# encoder per type, and a simple Query that is a scripted `FakePgQuery` (text
+# rows, an ErrorResponse or a bare CommandComplete) (script.mojo, values.mojo,
+# server.mojo). It serves up to the scripted number of connections at the same
+# time, one `fork_join` thread each, and logs what each connection sent in the
+# order the fake received it (`FakePgLog.position`, `connection_of`).
+# `run_fake_postgres` (runner.mojo) runs it and a client body on two
+# `fork_join` threads. README.md says how a test drives it.
+#
+# Test-only, so no conda package: db_source_postgres and so name it in
+# `test_deps`, which reaches those libraries' welded tests and nothing they
+# ship (tools/build/mojo/test_deps.bzl). A test that has the server answer `S`
+# stages http_core's leaf_cert.pem and leaf_key.pem in its `test_data` (the
+# `_TLS_FIXTURES` below is the shape).
+#
+# Deps: async_rt (the listener, the sockets and the reactor), crypto and
+# encoding (the SCRAM server side), fork_join (the two threads and the
+# connection threads), http_core (the TLS server) and sync (the lock on the
+# log). db_postgres is a dep of the welded test only: the fake
+# writes the wire's bytes itself and imports nothing of it.
+_TLS_FIXTURES = {
+    "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+    "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+}
+
+mojo_library(
+    name = "komira_test_fake_postgres",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    conda = False,
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+        "//src/fork_join:fork_join",
+        "//src/http_core:http_core",
+        "//src/sync:sync",
+    ],
+    test_deps = ["//src/db_postgres:db_postgres"],
+    test_srcs = [
+        "tests/test_fake_postgres.mojo",
+        "tests/test_fake_postgres_concurrent.mojo",
+    ],
+    test_data = {
+        "tests/test_fake_postgres.mojo": _TLS_FIXTURES,
+        "tests/test_fake_postgres_concurrent.mojo": _TLS_FIXTURES,
+    },
+    visibility = ["//release:", "//src/db_source_postgres:", "//src/so:"],
+)

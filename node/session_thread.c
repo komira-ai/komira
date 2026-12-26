@@ -55,6 +55,8 @@ static int32_t two_call_step(Session *s, Job *j, uint8_t *buf, uint64_t cap, uin
       return g_api.csv_binding(s->ctx, j->path, j->delimiter, j->has_header, j->all_varchar, buf, cap, n);
     case OP_JSON:
       return g_api.json_binding(s->ctx, j->path, buf, cap, n);
+    case OP_BIND_SOURCE:
+      return g_api.bound_source(s->ctx, j->name, buf, cap, n);
     default:
       return g_api.plan_render(s->ctx, j->plan, j->plan_len, buf, cap, n);
   }
@@ -110,7 +112,7 @@ static void run_stream(Session *s, Job *j) {
   j->drain_failed = j->result == NULL;
 }
 
-// Seals the credential, if any, then binds the source (OP_BIND only): each
+// Seals the credential, if any, then binds the source (not OP_SEAL): each
 // call in turn, stopping at the first that fails, which `failed` names.
 static void run_bind(Session *s, Job *j) {
   if (j->cred_name != NULL) {
@@ -146,6 +148,12 @@ static void run_job(Session *s, Job *j) {
     case OP_BIND:
     case OP_SEAL:
       run_bind(s, j);
+      break;
+    case OP_BIND_SOURCE:
+      run_bind(s, j);
+      if (j->status != KOMIRA_OK) break;
+      j->failed = "komira_bound_source";
+      run_two_call(s, j);
       break;
     case OP_SCHEMA:
     case OP_RENDER:
@@ -233,11 +241,12 @@ static void finalize_tsfn(napi_env env, void *data, void *hint) {
 // The Value a settled job resolves with, or the Error it rejects with
 // (`*reject`). NULL if neither can be made.
 static napi_value outcome(napi_env env, Job *j, bool *reject) {
-  // By Op; OP_SEAL's failure always names its call (`failed`).
+  // By Op; the failure of OP_SEAL and OP_BIND_SOURCE always names its call (`failed`).
   static const char *const ops[] = {"komira_register_parquet", "komira_parquet_schema", "komira_plan_render",
                                     "komira_ctx_free",         "komira_sql_stream",     "komira_add_sql_binding",
                                     "komira_plan_stream",      "komira_plan_stream_run", "komira_parquet_source",
-                                    "komira_csv_binding",      "komira_json_binding",   "komira_credential_add"};
+                                    "komira_csv_binding",      "komira_json_binding",   "komira_credential_add",
+                                    "komira_bound_source"};
   napi_value v = NULL;
   *reject = true;
   // What the progress callback threw stands for the call, whatever the library answered.
@@ -273,7 +282,8 @@ static napi_value outcome(napi_env env, Job *j, bool *reject) {
     case OP_SCHEMA:
     case OP_SOURCE:
     case OP_CSV:
-    case OP_JSON: {
+    case OP_JSON:
+    case OP_BIND_SOURCE: {
       void *copy = NULL;
       if (napi_create_buffer_copy(env, (size_t)j->out_len, j->out != NULL ? j->out : (void *)"", &copy, &v) !=
           napi_ok) {

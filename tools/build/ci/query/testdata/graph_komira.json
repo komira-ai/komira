@@ -1,0 +1,177 @@
+{
+  "komira//:agents_md_cases": {
+    "buck.type": "zig_test_rule",
+    "buck.deps": [
+      "komira//tools/build/toolchains:busybox",
+      "komira//tools/build/markdown:markdown",
+      "komira//tools/build/toolchains:zig_next",
+      "komira//tools/build/mojo:zig_launch"
+    ],
+    "target_compatible_with": []
+  },
+  "komira//src/proto_codec:copy_hazard_proto": {
+    "buck.type": "mojo_library_rule",
+    "buck.deps": [
+      "komira//src/proto_codec:proto_codec",
+      "komira//src/proto_codec:copy_hazard_proto_fresh",
+      "komira//tools/build/mojo/graph:graph_index",
+      "komira//tools/build/mojo/graph:syntactic",
+      "komira//tools/build/mojo/native_reach:native_reach",
+      "komira//tools/build/readme_examples:tool",
+      "toolchains//:mojo"
+    ],
+    "target_compatible_with": []
+  },
+  "komira//src/proto_codec:proto_codec": {
+    "buck.type": "_adopted",
+    "buck.deps": [
+      "komira//src/encoding:encoding",
+      "komira//src/json:json",
+      "komira//src/protobuf:protobuf",
+      "komira//src/proto_codec:lib",
+      "komira//src/proto_codec:test",
+      "komira//tools/build/mojo/graph:graph_index",
+      "komira//tools/build/mojo/graph:syntactic",
+      "komira//tools/build/readme_examples:tool",
+      "toolchains//:mojo"
+    ],
+    "target_compatible_with": []
+  },
+  "komira//src/proto_codec:test_copy_hazard": {
+    "buck.type": "mojo_test_rule",
+    "buck.deps": [
+      "komira//src/proto_codec:proto_codec",
+      "komira//src/proto_codec:copy_hazard_proto",
+      "komira//tools/build/mojo/graph:graph_index",
+      "komira//tools/build/mojo/graph:syntactic",
+      "toolchains//:mojo"
+    ],
+    "labels": [],
+    "target_compatible_with": []
+  },
+  "komira//tools/build/lint/surface_grounding:surface_grounding": {
+    "buck.type": "zig_exe_rule",
+    "buck.deps": [
+      "komira//tools/build/toolchains:busybox",
+      "komira//tools/build/lint/surface_grounding:declare_test",
+      "komira//tools/build/lint/surface_grounding:check_test",
+      "komira//tools/build/lint/surface_grounding:compare_test",
+      "komira//tools/build/toolchains:zig_next_version",
+      "komira//tools/build/toolchains:zig_next",
+      "komira//tools/build/mojo:zig_launch"
+    ],
+    "target_compatible_with": []
+  },
+  "komira//tools/build/markdown:markdown": {
+    "buck.type": "zig_module_rule",
+    "buck.deps": [
+      "komira//tools/build/markdown:markdown_unit"
+    ],
+    "target_compatible_with": []
+  },
+  "komira//tools/build/mojo/darwin:busybox.sh": {
+    "buck.type": "export_file",
+    "buck.deps": [],
+    "labels": [],
+    "target_compatible_with": []
+  },
+  "komira//tools/build/mojo/graph:graph_index": {
+    "buck.type": "graph_tool_rule",
+    "buck.deps": [
+      "komira//tools/build/toolchains:busybox",
+      "komira//tools/build/mojo/graph:source",
+      "komira//tools/build/toolchains:zig_next",
+      "komira//tools/build/mojo:zig_launch"
+    ],
+    "target_compatible_with": []
+  },
+  "komira//tools/build/mojo/graph:syntactic": {
+    "buck.type": "graph_tool_rule",
+    "buck.deps": [
+      "komira//tools/build/toolchains:busybox",
+      "komira//tools/build/mojo/graph:source",
+      "komira//tools/build/toolchains:zig_next",
+      "komira//tools/build/mojo:zig_launch"
+    ],
+    "target_compatible_with": []
+  },
+  "komira//tools/build/mojo:abi_golden": {
+    "buck.type": "zig_exe_rule",
+    "buck.deps": [
+      "komira//tools/build/toolchains:busybox",
+      "komira//tools/build/mojo:abi_golden_unit",
+      "komira//tools/build/toolchains:zig_next_version",
+      "komira//tools/build/toolchains:zig_next",
+      "komira//tools/build/mojo:zig_launch"
+    ],
+    "target_compatible_with": []
+  },
+  "komira//tools/build/mojo:zig_launch": {
+    "buck.type": "zig_bootstrap_exe_rule",
+    "buck.deps": [
+      "komira//tools/build/toolchains:zig_next"
+    ],
+    "target_compatible_with": []
+  },
+  "komira//tools/build/platforms/default:default": {
+    "buck.type": "execution_platforms_plus",
+    "buck.deps": [
+      "komira//tools/build/platforms/default:komira",
+      "buildrules//platforms:linux_x86_64",
+      "buildrules//platforms:macos_aarch64"
+    ],
+    "target_compatible_with": []
+  },
+  "komira//tools/build/platforms/default:komira": {
+    "buck.type": "remote_execution_platforms",
+    "buck.deps": [
+      "komira//tools/build/platforms:linux-x86_64",
+      "komira//tools/build/platforms:darwin-arm64"
+    ],
+    "target_compatible_with": []
+  },
+  "komira//tools/build/platforms:darwin-arm64": {
+    "buck.type": "platform",
+    "buck.deps": [
+      "prelude//os/constraints:macos",
+      "prelude//cpu/constraints:arm64"
+    ],
+    "target_compatible_with": []
+  },
+  "komira//tools/build/run:mojo_test_darwin": {
+    "buck.type": "zig_test_run_rule",
+    "buck.deps": [
+      "komira//tools/build/run:mojo_test_darwin_bin",
+      "komira//tools/build/mojo/darwin:busybox.sh"
+    ],
+    "target_compatible_with": [
+      "prelude//os/constraints:macos",
+      "prelude//cpu/constraints:arm64"
+    ]
+  },
+  "komira//tools/build/run:mojo_test_darwin_bin": {
+    "buck.type": "zig_test_binary_rule",
+    "buck.deps": [
+      "komira//tools/build/toolchains:busybox",
+      "komira//tools/build/toolchains:zig_next",
+      "komira//tools/build/mojo:zig_launch"
+    ],
+    "target_compatible_with": [
+      "prelude//os/constraints:macos",
+      "prelude//cpu/constraints:arm64"
+    ]
+  },
+  "komira//tools/build/toolchains:busybox": {
+    "buck.type": "pinned_file_rule",
+    "buck.deps": [],
+    "target_compatible_with": []
+  },
+  "komira//tools/build/toolchains:zig_next": {
+    "buck.type": "zig_dist_rule",
+    "buck.deps": [
+      "komira//tools/build/toolchains:zig_next_linux_x86_64.tar.xz",
+      "komira//tools/build/toolchains:busybox"
+    ],
+    "target_compatible_with": []
+  }
+}
