@@ -51,6 +51,7 @@ import komira
 from komira import _native
 
 SPELLING = 'pass con="sqlite:///<path>"'
+PG = "postgresql://u:secret@db.example.com/db"  # never connected to: each use is refused first
 
 IDS = [1, 2, 3]
 NAMES = ["ann", "bob", None]
@@ -273,6 +274,17 @@ def test_to_sql_refuses_by_name():
             (lambda: df.to_sql("t", c, index="yes"), TypeError, "to_sql index must be a bool, not str"),
             (lambda: df.to_sql(7, c), TypeError, "to_sql name must be a str, not int"),
             (
+                lambda: df.to_sql("t", PG, schema=""),
+                komira.UnsupportedOperation,
+                "to_sql(schema='') is not supported: name the schema, or leave it out for 'public'",
+            ),
+            (
+                lambda: df.to_sql("t", PG, schema="a\x00b"),
+                komira.UnsupportedOperation,
+                "to_sql(schema='a\\x00b') is not supported: a schema name holds no NUL byte",
+            ),
+            (lambda: df.to_sql("t", PG, schema=3), TypeError, "to_sql schema must be a str, not int"),
+            (
                 lambda: df.to_sql("t", Connection()),
                 komira.UnsupportedOperation,
                 f"to_sql(con=<sqlite3.Connection>) writes through komira's own driver: {SPELLING}",
@@ -283,7 +295,6 @@ def test_to_sql_refuses_by_name():
             assert type(e) is cls and str(e) == message, repr(e)
             assert (getattr(e, "code", None), getattr(e, "step", None)) == (None, None), repr(e)
         for string, reason in (
-            ("postgresql://u:secret@db.example.com/db", f"is a postgresql URL, which komira does not write yet: {SPELLING}"),
             ("mysql://u@db.example.com/db", f"is a mysql URL, which komira does not write yet: {SPELLING}"),
             ("sqlite:///x.db?mode=ro", "has the query parameter 'mode', which komira does not write on sqlite: remove it"),
         ):

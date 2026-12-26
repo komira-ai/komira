@@ -520,6 +520,16 @@ the plan needs no table registered on the session.
   cancelled rolls back and leaves the file as it was, or absent when the write
   created it. The engine's whole answer is in memory before the first row is
   written, as for a file write.
+  A target of kind Postgres (host, port, database, schema, table, the TLS mode
+  `verify-full` or `require`, and `access.credential`, the name of a `Password`
+  credential sealed on the session) is written the same way over one
+  connection: `BEGIN`, the table created or checked, the rows sent as a binary
+  `COPY`, `COMMIT`. The plan holds the credential's name, never the user or the
+  password. A refused write (`DATABASE_CONSTRAINT_VIOLATED`,
+  `DATABASE_CAST_FAILED`, `DATABASE_COLUMN_MISMATCH`, `DATABASE_TABLE_EXISTS`,
+  `DATABASE_PRIVILEGE_DENIED`, ...) or a cancelled one is rolled back; a
+  connection lost after `COMMIT` was sent is `DATABASE_COMMIT_UNKNOWN`, and the
+  write is not retried.
 - Refusals: NULL `ctx` is -1; a NULL `plan` or `out` is -2; a `plan_len` above
   `KOMIRA_MAX_INPUT_BYTES` is -5 before any byte of `plan` is read (exactly
   64 MiB is read, and the decoder then refuses what is above its own 16 MiB

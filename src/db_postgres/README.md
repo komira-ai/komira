@@ -26,6 +26,17 @@ The Postgres driver for `db`, over its own pgwire v3 client.
   and hands its rows out in `PgCopyBatch`es, decoded by `PgCopyFrame`.
   `pg_cancel` cancels the statement a session runs, with the `PgCancelKey`
   its startup kept.
+- The binary COPY writer, for writing a table: `PgCopyRows` gathers tuples in
+  the binary COPY layout (`begin_row`, then one encoder per field: `null`,
+  `boolean`, `int2`, `int4`, `int8`, `float4`, `float8`, `text`, `jsonb`,
+  `bytea`, `numeric`, `date`, `time`, `timestamp`, `timestamptz`, `uuid`,
+  `interval`; dates and timestamps are taken from 1970 and sent from 2000,
+  with the infinite values as Postgres's own), and `pg_copy_in_start`,
+  `pg_copy_in_send`, `pg_copy_in_finish` and `pg_copy_in_abort` run
+  `COPY ... FROM STDIN (FORMAT binary)` on a `PgConnection`. Each reads on to
+  ReadyForQuery before it returns or raises. A server's refusal is raised as
+  `pg_refusal_text`: `PgError[<severity> <sqlstate>]` with the constraint and
+  column names when the server sent them, and never its message text.
 
 `PgConfig` uses TLS unless its mode says otherwise: under every mode that
 encrypts, a server that will not do TLS is refused (`DATABASE_TLS_REQUIRED`).
@@ -194,6 +205,41 @@ assert_equal(frame.drain(), PG_COPY_READY)
 var batch = frame.take_batch()
 assert_equal(batch.row_count(), 1)
 assert_equal(batch.get_int64(0, 0), Int64(42))
+```
+
+Tuples for a binary COPY input, as the server reads them: a tuple of an int4
+and a text, a NULL, and a numeric (123.45 is the digit groups 123 and 4500
+with weight 0 and scale 2):
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from db_postgres.wire import PgCopyRows
+
+var rows = PgCopyRows()
+rows.begin_row(3)
+rows.int4(Int32(7))
+rows.text("ab")
+rows.null()
+rows.begin_row(1)
+rows.numeric(Scalar[DType.int128](12345), 2)
+assert_equal(rows.rows(), 2)
+
+var bytes = rows.take()
+assert_equal(rows.byte_length(), 0)
+# Tuple one: three fields; int4 7; text "ab"; NULL.
+var first: List[UInt8] = [
+    0, 3, 0, 0, 0, 4, 0, 0, 0, 7, 0, 0, 0, 2, 0x61, 0x62, 0xFF, 0xFF, 0xFF, 0xFF,
+]
+for i in range(len(first)):
+    assert_equal(bytes[i], first[i])
+# Tuple two: one field of 12 bytes: 2 digit groups, weight 0, positive,
+# scale 2, then 123 and 4500.
+var second: List[UInt8] = [
+    0, 1, 0, 0, 0, 12, 0, 2, 0, 0, 0, 0, 0, 2, 0, 123, 0x11, 0x94,
+]
+for i in range(len(second)):
+    assert_equal(bytes[len(first) + i], second[i])
+assert_equal(len(bytes), len(first) + len(second))
 ```
 
 The TLS modes, the statements a session runs once it is opened, the

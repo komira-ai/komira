@@ -11,7 +11,9 @@ pandas' own parameter names; the polars-shaped frame's sinks
 polars' names checked in komira/pl/_sink.py.
 
 `write_table` is the same for a table of a SQLite file, and returns the rows
-written (the verb is `to_sql`, komira/_db.py).
+written (the verb is `to_sql`, komira/_db.py); `write_server_table` is the same
+for a table of a Postgres server, whose plan names the login by the name it is
+sealed under and holds no user or password.
 
 The engine writes the file all or nothing, and refuses a destination that is a
 URL (`STORAGE_URL_REFUSED`) or a codec the format does not take by name.
@@ -34,6 +36,7 @@ __all__ = [
     "text_codec",
     "unsupported",
     "write",
+    "write_server_table",
     "write_table",
 ]
 
@@ -94,6 +97,40 @@ def write_table(
     from . import _plan
 
     root = _ops.Write(plan, _ops.DatabaseTable(path, table, mode))
+    return session._plan_write(_plan.encode_plan(root, sources).SerializeToString())
+
+
+def write_server_table(
+    session: Session,
+    plan: _ops.Plan,
+    sources: Mapping[str, object],
+    conn: object,
+    schema: str,
+    table: str,
+    mode: str,
+) -> int:
+    """Runs `plan` (reading `sources`) on `session` and writes its rows to the
+    table `schema`.`table` of the Postgres database `conn` names (a
+    `komira._db.PostgresConnection`, whose login is already sealed on the
+    session), in one of `_ops.DATABASE_WRITE_MODES`. The plan holds the host,
+    port, database, TLS mode and the name of the login, never the user or the
+    password. Returns the number of rows written, which the engine answers once
+    the write is committed; a refusal of the engine raises its error and
+    leaves the table as it was."""
+    from . import _plan
+
+    target = _ops.DatabaseTable(
+        "",
+        table,
+        mode,
+        host=conn.host,
+        port=conn.port,
+        database=conn.database,
+        tls=conn.tls,
+        schema=schema,
+        credential=conn.credential_name(),
+    )
+    root = _ops.Write(plan, target)
     return session._plan_write(_plan.encode_plan(root, sources).SerializeToString())
 
 

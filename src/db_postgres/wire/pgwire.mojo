@@ -396,8 +396,9 @@ comptime MSG_PARAM_DESC: UInt8 = UInt8(ord("t"))  # ParameterDescription
 comptime MSG_NO_DATA: UInt8 = UInt8(ord("n"))  # NoData (Describe on a non-SELECT)
 comptime MSG_PORTAL_SUSPENDED: UInt8 = UInt8(ord("s"))  # PortalSuspended
 
-# COPY ... TO STDOUT backend message types.
+# COPY backend message types (TO STDOUT and FROM STDIN).
 comptime MSG_COPY_OUT: UInt8 = UInt8(ord("H"))  # CopyOutResponse
+comptime MSG_COPY_IN: UInt8 = UInt8(ord("G"))  # CopyInResponse
 comptime MSG_COPY_DATA: UInt8 = UInt8(ord("d"))  # CopyData
 comptime MSG_COPY_DONE: UInt8 = UInt8(ord("c"))  # CopyDone
 

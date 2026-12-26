@@ -430,9 +430,8 @@ def test_a_database_arm_with_no_kind_is_refused() raises:
     )
 
 
-def test_a_server_kind_is_refused_because_this_build_writes_sqlite_only() raises:
+def test_a_kind_this_build_does_not_write_is_refused() raises:
     var kinds = List[UInt64]()
-    kinds.append(UInt64(2))
     kinds.append(UInt64(3))
     kinds.append(UInt64(9))
     for i in range(len(kinds)):
@@ -444,7 +443,7 @@ def test_a_server_kind_is_refused_because_this_build_writes_sqlite_only() raises
             PLAN_WIRE_DATABASE_KIND_UNSUPPORTED
             + ": the database write target's `kind` is "
             + String(Int(kinds[i]))
-            + ", and this build writes SQLite only (kind 1).",
+            + ", and this build writes SQLite and Postgres (kinds 1 and 2).",
             "kind " + String(Int(kinds[i])),
         )
 
@@ -478,6 +477,7 @@ def test_a_sqlite_target_with_a_server_field_is_refused() raises:
     cases.append("database")
     cases.append("tls")
     cases.append("schema")
+    cases.append("access")
     for i in range(len(cases)):
         var record = _sqlite_record()
         if cases[i] == "host":
@@ -488,8 +488,10 @@ def test_a_sqlite_target_with_a_server_field_is_refused() raises:
             record.extend(_string_field(5, String("app")))
         elif cases[i] == "tls":
             record.extend(_varint_field(6, UInt64(1)))
-        else:
+        elif cases[i] == "schema":
             record.extend(_string_field(7, String("public")))
+        else:
+            record.extend(_len_field(10, _string_field(1, String("pg-main"))))
         assert_equal(
             _refusal_of(_database_envelope(record^)),
             PLAN_WIRE_DATABASE_FIELD_NOT_ALLOWED
@@ -662,7 +664,7 @@ def main() raises:
     suite.test[test_a_database_arm_under_version_five_is_refused_as_understated]()
     suite.test[test_a_database_arm_under_version_six_is_refused_as_understated]()
     suite.test[test_a_database_arm_with_no_kind_is_refused]()
-    suite.test[test_a_server_kind_is_refused_because_this_build_writes_sqlite_only]()
+    suite.test[test_a_kind_this_build_does_not_write_is_refused]()
     suite.test[test_a_sqlite_target_with_no_path_is_refused]()
     suite.test[test_a_sqlite_target_with_a_relative_path_is_refused]()
     suite.test[test_a_sqlite_target_with_a_server_field_is_refused]()

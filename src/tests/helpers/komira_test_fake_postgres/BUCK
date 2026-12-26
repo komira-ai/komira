@@ -10,9 +10,12 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # Query that is a scripted COPY with a binary COPY of typed rows built by one
 # encoder per type, and a simple Query that is a scripted `FakePgQuery` (text
 # rows, an ErrorResponse or a bare CommandComplete) (script.mojo, values.mojo,
-# server.mojo). It serves up to the scripted number of connections at the same
-# time, one `fork_join` thread each, and logs what each connection sent in the
-# order the fake received it (`FakePgLog.position`, `connection_of`).
+# server.mojo), and a simple Query that is a scripted `FakePgCopyIn` (a binary
+# `COPY ... FROM STDIN`: the header and tuples the client sends are checked and
+# logged, and an ErrorResponse can be scripted at a tuple; copy_in.mojo). A
+# COMMIT can be scripted to close the connection unanswered. It serves up to
+# the scripted number of connections at the same time, one `fork_join` thread
+# each, and logs what each connection sent in the order the fake received it (`FakePgLog.position`, `connection_of`).
 # `run_fake_postgres` (runner.mojo) runs it and a client body on two
 # `fork_join` threads. README.md says how a test drives it.
 #
@@ -48,10 +51,12 @@ mojo_library(
     test_srcs = [
         "tests/test_fake_postgres.mojo",
         "tests/test_fake_postgres_concurrent.mojo",
+        "tests/test_fake_postgres_copy_in.mojo",
     ],
     test_data = {
         "tests/test_fake_postgres.mojo": _TLS_FIXTURES,
         "tests/test_fake_postgres_concurrent.mojo": _TLS_FIXTURES,
+        "tests/test_fake_postgres_copy_in.mojo": _TLS_FIXTURES,
     },
     visibility = ["//release:", "//src/db_source_postgres:", "//src/so:"],
 )

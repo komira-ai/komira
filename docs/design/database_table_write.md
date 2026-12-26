@@ -1,6 +1,6 @@
 # Writing a frame into a database table: DataFrame.to_sql and write_database
 
-Status: design, not built. **EXISTS** marks code on `main`; **PROPOSED** marks what this design adds.
+Status: design; slices 1 and 3 (SQLite and Postgres) are built. **EXISTS** marks code on `main`; **PROPOSED** marks what this design adds.
 *(inferred)* marks reasoning, not something read in code or in a specification. *(to confirm)* marks
 pandas or polars behaviour read from that project's documentation but not run against the versions
 komira pins (pandas 3.0.6 and polars 1.44.2, [dataframe_surface.md](dataframe_surface.md)). No slice
@@ -161,7 +161,7 @@ writes are the `sink_*` verbs (**EXISTS**). Question 2 asks where the name goes.
 | engine | how |
 |---|---|
 | SQLite | the vendored library through `db_sqlite` (**EXISTS**), with one prepared `INSERT` reset per row (**PROPOSED**: the driver re-prepares every statement today). `BEGIN IMMEDIATE`, the `CREATE` or `DROP`, the rows, `COMMIT`. A missing file is created only when the transaction opens, after every check that needs no rows, and a failed write that created the file removes it |
-| Postgres | the Mojo wire client `db_postgres/wire` (**EXISTS**) plus `COPY ... FROM STDIN (FORMAT binary)` and the binary codecs it needs (**PROPOSED**). `BEGIN`, the DDL, the `COPY`, `COMMIT`. A connection lost after `COMMIT` is sent is reported as `DATABASE_COMMIT_UNKNOWN`, never retried |
+| Postgres | the Mojo wire client `db_postgres/wire` (**EXISTS**) plus `COPY ... FROM STDIN (FORMAT binary)` and the binary codecs it needs (**EXISTS**). `BEGIN`, the DDL, the `COPY`, `COMMIT`. A connection lost after `COMMIT` is sent is reported as `DATABASE_COMMIT_UNKNOWN`, never retried |
 | MySQL | the read design's MySQL client, with `COM_STMT_PREPARE` and `COM_STMT_EXECUTE` for batched inserts (**PROPOSED**). An append is one transaction. A create or replace fills `_komira_<16 hex digits>` (`ENGINE=InnoDB`) and swaps it in with one `RENAME TABLE` (question 1). A table whose engine is not InnoDB is refused before any row is sent, with `DATABASE_TABLE_NOT_TRANSACTIONAL` |
 
 ## Types
@@ -212,12 +212,13 @@ held there for topics). Whichever of the two designs lands first creates the one
 location (a file path, or host, port and database), the TLS mode, the schema and table, the mode
 (`CREATE`, `REPLACE`, `APPEND_OR_CREATE`, `DELETE_ROWS_OR_CREATE`) and, for the server kinds, the credential's
 name (`WireSourceAccess access`, field 10 of `WireDatabaseTable`: held in the first slice, which writes SQLite
-and has no credential, and declared with the Postgres slice). It never carries a connection string. An old
+and has no credential, and declared with the Postgres slice, **EXISTS**). It never carries a connection string. An old
 reader that skipped the case would run the plan and write nothing, so a plan with this case declares
 `format_version` 7 (6 is held by the partitioned file write), and older libraries refuse it by version, as
 they do the `path` and `iceberg` cases: the existing exception for write targets. A file target keeps
-version 5. The first slice's decoder refuses a kind other than SQLite, a field only a server kind has, a
-relative path, an empty table and an unknown mode by name. `test_plan_wire_database_target_version` runs the previous release's decoder on the new
+version 5. The decoder refuses by name a kind other than SQLite or Postgres, a SQLite target with a field
+only a server kind has, a Postgres target with a path, an empty host, a port outside 1 to 65535, an empty
+database, a TLS mode other than the two, or no credential, and an empty table or an unknown mode. `test_plan_wire_database_target_version` runs the previous release's decoder on the new
 bytes (refused by version) and this release's on the previous release's plans. The SQL process emits the same case when it serves `INSERT` or
 `CREATE TABLE AS`.
 
@@ -293,9 +294,35 @@ The task directories are under `python/docs/tasks/`.
      gains a `probe_postgres.py` whose `to_sql` to a `postgresql://` string fails, with its `.error.txt`
      line, until slice 3. 92 becomes `partial` and stays so.
 2. **polars' `write_database`**, where question 2 places it.
-3. **Postgres:** `COPY` binary, the codecs and the fakes' write side. The `probe_postgres.py` files are
-   deleted with their `.error.txt`, and 21, 22, 88 and 89 become `works` when the held run passes
-   (87 needs the read design's slices).
+3. **Postgres (built):** `COPY` binary, the codecs and the fakes' write side. The
+   `probe_postgres.py` files are deleted with their `.error.txt`. 21, 22, 88 and 89 stay `partial`
+   and become `works` when the held run passes (22 also waits on komira-ai/komira#2338; 87 needs the
+   read design's slices). What the slice decided:
+   - `access` is declared as field 10 of `WireDatabaseTable` and carries only the credential's name;
+     the plan holds no password. The decoder of a Postgres target refuses an empty host, a port
+     outside 1 to 65535, an empty database, a TLS mode other than verify-full and require, a
+     missing credential name and an access that sets anything but the credential, each by a named
+     token. A SQLite target that sets `access` is refused. The envelope version stays 7.
+   - `PgCopyRows` builds the binary `COPY` tuples, and `pg_copy_in_*` in `db_postgres/wire` runs the
+     `COPY ... FROM STDIN (FORMAT binary)` as a simple Query. The writer sends the tuples as one
+     `CopyData` each time 64 KiB have gathered and at the end of each batch.
+   - The transaction is `BEGIN`, the DDL, the `COPY`, `COMMIT`. Any failure before `COMMIT` is sent
+     aborts an open `COPY` with `CopyFail`, sends `ROLLBACK` and closes; a writer dropped before
+     its commit does the same. A failure after `COMMIT` was sent that is not a server refusal is
+     `DATABASE_COMMIT_UNKNOWN`: the writer sends `COMMIT` once and never reconnects.
+   - An append to an existing table casts each frame column to the table column's type before any
+     row is sent (`DATABASE_CAST_FAILED` otherwise), and a value that does not fit is refused at
+     its row with the column, the row's number and the types, never the value.
+   - A server's refusal is shown as its SQLSTATE, the constraint name and the column name, never
+     the server's own message text, which can hold a row's value.
+   - `TIMESTAMP_NS` and the other types Postgres cannot hold losslessly are refused by name with
+     `DATABASE_TYPE_UNSUPPORTED` before the connection is made.
+   - The held run is `db_source_postgres_write_integration`
+     (`src/db_source_postgres/integration/pg_write_integration.mojo`): a program that takes the
+     server's host, port, database, user, a password file, the TLS mode and a schema as flags,
+     writes every CREATE type in each mode, reads the table back and checks the values, checks that a
+     `NOT NULL` violation rolls back, drops its tables, and prints `PASS` or `FAIL` lines. It runs
+     outside the pull request's check, against a server the owner names.
 4. **MySQL:** prepared inserts and the staging swap (question 1).
 
 `90-keep-history-changing-rows/probe_native_update.py` is an `UPDATE`, which no frame spells. It moves

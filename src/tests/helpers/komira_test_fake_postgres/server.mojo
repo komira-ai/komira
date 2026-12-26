@@ -19,6 +19,10 @@
 #     hold is ErrorResponse 42601 (a statement) or 0A000 (a message type),
 #     and a statement is recorded in the log either way. After an error the
 #     server reads on to Sync, as Postgres does.
+#   * A simple Query that is a scripted `FakePgCopyIn` (COPY FROM STDIN): the
+#     CopyInResponse, then the client's CopyData, CopyDone and CopyFail go to
+#     `CopyInRun` (copy_in.mojo); each tuple is logged. A scripted
+#     `commit_hang_up` logs a COMMIT and closes the connection unanswered.
 #   * Terminate ends the connection.
 #
 # CONNECTIONS AT THE SAME TIME. `serve` starts one thread per scripted
@@ -63,6 +67,14 @@ from http_core.tls import (
 )
 from sync import SpinMutex
 
+from .copy_in import (
+    COPY_IN_CANCELLED,
+    COPY_IN_DONE,
+    COPY_IN_FAILED,
+    COPY_IN_MORE,
+    CopyInRun,
+    copy_in_response,
+)
 from .script import (
     FAKE_PG_AUTH_MD5,
     FAKE_PG_AUTH_SCRAM,
@@ -377,19 +389,27 @@ struct _Chan(Movable):
 struct _Session(Movable):
     """What one connection has in flight: the transaction status byte
     (`I` idle, `T` in a transaction, `E` failed), whether the messages up to
-    the next Sync are being skipped after an error, and which scripted Parse
-    the unnamed statement holds (-1 for none)."""
+    the next Sync are being skipped after an error, which scripted Parse
+    the unnamed statement holds (-1 for none), which scripted COPY in is
+    reading data (-1 for none) and whether the frames a failed COPY in still
+    receives are being dropped."""
 
     var status: UInt8
     var skipping: Bool
     var parse: Int
     var hung_up: Bool
+    var copy: Int
+    var run: CopyInRun
+    var drop_copy: Bool
 
     def __init__(out self):
         self.status = UInt8(ord("I"))
         self.skipping = False
         self.parse = -1
         self.hung_up = False
+        self.copy = -1
+        self.run = CopyInRun()
+        self.drop_copy = False
 
     def fail(mut self, mut out: List[UInt8], sqlstate: String, text: String):
         _error(out, "ERROR", sqlstate, text)
@@ -475,6 +495,16 @@ struct FakePgServer(Movable):
     def _record_ready(mut self, connection: Int):
         self._lock.lock()
         self.log.record_ready(connection)
+        self._lock.unlock()
+
+    def _record_copy_frame(
+        mut self, connection: Int, tuples: List[List[UInt8]], cancelled: Bool
+    ):
+        self._lock.lock()
+        for t in tuples:
+            self.log.record_copied_row(connection, t.copy())
+        if cancelled:
+            self.log.record_copy_fail(connection)
         self._lock.unlock()
 
     def _worker(mut self) raises:
@@ -672,14 +702,26 @@ struct FakePgServer(Movable):
             var out = List[UInt8]()
             if kind == UInt8(ord("X")):
                 return
-            if kind == UInt8(ord("S")):
+            if session.copy >= 0:
+                self._copy_frame(index, session, kind, body, out)
+            elif session.drop_copy and (
+                kind == UInt8(ord("d"))
+                or kind == UInt8(ord("c"))
+                or kind == UInt8(ord("f"))
+            ):
+                pass
+            elif kind == UInt8(ord("S")):
                 session.skipping = False
                 _ready(out, session.status)
             elif session.skipping:
                 pass
             elif kind == UInt8(ord("Q")):
+                session.drop_copy = False
                 self._query(index, session, _text_of(body, 0, len(body) - 1), out)
-                _ready(out, session.status)
+                if session.hung_up:
+                    return
+                if session.copy < 0:
+                    _ready(out, session.status)
             elif kind == UInt8(ord("P")):
                 self._parse(index, session, body, out)
                 if session.hung_up:
@@ -758,6 +800,9 @@ struct FakePgServer(Movable):
             session.status = UInt8(ord("T"))
             _complete(out, "BEGIN")
             return
+        if sql.startswith("COMMIT") and self.script.commit_hang_up:
+            session.hung_up = True
+            return
         if (
             sql.startswith("COMMIT")
             and len(self.script.commit_sqlstate.as_bytes()) > 0
@@ -785,7 +830,45 @@ struct FakePgServer(Movable):
             if self.script.copies[i].sql == sql:
                 self._copy(session, self.script.copies[i], out)
                 return
+        for i in range(len(self.script.copy_ins)):
+            if self.script.copy_ins[i].sql == sql:
+                self._start_copy_in(session, i, out)
+                return
         session.fail(out, "42601", "a statement the fake does not hold")
+
+    def _start_copy_in(
+        self, mut session: _Session, i: Int, mut out: List[UInt8]
+    ):
+        ref copy_in = self.script.copy_ins[i]
+        if copy_in.refused:
+            session.fail(out, copy_in.sqlstate, "scripted")
+            return
+        session.copy = i
+        session.run = CopyInRun(copy_in)
+        copy_in_response(out, copy_in.columns)
+
+    def _copy_frame(
+        mut self,
+        index: Int,
+        mut session: _Session,
+        kind: UInt8,
+        body: List[UInt8],
+        mut out: List[UInt8],
+    ):
+        """One frontend message of a COPY in: the run answers it, the tuples
+        it completed and a CopyFail are logged, and an ending is followed by
+        ReadyForQuery."""
+        var tuples = List[List[UInt8]]()
+        var verdict = session.run.feed(kind, body, out, tuples)
+        self._record_copy_frame(index, tuples, verdict == COPY_IN_CANCELLED)
+        if verdict == COPY_IN_MORE:
+            return
+        session.copy = -1
+        if verdict != COPY_IN_DONE:
+            session.drop_copy = verdict == COPY_IN_FAILED
+            if session.status == UInt8(ord("T")):
+                session.status = UInt8(ord("E"))
+        _ready(out, session.status)
 
     def _answer(
         self, mut session: _Session, query: FakePgQuery, mut out: List[UInt8]

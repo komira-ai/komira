@@ -43,8 +43,8 @@ error. Nothing here holds a pointer.
   a session's engine, with no SQL text anywhere on the way, its answer as
   `sql_result`'s is; an envelope that carries a write target writes its
   answer to that file and answers the rows written, and one that carries a
-  database target writes its answer to that SQLite table, in one transaction,
-  and answers the rows written. In its second form it
+  database target writes its answer to that SQLite or Postgres table, in one
+  transaction, and answers the rows written. In its second form it
   runs under a caller's `RunControl`, as `sql_result`'s second form does.
 
 Every operation but `plan_render_text` and `register_arrow` (which read no
@@ -60,6 +60,8 @@ from arrow.table import Table
 from arrow.write_target import WriteTarget
 from byte_buffer.file_identity import FileIdentity
 from compression.codec_libraries import probe_codec_libraries
+from db_postgres.wire.pg_config import PgTlsMode
+from db_source_postgres import PostgresTableSink, PostgresWriteTarget
 from db_source_sqlite.sqlite_scan_kind import SQLITE_BUSY_TIMEOUT_MS
 from db_source_sqlite.sqlite_table_sink import SqliteTableSink
 from db_sqlite import (
@@ -77,6 +79,8 @@ from plan_wire import (
     DATABASE_WRITE_APPEND_OR_CREATE,
     DATABASE_WRITE_CREATE,
     DATABASE_WRITE_DELETE_ROWS_OR_CREATE,
+    DATABASE_TARGET_POSTGRES,
+    DATABASE_TLS_REQUIRE,
     DATABASE_WRITE_REPLACE,
     DatabaseTableTarget,
     PLAN_WIRE_UDFS_DROPPED,
@@ -120,6 +124,7 @@ from .bindings import (
     store_opener,
 )
 from .session import Session, step_number
+from .session_logins import SessionLogins
 from .status import KOMIRA_HIVE_AUTO, KOMIRA_HIVE_OFF, KOMIRA_HIVE_ON
 from .store_fs import StoreConnectors, StoreScanFs, kernel_store_connectors
 
@@ -721,7 +726,10 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
     replace, append or delete rows), and the answer is the same `Count`. A
     write that is refused at `execute` (a constraint, a type, a locked file)
     rolls back and leaves the file as it was, or absent when the write
-    created it.
+    created it. A database target of kind Postgres goes into a
+    `PostgresTableSink` instead: the rows are copied into the table in one
+    transaction on a connection logged in with the `Password` credential the
+    target names (sealed on the session), under the same all-or-nothing rule.
 
     Raises:
         Error `compression: cannot load <soname>: <loader error>` when a codec
@@ -831,7 +839,31 @@ def plan_result_with[
         session.set_refusal(String(STEP_BIND), String(e))
         raise Error(session.last_error())
     var outcome: SqlOutcome
-    if database:
+    if database and database.value().kind == DATABASE_TARGET_POSTGRES:
+        ref pg = database.value()
+        outcome = run_plan_into_sink(
+            session.engine,
+            plan^,
+            PostgresTableSink(
+                SessionLogins(session.credentials),
+                PostgresWriteTarget(
+                    pg.host,
+                    UInt16(pg.port),
+                    pg.database,
+                    PgTlsMode.require()
+                    if pg.tls == DATABASE_TLS_REQUIRE
+                    else PgTlsMode.verify_full(),
+                    pg.schema,
+                    pg.table,
+                    pg.credential,
+                ),
+                pg.mode,
+            ),
+            opener^,
+            control,
+            DATABASE_WRITE_BATCH_ROWS,
+        )
+    elif database:
         outcome = run_plan_into_sink(
             session.engine,
             plan^,

@@ -107,6 +107,58 @@ credential, and the password sealed later is the session's value for both.
   timestamp[us] and timestamp[us, UTC], every column nullable. A `numeric(p,
   s)` with p up to 38 is decimal128(p, s); a `numeric` with no precision, or
   with p over 38, is float64 (DOUBLE).
+- The write. `PostgresWriteTarget(host, port, database, tls, schema, table,
+  credential)` names where a write goes (`schema` may be empty: the server's
+  search path then decides). `PostgresTableWriter[L].begin(logins, target,
+  mode, schema)` checks everything that needs no row, connects as a scan does
+  and opens `BEGIN`; `append(batch)` sends rows; `commit()` ends the COPY,
+  sends `COMMIT` and returns the rows sent. `PostgresTableSink[L](logins,
+  target, mode)` is the writer as a `Sink` (`init_sink`, `accept_batch`,
+  `finish`, `rows()`). `mode` is one of plan_wire's `DATABASE_WRITE_CREATE`,
+  `_REPLACE`, `_APPEND_OR_CREATE` and `_DELETE_ROWS_OR_CREATE`.
+  - Before any connection: a frame with no column, an empty table name, a
+    name (schema, table or column) with a NUL byte or over 63 bytes (where
+    Postgres cuts an identifier), an empty column name and two columns of one
+    name are `DATABASE_LOCATION_REFUSED`; a column of a type Postgres is not
+    given is `DATABASE_TYPE_UNSUPPORTED` naming the column and the type. The
+    login is asked for after these, so a refused write never asks for it.
+  - CREATE gives `boolean` to BOOL; `smallint` to INT8, INT16 and UINT8;
+    `integer` to INT32 and UINT16; `bigint` to INT64 and UINT32;
+    `numeric(20,0)` to UINT64; `real` and `double precision` to FLOAT32 and
+    FLOAT64; `numeric(p,s)` to DECIMAL128; `text` to STRING, LARGE_STRING and
+    a string DICTIONARY; `bytea` to BINARY and LARGE_BINARY; `date` to DATE32;
+    `time` to TIME32_S, TIME32_MS and TIME64_US; `timestamp` or, with a time
+    zone, `timestamptz` to TIMESTAMP_S, _MS and _US; `interval` to
+    INTERVAL_MONTH_DAY_NANO (nanoseconds cut to microseconds toward zero).
+    Every other type is refused.
+  - An append to a table that exists reads its columns from the catalog:
+    every frame column must be a table column and every NOT NULL column with
+    no default must be in the frame (`DATABASE_COLUMN_MISMATCH`), and every
+    frame column must be one komira casts to the table column's type
+    (`DATABASE_CAST_FAILED`, before any row): integers to smallint, integer,
+    bigint or numeric (each value range-checked), FLOAT32 to real or double
+    precision, FLOAT64 to double precision, DECIMAL128 to numeric, a string to
+    text, varchar, bpchar, json, jsonb or uuid (a text that is not a UUID is
+    refused with its row), binary to bytea, and the date, time and timestamp
+    types to their own.
+  - One transaction. A failure before `COMMIT` is sent ends a COPY that is open
+    with CopyFail, sends `ROLLBACK` and closes the connection; a writer or
+    sink dropped before `commit` does the same. The server's refusal of rows
+    arrives when the COPY ends, so it is raised by `commit`. A connection lost
+    after `COMMIT` was sent is `DATABASE_COMMIT_UNKNOWN`: the writer sends
+    `COMMIT` once, never reconnects and never retries.
+  - Messages are `<CODE>: write postgres://<host>:<port>/<database>
+    table=<schema>.<table>[ column=<c>][ sqlstate=<s>][ tls=require]:
+    <reason>`. A server's refusal is mapped by its SQLSTATE (class 23
+    `DATABASE_CONSTRAINT_VIOLATED`, naming the constraint and the column the
+    server gives; 42501 `DATABASE_PRIVILEGE_DENIED`; 42P07
+    `DATABASE_TABLE_EXISTS`; class 22 `DATABASE_CAST_FAILED`; any other
+    `DATABASE_SERVER_ERROR`). No message holds a row's value, the server's
+    own text, a user or a password.
+  - `pg_write_column`, `pg_cast_column` and `pg_encode_rows`
+    (postgres_write_types.mojo) are the type plan and the tuples; the SQL is
+    `pg_create_table_sql`, `pg_drop_table_sql`, `pg_delete_rows_sql`,
+    `pg_table_columns_sql` and `pg_copy_in_sql` (postgres_write_sql.mojo).
 - `postgres_scan_identity_corpus()` lists what makes two scans of a kind
   different, for core's identity audit.
 - `postgres_split` is the arithmetic of the splits (`pg_table_split_count`,
@@ -368,4 +420,82 @@ var corpora = postgres_scan_identity_corpus()
 assert_equal(len(corpora), 2)
 assert_equal(corpora[0].num_entries(), postgres_table_identity_corpus().num_entries())
 assert_equal(corpora[1].num_entries(), postgres_query_identity_corpus().num_entries())
+```
+
+A write is refused before any connection when the frame or the names cannot be
+written, and its login is asked for only after that. The type a CREATE gives a
+column, and the tuples of a batch, come from the type plan:
+
+```mojo module
+from std.testing import assert_equal
+
+from arrow.arrow_types import ArrowType
+from arrow.schema import Field, SchemaBuilder
+from db_postgres.wire.pg_config import PgTlsMode
+from db_source_postgres import (
+    PgLogin,
+    PgLoginSource,
+    PostgresTableWriter,
+    PostgresWriteTarget,
+)
+from db_source_postgres.postgres_write_sql import (
+    pg_copy_in_sql,
+    pg_create_table_sql,
+    pg_delete_rows_sql,
+    pg_drop_table_sql,
+)
+from db_source_postgres.postgres_write_types import PgWriteColumn, pg_write_column
+from plan_wire import DATABASE_WRITE_CREATE
+
+
+struct NoLogins(PgLoginSource):
+    """A login source that holds no value."""
+
+    def __init__(out self):
+        pass
+
+    def login(self, credential: String, location: String) raises -> PgLogin:
+        raise Error("CREDENTIAL_UNBOUND: credential=" + credential)
+
+
+def main() raises:
+    var columns = List[PgWriteColumn]()
+    columns.append(pg_write_column("id", ArrowType.INT64, False, 0, 0).value().copy())
+    columns.append(pg_write_column("price", ArrowType.DECIMAL128, False, 12, 2).value().copy())
+    assert_equal(
+        pg_create_table_sql("public", "orders", columns),
+        'CREATE TABLE "public"."orders" ("id" bigint, "price" numeric(12,2))',
+    )
+    assert_equal(
+        Bool(pg_write_column("t", ArrowType.TIMESTAMP_NS, False, 0, 0)), False
+    )
+    assert_equal(pg_drop_table_sql("public", "orders"), 'DROP TABLE IF EXISTS "public"."orders"')
+    assert_equal(pg_delete_rows_sql("", "orders"), 'DELETE FROM "orders"')
+    assert_equal(
+        pg_copy_in_sql("public", "orders", [String("id"), String("price")]),
+        'COPY "public"."orders" ("id", "price") FROM STDIN (FORMAT binary)',
+    )
+
+    var target = PostgresWriteTarget(
+        "db.example.com", UInt16(5432), "crm", PgTlsMode.verify_full(),
+        "public", "orders", "uri.3f9a0c1d2b7e4a51",
+    )
+    assert_equal(
+        target.location(), "postgres://db.example.com:5432/crm table=public.orders"
+    )
+    var frame = SchemaBuilder()
+    frame.add_field(Field("id", ArrowType.INT64, True))
+    frame.add_field(Field("id", ArrowType.STRING, True))
+    var message = String("")
+    try:
+        _ = PostgresTableWriter[NoLogins].begin(
+            NoLogins(), target, DATABASE_WRITE_CREATE, frame.build()
+        )
+    except e:
+        message = String(e)
+    assert_equal(
+        message,
+        "DATABASE_LOCATION_REFUSED: write postgres://db.example.com:5432/crm"
+        " table=public.orders column=id: the frame has two columns of this name",
+    )
 ```

@@ -10,7 +10,15 @@ The program is [example.py](example.py). komira's tests run it against the built
 - One call is one transaction: `to_sql` returns the number of rows written only after the commit, and a failed write leaves the table as it was and removes a file it created. Here the second write holds a row the table refuses (id 4 is taken), so the row after it is not added either: the table keeps its four rows and the error is `DatabaseError` with `DATABASE_CONSTRAINT_VIOLATED`. The message names the table, the kind of constraint and the row's number in the write, never a value.
 - The frame's columns are matched to the table's by name, so their order does not matter. A frame column the table lacks, or a `NOT NULL` column without a default that the frame does not give, is `DATABASE_COLUMN_MISMATCH`, named in the message, and nothing is written. A table that does not exist is created, as `"append"` does in pandas.
 - On a `STRICT` table, a value that does not fit its column fails the write with `DATABASE_CAST_FAILED`, naming the column.
-- Only SQLite is written today. A `postgresql://` or `mysql://` string is refused with `DATABASE_LOCATION_REFUSED` (komira-ai/komira#2335 tracks them): `probe_postgres.py` beside this page calls `to_sql` with one and must fail with the line in `probe_postgres.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
+- SQLite and Postgres are written; a `mysql://` string is refused with `DATABASE_LOCATION_REFUSED` (komira-ai/komira#2335 tracks MySQL). On Postgres the frame's columns are matched to the table's by name and each value is cast to the column's type (an integer into `integer`, a string into `text`, `json`, `jsonb` or `uuid`, and so on); a type komira does not cast is `DATABASE_CAST_FAILED` at the start of the write, and a value that does not fit its column is `DATABASE_CAST_FAILED` naming the column and the row. A `NOT NULL` violation is `DATABASE_CONSTRAINT_VIOLATED` naming the constraint, and the transaction rolls back.
+
+### Postgres
+
+The Postgres form is the same call with a `postgresql://` string. This page stays `partial`: the form is tested against komira's fake Postgres server, and the task becomes `works` once the held integration run against a real Postgres server has passed.
+
+```python ignore (needs a Postgres server, which the check does not have)
+added = df.to_sql("events", "postgresql://app@db.example.com/app", if_exists="append", index=False)
+```
 
 ## Related
 

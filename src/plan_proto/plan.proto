@@ -1990,9 +1990,9 @@ message WireDatabaseTable {
   string table = 8;
   // Required.
   DatabaseWriteMode mode = 9;
-  // held: 10 access, the credential's NAME (WireSourceAccess, never a value),
-  // for the server kinds. It is not declared here because bound_source.proto
-  // is not among the files the Python plan modules are generated from.
+  // Server kinds only: the credential's NAME (`WireSourceAccess.credential`),
+  // never a value. Unset for SQLite.
+  WireSourceAccess access = 10;
 }
 
 // THE ENVELOPE. A bare `WirePlan` on the wire has no way to say which build

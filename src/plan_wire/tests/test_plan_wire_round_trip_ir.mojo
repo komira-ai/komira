@@ -6110,11 +6110,12 @@ def _slot_exemptions() -> List[String]:
     # is asserted slot by slot in test_plan_wire_database_target.mojo.
     r.append(
         String("WireDatabaseTable|1|CENSUS:")
-        + "`kind` is SQLITE in every plan this build encodes, because"
-        + " SQLite is the only database it writes and the decoder refuses"
-        + " every other kind by name (PLAN_WIRE_DATABASE_KIND_UNSUPPORTED,"
-        + " asserted for kinds 2, 3 and 9 and the unset kind in"
-        + " test_plan_wire_database_target.mojo)."
+        + "`kind` is SQLITE in every plan this corpus encodes. The Postgres"
+        + " kind and its server fields are asserted in"
+        + " test_plan_wire_database_target_postgres.mojo, and the decoder"
+        + " refuses every other kind by name"
+        + " (PLAN_WIRE_DATABASE_KIND_UNSUPPORTED, asserted for kinds 3 and 9"
+        + " and the unset kind in test_plan_wire_database_target.mojo)."
     )
     r.append(
         String("WireDatabaseTable|3|BOTH:")
@@ -8271,8 +8272,9 @@ def _observability_corpus(reg: _SlotRegistry, mut led: _SlotLedger) raises:
         # values share no field (path, table and mode all differ), which is
         # what makes each of them two-valued over the corpus. `kind` is SQLITE
         # in both, so it is a constant the way a one-kind vocabulary slot is;
-        # the server-only fields (`host`, `port`, `database`, `tls`, `schema`)
-        # are never written, because a SQLite target must leave them unset.
+        # the server-only fields (`host`, `port`, `database`, `tls`, `schema`,
+        # `access`) are never written here, because a SQLite target must leave
+        # them unset; the Postgres target is covered by its own test file.
         _census_env(
             tag + ":write(database)",
             leaf.copy(),

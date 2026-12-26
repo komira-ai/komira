@@ -34,6 +34,14 @@
 #   pg_columns_schema, pg_batch_to_record_batch
 #     — the Arrow schema of a COPY's columns and a decoded COPY batch as a
 #       RecordBatch (postgres_arrow.mojo)
+#   PostgresWriteTarget, PostgresTableWriter
+#     — where a table write goes, and the writer of one transaction that makes
+#       or empties the table and loads the rows by binary COPY
+#       (postgres_table_writer.mojo; the type plan is postgres_write_types.mojo
+#       and the SQL postgres_write_sql.mojo)
+#   PostgresTableSink
+#     — the writer as a `Sink`: `init_sink` begins, `accept_batch` appends,
+#       `finish` commits (postgres_table_sink.mojo)
 #
 # A binding's params are typed: `host`, `port`, `database`, `tls`, then
 # `schema` and `table`, or `query` (and a query's partition params); there is
@@ -70,4 +78,9 @@ from db_source_postgres.postgres_scan_kind import (
 from db_source_postgres.postgres_split import (
     POSTGRES_SCAN_MAX_CONNECTIONS,
     PgPartition,
+)
+from db_source_postgres.postgres_table_sink import PostgresTableSink
+from db_source_postgres.postgres_table_writer import (
+    PostgresTableWriter,
+    PostgresWriteTarget,
 )
