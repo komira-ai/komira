@@ -416,7 +416,7 @@ struct S3ConditionalStore[
                     "a truncated page without a NextContinuationToken",
                 )
             next = Optional[ListCursor](ListCursor(page.next_token.copy()))
-        return ListPage(page.objects^, next^)
+        return ListPage(page.objects.copy(), next^)
 
     # ---- StreamingStore -----------------------------------------------------
 
