@@ -2,7 +2,8 @@
 
 A client for the MySQL client/server protocol, in Mojo: the v10 handshake, the
 TLS upgrade, `caching_sha2_password` authentication, and `COM_QUERY` with its
-text resultset. It is the MySQL client of the database source
+text resultset, `COM_STMT_PREPARE` for a statement's result columns, and
+`COM_QUIT`. It is the MySQL client of the database source
 ([docs/design/database_source.md](https://github.com/komira-ai/komira/blob/main/docs/design/database_source.md),
 "MySQL: the client/server protocol, text resultset").
 
@@ -22,6 +23,12 @@ text resultset. It is the MySQL client of the database source
   packet as the text MySQL writes for each type, or NULL. An answer saying
   more results follow is `DATABASE_QUERY_NOT_ONE_RESULT`; a server error is
   `DATABASE_SERVER_ERROR` with its number and SQLSTATE.
+- **Prepare, never execute.** `start_prepare(sql)` sends `COM_STMT_PREPARE`;
+  `poll` reads the statement's parameter definitions (skipped) and result
+  column definitions, closes the statement with `COM_STMT_CLOSE` and returns
+  `MYSQL_DONE` with `columns()` holding the result columns (none for a
+  statement that returns no rows). `start_quit` sends `COM_QUIT`; `poll`
+  returns `MYSQL_DONE` and the connection is closed after.
 - **Poll-shaped.** `MysqlConnection` owns a connected, non-blocking
   `TcpStream`. `poll_connect` and `poll` do what the socket allows and return
   `MYSQL_WANT_READ` or `MYSQL_WANT_WRITE` (wait on `fd()`) or the event they

@@ -9,8 +9,10 @@
 #   DATABASE_FILE_NOT_A_DATABASE, DATABASE_LOCATION_REFUSED,
 #   DATABASE_PARTITION_UNSUPPORTED,
 #   DATABASE_PROTOCOL_UNSUPPORTED, DATABASE_QUERY_NOT_ONE_RESULT,
-#   DATABASE_SCHEMA_CHANGED, DATABASE_SERVER_ERROR, DATABASE_TABLE_NOT_FOUND,
-#   DATABASE_TLS_REQUIRED, DATABASE_TLS_VERIFY_FAILED, DATABASE_TRANSPORT,
+#   DATABASE_SCHEMA_CHANGED, DATABASE_SERVER_ERROR,
+#   DATABASE_SNAPSHOT_UNAVAILABLE, DATABASE_TABLE_AMBIGUOUS,
+#   DATABASE_TABLE_NOT_FOUND, DATABASE_TLS_REQUIRED,
+#   DATABASE_TLS_VERIFY_FAILED, DATABASE_TRANSPORT,
 #   DATABASE_TYPE_UNSUPPORTED, DATABASE_VALUE_TYPE_MISMATCH,
 #   DATABASE_VALUE_UNREPRESENTABLE
 #     — the codes a database source raises (db_codes.mojo)
@@ -35,6 +37,9 @@
 #   db_binding_fingerprint
 #     — the fingerprint of a binding: kind name folded with every param
 #       (db_fingerprint.mojo)
+#   DbLogin, DbLoginSource
+#     — the user and password sealed under a credential's name, and the seam
+#       that hands them to a resolver (db_login.mojo)
 #   check_schema_unchanged
 #     — DATABASE_SCHEMA_CHANGED unless the columns now are the columns learned
 #       (db_schema_check.mojo)
@@ -62,6 +67,8 @@ from db_source.db_codes import (
     DATABASE_QUERY_NOT_ONE_RESULT,
     DATABASE_SCHEMA_CHANGED,
     DATABASE_SERVER_ERROR,
+    DATABASE_SNAPSHOT_UNAVAILABLE,
+    DATABASE_TABLE_AMBIGUOUS,
     DATABASE_TABLE_NOT_FOUND,
     DATABASE_TLS_REQUIRED,
     DATABASE_TLS_VERIFY_FAILED,
@@ -71,6 +78,7 @@ from db_source.db_codes import (
     DATABASE_VALUE_UNREPRESENTABLE,
 )
 from db_source.db_fingerprint import db_binding_fingerprint
+from db_source.db_login import DbLogin, DbLoginSource
 from db_source.db_params import (
     DB_PARAM_ARG_PREFIX,
     DB_PARAM_DATABASE,

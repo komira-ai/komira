@@ -40,12 +40,13 @@ from db_source import (
     DB_PARAM_SCHEMA,
     DB_PARAM_TABLE,
     DB_PARAM_TLS,
+    DbLogin,
+    DbLoginSource,
 )
 from scan_source.scan_params import ScanParams
 
 from db_source_postgres.postgres_arrow import pg_batch_to_record_batch
 from db_source_postgres.postgres_errors import pg_remap_error, pg_sqlstate_of
-from db_source_postgres.postgres_login import PgLogin, PgLoginSource
 from db_source_postgres.postgres_scan_binding import (
     POSTGRES_QUERY_KIND_NAME,
     _partition_from_params,
@@ -119,7 +120,7 @@ struct _Target(Copyable, Movable):
 
 
 def _connect[
-    L: PgLoginSource
+    L: DbLoginSource
 ](
     logins: L,
     mut reactor: _RX,
@@ -133,7 +134,7 @@ def _connect[
 
 
 def _connect_as(
-    login: PgLogin,
+    login: DbLogin,
     mut reactor: _RX,
     target: _Target,
     credential: String,

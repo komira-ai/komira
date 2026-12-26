@@ -20,10 +20,9 @@ from db_source_postgres.postgres_sql import (
     pg_copy_query_sql,
     pg_table_pages_sql,
 )
+from db_source import DbLogin, DbLoginSource
 from db_source_postgres import (
     POSTGRES_SCAN_BATCH_ROWS,
-    PgLogin,
-    PgLoginSource,
     PostgresScanResolver,
     postgres_query_kind_id,
     postgres_query_resolver,
@@ -60,7 +59,7 @@ comptime _DAYS_2000: Int32 = 10957
 comptime _MICROS_2000: Int64 = 946684800000000
 
 
-struct StaticPgLogins(PgLoginSource):
+struct StaticPgLogins(DbLoginSource):
     """The logins of a test: one sealed credential, the user and password it
     holds. Any other name is the message a session gives for a credential it
     holds no value for."""
@@ -76,14 +75,14 @@ struct StaticPgLogins(PgLoginSource):
         self.user = user^
         self.password = password^
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         if credential != self.credential:
             raise Error(
                 "CREDENTIAL_UNBOUND: credential="
                 + credential
                 + " has no sealed value on this session"
             )
-        return PgLogin(self.user.copy(), SecretValue.from_string(self.password))
+        return DbLogin(self.user.copy(), SecretValue.from_string(self.password))
 
 
 struct _Body(FakePgClient):

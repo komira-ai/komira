@@ -1,14 +1,15 @@
 """A client for the MySQL client/server protocol: the v10 handshake, the TLS
 upgrade (verified, always), caching_sha2_password authentication, and
-COM_QUERY with its text resultset. Plaintext logins and every other
-authentication method are refused by name.
+COM_QUERY with its text resultset, COM_STMT_PREPARE for a statement's result
+columns, and COM_QUIT. Plaintext logins and every other authentication method
+are refused by name.
 
 The connection is poll-shaped over a TCP stream the caller connected: it never
 blocks, and tells the caller which way to wait on its socket.
 
 | name | is |
 |---|---|
-| `MysqlConnection` | one connection: `poll_connect`, `start_query`, `poll`, `columns`, `take_row`, `affected_rows`, `fd` |
+| `MysqlConnection` | one connection: `poll_connect`, `start_query`, `start_prepare`, `start_quit`, `poll`, `columns`, `take_row`, `affected_rows`, `fd` |
 | `MysqlLocation` | the host, port and database; writes `mysql://<host>:<port>/<database>` |
 | `MysqlColumn` | a column definition of a resultset |
 | `MysqlTextRow` | one row of a text resultset: `column_count`, `is_null`, `value`, `text` |

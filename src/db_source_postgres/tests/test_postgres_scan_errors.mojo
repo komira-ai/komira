@@ -16,9 +16,8 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema
 from db_postgres.wire.pg_config import PgSite, PgTlsMode
+from db_source import DbLogin, DbLoginSource
 from db_source_postgres import (
-    PgLogin,
-    PgLoginSource,
     PostgresScanResolver,
     postgres_query_binding,
     postgres_table_binding,
@@ -54,7 +53,7 @@ comptime _PROBE = 0
 comptime _OPEN = 1
 
 
-struct StaticPgLogins(PgLoginSource):
+struct StaticPgLogins(DbLoginSource):
     """The logins of a test: one sealed credential, the user and password it
     holds."""
 
@@ -69,14 +68,14 @@ struct StaticPgLogins(PgLoginSource):
         self.user = user^
         self.password = password^
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         if credential != self.credential:
             raise Error(
                 "CREDENTIAL_UNBOUND: credential="
                 + credential
                 + " has no sealed value on this session"
             )
-        return PgLogin(self.user.copy(), SecretValue.from_string(self.password))
+        return DbLogin(self.user.copy(), SecretValue.from_string(self.password))
 
 
 struct _Body(FakePgClient):

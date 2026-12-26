@@ -37,8 +37,8 @@ credential, and the password sealed later is the session's value for both.
   as the optimizer sees them: the conjunctive-comparison gate (the kind reads
   every row and the engine keeps the whole filter), columnar, no snapshot
   token.
-- `PgLoginSource` is the seam to the sealed values: `login(credential,
-  location)` returns a `PgLogin` (a `user` and a `password` as a `SecretValue`).
+- `DbLoginSource` is the seam to the sealed values: `login(credential,
+  location)` returns a `DbLogin` (a `user` and a `password` as a `SecretValue`).
   The engine's session implements it; a resolver asks for the login when it
   connects and for nothing else. A source that has no value under the name
   refuses with its own message, before any connection is made.
@@ -177,9 +177,8 @@ is made:
 ```mojo module
 from std.testing import assert_equal
 
+from db_source import DbLogin, DbLoginSource
 from db_source_postgres import (
-    PgLogin,
-    PgLoginSource,
     PostgresScanResolver,
     postgres_query_kind_id,
     postgres_query_resolver,
@@ -190,7 +189,7 @@ from scan_source.scan_params import ScanParams
 from secret_store import SecretValue
 
 
-struct SessionLogins(PgLoginSource):
+struct SessionLogins(DbLoginSource):
     var sealed: String
     var user: String
     var password: String
@@ -202,14 +201,14 @@ struct SessionLogins(PgLoginSource):
         self.user = user^
         self.password = password^
 
-    def login(self, credential: String, location: String) raises -> PgLogin:
+    def login(self, credential: String, location: String) raises -> DbLogin:
         if credential != self.sealed:
             raise Error(
                 "CREDENTIAL_UNBOUND: credential="
                 + credential
                 + " has no sealed value on this session"
             )
-        return PgLogin(self.user.copy(), SecretValue.from_string(self.password))
+        return DbLogin(self.user.copy(), SecretValue.from_string(self.password))
 
 
 def main() raises:

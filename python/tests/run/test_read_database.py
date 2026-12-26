@@ -327,12 +327,12 @@ def test_read_database_uri_uri_takes_the_sqlite_strings_and_refuses_the_rest():
         finally:
             connection.close()
         failed(
-            lambda: kpl.read_database_uri(ALL, "mysql://app:secret@db.example.com/crm", session=s),
+            lambda: kpl.read_database_uri(ALL, "mssql://app:secret@db.example.com/crm", session=s),
             komira.UnsupportedOperation,
             "DATABASE_LOCATION_REFUSED",
             "bind",
-            "DATABASE_LOCATION_REFUSED: read_database_uri(uri=...) is a mysql URL, which komira does not read "
-            f"yet: {spelling}",
+            "DATABASE_LOCATION_REFUSED: read_database_uri(uri=...) is a mssql URL, which komira does not read: "
+            f"{spelling}",
         )
         failed(
             lambda: kpl.read_database_uri(ALL, uri(path) + "?mode=ro", session=s),

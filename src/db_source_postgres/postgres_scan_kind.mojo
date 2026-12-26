@@ -5,7 +5,7 @@
 # `PostgresScanResolver` is the tier-2 `ScanMorselResolver` of one of the two
 # kinds (`komira.postgres.table`, `komira.postgres.query`);
 # `postgres_table_resolver` and `postgres_query_resolver` erase it for
-# `EngineContext.register_scan_kind`. It holds a `PgLoginSource`, the handle on
+# `EngineContext.register_scan_kind`. It holds a `DbLoginSource`, the handle on
 # the sealed user and password; it holds no connection and no password.
 #
 #   learn_binding(params, credential)
@@ -74,7 +74,7 @@ from arrow.schema import Schema
 from async_rt.ops.waker_sink import NoopSink
 from containers.slab import Slab
 from db_postgres.wire.pg_copy_types import PgCopyColumn
-from db_source import check_schema_unchanged
+from db_source import DbLoginSource, check_schema_unchanged
 from morsel.scan_morsel_resolver import (
     SCAN_RESOLVER_FOREIGN_KIND,
     ErasedScanMorselResolver,
@@ -96,7 +96,6 @@ from db_source_postgres.postgres_connect import (
     _projected,
 )
 from db_source_postgres.postgres_errors import pg_remap_error
-from db_source_postgres.postgres_login import PgLoginSource
 from db_source_postgres.postgres_scan_binding import (
     postgres_binding_from_params,
     postgres_query_descriptor,
@@ -124,7 +123,7 @@ from db_source_postgres.postgres_sql import (
 )
 
 
-struct PostgresScanResolver[L: PgLoginSource](ScanMorselResolver, Movable, Deinitable):
+struct PostgresScanResolver[L: DbLoginSource](ScanMorselResolver, Movable, Deinitable):
     """The resolver of `komira.postgres.query` when `query` is true, of
     `komira.postgres.table` otherwise, reading under the logins `L` hands
     out, its splits on at most `connections` connections at once (clamped to
@@ -340,7 +339,7 @@ struct PostgresScanResolver[L: PgLoginSource](ScanMorselResolver, Movable, Deini
 
 
 def postgres_table_resolver[
-    L: PgLoginSource
+    L: DbLoginSource
 ](
     var logins: L, connections: Int = POSTGRES_SCAN_MAX_CONNECTIONS
 ) -> ErasedScanMorselResolver:
@@ -352,7 +351,7 @@ def postgres_table_resolver[
 
 
 def postgres_query_resolver[
-    L: PgLoginSource
+    L: DbLoginSource
 ](
     var logins: L, connections: Int = POSTGRES_SCAN_MAX_CONNECTIONS
 ) -> ErasedScanMorselResolver:

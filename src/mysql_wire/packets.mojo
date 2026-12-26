@@ -6,9 +6,10 @@
 # Every function here works on one payload (the bytes after the 4-byte packet
 # header; framing is connection.mojo's). Nothing touches a socket.
 #
-# Sent: the SSLRequest, HandshakeResponse41 and COM_QUERY payloads.
-# Read: the v10 greeting, OK, ERR and EOF packets, a column definition
-# (Protocol::ColumnDefinition41) and a text resultset row.
+# Sent: the SSLRequest, HandshakeResponse41, COM_QUERY, COM_STMT_PREPARE,
+# COM_STMT_CLOSE and COM_QUIT payloads.
+# Read: the v10 greeting, OK, ERR and EOF packets, COM_STMT_PREPARE_OK, a
+# column definition (Protocol::ColumnDefinition41) and a text resultset row.
 #
 # A reader that runs out of bytes, meets a length-encoded integer that cannot
 # be one (0xFF, or 0xFB where a NULL is not allowed), or leaves bytes unread
@@ -276,6 +277,46 @@ def com_query(sql: String) -> List[UInt8]:
     out.append(0x03)
     out.extend(sql.as_bytes())
     return out^
+
+
+def com_stmt_prepare(sql: String) -> List[UInt8]:
+    """The COM_STMT_PREPARE payload: 0x16 and the statement's bytes."""
+    var out = List[UInt8](capacity=sql.byte_length() + 1)
+    out.append(0x16)
+    out.extend(sql.as_bytes())
+    return out^
+
+
+def com_stmt_close(statement_id: UInt32) -> List[UInt8]:
+    """The COM_STMT_CLOSE payload: 0x19 and the statement id (4 bytes,
+    little-endian). The server does not answer it."""
+    var out = List[UInt8](capacity=5)
+    out.append(0x19)
+    _put_le(out, UInt64(statement_id), 4)
+    return out^
+
+
+def com_quit() -> List[UInt8]:
+    """The COM_QUIT payload: the single byte 0x01. The server does not
+    answer it."""
+    var out = List[UInt8](capacity=1)
+    out.append(0x01)
+    return out^
+
+
+def parse_prepare_ok(data: Span[UInt8, _]) raises -> Tuple[UInt32, Int, Int]:
+    """COM_STMT_PREPARE_OK: 0x00, the statement id (4 bytes), the column count
+    (2), the parameter count (2), a filler byte and the warning count (2),
+    nothing after it. Returns (statement id, columns, params)."""
+    var pos = 0
+    if _u8(data, pos) != 0x00:
+        raise Error("not a prepare ok")
+    var statement_id = UInt32(_le(data, pos, 4))
+    var columns = Int(_le(data, pos, 2))
+    var params = Int(_le(data, pos, 2))
+    _skip(data, pos, 3)
+    _end(data, pos)
+    return (statement_id, columns, params)
 
 
 # -----------------------------------------------------------------------------

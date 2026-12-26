@@ -41,7 +41,7 @@ from db_postgres.wire.pg_copy_types import (
     PG_COL_SMALLINT,
     PgCopyColumn,
 )
-from db_source import DATABASE_PARTITION_UNSUPPORTED
+from db_source import DATABASE_PARTITION_UNSUPPORTED, DbLogin, DbLoginSource
 from fork_join import ForkJoinBody, fork_join
 
 from db_source_postgres.postgres_connect import (
@@ -52,7 +52,6 @@ from db_source_postgres.postgres_connect import (
     _copy_into,
 )
 from db_source_postgres.postgres_errors import pg_remap_error, pg_sqlstate_of
-from db_source_postgres.postgres_login import PgLogin, PgLoginSource
 from db_source_postgres.postgres_split import (
     PG_PAGES_PER_SPLIT,
     PgPartition,
@@ -304,10 +303,10 @@ struct _WorkerLogin(Movable):
     """The login one split connection connects with, asked of the login
     source on the calling thread; the connection's thread takes it."""
 
-    var login: Optional[PgLogin]
+    var login: Optional[DbLogin]
 
-    def __init__(out self, var login: PgLogin):
-        self.login = Optional[PgLogin](login^)
+    def __init__(out self, var login: DbLogin):
+        self.login = Optional[DbLogin](login^)
 
 
 struct _SplitOut(Movable):
@@ -414,7 +413,7 @@ struct _SplitReads[
 
 
 def _read_splits[
-    L: PgLoginSource
+    L: DbLoginSource
 ](
     logins: L,
     connections: Int,
