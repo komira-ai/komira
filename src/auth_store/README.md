@@ -159,76 +159,82 @@ Every `mojo` example below runs as a test when the package is built.
 An unknown email is checked against the full-cost dummy hash, and a resolve
 answers one of three outcomes:
 
-```mojo
+```mojo module
 from auth_store import SESSION_LIFETIME_US, SessionResolution, UserCredential, sign_in_hash
 from password import PasswordHash
 from std.testing import assert_equal, assert_false, assert_true
 
-assert_equal(sign_in_hash(Optional[UserCredential]()).as_str(), PasswordHash.dummy().as_str())
-assert_true(PasswordHash.dummy().as_str().startswith("pbkdf2_sha256$600000$"))
 
-assert_equal(SESSION_LIFETIME_US, Int64(14 * 24 * 3600) * 1_000_000)
-assert_true(SessionResolution.expired().is_expired())
-assert_false(SessionResolution.invalid().is_valid())
+def main() raises:
+    assert_equal(sign_in_hash(Optional[UserCredential]()).as_str(), PasswordHash.dummy().as_str())
+    assert_true(PasswordHash.dummy().as_str().startswith("pbkdf2_sha256$600000$"))
+
+    assert_equal(SESSION_LIFETIME_US, Int64(14 * 24 * 3600) * 1_000_000)
+    assert_true(SessionResolution.expired().is_expired())
+    assert_false(SessionResolution.invalid().is_valid())
 ```
 
 A key's mask narrows and never permits by itself: `0` permits nothing, `-1`
 narrows nothing, and a mask naming a capability that does not exist is
 refused at mint:
 
-```mojo
+```mojo module
 from auth_store import CAPABILITY_COUNT, KEY_MASK_UNCONSTRAINED, KeyConstraints, mask_allows, mask_is_valid
 from db import Uuid, from_hyphenated
 from std.testing import assert_false, assert_true
 
-assert_false(mask_allows(0, 0))
-assert_true(mask_allows(KEY_MASK_UNCONSTRAINED, CAPABILITY_COUNT - 1))
-assert_false(mask_is_valid(Int64(1) << Int64(CAPABILITY_COUNT)))
-assert_false(mask_is_valid(-2))
 
-var org = from_hyphenated("019a0000-0000-7000-8000-000000000020")
-var other = from_hyphenated("019a0000-0000-7000-8000-000000000021")
-var read_only = KeyConstraints(org=org, scope=Optional[Uuid](), capability_mask=1)
-assert_true(read_only.permits(org, Optional[Uuid](), 0))
-assert_false(read_only.permits(org, Optional[Uuid](), 1))
-assert_false(read_only.permits(other, Optional[Uuid](), 0))
+def main() raises:
+    assert_false(mask_allows(0, 0))
+    assert_true(mask_allows(KEY_MASK_UNCONSTRAINED, CAPABILITY_COUNT - 1))
+    assert_false(mask_is_valid(Int64(1) << Int64(CAPABILITY_COUNT)))
+    assert_false(mask_is_valid(-2))
+
+    var org = from_hyphenated("019a0000-0000-7000-8000-000000000020")
+    var other = from_hyphenated("019a0000-0000-7000-8000-000000000021")
+    var read_only = KeyConstraints(org=org, scope=Optional[Uuid](), capability_mask=1)
+    assert_true(read_only.permits(org, Optional[Uuid](), 0))
+    assert_false(read_only.permits(org, Optional[Uuid](), 1))
+    assert_false(read_only.permits(other, Optional[Uuid](), 0))
 ```
 
 An organization's policy is off until it sets one, an elevation lasts until
 its ceiling or 365 days, and a pending factor counts as none:
 
-```mojo
+```mojo module
 from auth_store import ELEVATION_DEFAULT_LIFETIME_US, SESSION_TIMEOUT_MAX_S, Elevation, SecondFactor
 from auth_store import SessionPolicy, elevation_lifetime_us, timeout_is_valid
 from db import from_hyphenated
 from std.testing import assert_equal, assert_false, assert_true
 
-var org = from_hyphenated("019a0000-0000-7000-8000-000000000020")
-var off = SessionPolicy.off(org)
-assert_equal(off.idle_timeout_s, Int64(0))
-assert_equal(off.absolute_timeout_s, Int64(0))
-assert_false(off.enforce_2fa)
-assert_equal(elevation_lifetime_us(off), ELEVATION_DEFAULT_LIFETIME_US)
-assert_equal(ELEVATION_DEFAULT_LIFETIME_US, Int64(365 * 24 * 3600) * 1_000_000)
 
-var strict = SessionPolicy(
-    org=org, idle_timeout_s=900, absolute_timeout_s=3600, enforce_2fa=True, updated_at=0, version=1
-)
-assert_equal(elevation_lifetime_us(strict), Int64(900) * 1_000_000)
-assert_false(timeout_is_valid(-1))
-assert_false(timeout_is_valid(SESSION_TIMEOUT_MAX_S + 1))
+def main() raises:
+    var org = from_hyphenated("019a0000-0000-7000-8000-000000000020")
+    var off = SessionPolicy.off(org)
+    assert_equal(off.idle_timeout_s, Int64(0))
+    assert_equal(off.absolute_timeout_s, Int64(0))
+    assert_false(off.enforce_2fa)
+    assert_equal(elevation_lifetime_us(off), ELEVATION_DEFAULT_LIFETIME_US)
+    assert_equal(ELEVATION_DEFAULT_LIFETIME_US, Int64(365 * 24 * 3600) * 1_000_000)
 
-var session = from_hyphenated("019a0000-0000-7000-8000-000000000001")
-var entered = Elevation(session_id=session, org=org, elevated_at=0, expires_at=10, version=1)
-assert_true(entered.is_live(9))
-assert_false(entered.is_live(10))
+    var strict = SessionPolicy(
+        org=org, idle_timeout_s=900, absolute_timeout_s=3600, enforce_2fa=True, updated_at=0, version=1
+    )
+    assert_equal(elevation_lifetime_us(strict), Int64(900) * 1_000_000)
+    assert_false(timeout_is_valid(-1))
+    assert_false(timeout_is_valid(SESSION_TIMEOUT_MAX_S + 1))
 
-var person = from_hyphenated("019a0000-0000-7000-8000-000000000010")
-var pending = SecondFactor(
-    user_id=person, org=org, secret_b32="JBSWY3DPEHPK3PXP", enabled=False,
-    recovery_hashes="[]", created_at=0, confirmed_at=0, version=1,
-)
-assert_false(pending.is_enabled())
+    var session = from_hyphenated("019a0000-0000-7000-8000-000000000001")
+    var entered = Elevation(session_id=session, org=org, elevated_at=0, expires_at=10, version=1)
+    assert_true(entered.is_live(9))
+    assert_false(entered.is_live(10))
+
+    var person = from_hyphenated("019a0000-0000-7000-8000-000000000010")
+    var pending = SecondFactor(
+        user_id=person, org=org, secret_b32="JBSWY3DPEHPK3PXP", enabled=False,
+        recovery_hashes="[]", created_at=0, confirmed_at=0, version=1,
+    )
+    assert_false(pending.is_enabled())
 ```
 
 The stores on SQLite (the shape of a call; `db_sqlite` is not a dependency of
