@@ -131,12 +131,12 @@ mojo_adopted_library(
         "//src/containers:containers",
         "//src/crypto:crypto",
     ],
-    # s2n-tls ships in this package as a static archive (`[native.komira_s2n]`), so `c_deps` and
-    # `native_static` carry it as the facts `mojo_library` gave it: a dependent built with komira's
-    # rules links it.
+    # `c_deps` and `native` carry the older packaging below as the facts `mojo_library` gave it: its C
+    # ships in `http_core_conda` as komira_http_core_native (lib/libkomira_http_core_native.so.1).
+    # The mopm package ships s2n-tls as the static archive of `[native.komira_s2n]` instead.
     c_deps = ["//third_party/s2n-tls:s2n"],
     lib = ":lib",
-    native_static = True,
+    native = ":komira_http_core_native",
     readme = "README.md",
     srcs = glob(["src/http_core/**/*.mojo"]),
     test_srcs = glob(["tests/test_*.mojo"]),
