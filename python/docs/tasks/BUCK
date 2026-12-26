@@ -309,7 +309,6 @@ _FRAMES_ONLY = [
     "55-replace-values-with-null",
     "56-detect-outliers",
     "57-find-duplicate-rows",
-    "58-standardize-inconsistent-category-spellings",
     "59-validate-data-nulls-uniqueness-ranges",
     "6-find-fill-missing-values",
     "60-convert-column-to-numbers",
