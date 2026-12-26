@@ -29,6 +29,7 @@ from physical_plan.physical_plan import (
     SOURCE_JSONL,
     SOURCE_ARROW_IPC,
     SOURCE_GENERATE_SERIES,
+    SOURCE_ORC,
     OP_FILTER,
     OP_PROJECT,
     OP_LIMIT,
@@ -67,6 +68,8 @@ def _source_name(kind: UInt8) -> String:
         return "SOURCE_ARROW_IPC"
     if kind == SOURCE_GENERATE_SERIES:
         return "SOURCE_GENERATE_SERIES"
+    if kind == SOURCE_ORC:
+        return "SOURCE_ORC"
     return "SOURCE_" + String(Int(kind))
 
 
@@ -290,6 +293,15 @@ def _segment_text(seg: SegmentDescPod) -> String:
         out += " step=" + String(g.step)
         out += " step_months=" + String(g.step_months)
         out += " inclusive=" + String(g.inclusive)
+    elif seg.source_kind == SOURCE_ORC:
+        ref s = seg.source_spec
+        out += " path=" + s.orc_path + " columns=["
+        for i in range(s.orc_schema.num_columns()):
+            if i > 0:
+                out += ", "
+            out += s.orc_schema.field_name(i) + ":"
+            out += String(s.orc_schema.field_arrow_type(i))
+        out += "]"
     else:
         out += " from="
         for i in range(len(seg.source_spec.dep_seg_ids)):

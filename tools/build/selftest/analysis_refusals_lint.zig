@@ -24,6 +24,11 @@
 //!     package is refused: Python that is no test fills no cell
 //!     (`python_not_test`). Catches a lint that counts no Python test, and
 //!     one that counts every Python target.
+//!   - The surface capability matrix and the Node tests
+//!     (tools/build/tests/negative/surface_capability_matrix/node): a stand-in
+//!     polars_e2e package holds a node_binding_test. A matrix whose one
+//!     filled cell names it, with a floor of 1, analyses: the Node test is
+//!     counted (`counted`). Catches a lint that counts no Node test.
 const std = @import("std");
 const lib = @import("lib/lib.zig");
 
@@ -99,10 +104,12 @@ const ROWS = [_]lib.Row{
 const E = "tests//functional/surface_capability_matrix/src/tests/e2e";
 const D = "tools/build/tests/negative/surface_capability_matrix";
 const P = "tests//negative/surface_capability_matrix/python";
+const N = "tests//negative/surface_capability_matrix/node";
 
 fn body(c: *lib.Ctx) !void {
     try c.refusals(&ROWS);
     try pythonTests(c);
+    try nodeTests(c);
     const tree = c.scratchTree() catch return;
     try lib.scratch.copy(tree, D ++ "/dangling.BUCK", D ++ "/dangling/BUCK");
     try lib.scratch.copy(tree, D ++ "/incompatible.BUCK", D ++ "/incompatible/BUCK");
@@ -137,6 +144,16 @@ fn pythonTests(c: *lib.Ctx) !void {
             .text = "matrix row 5 (pandas, errors): " ++ P ++ "/src/tests/e2e/pandas_e2e:package is no test",
         },
     });
+}
+
+/// A Node test fills a cell.
+fn nodeTests(c: *lib.Ctx) !void {
+    const res = try c.run(&.{ "audit", "providers", N ++ ":counted" }, .{});
+    if (res.ok()) {
+        c.pass("surface_capability_matrix_node_counted: {s}:counted analyses, its node_binding_test cell counted against a floor of 1", .{N});
+    } else {
+        c.fail("surface_capability_matrix_node_counted: {s}:counted must analyse, a node_binding_test filling its one cell (see {s}); its last lines:\n{s}", .{ N, res.log, lib.text.tail(res.stderr, 12) });
+    }
 }
 
 pub fn main() u8 {

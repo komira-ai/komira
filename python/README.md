@@ -70,7 +70,7 @@ import pyarrow.parquet as pq
 import komira
 
 print(komira.__version__)     # the installed version
-print(komira.abi_version())   # the engine's C ABI version: 1015 is 1.15
+print(komira.abi_version())   # the engine's C ABI version: 1016 is 1.16
 
 # A small Parquet file to query: six days of weather in three cities.
 weather = pa.table({
@@ -117,7 +117,7 @@ It prints:
 
 ```text
 0.1.1623
-1015
+1016
 [{'days': 6, 'rain': 9.5}]
 city: string
 days: int64 not null
@@ -249,6 +249,18 @@ package, and each compares what it prints with that file, every line.
   - A credential of another store than the location's, and a setting or a
     credential other than `AMBIENT` on a local path, raise `ValueError` when
     the source is built.
+  - A source is also what the Parquet readers take: `komira.read_parquet(source)` and
+    `komira.pl.scan_parquet(source)`, local or of an object store. The reader
+    seals the credential and binds the source on the session under a new
+    name, `#frame-source-<n>`. For an object store the frame's plan holds that
+    name, the object keys and the schema, never a credential, an endpoint or
+    a bucket; for a local path it holds the files' paths.
+    `komira.read_csv`, `read_json`, `komira.pl.scan_csv` and `scan_ndjson`
+    read a source of a local path as that path, and refuse one of an object
+    store (`UnsupportedOperation`, `BIND_SOURCE_UNSUPPORTED`: the engine does
+    not read CSV or JSON objects from an object store yet) and one of any
+    other URL, `https://` among them (`STORAGE_URL_REFUSED`). A frame source
+    needs libkomira ABI 1.15.
   - The page [How do I read Parquet or CSV files from S3?](https://github.com/komira-ai/komira/blob/main/python/docs/tasks/31-read-parquet-csv-files-s3/page.md)
     shows a complete program, which the pull request check runs.
 - `Session.sql(query)` runs one SQL statement over the session's tables and
@@ -390,7 +402,7 @@ by `import komira`.
 - Iceberg tables: reading one, and writing to one by its name in a catalog.
 - Of object stores: `https://` locations, CSV or JSON objects,
   a URL written in the SQL text (`FROM 's3://...'`), the DataFrame readers
-  on a URL, `COPY ... TO` a URL, the process's own identity (`AMBIENT`),
+  on a URL string (a `komira.files` source is read, for Parquet), `COPY ... TO` a URL, the process's own identity (`AMBIENT`),
   `ANONYMOUS` or `AwsProfile` on `s3://`, and `ANONYMOUS` or
   `GcpServiceAccount` on `gs://` (komira-ai/komira#2337).
 - Python user functions: no verb takes one and no query runs one yet.

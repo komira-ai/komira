@@ -62,7 +62,7 @@ Fixed before this design, and not reopened here:
   around it.
 - **Sources are values** ([credentials_and_writes.md](credentials_and_writes.md), decision 12).
   The owner prefers one `files` source to a reader name per format. In Mojo the frame reads a
-  source, and the `files` value is the one that later carries a credential (slice 4).
+  source, and the `files` value carries a credential (slice 4's `scan_parquet(Files)`).
 - **The Mojo rules** of [AGENTS.md](../../AGENTS.md) and
   [mojo_safety_and_idioms.md](mojo_safety_and_idioms.md) hold for every new line.
 
@@ -71,7 +71,7 @@ Fixed before this design, and not reopened here:
 - **the shared library**: `libkomira` (`libkomira.so` on Linux, `libkomira.dylib` on macOS), the
   engine built once as one library with a C interface. The Python wheel carries it today.
 - **C interface**: the functions the shared library exports, one row each in
-  `src/so/abi/komira.tsv` (ABI 1.15 on `main`).
+  `src/so/abi/komira.tsv` (ABI 1.16 on `main`).
 - **form**: one way to write a program: a language and the part of komira it uses. This is the word
   of the task-examples design ([task_examples_languages.md](task_examples_languages.md)), which
   gives each form its own tree of task examples and its own tab on a task page. Mojo has two forms
@@ -191,16 +191,16 @@ call is one the C interface already has.
 | `from_epoch(column, time_unit = "s") -> Expr` | an integer column read as a count since 1970-01-01: a Datetime, or a Date for `"d"` | none |
 | `Expr.str.strip_chars`, `strip_chars_start` and `strip_chars_end`, and `+` of two Strings | polars' trims of whitespace or of the characters given, and the join of two Strings (or a String and a literal), NULL where either is; each an `Expr` | none |
 | `when(condition).then(value)...otherwise(value)`, `Expr.over(partition_by, *, order_by, ...)` and `Expr.rank(method, *, descending, seed)` | polars' CASE and windows, each an `Expr`: an aggregate inside `over` is its partition's, broadcast over its rows, and one beside a column in `select`, `with_columns` or `filter` is the whole frame's | none |
-| `files(location: String) -> Files`, and `Files.location()` | a source value; it does no I/O. `scan_parquet` makes its location the same way, and slice 4 gives it a credential | none: it holds the location |
+| `files(location, *, credential, endpoint, region, url_style) -> Files`, and `Files.location()` | a source value; it does no I/O. `scan_parquet(String)` makes its location the same way; `credential` is a `Credential` (`aws_keys`, `gcp_token`, `azure_key`, `azure_sas`, `ambient`, `anonymous`) that writes `<set>` for each secret | none: it holds the location, the credential and the `WireBoundSource` bytes |
+| `scan_parquet(source: Files)`, `scan_csv(source: Files, ...)` and `scan_ndjson(source: Files)` | a Parquet frame over a local or object-store source: at `collect` or a sink its credential is sealed on the frame's private `Session`, the source bound there as `#frame-source-<n>`, and the plan built over the bound table's Parquet source. CSV and JSON take only a local source, read as a path, and refuse a URL one before the library is called (`BIND_SOURCE_UNSUPPORTED` for an object store, `STORAGE_URL_REFUSED` for any other URL) | `komira_credential_add`, `_set` and `_seal` (1.2), `komira_bind_source` (1.14), `komira_bound_source` (1.15); a library older than 1.15 is refused (`LIBRARY_VERSION_UNSUPPORTED`) before anything is sealed |
 | `Result`, and `Result(table)` | the answer of `collect`: `num_rows()`, `num_columns()`, `column_names()`, `table()` (a `ref [self] Table`), and `Writable` for `print` | the stream's batches, read once and released (§3) |
 | `KomiraError`, `Stage`, `stage_of` and the codes, from `komira_error` | what each call raises: `stage`, `code`, `step`, `status` and `message` (Errors, below) | `komira_last_error` (1.0), `komira_last_error_code` and `komira_last_error_step` (1.7) |
 
 `Session`, one engine in the shared library, is private (`komira._session`): the SDK-removal step
 of slice 3 removed `Session.sql` and `Session.add_sql_binding`, so a user has nothing to call on
 it, and each `collect` and sink opens its own (`komira_ctx_new`, 1.0; `komira_ctx_free` on drop). A frame takes no
-engine options until a change needs them, as polars' `collect` takes none. `files` stays: slice 4
-makes `scan_parquet` take a `files` value as well as a path, so a frame reads a remote source with
-its credential. The behaviour, as the package README states it:
+engine options until a change needs them, as polars' `collect` takes none. `scan_parquet` takes a
+`files` value as well as a path, so a frame reads a remote source with its credential. The behaviour, as the package README states it:
 - **The frame follows polars**, and komira's Python frames (`komira.pl`): output names (a column
   keeps its name, an expression takes its leftmost input's, an aggregate its input's, `len()` is
   `len`), `filter(a, b)` keeps the rows where every predicate is true, `with_columns` replaces in
@@ -223,8 +223,10 @@ its credential. The behaviour, as the package README states it:
     through `HOME`, and a relative path is made absolute against the working directory and
     normalized when `files` is called, as Python's `komira.files` does.
   - A URL (`s3://`, `gs://`, `az://`, `abfs://`, `abfss://`) keeps its text, with its scheme
-    lower-cased. `files` names no credential until slice 4, and `scan_parquet` reads local files
-    only and refuses a URL until then.
+    lower-cased. `files` takes `credential=`, `endpoint=`, `region=` and `url_style=` as Python's
+    does and checks them before any call; `scan_parquet(String)` reads local files only and
+    refuses a URL, while `scan_parquet(Files)` reads local and object-store files through the
+    session's bound source.
 - **CSV and JSON, and writing files.** **EXISTS** (slice 3's readers and writers). `scan_csv`
   and `scan_ndjson` read them, with the column types the library infers (`komira_csv_binding`,
   `komira_json_binding`); `sink_parquet`, `sink_csv` and `sink_ndjson` write a frame's rows
@@ -1176,7 +1178,7 @@ The task pages ([docs/tasks/](../tasks/README.md)) follow
 - **How many of the catalogue's tasks the Mojo form can show.** The tasks komira.pl's verbs can
   write, once slice 3 has them; task_examples_languages.md counts them per form. Ranks 22, 89 and 90
   store rows in a database with Python's `sqlite3`, and komira writes to no database. Ranks 31 and
-  93 read cloud storage with a credential, and come once `files` names one (slice 4). This design
+  93 read cloud storage with a credential, and come once their object-store source is read (slice 4). This design
   does not count them again.
 
 ## 10. Tests of `komira` itself
@@ -1193,7 +1195,10 @@ each holds):
 - `test_refusals`: each refusal of libkomira itself, with its stage, code, step and status,
   reached through a frame or a plan the test builds, not SQL text. A URL the library does not
   read is `STORAGE_URL_REFUSED`; `CREDENTIALS_NOT_FOUND` comes back in slice 4, through a frame
-  over a `files` value, since no frame reads a remote file until then;
+  over a `files` value, since no frame reads a remote file until then; `test_files_sources`
+  holds a `files` source read by the frames (the bound local source, CSV and JSON from a local
+  source, the refusals of a remote one before any request) and `test_credentials` the credential
+  values;
 - `test_no_sql`: no call the package makes or requires of a library is a SQL call;
 - `test_library`: the checks before the library is used (a missing library, an old or foreign ABI,
   a missing call, the CPU flags) and every way a refusal is read, against stand-in libraries the
@@ -1318,6 +1323,14 @@ These are engineering choices, not the owner's. Each says what the design does a
   - the result printed as a table.
 
   Each is the behaviour of `python/komira` on `main`, over the same C calls.
+- **Slice 4, status: credentials and `scan_parquet(Files)` exist; cancel and progress were done
+  earlier.** `files` takes a `Credential`, `scan_parquet`, `scan_csv` and `scan_ndjson` take a
+  `Files` value, and a Parquet frame over one binds it on its own `Session` as
+  `#frame-source-<n>` through `komira_bind_source` and reads its source with
+  `komira_bound_source` (ABI 1.15). The calls are optional by minor version: a library of ABI 1.11
+  to 1.14 still runs frames over String paths and refuses a `files` source by naming
+  `komira_bound_source`. CSV and JSON take a local source only. Not done: an AWS profile, a Google
+  service account and the catalog credentials (`BearerToken`, OAuth) as Mojo values.
 - **The SDK-removal step also made `Session` private, and `files` stays for slice 4.** Without
   `sql` and `add_sql_binding` a user has nothing to call on a `Session`; `collect` opens its own.
   Engine options on a frame wait for a change that needs them (B20).

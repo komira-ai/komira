@@ -65,10 +65,13 @@ held in memory, which `Session.register` hands it from a frame or any object
 with the Arrow PyCapsule stream interface.
 `add_sql_binding` (ABI 1.10) binds a SQL name to the bytes of a
 `WireBoundSource`, which `Session.add_sql_binding` makes of a `komira.files`
-source after it seals the source's credential. `csv_binding` takes a `skip`
-of lines to skip at the start of the file: 0 calls `komira_csv_binding`, which
-every library has, and a positive one `komira_csv_binding_with_skip` of ABI
-1.15.
+source after it seals the source's credential. `bind_source` (ABI 1.14) is
+the same call under the name of what it does, and `bound_source` (ABI 1.15)
+answers the `WireParquetSource` bytes of a name so bound, which a frame
+reader builds its scan from (`Session._bind_frame_source`). `csv_binding` takes
+a `skip` of lines to skip at the start of the file: 0 calls
+`komira_csv_binding`, which every library has, and a positive one
+`komira_csv_binding_with_skip` of ABI 1.16.
 """
 
 from __future__ import annotations
@@ -201,8 +204,14 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_int32],
     ),
     "komira_arrow_binding": (13, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
+    "komira_bind_source": (
+        14,
+        ctypes.c_int32,
+        [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_int32],
+    ),
+    "komira_bound_source": (15, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
     "komira_csv_binding_with_skip": (
-        15,
+        16,
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint8, ctypes.c_int32, ctypes.c_int32, ctypes.c_int64] + _Out,
     ),
@@ -646,7 +655,7 @@ class Native:
         skip: int = 0,
     ) -> bytes:
         """The `WireScanBinding` bytes of the CSV file at `path`, read after
-        its first `skip` lines; a non-zero `skip` needs ABI 1.15."""
+        its first `skip` lines; a non-zero `skip` needs ABI 1.16."""
         k = _skip(skip)
         c_path = _c_path(path)
         d, h, a = _delimiter(delimiter), _flag("has_header", has_header), _flag("all_varchar", all_varchar)
@@ -795,6 +804,25 @@ class Native:
         if not isinstance(source, bytes):
             raise TypeError("source must be bytes, not {}".format(type(source).__name__))
         self._check(op, ctx, fn(ctx, _c_string("name", name), source, len(source), scope))
+
+    def bind_source(self, ctx: int, name: str, source: bytes, scope: int = KOMIRA_BIND_SESSION) -> None:
+        """Binds the name `name` on the context to the source `source`, the
+        bytes of a `WireBoundSource` (which may hold NUL bytes), in `scope`,
+        so that a plan can scan it: `add_sql_binding` under the name of what
+        it does. Needs ABI 1.14."""
+        op = "komira_bind_source"
+        fn = self._fn(op)
+        if not isinstance(source, bytes):
+            raise TypeError("source must be bytes, not {}".format(type(source).__name__))
+        self._check(op, ctx, fn(ctx, _c_string("name", name), source, len(source), scope))
+
+    def bound_source(self, ctx: int, name: str) -> bytes:
+        """The `WireParquetSource` bytes of the table `name` that
+        `bind_source` bound on the context: the object keys, the schema and
+        the binding's name for an object-store source, the local files for a
+        local one. Needs ABI 1.15."""
+        c_name = _c_string("name", name)
+        return self._out("komira_bound_source", ctx, lambda fn, b, c, n: fn(ctx, c_name, b, c, n))
 
     def _out(self, op: str, ctx: int, call: Callable[[ctypes._CFuncPtr, object, int, object], int]) -> bytes:
         """The bytes of the two-call `op`, or its KomiraError."""

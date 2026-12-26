@@ -48,7 +48,9 @@
  * And it binds tables with komira_bind_source and with komira_add_sql_binding,
  * the same call under two names: a WireBoundSource it encodes by hand names a
  * local Parquet file, SQL reads the table by name, and a second binding of the
- * name replaces it (binding_cases.h, run through each name).
+ * name replaces it (binding_cases.h, run through each name). It reads a bound
+ * table back with komira_bound_source: a local binding answers its source, an
+ * unbound name and a CSV table are refused by name.
  *
  * Exit 0 only if every check holds; each failure prints one line. */
 #include <dlfcn.h>
@@ -100,6 +102,7 @@ DECLARE(komira_plan_stream);
 DECLARE(komira_plan_stream_run);
 DECLARE(komira_register_arrow_stream);
 DECLARE(komira_bind_source);
+DECLARE(komira_bound_source);
 DECLARE(komira_add_sql_binding);
 DECLARE(komira_csv_binding_with_skip);
 
@@ -143,6 +146,7 @@ static int bind_all(void *lib) {
     BIND(komira_plan_stream_run);
     BIND(komira_register_arrow_stream);
     BIND(komira_bind_source);
+    BIND(komira_bound_source);
     BIND(komira_add_sql_binding);
     BIND(komira_csv_binding_with_skip);
 #undef BIND
@@ -167,9 +171,12 @@ _Static_assert(KOMIRA_MAX_INPUT_BYTES == 64 * 1024 * 1024, "KOMIRA_MAX_INPUT_BYT
 _Static_assert(KOMIRA_BIND_SESSION == 1, "KOMIRA_BIND_SESSION");
 _Static_assert(KOMIRA_CRED_AWS_KEYS == 1, "KOMIRA_CRED_AWS_KEYS");
 _Static_assert(KOMIRA_CRED_OAUTH2_CLIENT == 8, "KOMIRA_CRED_OAUTH2_CLIENT");
+_Static_assert(KOMIRA_CRED_PASSWORD == 9, "KOMIRA_CRED_PASSWORD");
 _Static_assert(KOMIRA_FIELD_KEY_ID == 1, "KOMIRA_FIELD_KEY_ID");
 _Static_assert(KOMIRA_FIELD_SECRET == 2, "KOMIRA_FIELD_SECRET");
 _Static_assert(KOMIRA_FIELD_TOKEN_URL == 13, "KOMIRA_FIELD_TOKEN_URL");
+_Static_assert(KOMIRA_FIELD_USER == 14, "KOMIRA_FIELD_USER");
+_Static_assert(KOMIRA_FIELD_PASSWORD == 15, "KOMIRA_FIELD_PASSWORD");
 /* The header's Arrow structs have the layout of the Arrow specification. */
 _Static_assert(sizeof(struct ArrowArrayStream) == 5 * sizeof(void *), "ArrowArrayStream");
 _Static_assert(sizeof(struct ArrowSchema) == 9 * 8, "ArrowSchema");
@@ -1242,5 +1249,6 @@ int main(void) {
     arrow_stream_cases();
     binding_cases(p_komira_bind_source, "komira_bind_source");
     binding_cases(p_komira_add_sql_binding, "komira_add_sql_binding");
+    bound_source_cases();
     return failures == 0 ? 0 : 1;
 }
