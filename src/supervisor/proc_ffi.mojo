@@ -554,3 +554,134 @@ def proc_kqueue_exit_wait(pid: Int32, timeout_ms: Int32) -> Int32:
     return external_call["komira_proc_kqueue_exit_wait", Int32](
         pid, timeout_ms
     )
+
+
+# -----------------------------------------------------------------------------
+# komira_proc_launch (_proc_launch_shim.c): spawn on given descriptors, in a
+# new session, as given ids. The flag bits are this file's ABI with that shim
+# (KOMIRA_LAUNCH_* there); 1 and 2 mean what SPAWN_OWN_PGROUP and
+# SPAWN_DEFAULT_SIGNALS mean.
+# -----------------------------------------------------------------------------
+comptime LAUNCH_NEW_SESSION: Int32 = Int32(4)
+comptime LAUNCH_DISCLAIM: Int32 = Int32(8)
+comptime LAUNCH_IDS: Int32 = Int32(16)
+
+
+# FFI-BOUNDARY: the shim reads the path, cwd, blobs and groups (all owned by
+# the caller) during the call and keeps no pointer; it writes `out_pid`, a
+# caller stack slot. The descriptors stay the caller's; the child gets copies.
+def proc_launch(
+    path: String,
+    mut argv_blob: List[UInt8],
+    argc: Int,
+    mut env_blob: List[UInt8],
+    envc: Int,
+    cwd: String,
+    has_cwd: Bool,
+    flags: Int32,
+    stdin_fd: Int32,
+    stdout_fd: Int32,
+    stderr_fd: Int32,
+    uid: UInt32,
+    gid: UInt32,
+    mut groups: List[UInt32],
+    ngroups: Int,
+    mut out_pid: Int32,
+) -> Int32:
+    """Fork and start `path` with the given descriptors as its fd 0, 1 and 2.
+    Returns 0 (with `out_pid` written) or -errno, with no child left behind.
+    `groups` holds at least one element (the shim reads `ngroups` of them)."""
+    # SAFETY: path_local / cwd_local are owned locals whose NUL-terminated
+    # bytes the shim reads during the call; the blobs and `groups` are caller
+    # Lists, each non-empty, read during the call only (the forked child
+    # copies them with the address space); out_pid is a stack slot the shim
+    # writes. Nothing escapes; every source is anchored past the call below.
+    var path_local = path
+    var path_ptr = path_local.as_c_string_slice().unsafe_ptr()
+    var cwd_local = cwd
+    var cwd_ptr = cwd_local.as_c_string_slice().unsafe_ptr()
+    var pid_ptr = UnsafePointer(to=out_pid)
+    var rc = external_call["komira_proc_launch", Int32](
+        path_ptr,
+        argv_blob.unsafe_ptr(),
+        Int32(argc),
+        env_blob.unsafe_ptr(),
+        Int32(envc),
+        cwd_ptr,
+        Int32(1) if has_cwd else Int32(0),
+        flags,
+        stdin_fd,
+        stdout_fd,
+        stderr_fd,
+        uid,
+        gid,
+        groups.unsafe_ptr(),
+        Int32(ngroups),
+        pid_ptr,
+    )
+    _ = path_local
+    _ = cwd_local
+    _ = argv_blob[0]
+    _ = env_blob[0]
+    _ = groups[0]
+    _ = out_pid
+    return rc
+
+
+def proc_responsible_pid(pid: Int32) -> Int32:
+    """macOS: the pid held responsible for `pid` under TCC, or -errno;
+    -ENOTSUP elsewhere. Scalars only."""
+    return external_call["komira_proc_responsible_pid", Int32](pid)
+
+
+# FFI-BOUNDARY: the shim writes the two caller stack slots during the call
+# and keeps no pointer; nothing is allocated.
+def proc_bsd_identity(
+    pid: Int32, mut out_start: UInt64, mut out_zombie: Int32
+) -> Int32:
+    """macOS: the start time of `pid` (microseconds since the epoch) and
+    whether it is a zombie. 0, or -ESRCH; -ENOTSUP off macOS."""
+    # SAFETY: out_start / out_zombie are caller stack slots the shim writes
+    # during the call and keeps no pointer to; both outlive the call.
+    var rc = external_call["komira_proc_bsd_identity", Int32](
+        pid, UnsafePointer(to=out_start), UnsafePointer(to=out_zombie)
+    )
+    _ = out_start
+    _ = out_zombie
+    return rc
+
+
+# FFI-BOUNDARY: the shim opens, reads to end of file and closes the stat file
+# itself, writing at most `len(buf)` bytes into the caller's list during the
+# call; it keeps no pointer.
+def proc_read_stat(pid: Int32, mut buf: List[UInt8]) -> Int:
+    """Linux: read `/proc/<pid>/stat` into `buf`. The byte count, or -errno;
+    -ENOTSUP off Linux. `buf` is non-empty."""
+    # SAFETY: `buf` is a caller List of len(buf) bytes that outlives the call;
+    # the shim writes at most that many and keeps no pointer.
+    var n = external_call["komira_proc_read_stat", Int](
+        pid, buf.unsafe_ptr(), Int64(len(buf))
+    )
+    _ = buf[0]
+    return Int(n)
+
+
+# FFI-BOUNDARY: the shim writes two caller stack slots during the call and
+# keeps no pointer. On 0 the caller owns both descriptors and closes them.
+def proc_pipe(mut out_read: Int32, mut out_write: Int32) -> Int32:
+    """A pipe whose ends are close-on-exec: 0 with `out_read` and `out_write`
+    written, or -errno with nothing open."""
+    # SAFETY: out_read / out_write are caller slots that outlive the call; the
+    # shim writes them once each and keeps no pointer.
+    var rc = external_call["komira_proc_pipe", Int32](
+        UnsafePointer(to=out_read), UnsafePointer(to=out_write)
+    )
+    _ = out_read
+    _ = out_write
+    return rc
+
+
+# FFI-BOUNDARY: a scalar in, a scalar out; F_GETFD stays in the shim.
+def proc_fd_is_open(fd: Int32) -> Bool:
+    """Whether `fd` names an open descriptor of this process."""
+    return external_call["komira_proc_fd_is_open", Int32](fd) == Int32(1)

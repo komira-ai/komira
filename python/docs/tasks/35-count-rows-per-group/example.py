@@ -12,17 +12,13 @@ Path("orders.csv").write_text(
     "5,Bo,west,150\n"
 )
 
-# SQL: count(*) per GROUP BY key.
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    per_region = s.sql(
-        "SELECT region, count(*) AS orders FROM orders"
-        " GROUP BY region ORDER BY orders DESC, region"
-    )
-    print(per_region.to_arrow().to_pylist())
-
-# pandas-shaped: groupby(...).size() has the keys and a column named size.
+# pandas-shaped: agg with "size" counts the rows of each group under the name
+# you give; sort_values ranks the groups, most rows first and ties by name.
 df = komira.read_csv("orders.csv")
+per_region = df.groupby("region").agg(orders=("order_id", "size"))
+print(per_region.sort_values(["orders", "region"], ascending=[False, True]).materialize().to_arrow().to_pylist())
+
+# groupby(...).size() has the keys and a column named size.
 print(df.groupby("region").size().materialize().to_arrow().to_pylist())
 
 busiest = df.groupby("region").size().sort_values(["size", "region"], ascending=[False, True])

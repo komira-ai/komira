@@ -74,10 +74,10 @@ the library a spelling copies.
 
 | format | pandas-shaped reader | polars-shaped reader (`komira.pl`, lazy only) | SQL table function | SQL name |
 |---|---|---|---|---|
-| Parquet | `komira.read_parquet(path)` **EXISTS**; URLs **PLANNED** in 4, with `storage_options=` in 4b. Mirrors pandas `read_parquet` | `komira.pl.scan_parquet(path)` **EXISTS**; URLs in 4 and 4b. Mirrors polars `scan_parquet` | `read_parquet('...')`, `FROM '....parquet'` **EXISTS**; URLs **PLANNED** in 3. Mirrors DuckDB | `s.register_parquet(name, path)` **EXISTS**; URL shapes (Q3) in 3 and 4b |
+| Parquet | `komira.read_parquet(path)` **EXISTS**, and so does `komira.read_parquet(komira.files(...))`, local or of an object store; bare URLs **PLANNED** in 4, with `storage_options=` in 4b. Mirrors pandas `read_parquet` | `komira.pl.scan_parquet(path)` **EXISTS**, and so does `scan_parquet(komira.files(...))`; bare URLs in 4 and 4b. Mirrors polars `scan_parquet` | `read_parquet('...')`, `FROM '....parquet'` **EXISTS**; URLs **PLANNED** in 3. Mirrors DuckDB | `s.register_parquet(name, path)` **EXISTS**; URL shapes (Q3) in 3 and 4b |
 | CSV | `komira.read_csv(path, sep=, header=)` **EXISTS**; URLs **PLANNED** in 5a | `komira.pl.scan_csv(path, separator=, has_header=)` **EXISTS**; URLs in 5a | `read_csv`, `read_csv_auto`, `FROM '....csv'` **EXISTS**; URLs in 5a | `s.register_csv(name, path, delimiter=, header=, all_varchar=)` **EXISTS**; URL shapes in 5a |
-| JSON Lines | `komira.read_json(path, lines=True)` **EXISTS**; URLs **PLANNED** in 5b | `komira.pl.scan_ndjson(path)` **EXISTS**; URLs in 5b | `read_json`, `read_ndjson`, `read_json_auto`, `FROM '....jsonl'` (and `.json`, `.ndjson`) **EXISTS**, newline-delimited only; URLs in 5b | `s.register_json(name, path)` **EXISTS**, newline-delimited; URL shapes in 5b |
-| JSON, one document or an array | `read_json(path)` without `lines=True` is refused by name today (`UnsupportedOperation`). **NOT PLANNED**: none of the four ranks asks for it, and adding it is additive | **NOT PLANNED**: polars reads one JSON document only eagerly (`read_json`, no `scan_json`), and `komira.pl` has no eager frame | `read_json(..., format='array')` is refused by name today. **NOT PLANNED**, as on the left | none for one document, as for the reader |
+| JSON Lines | `komira.read_json(path, lines=True)` **EXISTS**; URLs **PLANNED** in 5b | `komira.pl.scan_ndjson(path)` **EXISTS**; URLs in 5b | `read_json`, `read_ndjson`, `read_json_auto`, `FROM '....jsonl'` (and `.json`, `.ndjson`) **EXISTS**; URLs in 5b | `s.register_json(name, path)` **EXISTS**; URL shapes in 5b |
+| JSON, one array of records | `komira.read_json(path)` (`lines=False`, the default) **EXISTS** for a local file, one level of nested objects as struct columns; a URL is refused as for JSON Lines, and reading one from an object store is **NOT PLANNED**: none of the four ranks asks for it, and adding it is additive | **NOT PLANNED**: polars reads one JSON document only eagerly (`read_json`, no `scan_json`), and `komira.pl` has no eager frame | `read_json(..., format='array')`, and `read_json(path)` on a file that starts with `[`, **EXISTS** for a local file; URLs **NOT PLANNED**, as on the left | `s.register_json(name, path)` reads an array file too; URLs **NOT PLANNED** |
 | Avro | **NOT PLANNED**: pandas has no Avro reader, so there is nothing to mirror | **NOT PLANNED**: polars reads Avro only eagerly (`read_avro`, no `scan_avro`), and `komira.pl` has no eager frame. `komira.pl.read_avro` is refused with a message that says komira does not read Avro files (slice 1) | `read_avro('...')` parses and binds its schema from the container header, then lowering refuses the scan (`LOWERING_UNCUTTABLE_NODE`, which `test_lower_refusals.mojo` asserts); no SQL-level test runs it. **NOT PLANNED** here: it needs an Avro arm in lowering, and no rank asks for it. Mirrors DuckDB's avro extension | none |
 | ORC | **NOT PLANNED**: pandas has `read_orc`, and the engine has an ORC reader (`src/orc`), but lowering refuses it, as it refuses every source other than Parquet, CSV, JSON Lines, in-memory data and Iceberg (`lowering/cut_scan.mojo`, `LOWERING_UNCUTTABLE_NODE`), and no rank asks for it. A later `komira.read_orc` would mirror pandas | **NOT PLANNED**: polars has no ORC reader | **NOT PLANNED**: DuckDB has no ORC reader, so SQL has no name to mirror | none |
 | Arrow IPC (Feather) | **NOT PLANNED**: pandas has `read_feather`, but the engine has no IPC file scan, only IPC codecs (`src/arrow_ipc`) | **NOT PLANNED**: polars has `scan_ipc`; `komira.pl.read_ipc` is refused with a message that says komira does not read Arrow IPC files and points at `Session.register` of a table pyarrow reads (slice 1) | **NOT PLANNED**: DuckDB's core has no `read_arrow` | none |
@@ -195,8 +195,10 @@ What a user meets today:
   `PLAN_WIRE_UNSUPPORTED_REMOTE_FS` (`plan_wire_codec.mojo`). A scan of a source bound on the session
   is carried by its binding's name (`WireParquetSource.bound_source`) and read through the session's
   store by `komira_plan_stream`. The DataFrame readers build a plan and send it through
-  `komira_plan_stream`, so they cannot read a URL they have not bound until the wire can say how to
-  reach it. `WireParquetSource` has no `access` field and `WireWriteTarget` has `path`, `format` and
+  `komira_plan_stream`: given a `komira.files` source, `komira.read_parquet` and
+  `komira.pl.scan_parquet` bind it on the session under a name `#frame-source-<n>`
+  (`komira_bind_source`), take its `WireParquetSource` from `komira_bound_source` and scan that name;
+  they cannot read a bare URL they have not bound until the wire can say how to reach it. `WireParquetSource` has no `access` field and `WireWriteTarget` has `path`, `format` and
   `codec` only ([src/plan_proto/plan.proto](../../src/plan_proto/plan.proto)). The envelope format
   versions accepted are 4 and 5.
 - **CSV and JSON scans** read a local file by path. `CsvSourceSpec` and the JSONL spec carry no file
@@ -850,6 +852,10 @@ except where the table at the end says so.
   changes nothing for it; a frame of a glob keeps its files after an object is added, and an object
   deleted or rewritten after the frame was created gives `STORAGE_NOT_FOUND` or
   `STORAGE_OBJECT_CHANGED` at the terminal (decision 9). Moves: it removes `probe_read_parquet_url.py`. No status change.
+  The `komira.files` half is built without `access` and without a format version: the reader binds
+  the source and scans its name (`WireParquetSource.bound_source`, ABI 1.15 `komira_bound_source`);
+  `komira.read_csv`, `read_json`, `komira.pl.scan_csv` and `scan_ndjson` read a local source as a path
+  and refuse an object-store one (`BIND_SOURCE_UNSUPPORTED`).
 - **Slice 4b: `storage_options=` on the Parquet readers** (decision 8, Q1). `komira.read_parquet` takes
   pandas' keys and `komira.pl.scan_parquet` polars' keys. The SDK seals the credential keys under a
   generated `storage-options-<n>` name on the session and maps the rest to settings. The prefix is

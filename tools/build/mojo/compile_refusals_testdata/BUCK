@@ -1,5 +1,5 @@
 load("@komira//tools/build/mojo:compile_refusals.bzl", "mojo_compile_refusals")
-load("@komira//tools/build/mojo:defs.bzl", "mojo_binary")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 load("@komira//tools/build/mojo:run_check.bzl", "run_check_wired")
 
 # The probe of docs/design/komira_direct.md, section 2 ("The probe", "The
@@ -45,5 +45,27 @@ mojo_compile_refusals(
         "fixtures/literal_of_another_type.mojo": "no matching method in call to '__gt__'",
         "fixtures/no_such_column.mojo": "constraint failed: komira_direct: the schema has no column of this name",
         "fixtures/sum_of_non_number.mojo": "constraint failed: komira_direct: sum_of needs a numeric column",
+    },
+)
+
+# A fixture that imports a library through `deps`: the library's .mojoc and
+# its closure are on the fixture's `-I`, and the library's own check refuses
+# the fixture.
+mojo_library(
+    name = "deps_lib",
+    srcs = [
+        "deps_lib/__init__.mojo",
+        "deps_lib/checked.mojo",
+    ],
+    conda = False,
+    import_name = "compile_refusals_dep",
+    readme = False,
+)
+
+mojo_compile_refusals(
+    name = "deps",
+    deps = [":deps_lib"],
+    fixtures = {
+        "deps_fixtures/zero.mojo": "constraint failed: compile_refusals deps: n must be positive",
     },
 )
