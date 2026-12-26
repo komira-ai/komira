@@ -347,6 +347,7 @@ LIBRARIES = [
     "//src/tests/conformance/komira_json_conformance:komira_json_conformance",
     "//src/tests/conformance/komira_lowering_rules_conformance:komira_lowering_rules_conformance",
     "//src/tests/conformance/komira_multifile_scan_conformance:komira_multifile_scan_conformance",
+    "//src/tests/conformance/komira_objectstore_conformance:komira_objectstore_conformance",
     "//src/tests/conformance/komira_plan_conformance:komira_plan_conformance",
     "//src/tests/conformance/komira_read_json_conformance:komira_read_json_conformance",
     "//src/tests/conformance/komira_sql_conformance:komira_sql_conformance",

@@ -94,14 +94,21 @@ runtime panics with "Cannot start a runtime from within a runtime"
   programs. The packages that break the rule today are rows of a known-uses file
   (`tools/build/lint/runtime_choice_known.tsv`, one package per line in sorted order). The file only
   shrinks: the lint fails on a row whose package no longer breaks the rule, so each fix removes its
-  row. Its negative cases are the scenarios of `tools/build/lint/runtime_choice_lint_test.zig`, which
-  name each runtime type in a library (rule T15).
+  row. No row is added: the pull request's check reads the file at the change base and at HEAD and
+  refuses a row whose package the base's copy has no row for, naming the row
+  (`tools/build/ci/change/change.zig`, `only_shrinks`), so a new library cannot pass the lint by
+  adding its own row. A package renamed with its row is refused too: a package fixes the rule before
+  it is renamed. The check reads rows only; a package added to the lint's `not_read` or a known-uses
+  file at another path is an edit of `//:runtime_choice_lint` itself, which review reads. Its
+  negative cases are the scenarios of `tools/build/lint/runtime_choice_lint_test.zig`, which name
+  each runtime type in a library (rule T15).
 - **A run-time check**, as in tokio. The C shim of `async_rt` keeps a per-thread "drives a
   runtime" mark (`async_rt/runtime/nested_runtime.mojo`: `mark_thread_drives_runtime`,
   `thread_drives_runtime`). Building a `BlockingRuntime` and `block_on` raise
   `NestedRuntimeError` ("cannot start a runtime on a thread that drives one") on a marked thread,
   so a call that the lint cannot see still fails by name instead of holding a worker. The worker
-  threads of `WorkStealingRuntime` set the mark at start (step 4). The worker threads of
+  threads of `WorkStealingRuntime` set the mark at start (step 4; EXISTS, `_worker_entry` in
+  `src/async_rt/work_stealing/worker.mojo`). The worker threads of
   `PerCoreAsyncRuntime` do not set it yet: an engine scan of S3 objects builds each worker's S3
   store on its first read, on the worker, and the store's `aws_core` transport starts a private
   `BlockingRuntime` (`src/objectstore_s3/s3_fs.mojo`, `_ensure_stores`;
@@ -305,7 +312,7 @@ read; this is the same as `host_probe` today.
 | **LIFO slot** (EXISTS, per worker, `LocalQueue` in `src/async_rt/work_stealing/local_queue.mojo`) | one task, touched only by its worker | 1 | The task already in it moves to the ring. |
 | **Local ring** (EXISTS, per worker, `LocalQueue` and `Stealer` in `local_queue.mojo`) | fixed ring; the owner pushes and pops, other workers steal | 256 | The owner moves 128 tasks and the new one to the global queue in one batch. |
 | **Global queue** (EXISTS, `GlobalQueue` in `src/async_rt/work_stealing/global_queue.mojo`) | intrusive linked list through the task headers, under a mutex, with an atomic length | no storage limit; its length is at most `max_tasks` | It cannot be full ([why](#why-a-wake-never-fails)). |
-| **Spawn limit** (NEW) | count of live tasks | `max_tasks` (config) | `spawn` raises `TaskLimitError` ("work-stealing runtime: task limit reached (max_tasks=N)"). |
+| **Spawn limit** (EXISTS, `WorkStealingRuntime.spawn` in `src/async_rt/work_stealing/runtime.mojo`) | count of live tasks | `max_tasks` (config) | `spawn` raises `TaskLimitError` ("work-stealing runtime: task limit reached (max_tasks=N)"). |
 
 **Where a task goes.**
 
@@ -633,9 +640,13 @@ through `wait_on_address` (EXISTS, `futex` on Linux, `__ulock_wait` on macOS) wi
 - **`notify_one`.** It reads the word with an atomic read-modify-write. If a worker is searching,
   or no worker is parked, it does nothing. Otherwise it takes the mutex, checks again, and wakes
   exactly one worker: the one that parked last. The woken worker starts as a searcher.
-- When a searcher finds work and it was the last searcher, it calls `notify_one`. Wake-ups chain,
-  one at a time. They never wake every worker at once.
-- At most half of the workers search at the same time.
+- When a searcher finds work and it was the last searcher, it looks at every worker's ring and
+  the global queue, and if any holds a task it calls `notify_one`. Wake-ups chain, one at a time.
+  They never wake every worker at once. tokio calls `notify_one` here without the look, so one
+  spawn into a parked runtime wakes two workers, and the second finds nothing; with the look it
+  wakes one. A task pushed after the look calls `notify_one` itself, which now finds no searcher.
+- At most half of the workers (rounded up) search at the same time. The check and the change of
+  the count are one compare-and-swap, so two workers that race cannot both pass it.
 - **Before it parks**, a worker records that it parks. If it was the last searcher, it then looks
   at every worker's ring and LIFO slot, the global queue and the driver once more, and if any has
   a task it calls `notify_one` (tokio's `notify_if_work_pending`). Without that look, a task pushed
@@ -702,7 +713,8 @@ its queues are full, and it returns no result.
 service's share of the host comes from the OS, through the cgroup's `cpu.weight` (and `cpu.max`
 when the host sets a quota). The runtime does not read `cpu.weight`; the host sets it.
 
-**Counters.** The runtime exports a snapshot (NEW `WorkStealingMetrics`, read with atomic loads)
+**Counters.** The runtime exports a snapshot (`WorkStealingMetrics`, read with atomic loads;
+EXISTS in `src/async_rt/work_stealing/metrics.mojo` with the counters of the parts built so far)
 so a test can see starvation:
 
 | Counter | Per | What it shows |
@@ -712,14 +724,16 @@ so a test can see starvation:
 | `live_tasks` | runtime | Tasks spawned and not complete. |
 | `spawn_refused` | runtime | Spawns refused by `max_tasks`. |
 | `steal_count`, `steal_operations` | worker | Tasks taken by steals, and the steals that took any. |
-| `steal_rounds` | worker | Rounds of stealing that found nothing and led to a park. |
+| `steal_rounds` | worker | Passes of the steal step that found nothing, counted in the step itself; the loop parks after each. |
 | `overflow_count` | worker | Times a full ring moved half to the global queue. |
 | `park_count`, `unpark_count` | worker | Parks, and wakes that ended a park. |
+| `parked_workers` | runtime | Workers parked now, with no wake on its way to them. |
 | `steps` | worker | Task steps run. |
 | `busy_ns` | worker | Time spent running steps. |
 | `ready_wait_ns` | worker | A histogram (powers of two) of the time from a task's wake to the start of its next step: the time it was ready but not running. |
 | `driver_polls`, `driver_events` | runtime | Driver polls and the events they returned. |
 | `registrations` | runtime | Registration entries in use. |
+| `searching_peak` | runtime | The most workers that searched at once. |
 | `registration_refused` | runtime | Registrations refused because the table was full. |
 | `budget_yields` | worker | Steps that ended because the task ran out of budget. |
 | `blocking_queue_depth`, `blocking_busy`, `blocking_refused` | runtime | The pool's queue, the threads running a job, and the jobs refused. |
@@ -755,7 +769,7 @@ change, or must stay off the new runtime, before a service uses it there.
 | `src/async_rt/runtime/task_context.mojo`, `TaskContext` | A task holds its worker's address and its reactor's address. | Not allowed in a stealable task. |
 | `src/azure_blob/azure_fs.mojo`, `src/gcp_firestore/firestore_watch_source.mojo`, `src/http_client/response_body.mojo`, `src/log_index/idle_index_hook.mojo`, `src/objectstore_gcs/grpc_backend.mojo` | Name `PerCoreAsyncRuntime` in library code. | Made generic over `[RT: Runtime]` (step 14). |
 | `src/async_rt/runtime/runtime.mojo`, `PerCoreAsyncRuntime.poll_completions` | Workers 0 and 1 are "independent async universes", and two threads must not drive one worker. | No change; the new runtime does not share this. |
-| `src/async_rt/runtime/runtime_trait.mojo`, the docstrings of `MODEL_*` and `Runtime` | They say the client branches on the model and sizes pools by `worker_count()`. | Correct the text when the conformer lands. |
+| `src/async_rt/runtime/runtime_trait.mojo`, the docstrings of `MODEL_*` and `Runtime` | They say the client branches on the model and sizes pools by `worker_count()`. | Corrected with the conformer (step 4). |
 
 ## Tests that fail first
 
@@ -798,7 +812,9 @@ That is what the OS does to the thread when it gives the core to another process
 | thread safety | the negative cases of `//:steal_lint` | A `StealableTask` with each denied field type fails the lint. |
 | channels | `test_oneshot_receiver_never_takes_an_empty_slot`, `test_broadcast_lap_during_copy_is_detected` | The two cross-thread races in the channel table above. |
 | runtime choice | `test_blocking_runtime_on_a_worker_thread_raises_nested_runtime_error` | A shard on a worker of `PerCoreAsyncRuntime` that the shard marks itself (the engine's workers are not marked until the steps of step 15 for `aws_core` and `db_source_postgres`, because an S3 read and a Postgres scan build a `BlockingRuntime` on the worker), and from step 4 a task on `WorkStealingRuntime`, that build a `BlockingRuntime` get `NestedRuntimeError` with the full message. |
+| runtime choice | `test_a_task_that_starts_a_blocking_runtime_gets_nested_runtime_error` | From step 4 (EXISTS, `src/async_rt/tests/test_work_stealing_runtime.mojo`): every worker of `WorkStealingRuntime` marks itself at start, so a task that builds a `BlockingRuntime` fails with `NestedRuntimeError` and its full message; the thread that spawns and joins is not marked. |
 | runtime choice | the negative cases of `//:runtime_choice_lint`, and `test_known_use_row_for_a_clean_package_fails` | A library that names each runtime type fails the lint; a known-uses row for a package that no longer breaks the rule fails it too. |
+| runtime choice | `a row added to the known-uses file is refused, naming the row, and nothing is written` (`//tools/build/ci:change_unit`) | The pull request's check refuses a known-uses row for a package the change base's copy has no row for; a removed row and a reordered file pass. |
 | conformance | `test_work_stealing_runtime_conforms_runtime` | `RUNTIME_MODEL == MODEL_WORK_STEALING`, `TASKS_ARE_THREAD_PINNED == False`, and generic code monomorphizes over it. |
 
 **The outside measurement that decides it.** A service's p99 request latency on a host where other

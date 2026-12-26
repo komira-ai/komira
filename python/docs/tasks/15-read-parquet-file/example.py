@@ -35,3 +35,10 @@ print(df[["id", "name"]].sort_values("id").materialize().to_arrow().to_pylist())
 # polars-shaped: scan_parquet is lazy; collect() runs it.
 lf = kpl.scan_parquet("people.parquet")
 print(lf.select("id", "score").sort("id").collect().to_arrow().to_pylist())
+
+# A komira.files source goes to the same readers: the file is bound on the
+# session under a name of its own, and the frame's plan holds that name.
+df = komira.read_parquet(komira.files("people.parquet"))
+print(df[["id", "name"]].sort_values("id").materialize().to_arrow().to_pylist())
+lf = kpl.scan_parquet(komira.files("people.parquet"))
+print(lf.select("id", "score").sort("id").collect().to_arrow().to_pylist())

@@ -19,6 +19,7 @@ from async_rt.runtime.tcp_stream import TcpStream
 
 from http_core.codec.h2.connection_state import H2ConnectionState
 from http_core.tls.conn import TlsStream
+from http_server.file_body import FileBody
 
 
 # =============================================================================
@@ -108,6 +109,9 @@ struct ConnEntry(Movable, Deinitable):
       _carry          — request bytes read in the round whose write parked,
                         after the request it answered: the next round serves
                         them before it reads the socket (komira-ai/komira#1285)
+      _file           — the rest of a response body read from a file
+                        (file_body.mojo), sent after `_pending_buf` drains;
+                        None when no file body is being sent
 
     Movable, NOT Copyable — TcpStream is not Copyable.
     """
@@ -126,6 +130,7 @@ struct ConnEntry(Movable, Deinitable):
     var _pending_off: Int
     var _keep_alive: Bool
     var _carry: List[UInt8]
+    var _file: Optional[FileBody]
     # Optional TLS stream. When Some, the conn was
     # accepted on a TLS-enabled listener; the byte transport (read/write)
     # goes through TlsStream.read_app / write_app instead of try_io_read /
@@ -163,6 +168,7 @@ struct ConnEntry(Movable, Deinitable):
         self._pending_off = 0
         self._keep_alive = True
         self._carry = List[UInt8]()
+        self._file = Optional[FileBody]()
         self._tls = Optional[TlsStream]()
         self._h2 = Optional[H2ConnectionState]()
         self._head_carry = List[UInt8]()
@@ -191,6 +197,7 @@ struct ConnEntry(Movable, Deinitable):
         self._pending_off = 0
         self._keep_alive = True
         self._carry = List[UInt8]()
+        self._file = Optional[FileBody]()
         self._tls = Optional[TlsStream](tls_stream^)
         self._h2 = Optional[H2ConnectionState]()
         self._head_carry = List[UInt8]()

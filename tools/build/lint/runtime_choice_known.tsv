@@ -3,7 +3,10 @@
 # docs/design/work_stealing_runtime.md, "A library never picks or starts a
 # runtime"). One package per row, in byte order: <package>, a tab, the reason.
 # The file only shrinks: the lint fails on a row whose package no longer names
-# one, so the change that fixes a package deletes its row. No row is added.
+# one, so the change that fixes a package deletes its row. No row is added: the
+# pull request's check refuses a row whose package the change base's copy of
+# this file has no row for (tools/build/ci/change/change.zig, only_shrinks), a
+# package renamed with its row among them: fix the package, then rename it.
 apns	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 aws_core	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
 aws_lambda_http	its Lambda entry (serverless_entry.mojo) builds AwsLambdaRuntime; it moves to the komira entry point that the build setting drives
