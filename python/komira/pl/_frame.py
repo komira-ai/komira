@@ -64,10 +64,12 @@ from komira._session import (
     _HIVE_ON,
     Result,
     Session,
+    _local_files_path,
     _local_path,
     _names_many_files,
     default_session,
 )
+from komira._sources import _FileSource
 
 from . import _join, _names, _pivot, _sink, _window
 from ._dt import truncate_unit
@@ -916,12 +918,13 @@ def _hive_mode(hive_partitioning: object, directory: bool) -> int:
 
 
 def scan_parquet(
-    source: str | os.PathLike[str],
+    source: str | os.PathLike[str] | _FileSource,
     *,
     hive_partitioning: bool | None = None,
     session: Session | None = None,
 ) -> LazyFrame:
-    """A frame of the local Parquet files `source`: one file, a glob (`*`,
+    """A frame of the Parquet files `source`: a `komira.files` source (below),
+    or local files: one file, a glob (`*`,
     `?`, `[...]`, `{a,b}`, `**`), whose matches are read as one frame in
     byte-wise sorted order, or a directory, whose `.parquet` files below it
     are (names starting with `.` skipped). The schema is read now: a missing
@@ -933,8 +936,35 @@ def scan_parquet(
     for a directory when every file has the same keys, and not for a glob or
     a file; True reads them (files whose keys differ are refused,
     `HIVE_PARTITION_LAYOUT_MISMATCH`); False does not. The frame runs on
-    `session`, the process's default session when None."""
+    `session`, the process's default session when None.
+
+    A `komira.files` source, local or of an object store (`s3://`, `az://`,
+    `gs://`), is bound on the session under a new name, `#frame-source-<n>`:
+    the source's credential is sealed on the session as the session's value of
+    its name (a later seal of the name replaces it, for every frame read with
+    it), the library reads the footers now and lists a glob, and the frame
+    scans what the name is bound to. For an object store the plan holds the
+    name, the object keys and the schema, and no credential, endpoint or
+    bucket, and the objects are read through the session's store with the
+    sealed value when the frame runs; for a local path it holds the files'
+    paths, as for a path read. The library
+    reads the Hive columns of a source's files as it binds them, so a source
+    takes `hive_partitioning=None` only (anything else raises
+    `UnsupportedOperation`). A source the library refuses raises its named
+    error, as `Session.add_sql_binding`'s do. A library older than ABI 1.15
+    raises `KomiraError` naming `komira_bound_source`, before anything is
+    sealed. A string URL is refused (`STORAGE_URL_REFUSED`): pass
+    `komira.files(url, ...)`."""
     s = _session_of(session)
+    if isinstance(source, _FileSource):
+        if hive_partitioning is not None:
+            raise UnsupportedOperation(
+                f"scan_parquet(hive_partitioning={hive_partitioning!r}) with a komira.files source: the library "
+                "reads the Hive columns of a source's files as it binds them; leave hive_partitioning=None"
+            )
+        name, wire = s._bind_frame_source(source)
+        src = _encoder().parquet_files_source(wire)
+        return _scan_frame(s, name, "parquet", src, _encoder().scan_schema(src))
     path = _path_of("scan_parquet", source)
     directory = os.path.isdir(path)
     mode = _hive_mode(hive_partitioning, directory)
@@ -946,10 +976,16 @@ def scan_parquet(
     return _scan_frame(s, path, "parquet", src, plan.scan_schema(src))
 
 
-def scan_ndjson(source: str | os.PathLike[str], *, session: Session | None = None) -> LazyFrame:
+def scan_ndjson(source: str | os.PathLike[str] | _FileSource, *, session: Session | None = None) -> LazyFrame:
     """A frame of the local newline-delimited JSON file `source`, with the
-    column types the engine infers now. It runs on `session`, the process's
-    default session when None."""
+    column types the engine infers now. A `komira.files` source of a local
+    path is read as that path; one of an object store raises
+    `UnsupportedOperation` (code `BIND_SOURCE_UNSUPPORTED`) before any library
+    call: the engine does not read JSON objects from an object store yet. A
+    source of any other URL, `https://` among them, raises
+    `UnsupportedOperation` (code `STORAGE_URL_REFUSED`). It runs on `session`, the process's default session when None."""
+    if isinstance(source, _FileSource):
+        source = _local_files_path("scan_ndjson", "JSON", source)
     s = _session_of(session)
     path = _path_of("scan_ndjson", source)
     src = _encoder().binding_source(s._json_binding(path))
@@ -970,15 +1006,21 @@ def scan_ipc(source: str | os.PathLike[str], *, session: Session | None = None) 
 
 
 def scan_csv(
-    source: str | os.PathLike[str],
+    source: str | os.PathLike[str] | _FileSource,
     *,
     separator: str = ",",
     has_header: bool = True,
     session: Session | None = None,
 ) -> LazyFrame:
     """A frame of the local CSV file `source`, with the column types the
-    engine infers now; `separator` is one ASCII character. It runs on
-    `session`, the process's default session when None."""
+    engine infers now; `separator` is one ASCII character. A `komira.files`
+    source of a local path is read as that path; one of an object store
+    raises `UnsupportedOperation` (code `BIND_SOURCE_UNSUPPORTED`) before any
+    library call: the engine does not read CSV objects from an object store
+    yet. A source of any other URL, `https://` among them, raises
+    `UnsupportedOperation` (code `STORAGE_URL_REFUSED`). It runs on `session`, the process's default session when None."""
+    if isinstance(source, _FileSource):
+        source = _local_files_path("scan_csv", "CSV", source)
     s = _session_of(session)
     path = _path_of("scan_csv", source)
     src = _encoder().binding_source(s._csv_binding(path, delimiter=separator, header=has_header))

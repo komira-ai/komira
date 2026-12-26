@@ -29,7 +29,10 @@ same pair, `columns` being `[(name, type)]` for the types `int8`, `int4`,
 NULL). Every SQL text a connection sent is in `FakePostgres.sql`, in order,
 and the user and database of every startup in `FakePostgres.startups`. A
 connection the fake cannot answer is closed and its reason is in
-`FakePostgres.errors`.
+`FakePostgres.errors`. `FakePostgres.refused_tls` and `auth_failures` count
+the TLS requests and the logins it refused. Each record is made before the
+reply (or the close) the client sees, so a test may read it as soon as its call
+returns.
 """
 
 from __future__ import annotations
@@ -138,9 +141,9 @@ class _Handler(socketserver.BaseRequestHandler):
         rest = self._read(size - 8)
         if code == SSL_REQUEST:
             if fake._context is None:
-                self.sock.sendall(b"N")
                 with fake._lock:
                     fake.refused_tls += 1
+                self.sock.sendall(b"N")
                 return False
             self.sock.sendall(b"S")
             self.sock = fake._context.wrap_socket(self.sock, server_side=True)
