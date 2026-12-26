@@ -11,7 +11,7 @@
 from std.testing import assert_equal, assert_true
 
 from objectstore.path import Path
-from objectstore.refined_store import CompletedPart, UploadId
+from objectstore.refined_store import CompletedPart
 from objectstore.shared_in_memory_conditional_store import SharedInMemoryConditionalStore
 from objectstore.types import WritePrecondition
 
@@ -301,7 +301,8 @@ def test_case_names_are_the_prefixes_of_a_run() raises:
 
 
 def test_the_wrapper_passes_the_verbs_no_case_uses() raises:
-    """Multipart, copy and the conditional delete reach the wrapped store
+    """Multipart (an aborted upload then takes no part), copy, the
+    conditional delete and the coalescing policy reach the wrapped store
     unchanged, so a later case that uses them sees the store itself."""
     var store = broken(DEFECT_NONE)
     var key = Path.parse("w/object")
@@ -321,16 +322,27 @@ def test_the_wrapper_passes_the_verbs_no_case_uses() raises:
     assert_equal(joined.size, 5)
     var gone = store.create_upload(Path.parse("w/gone"))
     store.abort_upload(Path.parse("w/gone"), gone)
-    var refused = False
+    var after_abort = String("")
     try:
-        store.abort_upload(Path.parse("w/gone"), UploadId(String("no such upload")))
-    except:
-        refused = True
-    assert_true(refused, "an upload that is not open is refused")
+        var late = PieceSource(List[UInt8](length=2, fill=UInt8(9)), 2)
+        _ = store.upload_part(Path.parse("w/gone"), gone, 1, 4, late)
+    except e:
+        after_abort = String(e)
+    assert_equal(
+        after_abort,
+        String(
+            "StoreError[NOT_FOUND] SharedInMemoryConditionalStore.upload_part: no open upload "
+            + gone.text + " of w/gone status=404"
+        ),
+    )
     assert_equal(len(store.get(key)), 4)
     assert_equal(len(store.get_range(key, Int64(1), Int64(2))), 2)
     assert_equal(len(store.list_with_delimiter(Path.parse("w/")).objects), 2)
-    _ = store.coalesce_policy()
+    var policy = store.coalesce_policy()
+    var wrapped = SharedInMemoryConditionalStore().coalesce_policy()
+    assert_equal(policy.max_gap_bytes, wrapped.max_gap_bytes)
+    assert_equal(policy.max_request_bytes, wrapped.max_request_bytes)
+    assert_equal(policy.max_concurrency, wrapped.max_concurrency)
     var other = store.clone()
     assert_equal(other.head(key).size, 4)
 
