@@ -124,6 +124,19 @@ Import each module by name; the package root exports nothing.
   whose data does not fit them is refused. A spec that names a `large_string`
   or `large_binary` column is refused by name (the cut of a batch into morsels
   has no arm for them). A read that fails names the file.
+- `source_avro`: `build_avro_source` reads the Avro object container file a
+  SOURCE_AVRO spec names. It first checks the writer schema in the file's
+  header: a column that is an enum, a nested record, an array, a map, a union
+  other than `["null", T]`, a duration, a uuid or a nanosecond timestamp is
+  refused, naming the column and the file, with the decoder's token
+  (`AvroDecodeError.UNSUPPORTED_FIELD_KIND`, `UNSUPPORTED_UNION`,
+  `UNSUPPORTED_COLUMN_TYPE`). It then decodes the file with
+  `avro.parallel_driver.read_avro_bytes_parallel` (on the building thread:
+  the builder holds no dispatcher) and serves the columns the spec names, in
+  its order, as a `BatchSource`; a column the file lacks or holds at another
+  type is `AVRO_SOURCE_SCHEMA_MISMATCH`, a spec of no column keeps the row
+  count, and a file of no row is one empty batch at the spec's schema. A read
+  or decode that fails names the file.
 - `source_generate_series`: `build_generate_series_source` serves the column of
   a SOURCE_GENERATE_SERIES spec (`scan_source.series_scan.SeriesSpec`: INT64, or
   TIMESTAMP in microseconds). It is lazy: the workers claim morsel indices from
@@ -445,8 +458,8 @@ Import each module by name; the package root exports nothing.
 - `real_builder`: `RealBuilder`, the `SegmentBuilder` over these members. It
   serves SOURCE_PARQUET, SOURCE_BATCH, SOURCE_SINK_OUTPUT, SOURCE_CSV,
   SOURCE_ICEBERG, SOURCE_JSONL, SOURCE_ARROW_IPC, SOURCE_GENERATE_SERIES,
-  SOURCE_ORC, SOURCE_CONCAT (a UNION ALL: it takes the output of every
-  producer the spec names, after checking each is a dependency, and
+  SOURCE_ORC, SOURCE_AVRO, SOURCE_CONCAT (a UNION ALL: it takes the output of
+  every producer the spec names, after checking each is a dependency, and
   concatenates them in the
   spec's order into one batch it serves as a `SinkOutputSource`, with each
   column nullable when any producer's is; a concatenation of no segment is
