@@ -35,7 +35,7 @@ from http_core.transport.kernel_tcp import KernelTcpConnector
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from komira_test_fake_s3 import FakeS3Connector
 from objectstore.path import Path
-from objectstore.types import STORE_ERR_TRANSPORT, StoreError
+from objectstore.types import ObjectMeta, STORE_ERR_TRANSPORT, StoreError
 from objectstore_s3 import AddressingStyle, S3ConditionalStore, S3Config, s3_connector_factory
 from objectstore_s3.trust import _S3Dial
 from retry import Backoff, Jitter, RetryPolicy
@@ -133,25 +133,36 @@ def _send_all(mut conn: TlsConnection, data: List[UInt8]) raises:
 
 
 struct _FakeS3OverTls(IoWork):
-    """Serves `connections` connections on `listener`, one after another,
-    each request answered by `fake`; records whether each handshake
-    completed."""
+    """Serves connections on `listener`, one after another, until it has
+    answered `answers` requests (each answered by `fake`) or accepted
+    `connections` connections; records whether each handshake completed."""
 
     var listener: TcpListener
     var tls: ServerTls
+    var answers: Int
     var connections: Int
     var fake: FakeS3Connector
     var handshakes: List[Bool]
+    var answered: Int
 
-    def __init__(out self, var listener: TcpListener, var tls: ServerTls, connections: Int):
+    def __init__(out self, var listener: TcpListener, var tls: ServerTls, answers: Int, connections: Int):
         self.listener = listener^
         self.tls = tls^
+        self.answers = answers
         self.connections = connections
         self.fake = FakeS3Connector()
         self.handshakes = List[Bool]()
+        self.answered = 0
+
+    def seen(self) -> String:
+        """What the server saw, for an assertion's message."""
+        var out = String("answered=") + String(self.answered) + " handshakes="
+        for i in range(len(self.handshakes)):
+            out += "1" if self.handshakes[i] else "0"
+        return out^
 
     def run(mut self) raises:
-        for _ in range(self.connections):
+        while self.answered < self.answers and len(self.handshakes) < self.connections:
             var fd = _accept(self.listener)
             var socket = TcpStream(fd)
             var conn = self.tls.connection()
@@ -159,18 +170,19 @@ struct _FakeS3OverTls(IoWork):
             var done = _handshake(conn)
             if done:
                 _send_all(conn, self.fake.serve(_read_request(conn)))
+                self.answered += 1
                 _ = conn.shutdown()
             self.handshakes.append(done)
             _ = conn^
             _ = socket^
 
 
-def _serve(mut lane: PerCoreAsyncRuntime[NoopSink], var listener: TcpListener, connections: Int) raises -> IoTicket[
-    _FakeS3OverTls
-]:
+def _serve(
+    mut lane: PerCoreAsyncRuntime[NoopSink], var listener: TcpListener, answers: Int, connections: Int
+) raises -> IoTicket[_FakeS3OverTls]:
     var alpn: List[String] = ["http/1.1"]
     var tls = ServerTls(_fixture("leaf_cert.pem"), _fixture("leaf_key.pem"), alpn)
-    var sub = submit_blocking(lane.dispatcher(), _FakeS3OverTls(listener^, tls^, connections))
+    var sub = submit_blocking(lane.dispatcher(), _FakeS3OverTls(listener^, tls^, answers, connections))
     return sub.take_ticket()
 
 
@@ -210,8 +222,8 @@ def test_a_custom_ca_is_trusted_for_the_endpoint_it_signed() raises:
     tls_init()
     var lane = _lane()
     var listener = TcpListener.bind(inet_loopback_be(), UInt16(0), Int32(8))
-    var endpoint = String("https://localhost:") + String(listener.local_port())
-    var server = _serve(lane, listener^, 2)
+    var endpoint = String("https://localhost:") + String(Int(listener.local_port()))
+    var server = _serve(lane, listener^, 2, 4)
     var store = _Cond.built(
         "lake",
         _config(endpoint, _FIXTURES + "root_ca.pem"),
@@ -220,13 +232,21 @@ def test_a_custom_ca_is_trusted_for_the_endpoint_it_signed() raises:
         _creds(),
         FixedClock(_T0),
     )
-    var meta = store.put(Path.parse("k"), _bytes("over a private CA"))
-    var got = store.get(Path.parse("k"))
+    var meta: ObjectMeta
+    try:
+        meta = store.put(Path.parse("k"), _bytes("over a private CA"))
+    except e:
+        raise Error("the PUT to " + endpoint + " failed: " + String(e))
+    var got: List[UInt8]
+    try:
+        got = store.get(Path.parse("k"))
+    except e:
+        raise Error("the GET from " + endpoint + " failed: " + String(e))
     var served = server^.wait()
     assert_equal(String(unsafe_from_utf8=Span(got)), "over a private CA")
     assert_true(meta.etag.byte_length() > 0)
-    assert_equal(len(served.handshakes), 2)
-    assert_true(served.handshakes[0] and served.handshakes[1], "a handshake under the named CA failed")
+    # Every connection the store made completed its handshake.
+    assert_equal(served.seen(), "answered=2 handshakes=11")
 
 
 def test_an_unknown_ca_is_refused_before_a_request_is_sent() raises:
@@ -236,8 +256,8 @@ def test_an_unknown_ca_is_refused_before_a_request_is_sent() raises:
     tls_init()
     var lane = _lane()
     var listener = TcpListener.bind(inet_loopback_be(), UInt16(0), Int32(8))
-    var endpoint = String("https://localhost:") + String(listener.local_port())
-    var server = _serve(lane, listener^, 1)
+    var endpoint = String("https://localhost:") + String(Int(listener.local_port()))
+    var server = _serve(lane, listener^, 1, 1)
     var store = _Cond.built(
         "lake",
         _config(endpoint, _FIXTURES + "other_ca.pem"),
@@ -252,8 +272,7 @@ def test_an_unknown_ca_is_refused_before_a_request_is_sent() raises:
     except e:
         assert_equal(StoreError.kind_of(String(e)), STORE_ERR_TRANSPORT, String(e))
     var served = server^.wait()
-    assert_equal(len(served.handshakes), 1)
-    assert_false(served.handshakes[0], "the handshake under an unknown CA completed")
+    assert_equal(served.seen(), "answered=0 handshakes=0")
 
 
 def test_a_ca_file_that_cannot_be_read_is_refused_when_the_store_is_built() raises:

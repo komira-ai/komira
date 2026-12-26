@@ -144,7 +144,7 @@ struct _Sink(ChunkSink, Movable):
 def _read(store: _Cond, key: String) raises -> List[UInt8]:
     var sink = _Sink()
     _ = store.get_stream(Path.parse(key), None, 65536, sink)
-    return sink.bytes^
+    return sink.bytes.copy()
 
 
 def _sha(data: List[UInt8]) -> Array[UInt8, 32]:

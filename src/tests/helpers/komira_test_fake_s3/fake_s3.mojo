@@ -4,7 +4,7 @@
 # (`/<bucket>/<key>`): GET (a `bytes=a-b` range, the open form `bytes=a-`,
 # or the suffix form `bytes=-n`), HEAD, ListObjectsV2 (a prefix, a
 # delimiter, max-keys and continuation), PutObject (with If-Match and
-# If-None-Match: *), DeleteObject (with If-Match), DeleteObjects, CopyObject,
+# If-None-Match: * or an ETag), DeleteObject (with If-Match), DeleteObjects, CopyObject,
 # and the multipart upload verbs with UploadPartCopy, whose completion takes
 # If-Match and If-None-Match: * as PutObject does. A GET or HEAD carrying
 # If-Match is answered 412 unless the ETag matches. A body is checked against
@@ -332,6 +332,10 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
                 st.conflicts -= 1
                 return _error(409, "Conflict", "ConditionalRequestConflict", False)
         if if_none_match == "*" and at >= 0:
+            return _error(412, "Precondition Failed", "PreconditionFailed", False)
+        # The ETag form S3-compatible servers take: refused over an object
+        # that has that ETag.
+        if if_none_match.byte_length() > 0 and at >= 0 and st.etags[at] == if_none_match:
             return _error(412, "Precondition Failed", "PreconditionFailed", False)
         if if_match.byte_length() > 0:
             if at < 0:
