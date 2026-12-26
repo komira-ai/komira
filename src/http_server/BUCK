@@ -49,6 +49,8 @@ mojo_library(
         "tests/test_L4_routing_basic.mojo",
         "tests/test_chunked_request_body_dispatch.mojo",
         "tests/test_claims_principal.mojo",
+        "tests/test_conn_limits.mojo",
+        "tests/test_conn_limits_paths.mojo",
         "tests/test_connection_upgrade.mojo",
         "tests/test_cov_dispatch_bodies.mojo",
         "tests/test_cov_dispatch_loops.mojo",
@@ -69,6 +71,7 @@ mojo_library(
         "tests/test_fault_report_emit_line_loss.mojo",
         "tests/test_gcp_cloud_run_serve_stack.mojo",
         "tests/test_h1_head_across_reads.mojo",
+        "tests/test_h2_prior_knowledge.mojo",
         "tests/test_middleware_in_dispatch_path.mojo",
         "tests/test_no_product_vocabulary.mojo",
         "tests/test_presented_credential.mojo",
@@ -94,6 +97,10 @@ mojo_library(
         },
         "tests/test_L3_metrics_sink.mojo": {
             "src/http_server/middleware/metrics.mojo": "middleware/metrics.mojo",
+        },
+        "tests/test_conn_limits_paths.mojo": {
+            "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+            "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
         },
         # The vocabulary test reads the library's own sources, staged at their
         # repository paths.

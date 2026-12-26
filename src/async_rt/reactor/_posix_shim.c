@@ -442,6 +442,15 @@ long long komira_socket_unsent(int fd) {
 }
 
 // ---------------------------------------------------------------------------
+// komira_shutdown_write -- shutdown(fd, SHUT_WR), with <sys/socket.h>'s
+// SHUT_WR: the socket sends no more (the peer reads an end of stream) and
+// still reads. Returns 0, or -errno. Scalars only.
+// ---------------------------------------------------------------------------
+int komira_shutdown_write(int fd) {
+    return shutdown(fd, SHUT_WR) == 0 ? 0 : -errno;
+}
+
+// ---------------------------------------------------------------------------
 // komira_errno_econnrefused / komira_errno_eisconn / komira_errno_ealready --
 // the platform's values, from <errno.h>, of three errnos a retried
 // non-blocking connect reports: the peer refused it (Linux 111, macOS 61),
