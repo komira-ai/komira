@@ -17,6 +17,8 @@ load(":pins.bzl", "NODE", "NODE_DARWIN_ARM64", "NODE_LINES", "NODE_MACOS", "NPM"
 # node_test hands its dependents nothing but its pass marker (README.md, Never
 # shipped). A new consumer is a new line here.
 _TEST_ONLY = [
+    # The ts_polars cells of the surface capability matrix: the TypeScript package's lazy frame end to end.
+    "komira//src/tests/e2e/ts_polars_e2e:",
     "komira//src/tests/helpers/komira_test_node/...",
     # The node_modules rules (tools/build/node/modules.bzl) and their tests.
     "komira//src/tests/helpers/komira_test_npm_modules/...",
@@ -28,11 +30,16 @@ _TEST_ONLY = [
 ]
 
 # The planted defects of test 54 (tools/build/tests/negative/node), which must
-# fail: the runtime, the packages and the downloads behind them are visible
-# there too. That package is in the `tests` cell, which only komira's own
-# checkout has; a label naming it would fail to load in a repository that
+# fail, and the stand-in node test of test 53 (the surface capability matrix):
+# the runtime, the packages and the downloads behind them are visible there
+# too. Those packages are in the `tests` cell, which only komira's own
+# checkout has; a label naming one would fail to load in a repository that
 # uses komira as a cell, so it is named only when the cell exists.
-_NEGATIVE = ["tests//negative/node:", "tests//negative/npm_modules:"] if read_root_config("cells", "tests") else []
+_NEGATIVE = [
+    "tests//negative/node:",
+    "tests//negative/npm_modules:",
+    "tests//negative/surface_capability_matrix/node/src/tests/e2e/polars_e2e:",
+] if read_root_config("cells", "tests") else []
 
 # The install test of the npm packages (node/BUCK, :install_test), the one
 # consumer of the other Node.js lines, of npm and of the tarballs npm installs.

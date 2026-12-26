@@ -11,7 +11,9 @@ and a deadline on every phase. What it offers:
   `build_streaming_request`, request bodies (`BytesBody`, `EmptyBody`,
   `StreamingBody`);
 - responses: `parse_response_head` with `ResponseParseLimits`, buffered and
-  streamed bodies (`collect_body`, `BodyFrame`), trailers;
+  streamed bodies (`collect_body`, `BodyFrame`), trailers; a body of any
+  size read in fixed pieces (`BodyPieceReader` into a `BodyPieceWindow` of
+  a fixed number of fixed-size pieces, at most that many held at once);
 - composable layers on `HttpService`: `RetryLayer` (only idempotent methods
   unless the caller opts in), `RedirectLayer`, `TimeoutLayer`, bearer-token
   auth (`AuthProvider`);
@@ -20,6 +22,21 @@ and a deadline on every phase. What it offers:
 - `TlsConnector.upgrade`: STARTTLS, a TLS client handshake over an
   already-connected plaintext stream; it refuses a stream that still holds
   bytes the peer sent before the handshake;
+- `ClientTlsConnector`: TLS that trusts one given CA file
+  (`TlsTrust.from_pem_file`) or komira's bundled roots (`TlsTrust.bundled`),
+  never the host's trust store, and presents a client certificate
+  (`ClientIdentity`) read again from its files before each request: a
+  replaced pair is presented by the next handshake, and a pair that cannot be
+  read or does not go together keeps the one in use;
+- `JudgedAddressConnector`: dial an address the caller already judged, with
+  no lookup, while SNI and the certificate check use the URL's host;
+- `AddressGuard`: refuse an address class (`classify_address`,
+  `AddressClass`: loopback, private, cloud metadata and the rest of the
+  registry rule) before `connect` runs, with per-host exemptions for the
+  private and loopback classes;
+- `UnixConnector`: HTTP over a Unix-domain socket path;
+- `retry_after_seconds`: a response's `Retry-After` in whole seconds; the
+  date form reads as absent;
 - ranged answers: `parse_content_range` reads a 206's `Content-Range`
   (`ContentRange`; a total of `*` is -1) and `check_partial` holds it
   against the closed range asked for and the body's length, for any server;
@@ -121,4 +138,124 @@ with assert_raises(contains="starts at byte 9, not the 10 asked for"):
     check_partial(10, 13, parse_content_range("bytes 9-12/100"), 4)
 with assert_raises(contains="has no '/length'"):
     _ = parse_content_range("bytes 0-1")
+```
+
+A body read in pieces. The window is made once, with a fixed number of
+fixed-size pieces; a piece is lent out and given back, and with every piece
+lent out the next read is refused until one comes back. The body here is
+hand-built over a scripted stream, with the deadline the client stamps on
+every body it builds; a real one comes from `HttpClient.send`:
+
+<!-- mojo-hidden
+from std.testing import assert_equal, assert_false, assert_raises
+from async_rt.cancellation.token import CancellationToken
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from clock import now_ns
+from http_core.transport.scripted import ScriptedStream
+-->
+```mojo
+from http_client import BodyPieceReader, BodyPieceWindow, RecvRingBody
+
+var wire = List[UInt8]()
+for i in range(2500):
+    wire.append(UInt8(i % 256))
+var body = RecvRingBody[ScriptedStream].new_content_length(
+    ScriptedStream.from_read_script(wire^),
+    cl_total=2500,
+    pre_body_bytes=List[UInt8](),
+    max_body_bytes=1024,  # smaller than the body: pieces need no cap
+)
+body.set_deadline_us(Int(now_ns() // 1000) + 60_000_000)
+var reader = BodyPieceReader(body^)
+var window = BodyPieceWindow(pieces=2, piece_bytes=1000)
+var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+var token = CancellationToken.never()
+
+var first_got = reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token)
+var first = first_got.take()
+var second_got = reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token)
+var second = second_got.take()
+assert_equal(window.held(), 2)
+with assert_raises(contains="give one back"):
+    _ = reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token)
+assert_equal(len(first), 1000)
+assert_equal(first.bytes()[999], UInt8(999 % 256))
+window.give_back(first^)
+window.give_back(second^)
+var last_got = reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token)
+var last = last_got.take()
+assert_equal(len(last), 500)
+window.give_back(last^)
+assert_false(reader.next_piece[BlockingRuntime[NoopSink]](window, reactor, token))
+assert_equal(reader.delivered_bytes(), 2500)
+```
+
+The connectors that pick where a request goes. `AddressGuard` refuses a
+private address before its inner connector is asked to connect;
+`allow_private` lets one host and port through. `JudgedAddressConnector`
+dials the address it was given whatever the URL's host is, and asks the client
+for no lookup; `UnixConnector` dials a socket path, and its streams are
+`UnixIoStream`s. `ClientTlsConnector` is made with what it trusts (and, for a client
+certificate, a `ClientIdentity` naming its files). `Retry-After` is read in
+whole seconds:
+
+<!-- mojo-hidden
+from std.testing import assert_equal, assert_false, assert_raises, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from http_core.tls import tls_init
+from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+from net.dns import IpAddr
+-->
+```mojo
+from http_client import AddressClass, AddressGuard, ClientIdentity
+from http_client import ClientTlsConnector, HeaderMap, JudgedAddressConnector
+from http_client import TlsTrust, UnixConnector, classify_address
+from http_client import parse_retry_after_seconds, retry_after_seconds
+
+var private = IpAddr(family=Int32(2), v4_be=UInt32(0x0100000A))  # in 10/8
+assert_true(classify_address(private) == AddressClass.PRIVATE)
+
+var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+var guard = AddressGuard[ScriptedConnector](ScriptedConnector())
+guard.set_dial_host("registry.example")
+with assert_raises(contains="a private address"):
+    _ = guard.connect[BlockingRuntime[NoopSink]](reactor, private.v4_be, 443)
+assert_equal(guard.inner().connect_call_count(), 0)
+guard.allow_private("registry.example", 443)  # an operator's own registry
+guard.inner().arm(ScriptedStream())
+var stream = guard.connect[BlockingRuntime[NoopSink]](reactor, private.v4_be, 443)
+_ = stream^
+assert_equal(guard.inner().connect_call_count(), 1)
+
+var judged = JudgedAddressConnector[ScriptedConnector](ScriptedConnector(), private)
+assert_true(judged.ignores_dial_address())
+assert_equal(judged.judged_address().v4_be, private.v4_be)
+
+var unix = UnixConnector("/run/provider.sock")
+assert_false(unix.is_tls())
+
+tls_init()
+var tls = ClientTlsConnector[ScriptedConnector](
+    ScriptedConnector(), TlsTrust.bundled()
+)
+assert_true(tls.is_tls())
+with assert_raises(contains="TlsTrust: no_such_ca.pem cannot be read"):
+    _ = TlsTrust.from_pem_file("no_such_ca.pem")
+var identity = ClientIdentity(cert_path="no_such_cert.pem", key_path="no_such_key.pem")
+with assert_raises(contains="ClientIdentity: no_such_cert.pem cannot be read"):
+    _ = ClientTlsConnector[ScriptedConnector](
+        ScriptedConnector(), TlsTrust.bundled(), Optional[ClientIdentity](identity^)
+    )
+
+var headers = HeaderMap()
+headers.append("Retry-After", "120")
+assert_equal(retry_after_seconds(headers).value(), UInt64(120))
+headers = HeaderMap()
+headers.append("Retry-After", "Wed, 21 Oct 2026 07:28:00 GMT")
+assert_false(Bool(retry_after_seconds(headers)))
+assert_equal(parse_retry_after_seconds(" 30 ").value(), UInt64(30))
 ```

@@ -27,22 +27,34 @@
 # it only to skip files.
 # A scan of one newline-delimited JSON file opens a SOURCE_JSONL pipeline
 # (`cut_scan_jsonl`); a scan of one local Arrow IPC file, whatever its body
-# codec, opens a SOURCE_ARROW_IPC pipeline (`cut_scan_arrow_ipc`).
+# codec, opens a SOURCE_ARROW_IPC pipeline (`cut_scan_arrow_ipc`). A scan of
+# `generate_series` or `range` (a binding of kind `komira.generate_series`)
+# opens a SOURCE_GENERATE_SERIES pipeline whose spec is the series itself
+# (`SeriesSpec`: type, first value, bound, step, whether the bound is a
+# value); it reads no file and takes no scan facts. It pushes nothing, so a
+# filter or projection becomes operators over its one column. A scan of one
+# ORC file opens a SOURCE_ORC pipeline (`cut_scan_orc`), and a scan of one
+# Avro object container file a SOURCE_AVRO pipeline (`cut_scan_avro`).
 #
 # Refused: an unbounded scan, a Hive-partitioned scan that lists its files
 # lazily (a directory scan or a partition predicate) or a Parquet scan on a
 # store other than the local file system, S3, GCS and Azure (a scheme code
 # that names none of them), or with an explicit local binding
 # (LOWERING_SCAN_NOT_TOTAL); a scan
-# beyond the inputs' count (LOWERING_INPUTS_SCAN_COUNT); any other source
-# (LOWERING_UNCUTTABLE_NODE; an ORC or Avro scan is among them); an Iceberg
-# scan whose files the inputs do not carry (LOWERING_SCAN_NOT_TOTAL).
+# beyond the inputs' count (LOWERING_INPUTS_SCAN_COUNT); a source other than
+# Parquet, in-memory, CSV, JSON, Arrow IPC, ORC, Avro, generate_series and
+# Iceberg, such as a binding of another kind (LOWERING_UNCUTTABLE_NODE); an
+# ORC scan bound with no column, or projecting a column its schema lacks, in
+# its arm; an Iceberg scan whose files the inputs do not carry
+# (LOWERING_SCAN_NOT_TOTAL).
 # =============================================================================
 
 from arrow.schema import Field
 from containers.slab import Slab
 from lowering.cut_scan_arrow_ipc import _open_arrow_ipc_scan
+from lowering.cut_scan_avro import _open_avro_scan
 from lowering.cut_scan_jsonl import _open_jsonl_scan
+from lowering.cut_scan_orc import _open_orc_scan
 from lowering.cut_state import _Cutter, _Pipe, _uncuttable
 from lowering.lowered_plan import (
     LoweringInputs,
@@ -67,7 +79,9 @@ from physical_plan.physical_plan import (
     SOURCE_BATCH,
     SOURCE_CSV,
     SOURCE_ICEBERG,
+    SOURCE_GENERATE_SERIES,
 )
+from scan_source.series_scan import is_series_binding, series_spec_of
 from arrow.arrow_types import ArrowType
 from arrow.schema import Schema
 from scan_source.csv_source import CSV_DEFAULT_DELIMITER, CSV_DEFAULT_HAS_HEADER
@@ -80,6 +94,8 @@ from scan_source.source_variant import (
     SOURCE_VARIANT_ARROW_UNCOMPRESSED,
     SOURCE_VARIANT_ARROW_LZ4_FRAME,
     SOURCE_VARIANT_ARROW_ZSTD,
+    SOURCE_VARIANT_AVRO,
+    SOURCE_VARIANT_ORC,
 )
 
 comptime ICEBERG_TABLE_KIND_NAME: StaticString = "komira.iceberg.table"
@@ -201,6 +217,15 @@ def _open_scan(
         )
         _scan_ops(pipe, node, pushed^, proj^)
         return pipe^
+    if is_series_binding(sd.source):
+        var pipe = _Pipe(
+            SOURCE_GENERATE_SERIES,
+            SourceSpecPod.generate_series(series_spec_of(sd.source.binding_ref())),
+            sd.source.schema(),
+            idx,
+        )
+        _scan_ops(pipe, node, pushed^, proj^)
+        return pipe^
     if sd.source.tag == SOURCE_VARIANT_JSON:
         return _open_jsonl_scan(node, idx, proj^, pushed^)
     if (
@@ -209,6 +234,10 @@ def _open_scan(
         or sd.source.tag == SOURCE_VARIANT_ARROW_ZSTD
     ):
         return _open_arrow_ipc_scan(node, idx, proj^, pushed^)
+    if sd.source.tag == SOURCE_VARIANT_ORC:
+        return _open_orc_scan(node, idx, proj^, pushed^)
+    if sd.source.tag == SOURCE_VARIANT_AVRO:
+        return _open_avro_scan(node, idx, proj^, pushed^)
     raise _uncuttable(node, "a " + sd.source.kind_name() + " source")
 
 
@@ -246,8 +275,8 @@ def _scan_ops(
     var proj: Optional[List[String]],
 ) raises:
     """The scan's pushed filter and projection as operators of `pipe`, the
-    filter first, over the source's full schema: the batch, CSV and Iceberg arms
-    carry neither."""
+    filter first, over the source's full schema: the batch, CSV, Iceberg and
+    series arms carry neither."""
     if pushed:
         pipe.append_op(MorselOp.filter(pushed.take()))
     if proj:

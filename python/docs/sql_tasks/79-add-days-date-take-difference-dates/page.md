@@ -2,107 +2,13 @@
 
 Take the difference in days with `date_diff('day', a, b)`, and add days with `+ 7` or `+ INTERVAL '7' DAY`, to a date column or a constant date.
 
-<!-- include example.sql -->
-```sql
--- The input file, made by COPY over a query of literal rows: orders with
--- the day each was placed and the day it shipped, as ISO text, which
--- read_csv reads back as a date.
-COPY (
-  SELECT 1 AS id, '2027-01-30' AS order_date, '2027-02-02' AS ship_date
-  UNION ALL SELECT 2, '2028-02-27', '2028-03-01'
-  UNION ALL SELECT 3, '2028-03-05', '2028-03-05'
-  UNION ALL SELECT 4, '2026-12-30', '2027-01-03'
-) TO 'orders.csv' (FORMAT csv, HEADER true);
-
--- date_diff('day', a, b) is the number of days from a to b, an integer.
--- The days of each date print as integers too.
-SELECT id, month(order_date) AS month, day(order_date) AS day,
-  date_diff('day', order_date, ship_date) AS days
-FROM read_csv('orders.csv')
-ORDER BY id;
-
--- A date column plus a number of days stays a date: order_date + 7 is a
--- week on. Plus an INTERVAL it is a timestamp; a month keeps the day of the
--- month, or takes the month's last day (2027-01-30 plus a month is
--- 2027-02-28). month() and day() read both.
-SELECT id, day(order_date + 7) AS week_on_day,
-  month(order_date + INTERVAL '1' MONTH) AS next_month,
-  day(order_date + INTERVAL '1' MONTH) AS next_month_day
-FROM read_csv('orders.csv')
-ORDER BY id;
-
--- A shifted date column compares with another date column: the orders that
--- shipped more than three days after they were placed.
-SELECT id
-FROM read_csv('orders.csv')
-WHERE ship_date > order_date + INTERVAL '3' DAY
-ORDER BY id;
-
--- A constant date shifts the same way. Here it ends a range: the orders that
--- shipped in the week from 2028-02-27.
-SELECT id
-FROM read_csv('orders.csv')
-WHERE ship_date BETWEEN DATE '2028-02-27' AND DATE '2028-02-27' + INTERVAL '7' DAY
-ORDER BY id;
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-Count
-4
-id	month	day	days
-1	1	30	3
-2	2	27	3
-3	3	5	0
-4	12	30	4
-id	week_on_day	next_month	next_month_day
-1	6	2	28
-2	5	3	27
-3	12	4	5
-4	6	1	30
-id
-4
-id
-2
-3
-```
+The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 To run the statements:
 
-1. Save them as `example.sql` in an empty folder.
-2. Python: run `pip install komira`, save the lines below as `run_sql.py` in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (the lines use top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save the lines below as `run_sql.ts`, and run `node run_sql.ts` there.
-
-<!-- include run_sql.py -->
-```python
-import komira
-
-with komira.Session() as s:
-    for statement in filter(str.strip, open("example.sql").read().split(";\n")):
-        table = s.sql(statement).to_arrow()
-        print("\t".join(table.column_names))
-        for row in table.to_pylist():
-            print("\t".join("NULL" if v is None else str(v) for v in row.values()))
-```
-
-<!-- include run_sql.ts -->
-```typescript
-import { readFileSync } from "node:fs";
-import { Session } from "@komira-ai/komira";
-
-const s = new Session();
-for (const statement of readFileSync("example.sql", "utf8").split(";\n").filter((q) => q.trim())) {
-  const table = await (await s.sql(statement)).toArrow();
-  const names = table.schema.fields.map((f) => f.name);
-  console.log(names.join("\t"));
-  for (const row of table) {
-    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
-  }
-}
-s.close();
-```
+1. Save [example.sql](example.sql) in an empty folder.
+2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
+3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
 
 ## Notes
 

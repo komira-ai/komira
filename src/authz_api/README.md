@@ -29,14 +29,15 @@ from `http_server`.
 The two reference conformers, run on a blocking runtime with the mock
 reactor backend (nothing touches the network):
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime, block_on
 from authz_api import AllowAuthenticatedAuthz, AuthzAction, AuthzResource
 from authz_api import DenyAllAuthz
 from http_server.middleware import Principal
+
 
 comptime RT = BlockingRuntime[NoopSink]
 
@@ -53,15 +54,17 @@ def reference_decisions(mut reactor: Reactor[NoopSink]) raises -> Int64:
         bits |= 4  # DenyAllAuthz allows nothing: stays clear
     return bits
 
-var rt = RT(NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
-assert_equal(Int(block_on[NoopSink, Int64](rt, reference_decisions)), 1)
-_ = rt^
+
+def main() raises:
+    var rt = RT(NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
+    assert_equal(Int(block_on[NoopSink, Int64](rt, reference_decisions)), 1)
+    _ = rt^
 ```
 
 The value types, and a host's own conformer that allows only `read`:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo module
+from std.testing import assert_equal, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_MOCK, Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime, block_on

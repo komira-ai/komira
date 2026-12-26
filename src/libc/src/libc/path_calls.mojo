@@ -37,7 +37,7 @@ comptime _KIND_DIRECTORY = 2
 comptime _KIND_SYMLINK = 3
 
 # The number of stat facts the C side writes (KOMIRA_LIBC_STAT_FACTS).
-comptime _STAT_FACTS = 7
+comptime _STAT_FACTS = 9
 
 # The largest link target `readlink` reads, in bytes: PATH_MAX on Linux.
 comptime _LINK_TARGET_CAP = 4096
@@ -249,7 +249,8 @@ struct FileStat(Equatable, ImplicitlyCopyable, Movable):
     `mode` is the permission bits with set-user-id, set-group-id and sticky
     (`st_mode & 0o7777`); `kind` is the file type. For a symbolic link,
     `size` is the length of its target in bytes. `mtime_ns` is the last
-    modification, in nanoseconds since the Unix epoch.
+    modification, in nanoseconds since the Unix epoch. `uid` and `gid` are
+    the file's owner and group.
     """
 
     var kind: FileKind
@@ -259,6 +260,8 @@ struct FileStat(Equatable, ImplicitlyCopyable, Movable):
     var inode: Int
     var device: Int
     var link_count: Int
+    var uid: UInt32
+    var gid: UInt32
 
     def __init__(
         out self,
@@ -269,6 +272,8 @@ struct FileStat(Equatable, ImplicitlyCopyable, Movable):
         inode: Int,
         device: Int,
         link_count: Int,
+        uid: UInt32,
+        gid: UInt32,
     ):
         self.kind = kind
         self.mode = mode
@@ -277,6 +282,8 @@ struct FileStat(Equatable, ImplicitlyCopyable, Movable):
         self.inode = inode
         self.device = device
         self.link_count = link_count
+        self.uid = uid
+        self.gid = gid
 
     def __eq__(self, other: Self) -> Bool:
         return (
@@ -287,6 +294,8 @@ struct FileStat(Equatable, ImplicitlyCopyable, Movable):
             and self.inode == other.inode
             and self.device == other.device
             and self.link_count == other.link_count
+            and self.uid == other.uid
+            and self.gid == other.gid
         )
 
     def __ne__(self, other: Self) -> Bool:
@@ -294,8 +303,8 @@ struct FileStat(Equatable, ImplicitlyCopyable, Movable):
 
 
 def _stat_from_facts(facts: Span[Int64, _]) -> FileStat:
-    """A `FileStat` from the seven facts the C side writes, in its order:
-    kind, mode, size, mtime_ns, inode, device, link count."""
+    """A `FileStat` from the nine facts the C side writes, in its order:
+    kind, mode, size, mtime_ns, inode, device, link count, uid, gid."""
     var k = Int(facts[0])
     var kind = FileKind.OTHER
     if k == _KIND_REGULAR:
@@ -312,6 +321,8 @@ def _stat_from_facts(facts: Span[Int64, _]) -> FileStat:
         Int(facts[4]),
         Int(facts[5]),
         Int(facts[6]),
+        facts[7].cast[DType.uint32](),
+        facts[8].cast[DType.uint32](),
     )
 
 

@@ -542,7 +542,7 @@ def test_portable_reads_eager_agg_from_its_argument() raises:
     config.eager_agg = False
     var off_plan = _portable(_star_aggregate(), config)
     var off = _render(off_plan)
-    assert_equal(off.find("__eager"), -1, off)
+    assert_true("__eager" not in off, off)
     assert_equal(Int(off_plan.tag), Int(PLAN_AGGREGATE), off)
 
 

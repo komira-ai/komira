@@ -12,7 +12,19 @@ over it calls each one's trait method directly, with no dynamic dispatch.
 fixed size inline, without a heap allocation. `HyperLogLog`
 (`containers.hyperloglog`) estimates how many distinct values it has
 seen in a fixed 4 KiB sketch, and two sketches merge into the sketch of their
-union.
+union. `SortedMap[K, V]` (`containers.sorted_map`) and `SortedSet[K]`
+(`containers.sorted_set`) keep their keys in ascending order, whatever the
+order they were inserted in, hold at most the capacity given when they are
+made, and visit their keys in order over a range: all of them, from a lower
+bound up, or a half-open interval `[lo, hi)`. A range is opened and closed on
+the map or set, and while one is open every insert and removal is refused
+(raises), so a range never skips or repeats a key.
+
+`LruIndex[K]` (`containers.lru_index`) keeps keys in the order they were last
+used, each with a size in bytes, within a count budget and a byte budget fixed
+when it is made. It holds no values: a cache keeps those itself, and `insert`
+hands the cache the keys it evicts, least recently used first, so it can drop
+their values.
 
 ## Examples
 
@@ -108,6 +120,36 @@ var both = evens.estimate()
 assert_true(both > 9_500 and both < 10_500)
 ```
 
+A recency index within two budgets. `insert` evicts the least recently used
+keys until the new key fits both, and refuses an entry larger than the whole
+byte budget; `touch` makes a key the most recently used:
+
+```mojo module
+from containers.lru_index import LruIndex
+from std.testing import assert_equal, assert_false, assert_true
+
+
+def main() raises:
+    var index = LruIndex[String](3, 100)  # at most 3 keys and 100 bytes
+    var evicted = List[String]()
+    _ = index.insert("a", 40, evicted)
+    _ = index.insert("b", 40, evicted)
+    assert_true(index.touch("a"))  # "b" is now the least recently used
+    assert_true(index.insert("c", 30, evicted))  # 110 bytes: "b" goes
+    assert_equal(len(evicted), 1)
+    assert_equal(evicted[0], "b")
+    assert_equal(len(index), 2)
+    assert_equal(index.used_bytes(), 70)
+    assert_equal(index.max_count(), 3)
+    assert_equal(index.max_bytes(), 100)
+
+    assert_false(index.insert("d", 101, evicted))  # larger than the budget
+    assert_false("d" in index)
+    assert_true(index.remove("c"))
+    assert_equal(index.pop_oldest().value(), "a")
+    assert_false(Bool(index.pop_oldest()))  # empty
+```
+
 One value of any type, stored inline, and read back only as that type. `DynValue[MAX_SIZE]` holds one value of any `Movable` type of at most
 `MAX_SIZE` bytes, with no heap allocation, and destroys it when dropped.
 `get[T]()` returns a reference to the value, mutable when the `DynValue` is.
@@ -142,11 +184,82 @@ def main() raises:
         _ = dv.get[Int]()
 ```
 
+An ordered map, visited over a range of keys:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_raises, assert_true -->
+```mojo module
+from containers.sorted_map import SortedMap
+from containers.sorted_set import SortedSet
+
+
+def main() raises:
+    var leases = SortedMap[Int, String](capacity=8)
+    assert_true(leases.is_empty())
+    _ = leases.insert(30, "c")  # inserted in any order,
+    _ = leases.insert(10, "a")
+    _ = leases.insert(20, "b")
+    assert_equal(len(leases), 3)
+    assert_equal(leases.capacity(), 8)  # fixed when made: a 9th key raises
+    assert_true(leases.contains(10))
+
+    var seen = String()
+    var cursor = leases.open_range(10, 30)  # keys 10 <= k < 30
+    while leases.next(cursor):  # visited in key order
+        seen += String(leases.key(cursor)) + leases.value(cursor) + " "
+        with assert_raises(contains="refused while a range is open"):
+            _ = leases.remove(30)
+    leases.close_range(cursor^)
+    assert_equal(seen, "10a 20b ")
+    assert_equal(leases.get(20).value(), "b")
+    assert_true(not leases.get(25))
+
+    var from_20 = leases.open_range_from(20)  # keys 20 <= k
+    _ = leases.next(from_20)
+    assert_equal(leases.key(from_20), 20)
+    leases.close_range(from_20^)
+    assert_equal(leases.remove(30).value(), "c")  # closed: removal works
+
+    var all = leases.open_range_all()  # every key
+    var keys = String()
+    while leases.next(all):
+        keys += String(leases.key(all)) + " "
+    leases.close_range(all^)
+    assert_equal(keys, "10 20 ")
+
+    var hosts = SortedSet[String](capacity=4)
+    assert_true(hosts.is_empty())
+    assert_equal(hosts.capacity(), 4)
+    assert_true(hosts.insert("c"))
+    assert_true(hosts.insert("a"))
+    assert_true(hosts.insert("b"))
+    assert_true(not hosts.insert("a"))  # already there
+    assert_true(hosts.contains("b"))
+
+    var first = hosts.open_range("a", "c")  # keys "a" <= k < "c"
+    var names = String()
+    while hosts.next(first):
+        names += hosts.key(first)
+    hosts.close_range(first^)
+    assert_equal(names, "ab")
+
+    var tail = hosts.open_range_from("b")  # keys "b" <= k
+    _ = hosts.next(tail)
+    assert_equal(hosts.key(tail), "b")
+    hosts.close_range(tail^)
+
+    assert_true(hosts.remove("a"))
+    assert_true(not hosts.contains("a"))
+    var rest = hosts.open_range_all()
+    _ = hosts.next(rest)
+    assert_equal(hosts.key(rest), "b")
+    hosts.close_range(rest^)
+```
+
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `containers`, version 0.1.0
-(`mopm.toml`). The library is `src/containers/` (`slab.mojo`, `dyn_value.mojo`, `variadic_pack.mojo`,
-`hyperloglog.mojo` and the `__init__.mojo` that ties them together), its tests are `tests/`. It depends on one
+(`mopm.toml`). The library is `src/containers/` (a module per type, named after it, and the `__init__.mojo` that
+ties them together), its tests are `tests/`. It depends on one
 package, `atomic_alias`, a sibling directory (`[dependencies]` of `mopm.toml`: `{ path =
 "../atomic_alias", version = "0.1" }`), so the `.conda` of this package records
 `mojo-komira-ai.atomic_alias >=0.1,<0.2` as a dependency and holds none of that package's files: installing

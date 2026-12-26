@@ -237,7 +237,7 @@ fn body(c: *lib.Ctx) !void {
 
     // One target of the README tool's package naming the tests cell.
     const buck = try read(c, snap, TESTS_LABEL_BUCK);
-    try write(c, snap, TESTS_LABEL_BUCK, try std.fmt.allocPrint(c.a, "{s}\nfilegroup(\n    name = \"consumer_cell_tests_label\",\n    srcs = [\"tests//functional/readme_examples/source_first:fixture\"],\n)\n", .{buck}));
+    try write(c, snap, TESTS_LABEL_BUCK, try std.fmt.allocPrint(c.a, "{s}\nfilegroup(\n    name = \"consumer_cell_tests_label\",\n    srcs = [\"tests//functional/readme_examples/data:data\"],\n)\n", .{buck}));
     const with_label = try commit(c, snap, "a target naming the tests cell");
     try configure(c, snap, consumer, with_label);
     try c.refusals(&.{.{
