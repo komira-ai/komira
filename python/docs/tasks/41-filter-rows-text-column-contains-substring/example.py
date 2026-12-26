@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import komira
+from komira import pl
 
 Path("products.csv").write_text(
     "id,name\n"
@@ -11,24 +12,25 @@ Path("products.csv").write_text(
     "5,Gizmo\n"
 )
 
-# SQL: LIKE matches a pattern (% is any text); contains() matches the text itself.
-with komira.Session() as s:
-    s.register_csv("products", "products.csv")
-    like = s.sql("SELECT id FROM products WHERE name LIKE '%Widget%' ORDER BY id")
-    print(like.to_arrow().to_pylist())
-
-    literal = s.sql("SELECT id FROM products WHERE contains(name, '(large)') ORDER BY id")
-    print(literal.to_arrow().to_pylist())
-
-    # Case-insensitive: ILIKE, or lower() on both sides.
-    ci = s.sql("SELECT id FROM products WHERE name ILIKE '%widget%' ORDER BY id")
-    print(ci.to_arrow().to_pylist())
-
-    starts = s.sql("SELECT id FROM products WHERE starts_with(name, 'Widget') ORDER BY id")
-    print(starts.to_arrow().to_pylist())
-
-# pandas-shaped: regex=False searches for the text, not a regular expression.
+# pandas-shaped: a boolean Series of str.contains picks the rows; regex=False
+# searches for the text, not a regular expression. The match is case-sensitive.
 df = komira.read_csv("products.csv")
+widget = df[df["name"].str.contains("Widget", regex=False)]
+print(widget[["id"]].sort_values("id").materialize().to_arrow().to_pylist())
+
+# polars-shaped: filter with str.contains(literal=True), and the other forms.
+lf = pl.scan_csv("products.csv")
+literal = lf.filter(pl.col("name").str.contains("(large)", literal=True)).select("id")
+print(literal.collect().to_arrow().to_pylist())
+
+# Case-insensitive: lower-case the column, then look for the lower-case text.
+ci = lf.filter(pl.col("name").str.to_lowercase().str.contains("widget", literal=True)).select("id")
+print(ci.sort("id").collect().to_arrow().to_pylist())
+
+starts = lf.filter(pl.col("name").str.starts_with("Widget")).select("id")
+print(starts.collect().to_arrow().to_pylist())
+
+# The same on the pandas-shaped frame, keeping every column.
 hit = df[df["name"].str.contains("(large)", regex=False)]
 print(hit.materialize().to_arrow().to_pylist())
 
