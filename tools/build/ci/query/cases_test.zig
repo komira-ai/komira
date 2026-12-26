@@ -63,7 +63,30 @@ const DARWIN_ROWS = "scope\tkomira//src/...\n" ++
     "regenerate\t" ++ DARWIN_REGENERATE ++ "\n" ++
     "excluded\tkomira//src/so:libkomira_x86_64_v2\tkomira-limit:isa-variants-linux-x86-64: x86-64 machine code no other platform builds\n" ++
     "one_of_each\tmojo_library_rule\tkomira//src/agg:agg\n";
-const DATA = CI_ROWS ++ CI_REGENERATE_ROW ++ DARWIN_ROWS;
+/// The lists of tasks_cases.bzl, as twins_data writes them: the checks of each fixture tree and
+/// the roots of the real package the fixtures were cut to.
+const TASK_ROWS = "task_tree_after_check\t1-a\n" ++
+    "task_tree_after_check\t2-b\n" ++
+    "task_tree_after_check\t2-b__probe_x\n" ++
+    "task_tree_after_check\t3-c\n" ++
+    "task_tree_after_check\texamples\n" ++
+    "task_tree_before_check\t1-a\n" ++
+    "task_tree_before_check\t2-b\n" ++
+    "task_tree_before_check\t2-b__probe_x\n" ++
+    "task_tree_before_check\texamples\n" ++
+    "tasks_real_root\texamples_py311\n" ++
+    "tasks_real_root\texamples_py312\n" ++
+    "tasks_real_root\texamples_py314\n" ++
+    "tasks_real_root\tframes_only\n" ++
+    "tasks_real_root\tllms\n" ++
+    "tasks_real_root\trefuses_example_that_calls_sql\n" ++
+    "tasks_real_root\trefuses_example_that_is_not_python\n" ++
+    "tasks_real_root\trefuses_example_that_raises\n" ++
+    "tasks_real_root\trefuses_example_that_registers_a_table\n" ++
+    "tasks_real_root\trefuses_probe_that_runs\n" ++
+    "tasks_real_root\trefuses_probe_with_another_error\n" ++
+    "tasks_real_root\trefuses_wrong_expected_output\n";
+const DATA = CI_ROWS ++ CI_REGENERATE_ROW ++ DARWIN_ROWS ++ TASK_ROWS;
 
 const FIXTURE = "komira//tools/build/ci/fixture";
 const AGG_COMPLETE = FIXTURE ++ "/agg:agg_complete";
@@ -381,6 +404,22 @@ test "the roots of the real tasks package, and what :llms and :examples reach, a
     try t.expectEqualStrings(try failed(&h, &.{
         "tasks: " ++ TASKS ++ ":examples does not reach " ++ TASKS ++ ":1-read-csv-file",
     }), try h.refused(s.data, s.set));
+}
+
+test "the checks and roots it wants are tasks_cases.bzl's, read from the data file: a check or root added there and missing from the graph is named" {
+    var h = try Harness.init();
+    defer h.deinit();
+    // A root that tasks_cases.bzl lists before the others, which the real package does not have.
+    const roots = try h.edit(DATA, "tasks_real_root\texamples_py311\n", "tasks_real_root\tdocs_publish\ntasks_real_root\texamples_py311\n");
+    try t.expectEqualStrings(try failed(&h, &.{
+        "tasks: the roots of " ++ TASKS ++ " are " ++ REAL_ROOTS ++ ", wanted [" ++ Q ++ TASKS ++ ":docs_publish" ++ Q ++ ", " ++ REAL_ROOTS_HEAD ++ ", " ++ REAL_ROOTS_TAIL ++ "]" ++ REAL_ROOTS_NOTE,
+    }), try h.refused(roots, .{}));
+    // A check of the second fixture tree that it does not have.
+    const checks = try h.edit(DATA, "task_tree_after_check\texamples\n", "task_tree_after_check\texamples\ntask_tree_after_check\tz\n");
+    try t.expectEqualStrings(try failed(&h, &.{
+        "tasks: the checks of " ++ AFTER ++ " are [" ++ Q ++ AFTER ++ ":1-a" ++ Q ++ ", " ++ Q ++ AFTER ++ ":2-b" ++ Q ++ ", " ++ Q ++ AFTER ++ ":2-b__probe_x" ++ Q ++ ", " ++ Q ++ AFTER ++ ":3-c" ++ Q ++ ", " ++ Q ++ AFTER ++ ":examples" ++ Q ++ "], wanted [" ++ Q ++ AFTER ++ ":1-a" ++ Q ++ ", " ++ Q ++ AFTER ++ ":2-b" ++ Q ++ ", " ++ Q ++ AFTER ++ ":2-b__probe_x" ++ Q ++ ", " ++ Q ++ AFTER ++ ":3-c" ++ Q ++ ", " ++ Q ++ AFTER ++ ":examples" ++ Q ++ ", " ++ Q ++ AFTER ++ ":z" ++ Q ++ "]",
+        "tasks: " ++ AFTER ++ ":examples does not reach " ++ AFTER ++ ":z",
+    }), try h.refused(checks, .{}));
 }
 
 test "a package with no check has no root and no target of a task directory" {

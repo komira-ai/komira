@@ -21,6 +21,7 @@ load(
 load("@komira//release/readme_e2e:staged_choice.bzl", "STAGED")
 load("@komira//tools/build/ci:ci_graph.bzl", "NAMING_KINDS", "REGENERATE", "REGISTRATION_KINDS")
 load("@komira//tools/build/ci:rules.bzl", "AGGREGATE", "EXCLUDED", "SOURCE_KINDS", "UNIVERSE")
+load("@komira//tools/build/ci:tasks_cases.bzl", "TASKS_REAL_ROOTS", "TASK_TREE_AFTER_CHECKS", "TASK_TREE_BEFORE_CHECKS")
 
 def data_lines(rows):
     """The lines of the data file: each row's fields joined by tabs; fails on a field that holds a
@@ -81,5 +82,8 @@ def twins_data():
         [["scope", DARWIN_SRC_SCOPE]] +
         [["source_kind", kind] for kind in SOURCE_KINDS] +
         [["staged", key, value] for key, value in STAGED.items()] +
+        [["task_tree_after_check", name] for name in TASK_TREE_AFTER_CHECKS] +
+        [["task_tree_before_check", name] for name in TASK_TREE_BEFORE_CHECKS] +
+        [["tasks_real_root", name] for name in TASKS_REAL_ROOTS] +
         [["universe", pattern] for pattern in UNIVERSE]
     )

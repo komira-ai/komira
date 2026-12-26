@@ -134,7 +134,8 @@ A twin speaks one protocol ([`twinkit.zig`](twinkit.zig)):
   shares it across cases.
 - `<twin> answer --data <file> --query <name>=<json>... [--out <dir>]` exits 0
   with its lines on stdout, or 3 with its refusal, whose first line is the one
-  compared with the script's `error:` line. With `--out`, it also writes each
+  compared with the script's `error:` line. A difference prints every line of
+  the refusal, so it names each case the twin failed. With `--out`, it also writes each
   line as an empty file under `<dir>`.
 
 The data file is the twin's copy of the Starlark constants the script loads.

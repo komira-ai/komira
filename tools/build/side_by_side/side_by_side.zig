@@ -47,7 +47,8 @@ pub const Runner = struct {
     }
 };
 
-/// What a script or its twin said: the lines it printed, or the message it was refused with.
+/// What a script or its twin said: the lines it printed, or the message it was refused with. Two
+/// refusals agree on their first line (see `same`); the lines after it are printed, not compared.
 pub const Outcome = union(enum) { accepted: []const u8, refused: []const u8 };
 
 /// The outcome of a BXL script's run: stdout on exit 0; on exit 3 its `error:` line, without
@@ -65,20 +66,27 @@ pub fn oldOutcome(e: Exec) ?Outcome {
     return null;
 }
 
-/// The outcome of a twin's run: stdout on exit 0; on exit 3 its message, the first line on stderr
-/// (the line a BXL fail() of the same message shows as its `error:` line). Null for anything else.
+/// The outcome of a twin's run: stdout on exit 0; on exit 3 its whole message, every line on
+/// stderr, so a refusal names each case it failed. Null for anything else.
 pub fn newOutcome(e: Exec) ?Outcome {
     const code = e.code orelse return null;
     if (code == 0) return .{ .accepted = e.stdout };
     if (code != 3) return null;
-    var it = std.mem.splitScalar(u8, e.stderr, '\n');
-    return .{ .refused = it.first() };
+    return .{ .refused = std.mem.trimRight(u8, e.stderr, "\n") };
 }
 
+/// The first line of a refusal: the line a BXL fail() of the same message shows as its `error:`
+/// line, the only line of it the script's run gives.
+fn firstLine(s: []const u8) []const u8 {
+    var it = std.mem.splitScalar(u8, s, '\n');
+    return it.first();
+}
+
+/// Whether two outcomes agree: the same stdout, or refusals whose first lines are the same.
 pub fn same(x: Outcome, y: Outcome) bool {
     return switch (x) {
         .accepted => |s| y == .accepted and std.mem.eql(u8, s, y.accepted),
-        .refused => |s| y == .refused and std.mem.eql(u8, s, y.refused),
+        .refused => |s| y == .refused and std.mem.eql(u8, firstLine(s), firstLine(y.refused)),
     };
 }
 
@@ -497,14 +505,22 @@ const Ctx = struct {
         try c.out.print("{s}: {s} ({s})\n", .{ tag, name, value });
         if (exclusion) |why| try c.out.print("  exclusion: {s}\n", .{why});
         if (!agree or exclusion != null) {
-            try c.out.print("  BXL:        {s}: {s}\n", .{ @tagName(old), std.mem.trimRight(u8, switch (old) {
-                inline else => |s| s,
-            }, "\n") });
-            try c.out.print("  buildrules: {s}: {s}\n", .{ @tagName(new), std.mem.trimRight(u8, switch (new) {
-                inline else => |s| s,
-            }, "\n") });
+            try c.side("  BXL:        ", old);
+            try c.side("  buildrules: ", new);
         }
         return ok;
+    }
+
+    /// Prints one side's outcome after `lead`, every line of it, the lines after the first indented
+    /// under it.
+    fn side(c: *Ctx, lead: []const u8, o: Outcome) !void {
+        const text = std.mem.trimRight(u8, switch (o) {
+            inline else => |s| s,
+        }, "\n");
+        try c.out.print("{s}{s}: ", .{ lead, @tagName(o) });
+        var it = std.mem.splitScalar(u8, text, '\n');
+        try c.out.print("{s}\n", .{it.first()});
+        while (it.next()) |line| try c.out.print("{s}{s}\n", .{ " " ** 14, line });
     }
 };
 

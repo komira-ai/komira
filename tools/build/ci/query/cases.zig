@@ -19,6 +19,9 @@
 //!   ci_excluded <TAB> <pattern>    the pattern of a row of EXCLUDED (rules.bzl)
 //!   ci_regenerate <TAB> <command>  REGENERATE (ci_graph.bzl)
 //!   scope, kinds, path, regenerate, excluded, one_of_each   as darwin_src.zig
+//!   task_tree_before_check, task_tree_after_check <TAB> <name>   a check of each task fixture tree
+//!                                  (tasks_cases.bzl TASK_TREE_BEFORE_CHECKS, TASK_TREE_AFTER_CHECKS)
+//!   tasks_real_root <TAB> <name>   a root of the real tasks package (TASKS_REAL_ROOTS)
 //!
 //! The same remarks as roots.zig hold for the graph: a uquery cannot configure a target, so a
 //! `select` counts as compatible and a dependency is every label of `buck.deps`.
@@ -54,22 +57,6 @@ const BARE = "\"$(./buck2";
 const TASKS = "komira//python/docs/tasks";
 const BEFORE = "komira//python/docs/task_tree_fixture/before";
 const AFTER = "komira//python/docs/task_tree_fixture/after";
-const BEFORE_CHECKS = [_][]const u8{ "1-a", "2-b", "2-b__probe_x", "examples" };
-const AFTER_CHECKS = [_][]const u8{ "1-a", "2-b", "2-b__probe_x", "3-c", "examples" };
-const REAL_ROOTS = [_][]const u8{
-    "examples_py311",
-    "examples_py312",
-    "examples_py314",
-    "frames_only",
-    "llms",
-    "refuses_example_that_calls_sql",
-    "refuses_example_that_is_not_python",
-    "refuses_example_that_raises",
-    "refuses_example_that_registers_a_table",
-    "refuses_probe_that_runs",
-    "refuses_probe_with_another_error",
-    "refuses_wrong_expected_output",
-};
 
 /// The names of the queries.
 pub const FIXTURE_SCOPE = "fixture_scope";
@@ -308,12 +295,12 @@ fn taskCases(c: *Ctx, constraints: []const []const u8, out: *Failures) Error!voi
     }
     try treeRoots(c, BEFORE, before, out);
     try treeRoots(c, AFTER, after, out);
-    try treeReach(c, BEFORE, TASKS_BEFORE, before, &BEFORE_CHECKS, out);
-    try treeReach(c, AFTER, TASKS_AFTER, after, &AFTER_CHECKS, out);
+    try treeReach(c, BEFORE, TASKS_BEFORE, before, try c.values("task_tree_before_check"), out);
+    try treeReach(c, AFTER, TASKS_AFTER, after, try c.values("task_tree_after_check"), out);
 
     const real = try treeChecks(c, TASKS_SCOPE, constraints);
     const got = try rootLabels(c, try ci.roots(c, real));
-    const want = try named(c, TASKS, &REAL_ROOTS);
+    const want = try named(c, TASKS, try c.values("tasks_real_root"));
     if (!same(got, want)) {
         out.appendAssumeCapacity(try print(c, "tasks: the roots of {s} are {s}, wanted {s}: a task's target must be reached from :examples, not be a row of its own", .{ TASKS, try repr(c, got), try repr(c, want) }));
     }

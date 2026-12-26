@@ -261,8 +261,8 @@ test "outcomes: a BXL script's verdict, its fail() message, Buck2's error, and w
     try t.expect(sbs.oldOutcome(.{ .code = null, .stdout = "", .stderr = "" }) == null);
     try t.expectEqualStrings("ok\n", sbs.newOutcome(ACCEPTED).?.accepted);
     try t.expectEqualStrings("no", sbs.newOutcome(REFUSED_NEW).?.refused);
-    // A twin's refusal of several lines: the first, as a BXL fail() shows it on its `error:` line.
-    try t.expectEqualStrings("2 case(s) failed:", sbs.newOutcome(.{ .code = 3, .stdout = "", .stderr = "2 case(s) failed:\n  a\n  b\n" }).?.refused);
+    // A twin's refusal of several lines: every line, the last newline dropped.
+    try t.expectEqualStrings("2 case(s) failed:\n  a\n  b", sbs.newOutcome(.{ .code = 3, .stdout = "", .stderr = "2 case(s) failed:\n  a\n  b\n" }).?.refused);
     try t.expect(sbs.newOutcome(.{ .code = 1, .stdout = "", .stderr = "" }) == null);
     try t.expect(sbs.newOutcome(.{ .code = null, .stdout = "", .stderr = "" }) == null);
     try t.expect(sbs.same(.{ .accepted = "a" }, .{ .accepted = "a" }));
@@ -270,6 +270,9 @@ test "outcomes: a BXL script's verdict, its fail() message, Buck2's error, and w
     try t.expect(!sbs.same(.{ .accepted = "a" }, .{ .refused = "a" }));
     try t.expect(sbs.same(.{ .refused = "a" }, .{ .refused = "a" }));
     try t.expect(!sbs.same(.{ .refused = "a" }, .{ .accepted = "a" }));
+    // Refusals agree on their first line, the one a BXL fail() shows; the lines after it do not count.
+    try t.expect(sbs.same(.{ .refused = "2 case(s) failed:" }, .{ .refused = "2 case(s) failed:\n  a\n  b" }));
+    try t.expect(!sbs.same(.{ .refused = "1 case(s) failed:" }, .{ .refused = "2 case(s) failed:\n  a\n  b" }));
 }
 
 test "every case agrees and the excluded one differs: exit 0, each command run as the README says" {
@@ -617,12 +620,12 @@ test "a line exclusion whose path both sides write, or that names no case compar
     try t.expect(std.mem.indexOf(u8, r[1], "STALE EXCLUSION: targets: roots/komira/:top is written by both or by neither\nDIFFERS: targets (2 files by the BXL script, 2 by the twin, 0 differ)\n") != null);
 }
 
-test "a verdict case the two judge differently fails the run, showing both" {
+test "a verdict case the two judge differently fails the run, showing both, every line of the twin's refusal" {
     var w = try World.init();
     defer w.deinit();
     const r = try w.report(&.{.{ .has = &.{ "/tools/ci_cases_check", "answer" }, .exec = .{ .code = 3, .stdout = "", .stderr = "1 case(s) failed:\n  real: x\n" } }});
     try t.expectEqual(@as(u8, sbs.EXIT_DIFFERS), r[0]);
-    try t.expect(std.mem.indexOf(u8, r[1], "DIFFERS: cases (komira//tools/build/ci/cases.bxl:run)\n  BXL:        accepted: ok\n  buildrules: refused: 1 case(s) failed:\n") != null);
+    try t.expect(std.mem.indexOf(u8, r[1], "DIFFERS: cases (komira//tools/build/ci/cases.bxl:run)\n  BXL:        accepted: ok\n  buildrules: refused: 1 case(s) failed:\n                real: x\n") != null);
 }
 
 test "a list case's command that fails, or a directory that cannot be listed, fails the run, named" {

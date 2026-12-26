@@ -94,7 +94,10 @@ The data file is the one every twin reads. Of it this twin reads the keys of
 (`scope`, `kinds`, `path`, `regenerate`, `excluded`, `one_of_each`), and
 `ci_regenerate` (`REGENERATE`). `ci_excluded` and `ci_regenerate` carry the
 `ci_` prefix because darwin_src's `excluded` and `regenerate` rows have other
-shapes.
+shapes. The checks and roots the task-tree cases want are `tasks_cases.bzl`'s
+lists, not a copy: a row `task_tree_before_check` and `task_tree_after_check`
+for each of `TASK_TREE_BEFORE_CHECKS` and `TASK_TREE_AFTER_CHECKS`, and a row
+`tasks_real_root` for each of `TASKS_REAL_ROOTS`.
 
 What stays with the script, because the graph of unconfigured targets cannot
 answer it or because another twin holds it:
@@ -112,6 +115,8 @@ answer it or because another twin holds it:
   `root_marker_cases`: they are the affected selector's, which another twin
   replaces;
 - `docs_readmes_cases`: the selection of each README's `:docs_readmes`, which is the selector's.
+- `docblocks_only_cases` over the committed root files (`_committed_labels`):
+  it reads `ci/roots` and `ci/test_roots` from the checkout, not the graph.
 
 A closure is walked in the unconfigured graph, so it follows every branch of a
 `select`; a task tree's closure is followed inside its own package.
