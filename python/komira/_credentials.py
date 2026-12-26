@@ -1,10 +1,11 @@
 """Credentials: who reads a source (docs/design/credentials_and_writes.md, decision 1).
 
 A credential is a value the user builds and holds; building one does no I/O
-and calls no library. Every credential has a name, which is what a plan
-carries; its fields are what `Session._seal_credential` copies into the
-session's secret store through `komira_credential_add`, `_set` and `_seal`
-(src/so/README.md, Credentials). `komira.files` takes one as its
+and calls no library. Every credential has a name, which a source's binding
+carries (the binding reads with the value sealed under it); a frame's plan
+carries the binding's name and never the credential's. Its fields are what
+`Session._seal_credential` copies into the session's secret store through
+`komira_credential_add`, `_set` and `_seal` (src/so/README.md, Credentials). `komira.files` takes one as its
 `credential=`, and `Session.add_sql_binding` seals it when it binds the
 source. The package exports the kinds a file source takes (`AwsKeys`,
 `AwsProfile`, `GcpServiceAccount`, `GcpToken`, `AzureKey`, `AzureSas`,
@@ -31,7 +32,8 @@ import os
 import re
 from typing import NoReturn
 
-# The kinds and the fields of ABI 1.2 (src/so/abi/komira.tsv).
+# The kinds and the fields of ABI 1.2, and the password kind and its two fields
+# of ABI 1.15 (src/so/abi/komira.tsv).
 KOMIRA_CRED_AWS_KEYS = 1
 KOMIRA_CRED_AWS_PROFILE = 2
 KOMIRA_CRED_GCP_SERVICE_ACCOUNT = 3
@@ -40,6 +42,7 @@ KOMIRA_CRED_AZURE_KEY = 5
 KOMIRA_CRED_AZURE_SAS = 6
 KOMIRA_CRED_BEARER = 7
 KOMIRA_CRED_OAUTH2_CLIENT = 8
+KOMIRA_CRED_PASSWORD = 9
 
 KOMIRA_FIELD_KEY_ID = 1
 KOMIRA_FIELD_SECRET = 2
@@ -54,6 +57,8 @@ KOMIRA_FIELD_CLIENT_ID = 10
 KOMIRA_FIELD_CLIENT_SECRET = 11
 KOMIRA_FIELD_SCOPE = 12
 KOMIRA_FIELD_TOKEN_URL = 13
+KOMIRA_FIELD_USER = 14
+KOMIRA_FIELD_PASSWORD = 15
 
 # The longest value a field takes, in UTF-8 bytes: the library's
 # `SecretValue` bound.
@@ -265,6 +270,20 @@ class OAuth2ClientCredentials(_Credential):
                 ("scope", KOMIRA_FIELD_SCOPE, scope, False),
                 ("token_url", KOMIRA_FIELD_TOKEN_URL, token_url, False),
             ],
+        )
+
+
+class _PasswordCredential(_Credential):
+    """A database login, private until a server source takes one: `user`
+    (shown by `repr`) and `password` (a secret)."""
+
+    __slots__ = ()
+    _KIND = KOMIRA_CRED_PASSWORD
+
+    def __init__(self, name: str, *, user: str, password: str) -> None:
+        super().__init__(
+            name,
+            [("user", KOMIRA_FIELD_USER, user, False), ("password", KOMIRA_FIELD_PASSWORD, password, True)],
         )
 
 
