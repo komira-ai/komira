@@ -87,6 +87,26 @@ sql_oracle(
     outputs = ["discipline.tsv"],
 )
 
+# The frame statistics (frame_stats/frame_stats.sql): a small table with
+# NULLs and one group at each edge of the median, the standard deviation,
+# the variance and quantile_cont, written as stats.parquet, and DuckDB's
+# answers to every statistic over it (all rows, per group, no row) as
+# answers.parquet. The frames' tests read both: the pandas- and
+# polars-shaped frames (//python/tests:frame_statistics_answers_test) and
+# the Mojo LazyFrame (//src/komira:komira, tests/test_statistics.mojo).
+sql_oracle(
+    name = "frame_stats",
+    srcs = "frame_stats/frame_stats.sql",
+    outputs = [
+        "answers.parquet",
+        "stats.parquet",
+    ],
+    visibility = [
+        "//python/tests/...",
+        "//src/komira/...",
+    ],
+)
+
 # How the pinned DuckDB spells each kind of value in an expected TSV, for
 # test_duckdb_spellings.
 sql_oracle(

@@ -1,0 +1,9 @@
+{
+  "komira//release/staged_set:taken": {
+    "buck.type": "_readme_e2e_take",
+    "buck.deps": [
+      "komira//release/staged_set:set",
+      "komira//tools/build/readme_e2e:readme_e2e"
+    ]
+  }
+}
