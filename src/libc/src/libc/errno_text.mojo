@@ -8,13 +8,14 @@
 #   `libc.unix_socket` and `libc.pipe` name a failed system call.
 # - `_errno_text(e)`: "<NAME> (errno N)", for example "ENOENT (errno 2)", the
 #   form the errors of `fd_calls`, `path_calls`, `dir_walk` and
-#   `anonymous_map` carry. Those calls answer with the errno of the failing
-#   call, read in C right after it (native/komira_libc_posix.c); the name comes
-#   from the C table `komira_libc_errno_name`, so no errno value is spelled in
-#   Mojo (they differ between Linux and macOS).
+#   `anonymous_map` carry, and every `SysError` (`libc.sys_error`). Those calls
+#   answer with the errno of the failing call, read in C right after it
+#   (native/komira_libc_posix.c, komira_libc_at.c, komira_libc_host.c); the
+#   name comes from the C table `komira_libc_errno_name`, so no errno value is
+#   spelled in Mojo (they differ between Linux and macOS).
 #
 # FFI-BOUNDARY: `komira_libc_errno_name(int e, char *buf, long long cap) ->
-# long long` (native/komira_libc_posix.c) writes the name into `buf`, a
+# long long` (native/komira_libc_at.c) writes the name into `buf`, a
 # list `_errno_name` owns and frees, and keeps no pointer.
 # =============================================================================
 
@@ -48,5 +49,5 @@ def _errno_name(e: Int32) -> String:
 
 def _errno_text(e: Int32) -> String:
     """`<NAME> (errno <n>)`, the errno part of the errors of `fd_calls`,
-    `path_calls`, `dir_walk` and `anonymous_map`."""
+    `path_calls`, `dir_walk` and `anonymous_map`, and of every `SysError`."""
     return _errno_name(e) + " (errno " + String(Int(e)) + ")"
