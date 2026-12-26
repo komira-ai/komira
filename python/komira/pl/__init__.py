@@ -43,11 +43,13 @@ from ._database import read_database, read_database_uri
 from ._dt import ExprDateTimeNameSpace, from_epoch
 from ._expr import Expr, ExprStringNameSpace, col, concat_str, len, lit, when
 from ._frame import LazyFrame, concat, scan_csv, scan_ipc, scan_ndjson, scan_parquet
+from ._struct import ExprStructNameSpace
 
 __all__ = [
     "Expr",
     "ExprDateTimeNameSpace",
     "ExprStringNameSpace",
+    "ExprStructNameSpace",
     "LazyFrame",
     "col",
     "concat",

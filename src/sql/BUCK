@@ -91,6 +91,7 @@ mojo_library(
         "tests/test_sql_bind_series.mojo",
         "tests/test_sql_bind_set_op.mojo",
         "tests/test_sql_bind_star.mojo",
+        "tests/test_sql_bind_struct_fields.mojo",
         "tests/test_sql_bind_subquery.mojo",
         "tests/test_sql_bind_union.mojo",
         "tests/test_sql_bind_udf_call_direct.mojo",
