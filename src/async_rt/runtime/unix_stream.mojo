@@ -14,7 +14,9 @@
 # foreign call. What it adds is the reactor: every socket here is switched to
 # non-blocking when it is wrapped, and a send, receive or accept that would
 # block registers the socket with the caller's reactor and parks on it, then
-# tries again, the shape `TcpStream` and `TcpListener` have. The registration
+# tries again, the shape `TcpStream` and `TcpListener` have. Every socket
+# wrapped here also gets SO_NOSIGPIPE (macOS), so a send to a departed peer
+# raises EPIPE instead of ending the process. The registration
 # is made on the first wait and kept until the socket is dropped (one
 # register, then a modify when the direction changes, then one deregister).
 #
@@ -59,6 +61,7 @@ from async_rt.reactor.completion_queue import (
 )
 from async_rt.reactor.epoll_subsystem import epoll_ctl_del
 from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.socket_io import set_nosigpipe
 from async_rt.reactor.socket_setup import set_nonblocking
 
 
@@ -78,6 +81,9 @@ struct _ReactorSocket(Movable):
 
     def __init__(out self, var fd: OwnedFd) raises:
         set_nonblocking(fd.raw())
+        # A write to a departed peer fails with EPIPE rather than raising
+        # SIGPIPE (macOS), for a descriptor the caller made as for libc's.
+        _ = set_nosigpipe(fd.raw())
         self.fd = fd^
         self.registration = Optional[RegistrationHandle]()
         self.multiplexer = Int32(-1)
