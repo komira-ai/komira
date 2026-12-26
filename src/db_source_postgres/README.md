@@ -107,6 +107,11 @@ credential, and the password sealed later is the session's value for both.
   timestamp[us] and timestamp[us, UTC], every column nullable. A `numeric(p,
   s)` with p up to 38 is decimal128(p, s); a `numeric` with no precision, or
   with p over 38, is float64 (DOUBLE).
+- `db_source_postgres_integration` (`integration/`, not in the package) reads
+  both kinds against the pinned PostgreSQL server it starts, and holds the
+  types and values to the pinned DuckDB's postgres extension over the same
+  tables. It runs on the farm by `./buck2 test` of that target, never in
+  the pull request's check.
 - `postgres_scan_identity_corpus()` lists what makes two scans of a kind
   different, for core's identity audit.
 - `postgres_split` is the arithmetic of the splits (`pg_table_split_count`,

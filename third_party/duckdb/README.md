@@ -10,12 +10,14 @@ declare a `sql_oracle` (the visibility of `:duckdb`).
 |---|---|
 | `:duckdb_cli-linux-amd64.zip` | the release archive, pinned by sha256 and size (`pinned_file`): on a remote-cache hit nothing is fetched |
 | `:duckdb_cli` | the archive's one file, `duckdb` (mode 0755), unpacked by `archive_files`; `:duckdb_cli[duckdb]` is the binary |
-| `:native_libs` | `libgcc_s.so.1` and `libstdc++.so.6` (GCC 15.3), unpacked from the conda-forge packages the [platform table](../../tools/build/platforms/table.bzl) pins for the toolchains; every `sql_oracle` action names their directory in `LD_LIBRARY_PATH` |
+| `:native_libs` | `libgcc_s.so.1` and `libstdc++.so.6` (GCC 15.3), unpacked from the conda-forge packages the [platform table](../../tools/build/platforms/table.bzl) pins for the toolchains; every `sql_oracle` action names their directory in `LD_LIBRARY_PATH`, and so does the Postgres integration test's run of the binary |
 | `:duckdb` | `duckdb_dist`: the binary, `:native_libs` and the version, `sql_oracle`'s default |
 | `:iceberg.duckdb_extension.gz`, `:avro.duckdb_extension.gz` | the `iceberg` and `avro` extensions of this release for linux amd64 as the extension repository serves them (gzip), pinned by sha256 and size |
 | `:iceberg_extension`, `:avro_extension` | each archive's one file, `iceberg.duckdb_extension` / `avro.duckdb_extension`, unpacked by `archive_files` (a plain `.gz` is one compressed file named as the archive without `.gz`); `:iceberg_extension[iceberg.duckdb_extension]` is what a `sql_oracle` lists in `extensions`, after avro, which iceberg needs |
 | `:sqlite_scanner.duckdb_extension.gz` | the `sqlite_scanner` extension of this release for linux amd64 as the extension repository serves it (gzip), pinned by sha256 and size |
 | `:sqlite_scanner_extension` | the archive's one file, `sqlite_scanner.duckdb_extension`, unpacked by `archive_files`; `:sqlite_scanner_extension[sqlite_scanner.duckdb_extension]` is what a `sql_oracle` lists in `extensions` to read SQLite files with `sqlite_scan` |
+| `:postgres_scanner.duckdb_extension.gz` | the `postgres_scanner` extension of this release for linux amd64 as the extension repository serves it (gzip), pinned by sha256 and size |
+| `:postgres_scanner_extension` | the archive's one file, `postgres_scanner.duckdb_extension`, unpacked by `archive_files`; `komira//src/db_source_postgres:db_source_postgres_integration` loads `:postgres_scanner_extension[postgres_scanner.duckdb_extension]` into `:duckdb` itself, outside any `sql_oracle`, and attaches the server it starts |
 | `:LICENSE` | DuckDB's MIT license, the `LICENSE` of the repository at the release tag's commit, pinned by commit (the archive holds no license text) |
 
 ## The pin
@@ -38,7 +40,14 @@ and loads only the files a target lists in `extensions`: the `iceberg` and
 `duckdb-avro`), for reading back the Iceberg tables
 `komira//src/iceberg_catalog` writes, and the `sqlite_scanner` extension
 (MIT licensed, `duckdb-sqlite`), which `komira//src/tests/conformance/komira_sqlite_scan_conformance`
-loads to hold komira's SQLite reader to DuckDB's answers. Their pins are
+loads to hold komira's SQLite reader to DuckDB's answers. The `postgres_scanner`
+extension (MIT licensed, `duckdb-postgres`; libpq and OpenSSL are linked into
+it) is no `sql_oracle`'s: an oracle's `.safe_mode` refuses to attach a Postgres
+database, and the server it reads runs only while a test runs, so
+`komira//src/db_source_postgres:db_source_postgres_integration` runs this
+binary itself, with the extension loaded and `:native_libs` as its
+`LD_LIBRARY_PATH`, against the server it starts, and holds komira's Postgres
+reader to DuckDB's answers. Their pins are
 `https://extensions.duckdb.org/v1.5.6/linux_amd64/<name>.duckdb_extension.gz`,
 each sha256 as downloaded twice (http and https; the repository publishes no
 checksum file). An extension is built for one DuckDB release.

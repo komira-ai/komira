@@ -1,4 +1,5 @@
-load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_test")
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 
 # The `komira.postgres.table` and `komira.postgres.query` scan kinds: a
 # Postgres table, or one statement's result, read as a scan. Their
@@ -54,7 +55,7 @@ _TLS_FIXTURES = {
 
 mojo_library(
     name = "db_source_postgres",
-    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    srcs = glob(["**/*.mojo"], exclude = ["integration/**/*.mojo", "tests/**/*.mojo"]),
     deps = [
         "//src/arrow:arrow",
         "//src/async_rt:async_rt",
@@ -89,4 +90,72 @@ mojo_library(
         "tests/test_postgres_scan_split_failures.mojo": _TLS_FIXTURES,
     },
     visibility = ["PUBLIC"],
+)
+
+# db_source_postgres_integration: both scan kinds against a real server, held
+# to DuckDB's answers (integration/test_postgres_integration.mojo says what
+# each test holds). It starts the pinned PostgreSQL 17 server
+# (//third_party/postgresql) in its scratch directory with TLS on a loopback
+# port, makes the tables of integration/setup.sql, runs the pinned DuckDB with
+# its postgres extension (//third_party/duckdb) over integration/duckdb_answers.sql
+# against it, and reads the same tables through the scan kinds. It runs on
+# the build farm by `./buck2 test` of this target and never in the pull
+# request's check (rule B9; tools/build/ci/rules.bzl EXCLUDED names it).
+# The packages of //third_party/postgresql whose lib/ the server loads from
+# (its _LIBS), one per line in name order.
+_SERVER_LIB_PACKAGES = [
+    "cyrus-sasl",
+    "icu",
+    "keyutils",
+    "krb5",
+    "libiconv",
+    "libpq",
+    "libxml2-16",
+    "libzlib",
+    "lz4-c",
+    "openldap",
+    "openssl",
+    "zstd",
+]
+
+mojo_test(
+    name = "db_source_postgres_integration",
+    srcs = [
+        "integration/pg_server.mojo",
+        "integration/test_postgres_integration.mojo",
+    ],
+    main = "integration/test_postgres_integration.mojo",
+    args = [
+        "--duckdb=$(location //third_party/duckdb:duckdb)",
+        "--duckdb-libs=$(location //third_party/duckdb:native_libs)/lib",
+        "--duckdb-postgres=$(location //third_party/duckdb:postgres_scanner_extension[postgres_scanner.duckdb_extension])",
+        "--server-bin=$(location //third_party/postgresql:server_bin)",
+        "--server-libs=" + ":".join([
+            "$(location //third_party/postgresql:{}_lib[lib])".format(name)
+            for name in _SERVER_LIB_PACKAGES
+        ] + ["$(location //third_party/duckdb:native_libs)/lib"]),
+        "--server-share=$(location //third_party/postgresql:server_share[share])",
+    ],
+    data = {
+        "src/db_source_postgres/integration/duckdb_answers.sql": "integration/duckdb_answers.sql",
+        "src/db_source_postgres/integration/setup.sql": "integration/setup.sql",
+        "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+        "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+        "src/http_core/tests/fixtures/tls/root_ca.pem": "//src/http_core:tests/fixtures/tls/root_ca.pem",
+    },
+    # The server, its libraries and the DuckDB binary are linux-64 builds.
+    target_compatible_with = LINUX_X86_64,  # komira-limit:postgresql-oracle-linux-x86-64
+    deps = [
+        ":db_source_postgres",
+        "//src/arrow:arrow",
+        "//src/async_rt:async_rt",
+        "//src/crypto:crypto",
+        "//src/db_postgres:db_postgres",
+        "//src/libc:libc",
+        "//src/morsel:morsel",
+        "//src/scan_source:scan_source",
+        "//src/secret_store:secret_store",
+        "//src/supervisor:supervisor",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
 )
