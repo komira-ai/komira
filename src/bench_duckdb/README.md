@@ -10,14 +10,38 @@ DuckDB is not shipped, linked or downloaded by this package. A package on the re
 
 ## Check a binary
 
-```text
-from bench_duckdb import check_duckdb_file, DEFAULT_DUCKDB_VERSION
+```mojo module
+from std.os import remove, rmdir
+from std.os.path import exists
+from std.tempfile import mkdtemp
+from std.testing import assert_equal, assert_false
+from bench_duckdb import DEFAULT_DUCKDB_VERSION, PIN_MISMATCH, PIN_UNKNOWN_VERSION, check_duckdb_file
+
 
 def main() raises:
-    var got = check_duckdb_file("/path/to/duckdb", DEFAULT_DUCKDB_VERSION)
-    print(got.describe())          # PINNED duckdb 1.5.6 sha256 ...
-    if not got.is_pinned():
-        raise Error("refusing to benchmark against " + got.describe())
+    # A file that is not the DuckDB binary. Pass the path of yours; the pinned
+    # binary is `got.is_pinned()` and describes itself as `PINNED duckdb 1.5.6 sha256 ...`.
+    var dir = mkdtemp()
+    var path = dir + "/duckdb"
+    try:
+        with open(path, "w") as f:
+            f.write("not a duckdb binary\n")
+        var got = check_duckdb_file(path, DEFAULT_DUCKDB_VERSION)
+        assert_false(got.is_pinned())  # refuse to benchmark against it
+        assert_equal(got.status, PIN_MISMATCH)
+        assert_equal(
+            got.describe(),
+            "sha256 594b3f4765530a8b022bee22bc797db57ea5e301681f41d62f8ad16a9dd7f774"
+            + " (20 bytes) is not the pinned duckdb 1.5.6 binary",
+        )
+
+        var unknown = check_duckdb_file(path, "0.0.1")  # no row in duckdb_pins()
+        assert_equal(unknown.status, PIN_UNKNOWN_VERSION)
+        assert_equal(unknown.describe(), "no pin for duckdb 0.0.1")
+    finally:
+        if exists(path):
+            remove(path)
+        rmdir(dir)
 ```
 
 `check_duckdb_file` returns `PIN_PINNED` only when digest and size both match the table. A file that is the release archive (the `.zip` the project publishes) says so and asks you to unpack it. Any other file reports the digest and size it has. A version with no row in `duckdb_pins()` is refused: there is no switch that runs an unpinned binary.

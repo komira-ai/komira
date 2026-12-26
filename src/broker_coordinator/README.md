@@ -32,8 +32,8 @@ spread reflows to two each. Steady heartbeats are answered without touching the
 store. Times are microseconds passed by the caller, so nothing here reads a
 clock:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from broker import ClusterAssignmentStore
 from broker_coordinator import BrokerHeartbeatCoordinator
 from broker_proto.broker import NodeLoad
@@ -59,60 +59,63 @@ def heartbeat(node_id: String) -> SupervisorHeartbeat:
     )
 
 
-var coord = BrokerHeartbeatCoordinator[Store](
-    ClusterAssignmentStore[Store](Store(), "cluster-1"), "cluster-1", "events", 6
-)
-var now = Int64(1_000_000_000)
-_ = coord.handle_broker_heartbeat(heartbeat("1"), now)
-now += 100_000
-var reply = coord.handle_broker_heartbeat(heartbeat("2"), now)
-assert_equal(len(reply.assigned_partitions), 3)  # node 2 serves 3 of 6
-assert_equal(reply.cluster.value().node_count, UInt32(2))
-assert_equal(len(reply.assigned_generations), len(reply.assigned_partitions))
-
-var writes = coord.store_recompute_count()
-for _ in range(5):
-    now += 100_000
+def main() raises:
+    var coord = BrokerHeartbeatCoordinator[Store](
+        ClusterAssignmentStore[Store](Store(), "cluster-1"), "cluster-1", "events", 6
+    )
+    var now = Int64(1_000_000_000)
     _ = coord.handle_broker_heartbeat(heartbeat("1"), now)
-assert_equal(coord.store_recompute_count(), writes)  # membership unchanged: no store I/O
+    now += 100_000
+    var reply = coord.handle_broker_heartbeat(heartbeat("2"), now)
+    assert_equal(len(reply.assigned_partitions), 3)  # node 2 serves 3 of 6
+    assert_equal(reply.cluster.value().node_count, UInt32(2))
+    assert_equal(len(reply.assigned_generations), len(reply.assigned_partitions))
 
-now += 100_000
-var joined = coord.handle_broker_heartbeat(heartbeat("3"), now)
-assert_equal(coord.store_recompute_count(), writes + 1)
-assert_equal(len(joined.assigned_partitions), 2)
-assert_equal(joined.cluster.value().node_count, UInt32(3))
-assert_equal(coord.live_node_count(now), 3)
+    var writes = coord.store_recompute_count()
+    for _ in range(5):
+        now += 100_000
+        _ = coord.handle_broker_heartbeat(heartbeat("1"), now)
+    assert_equal(coord.store_recompute_count(), writes)  # membership unchanged: no store I/O
+
+    now += 100_000
+    var joined = coord.handle_broker_heartbeat(heartbeat("3"), now)
+    assert_equal(coord.store_recompute_count(), writes + 1)
+    assert_equal(len(joined.assigned_partitions), 2)
+    assert_equal(joined.cluster.value().node_count, UInt32(3))
+    assert_equal(coord.live_node_count(now), 3)
 ```
 
 A heartbeat without a node id is not a broker heartbeat, and is refused:
 
-<!-- mojo-hidden from std.testing import assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_true
 from broker import ClusterAssignmentStore
 from broker_coordinator import BrokerHeartbeatCoordinator
 from objectstore import SharedInMemoryConditionalStore
 from supervisor_proto.supervisor import JobPhase, SupervisorHeartbeat
 
-var coord = BrokerHeartbeatCoordinator[SharedInMemoryConditionalStore](
-    ClusterAssignmentStore[SharedInMemoryConditionalStore](SharedInMemoryConditionalStore(), "c"),
-    "c",
-    "events",
-    4,
-)
-var anonymous = SupervisorHeartbeat(
-    String("00000000-0000-0000-0000-000000000000"),
-    JobPhase(JobPhase.JOB_PHASE_RUNNING),
-    "anonymous",
-    None, None, None,
-    None,  # no node id
-    None,
-    List[UInt32](),
-    None, None,
-)
-var refused = False
-try:
-    _ = coord.handle_broker_heartbeat(anonymous, 0)
-except e:
-    refused = String(e).find("node_id absent").or_else(-1) >= 0
-assert_true(refused)
+
+def main() raises:
+    var coord = BrokerHeartbeatCoordinator[SharedInMemoryConditionalStore](
+        ClusterAssignmentStore[SharedInMemoryConditionalStore](SharedInMemoryConditionalStore(), "c"),
+        "c",
+        "events",
+        4,
+    )
+    var anonymous = SupervisorHeartbeat(
+        String("00000000-0000-0000-0000-000000000000"),
+        JobPhase(JobPhase.JOB_PHASE_RUNNING),
+        "anonymous",
+        None, None, None,
+        None,  # no node id
+        None,
+        List[UInt32](),
+        None, None,
+    )
+    var refused = False
+    try:
+        _ = coord.handle_broker_heartbeat(anonymous, 0)
+    except e:
+        refused = String(e).find("node_id absent").or_else(-1) >= 0
+    assert_true(refused)
 ```
