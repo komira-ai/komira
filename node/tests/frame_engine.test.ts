@@ -4,8 +4,9 @@
 // whose schema differs), and its answer is the frame's. A Parquet file of one
 // file, of a directory, of a glob and of Hive partitions; a CSV and an NDJSON
 // file through their bindings, sorted and limited; a column the frame lacks
-// and a missing file; and a run cancelled by an AbortSignal, after which the
-// session takes its next call. The answers of each verb and expression
+// and a missing file; a run cancelled by an AbortSignal, after which the
+// session takes its next call; each sink's file, read back; and a join and a
+// window. The answers of each verb and expression
 // against DuckDB's are src/tests/e2e/ts_polars_e2e's.
 
 import assert from "node:assert/strict";
@@ -116,5 +117,36 @@ test("an aborted collect rejects with the cancelled status, and the session take
   assert.equal(err.code, "QUERY_CANCELLED");
   const again = await scanParquet(file, { session: s }).collect();
   assert.equal((await rows(again)).length, 3);
+  await s[Symbol.asyncDispose]();
+});
+
+test("each sink writes the frame's rows to its file, which the reader of its format reads back as the frame, and replaces a file there", async () => {
+  const s = new Session();
+  const { dir, file } = await table(s);
+  const lf = scanParquet(file, { session: s }).filter(col("k").gt(1));
+  const want = await rows(await lf.collect());
+  const parquet = path.join(dir, "out.parquet");
+  await lf.sinkParquet(parquet, { compression: "snappy" });
+  assert.deepEqual(await rows(await scanParquet(parquet, { session: s }).collect()), want);
+  await scanParquet(file, { session: s }).sinkParquet(parquet);
+  assert.equal((await rows(await scanParquet(parquet, { session: s }).collect())).length, 3);
+  const csv = path.join(dir, "out.csv");
+  await lf.sinkCSV(csv);
+  assert.deepEqual(await rows(await scanCsv(csv, { session: s }).collect()), want);
+  const ndjson = path.join(dir, "out.ndjson");
+  await lf.sinkNdJson(new URL(`file://${ndjson}`));
+  assert.deepEqual(await rows(await scanNdjson(ndjson, { session: s }).collect()), want);
+  await rejected(lf.sinkParquet(path.join(dir, "no-such-dir", "out.parquet")), KomiraError);
+  await s[Symbol.asyncDispose]();
+});
+
+test("a join and a window run on the engine: the two frames read the file once, and a broadcast sum is beside every row", async () => {
+  const s = new Session();
+  const { file } = await table(s);
+  const lf = scanParquet(file, { session: s });
+  const joined = lf.select("k", "g").join(lf.filter(col("v").isNotNull()).select("k", "v"), { on: "k", how: "left" });
+  assert.deepEqual(await rows(await joined.collect()), ['["1n","a",1.5]', '["2n","a",2.5]', '["3n","b",null]']);
+  const broadcast = lf.select("k", col("v").sum().over("g").alias("total"));
+  assert.deepEqual(await rows(await broadcast.collect()), ['["1n",4]', '["2n",4]', '["3n",0]']);
   await s[Symbol.asyncDispose]();
 });

@@ -5,6 +5,10 @@ The network-free core:
   * objectstore_uri.parse (s3://, gs://, az://, abfs://, file://)
   * types.* (ObjectMeta, GetRange, RangeSet, GetOptions, ListResult,
              CoalescePolicy, StoreError)
+  * refined_store.* (the refining traits: StreamingStore, PagedListStore,
+             ConditionalDeleteStore, MultipartStore, CopyStore and
+             RefinedStore, which has them all), and the FaultStore and
+             GateStore test wrappers over a RefinedStore
   * ObjectStore trait (a narrowed surface — sync metadata only; the
              byte-fetch methods live with the HTTP-backed conformers)
   * ObjectStoreHttpStub trait (the local HTTP-client seam; see the
@@ -47,10 +51,16 @@ from .types import (
     ObjectMeta,
     RangeSet,
     StoreError,
+    STORE_ERR_ALREADY_EXISTS,
+    STORE_ERR_BAD_DIGEST,
+    STORE_ERR_CONFLICT,
+    STORE_ERR_INVALID_KEY,
+    STORE_ERR_INVALID_PART,
     STORE_ERR_NOT_FOUND,
     STORE_ERR_PERMISSION_DENIED,
     STORE_ERR_THROTTLED,
     STORE_ERR_PRECONDITION,
+    STORE_ERR_TOO_LARGE,
     STORE_ERR_TRANSPORT,
     STORE_ERR_MALFORMED,
     WritePrecondition,
@@ -105,6 +115,41 @@ from .store_readiness import (
     object_store_reachable,
     STORE_READINESS_PROBE_PREFIX,
 )
+# The refining traits (streamed get and put, a paged flat listing,
+# delete_if_match, multipart upload, copy) and the fault and gate test
+# wrappers over a store that has them all.
+from .refined_store import (
+    ByteWindow,
+    ChunkSink,
+    ChunkSource,
+    CompletedPart,
+    ConditionalDeleteStore,
+    CopyStore,
+    ListCursor,
+    ListPage,
+    MULTIPART_MAX_PARTS,
+    MultipartStore,
+    PagedListStore,
+    RefinedStore,
+    StreamingStore,
+    UploadId,
+    resolve_window,
+)
+from .store_ops import (
+    STORE_OP_ABORT_UPLOAD,
+    STORE_OP_COMPLETE_UPLOAD,
+    STORE_OP_COPY,
+    STORE_OP_CREATE_UPLOAD,
+    STORE_OP_DELETE,
+    STORE_OP_DELETE_IF_MATCH,
+    STORE_OP_GET,
+    STORE_OP_HEAD,
+    STORE_OP_LIST,
+    STORE_OP_PUT,
+    STORE_OP_UPLOAD_PART,
+)
+from .fault_store import FaultStore, StoreCall
+from .gate_store import GATE_POST, GATE_PRE, GateStore, StoreGate
 from .in_memory_conditional_store import InMemoryConditionalStore
 from .delimiter_faithful_conditional_store import (
     DelimiterFaithfulConditionalStore,

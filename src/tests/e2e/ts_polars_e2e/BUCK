@@ -24,6 +24,9 @@ _PROGRAMS = [
     "cast",
     "compare",
     "design_example",
+    "dt_epoch",
+    "dt_total",
+    "dt_truncate",
     "filter",
     "filter_column",
     "group_by_agg",
@@ -35,6 +38,15 @@ _PROGRAMS = [
     "head_then_filter",
     "head_zero",
     "integer_division",
+    "join_anti",
+    "join_cross",
+    "join_full",
+    "join_full_coalesce",
+    "join_inner",
+    "join_inner_keys",
+    "join_left",
+    "join_right",
+    "join_semi",
     "limit",
     "modulo",
     "nulls",
@@ -44,6 +56,10 @@ _PROGRAMS = [
     "scan_parquet",
     "select",
     "select_literal",
+    "sink_csv",
+    "sink_ndjson",
+    "sink_parquet",
+    "sink_parquet_snappy",
     "sort",
     "sort_descending",
     "sort_nulls_last",
@@ -51,6 +67,20 @@ _PROGRAMS = [
     "sort_then_group_by",
     "sort_then_select",
     "sort_then_with_columns",
+    "str_case",
+    "str_match",
+    "str_parse",
+    "str_split",
+    "str_strip",
+    "window_broadcast",
+    "window_cum_over",
+    "window_cumulative",
+    "window_fill",
+    "window_filter",
+    "window_over",
+    "window_rank",
+    "window_rolling",
+    "window_shift",
     "with_columns",
 ]
 
@@ -61,7 +91,7 @@ _COPIES = {
     "trips.ndjson": "fixtures/trips.ndjson",
 }
 
-# The trips table as Parquet and DuckDB's answer to each program, written by
+# The trips and events tables as Parquet and DuckDB's answer to each program, written by
 # the pinned DuckDB (sql/trips.sql, sql/answers.sql). Nothing komira builds is
 # an input of an answer.
 sql_oracle(
@@ -71,7 +101,10 @@ sql_oracle(
         "sql/answers.sql",
     ],
     inputs = _COPIES,
-    outputs = ["trips.parquet"] + [p + ".tsv" for p in _PROGRAMS],
+    outputs = [
+        "events.parquet",
+        "trips.parquet",
+    ] + [p + ".tsv" for p in _PROGRAMS],
 )
 
 _PACKAGE = {
@@ -92,6 +125,7 @@ _TESTS = {f[len("test_"):-len(".mjs")]: f for f in glob(["test_*.mjs"])}
         for p in _PROGRAMS
     } | _COPIES | {
         "duckdb_oracle.mjs": "duckdb_oracle.mjs",
+        "events.parquet": ":oracle[events.parquet]",
         "frame_programs.ts": "komira//node:tests/frame_programs.ts",
         "render.ts": "komira//node:tests/conformance/render.ts",
         "trips.parquet": ":oracle[trips.parquet]",
