@@ -206,7 +206,7 @@ Fixed before this design, and not reopened here:
 
 ### The library under it
 
-- **EXISTS** `libkomira` is at ABI 1.15, with the exports of its golden
+- **EXISTS** `libkomira` is at ABI 1.16, with the exports of its golden
   ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)).
   - `komira_sql_stream` (1.3) runs SQL text and answers an Arrow C stream.
     `komira_sql_stream_run` (1.6) runs it under a run handle that another thread cancels
@@ -229,7 +229,9 @@ Fixed before this design, and not reopened here:
     `komira_json_binding` does for a JSON Lines file. The addon does not bind it.
   - `komira_bind_source` (1.14) is `komira_add_sql_binding` under the name of what it does; a
     plan's Parquet scan reads the source by that name (`WireParquetSource.bound_source`).
-  - `komira_udf_runtime_set` (1.15) gives the session a UDF runtime library to run the UDFs of a
+  - `komira_bound_source` (1.15) answers the `WireParquetSource` of a table bound that way, with
+    its keys, schema and that name. The addon does not bind it.
+  - `komira_udf_runtime_set` (1.16) gives the session a UDF runtime library to run the UDFs of a
     plan on; the addon does not bind it.
   - On linux-x86_64 it is one file with its native owners' C linked in, as on macOS, with run path
     `$ORIGIN/lib:$ORIGIN`; its size is in the table of [src/so/README.md](../../src/so/README.md).
@@ -401,8 +403,9 @@ handle passed to `komira_sql_stream_run` (and, since 1.12, `komira_plan_stream_r
 `komira_run_cancel` from any thread, and a cancelled run returns `KOMIRA_ERR_CANCELLED` (-6)
 ([libkomira_run_abi.md](libkomira_run_abi.md) §10). The addon binds it for plans: its
 `planStreamRun` cancels the run when an `AbortSignal` aborts and gives a callback the run's
-progress ([node/README.md](../../node/README.md#cancel-and-progress)). The package does not offer
-it yet: a frame's terminal is where it reaches users.
+progress ([node/README.md](../../node/README.md#cancel-and-progress)). The package offers it on a
+lazy frame's terminal, `collect({ signal, progress })`
+([node/README.md](../../node/README.md#lazy-frames)); `sql` does not take it yet.
 
 An `AbortSignal` that only rejected the promise would leave the engine running and holding the
 session's thread, so it is not offered.
@@ -412,15 +415,19 @@ session's thread, so it is not offered.
 
 ### Explicitly later
 
-- **A DataFrame-style builder.** The matrix already names its surface: `ts_polars`, polars-shaped
-  (`tests/surface_capability_matrix.bzl`). It builds a `WirePlanEnvelope` and submits it through
-  `komira_plan_stream`, as the Python surfaces do. It needs a TypeScript encoder of
-  `komira.plan.v1`, shared with the Excel SDK.
+- **The rest of the DataFrame-style builder.** Its first verbs are in the package: the readers
+  `scanParquet`, `scanCsv` and `scanNdjson`; `filter`, `select`, `withColumns`, `sort`, `head`,
+  `limit`, `groupBy` with `agg` and `len`; `Expr.cast` with its `DataType`s; and `collect`, which
+  builds a `WirePlanEnvelope` with the TypeScript encoder of `komira.plan.v1`
+  (`node/src/plan_wire.ts`, to be shared with the Excel SDK) and submits it through
+  `komira_plan_stream_run`, as the Python surfaces do (the `ts_polars` cells of
+  `tests/surface_capability_matrix.bzl`). The other nodejs-polars verbs (`join`, `over`, `unique`,
+  the `str` and `dt` namespaces, ...) follow.
 - **The Excel SDK** (§6).
 - **UDFs written in TypeScript.** They run in Node worker processes, the `komira/node` runtime of
   [udf_runtime_interface.md](udf_runtime_interface.md), never in the engine's process or in an
   isolate. The plan door runs the UDFs of an envelope on the session's UDF runtime
-  (`komira_udf_runtime_set`, ABI 1.15) and refuses one by name when the session holds none;
+  (`komira_udf_runtime_set`, ABI 1.16) and refuses one by name when the session holds none;
   no `komira/node` runtime exists yet, so none could be set.
 - **Remote jobs.** These submit an `OptimizedPlan` to a job manager, after its codec exists
   ([optimized_plan.md](optimized_plan.md)).
@@ -860,9 +867,9 @@ Where the port differs, and why:
 3. **Inputs are named tables or literals.** A range is a table the host registers, and a cell value
    is a literal in the plan. The earlier in-memory bindings to batches had no wire form, and the
    wire already carries named scan bindings.
-4. **The SDK needs a TypeScript encoder of `komira.plan.v1`.** It is generated from
-   `src/plan_proto/plan.proto` with its goldens (rule T19), and it is shared with the `ts_polars`
-   builder. New expression arms on the wire are additive (rule B8).
+4. **The SDK needs a TypeScript encoder of `komira.plan.v1`.** The `ts_polars` builder's,
+   `node/src/plan_wire.ts`, is shared with it: a table of the messages it writes, held field by
+   field to `src/plan_proto/plan.proto` by its test, and held to the plan goldens (rule T19). New expression arms on the wire are additive (rule B8).
 5. **Excel semantics are engine work.** Some answers differ from SQL's. Excel `UPPER` folds `ß` to
    `SS`, where DuckDB's maps one code point to one. These functions are plan expressions with Excel
    behaviour, never a reused SQL kernel. How a result column carries an error value is decided with

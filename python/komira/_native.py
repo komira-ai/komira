@@ -65,9 +65,13 @@ held in memory, which `Session.register` hands it from a frame or any object
 with the Arrow PyCapsule stream interface.
 `add_sql_binding` (ABI 1.10) binds a SQL name to the bytes of a
 `WireBoundSource`, which `Session.add_sql_binding` makes of a `komira.files`
-source after it seals the source's credential. `udf_runtime_set` (ABI 1.15)
-opens a UDF runtime library on the context, which a plan carrying UDFs
-(`WirePlanEnvelope.udfs`) runs through (komira/_udf_runtime.py).
+source after it seals the source's credential. `bind_source` (ABI 1.14) is
+the same call under the name of what it does, and `bound_source` (ABI 1.15)
+answers the `WireParquetSource` bytes of a name so bound, which a frame
+reader builds its scan from (`Session._bind_frame_source`).
+`udf_runtime_set` (ABI 1.16) opens a UDF runtime library on the context,
+which a plan carrying UDFs (`WirePlanEnvelope.udfs`) runs through
+(komira/_udf_runtime.py).
 """
 
 from __future__ import annotations
@@ -200,8 +204,14 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_int32],
     ),
     "komira_arrow_binding": (13, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
+    "komira_bind_source": (
+        14,
+        ctypes.c_int32,
+        [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_int32],
+    ),
+    "komira_bound_source": (15, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
     "komira_udf_runtime_set": (
-        15,
+        16,
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int64, ctypes.c_char_p, ctypes.c_uint64],
     ),
@@ -775,6 +785,25 @@ class Native:
             raise TypeError("source must be bytes, not {}".format(type(source).__name__))
         self._check(op, ctx, fn(ctx, _c_string("name", name), source, len(source), scope))
 
+    def bind_source(self, ctx: int, name: str, source: bytes, scope: int = KOMIRA_BIND_SESSION) -> None:
+        """Binds the name `name` on the context to the source `source`, the
+        bytes of a `WireBoundSource` (which may hold NUL bytes), in `scope`,
+        so that a plan can scan it: `add_sql_binding` under the name of what
+        it does. Needs ABI 1.14."""
+        op = "komira_bind_source"
+        fn = self._fn(op)
+        if not isinstance(source, bytes):
+            raise TypeError("source must be bytes, not {}".format(type(source).__name__))
+        self._check(op, ctx, fn(ctx, _c_string("name", name), source, len(source), scope))
+
+    def bound_source(self, ctx: int, name: str) -> bytes:
+        """The `WireParquetSource` bytes of the table `name` that
+        `bind_source` bound on the context: the object keys, the schema and
+        the binding's name for an object-store source, the local files for a
+        local one. Needs ABI 1.15."""
+        c_name = _c_string("name", name)
+        return self._out("komira_bound_source", ctx, lambda fn, b, c, n: fn(ctx, c_name, b, c, n))
+
     def udf_runtime_set(
         self, ctx: int, library: str | os.PathLike[str], code_root: str | os.PathLike[str], batch_deadline_ms: int, options: list[str]
     ) -> None:
@@ -782,7 +811,7 @@ class Native:
         the session's runtime), with the code objects of `code_root` (files
         named by the hex sha256 of their bytes), a bound of `batch_deadline_ms`
         for one batch's call (0 is the engine's default) and the runtime's own
-        `options` (`key=value` lines). Needs ABI 1.15; the engine's refusal
+        `options` (`key=value` lines). Needs ABI 1.16; the engine's refusal
         (`bind: UDF_RUNTIME_OPEN_FAILED: ...`) raises KomiraError."""
         op = "komira_udf_runtime_set"
         fn = self._fn(op)

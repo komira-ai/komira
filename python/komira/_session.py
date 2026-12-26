@@ -45,6 +45,7 @@ from typing import TYPE_CHECKING
 from . import _arrow, _display, _native, _run
 from ._credentials import _BuiltIn, _Credential
 from ._errors import KomiraError, UnsupportedOperation, error_class
+from ._sources import _FITS as _OBJECT_STORES
 from ._sources import _URL, _FileSource
 from ._udf_runtime import UdfRuntime
 
@@ -95,6 +96,8 @@ class Session:
         # holding it, None when no thread does.
         self._lock = threading.Lock()
         self._owner: int | None = None
+        # The number of names `_bind_frame_source` has taken on this session.
+        self._frame_sources = 0
         self._udf = UdfRuntime()
         self._free = weakref.finalize(self, self._udf.free, native, ctx)
         # At interpreter exit the operating system reclaims the context with
@@ -424,6 +427,30 @@ class Session:
             self._seal(ctx, source._credential)
             self._native.add_sql_binding(ctx, name, wire)
 
+    def _bind_frame_source(self, source: _FileSource) -> tuple[str, bytes]:
+        """Binds `source`, a `komira.files` source, under a new name of this
+        session, `#frame-source-<n>` (n counts from 1, one per call), and
+        returns that name and the `WireParquetSource` bytes of the table it
+        binds (`komira_bound_source`, ABI 1.15): the scan a frame reader
+        builds from them carries the name, the object keys and the schema,
+        and reads the objects through the store and the credential the
+        session holds under the name when the plan runs. The calls run under
+        one hold of the lock: the source's credential is sealed on the
+        session as the session's value of its name (a later seal of the name
+        replaces it, for every source bound with it), then `komira_bind_source`
+        reads the footers now. A refusal raises the library's named error as
+        `add_sql_binding`'s do and leaves its credential sealed. A library
+        older than ABI 1.15 raises `KomiraError` naming `komira_bound_source`
+        before anything is sealed or bound."""
+        with self._held():
+            ctx = self._live()
+            self._native._fn("komira_bound_source")
+            self._seal(ctx, source._credential)
+            self._frame_sources += 1
+            name = "#frame-source-{}".format(self._frame_sources)
+            self._native.bind_source(ctx, name, source._wire())
+            return name, self._native.bound_source(ctx, name)
+
     def _arrow_binding(self, path: str) -> bytes:
         """The `WireScanBinding` bytes of the local Arrow IPC file at the
         absolute `path` (`komira_arrow_binding`, ABI 1.13): its columns at the
@@ -613,6 +640,40 @@ def _local_path(path: object) -> str:
     if _URL.match(path):
         return path
     return os.path.abspath(os.path.expanduser(path))
+
+
+def _local_files_path(reader: str, kind: str, source: _FileSource) -> str:
+    """The absolute local path of `source`, a `komira.files` source, for a
+    reader of CSV or JSON files (`kind` is "CSV" or "JSON", `reader` the
+    reader's name): such a reader reads a local file and takes no credential,
+    and a `komira.files` source of a local location has the credential
+    `AMBIENT` by construction. A source of a URL is refused with
+    `UnsupportedOperation` before any library call, and nothing is sealed or
+    bound: an object store's (`s3://`, `gs://`, `az://` and their aliases)
+    with code `BIND_SOURCE_UNSUPPORTED`, since the engine has no reader of CSV
+    or JSON objects in an object store yet; any other scheme's, `https://`
+    among them, with code `STORAGE_URL_REFUSED`, since the library has no
+    source of those locations yet. Each message names what is missing."""
+    scheme = source._scheme
+    if scheme is None:
+        return source._location
+    if scheme in _OBJECT_STORES:
+        raise UnsupportedOperation(
+            "BIND_SOURCE_UNSUPPORTED: {} was given a files source of '{}://', and the engine does not read {} "
+            "objects from an object store yet: that needs an object-store reader of CSV and JSON objects, which "
+            "is not built. Parquet objects of an object store are read by read_parquet and scan_parquet, and a "
+            "local {} file by a files source of its path".format(reader, scheme, kind, kind),
+            code="BIND_SOURCE_UNSUPPORTED",
+        )
+    if scheme in ("http", "https"):
+        missing = "an {}:// source, with its credential rules, is not built (komira-ai/komira#2345)".format(scheme)
+    else:
+        missing = "no store of this library reads '{}://' locations".format(scheme)
+    raise UnsupportedOperation(
+        "STORAGE_URL_REFUSED: {} was given a files source of '{}://', which this library does not read: {}. "
+        "A local {} file is read by a files source of its path".format(reader, scheme, missing, kind),
+        code="STORAGE_URL_REFUSED",
+    )
 
 
 # The code of a database read that fails while its rows are read, and the step

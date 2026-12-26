@@ -49,6 +49,8 @@ The golden (`src/so/abi/komira.tsv`) holds both.
   (64 MiB) in [komira.tsv](../../src/so/abi/komira.tsv).
 - **EXISTS** ABI 1.2: the three credential calls and their `constant` rows (kinds, fields and
   `KOMIRA_BIND_SESSION`), twelve exports in all.
+  - **EXISTS** ABI 1.15: the `constant` rows `KOMIRA_CRED_PASSWORD` 9, `KOMIRA_FIELD_USER` 14 and
+    `KOMIRA_FIELD_PASSWORD` 15 (a database login), with no new export.
   - The 1.1 conventions: the two-call output protocol and a last error per
     context.
   - Each call that works on the context (register, schema, binding, render)
@@ -82,12 +84,12 @@ The golden (`src/so/abi/komira.tsv`) holds both.
   - The exported arrays share column buffers by reference count, so the arrays
     outlive the stream.
   - Its release callbacks null `release`, and they are idempotent.
-- **EXISTS** ABI 1.15: `komira_udf_runtime_set(ctx, library, code_root,
+- **EXISTS** ABI 1.16: `komira_udf_runtime_set(ctx, library, code_root,
   batch_deadline_ms, options, options_len)` gives the session a UDF runtime
   library (komira's Python runtime is `libkomira_udf_python.so`), opened by
   `src/udf_host` ([src/so/README.md](../../src/so/README.md)). The Python
   package sets it the first time a plan with UDFs runs on a session
-  (`python/komira/_udf_runtime.py`). Its row in `src/so/abi/komira.tsv` is the one of version 1.15.
+  (`python/komira/_udf_runtime.py`). Its row in `src/so/abi/komira.tsv` is the one of version 1.16.
   Not built: the SQL call of a Python function, the `ROW` and
   `MAP_BATCHES_FRAME` kinds, grouped UDFs, memory accounting for a UDF, a host
   cancel of a running UDF call, and a bound on a runtime's start-up and
@@ -195,7 +197,7 @@ bytes `komira_plan_render` renders, and the format the SDKs' plan builders write
   binds the envelope's UDF list at step `bind`, before any row is read: a list
   on a session with no UDF runtime is refused with `OPTIMIZED_ENV_RUNTIME_MISSING`,
   and every UDF is admitted and loaded on the runtime the session holds
-  (`komira_udf_runtime_set`, ABI 1.15, §2), with the refusals of
+  (`komira_udf_runtime_set`, ABI 1.16, §2), with the refusals of
   [udf_runtime_interface.md](udf_runtime_interface.md) §4 (`OPTIMIZED_ENV_CODE_MISSING`,
   `OPTIMIZED_UDF_*`). A UDF call in a projection column (`SCALAR` and
   `MAP_BATCHES_COLUMN`) then runs in the runtime's workers; a failure in a batch

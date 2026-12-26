@@ -23,6 +23,10 @@ error. Nothing here holds a pointer.
   a directory), resolved as `register_parquet` resolves them, as
   `WireParquetSource` bytes: the sorted files, their schema and the Hive
   partition columns a `KOMIRA_HIVE_*` mode asks for.
+- `bound_source_bytes`: the `WireParquetSource` of a table bound on the session
+  (`komira_bind_source`), as a plan reads it: an object-store binding carries
+  its keys, schema and the binding's name (`bound_source`), a local one its
+  local files.
 - `csv_binding_bytes`, `json_binding_bytes`: the whole `WireScanBinding` of a
   CSV or newline-delimited JSON file, schema inferred from a bounded prefix.
 - `arrow_binding_bytes`: the whole `WireScanBinding` of an Arrow IPC file (the
@@ -71,7 +75,7 @@ from plan_wire import (
 )
 from scan_source.arrow_source import ArrowSource
 from scan_source.parquet_source import ParquetSource
-from scan_source.source_variant import SourceVariant
+from scan_source.source_variant import SOURCE_VARIANT_PARQUET, SourceVariant
 from sdk.parquet_footer import read_parquet_footer
 from sdk_exec.arrow_result import ArrowResult, arrow_result
 from sdk_exec.engine_plan import SqlOutcome, run_plan_with, run_plan_write
@@ -96,7 +100,12 @@ from sql.sql_tvf_files import CSV_GLOB_NO_MATCH, JSON_GLOB_NO_MATCH, tvf_files
 from sql.sql_url_path import refuse_url_path
 from udf_host.runtime import UdfBinding
 
-from .bindings import forget_table, plan_bound_sources, store_opener
+from .bindings import (
+    BIND_SOURCE_UNSUPPORTED,
+    forget_table,
+    plan_bound_sources,
+    store_opener,
+)
 from .session import Session, step_number
 from .status import KOMIRA_HIVE_AUTO, KOMIRA_HIVE_OFF, KOMIRA_HIVE_ON
 from .store_fs import StoreConnectors, StoreScanFs, kernel_store_connectors
@@ -406,6 +415,42 @@ def parquet_source_bytes(
         resolved.partition_cols.copy(),
         resolved.partition_values.copy(),
     )
+    return parquet_source_to_bytes(source)
+
+
+def bound_source_bytes(session: Session, name: String) raises -> List[UInt8]:
+    """The `WireParquetSource` of the table `name`, bound on `session` by
+    `add_sql_binding`, as bytes.
+
+    A table bound to an object store answers its keys and schema with
+    `bound_source` set to `name` and `fs_is_local` false: a scan built from
+    the bytes reads through the session's store and sealed credential and
+    carries no store address, bucket or credential. A table bound to local
+    files answers the local source (their paths, `fs_is_local` true, no
+    `bound_source`). The name is found without regard to case, as the catalog
+    finds table names.
+
+    Raises:
+        `BIND_NAME_UNBOUND` (`PlanBoundSources.store_of`'s message) when no
+        table has the name; `BIND_SOURCE_UNSUPPORTED` naming the table when
+        it is not a Parquet source (`register_csv`, `register_json`,
+        `register_arrow`).
+    """
+    if not session.engine.catalog.has(name):
+        # No table has the name, so no bound store has it either: `store_of`
+        # raises BIND_NAME_UNBOUND with the names the session binds.
+        _ = plan_bound_sources(session).store_of(name)
+    var table = session.engine.catalog.table_of(name)
+    if table.source.tag != SOURCE_VARIANT_PARQUET or not table.source._parquet:
+        raise Error(
+            String(BIND_SOURCE_UNSUPPORTED)
+            + ": bound_source name=" + name + ": the table is not a Parquet"
+            " source, and only a Parquet source is answered as a"
+            " WireParquetSource"
+        )
+    var source = table.source._parquet.value().copy()
+    if not source.fs_descriptor.is_local():
+        source.bound_source = name
     return parquet_source_to_bytes(source)
 
 

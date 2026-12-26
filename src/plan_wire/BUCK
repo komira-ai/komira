@@ -38,6 +38,7 @@ mojo_library(
         "tests/test_plan_wire_rel_goldens_join.mojo",
         "tests/test_plan_wire_round_digits.mojo",
         "tests/test_plan_wire_round_trip_ir.mojo",
+        "tests/test_plan_wire_scan_access.mojo",
         "tests/test_plan_wire_scan_variant_tag.mojo",
         "tests/test_plan_wire_udf_tier.mojo",
         "tests/test_plan_wire_udf_args.mojo",
@@ -83,15 +84,19 @@ mojo_library(
 )
 
 # The goldens, for the Python package's test of its generated plan modules
-# (python/tests): one directory holding each `<stem>.hex`, `<stem>.canonical.hex`
-# and `<stem>.txtpb` by its file name.
+# (python/tests) and the TypeScript package's test of its codec (node): one
+# directory holding each `<stem>.hex`, `<stem>.canonical.hex` and
+# `<stem>.txtpb` by its file name.
 filegroup(
     name = "golden_fixtures",
     srcs = {
         f.removeprefix("tests/fixtures/golden/"): f
         for f in glob(["tests/fixtures/golden/*"])
     },
-    visibility = ["komira//python/tests:"],
+    visibility = [
+        "komira//node:",
+        "komira//python/tests:",
+    ],
 )
 
 # The scan-kind goldens, for the test that links each kind's shipping binding

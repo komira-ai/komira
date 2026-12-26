@@ -1,4 +1,6 @@
 AzureSas('reports-reader', account='salesacct', sas=<set>)
 {'product': 'cake', 'units': Decimal('21')}
 {'product': 'tea', 'units': Decimal('71')}
+['product', 'units']
+[{'product': 'cake', 'units': 12}, {'product': 'tea', 'units': 30}]
 BindError BIND_SOURCE_UNSUPPORTED

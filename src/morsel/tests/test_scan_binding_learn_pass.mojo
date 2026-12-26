@@ -9,6 +9,8 @@ built plans, nothing executed. What it pins:
   * a leaf that already has columns, a leaf of a kind nothing serves and a
     leaf below a filter are left as they are, and the kind is not asked;
   * a learned leaf keeps its projection and its pushed filter;
+  * the binding's credential name reaches a kind's `learn_binding`, and the
+    default `learn_binding` keeps it on the learned binding;
   * `plan_has_served_open_leaf` finds a served leaf under every node kind it
     reads, on either side of a two-child node, and nothing else: an in-memory
     scan, a leaf of a kind nothing serves and a union with no served child are
@@ -63,9 +65,11 @@ comptime _KIND_B: String = "komira.test.learn_b"
 
 struct _Tally(Movable):
     var builds: Int
+    var credentials: List[String]
 
     def __init__(out self):
         self.builds = 0
+        self.credentials = List[String]()
 
 
 def _schema_ab() -> Schema:
@@ -122,6 +126,42 @@ struct _Stub(ScanMorselResolver, Movable, Deinitable):
         return ScanOpened(ArcPointer(batches^), ScanParams())
 
 
+struct _LoginStub(ScanMorselResolver, Movable, Deinitable):
+    """A kind that needs the credential name to learn its columns: it
+    records each name `learn_binding` is handed."""
+
+    var _inner: _Stub
+
+    def __init__(out self, tally: ArcPointer[_Tally]):
+        self._inner = _Stub(tally, String(_KIND_B))
+
+    def epoch(self) -> UInt64:
+        return self._inner.epoch()
+
+    def is_bound(self, kind_id: UInt32, handle: Int) -> Bool:
+        return self._inner.is_bound(kind_id, handle)
+
+    def resolve_snapshot(self, binding: ScanBinding) raises -> UInt64:
+        return self._inner.resolve_snapshot(binding)
+
+    def descriptor(self) -> ScanKindDescriptor:
+        return self._inner.descriptor()
+
+    def build_binding(self, params: ScanParams) raises -> ScanBinding:
+        return self.learn_binding(params, String(""))
+
+    def learn_binding(
+        self, params: ScanParams, credential: String
+    ) raises -> ScanBinding:
+        self._inner._tally[].credentials.append(credential.copy())
+        var b = self._inner.build_binding(params)
+        b.credential = credential.copy()
+        return b^
+
+    def open_scan(self, req: ScanRequest) raises -> ScanOpened:
+        return self._inner.open_scan(req)
+
+
 def _set_of(tally: ArcPointer[_Tally]) raises -> ScanMorselResolvers:
     var set = ScanMorselResolvers()
     set.register(
@@ -131,7 +171,10 @@ def _set_of(tally: ArcPointer[_Tally]) raises -> ScanMorselResolvers:
 
 
 def _leaf(
-    kind_name: String, var schema: Schema, topic: String
+    kind_name: String,
+    var schema: Schema,
+    topic: String,
+    credential: String = String(""),
 ) raises -> LogicalPlan:
     var p = ScanParams()
     p.put_str(String("topic"), String(topic))
@@ -146,6 +189,7 @@ def _leaf(
         structural_id=fp,
         gate=PushdownGate.reject_all(),
         snapshot_policy=SNAPSHOT_LIVE,
+        credential=credential.copy(),
     )
     return LogicalPlan.scan_from_source(
         SourceVariant.from_binding(binding^), schema^
@@ -172,6 +216,34 @@ def test_an_unlearned_leaf_is_replaced_and_its_limit_restates_its_schema() raise
     assert_equal(b.schema.num_columns(), 2)
     assert_equal(b.name, String("orders"))
     assert_equal(b.params.get_str(String("topic")), String("orders"))
+
+
+def test_the_credential_name_reaches_the_kind_that_learns_with_it() raises:
+    var tally = ArcPointer(_Tally())
+    var set = ScanMorselResolvers()
+    set.register(ErasedScanMorselResolver.erase(_LoginStub(tally)))
+    var plan = _leaf(
+        String(_KIND_B), _empty_schema(), String("orders"), String("uri.ab12")
+    )
+    assert_equal(learn_binding_columns(plan, set), 1)
+    assert_equal(len(tally[].credentials), 1)
+    assert_equal(tally[].credentials[0], String("uri.ab12"))
+    ref b = plan.scan_data_ref().source.binding_ref()
+    assert_equal(b.credential, String("uri.ab12"))
+    assert_equal(b.schema.num_columns(), 2)
+
+
+def test_the_default_learn_keeps_the_credential_name() raises:
+    var tally = ArcPointer(_Tally())
+    var set = _set_of(tally)
+    var plan = _leaf(
+        String(_KIND_A), _empty_schema(), String("orders"), String("uri.cd34")
+    )
+    assert_equal(learn_binding_columns(plan, set), 1)
+    assert_equal(tally[].builds, 1)
+    ref b = plan.scan_data_ref().source.binding_ref()
+    assert_equal(b.credential, String("uri.cd34"))
+    assert_equal(b.schema.num_columns(), 2)
 
 
 def test_every_limit_on_the_root_chain_restates_its_schema() raises:
@@ -429,6 +501,8 @@ def main() raises:
     var suite = TestSuite()
     suite.test[test_an_unlearned_leaf_is_replaced_and_its_limit_restates_its_schema]()
     suite.test[test_every_limit_on_the_root_chain_restates_its_schema]()
+    suite.test[test_the_credential_name_reaches_the_kind_that_learns_with_it]()
+    suite.test[test_the_default_learn_keeps_the_credential_name]()
     suite.test[test_a_bare_scan_leaf_is_learned]()
     suite.test[test_a_leaf_that_already_has_columns_is_left_alone]()
     suite.test[test_a_kind_nothing_serves_is_left_alone]()
