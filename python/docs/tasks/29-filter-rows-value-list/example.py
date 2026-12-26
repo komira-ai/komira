@@ -13,16 +13,15 @@ Path("orders.csv").write_text(
 )
 wanted = ["east", "north"]
 
-# SQL: IN keeps the rows whose value is in the list, NOT IN the others.
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    kept = s.sql("SELECT order_id, region FROM orders WHERE region IN ('east', 'north') ORDER BY order_id")
-    print(kept.to_arrow().to_pylist())
-    rest = s.sql("SELECT order_id, region FROM orders WHERE region NOT IN ('east', 'north') ORDER BY order_id")
-    print(rest.to_arrow().to_pylist())
-
-# pandas-shaped: isin takes a Python list; ~ negates it.
+# pandas-shaped: isin takes a Python list and keeps the rows whose value is in
+# it; ~ negates it and keeps the others.
 df = komira.read_csv("orders.csv")
+kept = df[df["region"].isin(wanted)][["order_id", "region"]].sort_values("order_id")
+print(kept.materialize().to_arrow().to_pylist())
+rest = df[~df["region"].isin(wanted)][["order_id", "region"]].sort_values("order_id")
+print(rest.materialize().to_arrow().to_pylist())
+
+# The same filters keep every column when no columns are selected.
 kept = df[df["region"].isin(wanted)].sort_values("order_id")
 print(kept.materialize().to_arrow().to_pylist())
 rest = df[~df["region"].isin(wanted)].sort_values("order_id")

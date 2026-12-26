@@ -1,16 +1,14 @@
 # How do I write a table to Parquet?
 
-Run `COPY (SELECT ...) TO 'file.parquet' (FORMAT parquet)` through `Session.sql`; it writes one Parquet file and returns the row count. The pandas-shaped frame writes its own rows with `df.to_parquet(path)`, and the polars-shaped one with `lf.sink_parquet(path)`.
+The pandas-shaped frame writes its rows to one Parquet file with `df.to_parquet(path)`, and the polars-shaped one with `lf.sink_parquet(path)`.
 
 The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
-- `COPY` writes the rows of any query, so it also writes a whole table (`COPY (SELECT * FROM orders) TO ...`). Put an `ORDER BY` in the query when the file's row order matters.
-- The write returns a one-row result holding the number of rows written.
-- `df.to_parquet(path, compression="snappy")` runs the frame once and writes its rows to one Parquet file, the bytes `COPY` writes for the same rows, and returns `None`; `compression` is snappy (the default), gzip, zstd, lz4 or None.
-- `lf.sink_parquet(path, compression="zstd")` runs the polars-shaped frame once and writes its rows to one Parquet file, the file `COPY ... (FORMAT parquet, COMPRESSION zstd)` writes for the same rows, and returns `None`; `compression` is zstd (polars' default), snappy, gzip, lz4 or uncompressed, and brotli, `compression_level`, `mkdir=True` and `lazy=True` are refused by name. `write_parquet` is polars' eager `DataFrame`'s, which `komira.pl` does not have: its `AttributeError` names `sink_parquet`.
-- One file per `COPY`. Add `PARTITION_BY (<columns>)` to write a directory of files partitioned by those columns, as DuckDB does ([rank 97](../97-write-dataset-partitioned-column/page.md)).
+- `df.to_parquet(path, compression="snappy")` runs the frame once and writes its rows to one Parquet file, in the frame's order when it is sorted, and returns `None`; `compression` is snappy (the default), gzip, zstd, lz4 or None. The file is written whole or not at all, and an existing one is replaced. The example reads the file back to count its rows.
+- `lf.sink_parquet(path, compression="zstd")` runs the polars-shaped frame once and writes its rows to one Parquet file, and returns `None`; `compression` is zstd (polars' default), snappy, gzip, lz4 or uncompressed, and brotli, `compression_level`, `mkdir=True` and `lazy=True` are refused by name. `write_parquet` is polars' eager `DataFrame`'s, which `komira.pl` does not have: its `AttributeError` names `sink_parquet`.
+- Each call writes one file. A directory of files partitioned by columns is [rank 97](../97-write-dataset-partitioned-column/page.md).
 
 ## Related
 
