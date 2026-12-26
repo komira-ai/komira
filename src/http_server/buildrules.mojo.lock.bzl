@@ -213,9 +213,10 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/http_server/src/http_server/__init__.mojo", "sha256": "4a07e7abd8b1fbc848fd94915b0260750b4f7d8490198ce448d1598b6b320b27"},
         {"path": "src/http_server/src/http_server/accept_loop.mojo", "sha256": "4c5b2c215bccfdc23c438546f59b0271d8da947a3d802ae6d1bee97b41739300"},
-        {"path": "src/http_server/src/http_server/connection.mojo", "sha256": "d518018b4dfb7b60d1e7912ffdcbaefe4b275b18fa619b6216eb494719c2deae"},
+        {"path": "src/http_server/src/http_server/connection.mojo", "sha256": "e43716c0b1d80b02b1d6f29ae1f01402033c2e51356fa8d0a86042a95f4525d9"},
         {"path": "src/http_server/src/http_server/dispatch.mojo", "sha256": "188cd062f76daec9ee0ff4de7632c5271751de0b19be86052cbc1abf48f708a1"},
-        {"path": "src/http_server/src/http_server/dispatch_streamed.mojo", "sha256": "af9b5110c0396e5548949e69c4f1c498523f99f93171fc4865cd47eef5a31410"},
+        {"path": "src/http_server/src/http_server/dispatch_streamed.mojo", "sha256": "2d8f6432c16b95b69ba56b9b8d565d7dc0d8500b13dc155ec307d56d9e52d0c7"},
+        {"path": "src/http_server/src/http_server/file_body.mojo", "sha256": "f14ca930b0ee95cc14059d7022bc52e99d3fccdac3fe0b4619c6bc868aadb0a6"},
         {"path": "src/http_server/src/http_server/middleware/__init__.mojo", "sha256": "3b5b80154476f37e2a1e42c3c6e7274bc7f329a87b2733b126295d80bd4e0dc6"},
         {"path": "src/http_server/src/http_server/middleware/chain.mojo", "sha256": "aa0fe87175e87f39bc0abeba948f7d0fcc112fd3bc1471f615ce2f2f61c3af7e"},
         {"path": "src/http_server/src/http_server/middleware/cors.mojo", "sha256": "7432567933e843b42f29972bed3c72eb721c7f4114fb6a4db767ad53ae9e0ee7"},
@@ -238,7 +239,8 @@ GRAPH_JSON = r'''{
         {"path": "src/http_server/src/http_server/server.mojo", "sha256": "470532260b00bda9d930cc65aa428d42f4a9bee3ab6305f24a92c3659445a73d"},
         {"path": "src/http_server/src/http_server/serving/__init__.mojo", "sha256": "c335405c99078c29f6a94c8338ddd8232d76e36f04e5dad98f59cdd89ec53fc1"},
         {"path": "src/http_server/src/http_server/serving/serverless_entry.mojo", "sha256": "c01e4652211603605f7bb0f07d14302c2d1dcfab070b9d6c04ba713eea9e19cb"},
-        {"path": "src/http_server/src/http_server/unix_listener.mojo", "sha256": "e4b95746cdab48c9853fa59e3d55f59b9bf545368146d15b4e1c3e1941c95bd9"}
+        {"path": "src/http_server/src/http_server/unix_listener.mojo", "sha256": "e4b95746cdab48c9853fa59e3d55f59b9bf545368146d15b4e1c3e1941c95bd9"},
+        {"path": "src/http_server/src/http_server/upgrade.mojo", "sha256": "5a422247f7b259ee885c68959299e2aac295289382355e106358921b7701a359"}
       ],
       "deps": ["komira-ai/async_rt@0.1.0#mojo1.1.0/lib", "komira-ai/clock@0.1.0#mojo1.1.0/lib", "komira-ai/containers@0.1.0#mojo1.1.0/lib", "komira-ai/http_core@0.1.0#mojo1.1.0/lib", "komira-ai/log@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -904,6 +906,30 @@ GRAPH_JSON = r'''{
       "outputs": ["test_cloudrun_bind_before_warmup.pass"]
     },
     {
+      "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_connection_upgrade.mojo",
+      "package": "komira-ai/http_server",
+      "import": "http_server",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/http_server/tests/test_connection_upgrade.mojo", "sha256": "22dc062d75db71d5f17bed8820f715ff8bd0878a9f37b8c1f214cdc7abf61961"}
+      ],
+      "deps": ["komira-ai/http_server@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_s2n", "soname": "libkomira_s2n.a", "package": "komira-ai/http_core", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/http_core/komira_s2n"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_connection_upgrade.pass"]
+    },
+    {
       "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_cov_dispatch_bodies.mojo",
       "package": "komira-ai/http_server",
       "import": "http_server",
@@ -1382,6 +1408,30 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_presented_credential.pass"]
+    },
+    {
+      "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_ranged_file_answer.mojo",
+      "package": "komira-ai/http_server",
+      "import": "http_server",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/http_server/tests/test_ranged_file_answer.mojo", "sha256": "87bc6c672c1be9cd94302e26e5d02e276b5c5e7f961e0ce1f67b0cd6d9a8043d"}
+      ],
+      "deps": ["komira-ai/http_server@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_s2n", "soname": "libkomira_s2n.a", "package": "komira-ai/http_core", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/http_core/komira_s2n"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_ranged_file_answer.pass"]
     },
     {
       "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_route_pack.mojo",
@@ -1929,9 +1979,10 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/http_server/src/http_server/__init__.mojo", "sha256": "4a07e7abd8b1fbc848fd94915b0260750b4f7d8490198ce448d1598b6b320b27"},
         {"path": "src/http_server/src/http_server/accept_loop.mojo", "sha256": "4c5b2c215bccfdc23c438546f59b0271d8da947a3d802ae6d1bee97b41739300"},
-        {"path": "src/http_server/src/http_server/connection.mojo", "sha256": "d518018b4dfb7b60d1e7912ffdcbaefe4b275b18fa619b6216eb494719c2deae"},
+        {"path": "src/http_server/src/http_server/connection.mojo", "sha256": "e43716c0b1d80b02b1d6f29ae1f01402033c2e51356fa8d0a86042a95f4525d9"},
         {"path": "src/http_server/src/http_server/dispatch.mojo", "sha256": "188cd062f76daec9ee0ff4de7632c5271751de0b19be86052cbc1abf48f708a1"},
-        {"path": "src/http_server/src/http_server/dispatch_streamed.mojo", "sha256": "af9b5110c0396e5548949e69c4f1c498523f99f93171fc4865cd47eef5a31410"},
+        {"path": "src/http_server/src/http_server/dispatch_streamed.mojo", "sha256": "2d8f6432c16b95b69ba56b9b8d565d7dc0d8500b13dc155ec307d56d9e52d0c7"},
+        {"path": "src/http_server/src/http_server/file_body.mojo", "sha256": "f14ca930b0ee95cc14059d7022bc52e99d3fccdac3fe0b4619c6bc868aadb0a6"},
         {"path": "src/http_server/src/http_server/middleware/__init__.mojo", "sha256": "3b5b80154476f37e2a1e42c3c6e7274bc7f329a87b2733b126295d80bd4e0dc6"},
         {"path": "src/http_server/src/http_server/middleware/chain.mojo", "sha256": "aa0fe87175e87f39bc0abeba948f7d0fcc112fd3bc1471f615ce2f2f61c3af7e"},
         {"path": "src/http_server/src/http_server/middleware/cors.mojo", "sha256": "7432567933e843b42f29972bed3c72eb721c7f4114fb6a4db767ad53ae9e0ee7"},
@@ -1954,7 +2005,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/http_server/src/http_server/server.mojo", "sha256": "470532260b00bda9d930cc65aa428d42f4a9bee3ab6305f24a92c3659445a73d"},
         {"path": "src/http_server/src/http_server/serving/__init__.mojo", "sha256": "c335405c99078c29f6a94c8338ddd8232d76e36f04e5dad98f59cdd89ec53fc1"},
         {"path": "src/http_server/src/http_server/serving/serverless_entry.mojo", "sha256": "c01e4652211603605f7bb0f07d14302c2d1dcfab070b9d6c04ba713eea9e19cb"},
-        {"path": "src/http_server/src/http_server/unix_listener.mojo", "sha256": "e4b95746cdab48c9853fa59e3d55f59b9bf545368146d15b4e1c3e1941c95bd9"}
+        {"path": "src/http_server/src/http_server/unix_listener.mojo", "sha256": "e4b95746cdab48c9853fa59e3d55f59b9bf545368146d15b4e1c3e1941c95bd9"},
+        {"path": "src/http_server/src/http_server/upgrade.mojo", "sha256": "5a422247f7b259ee885c68959299e2aac295289382355e106358921b7701a359"}
       ],
       "deps": ["komira-ai/async_rt@0.1.0#mojo1.1.0/lib", "komira-ai/clock@0.1.0#mojo1.1.0/lib", "komira-ai/containers@0.1.0#mojo1.1.0/lib", "komira-ai/http_core@0.1.0#mojo1.1.0/lib", "komira-ai/log@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -2620,6 +2672,30 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_cloudrun_bind_before_warmup.pass"]
     },
     {
+      "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_connection_upgrade.mojo",
+      "package": "komira-ai/http_server",
+      "import": "http_server",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/http_server/tests/test_connection_upgrade.mojo", "sha256": "22dc062d75db71d5f17bed8820f715ff8bd0878a9f37b8c1f214cdc7abf61961"}
+      ],
+      "deps": ["komira-ai/http_server@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_s2n", "soname": "libkomira_s2n.a", "package": "komira-ai/http_core", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/http_core/komira_s2n"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_connection_upgrade.pass"]
+    },
+    {
       "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_cov_dispatch_bodies.mojo",
       "package": "komira-ai/http_server",
       "import": "http_server",
@@ -3098,6 +3174,30 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_presented_credential.pass"]
+    },
+    {
+      "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_ranged_file_answer.mojo",
+      "package": "komira-ai/http_server",
+      "import": "http_server",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/http_server/tests/test_ranged_file_answer.mojo", "sha256": "87bc6c672c1be9cd94302e26e5d02e276b5c5e7f961e0ce1f67b0cd6d9a8043d"}
+      ],
+      "deps": ["komira-ai/http_server@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_s2n", "soname": "libkomira_s2n.a", "package": "komira-ai/http_core", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/http_core/komira_s2n"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_ranged_file_answer.pass"]
     },
     {
       "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_route_pack.mojo",
@@ -3642,9 +3742,10 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/http_server/src/http_server/__init__.mojo", "sha256": "4a07e7abd8b1fbc848fd94915b0260750b4f7d8490198ce448d1598b6b320b27"},
         {"path": "src/http_server/src/http_server/accept_loop.mojo", "sha256": "4c5b2c215bccfdc23c438546f59b0271d8da947a3d802ae6d1bee97b41739300"},
-        {"path": "src/http_server/src/http_server/connection.mojo", "sha256": "d518018b4dfb7b60d1e7912ffdcbaefe4b275b18fa619b6216eb494719c2deae"},
+        {"path": "src/http_server/src/http_server/connection.mojo", "sha256": "e43716c0b1d80b02b1d6f29ae1f01402033c2e51356fa8d0a86042a95f4525d9"},
         {"path": "src/http_server/src/http_server/dispatch.mojo", "sha256": "188cd062f76daec9ee0ff4de7632c5271751de0b19be86052cbc1abf48f708a1"},
-        {"path": "src/http_server/src/http_server/dispatch_streamed.mojo", "sha256": "af9b5110c0396e5548949e69c4f1c498523f99f93171fc4865cd47eef5a31410"},
+        {"path": "src/http_server/src/http_server/dispatch_streamed.mojo", "sha256": "2d8f6432c16b95b69ba56b9b8d565d7dc0d8500b13dc155ec307d56d9e52d0c7"},
+        {"path": "src/http_server/src/http_server/file_body.mojo", "sha256": "f14ca930b0ee95cc14059d7022bc52e99d3fccdac3fe0b4619c6bc868aadb0a6"},
         {"path": "src/http_server/src/http_server/middleware/__init__.mojo", "sha256": "3b5b80154476f37e2a1e42c3c6e7274bc7f329a87b2733b126295d80bd4e0dc6"},
         {"path": "src/http_server/src/http_server/middleware/chain.mojo", "sha256": "aa0fe87175e87f39bc0abeba948f7d0fcc112fd3bc1471f615ce2f2f61c3af7e"},
         {"path": "src/http_server/src/http_server/middleware/cors.mojo", "sha256": "7432567933e843b42f29972bed3c72eb721c7f4114fb6a4db767ad53ae9e0ee7"},
@@ -3667,7 +3768,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/http_server/src/http_server/server.mojo", "sha256": "470532260b00bda9d930cc65aa428d42f4a9bee3ab6305f24a92c3659445a73d"},
         {"path": "src/http_server/src/http_server/serving/__init__.mojo", "sha256": "c335405c99078c29f6a94c8338ddd8232d76e36f04e5dad98f59cdd89ec53fc1"},
         {"path": "src/http_server/src/http_server/serving/serverless_entry.mojo", "sha256": "c01e4652211603605f7bb0f07d14302c2d1dcfab070b9d6c04ba713eea9e19cb"},
-        {"path": "src/http_server/src/http_server/unix_listener.mojo", "sha256": "e4b95746cdab48c9853fa59e3d55f59b9bf545368146d15b4e1c3e1941c95bd9"}
+        {"path": "src/http_server/src/http_server/unix_listener.mojo", "sha256": "e4b95746cdab48c9853fa59e3d55f59b9bf545368146d15b4e1c3e1941c95bd9"},
+        {"path": "src/http_server/src/http_server/upgrade.mojo", "sha256": "5a422247f7b259ee885c68959299e2aac295289382355e106358921b7701a359"}
       ],
       "deps": ["komira-ai/async_rt@0.1.0#mojo1.1.0/lib", "komira-ai/clock@0.1.0#mojo1.1.0/lib", "komira-ai/containers@0.1.0#mojo1.1.0/lib", "komira-ai/http_core@0.1.0#mojo1.1.0/lib", "komira-ai/log@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -4333,6 +4435,30 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_cloudrun_bind_before_warmup.pass"]
     },
     {
+      "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_connection_upgrade.mojo",
+      "package": "komira-ai/http_server",
+      "import": "http_server",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/http_server/tests/test_connection_upgrade.mojo", "sha256": "22dc062d75db71d5f17bed8820f715ff8bd0878a9f37b8c1f214cdc7abf61961"}
+      ],
+      "deps": ["komira-ai/http_server@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_s2n", "soname": "libkomira_s2n.a", "package": "komira-ai/http_core", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/http_core/komira_s2n"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_connection_upgrade.pass"]
+    },
+    {
       "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_cov_dispatch_bodies.mojo",
       "package": "komira-ai/http_server",
       "import": "http_server",
@@ -4811,6 +4937,30 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_presented_credential.pass"]
+    },
+    {
+      "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_ranged_file_answer.mojo",
+      "package": "komira-ai/http_server",
+      "import": "http_server",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/http_server/tests/test_ranged_file_answer.mojo", "sha256": "87bc6c672c1be9cd94302e26e5d02e276b5c5e7f961e0ce1f67b0cd6d9a8043d"}
+      ],
+      "deps": ["komira-ai/http_server@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/runtime_paths@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_s2n", "soname": "libkomira_s2n.a", "package": "komira-ai/http_core", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/http_core/komira_s2n"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_ranged_file_answer.pass"]
     },
     {
       "id": "komira-ai/http_server@0.1.0#mojo1.1.0/test:src/http_server/tests/test_route_pack.mojo",

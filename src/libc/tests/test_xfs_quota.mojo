@@ -13,11 +13,18 @@
 # CAP_SYS_ADMIN answers EPERM first. These tests accept either and check the
 # text for the one they got; the integration target pins each side by the
 # capability the process holds.
+#
+# The project-attribute ioctls and quotactl are Linux's: on macOS each call
+# answers ENOSYS, and these tests check that text instead. A NUL byte in a
+# device path is refused before any call, on both.
 # =============================================================================
 
+from std.ffi import ErrNo
 from std.os import mkdir
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from libc.errno_text import _errno_text
 from libc.pipe import make_pipe
 from libc.posix import _read_env
 from libc.sys_error import Errno, SysError
@@ -46,6 +53,11 @@ def _scratch(tag: String) raises -> String:
 
 def _no_error() -> SysError:
     return SysError("no error", Int32(0))
+
+
+def _enosys_text() -> String:
+    """`ENOSYS (errno <this platform's ENOSYS>)`."""
+    return _errno_text(Int32(Int(ErrNo.ENOSYS.value)))
 
 
 def _get_xattr_error(fd: Int32) -> SysError:
@@ -91,29 +103,48 @@ def _set_limits_error(device: String, project: UInt32) -> SysError:
 def test_project_attributes_of_a_pipe_answer_enotty() raises:
     var p = make_pipe()
     var fd = p.read_end.raw()
-    var got = _get_xattr_error(fd)
-    assert_true(got.errno == Errno.ENOTTY, String(got))
-    assert_equal(
-        String(got), "fs_get_xattr(fd " + String(Int(fd)) + "): ENOTTY (errno 25)"
-    )
-    var set = _set_xattr_error(fd, FsxAttr(7, True))
-    assert_equal(
-        String(set),
-        "fs_set_xattr(fd " + String(Int(fd)) + ", project 7, inherit True):"
-        " ENOTTY (errno 25)",
-    )
-    _ = p^
-    var closed = _set_xattr_error(Int32(-1), FsxAttr(0, False))
-    assert_true(closed.errno == Errno.EBADF, String(closed))
+    comptime if CompilationTarget.is_macos():
+        var on_mac = _get_xattr_error(fd)
+        assert_true(on_mac.errno == Errno.ENOSYS, String(on_mac))
+        assert_equal(
+            String(on_mac),
+            "fs_get_xattr(fd " + String(Int(fd)) + "): " + _enosys_text(),
+        )
+        assert_equal(
+            String(_set_xattr_error(fd, FsxAttr(7, True))),
+            "fs_set_xattr(fd " + String(Int(fd)) + ", project 7, inherit True): "
+            + _enosys_text(),
+        )
+        _ = p^
+    else:
+        var got = _get_xattr_error(fd)
+        assert_true(got.errno == Errno.ENOTTY, String(got))
+        assert_equal(
+            String(got), "fs_get_xattr(fd " + String(Int(fd)) + "): ENOTTY (errno 25)"
+        )
+        var set = _set_xattr_error(fd, FsxAttr(7, True))
+        assert_equal(
+            String(set),
+            "fs_set_xattr(fd " + String(Int(fd)) + ", project 7, inherit True):"
+            " ENOTTY (errno 25)",
+        )
+        _ = p^
+        var closed = _set_xattr_error(Int32(-1), FsxAttr(0, False))
+        assert_true(closed.errno == Errno.EBADF, String(closed))
 
 
 def _kernel_answer(got: SysError, kernel: Errno, kernel_text: String) raises -> String:
     """The errno text of a quotactl refusal: the kernel's own answer, or EPERM
-    where a seccomp filter withholds quotactl."""
-    if got.errno == Errno.EPERM:
-        return "EPERM (errno 1)"
-    assert_true(got.errno == kernel, String(got))
-    return kernel_text
+    where a seccomp filter withholds quotactl; on macOS, which has no
+    quotactl of XFS, ENOSYS."""
+    comptime if CompilationTarget.is_macos():
+        assert_true(got.errno == Errno.ENOSYS, String(got))
+        return _enosys_text()
+    else:
+        if got.errno == Errno.EPERM:
+            return "EPERM (errno 1)"
+        assert_true(got.errno == kernel, String(got))
+        return kernel_text
 
 
 def test_quotactl_of_a_file_that_is_no_device_is_refused() raises:

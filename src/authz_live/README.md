@@ -90,30 +90,32 @@ One client per worker: the cache and the token source change on each call.
 
 A reply read three ways:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from authz_live import AuthzCheckReply, interpret_authz_check_reply
 
-var allow = interpret_authz_check_reply(AuthzCheckReply(200, '{"allow":true}'))
-assert_true(allow.is_allowed())
 
-var deny = interpret_authz_check_reply(
-    AuthzCheckReply(200, '{"allow":false,"reason":"no_membership"}')
-)
-assert_true(deny.is_denied())
-assert_equal(deny.reason(), "no_membership")
+def main() raises:
+    var allow = interpret_authz_check_reply(AuthzCheckReply(200, '{"allow":true}'))
+    assert_true(allow.is_allowed())
 
-var down = interpret_authz_check_reply(AuthzCheckReply(503, ""))
-assert_true(down.is_unavailable())
-assert_false(down.is_allowed())
-assert_equal(down.status().value(), 503)
+    var deny = interpret_authz_check_reply(
+        AuthzCheckReply(200, '{"allow":false,"reason":"no_membership"}')
+    )
+    assert_true(deny.is_denied())
+    assert_equal(deny.reason(), "no_membership")
+
+    var down = interpret_authz_check_reply(AuthzCheckReply(503, ""))
+    assert_true(down.is_unavailable())
+    assert_false(down.is_allowed())
+    assert_equal(down.status().value(), 503)
 ```
 
 An allow served from the cache until 300 s after it was recorded, then
 asked again; the transport here answers allow and then 503:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
 ```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from authz_live import (
     AuthzCheckCall,
     AuthzCheckReply,

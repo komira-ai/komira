@@ -14,6 +14,22 @@ HTTP/2 and TLS. The pieces:
   (`request_body.mojo`) one buffer at a time; the server reads the socket
   only when the handler pulls. `max_body_bytes` does not apply to these
   bodies. Drive it with `serve_one_iteration_streamed`.
+- Two answers of a streamed handler that go beyond a buffered body:
+  - A body read from a file (`file_body.mojo`): `FileBody.open(path)`, then
+    `answer(req, etag, content_type)` makes the head from the request's
+    `Range` and `If-Range`: 200 with the whole file, 206 with one range
+    (`bytes=<first>-<last>`, `bytes=<first>-` or `bytes=-<count>`), or 416
+    for a range with no byte in the file. The handler returns that head and
+    hands the body over from `take_file_body`; the server sends the file a
+    piece at a time (at most `FILE_BODY_CHUNK_BYTES`) as the socket takes
+    it, and sends none to a HEAD request.
+  - A connection upgrade (`upgrade.mojo`): a `101` to a request that offers
+    an upgrade (an `Upgrade` header on HTTP/1.1) is sent, and the
+    connection is then the handler's: its `upgraded` gets an
+    `UpgradedConnection`, which reads the client's bytes (those sent behind
+    the request head first) and writes back, and closes when dropped. A
+    `101` to a request that offers none, or before the body was read to its
+    end, is answered 500.
 - `UnixSocketHttpServer` (`unix_listener.mojo`): an `HttpServer` that
   listens on an AF_UNIX socket path; every serve loop runs on it.
 - `http_server.routing`: `Router` maps a method and a path pattern
@@ -36,8 +52,9 @@ HTTP/2 and TLS. The pieces:
   driver that runs one router on a platform's runtime (one conformer today,
   `GcpServerlessEntry`, for Google Cloud Run), and `parse_serve_port`.
 
-It does not authenticate requests, serve static files or compress
-responses, and it serves TLS on TCP only.
+It does not authenticate requests, map request paths to files (a handler
+opens the `FileBody` it answers with) or compress responses, and it serves
+TLS on TCP only.
 
 ## Examples
 
@@ -198,6 +215,155 @@ def main() raises:
     _ = client^
     _ = unix^
     remove("upload.sock")  # the socket file stays until its owner removes it
+    rmdir(scratch)
+```
+
+A handler that answers a range of a file, and takes over a connection
+after `101`, on a server listening on a Unix socket path:
+
+```mojo module
+from std.os import chdir, remove, rmdir
+from std.pathlib import Path
+from std.tempfile import mkdtemp
+from std.testing import assert_equal, assert_true
+
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.reactor.socket_io import try_io_read, try_io_write
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
+from async_rt.runtime.unix_stream import UnixStream
+from http_core.codec.types import HttpRequest, HttpResponse
+from http_server.dispatch_streamed import (
+    StreamedRequestDispatcher,
+    serve_one_iteration_streamed,
+)
+from http_server.file_body import FILE_BODY_CHUNK_BYTES, FileBody
+from http_server.request_body import RequestBodyReader
+from http_server.routing import Router
+from http_server.server import HttpServerConfig
+from http_server.unix_listener import UnixSocketHttpServer
+from http_server.upgrade import UpgradedConnection
+
+
+struct Archive(StreamedRequestDispatcher):
+    """Answers `/archive` from a file, a range of it when asked, and hands
+    `/live` over to its own protocol after `101`."""
+
+    var path: String
+    var body: Optional[FileBody]
+    var live: Optional[UpgradedConnection]
+
+    def __init__(out self, path: String):
+        self.path = path
+        self.body = None
+        self.live = None
+
+    def dispatch_streamed[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        var req: HttpRequest,
+        mut body: RequestBodyReader,
+    ) raises -> HttpResponse:
+        if req.path == "/live":
+            var switching = HttpResponse(status=Int32(101))
+            switching.headers["upgrade"] = "demo"
+            switching.headers["connection"] = "Upgrade"
+            return switching^
+        var file = FileBody.open(self.path)
+        var head = file.answer(
+            req, etag='"v1"', content_type="application/octet-stream"
+        )
+        # The head promises `remaining()` of the file's `size()` bytes.
+        assert_true(file.remaining() <= file.size())
+        self.body = file^  # the server takes it next, from take_file_body
+        return head^
+
+    def take_file_body(mut self) -> Optional[FileBody]:
+        var out = Optional[FileBody]()
+        swap(out, self.body)
+        return out^
+
+    def upgraded(mut self, var conn: UpgradedConnection) raises:
+        self.live = conn^  # ours now; dropping it closes it
+
+
+def serve_until(
+    mut unix: UnixSocketHttpServer,
+    mut handler: Archive,
+    client: UnixStream,
+    mut answer: String,
+    end: String,
+) raises:
+    var buf = List[UInt8](length=4096, fill=0)
+    for _ in range(200):  # one poll of the server's reactor at a time
+        if answer.endswith(end):
+            return
+        _ = serve_one_iteration_streamed[
+            Archive, BlockingRuntime[NoopSink]
+        ](
+            unix.server(),
+            handler,
+            timeout_us=Int32(20_000),
+            body_idle_timeout_ms=1000,
+        )
+        var got = try_io_read(client.fd(), Span(buf))
+        if got.is_ready():
+            for i in range(Int(got.value())):
+                answer += chr(Int(buf[i]))
+
+
+def main() raises:
+    var scratch = mkdtemp()
+    chdir(scratch)  # a short socket path: an AF_UNIX address holds 107 bytes
+    Path("archive.bin").write_text("0123456789")
+    var unix = UnixSocketHttpServer.bind(
+        "archive.sock", HttpServerConfig.default_ephemeral(), Router()
+    )
+    var client = UnixStream.connect("archive.sock")
+    var handler = Archive("archive.bin")
+
+    # A range of the file: 206 with exactly the asked bytes.
+    var ask = String(
+        "GET /archive HTTP/1.1\r\nHost: local\r\nRange: bytes=2-5\r\n\r\n"
+    )
+    _ = try_io_write(client.fd(), ask.as_bytes())
+    var answer = String()
+    serve_until(unix, handler, client, answer, "2345")
+    assert_true(answer.startswith("HTTP/1.1 206 Partial Content\r\n"))
+    assert_true(answer.find("content-range: bytes 2-5/10\r\n") > 0)
+    assert_true(FILE_BODY_CHUNK_BYTES >= 4)  # larger files go out in pieces
+
+    # An upgrade: the bytes behind the head are the new protocol's first.
+    var offer = String(
+        "GET /live HTTP/1.1\r\nHost: local\r\nUpgrade: demo\r\n"
+        "Connection: Upgrade\r\n\r\nhello"
+    )
+    _ = try_io_write(client.fd(), offer.as_bytes())
+    var switched = String()
+    serve_until(unix, handler, client, switched, "Upgrade\r\n\r\n")
+    assert_true(switched.startswith("HTTP/1.1 101 Switching Protocols\r\n"))
+    var conn = handler.live.take()  # the server no longer reads it
+    assert_equal(unix.server().live_conn_count(), 0)
+    assert_true(conn.fd() >= 0)  # to register with the handler's own reactor
+    var buf = List[UInt8](length=16, fill=0)
+    var n = conn.read(Span(buf), 1000)  # waits at most 1,000 ms
+    var first = String()
+    for i in range(n):
+        first += chr(Int(buf[i]))
+    assert_equal(first, "hello")
+    var reply = String("bye")
+    assert_equal(conn.write(reply.as_bytes()), 3)
+    var back = List[UInt8](length=16, fill=0)
+    var m = try_io_read(client.fd(), Span(back))
+    assert_equal(Int(m.value()), 3)
+    _ = conn^  # closes the connection
+    _ = client^
+    _ = unix^
+    remove("archive.sock")
+    remove("archive.bin")
     rmdir(scratch)
 ```
 
