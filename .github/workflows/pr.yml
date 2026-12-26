@@ -161,7 +161,9 @@ jobs:
       # of the head, into changed.txt and held.txt. The base: a pull request's
       # is HEAD^1, and HEAD must be the merge commit; a merge group's is its
       # base_sha, which must be an ancestor of HEAD. Any other event stops here
-      # (change.zig).
+      # (change.zig). So does a change that adds a row to a file that only
+      # shrinks (change.zig, only_shrinks: the runtime choice lint's known-uses
+      # file), with a line naming each row added.
       - name: the change
         timeout-minutes: 10
         env:

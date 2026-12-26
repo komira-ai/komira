@@ -1,5 +1,6 @@
 """The state behind a context handle."""
 
+from db_source_postgres import postgres_query_resolver, postgres_table_resolver
 from db_source_sqlite.sqlite_scan_kind import (
     SQLITE_BUSY_TIMEOUT_MS,
     sqlite_query_resolver,
@@ -17,6 +18,7 @@ from sdk_exec.engine_sql import (
 
 from .bound_store import BoundStores
 from .credentials import SessionCredentials
+from .session_logins import SessionLogins
 from .status import (
     KOMIRA_STEP_BIND,
     KOMIRA_STEP_EXECUTE,
@@ -140,14 +142,18 @@ struct Session(Movable):
         self._last_error = String()
         self._last_error_step = KOMIRA_STEP_NONE
         self._last_error_code = String()
+        var credentials = SessionCredentials()
+        var logins = SessionLogins(credentials)
         self.engine = EngineContext(options)
+        self.engine.register_scan_kind(postgres_query_resolver(logins.copy()))
+        self.engine.register_scan_kind(postgres_table_resolver(logins^))
         self.engine.register_scan_kind(
             sqlite_table_resolver(SQLITE_BUSY_TIMEOUT_MS)
         )
         self.engine.register_scan_kind(
             sqlite_query_resolver(SQLITE_BUSY_TIMEOUT_MS)
         )
-        self.credentials = SessionCredentials()
+        self.credentials = credentials^
         self.bound_stores = BoundStores()
 
     def set_error(mut self, var message: String, step: Int32 = KOMIRA_STEP_NONE):

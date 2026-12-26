@@ -21,6 +21,7 @@ zig_module(
         "//tools/build/readme_e2e/query:",
         "//tools/build/rerun:",
         "//tools/build/side_by_side:",
+        "//tools/build/skill_links:",
     ],
 )
 

@@ -14,6 +14,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #
 #   source  `source_arrow_ipc`       the columns of an Arrow IPC file the plan
 #                                    names, served as a batch source
+#   source  `source_avro`            the columns a spec names of one Avro file,
+#                                    its column types checked first, served as
+#                                    a resident batch
 #   source  `source_batch`
 #   source  SOURCE_CONCAT            the outputs of the producers a spec names,
 #                                    concatenated into one batch; built in
@@ -28,6 +31,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #                                    resident batch
 #   source  `source_jsonl`           a JSONL file read at the plan's schema,
 #                                    served as a batch source
+#   source  `source_orc`             the columns of an ORC file the plan names,
+#                                    decoded at its types and served as a
+#                                    batch source
 #   source  `source_parquet`
 #   source  `source_sink_output`
 #   op      `op_filter`
@@ -166,6 +172,16 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #                                 Arrow IPC stream and no path refused naming
 #                                 the file; through run_plan with a filter and a
 #                                 projection, on one worker and on three.
+# test_source_avro                the Avro source built from a spec: the spec's
+#                                 columns in its order, a NULL union branch, an
+#                                 unread column dropped, a spec of no column, a
+#                                 file of no block; every column type outside
+#                                 the envelope refused by name; a missing or
+#                                 mistyped column, a missing file, a file that
+#                                 is not an OCF, a block that does not decode
+#                                 and no path refused naming the file; through
+#                                 run_plan with a filter and a projection, on
+#                                 one worker and on three.
 # test_source_generate_series     the generate_series source: integer values
 #                                 across several morsels in order, an exclusive
 #                                 range, a negative step, timestamp series by
@@ -174,6 +190,17 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #                                 rows computed lazily, a zero morsel size
 #                                 refused; through run_plan on one and three
 #                                 workers in order, and under a LIMIT.
+# test_source_orc                 the ORC source built from a spec: the spec's
+#                                 columns at its order and types with every
+#                                 value and NULL, morsels of a few rows, a file
+#                                 of several stripes, ZLIB and ZSTD files read
+#                                 as NONE, a spec of no column counting the
+#                                 file's rows, a file of no row; a column the
+#                                 file lacks, a column bound at another type, a
+#                                 missing file, a file that is not ORC and no
+#                                 path refused naming the file; through
+#                                 run_plan with a filter and a projection, on
+#                                 one worker and on three.
 # test_real_plan                  hand-built plans end to end: scan, filter,
 #                                 project and limit; a segment reading another's
 #                                 output; what the builder refuses.
@@ -402,6 +429,7 @@ mojo_library(
         "//src/op_sources:op_sources",
         "//src/op_spill_rows:op_spill_rows",
         "//src/operator_api:operator_api",
+        "//src/orc:orc",
         "//src/parquet:parquet",
         "//src/parquet_api:parquet_api",
         "//src/parquet_codec:parquet_codec",
@@ -411,6 +439,7 @@ mojo_library(
         "//src/plan_expr:plan_expr",
         "//src/plan_ir:plan_ir",
         "//src/plan_stats:plan_stats",
+        "//src/protobuf:protobuf",
         "//src/row_format:row_format",
         "//src/scalar_arithmetic:scalar_arithmetic",
         "//src/scan_planning:scan_planning",
@@ -477,10 +506,12 @@ mojo_library(
         "tests/test_sort_plan.mojo",
         "tests/test_sort_plan_concurrent.mojo",
         "tests/test_source_arrow_ipc.mojo",
+        "tests/test_source_avro.mojo",
         "tests/test_source_csv.mojo",
         "tests/test_source_generate_series.mojo",
         "tests/test_source_iceberg.mojo",
         "tests/test_source_jsonl.mojo",
+        "tests/test_source_orc.mojo",
         "tests/test_sources.mojo",
         "tests/test_string_group_memory.mojo",
         "tests/test_string_keys.mojo",

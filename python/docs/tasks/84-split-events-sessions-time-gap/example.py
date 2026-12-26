@@ -57,3 +57,29 @@ with komira.Session() as s:
     s.register_parquet("events", "events.parquet")
     for r in s.sql(SESSIONS).to_arrow().to_pylist():
         print(r["user_id"], r["ts"], r["session_no"])
+
+# The same with the DataFrame: seconds since a fixed start (a timestamp less a
+# datetime is a duration), sorted by user and time; a row starts a session
+# when it is a user's first or comes over 1800 seconds after the one before,
+# and the running sum of that flag per user numbers the sessions. Checked
+# against the sessions Python finds in the events list.
+with komira.Session() as s:
+    df = komira.read_parquet("events.parquet", session=s)
+    df["secs"] = (df["ts"] - dt.datetime(2026, 9, 1)).dt.total_seconds()
+    by = df.sort_values(["user_id", "secs"])
+    by["gap"] = by["secs"].diff()
+    by["user_step"] = by["user_id"].diff()
+    first = by["user_step"].isna() | (by["user_step"] != 0)
+    by["is_new"] = (first | (by["gap"] > 1800)).astype("int64")
+    by["session_no"] = by.groupby("user_id")["is_new"].cumsum()
+    frame = by[["user_id", "ts", "session_no"]].materialize().to_arrow().to_pylist()
+
+expected = []
+for user in sorted({u for u, _ in events}):
+    times = sorted(t for u, t in events if u == user)
+    number = 0
+    for i, t in enumerate(times):
+        if i == 0 or (t - times[i - 1]).total_seconds() > 1800:
+            number += 1
+        expected.append({"user_id": user, "ts": t, "session_no": number})
+assert frame == expected

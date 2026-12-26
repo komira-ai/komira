@@ -338,7 +338,7 @@ struct PlanWireVersionSet(Copyable, Movable, Deinitable):
     version is readable by any reader that speaks a lower one. The whole reason
     this field exists (see `PLAN_WIRE_FORMAT_VERSION`'s docstring) is the CHANGE
     A MEANING case, and a version that changed a meaning must be able to LEAVE
-    the set. `{4, 5}` today, and 2 and 3 are outside it.
+    the set. `{4, 5, 6}` today, and 2 and 3 are outside it.
 
     Versions must be < 32 (one bit each). That is checked rather than assumed:
     at 32 the shift is undefined and the set would silently gain or lose a
@@ -378,7 +378,7 @@ struct PlanWireVersionSet(Copyable, Movable, Deinitable):
         return (self._mask & (UInt32(1) << v)) != 0
 
     def render(self) -> String:
-        """`{4, 5}` — for the refusal message. A reader that says only "wrong
+        """`{4, 5, 6}` — for the refusal message. A reader that says only "wrong
         version" tells a frontend author nothing about what to write."""
         var out = String("{")
         var first = True
@@ -662,6 +662,27 @@ reads the top-level field stream without parsing the tree — so the floor it
 enforces has to be readable here. What stays in the codec is which versions this
 BUILD speaks; what lives here is which version a given SHAPE requires, which is
 a property of the format and not of any build."""
+
+comptime PLAN_WIRE_ACCESS_MIN_VERSION: UInt32 = 6
+"""The `format_version` floor of an envelope whose plan holds a scan binding that
+carries `WireScanBinding.access` (field 17), the credential name of a database
+source.
+
+Not decided by the prescan: the field sits inside the tree, which the top-level
+scan does not read. A reader that speaks only `{4, 5}` is refused by the version
+check above, before the parse; the reader that speaks 6 enforces the floor after
+the parse (`PLAN_WIRE_ACCESS_VERSION_UNDERSTATED`, plan_wire_access.mojo). It
+lives here beside the other floor because it is a property of the format."""
+
+comptime PLAN_WIRE_ACCESS_VERSION_UNDERSTATED: String = (
+    "PLAN_WIRE_ACCESS_VERSION_UNDERSTATED"
+)
+"""A scan binding's `access` under a `format_version` below
+`PLAN_WIRE_ACCESS_MIN_VERSION`. A reader that does not know field 17 skips it
+and reads a database as if it needed no login, so the version is what makes it
+refuse; bytes that carry the field and do not declare it are refused here, as
+the write-target twin is. Declaring 6 with no access is accepted. Not a prefix
+extension of another token: the door classifies by `startswith`."""
 
 
 def plan_wire_admit(bytes: List[UInt8], accepted: PlanWireVersionSet) raises:

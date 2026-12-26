@@ -1,0 +1,53 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# A read-only NFSv3 server: XDR, ONC RPC over TCP with record marking and
+# AUTH_SYS, the NFS program version 3 (the procedures `nfsserve` dispatches,
+# every change answered NFS3ERR_ROFS), MOUNT version 3 and the portmapper's
+# GETPORT, behind the NfsFileSystem trait; MemoryTree is one held in memory.
+# serve_connection answers one TCP connection's calls in order over
+# async_rt's TcpStream. See __init__.mojo.
+#
+# The welded tests:
+# - test_wire_frames: the calls tierstore's NFS wire client writes for a
+#   mount and a build, byte for byte, answered over a MemoryTree in the shape
+#   of tierstore's sample tree; byte goldens of the replies.
+# - test_read: READ sized from the attributes: past the end, at the end,
+#   across it, inside it, rtmax, a short read, directories and links, and a
+#   file system that fails.
+# - test_readdir: READDIR and READDIRPLUS pages bounded by count, maxcount
+#   and dircount, resumed after their cookie, the verifier, the page size,
+#   NFS3ERR_TOOSMALL and the failures.
+# - test_procedures: GETATTR, LOOKUP, ACCESS, READLINK, FSSTAT, FSINFO and
+#   PATHCONF, each with its failures; every change NFS3ERR_ROFS; MKNOD, LINK
+#   and COMMIT unavailable; authorization's failure bodies.
+# - test_rpc: the call header, AUTH_SYS, RPC_MISMATCH, AUTH_BADCRED,
+#   PROG_UNAVAIL, PROG_MISMATCH, GARBAGE_ARGS, and records that are no call.
+# - test_mount_portmap: MNT of the export and below it, outside it, a failed
+#   walk, UMNT, UMNTALL, EXPORT, DUMP; GETPORT of each mapping.
+# - test_records: record marking: fragments joined, headers split across
+#   reads, empty fragments, a record over the bound refused.
+# - test_connection: calls over a loopback TCP connection answered in order,
+#   each reply one marked fragment, records in fragments and longer than a
+#   read, and each way a connection ends.
+# - test_memory_tree: MemoryTree's handles, lookups, reads, listings and
+#   refusals, and the names and values of the package's types.
+mojo_library(
+    name = "nfs3_server",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # Direct dependencies: the rule adds each one's own closure to the compiler.
+    deps = [
+        "//src/async_rt:async_rt",
+    ],
+    test_srcs = [
+        "tests/test_connection.mojo",
+        "tests/test_memory_tree.mojo",
+        "tests/test_mount_portmap.mojo",
+        "tests/test_procedures.mojo",
+        "tests/test_read.mojo",
+        "tests/test_readdir.mojo",
+        "tests/test_records.mojo",
+        "tests/test_rpc.mojo",
+        "tests/test_wire_frames.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

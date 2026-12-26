@@ -38,7 +38,7 @@ library's run call does not exist yet.
   dependency with the Arrow terminals, as decision 7 lists.
 - It has no dependency on any other distribution: the Mojo runtime libraries are in the wheel (decision 6).
 - The calls of ABI 1.1 that return protobuf bytes or plan text (`komira_parquet_schema`,
-  `komira_csv_binding`, `komira_json_binding`, `komira_plan_render`), and `komira_arrow_binding` (1.13), are bound only as private methods of
+  `komira_csv_binding`, `komira_json_binding`, `komira_plan_render`), `komira_arrow_binding` (1.13) and `komira_bound_source` (1.15), are bound only as private methods of
   `komira._native.Native`: they have no Python type yet and no public API.
 - The loader accepts any minor of ABI major 1. A call added in a later minor than the library's is
   missing, and raises `KomiraError` when it is used, so one wheel loads on 1.1 and on later minors.
@@ -509,10 +509,10 @@ checks the annotations; the wheel rule's read-back check holds that `py.typed` i
     `LOWERING_WINDOW_UNSERVED`, `LOWERING_UDF_UNSERVED`, `SQL_STATEMENT_UNSUPPORTED`,
     `COPY_OPTION_UNSUPPORTED`, `COPY_FORMAT_NOT_INFERRED`, `STORAGE_URL_REFUSED`,
     `STORAGE_RANGE_NOT_SUPPORTED`, `STORAGE_WRITE_UNSUPPORTED`, `PLAN_URL_QUERY_REFUSED`,
-    `DATABASE_LOCATION_REFUSED`, `DATABASE_PARTITION_UNSUPPORTED`.
+    `DATABASE_LOCATION_REFUSED`, `DATABASE_PARTITION_UNSUPPORTED`, `DATABASE_TYPE_UNSUPPORTED`.
   - `KomiraError` itself, by explicit rows, so that a `DATABASE_*` code raised at step `bind` is not
     made a `BindError`: `DATABASE_BUSY`, `DATABASE_FILE_NOT_A_DATABASE`,
-    `DATABASE_QUERY_NOT_ONE_RESULT`, `DATABASE_SCHEMA_CHANGED`, `DATABASE_SERVER_ERROR`,
+    `DATABASE_PROTOCOL_UNSUPPORTED`, `DATABASE_QUERY_NOT_ONE_RESULT`, `DATABASE_SCHEMA_CHANGED`, `DATABASE_SERVER_ERROR`,
     `DATABASE_TABLE_NOT_FOUND`, `DATABASE_VALUE_TYPE_MISMATCH` and
     `DATABASE_VALUE_UNREPRESENTABLE`. A `DatabaseError` subclass for them awaits the owner's approval
     ([database_source.md](database_source.md#invented-names)); until a yes they raise `KomiraError`.
@@ -523,12 +523,13 @@ checks the annotations; the wheel rule's read-back check holds that `py.typed` i
     COUNT(DISTINCT)). A query the engine runs in less memory, as a fixed-width GROUP BY that
     spills, does not raise it; the class and the code stay the same when a spill directory
     becomes reachable through the ABI, and an operator that does not spill still raises it.
-  - `CredentialsError`: `CREDENTIAL_UNBOUND`, `CREDENTIAL_NAME_CONFLICT`,
+  - `CredentialsError`: `DATABASE_AUTH_FAILED`, `DATABASE_AUTH_METHOD_UNSUPPORTED`, `CREDENTIAL_UNBOUND`, `CREDENTIAL_NAME_CONFLICT`,
     `CREDENTIAL_KIND_MISMATCH`, `CREDENTIALS_NOT_FOUND`, `CREDENTIALS_INVALID`; also the default of
     the credential calls.
   - `StorageError`: `STORAGE_REGION_UNKNOWN`, `STORAGE_NOT_FOUND`, `STORAGE_ACCESS_DENIED`,
     `STORAGE_THROTTLED`, `STORAGE_TRANSPORT`, `STORAGE_MALFORMED`, `STORAGE_OBJECT_CHANGED`,
-    `STORAGE_IO`.
+    `STORAGE_IO`, and a database server's connection and TLS failures `DATABASE_TLS_REQUIRED`,
+    `DATABASE_TLS_VERIFY_FAILED` and `DATABASE_TRANSPORT`.
   - The code rule, in the library (`error_code` in `src/so/session.mojo`): the prose prefixes
     `SQL syntax error`, `SQL bind error` and `SQL not supported` give `SQL_SYNTAX_ERROR`,
     `SQL_BIND_ERROR` and `SQL_NOT_SUPPORTED`; otherwise a leading `CODE: ` (upper-case words joined

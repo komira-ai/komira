@@ -492,6 +492,23 @@ struct CoalescePolicy(
 #   Precondition      — 412 / If-Match conflict
 #   Transport         — connection reset, retryable transport-layer error
 #   Malformed         — malformed URI / malformed response body
+#   AlreadyExists     — a create-only write of the refining verbs
+#                       (`refined_store.mojo`) on a key that holds an object
+#   Conflict          — a create-only write the store could not decide
+#                       because a delete of the key raced it (S3's 409
+#                       `ConditionalRequestConflict`); a retry gets the answer
+#   BadDigest         — a body that does not hash to the digest it was named
+#                       by; nothing is stored
+#   TooLarge          — an object larger than the store takes; a retry is
+#                       refused the same way
+#   InvalidPart       — a multipart completion naming a part that was not
+#                       uploaded, under another etag, or out of order
+#   InvalidKey        — a key the store cannot hold an object under (a local
+#                       store's file name past the name limit)
+#
+# On the wire of a raised `Error` a kind is the leading `StoreError[<NAME>]`
+# token (`StoreError.to_error`, read back by `StoreError.kind_of`), the
+# shape the cloud conformers already raise.
 # -----------------------------------------------------------------------------
 
 comptime STORE_ERR_NOT_FOUND = UInt8(1)
@@ -500,6 +517,12 @@ comptime STORE_ERR_THROTTLED = UInt8(3)
 comptime STORE_ERR_PRECONDITION = UInt8(4)
 comptime STORE_ERR_TRANSPORT = UInt8(5)
 comptime STORE_ERR_MALFORMED = UInt8(6)
+comptime STORE_ERR_ALREADY_EXISTS = UInt8(7)
+comptime STORE_ERR_CONFLICT = UInt8(8)
+comptime STORE_ERR_BAD_DIGEST = UInt8(9)
+comptime STORE_ERR_TOO_LARGE = UInt8(10)
+comptime STORE_ERR_INVALID_PART = UInt8(11)
+comptime STORE_ERR_INVALID_KEY = UInt8(12)
 
 
 @fieldwise_init
@@ -542,13 +565,105 @@ struct StoreError(Movable, Copyable, Deinitable):
         return self.kind == STORE_ERR_MALFORMED
 
     @always_inline
+    def is_already_exists(self) -> Bool:
+        return self.kind == STORE_ERR_ALREADY_EXISTS
+
+    @always_inline
+    def is_conflict(self) -> Bool:
+        return self.kind == STORE_ERR_CONFLICT
+
+    @always_inline
+    def is_bad_digest(self) -> Bool:
+        return self.kind == STORE_ERR_BAD_DIGEST
+
+    @always_inline
+    def is_too_large(self) -> Bool:
+        return self.kind == STORE_ERR_TOO_LARGE
+
+    @always_inline
+    def is_invalid_part(self) -> Bool:
+        return self.kind == STORE_ERR_INVALID_PART
+
+    @always_inline
+    def is_invalid_key(self) -> Bool:
+        return self.kind == STORE_ERR_INVALID_KEY
+
+    @always_inline
     def is_retryable(self) -> Bool:
         """True iff this error class is safe to retry.
 
-        Per : ONLY transient classes retry — never auth (403) or
-        not-found (404) or precondition (412).
+        ONLY transient classes retry — never auth (403), not-found (404),
+        precondition (412) or a refusal of the request itself (already
+        exists, bad digest, too large, invalid part or key). A conflict
+        retries: the store could not decide the write, and a retry gets the
+        answer.
         """
-        return self.kind == STORE_ERR_THROTTLED or self.kind == STORE_ERR_TRANSPORT
+        return (
+            self.kind == STORE_ERR_THROTTLED
+            or self.kind == STORE_ERR_TRANSPORT
+            or self.kind == STORE_ERR_CONFLICT
+        )
+
+    def to_error(self) -> Error:
+        """The `Error` a store verb raises for this error: one line,
+        `StoreError[<NAME>] <message>`, then ` status=<http>` when the error
+        has an HTTP status. `kind_of` reads the kind back."""
+        var msg = String("StoreError[") + StoreError.kind_name(self.kind) + "] "
+        msg += self.message.replace("\r", " ").replace("\n", " ")
+        if self.http_status != 0:
+            msg += " status=" + String(self.http_status)
+        return Error(msg^)
+
+    @staticmethod
+    def kind_name(kind: UInt8) -> String:
+        """The token `kind` is written as inside `StoreError[...]`;
+        `UNKNOWN` for a value that is no kind."""
+        if kind == STORE_ERR_NOT_FOUND:
+            return "NOT_FOUND"
+        if kind == STORE_ERR_PERMISSION_DENIED:
+            return "PERMISSION_DENIED"
+        if kind == STORE_ERR_THROTTLED:
+            return "THROTTLED"
+        if kind == STORE_ERR_PRECONDITION:
+            return "PRECONDITION"
+        if kind == STORE_ERR_TRANSPORT:
+            return "TRANSPORT"
+        if kind == STORE_ERR_MALFORMED:
+            return "MALFORMED"
+        if kind == STORE_ERR_ALREADY_EXISTS:
+            return "ALREADY_EXISTS"
+        if kind == STORE_ERR_CONFLICT:
+            return "CONFLICT"
+        if kind == STORE_ERR_BAD_DIGEST:
+            return "BAD_DIGEST"
+        if kind == STORE_ERR_TOO_LARGE:
+            return "TOO_LARGE"
+        if kind == STORE_ERR_INVALID_PART:
+            return "INVALID_PART"
+        if kind == STORE_ERR_INVALID_KEY:
+            return "INVALID_KEY"
+        return "UNKNOWN"
+
+    @staticmethod
+    def kind_of(message: String) -> UInt8:
+        """The kind a raised store error's text names: the name inside the
+        FIRST `StoreError[...]` token, or 0 when the text holds no such
+        token or names no kind. Only the first token counts, because the
+        message after it may quote a key that itself holds one."""
+        var at = message.find("StoreError[")
+        if at < 0:
+            return UInt8(0)
+        var start = at + String("StoreError[").byte_length()
+        var end = message.find("]", start)
+        if end < 0:
+            return UInt8(0)
+        var name = String(message[byte=start:end])
+        var kind = UInt8(1)
+        while kind <= STORE_ERR_INVALID_KEY:
+            if StoreError.kind_name(kind) == name:
+                return kind
+            kind += 1
+        return UInt8(0)
 
     @staticmethod
     @always_inline
@@ -579,3 +694,35 @@ struct StoreError(Movable, Copyable, Deinitable):
     @always_inline
     def malformed(var message: String) -> StoreError:
         return StoreError(STORE_ERR_MALFORMED, message^, 0)
+
+    @staticmethod
+    @always_inline
+    def already_exists(var message: String) -> StoreError:
+        """412: S3 answers a create-only write on a held key with 412, so a
+        reader of `status=412` takes it for a lost conditional write."""
+        return StoreError(STORE_ERR_ALREADY_EXISTS, message^, 412)
+
+    @staticmethod
+    @always_inline
+    def conflict(var message: String) -> StoreError:
+        return StoreError(STORE_ERR_CONFLICT, message^, 409)
+
+    @staticmethod
+    @always_inline
+    def bad_digest(var message: String) -> StoreError:
+        return StoreError(STORE_ERR_BAD_DIGEST, message^, 400)
+
+    @staticmethod
+    @always_inline
+    def too_large(var message: String) -> StoreError:
+        return StoreError(STORE_ERR_TOO_LARGE, message^, 400)
+
+    @staticmethod
+    @always_inline
+    def invalid_part(var message: String) -> StoreError:
+        return StoreError(STORE_ERR_INVALID_PART, message^, 400)
+
+    @staticmethod
+    @always_inline
+    def invalid_key(var message: String) -> StoreError:
+        return StoreError(STORE_ERR_INVALID_KEY, message^, 400)
