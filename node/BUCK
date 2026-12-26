@@ -253,7 +253,9 @@ _DEVTOOLS = "//node/devtools:modules"
 
 _SRCS = [
     "src/arrow_import.ts",
+    "src/casts.ts",
     "src/cloud_options.ts",
+    "src/conditional.ts",
     "src/cpu.ts",
     "src/credentials.ts",
     "src/datatypes.ts",
@@ -262,12 +264,17 @@ _SRCS = [
     "src/expr.ts",
     "src/files.ts",
     "src/frame.ts",
+    "src/functions.ts",
     "src/index.ts",
     "src/join.ts",
     "src/native.ts",
+    "src/operators.ts",
     "src/options.ts",
     "src/order.ts",
+    "src/patterns.ts",
+    "src/plan_expr.ts",
     "src/plan_tree.ts",
+    "src/plan_vocabulary.ts",
     "src/plan_window.ts",
     "src/plan_wire.ts",
     "src/platform.ts",
@@ -296,6 +303,7 @@ _TESTS = [
     "tests/files.test.ts",
     "tests/frame.test.ts",
     "tests/frame_engine.test.ts",
+    "tests/frame_exprs.test.ts",
     "tests/frame_goldens.test.ts",
     "tests/frame_join.test.ts",
     "tests/frame_reshape.test.ts",
@@ -322,6 +330,7 @@ _TESTS = [
 # The modules the tests import that are not tests themselves.
 _TEST_MODULES = [
     "tests/default_session_worker.ts",
+    "tests/frame_expr_programs.ts",
     "tests/frame_programs.ts",
     "tests/helpers.ts",
     "tests/reshape_programs.ts",
@@ -337,6 +346,7 @@ _TEST_MODULES = [
     )
     for f in [
         "tests/conformance/render.ts",
+        "tests/frame_expr_programs.ts",
         "tests/frame_programs.ts",
     ]
 ]

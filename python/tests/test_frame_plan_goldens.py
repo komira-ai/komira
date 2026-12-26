@@ -1,6 +1,7 @@
 """komira.pl's plans of the frame programs the TypeScript frame shares.
 
-Each program of node/tests/frame_programs.ts that has a golden is written here
+Each program of node/tests/frame_programs.ts and the
+frame_expr_programs.ts beside it that has a golden is written here
 with komira.pl, polars' spelling of the same calls (`>` for `gt`, `&` for
 `and`, `%` for `rem`, `/` for `div` over floats, `group_by` for `groupBy`),
 over a scan of the trips table from a stand-in session whose
@@ -17,12 +18,14 @@ directory must hold exactly the programs of the two.
 """
 
 import argparse
+import datetime
 import os
 import sys
 
 import komira.pl as kpl
 import pyarrow as pa
 from komira import Session
+from komira import _ops as ops
 from komira._plan._wire import arrow_id, field, pb, vocab
 
 from frame_reshape_programs import RESHAPE_PROGRAMS
@@ -31,6 +34,8 @@ from frame_reshape_programs import RESHAPE_PROGRAMS
 PATH = "/stand-in/trips.parquet"
 # The events table's path in every golden; never opened.
 EVENTS_PATH = "/stand-in/events.parquet"
+# The amounts table's path in every golden; never opened.
+AMOUNTS_PATH = "/stand-in/amounts.parquet"
 # The paths of its CSV and NDJSON copies; never opened.
 CSV_PATH = "/stand-in/trips.csv"
 NDJSON_PATH = "/stand-in/trips.ndjson"
@@ -45,6 +50,14 @@ TRIPS_COLUMNS = [
     ("passengers", "int32"),
     ("tip", "float32"),
     ("paid", "bool"),
+]
+
+# node/tests/frame_programs.ts, AMOUNTS_COLUMNS; a decimal128 is a DECIMAL(10, 2).
+AMOUNTS_COLUMNS = [
+    ("id", "int64"),
+    ("price", "decimal128"),
+    ("count_text", "string"),
+    ("value_text", "string"),
 ]
 
 # node/tests/frame_programs.ts, EVENTS_COLUMNS.
@@ -71,6 +84,22 @@ TEXT_COLUMNS = [
 ]
 
 
+# The columns of each Parquet table by its path.
+TABLES = {
+    AMOUNTS_PATH: AMOUNTS_COLUMNS,
+    EVENTS_PATH: EVENTS_COLUMNS,
+    PATH: TRIPS_COLUMNS,
+}
+
+
+def table_field(name, type_name):
+    """A column of a Parquet table, nullable."""
+    f = field(name, arrow_id(type_name), True)
+    if type_name == "decimal128":
+        f.decimal_precision, f.decimal_scale = 10, 2
+    return f
+
+
 def binding(path, kind, variant, orientation):
     """A stand-in binding of the file at `path`: TEXT_COLUMNS, each nullable
     (node/tests/frame_goldens.test.ts writes the same)."""
@@ -85,16 +114,14 @@ def binding(path, kind, variant, orientation):
 
 
 class StandIn(Session):
-    """A session with no library whose files are the trips and events
-    tables. A write's plan is kept in `written`, and answered as written."""
+    """A session with no library whose files are the trips, events
+    and amounts tables. A write's plan is kept in `written`, and answered as written."""
 
     def __init__(self):
         self.written = None
 
     def _parquet_schema(self, path):
-        assert path in (PATH, EVENTS_PATH), path
-        columns = TRIPS_COLUMNS if path == PATH else EVENTS_COLUMNS
-        fields = [field(n, arrow_id(t), True) for n, t in columns]
+        fields = [table_field(n, t) for n, t in TABLES[path]]
         return pb.WireSchema(fields=fields).SerializeToString()
 
     def _plan_write(self, plan):
@@ -117,8 +144,286 @@ def c(name):
     return kpl.col(name)
 
 
-# The programs by name, in name order: node/tests/frame_programs.ts, PROGRAMS.
+# The programs of node/tests/frame_expr_programs.ts. komira.pl has no `round`,
+# `sqrt`, `pow`, `str.slice`, `str.extract`, `str.replace`, regular expression
+# `contains` or date part, so those are written here with the plan nodes
+# (komira._ops) the frames share.
+
+
+def node(expr, build):
+    """`expr` with its node `a` made `build(a)`."""
+    return expr._unary(lambda a, scope: build(a))
+
+
+def empty(build):
+    """The program `build` over the frame with no row left."""
+    return lambda t: build(t.filter(c("id") < 0))
+
+
+def cases(t):
+    return t.select(
+        "id",
+        kpl.when(c("fare") >= 14).then("large").when(c("fare") > 9).then("medium").otherwise("small").alias("size"),
+        kpl.when(c("paid")).then(c("passengers")).otherwise(0).alias("paid_seats"),
+        kpl.when(c("zone") == "north").then(c("tip")).otherwise(None).alias("north_tip"),
+        kpl.when(c("fare").is_null())
+        .then(None)
+        .when(c("tip") > 1)
+        .then(c("fare"))
+        .otherwise(c("passengers"))
+        .alias("mixed"),
+        kpl.when(~c("paid")).then(None).otherwise(c("zone")).alias("paid_zone"),
+    )
+
+
+def first_of(*exprs):
+    """The first value of `exprs` that is not null: a CASE of each but the last."""
+    chain = kpl
+    for e in exprs[:-1]:
+        chain = chain.when(e.is_not_null()).then(e)
+    return chain.otherwise(exprs[-1])
+
+
+def coalesced(t):
+    return t.select(
+        "id",
+        first_of(c("tip"), c("fare")).alias("tip_or_fare"),
+        first_of(c("zone"), kpl.lit("none")).alias("zone_or_none"),
+        first_of(c("passengers"), c("tip"), kpl.lit(0)).alias("first"),
+        c("fare").alias("alone"),
+    )
+
+
+def filled(t):
+    return t.select(
+        "id",
+        c("fare").fill_null(0).alias("fare"),
+        c("passengers").fill_null(-1).alias("passengers"),
+        c("zone").fill_null("none").alias("zone"),
+        c("tip").fill_null(c("fare")).alias("tip_or_fare"),
+        (c("fare") * 2).fill_null(1.5).alias("double"),
+    )
+
+
+def listed(t):
+    return t.select(
+        "id",
+        c("zone").is_in(["north", "west"]).alias("zones"),
+        c("passengers").is_in([1, 2, 3]).alias("sizes"),
+        c("fare").is_in([10, 20.5]).alias("fares"),
+        c("passengers").is_in([2]).alias("two"),
+        c("zone").is_in([]).alias("none"),
+    )
+
+
+def rounded(expr, digits, op="round_half_even"):
+    return node(expr, lambda a: ops.RoundDigits(op, a, digits))
+
+
+def root(expr):
+    """The square root of a Float64: NaN below zero, where the engine's raises."""
+    below = lambda a: ops.When(((ops.Compare("lt", a, ops.Lit(0.0)), ops.Lit(float("nan"))),), a)  # noqa: E731
+    return node(expr, lambda a: ops.MathFn("sqrt", below(a)))
+
+
+def power(expr, exponent):
+    return node(expr, lambda a: ops.MathFn2("pow", a, ops.Lit(float(exponent))))
+
+
+def narrow(expr):
+    return node(expr, lambda a: ops.Cast(a, "float32"))
+
+
+def computed(t):
+    seats, tip = c("passengers").cast("float64"), c("tip").cast("float64")
+    return t.select(
+        "id",
+        (c("fare") - 12).abs().alias("off"),
+        c("passengers").abs().alias("seats"),
+        (c("tip") - 1).abs().alias("tip_off"),
+        rounded(c("fare") / 3, 2).alias("third"),
+        rounded(c("fare") / 4, 0).alias("quarter"),
+        rounded(c("tip"), 1).alias("tip_even"),
+        rounded(c("tip"), 1, "round").alias("tip_away"),
+        c("passengers").alias("whole"),
+        root(c("fare")).alias("root"),
+        root(seats).alias("seats_root"),
+        narrow(root(tip)).alias("tip_root"),
+        power(c("fare"), 2).alias("square"),
+        power(seats, 3).alias("cube"),
+        narrow(power(tip, 2)).alias("tip_square"),
+    )
+
+
+def regexp(expr, op, pattern, **kwargs):
+    return node(expr, lambda a: ops.Regexp(op, a, pattern, **kwargs))
+
+
+def group_or_null(expr, pattern, group):
+    """The text of `group`, null where the pattern does not match."""
+
+    def build(a):
+        found = ops.Regexp("like", a, pattern)
+        text = ops.Regexp("extract", a, pattern, group=group)
+        return ops.When(((found, text),), ops.Regexp("substr", a, pattern))
+
+    return node(expr, build)
+
+
+def matched(t):
+    label = c("label")
+    return t.select(
+        "id",
+        regexp(label, "like", "^[a-z]+-").alias("dashed"),
+        regexp(label, "like", "(?i)east").alias("east"),
+        regexp(label.str.to_lowercase(), "like", "east|gate").alias("lowered"),
+        group_or_null(label, "([a-z]+)-([a-z]+)", 2).alias("second"),
+        group_or_null(c("day_text"), r"(\d{4})-(\d{2})", 1).alias("year"),
+        regexp(label, "substr", "[a-z]+").alias("word"),
+        regexp(label, "replace", "[aeiou]", replacement="*").alias("one"),
+        regexp(label, "replace", "[aeiou]", replacement=r"<\0>", flags="g").alias("all"),
+        regexp(label, "replace", "([a-z]+)-([a-z]+)", replacement=r"\2\\$\1", flags="g").alias("swapped"),
+        regexp(label, "replace", "-", replacement="$1").alias("one_text"),
+        node(label, lambda a: ops.StringFnN("replace", (a, ops.Lit("-"), ops.Lit("$1")))).alias("all_text"),
+    )
+
+
+def cut(expr, start, length=None):
+    return node(expr, lambda a: ops.Substring(a, start, length))
+
+
+def sliced(t):
+    label = c("label")
+    return t.select(
+        "id",
+        cut(label, 1, 3).alias("head"),
+        cut(label, 3).alias("rest"),
+        cut(label, -4).alias("tail"),
+        cut(label, 6, 2).alias("middle"),
+        cut(label, 2, 0).alias("nothing"),
+        cut(label.str.to_uppercase(), 2, 4).alias("upper"),
+    )
+
+
+def joined(t):
+    seats, ids = c("passengers").cast("string"), c("id").cast("string")
+    return t.select(
+        "id",
+        kpl.concat_str(["zone", seats, kpl.lit("x")], separator="-", ignore_nulls=True).alias("dashed"),
+        kpl.concat_str(["zone", ids], separator=",", ignore_nulls=True).alias("commas"),
+        kpl.concat_str(["zone", ids], separator="/").alias("whole"),
+        kpl.concat_str(["zone", "zone"]).alias("twice"),
+    )
+
+
+def part(expr, unit):
+    """A date part, the engine's int64 of it as an Int32."""
+    return node(expr, lambda a: ops.Cast(ops.Extract(unit, a), "int32"))
+
+
+def parts(t):
+    return t.select(
+        "id",
+        part(c("day"), "year").alias("year"),
+        part(c("day"), "month").alias("month"),
+        part(c("day"), "day").alias("day"),
+        part(c("at"), "year").alias("at_year"),
+        part(c("at"), "month").alias("at_month"),
+        part(c("at"), "day").alias("at_day"),
+    )
+
+
+def dated(t):
+    since = datetime.date(2026, 9, 1)
+    return t.filter((c("day") >= datetime.date(2026, 10, 1)) & (c("at") < datetime.datetime(2028, 1, 1))).select(
+        "id",
+        "day",
+        kpl.lit(since).alias("since"),
+        kpl.lit(datetime.datetime(2026, 9, 1, 8, 30, 0, 250_000)).alias("stamp"),
+        (c("day") - since).dt.total_days().alias("days"),
+        (c("at") - datetime.datetime(2026, 9, 1)).dt.total_seconds().alias("seconds"),
+        c("at").is_in([datetime.datetime(2026, 12, 31, 12)]).alias("listed"),
+        (c("at") >= datetime.date(2027, 1, 1)).alias("at_from"),
+        (c("day") < datetime.date(2027, 1, 1)).alias("day_until"),
+    )
+
+
+def read(t):
+    return t.select(
+        "id",
+        c("count_text").cast("int64", strict=False).alias("i64"),
+        c("count_text").cast("int32", strict=False).alias("i32"),
+        c("value_text").cast("float64", strict=False).alias("f64"),
+        c("value_text").cast("float32", strict=False).alias("f32"),
+    )
+
+
+def decimals(t):
+    price = c("price")
+    wide = node(price, lambda a: ops.Cast(a, "float64"))
+    return t.select(
+        "id",
+        node(price, lambda a: ops.Cast(a, "float64", True)).alias("price"),
+        (wide * 2).alias("double"),
+    )
+
+
+def lengths(t):
+    return t.select(kpl.len(), kpl.when(c("paid")).then(1).otherwise(0).sum().alias("paid"))
+
+
+EXPR_PROGRAMS = {
+    "aggregate_len": lengths,
+    "aggregate_len_empty": empty(lengths),
+    "case_when": cases,
+    "case_when_empty": empty(cases),
+    "cast_decimal": decimals,
+    "cast_decimal_empty": empty(decimals),
+    "cast_text": read,
+    "cast_text_empty": empty(read),
+    "cast_text_strict": lambda t: t.filter(c("id") <= 3).select(
+        "id",
+        c("count_text").cast("int32").alias("i32"),
+        c("value_text").cast("float64").alias("f64"),
+    ),
+    "cast_text_strict_refused": lambda t: t.filter(c("id") == 4).select(c("count_text").cast("int64")),
+    "coalesce": coalesced,
+    "coalesce_empty": empty(coalesced),
+    "date_literals": dated,
+    "date_literals_empty": empty(dated),
+    "dt_parts": parts,
+    "dt_parts_empty": empty(parts),
+    "fill_null": filled,
+    "fill_null_empty": empty(filled),
+    "fill_null_strategy": lambda t: t.sort("id").select(
+        "id",
+        c("fare").fill_null(strategy="forward").alias("ffill"),
+        c("fare").fill_null(strategy="backward").alias("bfill"),
+    ),
+    "group_by_case_len": lambda t: t.group_by("zone").agg(
+        kpl.len(),
+        (kpl.len() * 2).alias("twice"),
+        kpl.when(c("paid")).then(c("fare")).otherwise(0).sum().alias("paid_fare"),
+        rounded(root(c("fare").sum()), 3).alias("root"),
+    ),
+    "in_list": listed,
+    "in_list_empty": empty(listed),
+    "in_list_filter": lambda t: t.filter(~c("zone").is_in(["north", "south"])),
+    "math_functions": computed,
+    "math_functions_empty": empty(computed),
+    "regexp": matched,
+    "regexp_empty": empty(matched),
+    "regexp_filter": lambda t: t.filter(regexp(c("label"), "like", "(?i)^e|-")).select("id"),
+    "str_concat": joined,
+    "str_concat_empty": empty(joined),
+    "str_slice": sliced,
+    "str_slice_empty": empty(sliced),
+}
+
+# The programs by name, those of EXPR_PROGRAMS and then these, each in name
+# order: node/tests/frame_programs.ts, PROGRAMS.
 PROGRAMS = {
+    **EXPR_PROGRAMS,
     "aggregate_select": lambda t: t.select(
         c("fare").sum(),
         c("id").count().alias("rows"),
@@ -327,17 +632,32 @@ PROGRAMS = {
 }
 
 # The programs of the trips table's CSV and NDJSON copies and of the events
-# table: node/tests/frame_programs.ts, `source`.
+# and amounts tables: node/tests/frame_programs.ts, `source`.
 SOURCES = {
+    "cast_decimal": "amounts",
+    "cast_decimal_empty": "amounts",
+    "cast_text": "amounts",
+    "cast_text_empty": "amounts",
+    "cast_text_strict": "amounts",
+    "cast_text_strict_refused": "amounts",
+    "date_literals": "events",
+    "date_literals_empty": "events",
     "dt_epoch": "events",
+    "dt_parts": "events",
+    "dt_parts_empty": "events",
     "dt_total": "events",
     "dt_truncate": "events",
+    "regexp": "events",
+    "regexp_empty": "events",
+    "regexp_filter": "events",
     "scan_csv": "csv",
     "scan_csv_sorted": "csv",
     "scan_ndjson": "ndjson",
     "str_case": "events",
     "str_match": "events",
     "str_parse": "events",
+    "str_slice": "events",
+    "str_slice_empty": "events",
     "str_split": "events",
     "str_strip": "events",
     **dict.fromkeys(RESHAPE_PROGRAMS, "csv"),
@@ -364,6 +684,8 @@ SINK_PATHS = {
 def scan(name, session):
     """The scan the program `name` reads, as the TypeScript test scans it."""
     source = SOURCES.get(name)
+    if source == "amounts":
+        return kpl.scan_parquet(AMOUNTS_PATH, session=session)
     if source == "events":
         return kpl.scan_parquet(EVENTS_PATH, session=session)
     if source == "csv":

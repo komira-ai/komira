@@ -37,7 +37,7 @@
 
 import { definitionOf } from "./credentials.ts";
 import { KomiraError, UnsupportedOperation } from "./errors.ts";
-import { Expr, col as colExpr, exprParts, lenExpr } from "./expr.ts";
+import { Expr, col as colExpr, exprParts, len } from "./expr.ts";
 import { sourceOf, type FileSource } from "./files.ts";
 import { joinPlan, joinSpec, type JoinOptions } from "./join.ts";
 import { callAsync } from "./native.ts";
@@ -696,7 +696,7 @@ export class LazyGroupBy {
     if (name !== undefined && typeof name !== "string") {
       throw new TypeError("len: the name must be a string");
     }
-    return this.agg(lenExpr().alias(name ?? "len"));
+    return this.agg(len().alias(name ?? "len"));
   }
 }
 

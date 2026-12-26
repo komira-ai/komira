@@ -1,5 +1,5 @@
 // Expr, the expression of a lazy frame in the shape of nodejs-polars, and
-// `col` and `lit`, which make one.
+// `col`, `lit` and `len`, which make one.
 //
 // An Expr names columns but no frame, as a polars expression does. It holds
 // how to lower itself to a node of the plan tree (plan_tree.ts) against the
@@ -20,39 +20,15 @@
 // is a safe integer is an integer literal (an Int32 when it is a column of its
 // own, else the type of the column beside it), any other number a Float64.
 
+import { checkedCast } from "./casts.ts";
 import { castTarget, type DataType } from "./datatypes.ts";
-import { dateNamespace, temporalArith, type ExprDateTimeNameSpace } from "./dates.ts";
+import { dateNamespace, type ExprDateTimeNameSpace } from "./dates.ts";
 import { UnsupportedOperation } from "./errors.ts";
+import { abs, isIn, pow, round, sqrt, type RoundMode } from "./functions.ts";
+import { comparison, divide, logical, modulo, plain, type Build } from "./operators.ts";
 import { optionsOf } from "./options.ts";
-import {
-  arith,
-  boolOp,
-  cast,
-  compare,
-  litNode,
-  unary,
-  when,
-  type Agg,
-  type ArithOp,
-  type CastTarget,
-  type CompareOp,
-  type LitValue,
-  type Node,
-} from "./plan_tree.ts";
-import {
-  NUM4,
-  NUMBERS,
-  SMALL_INTEGERS,
-  STRINGS,
-  SUMS,
-  finish,
-  isTrue,
-  kind,
-  numericTypes,
-  toWork,
-  wide,
-  type Scope,
-} from "./scope.ts";
+import { arith, cast, compare, litNode, unary, when, type Agg, type LitValue, type Node } from "./plan_tree.ts";
+import { SUMS, caseOf, finish, isTrue, wide, type Scope } from "./scope.ts";
 import { stringNamespace, type ExprStringNameSpace } from "./text.ts";
 import {
   RANK_METHODS,
@@ -70,132 +46,6 @@ import {
   type Running,
 } from "./window.ts";
 
-function asFloat64(node: Node, k: string): Node {
-  return toWork(node, k, "float64");
-}
-
-/** (kind of a, kind of b, polars' type) of an arithmetic operator over two numbers; UnsupportedOperation otherwise. */
-function numbers(a: Node, b: Node, scope: Scope, verb: string): [string, string, string] {
-  const ka = kind(a, scope);
-  const kb = kind(b, scope);
-  for (const k of [ka, kb]) {
-    if (!NUMBERS.has(k)) {
-      throw new UnsupportedOperation(`${verb} needs numbers (int32, int64, float32, float64), and an operand is of type ${k}`);
-    }
-  }
-  return [ka, kb, numericTypes([ka, kb])[1]];
-}
-
-/** `a <op> b` computed as Int64 (an Int32 answer) or Float64 (a Float32 one), cast to `final`. */
-function narrowArith(op: ArithOp, a: Node, ka: string, b: Node, kb: string, final: string): Node {
-  if (final === "int32") {
-    return cast(arith(op, toWork(a, ka, "int64"), toWork(b, kb, "int64")), "int32");
-  }
-  return cast(arith(op, asFloat64(a, ka), asFloat64(b, kb)), final as CastTarget);
-}
-
-type Build = (a: Node, b: Node, scope: Scope) => Node;
-
-/** `+`, `-` and `*`: an Int32 or Float32 operand computed wide, cast back where polars' type is narrow. */
-function plain(op: "add" | "sub" | "mul", verb: string): Build {
-  return (a, b, scope) => {
-    const temporal = temporalArith(op, a, b, scope);
-    if (temporal !== null) {
-      return temporal;
-    }
-    const ka = kind(a, scope);
-    const kb = kind(b, scope);
-    if (ka === "string" || kb === "string") {
-      throw new UnsupportedOperation(`${verb} of a string is not supported yet; the operands must be numbers`);
-    }
-    if (NUMBERS.has(ka) && NUMBERS.has(kb) && [ka, kb].some((k) => k === "int32" || k === "float32")) {
-      const final = numericTypes([ka, kb])[1];
-      if (final === "int32" || final === "float32") {
-        return narrowArith(op, a, ka, b, kb, final);
-      }
-      return arith(op, wide(a, ka), wide(b, kb));
-    }
-    return arith(op, a, b);
-  };
-}
-
-/** `div`, as nodejs-polars divides: true division over floats, the quotient truncated toward zero over integers. */
-function divide(a: Node, b: Node, scope: Scope): Node {
-  const [ka, kb, final] = numbers(a, b, scope, "div");
-  if (final === "float32") {
-    return narrowArith("div", a, ka, b, kb, final);
-  }
-  if (final === "float64") {
-    return arith("div", asFloat64(a, ka), asFloat64(b, kb));
-  }
-  return finish(arith("div", toWork(a, ka, "int64"), toWork(b, kb, "int64")), "int64", final);
-}
-
-/** The predicate that the remainder `r` of a division by `b` is not 0 and has the other sign from `b`; null when it never holds. */
-function signDiffers(r: Node, b: Node, zero: Node): Node | null {
-  if (b.k === "lit") {
-    const v = b.value as bigint | { float: number };
-    const n = typeof v === "bigint" ? Number(v) : v.float;
-    // A divisor of 0 or NaN leaves no remainder to correct.
-    if (!(n > 0 || n < 0)) {
-      return null;
-    }
-    return compare(n > 0 ? "lt" : "gt", r, zero);
-  }
-  return boolOp(
-    "or",
-    boolOp("and", compare("lt", r, zero), compare("gt", b, zero)),
-    boolOp("and", compare("gt", r, zero), compare("lt", b, zero)),
-  );
-}
-
-/** `rem`, the remainder with the sign of the divisor, as polars and Python give it: the truncating remainder plus `b` where their signs differ. */
-function modulo(a: Node, b: Node, scope: Scope): Node {
-  const [ka, kb, final] = numbers(a, b, scope, "rem");
-  const work = final.startsWith("float") ? "float64" : "int64";
-  const aw = work === "float64" ? asFloat64(a, ka) : toWork(a, ka, work);
-  const bw = work === "float64" ? asFloat64(b, kb) : toWork(b, kb, work);
-  const r = arith("mod", aw, bw);
-  // A literal divisor's sign is read against the literal 0 (python/komira/pl/_expr.py).
-  const differs = signDiffers(r, bw, litNode(0n));
-  const out = differs === null ? r : arith("add", r, when([[differs, bw]], work === "float64" ? litNode({ float: 0 }) : litNode(0n)));
-  return finish(out, work, final);
-}
-
-function comparison(op: CompareOp): Build {
-  return (a, b, scope) => compare(op, wide(a, kind(a, scope)), wide(b, kind(b, scope)));
-}
-
-function logical(op: "and" | "or"): Build {
-  return (a, b, scope) => boolOp(op, scope.predicate(a, op), scope.predicate(b, op));
-}
-
-/**
- * `node` cast to `target` where the engine runs that cast
- * (python/komira/pl/_expr.py, `_checked_cast`): a value of the type itself
- * as it is; between int32, int64, float32 and float64, a float to an integer
- * truncated toward zero first, as polars casts it; a narrower integer to one
- * of those; and one of those to a string. Reading a number from text, and
- * every other cast, is refused.
- */
-function checkedCast(node: Node, scope: Scope, target: CastTarget, tryCast: boolean): Node {
-  const source = scope.arrowType(node);
-  if (source === target || (STRINGS.has(source) && target === "string")) {
-    return node;
-  }
-  if (NUM4.has(source) && NUM4.has(target)) {
-    const truncated = source.startsWith("float") && target.startsWith("int") ? unary("trunc", node) : node;
-    return cast(truncated, target, tryCast);
-  }
-  if (SMALL_INTEGERS.has(source) && NUM4.has(target) && !(source === "uint32" && target === "int32")) {
-    return cast(node, target, tryCast);
-  }
-  if (NUM4.has(source) && target === "string") {
-    return cast(node, target, tryCast);
-  }
-  throw new UnsupportedOperation(`cast: a cast from ${source} to ${target} is not supported yet`);
-}
-
 // ---- the sums and statistics (python/komira/pl/_expr.py) ---------------------------
 
 const STATISTICS = { mean: "mean", median: "median", std: "stddev_samp", var: "var_samp" } as const;
@@ -211,10 +61,10 @@ type Lower = (scope: Scope) => Node;
 export type ExprParts = Parts;
 
 let partsOf: (e: Expr) => ExprParts;
-let makeExpr: (lower: Lower, name: string, hasAgg: boolean) => Expr;
+let makeExpr: (parts: ExprParts) => Expr;
 
 /** A literal value an operator or `lit` takes. */
-export type LiteralValue = null | boolean | number | bigint | string;
+export type LiteralValue = null | boolean | number | bigint | string | Date;
 
 /**
  * An expression of a lazy frame, in the shape of nodejs-polars: a column, a
@@ -225,8 +75,8 @@ export type LiteralValue = null | boolean | number | bigint | string;
  * `collect()`.
  *
  * The argument of an operator is an Expr, a string (a column's name, as in
- * nodejs-polars), or a literal: null, a boolean, a number or a bigint; a
- * string literal is written `lit("text")`.
+ * nodejs-polars), or a literal: null, a boolean, a number, a bigint or a
+ * JavaScript Date; a string literal is written `lit("text")`.
  */
 export class Expr {
   readonly #lower: Lower;
@@ -235,7 +85,7 @@ export class Expr {
 
   static {
     partsOf = (e) => ({ lower: e.#lower, name: e.#name, hasAgg: e.#hasAgg });
-    makeExpr = (lower, name, hasAgg) => new Expr(lower, name, hasAgg);
+    makeExpr = (parts) => Expr.#of(parts);
   }
 
   private constructor(lower: Lower, name: string, hasAgg: boolean) {
@@ -385,6 +235,80 @@ export class Expr {
     return this.#unary((a) => unary("is_not_null", a));
   }
 
+  /**
+   * The value, or `value` where it is null, in the type polars gives the two
+   * together: numbers, or strings. A string is a text, not a column, as in
+   * nodejs-polars, but for the strategies "forward" and "backward", which
+   * fill as `forwardFill` and `backwardFill` do; the other strategies ("mean",
+   * "min", "max", "zero" and "one") and a `limit` are refused.
+   */
+  fillNull(value: LiteralValue | Expr, limit?: number): Expr {
+    if (value === undefined || value === null) {
+      throw new TypeError("fillNull needs a value or a strategy");
+    }
+    if (limit !== undefined) {
+      throw new UnsupportedOperation("fillNull: a limit is not supported; every null is filled");
+    }
+    if (value === "forward" || value === "backward") {
+      return Expr.#of(fill(this.#parts(), value === "forward"));
+    }
+    if (REFUSED_STRATEGIES.includes(value)) {
+      throw new UnsupportedOperation(
+        `fillNull: the strategy '${value as string}' is not supported; 'forward' and 'backward' are, or fill with a value`,
+      );
+    }
+    return this.#binary(lit(value), (a, b, s) => caseOf([[unary("is_null", a), b]], a, s, "fillNull"));
+  }
+
+  /**
+   * Whether the value equals one of `values`, an array of at most 64
+   * literals; null where the value is null. A null among them equals nothing.
+   * An empty array, or one of nulls only, gives false for every row. `nullsEquals` true and a list
+   * column are refused.
+   */
+  isIn(values: readonly LiteralValue[], nullsEquals?: boolean): Expr {
+    if (!Array.isArray(values)) {
+      throw new UnsupportedOperation(`isIn takes an array of values, not ${typeof values}: a list column is not supported`);
+    }
+    if (flagOf("isIn", "nullsEquals", nullsEquals)) {
+      throw new UnsupportedOperation("isIn: nullsEquals true is not supported: a null is in no list; add .or(expr.isNull()) to keep it");
+    }
+    return this.#unary(isIn(values.map(literalOf)));
+  }
+
+  // ---- math ----
+
+  /** The absolute value of a number, in its type. */
+  abs(): Expr {
+    return this.#unary(abs);
+  }
+
+  /**
+   * The number rounded to `decimals` decimal places, in its type: a tie goes
+   * to the even digit ("halftoeven", the default) or away from zero
+   * ("halfawayfromzero"). An integer is left as it is.
+   */
+  round(decimals: number, mode?: RoundMode): Expr;
+  round(options: { readonly decimals: number; readonly mode?: RoundMode | undefined }): Expr;
+  round(...args: unknown[]): Expr {
+    const [first, second] = args;
+    const o = typeof first === "object" && first !== null ? optionsOf("the round options", first, ["decimals", "mode"]) : { decimals: first, mode: second };
+    return this.#unary(round(o["decimals"], o["mode"] ?? "halftoeven"));
+  }
+
+  /** The square root, a Float32 of a Float32, else a Float64: NaN of a negative number. */
+  sqrt(): Expr {
+    return this.#unary(sqrt);
+  }
+
+  /** The number raised to the number `exponent`, a Float32 of a Float32, else a Float64. */
+  pow(exponent: number): Expr;
+  pow(options: { readonly exponent: number }): Expr;
+  pow(exponent: unknown): Expr {
+    const o = typeof exponent === "object" && exponent !== null ? optionsOf("the pow options", exponent, ["exponent"])["exponent"] : exponent;
+    return this.#unary(pow(o));
+  }
+
   // ---- names ----
 
   /** The same expression under the output name `name`, a non-empty string. */
@@ -409,10 +333,12 @@ export class Expr {
    * is false unless given: a value that does not convert is then null; with
    * `strict` true it fails the query. A float becomes an integer truncated
    * toward zero, as in polars. The casts are among Int32, Int64, Float32 and
-   * Float64, from a narrower integer to one of those, and from one of those
-   * to Utf8; a cast to the value's own type changes nothing. Any other cast,
-   * reading a number from text among them, rejects `collect()` with an
-   * UnsupportedOperation.
+   * Float64, from a narrower integer to one of those, from one of those to
+   * Utf8 and from a decimal to Float64; a cast to the value's own type changes
+   * nothing. Utf8 is read as one of the four numbers as polars reads it: a
+   * sign and digits as an integer, a decimal number, `inf`, `infinity` or
+   * `nan` as a float, and no other text (no space, no `2.5` as an integer).
+   * Any other cast rejects `collect()` with an UnsupportedOperation.
    */
   cast(dtype: DataType, strict?: boolean): Expr {
     const target = castTarget(dtype, "cast");
@@ -748,6 +674,9 @@ export class Expr {
   }
 }
 
+/** The strategies nodejs-polars' fillNull has that no plan is built for. */
+const REFUSED_STRATEGIES: readonly unknown[] = ["mean", "min", "max", "zero", "one"];
+
 /** The rank methods polars has; "ordinal" and "random" are refused. */
 export type RankMethod = "average" | "min" | "max" | "dense" | "ordinal" | "random";
 
@@ -826,6 +755,11 @@ export function exprParts(e: Expr): ExprParts {
   return partsOf(e);
 }
 
+/** An Expr of `parts`. */
+export function exprOf(parts: ExprParts): Expr {
+  return makeExpr(parts);
+}
+
 /** The literal value of `value`: TypeError for a value no literal holds. */
 function literalOf(value: unknown): LitValue {
   if (value === null || typeof value === "boolean" || typeof value === "string" || typeof value === "bigint") {
@@ -835,13 +769,20 @@ function literalOf(value: unknown): LitValue {
     // An integer JavaScript holds exactly is an integer literal; any other number, a float.
     return Number.isSafeInteger(value) && !Object.is(value, -0) ? BigInt(value) : { float: value };
   }
+  if (value instanceof Date) {
+    const millis = value.getTime();
+    if (Number.isNaN(millis)) {
+      throw new RangeError("a literal Date must hold a time, and this one is an Invalid Date");
+    }
+    return { micros: BigInt(millis) * 1_000n };
+  }
   throw new TypeError(
-    `a literal must be null, a boolean, a number, a bigint or a string, not ${value === undefined ? "undefined" : typeof value}`,
+    `a literal must be null, a boolean, a number, a bigint, a string or a Date, not ${value === undefined ? "undefined" : typeof value}`,
   );
 }
 
 /** An operator's argument as an Expr: an Expr itself, a string a column, anything else a literal. */
-function operand(value: unknown): Expr {
+export function operand(value: unknown): Expr {
   if (value instanceof Expr) {
     return value;
   }
@@ -864,24 +805,26 @@ export function col(name: string): Expr {
       `col(${JSON.stringify(name)}) selects columns by pattern, which is not supported yet; name each column with its own col()`,
     );
   }
-  return makeExpr((s) => s.column(name), name, false);
+  return makeExpr({ lower: (s) => s.column(name), name, hasAgg: false });
 }
 
 /**
  * The constant `value`, named `literal`: null, a boolean, a string, a bigint
  * (an integer), or a number, an integer when it is a safe integer (an Int32
  * when it is a column of its own, else the type of the column beside it) and
- * a Float64 otherwise. An Expr is returned as it is.
+ * a Float64 otherwise, or a JavaScript Date, a Datetime of microseconds with no
+ * time zone that reads as the Date's UTC time. An Expr is returned as it is.
+ * `date(year, month, day)` makes a Date literal.
  */
 export function lit(value: LiteralValue | Expr): Expr {
   if (value instanceof Expr) {
     return value;
   }
   const constant = litNode(literalOf(value));
-  return makeExpr(() => constant, "literal", false);
+  return makeExpr({ lower: () => constant, name: "literal", hasAgg: false });
 }
 
-/** The number of rows of a group, an Int64 named `len`: what LazyGroupBy.len aggregates. */
-export function lenExpr(): Expr {
-  return makeExpr((s) => s.aggregate({ func: "count", args: [] }, "len"), "len", true);
+/** The number of rows, an Int64 (polars: UInt32) named `len`: of each group in `agg`, else of the frame. */
+export function len(): Expr {
+  return makeExpr({ lower: (s) => s.aggregate({ func: "count", args: [] }, "len"), name: "len", hasAgg: true });
 }

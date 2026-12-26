@@ -89,7 +89,7 @@ export function kind(node: Node, scope: Scope): string {
     if (typeof v === "bigint") {
       return v >= INT32_MIN && v < INT32_END ? DYN_INT : "int64";
     }
-    if (typeof v === "object") {
+    if (typeof v === "object" && "float" in v) {
       return DYN_FLOAT;
     }
   }
@@ -116,14 +116,18 @@ export function numericTypes(kinds: readonly string[]): [string, string] {
 
 /**
  * (work type, polars' result type) of a CASE whose branches have the types
- * `kinds`; UnsupportedOperation when the engine cannot compute it. The CASEs
- * a frame builds (a coalesced join key, a window's null guard) hold one value
- * besides their nulls, so the branches never mix strings and numbers.
+ * `kinds`; UnsupportedOperation when the engine cannot compute it.
  */
 export function caseTypes(kinds: readonly string[], verb: string): [string, string] {
   const present = kinds.filter((k) => k !== NULL);
+  if (present.length === 0) {
+    throw new UnsupportedOperation(`${verb}: every branch is null; give one branch a value`);
+  }
   if (present.every((k) => STRINGS.has(k))) {
     return ["string", "string"];
+  }
+  if (present.some((k) => STRINGS.has(k)) && present.every((k) => STRINGS.has(k) || NUMBERS.has(k))) {
+    throw new UnsupportedOperation(`${verb}: the branches mix strings and numbers; cast them to one type first`);
   }
   for (const k of present) {
     if (!NUMBERS.has(k)) {
@@ -135,10 +139,13 @@ export function caseTypes(kinds: readonly string[], verb: string): [string, stri
   return numericTypes(present);
 }
 
-/** `node`, of type `k`, as a value of the work type `work` (int64, float64 or string); a null is one of every type. */
+/** `node`, of type `k`, as a value of the work type `work` (int64, float64 or string); a null is one of every number, and is cast to a string. */
 export function toWork(node: Node, k: string, work: string): Node {
-  if (k === work || k === NULL) {
+  if (k === work) {
     return node;
+  }
+  if (k === NULL) {
+    return work === "string" ? cast(node, "string") : node;
   }
   if (k === DYN_INT && work === "float64") {
     return litNode({ float: Number((node as Extract<Node, { k: "lit" }>).value as bigint) });

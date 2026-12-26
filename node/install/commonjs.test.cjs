@@ -28,9 +28,13 @@ const PUBLIC_NAMES = [
   "UnsupportedCpuError",
   "UnsupportedOperation",
   "abiVersion",
+  "coalesce",
   "col",
   "concat",
+  "concatString",
+  "date",
   "files",
+  "len",
   "lit",
   "registerParquet",
   "scanCsv",
@@ -38,6 +42,7 @@ const PUBLIC_NAMES = [
   "scanParquet",
   "sql",
   "version",
+  "when",
 ];
 
 test("require() of the package by its name gives its public names, and its Session runs SQL", async () => {
