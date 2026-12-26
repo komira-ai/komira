@@ -32,11 +32,11 @@ async code is built from, in one package:
   (`PerCoreAsyncRuntime`, `Worker`, `TcpListener` and `TcpStream` over IPv4
   and IPv6, `UnixListener` and `UnixStream`, and `submit_blocking` for
   blocking work on the fixed I/O lane).
-- `work_stealing`: the first pieces of the work-stealing runtime
-  ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)): a task cell any thread
-  may wake, cancel or run (`TaskRef`, `Notified`, `StealableTask`), and the
-  queues a worker takes tasks from (`LocalQueue`, `Stealer`, `GlobalQueue`).
-  There is no runtime on them yet: whoever holds a `Notified` runs it.
+- `work_stealing`: `WorkStealingRuntime`, unpinned workers that steal work,
+  for a service that shares its host
+  ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)); its tasks
+  (`StealableTask`, `TaskRef`, `Notified`) only yield or finish yet. Also its
+  queues (`LocalQueue`, `Stealer`, `GlobalQueue`) and `WorkStealingMetrics`.
 - `errors`: `IoError`, `AsyncError`, `CancelledError`, `TimeoutError`,
   `ChannelClosed`.
 
@@ -495,11 +495,12 @@ def main() raises:
 ```
 
 A runtime is never started on a thread that drives one. A thread that drives
-a runtime marks itself with `mark_thread_drives_runtime()` (no runtime's
-workers call it yet: `PerCoreAsyncRuntime`'s do not, because an engine scan of
-S3 objects still builds a `BlockingRuntime` on a worker); on a marked thread,
-building a `BlockingRuntime` or calling `block_on` raises `NestedRuntimeError`
-instead of blocking the worker and every task queued behind it.
+a runtime marks itself with `mark_thread_drives_runtime()` (the workers of
+`WorkStealingRuntime` do; `PerCoreAsyncRuntime`'s do not yet, because an engine
+scan of S3 objects still builds a `BlockingRuntime` on a worker); on a marked
+thread, building a `BlockingRuntime` or calling `block_on` raises
+`NestedRuntimeError` instead of blocking the worker and every task queued behind
+it.
 `refuse_nested_runtime(call)` is the check itself. A program's thread starts
 unmarked and keeps a mark until it ends, so this example marks its own thread
 last:
@@ -534,4 +535,112 @@ def main() raises:
     var expected = String("NestedRuntimeError: block_on: ")
     expected += "cannot start a runtime on a thread that drives one"
     assert_equal(attempt("block_on"), expected)
+```
+
+A `WorkStealingRuntime` runs tasks of one body type on its workers. A spawn
+past `max_tasks` live tasks raises `TaskLimitError` at once; a join waits, on
+a thread outside the runtime, for the task's outcome. Shutting the runtime
+down (or dropping it) ends every task that has not finished CANCELLED:
+
+```mojo module
+from std.testing import assert_equal
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.task_cell import (
+    OUTCOME_CANCELLED,
+    StealableTask,
+    TaskStep,
+)
+
+struct Job(StealableTask):
+    comptime Output = Int
+    var n: Int
+
+    def __init__(out self, n: Int):
+        self.n = n
+
+    def step(mut self) -> TaskStep[Int]:
+        if self.n < 0:
+            return TaskStep[Int].parked()  # nothing wakes it in this example
+        if self.n > 0:
+            self.n -= 1
+            return TaskStep[Int].yielded()  # any worker may run the next step
+        return TaskStep[Int].done(42)
+
+
+def main() raises:
+    var rt = WorkStealingRuntime[Job](
+        WorkStealingConfig(max_tasks=2, worker_threads=Optional[Int](2))
+    )
+    var quick = rt.spawn(Job(3))
+    var answer = quick^.join()
+    assert_equal(answer.take_value(), 42)
+    var stuck = rt.spawn(Job(-1))
+    var also_stuck = rt.spawn(Job(-1))
+    var refused = String()
+    try:
+        _ = rt.spawn(Job(0))
+    except e:
+        refused = String(e)
+    assert_equal(
+        refused, "work-stealing runtime: task limit reached (max_tasks=2)"
+    )
+    assert_equal(rt.metrics().live_tasks, 2)
+    rt.signal_shutdown_all()  # dropping `rt` does the same
+    assert_equal(stuck^.join().kind(), OUTCOME_CANCELLED)
+    assert_equal(also_stuck^.join().kind(), OUTCOME_CANCELLED)
+```
+
+The runtime conforms to `Runtime`: `worker_count` is fixed at start, and until
+the driver and the timer wheel come, `poll_completions` checks its worker
+index and returns 0 and the timer calls are stubs. `is_finished` asks whether
+a join would return at once. `metrics()` gives each worker a histogram of how
+long its tasks waited on a queue, bucketed by `ready_wait_bucket`:
+
+```mojo module
+from std.testing import assert_equal, assert_false
+from async_rt.work_stealing.metrics import READY_WAIT_BUCKETS, ready_wait_bucket
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.task_cell import (
+    OUTCOME_CANCELLED,
+    StealableTask,
+    TaskStep,
+)
+
+struct Wait(StealableTask):
+    comptime Output = Int
+    var id: Int
+
+    def __init__(out self, id: Int):
+        self.id = id
+
+    def step(mut self) -> TaskStep[Int]:
+        return TaskStep[Int].parked()  # nothing wakes it in this example
+
+
+def main() raises:
+    var rt = WorkStealingRuntime[Wait](
+        WorkStealingConfig(max_tasks=4, worker_threads=Optional[Int](3))
+    )
+    assert_equal(rt.worker_count(), 3)
+    assert_equal(rt.poll_completions(0, Int32(0)), 0)  # no driver yet
+    rt.timer_advance(0, Int64(1000))  # no timer wheel yet
+    assert_equal(rt.timer_now_ns(0), Int64(0))
+
+    var waiting = rt.spawn(Wait(1))
+    assert_false(waiting.is_finished())
+
+    # A wait of 1000 ns lands in bucket 9 (512 to 1023 ns).
+    assert_equal(ready_wait_bucket(UInt64(1000)), 9)
+    var m = rt.metrics()
+    assert_equal(len(m.workers), 3)
+    assert_equal(len(m.workers[0].ready_wait_ns), READY_WAIT_BUCKETS)
+
+    rt.signal_shutdown_all()
+    assert_equal(waiting^.join().kind(), OUTCOME_CANCELLED)
 ```

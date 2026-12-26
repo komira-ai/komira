@@ -2,9 +2,13 @@
 // scanParquet, scanCsv and scanNdjson, and LazyGroupBy
 // (docs/design/sql_frontend.md, slice 11).
 //
-// A frame joined with another (join.ts) reads the sources of both: `collect()`
-// reads each source once, a path read two ways being refused, and lowers the
-// other frame's verbs as its own. A sink (sink.ts) runs the plan at once and
+// What the readers read, local files and objects of a store, is scan.ts's;
+// the plans of `unique`, `dropNulls`, `unpivot` and `concat` are reshape.ts's
+// and the row order below is order.ts's.
+//
+// A frame joined with another (join.ts), or a concat of frames, reads the
+// sources of all: `collect()` reads each source once, a path read two ways
+// being refused, and lowers the other frame's verbs as its own. A sink (sink.ts) runs the plan at once and
 // writes its rows to a file through the same door, with a write target in the
 // envelope.
 //
@@ -31,15 +35,15 @@
 // expressions hold windows (window.ts) builds them over the plan below the
 // sort, and sorts again on top when its outputs keep every key.
 
-import { statSync } from "node:fs";
-
+import { definitionOf } from "./credentials.ts";
 import { KomiraError, UnsupportedOperation } from "./errors.ts";
 import { Expr, col as colExpr, exprParts, lenExpr } from "./expr.ts";
+import { sourceOf, type FileSource } from "./files.ts";
 import { joinPlan, joinSpec, type JoinOptions } from "./join.ts";
 import { callAsync } from "./native.ts";
-import { optionsOf } from "./options.ts";
+import { describe, optionsOf } from "./options.ts";
+import { filterOf, projectOf, rowVerb, sortNode, unsorted, withColumnsOf, type State } from "./order.ts";
 import {
-  boolOp,
   cast,
   col as colNode,
   columnRefs,
@@ -53,77 +57,42 @@ import {
   type SortKey,
   type WriteTarget,
 } from "./plan_tree.ts";
-import { decode, encode, type Message } from "./plan_wire.ts";
+import { encode, type Message } from "./plan_wire.ts";
+import {
+  concatOptions,
+  concatPlan,
+  dropNullsNames,
+  dropNullsState,
+  uniquePlan,
+  uniqueSpec,
+  unpivotPlan,
+  unpivotSpec,
+  type ColumnSelection,
+  type ConcatOptions,
+  type UniqueKeep,
+  type UniqueOptions,
+  type UnpivotOptions,
+} from "./reshape.ts";
 import { resultOf, type Result } from "./result.ts";
+import {
+  csvScan,
+  ndjsonScan,
+  parquetScan,
+  readSource,
+  type Scan,
+  type ScanCsvOptions,
+  type ScanNdjsonOptions,
+  type ScanParquetOptions,
+  type ScanPath,
+  type ScanSpec,
+  type SourceReader,
+} from "./scan.ts";
 import { Broadcast, Scope, Windows } from "./scope.ts";
-import { defaultSessionOf, filePath, Session, sessionCalls } from "./session.ts";
+import { defaultSessionOf, sessionCalls, type Session } from "./session.ts";
 import { csvTarget, ndjsonTarget, parquetTarget, type SinkCsvOptions, type SinkNdJsonOptions, type SinkParquetOptions } from "./sink.ts";
 import { carriedBy, windowed } from "./window.ts";
 
-// ---- the source a frame reads ------------------------------------------------------
-
-/** The `KOMIRA_HIVE_*` modes of komira_parquet_source. */
-const HIVE_AUTO = 0;
-const HIVE_ON = 1;
-const HIVE_OFF = 2;
-
-/** A path a reader takes: an absolute or relative path, or a `file:` URL. */
-export type ScanPath = string | URL;
-
-/** What a reader reads, and how. */
-type ScanSpec =
-  | {
-      readonly format: "parquet";
-      readonly path: string;
-      /** polars' `hivePartitioning`; undefined for none given. */
-      readonly hive: boolean | undefined;
-    }
-  | { readonly format: "csv"; readonly path: string; readonly delimiter: number; readonly hasHeader: boolean }
-  | { readonly format: "ndjson"; readonly path: string };
-
-/**
- * Where a frame's terminal gets a source's bytes: libkomira through the addon
- * on a session, or a stand-in in the tests.
- */
-export interface SourceReader {
-  /** The `WireSchema` bytes of one Parquet file. */
-  parquetSchema(path: string): Promise<Uint8Array>;
-  /** The `WireParquetSource` bytes of the files a glob or a directory names, in a `KOMIRA_HIVE_*` mode. */
-  parquetSource(path: string, hive: number): Promise<Uint8Array>;
-  /** The `WireScanBinding` bytes of a CSV file, its field delimiter a byte. */
-  csvBinding(path: string, delimiter: number, hasHeader: boolean): Promise<Uint8Array>;
-  /** The `WireScanBinding` bytes of a newline-delimited JSON file. */
-  jsonBinding(path: string): Promise<Uint8Array>;
-}
-
-/** The characters that make a path a glob. */
-const GLOB = /[*?[{]/;
-
-/** The `WireScanSource` of `spec`, read through `reader`: one file's schema, the source of many files or of Hive partitions, or a file's binding. */
-async function readSource(spec: ScanSpec, reader: SourceReader): Promise<Message> {
-  if (spec.format === "csv") {
-    return { binding: decode("WireScanBinding", await reader.csvBinding(spec.path, spec.delimiter, spec.hasHeader)) };
-  }
-  if (spec.format === "ndjson") {
-    return { binding: decode("WireScanBinding", await reader.jsonBinding(spec.path)) };
-  }
-  const found = statSync(spec.path, { throwIfNoEntry: false });
-  const directory = found?.isDirectory() === true;
-  const mode = spec.hive === undefined ? (directory ? HIVE_AUTO : HIVE_OFF) : spec.hive ? HIVE_ON : HIVE_OFF;
-  // A file that exists is one file, whatever its name holds.
-  const many = found?.isFile() !== true && (directory || GLOB.test(spec.path));
-  if (mode === HIVE_OFF && !many) {
-    const schema = decode("WireSchema", await reader.parquetSchema(spec.path));
-    return { parquet: { paths: [spec.path], schema, fs_is_local: true } };
-  }
-  return { parquet: decode("WireParquetSource", await reader.parquetSource(spec.path, mode)) };
-}
-
 // ---- the arguments of the verbs ----------------------------------------------------------
-
-function describe(value: unknown): string {
-  return value === null ? "null" : Array.isArray(value) ? "a nested array" : typeof value;
-}
 
 /** `items` flattened one level, each a string (a column) or an Expr. */
 function exprsOf(verb: string, items: readonly unknown[]): Expr[] {
@@ -219,78 +188,6 @@ function sortArgs(args: readonly unknown[]): Record<string, unknown> {
   return { by: first, descending: second, nullsLast: args[2], maintainOrder: args[3] };
 }
 
-// ---- row order (python/komira/_ops/_build.py and pl/_frame.py) ---------------------------
-
-/** A frame's plan so far and, when it is ordered, its sort keys. */
-interface State {
-  readonly plan: Plan;
-  readonly order: readonly SortKey[] | null;
-}
-
-const sortNode = (child: Plan, keys: readonly SortKey[]): Plan => ({ k: "sort", child, keys });
-
-/** The plan below a root sort, which an aggregate reads: its order is lost. */
-const unsorted = (plan: Plan): Plan => (plan.k === "sort" ? plan.child : plan);
-
-/** A filter of `plan`; over a sort, under it. */
-function filterOf(plan: Plan, predicate: Node): Plan {
-  return plan.k === "sort" ? sortNode(filterOf(plan.child, predicate), plan.keys) : { k: "filter", child: plan, predicate };
-}
-
-/** A projection of `items` over `plan`: under a root sort whose keys it keeps by name; no node when the items are the plan's columns. */
-function projectOf(plan: Plan, items: readonly (readonly [string, Node])[]): Plan {
-  if (plan.k === "sort" && plan.keys.every((key) => items.some((item) => same(item, [key.column, colNode(key.column)])))) {
-    return sortNode(projectOf(plan.child, items), plan.keys);
-  }
-  const identity = columnsOf(plan).map((c) => [c, colNode(c)] as const);
-  return same(items, identity) ? plan : { k: "project", child: plan, items };
-}
-
-/** A projection of every column of `plan`, `derived` in place of the column of its name or after them: under a root sort none of whose keys it replaces. */
-function withColumnsOf(plan: Plan, derived: readonly (readonly [string, Node])[]): Plan {
-  const byName = new Map(derived);
-  if (plan.k === "sort" && plan.keys.every((key) => same(byName.get(key.column) ?? colNode(key.column), colNode(key.column)))) {
-    return sortNode(withColumnsOf(plan.child, derived), plan.keys);
-  }
-  const columns = columnsOf(plan);
-  const items: (readonly [string, Node])[] = columns.map((c) => [c, byName.get(c) ?? colNode(c)] as const);
-  items.push(...derived.filter(([name]) => !columns.includes(name)));
-  return { k: "project", child: plan, items };
-}
-
-/**
- * The sort keys of `order` as the columns of `plan`, a filter or a
- * projection over the plan they order (what filterOf, projectOf and
- * withColumnsOf make, the root sort aside); null when a key does not reach
- * the output unchanged.
- */
-function carried(order: readonly SortKey[], plan: Plan): readonly SortKey[] | null {
-  if (plan.k !== "project") {
-    return order;
-  }
-  const keys: SortKey[] = [];
-  for (const key of order) {
-    const item = plan.items.find(([, node]) => same(node, colNode(key.column)));
-    if (item === undefined) {
-      return null;
-    }
-    keys.push({ ...key, column: item[0] });
-  }
-  return keys;
-}
-
-/** The state of `plan`, which a filter or a projection made from `before`'s plan: ordered when the order survives it. */
-function rowVerb(before: State, plan: Plan): State {
-  if (plan.k === "sort") {
-    return { plan, order: plan.keys };
-  }
-  if (before.order === null || same(plan, before.plan)) {
-    return { plan, order: before.order };
-  }
-  const keys = carried(before.order, plan);
-  return keys === null ? { plan, order: null } : { plan: sortNode(plan, keys), order: keys };
-}
-
 /** A scope of the frame's columns that gathers windows, and its windows: the scope of a filter's, a select's and a withColumns' expressions. */
 function rowsScope(state: State, verb: string, names: readonly string[]): [Scope, Windows] {
   const fields = planFields(state.plan);
@@ -348,7 +245,8 @@ interface Internals {
   readonly scan: ScanSpec;
   readonly session: Session | null;
   readonly steps: readonly Step[];
-  readonly joined: readonly LazyDataFrame[];
+  /** Each frame joined into it, with the verb that took it. */
+  readonly joined: readonly (readonly [verb: string, frame: LazyDataFrame])[];
 }
 
 let construct: (inside: Internals) => LazyDataFrame;
@@ -372,7 +270,7 @@ export class LazyDataFrame {
     this.#inside = inside;
   }
 
-  #then(step: Step, joined: readonly LazyDataFrame[] = []): LazyDataFrame {
+  #then(step: Step, joined: Internals["joined"] = []): LazyDataFrame {
     const inside = this.#inside;
     return new LazyDataFrame({ ...inside, steps: [...inside.steps, step], joined: [...inside.joined, ...joined] });
   }
@@ -544,6 +442,50 @@ export class LazyDataFrame {
   }
 
   /**
+   * The rows with no null in the columns `subset` (names, or arrays of
+   * them), every column when none is given; an empty array drops nothing. A
+   * NaN is not a null. A sorted frame stays sorted.
+   */
+  dropNulls(...subset: (string | readonly string[] | undefined)[]): LazyDataFrame {
+    const names = dropNullsNames(subset);
+    return this.#then((state) => dropNullsState(state, names));
+  }
+
+  /**
+   * The frame with one row for each distinct value of the columns `subset`,
+   * every column when undefined, in the shape of nodejs-polars:
+   * `unique(subset, keep)` or `unique({ subset, keep })`; two nulls are one
+   * value. `keep` "any", the default, keeps any one of the rows of a value;
+   * "none" keeps the rows whose value no other row has. "first", "last" and
+   * `maintainOrder` true read the rows' order, which a plan does not have,
+   * and are refused. The frame is unordered.
+   */
+  unique(subset?: ColumnSelection, keep?: UniqueKeep, maintainOrder?: boolean): LazyDataFrame;
+  unique(options: UniqueOptions): LazyDataFrame;
+  unique(...args: unknown[]): LazyDataFrame {
+    const spec = uniqueSpec(args);
+    return this.#then((state) => ({ plan: uniquePlan(state.plan, spec), order: null }));
+  }
+
+  /**
+   * The frame from wide to long: the columns `idVars`, then `variable` (or
+   * `variableName`) holding the name of a column of `valueVars`, then
+   * `value` (or `valueName`) holding its value, a row per row of the frame
+   * and column of `valueVars` (every column not in `idVars` when undefined),
+   * nulls kept. The value columns must be of one type, or `collect()`
+   * rejects: cast them first, as komira casts none to a supertype. The frame
+   * is unordered.
+   */
+  unpivot(
+    idVars?: string | readonly string[] | null,
+    valueVars?: string | readonly string[] | null,
+    options?: UnpivotOptions,
+  ): LazyDataFrame {
+    const spec = unpivotSpec(idVars, valueVars, options);
+    return this.#then((state) => ({ plan: unpivotPlan(state.plan, spec), order: null }));
+  }
+
+  /**
    * The groups of the frame by the columns `by` (names or `col(name)`), to
    * aggregate with `agg(...)` or count with `len()`. The groups come out in
    * no order: `maintainOrder` true is refused.
@@ -591,7 +533,7 @@ export class LazyDataFrame {
       throw new UnsupportedOperation("join: the other frame runs on another session than this one; frames of two sessions never meet");
     }
     const spec = joinSpec(options);
-    return this.#then((state, context) => ({ plan: joinPlan(state.plan, context.stateOf(other).plan, spec), order: null }), [other]);
+    return this.#then((state, context) => ({ plan: joinPlan(state.plan, context.stateOf(other).plan, spec), order: null }), [["join", other]]);
   }
 
   /**
@@ -601,11 +543,12 @@ export class LazyDataFrame {
    * quoted only when it needs it, in the frame's order when it is sorted. The
    * file is written all or nothing: an existing file is replaced, or left as
    * it was when the write is refused. An option at another value than the
-   * one komira writes is refused by name. Resolves when the file is complete.
-   * Needs libkomira ABI 1.12.
+   * one komira writes is refused by name. Resolves with the
+   * number of rows written when the file is complete. Needs libkomira ABI
+   * 1.12.
    */
-  async sinkCSV(path: ScanPath, options?: SinkCsvOptions): Promise<void> {
-    await this.#write(csvTarget(path, options));
+  async sinkCSV(path: ScanPath, options?: SinkCsvOptions): Promise<number> {
+    return this.#write(csvTarget(path, options));
   }
 
   /**
@@ -613,16 +556,16 @@ export class LazyDataFrame {
    * frame's column names and types, compressed with `compression` ("zstd"
    * when undefined), as `sinkCSV` writes.
    */
-  async sinkParquet(path: ScanPath, options?: SinkParquetOptions): Promise<void> {
-    await this.#write(parquetTarget(path, options));
+  async sinkParquet(path: ScanPath, options?: SinkParquetOptions): Promise<number> {
+    return this.#write(parquetTarget(path, options));
   }
 
   /** Runs the plan and writes its rows to the newline-delimited JSON file `path`, one object per row, as `sinkCSV` writes. */
-  async sinkNdJson(path: ScanPath, options?: SinkNdJsonOptions): Promise<void> {
-    await this.#write(ndjsonTarget(path, options));
+  async sinkNdJson(path: ScanPath, options?: SinkNdJsonOptions): Promise<number> {
+    return this.#write(ndjsonTarget(path, options));
   }
 
-  async #write(target: WriteTarget): Promise<void> {
+  async #write(target: WriteTarget): Promise<number> {
     const { native, handle } = sessionCalls(this.#inside.session ?? defaultSessionOf());
     const addon = native.addon;
     const plan = await planBytes(this, readerOf(addon, handle), target);
@@ -634,6 +577,7 @@ export class LazyDataFrame {
         `the plan door answered a write with ${table.numRows} rows of the columns (${names.join(", ")}), not one row of Count`,
       );
     }
+    return Number(table.getChild("Count")?.get(0));
   }
 
   /**
@@ -674,6 +618,10 @@ function readerOf(addon: Calls["native"]["addon"], handle: Calls["handle"]): Sou
   return {
     parquetSchema: (p) => callAsync(() => addon.parquetSchema(handle, p)),
     parquetSource: (p, hive) => callAsync(() => addon.parquetSource(handle, p, hive)),
+    boundSource: (name, source) => {
+      const { credential, wire } = sourceOf(source) as NonNullable<ReturnType<typeof sourceOf>>;
+      return callAsync(() => addon.bindSource(handle, name, wire, definitionOf(credential)));
+    },
     csvBinding: (p, delimiter, hasHeader) => callAsync(() => addon.csvBinding(handle, p, delimiter, hasHeader, false)),
     jsonBinding: (p) => callAsync(() => addon.jsonBinding(handle, p)),
   };
@@ -754,57 +702,22 @@ export class LazyGroupBy {
 
 // ---- the readers ----------------------------------------------------------------------
 
-/** The options of `scanParquet`. */
-export interface ScanParquetOptions {
-  /**
-   * Whether the `key=value` folders of the files' paths are columns after the
-   * files' own: undefined reads them for a directory and not for a file or a
-   * glob; true reads them; false does not.
-   */
-  readonly hivePartitioning?: boolean | undefined;
-  /** The session the frame runs on; the default session when undefined. */
-  readonly session?: Session | undefined;
-}
-
-/** The options of `scanCsv`, in the shape of nodejs-polars. */
-export interface ScanCsvOptions {
-  /** Whether the first line names the columns; true when undefined. */
-  readonly hasHeader?: boolean | undefined;
-  /** The field separator, one ASCII character other than NUL; `,` when undefined. */
-  readonly sep?: string | undefined;
-  /** The session the frame runs on; the default session when undefined. */
-  readonly session?: Session | undefined;
-}
-
-/** The options of `scanNdjson`. */
-export interface ScanNdjsonOptions {
-  /** The session the frame runs on; the default session when undefined. */
-  readonly session?: Session | undefined;
-}
-
-function sessionOption(value: unknown): Session | null {
-  if (value !== undefined && !(value instanceof Session)) {
-    throw new TypeError("session must be a Session");
-  }
-  return value ?? null;
-}
+const scanned = ({ scan, session }: Scan): LazyDataFrame => construct({ scan, session, steps: [], joined: [] });
 
 /**
- * A lazy frame of the local Parquet files `source`: one file, a glob (`*`,
+ * A lazy frame of the Parquet files `source`: a local file, a glob (`*`,
  * `?`, `[...]`, `{a,b}`, `**`) whose matches are read as one frame, or a
- * directory whose `.parquet` files below it are. A relative path is resolved
- * against the working directory now; the schema is read by `collect()`, which
- * rejects for a missing file, a glob that matches nothing and files whose
- * schemas differ.
+ * directory whose `.parquet` files below it are; the URL of an object store,
+ * `s3://`, `gs://` or `az://`, whose key may be a glob, read as
+ * `cloudOptions` says; or a `files` source. A relative path is resolved
+ * against the working directory now; the schema is read by `collect()`,
+ * which rejects for a missing file, a glob that matches nothing, files whose
+ * schemas differ, a store's refusal, and a URL the library does not read
+ * (code `STORAGE_URL_REFUSED`). A `files` source and a URL need libkomira
+ * ABI 1.15.
  */
-export function scanParquet(source: ScanPath, options?: ScanParquetOptions): LazyDataFrame {
-  const o = optionsOf("the scanParquet options", options, ["hivePartitioning", "session"]);
-  const hive = o["hivePartitioning"];
-  if (hive !== undefined && typeof hive !== "boolean") {
-    throw new TypeError("hivePartitioning must be a boolean");
-  }
-  const session = sessionOption(o["session"]);
-  return construct({ scan: { format: "parquet", path: filePath(source), hive }, session, steps: [], joined: [] });
+export function scanParquet(source: ScanPath | FileSource, options?: ScanParquetOptions): LazyDataFrame {
+  return scanned(parquetScan(source, options));
 }
 
 /**
@@ -813,28 +726,12 @@ export function scanParquet(source: ScanPath, options?: ScanParquetOptions): Laz
  * `sep` (`,` when undefined). The engine infers each column's type, an
  * Int64, a Float64, a Date32, a Bool or a Utf8, when `collect()` reads the
  * file; an empty field is a null. A relative path is resolved against the
- * working directory now; `collect()` rejects for a missing file.
+ * working directory now; `collect()` rejects for a missing file. The engine
+ * reads no CSV object of an object store yet: `collect()` of a URL rejects,
+ * and a `files` source of one is refused here.
  */
-export function scanCsv(source: ScanPath, options?: ScanCsvOptions): LazyDataFrame {
-  const o = optionsOf("the scanCsv options", options, ["hasHeader", "sep", "session"]);
-  const header = o["hasHeader"];
-  if (header !== undefined && typeof header !== "boolean") {
-    throw new TypeError("hasHeader must be a boolean");
-  }
-  const sep = o["sep"] ?? ",";
-  if (typeof sep !== "string") {
-    throw new TypeError("sep must be a string");
-  }
-  if (!/^[\x01-\x7f]$/.test(sep)) {
-    throw new RangeError(`sep must be one ASCII character other than NUL, not ${JSON.stringify(sep)}`);
-  }
-  const session = sessionOption(o["session"]);
-  return construct({
-    scan: { format: "csv", path: filePath(source), delimiter: sep.charCodeAt(0), hasHeader: header ?? true },
-    session,
-    steps: [],
-    joined: [],
-  });
+export function scanCsv(source: ScanPath | FileSource, options?: ScanCsvOptions): LazyDataFrame {
+  return scanned(csvScan(source, options));
 }
 
 /**
@@ -842,27 +739,70 @@ export function scanCsv(source: ScanPath, options?: ScanCsvOptions): LazyDataFra
  * per line, its columns the objects' keys in the order first met. The engine
  * infers each column's type, an Int64, a Float64, a Bool or a Utf8, when
  * `collect()` reads the file. A relative path is resolved against the
- * working directory now; `collect()` rejects for a missing file.
+ * working directory now; `collect()` rejects for a missing file. A URL and a
+ * `files` source are as `scanCsv` takes them.
  */
-export function scanNdjson(source: ScanPath, options?: ScanNdjsonOptions): LazyDataFrame {
-  const o = optionsOf("the scanNdjson options", options, ["session"]);
-  const session = sessionOption(o["session"]);
-  return construct({ scan: { format: "ndjson", path: filePath(source) }, session, steps: [], joined: [] });
+export function scanNdjson(source: ScanPath | FileSource, options?: ScanNdjsonOptions): LazyDataFrame {
+  return scanned(ndjsonScan(source, options));
+}
+
+/**
+ * The rows of every frame of `items`, those of one after another's (a UNION
+ * ALL), in the shape of nodejs-polars' `concat` with `how` "vertical", the
+ * one supported. The frames run on one session and have the same column
+ * names in the same order and the same types, or `collect()` rejects: komira
+ * casts none to a supertype. The concat of several frames is unordered; of
+ * one frame, it is that frame.
+ */
+export function concat(items: readonly LazyDataFrame[], options?: ConcatOptions): LazyDataFrame {
+  if (!Array.isArray(items)) {
+    throw new TypeError(`concat takes an array of LazyDataFrames, not ${describe(items)}`);
+  }
+  concatOptions(options);
+  const [first, ...rest] = items as readonly LazyDataFrame[];
+  if (first === undefined && items.length === 0) {
+    throw new RangeError("concat needs at least one frame");
+  }
+  for (const item of items as readonly unknown[]) {
+    if (!(item instanceof LazyDataFrame)) {
+      throw new TypeError(`concat takes LazyDataFrames, not ${describe(item)}`);
+    }
+  }
+  const inside = internals(first as LazyDataFrame);
+  if (rest.length === 0) {
+    return first as LazyDataFrame;
+  }
+  rest.forEach((other, i) => {
+    if (internals(other).session !== inside.session) {
+      throw new UnsupportedOperation(
+        `concat: frame ${i + 1} runs on another session than frame 0; frames of two sessions never meet`,
+      );
+    }
+  });
+  const step: Step = (state, context) => ({
+    plan: concatPlan([state.plan, ...rest.map((other) => context.stateOf(other).plan)]),
+    order: null,
+  });
+  return construct({
+    ...inside,
+    steps: [...inside.steps, step],
+    joined: [...inside.joined, ...rest.map((other) => ["concat", other] as const)],
+  });
 }
 
 /** Each reader `frame` reads, its own and those of the frames joined into it, by path: a path read two ways is refused. */
-function specsOf(frame: LazyDataFrame, out: Map<string, ScanSpec>): Map<string, ScanSpec> {
+function specsOf(frame: LazyDataFrame, out: Map<string, ScanSpec>, verb = ""): Map<string, ScanSpec> {
   const { scan, joined } = internals(frame);
   const known = out.get(scan.path);
   if (known === undefined) {
     out.set(scan.path, scan);
   } else if (!same(known, scan)) {
     throw new UnsupportedOperation(
-      `join: the two frames read ${JSON.stringify(scan.path)} in two ways (other reader options): read it once, and take both frames from that one`,
+      `${verb}: the two frames read ${JSON.stringify(scan.path)} in two ways (other reader options): read it once, and take both frames from that one`,
     );
   }
-  for (const other of joined) {
-    specsOf(other, out);
+  for (const [by, other] of joined) {
+    specsOf(other, out, by);
   }
   return out;
 }

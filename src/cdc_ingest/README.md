@@ -36,35 +36,37 @@ zero-padded, so `seq_gt` orders them by numeric magnitude.
 
 ## Examples
 
-```mojo
+```mojo module
 from cdc_ingest import ShardPositions, seq_gt
 from iceberg import SummaryKV
 from std.testing import assert_equal, assert_true, assert_false
 
-# A shorter number can be the larger one.
-assert_true(seq_gt("100", "9"))
-assert_false(seq_gt("9", "100"))
-assert_true(seq_gt("17", ""))  # nothing committed yet: every record applies
 
-var positions = ShardPositions()
-positions.set("shard-1", "100")
-positions.set("shard-2", "7")
-positions.set("shard-1", "250")  # advancing a shard replaces its position
-assert_equal(positions.num_shards(), 2)
-assert_equal(positions.get("shard-1"), "250")
-assert_equal(positions.get("shard-9"), "")  # an unseen shard cold-starts
+def main() raises:
+    # A shorter number can be the larger one.
+    assert_true(seq_gt("100", "9"))
+    assert_false(seq_gt("9", "100"))
+    assert_true(seq_gt("17", ""))  # nothing committed yet: every record applies
 
-# The map is what each commit stamps into the snapshot summary, and what a
-# restart recovers from it.
-var kvs = positions.to_summary_kvs()
-assert_equal(kvs[0].key, "cdc.shard.shard-1")
-var recovered = ShardPositions.from_summary_kvs(kvs)
-assert_equal(recovered.get("shard-2"), "7")
+    var positions = ShardPositions()
+    positions.set("shard-1", "100")
+    positions.set("shard-2", "7")
+    positions.set("shard-1", "250")  # advancing a shard replaces its position
+    assert_equal(positions.num_shards(), 2)
+    assert_equal(positions.get("shard-1"), "250")
+    assert_equal(positions.get("shard-9"), "")  # an unseen shard cold-starts
+
+    # The map is what each commit stamps into the snapshot summary, and what a
+    # restart recovers from it.
+    var kvs = positions.to_summary_kvs()
+    assert_equal(kvs[0].key, "cdc.shard.shard-1")
+    var recovered = ShardPositions.from_summary_kvs(kvs)
+    assert_equal(recovered.get("shard-2"), "7")
 ```
 
 Applying a batch to a table, here over the in-memory store:
 
-```mojo
+```mojo module
 from cdc_ingest import CdcApplyConfig, ShardPositions, apply_batch
 from iceberg import (
     ICE_T_LONG,
@@ -85,32 +87,35 @@ from snapshotter.change_stream_trait import (
 )
 from std.testing import assert_equal, assert_true
 
+
 def row(id: Int64, name: String) -> List[RowCell]:
     return [make_long_cell(id), make_string_cell(name)]
 
-var schema = IcebergSchema(0)
-schema.add("id", ICE_T_LONG, required=True)
-schema.add("name", ICE_T_STRING, required=True)
-var key_field_ids: List[Int] = [1]  # the equality-delete key is the id column
-var config = CdcApplyConfig(schema.copy(), key_field_ids^)
 
-var writer = IcebergTableWriter[InMemoryConditionalStore](
-    InMemoryConditionalStore(), "warehouse/db/t", schema.copy(), gen_table_uuid()
-)
+def main() raises:
+    var schema = IcebergSchema(0)
+    schema.add("id", ICE_T_LONG, required=True)
+    schema.add("name", ICE_T_STRING, required=True)
+    var key_field_ids: List[Int] = [1]  # the equality-delete key is the id column
+    var config = CdcApplyConfig(schema.copy(), key_field_ids^)
 
-var records = List[ChangeRecord]()
-records.append(make_insert_record(row(1, "k"), row(1, "alice"), "101"))
-records.append(make_insert_record(row(2, "k"), row(2, "bob"), "102"))
-records.append(make_remove_record(row(2, "k"), row(2, "bob"), "103"))
-var batch = ChangeBatch(records^, "next", False)
+    var writer = IcebergTableWriter[InMemoryConditionalStore](
+        InMemoryConditionalStore(), "warehouse/db/t", schema.copy(), gen_table_uuid()
+    )
 
-var positions = ShardPositions()
-var stats = apply_batch(writer, config, "shard-1", batch^, positions)
-assert_true(stats.committed)
-assert_equal(stats.appended, 1)  # id 2 was inserted and removed: no row
-assert_equal(positions.get("shard-1"), "103")
+    var records = List[ChangeRecord]()
+    records.append(make_insert_record(row(1, "k"), row(1, "alice"), "101"))
+    records.append(make_insert_record(row(2, "k"), row(2, "bob"), "102"))
+    records.append(make_remove_record(row(2, "k"), row(2, "bob"), "103"))
+    var batch = ChangeBatch(records^, "next", False)
 
-var live = writer.read_live_rows()
-assert_equal(len(live), 1)
-assert_equal(live[0][1].as_string(), "alice")
+    var positions = ShardPositions()
+    var stats = apply_batch(writer, config, "shard-1", batch^, positions)
+    assert_true(stats.committed)
+    assert_equal(stats.appended, 1)  # id 2 was inserted and removed: no row
+    assert_equal(positions.get("shard-1"), "103")
+
+    var live = writer.read_live_rows()
+    assert_equal(len(live), 1)
+    assert_equal(live[0][1].as_string(), "alice")
 ```

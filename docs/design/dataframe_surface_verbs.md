@@ -468,11 +468,12 @@ Engine today: in its node.
 
 pandas-shaped (`km`):
 
-- `s.struct.field(name)` (not built)
+- `s.struct.field(name)`, or a position, `s.struct.field(0)`
 
 polars-shaped (`kpl`):
 
-- `expr.struct.field(name)` (not built)
+- `expr.struct.field(name)`, named by the field
+- `lf.unnest(columns)`, each struct column replaced in its place by one column per field
 
 ### `null_semantics`
 
@@ -668,7 +669,7 @@ Engine today: cut (`SOURCE_JSONL`, one local file).
 
 pandas-shaped (`km`):
 
-- `km.read_json(path, lines=True)`; `lines=False` refused
+- `km.read_json(path, lines=True)`; `lines=False` reads one JSON array of records
 
 polars-shaped (`kpl`):
 
@@ -752,12 +753,13 @@ pandas-shaped (`km`):
 
 polars-shaped (`kpl`):
 
-- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of SQLite's own SQL;
+- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of the database's own SQL, over a SQLite file or a
+  Postgres database (the strings `km.read_sql_query` reads);
   `iter_batches`, `batch_size`, `execute_options` and an `infer_schema_length` other than 100 refused
 - `kpl.read_database_uri(query, uri, partition_on=None, partition_range=None, partition_num=None,
   schema_overrides=None)`, the same, read in `partition_num` ranges of an integer column with
-  `partition_on`; a list of queries, `protocol`, `engine`, `execute_options` and
-  `pre_execution_query` refused
+  `partition_on` (on Postgres on several connections that share one exported snapshot); a list of
+  queries, `protocol`, `engine`, `execute_options` and `pre_execution_query` refused
 
 ### `sort`
 
@@ -1084,7 +1086,7 @@ These verbs have no capability of their own. Each one builds the plan of the cap
 | replace values, or turn them into NULL | `df.replace(to_replace, value)` with a value, a list, `{col: old}` or, with no value, `{old: new}` and `{col: {old: new}}`; `s.replace(...)`; `regex=True` and `inplace=True` refused | `kpl.when(c.is_in([...])).then(None).otherwise(c)`; `expr.replace` not built | `computed_column` (`EXPR_WHEN`) |
 | count values per key | `df.groupby(c).size().sort_values("size", ascending=False)`: `s.value_counts()` is refused by name, since pandas gives a `Series` indexed by value and a komira `Series` has no index (rules section 8, ruling 1) | `lf.group_by(c).len()` | `group_by`, `sort` |
 | distinct count | `nunique()` | `n_unique()` | `aggregate`, `group_by` |
-| median, standard deviation, variance | `median()`, `std()`, `var()` (`ddof=1`); other `ddof` refused | `median()`, `std()`, `var()` (`ddof=1`) | `aggregate`, `group_by` |
+| median, standard deviation, variance | `median()`, `std()`, `var()` (`ddof=1` the sample one, `ddof=0` the population one; other `ddof` refused by name); `Series.quantile(q)`, which runs at once and returns a float | `median()`, `std()`, `var()` (`ddof=1` or `0`; other `ddof` refused by name) | `aggregate`, `group_by` |
 | last rows of an ordered frame | `tail(n)` | `tail(n)` | `topn` (rules section 7) |
 | copy | `df.copy()` returns an equal frame | none: frames are values | none |
 | render the plan | `explain()` | `explain()` | none |

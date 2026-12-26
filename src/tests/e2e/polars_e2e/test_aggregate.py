@@ -6,8 +6,10 @@ polars, and the two answers must be the same frame (polars_oracle.py says how
 they are compared, and over which files). The programs cover sum, mean, min,
 max, count, len and n_unique of the whole frame; the types polars gives a sum,
 mean and count over int32, float32, uint16 and bool; expressions over
-aggregates; aggregates after a filter that keeps no row (a sum of nothing is
-0) and after a sort; an aggregate beside row-wise values in with_columns,
+aggregates; median, std and var (ddof 1 and 0) over ints and floats with
+nulls, over a Float32 column, over an odd and an even count, over one value
+and over no value; aggregates after a filter that keeps no row (a sum of
+nothing is 0) and after a sort; an aggregate beside row-wise values in with_columns,
 select and filter (a broadcast); the aggregates of the empty file.
 
     test_aggregate.py --lib-dir <dir> --runtime-dir <dir>
@@ -58,6 +60,63 @@ CASES = [
             (P.col("x").max() - P.col("x").min()).alias("range"),
             (P.col("x").sum() / P.col("x").count()).alias("avg"),
             (P.col("x") * 2).sum().alias("sum_of_double"),
+        ),
+        False,
+    ),
+    (
+        "median_std_and_var_of_ints_and_floats_with_nulls",
+        lambda P, lf, rf: lf.select(
+            P.col("x").median().alias("x_median"),
+            P.col("x").std().alias("x_std"),
+            P.col("x").var().alias("x_var"),
+            P.col("y").median().alias("y_median"),
+            P.col("y").std().alias("y_std"),
+            P.col("y").var().alias("y_var"),
+            P.col("i32").median().alias("i32_median"),
+            P.col("u16").std().alias("u16_std"),
+        ),
+        False,
+    ),
+    (
+        "std_and_var_with_ddof_0_are_the_population_ones",
+        lambda P, lf, rf: lf.select(
+            P.col("x").std(ddof=0).alias("x_std"),
+            P.col("y").var(ddof=0).alias("y_var"),
+            P.col("y").std(0).alias("y_std"),
+            P.col("x").var(ddof=1).alias("x_var"),
+        ),
+        False,
+    ),
+    (
+        "median_std_and_var_of_a_float32_column_are_float32",
+        lambda P, lf, rf: lf.select(
+            P.col("f32").median().alias("median"), P.col("f32").std().alias("std"), P.col("f32").var().alias("var")
+        ),
+        False,
+    ),
+    (
+        "median_of_an_odd_count_is_the_middle_value",
+        lambda P, lf, rf: lf.filter(P.col("id") < 5).select(P.col("id").median().alias("median")),
+        False,
+    ),
+    (
+        "median_of_an_even_count_is_the_mean_of_the_middle_two",
+        lambda P, lf, rf: lf.filter(P.col("id") < 4).select(P.col("id").median().alias("median")),
+        False,
+    ),
+    (
+        "std_and_var_of_one_value_are_null_for_ddof_1_and_zero_for_ddof_0",
+        lambda P, lf, rf: lf.filter(P.col("id") == 3).select(
+            P.col("x").std().alias("sample"),
+            P.col("x").std(ddof=0).alias("population"),
+            P.col("x").median().alias("median"),
+        ),
+        False,
+    ),
+    (
+        "median_std_and_var_of_a_column_with_no_values_are_null",
+        lambda P, lf, rf: lf.filter(P.col("id") == 1).select(
+            P.col("y").median().alias("median"), P.col("y").std().alias("std"), P.col("y").var(ddof=0).alias("var")
         ),
         False,
     ),

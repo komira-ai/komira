@@ -22,8 +22,10 @@ rows are compared with the rows worked out by hand:
 - the notebook display: a frame's is its names over their types (also for a
   file removed after the read), and a sorted frame's Result shows its six
   rows with NULLs and stays unread, so `to_arrow` reads them all after;
-- read_csv (`sep`, `header`) and read_json(lines=True), and a CSV read with
-  no header, whose columns are column0, column1, ... as DuckDB names them;
+- read_csv (`sep`, `header`) and read_json (lines=True and lines=False, a
+  nested object as a struct column, flattened with `s.struct.field` and
+  polars' `struct.field` and `unnest`), and a CSV read with no header, whose
+  columns are column0, column1, ... as DuckDB names them;
 - failures: a missing file and an empty directory raise at the reader with
   the engine's status, step and last error; a closed session raises
   KomiraError "the session is closed" at each reader and at the terminal of a
@@ -855,6 +857,186 @@ def test_read_json(lib_dir):
         assert p.jsonl in df.explain()
 
 
+# The records of events.jsonl as one JSON array, and records with a nested
+# object (a null struct, an absent struct, a record missing a nested field,
+# an integer and a float in one field).
+EVENTS_ARRAY_TEXT = (
+    "[\n"
+    '  {"id": 1, "name": "ann", "score": 10.5},\n'
+    '  {"id": 2, "name": null, "score": 20.0},\n'
+    '  {"id": 3, "name": "cy"}\n'
+    "]\n"
+)
+NESTED = [
+    {"id": 1, "user": {"name": "ana", "age": 30}},
+    {"id": 2, "user": {"name": "bo"}},
+    {"id": 3, "user": None},
+    {"id": 4},
+]
+NESTED_WANT = [
+    {"id": 1, "user": {"name": "ana", "age": 30}},
+    {"id": 2, "user": {"name": "bo", "age": None}},
+    {"id": 3, "user": None},
+    {"id": 4, "user": None},
+]
+USER_TYPE = pa.struct([pa.field("name", pa.string()), pa.field("age", pa.int64())])
+
+
+def write_json_files(work):
+    """events_array.json, nested.jsonl and nested.json in `work`; their paths."""
+    out = {}
+    for key, name, text in (
+        ("events_array", "events_array.json", EVENTS_ARRAY_TEXT),
+        ("nested_lines", "nested.jsonl", "".join(json.dumps(r) + "\n" for r in NESTED)),
+        ("nested_array", "nested.json", json.dumps(NESTED, indent=1)),
+    ):
+        out[key] = os.path.join(work, name)
+        with open(out[key], "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+    return types.SimpleNamespace(**out)
+
+
+def test_read_json_array_file_equals_the_lines_file(lib_dir):
+    """lines=False (the default) reads the records of a JSON array as lines=True reads the same records."""
+    with workspace() as (s, p):
+        j = write_json_files(p.work)
+        lines = komira.read_json(p.jsonl, lines=True, session=s)
+        for kwargs in ({}, {"lines": False}):
+            array = komira.read_json(j.events_array, session=s, **kwargs)
+            assert array.columns == lines.columns == ["id", "name", "score"], array.columns
+            assert array.dtypes == lines.dtypes, (array.dtypes, lines.dtypes)
+            got = by_id(rows_of(array))
+            assert got == by_id(rows_of(lines)) == PEOPLE, got
+        got = by_id(rows_of(komira.read_json(j.events_array, session=s)[["name", "id"]]))
+        assert got == [{"name": r["name"], "id": r["id"]} for r in PEOPLE], got
+
+
+def test_read_json_refuses_the_other_layout_by_name(lib_dir):
+    """lines=False on a one-object-per-line file and lines=True on an array file are each refused naming the file."""
+    with workspace() as (s, p):
+        j = write_json_files(p.work)
+        refused(
+            lambda: komira.read_json(p.jsonl, lines=False, session=s),
+            komira.UnsupportedOperation,
+            "read_json(lines=False) reads a file that is one JSON array of records, "
+            "and 'events.jsonl' holds one object per line: pass lines=True",
+        )
+        refused(
+            lambda: komira.read_json(j.events_array, lines=True, session=s),
+            komira.UnsupportedOperation,
+            "read_json(lines=True) reads one JSON object per line, "
+            "and 'events_array.json' is one JSON array of records: pass lines=False",
+        )
+        # The session still answers.
+        assert by_id(rows_of(komira.read_json(p.jsonl, lines=True, session=s))) == PEOPLE
+
+
+def test_read_json_nested_object_is_a_struct_column(lib_dir):
+    """A record's nested object is a STRUCT column: dicts in Arrow, a missing field and a null struct are None."""
+    with workspace() as (s, p):
+        j = write_json_files(p.work)
+        for df in (
+            komira.read_json(j.nested_lines, lines=True, session=s),
+            komira.read_json(j.nested_array, session=s),
+        ):
+            assert df.columns == ["id", "user"], df.columns
+            assert df.dtypes["user"] == "struct", df.dtypes
+            table = df.materialize().to_arrow()
+            assert table.schema.field("user").type == USER_TYPE, table.schema
+            assert str(table.schema.field("user").type) == "struct<name: string, age: int64>"
+            assert by_id(table.to_pylist()) == NESTED_WANT, table.to_pylist()
+            got = by_id(rows_of(df[["user", "id"]]))
+            assert got == [{"user": r["user"], "id": r["id"]} for r in NESTED_WANT], got
+
+
+def test_read_json_array_of_arrays_and_malformed_array_refused_by_name(lib_dir):
+    """An array of arrays and an array that is not closed raise at the reader, naming the problem."""
+    with workspace() as (s, p):
+        for name, text, part in (
+            ("arrays.json", "[[1, 2], [3]]", "json array"),
+            ("open.json", '[{"id": 1}, {"id": 2}', "json array"),
+        ):
+            path = os.path.join(p.work, name)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            e = raised(lambda: komira.read_json(path, session=s))
+            assert isinstance(e, KomiraError) and part in str(e), (name, repr(e))
+        assert by_id(rows_of(komira.read_json(p.jsonl, lines=True, session=s))) == PEOPLE
+
+
+def test_sql_over_a_nested_file_flattens_a_struct(lib_dir):
+    """register_json of an array file and of a lines file: s.field and unnest(s) give one column per field."""
+    with workspace() as (s, p):
+        j = write_json_files(p.work)
+        s.register_json("arr", j.nested_array)
+        s.register_json("lns", j.nested_lines)
+        for name in ("arr", "lns"):
+            got = s.sql("SELECT id, user.name AS n, user.age AS a FROM {} ORDER BY id".format(name)).to_arrow()
+            want = [{"id": r["id"], "n": (r["user"] or {}).get("name"), "a": (r["user"] or {}).get("age")}
+                    for r in NESTED_WANT]
+            assert got.to_pylist() == want, (name, got.to_pylist())
+            got = s.sql("SELECT id, user.name FROM {} ORDER BY id".format(name)).to_arrow()
+            assert got.column_names == ["id", "name"], got.column_names
+            got = s.sql("SELECT id, unnest(user) FROM {} ORDER BY id".format(name)).to_arrow()
+            assert got.column_names == ["id", "name", "age"], got.column_names
+            assert got.to_pylist() == [
+                {"id": 1, "name": "ana", "age": 30},
+                {"id": 2, "name": "bo", "age": None},
+                {"id": 3, "name": None, "age": None},
+                {"id": 4, "name": None, "age": None},
+            ], got.to_pylist()
+            got = s.sql(
+                "SELECT id FROM (SELECT id, user.age AS age FROM {}) WHERE age > 25 ORDER BY id".format(name)
+            ).to_arrow()
+            assert got.to_pylist() == [{"id": 1}], got.to_pylist()
+
+
+FLAT_WANT = [
+    {"id": 1, "name": "ana", "age": 30},
+    {"id": 2, "name": "bo", "age": None},
+    {"id": 3, "name": None, "age": None},
+    {"id": 4, "name": None, "age": None},
+]
+
+
+def test_struct_field_and_unnest_flatten_a_struct_through_the_frames(lib_dir):
+    """s.struct.field (pandas) and struct.field and unnest (polars) give one column per field, NULL for a null struct."""
+    import komira.pl as pl
+
+    with workspace() as (s, p):
+        j = write_json_files(p.work)
+        for path, lines in ((j.nested_array, False), (j.nested_lines, True)):
+            df = komira.read_json(path, lines=lines, session=s)
+            flat = df.assign(name=df["user"].struct.field("name"), age=df["user"].struct.field(1))
+            flat = flat.drop(columns="user").sort_values("id")
+            table = flat.materialize().to_arrow()
+            assert table.schema == pa.schema([("id", pa.int64()), ("name", pa.string()), ("age", pa.int64())])
+            assert table.to_pylist() == FLAT_WANT, (path, table.to_pylist())
+        lf = pl.scan_ndjson(j.nested_lines, session=s)
+        got = lf.unnest("user").sort("id").collect().to_arrow()
+        assert got.column_names == ["id", "name", "age"], got.column_names
+        assert got.to_pylist() == FLAT_WANT, got.to_pylist()
+        got = lf.select("id", pl.col("user").struct.field("age")).sort("id").collect().to_arrow()
+        assert got.to_pylist() == [{"id": r["id"], "age": r["age"]} for r in FLAT_WANT], got.to_pylist()
+
+
+def test_scan_ndjson_collects_a_nested_file(lib_dir):
+    """pl.scan_ndjson of a file with a nested object collects a struct column; of an array file it is refused by name."""
+    import komira.pl as pl
+
+    with workspace() as (s, p):
+        j = write_json_files(p.work)
+        table = pl.scan_ndjson(j.nested_lines).collect().to_arrow()
+        assert table.schema.field("user").type == USER_TYPE, table.schema
+        assert by_id(table.to_pylist()) == NESTED_WANT, table.to_pylist()
+        refused(
+            lambda: pl.scan_ndjson(j.nested_array),
+            komira.UnsupportedOperation,
+            "scan_ndjson reads one JSON object per line, and 'nested.json' is one JSON array of records: "
+            "read it with komira.read_json(path, lines=False)",
+        )
+
+
 def test_reader_failures(lib_dir):
     """A file that is not there, or a directory, raises at the reader with the engine's last error."""
     with workspace() as (s, p):
@@ -981,6 +1163,13 @@ TESTS = [
     test_read_csv,
     test_read_csv_without_header_names_columns_column0_column1,
     test_read_json,
+    test_read_json_array_file_equals_the_lines_file,
+    test_read_json_refuses_the_other_layout_by_name,
+    test_read_json_nested_object_is_a_struct_column,
+    test_read_json_array_of_arrays_and_malformed_array_refused_by_name,
+    test_sql_over_a_nested_file_flattens_a_struct,
+    test_struct_field_and_unnest_flatten_a_struct_through_the_frames,
+    test_scan_ndjson_collects_a_nested_file,
     test_reader_failures,
     test_closed_session,
     test_default_session,

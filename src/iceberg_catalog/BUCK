@@ -10,7 +10,9 @@ load(":iceberg_write_cases.bzl", "iceberg_write_files")
 # synchronous per-call request runs on async_rt's BlockingRuntime; the
 # committer's production clock and ids come from clock and uuid. The tests
 # drive the client over a scripted transport and an in-process catalog: no
-# network and no sockets.
+# network and no sockets. fs is for iceberg_readback_tables, the body of the
+# iceberg_write_runner program below, which writes plain files; runtime_paths
+# is for the scratch directory of its test.
 mojo_library(
     name = "iceberg_catalog",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo", "iceberg_write_runner/**/*.mojo"]),
@@ -19,6 +21,7 @@ mojo_library(
         "//src/async_rt:async_rt",
         "//src/clock:clock",
         "//src/containers:containers",
+        "//src/fs:fs",
         "//src/http_client:http_client",
         "//src/http_core:http_core",
         "//src/iceberg:iceberg",
@@ -37,6 +40,7 @@ mojo_library(
         "tests/test_iceberg_commit_unknown.mojo",
         "tests/test_iceberg_metadata_apply.mojo",
         "tests/test_iceberg_metadata_updates.mojo",
+        "tests/test_iceberg_readback_tables.mojo",
         "tests/test_iceberg_rest_catalog.mojo",
         "tests/test_iceberg_rest_error_messages.mojo",
         "tests/test_iceberg_rest_errors.mojo",
@@ -53,6 +57,7 @@ mojo_library(
         "tests/test_iceberg_write_sink_refusals.mojo",
         "tests/test_storage_based_catalog.mojo",
     ],
+    test_deps = ["//tools/build/mojo/runtime_paths:runtime_paths"],
     visibility = ["PUBLIC"],
 )
 
@@ -81,18 +86,19 @@ mojo_test(
 # The pinned DuckDB's iceberg extension reading what the write sink wrote
 # =============================================================================
 #
-# `iceberg_write_runner` (iceberg_write_runner/main.mojo) writes three tables
-# (db.appended, db.overwritten, db.emptied) through write_table with
-# deterministic ids; `:iceberg_write_komira` is that run as one build action,
-# and every file it writes (each table's metadata JSON, manifest lists,
-# manifests and Parquet files) is a sub-target. `:iceberg_readback_oracle` runs
-# tests/readback.sql in the pinned DuckDB with the avro and iceberg extensions
-# loaded (third_party/duckdb), which scans each table with allow_moved_paths
-# and writes `<table>.check.tsv`; test_iceberg_foreign_readback asserts them.
-# The names below are the ones the runner's header derives from its ids: write
-# k has the uuid number 2k - 1 for its files and the snapshot id 100 + k, and
-# the write that empties db.emptied (write 6) writes a manifest list and no
-# manifest or data file.
+# `iceberg_write_runner` writes three tables (db.appended, db.overwritten,
+# db.emptied) through write_table with deterministic ids: the library's
+# iceberg_readback_tables.mojo, handed the program's arguments by
+# iceberg_write_runner/main.mojo; `:iceberg_write_komira` is that run as one
+# build action, and every file it writes (each table's metadata JSON, manifest
+# lists, manifests and Parquet files) is a sub-target.
+# `:iceberg_readback_oracle` runs tests/readback.sql in the pinned DuckDB with
+# the avro and iceberg extensions loaded (third_party/duckdb), which scans each
+# table with allow_moved_paths and writes `<table>.check.tsv`;
+# test_iceberg_foreign_readback asserts them. The names below are the ones that
+# module's header derives from its ids: write k has the uuid number 2k - 1 for
+# its files and the snapshot id 100 + k, and the write that empties db.emptied
+# (write 6) writes a manifest list and no manifest or data file.
 _ICEBERG_P = "00000000-0000-7000-8000-"
 
 # (table, uuid number, snapshot id) of each write that wrote a data file.
@@ -120,13 +126,19 @@ mojo_binary(
     name = "iceberg_write_runner",
     srcs = ["iceberg_write_runner/main.mojo"],
     main = "iceberg_write_runner/main.mojo",
+    deps = [":iceberg_catalog"],
+)
+
+# The program as it is run: exit status 0 and no output for a run, status 1
+# and the error on stderr without its flag. Standalone, not in `test_srcs`: it
+# runs a program that depends on this library.
+mojo_test(
+    name = "test_iceberg_write_runner_program",
+    srcs = ["tests/test_iceberg_write_runner_program.mojo"],
+    data = {"runner/bin": ":iceberg_write_runner[runnable]"},
     deps = [
-        ":iceberg_catalog",
-        "//src/arrow:arrow",
-        "//src/containers:containers",
-        "//src/fs:fs",
-        "//src/json:json",
-        "//src/objectstore:objectstore",
+        "//src/supervisor:supervisor",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
 )
 
