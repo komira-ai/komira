@@ -344,6 +344,7 @@ from std.testing import (
     assert_false,
     assert_true,
 )
+from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_cell import (
     OUTCOME_DONE,
     StealableTask,
@@ -358,7 +359,7 @@ struct Countdown(StealableTask):
     def __init__(out self, left: Int):
         self.left = left
 
-    def step(mut self) -> TaskStep[String]:
+    def step(mut self, mut io: StepIo) -> TaskStep[String]:
         self.left -= 1
         if self.left > 0:
             return TaskStep[String].yielded()
@@ -396,6 +397,7 @@ from async_rt.work_stealing.local_queue import (
     LOCAL_RING_CAPACITY,
     LocalQueue,
 )
+from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_cell import (
     Notified,
     StealableTask,
@@ -410,7 +412,7 @@ struct Job(StealableTask):
     def __init__(out self, n: Int):
         self.n = n
 
-    def step(mut self) -> TaskStep[Int]:
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
         return TaskStep[Int].done(self.n)
 
 
@@ -504,6 +506,7 @@ from async_rt.work_stealing.runtime import (
     WorkStealingConfig,
     WorkStealingRuntime,
 )
+from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_cell import (
     OUTCOME_CANCELLED,
     StealableTask,
@@ -517,7 +520,7 @@ struct Job(StealableTask):
     def __init__(out self, n: Int):
         self.n = n
 
-    def step(mut self) -> TaskStep[Int]:
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
         if self.n < 0:
             return TaskStep[Int].parked()  # nothing wakes it in this example
         if self.n > 0:
@@ -528,7 +531,9 @@ struct Job(StealableTask):
 
 def main() raises:
     var rt = WorkStealingRuntime[Job](
-        WorkStealingConfig(max_tasks=2, worker_threads=Optional[Int](2))
+        WorkStealingConfig(
+            max_registrations=8, max_tasks=2, worker_threads=Optional[Int](2)
+        )
     )
     var quick = rt.spawn(Job(3))
     var answer = quick^.join()
@@ -549,9 +554,10 @@ def main() raises:
     assert_equal(also_stuck^.join().kind(), OUTCOME_CANCELLED)
 ```
 
-The runtime conforms to `Runtime`: `worker_count` is fixed at start, and until
-the driver and the timer wheel come, `poll_completions` checks its worker
-index and returns 0 and the timer calls are stubs. `is_finished` asks whether
+The runtime conforms to `Runtime`: `worker_count` is fixed at start,
+`poll_completions` polls the shared reactor once if no worker holds its
+driver (with nothing registered it finds no event), and until the timer
+wheel comes the timer calls are stubs. `is_finished` asks whether
 a join would return at once. `metrics()` gives each worker a histogram of how
 long its tasks waited on a queue, bucketed by `ready_wait_bucket`:
 
@@ -562,6 +568,7 @@ from async_rt.work_stealing.runtime import (
     WorkStealingConfig,
     WorkStealingRuntime,
 )
+from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_cell import (
     OUTCOME_CANCELLED,
     StealableTask,
@@ -575,16 +582,18 @@ struct Wait(StealableTask):
     def __init__(out self, id: Int):
         self.id = id
 
-    def step(mut self) -> TaskStep[Int]:
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
         return TaskStep[Int].parked()  # nothing wakes it in this example
 
 
 def main() raises:
     var rt = WorkStealingRuntime[Wait](
-        WorkStealingConfig(max_tasks=4, worker_threads=Optional[Int](3))
+        WorkStealingConfig(
+            max_registrations=8, max_tasks=4, worker_threads=Optional[Int](3)
+        )
     )
     assert_equal(rt.worker_count(), 3)
-    assert_equal(rt.poll_completions(0, Int32(0)), 0)  # no driver yet
+    assert_equal(rt.poll_completions(0, Int32(0)), 0)  # nothing registered
     rt.timer_advance(0, Int64(1000))  # no timer wheel yet
     assert_equal(rt.timer_now_ns(0), Int64(0))
 
@@ -599,4 +608,106 @@ def main() raises:
 
     rt.signal_shutdown_all()
     assert_equal(waiting^.join().kind(), OUTCOME_CANCELLED)
+```
+
+A work-stealing task does I/O through the runtime's shared reactor. A
+`Registration` (from `rt.reactor().register(fd)`) owns one descriptor's
+entry in the reactor's registration table; the task tries the read, and on
+EAGAIN parks in the entry's waiter field. Whichever worker holds the driver
+reads the edge and wakes the task, and any worker may run its next step. A
+park that finds an edge came since the read refuses, and the step reads
+again. Each read that finds data spends one unit of the step's budget
+(`COOP_BUDGET`, 128); once it is spent, a read reports `IO_YIELD` and the
+step yields. A cancel ends a parked task; a full table refuses a
+registration by name:
+
+```mojo module
+from std.testing import assert_equal
+from libc.unix_socket import unix_socketpair
+from async_rt.reactor.socket_io import try_io_write
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.shared_reactor import (
+    IO_READY,
+    IO_WOULD_BLOCK,
+    IO_YIELD,
+    Registration,
+    RegistrationLimitError,
+    SharedReactor,
+)
+from async_rt.work_stealing.step_io import COOP_BUDGET, StepIo
+from async_rt.work_stealing.task_cell import (
+    OUTCOME_CANCELLED,
+    StealableTask,
+    TaskStep,
+)
+
+struct Reader(StealableTask):
+    comptime Output = Int
+    var reg: Registration
+    var want: Int
+    var got: Int
+    var buf: List[UInt8]
+
+    def __init__(out self, var reg: Registration, want: Int):
+        self.reg = reg^
+        self.want = want
+        self.got = 0
+        self.buf = List[UInt8](length=64, fill=UInt8(0))
+
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
+        while self.got < self.want:
+            var attempt = self.reg.try_read(io, Span(self.buf))
+            if attempt.kind() == IO_READY:
+                if attempt.bytes() == 0:
+                    return TaskStep[Int].error(String("the peer closed"))
+                self.got += attempt.bytes()
+            elif attempt.kind() == IO_YIELD:
+                return TaskStep[Int].yielded()  # the budget is spent
+            elif attempt.kind() == IO_WOULD_BLOCK:
+                if self.reg.park_read(io, attempt):
+                    return TaskStep[Int].parked()  # the next edge wakes it
+                # an edge came since the read: read again
+            else:
+                return TaskStep[Int].error(
+                    String("read failed, errno ") + String(attempt.errno())
+                )
+        return TaskStep[Int].done(self.got)
+
+
+def main() raises:
+    assert_equal(COOP_BUDGET, 128)
+    assert_equal(StepIo().budget(), COOP_BUDGET)
+    var rt = WorkStealingRuntime[Reader](
+        WorkStealingConfig(
+            max_registrations=4, max_tasks=4, worker_threads=Optional[Int](2)
+        )
+    )
+    var reactor = rt.reactor()
+    var pair = unix_socketpair()
+    var reader = rt.spawn(Reader(reactor.register(pair.first.raw()), want=200))
+    var bytes = List[UInt8](length=200, fill=UInt8(7))
+    _ = try_io_write(pair.second.raw(), Span(bytes))
+    assert_equal(reader^.join().take_value(), 200)
+
+    var quiet = unix_socketpair()  # nothing is ever written to it
+    var parked = rt.spawn(Reader(reactor.register(quiet.first.raw()), want=1))
+    parked.cancel()  # from this thread; the task ends with no further step
+    assert_equal(parked^.join().kind(), OUTCOME_CANCELLED)
+    assert_equal(rt.metrics().workers[0].budget_yields, 0)
+    _ = rt^  # every task's body, and with it its registration, is dropped
+
+    var small = SharedReactor(max_registrations=1)
+    var taken = small.register(pair.second.raw())
+    var refused = String()
+    try:
+        _ = small.register(quiet.second.raw())
+    except e:
+        refused = String(e)
+    assert_equal(refused, String(RegistrationLimitError(1)))
+    _ = taken^  # drop a registration before its descriptor closes
+    _ = pair^
+    _ = quiet^
 ```

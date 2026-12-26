@@ -50,6 +50,7 @@ from async_rt.work_stealing.local_queue import (
     LocalQueue,
     Stealer,
 )
+from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_cell import (
     Notified,
     StealableTask,
@@ -131,7 +132,7 @@ struct _Counted(StealableTask):
         self.id = id
         self.tally = ArcPointer[_Tally](copy=tally)
 
-    def step(mut self) -> TaskStep[Int]:
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
         _ = self.tally[].runs[self.id][].fetch_add(Int32(1))
         self.tally[].last[].store(Int32(self.id))
         return TaskStep[Int].done(self.id)

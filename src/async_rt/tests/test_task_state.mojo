@@ -28,6 +28,7 @@ from async_rt.runtime.wake_primitives import (
     wake_all_by_address,
 )
 from async_rt.spawner.spawner import SpawnableTask
+from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_cell import (
     Notified,
     OUTCOME_CANCELLED,
@@ -121,7 +122,7 @@ struct _Scripted(StealableTask):
         self.hold_at = hold_at
         self.steps = 0
 
-    def step(mut self) -> TaskStep[Int]:
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
         var i = self.steps
         self.steps += 1
         _raise(self.probe[].entered[])

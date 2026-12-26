@@ -19,6 +19,24 @@
 #      more;
 #   5. else it parks (idle.mojo), after this one round.
 #
+# The driver of the shared reactor (shared_reactor.mojo, docs/design/
+# work_stealing_runtime.md "I/O: one shared reactor"):
+#
+#   - a worker that parks takes the driver if no one holds it, and waits in
+#     the reactor's poll with no timeout; else it waits on its own word. So
+#     the last worker to park always waits in the driver.
+#   - the holder runs no task while it holds the driver. After a poll it
+#     wakes the tasks whose waiters the events took, onto its own ring,
+#     releases the driver, and only then runs them.
+#   - eager hand-off: a worker that comes out of the driver with tasks wakes
+#     one parked worker (`notify_one`) before it runs them, so that worker can
+#     take the driver while this one runs a task that may be long.
+#   - a busy worker polls with timeout 0 every `_EVENT_INTERVAL` (61) turns,
+#     if no one holds the driver (tokio's maintenance step).
+#
+# Each step gets this worker's `StepIo` (step_io.mojo), refilled with the
+# cooperative budget; a step that ran out of it counts one `budget_yields`.
+#
 # A step that yields, or parks with a wake that came while it ran, puts its
 # task at the back of this worker's ring and calls `notify_one`, so a parked
 # worker can come and steal it. A searcher that finds a task stops searching;
@@ -63,6 +81,7 @@ from async_rt.work_stealing.idle import (
     _notify_one,
     _park_worker,
     _try_start_search,
+    _unpark_self,
     _wait_unparked,
 )
 from async_rt.work_stealing.local_queue import (
@@ -74,10 +93,13 @@ from async_rt.work_stealing.metrics import (
     _add,
     ready_wait_bucket,
 )
+from async_rt.work_stealing.shared_reactor import SharedReactor
+from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_cell import (
     Notified,
     StealableTask,
 )
+from async_rt.work_stealing.task_slots import _TaskSlots
 
 
 # -----------------------------------------------------------------------------
@@ -90,6 +112,14 @@ comptime _GLOBAL_INTERVAL_START: Int = 61
 comptime _GLOBAL_INTERVAL_MIN: Int = 2
 comptime _GLOBAL_INTERVAL_MAX: Int = 127
 comptime _STEP_TIME_WEIGHT: Float64 = 0.1
+
+# The turns between two maintenance polls of the driver (tokio's
+# `event_interval`).
+comptime _EVENT_INTERVAL: UInt32 = 61
+
+# The most tokens one poll can hand back: two waiters for each of the 64
+# events a poll reads.
+comptime _TOKENS_PER_POLL: Int = 128
 
 
 def _step_time_average(average_ns: Float64, step_ns: Float64) -> Float64:
@@ -153,6 +183,9 @@ struct _Shared[T: StealableTask](Movable, Deinitable):
     # The joins waiting on `completions`; a completion wakes them only when
     # there is one.
     var joiners: OwnedPointer[AtomicI32]
+    # The live tasks by waiter token, `max_tasks` slots.
+    var slots: _TaskSlots[Self.T]
+    var reactor: SharedReactor
 
     def __init__(
         out self,
@@ -161,7 +194,10 @@ struct _Shared[T: StealableTask](Movable, Deinitable):
         var rings: Slab[Stealer[Self.T]],
         var global_q: GlobalQueue[Self.T],
         var counters: List[ArcPointer[_WorkerCounters]],
+        var reactor: SharedReactor,
     ):
+        self.slots = _TaskSlots[Self.T](max_tasks)
+        self.reactor = reactor^
         self.idle = idle^
         self.rings = rings^
         self.global_q = global_q^
@@ -177,11 +213,13 @@ struct _Shared[T: StealableTask](Movable, Deinitable):
 def _task_completed[T: StealableTask](
     mut shared: ArcPointer[_Shared[T]], var task: Notified[T]
 ):
-    """End a task whose outcome is stored: count it gone, publish its
-    COMPLETE, and wake the joins that wait. `live` drops first, so a join
-    that returns, and a spawn after it, never count the task alive. A join
-    that reads `completions` before the raise here and then misses COMPLETE
-    is woken by it."""
+    """End a task whose outcome is stored: free its slot, count it gone,
+    publish its COMPLETE, and wake the joins that wait. The slot is free
+    before `live` drops, so a spawn the drop lets in finds one. `live` drops
+    before COMPLETE, so a join that returns, and a spawn after it, never
+    count the task alive. A join that reads `completions` before the raise
+    here and then misses COMPLETE is woken by it."""
+    shared[].slots.release(task._waiter())
     _ = shared[].live[].fetch_sub(Int64(1))
     task^._publish_complete()
     _ = shared[].completions[].fetch_add(Int32(1))
@@ -220,6 +258,11 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
     var interval: UInt32
     var average_step_ns: Float64
     var random: UInt32
+    var reactor: SharedReactor
+    var io: StepIo
+    # The tokens a poll of the driver hands back; at most
+    # `_TOKENS_PER_POLL`, emptied after each poll.
+    var tokens: List[UInt64]
 
     def __init__(
         out self,
@@ -235,6 +278,9 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
         self.counters = ArcPointer[_WorkerCounters](
             copy=shared[].counters[index]
         )
+        self.reactor = shared[].reactor.clone()
+        self.io = StepIo()
+        self.tokens = List[UInt64](capacity=_TOKENS_PER_POLL)
         self.shared = shared^
         self.local = local^
         self.global_q = global_q^
@@ -252,6 +298,8 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
         """The worker's loop, until the runtime shuts down."""
         while not _is_shut_down(self.idle):
             self.tick += 1
+            if self.tick % _EVENT_INTERVAL == 0:
+                self._maintain()
             var task = self._next_task()
             if not task:
                 task = self._steal_work()
@@ -336,8 +384,10 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
         var queued = task._queued_at()
         var wait = start - queued if start > queued else UInt64(0)
         _add(self.counters[].ready_wait[ready_wait_bucket(wait)][], 1)
-        var ran = task^._run()
+        var ran = task^._run(self.io)
         var end = now_ns()
+        if self.io._ran_out:
+            _add(self.counters[].budget_yields[], 1)
         var took = end - start if end > start else UInt64(0)
         _add(self.counters[].steps[], 1)
         _add(self.counters[].busy_ns[], Int(took))
@@ -357,18 +407,93 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
     def _park(mut self):
         """Park until a wake, after the one round of stealing that found
         nothing. The last searcher to park looks at every queue once more
-        first, and wakes a worker (perhaps itself) if one holds a task."""
+        first, and wakes a worker (perhaps itself) if one holds a task. A
+        worker that takes the driver waits in it, and may come out with
+        tasks of its own (module header)."""
         _add(self.counters[].park_count[], 1)
         var last = _park_worker(self.idle, self.index, self.searching)
         self.searching = False
         if last and _work_pending(self.shared):
             _notify_one(self.idle)
+        if self.reactor._try_take_driver(self.index):
+            var pushed = self._wait_in_driver()
+            self.reactor._release_driver()
+            if pushed > 0:
+                if not _unpark_self(self.idle, self.index):
+                    # A wake took this worker off `sleepers` first, and
+                    # counted it a searcher (or the runtime shut down, and
+                    # the loop ends).
+                    self.searching = True
+                _add(self.counters[].unpark_count[], 1)
+                # Eager hand-off: a parked worker takes the driver while this
+                # one runs the tasks.
+                _notify_one(self.idle)
+                return
         _wait_unparked(self.idle, self.index)
         if _is_shut_down(self.idle):
             return
         _add(self.counters[].unpark_count[], 1)
         # `notify_one` counted this worker as a searcher when it woke it.
         self.searching = True
+
+    def _wait_in_driver(mut self) -> Int:
+        """Poll the shared reactor with no timeout until a poll wakes a task
+        onto this worker's ring, a wake clears this worker's word, or the
+        runtime shuts down. Returns the tasks woken, or 0. A poll that fails
+        (epoll_wait or kevent failing other than EINTR) ends the wait with 0;
+        the worker then waits on its word, and the next worker to park takes
+        the driver."""
+        while True:
+            # Read after the driver was taken: the handshake with
+            # `notify_one` (idle.mojo).
+            if self.idle[].words[self.index][].load() == Int32(0):
+                return 0
+            if _is_shut_down(self.idle):
+                return 0
+            try:
+                _ = self.reactor._poll(Int32(-1), self.tokens)
+            except:
+                self.tokens.clear()
+                return 0
+            var pushed = self._wake_tokens()
+            if pushed > 0:
+                return pushed
+
+    def _maintain(mut self):
+        """The maintenance poll: if no one holds the driver, poll with
+        timeout 0, and wake a parked worker for the tasks it woke."""
+        if not self.reactor._try_take_driver(self.index):
+            return
+        var pushed = 0
+        try:
+            _ = self.reactor._poll(Int32(0), self.tokens)
+            pushed = self._wake_tokens()
+        except:
+            self.tokens.clear()
+        self.reactor._release_driver()
+        if pushed > 0:
+            _notify_one(self.idle)
+
+    def _wake_tokens(mut self) -> Int:
+        """Wake the tasks the tokens of the last poll name, onto this
+        worker's ring (half of it to the global queue when it is full), and
+        empty the tokens. Returns the tasks queued: a token of a task that
+        completed, or a task already queued or running, queues none."""
+        var pushed = 0
+        var now = now_ns()
+        for i in range(len(self.tokens)):
+            var found = self.shared[].slots.task(self.tokens[i])
+            if not found:
+                continue
+            var task = found.take()
+            var woken = task.wake()
+            if woken:
+                var queued = woken.take()
+                queued._mark_queued(now)
+                self.local.push_back(queued^, self.global_q)
+                pushed += 1
+        self.tokens.clear()
+        return pushed
 
 
 # -----------------------------------------------------------------------------
