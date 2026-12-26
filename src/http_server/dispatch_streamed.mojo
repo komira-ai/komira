@@ -82,7 +82,6 @@ from http_core.codec.types import (
 )
 from http_core.transport.grpc_emit import NoopGrpcDispatch
 from http_server.accept_loop import (
-    accept_one_and_register,
     close_and_remove,
     resume_pending_write,
 )
@@ -110,6 +109,7 @@ from http_server.request_body import (
 )
 from http_server.round_write import (
     HEAD_KEPT,
+    _close_after_answer,
     _park_behind,
     _take_carry,
     _write_all_or_buffer,
@@ -436,6 +436,8 @@ def serve_read_round_streamed[
             # The rest of the body is still on the wire.
             response.headers[String("connection")] = String("close")
             close = True
+        if _close_after_answer(entry, response):
+            close = True
         if req_is_head:
             file = None
 
@@ -490,6 +492,9 @@ def serve_one_iteration_streamed[
     `UnixSocketHttpServer`'s). Returns the number of events the poll
     reported.
 
+    The server's connection limits apply (`HttpServerConfig.limits`), at
+    the end of the poll as in the other loops.
+
     Raises when the reactor fails: the poll, the registration of an accepted
     connection, or a change of a connection's interest. The buffered loop
     swallows those failures and goes on; this loop names them to its caller
@@ -503,12 +508,7 @@ def serve_one_iteration_streamed[
     for i in range(n_events):
         var ev_fd = Int32(completions[i].op_id)
         if ev_fd == server._listen_fd:
-            _ = accept_one_and_register(
-                server._listener,
-                server._reactor,
-                server._conns,
-                server._fd_to_idx,
-            )
+            server._accept_new()
             continue
         var maybe_idx = server._fd_to_idx.find(Int(ev_fd))
         if not maybe_idx:
@@ -552,4 +552,5 @@ def serve_one_iteration_streamed[
             want = INTEREST_WRITE
         if server._reactor.interest_set(server._conns[idx]._reg) != want:
             server._reactor.modify(server._conns[idx]._reg, want)
+    server._after_events(completions)
     return n_events
