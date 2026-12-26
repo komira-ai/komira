@@ -24,6 +24,7 @@ from db_source_postgres import (
     postgres_table_binding,
 )
 from db_source_postgres.postgres_errors import pg_remap_error, pg_sqlstate_of
+from db_source_postgres.postgres_sql import pg_table_pages_sql
 from komira_test_fake_postgres import (
     FAKE_PG_AUTH_CLEARTEXT,
     FAKE_PG_AUTH_MD5,
@@ -31,6 +32,7 @@ from komira_test_fake_postgres import (
     FakePgColumn,
     FakePgCopy,
     FakePgParse,
+    FakePgQuery,
     FakePgScript,
     run_fake_postgres,
 )
@@ -195,6 +197,13 @@ def _script(
         commit_sqlstate=commit_sqlstate,
     )
     s.add_parse(FakePgParse.with_columns(String(_SELECT), _columns()))
+    # The table is one ctid split: an open asks for its pages, then copies it
+    # on the one connection.
+    var pages = FakePgQuery(
+        pg_table_pages_sql("public", "t"), ["relkind", "relpages"]
+    )
+    pages.add_row([Optional(String("r")), Optional(String("0"))])
+    s.add_query(pages^)
     return s^
 
 
@@ -392,8 +401,9 @@ def test_a_write_refused_by_the_read_only_transaction_is_a_server_error() raises
     var sent = log.statements(0)
     assert_equal(sent[0], "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
     assert_equal(sent[1], _SELECT)
-    assert_equal(sent[2], _COPY)
-    assert_equal(len(sent), 3)
+    assert_equal(sent[2], pg_table_pages_sql("public", "t"))
+    assert_equal(sent[3], _COPY)
+    assert_equal(len(sent), 4)
 
 
 def test_a_refused_begin_is_a_server_error_and_nothing_is_described() raises:
@@ -439,9 +449,10 @@ def test_a_refused_commit_is_a_server_error_after_the_copy() raises:
         + " sqlstate=40001 tls=require",
     )
     var sent = log.statements(0)
-    assert_equal(len(sent), 4)
-    assert_equal(sent[2], _COPY)
-    assert_equal(sent[3], "COMMIT")
+    assert_equal(len(sent), 5)
+    assert_equal(sent[2], pg_table_pages_sql("public", "t"))
+    assert_equal(sent[3], _COPY)
+    assert_equal(sent[4], "COMMIT")
 
 
 def test_a_retyped_added_and_dropped_column_is_schema_changed() raises:
