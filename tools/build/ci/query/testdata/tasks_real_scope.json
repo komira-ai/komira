@@ -1,0 +1,188 @@
+{
+ "komira//python/docs/tasks:1-read-csv-file": {
+  "buck.type": "_wheel_install_test",
+  "buck.deps": [
+   "komira//python/docs/tasks:1-read-csv-file__files"
+  ],
+  "target_compatible_with": [
+   "prelude//os/constraints:linux",
+   "prelude//cpu/constraints:x86_64"
+  ]
+ },
+ "komira//python/docs/tasks:1-read-csv-file__files": {
+  "buck.type": "filegroup",
+  "buck.deps": [],
+  "labels": [],
+  "target_compatible_with": []
+ },
+ "komira//python/docs/tasks:100-read-csv-odd-delimiter-no-header": {
+  "buck.type": "_wheel_install_test",
+  "buck.deps": [
+   "komira//python/docs/tasks:100-read-csv-odd-delimiter-no-header__files"
+  ],
+  "target_compatible_with": [
+   "prelude//os/constraints:linux",
+   "prelude//cpu/constraints:x86_64"
+  ]
+ },
+ "komira//python/docs/tasks:100-read-csv-odd-delimiter-no-header__files": {
+  "buck.type": "filegroup",
+  "buck.deps": [],
+  "labels": [],
+  "target_compatible_with": []
+ },
+ "komira//python/docs/tasks:100-read-csv-odd-delimiter-no-header__probe_skip_lines": {
+  "buck.type": "_wheel_install_test",
+  "buck.deps": [
+   "komira//python/docs/tasks:100-read-csv-odd-delimiter-no-header__files"
+  ],
+  "target_compatible_with": [
+   "prelude//os/constraints:linux",
+   "prelude//cpu/constraints:x86_64"
+  ]
+ },
+ "komira//python/docs/tasks:doc_tree": {
+  "buck.type": "doc_tree",
+  "buck.deps": [],
+  "target_compatible_with": []
+ },
+ "komira//python/docs/tasks:docs_check": {
+  "buck.type": "_docs_group",
+  "buck.deps": [],
+  "target_compatible_with": []
+ },
+ "komira//python/docs/tasks:examples": {
+  "buck.type": "_ci_aggregate_rule",
+  "buck.deps": [
+   "komira//python/docs/tasks:1-read-csv-file",
+   "komira//python/docs/tasks:100-read-csv-odd-delimiter-no-header",
+   "komira//python/docs/tasks:100-read-csv-odd-delimiter-no-header__probe_skip_lines"
+  ],
+  "target_compatible_with": []
+ },
+ "komira//python/docs/tasks:examples_py311": {
+  "buck.type": "_wheel_install_test",
+  "buck.deps": [
+   "komira//python/docs/tasks:tree"
+  ],
+  "target_compatible_with": [
+   "prelude//os/constraints:linux",
+   "prelude//cpu/constraints:x86_64"
+  ]
+ },
+ "komira//python/docs/tasks:examples_py312": {
+  "buck.type": "_wheel_install_test",
+  "buck.deps": [
+   "komira//python/docs/tasks:tree"
+  ],
+  "target_compatible_with": [
+   "prelude//os/constraints:linux",
+   "prelude//cpu/constraints:x86_64"
+  ]
+ },
+ "komira//python/docs/tasks:examples_py314": {
+  "buck.type": "_wheel_install_test",
+  "buck.deps": [
+   "komira//python/docs/tasks:tree"
+  ],
+  "target_compatible_with": [
+   "prelude//os/constraints:linux",
+   "prelude//cpu/constraints:x86_64"
+  ]
+ },
+ "komira//python/docs/tasks:frames_only": {
+  "buck.type": "_wheel_install_test",
+  "buck.deps": [
+   "komira//python/docs/tasks:frames_only_files"
+  ],
+  "target_compatible_with": [
+   "prelude//os/constraints:linux",
+   "prelude//cpu/constraints:x86_64"
+  ]
+ },
+ "komira//python/docs/tasks:frames_only_files": {
+  "buck.type": "filegroup",
+  "buck.deps": [],
+  "labels": [],
+  "target_compatible_with": []
+ },
+ "komira//python/docs/tasks:llms": {
+  "buck.type": "_site_text",
+  "buck.deps": [
+   "komira//python/docs/tasks:docs_check",
+   "komira//python/docs/tasks:examples",
+   "komira//python/docs/tasks:pages",
+   "komira//python/docs/tasks:tree"
+  ],
+  "target_compatible_with": []
+ },
+ "komira//python/docs/tasks:pages": {
+  "buck.type": "_task_pages_check",
+  "buck.deps": [
+   "komira//python/docs/tasks:tree"
+  ],
+  "target_compatible_with": []
+ },
+ "komira//python/docs/tasks:refuses_example_that_calls_sql": {
+  "buck.type": "_wheel_install_test",
+  "buck.deps": [],
+  "target_compatible_with": [
+   "prelude//os/constraints:linux",
+   "prelude//cpu/constraints:x86_64"
+  ]
+ },
+ "komira//python/docs/tasks:refuses_example_that_is_not_python": {
+  "buck.type": "_wheel_install_test",
+  "buck.deps": [],
+  "target_compatible_with": [
+   "prelude//os/constraints:linux",
+   "prelude//cpu/constraints:x86_64"
+  ]
+ },
+ "komira//python/docs/tasks:refuses_example_that_raises": {
+  "buck.type": "_wheel_install_test",
+  "buck.deps": [],
+  "target_compatible_with": [
+   "prelude//os/constraints:linux",
+   "prelude//cpu/constraints:x86_64"
+  ]
+ },
+ "komira//python/docs/tasks:refuses_example_that_registers_a_table": {
+  "buck.type": "_wheel_install_test",
+  "buck.deps": [],
+  "target_compatible_with": [
+   "prelude//os/constraints:linux",
+   "prelude//cpu/constraints:x86_64"
+  ]
+ },
+ "komira//python/docs/tasks:refuses_probe_that_runs": {
+  "buck.type": "_wheel_install_test",
+  "buck.deps": [],
+  "target_compatible_with": [
+   "prelude//os/constraints:linux",
+   "prelude//cpu/constraints:x86_64"
+  ]
+ },
+ "komira//python/docs/tasks:refuses_probe_with_another_error": {
+  "buck.type": "_wheel_install_test",
+  "buck.deps": [],
+  "target_compatible_with": [
+   "prelude//os/constraints:linux",
+   "prelude//cpu/constraints:x86_64"
+  ]
+ },
+ "komira//python/docs/tasks:refuses_wrong_expected_output": {
+  "buck.type": "_wheel_install_test",
+  "buck.deps": [],
+  "target_compatible_with": [
+   "prelude//os/constraints:linux",
+   "prelude//cpu/constraints:x86_64"
+  ]
+ },
+ "komira//python/docs/tasks:tree": {
+  "buck.type": "filegroup",
+  "buck.deps": [],
+  "labels": [],
+  "target_compatible_with": []
+ }
+}

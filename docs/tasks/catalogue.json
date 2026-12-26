@@ -175,12 +175,12 @@
     "question": "How do I read a JSON file into a table?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2338"
+      "komira-ai/komira#2515"
     ],
     "forms": {
-      "sql": {"status": "partial", "issues": ["komira-ai/komira#2338"]},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2515"]},
       "python": {"status": "partial"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2338"]},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2515"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -296,8 +296,7 @@
     "question": "How do I read a JSON file and write the records to a database?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2335",
-      "komira-ai/komira#2338"
+      "komira-ai/komira#2335"
     ],
     "forms": {
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2335"]},
@@ -327,12 +326,9 @@
     "slug": "compute-summary-statistics-column",
     "category": "Aggregate",
     "question": "How do I compute summary statistics of a column?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2367"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "partial"},
+      "sql": {"status": "works"},
       "python": {"status": "partial"},
       "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
@@ -612,10 +608,16 @@
     "slug": "flatten-nested-json-columns",
     "category": "Nested/JSON",
     "question": "How do I flatten nested JSON into columns?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
-      "komira-ai/komira#2338"
-    ]
+      "komira-ai/komira#2515"
+    ],
+    "forms": {
+      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "python": {"status": "partial", "issues": ["komira-ai/komira#2515"]},
+      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 46,
@@ -752,14 +754,11 @@
     "slug": "detect-outliers",
     "category": "Clean",
     "question": "How do I detect outliers?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2367"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "partial", "issues": ["komira-ai/komira#2367"]},
-      "python": {"status": "partial"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2367"]},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },

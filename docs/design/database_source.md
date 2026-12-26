@@ -1,6 +1,6 @@
 # Database sources: reading a SQLite, Postgres or MySQL table or query result into a frame
 
-Status: design, partly built: slices 1 to 4 of [Slices](#slices) are built (SQLite, through `read_sql`, `read_sql_query` and `read_sql_table`, and `komira.pl`'s `read_database` and `read_database_uri` with `partition_on`, and filter and `head` pushdown into a table read), slice 5 (the Postgres client's COPY reader), slice 6 (Postgres, through the three pandas readers, with one split per read) and slice 9 (the MySQL client); the rest is not. Nothing else in this document exists in code unless it is marked **EXISTS**.
+Status: design, partly built: slices 1 to 4 of [Slices](#slices) are built (SQLite, through `read_sql`, `read_sql_query` and `read_sql_table`, and `komira.pl`'s `read_database` and `read_database_uri` with `partition_on`, and filter and `head` pushdown into a table read), slice 5 (the Postgres client's COPY reader), slice 6 (Postgres, through the three pandas readers), slice 7 (Postgres parallel reads: an exported snapshot, `ctid` splits of a table and `partition_on` ranges of a query, through `komira.pl`'s two readers too) and slice 9 (the MySQL client); the rest is not. Nothing else in this document exists in code unless it is marked **EXISTS**.
 **PROPOSED** marks what this design adds. Statements marked *(inferred)* are reasoning, not something
 read in code or in a specification. Statements marked *(to confirm)* are DuckDB, pandas or polars
 behaviour that this document read from that project's documentation but has not run against the
@@ -694,6 +694,8 @@ registered outside core with no core edit"). No arm is added to `WireScanSource`
   `komira.sqlite.table` defines none of them: komira's readers take `partition_on` only with a
   query. Without `partition_lo` and `partition_hi`, the column's MIN and MAX are read at execution,
   inside the read's snapshot, and a NULL or non-integer one reads the query in one range.
+- **EXISTS** for `komira.postgres.query` (slice 7): the same four params under the same rules and
+  messages; `komira.postgres.table` defines none of them, and its `ctid` splits need no params.
 
 - **The kind names and param keys are wire names**, permanent once a release emits them
   ([optimized_plan_sources.md](optimized_plan_sources.md) §15.11), not SDK names. Every param is in
@@ -980,10 +982,10 @@ The packages this design adds or changes; a row marked **EXISTS** is built:
 | `src/mysql_wire` (new, **EXISTS**) | the MySQL client: handshake, verified TLS, `caching_sha2_password`, `COM_QUERY` and the text resultset (slice 9) |
 | `src/db_source` (new, **EXISTS** in part) | params, type-mapping refusals, the pushed-`WHERE` renderer, batch building, error codes; built: the error codes, the table and query parameters, the fingerprint, the schema check and the SQLite path check (slice 2) |
 | `src/db_source_mysql` (new) | two of the six scan kinds |
-| `src/db_source_postgres` (new, **EXISTS**) | `komira.postgres.table` and `komira.postgres.query`, one split each (slice 6): the descriptors, the bindings, the Parse and Describe probe, and one `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY`, one binary `COPY` and `COMMIT` per scan |
+| `src/db_source_postgres` (new, **EXISTS**) | `komira.postgres.table` and `komira.postgres.query` (slice 6): the descriptors, the bindings, the Parse and Describe probe, and a scan in one `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY` transaction; the query kind's partition params, and a scan of several splits (`ctid` page ranges of a table, `partition_on` ranges of a query) read on up to 8 connections that import the coordinator's exported snapshot (slice 7) |
 | `src/db_source_sqlite` (new, **EXISTS**) | `komira.sqlite.table` and `komira.sqlite.query` (slice 2), and the query kind's partition params (slice 3); filter and `head` pushdown into a table read (slice 4) |
-| `src/so` (**EXISTS** in part) | the password credential kind (ABI kind 9) and its field rows (14 and 15) at ABI 1.15, and `SessionLogins`, which registers the Postgres kinds; `libkomira.so` links `db_source_postgres` (slice 6), and links the MySQL package when it exists |
-| `python/komira` (**EXISTS** in part) | the SQLite and Postgres connection-string parsers and the pandas readers on both (slices 2 and 6), and `komira.pl`'s two readers on SQLite (slice 3); the MySQL parser is not built |
+| `src/so` (**EXISTS** in part) | the password credential kind (ABI kind 9) and its field rows (14 and 15) at ABI 1.15, and `SessionLogins`, which registers the Postgres kinds with the engine's worker count as their connection bound; `libkomira.so` links `db_source_postgres` (slices 6 and 7), and links the MySQL package when it exists |
+| `python/komira` (**EXISTS** in part) | the SQLite and Postgres connection-string parsers and the pandas readers on both (slices 2 and 6), and `komira.pl`'s two readers on SQLite (slice 3) and on Postgres (slice 7); the MySQL parser is not built |
 
 ## Changes to other documents
 

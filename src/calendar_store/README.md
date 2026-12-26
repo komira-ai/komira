@@ -64,15 +64,17 @@ Every example below runs as a test when the package is built.
 An all-day event has no zone, so its stored range is widened to cover every
 zone:
 
-```mojo
+```mojo module
 from calendar_store import ALL_DAY_SLACK_SECONDS, utc_span
 from calendar_proto.calendar import Event, OccurrenceOverride
 from proto_codec import decode_json
 from std.testing import assert_equal
 
-var day = decode_json[Event]('{"title":"Holiday","showWithoutTime":true,"startDate":"2026-12-25","days":1}')
-var span = utc_span(day, List[OccurrenceOverride](), None)
-# 2026-12-25T00:00:00 is 1798156800 seconds after the epoch.
-assert_equal(span.first_start_utc, 1798156800 - ALL_DAY_SLACK_SECONDS)
-assert_equal(span.last_end_utc, 1798156800 + 86400 + ALL_DAY_SLACK_SECONDS)
+
+def main() raises:
+    var day = decode_json[Event]('{"title":"Holiday","showWithoutTime":true,"startDate":"2026-12-25","days":1}')
+    var span = utc_span(day, List[OccurrenceOverride](), None)
+    # 2026-12-25T00:00:00 is 1798156800 seconds after the epoch.
+    assert_equal(span.first_start_utc, 1798156800 - ALL_DAY_SLACK_SECONDS)
+    assert_equal(span.last_end_utc, 1798156800 + 86400 + ALL_DAY_SLACK_SECONDS)
 ```

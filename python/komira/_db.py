@@ -26,8 +26,11 @@ A `postgresql:` string is read the same way: `parse_postgres_connection` turns
 it into the host, port, database, user, password and TLS mode, the plan
 carries a binding of the kind `komira.postgres.table` (params `host`, `port`,
 `database`, `tls`, `schema` and `table`) or `komira.postgres.query` (params
-`host`, `port`, `database`, `tls` and `query`) and, as `access.credential`, the
-name of the login, and nothing else of the string. The reader seals the user
+`host`, `port`, `database`, `tls` and `query`; a read split on an integer
+column, which only `komira.pl`'s `read_database_uri` asks for, adds
+`partition_column`, `partition_num`, and `partition_lo` and `partition_hi`
+when a range places the cuts) and, as `access.credential`, the name of the
+login, and nothing else of the string. The reader seals the user
 and password in the session as a password credential under that generated
 name before the probe, so they reach the library through the credential calls
 and never through a plan, a message or a log.
@@ -74,7 +77,10 @@ LOCATION_REFUSED = "DATABASE_LOCATION_REFUSED"
 TABLE_NOT_FOUND = "DATABASE_TABLE_NOT_FOUND"
 URL_REFUSED = "STORAGE_URL_REFUSED"
 
-_PG_SPELLING = 'pass con="postgresql://<user>:<password>@<host>[:<port>]/<database>"'
+
+def _pg_spelling(arg: str) -> str:
+    """How to write a Postgres string, for the messages of the argument `arg`."""
+    return f'pass {arg}="postgresql://<user>:<password>@<host>[:<port>]/<database>"'
 
 _MASK = (1 << 64) - 1
 _FNV64_OFFSET = 14695981039346656037
@@ -274,24 +280,25 @@ def names_postgres(con: object) -> bool:
     return head is not None and _POSTGRES_SCHEME.fullmatch(head.group(1).lower()) is not None
 
 
-def _split_host(hostport: str, reader: str) -> tuple[str, str | None]:
+def _split_host(hostport: str, reader: str, arg: str) -> tuple[str, str | None]:
     """The raw host and the raw port (None when there is none) of `hostport`."""
+    spelling = _pg_spelling(arg)
     if hostport.startswith("["):
         host, close, tail = hostport[1:].partition("]")
         if not close or (tail and not tail.startswith(":")):
             raise _refused(
-                reader, "con", f"has a host that opens a '[' and does not close it before the port: {_PG_SPELLING}"
+                reader, arg, f"has a host that opens a '[' and does not close it before the port: {spelling}"
             )
         return host, tail[1:] if tail else None
     host, colon, port = hostport.rpartition(":")
     if not colon:
         return hostport, None
     if ":" in host:
-        raise _refused(reader, "con", "has a host with a ':' outside brackets: write an IPv6 address as [::1]")
+        raise _refused(reader, arg, "has a host with a ':' outside brackets: write an IPv6 address as [::1]")
     return host, port
 
 
-def parse_postgres_connection(con: str, reader: str) -> PostgresConnection:
+def parse_postgres_connection(con: str, reader: str, arg: str = "con") -> PostgresConnection:
     """The parts of the Postgres connection string `con`: `postgres://`,
     `postgresql://` or `postgresql+<driver>://` (the driver is ignored, in any
     case of the scheme), `<user>:<password>@<host>[:<port>]/<database>` with
@@ -306,61 +313,64 @@ def parse_postgres_connection(con: str, reader: str) -> PostgresConnection:
     that is too long or holds a NUL is `UnsupportedOperation`
     (`DATABASE_LOCATION_REFUSED`, step "bind"); no password is
     `CredentialsError` (`CREDENTIAL_UNBOUND`, step "bind"). No message holds
-    the string, a user or a password."""
+    the string, a user or a password. `arg` is the name of the argument the
+    messages give for the string (`con` for pandas' readers, `connection` and
+    `uri` for polars')."""
+    spelling = _pg_spelling(arg)
     head = _URL_HEAD.fullmatch(con)
     if head is None or _POSTGRES_SCHEME.fullmatch(head.group(1).lower()) is None:
-        raise _refused(reader, "con", f"is not a Postgres URL: {_PG_SPELLING}")
+        raise _refused(reader, arg, f"is not a Postgres URL: {spelling}")
     rest, hash_, _ = head.group(2).partition("#")
     if hash_:
-        raise _refused(reader, "con", "has a fragment: remove it, and write a '#' in the password as %23")
+        raise _refused(reader, arg, "has a fragment: remove it, and write a '#' in the password as %23")
     rest, question, query = rest.partition("?")
     authority, slash, path = rest.partition("/")
     userinfo, at, hostport = authority.rpartition("@")
-    raw_host, raw_port = _split_host(hostport, reader)
-    host = _decode(raw_host, reader, "con")
+    raw_host, raw_port = _split_host(hostport, reader, arg)
+    host = _decode(raw_host, reader, arg)
     if host == "":
-        raise _refused(reader, "con", f"has no host: {_PG_SPELLING}")
+        raise _refused(reader, arg, f"has no host: {spelling}")
     if host.startswith("/"):
         raise _refused(
-            reader, "con", "has a Unix-domain socket as its host, which komira does not read: name a host and a port"
+            reader, arg, "has a Unix-domain socket as its host, which komira does not read: name a host and a port"
         )
     if _SHAPED.search(host):
-        raise _refused(reader, "con", "has a host that holds one of @ / ? # = a space or a control character")
+        raise _refused(reader, arg, "has a host that holds one of @ / ? # = a space or a control character")
     port = _POSTGRES_PORT
     if raw_port is not None:
         if not (raw_port.isascii() and raw_port.isdigit() and 1 <= int(raw_port) <= 65535):
-            raise _refused(reader, "con", "has a port that is not a number from 1 to 65535")
+            raise _refused(reader, arg, "has a port that is not a number from 1 to 65535")
         port = int(raw_port)
     if "/" in path:
-        raise _refused(reader, "con", "has more than one segment after the host: the database name is the only one")
-    database = _decode(path, reader, "con")
+        raise _refused(reader, arg, "has more than one segment after the host: the database name is the only one")
+    database = _decode(path, reader, arg)
     if database == "":
-        raise _refused(reader, "con", f"names no database: {_PG_SPELLING}")
+        raise _refused(reader, arg, f"names no database: {spelling}")
     if _SHAPED.search(database):
-        raise _refused(reader, "con", "has a database name that holds one of @ / ? # = a space or a control character")
+        raise _refused(reader, arg, "has a database name that holds one of @ / ? # = a space or a control character")
     raw_user, _, raw_password = userinfo.partition(":") if at else ("", "", "")
-    user = _decode(raw_user, reader, "con")
+    user = _decode(raw_user, reader, arg)
     if user == "":
-        raise _refused(reader, "con", f"has no user: {_PG_SPELLING}")
-    tls = _sslmode(query, reader) if question else "verify-full"
-    password = _decode(raw_password, reader, "con")
+        raise _refused(reader, arg, f"has no user: {spelling}")
+    tls = _sslmode(query, reader, arg) if question else "verify-full"
+    password = _decode(raw_password, reader, arg)
     if password == "":
         raise _refused(
             reader,
-            "con",
+            arg,
             "has no password, which komira reads from the URL alone (no ~/.pgpass, no environment): "
-            + _PG_SPELLING,
+            + spelling,
             CREDENTIAL_UNBOUND,
             CredentialsError,
         )
     if "\0" in user or "\0" in password:
-        raise _refused(reader, "con", "has a user or password that holds a NUL character")
+        raise _refused(reader, arg, "has a user or password that holds a NUL character")
     if max(len(user.encode("utf-8")), len(password.encode("utf-8"))) > MAX_VALUE_BYTES:
-        raise _refused(reader, "con", f"has a user or password longer than {MAX_VALUE_BYTES} bytes of UTF-8")
+        raise _refused(reader, arg, f"has a user or password longer than {MAX_VALUE_BYTES} bytes of UTF-8")
     return PostgresConnection(host=host, port=port, database=database, user=user, password=password, tls=tls)
 
 
-def _sslmode(query: str, reader: str) -> str:
+def _sslmode(query: str, reader: str, arg: str) -> str:
     """The TLS mode of the query string `query`: `sslmode` is the only option
     read, once, as `verify-full` or `require`; `verify-full` when it is not
     given. A parameter of another name is named by its position (from 1),
@@ -368,23 +378,23 @@ def _sslmode(query: str, reader: str) -> str:
     tls = None
     for position, pair in enumerate(query.split("&"), start=1):
         name, _, value = pair.partition("=")
-        name = _decode(name, reader, "con")
+        name = _decode(name, reader, arg)
         if name == "":
-            raise _refused(reader, "con", "has an empty query parameter: remove it")
+            raise _refused(reader, arg, "has an empty query parameter: remove it")
         if name != "sslmode":
             raise _refused(
                 reader,
-                "con",
+                arg,
                 f"has a query parameter other than sslmode at position {position}, "
                 "which komira does not read on postgres: remove it",
             )
         if tls is not None:
-            raise _refused(reader, "con", "has sslmode more than once: write it once")
-        tls = _decode(value, reader, "con")
+            raise _refused(reader, arg, "has sslmode more than once: write it once")
+        tls = _decode(value, reader, arg)
         if tls not in _TLS_MODES:
             raise _refused(
                 reader,
-                "con",
+                arg,
                 "has an sslmode other than verify-full or require, which komira does not read: "
                 "write sslmode=verify-full (the default) or sslmode=require",
             )
@@ -563,11 +573,7 @@ def query_binding(
     for i, arg in enumerate(args):
         params[f"arg.{i}"] = arg
     if partition is not None:
-        params["partition_column"] = ("str", _utf8(partition.column, "partition_on"))
-        params["partition_num"] = ("i64", partition.num)
-        if partition.range is not None:
-            params["partition_lo"] = ("i64", partition.range[0])
-            params["partition_hi"] = ("i64", partition.range[1])
+        _partition_params(params, partition)
     return _binding(QUERY_KIND_NAME, f"sqlite:{path} query", params, fields)
 
 
@@ -594,13 +600,28 @@ def postgres_table_binding(
     return _binding(POSTGRES_TABLE_KIND_NAME, name, params, fields, conn.credential_name())
 
 
+def _partition_params(params: dict[str, tuple[str, object]], partition: Partition) -> None:
+    params["partition_column"] = ("str", _utf8(partition.column, "partition_on"))
+    params["partition_num"] = ("i64", partition.num)
+    if partition.range is not None:
+        params["partition_lo"] = ("i64", partition.range[0])
+        params["partition_hi"] = ("i64", partition.range[1])
+
+
 def postgres_query_binding(
-    conn: PostgresConnection, query: str, fields: Iterable[plan_pb2.WireField] = ()
+    conn: PostgresConnection,
+    query: str,
+    fields: Iterable[plan_pb2.WireField] = (),
+    *,
+    partition: Partition | None = None,
 ) -> plan_pb2.WireScanBinding:
     """The binding of a read of the query `query` over the database `conn`
-    names, whose columns are `fields` (as `postgres_table_binding`)."""
+    names, whose columns are `fields` (as `postgres_table_binding`), read in
+    the ranges of `partition` when it is given."""
     params = _postgres_params(conn)
     params["query"] = ("str", _utf8(query, "query"))
+    if partition is not None:
+        _partition_params(params, partition)
     return _binding(POSTGRES_QUERY_KIND_NAME, f"{conn.location()} query", params, fields, conn.credential_name())
 
 
