@@ -130,6 +130,7 @@ mojo_library(
         "tests/test_reactor_smoke.mojo",
         "tests/test_reactor_with_std_sleep.mojo",
         "tests/test_real_timer_park_lifecycle.mojo",
+        "tests/test_runtime_drop_joins_workers_first.mojo",
         "tests/test_runtime_portability.mojo",
         "tests/test_runtime_smoke.mojo",
         "tests/test_runtime_trait.mojo",
