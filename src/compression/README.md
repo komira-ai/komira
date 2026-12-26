@@ -37,9 +37,10 @@ this package's API in follow-up changes.
   `lz4_frames_decompress_into` for concatenated frames.
 
 Every entry takes Spans: the destination's length is its capacity, and no
-signature holds a pointer. When libbz2 or liblzma cannot be loaded, the
-process aborts at first use with the message
-`compression: cannot load <soname>: <the loader's error>`. libz is opened by
+signature holds a pointer. When libbz2 or liblzma cannot be loaded, every
+bzip2 or xz call raises
+`compression: cannot load <soname>: <the loader's error>`, and the process
+goes on. libz is opened by
 `zlib`, which aborts with its own message
 (`libz dlopen failed (zlib FFI handle init)`), naming neither the soname nor
 the loader's error.

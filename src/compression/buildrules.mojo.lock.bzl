@@ -43,7 +43,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/compression/src/compression/__init__.mojo", "sha256": "1d998f4a5eb72de170aada59404bed9815a32a2279fda2c954e9c8cb43cc0be3"},
         {"path": "src/compression/src/compression/bzip2_buffer.mojo", "sha256": "2426aa5c4992573fd8a84f4a1df035f65d3746a0e1ea73022a42eba498c01d4e"},
-        {"path": "src/compression/src/compression/codec_libraries.mojo", "sha256": "7835aeead9281df926f84c079fdd23708b39e2dd3fced95c7bb797ebc063e503"},
+        {"path": "src/compression/src/compression/codec_libraries.mojo", "sha256": "29bb15d61470b011b80274bd31ae62ed4eb3d5a630c101898245150f3eb21a16"},
         {"path": "src/compression/src/compression/compression.mojo", "sha256": "753cd3b7bb22494b757e839b8fd938465209ef984d7ec6027b174e725d0ea2bb"},
         {"path": "src/compression/src/compression/compression_codecs.mojo", "sha256": "b2ebf59235780581eebed119805db736a4f571c43825871d36aa64931e0683c8"},
         {"path": "src/compression/src/compression/lz4.mojo", "sha256": "31795639b5f21ba9612158f8cc86f6f344f8a36357a685e9e269d00737bad950"},
@@ -150,7 +150,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/compression/tests/test_codec_libraries.mojo", "sha256": "123c50571500e8ad5670212c0805684d4468906ced3b3a740a6d64004994f1bb"}
+        {"path": "src/compression/tests/test_codec_libraries.mojo", "sha256": "2c2d3733fbef5efbe8954182baf4e785d910a93e45a177d09cdff8461e8026b0"}
       ],
       "deps": ["komira-ai/compression@0.1.0#mojo1.3.0/lib"],
       "natives": [
@@ -324,7 +324,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/compression/src/compression/__init__.mojo", "sha256": "1d998f4a5eb72de170aada59404bed9815a32a2279fda2c954e9c8cb43cc0be3"},
         {"path": "src/compression/src/compression/bzip2_buffer.mojo", "sha256": "2426aa5c4992573fd8a84f4a1df035f65d3746a0e1ea73022a42eba498c01d4e"},
-        {"path": "src/compression/src/compression/codec_libraries.mojo", "sha256": "7835aeead9281df926f84c079fdd23708b39e2dd3fced95c7bb797ebc063e503"},
+        {"path": "src/compression/src/compression/codec_libraries.mojo", "sha256": "29bb15d61470b011b80274bd31ae62ed4eb3d5a630c101898245150f3eb21a16"},
         {"path": "src/compression/src/compression/compression.mojo", "sha256": "753cd3b7bb22494b757e839b8fd938465209ef984d7ec6027b174e725d0ea2bb"},
         {"path": "src/compression/src/compression/compression_codecs.mojo", "sha256": "b2ebf59235780581eebed119805db736a4f571c43825871d36aa64931e0683c8"},
         {"path": "src/compression/src/compression/lz4.mojo", "sha256": "31795639b5f21ba9612158f8cc86f6f344f8a36357a685e9e269d00737bad950"},
@@ -431,7 +431,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/compression/tests/test_codec_libraries.mojo", "sha256": "123c50571500e8ad5670212c0805684d4468906ced3b3a740a6d64004994f1bb"}
+        {"path": "src/compression/tests/test_codec_libraries.mojo", "sha256": "2c2d3733fbef5efbe8954182baf4e785d910a93e45a177d09cdff8461e8026b0"}
       ],
       "deps": ["komira-ai/compression@0.1.0#mojo1.3.0/lib"],
       "natives": [
@@ -602,7 +602,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/compression/src/compression/__init__.mojo", "sha256": "1d998f4a5eb72de170aada59404bed9815a32a2279fda2c954e9c8cb43cc0be3"},
         {"path": "src/compression/src/compression/bzip2_buffer.mojo", "sha256": "2426aa5c4992573fd8a84f4a1df035f65d3746a0e1ea73022a42eba498c01d4e"},
-        {"path": "src/compression/src/compression/codec_libraries.mojo", "sha256": "7835aeead9281df926f84c079fdd23708b39e2dd3fced95c7bb797ebc063e503"},
+        {"path": "src/compression/src/compression/codec_libraries.mojo", "sha256": "29bb15d61470b011b80274bd31ae62ed4eb3d5a630c101898245150f3eb21a16"},
         {"path": "src/compression/src/compression/compression.mojo", "sha256": "753cd3b7bb22494b757e839b8fd938465209ef984d7ec6027b174e725d0ea2bb"},
         {"path": "src/compression/src/compression/compression_codecs.mojo", "sha256": "b2ebf59235780581eebed119805db736a4f571c43825871d36aa64931e0683c8"},
         {"path": "src/compression/src/compression/lz4.mojo", "sha256": "31795639b5f21ba9612158f8cc86f6f344f8a36357a685e9e269d00737bad950"},
@@ -709,7 +709,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/compression/tests/test_codec_libraries.mojo", "sha256": "123c50571500e8ad5670212c0805684d4468906ced3b3a740a6d64004994f1bb"}
+        {"path": "src/compression/tests/test_codec_libraries.mojo", "sha256": "2c2d3733fbef5efbe8954182baf4e785d910a93e45a177d09cdff8461e8026b0"}
       ],
       "deps": ["komira-ai/compression@0.1.0#mojo1.3.0/lib"],
       "natives": [
