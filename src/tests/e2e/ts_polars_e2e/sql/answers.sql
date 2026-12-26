@@ -97,6 +97,10 @@ COPY (FROM (
     SELECT zone, paid, count(*) AS len FROM trips GROUP BY zone, paid
 ) ORDER BY COLUMNS(*)::VARCHAR ASC NULLS FIRST) TO 'group_by_len.tsv' (FORMAT csv, DELIMITER '\t', HEADER true);
 
+COPY (FROM (
+    SELECT zone, median(fare) AS median, stddev_samp(fare) AS std, CAST(var_samp(tip) AS FLOAT) AS var FROM trips GROUP BY zone
+) ORDER BY COLUMNS(*)::VARCHAR ASC NULLS FIRST) TO 'group_by_statistics.tsv' (FORMAT csv, DELIMITER '\t', HEADER true);
+
 COPY (
     SELECT * FROM trips ORDER BY id LIMIT 3
 ) TO 'head.tsv' (FORMAT csv, DELIMITER '\t', HEADER true);

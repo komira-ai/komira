@@ -21,11 +21,13 @@
 from std.testing import assert_equal, assert_true
 
 from json_index.structural_index import build_structural_index
-from jsonl.schema_inference import (
+from jsonl.inference_lattice import (
     INF_FLOAT64,
     INF_INT64,
     INF_STRING,
     _classify_scalar,
+)
+from jsonl.schema_inference import (
     _infer_partial_into,
     infer_jsonl_schema,
 )
