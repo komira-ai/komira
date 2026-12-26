@@ -20,7 +20,12 @@
 //   `StoreError[PERMISSION_DENIED]`, naming the location and no secret in the
 //   message, the stack or the inspected error; the store refused for that one
 //   code only; the name stays unbound; and the same credential name sealed
-//   again with the right value then reads the local file's rows.
+//   again with the right value then reads the local file's rows;
+// - the lazy frame's scanParquet of the same objects, by a `files` source and
+//   by a URL with nodejs-polars' `cloudOptions`: every row and an aggregate
+//   as the local files give them, a frame of two objects and one collected
+//   again after another was; each wrong credential rejects `collect()` by its
+//   whole text; and an https:// URL is refused with no request made.
 
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -254,3 +259,129 @@ for (const c of WRONG) {
     }
   });
 }
+
+// ---- the lazy frame ----------------------------------------------------------------------
+
+const S3_OPTIONS: komira.CloudOptions = { aws_access_key_id: KEY_ID, aws_secret_access_key: SECRET, aws_region: REGION };
+
+/** The rows of `lf` in a fixed order, and its total by region: what each frame is asked. */
+async function frameAnswers(lf: komira.LazyDataFrame): Promise<unknown[]> {
+  const { col } = komira;
+  const frames = [
+    lf.sort(["region", "amount"]),
+    lf.filter(col("amount").gt(0)).groupBy("region").agg(col("amount").sum().alias("total")).sort("region"),
+  ];
+  const out = [];
+  for (const f of frames) {
+    out.push(answerOf(await (await f.collect()).toArrow()));
+  }
+  return out;
+}
+
+/** `remote` answers as `local` does, and not with no rows. */
+async function framesEqual(remote: komira.LazyDataFrame, local: komira.LazyDataFrame): Promise<void> {
+  const want = await frameAnswers(local);
+  assert.ok((want[0] as { rows: unknown[] }).rows.length > 0, "the data is empty, so it proves nothing");
+  assert.deepEqual(await frameAnswers(remote), want);
+}
+
+test("scanParquet of S3, by a files source and by cloudOptions: an object, a glob and a concat of both answer as the local files", async () => {
+  const fake = await stocked(new FakeS3(KEY_ID, SECRET, REGION), "lake");
+  const session = new komira.Session();
+  // One session reads a bucket under one credential's name, so the two forms have a session each.
+  const other = new komira.Session();
+  try {
+    const one = komira.scanParquet(s3Source(fake, "s3://lake/sales.parquet"), { session });
+    const parts = komira.scanParquet(s3Source(fake, "s3://lake/parts/*.parquet"), { session });
+    const local = komira.scanParquet(SALES, { session });
+    const localParts = komira.scanParquet(PARTS, { session });
+    await framesEqual(one, local);
+    await framesEqual(parts, localParts);
+    await framesEqual(komira.concat([one, parts]), komira.concat([local, localParts]));
+    await framesEqual(one, local);
+    const cloudOptions = { ...S3_OPTIONS, aws_endpoint_url: fake.endpoint };
+    const at = (key: string) => komira.scanParquet(`s3://lake/${key}`, { session: other, cloudOptions });
+    await framesEqual(at("sales.parquet"), komira.scanParquet(SALES, { session: other }));
+    await framesEqual(at("parts/*.parquet"), komira.scanParquet(PARTS, { session: other }));
+    const none = await (await at("sales.parquet").filter(komira.col("amount").lt(-1)).collect()).toArrow();
+    const all = await (await komira.scanParquet(SALES, { session: other }).collect()).toArrow();
+    assert.deepEqual(answerOf(none), { columns: answerOf(all).columns, rows: [] });
+    assert.deepEqual(fake.refusals, []);
+    noSecretOnTheWire(fake);
+  } finally {
+    await session[Symbol.asyncDispose]();
+    await other[Symbol.asyncDispose]();
+    await fake[Symbol.asyncDispose]();
+  }
+});
+
+test("scanParquet of Azure by cloudOptions, an account key and a SAS, answers as the local files", async () => {
+  const keyed = await stocked(new FakeAzure(ACCOUNT, { key: AZURE_KEY }), "box");
+  const signed = await stocked(new FakeAzure(ACCOUNT, { sas: SAS }), "box");
+  const cases: [FakeAzure, komira.CloudOptions][] = [
+    [keyed, { account_name: ACCOUNT, account_key: AZURE_KEY, endpoint: keyed.endpoint }],
+    [signed, { account_name: ACCOUNT, sas_token: SAS, endpoint: signed.endpoint }],
+  ];
+  try {
+    for (const [fake, cloudOptions] of cases) {
+      const session = new komira.Session();
+      const at = (key: string) => komira.scanParquet(`az://box/${key}`, { session, cloudOptions });
+      await framesEqual(at("sales.parquet"), komira.scanParquet(SALES, { session }));
+      await framesEqual(at("parts/*.parquet"), komira.scanParquet(PARTS, { session }));
+      assert.deepEqual(fake.refusals, []);
+      await session[Symbol.asyncDispose]();
+    }
+    noSecretOnTheWire(keyed);
+  } finally {
+    await keyed[Symbol.asyncDispose]();
+    await signed[Symbol.asyncDispose]();
+  }
+});
+
+/** The text of each refusal: the store's, naming the object and no secret. */
+const REFUSALS: Readonly<Record<string, string>> = {
+  "a wrong S3 secret":
+    "StoreError[PERMISSION_DENIED] GetObject s3://lake/sales.parquet status=403 s3_code=SignatureDoesNotMatch s3_message=fake",
+  "a wrong access key id":
+    "StoreError[PERMISSION_DENIED] GetObject s3://lake/sales.parquet status=403 s3_code=InvalidAccessKeyId s3_message=fake",
+  "a wrong Shared Key": "StoreError[PERMISSION_DENIED] HEAD az://box/sales.parquet status=403",
+  "a SAS of another signature": "StoreError[PERMISSION_DENIED] HEAD az://box/sales.parquet status=403",
+};
+
+for (const c of WRONG) {
+  test(`scanParquet with ${c.what} rejects collect as the store's refusal, by its whole text, and the right value then reads`, async () => {
+    const fake = await c.store();
+    const session = new komira.Session();
+    try {
+      const e = await rejection(komira.scanParquet(c.wrong(fake as never), { session }).collect());
+      assert.ok(e instanceof komira.KomiraError, String(e));
+      assert.deepEqual([e.constructor, e.status, e.code, e.step], [komira.KomiraError, -3, null, "bind"], e.message);
+      assert.equal(e.message, REFUSALS[c.what]);
+      assert.deepEqual([...new Set(fake.refusals.map(([code]) => code))], [c.code]);
+      await framesEqual(komira.scanParquet(c.right(fake as never), { session }), komira.scanParquet(SALES, { session }));
+    } finally {
+      await session[Symbol.asyncDispose]();
+      await fake[Symbol.asyncDispose]();
+    }
+  });
+}
+
+test("scanParquet of an https:// URL rejects collect with STORAGE_URL_REFUSED by its whole text, and asks nothing of the host", async () => {
+  const fake = await stocked(new FakeS3(KEY_ID, SECRET, REGION), "lake");
+  const session = new komira.Session();
+  try {
+    const url = `${fake.endpoint.replace("http://", "https://")}/lake/sales.parquet`;
+    const e = await rejection(komira.scanParquet(url, { session }).collect());
+    assert.ok(e instanceof komira.UnsupportedOperation, String(e));
+    assert.deepEqual([e.status, e.code, e.step], [-3, "STORAGE_URL_REFUSED", "bind"]);
+    assert.equal(
+      e.message.replace(/#frame-source-[0-9]+/g, "#frame-source-N"),
+      "STORAGE_URL_REFUSED: add_sql_binding name=#frame-source-N: no store of this library reads 'https://' locations; " +
+        "s3://, gs:// and az:// (abfs://, abfss://) are read",
+    );
+    assert.deepEqual(fake.requests, []);
+  } finally {
+    await session[Symbol.asyncDispose]();
+    await fake[Symbol.asyncDispose]();
+  }
+});

@@ -1,6 +1,6 @@
-// The checks of an options object that session.ts, credentials.ts and
-// files.ts share: an object, or undefined, holding no key the call does not
-// take. A wrong type is a TypeError, before the library is called.
+// The checks of an argument that the modules share: an options object, or
+// undefined, holding no key the call does not take, and what a refused
+// argument is called. A wrong type is a TypeError, before the library is called.
 
 /** The keys of `value`, an options object or undefined, checked against `known`. */
 export function optionsOf(what: string, value: unknown, known: readonly string[]): Record<string, unknown> {
@@ -16,4 +16,9 @@ export function optionsOf(what: string, value: unknown, known: readonly string[]
     }
   }
   return value as Record<string, unknown>;
+}
+
+/** What `value` is, for the message of a TypeError that refuses it. */
+export function describe(value: unknown): string {
+  return value === null ? "null" : Array.isArray(value) ? "a nested array" : typeof value;
 }

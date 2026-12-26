@@ -11,7 +11,7 @@
 # (testees.mojo). JSONL allows any JSON value on a line; jsonl's own
 # rule is one object per line (a record becomes a row), so the y_ files whose
 # top level is anything else are listed as REJECTED:, as are a repeated key,
-# an object spanning lines (JSONL's rule) and nested members schema inference
+# an object spanning lines (JSONL's rule) and array members schema inference
 # does not take. The only n_ files listed are the two blank texts, MISREAD:
 # (jsonl skips blank lines by choice and returns zero rows).
 # =============================================================================
