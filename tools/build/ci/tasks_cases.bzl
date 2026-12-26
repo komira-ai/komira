@@ -47,11 +47,13 @@ _BEFORE = _FIXTURE + "/before"
 _AFTER = _FIXTURE + "/after"
 
 # The checks of each fixture tree: one target per task directory and per probe, and the aggregate.
-_BEFORE_CHECKS = ["1-a", "2-b", "2-b__probe_x", "examples"]
-_AFTER_CHECKS = ["1-a", "2-b", "2-b__probe_x", "3-c", "examples"]
+# Public, as is TASKS_REAL_ROOTS, for the data file of this script's buildrules-query twin
+# (tools/build/side_by_side/defs.bzl `twins_data`).
+TASK_TREE_BEFORE_CHECKS = ["1-a", "2-b", "2-b__probe_x", "examples"]
+TASK_TREE_AFTER_CHECKS = ["1-a", "2-b", "2-b__probe_x", "3-c", "examples"]
 
 # The roots of the real package that do not change with its tree (python/docs/tasks/BUCK).
-_REAL_ROOTS = [
+TASKS_REAL_ROOTS = [
     "docs_publish",
     "docs_repro",
     "examples_py311",
@@ -115,7 +117,7 @@ def task_tree_cases(ctx):
             out.append("tasks: the roots of {} are {}, wanted only {}:examples".format(package, roots(nodes), package))
 
     # every task directory and probe, the added one too, is a target named after it that the row builds
-    for package, nodes, names in [(_BEFORE, before, _BEFORE_CHECKS), (_AFTER, after, _AFTER_CHECKS)]:
+    for package, nodes, names in [(_BEFORE, before, TASK_TREE_BEFORE_CHECKS), (_AFTER, after, TASK_TREE_AFTER_CHECKS)]:
         if sorted(nodes.keys()) != _labels(package, names):
             out.append("tasks: the checks of {} are {}, wanted {}".format(package, sorted(nodes.keys()), _labels(package, names)))
         reached = closure(ctx, package + ":examples")
@@ -125,11 +127,11 @@ def task_tree_cases(ctx):
 
     # the real package: one row for its tasks, beside the targets that never change with the tree
     real = _without_doc_tree(check_nodes(ctx, [TASKS_PACKAGE + ":"], AGGREGATE.split(":")[0] + ":", [p for p, _ in EXCLUDED]))
-    if roots(real) != _labels(TASKS_PACKAGE, _REAL_ROOTS):
+    if roots(real) != _labels(TASKS_PACKAGE, TASKS_REAL_ROOTS):
         out.append("tasks: the roots of {} are {}, wanted {}: a task's target must be reached from :examples, not be a row of its own".format(
             TASKS_PACKAGE,
             roots(real),
-            _labels(TASKS_PACKAGE, _REAL_ROOTS),
+            _labels(TASKS_PACKAGE, TASKS_REAL_ROOTS),
         ))
     # :examples and :pages are not roots of their own: the root :llms reaches both
     via_llms = closure(ctx, TASKS_PACKAGE + ":llms")

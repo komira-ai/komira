@@ -148,8 +148,13 @@ struct Session(Movable):
         var credentials = SessionCredentials()
         var logins = SessionLogins(credentials)
         self.engine = EngineContext(options)
-        self.engine.register_scan_kind(postgres_query_resolver(logins.copy()))
-        self.engine.register_scan_kind(postgres_table_resolver(logins^))
+        # A Postgres scan reads its splits on at most as many connections as
+        # the engine has workers (and never more than the kind's cap of 8).
+        var workers = self.engine.host_profile.thread_count
+        self.engine.register_scan_kind(
+            postgres_query_resolver(logins.copy(), workers)
+        )
+        self.engine.register_scan_kind(postgres_table_resolver(logins^, workers))
         self.engine.register_scan_kind(
             sqlite_table_resolver(SQLITE_BUSY_TIMEOUT_MS)
         )

@@ -21,15 +21,36 @@ speaks what a COPY reader sends:
   STDOUT (FORMAT binary)` of the same two shapes, answered with the binary
   COPY stream of the rows (a table's select names its quoted columns, in the
   order asked, and may end `LIMIT <n>`);
+- the parallel read (docs/design/database_source.md, "Parallel reads"), each
+  answered as Postgres answers it: the `relkind, relpages` row of a table in
+  `pg_class` (`pages={"schema.table": (relkind, relpages)}`, `('r', 0)` for a
+  table not in it) as one text row; `SELECT pg_export_snapshot()` as one text
+  row, a fixed id recorded in `FakePostgres.exported` (not recorded while a test
+  sets `forget_exports`, so that a worker's `SET` is refused); `SET TRANSACTION
+  SNAPSHOT '<id>'`, `SET` for an exported id and SQLSTATE 22023 for any other;
+  a table's COPY with a `WHERE ctid ...` range of whole pages (row i of a
+  table of P pages lies on page floor(i * P / rows)); a query's
+  `SELECT MIN("c"), MAX("c") FROM (<query>\n) AS p`, as a simple query (text
+  row, NULLs when there are no rows) and as a `Parse` / `Describe` (two int8
+  columns); and a query's `COPY (SELECT * FROM (<query>\n) AS p WHERE <range
+  of "c">) TO STDOUT (FORMAT binary)`, the range being `< cut OR IS NULL`,
+  `>= cut AND < cut` or `>= cut`;
 - `Terminate`.
 
 A table is `{"schema.table": (columns, rows)}` and a query text maps to the
 same pair, `columns` being `[(name, type)]` for the types `int8`, `int4`,
 `text`, `float8` and `bool`, and `rows` tuples of Python values (None is
 NULL). Every SQL text a connection sent is in `FakePostgres.sql`, in order,
-and the user and database of every startup in `FakePostgres.startups`. A
+the SQL of each connection, in the order its startup came, in
+`FakePostgres.connections` (a list of lists), every text with the number of
+its connection (its index in `connections`) in one order in
+`FakePostgres.ordered`, and the user and database of
+every startup in `FakePostgres.startups`. A
 connection the fake cannot answer is closed and its reason is in
-`FakePostgres.errors`.
+`FakePostgres.errors`. `FakePostgres.refused_tls` and `auth_failures` count
+the TLS requests and the logins it refused. Each record is made before the
+reply (or the close) the client sees, so a test may read it as soon as its call
+returns.
 """
 
 from __future__ import annotations
@@ -58,7 +79,22 @@ _TYPES = {
 }
 
 _TABLE_SELECT = re.compile(r'SELECT \* FROM "((?:[^"]|"")*)"\."((?:[^"]|"")*)"')
-_COPY_TABLE = re.compile(r'COPY \(SELECT ((?:"(?:[^"]|"")*"(?:, )?)+) FROM "((?:[^"]|"")*)"\."((?:[^"]|"")*)"(?: LIMIT (\d+))?\) TO STDOUT \(FORMAT binary\)')
+_COPY_TABLE = re.compile(
+    r'COPY \(SELECT ((?:"(?:[^"]|"")*"(?:, )?)+) FROM "((?:[^"]|"")*)"\."((?:[^"]|"")*)"'
+    r"(?: WHERE (ctid .*?))?(?: LIMIT (\d+))?\) TO STDOUT \(FORMAT binary\)"
+)
+_CTID_RANGES = (
+    re.compile(r"ctid < '\((\d+),0\)'"),
+    re.compile(r"ctid >= '\((\d+),0\)' AND ctid < '\((\d+),0\)'"),
+    re.compile(r"ctid >= '\((\d+),0\)'"),
+)
+_PAGES = re.compile(r"SELECT relkind, relpages FROM pg_catalog\.pg_class WHERE oid = E'(.*)'::pg_catalog\.regclass", re.DOTALL)
+_BOUNDS = re.compile(r'SELECT MIN\("((?:[^"]|"")*)"\), MAX\("((?:[^"]|"")*)"\) FROM \((.*)\n\) AS p', re.DOTALL)
+_COPY_PARTITION = re.compile(
+    r'COPY \(SELECT \* FROM \((.*)\n\) AS p WHERE "((?:[^"]|"")*)" (.*)\) TO STDOUT \(FORMAT binary\)', re.DOTALL
+)
+_EXPORTED = "00000003-0000001B-1"
+_SET_SNAPSHOT = re.compile(r"SET TRANSACTION SNAPSHOT '([^']*)'")
 _COPY_QUERY = re.compile(r"COPY \((.*?)\n?\) TO STDOUT \(FORMAT binary\)", re.DOTALL)
 
 
@@ -66,8 +102,8 @@ def _message(kind: bytes, body: bytes = b"") -> bytes:
     return kind + struct.pack(">i", len(body) + 4) + body
 
 
-def _error(sqlstate: str, text: str) -> bytes:
-    fields = b"SFATAL\0VFATAL\0C" + sqlstate.encode() + b"\0M" + text.encode() + b"\0\0"
+def _error(sqlstate: str, text: str, severity: str = "FATAL") -> bytes:
+    fields = f"S{severity}\0V{severity}\0C".encode() + sqlstate.encode() + b"\0M" + text.encode() + b"\0\0"
     return _message(b"E", fields)
 
 
@@ -138,9 +174,9 @@ class _Handler(socketserver.BaseRequestHandler):
         rest = self._read(size - 8)
         if code == SSL_REQUEST:
             if fake._context is None:
-                self.sock.sendall(b"N")
                 with fake._lock:
                     fake.refused_tls += 1
+                self.sock.sendall(b"N")
                 return False
             self.sock.sendall(b"S")
             self.sock = fake._context.wrap_socket(self.sock, server_side=True)
@@ -154,6 +190,9 @@ class _Handler(socketserver.BaseRequestHandler):
         user = options.get(b"user", b"").decode()
         with fake._lock:
             fake.startups.append((user, options.get(b"database", b"").decode()))
+            self.log: list[str] = []
+            fake.connections.append(self.log)
+            self.number = len(fake.connections) - 1
         return self._scram(fake, user)
 
     def _scram(self, fake: FakePostgres, user: str) -> bool:
@@ -215,8 +254,7 @@ class _Handler(socketserver.BaseRequestHandler):
                 name, _, rest = body.partition(b"\0")
                 text, _, _ = rest.partition(b"\0")
                 sql = text.decode()
-                with fake._lock:
-                    fake.sql.append(sql)
+                self._record(fake, sql)
                 self._statement = fake._columns_of(sql)
                 if self._statement is None:
                     failed = True
@@ -235,6 +273,12 @@ class _Handler(socketserver.BaseRequestHandler):
             else:
                 raise ValueError(f"message {kind!r}")
 
+    def _record(self, fake: FakePostgres, sql: str) -> None:
+        with fake._lock:
+            fake.sql.append(sql)
+            fake.ordered.append((self.number, sql))
+            self.log.append(sql)
+
     def _row_description(self, columns: list[tuple[str, str]]) -> bytes:
         body = struct.pack(">h", len(columns))
         for name, type_name in columns:
@@ -243,14 +287,34 @@ class _Handler(socketserver.BaseRequestHandler):
         return _message(b"T", body)
 
     def _simple(self, fake: FakePostgres, sql: str) -> None:
-        with fake._lock:
-            fake.sql.append(sql)
+        self._record(fake, sql)
         word = sql.split(None, 1)[0].upper() if sql.strip() else ""
         if word == "BEGIN":
             self.sock.sendall(_message(b"C", b"BEGIN\0") + _message(b"Z", b"T"))
             return
         if word in ("COMMIT", "ROLLBACK"):
             self.sock.sendall(_message(b"C", word.encode() + b"\0") + _message(b"Z", b"I"))
+            return
+        if word == "SET":
+            self._set_snapshot(fake, sql)
+            return
+        text = fake._text_answer(sql)
+        if text is not None:
+            names, rows = text
+            body = struct.pack(">h", len(names))
+            for name in names:
+                body += name.encode() + b"\0" + struct.pack(">ihihih", 0, 0, 25, -1, -1, 0)
+            out = _message(b"T", body)
+            for row in rows:
+                data = struct.pack(">h", len(row))
+                for value in row:
+                    if value is None:
+                        data += struct.pack(">i", -1)
+                    else:
+                        data += struct.pack(">i", len(value.encode())) + value.encode()
+                out += _message(b"D", data)
+            out += _message(b"C", f"SELECT {len(rows)}\0".encode()) + _message(b"Z", b"T")
+            self.sock.sendall(out)
             return
         served = fake._copy_of(sql)
         if served is None:
@@ -272,6 +336,16 @@ class _Handler(socketserver.BaseRequestHandler):
         out += _message(b"C", f"COPY {len(rows)}\0".encode()) + _message(b"Z", b"T")
         self.sock.sendall(out)
 
+    def _set_snapshot(self, fake: FakePostgres, sql: str) -> None:
+        match = _SET_SNAPSHOT.fullmatch(sql)
+        if match is None:
+            self.sock.sendall(_error("42601", "unsupported statement") + _message(b"Z", b"I"))
+        elif match.group(1) in fake.exported:
+            self.sock.sendall(_message(b"C", b"SET\0") + _message(b"Z", b"T"))
+        else:
+            text = f"invalid snapshot identifier: \"{match.group(1)}\""
+            self.sock.sendall(_error("22023", text, "ERROR") + _message(b"Z", b"E"))
+
 
 class _Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
@@ -288,11 +362,17 @@ class FakePostgres:
         tables: dict[str, tuple[list[tuple[str, str]], list[tuple]]] | None = None,
         queries: dict[str, tuple[list[tuple[str, str]], list[tuple]]] | None = None,
         certificate: tuple[str, str] | None = None,
+        pages: dict[str, tuple[str, int]] | None = None,
     ) -> None:
         self.password = password
         self.tables = tables or {}
         self.queries = queries or {}
+        self.pages = pages or {}
         self.sql: list[str] = []
+        self.connections: list[list[str]] = []
+        self.ordered: list[tuple[int, str]] = []
+        self.exported: list[str] = []
+        self.forget_exports = False
         self.startups: list[tuple[str, str]] = []
         self.errors: list[str] = []
         self.auth_failures = 0
@@ -324,20 +404,108 @@ class FakePostgres:
         table = _TABLE_SELECT.fullmatch(sql)
         if table is not None:
             return self.tables.get(f"{_plain(table.group(1))}.{_plain(table.group(2))}")
+        bounds = _BOUNDS.fullmatch(sql)
+        if bounds is not None:
+            served = self.queries.get(bounds.group(3))
+            if served is None or _plain(bounds.group(1)) != _plain(bounds.group(2)):
+                return None
+            if _plain(bounds.group(1)) not in [name for name, _ in served[0]]:
+                return None
+            return [("min", "int8"), ("max", "int8")], []
         return self.queries.get(sql)
+
+    def _text_answer(self, sql: str) -> tuple[list[str], list[tuple[str | None, ...]]] | None:
+        """The column names and text rows of a simple query answered as text."""
+        pages = _PAGES.fullmatch(sql)
+        if pages is not None:
+            name = pages.group(1).replace("\\\\", "\\").replace("''", "'")
+            table = _TABLE_SELECT.fullmatch(f"SELECT * FROM {name}")
+            if table is None:
+                return None
+            kind, count = self.pages.get(f"{_plain(table.group(1))}.{_plain(table.group(2))}", ("r", 0))
+            return ["relkind", "relpages"], [(kind, str(count))]
+        if sql == "SELECT pg_export_snapshot()":
+            with self._lock:
+                if not self.forget_exports:
+                    self.exported.append(_EXPORTED)
+            return ["pg_export_snapshot"], [(_EXPORTED,)]
+        bounds = _BOUNDS.fullmatch(sql)
+        if bounds is not None and self._columns_of(sql) is not None:
+            served = self.queries[bounds.group(3)]
+            index = [name for name, _ in served[0]].index(_plain(bounds.group(1)))
+            values = [row[index] for row in served[1] if row[index] is not None]
+            if not values:
+                return ["min", "max"], [(None, None)]
+            return ["min", "max"], [(str(min(values)), str(max(values)))]
+        return None
 
     def _copy_of(self, sql: str) -> tuple[list[tuple[str, str]], list[tuple]] | None:
         table = _COPY_TABLE.fullmatch(sql)
         if table is not None:
-            served = self.tables.get(f"{_plain(table.group(2))}.{_plain(table.group(3))}")
+            key = f"{_plain(table.group(2))}.{_plain(table.group(3))}"
+            served = self.tables.get(key)
             if served is None:
                 return None
             have = [name for name, _ in served[0]]
             wanted = [_unquote(c) for c in re.findall(r'"(?:[^"]|"")*"', table.group(1))]
             index = [have.index(name) for name in wanted]
-            rows = served[1] if table.group(4) is None else served[1][: int(table.group(4))]
+            rows = served[1]
+            if table.group(4) is not None:
+                pages = self.pages.get(key, ("r", 0))[1]
+                keep = _page_filter(table.group(4))
+                if keep is None:
+                    return None
+                rows = [
+                    row
+                    for i, row in enumerate(rows)
+                    if keep(i * pages // len(rows) if pages > 0 else 0)
+                ]
+            if table.group(5) is not None:
+                rows = rows[: int(table.group(5))]
             return [served[0][i] for i in index], [tuple(row[i] for i in index) for row in rows]
+        part = _COPY_PARTITION.fullmatch(sql)
+        if part is not None:
+            served = self.queries.get(part.group(1))
+            if served is None:
+                return None
+            name = _plain(part.group(2))
+            names = [n for n, _ in served[0]]
+            keep = _value_filter(part.group(2), part.group(3))
+            if name not in names or keep is None:
+                return None
+            at = names.index(name)
+            return served[0], [row for row in served[1] if keep(row[at])]
         query = _COPY_QUERY.fullmatch(sql)
         if query is not None:
             return self.queries.get(query.group(1))
         return None
+
+
+def _page_filter(text: str):
+    """The test of a page number for the ctid range `text`, None when it is no range the client sends."""
+    first = _CTID_RANGES[0].fullmatch(text)
+    if first is not None:
+        return lambda page: page < int(first.group(1))
+    middle = _CTID_RANGES[1].fullmatch(text)
+    if middle is not None:
+        return lambda page: int(middle.group(1)) <= page < int(middle.group(2))
+    last = _CTID_RANGES[2].fullmatch(text)
+    if last is not None:
+        return lambda page: page >= int(last.group(1))
+    return None
+
+
+def _value_filter(quoted: str, text: str):
+    """The test of a column's value for the range `text` of the column written
+    `quoted` (inside its double quotes), None when it is no range the client sends."""
+    column = f'"{quoted}"'
+    first = re.fullmatch(f"< (-?\\d+) OR {re.escape(column)} IS NULL", text)
+    if first is not None:
+        return lambda v: v is None or v < int(first.group(1))
+    middle = re.fullmatch(f">= (-?\\d+) AND {re.escape(column)} < (-?\\d+)", text)
+    if middle is not None:
+        return lambda v: v is not None and int(middle.group(1)) <= v < int(middle.group(2))
+    last = re.fullmatch(f">= (-?\\d+)", text)
+    if last is not None:
+        return lambda v: v is not None and v >= int(last.group(1))
+    return None

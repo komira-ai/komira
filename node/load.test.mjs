@@ -19,6 +19,7 @@ test('the addon exposes exactly its calls', () => {
     'arrowClose',
     'arrowNextBatch',
     'arrowSchema',
+    'bindSource',
     'csvBinding',
     'freeSession',
     'importArrowStream',
@@ -132,6 +133,13 @@ test('a library whose minor promises komira_plan_stream_run (1.12) and lacks it 
   assert.throws(() => addon.load(fake('libkomira_fake_v1_12_no_run.so')), {
     code: 'KOMIRA_MISSING_SYMBOL',
     message: 'libkomira has no symbol komira_plan_stream_run',
+  });
+});
+
+test('a library whose minor promises komira_bound_source (1.15) and lacks it names the missing symbol', () => {
+  assert.throws(() => addon.load(fake('libkomira_fake_v1_15_no_bound.so')), {
+    code: 'KOMIRA_MISSING_SYMBOL',
+    message: 'libkomira has no symbol komira_bound_source',
   });
 });
 

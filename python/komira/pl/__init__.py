@@ -14,7 +14,7 @@
 
 Lazy frames and unbound expressions, as in polars (docs/design/dataframe_surface.md).
 `read_database` and `read_database_uri` read a SQLite file by `sqlite:`
-connection string into a LazyFrame (docs/design/database_source.md): the one
+connection string, or a Postgres database by `postgresql:` string, into a LazyFrame (docs/design/database_source.md): the one
 pair of polars' eager `read_*` names served here, lazily, since polars has no
 lazy database reader.
 A frame is a plan of the package's private node tree. No verb runs a query:
@@ -43,11 +43,13 @@ from ._database import read_database, read_database_uri
 from ._dt import ExprDateTimeNameSpace, from_epoch
 from ._expr import Expr, ExprStringNameSpace, col, concat_str, len, lit, when
 from ._frame import LazyFrame, concat, scan_csv, scan_ipc, scan_ndjson, scan_parquet
+from ._struct import ExprStructNameSpace
 
 __all__ = [
     "Expr",
     "ExprDateTimeNameSpace",
     "ExprStringNameSpace",
+    "ExprStructNameSpace",
     "LazyFrame",
     "col",
     "concat",

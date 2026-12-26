@@ -13,12 +13,20 @@
 # cases are skipped with the reason printed, and libc_kernel_integration
 # checks both sides against the capabilities the process holds (it reads
 # /proc, which a unit test does not).
+#
+# The namespaces, bind_in_netns and the mount API are Linux's: on macOS the
+# cases that make those calls check instead that each answers ENOSYS, by
+# exact text (bind_in_netns naming its setns step). A NUL byte in a mount
+# point is refused before any call, on both.
 # =============================================================================
 
+from std.ffi import ErrNo
 from std.os import mkdir
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from libc.at_calls import OpenFlags, at_cwd, openat
+from libc.errno_text import _errno_text
 from libc.mount_calls import MountAttrs, move_mount, mount_setattr, open_tree_clone
 from libc.namespaces import Namespace, NsListeners, bind_in_netns, setns, unshare
 from libc.owned_fd import OwnedFd
@@ -46,6 +54,12 @@ def _plain_file(d: String) raises -> OwnedFd:
 
 def _no_error() -> SysError:
     return SysError("no error", Int32(0))
+
+
+def _enosys(call: String) -> String:
+    """How a `SysError` of `call` writes when the platform has no such call:
+    `<call>: ENOSYS (errno <this platform's ENOSYS>)`."""
+    return call + ": " + _errno_text(Int32(Int(ErrNo.ENOSYS.value)))
 
 
 def _setns_error(fd: Int32, ns: Namespace) -> SysError:
@@ -105,18 +119,31 @@ def _fd(fd: Int32) -> String:
 def test_setns_with_a_plain_file_is_refused() raises:
     var d = _scratch("setns")
     var file = _plain_file(d)
-    var net = _setns_error(file.raw(), Namespace.NET)
-    assert_true(net.errno == Errno.EINVAL, String(net))
-    assert_equal(String(net), "setns(" + _fd(file.raw()) + ", net): EINVAL (errno 22)")
-    var mnt = _setns_error(file.raw(), Namespace.MOUNT)
-    assert_equal(
-        String(mnt), "setns(" + _fd(file.raw()) + ", mount): EINVAL (errno 22)"
-    )
-    _ = file^
-    var closed = _setns_error(Int32(-1), Namespace.NET)
-    assert_true(closed.errno == Errno.EBADF, String(closed))
-    var unknown = _setns_error(Int32(-1), Namespace(9))
-    assert_true(unknown.errno == Errno.EINVAL, String(unknown))
+    comptime if CompilationTarget.is_macos():
+        var on_mac = _setns_error(file.raw(), Namespace.NET)
+        assert_true(on_mac.errno == Errno.ENOSYS, String(on_mac))
+        assert_equal(String(on_mac), _enosys("setns(" + _fd(file.raw()) + ", net)"))
+        assert_equal(
+            String(_setns_error(file.raw(), Namespace.MOUNT)),
+            _enosys("setns(" + _fd(file.raw()) + ", mount)"),
+        )
+        _ = file^
+        assert_equal(
+            String(_setns_error(Int32(-1), Namespace.NET)), _enosys("setns(fd -1, net)")
+        )
+    else:
+        var net = _setns_error(file.raw(), Namespace.NET)
+        assert_true(net.errno == Errno.EINVAL, String(net))
+        assert_equal(String(net), "setns(" + _fd(file.raw()) + ", net): EINVAL (errno 22)")
+        var mnt = _setns_error(file.raw(), Namespace.MOUNT)
+        assert_equal(
+            String(mnt), "setns(" + _fd(file.raw()) + ", mount): EINVAL (errno 22)"
+        )
+        _ = file^
+        var closed = _setns_error(Int32(-1), Namespace.NET)
+        assert_true(closed.errno == Errno.EBADF, String(closed))
+        var unknown = _setns_error(Int32(-1), Namespace(9))
+        assert_true(unknown.errno == Errno.EINVAL, String(unknown))
     assert_false(Namespace.NET == Namespace.MOUNT)
 
 
@@ -124,14 +151,22 @@ def test_bind_in_netns_with_a_plain_file_names_its_setns_step() raises:
     var d = _scratch("bind")
     var file = _plain_file(d)
     var ports: List[UInt16] = [0, 0]
-    var e = _bind_error(file.raw(), ports)
-    assert_true(e.errno == Errno.EINVAL, String(e))
-    assert_equal(
-        String(e), "bind_in_netns(" + _fd(file.raw()) + "): setns: EINVAL (errno 22)"
-    )
-    _ = file^
-    var closed = _bind_error(Int32(-1), ports)
-    assert_equal(String(closed), "bind_in_netns(fd -1): setns: EBADF (errno 9)")
+    comptime if CompilationTarget.is_macos():
+        var on_mac = _bind_error(file.raw(), ports)
+        assert_true(on_mac.errno == Errno.ENOSYS, String(on_mac))
+        assert_equal(
+            String(on_mac), _enosys("bind_in_netns(" + _fd(file.raw()) + "): setns")
+        )
+        _ = file^
+    else:
+        var e = _bind_error(file.raw(), ports)
+        assert_true(e.errno == Errno.EINVAL, String(e))
+        assert_equal(
+            String(e), "bind_in_netns(" + _fd(file.raw()) + "): setns: EINVAL (errno 22)"
+        )
+        _ = file^
+        var closed = _bind_error(Int32(-1), ports)
+        assert_equal(String(closed), "bind_in_netns(fd -1): setns: EBADF (errno 9)")
 
 
 def test_ns_listeners_hand_out_each_listener_once() raises:
@@ -159,28 +194,51 @@ def test_a_mount_point_holding_a_nul_is_refused() raises:
 
 def test_namespaces_and_mounts_are_refused_without_root() raises:
     var d = _scratch("eperm")
-    var dir = openat(at_cwd(), d, OpenFlags.DIRECTORY | OpenFlags.PATH)
-    assert_equal(String(_unshare_error(Namespace.MOUNT)), "unshare(mount): EPERM (errno 1)")
-    assert_equal(String(_unshare_error(Namespace.NET)), "unshare(net): EPERM (errno 1)")
-    assert_equal(
-        String(_open_tree_error(dir.raw())),
-        "open_tree_clone(" + _fd(dir.raw()) + "): EPERM (errno 1)",
-    )
-    assert_equal(
-        String(_setattr_error(dir.raw(), MountAttrs(True, True))),
-        "mount_setattr(" + _fd(dir.raw()) + ", read_only True, no_exec True):"
-        " EPERM (errno 1)",
-    )
-    assert_equal(
-        String(_setattr_error(dir.raw(), MountAttrs(False, False))),
-        "mount_setattr(" + _fd(dir.raw()) + ", read_only False, no_exec"
-        " False): EPERM (errno 1)",
-    )
-    assert_equal(
-        String(_move_error(dir.raw(), d)),
-        "move_mount(" + _fd(dir.raw()) + ", '" + d + "'): EPERM (errno 1)",
-    )
-    _ = dir^
+    comptime if CompilationTarget.is_macos():
+        # macOS has no O_PATH: the directory is opened to read.
+        var on_mac = openat(at_cwd(), d, OpenFlags.DIRECTORY | OpenFlags.READ_ONLY)
+        var u = _unshare_error(Namespace.MOUNT)
+        assert_true(u.errno == Errno.ENOSYS, String(u))
+        assert_equal(String(u), _enosys("unshare(mount)"))
+        assert_equal(String(_unshare_error(Namespace.NET)), _enosys("unshare(net)"))
+        assert_equal(
+            String(_open_tree_error(on_mac.raw())),
+            _enosys("open_tree_clone(" + _fd(on_mac.raw()) + ")"),
+        )
+        assert_equal(
+            String(_setattr_error(on_mac.raw(), MountAttrs(True, True))),
+            _enosys(
+                "mount_setattr(" + _fd(on_mac.raw()) + ", read_only True, no_exec True)"
+            ),
+        )
+        assert_equal(
+            String(_move_error(on_mac.raw(), d)),
+            _enosys("move_mount(" + _fd(on_mac.raw()) + ", '" + d + "')"),
+        )
+        _ = on_mac^
+    else:
+        var dir = openat(at_cwd(), d, OpenFlags.DIRECTORY | OpenFlags.PATH)
+        assert_equal(String(_unshare_error(Namespace.MOUNT)), "unshare(mount): EPERM (errno 1)")
+        assert_equal(String(_unshare_error(Namespace.NET)), "unshare(net): EPERM (errno 1)")
+        assert_equal(
+            String(_open_tree_error(dir.raw())),
+            "open_tree_clone(" + _fd(dir.raw()) + "): EPERM (errno 1)",
+        )
+        assert_equal(
+            String(_setattr_error(dir.raw(), MountAttrs(True, True))),
+            "mount_setattr(" + _fd(dir.raw()) + ", read_only True, no_exec True):"
+            " EPERM (errno 1)",
+        )
+        assert_equal(
+            String(_setattr_error(dir.raw(), MountAttrs(False, False))),
+            "mount_setattr(" + _fd(dir.raw()) + ", read_only False, no_exec"
+            " False): EPERM (errno 1)",
+        )
+        assert_equal(
+            String(_move_error(dir.raw(), d)),
+            "move_mount(" + _fd(dir.raw()) + ", '" + d + "'): EPERM (errno 1)",
+        )
+        _ = dir^
     assert_false(MountAttrs(True, False) == MountAttrs(False, False))
 
 
