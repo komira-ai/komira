@@ -100,7 +100,7 @@ from row_format.row_block import (
 @always_inline
 def _append_bytes(mut buf: List[UInt8], s: String):
     """Append all bytes of `s` to `buf`. No copy of `s` itself; bytes
-    are read in-place via `s[byte=i]` (typed-byte projection)."""
+    are read in place from `s.as_bytes()`."""
     var n = s.byte_length()
     for i in range(n):
         buf.append(s.as_bytes()[i])
