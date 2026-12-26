@@ -243,6 +243,8 @@ def test_a_custom_ca_is_trusted_for_the_endpoint_it_signed() raises:
     except e:
         raise Error("the GET from " + endpoint + " failed: " + String(e))
     var served = server^.wait()
+    # The lane runs the server: it lives until the server is done.
+    lane.shutdown()
     assert_equal(String(unsafe_from_utf8=Span(got)), "over a private CA")
     assert_true(meta.etag.byte_length() > 0)
     # Every connection the store made completed its handshake.
@@ -272,6 +274,8 @@ def test_an_unknown_ca_is_refused_before_a_request_is_sent() raises:
     except e:
         assert_equal(StoreError.kind_of(String(e)), STORE_ERR_TRANSPORT, String(e))
     var served = server^.wait()
+    # The lane runs the server: it lives until the server is done.
+    lane.shutdown()
     assert_equal(served.seen(), "answered=0 handshakes=0")
 
 
