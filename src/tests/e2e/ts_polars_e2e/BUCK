@@ -90,6 +90,16 @@ _COPIES = {
     "trips.ndjson": "fixtures/trips.ndjson",
 }
 
+# The CSV copy is also the table of the reshape programs, whose answers are
+# komira.pl's (node/tests/reshape_programs.ts).
+export_file(
+    name = "fixtures/trips.csv",
+    visibility = [
+        "komira//node:",
+        "komira//python/tests:",
+    ],
+)
+
 # The trips and events tables as Parquet and DuckDB's answer to each program, written by
 # the pinned DuckDB (sql/trips.sql, sql/answers.sql). Nothing komira builds is
 # an input of an answer.
