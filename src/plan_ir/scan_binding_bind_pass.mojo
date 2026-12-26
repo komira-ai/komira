@@ -207,6 +207,7 @@ from plan_expr.expr import (
     EXPR_STRING_FN_N,
     EXPR_UDF_CALL,
     EXPR_UDF_APPLY,
+    EXPR_ZONE_CONVERT,
     expr_tag_name,
 )
 from plan_ir.logical_plan import (
@@ -599,6 +600,12 @@ def bind_expr_inmem_payloads(
             return 0
         return bind_expr_inmem_payloads(
             registry, expr._date_add.value().child[]
+        )
+    if tag == EXPR_ZONE_CONVERT:
+        if not expr._zone_convert:
+            return 0
+        return bind_expr_inmem_payloads(
+            registry, expr._zone_convert.value().child[]
         )
     if tag == EXPR_MATH_FN:
         if not expr._math_fn:

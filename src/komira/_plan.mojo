@@ -113,6 +113,7 @@ from plan_proto.plan import (
     WireWhen,
     WireWhenCase,
     WireWriteTarget,
+    WireZoneConvert,
 )
 from plan_proto.plan_vocabulary import (
     AggFn,
@@ -271,6 +272,7 @@ def _expr(arm: Int) -> WireExpr:
         List[WireStructField](), List[WireStructFieldIdx](), List[WireMapGet](), List[WireJsonExtract](), None,
         List[WireStringFn](), List[WireStringFnN](), List[WireUdfCall](), List[WireUdfApply](),
         List[WireRoundDigits](), List[WireDateAdd](),
+        List[WireZoneConvert](),
     )
 
 
@@ -283,7 +285,7 @@ def col_ref(name: String) -> WireExpr:
 def _scalar(kind: Int, dtype: Int, int_val: Int64, float_val: Float64, string_val: String, bool_val: Bool) -> WireScalar:
     return WireScalar(
         DTypeCode(dtype), int_val, float_val, string_val, bool_val, ScalarKind(kind), 0, 0, 0, 0, 0, 0,
-        DTypeCode(0), 0, 0, 0, ScalarTimeUnit(ScalarTimeUnit.SCALAR_TIME_UNIT_MICRO), 0, 0,
+        DTypeCode(0), 0, 0, 0, ScalarTimeUnit(ScalarTimeUnit.SCALAR_TIME_UNIT_MICRO), 0, 0, None,
     )
 
 

@@ -1231,7 +1231,8 @@ def _is_cse_eligible(expr: Expr) -> Bool:
       EXPR_REGEXP (UDF-shaped per row but pattern is plan-literal;
       deferred — easy to re-enable), EXPR_STRUCT_FIELD* /
       EXPR_MAP_GET / EXPR_JSON_EXTRACT / EXPR_EXTRACT (nested / temporal
-      extractors with arrow-side state; deferred).
+      extractors with arrow-side state; deferred), EXPR_ZONE_CONVERT
+      (a zone conversion; deferred).
     """
     if expr.tag == EXPR_COL_REF or expr.tag == EXPR_COL_IDX or expr.tag == EXPR_LITERAL:
         return True

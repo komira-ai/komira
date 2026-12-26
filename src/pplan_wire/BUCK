@@ -17,6 +17,7 @@ mojo_library(
         "tests/test_pplan_wire_golden_bytes.mojo",
         "tests/test_pplan_wire_hostile_bytes.mojo",
         "tests/test_pplan_wire_roundtrip.mojo",
+        "tests/test_pplan_wire_versions.mojo",
     ],
     # Declared data is staged at its repository path, and each test opens it
     # by that path: the test runs with the staged data as its current
@@ -27,6 +28,7 @@ mojo_library(
             "tests/fixtures/golden/scan_bare.hex",
             "tests/fixtures/golden/scan_full.hex",
         ],
+        "tests/test_pplan_wire_versions.mojo": glob(["tests/fixtures/golden/*.hex", "tests/fixtures/golden_v2/*.hex"]),
     },
     visibility = ["PUBLIC"],
 )
