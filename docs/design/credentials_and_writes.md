@@ -947,8 +947,8 @@ catalog, with `write_table`. There is no
     directory, the tree DuckDB writes (`sdk_exec/engine_write_partitioned.mojo` says what it holds).
     The target must not exist or must be an empty directory; anything else is `COPY_TARGET_EXISTS`.
     A plan writes the same tree when its `WireWriteTarget` carries `partition_by` (field 5, format
-    version 7), which is what the write terminals (pandas' `partition_cols=`, polars'
-    `sink_parquet(partition_by=)`) will set.
+    version 7), which is what the Parquet write terminals set (pandas' `to_parquet(partition_cols=)`,
+    polars' and the Mojo SDK's `sink_parquet(partition_by=)`).
   - SQL `COPY` to CSV also takes DuckDB's CSV options: `DELIMITER` (`DELIM`, `SEP`), `QUOTE`,
     `ESCAPE`, `NULL` (`NULLSTR`), `HEADER false`, `DATEFORMAT` and `TIMESTAMPFORMAT`
     (`sql_copy_options`, `csv.csv_write_dialect`). They are not fields of `WireWriteTarget`: the plan

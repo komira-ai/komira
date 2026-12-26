@@ -1086,7 +1086,13 @@ class DataFrame:
         """The frame's rows, run now: what `Session.register` registers."""
         return self.materialize()
 
-    def to_parquet(self, path: str | os.PathLike[str], *, compression: str | None = "snappy") -> None:
+    def to_parquet(
+        self,
+        path: str | os.PathLike[str],
+        *,
+        compression: str | None = "snappy",
+        partition_cols: str | list[str] | tuple[str, ...] | None = None,
+    ) -> None:
         """Runs the frame's plan and writes all its rows to the Parquet file
         `path`, in the frame's order when it is ordered. `compression` is
         "snappy" (the default), "gzip", "zstd", "lz4" or None. The file is
@@ -1095,10 +1101,23 @@ class DataFrame:
         resolved against the working directory now and `~` is expanded. The
         engine's refusal raises its error: a URL (`UnsupportedOperation`,
         `STORAGE_URL_REFUSED`), a directory that is not there (`StorageError`),
-        a column type the writer does not write (`UnsupportedOperation`)."""
+        a column type the writer does not write (`UnsupportedOperation`).
+
+        `partition_cols`, a column name or a list of them, writes `path` as a
+        Hive-partitioned directory instead, the tree SQL `COPY ... (PARTITION_BY
+        (...))` writes: one `column=value` level per name, in order, one
+        `data_0.parquet` in each directory, the partition columns kept out of
+        the files. `path` must not exist or be an empty directory
+        (`UnsupportedOperation`, `COPY_TARGET_EXISTS`), and its parent must
+        exist (`StorageError`). A name the frame lacks is a `KeyError`, an
+        empty list or a name given twice a `ValueError`, and naming every
+        column is refused (`UnsupportedOperation`), each before anything
+        runs; a partition column of a float or other type the directory names
+        do not hold is refused by the engine (`COPY_TYPE_UNSUPPORTED`)."""
         dest = _write.destination(path, "to_parquet")
         codec = _write.parquet_codec(compression)
-        _write.write(self._session, self._plan, self._sources, dest, "parquet", codec)
+        by = _write.partition_columns("to_parquet", "partition_cols", partition_cols, self._plan.columns)
+        _write.write(self._session, self._plan, self._sources, dest, "parquet", codec, by)
 
     def to_csv(
         self,

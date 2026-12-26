@@ -1060,15 +1060,17 @@ polars-shaped (`kpl`):
 
 Plan: the envelope's `write_target`, Parquet.
 
-Engine today: run by `run_plan_write`: libkomira's plan entry writes a local Parquet file, the bytes SQL's `COPY ... TO` writes, and answers `Count`.
+Engine today: run by `run_plan_write`: libkomira's plan entry writes a local Parquet file, the bytes SQL's `COPY ... TO` writes, and answers `Count`. With partition columns on the write target (`WireWriteTarget.partition_by`, format version 7) it writes the Hive-partitioned directory SQL's `COPY ... (PARTITION_BY (...))` writes.
 
 pandas-shaped (`km`):
 
 - `df.to_parquet(path)`
+- `df.to_parquet(path, partition_cols=[...])`, or one name as a str
 
 polars-shaped (`kpl`):
 
 - `lf.sink_parquet(path)`; `compression` zstd by default
+- `lf.sink_parquet(path, partition_by=[...])`, or one name as a str
 
 ## Verbs that reach a capability through another row
 

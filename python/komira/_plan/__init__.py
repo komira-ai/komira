@@ -14,8 +14,8 @@ binding bytes of `komira_csv_binding`, `komira_json_binding` and
 and `expr_field` the output field the engine derives for it. An input schema
 is a sequence of `WireField`.
 
-A `Write` root becomes the envelope's `write_target`, and the envelope's format
-version the one that carries it.
+A `Write` root becomes the envelope's `write_target`, with its partition
+columns, and the envelope's format version the one that carries it.
 
 A call of a user function and a `MapBatches` node name a `UdfRef` by its index in
 `WirePlanEnvelope.udfs` (komira/_plan/_udf.py).

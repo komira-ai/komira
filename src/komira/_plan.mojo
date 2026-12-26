@@ -193,6 +193,11 @@ comptime WRITE_FORMAT_VERSION: UInt32 = 5
 """The envelope version of a plan with a write target, the version that
 carries one."""
 
+comptime PARTITIONED_FORMAT_VERSION: UInt32 = 7
+"""The envelope version of a plan whose write target carries partition
+columns (`WireWriteTarget.partition_by`), the version that carries them
+(`plan_wire.PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION`)."""
+
 # A verb's kind.
 comptime FILTER = 0
 comptime SELECT = 1
@@ -976,13 +981,24 @@ def head(var input: Node, n: Int) raises KomiraError -> Node:
 def write_target(path: String, file_format: Int, codec: Int) -> WireWriteTarget:
     """A write of the plan's rows to the file `path`, as `file_format` (a
     WriteFormat) compressed with `codec` (a WriteCompression)."""
-    return WireWriteTarget(path, WriteFormat(file_format), WriteCompression(codec), List[String]())
+    return write_target(path, file_format, codec, List[String]())
+
+
+def write_target(path: String, file_format: Int, codec: Int, var partition_by: List[String]) -> WireWriteTarget:
+    """A write of the plan's rows to `path`, as `file_format` (a WriteFormat)
+    compressed with `codec` (a WriteCompression): a file, or with
+    `partition_by` not empty a Hive-partitioned directory with one level per
+    column, in order."""
+    return WireWriteTarget(path, WriteFormat(file_format), WriteCompression(codec), partition_by^)
 
 
 def envelope(var node: Node, var target: Optional[WireWriteTarget] = None) -> WirePlanEnvelope:
-    """The envelope of `node`'s plan: of version 4, or of version 5 with
-    `target`."""
-    var version = WRITE_FORMAT_VERSION if target else FORMAT_VERSION
+    """The envelope of `node`'s plan: of version 4, of version 5 with
+    `target`, or of version 7 with a `target` that carries partition
+    columns."""
+    var version = FORMAT_VERSION
+    if target:
+        version = PARTITIONED_FORMAT_VERSION if len(target.value().partition_by) > 0 else WRITE_FORMAT_VERSION
     return WirePlanEnvelope(version, node.plan.copy(), target^, List[UdfRef]())
 
 

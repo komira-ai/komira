@@ -190,8 +190,10 @@ struct LazyFrame(Copyable, Movable):
         return run_frame_reporting(session._lib, session._ctx, self._scan, self._verbs, progress, name)
 
     # Each sink runs the query in a new Session, as `collect` does, and the
-    # library writes its rows to the file `path`: a local path, made absolute
-    # now as `files` makes it, or a URL, which the library refuses by name
+    # library writes its rows to the file `path` (for `sink_parquet` with
+    # `partition_by`, the directory `path`, as its docstring says): a local
+    # path, made absolute now as `files` makes it, or a URL, which the
+    # library refuses by name
     # (STORAGE_URL_REFUSED). The format follows the sink and the codec
     # `compression`, never the file's extension. The library writes the file
     # whole or not at all: an existing file is replaced, or left as it was
@@ -209,15 +211,53 @@ struct LazyFrame(Copyable, Movable):
         maintain_order: Bool = True,
         mkdir: Bool = False,
         lazy: Bool = False,
+        partition_by: List[String] = List[String](),
     ) raises KomiraError:
         """Writes the rows to the Parquet file `path`, with the frame's column
         names and types. `compression` is "zstd" (polars' default),
         "snappy", "gzip", "lz4" or "uncompressed"; `compression_level`,
-        `mkdir=True` and `lazy=True` are refused."""
+        `mkdir=True` and `lazy=True` are refused.
+
+        With `partition_by` not empty, `path` is written as a Hive-partitioned
+        directory instead, the tree SQL `COPY ... (PARTITION_BY (...))`
+        writes: one `column=value` level per name, in order, one
+        `data_0.parquet` in each directory, the partition columns kept out of
+        the files. `path` must not exist or be an empty directory
+        (COPY_TARGET_EXISTS, at BIND), and its parent must exist
+        (STORAGE_NOT_FOUND, at BIND). The library refuses a name the frame
+        does not have (PLAN_WIRE_PARTITION_COLUMN_MISSING, at PARSE, naming
+        it and the frame's columns), a name given twice and a list of every
+        column (PLAN_WIRE_UNSUPPORTED_WRITE_TARGET, at PARSE), and a float or
+        other column the directory names do not hold (COPY_TYPE_UNSUPPORTED),
+        each before anything is written."""
         var dest = path_of(path)
         write_options("sink_parquet", compression_level, mkdir, lazy)
         var codec = parquet_codec(compression)
-        self._write(write_target(dest, WriteFormat.WFMT_PARQUET, codec))
+        self._write(write_target(dest, WriteFormat.WFMT_PARQUET, codec, partition_by.copy()))
+
+    def sink_parquet(
+        self,
+        path: String,
+        *,
+        partition_by: String,
+        compression: String = "zstd",
+        compression_level: Optional[Int] = None,
+        maintain_order: Bool = True,
+        mkdir: Bool = False,
+        lazy: Bool = False,
+    ) raises KomiraError:
+        """`sink_parquet` partitioned by the one column `partition_by`."""
+        var by = List[String]()
+        by.append(partition_by)
+        self.sink_parquet(
+            path,
+            compression=compression,
+            compression_level=compression_level,
+            maintain_order=maintain_order,
+            mkdir=mkdir,
+            lazy=lazy,
+            partition_by=by^,
+        )
 
     def sink_csv(
         self,
