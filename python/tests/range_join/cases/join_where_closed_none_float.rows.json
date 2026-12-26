@@ -1,0 +1,8 @@
+[
+	{"id":1,"reading":5,"level":0.5,"id_right":1,"band":"low","lo":0,"hi":9},
+	{"id":2,"reading":10,"level":1.0,"id_right":1,"band":"low","lo":0,"hi":9},
+	{"id":3,"reading":19,"level":19.5,"id_right":4,"band":"wide","lo":12,"hi":22},
+	{"id":4,"reading":25,"level":2.5,"id_right":1,"band":"low","lo":0,"hi":9},
+	{"id":6,"reading":null,"level":3.0,"id_right":1,"band":"low","lo":0,"hi":9},
+	{"id":9,"reading":15,"level":12.0,"id_right":2,"band":"mid","lo":10,"hi":19}
+]

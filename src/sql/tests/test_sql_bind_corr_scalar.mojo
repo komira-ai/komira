@@ -193,7 +193,7 @@ def test_a_count_is_coalesced_and_aggregates_are_numbered_in_order() raises:
     assert_true(value.find("ColRef(__corr0_a1)") >= 0, value)
     assert_true(value.find("Literal(ScalarValue(int64, 0))") >= 0, value)
     var plain = _inner("SELECT k FROM t WHERE v > (SELECT max(w) FROM u WHERE u.k = t.k)")
-    assert_equal(plain.find("Literal(ScalarValue(int64, 0))"), -1, plain)
+    assert_false("Literal(ScalarValue(int64, 0))" in plain, plain)
     var col = _inner("SELECT k FROM t WHERE v > (SELECT count(w) FROM u WHERE u.k = t.k)")
     var col_value = String(col[byte=0:col.find("\n")])
     assert_true(col_value.find("Literal(ScalarValue(int64, 0))") >= 0, col_value)
@@ -308,6 +308,26 @@ def test_names_outer_and_extract_aggs_descend_every_node_kind() raises:
     )
 
 
+def test_inner_predicates_bind_null_safe_tests() raises:
+    _inner_has(
+        "SELECT k FROM t WHERE v > (SELECT max(w) FROM u WHERE u.k = t.k AND u.w IS DISTINCT FROM u.g)",
+        ["UnaryOp(NOT, BinaryOp(OR", "UnaryOp(IS_NULL, ColRef(w))", "BinaryOp(EQ, ColRef(w), ColRef(g))"],
+    )
+    _inner_has(
+        "SELECT k FROM t WHERE v > (SELECT max(w) FROM u WHERE u.k = t.k AND u.w > 1 IS NOT TRUE)",
+        ["BinaryOp(OR, UnaryOp(IS_NULL, BinaryOp(GT, ColRef(w)", "UnaryOp(NOT, BinaryOp(GT, ColRef(w)"],
+    )
+    _refused(
+        "SELECT k FROM t WHERE v > (SELECT max(w) FROM u WHERE u.k = t.k AND u.w IS TRUE)",
+        "SQL not supported: `IS [NOT] TRUE` / `IS [NOT] FALSE` over an operand that"
+        " is not a BOOLEAN. DuckDB casts the operand to BOOLEAN first (`1 IS TRUE`"
+        " is true), and this engine has no cast to BOOLEAN, so only a BOOLEAN"
+        " operand is served; a column of another type can be compared instead"
+        " (`i <> 0`). An operand whose type is not known here, such as an"
+        " outer-query column inside a subquery, is refused too.",
+    )
+
+
 def test_unserved_bodies_are_refused_by_name() raises:
     var shape = _CORR + "with GROUP BY, HAVING, DISTINCT, ORDER BY, LIMIT or OFFSET in its body"
     _refused("SELECT k FROM t WHERE v > (SELECT max(w) FROM u WHERE u.k = t.k GROUP BY g)", shape)
@@ -366,9 +386,9 @@ def _filter_text(sql: String) raises -> String:
 def test_a_decimal_compared_with_a_float_is_cast_to_the_float() raises:
     var cast64 = "Cast(ColRef(dc)"
     var lit = _filter_text("SELECT k FROM m WHERE dc < 1e-2")
-    assert_equal(lit.find("Cast("), -1, lit)
+    assert_false("Cast(" in lit, lit)
     var konst = _filter_text("SELECT k FROM m WHERE dc < -CAST(1 AS DOUBLE) / 4.0")
-    assert_equal(konst.find("Cast(ColRef(dc)"), -1, konst)
+    assert_false("Cast(ColRef(dc)" in konst, konst)
     var t1 = _filter_text("SELECT k FROM m WHERE dc < f")
     assert_true(t1.find(cast64) >= 0, t1)
     assert_true(t1.find("float64") >= 0, t1)
@@ -386,7 +406,7 @@ def test_a_decimal_compared_with_a_float_is_cast_to_the_float() raises:
     assert_true(t7.find(cast64) >= 0, t7)
     # Not a DECIMAL against a float: no cast.
     var t8 = _filter_text("SELECT k FROM m WHERE dc > 1 AND f > k AND dc <> (SELECT max(dc) FROM m)")
-    assert_equal(t8.find("Cast("), -1, t8)
+    assert_false("Cast(" in t8, t8)
     # An operand the typing schema does not hold (an outer column of an
     # EXISTS body) is left as written.
     var t9 = _got("SELECT k FROM t WHERE EXISTS (SELECT * FROM m WHERE m.dc < t.v)")

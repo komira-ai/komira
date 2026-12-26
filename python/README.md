@@ -70,7 +70,7 @@ import pyarrow.parquet as pq
 import komira
 
 print(komira.__version__)     # the installed version
-print(komira.abi_version())   # the engine's C ABI version: 1013 is 1.13
+print(komira.abi_version())   # the engine's C ABI version: 1015 is 1.15
 
 # A small Parquet file to query: six days of weather in three cities.
 weather = pa.table({
@@ -117,7 +117,7 @@ It prints:
 
 ```text
 0.1.1623
-1013
+1015
 [{'days': 6, 'rain': 9.5}]
 city: string
 days: int64 not null
@@ -249,6 +249,18 @@ package, and each compares what it prints with that file, every line.
   - A credential of another store than the location's, and a setting or a
     credential other than `AMBIENT` on a local path, raise `ValueError` when
     the source is built.
+  - A source is also what the Parquet readers take: `komira.read_parquet(source)` and
+    `komira.pl.scan_parquet(source)`, local or of an object store. The reader
+    seals the credential and binds the source on the session under a new
+    name, `#frame-source-<n>`. For an object store the frame's plan holds that
+    name, the object keys and the schema, never a credential, an endpoint or
+    a bucket; for a local path it holds the files' paths.
+    `komira.read_csv`, `read_json`, `komira.pl.scan_csv` and `scan_ndjson`
+    read a source of a local path as that path, and refuse one of an object
+    store (`UnsupportedOperation`, `BIND_SOURCE_UNSUPPORTED`: the engine does
+    not read CSV or JSON objects from an object store yet) and one of any
+    other URL, `https://` among them (`STORAGE_URL_REFUSED`). A frame source
+    needs libkomira ABI 1.15.
   - The page [How do I read Parquet or CSV files from S3?](https://github.com/komira-ai/komira/blob/main/python/docs/tasks/31-read-parquet-csv-files-s3/page.md)
     shows a complete program, which the pull request check runs.
 - `Session.sql(query)` runs one SQL statement over the session's tables and
@@ -390,7 +402,7 @@ by `import komira`.
 - Iceberg tables: reading one, and writing to one by its name in a catalog.
 - Of object stores: `https://` locations, CSV or JSON objects,
   a URL written in the SQL text (`FROM 's3://...'`), the DataFrame readers
-  on a URL, `COPY ... TO` a URL, the process's own identity (`AMBIENT`),
+  on a URL string (a `komira.files` source is read, for Parquet), `COPY ... TO` a URL, the process's own identity (`AMBIENT`),
   `ANONYMOUS` or `AwsProfile` on `s3://`, and `ANONYMOUS` or
   `GcpServiceAccount` on `gs://` (komira-ai/komira#2337).
 - Python user functions: no verb takes one and no query runs one yet.
@@ -428,6 +440,7 @@ The package's layout and API are designed in
 | `komira/_series.py` | `Series`: an expression node over its frame's columns and the field the engine derives for it, bound to the frame and its generation |
 | `komira/_session.py` | `Session` with `register_parquet`, `register_csv`, `register_json`, `register` (a frame's rows, or an object's Arrow C stream, drained by `komira_register_arrow_stream`), `add_sql_binding` (which seals the source's credential, then calls `komira_add_sql_binding`, under one hold of the lock) and `sql`, `Result` (whose notebook display reads its stream at most one batch past the tenth row and puts back a reader that replays those batches before the rest, so the result stays unread), and the session's private `_seal_credential`, which defines a credential on the session through `komira_credential_add`, `_set` and `_seal`; the private calls a frame makes (`_parquet_schema`, `_csv_binding`, `_json_binding`, `_arrow_binding`, `_plan_stream`, `_plan_write`, `_plan_render`), each under the session's lock; and `default_session()`, the process's default session |
 | `komira/_sources.py` | `files(location, *, credential=AMBIENT, endpoint=None, region=None, url_style=None)`, a file source: checked when built (types; a credential that fits the location's store; no setting on a local path, which is made absolute), its credential's secrets shown as `<set>`, no pickle or copy, and `_wire()`, its `WireBoundSource` bytes (src/plan_proto/bound_source.proto), which carry the credential's name and never a value |
+| `komira/_text_numbers.py` | a cast from a string to a number as each skin's library reads text: `pandas_cast` holds the text to Python's `int()` and `float()` grammar and `polars_cast` to polars', each with a `Regexp` before the engine's `Cast`, so other text fails the query naming it (or is null under polars' `strict=False`) |
 | `komira/_unpivot.py` | the plan of `melt` and of `komira.pl`'s `unpivot`: a `Union` of one `Project` per value column, the value columns checked to be of one type, and an integer, float or bool one that never holds a missing value read through a `try_cast` to its own type when another can (other types of mixed nullability refused) |
 | `komira/_verbs.py` | argument checks, literals and nodes of the pandas-shaped frame's verbs that the verbs share or that are too long for `komira/_frame.py`, which calls them; its module docstring describes the longer ones, one bullet per verb |
 | `komira/_write.py` | the write terminals' shared path: the destination (`None` refused, a URL passed on for the engine to refuse by name, any other path made absolute at the call with `~` expanded), each verb's `compression` to the engine's codec (`'infer'` from the extension), `unsupported`, the refusal of an argument at a value komira does not write, and `write`, which encodes the frame's plan under a `WriteTarget` and runs it through the session's `_plan_write` |
@@ -438,7 +451,7 @@ The package's layout and API are designed in
 | `task_examples.bzl` | `task_examples`, the wheel test of each common-task example and probe of `docs/tasks/`; the pages' check against the catalogue (`docs/tasks/catalogue.json`) is `task_pages_check` of `tools/build/readme_examples/task_pages.bzl`, shared with the other forms' trees |
 | `docs/reference/` | the API reference, generated by Sphinx autodoc from the installed wheel's docstrings, exactly `komira.__all__` and `komira.pl.__all__`; it fails on a public name with no docstring and on any Sphinx warning ([docs/reference/README.md](https://github.com/komira-ai/komira/blob/main/python/docs/reference/README.md)) |
 | `docs/tasks/` | the Python examples of the common data-analysis tasks, one directory `<rank>-<slug>/` per task with `example.py`, `expected_output.txt` and `page.md`, and `BUCK`, which runs each example against the installed wheel ([docs/tasks/README.md](https://github.com/komira-ai/komira/blob/main/docs/tasks/README.md)) |
-| `site/` | the committed copies of the site's generated pages, the Python and TypeScript references, each held to its generator's output byte for byte ([site/README.md](https://github.com/komira-ai/komira/blob/main/python/site/README.md)) |
+| `site/` | the site's output, `:site`: the Python and TypeScript references, each built from source by its generator, and `:site_test`, which holds the output to them; nothing generated is checked in ([site/README.md](https://github.com/komira-ai/komira/blob/main/python/site/README.md)) |
 | `pythons.bzl` | the supported Pythons, the one list of them (Supported Pythons, below) |
 | `CHANGELOG.md` | what the releases it keeps added or changed, newest first, and how a change gets an entry (Changelog entries, below) |
 | `changelog.d/` | the entries no kept release holds yet, one file `<slug>.md` for each change |

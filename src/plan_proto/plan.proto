@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package komira.plan.v1;
 
+import "komira/plan/v1/bound_source.proto";
 import "komira/plan/v1/plan_vocabulary.proto";
 
 // THE MESSAGE LAYER — a `LogicalPlan` as BYTES.
@@ -443,6 +444,14 @@ message WireScanBinding {
   // v1: the codec RAISES if it is populated, rather than dropping it. See the
   // plan_wire codec's coverage ledger.
   bool has_stats = 15;
+  // How to reach and authenticate this source: the NAME of a credential the
+  // session sealed, never a value. ABSENT means a source that needs none (a
+  // local file). A database binding sets only `access.credential`; its
+  // `endpoint`, `region`, `addressing` and `signing_service` stay empty, and a
+  // decoder refuses a binding that sets one. A plan carrying this field declares
+  // `WirePlanEnvelope.format_version` 6 (see there): a reader that skips it
+  // would run a remote source with no login, or fail with no reason given.
+  WireSourceAccess access = 17;
 }
 
 // `scan_source.parquet_source.ParquetSource`.
@@ -465,9 +474,24 @@ message WireParquetSource {
   bool hive_dir_scan = 8;
   // `hive_predicate: Optional[PartitionPredicatePod]` and
   // `fs_descriptor: FsDescriptorPod`. Presence only in v1 — the codec RAISES
-  // on a populated predicate or a non-local descriptor rather than dropping.
+  // on a populated predicate, and on a non-local descriptor of a scan that
+  // names no `bound_source`, rather than dropping.
   bool has_hive_predicate = 9;
   bool fs_is_local = 10;
+  // 11 is held for the credentials design's `WireSourceAccess access`
+  // (docs/design/credentials_and_writes.md, decision 4); no line here claims
+  // it.
+  //
+  // The NAME of a source bound on the session that runs the plan
+  // (`komira_bind_source`), never a credential or a value. When set, `paths`
+  // are keys within that source's store and bucket, `fs_is_local` is false,
+  // and the reader takes the store, the bucket and the credential's name from
+  // the session's binding of that name. A reader with no such binding refuses
+  // the scan by name (`BIND_NAME_UNBOUND`). A reader that predates this field
+  // skips it, sees `fs_is_local` false and refuses the scan
+  // (`PLAN_WIRE_UNSUPPORTED_REMOTE_FS`), so the field raises no format
+  // version.
+  optional string bound_source = 12;
 }
 
 message WirePartitionValueRow {
@@ -697,6 +721,18 @@ message WireExtract {
   // exist rather than failing.
   ExtractField unit = 1;
   WireExpr child = 2;
+}
+
+// `DateAddData` — `EXPR_DATE_ADD`, a DATE32 column moved by calendar months
+// (the day of month clamped to the month's last day) and THEN by days. SQL
+// `date_col + INTERVAL ...` and `date_col +/- n` lower to it.
+message WireDateAdd {
+  WireExpr child = 1;
+  // Calendar months to add; negative subtracts. Zero is a meaningful value
+  // (a days-only shift), and proto3 omits it from the bytes.
+  int32 months = 2;
+  // Days to add after the month step; negative subtracts.
+  int32 days = 3;
 }
 
 // `MathFnData` — `EXPR_MATH_FN`, UNARY scalar math (sin / cos / sqrt / asin /
@@ -1174,6 +1210,9 @@ message WireExpr {
     // stay one apart exactly as every arm above does — see the ordinal
     // warning on the `extract` arm.
     WireRoundDigits round_digits = 28;
+    // Field 29, ARM 28. APPENDED: a reader that predates it skips the unknown
+    // field and refuses the node as having no arm set.
+    WireDateAdd date_add = 29;
   }
 }
 
@@ -1897,7 +1936,7 @@ message WireWriteTarget {
   // order, each named exactly as a column of the plan's output. EMPTY = one
   // file at `path` (every envelope written before this field existed).
   // Present, `path` is a directory, the format is Parquet or CSV, and the
-  // envelope declares format version 6: a reader that skipped this field would
+  // envelope declares format version 7: a reader that skipped this field would
   // write one file where the producer asked for a tree, and say nothing. A
   // name the plan's output does not have is refused on decode by name
   // (`PLAN_WIRE_PARTITION_COLUMN_MISSING`), as are a name given twice and a
@@ -1924,10 +1963,17 @@ message WirePlanEnvelope {
   //   * a plan-only envelope declares 4
   //   * a WRITE-CARRYING envelope declares 5, and a reader that speaks only 4
   //     REFUSES IT BY NAME rather than silently returning rows
-  //   * a write whose target carries `partition_by` declares 6, by the same
-  //     argument one field down: a reader of `{4, 5}` refuses it by name
-  //     rather than writing one file where a tree was asked for
-  // The reader's check is SET MEMBERSHIP (`{4, 5, 6}` today), never equality and
+  //   * an envelope whose plan holds a scan binding that carries
+  //     `WireScanBinding.access` declares 6, and a reader that speaks only
+  //     {4, 5} refuses it by name rather than skipping the field and running a
+  //     credentialed source with no credential. A plan with both a write target
+  //     and an access declares 6, the highest of the floors it needs.
+  //   * a write whose target carries `partition_by` declares 7, by the same
+  //     argument one field down: a reader of `{4, 5, 6}` refuses it by name
+  //     rather than writing one file where a tree was asked for. 7 is the
+  //     highest floor, so it holds with or without an access.
+  //
+  // The reader's check is SET MEMBERSHIP (`{4, 5, 6, 7}` today), never equality and
   // never `>=`: a future version whose meaning genuinely changed must be able to
   // leave the set. See `PLAN_WIRE_FORMAT_VERSION` and `PlanWireVersionSet` in
   // plan_wire's codec and admission check.
@@ -1936,8 +1982,12 @@ message WirePlanEnvelope {
   // `format_version < 5`. Bumping the writer does not help against bytes the
   // writer did not write, and an understated write envelope is precisely the
   // shape an old reader mis-executes. Refusing it is what makes "declare 5" a
-  // rule a producer cannot skip rather than a convention it may forget. The
-  // same holds for `partition_by` under `format_version < 6`.
+  // rule a producer cannot skip rather than a convention it may forget.
+  // The same holds for an access: `WireScanBinding.access` present under a
+  // `format_version < 6` is refused, by `PLAN_WIRE_ACCESS_VERSION_UNDERSTATED`,
+  // after the plan is parsed (the field is nested in the tree, which the
+  // top-level prescan does not read). Declaring 6 with no access is accepted.
+  // And for `partition_by` under `format_version < 7`.
   uint32 format_version = 1;
   WirePlan plan = 2;
   // ABSENT = return the rows (today's behaviour, unchanged).

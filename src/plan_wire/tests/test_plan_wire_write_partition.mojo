@@ -12,19 +12,20 @@
 #     (year, month) decodes to the same path, format, codec and columns in the
 #     same order, beside the same plan.
 #   * test_the_version_follows_the_target: a plain plan declares 4, a write to
-#     one file 5 and a write with partition columns 6, and the bytes of a write
+#     one file 5 and a write with partition columns 7, and the bytes of a write
 #     without partition columns are the bytes of the same target encoded with
 #     an empty list.
-#   * test_a_reader_of_versions_4_and_5_refuses_a_partitioned_envelope: a
-#     reader that speaks only {4, 5} (the set before this field) refuses the
-#     version-6 envelope by name before it parses the plan, and still admits
+#   * test_a_reader_of_versions_4_to_6_refuses_a_partitioned_envelope: a
+#     reader that speaks only {4, 5, 6} (the set before this field) refuses the
+#     version-7 envelope by name before it parses the plan, and still admits
 #     the version-5 write of the same plan.
 #   * test_a_version_5_envelope_without_the_field_is_one_file: hand-built
 #     version-5 bytes with a target of fields 1 to 3 only, the shape every
 #     earlier producer wrote, decode to a target with no partition columns.
-#   * test_partition_columns_under_version_5_are_refused: field 5 present
-#     under version 5 is PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED with its
-#     whole message, and version 6 with the same target is admitted.
+#   * test_partition_columns_under_versions_5_and_6_are_refused: field 5
+#     present under version 5, and under version 6 (the version of a scan with
+#     a credential name), is PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED with
+#     its whole message, and version 7 with the same target is admitted.
 #   * test_a_missing_partition_column_is_refused_by_name: a column the plan's
 #     output does not have is PLAN_WIRE_PARTITION_COLUMN_MISSING with its whole
 #     message, on decode and on encode; a name in another case is missing too,
@@ -33,6 +34,12 @@
 #     naming every output column, and partition columns with JSON are
 #     PLAN_WIRE_UNSUPPORTED_WRITE_TARGET with their whole messages, on decode
 #     and on encode; CSV is accepted.
+#   * test_a_partitioned_write_over_a_credentialed_scan_declares_7: a write
+#     with partition columns over a scan that carries a credential name (which
+#     alone declares 6) declares 7, the higher floor, and decodes with both the
+#     credential and the columns; the same bytes declaring 6 are
+#     PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED with the whole message, since
+#     meeting the access floor does not meet the partition floor.
 #   * test_plan_from_bytes_names_the_partition_columns_it_refuses: the decoder
 #     that cannot carry a destination refuses a partitioned write by
 #     PLAN_WIRE_WRITE_TARGET_DROPPED, naming the partition columns.
@@ -52,8 +59,12 @@ from arrow.write_target import (
 )
 from plan_ir.logical_plan import LogicalPlan
 from scan_source.parquet_source import ParquetSource
-from scan_source.source_variant import SourceVariant
+from scan_source.pushdown_gate import PushdownGate
+from scan_source.scan_binding import ScanBinding, scan_kind_id
+from scan_source.scan_params import ScanParams
+from scan_source.source_variant import SourceVariant, SOURCE_VARIANT_BINDING
 from plan_wire import (
+    PLAN_WIRE_ACCESS_MIN_VERSION,
     PLAN_WIRE_FORMAT_VERSION,
     PLAN_WIRE_PARTITION_COLUMN_MISSING,
     PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION,
@@ -86,6 +97,27 @@ def _schema() -> Schema:
 def _plan() raises -> LogicalPlan:
     return LogicalPlan.scan_from_source(
         SourceVariant(ParquetSource("sales.parquet", _schema())), _schema()
+    )
+
+
+def _credentialed_plan(credential: String) raises -> LogicalPlan:
+    """A database scan of the same four columns whose binding carries the
+    name of a credential: alone, such a plan declares version 6."""
+    var params = ScanParams()
+    params.put_str(String("host"), String("db.example.test"))
+    var binding = ScanBinding(
+        kind_id=scan_kind_id(String("komira.postgres.table")),
+        kind_name=String("komira.postgres.table"),
+        name=String("postgres://db.example.test:5432/app table=public.sales"),
+        params=params^,
+        schema=_schema(),
+        fingerprint=UInt64(0x5A1E),
+        structural_id=UInt64(0x5A1E),
+        gate=PushdownGate.reject_all(),
+        credential=credential.copy(),
+    )
+    return LogicalPlan.scan_from_source(
+        SourceVariant(tag=SOURCE_VARIANT_BINDING, binding=binding^), _schema()
     )
 
 
@@ -208,12 +240,14 @@ def test_the_version_follows_the_target() raises:
         Int(plan_wire_envelope_prescan(tree).version),
         Int(PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION),
     )
-    assert_equal(Int(PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION), 6)
+    assert_equal(Int(PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION), 7)
 
 
-def test_a_reader_of_versions_4_and_5_refuses_a_partitioned_envelope() raises:
-    var earlier = PlanWireVersionSet.only(PLAN_WIRE_FORMAT_VERSION).plus(
-        PLAN_WIRE_WRITE_TARGET_MIN_VERSION
+def test_a_reader_of_versions_4_to_6_refuses_a_partitioned_envelope() raises:
+    var earlier = (
+        PlanWireVersionSet.only(PLAN_WIRE_FORMAT_VERSION)
+        .plus(PLAN_WIRE_WRITE_TARGET_MIN_VERSION)
+        .plus(PLAN_WIRE_ACCESS_MIN_VERSION)
     )
     var tree = plan_to_bytes_with_write_target(_plan(), _target([String("year")]))
     var refusal = String("")
@@ -223,9 +257,9 @@ def test_a_reader_of_versions_4_and_5_refuses_a_partitioned_envelope() raises:
         refusal = String(e)
     assert_true(
         refusal.startswith(
-            PLAN_WIRE_VERSION_MISMATCH + ": these bytes declare format_version=6;"
+            PLAN_WIRE_VERSION_MISMATCH + ": these bytes declare format_version=7;"
         ),
-        "a {4, 5} reader did not refuse version 6 by name: " + refusal,
+        "a {4, 5, 6} reader did not refuse version 7 by name: " + refusal,
     )
     plan_wire_admit(
         plan_to_bytes_with_write_target(
@@ -246,19 +280,56 @@ def test_a_version_5_envelope_without_the_field_is_one_file() raises:
     assert_equal(len(t.partition_by), 0)
 
 
-def test_partition_columns_under_version_5_are_refused() raises:
+def test_partition_columns_under_versions_5_and_6_are_refused() raises:
     var target = _wire_target("out", 1, 1, [String("year")])
+    for v in range(5, 7):
+        assert_equal(
+            _decode_error(_envelope(UInt32(v), target)),
+            String(PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED)
+            + ": these bytes carry `WireWriteTarget.partition_by` (field 5) and"
+            " declare format_version="
+            + String(v)
+            + ", but a write with partition columns MUST declare at least 7: a"
+            " reader of an earlier version skips the field and writes one file"
+            " where a partitioned directory was asked for. Set format_version=7"
+            " on the envelope.",
+        )
+    var back = plan_envelope_from_bytes(_envelope(7, target))
+    assert_equal(_strs(back.write_target.value().partition_by), "year")
+
+
+def test_a_partitioned_write_over_a_credentialed_scan_declares_7() raises:
+    var credential = String("uri.0123456789abcdef")
+    var alone = plan_to_bytes(_credentialed_plan(credential))
     assert_equal(
-        _decode_error(_envelope(5, target)),
+        Int(plan_wire_envelope_prescan(alone).version), Int(PLAN_WIRE_ACCESS_MIN_VERSION)
+    )
+    var bytes = plan_to_bytes_with_write_target(
+        _credentialed_plan(credential), _target([String("year")])
+    )
+    assert_equal(Int(plan_wire_envelope_prescan(bytes).version), 7)
+    var back = plan_envelope_from_bytes(bytes.copy())
+    assert_equal(_strs(back.write_target.value().partition_by), "year")
+    var plan = back.take_plan()
+    assert_equal(
+        String(plan.scan_data_ref().source.binding_ref().credential), credential
+    )
+    # The encoder writes field 1 first as a one-byte varint: byte 1 is the
+    # version.
+    assert_true(
+        bytes[0] == UInt8(0x08) and bytes[1] == UInt8(7),
+        "the envelope no longer starts with a one-byte format_version varint",
+    )
+    bytes[1] = UInt8(6)
+    assert_equal(
+        _decode_error(bytes^),
         String(PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED)
         + ": these bytes carry `WireWriteTarget.partition_by` (field 5) and"
-        " declare format_version=5, but a write with partition columns MUST"
-        " declare at least 6: a reader of an earlier version skips the field"
+        " declare format_version=6, but a write with partition columns MUST"
+        " declare at least 7: a reader of an earlier version skips the field"
         " and writes one file where a partitioned directory was asked for. Set"
-        " format_version=6 on the envelope.",
+        " format_version=7 on the envelope.",
     )
-    var back = plan_envelope_from_bytes(_envelope(6, target))
-    assert_equal(_strs(back.write_target.value().partition_by), "year")
 
 
 def test_a_missing_partition_column_is_refused_by_name() raises:
@@ -270,7 +341,7 @@ def test_a_missing_partition_column_is_refused_by_name() raises:
     )
     assert_equal(
         _decode_error(
-            _envelope(6, _wire_target("out", 1, 1, [String("year"), String("day")]))
+            _envelope(7, _wire_target("out", 1, 1, [String("year"), String("day")]))
         ),
         want,
     )
@@ -291,7 +362,7 @@ def test_unwritable_partition_lists_are_refused() raises:
         " (year, month, year)): the partition column 'year' is named twice"
     )
     var twice_cols: List[String] = [String("year"), String("month"), String("year")]
-    assert_equal(_decode_error(_envelope(6, _wire_target("out", 1, 1, twice_cols))), twice)
+    assert_equal(_decode_error(_envelope(7, _wire_target("out", 1, 1, twice_cols))), twice)
     assert_equal(_encode_error(_target(twice_cols.copy())), twice)
 
     var all_cols: List[String] = [String("month"), String("year"), String("amount"), String("id")]
@@ -302,7 +373,7 @@ def test_unwritable_partition_lists_are_refused() raises:
         " of the plan's output (id, amount, year, month): no column is left to"
         " write in the files"
     )
-    assert_equal(_decode_error(_envelope(6, _wire_target("out", 1, 1, all_cols))), every)
+    assert_equal(_decode_error(_envelope(7, _wire_target("out", 1, 1, all_cols))), every)
     assert_equal(_encode_error(_target(all_cols.copy())), every)
 
     var json = (
@@ -312,7 +383,7 @@ def test_unwritable_partition_lists_are_refused() raises:
         " 'csv', not 'json'"
     )
     # jsonl = 2 + 1, uncompressed = 1 + 1.
-    assert_equal(_decode_error(_envelope(6, _wire_target("out", 3, 2, [String("year")]))), json)
+    assert_equal(_decode_error(_envelope(7, _wire_target("out", 3, 2, [String("year")]))), json)
     assert_equal(
         _encode_error(WriteTarget("out", WFMT_JSONL, WCOMP_UNCOMPRESSED, [String("year")])),
         json,

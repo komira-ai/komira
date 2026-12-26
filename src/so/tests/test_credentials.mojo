@@ -5,11 +5,11 @@
 #   * test_a_good_definition_is_sealed_under_its_name: AwsKeys with key_id and
 #     secret is sealed, with its kind, generation 1 and no session token; ids
 #     count up from 1 and the definition is closed after.
-#   * test_each_kind_needs_its_fields: for each of the eight kinds, a seal with
+#   * test_each_kind_needs_its_fields: for each kind (Password among them), a seal with
 #     no field names the first field the kind needs, word for word, and a seal
 #     with the needed fields (and every optional one) is accepted.
 #   * test_a_field_of_another_kind_is_refused_and_discards_the_definition: a
-#     field the kind does not take, and a number that is no field (0 and 14),
+#     field the kind does not take, and a number that is no field (0 and 16),
 #     are refused by name and the definition is gone after.
 #   * test_a_value_is_checked_and_never_echoed: an empty value, a value of
 #     4097 bytes and one that is not UTF-8 are refused, each message exactly
@@ -18,7 +18,10 @@
 #     a `/` and a space are refused with one message that does not quote the
 #     name; 128 bytes and `ambient-2` are accepted.
 #   * test_ambient_and_anonymous_are_not_defined: in any case.
-#   * test_an_unknown_kind_is_refused: 0 and 9.
+#   * test_an_unknown_kind_is_refused: 0 and 10.
+#   * test_a_password_needs_user_then_password_and_takes_no_token: a bare
+#     Password seal names user=, one with only user= names password=, and a
+#     token= is refused as a field the kind has not, each word for word.
 #   * test_an_id_that_is_not_open_is_refused: never added, already sealed.
 #   * test_a_scope_other_than_session_is_refused: 0 and 2, and the
 #     definition is discarded.
@@ -50,12 +53,14 @@ from so import (
     KOMIRA_CRED_GCP_SERVICE_ACCOUNT,
     KOMIRA_CRED_GCP_TOKEN,
     KOMIRA_CRED_OAUTH2_CLIENT,
+    KOMIRA_CRED_PASSWORD,
     KOMIRA_FIELD_ACCOUNT,
     KOMIRA_FIELD_CLIENT_ID,
     KOMIRA_FIELD_CLIENT_SECRET,
     KOMIRA_FIELD_FILE,
     KOMIRA_FIELD_KEY,
     KOMIRA_FIELD_KEY_ID,
+    KOMIRA_FIELD_PASSWORD,
     KOMIRA_FIELD_PROFILE,
     KOMIRA_FIELD_SAS,
     KOMIRA_FIELD_SCOPE,
@@ -63,6 +68,7 @@ from so import (
     KOMIRA_FIELD_SESSION_TOKEN,
     KOMIRA_FIELD_TOKEN,
     KOMIRA_FIELD_TOKEN_URL,
+    KOMIRA_FIELD_USER,
     Session,
     SessionCredentials,
     SessionSecretStore,
@@ -176,6 +182,29 @@ def test_each_kind_needs_its_fields() raises:
         [KOMIRA_FIELD_SCOPE, KOMIRA_FIELD_TOKEN_URL],
         "client_id=",
     )
+    _check_kind(KOMIRA_CRED_PASSWORD, "Password", [KOMIRA_FIELD_USER, KOMIRA_FIELD_PASSWORD], List[Int32](), "user=")
+
+
+def test_a_password_needs_user_then_password_and_takes_no_token() raises:
+    var c = SessionCredentials()
+    var bare = c.add(KOMIRA_CRED_PASSWORD, "pg-main")
+    assert_equal(_seal_err(c, bare), "CREDENTIALS_INVALID: seal credential=pg-main: Password needs user=")
+    var half = c.add(KOMIRA_CRED_PASSWORD, "pg-main")
+    _set(c, half, KOMIRA_FIELD_USER, "app")
+    assert_equal(_seal_err(c, half), "CREDENTIALS_INVALID: seal credential=pg-main: Password needs password=")
+    var other = c.add(KOMIRA_CRED_PASSWORD, "pg-main")
+    assert_equal(
+        _set_err(c, other, KOMIRA_FIELD_TOKEN, _b("tok-value")),
+        "CREDENTIALS_INVALID: set credential=pg-main: Password has no token=",
+    )
+    assert_equal(c.open_definitions(), 0)
+    var ok = c.add(KOMIRA_CRED_PASSWORD, "pg-main")
+    _set(c, ok, KOMIRA_FIELD_USER, "app")
+    _set(c, ok, KOMIRA_FIELD_PASSWORD, "pw")
+    c.seal(ok, KOMIRA_BIND_SESSION)
+    assert_equal(c.kind_of("pg-main"), KOMIRA_CRED_PASSWORD)
+    assert_true(c.has_field("pg-main", KOMIRA_FIELD_USER))
+    assert_true(c.has_field("pg-main", KOMIRA_FIELD_PASSWORD))
 
 
 def test_a_field_of_another_kind_is_refused_and_discards_the_definition() raises:
@@ -197,8 +226,8 @@ def test_a_field_of_another_kind_is_refused_and_discards_the_definition() raises
     )
     var past = c.add(KOMIRA_CRED_AWS_KEYS, "raw-etl")
     assert_equal(
-        _set_err(c, past, Int32(14), _b("v")),
-        "CREDENTIALS_INVALID: set credential=raw-etl: field 14 is not a KOMIRA_FIELD_* field",
+        _set_err(c, past, Int32(16), _b("v")),
+        "CREDENTIALS_INVALID: set credential=raw-etl: field 16 is not a KOMIRA_FIELD_* field",
     )
     assert_equal(c.open_definitions(), 0)
     assert_false(c.is_sealed("raw-etl"))
@@ -267,8 +296,8 @@ def test_an_unknown_kind_is_refused() raises:
         "CREDENTIALS_INVALID: add credential: kind 0 is not a KOMIRA_CRED_* kind",
     )
     assert_equal(
-        _add_err(c, Int32(9), "raw-etl"),
-        "CREDENTIALS_INVALID: add credential: kind 9 is not a KOMIRA_CRED_* kind",
+        _add_err(c, Int32(10), "raw-etl"),
+        "CREDENTIALS_INVALID: add credential: kind 10 is not a KOMIRA_CRED_* kind",
     )
     assert_equal(c.open_definitions(), 0)
 

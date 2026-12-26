@@ -12,28 +12,23 @@ Path("readings.csv").write_text(
     "4,Rome,,\n"
 )
 
-# SQL: IS NULL finds the rows, count(*) less count(column) counts the missing
-# values of each column, and COALESCE puts a value where one is missing.
-with komira.Session() as s:
-    s.register_csv("readings", "readings.csv")
-    no_score = s.sql("SELECT id FROM readings WHERE score IS NULL ORDER BY id")
-    print(no_score.to_arrow().to_pylist())
-    counts = s.sql(
-        "SELECT count(*) - count(city) AS city_missing,"
-        " count(*) - count(score) AS score_missing,"
-        " count(*) - count(qty) AS qty_missing FROM readings"
-    )
-    print(counts.to_arrow().to_pylist())
-    filled = s.sql(
-        "SELECT id, COALESCE(city, 'unknown') AS city,"
-        " COALESCE(score, 0) AS score, COALESCE(qty, 0) AS qty"
-        " FROM readings ORDER BY id"
-    )
-    print(filled.to_arrow().to_pylist())
-
-# pandas-shaped: isna() marks each missing value, so isna().sum() counts them
-# per column; a column's isna() filters on them and notna() makes a column.
+# pandas-shaped: a column's isnull() (the same as isna()) finds the rows,
+# isna().sum() counts the missing values of each column, and mask puts a
+# value where the condition holds, here where a value is missing.
 df = komira.read_csv("readings.csv")
+no_score = df[df["score"].isnull()][["id"]]
+print(no_score.sort_values("id").materialize().to_arrow().to_pylist())
+counts = df[["city", "score", "qty"]].isna().sum().add_suffix("_missing")
+print(counts.materialize().to_arrow().to_pylist())
+filled = df.assign(
+    city=df["city"].mask(df["city"].isna(), "unknown"),
+    score=df["score"].mask(df["score"].isna(), 0.0),
+    qty=df["qty"].mask(df["qty"].isna(), 0),
+)
+print(filled.sort_values("id").materialize().to_arrow().to_pylist())
+
+# isna() marks each missing value, so isna().sum() counts them per column of
+# the whole frame; a column's isna() filters on them and notna() makes a column.
 print(df.isna().sum().materialize().to_arrow().to_pylist())
 no_score = df[df["score"].isna()][["id"]]
 print(no_score.sort_values("id").materialize().to_arrow().to_pylist())

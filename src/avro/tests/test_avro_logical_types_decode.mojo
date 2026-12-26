@@ -5,6 +5,8 @@
 # Acceptance:
 #   test_logical_types_decode — date / decimal / timestamp-millis /
 #   timestamp-micros / uuid (+ time-millis / time-micros).
+#   The decimal column's schema field carries the precision and scale the
+#   writer schema states (decimal(9,2) reads as DECIMAL128(9, 2)).
 #
 # Logical types ride on a physical primitive: date/time-millis on `int`;
 # time-micros/timestamp-* on `long`; decimal on `bytes`/`fixed`; uuid on
@@ -173,6 +175,8 @@ def test_logical_types() raises:
     # decimal(9,2) over bytes -> DECIMAL128
     ref deccol = rb.column_at(5)
     assert_equal(deccol.arrow_type.type_id, ArrowType.DECIMAL128.type_id, "decimal type")
+    assert_equal(rb.schema.field_decimal_precision(5), 9, "decimal precision")
+    assert_equal(rb.schema.field_decimal_scale(5), 2, "decimal scale")
     var deca = deccol.as_decimal128()
     # 12345 -> low=12345, high=0
     assert_equal(Int(deca.get_low(0)), 12345, "dec[0] low")

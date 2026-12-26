@@ -22,6 +22,7 @@ from column_kernels.arithmetic import (
 )
 from column_kernels.compiler_helpers import (
     broadcast_scalar,
+    clone_array_validity,
     int64_to_float64,
     merge_binary_arith_validity,
 )
@@ -64,6 +65,7 @@ from .column_compare import _eval_col_vs_col_promoted
 from .column_decimal import _eval_decimal_binary_pair, _expr_name_hint
 from .eval_column import _eval_column_expr
 from .eval_predicate import (_eval_predicate)
+from .predicate_binary import _stamp_temporal_pair
 from .predicate_logic import (_is_comparison_op)
 
 
@@ -185,6 +187,13 @@ def _project_binary_op(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegi
         left_col.arrow_type == ArrowType.INTERVAL_MONTH_DAY_NANO
         or right_col.arrow_type == ArrowType.INTERVAL_MONTH_DAY_NANO
     ):
+        # A scan stamps a DATE column INT32 (its DATE32 is on the schema
+        # field), so `ship_date > order_date + INTERVAL '7' DAY` in a select
+        # list needs the same re-stamp the predicate path applies.
+        _stamp_temporal_pair(
+            left_col, right_col, _expr_name_hint(expr.binary_left_ref()),
+            _expr_name_hint(expr.binary_right_ref()), batch,
+        )
         var cmp_cc_ba = _eval_col_vs_col_promoted(
             left_col^, right_col^, op
         )
@@ -325,6 +334,19 @@ def _project_binary_op(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegi
         )
 
 
+def _negate_float64(col: Column[HeapRegion]) raises -> Column[HeapRegion]:
+    """`-x` over a FLOAT64 column: IEEE negation, which flips the sign bit of
+    every value, a NaN's and a zero's included (`-nan` for `nan`, as DuckDB
+    answers). `x * -1` is not that: IEEE multiplication returns a NaN operand
+    with its sign unchanged. A NULL lane stays NULL (its validity is cloned)."""
+    var arr = col.as_primitive[DType.float64]()
+    var result = PrimitiveArray[DType.float64].allocate(arr.length)
+    for i in range(arr.length):
+        result.set(i, -arr.get(i))
+    clone_array_validity[DType.float64, DType.float64](arr, result)
+    return Column.from_primitive[DType.float64](result)
+
+
 def _project_unary_op(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion]:
     """The `EXPR_UNARY_OP` arm of `_eval_column_expr`."""
     # ★ THE PROJECTION ARM FOR `NOT x` / `-x`. `EXPR_UNARY_OP` has a
@@ -351,7 +373,10 @@ def _project_unary_op(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegio
         var child_ba = child_col.as_boolean()
         return Column.from_boolean(eval_not(child_ba))
     elif uop == UN_NEGATE:
-        # `-x` is `x * -1` — routed through the SAME tested scalar path
+        # A FLOAT64 `-x` is IEEE negation (`_negate_float64`): `x * -1`
+        # hands a NaN back with its sign bit unchanged.
+        #
+        # Every other `-x` is `x * -1` — routed through the SAME tested scalar path
         # the BIN_SUB scalar-swap above uses, so it inherits that path's
         # validity preservation (`clone_array_validity`) and its INT32 /
         # INT64 / FLOAT64 width rules for free. Deliberately NOT a
@@ -364,6 +389,8 @@ def _project_unary_op(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegio
         # numeric value!`, measured) rather than the multiplication this arm
         # happens to be spelled as.
         var neg_child = _eval_column_expr(expr.unary_child_ref(), batch)
+        if neg_child.arrow_type == ArrowType.FLOAT64:
+            return _negate_float64(neg_child)
         try:
             return _eval_binary_col_scalar(
                 neg_child, BIN_MUL, ScalarValue.from_int(-1)

@@ -15,12 +15,13 @@ query the graph, so the targets are committed as files, as the roots of //ci:pr 
 the label with its `//` written as `/`. release/BUCK reads them with a glob. A pull request that adds a
 library adds its one file, so two pull requests that add libraries never edit the same file.
 
-THE GUARD. release/darwin_analysis.bxl:check (pr.yml's last buck2 step) fails when the files are not
+THE GUARD. release/darwin_analysis.bxl:check (release-macos.yml's last step) fails when the files are not
 the query's answer less DARWIN_SRC_EXCLUDED (`darwin_src_findings`), naming each file to add or delete
-and the command that writes them all (DARWIN_SRC_REGENERATE, release/darwin_src.bxl:generate). So a
+and the command that writes them all (DARWIN_SRC_REGENERATE, release/darwin_src.bxl:generate); the
+pull request's check runs the same guard (tools/build/ci/cases.bxl). So a
 library added under //src fails its own pull request until its file is there, and joins the macOS build
 with no other edit. The same step then configures and analyses the list for darwin-arm64, so a library
-that is incompatible with darwin-arm64, or fails analysis there, fails the pull request that makes it so.
+that is incompatible with darwin-arm64, or fails analysis there, fails release-macos.yml after the merge, as a library of the list.
 
 DARWIN_SRC_EXCLUDED is the library targets left out: label -> why, naming the limit
 (tools/build/platforms/limits.tsv) or the issue that keeps it out. A row is deleted in the change that
@@ -43,6 +44,9 @@ DARWIN_SRC_KINDS = "mojo_library|gated|shared|system|native|cxx_library"
 
 # label -> why it is not built for darwin-arm64 (the limit or the issue). One row per line, sorted.
 DARWIN_SRC_EXCLUDED = {
+    "komira//src/fuse:fuse": "komira-limit:fuse-linux: the Linux kernel's FUSE protocol over /dev/fuse, which no other operating system has; its C answers ENOSYS to every call elsewhere",
+    "komira//src/fuse:komira_fuse_dev": "komira-limit:fuse-linux: the Linux kernel's FUSE protocol over /dev/fuse, which no other operating system has; its C answers ENOSYS to every call elsewhere",
+    "komira//src/fuse:komira_fuse_native": "komira-limit:fuse-linux: the Linux kernel's FUSE protocol over /dev/fuse, which no other operating system has; its C answers ENOSYS to every call elsewhere",
     "komira//src/so:libkomira_x86_64_v2": "komira-limit:isa-variants-linux-x86-64: a per-CPU-level link of libkomira, x86-64 machine code no other platform builds",
     "komira//src/so:libkomira_x86_64_v3": "komira-limit:isa-variants-linux-x86-64: a per-CPU-level link of libkomira, x86-64 machine code no other platform builds",
     "komira//src/tests/conformance/komira_connect_conformance:komira_connect_conformance": "komira-limit:connect-conformance-linux-x86-64: runs the connectconformance release pinned for linux-x86_64 only",

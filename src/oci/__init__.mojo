@@ -1,4 +1,5 @@
-"""`oci` — a native OCI distribution client: image copies and layout pushes.
+"""`oci` — a native OCI distribution client: image copies, layout pushes and
+verified pulls.
 
 It performs a registry-to-registry, DIGEST-PRESERVING image copy over HTTPS
 (`OciCopier`), and it pushes a LOCAL OCI layout directory to a registry and tags
@@ -28,9 +29,10 @@ WHAT IS IN HERE:
   * `digest_of_bytes` / `verify_digest` / `validate_digest_format`
     (oci_digest.mojo) — the ONE place bytes become a digest.
   * `OciTransport` + `ScriptedOciTransport` + `HttpOciTransport[C]`
-    (oci_transport.mojo) — a ONE-METHOD seam. The protocol lives in the client,
-    not the seam, so the test double is ~60 lines and can script any
-    conversation.
+    (oci_transport.mojo) — the seam: `send`, and `fetch_into` (a GET whose 2xx
+    body goes to an `OciBlobReceiver` in pieces; its default is `send`). The
+    protocol lives in the client, not the seam, so a test double can script
+    any conversation.
   * `OciCopier[T]` (oci_copy.mojo) — the copy: discover the manifest tree
     (INDEXES INCLUDED — a multi-arch image is a tree, not a manifest), mount or
     upload every blob, then PUT manifests leaves-first.
@@ -55,6 +57,16 @@ WHAT IS IN HERE:
     both the copier and the pusher.
   * `OciAuth` (oci_auth.mojo) — none, bearer, or basic; the secret is never in
     an error message or a result.
+  * `OciPuller[T]` (oci_pull.mojo) — a VERIFIED PULL from one repository: the
+    manifest by digest, the one manifest of a platform out of an image index
+    (`OciPullKind`, `OciPlatform`), the config checked against its platform,
+    and each layer streamed into a file through an `OciBlobReceiver`
+    (oci_blob_receiver.mojo), counted and hashed as it arrives and given its
+    name only once it is the blob its digest names. A 401 with a
+    `WWW-Authenticate: Bearer` challenge is answered once from the realm
+    (oci_bearer.mojo). The manifest rules (schema 2, the Docker and OCI
+    manifest, config and `tar` / `tar+gzip` layer types, no foreign layers,
+    the size limits) are in oci_pull_manifest.mojo.
   * `FakeOciRegistry`, `write_test_layout` — TEST SUPPORT: a stateful in-process
     registry (per-repository blobs, upload sessions, immutable tags with a
     configurable conflict status, fault injection) and a real layout-directory
@@ -65,11 +77,11 @@ WHAT IS IN HERE:
     which reports whatever a registry is currently serving for a name.
 
 OUT OF SCOPE (deliberately, and not accidentally omitted):
-  * The `WWW-Authenticate` token-exchange dance. Artifact Registry accepts a
-    Google OAuth2 access token as a bearer directly, and the caller resolves
-    that token through the credential chain it already uses for the registry —
-    inventing a second credential path here would be the more dangerous kind of
-    completeness.
+  * The `WWW-Authenticate` token exchange on a COPY or a PUSH. Artifact
+    Registry accepts a Google OAuth2 access token as a bearer directly, and the
+    caller resolves that token through the credential chain it already uses
+    for the registry. Only the pull answers a Bearer challenge, and only for a
+    pull token.
   * Chunked/resumable blob upload. A monolithic PUT closes the session, and a
     layer above `MAX_MONOLITHIC_BLOB_BYTES` is REFUSED up front, naming the
     limit and saying chunked upload is not implemented — never a silent gap.
@@ -87,7 +99,8 @@ A self-contained, flat package (import name `oci`). Depends on
 komira_http (the transport, and the shared redirect policy), crypto
 (sha256, streaming and one-shot), encoding (base64, for Basic auth),
 json (the JSON DOM, used only to DISCOVER descriptors, never to
-re-serialize a manifest) and async_rt (BlockingRuntime).
+re-serialize a manifest), async_rt (BlockingRuntime) and libc (`lstat`, and
+the no-replace `link` that names a verified blob).
 
 Encapsulation: the public API exposes only typed values, owned
 `String` / `List[UInt8]`, and the seam conformer structs. No UnsafePointer
@@ -118,9 +131,42 @@ from .oci_auth import (
     OciAuth,
 )
 
+from .oci_bearer import (
+    MAX_TOKEN_ANSWER_BYTES,
+    BearerChallenge,
+    parse_bearer_challenge,
+    query_escape,
+    token_from_answer,
+)
+
+from .oci_blob_receiver import BLOB_PARTIAL_SUFFIX, OciBlobReceiver
+
 from .oci_location import append_query, resolve_upload_location
 
+from .oci_pull import OciPuller
+
+from .oci_pull_manifest import (
+    MEDIA_TYPE_DOCKER_CONFIG,
+    MEDIA_TYPE_DOCKER_LAYER_TAR_GZIP,
+    MEDIA_TYPE_OCI_CONFIG,
+    MEDIA_TYPE_OCI_LAYER_TAR,
+    MEDIA_TYPE_OCI_LAYER_TAR_GZIP,
+    PULL_MAX_CONFIG_BYTES,
+    PULL_MAX_LAYERS,
+    PULL_MAX_MANIFEST_BYTES,
+    PULL_MAX_TOTAL_BYTES,
+    OciBlobDescriptor,
+    OciPlatform,
+    OciPullKind,
+    OciPulledManifest,
+    check_config_platform,
+    names_index,
+    parse_pulled_manifest,
+    select_index_platform,
+)
+
 from .oci_transport import (
+    OCI_BLOB_PIECE_BYTES,
     OCI_REGISTRY_PORT,
     HttpOciTransport,
     OciRequest,

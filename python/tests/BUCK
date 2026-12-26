@@ -389,8 +389,7 @@ pinned_file(
 
 # Read by the macOS wheel's install test, which runs from the macOS jobs of
 # pypi.yml alone, and by the macOS twins of the common-task examples
-# (python/docs/tasks/BUCK), which pr.yml's macOS part builds for the examples a
-# change reaches.
+# (python/docs/tasks/BUCK), which release-macos.yml builds after the merge.
 pinned_file(
     name = PYARROW_MACOS["file"],
     url = PYARROW_MACOS["url"],
@@ -579,6 +578,18 @@ c_shared_lib(
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
+# Session.sql over generate_series and range in FROM on the real library:
+# integer series inclusive and exclusive, a DATE series as timestamp[us], the
+# empty cases with the column's type, the gap-filling LEFT JOIN over a CSV,
+# and a zero step and a column argument refused, the session answering after.
+[python_binding_test(
+    name = "sql_generate_series_test" + p["suffix"],
+    src = "test_sql_generate_series.py",
+    data = {"libkomira": LIBKOMIRA},
+    deps = ["//python:komira", _PYARROW[p["suffix"]]],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
 # Session(memory_limit=) on the real library, over labels.parquet: a limit of
 # one byte raises MemoryLimitError (status -3, code MEMORY_BUDGET_EXCEEDED, step
 # execute) from sql for an aggregate, a GROUP BY over an integer key and over a
@@ -726,8 +737,7 @@ _EDGE_MACOS_FILE = {v: m["url"].rsplit("/", 1)[1] for v, m in PROTOBUF_EDGES_MAC
 
 # Read by the macOS wheel's install test, which runs from the macOS jobs of
 # pypi.yml alone, and by the macOS twins of the common-task examples
-# (python/docs/tasks/BUCK), which pr.yml's macOS part builds for the examples a
-# change reaches.
+# (python/docs/tasks/BUCK), which release-macos.yml builds after the merge.
 pinned_file(
     name = PROTOBUF_MACOS["file"],
     url = PROTOBUF_MACOS["url"],
@@ -770,6 +780,25 @@ _PROTOBUF = {
     }
     for p in PYTHONS
 }
+
+# read_sql, read_sql_query and read_sql_table on a postgresql: string, on the real
+# library, against a loopback stand-in of a Postgres server (postgres_fakes.py:
+# TLS with http_core's committed leaf certificate and key, SCRAM-SHA-256 checked
+# against the password, on 127.0.0.1 port 0): rows over TLS, the schema, a wrong
+# password by full message, a server that refuses TLS, and no marker password,
+# user or string in a message, a log record, a repr or a plan.
+[python_binding_test(
+    name = "read_postgres_test" + p["suffix"],
+    src = "test_read_postgres.py",
+    srcs = ["postgres_fakes.py"],
+    data = {
+        "leaf_cert.pem": "komira//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+        "leaf_key.pem": "komira//src/http_core:tests/fixtures/tls/leaf_key.pem",
+        "libkomira": LIBKOMIRA,
+    },
+    deps = ["//python:komira_with_plan_modules", _PROTOBUF[p["suffix"]]["7.36.2"], _PYARROW[p["suffix"]]],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
 
 # One test per case and minor: the target, the version of the runtime it
 # installs and the version that runtime must report, which edge of the range
@@ -818,6 +847,7 @@ _CASES = [
     name = name + p["suffix"],
     src = "test_plan_pb2.py",
     srcs = [
+        "komira//python:plan_pb2[bound_source_pb2]",
         "komira//python:plan_pb2[plan_pb2]",
         "komira//python:plan_pb2[plan_vocabulary_pb2]",
     ],
@@ -995,6 +1025,24 @@ _PLAN_EXPR_RUNTIMES = [
     **_ON[p["suffix"]]
 ) for suffix, p, runtime in _PLAN_EXPR_RUNTIMES for area in ["rel", "rel_goldens", "no_sql", "udf", "udf_goldens"]]
 
+# The frame programs the TypeScript frame shares (node/tests/frame_programs.ts),
+# written with komira.pl over a stand-in session, encode to exactly each
+# program's golden, the bytes node's frame_goldens test holds the TypeScript
+# program to; and the goldens are exactly the programs written there. On each
+# supported minor with the plan modules, protobuf 7.36.2 and pyarrow, as the
+# pl/ family runs.
+[py_test(
+    name = "frame_plan_goldens_test" + p["suffix"],
+    src = "test_frame_plan_goldens.py",
+    deps = [
+        "//python:komira_with_plan_modules",
+        _PROTOBUF[p["suffix"]]["7.36.2"],
+        _PYARROW[p["suffix"]],
+    ],
+    args = ["--golden", "$(location komira//node:frame_plan_goldens)"],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
 # Ctrl-C and progress during a frame's terminal (DataFrame.materialize and the
 # polars-shaped LazyFrame.collect), the cases of sql_cancel_test made through a
 # frame, on the stand-in built for ABI 1.12 (fake_threads.c with FAKE_RUN and
@@ -1113,6 +1161,25 @@ _FAMILY_FILES = {d: glob([d + "/test_*.py"]) for d in _FAMILIES}
     **_ON[p["suffix"]]
 ) for p in PYTHONS for f in _FAMILY_FILES["run"]]
 
+# komira.read_parquet, komira.pl.scan_parquet and the CSV and JSON readers over
+# a komira.files source on the real library, against the loopback stand-ins of
+# S3 and Azure Blob (objectstore_fakes.py): the rows of s3:// and az:// objects,
+# a wrong secret refused, an object store's CSV and JSON refused by name before
+# any request, the plan and its explain text holding no secret or endpoint, and
+# the last seal of a credential name winning.
+[python_binding_test(
+    name = "frame_files_source_test" + p["suffix"],
+    src = "test_frame_files_source.py",
+    srcs = ["objectstore_fakes.py"],
+    data = {"libkomira": LIBKOMIRA},
+    deps = [
+        "//python:komira_with_plan_modules",
+        _PROTOBUF[p["suffix"]]["7.36.2"],
+        _PYARROW[p["suffix"]],
+    ],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
 # duckdb/: tests of the real libkomira against DuckDB, on CPython 3.13 alone
 # (the minor with a pinned DuckDB): the plan modules, duckdb, protobuf and
 # pyarrow.
@@ -1157,6 +1224,25 @@ _FAMILY_FILES = {d: glob([d + "/test_*.py"]) for d in _FAMILIES}
         _PYARROW[""],
     ],
 ) for f in _FAMILY_FILES["pl_oracle"]]
+
+# Text cast to a number by both skins against pandas and polars themselves
+# (test_text_numbers_oracle.py): a Parquet column of number spellings and
+# edges cast to int64, int32, float64 and float32 by komira.pl `cast` (strict
+# and not) and by `astype`, each answer equal to the library's for the same
+# text, and each text the library fails on failing the query, naming it. On the
+# real libkomira and CPython 3.13 alone, the minor with a pinned polars.
+python_binding_test(
+    name = "text_numbers_oracle_test",
+    src = "test_text_numbers_oracle.py",
+    data = {"libkomira": LIBKOMIRA},
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:pandas",
+        "komira//third_party/python:polars",
+        "komira//third_party/python:protobuf",
+        _PYARROW[""],
+    ],
+)
 
 # Merges, semi and anti joins, and windows of the pandas-shaped frame against
 # DuckDB (test_frame_join_window_duckdb.py): the duckdb/ family's inputs, and
@@ -1254,6 +1340,61 @@ python_binding_test(
     ],
 )
 
+# The date and timestamp verbs of both skins on the real libkomira
+# (test_frame_dates_run.py), each held to the answer the pinned DuckDB gave,
+# committed in src/tests/conformance/komira_frame_dates_conformance: its input
+# tables at <lib-dir>/tables/<table>.parquet and its answers at
+# <lib-dir>/answers/<case>.tsv.
+_FRAME_DATES = "komira//src/tests/conformance/komira_frame_dates_conformance"
+
+_FRAME_DATES_CASES = [
+    "empty",
+    "pd_date_add_timedelta",
+    "pd_date_sub_days",
+    "pd_dt_date",
+    "pd_dt_date_of_parsed",
+    "pd_to_datetime_coerce",
+    "pd_to_datetime_format",
+    "pd_to_datetime_unit",
+    "pd_ts_add_timedelta",
+    "pd_ts_minus_literal",
+    "pd_ts_sub",
+    "pl_date_add_days",
+    "pl_date_sub_total_days",
+    "pl_epoch",
+    "pl_from_epoch",
+    "pl_strict_false",
+    "pl_to_date",
+    "pl_to_datetime",
+    "pl_ts_add_timedelta",
+    "pl_ts_sub_total",
+]
+
+_FRAME_DATES_TABLES = [
+    "bad",
+    "dates",
+    "empty",
+    "empty_texts",
+    "texts",
+]
+
+python_binding_test(
+    name = "frame_dates_run_test",
+    src = "test_frame_dates_run.py",
+    data = dict(
+        {"libkomira": LIBKOMIRA},
+        **dict(
+            {"tables/" + t + ".parquet": _FRAME_DATES + ":tables[" + t + ".parquet]" for t in _FRAME_DATES_TABLES},
+            **{"answers/" + c + ".tsv": _FRAME_DATES + ":answers/" + c + ".tsv" for c in _FRAME_DATES_CASES}
+        )
+    ),
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
 # The frame verbs held to the pinned DuckDB's committed answers
 # (src/tests/conformance/komira_frame_verbs_conformance, whose build checks each
 # answer is DuckDB's): test_pandas_frame_verbs_duckdb.py runs the pandas-shaped
@@ -1279,6 +1420,106 @@ python_binding_test(
     "pandas",
     "polars",
 ]]
+
+# ---- range joins and between, held to committed DuckDB answers --------------
+#
+# range_join/ (README.md there): tables.sql makes the tables, and each
+# cases/<case>.sql is one SELECT over them whose answer the pinned DuckDB
+# gives, committed beside it as cases/<case>.rows.json and
+# cases/<case>.types.json. `:range_join_tables` writes the tables as the
+# Parquet files the frame tests read; `:range_join/<case>` runs a case in the
+# pinned DuckDB (no komira code) and fails unless its answer equals the
+# committed one byte for byte. `-c komira_range_join.write=true` writes the
+# answers without holding them to the committed ones, to regenerate them.
+_RANGE_JOIN_CASES = [p[len("range_join/cases/"):-len(".sql")] for p in glob(["range_join/cases/*.sql"])]
+
+_RANGE_JOIN_WRITE = read_config("komira_range_join", "write", "false") == "true"
+
+sql_oracle(
+    name = "range_join_tables",
+    srcs = [
+        "range_join/tables.sql",
+        "range_join/write_tables.sql",
+    ],
+    outputs = [
+        "bands.parquet",
+        "no_bands.parquet",
+        "no_readings.parquet",
+        "readings.parquet",
+    ],
+)
+
+[sql_oracle(
+    name = "range_join/" + case,
+    srcs = [
+        "range_join/tables.sql",
+        "range_join/answer.sql",
+    ] + ([] if _RANGE_JOIN_WRITE else ["range_join/check.sql"]),
+    inputs = dict(
+        {"case.sql": "range_join/cases/" + case + ".sql"},
+        **({} if _RANGE_JOIN_WRITE else {
+            "expected.rows.json": "range_join/cases/" + case + ".rows.json",
+            "expected.types.json": "range_join/cases/" + case + ".types.json",
+        })
+    ),
+    outputs = [
+        "rows.json",
+        "types.json",
+    ],
+) for case in _RANGE_JOIN_CASES]
+
+# The data of a range-join frame test: libkomira, the tables at
+# tables/<table>.parquet, and the checked answer of each case of its prefix at
+# answers/<case>.rows.json and answers/<case>.types.json.
+_RANGE_JOIN_TABLES = {
+    "tables/" + t: ":range_join_tables[" + t + "]"
+    for t in [
+        "bands.parquet",
+        "no_bands.parquet",
+        "no_readings.parquet",
+        "readings.parquet",
+    ]
+}
+
+_RANGE_JOIN_DATA = {
+    prefix: dict(
+        {"libkomira": LIBKOMIRA},
+        **(_RANGE_JOIN_TABLES | {
+            "answers/" + case + "." + kind + ".json": ":range_join/" + case + "[" + kind + ".json]"
+            for case in _RANGE_JOIN_CASES
+            if case.startswith(prefix)
+            for kind in ["rows", "types"]
+        })
+    )
+    for prefix in ["between_", "join_where_"]
+}
+
+# Series.between of the pandas-shaped frame (test_frame_between_duckdb.py),
+# and the range join it makes with merge(how="cross"): each `between_` case's
+# program equals its committed DuckDB answer.
+python_binding_test(
+    name = "frame_between_duckdb_test",
+    src = "test_frame_between_duckdb.py",
+    data = _RANGE_JOIN_DATA["between_"],
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
+# LazyFrame.join_where of komira.pl (test_pl_join_where_duckdb.py): each
+# `join_where_` case's program equals its committed DuckDB answer.
+python_binding_test(
+    name = "pl_join_where_duckdb_test",
+    src = "test_pl_join_where_duckdb.py",
+    data = _RANGE_JOIN_DATA["join_where_"],
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
 
 # One pandas session over TPC-H scale factor 1 lineitem and orders
 # (test_pandas_session_tpch.py): a date cut, a two-key group by, the decimal sums,
@@ -1436,14 +1677,18 @@ export_file(
 )
 
 # The fixtures its refusing cases run (python/docs/tasks/BUCK): the wrong
-# expected output they hold rank 1's example to, an example that raises, and
-# probes that run to the end or raise another line than their recorded one.
+# expected output they hold rank 1's example to, an example that raises,
+# examples whose code calls SQL or is not Python, and probes that run to the
+# end or raise another line than their recorded one.
 [export_file(
     name = f,
     visibility = ["komira//python/docs/tasks:"],
 ) for f in [
     "fixtures/task_wrong_expected_output.txt",
+    "fixtures/task_example_calls_sql.py",
+    "fixtures/task_example_not_python.py",
     "fixtures/task_example_raises.py",
+    "fixtures/task_example_registers_csv.py",
     "fixtures/task_probe_raises.py",
     "fixtures/task_probe_runs.py",
     "fixtures/task_probe_other_error.txt",

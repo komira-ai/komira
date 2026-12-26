@@ -66,14 +66,16 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`aws_ecs`](../src/aws_ecs/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_iam`](../src/aws_iam/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_lambda`](../src/aws_lambda/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
-| [`aws_lambda_http`](../src/aws_lambda_http/) | depends on an unpublished library | imports `async_rt`, `http_core`, `http_server` |
+| [`aws_lambda_http`](../src/aws_lambda_http/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `http_server`, `net` |
 | [`aws_logs`](../src/aws_logs/) | depends on an unpublished library | imports `aws_core`; its client is generated at build time by the AWS client generator |
 | [`aws_metrics`](../src/aws_metrics/) | depends on an unpublished library | imports `aws_core`, `metrics_reader` |
+| [`aws_pricing`](../src/aws_pricing/) | depends on an unpublished library | imports `aws_core`; its client is generated at build time by the AWS client generator |
 | [`aws_route53`](../src/aws_route53/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_s3`](../src/aws_s3/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_scheduler`](../src/aws_scheduler/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_secret_store`](../src/aws_secret_store/) | depends on an unpublished library | imports `aws_core`, `aws_secretsmanager`, `http_core`, `secret_store` |
 | [`aws_secretsmanager`](../src/aws_secretsmanager/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_servicequotas`](../src/aws_servicequotas/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_ses`](../src/aws_ses/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_sesv2`](../src/aws_sesv2/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_sns`](../src/aws_sns/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
@@ -93,6 +95,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`cdc_ingest`](../src/cdc_ingest/) | depends on an unpublished library | imports `iceberg`, `objectstore` |
 | [`chat_store`](../src/chat_store/) | depends on an unpublished library | imports `async_rt`, `db` |
 | [`chunk`](../src/chunk/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`cli_flags`](../src/cli_flags/) | none | it imports no library, and its README.md holds 3 examples |
 | [`column_format`](../src/column_format/) | depends on an unpublished library | imports `arrow` |
 | [`column_kernels`](../src/column_kernels/) | depends on an unpublished library | imports `arrow`, `plan_expr` |
 | [`comms_index`](../src/comms_index/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
@@ -102,7 +105,10 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`csv`](../src/csv/) | depends on an unpublished library | imports `arrow`, `async_rt`, `fs`, `row_format`, `scan_source` |
 | [`db`](../src/db/) | depends on an unpublished library | imports `async_rt` |
 | [`db_postgres`](../src/db_postgres/) | depends on an unpublished library | imports `async_rt`, `db`, `http_core`, `net` |
-| [`db_sqlite`](../src/db_sqlite/) | native dependency pending | links SQLite, built from third_party/sqlite, through a native shared library; it is not yet the static archive a mopm package declares |
+| [`db_source`](../src/db_source/) | depends on an unpublished library | imports `arrow`, `scan_source` |
+| [`db_source_postgres`](../src/db_source_postgres/) | depends on an unpublished library | imports `arrow`, `db_postgres`, `db_source`, `morsel`, `scan_source` |
+| [`db_source_sqlite`](../src/db_source_sqlite/) | depends on an unpublished library | imports `arrow`, `db_source`, `db_sqlite`, `morsel`, `scan_source` |
+| [`db_sqlite`](../src/db_sqlite/) | native dependency pending | links SQLite, built from third_party/sqlite; its conda package ships it as a static archive (`native_static`), and no mopm package declares that archive yet |
 | [`decimal_literal`](../src/decimal_literal/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`device_login`](../src/device_login/) | depends on an unpublished library | imports `async_rt`, `db`, `login_tokens`, `oauth` |
 | [`directory`](../src/directory/) | depends on an unpublished library | imports `async_rt`, `db`, `login_tokens` |
@@ -120,9 +126,10 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`flight`](../src/flight/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `op_sources` |
 | [`flight_server`](../src/flight_server/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `broker`, `connect`, `flight`, `http_core`, `objectstore`, `op_sources` |
 | [`fs`](../src/fs/) | native dependency pending | owns C (_fs_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
-| [`fuse`](../src/fuse/) | none | it imports no library, and its README.md holds 3 examples |
+| [`fuse`](../src/fuse/) | native dependency pending | owns C (_dev_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`gcp_apigateway`](../src/gcp_apigateway/) | depends on an unpublished library | imports `async_rt`, `gcp_core`, `http_client`, `http_core`; its client is generated at build time by the Google Cloud client generator |
 | [`gcp_artifactregistry`](../src/gcp_artifactregistry/) | depends on an unpublished library | imports `async_rt`, `gcp_core`, `http_client`, `http_core`; its client is generated at build time by the Google Cloud client generator |
+| [`gcp_cloudbilling`](../src/gcp_cloudbilling/) | depends on an unpublished library | imports `async_rt`, `gcp_core`, `http_client`, `http_core`; its client is generated at build time by the Google Cloud client generator |
 | [`gcp_cloudresourcemanager`](../src/gcp_cloudresourcemanager/) | depends on an unpublished library | imports `async_rt`, `gcp_core`, `http_client`, `http_core`; its client is generated at build time by the Google Cloud client generator |
 | [`gcp_cloudscheduler`](../src/gcp_cloudscheduler/) | depends on an unpublished library | imports `async_rt`, `gcp_core`, `http_client`, `http_core`; its client is generated at build time by the Google Cloud client generator |
 | [`gcp_compute`](../src/gcp_compute/) | depends on an unpublished library | imports `async_rt`, `gcp_core`, `http_client`, `http_core`; its client is generated at build time by the Google Cloud client generator |
@@ -144,6 +151,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`group_ratchet`](../src/group_ratchet/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`grpc`](../src/grpc/) | depends on an unpublished library | imports `async_rt`, `connect`, `http_client`, `http_core` |
 | [`host_profile`](../src/host_profile/) | depends on an unpublished library | imports `arrow`, `physical_plan` |
+| [`hostkeeper_hook`](../src/hostkeeper_hook/) | native dependency pending | owns C (_hook_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`http_auth`](../src/http_auth/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `http_server`, `jose`, `jwks`, `secret_store` |
 | [`http_client`](../src/http_client/) | depends on an unpublished library | imports `async_rt`, `http_core`, `net` |
 | [`http_core`](../src/http_core/) | native dependency pending | links s2n-tls, built from third_party/s2n-tls, through a native shared library; it is not yet the static archive a mopm package declares |
@@ -177,6 +185,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`login_tokens`](../src/login_tokens/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`lowering`](../src/lowering/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`lowering_rules`](../src/lowering_rules/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `plan_ir`, `plan_stats` |
+| [`macos_sys`](../src/macos_sys/) | native dependency pending | owns C (_macos_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`mail_auth`](../src/mail_auth/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`mail_store`](../src/mail_store/) | depends on an unpublished library | imports `objectstore` |
 | [`mail_tls`](../src/mail_tls/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
@@ -184,6 +193,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`morsel`](../src/morsel/) | depends on an unpublished library | imports `arrow`, `column_kernels`, `exec_types`, `physical_plan`, `plan_expr`, `plan_ir`, `plan_stats`, `scan_source` |
 | [`mysql_wire`](../src/mysql_wire/) | depends on an unpublished library | imports `async_rt`, `http_core` |
 | [`net`](../src/net/) | depends on an unpublished library | imports `async_rt` |
+| [`nfs3_server`](../src/nfs3_server/) | depends on an unpublished library | imports `async_rt` |
 | [`notify_client`](../src/notify_client/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `oauth` |
 | [`notify_signal`](../src/notify_signal/) | depends on an unpublished library | imports `http_auth`, `http_core`, `oauth`, `relay`, `relay_sdk` |
 | [`oauth`](../src/oauth/) | depends on an unpublished library | imports `jose`, `jwks` |
@@ -191,6 +201,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`objectstore_gcs`](../src/objectstore_gcs/) | depends on an unpublished library | imports `async_rt`, `fs`, `gcp_core`, `gcp_storage`, `grpc`, `http_client`, `http_core`, `objectstore`, `plan_expr` |
 | [`objectstore_s3`](../src/objectstore_s3/) | depends on an unpublished library | imports `aws_core`, `aws_s3`, `fs`, `http_client`, `http_core`, `objectstore`, `plan_expr` |
 | [`oci`](../src/oci/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core` |
+| [`oci_runtime`](../src/oci_runtime/) | none | every library it imports is published, and its README.md holds examples |
 | [`op_agg_distinct`](../src/op_agg_distinct/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`op_agg_hash`](../src/op_agg_hash/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`op_agg_row_api`](../src/op_agg_row_api/) | depends on an unpublished library | imports `column_format` |
@@ -226,11 +237,12 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`plan_ir`](../src/plan_ir/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `plan_stats`, `scan_source` |
 | [`plan_stats`](../src/plan_stats/) | depends on an unpublished library | imports `arrow`, `plan_expr` |
 | [`plan_wire`](../src/plan_wire/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `plan_ir`, `scan_source` |
+| [`plist`](../src/plist/) | none | every library it imports is published, and its README.md holds examples |
 | [`pplan_wire`](../src/pplan_wire/) | depends on an unpublished library | imports `arrow`, `physical_plan`, `plan_expr`, `plan_ir` |
 | [`push_fcm`](../src/push_fcm/) | depends on an unpublished library | imports `gcp_core`, `gcp_fcm`, `http_core`, `push_provider` |
 | [`push_provider`](../src/push_provider/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`rate_limit`](../src/rate_limit/) | none | every library it imports is published, and its README.md holds 2 examples |
-| [`relay`](../src/relay/) | depends on an unpublished library | imports `async_rt` |
+| [`relay`](../src/relay/) | depends on an unpublished library | imports `async_rt`, `websocket` |
 | [`relay_sdk`](../src/relay_sdk/) | depends on an unpublished library | imports `async_rt`, `http_auth`, `http_client`, `http_core`, `jose`, `oauth`, `relay` |
 | [`resource_gate`](../src/resource_gate/) | depends on an unpublished library | imports `async_rt`, `authz_api`, `http_core`, `http_server` |
 | [`row_format`](../src/row_format/) | depends on an unpublished library | imports `arrow`, `scan_source`, `udf` |
@@ -263,17 +275,23 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`source_url`](../src/source_url/) | depends on an unpublished library | imports `plan_expr` |
 | [`sql`](../src/sql/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `avro`, `column_kernels`, `csv`, `decimal_literal`, `jsonl`, `parquet_codec`, `plan_expr`, `plan_ir`, `scan_source` |
 | [`sql_shell`](../src/sql_shell/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `csv`, `parquet_footers`, `plan_wire`, `sql` |
+| [`ssh_client`](../src/ssh_client/) | depends on an unpublished library | imports `ssh_keys` |
+| [`ssh_keys`](../src/ssh_keys/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`supervisor`](../src/supervisor/) | native dependency pending | owns C (_proc_shim.c, _proc_io_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`table_store`](../src/table_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`tar`](../src/tar/) | none | it imports no library, and its README.md holds examples |
 | [`telemetry_read`](../src/telemetry_read/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`telemetry_store`](../src/telemetry_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`toml`](../src/toml/) | none | every library it imports is published, and its README.md holds 2 examples |
+| [`toml`](../src/toml/) | none | every library it imports is published, and its README.md holds examples |
 | [`totp`](../src/totp/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`tpch_answers`](../src/tpch_answers/) | test-only | the reference answers komira's benchmark queries are checked against |
 | [`tstr_codec`](../src/tstr_codec/) | none | every library it imports is published, and its README.md holds 2 examples |
+| [`tstree_codec`](../src/tstree_codec/) | depends on an unpublished library | imports `tstr_codec` |
 | [`udf`](../src/udf/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`unicode_norm`](../src/unicode_norm/) | none | it imports no library, and its README.md holds an example |
 | [`viewport`](../src/viewport/) | depends on an unpublished library | imports `plan_expr` |
 | [`webpush`](../src/webpush/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `push_provider` |
+| [`websocket`](../src/websocket/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`wns`](../src/wns/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `oauth`, `push_provider` |
 | [`zip`](../src/zip/) | depends on an unpublished library | imports `fs` |
 | [`zip_testing`](../src/zip_testing/) | test-only | a zip archive writer and an in-memory file system for komira's own tests |

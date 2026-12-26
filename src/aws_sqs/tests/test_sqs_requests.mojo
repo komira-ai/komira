@@ -6,7 +6,9 @@
 # operation, in the shapes the Amazon SQS API reference documents for its
 # JSON protocol: a queue created with attributes and tags, a queue looked
 # up by name (and in another account), its attributes read and set, a
-# long-poll receive, a message deleted, a queue deleted.
+# long-poll receive, a message deleted, a queue deleted, a message sent (to a
+# FIFO queue with its group and deduplication ids, with only its body, and
+# with a delay and attributes).
 from aws_sqs.aws_sqs import (
     SQSQUEUE_ATTRIBUTE_NAME_ALL,
     SQSQUEUE_ATTRIBUTE_NAME_APPROXIMATE_NUMBER_OF_MESSAGES,
@@ -17,7 +19,10 @@ from aws_sqs.aws_sqs import (
     SQSDeleteQueueRequest,
     SQSGetQueueAttributesRequest,
     SQSGetQueueUrlRequest,
+    SQSMessageAttributeValue,
+    SQSMessageSystemAttributeValue,
     SQSReceiveMessageRequest,
+    SQSSendMessageRequest,
     SQSSetQueueAttributesRequest,
     build_create_queue_request,
     build_delete_message_request,
@@ -25,10 +30,12 @@ from aws_sqs.aws_sqs import (
     build_get_queue_attributes_request,
     build_get_queue_url_request,
     build_receive_message_request,
+    build_send_message_request,
     build_set_queue_attributes_request,
 )
 from aws_core import AwsRequest
-from std.testing import assert_equal
+from json import parse_json_value
+from std.testing import assert_equal, assert_false
 
 
 comptime _QUEUE = "https://sqs.us-east-1.amazonaws.com/123456789012/jobs"
@@ -181,6 +188,119 @@ def test_delete_queue() raises:
     assert_equal(req.body_text(), '{"QueueUrl":"' + String(_QUEUE) + '"}')
 
 
+def test_send_message_fifo() raises:
+    var input = SQSSendMessageRequest(
+        String(_QUEUE) + ".fifo", String('{"Records":[{"EventSource":"aws:sns"}]}')
+    )
+    input.set_message_deduplication_id(String("dedup-0001"))
+    input.set_message_group_id(String("alarms"))
+    var req = build_send_message_request(input)
+    _check_envelope(req, String("SendMessage"))
+    # The body is a JSON string, escaped; the ids follow it in the model's
+    # order (deduplication id, then group id), not the order they were set.
+    assert_equal(
+        req.body_text(),
+        '{"QueueUrl":"' + String(_QUEUE)
+        + '.fifo","MessageBody":"{\\"Records\\":[{\\"EventSource\\":\\"aws:sns\\"}]}",'
+        + '"MessageDeduplicationId":"dedup-0001","MessageGroupId":"alarms"}',
+    )
+
+
+def test_send_message_body_only() raises:
+    # A dead letter to a standard queue: the body alone. A
+    # newline, a tab and a non-ASCII byte in the body: the escapes JSON
+    # needs, and UTF-8 copied as it is.
+    var req = build_send_message_request(
+        SQSSendMessageRequest(String(_QUEUE), String("line one\n\tcafé"))
+    )
+    _check_envelope(req, String("SendMessage"))
+    assert_equal(
+        req.body_text(),
+        '{"QueueUrl":"' + String(_QUEUE) + '","MessageBody":"line one\\n\\tcafé"}',
+    )
+
+
+def test_send_message_delay_and_attributes() raises:
+    var input = SQSSendMessageRequest(String(_QUEUE), String("hello"))
+    input.set_delay_seconds(Int32(0))
+    var attrs = Dict[String, SQSMessageAttributeValue]()
+    var kind = SQSMessageAttributeValue(String("String"))
+    kind.set_string_value(String("build"))
+    attrs["kind"] = kind^
+    var blob = SQSMessageAttributeValue(String("Binary"))
+    var bytes: List[UInt8] = [UInt8(0), UInt8(1), UInt8(2), UInt8(255)]
+    blob.set_binary_value(bytes^)
+    attrs["blob"] = blob^
+    input.set_message_attributes(attrs^)
+    var sys = Dict[String, SQSMessageSystemAttributeValue]()
+    var trace = SQSMessageSystemAttributeValue(String("String"))
+    trace.set_string_value(String("Root=1-5759e988-bd862e3fe1be46a994272793"))
+    sys["AWSTraceHeader"] = trace^
+    input.set_message_system_attributes(sys^)
+    var req = build_send_message_request(input)
+    _check_envelope(req, String("SendMessage"))
+    # A delay of zero is set, so it is sent; a Binary attribute is base64.
+    assert_equal(
+        req.body_text(),
+        '{"QueueUrl":"' + String(_QUEUE) + '","MessageBody":"hello","DelaySeconds":0,'
+        + '"MessageAttributes":{"kind":{"StringValue":"build","DataType":"String"},'
+        + '"blob":{"BinaryValue":"AAEC/w==","DataType":"Binary"}},'
+        + '"MessageSystemAttributes":{"AWSTraceHeader":{"StringValue":'
+        + '"Root=1-5759e988-bd862e3fe1be46a994272793","DataType":"String"}}}',
+    )
+
+
+def _send_with_attributes() -> String:
+    return (
+        String('{"QueueUrl":"https://sqs.us-east-1.amazonaws.com/123456789012/jobs",')
+        + '"MessageBody":"hello","DelaySeconds":5,'
+        + '"MessageAttributes":{"kind":{"StringValue":"build","DataType":"String"}},'
+        + '"MessageSystemAttributes":{"AWSTraceHeader":{"StringValue":'
+        + '"Root=1-5759e988-bd862e3fe1be46a994272793","DataType":"String"}},'
+        + '"MessageDeduplicationId":"dedup-0002","MessageGroupId":"alarms"}'
+    )
+
+
+def test_send_message_request_read_from_its_json() raises:
+    # The request as a stand-in for SQS reads it off the wire: every member,
+    # the nested system attribute included, and written back byte for byte.
+    var got = SQSSendMessageRequest.from_aws_json(parse_json_value(_send_with_attributes()))
+    assert_equal(got.queue_url, String(_QUEUE))
+    assert_equal(got.message_body, "hello")
+    assert_equal(Int(got.delay_seconds.value()), 5)
+    var attrs = got.message_attributes.value().copy()
+    assert_equal(len(attrs), 1)
+    assert_equal(attrs["kind"].data_type, "String")
+    assert_equal(attrs["kind"].string_value.value(), "build")
+    var sys = got.message_system_attributes.value().copy()
+    assert_equal(len(sys), 1)
+    assert_equal(sys["AWSTraceHeader"].data_type, "String")
+    assert_equal(
+        sys["AWSTraceHeader"].string_value.value(), "Root=1-5759e988-bd862e3fe1be46a994272793"
+    )
+    assert_false(Bool(sys["AWSTraceHeader"].binary_value))
+    assert_equal(got.message_deduplication_id.value(), "dedup-0002")
+    assert_equal(got.message_group_id.value(), "alarms")
+    assert_equal(got.to_aws_json().serialize(), _send_with_attributes())
+
+
+def test_send_message_request_json_nulls_are_unset() raises:
+    # An explicit null is no member: the optional members stay unset and the
+    # request written back carries only the required two.
+    var got = SQSSendMessageRequest.from_aws_json(
+        parse_json_value(
+            String(
+                '{"QueueUrl":"q","MessageBody":"b","DelaySeconds":null,'
+                + '"MessageSystemAttributes":null,"MessageGroupId":null}'
+            )
+        )
+    )
+    assert_false(Bool(got.delay_seconds))
+    assert_false(Bool(got.message_system_attributes))
+    assert_false(Bool(got.message_group_id))
+    assert_equal(got.to_aws_json().serialize(), '{"QueueUrl":"q","MessageBody":"b"}')
+
+
 def main() raises:
     test_wire_constants()
     test_create_queue()
@@ -192,4 +312,9 @@ def main() raises:
     test_receive_message_fifo_attempt()
     test_delete_message()
     test_delete_queue()
+    test_send_message_fifo()
+    test_send_message_body_only()
+    test_send_message_delay_and_attributes()
+    test_send_message_request_read_from_its_json()
+    test_send_message_request_json_nulls_are_unset()
     print("OK")

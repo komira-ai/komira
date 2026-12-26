@@ -6,9 +6,12 @@ newline-delimited JSON files, and frames and Arrow data in memory
 as Arrow (pyarrow). `Session.add_sql_binding` binds a SQL name to a
 `files` source: Parquet objects of `s3://` or Azure, read with a named
 credential (`AwsKeys`, `AzureKey`, `AzureSas`, ...). The pandas-shaped `DataFrame` reads the same files
-(`read_parquet`, `read_csv`, `read_json`, `read_feather`), groups and reduces them
+(`read_parquet`, `read_csv`, `read_json`, `read_feather`), reads a SQLite file by
+`sqlite:` connection string and a Postgres table or query by `postgresql:`
+connection string (`read_sql`, `read_sql_query`, `read_sql_table`; the
+password is sealed as a session credential and never enters the plan), groups and reduces them
 (`groupby`, `agg`), stacks frames (`concat`), melts wide columns into long
-rows (`melt`), and builds a plan that runs, with no SQL, at
+rows (`melt`), reads integers and text as timestamps (`to_datetime`), and builds a plan that runs, with no SQL, at
 `materialize()` (docs/design/dataframe_surface.md). The public names
 are exactly `__all__`; every other module is private
 (docs/design/python_package.md). Importing the package does not load the
@@ -29,6 +32,7 @@ from importlib import metadata as _metadata
 from . import _credentials, _native
 from ._credentials import AwsKeys, AwsProfile, AzureKey, AzureSas, GcpServiceAccount, GcpToken
 from ._cut import cut
+from ._db import read_sql, read_sql_query, read_sql_table
 from ._errors import (
     BindError,
     CredentialsError,
@@ -46,6 +50,7 @@ from ._pivot import crosstab
 from ._refusals import MODULE as _MODULE_REFUSALS
 from ._refusals import refused as _refused
 from ._series import Series
+from ._series_dates import to_datetime
 from ._session import Result, Session
 from ._sources import files
 
@@ -116,4 +121,8 @@ __all__ = [
     "read_feather",
     "read_json",
     "read_parquet",
+    "read_sql",
+    "read_sql_query",
+    "read_sql_table",
+    "to_datetime",
 ]

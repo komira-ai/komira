@@ -92,7 +92,7 @@ function tableName(name: unknown): string {
  * relative path against the working directory when the call is made, and `~`
  * not expanded. A URL must be a `file:` URL of this host.
  */
-function filePath(value: unknown): string {
+export function filePath(value: unknown): string {
   let p: string;
   if (typeof value === "string") {
     p = value;
@@ -142,12 +142,32 @@ function noRegistration(method: string, what: string): UnsupportedOperation {
   );
 }
 
+/** What a frame's terminal calls on a session: the addon and the open session's handle. */
+export interface SessionCalls {
+  readonly native: Native;
+  readonly handle: Handle;
+}
+
+let callsOf: (session: Session) => SessionCalls;
+
+/**
+ * The addon and handle of `session`, for the frames of frame.ts; a
+ * KomiraError when the session is closed.
+ */
+export function sessionCalls(session: Session): SessionCalls {
+  return callsOf(session);
+}
+
 /** One engine context (`komira_ctx_new`) and the tables registered on it. */
 export class Session {
   #native: Native;
   #handle: Handle | null;
   /** The addon's free of the context, once `close` has asked for it. */
   #freed: Promise<void> | undefined;
+
+  static {
+    callsOf = (session) => ({ native: session.#native, handle: session.#open() });
+  }
 
   /**
    * A new session. An option of the wrong type or value throws TypeError or

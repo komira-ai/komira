@@ -19,23 +19,24 @@ them (nothing builds them) and hold:
     one too, has its own target named after it, and `:examples` reaches it;
   - the real package: its roots are the targets that do not change with the
     tree (`:llms`, the site's text for machines, which depends on `:examples`
-    and the pages check `:pages` in their place; the other minors' runs; the
-    four refusals), and its aggregate reaches every task directory's target;
-  - the macOS twins: each tree's `:examples_macos_arm64` holds exactly one
-    twin per example and probe, the added directory's too; the selector reaches
-    the twins of the examples a change reaches, and the row of EXCLUDED
-    (`twins_pattern`) drops every one from the Linux list;
-  - what a change selects for macOS, the selector (buildrules' `select`) and
-    darwin.bzl run as pr.yml runs them over the `after` tree: a change to one
-    task directory's example selects that directory's targets alone and builds
-    exactly its twin; one to a directory with a probe builds the example's and
-    the probe's twins; a change to the wheel (the placeholder every test
-    installs) builds every twin; a change reaching no example builds none.
+    and the pages check `:pages` in their place; the other minors' runs;
+    `:frames_only`, which reads the examples that run as frames alone; the
+    refusals), and its aggregate reaches every task directory's target. The
+    docs site's held publish and its rebuild (`:docs_publish`, `:docs_repro`)
+    and the check of the links of komira's skill are roots of it as well;
+  - the macOS twins: the selector reaches the twins of the examples a change
+    reaches, and the row of EXCLUDED (`twins_pattern`) drops every one from the
+    Linux list;
+  - what a change selects, the selector (buildrules' `select`) over the `after`
+    tree: a change to one task directory's example selects that directory's
+    targets alone and the twin of that example; one to a directory with a probe
+    selects the example's and the probe's twins; a change to the wheel (the
+    placeholder every test installs) selects every twin; a change reaching no
+    example selects none.
 """
 
 load("@buildrules//rules/affected:defs.bzl", "make_graph", "select", "without_left_out")
 load(":ci_graph.bzl", "check_nodes", "closure", "roots")
-load(":darwin.bzl", "SOME", "darwin_select", "twin_labels", "twins_of")
 load(":roots.bzl", "root_files")
 load(":rules.bzl", "AGGREGATE", "EXCLUDED", "twins_pattern")
 
@@ -51,14 +52,21 @@ _AFTER_CHECKS = ["1-a", "2-b", "2-b__probe_x", "3-c", "examples"]
 
 # The roots of the real package that do not change with its tree (python/docs/tasks/BUCK).
 _REAL_ROOTS = [
+    "docs_publish",
+    "docs_repro",
     "examples_py311",
     "examples_py312",
     "examples_py314",
+    "frames_only",
     "llms",
+    "refuses_example_that_calls_sql",
+    "refuses_example_that_is_not_python",
     "refuses_example_that_raises",
+    "refuses_example_that_registers_a_table",
     "refuses_probe_that_runs",
     "refuses_probe_with_another_error",
     "refuses_wrong_expected_output",
+    "skill_examples_link_existing_tested_files",
 ]
 
 def _labels(package, names):
@@ -152,41 +160,29 @@ def task_tree_cases(ctx):
 _OTHER = "komira//tools/build/ci/fixture"
 _OTHER_PKG = "tools/build/ci/fixture/agg"
 
-def _macos_selection(ctx, g, package, changed):
-    """The twins pr.yml's macOS part builds for a change to the files `changed`, over the graph `g`:
-    the selector's targets, without the twins (the row rules.bzl EXCLUDED holds for the real
-    package), through darwin_select with no library of the macOS set."""
+def _linux_selection(ctx, g, package, changed):
+    """What the selector picks for a change to the files `changed`, over the graph `g`: its
+    targets, and those left after the row rules.bzl EXCLUDED holds for the real package."""
     v = select(struct(widen = [], inert = []), changed, g, _OTHER_PKG)
     kept = without_left_out(ctx, v.targets, [twins_pattern(package)])
-    v = struct(targets = v.targets, kept = kept)
-    twins = twins_of(twin_labels(ctx, [package + ":examples_macos_arm64"])).twins
-    return v, darwin_select(kept, [], [AGGREGATE], "komira//release:mopm_darwin_libs", twins, [package + ":examples_macos_arm64"])
+    return struct(targets = v.targets, kept = kept)
 
 def _twin_cases(ctx):
     out = []
 
-    # one twin per example and probe, the added one too
-    for package, names in [(_BEFORE, _BEFORE_CHECKS), (_AFTER, _AFTER_CHECKS)]:
-        twins = twins_of(twin_labels(ctx, [package + ":examples_macos_arm64"]))
-        want = {l: l + "_macos_arm64" for l in _labels(package, [n for n in names if n != "examples"])}
-        if twins.failure or twins.twins != want:
-            out.append("tasks: the twins of {}:examples_macos_arm64 are {} ({}), wanted {}".format(package, twins.twins, twins.failure, want))
-
-    # what a change builds for macOS
+    # what a change selects
     g = make_graph(ctx, [_AFTER + ":", _OTHER + ":leaf", _OTHER + ":leaf_src"], "komira//" + _OTHER_PKG + ":")
     tree = _AFTER.split("//")[1] + "/"
     for name, changed, twins in [
-        ("one example changed builds exactly its twin", [tree + "3-c/expected_output.txt"], ["3-c"]),
-        ("a directory with a probe builds its example's and its probe's twins", [tree + "2-b/expected_output.txt"], ["2-b", "2-b__probe_x"]),
-        ("a probe changed builds its directory's twins", [tree + "2-b/probe_x.py"], ["2-b", "2-b__probe_x"]),
-        ("the wheel changed builds every twin", [tree + "placeholder_wheel.txt"], ["1-a", "2-b", "2-b__probe_x", "3-c"]),
-        ("a change that reaches no example builds no twin", ["tools/build/ci/fixture/leaf.txt"], []),
+        ("one example changed selects exactly its twin", [tree + "3-c/expected_output.txt"], ["3-c"]),
+        ("a directory with a probe selects its example's and its probe's twins", [tree + "2-b/expected_output.txt"], ["2-b", "2-b__probe_x"]),
+        ("a probe changed selects its directory's twins", [tree + "2-b/probe_x.py"], ["2-b", "2-b__probe_x"]),
+        ("the wheel changed selects every twin", [tree + "placeholder_wheel.txt"], ["1-a", "2-b", "2-b__probe_x", "3-c"]),
+        ("a change that reaches no example selects no twin", ["tools/build/ci/fixture/leaf.txt"], []),
     ]:
-        v, got = _macos_selection(ctx, g, _AFTER, changed)
+        v = _linux_selection(ctx, g, _AFTER, changed)
         want = _labels(_AFTER, [t + "_macos_arm64" for t in twins])
         linux = sorted([t for t in v.targets if t.startswith(_AFTER + ":") and t.split(":")[1][0].isdigit() and not t.endswith("_macos_arm64") and not t.endswith("__files")])
-        if got.targets != want or (twins and got.kind != SOME):
-            out.append("tasks: {}: the macOS part builds {} ({}: {}), wanted {}".format(name, got.targets, got.kind, got.reason, want))
         # the selector reaches the twins themselves (uquery), and the row of EXCLUDED drops every one
         raw = sorted([t for t in v.targets if t.endswith("_macos_arm64") and t != _AFTER + ":examples_macos_arm64"])
         if raw != sorted(want):

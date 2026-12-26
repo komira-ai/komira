@@ -1,7 +1,8 @@
 # crypto
 
 Cryptographic primitives for Mojo. The heavy algorithms call AWS-LC's
-`libcrypto`; the traits, the hex codec and the DER / X.509 layer are Mojo.
+`libcrypto`, and Argon2id calls libsodium's Argon2; the traits, the hex codec
+and the DER / X.509 layer are Mojo.
 Byte inputs are `Span[UInt8, _]`; fixed-size outputs are `Array[UInt8, N]`.
 
 - Hashes: `sha256`, `Sha256` / `Sha384` / `Sha512` (the streaming `Hash`
@@ -9,6 +10,13 @@ Byte inputs are `Span[UInt8, _]`; fixed-size outputs are `Array[UInt8, N]`.
   checksums a protocol demands; `Sha1` is not a `Hash` conformer).
 - MACs and KDFs: `hmac_sha256`, the generic `Hmac[H]`, `Hkdf[H]` (extract,
   expand, the TLS 1.3 `hkdf_expand_label`), `pbkdf2_hmac_sha256`.
+- Password hashing: `argon2id` (RFC 9106, version 0x13), every input of the
+  RFC (a secret key and associated data too, either may be empty) and any
+  number of lanes, computed one after another on the calling thread. A
+  refused input raises naming libsodium's `ARGON2_*` code: a salt under 8
+  bytes, a tag under 16, no pass, no lane, under 8 KiB a lane. The call
+  allocates the memory it is given and wipes it before it returns, so the
+  caller bounds it. The stored PHC string is `password`'s.
 - AEADs: `AesGcm128`, `AesGcm256`, `ChaCha20Poly1305`, sealing and opening
   in place (`[plaintext][16-byte tag]`); opening raises on a tag mismatch.
 - Key agreement: `x25519`, `x25519_base_mult`, and a 4-way batched form;
@@ -21,7 +29,24 @@ Byte inputs are `Span[UInt8, _]`; fixed-size outputs are `Array[UInt8, N]`.
 - Helpers: `hex_lower` / `hex_upper`, constant-time comparison
   (`constant_time_eq_32`, `constant_time_eq_n`), zeroizing a buffer.
 - `crypto.cert`: X.509 parsing and chain validation against a root
-  store.
+  store. Three extensions are decoded for a caller that checks a
+  certificate's shape: `x509_subject_alt_names` (DNS names, URIs, IP
+  addresses), `x509_extended_key_usage` (the purposes, with
+  `x509_oid_kp_server_auth` / `x509_oid_kp_client_auth`) and
+  `x509_basic_constraints` (cA and pathLenConstraint); each is None when the
+  certificate does not carry the extension.
+- `crypto.cert` also issues certificates, over aws-lc's own X.509 code (no
+  certificate encoding is written in Mojo): `P256PrivateKey` (generate; read
+  and write PKCS#8 DER, PKCS#8 PEM `PRIVATE KEY` and SEC1 PEM
+  `EC PRIVATE KEY`; the public key as a SubjectPublicKeyInfo; and
+  `matches_certificate`, the check that a key is a certificate's), PKCS#10
+  `csr_parse` (which checks the request's self-signature) and `csr_build`
+  (deterministic: the RFC 6979 nonce), and `certificate_sign` /
+  `certificate_self_sign` over a `CertificateTemplate` (serial, validity,
+  one commonName, URI and DNS subjectAltNames, basicConstraints, keyUsage,
+  extKeyUsage). A refusal's message starts with its kind: `NotDer`,
+  `NotP256`, `BadSignature`, `KeyMismatch` or `BadField`, and
+  `LibraryFailure` when aws-lc fails in a step no input makes fail.
 
 It is not a TLS stack (the record layer and handshake are in
 `http_core`). Base64 and base32 are in `encoding`.
@@ -131,6 +156,189 @@ with assert_raises():
     cipher.open_in_place(nonce, aad, Span(copy))
 ```
 
+Argon2id against RFC 9106 section 5.3 (3 passes over 32 KiB in 4 lanes, with
+a secret key and associated data), and a salt libsodium refuses:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
+```mojo
+from crypto import argon2id, hex_lower
+from encoding import hex_decode
+
+var password = hex_decode("0101010101010101010101010101010101010101010101010101010101010101")
+var salt = hex_decode("02020202020202020202020202020202")
+var secret = hex_decode("0303030303030303")
+var ad = hex_decode("040404040404040404040404")
+var tag = argon2id(
+    Span(password),
+    Span(salt),
+    iterations=3,
+    memory_kib=32,
+    parallelism=4,
+    tag_bytes=32,
+    secret=Span(secret),
+    associated_data=Span(ad),
+)
+assert_equal(
+    hex_lower(Span(tag)),
+    "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659",
+)
+
+var short_salt = hex_decode("02020202020202")
+with assert_raises(contains="ARGON2 error -6"):
+    _ = argon2id(
+        Span(password),
+        Span(short_salt),
+        iterations=3,
+        memory_kib=32,
+        parallelism=4,
+        tag_bytes=32,
+        secret=Span(secret),
+        associated_data=Span(ad),
+    )
+```
+
+The three X.509 decoders on the roots `mozilla_root_store` ships: each root
+is a CA certificate, so `x509_basic_constraints` gives cA with no
+pathLenConstraint, and a root carries neither a subjectAltName nor an
+extKeyUsage, so the other two decoders give None. `mozilla_root_ders` gives
+the same roots as DER, in the same order, for a TLS library's trust store:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from crypto.cert import mozilla_root_ders, mozilla_root_store
+from crypto.cert import x509_basic_constraints
+from crypto.cert import x509_extended_key_usage, x509_subject_alt_names
+
+var roots = mozilla_root_store()
+assert_true(len(roots) > 0)
+assert_equal(len(mozilla_root_ders()), len(roots))
+for i in range(len(roots)):
+    var constraints = x509_basic_constraints(roots[i]).value().copy()
+    assert_true(constraints.ca)
+    assert_false(Bool(constraints.path_len))
+    assert_false(Bool(x509_subject_alt_names(roots[i])))
+    assert_false(Bool(x509_extended_key_usage(roots[i])))
+```
+
+A server's certificate carries the two extensions a root does not. The
+decoders read `cert.extensions`, where each value is the extension's DER, so
+here a parsed root is given the values a server certificate holds: its names
+come back as `SubjectAltNames` and its purposes as `ExtendedKeyUsage`. An
+extension that appears twice, or an extKeyUsage with no purpose, is refused:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_raises, assert_true -->
+```mojo
+from crypto.cert import Extension, mozilla_root_store
+from crypto.cert import x509_extended_key_usage, x509_oid_kp_client_auth
+from crypto.cert import x509_oid_kp_server_auth, x509_subject_alt_names
+
+# subjectAltName (2.5.29.17): SEQUENCE { dNSName "a.example", iPAddress 192.0.2.7 }
+var san_oid: List[UInt32] = [2, 5, 29, 17]
+var san: List[UInt8] = [0x30, 0x11, 0x82, 0x09]
+for b in "a.example".as_bytes():
+    san.append(b)
+var address: List[UInt8] = [0x87, 0x04, 192, 0, 2, 7]
+for i in range(len(address)):
+    san.append(address[i])
+# extKeyUsage (2.5.29.37): SEQUENCE { id-kp-serverAuth (1.3.6.1.5.5.7.3.1) }
+var eku_oid: List[UInt32] = [2, 5, 29, 37]
+var eku: List[UInt8] = [0x30, 0x0A, 0x06, 0x08, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01]
+
+var roots = mozilla_root_store()
+var cert = roots[0].copy()
+cert.extensions.append(Extension(san_oid.copy(), False, san.copy()))
+cert.extensions.append(Extension(eku_oid.copy(), False, eku^))
+
+var names = x509_subject_alt_names(cert).value().copy()
+assert_equal(len(names.dns_names), 1)
+assert_equal(names.dns_names[0], "a.example")
+assert_equal(len(names.uris), 0)
+assert_equal(len(names.ip_addresses), 1)
+assert_equal(len(names.ip_addresses[0]), 4)
+assert_equal(names.ip_addresses[0][0], UInt8(192))
+assert_equal(names.ip_addresses[0][3], UInt8(7))
+assert_equal(names.other_names, 0)
+
+var usage = x509_extended_key_usage(cert).value().copy()
+assert_equal(len(usage.purposes), 1)
+assert_true(usage.has(x509_oid_kp_server_auth()))
+assert_false(usage.has(x509_oid_kp_client_auth()))
+
+cert.extensions.append(Extension(san_oid^, False, san^))
+with assert_raises(contains="subjectAltName: the extension appears more than once"):
+    _ = x509_subject_alt_names(cert)
+
+var bare = roots[1].copy()
+var no_purpose: List[UInt8] = [0x30, 0x00]
+bare.extensions.append(Extension(eku_oid^, False, no_purpose^))
+with assert_raises(contains="extKeyUsage: no key purpose"):
+    _ = x509_extended_key_usage(bare)
+```
+
+A CA, a host's request, and the host's certificate issued from it. The
+request's self-signature is checked as it is parsed; the certificate carries
+the request's key, and a key that is not the CA's is refused as the issuer
+key:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from crypto.cert import (
+    CertificateTemplate,
+    KeyUsage,
+    P256PrivateKey,
+    certificate_self_sign,
+    certificate_sign,
+    csr_build,
+    csr_parse,
+    x509_parse_certificate,
+    x509_subject_alt_names,
+)
+
+var ca_key = P256PrivateKey.generate()
+var ca = CertificateTemplate(1, 1796083200, 2427235200, "Example CA")
+ca.is_ca = True
+ca.path_len = 0
+ca.key_usage = KeyUsage(False, True, True)  # keyCertSign, cRLSign
+var ca_cert = certificate_self_sign(ca, ca_key)
+
+# The forms of a key: PKCS#8 DER and PEM, SEC1 PEM, and its public key.
+var host_key = P256PrivateKey.from_pem(P256PrivateKey.generate().sec1_pem())
+var pkcs8 = host_key.pkcs8_der()
+var again = P256PrivateKey.from_pkcs8_der(Span(pkcs8))
+assert_equal(again.pkcs8_pem(), host_key.pkcs8_pem())
+assert_true(again.pkcs8_pem().startswith("-----BEGIN PRIVATE KEY-----"))
+var spki = host_key.public_key_der()
+assert_equal(len(spki), 91)  # a P-256 SubjectPublicKeyInfo, uncompressed point
+
+var request = csr_parse(Span(csr_build(host_key, "host:pending")))
+assert_equal(request.subject_common_name.value(), "host:pending")
+assert_equal(len(request.public_key_der), len(spki))
+for i in range(len(spki)):
+    assert_equal(request.public_key_der[i], spki[i])  # the request carries the key
+
+var host = CertificateTemplate(2, 1796083200, 1796688000, "host:h-1")
+host.uri_names.append("urn:example:host-role:host")
+host.dns_names.append("h-1")
+host.key_usage = KeyUsage(True, False, False)  # digitalSignature
+host.client_auth = True
+var cert = certificate_sign(host, Span(request.public_key_der), ca_key, Span(ca_cert))
+
+assert_true(host_key.matches_certificate(Span(cert)))
+assert_false(ca_key.matches_certificate(Span(cert)))
+var names = x509_subject_alt_names(x509_parse_certificate(Span(cert))).value().copy()
+assert_equal(names.dns_names[0], "h-1")
+
+var refused = String()
+try:
+    _ = certificate_sign(host, Span(request.public_key_der), host_key, Span(ca_cert))
+except e:
+    refused = String(e)
+assert_equal(
+    refused,
+    "KeyMismatch: certificate_sign: the issuer key is not the key of the issuer certificate",
+)
+```
+
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `crypto`, version 0.1.0
@@ -144,8 +352,17 @@ depend on it (`uuid` is one, and `tests/test_awslc_one_copy.mojo` builds a progr
 The C this package owns is the wrapper over aws-lc's SHA-256 block functions, `native/komira_crypto_sha256_hw.c`,
 `[native.komira_crypto_sha256_hw]` of `mopm.toml`: `mojo_package` compiles it into
 `libkomira_crypto_sha256_hw.a`, links it, and the archive of `awslc`, into the tests of this package and of
-every package that depends on it, and packs the wrapper into the package under `lib/`. The files that are not
-sources:
+every package that depends on it, and packs the wrapper into the package under `lib/`.
+
+Argon2id is libsodium 1.0.20's Argon2 (ISC; its Argon2 and BLAKE2b files are CC0), `[native.komira_sodium]` of
+`mopm.toml` (`provided = true`): BUCK's `native_library` `:sodium_native` builds `libkomira_sodium.a` from the
+release archive, pinned by url, sha256 and size, staging only the files it compiles (Argon2 with the portable
+block function, its BLAKE2b, `sodium/utils.c` and `sodium/codecs.c`) and the archive's `LICENSE`, with every
+global symbol renamed `komira_sodium_X`. The archive also holds `native/komira_crypto_argon2id.c`, the entry the
+Mojo calls (over libsodium's `argon2_ctx`, which takes a secret key, associated data and any number of lanes) and
+the two libsodium functions the vendored files name from parts that are not vendored. `mojo_package(natives = ...)`
+links it into the tests of this package and of every package that depends on it, and packs it under `lib/`.
+The files that are not sources:
 
 | file | what |
 |---|---|
@@ -158,9 +375,9 @@ sources:
 test, the C file or a manifest of this package or of a sibling, run `buildrules mojo sync`, commit what it writes,
 and build `komira//src/crypto:lib` on the farm.
 
-`:conda` is the `.conda` of the mopm package (`mojo-komira-ai.crypto-0.1.0-mojo1.1.0_0.conda`): the `.mojoc` and
-`lib/libkomira_crypto_sha256_hw.a`, with `awslc` and `encoding` as dependencies. `:crypto` is
+`:conda` is the `.conda` of the mopm package (`mojo-komira-ai.crypto-0.1.0-mojo1.1.0_0.conda`): the `.mojoc`,
+`lib/libkomira_crypto_sha256_hw.a` and `lib/libkomira_sodium.a`, with `awslc` and `encoding` as dependencies. `:crypto` is
 `:lib` as komira's Mojo rules take it (`mojo_adopted_library`): a package that lists it in `deps` links the same
 archives. It also compiles and runs the README's examples above (`[tests][readme]`) against `:lib`. The shared
 library `libkomira_crypto_native.so.1` (`:komira_crypto_native`) is the release set's older packaging of the
-same C and of aws-lc.
+same C, of libsodium's Argon2 and of aws-lc.

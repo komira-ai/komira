@@ -1,9 +1,10 @@
 """`crypto` — cryptographic primitives for Mojo.
 
 Hashes, MACs, KDFs, AEADs, key agreement, signatures, a health-tested
-entropy source and DRBG, hex encoding, and X.509 chain validation. The
-heavy primitives call AWS-LC's `libcrypto` through `internal/asm/`; the
-traits, the hex codec and the DER / X.509 layer are Mojo. Base64, base64url
+entropy source and DRBG, hex encoding, X.509 chain validation, and
+certificate issuing over AWS-LC's X.509 code. The heavy primitives call
+AWS-LC's `libcrypto` (Argon2id: libsodium's Argon2) through `internal/asm/`;
+the traits, the hex codec and the DER / X.509 layer are Mojo. Base64, base64url
 and base32 live in `encoding`; this package uses them and does not
 re-export them.
 
@@ -16,6 +17,7 @@ Layout:
   - hkdf.mojo            Hkdf[H: Hash]
   - aead.mojo            AesGcm128 / AesGcm256 /
                          ChaCha20Poly1305
+  - argon2id.mojo        Argon2id (RFC 9106), over libsodium
   - x25519.mojo          single + batched 4-way
   - ecdh_p256.mojo       P-256 ECDH shared secret
   - ecdsa_p256.mojo      sign + verify
@@ -23,9 +25,10 @@ Layout:
   - rsa_pem_key.mojo     PEM RSA `PRIVATE KEY` -> the PKCS#8 DER rsa.mojo signs
   - rsa_pss.mojo         verify-only
   - rng.mojo             SystemEntropy + ChaCha20Drbg
-  - cert/                X.509 + ChainValidator
+  - cert/                X.509 parsing + chain validation; PKCS#10,
+                         P-256 keys and certificate signing over AWS-LC
   - zeroize.mojo         no-elide memset
-  - internal/asm/        FFI bridges into AWS-LC
+  - internal/asm/        FFI bridges into AWS-LC and libsodium
 
 Encapsulation discipline:
   * ZERO UnsafePointer in any public trait signature.
@@ -81,6 +84,10 @@ from .hkdf import Hkdf
 # SEQUENCE_LIMIT = 1 << 24 (RFC 8446 §5.5).
 from .aead import constant_time_eq_n
 from .aes_gcm import AesGcm128, AesGcm256
+
+# Argon2id (RFC 9106), the memory-hard password hash, over libsodium's Argon2
+# (built into this package's own archive, names renamed komira_sodium_).
+from .argon2id import argon2id
 
 # ChaCha20-Poly1305 AEAD (RFC 8439 §2.8), routed through AWS-LC's
 # EVP_aead_chacha20_poly1305 via internal/asm/chacha20_poly1305_ffi.mojo.

@@ -367,7 +367,7 @@ def _token_after(text: String, marker: String) raises -> String:
     """The 36 bytes after `marker` in `text`, which must hold it once."""
     var at = text.find(marker)
     assert_true(at >= 0, marker + " is not in " + text)
-    assert_equal(text.find(marker, at + 1), -1, msg=text)
+    assert_true(marker not in String(text[byte = at + 1 : text.byte_length()]), text)
     var start = at + marker.byte_length()
     return String(text[byte = start : start + 36])
 

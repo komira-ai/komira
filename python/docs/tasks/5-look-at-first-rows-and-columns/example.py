@@ -13,24 +13,24 @@ Path("trips.csv").write_text(
     "5,Lima,11,\n"
 )
 
-# SQL: count(*) counts the rows, ORDER BY with LIMIT takes the first rows.
-with komira.Session() as s:
-    s.register_csv("trips", "trips.csv")
-    print(s.sql("SELECT count(*) AS n FROM trips").to_arrow().to_pylist())
-    for row in s.sql("SELECT * FROM trips ORDER BY id LIMIT 2").to_arrow().to_pylist():
-        print(row)
-
-# pandas-shaped: the column names and types are known without running a query.
+# pandas-shaped: the row count is a reduction, and "size" counts the rows.
 df = komira.read_csv("trips.csv")
+print(df.agg(n=("id", "size")).materialize().to_arrow().to_pylist())
+
+# The first rows of a sorted frame, one dict per row. An unsorted frame has
+# no first rows.
+first = df.sort_values("id").head(2).materialize().to_arrow().to_pylist()
+for row in first:
+    print(row)
+
+# The column names and types are known without running a query.
 print(df.columns)
 print(df.dtypes["id"], df.dtypes["km"], df.dtypes["fare"])
+print(first)
 
-# The first rows of a sorted frame. An unsorted frame has no first rows.
-print(df.sort_values("id").head(2).materialize().to_arrow().to_pylist())
-
-# The row count is a reduction: "size" counts rows, count() counts the
-# values that are not NULL in each column.
-print(df.agg(n=("id", "size")).materialize().to_arrow().to_pylist())
+# "size" counts every row whichever column it names, even one with a NULL;
+# count() counts the values that are not NULL in each column.
+print(df.agg(n=("fare", "size")).materialize().to_arrow().to_pylist())
 print(df.count().materialize().to_arrow().to_pylist())
 
 # polars-shaped: the same, with kpl.len() for the row count.

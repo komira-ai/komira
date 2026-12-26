@@ -2,104 +2,13 @@
 
 Flag the values far from the mean with a z-score: join every row to one row of statistics and keep the rows more than a chosen number of standard deviations away. The quartiles the interquartile-range rule needs are not served yet.
 
-<!-- include example.sql -->
-```sql
--- The input file, made by COPY over a query of literal rows: ten order
--- totals, two of them far from the rest.
-COPY (
-  SELECT 1 AS id, 10 AS total
-  UNION ALL SELECT 2, 12
-  UNION ALL SELECT 3, 11
-  UNION ALL SELECT 4, 13
-  UNION ALL SELECT 5, 12
-  UNION ALL SELECT 6, 11
-  UNION ALL SELECT 7, 10
-  UNION ALL SELECT 8, 95
-  UNION ALL SELECT 9, 12
-  UNION ALL SELECT 10, -40
-) TO 'orders.csv' (FORMAT csv, HEADER true);
-
--- A z-score rule: flag a value more than 1.5 standard deviations from the
--- mean. The population standard deviation is written as
--- sqrt(avg(x * x) - avg(x) * avg(x)). The z-score is a DOUBLE: it is kept
--- in hundredths, as an integer, and written as text with two decimals.
-WITH stats AS (
-  SELECT avg(total) AS mean,
-    sqrt(avg(total * total) - avg(total) * avg(total)) AS sd
-  FROM read_csv('orders.csv')
-),
-flagged AS (
-  SELECT id, total, CAST(round((total - mean) / sd * 100) AS BIGINT) AS h
-  FROM read_csv('orders.csv'), stats
-  WHERE abs(total - mean) > 1.5 * sd
-)
-SELECT id, total,
-  concat(CASE WHEN h < 0 THEN '-' ELSE '' END,
-    CAST(abs(h) // 100 AS VARCHAR), '.',
-    CASE WHEN abs(h) % 100 < 10 THEN '0' ELSE '' END,
-    CAST(abs(h) % 100 AS VARCHAR)) AS z
-FROM flagged
-ORDER BY id;
-
--- The same rule with a cut-off of 3: no value is that far, so the result
--- has its column names and no row.
-WITH stats AS (
-  SELECT avg(total) AS mean,
-    sqrt(avg(total * total) - avg(total) * avg(total)) AS sd
-  FROM read_csv('orders.csv')
-)
-SELECT id, total
-FROM read_csv('orders.csv'), stats
-WHERE abs(total - mean) > 3 * sd
-ORDER BY id;
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-Count
-10
-id	total	z
-8	95	2.60
-10	-40	-1.77
-id	total
-```
+The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 To run the statements:
 
-1. Save them as `example.sql` in an empty folder.
-2. Python: run `pip install komira`, save the lines below as `run_sql.py` in that folder, and run `python run_sql.py` there.
-3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (the lines use top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save the lines below as `run_sql.ts`, and run `node run_sql.ts` there.
-
-<!-- include run_sql.py -->
-```python
-import komira
-
-with komira.Session() as s:
-    for statement in filter(str.strip, open("example.sql").read().split(";\n")):
-        table = s.sql(statement).to_arrow()
-        print("\t".join(table.column_names))
-        for row in table.to_pylist():
-            print("\t".join("NULL" if v is None else str(v) for v in row.values()))
-```
-
-<!-- include run_sql.ts -->
-```typescript
-import { readFileSync } from "node:fs";
-import { Session } from "@komira-ai/komira";
-
-const s = new Session();
-for (const statement of readFileSync("example.sql", "utf8").split(";\n").filter((q) => q.trim())) {
-  const table = await (await s.sql(statement)).toArrow();
-  const names = table.schema.fields.map((f) => f.name);
-  console.log(names.join("\t"));
-  for (const row of table) {
-    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
-  }
-}
-s.close();
-```
+1. Save [example.sql](example.sql) in an empty folder.
+2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
+3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
 
 ## Notes
 

@@ -723,9 +723,10 @@ def test_every_name_in_the_module_table_raises_its_message_on_the_module():
         "get_dummies",
         "merge_ordered",
         "read_orc",
-        "to_datetime",
         "to_numeric",
     ]
+    # to_datetime is a verb (komira/_series_dates.py), not a refusal.
+    assert "to_datetime" not in _refusals.MODULE and callable(komira.to_datetime)
     for name, message in _refusals.MODULE.items():
         check_refused(komira, name, message.format(name=name), "module")
     check_refused(komira, "Index", "komira frames have no index", "module")
@@ -961,6 +962,7 @@ FRAME_MODULES = (
     "_cast.py",
     "_conditional.py",
     "_cut.py",
+    "_dates.py",
     "_display.py",
     "_fills.py",
     "_floor.py",
@@ -973,6 +975,8 @@ FRAME_MODULES = (
     "_replace.py",
     "_resample.py",
     "_series.py",
+    "_series_dates.py",
+    "_text_numbers.py",
     "_unpivot.py",
     "_verbs.py",
     "_windows.py",
@@ -981,11 +985,13 @@ FRAME_MODULES = (
 PRIVATE_SESSION = {
     "_plan_stream", "_plan_render", "_plan_write", "_parquet_schema", "_parquet_source", "_csv_binding", "_json_binding",
     "_arrow_binding",
+    "_bind_frame_source",  # read_parquet and scan_parquet bind a komira.files source by a frame name
 }
 ALLOWED_IMPORTS = {
     ".:_accessors",
     ".:_cast",
     ".:_conditional",  # komira/_series.py: where, mask, case_when and between
+    ".:_dates",  # komira/_series_dates.py and komira/_accessors.py: the date lowering both skins share
     ".:_display",  # komira/_display.py: escapes HTML and formats a result's rows
     ".:_fills",  # komira/_series.py: ffill, bfill and interpolate
     ".:_floor",  # komira/_series.py: // and %
@@ -997,7 +1003,9 @@ ALLOWED_IMPORTS = {
     ".:_refusals",
     ".:_replace",  # komira/_replace.py: DataFrame.replace and Series.replace
     ".:_resample",  # komira/_resample.py: DataFrame.resample builds the bucket and a GroupBy
+    ".:_series_dates",  # komira/_series.py: date and timestamp arithmetic
     ".:_text",  # komira/_text.py: the whitespace and escapes of the strip and split verbs
+    ".:_text_numbers",  # komira/_cast.py: a cast from a string to a number reads text as pandas does
     ".:_verbs",
     ".:_windows",
     ".:_write",
@@ -1023,9 +1031,11 @@ ALLOWED_IMPORTS = {
     "._session:Result",
     "._session:Session",
     "._session:_HIVE_AUTO",
+    "._session:_local_files_path",  # komira/_frame.py: read_csv and read_json take a local files source or refuse it
     "._session:_local_path",
     "._session:_names_many_files",
     "._session:default_session",
+    "._sources:_FileSource",  # komira/_frame.py: the readers tell a komira.files source from a path
     "._unpivot:unpivot_plan",  # komira/_unpivot.py: the plan melt builds
     "._windows:Windows",
     "._windows:_Built",  # komira/_fills.py: the layered windows of a fill
@@ -1040,6 +1050,7 @@ ALLOWED_IMPORTS = {
     "collections.abc:Callable",
     "collections.abc:Mapping",
     "collections.abc:Sequence",  # komira/_display.py: escapes HTML and formats a result's rows
+    "datetime",  # komira/_dates.py: literal dates, datetimes and timedeltas
     "hashlib",
     "html",  # komira/_display.py: escapes HTML and formats a result's rows
     "math",  # komira/_replace.py: NaN tests

@@ -15,6 +15,8 @@ use	release/ci/npm_smoke/cli.zig	Thread.sleep	1	production: the pause between in
 use	tools/build/bisect/main.zig	milliTimestamp	1	production: the bisect tool's default rerun nonce
 use	tools/build/bisect/probe.zig	milliTimestamp	6	production: the bisect tool's probe has a time limit of its own, and measures its seconds
 use	tools/build/bisect/probe.zig	Thread.sleep	1	production: the poll of the probe's time limit
+use	tools/build/ci/group_watch/group_watch.zig	milliTimestamp	1	production: the clock main() gives the watch, which reads the merge queue every --every seconds and stops after --minutes (tests pass a clock that moves only when they sleep)
+use	tools/build/ci/group_watch/group_watch.zig	Thread.sleep	1	production: the pause between reads of the merge queue, --every seconds, that main() gives the watch (tests pass a sleep that only counts)
 use	tools/build/ci/release_beta_fetch/release_staged_verify.zig	Thread.sleep	1	production: the pause between prod smoke passes while the channel catches up (tests pass a delay of 0)
 use	tools/build/ci/release_beta_fetch/served.zig	Thread.sleep	1	production: the pause between served passes while the registry's channel and API catch up with a commit (tests pass a delay of 0)
 use	tools/build/coverage/branch/bounded_run.zig	Thread.sleep	1	production: the default Clock's nap (a test gives the Clock its own)

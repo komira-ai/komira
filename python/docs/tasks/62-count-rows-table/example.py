@@ -3,7 +3,7 @@ from pathlib import Path
 import komira
 import komira.pl as kpl
 
-# An empty field reads as NULL.
+# An empty field reads as a missing value.
 Path("items.csv").write_text(
     "id,region,score\n"
     "1,east,9\n"
@@ -13,15 +13,15 @@ Path("items.csv").write_text(
     "5,west,8\n"
 )
 
-# SQL: count(*) counts rows; count(column) counts the rows where it is not NULL.
-with komira.Session() as s:
-    s.register_csv("items", "items.csv")
-    counts = s.sql("SELECT count(*) AS n, count(score) AS scored FROM items")
-    print(counts.to_arrow().to_pylist())
-
-# pandas-shaped: len(df) needs a query to run, so count with a "size" aggregate.
+# pandas-shaped: len(df) needs a query to run, so count with an aggregate.
+# "size" counts rows; "count" counts the rows where the column is not missing.
 df = komira.read_csv("items.csv")
-print(df.agg(n=("id", "size")).materialize().to_arrow().to_pylist())
+print(df.agg(n=("id", "size"), scored=("score", "count")).materialize().to_arrow().to_pylist())
+
+# "size" counts every row whichever column it names, missing values included.
+print(df.agg(n=("score", "size")).materialize().to_arrow().to_pylist())
+
+# Per group: one row per key with its count.
 print(df.groupby("region").size().materialize().to_arrow().to_pylist())
 
 # polars-shaped: select(len()) is one row holding the count.

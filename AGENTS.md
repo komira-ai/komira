@@ -216,17 +216,6 @@ holds M1 and M4 to M8.
 
 ## komira rules
 
-- **The macOS part of the pull request check.** In this repository the macOS clause of B9 has one
-  exception:
-  `pr / check` builds, for darwin-arm64 on the build farm's Macs, the libraries of the macOS set
-  (`//release:mopm_darwin_libs`) and the macOS twins of the common-task examples
-  (`//python/docs/tasks:<example>_macos_arm64`) that the change reaches, or the whole set and every
-  twin when the change is built as the aggregate. It is a step of the one job `check`, never a job of
-  its own and never a hosted macOS runner. It runs after the Linux part, which never waits on it, and
-  it is bounded at 60 minutes ([docs/ci.md](docs/ci.md#the-macos-part-of-the-check)). The tests it
-  runs are the welded tests of those libraries and the examples' runs on the macOS wheel, the ones
-  the Linux part runs on Linux, so it adds no slow test. Every other per-pull-request macOS job or
-  target stays refused by B9.
 - **B21 BLOCK.** Product constraints:
   - Query results equal DuckDB's for the same SQL. Departures only for Arrow representation limits
     (128-bit ints, infinite dates, uint64 mixed with signed), and they fail with a named error.
@@ -264,6 +253,17 @@ holds M1 and M4 to M8.
   - `docs/index.md`: both tables are in the order `LC_ALL=C sort -f` gives their lines, one design
     doc per row (no check holds the order); `//:design_index` refuses a `docs/design/*.md` file
     that no link of the index names.
+- **P13 in Mojo and BUCK.** How the code keeps P13:
+  - A total that changes when a member is added is derived from what it counts: a comptime sum of
+    the constants it adds up, or `len(...)` of the list in BUCK passed to the test as a define. A
+    test asserts what the total protected (the members agree with their other copy, nothing staged
+    is lost), not the number.
+  - A block that is not sorted yet is not re-sorted to make room: a new entry goes on its own line
+    directly after the existing entry that sorts last before it (first when none does). Two entries
+    that sort into the same gap still conflict; the second to merge keeps both lines.
+  - Order that has meaning stays as it is: dispatch tables, the slots of a variant, match arms,
+    `PERF-CRITICAL` blocks, and numbered vocabularies, where a new member takes the next free number
+    and the pull request says which numbers it took.
 
 ## Keeping the shared core
 

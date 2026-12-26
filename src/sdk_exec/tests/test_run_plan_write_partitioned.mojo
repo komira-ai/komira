@@ -304,7 +304,7 @@ def test_a_missing_partition_column_is_refused_by_name() raises:
     var d = _dir("missing")
     var out = d + "/out"
     # The encoder refuses the column too, so the envelope is the plain one
-    # with a target added: version 6, partitioned by `day`.
+    # with a target added: version 7, partitioned by `day`.
     var plan = plan_from_sql(
         "SELECT id, amount, year FROM " + _sales(d), ctx.catalog, ctx.footers
     )

@@ -182,7 +182,7 @@ def test_a_clone_reads_with_the_same_credential() raises:
         wire.startswith("GET /devstoreaccount1/lake/data/a.parquet?" + TOKEN + " HTTP/1.1\r\n"),
         wire,
     )
-    assert_equal(wire.find("GET ", 1), -1)
+    assert_false("GET " in String(wire[byte=1:]))
 
 
 def test_the_endpoint_scheme_picks_the_connector() raises:
