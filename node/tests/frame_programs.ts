@@ -13,7 +13,10 @@
 // that format (src/tests/e2e/ts_polars_e2e/fixtures/trips.csv, whose fields
 // are separated by `;`, and trips.ndjson), whose columns are TEXT_COLUMNS,
 // the types the engine infers from text; the CSV copy names the two zones
-// the Parquet table leaves NULL `centre`.
+// the Parquet table leaves NULL `centre`. A program whose `source` is
+// `events` reads the events table instead, EVENTS_COLUMNS, of text, dates and
+// times (src/tests/e2e/ts_polars_e2e/sql/trips.sql writes both tables). A
+// join program joins two frames of the one table it reads.
 //
 // `order` "query" marks a program whose rows come in an order it sets (a
 // sort): the results test holds its rows to DuckDB's in that order, and every
@@ -40,15 +43,36 @@ export interface Program {
     | "computed_column"
     | "filter"
     | "group_by"
+    | "join_anti"
+    | "join_cross"
+    | "join_full"
+    | "join_inner"
+    | "join_left"
+    | "join_right"
+    | "join_semi"
     | "limit"
     | "project"
     | "scan_csv"
     | "scan_jsonl"
     | "scan_parquet"
-    | "sort";
+    | "sort"
+    | "string_functions"
+    | "temporal_extract"
+    | "window"
+    | "write_csv"
+    | "write_jsonl"
+    | "write_parquet";
   readonly golden: boolean;
-  /** The trips table's copy the program reads, when it is not the Parquet file. */
-  readonly source?: "csv" | "ndjson";
+  /** The trips table's copy the program reads, or the events table, when it is not the trips Parquet file. */
+  readonly source?: "csv" | "events" | "ndjson";
+  /**
+   * For a program that writes its frame's rows to a file: the sink, its
+   * format and its compression when it is not the sink's default. Its golden
+   * is the plan that writes the rows, and the results test writes them,
+   * reads the file back and holds what it read to DuckDB's answer and to the
+   * frame's own.
+   */
+  readonly sink?: { readonly format: "csv" | "ndjson" | "parquet"; readonly compression?: "snappy" };
   /** "query" when the program's rows come in the order it sets. */
   readonly order?: "query";
   /**
@@ -67,6 +91,19 @@ export const TRIPS_COLUMNS: readonly (readonly [string, string])[] = [
   ["passengers", "int32"],
   ["tip", "float32"],
   ["paid", "bool"],
+];
+
+/** The columns of the events table and their Arrow types, in order. */
+export const EVENTS_COLUMNS: readonly (readonly [string, string])[] = [
+  ["id", "int64"],
+  ["label", "string"],
+  ["day", "date32"],
+  ["due", "date32"],
+  ["at", "timestamp_us"],
+  ["ends", "timestamp_us"],
+  ["day_text", "string"],
+  ["at_text", "string"],
+  ["maybe_text", "string"],
 ];
 
 /** The columns of the trips table's CSV and NDJSON copies and the Arrow types the engine infers for them, in order. */
@@ -143,6 +180,44 @@ export const PROGRAMS: Readonly<Record<string, Program>> = {
     golden: true,
     build: (k, trips) => trips.filter(k.col("fare").gt(10)).groupBy("zone").agg(k.col("fare").sum()),
   },
+  dt_epoch: {
+    capability: "temporal_extract",
+    golden: true,
+    source: "events",
+    build: (k, events) =>
+      events.select(
+        "id",
+        k.col("day").dt.epoch("d").alias("days"),
+        k.col("day").dt.epoch().alias("day_us"),
+        k.col("at").dt.epoch("s").alias("seconds"),
+        k.col("at").date.epoch("ms").alias("millis"),
+      ),
+  },
+  dt_total: {
+    capability: "temporal_extract",
+    golden: true,
+    source: "events",
+    build: (k, events) =>
+      events.select(
+        "id",
+        k.col("ends").minus(k.col("at")).dt.totalSeconds().alias("seconds"),
+        k.col("ends").minus(k.col("at")).dt.totalDays().alias("days"),
+        k.col("ends").minus(k.col("at")).dt.totalDays(true).alias("fraction"),
+        k.col("due").minus(k.col("day")).dt.totalDays({ fractional: false }).alias("due_in"),
+      ),
+  },
+  dt_truncate: {
+    capability: "temporal_extract",
+    golden: true,
+    source: "events",
+    build: (k, events) =>
+      events.select(
+        "id",
+        k.col("day").dt.truncate("1mo").alias("month"),
+        k.col("day").dt.truncate("1w").alias("week"),
+        k.col("at").dt.truncate("1d").alias("at_day"),
+      ),
+  },
   filter: {
     capability: "filter",
     golden: true,
@@ -216,6 +291,65 @@ export const PROGRAMS: Readonly<Record<string, Program>> = {
     golden: false,
     build: (k, trips) => trips.select("id", k.col("id").div(k.col("passengers")).alias("per"), k.col("passengers").div(2).alias("half")),
   },
+  join_anti: {
+    capability: "join_anti",
+    golden: true,
+    build: (k, trips) => trips.join(trips.filter(k.col("paid")).select("id"), { on: "id", how: "anti" }),
+  },
+  join_cross: {
+    capability: "join_cross",
+    golden: true,
+    build: (k, trips) =>
+      trips
+        .filter(k.col("id").lt(4))
+        .select("id")
+        .join(trips.filter(k.col("id").gt(10)).select("id", "zone"), { how: "cross", suffix: "_other" }),
+  },
+  join_full: {
+    capability: "join_full",
+    golden: true,
+    build: (k, trips) =>
+      trips
+        .filter(k.col("id").lt(8))
+        .select("id", "zone")
+        .join(trips.filter(k.col("id").gt(4)).select("id", "fare"), { on: "id", how: "full" }),
+  },
+  join_full_coalesce: {
+    capability: "join_full",
+    golden: true,
+    build: (k, trips) =>
+      trips
+        .filter(k.col("id").lt(8))
+        .select("id", "zone")
+        .join(trips.filter(k.col("id").gt(4)).select("id", "fare"), { on: "id", how: "full", coalesce: true }),
+  },
+  join_inner: {
+    capability: "join_inner",
+    golden: true,
+    build: (k, trips) =>
+      trips.select("id", "zone", "fare").join(trips.filter(k.col("passengers").gt(2)).select("id", "passengers", "zone"), { on: "id" }),
+  },
+  join_inner_keys: {
+    capability: "join_inner",
+    golden: true,
+    build: (k, trips) =>
+      trips.select("id", "fare").join(trips.select(k.col("id").alias("trip"), "tip"), { leftOn: "id", rightOn: k.col("trip"), how: "inner" }),
+  },
+  join_left: {
+    capability: "join_left",
+    golden: true,
+    build: (k, trips) => trips.select("id", "fare").join(trips.filter(k.col("paid")).select("id", "tip"), { on: ["id"], how: "left" }),
+  },
+  join_right: {
+    capability: "join_right",
+    golden: true,
+    build: (k, trips) => trips.filter(k.col("id").lt(6)).select("id", "zone").join(trips.select("id", "fare"), { on: "id", how: "right" }),
+  },
+  join_semi: {
+    capability: "join_semi",
+    golden: true,
+    build: (k, trips) => trips.join(trips.filter(k.col("paid")).select("id"), { on: "id", how: "semi" }),
+  },
   limit: {
     capability: "limit",
     golden: true,
@@ -273,6 +407,30 @@ export const PROGRAMS: Readonly<Record<string, Program>> = {
     golden: true,
     build: (k, trips) => trips.select("id", k.lit(1).alias("one"), k.lit(2.5).alias("half")),
   },
+  sink_csv: {
+    capability: "write_csv",
+    golden: true,
+    sink: { format: "csv" },
+    build: (_k, trips) => trips.select("id", "zone", "fare"),
+  },
+  sink_ndjson: {
+    capability: "write_jsonl",
+    golden: true,
+    sink: { format: "ndjson" },
+    build: (_k, trips) => trips.select("id", "zone", "fare", "paid"),
+  },
+  sink_parquet: {
+    capability: "write_parquet",
+    golden: true,
+    sink: { format: "parquet" },
+    build: (k, trips) => trips.filter(k.col("fare").gt(10)),
+  },
+  sink_parquet_snappy: {
+    capability: "write_parquet",
+    golden: true,
+    sink: { format: "parquet", compression: "snappy" },
+    build: (_k, trips) => trips.sort("id"),
+  },
   sort: {
     capability: "sort",
     golden: true,
@@ -317,6 +475,158 @@ export const PROGRAMS: Readonly<Record<string, Program>> = {
     golden: true,
     order: "query",
     build: (k, trips) => trips.sort("id").withColumns(k.col("fare").add(1).alias("fare")),
+  },
+  str_case: {
+    capability: "string_functions",
+    golden: true,
+    source: "events",
+    build: (k, events) =>
+      events.select(
+        "id",
+        k.col("label").str.toLowerCase().alias("lower"),
+        k.col("label").str.toUpperCase().alias("upper"),
+        k.col("label").str.lenChars().alias("chars"),
+      ),
+  },
+  str_match: {
+    capability: "string_functions",
+    golden: true,
+    source: "events",
+    build: (k, events) =>
+      events.select(
+        "id",
+        k.col("label").str.startsWith("so").alias("starts"),
+        k.col("label").str.endsWith("st").alias("ends"),
+        k.col("label").str.contains("e", true).alias("has_e"),
+      ),
+  },
+  str_parse: {
+    capability: "string_functions",
+    golden: true,
+    source: "events",
+    build: (k, events) =>
+      events.select(
+        "id",
+        k.col("day_text").str.toDate().alias("day"),
+        k.col("at_text").str.toDatetime().alias("at"),
+        k.col("maybe_text").str.strptime(k.DataType.Date, "%d/%m/%Y", { strict: false }).alias("maybe"),
+      ),
+  },
+  str_split: {
+    capability: "string_functions",
+    golden: true,
+    source: "events",
+    build: (k, events) => events.select("id", k.col("label").str.split("-").alias("parts")),
+  },
+  str_strip: {
+    capability: "string_functions",
+    golden: true,
+    source: "events",
+    build: (k, events) =>
+      events.select(
+        "id",
+        k.col("label").str.stripChars().alias("both"),
+        k.col("label").str.stripCharsStart(" ").alias("start"),
+        k.col("label").str.stripCharsEnd("t ").alias("end"),
+      ),
+  },
+  window_broadcast: {
+    capability: "window",
+    golden: true,
+    build: (k, trips) => trips.select("id", "fare", k.col("fare").sum().alias("total"), k.col("passengers").count().alias("n")),
+  },
+  window_cum_over: {
+    capability: "window",
+    golden: true,
+    build: (k, trips) => trips.withColumns(k.col("fare").cumSum().over({ partitionBy: "zone", orderBy: "id" }).alias("zone_run")),
+  },
+  window_cumulative: {
+    capability: "window",
+    golden: true,
+    order: "query",
+    build: (k, trips) =>
+      trips
+        .sort("id")
+        .withColumns(
+          k.col("fare").cumSum().alias("run_fare"),
+          k.col("passengers").cumCount().alias("run_n"),
+          k.col("passengers").cumMin().alias("low"),
+          k.col("passengers").cumMax(true).alias("high_back"),
+        ),
+  },
+  window_fill: {
+    capability: "window",
+    golden: true,
+    order: "query",
+    build: (k, trips) =>
+      trips
+        .sort("id")
+        .select(
+          "id",
+          "fare",
+          k.col("fare").forwardFill().alias("ffill"),
+          k.col("fare").backwardFill().alias("bfill"),
+          k.col("fare").interpolate().alias("line"),
+        ),
+  },
+  window_filter: {
+    capability: "window",
+    golden: true,
+    build: (k, trips) => trips.filter(k.col("fare").gt(k.col("fare").mean())),
+  },
+  window_over: {
+    capability: "window",
+    golden: true,
+    build: (k, trips) =>
+      trips.withColumns(
+        k.col("fare").sum().over("zone").alias("zone_fare"),
+        k.col("passengers").mean().over(k.col("zone")).alias("zone_mean"),
+        k.col("passengers").max().over("zone", "paid").alias("most"),
+      ),
+  },
+  window_rank: {
+    capability: "window",
+    golden: true,
+    build: (k, trips) =>
+      trips.select(
+        "id",
+        k.col("passengers").rank("min").alias("r_min"),
+        k.col("passengers").rank("dense").alias("r_dense"),
+        k.col("passengers").rank("max").alias("r_max"),
+        k.col("passengers").rank().alias("r_avg"),
+        k.col("passengers").rank({ method: "min", descending: true }).alias("r_desc"),
+        k.col("passengers").rank("min").over("zone").alias("zone_rank"),
+      ),
+  },
+  window_rolling: {
+    capability: "window",
+    golden: true,
+    order: "query",
+    build: (k, trips) =>
+      trips
+        .sort("id")
+        .select(
+          "id",
+          k.col("fare").rollingSum(2).alias("sum2"),
+          k.col("fare").rollingMean({ windowSize: 3, minPeriods: 1 }).alias("mean3"),
+          k.col("passengers").rollingMin(2).alias("min2"),
+          k.col("passengers").rollingMax(3, null, 2).alias("max3"),
+        ),
+  },
+  window_shift: {
+    capability: "window",
+    golden: true,
+    order: "query",
+    build: (k, trips) =>
+      trips
+        .sort("id")
+        .select(
+          "id",
+          k.col("fare").shift().alias("prev"),
+          k.col("fare").shift(-2).alias("next2"),
+          k.col("passengers").diff().alias("step"),
+          k.col("zone").shift({ periods: 1 }).alias("prev_zone"),
+        ),
   },
   with_columns: {
     capability: "computed_column",
