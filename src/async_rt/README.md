@@ -25,6 +25,9 @@ async code is built from, in one package:
   token reports the reason of the outermost cancelled token on its chain;
   `ExecutionBudget`.
 - `sync`: `AsyncMutex`, `AsyncRwLock`, `Semaphore`, `Notify`.
+- `runtime.udp_socket`: `UdpSocket`, an IPv4 UDP socket bound as libc's
+  `udp_bind` binds it (a named port shared, broadcast, one interface), whose
+  send and receive park on a reactor while they would block.
 - `reactor`, `ops` (`IoOp`, the `WakerSink` trait), `timer` (a hierarchical
   timer wheel; `SleepWheel`, whose `WheelSleeper` is retry's `Sleeper` on
   it), `spawner` (fork-join spawning, join handles, task scopes), `stream`
@@ -242,6 +245,33 @@ def main() raises:
     _ = passed^
     _ = a^
     _ = b^
+```
+
+IPv4 UDP sockets on the reactor (`runtime/udp_socket.mojo`, over
+`libc.udp_socket`): a socket is bound to an address and port, with
+`broadcast` and to one `interface` when the caller asks; a receive names the
+datagram's sender, and one that finds nothing parks on the reactor:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from libc.udp_socket import Ipv4Address, UdpEndpoint
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.udp_socket import UdpSocket
+
+var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+var server = UdpSocket.bind(UdpEndpoint(Ipv4Address.LOOPBACK, 0), broadcast=True)
+var client = UdpSocket.bind(UdpEndpoint(Ipv4Address.LOOPBACK, 0))
+
+var request = List[UInt8](length=4, fill=UInt8(1))
+assert_equal(client.send_to(reactor, Span(request), server.local()), 4)
+var buf = List[UInt8](length=16, fill=0)
+var got = server.recv_from(reactor, Span(buf))
+assert_equal(got.byte_count, 4)
+assert_true(got.sender == client.local())  # where the reply goes
+_ = server^
+_ = client^
 ```
 
 Blocking work on the fixed I/O lane (`runtime/io_lane.mojo`):
