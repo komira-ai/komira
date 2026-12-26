@@ -129,7 +129,7 @@ def test_a_part_copy_answered_without_an_etag_is_malformed_and_aborts() raises:
 # ---- batch delete -------------------------------------------------------------------
 
 
-def _keys() -> List[Path]:
+def _keys() raises -> List[Path]:
     var out = List[Path]()
     out.append(Path.parse("a"))
     out.append(Path.parse("b"))
