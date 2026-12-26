@@ -9,16 +9,13 @@ Path("people.csv").write_text(
     '3," cy   LEE"\n'
 )
 
-# SQL: lower, trim and replace compose as functions.
-with komira.Session() as s:
-    s.register_csv("people", "people.csv")
-    clean = s.sql(
-        "SELECT id, replace(lower(trim(name)), '-', ' ') AS name"
-        " FROM people ORDER BY id"
-    )
-    print(clean.to_arrow().to_pylist())
-
-# pandas-shaped: .str.strip(), .str.lower() and .str.replace().
+# pandas-shaped: .str.strip(), .str.lower() and .str.replace() chain on the
+# column; assigning the result replaces it.
 df = komira.read_csv("people.csv")
 df["name"] = df["name"].str.strip().str.lower().str.replace("-", " ", regex=False)
+print(df.sort_values("id").materialize().to_arrow().to_pylist())
+
+# regex=True takes a regular expression: [-_] replaces a hyphen or an underscore.
+df = komira.read_csv("people.csv")
+df = df.assign(name=df["name"].str.strip().str.lower().str.replace(r"[-_]", " ", regex=True))
 print(df.sort_values("id").materialize().to_arrow().to_pylist())
