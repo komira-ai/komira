@@ -112,6 +112,19 @@ struct ConnEntry(Movable, Deinitable):
       _file           — the rest of a response body read from a file
                         (file_body.mojo), sent after `_pending_buf` drains;
                         None when no file body is being sent
+      _since_ns       — when the connection's header clock started: its
+                        accept, the end of its TLS handshake, or the end of
+                        its last answer (http_server.conn_limits)
+      _active_ns      — when the connection last made progress: its accept,
+                        or the last reactor event reported for it
+      _answered       — answers the h1 rounds have written on it
+      _answered_seen  — `_answered` when the limits last looked at it
+      _answer_cap     — the most answers it may have (0: no cap); the
+                        answer that reaches it is its last
+      _in_flight      — a suspendable or erased handler holds its request
+                        and has not delivered the answer yet
+      _sniffed        — its first bytes have been told apart as HTTP/1.1
+                        or HTTP/2 (`HttpServerConfig.h2_prior_knowledge`)
 
     Movable, NOT Copyable — TcpStream is not Copyable.
     """
@@ -153,6 +166,13 @@ struct ConnEntry(Movable, Deinitable):
     # bytes, and puts it back at the front of the receive buffer before the
     # next read. Never longer than REQ_BUF_BYTES - 1.
     var _head_carry: List[UInt8]
+    var _since_ns: UInt64
+    var _active_ns: UInt64
+    var _answered: Int
+    var _answered_seen: Int
+    var _answer_cap: Int
+    var _in_flight: Bool
+    var _sniffed: Bool
 
     def __init__(
         out self,
@@ -172,6 +192,13 @@ struct ConnEntry(Movable, Deinitable):
         self._tls = Optional[TlsStream]()
         self._h2 = Optional[H2ConnectionState]()
         self._head_carry = List[UInt8]()
+        self._since_ns = 0
+        self._active_ns = 0
+        self._answered = 0
+        self._answered_seen = 0
+        self._answer_cap = 0
+        self._in_flight = False
+        self._sniffed = False
 
     def __init__(
         out self,
@@ -201,6 +228,13 @@ struct ConnEntry(Movable, Deinitable):
         self._tls = Optional[TlsStream](tls_stream^)
         self._h2 = Optional[H2ConnectionState]()
         self._head_carry = List[UInt8]()
+        self._since_ns = 0
+        self._active_ns = 0
+        self._answered = 0
+        self._answered_seen = 0
+        self._answer_cap = 0
+        self._in_flight = False
+        self._sniffed = False
 
     def fd(self) -> Int32:
         """Borrow the conn's fd (the kernel-level identifier)."""

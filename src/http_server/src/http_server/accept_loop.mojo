@@ -81,6 +81,8 @@ from http_server.connection import (
 )
 from http_server.round_write import (
     HEAD_KEPT,
+    _close_after_answer,
+    _count_answer,
     _park_behind,
     _park_rest,
     _take_carry,
@@ -211,6 +213,15 @@ def _sweep_stale_mapping(
 # =============================================================================
 
 
+@always_inline
+def _start_clocks(mut entry: ConnEntry, now_ns: UInt64, answer_cap: Int):
+    """A just-accepted conn: its header and progress clocks start at
+    `now_ns`, and it may have `answer_cap` answers (0: no cap)."""
+    entry._since_ns = now_ns
+    entry._active_ns = now_ns
+    entry._answer_cap = answer_cap
+
+
 # Out of line: the server's loops call it in `try` bodies, and inlined there its own branches sit
 # where the branch-coverage classifier expects only the call's error check, so it could not
 # classify those bodies. It runs once per connection accepted or closed, not per byte.
@@ -220,8 +231,12 @@ def accept_one_and_register(
     mut reactor: Reactor[NoopSink],
     mut conns: Slab[ConnEntry],
     mut fd_to_idx: Dict[Int, Int],
+    room: Int = Int.MAX,
+    now_ns: UInt64 = 0,
+    answer_cap: Int = 0,
 ) raises -> Int:
-    """Drain the kernel accept queue.
+    """Drain the kernel accept queue, accepting at most `room` conns (a
+    connection cap: what is left waits in the kernel's queue).
 
     Returns the number of NEW conns accepted in this call. WouldBlock /
     error breaks out of the inner loop; the caller is responsible for the
@@ -230,9 +245,11 @@ def accept_one_and_register(
     On accept: wraps the fd in a TcpStream + registers it with the
     reactor (long-lived registration; one per conn lifetime)
     and appends a ConnEntry to the slab + records the fd→idx mapping.
+    Each new conn's clocks start at `now_ns` and it may have `answer_cap`
+    answers (0: no cap; http_server.conn_limits).
     """
     var accepted = 0
-    while True:
+    while accepted < room:
         var ar = listener.try_accept()
         if ar.is_would_block():
             break
@@ -246,6 +263,7 @@ def accept_one_and_register(
         var new_stream = TcpStream(new_fd)
         var new_reg = reactor.register_long_lived(new_fd, INTEREST_READ)
         var new_entry = ConnEntry(stream=new_stream^, reg=new_reg)
+        _start_clocks(new_entry, now_ns, answer_cap)
         var new_idx = conns.len()
         conns.append(new_entry^)
         fd_to_idx[Int(new_fd)] = new_idx
@@ -383,6 +401,7 @@ def serve_read_round(
                     break
                 parked = rw == 1
             reqs_handled = reqs_handled + Int64(1)
+            close_after = _count_answer(entry) or close_after
             if parked:
                 # Conn alive but pending: the requests after this one wait
                 # for the resume, or the resume closes the conn.
@@ -504,6 +523,8 @@ def serve_read_round_chained(
 
             var canned = HttpResponse.ok(String("Hello, World!"))
             var chain_outcome = chain.run_with_canned(req^, canned^)
+            if _close_after_answer(entry, chain_outcome.response):
+                close_after = True
 
             var resp_list = List[UInt8]()
             serialize_response(chain_outcome.response, resp_list)
@@ -558,8 +579,12 @@ def accept_one_and_register_tls(
     mut conns: Slab[ConnEntry],
     mut fd_to_idx: Dict[Int, Int],
     ref tls_config: TlsConfig,
+    room: Int = Int.MAX,
+    now_ns: UInt64 = 0,
+    answer_cap: Int = 0,
 ) raises -> Int:
-    """TLS-aware variant of `accept_one_and_register`.
+    """TLS-aware variant of `accept_one_and_register` (the same `room`,
+    `now_ns` and `answer_cap`).
 
     Same accept-and-register loop, but each accepted fd is set
     non-blocking and wrapped in a `TlsStream` BEFORE the ConnEntry is
@@ -575,7 +600,7 @@ def accept_one_and_register_tls(
     as the plaintext accept loop.
     """
     var accepted = 0
-    while True:
+    while accepted < room:
         var ar = listener.try_accept()
         if ar.is_would_block():
             break
@@ -618,6 +643,7 @@ def accept_one_and_register_tls(
             tls_stream=tls_stream^,
             initial_state=UInt8(16),  # CONN_STATE_TLS_HANDSHAKE_IN
         )
+        _start_clocks(new_entry, now_ns, answer_cap)
         var new_idx = conns.len()
         conns.append(new_entry^)
         fd_to_idx[Int(new_fd)] = new_idx
@@ -782,6 +808,7 @@ def serve_read_round_tls(
                 keep_alive = False
                 break
             reqs_handled = reqs_handled + Int64(1)
+            var last = _count_answer(entry)
 
             var advance = outcome.headers_end_off
             if outcome.content_length > 0:
@@ -790,7 +817,7 @@ def serve_read_round_tls(
                     keep_alive = False
                     break
 
-            if outcome.connection_close:
+            if outcome.connection_close or last:
                 keep_alive = False
                 break
 

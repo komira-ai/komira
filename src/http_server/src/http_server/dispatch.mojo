@@ -86,6 +86,9 @@ from http_server.middleware.fault_report import (
 from http_server.middleware.middleware import Middleware, RequestContext
 from http_server.round_write import (
     HEAD_KEPT,
+    _close_after_answer,
+    _count_answer,
+    _mark_last,
     _park_behind,
     _park_rest,
     _take_carry,
@@ -723,6 +726,10 @@ def serve_read_round_dispatch[
                     trace_project,
                 )
 
+            # The answer that reaches the conn's cap says `Connection: close`.
+            var last = _close_after_answer(entry, response) or (
+                outcome.connection_close
+            )
             var resp_list = List[UInt8]()
             # A response that never called `mark_chunked()` serializes
             # BYTE-IDENTICALLY to `serialize_response`, so the gate changes
@@ -749,12 +756,10 @@ def serve_read_round_dispatch[
                     rest = off + outcome.headers_end_off + max(
                         outcome.content_length, 0
                     )
-                _park_rest(
-                    entry, io_buf, rest, got, outcome.connection_close
-                )
+                _park_rest(entry, io_buf, rest, got, last)
                 return True
 
-            if outcome.connection_close:
+            if last:
                 keep_alive = False
                 break
 
@@ -1057,6 +1062,9 @@ def serve_read_round_dispatch_chained[
             var response = _drive_chain_dispatch[D, M, RT](
                 chain, auth_mw, dispatcher, reactor, req^
             )
+            var last = _close_after_answer(entry, response) or (
+                outcome.connection_close
+            )
 
             var resp_list = List[UInt8]()
             serialize_response_framed(
@@ -1081,12 +1089,10 @@ def serve_read_round_dispatch_chained[
                     rest = off + outcome.headers_end_off + max(
                         outcome.content_length, 0
                     )
-                _park_rest(
-                    entry, io_buf, rest, got, outcome.connection_close
-                )
+                _park_rest(entry, io_buf, rest, got, last)
                 return True
 
-            if outcome.connection_close:
+            if last:
                 keep_alive = False
                 break
 
@@ -1170,7 +1176,10 @@ def write_delivered_to_conn[
     it back to `entry`'s connection (the EWOULDBLOCK-buffer machinery handles a
     full send buffer). Returns the `_write_all_or_buffer` code: 0 = fully
     written, 1 = partial (pending-write state set; caller arms EPOLLOUT), -1 =
-    hard error (caller drops the conn). Increments `reqs_handled` on a
+    hard error (caller drops the conn). When the answer is the conn's last
+    (`ConnectionLimits`), it says `connection: close`, a full write returns
+    -1 too (the caller drops the conn), and a partial one closes the conn
+    once it drains. Increments `reqs_handled` on a
     fully/partially written response.
 
     Parametric over `Resp` (the driver's delivered-response type, statically
@@ -1209,9 +1218,16 @@ def write_delivered_to_conn[
     # never escapes this function and no module boundary is crossed.
     var p = UnsafePointer(to=response).bitcast[HttpResponse]()
     serialize_response(p[], resp_list)
+    entry._in_flight = False
+    var last = _count_answer(entry)
+    if last:
+        _mark_last(resp_list)
+        entry._keep_alive = False
     var rw = _write_all_or_buffer(entry, resp_list, bytes_sent)
     if rw >= 0:
         reqs_handled = reqs_handled + Int64(1)
+    if last and rw == 0:
+        return -1
     return rw
 
 
@@ -1348,6 +1364,7 @@ def serve_read_round_suspendable[
     # peer retries next tick); the serve loop survives to serve every other conn.
     try:
         var parked = driver.admit(frame^, reactor)
+        entry._in_flight = True
         # The seam (HttpServer) drains driver.take_delivered() after this returns
         # and writes each delivered response back to its conn. A parked frame
         # writes nothing this round (the worker serves other conns); a one-step
@@ -1540,6 +1557,7 @@ def serve_read_round_erased[
         var parked = driver.admit(
             frame^, rebind[Reactor[ED.Sink]](reactor)
         )
+        entry._in_flight = True
         _ = parked
         return True
     except admit_err:

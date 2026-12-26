@@ -1,15 +1,16 @@
 # How do I validate data: nulls, uniqueness, ranges?
 
-Write each rule as a SQL query that counts the rows breaking it, then list those rows.
+Write each rule as a frame with a boolean column that is true for the rows breaking it, sum that column to count them, then filter to list those rows.
 
 The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
-- Each check is a plain `count(*)` with a `WHERE` (nulls, ranges) or a `GROUP BY ... HAVING count(*) > 1` (uniqueness); a count of 0 means the rule holds. A comparison such as `age < 0` is never true for a NULL age, so nulls are counted by their own rule.
-- The id 3 appears twice, so the uniqueness rule counts one repeated id; the final query lists the rows that break the null and range rules, ordered by `id, name`.
+- Each check adds a boolean column `bad` with `assign`, and `frame[["bad"]].sum()` counts the true values; a count of 0 means the rule holds. `isna()` marks the nulls, and a comparison such as `df["age"] < 0` is never true for a null age, so nulls are counted by their own rule.
+- Uniqueness is checked on `df.groupby("id").size()`, which has one row per id and the count in a column named `size`; the rule is true for each id whose `size` is above 1. The id 3 appears twice, so one repeated id is counted.
+- The final filter joins the null and range conditions with `|` and lists the rows that break them, sorted by `id` and `name`; a null prints as `None`.
 - To stop a pipeline on a failure, test the counts in Python (`assert bad == 0`) or exit when any rule prints `FAIL`.
-- The pandas-shaped frame can filter by a range (`df[(df["age"] < 0) | (df["age"] > 120)]`), find the nulls (`df[df["name"].isna()]`) and mark the rows of a repeated id (`df.duplicated("id", keep=False)`); the rules here are written in SQL.
+- `df.duplicated("id", keep=False)` marks every row of a repeated id, which counts rows rather than ids.
 
 ## Related
 
