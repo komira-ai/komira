@@ -576,7 +576,10 @@ struct MysqlScanResolver[L: DbLoginSource](ScanMorselResolver, Movable, Deinitab
         )
 
     def open_scan(self, req: ScanRequest) raises -> ScanOpened:
-        """Read the scan `req.binding` names, in one transaction.
+        """Read the scan `req.binding` names, in one transaction. A limit of
+        0, the reader's probe of the columns, reads nothing and opens no
+        connection: the binding already holds the columns `learn_binding`
+        learned, and a query is never run for rows it would not return.
 
         Raises:
             SCAN_RESOLVER_FOREIGN_KIND: the binding is of another kind.
@@ -597,13 +600,15 @@ struct MysqlScanResolver[L: DbLoginSource](ScanMorselResolver, Movable, Deinitab
         var checked = mysql_binding_from_params(
             self._kind_id(), req.binding.params, req.binding.schema, credential
         )
+        var batches = Slab[RecordBatch]()
+        if req.has_limit() and req.limit == Int64(0):
+            return ScanOpened(ArcPointer(batches^), ScanParams())
         var target = _Target(self._query, checked.params)
         var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
         ref reactor = rt.reactor()
         var conn = _connect(
             self._logins, reactor, target, credential, self._trust_pem
         )
-        var batches = Slab[RecordBatch]()
         _execute(conn, reactor, String(MY_ISOLATION))
         _execute(conn, reactor, String(MY_SNAPSHOT))
         if self._query:

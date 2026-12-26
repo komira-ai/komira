@@ -480,6 +480,20 @@ def test_a_projection_and_a_limit_are_pushed_into_the_select() raises:
     assert_equal(batch.column_as_primitive[DType.int64](1).get(0), Int64(1))
 
 
+def test_a_limit_of_0_reads_no_rows_on_the_learning_connection_only() raises:
+    """The reader's probe: a table scan with a limit of 0 opens to no
+    batches, and the only connection is the one that learned the columns."""
+    var body = _Body()
+    body.limit = Int64(0)
+    var log = run_fake_mysql(_wide_script(connections=1), body)
+    assert_equal(body.error, "")
+    assert_equal(log.connections(), 1)
+    assert_equal(body.learned.num_columns(), 6)
+    var opened = body.opened.take()
+    assert_equal(opened.num_batches(), 0)
+    assert_equal(opened.num_rows(), 0)
+
+
 def test_an_empty_projection_reads_every_column_in_order() raises:
     var body = _Body()
     body.projection = Optional(List[String]())
@@ -642,6 +656,26 @@ def test_a_query_read_ignores_the_projection_the_filter_and_the_limit() raises:
     var opened = body.opened.take()
     assert_equal(opened.num_rows(), 2)
     assert_equal(opened.batches[][0].num_columns(), 2)
+
+
+def test_a_query_with_a_limit_of_0_is_prepared_and_never_run() raises:
+    """The reader's probe of a query: the statement is prepared and closed
+    on the one connection that learns its columns, and never run."""
+    var sql = String("SELECT id, name FROM t")
+    var body = _Body(query=True, sql=sql)
+    body.limit = Int64(0)
+    var log = run_fake_mysql(_query_script(sql, connections=1), body)
+    assert_equal(body.error, "")
+    assert_equal(log.connections(), 1)
+    var sent = log.queries(0)
+    assert_equal(len(sent), 1)
+    assert_equal(sent[0], MY_SET_SESSION)
+    assert_equal(len(log.prepares(0)), 1)
+    assert_equal(log.prepares(0)[0], sql)
+    assert_true(log.quit(0))
+    var opened = body.opened.take()
+    assert_equal(opened.num_batches(), 0)
+    assert_equal(opened.num_rows(), 0)
 
 
 def test_a_read_of_no_rows_is_no_batches() raises:
