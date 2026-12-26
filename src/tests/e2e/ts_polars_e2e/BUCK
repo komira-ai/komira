@@ -19,23 +19,45 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 # node/tests/frame_programs.ts with no `refusal` (duckdb_oracle.mjs fails when
 # the answers are not exactly theirs).
 _PROGRAMS = [
+    "aggregate_len",
+    "aggregate_len_empty",
     "aggregate_select",
     "arithmetic",
+    "case_when",
+    "case_when_empty",
     "cast",
+    "cast_decimal",
+    "cast_decimal_empty",
+    "cast_text",
+    "cast_text_empty",
+    "cast_text_strict",
+    "coalesce",
+    "coalesce_empty",
     "compare",
+    "date_literals",
+    "date_literals_empty",
     "design_example",
     "dt_epoch",
+    "dt_parts",
+    "dt_parts_empty",
     "dt_total",
     "dt_truncate",
+    "fill_null",
+    "fill_null_empty",
+    "fill_null_strategy",
     "filter",
     "filter_column",
     "group_by_agg",
+    "group_by_case_len",
     "group_by_len",
     "head",
     "head_default",
     "head_past_end",
     "head_then_filter",
     "head_zero",
+    "in_list",
+    "in_list_empty",
+    "in_list_filter",
     "integer_division",
     "join_anti",
     "join_cross",
@@ -47,8 +69,13 @@ _PROGRAMS = [
     "join_right",
     "join_semi",
     "limit",
+    "math_functions",
+    "math_functions_empty",
     "modulo",
     "nulls",
+    "regexp",
+    "regexp_empty",
+    "regexp_filter",
     "scan_csv",
     "scan_csv_sorted",
     "scan_ndjson",
@@ -67,8 +94,12 @@ _PROGRAMS = [
     "sort_then_select",
     "sort_then_with_columns",
     "str_case",
+    "str_concat",
+    "str_concat_empty",
     "str_match",
     "str_parse",
+    "str_slice",
+    "str_slice_empty",
     "str_split",
     "str_strip",
     "window_broadcast",
@@ -90,17 +121,19 @@ _COPIES = {
     "trips.ndjson": "fixtures/trips.ndjson",
 }
 
-# The trips and events tables as Parquet and DuckDB's answer to each program, written by
-# the pinned DuckDB (sql/trips.sql, sql/answers.sql). Nothing komira builds is
+# The trips, events and amounts tables as Parquet and DuckDB's answer to each program, written by
+# the pinned DuckDB (sql/trips.sql, sql/answers.sql, sql/expr_answers.sql). Nothing komira builds is
 # an input of an answer.
 sql_oracle(
     name = "oracle",
     srcs = [
         "sql/trips.sql",
         "sql/answers.sql",
+        "sql/expr_answers.sql",
     ],
     inputs = _COPIES,
     outputs = [
+        "amounts.parquet",
         "events.parquet",
         "trips.parquet",
     ] + [p + ".tsv" for p in _PROGRAMS],
@@ -123,8 +156,10 @@ _TESTS = {f[len("test_"):-len(".mjs")]: f for f in glob(["test_*.mjs"])}
         "answers/{}.tsv".format(p): ":oracle[{}.tsv]".format(p)
         for p in _PROGRAMS
     } | _COPIES | {
+        "amounts.parquet": ":oracle[amounts.parquet]",
         "duckdb_oracle.mjs": "duckdb_oracle.mjs",
         "events.parquet": ":oracle[events.parquet]",
+        "frame_expr_programs.ts": "komira//node:tests/frame_expr_programs.ts",
         "frame_programs.ts": "komira//node:tests/frame_programs.ts",
         "render.ts": "komira//node:tests/conformance/render.ts",
         "trips.parquet": ":oracle[trips.parquet]",

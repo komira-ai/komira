@@ -32,18 +32,25 @@ need no second build), with `apache-arrow ^21.2.0` as its peer dependency. The n
 | [`src/join.ts`](src/join.ts) | the checks of `join`'s options and the plan of a join under polars' output columns |
 | [`src/session.ts`](src/session.ts) | `Session`: `registerParquet(name, path)` (a path or a `file:` URL, a relative one resolved against the working directory when called), `registerCsv` and `registerNdjson` (their arguments checked, then refused with `UnsupportedOperation`: this package does not yet bind the call that registers those formats by name), `sql(query)`, which runs one statement through `komira_sql_stream` and resolves with its `Result`, `close()`, `closed`, `Symbol.dispose` and `Symbol.asyncDispose`; the options `threads` and `memoryLimit` (positive integers, checked before the library is loaded), passed to `komira_ctx_new_with_options` when either is given. The default session of the module-level `registerParquet` and `sql`, one per JavaScript environment. `addSqlBinding(name, source)` binds a name to a `files` source ([below](#object-stores-and-credentials)) |
 | [`src/sink.ts`](src/sink.ts) | the checks of the sinks' options and the write target each gives the plan |
-| [`src/text.ts`](src/text.ts) | `ExprStringNameSpace`, an Expr's `str`: case, length, literal tests, strips, `split`, and the reads `toDate`, `toDatetime` and `strptime` |
+| [`src/text.ts`](src/text.ts) | `ExprStringNameSpace`, an Expr's `str`: case, length, tests, strips, `split`, `slice`, regular expressions and replacements, and the reads `toDate`, `toDatetime` and `strptime` |
+| [`src/casts.ts`](src/casts.ts) | the casts of an Expr, and the text of a number as polars reads it |
+| [`src/conditional.ts`](src/conditional.ts) | `when`, `coalesce`, `concatString` and `date` |
 | [`src/credentials.ts`](src/credentials.ts) | the credentials: `AwsKeys`, `AwsProfile`, `GcpServiceAccount`, `GcpToken`, `AzureKey` and `AzureSas`, each `new Kind(name, { ...options })`, and `AMBIENT` and `ANONYMOUS`; the type `Credential` they share |
 | [`src/files.ts`](src/files.ts) | `files(location, { credential?, endpoint?, region?, urlStyle? })`, a `FileSource`, and the `WireBoundSource` bytes it is bound with |
 | [`src/frame.ts`](src/frame.ts) | `scanParquet`, `scanCsv`, `scanNdjson`, `LazyDataFrame` (`filter`, `select`, `withColumns`, `sort`, `head`, `limit`, `groupBy`, `join`, `collect`, `sinkCSV`, `sinkParquet`, `sinkNdJson`) and `LazyGroupBy` (`agg`, `len`): the lazy frame ([below](#lazy-frames)) |
+| [`src/functions.ts`](src/functions.ts) | the plan nodes of `isIn`, `abs`, `round`, `sqrt` and `pow` |
+| [`src/operators.ts`](src/operators.ts) | the plan nodes of arithmetic, comparisons, `and` and `or`, by polars' type rules |
 | [`src/options.ts`](src/options.ts) | the check of an options object that the modules above share |
+| [`src/patterns.ts`](src/patterns.ts) | a pattern (a string or a `RegExp`) and a replacement as the engine's regular expressions take them |
+| [`src/plan_expr.ts`](src/plan_expr.ts) | the expressions of a plan: each node, its output field derived as the engine derives it, and its message |
 | [`src/plan_tree.ts`](src/plan_tree.ts) | the plan a frame builds and its `komira.plan.v1` messages: each node's output fields derived as the engine derives them, and the envelope |
+| [`src/plan_vocabulary.ts`](src/plan_vocabulary.ts) | the numbers of the vocabulary of `komira.plan.v1`, from [`plan_vocabulary.proto`](../src/plan_proto/plan_vocabulary.proto) |
 | [`src/plan_window.ts`](src/plan_window.ts) | the window items of a projection as the partition-by nodes under it, with the field each appends |
 | [`src/plan_wire.ts`](src/plan_wire.ts) | the `komira.plan.v1` encoder and decoder: the messages a TypeScript surface writes, from [`plan.proto`](../src/plan_proto/plan.proto), written as protoc writes them, byte for byte |
 | [`src/errors.ts`](src/errors.ts) | `KomiraError` (`status`, `code`, `step`, each `null` unless the engine gave one: `code` is the engine's named code, `SQL_SYNTAX_ERROR`, ..., and `step` one of `parse`, `bind`, `optimize`, `lower`, `execute`) and its subclasses; the error table's rows that are an `UnsupportedOperation` (`errorClass`) and the step names (`stepOf`) |
 | [`src/datatypes.ts`](src/datatypes.ts) | `DataType`: the types `Expr.cast` and `str.strptime` take ([below](#lazy-frames)) |
-| [`src/dates.ts`](src/dates.ts) | `ExprDateTimeNameSpace`, an Expr's `dt` (and `date`): `truncate`, `epoch`, `totalDays`, `totalSeconds`; the difference of two Dates or two Datetimes; text read as a Date or a Datetime, which `str` uses |
-| [`src/expr.ts`](src/expr.ts) | `Expr`, `col` and `lit`: the expressions of a lazy frame ([below](#lazy-frames)), each checked for its argument's shape when written and lowered to a plan expression, with its type, when its frame is collected; the window methods and the `str` and `dt` namespaces |
+| [`src/dates.ts`](src/dates.ts) | `ExprDateTimeNameSpace`, an Expr's `dt` (and `date`): `year`, `month`, `day`, `truncate`, `epoch`, `totalDays`, `totalSeconds`; the difference of two Dates or two Datetimes; text read as a Date or a Datetime, which `str` uses |
+| [`src/expr.ts`](src/expr.ts) | `Expr`, `col`, `lit` and `len`: the expressions of a lazy frame ([below](#lazy-frames)), each checked for its argument's shape when written and lowered to a plan expression, with its type, when its frame is collected; the window methods and the `str` and `dt` namespaces |
 | [`src/result.ts`](src/result.ts) | `Result`, the answer of one `sql` call, read once: `toArrow()`, a promise of one `apache-arrow` `Table`, or `for await`, its `RecordBatch`es in order; a second read rejects with `KomiraError("the result was already read")`. It reads after its session is closed |
 | [`src/scope.ts`](src/scope.ts) | the scope an expression is lowered in: the frame's columns, the aggregates or windows its verb gathers, and the type rules shared by the expressions |
 | [`src/arrow_import.ts`](src/arrow_import.ts) | the private Arrow import ([below](#the-arrow-import)): the addon's descriptions of a drained stream as `apache-arrow` data |
@@ -224,6 +231,22 @@ const result = await k
 const table = await result.toArrow();
 ```
 
+An expression is built from columns, literals and the functions beside them:
+
+```ts
+import * as k from "@komira-ai/komira";
+
+const sized = k.scanParquet("trips.parquet").select(
+  k.when(k.col("fare").gtEq(20)).then(k.lit("large")).otherwise(k.lit("small")).alias("size"),
+  k.coalesce("tip", 0).round(2).alias("tip"),
+  k.col("zone").str.replace("[_-]+", " ").fillNull("unknown").alias("zone"),
+  k.concatString(["zone", "id"], "/").alias("key"),
+  k.col("day").dt.year().alias("year"),
+  k.col("day").gtEq(k.date(2026, 9, 1)).alias("recent"),
+);
+const byZone = k.scanParquet("trips.parquet").groupBy("zone").agg(k.len(), k.col("fare").pow(2).sum().sqrt().alias("norm"));
+```
+
 `collect()` reads the schema of the files (`komira_parquet_schema`, or `komira_parquet_source` for
 a glob, a directory or hive partitions; `komira_csv_binding` or `komira_json_binding` for a CSV or
 NDJSON file, whose column types the engine infers), writes the plan as a `komira.plan.v1` envelope
@@ -242,20 +265,28 @@ status -6 and code `QUERY_CANCELLED`, and the session goes on.
 | `sinkCSV(path, options?)`, `sinkParquet(path, { compression? })`, `sinkNdJson(path, { compression? })` | runs the plan and writes its rows to the file `path`, all or nothing, resolving when it is complete: CSV with a header line, cells between commas and a null an empty cell; Parquet compressed with `compression` (`"zstd"` by default, `"snappy"`, `"gzip"`, `"lz4"` or `"uncompressed"`); one JSON object a line. An option at another value than komira writes is refused by name |
 | `withColumns(...exprs)` | the frame with each expression as a column: in place of the column of its name, else after the frame's columns |
 | `sort(by, descending?, nullsLast?)`, `sort(by, { descending?, nullsLast? })`, `sort({ by, ... })` | the rows in the order of the columns `by`, each ascending and its nulls first unless told otherwise (a boolean for every key, or an array of one per key); `maintainOrder: true` is refused, as no sort of a plan is stable |
-| `str` | `toLowerCase`, `toUpperCase`, `lenChars`, `startsWith`, `endsWith`, `contains(text, true)` (a regular expression is refused), `stripChars`, `stripCharsStart` and `stripCharsEnd` (whitespace, or the characters given), `split(by)`, and `toDate(format?)`, `toDatetime(format?, { timeUnit? })` and `strptime(DataType.Date \| DataType.Datetime(unit), format?)`, by ISO 8601 or by a format of `%Y %m %d %H %M %S %.f %%`, a text that does not match failing the query unless `strict: false` makes it null |
+| `str` | `toLowerCase`, `toUpperCase`, `lenChars`, `startsWith`, `endsWith`, `stripChars`, `stripCharsStart` and `stripCharsEnd` (whitespace, or the characters given), `split(by)`, and `toDate(format?)`, `toDatetime(format?, { timeUnit? })` and `strptime(DataType.Date \| DataType.Datetime(unit), format?)`, by ISO 8601 or by a format of `%Y %m %d %H %M %S %.f %%`, a text that does not match failing the query unless `strict: false` makes it null |
+| `str` by a pattern | `contains(pattern, literal?)`, `extract(pattern, groupIndex)` (null where the pattern does not match), `replace(pattern, value, literal?)` (the first match) and `replaceAll(pattern, value, literal?)`: `pattern` a string or a `RegExp` with the flags `i`, `m`, `s` and `u`, in the syntax of RE2 (no lookaround, no backreference), or the text itself with `literal` true; `value` names a group as `$1` or `${1}` and a dollar sign as `$$` |
+| `str.slice(start, length?)` | the characters from `start`, counted from 0, or from the end when it is negative, which takes no `length` |
 | `head(n = 5)`, `limit(n = 5)` | the first `n` rows of a sorted frame, in its order; some `n` rows of a frame that is not sorted |
 | `join(other, { on \| leftOn and rightOn, how?, suffix?, coalesce?, validate?, nullsEqual?, maintainOrder? })` | the frame joined with `other`, a frame of the same session: `how` one of `"inner"` (the default), `"left"`, `"right"`, `"full"`, `"semi"`, `"anti"` and `"cross"`; polars' output columns, a right column whose name the output has taking `suffix` (`_right`); the keys one column each unless `coalesce` says otherwise (a full join keeps both by default); `validate` other than `"m:m"`, `nullsEqual: true` and an order to keep are refused |
 | `groupBy(by, { maintainOrder: false })` | groups by `by`, a column name, a `col(...)` or an array of them, then `agg(...exprs)` or `len(name?)` |
 | `collect({ signal?, progress? })` | runs the plan: a promise of a `Result` |
-| `col(name)`, `lit(value)` | a column; a literal (`null`, a boolean, a number, a `bigint` or a string) |
+| `col(name)`, `lit(value)` | a column; a literal (`null`, a boolean, a number, a `bigint`, a string, or a JavaScript `Date`, which is a Datetime of microseconds in UTC time with no time zone) |
+| `date(year, month, day)` | a Date literal, of three numbers |
+| `when(condition).then(value).otherwise(value)` | the value of the first condition that is true, with as many `.when(...).then(...)` as needed: numbers or strings, a null beside either; a bare string is refused, as it could be a text (`lit("a")`) or a column (`col("a")`) |
+| `coalesce(...exprs)` | the first of the expressions, columns and literals that is not null |
+| `concatString(exprs, sep = ",", ignoreNulls = true)`, `concatString({ exprs, sep?, ignoreNulls? })` | the strings and numbers of `exprs` joined with `sep`; a null is left out, or with `ignoreNulls` false makes the row null |
+| `len()` | the number of rows, in `agg` of each group |
 | comparisons | `eq`/`equals`, `neq`/`notEquals`, `gt`/`greaterThan`, `gtEq`/`greaterThanEquals`, `lt`/`lessThan`, `ltEq`/`lessThanEquals` |
-| `dt` (and `date`) | `truncate("1d" \| "1w" \| "1mo")`, `epoch(timeUnit = "us")` (`"ns"`, `"us"`, `"ms"`, `"s"` or `"d"`) of a Date or a Datetime; `totalDays(fractional?)`, `totalSeconds(fractional?)` of a Duration, the difference of two Dates or two Datetimes of one unit |
+| `dt` (and `date`) | `year()`, `month()` and `day()`, each an Int32; `truncate("1d" \| "1w" \| "1mo")`, `epoch(timeUnit = "us")` (`"ns"`, `"us"`, `"ms"`, `"s"` or `"d"`) of a Date or a Datetime; `totalDays(fractional?)`, `totalSeconds(fractional?)` of a Duration, the difference of two Dates or two Datetimes of one unit |
 | arithmetic | `add`/`plus`, `sub`/`minus`, `mul`/`multiplyBy`, `div`/`divideBy`, `rem`/`modulo`, typed as polars types them |
-| logic and nulls | `and`, `or`, `not`, `isNull`, `isNotNull` |
+| math | `abs()`, `round(decimals, mode?)` (`"halftoeven"`, the default, or `"halfawayfromzero"`), `sqrt()` (NaN of a negative number) and `pow(exponent)`, of the four numbers; a decimal is cast to `Float64` first |
+| logic and nulls | `and`, `or`, `not`, `isNull`, `isNotNull`, `fillNull(value \| "forward" \| "backward")` (a string is a text, not a column), `isIn(values)` (an array of at most 64 literals; a null among them equals nothing) |
 | aggregates | `sum`, `min`, `max`, `count`, `nUnique`, `mean`, `median`, `std`, `var`; the engine refuses `median`, `std` and `var` by name until an aggregation of its serves them |
 | names | `alias`/`as` |
 | `over(...partitionBy)`, `over({ partitionBy?, orderBy?, descending?, nullsLast? })` | the expression per partition of the columns `partitionBy`; an aggregate is broadcast over its partition's rows, and `orderBy` is the order the windows inside read rows in |
-| types | `cast(dtype, strict = false)`, `dtype` one of `DataType.Bool`, `Int8` to `Int64`, `UInt8` to `UInt64`, `Float32`, `Float64` and `Utf8` (or `String`): among Int32, Int64, Float32 and Float64 (a float truncated toward zero to an integer), a narrower integer to one of those, and one of those to `Utf8`; a value that does not convert is null unless `strict` |
+| types | `cast(dtype, strict = false)`, `dtype` one of `DataType.Bool`, `Int8` to `Int64`, `UInt8` to `UInt64`, `Float32`, `Float64` and `Utf8` (or `String`): among Int32, Int64, Float32 and Float64 (a float truncated toward zero to an integer), a narrower integer to one of those, one of those to `Utf8`, a decimal to `Float64`, and `Utf8` to one of the four as polars reads a number (`"2.5"` is no integer, and `" 5"` no number); a value that does not convert is null unless `strict` |
 | windows | `rank(method = "average", descending?)` (`"min"`, `"max"`, `"dense"`; `"ordinal"` and `"random"` are refused), `cumSum`, `cumCount`, `cumMin`, `cumMax` (`reverse?`), `rollingSum`, `rollingMean`, `rollingMin`, `rollingMax` (`windowSize`, `minPeriods?`), `shift(n = 1)`, `diff(n = 1)`, `forwardFill`, `backwardFill` and `interpolate`; an aggregate beside a row's values is a window over the whole frame. The running, rolling, shifting and filling ones read the rows in the frame's sort or the `orderBy` of their `over`, and a frame that has neither is refused |
 
 A string where an expression is taken (`col("a").gt("b")`) is a column, as in nodejs-polars. A
@@ -263,9 +294,9 @@ JavaScript number that is a safe integer is an integer literal, any other a floa
 integer. A sorted frame stays sorted through `filter`, through `select` and `withColumns` while each
 sort key reaches the output unchanged, and through `head` and `limit`; an aggregate's rows come in
 no order, and so do a join's. A verb or expression nodejs-polars has and this package does not yet
-(`tail`, `unique`, `str.replace`, `dt.year`, ...) is not a name of the package; a shape it
+(`tail`, `unique`, `quantile`, `explode`, `list.get`, `pearsonCorr`, ...) is not a name of the package; a shape it
 cannot run yet (a non-aggregated column in `agg`, a sort by an expression that is not a column, a
-window over another window's value, a cast that reads a number from text, `maintainOrder: true`)
+window over another window's value, a `when` of booleans or dates, `maintainOrder: true`)
 is refused with `UnsupportedOperation`
 naming it: a wrong argument when the verb is called, a wrong expression for its frame's columns by
 `collect`, which is when the schema is read.
@@ -574,6 +605,7 @@ target platform they still stage the Linux library, which the Linux-executed nod
 | [`files.test.ts`](tests/files.test.ts) | each credential kind, `AMBIENT` and `ANONYMOUS`, and each `files` source show their secrets as `<set>` in `String` and `util.inspect` and have no own property (`JSON.stringify` is `{}`, `structuredClone` carries nothing); every wrong name, option, location and setting refused by type and value with its whole message, quoting no value, at the bounds (128-character names, 4096 bytes of UTF-8); a `GcpServiceAccount` file and a local location resolved at the call; a credential of another store refused; the `WireBoundSource` bytes exactly, a two-byte length among them, with no secret; on the real library a local file bound with `files` answers the same rows and column types as the same file registered, and binding the name again replaces it; a wrong name or source and a closed session refused before the library; the library's refusals (a plaintext `gs://` endpoint, `AMBIENT` on `s3://`, an `https://` location) with their class, status, code and step, quoting no secret; the README's object-store example is the rank-31 task example byte for byte |
 | [`frame.test.ts`](tests/frame.test.ts) | over a stand-in reader of a Parquet schema: the plan each verb and expression builds, node by node, with its output fields; the source each path gives (one file, a glob, a directory, hive partitioning on and off); every refusal by its class and full text; a frame is never changed by a verb |
 | [`frame_verbs.test.ts`](tests/frame_verbs.test.ts) | over stand-in readers of a Parquet schema and of CSV and NDJSON bindings: the scan of a binding and the separator and header it is read with; the plan `sort`, `head`, `limit` and `withColumns` build and the order a sorted frame keeps through the verbs after them; the cast each pair of types lowers to; every refusal by its class and full text |
+| [`frame_exprs.test.ts`](tests/frame_exprs.test.ts) | over a stand-in reader of a Parquet schema: `when`, `coalesce`, `concatString`, `date`, `len`, date literals, `fillNull`, `isIn`, the math functions, the regular expressions and slices of `str`, the parts of `dt` and the casts from text and decimals: the type each gives, the node an argument changes, a replacement and a `RegExp` as the engine takes them; every refusal by its class and full text |
 | [`frame_window.test.ts`](tests/frame_window.test.ts) | over a stand-in reader of a Parquet schema: the windows each window method gathers and their partitions, the order a sorted frame keeps through them, a broadcast beside an aggregate; every refusal by its class and full text |
 | [`frame_goldens.test.ts`](tests/frame_goldens.test.ts) | each program of [`tests/frame_programs.ts`](tests/frame_programs.ts) encodes to the bytes of its golden in [`tests/fixtures/frame_plans`](tests/fixtures/frame_plans), which `//python/tests:frame_plan_goldens_test` holds the Python polars surface's plan of the same program to; every golden decodes and re-encodes to itself |
 | [`frame_join.test.ts`](tests/frame_join.test.ts) | over a stand-in reader of a Parquet schema: the columns each join kind gives in polars' order, keys named differently on each side, the right side renamed apart from the left and under its sort; the path, format and codec each sink writes; every refusal by its class and full text |

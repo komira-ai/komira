@@ -15,7 +15,9 @@
 // the types the engine infers from text; the CSV copy names the two zones
 // the Parquet table leaves NULL `centre`. A program whose `source` is
 // `events` reads the events table instead, EVENTS_COLUMNS, of text, dates and
-// times (src/tests/e2e/ts_polars_e2e/sql/trips.sql writes both tables). A
+// times, and one whose `source` is `amounts` the amounts table,
+// AMOUNTS_COLUMNS, of a decimal and of numbers written as text
+// (src/tests/e2e/ts_polars_e2e/sql/trips.sql writes the three tables). A
 // join program joins two frames of the one table it reads.
 //
 // `order` "query" marks a program whose rows come in an order it sets (a
@@ -29,8 +31,11 @@
 // a program the engine refuses by name (the median and the sample statistics,
 // which no aggregation sink of the engine serves yet): its plan has a golden,
 // and its run is held to the refusal.
+//
+// The programs of the expressions beside the verbs are frame_expr_programs.ts's.
 
 import type * as Komira from "../src/index.ts";
+import { EXPR_PROGRAMS } from "./frame_expr_programs.ts";
 
 /** The package's names, as a program reads them. */
 export type K = typeof Komira;
@@ -39,10 +44,12 @@ export type K = typeof Komira;
 export interface Program {
   readonly capability:
     | "aggregate"
+    | "case_when"
     | "cast"
     | "computed_column"
     | "filter"
     | "group_by"
+    | "in_list"
     | "join_anti"
     | "join_cross"
     | "join_full"
@@ -51,7 +58,9 @@ export interface Program {
     | "join_right"
     | "join_semi"
     | "limit"
+    | "math_functions"
     | "project"
+    | "regexp"
     | "scan_csv"
     | "scan_jsonl"
     | "scan_parquet"
@@ -63,8 +72,8 @@ export interface Program {
     | "write_jsonl"
     | "write_parquet";
   readonly golden: boolean;
-  /** The trips table's copy the program reads, or the events table, when it is not the trips Parquet file. */
-  readonly source?: "csv" | "events" | "ndjson";
+  /** The trips table's copy the program reads, or the amounts or the events table, when it is not the trips Parquet file. */
+  readonly source?: "amounts" | "csv" | "events" | "ndjson";
   /**
    * For a program that writes its frame's rows to a file: the sink, its
    * format and its compression when it is not the sink's default. Its golden
@@ -93,6 +102,14 @@ export const TRIPS_COLUMNS: readonly (readonly [string, string])[] = [
   ["paid", "bool"],
 ];
 
+/** The columns of the amounts table and their Arrow types, in order; a decimal128 is a DECIMAL(10, 2). */
+export const AMOUNTS_COLUMNS: readonly (readonly [string, string])[] = [
+  ["id", "int64"],
+  ["price", "decimal128"],
+  ["count_text", "string"],
+  ["value_text", "string"],
+];
+
 /** The columns of the events table and their Arrow types, in order. */
 export const EVENTS_COLUMNS: readonly (readonly [string, string])[] = [
   ["id", "int64"],
@@ -119,8 +136,9 @@ export const TEXT_COLUMNS: readonly (readonly [string, string])[] = [
 /** The field separator of the trips table's CSV copy. */
 export const CSV_SEPARATOR = ";";
 
-/** The programs by name, in name order. */
+/** The programs by name: those of the expressions, then these, each in name order. */
 export const PROGRAMS: Readonly<Record<string, Program>> = {
+  ...EXPR_PROGRAMS,
   aggregate_select: {
     capability: "aggregate",
     golden: true,

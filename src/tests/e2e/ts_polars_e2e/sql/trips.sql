@@ -44,3 +44,22 @@ INSERT INTO events VALUES
     (6, ' ' || chr(9) || 'south ', DATE '2028-02-29', DATE '2028-03-01', TIMESTAMP '2028-02-29 18:45:30.75',
         TIMESTAMP '2028-02-29 18:45:30.75', '2028-02-29', '2028-02-29 18:45:30.75', '29/02/2028');
 COPY (FROM events ORDER BY id) TO 'events.parquet' (FORMAT parquet);
+
+-- The amounts table the casts from a decimal and from text read
+-- (node/tests/frame_programs.ts, AMOUNTS_COLUMNS), written as amounts.parquet:
+-- prices of either sign, a zero and one that no double holds exactly; whole
+-- numbers as text beside a fraction, a leading space, an empty text and one
+-- past int32; and decimal numbers as text in each form a cast reads (an
+-- exponent, a bare point at either end, inf, nan) beside a hexadecimal one it
+-- does not. Rows 1 to 3 hold only text both casts read.
+CREATE TABLE amounts (id BIGINT, price DECIMAL(10, 2), count_text VARCHAR, value_text VARCHAR);
+INSERT INTO amounts VALUES
+    (1, 19.99, '42', '3.5'),
+    (2, 0.01, '-7', '1e3'),
+    (3, -5.25, '+08', '.5'),
+    (4, NULL, '2.5', 'inf'),
+    (5, 12345678.90, ' 5', '0x1F'),
+    (6, 100.00, '', 'nan'),
+    (7, 0.00, NULL, NULL),
+    (8, 7.10, '99999999999', '-2.');
+COPY (FROM amounts ORDER BY id) TO 'amounts.parquet' (FORMAT parquet);

@@ -53,8 +53,12 @@ const PUBLIC_NAMES = [
   "UnsupportedCpuError",
   "UnsupportedOperation",
   "abiVersion",
+  "coalesce",
   "col",
+  "concatString",
+  "date",
   "files",
+  "len",
   "lit",
   "registerParquet",
   "scanCsv",
@@ -62,6 +66,7 @@ const PUBLIC_NAMES = [
   "scanParquet",
   "sql",
   "version",
+  "when",
 ];
 
 /** The library's file name and the Mojo runtime libraries the platform package's native directory carries. */

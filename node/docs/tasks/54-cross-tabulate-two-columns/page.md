@@ -8,7 +8,7 @@ The whole program is [example.ts](example.ts), and what it prints is [expected_o
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
 - The CSV file is read in the query, with `read_csv('tickets.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- The Python example also counts with the pandas-shaped `groupby` and the polars-shaped `when/then/otherwise`; the TypeScript package has no frame API, so the example counts in SQL.
+- The Python example also counts with the pandas-shaped `groupby` and the polars-shaped `when/then/otherwise`; the package's lazy frame has that too, and this example counts in SQL.
 - `PIVOT (count(*) ...)` groups by every column it does not name, here `team`, and counts the rows of each pair. A pair that never occurs counts 0 (api has no `high`, data no `low`).
 - `count(CASE WHEN ... THEN 1 END)` counts only the rows where the condition holds, because `CASE` without `ELSE` gives NULL and `count` skips NULL. `count(*)` beside them is each team's total.
 - The values of the second column are written out in the query, after `IN` or in each `CASE`; a value not written adds no column. The long form lists only the pairs that occur, and needs no list.

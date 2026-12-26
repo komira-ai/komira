@@ -417,9 +417,8 @@ test("cast to the value's own type is the value itself; a string to Utf8 too", a
   assert.deepEqual(await lowered(col("g").cast(DataType.Utf8)), c("g"));
 });
 
-test("cast refuses at collect a cast the engine does not run, reading a number from text among them", async () => {
+test("cast refuses at collect a cast the engine does not run", async () => {
   for (const [e, from, to] of [
-    [col("g").cast(DataType.Int64), "string", "int64"],
     [col("flag").cast(DataType.Int32), "bool", "int32"],
     [col("u32").cast(DataType.Int32), "uint32", "int32"],
     [col("id").cast(DataType.UInt8), "int64", "uint8"],

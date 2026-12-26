@@ -4,8 +4,14 @@
 //
 // - `toLowerCase`, `toUpperCase` and `lenChars` are the engine's string
 //   functions; `lenChars` is an Int64 (polars: UInt32);
-// - `startsWith`, `endsWith` and `contains` test against literal text; a
-//   regular expression pattern for `contains` is refused;
+// - `startsWith` and `endsWith` test against literal text, and `contains`
+//   against a regular expression, or literal text when told;
+// - `extract` is the text of one group of a regular expression, null where it
+//   does not match (the engine's extract gives '' there, and its substr null);
+// - `replace` and `replaceAll` replace the first or every match of a regular
+//   expression, or of literal text when told (patterns.ts reads a pattern and
+//   a replacement);
+// - `slice` is the engine's substring, whose first character is 1;
 // - `stripChars`, `stripCharsStart` and `stripCharsEnd` remove each run of
 //   the given characters, or of Unicode's White_Space when none are given
 //   (the characters polars strips), at either end, the start or the end: a
@@ -21,8 +27,10 @@ import { parsed, type DatetimeUnit } from "./dates.ts";
 import { UnsupportedOperation } from "./errors.ts";
 import type { Expr } from "./expr.ts";
 import { optionsOf } from "./options.ts";
-import { regexp, stringFn, stringOp, type Node } from "./plan_tree.ts";
-import type { Scope } from "./scope.ts";
+import { wholeArg } from "./functions.ts";
+import { MAX_GROUP, groupCount, literalTemplate, patternOf, templateOf } from "./patterns.ts";
+import { litNode, regexp, stringFn, stringFnN, stringOp, substring, when, type Node } from "./plan_tree.ts";
+import { STRINGS, type Scope } from "./scope.ts";
 import type { Parts } from "./window.ts";
 
 /** Unicode's White_Space, the characters Rust's `char::is_whitespace` (polars) strips. */
@@ -45,14 +53,16 @@ function strip(child: Node, chars: string, side: "both" | "left" | "right"): Nod
   return regexp("replace", child, pattern, "", "g");
 }
 
-function needText(verb: string, what: string, value: unknown): string {
+/** `value`, the argument `what` of `verb`, a string. */
+export function needText(verb: string, what: string, value: unknown): string {
   if (typeof value !== "string") {
     throw new TypeError(`${verb}: ${what} must be a string, not ${value === null ? "null" : typeof value}`);
   }
   return value;
 }
 
-function flag(verb: string, what: string, value: unknown, dflt: boolean): boolean {
+/** `value`, the argument `what` of `verb`, a boolean; `dflt` when undefined. */
+export function flag(verb: string, what: string, value: unknown, dflt: boolean): boolean {
   if (value === undefined) {
     return dflt;
   }
@@ -61,6 +71,9 @@ function flag(verb: string, what: string, value: unknown, dflt: boolean): boolea
   }
   return value;
 }
+
+/** The largest start or length of a slice. */
+const INT32_MAX = 2 ** 31 - 1;
 
 /** How a namespace makes an Expr: from a lowering, an output name and whether it holds an aggregate. */
 export type Wrap = (lower: (scope: Scope) => Node, name: string, hasAgg: boolean) => Expr;
@@ -81,6 +94,16 @@ export interface ToDatetimeOptions extends ParseOptions {
   readonly timeUnit?: "ms" | "us" | "ns" | undefined;
   /** Refused: a komira Datetime has no time zone. */
   readonly timeZone?: string | undefined;
+}
+
+/** The pattern of `verb` and whether it is literal text. */
+function matchOf(verb: string, pattern: unknown, literal: unknown): [string, boolean] {
+  const text = patternOf(verb, pattern);
+  const isLiteral = flag(verb, "literal", literal, false);
+  if (isLiteral && typeof pattern !== "string") {
+    throw new TypeError(`${verb}: a RegExp is no literal text; give the text as a string`);
+  }
+  return [text, isLiteral];
 }
 
 let makeStr: (parts: Parts, wrap: Wrap) => ExprStringNameSpace;
@@ -131,15 +154,108 @@ export class ExprStringNameSpace {
     return this.#unary((a) => stringOp("ends_with", a, text));
   }
 
-  /** Whether the string contains the text `pattern`. Only `literal` true is supported: a regular expression is not yet. */
-  contains(pattern: string, literal?: boolean): Expr {
-    const text = needText("str.contains", "pattern", pattern);
-    if (!flag("str.contains", "literal", literal, false)) {
+  /** As `#unary`, of a value that must be a string. */
+  #text(verb: string, build: (a: Node) => Node): Expr {
+    return this.#unary((a, s) => {
+      const found = s.arrowType(a);
+      if (!STRINGS.has(found)) {
+        throw new TypeError(`${verb} needs a String expression, and this one is of type ${found}`);
+      }
+      return build(a);
+    });
+  }
+
+  /**
+   * Whether the string matches the regular expression `pattern` somewhere, or
+   * contains it as text with `literal` true. The pattern is a string or a
+   * RegExp with the flags i, m, s and u, in RE2's syntax: `\d`, `\w` and
+   * `\s` are ASCII, and there is no lookaround and no backreference. A
+   * pattern the engine cannot read fails the query; `strict` false, which
+   * would make it null, is refused.
+   */
+  contains(pattern: string | RegExp, literal?: boolean, strict?: boolean): Expr {
+    const verb = "str.contains";
+    if (!flag(verb, "strict", strict, true)) {
+      throw new UnsupportedOperation(`${verb}: strict false is not supported: a pattern the engine cannot read fails the query`);
+    }
+    const [text, isLiteral] = matchOf(verb, pattern, literal);
+    return this.#text(verb, (a) => (isLiteral ? stringOp("contains", a, text) : regexp("like", a, text)));
+  }
+
+  /**
+   * The text of the group `groupIndex` (0 for the whole match, up to 9) of
+   * the first match of the regular expression `pattern`, read as `contains`
+   * reads it; null where it does not match. A group that takes no part in the
+   * match is the empty string (polars: null).
+   */
+  extract(pattern: string | RegExp, groupIndex: number): Expr {
+    const verb = "str.extract";
+    const text = patternOf(verb, pattern);
+    const group = wholeArg(verb, "groupIndex", groupIndex, 0, MAX_GROUP);
+    const groups = groupCount(text);
+    if (group > groups) {
+      throw new RangeError(`${verb}: groupIndex ${group} is past the last group of the pattern, which has ${groups}`);
+    }
+    return this.#text(verb, (a) => {
+      const whole = regexp("substr", a, text);
+      return group === 0 ? whole : when([[regexp("like", a, text), regexp("extract", a, text, "", "", group)]], whole);
+    });
+  }
+
+  /**
+   * The string with the first match of the regular expression `pattern`, read
+   * as `contains` reads it, replaced by `value`, where `$1` or `${1}` is the
+   * text of a group (0 for the whole match, up to 9) and `$$` a dollar sign.
+   * With `literal` true both are the text itself. Only `n` 1 is supported.
+   */
+  replace(pattern: string | RegExp, value: string, literal?: boolean, n?: number): Expr {
+    const verb = "str.replace";
+    if (n !== undefined && n !== 1) {
+      throw new UnsupportedOperation(`${verb}: n ${String(n)} is not supported; it replaces the first match, and str.replaceAll every one`);
+    }
+    const [text, isLiteral] = matchOf(verb, pattern, literal);
+    const by = needText(verb, "value", value);
+    return isLiteral
+      ? this.#text(verb, (a) => regexp("replace", a, literalPattern(text), literalTemplate(by)))
+      : this.#replaced(verb, text, by, "");
+  }
+
+  /** The string with every match of `pattern` replaced by `value`, both read as `replace` reads them. */
+  replaceAll(pattern: string | RegExp, value: string, literal?: boolean): Expr {
+    const verb = "str.replaceAll";
+    const [text, isLiteral] = matchOf(verb, pattern, literal);
+    const by = needText(verb, "value", value);
+    if (!isLiteral) {
+      return this.#replaced(verb, text, by, "g");
+    }
+    if (text === "") {
       throw new UnsupportedOperation(
-        "str.contains: a regular expression pattern is not supported yet; match the text itself with str.contains(pattern, true)",
+        `${verb}: an empty text is found between characters, which this release does not build: give a text with a character in it`,
       );
     }
-    return this.#unary((a) => stringOp("contains", a, text));
+    return this.#text(verb, (a) => stringFnN("replace", [a, litNode(text), litNode(by)]));
+  }
+
+  #replaced(verb: string, pattern: string, value: string, flags: string): Expr {
+    const template = templateOf(verb, value, pattern);
+    return this.#text(verb, (a) => regexp("replace", a, pattern, template, flags));
+  }
+
+  /**
+   * The `length` characters from the character `start`, counted from 0, or
+   * every one to the end when `length` is undefined. A negative `start` counts
+   * from the end of the string, and takes no `length`.
+   */
+  slice(start: number, length?: number): Expr {
+    const verb = "str.slice";
+    const from = wholeArg(verb, "start", start, -INT32_MAX, INT32_MAX - 1);
+    const count = length === undefined || length === null ? -1 : wholeArg(verb, "length", length, 0, INT32_MAX);
+    if (from < 0 && count >= 0) {
+      throw new UnsupportedOperation(
+        `${verb}: a length beside a negative start is not supported; slice twice: str.slice(${from}).str.slice(0, ${count})`,
+      );
+    }
+    return this.#text(verb, (a) => substring(a, from < 0 ? from : from + 1, count));
   }
 
   #strip(verb: string, characters: unknown, side: "both" | "left" | "right"): Expr {
