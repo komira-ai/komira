@@ -1,5 +1,5 @@
-// The credential calls of the Node addon (komira_addon.c): sealCredential
-// and addSqlBinding. A credential's values are copied out of JavaScript when
+// The credential calls of the Node addon (komira_addon.c): sealCredential,
+// addSqlBinding and bindSource. A credential's values are copied out of JavaScript when
 // the call is made and zeroed through g_wipe once the library has its own
 // copy, or when the call never runs; no message quotes one.
 #include "komira_addon.h"
@@ -93,17 +93,9 @@ static int get_credential(napi_env env, napi_value cred, Job *j) {
   return 1;
 }
 
-napi_value js_add_sql_binding(napi_env env, napi_callback_info info) {
-  napi_value argv[4];
-  if (!get_args(env, info, 4, argv) || !require_loaded(env)) return NULL;
-  Session *s = get_session(env, argv[0]);
-  if (s == NULL) return NULL;
-  if (g_api.add_sql_binding == NULL) {
-    char msg[4096 + 160];  // the library's path and the versions
-    snprintf(msg, sizeof msg, "komira_add_sql_binding needs libkomira ABI version %d.10; the library at %s is %d.%d",
-             ABI_MAJOR, g_api.path, (int)(g_api.version / 1000), (int)(g_api.version % 1000));
-    return fail(env, "KOMIRA_ABI_TOO_OLD", msg);
-  }
+// Queues the call `op`, OP_BIND or OP_BIND_SOURCE, of the arguments (session,
+// name, source, credential) on the session `s`.
+static napi_value enqueue_bind(napi_env env, napi_value *argv, Session *s, Op op) {
   bool is_ta = false;
   napi_typedarray_type type;
   size_t length = 0;
@@ -117,7 +109,7 @@ napi_value js_add_sql_binding(napi_env env, napi_callback_info info) {
   if (napi_typeof(env, argv[3], &cred_type) != napi_ok || (cred_type != napi_null && cred_type != napi_object)) {
     return fail_type(env, "KOMIRA_ARG", "the credential must be an object or null");
   }
-  Job *j = new_job(env, OP_BIND);
+  Job *j = new_job(env, op);
   if (j == NULL) return NULL;
   j->name = get_cstring(env, argv[1], "name");
   j->plan = malloc(length > 0 ? length : 1);
@@ -130,6 +122,32 @@ napi_value js_add_sql_binding(napi_env env, napi_callback_info info) {
   if (length > 0) memcpy(j->plan, data, length);
   j->plan_len = (uint64_t)length;
   return enqueue(env, argv[0], s, j);
+}
+
+napi_value js_add_sql_binding(napi_env env, napi_callback_info info) {
+  napi_value argv[4];
+  if (!get_args(env, info, 4, argv) || !require_loaded(env)) return NULL;
+  Session *s = get_session(env, argv[0]);
+  if (s == NULL) return NULL;
+  if (g_api.add_sql_binding == NULL) {
+    char msg[4096 + 160];  // the library's path and the versions
+    snprintf(msg, sizeof msg, "komira_add_sql_binding needs libkomira ABI version %d.10; the library at %s is %d.%d",
+             ABI_MAJOR, g_api.path, (int)(g_api.version / 1000), (int)(g_api.version % 1000));
+    return fail(env, "KOMIRA_ABI_TOO_OLD", msg);
+  }
+  return enqueue_bind(env, argv, s, OP_BIND);
+}
+
+// bindSource(session, name, source, credential): addSqlBinding, then
+// komira_bound_source of the name, as one queued call, so no other call of
+// the session comes between them.
+napi_value js_bind_source(napi_env env, napi_callback_info info) {
+  napi_value argv[4];
+  if (!get_args(env, info, 4, argv) || !require_loaded(env)) return NULL;
+  Session *s = get_session(env, argv[0]);
+  if (s == NULL) return NULL;
+  if (g_api.bound_source == NULL) return too_old(env, "komira_bound_source", 15, "");
+  return enqueue_bind(env, argv, s, OP_BIND_SOURCE);
 }
 
 // sealCredential(session, credential): komira_credential_add, _set for each

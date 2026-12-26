@@ -35,6 +35,7 @@ const PUBLIC_NAMES = [
   "abiVersion",
   "coalesce",
   "col",
+  "concat",
   "concatString",
   "date",
   "files",

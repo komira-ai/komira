@@ -6,11 +6,15 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # SSLRequest `S` (TLS with http_core's throwaway certificate) or `N`, takes the
 # StartupMessage, runs SCRAM-SHA-256 verified against a scripted password (or
 # asks for an MD5 or a cleartext password), answers Parse and Describe with
-# scripted columns, errors or NoData, BEGIN, COMMIT and ROLLBACK, and a simple
+# scripted columns, errors or NoData, BEGIN, COMMIT and ROLLBACK, a simple
 # Query that is a scripted COPY with a binary COPY of typed rows built by one
-# encoder per type (script.mojo, values.mojo, server.mojo). It logs what each
-# connection sent. `run_fake_postgres` (runner.mojo) runs it and a client body
-# on two `fork_join` threads. README.md says how a test drives it.
+# encoder per type, and a simple Query that is a scripted `FakePgQuery` (text
+# rows, an ErrorResponse or a bare CommandComplete) (script.mojo, values.mojo,
+# server.mojo). It serves up to the scripted number of connections at the same
+# time, one `fork_join` thread each, and logs what each connection sent in the
+# order the fake received it (`FakePgLog.position`, `connection_of`).
+# `run_fake_postgres` (runner.mojo) runs it and a client body on two
+# `fork_join` threads. README.md says how a test drives it.
 #
 # Test-only, so no conda package: db_source_postgres and so name it in
 # `test_deps`, which reaches those libraries' welded tests and nothing they
@@ -19,8 +23,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # `_TLS_FIXTURES` below is the shape).
 #
 # Deps: async_rt (the listener, the sockets and the reactor), crypto and
-# encoding (the SCRAM server side), fork_join (the two threads) and http_core
-# (the TLS server). db_postgres is a dep of the welded test only: the fake
+# encoding (the SCRAM server side), fork_join (the two threads and the
+# connection threads), http_core (the TLS server) and sync (the lock on the
+# log). db_postgres is a dep of the welded test only: the fake
 # writes the wire's bytes itself and imports nothing of it.
 _TLS_FIXTURES = {
     "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
@@ -37,11 +42,16 @@ mojo_library(
         "//src/encoding:encoding",
         "//src/fork_join:fork_join",
         "//src/http_core:http_core",
+        "//src/sync:sync",
     ],
     test_deps = ["//src/db_postgres:db_postgres"],
-    test_srcs = ["tests/test_fake_postgres.mojo"],
+    test_srcs = [
+        "tests/test_fake_postgres.mojo",
+        "tests/test_fake_postgres_concurrent.mojo",
+    ],
     test_data = {
         "tests/test_fake_postgres.mojo": _TLS_FIXTURES,
+        "tests/test_fake_postgres_concurrent.mojo": _TLS_FIXTURES,
     },
     visibility = ["//release:", "//src/db_source_postgres:", "//src/so:"],
 )

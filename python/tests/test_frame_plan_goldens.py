@@ -10,8 +10,9 @@ the table's CSV or NDJSON copy (SOURCES), whose `komira_csv_binding` or
 `komira_json_binding` answer is a binding of TEXT_COLUMNS. Its plan bytes must
 equal the golden `<program>.hex` that the TypeScript frame's test
 (node/tests/frame_goldens.test.ts) holds the TypeScript program to, so a
-program is the same plan from either language. The goldens directory must
-hold exactly the programs written here.
+program is the same plan from either language. The programs of
+node/tests/reshape_programs.ts are frame_reshape_programs.py's. The goldens
+directory must hold exactly the programs of the two.
 
     test_frame_plan_goldens.py --golden <node/tests/fixtures/frame_plans>
 """
@@ -26,6 +27,8 @@ import pyarrow as pa
 from komira import Session
 from komira import _ops as ops
 from komira._plan._wire import arrow_id, field, pb, vocab
+
+from frame_reshape_programs import RESHAPE_PROGRAMS
 
 # The trips table's path in every golden; never opened.
 PATH = "/stand-in/trips.parquet"
@@ -624,6 +627,8 @@ PROGRAMS = {
         (c("passengers") + 1).alias("passengers"),
         kpl.lit(1).alias("one"),
     ),
+    # node/tests/reshape_programs.ts, RESHAPE_PROGRAMS.
+    **RESHAPE_PROGRAMS,
 }
 
 # The programs of the trips table's CSV and NDJSON copies and of the events
@@ -655,6 +660,7 @@ SOURCES = {
     "str_slice_empty": "events",
     "str_split": "events",
     "str_strip": "events",
+    **dict.fromkeys(RESHAPE_PROGRAMS, "csv"),
 }
 
 # The programs that write their rows, and how: node/tests/frame_programs.ts,

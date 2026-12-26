@@ -29,13 +29,11 @@
 
 import { UnsupportedOperation } from "./errors.ts";
 import { Expr, col as colExpr, exprParts } from "./expr.ts";
-import { optionsOf } from "./options.ts";
+import { describe, optionsOf } from "./options.ts";
 import { col as colNode, columnsOf, planFields, same, unary, type Field, type Item, type JoinHow, type Node, type Plan } from "./plan_tree.ts";
 import { arrowName } from "./plan_wire.ts";
 import { caseOf, Scope } from "./scope.ts";
 import type { Parts } from "./window.ts";
-
-const describe = (value: unknown): string => (value === null ? "null" : Array.isArray(value) ? "a nested array" : typeof value);
 
 /** The name of a field's Arrow type, for a message. */
 const arrowOf = (f: Field): string => arrowName((f.arrow_type_id as number | undefined) ?? 0);

@@ -13,7 +13,7 @@ import { test } from "node:test";
 
 import { UnsupportedOperation } from "../src/errors.ts";
 import { Expr, LazyDataFrame, LazyGroupBy, col, lit, scanParquet } from "../src/index.ts";
-import { planBytes, planOf, type SourceReader } from "../src/frame.ts";
+import { planBytes, planOf } from "../src/frame.ts";
 import {
   arith,
   boolOp,
@@ -31,6 +31,7 @@ import {
   type Plan,
 } from "../src/plan_tree.ts";
 import { arrowId, decode, encode, type ArrowName, type Message } from "../src/plan_wire.ts";
+import type { SourceReader } from "../src/scan.ts";
 import { refused, rejected, scratch, windowsOf } from "./helpers.ts";
 
 /** The stand-in file; never opened. */
@@ -63,6 +64,7 @@ function readerOf(fields: Field[], source: Message = {}): SourceReader & { calls
       calls.push(`source ${p} ${hive}`);
       return Promise.resolve(encode("WireParquetSource", source));
     },
+    boundSource: () => assert.fail("a frame of a path binds no source"),
     csvBinding: () => assert.fail("a Parquet frame reads no CSV binding"),
     jsonBinding: () => assert.fail("a Parquet frame reads no NDJSON binding"),
   };
@@ -598,6 +600,7 @@ const METHODS: readonly (readonly [string, object, readonly string[]])[] = [
     LazyDataFrame.prototype,
     [
       "collect",
+      "dropNulls",
       "filter",
       "groupBy",
       "head",
@@ -608,6 +611,8 @@ const METHODS: readonly (readonly [string, object, readonly string[]])[] = [
       "sinkNdJson",
       "sinkParquet",
       "sort",
+      "unique",
+      "unpivot",
       "withColumns",
     ],
   ],
