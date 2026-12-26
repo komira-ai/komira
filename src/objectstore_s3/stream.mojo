@@ -25,6 +25,23 @@
 # buffered verbs sign theirs, and the Content-Length is exact (S3 takes no
 # chunked body).
 #
+# THE CHECKSUM. The same SHA-256 rides as `x-amz-checksum-sha256` (base64),
+# which S3 checks against the bytes it took and keeps with the object,
+# refusing a mismatch as 400 BadDigest (BAD_DIGEST) and storing nothing. A
+# multipart upload is begun with `x-amz-checksum-algorithm: SHA256`, each
+# part carries its own, and the completion names each part's. A caller may
+# name the SHA-256 the whole body must have (`put`'s `sha256`): one PutObject
+# carries that one instead, so S3 refuses a body that does not have it; a
+# multipart upload's parts carry their own, and the store hashes the whole
+# body as it passes and refuses it before the completion (BAD_DIGEST, the
+# upload aborted), since S3 keeps no SHA-256 of an object made of parts.
+#
+# THE MULTIPART VERBS (`upload_part`, `complete_upload`, `abort_upload`) are
+# objectstore's MultipartStore steps, a part numbered by the caller and drawn
+# into the same pieces: a part longer than they hold is refused (TOO_LARGE).
+# Their parts carry no checksum but the signed SHA-256 of the payload, since
+# a completion names a part by its number and ETag only.
+#
 # THE PRECONDITION of a PUT rides on the request that makes the object:
 # the PutObject, or the CompleteMultipartUpload of an upload (`If-None-Match:
 # *` or `If-Match: <etag>`; S3 takes both on the completion). A refused
@@ -42,8 +59,9 @@
 # signed with its S3 Express session (`S3Store.stream_signing`); one S3
 # refuses as signed with an expired session is not resent here.
 #
-# ALL REQUESTS OF ONE VERB GO OVER THE ONE TRANSPORT of this value, which
-# is not shared between threads: a store that is cloned for another thread
+# ALL REQUESTS OF ONE VERB GO OVER THE ONE TRANSPORT of this value (through
+# trust.mojo's `_S3Dial`: TLS trusting `S3Config.ca_file` when it names one),
+# which is not shared between threads: a store that is cloned for another thread
 # builds its own (conditional_store.mojo). The store's own buffered
 # transport is used only for the HEAD that settles a range S3 answered 416.
 # =============================================================================
@@ -90,6 +108,7 @@ from aws_s3.aws_s3 import (
     resolve_upload_part_endpoint,
 )
 from crypto import Sha256, hex_lower_array_32
+from encoding import base64_encode
 from http_client.body import BytesBody, EmptyBody, RequestBody
 from http_client.body_pieces import BodyPiece, BodyPieceWindow
 from http_client.client import HttpClientConfig
@@ -97,7 +116,10 @@ from http_core.transport.io_stream import Connector
 from objectstore.refined_store import (
     ChunkSink,
     ChunkSource,
+    CompletedPart,
     check_chunk_bytes,
+    check_completed_order,
+    check_part_number,
     check_source_count,
     resolve_window,
 )
@@ -107,6 +129,7 @@ from .config import S3Config, S3StreamConfig
 from .errors import s3_malformed, s3_store_error, s3_transport_error, s3_write_error
 from .ranges import s3_offset_range_header, s3_parse_content_range, s3_suffix_range_header
 from .store import S3Store, S3_MAX_PART_NUMBER
+from .trust import _S3Dial
 
 
 struct _PiecesBody[o: Origin](RequestBody, Movable, Deinitable):
@@ -142,19 +165,25 @@ struct _PiecesBody[o: Origin](RequestBody, Movable, Deinitable):
         self._at = 0
 
 
-def _sha256_hex(pieces: Span[List[UInt8], _], length: Int) -> String:
-    """The lower-case hex SHA-256 of the first `length` bytes of `pieces`."""
+def _sha256_of(
+    pieces: Span[List[UInt8], _], length: Int, mut whole: Sha256, hash_whole: Bool
+) -> Array[UInt8, 32]:
+    """The SHA-256 of the first `length` bytes of `pieces`, those bytes also
+    added to `whole` when `hash_whole` (the hash of a whole body, part by
+    part)."""
     var h = Sha256()
     var left = length
     var i = 0
     while left > 0:
         var n = min(left, len(pieces[i]))
         h.update(Span(pieces[i])[0:n])
+        if hash_whole:
+            whole.update(Span(pieces[i])[0:n])
         left -= n
         i += 1
     var digest = Array[UInt8, 32](fill=0)
     h.finalize_into(Span(digest))
-    return hex_lower_array_32(digest)
+    return digest
 
 
 def _sha256_hex_of(bytes: List[UInt8]) -> String:
@@ -164,6 +193,27 @@ def _sha256_hex_of(bytes: List[UInt8]) -> String:
     var digest = Array[UInt8, 32](fill=0)
     h.finalize_into(Span(digest))
     return hex_lower_array_32(digest)
+
+
+def _base64_of(digest: Array[UInt8, 32]) -> String:
+    """`digest` in base64, as `x-amz-checksum-sha256` carries it."""
+    return base64_encode(Span(digest))
+
+
+def _without_request_checksum(req: AwsRequest) -> AwsRequest:
+    """`req` without the `x-amz-checksum-*` and `x-amz-sdk-checksum-algorithm`
+    headers the generated builder adds to a request built without its body
+    (they would name the checksum of no bytes)."""
+    var out = req.copy()
+    out.header_names = List[String]()
+    out.header_values = List[String]()
+    for i in range(len(req.header_names)):
+        var n = req.header_names[i].lower()
+        if n.startswith("x-amz-checksum-") or n == "x-amz-sdk-checksum-algorithm":
+            continue
+        out.header_names.append(req.header_names[i].copy())
+        out.header_values.append(req.header_values[i].copy())
+    return out^
 
 
 def _precondition_headers(
@@ -274,7 +324,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
     var _config: S3Config
     var _rules: EndpointRuleSet
     var _endpoint_config: S3EndpointConfig
-    var _transport: AwsStreamingTransport[Self.C]
+    var _transport: AwsStreamingTransport[_S3Dial[Self.C]]
     var _clock: Self.K
     var _window: BodyPieceWindow
     # The pieces a PUT is drawn into: none until the first PUT, then
@@ -291,7 +341,8 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         var connector: Self.C,
         var clock: Self.K,
     ) raises:
-        """The streams of a store with `config`, over `connector`, through an
+        """The streams of a store with `config`, over `connector` (with TLS
+        trusting `config.ca_file` over it when that names one), through an
         HTTP client built from `http_config` (its request deadline bounds
         each request, body included; its response cap bounds an error
         answer). The read window is made here; the PUT pieces on the first
@@ -301,7 +352,9 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         self._endpoint_config = config.endpoint_config()
         if not self._endpoint_config.region and config.region.byte_length() > 0:
             self._endpoint_config.region = Optional[String](config.region)
-        self._transport = AwsStreamingTransport[Self.C](http_config, connector^)
+        self._transport = AwsStreamingTransport[_S3Dial[Self.C]](
+            http_config, _S3Dial[Self.C](config, connector^)
+        )
         self._clock = clock^
         self._window = BodyPieceWindow(
             config.streams.read_pieces, config.streams.piece_bytes
@@ -321,7 +374,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
 
     def _next(
         mut self,
-        mut resp: AwsStreamingResponse[Self.C.Stream],
+        mut resp: AwsStreamingResponse[_S3Dial[Self.C].Stream],
         op: String,
         bucket: String,
         key: String,
@@ -335,7 +388,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
 
     def _small_answer(
         mut self,
-        var resp: AwsStreamingResponse[Self.C.Stream],
+        var resp: AwsStreamingResponse[_S3Dial[Self.C].Stream],
         op: String,
         bucket: String,
         key: String,
@@ -496,6 +549,13 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
             filled += n
         return (filled, False)
 
+
+    def _pieces_ready(mut self):
+        """The pieces a PUT is drawn into: made on the first PUT, then kept."""
+        if len(self._pieces) == 0:
+            for _ in range(self._config.streams.part_pieces):
+                self._pieces.append(List[UInt8](length=self._config.streams.piece_bytes, fill=0))
+
     def put[
         C2: Connector, T: AwsCredsSource, K2: AwsClock & Movable & Deinitable, B: ChunkSource
     ](
@@ -506,21 +566,24 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         precond: WritePrecondition,
         chunk_bytes: Int,
         mut body: B,
+        sha256: Optional[Array[UInt8, 32]] = None,
     ) raises -> ObjectMeta:
         """`body` written as the object `key` under `precond` (module
         header): one PutObject when it ends before the pieces are full, a
         multipart upload of parts of `part_pieces * piece_bytes` when it
-        does not. Returns the new object's size and ETag."""
+        does not. Returns the new object's size and ETag. With `sha256`, the
+        body must hash to it (module header, THE CHECKSUM): a body that does
+        not raises BAD_DIGEST and nothing is stored."""
         var where = String(" s3://") + bucket + "/" + key
         check_chunk_bytes(chunk_bytes, String("PutObject") + where)
         var conditions = _precondition_headers(precond, self._config, "PutObject", bucket, key)
-        if len(self._pieces) == 0:
-            for _ in range(self._config.streams.part_pieces):
-                self._pieces.append(List[UInt8](length=self._config.streams.piece_bytes, fill=0))
+        self._pieces_ready()
         var drawn = self._fill(chunk_bytes, body, String("PutObject") + where)
         if drawn[1]:
-            return self._put_object(store, bucket, key, drawn[0], conditions, precond)
+            return self._put_object(store, bucket, key, drawn[0], conditions, precond, sha256)
         var upload = self._create_upload(store, bucket, key, precond)
+        # The whole body's hash, kept only when the caller named one.
+        var whole = Sha256()
         try:
             var parts = List[S3CompletedPart]()
             var total = 0
@@ -532,15 +595,20 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
                             + String(S3_MAX_PART_NUMBER) + " parts of "
                             + String(self._config.streams.part_bytes()) + " bytes"
                         ).to_error()
-                    var etag = self._upload_part(store, bucket, key, upload, len(parts) + 1, drawn[0])
+                    var sent = self._upload_part(
+                        store, bucket, key, upload, len(parts) + 1, drawn[0], True, whole, Bool(sha256)
+                    )
                     var part = S3CompletedPart()
                     part.set_part_number(Int32(len(parts) + 1))
-                    part.set_e_tag(etag^)
+                    part.set_e_tag(sent[0].copy())
+                    part.set_checksum_sha256(sent[1].copy())
                     parts.append(part^)
                     total += drawn[0]
                 if drawn[1]:
                     break
                 drawn = self._fill(chunk_bytes, body, String("UploadPart") + where)
+            if sha256:
+                _check_whole(whole, sha256.value(), bucket, key)
             return self._complete_upload(store, bucket, key, upload, parts^, total, conditions, precond)
         except e:
             self._abort_upload(store, bucket, key, upload)
@@ -556,11 +624,15 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         length: Int,
         conditions: List[Header],
         precond: WritePrecondition,
+        sha256: Optional[Array[UInt8, 32]],
     ) raises -> ObjectMeta:
-        """One PutObject of the first `length` bytes of the pieces."""
+        """One PutObject of the first `length` bytes of the pieces, carrying
+        their SHA-256 as its checksum, or `sha256` when it is set."""
         var op = String("PutObject")
         var input = S3PutObjectRequest(bucket, key)
-        var sha = _sha256_hex(Span(self._pieces), length)
+        var unused = Sha256()
+        var digest = _sha256_of(Span(self._pieces), length, unused, False)
+        input.set_checksum_sha256(_base64_of(sha256.value() if sha256 else digest))
         var resp = _send_streamed(
             self._transport,
             self._clock,
@@ -571,7 +643,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
             build_put_object_request(input),
             resolve_put_object_endpoint(self._rules, self._endpoint_config, input),
             _PiecesBody(Span(self._pieces), length),
-            AwsPayloadSigning.precomputed(sha),
+            AwsPayloadSigning.precomputed(hex_lower_array_32(digest)),
             conditions,
         )
         if resp.is_error():
@@ -592,9 +664,11 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         key: String,
         precond: WritePrecondition,
     ) raises -> String:
-        """CreateMultipartUpload: the UploadId of the upload."""
+        """CreateMultipartUpload whose parts carry SHA-256 checksums: the
+        UploadId of the upload."""
         var op = String("CreateMultipartUpload")
         var input = S3CreateMultipartUploadRequest(bucket, key)
+        input.set_checksum_algorithm(String("SHA256"))
         var req = build_create_multipart_upload_request(input)
         var resp = _send_streamed(
             self._transport,
@@ -625,12 +699,24 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         upload: String,
         number: Int,
         length: Int,
-    ) raises -> String:
+        checksum: Bool,
+        mut whole: Sha256,
+        hash_whole: Bool,
+    ) raises -> Tuple[String, String]:
         """UploadPart `number` of the first `length` bytes of the pieces:
-        its ETag."""
+        its ETag, and the base64 SHA-256 it carried as its checksum ("" when
+        `checksum` is False: it carries none). With `hash_whole` its bytes
+        are added to `whole`."""
         var op = String("UploadPart")
         var input = S3UploadPartRequest(bucket, key, Int32(number), upload)
-        var sha = _sha256_hex(Span(self._pieces), length)
+        var digest = _sha256_of(Span(self._pieces), length, whole, hash_whole)
+        var sum = String("")
+        if checksum:
+            sum = _base64_of(digest)
+            input.set_checksum_sha256(sum)
+        var req = build_upload_part_request(input)
+        if not checksum:
+            req = _without_request_checksum(req)
         var resp = _send_streamed(
             self._transport,
             self._clock,
@@ -638,10 +724,10 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
             op,
             bucket,
             key,
-            build_upload_part_request(input),
+            req,
             resolve_upload_part_endpoint(self._rules, self._endpoint_config, input),
             _PiecesBody(Span(self._pieces), length),
-            AwsPayloadSigning.precomputed(sha),
+            AwsPayloadSigning.precomputed(hex_lower_array_32(digest)),
             List[Header](),
         )
         if resp.is_error():
@@ -651,7 +737,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         var etag = resp.header("etag")
         if etag.byte_length() == 0:
             raise s3_malformed(op, bucket, key, "a success without an ETag")
-        return etag^
+        return (etag^, sum^)
 
     def _complete_upload[
         C2: Connector, T: AwsCredsSource, K2: AwsClock & Movable & Deinitable
@@ -667,7 +753,7 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         precond: WritePrecondition,
     ) raises -> ObjectMeta:
         """CompleteMultipartUpload of `parts` under `precond`: the new
-        object, `total` bytes."""
+        object, `total` bytes (-1: not known)."""
         var op = String("CompleteMultipartUpload")
         var doc = S3CompletedMultipartUpload()
         doc.set_parts(parts^)
@@ -708,20 +794,118 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         answer and its failure are not raised, so the error that caused it
         is. An upload an abort did not reach costs storage until a bucket
         lifecycle rule ends it."""
-        var input = S3AbortMultipartUploadRequest(bucket, key, upload)
         try:
-            _ = _send_streamed(
-                self._transport,
-                self._clock,
-                store,
-                String("AbortMultipartUpload"),
-                bucket,
-                key,
-                build_abort_multipart_upload_request(input),
-                resolve_abort_multipart_upload_endpoint(self._rules, self._endpoint_config, input),
-                EmptyBody.new(),
-                AwsPayloadSigning.hashed(),
-                List[Header](),
-            )
+            self.abort_upload(store, bucket, key, upload)
         except:
             pass
+
+    # ---- the multipart verbs (objectstore's MultipartStore) -----------------
+
+    def upload_part[
+        C2: Connector, T: AwsCredsSource, K2: AwsClock & Movable & Deinitable, B: ChunkSource
+    ](
+        mut self,
+        mut store: S3Store[C2, T, K2],
+        bucket: String,
+        key: String,
+        upload: String,
+        number: Int,
+        chunk_bytes: Int,
+        mut body: B,
+    ) raises -> String:
+        """UploadPart `number` of the upload `upload` of `key` from `body`,
+        drawn into the pieces: the part's ETag (module header, THE MULTIPART
+        VERBS). A body longer than the pieces hold (`part_bytes()`) raises
+        TOO_LARGE and nothing is sent. Raises MALFORMED for a number outside
+        1..10000 or `chunk_bytes` below 1, NOT_FOUND for an upload S3 does
+        not hold open, and the body's error unchanged."""
+        var verb = String("UploadPart s3://") + bucket + "/" + key
+        check_chunk_bytes(chunk_bytes, verb)
+        check_part_number(number, key)
+        self._pieces_ready()
+        var drawn = self._fill(chunk_bytes, body, verb)
+        if not drawn[1]:
+            # The pieces are full: the body must end here.
+            var probe = List[UInt8](length=1, fill=0)
+            if check_source_count(body.read_chunk(Span(probe)), 1, verb) > 0:
+                raise StoreError.too_large(
+                    verb + ": a part longer than the " + String(self._config.streams.part_bytes())
+                    + " bytes of the pieces it is drawn into"
+                ).to_error()
+        var unused = Sha256()
+        var sent = self._upload_part(store, bucket, key, upload, number, drawn[0], False, unused, False)
+        return sent[0].copy()
+
+    def complete_upload[
+        C2: Connector, T: AwsCredsSource, K2: AwsClock & Movable & Deinitable
+    ](
+        mut self,
+        mut store: S3Store[C2, T, K2],
+        bucket: String,
+        key: String,
+        upload: String,
+        parts: List[CompletedPart],
+        precond: WritePrecondition,
+    ) raises -> ObjectMeta:
+        """CompleteMultipartUpload of `parts`, in that order, under
+        `precond`: the object's ETag (S3's answer does not state its size:
+        -1). Raises INVALID_PART for an empty list or one not in ascending
+        order (nothing is sent) and for a part S3 does not hold with that
+        ETag; NOT_FOUND for an upload S3 does not hold open, or an
+        `if_match` on a key with no object; ALREADY_EXISTS, PRECONDITION and
+        CONFLICT as `put` does. A refused completion leaves the upload
+        open."""
+        check_completed_order(parts, key)
+        var conditions = _precondition_headers(precond, self._config, "CompleteMultipartUpload", bucket, key)
+        var listed = List[S3CompletedPart]()
+        for i in range(len(parts)):
+            var p = S3CompletedPart()
+            p.set_part_number(Int32(parts[i].number))
+            p.set_e_tag(parts[i].etag.copy())
+            listed.append(p^)
+        return self._complete_upload(store, bucket, key, upload, listed^, -1, conditions, precond)
+
+    def abort_upload[
+        C2: Connector, T: AwsCredsSource, K2: AwsClock & Movable & Deinitable
+    ](
+        mut self,
+        mut store: S3Store[C2, T, K2],
+        bucket: String,
+        key: String,
+        upload: String,
+    ) raises:
+        """AbortMultipartUpload: the upload and every part it holds are
+        dropped. Raises NOT_FOUND for an upload S3 does not hold open."""
+        var op = String("AbortMultipartUpload")
+        var input = S3AbortMultipartUploadRequest(bucket, key, upload)
+        var resp = _send_streamed(
+            self._transport,
+            self._clock,
+            store,
+            op,
+            bucket,
+            key,
+            build_abort_multipart_upload_request(input),
+            resolve_abort_multipart_upload_endpoint(self._rules, self._endpoint_config, input),
+            EmptyBody.new(),
+            AwsPayloadSigning.hashed(),
+            List[Header](),
+        )
+        if resp.is_error():
+            var res = resp.error_result()
+            var info = aws_xml_error_info(res.status, res.body, String(""))
+            raise s3_store_error(op, bucket, key, res.status, info.code, info.message)
+
+
+def _check_whole(mut whole: Sha256, named: Array[UInt8, 32], bucket: String, key: String) raises:
+    """Refuse a body whose SHA-256, `whole` over all of it, is not `named`
+    (BAD_DIGEST): nothing was stored, and the upload is aborted."""
+    var got = Array[UInt8, 32](fill=0)
+    whole.finalize_into(Span(got))
+    for i in range(32):
+        if got[i] != named[i]:
+            raise StoreError.bad_digest(
+                String("PutObject s3://") + bucket + "/" + key + ": the body's SHA-256 is "
+                + hex_lower_array_32(got) + ", not the " + hex_lower_array_32(named)
+                + " it was named by; nothing was stored"
+            ).to_error()

@@ -3,10 +3,11 @@
 # objectstore conformer for one S3 bucket
 # =============================================================================
 #
-# `S3ConditionalStore[C, T, K]` is S3 as objectstore's
-# `CloneableConditionalWriteStore` (and `RangeFetchStore`, `StreamingStore`
-# and `PagedListStore`): bound to ONE bucket, the trait's `path` is the
-# object key in it.
+# `S3ConditionalStore[C, T, K]` is S3 as objectstore's `RefinedStore`
+# (`CloneableConditionalWriteStore`, `ConditionalDeleteStore`, `CopyStore`,
+# `MultipartStore`, `PagedListStore`, `StreamingStore`) and
+# `RangeFetchStore`: bound to ONE bucket, the trait's `path` is the object
+# key in it.
 #
 # VERBS, each over S3Store (store.mojo):
 #   head                 -> HeadObject
@@ -16,12 +17,23 @@
 #   put                  -> PutObject, unconditional
 #   get_range            -> GetObject with Range (half-open -> closed once)
 #   get                  -> GetObject
+#   get_if_match         -> GetObject with If-Match: <etag>
 #   delete               -> DeleteObject (absent is success)
+#   delete_if_match      -> DeleteObject with If-Match: <etag> (delete.mojo)
+#   delete_objects       -> DeleteObjects, 1000 keys a request (delete.mojo)
+#   copy_object          -> CopyObject, or UploadPartCopy parts past
+#                           `S3Config.copy_part_bytes` (copy.mojo)
 #   get_ranges           -> coalesced ranged GetObjects
 #   list_page            -> ListObjectsV2, no delimiter, one page
 #   get_stream           -> GetObject, its body in pieces (stream.mojo)
 #   put_stream           -> PutObject, or a multipart upload, drawn in
-#                           pieces (stream.mojo)
+#                           pieces, each with its SHA-256 (stream.mojo)
+#   put_stream_sha256    -> put_stream of a body that must have a SHA-256
+#   create_upload        -> CreateMultipartUpload
+#   upload_part          -> UploadPart, drawn in pieces (stream.mojo)
+#   complete_upload      -> CompleteMultipartUpload with If-None-Match /
+#                           If-Match (stream.mojo)
+#   abort_upload         -> AbortMultipartUpload (absent is NOT_FOUND)
 #
 # THE STREAMED VERBS run over a transport of their own, on a second
 # connector the factory makes, with the fixed pieces of
@@ -63,10 +75,16 @@ from objectstore.path import Path
 from objectstore.refined_store import (
     ChunkSink,
     ChunkSource,
+    CompletedPart,
+    ConditionalDeleteStore,
+    CopyStore,
     ListCursor,
     ListPage,
+    MultipartStore,
     PagedListStore,
+    RefinedStore,
     StreamingStore,
+    UploadId,
 )
 from objectstore.store import (
     CloneableConditionalWriteStore,
@@ -87,6 +105,8 @@ from objectstore.types import (
 )
 
 from .config import S3Config
+from .copy import _copy_object
+from .delete import S3DeleteFailure, _delete_if_match, _delete_objects
 from .errors import s3_malformed
 from .s3express import S3ExpressSessions
 from .store import S3Store
@@ -99,10 +119,14 @@ struct S3ConditionalStore[
     K: AwsClock & Copyable & Deinitable,
 ](
     CloneableConditionalWriteStore,
+    ConditionalDeleteStore,
     ConditionalWriteStore,
+    CopyStore,
+    MultipartStore,
     ObjectStore,
     PagedListStore,
     RangeFetchStore,
+    RefinedStore,
     StreamingStore,
     Movable,
     Deinitable,
@@ -297,10 +321,49 @@ struct S3ConditionalStore[
         self._build_if_absent()
         return self._store[].value().get(self._bucket, path.raw())
 
+    def get_if_match(self, path: Path, etag: String) raises -> List[UInt8]:
+        """The whole object at `path`, only if its ETag is `etag`: another
+        raises PRECONDITION, no object NOT_FOUND."""
+        self._build_if_absent()
+        return self._store[].value().get(self._bucket, path.raw(), etag)
+
     def delete(self, path: Path) raises -> None:
         """Delete the object at `path`; an absent one is not an error."""
         self._build_if_absent()
         self._store[].value().delete(self._bucket, path.raw())
+
+    def delete_objects(self, paths: List[Path]) raises -> List[S3DeleteFailure]:
+        """Delete every object of `paths` (an absent one counts as deleted),
+        1000 a request: the keys S3 did not delete, each with S3's code and
+        message, none when all were. A request refused as a whole raises
+        (delete.mojo)."""
+        var keys = List[String]()
+        for i in range(len(paths)):
+            keys.append(paths[i].raw())
+        if len(keys) == 0:
+            return List[S3DeleteFailure]()
+        self._build_if_absent()
+        return _delete_objects(self._store[].value(), self._bucket, keys)
+
+    # ---- ConditionalDeleteStore ----------------------------------------------
+
+    def delete_if_match(self, path: Path, etag: String) raises:
+        """Delete the object at `path` only if its ETag is `etag`. Raises
+        NOT_FOUND for no object and PRECONDITION for another ETag (the
+        object is left as it was)."""
+        self._build_if_absent()
+        _delete_if_match(self._store[].value(), self._bucket, path.raw(), etag)
+
+    # ---- CopyStore -------------------------------------------------------------
+
+    def copy_object(self, source: Path, source_etag: String, dest: Path) raises -> ObjectMeta:
+        """S3 copies `source` to `dest` (replacing it), only if the source's
+        ETag is `source_etag` when that is not empty: one CopyObject, or a
+        multipart upload of UploadPartCopy parts past
+        `S3Config.copy_part_bytes` (copy.mojo). Raises NOT_FOUND naming the
+        source, and PRECONDITION with nothing written."""
+        self._build_if_absent()
+        return _copy_object(self._store[].value(), self._bucket, source.raw(), source_etag, dest.raw())
 
     # ---- RangeFetchStore --------------------------------------------------
 
@@ -386,3 +449,66 @@ struct S3ConditionalStore[
         return self._streams[].value().put(
             self._store[].value(), self._bucket, path.raw(), precond, chunk_bytes, body
         )
+
+    def put_stream_sha256[S: ChunkSource](
+        self,
+        path: Path,
+        precond: WritePrecondition,
+        chunk_bytes: Int,
+        mut body: S,
+        sha256: Array[UInt8, 32],
+    ) raises -> ObjectMeta:
+        """`put_stream` of a body whose SHA-256 must be `sha256`: a body
+        that does not have it raises BAD_DIGEST and nothing is stored (S3
+        refuses one PutObject; a multipart upload is aborted before its
+        completion)."""
+        self._build_streams_if_absent()
+        return self._streams[].value().put(
+            self._store[].value(), self._bucket, path.raw(), precond, chunk_bytes, body, sha256
+        )
+
+    # ---- MultipartStore -------------------------------------------------------
+
+    def create_upload(self, path: Path) raises -> UploadId:
+        """CreateMultipartUpload of `path`: the upload's id."""
+        self._build_if_absent()
+        return UploadId(self._store[].value().create_multipart_upload(self._bucket, path.raw()))
+
+    def upload_part[S: ChunkSource](
+        self,
+        path: Path,
+        upload: UploadId,
+        number: Int,
+        chunk_bytes: Int,
+        mut body: S,
+    ) raises -> String:
+        """UploadPart `number` of `upload` from `body`, drawn into the
+        streamed verbs' pieces: the part's ETag. A body longer than
+        `S3Config.streams.part_bytes()` raises TOO_LARGE, nothing sent;
+        NOT_FOUND for an upload S3 does not hold open; MALFORMED for a
+        number outside 1..10000 (S3Streams.upload_part)."""
+        self._build_streams_if_absent()
+        return self._streams[].value().upload_part(
+            self._store[].value(), self._bucket, path.raw(), upload.text, number, chunk_bytes, body
+        )
+
+    def complete_upload(
+        self,
+        path: Path,
+        upload: UploadId,
+        parts: List[CompletedPart],
+        precond: WritePrecondition,
+    ) raises -> ObjectMeta:
+        """CompleteMultipartUpload of `parts` under `precond`; a refused
+        one leaves the upload open (S3Streams.complete_upload). The size is
+        not in S3's answer: -1."""
+        self._build_streams_if_absent()
+        return self._streams[].value().complete_upload(
+            self._store[].value(), self._bucket, path.raw(), upload.text, parts, precond
+        )
+
+    def abort_upload(self, path: Path, upload: UploadId) raises:
+        """AbortMultipartUpload; NOT_FOUND for an upload S3 does not hold
+        open."""
+        self._build_streams_if_absent()
+        self._streams[].value().abort_upload(self._store[].value(), self._bucket, path.raw(), upload.text)
