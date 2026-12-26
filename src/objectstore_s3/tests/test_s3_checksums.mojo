@@ -232,7 +232,7 @@ def test_a_streamed_upload_names_sha256_and_each_part_carries_its_own() raises:
     )
 
 
-def test_a_trait_upload_part_carries_no_checksum_of_an_empty_body() raises:
+def test_a_trait_upload_part_carries_no_checksum_header() raises:
     """`MultipartStore.upload_part` names its part by number and ETag only:
     it sends no checksum header, so none can name bytes it does not send."""
     var wire = ArcPointer(List[UInt8]())
@@ -365,7 +365,7 @@ def test_the_fakes_checksums_are_the_published_values() raises:
 def main() raises:
     test_a_streamed_put_object_carries_the_sha256_of_its_body_and_no_crc32()
     test_a_streamed_upload_names_sha256_and_each_part_carries_its_own()
-    test_a_trait_upload_part_carries_no_checksum_of_an_empty_body()
+    test_a_trait_upload_part_carries_no_checksum_header()
     test_a_streamed_body_is_stored_whole_and_in_parts_under_its_checksums()
     test_the_named_sha256_of_the_body_stores_it_whole_and_in_parts()
     test_a_wrong_sha256_on_one_put_object_is_bad_digest_and_nothing_is_stored()

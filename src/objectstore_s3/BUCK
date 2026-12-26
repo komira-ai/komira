@@ -53,10 +53,15 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # its source's ETag and absence, a source larger than one copy request
 # copied in parts, copy_part_bytes's refusals, a batch delete reporting the
 # one key it failed alone, escaped and absent keys, more keys than one
-# request takes, and no key), test_s3_private_ca (over a TLS server on
+# request takes, no key, and a source replaced between its HEAD and the
+# copy, whole and in parts), test_s3_copy_delete_answers (scripted answers:
+# a source of more than 10000 parts, copies answered without an ETag, a
+# batch answer about a key not asked for or without a code, a batch refused
+# as a whole), test_s3_private_ca (over a TLS server on
 # 127.0.0.1 answered by the fake: a private CA trusted for the endpoint it
 # signed, an unknown CA refused with nothing sent, an unreadable CA file, a
-# connector that dials TLS itself, and a CA file for any other endpoint),
+# connector that dials TLS itself, a CA file for any other endpoint, and
+# each arm of the dial),
 # test_s3_store (each
 # verb against scripted answers: reads, ranges, listing pages and its
 # guards, delete, multipart, retries), test_s3_wire (each verb's request on
@@ -183,6 +188,7 @@ mojo_library(
         "tests/test_s3_conditional_verbs.mojo",
         "tests/test_s3_conformance.mojo",
         "tests/test_s3_copy_and_batch_delete.mojo",
+        "tests/test_s3_copy_delete_answers.mojo",
         "tests/test_s3_endpoint_scheme.mojo",
         "tests/test_s3_express.mojo",
         "tests/test_s3_express_sessions.mojo",

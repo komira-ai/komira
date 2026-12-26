@@ -146,7 +146,6 @@ from .ranges import (
     s3_parse_content_range,
     s3_suffix_range_header,
 )
-from .trust import _S3Dial
 from .s3express import (
     S3EXPRESS_CREATE_SESSION_URI,
     S3ExpressSession,
@@ -156,6 +155,7 @@ from .s3express import (
     s3express_session_expired,
     s3express_session_from_xml,
 )
+from .trust import _S3Dial
 from .url_decode import s3_url_decode
 
 

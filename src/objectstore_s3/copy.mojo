@@ -111,7 +111,8 @@ def _copy_whole[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinita
     copy's ETag."""
     var op = String("CopyObject")
     var input = S3CopyObjectRequest(bucket, s3_copy_source(bucket, source), dest)
-    input.set_copy_source_if_match(source_etag)
+    if source_etag.byte_length() > 0:
+        input.set_copy_source_if_match(source_etag)
     var res = store._send(
         bucket,
         build_copy_object_request(input),

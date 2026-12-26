@@ -164,8 +164,9 @@ def test_a_copy_of_no_source_is_not_found_naming_the_source() raises:
 
 def test_a_source_larger_than_one_copy_request_is_copied_in_parts() raises:
     """The fake copies at most 5 MiB a request, as S3 copies at most
-    `copy_part_bytes`: a source of 11 MiB is copied as three UploadPartCopy
-    parts of one upload, pinned to the source's ETag, and arrives whole."""
+    `copy_part_bytes`: a source of 11 MiB is copied as one multipart upload
+    of UploadPartCopy parts, completed and none aborted, and arrives
+    whole."""
     var store = _store("lake", _mk_copy_limited, S3_MIN_PART_BYTES)
     var data = _pattern(2 * S3_MIN_PART_BYTES + _MIB, 3)
     var src = store.put(Path.parse("big"), data)
@@ -179,10 +180,9 @@ def test_a_source_larger_than_one_copy_request_is_copied_in_parts() raises:
 
 
 def test_a_source_of_one_copy_request_past_the_fakes_limit_is_refused() raises:
-    """The fake refuses what S3 refuses: a CopyObject of more than it copies
-    at once. With `copy_part_bytes` at S3's 5 GiB the store sends one
-    CopyObject of 11 MiB, which this fake refuses, and the copy fails with
-    nothing written: the parts of the test before are what made it pass."""
+    """With `copy_part_bytes` at S3's 5 GiB the store does not split a
+    source of 11 MiB: it sends one CopyObject, which this fake (5 MiB a
+    request) refuses, and nothing is written."""
     var store = _store("lake", _mk_copy_limited)
     _ = store.put(Path.parse("big"), _pattern(2 * S3_MIN_PART_BYTES + _MIB, 4))
     try:
@@ -195,6 +195,57 @@ def test_a_source_of_one_copy_request_past_the_fakes_limit_is_refused() raises:
     try:
         _ = store.head(Path.parse("copy"))
         raise Error("a refused copy wrote its destination")
+    except e:
+        assert_equal(_kind(e), STORE_ERR_NOT_FOUND)
+
+
+def _mk_replaced_after_head() raises -> FakeS3Connector:
+    """A fake that replaces an object right after its first read (the
+    copy's HEAD)."""
+    return FakeS3Connector(overwrite_after_reads=1, record_writes=True)
+
+
+def test_a_source_replaced_after_its_head_is_precondition_with_nothing_written() raises:
+    """The copy is pinned to the ETag its HEAD read, so a source replaced
+    before the CopyObject is refused (412), though the caller named no
+    ETag."""
+    var store = _store("lake", _mk_replaced_after_head)
+    _ = store.put(Path.parse("src"), _bytes("first version"))
+    try:
+        _ = store.copy_object(Path.parse("src"), "", Path.parse("dst"))
+        raise Error("a copy of a replaced source was made")
+    except e:
+        assert_equal(
+            String(e),
+            "StoreError[PRECONDITION] CopyObject s3://lake/src status=412 s3_code=PreconditionFailed s3_message=fake",
+        )
+    try:
+        _ = store.head(Path.parse("dst"))
+        raise Error("a refused copy wrote its destination")
+    except e:
+        assert_equal(_kind(e), STORE_ERR_NOT_FOUND)
+
+
+def test_a_source_replaced_during_a_copy_in_parts_aborts_the_upload() raises:
+    """The same, on the multipart path: the first UploadPartCopy is refused,
+    the upload is aborted, and that refusal is what is raised."""
+    var store = _store("lake", _mk_replaced_after_head, S3_MIN_PART_BYTES)
+    _ = store.put(Path.parse("big"), _pattern(S3_MIN_PART_BYTES + _MIB, 5))
+    try:
+        _ = store.copy_object(Path.parse("big"), "", Path.parse("copy"))
+        raise Error("a copy of a replaced source was made")
+    except e:
+        assert_equal(
+            String(e),
+            "StoreError[PRECONDITION] UploadPartCopy s3://lake/big status=412 s3_code=PreconditionFailed"
+            + " s3_message=fake",
+        )
+    var writes = _writes(store)
+    assert_true(writes.startswith("created=1 open=0 "), writes)
+    assert_true(writes.find(" completed=0 aborted=1 ") >= 0, writes)
+    try:
+        _ = store.head(Path.parse("copy"))
+        raise Error("an aborted copy wrote its destination")
     except e:
         assert_equal(_kind(e), STORE_ERR_NOT_FOUND)
 
@@ -285,6 +336,8 @@ def main() raises:
     test_a_copy_of_no_source_is_not_found_naming_the_source()
     test_a_source_larger_than_one_copy_request_is_copied_in_parts()
     test_a_source_of_one_copy_request_past_the_fakes_limit_is_refused()
+    test_a_source_replaced_after_its_head_is_precondition_with_nothing_written()
+    test_a_source_replaced_during_a_copy_in_parts_aborts_the_upload()
     test_copy_part_bytes_outside_s3s_part_sizes_is_refused()
     test_a_batch_delete_that_fails_one_key_reports_that_key_alone()
     test_a_batch_delete_of_absent_and_escaped_keys_deletes_them_all()

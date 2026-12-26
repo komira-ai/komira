@@ -215,7 +215,9 @@ def s3_malformed(op: String, bucket: String, key: String, what: String) -> Error
 
 def store_error_kind_from_message(msg: String) -> UInt8:
     """The kind named by the FIRST `StoreError[<KIND>]` token in `msg`, or 0
-    when it holds none. Only the first counts: the key follows the kind, and
+    when it holds none or names a kind no S3 answer is classified as
+    (ALREADY_EXISTS, CONFLICT, TOO_LARGE, INVALID_KEY: read those with
+    `StoreError.kind_of`). Only the first counts: the key follows the kind, and
     a key may itself hold `StoreError[...]`."""
     var at = msg.find("StoreError[")
     if at < 0:

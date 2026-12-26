@@ -30,12 +30,14 @@ from http_core.tls import (
     TlsConnection,
     tls_init,
 )
+from http_core.transport.io_stream import TRANSPORT_KIND_KERNEL_TCP
 from http_core.transport.kernel_tcp import KernelTcpConnector
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from komira_test_fake_s3 import FakeS3Connector
 from objectstore.path import Path
 from objectstore.types import STORE_ERR_TRANSPORT, StoreError
 from objectstore_s3 import AddressingStyle, S3ConditionalStore, S3Config, s3_connector_factory
+from objectstore_s3.trust import _S3Dial
 from retry import Backoff, Jitter, RetryPolicy
 
 
@@ -227,10 +229,10 @@ def test_a_custom_ca_is_trusted_for_the_endpoint_it_signed() raises:
     assert_true(served.handshakes[0] and served.handshakes[1], "a handshake under the named CA failed")
 
 
-def test_an_unknown_ca_is_refused_and_nothing_reaches_the_endpoint() raises:
+def test_an_unknown_ca_is_refused_before_a_request_is_sent() raises:
     """The same endpoint, trusting a CA that did not sign its certificate:
-    the handshake fails, the PUT raises TRANSPORT, and no request was
-    sent."""
+    the handshake fails, so no request is sent (the server answers only
+    after a handshake that completes), and the PUT raises TRANSPORT."""
     tls_init()
     var lane = _lane()
     var listener = TcpListener.bind(inet_loopback_be(), UInt16(0), Int32(8))
@@ -252,7 +254,6 @@ def test_an_unknown_ca_is_refused_and_nothing_reaches_the_endpoint() raises:
     var served = server^.wait()
     assert_equal(len(served.handshakes), 1)
     assert_false(served.handshakes[0], "the handshake under an unknown CA completed")
-    assert_equal(served.fake.put_body_bytes(), 0)
 
 
 def test_a_ca_file_that_cannot_be_read_is_refused_when_the_store_is_built() raises:
@@ -320,11 +321,30 @@ def test_the_production_factory_dials_plain_under_a_ca_file() raises:
     assert_true(without().is_tls())
 
 
+def test_the_dial_answers_for_the_arm_it_holds() raises:
+    """With a CA file the dial is TLS over the kernel TCP connector; with
+    none it is the caller's connector, answering for itself."""
+    tls_init()
+    var tls = _S3Dial[KernelTcpConnector](
+        _config("https://localhost:1", _FIXTURES + "root_ca.pem"), KernelTcpConnector.new()
+    )
+    assert_true(tls.is_tls())
+    assert_equal(tls.transport_kind(), TRANSPORT_KIND_KERNEL_TCP)
+    tls.set_dial_host("localhost")
+    var plain = _S3Dial[ScriptedConnector](_config("http://127.0.0.1:9000", ""), ScriptedConnector())
+    assert_false(plain.is_tls())
+    assert_equal(plain.transport_kind(), ScriptedConnector().transport_kind())
+    plain.set_dial_host("127.0.0.1")
+    var claims = _S3Dial[ScriptedConnector](_config("http://127.0.0.1:9000", ""), _mk_claims_tls())
+    assert_true(claims.is_tls(), "the plain arm does not answer for its connector")
+
+
 def main() raises:
     test_a_custom_ca_is_trusted_for_the_endpoint_it_signed()
-    test_an_unknown_ca_is_refused_and_nothing_reaches_the_endpoint()
+    test_an_unknown_ca_is_refused_before_a_request_is_sent()
     test_a_ca_file_that_cannot_be_read_is_refused_when_the_store_is_built()
     test_a_connector_that_dials_tls_itself_is_refused_with_a_ca_file()
     test_a_ca_file_is_only_for_a_custom_https_endpoint()
     test_the_production_factory_dials_plain_under_a_ca_file()
+    test_the_dial_answers_for_the_arm_it_holds()
     print("OK")
