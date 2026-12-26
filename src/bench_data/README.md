@@ -29,19 +29,21 @@ Each file of a dataset has a path relative to the cache directory and three expe
 
 `recorded_files()` holds the recorded sizes, checksums and row counts, and `tpch_manifest` and `clickbench_manifest` apply it (`apply_recorded`). Nothing is recorded yet, so a first verification reports every file as `UNRECORDED` with the size and sha256 it observed.
 
-```mojo
+```mojo module
 from std.testing import assert_equal, assert_false
 from bench_data import find_manifest
 
-var tpch = find_manifest("tpch", "sf1")
-assert_equal(len(tpch.files), 8)
-assert_equal(tpch.files[7].path, "tpch/sf1/lineitem.parquet")
-assert_equal(tpch.files[7].expected_rows, 6_001_215)
-assert_false(tpch.files[7].has_sha256())
 
-var hits = find_manifest("clickbench", "full")
-assert_equal(hits.files[0].expected_bytes, 14_779_976_446)
-assert_equal(hits.files[0].expected_rows, 99_997_497)
+def main() raises:
+    var tpch = find_manifest("tpch", "sf1")
+    assert_equal(len(tpch.files), 8)
+    assert_equal(tpch.files[7].path, "tpch/sf1/lineitem.parquet")
+    assert_equal(tpch.files[7].expected_rows, 6_001_215)
+    assert_false(tpch.files[7].has_sha256())
+
+    var hits = find_manifest("clickbench", "full")
+    assert_equal(hits.files[0].expected_bytes, 14_779_976_446)
+    assert_equal(hits.files[0].expected_rows, 99_997_497)
 ```
 
 ## Staging the data
@@ -78,10 +80,22 @@ Put the single-file `hits` table at `clickbench/hits.parquet` under the cache di
 
 `report.is_verified()` is true only when every file is `VERIFIED`; `report.is_usable()` also accepts `UNRECORDED`. A symbolic link inside the cache directory is followed. The verifier does not read Parquet footers, so it does not check row counts: those are in the manifest and the lock for the reader of a result.
 
-```text
-var manifest = find_manifest("clickbench", "full")
-var report = verify_dataset(manifest, cache_dir)   # cache_dir comes from a flag
-print(report.render())
+```mojo module
+from std.testing import assert_equal, assert_false
+from bench_data import find_manifest, verify_dataset
+
+
+def main() raises:
+    var manifest = find_manifest("clickbench", "full")
+    # A program takes the cache directory from a flag. This one holds no file yet.
+    var report = verify_dataset(manifest, String("empty-cache"))
+    assert_false(report.is_usable())
+    assert_equal(
+        report.render(),
+        String("dataset clickbench full\n")
+        + "MISSING -1 clickbench/hits.parquet\n"
+        + "1 files: 0 verified, 0 unrecorded, 1 failed\n",
+    )
 ```
 
 ## The lock
@@ -98,19 +112,21 @@ file tpch/sf1/lineitem.parquet 2000 <64 hex characters> -
 fingerprint <64 hex characters>
 ```
 
-```mojo
+```mojo module
 from std.testing import assert_equal, assert_raises
 from bench_data import DatasetLock, LockEntry, decode_lock, encode_lock
 
-var sha = String("0123456789abcdef") * 4
-var entries = List[LockEntry]()
-entries.append(LockEntry(String("tpch/sf1/region.parquet"), 1000, sha, 5))
-var lock = DatasetLock(String("tpch"), String("sf1"), String(), entries^)
-var text = encode_lock(lock)
-assert_equal(decode_lock(text).fingerprint(), lock.fingerprint())
 
-with assert_raises(contains="fingerprint does not match"):
-    _ = decode_lock(text.replace(" 1000 ", " 1001 "))
+def main() raises:
+    var sha = String("0123456789abcdef") * 4
+    var entries = List[LockEntry]()
+    entries.append(LockEntry(String("tpch/sf1/region.parquet"), 1000, sha, 5))
+    var lock = DatasetLock(String("tpch"), String("sf1"), String(), entries^)
+    var text = encode_lock(lock)
+    assert_equal(decode_lock(text).fingerprint(), lock.fingerprint())
+
+    with assert_raises(contains="fingerprint does not match"):
+        _ = decode_lock(text.replace(" 1000 ", " 1001 "))
 ```
 
 ## The h2o-style generator
@@ -119,16 +135,18 @@ with assert_raises(contains="fingerprint does not match"):
 
 The same seed, row count, group count, codec and batch size give the same Parquet bytes. The batch size (`batch_rows`, 1,048,576 by default) is part of that identity: the writer chooses its encodings per row group and writes several batches that fit one row group without joining them first, so another batch size gives the same table in other bytes. The bytes also depend on `parquet_writer`. The tests pin the SHA-256 of a small table of each kind, so a change to the generator or to the writer that alters those bytes is visible; it must come with a new `H2O_GENERATOR_VERSION` (which the manifest and the lock carry) and new pins, because every recorded checksum of a generated dataset changes with it.
 
-```mojo
+```mojo module
 from std.testing import assert_equal, assert_true
 from bench_data import H2O_DEFAULT_SEED, h2o_groupby_parquet
 
-var first = h2o_groupby_parquet(2000, 10, H2O_DEFAULT_SEED)
-var second = h2o_groupby_parquet(2000, 10, H2O_DEFAULT_SEED)
-assert_equal(len(first), len(second))
-for i in range(len(first)):
-    assert_equal(first[i], second[i])
-assert_equal(first[0], UInt8(ord("P")))
+
+def main() raises:
+    var first = h2o_groupby_parquet(2000, 10, H2O_DEFAULT_SEED)
+    var second = h2o_groupby_parquet(2000, 10, H2O_DEFAULT_SEED)
+    assert_equal(len(first), len(second))
+    for i in range(len(first)):
+        assert_equal(first[i], second[i])
+    assert_equal(first[0], UInt8(ord("P")))
 ```
 
 `generate_h2o_groupby_files(cache_dir, rows, groups, seed)` and `generate_h2o_join_files(cache_dir, rows, seed)` write the files where the manifest says and return the manifest. They never replace a file: a dataset that is already there is verified, not regenerated. The manifest they return records the size and sha256 of the bytes written, so a file that is later cut short or altered no longer verifies; a write that fails removes the partial file.

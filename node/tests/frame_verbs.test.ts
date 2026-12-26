@@ -19,6 +19,7 @@ import {
   arith,
   cast,
   col as c,
+  columnsOf,
   compare,
   exprField,
   field,
@@ -31,7 +32,7 @@ import {
   type SortKey,
 } from "../src/plan_tree.ts";
 import { arrowId, decode, encode, type ArrowName, type Message } from "../src/plan_wire.ts";
-import { refused, rejected } from "./helpers.ts";
+import { refused, rejected, windowsOf } from "./helpers.ts";
 
 /** The stand-in files; never opened. */
 const PARQUET = "/stand-in/t.parquet";
@@ -318,17 +319,15 @@ test("withColumns takes names and arrays; given nothing it is the frame itself, 
   assert.deepEqual(await plan(base.withColumns(["id"], col("g").alias("h"))), project(SCAN, ...kept(), ["h", c("g")]));
 });
 
-test("withColumns refuses an output name twice and an argument that is no expression at the call, and an aggregate at collect", async () => {
+test("withColumns refuses an output name twice and an argument that is no expression at the call; an aggregate is a window of the whole frame beside each row", async () => {
   assert.equal(
     refused(() => frame().withColumns(col("y"), col("id").alias("y")), RangeError),
     "withColumns: the output name 'y' is produced more than once; give each expression a name of its own with .alias(...)",
   );
   assert.equal(refused(() => frame().withColumns(1 as never), TypeError), "withColumns takes column names and expressions, not number");
-  assert.equal(
-    await rejected(plan(frame().withColumns(col("y").sum().alias("total"))), UnsupportedOperation),
-    "withColumns: the aggregate of 'y' is a value of the whole frame beside each row (a window), which is not supported yet; " +
-      "aggregate in groupBy().agg(...) or in a select of aggregates only",
-  );
+  const total = await plan(frame().withColumns(col("y").sum().alias("total")));
+  assert.deepEqual(windowsOf(total), [["sum", []]]);
+  assert.deepEqual(columnsOf(total), [...TYPES.map(([n]) => n), "total"]);
   assert.match(await rejected(plan(frame().withColumns(col("nope"))), RangeError), /^no column named 'nope' in this frame/);
 });
 
@@ -472,13 +471,22 @@ test("trunc keeps its operand's type and nullability, named trunc", () => {
 // ---- DataType ------------------------------------------------------------------------------
 
 test("DataType holds each type cast takes under its nodejs-polars name, and nothing else; none is made by a user", () => {
-  const names = ["Bool", "Float32", "Float64", "Int16", "Int32", "Int64", "Int8", "String", "UInt16", "UInt32", "UInt64", "UInt8", "Utf8"];
+  const names = ["Bool", "Date", "Float32", "Float64", "Int16", "Int32", "Int64", "Int8", "String", "UInt16", "UInt32", "UInt64", "UInt8", "Utf8"];
   const own = Object.getOwnPropertyNames(DataType).filter((n) => !["length", "name", "prototype"].includes(n));
-  assert.deepEqual(own.sort(), names);
+  assert.deepEqual(own.sort(), [...names, "Datetime"].sort());
   for (const n of names) {
     const t = (DataType as unknown as Record<string, DataType>)[n] as DataType;
     assert.ok(t instanceof DataType, n);
     assert.equal(String(t), n);
   }
   assert.deepEqual(Object.getOwnPropertyNames(DataType.prototype).sort(), ["constructor", "toString"]);
+});
+
+test("DataType.Datetime is a Datetime of its time unit, microseconds by default, and refuses another unit and a time zone", () => {
+  assert.deepEqual([DataType.Datetime(), DataType.Datetime("ms"), DataType.Datetime("ns", null)].map(String), ["Datetime('us')", "Datetime('ms')", "Datetime('ns')"]);
+  assert.equal(refused(() => DataType.Datetime("s" as never), RangeError), `Datetime: the time unit must be 'ms', 'us' or 'ns', not "s"`);
+  assert.equal(
+    refused(() => DataType.Datetime("us", "UTC"), UnsupportedOperation),
+    `Datetime: the time zone "UTC" is not supported: a komira Datetime has no time zone`,
+  );
 });
