@@ -1,0 +1,122 @@
+# The twins of the check set's BXL scripts (README.md): the file list of targets.bxl:generate read
+# from a buildrules query of the graph. Built with buildrules' Zig rules, which measure the coverage
+# of a Zig package; welded: a tool is built only when its cases pass. A twin's core is a zig_module,
+# so another twin of the check set imports it by name.
+load("@buildrules//rules/coverage:zig_cover.bzl", "zig_coverage")
+load("@buildrules//rules/zig:zig.bzl", "zig_exe", "zig_module", "zig_test")
+load("@komira//tools/build/lint:doc_tree.bzl", "package_docs")
+
+# The package's doc_tree (tools/build/lint/doc_tree.bzl): buildrules' rules do not declare it, as
+# komira's own rules do through declares_docs.
+package_docs()
+
+_ZIG = "buildrules//rules/pins:zig_next"
+
+_TWINKIT = "//tools/build/side_by_side:twinkit"
+
+_TESTKIT = "//tools/build/side_by_side:testkit"
+
+_DARWIN_SRC = "//release/query:darwin_src"
+
+# roots.zig by name (@import("ci_roots")): the twin's core, which waits for its cases.
+zig_module(
+    name = "ci_roots",
+    src = "roots.zig",
+    deps = [_TWINKIT],
+    unit_tests = [":roots_unit"],
+)
+
+zig_test(
+    name = "roots_unit",
+    src = "roots_test.zig",
+    imports = [
+        "roots.zig",
+        "testdata/fixture_scope.json",
+        "testdata/graph_komira.json",
+        "testdata/graph_tests.json",
+        "testdata/platform.json",
+    ],
+    deps = [
+        _TESTKIT,
+        _TWINKIT,
+    ],
+    zig = _ZIG,
+)
+
+# cases.zig by name: the cases of tools/build/ci/cases.bxl that read the graph, over the core above and
+# release/query's list of the macOS libraries.
+zig_module(
+    name = "ci_cases",
+    src = "cases.zig",
+    deps = [
+        ":ci_roots",
+        _DARWIN_SRC,
+        _TWINKIT,
+    ],
+    unit_tests = [":cases_unit"],
+)
+
+zig_test(
+    name = "cases_unit",
+    src = "cases_test.zig",
+    imports = [
+        "cases.zig",
+        "testdata/fixture_graph.json",
+        "testdata/fixture_scope.json",
+        "testdata/platform.json",
+        "testdata/tasks_after.json",
+        "testdata/tasks_before.json",
+        "testdata/tasks_real_graph.json",
+        "testdata/tasks_real_scope.json",
+    ],
+    deps = [
+        ":ci_roots",
+        _DARWIN_SRC,
+        _TESTKIT,
+        _TWINKIT,
+    ],
+    zig = _ZIG,
+)
+
+# The coverage of every file of the package's twins, held to coverage_floor.txt. The _main.zig
+# files only forward to twinkit.run, which the cases run.
+zig_coverage(
+    test_targets = [
+        ":cases_unit",
+        ":roots_unit",
+    ],
+    expect = [
+        "tools/build/ci/query/cases.zig",
+        "tools/build/ci/query/roots.zig",
+    ],
+)
+
+zig_exe(
+    name = "ci_roots_twin",
+    src = "ci_roots_main.zig",
+    deps = [
+        ":ci_roots",
+        _TWINKIT,
+    ],
+    unit_tests = [
+        ":roots_unit",
+        "buildrules//rules/pins:zig_next_version",
+    ],
+    zig = _ZIG,
+    visibility = ["PUBLIC"],
+)
+
+zig_exe(
+    name = "ci_cases_check",
+    src = "ci_cases_check_main.zig",
+    deps = [
+        ":ci_cases",
+        _TWINKIT,
+    ],
+    unit_tests = [
+        ":cases_unit",
+        "buildrules//rules/pins:zig_next_version",
+    ],
+    zig = _ZIG,
+    visibility = ["PUBLIC"],
+)
