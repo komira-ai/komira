@@ -8167,7 +8167,7 @@ def _observability_corpus(reg: _SlotRegistry, mut led: _SlotLedger) raises:
         # both are in `write_target_supported`'s 13, they share NO member, and
         # the format/codec cross is what makes the pair-check reachable. v=1
         # also carries two partition columns, so `partition_by` moves and the
-        # envelope declares 6 there, 5 at v=0 and 4 on every plain envelope.
+        # envelope declares 7 there, 5 at v=0 and 4 on every plain envelope.
         #
         # ⚠ AND THIS IS WHAT KEEPS `WirePlanEnvelope.format_version`
         # OBSERVABLE. On a plain envelope (version 4) the perturbation 4 -> 5
