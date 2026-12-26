@@ -36,11 +36,20 @@
 # tests/test_s3_conditional_store.mojo drives objectstore's
 # CasManifestStore into exactly that answer. Its message carries the word
 # `precondition` because that is what the CAS substrate's retry reads.
+#
+# A STREAMED WRITE (`put_stream`, stream.mojo) names its refusals with the
+# kinds objectstore's StreamingStore gives them (`s3_write_error`): a 412 to
+# a create (`If-None-Match`) is ALREADY_EXISTS, a 409
+# ConditionalRequestConflict is CONFLICT (retryable: nothing was written),
+# and every other answer is classified as above. A failure to reach S3 or to
+# read its answer is TRANSPORT (`s3_transport_error`).
 # =============================================================================
 
 from aws_core import aws_is_throttling_code
 
 from objectstore.types import (
+    STORE_ERR_ALREADY_EXISTS,
+    STORE_ERR_CONFLICT,
     STORE_ERR_MALFORMED,
     STORE_ERR_NOT_FOUND,
     STORE_ERR_PERMISSION_DENIED,
@@ -48,6 +57,7 @@ from objectstore.types import (
     STORE_ERR_THROTTLED,
     STORE_ERR_TRANSPORT,
     StoreError,
+    WritePrecondition,
 )
 
 
@@ -113,6 +123,51 @@ def s3_store_error(
     if kind == STORE_ERR_PRECONDITION and status == 409:
         msg += " (precondition not met: a concurrent conditional write; read again and retry)"
     return Error(msg^)
+
+
+def s3_write_error(
+    op: String,
+    bucket: String,
+    key: String,
+    status: Int,
+    code: String,
+    message: String,
+    precond: WritePrecondition,
+) -> Error:
+    """The Error a streamed write raises for an S3 answer to the request
+    that makes the object under `precond` (module header): the message of
+    `s3_store_error`, its kind ALREADY_EXISTS for a refused create and
+    CONFLICT for a 409 ConditionalRequestConflict."""
+    var kind = classify_http_status(status, code, message).kind
+    if status == 412 and precond.is_create():
+        kind = STORE_ERR_ALREADY_EXISTS
+    elif status == 409 and code == S3_CONDITIONAL_CONFLICT_CODE:
+        kind = STORE_ERR_CONFLICT
+    var msg = String("StoreError[") + StoreError.kind_name(kind) + "] "
+    msg += op + " s3://" + bucket + "/" + key
+    msg += " status=" + String(status)
+    if code.byte_length() > 0:
+        msg += " s3_code=" + _one_line(code)
+    if message.byte_length() > 0:
+        msg += " s3_message=" + _one_line(message)
+    if kind == STORE_ERR_CONFLICT:
+        msg += " (a concurrent conditional write: nothing was written; retry)"
+    return Error(msg^)
+
+
+def s3_transport_error(op: String, bucket: String, key: String, what: String) -> Error:
+    """A TRANSPORT error for a request that did not reach S3, or whose
+    answer could not be read: `what` is the HTTP client's error."""
+    return Error(
+        String("StoreError[TRANSPORT] ")
+        + op
+        + " s3://"
+        + bucket
+        + "/"
+        + key
+        + ": "
+        + _one_line(what)
+    )
 
 
 def s3_malformed(op: String, bucket: String, key: String, what: String) -> Error:

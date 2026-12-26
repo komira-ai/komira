@@ -1,13 +1,24 @@
 # A fake S3 that keeps objects in memory, for tests of S3 clients:
 # `FakeS3Connector`, a http_core Connector whose streams parse each
 # HTTP/1.1 request written to them and answer it as S3 does, path-style
-# (`/<bucket>/<key>`): GET (a `bytes=a-b` range, or the suffix form
-# `bytes=-n`), HEAD, ListObjectsV2 (a prefix, a delimiter, max-keys and
-# continuation), PutObject (with If-Match and If-None-Match: *),
-# DeleteObject, and the multipart upload verbs. A GET or HEAD carrying
-# If-Match is answered 412 unless the ETag matches. Its state lives behind an
-# Arc the connector shares with every stream it dials, so it outlives each
-# connection. No socket. Signatures are not checked.
+# (`/<bucket>/<key>`): GET (a `bytes=a-b` range, the open form `bytes=a-`,
+# or the suffix form `bytes=-n`), HEAD, ListObjectsV2 (a prefix, a
+# delimiter, max-keys and continuation), PutObject (with If-Match and
+# If-None-Match: *), DeleteObject, and the multipart upload verbs, whose
+# completion takes If-Match and If-None-Match: * as PutObject does. A GET or
+# HEAD carrying If-Match is answered 412 unless the ETag matches. Its state
+# lives behind an Arc the connector shares with every stream it dials, so it
+# outlives each connection. No socket. Signatures are not checked.
+#
+# ONE FAKE FOR SEVERAL CONNECTORS. A connector made with `FakeS3Connector()`
+# holds a fake of its own. `FakeS3Connector.shared()` is a connector on the
+# process's one shared fake, made on the first call: a store's connector
+# factory is a function that captures nothing, so the connectors of a store,
+# of its streamed verbs and of its clones reach one fake only this way. A
+# test that uses it names a bucket of its own. The state is locked while a
+# request is answered, so streams on several threads may share it.
+# `put_body_bytes()` is the body bytes every PutObject and UploadPart has
+# brought so far, which a test reads while a store writes.
 #
 # Faults, each off by default and set on the connector: the next
 # `conflicts` conditional PutObjects are answered 409
@@ -50,6 +61,7 @@
 # keys in reverse key order, as S3 lists them in no order.
 #
 # Test-only: objectstore_s3's welded tests name it in `test_deps`.
+from std.ffi import _Global
 from std.memory import ArcPointer
 
 from async_rt.reactor.reactor import Reactor
@@ -62,6 +74,7 @@ from http_core.transport.io_stream import (
     TRANSPORT_KIND_KERNEL_TCP,
 )
 from http_core.transport.scripted import ScriptedStream
+from sync.spin_mutex import SpinMutex
 
 
 struct FakeS3State(Movable):
@@ -69,6 +82,8 @@ struct FakeS3State(Movable):
     sorted by name, the faults still to inject, and what the write verbs
     did."""
 
+    # Held while a request is answered (FakeS3Stream.try_read).
+    var lock: SpinMutex
     var names: List[String]
     var bodies: List[List[UInt8]]
     var etags: List[String]
@@ -121,6 +136,8 @@ struct FakeS3State(Movable):
     var completed: Int
     var aborted: Int
     var deletes: Int
+    # The body bytes PutObject and UploadPart requests have brought.
+    var put_body_bytes: Int
 
     def __init__(
         out self,
@@ -136,6 +153,7 @@ struct FakeS3State(Movable):
         expire_session_after: Int,
         directory_plain_auth: Bool,
     ):
+        self.lock = SpinMutex()
         self.names = List[String]()
         self.bodies = List[List[UInt8]]()
         self.etags = List[String]()
@@ -165,6 +183,7 @@ struct FakeS3State(Movable):
         self.completed = 0
         self.aborted = 0
         self.deletes = 0
+        self.put_body_bytes = 0
 
     def remove(mut self, name: String):
         var at = self.find(name)
@@ -526,7 +545,7 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
     if method == "POST" or (method == "PUT" and query.find("uploadId=") >= 0) or (
         method == "DELETE" and query.find("uploadId=") >= 0
     ):
-        var answer = _multipart(st, method, name, query, body^)
+        var answer = _multipart(st, method, name, query, body^, if_match, if_none_match)
         st.note_writes()
         return answer^
     var at = st.find(name)
@@ -542,6 +561,7 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
                 return _error(404, "Not Found", "NoSuchKey", False)
             if st.etags[at] != if_match:
                 return _error(412, "Precondition Failed", "PreconditionFailed", False)
+        st.put_body_bytes += len(body)
         var etag = st.put(name, body^)
         st.puts += 1
         st.note_writes()
@@ -581,11 +601,19 @@ def _xml_text(s: String, tag: String) -> String:
 
 
 def _multipart(
-    mut st: FakeS3State, method: String, name: String, query: String, var body: List[UInt8]
+    mut st: FakeS3State,
+    method: String,
+    name: String,
+    query: String,
+    var body: List[UInt8],
+    if_match: String,
+    if_none_match: String,
 ) raises -> List[UInt8]:
     """CreateMultipartUpload (POST ?uploads), UploadPart (PUT ?partNumber
-    &uploadId), CompleteMultipartUpload (POST ?uploadId) and
-    AbortMultipartUpload (DELETE ?uploadId) of the object `name`."""
+    &uploadId), CompleteMultipartUpload (POST ?uploadId, under `if_match`
+    or `if_none_match` as a PutObject: a refused one leaves the upload
+    open) and AbortMultipartUpload (DELETE ?uploadId) of the object
+    `name`."""
     if method == "POST" and query.find("uploads") >= 0:
         var id = len(st.upload_names)
         st.upload_names.append(name)
@@ -616,6 +644,7 @@ def _multipart(
         if number == st.fail_part:
             return _error(403, "Forbidden", "InjectedFault", False)
         var etag = String('"p-') + String(id) + "-" + String(number) + '"'
+        st.put_body_bytes += len(body)
         st.part_upload.append(id)
         st.part_number.append(number)
         st.part_bodies.append(body^)
@@ -624,6 +653,18 @@ def _multipart(
     # POST ?uploadId: the completion, its parts in the order listed.
     if st.fail_complete:
         return _error(403, "Forbidden", "InjectedFault", False)
+    if if_match.byte_length() > 0 or if_none_match.byte_length() > 0:
+        if st.conflicts > 0:
+            st.conflicts -= 1
+            return _error(409, "Conflict", "ConditionalRequestConflict", False)
+    var held = st.find(name)
+    if if_none_match == "*" and held >= 0:
+        return _error(412, "Precondition Failed", "PreconditionFailed", False)
+    if if_match.byte_length() > 0:
+        if held < 0:
+            return _error(404, "Not Found", "NoSuchKey", False)
+        if st.etags[held] != if_match:
+            return _error(412, "Precondition Failed", "PreconditionFailed", False)
     var doc = String(unsafe_from_utf8=Span(body))
     var listed = doc.split("<Part>")
     var whole = List[UInt8]()
@@ -655,8 +696,8 @@ def _multipart(
 
 
 def _read(st: FakeS3State, at: Int, range_: String, is_head: Bool) raises -> List[UInt8]:
-    """The answer to a GET or HEAD of the object at `at`: `bytes=a-b` and
-    the suffix form `bytes=-n`."""
+    """The answer to a GET or HEAD of the object at `at`: `bytes=a-b`, the
+    open form `bytes=a-` and the suffix form `bytes=-n`."""
     ref obj = st.bodies[at]
     var etag_header = String("ETag: ") + st.etags[at] + "\r\n"
     if range_.byte_length() > 0 and not is_head:
@@ -672,7 +713,9 @@ def _read(st: FakeS3State, at: Int, range_: String, is_head: Bool) raises -> Lis
             last = len(obj) - 1
         else:
             first = Int(_sub(spec, 0, dash))
-            last = Int(_sub(spec, dash + 1, spec.byte_length()))
+            last = len(obj) - 1
+            if dash + 1 < spec.byte_length():
+                last = Int(_sub(spec, dash + 1, spec.byte_length()))
         if first >= len(obj):
             return _error(416, "Requested Range Not Satisfiable", "InvalidRange", False)
         last = min(last, len(obj) - 1)
@@ -716,7 +759,16 @@ struct FakeS3Stream(IoStream, Movable, Deinitable):
     ](mut self, mut reactor: Reactor[RT.Sink], dst: Span[UInt8, o]) raises -> StreamIo:
         if not self._answered:
             self._answered = True
-            self._answer = ScriptedStream.from_read_script(_serve(self._state[], self._written))
+            ref st = self._state[]
+            st.lock.lock()
+            var answer: List[UInt8]
+            try:
+                answer = _serve(st, self._written)
+            except e:
+                st.lock.unlock()
+                raise e^
+            st.lock.unlock()
+            self._answer = ScriptedStream.from_read_script(answer^)
         return self._answer.try_read[RT, o](reactor, dst)
 
     def try_write[RT: Runtime](
@@ -783,6 +835,30 @@ struct FakeS3Connector(Connector, Movable, Deinitable):
             )
         )
 
+    def __init__(out self, *, var _state: ArcPointer[FakeS3State]):
+        """A connector on `_state`, which other connectors hold too."""
+        self._state = _state^
+
+    @staticmethod
+    def shared() raises -> FakeS3Connector:
+        """A connector on the process's one shared fake (module header),
+        which holds no fault and records nothing."""
+        # SAFETY: `get_or_create_ptr` points at the storage the Mojo runtime
+        # keeps for this name for the life of the process, initialised once
+        # (by `_new_shared_state`, under the runtime's own init-once guard)
+        # before any caller sees it. The Arc is copied out at once and the
+        # pointer is not kept; the Arc's count is atomic.
+        return FakeS3Connector(_state=_SHARED_STATE.get_or_create_ptr()[].copy())
+
+    def put_body_bytes(self) -> Int:
+        """The body bytes every PutObject and UploadPart answered so far has
+        brought to this connector's fake."""
+        ref st = self._state[]
+        st.lock.lock()
+        var n = st.put_body_bytes
+        st.lock.unlock()
+        return n
+
     def seed(mut self, key: String, body: String):
         """Stores `body` as `key` of bucket `lake` before any request."""
         self.seed_in("lake", key, _bytes(body))
@@ -793,7 +869,10 @@ struct FakeS3Connector(Connector, Movable, Deinitable):
 
     def seed_in(mut self, bucket: String, key: String, var body: List[UInt8]):
         """Stores `body` as `key` of `bucket` before any request."""
-        _ = self._state[].put(bucket + "/" + key, body^)
+        ref st = self._state[]
+        st.lock.lock()
+        _ = st.put(bucket + "/" + key, body^)
+        st.lock.unlock()
 
     def connect[RT: Runtime](
         mut self, mut reactor: Reactor[RT.Sink], ip_be: UInt32, port: UInt16
@@ -810,6 +889,15 @@ struct FakeS3Connector(Connector, Movable, Deinitable):
 
     def set_dial_host(mut self, var host: String):
         _ = host^
+
+
+def _new_shared_state() -> ArcPointer[FakeS3State]:
+    """`_Global` init_fn: the state of the process's shared fake, as a
+    connector with no fault or record holds it."""
+    return FakeS3Connector()._state.copy()
+
+
+comptime _SHARED_STATE = _Global["komira_test_fake_s3_shared_state", _new_shared_state]
 
 
 def fake_s3_error_response(status: Int, reason: String, code: String) -> List[UInt8]:

@@ -3,8 +3,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # Test-only: the object-store conformance suite, the cases of what a
 # create-only object store must do (claims, create-only, identical put,
 # create race, streamed, range, head, delete, list, pages), written once,
-# generic over any `objectstore` `RefinedStore`, and run against each store
-# a build action can run:
+# generic over any `ConformingStore` (calls.mojo: the verbs the cases call;
+# every `objectstore` `RefinedStore` is one), and run against each store a
+# build action can run:
 #
 #   tests/test_in_memory.mojo      SharedInMemoryConditionalStore, and the
 #                                  FaultStore and GateStore wrappers over it
@@ -15,9 +16,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   tests/test_defects_read.mojo   each case fails on the defect it is
 #                                  there for.
 #
-# S3, GCS and Azure are not run here: their stores do not conform to
-# `RefinedStore` yet. The race case runs its writers on threads of their own
-# (`fork_join`). Nothing depends on this package.
+# S3 is run by objectstore_s3's welded tests, on its fake S3, which name
+# this package in `test_deps`. GCS and Azure are not run: their stores do not
+# conform yet. The race case runs its writers on threads of their own
+# (`fork_join`). Nothing ships with this package.
 mojo_library(
     name = "komira_objectstore_conformance",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),

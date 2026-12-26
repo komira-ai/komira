@@ -27,7 +27,6 @@
 #                  Catches a failed body kept, and its error replaced.
 # =============================================================================
 
-from objectstore.refined_store import RefinedStore
 from objectstore.types import (
     ObjectMeta,
     STORE_ERR_ALREADY_EXISTS,
@@ -38,6 +37,7 @@ from objectstore.types import (
 
 from .bodies import PieceSource, body
 from .calls import (
+    ConformingStore,
     LIST_ALL_KEYS,
     PAGE_BOUND,
     WRITE_CHUNK,
@@ -74,7 +74,7 @@ def meta(key: String, size: Int) -> ObjectMeta:
 # ---- claims -----------------------------------------------------------------
 
 
-def claimed[S: RefinedStore](
+def claimed[S: ConformingStore](
     case_id: UInt8, store: S, call: String, key: String, answer: ObjectMeta, length: Int
 ) raises Violation:
     """`answer`, what a write of `length` bytes under `key` answered, is the
@@ -99,7 +99,7 @@ def claimed[S: RefinedStore](
         )
 
 
-def claims[S: RefinedStore](store: S, p: String) raises Violation:
+def claims[S: ConformingStore](store: S, p: String) raises Violation:
     """What a write answers is the object (module header)."""
     var case_id = CASE_CLAIMS
     var whole = create(case_id, store, p + "object", body(1, 32))
@@ -127,7 +127,7 @@ def claims[S: RefinedStore](store: S, p: String) raises Violation:
 # ---- create-only ------------------------------------------------------------
 
 
-def create_only[S: RefinedStore](store: S, p: String) raises Violation:
+def create_only[S: ConformingStore](store: S, p: String) raises Violation:
     """Different bytes under a used key are refused (module header)."""
     var case_id = CASE_CREATE_ONLY
     var key = p + "object"
@@ -169,7 +169,7 @@ def create_only[S: RefinedStore](store: S, p: String) raises Violation:
 # ---- identical-put ----------------------------------------------------------
 
 
-def identical_put[S: RefinedStore](
+def identical_put[S: ConformingStore](
     store: S, p: String, identical: IdenticalPut
 ) raises Violation:
     """A create of the bytes the key holds is answered as declared (module
@@ -209,7 +209,7 @@ def identical_put[S: RefinedStore](
 # ---- streamed ---------------------------------------------------------------
 
 
-def stored_whole[S: RefinedStore](
+def stored_whole[S: ConformingStore](
     store: S, p: String, name: String, var bytes: List[UInt8], piece: Int, chunk_bytes: Int
 ) raises Violation:
     """A streamed create of `bytes` under `<p><name>` stores exactly them."""
@@ -222,7 +222,7 @@ def stored_whole[S: RefinedStore](
     sized(case_id, store, key, length)
 
 
-def failed_body[S: RefinedStore](store: S, p: String, name: String, fail_after: Int) raises Violation:
+def failed_body[S: ConformingStore](store: S, p: String, name: String, fail_after: Int) raises Violation:
     """A streamed create whose body fails after `fail_after` bytes raises the
     body's own error and leaves nothing under `<p><name>`."""
     var case_id = CASE_STREAMED
@@ -239,7 +239,7 @@ def failed_body[S: RefinedStore](store: S, p: String, name: String, fail_after: 
     absent(case_id, store, key)
 
 
-def streamed[S: RefinedStore](store: S, p: String) raises Violation:
+def streamed[S: ConformingStore](store: S, p: String) raises Violation:
     """Streamed creates, whole and failed (module header)."""
     var case_id = CASE_STREAMED
     stored_whole(store, p, String("whole"), body(4, 1000), 7, WRITE_CHUNK)
