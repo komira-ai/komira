@@ -6,9 +6,26 @@ JSON Lines (one JSON object per line) to and from Arrow record batches
 - **Schema inference.** `infer_jsonl_schema(bytes)` reads every line once and
   returns one nullable field per key, in first-seen order, typed by a lattice
   (int64 and float64 promote to float64; a key seen only as `null` is
-  `NULL`). A nested object or array is refused by inference: to read list,
-  struct or map columns, pass an explicit schema. `infer_jsonl_schema_parallel`
-  does the same over partitions.
+  `NULL`). An object value infers a STRUCT column: its fields are the union of
+  the keys seen across the records, in first-seen order, each typed by the same
+  lattice (a field null in every record reads as `STRING` NULLs), all nullable; a null or absent
+  struct leaves the column a STRUCT. Only one level is inferred. Refused, each
+  naming the column (and field) and the byte offset: an array value (LIST is
+  not inferred), an object inside the object, a struct column that only ever
+  held `{}` (the fields are unknown; DuckDB reads it as a MAP), a field typed
+  differently across records (`col.field`), and a column that is an object in
+  one record and a scalar in another. To read those, pass an explicit schema.
+  `infer_jsonl_schema_parallel` does the same over partitions and gives the
+  same schema, struct fields included.
+- **A JSON array of records.** `json_text_is_array(bytes)` is true when the
+  first byte after whitespace (and an optional byte order mark) is `[`.
+  `json_array_to_lines(bytes)` turns `[{...},{...}]` into the JSON Lines the
+  rest of the package reads (element N is line N; a record spread over several
+  lines becomes one line; `[]` gives no line). It refuses, with a message
+  starting `json array: `, a text that is not an array, an element that is not
+  an object (an array of arrays, a scalar), a missing element or comma, an
+  array or element the file ends inside of, a raw line break inside a string,
+  and content after the closing `]`.
 - **Reading.** `jsonl.columnar_materializer.materialize_jsonl_to_batch(bytes,
   schema)` builds a `RecordBatch` for the schema. The input is validated whole
   before any row is built: every line must be blank (skipped) or one JSON object
@@ -65,6 +82,35 @@ assert_equal(prices.as_primitive[DType.float64]().get(1), 2.5)
 ref names = batch.column_at(2)
 assert_equal(names.as_string().get(0), "pen")
 assert_true(names.as_string().is_null(2))
+```
+
+An object value reads as a struct column, and a file that is one array of
+records reads like the JSON Lines of the same records:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from arrow.arrow_types import ArrowType
+from jsonl import infer_jsonl_schema, json_array_to_lines, json_text_is_array
+from jsonl.columnar_materializer import materialize_jsonl_to_batch
+
+var text = String(
+    '[{"id":1,"user":{"name":"ana","age":30}},\n'
+    ' {"id":2,"user":{"name":"bo"}},\n'
+    ' {"id":3,"user":null}]\n'
+)
+assert_true(json_text_is_array(text.as_bytes()))
+var lines = json_array_to_lines(text.as_bytes())
+var schema = infer_jsonl_schema(Span(lines))
+assert_true(schema.field_arrow_type(1) == ArrowType.STRUCT)
+var user = schema.field_at(1)
+assert_equal(user.child_name(0), "name")
+assert_equal(user.child_name(1), "age")
+assert_true(user.child_arrow_type(1) == ArrowType.INT64)
+
+var batch = materialize_jsonl_to_batch(Span(lines), schema^)
+var users = batch.column_at(1).as_struct()
+assert_true(users.is_null(2))  # the null struct reads NULL
+assert_true(users.child_at(1).is_null_at(1))  # no "age" for "bo"
 ```
 
 A line that is not one JSON object is refused, naming the line, before any row
