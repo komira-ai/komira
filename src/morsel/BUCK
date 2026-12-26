@@ -50,6 +50,7 @@ mojo_library(
         "tests/test_split_record_batch_string.mojo",
         "tests/test_split_record_batch_string_view.mojo",
         "tests/test_streaming_contracts.mojo",
+        "tests/test_struct_column_split.mojo",
         "tests/test_topn_boundary.mojo",
         "tests/test_validity_slice_simd.mojo",
         "tests/test_vtable_seam_cost.mojo",

@@ -19,9 +19,10 @@ here are the library's rules, as Python's komira.pl writes them:
   nullable when its input is or with `strict=False`, a float truncated
   before it becomes an integer;
 - the `.str` and `.dt` functions are typed as `_namespaces` says, `when` as
-  `_case` says, and the windows (`over`, `rank`, an aggregate beside rows) as
-  `_window` says; `-` of two Dates or two
-  Datetimes and `from_epoch` are typed as `_temporal` says.
+  `_case` says, the windows (`over`, `rank`, an aggregate beside rows) as
+  `_window` says, and the statistics (`median`, `std`, `var`, `quantile`) as
+  `_statistics` says; `-` of two Dates or two Datetimes and `from_epoch` are
+  typed as `_temporal` says.
 - `//`, `%` and `is_between` are typed as `_arith` says.
 
 A group_by's aggregates, and a select's whose expressions are aggregates and
@@ -175,6 +176,7 @@ from .expr import (
     _STRING,
     _WHEN,
 )
+from ._statistics import check_statistic, has_no_window, is_statistic, quantile_fraction, statistic_name
 from ._window import (
     Windows,
     broadcasts,
@@ -480,6 +482,8 @@ def _agg_name(op: Int) -> String:
         return "min"
     if op == AggFn.AGG_MAX:
         return "max"
+    if has_no_window(op):
+        return statistic_name(op)
     return "count"
 
 
@@ -893,24 +897,25 @@ def _one_agg(e: Expr, index: Int, fields: List[WireField], verb_name: String) ra
         )
     var child = scalar(inner._args[0], fields)
     var op = inner._op
+    check_statistic(inner)
     var f: WireField
     if op == AggFn.AGG_COUNT:
         f = field(slot, ARROW_INT64, DTypeCode._DT_INT64, False)
     elif not _is_number(child.field):
-        # sum and mean need numbers, and the engine's MIN and MAX answer
-        # numbers only.
+        # sum and the statistics need numbers; the engine's MIN and MAX too.
         raise _refuse(
             EXPRESSION_UNSUPPORTED,
             describe(inner) + ": " + _agg_name(op) + " is over Int64 and Float64 columns, not " + type_name(child.field),
         )
-    elif op == AggFn.AGG_MEAN:
+    elif is_statistic(op):
         f = field(slot, ARROW_FLOAT64, DTypeCode._DT_FLOAT64, True)
     else:
         f = _renamed(child.field, slot)
         f.nullable = True
     var c = List[WireExpr]()
     c.append(child.expr.copy())
-    var wire = WireAggExpr(AggFn(op), True, c^, False, List[WireExpr](), False, List[WireExpr](), False, List[WireExpr](), True, slot)
+    var fraction = quantile_fraction(inner)
+    var wire = WireAggExpr(AggFn(op), True, c^, op == AggFn.AGG_QUANTILE_CONT, fraction^, False, List[WireExpr](), False, List[WireExpr](), True, slot)
     if op != AggFn.AGG_SUM:
         return _Agg(wire^, f.copy(), Typed(_alias(col_ref(slot), name), _renamed(f, name)))
     var zero: WireExpr

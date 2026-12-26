@@ -29,121 +29,130 @@ the transport are the caller's. Every request carries
 Build a long-poll ReceiveMessage request. Nothing is sent; the request is
 plain data:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from aws_sqs.aws_sqs import SQSReceiveMessageRequest, build_receive_message_request
 
-var input = SQSReceiveMessageRequest(
-    String("https://sqs.us-east-1.amazonaws.com/123456789012/jobs")
-)
-input.set_max_number_of_messages(Int32(10))
-input.set_wait_time_seconds(Int32(20))
-var req = build_receive_message_request(input)
-assert_equal(req.method, "POST")
-assert_equal(req.uri, "/")
-assert_equal(req.header(String("X-Amz-Target")), "AmazonSQS.ReceiveMessage")
-assert_equal(req.header(String("x-amzn-query-mode")), "true")
-assert_equal(
-    req.body_text(),
-    '{"QueueUrl":"https://sqs.us-east-1.amazonaws.com/123456789012/jobs",'
-    + '"MaxNumberOfMessages":10,"WaitTimeSeconds":20}',
-)
+
+def main() raises:
+    var input = SQSReceiveMessageRequest(
+        String("https://sqs.us-east-1.amazonaws.com/123456789012/jobs")
+    )
+    input.set_max_number_of_messages(Int32(10))
+    input.set_wait_time_seconds(Int32(20))
+    var req = build_receive_message_request(input)
+    assert_equal(req.method, "POST")
+    assert_equal(req.uri, "/")
+    assert_equal(req.header(String("X-Amz-Target")), "AmazonSQS.ReceiveMessage")
+    assert_equal(req.header(String("x-amzn-query-mode")), "true")
+    assert_equal(
+        req.body_text(),
+        '{"QueueUrl":"https://sqs.us-east-1.amazonaws.com/123456789012/jobs",'
+        + '"MaxNumberOfMessages":10,"WaitTimeSeconds":20}',
+    )
 ```
 
 Build a SendMessage request to a FIFO queue, with its message group and
 deduplication ids. The body is a JSON string on the wire, escaped:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_sqs.aws_sqs import SQSSendMessageRequest, build_send_message_request
 
-var msg = SQSSendMessageRequest(
-    String("https://sqs.us-east-1.amazonaws.com/123456789012/jobs.fifo"),
-    String('{"job":42}'),
-)
-msg.set_message_group_id(String("builds"))
-msg.set_message_deduplication_id(String("job-42"))
-var sent = build_send_message_request(msg)
-assert_equal(sent.header(String("X-Amz-Target")), "AmazonSQS.SendMessage")
-assert_equal(
-    sent.body_text(),
-    '{"QueueUrl":"https://sqs.us-east-1.amazonaws.com/123456789012/jobs.fifo",'
-    + '"MessageBody":"{\\"job\\":42}","MessageDeduplicationId":"job-42",'
-    + '"MessageGroupId":"builds"}',
-)
+
+def main() raises:
+    var msg = SQSSendMessageRequest(
+        String("https://sqs.us-east-1.amazonaws.com/123456789012/jobs.fifo"),
+        String('{"job":42}'),
+    )
+    msg.set_message_group_id(String("builds"))
+    msg.set_message_deduplication_id(String("job-42"))
+    var sent = build_send_message_request(msg)
+    assert_equal(sent.header(String("X-Amz-Target")), "AmazonSQS.SendMessage")
+    assert_equal(
+        sent.body_text(),
+        '{"QueueUrl":"https://sqs.us-east-1.amazonaws.com/123456789012/jobs.fifo",'
+        + '"MessageBody":"{\\"job\\":42}","MessageDeduplicationId":"job-42",'
+        + '"MessageGroupId":"builds"}',
+    )
 ```
 
 Decode a ReceiveMessage answer, and read an error the way the client does
 (the code from the `x-amzn-query-error` header, the modeled error shape from
 the body):
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_core import AwsResponse, aws_json_error_info
 from aws_sqs.aws_sqs import SQSQueueDoesNotExist, parse_receive_message_response
 from json import parse_json_value
 
-var out = parse_receive_message_response(
-    AwsResponse.of_text(
-        200,
+
+def main() raises:
+    var out = parse_receive_message_response(
+        AwsResponse.of_text(
+            200,
+            String(
+                '{"Messages":[{"MessageId":"m-1","ReceiptHandle":"handle-1",'
+                + '"Body":"hello"}]}'
+            ),
+        )
+    )
+    var msgs = out.messages.value().copy()
+    assert_equal(len(msgs), 1)
+    assert_equal(msgs[0].body.value(), "hello")
+    assert_equal(msgs[0].receipt_handle.value(), "handle-1")
+
+    var resp = AwsResponse.of_text(
+        400,
         String(
-            '{"Messages":[{"MessageId":"m-1","ReceiptHandle":"handle-1",'
-            + '"Body":"hello"}]}'
+            '{"__type":"com.amazonaws.sqs#QueueDoesNotExist",'
+            + '"message":"The specified queue does not exist."}'
         ),
     )
-)
-var msgs = out.messages.value().copy()
-assert_equal(len(msgs), 1)
-assert_equal(msgs[0].body.value(), "hello")
-assert_equal(msgs[0].receipt_handle.value(), "handle-1")
-
-var resp = AwsResponse.of_text(
-    400,
-    String(
-        '{"__type":"com.amazonaws.sqs#QueueDoesNotExist",'
-        + '"message":"The specified queue does not exist."}'
-    ),
-)
-resp.add_header(
-    String("x-amzn-query-error"),
-    String("AWS.SimpleQueueService.NonExistentQueue;Sender"),
-)
-var info = aws_json_error_info(resp)
-assert_equal(info.code, "AWS.SimpleQueueService.NonExistentQueue")
-var err = SQSQueueDoesNotExist.from_aws_json(parse_json_value(resp.body_text()))
-assert_equal(err.message.value(), "The specified queue does not exist.")
+    resp.add_header(
+        String("x-amzn-query-error"),
+        String("AWS.SimpleQueueService.NonExistentQueue;Sender"),
+    )
+    var info = aws_json_error_info(resp)
+    assert_equal(info.code, "AWS.SimpleQueueService.NonExistentQueue")
+    var err = SQSQueueDoesNotExist.from_aws_json(parse_json_value(resp.body_text()))
+    assert_equal(err.message.value(), "The specified queue does not exist.")
 ```
 
 Resolve the endpoint a call goes to, through the embedded ruleset:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_sqs.aws_sqs import SQSEndpointConfig, SQSGetQueueUrlRequest, aws_sqs_endpoint_rules
 from aws_sqs.aws_sqs import resolve_get_queue_url_endpoint
 
-var rules = aws_sqs_endpoint_rules()
-var regional = resolve_get_queue_url_endpoint(
-    rules, SQSEndpointConfig(String("eu-west-1")), SQSGetQueueUrlRequest(String("jobs"))
-)
-assert_equal(regional.url, "https://sqs.eu-west-1.amazonaws.com")
-var fips = SQSEndpointConfig(String("us-east-1"))
-fips.use_fips = Optional[Bool](True)
-assert_equal(
-    resolve_get_queue_url_endpoint(rules, fips, SQSGetQueueUrlRequest(String("jobs"))).url,
-    "https://sqs-fips.us-east-1.amazonaws.com",
-)
+
+def main() raises:
+    var rules = aws_sqs_endpoint_rules()
+    var regional = resolve_get_queue_url_endpoint(
+        rules, SQSEndpointConfig(String("eu-west-1")), SQSGetQueueUrlRequest(String("jobs"))
+    )
+    assert_equal(regional.url, "https://sqs.eu-west-1.amazonaws.com")
+    var fips = SQSEndpointConfig(String("us-east-1"))
+    fips.use_fips = Optional[Bool](True)
+    assert_equal(
+        resolve_get_queue_url_endpoint(rules, fips, SQSGetQueueUrlRequest(String("jobs"))).url,
+        "https://sqs-fips.us-east-1.amazonaws.com",
+    )
 ```
 
 The client, given a connector. Here it is http_core's
 `ScriptedConnector`, which answers from a canned HTTP response and opens no
 socket; a real program passes a TCP or TLS connector instead:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_core import AwsCredential, StaticCredsSource
 from aws_sqs.aws_sqs import SQSClient, SQSEndpointConfig, SQSGetQueueUrlRequest
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
 
 def _sqs_answer() raises -> ScriptedConnector:
     var body = String('{"QueueUrl":"http://localhost:9324/000000000000/jobs"}')
@@ -156,30 +165,33 @@ def _sqs_answer() raises -> ScriptedConnector:
     bytes.extend(Span(wire.as_bytes()))
     return ScriptedConnector.with_stream(ScriptedStream.from_read_script(bytes^))
 
-var config = SQSEndpointConfig()
-config.endpoint = Optional[String](String("http://localhost:9324"))
-var client = SQSClient[ScriptedConnector, StaticCredsSource](
-    _sqs_answer,
-    HttpClientConfig.defaults(),
-    StaticCredsSource(
-        AwsCredential(String("AKIDEXAMPLE"), String("secret-example"), String(""))
-    ),
-    String("us-east-1"),
-    config^,
-)
-var found = client.get_queue_url(SQSGetQueueUrlRequest(String("jobs")))
-assert_equal(found.queue_url.value(), "http://localhost:9324/000000000000/jobs")
+
+def main() raises:
+    var config = SQSEndpointConfig()
+    config.endpoint = Optional[String](String("http://localhost:9324"))
+    var client = SQSClient[ScriptedConnector, StaticCredsSource](
+        _sqs_answer,
+        HttpClientConfig.defaults(),
+        StaticCredsSource(
+            AwsCredential(String("AKIDEXAMPLE"), String("secret-example"), String(""))
+        ),
+        String("us-east-1"),
+        config^,
+    )
+    var found = client.get_queue_url(SQSGetQueueUrlRequest(String("jobs")))
+    assert_equal(found.queue_url.value(), "http://localhost:9324/000000000000/jobs")
 ```
 
 Send a message through the client. The scripted connector answers as SQS
 does, with the new message's id and its body's MD5:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_core import AwsCredential, StaticCredsSource
 from aws_sqs.aws_sqs import SQSClient, SQSEndpointConfig, SQSSendMessageRequest
 from http_client.client import HttpClientConfig
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
 
 def _sent_answer() raises -> ScriptedConnector:
     var body = String(
@@ -195,20 +207,22 @@ def _sent_answer() raises -> ScriptedConnector:
     bytes.extend(Span(wire.as_bytes()))
     return ScriptedConnector.with_stream(ScriptedStream.from_read_script(bytes^))
 
-var dlq_config = SQSEndpointConfig()
-dlq_config.endpoint = Optional[String](String("http://localhost:9324"))
-var sender = SQSClient[ScriptedConnector, StaticCredsSource](
-    _sent_answer,
-    HttpClientConfig.defaults(),
-    StaticCredsSource(
-        AwsCredential(String("AKIDEXAMPLE"), String("secret-example"), String(""))
-    ),
-    String("us-east-1"),
-    dlq_config^,
-)
-var sent_out = sender.send_message(
-    SQSSendMessageRequest(String("http://localhost:9324/000000000000/jobs-dlq"), String("hello"))
-)
-assert_equal(sent_out.message_id.value(), "0f8c8a3e-0000-4000-8000-000000000007")
-assert_equal(sent_out.md5_of_message_body.value(), "5d41402abc4b2a76b9719d911017c592")
+
+def main() raises:
+    var dlq_config = SQSEndpointConfig()
+    dlq_config.endpoint = Optional[String](String("http://localhost:9324"))
+    var sender = SQSClient[ScriptedConnector, StaticCredsSource](
+        _sent_answer,
+        HttpClientConfig.defaults(),
+        StaticCredsSource(
+            AwsCredential(String("AKIDEXAMPLE"), String("secret-example"), String(""))
+        ),
+        String("us-east-1"),
+        dlq_config^,
+    )
+    var sent_out = sender.send_message(
+        SQSSendMessageRequest(String("http://localhost:9324/000000000000/jobs-dlq"), String("hello"))
+    )
+    assert_equal(sent_out.message_id.value(), "0f8c8a3e-0000-4000-8000-000000000007")
+    assert_equal(sent_out.md5_of_message_body.value(), "5d41402abc4b2a76b9719d911017c592")
 ```

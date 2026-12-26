@@ -1,0 +1,52 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The OCI runtime spec's `config.json` as typed values, with a writer whose
+# bytes are jobscheduler's Rust writer's for the same values, and the `crun`
+# driver's pure parts: the argument lists of create, run, start, kill,
+# delete and state, the state `crun state` prints, and a wait status read as
+# a shell reports it. No process is started; no file system, clock or
+# environment. See __init__.mojo.
+#
+# The welded tests:
+# - test_config_goldens: jobscheduler's reference job, contained, given
+#   /dev/fuse, and as a host container, written byte for byte as the Rust
+#   writer's golden files (tests/golden/); the seccomp entries of the
+#   pinned profile resolved for amd64 (tests/fixtures/).
+# - test_config_writer: absent and empty fields, key order, map
+#   replacement, capability sets sorted and deduplicated, string escapes,
+#   number extremes, syscall, device rule and device shapes.
+# - test_crun_args: each command's list as the Rust driver runs it, and the
+#   refusals of an id and of a path that is not absolute.
+# - test_crun_state: a running container's state, the stand-in crun's,
+#   a pid alone, the last of a duplicated member, every refusal of a pid,
+#   and a member of the wrong type taken as absent.
+# - test_exit_status: exits, signals with and without a core dump, stops
+#   and continues.
+# - test_kinds: every name of each vocabulary, parse and its refusals, the
+#   error kinds' names.
+mojo_library(
+    name = "oci_runtime",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds
+    # on: json (the state's parse and the writer's string escapes), which
+    # builds on none.
+    deps = [
+        "//src/json:json",
+    ],
+    test_srcs = [
+        "tests/test_config_goldens.mojo",
+        "tests/test_config_writer.mojo",
+        "tests/test_crun_args.mojo",
+        "tests/test_crun_state.mojo",
+        "tests/test_exit_status.mojo",
+        "tests/test_kinds.mojo",
+    ],
+    test_data = {
+        "tests/test_config_goldens.mojo": glob([
+            "tests/fixtures/seccomp_syscalls_amd64.json",
+            "tests/golden/*.json",
+        ]),
+        "tests/test_crun_state.mojo": ["tests/fixtures/crun_state_running.json"],
+    },
+    visibility = ["PUBLIC"],
+)

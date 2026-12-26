@@ -1,0 +1,118 @@
+{
+  "komira//python/docs/task_tree_fixture/before:1-a": {
+    "buck.type": "_wheel_install_test",
+    "buck.deps": [
+      "komira//python/tests:wheel_install_run.py",
+      "komira//tools/build/python:wheel_install.py",
+      "komira//python/docs/task_tree_fixture/before:1-a__files",
+      "komira//third_party/python:cpython"
+    ],
+    "target_compatible_with": [
+      "prelude//os/constraints:linux",
+      "prelude//cpu/constraints:x86_64"
+    ]
+  },
+  "komira//python/docs/task_tree_fixture/before:1-a__files": {
+    "buck.type": "filegroup",
+    "buck.deps": [],
+    "labels": [],
+    "target_compatible_with": []
+  },
+  "komira//python/docs/task_tree_fixture/before:1-a_macos_arm64": {
+    "buck.type": "_wheel_install_test",
+    "buck.deps": [
+      "komira//python/tests:wheel_install_run.py",
+      "komira//tools/build/python:wheel_install.py",
+      "komira//python/docs/task_tree_fixture/before:1-a__files",
+      "komira//third_party/python:cpython_macos"
+    ],
+    "target_compatible_with": [
+      "prelude//os/constraints:macos",
+      "prelude//cpu/constraints:arm64"
+    ]
+  },
+  "komira//python/docs/task_tree_fixture/before:2-b": {
+    "buck.type": "_wheel_install_test",
+    "buck.deps": [
+      "komira//python/tests:wheel_install_run.py",
+      "komira//tools/build/python:wheel_install.py",
+      "komira//python/docs/task_tree_fixture/before:2-b__files",
+      "komira//third_party/python:cpython"
+    ],
+    "target_compatible_with": [
+      "prelude//os/constraints:linux",
+      "prelude//cpu/constraints:x86_64"
+    ]
+  },
+  "komira//python/docs/task_tree_fixture/before:2-b__files": {
+    "buck.type": "filegroup",
+    "buck.deps": [],
+    "labels": [],
+    "target_compatible_with": []
+  },
+  "komira//python/docs/task_tree_fixture/before:2-b__probe_x": {
+    "buck.type": "_wheel_install_test",
+    "buck.deps": [
+      "komira//python/tests:wheel_install_run.py",
+      "komira//tools/build/python:wheel_install.py",
+      "komira//python/docs/task_tree_fixture/before:2-b__files",
+      "komira//third_party/python:cpython"
+    ],
+    "target_compatible_with": [
+      "prelude//os/constraints:linux",
+      "prelude//cpu/constraints:x86_64"
+    ]
+  },
+  "komira//python/docs/task_tree_fixture/before:2-b__probe_x_macos_arm64": {
+    "buck.type": "_wheel_install_test",
+    "buck.deps": [
+      "komira//python/tests:wheel_install_run.py",
+      "komira//tools/build/python:wheel_install.py",
+      "komira//python/docs/task_tree_fixture/before:2-b__files",
+      "komira//third_party/python:cpython_macos"
+    ],
+    "target_compatible_with": [
+      "prelude//os/constraints:macos",
+      "prelude//cpu/constraints:arm64"
+    ]
+  },
+  "komira//python/docs/task_tree_fixture/before:2-b_macos_arm64": {
+    "buck.type": "_wheel_install_test",
+    "buck.deps": [
+      "komira//python/tests:wheel_install_run.py",
+      "komira//tools/build/python:wheel_install.py",
+      "komira//python/docs/task_tree_fixture/before:2-b__files",
+      "komira//third_party/python:cpython_macos"
+    ],
+    "target_compatible_with": [
+      "prelude//os/constraints:macos",
+      "prelude//cpu/constraints:arm64"
+    ]
+  },
+  "komira//python/docs/task_tree_fixture/before:doc_tree": {
+    "buck.type": "doc_tree",
+    "buck.deps": [],
+    "target_compatible_with": []
+  },
+  "komira//python/docs/task_tree_fixture/before:examples": {
+    "buck.type": "_ci_aggregate_rule",
+    "buck.deps": [
+      "komira//python/docs/task_tree_fixture/before:1-a",
+      "komira//python/docs/task_tree_fixture/before:2-b",
+      "komira//python/docs/task_tree_fixture/before:2-b__probe_x"
+    ],
+    "target_compatible_with": []
+  },
+  "komira//python/docs/task_tree_fixture/before:examples_macos_arm64": {
+    "buck.type": "_ci_aggregate_rule",
+    "buck.deps": [
+      "komira//python/docs/task_tree_fixture/before:1-a_macos_arm64",
+      "komira//python/docs/task_tree_fixture/before:2-b_macos_arm64",
+      "komira//python/docs/task_tree_fixture/before:2-b__probe_x_macos_arm64"
+    ],
+    "target_compatible_with": [
+      "prelude//os/constraints:macos",
+      "prelude//cpu/constraints:arm64"
+    ]
+  }
+}
