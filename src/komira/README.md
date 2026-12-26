@@ -218,7 +218,8 @@ assert_equal(big.table().value_i64(2, 1), 75)
 Hive-partitioned directory instead, the tree SQL `COPY ... (PARTITION_BY
 (...))` writes: one `column=value` level per name, in order, one
 `data_0.parquet` in each directory, and the partition columns kept out of the
-files. The directory must not exist or be empty, and its parent must exist. A
+files; scan_parquet of the directory reads them back as columns. The
+directory must not exist or be empty, and its parent must exist. A
 name the frame does not have is refused by name
 (`PLAN_WIRE_PARTITION_COLUMN_MISSING`) before anything is written; so are a
 name given twice and a list of every column
@@ -235,10 +236,11 @@ with open("monthly.csv", "w") as f:
 scan_csv("monthly.csv").sink_parquet("monthly", partition_by=["year", "month"])
 assert_true(exists("monthly/year=2027/month=2/data_0.parquet"))
 assert_true(exists("monthly/year=2028/month=1/data_0.parquet"))
-var january = scan_parquet("monthly/year=2027/month=1/data_0.parquet").sort("order_id").collect()
-assert_equal(january.column_names()[1], "amount")
-assert_equal(january.num_columns(), 2)
-assert_equal(january.table().value_i64(1, 1), 200)
+# Read back, the folders are the columns year and month again.
+var back = scan_parquet("monthly").select("order_id", "amount", "year", "month").sort("order_id").collect()
+assert_equal(back.num_rows(), 4)
+assert_equal(back.table().value_i64(2, 2), 2028)
+assert_equal(back.table().value_i64(3, 1), 2)
 ```
 
 JSON Lines in, CSV and compressed JSON Lines out, and a refused keyword:
