@@ -173,7 +173,7 @@ struct _Sink(ChunkSink, Movable):
 def _read(store: _Cond, key: String, byte_range: Optional[GetRange] = None) raises -> List[UInt8]:
     var sink = _Sink()
     _ = store.get_stream(Path.parse(key), byte_range, 4096, sink)
-    return sink.bytes^
+    return sink.bytes.copy()
 
 
 def _writes(store: _Cond) raises -> String:

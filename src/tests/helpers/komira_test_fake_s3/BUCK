@@ -1,11 +1,14 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
-# A fake S3 that keeps objects in memory (fake_s3.mojo): a http_core
-# Connector whose streams answer each request as S3 does, with faults a
-# test sets (a 409 conflict, a request budget, a trapped key, an overwrite
-# racing a read, failed multipart steps, a key id every request must be
-# signed with, S3 Express sessions that expire) and an optional record of the
-# write verbs. A bucket named `<base>--<zone-id>--x-s3` is an S3 Express
+# A fake S3 that keeps objects in memory (fake_s3.mojo; its state in
+# fake_s3_state.mojo): a http_core Connector whose streams answer each request
+# as S3 does, with faults a test sets (a 409 conflict, a request budget, a
+# trapped key, an overwrite racing a read, failed multipart steps, a key id
+# every request must be signed with, S3 Express sessions that expire, a key a
+# batch delete refuses, a copy size limit) and an optional record of the
+# write verbs. It checks the SHA-256 and CRC-32 checksums a request names of
+# its body, and serves CopyObject, UploadPartCopy, DeleteObjects and a
+# conditional DeleteObject (fake_s3_writes.mojo). A bucket named `<base>--<zone-id>--x-s3` is an S3 Express
 # directory bucket: it answers CreateSession, takes only requests signed
 # with a session it made, and lists keys out of key order. Objects are seeded into bucket `lake`, or any bucket
 # (`seed_in`). Test-only, so no conda package: objectstore_s3, sdk_exec and so
@@ -20,7 +23,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # verbs and of its clones reach the same objects; its state is locked while
 # a request is answered.
 #
-# Deps: async_rt (the Reactor and Runtime of the stream methods), http_core
+# Deps: async_rt (the Reactor and Runtime of the stream methods), crypto (the
+# SHA-256 a checksum is checked with), encoding (base64), http_core
 # (Connector, IoStream and ScriptedStream) and sync (the SpinMutex of the
 # state).
 mojo_library(
@@ -29,6 +33,8 @@ mojo_library(
     conda = False,
     deps = [
         "//src/async_rt:async_rt",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
         "//src/http_core:http_core",
         "//src/sync:sync",
     ],

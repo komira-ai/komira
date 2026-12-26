@@ -26,14 +26,13 @@
 # credential, as before. A directory bucket lists keys in no particular
 # order (`list`).
 #
-# The parameters: `C` the http_core connector (TCP, TLS, or a
-# scripted one in tests), `T` the credential source (aws_core's
-# `AwsCredsSource`: a static one, the default chain, or the shared
-# refreshing chain a cloned client needs, `SharedCredsSource`), `K` the
-# signing clock (`AwsClock`: the system clock, a fixed one in tests). A store holds ONE
-# transport over one connector, so its requests share a kept-alive
-# connection, and it is not shared between threads: a second thread takes
-# its own store (S3ConditionalStore.clone).
+# The parameters: `C` the http_core connector (TCP, TLS, a scripted one in tests; with
+# `S3Config.ca_file`, TLS trusting it over `C`, trust.mojo), `T` the credential source (aws_core's
+# `AwsCredsSource`: a static one, the default chain, or the shared refreshing chain a cloned
+# client needs, `SharedCredsSource`), `K` the signing clock (`AwsClock`: the system clock, a
+# fixed one in tests). A store holds ONE transport over one connector, so its requests share a
+# kept-alive connection, and it is not shared between threads: a second thread takes its own
+# store (S3ConditionalStore.clone).
 #
 # Each request runs aws_core's retry loop under `S3Config.retry`,
 # paying for each retry from the store's own `AwsRetryQuota` (botocore's
@@ -156,6 +155,7 @@ from .s3express import (
     s3express_session_expired,
     s3express_session_from_xml,
 )
+from .trust import _S3Dial
 from .url_decode import s3_url_decode
 
 
@@ -248,7 +248,7 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
     # S3's endpoint ruleset, loaded once, and what this store asks of it.
     var _rules: EndpointRuleSet
     var _endpoint_config: S3EndpointConfig
-    var _transport: AwsConnectorTransport[Self.C]
+    var _transport: AwsConnectorTransport[_S3Dial[Self.C]]
     var _clock: Self.K
     # The retry quota every request of this store spends from.
     var _retry_quota: AwsRetryQuota
@@ -270,8 +270,8 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
         default). S3's endpoint ruleset is loaded once, here. `sessions`
         holds the S3 Express sessions of directory buckets: a copy of the
         handle another store holds shares that store's sessions."""
-        self._transport = AwsConnectorTransport[Self.C](
-            http_config, mk_connector()
+        self._transport = AwsConnectorTransport[_S3Dial[Self.C]](
+            http_config, _S3Dial[Self.C](config, mk_connector())
         )
         self._creds = creds^
         self._rules = aws_s3_endpoint_rules()
@@ -476,9 +476,9 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
             raise self._fail("GetObject", bucket, key, res)
         return res^
 
-    def get(mut self, bucket: String, key: String) raises -> List[UInt8]:
-        """GetObject without a Range: the whole object."""
-        var out = parse_get_object_response(self._get(bucket, key, String("")).into_response())
+    def get(mut self, bucket: String, key: String, if_match: String = "") raises -> List[UInt8]:
+        """The whole object; with `if_match`, only if its ETag is that (412: PRECONDITION)."""
+        var out = parse_get_object_response(self._get(bucket, key, String(""), if_match).into_response())
         if not out.body:
             return List[UInt8]()
         return out.body.take()

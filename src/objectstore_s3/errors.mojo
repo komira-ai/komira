@@ -22,8 +22,15 @@
 #   412                                        PRECONDITION
 #   409 ConditionalRequestConflict             PRECONDITION
 #   429, 503, or a throttling code (SlowDown)  THROTTLED
+#   400 BadDigest, XAmzContentChecksumMismatch BAD_DIGEST
+#   400 InvalidPart, InvalidPartOrder          INVALID_PART
 #   other 5xx                                  TRANSPORT
 #   other 4xx (and 416)                        MALFORMED
+#
+# A BAD_DIGEST is a body that is not what the checksum it was sent with
+# (`x-amz-checksum-sha256`) says: S3 stored nothing. An INVALID_PART is a
+# completion that names a part the upload does not hold, or holds with
+# another ETag or checksum.
 #
 # THE 409 IS A LOST CONDITIONAL WRITE. S3 answers a conditional PutObject
 # that races another conditional write on the same key with
@@ -49,7 +56,9 @@ from aws_core import aws_is_throttling_code
 
 from objectstore.types import (
     STORE_ERR_ALREADY_EXISTS,
+    STORE_ERR_BAD_DIGEST,
     STORE_ERR_CONFLICT,
+    STORE_ERR_INVALID_PART,
     STORE_ERR_MALFORMED,
     STORE_ERR_NOT_FOUND,
     STORE_ERR_PERMISSION_DENIED,
@@ -65,6 +74,17 @@ comptime S3_CONDITIONAL_CONFLICT_CODE = "ConditionalRequestConflict"
 """S3's code for a conditional write that raced another one on its key."""
 
 
+def _is_bad_digest(status: Int, code: String) -> Bool:
+    """S3's refusal of a body that is not what its checksum says (MinIO
+    names it `XAmzContentChecksumMismatch`)."""
+    return status == 400 and (code == "BadDigest" or code == "XAmzContentChecksumMismatch")
+
+
+def _is_invalid_part(status: Int, code: String) -> Bool:
+    """S3's refusal of a completion's part list."""
+    return status == 400 and (code == "InvalidPart" or code == "InvalidPartOrder")
+
+
 def classify_http_status(status: Int, code: String, message: String) -> StoreError:
     """The `StoreError` of an S3 answer with HTTP `status` and S3 error
     `code` ("" when it names none). The table is the module header's."""
@@ -78,6 +98,10 @@ def classify_http_status(status: Int, code: String, message: String) -> StoreErr
         return StoreError.permission_denied(message, status)
     if status == 429 or status == 503 or aws_is_throttling_code(code):
         return StoreError.throttled(message, status)
+    if _is_bad_digest(status, code):
+        return StoreError.bad_digest(message)
+    if _is_invalid_part(status, code):
+        return StoreError.invalid_part(message)
     if status >= 500 and status < 600:
         return StoreError(STORE_ERR_TRANSPORT, message, status)
     return StoreError(STORE_ERR_MALFORMED, message, status)
@@ -95,6 +119,10 @@ def store_error_kind_name(kind: UInt8) -> String:
         return "PRECONDITION"
     if kind == STORE_ERR_TRANSPORT:
         return "TRANSPORT"
+    if kind == STORE_ERR_BAD_DIGEST:
+        return "BAD_DIGEST"
+    if kind == STORE_ERR_INVALID_PART:
+        return "INVALID_PART"
     return "MALFORMED"
 
 
@@ -187,7 +215,9 @@ def s3_malformed(op: String, bucket: String, key: String, what: String) -> Error
 
 def store_error_kind_from_message(msg: String) -> UInt8:
     """The kind named by the FIRST `StoreError[<KIND>]` token in `msg`, or 0
-    when it holds none. Only the first counts: the key follows the kind, and
+    when it holds none or names a kind no S3 answer is classified as
+    (ALREADY_EXISTS, CONFLICT, TOO_LARGE, INVALID_KEY: read those with
+    `StoreError.kind_of`). Only the first counts: the key follows the kind, and
     a key may itself hold `StoreError[...]`."""
     var at = msg.find("StoreError[")
     if at < 0:
@@ -209,4 +239,8 @@ def store_error_kind_from_message(msg: String) -> UInt8:
         return STORE_ERR_TRANSPORT
     if name == "MALFORMED":
         return STORE_ERR_MALFORMED
+    if name == "BAD_DIGEST":
+        return STORE_ERR_BAD_DIGEST
+    if name == "INVALID_PART":
+        return STORE_ERR_INVALID_PART
     return UInt8(0)
