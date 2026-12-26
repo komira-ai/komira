@@ -35,7 +35,8 @@ rows, as in polars.
 A scan of a binding reads the binding's schema with the layout it declares
 (columnar or row); one that declares neither is refused (RESULT_NOT_READ), as
 Python's encoder refuses it. An envelope with a write target is of version 5,
-the version that carries one; without, of version 4.
+the version that carries one, or of version 7 when the target carries
+partition columns; without, of version 4.
 
 What the library would refuse for a reason a user can fix here is refused by
 name first, at stage BIND: a column that is not there (COLUMN_NOT_FOUND), an

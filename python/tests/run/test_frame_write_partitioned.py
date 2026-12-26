@@ -11,7 +11,7 @@ held to committed rows:
   its directory; pyarrow and `komira.read_parquet` over the tree read the
   source's rows back;
 - test_sink_parquet_partition_by_writes_the_committed_tree: the same tree from
-  a polars-shaped frame, read back by `kpl.scan_parquet` too;
+  a polars-shaped frame, read back by `kpl.scan_parquet` of the directory too;
 - test_a_string_column_names_its_directories_escaped: one name as a str; NULL
   is `__HIVE_DEFAULT_PARTITION__`, `a/b` is `a%2Fb`, and pyarrow reads the
   values back;
@@ -182,7 +182,8 @@ def test_sink_parquet_partition_by_writes_the_committed_tree(lib_dir):
         out = p.join("by_month")
         assert polars_frame(s, p).sink_parquet(out, partition_by=["year", "month"]) is None
         check_year_month_tree(out)
-        got = kpl.scan_parquet(out + "/**/*.parquet", session=s).sort("order_id").collect().to_arrow().to_pylist()
+        # A directory is read with its Hive folders as columns.
+        got = kpl.scan_parquet(out, session=s).sort("order_id").collect().to_arrow().to_pylist()
         assert got == [{k: r[k] for k in FILE_COLUMNS + ["year", "month"]} for r in ROWS], got
 
 

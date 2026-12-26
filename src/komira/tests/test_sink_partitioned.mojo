@@ -2,8 +2,11 @@
 the plan it sends, with no library.
 
 The input is a CSV file written under the test's scratch directory. Each
-partitioned write is listed and held to a committed tree, and each file of
-the tree is read back with scan_parquet and held to committed rows.
+partitioned write is listed and held to a committed tree; each file of the
+tree is copied to a path with no `key=value` folder and read there with
+scan_parquet, so that what the file itself holds is read, and held to
+committed rows; and the directory is read back whole, its folders as
+columns, to the source's rows.
 
 What it holds:
 - a write target with partition columns carries them in the order given and
@@ -12,8 +15,9 @@ What it holds:
 - `partition_by=[...]` writes one directory level per column, in the list's
   order, `column=value`, one `data_0.parquet` per directory, the partition
   columns kept out of the files and each file holding its directory's rows;
+  scan_parquet of the directory reads the source's rows back;
 - `partition_by="<name>"` names one column, and a value holding `/` is
-  escaped in its directory name (`a%2Fb`);
+  escaped in its directory name (`a%2Fb`) and read back as itself;
 - an empty list writes one file, as the call without it does;
 - a target that is an empty directory is written into;
 - what the library refuses, by stage, code and message, and writing nothing:
@@ -25,6 +29,7 @@ What it holds:
 
 from std.os import getenv, listdir, makedirs
 from std.os.path import exists, isdir
+from std.pathlib import Path
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from komira import LazyFrame, col, scan_csv, scan_parquet
@@ -84,11 +89,10 @@ def _files(root: String) raises -> String:
     return s^
 
 
-def _rows(path: String) raises -> String:
-    """The rows of the Parquet file `path` by order_id: its column names, then
-    one line per row, each cell read as an integer or a string by its
-    column's name."""
-    var result = scan_parquet(path).sort("order_id").collect()
+def _rows(frame: LazyFrame) raises -> String:
+    """The rows of `frame` by order_id: its column names, then one line per
+    row, each cell read as an integer or a string by its column's name."""
+    var result = frame.sort("order_id").collect()
     var names = result.column_names()
     var s = String("")
     for c in range(len(names)):
@@ -106,6 +110,27 @@ def _rows(path: String) raises -> String:
                 s += String(result.table().value_i64(c, r))
         s += "\n"
     return s^
+
+
+def _file_rows(root: String, name: String) raises -> String:
+    """The rows the file `name` of the tree `root` holds: the file is copied to
+    a path with no `key=value` folder, where a reader takes no column from the
+    path, and read there."""
+    var flat = _scratch("flat") + "/" + name.replace("/", "_")
+    Path(flat).write_bytes(Span(Path(root + "/" + name).read_bytes()))
+    return _rows(scan_parquet(flat))
+
+
+# The source's rows, as the directory of every partitioned write reads back.
+comptime _SOURCE_ROWS = (
+    "order_id,amount,year,month,region\n1,120,2027,1,north\n2,40,2027,2,south\n3,75,2028,1,a/b\n"
+    + "4,200,2027,1,south\n5,10,2028,1,north\n"
+)
+
+
+def _tree_rows(root: String) raises -> String:
+    """The rows of the directory `root`, its folders read as columns."""
+    return _rows(scan_parquet(root).select("order_id", "amount", "year", "month", "region"))
 
 
 def _source() raises -> WireParquetSource:
@@ -151,9 +176,10 @@ def test_sink_parquet_partition_by_writes_the_committed_tree() raises:
         _files(out),
         "year=2027/month=1/data_0.parquet\nyear=2027/month=2/data_0.parquet\nyear=2028/month=1/data_0.parquet\n",
     )
-    assert_equal(_rows(out + "/year=2027/month=1/data_0.parquet"), "order_id,amount,region\n1,120,north\n4,200,south\n")
-    assert_equal(_rows(out + "/year=2027/month=2/data_0.parquet"), "order_id,amount,region\n2,40,south\n")
-    assert_equal(_rows(out + "/year=2028/month=1/data_0.parquet"), "order_id,amount,region\n3,75,a/b\n5,10,north\n")
+    assert_equal(_file_rows(out, "year=2027/month=1/data_0.parquet"), "order_id,amount,region\n1,120,north\n4,200,south\n")
+    assert_equal(_file_rows(out, "year=2027/month=2/data_0.parquet"), "order_id,amount,region\n2,40,south\n")
+    assert_equal(_file_rows(out, "year=2028/month=1/data_0.parquet"), "order_id,amount,region\n3,75,a/b\n5,10,north\n")
+    assert_equal(_tree_rows(out), _SOURCE_ROWS)
 
 
 def test_one_name_is_one_column_and_its_values_are_escaped() raises:
@@ -163,10 +189,16 @@ def test_one_name_is_one_column_and_its_values_are_escaped() raises:
         _files(out),
         "region=a%2Fb/data_0.parquet\nregion=north/data_0.parquet\nregion=south/data_0.parquet\n",
     )
-    assert_equal(_rows(out + "/region=a%2Fb/data_0.parquet"), "order_id,amount,year,month\n3,75,2028,1\n")
-    assert_equal(_rows(out + "/region=north/data_0.parquet"), "order_id,amount,year,month\n1,120,2027,1\n")
+    assert_equal(_file_rows(out, "region=a%2Fb/data_0.parquet"), "order_id,amount,year,month\n3,75,2028,1\n")
+    assert_equal(_file_rows(out, "region=north/data_0.parquet"), "order_id,amount,year,month\n1,120,2027,1\n")
     assert_equal(
-        _rows(out + "/region=south/data_0.parquet"), "order_id,amount,year,month\n2,40,2027,2\n4,200,2027,1\n"
+        _file_rows(out, "region=south/data_0.parquet"), "order_id,amount,year,month\n2,40,2027,2\n4,200,2027,1\n"
+    )
+    # Read back, `a%2Fb` is the value `a/b` again.
+    assert_equal(
+        _tree_rows(out),
+        "order_id,amount,year,month,region\n1,120,2027,1,north\n2,40,2027,2,south\n3,75,2028,1,a/b\n"
+        + "4,200,2027,1,south\n",
     )
 
 
@@ -174,11 +206,7 @@ def test_an_empty_list_writes_one_file() raises:
     var dir = _scratch("one_file")
     _sales("one_file_src").sink_parquet(dir + "/all.parquet", partition_by=List[String]())
     assert_equal(_files(dir), "all.parquet\n")
-    assert_equal(
-        _rows(dir + "/all.parquet"),
-        "order_id,amount,year,month,region\n1,120,2027,1,north\n2,40,2027,2,south\n3,75,2028,1,a/b\n"
-        + "4,200,2027,1,south\n5,10,2028,1,north\n",
-    )
+    assert_equal(_rows(scan_parquet(dir + "/all.parquet")), _SOURCE_ROWS)
 
 
 def test_an_empty_directory_is_written_into() raises:
@@ -186,6 +214,7 @@ def test_an_empty_directory_is_written_into() raises:
     makedirs(out, exist_ok=True)
     _sales("empty_target_src").sink_parquet(out, partition_by=["year"])
     assert_equal(_files(out), "year=2027/data_0.parquet\nyear=2028/data_0.parquet\n")
+    assert_equal(_tree_rows(out), _SOURCE_ROWS)
 
 
 def _sink_refusal(frame: LazyFrame, path: String, var by: List[String]) -> KomiraError:

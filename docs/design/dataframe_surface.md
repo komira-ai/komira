@@ -161,8 +161,9 @@ The frames are immutable, except for one pandas idiom:
   (`libkomira` ABI 1.8), which the session's `_plan_stream` and `_plan_write` call.
   - The plan entry decodes the bytes with `plan_wire`, binds the scans, optimizes, lowers, runs, and
     returns an Arrow C stream.
-  - A write terminal sets the envelope's `write_target` (format version 5). The plan entry writes the file
-    and answers the one-row `Count` stream, which the terminal reads and drops, returning `None`
+  - A write terminal sets the envelope's `write_target` (format version 5, or 7 when the target carries
+    partition columns: `to_parquet(partition_cols=)`, `sink_parquet(partition_by=)`). The plan entry
+    writes the file, or the Hive-partitioned directory, and answers the one-row `Count` stream, which the terminal reads and drops, returning `None`
     ([credentials_and_writes.md §10](credentials_and_writes.md#10-writes)). Built for the pandas-shaped
     skin, and for the polars-shaped `sink_csv`, `sink_parquet` and `sink_ndjson` of `komira.pl`.
   - protobuf becomes a required dependency of the package with this surface, beside pyarrow, as the

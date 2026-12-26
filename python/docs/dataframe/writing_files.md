@@ -11,7 +11,9 @@ sep=",", header=True, compression="infer", index=True)` and `df.to_json(path_or_
 lines=False, compression="infer")` run the plan once and write all of the
 frame's rows (in its order when it is sorted, see [row order](row_order.md)) to
 a local file, all or nothing, and return `None` once the file is complete. An
-existing file at the path is replaced. The format follows the verb, not the
+existing file at the path is replaced. With `partition_cols`, `to_parquet`
+writes a directory instead, as [a partitioned dataset](#a-partitioned-dataset)
+says. The format follows the verb, not the
 extension: `to_csv("x.parquet")` writes CSV. A relative path is resolved against
 the working directory at the call, and `~` is expanded.
 

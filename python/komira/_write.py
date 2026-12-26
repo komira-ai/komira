@@ -5,13 +5,16 @@ door (docs/design/credentials_and_writes.md, section 10).
 `destination`, `text_codec`, `parquet_codec` and `partition_columns` check a
 terminal's arguments and name the path, the codec and the partition columns
 the engine is given, before the library is called, and `unsupported` is the
-refusal of an argument komira writes otherwise. The pandas-shaped frame's terminals (komira/_frame.py) use them with
-pandas' own parameter names; the polars-shaped frame's sinks
-(komira/pl/_frame.py) use `write`, `destination`, `partition_columns` and
-`unsupported`, with polars' names checked in komira/pl/_sink.py.
+refusal of an argument komira writes otherwise. The pandas-shaped frame's
+terminals (komira/_frame.py) use them with pandas' own parameter names; the
+polars-shaped frame's sinks (komira/pl/_frame.py) use `write`, `destination`,
+`partition_columns` and `unsupported`, with polars' names checked in
+komira/pl/_sink.py.
 
-The engine writes the file all or nothing, and refuses a destination that is a
-URL (`STORAGE_URL_REFUSED`) or a codec the format does not take by name.
+The engine writes a file all or nothing, and refuses a destination that is a
+URL (`STORAGE_URL_REFUSED`) or a codec the format does not take by name. A
+partitioned write writes each file of its directory whole, but not the
+directory as one unit: a failure part way leaves the files written so far.
 """
 
 from __future__ import annotations
