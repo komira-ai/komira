@@ -42,7 +42,7 @@ This is classification, not authorization. An undeclared path is unknown and
 owned by no arm; a gate built on it must deny that path. No function takes or
 returns a pointer.
 
-```mojo
+```mojo module
 from codeworks_api import (
     CODEWORKS_OWNER_GIT,
     CODEWORKS_OWNER_NONE,
@@ -56,26 +56,28 @@ from codeworks_api import (
 )
 from std.testing import assert_equal, assert_false, assert_true
 
-var wire = "/acme-api.git/info/refs?service=git-upload-pack"
-assert_equal(codeworks_plane_for(wire), CODEWORKS_PLANE_GIT_WIRE)
-assert_equal(codeworks_git_wire_repo_name(wire), "acme-api")
-assert_equal(codeworks_owner_for(wire), CODEWORKS_OWNER_GIT)
 
-# the control plane spans both arms
-assert_equal(codeworks_plane_for("/repos"), CODEWORKS_PLANE_CONTROL)
-assert_equal(codeworks_owner_for("/repos"), CODEWORKS_OWNER_GIT)
-assert_equal(
-    codeworks_owner_for("/workspaces/w1/reviews"), CODEWORKS_OWNER_REVIEW
-)
+def main() raises:
+    var wire = "/acme-api.git/info/refs?service=git-upload-pack"
+    assert_equal(codeworks_plane_for(wire), CODEWORKS_PLANE_GIT_WIRE)
+    assert_equal(codeworks_git_wire_repo_name(wire), "acme-api")
+    assert_equal(codeworks_owner_for(wire), CODEWORKS_OWNER_GIT)
 
-# a repository named like a route is still the wire
-assert_equal(codeworks_owner_for("/reviews.git/info/refs"), CODEWORKS_OWNER_GIT)
+    # the control plane spans both arms
+    assert_equal(codeworks_plane_for("/repos"), CODEWORKS_PLANE_CONTROL)
+    assert_equal(codeworks_owner_for("/repos"), CODEWORKS_OWNER_GIT)
+    assert_equal(
+        codeworks_owner_for("/workspaces/w1/reviews"), CODEWORKS_OWNER_REVIEW
+    )
 
-# an undeclared path is owned by nobody
-assert_equal(codeworks_owner_for("/admin"), CODEWORKS_OWNER_NONE)
+    # a repository named like a route is still the wire
+    assert_equal(codeworks_owner_for("/reviews.git/info/refs"), CODEWORKS_OWNER_GIT)
 
-assert_true(codeworks_repo_name_is_safe("acme-api"))
-assert_false(codeworks_repo_name_is_safe("../acme"))
+    # an undeclared path is owned by nobody
+    assert_equal(codeworks_owner_for("/admin"), CODEWORKS_OWNER_NONE)
+
+    assert_true(codeworks_repo_name_is_safe("acme-api"))
+    assert_false(codeworks_repo_name_is_safe("../acme"))
 ```
 
 ## Build files

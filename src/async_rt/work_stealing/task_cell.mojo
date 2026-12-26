@@ -139,7 +139,7 @@ trait StealableTask(Movable, Deinitable):
     keeps this rule; a shared value whose shared part is atomic (an
     `ArcPointer` of atomics, a `CancellationToken` clone, the producer side of
     an `mpsc` channel); or an op id of the shared reactor. It holds no
-    `UnsafePointer` or `Pointer` borrow, no worker id or reactor address, no
+    `Pointer` or `Pointer` borrow, no worker id or reactor address, no
     `Reactor`, and no per-thread pool."""
 
     comptime Output: Movable & Deinitable
@@ -164,12 +164,17 @@ struct _TaskCell[T: StealableTask](Movable, Deinitable):
     # by the holder of that list (under the global queue's lock, or by the
     # one thread that builds a batch), and empty when the task is in no list.
     var queue_next: Optional[Notified[Self.T]]
+    # When the task was last put on a queue, in monotonic nanoseconds; the
+    # runtime's ready-wait histogram reads it when a worker takes the task.
+    # Written and read only by the holder of the task's queue reference.
+    var queued_at_ns: UInt64
 
     def __init__(out self, var body: Self.T):
         self.state = TaskStateWord()
         self.body = body^
         self.outcome = Optional[TaskOutcome[Self.T.Output]]()
         self.queue_next = Optional[Notified[Self.T]]()
+        self.queued_at_ns = UInt64(0)
 
     def __deinit__(deinit self):
         # A cell is freed only when no list links to it, and a list unlinks
@@ -256,44 +261,120 @@ struct Notified[T: StealableTask](Movable, Deinitable):
 
         A task found cancelled completes with the outcome CANCELLED and runs
         no step."""
+        var ran = self^._run()
+        var finished = ran.take_finished()
+        if finished:
+            finished.take()._publish_complete()
+        return ran.take_again()
+
+    def _run(var self) -> _Ran[Self.T]:
+        """`run`, except that a run that ends the task stores its outcome
+        and hands the task back in `_Ran.finished` without setting COMPLETE:
+        the runtime first counts the task gone (`live_tasks`), then
+        publishes COMPLETE with `_publish_complete`, so a join that returns
+        never sees a count that still holds its task."""
         var started = self._cell[].state.start_run()
         if started.is_cancelled():
-            self._complete(
+            self._store_outcome(
                 TaskOutcome[Self.T.Output](
                     OUTCOME_CANCELLED, Optional[Self.T.Output](), String()
                 )
             )
-            return Optional[Notified[Self.T]]()
+            return _Ran[Self.T].completed(self^)
         var result = self._cell[].body.step()
         var kind = result.kind()
         if kind == TASK_STEP_PARKED:
             if self._cell[].state.to_idle():
-                return Optional[Notified[Self.T]](self^)
-            return Optional[Notified[Self.T]]()
+                return _Ran[Self.T].requeue(self^)
+            return _Ran[Self.T].idle()
         if kind == TASK_STEP_YIELDED:
             self._cell[].state.to_yield()
-            return Optional[Notified[Self.T]](self^)
+            return _Ran[Self.T].requeue(self^)
         if kind == TASK_STEP_DONE:
-            self._complete(
+            self._store_outcome(
                 TaskOutcome[Self.T.Output](
                     OUTCOME_DONE,
                     Optional[Self.T.Output](result._value.take()),
                     String(),
                 )
             )
-            return Optional[Notified[Self.T]]()
-        self._complete(
+            return _Ran[Self.T].completed(self^)
+        self._store_outcome(
             TaskOutcome[Self.T.Output](
                 OUTCOME_ERR, Optional[Self.T.Output](), String(result._message)
             )
         )
-        return Optional[Notified[Self.T]]()
+        return _Ran[Self.T].completed(self^)
 
-    def _complete(mut self, var outcome: TaskOutcome[Self.T.Output]):
-        """Publish the outcome to the join slot, then set COMPLETE. The slot is
-        written first, so a thread that reads COMPLETE finds it filled."""
+    def _cancel_queued(var self) -> _Ran[Self.T]:
+        """End a queued task without a step: mark it cancelled (it stays
+        NOTIFIED, so no second queue reference is made), then run it, which
+        completes it CANCELLED. For a runtime that shuts down with the task
+        still in a queue."""
+        _ = self._cell[].state.cancel()
+        return self^._run()
+
+    def _queued_at(self) -> UInt64:
+        """When the task was put on the queue it came from (`_mark_queued`)."""
+        return self._cell[].queued_at_ns
+
+    def _mark_queued(mut self, now_ns: UInt64):
+        """Record that the task goes on a queue at `now_ns`."""
+        self._cell[].queued_at_ns = now_ns
+
+    def _store_outcome(mut self, var outcome: TaskOutcome[Self.T.Output]):
+        """Write the outcome to the join slot. COMPLETE is set later, by
+        `_publish_complete`, so a thread that reads COMPLETE finds the slot
+        filled."""
         self._cell[].outcome = Optional[TaskOutcome[Self.T.Output]](outcome^)
+
+    def _publish_complete(var self):
+        """Set COMPLETE on a task whose outcome is stored; joins may then
+        take it."""
         self._cell[].state.complete()
+
+
+struct _Ran[T: StealableTask](Movable, Deinitable):
+    """What `Notified._run` did: the queue reference again when the task must
+    go back on a queue, or the task whose outcome is stored and whose
+    COMPLETE is still to be published."""
+
+    var again: Optional[Notified[Self.T]]
+    var finished: Optional[Notified[Self.T]]
+
+    def __init__(
+        out self,
+        var again: Optional[Notified[Self.T]],
+        var finished: Optional[Notified[Self.T]],
+    ):
+        self.again = again^
+        self.finished = finished^
+
+    @staticmethod
+    def requeue(var task: Notified[Self.T]) -> Self:
+        return Self(
+            Optional[Notified[Self.T]](task^), Optional[Notified[Self.T]]()
+        )
+
+    @staticmethod
+    def idle() -> Self:
+        return Self(Optional[Notified[Self.T]](), Optional[Notified[Self.T]]())
+
+    @staticmethod
+    def completed(var task: Notified[Self.T]) -> Self:
+        return Self(
+            Optional[Notified[Self.T]](), Optional[Notified[Self.T]](task^)
+        )
+
+    def take_finished(mut self) -> Optional[Notified[Self.T]]:
+        var out = Optional[Notified[Self.T]]()
+        swap(out, self.finished)
+        return out^
+
+    def take_again(mut self) -> Optional[Notified[Self.T]]:
+        var out = Optional[Notified[Self.T]]()
+        swap(out, self.again)
+        return out^
 
 
 # -----------------------------------------------------------------------------

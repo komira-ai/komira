@@ -4,8 +4,11 @@
 # =============================================================================
 #
 # `run_fake_postgres(script, client)` binds a listener on 127.0.0.1 port 0
-# BEFORE any thread starts, so the client knows the port, then runs with
-# `fork_join`: thread 0 serves the script, thread 1 runs `client.run(port)`.
+# BEFORE any thread starts (a backlog of 16, so a client may have more than
+# eight connections waiting), so the client knows the port, then runs with
+# `fork_join`: thread 0 serves the script (on one thread per scripted
+# connection, so connections are served at the same time), thread 1 runs
+# `client.run(port)`.
 # It returns the log of what the connections sent.
 #
 # FAILURES. A failure of either side is rethrown after both threads are
@@ -95,7 +98,7 @@ def run_fake_postgres[
     return what the connections sent."""
     var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
     ref reactor = rt.reactor()
-    var listener = TcpListener.bind_loopback(port=UInt16(0), backlog=Int32(4))
+    var listener = TcpListener.bind_loopback(port=UInt16(0), backlog=Int32(16))
     var port = listener.local_port()
     # The wake pair: the server watches `wake_read`, the client's thread
     # closes `wake_write` when the body is done.

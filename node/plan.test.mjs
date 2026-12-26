@@ -255,6 +255,16 @@ test('sealCredential adds, sets each field and seals in the session scope, in or
   });
 });
 
+test('bindSource on a library of ABI 1.12 throws KOMIRA_ABI_TOO_OLD naming both versions, and seals nothing', async () => {
+  await withSession(async (s) => {
+    assert.throws(() => addon.bindSource(s, 't', Buffer.from(''), { kind: 1, name: 'lake', fields: [[1, 'value']] }), {
+      code: 'KOMIRA_ABI_TOO_OLD',
+      message: `komira_bound_source needs libkomira ABI version 1.15; the library at ${path.join(here, 'fake', 'libkomira_fake_plan.so')} is 1.12`,
+    });
+    assert.equal(await journal(s), '');
+  });
+});
+
 test('sealCredential rejects naming the call that failed, and quotes no value', async () => {
   await withSession(async (s) => {
     const SECRET = 'not-a-real-secret-value';

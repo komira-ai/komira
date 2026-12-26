@@ -11,11 +11,11 @@
 #   COMPLETE       the task finished, failed, or ended cancelled
 #   CANCELLED      the next run ends the task without a step
 #
-# The design's word also holds JOIN_INTEREST and a reference count. The join
-# handle comes with the runtime's spawn and join, so its bit comes with it.
-# The reference count is not in the word: the cell is held by `ArcPointer`
-# shares (`task_cell.mojo`), and a reference in the design's sense is one
-# share.
+# The design's word also holds JOIN_INTEREST and a reference count. Neither
+# is in this word: the cell is held by `ArcPointer` shares (`task_cell.mojo`),
+# and a reference in the design's sense is one share. The join handle is one
+# of them, and the outcome stays in the cell until the last share is dropped,
+# so nothing needs a bit to know whether a handle still exists.
 #
 # Each transition says what its caller must do next (put the task on a queue,
 # or not). The two guarantees the runtime rests on follow from the word: a

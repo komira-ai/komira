@@ -128,12 +128,14 @@ size.
 ## Read by another engine
 
 The tables the sink writes are plain Iceberg v2 tables, so DuckDB's iceberg
-extension reads them. `iceberg_write_runner` (`iceberg_write_runner/main.mojo`)
-writes three tables through `write_table` into a `LocalFsConditionalStore`
-with deterministic ids (`db.appended`: two appends; `db.overwritten`: an append
-and an overwrite; `db.emptied`: an append and an overwrite with no rows), puts
-each table's metadata JSON at its metadata location and writes every object as
-a file under `db/<table>/metadata` and `db/<table>/data`. The build action
+extension reads them. The program `iceberg_write_runner`
+(`iceberg_write_runner/main.mojo`, which hands its arguments to
+`run_iceberg_write_runner` of `iceberg_readback_tables.mojo`) writes three
+tables through `write_table` into a `LocalFsConditionalStore` with
+deterministic ids (`db.appended`: two appends; `db.overwritten`: an append and
+an overwrite; `db.emptied`: an append and an overwrite with no rows), puts each
+table's metadata JSON at its metadata location and writes every object as a
+file under `db/<table>/metadata` and `db/<table>/data`. The build action
 `:iceberg_write_komira` (`iceberg_write_cases.bzl`) runs it, and
 `:iceberg_readback_oracle` runs `tests/readback.sql` in the pinned DuckDB with
 the avro and iceberg extensions loaded. The SQL scans each table with
