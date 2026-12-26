@@ -30,97 +30,103 @@ receipt rules are `aws_ses`. The package reads no environment.
 
 Build a SendEmail request for a plain-text message. Nothing is sent:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from aws_sesv2.aws_sesv2 import SESv2Body, SESv2Content, SESv2Destination
 from aws_sesv2.aws_sesv2 import SESv2EmailContent, SESv2Message
 from aws_sesv2.aws_sesv2 import SESv2SendEmailRequest, build_send_email_request
 
-var text = SESv2Body()
-text.set_text(SESv2Content(String("Hi there")))
-var content = SESv2EmailContent()
-content.set_simple(SESv2Message(SESv2Content(String("Hello")), text^))
-var input = SESv2SendEmailRequest(content^)
-input.set_from_email_address(String("noreply@mail.example.com"))
-var to = SESv2Destination()
-to.set_to_addresses([String("ops@example.com")])
-input.set_destination(to^)
-var req = build_send_email_request(input)
-assert_equal(req.method, "POST")
-assert_equal(req.uri, "/v2/email/outbound-emails")
-assert_equal(req.header(String("Content-Type")), "application/json")
-assert_equal(
-    req.body_text(),
-    '{"FromEmailAddress":"noreply@mail.example.com",'
-    + '"Destination":{"ToAddresses":["ops@example.com"]},'
-    + '"Content":{"Simple":{"Subject":{"Data":"Hello"},"Body":{"Text":{"Data":"Hi there"}}}}}',
-)
+
+def main() raises:
+    var text = SESv2Body()
+    text.set_text(SESv2Content(String("Hi there")))
+    var content = SESv2EmailContent()
+    content.set_simple(SESv2Message(SESv2Content(String("Hello")), text^))
+    var input = SESv2SendEmailRequest(content^)
+    input.set_from_email_address(String("noreply@mail.example.com"))
+    var to = SESv2Destination()
+    to.set_to_addresses([String("ops@example.com")])
+    input.set_destination(to^)
+    var req = build_send_email_request(input)
+    assert_equal(req.method, "POST")
+    assert_equal(req.uri, "/v2/email/outbound-emails")
+    assert_equal(req.header(String("Content-Type")), "application/json")
+    assert_equal(
+        req.body_text(),
+        '{"FromEmailAddress":"noreply@mail.example.com",'
+        + '"Destination":{"ToAddresses":["ops@example.com"]},'
+        + '"Content":{"Simple":{"Subject":{"Data":"Hello"},"Body":{"Text":{"Data":"Hi there"}}}}}',
+    )
 ```
 
 An identity in the path is percent-encoded:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_sesv2.aws_sesv2 import SESv2GetEmailIdentityRequest
 from aws_sesv2.aws_sesv2 import build_get_email_identity_request
 
-var get = build_get_email_identity_request(SESv2GetEmailIdentityRequest(String("ops@example.com")))
-assert_equal(get.method, "GET")
-assert_equal(get.uri, "/v2/email/identities/ops%40example.com")
-assert_equal(len(get.body), 0)
+
+def main() raises:
+    var get = build_get_email_identity_request(SESv2GetEmailIdentityRequest(String("ops@example.com")))
+    assert_equal(get.method, "GET")
+    assert_equal(get.uri, "/v2/email/identities/ops%40example.com")
+    assert_equal(len(get.body), 0)
 ```
 
 Decode a GetEmailIdentity answer (an identity whose DNS records are not found
 yet), and read a restJson1 error:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false
 from aws_core import AwsResponse, aws_rest_json_error
 from aws_sesv2.aws_sesv2 import parse_get_email_identity_response
 
-var identity = parse_get_email_identity_response(
-    AwsResponse.of_text(
-        200,
-        String(
-            '{"IdentityType":"DOMAIN","VerifiedForSendingStatus":false,'
-            + '"DkimAttributes":{"Status":"NOT_STARTED"},"VerificationStatus":"PENDING"}'
-        ),
-    )
-)
-assert_equal(identity.identity_type.value(), "DOMAIN")
-assert_false(identity.verified_for_sending_status.value())
-assert_equal(identity.dkim_attributes.value().status.value(), "NOT_STARTED")
 
-var resp = AwsResponse.of_text(
-    404, String('{"message":"Email identity mail.example.com does not exist."}')
-)
-resp.add_header(String("X-Amzn-Errortype"), String("NotFoundException:"))
-var info = aws_rest_json_error(resp)
-assert_equal(info.status, 404)
-assert_equal(info.code, "NotFoundException")
-assert_equal(info.message, "Email identity mail.example.com does not exist.")
+def main() raises:
+    var identity = parse_get_email_identity_response(
+        AwsResponse.of_text(
+            200,
+            String(
+                '{"IdentityType":"DOMAIN","VerifiedForSendingStatus":false,'
+                + '"DkimAttributes":{"Status":"NOT_STARTED"},"VerificationStatus":"PENDING"}'
+            ),
+        )
+    )
+    assert_equal(identity.identity_type.value(), "DOMAIN")
+    assert_false(identity.verified_for_sending_status.value())
+    assert_equal(identity.dkim_attributes.value().status.value(), "NOT_STARTED")
+
+    var resp = AwsResponse.of_text(
+        404, String('{"message":"Email identity mail.example.com does not exist."}')
+    )
+    resp.add_header(String("X-Amzn-Errortype"), String("NotFoundException:"))
+    var info = aws_rest_json_error(resp)
+    assert_equal(info.status, 404)
+    assert_equal(info.code, "NotFoundException")
+    assert_equal(info.message, "Email identity mail.example.com does not exist.")
 ```
 
 Resolve the endpoint a call goes to:
 
-<!-- mojo-hidden
+```mojo module
 from std.testing import assert_equal
 from aws_sesv2.aws_sesv2 import SESv2GetEmailIdentityRequest
--->
-```mojo
 from aws_sesv2.aws_sesv2 import SESv2EndpointConfig, aws_sesv2_endpoint_rules
 from aws_sesv2.aws_sesv2 import resolve_get_email_identity_endpoint
 
-var rules = aws_sesv2_endpoint_rules()
-var lookup = SESv2GetEmailIdentityRequest(String("mail.example.com"))
-assert_equal(
-    resolve_get_email_identity_endpoint(rules, SESv2EndpointConfig(String("us-west-2")), lookup).url,
-    "https://email.us-west-2.amazonaws.com",
-)
-var fips = SESv2EndpointConfig(String("us-east-1"))
-fips.use_fips = Optional[Bool](True)
-assert_equal(
-    resolve_get_email_identity_endpoint(rules, fips, lookup).url,
-    "https://email-fips.us-east-1.amazonaws.com",
-)
+
+def main() raises:
+    var rules = aws_sesv2_endpoint_rules()
+    var lookup = SESv2GetEmailIdentityRequest(String("mail.example.com"))
+    assert_equal(
+        resolve_get_email_identity_endpoint(rules, SESv2EndpointConfig(String("us-west-2")), lookup).url,
+        "https://email.us-west-2.amazonaws.com",
+    )
+    var fips = SESv2EndpointConfig(String("us-east-1"))
+    fips.use_fips = Optional[Bool](True)
+    assert_equal(
+        resolve_get_email_identity_endpoint(rules, fips, lookup).url,
+        "https://email-fips.us-east-1.amazonaws.com",
+    )
 ```

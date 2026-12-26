@@ -7,10 +7,25 @@ Comparisons, `+ - * /` (true division, as Python's), unary `-`,
 [window verbs](windows.md) (newer than 0.1.1623), `dtype` and `astype(dtype)`
 (newer than 0.1.1623) ([names and types](names_and_types.md)). The
 [`.str`](str_accessor.md) and [`.dt`](dt_accessor.md) accessors (newer than
-0.1.1623) have pages of their own. A Series works only in its own frame's verbs
+0.1.1623) have pages of their own. The `.struct` accessor of a struct column
+(newer than 0.1.1623; [readers](readers.md) reads a JSON record's nested object
+as one) has `field(name)`, or `field(position)`, one field of each value, as
+pandas' `Series.struct.field`; a field the struct does not have raises
+`KeyError`, listing its fields, and so `df.assign(name=df["s"].struct.field("name"))`
+flattens a struct into columns. A Series works only in its own frame's verbs
 (`isin(other["k"])` aside, newer than 0.1.1623): one of another frame,
 or one taken before `df["x"] = ...` changed its frame, raises
 `UnsupportedOperation`.
+
+The statistics `s.median()`, `s.quantile(q=0.5)`, `s.std(ddof=1)` and
+`s.var(ddof=1)` (newer than 0.1.1623) are the Series methods that run a query
+when called: as in pandas each answers a Python float, NaN when the column
+has no values (and the sample `std` and `var` of one value). Each is one
+aggregate of the plan (`median`, `quantile_cont`, `stddev_samp` or
+`stddev_pop`, `var_samp` or `var_pop`). `quantile` interpolates linearly and
+takes one `q` from 0 to 1; a list of fractions and an `interpolation` other
+than `"linear"` are refused by name, and so are a `ddof` other than 0 or 1
+and `skipna=False`.
 
 `s.round(decimals=0)` rounds an int or float column (int8 to int64, float32,
 float64) to `decimals` places, halves to even as pandas does: `2.5` becomes

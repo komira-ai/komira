@@ -16,6 +16,9 @@
 //   Filter     the child's fields
 //   Sort       the child's fields
 //   Limit      the child's fields
+//   Distinct   the child's fields: distinct over every column
+//   Union      the first input's fields, which every input has: the same
+//              names, types and nullability
 //   Project    one field per item; an item that is not a column of its own
 //              name is aliased to it. A window item is computed by a
 //              partition-by node under it, which appends the window's column
@@ -283,6 +286,8 @@ export type Plan =
   | { readonly k: "aggregate"; readonly child: Plan; readonly keys: readonly string[]; readonly aggs: readonly (readonly [string, Agg])[] }
   | { readonly k: "sort"; readonly child: Plan; readonly keys: readonly SortKey[] }
   | { readonly k: "limit"; readonly child: Plan; readonly n: number; readonly offset: number }
+  | { readonly k: "distinct"; readonly child: Plan }
+  | { readonly k: "union"; readonly children: readonly Plan[] }
   | {
       readonly k: "join";
       readonly left: Plan;
@@ -312,9 +317,12 @@ export function columnsOf(plan: Plan): string[] {
       // joinPlan names each right column apart from the left's.
       return [...left, ...columnsOf(plan.right)];
     }
+    case "union":
+      return columnsOf(plan.children[0] as Plan);
     case "filter":
     case "sort":
     case "limit":
+    case "distinct":
       return columnsOf(plan.child);
   }
 }
@@ -863,6 +871,11 @@ export function encodePlan(plan: Plan): Message {
   if (plan.k === "join") {
     return encodeJoin(plan);
   }
+  if (plan.k === "union") {
+    // Its inputs are of one schema, which concatPlan and unpivotPlan (reshape.ts) see to.
+    const children = plan.children.map(encodePlan);
+    return { output_schema: { fields: outputFields(children[0] as Message) }, union_all: { children } };
+  }
   const child = encodePlan(plan.child);
   const fields = outputFields(child);
   switch (plan.k) {
@@ -878,6 +891,8 @@ export function encodePlan(plan: Plan): Message {
           child,
         },
       };
+    case "distinct":
+      return { output_schema: { fields }, distinct: { child } };
     case "limit":
       return { output_schema: { fields }, limit: { n: plan.n, offset: plan.offset, child } };
     case "project": {
