@@ -95,7 +95,16 @@ from ._errors import UnsupportedOperation
 from ._groupby import GroupBy
 from ._missing import present
 from ._series import Series, _Membership, operand
-from ._session import _HIVE_AUTO, Result, Session, _local_path, _names_many_files, default_session
+from ._session import (
+    _HIVE_AUTO,
+    Result,
+    Session,
+    _local_files_path,
+    _local_path,
+    _names_many_files,
+    default_session,
+)
+from ._sources import _FileSource
 from ._windows import Windows, merged
 
 if TYPE_CHECKING:
@@ -1299,8 +1308,9 @@ def _scan_frame(session: Session, path: str, fmt: str, schema: object, source: o
     return DataFrame._new(session, _ops.scan(path, fmt, fields), {path: source})
 
 
-def read_parquet(path: str | os.PathLike[str], *, session: Session | None = None) -> DataFrame:
-    """A frame of the local Parquet files at `path`: one file, a glob (`*`,
+def read_parquet(path: str | os.PathLike[str] | _FileSource, *, session: Session | None = None) -> DataFrame:
+    """A frame of the Parquet files at `path`: a `komira.files` source (below),
+    or local files: one file, a glob (`*`,
     `?`, `[...]`, `{a,b}`, `**`), whose matches are read as one frame in
     byte-wise sorted order, or a directory, whose `.parquet` files below it
     are (names starting with `.` skipped). The Hive `key=value` folders of a
@@ -1311,8 +1321,27 @@ def read_parquet(path: str | os.PathLike[str], *, session: Session | None = None
     whose schemas differ raise here; the rows are read when the frame runs.
     `session` is the session the frame runs on, the process's default session
     when None. A relative `path` is resolved against the working directory
-    now and `~` is expanded."""
+    now and `~` is expanded.
+
+    A `komira.files` source, local or of an object store (`s3://`, `az://`,
+    `gs://`), is bound on the session under a new name, `#frame-source-<n>`:
+    the source's credential is sealed on the session as the session's value of
+    its name (a later seal of the name replaces it, for every frame read with
+    it), the library reads the footers now and lists a glob, and the frame
+    scans what the name is bound to. For an object store the plan holds the
+    name, the object keys and the schema, and no credential, endpoint or
+    bucket, and the objects are read through the session's store with the
+    sealed value when the frame runs; for a local path it holds the files'
+    paths, as for a path read. A source the
+    library refuses raises its named error, as `Session.add_sql_binding`'s do.
+    A library older than ABI 1.15 raises `KomiraError` naming
+    `komira_bound_source`, before anything is sealed. A string URL is refused
+    (`STORAGE_URL_REFUSED`): pass `komira.files(url, ...)`."""
     session = _session_of(session)
+    if isinstance(path, _FileSource):
+        name, wire = session._bind_frame_source(path)
+        source = _encoder().parquet_files_source(wire)
+        return _scan_frame(session, name, "parquet", _encoder().scan_schema(source), source)
     path = _local_path(path)
     if _names_many_files(path):
         source = _encoder().parquet_files_source(session._parquet_source(path, _HIVE_AUTO))
@@ -1323,7 +1352,7 @@ def read_parquet(path: str | os.PathLike[str], *, session: Session | None = None
 
 
 def read_csv(
-    path: str | os.PathLike[str],
+    path: str | os.PathLike[str] | _FileSource,
     *,
     sep: str = ",",
     header: int | str | None = "infer",
@@ -1331,13 +1360,19 @@ def read_csv(
     iterator: bool = False,
     session: Session | None = None,
 ) -> DataFrame:
-    """A frame of the local CSV file at `path`, its column names and types
+    """A frame of the local CSV file at `path` (or of a `komira.files` source
+    of a local path, read as that path), its column names and types
     inferred by the engine now, from the start of the file. `sep` is the one
     ASCII character between fields; `header` is "infer" or 0 when the first
     line holds the column names, None when it does not. Failures, paths and
     `session` are as for `read_parquet`. pandas' chunked reading,
     `chunksize` other than None and `iterator` other than False, raises
-    `UnsupportedOperation` before the file is touched."""
+    `UnsupportedOperation` before the file is touched. A `komira.files` source
+    of an object store raises `UnsupportedOperation` (code
+    `BIND_SOURCE_UNSUPPORTED`) before any library call: the engine does not
+    read CSV objects from an object store yet, and nothing is sealed or
+    bound; a source of any other URL, `https://` among them, raises
+    `UnsupportedOperation` (code `STORAGE_URL_REFUSED`) the same way."""
     for name, value, default in (("chunksize", chunksize, None), ("iterator", iterator, False)):
         if value is not default:
             raise UnsupportedOperation(
@@ -1353,6 +1388,8 @@ def read_csv(
             f"read_csv(header={header!r}) reads the column names from another line than the first: "
             'use header="infer" (or 0) for names on the first line, or header=None for none'
         )
+    if isinstance(path, _FileSource):
+        path = _local_files_path("read_csv", "CSV", path)
     session = _session_of(session)
     path = _local_path(path)
     binding = session._csv_binding(path, delimiter=sep, header=has_header)
@@ -1361,20 +1398,26 @@ def read_csv(
 
 
 def read_json(
-    path: str | os.PathLike[str],
+    path: str | os.PathLike[str] | _FileSource,
     *,
     lines: bool = False,
     session: Session | None = None,
 ) -> DataFrame:
     """A frame of the local newline-delimited JSON file at `path` (one object
     per line), which needs `lines=True`, as in pandas; its column names and
-    types are inferred by the engine now, from the leading records. Failures,
-    paths and `session` are as for `read_parquet`."""
+    types are inferred by the engine now, from the leading records. A
+    `komira.files` source of a local path is read as that path; one of an
+    object store raises `UnsupportedOperation` (code `BIND_SOURCE_UNSUPPORTED`)
+    before any library call, and one of any other URL `STORAGE_URL_REFUSED`,
+    as for `read_csv`. Failures, paths and `session`
+    are as for `read_parquet`."""
     if lines is not True:
         raise UnsupportedOperation(
             f"read_json(lines={lines!r}) reads one JSON document, which komira does not read: "
             "write one object per line and pass lines=True"
         )
+    if isinstance(path, _FileSource):
+        path = _local_files_path("read_json", "JSON", path)
     session = _session_of(session)
     path = _local_path(path)
     binding = session._json_binding(path)

@@ -34,6 +34,11 @@ print(df.sort_values("id").materialize().to_arrow().to_pylist())
 lf = pl.scan_parquet("sales/sales_*.parquet")
 print(lf.sort("id").collect().to_arrow().to_pylist())
 
+# A komira.files source with the pattern reads the same files, bound on the
+# session under a name of its own.
+print(komira.read_parquet(komira.files("sales/sales_*.parquet")).sort_values("id").materialize().to_arrow().to_pylist())
+print(pl.scan_parquet(komira.files("sales/sales_*.parquet")).sort("id").collect().to_arrow().to_pylist())
+
 # A folder of key=value folders reads as one frame, the key a column.
 print(komira.read_parquet("by_month").sort_values("id").materialize().to_arrow().to_pylist())
 print(pl.scan_parquet("by_month").sort("id").collect().to_arrow().to_pylist())

@@ -162,4 +162,74 @@ static void binding_cases(bind_fn *bind, const char *fn) {
     p_komira_ctx_free(ctx);
 }
 
+/* Whether `hay[0..n)` holds the bytes of `needle`. */
+static int holds(const uint8_t *hay, uint64_t n, const char *needle) {
+    size_t m = strlen(needle);
+    for (uint64_t i = 0; i + m <= n; i++)
+        if (memcmp(hay + i, needle, m) == 0) return 1;
+    return 0;
+}
+
+/* komira_bound_source: the WireParquetSource of a bound table, in the two-call protocol. A local binding answers its file's path, an
+   unbound name and a table that is not Parquet are refused with their named errors, and the NULLs are -1 and -2. */
+static void bound_source_cases(void) {
+    const char *tmp = getenv("TEST_TMPDIR");
+    CHECK(tmp != NULL && tmp[0] != 0);
+    if (tmp == NULL) return;
+    komira_handle ctx = p_komira_ctx_new();
+    CHECK(ctx != NULL);
+    if (ctx == NULL) return;
+    char text[512], csv[512], three[512];
+    uint8_t out[4096];
+    uint64_t len = 0;
+    snprintf(csv, sizeof csv, "%s/bound_source.csv", tmp);
+    snprintf(three, sizeof three, "%s/bound_source.parquet", tmp);
+    if (write_file(tmp, "bound_source.csv", "k\n1\n2\n3\n", csv, sizeof csv) != 0) return;
+    char sql[1024];
+    struct ArrowArrayStream stream;
+    struct answer a;
+    snprintf(sql, sizeof sql, "COPY (SELECT k FROM read_csv('%s')) TO '%s'", csv, three);
+    CHECK(p_komira_sql_stream(ctx, sql, &stream) == KOMIRA_OK);
+    CHECK(read_answer(&stream, &a) == 0);
+    struct buf rows = {0};
+    files_source(&rows, three);
+    CHECK(p_komira_bind_source(ctx, "rows", rows.p, rows.n, KOMIRA_BIND_SESSION) == KOMIRA_OK);
+    CHECK(p_komira_register_csv(ctx, "plain", csv, ',', 1, 0) == KOMIRA_OK);
+
+    /* A local binding answers its source: the file's name. The name is found without regard to case. */
+    CHECK(p_komira_bound_source(ctx, "rows", out, sizeof out, &len) == KOMIRA_OK);
+    CHECK(len > 0 && len < sizeof out && holds(out, len, "bound_source.parquet"));
+    uint64_t again = 0;
+    CHECK(p_komira_bound_source(ctx, "ROWS", out, sizeof out, &again) == KOMIRA_OK && again == len);
+
+    /* The two-call protocol: capacity 0 and one byte short give -4 and the length. */
+    uint64_t need = 0;
+    CHECK(p_komira_bound_source(ctx, "rows", NULL, 0, &need) == KOMIRA_ERR_BUFFER_TOO_SMALL && need == len);
+    need = 0;
+    CHECK(p_komira_bound_source(ctx, "rows", out, len - 1, &need) == KOMIRA_ERR_BUFFER_TOO_SMALL && need == len);
+
+    /* A name nothing bound, and a table that is not a Parquet source, are -3 at step bind with their codes. */
+    CHECK(p_komira_bound_source(ctx, "nope", out, sizeof out, &len) == KOMIRA_ERR_ENGINE);
+    CHECK(strcmp(last_error_text(ctx, text, sizeof text),
+                 "BIND_NAME_UNBOUND: no source is bound to 'nope'; no name is bound; bind the name first") == 0);
+    expect_error_step_code(ctx, KOMIRA_STEP_BIND, "BIND_NAME_UNBOUND");
+    CHECK(p_komira_bound_source(ctx, "plain", out, sizeof out, &len) == KOMIRA_ERR_ENGINE);
+    CHECK(strcmp(last_error_text(ctx, text, sizeof text),
+                 "BIND_SOURCE_UNSUPPORTED: bound_source name=plain: the table is not a Parquet source, and only a Parquet source is"
+                 " answered as a WireParquetSource") == 0);
+    expect_error_step_code(ctx, KOMIRA_STEP_BIND, "BIND_SOURCE_UNSUPPORTED");
+    CHECK(p_komira_bound_source(ctx, "b\xff", out, sizeof out, &len) == KOMIRA_ERR_ENGINE);
+    CHECK(strcmp(last_error_text(ctx, text, sizeof text), "a string argument is not valid UTF-8") == 0);
+
+    /* A NULL context is -1; a NULL name or out_len is -2 with the named last error. */
+    CHECK(p_komira_bound_source(NULL, "rows", out, sizeof out, &len) == KOMIRA_ERR_NULL_CTX);
+    CHECK(p_komira_bound_source(ctx, NULL, out, sizeof out, &len) == KOMIRA_ERR_NULL_ARG);
+    CHECK(strcmp(last_error_text(ctx, text, sizeof text), "komira_bound_source: name or out_len is NULL") == 0);
+    CHECK(p_komira_bound_source(ctx, "rows", out, sizeof out, NULL) == KOMIRA_ERR_NULL_ARG);
+    CHECK(p_komira_bound_source(ctx, "rows", NULL, sizeof out, &len) == KOMIRA_ERR_NULL_ARG);
+
+    free(rows.p);
+    p_komira_ctx_free(ctx);
+}
+
 #endif
