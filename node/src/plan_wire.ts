@@ -156,6 +156,7 @@ const MESSAGES = {
     ["hive_dir_scan", 8, "bool", ""],
     ["has_hive_predicate", 9, "bool", ""],
     ["fs_is_local", 10, "bool", ""],
+    ["bound_source", 12, "string", "oneof _bound_source"],
   ],
   WirePartitionValueRow: [["values", 1, "string", "repeated"]],
   WireScanSource: [
@@ -283,6 +284,8 @@ const MESSAGES = {
     ["offset", 2, "int64", ""],
     ["child", 3, "WirePlan", ""],
   ],
+  WireDistinctNode: [["child", 3, "WirePlan", ""]],
+  WireUnionNode: [["children", 1, "WirePlan", "repeated"]],
   WireJoinNode: [
     ["left", 1, "WirePlan", ""],
     ["right", 2, "WirePlan", ""],
@@ -327,6 +330,8 @@ const MESSAGES = {
     ["join", 8, "WireJoinNode", "oneof node"],
     ["sort", 9, "WireSortNode", "oneof node"],
     ["limit", 10, "WireLimitNode", "oneof node"],
+    ["distinct", 11, "WireDistinctNode", "oneof node"],
+    ["union_all", 13, "WireUnionNode", "oneof node"],
     ["partition_by", 14, "WirePartitionByNode", "oneof node"],
   ],
   WireWriteTarget: [

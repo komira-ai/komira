@@ -8,7 +8,10 @@ file of the tree, a library file under src/ that names a concrete runtime type
 `AwsLambdaRuntime`, `WorkStealingRuntime`) in code is a finding, unless its
 package is a row of the known-uses file (`known`, its path in the tree), which
 lists the packages that named one when the lint landed. The file only shrinks:
-a row whose package names none is a finding too. `not_read` names the packages
+a row whose package names none is a finding too, and a row added is refused by
+the pull request's check, which reads the file at the change base and at HEAD
+(tools/build/ci/change/change.zig, `only_shrinks`): a build sees one tree, not
+the base's copy. `not_read` names the packages
 the lint does not read: the one that defines the runtimes and the entry points
 that build one. The Zig tool runtime_choice_lint.zig says which files are
 library files and the file's format; it runs in a remote action with no shell,
