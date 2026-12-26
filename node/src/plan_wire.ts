@@ -195,6 +195,28 @@ const MESSAGES = {
     ["cases", 1, "WireWhenCase", "repeated"],
     ["default_expr", 2, "WireExpr", ""],
   ],
+  WireExtract: [
+    ["unit", 1, "enum", ""],
+    ["child", 2, "WireExpr", ""],
+  ],
+  WireStringOp: [
+    ["op", 1, "enum", ""],
+    ["child", 2, "WireExpr", ""],
+    ["pattern", 3, "string", ""],
+  ],
+  WireRegexp: [
+    ["op", 1, "enum", ""],
+    ["child", 2, "WireExpr", ""],
+    ["pattern", 3, "string", ""],
+    ["replacement", 4, "string", ""],
+    ["flags", 5, "string", ""],
+    ["group", 6, "int64", ""],
+    ["group_name", 7, "string", ""],
+  ],
+  WireStringFn: [
+    ["op", 1, "enum", ""],
+    ["child", 2, "WireExpr", ""],
+  ],
   WireExpr: [
     ["col_ref", 2, "WireColRef", "oneof node"],
     ["literal", 4, "WireScalar", "oneof node"],
@@ -203,6 +225,10 @@ const MESSAGES = {
     ["alias", 7, "WireAlias", "oneof node"],
     ["cast", 9, "WireCast", "oneof node"],
     ["when", 11, "WireWhen", "oneof node"],
+    ["extract", 13, "WireExtract", "oneof node"],
+    ["string_op", 17, "WireStringOp", "oneof node"],
+    ["regexp", 18, "WireRegexp", "oneof node"],
+    ["string_fn", 24, "WireStringFn", "oneof node"],
   ],
   WireAggExpr: [
     ["func", 1, "enum", ""],
@@ -257,18 +283,61 @@ const MESSAGES = {
     ["offset", 2, "int64", ""],
     ["child", 3, "WirePlan", ""],
   ],
+  WireJoinNode: [
+    ["left", 1, "WirePlan", ""],
+    ["right", 2, "WirePlan", ""],
+    ["left_on", 3, "string", "repeated"],
+    ["right_on", 4, "string", "repeated"],
+    ["join_type", 5, "enum", ""],
+    ["algo_hint", 6, "enum", ""],
+    ["has_residual", 7, "bool", ""],
+    ["residual", 8, "WireExpr", ""],
+    ["build_side", 9, "enum", ""],
+  ],
+  WireFrame: [
+    ["units", 1, "enum", ""],
+    ["start_tag", 2, "enum", ""],
+    ["start_offset", 3, "int64", ""],
+    ["end_tag", 4, "enum", ""],
+    ["end_offset", 5, "int64", ""],
+  ],
+  WirePartitionExpr: [
+    ["func", 1, "enum", ""],
+    ["column", 2, "string", ""],
+    ["offset", 3, "int64", ""],
+    ["default_value", 4, "WireScalar", ""],
+    ["has_default", 5, "bool", ""],
+    ["frame", 6, "WireFrame", ""],
+    ["alias_name", 7, "string", ""],
+  ],
+  WirePartitionByNode: [
+    ["partition_keys", 1, "string", "repeated"],
+    ["order_keys", 2, "string", "repeated"],
+    ["descending", 3, "bool", "repeated"],
+    ["partition_exprs", 4, "WirePartitionExpr", "repeated"],
+    ["child", 5, "WirePlan", ""],
+    ["nulls_first", 6, "bool", "repeated"],
+  ],
   WirePlan: [
     ["output_schema", 2, "WireSchema", ""],
     ["scan", 4, "WireScanNode", "oneof node"],
     ["filter", 5, "WireFilterNode", "oneof node"],
     ["project", 6, "WireProjectNode", "oneof node"],
     ["aggregate", 7, "WireAggregateNode", "oneof node"],
+    ["join", 8, "WireJoinNode", "oneof node"],
     ["sort", 9, "WireSortNode", "oneof node"],
     ["limit", 10, "WireLimitNode", "oneof node"],
+    ["partition_by", 14, "WirePartitionByNode", "oneof node"],
+  ],
+  WireWriteTarget: [
+    ["path", 1, "string", ""],
+    ["format", 2, "enum", ""],
+    ["codec", 3, "enum", ""],
   ],
   WirePlanEnvelope: [
     ["format_version", 1, "uint32", ""],
     ["plan", 2, "WirePlan", ""],
+    ["write_target", 3, "WireWriteTarget", ""],
   ],
 } as const satisfies Record<string, readonly Row[]>;
 
@@ -441,6 +510,72 @@ export const SCALAR_TIME_UNIT = { micro: 3 } as const;
 
 /** `ColSide`, `COL_SIDE_<NAME>`. */
 export const COL_SIDE = { none: 1 } as const;
+
+/** `ExtractField`, `EXTRACT_<NAME>`: the vocabulary's numbers, of which a frame writes the truncations. */
+export const EXTRACT = {
+  year: 1,
+  quarter: 2,
+  month: 3,
+  day: 4,
+  hour: 5,
+  minute: 6,
+  second: 7,
+  isodow: 9,
+  dayofyear: 10,
+  microsecond: 15,
+  trunc_month: 19,
+  trunc_week: 20,
+  trunc_day: 21,
+} as const;
+
+/** `StringOp`, `STR_<NAME>`. */
+export const STRING_OP = { contains: 1, starts_with: 2, ends_with: 3 } as const;
+
+/** `RegexpOp`, `REGEXP_<NAME>`: the regular expressions a frame writes. */
+export const REGEXP_OP = { replace: 3, extract: 4, split_to_array: 5, full_match: 10 } as const;
+
+/** `StringFn`, `STRFN_<NAME>`: the string functions a frame writes. */
+export const STRING_FN = { upper: 1, lower: 2, length: 6 } as const;
+
+/** `JoinType`, `JOIN_<NAME>`. */
+export const JOIN_TYPE = { inner: 1, left: 2, right: 3, full: 4, semi: 5, anti: 6, cross: 7 } as const;
+
+/** `JoinAlgo`, `JOIN_ALGO_<NAME>`: the engine picks the algorithm. */
+export const JOIN_ALGO = { auto: 1 } as const;
+
+/** `WindowFn`, `PF_<NAME>`: the window functions a frame writes. */
+export const WINDOW_FN = {
+  row_number: 1,
+  rank: 2,
+  dense_rank: 3,
+  lag: 11,
+  lead: 12,
+  first_value: 13,
+  last_value: 14,
+  sum: 21,
+  avg: 22,
+  count: 23,
+  min: 24,
+  max: 25,
+} as const;
+
+/** `FrameUnits`, `FRAME_UNITS_<NAME>`. */
+export const FRAME_UNITS = { rows: 1, range: 2 } as const;
+
+/** `FrameBound`, `FRAME_BOUND_<NAME>`. */
+export const FRAME_BOUND = {
+  unbounded_preceding: 1,
+  preceding: 2,
+  current_row: 3,
+  following: 4,
+  unbounded_following: 5,
+} as const;
+
+/** `WriteFormat`, `WFMT_<NAME>`. */
+export const WRITE_FORMAT = { parquet: 1, csv: 2, jsonl: 3 } as const;
+
+/** `WriteCompression`, `WCOMP_<NAME>`. */
+export const WRITE_CODEC = { snappy: 1, uncompressed: 2, zstd: 3, gzip: 4, lz4: 5 } as const;
 
 /** `SourceOrientation`, `SOURCE_KIND_<NAME>`. */
 export const SOURCE_KIND = { columnar: 1, row: 2 } as const;

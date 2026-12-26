@@ -1,0 +1,13 @@
+{
+  "ociVersion": "1.0.0",
+  "id": "lease-1-2",
+  "pid": 48213,
+  "status": "running",
+  "bundle": "/scratch/lease-1-2/bundle",
+  "rootfs": "/scratch/oci-images/aaaa/rootfs",
+  "created": "2026-12-01T10:00:00.123456789Z",
+  "owner": "",
+  "annotations": {
+    "io.example.note": "x"
+  }
+}

@@ -9,13 +9,20 @@
 # path open what they name (checked by inode). In root, `..` stays at the
 # root and an absolute link is read inside it. A missing name, a file opened
 # as a directory, CREATE and a NUL byte are refused, each by exact text.
+#
+# openat2(2) and O_PATH are Linux's, and on macOS openat2 raises ENOSYS. The
+# case `test_openat2_on_this_platform` checks that on macOS (and that CREATE
+# and a NUL byte are still refused first, with EINVAL); the other cases
+# return at once there, saying so on standard output.
 # =============================================================================
 
+from std.ffi import ErrNo
 from std.os import mkdir
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true
 
 from libc.at_calls import OpenFlags, Resolve, at_cwd, openat, openat2, symlinkat
-from libc.errno_text import _errno_name
+from libc.errno_text import _errno_name, _errno_text
 from libc.file_calls import fstat
 from libc.owned_fd import OwnedFd
 from libc.posix import _read_env
@@ -72,7 +79,22 @@ def _tail(e: SysError) -> String:
     return _errno_name(e.code) + " (errno " + String(Int(e.code)) + ")"
 
 
+def _skipped_on_macos(test_name: String) -> Bool:
+    comptime if CompilationTarget.is_macos():
+        print(
+            test_name
+            + ": skipped on macOS, where openat2(2) and O_PATH do not exist"
+            " (test_openat2_on_this_platform checks that openat2 raises ENOSYS"
+            " there)"
+        )
+        return True
+    else:
+        return False
+
+
 def test_openat2_beneath_refuses_dot_dot() raises:
+    if _skipped_on_macos("test_openat2_beneath_refuses_dot_dot"):
+        return
     var d = _scratch("dotdot")
     var root = _open_root(d)
     var up = _error(root.raw(), "..", _dir_path(), Resolve.BENEATH)
@@ -96,6 +118,8 @@ def test_openat2_beneath_refuses_dot_dot() raises:
 
 
 def test_openat2_beneath_refuses_absolute_paths_and_links_out() raises:
+    if _skipped_on_macos("test_openat2_beneath_refuses_absolute_paths_and_links_out"):
+        return
     var d = _scratch("links")
     var root = _open_root(d)
     var absolute = _error(root.raw(), d + "/root/sub", _dir_path(), Resolve.BENEATH)
@@ -115,6 +139,8 @@ def test_openat2_beneath_refuses_absolute_paths_and_links_out() raises:
 
 
 def test_openat2_opens_the_directory_itself_for_an_empty_path() raises:
+    if _skipped_on_macos("test_openat2_opens_the_directory_itself_for_an_empty_path"):
+        return
     var d = _scratch("empty")
     var root = _open_root(d)
     var itself = openat2(root.raw(), "", _dir_path(), Resolve.BENEATH)
@@ -128,6 +154,8 @@ def test_openat2_opens_the_directory_itself_for_an_empty_path() raises:
 
 
 def test_openat2_in_root_reads_the_tree_as_slash() raises:
+    if _skipped_on_macos("test_openat2_in_root_reads_the_tree_as_slash"):
+        return
     var d = _scratch("in_root")
     var root = _open_root(d)
     var up = openat2(root.raw(), "..", _dir_path(), Resolve.IN_ROOT)
@@ -151,6 +179,8 @@ def test_openat2_in_root_reads_the_tree_as_slash() raises:
 
 
 def test_openat2_refuses_a_file_as_a_directory_create_and_a_nul() raises:
+    if _skipped_on_macos("test_openat2_refuses_a_file_as_a_directory_create_and_a_nul"):
+        return
     var d = _scratch("refusals")
     var root = _open_root(d)
     var file = _error(root.raw(), "file", OpenFlags.DIRECTORY, Resolve.BENEATH)
@@ -172,6 +202,43 @@ def test_openat2_refuses_a_file_as_a_directory_create_and_a_nul() raises:
     _ = root^
 
 
+def test_openat2_on_this_platform() raises:
+    var d = _scratch("platform")
+    # A directory opened to read, which macOS can open as well (no O_PATH).
+    var read_dir = OpenFlags.DIRECTORY | OpenFlags.READ_ONLY
+    var root = openat(at_cwd(), d + "/root", read_dir | OpenFlags.NO_FOLLOW)
+    var fd = "openat2(fd " + String(Int(root.raw())) + ", 'sub', "
+    comptime if CompilationTarget.is_macos():
+        var enosys = _errno_text(Int32(Int(ErrNo.ENOSYS.value)))
+        var beneath = _error(root.raw(), "sub", read_dir, Resolve.BENEATH)
+        assert_true(beneath.errno == Errno.ENOSYS, String(beneath))
+        assert_equal(String(beneath), fd + "beneath): " + enosys)
+        var in_root = _error(root.raw(), "sub", read_dir, Resolve.IN_ROOT)
+        assert_true(in_root.errno == Errno.ENOSYS, String(in_root))
+        assert_equal(String(in_root), fd + "in root): " + enosys)
+    else:
+        var beneath = openat2(root.raw(), "sub", read_dir, Resolve.BENEATH)
+        assert_equal(_inode_of(beneath), _inode_at(d + "/root/sub"))
+        _ = beneath^
+        var in_root = openat2(root.raw(), "sub", read_dir, Resolve.IN_ROOT)
+        assert_equal(_inode_of(in_root), _inode_at(d + "/root/sub"))
+        _ = in_root^
+    # Refused before the platform's call, on both.
+    var create = _error(
+        root.raw(), "new", OpenFlags.CREATE | OpenFlags.WRITE_ONLY, Resolve.BENEATH
+    )
+    assert_equal(
+        String(create),
+        "openat2(fd " + String(Int(root.raw())) + ", 'new', beneath): EINVAL"
+        " (errno 22)",
+    )
+    var nul = _error(root.raw(), "a" + chr(0) + "b", read_dir, Resolve.IN_ROOT)
+    assert_equal(
+        String(nul), "openat2: the path holds a NUL byte: EINVAL (errno 22)"
+    )
+    _ = root^
+
+
 def main() raises:
     var suite = TestSuite()
     suite.test[test_openat2_beneath_refuses_dot_dot]()
@@ -179,4 +246,5 @@ def main() raises:
     suite.test[test_openat2_opens_the_directory_itself_for_an_empty_path]()
     suite.test[test_openat2_in_root_reads_the_tree_as_slash]()
     suite.test[test_openat2_refuses_a_file_as_a_directory_create_and_a_nul]()
+    suite.test[test_openat2_on_this_platform]()
     suite^.run()
