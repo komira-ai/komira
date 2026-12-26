@@ -44,9 +44,11 @@ the frame is refused at the terminal; assign the computed column first.
 
 `.dt` builds `year`, `quarter`, `month`, `day`, `dayofweek` (Monday is 0),
 `dayofyear` of a timestamp or a date, `hour`, `minute`, `second` and
-`microsecond` (the part of the second, as pandas) of a timestamp only, each int64,
-`floor(freq)` of a timestamp to one fixed unit, and `date`, the day of a
-timestamp as a date32 (a date32 Series is its own `date`).
+`microsecond` (the part of the second, as pandas) of a timestamp only, each int64;
+`day_name()` and `month_name()` of a timestamp or a date, the English name
+('Monday', 'October') as a string; `floor(freq)` of a timestamp to one fixed
+unit; and `date`, the day of a timestamp as a date32 (a date32 Series is its
+own `date`).
 
 `s.dt` of a duration column (`b - a` of two dates or two timestamps) is a
 `TimedeltaMethods`: `days`, the whole days rounded toward minus infinity as
@@ -595,6 +597,14 @@ def _dayofweek(child: _ops.Node) -> _ops.Node:
     return _ops.Arith("sub", _ops.Extract("isodow", child), _ops.Lit(1))
 
 
+def _check_locale(locale: object, verb: str) -> None:
+    if locale is not None:
+        raise UnsupportedOperation(
+            f"{verb}(locale={locale!r}) is not supported: the engine names days and months in English "
+            "only; leave locale out"
+        )
+
+
 class DatetimeMethods(_Accessor):
     """`s.dt` of a timestamp or date32 Series."""
 
@@ -614,6 +624,20 @@ class DatetimeMethods(_Accessor):
     weekday = _part("weekday", _dayofweek)
     dayofyear = _part("dayofyear", _extract("dayofyear"))
     day_of_year = _part("day_of_year", _extract("dayofyear"))
+
+    def day_name(self, locale: str | None = None) -> Series:
+        """The English name of each value's weekday ('Monday' .. 'Sunday'),
+        a string Series; a missing value gives a missing name."""
+        child = self._child()
+        _check_locale(locale, ".dt.day_name")
+        return self._derive(_ops.Extract("dayname", child))
+
+    def month_name(self, locale: str | None = None) -> Series:
+        """The English name of each value's month ('January' .. 'December'),
+        a string Series; a missing value gives a missing name."""
+        child = self._child()
+        _check_locale(locale, ".dt.month_name")
+        return self._derive(_ops.Extract("monthname", child))
 
     @property
     def date(self) -> Series:

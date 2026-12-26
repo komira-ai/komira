@@ -1,6 +1,6 @@
 # How do I extract year, month and weekday from a date column?
 
-`year(d)`, `month(d)` and `isodow(d)` (Monday is 1, Sunday 7) read the parts of a date column; the weekday as a name, `dayname`, is not available yet.
+`year(d)`, `month(d)` and `isodow(d)` (Monday is 1, Sunday 7) read the parts of a date column, and `dayname(d)` and `monthname(d)` give the weekday and the month as a name.
 
 The statements are [example.sql](example.sql). komira's tests run them with `run_sql.py` against the built wheel and with `run_sql.ts` against the built npm package, and hold what each prints to [expected_output.txt](expected_output.txt), byte for byte.
 
@@ -12,7 +12,7 @@ To run the statements:
 
 ## Notes
 
-- This form is partial: the weekday as a name (`Monday`) is not available yet. `dayname()` and `monthname()` are refused by name (komira-ai/komira#2393); `probe_dayname.sql` beside this page tries `dayname` and must fail with the line of `probe_dayname.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it. Until then, map the number to a name with `CASE`, as the example labels weekend days.
+- `dayname` and `monthname` give English names whatever the locale, as DuckDB's do: `Monday` to `Sunday` and `January` to `December`. A timestamp gives the name of its date, and a NULL date gives NULL.
 - A CSV column whose every value is `YYYY-MM-DD` is read as a date, so no conversion is needed first.
 - The weekday number depends on the spelling: `isodow` counts Monday as 1 and Sunday as 7, while `dayofweek` (also `weekday`) counts Sunday as 0 and Saturday as 6. Row 3 is a Sunday and shows both.
 - `quarter`, `dayofyear` and `week` read a date too, and for a timestamp column `hour`, `minute` and `second`. Every part is an integer.
