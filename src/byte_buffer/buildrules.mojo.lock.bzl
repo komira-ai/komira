@@ -8,7 +8,7 @@ MANIFEST_SHA256 = {
     "../atomic_alias/mopm.toml": "397daeb6e28dc079575eeb7efc7155ab0afc5eecf3a9c888e95201b1fe5e3f7c",
     "../fork_join/mopm.toml": "c2d13f541439271aee01128eb53eb39398ce9e7ca1d3d9baf710b1b3f19a3978",
     "../host_probe/mopm.toml": "420afc534dca76710fb278af369b7829eeea599e7959ad95c8d07316f3c9f33a",
-    "../libc/mopm.toml": "5d4d8acd8da37c939bc51304206d5703dc42ae6790cc018bfe937559ce5e3d02",
+    "../libc/mopm.toml": "bc5c467a2fd816dfac9fd4112b6cc9ccb34dd7802f6896e48c184eac420dc1db",
     "../simd_ops/mopm.toml": "247b0195039f9478b16cf99fc3e4c13adeebd7c6a468301a2e0c372d63a6420d",
     "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
     "mopm.lock": "e8d12dbfb31c553ab4a68c93f4e709673dff5a08c6ad03261fbf094e441cd652",
@@ -467,7 +467,7 @@ GRAPH_JSON = r'''{
       "kind": "native",
       "soname": "libkomira_libc_posix.a",
       "srcs": [
-        {"path": "src/libc/native/komira_libc_at.c", "sha256": "f85e60a5feecc22240305b06805c85ea518f680b5e2da05c49e5d4ea322df656"},
+        {"path": "src/libc/native/komira_libc_at.c", "sha256": "227af7c72b519c47c1255cbd39fe00e1d79d96a276a9649ebe64bdb38ea18e39"},
         {"path": "src/libc/native/komira_libc_datagram.c", "sha256": "07aa90bd54b4fa2b62d9dd2d4498835065aa56ebb2baa5a78f4d2595ba99da5a"},
         {"path": "src/libc/native/komira_libc_host.c", "sha256": "5ed49efed20a6b94036b814f5a7ecf1e6f5e8c5a10552c416aeba4a3ba3eb313"},
         {"path": "src/libc/native/komira_libc_posix.c", "sha256": "2feffefd09cf01ec5de7884ebbee274c45ab56bf29c224f7bcdc6acc169f68c8"}
@@ -475,7 +475,7 @@ GRAPH_JSON = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "2ecf04b0adf9894569a662eb5f17d59e04789d9d6358402727e9a45029f3a6a7"
+      "key": "023f723328b19e15915b3bc50d88d0bb85fae55b0eea1cfef8b9f77fc38f2bfe"
     }
   ]
 }
@@ -934,7 +934,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "kind": "native",
       "soname": "libkomira_libc_posix.a",
       "srcs": [
-        {"path": "src/libc/native/komira_libc_at.c", "sha256": "f85e60a5feecc22240305b06805c85ea518f680b5e2da05c49e5d4ea322df656"},
+        {"path": "src/libc/native/komira_libc_at.c", "sha256": "227af7c72b519c47c1255cbd39fe00e1d79d96a276a9649ebe64bdb38ea18e39"},
         {"path": "src/libc/native/komira_libc_datagram.c", "sha256": "07aa90bd54b4fa2b62d9dd2d4498835065aa56ebb2baa5a78f4d2595ba99da5a"},
         {"path": "src/libc/native/komira_libc_host.c", "sha256": "5ed49efed20a6b94036b814f5a7ecf1e6f5e8c5a10552c416aeba4a3ba3eb313"},
         {"path": "src/libc/native/komira_libc_posix.c", "sha256": "2feffefd09cf01ec5de7884ebbee274c45ab56bf29c224f7bcdc6acc169f68c8"}
@@ -942,7 +942,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "619d69ca216410422ecfc5b7cc5fa786d0364253ed9c31e7205ee88b4228d6fe"
+      "key": "ab3be28009bd84ecf0e5f70941a37a41357db34af0b73f4efa7085f6a33df937"
     }
   ]
 }
@@ -1398,7 +1398,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "kind": "native",
       "soname": "libkomira_libc_posix.a",
       "srcs": [
-        {"path": "src/libc/native/komira_libc_at.c", "sha256": "f85e60a5feecc22240305b06805c85ea518f680b5e2da05c49e5d4ea322df656"},
+        {"path": "src/libc/native/komira_libc_at.c", "sha256": "227af7c72b519c47c1255cbd39fe00e1d79d96a276a9649ebe64bdb38ea18e39"},
         {"path": "src/libc/native/komira_libc_datagram.c", "sha256": "07aa90bd54b4fa2b62d9dd2d4498835065aa56ebb2baa5a78f4d2595ba99da5a"},
         {"path": "src/libc/native/komira_libc_host.c", "sha256": "5ed49efed20a6b94036b814f5a7ecf1e6f5e8c5a10552c416aeba4a3ba3eb313"},
         {"path": "src/libc/native/komira_libc_posix.c", "sha256": "2feffefd09cf01ec5de7884ebbee274c45ab56bf29c224f7bcdc6acc169f68c8"}
@@ -1406,7 +1406,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "3d8a1d9cb5a2f9650fdbee414b42d8af628bd8def31c0bc08c61ca47e650cddc"
+      "key": "4c95ec3474396392677b4f2dd4221eaac7df7b0ec1d9d1cd3ea6ed87630115a1"
     }
   ]
 }

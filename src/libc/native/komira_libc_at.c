@@ -1,13 +1,15 @@
 // Fixed-arity C wrappers over the calls relative to a directory descriptor
 // (the *at family and openat2) and over the calls on an open file and its
 // file system (fstat, fchown, fchmod, statfs, fstatfs), which the libc
-// package's at_calls.mojo and file_calls.mojo make; and the map from a
+// package's at_calls.mojo and file_calls.mojo make; over getxattr
+// (xattr_calls.mojo) and ioctl (ioctl_calls.mojo); and the map from a
 // platform's errno to the kind every platform shares (sys_error.mojo).
 //
-// Why wrappers: openat is variadic in C, and a Mojo `external_call` cannot
-// pass arguments through a C variadic ABI safely. The open flags, the
-// resolve scopes and the errno kinds are this package's own numbers, mapped
-// here to the platform's, so no platform constant is spelled in Mojo.
+// Why wrappers: openat and ioctl are variadic in C, and a Mojo
+// `external_call` cannot pass arguments through a C variadic ABI safely.
+// The open flags, the resolve scopes and the errno kinds are this package's
+// own numbers, mapped here to the platform's, so no platform constant is
+// spelled in Mojo.
 //
 // Each call returns 0 or the positive errno, read right after the call; a
 // call that opens returns the descriptor or -errno. A call interrupted by a
@@ -35,15 +37,22 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 
 #if defined(__linux__)
+#include <linux/ethtool.h>
+#include <linux/ioctl.h>
 #include <linux/magic.h>
 #include <linux/openat2.h>
+#include <linux/sockios.h>
+#include <net/if.h>
 #include <sys/statfs.h>
 #include <sys/syscall.h>
 #else
@@ -442,5 +451,186 @@ int komira_libc_fstatfs(int fd, long long *out2) {
         return errno;
     }
     fs_type_facts(&st, out2);
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Extended attributes and ioctl.
+// ---------------------------------------------------------------------------
+
+// The size of the value of the extended attribute `name` of `path` itself (a
+// symbolic link is not followed), into `*size`, or -1 there when the file
+// does not carry it (ENODATA on Linux, ENOATTR on macOS). Returns 0, or the
+// errno of any other failure.
+int komira_libc_getxattr_size(const char *path, const char *name,
+                              long long *size) {
+    ssize_t n;
+    do {
+#if defined(__APPLE__)
+        n = getxattr(path, name, NULL, 0, 0, XATTR_NOFOLLOW);
+#else
+        // The system call, not glibc's lgetxattr, which the archive check's
+        // list of the C library at the floor does not name.
+        n = (ssize_t)syscall(SYS_lgetxattr, path, name, NULL, (size_t)0);
+#endif
+    } while (n < 0 && errno == EINTR);
+    if (n >= 0) {
+        *size = (long long)n;
+        return 0;
+    }
+#if defined(__APPLE__)
+    if (errno == ENOATTR) {
+#else
+    if (errno == ENODATA) {
+#endif
+        *size = -1;
+        return 0;
+    }
+    return errno;
+}
+
+// The size of the argument the ioctl request number `request` encodes:
+// Linux's _IOC_SIZE, macOS's IOCPARM_LEN; 0 for a request that encodes none
+// (an old Linux request such as FIONREAD, 0x541B).
+long long komira_libc_ioctl_size(unsigned long long request) {
+#if defined(__APPLE__)
+    return (long long)IOCPARM_LEN((unsigned long)request);
+#else
+    return (long long)_IOC_SIZE((unsigned long)request);
+#endif
+}
+
+// The requests of `IoctlRequest` in ioctl_calls.mojo, as this platform
+// numbers them; 0 for one the platform does not have (SIOCETHTOOL on macOS).
+#define KOMIRA_IOCTL_FIONREAD 1
+#define KOMIRA_IOCTL_TIOCGWINSZ 2
+#define KOMIRA_IOCTL_SIOCETHTOOL 3
+unsigned long long komira_libc_ioctl_request(int ours) {
+    switch (ours) {
+        case KOMIRA_IOCTL_FIONREAD: return (unsigned long long)FIONREAD;
+        case KOMIRA_IOCTL_TIOCGWINSZ: return (unsigned long long)TIOCGWINSZ;
+#if defined(SIOCETHTOOL)
+        case KOMIRA_IOCTL_SIOCETHTOOL: return (unsigned long long)SIOCETHTOOL;
+#endif
+        default: return 0;
+    }
+}
+
+// The directions of `IoctlDirection` in ioctl_calls.mojo.
+#define KOMIRA_IOCTL_NONE 0
+#define KOMIRA_IOCTL_READ 1
+#define KOMIRA_IOCTL_WRITE 2
+#define KOMIRA_IOCTL_READ_WRITE 3
+
+// The request number the platform's own macros give for the direction
+// `ours`, the type `type`, the number `nr` and an argument of `size` bytes
+// (Linux _IOC, macOS _IOC with IOC_OUT, IOC_IN and IOC_VOID), into `*out`:
+// what _IOR, _IOW, _IOWR and _IO write in C. READ is the kernel writing the
+// argument (_IOR), WRITE the kernel reading it (_IOW). Returns 0, or EINVAL
+// for a direction this package does not name or a size the encoding cannot
+// hold.
+int komira_libc_ioctl_encode(int ours, unsigned int type, unsigned int nr,
+                             unsigned long long size,
+                             unsigned long long *out) {
+    unsigned long dir;
+#if defined(__APPLE__)
+    switch (ours) {
+        case KOMIRA_IOCTL_NONE: dir = IOC_VOID; break;
+        case KOMIRA_IOCTL_READ: dir = IOC_OUT; break;
+        case KOMIRA_IOCTL_WRITE: dir = IOC_IN; break;
+        case KOMIRA_IOCTL_READ_WRITE: dir = IOC_INOUT; break;
+        default: return EINVAL;
+    }
+    if (size > IOCPARM_MASK) {
+        return EINVAL;
+    }
+#else
+    switch (ours) {
+        case KOMIRA_IOCTL_NONE: dir = _IOC_NONE; break;
+        case KOMIRA_IOCTL_READ: dir = _IOC_READ; break;
+        case KOMIRA_IOCTL_WRITE: dir = _IOC_WRITE; break;
+        case KOMIRA_IOCTL_READ_WRITE: dir = _IOC_READ | _IOC_WRITE; break;
+        default: return EINVAL;
+    }
+    if (size >= (1ULL << _IOC_SIZEBITS)) {
+        return EINVAL;
+    }
+#endif
+    *out = (unsigned long long)_IOC(dir, type & 0xff, nr & 0xff,
+                                    (unsigned long)size);
+    return 0;
+}
+
+// The `cmd` of ETHTOOL_GLINK (linux/ethtool.h), the link state an
+// SIOCETHTOOL request reads; 0 on a platform without ethtool. Only the tests
+// of ioctl_calls ask it.
+unsigned int komira_libc_ethtool_glink(void) {
+#if defined(__linux__)
+    return ETHTOOL_GLINK;
+#else
+    return 0;
+#endif
+}
+
+// The size of a struct ifreq and the offset of its `ifr_data`, the shape
+// of an SIOCETHTOOL argument; 0 for both on a platform without ethtool.
+// Only the tests of ioctl_calls ask them.
+long long komira_libc_ifreq_bytes(void) {
+#if defined(__linux__)
+    return (long long)sizeof(struct ifreq);
+#else
+    return 0;
+#endif
+}
+
+long long komira_libc_ifreq_data_offset(void) {
+#if defined(__linux__)
+    return (long long)offsetof(struct ifreq, ifr_data);
+#else
+    return 0;
+#endif
+}
+
+// ioctl(2) of `fd` with `request` and the address of `block` (`len` bytes).
+// For each of the two attached buffers whose offset is not negative, the
+// address of the buffer is written into `block` at that offset before the
+// call and zeroed there after it. Writes the call's return into `*result`
+// and returns 0, or the errno: EINVAL, before any call, for a block smaller
+// than the size the request encodes or an address that does not fit in it.
+int komira_libc_ioctl(int fd, unsigned long long request,
+                      unsigned char *block, long long len, long long off0,
+                      unsigned char *buf0, long long off1,
+                      unsigned char *buf1, long long *result) {
+    long long offs[2] = {off0, off1};
+    unsigned char *bufs[2] = {buf0, buf1};
+    const long long word = (long long)sizeof(void *);
+    if (len < 0 || komira_libc_ioctl_size(request) > len) {
+        return EINVAL;
+    }
+    for (int i = 0; i < 2; i++) {
+        if (offs[i] >= 0 && offs[i] > len - word) {
+            return EINVAL;
+        }
+    }
+    for (int i = 0; i < 2; i++) {
+        if (offs[i] >= 0) {
+            memcpy(block + offs[i], &bufs[i], sizeof(void *));
+        }
+    }
+    int rc;
+    do {
+        rc = ioctl(fd, (unsigned long)request, block);
+    } while (rc < 0 && errno == EINTR);
+    int e = rc < 0 ? errno : 0;
+    static const unsigned char zero[sizeof(void *)] = {0};
+    for (int i = 0; i < 2; i++) {
+        if (offs[i] >= 0) {
+            memcpy(block + offs[i], zero, sizeof(void *));
+        }
+    }
+    if (e != 0) {
+        return e;
+    }
+    *result = rc;
     return 0;
 }

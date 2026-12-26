@@ -1,6 +1,6 @@
 # libc
 
-The libc and POSIX layer every package shares: one getenv, the access probes and pthread_self, file and memory-map syscall wrappers with the C shim symbols they call, chunked large writes, RAII file descriptor, Unix sockets with descriptor passing, pipes and splice, the *at calls and openat2, ids, limits, signals and execv, namespaces and the mount API, and the XFS project quota.
+The libc and POSIX layer every package shares: one getenv, the access probes and pthread_self, file and memory-map syscall wrappers with the C shim symbols they call, chunked large writes, RAII file descriptor, Unix sockets with descriptor passing, pipes and splice, the *at calls and openat2, ids, limits, signals and execv, namespaces and the mount API, the XFS project quota, the trusted open, extended attribute sizes, and ioctl with attached buffers.
 
 `getenv` is declared here and nowhere else, so a program never links two
 conflicting declarations of it, and the `komira_*` C shim symbols are defined
@@ -44,6 +44,25 @@ each name from its module:
   the directory as `/`; `mkdirat`, which answers `MkdirAnswer.EXISTS` for a
   name that is taken, `unlinkat`, `renameat`, `symlinkat`, `fstatat` (`None`
   for a missing name; no link is followed), `fchownat` and `fchmodat`.
+- `libc.trusted_open`: `open_trusted`, which opens a file for reading
+  only if it is a regular file whose owner and permission bits keep a
+  `TrustRule` (an owner, the bits it forbids, the bits it requires): a
+  symbolic link is refused, not followed, a FIFO is refused without waiting
+  for a writer, and the checks are made on the open descriptor. Each
+  refusal is a `TrustError` whose `TrustRefusal` names it (`LINK`,
+  `NOT_REGULAR`, `OWNER`, `MODE`, or `SYSTEM` with the `SysError`).
+- `libc.xattr_calls`: `getxattr_size`, the size of an extended attribute
+  of a path, a link asked itself and not followed; `None` when the file
+  does not carry it.
+- `libc.ioctl_calls`: `ioctl` with an `IoctlArg`: a byte block whose
+  address the request takes, and up to `IOCTL_MAX_ATTACHED` attached
+  buffers whose addresses are written into the block for the call (a
+  request whose argument points to other buffers, such as the Linux IPMI
+  device's). A block smaller than the size the request number encodes is
+  refused before the call. Request numbers come from the platform's
+  headers: `IoctlRequest` (`FIONREAD`, `TIOCGWINSZ`, `SIOCETHTOOL`) and
+  `ioctl_request`, which encodes an `IoctlDirection`, a group, a number and
+  a size as C's `_IOR` and its kin do.
 - `libc.dir_walk`: `list_dir`, the entries of one directory in byte
   order of their names, and `walk_dir`, every entry below a root by relative
   path, bottom-up; each `DirEntry` carries the `lstat` facts, and no symbolic
@@ -90,8 +109,8 @@ each name from its module:
   refused), and `execv`. The
   id and priority setters are Linux's; macOS answers ENOSYS.
 - `libc.sys_error`: `SysError`, the error `at_calls`, `file_calls`,
-  `mount_calls`, `namespaces`, `process_calls` and `xfs_quota`
-  raise: the call with its arguments, the errno, and its `Errno` kind, the
+  `ioctl_calls`, `mount_calls`, `namespaces`, `process_calls`,
+  `xattr_calls` and `xfs_quota` raise (and `trusted_open` carries): the call with its arguments, the errno, and its `Errno` kind, the
   same on every platform, which a caller branches on
   (`e.errno == Errno.ELOOP`).
 - `libc.udp_socket`: IPv4 UDP sockets: `udp_bind` binds one to a
@@ -112,9 +131,10 @@ each name from its module:
   over the variadic and platform-width POSIX calls, including the read-only
   memory-map, `munmap` and `madvise` wrappers `byte_buffer` calls, and the
   socket, pipe and splice wrappers, which return `-errno` on failure.
-  `native/komira_libc_at.c` holds the wrappers of `at_calls` and
-  `file_calls` and the errno names and kinds; `native/komira_libc_datagram.c`
-  those of `udp_socket` and `unix_datagram`; `native/komira_libc_host.c`
+  `native/komira_libc_at.c` holds the wrappers of `at_calls`,
+  `file_calls`, `ioctl_calls` and `xattr_calls` and the errno names and
+  kinds; `native/komira_libc_datagram.c` those of `udp_socket` and
+  `unix_datagram`; `native/komira_libc_host.c`
   those of `mount_calls`, `namespaces`, `process_calls` and `xfs_quota`. Every platform constant (flags, resolve scopes, signals,
   limits, errno kinds) is mapped there from this package's own numbers.
 
@@ -626,6 +646,92 @@ comptime if CompilationTarget.is_linux():
         rmdir(dir)
 ```
 
+A file the host trusts is opened with `open_trusted`: here a file only its
+owner may write. A symbolic link to it is refused by name, not followed;
+the file itself opens. A fresh file carries no extended attribute.
+`ioctl` with FIONREAD writes the count of bytes waiting in a pipe into its
+block, and a block can carry the address of an attached buffer, which
+`attach` refuses to place over another:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from std.os import remove, rmdir
+from std.os.path import exists
+from std.tempfile import mkdtemp
+from libc.at_calls import at_cwd, fchmodat, symlinkat
+from libc.fd_write_all import write_all_fd
+from libc.ioctl_calls import (
+    IoctlArg,
+    IoctlDirection,
+    IoctlRequest,
+    ioctl,
+    ioctl_request,
+)
+from libc.pipe import make_pipe
+from libc.process_calls import geteuid
+from libc.trusted_open import TrustRefusal, TrustRule, open_trusted
+from libc.xattr_calls import getxattr_size
+
+var dir = mkdtemp()
+var path = dir + "/hostkeeper.toml"
+var link = dir + "/link"
+try:
+    with open(path, "w") as f:
+        f.write("trusted")
+    fchmodat(at_cwd(), path, 0o644)  # whatever the umask gave it
+    var rule = TrustRule(owner=geteuid(), forbidden=0o022)
+    var fd = open_trusted(path, rule)
+    _ = fd^
+
+    symlinkat(path, at_cwd(), link)
+    var refused = TrustRefusal.SYSTEM
+    try:
+        _ = open_trusted(link, rule)
+    except e:
+        refused = e.refusal
+    assert_true(refused == TrustRefusal.LINK)
+
+    var size = Optional[Int](0)
+    try:
+        size = getxattr_size(path, "user.komira-example")
+    except e:
+        size = None  # a file system that keeps no attributes: ENOTSUP
+    assert_false(Bool(size))
+
+    var p = make_pipe()
+    var hello = List[UInt8]()
+    for b in "hello".as_bytes():
+        hello.append(b)
+    _ = write_all_fd(p.write_end.raw(), Span(hello), "pipe")
+    var count = IoctlArg(List[UInt8](length=4, fill=UInt8(0)))
+    _ = ioctl(p.read_end.raw(), IoctlRequest.FIONREAD.number(), count)
+    _ = p^
+    assert_equal(Int(count.block[0]), 5)
+
+    # A block whose first 8 bytes are to hold the address of a buffer, as
+    # an `ipmi_req` holds its message data; the request it would go with
+    # is built from the platform's macros.
+    var request = IoctlArg(List[UInt8](length=16, fill=UInt8(0)))
+    request.attach(0, List[UInt8](length=32, fill=UInt8(0)))
+    assert_equal(request.attached_count(), 1)
+    assert_equal(len(request.attached(0)), 32)
+    var overlapping = False
+    try:
+        request.attach(4, List[UInt8](length=1, fill=UInt8(0)))
+    except e:
+        overlapping = True
+    assert_true(overlapping)
+    var number = ioctl_request(
+        IoctlDirection.READ, UInt8(ord("i")), 13, len(request.block)
+    )
+    assert_true(number != 0)
+finally:
+    for name in [link, path]:
+        if exists(name):
+            remove(name)
+    rmdir(dir)
+```
+
 A UDP datagram goes from one socket to another on loopback, and the receive
 names its sender; a socket that may broadcast says so when it is bound. A
 service tells the socket at a path that it is ready with one datagram that
@@ -689,13 +795,15 @@ rmdir(dir)
 | `posix_io.mojo` | `RawWriteFd` and the path helpers `fsync_path`, `fsync_dir`, `prefetch_file_into_page_cache` |
 | `process_calls.mojo` | `Resource`, `Signal`, `geteuid`, `getegid`, `setuid`, `setgid`, `setgroups`, `setrlimit`, `getpriority`, `setpriority`, `kill`, `kill_group`, `execv` |
 | `sys_error.mojo` | `Errno`, `SysError` |
+| `trusted_open.mojo` | `TrustRule`, `TrustRefusal`, `TrustError`, `open_trusted` |
 | `udp_socket.mojo` | `Ipv4Address`, `UdpEndpoint`, `ReceivedDatagram`, `udp_bind`, `udp_local`, `udp_send_to`, `udp_recv_from` |
 | `unix_datagram.mojo` | `UnixAddress`, `unix_datagram_bind`, `unix_datagram_send` |
 | `fd_write_all.mojo` | `write_all_fd` |
 | `file_calls.mojo` | `FsType`, `fstat`, `fchown`, `fchmod`, `statfs`, `fstatfs` |
+| `ioctl_calls.mojo` | `IOCTL_MAX_ATTACHED`, `IoctlRequest`, `IoctlDirection`, `ioctl_request`, `IoctlArg`, `ioctl` |
 | `mount_calls.mojo` | `MountAttrs`, `open_tree_clone`, `mount_setattr`, `move_mount` |
 | `namespaces.mojo` | `Namespace`, `NsListeners`, `unshare`, `setns`, `bind_in_netns` |
-| `native/komira_libc_at.c` | the C of `at_calls` and `file_calls`, and the errno names and kinds |
+| `native/komira_libc_at.c` | the C of `at_calls`, `file_calls`, `ioctl_calls` and `xattr_calls`, and the errno names and kinds |
 | `native/komira_libc_datagram.c` | the C of `udp_socket` and `unix_datagram` |
 | `native/komira_libc_host.c` | the C of `mount_calls`, `namespaces`, `process_calls` and `xfs_quota` |
 | `chunked_write.mojo` | `write_chunked` and `write_chunked_string` |
@@ -707,6 +815,7 @@ rmdir(dir)
 | `path_calls.mojo` | `FsUsage`, `statvfs`, `LinkAnswer`, `link_create_only`, `FileKind`, `FileStat`, `lstat`, `readlink` |
 | `native/komira_libc_posix.c` | the C shim: the `komira_*` wrappers and the memory-map counters |
 | `unix_socket.mojo` | `SocketKind`, `SocketPair`, `ReceivedFrame`, `unix_socketpair`, `unix_listen`, `unix_accept`, `unix_connect`, `send_frame`, `recv_frame` |
+| `xattr_calls.mojo` | `getxattr_size` |
 | `xfs_quota.mojo` | `FsxAttr`, `ProjectQuotaState`, `ProjectQuota`, `fs_get_xattr`, `fs_set_xattr`, `xfs_quota_state`, `xfs_get_quota`, `xfs_set_limits` |
 | `pipe.mojo` | `Pipe`, `make_pipe`, `pipe_capacity`, `set_pipe_capacity`, `splice` |
 | `errno_text.mojo` | `errno_text`, and the private errno text of the errors of `fd_calls`, `path_calls`, `dir_walk` and `anonymous_map`, and of `SysError` |
