@@ -29,7 +29,10 @@ stream, on 127.0.0.1 port 0). Checked:
   before its COPY, and the coordinator's COMMIT after every worker's COPY; a
   table of 2500 pages is read in three ctid ranges and gives the table's rows;
   a snapshot the server does not know is refused by the workers and the
-  coordinator never commits.
+  coordinator never commits;
+- the stand-in records what a connection did (a refused TLS request, a
+  startup, a failed login, a SQL text) before it sends the reply to it, so a
+  test that reads a record after its call returned reads the final value.
 
 The test is outside the `run/` family because it needs the certificate and
 key as data (python/tests/BUCK, `read_postgres_test`).
@@ -44,12 +47,14 @@ the rule passes, is not read).
 import contextlib
 import logging
 import os
+import struct
 import sys
+import types
 
 import komira
 import komira.pl as kpl
 from komira import _native
-from postgres_fakes import FakePostgres
+from postgres_fakes import PROTOCOL_3, SSL_REQUEST, FakePostgres, _Handler
 
 USER = "uzr_marker"
 PASSWORD = "pw_marker_8f3a"
@@ -435,6 +440,94 @@ def test_workers_refused_the_snapshot_fail_the_read_and_the_coordinator_never_co
         assert len(coordinators) == 1 and "COMMIT" not in coordinators[0], coordinators
 
 
+# ---- the stand-in's own order: record, then reply -------------------------------
+
+
+class ScriptedClient:
+    """The socket of a handler, with the client's side of the talk scripted.
+
+    `script` holds what the client sends, each entry bytes or a function of the
+    last reply; an entry is taken when the handler has read all of the one
+    before it, and the connection ends after the last. `sent` holds each reply
+    with what `observe()` gave at the moment the handler sent it.
+    """
+
+    def __init__(self, script, observe):
+        self.script = list(script)
+        self.observe = observe
+        self.sent = []
+        self.unread = b""
+
+    def recv(self, n):
+        if not self.unread and self.script:
+            step = self.script.pop(0)
+            self.unread = step if isinstance(step, bytes) else step(self.sent[-1][0])
+        out, self.unread = self.unread[:n], self.unread[n:]
+        return out
+
+    def sendall(self, data):
+        self.sent.append((data, self.observe()))
+
+    def close(self):
+        pass
+
+
+def startup_packet(code, body=b""):
+    return struct.pack(">ii", len(body) + 8, code) + body
+
+
+def client_message(kind, body):
+    return kind + struct.pack(">i", len(body) + 4) + body
+
+
+def handle(fake, client):
+    """Serve `client` as a connection of `fake`, on this thread."""
+    _Handler(client, ("127.0.0.1", 0), types.SimpleNamespace(fake=fake))
+    assert fake.errors == [], fake.errors
+
+
+def test_the_fake_counts_a_refused_tls_request_before_it_replies():
+    with FakePostgres(PASSWORD) as fake:
+        client = ScriptedClient([startup_packet(SSL_REQUEST)], lambda: fake.refused_tls)
+        handle(fake, client)
+        assert client.sent == [(b"N", 1)], client.sent
+
+
+def test_the_fake_records_a_startup_and_a_failed_login_before_it_replies():
+    first = b"n,,n=,r=abc"
+
+    def wrong_proof(reply):
+        # AuthenticationSASLContinue: kind, length and code are 9 bytes, then "r=<nonce>,s=...".
+        nonce = reply[9:].split(b",")[0]
+        return client_message(b"p", b"c=biws," + nonce + b",p=" + b"A" * 43 + b"=")
+
+    script = [
+        startup_packet(PROTOCOL_3, b"user\0" + USER.encode() + b"\0database\0crm\0\0"),
+        client_message(b"p", b"SCRAM-SHA-256\0" + struct.pack(">i", len(first)) + first),
+        wrong_proof,
+    ]
+    with FakePostgres(PASSWORD) as fake:
+        client = ScriptedClient(script, lambda: (list(fake.startups), fake.auth_failures))
+        handle(fake, client)
+        startups = [(USER, "crm")]
+        assert [reply[:1] for reply, _ in client.sent] == [b"R", b"R", b"E"], client.sent
+        assert [seen for _, seen in client.sent] == [(startups, 0), (startups, 0), (startups, 1)], client.sent
+
+
+def test_the_fake_records_a_sql_text_before_it_replies():
+    script = [client_message(b"P", b"\0SELECT broken\0\0\0"), client_message(b"S", b""), client_message(b"Q", b"BEGIN\0"), client_message(b"X", b"")]
+    with FakePostgres(PASSWORD) as fake:
+        client = ScriptedClient(script, lambda: list(fake.sql))
+        handler = _Handler.__new__(_Handler)  # the session alone: no startup, no login
+        handler.sock = client
+        handler.log, handler.number = [], 0  # what a startup gives the connection
+        handler._serve(fake)
+        assert [reply[:1] for reply, _ in client.sent] == [b"E", b"Z", b"C"], client.sent
+        parsed = ["SELECT broken"]
+        assert [seen for _, seen in client.sent] == [parsed, parsed, parsed + ["BEGIN"]], client.sent
+        assert handler.log == parsed + ["BEGIN"], handler.log
+
+
 TESTS = [
     test_read_sql_query_reads_the_rows_over_tls_and_scram,
     test_read_sql_table_reads_the_schema_public_by_default_and_another_when_given,
@@ -453,6 +546,9 @@ TESTS = [
     test_a_table_of_2500_pages_is_read_in_three_ctid_ranges_of_one_snapshot,
     test_a_table_of_a_thousand_pages_is_one_copy_on_one_connection,
     test_workers_refused_the_snapshot_fail_the_read_and_the_coordinator_never_commits,
+    test_the_fake_counts_a_refused_tls_request_before_it_replies,
+    test_the_fake_records_a_startup_and_a_failed_login_before_it_replies,
+    test_the_fake_records_a_sql_text_before_it_replies,
 ]
 
 

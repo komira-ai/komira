@@ -2,6 +2,12 @@
 // scanParquet, scanCsv and scanNdjson, and LazyGroupBy
 // (docs/design/sql_frontend.md, slice 11).
 //
+// A frame joined with another (join.ts) reads the sources of both: `collect()`
+// reads each source once, a path read two ways being refused, and lowers the
+// other frame's verbs as its own. A sink (sink.ts) runs the plan at once and
+// writes its rows to a file through the same door, with a write target in the
+// envelope.
+//
 // A frame is a reader and the verbs called on it since, and runs nothing: a
 // verb checks its arguments, a wrong type being a TypeError and a wrong value
 // a RangeError at once, and returns a new frame. `collect()` reads the
@@ -21,15 +27,19 @@
 // reaches their output unchanged, and so do `head` and `limit`. The plan's
 // root stays the sort: a filter goes below it, and a projection too when it
 // keeps every key under its own name; over a limit, the sort is written
-// again on top. An aggregate makes the frame unordered.
+// again on top. An aggregate and a join make the frame unordered. A verb whose
+// expressions hold windows (window.ts) builds them over the plan below the
+// sort, and sorts again on top when its outputs keep every key.
 
 import { statSync } from "node:fs";
 
-import { UnsupportedOperation } from "./errors.ts";
-import { Broadcast, Expr, Scope, col as colExpr, exprParts, lenExpr } from "./expr.ts";
+import { KomiraError, UnsupportedOperation } from "./errors.ts";
+import { Expr, col as colExpr, exprParts, lenExpr } from "./expr.ts";
+import { joinPlan, joinSpec, type JoinOptions } from "./join.ts";
 import { callAsync } from "./native.ts";
 import { optionsOf } from "./options.ts";
 import {
+  boolOp,
   cast,
   col as colNode,
   columnRefs,
@@ -37,13 +47,18 @@ import {
   envelope,
   planFields,
   same,
+  type Item,
   type Node,
   type Plan,
   type SortKey,
+  type WriteTarget,
 } from "./plan_tree.ts";
 import { decode, encode, type Message } from "./plan_wire.ts";
 import { resultOf, type Result } from "./result.ts";
+import { Broadcast, Scope, Windows } from "./scope.ts";
 import { defaultSessionOf, filePath, Session, sessionCalls } from "./session.ts";
+import { csvTarget, ndjsonTarget, parquetTarget, type SinkCsvOptions, type SinkNdJsonOptions, type SinkParquetOptions } from "./sink.ts";
+import { carriedBy, windowed } from "./window.ts";
 
 // ---- the source a frame reads ------------------------------------------------------
 
@@ -276,6 +291,28 @@ function rowVerb(before: State, plan: Plan): State {
   return keys === null ? { plan, order: null } : { plan: sortNode(plan, keys), order: keys };
 }
 
+/** A scope of the frame's columns that gathers windows, and its windows: the scope of a filter's, a select's and a withColumns' expressions. */
+function rowsScope(state: State, verb: string, names: readonly string[]): [Scope, Windows] {
+  const fields = planFields(state.plan);
+  const windows = new Windows(fields, state.order, verb);
+  const scope = new Scope(fields, verb, "row", windows);
+  scope.reserve(names);
+  return [scope, windows];
+}
+
+/**
+ * The state of `build(plan)` over the frame's plan below its sort with the
+ * columns `windows` gathered: ordered when the outputs `items` keep every
+ * sort key, sorted again on top.
+ */
+function windowedState(state: State, windows: Windows, build: (plan: Plan) => Plan, items: readonly (readonly [string, Node])[]): State {
+  const plan = build(windowed(unsorted(state.plan), windows));
+  const keys = carriedBy(state.order, items);
+  return keys === null ? { plan, order: null } : { plan: sortNode(plan, keys), order: keys };
+}
+
+const gathered = (windows: Windows): boolean => windows.pre.length > 0 || windows.wins.length > 0;
+
 // ---- LazyDataFrame -----------------------------------------------------------------
 
 /** The options of `collect`. */
@@ -299,10 +336,23 @@ export interface SortOptions {
   readonly maintainOrder?: boolean | undefined;
 }
 
-type Step = (state: State) => State;
+/** What a step reads beside the state of the frame it is called on: the state of a frame joined into it. */
+interface Context {
+  stateOf(frame: LazyDataFrame): State;
+}
 
-let construct: (scan: ScanSpec, session: Session | null, steps: readonly Step[]) => LazyDataFrame;
-let internals: (frame: LazyDataFrame) => { scan: ScanSpec; session: Session | null; steps: readonly Step[] };
+type Step = (state: State, context: Context) => State;
+
+/** What a frame is: its reader, its session, its verbs and the frames joined into it. */
+interface Internals {
+  readonly scan: ScanSpec;
+  readonly session: Session | null;
+  readonly steps: readonly Step[];
+  readonly joined: readonly LazyDataFrame[];
+}
+
+let construct: (inside: Internals) => LazyDataFrame;
+let internals: (frame: LazyDataFrame) => Internals;
 
 /**
  * A lazy frame in the shape of nodejs-polars: a reader and the verbs called on
@@ -311,29 +361,28 @@ let internals: (frame: LazyDataFrame) => { scan: ScanSpec; session: Session | nu
  * nothing.
  */
 export class LazyDataFrame {
-  readonly #scan: ScanSpec;
-  readonly #session: Session | null;
-  readonly #steps: readonly Step[];
+  readonly #inside: Internals;
 
   static {
-    construct = (scan, session, steps) => new LazyDataFrame(scan, session, steps);
-    internals = (frame) => ({ scan: frame.#scan, session: frame.#session, steps: frame.#steps });
+    construct = (inside) => new LazyDataFrame(inside);
+    internals = (frame) => frame.#inside;
   }
 
-  private constructor(scan: ScanSpec, session: Session | null, steps: readonly Step[]) {
-    this.#scan = scan;
-    this.#session = session;
-    this.#steps = steps;
+  private constructor(inside: Internals) {
+    this.#inside = inside;
   }
 
-  #then(step: Step): LazyDataFrame {
-    return new LazyDataFrame(this.#scan, this.#session, [...this.#steps, step]);
+  #then(step: Step, joined: readonly LazyDataFrame[] = []): LazyDataFrame {
+    const inside = this.#inside;
+    return new LazyDataFrame({ ...inside, steps: [...inside.steps, step], joined: [...inside.joined, ...joined] });
   }
 
   /**
    * The rows for which `predicate` is true (a null is not true): an Expr, or a
    * string naming a boolean column. A predicate of another type rejects
-   * `collect()` with a TypeError. A sorted frame stays sorted.
+   * `collect()` with a TypeError. An aggregate in the predicate is over the
+   * whole frame (or the partitions of its `over(...)`), as polars broadcasts
+   * it. A sorted frame stays sorted.
    */
   filter(predicate: Expr | string): LazyDataFrame {
     if (!(predicate instanceof Expr) && typeof predicate !== "string") {
@@ -341,16 +390,22 @@ export class LazyDataFrame {
     }
     const { lower } = exprParts(predicate instanceof Expr ? predicate : colExpr(predicate));
     return this.#then((state) => {
-      const scope = new Scope(planFields(state.plan), "filter");
-      return rowVerb(state, filterOf(state.plan, scope.predicate(lower(scope), "filter")));
+      const [scope, windows] = rowsScope(state, "filter", []);
+      const node = scope.predicate(lower(scope), "filter");
+      if (gathered(windows)) {
+        const out = columnsOf(state.plan).map((c) => [c, colNode(c)] as const);
+        return windowedState(state, windows, (p) => ({ k: "project", child: filterOf(p, node), items: out }), out);
+      }
+      return rowVerb(state, filterOf(state.plan, node));
     });
   }
 
   /**
    * A frame of the given columns and expressions, in order, each under
    * polars' output name: column names, Exprs, or arrays of them. A select of
-   * aggregates only is one row; an aggregate beside a value of each row (a
-   * window) is not supported yet. A sorted frame stays sorted when every
+   * aggregates only is one row; an aggregate beside a value of each row is
+   * broadcast over the rows (a window over the whole frame, or over the
+   * partitions of its `over(...)`). A sorted frame stays sorted when every
    * sort key is selected as it is.
    */
   select(...columns: (string | Expr | (string | Expr)[])[]): LazyDataFrame {
@@ -361,9 +416,8 @@ export class LazyDataFrame {
     const names = uniqueNames("select", items);
     const parts = items.map(exprParts);
     return this.#then((state) => {
-      const fields = planFields(state.plan);
       if (parts.some((p) => p.hasAgg)) {
-        const scope = new Scope(fields, "select", "aggregates");
+        const scope = new Scope(planFields(state.plan), "select", "aggregates");
         scope.reserve(names);
         try {
           return { plan: aggregatePlan(unsorted(state.plan), [], names, parts.map((p) => p.lower(scope)), scope), order: null };
@@ -371,18 +425,18 @@ export class LazyDataFrame {
           if (!(e instanceof Broadcast)) {
             throw e;
           }
-          throw new UnsupportedOperation(
-            "select: an aggregate beside a value of each row (a window over the whole frame) is not supported yet; " +
-              "select aggregates only, or aggregate in groupBy().agg(...)",
-          );
         }
       }
-      const scope = new Scope(fields, "select");
+      const [scope, windows] = rowsScope(state, "select", names);
       const nodes = parts.map((p) => columnLiteral(p.lower(scope)));
       if (!nodes.some((n) => columnRefs(n).length > 0)) {
         throw new UnsupportedOperation("select: an expression of literals only has no rows of the frame to give it");
       }
-      return rowVerb(state, projectOf(state.plan, names.map((n, i) => [n, nodes[i] as Node] as const)));
+      const items = names.map((n, i) => [n, nodes[i] as Node] as const);
+      if (gathered(windows)) {
+        return windowedState(state, windows, (p) => ({ k: "project", child: p, items }), items);
+      }
+      return rowVerb(state, projectOf(state.plan, items));
     });
   }
 
@@ -390,8 +444,9 @@ export class LazyDataFrame {
    * The frame with each expression (column names, Exprs, or arrays of them)
    * as a column under polars' output name: in place of the column of that
    * name, else after the frame's columns, in order. No expression is the
-   * frame itself. An aggregate beside the rows (a window) is not supported
-   * yet. A sorted frame stays sorted when no sort key is replaced.
+   * frame itself. An aggregate is broadcast over the rows (a window over the
+   * whole frame, or over the partitions of its `over(...)`). A sorted frame
+   * stays sorted when no sort key is replaced.
    */
   withColumns(...columns: (string | Expr | (string | Expr)[])[]): LazyDataFrame {
     const items = exprsOf("withColumns", columns);
@@ -401,8 +456,17 @@ export class LazyDataFrame {
     const names = uniqueNames("withColumns", items);
     const parts = items.map(exprParts);
     return this.#then((state) => {
-      const scope = new Scope(planFields(state.plan), "withColumns");
+      const [scope, windows] = rowsScope(state, "withColumns", names);
       const derived = parts.map((p, i) => [names[i] as string, columnLiteral(p.lower(scope))] as const);
+      if (gathered(windows)) {
+        const byName = new Map(derived);
+        const columns = columnsOf(state.plan);
+        const out = [
+          ...columns.map((c) => [c, byName.get(c) ?? colNode(c)] as const),
+          ...derived.filter(([n]) => !columns.includes(n)),
+        ];
+        return windowedState(state, windows, (p) => ({ k: "project", child: p, items: out }), out);
+      }
       return rowVerb(state, withColumnsOf(state.plan, derived));
     });
   }
@@ -514,6 +578,65 @@ export class LazyDataFrame {
   }
 
   /**
+   * This frame joined with `other`, a frame of the same session, on the key
+   * columns `on` (or `leftOn` and `rightOn`), with polars' output columns:
+   * see JoinOptions. The frame is unordered. A key the frame lacks, or keys
+   * of two types, reject `collect()`.
+   */
+  join(other: LazyDataFrame, options?: JoinOptions): LazyDataFrame {
+    if (!(other instanceof LazyDataFrame)) {
+      throw new TypeError(`join takes a LazyDataFrame, not ${describe(other)}`);
+    }
+    if (other.#inside.session !== this.#inside.session) {
+      throw new UnsupportedOperation("join: the other frame runs on another session than this one; frames of two sessions never meet");
+    }
+    const spec = joinSpec(options);
+    return this.#then((state, context) => ({ plan: joinPlan(state.plan, context.stateOf(other).plan, spec), order: null }), [other]);
+  }
+
+  /**
+   * Runs the plan and writes its rows to the CSV file `path` (a string or a
+   * `file:` URL, made absolute now): a header line of the column names, then
+   * a line per row, cells between commas, a null an empty cell, a string
+   * quoted only when it needs it, in the frame's order when it is sorted. The
+   * file is written all or nothing: an existing file is replaced, or left as
+   * it was when the write is refused. An option at another value than the
+   * one komira writes is refused by name. Resolves when the file is complete.
+   * Needs libkomira ABI 1.12.
+   */
+  async sinkCSV(path: ScanPath, options?: SinkCsvOptions): Promise<void> {
+    await this.#write(csvTarget(path, options));
+  }
+
+  /**
+   * Runs the plan and writes its rows to the Parquet file `path` with the
+   * frame's column names and types, compressed with `compression` ("zstd"
+   * when undefined), as `sinkCSV` writes.
+   */
+  async sinkParquet(path: ScanPath, options?: SinkParquetOptions): Promise<void> {
+    await this.#write(parquetTarget(path, options));
+  }
+
+  /** Runs the plan and writes its rows to the newline-delimited JSON file `path`, one object per row, as `sinkCSV` writes. */
+  async sinkNdJson(path: ScanPath, options?: SinkNdJsonOptions): Promise<void> {
+    await this.#write(ndjsonTarget(path, options));
+  }
+
+  async #write(target: WriteTarget): Promise<void> {
+    const { native, handle } = sessionCalls(this.#inside.session ?? defaultSessionOf());
+    const addon = native.addon;
+    const plan = await planBytes(this, readerOf(addon, handle), target);
+    const drained = await callAsync(() => addon.planStreamRun(handle, plan, null, null));
+    const table = await resultOf({ addon, handle: drained }).toArrow();
+    const names = table.schema.fields.map((f) => f.name);
+    if (names.length !== 1 || names[0] !== "Count" || table.numRows !== 1) {
+      throw new KomiraError(
+        `the plan door answered a write with ${table.numRows} rows of the columns (${names.join(", ")}), not one row of Count`,
+      );
+    }
+  }
+
+  /**
    * Runs the plan on the frame's session (the default session when its
    * reader was given none) through the plan door and resolves with its
    * answer, a Result read once. Each call runs the plan again. Rejects with
@@ -535,18 +658,25 @@ export class LazyDataFrame {
     if (progress !== undefined && typeof progress !== "function") {
       throw new TypeError("progress must be a function");
     }
-    const { native, handle } = sessionCalls(this.#session ?? defaultSessionOf());
+    const { native, handle } = sessionCalls(this.#inside.session ?? defaultSessionOf());
     const addon = native.addon;
-    const plan = await planBytes(this, {
-      parquetSchema: (p) => callAsync(() => addon.parquetSchema(handle, p)),
-      parquetSource: (p, hive) => callAsync(() => addon.parquetSource(handle, p, hive)),
-      csvBinding: (p, delimiter, hasHeader) => callAsync(() => addon.csvBinding(handle, p, delimiter, hasHeader, false)),
-      jsonBinding: (p) => callAsync(() => addon.jsonBinding(handle, p)),
-    });
+    const plan = await planBytes(this, readerOf(addon, handle));
     const onProgress = (progress as CollectOptions["progress"]) ?? null;
     const drained = await callAsync(() => addon.planStreamRun(handle, plan, signal ?? null, onProgress));
     return resultOf({ addon, handle: drained });
   }
+}
+
+type Calls = ReturnType<typeof sessionCalls>;
+
+/** The reader of a session's sources through the addon. */
+function readerOf(addon: Calls["native"]["addon"], handle: Calls["handle"]): SourceReader {
+  return {
+    parquetSchema: (p) => callAsync(() => addon.parquetSchema(handle, p)),
+    parquetSource: (p, hive) => callAsync(() => addon.parquetSource(handle, p, hive)),
+    csvBinding: (p, delimiter, hasHeader) => callAsync(() => addon.csvBinding(handle, p, delimiter, hasHeader, false)),
+    jsonBinding: (p) => callAsync(() => addon.jsonBinding(handle, p)),
+  };
 }
 
 // ---- LazyGroupBy ---------------------------------------------------------------------
@@ -582,10 +712,12 @@ export class LazyGroupBy {
     const keys = this.#keys.map(exprParts);
     const names = uniqueNames("agg", items, keys.map((k) => k.name));
     const parts = items.map(exprParts);
-    const { scan, session, steps } = internals(this.#frame);
-    return construct(scan, session, [
-      ...steps,
-      ({ plan }) => {
+    const inside = internals(this.#frame);
+    return construct({
+      ...inside,
+      steps: [
+        ...inside.steps,
+        ({ plan }) => {
         const fields = planFields(plan);
         const keyScope = new Scope(fields, "groupBy");
         const keyCols: string[] = [];
@@ -606,8 +738,9 @@ export class LazyGroupBy {
         scope.reserve([...keyCols, ...names]);
         const nodes = parts.map((p) => columnLiteral(p.lower(scope)));
         return { plan: aggregatePlan(unsorted(plan), keyCols, names, nodes, scope), order: null };
-      },
-    ]);
+        },
+      ],
+    });
   }
 
   /** The number of rows of each group, an Int64 (polars: UInt32), named `len` or `name`. */
@@ -671,7 +804,7 @@ export function scanParquet(source: ScanPath, options?: ScanParquetOptions): Laz
     throw new TypeError("hivePartitioning must be a boolean");
   }
   const session = sessionOption(o["session"]);
-  return construct({ format: "parquet", path: filePath(source), hive }, session, []);
+  return construct({ scan: { format: "parquet", path: filePath(source), hive }, session, steps: [], joined: [] });
 }
 
 /**
@@ -696,7 +829,12 @@ export function scanCsv(source: ScanPath, options?: ScanCsvOptions): LazyDataFra
     throw new RangeError(`sep must be one ASCII character other than NUL, not ${JSON.stringify(sep)}`);
   }
   const session = sessionOption(o["session"]);
-  return construct({ format: "csv", path: filePath(source), delimiter: sep.charCodeAt(0), hasHeader: header ?? true }, session, []);
+  return construct({
+    scan: { format: "csv", path: filePath(source), delimiter: sep.charCodeAt(0), hasHeader: header ?? true },
+    session,
+    steps: [],
+    joined: [],
+  });
 }
 
 /**
@@ -709,21 +847,48 @@ export function scanCsv(source: ScanPath, options?: ScanCsvOptions): LazyDataFra
 export function scanNdjson(source: ScanPath, options?: ScanNdjsonOptions): LazyDataFrame {
   const o = optionsOf("the scanNdjson options", options, ["session"]);
   const session = sessionOption(o["session"]);
-  return construct({ format: "ndjson", path: filePath(source) }, session, []);
+  return construct({ scan: { format: "ndjson", path: filePath(source) }, session, steps: [], joined: [] });
 }
 
-/** The plan `frame` runs, its source read through `reader` and each verb lowered over the frame before it. */
+/** Each reader `frame` reads, its own and those of the frames joined into it, by path: a path read two ways is refused. */
+function specsOf(frame: LazyDataFrame, out: Map<string, ScanSpec>): Map<string, ScanSpec> {
+  const { scan, joined } = internals(frame);
+  const known = out.get(scan.path);
+  if (known === undefined) {
+    out.set(scan.path, scan);
+  } else if (!same(known, scan)) {
+    throw new UnsupportedOperation(
+      `join: the two frames read ${JSON.stringify(scan.path)} in two ways (other reader options): read it once, and take both frames from that one`,
+    );
+  }
+  for (const other of joined) {
+    specsOf(other, out);
+  }
+  return out;
+}
+
+/** The plan `frame` runs, each source read once through `reader` and each verb lowered over the frame before it. */
 export async function planOf(frame: LazyDataFrame, reader: SourceReader): Promise<Plan> {
-  const { scan, steps } = internals(frame);
-  const source = await readSource(scan, reader);
-  const start: State = { plan: { k: "scan", path: scan.path, source }, order: null };
-  return steps.reduce<State>((state, step) => step(state), start).plan;
+  const specs = [...specsOf(frame, new Map()).values()];
+  const sources = new Map<string, Message>();
+  for (const spec of specs) {
+    sources.set(spec.path, await readSource(spec, reader));
+  }
+  const context: Context = {
+    stateOf(f) {
+      const { scan, steps } = internals(f);
+      const start: State = { plan: { k: "scan", path: scan.path, source: sources.get(scan.path) as Message }, order: null };
+      return steps.reduce<State>((state, step) => step(state, context), start);
+    },
+  };
+  return context.stateOf(frame).plan;
 }
 
 /**
- * The bytes of the `WirePlanEnvelope` `frame` runs, its source read through
- * `reader`: what `collect()` hands the plan door.
+ * The bytes of the `WirePlanEnvelope` `frame` runs, its sources read through
+ * `reader`: what `collect()` hands the plan door; with `target`, what a sink
+ * hands it, the plan writing its rows there.
  */
-export async function planBytes(frame: LazyDataFrame, reader: SourceReader): Promise<Uint8Array> {
-  return encode("WirePlanEnvelope", envelope(await planOf(frame, reader)));
+export async function planBytes(frame: LazyDataFrame, reader: SourceReader, target?: WriteTarget): Promise<Uint8Array> {
+  return encode("WirePlanEnvelope", envelope(await planOf(frame, reader), target));
 }
