@@ -29,22 +29,33 @@ need no second build), with `apache-arrow ^21.2.0` as its peer dependency. The n
 | [`platforms/linux-x64-gnu/package.json`](platforms/linux-x64-gnu/package.json) | the manifest of the linux-x64 platform package, `@komira-ai/komira-linux-x64-gnu`: its `os`, `cpu` and `libc`, the wheel's licence expression, and the files it packs; stamped the same way by `:package_linux_x64` |
 | [`platforms/darwin-arm64/package.json`](platforms/darwin-arm64/package.json) | the same for the macOS arm64 platform package, `@komira-ai/komira-darwin-arm64` (`os` and `cpu`, no `libc`); stamped by `:package_macos_arm64` |
 | [`src/index.ts`](src/index.ts) | the one entry, and the public names, which [`tests/exports.test.ts`](tests/exports.test.ts) holds |
+| [`src/join.ts`](src/join.ts) | the checks of `join`'s options and the plan of a join under polars' output columns |
 | [`src/session.ts`](src/session.ts) | `Session`: `registerParquet(name, path)` (a path or a `file:` URL, a relative one resolved against the working directory when called), `registerCsv` and `registerNdjson` (their arguments checked, then refused with `UnsupportedOperation`: this package does not yet bind the call that registers those formats by name), `sql(query)`, which runs one statement through `komira_sql_stream` and resolves with its `Result`, `close()`, `closed`, `Symbol.dispose` and `Symbol.asyncDispose`; the options `threads` and `memoryLimit` (positive integers, checked before the library is loaded), passed to `komira_ctx_new_with_options` when either is given. The default session of the module-level `registerParquet` and `sql`, one per JavaScript environment. `addSqlBinding(name, source)` binds a name to a `files` source ([below](#object-stores-and-credentials)) |
+| [`src/sink.ts`](src/sink.ts) | the checks of the sinks' options and the write target each gives the plan |
+| [`src/text.ts`](src/text.ts) | `ExprStringNameSpace`, an Expr's `str`: case, length, literal tests, strips, `split`, and the reads `toDate`, `toDatetime` and `strptime` |
 | [`src/credentials.ts`](src/credentials.ts) | the credentials: `AwsKeys`, `AwsProfile`, `GcpServiceAccount`, `GcpToken`, `AzureKey` and `AzureSas`, each `new Kind(name, { ...options })`, and `AMBIENT` and `ANONYMOUS`; the type `Credential` they share |
+| [`src/cloud_options.ts`](src/cloud_options.ts) | nodejs-polars' `cloudOptions` as a `files` source: the option names of each store, and the credential they make |
 | [`src/files.ts`](src/files.ts) | `files(location, { credential?, endpoint?, region?, urlStyle? })`, a `FileSource`, and the `WireBoundSource` bytes it is bound with |
-| [`src/frame.ts`](src/frame.ts) | `scanParquet`, `scanCsv`, `scanNdjson`, `LazyDataFrame` (`filter`, `select`, `withColumns`, `sort`, `head`, `limit`, `groupBy`, `collect`) and `LazyGroupBy` (`agg`, `len`): the lazy frame ([below](#lazy-frames)) |
+| [`src/frame.ts`](src/frame.ts) | `scanParquet`, `scanCsv`, `scanNdjson`, `LazyDataFrame` (`filter`, `select`, `withColumns`, `sort`, `head`, `limit`, `dropNulls`, `unique`, `unpivot`, `groupBy`, `join`, `collect`, `sinkCSV`, `sinkParquet`, `sinkNdJson`), `concat` and `LazyGroupBy` (`agg`, `len`): the lazy frame ([below](#lazy-frames)) |
 | [`src/options.ts`](src/options.ts) | the check of an options object that the modules above share |
+| [`src/order.ts`](src/order.ts) | the row order a frame keeps from verb to verb, and the plans of `filter`, `select` and `withColumns` under it |
 | [`src/plan_tree.ts`](src/plan_tree.ts) | the plan a frame builds and its `komira.plan.v1` messages: each node's output fields derived as the engine derives them, and the envelope |
+| [`src/plan_window.ts`](src/plan_window.ts) | the window items of a projection as the partition-by nodes under it, with the field each appends |
 | [`src/plan_wire.ts`](src/plan_wire.ts) | the `komira.plan.v1` encoder and decoder: the messages a TypeScript surface writes, from [`plan.proto`](../src/plan_proto/plan.proto), written as protoc writes them, byte for byte |
+| [`src/reshape.ts`](src/reshape.ts) | the checks and the plans of `unique`, `dropNulls`, `unpivot` and `concat` |
+| [`src/scan.ts`](src/scan.ts) | the readers' options, and the source of each scan as the library reads it |
 | [`src/errors.ts`](src/errors.ts) | `KomiraError` (`status`, `code`, `step`, each `null` unless the engine gave one: `code` is the engine's named code, `SQL_SYNTAX_ERROR`, ..., and `step` one of `parse`, `bind`, `optimize`, `lower`, `execute`) and its subclasses; the error table's rows that are an `UnsupportedOperation` (`errorClass`) and the step names (`stepOf`) |
-| [`src/datatypes.ts`](src/datatypes.ts) | `DataType`: the types `Expr.cast` takes ([below](#lazy-frames)) |
-| [`src/expr.ts`](src/expr.ts) | `Expr`, `col` and `lit`: the expressions of a lazy frame ([below](#lazy-frames)), each checked for its argument's shape when written and lowered to a plan expression, with its type, when its frame is collected |
+| [`src/datatypes.ts`](src/datatypes.ts) | `DataType`: the types `Expr.cast` and `str.strptime` take ([below](#lazy-frames)) |
+| [`src/dates.ts`](src/dates.ts) | `ExprDateTimeNameSpace`, an Expr's `dt` (and `date`): `truncate`, `epoch`, `totalDays`, `totalSeconds`; the difference of two Dates or two Datetimes; text read as a Date or a Datetime, which `str` uses |
+| [`src/expr.ts`](src/expr.ts) | `Expr`, `col` and `lit`: the expressions of a lazy frame ([below](#lazy-frames)), each checked for its argument's shape when written and lowered to a plan expression, with its type, when its frame is collected; the window methods and the `str` and `dt` namespaces |
 | [`src/result.ts`](src/result.ts) | `Result`, the answer of one `sql` call, read once: `toArrow()`, a promise of one `apache-arrow` `Table`, or `for await`, its `RecordBatch`es in order; a second read rejects with `KomiraError("the result was already read")`. It reads after its session is closed |
+| [`src/scope.ts`](src/scope.ts) | the scope an expression is lowered in: the frame's columns, the aggregates or windows its verb gathers, and the type rules shared by the expressions |
 | [`src/arrow_import.ts`](src/arrow_import.ts) | the private Arrow import ([below](#the-arrow-import)): the addon's descriptions of a drained stream as `apache-arrow` data |
 | [`src/platform.ts`](src/platform.ts) | the platform package's name for the host, and its directory, found with `require.resolve` |
 | [`src/cpu.ts`](src/cpu.ts) | which libkomira file of the native directory this CPU opens: the `VARIANTS` selector, or the x86-64-v3 check of a single library |
 | [`src/native.ts`](src/native.ts) | the load, once per JavaScript environment, and the conversion of the addon's errors |
 | [`src/version.ts`](src/version.ts) | `version`, read from the package's own `package.json` |
+| [`src/window.ts`](src/window.ts) | `over`, `rank`, the running and rolling functions, `shift`, `diff`, the fills and `interpolate`, and the plan of a verb whose expressions hold windows |
 | [`tsconfig.json`](tsconfig.json), [`tsconfig.build.json`](tsconfig.build.json) | `strict` over the sources and tests (`:typecheck`); the build of `dist/`, a `.js` and a `.d.ts` per source (`:dist`). Both read the pinned `apache-arrow`'s declarations, staged by the two targets, with `skipLibCheck`: those declarations name web stream types (`ByteLengthQueuingStrategy`) the pinned Node.js types do not declare as globals, so only the package's own files are checked |
 | [`types_test/`](types_test/files.types.ts) | the declarations `dist/` ships, as a user's TypeScript reads them (`:types_test`): the package imported by its name, the calls of credentials, `files` and `addSqlBinding` ([`files.types.ts`](types_test/files.types.ts)) and of the lazy frame ([`frame.types.ts`](types_test/frame.types.ts)) a user writes checked under `strict`, and each line marked `@ts-expect-error` (a missing secret, an option a kind does not take, a plain object as a credential, a location as a source, an assignment to `name`, a number as a column name, a frame constructed with `new`, ...) refused, so a type that lets one through fails the target |
 | [`devtools/`](devtools/README.md) | the pinned TypeScript compiler and Node.js types the two targets run |
@@ -58,11 +69,12 @@ is a `TypeError` and a wrong value a `RangeError`, both before the library is ca
 
 ### Object stores and credentials
 
-`Session.addSqlBinding(name, files(location, options))` binds a SQL name to Parquet files: a local
+`scanParquet(files(location, options))` is a [lazy frame](#lazy-frames) over Parquet files: a local
 path or glob, or the objects of `s3://`, `gs://` or `az://` (`s3a://`, `gcs://`, `abfs://` and
-`abfss://` too), read with a credential. It mirrors the Python package's `add_sql_binding`,
-`komira.files` and credential classes, their options in camelCase, and binds through the same
-library calls.
+`abfss://` too), read with a credential. `Session.addSqlBinding(name, files(location, options))`
+binds a SQL name to the same source. Both mirror the Python package's (`komira.pl.scan_parquet`,
+`add_sql_binding`, `komira.files` and the credential classes), their options in camelCase, and bind
+through the same library calls.
 
 - **A credential** is a value the user builds: `new AwsKeys("lake", { keyId, secret })`. Building
   one does no I/O. Its fields sit in a module-private `WeakMap`, so it has no own property:
@@ -74,6 +86,16 @@ library calls.
   `komira.plan.v1.WireBoundSource` that carries the credential's name and the store's settings,
   never a value. A credential of another store than the location's, and any credential but
   `AMBIENT` or any setting on a local path, is a `RangeError`.
+- **`cloudOptions`** is nodejs-polars' way to say the same: `scanParquet("s3://lake/t.parquet",
+  { cloudOptions: { aws_access_key_id, aws_secret_access_key, aws_region } })`, its option names in
+  any case ([`src/cloud_options.ts`](src/cloud_options.ts) lists those of each store). They become a
+  `files` source: keys, a SAS or a service account's file its credential, `*_skip_signature` true
+  `ANONYMOUS`, and none of them `AMBIENT`. An option komira has no setting for is refused by name.
+  Nothing is read from the environment.
+- **A frame** over such a source, or over a URL, binds it at each `collect()` or sink, under a name
+  of its own, and its plan reads the files the library found (`bindSource`, [below](#the-calls)).
+  `hivePartitioning` beside one is refused. `scanCsv` and `scanNdjson` take a `files` source of one
+  local path; the engine reads no CSV or JSON object of a store yet, and says so by name.
 - **Binding** queues one call on the session's thread ([below](#the-calls)): the credential is
   sealed on the session under its name (`komira_credential_add`, `_set` for each field, `_seal`;
   nothing for `AMBIENT` and `ANONYMOUS`), then `komira_add_sql_binding` binds the source, reading
@@ -84,7 +106,8 @@ library calls.
   `AMBIENT` on a store is `CREDENTIALS_NOT_FOUND`; a location no store reads, `https://` among them,
   is an `UnsupportedOperation`, `STORAGE_URL_REFUSED`; a store that refuses the credential is the
   store's refusal in the message, `StoreError[PERMISSION_DENIED] ...`, naming the location and no
-  secret. A library older than ABI 1.10 is refused naming both versions, sealing nothing.
+  secret. A library older than ABI 1.10, or for a frame 1.15, is refused naming both versions, sealing
+  nothing.
 
 The example is the TypeScript task example of rank 31
 ([`docs/tasks/31-read-parquet-csv-files-s3`](docs/tasks/31-read-parquet-csv-files-s3/page.md)),
@@ -93,11 +116,11 @@ which the pull request's check runs from the installed package with its output h
 files from a stand-in for S3 in the same process, which the engine reads from its own thread:
 
 ```typescript
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { ANONYMOUS, AwsKeys, KomiraError, Session, files, type Result } from "@komira-ai/komira";
+import { AwsKeys, KomiraError, col, files, lit, scanCsv, scanParquet, type Result } from "@komira-ai/komira";
 
 // Prints a result: a line of its column names, then a line per row, the
 // values separated by a tab.
@@ -110,11 +133,11 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
-
-// Two small Parquet files, made by COPY over a query of literal rows.
-await s.sql("COPY (SELECT 'east' AS region, 120 AS amount UNION ALL SELECT 'east', 45) TO 'east.parquet' (FORMAT parquet)");
-await s.sql("COPY (SELECT 'west' AS region, 80 AS amount UNION ALL SELECT 'west', 150) TO 'west.parquet' (FORMAT parquet)");
+// Two small Parquet files to serve.
+writeFileSync("orders.csv", "region,amount\neast,120\neast,45\nwest,80\nwest,150\n");
+const orders = scanCsv("orders.csv");
+await orders.filter(col("region").eq(lit("east"))).sinkParquet("east.parquet");
+await orders.filter(col("region").eq(lit("west"))).sinkParquet("west.parquet");
 
 // A stand-in for S3 on this machine, so the program runs with no account and
 // no network: it serves the two files by path, as an S3 emulator does.
@@ -156,21 +179,21 @@ const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 const keys = new AwsKeys("sales-reader", { keyId: "AKIDEXAMPLE", secret: "stand-in-secret" });
 console.log(String(keys));
 
-// One object, or a glob of objects, under a SQL name.
-await s.addSqlBinding("east", files("s3://sales/2026/east.parquet", { credential: keys, region: "eu-west-1", endpoint }));
-await s.addSqlBinding("sales", files("s3://sales/2026/*.parquet", { credential: keys, region: "eu-west-1", endpoint }));
-await print(await s.sql("SELECT count(*) AS orders, sum(amount) AS total FROM east"));
-await print(await s.sql("SELECT region, sum(amount) AS total FROM sales GROUP BY region ORDER BY region"));
+// One object, or a glob of objects.
+const total = col("amount").sum().alias("total");
+const east = scanParquet(files("s3://sales/2026/east.parquet", { credential: keys, region: "eu-west-1", endpoint }));
+await print(await east.select(col("amount").count().alias("orders"), total).collect());
+const sales = scanParquet(files("s3://sales/2026/*.parquet", { credential: keys, region: "eu-west-1", endpoint }));
+await print(await sales.groupBy("region").agg(total).sort("region").collect());
 
-// What komira does not read yet is refused by name when you bind it.
+// What komira does not read yet is refused by name when you collect it.
 try {
-  await s.addSqlBinding("events", files("https://example.com/sales/2026.parquet", { credential: ANONYMOUS }));
+  await scanParquet("https://example.com/sales/2026.parquet").collect();
 } catch (e) {
   if (!(e instanceof KomiraError)) throw e;
   console.log(e.name, e.code);
 }
 
-s.close();
 server.close();
 ```
 
@@ -202,8 +225,8 @@ its own default session.
 
 The package's second way to ask a question, beside `sql`: a lazy frame in the shape of
 [nodejs-polars](https://github.com/pola-rs/nodejs-polars), whose names and argument shapes it uses.
-A frame is a plan, built verb by verb and run when it is collected; nothing reads a file before
-`collect`.
+A frame is a plan, built verb by verb and run when it is collected or written by a sink; nothing
+reads or writes a file before then.
 
 ```ts
 import * as k from "@komira-ai/komira";
@@ -218,7 +241,8 @@ const table = await result.toArrow();
 ```
 
 `collect()` reads the schema of the files (`komira_parquet_schema`, or `komira_parquet_source` for
-a glob, a directory or hive partitions; `komira_csv_binding` or `komira_json_binding` for a CSV or
+a glob, a directory or hive partitions; `komira_bound_source` for a `files` source or a URL;
+`komira_csv_binding` or `komira_json_binding` for a CSV or
 NDJSON file, whose column types the engine infers), writes the plan as a `komira.plan.v1` envelope
 ([`src/plan_wire.ts`](src/plan_wire.ts)) and runs it with `komira_plan_stream_run`, resolving with
 the same `Result` as `sql`. It takes `{ signal, progress }`
@@ -227,32 +251,42 @@ status -6 and code `QUERY_CANCELLED`, and the session goes on.
 
 | name | does |
 |---|---|
-| `scanParquet(path, { hivePartitioning?, session? })` | a frame over one Parquet file, a glob or a directory; `session` runs it, the default session when left out |
-| `scanCsv(path, { hasHeader?, sep?, session? })` | a frame over one CSV file, its first line a header unless `hasHeader` is false, its fields separated by `sep` (one ASCII character, `,` when left out); an empty field is a null |
-| `scanNdjson(path, { session? })` | a frame over one newline-delimited JSON file, a column per key |
+| `scanParquet(source, { cloudOptions?, hivePartitioning?, session? })` | a frame over one Parquet file, a glob or a directory, or a `files` source or an object store's URL ([Object stores and credentials](#object-stores-and-credentials)); `session` runs it, the default session when left out |
+| `scanCsv(source, { cloudOptions?, hasHeader?, sep?, session? })` | a frame over one CSV file (its path, or a `files` source of it), its first line a header unless `hasHeader` is false, its fields separated by `sep` (one ASCII character, `,` when left out); an empty field is a null |
+| `scanNdjson(source, { cloudOptions?, session? })` | a frame over one newline-delimited JSON file (its path, or a `files` source of it), a column per key |
+| `concat(frames, { how?, rechunk?, parallel? })` | the rows of every frame, one after another, a row in two of them kept twice: frames of one session with the same column names, types and nullability in the same order; only `how: "vertical"` |
+| `dropNulls(...columns)`, `dropNulls(columns)` | the rows with no null in the named columns, in any column when none is named |
 | `filter(predicate)` | the rows a boolean expression, or a boolean column's name, holds for |
 | `select(...exprs)` | columns and expressions, each named by its column or its `alias`; a select of aggregates only gives one row |
+| `sinkCSV(path, options?)`, `sinkParquet(path, { compression? })`, `sinkNdJson(path, { compression? })` | runs the plan and writes its rows to the file `path`, all or nothing, resolving with the number of rows written: CSV with a header line, cells between commas and a null an empty cell; Parquet compressed with `compression` (`"zstd"` by default, `"snappy"`, `"gzip"`, `"lz4"` or `"uncompressed"`); one JSON object a line. An option at another value than komira writes is refused by name |
+| `unique(subset?, keep = "any", maintainOrder = false)`, `unique({ subset?, keep?, maintainOrder? })` | one row of each value of the columns `subset` (names or `col(...)`, every column when left out), a null equal to a null; with `keep: "none"`, only the rows whose value is there once. `keep` `"first"` and `"last"` and `maintainOrder: true` read an order of the rows, which a plan does not have, and are refused |
+| `unpivot(idVars, valueVars?, { variableName?, valueName? })` | a row per row and value column: the columns `idVars`, the value column's name in `variable`, and its value in `value`. `valueVars` left out is every other column; the value columns are of one type |
 | `withColumns(...exprs)` | the frame with each expression as a column: in place of the column of its name, else after the frame's columns |
 | `sort(by, descending?, nullsLast?)`, `sort(by, { descending?, nullsLast? })`, `sort({ by, ... })` | the rows in the order of the columns `by`, each ascending and its nulls first unless told otherwise (a boolean for every key, or an array of one per key); `maintainOrder: true` is refused, as no sort of a plan is stable |
+| `str` | `toLowerCase`, `toUpperCase`, `lenChars`, `startsWith`, `endsWith`, `contains(text, true)` (a regular expression is refused), `stripChars`, `stripCharsStart` and `stripCharsEnd` (whitespace, or the characters given), `split(by)`, and `toDate(format?)`, `toDatetime(format?, { timeUnit? })` and `strptime(DataType.Date \| DataType.Datetime(unit), format?)`, by ISO 8601 or by a format of `%Y %m %d %H %M %S %.f %%`, a text that does not match failing the query unless `strict: false` makes it null |
 | `head(n = 5)`, `limit(n = 5)` | the first `n` rows of a sorted frame, in its order; some `n` rows of a frame that is not sorted |
+| `join(other, { on \| leftOn and rightOn, how?, suffix?, coalesce?, validate?, nullsEqual?, maintainOrder? })` | the frame joined with `other`, a frame of the same session: `how` one of `"inner"` (the default), `"left"`, `"right"`, `"full"`, `"semi"`, `"anti"` and `"cross"`; polars' output columns, a right column whose name the output has taking `suffix` (`_right`); the keys one column each unless `coalesce` says otherwise (a full join keeps both by default); `validate` other than `"m:m"`, `nullsEqual: true` and an order to keep are refused |
 | `groupBy(by, { maintainOrder: false })` | groups by `by`, a column name, a `col(...)` or an array of them, then `agg(...exprs)` or `len(name?)` |
 | `collect({ signal?, progress? })` | runs the plan: a promise of a `Result` |
 | `col(name)`, `lit(value)` | a column; a literal (`null`, a boolean, a number, a `bigint` or a string) |
 | comparisons | `eq`/`equals`, `neq`/`notEquals`, `gt`/`greaterThan`, `gtEq`/`greaterThanEquals`, `lt`/`lessThan`, `ltEq`/`lessThanEquals` |
+| `dt` (and `date`) | `truncate("1d" \| "1w" \| "1mo")`, `epoch(timeUnit = "us")` (`"ns"`, `"us"`, `"ms"`, `"s"` or `"d"`) of a Date or a Datetime; `totalDays(fractional?)`, `totalSeconds(fractional?)` of a Duration, the difference of two Dates or two Datetimes of one unit |
 | arithmetic | `add`/`plus`, `sub`/`minus`, `mul`/`multiplyBy`, `div`/`divideBy`, `rem`/`modulo`, typed as polars types them |
 | logic and nulls | `and`, `or`, `not`, `isNull`, `isNotNull` |
 | aggregates | `sum`, `min`, `max`, `count`, `nUnique`, `mean`, `median`, `std`, `var`; the engine refuses `median`, `std` and `var` by name until an aggregation of its serves them |
 | names | `alias`/`as` |
+| `over(...partitionBy)`, `over({ partitionBy?, orderBy?, descending?, nullsLast? })` | the expression per partition of the columns `partitionBy`; an aggregate is broadcast over its partition's rows, and `orderBy` is the order the windows inside read rows in |
 | types | `cast(dtype, strict = false)`, `dtype` one of `DataType.Bool`, `Int8` to `Int64`, `UInt8` to `UInt64`, `Float32`, `Float64` and `Utf8` (or `String`): among Int32, Int64, Float32 and Float64 (a float truncated toward zero to an integer), a narrower integer to one of those, and one of those to `Utf8`; a value that does not convert is null unless `strict` |
+| windows | `rank(method = "average", descending?)` (`"min"`, `"max"`, `"dense"`; `"ordinal"` and `"random"` are refused), `cumSum`, `cumCount`, `cumMin`, `cumMax` (`reverse?`), `rollingSum`, `rollingMean`, `rollingMin`, `rollingMax` (`windowSize`, `minPeriods?`), `shift(n = 1)`, `diff(n = 1)`, `forwardFill`, `backwardFill` and `interpolate`; an aggregate beside a row's values is a window over the whole frame. The running, rolling, shifting and filling ones read the rows in the frame's sort or the `orderBy` of their `over`, and a frame that has neither is refused |
 
 A string where an expression is taken (`col("a").gt("b")`) is a column, as in nodejs-polars. A
 JavaScript number that is a safe integer is an integer literal, any other a float; a `bigint` is an
 integer. A sorted frame stays sorted through `filter`, through `select` and `withColumns` while each
 sort key reaches the output unchanged, and through `head` and `limit`; an aggregate's rows come in
-no order. A verb or expression nodejs-polars has and this package does not yet (`join`, `over`,
-`tail`, `unique`, the `str` and `dt` namespaces, ...) is not a name of the package; a shape it
-cannot run yet (an aggregate beside each row's values, a non-aggregated column in `agg`, a sort by
-an expression that is not a column, a cast that reads a number from text, `maintainOrder: true`)
+no order, and so do the rows of `join`, `unique`, `unpivot` and `concat`. A verb or expression nodejs-polars has and this package does not yet
+(`tail`, `pivot`, `str.replace`, `dt.year`, ...) is not a name of the package; a shape it
+cannot run yet (a non-aggregated column in `agg`, a sort by an expression that is not a column, a
+window over another window's value, a cast that reads a number from text, `maintainOrder: true`)
 is refused with `UnsupportedOperation`
 naming it: a wrong argument when the verb is called, a wrong expression for its frame's columns by
 `collect`, which is when the schema is read.
@@ -261,7 +295,7 @@ naming it: a wrong argument when the verb is called, a wrong expression for its 
 
 | call | does |
 |---|---|
-| `load(path)` | opens `libkomira` from `path` with `dlopen`, requires `komira_abi_version()` to have major 1, and resolves the functions below. A function a later minor added (`komira_sql_stream` in 1.3, `komira_ctx_new_with_options` in 1.4, `komira_last_error_code` and `komira_last_error_step` in 1.7, `komira_plan_stream` in 1.8, `komira_add_sql_binding` in 1.10 with the three credential calls of 1.2, `komira_parquet_source` in 1.11, `komira_plan_stream_run` in 1.12 with the four run handle calls of 1.6 that only it uses) must be there when the library's minor includes it, and may be missing from an older one. A second `load` of the same path does nothing; of another path is an error |
+| `load(path)` | opens `libkomira` from `path` with `dlopen`, requires `komira_abi_version()` to have major 1, and resolves the functions below. A function a later minor added (`komira_sql_stream` in 1.3, `komira_ctx_new_with_options` in 1.4, `komira_last_error_code` and `komira_last_error_step` in 1.7, `komira_plan_stream` in 1.8, `komira_add_sql_binding` in 1.10 with the three credential calls of 1.2, `komira_parquet_source` in 1.11, `komira_plan_stream_run` in 1.12 with the four run handle calls of 1.6 that only it uses, `komira_bound_source` in 1.15) must be there when the library's minor includes it, and may be missing from an older one. A second `load` of the same path does nothing; of another path is an error |
 | `abiVersion()` | `komira_abi_version()`: `major * 1000 + minor`, 1016 for ABI 1.16 |
 | `newSession(threads?, memoryLimit?)` | `komira_ctx_new()`, as an N-API external (a handle that is not a number or an object); with either option given and not 0, `komira_ctx_new_with_options(threads, memoryLimit)`, 0 for the one left out. An option is an integer from 0 to 2**53 - 1 or `undefined`, else a `TypeError` `KOMIRA_ARG`. Options on a library older than 1.4 throw `KOMIRA_ABI_TOO_OLD`, naming both versions, and a NULL context `KOMIRA_CTX_REFUSED`, naming the options |
 | `freeSession(session)` | `komira_ctx_free()`, after the calls made before it (below). A Promise of `undefined`. Idempotent: a later call settles with the first |
@@ -275,6 +309,7 @@ naming it: a wrong argument when the verb is called, a wrong expression for its 
 | `planStreamRun(session, plan, signal?, onProgress?)` | `komira_plan_stream_run`: `planStream` under a run handle of the call's own ([below](#cancel-and-progress)). `signal` is an `AbortSignal`, `null` or `undefined`, and `onProgress` a function, `null` or `undefined`. On a library older than ABI 1.12 it throws `KOMIRA_ABI_TOO_OLD`, naming both versions |
 | `sealCredential(session, credential)` | on the session's thread: `credential` (`{ kind, name, fields }`, as `addSqlBinding` takes it) opened, set and sealed in the session scope as `addSqlBinding` seals one, with no source bound. A Promise of `undefined`; a rejection names the first call that failed. On a library that does not export the credential calls it throws `KOMIRA_ABI_TOO_OLD` |
 | `addSqlBinding(session, name, source, credential)` | on the session's thread: `credential` (`{ kind, name, fields: [[field, value], ...] }`, the `KOMIRA_CRED_*` and `KOMIRA_FIELD_*` numbers, or `null`) opened with `komira_credential_add`, each field set with `komira_credential_set` and sealed with `komira_credential_seal` in the session scope, then `komira_add_sql_binding` of `source`, the `WireBoundSource` bytes (a `Uint8Array`, copied when the call is made). A Promise of `undefined`; a rejection names the first call that failed. The values are copied out of JavaScript when the call is made and zeroed once the library has them. On a library older than ABI 1.10 it throws `KOMIRA_ABI_TOO_OLD`, naming both versions |
+| `bindSource(session, name, source, credential)` | `addSqlBinding`, then `komira_bound_source` of `name` in the same call on the session's thread: a Promise of a `Buffer` of the `komira.plan.v1` `WireParquetSource` of the files bound, which a plan's scan carries. On a library older than ABI 1.15 it throws `KOMIRA_ABI_TOO_OLD`, naming both versions, and seals nothing |
 | `sql(session, text)` | `komira_sql_stream` on the session's thread into a zeroed stream, which the thread then drains (below): a Promise of a result the Arrow calls read, which needs neither the context nor the session. On a library older than ABI 1.3 it throws `KOMIRA_ABI_TOO_OLD`, naming both versions |
 | `sessionStats()` | `{ created, freed }`: how many contexts the addon made and destroyed, for the tests of the session's lifetime |
 | `importArrowStream(capsule)` | a promise of a result: the Arrow C stream in `capsule` drained (below). It needs no library loaded |
@@ -412,7 +447,7 @@ wrong kind (a path with a NUL byte included), `KOMIRA_SESSION_FREED`,
 message), `KOMIRA_ABI_MISMATCH` (with the library's version),
 `KOMIRA_MISSING_SYMBOL` (with the name) and `KOMIRA_LOADED`, and from `newSession`
 `KOMIRA_ABI_TOO_OLD` (options on a library older than 1.4) and `KOMIRA_CTX_REFUSED` (a NULL context), and from `sql`,
-`planStream`, `planStreamRun`, `parquetSource`, `sealCredential` and `addSqlBinding`
+`planStream`, `planStreamRun`, `parquetSource`, `sealCredential`, `addSqlBinding` and `bindSource`
 `KOMIRA_ABI_TOO_OLD` (a library older than the call). `planStreamRun` rejects with
 what its progress callback threw, when it threw.
 
@@ -479,7 +514,8 @@ stand-ins for S3 and Azure Blob ([`install/store_fakes.ts`](install/store_fakes.
 each request's SigV4 or Shared Key signature, or its SAS) with `files` and `addSqlBinding`: one
 object and a glob of two answer the rows and column types of the same bytes read locally, no request
 carries a secret, and a wrong S3 secret or key id, Azure key or SAS is refused at bind as the store's
-refusal, naming no secret, until the same credential name is sealed again with the right value. Each pinned Node.js line, 22.23.5, 24.21.0 and
+refusal, naming no secret, until the same credential name is sealed again with the right value; and
+`scanParquet` of the same objects, by `files` and by `cloudOptions`, answers and is refused the same way. Each pinned Node.js line, 22.23.5, 24.21.0 and
 26.13.1, is its own action (`[node_22]`, `[node_24]`, `[node_26]`).
 
 `:install_test_macos_arm64` is the same test on macOS arm64, on a macOS worker, in npm.yml's macOS
@@ -557,13 +593,19 @@ target platform they still stage the Linux library, which the Linux-executed nod
 | [`register_args.test.ts`](tests/register_args.test.ts) | against a stand-in whose refusal is the name and path `komira_register_parquet` received: each call passes its own table name unchanged; a string path as given, a `file:` URL as its decoded path, a relative path resolved against the working directory at the call (two directories, `..`, and `~` not expanded); the module-level call through the default session |
 | [`options.test.ts`](tests/options.test.ts) | against a stand-in of ABI 1.9 whose contexts hold the call that made them: no option is `komira_ctx_new`, and `threads` and `memoryLimit` reach `komira_ctx_new_with_options` as its arguments (0 for one left out), at 1 and at 2**53 - 1; a session with options is freed once; an engine that cannot start with the options is a `KomiraError` naming them, making no session; a wrong option is refused with the library loaded, making no context |
 | [`engine_errors.test.ts`](tests/engine_errors.test.ts) | against a stand-in of ABI 1.9 that refuses with a scripted status, step and code: every code of the error table (the Python package's) rejects with its class (`UnsupportedOperation` for that row, else `KomiraError`), its code and no step; the code picks the class before the step; `MEMORY_BUDGET_EXCEEDED` at `execute`; each step with no code; an unknown code kept and an unknown step null; a status other than -3 unclassified but keeping its code and step; a good call after a refusal. Each by its whole message |
-| [`abi_1_4.test.ts`](tests/abi_1_4.test.ts) | against a stand-in of ABI 1.4: the options reach `komira_ctx_new_with_options`; a refusal has no code and no step, and is not classified; `addSqlBinding` is refused naming ABI 1.10 and 1.4, and the session takes its next call |
+| [`abi_1_4.test.ts`](tests/abi_1_4.test.ts) | against a stand-in of ABI 1.4: the options reach `komira_ctx_new_with_options`; a refusal has no code and no step, and is not classified; `addSqlBinding` is refused naming ABI 1.10 and 1.4, `scanParquet` of a `files` source naming 1.15 and 1.4, and the session takes its next call |
 | [`files.test.ts`](tests/files.test.ts) | each credential kind, `AMBIENT` and `ANONYMOUS`, and each `files` source show their secrets as `<set>` in `String` and `util.inspect` and have no own property (`JSON.stringify` is `{}`, `structuredClone` carries nothing); every wrong name, option, location and setting refused by type and value with its whole message, quoting no value, at the bounds (128-character names, 4096 bytes of UTF-8); a `GcpServiceAccount` file and a local location resolved at the call; a credential of another store refused; the `WireBoundSource` bytes exactly, a two-byte length among them, with no secret; on the real library a local file bound with `files` answers the same rows and column types as the same file registered, and binding the name again replaces it; a wrong name or source and a closed session refused before the library; the library's refusals (a plaintext `gs://` endpoint, `AMBIENT` on `s3://`, an `https://` location) with their class, status, code and step, quoting no secret; the README's object-store example is the rank-31 task example byte for byte |
 | [`frame.test.ts`](tests/frame.test.ts) | over a stand-in reader of a Parquet schema: the plan each verb and expression builds, node by node, with its output fields; the source each path gives (one file, a glob, a directory, hive partitioning on and off); every refusal by its class and full text; a frame is never changed by a verb |
 | [`frame_verbs.test.ts`](tests/frame_verbs.test.ts) | over stand-in readers of a Parquet schema and of CSV and NDJSON bindings: the scan of a binding and the separator and header it is read with; the plan `sort`, `head`, `limit` and `withColumns` build and the order a sorted frame keeps through the verbs after them; the cast each pair of types lowers to; every refusal by its class and full text |
-| [`frame_goldens.test.ts`](tests/frame_goldens.test.ts) | each program of [`tests/frame_programs.ts`](tests/frame_programs.ts) encodes to the bytes of its golden in [`tests/fixtures/frame_plans`](tests/fixtures/frame_plans), which `//python/tests:frame_plan_goldens_test` holds the Python polars surface's plan of the same program to; every golden decodes and re-encodes to itself |
-| [`frame_run.test.ts`](tests/frame_run.test.ts) | against a stand-in of ABI 1.12: `collect` resolves with the `Result` of `komira_plan_stream_run`; an aborted `collect` rejects with status -6, `QUERY_CANCELLED`, and the session runs the next call; `progress` is called; wrong options and a closed session are refused |
-| [`frame_engine.test.ts`](tests/frame_engine.test.ts) | on the real library: the design's example, a directory, a glob and hive partitions answer; a CSV and an NDJSON file answer, sorted and limited; an unknown column and a missing file are refused; a cancelled `collect` leaves the session usable |
+| [`frame_window.test.ts`](tests/frame_window.test.ts) | over a stand-in reader of a Parquet schema: the windows each window method gathers and their partitions, the order a sorted frame keeps through them, a broadcast beside an aggregate; every refusal by its class and full text |
+| [`frame_goldens.test.ts`](tests/frame_goldens.test.ts) | each program of [`tests/frame_programs.ts`](tests/frame_programs.ts) and [`tests/reshape_programs.ts`](tests/reshape_programs.ts) encodes to the bytes of its golden in [`tests/fixtures/frame_plans`](tests/fixtures/frame_plans), which `//python/tests:frame_plan_goldens_test` holds the Python polars surface's plan of the same program to; every golden decodes and re-encodes to itself |
+| [`frame_join.test.ts`](tests/frame_join.test.ts) | over a stand-in reader of a Parquet schema: the columns each join kind gives in polars' order, keys named differently on each side, the right side renamed apart from the left and under its sort; the path, format and codec each sink writes; every refusal by its class and full text |
+| [`frame_reshape.test.ts`](tests/frame_reshape.test.ts) | over a stand-in reader: the plan each form of `unique`, `dropNulls`, `unpivot` and `concat` gives and the row order it keeps or drops; every refusal by its class and full text |
+| [`frame_reshape_run.test.ts`](tests/frame_reshape_run.test.ts) | on the real library: each program of [`tests/reshape_programs.ts`](tests/reshape_programs.ts), over a table with nulls and over no row of it, answers its entry of [`reshape_answers.json`](tests/fixtures/reshape_answers.json), which `//python/tests:frame_reshape_run_test` holds the same program in Python to |
+| [`frame_run.test.ts`](tests/frame_run.test.ts) | against a stand-in of ABI 1.12: `collect` resolves with the `Result` of `komira_plan_stream_run`; an aborted `collect` rejects with status -6, `QUERY_CANCELLED`, and the session runs the next call; `progress` is called; wrong options and a closed session are refused; a sink whose answer is not one row of `Count` is a `KomiraError`; a join of two sessions' frames is refused |
+| [`frame_sources.test.ts`](tests/frame_sources.test.ts) | the source a URL and each store's `cloudOptions` name, and every refusal by its class and full text, quoting no value; on the real library, a local `files` source of Parquet, CSV and NDJSON answers as its path does and is read again at each collect, a URL no store reads rejects `collect` with `STORAGE_URL_REFUSED`, and a store with no credential with `CREDENTIALS_NOT_FOUND` |
+| [`frame_text.test.ts`](tests/frame_text.test.ts) | over a stand-in reader of a Parquet schema: the node each `str` function lowers to and the type each read, truncation, epoch and total gives; the arithmetic of temporal columns; every refusal by its class and full text, a format quoted as the Python frame quotes it |
+| [`frame_engine.test.ts`](tests/frame_engine.test.ts) | on the real library: the design's example, a directory, a glob and hive partitions answer; a CSV and an NDJSON file answer, sorted and limited; an unknown column and a missing file are refused; a cancelled `collect` leaves the session usable; each sink's file, read back, holds the frame's rows, their number is what the sink resolves with, and a file there is replaced; a join and a broadcast window answer |
 | [`unknown_status.test.ts`](tests/unknown_status.test.ts) | a status libkomira does not define rejects with that number, no code and the addon's message |
 | [`package.test.ts`](tests/package.test.ts) | the real library loads from the staged platform package's `native/` with the planted host; the real engine opens the Parquet file by path, URL and relative path against the working directory at the call, and again under one name; a session with `threads` and `memoryLimit` takes calls and is freed; a missing file is status -3 at the `bind` step, with the code and text the library's last-error calls give, and the session still works; the module-level call makes one default session and never closes it; a Parquet file of three rows the engine writes with `COPY` from a CSV file, registered and queried, answers its BIGINT values as an `apache-arrow` `Table` (and batch by batch), and `COPY` its `Count`; `SELEC 1` is status -3 `SQL_SYNTAX_ERROR` at `parse` and an unknown table `SQL_BIND_ERROR` at `bind` with the engine's exact text, the session answering the next query; an answer reads after its session is closed; the module-level `sql` runs on the default session |
 | [`plan_tree.test.ts`](tests/plan_tree.test.ts) | the output field of each expression and plan node, decimal, interval and timestamp types among them, and the plan messages, against the engine's rules |

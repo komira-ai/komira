@@ -13,11 +13,18 @@
 # are refused unless the caller is privileged: under root those cases are
 # skipped with the reason printed, and libc_kernel_integration checks the
 # root side against CAP_SETUID and CAP_SETGID.
+#
+# Setting the ids, the supplementary groups and the priority are Linux's: on
+# macOS each of those cases checks instead that every such call answers
+# ENOSYS, by exact text, and that the ids it read are unchanged.
 # =============================================================================
 
+from std.ffi import ErrNo
 from std.os import mkdir
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from libc.errno_text import _errno_text
 from libc.posix import _read_env
 from libc.process_calls import (
     Resource,
@@ -56,6 +63,12 @@ def _no_error() -> SysError:
     return SysError("no error", Int32(0))
 
 
+def _enosys(call: String) -> String:
+    """How a `SysError` of `call` writes when the platform has no such call:
+    `<call>: ENOSYS (errno <this platform's ENOSYS>)`."""
+    return call + ": " + _errno_text(Int32(Int(ErrNo.ENOSYS.value)))
+
+
 def _setuid_error(uid: UInt32) -> SysError:
     try:
         setuid(uid)
@@ -75,6 +88,22 @@ def _setgid_error(gid: UInt32) -> SysError:
 def _setgroups_error(gids: List[UInt32]) -> SysError:
     try:
         setgroups(Span(gids))
+    except e:
+        return e.copy()
+    return _no_error()
+
+
+def _getpriority_error() -> SysError:
+    try:
+        _ = getpriority()
+    except e:
+        return e.copy()
+    return _no_error()
+
+
+def _setpriority_error(nice: Int) -> SysError:
+    try:
+        setpriority(nice)
     except e:
         return e.copy()
     return _no_error()
@@ -110,23 +139,42 @@ def _execv_error(path: String, args: List[String]) -> SysError:
 def test_taking_ones_own_ids_is_allowed() raises:
     var uid = geteuid()
     var gid = getegid()
-    setgid(gid)
-    setuid(uid)
+    comptime if CompilationTarget.is_macos():
+        var g = _setgid_error(gid)
+        assert_true(g.errno == Errno.ENOSYS, String(g))
+        assert_equal(String(g), _enosys("setgid(" + String(Int(gid)) + ")"))
+        var u = _setuid_error(uid)
+        assert_true(u.errno == Errno.ENOSYS, String(u))
+        assert_equal(String(u), _enosys("setuid(" + String(Int(uid)) + ")"))
+    else:
+        setgid(gid)
+        setuid(uid)
     assert_equal(Int(geteuid()), Int(uid), "the user is unchanged")
     assert_equal(Int(getegid()), Int(gid), "the group is unchanged")
 
 
 def test_taking_another_users_ids_is_refused_without_root() raises:
-    var e = _setuid_error(UInt32(0))
-    assert_true(e.errno == Errno.EPERM, String(e))
-    assert_equal(String(e), "setuid(0): EPERM (errno 1)")
-    var g = _setgid_error(UInt32(0))
-    assert_equal(String(g), "setgid(0): EPERM (errno 1)")
-    var none = _setgroups_error(List[UInt32]())
-    assert_equal(String(none), "setgroups([]): EPERM (errno 1)")
-    var two: List[UInt32] = [0, 1]
-    var listed = _setgroups_error(two)
-    assert_equal(String(listed), "setgroups([0, 1]): EPERM (errno 1)")
+    comptime if CompilationTarget.is_macos():
+        var u = _setuid_error(UInt32(0))
+        assert_true(u.errno == Errno.ENOSYS, String(u))
+        assert_equal(String(u), _enosys("setuid(0)"))
+        assert_equal(String(_setgid_error(UInt32(0))), _enosys("setgid(0)"))
+        var empty = _setgroups_error(List[UInt32]())
+        assert_true(empty.errno == Errno.ENOSYS, String(empty))
+        assert_equal(String(empty), _enosys("setgroups([])"))
+        var ids: List[UInt32] = [0, 1]
+        assert_equal(String(_setgroups_error(ids)), _enosys("setgroups([0, 1])"))
+    else:
+        var e = _setuid_error(UInt32(0))
+        assert_true(e.errno == Errno.EPERM, String(e))
+        assert_equal(String(e), "setuid(0): EPERM (errno 1)")
+        var g = _setgid_error(UInt32(0))
+        assert_equal(String(g), "setgid(0): EPERM (errno 1)")
+        var none = _setgroups_error(List[UInt32]())
+        assert_equal(String(none), "setgroups([]): EPERM (errno 1)")
+        var two: List[UInt32] = [0, 1]
+        var listed = _setgroups_error(two)
+        assert_equal(String(listed), "setgroups([0, 1]): EPERM (errno 1)")
 
 
 def test_a_soft_limit_above_its_hard_limit_is_refused() raises:
@@ -149,12 +197,20 @@ def test_a_soft_limit_above_its_hard_limit_is_refused() raises:
 
 
 def test_raising_the_nice_value_reads_back() raises:
-    var before = getpriority()
-    var wanted = before + 1
-    if wanted > 19:
-        wanted = 19
-    setpriority(wanted)
-    assert_equal(getpriority(), wanted)
+    comptime if CompilationTarget.is_macos():
+        var got = _getpriority_error()
+        assert_true(got.errno == Errno.ENOSYS, String(got))
+        assert_equal(String(got), _enosys("getpriority()"))
+        var set = _setpriority_error(19)
+        assert_true(set.errno == Errno.ENOSYS, String(set))
+        assert_equal(String(set), _enosys("setpriority(19)"))
+    else:
+        var before = getpriority()
+        var wanted = before + 1
+        if wanted > 19:
+            wanted = 19
+        setpriority(wanted)
+        assert_equal(getpriority(), wanted)
 
 
 def test_a_signal_to_no_process_answers_esrch() raises:

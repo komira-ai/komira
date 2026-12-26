@@ -1,0 +1,114 @@
+load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@komira//tools/build/native:shared.bzl", "native_shared_library")
+
+# Darwin's system calls behind safe functions: the process table through
+# libproc, the Mach clock and the host's counters, sysctlbyname, audit
+# sessions, the Seatbelt profile, the mount table and its unmount,
+# F_BARRIERFSYNC, the user flags of a file, ACLs and APFS clones. See
+# __init__.mojo.
+#
+# The package builds on every platform, and its calls are Darwin's: on any
+# other system _macos_shim.c answers every call ENOSYS, so a program that
+# runs on both can depend on it and its callers get a refusal that names
+# the call. On Linux, the pull request's check, the tests hold how every
+# answer is read (test_answers_*, on made-up answers) and the refusal of
+# every call; on macOS (release/darwin_src, the macOS build of every library
+# after the merge) the same tests run each call against a process or a file
+# the test made.
+#
+# The welded tests:
+# - test_answers_processes: the error's text; the pid listing cut to what
+#   was written and refused when it filled its room; a gone process None and
+#   every other failure raised; each field from its own slot; the start
+#   time's unit and its saturation.
+# - test_answers_system: the timebase, CPU ticks and VM pages from their own
+#   slots and a Mach failure by its kern_return_t; a sysctl; the audit
+#   answers; the sandbox parameters packed and every refusal before the
+#   call; the library's message; the mount points; `FileFlags`.
+# - test_audit: a new session in a child (root), EPERM by name for anyone
+#   else, ENOSYS elsewhere.
+# - test_clone: a clone's bytes and its own writes, a taken name refused, a
+#   tree, a descriptor, a link cloned as a link.
+# - test_files: F_BARRIERFSYNC, the flags by name and through a descriptor,
+#   a link's own flags, an ACL seen and removed.
+# - test_host: the timebase, the CPU ticks, the non-file pages against
+#   hw.memsize, integer sysctls and the refusals of the others.
+# - test_mounts: / mounted, every mount point absolute, an unmount of a
+#   missing path and of a folder no filesystem is mounted at refused.
+# - test_processes: a started cat listed with its info, its start time, its
+#   footprint, a shell's open descriptors counted, each gone once reaped.
+# - test_sandbox: a profile that denies running the program its parameter
+#   names, applied in a child; a profile the library refuses, with its
+#   message.
+
+# The C side: every Darwin call of the package (libproc, Mach, sysctl, the
+# audit calls, sandbox_init_with_parameters, getfsstat and unmount, fcntl,
+# fstatat, setattrlistat, fchflags, the ACL calls, clonefileat and
+# fclonefileat), and the ENOSYS stub of each on any other system.
+staged_files(
+    name = "macos_shim_files",
+    srcs = ["_macos_shim.c"],
+)
+
+cxx_library(
+    name = "komira_macos_sys_posix",
+    srcs = [":macos_shim_files[_macos_shim.c]"],
+    compiler_flags = ["-O2", "-Wall", "-Werror"],
+    visibility = ["PUBLIC"],
+)
+
+mojo_library(
+    name = "macos_sys",
+    # Its C ships in its package as komira_macos_sys_native below (lib/libkomira_macos_sys_native.so.1).
+    native = ":komira_macos_sys_native",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds
+    # on: libc (the `Errno` of `MacSysError` and the errno names it writes),
+    # which builds on none.
+    deps = [
+        ":komira_macos_sys_posix",
+        "//src/libc:libc",
+    ],
+    test_srcs = [
+        "tests/test_answers_processes.mojo",
+        "tests/test_answers_system.mojo",
+        "tests/test_audit.mojo",
+        "tests/test_clone.mojo",
+        "tests/test_files.mojo",
+        "tests/test_host.mojo",
+        "tests/test_mounts.mojo",
+        "tests/test_processes.mojo",
+        "tests/test_sandbox.mojo",
+    ],
+    test_deps = [
+        # The processes the tests start: cat, sh, chmod, and this test binary
+        # again as a child.
+        "//src/supervisor:supervisor",
+        # test_tmpdir(), the scratch folder of each test.
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+# libkomira_macos_sys_native.so.1: the C this library owns, as its own
+# shared library exporting the names its callers call
+# (tools/build/native/README.md, "Each library's shared library"). Built and
+# checked here, and packed into the library's conda package (`native`).
+native_shared_library(
+    name = "komira_macos_sys_native",
+    archives = [
+        ":komira_macos_sys_posix",
+    ],
+    callers = [
+        ":macos_sys",
+    ],
+    library = "macos_sys",
+    # Every weak undefined symbol of the library, recorded from its first
+    # green link (checks 3 and 7 hold it to exactly this list):
+    weak_undefined = [
+        # zig's C runtime (crti.o): the profiling hook, absent unless -pg.
+        "__gmon_start__",
+    ],
+    visibility = ["PUBLIC"],
+)

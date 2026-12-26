@@ -56,7 +56,7 @@ Fixed before this design, and not reopened here:
     loads it in worker threads.
   - It exports `load`, `abiVersion`, `newSession`, `freeSession`, `registerParquet`,
     `parquetSchema`, `planRender`, `sql`, `addSqlBinding`, `sessionStats`, the calls a frame needs
-    (`planStream`, `planStreamRun`, `parquetSource`, `csvBinding`, `jsonBinding` and
+    (`bindSource`, `planStream`, `planStreamRun`, `parquetSource`, `csvBinding`, `jsonBinding` and
     `sealCredential`), and the Arrow import's `importArrowStream`, `arrowSchema`, `arrowNextBatch`
     and `arrowClose` (below). [node/README.md](../../node/README.md) lists each with what it does.
 - **How it binds libkomira.** `load(path)` opens the library with `dlopen(RTLD_NOW | RTLD_LOCAL)`
@@ -93,7 +93,7 @@ Fixed before this design, and not reopened here:
   `KOMIRA_SESSION_FREED`, `KOMIRA_LOAD_FAILED`, `KOMIRA_ABI_MISMATCH`, `KOMIRA_MISSING_SYMBOL`,
   `KOMIRA_LOADED`, and from `newSession` `KOMIRA_ABI_TOO_OLD` and `KOMIRA_CTX_REFUSED`, and from a
   call that needs a newer minor than the library's (`sql`, `planStream`, `planStreamRun`,
-  `parquetSource`, `sealCredential`, `addSqlBinding`) `KOMIRA_ABI_TOO_OLD`.
+  `parquetSource`, `sealCredential`, `addSqlBinding`, `bindSource`) `KOMIRA_ABI_TOO_OLD`.
 - **`sql`.** `sql(session, text)` runs `komira_sql_stream` on the session thread into a zeroed
   stream and drains it there (step 1 of [Arrow: from the C stream to
   JavaScript](#arrow-from-the-c-stream-to-javascript)). Its Promise resolves with the drained result
@@ -417,12 +417,16 @@ session's thread, so it is not offered.
 
 - **The rest of the DataFrame-style builder.** Its first verbs are in the package: the readers
   `scanParquet`, `scanCsv` and `scanNdjson`; `filter`, `select`, `withColumns`, `sort`, `head`,
-  `limit`, `groupBy` with `agg` and `len`; `Expr.cast` with its `DataType`s; and `collect`, which
-  builds a `WirePlanEnvelope` with the TypeScript encoder of `komira.plan.v1`
-  (`node/src/plan_wire.ts`, to be shared with the Excel SDK) and submits it through
-  `komira_plan_stream_run`, as the Python surfaces do (the `ts_polars` cells of
-  `tests/surface_capability_matrix.bzl`). The other nodejs-polars verbs (`join`, `over`, `unique`,
-  the `str` and `dt` namespaces, ...) follow.
+  `limit`, `unique`, `dropNulls`, `unpivot`, `groupBy` with `agg` and `len`, `join` of every kind and
+  `concat`; `Expr.cast` with its
+  `DataType`s, `over` and the window functions, and the `str` and `dt` namespaces of the Python
+  frame's functions; `collect`, which builds a `WirePlanEnvelope` with the TypeScript encoder of
+  `komira.plan.v1` (`node/src/plan_wire.ts`, to be shared with the Excel SDK) and submits it
+  through `komira_plan_stream_run`, as the Python surfaces do (the `ts_polars` cells of
+  `tests/surface_capability_matrix.bzl`); and `sinkCSV`, `sinkParquet` and `sinkNdJson`, which
+  submit the same envelope with a write target and resolve with the rows written. `scanParquet`
+  reads an object store by a `files` source or by `cloudOptions`. The other nodejs-polars verbs (`pivot`, `tail`,
+  the regular expressions of `str`, the parts of `dt`, ...) follow.
 - **The Excel SDK** (§6).
 - **UDFs written in TypeScript.** They run in Node worker processes, the `komira/node` runtime of
   [udf_runtime_interface.md](udf_runtime_interface.md), never in the engine's process or in an
