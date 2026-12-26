@@ -39,6 +39,7 @@ SRC_C_LIBRARIES = [
     "//src/komira:komira_mojo_run",
     "//src/libc:komira_libc_posix",
     "//src/log:komira_log_holder",
+    "//src/macos_sys:komira_macos_sys_posix",
     "//src/metrics:komira_metrics_ea_flag",
     "//src/objectstore:komira_objectstore_posix",
     "//src/scan_source:komira_scan_source_inmem_id",
