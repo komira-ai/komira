@@ -35,10 +35,10 @@ async code is built from, in one package:
   (`PerCoreAsyncRuntime`, `Worker`, `UnixListener` and `UnixStream`, and
   `submit_blocking` for blocking work on the fixed I/O lane).
 - `work_stealing`: the first pieces of the work-stealing runtime
-  ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)): a task cell whose
-  atomic state word lets any thread wake, cancel or run the task
-  (`TaskRef`, `Notified`), and the `StealableTask` trait a task's body
-  states. There is no runtime on it yet: whoever holds a `Notified` runs it.
+  ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)): a task cell any thread
+  may wake, cancel or run (`TaskRef`, `Notified`, `StealableTask`), and the
+  queues a worker takes tasks from (`LocalQueue`, `Stealer`, `GlobalQueue`).
+  There is no runtime on them yet: whoever holds a `Notified` runs it.
 - `errors`: `IoError`, `AsyncError`, `CancelledError`, `TimeoutError`,
   `ChannelClosed`.
 
@@ -51,83 +51,91 @@ there is no close-on-last-drop.
 
 A bounded MPSC channel with two producers:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from async_rt.channel.mpsc import channel as mpsc_channel
 from async_rt.channel.spsc import TRY_RECV_CLOSED, TRY_RECV_EMPTY, TRY_RECV_OK
 from async_rt.channel.spsc import TRY_SEND_FULL, TRY_SEND_OK
 
-var pair = mpsc_channel[String](capacity=UInt(2))
-var tx_a = pair.take_sender()
-var tx_b = tx_a.clone()
-var rx = pair.take_receiver()
 
-assert_equal(tx_a.try_send("from a"), TRY_SEND_OK)
-assert_equal(tx_b.try_send("from b"), TRY_SEND_OK)
-assert_equal(tx_a.try_send("one too many"), TRY_SEND_FULL)  # never blocks
+def main() raises:
+    var pair = mpsc_channel[String](capacity=UInt(2))
+    var tx_a = pair.take_sender()
+    var tx_b = tx_a.clone()
+    var rx = pair.take_receiver()
 
-var first = rx.try_recv()
-assert_equal(first.status, TRY_RECV_OK)
-assert_equal(first.take_value(), "from a")
-var second = rx.try_recv()
-assert_equal(second.take_value(), "from b")
-assert_equal(rx.try_recv().status, TRY_RECV_EMPTY)
+    assert_equal(tx_a.try_send("from a"), TRY_SEND_OK)
+    assert_equal(tx_b.try_send("from b"), TRY_SEND_OK)
+    assert_equal(tx_a.try_send("one too many"), TRY_SEND_FULL)  # never blocks
 
-tx_a.close()
-assert_equal(rx.try_recv().status, TRY_RECV_CLOSED)
+    var first = rx.try_recv()
+    assert_equal(first.status, TRY_RECV_OK)
+    assert_equal(first.take_value(), "from a")
+    var second = rx.try_recv()
+    assert_equal(second.take_value(), "from b")
+    assert_equal(rx.try_recv().status, TRY_RECV_EMPTY)
+
+    tx_a.close()
+    assert_equal(rx.try_recv().status, TRY_RECV_CLOSED)
 ```
 
 A capacity that is not a power of two is refused:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from async_rt.channel.mpsc import channel as mpsc_channel
 
-var message = String()
-try:
-    _ = mpsc_channel[Int](capacity=UInt(3))
-except e:
-    message = String(e)
-assert_equal(message, "MpscChannel: capacity must be a power of 2")
+
+def main() raises:
+    var message = String()
+    try:
+        _ = mpsc_channel[Int](capacity=UInt(3))
+    except e:
+        message = String(e)
+    assert_equal(message, "MpscChannel: capacity must be a power of 2")
 ```
 
 A oneshot channel carries one value:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from async_rt.channel.oneshot import SEND_OK, channel as oneshot_channel
 from async_rt.channel.spsc import TRY_RECV_OK
 
-var pair = oneshot_channel[Int]()
-var tx = pair.take_sender()
-var rx = pair.take_receiver()
-assert_equal(tx^.send(55), SEND_OK)  # `send` consumes the sender
-var got = rx.try_recv()
-assert_equal(got.status, TRY_RECV_OK)
-assert_equal(got.value(), 55)
+
+def main() raises:
+    var pair = oneshot_channel[Int]()
+    var tx = pair.take_sender()
+    var rx = pair.take_receiver()
+    assert_equal(tx^.send(55), SEND_OK)  # `send` consumes the sender
+    var got = rx.try_recv()
+    assert_equal(got.status, TRY_RECV_OK)
+    assert_equal(got.value(), 55)
 ```
 
 Cancellation flows down a token tree, never up; the outermost reason is the
 one every descendant reports:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true, assert_false
 from async_rt.cancellation.token import CancellationToken
 
-var query = CancellationToken.new()
-var scan = query.child()
-var other = query.child()
 
-other.cancel("limit reached")
-assert_true(other.is_cancelled())
-assert_false(query.is_cancelled())  # a child does not cancel its parent
-assert_equal(other.reason(), "limit reached")
+def main() raises:
+    var query = CancellationToken.new()
+    var scan = query.child()
+    var other = query.child()
 
-query.cancel("client went away")
-query.cancel("second reason")
-assert_true(scan.is_cancelled())
-assert_equal(scan.reason(), "client went away")
-assert_equal(other.reason(), "client went away")  # the outermost reason
+    other.cancel("limit reached")
+    assert_true(other.is_cancelled())
+    assert_false(query.is_cancelled())  # a child does not cancel its parent
+    assert_equal(other.reason(), "limit reached")
+
+    query.cancel("client went away")
+    query.cancel("second reason")
+    assert_true(scan.is_cancelled())
+    assert_equal(scan.reason(), "client went away")
+    assert_equal(other.reason(), "client went away")  # the outermost reason
 ```
 
 A serve loop's process setup, through this package's C
@@ -135,12 +143,14 @@ A serve loop's process setup, through this package's C
 that went away returns `EPIPE` instead of ending the process, and the drain
 flag stays clear until a SIGTERM or SIGINT arrives:
 
-<!-- mojo-hidden from std.testing import assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_false, assert_true
 from async_rt.reactor.graceful_shutdown import ignore_sigpipe, shutdown_requested
 
-assert_true(ignore_sigpipe())
-assert_false(shutdown_requested())
+
+def main() raises:
+    assert_true(ignore_sigpipe())
+    assert_false(shutdown_requested())
 ```
 
 Waiting for a socket to have something to read, through this package's C
@@ -148,30 +158,32 @@ Waiting for a socket to have something to read, through this package's C
 once, a negative one waits without limit. `socket_unsent_bytes` reads how many
 sent bytes the peer has not taken yet (0 once they reached its socket):
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.socket_io import try_send
 from async_rt.reactor.socket_setup import close_fd, socket_unsent_bytes, wait_readable
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.tcp_stream import TcpListener, TcpStream
 
-var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-ref reactor = rt.reactor()
-var listener = TcpListener.bind_loopback(port=UInt16(0), backlog=Int32(1))
-var client = TcpStream.connect_loopback[NoopSink](reactor, listener.local_port())
-var server = listener.accept[NoopSink](reactor)
-var server_fd = server.release_fd()
-var client_fd = client.release_fd()
-_ = rt^
 
-assert_false(wait_readable(server_fd, Int32(-1), 0))  # nothing sent yet
-assert_equal(socket_unsent_bytes(client_fd), 0)
-var byte = List[UInt8](length=1, fill=UInt8(120))
-_ = try_send(client_fd, Span(byte))
-assert_true(wait_readable(server_fd, Int32(-1), -1))  # the byte arrived
-close_fd(server_fd)
-close_fd(client_fd)
+def main() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var listener = TcpListener.bind_loopback(port=UInt16(0), backlog=Int32(1))
+    var client = TcpStream.connect_loopback[NoopSink](reactor, listener.local_port())
+    var server = listener.accept[NoopSink](reactor)
+    var server_fd = server.release_fd()
+    var client_fd = client.release_fd()
+    _ = rt^
+
+    assert_false(wait_readable(server_fd, Int32(-1), 0))  # nothing sent yet
+    assert_equal(socket_unsent_bytes(client_fd), 0)
+    var byte = List[UInt8](length=1, fill=UInt8(120))
+    _ = try_send(client_fd, Span(byte))
+    assert_true(wait_readable(server_fd, Int32(-1), -1))  # the byte arrived
+    close_fd(server_fd)
+    close_fd(client_fd)
 ```
 
 Reading the errno of a retried non-blocking connect by the platform's own
@@ -183,8 +195,8 @@ its result is then `get_so_error`, 0 when connected) and
 way). An errno that is none of these, such as the one `try_io_connect` gives a
 descriptor that is not open, matches none of them:
 
-<!-- mojo-hidden from std.testing import assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_false, assert_true
 from async_rt.reactor.socket_io import (
     errno_is_already_connecting,
     errno_is_connected,
@@ -193,42 +205,46 @@ from async_rt.reactor.socket_io import (
 )
 from async_rt.reactor.socket_setup import inet_loopback_be, sockaddr_in_bytes
 
-var addr = sockaddr_in_bytes(inet_loopback_be(), UInt16(9))
-var r = try_io_connect(Int32(-1), Span[UInt8](addr))
-assert_true(r.is_error())
-var err = Int32(Int(r.value()))
-assert_false(errno_is_connection_refused(err))
-assert_false(errno_is_connected(err))
-assert_false(errno_is_already_connecting(err))
+
+def main() raises:
+    var addr = sockaddr_in_bytes(inet_loopback_be(), UInt16(9))
+    var r = try_io_connect(Int32(-1), Span[UInt8](addr))
+    assert_true(r.is_error())
+    var err = Int32(Int(r.value()))
+    assert_false(errno_is_connection_refused(err))
+    assert_false(errno_is_connected(err))
+    assert_false(errno_is_already_connecting(err))
 ```
 
 AF_UNIX streams on the reactor (`runtime/unix_stream.mojo`, over
 `libc.unix_socket`): a frame carries bytes and, at most, one descriptor; a
 send, receive or accept that would block parks on the reactor:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from libc.unix_socket import unix_socketpair
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.unix_stream import UnixStream
 
-var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
-ref reactor = rt.reactor()
-var pair = UnixStream.pair()
-var a = pair.take_first()
-var b = pair.take_second()
-var passed = unix_socketpair()  # any open descriptor can ride along
 
-var data = List[UInt8](length=3, fill=UInt8(7))
-assert_equal(a.send(reactor, Span(data), passed.first.raw()), 3)
-var buf = List[UInt8](length=8, fill=0)
-var frame = b.recv(reactor, Span(buf))
-assert_equal(frame.byte_count, 3)
-assert_true(frame.descriptor.__bool__())  # a new descriptor, same socket
-_ = passed^
-_ = a^
-_ = b^
+def main() raises:
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var pair = UnixStream.pair()
+    var a = pair.take_first()
+    var b = pair.take_second()
+    var passed = unix_socketpair()  # any open descriptor can ride along
+
+    var data = List[UInt8](length=3, fill=UInt8(7))
+    assert_equal(a.send(reactor, Span(data), passed.first.raw()), 3)
+    var buf = List[UInt8](length=8, fill=0)
+    var frame = b.recv(reactor, Span(buf))
+    assert_equal(frame.byte_count, 3)
+    assert_true(frame.descriptor.__bool__())  # a new descriptor, same socket
+    _ = passed^
+    _ = a^
+    _ = b^
 ```
 
 IPv4 UDP sockets on the reactor (`runtime/udp_socket.mojo`, over
@@ -275,7 +291,10 @@ from async_rt.runtime.io_lane import (
     IoWork,
     submit_blocking,
 )
-from async_rt.runtime.runtime import PLACEMENT_FIXED, PerCoreAsyncRuntime
+from async_rt.runtime.runtime import (
+    PLACEMENT_FIXED,
+    PerCoreAsyncRuntime,
+)
 
 
 struct Stat(IoWork):
@@ -322,25 +341,27 @@ timer; with a `ManualClock` that happens only when the clock reaches the
 deadline and someone calls `fire_due` (with `MonotonicClock` the parked
 sleeper moves the wheel itself):
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from clock.seam import ManualClock
 from async_rt.timer.wheel_sleeper import SleepWheel
 
-var clock = ManualClock()
-var wheel = SleepWheel[ManualClock](clock.copy(), sleepers=1)
-var sleeper = wheel.sleeper()
-sleeper.sleep_ms(0)  # a zero wait returns at once
-var refused = String()
-try:
-    _ = wheel.sleeper()
-except e:
-    refused = String(e)
-assert_equal(refused, "SleepWheel: all 1 sleepers are in use")
-clock.advance_ns(UInt64(5_000_000))
-assert_equal(wheel.fire_due(), 0)  # nothing was scheduled
-assert_equal(wheel.pending(), 0)
-_ = sleeper^
+
+def main() raises:
+    var clock = ManualClock()
+    var wheel = SleepWheel[ManualClock](clock.copy(), sleepers=1)
+    var sleeper = wheel.sleeper()
+    sleeper.sleep_ms(0)  # a zero wait returns at once
+    var refused = String()
+    try:
+        _ = wheel.sleeper()
+    except e:
+        refused = String(e)
+    assert_equal(refused, "SleepWheel: all 1 sleepers are in use")
+    clock.advance_ns(UInt64(5_000_000))
+    assert_equal(wheel.fire_due(), 0)  # nothing was scheduled
+    assert_equal(wheel.pending(), 0)
+    _ = sleeper^
 ```
 
 A work-stealing task, run by hand: a wake hands back the queue reference
@@ -348,7 +369,11 @@ A work-stealing task, run by hand: a wake hands back the queue reference
 reference again when the task must go back on a queue:
 
 ```mojo module
-from std.testing import assert_equal, assert_false, assert_true
+from std.testing import (
+    assert_equal,
+    assert_false,
+    assert_true,
+)
 from async_rt.work_stealing.task_cell import (
     OUTCOME_DONE,
     StealableTask,
@@ -383,4 +408,74 @@ def main() raises:
     var outcome = finished.take()
     assert_equal(outcome.kind(), OUTCOME_DONE)
     assert_equal(outcome.take_value(), "lift-off")
+```
+
+The queues of a work-stealing worker, filled and emptied by hand. A push
+never fails: the LIFO slot hands its task on to the ring, and a full ring
+hands half of itself to the global queue. A steal takes the older half of
+another worker's ring and never its LIFO slot:
+
+```mojo module
+from std.testing import (
+    assert_equal,
+    assert_false,
+    assert_true,
+)
+from async_rt.work_stealing.global_queue import GlobalQueue
+from async_rt.work_stealing.local_queue import (
+    LOCAL_RING_CAPACITY,
+    LocalQueue,
+)
+from async_rt.work_stealing.task_cell import (
+    Notified,
+    StealableTask,
+    TaskRef,
+    TaskStep,
+)
+
+struct Job(StealableTask):
+    comptime Output = Int
+    var n: Int
+
+    def __init__(out self, n: Int):
+        self.n = n
+
+    def step(mut self) -> TaskStep[Int]:
+        return TaskStep[Int].done(self.n)
+
+
+def queued(n: Int) -> Notified[Job]:
+    var task = TaskRef[Job].new(Job(n))
+    var woken = task.wake()
+    return woken.take()
+
+
+def main() raises:
+    var global_q = GlobalQueue[Job]()  # clone() gives each thread a handle
+    var mine = LocalQueue[Job]()
+    for n in range(4):
+        mine.push_back(queued(n), global_q)  # the back of my ring
+    assert_false(mine.push_lifo(queued(4), global_q))  # the slot was empty
+    assert_equal(mine.len(), 4)  # the LIFO slot is not in the ring
+    assert_equal(mine.remaining_slots(), LOCAL_RING_CAPACITY - 4)
+
+    var theirs = LocalQueue[Job]()  # another worker's queues
+    var stealer = mine.stealer()  # a handle for the other worker
+    var stolen = stealer.steal_into(theirs)  # half: tasks 0 and 1
+    assert_equal(theirs.len(), 1)  # task 1 runs now, task 0 waits
+    assert_equal(stealer.len(), 2)  # tasks 2 and 3 are left
+    var waiting = theirs.pop()  # task 0, from the front of their ring
+    assert_false(Bool(waiting.take().run()))  # done: off every queue
+
+    var outside = global_q.clone()  # the handle of a thread outside
+    outside.push(queued(5))  # a wake from outside a worker
+    outside.push(queued(6))
+    var first = global_q.pop()  # task 5: the queue is FIFO
+    assert_false(Bool(first.take().run()))
+    var pulled = mine.pull_from(global_q, 8)  # task 6; at most 8 at once
+    assert_equal(global_q.len(), 0)
+    assert_false(Bool(pulled.take().run()))
+    assert_false(Bool(stolen.take().run()))
+    var next = mine.pop_lifo()  # task 4
+    assert_false(Bool(next.take().run()))
 ```
