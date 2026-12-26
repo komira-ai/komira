@@ -97,6 +97,14 @@ DATABASE_WRITE_FORMAT_VERSION = 7
 # tests/test_plan_rel.py holds the number to that enum value.
 _FILE_DATABASE_KIND = 1
 
+# The `DatabaseKind` number of a database on a Postgres server, and the wire
+# name of each TLS mode a write to it takes (`DatabaseTlsMode`).
+_SERVER_DATABASE_KIND = 2
+_DATABASE_TLS_MODES = {
+    "verify-full": "DATABASE_TLS_MODE_VERIFY_FULL",
+    "require": "DATABASE_TLS_MODE_REQUIRE",
+}
+
 # Each database write mode's wire name (`DatabaseWriteMode`).
 _DATABASE_MODES = {
     "create": "DATABASE_WRITE_MODE_CREATE",
@@ -298,9 +306,18 @@ def encode_plan(plan, sources: Mapping[str, pb.WireScanSource]) -> pb.WirePlanEn
     if isinstance(target, DatabaseTable):
         out.format_version = max(out.format_version, DATABASE_WRITE_FORMAT_VERSION)
         table = out.write_target.database
-        table.kind = _FILE_DATABASE_KIND
-        table.path = target.path
         table.table = target.table
+        if target.is_server:
+            table.kind = _SERVER_DATABASE_KIND
+            table.host = target.host
+            table.port = target.port
+            table.database = target.database
+            table.tls = getattr(pb, _DATABASE_TLS_MODES[target.tls])
+            table.schema = target.schema
+            table.access.credential = target.credential
+        else:
+            table.kind = _FILE_DATABASE_KIND
+            table.path = target.path
         table.mode = getattr(pb, _DATABASE_MODES[target.mode])
     elif target is not None:
         wire_format, default_codec = _WRITE_FORMATS[target.format]

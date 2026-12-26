@@ -19,6 +19,7 @@ from ._vocab import (
     AGG_K_ARG,
     AGG_TWO_ARG,
     AGG_ZERO_OR_ONE_ARG,
+    DATABASE_TLS_MODES,
     DATABASE_WRITE_MODES,
     FRAME_BOUNDS,
     FRAME_UNITS,
@@ -650,20 +651,50 @@ class WriteTarget:
 
 @dataclass(frozen=True, slots=True)
 class DatabaseTable:
-    """Where a plan's rows are written when the target is a table of a SQLite
-    database: the absolute `path` of the file, the `table` name as the user
-    wrote it, and the `mode` (one of `DATABASE_WRITE_MODES`): "create" refuses
-    an existing table, "replace" drops it first, "append" adds to it and
-    "delete_rows" empties it first; the last two create a missing table."""
+    """Where a plan's rows are written when the target is a table of a
+    database: the `table` name as the user wrote it, and the `mode` (one of
+    `DATABASE_WRITE_MODES`): "create" refuses an existing table, "replace"
+    drops it first, "append" adds to it and "delete_rows" empties it first;
+    the last two create a missing table.
+
+    A table of a SQLite database names the absolute `path` of the file. A
+    table of a Postgres server (`host` set) names the `host`, `port`,
+    `database`, `tls` ("verify-full" or "require"), `schema` and the
+    `credential`: the NAME the login is sealed under, never a user or a
+    password; `path` is then empty."""
 
     path: str
     table: str
     mode: str
+    host: str = ""
+    port: int = 0
+    database: str = ""
+    tls: str = ""
+    schema: str = ""
+    credential: str = ""
 
     def __post_init__(self) -> None:
-        _need_name(self.path, "path", "DatabaseTable")
+        if self.host == "":
+            _need_name(self.path, "path", "DatabaseTable")
+            _need_name(self.table, "table", "DatabaseTable")
+            _need_op(self.mode, DATABASE_WRITE_MODES, "DatabaseTable mode")
+            return
         _need_name(self.table, "table", "DatabaseTable")
         _need_op(self.mode, DATABASE_WRITE_MODES, "DatabaseTable mode")
+        if self.path != "":
+            raise ValueError("DatabaseTable: a table of a server names no path")
+        _need_name(self.host, "host", "DatabaseTable")
+        _need_name(self.database, "database", "DatabaseTable")
+        _need_name(self.schema, "schema", "DatabaseTable")
+        _need_name(self.credential, "credential", "DatabaseTable")
+        _need_op(self.tls, DATABASE_TLS_MODES, "DatabaseTable tls")
+        if isinstance(self.port, bool) or not isinstance(self.port, int) or not 1 <= self.port <= 65535:
+            raise ValueError("DatabaseTable: port must be an int from 1 to 65535")
+
+    @property
+    def is_server(self) -> bool:
+        """Whether the table is on a server (it names a host) and not in a file."""
+        return self.host != ""
 
 
 @dataclass(frozen=True, slots=True)

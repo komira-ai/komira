@@ -1,7 +1,8 @@
-load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 
 # The `komira.postgres.table` and `komira.postgres.query` scan kinds: a
-# Postgres table, or one statement's result, read as a scan. Their
+# Postgres table, or one statement's result, read as a scan, and the write of
+# a Postgres table. Their
 # descriptors, typed and validating binding builders, identity corpora, the
 # login seam (`PgLoginSource`, which hands the resolver the user and password
 # sealed under a credential's name), the conversion of a binary COPY to Arrow
@@ -15,6 +16,15 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # sits above db_postgres (the wire client) and db_source (the codes, param
 # keys, fingerprint, location and schema checks) and implements morsel's
 # resolver contract, so neither depends on an engine.
+#
+# The write side is `PostgresTableWriter` and `PostgresTableSink`: one
+# transaction that connects as a scan does, makes or empties the table as the
+# mode says (CREATE, REPLACE, APPEND_OR_CREATE, DELETE_ROWS_OR_CREATE) and
+# loads the rows with one binary `COPY ... FROM STDIN`. The type plan (which
+# Postgres type each Arrow type becomes, the casts of an append and the tuples
+# of a batch) is postgres_write_types.mojo and the SQL postgres_write_sql.mojo.
+# A failure before COMMIT is sent rolls back; a connection lost after it is
+# DATABASE_COMMIT_UNKNOWN and the write is never retried.
 #
 # The welded tests run the real wire client against the fake Postgres server of
 # //src/tests/helpers/komira_test_fake_postgres (loopback, port 0, TLS with
@@ -47,6 +57,26 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   describe.
 # - test_postgres_scan_errors: each refusal by full message, none holding the
 #   password, the user or a server's text.
+# - test_postgres_table_sink: the sink's three calls, a finished sink's rows
+#   and count, a sink dropped after a batch (ROLLBACK, no COMMIT), and the
+#   refusals of a sink used before init_sink.
+# - test_postgres_write_casts: an append's casts into an existing table's
+#   column types, as the tuples the fake logs and the row of a value that does
+#   not fit.
+# - test_postgres_write_framing: the statements and the COPY stream of a write
+#   against the fake (BEGIN, CREATE, COPY, COMMIT), a row the server refuses,
+#   a COMMIT lost (DATABASE_COMMIT_UNKNOWN, one COMMIT, one connection), a
+#   refused COMMIT, a dropped writer, a wrong password, an unbound credential,
+#   a batch of other columns and the meaning of each answer to COMMIT.
+# - test_postgres_write_messages: the messages of a write hold no row value,
+#   no server text, no password and no user.
+# - test_postgres_write_modes: replace, append, delete-rows and create over an
+#   existing table, a frame that does not fit the table, the server's refusals
+#   by SQLSTATE, an empty schema, the refusals that need no connection, the
+#   refusal mapping and the SQL texts.
+# - test_postgres_write_types: the Postgres type of every Arrow type, the types
+#   refused, the casts allowed, and every value's bytes against the fake's
+#   encoders.
 _TLS_FIXTURES = {
     "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
     "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
@@ -54,7 +84,7 @@ _TLS_FIXTURES = {
 
 mojo_library(
     name = "db_source_postgres",
-    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    srcs = glob(["**/*.mojo"], exclude = ["integration/**/*.mojo", "tests/**/*.mojo"]),
     deps = [
         "//src/arrow:arrow",
         "//src/async_rt:async_rt",
@@ -81,12 +111,50 @@ mojo_library(
         "tests/test_postgres_scan_read.mojo",
         "tests/test_postgres_scan_split.mojo",
         "tests/test_postgres_scan_split_failures.mojo",
+        "tests/test_postgres_table_sink.mojo",
+        "tests/test_postgres_write_casts.mojo",
+        "tests/test_postgres_write_framing.mojo",
+        "tests/test_postgres_write_messages.mojo",
+        "tests/test_postgres_write_modes.mojo",
+        "tests/test_postgres_write_types.mojo",
     ],
     test_data = {
         "tests/test_postgres_scan_errors.mojo": _TLS_FIXTURES,
         "tests/test_postgres_scan_read.mojo": _TLS_FIXTURES,
         "tests/test_postgres_scan_split.mojo": _TLS_FIXTURES,
         "tests/test_postgres_scan_split_failures.mojo": _TLS_FIXTURES,
+        "tests/test_postgres_table_sink.mojo": _TLS_FIXTURES,
+        "tests/test_postgres_write_casts.mojo": _TLS_FIXTURES,
+        "tests/test_postgres_write_framing.mojo": _TLS_FIXTURES,
+        "tests/test_postgres_write_messages.mojo": _TLS_FIXTURES,
+        "tests/test_postgres_write_modes.mojo": _TLS_FIXTURES,
     },
     visibility = ["PUBLIC"],
+)
+
+# The held integration run of the write: a program, not a test, that writes
+# tables of every type the writer creates in each mode to a real Postgres
+# server, reads them back through the read path and compares, checks that a
+# refused row rolls the write back, and drops its tables. It prints
+# `PASS <case>` or `FAIL <case>: <why>` and exits non-zero on a failure. No
+# pull request's check builds or runs it: an operator runs it by hand against a
+# server it names with flags (the password from a file, never a flag):
+#   ./buck2 run //src/db_source_postgres:db_source_postgres_write_integration -- \
+#       --host <host> --port <port> --database <db> --user <user> \
+#       --password-file <file> --tls verify-full --schema public
+mojo_binary(
+    name = "db_source_postgres_write_integration",
+    srcs = ["integration/pg_write_integration.mojo"],
+    main = "integration/pg_write_integration.mojo",
+    deps = [
+        ":db_source_postgres",
+        "//src/arrow:arrow",
+        "//src/async_rt:async_rt",
+        "//src/byte_buffer:byte_buffer",
+        "//src/db_postgres:db_postgres",
+        "//src/morsel:morsel",
+        "//src/plan_wire:plan_wire",
+        "//src/scan_source:scan_source",
+        "//src/secret_store:secret_store",
+    ],
 )

@@ -329,6 +329,8 @@ SOURCE_FORMATS = frozenset({"parquet", "csv", "ndjson", "json", "orc", "avro", "
 # The modes of a write to a database table (komira/_ops/_rel.py,
 # `DatabaseTable`): the `if_exists` of `to_sql` that each is.
 DATABASE_WRITE_MODES = frozenset({"create", "replace", "append", "delete_rows"})
+# The TLS modes of a write to a table of a server (`DatabaseTable.tls`).
+DATABASE_TLS_MODES = frozenset({"require", "verify-full"})
 WRITE_FORMATS = frozenset({"parquet", "csv", "jsonl"})
 # The compressions a write target names; the formats that write each are in
 # komira/_ops/_rel.py (`WriteTarget`).

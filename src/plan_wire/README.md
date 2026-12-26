@@ -11,10 +11,15 @@ same; `plan_round_trip` does both directions in one call.
 credential name declares version 6 (see "A scan's credential"); a plain plan
 declares version 4, and `plan_wire_supported_versions` is the set this build
 reads, `{4, 5, 6, 7}`. `plan_to_bytes_with_database_target` writes the rows
-into a SQLite table instead (`DatabaseTableTarget`: an absolute database file,
-a table name and one of the four `DATABASE_WRITE_*` modes) and declares
-version 7, whether or not a scan carries a credential. A reader that speaks
-only `{4, 5, 6}` refuses a version-7 envelope by version, so it cannot run the
+into a database table instead (`DatabaseTableTarget`) and declares version 7.
+A SQLite target is an absolute database file, a table name and one of the four
+`DATABASE_WRITE_*` modes. A Postgres target, made by
+`DatabaseTableTarget.postgres`, is a host, a port, a database, a `tls` mode
+(`DATABASE_TLS_VERIFY_FULL` or `DATABASE_TLS_REQUIRE`), a schema (empty for the
+server's default), a table, a mode and the NAME of the credential that holds
+the login, written as `access.credential`; it has no field for a password or a
+user name. The version is 7 whether or not a scan carries a credential. A
+reader that speaks only `{4, 5, 6}` refuses a version-7 envelope by version, so it cannot run the
 query and write no row.
 `schema_to_bytes` and `binding_to_bytes` let a frontend in another language
 write the schema of a Parquet scan or a whole scan binding without computing
@@ -134,11 +139,12 @@ var truncated: List[UInt8] = [0x0A, 0x7F, 0x00]
 assert_true(decode_error(truncated^) != "decoded")
 ```
 
-A plan can write its rows into a SQLite table. The envelope declares version 7,
+A plan can write its rows into a SQLite or a Postgres table. The envelope declares version 7,
 `plan_envelope_from_bytes` returns the table in `database_target` (and leaves
 `write_target` unset), `plan_from_bytes` refuses it by name because a plan
 alone would write nothing, and a target the decoder would refuse (a relative
-database file, an empty table name, a mode that is not one of the four) is
+database file, an empty Postgres host, a port outside 1 to 65535, a missing
+credential name, an empty table name, a mode that is not one of the four) is
 refused when it is encoded:
 
 <!-- mojo-hidden
@@ -162,6 +168,7 @@ def orders_plan() raises -> LogicalPlan:
 -->
 ```mojo
 from plan_wire import (
+    DATABASE_TLS_REQUIRE,
     DATABASE_WRITE_APPEND_OR_CREATE,
     PLAN_WIRE_DATABASE_PATH_RELATIVE,
     PLAN_WIRE_WRITE_TARGET_DROPPED,
@@ -192,6 +199,15 @@ try:
 except e:
     relative = String(e)
 assert_true(PLAN_WIRE_DATABASE_PATH_RELATIVE in relative)
+
+var pg = DatabaseTableTarget.postgres(
+    "db.example.com", 5432, "app", DATABASE_TLS_REQUIRE, "sales", "orders",
+    DATABASE_WRITE_APPEND_OR_CREATE, "pg-main",
+)
+var pg_wire = plan_to_bytes_with_database_target(orders_plan(), pg^)
+var pg_back = plan_envelope_from_bytes(pg_wire^).database_target.value().copy()
+assert_true(pg_back.describe() == "postgres://db.example.com:5432/app table=sales.orders")
+assert_true(pg_back.credential == "pg-main")
 ```
 
 `parquet_source_to_bytes` writes a whole source, the way a frontend in

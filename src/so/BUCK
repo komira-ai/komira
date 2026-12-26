@@ -73,7 +73,12 @@ load("@komira//tools/build/toolchains:defs.bzl", "variant_toolchain")
 # LIMIT 0 over a binding with no columns answers no rows with the table's
 # columns), the whole table, a projection, a missing table refused at `bind`
 # and a value that fits no Arrow type refused at `execute`;
-# test_sqlite_pushdown_plan holds a filter or a head over such a scan run by
+# test_postgres_write_plan holds plan_result over a plan whose target is a
+# Postgres table, run against the fake Postgres server (a test_dep, TLS
+# fixtures staged): the rows written in one transaction and answered as
+# `Count`, a refused row rolled back with a message that holds no value, no
+# password in the plan's bytes, and an unsealed credential refused before any
+# connection; test_sqlite_pushdown_plan holds a filter or a head over such a scan run by
 # an engine whose kind pushes and by one with pushdown off: the SQL the
 # database is sent (a WHERE with bound values, a LIMIT only with no filter,
 # a float conjunct kept above the scan) and the two answers row for row;
@@ -242,6 +247,7 @@ mojo_library(
         "tests/test_parquet_source.mojo",
         "tests/test_plan_cancel.mojo",
         "tests/test_plan_result.mojo",
+        "tests/test_postgres_write_plan.mojo",
         "tests/test_register_arrow.mojo",
         "tests/test_register_patterns.mojo",
         "tests/test_register_text.mojo",
@@ -258,11 +264,16 @@ mojo_library(
     ],
     test_deps = [
         "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure",
+        "//src/tests/helpers/komira_test_fake_postgres:komira_test_fake_postgres",
         "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3",
     ],
     test_data = {
         "tests/test_parquet_source.mojo": ["tests/fixtures/two_columns.parquet"],
         "tests/test_plan_result.mojo": ["tests/fixtures/two_columns.parquet"],
+        "tests/test_postgres_write_plan.mojo": {
+            "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+            "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+        },
         "tests/test_register_arrow.mojo": ["tests/fixtures/two_columns.parquet"],
         "tests/test_register_text.mojo": ["tests/fixtures/two_columns.parquet"],
         "tests/test_sources.mojo": ["tests/fixtures/two_columns.parquet"],

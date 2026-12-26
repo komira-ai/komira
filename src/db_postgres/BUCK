@@ -11,13 +11,16 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # simple and extended query protocols with binary-format codecs for a closed OID set, the session's startup options,
 # time limits and synchronous_commit check, LISTEN and NOTIFY, poll-shaped
 # query and transaction operations driven by a async_rt reactor, and a
-# poll-shaped binary COPY reader (`PgCopyOutOp`).
+# poll-shaped binary COPY reader (`PgCopyOutOp`) and the binary COPY input of a
+# table write (`PgCopyRows`, `pg_copy_in_start`, `pg_copy_in_send`,
+# `pg_copy_in_finish`, `pg_copy_in_abort`).
 #
 # The tests (under tests/) need no database server: SCRAM and codec
-# vectors, hand-built rows, host resolution through /etc/hosts, the
+# vectors, hand-built rows, the COPY input's tuple bytes, host resolution through /etc/hosts, the
 # poll-shaped read frame driven over a local socketpair, and a PgConnection
-# reading a canned reply over an in-process TLS session on a socketpair (with
-# http_core's throwaway test certificate), and sessions with and without TLS
+# reading a canned reply (and, for the COPY input, sending its COPY) over an
+# in-process TLS session on a socketpair (with http_core's throwaway test
+# certificate), and sessions with and without TLS
 # against a fake server in a forked child on a loopback port.
 
 # http_core's throwaway leaf certificate and key, for the tests that run a TLS
@@ -52,6 +55,8 @@ mojo_library(
         "tests/test_frame_and_wire_edges.mojo",
         "tests/test_pg_connection_paths.mojo",
         "tests/test_pg_copy_frame.mojo",
+        "tests/test_pg_copy_in.mojo",
+        "tests/test_pg_copy_in_session.mojo",
         "tests/test_pg_copy_op.mojo",
         "tests/test_pg_copy_types.mojo",
         "tests/test_pg_driver_mappers.mojo",
@@ -73,6 +78,7 @@ mojo_library(
     ],
     test_data = {
         "tests/test_pg_connection_paths.mojo": _TLS_FIXTURES,
+        "tests/test_pg_copy_in_session.mojo": _TLS_FIXTURES,
         "tests/test_pg_copy_op.mojo": _TLS_FIXTURES,
         "tests/test_pg_listen.mojo": _TLS_FIXTURES,
         "tests/test_pg_plaintext.mojo": _TLS_FIXTURES,

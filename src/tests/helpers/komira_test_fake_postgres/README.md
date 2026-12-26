@@ -43,6 +43,26 @@ Test-only (no conda package): a package names it in `test_deps`.
   DataRow per row (a `None` value is NULL) and CommandComplete `SELECT <rows>`;
   `FakePgQuery.error(sql, sqlstate)` an ErrorResponse (the transaction becomes
   failed); `FakePgQuery.command(sql, tag)` a bare CommandComplete (`SET`).
+- A simple Query that is exactly a `FakePgCopyIn` text (after the `FakePgQuery`
+  and `FakePgCopy` texts): `FakePgCopyIn(sql, columns)` answers CopyInResponse
+  (overall binary, `columns` binary columns), then reads the CopyData stream
+  (cut anywhere): the 19-byte header (a wrong signature, flags or extension is
+  ErrorResponse 22P03), tuples (a field count other than `columns` is 22P04),
+  the trailer (a tuple after it, or a CopyDone before it, is 22P03), and
+  answers CopyDone with CommandComplete `COPY <rows>` and ReadyForQuery. Every
+  tuple is logged (`FakePgLog.copied_rows`, as `FakePgRow.tuple_bytes` spells
+  it). `FakePgCopyIn.fail_at(sql, columns, row, sqlstate, constraint, column)`
+  answers ErrorResponse (severity ERROR, the SQLSTATE, message `scripted`, the
+  `n` constraint and `c` column fields when they are not empty) and
+  ReadyForQuery (status `E` in a transaction) once the `row`th tuple (from 1)
+  has been read, without logging that tuple, and drops every later CopyData,
+  CopyDone or CopyFail of that COPY. `FakePgCopyIn.refuse(sql, sqlstate)` is an
+  ErrorResponse instead of CopyInResponse. A CopyFail is ErrorResponse 57014 and
+  ReadyForQuery, and counted (`FakePgLog.copy_fails`). The COPY statement is
+  recorded like every statement.
+- `commit_hang_up` in the script: a COMMIT is recorded and the connection is
+  closed with no answer (the server may or may not have committed). Other
+  connections are unaffected.
 - Any statement the script does not hold is ErrorResponse 42601 and recorded; a
   message type the fake does not serve is ErrorResponse 0A000. Terminate, or the
   client closing, ends a connection.
@@ -51,7 +71,8 @@ Rows are built with `FakePgValue`, one encoder per type from the binary send
 layouts: `int2`, `int4`, `int8`, `float4`, `float8`, `boolean`, `text` (also
 varchar), `bytea`, `date` (days from 2000-01-01), `time`, `timestamp`,
 `timestamptz` (microseconds from 2000-01-01), `numeric` (from decimal text) and
-`null`. `FakePgRow.add` collects one tuple; `FakePgCopy.add_row` appends it.
+`null`. `FakePgRow.add` collects one tuple; `FakePgCopy.add_row` appends it, and
+`FakePgRow.tuple_bytes` is the form `FakePgLog.copied_rows` returns for a COPY in.
 
 ## How a test drives it
 
