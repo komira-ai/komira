@@ -119,7 +119,7 @@ def _write(dir: String, name: String, bytes: List[UInt8]) raises -> String:
     var path = dir + "/" + name
     var fh = open(path, "w")
     fh.write_bytes(Span(bytes))
-    fh.close()
+    fh^.close()
     return path^
 
 
@@ -433,7 +433,7 @@ def test_a_table_that_is_not_parquet_is_refused_by_name() raises:
     var file = path + "/k.csv"
     var fh = open(file, "w")
     fh.write("k\n1\n2\n")
-    fh.close()
+    fh^.close()
     var s = Session()
     register_csv(s, "plain", file, UInt8(ord(",")), True, False)
     assert_equal(
