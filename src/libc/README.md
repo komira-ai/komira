@@ -580,7 +580,7 @@ comptime if CompilationTarget.is_linux():
             _ = made^
         except e:
             step = String(e)
-        assert_true(step.find("): setns: E") >= 0)
+        assert_true(step.find("): setns: E").or_else(-1) >= 0)
         _ = file^
 
         var nul = Errno.OTHER
