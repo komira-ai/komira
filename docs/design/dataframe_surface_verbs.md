@@ -594,7 +594,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN, `SOURCE_AVRO`.
 
-Engine today: refused at lower, with `LOWERING_UNCUTTABLE_NODE: Scan (a avro source) is not cut`.
+Engine today: cut (`SOURCE_AVRO`, one local file).
 
 pandas-shaped (`km`):
 
@@ -1163,8 +1163,8 @@ A verb that does exist but refuses some arguments, or an unordered frame, is not
 
 In the lazy `read_*` message, `<format>` is the format of the name looked up (`parquet`, `csv`,
 `ndjson`). `read_avro` and `read_ipc` name no `scan_*`, since `komira.pl` has none for those formats:
-the first says komira does not read Avro files (SQL's `read_avro` binds, and lowering refuses its
-scan), the second points at `Session.register` of a table pyarrow reads.
+the first says komira does not read Avro files (SQL's `read_avro` reads one local Avro file; the
+frame verbs do not), the second points at `Session.register` of a table pyarrow reads.
 
 ### `DataFrame` and `Series`
 
