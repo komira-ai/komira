@@ -111,6 +111,8 @@ decompressed whole first (`parquet_codec.text_decompress`). An inference
 that finds no column raises an `Error` naming the file. `tvf_relation_scan`
 returns a lazy row-oriented scan whose source carries the dialect and the
 file's mtime, so two dialects of one file are two different sources.
+`orc_file_source` is the source of an ORC file's scan leaf; libkomira's
+`komira_orc_binding` answers the binding of the same source.
 `read_json` takes `format` = `'auto'` (the default), `'array'` or
 `'newline_delimited'` (`'nd'`); any other value is refused by name, and the
 choice is `TvfOptions.json_format`. A JSON file whose first non-whitespace

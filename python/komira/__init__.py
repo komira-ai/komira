@@ -12,7 +12,8 @@ connection string (`read_sql`, `read_sql_query`, `read_sql_table`; the
 password is sealed as a session credential and never enters the plan), groups and reduces them
 (`groupby`, `agg`), stacks frames (`concat`), melts wide columns into long
 rows (`melt`), reads integers and text as timestamps (`to_datetime`), and builds a plan that runs, with no SQL, at
-`materialize()` (docs/design/dataframe_surface.md). The public names
+`materialize()` (docs/design/dataframe_surface.md). `read_orc` reads
+an ORC file into a frame as well. The public names
 are exactly `__all__`; every other module is private
 (docs/design/python_package.md). Importing the package does not load the
 library: the first `Session()`, reader or `abi_version()` does. A name the
@@ -46,6 +47,7 @@ from ._errors import (
 )
 from ._frame import DataFrame, concat, melt, pivot_table, read_csv, read_feather, read_json, read_parquet
 from ._groupby import GroupBy
+from ._orc import read_orc
 from ._pivot import crosstab
 from ._refusals import MODULE as _MODULE_REFUSALS
 from ._refusals import refused as _refused
@@ -120,6 +122,7 @@ __all__ = [
     "read_csv",
     "read_feather",
     "read_json",
+    "read_orc",
     "read_parquet",
     "read_sql",
     "read_sql_query",

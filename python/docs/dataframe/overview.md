@@ -55,6 +55,7 @@ the plan runs with `komira_plan_stream` and cannot be interrupted, and a
   - `read_csv`
   - `read_feather` (newer than 0.1.1623)
   - `read_json`
+  - `read_orc` (newer than 0.1.1623)
   - `read_parquet`
 - [Verbs](verbs.md):
   - `assign`
