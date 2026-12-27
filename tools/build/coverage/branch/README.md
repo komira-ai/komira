@@ -34,7 +34,7 @@ and they are built when asked for:
 | target | what |
 |---|---|
 | `:cov_branch` | the directories every library's branch coverage links, runs and annotates from, and the classifier (`cov_branch_dir`, [`defs.bzl`](defs.bzl)), from `komira//tools/build/toolchains/llvm_branch:llvm_branch` (so its checks gate every use): `[link]`, the `:cov_branch_tool` executable as `cov_branch` (its `link`), with `lld/` and `llvm/runtime/` (the profile runtime); `[run]`, the same executable as `cov_branch` (its `run`), with `llvm/` (`llvm-profdata`); the run passes it the raw profile version every run requires (`RAW_PROFILE_VERSION` of [`llvm_branch/defs.bzl`](../../toolchains/llvm_branch/defs.bzl)); `[annotate]`, the same executable as `cov_branch` (its `annotate`) with `lld/` and `llvm/` (`llvm-profdata`); `[classify]`, the `:cov_branch_classify` executable. One directory per action, as `cov_link` and `cov_run` are two: an edit of the LLVM tools one action reads re-keys no other action (an edit of `cov_branch`, whose `link`, `run` and `annotate` are one executable, re-keys all three). (Projections of one directory would not do it: an action given `dir.project(path)` is keyed on the whole directory, as measured remotely.) |
-| `:cov_branch_classify` | [`cov_branch_classify.zig`](cov_branch_classify.zig) (importing [`cov_branch_andor.zig`](cov_branch_andor.zig), [`cov_branch_source.zig`](cov_branch_source.zig), [`cov_branch_ir.zig`](cov_branch_ir.zig) and [`cov_branch_records.zig`](cov_branch_records.zig): `zig_exe`'s `imports`), a static executable built with the pinned zig, gated by its cases ([Tests](#tests)): six `zig_test`s, `:cov_branch_classify_<group>_test` for `andor`, `case`, `files`, `main`, `rules` and `try`, each `zig test` of `cov_branch_classify_<group>_test.zig` with [`cov_branch_classify_harness.zig`](cov_branch_classify_harness.zig) over [`fixtures/`](fixtures), run as a build action. They run the shipped executable (`env_tools`: its path is in the test's environment as `COV_BRANCH_CLASSIFY`, and each test fails, never passes, without it), so they are validations of `:cov_branch_classify`: no build hands out the classifier unless they pass. Zig, not Mojo: a Mojo tool would be in the closure of the libraries it measures, the cycle covcheck has (`COVERAGE_NO_GATE`) |
+| `:cov_branch_classify` | [`cov_branch_classify.zig`](cov_branch_classify.zig) (importing [`cov_branch_andor.zig`](cov_branch_andor.zig), [`cov_branch_source.zig`](cov_branch_source.zig), [`cov_branch_ir.zig`](cov_branch_ir.zig) and [`cov_branch_records.zig`](cov_branch_records.zig): `zig_exe`'s `imports`), a static executable built with the pinned zig, gated by its cases ([Tests](#tests)): seven `zig_test`s, `:cov_branch_classify_<group>_test` for `andor`, `case`, `files`, `main`, `nested`, `rules` and `try`, each `zig test` of `cov_branch_classify_<group>_test.zig` with [`cov_branch_classify_harness.zig`](cov_branch_classify_harness.zig) over [`fixtures/`](fixtures), run as a build action. They run the shipped executable (`env_tools`: its path is in the test's environment as `COV_BRANCH_CLASSIFY`, and each test fails, never passes, without it), so they are validations of `:cov_branch_classify`: no build hands out the classifier unless they pass. Zig, not Mojo: a Mojo tool would be in the closure of the libraries it measures, the cycle covcheck has (`COVERAGE_NO_GATE`) |
 | `:cov_branch_tool`, `:cov_branch_exe` | `cov_branch`, the branch coverage actions' tool, one subcommand each (`link`, [cov_branch_link](#cov_branch_link); `run`, [cov_branch_run](#cov_branch_run); `annotate`, [cov_branch_annotate](#cov_branch_annotate)): [`cov_branch.zig`](cov_branch.zig) importing [`cov_branch_link.zig`](cov_branch_link.zig), [`cov_branch_run.zig`](cov_branch_run.zig), [`cov_branch_annotate.zig`](cov_branch_annotate.zig) and [`bounded_run.zig`](bounded_run.zig) (a command waited for with an optional time limit; with one, it is run as the leader of a session of its own, whose whole process group is killed at the limit, and the members that survived the kill listed from a `/proc` that must be this process's own: what `cov_run` and `mut_step.sh` do in shell, kept free of any other import so that a tool of another package can take it as a module), a static executable built with the pinned zig. Welded: `:cov_branch_exe` is built only after `:cov_branch_unit` passed, `zig test` of those files, [`cov_branch_link_test.zig`](cov_branch_link_test.zig), [`cov_branch_run_test.zig`](cov_branch_run_test.zig), [`cov_branch_annotate_test.zig`](cov_branch_annotate_test.zig) and [`cov_branch_annotate_order_test.zig`](cov_branch_annotate_order_test.zig) (the order of the refusals, two faults per input) run as a build action (each process step a stand-in that writes what the real program would; the annotation's binaries, listings and dumps made by hand, [`cov_branch_annotate_fixture.zig`](cov_branch_annotate_fixture.zig)). `:cov_branch_tool`, what every branch coverage directory takes, is that executable gated by two process tests, each a validation since it runs the executable it would otherwise be an input of. `:cov_branch_link_exe_test` ([`cov_branch_link_exe_test.zig`](cov_branch_link_exe_test.zig)): the shipped executable's `link` run as a process over a stand-in busybox, lld and zig (`:cov_branch_link_stub`, [`cov_branch_link_stub.zig`](cov_branch_link_stub.zig), which records its arguments and environment). `:cov_branch_exe_test` ([`cov_branch_exe_test.zig`](cov_branch_exe_test.zig)): its `annotate` run as a process over a stand-in lld and llvm-profdata (`:cov_branch_annotate_stub`): its exit status, its messages on stderr and none on stdout, its scratch directory, the command lines and environment it gives lld and llvm-profdata, a program that cannot start, and a stderr whose writes fail |
 | `:cov_branch.zig`, `:cov_branch_link.zig`, `:cov_branch_run.zig`, `:cov_branch_annotate.zig`, `:bounded_run.zig`, and the tool's test sources | the tool's sources, exported so a fixture of the tests cell can plant a defect in a copy (test 47) |
 
@@ -141,9 +141,10 @@ What was measured remotely, on a test calling `quarter` (a function with an
 test's bitcode (`--lto-emit-asm`) holds 1425 instructions that update a
 `__profc_` counter, all 1425 `lock`-prefixed with the option and none
 without it; the counters of `quarter`, sorted, are exactly
-`0,2000000,2000000,6000000` with it (`:branch_counts_threads`), and without
+`0,2000000,2000000,4000000` with it (`:branch_counts_threads`), and without
 it 77% to 87% of the increments are lost (`0,268986,270087,801750` in one
-run; in six runs the largest counter read 0.80 to 1.36 million of 6 million;
+run; in six runs at Mojo 1.1.0, whose largest counter held the 6 million
+calls of `r != 0`, it read 0.80 to 1.36 million;
 `tests//negative/coverage:branchnonatomic`, a copy of `cov_branch link`
 without the option, must fail). The cost is in [Cost](#cost).
 
@@ -314,7 +315,11 @@ checked before the token:
 
 - (a) `icmp ne i64 (and i64 W, M), 0`, M bit 62 or bit 63, the `and` and
   the `icmp` at one `!dbg`, W the flags word: a `load i64` of field 2 of a
-  `{ ptr, i64, i64 }`, or a web of `phi i64` (a raising callee inlined at a
+  `{ ptr, i64, i64 }`, the String on its own or a field of a struct that
+  holds it (Mojo 1.3.0 addresses a struct's String from the struct:
+  `getelementptr { { ptr, i64, i64 }, ... }, ptr %p, i32 0, i32 0, i32 2`,
+  the constant field numbers walked from the outer type, the last step out
+  of exactly that struct), or a web of `phi i64` (a raising callee inlined at a
   call carries its error String in values) whose leaves are such loads,
   i64 constants and `undef`, one leaf at least such a load or a static
   String's flags (1 << 61);
@@ -398,9 +403,10 @@ source decision gives one `BRDA:<line>,<col>:<kind>:<n>/<N>,<arm>,<count>`
 per arm: `<kind>` is `br`, `select`, `switch`, `try` or `rhs`; `<N>` is how many
 decisions of that kind one copy of a function (one LLVM function, or one
 inlined copy of it) holds at that location, and `<n>` which one, in IR
-order: Mojo puts `if` and `elif` on one location (`branchlib`'s
-`4,5:br:0/3`, `1/3`, `2/3`). Arms are numbered 0, 1, ... in the order of
-LLVM's weights (true first for `br` and `select`, the default first for a
+order (Mojo 1.3.0 gives an `if` and each of its `elif`s a location of their
+own: `branchlib`'s `4,5:br:0/1`, `6,5:br:0/1` and `8,5:br:0/1`; Mojo 1.1.0
+put them on one, `4,5:br:0/3`, `1/3`, `2/3`). Arms are numbered 0, 1, ...
+in the order of LLVM's weights (true first for `br` and `select`, the default first for a
 `switch`), not named true and false; a `try` decision's are returned (0)
 and raised (1). The `<n>`-th of every copy (generic
 instances, inlined copies) is summed arm by arm; every copy must hold as
@@ -640,7 +646,9 @@ the scope is read from the source, and the shape from the IR:
   `@always_inline` raising callee, the `phi i1` of its `if`'s condition,
   test 47's `inl(x)`; `Int(s)`, a phi of `String.__int__`'s flag; the
   raising right operand of an `and`, a phi of its flag and `false` at
-  the `and`), with one such value at least, or one constant arriving from
+  the `and`; Mojo 1.3.0 drops that phi of the callee's `if` and the br
+  tests its `icmp` itself, which is such a value as well), with one such
+  value at least, or one constant arriving from
   a block of the inlined callee's code (`parquet`'s `rle.mojo`
   226:54, `read_uleb128` inlined: `phi i1 [ false, <its return> ], [
   true, <its raise> ]`). A phi of constants alone says which arm is which
@@ -747,7 +755,9 @@ test reads, error flags, three on one line);
 kinds, invokes, decision-free and twice-spelled files);
 [`rules`](cov_branch_classify_rules_test.zig), 11 to 11f on
 `fixtures/rules.ll` (the shape rules); [`try`](cov_branch_classify_try_test.zig),
-12 to 12c on `fixtures/try.ll`; and [`main`](cov_branch_classify_main_test.zig),
+12 to 12c on `fixtures/try.ll`; [`nested`](cov_branch_classify_nested_test.zig),
+17 to 17c on `fixtures/r.ll` (a String that is a field of a struct, as
+Mojo 1.3.0 destroys it); and [`main`](cov_branch_classify_main_test.zig),
 bad usage (exit 2, the message and the usage line) and an output whose
 write fails (a file size limit in the child: exit 1, nothing written, no
 temporary file left). The executable reads no environment variable.

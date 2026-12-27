@@ -1001,7 +1001,7 @@ cov_link_line_check(
 # load, add and store, and the eight threads of test_threads (the fixture of
 # tests//functional/coverage:branch_counts_threads, the same sources) lose
 # increments to each other. RED: tests//negative/coverage:branchnonatomic,
-# "the counters of quarter are '...' (sorted), not '0,2000000,2000000,6000000'".
+# "the counters of quarter are '...' (sorted), not '0,2000000,2000000,4000000'".
 cov_plant(
     name = "branchnonatomic_link_zig",
     expr = "s|try v.appendSlice(alloc, &.{ \"-mllvm\", \"-instrprof-atomic-counter-update-all\" });||",
@@ -1045,7 +1045,7 @@ mojo_library(
 
 cov_branch_check(
     name = "branchnonatomic",
-    counts = [0, 2000000, 2000000, 6000000],
+    counts = [0, 2000000, 2000000, 4000000],
     exec_compatible_with = LINUX_X86_64,
     function = "quarter",
     profdata = ":branchnonatomic_lib[coverage][branch][test_threads]",
