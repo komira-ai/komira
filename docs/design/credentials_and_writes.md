@@ -616,9 +616,10 @@ message WireWriteTarget {
     - an `IcebergTableRef`, whose catalog holds `access`.
   - Consequences, the same number and rule as the Iceberg design's:
     - a scan-only Iceberg plan, a `COPY ... TO 's3://...'` and an Iceberg write all declare 6;
-    - 6 is in the accepted set, which is `{4, 5, 6, 7}`: 7 is a write with partition columns
-      (`WireWriteTarget.partition_by`), and such a write declares 7, the highest floor, even when it
-      also carries an access;
+    - 6 is in the accepted set, which is `{4, 5, 6, 7, 8}`: 7 is a write with partition columns
+      (`WireWriteTarget.partition_by`), and such a write declares 7 even when it also carries an
+      access; 8 is a write to a database table (`WireWriteTarget.database`,
+      [database_table_write.md](database_table_write.md)), the highest floor;
     - an understated version is refused, and an overstated one is accepted, as today.
   - An older reader therefore refuses such a plan by name instead of dropping the field.
   - That version raise is a deliberate exception to B8's "no version floor". It is the same exception
