@@ -81,8 +81,7 @@ zig_test(
     zig = _ZIG,
 )
 
-# The output of aws_logs's generator for each release platform (platforms.bzl). Every
-# one is generated on a Linux worker: the test below holds them equal byte for byte.
+# The output of aws_logs's generator for each Linux release platform (platforms.bzl).
 generated_per_platform(
     name = "aws_logs_per_platform",
     gen = "//src/aws_logs:aws_logs_gen",
@@ -91,8 +90,10 @@ generated_per_platform(
 _LOGS = botocore_model("logs")
 
 # aws_logs is built from its generator's output: its compiled sources are that output,
-# which pins the bytes of the inputs the build has now and is the same for every
-# release platform (output_test.zig).
+# which pins the bytes of the inputs the build has now and is the same as the output
+# for each Linux platform (output_test.zig). release-macos.yml builds it for
+# darwin-arm64 too (DARWIN_SRC_CHECKS of release/darwin_src.bzl), after the merge, which
+# holds the macOS build's output to the Linux ones.
 zig_test(
     name = "aws_logs_built_from_generator",
     exec_compatible_with = LINUX_X86_64,
@@ -107,6 +108,8 @@ zig_test(
     src = "output_test.zig",
     busybox = "komira//tools/build/toolchains:busybox",
     zig = _ZIG,
+    # //ci:pr builds it, and //release:darwin_src_libs builds it for macOS.
+    visibility = ["PUBLIC"],
 )
 
 # The list of the libraries whose sources are still committed (transition.bzl) as a

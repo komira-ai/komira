@@ -1,6 +1,6 @@
 //! A library built from its generator's output (BUCK stages the pieces): `compiled/`
 //! is the source directory its `.mojoc` is compiled from, `gen/` the generator's
-//! output, `platforms/<platform>/` that output for each release platform, and
+//! output, `platforms/<platform>/` that output for each Linux release platform, and
 //! `model`, `endpoint-ruleset` and `partitions` the generator's inputs.
 const std = @import("std");
 const t = std.testing;
@@ -97,7 +97,7 @@ test "the generated module pins the bytes of the model, the ruleset and the part
     }
 }
 
-test "the generator, which runs on Linux for every target platform, writes the same files byte for byte for a Linux and for a macOS build" {
+test "the generator writes the same files, byte for byte, for the platform of this build and for each Linux platform" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -105,7 +105,7 @@ test "the generator, which runs on Linux for every target platform, writes the s
     defer root.close();
     const gen = try readTree(a, root, "gen");
     try t.expect(gen.count() > 0);
-    for ([_][]const u8{ "darwin-arm64", "linux-arm64", "linux-x86_64" }) |platform| {
+    for ([_][]const u8{ "linux-arm64", "linux-x86_64" }) |platform| {
         try expectSame(gen, try readTree(a, root, try std.fs.path.join(a, &.{ "platforms", platform })));
     }
 }

@@ -33,9 +33,12 @@ why, and how a reviewer sees what a generator change does.
 `:aws_logs_built_from_generator` ([`output_test.zig`](output_test.zig)) holds
 this for `aws_logs`: the sources it is compiled from are the generator's output,
 that output pins the sha256 of the inputs the build has now, and it is the same,
-byte for byte, for every release platform ([`platforms.bzl`](platforms.bzl)). The
-generators are Linux tools: a macOS build of the library compiles files generated
-on a Linux worker, so that comparison needs no macOS worker.
+byte for byte, as the output for each Linux release platform
+([`platforms.bzl`](platforms.bzl)). A pull request builds it for Linux. After the
+merge the release's macOS build builds it for macOS too (`DARWIN_SRC_CHECKS` of
+[`release/darwin_src.bzl`](../../../release/darwin_src.bzl)), which holds the
+macOS output to the Linux ones. The generators are Linux tools: a macOS build of
+the library compiles files generated on a Linux worker.
 
 ## Libraries that still commit
 

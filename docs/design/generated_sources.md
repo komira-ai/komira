@@ -64,8 +64,10 @@ A change of an input (a model pin, a `.proto`) is reviewed as that input, with t
 
 Yes, and it is tested. Every emitter writes its header through one function, and the output has no host path, time or
 user. The generators are Linux tools, so a build for any target platform, macOS included, runs them on a Linux worker.
-`komira//tools/build/gen:aws_logs_built_from_generator` holds the output for `linux-x86_64`, `linux-arm64` and
-`darwin-arm64` equal byte for byte. The same test holds that the library is compiled from that output and that the
+`komira//tools/build/gen:aws_logs_built_from_generator` holds the output of the build it runs in equal, byte for byte,
+to the output for `linux-x86_64` and for `linux-arm64`. A pull request builds it for Linux, and the release's macOS build
+builds it for `darwin-arm64` (`DARWIN_SRC_CHECKS` of [darwin_src.bzl](../../release/darwin_src.bzl)), so a macOS output
+that differs is found after the merge. The same test holds that the library is compiled from that output and that the
 output pins the sha256 of the inputs the build has now.
 
 ## What does a generated file look like?

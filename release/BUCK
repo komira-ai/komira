@@ -376,7 +376,7 @@ mopm_darwin_libs(
 # //src/...)` less DARWIN_SRC_EXCLUDED, read from the committed files under darwin_src/ (one empty file per
 # target, named by its label). release-macos.yml's step `build every //src library for macOS` builds it with
 # `--target-platforms komira//tools/build/platforms:darwin-arm64` on the farm's macOS workers, after the
-# merge, so each library's welded tests run there. No pull request builds it: //ci:pr leaves it out (EXCLUDED
+# merge, so each library's welded tests run there. It builds DARWIN_SRC_CHECKS with them. No pull request builds it: //ci:pr leaves it out (EXCLUDED
 # of tools/build/ci/rules.bzl), and release-macos.yml's last step holds the files to the graph and configures and
 # analyses it for darwin-arm64, running no action (darwin_analysis.bxl).
 darwin_src_libs(

@@ -615,6 +615,9 @@ a library runs its welded tests on the macOS workers. No pull request or merge g
   `release/BUCK` globs. Two pull requests that add libraries add different files. A library whose
   visibility is its own names `//release:` (and `src/PACKAGE` gives it to every `//src` target that
   names none), since the target depends on each.
+- **The checks beside the libraries.** The target also builds `DARWIN_SRC_CHECKS`: tests that compare
+  what a macOS build uses with what a Linux build uses, such as the one that holds a generated library's
+  sources for macOS equal to those for Linux ([generated sources](design/generated_sources.md)).
 - **Kept current in the pull request.** `cases.bxl` in `pr / check` (`release/darwin_src.bxl`'s `stale`) fails
   when the files are not the query's answer less the table, naming each file to add or delete and the
   command that writes them all from the graph:
