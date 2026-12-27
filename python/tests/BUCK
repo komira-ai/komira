@@ -23,6 +23,18 @@ LIBKOMIRA = "komira//src/so:libkomira[runnable]"
 
 PARQUET = "komira//src/so:tests/fixtures/two_columns.parquet"
 
+# The ORC files pyarrow wrote, with their generator beside them.
+_ORC_FIXTURES = "komira//src/tests/e2e/komira_formats_e2e"
+
+_ORC_FIXTURE_FILES = [
+    "pyarrow_multistripe_nullable.orc",
+    "pyarrow_nullable_codec_lz4.orc",
+    "pyarrow_nullable_codec_snappy.orc",
+    "pyarrow_nullable_codec_zlib.orc",
+    "pyarrow_nullable_codec_zstd.orc",
+    "pyarrow_nullable_mixed.orc",
+]
+
 # Every test below runs once per supported minor (python/pythons.bzl), on its
 # pinned interpreter: `<name>` on CPython 3.13 (the rules' default interpreter,
 # CPython 3.13 on macOS too), `<name>_py311`, `<name>_py312` and
@@ -1125,6 +1137,28 @@ c_shared_lib(
     name = "frame_interrupt_test" + p["suffix"],
     src = "test_frame_interrupt.py",
     data = {"fake_plan_v1_11/libkomira.so": ":fake_plan_v1_11"},
+    deps = [
+        "//python:komira_with_plan_modules",
+        _PROTOBUF[p["suffix"]]["7.36.2"],
+        _PYARROW[p["suffix"]],
+    ],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
+# komira.read_orc on the real library (test_read_orc.py): the six ORC files
+# pyarrow wrote (src/tests/e2e/komira_formats_e2e/tests/fixtures/orc) read by
+# value, `columns=` in the file's order, the plan's binding the library's, and
+# the refusals of a missing, empty, Parquet, timestamp-column and glob path.
+[python_binding_test(
+    name = "read_orc_test" + p["suffix"],
+    src = "test_read_orc.py",
+    data = dict(
+        {
+            "libkomira": LIBKOMIRA,
+            "two_columns.parquet": PARQUET,
+        },
+        **{"orc/" + f: _ORC_FIXTURES + ":tests/fixtures/orc/" + f for f in _ORC_FIXTURE_FILES}
+    ),
     deps = [
         "//python:komira_with_plan_modules",
         _PROTOBUF[p["suffix"]]["7.36.2"],

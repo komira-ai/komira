@@ -59,6 +59,7 @@ from async_rt.reactor.socket_io import (
     TRY_IO_READY,
     TRY_IO_WOULD_BLOCK,
     TryIoResult,
+    set_nosigpipe,
     try_io_accept,
     try_io_read,
     try_io_write,
@@ -327,12 +328,11 @@ struct TcpStream(Movable):
     var _epoll_fd: OwnedPointer[Int32]
 
     def __init__(out self, fd: Int32):
-        """Construct from a raw fd. The caller is responsible for ensuring
-        the fd is non-blocking (e.g., via `socket_tcp_nonblocking()` or
-        `try_io_accept()` which sets SOCK_NONBLOCK on the accepted fd).
-
-        Does NOT register with any reactor.
-        """
+        """Construct from a raw fd the caller made non-blocking (as
+        `socket_tcp_nonblocking()` and `try_io_accept()` do). Does NOT
+        register with any reactor. Sets SO_NOSIGPIPE (macOS), so a write to
+        a departed peer fails with EPIPE, whoever made the fd."""
+        _ = set_nosigpipe(fd)
         self._fd = OwnedPointer[Int32](fd)
         self._registration = Optional[RegistrationHandle]()
         self._epoll_fd = OwnedPointer[Int32](Int32(-1))

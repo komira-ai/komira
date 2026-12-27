@@ -368,6 +368,7 @@ additive. Today the README says only that every failure is negative.
   a run.
   - The describe calls (`komira_parquet_schema`, `komira_csv_binding`,
     `komira_json_binding`, `komira_arrow_binding`, `komira_plan_render`) do not build it.
+    `komira_orc_binding` (1.16) is a describe call too, and does not build it either.
   - If the build fails, the call returns -3 with the engine's message. The session
     stays without an engine, so a later call tries again.
   - The earlier SDK built an engine context per call, so it had no such rule.
