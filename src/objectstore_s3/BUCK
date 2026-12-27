@@ -97,10 +97,12 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # refused with SCAN_FS_UNSERVED), test_s3_streams (the streamed GET and PUT
 # over the fake: a body larger than the pieces passes through at most the
 # configured pieces, one PutObject or a multipart upload, an upload aborted
-# when its body fails, refused creates and If-Match writes, ranges, and the
-# S3StreamConfig refusals), test_s3_stream_answers (the streamed verbs
-# against scripted answers S3 should not give, a failure to reach S3, and
-# the abort of a failed upload on the wire), test_s3_conformance
+# when its body fails, refused creates and If-Match writes, ranges, the
+# S3StreamConfig refusals, and bodies stored by a fake that checks their
+# checksums), test_s3_stream_answers (the streamed verbs against scripted
+# answers S3 should not give, a failure to reach S3, the abort of a failed
+# upload on the wire, and the CRC-32 each streamed body carries on the
+# wire), test_s3_conformance
 # (komira_objectstore_conformance's suite on S3ConditionalStore over the
 # fake) and test_no_env_reads (the package's sources read no environment).
 #

@@ -12,8 +12,13 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # name it in `test_deps`, which reaches those libraries' welded tests and
 # nothing they ship (tools/build/mojo/test_deps.bzl).
 #
-# The welded test, test_fake_s3_names, pins how the fake reads a URL-encoded
-# name. The rest of the fake is exercised by the tests that use it.
+# A PutObject or UploadPart body is held to its `x-amz-checksum-crc32` as S3
+# holds it (400 BadDigest), and an upload created with CRC32 to each part's
+# checksum (checksums.mojo).
+#
+# The welded tests: test_fake_s3_names pins how the fake reads a URL-encoded
+# name, and test_fake_s3_checksums the checksums it holds a body to. The
+# rest of the fake is exercised by the tests that use it.
 #
 # One fake can be shared by every connector of a process
 # (`FakeS3Connector.shared()`), so the connectors of a store's streamed
@@ -32,6 +37,9 @@ mojo_library(
         "//src/http_core:http_core",
         "//src/sync:sync",
     ],
-    test_srcs = ["tests/test_fake_s3_names.mojo"],
+    test_srcs = [
+        "tests/test_fake_s3_checksums.mojo",
+        "tests/test_fake_s3_names.mojo",
+    ],
     visibility = ["//release:", "//src/objectstore_s3:", "//src/sdk_exec:", "//src/so:"],
 )
