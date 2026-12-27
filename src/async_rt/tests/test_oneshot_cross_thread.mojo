@@ -19,6 +19,10 @@
 #     receives). The handshake is one atomic phase word; each thread waits
 #     only for the other thread's next phase.
 #
+# Every wait for the other thread is bounded (`_SPIN_LIMIT` pauses without
+# progress): a handshake that broke fails the test with a message naming the
+# wait instead of hanging it.
+#
 # What the test asserts: every probe made inside `send` reports EMPTY (none
 # takes a value, none sees CLOSED), and once `send` has returned SEND_OK the
 # receiver takes the value that was sent.
@@ -55,6 +59,10 @@ comptime _DONE: Int32 = 4  # send returned; receiver stops waiting
 
 comptime _SENT_VALUE = 42
 
+# How many pauses a thread waits for the other one's next phase before it
+# gives up: far more than any handoff between two threads takes.
+comptime _SPIN_LIMIT = 100_000_000
+
 
 struct _Window(Movable, Deinitable):
     """The phase word both threads read, the receiver's counts of what its
@@ -67,6 +75,7 @@ struct _Window(Movable, Deinitable):
     var empty_probes: AtomicI32
     var value_probes: AtomicI32
     var closed_probes: AtomicI32
+    var gave_up: AtomicI32  # 1 when the sender stopped waiting for a probe
 
     def __init__(out self):
         self.phase = AtomicI32(_IDLE)
@@ -75,6 +84,7 @@ struct _Window(Movable, Deinitable):
         self.empty_probes = AtomicI32(Int32(0))
         self.value_probes = AtomicI32(Int32(0))
         self.closed_probes = AtomicI32(Int32(0))
+        self.gave_up = AtomicI32(Int32(0))
 
     def __init__(out self, *, deinit move: Self):
         # Moved only into its ArcPointer, before any other thread holds it.
@@ -84,16 +94,27 @@ struct _Window(Movable, Deinitable):
         self.empty_probes = AtomicI32(move.empty_probes.load())
         self.value_probes = AtomicI32(move.value_probes.load())
         self.closed_probes = AtomicI32(move.closed_probes.load())
+        self.gave_up = AtomicI32(move.gave_up.load())
 
     def stop_for_probe(mut self):
         """Called from a move of `_Watched`. When armed, waits until the
         receiving thread has probed the channel, then re-arms for the next
         move. A move on the receiving thread, made while the sender is
-        stopped, finds the phase not ARMED and passes through."""
+        stopped, finds the phase not ARMED and passes through.
+
+        A move constructor cannot raise: after `_SPIN_LIMIT` pauses with no
+        probe it sets `gave_up`, which the test asserts on, and disarms the
+        hook so that no later move waits."""
         var expected = _ARMED
         if not self.phase.compare_exchange(expected, _IN_SEND):
             return
+        var spins = 0
         while self.phase.load() != _PROBED:
+            spins += 1
+            if spins >= _SPIN_LIMIT:
+                self.gave_up.store(Int32(1))
+                self.phase.store(_DONE)
+                return
             cpu_pause()
         self.phase.store(_ARMED)
 
@@ -195,9 +216,11 @@ struct _SendWhileProbing(SharedChunkWork):
             window[].send_status.store(Int32(rc))
             window[].phase.store(_DONE)
             return
+        var spins = 0
         while True:
             var phase = window[].phase.load()
             if phase == _IN_SEND:
+                spins = 0
                 var r = ends[].rx.try_recv()
                 _ = window[].probes.fetch_add(Int32(1))
                 if r.status == TRY_RECV_EMPTY:
@@ -210,6 +233,12 @@ struct _SendWhileProbing(SharedChunkWork):
             elif phase == _DONE:
                 return
             else:
+                spins += 1
+                if spins >= _SPIN_LIMIT:
+                    raise Error(
+                        "hang guard: the sending thread neither stopped in a"
+                        " move nor finished its send"
+                    )
                 cpu_pause()
 
 
@@ -257,6 +286,11 @@ def test_oneshot_receiver_never_takes_an_empty_slot() raises:
     _ = unused^
 
     assert_equal(Int(window[].send_status.load()), Int(SEND_OK))
+    assert_equal(
+        Int(window[].gave_up.load()),
+        0,
+        "hang guard: the receiving thread never probed a stopped send",
+    )
     var probes = Int(window[].probes.load())
     assert_true(probes > 0, "the value never moved inside send: no probe ran")
     assert_equal(
