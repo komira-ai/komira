@@ -692,8 +692,10 @@ class Write:
                 f"Write.target must be a WriteTarget or a DatabaseTable, not {type(self.target).__name__}"
             )
         columns = self.child.columns
-        require_columns(self.target.partition_by, columns)
-        if self.target.partition_by and len(self.target.partition_by) >= len(columns):
+        # A database table has no partition columns.
+        by = self.target.partition_by if isinstance(self.target, WriteTarget) else ()
+        require_columns(by, columns)
+        if by and len(by) >= len(columns):
             raise ValueError(
                 "Write: the partition columns name every column of the plan's output (" + ", ".join(columns) + ")"
             )
