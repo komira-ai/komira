@@ -320,7 +320,7 @@ def test_understated_fields() raises:
         "ProducerStamp",  # 1, 2, 3, 5 declared; 4 reserved
         "DeclaredNeeds",  # 1, 4, 10 held; 3, 6, 7 reserved; 2 declared, not in v1; 5, 8, 9 in v1
         "RuntimeNeed",  # 1, 2 declared
-        "WireWriteTarget",  # 1, 2, 3 in v1; 5 declared, not in v1; 4 held
+        "WireWriteTarget",  # 1, 2, 3 in v1; 5 (partition_by) and 14 (the database arm) declared, not in v1; 4, 10, 11, 12, 13 held
         "PlanAdvice",  # 1, 3, 4 held; 2 declared
         "ScanStats",  # 3, 4 held; 1, 2 declared
     ]
@@ -329,7 +329,7 @@ def test_understated_fields() raises:
         [4, 6],
         [1, 2, 3, 4, 6, 7, 10, 11],
         [3],
-        [4, 5, 6],
+        [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
         [1, 3, 4, 5],
         [3, 4, 5],
     ]

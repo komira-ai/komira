@@ -4,4 +4,4 @@
 # Re-exports `WireCseRefNode` of `plan` and every declaration after it in name order.
 
 from .plan__WireCseRefNode_decl import WireCseRefNode
-from .plan__WireDateAdd_next import *
+from .plan__WireDatabaseTable_next import *

@@ -6,6 +6,7 @@
 from proto_codec import Serializable, WireEncoder, WireDecoder
 from plan_proto.plan_vocabulary import WriteCompression
 from plan_proto.plan_vocabulary import WriteFormat
+from .plan__WireDatabaseTable_decl import WireDatabaseTable
 
 
 # proto message WireWriteTarget (.komira.plan.v1.WireWriteTarget)
@@ -13,14 +14,16 @@ from plan_proto.plan_vocabulary import WriteFormat
 struct WireWriteTarget(Serializable, Copyable, Movable):
     """Generated message struct for proto `WireWriteTarget`."""
 
-    # field #1 `path`
-    var path: String
     # field #2 `format`
     var format: WriteFormat
     # field #3 `codec`
     var codec: WriteCompression
     # field #5 `partition_by`
     var partition_by: List[String]
+    # oneof `destination`: 0 = unset, 1..N = the set arm
+    var _oneof0_case: Int
+    var path: Optional[String]
+    var database: Optional[WireDatabaseTable]
 
     # PORT(1.0.0): explicit destructor — 1.0.0's `Deinitable`
     # synthesis is not co-inductive and its cycle guard caches a
@@ -33,15 +36,15 @@ struct WireWriteTarget(Serializable, Copyable, Movable):
     # synthesize a trivial copy for some layouts, and `List.copy()` would
     # then share String buffers between the copy and the original.
     def __init__(out self, *, copy: Self):
-        self.path = copy.path.copy()
         self.format = copy.format.copy()
         self.codec = copy.codec.copy()
         self.partition_by = copy.partition_by.copy()
+        self._oneof0_case = copy._oneof0_case.copy()
+        self.path = copy.path.copy()
+        self.database = copy.database.copy()
 
     def encode[E: WireEncoder](self, mut enc: E) raises:
         """Encode this message's fields into `enc`."""
-        if not E.OMITS_IMPLICIT_DEFAULTS or self.path.byte_length() > 0:
-            enc.write_string_field(1, "path", self.path)
         if not E.OMITS_IMPLICIT_DEFAULTS or self.format.number() != 0:
             enc.write_enum_field[WriteFormat](2, "format", self.format)
         if not E.OMITS_IMPLICIT_DEFAULTS or self.codec.number() != 0:
@@ -50,27 +53,37 @@ struct WireWriteTarget(Serializable, Copyable, Movable):
         for i in range(len(self.partition_by)):
             enc.write_string_element(5, self.partition_by[i])
         enc.end_list_field()
+        if self._oneof0_case == 1:
+            enc.write_string_field(1, "path", self.path.value())
+        elif self._oneof0_case == 2:
+            enc.write_message_field[WireDatabaseTable](14, "database", self.database.value())
 
     @staticmethod
     def decode[D: WireDecoder](mut dec: D) raises -> Self:
         """Decode a fresh Self from `dec`."""
-        dec.expect_fields("komira.plan.v1.WireWriteTarget", "path,format,codec,partitionBy|partition_by")
-        var path: String = String("")
+        dec.expect_fields("komira.plan.v1.WireWriteTarget", "path,database,format,codec,partitionBy|partition_by")
         var format: WriteFormat = WriteFormat(0)
         var codec: WriteCompression = WriteCompression(0)
         var partition_by: List[String] = List[String]()
+        var _oneof0_case: Int = 0
+        var path: Optional[String] = None
+        var database: Optional[WireDatabaseTable] = None
         while True:
             var _pb_field = dec.next_field()
             if _pb_field.end:
                 break
-            if _pb_field.field_no == 1 or _pb_field.json_name == "path":
-                path = dec.read_string()
-            elif _pb_field.field_no == 2 or _pb_field.json_name == "format":
+            if _pb_field.field_no == 2 or _pb_field.json_name == "format":
                 format = dec.read_enum[WriteFormat]()
             elif _pb_field.field_no == 3 or _pb_field.json_name == "codec":
                 codec = dec.read_enum[WriteCompression]()
             elif _pb_field.field_no == 5 or _pb_field.json_name == "partitionBy" or _pb_field.json_name == "partition_by":
                 dec.read_into_repeated_string(partition_by)
+            elif _pb_field.field_no == 1 or _pb_field.json_name == "path":
+                path = dec.read_string()
+                _oneof0_case = 1
+            elif _pb_field.field_no == 14 or _pb_field.json_name == "database":
+                database = dec.read_message[WireDatabaseTable]()
+                _oneof0_case = 2
             else:
                 dec.skip()
-        return Self(path^, format^, codec^, partition_by^)
+        return Self(format^, codec^, partition_by^, _oneof0_case, path^, database^)
