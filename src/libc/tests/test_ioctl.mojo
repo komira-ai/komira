@@ -333,14 +333,13 @@ def test_a_request_the_descriptor_does_not_take_answers_its_errno() raises:
 def main() raises:
     var suite = TestSuite()
     suite.test[test_fionread_writes_the_count_into_the_block]()
+    suite.test[test_an_attached_buffer_is_pointed_to_from_the_block]()
     comptime if CompilationTarget.is_macos():
         print(
             "SKIP test_an_attached_buffer_is_pointed_to_from_the_block:"
             " SIOCETHTOOL is Linux's"
         )
         suite.skip[test_an_attached_buffer_is_pointed_to_from_the_block]()
-    else:
-        suite.test[test_an_attached_buffer_is_pointed_to_from_the_block]()
     suite.test[test_a_request_larger_than_the_block_is_refused]()
     suite.test[test_request_numbers_come_from_the_platform]()
     suite.test[test_attachments_that_do_not_fit_are_refused]()
