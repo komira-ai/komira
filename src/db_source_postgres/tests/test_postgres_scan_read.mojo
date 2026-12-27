@@ -6,14 +6,20 @@
 #
 # The fake logs every SQL text a connection sent, so these tests assert the
 # statements exactly: a probe sends one Parse of the SELECT (no BEGIN, no
-# COPY); an open sends BEGIN, the describe, the COPY and COMMIT.
+# COPY); an open sends BEGIN, the describe, the COPY and COMMIT, and an open
+# of a table with no row limit asks `pg_class` for its pages after the
+# describe (a table of no pages is one split; test_postgres_scan_split reads
+# more).
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema
 from db_postgres.wire.pg_copy_types import I128
-from db_source_postgres.postgres_sql import pg_copy_query_sql
+from db_source_postgres.postgres_sql import (
+    pg_copy_query_sql,
+    pg_table_pages_sql,
+)
 from db_source_postgres import (
     POSTGRES_SCAN_BATCH_ROWS,
     PgLogin,
@@ -30,6 +36,7 @@ from komira_test_fake_postgres import (
     FakePgColumn,
     FakePgCopy,
     FakePgParse,
+    FakePgQuery,
     FakePgRow,
     FakePgScript,
     FakePgValue,
@@ -162,6 +169,16 @@ def _script(
     )
 
 
+def _one_split(schema: String, table: String) -> FakePgQuery:
+    """The `pg_class` answer of a table of no pages: one ctid split, read on
+    the open's one connection."""
+    var pages = FakePgQuery(
+        pg_table_pages_sql(schema, table), ["relkind", "relpages"]
+    )
+    pages.add_row([Optional(String("r")), Optional(String("0"))])
+    return pages^
+
+
 def _wide_columns() -> List[FakePgColumn]:
     var cols = List[FakePgColumn]()
     cols.append(FakePgColumn("c_int2", 21))
@@ -237,6 +254,7 @@ def _wide_rows() raises -> FakePgCopy:
 def test_a_table_probe_then_open_reads_every_type_value_by_value() raises:
     var script = _script()
     script.add_parse(FakePgParse.with_columns(String(_WIDE_SELECT), _wide_columns()))
+    script.add_query(_one_split("public", "wide"))
     script.add_copy(_wide_rows())
     var body = _Body(table="wide")
     var log = run_fake_postgres(script^, body)
@@ -278,11 +296,12 @@ def test_a_table_probe_then_open_reads_every_type_value_by_value() raises:
     assert_equal(len(probe), 1)
     assert_equal(probe[0], _WIDE_SELECT)
     var open = log.statements(1)
-    assert_equal(len(open), 4)
+    assert_equal(len(open), 5)
     assert_equal(open[0], _BEGIN)
     assert_equal(open[1], _WIDE_SELECT)
-    assert_equal(open[2], _WIDE_COPY)
-    assert_equal(open[3], _COMMIT)
+    assert_equal(open[2], pg_table_pages_sql("public", "wide"))
+    assert_equal(open[3], _WIDE_COPY)
+    assert_equal(open[4], _COMMIT)
 
     # The rows, cell by cell.
     var opened = body.opened.take()
@@ -406,6 +425,7 @@ def test_a_table_read_without_a_projection_names_every_column_in_order() raises:
     row.add(FakePgValue.text("five"))
     copy.add_row(row)
     script.add_copy(copy^)
+    script.add_query(_one_split("public", "t"))
     var body = _Body()
     var log = run_fake_postgres(script^, body)
     assert_equal(body.error, "")
@@ -414,7 +434,7 @@ def test_a_table_read_without_a_projection_names_every_column_in_order() raises:
     assert_equal(batch.num_columns(), 2)
     assert_equal(batch.column_as_primitive[DType.int64](0).get(0), Int64(5))
     assert_equal(batch.column_as_string(1).get(0), "five")
-    assert_equal(len(log.statements(1)), 4)
+    assert_equal(len(log.statements(1)), 5)
 
 
 def test_an_empty_projection_reads_every_column_in_order() raises:
@@ -430,6 +450,7 @@ def test_an_empty_projection_reads_every_column_in_order() raises:
     row.add(FakePgValue.text("six"))
     copy.add_row(row)
     script.add_copy(copy^)
+    script.add_query(_one_split("public", "t"))
     var body = _Body()
     body.projection = Optional(List[String]())
     var log = run_fake_postgres(script^, body)
@@ -440,9 +461,10 @@ def test_an_empty_projection_reads_every_column_in_order() raises:
     assert_equal(batch.column_as_primitive[DType.int64](0).get(0), Int64(6))
     assert_equal(batch.column_as_string(1).get(0), "six")
     var sent = log.statements(1)
-    assert_equal(len(sent), 4)
+    assert_equal(len(sent), 5)
+    assert_equal(sent[2], pg_table_pages_sql("public", "t"))
     assert_equal(
-        sent[2], 'COPY (SELECT "Id", "no""te" FROM "public"."t"' + _COPY_TAIL
+        sent[3], 'COPY (SELECT "Id", "no""te" FROM "public"."t"' + _COPY_TAIL
     )
 
 
@@ -541,12 +563,13 @@ def test_a_read_of_no_rows_is_no_batches() raises:
             String('COPY (SELECT "Id", "no""te" FROM "public"."t"' + _COPY_TAIL), 2
         )
     )
+    script.add_query(_one_split("public", "t"))
     var body = _Body()
     var log = run_fake_postgres(script^, body)
     assert_equal(body.error, "")
     var opened = body.opened.take()
     assert_equal(opened.num_batches(), 0)
-    assert_equal(len(log.statements(1)), 4)
+    assert_equal(len(log.statements(1)), 5)
 
 
 def test_more_rows_than_one_batch_come_in_batches_of_the_batch_size() raises:
@@ -565,6 +588,7 @@ def test_more_rows_than_one_batch_come_in_batches_of_the_batch_size() raises:
         row.add(FakePgValue.int8(Int64(i)))
         copy.add_row(row)
     script.add_copy(copy^)
+    script.add_query(_one_split("public", "big"))
     var body = _Body(table="big")
     _ = run_fake_postgres(script^, body)
     assert_equal(body.error, "")
@@ -648,6 +672,7 @@ def test_the_erased_resolver_opens_a_binding_and_builds_none_without_a_credentia
     row.add(FakePgValue.text("one"))
     copy.add_row(row)
     script.add_copy(copy^)
+    script.add_query(_one_split("public", "t"))
     var body = _ErasedBody()
     var log = run_fake_postgres(script^, body)
     assert_equal(body.error, "")

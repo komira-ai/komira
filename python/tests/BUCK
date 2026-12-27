@@ -23,6 +23,18 @@ LIBKOMIRA = "komira//src/so:libkomira[runnable]"
 
 PARQUET = "komira//src/so:tests/fixtures/two_columns.parquet"
 
+# The ORC files pyarrow wrote, with their generator beside them.
+_ORC_FIXTURES = "komira//src/tests/e2e/komira_formats_e2e"
+
+_ORC_FIXTURE_FILES = [
+    "pyarrow_multistripe_nullable.orc",
+    "pyarrow_nullable_codec_lz4.orc",
+    "pyarrow_nullable_codec_snappy.orc",
+    "pyarrow_nullable_codec_zlib.orc",
+    "pyarrow_nullable_codec_zstd.orc",
+    "pyarrow_nullable_mixed.orc",
+]
+
 # Every test below runs once per supported minor (python/pythons.bzl), on its
 # pinned interpreter: `<name>` on CPython 3.13 (the rules' default interpreter,
 # CPython 3.13 on macOS too), `<name>_py311`, `<name>_py312` and
@@ -1034,12 +1046,33 @@ _PLAN_EXPR_RUNTIMES = [
 [py_test(
     name = "frame_plan_goldens_test" + p["suffix"],
     src = "test_frame_plan_goldens.py",
+    srcs = ["frame_reshape_programs.py"],
     deps = [
         "//python:komira_with_plan_modules",
         _PROTOBUF[p["suffix"]]["7.36.2"],
         _PYARROW[p["suffix"]],
     ],
     args = ["--golden", "$(location komira//node:frame_plan_goldens)"],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
+# komira.pl's unique, drop_nulls, unpivot and concat on the real library, over
+# the trips table's CSV copy and over no row of it, held to the answers the
+# TypeScript frame's same programs are held to (node/BUCK, :package_test).
+[python_binding_test(
+    name = "frame_reshape_run_test" + p["suffix"],
+    src = "test_frame_reshape_run.py",
+    srcs = ["frame_reshape_programs.py"],
+    data = {
+        "libkomira": LIBKOMIRA,
+        "reshape_answers.json": "komira//node:tests/fixtures/reshape_answers.json",
+        "trips.csv": "komira//src/tests/e2e/ts_polars_e2e:fixtures/trips.csv",
+    },
+    deps = [
+        "//python:komira_with_plan_modules",
+        _PROTOBUF[p["suffix"]]["7.36.2"],
+        _PYARROW[p["suffix"]],
+    ],
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
@@ -1104,6 +1137,28 @@ c_shared_lib(
     name = "frame_interrupt_test" + p["suffix"],
     src = "test_frame_interrupt.py",
     data = {"fake_plan_v1_11/libkomira.so": ":fake_plan_v1_11"},
+    deps = [
+        "//python:komira_with_plan_modules",
+        _PROTOBUF[p["suffix"]]["7.36.2"],
+        _PYARROW[p["suffix"]],
+    ],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
+# komira.read_orc on the real library (test_read_orc.py): the six ORC files
+# pyarrow wrote (src/tests/e2e/komira_formats_e2e/tests/fixtures/orc) read by
+# value, `columns=` in the file's order, the plan's binding the library's, and
+# the refusals of a missing, empty, Parquet, timestamp-column and glob path.
+[python_binding_test(
+    name = "read_orc_test" + p["suffix"],
+    src = "test_read_orc.py",
+    data = dict(
+        {
+            "libkomira": LIBKOMIRA,
+            "two_columns.parquet": PARQUET,
+        },
+        **{"orc/" + f: _ORC_FIXTURES + ":tests/fixtures/orc/" + f for f in _ORC_FIXTURE_FILES}
+    ),
     deps = [
         "//python:komira_with_plan_modules",
         _PROTOBUF[p["suffix"]]["7.36.2"],
@@ -1544,6 +1599,28 @@ python_binding_test(
     deps = [
         "//python:komira_with_plan_modules",
         "komira//third_party/python:duckdb",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
+# The median, the standard deviation, the variance and the quantile of the
+# pandas- and polars-shaped frames (test_frame_statistics_answers.py), every
+# spelling of each, against the answers the pinned DuckDB committed for a
+# table with NULLs, an odd and an even group, a group of one value, a group of
+# only NULLs and no row: both files are the build outputs of
+# //src/tests/helpers/komira_test_oracle:frame_stats, staged at
+# <lib-dir>/frame_stats/, so the test runs no DuckDB itself.
+python_binding_test(
+    name = "frame_statistics_answers_test",
+    src = "test_frame_statistics_answers.py",
+    data = {
+        "frame_stats/answers.parquet": "komira//src/tests/helpers/komira_test_oracle:frame_stats[answers.parquet]",
+        "frame_stats/stats.parquet": "komira//src/tests/helpers/komira_test_oracle:frame_stats[stats.parquet]",
+        "libkomira": LIBKOMIRA,
+    },
+    deps = [
+        "//python:komira_with_plan_modules",
         "komira//third_party/python:protobuf",
         "komira//third_party/python:pyarrow",
     ],

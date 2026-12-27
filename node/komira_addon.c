@@ -26,6 +26,9 @@
 //   addSqlBinding(session, name, source, credential)
 //                                      Promise<undefined>: seal `credential` ({ kind, name, fields }, or
 //                                      null), then bind `name` to `source`, WireBoundSource bytes
+//   bindSource(session, name, source, credential)
+//                                      Promise<Buffer>: addSqlBinding, then the WireParquetSource bytes
+//                                      a scan names what it bound by (komira_bound_source)
 //   sessionStats()                     { created, freed }: contexts made and freed here
 //   importArrowStream(capsule), arrowSchema(result), arrowNextBatch(result), arrowClose(result)
 //                                      an Arrow C stream drained and described (arrow_import.c)
@@ -42,8 +45,9 @@
 // komira_ctx_new_with_options in 1.4, komira_last_error_code and
 // komira_last_error_step in 1.7, komira_plan_stream in 1.8,
 // komira_add_sql_binding in 1.10, with the three credential calls of 1.2,
-// komira_parquet_source in 1.11, and komira_plan_stream_run in 1.12, with
-// the four run handle calls of 1.6 that only it uses) must be there when the
+// komira_parquet_source in 1.11, komira_plan_stream_run in 1.12, with
+// the four run handle calls of 1.6 that only it uses, and
+// komira_bound_source in 1.15) must be there when the
 // library's minor includes it, and may be missing from an older library:
 // the call of the addon that needs it then throws, naming both versions.
 // The library
@@ -76,7 +80,8 @@
 // source (komira_add_sql_binding), stopping at the first call that fails,
 // whose name the rejection carries. The values are copied out of JavaScript
 // when the call is made and zeroed on the session thread once the library
-// has its own copy; no message holds one.
+// has its own copy; no message holds one. bindSource is the same call with
+// komira_bound_source of the name after it.
 //
 // sql, planStream, planStreamRun. The session thread runs komira_sql_stream,
 // komira_plan_stream or komira_plan_stream_run into a zeroed stream and
@@ -115,7 +120,7 @@
 //   komira_addon.c    this text, the library's function table, the helpers
 //                     every call uses, load and abiVersion, the sessions, and
 //                     the module's exports
-//   credentials.c     sealCredential and addSqlBinding: a credential copied
+//   credentials.c     sealCredential, addSqlBinding and bindSource: a credential copied
 //                     out of JavaScript, and its values zeroed
 //   plan_calls.c      planStream, and planStreamRun with its run handle's
 //                     abort listener and progress timer
@@ -418,6 +423,8 @@ static napi_value js_load(napi_env env, napi_callback_info info) {
   api.run_progress = (int32_t(*)(void *, uint64_t *, uint64_t *))fn;
   if (!resolve_since(env, lib, version, 12, "komira_plan_stream_run", &fn)) goto closed;
   api.plan_stream_run = (int32_t(*)(void *, const uint8_t *, uint64_t, void *, struct ArrowArrayStream *))fn;
+  if (!resolve_since(env, lib, version, 15, "komira_bound_source", &fn)) goto closed;
+  api.bound_source = (int32_t(*)(void *, const char *, uint8_t *, uint64_t, uint64_t *))fn;
   // A run handle is made only for komira_plan_stream_run: an older library
   // that has some of the four calls and not it uses none of them.
   if (api.plan_stream_run == NULL || api.run_new == NULL || api.run_free == NULL || api.run_cancel == NULL ||
@@ -624,6 +631,7 @@ NAPI_MODULE_INIT() {
       !export_fn(env, exports, "parquetSource", js_parquet_source) ||
       !export_fn(env, exports, "csvBinding", js_csv_binding) ||
       !export_fn(env, exports, "jsonBinding", js_json_binding) ||
+      !export_fn(env, exports, "bindSource", js_bind_source) ||
       !export_fn(env, exports, "sealCredential", js_seal_credential) ||
       !export_fn(env, exports, "sessionStats", js_session_stats) ||
       !arrow_import_export(env, exports)) {

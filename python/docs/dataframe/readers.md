@@ -4,8 +4,15 @@
 header="infer")` (`header=None` for a file with no header line, whose
 columns are named `column0`, `column1`, ... as DuckDB names them; pandas
 would name them `0`, `1`, ...) and
-`komira.read_json(path, lines=True)` (one object per line; `lines=False` is
-refused). Each reads the file's schema now, so a missing file raises at the
+`komira.read_json(path, *, orient=None, lines=False)`: with `lines=False`
+(the default, as in pandas) a file that is one JSON array of records,
+`[{...}, {...}]`; with `lines=True` a file of one object per line. The file
+of the other kind is refused by name, and only the records orientation is
+read (`orient` is None or `"records"`). A record's nested object reads as a
+struct column (one level; a nested array, or an object inside the object, is
+refused by name); a struct column is selected, sorted by another column and
+read with `to_arrow()` as dicts, and `df["s"].struct.field("name")` takes one
+of its fields out as a column ([Series](series.md)). Each reads the file's schema now, so a missing file raises at the
 reader; paths are taken as `register_parquet` takes them. A URL (`s3://...`,
 `https://...`) is not a path: each reader, and `komira.pl.scan_*`, raises
 `UnsupportedOperation` (`STORAGE_URL_REFUSED`). For Parquet on `s3://`, `gs://`
@@ -69,6 +76,15 @@ given `compat_level=polars.CompatLevel.oldest()`. The file is read again when th
 frame runs, and a column found with another type than at the reader is refused by
 name. It needs libkomira ABI 1.13.
 
-`komira.read_orc` is refused by name (newer than 0.1.1623): the engine does not run an ORC scan.
+`komira.read_orc(path, columns=None)` (newer than 0.1.1623) reads one local ORC file, of any
+codec the ORC format has. Its columns and their types come from the file's footer when the reader
+is called, through the binding SQL's `read_orc('path')` scans. `columns=` keeps those columns in the
+file's order, not the list's, as pandas' `read_orc` does; a name the file lacks raises `KeyError`.
+pandas' `dtype_backend` and `filesystem` raise `UnsupportedOperation`. A column is read if it is a
+boolean, an integer of 8 to 64 bits, a float32 or float64, a string or a date; a file with another
+column (a timestamp, decimal, binary, list, map or struct), a Hive ACID file and a glob raise
+`UnsupportedOperation`, and a missing file and a file that is not ORC raise `BindError`, each with the
+engine's message naming the file. An ORC object on a store is not read yet (`STORAGE_URL_REFUSED`).
+The file is read again when the frame runs. It needs libkomira ABI 1.16.
 
 Back to [the DataFrame overview](overview.md).

@@ -44,6 +44,7 @@ PUBLIC = [
     "Expr",
     "ExprDateTimeNameSpace",
     "ExprStringNameSpace",
+    "ExprStructNameSpace",
     "LazyFrame",
     "col",
     "concat",

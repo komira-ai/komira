@@ -52,8 +52,14 @@
 //!    named by that step; the step runs after a red or timed-out step (`!cancelled()`), after the step
 //!    `what the build said` (its buck2-farm log replaces the failed build's), just after a step that stops the
 //!    daemon when an earlier step failed (a step past its timeout-minutes ends its buck2 client, not the
-//!    daemon's command, and the analysis, of another configuration, would wait on it), and just before Stop
-//!    buck2, the job's last step, which runs always; a failure of it is named in the job's report;
+//!    daemon's command, and the analysis, of another configuration, would wait on it), and just before the
+//!    analysis beside its buildrules-query twin and Stop buck2, the job's last step, which runs always; a
+//!    failure of it is named in the job's report;
+//!  - the analysis runs again beside its buildrules-query twin (`side_by_side --set macos`,
+//!    tools/build/side_by_side/README.md): the step `the macOS analysis agrees with its buildrules-query
+//!    twin`, as written, just after the analysis and just before Stop buck2, bounded at 4 minutes, whose
+//!    tools are built once, by the step `build the side-by-side tools` before the macOS set's build (in the
+//!    builds' configuration, so the last step builds nothing); a failure of either is named in the report;
 //!  - pypi.yml, the release workflow of both wheels, runs on no pull request or merge group; its ten Linux jobs
 //!    and its nine macOS jobs (build, testpypi, testpypi-smoke, testpypi-passed, result-testpypi on a push;
 //!    promote, pypi, pypi-smoke, result-pypi on the promotion) exist once each, each macOS job gated on its
@@ -141,7 +147,7 @@ const STEP_BOUND = "        timeout-minutes: ";
 /// The steps that wait on the farm, by the line each starts with or holds just above its bound.
 /// (The step that stops the daemon carries its bound among the lines STOP_AFTER_FAILURE, which checkAnalysisStep holds
 /// as written.)
-const BOUNDED_STEPS = [_][]const u8{ FARM_CONNECT, "        id: build", "        id: python", "        id: src", ANALYSIS_ID };
+const BOUNDED_STEPS = [_][]const u8{ FARM_CONNECT, "        id: build", "        id: python", "        id: src", ANALYSIS_ID, "        id: side_by_side" };
 
 fn isComment(line: []const u8) bool {
     const trimmed = std.mem.trim(u8, line, " ");
@@ -353,6 +359,8 @@ fn checkMacos(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     if (mentions(job, "|| true") and !has(job, "        run: ./buck2 kill || true")) return "release-macos ignores a failure";
     // the analysis of the macOS set: last, after the log reader, once the daemon of a failed step is stopped
     if (checkAnalysisStep(job)) |why| return why;
+    // the analysis beside its twin: its tools built before the macOS set, and both steps named in the report
+    if (checkSideBySideTools(job, build_at)) |why| return why;
 
     // the run ends failed when the build did not run: a last job reads the build's result
     var rn: usize = 0;
@@ -439,17 +447,58 @@ const STOP_AFTER_FAILURE = [_][]const u8{
     "        timeout-minutes: 5",
     "        run: ./buck2 kill",
 };
-/// The job's last step, just after the analysis step, as written.
+/// The job's last step, as written.
 const STOP_ALWAYS = [_][]const u8{
     "      - name: Stop buck2",
     "        if: always()",
     "        run: ./buck2 kill || true",
 };
+/// The analysis beside its buildrules-query twin, as written: just after the analysis step, in its
+/// configuration.
+const SIDE_BY_SIDE = [_][]const u8{
+    "      - name: the macOS analysis agrees with its buildrules-query twin",
+    "        id: side_by_side",
+    "        timeout-minutes: 4",
+    "        if: ${{ !cancelled() && steps.side_by_side_tools.outcome == 'success' }}",
+    "        env:",
+    "          TOOLS: ${{ steps.side_by_side_tools.outputs.path }}",
+    "        run: '\"$TOOLS/side_by_side\" --tools \"$TOOLS\" --buck2 ./buck2 --exclusions tools/build/side_by_side/exclusions.tsv --work \"$RUNNER_TEMP/side_by_side\" --set macos'",
+};
+/// The steps after the analysis step, to the end of the job.
+const AFTER_ANALYSIS = SIDE_BY_SIDE ++ STOP_ALWAYS;
+/// The step that builds the side-by-side check's tools, as written.
+const SIDE_BY_SIDE_TOOLS = [_][]const u8{
+    "      - name: build the side-by-side tools",
+    "        id: side_by_side_tools",
+    "        run: echo \"path=$(./buck2 build komira//tools/build/side_by_side:tools --show-full-simple-output)\" >> \"$GITHUB_OUTPUT\"",
+};
+const REPORT_SIDE_BY_SIDE = "(steps.side_by_side.outcome == 'failure' && 'step `the macOS analysis agrees with its buildrules-query twin` failed (its log says why)')";
+const REPORT_SIDE_BY_SIDE_TOOLS = "(steps.side_by_side_tools.outcome == 'failure' && 'step `build the side-by-side tools` failed (its log says why)')";
+
+/// Null if the job's lines `ls` build the side-by-side tools once, as written, before the macOS set's build at
+/// line `build_at`, and name a failure of that step and of the run beside the twin in the report; else the
+/// refusal. (The run's own place, after the analysis, is checkAnalysisStep's.)
+fn checkSideBySideTools(ls: []const []const u8, build_at: usize) ?[]const u8 {
+    var n: usize = 0;
+    var at: usize = 0;
+    for (ls, 0..) |l, i| if (std.mem.eql(u8, l, SIDE_BY_SIDE_TOOLS[0])) {
+        n += 1;
+        at = i;
+    };
+    if (n != 1 or at + SIDE_BY_SIDE_TOOLS.len > ls.len) return "release-macos does not build the side-by-side tools in exactly one step `build the side-by-side tools`";
+    for (SIDE_BY_SIDE_TOOLS, ls[at .. at + SIDE_BY_SIDE_TOOLS.len]) |want, l| if (!std.mem.eql(u8, l, want))
+        return "release-macos's step `build the side-by-side tools` is not as written (its id, or the build of komira//tools/build/side_by_side:tools into its output `path`)";
+    if (at > build_at) return "release-macos builds the side-by-side tools after the macOS set (in the analysis's configuration it would build again, or wait on a stalled build)";
+    if (!mentions(ls, REPORT_SIDE_BY_SIDE_TOOLS)) return "release-macos's report does not name the step `build the side-by-side tools` when it failed";
+    if (!mentions(ls, REPORT_SIDE_BY_SIDE)) return "release-macos's report does not name the step `the macOS analysis agrees with its buildrules-query twin` when it failed";
+    return null;
+}
 
 /// Null if the lines `ls` of the job release-macos configure and analyse the macOS set exactly once, in a
 /// buck2-farm step that asserts the run was remote, bounded at 15 minutes, with the id `analysis`, that runs
 /// after a red step, follows `what the build said` and the stop of the daemon after a failed step and
-/// precedes Stop buck2 as the job's last step, and whose failure the job's report names, else the refusal.
+/// precedes the analysis beside its buildrules-query twin and Stop buck2, the job's last step, and whose
+/// failure the job's report names, else the refusal.
 fn checkAnalysisStep(ls: []const []const u8) ?[]const u8 {
     var at: usize = 0;
     var n: usize = 0;
@@ -479,7 +528,7 @@ fn checkAnalysisStep(ls: []const []const u8) ?[]const u8 {
     const said_at = lineAt(ls, SAID_NAME) orelse return "release-macos has no step `what the build said`";
     if (said_at > start) return "release-macos's analysis of the macOS set is not after the step `what the build said` (it would replace the failed build's log before it is read)";
     // the step after it, and the job's last: Stop buck2, whatever the outcome
-    if (!stepAfter(ls, at + 1, &STOP_ALWAYS)) return "the step after release-macos's analysis of the macOS set is not the job's last, Stop buck2 with if: always()";
+    if (!stepAfter(ls, at + 1, &AFTER_ANALYSIS)) return "the steps after release-macos's analysis of the macOS set are not the analysis beside its buildrules-query twin (side_by_side --set macos, as written) and then the job's last, Stop buck2 with if: always()";
     if (!mentions(ls, REPORT_ANALYSIS)) return "release-macos's report does not name the step `the macOS release set configures and analyses` when it failed";
     return null;
 }
@@ -1349,9 +1398,9 @@ test "release-macos.yml analyses the macOS set once, last, through the buck2-far
         // a step put between the stop and the analysis (it would start a daemon the analysis waits on)
         .{ .from = stop, .to = stop ++ "      - name: between\n        run: ./buck2 build //x:y\n", .want = "is not `stop the daemon after a failed step`" },
         // Stop buck2 not the job's last step, not run always, or gone
-        .{ .from = last, .to = "", .want = "is not the job's last, Stop buck2" },
-        .{ .from = last, .to = "      - name: Stop buck2\n        if: success()\n        run: ./buck2 kill || true\n", .want = "is not the job's last, Stop buck2" },
-        .{ .from = last, .to = last ++ "      - name: after\n        run: ./buck2 build //x:y\n", .want = "is not the job's last, Stop buck2" },
+        .{ .from = last, .to = "", .want = "and then the job's last, Stop buck2" },
+        .{ .from = last, .to = "      - name: Stop buck2\n        if: success()\n        run: ./buck2 kill || true\n", .want = "and then the job's last, Stop buck2" },
+        .{ .from = last, .to = last ++ "      - name: after\n        run: ./buck2 build //x:y\n", .want = "and then the job's last, Stop buck2" },
         // a failure of the analysis not named in the report
         .{ .from = " || " ++ REPORT_ANALYSIS, .to = "", .want = "report does not name the step `the macOS release set configures and analyses`" },
         // the reader of the failed build's log gone (nothing says it ran before the analysis)
@@ -1368,6 +1417,44 @@ test "release-macos.yml analyses the macOS set once, last, through the buck2-far
     try expectAnalysisRefused(ar, after, "is not `stop the daemon after a failed step`");
     // the same edits reach the whole job's check
     try expectRefused(ar, try replaced(ar, text, step, ""), "does not configure and analyse the release's macOS set");
+}
+
+test "release-macos.yml runs the analysis beside its buildrules-query twin, its tools built first, and each edit that loses it is refused" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const text = try readData(ar, &.{ "workflows", "release-macos.yml" });
+    try t.expect(try checkMacos(ar, text) == null);
+    const run = SIDE_BY_SIDE[SIDE_BY_SIDE.len - 1] ++ "\n";
+    const tools = SIDE_BY_SIDE_TOOLS[0] ++ "\n" ++ SIDE_BY_SIDE_TOOLS[1] ++ "\n" ++ SIDE_BY_SIDE_TOOLS[2] ++ "\n";
+    const cases = [_]struct { from: []const u8, to: []const u8, want: []const u8 }{
+        // the run deleted, or without --set macos (it would run the pull request's set, configuring nothing for macOS)
+        .{ .from = run, .to = "", .want = "are not the analysis beside its buildrules-query twin" },
+        .{ .from = " --set macos'\n", .to = "'\n", .want = "are not the analysis beside its buildrules-query twin" },
+        // its bound dropped (a stall would run into the job's bound) or raised past the job's room, or its
+        // condition changed so a refused analysis skips it
+        .{ .from = SIDE_BY_SIDE[2] ++ "\n", .to = "", .want = "has no timeout-minutes of its own" },
+        .{ .from = SIDE_BY_SIDE[2] ++ "\n", .to = "        timeout-minutes: 10\n", .want = "add up to the job's or more" },
+        .{ .from = SIDE_BY_SIDE[2] ++ "\n", .to = "        timeout-minutes: 3\n", .want = "are not the analysis beside its buildrules-query twin" },
+        .{ .from = SIDE_BY_SIDE[3] ++ "\n", .to = "        if: ${{ success() }}\n", .want = "are not the analysis beside its buildrules-query twin" },
+        // the tools step deleted, renamed, doubled, or building another target
+        .{ .from = tools, .to = "", .want = "does not build the side-by-side tools in exactly one step" },
+        .{ .from = SIDE_BY_SIDE_TOOLS[0] ++ "\n", .to = "      - name: build the tools\n", .want = "does not build the side-by-side tools in exactly one step" },
+        .{ .from = tools, .to = tools ++ tools, .want = "does not build the side-by-side tools in exactly one step" },
+        .{ .from = "komira//tools/build/side_by_side:tools --show", .to = "komira//tools/build/side_by_side:side_by_side --show", .want = "`build the side-by-side tools` is not as written" },
+        // a failure of either step not named in the report
+        .{ .from = " || " ++ REPORT_SIDE_BY_SIDE_TOOLS, .to = "", .want = "does not name the step `build the side-by-side tools`" },
+        .{ .from = " || " ++ REPORT_SIDE_BY_SIDE, .to = "", .want = "does not name the step `the macOS analysis agrees with its buildrules-query twin`" },
+    };
+    for (cases) |c| try expectRefused(ar, try replaced(ar, text, c.from, c.to), c.want);
+    // the tools built after the macOS set: in another configuration than the builds', or after a stalled one
+    const src = "      - name: the macOS build failed\n";
+    const late = try replaced(ar, try replaced(ar, text, tools, ""), src, tools ++ src);
+    try expectRefused(ar, late, "builds the side-by-side tools after the macOS set");
+    // the tools step as the job's last lines: no room for its run line
+    const job = try jobOf(ar, text, JOB);
+    const cut = job[0 .. lineAt(job, SIDE_BY_SIDE_TOOLS[0]).? + 2];
+    try t.expectEqualStrings("release-macos does not build the side-by-side tools in exactly one step `build the side-by-side tools`", checkSideBySideTools(cut, cut.len).?);
 }
 
 test "release-macos.yml bounds the analysis and the daemon's stop inside the job's bound" {

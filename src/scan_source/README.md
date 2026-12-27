@@ -75,3 +75,24 @@ assert_equal(rows[2], 7)
 assert_equal(series_spec_of(series_scan_binding(spec, "range")).stop, 10)
 assert_true(len(series_values(spec, 3, 100)) == 0)
 ```
+
+A `JsonSource` is a JSON Lines file unless it is built with `is_array=True`,
+the file being one JSON array of records. The flag enters the source's
+fingerprint only when set, so every JSON Lines source keeps its identity, and
+the `komira.json` binding carries the string param `format` = `"array"` only
+for an array file (a binding without it is JSON Lines):
+
+<!-- mojo-hidden from std.testing import assert_true, assert_false -->
+```mojo
+from arrow.schema import Schema
+from scan_source.json_source import JsonSource
+from scan_source.source_variant import SourceVariant
+
+var lines = SourceVariant(JsonSource(String("/t/a.json"), Schema()))
+var array = SourceVariant(
+    JsonSource(String("/t/a.json"), Schema(), is_array=True)
+)
+assert_false(lines.binding_ref().params.has(String("format")))
+assert_true(array.binding_ref().params.get_str(String("format")) == "array")
+assert_true(lines.fingerprint() != array.fingerprint())
+```

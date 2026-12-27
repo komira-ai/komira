@@ -14,7 +14,7 @@ import { test } from "node:test";
 
 import { UnsupportedOperation } from "../src/errors.ts";
 import { DataType, Expr, LazyDataFrame, Session, col, lit, scanCsv, scanNdjson, scanParquet } from "../src/index.ts";
-import { planBytes, planOf, type SourceReader } from "../src/frame.ts";
+import { planBytes, planOf } from "../src/frame.ts";
 import {
   arith,
   cast,
@@ -32,6 +32,7 @@ import {
   type SortKey,
 } from "../src/plan_tree.ts";
 import { arrowId, decode, encode, type ArrowName, type Message } from "../src/plan_wire.ts";
+import type { SourceReader } from "../src/scan.ts";
 import { refused, rejected, windowsOf } from "./helpers.ts";
 
 /** The stand-in files; never opened. */
@@ -72,6 +73,7 @@ function readerOf(csv: Message, ndjson: Message = {}): SourceReader & { calls: s
       return Promise.resolve(encode("WireSchema", { fields: FIELDS }));
     },
     parquetSource: () => assert.fail("no frame here reads many Parquet files"),
+    boundSource: () => assert.fail("no frame here binds a source"),
     csvBinding: (p, delimiter, hasHeader) => {
       calls.push(`csv ${p} ${delimiter} ${hasHeader}`);
       return Promise.resolve(encode("WireScanBinding", csv));
@@ -180,13 +182,13 @@ test("scanCsv and scanNdjson refuse options of the wrong shape at the call", () 
   }
   assert.equal(
     refused(() => scanCsv(CSV, { separator: ";" } as never), TypeError),
-    'the scanCsv options has no option "separator"; its options are hasHeader, sep, session',
+    'the scanCsv options has no option "separator"; its options are cloudOptions, hasHeader, sep, session',
   );
   assert.equal(refused(() => scanCsv(CSV, { session: {} as Session }), TypeError), "session must be a Session");
   assert.equal(refused(() => scanCsv(1 as never), TypeError), "the path must be a string or a file: URL");
   assert.equal(
     refused(() => scanNdjson(NDJSON, { hasHeader: true } as never), TypeError),
-    'the scanNdjson options has no option "hasHeader"; its options are session',
+    'the scanNdjson options has no option "hasHeader"; its options are cloudOptions, session',
   );
   assert.equal(refused(() => scanNdjson(NDJSON, { session: 1 } as never), TypeError), "session must be a Session");
   assert.equal(refused(() => scanNdjson("" as never), RangeError), "the path is empty");
@@ -417,9 +419,8 @@ test("cast to the value's own type is the value itself; a string to Utf8 too", a
   assert.deepEqual(await lowered(col("g").cast(DataType.Utf8)), c("g"));
 });
 
-test("cast refuses at collect a cast the engine does not run, reading a number from text among them", async () => {
+test("cast refuses at collect a cast the engine does not run", async () => {
   for (const [e, from, to] of [
-    [col("g").cast(DataType.Int64), "string", "int64"],
     [col("flag").cast(DataType.Int32), "bool", "int32"],
     [col("u32").cast(DataType.Int32), "uint32", "int32"],
     [col("id").cast(DataType.UInt8), "int64", "uint8"],

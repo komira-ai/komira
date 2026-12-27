@@ -74,6 +74,7 @@ typedef struct {
   int32_t (*credential_set)(void *, int32_t, int32_t, const uint8_t *, uint64_t);
   int32_t (*credential_seal)(void *, int32_t, int32_t);
   int32_t (*add_sql_binding)(void *, const char *, const uint8_t *, uint64_t, int32_t);  // ABI 1.10; NULL from an older library
+  int32_t (*bound_source)(void *, const char *, uint8_t *, uint64_t, uint64_t *);  // ABI 1.15; NULL from an older library
 } Api;
 
 typedef enum {
@@ -89,6 +90,7 @@ typedef enum {
   OP_CSV,
   OP_JSON,
   OP_SEAL,
+  OP_BIND_SOURCE,
 } Op;
 
 // The run handle of one planStreamRun and what watches it from the
@@ -129,10 +131,10 @@ typedef struct Waiter {
 typedef struct Job {
   struct Job *next;
   Op op;
-  char *name;  // OP_REGISTER, OP_BIND
+  char *name;  // OP_REGISTER, OP_BIND, OP_BIND_SOURCE
   char *path;  // OP_REGISTER, OP_SCHEMA, OP_SOURCE, OP_CSV, OP_JSON
-  // OP_RENDER, OP_PLAN, OP_PLAN_RUN, OP_BIND (the source): a copy of the
-  // caller's bytes, never NULL.
+  // OP_RENDER, OP_PLAN, OP_PLAN_RUN, OP_BIND and OP_BIND_SOURCE (the
+  // source): a copy of the caller's bytes, never NULL.
   uint8_t *plan;
   uint64_t plan_len;
   char *sql;  // OP_SQL
@@ -140,12 +142,12 @@ typedef struct Job {
   uint8_t delimiter;  // OP_CSV
   int32_t has_header, all_varchar;  // OP_CSV
   RunWatch *watch;  // OP_PLAN_RUN
-  // OP_BIND, OP_SEAL: the credential to seal (first), when `cred_name` is not NULL.
+  // OP_BIND, OP_BIND_SOURCE, OP_SEAL: the credential to seal (first), when `cred_name` is not NULL.
   char *cred_name;
   int32_t cred_kind;
   CredField *fields;
   uint32_t nfields;
-  const char *failed;  // OP_BIND, OP_SEAL: the call that failed, when `status` is not zero
+  const char *failed;  // OP_BIND, OP_BIND_SOURCE, OP_SEAL: the call that failed, when `status` is not zero
   // The outcome. `code` set: the addon failed (no status), with `message`.
   // Otherwise `status` is the library's; when it is not zero, `last` is the
   // last error's text, `last_code` its named code and `last_step` its step.
@@ -160,7 +162,7 @@ typedef struct Job {
   ArrowResult *result;
   bool drain_failed;
   ArrowDrainError drain;
-  uint8_t *out;  // OP_SCHEMA, OP_RENDER, OP_SOURCE, OP_CSV, OP_JSON: the result bytes
+  uint8_t *out;  // OP_SCHEMA, OP_RENDER, OP_SOURCE, OP_CSV, OP_JSON, OP_BIND_SOURCE: the result bytes
   uint64_t out_len;
   // JavaScript thread only.
   napi_deferred deferred;
@@ -239,6 +241,7 @@ napi_value js_json_binding(napi_env env, napi_callback_info info);
 
 void wipe_fields(Job *j);
 napi_value js_add_sql_binding(napi_env env, napi_callback_info info);
+napi_value js_bind_source(napi_env env, napi_callback_info info);
 napi_value js_seal_credential(napi_env env, napi_callback_info info);
 
 #endif  // KOMIRA_NODE_KOMIRA_ADDON_H

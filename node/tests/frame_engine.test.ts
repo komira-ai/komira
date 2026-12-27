@@ -120,21 +120,22 @@ test("an aborted collect rejects with the cancelled status, and the session take
   await s[Symbol.asyncDispose]();
 });
 
-test("each sink writes the frame's rows to its file, which the reader of its format reads back as the frame, and replaces a file there", async () => {
+test("each sink writes the frame's rows to its file and resolves with their number, 0 of none, which the reader of its format reads back as the frame, and replaces a file there", async () => {
   const s = new Session();
   const { dir, file } = await table(s);
   const lf = scanParquet(file, { session: s }).filter(col("k").gt(1));
   const want = await rows(await lf.collect());
   const parquet = path.join(dir, "out.parquet");
-  await lf.sinkParquet(parquet, { compression: "snappy" });
+  assert.equal(await lf.sinkParquet(parquet, { compression: "snappy" }), 2);
   assert.deepEqual(await rows(await scanParquet(parquet, { session: s }).collect()), want);
-  await scanParquet(file, { session: s }).sinkParquet(parquet);
+  assert.equal(await scanParquet(file, { session: s }).sinkParquet(parquet), 3);
   assert.equal((await rows(await scanParquet(parquet, { session: s }).collect())).length, 3);
   const csv = path.join(dir, "out.csv");
-  await lf.sinkCSV(csv);
+  assert.equal(await lf.sinkCSV(csv), 2);
   assert.deepEqual(await rows(await scanCsv(csv, { session: s }).collect()), want);
   const ndjson = path.join(dir, "out.ndjson");
-  await lf.sinkNdJson(new URL(`file://${ndjson}`));
+  assert.equal(await lf.sinkNdJson(new URL(`file://${ndjson}`)), 2);
+  assert.equal(await lf.filter(col("k").gt(9)).sinkParquet(path.join(dir, "none.parquet")), 0);
   assert.deepEqual(await rows(await scanNdjson(ndjson, { session: s }).collect()), want);
   await rejected(lf.sinkParquet(path.join(dir, "no-such-dir", "out.parquet")), KomiraError);
   await s[Symbol.asyncDispose]();

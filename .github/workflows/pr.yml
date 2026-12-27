@@ -29,8 +29,9 @@
 #      guard that it reaches no Python, and the cases of the selector and the
 #      guard;
 #   5. `test` of the list's standalone tests.
-#   6. the BXL scripts check.bxl and no_gate.bxl beside their buildrules-query
-#      twins, on the same checkout (tools/build/side_by_side/README.md).
+#   6. BXL scripts beside their buildrules-query twins, on the same checkout:
+#      check.bxl, no_gate.bxl and the target-list scripts targets.bxl,
+#      darwin_src.bxl and the two cases.bxl (tools/build/side_by_side/README.md).
 # Nothing is built, configured or analysed for macOS, on a pull request or on a
 # merge group: no step names a macOS platform or the farm's macOS workers.
 # macOS is checked after the merge, on every push to main, by
@@ -320,9 +321,10 @@ jobs:
         with:
           args: test @${{ runner.temp }}/test_targets.txt
           assert-remote: ${{ steps.assert.outputs.path }}
-      # The BXL scripts tools/build/rerun/check.bxl and tools/build/coverage/no_gate.bxl and
-      # their buildrules-query twins, run on this checkout side by side: any difference
-      # tools/build/side_by_side/exclusions.tsv does not list fails the step
+      # BXL scripts and their buildrules-query twins, run on this checkout side by side (the set
+      # `pr`: tools/build/rerun/check.bxl, tools/build/coverage/no_gate.bxl, tools/build/ci/targets.bxl,
+      # release/darwin_src.bxl, tools/build/ci/cases.bxl and tools/build/readme_e2e/cases.bxl): any
+      # difference tools/build/side_by_side/exclusions.tsv does not list fails the step
       # (tools/build/side_by_side/README.md). The buildrules command line is the pinned release.
       - name: build the side-by-side tools
         timeout-minutes: 30

@@ -13,36 +13,22 @@ Path("people.csv").write_text(
     "6,Bo,bo@example.com\n"
 )
 
-# SQL: group by the columns that define a duplicate and keep groups seen twice or more.
-with komira.Session() as s:
-    s.register_csv("people", "people.csv")
-    keys = s.sql(
-        "SELECT email, count(*) AS n FROM people"
-        " GROUP BY email HAVING count(*) > 1 ORDER BY email"
-    )
-    print(keys.to_arrow().to_pylist())
-
-    # A window count keeps every row of each duplicated group, whole.
-    rows = s.sql(
-        "SELECT id, name, email FROM"
-        " (SELECT id, name, email, count(*) OVER (PARTITION BY email) AS n FROM people)"
-        " WHERE n > 1 ORDER BY id"
-    )
-    print(rows.to_arrow().to_pylist())
-
-    # Only the extra copies: number the rows in each group and keep the later ones.
-    extra = s.sql(
-        "SELECT id, name, email FROM"
-        " (SELECT id, name, email,"
-        "  row_number() OVER (PARTITION BY name, email ORDER BY id) AS rn FROM people)"
-        " WHERE rn > 1 ORDER BY id"
-    )
-    print(extra.to_arrow().to_pylist())
-
-# pandas-shaped: count each row's group, then keep rows whose group has more than one.
 df = komira.read_csv("people.csv")
+
+# pandas-shaped: group by the columns that define a duplicate and keep groups seen twice or more.
+counts = df.groupby("email").agg(n=("id", "count"))
+print(counts[counts["n"] > 1].sort_values("email").materialize().to_arrow().to_pylist())
+
+# A grouped count on every row keeps every row of each duplicated group, whole.
 dups = df[df.groupby("email")["id"].transform("count") > 1]
 print(dups.sort_values("id").materialize().to_arrow().to_pylist())
+
+# Only the extra copies: number the rows of each (name, email) group by id and keep the later ones.
+extra = df[df.groupby(["name", "email"])["id"].rank(method="min") > 1]
+print(extra.sort_values("id").materialize().to_arrow().to_pylist())
+
+# duplicated(keep=False) marks every row of a duplicated group, as the grouped count does.
+print(df[df.duplicated("email", keep=False)].sort_values("id").materialize().to_arrow().to_pylist())
 
 # polars-shaped: a window count over the key.
 lf = pl.scan_csv("people.csv")

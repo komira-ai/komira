@@ -138,6 +138,7 @@ from arrow.schema import Field, Schema, SchemaBuilder
 from containers.slab import Slab
 from plan_expr.agg_expr import (
     AGG_UDF,
+    AGG_QUANTILE_CONT,
     AggExpr, AGG_SUM, AGG_COUNT, AGG_MIN, AGG_MAX, AGG_MEAN,
     AGG_COUNT_DISTINCT, AGG_FIRST, AGG_LAST, AGG_STDDEV_SAMP, AGG_CORR,
     AGG_MEDIAN, AGG_LARGEST_K, AGG_VAR_SAMP,
@@ -2287,16 +2288,19 @@ def test_every_agg_fn_member_round_trips() raises:
         # argument is a call of a `UdfRef` (test_plan_wire_udf_plans.mojo);
         # here it is the expression form, whose child is any expression.
         AGG_UDF,
+        # ⭐ `quantile_cont(x, q)` (38): the value in slot 0, a FLOAT64
+        # literal fraction in slot 1.
+        AGG_QUANTILE_CONT,
     ]
     assert_equal(
-        len(ops), 38,
+        len(ops), 39,
         "the corpus does not carry thirteen AggFn members. The engine has no"
         + " count constant for this space, so this list IS the enumeration and"
         + " a short one silently stops testing the members it omits.",
     )
     assert_equal(
-        AGG_FN_WIRE_MEMBERS, 38,
-        "the DERIVED AggFn vocabulary no longer has thirty-eight members, and this"
+        AGG_FN_WIRE_MEMBERS, 39,
+        "the DERIVED AggFn vocabulary no longer has thirty-nine members, and this"
         + " corpus still enumerates thirteen. `agg_expr.mojo` declares its"
         + " AGG_* constants free-standing with NO count constant — the stated"
         + " drift hazard — so this literal is the only thing that notices. Add"
@@ -2305,7 +2309,7 @@ def test_every_agg_fn_member_round_trips() raises:
     for i in range(len(ops)):
         assert_equal(
             Int(ops[i]), i,
-            "AggFn engine values are not 0..37 in declaration order. The wire"
+            "AggFn engine values are not 0..38 in declaration order. The wire"
             + " number is engine+1, so a renumbering silently retypes every"
             + " encoded aggregate; it must not happen quietly.",
         )
@@ -6010,6 +6014,7 @@ def _wire_slot_registry() -> List[String]:
     r.append(String("WireWriteTarget|1|path||"))
     r.append(String("WireWriteTarget|2|format||WriteFormat"))
     r.append(String("WireWriteTarget|3|codec||WriteCompression"))
+    r.append(String("WireWriteTarget|5|partition_by||"))
     return r^
 
 
@@ -6723,7 +6728,7 @@ def _obs_env(p: LogicalPlan, target: Optional[WriteTarget]) raises -> String:
     UNOBSERVABLE — the exact vacuity this whole file exists to refuse, arriving
     through the comparison rather than through the corpus.
 
-    ⚠ IT READS THE THREE FIELDS DIRECTLY AND MUST NOT DELEGATE TO
+    ⚠ IT READS THE FOUR FIELDS DIRECTLY AND MUST NOT DELEGATE TO
     `WriteTarget.describe()`. Delegating would be a real weakness rather than a
     style point: `describe()` is a DIAGNOSTIC renderer
     whose stated job is to read back as the COPY that produced it, so it is
@@ -6736,6 +6741,9 @@ def _obs_env(p: LogicalPlan, target: Optional[WriteTarget]) raises -> String:
     what lets a field-coverage check SEE them compared, which a call through a
     helper in another file structurally cannot."""
     if target:
+        var partition_by = String("")
+        for i in range(len(target.value().partition_by)):
+            partition_by += String("\x02") + target.value().partition_by[i]
         return (
             _obs(p)
             + String("\x01W\x01")
@@ -6744,6 +6752,8 @@ def _obs_env(p: LogicalPlan, target: Optional[WriteTarget]) raises -> String:
             + String(Int(target.value().fmt))
             + String("\x01")
             + String(Int(target.value().codec))
+            + String("\x01")
+            + partition_by
         )
     return _obs(p) + String("\x01-")
 
@@ -7654,7 +7664,7 @@ def _parquet_leaf_b() raises -> LogicalPlan:
     )
 
 
-comptime _WIRE_SLOTS_REACHED_FLOOR: Int = 289
+comptime _WIRE_SLOTS_REACHED_FLOOR: Int = 290
 # ⚠ `WireExpr.col_idx` AND `WireColIdx.index` ARE NOT REACHED, AND THE FORMAT
 # DID NOT LOSE THEM — the encoder still writes both and `plan.proto` still
 # declares them. A DECODED plan carrying one is refused by the value gate
@@ -8154,12 +8164,14 @@ def _observability_corpus(reg: _SlotRegistry, mut led: _SlotLedger) raises:
         # `_WIRE_SLOTS_PARTIAL_PIN` together with the slot counts and then
         # neither number is attributable. What differs is the ENVELOPE.
         #
-        # ⚠ ALL THREE FIELDS DIFFER BETWEEN v=0 AND v=1, and that is what the
+        # ⚠ ALL FOUR FIELDS DIFFER BETWEEN v=0 AND v=1, and that is what the
         # CENSUS half needs — a slot that takes ONE value over the whole corpus
         # is one an encoder could HARDCODE, producing byte-identical output with
         # this suite green. The pairs are (parquet, snappy) and (csv, gzip):
         # both are in `write_target_supported`'s 13, they share NO member, and
-        # the format/codec cross is what makes the pair-check reachable.
+        # the format/codec cross is what makes the pair-check reachable. v=1
+        # also carries two partition columns, so `partition_by` moves and the
+        # envelope declares 7 there, 5 at v=0 and 4 on every plain envelope.
         #
         # ⚠ AND THIS IS WHAT KEEPS `WirePlanEnvelope.format_version`
         # OBSERVABLE. On a plain envelope (version 4) the perturbation 4 -> 5
@@ -8174,7 +8186,9 @@ def _observability_corpus(reg: _SlotRegistry, mut led: _SlotLedger) raises:
             Optional(
                 WriteTarget(String("/w/out.parquet"), WFMT_PARQUET, WCOMP_SNAPPY)
                 if v == 0
-                else WriteTarget(String("/w2/out.csv.gz"), WFMT_CSV, WCOMP_GZIP)
+                else WriteTarget(
+                    String("/w2/out"), WFMT_CSV, WCOMP_GZIP, [String("s"), String("b")]
+                )
             ),
             reg, led,
         )

@@ -8,6 +8,8 @@
 
 import { call, load } from "./native.ts";
 
+export { coalesce, concatString, date, when } from "./conditional.ts";
+export type { BranchValue, ConcatStringOptions, Then, When } from "./conditional.ts";
 export {
   AMBIENT,
   ANONYMOUS,
@@ -31,22 +33,21 @@ export { DataType } from "./datatypes.ts";
 export type { ExprDateTimeNameSpace } from "./dates.ts";
 export { KomiraError, LibraryLoadError, UnsupportedCpuError, UnsupportedOperation } from "./errors.ts";
 export type { KomiraErrorFields, Step } from "./errors.ts";
-export { Expr, col, lit } from "./expr.ts";
+export { Expr, col, len, lit } from "./expr.ts";
 export type { LiteralValue, OverOptions, RankMethod, RollingOptions } from "./expr.ts";
 export { files } from "./files.ts";
 export type { FileSource, FilesOptions } from "./files.ts";
-export { LazyDataFrame, LazyGroupBy, scanCsv, scanNdjson, scanParquet } from "./frame.ts";
+export type { RoundMode } from "./functions.ts";
+export { LazyDataFrame, LazyGroupBy, concat, scanCsv, scanNdjson, scanParquet } from "./frame.ts";
 export type {
   CollectOptions,
-  ScanCsvOptions,
-  ScanNdjsonOptions,
-  ScanParquetOptions,
-  ScanPath,
   SortBy,
   SortOptions,
 } from "./frame.ts";
 export type { JoinOptions } from "./join.ts";
+export type { ColumnSelection, ConcatOptions, UniqueKeep, UniqueOptions, UnpivotOptions } from "./reshape.ts";
 export { Result } from "./result.ts";
+export type { CloudOptions, ScanCsvOptions, ScanNdjsonOptions, ScanParquetOptions, ScanPath } from "./scan.ts";
 export { Session, registerParquet, sql } from "./session.ts";
 export type { CsvOptions, FilePath, SessionOptions } from "./session.ts";
 export type { SinkCsvOptions, SinkNdJsonOptions, SinkParquetOptions } from "./sink.ts";

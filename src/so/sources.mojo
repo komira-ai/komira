@@ -8,10 +8,10 @@ error. Nothing here holds a pointer.
 
 - `register_parquet`: bind Parquet files (one file, a glob or a directory)
   into a session's engine under a name, after reading their footers.
-- `register_csv`, `register_json`: bind a CSV or newline-delimited JSON
-  file, or every file a glob pattern matches, into a session's engine under
-  a name, schema inferred now across the files, as `read_csv` and
-  `read_json` bind it.
+- `register_csv`, `register_json`: bind a CSV or JSON (JSON Lines or an
+  array of records) file, or every file a glob pattern matches, into a
+  session's engine under a name, schema inferred now across the files, as
+  `read_csv` and `read_json` bind it.
 - `register_arrow`: bind a table already in memory (what
   `komira_register_arrow_stream` drained from an Arrow C stream) into a
   session's engine under a name, replacing a table of that name;
@@ -28,10 +28,13 @@ error. Nothing here holds a pointer.
   its keys, schema and the binding's name (`bound_source`), a local one its
   local files.
 - `csv_binding_bytes`, `json_binding_bytes`: the whole `WireScanBinding` of a
-  CSV or newline-delimited JSON file, schema inferred from a bounded prefix.
+  CSV or JSON (JSON Lines or an array of records) file, schema inferred from
+  a bounded prefix.
 - `arrow_binding_bytes`: the whole `WireScanBinding` of an Arrow IPC file (the
   File format, `ARROW1` magic), its schema read from the footer at exact
   types and its codec spelling from the first record batch.
+- `orc_binding_bytes`: the whole `WireScanBinding` of an ORC file, its schema
+  read from the footer: the binding of the source SQL's `read_orc` scans.
 - `plan_render_text`: a serialized plan decoded and printed, not run.
 - `sql_result`: one SQL statement run on a session's engine, its answer as
   batches checked to cross the Arrow C Stream Interface; in its second form,
@@ -91,8 +94,8 @@ from sql.sql_tvf_bind import (
     csv_files_schema,
     csv_tvf_schema,
     json_file_sources,
-    json_files_schema,
-    json_tvf_schema,
+    json_files_bind,
+    orc_file_source,
 )
 from sql.sql_tvf_files import CSV_GLOB_NO_MATCH, JSON_GLOB_NO_MATCH, tvf_files
 from sql.sql_url_path import refuse_url_path
@@ -198,8 +201,8 @@ def register_csv(
 
 
 def register_json(mut session: Session, name: String, path: String) raises:
-    """Bind the newline-delimited JSON file at `path`, or every file the
-    pattern `path` matches, into `session`'s engine as the table `name`.
+    """Bind the JSON file at `path` (JSON Lines, or one array of records), or
+    every file the pattern `path` matches, into `session`'s engine as the table `name`.
 
     `path` is one file or a pattern, as for `register_csv`. The table is the
     scan `read_json` builds for the same name (for one file,
@@ -307,13 +310,13 @@ def _csv_sources(
 
 
 def _json_sources(path: String) raises -> List[SourceVariant]:
-    """The sources of the newline-delimited JSON files `path` names (one file,
-    or every file a pattern matches, sorted), as `read_json` binds them: one
-    schema inferred across the files' leading records, and each file's mtime
-    as its snapshot."""
+    """The sources of the JSON files `path` names (one file, or every file a
+    pattern matches, sorted), as `read_json` binds them: each file JSON Lines
+    or one array of records, one schema inferred across the files' leading
+    records, and each file's mtime as its snapshot."""
     var files = tvf_files(path, JSON_GLOB_NO_MATCH)
-    var schema = json_files_schema(files)
-    return json_file_sources(files, schema)
+    var bound = json_files_bind(files)
+    return json_file_sources(files, bound)
 
 
 def _csv_source(
@@ -328,11 +331,11 @@ def _csv_source(
 
 
 def _json_source(path: String) raises -> SourceVariant:
-    """The source of the one newline-delimited JSON file `path`, as
-    `read_json` binds it."""
+    """The source of the one JSON file `path` (JSON Lines, or one array of
+    records), as `read_json` binds it."""
     var files = List[String]()
     files.append(path.copy())
-    var sources = json_file_sources(files, json_tvf_schema(path))
+    var sources = json_file_sources(files, json_files_bind(files))
     return sources.pop(0)
 
 
@@ -476,7 +479,8 @@ def csv_binding_bytes(
 
 
 def json_binding_bytes(path: String) raises -> List[UInt8]:
-    """The `WireScanBinding` of the newline-delimited JSON file at `path`.
+    """The `WireScanBinding` of the JSON file at `path`: JSON Lines, or one
+    array of records (then the binding's `format` param is "array").
 
     The schema is inferred from the leading records (a bounded prefix, cut at
     the last complete line).
@@ -527,6 +531,30 @@ def arrow_binding_bytes(path: String) raises -> List[UInt8]:
         variant = SourceVariant.from_arrow_zstd(source^)
     else:
         variant = SourceVariant.from_arrow_uncompressed(source^)
+    return binding_to_bytes(variant.binding_ref(), variant.tag)
+
+
+def orc_binding_bytes(path: String) raises -> List[UInt8]:
+    """The `WireScanBinding` of the ORC file at `path`: the binding of
+    `orc_file_source`, the source `read_orc('path')` scans in SQL.
+
+    The schema is the footer's (the file's columns in file order, each
+    nullable); no stripe is read and no row decoded.
+
+    Raises:
+        `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
+        anything is read;
+        Error `compression: cannot load <soname>: <loader error>` when a codec
+        library cannot be loaded, before anything is read.
+
+        `orc_tvf_schema`'s refusals, each naming the path: a glob, a file
+        whose footer cannot be read (missing, empty, not ORC), a Hive ACID
+        file, a file of no column or of two columns alike, and a column of a
+        type the scan does not read.
+    """
+    refuse_url_path(path, "ORC")
+    probe_codec_libraries()
+    var variant = orc_file_source(path)
     return binding_to_bytes(variant.binding_ref(), variant.tag)
 
 
@@ -675,7 +703,9 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
     An envelope with a write target (`WirePlanEnvelope.write_target`) is run by
     `sdk_exec.engine_plan.run_plan_write` instead: the plan's rows are written
     to the destination as a local Parquet, CSV or newline-delimited JSON file,
-    all or nothing, and the answer is one row, the NOT NULL BIGINT column
+    all or nothing, or, when the target carries partition columns
+    (`WireWriteTarget.partition_by`), as a Hive-partitioned directory of
+    Parquet or CSV files, and the answer is one row, the NOT NULL BIGINT column
     `Count` holding the rows written. The destination is checked at `bind`
     before the plan runs, so a refused write touches no file.
 
@@ -689,8 +719,9 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
         a scan naming a source the session does not bind,
         `BIND_NAME_UNBOUND`), `bind` when a write's destination or
         compression is refused (`STORAGE_URL_REFUSED`,
-        `COPY_COMPRESSION_UNSUPPORTED`) or a credential a bound table names
-        cannot be read (`store_opener`), and otherwise
+        `COPY_COMPRESSION_UNSUPPORTED`, and for a partitioned write
+        `COPY_TARGET_EXISTS` and `STORAGE_NOT_FOUND`) or a credential a bound
+        table names cannot be read (`store_opener`), and otherwise
         the step of `run_plan_with` that refused (`optimize`, `lower` or `execute`;
         a destination that cannot be written, `STORAGE_NOT_FOUND`, is refused
         at `execute`); `<reason>` is that step's own message, unchanged. The

@@ -18,9 +18,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import type { Host } from "../src/cpu.ts";
-import type { SourceReader } from "../src/frame.ts";
 import { field, type Field, type Plan, type Window } from "../src/plan_tree.ts";
 import { arrowId, encode, type ArrowName } from "../src/plan_wire.ts";
+import type { SourceReader } from "../src/scan.ts";
 
 /** The staged package directory. */
 export const ROOT = path.dirname(import.meta.dirname);
@@ -103,6 +103,7 @@ export function standInReader(columns: readonly StandInColumn[]): SourceReader {
   return {
     parquetSchema: () => Promise.resolve(encode("WireSchema", { fields })),
     parquetSource: () => assert.fail("a stand-in frame reads no many-file source"),
+    boundSource: () => assert.fail("a stand-in frame binds no source"),
     csvBinding: () => assert.fail("a stand-in frame reads no CSV file"),
     jsonBinding: () => assert.fail("a stand-in frame reads no NDJSON file"),
   };

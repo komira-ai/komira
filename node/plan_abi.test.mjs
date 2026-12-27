@@ -1,7 +1,7 @@
 // The calls a frame needs over a library of ABI 1.9 (tests/fake_sql.c built
 // as :fake_sql): komira_plan_stream (1.8) and the CSV and JSON bindings (1.1)
 // are there and answer; komira_parquet_source (1.11) and
-// komira_plan_stream_run (1.12) are not, and the credential calls are not
+// komira_plan_stream_run (1.12) and komira_bound_source (1.15) are not, and the credential calls are not
 // exported by this stand-in, so each call that needs one throws naming the
 // version it needs and the library's, before anything is queued.
 import assert from 'node:assert/strict';
@@ -38,6 +38,10 @@ test('the calls a library of ABI 1.9 lacks throw KOMIRA_ABI_TOO_OLD naming both 
     assert.throws(() => addon.parquetSource(s, '/lake', 0), {
       code: 'KOMIRA_ABI_TOO_OLD',
       message: `komira_parquet_source needs libkomira ABI version 1.11; the library at ${LIBRARY} is 1.9`,
+    });
+    assert.throws(() => addon.bindSource(s, 't', Buffer.from(''), null), {
+      code: 'KOMIRA_ABI_TOO_OLD',
+      message: `komira_bound_source needs libkomira ABI version 1.15; the library at ${LIBRARY} is 1.9`,
     });
     assert.throws(() => addon.sealCredential(s, { kind: 1, name: 'x', fields: [] }), {
       code: 'KOMIRA_ABI_TOO_OLD',

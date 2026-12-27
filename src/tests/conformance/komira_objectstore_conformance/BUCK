@@ -1,0 +1,71 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Test-only: the object-store conformance suite, the cases of what a
+# create-only object store must do (claims, create-only, identical put,
+# create race, streamed, range, head, delete, list, pages), written once,
+# generic over any `objectstore` `RefinedStore`, and run against each store
+# a build action can run:
+#
+#   tests/test_in_memory.mojo      SharedInMemoryConditionalStore, and the
+#                                  FaultStore and GateStore wrappers over it
+#                                  with nothing planned.
+#   tests/test_local_fs.mojo       LocalFsConditionalStore under the test's
+#                                  scratch directory, then reopened.
+#   tests/test_defects_write.mojo  DefectStore, broken one way at a time:
+#   tests/test_defects_read.mojo   each case fails on the defect it is
+#                                  there for.
+#
+# S3, GCS and Azure are not run here: their stores do not conform to
+# `RefinedStore` yet. The race case runs its writers on threads of their own
+# (`fork_join`). Nothing depends on this package.
+mojo_library(
+    name = "komira_objectstore_conformance",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full closure of what the package imports (fork_join, objectstore,
+    # sync) and what those import in turn.
+    deps = [
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/async_api:async_api",
+        "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
+        "//src/byte_buffer:byte_buffer",
+        "//src/clock:clock",
+        "//src/column_kernels:column_kernels",
+        "//src/compression:compression",
+        "//src/containers:containers",
+        "//src/counters:counters",
+        "//src/dynamic_filter:dynamic_filter",
+        "//src/fork_join:fork_join",
+        "//src/fs:fs",
+        "//src/hashing:hashing",
+        "//src/host_probe:host_probe",
+        "//src/join_assembly:join_assembly",
+        "//src/libc:libc",
+        "//src/log:log",
+        "//src/lz4:lz4",
+        "//src/metrics:metrics",
+        "//src/name_registry:name_registry",
+        "//src/objectstore:objectstore",
+        "//src/plan_expr:plan_expr",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_stats:plan_stats",
+        "//src/retry:retry",
+        "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/scan_source:scan_source",
+        "//src/simd_ops:simd_ops",
+        "//src/spsc_ring:spsc_ring",
+        "//src/sync:sync",
+        "//src/trace:trace",
+        "//src/zlib:zlib",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    conda = False,
+    test_srcs = [
+        "tests/test_defects_read.mojo",
+        "tests/test_defects_write.mojo",
+        "tests/test_in_memory.mojo",
+        "tests/test_local_fs.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

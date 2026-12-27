@@ -1,19 +1,17 @@
 # How do I run SQL on a CSV or Parquet file (or a DataFrame)?
 
-Name the file in `FROM` (`FROM 'sales.csv'`, `read_csv`, `read_parquet`) or register it with `Session.register_csv` / `register_parquet`, register a DataFrame or an Arrow table with `Session.register(name, obj)`, and run the SQL with `Session.sql`.
+Read the file into a frame with `komira.read_csv` or `komira.read_parquet`, and write the query as the frame's verbs: `groupby(...).agg(...)` for `GROUP BY`, a boolean filter for `WHERE`, `merge` for a join and `sort_values` for `ORDER BY`. A frame is itself a query, so you keep building on it.
 
 The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
-- `FROM '<path>'` picks the reader from the extension (`.csv`, `.parquet`, `.json`, `.jsonl` or `.ndjson`; any other extension, such as `.tsv` or `.csv.gz`, is refused by name, so spell the reader out) and names the table after the file, so `FROM 'sales.csv'` is also `sales`. `read_csv('<path>')`, `read_parquet('<path>')` and `read_json('<path>')` say the same by name; `read_parquet` also takes a glob.
-- A registered table is the same file under a name you choose; use it when a query reads the file more than once or joins it with another.
-- `AVG` over an integer column answers a float, and `MAX` an integer, as in expected_output.txt.
-- `Session.register(name, obj)` takes a komira DataFrame or `komira.pl.LazyFrame` (its plan runs then), or any object with the Arrow C stream interface (`__arrow_c_stream__`): a `pyarrow.Table`, `RecordBatch` or `RecordBatchReader`, and a pandas or polars DataFrame, which have it too. It is DuckDB's `register(name, obj)`.
-- The rows are copied when the call is made, and every query reads the copy: a change to the frame afterwards is not seen until it is registered again. A `pyarrow.RecordBatchReader` is read then, once, and its table answers every query; giving the same reader to `register` again is refused by name.
-- Registering a name again replaces its table, of any kind, as DuckDB's `register` does. A column of a nested type (a list, a struct, a map) is refused by name: `UnsupportedOperation` with the code `TABLE_TYPE_UNSUPPORTED`.
-- DuckDB also finds a frame by its Python variable name (`SELECT * FROM df` with no `register`); komira does not, and that query fails as an unknown table: register the frame first. komira-ai/komira#2391 tracks it.
-- Parquet objects on `s3://`, Google Cloud Storage and Azure Blob are bound to a name with `Session.add_sql_binding` and `komira.files` ([rank 31](../31-read-parquet-csv-files-s3/page.md)); a URL written in the SQL text and `https://` are not read yet: komira-ai/komira#2337 and komira-ai/komira#2345.
+- `komira.read_csv(path)` and `komira.read_parquet(path)` read a file into a frame; `read_parquet` also takes a glob or a directory, and `komira.read_json(path, lines=True)` reads newline-delimited JSON. The reader reads the file's column names and types when you call it, so a missing file or a glob that matches nothing fails there; the rows are read when the frame runs, at `materialize()`.
+- `groupby(key).agg(name=(column, func))` names each output column: `"size"` counts rows, `"max"` keeps the column's type and `"mean"` of an integer column answers a float, as in expected_output.txt. `groupby` sorts the groups by their keys.
+- `merge(other, on=key)` is an inner join; `how="left"`, `"right"`, `"outer"` and `"cross"` are the others. A join promises no row order, so the example sorts by `id`.
+- A filtered or joined frame is a frame: `big = sales[sales["amount"] > 100]` is a query you can select from, filter again or join, as a SQL view would be.
+- A frame is made by a reader, so an Arrow table or a pandas DataFrame in memory is not read into a komira frame: `komira.DataFrame(...)` raises `TypeError`. Write it to a file first, as the example writes `targets` to `targets.parquet` with `pyarrow.parquet.write_table`.
+- Parquet objects on `s3://`, Google Cloud Storage and Azure Blob are read with `komira.read_parquet(komira.files(...))` ([rank 31](../31-read-parquet-csv-files-s3/page.md)); a bare URL and `https://` are not read yet: komira-ai/komira#2337 and komira-ai/komira#2345.
 
 ## Related
 

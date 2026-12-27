@@ -26,6 +26,7 @@ from sql.sql_bind_names import (
 from sql.sql_bind_ops import _sx_is_big_int
 from sql.sql_bind_scope import (
     CteScope, _schema_has_col, BindScope, _resolve_col, _star_out_names,
+    _is_struct_field_ref, _is_unnest_item, _unnest_struct_columns,
 )
 from sql.sql_catalog import SqlCatalog
 
@@ -643,6 +644,19 @@ def _bind_projection(stmt: SelectStmt, schema: Schema, scope: BindScope, var chi
                 exprs.append(Expr.col_ref(star_names[j]))
                 out_names.append(String(star_names[j]))
             continue
+        if _is_unnest_item(item.expr):
+            # DuckDB drops an alias on a struct unnest; refuse it by name
+            # rather than answer with a name the query did not ask for.
+            if item.out_alias:
+                raise Error(
+                    "SQL not supported: unnest(...) AS "
+                    + item.out_alias.value()
+                    + " — an unnest of a struct expands to one column per"
+                    " field, each named by the field, so there is no single"
+                    " column to alias"
+                )
+            _unnest_struct_columns(item.expr, schema, scope, out_names, exprs)
+            continue
         var narrowed = Optional[Expr](None)
         if result_int_literals:
             narrowed = _result_int_literal(item.expr)
@@ -654,6 +668,10 @@ def _bind_projection(stmt: SelectStmt, schema: Schema, scope: BindScope, var chi
         if item.out_alias:
             out_names.append(String(item.out_alias.value()))
             e = Expr.alias(e^, item.out_alias.value())
+        elif _is_struct_field_ref(item.expr, schema, scope):
+            # `select s.name` is named by the field, as in DuckDB.
+            out_names.append(String(item.expr.text))
+            e = Expr.alias(e^, item.expr.text)
         elif item.expr.tag == SX_COLUMN:
             out_names.append(String(item.expr.text))
         else:

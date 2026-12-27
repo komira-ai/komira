@@ -10,8 +10,9 @@
 # from within a runtime".
 #
 # A thread that drives a runtime marks itself with
-# `mark_thread_drives_runtime()`. No runtime's workers call it yet:
-# `PerCoreAsyncRuntime`'s do not, because an engine scan of S3 objects builds
+# `mark_thread_drives_runtime()`. The worker threads of
+# `WorkStealingRuntime` call it at their start. `PerCoreAsyncRuntime`'s do
+# not yet, because an engine scan of S3 objects builds
 # each worker's store, and with it a private `BlockingRuntime` (aws_core), on
 # the worker (docs/design/work_stealing_runtime.md says when they start).
 # `BlockingRuntime` (its construction and `block_on`) calls
@@ -51,7 +52,8 @@ struct NestedRuntimeError(Copyable, Movable, Writable):
 def mark_thread_drives_runtime():
     """Marks the calling thread as one that drives a runtime: from now until
     the thread ends, `refuse_nested_runtime` raises on it. Meant for a
-    runtime's worker thread, once, at its start; today only tests call it."""
+    runtime's worker thread, once, at its start: `WorkStealingRuntime`'s
+    workers call it."""
     # FFI-BOUNDARY: `komira_mark_thread_drives_runtime` is the C shim of this
     # module (reactor/_posix_shim.c); it takes no argument, returns nothing,
     # and writes only the calling thread's own thread-local mark. No pointer

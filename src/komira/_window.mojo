@@ -36,8 +36,9 @@ Refused by name, with Python's message: `over` with no partition key and no
 `order_by`, or with a key named twice (ARGUMENT_INVALID); a `mapping_strategy`
 other than "group_to_rows", `over` inside `over`, a window inside an aggregate
 or in `group_by(...).agg(...)`, a window over another window's result, and
-`rank` by "ordinal" or "random", with a `seed` or of an aggregate
-(EXPRESSION_UNSUPPORTED); another rank method (ARGUMENT_INVALID).
+`rank` by "ordinal" or "random", with a `seed` or of an aggregate, and a
+`median`, `std`, `var` or `quantile` over rows, which no window function
+computes (EXPRESSION_UNSUPPORTED); another rank method (ARGUMENT_INVALID).
 """
 
 from komira_error import EXPRESSION_UNSUPPORTED, KomiraError
@@ -73,6 +74,7 @@ from ._plan import (
     output_name,
     scalar,
 )
+from ._statistics import refuse_window
 from ._types import ARROW_FLOAT64, ARROW_INT64, invalid, type_name, unsupported
 from .expr import Expr, _AGG, _COL, _LEN, _OVER, _RANK, _SLOT, lit, when
 
@@ -334,6 +336,7 @@ def _aggregate(e: Expr, mut w: Windows, keys: List[String]) raises KomiraError -
     """The aggregate `e` as a window over the partitions of `keys`."""
     if e._kind == _LEN:
         return _slot_of(w.window(WindowFn.PF_COUNT, w.column(lit(1)), keys, "", False, _int64("")), e)
+    refuse_window(e, w.verb)
     var arg = e._args[0].copy()
     refuse_windows(arg, w.verb, True)
     var t = scalar(arg, w.frame)

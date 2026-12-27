@@ -330,6 +330,69 @@ def test_a_schema_of_no_column_counts_the_objects() raises:
     assert_equal(_rows(morsels), 3)
 
 
+def test_an_array_file_reads_the_rows_of_its_lines_file() raises:
+    var sch = _schema("id", ArrowType.INT64, "s", ArrowType.STRING)
+    var arr = _source(
+        _write(
+            "rows_array.json",
+            '[\n {"id": 1, "s": "x"},\n {"s": "y",\n  "id": 2},\n {"id": 3}\n]\n',
+        ),
+        sch.copy(),
+    )
+    var lines = _source(
+        _write("rows_lines.jsonl", '{"id": 1, "s": "x"}\n{"s": "y", "id": 2}\n{"id": 3}\n'),
+        sch.copy(),
+    )
+    assert_equal(_rows(arr), 3)
+    var ai = _ints(arr, 0)
+    var li = _ints(lines, 0)
+    var a_s = _strings(arr, 1)
+    var l_s = _strings(lines, 1)
+    for i in range(3):
+        assert_equal(ai[i], li[i])
+        assert_equal(ai[i], i + 1)
+    assert_equal(a_s[0], l_s[0])
+    assert_equal(a_s[1], l_s[1])
+    assert_true(_nulls(arr, 1)[2])
+
+
+def test_a_compressed_array_file_is_read() raises:
+    var text = String('  [{"id": 1}, {"id": 2}]')
+    var raw = text.as_bytes()
+    var out = List[UInt8](length=compress_bound(CompressionCodec.GZIP, len(raw)), fill=0)
+    var n = compress(CompressionCodec.GZIP, raw, Span(out))
+    out.resize(n, 0)
+    var path = test_tmpdir() + "/rows_array.json.gz"
+    var fh = open(path, "w")
+    fh.write_bytes(Span(out))
+    fh.close()
+    var ids = _ints(_source(path, _schema("id", ArrowType.INT64)), 0)
+    assert_equal(len(ids), 2)
+    assert_equal(ids[0], 1)
+    assert_equal(ids[1], 2)
+
+
+def test_an_empty_array_is_no_row_at_the_schema() raises:
+    var spec = SourceSpecPod.jsonl(
+        _write("empty_array.json", " [ ] "), _schema("id", ArrowType.INT64)
+    )
+    var src = build_jsonl_source(spec, 2)
+    assert_equal(src.output_schema().num_columns(), 1)
+    assert_equal(len(_drain(src)), 0)
+
+
+def test_an_array_of_arrays_is_refused_naming_the_file() raises:
+    var path = _write("array_of_arrays.json", "[[1, 2], [3]]")
+    with assert_raises(contains="'" + path + "' cannot be read: json array:"):
+        _ = _source(path, _schema("id", ArrowType.INT64))
+
+
+def test_a_value_of_another_type_in_an_array_is_refused_naming_its_element() raises:
+    var path = _write("array_wrong_type.json", '[{"id": 1}, {"id": "two"}]')
+    with assert_raises(contains="'" + path + "' cannot be read: jsonl: line 2"):
+        _ = _source(path, _schema("id", ArrowType.INT64))
+
+
 # ---- refusals ----------------------------------------------------------------
 
 

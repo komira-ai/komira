@@ -8,7 +8,8 @@ over the schema bytes of `komira_parquet_schema`, `parquet_files_source` over
 the source bytes of `komira_parquet_source` (`scan_schema` is the columns a
 scan of a source reads), `binding_source` over the
 binding bytes of `komira_csv_binding`, `komira_json_binding` and
-`komira_arrow_binding`, keyed by the scan's path.
+`komira_arrow_binding`, keyed by the scan's path; `binding_source` also takes
+the binding bytes of `komira_orc_binding`.
 
 `encode_expr` gives the `WireExpr` of an expression node over an input schema,
 and `expr_field` the output field the engine derives for it. An input schema
@@ -32,13 +33,20 @@ from __future__ import annotations
 from ._expr import encode_expr
 from ._field import expr_field
 from ._rel import encode_plan
-from ._source import binding_source, parquet_files_source, parquet_source, scan_schema
+from ._source import (
+    binding_source,
+    json_binding_is_array,
+    parquet_files_source,
+    parquet_source,
+    scan_schema,
+)
 
 __all__ = [
     "binding_source",
     "encode_expr",
     "encode_plan",
     "expr_field",
+    "json_binding_is_array",
     "parquet_files_source",
     "parquet_source",
     "scan_schema",

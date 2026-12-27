@@ -13,7 +13,7 @@ import { test } from "node:test";
 
 import { UnsupportedOperation } from "../src/errors.ts";
 import { Expr, LazyDataFrame, LazyGroupBy, col, lit, scanParquet } from "../src/index.ts";
-import { planBytes, planOf, type SourceReader } from "../src/frame.ts";
+import { planBytes, planOf } from "../src/frame.ts";
 import {
   arith,
   boolOp,
@@ -31,6 +31,7 @@ import {
   type Plan,
 } from "../src/plan_tree.ts";
 import { arrowId, decode, encode, type ArrowName, type Message } from "../src/plan_wire.ts";
+import type { SourceReader } from "../src/scan.ts";
 import { refused, rejected, scratch, windowsOf } from "./helpers.ts";
 
 /** The stand-in file; never opened. */
@@ -63,6 +64,7 @@ function readerOf(fields: Field[], source: Message = {}): SourceReader & { calls
       calls.push(`source ${p} ${hive}`);
       return Promise.resolve(encode("WireParquetSource", source));
     },
+    boundSource: () => assert.fail("a frame of a path binds no source"),
     csvBinding: () => assert.fail("a Parquet frame reads no CSV binding"),
     jsonBinding: () => assert.fail("a Parquet frame reads no NDJSON binding"),
   };
@@ -484,8 +486,8 @@ test("col names one column; lit holds null, a boolean, a number, a bigint or a s
   const e = col("x");
   assert.equal(lit(e), e);
   assert.equal(String(lit(1)), 'Expr("literal")');
-  assert.equal(refused(() => lit(undefined as never), TypeError), "a literal must be null, a boolean, a number, a bigint or a string, not undefined");
-  assert.equal(refused(() => col("x").eq({}), TypeError), "a literal must be null, a boolean, a number, a bigint or a string, not object");
+  assert.equal(refused(() => lit(undefined as never), TypeError), "a literal must be null, a boolean, a number, a bigint, a string or a Date, not undefined");
+  assert.equal(refused(() => col("x").eq({}), TypeError), "a literal must be null, a boolean, a number, a bigint, a string or a Date, not object");
   assert.deepEqual(await lowered(col("x").add(lit(false).alias("q"))), arith("add", c("x"), litNode(false)));
   assert.deepEqual(await lowered(lit(2n ** 63n).add(col("x")).alias("u")), arith("add", litNode(2n ** 63n), c("x")));
 });
@@ -500,12 +502,13 @@ test("each verb returns a new frame and leaves the one it was called on as it wa
 
 // The verbs and expression methods by their nodejs-polars names, exactly: a
 // name removed, or one added under a name nodejs-polars does not have, fails
-// here.
+// here. `sqrt` is polars' name, which nodejs-polars lacks.
 const METHODS: readonly (readonly [string, object, readonly string[]])[] = [
   [
     "Expr",
     Expr.prototype,
     [
+      "abs",
       "add",
       "alias",
       "and",
@@ -522,12 +525,14 @@ const METHODS: readonly (readonly [string, object, readonly string[]])[] = [
       "divideBy",
       "eq",
       "equals",
+      "fillNull",
       "forwardFill",
       "greaterThan",
       "greaterThanEquals",
       "gt",
       "gtEq",
       "interpolate",
+      "isIn",
       "isNotNull",
       "isNull",
       "lessThan",
@@ -549,13 +554,16 @@ const METHODS: readonly (readonly [string, object, readonly string[]])[] = [
       "or",
       "over",
       "plus",
+      "pow",
       "rank",
       "rem",
       "rollingMax",
       "rollingMean",
       "rollingMin",
       "rollingSum",
+      "round",
       "shift",
+      "sqrt",
       "std",
       "sub",
       "sum",
@@ -563,14 +571,18 @@ const METHODS: readonly (readonly [string, object, readonly string[]])[] = [
       "var",
     ],
   ],
-  ["ExprDateTimeNameSpace", Object.getPrototypeOf(col("a").dt) as object, ["epoch", "totalDays", "totalSeconds", "truncate"]],
+  ["ExprDateTimeNameSpace", Object.getPrototypeOf(col("a").dt) as object, ["day", "epoch", "month", "totalDays", "totalSeconds", "truncate", "year"]],
   [
     "ExprStringNameSpace",
     Object.getPrototypeOf(col("a").str) as object,
     [
       "contains",
       "endsWith",
+      "extract",
       "lenChars",
+      "replace",
+      "replaceAll",
+      "slice",
       "split",
       "startsWith",
       "stripChars",
@@ -588,6 +600,7 @@ const METHODS: readonly (readonly [string, object, readonly string[]])[] = [
     LazyDataFrame.prototype,
     [
       "collect",
+      "dropNulls",
       "filter",
       "groupBy",
       "head",
@@ -598,6 +611,8 @@ const METHODS: readonly (readonly [string, object, readonly string[]])[] = [
       "sinkNdJson",
       "sinkParquet",
       "sort",
+      "unique",
+      "unpivot",
       "withColumns",
     ],
   ],
