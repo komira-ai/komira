@@ -53,6 +53,7 @@
 # No UnsafePointer in any signature, no wildcard origin.
 # =============================================================================
 
+from std.builtin.swap import swap
 from std.memory import ArcPointer
 
 from aws_core import AwsClock, AwsCredsSource
@@ -353,7 +354,9 @@ struct S3ConditionalStore[
                     "a truncated page without a NextContinuationToken",
                 )
             next = Optional[ListCursor](ListCursor(page.next_token.copy()))
-        return ListPage(page.objects^, next^)
+        var objects = List[ObjectMeta]()
+        swap(objects, page.objects)
+        return ListPage(objects^, next^)
 
     # ---- StreamingStore -----------------------------------------------------
 
