@@ -209,6 +209,8 @@ struct _Probe(StealableTask):
 def _runtime(workers: Int, max_tasks: Int) raises -> WorkStealingRuntime[_Probe]:
     return WorkStealingRuntime[_Probe](
         WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
             max_registrations=4,
             max_tasks=max_tasks,
             worker_threads=Optional[Int](workers),
@@ -690,7 +692,12 @@ def test_config_refuses_bad_values() raises:
         "host_probe: worker_threads must be at least 1 (worker_threads=0)",
     )
     var rt = WorkStealingRuntime[_Probe](
-        WorkStealingConfig(max_registrations=1, max_tasks=4)
+        WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
+            max_registrations=1,
+            max_tasks=4,
+        )
     )
     assert_true(rt.worker_count() >= 1)
     var board = ArcPointer[_Board](_Board())
