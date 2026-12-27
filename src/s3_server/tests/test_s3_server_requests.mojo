@@ -1,9 +1,9 @@
 # What s3_server answers before an operation runs, sent to a `FakeS3`: the
-# signature (unsigned, an unknown key, a missing payload hash, a clock 15
-# minutes off, a presigned URL), the target (path and virtual-host
+# signature (unsigned, an unknown key, a missing payload hash, a clock an
+# hour off, a presigned URL), the target (path and virtual-host
 # addressing, another bucket, the root, a key the store cannot hold), the
-# query (a parameter it does not read) and the method; and the request id
-# every answer carries.
+# query (a parameter it does not read) and the method; the request id
+# every answer carries; and a refused body of the size the server drains.
 
 from std.testing import assert_equal, assert_false, assert_true
 
@@ -190,6 +190,8 @@ def test_target_query_and_method_refusals() raises:
     assert_false("XML" in _body(_send(fake, "GET", "/b/tab%09ok")))
     assert_equal(_outcome(_send(fake, "GET", "/b/a//b")), "400 Bad Request InvalidArgument")
     assert_equal(_outcome(_send(fake, "GET", "/b/./b")), "400 Bad Request InvalidArgument")
+    assert_equal(_outcome(_send(fake, "POST", "/b")), "501 Not Implemented NotImplemented")
+    assert_equal(_outcome(_send(fake, "PUT", "/b/k?partNumber=1", body="part")), "404 Not Found NoSuchUpload")
     var long = String("/b/")
     for _ in range(1025):
         long += "k"
@@ -197,9 +199,24 @@ def test_target_query_and_method_refusals() raises:
     _ = fake^.stop()
 
 
+def test_a_refused_body_of_the_drain_size_is_read_and_answered() raises:
+    # s3_server reads and drops up to 1 MiB of a body it refuses unread, so
+    # the client reads the answer rather than a reset. A body of exactly
+    # that size is read to its end and the refusal arrives.
+    var fake = _fake()
+    var body = String("x")
+    for _ in range(20):
+        body += body.copy()
+    assert_equal(body.byte_length(), 1 << 20)
+    assert_equal(_outcome(_send(fake, "PUT", "/b/k", body=body, key_id="AKIDOTHER")), "403 Forbidden InvalidAccessKeyId")
+    assert_equal(_status(_send(fake, "GET", "/b/k")), "404 Not Found")
+    assert_equal(fake^.stop(), 2)
+
+
 def main() raises:
     test_signature_refusals()
     test_a_presigned_url_is_accepted_for_a_get_and_a_put()
+    test_a_refused_body_of_the_drain_size_is_read_and_answered()
     test_virtual_host_addressing_names_the_bucket_in_the_host()
     test_target_query_and_method_refusals()
     print("test_s3_server_requests: OK")

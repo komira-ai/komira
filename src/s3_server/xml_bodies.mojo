@@ -3,8 +3,8 @@
 # =============================================================================
 #
 # Answers, each the prolog then one root element in S3's namespace
-# (`http://s3.amazonaws.com/doc/2006-03-01/`), written with xml's XmlWriter
-# (which escapes text): InitiateMultipartUploadResult,
+# (`http://s3.amazonaws.com/doc/2006-03-01/`), written with `AnswerDocument`
+# (which escapes text, and cannot fail: module text below): InitiateMultipartUploadResult,
 # CompleteMultipartUploadResult, CopyObjectResult and DeleteResult. An ETag
 # is written as the store gave it (with its quotes). The listing's document
 # is listing.mojo's.
@@ -22,8 +22,9 @@
 # =============================================================================
 
 from objectstore.refined_store import CompletedPart, MULTIPART_MAX_PARTS
-from xml import XmlNode, XmlWriter, parse_xml
+from xml import XmlNode, parse_xml, xml_escape_text
 
+from .request import decimal
 from .s3_error import S3Error, XML_PROLOG
 
 comptime S3_XMLNS = "http://s3.amazonaws.com/doc/2006-03-01/"
@@ -35,50 +36,59 @@ comptime _MALFORMED = (
 )
 
 
-def start_root(mut w: XmlWriter, name: String) raises:
-    """Open the root element `name` in S3's namespace."""
-    w.start_element(name)
-    w.attr("xmlns", S3_XMLNS)
+struct AnswerDocument(Movable):
+    """An answer's XML document, written in order: the prolog, then the root
+    element in S3's namespace (module header). Text is escaped as XML text;
+    every text an answer holds is one XML can carry, checked where it enters
+    (a key by `key_path`, a listing's delimiter and start-after by
+    `ListRequest`, a request document by xml's parser), so writing cannot
+    fail."""
+
+    var _text: String
+    var _root: String
+
+    def __init__(out self, root: String):
+        self._text = String(XML_PROLOG) + "<" + root + ' xmlns="' + S3_XMLNS + '">'
+        self._root = root
+
+    def open(mut self, name: String):
+        self._text += "<" + name + ">"
+
+    def close(mut self, name: String):
+        self._text += "</" + name + ">"
+
+    def element(mut self, name: String, text: String):
+        """One element holding `text`."""
+        self.open(name)
+        self._text += xml_escape_text(text)
+        self.close(name)
+
+    def finish(deinit self) -> String:
+        """The document, its root closed."""
+        return self._text + "</" + self._root + ">"
 
 
-def element(mut w: XmlWriter, name: String, text: String) raises:
-    """One element holding `text`."""
-    w.start_element(name)
-    w.text(text)
-    w.end_element()
+def initiate_document(bucket: String, key: String, upload_id: String) -> String:
+    var d = AnswerDocument("InitiateMultipartUploadResult")
+    d.element("Bucket", bucket)
+    d.element("Key", key)
+    d.element("UploadId", upload_id)
+    return d^.finish()
 
 
-def finish_document(mut w: XmlWriter) raises -> String:
-    return String(XML_PROLOG) + w.finish()
+def complete_document(bucket: String, key: String, etag: String) -> String:
+    var d = AnswerDocument("CompleteMultipartUploadResult")
+    d.element("Location", String("/") + bucket + "/" + key)
+    d.element("Bucket", bucket)
+    d.element("Key", key)
+    d.element("ETag", etag)
+    return d^.finish()
 
 
-def initiate_document(bucket: String, key: String, upload_id: String) raises -> String:
-    var w = XmlWriter()
-    start_root(w, "InitiateMultipartUploadResult")
-    element(w, "Bucket", bucket)
-    element(w, "Key", key)
-    element(w, "UploadId", upload_id)
-    w.end_element()
-    return finish_document(w)
-
-
-def complete_document(bucket: String, key: String, etag: String) raises -> String:
-    var w = XmlWriter()
-    start_root(w, "CompleteMultipartUploadResult")
-    element(w, "Location", String("/") + bucket + "/" + key)
-    element(w, "Bucket", bucket)
-    element(w, "Key", key)
-    element(w, "ETag", etag)
-    w.end_element()
-    return finish_document(w)
-
-
-def copy_document(etag: String) raises -> String:
-    var w = XmlWriter()
-    start_root(w, "CopyObjectResult")
-    element(w, "ETag", etag)
-    w.end_element()
-    return finish_document(w)
+def copy_document(etag: String) -> String:
+    var d = AnswerDocument("CopyObjectResult")
+    d.element("ETag", etag)
+    return d^.finish()
 
 
 @fieldwise_init
@@ -91,26 +101,24 @@ struct DeleteOutcome(Copyable, Movable):
     var message: String
 
 
-def delete_result_document(outcomes: List[DeleteOutcome], quiet: Bool) raises -> String:
+def delete_result_document(outcomes: List[DeleteOutcome], quiet: Bool) -> String:
     """The DeleteResult: a `Deleted` per key deleted (none when `quiet`), an
     `Error` per key refused, in the order asked."""
-    var w = XmlWriter()
-    start_root(w, "DeleteResult")
+    var d = AnswerDocument("DeleteResult")
     for o in outcomes:
         if o.code.byte_length() == 0:
             if quiet:
                 continue
-            w.start_element("Deleted")
-            element(w, "Key", o.key)
-            w.end_element()
+            d.open("Deleted")
+            d.element("Key", o.key)
+            d.close("Deleted")
         else:
-            w.start_element("Error")
-            element(w, "Key", o.key)
-            element(w, "Code", o.code)
-            element(w, "Message", o.message)
-            w.end_element()
-    w.end_element()
-    return finish_document(w)
+            d.open("Error")
+            d.element("Key", o.key)
+            d.element("Code", o.code)
+            d.element("Message", o.message)
+            d.close("Error")
+    return d^.finish()
 
 
 def _malformed() -> S3Error:
@@ -184,7 +192,7 @@ def parse_complete(body: List[UInt8]) raises S3Error -> List[CompletedPart]:
     for i in at:
         ref p = root.children[i]
         var number_text = _child_text(p, String("PartNumber"))
-        var number = _small_int(number_text)
+        var number = decimal(number_text.as_bytes(), 6)
         if number < 1 or number > MULTIPART_MAX_PARTS:
             raise _malformed()
         if number <= last:
@@ -195,16 +203,3 @@ def parse_complete(body: List[UInt8]) raises S3Error -> List[CompletedPart]:
         last = number
         parts.append(CompletedPart(number, _child_text(p, String("ETag"))))
     return parts^
-
-
-def _small_int(text: String) -> Int:
-    """`text` as a decimal of at most 6 digits, or -1."""
-    var b = text.as_bytes()
-    if len(b) == 0 or len(b) > 6:
-        return -1
-    var n = 0
-    for i in range(len(b)):
-        if b[i] < UInt8(ord("0")) or b[i] > UInt8(ord("9")):
-            return -1
-        n = n * 10 + Int(b[i]) - ord("0")
-    return n

@@ -102,13 +102,15 @@ assert_equal(
 127.0.0.1 (the kernel picks the port) from a thread of its own, over an
 empty in-memory store, and checks every signature at the fixed time it was
 given. A client is pointed at `endpoint()`; `store()` is a handle on the
-objects it serves; `exchange(bytes)` sends one request written by hand and
-gives back the whole answer; `stop()` ends the thread and gives the number
-of requests answered:
+objects it serves; `faults()` is objectstore's `FaultStore` in front of
+them, to fail chosen store calls (answered as s3_server answers that
+store's refusal) and count them; `exchange(bytes)` sends one request
+written by hand and gives back the whole answer; `stop()` ends the thread
+and gives the number of requests answered:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo
-from objectstore import Path
+from objectstore import STORE_OP_GET, Path
 from s3_server import FakeS3, S3AccessKey, S3ServerConfig
 
 var keys = List[S3AccessKey]()
@@ -121,6 +123,7 @@ var bytes = List[UInt8]()
 bytes.extend(Span(request.as_bytes()))
 var answer = String(unsafe_from_utf8=Span(fake.exchange(bytes)))
 assert_true(answer.startswith("HTTP/1.1 403 Forbidden"))  # it is not signed
+assert_equal(fake.faults().calls(STORE_OP_GET), 0)  # refused before the store
 
 assert_equal(len(fake.store().list_with_delimiter(Path(String(""))).objects), 0)
 assert_equal(fake^.stop(), 1)

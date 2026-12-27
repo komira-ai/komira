@@ -1,14 +1,15 @@
 # What s3_server checks of a request body as it passes into the store, sent
 # to a `FakeS3`: each x-amz-checksum-* algorithm right and wrong, a checksum
 # that is not one, two of them, one it does not compute, Content-MD5, the
-# signed payload hash, a missing Content-Length, a body cut short (no
-# answer, nothing stored), an XML
-# body over its cap; and aws-chunked bodies: AWS's documented signed example
-# stored exactly, the same with one chunk signature changed refused, and an
-# unsigned body with a checksum trailer read across small pieces. A body
-# refused leaves nothing in the store.
+# signed payload hash, a missing Content-Length, a body cut short, plain or
+# aws-chunked (no answer, nothing stored), an XML body over its cap; and
+# aws-chunked bodies: AWS's documented signed example stored exactly, the
+# same with one chunk signature changed refused, an unsigned body with a
+# checksum trailer read across small pieces, and one with no last chunk. A
+# body refused leaves nothing in the store. And an answer longer than the
+# fake reads at once arrives whole.
 
-from std.testing import assert_equal, assert_false, assert_raises, assert_true
+from std.testing import assert_equal, assert_false, assert_true
 
 from aws_core import (
     AWS_CHUNKED_SIGNED,
@@ -199,6 +200,7 @@ def test_the_signed_payload_hash_is_checked_against_the_body() raises:
     var r = _put(fake, "/b/k", "this body", payload=other)
     assert_equal(_outcome(r), "400 Bad Request XAmzContentSHA256Mismatch")
     assert_equal(_outcome(_put(fake, "/b/k", "this body", payload="abc")), "400 Bad Request InvalidArgument")
+    assert_equal(_outcome(_put(fake, "/b/k", "this body", payload="abcd")), "400 Bad Request InvalidArgument")
     assert_equal(_outcome(_put(fake, "/b/k", "this body", payload=other.upper().replace("A", "G"))), "400 Bad Request InvalidArgument")
     assert_equal(_status(_put(fake, "/b/upper", "this body", payload=hex_lower_array_32(sha256(Span(String("this body").as_bytes()))).upper())), "200 OK")
     assert_equal(_status(_put(fake, "/b/unsigned", "this body", payload=UNSIGNED_PAYLOAD)), "200 OK")
@@ -231,13 +233,31 @@ def test_a_body_cut_short_stores_nothing_and_gets_no_answer() raises:
         wire += h.name + ": " + h.value + "\r\n"
     for h in signed.headers_to_add:
         wire += h.name + ": " + h.value + "\r\n"
-    wire += "Content-Length: 10\r\n\r\nhalf"
-    # The body stalls: the store's write is refused (IncompleteBody) and
-    # http_server drops the connection, sending no answer.
-    with assert_raises(contains="FakeS3.exchange: the connection ended before the answer did, after 0 bytes"):
-        _ = fake.exchange(_bytes(wire))
+    # The same head for a plain body and an aws-chunked one.
+    var plain = wire + "Content-Length: 10\r\n\r\nhalf"
+    # The client closes after 4 of 10 bytes: the store's write is refused
+    # (IncompleteBody) and http_server drops the connection, answering
+    # nothing. The GET after it is answered: the key is not there.
+    fake.send_and_close(_bytes(plain))
+    assert_equal(_status(_put(fake, "/b/short", "", method="GET")), "404 Not Found")
+    var framed = headers.copy()
+    framed.append(Header(String("Content-Encoding"), String("aws-chunked")))
+    framed.append(Header(String("x-amz-decoded-content-length"), String("11")))
+    framed.append(Header(String("x-amz-trailer"), String("x-amz-checksum-crc32")))
+    var chunked_signed = sigv4_sign_payload_hash(
+        String("PUT"), String("/b/short"), framed, String(AWS_CHUNKED_UNSIGNED_TRAILER), ctx
+    )
+    var chunked = String("PUT /b/short HTTP/1.1\r\n")
+    for h in framed:
+        chunked += h.name + ": " + h.value + "\r\n"
+    for h in chunked_signed.headers_to_add:
+        chunked += h.name + ": " + h.value + "\r\n"
+    # The client closes 8 bytes into an aws-chunked body of 40.
+    chunked += "Content-Length: 40\r\n\r\n5\r\nhel"
+    fake.send_and_close(_bytes(chunked))
+    assert_equal(_status(_put(fake, "/b/short", "", method="GET")), "404 Not Found")
     assert_equal(_stored(fake), 0)
-    _ = fake^.stop()
+    assert_equal(fake^.stop(), 4)
 
 
 # AWS's documented aws-chunked PUT (the SigV4 streaming example): its key,
@@ -327,11 +347,24 @@ def test_an_unsigned_body_with_a_checksum_trailer_is_checked() raises:
     h.append(Header(String("x-amz-decoded-content-length"), String("11")))
     h.append(Header(String("x-amz-trailer"), String("x-amz-checksum-crc32")))
     assert_equal(_status(_put(fake, "/b/bad", cut, h, payload=String(AWS_CHUNKED_UNSIGNED_TRAILER))), "400 Bad Request")
+    # Every byte the head promised, but no last chunk.
+    var unended = String("5\r\nhello\r\n6\r\n world\r\n")
+    assert_equal(_outcome(_put(fake, "/b/bad", unended, h, payload=String(AWS_CHUNKED_UNSIGNED_TRAILER))), "400 Bad Request IncompleteBody")
     var nolen = List[Header]()
     nolen.append(Header(String("Content-Encoding"), String("aws-chunked")))
     assert_equal(_outcome(_put(fake, "/b/bad", cut, nolen, payload=String(AWS_CHUNKED_UNSIGNED_TRAILER))), "411 Length Required MissingContentLength")
     assert_equal(_outcome(_put(fake, "/b/bad", cut, payload="STREAMING-OTHER")), "501 Not Implemented NotImplemented")
     assert_equal(_stored(fake), 1)
+    _ = fake^.stop()
+
+
+def test_an_answer_longer_than_one_read_arrives_whole() raises:
+    var fake = _fake()
+    var data = List[UInt8](length=5000, fill=UInt8(0x62))
+    _ = fake.store().put(Path.parse("long"), data^)
+    var r = _put(fake, "/b/long", "", method="GET")
+    assert_equal(_status(r), "200 OK")
+    assert_equal(_body(r).byte_length(), 5000)
     _ = fake^.stop()
 
 
@@ -343,4 +376,5 @@ def main() raises:
     test_the_documented_aws_chunked_put_is_stored_exactly()
     test_a_changed_chunk_signature_is_refused_and_nothing_is_stored()
     test_an_unsigned_body_with_a_checksum_trailer_is_checked()
+    test_an_answer_longer_than_one_read_arrives_whole()
     print("test_s3_server_bodies: OK")

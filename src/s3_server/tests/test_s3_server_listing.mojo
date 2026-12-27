@@ -234,6 +234,9 @@ def test_listing_refusals() raises:
         String("&continuation-token=") + _hex("9:ab"),
         String("&continuation-token=") + _hex("1234567890:x"),
         String("&continuation-token=ff"),
+        String("&continuation-token=313aff"),
+        String("&continuation-token=313ac3a9"),
+        String("&continuation-token=313a61ff"),
         String("&max-keys=-1"),
         String("&max-keys=abc"),
         String("&max-keys="),
@@ -241,6 +244,9 @@ def test_listing_refusals() raises:
         String("&max-keys=2147483648"),
         String("&encoding-type=xml"),
         String("&prefix=a//b"),
+        String("&continuation-token=") + _hex("/:x"),
+        String("&delimiter=%01"),
+        String("&start-after=a%1Fb"),
     ]:
         var r = _list(fake, q)
         assert_equal(_status(r) + " " + _code(r), "400 Bad Request InvalidArgument")

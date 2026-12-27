@@ -3,7 +3,8 @@
 # =============================================================================
 #
 # `FakeS3.start` binds an http_server on 127.0.0.1, port 0 (the kernel picks
-# it), over objectstore's `SharedInMemoryConditionalStore`, and serves it
+# it), over objectstore's `SharedInMemoryConditionalStore` behind its
+# `FaultStore`, and serves it
 # from a thread of its own: the one I/O worker of an async_rt runtime the
 # fake owns, stepping `serve_one_iteration_streamed` with an `S3Handler`
 # until it is told to stop. So a client on the test's thread (or on several)
@@ -12,16 +13,22 @@
 # keys at the fixed time `now_unix_seconds` the fake was started with.
 #
 # `store()` is a handle on the objects the fake holds, for a test to seed
-# or read them directly. `exchange` sends the bytes of one request on a
-# connection of its own and gives back the whole answer, for a test that
-# writes requests by hand. `stop` ends the serving thread and gives the
-# number of requests it answered. A fake dropped without `stop` stops too:
-# `_Lane` raises the stop flag before its runtime joins the thread, so a test
-# that fails early does not leave the thread serving.
+# or read them directly; `faults()` is the FaultStore in front of them, for
+# a test to fail chosen store calls (its plan, counts and call log are kept
+# for the fake's life, one log entry per store call). `exchange` sends the
+# bytes of one request on a connection of its own and gives back the whole
+# answer, for a test that writes requests by hand; `send_and_close` sends
+# one and closes the connection without reading, as a client that ends a
+# request early does. `stop` ends the serving thread and gives the number
+# of requests it answered, or raises what stopped the thread. The serving
+# thread runs until its stop flag is raised: by `stop`, or by a fake dropped
+# without `stop`, whose `_Lane` raises the flag before its runtime joins the
+# thread, so a test that fails early does not leave the thread serving.
 #
 # Bounds: the serving thread polls at most `_POLL_US` at a time and gives a
 # body `_BODY_IDLE_MS` per byte; `exchange` waits at most `_ANSWER_WAIT_MS`
-# for each byte of an answer and raises when the server sends none.
+# for each byte of an answer, reads it `_READ_BYTES` at a time, and raises
+# when the server sends none or closes the connection first.
 # =============================================================================
 
 from std.memory import ArcPointer
@@ -41,7 +48,7 @@ from http_core.transport.grpc_emit import NoopGrpcDispatch
 from http_server.dispatch_streamed import serve_one_iteration_streamed
 from http_server.routing import Router
 from http_server.server import HttpServer, HttpServerConfig
-from objectstore import SharedInMemoryConditionalStore
+from objectstore import FaultStore, SharedInMemoryConditionalStore
 
 from .config import S3ServerConfig
 from .handler import S3Handler
@@ -49,11 +56,11 @@ from .handler import S3Handler
 comptime _POLL_US: Int32 = 5_000
 comptime _BODY_IDLE_MS = 10_000
 comptime _ANSWER_WAIT_MS = 30_000
-comptime _MAX_POLLS = 1 << 22
-"""The serving thread's bound: it stops after this many polls even if never
-told to (at least 5.8 hours of idle polling)."""
+comptime _READ_BYTES = 1024
 
-comptime FakeHandler = S3Handler[SharedInMemoryConditionalStore, FixedClock]
+comptime FakeStore = FaultStore[SharedInMemoryConditionalStore]
+"""The fake's store: an in-memory store behind objectstore's FaultStore."""
+comptime FakeHandler = S3Handler[FakeStore, FixedClock]
 """The handler a FakeS3 serves with."""
 
 
@@ -74,26 +81,17 @@ struct _ServeLoop(IoWork):
     var server: HttpServer[NoopGrpcDispatch]
     var handler: FakeHandler
     var flag: ArcPointer[_StopFlag]
-    var failure: String
-    """What stopped the serving thread, when something did."""
 
     def __init__(out self, var server: HttpServer[NoopGrpcDispatch], var handler: FakeHandler, flag: ArcPointer[_StopFlag]):
         self.server = server^
         self.handler = handler^
         self.flag = flag.copy()
-        self.failure = String("")
 
     def run(mut self) raises:
-        var polls = 0
-        while self.flag[].stop.load() == Int64(0) and polls < _MAX_POLLS:
-            try:
-                _ = serve_one_iteration_streamed[FakeHandler, BlockingRuntime[NoopSink]](
-                    self.server, self.handler, _POLL_US, _BODY_IDLE_MS
-                )
-            except e:
-                self.failure = String(e)
-                return
-            polls += 1
+        while self.flag[].stop.load() == Int64(0):
+            _ = serve_one_iteration_streamed[FakeHandler, BlockingRuntime[NoopSink]](
+                self.server, self.handler, _POLL_US, _BODY_IDLE_MS
+            )
 
 
 struct _Lane(Movable):
@@ -124,45 +122,42 @@ def _client_reactor() raises -> Reactor[NoopSink]:
         return Reactor[NoopSink](_noop_sink(), BACKEND_EPOLL)
 
 
-def _answer_end(got: List[UInt8], bodyless: Bool) -> Int:
+def _head_end(got: List[UInt8]) -> Int:
+    """The offset of the blank line that ends the head in `got`, or -1."""
+    for i in range(len(got) - 3):
+        # The four bytes at i as one word, compared with CR LF CR LF.
+        var word = (Int(got[i]) << 24) | (Int(got[i + 1]) << 16) | (Int(got[i + 2]) << 8) | Int(got[i + 3])
+        if word == 0x0D0A0D0A:
+            return i
+    return -1
+
+
+def _answer_end(got: List[UInt8], bodyless: Bool) raises -> Int:
     """The length of the whole answer at the start of `got`, or -1 while its
-    head or body is not all there. `bodyless`: the answer to a HEAD."""
-    var text = String(unsafe_from_utf8=Span(got))
-    var end = text.find("\r\n\r\n")
+    head is not all there. `bodyless`: the answer to a HEAD. s3_server's
+    answers all carry Content-Length; a head without one, or with one that
+    is not a number, raises."""
+    var end = _head_end(got)
     if end < 0:
         return -1
-    var head = String(text[byte=0:end]).lower()
-    var status = String(head[byte=9:12]) if head.byte_length() >= 12 else String("")
-    var length = 0
+    # The head with its last line's CRLF, so every header line ends in one.
+    var head = String(unsafe_from_utf8=Span(got)[0 : end + 2]).lower()
     var at = head.find("\r\ncontent-length:")
-    if at >= 0:
-        var line_end = head.find("\r\n", at + 2)
-        if line_end < 0:
-            line_end = head.byte_length()
-        try:
-            length = Int(String(String(head[byte = at + 17 : line_end]).strip()))
-        except:
-            return -1
-    if bodyless or status == "204" or status == "304":
+    if at < 0:
+        raise Error("FakeS3.exchange: an answer without Content-Length")
+    var line_end = head.find("\r\n", at + 2)
+    var length = Int(String(String(head[byte = at + 17 : line_end]).strip()))
+    if bodyless:
         length = 0
-    var total = end + 4 + length
-    return total if len(got) >= total else -1
+    return end + 4 + length
 
 
-def _shown(got: List[UInt8]) -> String:
-    """The first bytes of `got` as text, each byte outside printable ASCII
-    as `\\xHH`."""
-    comptime hex = "0123456789abcdef"
-    var out = String("")
-    for i in range(min(len(got), 512)):
-        var c = got[i]
-        if c >= UInt8(0x20) and c < UInt8(0x7F):
-            out += chr(Int(c))
-        else:
-            out += "\\x"
-            out += hex[byte = Int(c >> 4) : Int(c >> 4) + 1]
-            out += hex[byte = Int(c & 15) : Int(c & 15) + 1]
-    return out^
+def _send_all(mut stream: TcpStream, mut reactor: Reactor[NoopSink], request: List[UInt8]) raises:
+    """Write every byte of `request`, looping over short writes."""
+    var sent = 0
+    while sent < len(request):
+        # A blocking write takes at least one byte, or raises.
+        sent += Int(stream.write[NoopSink](reactor, Span(request)[sent:]))
 
 
 struct FakeS3(Movable):
@@ -171,10 +166,10 @@ struct FakeS3(Movable):
     var _lane: _Lane
     var _ticket: Optional[IoTicket[_ServeLoop]]
     var _port: UInt16
-    var _store: SharedInMemoryConditionalStore
+    var _store: FakeStore
 
     def __init__(
-        out self, var lane: _Lane, var ticket: IoTicket[_ServeLoop], port: UInt16, var store: SharedInMemoryConditionalStore
+        out self, var lane: _Lane, var ticket: IoTicket[_ServeLoop], port: UInt16, var store: FakeStore
     ):
         self._lane = lane^
         self._ticket = Optional[IoTicket[_ServeLoop]](ticket^)
@@ -185,7 +180,7 @@ struct FakeS3(Movable):
     def start(var config: S3ServerConfig, now_unix_seconds: Int) raises -> FakeS3:
         """Serve `config` from a new thread, over an empty store, with every
         signature checked at the time `now_unix_seconds`."""
-        var store = SharedInMemoryConditionalStore()
+        var store = FakeStore(SharedInMemoryConditionalStore())
         var server = HttpServer(config=HttpServerConfig.default_ephemeral(), router=Router())
         var port = server.local_port()
         var handler = FakeHandler(config^, store.clone(), FixedClock(now_unix_seconds))
@@ -202,7 +197,14 @@ struct FakeS3(Movable):
         return String("http://127.0.0.1:") + String(Int(self._port))
 
     def store(self) -> SharedInMemoryConditionalStore:
-        """A handle on the objects the fake serves."""
+        """A handle on the objects the fake serves, to seed or read them
+        without going through the fake's FaultStore."""
+        return self._store.inner().clone()
+
+    def faults(self) -> FakeStore:
+        """A handle on the FaultStore the fake serves through, sharing its
+        plan: a call it is told to fail is answered as s3_server answers
+        that store refusal."""
         return self._store.clone()
 
     def exchange(self, request: List[UInt8]) raises -> List[UInt8]:
@@ -212,19 +214,14 @@ struct FakeS3(Movable):
         var reactor = _client_reactor()
         var stream = TcpStream.connect_loopback[NoopSink](reactor, self._port)
         var fd = stream.fd()
-        var sent = 0
-        while sent < len(request):
-            var n = Int(stream.write[NoopSink](reactor, Span(request)[sent:]))
-            if n <= 0:
-                raise Error("FakeS3.exchange: the server took no more of the request")
-            sent += n
-        var bodyless = len(request) >= 5 and String(unsafe_from_utf8=Span(request)[0:5]) == "HEAD "
+        _send_all(stream, reactor, request)
+        var bodyless = String(unsafe_from_utf8=Span(request)[0 : min(5, len(request))]) == "HEAD "
         var got = List[UInt8]()
         var failure = String("")
-        var buf = List[UInt8](length=65536, fill=UInt8(0))
+        var buf = List[UInt8](length=_READ_BYTES, fill=UInt8(0))
         while True:
             var end = _answer_end(got, bodyless)
-            if end >= 0:
+            if end >= 0 and len(got) >= end:
                 got.resize(end, UInt8(0))
                 break
             var r = try_io_read(fd, Span(buf))
@@ -234,12 +231,7 @@ struct FakeS3(Movable):
                     break
                 continue
             if r.is_error() or Int(r.value()) <= 0:
-                failure = (
-                    "FakeS3.exchange: the connection ended before the answer did, after "
-                    + String(len(got))
-                    + " bytes: "
-                    + _shown(got)
-                )
+                failure = "FakeS3.exchange: the connection ended before the answer did, after " + String(len(got)) + " bytes"
                 break
             got.extend(Span(buf)[0 : Int(r.value())])
         # The connection is closed here, after the answer is read: a value's
@@ -250,12 +242,19 @@ struct FakeS3(Movable):
             raise Error(failure)
         return got^
 
+    def send_and_close(self, request: List[UInt8]) raises:
+        """Send the bytes of one request on a new connection and close it at
+        once, without reading an answer: a client that ends a request early."""
+        var reactor = _client_reactor()
+        var stream = TcpStream.connect_loopback[NoopSink](reactor, self._port)
+        _send_all(stream, reactor, request)
+        _ = stream^
+        _ = reactor^
+
     def stop(var self) raises -> Int:
         """Stop serving; the number of requests answered."""
         self._lane.raise_stop()
         var ticket = self._ticket.take()
         var loop = ticket^.wait()
         self._lane.runtime.shutdown()
-        if loop.failure.byte_length() > 0:
-            raise Error("FakeS3: the serving thread stopped: " + loop.failure)
         return loop.handler.requests

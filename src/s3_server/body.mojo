@@ -60,6 +60,7 @@ from objectstore.refined_store import ChunkSource
 from objectstore.types import StoreError
 
 from .auth import header_value
+from .request import decimal
 from .s3_error import S3Error
 
 comptime ALGO_NONE: UInt8 = 0
@@ -126,30 +127,10 @@ def _content_length(headers: List[Header]) raises S3Error -> Int:
     var named = header_value(headers, String("content-length"))
     if not named:
         raise S3Error(String("MissingContentLength"), String("You must provide the Content-Length HTTP header."))
-    var text = named.value()
-    var b = text.as_bytes()
-    if len(b) == 0 or len(b) > 18:
+    var n = decimal(named.value().as_bytes(), 18)
+    if n < 0:
         raise S3Error.invalid_argument(String("The Content-Length header is not a length."))
-    var n = 0
-    for i in range(len(b)):
-        if b[i] < UInt8(ord("0")) or b[i] > UInt8(ord("9")):
-            raise S3Error.invalid_argument(String("The Content-Length header is not a length."))
-        n = n * 10 + Int(b[i]) - ord("0")
     return n
-
-
-def _is_hex64(text: String) -> Bool:
-    var b = text.as_bytes()
-    if len(b) != 64:
-        return False
-    for i in range(len(b)):
-        var c = b[i]
-        var digit = c >= UInt8(ord("0")) and c <= UInt8(ord("9"))
-        var lower = c >= UInt8(ord("a")) and c <= UInt8(ord("f"))
-        var upper = c >= UInt8(ord("A")) and c <= UInt8(ord("F"))
-        if not (digit or lower or upper):
-            return False
-    return True
 
 
 def body_check(headers: List[Header], payload: String, data: Bool) raises S3Error -> BodyCheck:
@@ -176,18 +157,20 @@ def body_check(headers: List[Header], payload: String, data: Bool) raises S3Erro
             if check.checksum_algo == ALGO_NONE:
                 raise S3Error.not_implemented(String("the checksum ") + check.checksum_header)
     elif payload != String(UNSIGNED_PAYLOAD):
-        if not _is_hex64(payload):
-            raise S3Error.invalid_argument(
-                String("x-amz-content-sha256 must be UNSIGNED-PAYLOAD, a STREAMING- payload type or the hex SHA-256 of the body.")
-            )
+        var sha: List[UInt8]
         try:
-            check.content_sha256 = hex_decode(payload.lower())
+            sha = hex_decode(payload.lower())
         except:
-            raise S3Error.internal()
+            raise _bad_payload_hash()
+        if len(sha) != 32:
+            raise _bad_payload_hash()
+        check.content_sha256 = sha^
+    # The x-amz-checksum- headers that name no checksum value.
+    var not_values = [String("x-amz-checksum-algorithm"), String("x-amz-checksum-mode"), String("x-amz-checksum-type")]
     for h in headers:
         if not h.name.startswith("x-amz-checksum-"):
             continue
-        if h.name == "x-amz-checksum-algorithm" or h.name == "x-amz-checksum-type" or h.name == "x-amz-checksum-mode":
+        if h.name in not_values:
             continue
         var algo = checksum_algo(h.name)
         if algo == ALGO_NONE:
@@ -208,6 +191,12 @@ def body_check(headers: List[Header], payload: String, data: Bool) raises S3Erro
         check.checksum_header = h.name
         check.checksum_want = want^
     return check^
+
+
+def _bad_payload_hash() -> S3Error:
+    return S3Error.invalid_argument(
+        String("x-amz-content-sha256 must be UNSIGNED-PAYLOAD, a STREAMING- payload type or the hex SHA-256 of the body.")
+    )
 
 
 def _invalid_digest(header: String) -> S3Error:
@@ -279,9 +268,10 @@ struct _Sums(Movable):
             self.sha256.update(data)
 
     def content_digest(mut self) -> List[UInt8]:
+        """The SHA-256 of the data; only asked for when the head named one,
+        so `content` is set."""
         var d = List[UInt8](length=32, fill=UInt8(0))
-        if self.content:
-            self.content.value().finalize_into(Span(d))
+        self.content.value().finalize_into(Span(d))
         return d^
 
     def checksum(mut self) -> List[UInt8]:
@@ -446,9 +436,8 @@ def read_whole[o: MutOrigin](mut body: RequestBody[o], cap: Int) raises S3Error 
         try:
             n = body.read_chunk(Span(out)[got:])
         except:
-            if body.failure:
-                raise body.failure.value().copy()
-            raise S3Error.internal()
+            # Every raise out of read_chunk records its answer first (`_fail`).
+            raise body.failure.value().copy()
         if n == 0:
             break
         got += n

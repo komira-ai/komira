@@ -63,28 +63,29 @@ comptime _DRAIN_BYTES = 1 << 20
 def _known_query_name(name: String) -> Bool:
     """True for a query parameter this server reads (handler header, step
     2), including the presigned URL's and an SDK's `x-id`."""
-    return (
-        name == "continuation-token"
-        or name == "delete"
-        or name == "delimiter"
-        or name == "encoding-type"
-        or name == "fetch-owner"
-        or name == "list-type"
-        or name == "max-keys"
-        or name == "partNumber"
-        or name == "prefix"
-        or name == "start-after"
-        or name == "uploadId"
-        or name == "uploads"
-        or name == "x-id"
-        or name == "X-Amz-Algorithm"
-        or name == "X-Amz-Credential"
-        or name == "X-Amz-Date"
-        or name == "X-Amz-Expires"
-        or name == "X-Amz-Security-Token"
-        or name == "X-Amz-Signature"
-        or name == "X-Amz-SignedHeaders"
-    )
+    var known = [
+        String("continuation-token"),
+        String("delete"),
+        String("delimiter"),
+        String("encoding-type"),
+        String("fetch-owner"),
+        String("list-type"),
+        String("max-keys"),
+        String("partNumber"),
+        String("prefix"),
+        String("start-after"),
+        String("uploadId"),
+        String("uploads"),
+        String("X-Amz-Algorithm"),
+        String("X-Amz-Credential"),
+        String("X-Amz-Date"),
+        String("X-Amz-Expires"),
+        String("X-Amz-Security-Token"),
+        String("X-Amz-Signature"),
+        String("X-Amz-SignedHeaders"),
+        String("x-id"),
+    ]
+    return name in known
 
 
 def request_id_text(n: Int) -> String:
@@ -156,8 +157,8 @@ struct S3Handler[S: RefinedStore, K: AwsClock & Movable & Deinitable](StreamedRe
         for name in query.names:
             if not _known_query_name(name):
                 raise S3Error.not_implemented(String("the query parameter ") + name)
-        var host = header_value(headers, String("host"))
-        var target = resolve_target(req.path, host.value() if host else String(""), self.config.virtual_host_domains)
+        var host = header_value(headers, String("host")).or_else(String(""))
+        var target = resolve_target(req.path, host, self.config.virtual_host_domains)
         if target.kind == TARGET_ROOT:
             raise S3Error.not_implemented(String("ListBuckets"))
         if target.bucket != self.config.bucket:
@@ -187,10 +188,7 @@ struct S3Handler[S: RefinedStore, K: AwsClock & Movable & Deinitable](StreamedRe
                 raise S3Error.not_implemented(String("ListObjects (version 1): send list-type=2"))
             var req = ListRequest(query)
             var page = list_walk(self.store, req)
-            try:
-                return xml_answer(list_document(self.config.bucket, req, page))
-            except:
-                raise S3Error.internal()
+            return xml_answer(list_document(self.config.bucket, req, page))
         raise S3Error.not_implemented(String("this bucket operation"))
 
     def _object(
@@ -210,12 +208,13 @@ struct S3Handler[S: RefinedStore, K: AwsClock & Movable & Deinitable](StreamedRe
                 raise S3Error.not_implemented(String("ListParts"))
             return get_object(self.store, self.config, target.key, headers, m == HTTP_METHOD_HEAD)
         if m == HTTP_METHOD_PUT:
+            var part = upload or query.has(String("partNumber"))
             var source = header_value(headers, String("x-amz-copy-source"))
             if source:
-                if upload or query.has(String("partNumber")):
+                if part:
                     raise S3Error.not_implemented(String("UploadPartCopy"))
                 return copy_object(self.store, self.config, target.key, headers, source.value())
-            if upload or query.has(String("partNumber")):
+            if part:
                 return upload_part(self.store, self.config, target.key, query, headers, signed, body)
             return put_object(self.store, self.config, target.key, headers, signed, body)
         if m == HTTP_METHOD_POST:

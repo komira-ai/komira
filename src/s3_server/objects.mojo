@@ -30,8 +30,10 @@
 # `?versionId=null` allowed): a source in another bucket is NoSuchBucket, a
 # copy onto itself is 400 InvalidRequest (it would change nothing, as S3
 # says), x-amz-copy-source-if-match is the source's ETag the copy needs, and
-# the other copy-source conditions and a REPLACE metadata directive are
-# NotImplemented: the stores keep no metadata and no times.
+# the other copy-source conditions, If-Match and If-None-Match on the
+# destination, and a REPLACE metadata directive are NotImplemented: the
+# store's copy takes no destination condition and keeps no metadata or
+# times.
 # =============================================================================
 
 from aws_core import Header, SigV4ChunkChain
@@ -44,7 +46,7 @@ from objectstore.types import STORE_ERR_MALFORMED, GetRange, ObjectMeta, StoreEr
 from .auth import S3Signed, header_value
 from .body import RequestBody, body_check
 from .config import S3ServerConfig
-from .request import key_path, percent_decode
+from .request import decimal, key_path, percent_decode
 from .s3_error import S3Error, store_refusal
 from .xml_bodies import copy_document
 
@@ -65,12 +67,18 @@ def xml_answer(document: String) -> HttpResponse:
     return r^
 
 
-def _object_headers(mut r: HttpResponse, meta: ObjectMeta) raises:
+def object_headers(mut r: HttpResponse, meta: ObjectMeta) raises S3Error:
+    """The headers of an object's answer: ETag, Accept-Ranges, Content-Type,
+    and Last-Modified when the store keeps the time (-1 when it does not).
+    A time outside the years 0000 to 9999 is 500 InternalError."""
     r.headers[String("etag")] = meta.etag
     r.headers[String("accept-ranges")] = String("bytes")
     r.headers[String("content-type")] = String("application/octet-stream")
     if meta.last_modified_unix_ms >= 0:
-        r.headers[String("last-modified")] = format_http_date(Int(meta.last_modified_unix_ms // 1000))
+        try:
+            r.headers[String("last-modified")] = format_http_date(Int(meta.last_modified_unix_ms // 1000))
+        except:
+            raise S3Error.internal()
 
 
 def _bare_etag(text: String) -> String:
@@ -113,19 +121,6 @@ struct RangeSpec(Copyable, Movable):
     var last: Int
 
 
-def _digits(text: String) -> Int:
-    """`text` as a decimal of at most 18 digits, or -1."""
-    var b = text.as_bytes()
-    if len(b) == 0 or len(b) > 18:
-        return -1
-    var n = 0
-    for i in range(len(b)):
-        if b[i] < UInt8(ord("0")) or b[i] > UInt8(ord("9")):
-            return -1
-        n = n * 10 + Int(b[i]) - ord("0")
-    return n
-
-
 def parse_range(header: Optional[String]) -> RangeSpec:
     """The window `header` asks for (module header); kind none for no
     header and for one that is not a single window."""
@@ -142,14 +137,14 @@ def parse_range(header: Optional[String]) -> RangeSpec:
     var a = String(spec[byte=0:dash])
     var b = String(spec[byte = dash + 1 :])
     if a.byte_length() == 0:
-        var n = _digits(b)
+        var n = decimal(b.as_bytes(), 18)
         return RangeSpec(_RANGE_SUFFIX, 0, n) if n >= 0 else none^
-    var first = _digits(a)
+    var first = decimal(a.as_bytes(), 18)
     if first < 0:
         return none^
     if b.byte_length() == 0:
         return RangeSpec(_RANGE_FROM, first, 0)
-    var last = _digits(b)
+    var last = decimal(b.as_bytes(), 18)
     if last < 0 or last < first:
         return none^
     return RangeSpec(_RANGE_BOUNDED, first, last)
@@ -182,17 +177,16 @@ def window_of(spec: RangeSpec, size: Int) -> Window:
     return Window(True, spec.first, min(spec.last + 1, size), size)
 
 
-def _store_range(spec: RangeSpec) raises S3Error -> Optional[GetRange]:
-    """The store's form of a satisfiable-looking `spec`."""
-    try:
-        if spec.kind == _RANGE_BOUNDED:
-            return Optional[GetRange](GetRange.bounded(Int64(spec.first), Int64(spec.last + 1)))
-        if spec.kind == _RANGE_FROM:
-            return Optional[GetRange](GetRange.offset(Int64(spec.first)))
-        if spec.kind == _RANGE_SUFFIX:
-            return Optional[GetRange](GetRange.suffix(Int64(spec.last)))
-    except:
-        raise S3Error.internal()
+def _store_range(spec: RangeSpec) raises -> Optional[GetRange]:
+    """The store's form of a satisfiable-looking `spec`: a parsed range is
+    one the store's constructors take (no negative number, `last` not
+    before `first`, a suffix of at least one byte)."""
+    if spec.kind == _RANGE_BOUNDED:
+        return Optional[GetRange](GetRange.bounded(Int64(spec.first), Int64(spec.last + 1)))
+    if spec.kind == _RANGE_FROM:
+        return Optional[GetRange](GetRange.offset(Int64(spec.first)))
+    if spec.kind == _RANGE_SUFFIX:
+        return Optional[GetRange](GetRange.suffix(Int64(spec.last)))
     return Optional[GetRange]()
 
 
@@ -225,8 +219,9 @@ struct _Collect(ChunkSink, Movable):
 
 
 def _refuse_time_conditions(headers: List[Header]) raises S3Error:
-    if header_value(headers, String("if-modified-since")) or header_value(headers, String("if-unmodified-since")):
-        raise S3Error.not_implemented(String("If-Modified-Since and If-Unmodified-Since: the store keeps no times"))
+    for name in [String("if-modified-since"), String("if-unmodified-since")]:
+        if header_value(headers, name):
+            raise S3Error.not_implemented(String("If-Modified-Since and If-Unmodified-Since: the store keeps no times"))
 
 
 def _read_conditions(headers: List[Header], etag: String) raises S3Error -> Bool:
@@ -241,10 +236,7 @@ def _read_conditions(headers: List[Header], etag: String) raises S3Error -> Bool
 
 def _not_modified(meta: ObjectMeta) raises S3Error -> HttpResponse:
     var r = empty_answer(304)
-    try:
-        _object_headers(r, meta)
-    except:
-        raise S3Error.internal()
+    object_headers(r, meta)
     return r^
 
 
@@ -274,17 +266,16 @@ def get_object[S: RefinedStore](
     if spec.kind == _RANGE_SUFFIX and spec.last == 0:
         raise _unsatisfiable(Int(_head_of(store, key).size))
     var sink = _Collect(config.max_get_bytes)
-    var window = _store_range(spec)
     var meta: ObjectMeta
     try:
-        meta = store.get_stream(path, window, config.piece_bytes, sink)
+        meta = store.get_stream(path, _store_range(spec), config.piece_bytes, sink)
     except e:
         if sink.over:
             raise S3Error.not_implemented(
                 String("a GET of more than ") + String(config.max_get_bytes) + " bytes in one answer: ask for a range"
             )
         var text = String(e)
-        if StoreError.kind_of(text) == STORE_ERR_MALFORMED and spec.kind != _RANGE_NONE:
+        if spec.kind != _RANGE_NONE and StoreError.kind_of(text) == STORE_ERR_MALFORMED:
             # A window that starts past the end (resolve_window's refusal).
             raise _unsatisfiable(Int(_head_of(store, key).size))
         raise store_refusal(text, False)
@@ -298,10 +289,7 @@ def get_object[S: RefinedStore](
 
 def _object_answer(meta: ObjectMeta, spec: RangeSpec, w: Window, var bytes: List[UInt8]) raises S3Error -> HttpResponse:
     var r = HttpResponse(status=Int32(200 if spec.kind == _RANGE_NONE else 206))
-    try:
-        _object_headers(r, meta)
-    except:
-        raise S3Error.internal()
+    object_headers(r, meta)
     if spec.kind != _RANGE_NONE:
         r.headers[String("content-range")] = (
             String("bytes ") + String(w.start) + "-" + String(w.end - 1) + "/" + String(w.size)
@@ -315,8 +303,9 @@ def write_precondition(headers: List[Header]) raises S3Error -> WritePreconditio
     """The precondition of a write (module header: PUT)."""
     var im = header_value(headers, String("if-match"))
     var inm = header_value(headers, String("if-none-match"))
-    if im and inm:
-        raise S3Error.not_implemented(String("If-Match and If-None-Match on one write"))
+    if im:
+        if inm:
+            raise S3Error.not_implemented(String("If-Match and If-None-Match on one write"))
     if inm:
         var v = String(inm.value().strip())
         if v == "*":
@@ -410,6 +399,9 @@ def copy_object[S: RefinedStore](
     for name in refused:
         if header_value(headers, name):
             raise S3Error.not_implemented(name + ": the store keeps no times and copies one version")
+    for name in [String("if-match"), String("if-none-match")]:
+        if header_value(headers, name):
+            raise S3Error.not_implemented(String("If-Match and If-None-Match on a copy's destination"))
     var directive = header_value(headers, String("x-amz-metadata-directive"))
     if directive and directive.value() != "COPY":
         raise S3Error.not_implemented(String("a REPLACE metadata directive: the store keeps no metadata"))
@@ -433,7 +425,4 @@ def copy_object[S: RefinedStore](
         meta = store.copy_object(source_path, etag, dest)
     except e:
         raise store_refusal(String(e), False)
-    try:
-        return xml_answer(copy_document(meta.etag))
-    except:
-        raise S3Error.internal()
+    return xml_answer(copy_document(meta.etag))

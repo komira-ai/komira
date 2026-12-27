@@ -31,11 +31,10 @@ from encoding import hex_decode, hex_encode
 from objectstore.refined_store import ListCursor, PagedListStore, key_less
 from objectstore.refined_store import ListPage as StoreListPage
 from objectstore.types import ObjectMeta
-from xml import XmlWriter
 
-from .request import S3Query, prefix_path
+from .request import S3Query, decimal, prefix_path, xml_forbidden
 from .s3_error import S3Error, store_refusal
-from .xml_bodies import element, finish_document, start_root
+from .xml_bodies import AnswerDocument
 
 comptime LIST_MAX_KEYS = 1000
 """The most entries one listing answers, as S3 answers."""
@@ -88,25 +87,26 @@ def encode_token(pos: ListPosition) -> String:
 
 
 def decode_token(token: String) raises S3Error -> ListPosition:
-    var plain: String
+    var raw: List[UInt8]
     try:
-        var raw = hex_decode(token)
-        plain = String(StringSlice(from_utf8=Span(raw)))
+        raw = hex_decode(token)
     except:
         raise S3Error.invalid_argument(String(_BAD_TOKEN))
-    var colon = plain.find(":")
-    if colon < 1:
+    var colon = len(raw)
+    for i in range(len(raw)):
+        if raw[i] == UInt8(ord(":")):
+            colon = i
+            break
+    var n = decimal(Span(raw)[0:colon], 9)
+    if n <= 0 or colon + 1 + n > len(raw):
         raise S3Error.invalid_argument(String(_BAD_TOKEN))
-    var n = 0
-    var digits = plain.as_bytes()
-    for i in range(colon):
-        if digits[i] < UInt8(ord("0")) or digits[i] > UInt8(ord("9")) or i >= 9:
-            raise S3Error.invalid_argument(String(_BAD_TOKEN))
-        n = n * 10 + Int(digits[i]) - ord("0")
-    if colon + 1 + n > plain.byte_length() or n == 0:
+    var cursor: String
+    var skip: String
+    try:
+        cursor = String(StringSlice(from_utf8=Span(raw)[colon + 1 : colon + 1 + n]))
+        skip = String(StringSlice(from_utf8=Span(raw)[colon + 1 + n :]))
+    except:
         raise S3Error.invalid_argument(String(_BAD_TOKEN))
-    var cursor = String(plain[byte = colon + 1 : colon + 1 + n])
-    var skip = String(plain[byte = colon + 1 + n :])
     return ListPosition(Optional[ListCursor](ListCursor(cursor^)), skip^)
 
 
@@ -128,16 +128,8 @@ struct ListRequest(Copyable, Movable):
         self.max_keys = LIST_MAX_KEYS
         var mk = query.get(String("max-keys"))
         if mk:
-            var text = mk.value()
-            var b = text.as_bytes()
-            if len(b) == 0 or len(b) > 10:
-                raise _bad_max_keys()
-            var n = 0
-            for i in range(len(b)):
-                if b[i] < UInt8(ord("0")) or b[i] > UInt8(ord("9")):
-                    raise _bad_max_keys()
-                n = n * 10 + Int(b[i]) - ord("0")
-            if n > 2147483647:
+            var n = decimal(mk.value().as_bytes(), 10)
+            if n < 0 or n > 2147483647:
                 raise _bad_max_keys()
             self.max_keys = min(n, LIST_MAX_KEYS)
         self.url = False
@@ -146,6 +138,9 @@ struct ListRequest(Copyable, Movable):
             if enc.value() != "url":
                 raise S3Error.invalid_argument(String("Invalid Encoding Method specified in Request"))
             self.url = True
+        for name in [String("delimiter"), String("start-after")]:
+            if xml_forbidden(query.value_or(name, String(""))):
+                raise S3Error.invalid_argument(name + " holds a character an XML 1.0 document cannot carry.")
         var owner = query.get(String("fetch-owner"))
         if owner and owner.value() != "false":
             raise S3Error.not_implemented(String("fetch-owner: this server keeps no owners"))
@@ -223,39 +218,36 @@ def list_walk[S: PagedListStore](store: S, req: ListRequest) raises S3Error -> S
     return page^
 
 
-
-def list_document(bucket: String, req: ListRequest, page: S3ListPage) raises -> String:
+def list_document(bucket: String, req: ListRequest, page: S3ListPage) -> String:
     """The ListBucketResult of `page` (module header)."""
-    var w = XmlWriter()
-    start_root(w, "ListBucketResult")
-    element(w, "Name", bucket)
-    element(w, "Prefix", _named(req.prefix, req.url))
+    var d = AnswerDocument("ListBucketResult")
+    d.element("Name", bucket)
+    d.element("Prefix", _named(req.prefix, req.url))
     if req.start_after.byte_length() > 0:
-        element(w, "StartAfter", _named(req.start_after, req.url))
+        d.element("StartAfter", _named(req.start_after, req.url))
     if req.token.byte_length() > 0:
-        element(w, "ContinuationToken", req.token)
+        d.element("ContinuationToken", req.token)
     if page.next:
-        element(w, "NextContinuationToken", encode_token(page.next.value()))
-    element(w, "KeyCount", String(len(page.objects) + len(page.prefixes)))
-    element(w, "MaxKeys", String(req.max_keys))
+        d.element("NextContinuationToken", encode_token(page.next.value()))
+    d.element("KeyCount", String(len(page.objects) + len(page.prefixes)))
+    d.element("MaxKeys", String(req.max_keys))
     if req.delimiter.byte_length() > 0:
-        element(w, "Delimiter", _named(req.delimiter, req.url))
-    element(w, "IsTruncated", "true" if page.next else "false")
+        d.element("Delimiter", _named(req.delimiter, req.url))
+    d.element("IsTruncated", "true" if page.next else "false")
     for o in page.objects:
-        w.start_element("Contents")
-        element(w, "Key", _named(o.location, req.url))
-        element(w, "ETag", o.etag)
-        element(w, "Size", String(o.size))
-        element(w, "StorageClass", "STANDARD")
-        w.end_element()
+        d.open("Contents")
+        d.element("Key", _named(o.location, req.url))
+        d.element("ETag", o.etag)
+        d.element("Size", String(o.size))
+        d.element("StorageClass", "STANDARD")
+        d.close("Contents")
     for p in page.prefixes:
-        w.start_element("CommonPrefixes")
-        element(w, "Prefix", _named(p, req.url))
-        w.end_element()
+        d.open("CommonPrefixes")
+        d.element("Prefix", _named(p, req.url))
+        d.close("CommonPrefixes")
     if req.url:
-        element(w, "EncodingType", "url")
-    w.end_element()
-    return finish_document(w)
+        d.element("EncodingType", "url")
+    return d^.finish()
 
 
 def _named(text: String, url: Bool) -> String:

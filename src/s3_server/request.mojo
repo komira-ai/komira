@@ -35,6 +35,19 @@ comptime MAX_KEY_BYTES = 1024
 comptime _INVALID_URI = "Couldn't parse the specified URI."
 
 
+def decimal(b: Span[UInt8, _], max_digits: Int) -> Int:
+    """The number `b` spells in 1 to `max_digits` decimal digits and nothing
+    else, or -1."""
+    if len(b) == 0 or len(b) > max_digits:
+        return -1
+    var n = 0
+    for i in range(len(b)):
+        if b[i] < UInt8(ord("0")) or b[i] > UInt8(ord("9")):
+            return -1
+        n = n * 10 + Int(b[i]) - ord("0")
+    return n
+
+
 def _hex_value(b: UInt8) -> Int:
     if b >= UInt8(ord("0")) and b <= UInt8(ord("9")):
         return Int(b) - ord("0")
@@ -175,7 +188,7 @@ def resolve_target(path: String, host: String, domains: List[String]) raises S3E
     return S3Target(kind, String(rest[byte=0:slash]), key^)
 
 
-def _xml_forbidden(key: String) -> Bool:
+def xml_forbidden(key: String) -> Bool:
     """True when `key` holds a character XML 1.0 cannot carry (module
     header: KEYS)."""
     var b = key.as_bytes()
@@ -183,9 +196,9 @@ def _xml_forbidden(key: String) -> Bool:
         var c = b[i]
         if c < UInt8(0x20) and c != UInt8(0x09) and c != UInt8(0x0A) and c != UInt8(0x0D):
             return True
+        # A String is UTF-8: an EF byte begins a three-byte character.
         if (
             c == UInt8(0xEF)
-            and i + 2 < len(b)
             and b[i + 1] == UInt8(0xBF)
             and (b[i + 2] == UInt8(0xBE) or b[i + 2] == UInt8(0xBF))
         ):
@@ -197,7 +210,7 @@ def key_path(key: String) raises S3Error -> Path:
     """The store path of object key `key` (module header: KEYS)."""
     if key.byte_length() > MAX_KEY_BYTES:
         raise S3Error(String("KeyTooLongError"), String("Your key is too long"))
-    if _xml_forbidden(key):
+    if xml_forbidden(key):
         raise S3Error.invalid_argument(String("The key holds a character an XML 1.0 document cannot carry."))
     var path: Path
     try:

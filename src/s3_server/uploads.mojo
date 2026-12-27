@@ -31,7 +31,7 @@ from .auth import S3Signed
 from .body import ALGO_NONE, RequestBody, body_check, read_whole
 from .config import S3ServerConfig
 from .objects import body_refusal, empty_answer, write_precondition, xml_answer
-from .request import S3Query, key_path
+from .request import S3Query, decimal, key_path
 from .s3_error import S3Error, store_refusal
 from .xml_bodies import (
     DeleteOutcome,
@@ -51,26 +51,12 @@ def create_upload[S: RefinedStore](store: S, config: S3ServerConfig, key: String
         upload = store.create_upload(path)
     except e:
         raise store_refusal(String(e), False)
-    try:
-        return xml_answer(initiate_document(config.bucket, key, upload.text))
-    except:
-        raise S3Error.internal()
+    return xml_answer(initiate_document(config.bucket, key, upload.text))
 
 
 def part_number(query: S3Query) raises S3Error -> Int:
     """The partNumber of an UploadPart, 1 to 10000."""
-    var text = query.value_or(String("partNumber"), String(""))
-    var b = text.as_bytes()
-    var n = 0
-    if len(b) == 0 or len(b) > 5:
-        n = -1
-    for i in range(len(b)):
-        if n < 0:
-            break
-        if b[i] < UInt8(ord("0")) or b[i] > UInt8(ord("9")):
-            n = -1
-            break
-        n = n * 10 + Int(b[i]) - ord("0")
+    var n = decimal(query.value_or(String("partNumber"), String("")).as_bytes(), 5)
     if n < 1 or n > MULTIPART_MAX_PARTS:
         raise S3Error.invalid_argument(String("Part number must be an integer between 1 and 10000, inclusive"))
     return n
@@ -124,10 +110,7 @@ def complete_upload[S: RefinedStore](
         meta = store.complete_upload(path, upload, parts, precond)
     except e:
         raise store_refusal(String(e), True)
-    try:
-        return xml_answer(complete_document(config.bucket, key, meta.etag))
-    except:
-        raise S3Error.internal()
+    return xml_answer(complete_document(config.bucket, key, meta.etag))
 
 
 def abort_upload[S: RefinedStore](store: S, key: String, query: S3Query) raises S3Error -> HttpResponse:
@@ -152,7 +135,7 @@ def delete_objects[S: RefinedStore](
     if check.checksum_algo == ALGO_NONE:
         raise S3Error(
             String("InvalidRequest"),
-            String("Missing required header for this request: Content-MD5 or x-amz-checksum-*"),
+            String("Missing required header for this request: x-amz-checksum-*"),
         )
     var body = RequestBody(reader, check^, config.piece_bytes, Optional[SigV4ChunkChain]())
     var request = parse_delete(read_whole(body, config.max_xml_bytes))
@@ -170,7 +153,4 @@ def delete_objects[S: RefinedStore](
         except e:
             var refusal = store_refusal(String(e), False)
             outcomes.append(DeleteOutcome(key, refusal.code, refusal.message))
-    try:
-        return xml_answer(delete_result_document(outcomes, request.quiet))
-    except:
-        raise S3Error.internal()
+    return xml_answer(delete_result_document(outcomes, request.quiet))

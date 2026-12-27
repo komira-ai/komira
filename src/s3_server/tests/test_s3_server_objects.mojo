@@ -168,6 +168,9 @@ def test_a_range_answers_its_window_and_a_window_past_the_end_is_416() raises:
     r = _send(fake, "GET", "/b/empty")
     assert_equal(_status(r), "200 OK")
     assert_equal(_header(r, "content-length"), "0")
+    # A range on a missing key is the key's 404, not a 416.
+    r = _send(fake, "GET", "/b/missing", _h(String("Range"), String("bytes=0-1")))
+    assert_equal(_status(r) + " " + _code(r), "404 Not Found NoSuchKey")
     _ = fake^.stop()
 
 
@@ -308,6 +311,8 @@ def test_copy_object_refusals() raises:
         "501 Not Implemented NotImplemented",
     )
     assert_equal(_copy_code(fake, "/b/src", "x-amz-metadata-directive", "REPLACE"), "501 Not Implemented NotImplemented")
+    assert_equal(_copy_code(fake, "/b/src", "If-Match", '"1"'), "501 Not Implemented NotImplemented")
+    assert_equal(_copy_code(fake, "/b/src", "If-None-Match", "*"), "501 Not Implemented NotImplemented")
     assert_equal(_copy_code(fake, "/b/a%2F..%2Fsrc"), "400 Bad Request InvalidArgument")
     assert_false(_status(_send(fake, "GET", "/b/dst")) == "200 OK")
     _ = fake^.stop()
