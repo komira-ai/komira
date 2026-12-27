@@ -17,7 +17,8 @@ async code is built from, in one package:
   `BCAST_RECV_OK`, `BCAST_RECV_EMPTY`, `BCAST_RECV_CLOSED` or
   `BCAST_RECV_LAGGED`; LAGGED means the subscriber fell more than a ring's
   capacity behind and lost values, and its cursor jumps to the oldest value
-  still held.
+  still held. MPSC's receiver also has one blocking call, `recv_until`,
+  which waits for a value until a time limit read from a `Clock`.
 - `cancellation`: `CancellationToken` (re-exported from
   `async_api.token`, where it is defined; both import paths name the
   same type), a tree of tokens where cancelling a parent cancels every child
@@ -29,8 +30,9 @@ async code is built from, in one package:
   timer wheel; `SleepWheel`, whose `WheelSleeper` is retry's `Sleeper` on
   it), `spawner` (fork-join spawning, join handles, task scopes), `stream`
   (a `Stream[T]` trait and adapters), `morsel` (`MorselPool`) and `runtime`
-  (`PerCoreAsyncRuntime`, `Worker`, `UnixListener` and `UnixStream`, and
-  `submit_blocking` for blocking work on the fixed I/O lane).
+  (`PerCoreAsyncRuntime`, `Worker`, `UnixListener` and `UnixStream`,
+  `submit_blocking` for blocking work on the fixed I/O lane, `FixedLane`
+  for named lanes of fixed threads outside a runtime, and `NamedThread`).
 - `work_stealing`: `WorkStealingRuntime`, unpinned workers that steal work,
   for a service that shares its host
   ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)); its tasks
@@ -344,6 +346,138 @@ def main() raises:
     _ = sleeper^
 ```
 
+A receive with a time limit (`channel/mpsc.mojo`): `recv_until(clock,
+deadline_ns)` returns a value as soon as one is in the ring, "closed" once the
+sender closed and the ring is empty, and "empty" when `clock` reached the limit
+first. A send or a close ends the wait; on a `ManualClock` the machine's time
+passing never does, only the clock reaching the limit:
+
+```mojo module
+from std.testing import assert_equal
+from clock import ManualClock
+from async_rt.channel.mpsc import channel as mpsc_channel
+from async_rt.channel.spsc import TRY_RECV_EMPTY, TRY_RECV_OK
+
+
+def main() raises:
+    var pair = mpsc_channel[Int](capacity=UInt(4))
+    var tx = pair.take_sender()
+    var rx = pair.take_receiver()
+    var clock = ManualClock(start_ns=UInt64(1_000))
+    assert_equal(rx.recv_until(clock, UInt64(1_000)).status, TRY_RECV_EMPTY)  # the limit has come
+    _ = tx.try_send(5)
+    var got = rx.recv_until(clock, UInt64(2_000))  # a value is there: at once
+    assert_equal(got.status, TRY_RECV_OK)
+    assert_equal(got.take_value(), 5)
+```
+
+A long-lived thread with a name (`runtime/named_thread.mojo`): `NamedThread`
+starts one thread that runs its body's `run` once, under a name of at most 15
+bytes that the system reports for it (`current_thread_name`). `join` waits for
+`run` to return and hands the body back, or raises what `run` raised; a handle
+dropped without `join` leaves its thread running to its end:
+
+```mojo module
+from std.testing import assert_equal
+
+from async_rt.runtime.named_thread import (
+    NamedThread,
+    ThreadBody,
+    current_thread_name,
+)
+
+
+struct Lifecycle(ThreadBody):
+    var steps: Int
+    var ran_on: String
+
+    def __init__(out self):
+        self.steps = 0
+        self.ran_on = String()
+
+    def run(mut self) raises:
+        self.ran_on = current_thread_name()
+        for _ in range(3):
+            self.steps += 1  # one order or step of the worker
+
+
+def main() raises:
+    var worker = NamedThread[Lifecycle]("js-lifecycle", Lifecycle())
+    assert_equal(worker.name(), "js-lifecycle")
+    var body = worker.join()  # waits until `run` returned
+    assert_equal(body.steps, 3)
+    assert_equal(body.ran_on, "js-lifecycle")
+```
+
+Named lanes of fixed threads (`runtime/fixed_lane.mojo`), one per kind of call,
+so a call that hangs in one lane never delays another: `FixedLane(name,
+threads, queue_capacity)` starts exactly `threads` threads named `name`, with
+one bounded queue (a power of two), and never adds one. `submit(work,
+deadline_ns)` returns at once with a `LaneCall`, or the work handed back when
+the queue is full. The deadline is on the caller's own clock: `poll(now_ns)`
+answers `LANE_ANSWERED`, `LANE_FAILED` (`run` raised), `LANE_LATE` (no answer
+by the deadline) or `LANE_WAITING`, and `wait(clock)` waits until one of the
+first three:
+
+```mojo module
+from std.testing import assert_equal
+
+from clock import MonotonicClock
+from async_rt.runtime.fixed_lane import (
+    FixedLane,
+    LANE_ANSWERED,
+    LANE_SUBMIT_OK,
+)
+from async_rt.runtime.io_lane import IoWork
+
+
+struct Lookup(IoWork):
+    var path: String
+    var size: Int
+
+    def __init__(out self, path: String):
+        self.path = path
+        self.size = -1
+
+    def run(mut self) raises:
+        self.size = self.path.byte_length()  # a call that may block (`stat`) goes here
+
+
+def main() raises:
+    var lookups = FixedLane[Lookup]("js-lookups", threads=80, queue_capacity=128)
+    assert_equal(lookups.thread_count(), 80)
+    var sub = lookups.submit(Lookup("jobs/7/root"), deadline_ns=UInt64.MAX)
+    assert_equal(sub.status, LANE_SUBMIT_OK)
+    var call = sub.take_call()
+    assert_equal(call.deadline_ns(), UInt64.MAX)  # the deadline given to submit
+    assert_equal(call.wait(MonotonicClock()), LANE_ANSWERED)
+    assert_equal(call.take_work().size, 11)
+    assert_equal(call.poll(UInt64(0)), LANE_ANSWERED)  # an answer stays an answer
+    assert_equal(lookups.thread_count(), 80)  # still the threads it started with
+```
+
+One flag per signal (`reactor/graceful_shutdown.mojo` over its signal shim):
+SIGTERM, SIGINT and SIGHUP each set a flag of their own, which never clears.
+`shutdown_requested` is still SIGTERM or SIGINT. SIGHUP is caught only once
+`install_sighup_handler` ran; until then it ends the process:
+
+```mojo module
+from std.testing import assert_false, assert_true
+from async_rt.reactor.graceful_shutdown import (
+    install_sighup_handler,
+    sighup_received,
+    sigint_received,
+    sigterm_received,
+)
+
+
+def main() raises:
+    assert_true(install_sighup_handler())
+    assert_false(sighup_received())  # no hangup yet
+    assert_false(sigint_received())
+    assert_false(sigterm_received())
+```
+
 A work-stealing task, run by hand: a wake hands back the queue reference
 (`Notified`) only when the task was idle, and a run of it returns the
 reference again when the task must go back on a queue:
@@ -354,6 +488,7 @@ from std.testing import (
     assert_false,
     assert_true,
 )
+from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_cell import (
     OUTCOME_DONE,
     StealableTask,
@@ -368,7 +503,7 @@ struct Countdown(StealableTask):
     def __init__(out self, left: Int):
         self.left = left
 
-    def step(mut self) -> TaskStep[String]:
+    def step(mut self, mut io: StepIo) -> TaskStep[String]:
         self.left -= 1
         if self.left > 0:
             return TaskStep[String].yielded()
@@ -406,6 +541,7 @@ from async_rt.work_stealing.local_queue import (
     LOCAL_RING_CAPACITY,
     LocalQueue,
 )
+from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_cell import (
     Notified,
     StealableTask,
@@ -420,7 +556,7 @@ struct Job(StealableTask):
     def __init__(out self, n: Int):
         self.n = n
 
-    def step(mut self) -> TaskStep[Int]:
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
         return TaskStep[Int].done(self.n)
 
 
@@ -514,6 +650,7 @@ from async_rt.work_stealing.runtime import (
     WorkStealingConfig,
     WorkStealingRuntime,
 )
+from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_cell import (
     OUTCOME_CANCELLED,
     StealableTask,
@@ -527,7 +664,7 @@ struct Job(StealableTask):
     def __init__(out self, n: Int):
         self.n = n
 
-    def step(mut self) -> TaskStep[Int]:
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
         if self.n < 0:
             return TaskStep[Int].parked()  # nothing wakes it in this example
         if self.n > 0:
@@ -538,7 +675,9 @@ struct Job(StealableTask):
 
 def main() raises:
     var rt = WorkStealingRuntime[Job](
-        WorkStealingConfig(max_tasks=2, worker_threads=Optional[Int](2))
+        WorkStealingConfig(
+            max_registrations=8, max_tasks=2, worker_threads=Optional[Int](2)
+        )
     )
     var quick = rt.spawn(Job(3))
     var answer = quick^.join()
@@ -559,9 +698,10 @@ def main() raises:
     assert_equal(also_stuck^.join().kind(), OUTCOME_CANCELLED)
 ```
 
-The runtime conforms to `Runtime`: `worker_count` is fixed at start, and until
-the driver and the timer wheel come, `poll_completions` checks its worker
-index and returns 0 and the timer calls are stubs. `is_finished` asks whether
+The runtime conforms to `Runtime`: `worker_count` is fixed at start,
+`poll_completions` polls the shared reactor once if no worker holds its
+driver (with nothing registered it finds no event), and until the timer
+wheel comes the timer calls are stubs. `is_finished` asks whether
 a join would return at once. `metrics()` gives each worker a histogram of how
 long its tasks waited on a queue, bucketed by `ready_wait_bucket`:
 
@@ -572,6 +712,7 @@ from async_rt.work_stealing.runtime import (
     WorkStealingConfig,
     WorkStealingRuntime,
 )
+from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_cell import (
     OUTCOME_CANCELLED,
     StealableTask,
@@ -585,16 +726,18 @@ struct Wait(StealableTask):
     def __init__(out self, id: Int):
         self.id = id
 
-    def step(mut self) -> TaskStep[Int]:
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
         return TaskStep[Int].parked()  # nothing wakes it in this example
 
 
 def main() raises:
     var rt = WorkStealingRuntime[Wait](
-        WorkStealingConfig(max_tasks=4, worker_threads=Optional[Int](3))
+        WorkStealingConfig(
+            max_registrations=8, max_tasks=4, worker_threads=Optional[Int](3)
+        )
     )
     assert_equal(rt.worker_count(), 3)
-    assert_equal(rt.poll_completions(0, Int32(0)), 0)  # no driver yet
+    assert_equal(rt.poll_completions(0, Int32(0)), 0)  # nothing registered
     rt.timer_advance(0, Int64(1000))  # no timer wheel yet
     assert_equal(rt.timer_now_ns(0), Int64(0))
 
@@ -609,4 +752,107 @@ def main() raises:
 
     rt.signal_shutdown_all()
     assert_equal(waiting^.join().kind(), OUTCOME_CANCELLED)
+```
+
+A work-stealing task does I/O through the runtime's shared reactor. A
+`Registration` (from `rt.reactor().register(fd)`) owns one descriptor's
+entry in the reactor's registration table; the task tries the read, and on
+EAGAIN parks in the entry's waiter field. Whichever worker holds the driver
+reads the edge and wakes the task, and any worker may run its next step. A
+park that finds an edge came since the read refuses, and the step reads
+again. Each read that finds data spends one unit of the step's budget
+(`COOP_BUDGET`, 128); once it is spent, a read reports `IO_YIELD` and the
+step yields. A cancel ends a parked task; a full table refuses a
+registration by name:
+
+```mojo module
+from std.testing import assert_equal
+from libc.unix_socket import unix_socketpair
+from async_rt.reactor.socket_io import try_io_write
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.shared_reactor import (
+    IO_READY,
+    IO_WOULD_BLOCK,
+    IO_YIELD,
+    Registration,
+    RegistrationLimitError,
+    SharedReactor,
+)
+from async_rt.work_stealing.step_io import COOP_BUDGET, StepIo
+from async_rt.work_stealing.task_cell import (
+    OUTCOME_CANCELLED,
+    StealableTask,
+    TaskStep,
+)
+
+struct Reader(StealableTask):
+    comptime Output = Int
+    var reg: Registration
+    var want: Int
+    var got: Int
+    var buf: List[UInt8]
+
+    def __init__(out self, var reg: Registration, want: Int):
+        self.reg = reg^
+        self.want = want
+        self.got = 0
+        self.buf = List[UInt8](length=64, fill=UInt8(0))
+
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
+        while self.got < self.want:
+            var attempt = self.reg.try_read(io, Span(self.buf))
+            if attempt.kind() == IO_READY:
+                if attempt.bytes() == 0:
+                    return TaskStep[Int].error(String("the peer closed"))
+                self.got += attempt.bytes()
+            elif attempt.kind() == IO_YIELD:
+                return TaskStep[Int].yielded()  # the budget is spent
+            elif attempt.kind() == IO_WOULD_BLOCK:
+                if self.reg.park_read(io, attempt):
+                    return TaskStep[Int].parked()  # the next edge wakes it
+                # an edge came since the read: read again
+            else:
+                return TaskStep[Int].error(
+                    String("read failed, errno ") + String(attempt.errno())
+                )
+        return TaskStep[Int].done(self.got)
+
+
+def main() raises:
+    assert_equal(COOP_BUDGET, 128)
+    assert_equal(StepIo().budget(), COOP_BUDGET)
+    var rt = WorkStealingRuntime[Reader](
+        WorkStealingConfig(
+            max_registrations=4, max_tasks=4, worker_threads=Optional[Int](2)
+        )
+    )
+    var reactor = rt.reactor()
+    var pair = unix_socketpair()
+    var reader = rt.spawn(Reader(reactor.register(pair.first.raw()), want=200))
+    var bytes = List[UInt8](length=200, fill=UInt8(7))
+    _ = try_io_write(pair.second.raw(), Span(bytes))
+    var read = reader^.join()
+    assert_equal(read.take_value(), 200)
+
+    var quiet = unix_socketpair()  # nothing is ever written to it
+    var parked = rt.spawn(Reader(reactor.register(quiet.first.raw()), want=1))
+    parked.cancel()  # from this thread; the task ends with no further step
+    assert_equal(parked^.join().kind(), OUTCOME_CANCELLED)
+    assert_equal(rt.metrics().workers[0].budget_yields, 0)
+    _ = rt^  # every task's body, and with it its registration, is dropped
+
+    var small = SharedReactor(max_registrations=1)
+    var taken = small.register(pair.second.raw())
+    var refused = String()
+    try:
+        _ = small.register(quiet.second.raw())
+    except e:
+        refused = String(e)
+    assert_equal(refused, String(RegistrationLimitError(1)))
+    _ = taken^  # drop a registration before its descriptor closes
+    _ = pair^
+    _ = quiet^
 ```

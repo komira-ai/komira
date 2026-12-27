@@ -47,7 +47,7 @@ from komira._ops._walk import column_refs
 
 from ._scalar import literal_field, scalar
 from ._udf import udf_ref
-from ._wire import arrow_id, dtype_code, field, pb, physical_dtype
+from ._wire import arrow_id, arrow_name, dtype_code, field, pb, physical_dtype
 
 __all__ = [
     "call_ref",
@@ -70,6 +70,16 @@ _LIST = arrow_id("list")
 _STRUCT = arrow_id("struct")
 _DECIMAL128 = arrow_id("decimal128")
 _INTERVAL_MDN = arrow_id("interval_month_day_nano")
+
+# The duration a timestamp less a timestamp of the same Arrow type is, by the
+# timestamp's type id.
+_TIMESTAMP_DIFFERENCE = {
+    arrow_id("timestamp"): arrow_id("duration_us"),
+    arrow_id("timestamp_s"): arrow_id("duration_s"),
+    arrow_id("timestamp_ms"): arrow_id("duration_ms"),
+    arrow_id("timestamp_us"): arrow_id("duration_us"),
+    arrow_id("timestamp_ns"): arrow_id("duration_ns"),
+}
 
 _DEC128_MAX_PRECISION = 38
 _INT32_MIN = -(2**31)
@@ -232,6 +242,14 @@ def _arith(node: Arith, columns: dict[str, pb.WireField]) -> pb.WireField:
     left = field_of(node.left, columns)
     right = field_of(node.right, columns)
     lt, rt, op = left.arrow_type_id, right.arrow_type_id, node.op
+    if op == "sub" and lt in _TIMESTAMP_DIFFERENCE and rt in _TIMESTAMP_DIFFERENCE:
+        # `timestamp` and `timestamp_us` are both microseconds.
+        if _TIMESTAMP_DIFFERENCE[lt] != _TIMESTAMP_DIFFERENCE[rt]:
+            raise UnsupportedOperation(
+                "subtracting timestamps of different units is not supported: "
+                f"{arrow_name(lt)} - {arrow_name(rt)}; cast one to the other's unit first"
+            )
+        return field("expr", _TIMESTAMP_DIFFERENCE[lt], left.nullable or right.nullable)
     if lt == _INTERVAL_MDN and rt == _INTERVAL_MDN and op in ("add", "sub"):
         return field("expr", _INTERVAL_MDN, True)
     if lt == _DECIMAL128 and rt == _DECIMAL128:

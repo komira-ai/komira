@@ -25,7 +25,9 @@
 #
 # The body runs on whichever thread holds the `Notified`, so a task must keep
 # no state of the thread. `StealableTask` states that; its rule on fields is
-# below.
+# below. A step is handed the `StepIo` of the worker that runs it
+# (step_io.mojo): its cooperative budget, and the task's waiter token, which a
+# runtime that keeps the task in a slot (task_slots.mojo) writes in the cell.
 #
 # The global queue is a list linked through the cells (`_TaskList`): each
 # cell holds the queue reference of the task after it. A task is in at most
@@ -35,6 +37,7 @@
 from std.builtin.swap import swap
 from std.memory import ArcPointer
 
+from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_state import TaskState, TaskStateWord
 
 
@@ -138,14 +141,19 @@ trait StealableTask(Movable, Deinitable):
     plain values); an owned heap value (`OwnedPointer[T]`) of a type that
     keeps this rule; a shared value whose shared part is atomic (an
     `ArcPointer` of atomics, a `CancellationToken` clone, the producer side of
-    an `mpsc` channel); or an op id of the shared reactor. It holds no
+    an `mpsc` channel); or an op id of the shared reactor, or the
+    `Registration` that owns one, or a `SharedReactor` handle. It holds no
     `UnsafePointer` or `Pointer` borrow, no worker id or reactor address, no
     `Reactor`, and no per-thread pool."""
 
     comptime Output: Movable & Deinitable
 
-    def step(mut self) -> TaskStep[Self.Output]:
-        """Run until the task parks, yields or finishes."""
+    def step(mut self, mut io: StepIo) -> TaskStep[Self.Output]:
+        """Run until the task parks, yields or finishes. `io` carries the
+        step's budget: an operation of the shared reactor that reports
+        IO_YIELD means the step returns YIELDED. A step may run again with
+        nothing new to find (a wake can come while it runs); it then tries
+        its operations again."""
         ...
 
 
@@ -168,6 +176,9 @@ struct _TaskCell[T: StealableTask](Movable, Deinitable):
     # runtime's ready-wait histogram reads it when a worker takes the task.
     # Written and read only by the holder of the task's queue reference.
     var queued_at_ns: UInt64
+    # The task's waiter token (task_slots.mojo), 0 when no runtime holds it
+    # in a slot. Written once, before the task is first queued.
+    var waiter: UInt64
 
     def __init__(out self, var body: Self.T):
         self.state = TaskStateWord()
@@ -175,6 +186,7 @@ struct _TaskCell[T: StealableTask](Movable, Deinitable):
         self.outcome = Optional[TaskOutcome[Self.T.Output]]()
         self.queue_next = Optional[Notified[Self.T]]()
         self.queued_at_ns = UInt64(0)
+        self.waiter = UInt64(0)
 
     def __deinit__(deinit self):
         # A cell is freed only when no list links to it, and a list unlinks
@@ -230,6 +242,10 @@ struct TaskRef[T: StealableTask](Movable, Deinitable):
             return Optional[TaskOutcome[Self.T.Output]]()
         return self._take_slot()
 
+    def _set_waiter(mut self, token: UInt64):
+        """Record the task's waiter token; before its first wake."""
+        self._cell[].waiter = token
+
     def _take_slot(mut self) -> Optional[TaskOutcome[Self.T.Output]]:
         var slot = Optional[TaskOutcome[Self.T.Output]]()
         swap(slot, self._cell[].outcome)
@@ -260,19 +276,22 @@ struct Notified[T: StealableTask](Movable, Deinitable):
         (the run reference is dropped) or completed.
 
         A task found cancelled completes with the outcome CANCELLED and runs
-        no step."""
-        var ran = self^._run()
+        no step. The step gets a full budget and no waiter token: a park
+        through it leaves no waiter."""
+        var io = StepIo()
+        var ran = self^._run(io)
         var finished = ran.take_finished()
         if finished:
             finished.take()._publish_complete()
         return ran.take_again()
 
-    def _run(var self) -> _Ran[Self.T]:
+    def _run(var self, mut io: StepIo) -> _Ran[Self.T]:
         """`run`, except that a run that ends the task stores its outcome
         and hands the task back in `_Ran.finished` without setting COMPLETE:
         the runtime first counts the task gone (`live_tasks`), then
         publishes COMPLETE with `_publish_complete`, so a join that returns
-        never sees a count that still holds its task."""
+        never sees a count that still holds its task. `io` is refilled for
+        this step and names the task's waiter token."""
         var started = self._cell[].state.start_run()
         if started.is_cancelled():
             self._store_outcome(
@@ -281,7 +300,8 @@ struct Notified[T: StealableTask](Movable, Deinitable):
                 )
             )
             return _Ran[Self.T].completed(self^)
-        var result = self._cell[].body.step()
+        io._begin(self._cell[].waiter)
+        var result = self._cell[].body.step(io)
         var kind = result.kind()
         if kind == TASK_STEP_PARKED:
             if self._cell[].state.to_idle():
@@ -312,7 +332,12 @@ struct Notified[T: StealableTask](Movable, Deinitable):
         completes it CANCELLED. For a runtime that shuts down with the task
         still in a queue."""
         _ = self._cell[].state.cancel()
-        return self^._run()
+        var io = StepIo()
+        return self^._run(io)
+
+    def _waiter(self) -> UInt64:
+        """The task's waiter token (`TaskRef._set_waiter`)."""
+        return self._cell[].waiter
 
     def _queued_at(self) -> UInt64:
         """When the task was put on the queue it came from (`_mark_queued`)."""
