@@ -41,7 +41,7 @@ def main(args):
     version = int(arg("--version"))
     native = _native.load(directory)
     assert native.abi_version == version, native.abi_version
-    assert _native._FUNCTIONS["komira_csv_binding_with_skip"][0] == 16
+    assert _native._FUNCTIONS["komira_csv_binding_with_skip"][0] == 17
     assert native.has("komira_csv_binding_with_skip") == (version == 1017)
     assert "komira_register_csv_with_skip" not in _native._FUNCTIONS
 
