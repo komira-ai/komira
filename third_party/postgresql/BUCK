@@ -1,0 +1,201 @@
+load("@komira//tools/build/mojo:archive.bzl", "archive_files")
+load("@komira//tools/build/mojo:download.bzl", "pinned_file")
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+
+# The PostgreSQL server (PostgreSQL licence), conda-forge's build 17.12 for
+# linux-64, and the shared libraries it loads beyond glibc, each from the
+# conda-forge package that holds it, pinned by sha256 and size as downloaded
+# from conda.anaconda.org (each digest is also the one anaconda.org lists for
+# the file). Nothing of it is committed here, and nothing ships it: it is
+# test data of //src/db_source_postgres:db_source_postgres_integration only,
+# which runs `initdb` and `postgres` as child processes in its scratch
+# directory. No library or binary depends on it. README.md says how the
+# pieces fit and how to bump them.
+#
+# conda-forge splits the server in two packages: `postgresql` holds the
+# programs, `libpq` the rest of `make install` (the client library, the
+# server's share/ files and its loadable modules, in one flat lib/). The
+# server finds share/ and its modules relative to its own program, so the
+# test copies the two programs into a tree of its own with lib/ and share/
+# beside them:
+#
+#   :server_bin    bin/initdb and bin/postgres, from `postgresql`
+#   :server_share  every file of share/ of `libpq` (`[share]` is the folder)
+#   :<name>_lib    the lib/ files of each package: every library the two
+#                  programs and the two modules initdb loads (plpgsql.so,
+#                  dict_snowball.so) need, and the modules; the test links
+#                  every one into the lib/ of its tree (libgcc_s and
+#                  libstdc++ are //third_party/duckdb:native_libs, the
+#                  platform table's pins)
+#
+# They are linux-64 builds, so the test is limited to linux-x86_64
+# (komira-limit:postgresql-oracle-linux-x86-64, on its platform constraint).
+_CONDA = "https://conda.anaconda.org/conda-forge/linux-64/"
+
+# name -> (package, sha256 of its .conda file, its size).
+_PACKAGES = {
+    "cyrus-sasl": ("cyrus-sasl-2.1.28-h932d562_3", "709c72af808cc3251a2a002b7f7a7082eaaf93649f432b6f23a344cbcf399e3b", 236154),
+    "icu": ("icu-79.1-py314hb486520_0", "9a339bedff62e63bb949383edc656956abef1f23663c879f7fcb66a004a18ef9", 14540104),
+    "keyutils": ("keyutils-1.6.3-hebe6cf0_2", "924dd82710e33c07decb8e767a6ff6c2aaad812c350c8b933def7d90dc5d3e36", 144202),
+    "krb5": ("krb5-1.22.5-h60a1d8a_1", "88d3bdc12db7b95dfd5eff2cbe100b46e570633c222b6223e377320c62422a6d", 1528505),
+    "libiconv": ("libiconv-1.18-h0cb94f2_3", "f943117edb9cd4d9c61cc972eee5a34291dc55ea7a6e9e38da104995841cbcb6", 789471),
+    "libpq": ("libpq-17.12-h6aced88_2", "069fa2e2f29029e22eb60097625de5d9b718b4be9eb800b2a07cd46ce84e59d2", 2656807),
+    "libxml2-16": ("libxml2-16-2.15.4-h8e18bcb_2", "3b856d9f0aebb61e94c5ad92796f176438f62e14054f2ce98674fabbab37adb3", 569555),
+    "libzlib": ("libzlib-1.3.2-hc0fcb76_4", "0b0ff174da9faea7d76cbb844cc6bc566a1bb2ab7a03d1d4d2959ea984d247c3", 64244),
+    "lz4-c": ("lz4-c-1.11.1-hee9eb32_0", "e66dc54f3f3547f1988dc3ef606f2790d7fde24037ffd0a19b4f58e2895f4183", 237352),
+    "openldap": ("openldap-2.7.2-hbc21106_1", "e69ce751a67f3ee1b1629d74e4a16327f73a3882160730fc99ba0cf513d33ab4", 777924),
+    "openssl": ("openssl-3.5.10-h781a0a9_0", "57e4df9df78560e0399ed0c43d13889f9f3196a7d34da00b804dd22477dbf735", 3164517),
+    "postgresql": ("postgresql-17.12-h1cdf8dc_2", "0204a4728ed18a538a10e182563cf19870c65ba7d77e74554ecf1f2b3c65835d", 5717646),
+    "zstd": ("zstd-1.6.0-h5c3369b_0", "9be09472e95d66a2785b4cea74e7705b3da1e31202d5fcf6127aaa4d8557eb61", 507257),
+}
+
+[
+    pinned_file(
+        name = name + ".conda",
+        url = _CONDA + package + ".conda",
+        sha256 = sha256,
+        size_bytes = size,
+    )
+    for name, (package, sha256, size) in _PACKAGES.items()
+]
+
+# A `.conda` file is a zip whose member `pkg-<package>.tar.zst` holds the
+# package's files: `<name>_pkg` takes that member out.
+[
+    archive_files(
+        name = name + "_pkg",
+        exec_compatible_with = LINUX_X86_64,
+        archive = ":{}.conda".format(name),
+        files = ["pkg-{}.tar.zst".format(_PACKAGES[name][0])],
+    )
+    for name in _PACKAGES.keys()
+]
+
+archive_files(
+    name = "server_bin",
+    exec_compatible_with = LINUX_X86_64,
+    archive = ":postgresql_pkg[pkg-{}.tar.zst]".format(_PACKAGES["postgresql"][0]),
+    files = [
+        "bin/initdb",
+        "bin/postgres",
+    ],
+    one_tree = True,
+    visibility = ["//src/db_source_postgres:"],
+)
+
+archive_files(
+    name = "server_share",
+    exec_compatible_with = LINUX_X86_64,
+    archive = ":libpq_pkg[pkg-{}.tar.zst]".format(_PACKAGES["libpq"][0]),
+    files = [
+        "share/errcodes.txt",
+        "share/extension/plpgsql--1.0.sql",
+        "share/extension/plpgsql.control",
+        "share/information_schema.sql",
+        "share/pg_hba.conf.sample",
+        "share/pg_ident.conf.sample",
+        "share/pg_service.conf.sample",
+        "share/postgres.bki",
+        "share/postgresql.conf.sample",
+        "share/psqlrc.sample",
+        "share/snowball_create.sql",
+        "share/sql_features.txt",
+        "share/system_constraints.sql",
+        "share/system_functions.sql",
+        "share/system_views.sql",
+        "share/timezonesets/Africa.txt",
+        "share/timezonesets/America.txt",
+        "share/timezonesets/Antarctica.txt",
+        "share/timezonesets/Asia.txt",
+        "share/timezonesets/Atlantic.txt",
+        "share/timezonesets/Australia",
+        "share/timezonesets/Australia.txt",
+        "share/timezonesets/Default",
+        "share/timezonesets/Etc.txt",
+        "share/timezonesets/Europe.txt",
+        "share/timezonesets/India",
+        "share/timezonesets/Indian.txt",
+        "share/timezonesets/Pacific.txt",
+        "share/tsearch_data/danish.stop",
+        "share/tsearch_data/dutch.stop",
+        "share/tsearch_data/english.stop",
+        "share/tsearch_data/finnish.stop",
+        "share/tsearch_data/french.stop",
+        "share/tsearch_data/german.stop",
+        "share/tsearch_data/hungarian.stop",
+        "share/tsearch_data/hunspell_sample.affix",
+        "share/tsearch_data/hunspell_sample_long.affix",
+        "share/tsearch_data/hunspell_sample_long.dict",
+        "share/tsearch_data/hunspell_sample_num.affix",
+        "share/tsearch_data/hunspell_sample_num.dict",
+        "share/tsearch_data/ispell_sample.affix",
+        "share/tsearch_data/ispell_sample.dict",
+        "share/tsearch_data/italian.stop",
+        "share/tsearch_data/nepali.stop",
+        "share/tsearch_data/norwegian.stop",
+        "share/tsearch_data/portuguese.stop",
+        "share/tsearch_data/russian.stop",
+        "share/tsearch_data/spanish.stop",
+        "share/tsearch_data/swedish.stop",
+        "share/tsearch_data/synonym_sample.syn",
+        "share/tsearch_data/thesaurus_sample.ths",
+        "share/tsearch_data/turkish.stop",
+    ],
+    one_tree = True,
+    tree_dirs = ["share"],
+    visibility = ["//src/db_source_postgres:"],
+)
+
+# What `readelf -d` lists as NEEDED by bin/initdb, bin/postgres, plpgsql.so,
+# dict_snowball.so and these libraries, beyond glibc's, from the package that
+# holds each, and the two modules: `<name>_lib[lib]` is each package's lib/.
+# archive_files writes a library's SONAME link as a regular file holding the
+# bytes it names. libgcc_s and libstdc++ are the platform table's pins
+# (//third_party/duckdb:native_libs).
+_LIBS = {
+    "cyrus-sasl": ["lib/libsasl2.so.3"],
+    "icu": [
+        "lib/libicudata.so.79",
+        "lib/libicui18n.so.79",
+        "lib/libicuuc.so.79",
+    ],
+    "keyutils": ["lib/libkeyutils.so.1"],
+    "krb5": [
+        "lib/libcom_err.so.3",
+        "lib/libgssapi_krb5.so.2",
+        "lib/libk5crypto.so.3",
+        "lib/libkrb5.so.3",
+        "lib/libkrb5support.so.0",
+    ],
+    "libiconv": ["lib/libiconv.so.2"],
+    "libpq": [
+        "lib/dict_snowball.so",
+        "lib/libpq.so.5",
+        "lib/plpgsql.so",
+    ],
+    "libxml2-16": ["lib/libxml2.so.16"],
+    "libzlib": ["lib/libz.so.1"],
+    "lz4-c": ["lib/liblz4.so.1"],
+    "openldap": [
+        "lib/liblber.so.2",
+        "lib/libldap.so.2",
+    ],
+    "openssl": [
+        "lib/libcrypto.so.3",
+        "lib/libssl.so.3",
+    ],
+    "zstd": ["lib/libzstd.so.1"],
+}
+
+[
+    archive_files(
+        name = name + "_lib",
+        exec_compatible_with = LINUX_X86_64,
+        archive = ":{}_pkg[pkg-{}.tar.zst]".format(name, _PACKAGES[name][0]),
+        files = files,
+        one_tree = True,
+        tree_dirs = ["lib"],
+        visibility = ["//src/db_source_postgres:"],
+    )
+    for name, files in _LIBS.items()
+]

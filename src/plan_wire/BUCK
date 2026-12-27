@@ -25,6 +25,7 @@ mojo_library(
         "tests/test_plan_wire_bound_source.mojo",
         "tests/test_plan_wire_codec_encode_refusals.mojo",
         "tests/test_plan_wire_codec_tampered_wire.mojo",
+        "tests/test_plan_wire_database_target.mojo",
         "tests/test_plan_wire_date_add.mojo",
         "tests/test_plan_wire_expr_goldens.mojo",
         "tests/test_plan_wire_expr_goldens_fns.mojo",

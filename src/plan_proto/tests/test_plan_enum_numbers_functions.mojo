@@ -6,7 +6,9 @@
 # part 2 of 2: the function, type and option enums: StringOp, StringFn, StringFnN, ColSide,
 # MathFn1, MathFn2, RoundDigitsOp, ExtractField, RegexpOp, ArrowType, WriteFormat,
 # WriteCompression, ScalarKind, ScalarTimeUnit, ParamTag,
-# PushdownGateMode, SnapshotPolicy, DTypeCode. The other part is test_plan_enum_numbers_nodes.mojo.
+# PushdownGateMode, SnapshotPolicy, DTypeCode, and the three enums plan.proto
+# declares for a database write target: DatabaseKind, DatabaseTlsMode and
+# DatabaseWriteMode. The other part is test_plan_enum_numbers_nodes.mojo.
 #
 # An enum value's number is what is stored, like a field's: renumbering
 # `COL_SIDE_LEFT = 2` in the .proto moves the generated encoder and decoder
@@ -27,6 +29,10 @@ from std.testing import assert_equal, assert_true
 
 from proto_codec import ProtoEnum, decode_proto, encode_proto
 from plan_proto.plan import (
+    DatabaseKind,
+    DatabaseTlsMode,
+    DatabaseWriteMode,
+    WireDatabaseTable,
     WireColRef,
     WireExtract,
     WireField,
@@ -411,6 +417,21 @@ def _check(enum_name: String, v: String, n: Int) raises:
         var b = _rec(3, n)  # WireWriteTarget.codec
         var m = decode_proto[WireWriteTarget](b.copy())
         _host(m.codec.json_name(), encode_proto(m), b, v, q)
+    elif enum_name == "DatabaseKind":
+        _names_agree[DatabaseKind](v, n, q)
+        var b = _rec(1, n)  # WireDatabaseTable.kind
+        var m = decode_proto[WireDatabaseTable](b.copy())
+        _host(m.kind.json_name(), encode_proto(m), b, v, q)
+    elif enum_name == "DatabaseTlsMode":
+        _names_agree[DatabaseTlsMode](v, n, q)
+        var b = _rec(6, n)  # WireDatabaseTable.tls
+        var m = decode_proto[WireDatabaseTable](b.copy())
+        _host(m.tls.json_name(), encode_proto(m), b, v, q)
+    elif enum_name == "DatabaseWriteMode":
+        _names_agree[DatabaseWriteMode](v, n, q)
+        var b = _rec(9, n)  # WireDatabaseTable.mode
+        var m = decode_proto[WireDatabaseTable](b.copy())
+        _host(m.mode.json_name(), encode_proto(m), b, v, q)
     elif enum_name == "ScalarKind":
         _names_agree[ScalarKind](v, n, q)
         var b = _rec(6, n)  # WireScalar.kind
@@ -631,6 +652,18 @@ ArrowType.ARROW_TYPE_BINARY_VIEW 47
 ArrowType.ARROW_TYPE_UTF8_VIEW 48
 ArrowType.ARROW_TYPE_LIST_VIEW 49
 ArrowType.ARROW_TYPE_LARGE_LIST_VIEW 50
+DatabaseKind.DATABASE_KIND_UNSPECIFIED 0
+DatabaseKind.DATABASE_KIND_SQLITE 1
+DatabaseKind.DATABASE_KIND_POSTGRES 2
+DatabaseKind.DATABASE_KIND_MYSQL 3
+DatabaseTlsMode.DATABASE_TLS_MODE_UNSPECIFIED 0
+DatabaseTlsMode.DATABASE_TLS_MODE_VERIFY_FULL 1
+DatabaseTlsMode.DATABASE_TLS_MODE_REQUIRE 2
+DatabaseWriteMode.DATABASE_WRITE_MODE_UNSPECIFIED 0
+DatabaseWriteMode.DATABASE_WRITE_MODE_CREATE 1
+DatabaseWriteMode.DATABASE_WRITE_MODE_REPLACE 2
+DatabaseWriteMode.DATABASE_WRITE_MODE_APPEND_OR_CREATE 3
+DatabaseWriteMode.DATABASE_WRITE_MODE_DELETE_ROWS_OR_CREATE 4
 WriteFormat.WFMT_WIRE_UNSPECIFIED 0
 WriteFormat.WFMT_PARQUET 1
 WriteFormat.WFMT_CSV 2
