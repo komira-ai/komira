@@ -267,13 +267,13 @@ test "build runs the tests that load libkomira, listed from the build graph, bef
     try expectRefused(ar, x, try inJob(ar, text, "build", list, "        run: echo //src/komira:komira > \"$RUNNER_TEMP/libkomira_tests.txt\"\n"), lines);
     try expectRefused(ar, x, try inJob(ar, text, "build", run, "          args: build //src/so:libkomira\n"), lines);
     try expectRefused(ar, x, try inJob(ar, text, "build", run, "          args: build @${{ runner.temp }}/libkomira_tests.txt\n"), lines);
-    // run before it is listed, skipped, and run after the dist directory is made
-    const swapped = try inJob(ar, try inJob(ar, try inJob(ar, text, "build", list, "        run: LIST\n"), "build", run, list), "build", "        run: LIST\n", run);
-    try expectRefused(ar, x, swapped, "build: it runs the tests that load libkomira before it listed them");
+    // each step whole: run before it is listed, skipped, and run after the dist directory is made
     const step = "      - name: the tests that load libkomira\n";
+    const list_step = "      - name: list the tests that load libkomira\n" ++ list;
+    const run_step = step ++ "        uses: ./.github/actions/buck2-farm\n        with:\n" ++ run ++ "          assert-remote: ${{ steps.assert.outputs.path }}\n";
+    try expectRefused(ar, x, try inJob(ar, text, "build", list_step ++ run_step, run_step ++ list_step), "build: it runs the tests that load libkomira before it listed them");
     try expectRefused(ar, x, try inJob(ar, text, "build", step, step ++ "        if: false\n"), "build: a step other than Stop buck2 has a condition");
-    const whole = step ++ "        uses: ./.github/actions/buck2-farm\n        with:\n" ++ run ++ "          assert-remote: ${{ steps.assert.outputs.path }}\n";
-    const late = try inJob(ar, try inJob(ar, text, "build", whole, ""), "build", "      - name: Stop buck2\n", whole ++ "      - name: Stop buck2\n");
+    const late = try inJob(ar, try inJob(ar, text, "build", run_step, ""), "build", "      - name: Stop buck2\n", run_step ++ "      - name: Stop buck2\n");
     try expectRefused(ar, x, late, "build: it makes the dist directory before the tests that load libkomira passed");
 }
 
