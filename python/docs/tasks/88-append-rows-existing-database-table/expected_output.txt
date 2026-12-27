@@ -1,0 +1,7 @@
+2 rows appended
+(1, 'ana', 120)
+(2, 'bo', 40)
+(3, 'cy', 75)
+(4, 'di', 30)
+refused: DATABASE_CONSTRAINT_VIOLATED
+(4,) rows after the refused write
