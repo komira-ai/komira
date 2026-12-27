@@ -939,24 +939,26 @@ an `__init__.mojo`, into `<name>.mojoc`.
   with `messages_only = True` the package needs only the message runtime,
   `proto_codec`, in `deps`.
 
-**Committed generated sources.** A library of `mojo_proto_library`,
-`mojo_db_proto_library`, `mojo_gcp_client` or `mojo_aws_client` that has a
-committed directory `generated/<name>/` in its package is built from those files
-and from nothing else (the paragraphs below describe the form still built from
-the generator, which a library of the transition ledger
-[`../gen/transition.bzl`](../gen/transition.bzl) keeps until it is migrated).
-`<name>_gen` is then only the input of `<name>_fresh`, which regenerates,
-compares with the committed directory and fails with
+**Generated sources are not committed.** A library of `mojo_proto_library`,
+`mojo_db_proto_library`, `mojo_gcp_client` or `mojo_aws_client` is built from
+what its generator writes in the build, the form this section describes. A
+library that still commits its sources (one listed in
+[`../gen/transition.bzl`](../gen/transition.bzl), or of a mopm package) is built
+from `generated/<name>/` of its package and from nothing else: `<name>_gen` is
+then only the input of `<name>_fresh`, which regenerates, compares with the
+committed directory and fails with
 `./buck2 run komira//tools/build/gen:regen -- <target>`, the command that
 rewrites it; `<name>_fresh` is the library's first gate, whatever `test_srcs`
-say. The welded form then also takes `bundle_proto_deps` and `bundle_only`.
-A `mojo_proto_library` of committed sources also takes
-`dir_is_import_name = True`, which moves its committed directory to
-`generated/<import_name>/`: the `[targets] lib` of a mopm package must be a
-directory named like the module Mojo imports, and the target cannot always
-have that name. A library of the transition ledger refuses the keyword.
-Reference: [`../gen/README.md`](../gen/README.md). Other Mojo targets name it in `deps`
-like a `mojo_library`. `deps` are the Mojo libraries the generated code
+say. There the welded form also takes `bundle_proto_deps` and `bundle_only`, and
+a `mojo_proto_library` takes `dir_is_import_name = True`, which moves its
+committed directory to `generated/<import_name>/`: the `[targets] lib` of a mopm
+package must be a directory named like the module Mojo imports, and the target
+cannot always have that name. A library built from the generator refuses the
+keyword.
+Reference: [`../gen/README.md`](../gen/README.md).
+
+Other Mojo targets name a `mojo_proto_library` in `deps`
+like a `mojo_library`. Its `deps` are the Mojo libraries the generated code
 imports (its runtime). A `.proto` is imported by other `.proto` files at
 `import_prefix` joined with its path (in its package, after
 `strip_import_prefix` is removed); `proto_deps` names the

@@ -78,12 +78,12 @@ the zone of `AT TIME ZONE` and `timezone()`. Neither is reached through an SDK `
 interface, and it keeps the bundle, the wheel and the workers equal by construction. komira commits no generated
 file, so the table exists only as a build output: a Buck2 rule runs the generator on the pinned
 `//third_party/tzdata:files` and hands the Mojo module it writes to `src/tzdb`'s compile. The build already compiles a
-generator's output this way: a library in the transition ledger is built from its generator's output, not from a
-committed directory (`tools/build/gen/defs.bzl:24-27`, `generated_state`). The module spells each file as one hex
+generator's output this way: `aws_logs` is built from its generator's output, not from a committed directory
+(`tools/build/gen/defs.bzl`, `generated_state`). The module spells each file as one hex
 literal, as `src/crypto/src/crypto/cert/root_store_data.mojo` spells its certificates; that file's header measures
 the spelling against one statement per byte.
 
-B is the fallback only if Mojo cannot compile a library from a rule's output after all; the ledger path above says it
+B is the fallback only if Mojo cannot compile a library from a rule's output after all; `aws_logs` says it
 can. C is rejected: an answer that depends on the host is not the oracle's answer.
 
 ### Size, measured

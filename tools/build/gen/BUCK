@@ -1,11 +1,19 @@
 load("@komira//tools/build/mojo:toolchain.bzl", "zig_exe", "zig_test")
 load("@komira//tools/build/gen:defs.bzl", "gen_transition")
+load("@komira//tools/build/gen:form_cases.bzl", "library_form_cases")
+load("@komira//tools/build/gen:platforms.bzl", "generated_per_platform")
+load("@komira//third_party/botocore:models.bzl", "botocore_model")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 
-# Committed generated sources (README.md, defs.bzl): the freshness check every
-# generated library runs first (`fresh`), the verb that regenerates the
-# committed directory (`regen`), and the checks of the pieces that name them.
-# The process cases of both tools are tests//functional/gen_tools.
+# Generated sources (README.md, defs.bzl): the checks of a library built from its
+# generator's output (`aws_logs_built_from_generator`), and, for a library that still
+# commits its sources, the freshness check it runs first (`fresh`), the verb that
+# regenerates the committed directory (`regen`), and the checks of the pieces that
+# name them. The process cases of both tools are tests//functional/gen_tools.
+
+# Fails loading this package when `library_form` (defs.bzl) does not answer as
+# form_cases.bzl says.
+library_form_cases()
 
 _ZIG = "komira//tools/build/toolchains:zig_next"
 
@@ -73,18 +81,42 @@ zig_test(
     zig = _ZIG,
 )
 
-# The transition ledger (transition.bzl) as a file, and the lint that holds it
-# (README.md, "Transition"). `max` is the number of libraries the ledger holds:
-# change it with the ledger, in the same commit.
-gen_transition(
-    name = "transition",
-    max = 2,
+# The output of aws_logs's generator for each release platform (platforms.bzl). Every
+# one is generated on a Linux worker: the test below holds them equal byte for byte.
+generated_per_platform(
+    name = "aws_logs_per_platform",
+    gen = "//src/aws_logs:aws_logs_gen",
 )
+
+_LOGS = botocore_model("logs")
+
+# aws_logs is built from its generator's output: its compiled sources are that output,
+# which pins the bytes of the inputs the build has now and is the same for every
+# release platform (output_test.zig).
+zig_test(
+    name = "aws_logs_built_from_generator",
+    exec_compatible_with = LINUX_X86_64,
+    data = {
+        "compiled": "//src/aws_logs:aws_logs[src]",
+        "endpoint-ruleset": _LOGS.endpoint_rules,
+        "gen": "//src/aws_logs:aws_logs[gen]",
+        "model": _LOGS.model,
+        "partitions": _LOGS.partitions,
+        "platforms": ":aws_logs_per_platform",
+    },
+    src = "output_test.zig",
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+)
+
+# The list of the libraries whose sources are still committed (transition.bzl) as a
+# file, and the lint that holds it (README.md, "Libraries that still commit").
+gen_transition(name = "transition")
 
 zig_test(
     name = "transition_lint",
     exec_compatible_with = LINUX_X86_64,
-    data = {"transition": ":transition"},
+    data = {"committed.txt": ":transition"},
     src = "transition_test.zig",
     busybox = "komira//tools/build/toolchains:busybox",
     zig = _ZIG,

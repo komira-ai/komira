@@ -1,14 +1,26 @@
-"""Committed generated sources: the one way a generated library is built.
+"""Generated sources: how a generated library is built.
 
 `mojo_aws_client`, `mojo_gcp_client`, `mojo_proto_library` and
 `mojo_db_proto_library` (tools/build/cloud/{aws,gcp}.bzl, tools/build/mojo/proto.bzl)
 generate Mojo from a model or from `.proto` files. A library `<name>` of one of them
-is built from the directory `generated/<name>/` of its package (for a
-`mojo_proto_library` with `dir_is_import_name`, `generated/<import name>/`),
-committed to the repository, and from nothing else:
+is built from its generator's output, a build output nobody commits:
 
-    <name>_gen      the generator's output for the current inputs (nothing is
-                    compiled from it)
+    <name>_gen      the generator's output for the current inputs
+    <name>          the library over that output; `<name>[gen]` is the output
+                    (not on a mojo_proto_library with no `test_srcs`, nor on a
+                    mojo_db_proto_library: each is one target, `<name>`)
+
+The model, the `.proto` files, the rule's attributes and the generator are inputs
+of the generation action, so a change to one regenerates the output and rebuilds
+the library; there is no copy that can be out of date.
+
+Some libraries still commit the output (`library_form` says which: those listed in
+transition.bzl, and those of a mopm package, whose sources mopm reads from the
+checkout). Such a library is built from the directory `generated/<name>/` of its
+package (for a `mojo_proto_library` with `dir_is_import_name`,
+`generated/<import name>/`), and from nothing else:
+
+    <name>_gen      the generator's output (nothing is compiled from it)
     <name>_fresh    regenerates, compares with `generated/<name>/` file by file
                     and byte by byte, and fails with the command that regenerates
     <name>          a `mojo_library` over `generated/<name>/`, whose first gate
@@ -16,19 +28,14 @@ committed to the repository, and from nothing else:
                     library runs, while the committed files are not what the
                     generator writes now
 
-So a model, a `.proto`, a generator change or a hand edit that is not followed by
-a regeneration is a red build, whose message is the command. The command is
-`./buck2 run komira//tools/build/gen:regen -- <library target>` (regen.zig): it
-builds `<name>_gen` and makes `generated/<name>/` equal to it, removing a file the
-generator no longer writes. `<name>_fresh` is the only reader of `<name>_gen`.
-
-The libraries that have no committed directory yet are listed in
-transition.bzl, and are built from the generator as before until they leave the
-list: that is a transition, not a second way. See "Transition" in README.md.
+The command is `./buck2 run komira//tools/build/gen:regen -- <library target>`
+(regen.zig): it builds `<name>_gen` and makes `generated/<name>/` equal to it,
+removing a file the generator no longer writes. `<name>_fresh` is the only reader
+of `<name>_gen` there. See README.md.
 """
 
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
-load(":transition.bzl", "UNMIGRATED")
+load(":transition.bzl", "COMMITTED")
 
 # The directory of a package that holds `<name>/`, the committed sources of
 # the library `<name>`. regen.zig reads the directory from `<name>_fresh`'s
@@ -105,7 +112,7 @@ gen_fresh = rule(
 def _uncommitted_impl(ctx):
     # The generation is analysed first (a dependency): a refusal of the rule's
     # own, such as an operation the model does not have, is reported as itself.
-    fail("{}: no generated sources are committed in {}/. Generate them with `{} {}` and commit the directory.".format(
+    fail("{}: no generated sources are committed in {}/. Generate them with `{} {}` and commit the directory; or, if tools/build/gen/transition.bzl lists the library, delete its line there to build it from the generator.".format(
         ctx.label.raw_target(),
         ctx.attrs.committed_dir,
         REGEN_COMMAND,
@@ -124,45 +131,42 @@ _uncommitted = rule(
 def _label(name):
     return "{}//{}:{}".format(native.repository_name().lstrip("@"), native.package_name(), name)
 
-# The cells of this repository: their libraries are listed in transition.bzl.
-_OWN_CELLS = ["komira", "tests"]
+def library_form(target, has_files, mopm_package, listed = COMMITTED):
+    """What the generated library `target` is built from: (whether it is its committed directory, why the package is refused or None).
 
-def _in_transition(target):
-    """Whether `target` is built from the generator, as every library was before committed sources.
-
-    A library of this repository is listed in transition.bzl. A library of a
-    repository that uses komira as a cell is listed by that repository, in its
-    root `.buckconfig`, as `[komira] generated_unmigrated`: labels separated by
-    whitespace, which it empties as it commits the generated sources (README.md,
-    "Transition"). Never a label of this repository's own cells.
+    `has_files` is whether its directory `generated/<name>/` holds a file, and
+    `mopm_package` whether its package has a `mopm.toml`. In the cell `komira` a
+    library commits its sources only when `listed` (transition.bzl) names it or
+    its package is a mopm package, and a committed directory of any other is
+    refused. In every other cell (`tests`, and a repository that uses komira as
+    a cell) the directory decides: a library that has one is built from it.
     """
-    if target in UNMIGRATED:
-        return True
-    if target.split("//")[0] in _OWN_CELLS:
-        return False
-    return target in (read_root_config("komira", "generated_unmigrated", "") or "").split()
+    if target.split("//")[0] != "komira":
+        return has_files, None
+    committed = mopm_package or target in listed
+    if has_files and not committed:
+        return False, "generated sources are build outputs and are not committed: delete the directory (tools/build/gen/README.md)"
+    return committed, None
 
 def generated_state(name, dir_name = None):
     """What a generated library `name` of this package is built from.
 
-    Its committed directory is `generated/<dir_name>/`, `dir_name` being
-    `name` unless given (`mojo_proto_library`'s `dir_is_import_name` gives the
-    import name).
+    Its committed directory, if it has one, is `generated/<dir_name>/`,
+    `dir_name` being `name` unless given (`mojo_proto_library`'s
+    `dir_is_import_name` gives the import name).
 
-    A struct of: `legacy` (it is in the transition ledger: built from the
-    generator, as before), `dir` (the package-relative committed directory),
-    `files` (the committed files, sorted; none for a legacy library) and
-    `target` (its label). Refuses a library that is in the ledger and has a
-    committed directory: a library that is migrated leaves the ledger in the
-    same commit, so the ledger never says what is not true.
+    A struct of: `committed` (built from its committed directory; otherwise from
+    the generator's output: `library_form`), `dir` (the package-relative
+    committed directory), `files` (the committed files, sorted) and `target`
+    (its label). Fails for a directory that must not be committed.
     """
     target = _label(name)
-    legacy = _in_transition(target)
     directory = GENERATED_DIR + "/" + (dir_name or name)
     files = sorted(glob([directory + "/**"]))
-    if legacy and files:
-        fail("{}: `{}/` is committed, so the library is no longer in the transition: delete its line from tools/build/gen/transition.bzl".format(target, directory))
-    return struct(legacy = legacy, dir = directory, files = files, target = target)
+    committed, refusal = library_form(target, bool(files), bool(glob(["mopm.toml"])))
+    if refusal:
+        fail("{}: `{}/` is committed: {}".format(target, directory, refusal))
+    return struct(committed = committed, dir = directory, files = files, target = target)
 
 def committed_data(name, at = "gen", suffix = ""):
     """A test's `data` of the committed generated files of the library `name`, each at `<at>/<path in the committed directory>`.
@@ -172,8 +176,9 @@ def committed_data(name, at = "gen", suffix = ""):
     only the files ending so (`.mojo`).
 
     For a test that reads every generated file (the environment scans): what it
-    reads is what the library is built from, never `<name>_gen`. Empty while
-    the library has no committed directory.
+    reads is what the library is built from. For a library that commits its
+    sources only: empty for one built from the generator, whose files are
+    `<name>_gen`'s.
     """
     directory = GENERATED_DIR + "/" + name
     return {at + "/" + f[len(directory) + 1:]: f for f in sorted(glob([directory + "/**"])) if f.endswith(suffix)}
@@ -194,23 +199,8 @@ def declare_fresh(name, gen, state, visibility = None):
         **vis
     )
 
-def _unmigrated_impl(ctx):
-    return [DefaultInfo()]
-
-# The marker a library in the transition ledger declares, `<name>_unmigrated`:
-# no action. `regen` counts them (`regen -- all` says how many it skipped) and
-# recognises one to explain that a library is still in the ledger.
-gen_unmigrated = rule(
-    impl = _unmigrated_impl,
-    attrs = {"target": attrs.string()},
-)
-
-def declare_unmigrated(name, state):
-    """Declares `<name>_unmigrated` for a library of the transition ledger."""
-    gen_unmigrated(name = name + "_unmigrated", target = state.target)
-
 def declare_uncommitted(name, gen, state, visibility = None):
-    """Declares `name` as the target that says to regenerate, for a library with nothing committed yet."""
+    """Declares `name` as the target that says what to do, for a library that commits its sources and has none committed."""
     vis = {"visibility": visibility} if visibility != None else {}
     _uncommitted(
         name = name,
@@ -220,24 +210,12 @@ def declare_uncommitted(name, gen, state, visibility = None):
         **vis
     )
 
-def _transition_impl(ctx):
-    listing = "".join([l + "\n" for l in sorted(UNMIGRATED)])
-    return [DefaultInfo(default_output = ctx.actions.copied_dir("transition", {
-        "max.txt": ctx.actions.write("max.txt", "{}\n".format(ctx.attrs.max)),
-        "unmigrated.txt": ctx.actions.write("unmigrated.txt", listing),
-    }))]
+def _committed_list_impl(ctx):
+    return [DefaultInfo(default_output = ctx.actions.write("committed.txt", "".join([l + "\n" for l in COMMITTED])))]
 
-_transition = rule(
-    impl = _transition_impl,
-    attrs = {
-        # The number of libraries the ledger holds, written in the BUCK file
-        # that declares the target: a line added or removed is a change to two
-        # files, and to a number a reviewer reads.
-        "max": attrs.int(),
-    },
-)
+_committed_list = rule(impl = _committed_list_impl, attrs = {})
 
-# `transition`: the ledger (transition.bzl) as a directory of `unmigrated.txt`,
-# one label per line, and `max.txt`, for the lint that holds it
-# (transition_test.zig). Building it lists the libraries still to migrate.
-gen_transition = declares_docs(_transition)
+# `transition`: the list of transition.bzl as a file, one label per line in the
+# list's order, for the lint that holds it (transition_test.zig). Building it
+# lists the libraries still to convert.
+gen_transition = declares_docs(_committed_list)

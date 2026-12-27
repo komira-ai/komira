@@ -99,47 +99,26 @@ test "`all` queries every generated library of the cell komira; a package is que
     try t.expect(has(try c.read("calls.log"), "kind('^gen_fresh$', komira//src/svc:)\n"));
 }
 
-test "a target that is not a generated library at all is refused, and nothing is built" {
-    var c = try newCtx("no_match");
+/// What regen says of a target with no committed generated sources, whole.
+const nothing_committed = " names no library with committed generated sources, so there is nothing to regenerate: a generated library is built from its generator's output on every build (tools/build/gen/README.md), unless it still commits its sources; or it is not a generated library, or not a target\n";
+
+test "a library built from its generator's output has nothing to regenerate: regen says so and builds nothing, whether buck2 answers the query with nothing or with an error" {
+    var c = try newCtx("nothing_committed");
     defer c.deinit();
     try rig(&c);
-    try c.write("fake/uquery.json", "{}", 0o644);
+    // buck2 knows no `other_fresh`: the query fails.
+    try c.write("fake/uquery_fails", "", 0o644);
     const r = try runRegen(&c, &.{"komira//src/other:other"});
     try t.expectEqual(@as(u8, 1), r.code);
-    try t.expect(has(r.stderr, "komira//src/other:other names no generated library with committed sources"));
-    try t.expect(!has(try c.read("calls.log"), "build"));
-    try t.expect(!c.exists("cell/src/svc/generated"));
-}
-
-test "a library still in the ledger gets the ledger's explanation, whether buck2 answers the query with nothing or with an error" {
-    var c = try newCtx("ledgered");
-    defer c.deinit();
-    try rig(&c);
-    try c.write("fake/unmigrated.txt", "komira//src/old:old_unmigrated\n", 0o644);
-    // buck2 knows no `old_fresh`: the query fails.
-    try c.write("fake/uquery_fails", "", 0o644);
-    const r = try runRegen(&c, &.{"komira//src/old:old"});
-    try t.expectEqual(@as(u8, 1), r.code);
-    try t.expect(has(r.stderr, "komira//src/old:old is still in the transition ledger (tools/build/gen/transition.bzl)"));
-    try t.expect(has(try c.read("calls.log"), "kind('^gen_unmigrated$', komira//src/old:old_unmigrated)"));
-    try t.expect(!has(try c.read("calls.log"), "build"));
-    // The query answers with nothing (a package of ledgered libraries).
+    try t.expectEqualStrings("regen: komira//src/other:other" ++ nothing_committed, r.stderr);
+    // The query answers with nothing (a package of such libraries).
     try std.fs.cwd().deleteFile(try c.path("fake/uquery_fails"));
     try c.write("fake/uquery.json", "{}", 0o644);
-    const r2 = try runRegen(&c, &.{"komira//src/old:"});
+    const r2 = try runRegen(&c, &.{"komira//src/other:"});
     try t.expectEqual(@as(u8, 1), r2.code);
-    try t.expect(has(r2.stderr, "komira//src/old: is still in the transition ledger"));
-}
-
-test "`all` says how many libraries still in the ledger it skipped" {
-    var c = try newCtx("all_skips");
-    defer c.deinit();
-    try rig(&c);
-    try c.write("fake/unmigrated.txt", "komira//src/a:a_unmigrated\nkomira//src/b:b_unmigrated\nkomira//src/c:c_unmigrated\n", 0o644);
-    const r = try runRegen(&c, &.{"all"});
-    try t.expectEqual(@as(u8, 0), r.code);
-    try t.expect(has(r.stderr, "all: skipped 3 libraries still in the transition ledger"));
-    try t.expect(has(try c.read("calls.log"), "kind('^gen_unmigrated$', komira//...)"));
+    try t.expectEqualStrings("regen: komira//src/other:" ++ nothing_committed, r2.stderr);
+    try t.expect(!has(try c.read("calls.log"), "build"));
+    try t.expect(!c.exists("cell/src/svc/generated"));
 }
 
 test "a symbolic link in the committed directory is refused, nothing is written or deleted through it" {
