@@ -480,7 +480,7 @@ _MOJO_ATTRS = {
     "messages_only": attrs.bool(default = False),
     # Import path -> the module that file is generated as (check_module_names).
     "module_names": attrs.dict(attrs.string(), attrs.string(), default = {}),
-    # Write each module as one file per declaration, whatever its size, so that
+    # Write each module as a facade and two files per declaration, whatever its size, so that
     # changes of different declarations change different files (README.md,
     # "Generated files under 1000 lines").
     "one_declaration_per_file": attrs.bool(default = False),

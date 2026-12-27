@@ -91,7 +91,7 @@ fn the_next_files_reach_every_declaration_in_path_order() {
 }
 
 #[test]
-fn a_next_file_sorts_between_any_two_declaration_files() {
+fn a_next_file_sorts_directly_after_its_declaration_file() {
     // A nested message's name is its parent's, `_` and its own.
     let mut decls = BASE.to_vec();
     decls.push(("Ab_C", "    var x: Int\n"));
@@ -109,6 +109,32 @@ fn a_next_file_sorts_between_any_two_declaration_files() {
         assert!(pair[0].ends_with("_decl.mojo"), "{pair:?}");
         assert_eq!(*pair[1], pair[0].replace("_decl.mojo", "_next.mojo"));
     }
+}
+
+#[test]
+fn a_nested_lowercase_name_sorts_between_the_two_files_of_its_parent() {
+    // `X_e` is a message `e` nested in `X`: "decl" < "e_decl" < "next".
+    let files = split("aa", &[("X", "    var x: Int\n"), ("X_e", "    var x: Int\n"), ("Y", "    var x: Int\n")]);
+    let paths: Vec<&str> = files.keys().map(String::as_str).collect();
+    assert_eq!(
+        paths,
+        [
+            "_parts/m__X_decl.mojo",
+            "_parts/m__X_e_decl.mojo",
+            "_parts/m__X_e_next.mojo",
+            "_parts/m__X_next.mojo",
+            "_parts/m__Y_decl.mojo",
+            "_parts/m__Y_next.mojo",
+            "m.mojo",
+        ]
+    );
+    // The chain is in the order of the `_decl` files and leaves none out.
+    let last = |p: &str| files[p].lines().last().unwrap().to_string();
+    assert_eq!(last("m.mojo"), "# End of m.");
+    assert!(files["m.mojo"].contains("\nfrom ._parts.m__X_next import *\n"), "{}", files["m.mojo"]);
+    assert_eq!(last("_parts/m__X_next.mojo"), "from .m__X_e_next import *");
+    assert_eq!(last("_parts/m__X_e_next.mojo"), "from .m__Y_next import *");
+    assert_eq!(last("_parts/m__Y_next.mojo"), "from .m__Y_decl import Y");
 }
 
 #[test]
@@ -180,6 +206,18 @@ fn a_name_a_star_import_leaves_out_is_refused() {
         e.to_string(),
         "`_Hidden` starts with an underscore, so the star imports that re-export a module \
          written one declaration per file would leave it out"
+    );
+}
+
+#[test]
+fn names_that_differ_only_in_case_are_refused() {
+    let decls = [("Ab", "    var x: Int\n"), ("C", "    var x: Int\n"), ("AB", "    var x: Int\n")];
+    let e = split_by_declaration("m.mojo", &module("aa", &decls)).unwrap_err();
+    assert_eq!(e, SplitError::SameFileName("Ab".into(), "AB".into()));
+    assert_eq!(
+        e.to_string(),
+        "`Ab` and `AB` differ only in case, so in a module written one declaration per file \
+         their files are one file where file names ignore case"
     );
 }
 

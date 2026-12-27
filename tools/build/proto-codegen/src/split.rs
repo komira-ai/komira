@@ -32,8 +32,8 @@
 //! not cut where it cannot be cut.
 //!
 //! A library whose `.proto` files several changes edit at once is written the
-//! other way, [`split_by_declaration`]: a file per declaration, whatever the
-//! module's size.
+//! other way, [`split_by_declaration`]: a facade and two files per declaration,
+//! whatever the module's size.
 //!
 //! The parts directory exists whether or not a module needed it: the rules
 //! that compile a generated package name their sources before the generator
@@ -80,8 +80,12 @@ pub enum SplitError {
     /// A declaration that does not fit in a file with its header and imports.
     DeclarationTooLarge { name: String, lines: usize },
     /// A declaration whose name a star import leaves out (it starts with `_`),
-    /// in a module written a file per declaration.
+    /// in a module written one declaration per file.
     PrivateName(String),
+    /// Two declarations whose names differ only in case, in a module written
+    /// one declaration per file: a file system that ignores case holds one
+    /// file for both.
+    SameFileName(String, String),
     /// The facade (documentation and the re-export of every name) reaches the
     /// limit.
     FacadeTooLarge { lines: usize },
@@ -120,6 +124,11 @@ impl fmt::Display for SplitError {
                 f,
                 "`{n}` starts with an underscore, so the star imports that re-export a module \
                  written one declaration per file would leave it out"
+            ),
+            SplitError::SameFileName(a, b) => write!(
+                f,
+                "`{a}` and `{b}` differ only in case, so in a module written one declaration \
+                 per file their files are one file where file names ignore case"
             ),
             SplitError::FacadeTooLarge { lines } => write!(
                 f,

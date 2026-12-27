@@ -8,8 +8,8 @@
 use prost::Message;
 use prost_types::field_descriptor_proto::{Label, Type};
 use prost_types::{
-    DescriptorProto, FieldDescriptorProto, FileDescriptorProto, MethodDescriptorProto,
-    ServiceDescriptorProto,
+    DescriptorProto, EnumDescriptorProto, EnumValueDescriptorProto, FieldDescriptorProto,
+    FileDescriptorProto, MethodDescriptorProto, ServiceDescriptorProto,
 };
 
 use crate::emit_aws::{
@@ -219,6 +219,7 @@ fn everything() -> Emitted {
     all.extend(three_files([0, 1, 2], [0, 1, 2]));
     all.extend(aws_files(&crate::sha256::hex(TINY_MODEL.as_bytes())));
     all.extend(openapi_files("docs"));
+    all.extend(per_declaration(false, "Thing").unwrap().into_iter().map(|(n, t)| (format!("apart/{n}"), t)));
     all
 }
 
@@ -234,6 +235,7 @@ fn the_same_inputs_give_the_same_bytes() {
     // The set is what the test claims to cover: a generator that emitted
     // nothing would be equal to itself.
     assert!(first.len() >= 11, "{:?}", labels(&first));
+    assert!(labels(&first).contains(&"apart/_parts/thing__Kind_decl.mojo".to_string()));
     assert!(first.iter().all(|(_, text)| !text.is_empty()));
 }
 
@@ -335,8 +337,9 @@ fn the_aws_header_pins_the_model_and_the_generator_version() {
     }
 }
 
-/// The files of `thing.proto`, whose one message is `message`, with
-/// `one_declaration_per_file=true`, or the error of the response.
+/// The files of `thing.proto`, whose one message is `message` with a field of
+/// the enum `Kind`, with `one_declaration_per_file=true`, or the error of the
+/// response.
 fn per_declaration(extra_field: bool, message: &str) -> Result<Emitted, String> {
     let mut request = proto_request(extra_field);
     request.parameter = Some(
@@ -344,6 +347,19 @@ fn per_declaration(extra_field: bool, message: &str) -> Result<Emitted, String> 
     );
     request.proto_file[0].message_type[0].name = Some(message.to_string());
     request.proto_file[0].service.clear();
+    request.proto_file[0].message_type[0].field.push(FieldDescriptorProto {
+        type_name: Some(".example.v1.Kind".to_string()),
+        ..field("kind", 4, Type::Enum)
+    });
+    request.proto_file[0].enum_type.push(EnumDescriptorProto {
+        name: Some("Kind".to_string()),
+        value: vec![EnumValueDescriptorProto {
+            name: Some("KIND_UNSPECIFIED".to_string()),
+            number: Some(0),
+            ..EnumValueDescriptorProto::default()
+        }],
+        ..EnumDescriptorProto::default()
+    });
     let response = crate::respond_with_bytes(&request, &request.encode_to_vec());
     match response.error {
         Some(e) => Err(e),
@@ -357,13 +373,31 @@ fn one_declaration_per_file_writes_the_messages_apart_and_the_probe_whole() {
     let names: Vec<&str> = base.keys().map(String::as_str).collect();
     assert_eq!(
         names,
-        ["_layout_probe.mojo", "_parts/thing__Thing_decl.mojo", "_parts/thing__Thing_next.mojo", "thing.mojo"]
+        [
+            "_layout_probe.mojo",
+            "_parts/thing__Kind_decl.mojo",
+            "_parts/thing__Kind_next.mojo",
+            "_parts/thing__Thing_decl.mojo",
+            "_parts/thing__Thing_next.mojo",
+            "thing.mojo",
+        ]
     );
     // A new field changes the message's own file (and the probe, which pins
     // its input).
     let changed = by_name(per_declaration(true, "Thing").unwrap());
     let differ: Vec<&str> = base.iter().filter(|(k, v)| changed[*k] != **v).map(|(k, _)| k.as_str()).collect();
     assert_eq!(differ, ["_layout_probe.mojo", "_parts/thing__Thing_decl.mojo"]);
+}
+
+#[test]
+fn a_message_file_imports_the_enum_it_uses_from_the_enum_s_file() {
+    let files = by_name(per_declaration(false, "Thing").unwrap());
+    let thing = &files["_parts/thing__Thing_decl.mojo"];
+    let siblings: Vec<&str> = thing.lines().filter(|l| l.starts_with("from .")).collect();
+    assert_eq!(siblings, ["from .thing__Kind_decl import Kind"]);
+    let kind = &files["_parts/thing__Kind_decl.mojo"];
+    assert!(kind.contains("\nstruct Kind"), "{kind}");
+    assert!(!kind.lines().any(|l| l.starts_with("from .")), "{kind}");
 }
 
 #[test]
