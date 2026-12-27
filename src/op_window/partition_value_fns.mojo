@@ -19,7 +19,9 @@
 #     NULL rows; NULL when the frame has fewer than n rows.
 #
 # All five RESPECT NULLS (§9.10): a source row whose value is NULL answers
-# NULL. Value columns: INT64, FLOAT64, STRING; another type raises.
+# NULL. Value columns: INT64, FLOAT64, STRING and TIMESTAMP of any unit (read
+# through its int64 storage; the answer keeps the column's type, and a
+# non-NULL default raises); another type raises.
 # =============================================================================
 
 from arrow.arrow_types import ArrowType
@@ -110,14 +112,14 @@ def _value_sources(
     return src^
 
 
-def _gather_numeric[
+def _gather_array[
     dt: DType
 ](
     col: Column[HeapRegion],
     src: List[Int],
     has_default: Bool,
     default_value: Scalar[dt],
-) raises -> Column[HeapRegion]:
+) raises -> PrimitiveArray[dt]:
     """Copy `col` at the rows of `src`; `_NO_ROW` takes the default or NULL."""
     var n = len(src)
     var in_nulls = col.has_validity_buffer()
@@ -145,7 +147,21 @@ def _gather_numeric[
             arr._set_null(i)
         else:
             arr.store[1](i, col._data.get_typed[Scalar[dt]](col._offset + r))
-    return Column.from_primitive[dt](arr)
+    return arr^
+
+
+def _gather_numeric[
+    dt: DType
+](
+    col: Column[HeapRegion],
+    src: List[Int],
+    has_default: Bool,
+    default_value: Scalar[dt],
+) raises -> Column[HeapRegion]:
+    """`_gather_array` as a column of the storage type's own arrow type."""
+    return Column.from_primitive[dt](
+        _gather_array[dt](col, src, has_default, default_value)
+    )
 
 
 def _gather_string(
@@ -215,8 +231,19 @@ def eval_value_fn(
         if has_default:
             dvs = expr.default_value.string_val.copy()
         return _gather_string(col, src, has_default, dvs)
+    elif col.arrow_type.is_timestamp():
+        if has_default:
+            raise Error(
+                "partition_value_fns: a default is not served over a "
+                + String(col.arrow_type)
+                + " column"
+            )
+        return Column.from_primitive_with_arrow_type[DType.int64](
+            _gather_array[DType.int64](col, src, False, Int64(0)),
+            col.arrow_type,
+        )
     raise Error(
         "partition_value_fns: unsupported value column type "
         + String(col.arrow_type)
-        + " (INT64, FLOAT64 and STRING are served)"
+        + " (INT64, FLOAT64, STRING and TIMESTAMP are served)"
     )
