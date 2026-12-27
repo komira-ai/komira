@@ -1,6 +1,6 @@
 # How do I keep history of changing rows (slowly changing dimension)?
 
-Build the history rows in SQL with komira (`lag` finds each change, `lead` gives each version its end day), take them as Arrow, store them with the database's own driver (`sqlite3` ships with Python), and read the table back with `komira.read_sql_table`.
+Build the history rows in SQL with komira (`lag` finds each change, `lead` gives each version its end day), take them as Arrow, store them with the database's own driver (`sqlite3` ships with Python), and read the table back with `komira.read_sql_table`. On the frames the same steps are `groupby("customer")["tier"].shift()`, a filter, and `shift(-1)` over the kept rows (pandas-shaped), or `shift().over("customer")` (polars-shaped), on a frame sorted by customer and day.
 
 The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
@@ -16,7 +16,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 
 - How do I compare each row with the previous row (lag, lead, change)? (rank 77, works; no page yet)
 - How do I upsert rows into a database table? (rank 85, gap; no page yet)
-- How do I append rows to an existing database table? (rank 88, gap; no page yet)
+- [How do I append rows to an existing database table?](../88-append-rows-existing-database-table/page.md) (rank 88, partial)
 - How do I read a JSON file and write the records to a database? (rank 22, partial)
 - [How do I read a whole table from Postgres, MySQL or SQLite?](../86-read-whole-table-postgres-mysql-sqlite/page.md) (rank 86, partial)
 - How do I compare two datasets and show the differences? (rank 70, works)

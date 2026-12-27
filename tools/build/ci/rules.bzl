@@ -101,6 +101,7 @@ EXCLUDED = [
     ("komira//node/docs/tasks:docs_mcp", _MCP_OFF),
     ("komira//python/docs/tasks:docs_mcp", _MCP_OFF),
     ("komira//skills/komira:docs_mcp", _MCP_OFF),
+    ("komira//src/db_source_postgres:db_source_postgres_integration", "komira's Postgres scan kinds against the pinned PostgreSQL server it starts, held to the pinned DuckDB's postgres extension: a named integration target that runs on the farm and never in the pull request's check (B9; docs/design/database_source.md, \"What runs on the farm outside the check\"); it is run on request (`./buck2 test komira//src/db_source_postgres:db_source_postgres_integration`), and the same kinds are held against the fake server in the check by db_source_postgres's welded tests"),
     ("komira//third_party/python/...", "the pinned CPython and wheels: inputs of Python tests only"),
     ("tests//functional/surface_capability_matrix/src/tests/e2e/pandas_e2e:test_mac", "the surface capability matrix's fixture of a test incompatible with Linux (its negative `incompatible`): the lint only analyses it, and a change that selects it by name, such as one to src/scip_mojo/libraries.bzl, would fail the Linux build as incompatible"),
     ("komira//release/ci/tests:", "py_test of the CI scripts, not of the Python SDK"),
@@ -130,6 +131,9 @@ EXCLUDED = [
     ("komira//node:install_test_macos_arm64", "the npm packages' macOS arm64 install test: it runs on the farm's macOS workers in npm.yml (job build-macos-arm64), and never in a pull request (the Linux install test, //node:install_test, is the aggregate's); release-macos.yml's last step configures and analyses it (release/darwin_analysis.bxl)"),
     ("komira//release:npm_packages_macos_arm64", "the npm release set with the macOS arm64 package, which its transition configures for darwin-arm64, so it needs the macOS execution platform that only npm.yml's macOS job registers (and it is incompatible without -c komira_release.mac_tree=true); release-macos.yml's last step configures and analyses it (release/darwin_analysis.bxl), and its Linux half is the aggregate's (//release:npm_packages, //node:package_with_macos_arm64)"),
     ("komira//src/tests/e2e/komira_tls_interop_e2e:test_komira_client_vs_cpython_server", "runs a CPython peer, not a test of the Python SDK"),
+    ("komira//third_party/duckdb:postgres_scanner.duckdb_extension.gz", "the pinned DuckDB postgres extension, which only komira//src/db_source_postgres:db_source_postgres_integration (above) loads"),
+    ("komira//third_party/duckdb:postgres_scanner_extension", "the pinned DuckDB postgres extension, unpacked, which only komira//src/db_source_postgres:db_source_postgres_integration (above) loads"),
+    ("komira//third_party/postgresql/...", "the pinned PostgreSQL server and its libraries, which only komira//src/db_source_postgres:db_source_postgres_integration (above) runs"),
     ("komira//src/tests/e2e/komira_tls_interop_e2e:test_cpython_client_vs_komira_server", "runs a CPython peer, not a test of the Python SDK"),
     ("komira//src/tests/e2e/komira_tls_interop_e2e:test_komira_client_refuses_cpython_server", "runs a CPython peer, not a test of the Python SDK"),
 ]
