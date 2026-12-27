@@ -195,6 +195,17 @@ WeldedTestsInfo = provider(fields = {
     "srcs": provider_field(list[Artifact]),
 })
 
+# The directories of shared libraries the runs of a target are given as
+# `--lib-dir` (system_libs.bzl), as the rule resolved them: for a mojo_library
+# its own `lib_dirs`, those its `deps` carry and those its `test_deps` carry,
+# which its MojoInfo.system_libs leaves out; for a mojo_test and a
+# mojo_shared_lib those of `deps`; for an adopted library those of `lib` and
+# `deps`. The graph check libkomira_engine_free
+# (tools/build/selftest/graph/libkomira_loads.zig) reads it.
+MojoRunLibsInfo = provider(fields = {
+    "dirs": provider_field(list[Artifact]),
+})
+
 def welded_tests_info(srcs):
     """WeldedTestsInfo of `srcs`, the test source artifacts a target runs."""
     return WeldedTestsInfo(srcs = [s for s in srcs if s.is_source])

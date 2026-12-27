@@ -23,6 +23,19 @@
 #                     staged for the checker to read; and the allowlist. The
 #                     checker refuses Python outside the allowlist
 #                     (graph_checks.zig).
+#   libkomira_engine_free
+#                     the targets of the check's patterns whose runs are given
+#                     a directory that one of its `library` targets makes
+#                     (MojoRunLibsInfo, as the rule resolved it), and their
+#                     configured closure: each edge by raw label, with whether
+#                     the dependency is one of `deps`, of `test_deps` or
+#                     neither, and each Mojo library's import name. Their test
+#                     files and the allowlist are staged for the checker to
+#                     read (libkomira_loads.zig).
+#   libkomira_no_cycle
+#                     the unconfigured closure of the check's `library` targets:
+#                     every edge, whichever branch of a `select` or attribute it
+#                     is in (libkomira_loads.zig).
 #   readme_coverage   the targets of the check's patterns that are
 #                     mojo_adopted_library, mojo_library or readme_e2e
 #                     targets (unconfigured: each one's rule kind, and
@@ -34,6 +47,7 @@
 #                     is not the text they make (readme_coverage.zig).
 
 load("@komira//tools/build/lint:doc_tree.bzl", "DocTreeInfo")
+load("@komira//tools/build/mojo:providers.bzl", "MojoRunLibsInfo", "WeldedTestsInfo")
 load("@komira//tools/build/selftest/graph:graph_check_info.bzl", "GraphCheckInfo")
 
 def _closure_labels(ctx, info, _actions):
@@ -127,7 +141,70 @@ def _readme_coverage(ctx, info, actions):
     scan_dir = actions.symlinked_dir("graph_check/{}.scan".format(info.check), scan)
     return struct(facts = sorted(facts), args = ["--scan", scan_dir])
 
+# The rules that make a Mojo library: what one compiles against is its `deps`.
+_MOJO_LIBRARIES = ["_adopted", "mojo_library_rule"]
+
+def _dep_attr(node, name):
+    """The raw labels in the attribute `name` of the configured `node`, a list of dependencies; none without it."""
+    value = node.attrs_lazy().get(name)
+    return {str(d.raw_target()): True for d in value.value()} if value != None else {}
+
+def _libkomira_engine_free(ctx, info, actions):
+    library = {l: True for l in info.library}
+    universe = "(" + " + ".join(["(" + p + ")" for p in info.targets]) + ")"
+    # Only a target that depends on the library can be given its directory.
+    dependents = ctx.uquery().eval("rdeps({}, set({})) intersect {}".format(universe, " ".join(info.library), universe))
+    labels = [str(t.label) for t in dependents]
+    loaders = {}
+    facts = {}
+    scan = {}
+    if labels:
+        for label, result in ctx.analysis(ctx.cquery().eval("set({})".format(" ".join(labels)))).items():
+            providers = result.providers()
+            if MojoRunLibsInfo not in providers:
+                continue
+            if not any([d.owner != None and str(d.owner.raw_target()) in library for d in providers[MojoRunLibsInfo].dirs]):
+                continue
+            loader = str(label.raw_target())
+            loaders[loader] = True
+            facts["loader\t" + loader] = True
+            for s in providers[WeldedTestsInfo].srcs if WeldedTestsInfo in providers else []:
+                path = _path(ctx, s)
+                facts["test\t{}\t{}".format(loader, path)] = True
+                scan[path] = s
+    if loaders:
+        for t in ctx.cquery().eval("deps(set({}))".format(" ".join(loaders.keys()))):
+            label = str(t.label.raw_target())
+            if t.rule_type.split(":")[-1] in _MOJO_LIBRARIES:
+                name = t.attrs_lazy().get("import_name")
+                name = name.value() if name != None else None
+                facts["lib\t{}\t{}".format(label, name or t.label.name)] = True
+            deps, test_deps = _dep_attr(t, "deps") if _mojo(t) else {}, _dep_attr(t, "test_deps") if _mojo(t) else {}
+            for d in t.deps():
+                to = str(d.label.raw_target())
+                facts["edge\t{}\t{}\t{}".format(label, "deps" if to in deps else "test_deps" if to in test_deps else "other", to)] = True
+    if info.allow != None:
+        path = _path(ctx, info.allow)
+        facts["allow\t" + path] = True
+        scan[path] = info.allow
+    lines = ["library\t" + l for l in info.library] + ["engine\t" + l for l in info.engine] + ["scan\t" + p for p in scan] + facts.keys()
+    return struct(facts = sorted(lines), args = ["--scan", actions.symlinked_dir("graph_check/{}.scan".format(info.check), scan)])
+
+def _mojo(node):
+    """Whether `node` is a target of a Mojo rule, whose `deps` are a plain list of dependencies."""
+    kind = node.rule_type.split(":")[-1]
+    return kind in _MOJO_LIBRARIES or kind in ["mojo_shared_lib_rule", "mojo_test_rule"]
+
+def _libkomira_no_cycle(ctx, info, _actions):
+    facts = {"library\t" + l: True for l in info.library}
+    for t in ctx.uquery().eval("deps(set({}))".format(" ".join(info.library))):
+        for d in t.deps():
+            facts["edge\t{}\tother\t{}".format(t.label, d)] = True
+    return struct(facts = sorted(facts.keys()), args = [])
+
 _COLLECT = {
+    "libkomira_engine_free": _libkomira_engine_free,
+    "libkomira_no_cycle": _libkomira_no_cycle,
     "python_closure": _python_closure,
     "readme_coverage": _readme_coverage,
     "selftest_closure": _closure_labels,
@@ -164,7 +241,7 @@ def _check_impl(ctx):
     ctx.output.print("graph_check {}: {} facts of {}; checked: {}".format(
         info.label,
         len(facts),
-        " + ".join(info.targets),
+        " + ".join(info.targets or info.library),
         ctx.output.ensure(result),
     ))
 
