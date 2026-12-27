@@ -1,0 +1,31 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The server side of the S3 REST API, over any objectstore RefinedStore, and
+# FakeS3: s3_server over objectstore's shared in-memory store on a loopback
+# port, a fake S3 that checks every request's signature.
+mojo_library(
+    name = "s3_server",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
+        "//src/aws_core:aws_core",
+        "//src/crypto:crypto",
+        "//src/datetime:datetime",
+        "//src/encoding:encoding",
+        "//src/hashing:hashing",
+        "//src/http_core:http_core",
+        "//src/http_server:http_server",
+        "//src/objectstore:objectstore",
+        "//src/xml:xml",
+    ],
+    test_deps = [
+        "//src/objectstore_s3:objectstore_s3",
+        "//src/tests/conformance/komira_objectstore_conformance:komira_objectstore_conformance",
+    ],
+    test_srcs = [
+        "tests/test_s3_server_conformance.mojo",
+        "tests/test_s3_server_signatures.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
