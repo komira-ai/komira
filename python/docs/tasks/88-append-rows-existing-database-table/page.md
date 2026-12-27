@@ -17,7 +17,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 The Postgres form is the same call with a `postgresql://` string. This page stays `partial`: the form is tested against komira's fake Postgres server, and the task becomes `works` once the held integration run against a real Postgres server has passed.
 
 ```python ignore (needs a Postgres server, which the check does not have)
-added = df.to_sql("events", "postgresql://app@db.example.com/app", if_exists="append", index=False)
+added = df.to_sql("events", "postgresql://app:secret@db.example.com/app", if_exists="append", index=False)
 ```
 
 ## Related

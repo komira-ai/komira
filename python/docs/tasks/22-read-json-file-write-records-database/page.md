@@ -16,7 +16,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 The Postgres form is the same call with a `postgresql://` string; the records are written through komira's Postgres client with a binary `COPY`, in one transaction.
 
 ```python ignore (needs a Postgres server, which the check does not have)
-df.to_sql("events", "postgresql://app@db.example.com/app", index=False)
+df.to_sql("events", "postgresql://app:secret@db.example.com/app", index=False)
 ```
 
 ## Related

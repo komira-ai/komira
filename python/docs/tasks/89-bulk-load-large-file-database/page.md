@@ -17,7 +17,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 The Postgres form is the same call with a `postgresql://` string.
 
 ```python ignore (needs a Postgres server, which the check does not have)
-df[df["cents"] > 0].to_sql("sales", "postgresql://app@db.example.com/app", if_exists="append", index=False)
+df[df["cents"] > 0].to_sql("sales", "postgresql://app:secret@db.example.com/app", if_exists="append", index=False)
 ```
 
 ## Related
