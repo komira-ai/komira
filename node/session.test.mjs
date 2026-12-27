@@ -35,8 +35,8 @@ async function schemaOf(s) {
   return (await addon.parquetSchema(s, PARQUET)).toString('hex');
 }
 
-test('abiVersion is 1.15', () => {
-  assert.equal(addon.abiVersion(), 1015);
+test('abiVersion is 1.16', () => {
+  assert.equal(addon.abiVersion(), 1016);
 });
 
 test('a missing Parquet file rejects with an Error with status -3 and the last error text', async () => {

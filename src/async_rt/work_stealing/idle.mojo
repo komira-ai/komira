@@ -11,12 +11,17 @@
 #             took it off `sleepers`. A parked worker waits on its word
 #             through `wait_on_address` with no timeout, and never spins.
 #
-# `notify_one` wakes exactly one worker, the one that parked last, and only
-# when no worker is searching and some worker is parked; the worker it wakes
-# starts as a searcher. A worker may start searching only while fewer than
-# half of the workers search. Both checks are one compare-and-swap with the
-# change, so the count of searchers never passes half the workers (rounded
-# up), even when two workers race.
+# `notify_one` wakes exactly one worker, and only when no worker is searching
+# and some worker is parked; the worker it wakes starts as a searcher. It
+# wakes the worker that parked last, unless that one waits in the driver of
+# the shared reactor (shared_reactor.mojo) and another is parked: then it
+# wakes the one that parked before it, so that while any worker is parked,
+# one waits in the driver. A worker that waits in the driver is woken through
+# the driver's wake channel, one that waits on its word through the word.
+# A worker may start searching only while fewer than half of the workers
+# search. Both checks are one compare-and-swap with the change, so the count
+# of searchers never passes half the workers (rounded up), even when two
+# workers race.
 #
 # The handshake. A producer pushes its task, then reads `state` with a
 # read-modify-write (`notify_one`). A worker that parks changes `state` under
@@ -25,9 +30,18 @@
 # read-modify-writes are ordered: either the producer sees the parked worker
 # and wakes one, or the worker's look comes after the push and sees the task.
 #
+# The driver handshake. A worker that took the driver reads its word before
+# each wait in the driver; `notify_one` stores the word, then reads who holds
+# the driver. Both are sequentially consistent, so either the worker sees
+# its word cleared and does not wait, or `notify_one` sees it in the driver
+# and writes the wake channel.
+#
+# A worker that comes out of the driver with tasks it took from events, its
+# word still 1, takes itself off `sleepers` (`_unpark_self`).
+#
 # Every lock here is held only to change `state`, `sleepers` and the words
-# together; never across a system call. The wake (`wake_one_by_address`) runs
-# after the lock is released.
+# together; never across a system call. The wakes (`wake_one_by_address`, the
+# driver's wake channel) run after the lock is released.
 #
 # The idle state is reached through an `ArcPointer` that each thread holds
 # for itself; a function here takes that handle, never a `mut` reference to
@@ -51,6 +65,7 @@ from async_rt.runtime.wake_primitives import (
     wait_on_address,
     wake_one_by_address,
 )
+from async_rt.work_stealing.shared_reactor import SharedReactor
 
 
 comptime _SEARCH_MASK: UInt64 = 0xFFFF_FFFF
@@ -88,10 +103,14 @@ struct _Idle(Movable, Deinitable):
     # 1 once the runtime shuts down; a parked worker then stops waiting.
     var shutdown: OwnedPointer[AtomicI32]
     var searching_peak: OwnedPointer[AtomicI64]
+    # The runtime's shared reactor: who holds its driver, and its wake
+    # channel.
+    var reactor: SharedReactor
 
-    def __init__(out self, workers: Int):
+    def __init__(out self, workers: Int, var reactor: SharedReactor):
         """`workers` workers, none parked and none searching."""
         self.workers = workers
+        self.reactor = reactor^
         var raw = alloc[AtomicU64](1)
         # SAFETY: `raw` is a fresh allocation of one AtomicU64 that only this
         # constructor holds; it is initialised once and handed to the
@@ -114,8 +133,8 @@ struct _Idle(Movable, Deinitable):
 
 
 def _notify_one(mut idle: ArcPointer[_Idle]):
-    """Wake one parked worker, the one that parked last, unless a worker is
-    searching (it will find the work) or no worker is parked. The woken
+    """Wake one parked worker (`_take_sleeper` says which), unless a worker
+    is searching (it will find the work) or no worker is parked. The woken
     worker counts as unparked and searching from here on."""
     var n = idle[].workers
     var seen = idle[].state[].fetch_add(UInt64(0))
@@ -129,13 +148,52 @@ def _notify_one(mut idle: ArcPointer[_Idle]):
             break
         var expected = cur
         if idle[].state[].compare_exchange(expected, cur + _UNPARK_ONE + 1):
-            woken = idle[].sleepers.pop()
+            woken = _take_sleeper(idle)
             idle[].words[woken][].store(Int32(0))
             break
     idle[].lock.unlock()
     if woken >= 0:
         _raise_searching_peak(idle, 1)
         _ = wake_one_by_address(idle[].words[woken][])
+        if idle[].reactor._driver_holder() == woken:
+            idle[].reactor._wake_driver()
+
+
+def _take_sleeper(mut idle: ArcPointer[_Idle]) -> Int:
+    """Take the worker to wake off `sleepers`: the one that parked last,
+    or the one before it when the last waits in the driver. The caller
+    holds the lock, and `sleepers` is not empty."""
+    var last = len(idle[].sleepers) - 1
+    var k = last
+    if k > 0 and idle[].sleepers[k] == idle[].reactor._driver_holder():
+        k -= 1
+    var worker = idle[].sleepers[k]
+    for j in range(k, last):
+        idle[].sleepers[j] = idle[].sleepers[j + 1]
+    _ = idle[].sleepers.pop()
+    return worker
+
+
+def _unpark_self(mut idle: ArcPointer[_Idle], worker: Int) -> Bool:
+    """`worker`, back from the driver with tasks, takes itself off
+    `sleepers` and counts as unparked, not searching. False when a wake
+    took it off already (it is then counted searching), or the runtime has
+    shut down."""
+    idle[].lock.lock()
+    if idle[].words[worker][].load() != Int32(1):
+        idle[].lock.unlock()
+        return False
+    var last = len(idle[].sleepers) - 1
+    for k in range(last + 1):
+        if idle[].sleepers[k] == worker:
+            for j in range(k, last):
+                idle[].sleepers[j] = idle[].sleepers[j + 1]
+            _ = idle[].sleepers.pop()
+            break
+    idle[].words[worker][].store(Int32(0))
+    _ = idle[].state[].fetch_add(_UNPARK_ONE)
+    idle[].lock.unlock()
+    return True
 
 
 def _raise_searching_peak(mut idle: ArcPointer[_Idle], searching: Int):
@@ -221,6 +279,7 @@ def _shut_down_idle(mut idle: ArcPointer[_Idle]):
     idle[].lock.unlock()
     for w in range(idle[].workers):
         _ = wake_one_by_address(idle[].words[w][])
+    idle[].reactor._wake_driver()
 
 
 def _is_shut_down(idle: ArcPointer[_Idle]) -> Bool:
