@@ -159,6 +159,11 @@ credential, and the password sealed later is the session's value for both.
     (postgres_write_types.mojo) are the type plan and the tuples; the SQL is
     `pg_create_table_sql`, `pg_drop_table_sql`, `pg_delete_rows_sql`,
     `pg_table_columns_sql` and `pg_copy_in_sql` (postgres_write_sql.mojo).
+- `db_source_postgres_integration` (`integration/`, not in the package) reads
+  both kinds against the pinned PostgreSQL server it starts, and holds the
+  types and values to the pinned DuckDB's postgres extension over the same
+  tables. It runs on the farm by `./buck2 test` of that target, never in
+  the pull request's check.
 - `postgres_scan_identity_corpus()` lists what makes two scans of a kind
   different, for core's identity audit.
 - `postgres_split` is the arithmetic of the splits (`pg_table_split_count`,
