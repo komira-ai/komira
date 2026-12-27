@@ -22,7 +22,7 @@ from std.sys import CompilationTarget
 from arrow.table import Table
 from komira_plan_harness.door_ffi import DOOR_OK, DoorLibrary, DoorSession
 
-comptime KOMIRA_ABI = 1016
+comptime KOMIRA_ABI = 1017
 """The ABI version (major * 1000 + minor) of the libkomira this tree builds:
 the `version` line of src/so/abi/komira.tsv. The version is held exactly, so a
 change that raises it raises this too, and the tests of this package fail
