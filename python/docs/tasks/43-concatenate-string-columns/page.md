@@ -1,16 +1,14 @@
 # How do I concatenate string columns?
 
-On the pandas-shaped frame, `+` joins string columns and text row by row, and `Series.str.cat` joins a column with others and a separator; a missing value gives a missing result, as in pandas. On the polars-shaped frame, `concat_str` does the same and can skip a missing value.
+On the polars-shaped frame `concat_str([...], separator=" ")` joins columns with a separator, and with `ignore_nulls=True` skips a missing one; on the pandas-shaped frame `+` joins string columns.
 
 The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
-- `+` on string Series and `str.cat(others, sep=...)` give a missing value where any side is missing, as pandas does. The CSV reader reads Bo's empty middle field as missing, so his `full` is `None`.
-- `str.cat`'s `na_rep` puts the given text in place of a missing value, so Bo's `full_or_dash` is `'Bo - Lee'`.
-- `others` is a Series of the same frame, or a list of them. `str.cat()` with no `others` would reduce a whole column to one string, and is refused by name.
-- `+` of a string Series and a number raises `TypeError`, as in pandas. Convert the number to text first.
-- On the polars-shaped frame `+` and `concat_str` also give a missing value where any part is missing; `concat_str(..., ignore_nulls=True)` skips a missing part, which is why Bo's name in expected_output.txt has no double space.
+- `concat_str(..., ignore_nulls=True)` skips a missing value and leaves out the separator for it, which is why `'Bo Lee'` in expected_output.txt has no double space. Without `ignore_nulls`, a row with a missing part is missing.
+- On the pandas-shaped frame `+` of string columns, and `df["first"].str.cat([df["middle"], df["last"]], sep=" ")`, give a missing value where any part is missing, as pandas does; `str.cat(..., na_rep="")` puts a stand-in in its place, and the separators beside it stay. On the polars-shaped frame `+` of string columns does the same.
+- `select` keeps only the columns it names; `with_columns` adds the joined column beside the others.
 
 ## Related
 
