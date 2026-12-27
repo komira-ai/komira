@@ -2,8 +2,8 @@
 # arrow/write_target.mojo — WHERE A QUERY'S ROWS GO.
 # =============================================================================
 #
-# `(path, format, compression)`. Three fields, one struct, and the two
-# enumerations they name.
+# `(path, format, compression, partition columns)`. Four fields, one struct,
+# and the two enumerations they name.
 #
 # ★ WHY THIS IS IN `arrow` AND NOT BESIDE THE SQL PARSER THAT USES IT.
 # `WFMT_*` and `WCOMP_*` are not a SQL-frontend detail: `komira.plan.v1.WirePlanEnvelope`
@@ -136,7 +136,6 @@ def write_target_supported(fmt: UInt8, codec: UInt8) -> Bool:
     return False
 
 
-@fieldwise_init
 struct WriteTarget(Copyable, Movable, Deinitable):
     """WHERE A QUERY'S ROWS GO — the whole of it.
 
@@ -165,24 +164,59 @@ struct WriteTarget(Copyable, Movable, Deinitable):
                see.
         fmt:   a `WFMT_*` code.
         codec: a `WCOMP_*` code.
+        partition_by: the columns of a Hive-partitioned write, one directory
+               level each, in this order, named as the plan's output names
+               them (`WireWriteTarget.partition_by`). Empty: one file at
+               `path`. Not empty: `path` is a directory.
     """
 
     var path: String
     var fmt: UInt8
     var codec: UInt8
+    var partition_by: List[String]
+
+    def __init__(out self, var path: String, fmt: UInt8, codec: UInt8):
+        """One file at `path`: no partition columns."""
+        self.path = path^
+        self.fmt = fmt
+        self.codec = codec
+        self.partition_by = List[String]()
+
+    def __init__(
+        out self,
+        var path: String,
+        fmt: UInt8,
+        codec: UInt8,
+        var partition_by: List[String],
+    ):
+        """A directory at `path` partitioned by `partition_by` (one file at
+        `path` when the list is empty)."""
+        self.path = path^
+        self.fmt = fmt
+        self.codec = codec
+        self.partition_by = partition_by^
 
     def copy(self) -> Self:
-        return Self(self.path, self.fmt, self.codec)
+        return Self(self.path, self.fmt, self.codec, self.partition_by.copy())
 
     def describe(self) -> String:
         """`'/tmp/x.parquet' (FORMAT 'parquet', COMPRESSION 'uncompressed')` —
-        the SQL spelling, for diagnostics. Reads back as the COPY that would
-        have produced it, which is what a reader needs when a refusal names a
-        destination."""
-        return (
+        the SQL spelling, for diagnostics, with `, PARTITION_BY (a, b)` before
+        the closing parenthesis when the write is partitioned. Reads back as
+        the COPY that would have produced it, which is what a reader needs
+        when a refusal names a destination."""
+        var s = (
             String("'") + self.path + String("' (FORMAT '")
             + String(write_format_name(self.fmt))
             + String("', COMPRESSION '")
             + String(write_codec_name(self.codec))
-            + String("')")
+            + String("'")
         )
+        if len(self.partition_by) > 0:
+            s += ", PARTITION_BY ("
+            for i in range(len(self.partition_by)):
+                if i > 0:
+                    s += ", "
+                s += self.partition_by[i]
+            s += ")"
+        return s + ")"

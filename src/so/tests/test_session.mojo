@@ -19,12 +19,16 @@
 # front-end prefixes, an upper-case word of two or more parts followed by ": ",
 # and the texts that have none (no prefix, one part, lower case, no colon-space,
 # a trailing underscore, an empty text). step_number: each of the five step
-# names and an unknown one.
+# names and an unknown one. refuse_at_bind answers -3 and stores the error's
+# text at step bind with its code; refuse_too_large answers -5 and stores
+# "<refusal> is above 67108864 bytes" with no step and no code.
 from std.testing import assert_equal, assert_false, assert_true
 
 from sdk_exec.engine_options import EngineOptions
 
 from so import (
+    KOMIRA_ERR_ENGINE,
+    KOMIRA_ERR_TOO_LARGE,
     KOMIRA_STEP_BIND,
     KOMIRA_STEP_EXECUTE,
     KOMIRA_STEP_LOWER,
@@ -99,6 +103,25 @@ def test_set_refusal_records_step_and_code() raises:
     s.set_refusal(String("execute"), String("[Processor] boom"))
     assert_equal(s.last_error(), String("execute: [Processor] boom"))
     assert_equal(s.last_error_step(), KOMIRA_STEP_EXECUTE)
+    assert_equal(s.last_error_code(), String(""))
+
+
+def test_refuse_at_bind_stores_the_error_at_step_bind() raises:
+    var s = Session()
+    var status = s.refuse_at_bind(Error("SQL bind error: read_orc('x.orc') cannot read the file's footer: gone"))
+    assert_equal(status, KOMIRA_ERR_ENGINE)
+    assert_equal(s.last_error(), String("SQL bind error: read_orc('x.orc') cannot read the file's footer: gone"))
+    assert_equal(s.last_error_step(), KOMIRA_STEP_BIND)
+    assert_equal(s.last_error_code(), String("SQL_BIND_ERROR"))
+
+
+def test_refuse_too_large_names_the_input_and_the_bound() raises:
+    var s = Session()
+    s.set_refusal(String("bind"), String("SQL bind error: x"))
+    var status = s.refuse_too_large(String("komira_plan_render: plan_len"))
+    assert_equal(status, KOMIRA_ERR_TOO_LARGE)
+    assert_equal(s.last_error(), String("komira_plan_render: plan_len is above 67108864 bytes"))
+    assert_equal(s.last_error_step(), KOMIRA_STEP_NONE)
     assert_equal(s.last_error_code(), String(""))
 
 
@@ -293,6 +316,8 @@ def main() raises:
     test_fresh_session_has_no_step_or_code()
     test_set_error_records_step_and_code()
     test_set_refusal_records_step_and_code()
+    test_refuse_at_bind_stores_the_error_at_step_bind()
+    test_refuse_too_large_names_the_input_and_the_bound()
     test_clear_error_resets_step_and_code()
     test_move_keeps_step_and_code()
     test_error_code_sql_prefixes()

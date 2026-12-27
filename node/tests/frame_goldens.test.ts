@@ -7,7 +7,8 @@
 // opens, so no library is loaded: the trips table's schema as libkomira's
 // komira_parquet_schema writes it, or, for a program of its CSV or NDJSON
 // copy, a binding of TEXT_COLUMNS of the kind komira_csv_binding and
-// komira_json_binding write; the events table's schema for a program of it.
+// komira_json_binding write; the events or the amounts
+// table's schema for a program of it.
 // A sink program's golden is the plan its sink hands the plan door, writing
 // to a stand-in path no test writes: the plan's envelope with a write target.
 
@@ -22,7 +23,7 @@ import * as k from "../src/index.ts";
 import { field } from "../src/plan_tree.ts";
 import { arrowId, decode, encode, type ArrowName, type Message } from "../src/plan_wire.ts";
 import type { SourceReader } from "../src/scan.ts";
-import { CSV_SEPARATOR, EVENTS_COLUMNS, PROGRAMS as FRAME_PROGRAMS, TEXT_COLUMNS, TRIPS_COLUMNS, type Program } from "./frame_programs.ts";
+import { AMOUNTS_COLUMNS, CSV_SEPARATOR, EVENTS_COLUMNS, PROGRAMS as FRAME_PROGRAMS, TEXT_COLUMNS, TRIPS_COLUMNS, type Program } from "./frame_programs.ts";
 import { ROOT } from "./helpers.ts";
 import { RESHAPE_PROGRAMS, type ReshapeProgram } from "./reshape_programs.ts";
 
@@ -32,6 +33,8 @@ const GOLDEN = path.join(ROOT, "fixtures", "frame_plans");
 
 /** The trips table's path in every golden; never opened. */
 const PATH = "/stand-in/trips.parquet";
+/** The amounts table's path in every golden; never opened. */
+const AMOUNTS_PATH = "/stand-in/amounts.parquet";
 /** The events table's path in every golden; never opened. */
 const EVENTS_PATH = "/stand-in/events.parquet";
 /** The file each sink writes in every golden; never written. */
@@ -50,12 +53,22 @@ function binding(path: string, kind: "csv" | "json", orientation: number): Uint8
   return encode("WireScanBinding", { kind_name: kind, name: path, schema: { fields }, variant_tag: VARIANT[kind], orientation });
 }
 
-/** komira_parquet_schema's answer for PATH and EVENTS_PATH: each column nullable, as a Parquet file's optional columns are. */
+/** The columns of each Parquet table by its path. */
+const TABLES = new Map([
+  [AMOUNTS_PATH, AMOUNTS_COLUMNS],
+  [EVENTS_PATH, EVENTS_COLUMNS],
+  [PATH, TRIPS_COLUMNS],
+]);
+
+/** komira_parquet_schema's answer for the path of one of TABLES: each column nullable, as a Parquet file's optional columns are. */
 const READER: SourceReader = {
   parquetSchema: (p) => {
-    assert.ok(p === PATH || p === EVENTS_PATH, p);
-    const columns = p === PATH ? TRIPS_COLUMNS : EVENTS_COLUMNS;
-    const fields = columns.map(([name, type]) => field(name, arrowId(type as ArrowName), true));
+    const columns = TABLES.get(p);
+    assert.ok(columns !== undefined, p);
+    const fields = columns.map(([name, type]) => {
+      const f = field(name, arrowId(type as ArrowName), true);
+      return type === "decimal128" ? { ...f, decimal_precision: 10n, decimal_scale: 2n } : f;
+    });
     return Promise.resolve(encode("WireSchema", { fields }));
   },
   parquetSource: () => assert.fail("a scan of one file reads no many-file source"),
@@ -77,6 +90,7 @@ function bytesOf(name: string): Promise<Uint8Array> {
   const program = PROGRAMS[name];
   assert.ok(program !== undefined, name);
   const scans = {
+    amounts: () => k.scanParquet(AMOUNTS_PATH),
     csv: () => k.scanCsv(CSV_PATH, { sep: CSV_SEPARATOR }),
     events: () => k.scanParquet(EVENTS_PATH),
     ndjson: () => k.scanNdjson(NDJSON_PATH),

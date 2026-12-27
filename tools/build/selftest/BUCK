@@ -141,6 +141,8 @@ selftest_scenario(name = "planted_red_builds_abi_golden")
 
 selftest_scenario(name = "red_builds_mojo_compile_refusals")
 
+selftest_scenario(name = "red_builds_mopm_build_parity")
+
 selftest_scenario(name = "red_builds_password_iterations")
 
 selftest_scenario(name = "analysis_refusals_rust")
