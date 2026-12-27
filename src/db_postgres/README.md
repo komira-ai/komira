@@ -23,7 +23,9 @@ The Postgres driver for `db`, over its own pgwire v3 client.
   `pg_describe_columns` reads the columns a SELECT returns, `pg_copy_columns`
   maps their types (refusing a type komira does not read, by name), and the
   reactor-driven `PgCopyOutOp` runs `COPY (...) TO STDOUT (FORMAT binary)`
-  and hands its rows out in `PgCopyBatch`es, decoded by `PgCopyFrame`.
+  and hands its rows out in `PgCopyBatch`es, decoded by `PgCopyFrame`. A
+  `bpchar` (`char(n)`) value is read without its trailing spaces, as DuckDB's
+  postgres extension reads it; a `text` or `varchar` value keeps them.
   `pg_cancel` cancels the statement a session runs, with the `PgCancelKey`
   its startup kept.
 

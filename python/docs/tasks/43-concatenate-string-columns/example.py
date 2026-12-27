@@ -10,18 +10,17 @@ Path("people.csv").write_text(
     "3,Cy,R,Ito\n"
 )
 
-with komira.Session() as s:
-    s.register_csv("people", "people.csv")
+# polars-shaped: concat_str joins the columns with a separator.
+lf = kpl.scan_csv("people.csv")
+full = lf.select("id", kpl.concat_str(["first", "last"], separator=" ").alias("name")).sort("id")
+print(full.collect().to_arrow().to_pylist())
 
-    # concat joins the values as they are.
-    full = s.sql("SELECT id, concat(first, ' ', last) AS name FROM people ORDER BY id")
-    print(full.to_arrow().to_pylist())
-
-    # concat_ws puts a separator between the values and skips a missing one.
-    spaced = s.sql(
-        "SELECT id, concat_ws(' ', first, middle, last) AS name FROM people ORDER BY id"
-    )
-    print(spaced.to_arrow().to_pylist())
+# ignore_nulls=True skips a missing value and the separator beside it, so Bo,
+# who has no middle name, gets no double space.
+spaced = lf.select(
+    "id", kpl.concat_str(["first", "middle", "last"], separator=" ", ignore_nulls=True).alias("name")
+).sort("id")
+print(spaced.collect().to_arrow().to_pylist())
 
 # pandas-shaped: + joins string columns, and a row with a missing value is
 # missing, as in pandas.
@@ -29,10 +28,9 @@ df = komira.read_csv("people.csv")
 df["name"] = df["first"] + " " + df["last"]
 print(df.sort_values("id")[["id", "name"]].materialize().to_arrow().to_pylist())
 
-# polars-shaped: concat_str with ignore_nulls=True skips a missing value, as
-# concat_ws does.
-lf = kpl.scan_csv("people.csv")
-spaced = lf.select(
-    "id", kpl.concat_str(["first", "middle", "last"], separator=" ", ignore_nulls=True).alias("name")
-).sort("id")
-print(spaced.collect().to_arrow().to_pylist())
+# with_columns adds the joined column beside the others; select keeps the two
+# to print.
+named = lf.with_columns(
+    kpl.concat_str(["first", "middle", "last"], separator=" ", ignore_nulls=True).alias("name")
+)
+print(named.select("id", "name").sort("id").collect().to_arrow().to_pylist())

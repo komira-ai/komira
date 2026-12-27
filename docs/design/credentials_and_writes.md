@@ -616,9 +616,10 @@ message WireWriteTarget {
     - an `IcebergTableRef`, whose catalog holds `access`.
   - Consequences, the same number and rule as the Iceberg design's:
     - a scan-only Iceberg plan, a `COPY ... TO 's3://...'` and an Iceberg write all declare 6;
-    - 6 is in the accepted set, which is `{4, 5, 6, 7}`: 7 is a write with partition columns
-      (`WireWriteTarget.partition_by`), and such a write declares 7, the highest floor, even when it
-      also carries an access;
+    - 6 is in the accepted set, which is `{4, 5, 6, 7, 8}`: 7 is a write with partition columns
+      (`WireWriteTarget.partition_by`), and such a write declares 7 even when it also carries an
+      access; 8 is a write to a database table (`WireWriteTarget.database`,
+      [database_table_write.md](database_table_write.md)), the highest floor;
     - an understated version is refused, and an overstated one is accepted, as today.
   - An older reader therefore refuses such a plan by name instead of dropping the field.
   - That version raise is a deliberate exception to B8's "no version floor". It is the same exception
@@ -1110,7 +1111,7 @@ var result = session.sql("SELECT * FROM sales_catalog.sales.orders LIMIT 10")
 | bindings | `komira_add_sql_binding`, `Session.add_sql_binding`, `sql` with call bindings and the unnamed source, `komira.files` for local files and frames, `BIND_NAME_UNBOUND`. `register_parquet` becomes `add_sql_binding` underneath, which fixes its re-registration defect |
 | object stores | credentials and their ABI calls; `WireSourceAccess` on the wire; the S3 read arm with `ambient`; `https://` reads; the S3 write arm; GCS and Azure reads. Built: the credential calls, the S3 and Azure read arms of a bound `files` source at ABI 1.10 (S3 with `AwsKeys`, Azure with `AzureKey`, `AzureSas` or `anonymous`), and the GCS read arm with `GcpToken`, which adds no ABI row; not built: `ambient`, `AwsProfile`, `GcpServiceAccount`, `https://` reads and every write |
 | catalogs | `komira.iceberg` and the Iceberg statements ([the Iceberg design](#reconciling-with-the-iceberg-design)) |
-| DataFrame surface | built: the pandas-shaped write terminals (`to_parquet`, `to_csv`, `to_json`) with `compression=`, through `komira_plan_stream`, which no longer refuses a write target. Built too: the polars-shaped `sink_parquet`, `sink_csv` and `sink_ndjson` of `komira.pl`. Built too: `komira.read_parquet` and `komira.pl.scan_parquet` take `komira.files` sources, bound on the session under a name (ABI 1.15). To come: `write_table`, and the CSV and JSON readers over object stores |
+| DataFrame surface | built: the pandas-shaped write terminals (`to_parquet`, `to_csv`, `to_json`) with `compression=`, through `komira_plan_stream`, which no longer refuses a write target. Built too: the polars-shaped `sink_parquet`, `sink_csv` and `sink_ndjson` of `komira.pl`. Built too: `komira.read_parquet` and `komira.pl.scan_parquet` take `komira.files` sources, bound on the session under a name (ABI 1.15). Built too: `to_sql`, which writes a table of a SQLite file ([database_table_write.md](database_table_write.md)). To come: `write_table`, and the CSV and JSON readers over object stores |
 | job manager | the resolver interface of decision 5, with its header check, kind check and endpoint allow-list; `DeclaredNeeds.credentials`; `PLAN_URL_QUERY_REFUSED` |
 
 Every step is additive:
