@@ -21,6 +21,9 @@ What it holds:
   ("average", a Float64), each ordered by the value (a computed one in a
   column of its own), its frame up to the row, under a CASE that is NULL
   where the value is; inside `over` it is partitioned by the keys;
+- `rank("ordinal")` is `row_number` ordered by the value, NULLs last, then
+  by the `order_by` of the `over` around it (with its `descending` and
+  `nulls_last`), else by the frame's sort, under the same CASE;
 - the output names and polars spellings of `over` and `rank`;
 - a window drops a sort just under the verb and sorts again on top, by the
   keys as the outputs name them, when the outputs keep every key; the order
@@ -287,6 +290,66 @@ def test_rank() raises:
     assert_equal(cast[0].partition_by[0].order_keys[0], "__komira_arg_0")
 
 
+def test_rank_ordinal_breaks_ties_in_the_order_rows_are_read() raises:
+    # The frame's sort, descending with NULLs last, after the value.
+    var p = _plan(_sorted(_one(WITH_COLUMNS, col("n").rank("ordinal", descending=True).alias("r")), "id", True))
+    var below = p.sort[0].child[0].copy()
+    var nodes = _ranked(below)
+    assert_equal(len(nodes), 1)
+    var node = nodes[0].partition_by[0].copy()
+    assert_equal(node.partition_exprs[0].func.value, WindowFn.PF_ROW_NUMBER)
+    assert_equal(node.partition_exprs[0].column, "")
+    assert_equal(len(node.partition_keys), 0)
+    assert_equal(len(node.order_keys), 2)
+    assert_equal(node.order_keys[0], "n")
+    assert_true(node.descending[0])
+    assert_false(node.nulls_first[0])
+    assert_equal(node.order_keys[1], "id")
+    assert_true(node.descending[1])
+    assert_false(node.nulls_first[1])
+    assert_equal(_names(p), "id:5 g:13? h:13? n:5? fare:12? city:13? r:5? ")
+    # NULL where the value is NULL.
+    var masked = _item(below, 6).when[0].copy()
+    assert_equal(masked.cases[0].condition[0].unary_op[0].child[0].col_ref.value().name, "n")
+    assert_equal(masked.cases[0].result[0].literal.value().null_dtype_code.value, 5)
+    # Inside `over`, its `order_by` with its flags on every key, on a frame
+    # with no sort.
+    var q = _plan(
+        _one(
+            WITH_COLUMNS,
+            col("n").rank("ordinal").over("g", order_by=["h", "id"], descending=True, nulls_last=True),
+        )
+    )
+    var over = _ranked(q)[0].partition_by[0].copy()
+    assert_equal(over.partition_keys[0], "g")
+    assert_equal(len(over.order_keys), 3)
+    assert_equal(over.order_keys[1], "h")
+    assert_equal(over.order_keys[2], "id")
+    assert_false(over.descending[0])
+    assert_true(over.descending[1])
+    assert_true(over.descending[2])
+    assert_false(over.nulls_first[1])
+    assert_false(over.nulls_first[2])
+    # The `order_by` of `over` stands in for the frame's sort; NULLs first
+    # unless `nulls_last`.
+    var r = _plan(_sorted(_one(WITH_COLUMNS, col("n").rank("ordinal").over("g", order_by=["h"])), "id"))
+    var by_h = _ranked(r.sort[0].child[0])[0].partition_by[0].copy()
+    assert_equal(len(by_h.order_keys), 2)
+    assert_equal(by_h.order_keys[1], "h")
+    assert_false(by_h.descending[1])
+    assert_true(by_h.nulls_first[1])
+    # `over` without `order_by`: the frame's sort, its NULLs where the sort
+    # puts them (last: `_sorted` sorts with nulls_last).
+    var s = _plan(_sorted(_one(WITH_COLUMNS, col("n").rank("ordinal").over("g")), "id"))
+    var by_id = _ranked(s.sort[0].child[0])[0].partition_by[0].copy()
+    assert_equal(by_id.partition_keys[0], "g")
+    assert_equal(by_id.order_keys[1], "id")
+    assert_false(by_id.nulls_first[1])
+    # The other methods keep the engine's default NULL placement.
+    var plain = _ranked(_plan(_one(WITH_COLUMNS, col("n").rank("min"))))[0].partition_by[0].copy()
+    assert_equal(len(plain.nulls_first), 0)
+
+
 def test_names_and_spelling() raises:
     assert_equal(output_name(col("n").sum().over("g")), "n")
     assert_equal(output_name(col("n").rank()), "n")
@@ -406,6 +469,18 @@ def test_rank_refusals() raises:
         "rank: method='random' breaks ties at random, and a plan has no row order; use method='min', 'max', 'dense' or 'average'",
     )
     _refused(_one(WITH_COLUMNS, col("n").rank(seed=1)), _U, "rank: seed= is for method='random', which is not supported")
+    # "ordinal" on a frame with no sort and no `order_by` around it; an
+    # `order_by` of another `over` of the verb is not its order.
+    _refused(
+        _one(WITH_COLUMNS, col("n").rank("ordinal")),
+        _U,
+        "with_columns: rank(method='ordinal') reads the rows in order, and a plan promises no row order unless it is sorted; sort(...) the frame first, or give the order with .over(..., order_by=...)",
+    )
+    _refused(
+        _two(SELECT, col("n").sum().over("g", order_by=["id"]), col("n").rank("ordinal").over("g").alias("r")),
+        _U,
+        "select: rank(method='ordinal') reads the rows in order, and a plan promises no row order unless it is sorted; sort(...) the frame first, or give the order with .over(..., order_by=...)",
+    )
     _refused(
         _one(WITH_COLUMNS, (col("n").sum() + 1).rank()),
         _U,
