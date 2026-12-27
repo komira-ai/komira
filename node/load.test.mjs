@@ -15,7 +15,6 @@ const fake = (name) => path.join(here, 'fake', name);
 test('the addon exposes exactly its calls', () => {
   assert.deepEqual(Object.keys(addon).sort(), [
     'abiVersion',
-    'addSqlBinding',
     'arrowClose',
     'arrowNextBatch',
     'arrowSchema',
@@ -31,10 +30,8 @@ test('the addon exposes exactly its calls', () => {
     'planRender',
     'planStream',
     'planStreamRun',
-    'registerParquet',
     'sealCredential',
     'sessionStats',
-    'sql',
   ]);
 });
 
@@ -42,7 +39,7 @@ test('before load, every call that needs the library says it is not loaded', () 
   for (const call of [
     () => addon.abiVersion(),
     () => addon.newSession(),
-    () => addon.sql(null, 'SELECT 1'),
+    () => addon.planStream(null, new Uint8Array()),
     () => addon.planStreamRun(null, new Uint8Array()),
   ]) {
     assert.throws(call, { code: 'KOMIRA_NOT_LOADED', message: /not loaded/ });
@@ -80,13 +77,6 @@ test('a library without komira_plan_render names the missing symbol', () => {
   assert.throws(() => addon.load(fake('libkomira_fake_no_render.so')), {
     code: 'KOMIRA_MISSING_SYMBOL',
     message: /no symbol komira_plan_render/,
-  });
-});
-
-test('a library whose minor promises komira_sql_stream (1.3) and lacks it names the missing symbol', () => {
-  assert.throws(() => addon.load(fake('libkomira_fake_v1_3_no_sql.so')), {
-    code: 'KOMIRA_MISSING_SYMBOL',
-    message: 'libkomira has no symbol komira_sql_stream',
   });
 });
 

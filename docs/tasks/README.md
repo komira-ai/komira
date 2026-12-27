@@ -65,8 +65,7 @@ In each tree (`<ext>` is the form's extension, `.sql`, `.py` or `.ts`):
 - `probe_<name><ext>` with `probe_<name>.error.txt` (optional, for a form that is `partial` only)
   is a probe: a program written the way the task would be done if komira could, and the one line it
   fails with today: `<Type>: <message>` of the exception in Python, `<name>: <message>` of the
-  error in TypeScript, and the engine's message alone in SQL (no error type, so that the Python and
-  the Node run hold the same line). A probe must fail with exactly that line. The day it runs to the end, its
+  error in TypeScript, and the engine's message alone in SQL (no error type). A probe must fail with exactly that line. The day it runs to the end, its
   target goes red, and the page, the catalogue record and the probe change together. A page need
   not show a probe.
 - `page.md` is the task's page in that form: its first line is `# ` and the question, then a
@@ -88,9 +87,9 @@ tool, `tools/build/readme_examples/task_page.zig`) holds it to these rules, each
 
 - the first line is `# ` and the task's question;
 - every file every page of its tree shows is the target of a link outside code and code spans: the
-  example and `expected_output.txt` by their names, and a shared file of the tree (`run_sql.py` and
-  `run_sql.ts` of the SQL tree) as the link its profile gives, `../run_sql.py` and
-  `../../../../node/docs/run_sql.ts`. A page that leaves out the link to such a file is refused;
+  example and `expected_output.txt` by their names, and a shared file of the tree (`run_sql.py` of
+  the SQL tree) as the link its profile gives, `../run_sql.py`. A page that leaves out the link to
+  such a file is refused;
 - a fence of any form's code word (`sql`, `python`, `typescript` or `mojo`) says
   `ignore (<reason>)` after its word, as ```` ```python ignore (needs a Postgres server, which the
   check does not have) ````: no run backs a block of code on a page. docblocks reads the reason,
@@ -109,12 +108,11 @@ written by hand and its examples are run by the inline README gate
 
 ## The SQL tree
 
-No program of its own runs a `.sql` file: an SDK's `sql()` does. Two short files, each kept once
-for the whole tree, run a task's `example.sql` statement by statement and print every result, and
-every SQL page links both:
-[python/docs/sql_tasks/run_sql.py](../../python/docs/sql_tasks/run_sql.py), with the Python
-package, and [node/docs/run_sql.ts](../../node/docs/run_sql.ts), with the TypeScript one. A reader
-copies what the tests ran.
+No program of its own runs a `.sql` file: the Python package's `sql()` does. One short file, kept
+once for the whole tree, runs a task's `example.sql` statement by statement and prints every result,
+and every SQL page links it:
+[python/docs/sql_tasks/run_sql.py](../../python/docs/sql_tasks/run_sql.py). A reader copies what
+the tests ran.
 
 - **One statement at a time.** Each file splits `example.sql` at every `;` that ends a line and
   hands each statement, without its `;`, to `sql()`. So an example ends every statement with `;` at
@@ -126,19 +124,18 @@ copies what the tests ran.
 - **What is printed.** For each statement, a line of its column names, then a line per row, the
   values separated by a tab and a null written `NULL`. A `COPY ... TO` answers its `Count` the same
   way.
-- **One expected output, held by both runs.** The Python run and the Node run each copy the task's
-  `example.sql` into a new empty directory, run their file there, and compare what it prints with the
-  one `expected_output.txt`. Python writes `True` and `7.0` where JavaScript writes `true` and `7`,
-  so a SQL example selects only integers and strings, and casts any other value to text in the query
+- **One expected output.** The Python run copies the task's `example.sql` into a new empty
+  directory, runs its file there, and compares what it prints with `expected_output.txt`. A SQL
+  example selects only integers and strings, and casts any other value to text in the query
   (`CAST(x AS VARCHAR)`).
 - **Inputs.** An example makes its input files itself, with `COPY (<query of literal rows>) TO
   '<file>'`, and reads them in the query (`read_csv('<file>')`). A task directory holds no input
   file.
 - **The page** links `example.sql` and `expected_output.txt`, then holds the steps that run them,
   which are the same on every SQL page and spelled once, as the `sql` profile's `steps` in
-  `profiles.zig` (every page holds them word for word), and link `run_sql.py` and `run_sql.ts`.
+  `profiles.zig` (every page holds them word for word), and link `run_sql.py`.
 - **A probe** is `probe_<name>.sql` with `probe_<name>.error.txt`, and the line is the engine's
-  message alone, with no error type, so that both runs hold it.
+  message alone, with no error type.
 
 ## What the pull request's check holds
 
@@ -174,11 +171,6 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
   - SQL, in Python (`task_examples` with `--run-sql`): the same wheel and environment, with
     `run_sql.py` run from a new empty directory that holds a copy of `example.sql`. A statement that
     fails is named as `example.sql: failed: <message>`, the engine's message.
-  - SQL, in TypeScript: one target for the whole tree, `//node/docs:sql_tasks` (`npm_sql_tasks`,
-    `node/task_examples.bzl`), installs the npm package as below, type-checks `run_sql.ts`, then runs
-    every directory's `example.sql` and probes through it, each from a new empty directory. It reads
-    the tree through `//python/docs/sql_tasks:node_tree`, its `.sql` and `.txt` files alone. A
-    failure names the directory's file under `python/docs/sql_tasks/`, as the Python run does.
   - TypeScript (`npm_task_examples`, `node/task_examples.bzl`; `node_act run-task-example`,
     `tools/build/node_tools`): the packed npm package, its platform package and the pinned
     `apache-arrow` closure installed with the pinned npm into an empty project, offline, with
@@ -220,11 +212,9 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
   targets below are roots of the check set of their own, one file each under
   `ci/roots/komira/python/docs/`.
 - Targets that prove these runs can fail. Each passes only when its run fails with the exact line:
-  - SQL, with fixtures from `python/tests/fixtures/` and `node/tests/fixtures/`:
+  - SQL, with fixtures from `python/tests/fixtures/`:
     `//python/docs/sql_tasks:refuses_wrong_expected_output`, `:refuses_example_that_fails`,
-    `:refuses_probe_that_runs` and `:refuses_probe_with_another_error`; and
-    `//node/docs:refuses_sql_output_that_differs` (a statement that selects a boolean, which the
-    two runs print differently) and `//node/docs:refuses_sql_wrong_expected_output`;
+    `:refuses_probe_that_runs` and `:refuses_probe_with_another_error`;
   - Python: `refuses_wrong_expected_output` (rank 1's example against an expected output that
     differs in one line), `refuses_example_that_raises`, `refuses_probe_that_runs` and
     `refuses_probe_with_another_error`; and, for `:frames_only` below,
@@ -247,7 +237,7 @@ change to one directory reaches no other. After merge, `release-macos.yml` build
 example that cannot run on macOS by design says so on its page; none does today. The SQL tree's
 Python runs have twins too, `//python/docs/sql_tasks:<rank>-<slug>_macos_arm64`, which only
 `release-macos.yml` builds, after merge, as `//python/docs/sql_tasks:examples_macos_arm64`. The
-TypeScript examples, and the Node run of the SQL tree, have no macOS run yet.
+TypeScript examples have no macOS run yet.
 
 The TypeScript examples also run against the package as anyone installs it:
 `//node/docs/tasks:install_from_registry` serves the npm tarballs from a loopback registry, runs

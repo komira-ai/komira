@@ -23,7 +23,7 @@
 //!  - package-lock.json holds the main package and at least one platform package of the set, each at the set's
 //!    version and with the set's integrity; it holds no other package of the scope and no package that has an
 //!    install script;
-//!  - `node smoke.mjs` imports the package by its name, runs `SELECT 1 AS n` in a Session and prints
+//!  - `node smoke.mjs` imports the package by its name, scans a one-row CSV file with a column `n` and prints
 //!    `<version> <column names> <value>`, which must be exactly `<set version> n 1`.
 //! Each refusal names the package, the field or the command, with both texts where two differ.
 const std = @import("std");
@@ -37,16 +37,13 @@ const refuse = common.refuse;
 
 /// The program the smoke runs in the project, after the install.
 pub const program =
-    \\import { Session, version } from "@komira-ai/komira";
+    \\import { writeFileSync } from "node:fs";
+    \\import { scanCsv, version } from "@komira-ai/komira";
     \\
-    \\const session = new Session();
-    \\try {
-    \\  const table = await (await session.sql("SELECT 1 AS n")).toArrow();
-    \\  const names = table.schema.fields.map((f) => f.name).join(",");
-    \\  console.log(`${version} ${names} ${table.getChild("n")?.get(0)}`);
-    \\} finally {
-    \\  await session[Symbol.asyncDispose]();
-    \\}
+    \\writeFileSync("n.csv", "n\n1\n");
+    \\const table = await (await scanCsv("n.csv").collect()).toArrow();
+    \\const names = table.schema.fields.map((f) => f.name).join(",");
+    \\console.log(`${version} ${names} ${table.getChild("n")?.get(0)}`);
     \\
 ;
 
@@ -240,6 +237,6 @@ pub fn run(a: Allocator, why: *[]const u8, runner: npm.Runner, opts: Options, se
     if (q.code == null or q.code.? != 0) return npm.failed(a, why, "the query", &query, q);
     const want = try std.fmt.allocPrint(a, "{s} n 1\n", .{set.version});
     if (!std.mem.eql(u8, q.stdout, want)) return refuse(a, why, "the query printed \"{s}\", not \"{s}\"", .{ q.stdout, want });
-    try log.print("npm_smoke: {s} from the registry: the lock holds the set's integrity, and SELECT 1 answered 1\n", .{spec});
+    try log.print("npm_smoke: {s} from the registry: the lock holds the set's integrity, and the CSV scan answered 1\n", .{spec});
     try log.flush();
 }

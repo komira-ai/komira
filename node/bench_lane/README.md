@@ -138,7 +138,7 @@ UNSUPPORTED and EXEC_FAIL; a wrong answer fails the test.
 | [`cli.ts`](cli.ts) | the flags, the library's import (after `POLARS_MAX_THREADS` is set) |
 | [`worker.ts`](worker.ts) | the protocol: requests, replies, faults, the `Backend` a library implements |
 | [`backend_polars.ts`](backend_polars.ts), [`backend_komira.ts`](backend_komira.ts) | the two libraries behind it |
-| [`queries_polars.ts`](queries_polars.ts), [`queries_komira.ts`](queries_komira.ts) | the 37 queries of each library and its Parquet scan |
+| [`queries_polars.ts`](queries_polars.ts), [`queries_komira.ts`](queries_komira.ts) | the queries of each library, one per corpus key, and its Parquet scan |
 | [`convert.ts`](convert.ts), [`convert_polars.ts`](convert_polars.ts), [`convert_arrow.ts`](convert_arrow.ts) | the answer's JSON and declared types |
 
 ## Tests

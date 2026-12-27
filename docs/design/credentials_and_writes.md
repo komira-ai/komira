@@ -1075,12 +1075,10 @@ is a `KomiraError` too and is **PROPOSED**.
 
 ### 12. Every SDK builds the same plan
 
-Python and TypeScript have the same session method, in each language's own casing:
-`s.add_sql_binding(name, source)` in Python and `s.addSqlBinding(name, source)` in TypeScript. The
-Mojo SDK runs frames only and has no SQL call. Each also binds for one call: Python with keywords of
-`sql` and one unnamed source; TypeScript with `s.sql(query, { orders_table })`, an object whose keys
-are reserved for sources. They call the same library functions, so
-one statement over the same bindings gives the same plan bytes in each. Each has the same source and
+Python has the session method `s.add_sql_binding(name, source)`, and binds for one call with keywords
+of `sql` and one unnamed source. The TypeScript package and the Mojo SDK run frames only and have no
+SQL call: the TypeScript package binds a source with `scanParquet(files(...))`. They call the same
+library functions, so one source over the same bindings gives the same plan bytes in each. Each has the same source and
 credential objects: `km.files`, `km.iceberg` and `catalog.table` in TypeScript, with
 `new km.AwsKeys("raw-etl", {...})` for a credential. Each encodes a source as `WireBoundSource` and a
 credential through the field calls, the library's one binder does the rest, and the DataFrame plan
@@ -1089,10 +1087,9 @@ builders put the same `WireSourceAccess` on their scans. The cross-SDK plan corp
 byte equality.
 
 ```ts
-await s.addSqlBinding("raw_orders", km.files("s3://raw-events/orders/*.parquet",
-  { credential: new km.AwsKeys("raw-etl", { keyId, secret }), region: "eu-west-1" }));   // Promise<void>, as registerParquet
-await s.sql("SELECT region, sum(amount) FROM raw_orders GROUP BY region");
-await s.sql("SELECT count(*) FROM returns", { returns: km.files("s3://raw-events/returns/*.parquet") });
+const orders = km.scanParquet(km.files("s3://raw-events/orders/*.parquet",
+  { credential: new km.AwsKeys("raw-etl", { keyId, secret }), region: "eu-west-1" }));
+const byRegion = await orders.groupBy("region").agg(km.col("amount").sum()).collect();
 ```
 
 ```mojo

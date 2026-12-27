@@ -29,7 +29,6 @@ const request = (key: string): RunRequest => ({ key, suite: "s", id: "i", sql: "
 test("the komira lane has a program for exactly the keys of the corpus, which are the polars lane's keys", () => {
   assert.deepEqual(Object.keys(QUERIES).sort(), KEYS);
   assert.deepEqual(Object.keys(QUERIES).sort(), Object.keys(POLARS_QUERIES).sort());
-  assert.equal(KEYS.length, 37);
 });
 
 test("the scan reads decimals as Float64, only the columns asked for, and each under its new name when it has one", async () => {

@@ -70,7 +70,7 @@ test("errorClass: only an engine refusal (-3) with an unsupported-construct code
 /** An error as the addon throws one for a failed C call. */
 function addonStatusError(status: number, lastError: string, lastErrorCode = "", lastErrorStep = 0): Error {
   const code = status === -3 ? "KOMIRA_ERR_ENGINE" : "KOMIRA_ERR_UNKNOWN";
-  const e = new Error(`komira_register_parquet failed (status ${status})${lastError === "" ? "" : `: ${lastError}`}`);
+  const e = new Error(`komira_parquet_schema failed (status ${status})${lastError === "" ? "" : `: ${lastError}`}`);
   return Object.assign(e, { status, code, lastError, lastErrorCode, lastErrorStep });
 }
 
@@ -100,7 +100,7 @@ test("an empty code is null, and an unknown step number is null", () => {
 });
 
 test("an addon error without the code and step fields has a null code and step", () => {
-  const bare = Object.assign(new Error("komira_register_parquet failed (status -3): x"), {
+  const bare = Object.assign(new Error("komira_parquet_schema failed (status -3): x"), {
     status: -3,
     code: "KOMIRA_ERR_ENGINE",
     lastError: "x",
@@ -114,7 +114,7 @@ test("an addon error without the code and step fields has a null code and step",
 
 test("a failed C call with no text keeps the addon's message, and a status other than -3 keeps its code unclassified", () => {
   const e = fromAddon(addonStatusError(-2, ""));
-  assert.deepEqual([e.message, e.status, e.code, e.step], ["komira_register_parquet failed (status -2)", -2, null, null]);
+  assert.deepEqual([e.message, e.status, e.code, e.step], ["komira_parquet_schema failed (status -2)", -2, null, null]);
   const other = fromAddon(addonStatusError(-5, "too long", "SQL_NOT_SUPPORTED", 1));
   assert.equal(other.constructor, KomiraError);
   assert.deepEqual([other.message, other.status, other.code, other.step], ["too long", -5, "SQL_NOT_SUPPORTED", "parse"]);
@@ -122,7 +122,7 @@ test("a failed C call with no text keeps the addon's message, and a status other
 
 test("a status the addon has no name for is a KomiraError with that status and no code, never a success", () => {
   const e = fromAddon(addonStatusError(-42, ""));
-  assert.deepEqual([e.message, e.status, e.code], ["komira_register_parquet failed (status -42)", -42, null]);
+  assert.deepEqual([e.message, e.status, e.code], ["komira_parquet_schema failed (status -42)", -42, null]);
   // A status with no code at all, or a last error that is not a string.
   const bare = fromAddon(Object.assign(new Error("m"), { status: -7, lastError: 3 }));
   assert.deepEqual([bare.message, bare.status, bare.code], ["m", -7, null]);
@@ -137,7 +137,7 @@ test("the addon refusing its own use has no status and no code", () => {
   assert.equal(fromAddon(Object.assign(new Error("s"), { status: "-3" })).status, null);
 });
 
-test("a stream sql could not drain keeps its message, with no status: its status is the callback's, not the ABI's", () => {
+test("a stream a plan call could not drain keeps its message, with no status: its status is the callback's, not the ABI's", () => {
   const raw = Object.assign(new Error("get_next failed (status 5): stand-in"), {
     code: "KOMIRA_ARROW_STREAM",
     status: 5,

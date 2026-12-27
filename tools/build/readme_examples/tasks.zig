@@ -39,7 +39,7 @@
 //! the run of the directory (python/docs/tasks/BUCK,
 //! node/docs/tasks/BUCK, python/docs/sql_tasks/BUCK), not here.
 //!
-//! A profile's shared files (profiles.zig: `run_sql.py` and `run_sql.ts` of
+//! A profile's shared files (profiles.zig: `run_sql.py` of
 //! sql) are given to `check` by name and bytes. They live outside the task
 //! directories, and are listed beside each directory's files for its page,
 //! which must link them.
