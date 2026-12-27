@@ -156,7 +156,7 @@ def test_a_partitioned_target_is_version_7() raises:
     var env = _sent(write_target("/out/d", WriteFormat.WFMT_PARQUET, WriteCompression.WCOMP_ZSTD, by^))
     assert_equal(Int(env.format_version), 7)
     var t = env.write_target.value().copy()
-    assert_equal(t.path, "/out/d")
+    assert_equal(t.path.value(), "/out/d")
     assert_equal(len(t.partition_by), 2)
     assert_equal(t.partition_by[0], "year")
     assert_equal(t.partition_by[1], "month")

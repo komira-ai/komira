@@ -995,7 +995,7 @@ polars-shaped (`kpl`):
 
 Plan: PARTITION_BY (`select_broadcasting_aggregates` for a broadcast; LAG and LEAD for a shift); rules section 7 for the order.
 
-Engine today: cut; a key or argument type the window sink does not serve is refused (`LOWERING_WINDOW_UNSERVED`).
+Engine today: cut; a key or argument type the window sink does not serve is refused (`LOWERING_WINDOW_UNSERVED`). A TIMESTAMP of any unit is an order key and an argument of LAG, LEAD, FIRST_VALUE, LAST_VALUE and NTH_VALUE (with no default); it is not a partition key.
 
 pandas-shaped (`km`):
 
@@ -1005,9 +1005,11 @@ pandas-shaped (`km`):
 - `.ffill()` on an ordered frame
 - `.interpolate()` on an ordered frame
 - `.pct_change(periods)` on an ordered frame
-- `.rank(method="min"|"dense")`
+- `.rank(method="average"|"dense"|"first"|"max"|"min", pct=False|True)`; `"first"` on an ordered frame
 - `.rolling(n, min_periods=1).mean()` on an ordered frame
 - `.shift(periods)` on an ordered frame
+- `GroupBy.diff(periods)` on an ordered frame
+- `GroupBy.shift(periods)` on an ordered frame
 - `df.groupby(k)[c].transform("sum")`
 - a `Series` aggregate used inside `assign`
 
@@ -1022,7 +1024,8 @@ polars-shaped (`kpl`):
 - `expr.over(keys)`
 - `forward_fill` with an order (`order_by=` or an ordered frame)
 - `interpolate` with an order (`order_by=` or an ordered frame)
-- `rank(method="min"|"max"|"dense"|"average")`
+- `rank(method="average"|"dense"|"max"|"min")`
+- `rank(method="ordinal")` with an order (`order_by=` or an ordered frame)
 - `rolling_max` with an order (`order_by=` or an ordered frame)
 - `rolling_mean` with an order (`order_by=` or an ordered frame)
 - `rolling_min` with an order (`order_by=` or an ordered frame)
@@ -1074,6 +1077,16 @@ polars-shaped (`kpl`):
 - `lf.sink_parquet(path)`; `compression` zstd by default
 - `lf.sink_parquet(kpl.PartitionBy(path, key=[...], include_key=False))`, polars' own path object; `key`
   may be one name as a str
+
+### `write_database`
+
+Plan: the envelope's `write_target`, the `database` case (a SQLite file, a table name and one of four modes), under `format_version` 8 ([database_table_write.md](database_table_write.md)).
+
+Engine today: run by the plan door's database write: the rows are written in one transaction through `db_sqlite`, and the engine answers `Count`.
+
+pandas-shaped (`km`):
+
+- `df.to_sql(name, con, *, schema=None, if_exists="fail", index=True, index_label=None, chunksize=None, dtype=None, method=None)` returns the rows written; `con` is a `sqlite:` connection string; `schema`, `index_label`, `dtype` and a callable `method` are refused, and `index` and `chunksize` are accepted and change nothing
 
 ## Verbs that reach a capability through another row
 
@@ -1212,7 +1225,6 @@ frame verbs do not), the second points at `Session.register` of a table pyarrow 
 | `to_pandas` | `DataFrame` | `a komira DataFrame is a plan: run it with .materialize(), then call .<name>() on the Result` |
 | `to_polars` | `DataFrame` | `a komira DataFrame is a plan: run it with .materialize(), then call .<name>() on the Result` |
 | `to_records` | `DataFrame` | `.<name>() is pandas' own: run with materialize(), then call to_pandas().<name>()` |
-| `to_sql` | `DataFrame` | `.<name>() is pandas' own: run with materialize(), then call to_pandas().<name>()` |
 | `to_string` | `DataFrame` | `.<name>() is pandas' own: run with materialize(), then call to_pandas().<name>()` |
 | `tolist` | both | `.<name> needs the rows: run the frame with materialize(), then convert the Result with to_pandas()` |
 | `transpose` | `DataFrame` | `.<name>() is not supported yet: the plan has no node for it` |

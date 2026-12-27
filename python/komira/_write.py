@@ -11,6 +11,9 @@ polars-shaped frame's sinks (komira/pl/_frame.py) use `write`, `destination`,
 `partition_columns` and `unsupported`, with polars' names checked in
 komira/pl/_sink.py.
 
+`write_table` is the same for a table of a SQLite file, and returns the rows
+written (the verb is `to_sql`, komira/_db.py).
+
 The engine writes a file all or nothing, and refuses a destination that is a
 URL (`STORAGE_URL_REFUSED`) or a codec the format does not take by name. A
 partitioned write writes each file of its directory whole, but not the
@@ -35,6 +38,7 @@ __all__ = [
     "text_codec",
     "unsupported",
     "write",
+    "write_table",
 ]
 
 # What komira's CSV writer does where pandas and polars take an option: the
@@ -78,6 +82,25 @@ def write(
 
     root = _ops.Write(plan, _ops.WriteTarget(path, fmt, codec, partition_by))
     session._plan_write(_plan.encode_plan(root, sources).SerializeToString())
+
+
+def write_table(
+    session: Session,
+    plan: _ops.Plan,
+    sources: Mapping[str, object],
+    path: str,
+    table: str,
+    mode: str,
+) -> int:
+    """Runs `plan` (reading `sources`) on `session` and writes its rows to the
+    table `table` of the SQLite file at the absolute `path`, in one of
+    `_ops.DATABASE_WRITE_MODES`. Returns the number of rows written, which the
+    engine answers once the write is committed; a refusal of the engine raises
+    its error and leaves the table as it was."""
+    from . import _plan
+
+    root = _ops.Write(plan, _ops.DatabaseTable(path, table, mode))
+    return session._plan_write(_plan.encode_plan(root, sources).SerializeToString())
 
 
 def unsupported(verb: str, name: str, value: object, what: str) -> UnsupportedOperation:

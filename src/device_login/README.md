@@ -97,8 +97,8 @@ Every `mojo` example below runs as a test when the package is built.
 A user code from pinned bytes: 248 and 255 are drawn again, and `b % 31` of
 each byte kept picks the character:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
 ```mojo module
+from std.testing import assert_equal
 from device_login import generate_user_code
 from login_tokens import TokenEntropy
 
@@ -127,8 +127,8 @@ def main() raises:
 
 What a poll and an approve answer, from the request as read:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from db import Uuid, from_hyphenated
 from device_login import (
     DEVICE_CODE_TTL_US,
@@ -138,30 +138,32 @@ from device_login import (
     decide_poll,
 )
 
-var t0: Int64 = 1790000000000000
-var request = Optional[DeviceRequest](
-    DeviceRequest(
-        device_id=from_hyphenated("019a0000-0000-7000-8000-000000000001"),
-        device_code_hash=String("..."),
-        user_code_hash=String("..."),
-        status=DEVICE_PENDING,
-        device_label=String("laptop"),
-        device_public_key=String(""),
-        approver_public_key=String(""),
-        approver_user_id=Optional[Uuid](),
-        created_at=t0,
-        expires_at=t0 + DEVICE_CODE_TTL_US,
-        last_polled_at=t0,
-        decided_at=0,
-        redeemed_at=0,
-        family_revoked_at=0,
+
+def main() raises:
+    var t0: Int64 = 1790000000000000
+    var request = Optional[DeviceRequest](
+        DeviceRequest(
+            device_id=from_hyphenated("019a0000-0000-7000-8000-000000000001"),
+            device_code_hash=String("..."),
+            user_code_hash=String("..."),
+            status=DEVICE_PENDING,
+            device_label=String("laptop"),
+            device_public_key=String(""),
+            approver_public_key=String(""),
+            approver_user_id=Optional[Uuid](),
+            created_at=t0,
+            expires_at=t0 + DEVICE_CODE_TTL_US,
+            last_polled_at=t0,
+            decided_at=0,
+            redeemed_at=0,
+            family_revoked_at=0,
+        )
     )
-)
-assert_equal(decide_poll("code", request, t0 + 1).name(), "slow_down")
-assert_equal(decide_poll("code", request, t0 + 5_000_000).name(), "authorization_pending")
-assert_equal(decide_poll("code", request, t0 + DEVICE_CODE_TTL_US).name(), "expired_token")
-assert_equal(decide_poll("", request, t0).oauth_error(), "invalid_request")
-assert_equal(decide_approve("ABCD-EFGH", request, t0 + 1).http_status(), 200)
+    assert_equal(decide_poll("code", request, t0 + 1).name(), "slow_down")
+    assert_equal(decide_poll("code", request, t0 + 5_000_000).name(), "authorization_pending")
+    assert_equal(decide_poll("code", request, t0 + DEVICE_CODE_TTL_US).name(), "expired_token")
+    assert_equal(decide_poll("", request, t0).oauth_error(), "invalid_request")
+    assert_equal(decide_approve("ABCD-EFGH", request, t0 + 1).http_status(), 200)
 ```
 
 The store on SQLite (the shape of the calls; `db_sqlite` is not a dependency
