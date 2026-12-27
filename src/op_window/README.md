@@ -49,7 +49,8 @@ Modules:
   an INT8 or INT16, which DuckDB divides in double), runs the kernels above
   and narrows a MIN / MAX result back to the input type.
 - `partition_value_fns`: LAG, LEAD, FIRST_VALUE, LAST_VALUE, NTH_VALUE over
-  INT64, FLOAT64 and STRING columns.
+  INT64, FLOAT64, STRING and TIMESTAMP columns (a TIMESTAMP gathered as its
+  int64 storage and given back its type; no default over one).
 - `partition_scan_sink_parallel`: `_execute_partition_by_sink_parallel`, the
   same rows on the engine's workers: one sort, then whole-partition buckets
   evaluated in parallel and concatenated in order; below 65,536 rows, four

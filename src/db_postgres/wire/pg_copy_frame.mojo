@@ -42,6 +42,7 @@ from db_postgres.wire.pg_config import (
 from db_postgres.wire.pg_copy_types import (
     I128,
     PgCopyColumn,
+    OID_BPCHAR,
     OID_NUMERIC,
     PG_COL_BOOLEAN,
     PG_COL_SMALLINT,
@@ -588,6 +589,13 @@ struct PgCopyFrame(Movable):
                 self._batch.push_int(decode_timestamp_copy(b, "timestamp"))
             elif k == PG_COL_TIMESTAMPTZ:
                 self._batch.push_int(decode_timestamp_copy(b, "timestamptz"))
+            elif oid == OID_BPCHAR:
+                # A char(n) value without its blank padding, as DuckDB's
+                # postgres extension reads it: only the trailing spaces go.
+                var n = len(b)
+                while n > 0 and b[n - 1] == 0x20:
+                    n -= 1
+                self._batch.push_bytes(b[:n])
             else:
                 self._batch.push_bytes(b)  # VARCHAR, BLOB
         except e:
