@@ -22,6 +22,10 @@
 #     produces). The handshake is atomic phase words; each thread waits only
 #     for the other thread's next phase.
 #
+# Every wait for the other thread is bounded (`_SPIN_LIMIT` pauses without
+# progress): a handshake that broke fails the test with a message naming the
+# wait instead of hanging it.
+#
 # What the test asserts: the receive that was lapped reports LAGGED, and the
 # receiver then reads the values still in the ring, in order, and nothing
 # after them.
@@ -60,6 +64,10 @@ comptime _DONE: Int32 = 5  # receive returned; producer stops waiting
 
 comptime _CAPACITY = 2
 
+# How many pauses a thread waits for the other one's next phase before it
+# gives up: far more than any handoff between two threads takes.
+comptime _SPIN_LIMIT = 100_000_000
+
 
 struct _Window(Movable, Deinitable):
     """The phase word both threads read, the producer's count of lap sends,
@@ -68,26 +76,37 @@ struct _Window(Movable, Deinitable):
     var phase: AtomicI32
     var lap_sends: AtomicI32
     var lapped_status: AtomicI32
+    var gave_up: AtomicI32  # 1 when the receiver stopped waiting for the lap
 
     def __init__(out self):
         self.phase = AtomicI32(_IDLE)
         self.lap_sends = AtomicI32(Int32(0))
         self.lapped_status = AtomicI32(Int32(-1))
+        self.gave_up = AtomicI32(Int32(0))
 
     def __init__(out self, *, deinit move: Self):
         # Moved only into its ArcPointer, before any other thread holds it.
         self.phase = AtomicI32(move.phase.load())
         self.lap_sends = AtomicI32(move.lap_sends.load())
         self.lapped_status = AtomicI32(move.lapped_status.load())
+        self.gave_up = AtomicI32(move.gave_up.load())
 
     def stop_for_lap(mut self):
         """Called from a copy of `_Watched`. When armed, waits until the
         producing thread has lapped the ring, then disarms: only the first
-        copy, the one out of the slot, stops."""
+        copy, the one out of the slot, stops.
+
+        A copy constructor cannot raise: after `_SPIN_LIMIT` pauses with no
+        lap it sets `gave_up`, which the test asserts on, and goes on."""
         var expected = _ARMED
         if not self.phase.compare_exchange(expected, _IN_COPY):
             return
+        var spins = 0
         while self.phase.load() != _LAPPED:
+            spins += 1
+            if spins >= _SPIN_LIMIT:
+                self.gave_up.store(Int32(1))
+                break
             cpu_pause()
         self.phase.store(_SPENT)
 
@@ -182,6 +201,7 @@ struct _LapDuringCopy(SharedChunkWork):
             window[].lapped_status.store(Int32(r.status))
             window[].phase.store(_DONE)
             return
+        var spins = 0
         while True:
             var phase = window[].phase.load()
             if phase == _IN_COPY:
@@ -196,6 +216,12 @@ struct _LapDuringCopy(SharedChunkWork):
                 return
             elif phase == _DONE:
                 return
+            spins += 1
+            if spins >= _SPIN_LIMIT:
+                raise Error(
+                    "hang guard: the receiving thread neither stopped in its"
+                    " copy nor finished its receive"
+                )
             cpu_pause()
 
 
@@ -244,6 +270,11 @@ def test_broadcast_lap_during_copy_is_detected() raises:
     rt.shutdown()
     _ = unused^
 
+    assert_equal(
+        Int(window[].gave_up.load()),
+        0,
+        "hang guard: the producing thread never lapped a stopped copy",
+    )
     assert_equal(
         Int(window[].lap_sends.load()),
         _CAPACITY,
