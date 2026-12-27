@@ -614,18 +614,32 @@ def test_a_postgres_target_with_no_table_or_mode_is_refused() raises:
     )
 
 
-def test_a_postgres_target_with_a_file_format_is_refused() raises:
+def _postgres_envelope_with(var extra: List[UInt8]) -> List[UInt8]:
+    """A version-8 envelope of the good Postgres record with `extra` added to
+    the write target, beside the database arm."""
     var out = _varint_field(1, UInt64(8))
     out.extend(_plan_field())
     var target = _len_field(14, _good_record())
-    target.extend(_varint_field(2, UInt64(1)))
+    target.extend(extra^)
     out.extend(_len_field(3, target^))
-    assert_equal(
-        _refusal_of(out),
+    return out^
+
+
+def test_a_postgres_target_with_a_file_format_or_partition_by_is_refused() raises:
+    var message = (
         PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED
-        + ": the database write target sets a file `format` or `codec`; both"
-        " belong to the file arm and must be unset here.",
+        + ": the database write target sets a file `format`, `codec` or"
+        " `partition_by`; each belongs to the file arm and must be unset here."
+    )
+    assert_equal(
+        _refusal_of(_postgres_envelope_with(_varint_field(2, UInt64(1)))),
+        message,
         "format on a Postgres target",
+    )
+    assert_equal(
+        _refusal_of(_postgres_envelope_with(_string_field(5, String("day")))),
+        message,
+        "partition_by on a Postgres target",
     )
 
 
@@ -826,7 +840,7 @@ def main() raises:
     suite.test[test_a_postgres_target_with_no_credential_is_refused]()
     suite.test[test_a_postgres_access_that_sets_more_than_the_credential_is_refused]()
     suite.test[test_a_postgres_target_with_no_table_or_mode_is_refused]()
-    suite.test[test_a_postgres_target_with_a_file_format_is_refused]()
+    suite.test[test_a_postgres_target_with_a_file_format_or_partition_by_is_refused]()
     suite.test[test_a_mysql_target_is_still_refused_by_name]()
     suite.test[test_the_encoder_refuses_the_postgres_targets_the_decoder_refuses]()
     suite.test[test_plan_from_bytes_names_the_postgres_table_and_no_credential]()
