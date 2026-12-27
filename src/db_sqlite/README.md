@@ -79,7 +79,10 @@ and returns the rows written. The modes are `TABLE_WRITE_CREATE` (an existing
 table is `DATABASE_TABLE_EXISTS`), `TABLE_WRITE_REPLACE` (drop, then create),
 `TABLE_WRITE_APPEND_OR_CREATE` and `TABLE_WRITE_DELETE_ROWS_OR_CREATE` (the
 table's rows are deleted first). A writer that is dropped before `commit`, or
-whose row failed, rolls back, and removes the file if it created it. A new
+whose row or `COMMIT` failed, rolls back, and removes the file if it created
+it. The file stays only after a `COMMIT` that failed with an I/O error
+(`DATABASE_COMMIT_UNKNOWN`), which may have reached the disk; a `COMMIT`
+refused as busy did not happen, so its file goes. A new
 table's declared types are those the pinned DuckDB's `sqlite` extension writes:
 BOOLEAN and every integer up to UINTEGER as `BIGINT` (INTEGER), FLOAT and
 DOUBLE as `DOUBLE` (REAL), BLOB as `BLOB`, and VARCHAR, DECIMAL, DATE, TIME,
