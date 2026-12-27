@@ -29,55 +29,59 @@ insert, hash, compare keys or know about batches on its own. Import from
 A two-column layout, a 64-bit key and a string payload, written by slot and
 read back:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from column_format.column_format_storage import COL_FIXED, COL_VAR_STRING, ColDescriptor
 from column_format.column_format_storage import ColumnFormatStorage
 from column_format.column_format_storage import DT_I64, DT_STRING, ROLE_KEY, ROLE_PAYLOAD
 
-var layout = List[ColDescriptor]()
-layout.append(ColDescriptor(name_id=0, kind=COL_FIXED, dtype_tag=DT_I64, role=ROLE_KEY,
-    col_idx_in_batch=0, col_idx_in_storage=0, validity_tracked=False))
-layout.append(ColDescriptor(name_id=1, kind=COL_VAR_STRING, dtype_tag=DT_STRING, role=ROLE_PAYLOAD,
-    col_idx_in_batch=1, col_idx_in_storage=1, validity_tracked=False))
-var storage = ColumnFormatStorage.alloc(layout^, 4)
-assert_equal(storage.n_cols(), 2)
 
-var names: List[String] = ["pen", "ink", "eraser"]
-for slot in range(3):
-    storage.write_slot_i64(0, slot, Int64(100 + slot))
-    storage.write_slot_str(1, slot, List[UInt8](names[slot].as_bytes()))
-storage.set_n_slots(3)
+def main() raises:
+    var layout = List[ColDescriptor]()
+    layout.append(ColDescriptor(name_id=0, kind=COL_FIXED, dtype_tag=DT_I64, role=ROLE_KEY,
+        col_idx_in_batch=0, col_idx_in_storage=0, validity_tracked=False))
+    layout.append(ColDescriptor(name_id=1, kind=COL_VAR_STRING, dtype_tag=DT_STRING, role=ROLE_PAYLOAD,
+        col_idx_in_batch=1, col_idx_in_storage=1, validity_tracked=False))
+    var storage = ColumnFormatStorage.alloc(layout^, 4)
+    assert_equal(storage.n_cols(), 2)
 
-assert_equal(storage.read_slot_i64(0, 2), 102)
-assert_equal(storage.read_slot_str_len(1, 1), 3)
-assert_equal(String(unsafe_from_utf8=storage.read_slot_str_bytes(1, 2)), "eraser")
+    var names: List[String] = ["pen", "ink", "eraser"]
+    for slot in range(3):
+        storage.write_slot_i64(0, slot, Int64(100 + slot))
+        storage.write_slot_str(1, slot, List[UInt8](names[slot].as_bytes()))
+    storage.set_n_slots(3)
+
+    assert_equal(storage.read_slot_i64(0, 2), 102)
+    assert_equal(storage.read_slot_str_len(1, 1), 3)
+    assert_equal(String(unsafe_from_utf8=storage.read_slot_str_bytes(1, 2)), "eraser")
 ```
 
 A validity-tracked column, and growing past the first capacity without losing
 what was written:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from column_format.column_format_storage import COL_FIXED, ColDescriptor, ColumnFormatStorage
 from column_format.column_format_storage import DT_F64, ROLE_AGG_INPUT
 
-var one: List[ColDescriptor] = [ColDescriptor(name_id=0, kind=COL_FIXED, dtype_tag=DT_F64,
-    role=ROLE_AGG_INPUT, col_idx_in_batch=0, col_idx_in_storage=0, validity_tracked=True)]
-var sums = ColumnFormatStorage.alloc(one^, 8)
-for slot in range(8):
-    sums.write_slot_f64(0, slot, Float64(slot) * 0.5)
-sums.set_n_slots(8)
-assert_true(not sums.any_slot_invalid(0, 8))  # fresh slots read valid
 
-sums.set_slot_valid(0, 3, False)
-assert_true(not sums.is_slot_valid(0, 3))
-assert_true(sums.any_slot_invalid(0, 8))
+def main() raises:
+    var one: List[ColDescriptor] = [ColDescriptor(name_id=0, kind=COL_FIXED, dtype_tag=DT_F64,
+        role=ROLE_AGG_INPUT, col_idx_in_batch=0, col_idx_in_storage=0, validity_tracked=True)]
+    var sums = ColumnFormatStorage.alloc(one^, 8)
+    for slot in range(8):
+        sums.write_slot_f64(0, slot, Float64(slot) * 0.5)
+    sums.set_n_slots(8)
+    assert_true(not sums.any_slot_invalid(0, 8))  # fresh slots read valid
 
-sums.grow_to(32)
-assert_equal(sums.capacity, 32)
-assert_equal(sums.read_slot_f64(0, 7), 3.5)
-assert_true(not sums.is_slot_valid(0, 3))
-sums.write_slot_f64(0, 31, 1.25)
-assert_equal(sums.read_slot_f64(0, 31), 1.25)
+    sums.set_slot_valid(0, 3, False)
+    assert_true(not sums.is_slot_valid(0, 3))
+    assert_true(sums.any_slot_invalid(0, 8))
+
+    sums.grow_to(32)
+    assert_equal(sums.capacity, 32)
+    assert_equal(sums.read_slot_f64(0, 7), 3.5)
+    assert_true(not sums.is_slot_valid(0, 3))
+    sums.write_slot_f64(0, 31, 1.25)
+    assert_equal(sums.read_slot_f64(0, 31), 1.25)
 ```
