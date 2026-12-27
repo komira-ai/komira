@@ -3,9 +3,11 @@
 # HTTP/1.1 request written to them and answer it as S3 does, path-style
 # (`/<bucket>/<key>`): GET (a `bytes=a-b` range, the open form `bytes=a-`,
 # or the suffix form `bytes=-n`), HEAD, ListObjectsV2 (a prefix, a
-# delimiter, max-keys and continuation), PutObject (with If-Match and
-# If-None-Match: *), DeleteObject, and the multipart upload verbs, whose
-# completion takes If-Match and If-None-Match: * as PutObject does. A GET or
+# delimiter, max-keys and continuation), PutObject (with If-Match, and
+# If-None-Match as `*` or an ETag: refused when an object is held, or one
+# with that ETag, as S3-compatible servers that take the ETag form do),
+# DeleteObject, and the multipart upload verbs, whose completion takes
+# If-Match and If-None-Match as PutObject does. A GET or
 # HEAD carrying If-Match is answered 412 unless the ETag matches. Its state
 # lives behind an Arc the connector shares with every stream it dials, so it
 # outlives each connection. No socket. Signatures are not checked.
@@ -554,7 +556,7 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
             if st.conflicts > 0:
                 st.conflicts -= 1
                 return _error(409, "Conflict", "ConditionalRequestConflict", False)
-        if if_none_match == "*" and at >= 0:
+        if _none_match_held(st, at, if_none_match):
             return _error(412, "Precondition Failed", "PreconditionFailed", False)
         if if_match.byte_length() > 0:
             if at < 0:
@@ -598,6 +600,14 @@ def _xml_text(s: String, tag: String) -> String:
     if b < 0:
         return String("")
     return _sub(s, a, b).replace("&quot;", '"').replace("&#34;", '"')
+
+
+def _none_match_held(st: FakeS3State, at: Int, if_none_match: String) -> Bool:
+    """Whether `If-None-Match` refuses a write to the object at `at` (-1:
+    none): `*` refuses any held object, an ETag one holding that ETag."""
+    if at < 0 or if_none_match.byte_length() == 0:
+        return False
+    return if_none_match == "*" or st.etags[at] == if_none_match
 
 
 def _multipart(
@@ -658,7 +668,7 @@ def _multipart(
             st.conflicts -= 1
             return _error(409, "Conflict", "ConditionalRequestConflict", False)
     var held = st.find(name)
-    if if_none_match == "*" and held >= 0:
+    if _none_match_held(st, held, if_none_match):
         return _error(412, "Precondition Failed", "PreconditionFailed", False)
     if if_match.byte_length() > 0:
         if held < 0:
