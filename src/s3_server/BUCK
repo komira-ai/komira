@@ -3,6 +3,23 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # The server side of the S3 REST API, over any objectstore RefinedStore, and
 # FakeS3: s3_server over objectstore's shared in-memory store on a loopback
 # port, a fake S3 that checks every request's signature.
+#
+# The welded tests, each against a FakeS3 unless it says otherwise:
+#   test_s3_server_bodies       the body checks: checksums, the payload hash,
+#                               aws-chunked (AWS's documented example) and
+#                               trailers, a body cut short (no answer)
+#   test_s3_server_conformance  objectstore_s3's store passes the objectstore
+#                               conformance suite against the fake
+#   test_s3_server_listing      ListObjectsV2: prefixes, delimiters, pages,
+#                               start-after, url encoding, refusals
+#   test_s3_server_objects      GET, HEAD, PUT, DELETE, CopyObject with their
+#                               ranges, conditions and refusals
+#   test_s3_server_requests     signatures, presigned URLs, addressing, the
+#                               query, the method, the request id
+#   test_s3_server_signatures   a bad signature gets 403 SignatureDoesNotMatch
+#   test_s3_server_units        configuration, error tables and documents,
+#                               ranges and tokens, without a server
+#   test_s3_server_uploads      multipart uploads and DeleteObjects
 mojo_library(
     name = "s3_server",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -24,8 +41,14 @@ mojo_library(
         "//src/tests/conformance/komira_objectstore_conformance:komira_objectstore_conformance",
     ],
     test_srcs = [
+        "tests/test_s3_server_bodies.mojo",
         "tests/test_s3_server_conformance.mojo",
+        "tests/test_s3_server_listing.mojo",
+        "tests/test_s3_server_objects.mojo",
+        "tests/test_s3_server_requests.mojo",
         "tests/test_s3_server_signatures.mojo",
+        "tests/test_s3_server_units.mojo",
+        "tests/test_s3_server_uploads.mojo",
     ],
     visibility = ["PUBLIC"],
 )

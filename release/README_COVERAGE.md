@@ -286,6 +286,7 @@ Run by nobody:
 | [`row_format`](../src/row_format/README.md) | no | no | mojo_library | yes | build gate |
 | [`rowcell`](../src/rowcell/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`runtime_paths`](../src/runtime_paths/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`s3_server`](../src/s3_server/README.md) | no | no | mojo_library | yes | build gate |
 | [`scalar_arithmetic`](../src/scalar_arithmetic/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`scan_planning`](../src/scan_planning/README.md) | no | no | mojo_library | yes | build gate |
 | [`scan_resolver`](../src/scan_resolver/README.md) | no | no | mojo_library | yes | build gate |
