@@ -47,7 +47,7 @@ from plan_wire import (
 from secret_store import SecretValue
 
 comptime _CRED = "uri.3f9a0c1d2b7e4a51"
-comptime _USER = "komira"
+comptime _USER = "user-marker-2c7d"
 comptime _PASSWORD = "pw-marker-7c1e"
 comptime _BEGIN = "BEGIN"
 comptime _COMMIT = "COMMIT"
