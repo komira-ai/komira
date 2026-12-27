@@ -1,0 +1,8 @@
+# The tests that load libkomira and link the engine too (the graph check
+# :libkomira_engine_free, libkomira_loads.zig). Rows: label, test file, reason,
+# in sorted order. A row here is a test that compiles the whole engine, for
+# minutes, on every change to it. A row whose test links the engine no more is
+# refused until it is deleted.
+komira//src/sql_shell:sql_shell	src/sql_shell/tests/test_corpus_slice.mojo	holds the shell's answers to those of `run_sql` in its own process, until it stops using run_sql
+komira//src/sql_shell:sql_shell	src/sql_shell/tests/test_corpus_whole.mojo	holds the shell's answers over the whole corpus to those of `run_sql` in its own process, until it stops using run_sql
+komira//src/sql_shell:sql_shell	src/sql_shell/tests/test_shell.mojo	holds the shell's answers and refusals to those of `run_sql` in its own process, until it stops using run_sql
