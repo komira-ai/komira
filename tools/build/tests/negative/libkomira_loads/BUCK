@@ -91,7 +91,8 @@ graph_check(
 
 # Passes: :dependent depends on a loader whose own test links the engine, and
 # its test compiles none of it. What a dependency's tests link is judged at the
-# dependency.
+# dependency. It is the check's only target, so the check is refused, not
+# passed, when a directory that comes through `deps` is not counted.
 fixture_lib("dependent", test_srcs = [_LIGHT], deps = [":loads_test_deps"])
 
 graph_check(
@@ -100,10 +101,7 @@ graph_check(
     checker = _CHECKER,
     engine = [_HERE + "engine"],
     library = [_HERE + "door"],
-    targets = [
-        _HERE + "dependent",
-        _HERE + "loads",
-    ],
+    targets = [_HERE + "dependent"],
 )
 
 # Refused: the allowlist names a test that links no engine.

@@ -14,7 +14,7 @@
 //!     is not.
 //!   - engine_free_allowed: the same finding, named by the allowlist, passes.
 //!   - engine_free_dependent: a target that depends on a loader whose own test
-//!     links the engine passes.
+//!     links the engine passes, and counts as a loader (it is the only one).
 //!   - engine_free_stale: an allowlist row that names no finding is refused.
 //!   - engine_free_no_loader: a check that finds no loader is refused.
 //!   - no_cycle: a library the stand-in is built from, reached through

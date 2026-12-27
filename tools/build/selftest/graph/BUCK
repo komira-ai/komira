@@ -18,7 +18,11 @@ zig_test(
     name = "graph_checks_unit",
     exec_compatible_with = LINUX_X86_64,
     src = "graph_checks.zig",
-    imports = ["python_closure.zig", "readme_coverage.zig"],
+    imports = [
+        "libkomira_loads.zig",
+        "python_closure.zig",
+        "readme_coverage.zig",
+    ],
     deps = ["//tools/build/readme_examples:examples"],
     busybox = "komira//tools/build/toolchains:busybox",
     zig = _ZIG,
@@ -31,7 +35,11 @@ zig_exe(
     name = "graph_checks",
     exec_compatible_with = LINUX_X86_64,
     src = "graph_checks.zig",
-    imports = ["python_closure.zig", "readme_coverage.zig"],
+    imports = [
+        "libkomira_loads.zig",
+        "python_closure.zig",
+        "readme_coverage.zig",
+    ],
     deps = ["//tools/build/readme_examples:examples"],
     unit_tests = [":graph_checks_unit", _ZIG_VERSION],
     visibility = [
@@ -52,4 +60,40 @@ graph_check(
     check = "selftest_closure",
     checker = ":graph_checks",
     targets = ["//tools/build/selftest/..."],
+)
+
+# The two checks over what loads libkomira when it runs (`lib_dirs`,
+# tools/build/mojo/README.md; the checker is libkomira_loads.zig). They are
+# declared here and not at the library, whose package every loader depends on.
+_LIBKOMIRA = [
+    "komira//src/so:libkomira",
+    "komira//src/so:libkomira_x86_64_v2",
+    "komira//src/so:libkomira_x86_64_v3",
+]
+
+# Every target under src/ whose runs are given a directory of libkomira, through
+# its own `lib_dirs`, its `deps` or its `test_deps`, links no engine: a test
+# that loads the library is there not to compile the engine again.
+# libkomira_engine_allowed.tsv names each test that may, with its reason.
+graph_check(
+    name = "libkomira_engine_free",
+    allow = "libkomira_engine_allowed.tsv",
+    check = "libkomira_engine_free",
+    checker = ":graph_checks",
+    engine = [
+        "komira//src/pipeline_exec:pipeline_exec",
+        "komira//src/sdk_exec:sdk_exec",
+        "komira//src/so:so",
+    ],
+    library = _LIBKOMIRA,
+    targets = ["komira//src/..."],
+)
+
+# Nothing libkomira is built from, the `test_deps` of its libraries included,
+# depends on libkomira, in any branch of a `select`.
+graph_check(
+    name = "libkomira_no_cycle",
+    check = "libkomira_no_cycle",
+    checker = ":graph_checks",
+    library = _LIBKOMIRA,
 )
