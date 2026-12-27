@@ -32,6 +32,29 @@ HTTP/2 and TLS. The pieces:
     end, is answered 500.
 - `UnixSocketHttpServer` (`unix_listener.mojo`): an `HttpServer` that
   listens on an AF_UNIX socket path; every serve loop runs on it.
+- Connection limits (`conn_limits.mojo`): `HttpServerConfig.limits`, a
+  `ConnectionLimits`, caps the connections open at once (at the cap the
+  server stops accepting and the kernel queues the rest), the answers one
+  HTTP/1.1 connection may have (it closes after the last, which says
+  `Connection: close` unless it is the fixed canned answer), and the time
+  a request head, a TLS handshake, a stalled read or a stalled write may
+  take; each serve iteration cuts what ran past its limit, without an
+  answer. No time limit runs while a suspended handler holds a request,
+  and a connection handed to a handler after `101` has left the server,
+  its limits and its drain with it.
+  `HttpServer`'s `C: Clock` parameter is where it reads the time: a test
+  hands in a `ManualClock` and moves it. `begin_drain()` stops accepting,
+  closes idle connections, gives busy ones their last answer, tells HTTP/2
+  clients GOAWAY and closes them, and cuts what is left at
+  `drain_timeout_ns`; serve until `is_drained()`.
+- HTTP/1.1 and HTTP/2 on one plaintext port: with
+  `HttpServerConfig.h2_prior_knowledge`, a connection whose first bytes are
+  the HTTP/2 client preface is served as h2 (its requests go to the router
+  and the gRPC service), any other as HTTP/1.1. The `serve_one_iteration`,
+  `serve_one_iteration_dispatch` and `serve_one_iteration_dispatch_chained`
+  loops serve it; the suspendable, erased and streamed loops serve
+  HTTP/1.1 only. The `(config, router, *, grpc, clock, tls_config)`
+  constructor serves a gRPC service on a plaintext port.
 - `http_server.routing`: `Router` maps a method and a path pattern
   (`/users/:id` binds `id`; a trailing `/*` matches any suffix) to a handler
   id, tells a wrong method (405, with the path's methods for its `Allow`
@@ -216,6 +239,42 @@ def main() raises:
     _ = unix^
     remove("upload.sock")  # the socket file stays until its owner removes it
     rmdir(scratch)
+```
+
+Limits on what one client may hold open, HTTP/1.1 and HTTP/2 on one port,
+and a drain, on a server that reads the time from a clock the example moves:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from clock import ManualClock
+from http_core.transport.grpc_emit import NoopGrpcDispatch
+from http_server.conn_limits import ConnectionLimits
+from http_server.routing import Router
+from http_server.server import HttpServer, HttpServerConfig
+
+comptime SECOND: UInt64 = 1_000_000_000
+
+var config = HttpServerConfig.default_ephemeral()
+config.h2_prior_knowledge = True  # an HTTP/2 preface is served as h2
+config.limits.max_connections = 256  # the 257th waits in the kernel's queue
+config.limits.max_requests = 100  # the 100th answer says Connection: close
+config.limits.header_timeout_ns = 10 * SECOND
+config.limits.handshake_timeout_ns = 10 * SECOND
+config.limits.read_timeout_ns = 30 * SECOND
+config.limits.write_timeout_ns = 10 * SECOND
+config.limits.drain_timeout_ns = 10 * SECOND
+assert_equal(ConnectionLimits.none().max_connections, 0)  # 0: no limit
+
+var clock = ManualClock()
+var server = HttpServer[NoopGrpcDispatch, ManualClock](
+    config=config, router=Router(), grpc=NoopGrpcDispatch(), clock=clock.copy()
+)
+assert_false(server.is_drained())  # no drain has begun
+_ = server.serve_one_iteration(Int32(1_000))
+clock.advance_ns(60 * SECOND)  # every limit runs on this clock
+server.begin_drain()  # accept nothing more; end what is open
+_ = server.serve_one_iteration(Int32(1_000))
+assert_true(server.is_drained())  # nothing was open
 ```
 
 A handler that answers a range of a file, and takes over a connection
