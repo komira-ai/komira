@@ -33,11 +33,7 @@ lf = pl.scan_parquet("items.parquet").with_columns(
 )
 print({f.name: str(f.type) for f in lf.collect().to_arrow().schema})
 
-# SQL: CAST(x AS type) or x::type, here from numbers to text and to double.
+# The other way: numbers to text and to a float.
 Path("nums.csv").write_text("id,qty\n1,3\n2,4\n3,5\n")
-with komira.Session() as s:
-    s.register_csv("nums", "nums.csv")
-    rows = s.sql(
-        "SELECT CAST(id AS VARCHAR) AS id, qty::DOUBLE AS qty FROM nums ORDER BY qty"
-    )
-    print(rows.to_arrow().to_pylist())
+nums = komira.read_csv("nums.csv").astype({"id": "string", "qty": "float64"})
+print(nums.sort_values("qty").materialize().to_arrow().to_pylist())

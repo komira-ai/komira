@@ -44,7 +44,9 @@ error. Nothing here holds a pointer.
 - `plan_result`: a serialized plan (a `WirePlanEnvelope`) decoded and run on
   a session's engine, with no SQL text anywhere on the way, its answer as
   `sql_result`'s is; an envelope that carries a write target writes its
-  answer to that file and answers the rows written. In its second form it
+  answer to that file and answers the rows written, and one that carries a
+  database target writes its answer to that SQLite table, in one transaction,
+  and answers the rows written. In its second form it
   runs under a caller's `RunControl`, as `sql_result`'s second form does.
 
 Every operation but `plan_render_text` and `register_arrow` (which read no
@@ -60,12 +62,25 @@ from arrow.table import Table
 from arrow.write_target import WriteTarget
 from byte_buffer.file_identity import FileIdentity
 from compression.codec_libraries import probe_codec_libraries
+from db_source_sqlite.sqlite_scan_kind import SQLITE_BUSY_TIMEOUT_MS
+from db_source_sqlite.sqlite_table_sink import SqliteTableSink
+from db_sqlite import (
+    TABLE_WRITE_APPEND_OR_CREATE,
+    TABLE_WRITE_CREATE,
+    TABLE_WRITE_DELETE_ROWS_OR_CREATE,
+    TABLE_WRITE_REPLACE,
+)
 from http_core.transport.io_stream import Connector
 from objectstore_gcs import GcsStorageBackend
 from op_sources.arrow_ipc_file_facts import read_arrow_ipc_file_facts
 from parquet_footers.parquet_files import resolve_parquet_source
 from plan_ir.logical_plan import LogicalPlan
 from plan_wire import (
+    DATABASE_WRITE_APPEND_OR_CREATE,
+    DATABASE_WRITE_CREATE,
+    DATABASE_WRITE_DELETE_ROWS_OR_CREATE,
+    DATABASE_WRITE_REPLACE,
+    DatabaseTableTarget,
     PLAN_WIRE_UDFS_DROPPED,
     PlanBoundSources,
     binding_to_bytes,
@@ -80,6 +95,7 @@ from scan_source.source_variant import SOURCE_VARIANT_PARQUET, SourceVariant
 from sdk.parquet_footer import read_parquet_footer
 from sdk_exec.arrow_result import ArrowResult, arrow_result
 from sdk_exec.engine_plan import SqlOutcome, run_plan_with, run_plan_write
+from sdk_exec.engine_plan_sink import run_plan_into_sink
 from sdk_exec.engine_context import RegisteredTable
 from sdk_exec.engine_sql import STEP_BIND, STEP_EXECUTE, run_sql_with
 from sdk_exec.run_control import RunControl
@@ -124,9 +140,27 @@ comptime HIVE_PARTITIONING_UNKNOWN = "HIVE_PARTITIONING_UNKNOWN"
 """Refusal of `parquet_source_bytes`: a Hive mode that is none of
 `KOMIRA_HIVE_AUTO`, `KOMIRA_HIVE_ON` and `KOMIRA_HIVE_OFF`."""
 
+comptime DATABASE_WRITE_BATCH_ROWS = 65536
+"""The rows of one slice of a plan's answer that `plan_result` gives a database
+table sink: the most the sink binds between two looks at the run's cancel."""
+
 comptime STEP_DECODE = "decode"
 """The step of `plan_result` that turns the plan's bytes into a plan; the
 steps after it are `run_plan_with`'s (`optimize`, `lower`, `execute`)."""
+
+
+def _table_write_mode(wire_mode: Int) -> Int:
+    """The `db_sqlite.TABLE_WRITE_*` mode of a decoded `DATABASE_WRITE_*` mode.
+
+    The decoder admits only the four modes, so the one left after the first
+    three is `DATABASE_WRITE_DELETE_ROWS_OR_CREATE`."""
+    if wire_mode == DATABASE_WRITE_CREATE:
+        return TABLE_WRITE_CREATE
+    if wire_mode == DATABASE_WRITE_REPLACE:
+        return TABLE_WRITE_REPLACE
+    if wire_mode == DATABASE_WRITE_APPEND_OR_CREATE:
+        return TABLE_WRITE_APPEND_OR_CREATE
+    return TABLE_WRITE_DELETE_ROWS_OR_CREATE
 
 
 def register_parquet(mut session: Session, name: String, path: String) raises:
@@ -286,13 +320,15 @@ def _check_name_free(session: Session, name: String) raises:
 
 
 def _csv_options(
-    delimiter: UInt8, has_header: Bool, all_varchar: Bool
+    delimiter: UInt8, has_header: Bool, all_varchar: Bool, skip: Int = 0
 ) -> TvfOptions:
-    """The `read_csv` options of a registration's dialect."""
+    """The `read_csv` options of a registration's dialect, reading each file
+    after its first `skip` lines."""
     var opts = TvfOptions()
     opts.delimiter = delimiter
     opts.has_header = has_header
     opts.all_varchar = all_varchar
+    opts.skip = skip
     return opts^
 
 
@@ -320,10 +356,15 @@ def _json_sources(path: String) raises -> List[SourceVariant]:
 
 
 def _csv_source(
-    path: String, delimiter: UInt8, has_header: Bool, all_varchar: Bool
+    path: String,
+    delimiter: UInt8,
+    has_header: Bool,
+    all_varchar: Bool,
+    skip: Int = 0,
 ) raises -> SourceVariant:
-    """The source of the one CSV file `path`, as `read_csv` binds it."""
-    var opts = _csv_options(delimiter, has_header, all_varchar)
+    """The source of the one CSV file `path`, as `read_csv` binds it: its
+    schema inferred and its rows read after the first `skip` lines."""
+    var opts = _csv_options(delimiter, has_header, all_varchar, skip)
     var files = List[String]()
     files.append(path.copy())
     var sources = csv_file_sources(files, csv_tvf_schema(path, opts), opts)
@@ -454,7 +495,11 @@ def bound_source_bytes(session: Session, name: String) raises -> List[UInt8]:
 
 
 def csv_binding_bytes(
-    path: String, delimiter: UInt8, has_header: Bool, all_varchar: Bool
+    path: String,
+    delimiter: UInt8,
+    has_header: Bool,
+    all_varchar: Bool,
+    skip: Int = 0,
 ) raises -> List[UInt8]:
     """The `WireScanBinding` of the CSV file at `path`, as bytes.
 
@@ -462,7 +507,8 @@ def csv_binding_bytes(
     compressed file is read whole). `delimiter`, `has_header` and
     `all_varchar` change what the cells mean, so they are inputs: the first
     two enter the binding's identity, and `all_varchar` makes every column a
-    string.
+    string. `skip` is the number of lines skipped at the start of the file; a
+    non-zero one enters the identity too.
 
     Raises:
         `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
@@ -474,7 +520,9 @@ def csv_binding_bytes(
     probe_codec_libraries()
     # The binding is taken from the source variant, which owns the parameter
     # set that is the scan's identity.
-    var variant = _csv_source(path, delimiter, has_header, all_varchar)
+    var variant = _csv_source(
+        path, delimiter, has_header, all_varchar, skip
+    )
     return binding_to_bytes(variant.binding_ref(), variant.tag)
 
 
@@ -709,6 +757,15 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
     `Count` holding the rows written. The destination is checked at `bind`
     before the plan runs, so a refused write touches no file.
 
+    An envelope with a database target (`WirePlanEnvelope.database_target`) is
+    run by `sdk_exec.engine_plan_sink.run_plan_into_sink` into a
+    `SqliteTableSink`: the plan's rows are written to the SQLite table in one
+    transaction, all or nothing, in the mode the target names (create,
+    replace, append or delete rows), and the answer is the same `Count`. A
+    write that is refused at `execute` (a constraint, a type, a locked file)
+    rolls back and leaves the file as it was, or absent when the write
+    created it.
+
     Raises:
         Error `compression: cannot load <soname>: <loader error>` when a codec
         library cannot be loaded, before the plan is decoded.
@@ -790,6 +847,7 @@ def plan_result_with[
     probe_codec_libraries()
     var plan: LogicalPlan
     var target: Optional[WriteTarget]
+    var database: Optional[DatabaseTableTarget]
     try:
         var decoded = plan_envelope_from_bytes(
             plan_bytes^, plan_bound_sources(session)
@@ -803,6 +861,7 @@ def plan_result_with[
                 " door runs no user function yet"
             )
         target = decoded.write_target.copy()
+        database = decoded.database_target.copy()
         plan = decoded.take_plan()
     except e:
         # `decode` is no `KOMIRA_STEP_*` step: `step_number` gives it
@@ -816,7 +875,21 @@ def plan_result_with[
         session.set_refusal(String(STEP_BIND), String(e))
         raise Error(session.last_error())
     var outcome: SqlOutcome
-    if target:
+    if database:
+        outcome = run_plan_into_sink(
+            session.engine,
+            plan^,
+            SqliteTableSink(
+                database.value().path,
+                database.value().table,
+                _table_write_mode(database.value().mode),
+                SQLITE_BUSY_TIMEOUT_MS,
+            ),
+            opener^,
+            control,
+            DATABASE_WRITE_BATCH_ROWS,
+        )
+    elif target:
         outcome = run_plan_write(
             session.engine, plan^, target.value(), opener^, control
         )
