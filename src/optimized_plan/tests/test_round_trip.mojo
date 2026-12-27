@@ -169,7 +169,7 @@ def test_round_trip_nested_joins() raises:
 
 
 def test_round_trip_keeps_the_write_target() raises:
-    var write = WireWriteTarget("out/", WriteFormat(1), WriteCompression(3))
+    var write = WireWriteTarget("out/", WriteFormat(1), WriteCompression(3), List[String]())
     var bytes = produce_optimized_plan(_plan(), _stamp(), Optional(write^))
     var admitted = admit_optimized_plan(bytes^, _no_revocations())
     assert_true(Bool(admitted.header.write_target))
@@ -189,7 +189,7 @@ def test_production_is_byte_stable() raises:
 
 def test_digest_binds_body_and_trailer() raises:
     var plain = admit_optimized_plan(produce_optimized_plan(_plan(), _stamp()), _no_revocations())
-    var write = WireWriteTarget("out/", WriteFormat(1), WriteCompression(3))
+    var write = WireWriteTarget("out/", WriteFormat(1), WriteCompression(3), List[String]())
     var written = admit_optimized_plan(
         produce_optimized_plan(_plan(), _stamp(), Optional(write^)), _no_revocations()
     )
