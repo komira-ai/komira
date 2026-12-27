@@ -181,7 +181,7 @@ def _feed(
     var sink: _RecordingSink,
     control: RunControl,
     rows_per_batch: Int,
-) -> SqlOutcome:
+) raises -> SqlOutcome:
     var fresh = EngineContext(_options())
     return run_plan_into_sink(
         fresh, plan^, sink^, LocalOnlyScanFs(), control, rows_per_batch
