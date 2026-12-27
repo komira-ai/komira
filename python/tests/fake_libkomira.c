@@ -7,7 +7,8 @@
 // komira_last_error_code and komira_last_error_step, when it is 1.12 or
 // later, komira_plan_stream_run, when it is 1.13 or later,
 // komira_arrow_binding, when it is 1.14 or later, komira_bind_source, when it
-// is 1.15 or later, komira_bound_source, and when it is 1.16 or later,
+// is 1.15 or later, komira_bound_source, when it is 1.16 or later,
+// komira_orc_binding, and when it is 1.17 or later,
 // komira_csv_binding_with_skip, whose answer names the skip it is given
 // (all below). The tests load it to reach what the real
 // library never does:
@@ -681,7 +682,17 @@ EXPORT int32_t komira_bound_source(void *ctx, const char *name, uint8_t *b, uint
 #endif
 
 #if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 16
-// ABI 1.16: the CSV binding with a skip, whose answer names the skip it was
+// ABI 1.16: komira_orc_binding, which a loader of that minor requires. It
+// answers with text naming the path it was given.
+EXPORT int32_t komira_orc_binding(void *ctx, const char *path, uint8_t *b, uint64_t cap, uint64_t *n) {
+  (void)ctx;
+  snprintf(out, sizeof out, "orc:%s", path);
+  return answer(out, b, cap, n);
+}
+#endif
+
+#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 17
+// ABI 1.17: the CSV binding with a skip, whose answer names the skip it was
 // given.
 EXPORT int32_t komira_csv_binding_with_skip(void *ctx, const char *path, uint8_t delimiter, int32_t has_header,
                                             int32_t all_varchar, int64_t skip, uint8_t *b, uint64_t cap,

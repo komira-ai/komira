@@ -47,7 +47,7 @@ never closes one.
 
 The calls that return protobuf bytes or plan text (`parquet_schema`,
 `csv_binding`, `json_binding`, `arrow_binding`, `plan_render`) are private: they have no
-Python type yet and no stability promise. So are the three credential calls
+Python type yet and no stability promise; so is `orc_binding`. So are the three credential calls
 (`credential_add`, `credential_set`, `credential_seal`), which
 `Session._seal_credential` makes; the engine refusing one of them
 (`KOMIRA_ERR_ENGINE`, which the library answers only with
@@ -71,7 +71,7 @@ answers the `WireParquetSource` bytes of a name so bound, which a frame
 reader builds its scan from (`Session._bind_frame_source`). `csv_binding` takes
 a `skip` of lines to skip at the start of the file: 0 calls
 `komira_csv_binding`, which every library has, and a positive one
-`komira_csv_binding_with_skip` of ABI 1.16.
+`komira_csv_binding_with_skip` of ABI 1.17.
 """
 
 from __future__ import annotations
@@ -136,6 +136,7 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
     "komira_last_error": (0, ctypes.c_int32, [ctypes.c_void_p] + _Out),
     "komira_last_error_code": (7, ctypes.c_int32, [ctypes.c_void_p] + _Out),
     "komira_last_error_step": (7, ctypes.c_int32, [ctypes.c_void_p]),
+    "komira_orc_binding": (16, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
     "komira_register_parquet": (1, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]),
     "komira_parquet_schema": (1, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
     "komira_parquet_source": (11, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int32] + _Out),
@@ -211,7 +212,7 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
     ),
     "komira_bound_source": (15, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
     "komira_csv_binding_with_skip": (
-        16,
+        17,
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint8, ctypes.c_int32, ctypes.c_int32, ctypes.c_int64] + _Out,
     ),
@@ -656,7 +657,7 @@ class Native:
         skip: int = 0,
     ) -> bytes:
         """The `WireScanBinding` bytes of the CSV file at `path`, read after
-        its first `skip` lines; a non-zero `skip` needs ABI 1.16."""
+        its first `skip` lines; a non-zero `skip` needs ABI 1.17."""
         k = _skip(skip)
         c_path = _c_path(path)
         d, h, a = _delimiter(delimiter), _flag("has_header", has_header), _flag("all_varchar", all_varchar)
@@ -674,6 +675,11 @@ class Native:
         """The `WireScanBinding` bytes of the Arrow IPC file at `path` (ABI 1.13)."""
         c_path = _c_path(path)
         return self._out("komira_arrow_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
+
+    def orc_binding(self, ctx: int, path: str | os.PathLike[str]) -> bytes:
+        """The `WireScanBinding` bytes of the ORC file at `path` (ABI 1.16)."""
+        c_path = _c_path(path)
+        return self._out("komira_orc_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
 
     def plan_render(self, ctx: int, plan: bytes) -> str:
         """The text of the serialized plan `plan` (which may hold NUL bytes)."""

@@ -41,6 +41,7 @@ from so.sources import (
     csv_binding_bytes,
     is_cancelled_error,
     json_binding_bytes,
+    orc_binding_bytes,
     parquet_schema_bytes,
     parquet_source_bytes,
     plan_render_text,
@@ -293,18 +294,6 @@ def _nulls(ctx: Handle, first: Int, second: Int, refusal: String, third: Int = 1
     return KOMIRA_OK
 
 
-def _too_large(mut session: Session, refusal: String) -> Int32:
-    """`KOMIRA_ERR_TOO_LARGE`, with `<refusal> is above <KOMIRA_MAX_INPUT_BYTES> bytes` stored."""
-    session.set_error(refusal + " is above " + String(KOMIRA_MAX_INPUT_BYTES) + " bytes")
-    return KOMIRA_ERR_TOO_LARGE
-
-
-def _bind_refusal(mut session: Session, e: Error) -> Int32:
-    """`KOMIRA_ERR_ENGINE`, with `e` stored as the last error at step bind."""
-    session.set_error(String(e), KOMIRA_STEP_BIND)
-    return KOMIRA_ERR_ENGINE
-
-
 def _emit(
     session: UnsafePointer[Session, MutUntrackedOrigin],
     data: Span[UInt8, _],
@@ -336,6 +325,24 @@ def _emit(
     return KOMIRA_OK
 
 
+
+def _path_bytes[describe: def (String) thin raises -> List[UInt8]](
+    call: String, ctx: Handle, path: CStr, out_buf: _Bytes, out_cap: UInt64, out_len: _Len
+) -> Int32:
+    """The body of each export that writes what `describe` answers for the file at `path` (two-call
+    protocol): NULL `ctx` -1, NULL `path` or `out_len` -2 in the name of `call`, a refusal -3 at
+    step bind."""
+    var refused = _nulls(ctx, Int(path), Int(out_len), call + ": path or out_len is NULL")
+    if refused != KOMIRA_OK:
+        return refused
+    var session = _session(ctx)
+    try:
+        var bytes = describe(_c_string(path))
+        return _emit(session, Span(bytes), out_buf, out_cap, out_len)
+    except e:
+        return session[].refuse_at_bind(e)
+
+
 @export
 def komira_register_parquet(ctx: Handle, name: CStr, path: CStr) abi("C") -> Int32:
     """Register the Parquet file at `path` under `name`, reading its footer now: a bad file is `KOMIRA_ERR_ENGINE`;
@@ -348,7 +355,7 @@ def komira_register_parquet(ctx: Handle, name: CStr, path: CStr) abi("C") -> Int
         register_parquet(session[], _c_string(name), _c_string(path))
         return KOMIRA_OK
     except e:
-        return _bind_refusal(session[], e)
+        return session[].refuse_at_bind(e)
 
 
 @export
@@ -359,15 +366,7 @@ def komira_parquet_schema(
     """Write the Arrow schema of the Parquet file at `path` as `WireSchema` bytes (two-call protocol).
     NULL `ctx`: `KOMIRA_ERR_NULL_CTX`; NULL `path` or `out_len`: `KOMIRA_ERR_NULL_ARG`; an unreadable file:
     `KOMIRA_ERR_ENGINE`; `out_cap` below the length: `KOMIRA_ERR_BUFFER_TOO_SMALL` with `*out_len` set."""
-    var refused = _nulls(ctx, Int(path), Int(out_len), "komira_parquet_schema: path or out_len is NULL")
-    if refused != KOMIRA_OK:
-        return refused
-    var session = _session(ctx)
-    try:
-        var bytes = parquet_schema_bytes(_c_string(path))
-        return _emit(session, Span(bytes), out_buf, out_cap, out_len)
-    except e:
-        return _bind_refusal(session[], e)
+    return _path_bytes[parquet_schema_bytes]("komira_parquet_schema", ctx, path, out_buf, out_cap, out_len)
 
 
 @export
@@ -391,7 +390,7 @@ def komira_parquet_source(
         var bytes = parquet_source_bytes(session[], _c_string(path), hive_partitioning)
         return _emit(session, Span(bytes), out_buf, out_cap, out_len)
     except e:
-        return _bind_refusal(session[], e)
+        return session[].refuse_at_bind(e)
 
 
 def _csv_binding_call(
@@ -407,7 +406,7 @@ def _csv_binding_call(
         var bytes = csv_binding_bytes(_c_string(path), delimiter, Int(has_header) != 0, Int(all_varchar) != 0, Int(skip))
         return _emit(session, Span(bytes), out_buf, out_cap, out_len)
     except e:
-        return _bind_refusal(session[], e)
+        return session[].refuse_at_bind(e)
 
 
 @export
@@ -428,7 +427,7 @@ def komira_csv_binding_with_skip(
     skip: Int64, out_buf: UnsafePointer[UInt8, MutUntrackedOrigin], out_cap: UInt64,
     out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
-    """`komira_csv_binding` with the first `skip` lines skipped (ABI 1.16; 0 is the same). A negative
+    """`komira_csv_binding` with the first `skip` lines skipped (ABI 1.17; 0 is the same). A negative
     `skip` (`CSV_SKIP_NEGATIVE`) or one leaving no line (`CSV_SKIP_PAST_END`): KOMIRA_ERR_ENGINE, bind."""
     var op = "komira_csv_binding_with_skip"
     return _csv_binding_call(ctx, op, path, delimiter, has_header, all_varchar, skip, out_buf, out_cap, out_len)
@@ -441,15 +440,7 @@ def komira_json_binding(
 ) abi("C") -> Int32:
     """Write the `WireScanBinding` of the JSON file at `path`, JSON Lines or one array of records
     (two-call protocol); errors as `komira_parquet_schema`."""
-    var refused = _nulls(ctx, Int(path), Int(out_len), "komira_json_binding: path or out_len is NULL")
-    if refused != KOMIRA_OK:
-        return refused
-    var session = _session(ctx)
-    try:
-        var bytes = json_binding_bytes(_c_string(path))
-        return _emit(session, Span(bytes), out_buf, out_cap, out_len)
-    except e:
-        return _bind_refusal(session[], e)
+    return _path_bytes[json_binding_bytes]("komira_json_binding", ctx, path, out_buf, out_cap, out_len)
 
 
 @export
@@ -464,15 +455,21 @@ def komira_arrow_binding(
 ) abi("C") -> Int32:
     """Write the `WireScanBinding` of the Arrow IPC file (not a stream) at `path` (two-call
     protocol); errors are those of `komira_parquet_schema`."""
-    var refused = _nulls(ctx, Int(path), Int(out_len), "komira_arrow_binding: path or out_len is NULL")
-    if refused != KOMIRA_OK:
-        return refused
-    var session = _session(ctx)
-    try:
-        var bytes = arrow_binding_bytes(_c_string(path))
-        return _emit(session, Span(bytes), out_buf, out_cap, out_len)
-    except e:
-        return _bind_refusal(session[], e)
+    return _path_bytes[arrow_binding_bytes]("komira_arrow_binding", ctx, path, out_buf, out_cap, out_len)
+
+
+@export
+def komira_orc_binding(
+    ctx: Handle,
+    path: CStr,
+    # SAFETY: the caller's buffer of `out_cap` writable bytes, alive for the call (`_emit`).
+    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    out_cap: UInt64,
+    # SAFETY: the caller's one `uint64_t` slot, alive for the call, written after `_nulls` refuses NULL.
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    """Write the `WireScanBinding` SQL's `read_orc` scans for the ORC file at `path` (two-call protocol)."""
+    return _path_bytes[orc_binding_bytes]("komira_orc_binding", ctx, path, out_buf, out_cap, out_len)
 
 
 @export
@@ -500,7 +497,7 @@ def komira_plan_render(
         return refused
     var session = _session(ctx)
     if input_length_status(plan_len) != KOMIRA_OK:
-        return _too_large(session[], "komira_plan_render: plan_len")
+        return session[].refuse_too_large("komira_plan_render: plan_len")
     try:
         var text = plan_render_text(_copy_in(plan, plan_len), plan_bound_sources(session[]))
         return _emit(session, text.as_bytes(), out_buf, out_cap, out_len)
@@ -543,7 +540,7 @@ def komira_credential_add(
         out_id[0] = id
         return KOMIRA_OK
     except e:
-        return _bind_refusal(session[], e)
+        return session[].refuse_at_bind(e)
 
 
 @export
@@ -574,7 +571,7 @@ def komira_credential_set(
         session[].set_error(String("komira_credential_set: value is NULL and value_len is not 0"))
         return KOMIRA_ERR_NULL_ARG
     if input_length_status(value_len) != KOMIRA_OK:
-        return _too_large(session[], "komira_credential_set: value_len")
+        return session[].refuse_too_large("komira_credential_set: value_len")
     var n = Int(value_len)
     var empty = List[UInt8]()
     try:
@@ -591,7 +588,7 @@ def komira_credential_set(
             )
         return KOMIRA_OK
     except e:
-        return _bind_refusal(session[], e)
+        return session[].refuse_at_bind(e)
 
 
 @export
@@ -612,7 +609,7 @@ def komira_credential_seal(ctx: Handle, id: Int32, scope: Int32) abi("C") -> Int
         session[].credentials.seal(id, scope)
         return KOMIRA_OK
     except e:
-        return _bind_refusal(session[], e)
+        return session[].refuse_at_bind(e)
 
 
 def _sql_stream(
@@ -836,7 +833,7 @@ def komira_register_csv(
         )
         return KOMIRA_OK
     except e:
-        return _bind_refusal(session[], e)
+        return session[].refuse_at_bind(e)
 
 
 @export
@@ -858,7 +855,7 @@ def komira_register_json(ctx: Handle, name: CStr, path: CStr) abi("C") -> Int32:
         register_json(session[], _c_string(name), _c_string(path))
         return KOMIRA_OK
     except e:
-        return _bind_refusal(session[], e)
+        return session[].refuse_at_bind(e)
 
 
 def _plan_stream(
@@ -874,7 +871,7 @@ def _plan_stream(
     """`_sql_stream`'s twin for the plan exports: bound and copy the plan, run it under `control`,
     write the stream; a cancel of `control` is `KOMIRA_ERR_CANCELLED`, any other refusal -3."""
     if input_length_status(plan_len) != KOMIRA_OK:
-        return _too_large(session[], call + String(": plan_len"))
+        return session[].refuse_too_large(call + String(": plan_len"))
     try:
         var result = plan_result(session[], _copy_in(plan, plan_len), control)
         # Writes `*out_stream` whole, and only once its own checks have passed.
@@ -944,7 +941,7 @@ def komira_register_arrow_stream(ctx: Handle, name: CStr, stream: ArrowStream) a
     except e:
         # Live only if refused before the drain, which releases it on every path.
         consumer_release_c_stream(stream)
-        return _bind_refusal(session[], e)
+        return session[].refuse_at_bind(e)
 
 
 def _bind_source(export: String, ctx: Handle, name: CStr, src: ConstBytes, n: UInt64, scope: Int32) -> Int32:
@@ -953,12 +950,12 @@ def _bind_source(export: String, ctx: Handle, name: CStr, src: ConstBytes, n: UI
         return refused
     var session = _session(ctx)
     if input_length_status(n) != KOMIRA_OK:
-        return _too_large(session[], export + ": source_len")
+        return session[].refuse_too_large(export + ": source_len")
     try:
         add_sql_binding(session[], _c_string(name), _copy_in(src, n), scope)
         return KOMIRA_OK
     except e:
-        return _bind_refusal(session[], e)
+        return session[].refuse_at_bind(e)
 
 
 @export
@@ -996,4 +993,4 @@ def komira_bound_source(
         var bytes = bound_source_bytes(session[], _c_string(name))
         return _emit(session, Span(bytes), out_buf, out_cap, out_len)
     except e:
-        return _bind_refusal(session[], e)
+        return session[].refuse_at_bind(e)

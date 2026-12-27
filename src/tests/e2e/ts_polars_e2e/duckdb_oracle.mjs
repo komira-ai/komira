@@ -7,8 +7,9 @@
 // corpus writes one (render.ts, staged from node/tests/conformance) and held
 // to DuckDB's answer to the same program in SQL (sql/answers.sql), byte for
 // byte: in the program's own order when its `order` is "query", else with
-// the rows sorted. A program whose `source` is `events` reads the events
-// Parquet file DuckDB wrote beside trips (sql/trips.sql). A program with a
+// the rows sorted. A program whose `source` is `events` or
+// `amounts` reads that Parquet file, which DuckDB wrote beside trips
+// (sql/trips.sql). A program with a
 // `sink` writes its frame's rows to a file in the test's own temporary
 // directory, reads the file back with the reader of its format, and holds
 // what it read to DuckDB's answer and to the frame's own collected answer.
@@ -35,10 +36,7 @@ function tripsOf(name) {
   if (source === "ndjson") {
     return k.scanNdjson(path.join(HERE, "trips.ndjson"));
   }
-  if (source === "events") {
-    return k.scanParquet(path.join(HERE, "events.parquet"));
-  }
-  return k.scanParquet(path.join(HERE, "trips.parquet"));
+  return k.scanParquet(path.join(HERE, `${source ?? "trips"}.parquet`));
 }
 
 /** The answer text of `frame`, in the order of the program `name`. */

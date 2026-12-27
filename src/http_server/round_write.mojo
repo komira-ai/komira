@@ -12,12 +12,15 @@
 #                             response for the round after the resume.
 #   * carry_or_refuse_head  — keep a partial request head for the next
 #                             read, or answer 431 when it cannot complete.
+#   * _close_after_answer   — count an answer on its conn; mark the last
+#                             one the conn may have `Connection: close`.
 # =============================================================================
 
 from async_rt.reactor.socket_io import (
     try_io_write,
 )
 from http_core.codec.h1.parser import build_error_response_bytes
+from http_core.codec.types import HttpResponse
 from http_server.connection import (
     CONN_STATE_WAITING_FOR_WRITABLE,
     ConnEntry,
@@ -99,6 +102,38 @@ def _write_last(
     parks, the resume closes the conn once it drains (komira-ai/komira#1285)."""
     entry._keep_alive = False
     return _write_all_or_buffer(entry, src, bytes_sent)
+
+
+def _count_answer(mut entry: ConnEntry) -> Bool:
+    """Count an answer on `entry`, and return True when it is the last
+    answer the conn may have (`ConnectionLimits.max_requests`, or the next
+    answer of a draining server): the caller closes the conn after it, and
+    serves nothing read behind it. A round whose answer is fixed bytes (the
+    canned answer) closes without saying so in the answer."""
+    entry._answered += 1
+    return entry._answer_cap > 0 and entry._answered >= entry._answer_cap
+
+
+def _close_after_answer(mut entry: ConnEntry, mut response: HttpResponse) -> Bool:
+    """`_count_answer` for a round that owns its `response`: the last
+    answer is marked `Connection: close`."""
+    if _count_answer(entry):
+        response.headers[String("connection")] = String("close")
+        return True
+    return False
+
+
+def _mark_last(mut wire: List[UInt8]):
+    """Put a `connection: close` header in a serialized answer, after its
+    status line: for a round that only borrows its answer."""
+    var at = 0
+    while at + 1 < len(wire) and not (wire[at] == 13 and wire[at + 1] == 10):
+        at += 1
+    var line = String("\r\nconnection: close").as_bytes()
+    var rest = List[UInt8](wire[at:])
+    wire.resize(at, UInt8(0))
+    wire.extend(line)
+    wire.extend(Span(rest))
 
 
 def _park_rest(

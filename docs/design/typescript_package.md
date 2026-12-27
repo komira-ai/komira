@@ -101,7 +101,7 @@ Fixed before this design, and not reopened here:
 - **Calls it does not bind.** `komira_register_csv`, `komira_register_json`,
   `komira_register_arrow_stream`, `komira_arrow_binding` and `komira_sql_stream_run` have no function
   in the addon; the run
-  handle serves `planStreamRun` only.
+  handle serves `planStreamRun` only. Nor has `komira_orc_binding`.
 - **EXISTS** The Arrow import of [Arrow: from the C stream to
   JavaScript](#arrow-from-the-c-stream-to-javascript), steps 1 to 3, over the stream
   `komira_sql_stream` fills (drained on the session thread) and over a stream handed to
@@ -206,7 +206,7 @@ Fixed before this design, and not reopened here:
 
 ### The library under it
 
-- **EXISTS** `libkomira` is at ABI 1.16, with the exports of its golden
+- **EXISTS** `libkomira` is at ABI 1.17, with the exports of its golden
   ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)).
   - `komira_sql_stream` (1.3) runs SQL text and answers an Arrow C stream.
     `komira_sql_stream_run` (1.6) runs it under a run handle that another thread cancels
@@ -231,7 +231,9 @@ Fixed before this design, and not reopened here:
     plan's Parquet scan reads the source by that name (`WireParquetSource.bound_source`).
   - `komira_bound_source` (1.15) answers the `WireParquetSource` of a table bound that way, with
     its keys, schema and that name. The addon does not bind it.
-  - `komira_csv_binding_with_skip` (1.16) is `komira_csv_binding` for a CSV file whose first
+  - `komira_orc_binding` (1.16) answers the scan binding of an ORC file, the one SQL's
+    `read_orc('path')` scans. The addon does not bind it.
+  - `komira_csv_binding_with_skip` (1.17) is `komira_csv_binding` for a CSV file whose first
     `skip` lines are not data; `skip` is an `int64_t`.
   - On linux-x86_64 it is one file with its native owners' C linked in, as on macOS, with run path
     `$ORIGIN/lib:$ORIGIN`; its size is in the table of [src/so/README.md](../../src/so/README.md).
@@ -419,14 +421,15 @@ session's thread, so it is not offered.
   `scanParquet`, `scanCsv` and `scanNdjson`; `filter`, `select`, `withColumns`, `sort`, `head`,
   `limit`, `unique`, `dropNulls`, `unpivot`, `groupBy` with `agg` and `len`, `join` of every kind and
   `concat`; `Expr.cast` with its
-  `DataType`s, `over` and the window functions, and the `str` and `dt` namespaces of the Python
-  frame's functions; `collect`, which builds a `WirePlanEnvelope` with the TypeScript encoder of
+  `DataType`s, `over` and the window functions, the `str` and `dt` namespaces, `when`, `coalesce`,
+  `concatString`, `date`, `fillNull`, `isIn` and the math functions; `collect`, which builds a
+  `WirePlanEnvelope` with the TypeScript encoder of
   `komira.plan.v1` (`node/src/plan_wire.ts`, to be shared with the Excel SDK) and submits it
   through `komira_plan_stream_run`, as the Python surfaces do (the `ts_polars` cells of
   `tests/surface_capability_matrix.bzl`); and `sinkCSV`, `sinkParquet` and `sinkNdJson`, which
   submit the same envelope with a write target and resolve with the rows written. `scanParquet`
   reads an object store by a `files` source or by `cloudOptions`. The other nodejs-polars verbs (`pivot`, `tail`,
-  the regular expressions of `str`, the parts of `dt`, ...) follow.
+  `quantile`, `explode`, ...) follow.
 - **The Excel SDK** (§6).
 - **UDFs written in TypeScript.** They run in Node worker processes, the `komira/node` runtime of
   [udf_runtime_interface.md](udf_runtime_interface.md), never in the engine's process or in an

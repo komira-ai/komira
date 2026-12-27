@@ -442,6 +442,15 @@ long long komira_socket_unsent(int fd) {
 }
 
 // ---------------------------------------------------------------------------
+// komira_shutdown_write -- shutdown(fd, SHUT_WR), with <sys/socket.h>'s
+// SHUT_WR: the socket sends no more (the peer reads an end of stream) and
+// still reads. Returns 0, or -errno. Scalars only.
+// ---------------------------------------------------------------------------
+int komira_shutdown_write(int fd) {
+    return shutdown(fd, SHUT_WR) == 0 ? 0 : -errno;
+}
+
+// ---------------------------------------------------------------------------
 // komira_errno_econnrefused / komira_errno_eisconn / komira_errno_ealready --
 // the platform's values, from <errno.h>, of three errnos a retried
 // non-blocking connect reports: the peer refused it (Linux 111, macOS 61),
@@ -451,6 +460,26 @@ long long komira_socket_unsent(int fd) {
 int komira_errno_econnrefused(void) { return ECONNREFUSED; }
 int komira_errno_eisconn(void) { return EISCONN; }
 int komira_errno_ealready(void) { return EALREADY; }
+
+// ---------------------------------------------------------------------------
+// komira_set_nosigpipe -- where the platform has SO_NOSIGPIPE (macOS), set it
+// on the socket `fd`, so that a write to a peer that has closed fails with
+// EPIPE instead of raising SIGPIPE, whose default ends the process. 0 on
+// success, -1 when setsockopt refuses (errno says why; a descriptor that is no
+// socket, say). A platform without the option (Linux, where every send passes
+// MSG_NOSIGNAL) has nothing to set and returns 0.
+// ---------------------------------------------------------------------------
+int komira_set_nosigpipe(int fd) {
+#if defined(SO_NOSIGPIPE)
+    int one = 1;
+    return setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one)) == 0
+               ? 0
+               : -1;
+#else
+    (void)fd;
+    return 0;
+#endif
+}
 
 // =============================================================================
 // Mach / Darwin probes for leak-detection tests.
