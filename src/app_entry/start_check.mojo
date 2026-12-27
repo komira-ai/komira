@@ -18,6 +18,8 @@
 # Runtime API client dials, so the variable is read once.
 # =============================================================================
 
+from std.io import FileDescriptor
+
 from .environment import EnvironmentSource
 from .places import PLACE_AWS_LAMBDA, PLACE_CLOUD_RUN
 
