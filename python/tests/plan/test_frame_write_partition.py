@@ -1,6 +1,6 @@
 """Partition columns on the Parquet write terminals, with no libkomira: the
 pandas-shaped `to_parquet(path, partition_cols=...)` and the polars-shaped
-`sink_parquet(path, partition_by=...)`, over a frame of a stand-in session
+`sink_parquet(PartitionBy(path, key=..., include_key=False))`, over a frame of a stand-in session
 whose file schema is written here and whose plan door records the envelope
 it is given. Checked:
 
@@ -8,17 +8,25 @@ it is given. Checked:
   carries the names in the order given, declares format version 7, and its
   plan, path and codec are those of the same write without them;
 - test_sink_parquet_partition_by_puts_the_columns_on_the_write_target: the
-  same for the polars shape, with polars' default codec, zstd;
+  same for the polars shape, a `PartitionBy` as the path, with polars'
+  default codec, zstd;
 - test_one_name_is_a_list_of_one: a str names one column, as a list of it
   does; a tuple is taken as a list;
 - test_without_partition_columns_the_envelope_is_unchanged: None, the
   default, sends the bytes of the call without the argument, version 5 and
-  no partition columns;
+  no partition columns; a polars path that is not a `PartitionBy` is one
+  file;
 - test_partition_argument_refusals_run_nothing: a column the frame lacks
   (KeyError naming it and the frame's columns), an empty list, a name given
   twice, every column named, a value that is not a str or a list of str,
   each by exact class and message, for both shapes, and the session runs
   nothing;
+- test_partition_by_keeps_polars_errors_and_refuses_what_komira_does_not_write:
+  `PartitionBy` raises polars' own ValueErrors (no key and no limit,
+  `include_key` without a key), refuses by name an `include_key` other than
+  False, a `file_path_provider`, `max_rows_per_file` and
+  `approximate_bytes_per_file`, and `sink_csv` and `sink_ndjson` refuse a
+  `PartitionBy` path, each before anything runs;
 - test_the_write_target_node_checks_its_partition_columns: `WriteTarget` and
   `Write` of komira._ops refuse the same lists when built directly, and a
   JSON target with partition columns;
@@ -29,6 +37,7 @@ it is given. Checked:
 """
 
 import os
+import pathlib
 import tempfile
 
 import komira.pl as kpl
@@ -76,6 +85,10 @@ def polars_frame(s):
     return kpl.scan_parquet(PATH, session=s)
 
 
+def by(key, path=OUT):
+    return kpl.PartitionBy(path, key=key, include_key=False)
+
+
 def envelope(s):
     return pb.WirePlanEnvelope.FromString(s.ran[-1])
 
@@ -119,7 +132,7 @@ def test_sink_parquet_partition_by_puts_the_columns_on_the_write_target():
     lf = polars_frame(s).filter(kpl.col("amount") > 10).sort("id")
     lf.sink_parquet(OUT)
     plain = envelope(s)
-    assert lf.sink_parquet(OUT, partition_by=["year", "month"]) is None
+    assert lf.sink_parquet(by(["year", "month"])) is None
     sent = envelope(s)
     assert sent.format_version == 7, sent.format_version
     assert list(sent.write_target.partition_by) == ["year", "month"]
@@ -140,11 +153,11 @@ def test_one_name_is_a_list_of_one():
     pandas_frame(s).to_parquet(OUT, partition_cols=("year",))
     assert s.ran[-1] == listed
     assert list(envelope(s).write_target.partition_by) == ["year"]
-    polars_frame(s).sink_parquet(OUT, partition_by=["year", "month"])
+    polars_frame(s).sink_parquet(by(["year", "month"]))
     listed = s.ran[-1]
-    polars_frame(s).sink_parquet(OUT, partition_by=("year", "month"))
+    polars_frame(s).sink_parquet(by(("year", "month")))
     assert s.ran[-1] == listed
-    polars_frame(s).sink_parquet(OUT, partition_by="month")
+    polars_frame(s).sink_parquet(by("month"))
     assert list(envelope(s).write_target.partition_by) == ["month"]
 
 
@@ -158,7 +171,7 @@ def test_without_partition_columns_the_envelope_is_unchanged():
     assert list(envelope(s).write_target.partition_by) == []
     polars_frame(s).sink_parquet(OUT)
     plain = s.ran[-1]
-    polars_frame(s).sink_parquet(OUT, partition_by=None)
+    polars_frame(s).sink_parquet(pathlib.Path(OUT))
     assert s.ran[-1] == plain
     assert envelope(s).format_version == 5
     assert list(envelope(s).write_target.partition_by) == []
@@ -170,7 +183,7 @@ def test_partition_argument_refusals_run_nothing():
     every = "komira writes at least one column into each file: leave a column out of the partition"
     for verb, name, call in (
         ("to_parquet", "partition_cols", lambda v: df.to_parquet(OUT, partition_cols=v)),
-        ("sink_parquet", "partition_by", lambda v: lf.sink_parquet(OUT, partition_by=v)),
+        ("PartitionBy", "key", lambda v: lf.sink_parquet(by(v))),
     ):
         cases = [
             (["year", "day"], KeyError, f"no column named 'day' in this frame; the frame's columns are: {COLUMNS}"),
@@ -188,6 +201,57 @@ def test_partition_argument_refusals_run_nothing():
         ]
         for value, cls, message in cases:
             refused(lambda: call(value), cls, message)
+    assert s.ran == []
+
+
+def test_partition_by_keeps_polars_errors_and_refuses_what_komira_does_not_write():
+    s = StandIn()
+    lf = polars_frame(s)
+    keys_out = (
+        "komira keeps the partition columns out of the files, as SQL COPY ... PARTITION_BY writes them: "
+        "pass include_key=False"
+    )
+    refused(
+        lambda: kpl.PartitionBy(OUT),
+        ValueError,
+        "at least one of ('key', 'max_rows_per_file', 'approximate_bytes_per_file') must be specified for PartitionBy",
+    )
+    refused(
+        lambda: kpl.PartitionBy(OUT, max_rows_per_file=10, include_key=False),
+        ValueError,
+        "cannot use 'include_key' without specifying 'key'",
+    )
+    for kwargs, message in (
+        ({"key": "year"}, f"PartitionBy(include_key=None) is not supported: {keys_out}"),
+        ({"key": "year", "include_key": True}, f"PartitionBy(include_key=True) is not supported: {keys_out}"),
+        (
+            {"key": "year", "include_key": False, "file_path_provider": str},
+            "PartitionBy(file_path_provider=<class 'str'>) is not supported: komira names each file data_0.parquet",
+        ),
+        (
+            {"key": "year", "include_key": False, "max_rows_per_file": 10},
+            "PartitionBy(max_rows_per_file=10) is not supported: komira writes one file per partition",
+        ),
+        (
+            {"key": "year", "include_key": False, "approximate_bytes_per_file": None},
+            "PartitionBy(approximate_bytes_per_file=None) is not supported: komira writes one file per partition",
+        ),
+        (
+            {"max_rows_per_file": 10},
+            "PartitionBy(max_rows_per_file=10) is not supported: komira writes one file per partition",
+        ),
+        (
+            {"approximate_bytes_per_file": 1000},
+            "PartitionBy(approximate_bytes_per_file=1000) is not supported: komira writes one file per partition",
+        ),
+    ):
+        refused(lambda: kpl.PartitionBy(OUT, **kwargs), UnsupportedOperation, message)
+    for verb, call in (("sink_csv", lf.sink_csv), ("sink_ndjson", lf.sink_ndjson)):
+        refused(
+            lambda: call(by("year")),
+            UnsupportedOperation,
+            f"{verb}() of a PartitionBy is not supported: komira writes a partitioned dataset with sink_parquet",
+        )
     assert s.ran == []
 
 

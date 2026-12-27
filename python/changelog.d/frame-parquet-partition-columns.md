@@ -1,5 +1,6 @@
 - **Frames write a partitioned Parquet dataset.** `df.to_parquet(path, partition_cols=[...])` and
-  `komira.pl`'s `lf.sink_parquet(path, partition_by=[...])` (each also takes one name as a str) write
+  `komira.pl`'s `lf.sink_parquet(kpl.PartitionBy(path, key=[...], include_key=False))`, polars' own
+  spelling (each also takes one name as a str), write
   `path` as a Hive-partitioned directory, the tree `COPY ... (PARTITION_BY (...))` writes: one
   `column=value` level per name, in order, one `data_0.parquet` in each directory, the partition
   columns kept out of the files. A name the frame does not have raises `KeyError` naming it, and an

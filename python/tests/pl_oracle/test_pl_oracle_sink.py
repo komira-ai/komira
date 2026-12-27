@@ -5,6 +5,10 @@ libkomira and the pinned polars:
   `LazyFrame.sink_parquet` takes is one of polars', in polars' order and with
   polars' default, and each keyword of polars' that komira does not take
   raises a TypeError naming it, before any file is written;
+- test_partition_by_takes_polars_own_parameters: `komira.pl.PartitionBy`
+  takes polars' `PartitionBy` parameters, in polars' order, of the same kind
+  and with polars' defaults, and `sink_parquet`'s path is polars' first
+  parameter, which takes a `PartitionBy`;
 - test_the_codecs_and_the_default_are_polars_own: polars' default compression
   is komira's, and each codec polars names is one komira writes or one it
   refuses by name (brotli);
@@ -71,6 +75,18 @@ def test_the_keywords_are_polars_own(session, work):
         e = raised(lambda: lf.sink_parquet(dest, **{name: None}))
         assert type(e) is TypeError and repr(name) in str(e), (name, repr(e))
         assert not os.path.exists(dest), name
+
+
+def test_partition_by_takes_polars_own_parameters(session, work):
+    theirs = inspect.signature(pl.PartitionBy).parameters
+    mine = inspect.signature(kpl.PartitionBy).parameters
+    assert list(mine) == list(theirs), (list(mine), list(theirs))
+    for name in mine:
+        assert mine[name].kind is theirs[name].kind, name
+        assert mine[name].default == theirs[name].default, (name, mine[name].default, theirs[name].default)
+    path = inspect.signature(pl.LazyFrame.sink_parquet).parameters["path"]
+    assert "PartitionBy" in str(path.annotation), path.annotation
+    assert "PartitionBy" in str(inspect.signature(kpl.LazyFrame.sink_parquet).parameters["path"].annotation)
 
 
 def test_the_codecs_and_the_default_are_polars_own(session, work):
@@ -165,6 +181,8 @@ def main(argv):
         with Session() as session:
             test_the_keywords_are_polars_own(session, work)
             print("ok test_the_keywords_are_polars_own")
+            test_partition_by_takes_polars_own_parameters(session, work)
+            print("ok test_partition_by_takes_polars_own_parameters")
             test_the_codecs_and_the_default_are_polars_own(session, work)
             print("ok test_the_codecs_and_the_default_are_polars_own")
             test_each_program_writes_the_file_polars_writes(session, work)

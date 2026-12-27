@@ -1,6 +1,6 @@
 """Partitioned Parquet writes of both frame shapes on the real libkomira: the
 pandas-shaped `to_parquet(path, partition_cols=...)` and the polars-shaped
-`sink_parquet(path, partition_by=...)` write a Hive-partitioned directory,
+`sink_parquet(PartitionBy(path, key=..., include_key=False))` write a Hive-partitioned directory,
 the tree SQL `COPY ... (PARTITION_BY (...))` writes. Every tree is listed and
 held to a committed layout, and read back with pyarrow and with komira and
 held to committed rows:
@@ -180,7 +180,7 @@ def test_to_parquet_partition_cols_writes_the_committed_tree(lib_dir):
 def test_sink_parquet_partition_by_writes_the_committed_tree(lib_dir):
     with workspace() as (s, p):
         out = p.join("by_month")
-        assert polars_frame(s, p).sink_parquet(out, partition_by=["year", "month"]) is None
+        assert polars_frame(s, p).sink_parquet(kpl.PartitionBy(out, key=["year", "month"], include_key=False)) is None
         check_year_month_tree(out)
         # A directory is read with its Hive folders as columns.
         got = kpl.scan_parquet(out, session=s).sort("order_id").collect().to_arrow().to_pylist()
@@ -192,7 +192,7 @@ def test_a_string_column_names_its_directories_escaped(lib_dir):
         for i, write in enumerate(
             (
                 lambda out: pandas_frame(s, p).to_parquet(out, partition_cols="region"),
-                lambda out: polars_frame(s, p).sink_parquet(out, partition_by="region"),
+                lambda out: polars_frame(s, p).sink_parquet(kpl.PartitionBy(out, key="region", include_key=False)),
             )
         ):
             out = p.join(f"by_region_{i}")
@@ -209,8 +209,8 @@ def test_the_codec_applies_to_every_file(lib_dir):
         cases = (
             (lambda out: pandas_frame(s, p).to_parquet(out, partition_cols=["year"]), "SNAPPY"),
             (lambda out: pandas_frame(s, p).to_parquet(out, partition_cols=["year"], compression=None), "UNCOMPRESSED"),
-            (lambda out: polars_frame(s, p).sink_parquet(out, partition_by=["year"]), "ZSTD"),
-            (lambda out: polars_frame(s, p).sink_parquet(out, partition_by=["year"], compression="gzip"), "GZIP"),
+            (lambda out: polars_frame(s, p).sink_parquet(kpl.PartitionBy(out, key=["year"], include_key=False)), "ZSTD"),
+            (lambda out: polars_frame(s, p).sink_parquet(kpl.PartitionBy(out, key=["year"], include_key=False), compression="gzip"), "GZIP"),
         )
         for i, (write, want) in enumerate(cases):
             out = p.join(f"codec_{i}")
@@ -242,7 +242,7 @@ def test_an_empty_directory_is_written_into(lib_dir):
     with workspace() as (s, p):
         out = p.join("empty")
         os.mkdir(out)
-        polars_frame(s, p).sink_parquet(out, partition_by=["year", "month"])
+        polars_frame(s, p).sink_parquet(kpl.PartitionBy(out, key=["year", "month"], include_key=False))
         check_year_month_tree(out)
 
 
@@ -251,7 +251,7 @@ def test_a_missing_partition_column_fails_by_name_and_writes_nothing(lib_dir):
         out = p.join("missing")
         for call in (
             lambda: pandas_frame(s, p).to_parquet(out, partition_cols=["year", "day"]),
-            lambda: polars_frame(s, p).sink_parquet(out, partition_by=["year", "day"]),
+            lambda: polars_frame(s, p).sink_parquet(kpl.PartitionBy(out, key=["year", "day"], include_key=False)),
         ):
             e = raised(call)
             assert type(e) is KeyError, repr(e)
@@ -301,7 +301,7 @@ def test_engine_refusals_name_their_code_and_write_nothing(lib_dir):
         for path, columns, cls, code, step, message in cases:
             for call in (
                 lambda: pandas_frame(s, p).to_parquet(path, partition_cols=columns),
-                lambda: polars_frame(s, p).sink_parquet(path, partition_by=columns),
+                lambda: polars_frame(s, p).sink_parquet(kpl.PartitionBy(path, key=columns, include_key=False)),
             ):
                 e = raised(call)
                 assert type(e) is cls, repr(e)
@@ -315,7 +315,7 @@ def test_engine_refusals_name_their_code_and_write_nothing(lib_dir):
         out = p.join("by_float")
         for call in (
             lambda: pandas_frame(s, p).to_parquet(out, partition_cols=["year", "x"]),
-            lambda: polars_frame(s, p).sink_parquet(out, partition_by=["year", "x"]),
+            lambda: polars_frame(s, p).sink_parquet(kpl.PartitionBy(out, key=["year", "x"], include_key=False)),
         ):
             e = raised(call)
             assert type(e) is UnsupportedOperation, repr(e)

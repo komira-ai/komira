@@ -1072,7 +1072,8 @@ pandas-shaped (`km`):
 polars-shaped (`kpl`):
 
 - `lf.sink_parquet(path)`; `compression` zstd by default
-- `lf.sink_parquet(path, partition_by=[...])`, or one name as a str
+- `lf.sink_parquet(kpl.PartitionBy(path, key=[...], include_key=False))`, polars' own path object; `key`
+  may be one name as a str
 
 ## Verbs that reach a capability through another row
 

@@ -86,6 +86,7 @@ The public names of each module:
 | `komira.pl` | `LazyFrame`, `LazyGroupBy`, `Expr`, `col`, `lit`, `when`, `len`, `concat`, `concat_str`, `from_arrow`; the readers `scan_parquet`, `scan_csv`, `scan_ndjson`, `scan_ipc`, `scan_orc`, `scan_avro` |
 | `komira.pl` | the database reader `read_database` |
 | `komira.pl` | the database reader `read_database_uri` |
+| `komira.pl` | `PartitionBy`, the path of a partitioned `sink_parquet` |
 
 The names `files`, `iceberg`, the credential classes, `AMBIENT`, `ANONYMOUS` and `read_table`'s catalog
 argument belong to [credentials_and_writes.md](credentials_and_writes.md), and are reserved here.
@@ -168,7 +169,7 @@ The frames are immutable, except for one pandas idiom:
   - The plan entry decodes the bytes with `plan_wire`, binds the scans, optimizes, lowers, runs, and
     returns an Arrow C stream.
   - A write terminal sets the envelope's `write_target` (format version 5, or 7 when the target carries
-    partition columns: `to_parquet(partition_cols=)`, `sink_parquet(partition_by=)`). The plan entry
+    partition columns: `to_parquet(partition_cols=)`, `sink_parquet(kpl.PartitionBy(...))`). The plan entry
     writes the file, or the Hive-partitioned directory, and answers the one-row `Count` stream, which the terminal reads and drops, returning `None`
     ([credentials_and_writes.md §10](credentials_and_writes.md#10-writes)). Built for the pandas-shaped
     skin, and for the polars-shaped `sink_csv`, `sink_parquet` and `sink_ndjson` of `komira.pl`.
