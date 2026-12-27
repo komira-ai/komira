@@ -7,8 +7,8 @@ load("@komira//tools/build/mojo:proto_fixture.bzl", "proto_encode")
 # worker count and a memory budget, and runs plan bytes through
 # komira_plan_stream, giving an arrow Table or the refusal's status, step,
 # code and message. The foreign calls are komira_plan_harness's
-# door_ffi.mojo, which PlanDoor uses too: this package holds no pointer. A
-# result is compared with a committed answer by komira_plan_harness
+# door_ffi.mojo, which PlanDoor uses too: the library holds no pointer (the
+# stand-in under tests/ takes its caller's, as libkomira does). A result is compared with a committed answer by komira_plan_harness
 # (require_table_matches).
 #
 # It imports no engine code, so a test over it compiles in about the time its
