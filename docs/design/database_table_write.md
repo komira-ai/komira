@@ -214,7 +214,7 @@ location (a file path, or host, port and database), the TLS mode, the schema and
 name (`WireSourceAccess access`, field 10 of `WireDatabaseTable`: held in the first slice, which writes SQLite
 and has no credential, and declared with the Postgres slice). It never carries a connection string. An old
 reader that skipped the case would run the plan and write nothing, so a plan with this case declares
-`format_version` 7 (6 is held by the partitioned file write), and older libraries refuse it by version, as
+`format_version` 8 (7 is the partitioned file write), and older libraries refuse it by version, as
 they do the `path` and `iceberg` cases: the existing exception for write targets. A file target keeps
 version 5. The first slice's decoder refuses a kind other than SQLite, a field only a server kind has, a
 relative path, an empty table and an unknown mode by name. `test_plan_wire_database_target_version` runs the previous release's decoder on the new

@@ -78,14 +78,10 @@ test("a split is a list, which a filter refuses as its predicate", async () => {
   assert.equal((await plan(frame().filter(col("g").str.startsWith("a")))).k, "filter");
 });
 
-test("the string functions refuse a pattern that is no string, a regular expression, and an inclusive or empty split, at the call", () => {
+test("the string functions refuse a pattern that is no string, and an inclusive or empty split, at the call", () => {
   assert.equal(refused(() => col("g").str.startsWith(1 as never), TypeError), "str.startsWith: prefix must be a string, not number");
   assert.equal(refused(() => col("g").str.endsWith(null as never), TypeError), "str.endsWith: suffix must be a string, not null");
   assert.equal(refused(() => col("g").str.stripChars(1 as never), TypeError), "str.stripChars: characters must be a string, not number");
-  assert.equal(
-    refused(() => col("g").str.contains("a.*"), UnsupportedOperation),
-    "str.contains: a regular expression pattern is not supported yet; match the text itself with str.contains(pattern, true)",
-  );
   assert.equal(refused(() => col("g").str.contains("a", "yes" as never), TypeError), "str.contains: literal must be a boolean");
   assert.equal(
     refused(() => col("g").str.split("-", true), UnsupportedOperation),

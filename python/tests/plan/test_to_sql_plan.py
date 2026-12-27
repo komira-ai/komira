@@ -3,7 +3,7 @@ scan whose schema is made here, on a session stand-in that records the plan
 bytes it is given. Checked:
 
 - the plan holds typed fields only: the bytes the call sends are the bytes of
-  an envelope built from typed protobuf fields alone (format version 7, the
+  an envelope built from typed protobuf fields alone (format version 8, the
   plan, and a write target whose database case holds the kind, the absolute
   path, the table and the mode, with format and codec unset); the spellings of
   one file, `sqlite:///<relative>`, `sqlite:////<absolute>`, `sqlite://<path>`
@@ -70,7 +70,7 @@ def typed_envelope(scan, sources, path, table, mode):
     """The envelope of a write to a table, written out from typed fields alone."""
     plan = encode_plan(scan, sources).plan
     return pb.WirePlanEnvelope(
-        format_version=7,
+        format_version=8,
         plan=plan,
         write_target=pb.WireWriteTarget(
             database=pb.WireDatabaseTable(kind=pb.DATABASE_KIND_SQLITE, path=path, table=table, mode=mode)
@@ -130,7 +130,7 @@ def test_to_sql_plan_has_only_typed_fields():
     assert set(stub.writes) == {golden.SerializeToString()}, "the spellings of one file gave different bytes"
     sent = pb.WirePlanEnvelope.FromString(stub.writes[0])
     assert sent == golden
-    assert sent.format_version == 7
+    assert sent.format_version == 8
     assert [d.name for d, _ in sent.ListFields()] == ["format_version", "plan", "write_target"]
     assert [d.name for d, _ in sent.write_target.ListFields()] == ["database"]
     assert sent.write_target.format == 0 and sent.write_target.codec == 0

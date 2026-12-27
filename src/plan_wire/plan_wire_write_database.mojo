@@ -77,8 +77,8 @@ does not publish."""
 comptime PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED: String = (
     "PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED"
 )
-"""A database write target with a file `format` or `codec` set. Both belong to
-the file arm."""
+"""A database write target with a file `format`, `codec` or `partition_by`
+set. Each belongs to the file arm."""
 
 comptime DATABASE_WRITE_CREATE: Int = 1
 """Create the table; refuse when it exists."""
@@ -160,7 +160,8 @@ def database_target_to_wire(
     target: DatabaseTableTarget,
 ) raises -> WireWriteTarget:
     """The `WireWriteTarget` of a SQLite table: the database arm, kind SQLITE,
-    and nothing set that only a server kind has. `format` and `codec` stay 0."""
+    and nothing set that only a server kind has. `format` and `codec` stay 0
+    and `partition_by` stays empty."""
     check_database_table_target(target)
     var table = WireDatabaseTable(
         DatabaseKind(DatabaseKind.DATABASE_KIND_SQLITE),
@@ -176,6 +177,7 @@ def database_target_to_wire(
     return WireWriteTarget(
         WriteFormat(0),
         WriteCompression(0),
+        List[String](),
         2,
         None,
         Optional(table^),
@@ -190,8 +192,8 @@ def database_target_from_wire(
     Every refusal is a whole message that starts with its token and holds no
     value but the path: kind unset, a kind this build does not write, a field
     only a server kind has, an empty or relative path, an empty table, a mode
-    that is unset or unknown, and a file `format` or `codec` on a database
-    target. The caller has checked that the database arm is the one set."""
+    that is unset or unknown, and a file `format`, `codec` or `partition_by`
+    on a database target. The caller has checked that the database arm is the one set."""
     ref d = w.database.value()
     var kind = d.kind.number()
     if kind == DatabaseKind.DATABASE_KIND_UNSPECIFIED:
@@ -225,11 +227,16 @@ def database_target_from_wire(
             + "`, which only a server kind has."
         )
     _check_sqlite_fields(d.path, d.table, d.mode.number())
-    if w.format.number() != 0 or w.codec.number() != 0:
+    if (
+        w.format.number() != 0
+        or w.codec.number() != 0
+        or len(w.partition_by) > 0
+    ):
         raise Error(
             PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED
-            + ": the database write target sets a file `format` or `codec`;"
-            " both belong to the file arm and must be unset here."
+            + ": the database write target sets a file `format`, `codec` or"
+            " `partition_by`; each belongs to the file arm and must be unset"
+            " here."
         )
     return DatabaseTableTarget(d.path, d.table, d.mode.number())
 
@@ -239,7 +246,7 @@ def database_envelope_bytes(
 ) raises -> List[UInt8]:
     """The envelope bytes of a plan and a database table to write it to.
 
-    The envelope declares `PLAN_WIRE_DATABASE_WRITE_MIN_VERSION` (7), so a
+    The envelope declares `PLAN_WIRE_DATABASE_WRITE_MIN_VERSION` (8), so a
     reader that does not know the database arm refuses these bytes by version
     instead of running the query and writing no row. The target is checked
     with the checks the decoder runs (`check_database_table_target`)."""
@@ -262,7 +269,7 @@ def database_arm_target(
     The database arm under a `format_version` below
     `PLAN_WIRE_DATABASE_WRITE_MIN_VERSION` is refused by
     `PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED`: the version-4 prescan has
-    refused any target under 5 already, so this meets 5 and 6. A reader that
+    refused any target under 5 already, so this meets 5, 6 and 7. A reader that
     does not know field 14 skips it, runs the query and writes no row."""
     if not write_target or write_target.value()._oneof0_case != 2:
         return None

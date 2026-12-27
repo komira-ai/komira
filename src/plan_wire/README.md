@@ -7,15 +7,15 @@ written by one program, in any language, and executed by another. A decoded
 plan renders to the same text as the original, so its structural hash is the
 same; `plan_round_trip` does both directions in one call.
 `plan_to_bytes_with_write_target` adds a destination (`COPY <plan> TO
-<target>`) and declares format version 5; a plan whose scan carries a
-credential name declares version 6 (see "A scan's credential"); a plain plan
-declares version 4, and `plan_wire_supported_versions` is the set this build
-reads, `{4, 5, 6, 7}`. `plan_to_bytes_with_database_target` writes the rows
-into a SQLite table instead (`DatabaseTableTarget`: an absolute database file,
-a table name and one of the four `DATABASE_WRITE_*` modes) and declares
-version 7, whether or not a scan carries a credential. A reader that speaks
-only `{4, 5, 6}` refuses a version-7 envelope by version, so it cannot run the
-query and write no row.
+<target>`) and declares format version 5, or 7 when the destination carries
+partition columns; a plan whose scan carries a credential name declares version
+6 (see "A scan's credential"); a plain plan declares version 4, and
+`plan_wire_supported_versions` is the set this build reads, `{4, 5, 6, 7, 8}`.
+`plan_to_bytes_with_database_target` writes the rows into a SQLite table
+instead (`DatabaseTableTarget`: an absolute database file, a table name and one
+of the four `DATABASE_WRITE_*` modes) and declares version 8, whether or not a
+scan carries a credential. A reader that speaks only `{4, 5, 6, 7}` refuses a
+version-8 envelope by version, so it cannot run the query and write no row.
 `schema_to_bytes` and `binding_to_bytes` let a frontend in another language
 write the schema of a Parquet scan or a whole scan binding without computing
 the engine's codes itself; `parquet_source_to_bytes` gives it the whole
@@ -25,8 +25,9 @@ directory (its sorted files, schema and Hive partition columns).
 Decoding treats the bytes as untrusted. Before parsing, `plan_wire_admit`
 refuses a message over `PLAN_WIRE_MAX_BYTES` (16 MiB), a version this build
 does not read, a write target under a version that predates it (a file
-target under 5, and, once decoded, a database target under 7), and a plan
-deeper than `PLAN_WIRE_MAX_DEPTH` (64) or larger than `PLAN_WIRE_MAX_NODES`.
+target under 5, and, once decoded, partition columns under 7 and a database
+target under 8), and a plan deeper than `PLAN_WIRE_MAX_DEPTH` (64) or larger
+than `PLAN_WIRE_MAX_NODES`.
 After parsing, a scan's access under a version below 6 is refused
 (`PLAN_WIRE_ACCESS_VERSION_UNDERSTATED`) and `plan_wire_check_values` refuses values the engine cannot
 execute, such as a column name the input schema does not have, a positional
@@ -134,7 +135,7 @@ var truncated: List[UInt8] = [0x0A, 0x7F, 0x00]
 assert_true(decode_error(truncated^) != "decoded")
 ```
 
-A plan can write its rows into a SQLite table. The envelope declares version 7,
+A plan can write its rows into a SQLite table. The envelope declares version 8,
 `plan_envelope_from_bytes` returns the table in `database_target` (and leaves
 `write_target` unset), `plan_from_bytes` refuses it by name because a plan
 alone would write nothing, and a target the decoder would refuse (a relative
@@ -173,7 +174,7 @@ from plan_wire import (
 
 var target = DatabaseTableTarget("/data/app.db", "orders", DATABASE_WRITE_APPEND_OR_CREATE)
 var wire = plan_to_bytes_with_database_target(orders_plan(), target.copy())
-assert_true(wire[1] == 7)  # format_version
+assert_true(wire[1] == 8)  # format_version
 
 var decoded = plan_envelope_from_bytes(wire.copy())
 assert_true(not decoded.write_target)
@@ -192,6 +193,79 @@ try:
 except e:
     relative = String(e)
 assert_true(PLAN_WIRE_DATABASE_PATH_RELATIVE in relative)
+```
+
+## Versions and partitioned writes
+
+A format version is the least a reader must understand to run the envelope
+without losing anything it asks for. Adding a field does not change the
+version when a reader that skips the field still does what the producer asked;
+it does when skipping the field changes what is done and nothing says so. A
+write target is the first case of the second kind: a reader that skipped
+`write_target` would return rows and write nothing, so a write envelope
+declares 5.
+
+`WireWriteTarget.partition_by` (field 5) is of the second kind too. A reader
+that skipped it would write one file at the path where the producer asked for a
+Hive-partitioned directory, and report success. Version 6 is taken (a scan with
+a credential name, see "A scan's credential"), and a reader of `{4, 5, 6}` does
+not know field 5, so a write with partition columns takes version 7. So:
+
+- a plain plan declares 4, a write to one file 5, a plan whose scan carries a
+  credential name 6, and a write with partition columns 7, with or without such
+  a scan (the highest floor the envelope needs); the encoder derives the number
+  from the envelope's contents;
+- a write to a SQLite table (the database arm, field 14) declares 8, the next
+  number, and carries no partition columns
+  (`PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED` when it does);
+- a reader of `{4, 5, 6}` refuses a version-7 envelope by name
+  (`PLAN_WIRE_VERSION_MISMATCH`) before it parses the plan;
+- this build refuses partition columns declared under 4, 5 or 6
+  (`PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED`), and reads every version-5
+  envelope as before: a write target without field 5 is one file;
+- each partition column must name a column of the plan's output exactly as
+  the output spells it (`PLAN_WIRE_PARTITION_COLUMN_MISSING`); a name given
+  twice, a list that names every output column and partition columns with
+  JSON are `PLAN_WIRE_UNSUPPORTED_WRITE_TARGET`. The encoder runs the same
+  checks, so a producer learns of them before it sends the bytes.
+
+`sdk_exec.engine_plan.run_plan_write` writes such a target as SQL's
+`COPY ... TO '<dir>' (PARTITION_BY (...))` writes it.
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from arrow.arrow_types import ArrowType
+from arrow.schema import Field, SchemaBuilder
+from arrow.write_target import WCOMP_SNAPPY, WFMT_PARQUET, WriteTarget
+from plan_ir.logical_plan import LogicalPlan
+from scan_source.parquet_source import ParquetSource
+from scan_source.source_variant import SourceVariant
+from plan_wire import (
+    PLAN_WIRE_PARTITION_COLUMN_MISSING,
+    plan_envelope_from_bytes,
+    plan_to_bytes_with_write_target,
+    plan_wire_envelope_prescan,
+)
+
+var sb = SchemaBuilder()
+sb.add_field(Field("id", ArrowType.INT64, False))
+sb.add_field(Field("year", ArrowType.INT64, False))
+var schema = sb.build()
+var source = SourceVariant(ParquetSource("sales.parquet", schema.copy()))
+var scan = LogicalPlan.scan_from_source(source^, schema^)
+
+var by_year = WriteTarget("out", WFMT_PARQUET, WCOMP_SNAPPY, [String("year")])
+var wire = plan_to_bytes_with_write_target(scan, by_year)
+assert_equal(Int(plan_wire_envelope_prescan(wire).version), 7)
+var back = plan_envelope_from_bytes(wire^)
+assert_equal(back.write_target.value().partition_by[0], "year")
+
+var refused = String("")
+try:
+    _ = plan_to_bytes_with_write_target(scan, WriteTarget("out", WFMT_PARQUET, WCOMP_SNAPPY, [String("day")]))
+except e:
+    refused = String(e)
+assert_true(refused.startswith(PLAN_WIRE_PARTITION_COLUMN_MISSING + ": "))
 ```
 
 `parquet_source_to_bytes` writes a whole source, the way a frontend in
@@ -235,7 +309,8 @@ is that name (empty for a source that needs none), and on the wire it is
 `WireScanBinding.access.credential`, never a value. A reader that skipped the
 field would read the source with no login, so an envelope whose plan holds a
 scan with an access declares version 6 (`PLAN_WIRE_ACCESS_MIN_VERSION`; a write
-over such a plan declares 6 too, the highest floor it needs), and a reader of
+over such a plan declares 6 too, the highest floor it needs, or 7 when the write
+has partition columns), and a reader of
 `{4, 5}` refuses it by `PLAN_WIRE_VERSION_MISMATCH` before parsing. A plan with
 no access still declares 4 or 5. Because the field is inside the tree, this
 build checks the floor after parsing: an access under a lower declared version

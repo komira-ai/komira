@@ -683,7 +683,7 @@ Engine today: cut (`SOURCE_ORC`, one local file) when the scan's columns were bo
 
 pandas-shaped (`km`):
 
-- `km.read_orc(path)` (not built): refused by name in the Python skin before a plan is built
+- `km.read_orc(path, columns=None, *, session=None)`: the binding of `komira_orc_binding` (ABI 1.16), the one SQL's `read_orc('path')` scans; `columns=` keeps the named columns in the file's order, as pandas' `read_orc` does; `dtype_backend` and `filesystem` refused
 
 polars-shaped (`kpl`):
 
@@ -1074,7 +1074,7 @@ polars-shaped (`kpl`):
 
 ### `write_database`
 
-Plan: the envelope's `write_target`, the `database` case (a SQLite file, a table name and one of four modes), under `format_version` 7 ([database_table_write.md](database_table_write.md)).
+Plan: the envelope's `write_target`, the `database` case (a SQLite file, a table name and one of four modes), under `format_version` 8 ([database_table_write.md](database_table_write.md)).
 
 Engine today: run by the plan door's database write: the rows are written in one transaction through `db_sqlite`, and the engine answers `Count`.
 

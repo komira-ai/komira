@@ -33,6 +33,8 @@ error. Nothing here holds a pointer.
 - `arrow_binding_bytes`: the whole `WireScanBinding` of an Arrow IPC file (the
   File format, `ARROW1` magic), its schema read from the footer at exact
   types and its codec spelling from the first record batch.
+- `orc_binding_bytes`: the whole `WireScanBinding` of an ORC file, its schema
+  read from the footer: the binding of the source SQL's `read_orc` scans.
 - `plan_render_text`: a serialized plan decoded and printed, not run.
 - `sql_result`: one SQL statement run on a session's engine, its answer as
   batches checked to cross the Arrow C Stream Interface; in its second form,
@@ -109,6 +111,7 @@ from sql.sql_tvf_bind import (
     csv_tvf_schema,
     json_file_sources,
     json_files_bind,
+    orc_file_source,
 )
 from sql.sql_tvf_files import CSV_GLOB_NO_MATCH, JSON_GLOB_NO_MATCH, tvf_files
 from sql.sql_url_path import refuse_url_path
@@ -565,6 +568,30 @@ def arrow_binding_bytes(path: String) raises -> List[UInt8]:
     return binding_to_bytes(variant.binding_ref(), variant.tag)
 
 
+def orc_binding_bytes(path: String) raises -> List[UInt8]:
+    """The `WireScanBinding` of the ORC file at `path`: the binding of
+    `orc_file_source`, the source `read_orc('path')` scans in SQL.
+
+    The schema is the footer's (the file's columns in file order, each
+    nullable); no stripe is read and no row decoded.
+
+    Raises:
+        `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
+        anything is read;
+        Error `compression: cannot load <soname>: <loader error>` when a codec
+        library cannot be loaded, before anything is read.
+
+        `orc_tvf_schema`'s refusals, each naming the path: a glob, a file
+        whose footer cannot be read (missing, empty, not ORC), a Hive ACID
+        file, a file of no column or of two columns alike, and a column of a
+        type the scan does not read.
+    """
+    refuse_url_path(path, "ORC")
+    probe_codec_libraries()
+    var variant = orc_file_source(path)
+    return binding_to_bytes(variant.binding_ref(), variant.tag)
+
+
 def plan_render_text(var plan_bytes: List[UInt8]) raises -> String:
     """Decode a serialized plan (a `WirePlanEnvelope`) and print it.
 
@@ -710,7 +737,9 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
     An envelope with a write target (`WirePlanEnvelope.write_target`) is run by
     `sdk_exec.engine_plan.run_plan_write` instead: the plan's rows are written
     to the destination as a local Parquet, CSV or newline-delimited JSON file,
-    all or nothing, and the answer is one row, the NOT NULL BIGINT column
+    all or nothing, or, when the target carries partition columns
+    (`WireWriteTarget.partition_by`), as a Hive-partitioned directory of
+    Parquet or CSV files, and the answer is one row, the NOT NULL BIGINT column
     `Count` holding the rows written. The destination is checked at `bind`
     before the plan runs, so a refused write touches no file.
 
@@ -733,8 +762,9 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
         a scan naming a source the session does not bind,
         `BIND_NAME_UNBOUND`), `bind` when a write's destination or
         compression is refused (`STORAGE_URL_REFUSED`,
-        `COPY_COMPRESSION_UNSUPPORTED`) or a credential a bound table names
-        cannot be read (`store_opener`), and otherwise
+        `COPY_COMPRESSION_UNSUPPORTED`, and for a partitioned write
+        `COPY_TARGET_EXISTS` and `STORAGE_NOT_FOUND`) or a credential a bound
+        table names cannot be read (`store_opener`), and otherwise
         the step of `run_plan_with` that refused (`optimize`, `lower` or `execute`;
         a destination that cannot be written, `STORAGE_NOT_FOUND`, is refused
         at `execute`); `<reason>` is that step's own message, unchanged. The
