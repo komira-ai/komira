@@ -271,7 +271,7 @@ test("the library's refusals reject with its status, step, code and class, and n
     }
   }
   // The session takes its next call.
-  assert.ok((await (await scanParquet(PARQUET, { session: s }).collect()).toArrow()).numRows > 0);
+  assert.deepEqual((await (await scanParquet(PARQUET, { session: s }).collect()).toArrow()).schema.fields.map((f) => f.name), ["i64", "s"]);
 });
 
 test("README.md shows the S3 task example, which the check runs from the installed package, byte for byte", () => {

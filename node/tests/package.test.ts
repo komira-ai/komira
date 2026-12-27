@@ -37,17 +37,20 @@ test("the first call loads libkomira from the platform package's native director
   ]);
 });
 
-/** The rows of the frame over the Parquet file `file`, collected on `s`. */
-async function rowsOf(s: Session, file: string | URL): Promise<number> {
-  return (await (await scanParquet(file, { session: s }).collect()).toArrow()).numRows;
+/** The column names of the answer of the frame over the Parquet file `file`, collected on `s`. */
+async function columnsOf(s: Session, file: string | URL): Promise<string[]> {
+  return (await (await scanParquet(file, { session: s }).collect()).toArrow()).schema.fields.map((f) => f.name);
 }
+
+/** The columns of two_columns.parquet, a file of no rows. */
+const COLUMNS = ["i64", "s"];
 
 test("the real library reads a Parquet file by its path and by its file: URL, and the same file twice", async () => {
   // What each frame passes the library is held by scan_args.test.ts; here the real engine opens the file.
   const s = new Session();
-  const want = await rowsOf(s, PARQUET);
-  assert.equal(await rowsOf(s, pathToFileURL(PARQUET)), want);
-  assert.equal(await rowsOf(s, PARQUET), want);
+  assert.deepEqual(await columnsOf(s, PARQUET), COLUMNS);
+  assert.deepEqual(await columnsOf(s, pathToFileURL(PARQUET)), COLUMNS);
+  assert.deepEqual(await columnsOf(s, PARQUET), COLUMNS);
   await s[Symbol.asyncDispose]();
 });
 
@@ -56,9 +59,9 @@ test("the real library makes a session with threads and memoryLimit, which takes
   const before = stats();
   {
     await using s = new Session({ threads: 2, memoryLimit: 1 << 20 });
-    await rowsOf(s, PARQUET);
+    await columnsOf(s, PARQUET);
     await using one = new Session({ threads: 1 });
-    await rowsOf(one, PARQUET);
+    await columnsOf(one, PARQUET);
   }
   const after = stats();
   assert.deepEqual([after.created - before.created, after.freed - before.freed], [2, 2]);
@@ -69,9 +72,9 @@ test("a relative path is resolved against the working directory when the frame i
   const here = process.cwd();
   try {
     process.chdir(path.dirname(PARQUET));
-    await rowsOf(s, path.basename(PARQUET));
+    assert.deepEqual(await columnsOf(s, path.basename(PARQUET)), COLUMNS);
     process.chdir(scratch());
-    const e = await rowsOf(s, path.basename(PARQUET)).catch((err: unknown) => err);
+    const e = await columnsOf(s, path.basename(PARQUET)).catch((err: unknown) => err);
     assert.ok(e instanceof KomiraError);
     assert.equal(e.status, -3);
   } finally {
@@ -83,7 +86,7 @@ test("a relative path is resolved against the working directory when the frame i
 test("the engine refusing a missing file is a KomiraError with status -3, the bind step, its code and the engine's text", async () => {
   const s = new Session();
   const missing = path.join(scratch(), "missing.parquet");
-  const e = await rowsOf(s, missing).catch((err: unknown) => err);
+  const e = await columnsOf(s, missing).catch((err: unknown) => err);
   assert.ok(e instanceof KomiraError);
   assert.equal(e.constructor, KomiraError);
   // A schema read's refusal is at the bind step (src/so/README.md). Its
@@ -104,7 +107,7 @@ test("the engine refusing a missing file is a KomiraError with status -3, the bi
   assert.ok(e.message.length > 0);
   assert.doesNotMatch(e.message, /komira_parquet_schema failed/);
   // The session is still usable after a refusal.
-  assert.ok((await rowsOf(s, PARQUET)) > 0);
+  assert.deepEqual(await columnsOf(s, PARQUET), COLUMNS);
   await s[Symbol.asyncDispose]();
 });
 

@@ -79,7 +79,7 @@ The TPC-H queries are derived from TPC-H; not comparable to published TPC-H resu
 
 Every key has a program in both libraries; none is refused for a missing operator. A key the lane
 does not know (any other key) is `refused` with the token `no_query`. What the komira engine itself
-refuses or fails while running (a `median` or `std` of a group, for one) is the engine's answer,
+refuses or fails while running is the engine's answer,
 recorded as below.
 
 ## The answer

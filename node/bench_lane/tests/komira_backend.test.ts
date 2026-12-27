@@ -196,11 +196,14 @@ test("every corpus key runs through the real engine: refusals and execution erro
   console.log(`komira failed while running ${failed.length} of ${KEYS.length} keys: ${failed.join(", ")}`);
 });
 
-test("a program the engine refuses by name is a refusal: a median of a group", async () => {
+test("a program refused by name is a refusal: a rank that numbers ties by row order", async () => {
   const backend = komiraBackend(komira, undefined, {
-    median: (k, scan) => scan("x", ["id4", "id5", "v3"]).groupBy(["id4", "id5"]).agg(k.col("v3").median().alias("median_v3")),
+    ordinal: (k, scan) => scan("x", ["id4", "v3"]).select("id4", k.col("v3").rank("ordinal").over("id4").alias("place")),
   });
   await backend.prepare({ threads: 2, memoryLimitBytes: 0, tables: await tablesOf("h2o/q6") });
-  await assert.rejects(backend.run(request("median")), (e: unknown) => e instanceof Refusal && e.message.length > 0);
+  await assert.rejects(
+    backend.run(request("ordinal")),
+    (e: unknown) => e instanceof Refusal && e.message.includes("ordinal"),
+  );
   await backend.close();
 });
