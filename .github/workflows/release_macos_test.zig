@@ -662,12 +662,12 @@ fn checkStamp(ar: std.mem.Allocator, text: []const u8, name: []const u8) !?[]con
     return null;
 }
 
-/// Null if pypi.yml (`text`) holds the contract of the macOS wheel's nine jobs beside the Linux wheel's ten,
-/// two independent chains in one file, else the refusal. The exact job list is pypi_workflow_test.zig's.
 /// The tests that load libkomira, on the macOS workers: the list of the build graph, then the run of that list.
 const LOADERS_LIST = "        run: ./buck2 bxl --target-platforms komira//tools/build/platforms:darwin-arm64 //release/libkomira_tests.bxl:labels > \"$RUNNER_TEMP/libkomira_tests.txt\"";
 const LOADERS_RUN = "          args: test --target-platforms komira//tools/build/platforms:darwin-arm64 --build-default-info @${{ runner.temp }}/libkomira_tests.txt";
 
+/// Null if pypi.yml (`text`) holds the contract of the macOS wheel's nine jobs beside the Linux wheel's ten,
+/// two independent chains in one file, else the refusal. The exact job list is pypi_workflow_test.zig's.
 fn checkPypiMacos(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     if (runsOnPullRequest(text)) return "pypi.yml runs on a pull request (pull_request, pull_request_target or merge_group): it builds the wheels on main alone";
     for (MACOS_JOBS) |name| {

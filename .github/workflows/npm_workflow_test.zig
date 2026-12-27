@@ -95,12 +95,12 @@ const MAC_INSTALL_TEST = "          args: build --target-platforms komira//tools
 /// The run of the TypeScript examples against the macOS package installed from a registry, in the install
 /// test's configuration.
 const MAC_EXAMPLES = "          args: build --target-platforms komira//tools/build/platforms:darwin-arm64 -c komira_release.mac_tree=true -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks:install_from_registry_macos_arm64";
-/// The same on Linux, in the test job.
 /// The tests that load libkomira: the list of the build graph, then the run of that list.
 const LOADERS_LIST = "        run: ./buck2 bxl //release/libkomira_tests.bxl:labels > \"$RUNNER_TEMP/libkomira_tests.txt\"";
 const LOADERS_RUN = "          args: test --build-default-info @${{ runner.temp }}/libkomira_tests.txt";
 const MAC_LOADERS_LIST = "        run: ./buck2 bxl --target-platforms komira//tools/build/platforms:darwin-arm64 //release/libkomira_tests.bxl:labels > \"$RUNNER_TEMP/libkomira_tests.txt\"";
 const MAC_LOADERS_RUN = "          args: test --target-platforms komira//tools/build/platforms:darwin-arm64 --build-default-info @${{ runner.temp }}/libkomira_tests.txt";
+/// The same on Linux, in the test job.
 const LINUX_EXAMPLES = "          args: build -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks:install_from_registry";
 const MAC_SET_BUILD = "          args: build -c komira_release.mac_tree=true -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} -c komira.release_revision=${{ github.sha }} -c komira.release_run_id=gh-${{ github.run_id }} -c komira.release_attempt=${{ github.run_attempt }} //release:npm_packages_macos_arm64 --out ${{ runner.temp }}/npm/macos-set";
 const MAC_KEEP = "          name: npm-set-macos-arm64-${{ github.sha }}";

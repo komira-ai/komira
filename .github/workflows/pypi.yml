@@ -50,8 +50,8 @@
 #   `build`           on the farm: the stamped wheel (//python:komira_wheel), its install test
 #                     (//python:wheel_install_test), the tests that load libkomira
 #                     (//release/libkomira_tests.bxl:labels lists them), the driver
-#                     (//python/smoke:pypi_smoke) and the list of
-#                     the supported Pythons (//python:supported_pythons[linux-x86_64]); the dist directory
+#                     (//python/smoke:pypi_smoke) and the list of the supported Pythons
+#                     (//python:supported_pythons[linux-x86_64]); the dist directory
 #                     and the record as two artifacts; the job matrix (output `matrix`). No upload step.
 #   `wheel-user-test` one job per supported Python, on a fresh runner with no checkout: `pip install`s the
 #                     wheel file from the dist directory alone and runs the quickstart. A wheel that fails it
@@ -68,8 +68,8 @@
 #                     wheel's file name, asks TestPyPI whether it lists that file (`pypi_smoke present`), and
 #                     only when it does not builds the wheel (//python:komira_wheel_macos_arm64), its install
 #                     test, its read-back checks (its libraries load from it alone; it is the Linux wheel's
-#                     package), the tests that load libkomira and the macOS driver on the Macs; its output `version` is empty when nothing
-#                     was built.
+#                     package), the tests that load libkomira and the macOS driver on the Macs; its output
+#                     `version` is empty when nothing was built.
 #   `testpypi-macos-arm64` the state and the upload, with the Linux driver.
 #   `testpypi-smoke-macos-arm64` on the hosted runner macos-15, with the macOS driver, one job per Python.
 #   `testpypi-passed-macos-arm64` the record; `result-testpypi-macos-arm64` the verdict of the macOS chain.
