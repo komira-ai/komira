@@ -4110,7 +4110,9 @@ def _ip_be_from_host(host: String, port: UInt16 = UInt16(0)) raises -> UInt32:
 
     Raises Error on a malformed IP literal OR on DNS failure (NXDOMAIN /
     transient / no A record). IPv6 is NOT yet dialable (the Connector interface
-    accepts only UInt32 ip_be; an IPv6 connector variant would extend this).
+    accepts only UInt32 ip_be; an IPv6 connector variant would extend this):
+    an IPv6 literal (`::1`, `[::1]`) raises
+    `DnsError[NO_IPV4_RECORD]: host '<host>' is an IPv6 address`.
 
     `port` is forwarded to getaddrinfo as the service hint; it does not affect
     the IP-literal fast path. Callers that already hold the dial port should
@@ -4122,6 +4124,13 @@ def _ip_be_from_host(host: String, port: UInt16 = UInt16(0)) raises -> UInt32:
     # dot count). This is the exact classification the dial path needs.
     var lit = parse_ip_literal(host)
     if lit:
+        if not lit.value().is_ipv4():
+            # An IPv6 literal parses, but this dial path carries IPv4 only:
+            # refuse it by name rather than dial its zero `v4_be`.
+            raise Error(
+                "DnsError[NO_IPV4_RECORD]: host '" + host
+                + "' is an IPv6 address"
+            )
         return lit.value().v4_be
 
     # DNS FALLBACK: `host` is a DNS name. Resolve it (blocking getaddrinfo on

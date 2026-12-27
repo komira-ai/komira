@@ -310,6 +310,29 @@ run check is not (it runs with no library path at all), and a package that pins 
 
 A `mojo_library` whose code opens a shared library the build makes, rather than a pinned conda-forge one, names that library's directory in `lib_dirs` (`lib_dirs = ["//src/so:libkomira[mojo_host_dist]"]` in src/komira). The directories join the library's `MojoInfo.system_libs` ahead of those of its `deps`, so its welded tests, its README examples, its coverage and mutation runs, and those of every library or test that depends on it, get each as `--lib-dir`, as for the pinned files above. A compile is never given them.
 
+This is how a test consumes a `.so` the build makes: it opens the library by its file name through the loader when it runs (`OwnedDLHandle`), and its
+package names the directory in `lib_dirs`. The directory is an input of the run action alone. So the test waits for the library's gate, runs again
+when the library's bytes change, with no compile, and does not run when the library does not build or its gate fails
+(`tests//functional/lib_dirs`, held by the scenario [`lib_dirs_runs`](../selftest/lib_dirs_runs.zig)); and a change to a source of the library selects
+the test in the pull request's check ([`lib_dirs_cases.bxl`](../ci/lib_dirs_cases.bxl)). Linking a `.so` from `deps` is not supported (the end of
+[C-ABI shared libraries](#c-abi-shared-libraries)).
+
+Two graph checks hold a package that loads libkomira to that shape ([`libkomira_loads.zig`](../selftest/graph/libkomira_loads.zig)):
+
+- `//tools/build/selftest/graph:libkomira_engine_free`: a target whose runs are given a directory of libkomira (its own `lib_dirs`, or one its
+  `deps` or `test_deps` carry) links none of `//src/pipeline_exec`, `//src/sdk_exec` and `//src/so`; otherwise its tests compile the whole engine
+  again, which loading the library is there to avoid. The tests that may link it are named, each with its reason, in
+  [`libkomira_engine_allowed.tsv`](../selftest/graph/libkomira_engine_allowed.tsv); a row whose test links the engine no more is refused.
+- `//tools/build/selftest/graph:libkomira_no_cycle`: no target libkomira is built from depends on it, `test_deps` and every branch of a `select`
+  included. A test helper that a library of the engine names in `test_deps` therefore takes no `lib_dirs` on libkomira: that library's tests would
+  wait for the libkomira built from it.
+
+**The CPU level a test loads.** Plain `//src/so:libkomira` is the build for the platform row's own `target_cpu`
+([`table.bzl`](../platforms/table.bzl)): x86-64-v3 on linux x86_64, `apple-m1` on macOS arm64. A test that loads it exercises the Mojo code of that level and no other (the C archives in
+every link are built for the row's floor).
+On linux x86_64 it is not the floor: the floor is x86-64-v2, `//src/so:libkomira_x86_64_v2`, which a package installs at the plain path of its native directory
+([`../package/libkomira`](../package/libkomira/README.md)).
+
 ## Binaries and tests
 
 - **`main`**: the file holding `main()`. It defaults to the only file in
@@ -1337,7 +1360,9 @@ generated entry file and no `komira_main`; that is `mojo_binary[shared]`.
 - **`[dist]`** (Linux x86_64 and macOS arm64). On Linux: `[runnable]` without the C++ runtime (`libstdc++.so.6` and `libgcc_s.so.1`, `HOST_CXX_RUNTIME` in [shared_lib.bzl](shared_lib.bzl)): the library, its `native_owners` closure and the three Mojo runtime libraries in `lib/`, taken from the toolchain's `mojo_runtime`, the pinned download that compiled the library. On macOS arm64 it is `libkomira.dylib` (install name `@rpath/libkomira.dylib`, run path `@loader_path/lib`) and, in `lib/`, the three Mojo runtime libraries of the darwin row (`libAsyncRTRuntimeGlobals.dylib`, `libKGENCompilerRTShared.dylib`, `libMSupportGlobals.dylib`) and the closure of each `native_owners` library (`libkomira` has none: its C archives are linked in on both platforms), with no C++ runtime (libc++ and libSystem are the system's). It is the directory a language package carries as it is (the Python wheel copies it to `komira/_lib/`, on Linux and macOS arm64, [python/BUCK](../../../python/BUCK)); a host provides the C++ runtime, as it provides glibc. On Linux, `[runnable]` keeps the C++ runtime because a build worker has none. `komira//tools/build/package/libkomira:libkomira_dist_load` copies it elsewhere and loads it from a C caller with no library path.
 - **`[mojo_host_dist]`** (Linux x86_64 and macOS arm64): `[dist]` without the Mojo runtime libraries. On Linux, the library and its `native_owners` closure in `lib/`; on macOS arm64, the same (none for `libkomira`, which is one file on both platforms). It is the directory a package for a Mojo program carries: the program has the runtime of the same pin loaded already, and the loader binds the library's runtime entries to the loaded images. `src/komira` runs its welded tests and README examples against `//src/so:libkomira[mojo_host_dist]` (`lib_dirs`, below).
 - **`native_owners`** names `native_shared_library` targets (a library's own shared library, [`../native`](../native/README.md)), linked ahead of the C archives of the closure: the `.so` is NEEDED on each owner's SONAME and the owner's names are bound there instead of to a static copy. The gate stages each owner and what it needs in `lib/` beside the library (the run path `$ORIGIN/lib` finds them). On macOS arm64 the link line is the same: ld64 records each owner by its install name (`@rpath/libkomira_<library>_native.1.dylib`) as an `LC_LOAD_DYLIB`, binds the owner's names to it through the two-level namespace, and the library's run path `@loader_path/lib` finds the staged copy; an owner that needs another finds it beside itself (`@loader_path`). No codesign step is needed: ld64 signs an arm64 output ad hoc (`linker-signed`) as it writes it, and nothing rewrites the file afterwards, so every copy keeps a valid signature. The archives stay on the link line, so a name the owner does not export is still embedded silently; [`examples/shared_lib_native`](../examples/shared_lib_native/README.md) measures it, its driver (`call_driver.mojo`) opens the owner's SONAME and checks that the library's own dynamic symbol table leaves the owner's names undefined (on macOS, that each is undefined and bound to the owner's install name, and that the library carries `LC_CODE_SIGNATURE`). `tests//negative/shared_lib:owner_embedded` is the same library without the attribute with a smaller driver (`owner_embedded_driver.mojo`) that only opens the owner's SONAME, so it is red on the missing NEEDED edge and does not read the symbol table; `tests//negative/shared_lib:owner_embedded_bound` runs `call_driver.mojo` itself against that library and is red on the symbol table.
-- **Not yet:** consuming a `.so` from a `deps` edge (a consumer linking it, or generating its `@extern` declarations).
+- **Consuming one.** A test, or a library, opens the `.so` by its file name when it runs, from a directory named in `lib_dirs`
+  (`lib_dirs = ["//src/so:libkomira[mojo_host_dist]"]`; [above](#libraries-built-with-buildrules) and `tests//functional/lib_dirs`).
+- **Not yet:** consuming a `.so` from a `deps` edge at link time (a consumer linking it, or generating its `@extern` declarations).
 
 ### The ABI golden and the C header
 

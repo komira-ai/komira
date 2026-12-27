@@ -1,0 +1,71 @@
+# The cases of a package that reaches libkomira only through `lib_dirs`, run by
+# cases.bxl:run.
+#
+# Such a package compiles against nothing of the engine: it names the directory
+# that holds libkomira (`lib_dirs`, tools/build/mojo/README.md) and its tests
+# load the library when they run. The engine is in no `deps` of it, so the
+# one edge that makes an engine change select its tests is the source-typed
+# `lib_dirs`. Held here over the real graph, through affected.bxl's own
+# configuration and graph: a change to a file of src/so, and one to a file of
+# src/sdk_exec, select `_LOADER`. The cases first hold that `_LOADER` is still
+# such a package, so they cannot pass through another edge.
+
+load("@buildrules//rules/affected:defs.bzl", "AFFECTED", "make_graph", "without_left_out")
+load(":affected.bxl", "CONFIG", "selector_answer")
+load(":rules.bzl", "UNIVERSE")
+
+_LIBKOMIRA = "komira//src/so:libkomira"
+_LOADER = "komira//src/komira:komira"
+
+# What `_LOADER` must reach through `lib_dirs` alone.
+_ENGINE = [
+    "komira//src/sdk_exec:sdk_exec",
+    "komira//src/so:libkomira",
+    "komira//src/so:so",
+]
+
+_ENGINE_FILES = [
+    "src/sdk_exec/engine_plan.mojo",
+    "src/so/session.mojo",
+]
+
+# A file of a package that depends on `_LOADER`: nothing of `_LOADER` is built from it.
+_UNRELATED = "src/sql_shell/script.mojo"
+
+def _labels(targets):
+    return sorted([str(t.label) for t in targets])
+
+def _only_through_lib_dirs(ctx):
+    out = []
+    direct = _labels(ctx.uquery().eval("deps({}, 1)".format(_LOADER)))
+    if _LIBKOMIRA not in direct:
+        return ["lib_dirs: {} no longer names {}: name another package that loads it in _LOADER".format(_LOADER, _LIBKOMIRA)]
+    others = [l for l in direct if l not in (_LOADER, _LIBKOMIRA)]
+    reached = _labels(ctx.uquery().eval("deps(set({})) intersect set({})".format(" ".join(others), " ".join(_ENGINE))))
+    if reached:
+        out.append("lib_dirs: {} reaches {} by another edge than {}, so its selection proves nothing about `lib_dirs`".format(_LOADER, reached, _LIBKOMIRA))
+    node = [t for t in ctx.uquery().eval(_LOADER)][0]
+    if _LIBKOMIRA not in str(node.get_attr("lib_dirs")):
+        out.append("lib_dirs: {} depends on {} by another attribute than `lib_dirs`".format(_LOADER, _LIBKOMIRA))
+    return out
+
+def lib_dirs_cases(ctx):
+    out = _only_through_lib_dirs(ctx)
+    if out:
+        return out
+    g = make_graph(ctx, UNIVERSE, "komira//ci:")
+    left_out = [p for p, _ in CONFIG.excluded]
+
+    def selected(path):
+        r = selector_answer([path], g, lambda targets: without_left_out(ctx, targets, left_out), [], "HEAD", CONFIG.aggregate)
+        if r.kind != AFFECTED:
+            out.append("lib_dirs: a change to {}: {} ({}), wanted AFFECTED".format(path, r.kind, r.reason))
+            return None
+        return _LOADER in r.labels
+
+    for path in _ENGINE_FILES:
+        if selected(path) == False:
+            out.append("lib_dirs: a change to {} must select {}, which loads the library built from it".format(path, _LOADER))
+    if selected(_UNRELATED) == True:
+        out.append("lib_dirs: a change to {} must not select {}, which is not built from it".format(_UNRELATED, _LOADER))
+    return out

@@ -1,11 +1,12 @@
 """Test-only: the object-store conformance suite, what a create-only object
-store must do, written once, generic over any `objectstore` `RefinedStore`.
+store must do, written once, generic over any `ConformingStore`: a store
+with the verbs the cases call (an `objectstore` `RefinedStore` is one).
 
   violation.mojo     the cases (`CASE_*`, `case_name`), `Violation`,
                      `IdenticalPut`, and a run's `Report`
   bodies.mojo        the bytes the cases write, `PieceSource` and `Collect`
-  calls.mojo         the store calls the cases make, each turning a wrong
-                     answer into a `Violation`
+  calls.mojo         `ConformingStore`, and the store calls the cases make,
+                     each turning a wrong answer into a `Violation`
   cases_write.mojo   claims, create-only, identical-put, streamed
   cases_race.mojo    create-race: concurrent writers of one key
   cases_read.mojo    range, head, delete
@@ -17,6 +18,7 @@ store must do, written once, generic over any `objectstore` `RefinedStore`.
 """
 
 from .bodies import PieceSource
+from .calls import ConformingStore
 from .defect_store import (
     DEFECT_ABSENT_FORBIDDEN,
     DEFECT_ACCEPTS_IDENTICAL,
