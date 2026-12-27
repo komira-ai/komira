@@ -452,6 +452,13 @@ class Session:
         with self._held():
             return self._native.arrow_binding(self._live(), path)
 
+    def _orc_binding(self, path: str) -> bytes:
+        """The `WireScanBinding` bytes of the local ORC file at the absolute
+        `path` (`komira_orc_binding`, ABI 1.16): its columns at the footer's
+        types, read now."""
+        with self._held():
+            return self._native.orc_binding(self._live(), path)
+
     def _seal_credential(self, credential: _Credential | _BuiltIn) -> None:
         """Makes `credential` the session's value of its name, replacing any
         earlier one (src/so/README.md, Credentials): `komira_credential_add`,

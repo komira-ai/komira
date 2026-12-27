@@ -102,7 +102,7 @@ MATRIX = [
     ("pandas", "scan_parquet", "komira//src/tests/e2e/pandas_e2e:test_scan_parquet_equals_pandas", "its programs held to pandas 3.0.6 by names, rows and values (pandas_oracle.py)"),
     ("pandas", "scan_csv", "komira//src/tests/e2e/pandas_e2e:test_scan_csv_equals_pandas", "its programs held to pandas 3.0.6 by names, rows and values (pandas_oracle.py)"),
     ("pandas", "scan_jsonl", "komira//src/tests/e2e/pandas_e2e:test_scan_jsonl_equals_pandas", "its programs held to pandas 3.0.6 by names, rows and values (pandas_oracle.py)"),
-    ("pandas", "scan_orc", "-", "komira has no read_orc"),
+    ("pandas", "scan_orc", "-", "no e2e test yet: komira.read_orc is held to the pyarrow fixtures' rules by python/tests:read_orc_test, not by a pandas oracle"),
     ("pandas", "scan_avro", "-", "neither komira nor pandas has an Avro reader"),
     ("pandas", "scan_arrow_ipc", "-", "komira has no read_feather"),
     ("pandas", "scan_in_memory", "-", "a komira frame cannot start from memory: the plan has no in-memory source at this door"),
