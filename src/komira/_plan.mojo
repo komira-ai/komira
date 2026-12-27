@@ -754,7 +754,7 @@ def filter(var input: Node, predicates: List[Expr]) raises KomiraError -> Node:
     var predicate = predicates[0].copy()
     for i in range(1, len(predicates)):
         predicate = predicate & predicates[i]
-    var w = Windows("filter", input.fields, List[String]())
+    var w = Windows("filter", input.fields, List[String](), order_of(input.plan))
     var t = scalar(gather(predicate, w, List[String](), False), w.fields())
     if t.field.arrow_type_id != ARROW_BOOL:
         raise _refuse(
@@ -826,7 +826,7 @@ def select(var input: Node, exprs: List[Expr]) raises KomiraError -> Node:
             EXPRESSION_UNSUPPORTED,
             describe(held.value()) + " is an aggregate; aggregates go in group_by(...).agg(...), or in a select of aggregates only",
         )
-    var w = Windows("select", input.fields, names)
+    var w = Windows("select", input.fields, names, order_of(input.plan))
     var items = List[Typed]()
     for e in exprs:
         var g = gather(e, w, List[String](), False)
@@ -841,7 +841,7 @@ def with_columns(var input: Node, exprs: List[Expr]) raises KomiraError -> Node:
     var names = List[String]()
     for e in exprs:
         names.append(output_name(e))
-    var w = Windows("with_columns", input.fields, names)
+    var w = Windows("with_columns", input.fields, names, order_of(input.plan))
     var added = List[Typed]()
     for e in exprs:
         var g = gather(e, w, List[String](), False)
@@ -981,7 +981,7 @@ def head(var input: Node, n: Int) raises KomiraError -> Node:
 def write_target(path: String, file_format: Int, codec: Int) -> WireWriteTarget:
     """A write of the plan's rows to the file `path`, as `file_format` (a
     WriteFormat) compressed with `codec` (a WriteCompression)."""
-    return WireWriteTarget(path, WriteFormat(file_format), WriteCompression(codec))
+    return WireWriteTarget(path, WriteFormat(file_format), WriteCompression(codec), List[String]())
 
 
 def envelope(var node: Node, var target: Optional[WireWriteTarget] = None) -> WirePlanEnvelope:
