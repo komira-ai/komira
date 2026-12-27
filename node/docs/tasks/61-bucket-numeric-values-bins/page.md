@@ -8,7 +8,7 @@ The whole program is [example.ts](example.ts), and what it prints is [expected_o
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
 - The CSV file is read in the query, with `read_csv('scores.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- The Python example also bins with the polars-shaped `when(...).then(...).otherwise(...)`; the TypeScript package has no frame API, so the example bins in SQL.
+- The Python example also bins with the polars-shaped `when(...).then(...).otherwise(...)`; the package's lazy frame has that too, and this example bins in SQL.
 - `CASE WHEN` tests its branches in order and takes the first that holds, so write the highest range first. A row that matches none takes the `ELSE` value, or NULL without an `ELSE`; a NULL score matches no `>=` test.
 - `score - score % 20` keeps an integer an integer: 95 gives 80, and 100 gives 100, a bin of its own. `/` on two integers answers a `DOUBLE`, which a row gives as a `number`, so `String` writes `80` for `80.0`.
 - A bin that no row falls in has no row in the `GROUP BY` result.
