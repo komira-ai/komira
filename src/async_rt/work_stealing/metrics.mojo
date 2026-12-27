@@ -13,9 +13,10 @@
 # `steal_count`, which comes out low when another worker steals from the
 # thief's ring while the thief counts its batch.
 #
-# This step has the counters of a runtime whose tasks only yield or finish.
-# The design's driver, registration, budget and blocking-pool counters come
-# with the steps that build those parts, as new fields.
+# The driver, registration and budget counters came with the shared reactor;
+# the reactor's own are read from its atomics (shared_reactor.mojo). The
+# design's blocking-pool counters come with the step that builds the pool,
+# as new fields.
 # =============================================================================
 
 from std.bit import count_leading_zeros
@@ -46,6 +47,9 @@ def ready_wait_bucket(wait_ns: UInt64) -> Int:
 struct WorkerMetrics(Copyable, Movable):
     """One worker's counters, as a snapshot read them."""
 
+    var budget_yields: Int
+    """Steps that ended because the task ran out of budget: an operation of
+    the step reported IO_YIELD."""
     var local_queue_depth: Int
     """Tasks waiting in the worker's ring and LIFO slot."""
     var steal_count: Int
@@ -74,6 +78,12 @@ struct WorkerMetrics(Copyable, Movable):
 struct WorkStealingMetrics(Copyable, Movable):
     """A snapshot of a `WorkStealingRuntime`'s counters."""
 
+    var driver_events: Int
+    """Events of registrations that driver polls returned (a wake of the
+    driver is not one)."""
+    var driver_polls: Int
+    """Polls of the shared reactor: a worker's wait in the driver, its
+    maintenance poll, or a `poll_completions`."""
     var workers: List[WorkerMetrics]
     """One entry per worker, in worker order."""
     var global_queue_depth: Int
@@ -84,6 +94,10 @@ struct WorkStealingMetrics(Copyable, Movable):
     """Spawns refused because `max_tasks` tasks were alive."""
     var parked_workers: Int
     """Workers parked now (no wake is on its way to them)."""
+    var registration_refused: Int
+    """Registrations refused because the table was full."""
+    var registrations: Int
+    """Entries of the registration table in use."""
     var searching_peak: Int
     """The most workers that were searching for work at once."""
 
@@ -105,6 +119,7 @@ def _add(mut counter: AtomicI64, n: Int):
 struct _WorkerCounters(Movable, Deinitable):
     """The counters one worker writes. Every size is fixed when it is made."""
 
+    var budget_yields: OwnedPointer[AtomicI64]
     var steal_count: OwnedPointer[AtomicI64]
     var steal_operations: OwnedPointer[AtomicI64]
     var steal_rounds: OwnedPointer[AtomicI64]
@@ -115,6 +130,7 @@ struct _WorkerCounters(Movable, Deinitable):
     var ready_wait: List[OwnedPointer[AtomicI64]]
 
     def __init__(out self):
+        self.budget_yields = _new_counter()
         self.steal_count = _new_counter()
         self.steal_operations = _new_counter()
         self.steal_rounds = _new_counter()
@@ -133,6 +149,7 @@ struct _WorkerCounters(Movable, Deinitable):
         for b in range(READY_WAIT_BUCKETS):
             waits.append(Int(self.ready_wait[b][].load()))
         return WorkerMetrics(
+            budget_yields=Int(self.budget_yields[].load()),
             local_queue_depth=local_queue_depth,
             steal_count=Int(self.steal_count[].load()),
             steal_operations=Int(self.steal_operations[].load()),
