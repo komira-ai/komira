@@ -25,10 +25,16 @@ const people = scanCsv("people.csv");
 await print(await people.unique().sort("id").collect());
 
 // One row per name: rank the rows of each name by id, highest first, and keep
-// rank 1, so the row with the highest id of each name is kept.
+// rank 1, so the row with the highest id of each name is kept. unique() comes
+// first: once the copies are gone the ids of a name are distinct, so the "min"
+// rank numbers its rows 1, 2, ... The rank is a column first, and the filter
+// reads that column.
 await print(
   await people
-    .filter(col("id").rank("ordinal", true).over("name").eq(1))
+    .unique()
+    .withColumns(col("id").rank("min", true).over("name").alias("place"))
+    .filter(col("place").eq(1))
+    .select("id", "name", "city")
     .sort("name")
     .collect(),
 );
@@ -37,7 +43,10 @@ await print(
 // id of each name is kept.
 await print(
   await people
-    .filter(col("id").rank("ordinal").over("name").eq(1))
+    .unique()
+    .withColumns(col("id").rank("min").over("name").alias("place"))
+    .filter(col("place").eq(1))
+    .select("id", "name", "city")
     .sort("id")
     .collect(),
 );

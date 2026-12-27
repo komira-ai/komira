@@ -22,16 +22,25 @@ async function print(result: Result): Promise<void> {
 // frame is broadcast to every row.
 const total = col("total");
 const mean = total.mean();
-const sd = total.mul(total).mean().sub(mean.mul(mean)).sqrt();
-const orders = scanCsv("orders.csv");
+const variance = total.mul(total).mean().sub(mean.mul(mean));
+const sd = variance.sqrt();
+// The z-score and the two sides of the rule are columns of every row, the
+// aggregates taken over all the rows, before any filter: a filter keeps rows
+// and a mean after it would be the mean of the rows kept. The rule compares
+// squares, (x - mean)^2 > k^2 * variance, which is |x - mean| > k * sd.
+const scored = scanCsv("orders.csv").withColumns(
+  total.sub(mean).div(sd).alias("z"),
+  total.sub(mean).mul(total.sub(mean)).alias("distance2"),
+  variance.alias("variance"),
+);
 
 // A z-score rule: flag a value more than 1.5 standard deviations from the
 // mean. The z-score is a Float64, which a row gives as a number, and
 // toFixed(2) writes it with two decimals.
 const flagged = await (
-  await orders
-    .filter(total.sub(mean).abs().gt(sd.mul(1.5)))
-    .select("id", "total", total.sub(mean).div(sd).alias("z"))
+  await scored
+    .filter(col("distance2").gt(col("variance").mul(2.25)))
+    .select("id", "total", "z")
     .sort("id")
     .collect()
 ).toArrow();
@@ -45,4 +54,4 @@ for (const row of flagged) {
 
 // The same rule with a cut-off of 3: no value is that far, so the result
 // has its column names and no row.
-await print(await orders.filter(total.sub(mean).abs().gt(sd.mul(3))).select("id", "total").sort("id").collect());
+await print(await scored.filter(col("distance2").gt(col("variance").mul(9))).select("id", "total").sort("id").collect());

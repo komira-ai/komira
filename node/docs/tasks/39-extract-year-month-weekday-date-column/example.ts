@@ -44,4 +44,5 @@ for (const row of table) {
 }
 
 // The parts are ordinary values: here, the rows that fall on a weekend.
-await print(await days.filter(weekday.gtEq(6)).select("id").sort("id").collect());
+// The weekday is computed as a column first and the filter reads that column.
+await print(await days.withColumns(isodow).filter(col("isodow").gtEq(6)).select("id").sort("id").collect());

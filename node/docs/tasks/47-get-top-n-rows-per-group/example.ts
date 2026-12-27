@@ -23,20 +23,25 @@ async function print(result: Result): Promise<void> {
 const sales = scanCsv("sales.csv");
 
 // Rank the rows of each region by amount, highest first, and keep ranks up
-// to 2.
+// to 2. The amounts of a region are distinct, so the "min" rank numbers its
+// rows 1, 2, ... The rank is a column first, and the filter reads that
+// column.
 await print(
   await sales
-    .filter(col("amount").rank("ordinal", true).over("region").ltEq(2))
+    .withColumns(col("amount").rank("min", true).over("region").alias("place"))
+    .filter(col("place").ltEq(2))
+    .select("region", "rep", "amount")
     .sort(["region", "amount"], [false, true])
     .collect(),
 );
 
-// The same rows by sorting first and taking the first two of each group with
-// a running count over the sorted rows.
+// The same rows by a running count of each region's rows in the order of
+// amount, highest first, keeping the first two.
 await print(
   await sales
-    .sort("amount", true)
-    .filter(col("amount").cumCount().over("region").ltEq(2))
+    .withColumns(col("amount").cumCount().over({ partitionBy: "region", orderBy: "amount", descending: true }).alias("place"))
+    .filter(col("place").ltEq(2))
+    .select("region", "rep", "amount")
     .sort(["region", "amount"], [false, true])
     .collect(),
 );

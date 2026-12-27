@@ -10,7 +10,7 @@ The whole program is [example.ts](example.ts), and what it prints is [expected_o
 - `scanCsv` reads the file when the frame is collected, with `collect()`, on the default session.
 - A group is every row of one `name`: a name with no row for a quarter gets NULL (Bo has no `q2`, Cy has no `q3`), because `otherwise(null)` leaves the other quarters' rows out of the aggregate.
 - With more than one row per name and quarter, the aggregate decides what the cell holds: Cy's two `q2` scores give 4 with `max` and 6 with `sum`.
-- The new columns are the values you write, named by `alias`. A value written that is in no row still makes a column, of NULLs (`q4`).
+- The new columns are the values you write, named by `alias`. A value written that is in no row still makes a column, of NULLs (`q4`). A sum over no value is 0 in the frame, where SQL's is NULL, so the `sum` table takes the sum only where the quarter's count is above 0.
 - The join form starts from the distinct names, `select("name").unique()`, and left joins one grouped frame per quarter on `name`, so a missing quarter is NULL there too.
 - The new columns have to be named in the program; making them from the values found in the data is not served yet (komira-ai/komira#2606).
 - `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. `max()` and `sum()` of an integer column are integers, which a row gives as a `bigint`.

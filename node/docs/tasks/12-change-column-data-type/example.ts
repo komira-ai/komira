@@ -26,9 +26,10 @@ await print(await items.select(
   col("qty").cast(DataType.Int32).alias("qty_int"),
 ).collect());
 
-// A number goes through Float64 and back to Int64: the cast to Int64
-// rounds a half to the even integer, so 2.5 gives 2 and 3.5 gives 4.
+// A number goes through Float64 and back to Int64: the cast to Int64 drops
+// the fraction, so round(0) comes first, which rounds a half to the even
+// integer: 2.5 gives 2 and 3.5 gives 4.
 await print(await items.select(
   "id",
-  col("tenths").cast(DataType.Float64).div(10).cast(DataType.Int64).alias("metres"),
+  col("tenths").cast(DataType.Float64).div(10).round(0).cast(DataType.Int64).alias("metres"),
 ).collect());

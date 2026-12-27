@@ -29,8 +29,13 @@ const quarter = (q: string, name: string = q) =>
   when(col("quarter").eq(lit(q))).then(col("score")).otherwise(null).max().alias(name);
 await print(await scores.groupBy("name").agg(quarter("q1"), quarter("q2"), quarter("q3")).sort("name").collect());
 
-// sum adds Cy's two q2 scores. q4, listed but in no row, is a column of NULLs.
-const total = (q: string) => when(col("quarter").eq(lit(q))).then(col("score")).otherwise(null).sum().alias(q);
+// sum adds Cy's two q2 scores. A sum over no value is 0 in the frame, where
+// SQL's is NULL, so a quarter with no score reads NULL by its count: q4,
+// listed but in no row, is a column of NULLs.
+const total = (q: string) => {
+  const score = when(col("quarter").eq(lit(q))).then(col("score")).otherwise(null);
+  return when(score.count().gt(0)).then(score.sum()).otherwise(null).alias(q);
+};
 await print(
   await scores.groupBy("name").agg(total("q1"), total("q2"), total("q3"), total("q4")).sort("name").collect(),
 );

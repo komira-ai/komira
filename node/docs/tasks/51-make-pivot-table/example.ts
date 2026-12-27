@@ -22,15 +22,16 @@ async function print(result: Result): Promise<void> {
 const sales = scanCsv("sales.csv");
 
 // The amount of one product: null on every other row.
-const amountOf = (product: string) => when(col("product").eq(lit(product))).then(col("amount"));
+const amountOf = (product: string) => when(col("product").eq(lit(product))).then(col("amount")).otherwise(null);
+
+// The sum of the product's amounts, or null where the group has none: a sum
+// over no value is 0 in the frame, where SQL's is NULL.
+const sumOf = (product: string) =>
+  when(amountOf(product).count().gt(0)).then(amountOf(product).sum()).otherwise(null).alias(product);
 
 // One new column per listed product, one output row per region: the sum of
-// the product's amounts. A pair that never occurs sums only nulls, so it is
-// null.
-await print(await sales.groupBy("region").agg(
-  amountOf("pen").sum().alias("pen"),
-  amountOf("ink").sum().alias("ink"),
-).sort("region").collect());
+// the product's amounts. A pair that never occurs is null.
+await print(await sales.groupBy("region").agg(sumOf("pen"), sumOf("ink")).sort("region").collect());
 
 // count instead of sum: a pair that never occurs counts 0.
 await print(await sales.groupBy("region").agg(

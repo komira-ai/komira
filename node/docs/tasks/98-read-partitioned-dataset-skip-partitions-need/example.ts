@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { col, len, scanCsv, scanParquet, type Result } from "@komira-ai/komira";
+import { col, len, lit, scanCsv, scanParquet, type Result } from "@komira-ai/komira";
 
 // Prints a result: a line of its column names, then a line per row, the
 // values separated by a tab.
@@ -27,7 +27,7 @@ for (const [yr, region] of [[2028, "east"], [2028, "west"], [2029, "east"], [202
   const folder = `sales/yr=${yr}/region=${region}`;
   mkdirSync(folder, { recursive: true });
   await orders
-    .filter(col("yr").eq(yr).and(col("region").eq(region)))
+    .filter(col("yr").eq(yr).and(col("region").eq(lit(region))))
     .select("order_id", "amount")
     .sinkParquet(`${folder}/part-0.parquet`);
 }
