@@ -4,7 +4,7 @@ from pathlib import Path
 
 import komira
 
-# A JSON Lines file: one object per line. A key a record lacks reads as NULL.
+# A JSON Lines file: one object per line. A key a record lacks reads as missing.
 events = [
     {"id": 1, "name": "ana", "kind": "click", "ms": 120},
     {"id": 2, "name": "bo", "kind": "view", "ms": 40},
@@ -13,13 +13,17 @@ events = [
 ]
 Path("events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
 
-with komira.Session() as s:
-    s.register_json("events", "events.jsonl")
-    rows = s.sql("SELECT id, name, kind, ms FROM events ORDER BY id").to_arrow()
-    per_name = s.sql(
-        "SELECT name, count(*) AS events, max(ms) AS slowest"
-        " FROM events GROUP BY name ORDER BY name"
-    ).to_arrow()
+# pandas-shaped: read_json(lines=True) reads the file as a frame; the rows and
+# a summary per name come back as Arrow tables.
+df = komira.read_json("events.jsonl", lines=True)
+rows = df[["id", "name", "kind", "ms"]].sort_values("id").materialize().to_arrow()
+per_name = (
+    df.groupby("name")
+    .agg(events=("id", "size"), slowest=("ms", "max"))
+    .sort_values("name")
+    .materialize()
+    .to_arrow()
+)
 print(rows.num_rows, per_name.num_rows)
 
 # komira hands back Arrow; the database's own driver writes it. sqlite3

@@ -23,6 +23,18 @@ LIBKOMIRA = "komira//src/so:libkomira[runnable]"
 
 PARQUET = "komira//src/so:tests/fixtures/two_columns.parquet"
 
+# The ORC files pyarrow wrote, with their generator beside them.
+_ORC_FIXTURES = "komira//src/tests/e2e/komira_formats_e2e"
+
+_ORC_FIXTURE_FILES = [
+    "pyarrow_multistripe_nullable.orc",
+    "pyarrow_nullable_codec_lz4.orc",
+    "pyarrow_nullable_codec_snappy.orc",
+    "pyarrow_nullable_codec_zlib.orc",
+    "pyarrow_nullable_codec_zstd.orc",
+    "pyarrow_nullable_mixed.orc",
+]
+
 # Every test below runs once per supported minor (python/pythons.bzl), on its
 # pinned interpreter: `<name>` on CPython 3.13 (the rules' default interpreter,
 # CPython 3.13 on macOS too), `<name>_py311`, `<name>_py312` and
@@ -1133,6 +1145,28 @@ c_shared_lib(
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
+# komira.read_orc on the real library (test_read_orc.py): the six ORC files
+# pyarrow wrote (src/tests/e2e/komira_formats_e2e/tests/fixtures/orc) read by
+# value, `columns=` in the file's order, the plan's binding the library's, and
+# the refusals of a missing, empty, Parquet, timestamp-column and glob path.
+[python_binding_test(
+    name = "read_orc_test" + p["suffix"],
+    src = "test_read_orc.py",
+    data = dict(
+        {
+            "libkomira": LIBKOMIRA,
+            "two_columns.parquet": PARQUET,
+        },
+        **{"orc/" + f: _ORC_FIXTURES + ":tests/fixtures/orc/" + f for f in _ORC_FIXTURE_FILES}
+    ),
+    deps = [
+        "//python:komira_with_plan_modules",
+        _PROTOBUF[p["suffix"]]["7.36.2"],
+        _PYARROW[p["suffix"]],
+    ],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
 # ---- the test families ----------------------------------------------------------
 #
 # A test of one of these shapes is a file `<dir>/test_<name>.py` and no stanza:
@@ -1416,6 +1450,92 @@ python_binding_test(
     ],
 )
 
+# The frame window answers (window_answers/README.md): the pinned DuckDB writes
+# the tables of window_answers/tables.sql and runs each case of
+# window_answers/cases.sql over them, and window_answers/check.sql holds every
+# answer to the committed window_answers/expected/<case>.tsv byte for byte; no
+# komira code runs in the action. `-c komira_window_answers.write=true` writes
+# the answers without the check, to regenerate them (README.md).
+_WINDOW_ANSWER_CASES = [
+    "cumsum_by_user",
+    "diff_ts",
+    "diff_ts_by_user",
+    "empty_events",
+    "next_kept_start",
+    "rank_bottom",
+    "rank_by_group",
+    "rank_by_group_desc_bottom",
+    "rank_desc",
+    "rank_empty",
+    "rank_keep",
+    "rank_top",
+    "sessions",
+    "shift_int_by_user",
+    "shift_ts",
+    "shift_ts_by_user",
+]
+
+_WINDOW_ANSWER_TABLES = [
+    "empty_events.parquet",
+    "empty_sales.parquet",
+    "events.parquet",
+    "sales.parquet",
+]
+
+_WINDOW_ANSWERS_WRITE = read_config("komira_window_answers", "write", "false") == "true"
+
+sql_oracle(
+    name = "window_answers",
+    srcs = [
+        "window_answers/compare.sql",
+        "window_answers/tables.sql",
+        "window_answers/cases.sql",
+    ] + ([] if _WINDOW_ANSWERS_WRITE else ["window_answers/check.sql"]),
+    inputs = {} if _WINDOW_ANSWERS_WRITE else {
+        "expected/" + c + ".tsv": "window_answers/expected/" + c + ".tsv"
+        for c in _WINDOW_ANSWER_CASES
+    },
+    outputs = _WINDOW_ANSWER_TABLES + [c + ".tsv" for c in _WINDOW_ANSWER_CASES],
+)
+
+# The comparison the check uses (window_answers/compare.sql) held to known
+# pairs (window_answers/compare_check.sql): equal texts are no difference, and
+# a changed cell, an extra or missing row and a missing trailing LF each
+# report the line where the texts part.
+sql_oracle(
+    name = "window_answers_compare_check",
+    srcs = [
+        "window_answers/compare.sql",
+        "window_answers/compare_check.sql",
+    ],
+    outputs = ["compare_check.tsv"],
+)
+
+# What the frame window tests read: the tables the oracle wrote, and the
+# committed answers it held equal to its own (`expected/<case>.tsv`).
+_WINDOW_ANSWER_DATA = dict(
+    {t: ":window_answers[" + t + "]" for t in _WINDOW_ANSWER_TABLES},
+    **{"expected/" + c + ".tsv": "window_answers/expected/" + c + ".tsv" for c in _WINDOW_ANSWER_CASES}
+)
+
+# shift and diff over timestamps (diff a duration), groupby shift and diff,
+# cumsum per group in timestamp order, the lag-filter-lead pattern, and rank
+# with method min, max, average, first and dense and pct=True, of the
+# pandas-shaped frame (test_frame_window_answers.py): each program's answer
+# over the oracle's tables equals the committed DuckDB answer of its case, and
+# pandas' own answer over the same file, NULLs, empty files and ties included.
+python_binding_test(
+    name = "frame_window_answers_test",
+    src = "test_frame_window_answers.py",
+    data = dict({"libkomira": LIBKOMIRA}, **_WINDOW_ANSWER_DATA),
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:pandas",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
 # The frame verbs held to the pinned DuckDB's committed answers
 # (src/tests/conformance/komira_frame_verbs_conformance, whose build checks each
 # answer is DuckDB's): test_pandas_frame_verbs_duckdb.py runs the pandas-shaped
@@ -1526,6 +1646,23 @@ python_binding_test(
         "//python:komira_with_plan_modules",
         "komira//third_party/python:protobuf",
         "komira//third_party/python:pyarrow",
+    ],
+)
+
+# The same cases in komira.pl's spelling (test_pl_window_answers.py): shift
+# and diff over timestamps (diff a Duration), cum_sum, shift and diff over
+# a group in timestamp order, rank("ordinal"), the lag-filter-lead pattern;
+# each answer equals the committed DuckDB answer of its case and polars' own.
+# A filter on a sum per user keeps the rows polars keeps.
+python_binding_test(
+    name = "pl_window_answers_test",
+    src = "test_pl_window_answers.py",
+    data = dict({"libkomira": LIBKOMIRA}, **_WINDOW_ANSWER_DATA),
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:polars",
+        "komira//third_party/python:protobuf",
+        _PYARROW[""],
     ],
 )
 

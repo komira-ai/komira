@@ -683,7 +683,7 @@ Engine today: cut (`SOURCE_ORC`, one local file) when the scan's columns were bo
 
 pandas-shaped (`km`):
 
-- `km.read_orc(path)` (not built): refused by name in the Python skin before a plan is built
+- `km.read_orc(path, columns=None, *, session=None)`: the binding of `komira_orc_binding` (ABI 1.16), the one SQL's `read_orc('path')` scans; `columns=` keeps the named columns in the file's order, as pandas' `read_orc` does; `dtype_backend` and `filesystem` refused
 
 polars-shaped (`kpl`):
 
@@ -995,7 +995,7 @@ polars-shaped (`kpl`):
 
 Plan: PARTITION_BY (`select_broadcasting_aggregates` for a broadcast; LAG and LEAD for a shift); rules section 7 for the order.
 
-Engine today: cut; a key or argument type the window sink does not serve is refused (`LOWERING_WINDOW_UNSERVED`).
+Engine today: cut; a key or argument type the window sink does not serve is refused (`LOWERING_WINDOW_UNSERVED`). A TIMESTAMP of any unit is an order key and an argument of LAG, LEAD, FIRST_VALUE, LAST_VALUE and NTH_VALUE (with no default); it is not a partition key.
 
 pandas-shaped (`km`):
 
@@ -1005,9 +1005,11 @@ pandas-shaped (`km`):
 - `.ffill()` on an ordered frame
 - `.interpolate()` on an ordered frame
 - `.pct_change(periods)` on an ordered frame
-- `.rank(method="min"|"dense")`
+- `.rank(method="average"|"dense"|"first"|"max"|"min", pct=False|True)`; `"first"` on an ordered frame
 - `.rolling(n, min_periods=1).mean()` on an ordered frame
 - `.shift(periods)` on an ordered frame
+- `GroupBy.diff(periods)` on an ordered frame
+- `GroupBy.shift(periods)` on an ordered frame
 - `df.groupby(k)[c].transform("sum")`
 - a `Series` aggregate used inside `assign`
 
@@ -1022,7 +1024,8 @@ polars-shaped (`kpl`):
 - `expr.over(keys)`
 - `forward_fill` with an order (`order_by=` or an ordered frame)
 - `interpolate` with an order (`order_by=` or an ordered frame)
-- `rank(method="min"|"max"|"dense"|"average")`
+- `rank(method="average"|"dense"|"max"|"min")`
+- `rank(method="ordinal")` with an order (`order_by=` or an ordered frame)
 - `rolling_max` with an order (`order_by=` or an ordered frame)
 - `rolling_mean` with an order (`order_by=` or an ordered frame)
 - `rolling_min` with an order (`order_by=` or an ordered frame)
