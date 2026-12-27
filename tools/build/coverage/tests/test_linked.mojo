@@ -3,7 +3,7 @@ from std.testing import assert_equal, assert_true
 
 from covcheck.analyze import FORMAT_COBERTURA, Input, Sources
 from covcheck.cli import EXIT_INPUT, EXIT_OK, EXIT_USAGE, run
-from covcheck.linked import LinkedCensus, LinkedRuns, linked_census, linked_json, linked_summary, parse_linked_runs
+from covcheck.linked import LinkedCensus, LinkedPackage, LinkedRuns, linked_census, linked_json, linked_summary, parse_linked_runs
 from covcheck.paths import RepoFiles, repo_files_of
 from covcheck.text import read_text, write_text
 
@@ -114,11 +114,35 @@ def test_a_file_no_report_names_counts_unrun() raises:
 
 
 def test_a_run_that_loaded_no_shared_library_is_named() raises:
-    var c = linked_census(_runs(), _one(String("l.xml"), _xml(String(TEST))), List[Input](), repo_files_of(_files()), _sources())
+    """Its report holds a line of src/low, which the test itself links: the
+    run is named and the line is in no row."""
+    var xml = _xml(String(TEST) + _low(String('<line number="1" hits="1"/>')))
+    var c = linked_census(_runs(), _one(String("l.xml"), xml), List[Input](), repo_files_of(_files()), _sources())
     assert_equal(len(c.packages), 0)
     assert_equal(len(c.not_loaded), 1)
     assert_equal(c.not_loaded[0], "//src/loader:loader test_load")
     assert_equal(len(c.no_record), 2)
+
+
+def test_a_package_only_its_own_tests_ran_has_no_row() raises:
+    """src/top's own test ran a line of it and the linked test none: the
+    census is of the linked runs, so src/top is listed as without a line in
+    one, and src/low's own numbers are not given."""
+    var own = _xml(String('<class filename="src/top/top.mojo"><lines><line number="1" hits="1"/></lines></class>'))
+    var runs = _runs(String("own\t//src/top:top\to.xml\n"))
+    var c = linked_census(runs, _one(String("l.xml"), _linked_xml()), _one(String("o.xml"), own), repo_files_of(_files()), _sources())
+    assert_equal(len(c.packages), 2)
+    assert_equal(c.packages[0].package, "src/low")
+    assert_equal(c.packages[0].own_hit, -1)
+    assert_equal(c.packages[1].package, "src/so")
+    assert_equal(len(c.no_record), 1)
+    assert_equal(c.no_record[0], "src/top")
+
+
+def test_a_package_with_no_executable_line_has_no_percentage() raises:
+    var c = LinkedCensus()
+    c.packages.append(LinkedPackage(String("src/low")))
+    assert_true(linked_summary(c, _runs()).find("| `src/low` | not measured here | n/a | - | n/a |") >= 0)
 
 
 def test_no_run_gives_an_empty_census() raises:
@@ -255,6 +279,8 @@ def main() raises:
     test_a_dependencys_lines_count_for_the_dependency()
     test_a_file_no_report_names_counts_unrun()
     test_a_run_that_loaded_no_shared_library_is_named()
+    test_a_package_only_its_own_tests_ran_has_no_row()
+    test_a_package_with_no_executable_line_has_no_percentage()
     test_no_run_gives_an_empty_census()
     test_summary_and_json_whole()
     test_two_libraries_are_both_named()

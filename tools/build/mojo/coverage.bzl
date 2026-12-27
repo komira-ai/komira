@@ -126,6 +126,7 @@ _COVERAGE_LINK = "komira//tools/build/coverage/kcov:cov_link"
 # The directory every coverage run runs from (cov_run_dir, kcov/defs.bzl):
 # cov_run, kcov and cov_normalize.
 _COVERAGE_RUN = "komira//tools/build/coverage/kcov:cov_run"
+_COVERAGE_LINKED_RUN = "komira//tools/build/coverage/kcov:cov_linked_run"
 
 # The directory every coverage gate runs from (cov_gate_dir,
 # tools/build/coverage/defs.bzl): the cov_gate program and covcheck.
@@ -221,6 +222,9 @@ COVERAGE_ATTRS = {
     # macro with coverage: a linked run loads their coverage builds
     # (coverage_linked.bzl); [] otherwise.
     "coverage_solibs": attrs.list(attrs.dep(), default = []),
+    # The cov_run_dir of the linked runs, set together with coverage_debug;
+    # None otherwise.
+    "coverage_linked_run": attrs.option(attrs.exec_dep(), default = None),
 }
 
 # mojo_test's: a cov_link_dir, set by the mojo_test macro when coverage is on
@@ -339,6 +343,7 @@ def coverage_kwargs(kwargs):
     kwargs["coverage_debug"] = _linux(link)
     kwargs["coverage_run"] = _linux(run)
     kwargs["coverage_branch"] = _linux(branch)
+    kwargs["coverage_linked_run"] = _linux(_COVERAGE_LINKED_RUN)
     if kwargs.get("lib_dirs"):
         kwargs["coverage_solibs"] = select_map(kwargs["lib_dirs"], _solib_labels)
     if gate != None:
@@ -395,15 +400,16 @@ def coverage_branch_of(ctx, tc, t, stem, closure_tsets, mojo_cmd, link_tail, dat
     src_repo, gen = coverage_sources(ctx, root)
     return {stem: coverage_branch(ctx, tc, t, stem, closure_tsets, mojo_cmd, link_tail, data, env_args, src_dir, src_repo, gen, defines)}
 
-def run_facts(ctx, src_dir, import_name, root):
+def run_facts(ctx, src_dir, import_name, root, run = None):
     """What a coverage run of a binary against this library's sources needs
-    (MojoCoverageGateInfo's `run`): the run directory, [src] (`src_dir`, it
+    (MojoCoverageGateInfo's `run`): the run directory (`run`'s, a
+    cov_run_dir, or the library's `coverage_run`), [src] (`src_dir`, it
     ends in `src/<import_name>`), its repository directory and the paths in
     it of its generated sources (coverage_sources over `root`, the package
     directory [src] stages), the import name and the package's directory."""
     src_repo, gen = coverage_sources(ctx, root)
     return struct(
-        dir = ctx.attrs.coverage_run[DefaultInfo].default_outputs[0],
+        dir = (run or ctx.attrs.coverage_run)[DefaultInfo].default_outputs[0],
         gen = gen,
         import_name = import_name,
         pkg_dir = pkg_dir(ctx.label),

@@ -14,6 +14,7 @@ under kcov with them.
 | `:cov_zig` | the `zig` of a coverage build's link directory: keeps a link's debug info and relocates the action's directories out of it |
 | `:cov_link` | that link directory (`cov_link_dir`): `cov_zig`, `debug_relocate` and the Mojo toolchain's zig, what a coverage build of a `mojo_library` links through ([Coverage builds](../../mojo/README.md#coverage-builds)); linux x86_64 only, a darwin-arm64 build skips it |
 | `:cov_run` | the directory a coverage run runs from (`cov_run_dir`): [`cov_run`](#cov_run), kcov (`komira//tools/build/toolchains/kcov:kcov`), `cov_normalize` and `limit`, the seconds a run may take (450; only a fixture of the tests cell may set another `limit_s`) |
+| `:cov_linked_run` | the same directory for a linked run (`[coverage][linked][<test>]`), whose `limit` is 3000 |
 
 ## Why: the sandbox path in the debug info
 
@@ -389,7 +390,7 @@ before it writes the report, so a test that leaves a child running would
 hold the action open. The gate (`gate mojo --limit-s <limit> --limit-report
 coverage`) runs kcov in a session of its own, which the test and its
 children join, and kills that whole process group when the run has not ended
-after the limit, 450 s
+after the limit, 450 s, or 3000 s for a linked run
 (the file `limit` of the `cov_run_dir`, its `limit_s`): the action fails
 with `The test left processes running or did not finish within 450 s under
 kcov`, after the output the test wrote. A process of the group still

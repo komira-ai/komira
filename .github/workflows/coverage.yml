@@ -195,7 +195,8 @@ jobs:
 
   linked:
     needs: measure
-    if: github.event.pull_request.head.repo.full_name == github.repository && needs.measure.outputs.measured == 'yes'
+    # `measured` is set only when `measure` ran, so never for a fork.
+    if: needs.measure.outputs.measured == 'yes'
     runs-on: ubuntu-24.04
     # As `measure`: a changed engine library compiles libkomira's coverage
     # build, over an hour, before the first test runs against it.

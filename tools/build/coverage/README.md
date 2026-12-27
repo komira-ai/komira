@@ -958,7 +958,7 @@ separated by a tab; any other line is an input error (exit 1):
 | record | meaning |
 |---|---|
 | `library LABEL` | a shared library the runs load |
-| `main PATH` | the repository path of its main source: a linked report that names none of them measured no shared library |
+| `main PATH` | the repository path of its main source: a linked report that names none of them is of a test that loaded no shared library, and its lines are in no row |
 | `owner PACKAGE` | a package with a library compiled into one |
 | `unattributed IMPORT` | a library compiled into one whose sources the build does not know |
 | `linked NAME FILE` | the report of a linked run |
@@ -1003,6 +1003,10 @@ assert_equal(linked_json(census, runs).count('"own_hit":null'), 2)
 What it does not count: a README's examples, which have no linked run; a
 shared library's gate drivers, which are in that library's own gate; and
 generated sources, which no report measures.
+
+A test that loads a shared library may also link one of the libraries compiled
+into it. A line of that library counts whichever copy ran it, since the report
+names both by the one repository path.
 
 ## Outputs of `report`
 

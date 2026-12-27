@@ -53,7 +53,10 @@ def _build(ctx, names):
         if list(result.failures()) or not reports:
             out[target] = [(name, None)]
         else:
-            out[target] = [(name, ctx.output.ensure(a)) for a in reports]
+            # A record is text, so it holds the path; ensure puts the report there.
+            for a in reports:
+                ctx.output.ensure(a)
+            out[target] = [(name, get_path_without_materialization(a, ctx)) for a in reports]
     return out
 
 def _own_targets(ctx, package):

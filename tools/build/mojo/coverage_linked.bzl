@@ -142,7 +142,7 @@ def coverage_linked(ctx, tc, tests, bins, src_dir, import_name, root, env_args, 
     libs = _merge([carried] + [d[MojoCoverageLoadsInfo].carried for d in ctx.attrs.test_deps if MojoCoverageLoadsInfo in d])
     runs = {}
     if libs:
-        facts = run_facts(ctx, src_dir, import_name, root)
+        facts = run_facts(ctx, src_dir, import_name, root, ctx.attrs.coverage_linked_run)
         measured = {str(l.release): l.dir for l in libs}
         args = run_args(env_args, [measured.get(str(d), d) for d in run_libs])
         linked = _linked_args(libs)

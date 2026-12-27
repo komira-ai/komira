@@ -178,21 +178,25 @@ def linked_census(
 ) raises -> LinkedCensus:
     """The census of `linked` and `own`, the texts of `runs.linked` and
     `runs.own` in their order. A package's executable lines are counted as
-    `report` counts them (analyze.mojo), over both sides' reports."""
+    `report` counts them (analyze.mojo), over both sides' reports. A report
+    that names no `main` source is of a test that loaded no shared library:
+    its run is listed, and its lines, which are those of the libraries linked
+    into the test, are in no row."""
     var out = LinkedCensus()
+    var loaded = List[Input]()
     for i in range(len(linked)):
-        if not _names_any(linked[i].text, runs.mains):
+        if _names_any(linked[i].text, runs.mains):
+            loaded.append(linked[i].copy())
+        else:
             out.not_loaded.append(runs.linked[i].name)
-    var both = List[Input]()
-    for i in range(len(linked)):
-        both.append(linked[i].copy())
+    var both = loaded.copy()
     for i in range(len(own)):
         both.append(own[i].copy())
     var all = _measure(both, repo, sources)
-    var linked_files = _hits(_measure(linked, repo, sources))
+    var linked_files = _hits(_measure(loaded, repo, sources))
     var own_an = _measure(own, repo, sources)
     var own_files = _hits(own_an)
-    # The packages a linked report names a source of.
+    # The packages the report of a test that loaded one names a source of.
     var named = Dict[String, Bool]()
     for i in range(len(all.files)):
         if all.files[i].path in linked_files:
