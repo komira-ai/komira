@@ -912,16 +912,22 @@ def main() raises:
         )
     )
     var reactor = rt.reactor()
+    var hour = Int64(3_600_000_000_000)
+    var long = rt.spawn(Nap(reactor, after_ns=hour))
+    while rt.metrics().registrations != 1:  # its step has set its timer
+        cpu_pause()
+    while rt.metrics().parked_workers != 2:  # and has returned: it is parked
+        cpu_pause()
+
     var short = rt.spawn(Nap(reactor, after_ns=Int64(2_000_000)))  # 2 ms
-    var steps = short^.join().take_value()
+    var napped = short^.join()
+    var steps = napped.take_value()
     # It parked once and the driver fired it: 2 steps; or its thread was held
     # past the deadline before the park, which then found it fired: 1.
     assert_true(steps == 1 or steps == 2)
 
-    var hour = Int64(3_600_000_000_000)
-    var long = rt.spawn(Nap(reactor, after_ns=hour))
-    while rt.metrics().parked_workers != 2:  # it has parked, and its worker
-        cpu_pause()
     rt.timer_advance(0, rt.timer_now_ns(0) + 2 * hour)  # no one waits an hour
-    assert_equal(long^.join().take_value(), 2)
+    var woke = long^.join()
+    assert_equal(woke.take_value(), 2)
+    _ = rt^  # keep the runtime alive until the joins have returned
 ```
