@@ -94,8 +94,19 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # http:// endpoint), test_s3_scan_fs (S3ScanFs opens an S3Fs on the bucket a
 # scan names, reading it through the fake, with the bucket's URL as its cache
 # key prefix; opening dials nothing; another scheme and an empty bucket are
-# refused with SCAN_FS_UNSERVED) and test_no_env_reads (the package's sources
-# read no environment).
+# refused with SCAN_FS_UNSERVED), test_s3_streams (the streamed GET and PUT
+# over the fake: a body larger than the pieces passes through at most the
+# configured pieces, one PutObject or a multipart upload, an upload aborted
+# when its body fails, refused creates and If-Match writes, ranges, and the
+# S3StreamConfig refusals), test_s3_stream_answers (the streamed verbs
+# against scripted answers S3 should not give, a failure to reach S3, and
+# the abort of a failed upload on the wire), test_s3_conformance
+# (komira_objectstore_conformance's suite on S3ConditionalStore over the
+# fake) and test_no_env_reads (the package's sources read no environment).
+#
+# The streamed verbs (stream.mojo) hash each body they send with crypto's
+# Sha256. komira_objectstore_conformance is test_s3_conformance's suite,
+# named in `test_deps` like the fake.
 #
 # test_s3_conditional_store and test_s3_fs share one fake S3,
 # komira_test_fake_s3 (src/tests/helpers), named in `test_deps` with
@@ -114,6 +125,7 @@ mojo_library(
         "//src/aws_s3:aws_s3",
         "//src/byte_buffer:byte_buffer",
         "//src/containers:containers",
+        "//src/crypto:crypto",
         "//src/fork_join:fork_join",
         "//src/fs:fs",
         "//src/http_client:http_client",
@@ -126,6 +138,7 @@ mojo_library(
     ],
     test_deps = [
         "//src/counters:counters",
+        "//src/tests/conformance/komira_objectstore_conformance:komira_objectstore_conformance",
         "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3",
     ],
     test_data = {
@@ -138,6 +151,7 @@ mojo_library(
         "tests/test_no_env_reads.mojo",
         "tests/test_s3_basics.mojo",
         "tests/test_s3_conditional_store.mojo",
+        "tests/test_s3_conformance.mojo",
         "tests/test_s3_endpoint_scheme.mojo",
         "tests/test_s3_express.mojo",
         "tests/test_s3_express_sessions.mojo",
@@ -154,6 +168,8 @@ mojo_library(
         "tests/test_s3_scan_fs.mojo",
         "tests/test_s3_shared_creds.mojo",
         "tests/test_s3_store.mojo",
+        "tests/test_s3_stream_answers.mojo",
+        "tests/test_s3_streams.mojo",
         "tests/test_s3_wire.mojo",
     ],
     visibility = ["PUBLIC"],

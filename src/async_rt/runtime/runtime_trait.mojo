@@ -183,14 +183,18 @@ trait Runtime(Movable, Deinitable):
         run-time argument; returns the completions drained. On
         `PerCoreAsyncRuntime` it selects that worker's reactor. On the
         single-threaded runtimes `worker_idx` must be 0. On
-        `WorkStealingRuntime` there is no reactor yet and it returns 0. Every
-        conformer raises for a `worker_idx` outside `[0, worker_count())`.
+        `WorkStealingRuntime` it polls the one shared reactor if no worker
+        holds its driver, and returns 0 at once if one does. Every conformer
+        raises for a `worker_idx` outside `[0, worker_count())`.
 
     `timer_advance(mut self, worker_idx, now_ns) raises` and
     `timer_now_ns(self, worker_idx) -> Int64`
-        Advance and read the timer wheel of worker `worker_idx`. Stubs on
-        every conformer today: `timer_advance` does nothing past its index
-        check and `timer_now_ns` returns 0.
+        Advance and read the timer wheel of worker `worker_idx`. On
+        `WorkStealingRuntime` every worker shares one wheel: `timer_advance`
+        moves it to `now_ns` (never back) and fires what is due, and
+        `timer_now_ns` reads its time. Stubs on the other conformers:
+        `timer_advance` does nothing past its index check and `timer_now_ns`
+        returns 0.
 
     `signal_shutdown_all(mut self)`
         Ask every worker to stop. What waits, and for what, is each

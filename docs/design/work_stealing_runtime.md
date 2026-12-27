@@ -185,11 +185,12 @@ are still necessary:
    sizes pools by `worker_count()`. It does not. They also write `poll_completions[worker_idx]` as
    a compile-time parameter; it is a run-time argument. The conformer PR corrects them.
 2. **`poll_completions` on the new runtime.** The workers drive the one reactor. A call from
-   outside takes the driver only if it is free, polls with timeout 0, and puts every task it wakes
-   on the global queue (it is not a worker, so it has no local queue). It returns the number of
-   events. A `worker_idx` outside `[0, worker_count())` raises, as on the other conformers.
-   `timer_advance` and `timer_now_ns` are stubs on every conformer today; the new runtime
-   implements them on its timer wheel ([timers](#timers)).
+   outside takes the driver only if it is free, takes one turn of it (the timers that are due
+   fire, then it polls up to its timeout and no longer than the next deadline), and puts every task
+   it wakes on the global queue (it is not a worker, so it has no local queue). It returns the
+   number of events. A `worker_idx` outside `[0, worker_count())` raises, as on the other
+   conformers. `timer_advance` and `timer_now_ns` are stubs on the other conformers; since step 6
+   the new runtime implements them on its timer wheel ([timers](#timers)).
 3. **The code that keeps per-thread state** must change before it runs on the new runtime. The
    list is in [Where generic code assumes a task stays on its
    worker](#where-generic-code-assumes-a-task-stays-on-its-worker).
@@ -243,6 +244,14 @@ when the count reaches zero. `live_tasks` counts tasks that are not `COMPLETE`; 
 `COMPLETE` is set, not when the cell is freed. A queue entry's reference becomes the run reference
 when a worker pops the task, so `run` does not change the count.
 
+A waiter field holds the task's **waiter token**, not a reference (step 5; EXISTS,
+`src/async_rt/work_stealing/task_slots.mojo`). The registration table is shared by every task of
+the runtime and knows no body type, so a token names a slot of the runtime's task table, one slot
+per task it may hold alive (`max_tasks`, made at start), with the slot's generation. The slot holds
+the reference. A task's completion frees its slot and moves the generation on, so a token left in
+a waiter field names nothing and wakes nothing; a completing task does not visit the waiter fields
+it filled.
+
 **Transitions.** Each is one compare-and-swap loop on the state word, never two separate stores:
 
 | Name | From | To | Then |
@@ -254,13 +263,14 @@ when a worker pops the task, so `run` does not change the count.
 | `run` | `NOTIFIED`, not `RUNNING` | `-NOTIFIED`, `+RUNNING` | The queue reference becomes the run reference. If `CANCELLED` is set, end the task (`complete`) without a step; else call `step`. |
 | `to_idle` (after `PARKED`) | `RUNNING` | `-RUNNING`; `NOTIFIED` kept if set | If `NOTIFIED` was set, the run reference becomes a queue reference and the task goes on this worker's ring. If not, the run reference is dropped. |
 | `yield` (after `YIELDED`) | `RUNNING` | `-RUNNING`, `+NOTIFIED` | The run reference becomes the queue reference; the task goes at the back of this worker's ring. |
-| `complete` (after `DONE`, `ERR`, or a run with `CANCELLED`) | `RUNNING` | `-RUNNING`, `+COMPLETE` | Clear the task's waiter fields, free its completion entries, remove its timers from the wheel and free their entries, publish the result or the cancellation to the join slot, lower `live_tasks`, drop the run reference. |
+| `complete` (after `DONE`, `ERR`, or a run with `CANCELLED`) | `RUNNING` | `-RUNNING`, `+COMPLETE` | Free the task's slot, which retires its waiter token from every waiter field it filled, free its completion entries, remove its timers from the wheel and free their entries, publish the result or the cancellation to the join slot, lower `live_tasks`, drop the run reference. |
 
 These transitions give two guarantees. A task is in at most one queue at a time. Only one thread
 runs a task's `step` at a time. Everything else in this design rests on those two guarantees.
 
-A task keeps in its header the list of waiter fields it fills and the completion and timer entries
-it holds. Only the thread that runs the task touches that list, so it needs no lock. This is why a
+A task keeps in its header the completion and timer entries it holds (waiter fields need no list:
+the slot's generation retires its token). Only the thread that runs the task touches that list, so
+it needs no lock. This is why a
 cancel only wakes the task: the task's own last run clears them, never the thread that cancels.
 Descriptor entries belong to their sockets, not to tasks ([the registration
 table](#the-registration-table)).
@@ -385,7 +395,9 @@ full with fewer entries than its capacity.
 
 ### I/O: one shared reactor
 
-**Decision.** The runtime has **one reactor** (NEW `SharedReactor`) with one epoll set (kqueue on
+**Decision.** The runtime has **one reactor** (`SharedReactor`; EXISTS since step 5 with its
+registration table and the driver, in `src/async_rt/work_stealing/shared_reactor.mojo`, and the
+driver's turns in `src/async_rt/work_stealing/worker.mojo`) with one epoll set (kqueue on
 macOS), one registration table and one timer wheel. No worker owns it. Whoever holds the
 **driver**, a try-lock, may poll the epoll set and advance the timer wheel.
 
@@ -404,6 +416,11 @@ macOS), one registration table and one timer wheel. No worker owns it. Whoever h
   their wait words and nobody sees I/O.
 - When the last worker parks, the driver is free (no one else holds it), so it takes the driver.
   So while every worker is parked, one of them waits in the driver.
+- `notify_one` does not wake the worker in the driver while another worker is parked: it wakes
+  the one that parked before it. So while any worker is parked, one waits in the driver. tokio
+  wakes the worker that parked last even when it holds the driver; the others then sit on their
+  wait words, and nobody polls until one of them parks again or a busy worker's maintenance poll
+  comes.
 
 **Alternatives weighed.**
 
@@ -433,7 +450,7 @@ hand-off (switched on). There is no spin in tokio's park, and none in ours.
 
 #### The registration table
 
-A **registration table** (NEW) replaces the per-worker `Worker._ready_cache` and
+A **registration table** (EXISTS since step 5, `src/async_rt/work_stealing/shared_reactor.mojo`) replaces the per-worker `Worker._ready_cache` and
 `SuspendableHandlerDriver`'s parked map. It is a fixed array of `max_registrations` entries
 (config). Free entries are kept on a stack under a mutex. A full table makes a registration raise
 `RegistrationLimitError`, a named error, to the task.
@@ -444,16 +461,19 @@ readiness tick. A completion entry uses the first readiness bit as "result ready
 uses it as "fired". The tick wraps; a task would have to miss 65,536 edges between its read of the
 tick and its park for a wrap to hide one. Every change to
 the word is one compare-and-swap of the whole word, so a generation check and a state change can
-never be split. An entry also has two waiter fields, one for read and one for write, each a task
-reference or none. A short per-entry lock guards the waiter fields; it is never held across a
-system call.
+never be split. An entry also has two waiter fields, one for read and one for write, each a task's
+waiter token or none ([references](#tasks-and-the-task-state-word)). Each waiter field is one
+atomic word: an event takes a waiter with one compare-and-swap to none, and a park that gives up
+clears its own token with one compare-and-swap. So there is no per-entry lock. (Step 5 has
+descriptor entries only, so the state is `FREE` or `ACTIVE`; `FILLING` comes with the completion
+entries.)
 
 The kernel cookie of an entry is its op id: `OP_ID_ALLOC_BASE + (generation << 24 | entry index)`.
 The base keeps op ids apart from the descriptor cookies of today's reactor. The generation wraps
 after 2^32 reuses of one entry; a stale event would have to wait in the kernel through all of them
 to be taken for a new one.
 
-**Locks.** The runtime has these short locks: the entry lock, the free-entry stack, the timer
+**Locks.** The runtime has these short locks: the free-entry stack, the task table, the timer
 lock, the global queue and the parked list. A thread holds at most one of them at a time, and
 never across a system call or a `wake`. A wake runs after the lock that found its task is
 released. With no nesting there is no lock order to break.
@@ -493,16 +513,15 @@ The steps for a read on a socket (a write is the same with the write bits):
 2. **Try.** The task first reads the entry word and remembers the readiness tick. Then it reads
    from the socket. If it gets data, it goes on. If it gets `EAGAIN`, it goes to step 3. The tick
    is read before the system call, so an edge that comes during the call changes the tick.
-3. **Park.** Under the entry lock, the task stores a reference to itself in the read waiter field.
+3. **Park.** The task stores its waiter token in the read waiter field.
    Then, with one compare-and-swap, it clears the read-ready bit only if the tick is still the one
    it remembered. If the tick has changed, an edge came during the try: the task clears its waiter
    field and goes back to step 2. Otherwise the step returns `PARKED`.
 4. **Event.** The driver holder reads the event and decodes the entry index and generation from the
    cookie. With one compare-and-swap it checks the generation and the `ACTIVE` state, sets the ready
    bits and adds 1 to the tick. If the generation does not match, the entry was reused and the event
-   is dropped. Then, under the entry lock, it takes the read waiter if the read bit is ready, the
-   write waiter if the write bit is ready, and both if hang-up or error is set. It releases the
-   entry lock and only then wakes them.
+   is dropped. Then it takes the read waiter if the read bit is ready, the write waiter if the
+   write bit is ready, and both if hang-up or error is set, and only then wakes them.
 5. **Resume.** Any worker pops the task and runs its step, which goes back to step 2.
 6. **An event during the step.** It can come at any time after step 1. If it comes before step 3,
    the tick changes and step 3 retries the read. If it comes after step 3, the task is `RUNNING`
@@ -526,7 +545,8 @@ stand-in for a `Waker`.
 
 #### Timers
 
-We copy tokio's time driver ([`time/mod.rs`][tokio-time]). The timer wheel (EXISTS,
+We copy tokio's time driver ([`time/mod.rs`][tokio-time]); the timers EXIST since step 6
+(`Timer` and the driver's turn, in `src/async_rt/work_stealing/timers.mojo`). The timer wheel (EXISTS,
 `src/async_rt/timer/timer_wheel.mojo`, `TimerWheel`) sits behind one mutex, **the timer lock**. Its
 own header says it has one owner and no internal lock; whoever holds the timer lock is that owner.
 
@@ -618,13 +638,17 @@ does not return `EAGAIN`, a channel receive that finds a value, a completion ent
 result) spends one unit. When the units run out, the next such operation does not run: it reports
 "yield", and the step returns `YIELDED`. The task goes to the back of the worker's ring, so a task
 whose socket always has data cannot hold a worker for ever. The counter `budget_yields` counts
-these, after tokio's `budget_forced_yield_count`.
+these, after tokio's `budget_forced_yield_count`. EXISTS since step 5: `StepIo` and
+`COOP_BUDGET` in `src/async_rt/work_stealing/step_io.mojo`; the reads and writes of a
+`Registration` spend it.
 
 **What we do differently, and why.** A tokio operation that runs out of budget returns `Pending`
 and wakes its own task. We have no futures: the operation returns a "yield" result to the step,
 and the step must return `YIELDED`. The budget lives in the worker, not in a thread-local, because
 the repository has no thread-locals for this (`src/async_rt/primitives/need_preempt.mojo`); the
-runtime passes it to the step with the `ReactorHandle` ([thread safety](#thread-safety-in-mojo)).
+runtime passes it to the step: `StealableTask.step` takes the worker's `StepIo` (step 5), which
+also names the task for the waiter field it parks in. The `ReactorHandle` of step 9 comes to the
+step the same way ([thread safety](#thread-safety-in-mojo)).
 As in tokio, the budget does not stop a step that runs long without calling the runtime.
 
 ### Idle: park after one failed steal
@@ -794,10 +818,14 @@ That is what the OS does to the thread when it gives the core to another process
 | driver | `test_stale_event_after_entry_reuse_wakes_nothing` | An entry is freed and taken again while an event for its old generation is in flight; the event wakes no task. |
 | driver | `test_registration_table_full_raises` | The next registration past `max_registrations` raises `RegistrationLimitError`. |
 | driver | `test_driver_is_handed_on_when_its_holder_runs_a_task` | All but one worker are parked; the driver holder comes out of the driver with a task and is held in it; a socket then becomes ready, and its task runs on another worker. |
+| timers | `test_driver_wait_rounds_up_to_the_next_millisecond` | The driver's wait is the time to the next deadline in whole milliseconds rounded up; no timer is no limit, a passed deadline no wait, and a long wait is held at the poll's 32 bits. |
 | timers | `test_timer_fires_while_every_worker_is_busy` | All workers run tasks that yield in a loop; a timer still fires (maintenance poll). |
+| timers | `test_timer_takes_a_registration_entry_and_refuses_past_the_limit` | A timer takes an entry of the registration table; past `max_registrations` the next timer raises `RegistrationLimitError`; a fired timer wakes its waiter once, and a park on it is refused. |
 | timers | `test_timer_fires_when_every_worker_is_parked` | A task sets a timer and parks; then every worker parks; the timer fires. |
 | timers | `test_earlier_timer_wakes_parked_driver` | The driver waits for a late deadline; a new earlier timer ends that wait. Repeated over many cycles, with the push timed around the driver's entry into its wait, the timer always fires. |
+| timers | `test_next_deadline_skips_cancelled_entries_on_every_level` | The wheel's next deadline, which the driver waits for, is the earliest entry not cancelled on any of its six levels. |
 | timers | `test_dropped_timer_never_fires` | A task drops a timer before its deadline; its waiter is never woken, and `registrations` goes back down. |
+| timers | `test_dropped_timers_do_not_pile_up_in_the_wheel` | Timers set and dropped many times, with no advance, leave at most `max_registrations` cancelled entries in the wheel. |
 | idle | `test_parked_runtime_wake_is_not_lost` | Many cycles of spawn from outside while all workers park; every task runs (a lost wake hangs). |
 | idle | `test_push_during_search_is_not_stranded` | A worker pushes to its ring while another worker searches and misses it, then the pushing worker is held; the task still runs on another worker. |
 | idle | `test_one_spawn_wakes_one_worker` | With all workers parked, one spawn raises the sum of `unpark_count` by exactly 1. |
@@ -850,7 +878,9 @@ Each step is one pull request in this repository. Each lists its first tests fro
    `test_cancel_of_parked_task_ends_it_and_frees_its_entries`,
    `test_budget_forces_a_yield_after_128_ready_operations`.
 6. **`async_rt`: timers on the driver's timer wheel.**
-   Tests: the timer tests.
+   Tests: the timer tests (`test_timer_fires_while_every_worker_is_busy`,
+   `test_timer_fires_when_every_worker_is_parked`, `test_earlier_timer_wakes_parked_driver`,
+   `test_dropped_timer_never_fires`), and the tests of the parts they rest on.
 7. **`async_rt`: the blocking pool.**
    Tests: the blocking-pool tests.
 8. **`async_rt`: the channel fixes.** `oneshot` writes its slot before it publishes; `broadcast`
