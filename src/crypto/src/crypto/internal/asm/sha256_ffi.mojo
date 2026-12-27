@@ -27,6 +27,8 @@
 #   * EVP_sha384              — method singleton for SHA-384
 #   * EVP_sha512              — method singleton for SHA-512
 #   * EVP_sha1                — method singleton for SHA-1
+#   * EVP_md5                 — method singleton for MD5 (see "MD5 IS HERE AS
+#                               A CHECKSUM" below)
 #
 # # C signatures (from AWS-LC's include/openssl/digest.h)
 #
@@ -47,6 +49,7 @@
 #   const EVP_MD *EVP_sha384(void);
 #   const EVP_MD *EVP_sha512(void);
 #   const EVP_MD *EVP_sha1(void);
+#   const EVP_MD *EVP_md5(void);
 #
 # # SHA-1 IS HERE AS A WITNESS, NOT AS A SECURITY PRIMITIVE
 #
@@ -58,6 +61,15 @@
 # `dist.shasum`), and the public `Sha1` wrapper deliberately does NOT conform to
 # the `Hash` trait, so no HMAC / HKDF / signature / transcript path can be
 # instantiated over it.
+#
+# # MD5 IS HERE AS A CHECKSUM, NOT AS A SECURITY PRIMITIVE
+#
+# OUTPUT_SIZE 16 selects MD5 (RFC 1321), which is not a SHA member either. The
+# five output sizes (16/20/32/48/64) stay pairwise distinct. MD5 is
+# collision-broken; it is reachable only for checksums a protocol demands (S3's
+# Content-MD5 header and the ETag of a single-part object), and the public `Md5`
+# wrapper, like `Sha1`, does NOT conform to the `Hash` trait.
+#
 # # Encapsulation discipline
 #
 # Public API:
@@ -190,13 +202,25 @@ def _evp_sha1() -> _FfiHandle:
 
 
 @always_inline
+def _evp_md5() -> _FfiHandle:
+    """Return AWS-LC's MD5 method singleton (a protocol checksum only — see
+    the file header)."""
+    # SAFETY: same as _evp_sha256.
+    return external_call[
+        "komira_awslc_EVP_md5", _FfiHandle
+    ]()
+
+
+@always_inline
 def _evp_md_for_size[OUTPUT_SIZE: Int]() -> _FfiHandle:
     """Comptime-dispatch the EVP_MD selector based on OUTPUT_SIZE.
 
-    20 → SHA-1, 32 → SHA-256, 48 → SHA-384, 64 → SHA-512. Constrained
-    at the caller (Sha2Hasher).
+    16 → MD5, 20 → SHA-1, 32 → SHA-256, 48 → SHA-384, 64 → SHA-512.
+    Constrained at the caller (Sha2Hasher).
     """
-    comptime if OUTPUT_SIZE == 20:
+    comptime if OUTPUT_SIZE == 16:
+        return _evp_md5()
+    elif OUTPUT_SIZE == 20:
         return _evp_sha1()
     elif OUTPUT_SIZE == 32:
         return _evp_sha256()
@@ -341,8 +365,9 @@ def blake2b_256_oneshot(data: Span[UInt8, _]) -> Array[UInt8, 32]:
 struct Sha2Hasher[OUTPUT_SIZE: Int](Movable, Deinitable):
     """Streaming SHA-2 family hasher over AWS-LC's EVP_MD_CTX.
 
-    OUTPUT_SIZE: 32 (SHA-256), 48 (SHA-384), 64 (SHA-512) — and 20 (SHA-1,
-    not a SHA-2 member; a witness digest only, see the file header).
+    OUTPUT_SIZE: 32 (SHA-256), 48 (SHA-384), 64 (SHA-512) — and 20 (SHA-1)
+    and 16 (MD5), neither a SHA-2 member: a witness digest and a protocol
+    checksum only, see the file header.
 
     The internal `_ctx` field holds AWS-LC's heap-allocated EVP_MD_CTX
     as `_FfiHandle` — the
@@ -374,7 +399,7 @@ struct Sha2Hasher[OUTPUT_SIZE: Int](Movable, Deinitable):
         `EVP_MD_CTX_new` only returns NULL under memory exhaustion; on
         NULL we debug_assert.
         """
-        comptime assert Self.OUTPUT_SIZE == 20 or Self.OUTPUT_SIZE == 32 or Self.OUTPUT_SIZE == 48 or Self.OUTPUT_SIZE == 64, "Sha2Hasher OUTPUT_SIZE must be 20 (SHA-1) / 32 / 48 / 64"
+        comptime assert Self.OUTPUT_SIZE == 16 or Self.OUTPUT_SIZE == 20 or Self.OUTPUT_SIZE == 32 or Self.OUTPUT_SIZE == 48 or Self.OUTPUT_SIZE == 64, "Sha2Hasher OUTPUT_SIZE must be 16 (MD5) / 20 (SHA-1) / 32 / 48 / 64"
         # SAFETY: EVP_MD_CTX_new() allocates a heap CTX and returns a
         # pointer to it. We retain that pointer in self._ctx; freed in
         # __del__ via EVP_MD_CTX_free.
