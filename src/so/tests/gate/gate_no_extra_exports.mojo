@@ -78,6 +78,7 @@ def _exports() -> List[String]:
         "komira_last_error",
         "komira_last_error_code",
         "komira_last_error_step",
+        "komira_orc_binding",
         "komira_register_parquet",
         "komira_parquet_schema",
         "komira_parquet_source",

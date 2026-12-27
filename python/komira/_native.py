@@ -47,7 +47,7 @@ never closes one.
 
 The calls that return protobuf bytes or plan text (`parquet_schema`,
 `csv_binding`, `json_binding`, `arrow_binding`, `plan_render`) are private: they have no
-Python type yet and no stability promise. So are the three credential calls
+Python type yet and no stability promise; so is `orc_binding`. So are the three credential calls
 (`credential_add`, `credential_set`, `credential_seal`), which
 `Session._seal_credential` makes; the engine refusing one of them
 (`KOMIRA_ERR_ENGINE`, which the library answers only with
@@ -69,7 +69,7 @@ source after it seals the source's credential. `bind_source` (ABI 1.14) is
 the same call under the name of what it does, and `bound_source` (ABI 1.15)
 answers the `WireParquetSource` bytes of a name so bound, which a frame
 reader builds its scan from (`Session._bind_frame_source`).
-`udf_runtime_set` (ABI 1.16) opens a UDF runtime library on the context,
+`udf_runtime_set` (ABI 1.17) opens a UDF runtime library on the context,
 which a plan carrying UDFs (`WirePlanEnvelope.udfs`) runs through
 (komira/_udf_runtime.py).
 """
@@ -136,6 +136,7 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
     "komira_last_error": (0, ctypes.c_int32, [ctypes.c_void_p] + _Out),
     "komira_last_error_code": (7, ctypes.c_int32, [ctypes.c_void_p] + _Out),
     "komira_last_error_step": (7, ctypes.c_int32, [ctypes.c_void_p]),
+    "komira_orc_binding": (16, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
     "komira_register_parquet": (1, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]),
     "komira_parquet_schema": (1, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
     "komira_parquet_source": (11, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int32] + _Out),
@@ -211,7 +212,7 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
     ),
     "komira_bound_source": (15, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
     "komira_udf_runtime_set": (
-        16,
+        17,
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int64, ctypes.c_char_p, ctypes.c_uint64],
     ),
@@ -655,6 +656,11 @@ class Native:
         c_path = _c_path(path)
         return self._out("komira_arrow_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
 
+    def orc_binding(self, ctx: int, path: str | os.PathLike[str]) -> bytes:
+        """The `WireScanBinding` bytes of the ORC file at `path` (ABI 1.16)."""
+        c_path = _c_path(path)
+        return self._out("komira_orc_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
+
     def plan_render(self, ctx: int, plan: bytes) -> str:
         """The text of the serialized plan `plan` (which may hold NUL bytes)."""
         if not isinstance(plan, (bytes, bytearray, memoryview)):
@@ -813,7 +819,7 @@ class Native:
         the session's runtime), with the code objects of `code_root` (files
         named by the hex sha256 of their bytes), a bound of `batch_deadline_ms`
         for one batch's call (0 is the engine's default) and the runtime's own
-        `options` (`key=value` lines). Needs ABI 1.16; the engine's refusal
+        `options` (`key=value` lines). Needs ABI 1.17; the engine's refusal
         (`bind: UDF_RUNTIME_OPEN_FAILED: ...`) raises KomiraError."""
         op = "komira_udf_runtime_set"
         fn = self._fn(op)
