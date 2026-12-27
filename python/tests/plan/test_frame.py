@@ -726,7 +726,6 @@ def test_every_name_in_the_module_table_raises_its_message_on_the_module():
         "RangeIndex",
         "get_dummies",
         "merge_ordered",
-        "read_orc",
         "to_numeric",
     ]
     # to_datetime is a verb (komira/_series_dates.py), not a refusal.
@@ -738,9 +737,8 @@ def test_every_name_in_the_module_table_raises_its_message_on_the_module():
         komira, "get_dummies", "komira.get_dummies() is not supported yet: the plan has no node for it", "module"
     )
     assert "melt" not in _refusals.MODULE and callable(komira.melt)
-    check_refused(
-        komira, "read_orc", "komira.read_orc() is not supported yet: the engine does not run an ORC scan", "module"
-    )
+    # read_orc is a reader (komira/_orc.py), not a refusal.
+    assert "read_orc" not in _refusals.MODULE and callable(komira.read_orc)
     check_refused(komira, "nothing_here", "module 'komira' has no attribute 'nothing_here'", "module")
     check_refused(komira, "_nothing_here", "module 'komira' has no attribute '_nothing_here'", "module")
 
@@ -974,6 +972,7 @@ FRAME_MODULES = (
     "_groupby.py",
     "_merge.py",
     "_missing.py",
+    "_orc.py",
     "_pivot.py",
     "_refusals.py",
     "_replace.py",
@@ -990,6 +989,7 @@ PRIVATE_SESSION = {
     "_plan_stream", "_plan_render", "_plan_write", "_parquet_schema", "_parquet_source", "_csv_binding", "_json_binding",
     "_arrow_binding",
     "_bind_frame_source",  # read_parquet and scan_parquet bind a komira.files source by a frame name
+    "_orc_binding",
 }
 ALLOWED_IMPORTS = {
     ".:_accessors",
@@ -1013,8 +1013,13 @@ ALLOWED_IMPORTS = {
     ".:_verbs",
     ".:_windows",
     ".:_write",
+    "._db:_NO_DEFAULT",  # komira/_orc.py: pandas' default of dtype_backend
     "._errors:UnsupportedOperation",
     "._frame:DataFrame",
+    "._frame:_encoder",  # komira/_orc.py: the reader builds its scan as the readers of _frame.py do
+    "._frame:_scan_frame",  # komira/_orc.py
+    "._frame:_session_of",  # komira/_orc.py
+    "._frame:_wire",  # komira/_orc.py
     "._groupby:GroupBy",
     "._missing:FLOAT_TYPES",  # komira/_replace.py: which columns hold a NaN
     "._missing:not_nan",
@@ -1139,7 +1144,8 @@ def test_the_frame_modules_import_and_call_nothing_that_reaches_sql_or_the_libra
         assert import_problems(source) == [], (name, import_problems(source))
         on_session, stray = session_attrs(source)
         assert stray == [] and on_session <= PRIVATE_SESSION, (name, on_session, stray)
-    assert session_attrs(sources["_frame.py"])[0] == PRIVATE_SESSION - {"_plan_write"}
+    assert session_attrs(sources["_frame.py"])[0] == PRIVATE_SESSION - {"_plan_write", "_orc_binding"}
+    assert session_attrs(sources["_orc.py"])[0] == {"_orc_binding"}
     assert session_attrs(sources["_write.py"])[0] == {"_plan_write"}
     assert session_attrs(sources["_series.py"])[0] == set()
 
