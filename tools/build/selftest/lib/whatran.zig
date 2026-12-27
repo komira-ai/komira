@@ -104,3 +104,36 @@ pub fn ranOf(text: []const u8, target: []const u8) usize {
     }
     return n;
 }
+
+/// Whether `identity` is an action of `target` in `category`: it ends
+/// `(<category>)` or `(<category> <identifier>)`.
+fn ofCategory(identity: []const u8, target: []const u8, category: []const u8) bool {
+    if (!ofTarget(identity, target)) return false;
+    const open = std.mem.lastIndexOfScalar(u8, identity, '(') orelse return false;
+    const last = identity[open + 1 ..];
+    return std.mem.startsWith(u8, last, category) and last.len > category.len and
+        (last[category.len] == ')' or last[category.len] == ' ');
+}
+
+fn countIn(text: []const u8, target: []const u8, category: []const u8, farm_only: bool) usize {
+    var n: usize = 0;
+    var it = std.mem.splitScalar(u8, text, '\n');
+    while (it.next()) |line| {
+        var fields = std.mem.splitScalar(u8, line, '\t');
+        _ = fields.next() orelse continue;
+        const identity = fields.next() orelse continue;
+        const executor = fields.next() orelse continue;
+        if (ofCategory(identity, target, category) and (!farm_only or farm(executor))) n += 1;
+    }
+    return n;
+}
+
+/// The actions of `target` in `category` listed, wherever each result came from.
+pub fn ofIn(text: []const u8, target: []const u8, category: []const u8) usize {
+    return countIn(text, target, category, false);
+}
+
+/// The actions of `target` in `category` that executed on the farm.
+pub fn ranIn(text: []const u8, target: []const u8, category: []const u8) usize {
+    return countIn(text, target, category, true);
+}
