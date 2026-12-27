@@ -92,9 +92,19 @@ fn the_next_files_reach_every_declaration_in_path_order() {
 
 #[test]
 fn a_next_file_sorts_between_any_two_declaration_files() {
-    let files = split("aa", &BASE);
+    // A nested message's name is its parent's, `_` and its own.
+    let mut decls = BASE.to_vec();
+    decls.push(("Ab_C", "    var x: Int\n"));
+    let files = split("aa", &decls);
     let parts: Vec<&String> = files.keys().filter(|p| p.starts_with("_parts/")).collect();
-    assert_eq!(parts.len(), 8);
+    assert_eq!(parts.len(), 10);
+    // The chain follows the paths: a file names the one that sorts after it.
+    let next = |n: &str, after: &str| {
+        let text = &files[&format!("_parts/m__{n}_next.mojo")];
+        assert!(text.ends_with(&format!("from .m__{after}_next import *\n")), "{text}");
+    };
+    next("AbC", "Ab_C");
+    next("Ab_C", "Ab");
     for pair in parts.chunks(2) {
         assert!(pair[0].ends_with("_decl.mojo"), "{pair:?}");
         assert_eq!(*pair[1], pair[0].replace("_decl.mojo", "_next.mojo"));

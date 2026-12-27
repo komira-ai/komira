@@ -232,7 +232,7 @@ Engine code, `plan_wire` code and goldens come on top.
 **The merge, shown with git.** A shallow clone of main got one commit with four claims:
 `StringFnN` 15 and 16, `StringFn` 20, and `AggFn` 39. Branches were made from it. Each declares a
 claimed value in the `.proto` and deletes its claim, which is the slice 1 form. The generated files
-were left out, as they will be once generated code is not committed.
+were left out; how they merge is in "Generated files" above.
 
 | Branch | Does |
 |---|---|
@@ -283,8 +283,9 @@ Its claim gave it a different number, so nothing has to be renumbered.
 
    It removes the ledger test's line in the lock from member pull requests.
 3. **Outside this document:**
-   - the mopm design that stops committing generated code;
+   - the mopm design that stops committing generated code (the conflicts of the generated files are
+     already gone, see "Generated files");
    - the change that makes the `plan_wire` total no longer hand-written.
 
-Member pull requests on different enums merge cleanly in `src/plan_proto` once slices 1 and 2 and
-both outside changes have landed.
+Member pull requests on different enums merge cleanly in `src/plan_proto` once slice 2 and the
+change of the total have landed.

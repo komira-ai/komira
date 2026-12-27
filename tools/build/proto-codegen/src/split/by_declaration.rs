@@ -45,9 +45,9 @@ pub fn split_by_declaration(path: &str, text: &str) -> Result<Vec<Emitted>, Spli
     }
 
     // The order of the files' paths, which is not the order of the names:
-    // `AbC_decl` sorts before `Ab_decl`.
+    // `AbC_decl` and `Ab_C_decl` sort before `Ab_decl`.
     let mut units: Vec<&Unit> = module.units.iter().collect();
-    units.sort_by_key(|u| format!("{}_", u.name));
+    units.sort_by_key(|u| format!("{}_decl", u.name));
 
     let mut facade = module.prelude.clone();
     if let Some(first) = units.first() {
