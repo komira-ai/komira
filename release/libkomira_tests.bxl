@@ -1,0 +1,56 @@
+# The targets whose tests load libkomira, one label per line, sorted: what a
+# release of libkomira runs before it keeps or uploads anything.
+#
+#   ./buck2 bxl //release/libkomira_tests.bxl:labels > <file>
+#   ./buck2 test --build-default-info @<file>
+#
+# A test that opens libkomira when it runs (`lib_dirs`, tools/build/mojo/README.md)
+# depends on the library, so building the library, or a package that carries it,
+# does not run the test. `.github/workflows/pypi.yml` and `npm.yml` run the two
+# commands above, so a failing test here stops the release.
+#
+# The list is the graph's, so a new package needs no edit: a target is listed
+# when its runs are given a directory (its own `lib_dirs`, or what its `deps` or
+# `test_deps` carry) made by a shared library of `library`, or by a target that
+# depends on one. `buck2 test --build-default-info` builds each target, which
+# runs the welded tests of a library, and runs each that is a test. A target that
+# is not compatible with the platform is left out.
+#
+# `buck2 test` over an empty list passes, so a query that finds nothing is refused.
+#
+# `--library` and `--universe` are for the scenario that runs the script over a
+# stand-in library (tools/build/selftest/libkomira_release_tests.zig).
+
+load("@komira//tools/build/ci:rules.bzl", "UNIVERSE")
+load("@komira//tools/build/mojo:loaders.bzl", "loaders")
+
+LIBRARY = "komira//src/so:"
+
+def library_tests(ctx, library = LIBRARY, universe = UNIVERSE):
+    """The sorted labels of the targets of `universe` whose runs are given a
+    directory of a shared library of the pattern `library`."""
+    scope = " + ".join(["(" + p + ")" for p in universe])
+    makers = {}
+    candidates = []
+    for t in ctx.uquery().eval("rdeps({}, kind('^mojo_shared_lib_rule$', {}))".format(scope, library)):
+        makers[str(t.label)] = True
+
+        # The rules that give a run its directories; the others are not analysed.
+        if "//tools/build/mojo/" in t.rule_type:
+            candidates.append(str(t.label))
+    return sorted(loaders(ctx, candidates, makers).keys())
+
+def _labels_impl(ctx):
+    found = library_tests(ctx, ctx.cli_args.library, ctx.cli_args.universe)
+    if not found:
+        fail("libkomira_tests: no target's tests load a shared library of {}, so a release would run none".format(ctx.cli_args.library))
+    for l in found:
+        ctx.output.print(l)
+
+labels = bxl_main(
+    impl = _labels_impl,
+    cli_args = {
+        "library": cli_args.string(default = LIBRARY),
+        "universe": cli_args.list(cli_args.string(), default = UNIVERSE),
+    },
+)

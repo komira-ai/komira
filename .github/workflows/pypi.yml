@@ -48,7 +48,9 @@
 # THE JOBS (a job that fails stops every job that needs it):
 #   push, the Linux wheel:
 #   `build`           on the farm: the stamped wheel (//python:komira_wheel), its install test
-#                     (//python:wheel_install_test), the driver (//python/smoke:pypi_smoke) and the list of
+#                     (//python:wheel_install_test), the tests that load libkomira
+#                     (//release/libkomira_tests.bxl:labels lists them), the driver
+#                     (//python/smoke:pypi_smoke) and the list of
 #                     the supported Pythons (//python:supported_pythons[linux-x86_64]); the dist directory
 #                     and the record as two artifacts; the job matrix (output `matrix`). No upload step.
 #   `wheel-user-test` one job per supported Python, on a fresh runner with no checkout: `pip install`s the
@@ -66,7 +68,7 @@
 #                     wheel's file name, asks TestPyPI whether it lists that file (`pypi_smoke present`), and
 #                     only when it does not builds the wheel (//python:komira_wheel_macos_arm64), its install
 #                     test, its read-back checks (its libraries load from it alone; it is the Linux wheel's
-#                     package) and the macOS driver on the Macs; its output `version` is empty when nothing
+#                     package), the tests that load libkomira and the macOS driver on the Macs; its output `version` is empty when nothing
 #                     was built.
 #   `testpypi-macos-arm64` the state and the upload, with the Linux driver.
 #   `testpypi-smoke-macos-arm64` on the hosted runner macos-15, with the macOS driver, one job per Python.
@@ -228,6 +230,17 @@ jobs:
         uses: ./.github/actions/buck2-farm
         with:
           args: build -c komira.package_stamp=${{ steps.stamp.outputs.build_number }} -c komira.package_commit=${{ steps.stamp.outputs.source_commit }} -c komira.package_timestamp_ms=${{ steps.stamp.outputs.timestamp_ms }} //python:wheel_install_test
+          assert-remote: ${{ steps.assert.outputs.path }}
+      # The tests that open libkomira when they run: they depend on the library, so building the package
+      # does not run them. The list is a query of the build graph (release/libkomira_tests.bxl), and a
+      # failing test stops this job before it keeps anything. Not stamped: no action of libkomira reads
+      # the stamp, so these tests load the library the wheel carries.
+      - name: list the tests that load libkomira
+        run: ./buck2 bxl //release/libkomira_tests.bxl:labels > "$RUNNER_TEMP/libkomira_tests.txt"
+      - name: the tests that load libkomira
+        uses: ./.github/actions/buck2-farm
+        with:
+          args: test --build-default-info @${{ runner.temp }}/libkomira_tests.txt
           assert-remote: ${{ steps.assert.outputs.path }}
       # The driver every later job runs: the state of the version, the storage, the verify, the
       # install smoke and, in the promotion, the promote.
@@ -558,6 +571,17 @@ jobs:
         uses: ./.github/actions/buck2-farm
         with:
           args: build --target-platforms komira//tools/build/platforms:darwin-arm64 -c komira.package_stamp=${{ steps.stamp.outputs.build_number }} -c komira.package_commit=${{ steps.stamp.outputs.source_commit }} -c komira.package_timestamp_ms=${{ steps.stamp.outputs.timestamp_ms }} //python:wheel_libs_macos_arm64 //python:wheel_same_macos_arm64
+          assert-remote: ${{ steps.assert.outputs.path }}
+      # The tests that open libkomira when they run, on the macOS workers over the macOS library, as the job
+      # `build` runs them over the Linux one.
+      - name: list the tests that load libkomira
+        if: steps.testpypi_file.outputs.present != 'true'
+        run: ./buck2 bxl --target-platforms komira//tools/build/platforms:darwin-arm64 //release/libkomira_tests.bxl:labels > "$RUNNER_TEMP/libkomira_tests.txt"
+      - name: the tests that load libkomira on the macOS workers
+        if: steps.testpypi_file.outputs.present != 'true'
+        uses: ./.github/actions/buck2-farm
+        with:
+          args: test --target-platforms komira//tools/build/platforms:darwin-arm64 --build-default-info @${{ runner.temp }}/libkomira_tests.txt
           assert-remote: ${{ steps.assert.outputs.path }}
       # The driver the macOS smoke jobs run: cross-compiled on the farm, run on a hosted macOS runner.
       - name: build the macOS smoke driver
