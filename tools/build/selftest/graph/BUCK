@@ -34,7 +34,12 @@ zig_exe(
     imports = ["python_closure.zig", "readme_coverage.zig"],
     deps = ["//tools/build/readme_examples:examples"],
     unit_tests = [":graph_checks_unit", _ZIG_VERSION],
-    visibility = ["//:", "//release:", "tests//negative/python_closure:"],
+    visibility = [
+        "//:",
+        "//release:",
+        "tests//negative/libkomira_loads:",
+        "tests//negative/python_closure:",
+    ],
     busybox = "komira//tools/build/toolchains:busybox",
     zig = _ZIG,
 )

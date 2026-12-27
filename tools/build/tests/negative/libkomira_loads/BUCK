@@ -1,0 +1,166 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_shared_lib", "mojo_test")
+load("@komira//tools/build/selftest:defs.bzl", "graph_check")
+load(":fixture.bzl", "fixture_lib")
+
+# The two graph checks over the loaders of libkomira
+# (tools/build/selftest/graph/libkomira_loads.zig), over a small graph with
+# stand-ins for libkomira (`:door`) and the engine (`:engine`). The scenario
+# graph_check_refusals_libkomira runs `buck2 bxl
+# //tools/build/selftest/graph/checks.bxl:check -- --check <target>` for each
+# check here and requires the result written above it. Everything is analysed
+# and nothing is built.
+#
+#   :door -> :engine                       what libkomira is to the engine
+#   :mid -> :engine                        a package that links the engine
+#   :loads                                 loads :door, links no engine
+
+_CHECKER = "komira//tools/build/selftest/graph:graph_checks"
+_HERE = "tests//negative/libkomira_loads:"
+_DIR = ":door[mojo_host_dist]"
+_LIGHT = "tests/test_light.mojo"
+_ORACLE = "tests/test_oracle.mojo"
+
+fixture_lib("engine")
+
+fixture_lib("mid", deps = [":engine"])
+
+mojo_shared_lib(
+    name = "door",
+    srcs = ["door.mojo"],
+    exports = ["door_value"],
+    out_name = "libdoor",
+    deps = [":engine"],
+)
+
+fixture_lib("loads", lib_dirs = [_DIR], test_srcs = [_LIGHT])
+
+# ---- a loader that links the engine --------------------------------------------
+
+# Its `deps` link the engine, so each of its tests compiles it.
+fixture_lib("loads_deps", deps = [":mid"], lib_dirs = [_DIR], test_srcs = [_LIGHT])
+
+# Its `test_deps` do, and one of its two tests imports it.
+fixture_lib("loads_test_deps", lib_dirs = [_DIR], test_deps = [":mid"], test_srcs = [_LIGHT, _ORACLE])
+
+# The directory reaches it through `deps`, and through `test_deps`.
+fixture_lib("carried", test_deps = [":engine"], test_srcs = [_ORACLE], deps = [":loads"])
+
+fixture_lib("carried_by_test_deps", test_deps = [":engine", ":loads"], test_srcs = [_ORACLE])
+
+mojo_test(
+    name = "loads_program",
+    srcs = [_ORACLE],
+    deps = [":engine", ":loads"],
+)
+
+# A file one of its tests reads is a program that links the engine.
+mojo_binary(name = "engine_tool", srcs = ["tool.mojo"], deps = [":engine"])
+
+fixture_lib("loads_data", lib_dirs = [_DIR], test_data = {_LIGHT: {"tool": ":engine_tool"}}, test_srcs = [_LIGHT])
+
+# Refused, naming each target, the test and the path to the engine. The test
+# of :loads_test_deps that imports nothing of the engine is not named.
+graph_check(
+    name = "engine_free",
+    check = "libkomira_engine_free",
+    checker = _CHECKER,
+    engine = [_HERE + "engine"],
+    library = [_HERE + "door"],
+    targets = [_HERE + n for n in [
+        "carried",
+        "carried_by_test_deps",
+        "loads",
+        "loads_data",
+        "loads_deps",
+        "loads_program",
+        "loads_test_deps",
+    ]],
+)
+
+# Passes: the finding of :loads_test_deps is in the allowlist. So `engine_free`
+# is refused for its findings, not for anything else of the fixture.
+graph_check(
+    name = "engine_free_allowed",
+    allow = "allowed.tsv",
+    check = "libkomira_engine_free",
+    checker = _CHECKER,
+    engine = [_HERE + "engine"],
+    library = [_HERE + "door"],
+    targets = [_HERE + "loads_test_deps"],
+)
+
+# Passes: :dependent depends on a loader whose own test links the engine, and
+# its test compiles none of it. What a dependency's tests link is judged at the
+# dependency.
+fixture_lib("dependent", test_srcs = [_LIGHT], deps = [":loads_test_deps"])
+
+graph_check(
+    name = "engine_free_dependent",
+    check = "libkomira_engine_free",
+    checker = _CHECKER,
+    engine = [_HERE + "engine"],
+    library = [_HERE + "door"],
+    targets = [
+        _HERE + "dependent",
+        _HERE + "loads",
+    ],
+)
+
+# Refused: the allowlist names a test that links no engine.
+graph_check(
+    name = "engine_free_stale",
+    allow = "allowed_stale.tsv",
+    check = "libkomira_engine_free",
+    checker = _CHECKER,
+    engine = [_HERE + "engine"],
+    library = [_HERE + "door"],
+    targets = [_HERE + "loads"],
+)
+
+# Refused: no target of the check loads the library, so it would check nothing.
+graph_check(
+    name = "engine_free_no_loader",
+    check = "libkomira_engine_free",
+    checker = _CHECKER,
+    engine = [_HERE + "engine"],
+    library = [_HERE + "door"],
+    targets = [_HERE + "mid"],
+)
+
+# ---- a library that libkomira is built from, loading it --------------------------
+#
+# Buck2 itself refuses this as a dependency cycle, but only in the
+# configuration it is asked about. Here the edge back is in the macOS branch of
+# a `select`: a Linux build has no cycle and says nothing, and a macOS build
+# fails. The check reads the graph with every branch.
+
+mojo_shared_lib(
+    name = "cycle_door",
+    srcs = ["door.mojo"],
+    exports = ["door_value"],
+    out_name = "libdoor",
+    deps = [":cycle_engine"],
+)
+
+fixture_lib("cycle_engine", test_deps = [":cycle_helper"], test_srcs = [_LIGHT])
+
+fixture_lib("cycle_helper", lib_dirs = select({
+    "DEFAULT": [],
+    "prelude//os/constraints:macos": [":cycle_door[mojo_host_dist]"],
+}))
+
+# Refused, naming :cycle_helper and the way round.
+graph_check(
+    name = "no_cycle",
+    check = "libkomira_no_cycle",
+    checker = _CHECKER,
+    library = [_HERE + "cycle_door"],
+)
+
+# Passes: nothing :door is built from loads it, though others do.
+graph_check(
+    name = "no_cycle_ok",
+    check = "libkomira_no_cycle",
+    checker = _CHECKER,
+    library = [_HERE + "door"],
+)
