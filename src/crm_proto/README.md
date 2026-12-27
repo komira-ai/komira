@@ -58,20 +58,22 @@ Every example below runs as a test when the package is built.
 
 A deal as a client sends it, read and written back:
 
-```mojo
+```mojo module
 from crm_proto.crm import Deal
 from proto_codec import decode_json, encode_json
 from std.testing import assert_equal
 
-var body = String(
-    '{"pipelineId":"p1","stageKey":"proposal","title":"Renewal",'
-    + '"amountMinor":"125000","currency":"EUR","closeDate":"2026-12-31",'
-    + '"customFields":{"source":"web"}}'
-)
-var deal = decode_json[Deal](body)
-assert_equal(deal.amount_minor, Int64(125000))
-assert_equal(deal.custom_fields["source"], "web")
-assert_equal(encode_json(deal), body)
+
+def main() raises:
+    var body = String(
+        '{"pipelineId":"p1","stageKey":"proposal","title":"Renewal",'
+        + '"amountMinor":"125000","currency":"EUR","closeDate":"2026-12-31",'
+        + '"customFields":{"source":"web"}}'
+    )
+    var deal = decode_json[Deal](body)
+    assert_equal(deal.amount_minor, Int64(125000))
+    assert_equal(deal.custom_fields["source"], "web")
+    assert_equal(encode_json(deal), body)
 ```
 
 A field at its default is not written, so an active deal (`status` 0) has no

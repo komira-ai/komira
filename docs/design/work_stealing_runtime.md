@@ -185,11 +185,12 @@ are still necessary:
    sizes pools by `worker_count()`. It does not. They also write `poll_completions[worker_idx]` as
    a compile-time parameter; it is a run-time argument. The conformer PR corrects them.
 2. **`poll_completions` on the new runtime.** The workers drive the one reactor. A call from
-   outside takes the driver only if it is free, polls with timeout 0, and puts every task it wakes
-   on the global queue (it is not a worker, so it has no local queue). It returns the number of
-   events. A `worker_idx` outside `[0, worker_count())` raises, as on the other conformers.
-   `timer_advance` and `timer_now_ns` are stubs on every conformer today; the new runtime
-   implements them on its timer wheel ([timers](#timers)).
+   outside takes the driver only if it is free, takes one turn of it (the timers that are due
+   fire, then it polls up to its timeout and no longer than the next deadline), and puts every task
+   it wakes on the global queue (it is not a worker, so it has no local queue). It returns the
+   number of events. A `worker_idx` outside `[0, worker_count())` raises, as on the other
+   conformers. `timer_advance` and `timer_now_ns` are stubs on the other conformers; since step 6
+   the new runtime implements them on its timer wheel ([timers](#timers)).
 3. **The code that keeps per-thread state** must change before it runs on the new runtime. The
    list is in [Where generic code assumes a task stays on its
    worker](#where-generic-code-assumes-a-task-stays-on-its-worker).
@@ -544,7 +545,8 @@ stand-in for a `Waker`.
 
 #### Timers
 
-We copy tokio's time driver ([`time/mod.rs`][tokio-time]). The timer wheel (EXISTS,
+We copy tokio's time driver ([`time/mod.rs`][tokio-time]); the timers EXIST since step 6
+(`Timer` and the driver's turn, in `src/async_rt/work_stealing/timers.mojo`). The timer wheel (EXISTS,
 `src/async_rt/timer/timer_wheel.mojo`, `TimerWheel`) sits behind one mutex, **the timer lock**. Its
 own header says it has one owner and no internal lock; whoever holds the timer lock is that owner.
 
@@ -816,10 +818,14 @@ That is what the OS does to the thread when it gives the core to another process
 | driver | `test_stale_event_after_entry_reuse_wakes_nothing` | An entry is freed and taken again while an event for its old generation is in flight; the event wakes no task. |
 | driver | `test_registration_table_full_raises` | The next registration past `max_registrations` raises `RegistrationLimitError`. |
 | driver | `test_driver_is_handed_on_when_its_holder_runs_a_task` | All but one worker are parked; the driver holder comes out of the driver with a task and is held in it; a socket then becomes ready, and its task runs on another worker. |
+| timers | `test_driver_wait_rounds_up_to_the_next_millisecond` | The driver's wait is the time to the next deadline in whole milliseconds rounded up; no timer is no limit, a passed deadline no wait, and a long wait is held at the poll's 32 bits. |
 | timers | `test_timer_fires_while_every_worker_is_busy` | All workers run tasks that yield in a loop; a timer still fires (maintenance poll). |
+| timers | `test_timer_takes_a_registration_entry_and_refuses_past_the_limit` | A timer takes an entry of the registration table; past `max_registrations` the next timer raises `RegistrationLimitError`; a fired timer wakes its waiter once, and a park on it is refused. |
 | timers | `test_timer_fires_when_every_worker_is_parked` | A task sets a timer and parks; then every worker parks; the timer fires. |
 | timers | `test_earlier_timer_wakes_parked_driver` | The driver waits for a late deadline; a new earlier timer ends that wait. Repeated over many cycles, with the push timed around the driver's entry into its wait, the timer always fires. |
+| timers | `test_next_deadline_skips_cancelled_entries_on_every_level` | The wheel's next deadline, which the driver waits for, is the earliest entry not cancelled on any of its six levels. |
 | timers | `test_dropped_timer_never_fires` | A task drops a timer before its deadline; its waiter is never woken, and `registrations` goes back down. |
+| timers | `test_dropped_timers_do_not_pile_up_in_the_wheel` | Timers set and dropped many times, with no advance, leave at most `max_registrations` cancelled entries in the wheel. |
 | idle | `test_parked_runtime_wake_is_not_lost` | Many cycles of spawn from outside while all workers park; every task runs (a lost wake hangs). |
 | idle | `test_push_during_search_is_not_stranded` | A worker pushes to its ring while another worker searches and misses it, then the pushing worker is held; the task still runs on another worker. |
 | idle | `test_one_spawn_wakes_one_worker` | With all workers parked, one spawn raises the sum of `unpark_count` by exactly 1. |
@@ -872,7 +878,9 @@ Each step is one pull request in this repository. Each lists its first tests fro
    `test_cancel_of_parked_task_ends_it_and_frees_its_entries`,
    `test_budget_forces_a_yield_after_128_ready_operations`.
 6. **`async_rt`: timers on the driver's timer wheel.**
-   Tests: the timer tests.
+   Tests: the timer tests (`test_timer_fires_while_every_worker_is_busy`,
+   `test_timer_fires_when_every_worker_is_parked`, `test_earlier_timer_wakes_parked_driver`,
+   `test_dropped_timer_never_fires`), and the tests of the parts they rest on.
 7. **`async_rt`: the blocking pool.**
    Tests: the blocking-pool tests.
 8. **`async_rt`: the channel fixes.** `oneshot` writes its slot before it publishes; `broadcast`
