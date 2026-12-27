@@ -27,6 +27,9 @@ _LICENSE_SIZE = 1072
 # the rule's own
 # tests in the `tests` cell. That cell exists only in komira's own checkout; a label naming it would fail to load in a
 # repository that uses komira as a cell, so it is named only when it exists.
+# `komira//src/db_source_postgres:`'s integration test runs this binary with
+# the postgres extension below against the server it starts, for DuckDB's
+# answers to the tables komira's Postgres reader reads (test data only).
 # `komira//src/iceberg_catalog:` loads the iceberg and avro extensions below
 # into a sql_oracle to read back the Iceberg tables that package writes, with
 # a reader that is not komira's. `komira//node:` writes the table of the SQL
@@ -39,6 +42,7 @@ _USERS = [
     "komira//node:",
     "komira//python/tests:",
     "komira//src/bench_q6_phases:",
+    "komira//src/db_source_postgres:",
     "komira//src/iceberg_catalog:",
     "komira//src/sdk_exec:",
     "komira//src/tests/...",
@@ -79,6 +83,7 @@ conda_libs(
         "lib/libstdc++.so.6": ":" + pinned_kwargs("linux-x86_64", "libstdcxx")["name"],
     },
     unpacker = "komira//tools/build/toolchains:conda_unpack",
+    visibility = _USERS,
 )
 
 # sql_oracle's default `_duckdb`. Every action checks that the binary reports
@@ -172,5 +177,28 @@ archive_files(
     exec_compatible_with = LINUX_X86_64,
     archive = ":sqlite_scanner.duckdb_extension.gz",
     files = ["sqlite_scanner.duckdb_extension"],
+    visibility = _USERS,
+)
+
+# The postgres extension of this DuckDB release for linux amd64 (MIT licensed,
+# github.com/duckdb/duckdb-postgres), gzip as the extension repository serves
+# it, test data only: //src/db_source_postgres:db_source_postgres_integration
+# loads it into this binary (`LOAD`) and ATTACHes the server that test
+# starts, to read with a reader that is not komira's. It links libpq and
+# OpenSSL in; beyond glibc it needs only :native_libs. The repository
+# publishes no checksum, so the sha256 is of the file as downloaded twice from
+# its URL (http and https); decompressed, it is 41769774 bytes.
+pinned_file(
+    name = "postgres_scanner.duckdb_extension.gz",
+    url = "https://extensions.duckdb.org/v{}/linux_amd64/postgres_scanner.duckdb_extension.gz".format(_VERSION),
+    sha256 = "f3720b2c67f770b1060f39d01c7b0127ef9135bc045e7f1dbb82de472664e544",
+    size_bytes = 14619589,
+)
+
+archive_files(
+    name = "postgres_scanner_extension",
+    exec_compatible_with = LINUX_X86_64,
+    archive = ":postgres_scanner.duckdb_extension.gz",
+    files = ["postgres_scanner.duckdb_extension"],
     visibility = _USERS,
 )
