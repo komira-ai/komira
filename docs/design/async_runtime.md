@@ -101,7 +101,7 @@ The last three each own one `Reactor` by value, drive it on the calling thread, 
 
 ### How do threads exchange data and cancel work?
 
-- **Channels** (`src/async_rt/channel/`): `mpsc`, `spsc`, `oneshot`, `broadcast`. An `mpsc` ring's capacity must be a power of two; `unbounded()` is a 4,096-slot ring.
+- **Channels** (`src/async_rt/src/async_rt/channel/`): `mpsc`, `spsc`, `oneshot`, `broadcast`. An `mpsc` ring's capacity must be a power of two; `unbounded()` is a 4,096-slot ring.
 - **Locks** (`src/async_rt/sync/`) block the calling thread on a wake word.
 - **Cancellation.** A `CancellationToken` is a chain of shared atomic flags. `child()` extends the chain, and `is_cancelled()` reads all of it, so a parent's cancellation reaches its descendants and not the reverse. It is cooperative: a shard checks before each task id, a spawned task once before it runs. `ExecutionBudget.check()` cancels its token and raises `CancelledError` when its work units run out.
 
@@ -226,5 +226,5 @@ Not tested:
 - **Limit: declared but inert.** `shutdown_token()` raises; the `placement` constructor argument is never read (worker CPU placement comes from `EnginePlacement`); `MAX_LOG_DRAIN_PER_IDLE` and `SPIN_LIMIT_FLOOR` have no effect; `ExecutionBudget` ignores its `deadline_ns`; the reactor raises `Unknown backend kind` for `BACKEND_IO_URING` and `BACKEND_DPDK`.
 - **Limit: one kernel timer per deadline.** The loop does not drive `TimerWheel`, so on Linux every pending deadline holds a `timerfd`.
 - **Open question: the backend for run-to-completion work.** A worker whose shards never park on its reactor uses the backend only to decide how an idle worker waits. `BACKEND_MOCK` costs idle CPU, and a shard posted to a parked worker waits out the rest of the park sleep ([loop step 4](#how-does-a-worker-loop)) plus the kernel's timer slack. A kernel backend costs a wake write per parked worker and makes the sleeping-flag handshake load-bearing for every dispatch. Deciding it takes measuring dispatch latency and idle CPU under both.
-- **Open question: field destruction order.** The field comment in `src/async_rt/src/async_rt/runtime/runtime.mojo` says Mojo drops fields in reverse declaration order, while the `__deinit__` docstring in the same file says declaration order. Threads are joined first, but no test pins the order.
+- **Field destruction order.** Mojo destroys the fields a `deinit self` body never names when the body starts, and the others after their last use in the body. `PerCoreAsyncRuntime.__deinit__` therefore joins every worker thread first and then names each field a worker can reach, producers (`_dispatcher`, `_spawner`, `_io_block`, the sender slabs) before `_workers`. `src/async_rt/tests/test_runtime_drop_joins_workers_first.mojo` holds that no sender the runtime, its dispatcher or its spawner owns is released while a worker still runs.
 - **Open question: stale headers.** The module list in the header of `src/async_rt/src/async_rt/__init__.mojo` omits the `fs`, `net` and `observability` directories; this document follows the code.
