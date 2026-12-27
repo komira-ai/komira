@@ -12,6 +12,7 @@ load(":compile.bzl", _TOOLCHAIN_ATTR = "toolchain_attr", _build_executable = "bu
 load(":coverage.bzl", "COVERAGE_SHARED_LIB_ATTRS", "coverage_shared_lib")
 load(":opt_level.bzl", "SHIPPED_OPT_LEVEL", "TEST_OPT_LEVEL")
 load(":test_limit.bzl", "HANG_LIMIT_ATTRS", "hang_limit_flags")
+load(":providers.bzl", "MojoRunLibsInfo")
 load(":system_libs.bzl", "dep_system_libs", "run_args")
 load(":test_runtime.bzl", _test_root = "test_root", gate_mojo = "gate_mojo")
 load(":runs_on.bzl", "MojoDefinesInfo", "RUNS_ON_ATTRS", "setting_args")
@@ -248,6 +249,7 @@ def _shared_lib_impl(ctx):
         category = "mojo_shared_lib_exports",
     )
     markers.append(exports_ok)
+    run_libs = dep_system_libs(ctx.attrs.deps)
     for stem in sorted(drivers.keys()):
         src = drivers[stem]
         exe = _build_executable(ctx, tc, "gate/{}/{}".format(stem, stem), [src], src, [], ctx.attrs.driver_optimization_level, "mojo_build_gate_driver", stem, None, define_record = defines_seen)
@@ -255,7 +257,7 @@ def _shared_lib_impl(ctx):
         marker = ctx.actions.declare_output("gate/{}.passed".format(stem))
         ctx.actions.run(
             cmd_args(
-                gate_mojo(tc, "{}:{}".format(ctx.label.raw_target(), stem), staged, marker.as_output(), hang_limit_flags(str(ctx.label.raw_target()), ctx.attrs.test_hang_limit_s), run_args([], dep_system_libs(ctx.attrs.deps))),
+                gate_mojo(tc, "{}:{}".format(ctx.label.raw_target(), stem), staged, marker.as_output(), hang_limit_flags(str(ctx.label.raw_target()), ctx.attrs.test_hang_limit_s), run_args([], run_libs)),
                 hidden = root,
             ),
             env = salted(rerun_env(ctx)),
@@ -341,7 +343,7 @@ def _shared_lib_impl(ctx):
     return [DefaultInfo(
         default_output = public,
         sub_targets = sub_targets | coverage_shared_lib(ctx, tc, _build_executable, srcs, main, _dep_closure(ctx), _c_link(ctx), link_extra, so_file, defines = setting, define_record = defines_seen),
-    ), MojoDefinesInfo(defines = defines_seen), rerun_info(ctx)]
+    ), MojoRunLibsInfo(dirs = run_libs), MojoDefinesInfo(defines = defines_seen), rerun_info(ctx)]
 
 mojo_shared_lib_rule = rule(
     impl = _shared_lib_impl,
