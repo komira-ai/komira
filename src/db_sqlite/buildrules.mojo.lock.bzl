@@ -235,15 +235,18 @@ GRAPH_JSON = r'''{
       "kind": "lib",
       "root": "src/db_sqlite/src/db_sqlite",
       "srcs": [
-        {"path": "src/db_sqlite/src/db_sqlite/__init__.mojo", "sha256": "fbc867096e36c6b282d23f93536b01787b4633784b7d1731571ab4bc49bcd833"},
-        {"path": "src/db_sqlite/src/db_sqlite/ffi.mojo", "sha256": "41b5df4acda52ba288867ca49a6c56abe19a6941e823d49a6a8f79cc8a38daec"},
+        {"path": "src/db_sqlite/src/db_sqlite/__init__.mojo", "sha256": "11c5c5020863d754d4ba079574a18d1ef5fdcc2f5f3e13b6490cce692001762f"},
+        {"path": "src/db_sqlite/src/db_sqlite/ffi.mojo", "sha256": "257b9b8a7461fa28be0f2b236f094ce6de9b4554aa412642540f09a09e14a137"},
         {"path": "src/db_sqlite/src/db_sqlite/partition.mojo", "sha256": "a989f1cf3c2a6bde92d410317a5f8d5627f1438bd6f66e481655c02f8380f783"},
         {"path": "src/db_sqlite/src/db_sqlite/reader_statement.mojo", "sha256": "d86b985bf92a2ff141736802cd021a78a91850c142c6822534aa9059bfecccd3"},
         {"path": "src/db_sqlite/src/db_sqlite/reader_support.mojo", "sha256": "5de4857ed274cd10244ae59cf283f5b60828141e2e47b5914912cb24847a2c4d"},
         {"path": "src/db_sqlite/src/db_sqlite/sqlite_arg.mojo", "sha256": "7626682e66ae5709df924b58c8f5aeafc31b174e7adf6d896f915179c6aa8563"},
         {"path": "src/db_sqlite/src/db_sqlite/sqlite_condition.mojo", "sha256": "91699ab2c6dcaed0840b912f61113d0d766d7711956d19f0185eeafdac7a70ac"},
         {"path": "src/db_sqlite/src/db_sqlite/sqlite_driver.mojo", "sha256": "ed1cc29027a3d50c0ff1417ffe584476014db5eddad3ddeb026b46c658698091"},
-        {"path": "src/db_sqlite/src/db_sqlite/table_reader.mojo", "sha256": "2dccdfd2f7a668c53993a1940d3f3e7e91da677918247d9d157373acc82c3dd9"}
+        {"path": "src/db_sqlite/src/db_sqlite/table_reader.mojo", "sha256": "2dccdfd2f7a668c53993a1940d3f3e7e91da677918247d9d157373acc82c3dd9"},
+        {"path": "src/db_sqlite/src/db_sqlite/table_writer.mojo", "sha256": "99c144236a1583906c8ef24b09c73d4095e8fbe8f2caf4866f91ad63245c0423"},
+        {"path": "src/db_sqlite/src/db_sqlite/writer_cells.mojo", "sha256": "7309f309508c33a10000409a48889fca0e6993488e2e10ddf061d4bae2286f08"},
+        {"path": "src/db_sqlite/src/db_sqlite/writer_support.mojo", "sha256": "318f7cd4b5f2fa98bafd73b03084a218451db2b712913576cf1339a3a9a14333"}
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib", "komira-ai/async_rt@0.1.0#mojo1.1.0/lib", "komira-ai/byte_buffer@0.1.0#mojo1.1.0/lib", "komira-ai/datetime@0.1.0#mojo1.1.0/lib", "komira-ai/db@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -443,6 +446,84 @@ GRAPH_JSON = r'''{
       "link": ["c++"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_where.pass"]
+    },
+    {
+      "id": "komira-ai/db_sqlite@0.1.0#mojo1.1.0/test:src/db_sqlite/tests/test_sqlite_writer_failures.mojo",
+      "package": "komira-ai/db_sqlite",
+      "import": "db_sqlite",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/db_sqlite/tests/test_sqlite_writer_failures.mojo", "sha256": "d195726f6d176e6663c2f639052b8cffe04ece65dff6bee4229705387721314c"}
+      ],
+      "deps": ["komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_sqlite3", "soname": "libkomira_sqlite3.a", "package": "komira-ai/db_sqlite", "kind": "static", "built": "native:komira-ai/db_sqlite/komira_sqlite3"},
+        {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
+        {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
+      ],
+      "link": ["c++"],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_sqlite_writer_failures.pass"]
+    },
+    {
+      "id": "komira-ai/db_sqlite@0.1.0#mojo1.1.0/test:src/db_sqlite/tests/test_sqlite_writer_modes.mojo",
+      "package": "komira-ai/db_sqlite",
+      "import": "db_sqlite",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/db_sqlite/tests/test_sqlite_writer_modes.mojo", "sha256": "2ffb5b7e80e7a95d556638f1e4eba58ae398393df8b1097ef70aa6fc7e32d1c7"}
+      ],
+      "deps": ["komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_sqlite3", "soname": "libkomira_sqlite3.a", "package": "komira-ai/db_sqlite", "kind": "static", "built": "native:komira-ai/db_sqlite/komira_sqlite3"},
+        {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
+        {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
+      ],
+      "link": ["c++"],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_sqlite_writer_modes.pass"]
+    },
+    {
+      "id": "komira-ai/db_sqlite@0.1.0#mojo1.1.0/test:src/db_sqlite/tests/test_sqlite_writer_types.mojo",
+      "package": "komira-ai/db_sqlite",
+      "import": "db_sqlite",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/db_sqlite/tests/test_sqlite_writer_types.mojo", "sha256": "8bbf0abc3a05a74272bea1e2698bf63d8b66ae254c880510216e0513575c8b42"}
+      ],
+      "deps": ["komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_sqlite3", "soname": "libkomira_sqlite3.a", "package": "komira-ai/db_sqlite", "kind": "static", "built": "native:komira-ai/db_sqlite/komira_sqlite3"},
+        {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
+        {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
+      ],
+      "link": ["c++"],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_sqlite_writer_types.pass"]
     },
     {
       "id": "komira-ai/hashing@0.1.0#mojo1.1.0/lib",
@@ -726,14 +807,14 @@ GRAPH_JSON = r'''{
       "kind": "native",
       "soname": "libkomira_libc_posix.a",
       "srcs": [
-        {"path": "src/libc/native/komira_libc_at.c", "sha256": "9dbffb5e960dc62ed0e11df17cb455706870e187218c5687c00c6e808921b268"},
+        {"path": "src/libc/native/komira_libc_at.c", "sha256": "f5ff23322c13cadb26f4c98c60e19edff6ef31c7a50191ea5baa0a50d2a82890"},
         {"path": "src/libc/native/komira_libc_host.c", "sha256": "5ed49efed20a6b94036b814f5a7ecf1e6f5e8c5a10552c416aeba4a3ba3eb313"},
         {"path": "src/libc/native/komira_libc_posix.c", "sha256": "2feffefd09cf01ec5de7884ebbee274c45ab56bf29c224f7bcdc6acc169f68c8"}
       ],
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "1a4ab94a620a589803d07d0d738a08c0275d588ce42d07bc96b35843cf9d3dce"
+      "key": "43ded1ac3bc4d8cfba42f0337912e664b3fee8067feb4eb2798b808a750a4fb5"
     },
     {
       "id": "native:komira-ai/log/komira_log_holder",
@@ -981,15 +1062,18 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "kind": "lib",
       "root": "src/db_sqlite/src/db_sqlite",
       "srcs": [
-        {"path": "src/db_sqlite/src/db_sqlite/__init__.mojo", "sha256": "fbc867096e36c6b282d23f93536b01787b4633784b7d1731571ab4bc49bcd833"},
-        {"path": "src/db_sqlite/src/db_sqlite/ffi.mojo", "sha256": "41b5df4acda52ba288867ca49a6c56abe19a6941e823d49a6a8f79cc8a38daec"},
+        {"path": "src/db_sqlite/src/db_sqlite/__init__.mojo", "sha256": "11c5c5020863d754d4ba079574a18d1ef5fdcc2f5f3e13b6490cce692001762f"},
+        {"path": "src/db_sqlite/src/db_sqlite/ffi.mojo", "sha256": "257b9b8a7461fa28be0f2b236f094ce6de9b4554aa412642540f09a09e14a137"},
         {"path": "src/db_sqlite/src/db_sqlite/partition.mojo", "sha256": "a989f1cf3c2a6bde92d410317a5f8d5627f1438bd6f66e481655c02f8380f783"},
         {"path": "src/db_sqlite/src/db_sqlite/reader_statement.mojo", "sha256": "d86b985bf92a2ff141736802cd021a78a91850c142c6822534aa9059bfecccd3"},
         {"path": "src/db_sqlite/src/db_sqlite/reader_support.mojo", "sha256": "5de4857ed274cd10244ae59cf283f5b60828141e2e47b5914912cb24847a2c4d"},
         {"path": "src/db_sqlite/src/db_sqlite/sqlite_arg.mojo", "sha256": "7626682e66ae5709df924b58c8f5aeafc31b174e7adf6d896f915179c6aa8563"},
         {"path": "src/db_sqlite/src/db_sqlite/sqlite_condition.mojo", "sha256": "91699ab2c6dcaed0840b912f61113d0d766d7711956d19f0185eeafdac7a70ac"},
         {"path": "src/db_sqlite/src/db_sqlite/sqlite_driver.mojo", "sha256": "ed1cc29027a3d50c0ff1417ffe584476014db5eddad3ddeb026b46c658698091"},
-        {"path": "src/db_sqlite/src/db_sqlite/table_reader.mojo", "sha256": "2dccdfd2f7a668c53993a1940d3f3e7e91da677918247d9d157373acc82c3dd9"}
+        {"path": "src/db_sqlite/src/db_sqlite/table_reader.mojo", "sha256": "2dccdfd2f7a668c53993a1940d3f3e7e91da677918247d9d157373acc82c3dd9"},
+        {"path": "src/db_sqlite/src/db_sqlite/table_writer.mojo", "sha256": "99c144236a1583906c8ef24b09c73d4095e8fbe8f2caf4866f91ad63245c0423"},
+        {"path": "src/db_sqlite/src/db_sqlite/writer_cells.mojo", "sha256": "7309f309508c33a10000409a48889fca0e6993488e2e10ddf061d4bae2286f08"},
+        {"path": "src/db_sqlite/src/db_sqlite/writer_support.mojo", "sha256": "318f7cd4b5f2fa98bafd73b03084a218451db2b712913576cf1339a3a9a14333"}
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib", "komira-ai/async_rt@0.1.0#mojo1.1.0/lib", "komira-ai/byte_buffer@0.1.0#mojo1.1.0/lib", "komira-ai/datetime@0.1.0#mojo1.1.0/lib", "komira-ai/db@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1189,6 +1273,84 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "link": ["c++"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_where.pass"]
+    },
+    {
+      "id": "komira-ai/db_sqlite@0.1.0#mojo1.1.0/test:src/db_sqlite/tests/test_sqlite_writer_failures.mojo",
+      "package": "komira-ai/db_sqlite",
+      "import": "db_sqlite",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/db_sqlite/tests/test_sqlite_writer_failures.mojo", "sha256": "d195726f6d176e6663c2f639052b8cffe04ece65dff6bee4229705387721314c"}
+      ],
+      "deps": ["komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_sqlite3", "soname": "libkomira_sqlite3.a", "package": "komira-ai/db_sqlite", "kind": "static", "built": "native:komira-ai/db_sqlite/komira_sqlite3"},
+        {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
+        {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
+      ],
+      "link": ["c++"],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_sqlite_writer_failures.pass"]
+    },
+    {
+      "id": "komira-ai/db_sqlite@0.1.0#mojo1.1.0/test:src/db_sqlite/tests/test_sqlite_writer_modes.mojo",
+      "package": "komira-ai/db_sqlite",
+      "import": "db_sqlite",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/db_sqlite/tests/test_sqlite_writer_modes.mojo", "sha256": "2ffb5b7e80e7a95d556638f1e4eba58ae398393df8b1097ef70aa6fc7e32d1c7"}
+      ],
+      "deps": ["komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_sqlite3", "soname": "libkomira_sqlite3.a", "package": "komira-ai/db_sqlite", "kind": "static", "built": "native:komira-ai/db_sqlite/komira_sqlite3"},
+        {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
+        {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
+      ],
+      "link": ["c++"],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_sqlite_writer_modes.pass"]
+    },
+    {
+      "id": "komira-ai/db_sqlite@0.1.0#mojo1.1.0/test:src/db_sqlite/tests/test_sqlite_writer_types.mojo",
+      "package": "komira-ai/db_sqlite",
+      "import": "db_sqlite",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/db_sqlite/tests/test_sqlite_writer_types.mojo", "sha256": "8bbf0abc3a05a74272bea1e2698bf63d8b66ae254c880510216e0513575c8b42"}
+      ],
+      "deps": ["komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_sqlite3", "soname": "libkomira_sqlite3.a", "package": "komira-ai/db_sqlite", "kind": "static", "built": "native:komira-ai/db_sqlite/komira_sqlite3"},
+        {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
+        {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
+      ],
+      "link": ["c++"],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_sqlite_writer_types.pass"]
     },
     {
       "id": "komira-ai/hashing@0.1.0#mojo1.1.0/lib",
@@ -1472,14 +1634,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "kind": "native",
       "soname": "libkomira_libc_posix.a",
       "srcs": [
-        {"path": "src/libc/native/komira_libc_at.c", "sha256": "9dbffb5e960dc62ed0e11df17cb455706870e187218c5687c00c6e808921b268"},
+        {"path": "src/libc/native/komira_libc_at.c", "sha256": "f5ff23322c13cadb26f4c98c60e19edff6ef31c7a50191ea5baa0a50d2a82890"},
         {"path": "src/libc/native/komira_libc_host.c", "sha256": "5ed49efed20a6b94036b814f5a7ecf1e6f5e8c5a10552c416aeba4a3ba3eb313"},
         {"path": "src/libc/native/komira_libc_posix.c", "sha256": "2feffefd09cf01ec5de7884ebbee274c45ab56bf29c224f7bcdc6acc169f68c8"}
       ],
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "8d4ba4b6425796149a59f37262df4ae816eaa3991387920fc45fd711c96b5a53"
+      "key": "58e29a3f15ee10803a7d1245afa752fc544dc7d98574b7073aa9f72491fd5eca"
     },
     {
       "id": "native:komira-ai/log/komira_log_holder",
@@ -1724,15 +1886,18 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "kind": "lib",
       "root": "src/db_sqlite/src/db_sqlite",
       "srcs": [
-        {"path": "src/db_sqlite/src/db_sqlite/__init__.mojo", "sha256": "fbc867096e36c6b282d23f93536b01787b4633784b7d1731571ab4bc49bcd833"},
-        {"path": "src/db_sqlite/src/db_sqlite/ffi.mojo", "sha256": "41b5df4acda52ba288867ca49a6c56abe19a6941e823d49a6a8f79cc8a38daec"},
+        {"path": "src/db_sqlite/src/db_sqlite/__init__.mojo", "sha256": "11c5c5020863d754d4ba079574a18d1ef5fdcc2f5f3e13b6490cce692001762f"},
+        {"path": "src/db_sqlite/src/db_sqlite/ffi.mojo", "sha256": "257b9b8a7461fa28be0f2b236f094ce6de9b4554aa412642540f09a09e14a137"},
         {"path": "src/db_sqlite/src/db_sqlite/partition.mojo", "sha256": "a989f1cf3c2a6bde92d410317a5f8d5627f1438bd6f66e481655c02f8380f783"},
         {"path": "src/db_sqlite/src/db_sqlite/reader_statement.mojo", "sha256": "d86b985bf92a2ff141736802cd021a78a91850c142c6822534aa9059bfecccd3"},
         {"path": "src/db_sqlite/src/db_sqlite/reader_support.mojo", "sha256": "5de4857ed274cd10244ae59cf283f5b60828141e2e47b5914912cb24847a2c4d"},
         {"path": "src/db_sqlite/src/db_sqlite/sqlite_arg.mojo", "sha256": "7626682e66ae5709df924b58c8f5aeafc31b174e7adf6d896f915179c6aa8563"},
         {"path": "src/db_sqlite/src/db_sqlite/sqlite_condition.mojo", "sha256": "91699ab2c6dcaed0840b912f61113d0d766d7711956d19f0185eeafdac7a70ac"},
         {"path": "src/db_sqlite/src/db_sqlite/sqlite_driver.mojo", "sha256": "ed1cc29027a3d50c0ff1417ffe584476014db5eddad3ddeb026b46c658698091"},
-        {"path": "src/db_sqlite/src/db_sqlite/table_reader.mojo", "sha256": "2dccdfd2f7a668c53993a1940d3f3e7e91da677918247d9d157373acc82c3dd9"}
+        {"path": "src/db_sqlite/src/db_sqlite/table_reader.mojo", "sha256": "2dccdfd2f7a668c53993a1940d3f3e7e91da677918247d9d157373acc82c3dd9"},
+        {"path": "src/db_sqlite/src/db_sqlite/table_writer.mojo", "sha256": "99c144236a1583906c8ef24b09c73d4095e8fbe8f2caf4866f91ad63245c0423"},
+        {"path": "src/db_sqlite/src/db_sqlite/writer_cells.mojo", "sha256": "7309f309508c33a10000409a48889fca0e6993488e2e10ddf061d4bae2286f08"},
+        {"path": "src/db_sqlite/src/db_sqlite/writer_support.mojo", "sha256": "318f7cd4b5f2fa98bafd73b03084a218451db2b712913576cf1339a3a9a14333"}
       ],
       "deps": ["komira-ai/arrow@0.1.0#mojo1.1.0/lib", "komira-ai/async_rt@0.1.0#mojo1.1.0/lib", "komira-ai/byte_buffer@0.1.0#mojo1.1.0/lib", "komira-ai/datetime@0.1.0#mojo1.1.0/lib", "komira-ai/db@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1932,6 +2097,84 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "link": ["c++"],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sqlite_reader_where.pass"]
+    },
+    {
+      "id": "komira-ai/db_sqlite@0.1.0#mojo1.1.0/test:src/db_sqlite/tests/test_sqlite_writer_failures.mojo",
+      "package": "komira-ai/db_sqlite",
+      "import": "db_sqlite",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/db_sqlite/tests/test_sqlite_writer_failures.mojo", "sha256": "d195726f6d176e6663c2f639052b8cffe04ece65dff6bee4229705387721314c"}
+      ],
+      "deps": ["komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_sqlite3", "soname": "libkomira_sqlite3.a", "package": "komira-ai/db_sqlite", "kind": "static", "built": "native:komira-ai/db_sqlite/komira_sqlite3"},
+        {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
+        {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
+      ],
+      "link": ["c++"],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_sqlite_writer_failures.pass"]
+    },
+    {
+      "id": "komira-ai/db_sqlite@0.1.0#mojo1.1.0/test:src/db_sqlite/tests/test_sqlite_writer_modes.mojo",
+      "package": "komira-ai/db_sqlite",
+      "import": "db_sqlite",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/db_sqlite/tests/test_sqlite_writer_modes.mojo", "sha256": "2ffb5b7e80e7a95d556638f1e4eba58ae398393df8b1097ef70aa6fc7e32d1c7"}
+      ],
+      "deps": ["komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_sqlite3", "soname": "libkomira_sqlite3.a", "package": "komira-ai/db_sqlite", "kind": "static", "built": "native:komira-ai/db_sqlite/komira_sqlite3"},
+        {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
+        {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
+      ],
+      "link": ["c++"],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_sqlite_writer_modes.pass"]
+    },
+    {
+      "id": "komira-ai/db_sqlite@0.1.0#mojo1.1.0/test:src/db_sqlite/tests/test_sqlite_writer_types.mojo",
+      "package": "komira-ai/db_sqlite",
+      "import": "db_sqlite",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/db_sqlite/tests/test_sqlite_writer_types.mojo", "sha256": "8bbf0abc3a05a74272bea1e2698bf63d8b66ae254c880510216e0513575c8b42"}
+      ],
+      "deps": ["komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_async_posix", "soname": "libkomira_async_posix.a", "package": "komira-ai/async_rt", "kind": "static", "built": "native:komira-ai/async_rt/komira_async_posix"},
+        {"id": "komira_concurrency_pool_depth", "soname": "libkomira_concurrency_pool_depth.a", "package": "komira-ai/async_api", "kind": "static", "built": "native:komira-ai/async_api/komira_concurrency_pool_depth"},
+        {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"},
+        {"id": "komira_log_holder", "soname": "libkomira_log_holder.a", "package": "komira-ai/log", "kind": "static", "built": "native:komira-ai/log/komira_log_holder"},
+        {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
+        {"id": "komira_metrics_ea_flag", "soname": "libkomira_metrics_ea_flag.a", "package": "komira-ai/metrics", "kind": "static", "built": "native:komira-ai/metrics/komira_metrics_ea_flag"},
+        {"id": "komira_sqlite3", "soname": "libkomira_sqlite3.a", "package": "komira-ai/db_sqlite", "kind": "static", "built": "native:komira-ai/db_sqlite/komira_sqlite3"},
+        {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
+        {"id": "snappy", "soname": "libsnappy.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/snappy"}
+      ],
+      "link": ["c++"],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_sqlite_writer_types.pass"]
     },
     {
       "id": "komira-ai/hashing@0.1.0#mojo1.1.0/lib",
@@ -2215,14 +2458,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "kind": "native",
       "soname": "libkomira_libc_posix.a",
       "srcs": [
-        {"path": "src/libc/native/komira_libc_at.c", "sha256": "9dbffb5e960dc62ed0e11df17cb455706870e187218c5687c00c6e808921b268"},
+        {"path": "src/libc/native/komira_libc_at.c", "sha256": "f5ff23322c13cadb26f4c98c60e19edff6ef31c7a50191ea5baa0a50d2a82890"},
         {"path": "src/libc/native/komira_libc_host.c", "sha256": "5ed49efed20a6b94036b814f5a7ecf1e6f5e8c5a10552c416aeba4a3ba3eb313"},
         {"path": "src/libc/native/komira_libc_posix.c", "sha256": "2feffefd09cf01ec5de7884ebbee274c45ab56bf29c224f7bcdc6acc169f68c8"}
       ],
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "8cca29329ef9f02bae08a38dfef37c397acb0da07783f97d68da9dffab291ee2"
+      "key": "3c9a3acc93c0a4ab9082b5421fdfd65d138f302d2678cadde89d2ecfd11f6b01"
     },
     {
       "id": "native:komira-ai/log/komira_log_holder",
