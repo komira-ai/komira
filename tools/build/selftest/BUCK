@@ -167,4 +167,20 @@ selftest_scenario(name = "bench_salt")
 
 selftest_scenario(name = "graph_check_refusals")
 
+# Run by the pull request check (`in_check`): the two graph checks over
+# libkomira's loaders (graph/BUCK) refuse each fixture of
+# tests//negative/libkomira_loads, all at analysis.
+selftest_scenario(
+    name = "graph_check_refusals_libkomira",
+    in_check = True,
+)
+
+# Run by the pull request check (`in_check`): a welded test that loads a shared
+# library through `lib_dirs` waits for it and runs again when it changes. It
+# builds one small library, its loader and one test.
+selftest_scenario(
+    name = "lib_dirs_runs",
+    in_check = True,
+)
+
 selftest_scenario(name = "sql_oracle")
