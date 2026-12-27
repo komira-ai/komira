@@ -26,18 +26,20 @@ The content-line layer that vCard (RFC 6350 §3) and iCalendar (RFC 5545
 Every error names the line it is about, for example
 `content line: line 3 is longer than the 1048576-octet limit`.
 
-```mojo
+```mojo module
 from content_line import fold_line, parse_content_line, unfold
 from content_line import split_unescaped, unescape_text
 from std.testing import assert_equal
 
-var lines = unfold("N:Doe\\, Jr.;Jo\r\n hn;;;\r\n".as_bytes())
-assert_equal(lines[0].text, "N:Doe\\, Jr.;John;;;")
-var cl = parse_content_line(lines[0].text, lines[0].line_number)
-assert_equal(cl.name, "N")
-var fields = split_unescaped(cl.value, UInt8(ord(";")))
-assert_equal(unescape_text(fields[0]), "Doe, Jr.")
-assert_equal(fold_line("FN:short"), "FN:short\r\n")
+
+def main() raises:
+    var lines = unfold("N:Doe\\, Jr.;Jo\r\n hn;;;\r\n".as_bytes())
+    assert_equal(lines[0].text, "N:Doe\\, Jr.;John;;;")
+    var cl = parse_content_line(lines[0].text, lines[0].line_number)
+    assert_equal(cl.name, "N")
+    var fields = split_unescaped(cl.value, UInt8(ord(";")))
+    assert_equal(unescape_text(fields[0]), "Doe, Jr.")
+    assert_equal(fold_line("FN:short"), "FN:short\r\n")
 ```
 
 ## Build files

@@ -9,6 +9,7 @@
 # count the write verbs use a recording fake of the streams' own
 # (`record_writes`, read back as `~fake/writes` through `get_stream`).
 
+from std.builtin.swap import swap
 from std.testing import assert_equal, assert_true
 
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
@@ -173,7 +174,9 @@ struct _Sink(ChunkSink, Movable):
 def _read(store: _Cond, key: String, byte_range: Optional[GetRange] = None) raises -> List[UInt8]:
     var sink = _Sink()
     _ = store.get_stream(Path.parse(key), byte_range, 4096, sink)
-    return sink.bytes.copy()
+    var out = List[UInt8]()
+    swap(out, sink.bytes)
+    return out^
 
 
 def _writes(store: _Cond) raises -> String:
@@ -408,7 +411,7 @@ def test_a_precondition_s3_cannot_take_is_refused_before_sending() raises:
             String(e), "StoreError[MALFORMED] PutObject s3://lake/k: S3 takes If-None-Match only as *, not an ETag"
         )
     assert_equal(body.at, 0, "a refused write read its body")
-    # A custom endpoint is sent the ETag form (the fake does not judge it).
+    # A custom endpoint is sent the ETag form: no object holds that ETag.
     _ = store.put_stream(Path.parse("k"), WritePrecondition.if_none_match('"e1"'), 8, body)
     assert_equal(_text(_read(store, "k")), "x")
 

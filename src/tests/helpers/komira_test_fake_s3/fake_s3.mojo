@@ -3,12 +3,14 @@
 # HTTP/1.1 request written to them and answer it as S3 does, path-style
 # (`/<bucket>/<key>`): GET (a `bytes=a-b` range, the open form `bytes=a-`,
 # or the suffix form `bytes=-n`), HEAD, ListObjectsV2 (a prefix, a
-# delimiter, max-keys and continuation), PutObject (with If-Match and
-# If-None-Match: * or an ETag), DeleteObject (with If-Match), DeleteObjects, CopyObject,
-# and the multipart upload verbs with UploadPartCopy, whose completion takes
-# If-Match and If-None-Match: * as PutObject does. A GET or HEAD carrying
-# If-Match is answered 412 unless the ETag matches. A body is checked against
-# the `x-amz-checksum-sha256` or `x-amz-checksum-crc32` it carries
+# delimiter, max-keys and continuation), PutObject (with If-Match, and
+# If-None-Match as `*` or an ETag: refused when an object is held, or one
+# with that ETag, as S3-compatible servers that take the ETag form do),
+# DeleteObject (with If-Match), DeleteObjects, CopyObject, and the multipart
+# upload verbs with UploadPartCopy, whose completion takes If-Match and
+# If-None-Match as PutObject does. A GET or HEAD carrying If-Match is
+# answered 412 unless the ETag matches. A body is checked against the
+# `x-amz-checksum-sha256` or `x-amz-checksum-crc32` it carries
 # (fake_s3_writes.mojo says how, and how a copy and a batch delete are
 # answered). Its state (fake_s3_state.mojo) lives behind an Arc the connector
 # shares with every stream it dials, so it outlives each connection. No
@@ -331,11 +333,7 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
             if st.conflicts > 0:
                 st.conflicts -= 1
                 return _error(409, "Conflict", "ConditionalRequestConflict", False)
-        if if_none_match == "*" and at >= 0:
-            return _error(412, "Precondition Failed", "PreconditionFailed", False)
-        # The ETag form S3-compatible servers take: refused over an object
-        # that has that ETag.
-        if if_none_match.byte_length() > 0 and at >= 0 and st.etags[at] == if_none_match:
+        if _none_match_held(st, at, if_none_match):
             return _error(412, "Precondition Failed", "PreconditionFailed", False)
         if if_match.byte_length() > 0:
             if at < 0:
@@ -364,6 +362,14 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
     return _error(405, "Method Not Allowed", "MethodNotAllowed", is_head)
 
 
+
+
+def _none_match_held(st: FakeS3State, at: Int, if_none_match: String) -> Bool:
+    """Whether `If-None-Match` refuses a write to the object at `at` (-1:
+    none): `*` refuses any held object, an ETag one holding that ETag."""
+    if at < 0 or if_none_match.byte_length() == 0:
+        return False
+    return if_none_match == "*" or st.etags[at] == if_none_match
 
 
 def _multipart(
@@ -429,7 +435,7 @@ def _multipart(
             st.conflicts -= 1
             return _error(409, "Conflict", "ConditionalRequestConflict", False)
     var held = st.find(name)
-    if if_none_match == "*" and held >= 0:
+    if _none_match_held(st, held, if_none_match):
         return _error(412, "Precondition Failed", "PreconditionFailed", False)
     if if_match.byte_length() > 0:
         if held < 0:
