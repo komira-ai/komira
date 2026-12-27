@@ -138,9 +138,18 @@ zig_module(
         "npm_smoke/promote.zig",
         "npm_smoke/publish.zig",
         "npm_smoke/set.zig",
+        "npm_smoke/smoke.mjs",
         "npm_smoke/smoke.zig",
     ],
     visibility = ["//release/ci/tests:", "//release:"],
+)
+
+# The program the smoke runs after the install (npm_smoke/smoke.zig embeds it), for node's offline install
+# test (//node:install_test, node/install/smoke.test.ts), which runs the same file in the project it installs.
+export_file(
+    name = "npm_smoke/smoke.mjs",
+    src = "npm_smoke/smoke.mjs",
+    visibility = ["komira//node:"] + (["tests//negative/node:"] if read_root_config("cells", "tests") else []),
 )
 
 # Built behind its cases (//release/ci/tests:test_npm_smoke): npm and node in memory, no network, no clock.

@@ -568,7 +568,9 @@ npm_tarball(
 # scans them with scanParquet by `files` and by
 # `cloudOptions`, and holds their rows and column types to the same
 # bytes read locally, and a wrong credential to the store's refusal, naming
-# no secret. Once per pinned Node.js line, 22, 24 and 26 (`[node_22]`,
+# no secret; and install/smoke.test.ts runs the npm smoke's program
+# (release/ci/npm_smoke/smoke.mjs) there and holds its output to the line the
+# smoke checks. Once per pinned Node.js line, 22, 24 and 26 (`[node_22]`,
 # `[node_24]`, `[node_26]`), each its own action; a package npm marks as
 # having an install script fails it (tools/build/node/README.md).
 [export_file(

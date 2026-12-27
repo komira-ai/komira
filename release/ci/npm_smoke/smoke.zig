@@ -35,17 +35,10 @@ const Allocator = common.Allocator;
 const Error = common.Error;
 const refuse = common.refuse;
 
-/// The program the smoke runs in the project, after the install.
-pub const program =
-    \\import { writeFileSync } from "node:fs";
-    \\import { scanCsv, version } from "@komira-ai/komira";
-    \\
-    \\writeFileSync("n.csv", "n\n1\n");
-    \\const table = await (await scanCsv("n.csv").collect()).toArrow();
-    \\const names = table.schema.fields.map((f) => f.name).join(",");
-    \\console.log(`${version} ${names} ${table.getChild("n")?.get(0)}`);
-    \\
-;
+/// The program the smoke runs in the project, after the install (smoke.mjs). node/install/smoke.test.ts
+/// runs the same file in the project the offline install test makes, so the program is run by a test before
+/// any publish.
+pub const program = @embedFile("smoke.mjs");
 
 /// The longest the smoke waits for the registry to serve every package of the set before it installs.
 pub const registry_wait_ms: u64 = 10 * std.time.ms_per_min;
