@@ -614,7 +614,7 @@ def test_a_postgres_target_with_no_table_or_mode_is_refused() raises:
     )
 
 
-def _postgres_envelope_with(var extra: List[UInt8]) -> List[UInt8]:
+def _postgres_envelope_with(var extra: List[UInt8]) raises -> List[UInt8]:
     """A version-8 envelope of the good Postgres record with `extra` added to
     the write target, beside the database arm."""
     var out = _varint_field(1, UInt64(8))
