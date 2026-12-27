@@ -515,12 +515,12 @@ _RESULTS = {
         '"held_line":true,"held_branch":false}',
         '"findings":[{"kind":"BelowTarget","package":"tools/build/tests/negative/coverage","metric":"branch","measured_bp":5000,"bound_bp":9900,"path":"","line":0,"message":"branch 50.00% is below the target 99.00%","count":null}],"exemptions"',
     ],
-    # Every line (9 of 9), 5 of 6 arms: check's `if` (2 of 2), the first
+    # Every line (8 of 8), 5 of 6 arms: check's `if` (2 of 2), the first
     # call's `try` decision (2 of 2), the second's (returned, never raised:
     # 1 of 2). BelowTarget on branch is the only finding.
     "covtry": [
         '"conclusion":"neutral","mode":"census",',
-        _PKG + '"files":1,"unmeasured_files":0,"line_hit":9,"line_found":9,"line_bp":10000,"branch_hit":5,"branch_found":6,"branch_bp":8333,',
+        _PKG + '"files":1,"unmeasured_files":0,"line_hit":8,"line_found":8,"line_bp":10000,"branch_hit":5,"branch_found":6,"branch_bp":8333,',
         '"findings":[{"kind":"BelowTarget","package":"tools/build/tests/negative/coverage","metric":"branch","measured_bp":8333,"bound_bp":9900,"path":"","line":0,"message":"branch 83.33% is below the target 99.00%","count":null}],"exemptions"',
     ],
     # Every line (2 of 2), 1 of 2 arms: the `or` of `return a or b`, whose
