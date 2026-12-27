@@ -97,7 +97,7 @@ test "the generated module pins the bytes of the model, the ruleset and the part
     }
 }
 
-test "the generator writes the same files, byte for byte, for Linux and for macOS" {
+test "the generator, which runs on Linux for every target platform, writes the same files byte for byte for a Linux and for a macOS build" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();

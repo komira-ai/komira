@@ -276,9 +276,16 @@ fn buck(a: std.mem.Allocator, buck2: []const u8, argv: []const []const u8) !?[]u
     return out.items;
 }
 
-/// `arg` has no `<name>_fresh`: it commits no generated sources, for one of three reasons.
+/// The query answered, and `arg` holds no `<name>_fresh`: it commits no generated sources.
 fn nothingCommitted(arg: []const u8) u8 {
-    std.debug.print(prog ++ ": {s} names no library with committed generated sources, so there is nothing to regenerate: a generated library is built from its generator's output on every build (tools/build/gen/README.md), unless it still commits its sources; or it is not a generated library, or not a target\n", .{arg});
+    std.debug.print(prog ++ ": {s} names no library with committed generated sources, so there is nothing to regenerate: a generated library is built from its generator's output on every build (tools/build/gen/README.md), unless it still commits its sources; or it is not a generated library\n", .{arg});
+    return 1;
+}
+
+/// buck2 failed the query for `arg` and said why above: its package does not load, or the
+/// label has no `<name>_fresh`, as a generated library that commits nothing has none.
+fn queryFailed(arg: []const u8) u8 {
+    std.debug.print(prog ++ ": buck2 could not answer for {s} (its message is above), so nothing was changed. If it is that the target {s}_fresh does not exist, the library commits no generated sources and there is nothing to regenerate (tools/build/gen/README.md)\n", .{ arg, arg });
     return 1;
 }
 
@@ -292,8 +299,7 @@ fn run(a: std.mem.Allocator, buck2: []const u8, args: []const []const u8) u8 {
     for (patterns.items, args) |p, arg| {
         const query = std.fmt.allocPrint(a, "kind('^{s}$', {s})", .{ fresh_kind, p }) catch return 2;
         const answer = buck(a, buck2, &.{ "uquery", "--json", "-a", "committed_dir", "-a", "gen", query }) catch return usage("cannot run {s}", .{buck2});
-        // buck2 fails the query when it knows no `<name>_fresh`.
-        const out = answer orelse return nothingCommitted(arg);
+        const out = answer orelse return queryFailed(arg);
         const jobs = parseJobs(a, out) catch |e| return usage("cannot read the result of the query {s}: {s}", .{ query, @errorName(e) });
         if (jobs.len == 0) return nothingCommitted(arg);
         all_jobs.appendSlice(a, jobs) catch return 2;

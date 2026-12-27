@@ -75,8 +75,8 @@ the zone of `AT TIME ZONE` and `timezone()`. Neither is reached through an SDK `
 | Tests | hermetic: the table is in the library under test | the tree is staged as test data | not hermetic |
 
 **Recommendation: A, generated at build time.** It is the only option with no run-time failure mode and no new public
-interface, and it keeps the bundle, the wheel and the workers equal by construction. komira commits no generated
-file, so the table exists only as a build output: a Buck2 rule runs the generator on the pinned
+interface, and it keeps the bundle, the wheel and the workers equal by construction. komira commits no new
+generated source, so the table exists only as a build output: a Buck2 rule runs the generator on the pinned
 `//third_party/tzdata:files` and hands the Mojo module it writes to `src/tzdb`'s compile. The build already compiles a
 generator's output this way: `aws_logs` is built from its generator's output, not from a committed directory
 (`tools/build/gen/defs.bzl`, `generated_state`). The module spells each file as one hex

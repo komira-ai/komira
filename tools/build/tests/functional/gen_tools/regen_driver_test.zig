@@ -99,24 +99,32 @@ test "`all` queries every generated library of the cell komira; a package is que
     try t.expect(has(try c.read("calls.log"), "kind('^gen_fresh$', komira//src/svc:)\n"));
 }
 
-/// What regen says of a target with no committed generated sources, whole.
-const nothing_committed = " names no library with committed generated sources, so there is nothing to regenerate: a generated library is built from its generator's output on every build (tools/build/gen/README.md), unless it still commits its sources; or it is not a generated library, or not a target\n";
+/// What regen says of a library with no committed generated sources, whole.
+const nothing_committed = " names no library with committed generated sources, so there is nothing to regenerate: a generated library is built from its generator's output on every build (tools/build/gen/README.md), unless it still commits its sources; or it is not a generated library\n";
 
-test "a library built from its generator's output has nothing to regenerate: regen says so and builds nothing, whether buck2 answers the query with nothing or with an error" {
+test "a library built from its generator's output has nothing to regenerate: regen says so and builds nothing" {
     var c = try newCtx("nothing_committed");
     defer c.deinit();
     try rig(&c);
-    // buck2 knows no `other_fresh`: the query fails.
+    // The query answers with nothing, for a library and for a package.
+    try c.write("fake/uquery.json", "{}", 0o644);
+    for ([_][]const u8{ "komira//src/other:other", "komira//src/other:" }) |arg| {
+        const r = try runRegen(&c, &.{arg});
+        try t.expectEqual(@as(u8, 1), r.code);
+        try t.expectEqualStrings(try std.mem.concat(c.alloc(), u8, &.{ "regen: ", arg, nothing_committed }), r.stderr);
+    }
+    try t.expect(!has(try c.read("calls.log"), "build"));
+    try t.expect(!c.exists("cell/src/svc/generated"));
+}
+
+test "a query buck2 fails is reported as buck2's failure, not as a library with nothing to regenerate, and nothing is built" {
+    var c = try newCtx("query_fails");
+    defer c.deinit();
+    try rig(&c);
     try c.write("fake/uquery_fails", "", 0o644);
     const r = try runRegen(&c, &.{"komira//src/other:other"});
     try t.expectEqual(@as(u8, 1), r.code);
-    try t.expectEqualStrings("regen: komira//src/other:other" ++ nothing_committed, r.stderr);
-    // The query answers with nothing (a package of such libraries).
-    try std.fs.cwd().deleteFile(try c.path("fake/uquery_fails"));
-    try c.write("fake/uquery.json", "{}", 0o644);
-    const r2 = try runRegen(&c, &.{"komira//src/other:"});
-    try t.expectEqual(@as(u8, 1), r2.code);
-    try t.expectEqualStrings("regen: komira//src/other:" ++ nothing_committed, r2.stderr);
+    try t.expectEqualStrings("regen: buck2 could not answer for komira//src/other:other (its message is above), so nothing was changed. If it is that the target komira//src/other:other_fresh does not exist, the library commits no generated sources and there is nothing to regenerate (tools/build/gen/README.md)\n", r.stderr);
     try t.expect(!has(try c.read("calls.log"), "build"));
     try t.expect(!c.exists("cell/src/svc/generated"));
 }
