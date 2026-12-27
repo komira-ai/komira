@@ -12,6 +12,17 @@
 # lives behind an Arc the connector shares with every stream it dials, so it
 # outlives each connection. No socket. Signatures are not checked.
 #
+# CHECKSUMS, as S3 holds them (checksums.mojo): the body of a PutObject or an
+# UploadPart is held to its `x-amz-checksum-crc32` (400 BadDigest when it is
+# not the body's; no header, no check), and another algorithm's header is
+# answered 501 NotImplemented. An upload created with
+# `x-amz-checksum-algorithm: CRC32` takes only parts that carry their
+# CRC-32 (400 InvalidRequest), and its completion must list each part's
+# `<ChecksumCRC32>` (400 InvalidRequest when one is missing, InvalidPart
+# when it is not the part's); it is created with no other algorithm (501
+# NotImplemented). An upload created with none takes parts with or without
+# a checksum and a completion that lists none.
+#
 # ONE FAKE FOR SEVERAL CONNECTORS. A connector made with `FakeS3Connector()`
 # holds a fake of its own. `FakeS3Connector.shared()` is a connector on the
 # process's one shared fake, made on the first call: a store's connector
@@ -78,6 +89,8 @@ from http_core.transport.io_stream import (
 from http_core.transport.scripted import ScriptedStream
 from sync.spin_mutex import SpinMutex
 
+from .checksums import body_checksum_fault, crc32_base64, is_body_checksum_header
+
 
 struct FakeS3State(Movable):
     """The objects of every bucket (`<bucket>/<key>` -> body, ETag), kept
@@ -105,13 +118,17 @@ struct FakeS3State(Movable):
     var reads: Int
     var requests: Int
     # Multipart uploads, by index (the id is `up-<index>`): the object name,
-    # and whether it is still open; and their parts, flat.
+    # whether it is still open, and the checksum algorithm it was created
+    # with (lower-cased, "" for none); and their parts, flat, each with its
+    # CRC-32 (crc32_base64).
     var upload_names: List[String]
     var upload_open: List[Bool]
+    var upload_algorithms: List[String]
     var part_upload: List[Int]
     var part_number: List[Int]
     var part_bodies: List[List[UInt8]]
     var part_etags: List[String]
+    var part_checksums: List[String]
     # UploadPart of this part number is answered 403 InjectedFault. -1 for
     # never.
     var fail_part: Int
@@ -168,10 +185,12 @@ struct FakeS3State(Movable):
         self.requests = 0
         self.upload_names = List[String]()
         self.upload_open = List[Bool]()
+        self.upload_algorithms = List[String]()
         self.part_upload = List[Int]()
         self.part_number = List[Int]()
         self.part_bodies = List[List[UInt8]]()
         self.part_etags = List[String]()
+        self.part_checksums = List[String]()
         self.fail_part = fail_part
         self.fail_complete = fail_complete
         self.record_writes = record_writes
@@ -500,6 +519,9 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
     var authorization = String("")
     var session_token = String("")
     var security_token = False
+    var checksum_algorithm = String("")
+    var checksum_names = List[String]()
+    var checksum_values = List[String]()
     for i in range(1, len(lines)):
         var line = String(lines[i])
         var colon = line.find(":")
@@ -519,6 +541,11 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
             session_token = value
         elif name == "x-amz-security-token":
             security_token = True
+        elif name == "x-amz-checksum-algorithm":
+            checksum_algorithm = value.lower()
+        elif is_body_checksum_header(name):
+            checksum_names.append(name)
+            checksum_values.append(value)
     var q = target.find("?")
     var path = target if q < 0 else _sub(target, 0, q)
     var query = String("") if q < 0 else _sub(target, q + 1, target.byte_length())
@@ -547,11 +574,16 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
     if method == "POST" or (method == "PUT" and query.find("uploadId=") >= 0) or (
         method == "DELETE" and query.find("uploadId=") >= 0
     ):
-        var answer = _multipart(st, method, name, query, body^, if_match, if_none_match)
+        var answer = _multipart(
+            st, method, name, query, body^, if_match, if_none_match, checksum_algorithm, checksum_names, checksum_values
+        )
         st.note_writes()
         return answer^
     var at = st.find(name)
     if method == "PUT":
+        var fault = _checksum_error(checksum_names, checksum_values, body)
+        if fault:
+            return fault.take()
         if if_match.byte_length() > 0 or if_none_match.byte_length() > 0:
             if st.conflicts > 0:
                 st.conflicts -= 1
@@ -610,6 +642,17 @@ def _none_match_held(st: FakeS3State, at: Int, if_none_match: String) -> Bool:
     return if_none_match == "*" or st.etags[at] == if_none_match
 
 
+def _checksum_error(names: List[String], values: List[String], body: List[UInt8]) -> Optional[List[UInt8]]:
+    """The answer to a PutObject or UploadPart whose body its checksum
+    headers refuse (module header), or None."""
+    var code = body_checksum_fault(names, values, Span(body))
+    if code == "BadDigest":
+        return _error(400, "Bad Request", code, False)
+    if code.byte_length() > 0:
+        return _error(501, "Not Implemented", code, False)
+    return None
+
+
 def _multipart(
     mut st: FakeS3State,
     method: String,
@@ -618,16 +661,23 @@ def _multipart(
     var body: List[UInt8],
     if_match: String,
     if_none_match: String,
+    algorithm: String,
+    checksum_names: List[String],
+    checksum_values: List[String],
 ) raises -> List[UInt8]:
-    """CreateMultipartUpload (POST ?uploads), UploadPart (PUT ?partNumber
-    &uploadId), CompleteMultipartUpload (POST ?uploadId, under `if_match`
-    or `if_none_match` as a PutObject: a refused one leaves the upload
-    open) and AbortMultipartUpload (DELETE ?uploadId) of the object
-    `name`."""
+    """CreateMultipartUpload (POST ?uploads, with the checksum `algorithm`
+    of its parts or none), UploadPart (PUT ?partNumber &uploadId, its body
+    held to its checksum headers), CompleteMultipartUpload (POST ?uploadId,
+    under `if_match` or `if_none_match` as a PutObject: a refused one leaves
+    the upload open) and AbortMultipartUpload (DELETE ?uploadId) of the
+    object `name` (module header)."""
     if method == "POST" and query.find("uploads") >= 0:
+        if algorithm.byte_length() > 0 and algorithm != "crc32":
+            return _error(501, "Not Implemented", "NotImplemented", False)
         var id = len(st.upload_names)
         st.upload_names.append(name)
         st.upload_open.append(True)
+        st.upload_algorithms.append(algorithm)
         return _response(
             200,
             "OK",
@@ -653,10 +703,16 @@ def _multipart(
         var number = Int(_query(query, "partNumber"))
         if number == st.fail_part:
             return _error(403, "Forbidden", "InjectedFault", False)
+        var fault = _checksum_error(checksum_names, checksum_values, body)
+        if fault:
+            return fault.take()
+        if st.upload_algorithms[id] == "crc32" and len(checksum_names) == 0:
+            return _error(400, "Bad Request", "InvalidRequest", False)
         var etag = String('"p-') + String(id) + "-" + String(number) + '"'
         st.put_body_bytes += len(body)
         st.part_upload.append(id)
         st.part_number.append(number)
+        st.part_checksums.append(crc32_base64(Span(body)))
         st.part_bodies.append(body^)
         st.part_etags.append(etag)
         return _response(200, "OK", String("ETag: ") + etag + "\r\n", List[UInt8](), False)
@@ -688,6 +744,12 @@ def _multipart(
                 found = p
         if found < 0 or st.part_etags[found] != etag:
             return _error(400, "Bad Request", "InvalidPart", False)
+        if st.upload_algorithms[id] == "crc32":
+            var listed_crc = _xml_text(entry, "ChecksumCRC32")
+            if listed_crc.byte_length() == 0:
+                return _error(400, "Bad Request", "InvalidRequest", False)
+            if listed_crc != st.part_checksums[found]:
+                return _error(400, "Bad Request", "InvalidPart", False)
         whole.extend(Span(st.part_bodies[found]))
     st.upload_open[id] = False
     st.completed += 1

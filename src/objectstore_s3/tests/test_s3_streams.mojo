@@ -1,6 +1,7 @@
 # The streamed GET and PUT (stream.mojo) against komira's fake S3: a body
 # larger than the pieces passes through them, and what each verb sends
-# and refuses.
+# and refuses. The fake holds each body to its checksum as S3 does, so a
+# body sent with a checksum that is not its own is refused.
 #
 # The pieces are 1 MiB: a GET is read in 2 of them, a PUT drawn into 5 (a
 # part of 5 MiB, S3's smallest). Most tests reach the process's shared fake
@@ -250,6 +251,24 @@ def test_a_sink_error_is_raised_unchanged_and_its_piece_given_back() raises:
 
 
 # ---- what a PUT sends ----------------------------------------------------------
+
+
+def test_a_put_of_more_than_one_piece_is_stored_by_a_fake_that_checks_its_checksums() raises:
+    # The fake answers a body whose x-amz-checksum-crc32 is not its own 400
+    # BadDigest, as S3 does, and an upload made with CRC32 a part or a
+    # completion without each part's checksum.
+    var store = _store("lake", _mk_recording)
+    var whole = _pattern(2 * _MIB + 3, 9)
+    var one = _Source(whole.copy())
+    var meta = store.put_stream(Path.parse("whole"), WritePrecondition.none(), 70000, one)
+    assert_equal(meta.size, Int64(len(whole)))
+    assert_true(_same(_read(store, "whole"), whole), "the object is not the body")
+    var parted = _pattern(2 * _PART + 3 * _MIB + 1, 10)
+    var many = _Source(parted.copy())
+    meta = store.put_stream(Path.parse("parted"), WritePrecondition.if_none_match_star(), 70000, many)
+    assert_equal(meta.size, Int64(len(parted)))
+    assert_true(_same(_read(store, "parted"), parted), "the object is not the body")
+    assert_equal(_writes(store), "created=1 open=0 parts_held=0 completed=1 aborted=0 puts=1 deletes=0")
 
 
 def test_a_body_that_ends_before_the_pieces_fill_is_one_put_object() raises:
@@ -526,6 +545,7 @@ def main() raises:
     test_a_get_larger_than_the_window_passes_through_its_pieces()
     test_a_put_larger_than_the_pieces_holds_at_most_n_pieces()
     test_a_sink_error_is_raised_unchanged_and_its_piece_given_back()
+    test_a_put_of_more_than_one_piece_is_stored_by_a_fake_that_checks_its_checksums()
     test_a_body_that_ends_before_the_pieces_fill_is_one_put_object()
     test_a_body_as_long_as_the_pieces_is_an_upload_of_one_part()
     test_an_empty_body_is_one_empty_put_object()
