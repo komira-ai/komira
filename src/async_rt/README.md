@@ -30,9 +30,10 @@ async code is built from, in one package:
   timer wheel; `SleepWheel`, whose `WheelSleeper` is retry's `Sleeper` on
   it), `spawner` (fork-join spawning, join handles, task scopes), `stream`
   (a `Stream[T]` trait and adapters), `morsel` (`MorselPool`) and `runtime`
-  (`PerCoreAsyncRuntime`, `Worker`, `UnixListener` and `UnixStream`,
-  `submit_blocking` for blocking work on the fixed I/O lane, `FixedLane`
-  for named lanes of fixed threads outside a runtime, and `NamedThread`).
+  (`PerCoreAsyncRuntime`, `Worker`, `TcpListener` and `TcpStream` over IPv4
+  and IPv6, `UnixListener` and `UnixStream`, `submit_blocking` for blocking
+  work on the fixed I/O lane, `FixedLane` for named lanes of fixed threads
+  outside a runtime, and `NamedThread`).
 - `work_stealing`: `WorkStealingRuntime`, unpinned workers that steal work,
   for a service that shares its host
   ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)); its tasks
@@ -193,6 +194,49 @@ def main() raises:
     assert_true(wait_readable(client_fd, Int32(-1), -1))
     close_fd(server_fd)
     close_fd(client_fd)
+```
+
+IPv6 TCP (`runtime/tcp_stream.mojo` over `reactor/socket_setup.mojo`): an
+address is its 16 bytes in network order (`inet6_loopback()` is `::1`);
+`TcpListener.bind_v6` and `TcpStream.connect_v6` are `bind` and `connect` on
+an AF_INET6 socket, with the same deadline and errors. `sockaddr_in6_bytes`
+lays out the `sockaddr_in6` they pass, and `socket_tcp6_nonblocking` and
+`bind_inet6` are the steps of `bind_v6`:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.socket_setup import (
+    bind_inet6,
+    close_fd,
+    getsockname_port,
+    inet6_loopback,
+    sockaddr_in6_bytes,
+    socket_tcp6_nonblocking,
+)
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.tcp_stream import TcpListener, TcpStream
+
+
+def main() raises:
+    var sa = sockaddr_in6_bytes(inet6_loopback(), UInt16(443))
+    assert_equal(Int(sa[3]), 0xBB)  # the port, network order
+    assert_equal(Int(sa[23]), 1)  # the last address byte of ::1
+
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var listener = TcpListener.bind_v6(inet6_loopback(), port=UInt16(0), backlog=Int32(1))
+    var client = TcpStream.connect_v6[NoopSink](reactor, inet6_loopback(), listener.local_port())
+    var server = listener.accept[NoopSink](reactor)
+    _ = server^
+    _ = client^
+    _ = listener^
+    _ = rt^
+
+    var fd = socket_tcp6_nonblocking()
+    bind_inet6(fd, inet6_loopback(), UInt16(0))
+    assert_true(getsockname_port(fd) > UInt16(0))
+    close_fd(fd)
 ```
 
 Reading the errno of a retried non-blocking connect by the platform's own
@@ -702,8 +746,8 @@ def main() raises:
 
 The runtime conforms to `Runtime`: `worker_count` is fixed at start,
 `poll_completions` polls the shared reactor once if no worker holds its
-driver (with nothing registered it finds no event), and until the timer
-wheel comes the timer calls are stubs. `is_finished` asks whether
+driver (with nothing registered it finds no event), and the timer calls move
+and read the runtime's one timer wheel, which never moves back. `is_finished` asks whether
 a join would return at once. `metrics()` gives each worker a histogram of how
 long its tasks waited on a queue, bucketed by `ready_wait_bucket`:
 
@@ -742,8 +786,9 @@ def main() raises:
     )
     assert_equal(rt.worker_count(), 3)
     assert_equal(rt.poll_completions(0, Int32(0)), 0)  # nothing registered
-    rt.timer_advance(0, Int64(1000))  # no timer wheel yet
-    assert_equal(rt.timer_now_ns(0), Int64(0))
+    var start = rt.timer_now_ns(0)  # the time the runtime started
+    rt.timer_advance(0, start + Int64(1000))
+    assert_equal(rt.timer_now_ns(0), start + Int64(1000))
 
     var waiting = rt.spawn(Wait(1))
     assert_false(waiting.is_finished())
@@ -861,6 +906,82 @@ def main() raises:
     _ = taken^  # drop a registration before its descriptor closes
     _ = pair^
     _ = quiet^
+```
+
+A task waits for a deadline on a `Timer` of the shared reactor: it takes an
+entry of the registration table, so timers and registrations share
+`max_registrations`. The task parks on the timer, and whichever worker holds
+the driver fires it, in a wait that lasts until the next deadline or in the
+maintenance poll of a busy worker; a deadline that has passed fires at the
+next turn. `timer_advance` moves the wheel's time by hand. Dropping a timer
+takes it off the wheel: its task is not woken by it after that.
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from clock.clock import now_ns
+from async_rt.runtime.wake_primitives import cpu_pause
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.shared_reactor import SharedReactor
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import StealableTask, TaskStep
+from async_rt.work_stealing.timers import Timer
+
+struct Nap(StealableTask):
+    comptime Output = Int
+    var reactor: SharedReactor
+    var after_ns: Int64
+    var timer: Optional[Timer]
+    var steps: Int
+
+    def __init__(out self, reactor: SharedReactor, after_ns: Int64):
+        self.reactor = reactor.clone()
+        self.after_ns = after_ns
+        self.timer = Optional[Timer]()
+        self.steps = 0
+
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
+        self.steps += 1
+        if not self.timer:
+            var deadline = Int64(now_ns()) + self.after_ns
+            try:
+                self.timer = Optional[Timer](Timer(self.reactor, deadline_ns=deadline))
+            except e:
+                return TaskStep[Int].error(String(e))  # the table is full
+        if self.timer.value().park(io):
+            return TaskStep[Int].parked()  # the turn that fires it wakes the task
+        return TaskStep[Int].done(self.steps)  # it has fired
+
+
+def main() raises:
+    var rt = WorkStealingRuntime[Nap](
+        WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
+            max_registrations=4, max_tasks=4, worker_threads=Optional[Int](2)
+        )
+    )
+    var reactor = rt.reactor()
+    var hour = Int64(3_600_000_000_000)
+    var long = rt.spawn(Nap(reactor, after_ns=hour))
+    while rt.metrics().registrations != 1:  # its step has set its timer
+        cpu_pause()
+    while rt.metrics().parked_workers != 2:  # and has returned: it is parked
+        cpu_pause()
+
+    var short = rt.spawn(Nap(reactor, after_ns=Int64(2_000_000)))  # 2 ms
+    var napped = short^.join()
+    var steps = napped.take_value()
+    # It parked once and the driver fired it: 2 steps; or its thread was held
+    # past the deadline before the park, which then found it fired: 1.
+    assert_true(steps == 1 or steps == 2)
+
+    rt.timer_advance(0, rt.timer_now_ns(0) + 2 * hour)  # no one waits an hour
+    var woke = long^.join()
+    assert_equal(woke.take_value(), 2)
+    _ = rt^  # keep the runtime alive until the joins have returned
 ```
 
 Blocking work (file I/O, file-system requests, hashing a large buffer) goes

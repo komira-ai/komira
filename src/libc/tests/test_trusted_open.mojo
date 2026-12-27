@@ -8,11 +8,18 @@
 # O_NONBLOCK the open would block forever and the test would never end); a
 # directory is refused as `NOT_REGULAR`; a file owned by another uid than
 # the rule's is refused as `OWNER`; a file whose mode has a bit the rule
-# forbids, or lacks one it requires, is refused as `MODE`, the set-user-id
-# bit included. A file of the right owner and mode opens, and the
-# descriptor holds that file (same inode as the path). A missing path and
-# a path holding a NUL byte are `SYSTEM` refusals with the errno. Every
-# refusal is checked by its exact text.
+# forbids, or lacks one it requires, is refused as `MODE`, the sticky bit
+# and the set-user-id bit included. A file of the right owner and mode
+# opens, and the descriptor holds that file (same inode as the path). A
+# missing path and a path holding a NUL byte are `SYSTEM` refusals with the
+# errno. Every refusal is checked by its exact text.
+#
+# The set-user-id case needs a file that carries the bit, and a file system
+# may drop it on chmod without an error (the macOS workers' scratch volume
+# keeps 0o1600 but turns 0o4600 into 0o600). `main` makes such a file first;
+# where the bit is not kept the case prints `SKIP <test>: <reason>` and is
+# skipped. The sticky bit, which both kernels keep on a regular file, is the
+# forbidden high bit every platform runs.
 #
 # The rules are the two hostkeeper reads files with: the owner's file that
 # nobody else may write (forbidden 0o022), and the secret file of mode
@@ -206,16 +213,36 @@ def test_the_secret_rule_takes_0600_and_0400_only() raises:
         "open_trusted('" + readable + "'): mode 0o644 has bits 0o44 the rule"
         " forbids",
     )
-    var setuid = _file(d, "setuid", 0o4600)
+    var sticky = _file(d, "sticky", 0o1600)
     assert_equal(
-        String(_refusal(setuid, _secret_rule())),
-        "open_trusted('" + setuid + "'): mode 0o4600 has bits 0o4000 the rule"
+        String(_refusal(sticky, _secret_rule())),
+        "open_trusted('" + sticky + "'): mode 0o1600 has bits 0o1000 the rule"
         " forbids",
     )
     var owner_rw = _file(d, "owner_rw", 0o600)
     assert_true(open_trusted(owner_rw, _secret_rule()).is_valid(), owner_rw)
     var owner_r = _file(d, "owner_r", 0o400)
     assert_true(open_trusted(owner_r, _secret_rule()).is_valid(), owner_r)
+
+
+def test_a_set_user_id_file_is_refused_by_the_secret_rule() raises:
+    var d = _scratch("setuid")
+    var setuid = _file(d, "setuid", 0o4600)
+    var e = _refusal(setuid, _secret_rule())
+    assert_true(e.refusal == TrustRefusal.MODE, String(e))
+    assert_equal(
+        String(e),
+        "open_trusted('" + setuid + "'): mode 0o4600 has bits 0o4000 the rule"
+        " forbids",
+    )
+
+
+def _set_user_id_kept() raises -> Bool:
+    """Whether chmod keeps the set-user-id bit of a regular file under
+    $TEST_TMPDIR: some file systems drop it without an error."""
+    var d = _scratch("setuid_probe")
+    var path = _file(d, "f", 0o4600)
+    return (lstat(path).value().mode & 0o4000) != 0
 
 
 def test_a_file_that_lacks_a_required_bit_is_refused() raises:
@@ -266,6 +293,7 @@ def test_a_missing_path_or_a_nul_is_a_system_refusal() raises:
 
 
 def main() raises:
+    var set_user_id_kept = _set_user_id_kept()
     var suite = TestSuite()
     suite.test[test_a_symbolic_link_is_refused_by_name]()
     suite.test[test_a_fifo_is_refused_without_waiting_for_a_writer]()
@@ -273,6 +301,14 @@ def main() raises:
     suite.test[test_a_file_of_another_owner_is_refused]()
     suite.test[test_a_file_others_may_write_is_refused]()
     suite.test[test_the_secret_rule_takes_0600_and_0400_only]()
+    suite.test[test_a_set_user_id_file_is_refused_by_the_secret_rule]()
+    if not set_user_id_kept:
+        print(
+            "SKIP test_a_set_user_id_file_is_refused_by_the_secret_rule: chmod"
+            " on the file system of TEST_TMPDIR does not keep the set-user-id"
+            " bit"
+        )
+        suite.skip[test_a_set_user_id_file_is_refused_by_the_secret_rule]()
     suite.test[test_a_file_that_lacks_a_required_bit_is_refused]()
     suite.test[test_a_file_of_the_right_owner_and_mode_opens_that_file]()
     suite.test[test_a_missing_path_or_a_nul_is_a_system_refusal]()

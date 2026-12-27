@@ -69,6 +69,10 @@
 # the step's `StepIo`; a try made with the budget spent does not run and
 # reports IO_YIELD.
 #
+# The reactor's state also holds its one timer wheel, behind the timer lock,
+# and `next_wake`, the time the driver will wake; timers.mojo has the timers
+# (`Timer`), which take entries of this table, and the driver's turn.
+#
 # Ownership. `SharedReactor` and `Registration` reach the reactor's state
 # through their own `ArcPointer` shares. The epoll set, the wake channel and
 # the table are freed with the last share, so a registration that outlives
@@ -86,6 +90,7 @@ from atomic_alias import (
     AtomicI64,
     AtomicU64,
 )
+from clock.clock import now_ns
 from containers.slab import Slab
 from sync import SpinMutex
 
@@ -131,6 +136,7 @@ from async_rt.runtime.wake_primitives import (
     drain_eventfd,
     write_eventfd,
 )
+from async_rt.timer.timer_wheel import TimerWheel
 from async_rt.work_stealing.step_io import StepIo
 
 
@@ -443,6 +449,14 @@ struct _ReactorState(Movable, Deinitable):
     # The buffers of a poll, used only by the driver's holder.
     var epoll_events: List[EpollEvent]
     var kqueue_events: List[KEvent]
+    # The timer lock, and what it guards (timers.mojo): the timer wheel, on
+    # the monotonic clock from the time the reactor was made; the time the
+    # driver will wake, `Int64.MAX` while no timer is set; and the entries
+    # cancelled on the wheel since it last dropped them.
+    var timer_lock: SpinMutex
+    var wheel: TimerWheel
+    var next_wake: Int64
+    var cancelled: Int
 
     def __init__(
         out self, poll_fd: Int32, wake_fd: Int32, max_registrations: Int
@@ -464,14 +478,17 @@ struct _ReactorState(Movable, Deinitable):
         self.events = _new_i64(Int64(0))
         self.epoll_events = List[EpollEvent](capacity=64)
         self.kqueue_events = List[KEvent](capacity=64)
+        self.timer_lock = SpinMutex()
+        self.wheel = TimerWheel(Int64(now_ns()))
+        self.next_wake = Int64.MAX
+        self.cancelled = 0
 
     def __deinit__(deinit self):
         _close_poll_set(self.poll_fd, self.wake_fd)
 
 
 def _take_entry(mut state: ArcPointer[_ReactorState]) raises -> Int:
-    """Take a free entry, ACTIVE with no readiness, and count it in use.
-    Returns its index; its generation is the one the word holds. Raises with
+    """Take a free entry and make it ACTIVE; returns its index. Raises with
     `RegistrationLimitError`'s message, and counts the refusal, when every
     entry is in use."""
     state[].free_lock.lock()
@@ -485,15 +502,13 @@ def _take_entry(mut state: ArcPointer[_ReactorState]) raises -> Int:
         var cur = entry.word[].load()
         var expected = cur
         if entry.word[].compare_exchange(
-            expected,
-            _pack(_generation(cur), _ACTIVE, UInt64(0), UInt64(_tick(cur))),
+            expected, _pack(_generation(cur), _ACTIVE, UInt64(0), UInt64(_tick(cur)))
         ):
-            break
-    _ = state[].registrations[].fetch_add(Int64(1))
-    return taken
+            return taken
 
 
 def _entry_generation(state: ArcPointer[_ReactorState], index: Int) -> UInt64:
+    """The generation of entry `index` now."""
     return _generation(state[].entries.get_mut_interior(index).word[].load())
 
 
@@ -612,13 +627,13 @@ struct SharedReactor(Movable):
             _kernel_add(self._state[].poll_fd, fd, UInt64(op_id))
         except e:
             _release_entry(self._state, taken)
-            _ = self._state[].registrations[].fetch_sub(Int64(1))
             raise Error(
                 "work-stealing runtime: registering descriptor "
                 + String(fd)
                 + " failed: "
                 + String(e)
             )
+        _ = self._state[].registrations[].fetch_add(Int64(1))
         return Registration(
             ArcPointer[_ReactorState](copy=self._state), taken, generation, fd
         )
@@ -630,6 +645,7 @@ struct SharedReactor(Movable):
         returned `_Completion` lives. Raises with `RegistrationLimitError`'s
         message when every entry is in use."""
         var taken = _take_entry(self._state)
+        _ = self._state[].registrations[].fetch_add(Int64(1))
         return _Completion(
             ArcPointer[_ReactorState](copy=self._state),
             taken,
