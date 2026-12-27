@@ -118,6 +118,7 @@ def main(args):
         "read_csv",
         "read_feather",
         "read_json",
+        "read_orc",
         "read_parquet",
         "read_sql",
         "read_sql_query",
@@ -276,6 +277,14 @@ def main(args):
     assert native.last_error(a) == want, native.last_error(a)
     engine_error(lambda: native.arrow_binding(a, gone), a, native, "bind")
     assert native.last_error(a).startswith("arrow ipc: '{}' cannot be opened: ".format(gone)), native.last_error(a)
+
+    # The ORC binding refuses a file whose footer it cannot read (the Parquet
+    # file here) and a file that is not there with the footer message naming
+    # the path, at step bind; both leave the context answering.
+    for path in (parquet, gone):
+        engine_error(lambda: native.orc_binding(a, path), a, native, "bind")
+        footer = "SQL bind error: read_orc('{}') cannot read the file's footer: ".format(path)
+        assert native.last_error(a).startswith(footer), native.last_error(a)
 
     # Bytes that are not a plan are refused by the decoder.
     engine_error(lambda: native.plan_render(a, b"\xff\xff\xff"), a, native)

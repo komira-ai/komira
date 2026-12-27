@@ -48,10 +48,9 @@
 # PLATFORM SPLIT (socket_io.mojo carries the full rationale):
 #   Linux — `MSG_NOSIGNAL` per send() call. MEASURED by this file.
 #   macOS — no such flag; `SO_NOSIGPIPE` per socket at fd creation.
-#           ⚠ UNVERIFIED: this repo's lanes are linux-x86_64 only, so the
-#           socket-syscall rows below are Linux-gated. The platform-agnostic
-#           rows (flag values, disjointness, set_nosigpipe contract) run
-#           everywhere and are the only macOS coverage that exists.
+#           The socket-syscall rows below are Linux-gated; the macOS arm is
+#           measured by tests/test_wrapped_socket_departed_peer.mojo, which
+#           runs on every platform (the post-merge macOS build runs it).
 # =============================================================================
 
 from std.ffi import external_call
@@ -427,9 +426,9 @@ def test_set_nosigpipe_contract() raises:
     Linux. It must never raise — it is called from inside an accept loop, where
     a hardening failure must not become a dropped connection.
 
-    ⚠ The macOS BEHAVIOUR (that SO_NOSIGPIPE actually suppresses the signal) is
-    UNVERIFIED: there is no macOS lane in this repo. What is asserted here is the
-    contract the Linux build depends on.
+    The macOS behaviour (that SO_NOSIGPIPE suppresses the signal) is asserted
+    by tests/test_wrapped_socket_departed_peer.mojo. What is asserted here is
+    the contract the Linux build depends on.
     """
     comptime if CompilationTarget.is_linux():
         var sv = _socketpair_unix_stream()
