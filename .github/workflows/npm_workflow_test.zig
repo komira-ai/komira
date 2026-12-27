@@ -28,6 +28,9 @@
 //!    passed;
 //!  - the examples on Linux: `test`, which the publish needs, runs the TypeScript examples against the package
 //!    installed from a registry (//node/docs/tasks:install_from_registry) from the build job's stamp;
+//!  - the tests that load libkomira: `test`, and `build-macos-arm64` before the set's build, list them from the
+//!    build graph (release/libkomira_tests.bxl) and run that list, with no step they may skip or pass over, so a
+//!    failing one stops the publish, or the macOS package;
 //!  - the gate: `build` reads release/npm_publish.txt with `npm_smoke gate` in the step `gate`, and its output
 //!    `publish` is that step's, so the publish cannot run while the file says off;
 //!  - the publish: `publish` is the only job that runs `npm_smoke publish`, with the set the build kept, and it
@@ -93,6 +96,11 @@ const MAC_INSTALL_TEST = "          args: build --target-platforms komira//tools
 /// test's configuration.
 const MAC_EXAMPLES = "          args: build --target-platforms komira//tools/build/platforms:darwin-arm64 -c komira_release.mac_tree=true -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks:install_from_registry_macos_arm64";
 /// The same on Linux, in the test job.
+/// The tests that load libkomira: the list of the build graph, then the run of that list.
+const LOADERS_LIST = "        run: ./buck2 bxl //release/libkomira_tests.bxl:labels > \"$RUNNER_TEMP/libkomira_tests.txt\"";
+const LOADERS_RUN = "          args: test --build-default-info @${{ runner.temp }}/libkomira_tests.txt";
+const MAC_LOADERS_LIST = "        run: ./buck2 bxl --target-platforms komira//tools/build/platforms:darwin-arm64 //release/libkomira_tests.bxl:labels > \"$RUNNER_TEMP/libkomira_tests.txt\"";
+const MAC_LOADERS_RUN = "          args: test --target-platforms komira//tools/build/platforms:darwin-arm64 --build-default-info @${{ runner.temp }}/libkomira_tests.txt";
 const LINUX_EXAMPLES = "          args: build -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks:install_from_registry";
 const MAC_SET_BUILD = "          args: build -c komira_release.mac_tree=true -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} -c komira.release_revision=${{ github.sha }} -c komira.release_run_id=gh-${{ github.run_id }} -c komira.release_attempt=${{ github.run_attempt }} //release:npm_packages_macos_arm64 --out ${{ runner.temp }}/npm/macos-set";
 const MAC_KEEP = "          name: npm-set-macos-arm64-${{ github.sha }}";
@@ -247,6 +255,26 @@ fn macosRefusal(job: []const []const u8) ?[]const u8 {
     return null;
 }
 
+/// Null if `job` lists the tests that load libkomira and then runs that list, else the refusal.
+fn loadersRefusal(ar: std.mem.Allocator, job: []const []const u8, name: []const u8, list: []const u8, run: []const u8) !?[]const u8 {
+    const listed = indexOfLine(job, list) orelse return try std.fmt.allocPrint(ar, "npm.yml: {s} does not list the tests that load libkomira from the build graph (//release/libkomira_tests.bxl:labels)", .{name});
+    const ran = indexOfLine(job, run) orelse return try std.fmt.allocPrint(ar, "npm.yml: {s} does not run the listed tests that load libkomira (test --build-default-info)", .{name});
+    if (!(listed < ran)) return try std.fmt.allocPrint(ar, "npm.yml: {s} runs the tests that load libkomira before it listed them", .{name});
+    return null;
+}
+
+/// Null if the job `test` runs the tests that load libkomira with no step it may skip or pass over, else the refusal.
+fn testJobRefusal(ar: std.mem.Allocator, job: []const []const u8) !?[]const u8 {
+    if (try loadersRefusal(ar, job, "test", LOADERS_LIST, LOADERS_RUN)) |why| return why;
+    if (mentions(job, "continue-on-error")) return "npm.yml: test has continue-on-error: a failed test would leave the job green and the packages published";
+    for (job, 0..) |line, i| {
+        if (indentOf(line) < 6 or !std.mem.startsWith(u8, std.mem.trimLeft(u8, line, " "), "if:")) continue;
+        if (!(std.mem.eql(u8, line, STOP_IF) and i > 0 and std.mem.eql(u8, job[i - 1], STOP_STEP)))
+            return "npm.yml: a step of test has a condition: only Stop buck2 runs always(), and no test is skipped";
+    }
+    return null;
+}
+
 /// Null if staged test `name` downloads the set the publish took, then the staged version from the registry, and
 /// then builds `examples` (its target, the label as `what` names it) with no step it may skip or pass over, else
 /// the refusal.
@@ -324,7 +352,11 @@ pub fn check(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
             if (!ok) return try std.fmt.allocPrint(ar, "npm.yml: {s} names the set with the macOS package other than as its keeper (build-macos-arm64) or the publish's choice", .{w.name});
         }
     }
-    if (macosRefusal((try jobLines(ar, text, MACOS_JOB)).?)) |why| return why;
+    const mac_job = (try jobLines(ar, text, MACOS_JOB)).?;
+    if (macosRefusal(mac_job)) |why| return why;
+    if (try loadersRefusal(ar, mac_job, MACOS_JOB, MAC_LOADERS_LIST, MAC_LOADERS_RUN)) |why| return why;
+    if (!(indexOfLine(mac_job, MAC_LOADERS_RUN).? < indexOfLine(mac_job, MAC_SET_BUILD).?)) return "npm.yml: build-macos-arm64 builds the set with the macOS package before the tests that load libkomira passed";
+    if (try testJobRefusal(ar, (try jobLines(ar, text, "test")).?)) |why| return why;
     if (!has((try jobLines(ar, text, "test")).?, LINUX_EXAMPLES)) return "npm.yml: test does not run the TypeScript examples against the package installed from a registry (//node/docs/tasks:install_from_registry) from the build job's stamp";
     if (try stagedRefusal(ar, (try jobLines(ar, text, STAGED_JOB)).?, STAGED_JOB, STAGED_EXAMPLES, "//node/docs/tasks:install_from_npmjs")) |why| return why;
     if (try stagedRefusal(ar, (try jobLines(ar, text, STAGED_MAC_JOB)).?, STAGED_MAC_JOB, STAGED_MAC_EXAMPLES, "//node/docs/tasks:install_from_npmjs_macos_arm64 for darwin-arm64")) |why| return why;
@@ -536,6 +568,44 @@ test "the macOS job keeps its set only after its install test passed on the farm
     try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "      - name: the install test of the macOS package on each pinned Node.js, on the farm's macOS workers\n", "      - name: the install test of the macOS package on each pinned Node.js, on the farm's macOS workers\n        continue-on-error: true\n"), "npm.yml: build-macos-arm64 has continue-on-error: a failed install test would leave the job green and the set kept");
     try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "      - name: the install test of the macOS package on each pinned Node.js, on the farm's macOS workers\n", "      - name: the install test of the macOS package on each pinned Node.js, on the farm's macOS workers\n        if: false\n"), "npm.yml: a step of build-macos-arm64 has a condition: only Stop buck2 runs always(), and no step of the install test or the set is skipped");
     try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "      - name: build the npm packages with the macOS package\n", "      - name: build the npm packages with the macOS package\n        if: always()\n"), "npm.yml: a step of build-macos-arm64 has a condition: only Stop buck2 runs always(), and no step of the install test or the set is skipped");
+}
+
+test "the test job and the macOS job run the tests that load libkomira, listed from the build graph, before anything is published" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const text = try read(ar);
+    const Job = struct { name: []const u8, list: []const u8, run: []const u8 };
+    for ([_]Job{
+        .{ .name = "test", .list = LOADERS_LIST, .run = LOADERS_RUN },
+        .{ .name = MACOS_JOB, .list = MAC_LOADERS_LIST, .run = MAC_LOADERS_RUN },
+    }) |j| {
+        const list = try std.mem.concat(ar, u8, &.{ j.list, "\n" });
+        const run = try std.mem.concat(ar, u8, &.{ j.run, "\n" });
+        const unlisted = try std.fmt.allocPrint(ar, "npm.yml: {s} does not list the tests that load libkomira from the build graph (//release/libkomira_tests.bxl:labels)", .{j.name});
+        const not_run = try std.fmt.allocPrint(ar, "npm.yml: {s} does not run the listed tests that load libkomira (test --build-default-info)", .{j.name});
+        // a list written by hand in place of the query
+        try expectRefused(ar, try editJob(ar, text, j.name, list, "        run: echo //src/komira:komira > \"$RUNNER_TEMP/libkomira_tests.txt\"\n"), unlisted);
+        // the list never run, or only built, which runs no mojo_test
+        try expectRefused(ar, try editJob(ar, text, j.name, run, "          args: build //src/so:libkomira\n"), not_run);
+        try expectRefused(ar, try editJob(ar, text, j.name, run, try std.mem.replaceOwned(u8, ar, run, "args: test ", "args: build ")), not_run);
+        // run before it is listed
+        const swapped = try editJob(ar, try editJob(ar, try editJob(ar, text, j.name, list, "        run: LIST\n"), j.name, run, list), j.name, "        run: LIST\n", run);
+        try expectRefused(ar, swapped, try std.fmt.allocPrint(ar, "npm.yml: {s} runs the tests that load libkomira before it listed them", .{j.name}));
+    }
+    // the macOS job over the Linux library
+    try expectRefused(ar, try editJob(ar, text, MACOS_JOB, MAC_LOADERS_RUN ++ "\n", LOADERS_RUN ++ "\n"), "npm.yml: build-macos-arm64 does not run the listed tests that load libkomira (test --build-default-info)");
+    // a failing test passed over, or the tests skipped, in the job `test`
+    const step = "      - name: the tests that load libkomira\n";
+    try expectRefused(ar, try editJob(ar, text, "test", step, step ++ "        continue-on-error: true\n"), "npm.yml: test has continue-on-error: a failed test would leave the job green and the packages published");
+    try expectRefused(ar, try editJob(ar, text, "test", step, step ++ "        if: false\n"), "npm.yml: a step of test has a condition: only Stop buck2 runs always(), and no test is skipped");
+    // the macOS set built before the tests ran
+    const job = try jobText(text, MACOS_JOB);
+    const tests_at = std.mem.indexOf(u8, job, "      - name: list the tests that load libkomira").?;
+    const set_at = std.mem.indexOf(u8, job, "      - name: build the npm packages with the macOS package").?;
+    const keep_at = std.mem.indexOf(u8, job, "      - name: the directory holds the set with the macOS package, stamped").?;
+    const moved = try std.mem.concat(ar, u8, &.{ job[0..tests_at], job[set_at..keep_at], job[tests_at..set_at], job[keep_at..] });
+    try expectRefused(ar, try std.mem.replaceOwned(u8, ar, text, job, moved), "npm.yml: build-macos-arm64 builds the set with the macOS package before the tests that load libkomira passed");
 }
 
 test "the macOS job builds its set only after the TypeScript examples passed against the macOS package installed from a registry" {

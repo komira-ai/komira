@@ -69,7 +69,9 @@
 //!    build-macos-arm64 runs on ubuntu, joins the farm
 //!    with the macOS worker set and hosts, `farm-qos: batch` and the tls literal, builds on a push to main,
 //!    asks TestPyPI only (one `present` step) after building the file name, and every Mac build and later
-//!    step but Stop buck2 carries exactly that gate; the list of the supported Pythons is built into the
+//!    step but Stop buck2 carries exactly that gate; it lists the tests that load libkomira from the build
+//!    graph (release/libkomira_tests.bxl) and runs them on the macOS workers before it makes the dist
+//!    directory; the list of the supported Pythons is built into the
 //!    smoke directory and the matrix written from it before TestPyPI is asked; the macOS smoke jobs run
 //!    the macOS driver, read the quickstart from the smoke artifact (no checkout) and are one job per entry
 //!    of their chain's matrix (promote-macos-arm64's for the PyPI one); promote-macos-arm64 and
@@ -662,6 +664,10 @@ fn checkStamp(ar: std.mem.Allocator, text: []const u8, name: []const u8) !?[]con
 
 /// Null if pypi.yml (`text`) holds the contract of the macOS wheel's nine jobs beside the Linux wheel's ten,
 /// two independent chains in one file, else the refusal. The exact job list is pypi_workflow_test.zig's.
+/// The tests that load libkomira, on the macOS workers: the list of the build graph, then the run of that list.
+const LOADERS_LIST = "        run: ./buck2 bxl --target-platforms komira//tools/build/platforms:darwin-arm64 //release/libkomira_tests.bxl:labels > \"$RUNNER_TEMP/libkomira_tests.txt\"";
+const LOADERS_RUN = "          args: test --target-platforms komira//tools/build/platforms:darwin-arm64 --build-default-info @${{ runner.temp }}/libkomira_tests.txt";
+
 fn checkPypiMacos(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     if (runsOnPullRequest(text)) return "pypi.yml runs on a pull request (pull_request, pull_request_target or merge_group): it builds the wheels on main alone";
     for (MACOS_JOBS) |name| {
@@ -802,6 +808,12 @@ fn checkPypiMacos(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
         if (has(step, "      - name: Stop buck2")) continue;
         if (!has(step, PRESENT_GATE)) return "a step of build-macos-arm64 after the present steps does not carry the present gate";
     }
+    // the tests that load libkomira, before the dist directory is made
+    const listed = lineAt(job, LOADERS_LIST) orelse return "build-macos-arm64 does not list the tests that load libkomira for macOS from the build graph (//release/libkomira_tests.bxl:labels)";
+    const ran = lineAt(job, LOADERS_RUN) orelse return "build-macos-arm64 does not run the listed tests that load libkomira on the macOS workers (test --build-default-info)";
+    const dist_at = lineAt(job, "        id: dist") orelse return "build-macos-arm64 has no dist step";
+    if (listed > ran) return "build-macos-arm64 runs the tests that load libkomira before it listed them";
+    if (ran > dist_at) return "build-macos-arm64 makes the dist directory before the tests that load libkomira passed";
     if (!has(job, "      version: ${{ steps.dist.outputs.version }}")) return "build-macos-arm64 does not publish the version of its dist step as its output";
     // the list of the Pythons the smoke jobs install: built into the smoke directory on every run, before TestPyPI is asked
     var list_at: ?usize = null;
@@ -1350,6 +1362,26 @@ test "an edit of the real pypi.yml that lets a Mac build start before the indexe
     try expectRefusedPypi(ar, try inJob(ar, text, "build-macos-arm64", "      - name: the macOS wheel read back\n" ++ PRESENT_GATE ++ "\n", "      - name: the macOS wheel read back\n"), "a Mac build of build-macos-arm64 does not carry the present gate");
     try expectRefusedPypi(ar, try replaced(ar, text, "//python/smoke:pypi_smoke_macos_arm64 --out", "//python:komira_wheel_macos_arm64[release] --out"), "exactly once");
     try expectRefusedPypi(ar, try inJob(ar, text, "build-macos-arm64", "      version: ${{ steps.dist.outputs.version }}\n", "      version: 0.1.0\n"), "does not publish the version");
+}
+
+test "pypi.yml's macOS build runs the tests that load libkomira on the macOS workers before it makes the dist directory" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const text = (try readPypi(ar)).text;
+    const job = "build-macos-arm64";
+    const list = LOADERS_LIST ++ "\n";
+    const run = LOADERS_RUN ++ "\n";
+    // a list written by hand; the list only built, which runs no mojo_test; the Linux library's tests
+    try expectRefusedPypi(ar, try inJob(ar, text, job, list, "        run: echo //src/komira:komira > \"$RUNNER_TEMP/libkomira_tests.txt\"\n"), "does not list the tests that load libkomira for macOS");
+    try expectRefusedPypi(ar, try inJob(ar, text, job, run, "          args: build @${{ runner.temp }}/libkomira_tests.txt\n"), "does not run the listed tests that load libkomira on the macOS workers");
+    try expectRefusedPypi(ar, try inJob(ar, text, job, run, "          args: test --build-default-info @${{ runner.temp }}/libkomira_tests.txt\n"), "does not run the listed tests that load libkomira on the macOS workers");
+    // each step whole: run before it is listed, and both after the dist directory is made
+    const list_step = "      - name: list the tests that load libkomira\n" ++ PRESENT_GATE ++ "\n" ++ list;
+    const run_step = "      - name: the tests that load libkomira on the macOS workers\n" ++ PRESENT_GATE ++ "\n" ++ BUCK2_FARM ++ "\n        with:\n" ++ run ++ ASSERT ++ "\n";
+    try expectRefusedPypi(ar, try inJob(ar, text, job, list_step ++ run_step, run_step ++ list_step), "runs the tests that load libkomira before it listed them");
+    const keep = "      - name: keep the dist directory\n";
+    try expectRefusedPypi(ar, try inJob(ar, try inJob(ar, text, job, list_step ++ run_step, ""), job, keep, list_step ++ run_step ++ keep), "makes the dist directory before the tests that load libkomira passed");
 }
 
 /// Fails unless the lines of the job release-macos in `text` are refused by checkAnalysisStep with `want`.
