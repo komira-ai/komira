@@ -369,6 +369,20 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
             s3express_session=s3express_session,
         )
 
+    def stream_signing(
+        mut self, bucket: String, resolved: ResolvedEndpoint
+    ) raises -> Tuple[AwsSigningTarget, AwsCredential]:
+        """Where `resolved` sends a request of `bucket`, and the credential
+        `_send` signs it with (a directory bucket's session, made now if the
+        cache holds none), for a send on another transport (stream.mojo)."""
+        var target = aws_signing_target(
+            resolved, self._config.region, String(S3_SERVICE), allow_s3express_session=True
+        )
+        var cred = self._creds.credentials()
+        if target.s3express_session:
+            cred = self._s3express_session(bucket, cred)
+        return (target^, cred^)
+
     def _s3express_session(
         mut self, bucket: String, account: AwsCredential
     ) raises -> AwsCredential:
