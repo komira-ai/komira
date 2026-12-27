@@ -31,6 +31,10 @@ What each test holds:
   8. A value its column's type cannot hold is refused naming the column,
      fatally; a `require` site names its TLS mode; a transport failure
      reads "the connection ended mid-COPY".
+  9. A `char(n)` (bpchar) value reads without its trailing spaces, as
+     DuckDB's postgres extension reads it: spaces inside the value, a
+     trailing tab and a non-ASCII letter stay, a value of spaces reads as
+     the empty string, and a varchar or text value keeps its trailing spaces.
 """
 
 from std.math import isnan
@@ -323,7 +327,7 @@ def test_every_type_and_a_row_of_nulls() raises:
     assert_equal(b.get_float64(0, 7), 2.5)
     assert_equal(b.get_text(0, 8), "héllo")
     assert_equal(b.get_text(0, 9), "")
-    assert_equal(b.get_text(0, 10), "ab  ")
+    assert_equal(b.get_text(0, 10), "ab")
     assert_equal(b.get_text(0, 11), "pg_class")
     var got = b.get_bytes(0, 12)
     assert_equal(len(got), 3)
@@ -686,6 +690,38 @@ def test_value_refusal_names_the_column() raises:
     print("  ok: a value refusal names its column; tls=require; transport")
 
 
+# =============================================================================
+# 9. A char(n) value without its padding
+# =============================================================================
+def test_a_bpchar_value_reads_without_its_trailing_spaces() raises:
+    # Five bpchar columns, then a varchar and a text column of the same bytes.
+    var oids: List[UInt32] = [1042, 1042, 1042, 1042, 1042, 1043, 25]
+    var mods: List[Int32] = [-1, -1, -1, -1, -1, -1, -1]
+    var s = _header(0, 0)
+    _tuple(s, 7)
+    _field(s, _enc_text("ab  "))
+    _field(s, _enc_text("   "))
+    _field(s, _enc_text(" a b "))
+    _field(s, _enc_text("ab\t "))
+    _field(s, _enc_text("é  "))
+    _field(s, _enc_text("ab  "))
+    _field(s, _enc_text("ab  "))
+    _trailer(s)
+    var frame = PgCopyFrame(_cols(oids, mods), _site(), 10)
+    assert_equal(_drain_all(frame, _answer(s, 7)), PG_COPY_READY)
+    var b = frame.take_batch()
+    assert_equal(b.row_count(), 1)
+    assert_equal(b.get_text(0, 0), "ab")
+    assert_equal(b.get_text(0, 1), "")
+    assert_false(b.is_null(0, 1), "a value of spaces is the empty string")
+    assert_equal(b.get_text(0, 2), " a b")
+    assert_equal(b.get_text(0, 3), "ab\t")
+    assert_equal(b.get_text(0, 4), "é")
+    assert_equal(b.get_text(0, 5), "ab  ")
+    assert_equal(b.get_text(0, 6), "ab  ")
+    print("  ok: a char(n) value reads without its trailing spaces")
+
+
 def main() raises:
     print("== db_postgres.wire PgCopyFrame ==")
     test_every_type_and_a_row_of_nulls()
@@ -698,4 +734,5 @@ def main() raises:
     test_copy_out_response_and_message_flow()
     test_server_error_reads_to_ready()
     test_value_refusal_names_the_column()
+    test_a_bpchar_value_reads_without_its_trailing_spaces()
     print("== PASSED ==")

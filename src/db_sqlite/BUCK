@@ -12,10 +12,13 @@ load(":buildrules.mojo.bzl", "mojo_package")
 # (table_reader.mojo) opens a file read-only and reads a table or a query
 # result into Arrow record batches, whole or projected, with bound arguments
 # and a row limit; its helpers are in reader_support.mojo and its argument value
-# type SqliteArg in sqlite_arg.mojo.
+# type SqliteArg in sqlite_arg.mojo. `SqliteTableWriter` (table_writer.mojo)
+# writes Arrow record batches into one table in one transaction through one
+# prepared INSERT; its type mapping and values are in writer_cells.mojo and its
+# failure mapping and small statements in writer_support.mojo.
 #
-# The welded tests are the reader's (tests/test_*.mojo, each building its database
-# files in the run's scratch directory); the driver's test is the standalone
+# The welded tests are the reader's and the writer's (tests/test_*.mojo, each building its
+# database files in the run's scratch directory); the driver's test is the standalone
 # :test_dbstorable_sqlite_crud below. The db contract suites run against it from
 # //src/tests/conformance/komira_db_conformance.
 #
