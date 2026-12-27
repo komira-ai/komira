@@ -212,7 +212,7 @@ GRAPH_JSON = r'''{
       "root": "src/http_server/src/http_server",
       "srcs": [
         {"path": "src/http_server/src/http_server/__init__.mojo", "sha256": "4a07e7abd8b1fbc848fd94915b0260750b4f7d8490198ce448d1598b6b320b27"},
-        {"path": "src/http_server/src/http_server/accept_loop.mojo", "sha256": "bed569bee5d03cfaa28a2778dac61b4a0d59660ab39cb7d34ed2512793c1b86e"},
+        {"path": "src/http_server/src/http_server/accept_loop.mojo", "sha256": "fad7f21ddc5c062f36e4dfc790ae29007c86b778eb12b522b7dbf8c2b4e5f2af"},
         {"path": "src/http_server/src/http_server/conn_limits.mojo", "sha256": "f0c2c7a08b57a5513cc02604ee5e66edbe73c5e51aeead3d3e520b4f75995cb1"},
         {"path": "src/http_server/src/http_server/connection.mojo", "sha256": "b1538d6a3eea0d63bfa8a9ca5429aaee2d8dae3a5908c6f0727bbcc16b82c3aa"},
         {"path": "src/http_server/src/http_server/dispatch.mojo", "sha256": "2bb1b39ec525be54222dd32f254374e4b9c3805fd2193a2c064758991741c7e9"},
@@ -2149,7 +2149,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/http_server/src/http_server",
       "srcs": [
         {"path": "src/http_server/src/http_server/__init__.mojo", "sha256": "4a07e7abd8b1fbc848fd94915b0260750b4f7d8490198ce448d1598b6b320b27"},
-        {"path": "src/http_server/src/http_server/accept_loop.mojo", "sha256": "bed569bee5d03cfaa28a2778dac61b4a0d59660ab39cb7d34ed2512793c1b86e"},
+        {"path": "src/http_server/src/http_server/accept_loop.mojo", "sha256": "fad7f21ddc5c062f36e4dfc790ae29007c86b778eb12b522b7dbf8c2b4e5f2af"},
         {"path": "src/http_server/src/http_server/conn_limits.mojo", "sha256": "f0c2c7a08b57a5513cc02604ee5e66edbe73c5e51aeead3d3e520b4f75995cb1"},
         {"path": "src/http_server/src/http_server/connection.mojo", "sha256": "b1538d6a3eea0d63bfa8a9ca5429aaee2d8dae3a5908c6f0727bbcc16b82c3aa"},
         {"path": "src/http_server/src/http_server/dispatch.mojo", "sha256": "2bb1b39ec525be54222dd32f254374e4b9c3805fd2193a2c064758991741c7e9"},
@@ -4083,7 +4083,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/http_server/src/http_server",
       "srcs": [
         {"path": "src/http_server/src/http_server/__init__.mojo", "sha256": "4a07e7abd8b1fbc848fd94915b0260750b4f7d8490198ce448d1598b6b320b27"},
-        {"path": "src/http_server/src/http_server/accept_loop.mojo", "sha256": "bed569bee5d03cfaa28a2778dac61b4a0d59660ab39cb7d34ed2512793c1b86e"},
+        {"path": "src/http_server/src/http_server/accept_loop.mojo", "sha256": "fad7f21ddc5c062f36e4dfc790ae29007c86b778eb12b522b7dbf8c2b4e5f2af"},
         {"path": "src/http_server/src/http_server/conn_limits.mojo", "sha256": "f0c2c7a08b57a5513cc02604ee5e66edbe73c5e51aeead3d3e520b4f75995cb1"},
         {"path": "src/http_server/src/http_server/connection.mojo", "sha256": "b1538d6a3eea0d63bfa8a9ca5429aaee2d8dae3a5908c6f0727bbcc16b82c3aa"},
         {"path": "src/http_server/src/http_server/dispatch.mojo", "sha256": "2bb1b39ec525be54222dd32f254374e4b9c3805fd2193a2c064758991741c7e9"},

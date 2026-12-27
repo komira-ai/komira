@@ -817,7 +817,13 @@ def serve_read_round_tls(
                     keep_alive = False
                     break
 
-            if outcome.connection_close or last:
+            # Two tests rather than `connection_close or last`: for that `or` the compiler
+            # merges the two operands in a form the branch-coverage classifier cannot read
+            # as a short-circuit, so it could not classify this function.
+            if outcome.connection_close:
+                keep_alive = False
+                break
+            if last:
                 keep_alive = False
                 break
 
