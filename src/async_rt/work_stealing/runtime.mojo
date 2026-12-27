@@ -9,7 +9,10 @@
 # nothing. tokio's multi-thread scheduler is the model; the worker loop is
 # worker.mojo, the parking idle.mojo.
 #
-#   var rt = WorkStealingRuntime[MyTask](WorkStealingConfig(max_tasks=1024))
+#   var rt = WorkStealingRuntime[MyTask](
+#       WorkStealingConfig(max_registrations=4096, max_tasks=1024)
+#   )
+#   var reg = rt.reactor().register(fd)  # a descriptor, for a task to own
 #   var handle = rt.spawn(MyTask(...))   # raises TaskLimitError past max_tasks
 #   var outcome = handle^.join()         # from a thread outside the runtime
 #
@@ -19,10 +22,13 @@
 #
 # What this step has, and what it has not yet (the design's "Order of work"):
 #
-#   - Tasks only yield or finish. There is no I/O: `poll_completions`
-#     returns 0 and a parking worker has no driver to take (step 5), and
-#     `timer_advance` and `timer_now_ns` are stubs, as on the other
-#     conformers (step 6).
+#   - I/O goes through the shared reactor (shared_reactor.mojo): a task
+#     reads and writes through a `Registration` and parks in its waiter
+#     field; the workers take turns at the driver (worker.mojo). A
+#     `Registration` is made from `reactor()`, by any thread. A step is
+#     handed the worker's `StepIo`, with the cooperative budget.
+#   - `timer_advance` and `timer_now_ns` are stubs, as on the other
+#     conformers, until the timers come (step 6).
 #   - Every spawn comes from outside the workers and goes to the global
 #     queue. A spawn inside a step, to the LIFO slot of its worker, needs a
 #     step that is handed its worker (step 9).
@@ -33,16 +39,21 @@
 # Bounds. The number of tasks alive is at most `max_tasks`: past it `spawn`
 # raises `TaskLimitError` at once, and nothing is queued. That is the only
 # place the runtime refuses a task; a push to a queue never fails ("Why a
-# wake never fails"). The workers, the rings and the counters are made once,
-# at start, and never grow.
+# wake never fails"). The registrations in use are at most
+# `max_registrations`: past it `register` raises with
+# `RegistrationLimitError`'s message. The workers, the rings, the task slots,
+# the registration table and the counters are made once, at start, and never
+# grow.
 #
 # Shutdown (`signal_shutdown_all`, or dropping the runtime): every worker
 # stops after its current step and its thread is joined; then every task
 # still in a queue ends CANCELLED without another step. A task that parked
 # with nothing to wake it never completes; its join gives CANCELLED once the
-# runtime has shut down, and it stays counted in `live_tasks`. A spawn after
-# shutdown ends its task CANCELLED at once, as tokio's does, once it has a
-# slot: with `max_tasks` such parked tasks it raises `TaskLimitError`.
+# runtime has shut down, and it stays counted in `live_tasks`; the runtime
+# drops its own reference to it. A spawn after shutdown ends its task
+# CANCELLED at once, as tokio's does, once it has a slot: with `max_tasks`
+# such parked tasks it raises `TaskLimitError`. A cancel after shutdown
+# ends a task that is not complete CANCELLED at once.
 # =============================================================================
 
 from std.memory import ArcPointer
@@ -81,6 +92,7 @@ from async_rt.work_stealing.metrics import (
     WorkerMetrics,
     _WorkerCounters,
 )
+from async_rt.work_stealing.shared_reactor import SharedReactor
 from async_rt.work_stealing.task_cell import (
     OUTCOME_CANCELLED,
     Notified,
@@ -90,11 +102,25 @@ from async_rt.work_stealing.task_cell import (
 )
 from async_rt.work_stealing.worker import (
     _Shared,
+    _TOKENS_PER_POLL,
     _WorkerCore,
     _join_worker_thread,
     _start_worker_thread,
     _task_completed,
 )
+
+
+# Who holds the driver while a thread outside the workers polls it
+# (`poll_completions`); the workers hold it as their index.
+comptime _DRIVER_OUTSIDE: Int = -2
+
+
+def _timeout_ms(timeout_us: Int32) -> Int32:
+    """`timeout_us` in whole milliseconds, rounded up, as the poll takes
+    them; -1 (no limit) for any negative value."""
+    if timeout_us < 0:
+        return Int32(-1)
+    return Int32((Int(timeout_us) + 999) // 1000)
 
 
 struct TaskLimitError(Copyable, Movable, Writable):
@@ -118,17 +144,25 @@ struct WorkStealingConfig(Copyable, Movable):
     """The sizes a `WorkStealingRuntime` starts with, from the service's
     config.
 
-    `max_tasks` is the most tasks alive at once; it has no default (the
-    design leaves the default open). `worker_threads` is the worker count;
-    without it the count is `host_probe.service_worker_count()`: the logical
-    CPUs of the process's affinity mask, capped by its cgroup quota."""
+    `max_registrations` is the size of the shared reactor's registration
+    table, at most `MAX_REGISTRATIONS` (shared_reactor.mojo). `max_tasks` is
+    the most tasks alive at once. Neither has a default (the design leaves
+    the defaults open). `worker_threads` is the worker count; without it the
+    count is `host_probe.service_worker_count()`: the logical CPUs of the
+    process's affinity mask, capped by its cgroup quota."""
 
+    var max_registrations: Int
     var max_tasks: Int
     var worker_threads: Optional[Int]
 
     def __init__(
-        out self, *, max_tasks: Int, worker_threads: Optional[Int] = None
+        out self,
+        *,
+        max_registrations: Int,
+        max_tasks: Int,
+        worker_threads: Optional[Int] = None,
     ):
+        self.max_registrations = max_registrations
         self.max_tasks = max_tasks
         self.worker_threads = worker_threads
 
@@ -152,6 +186,25 @@ struct WorkStealingJoinHandle[T: StealableTask](Movable, Deinitable):
     def is_finished(self) -> Bool:
         """Whether the task is complete; `join` then returns at once."""
         return self._task.state().is_complete()
+
+    def cancel(mut self):
+        """Cancel the task, from any thread: its next run ends it with the
+        outcome CANCELLED and runs no step, and the task is woken so that
+        run comes, even when it is parked. A task that is complete keeps its
+        outcome. After the runtime has shut down, a task that is not
+        complete ends CANCELLED here."""
+        var woken = self._task.cancel()
+        if not woken:
+            return
+        var task = woken.take()
+        if self._shared[].closed[].load() != Int32(0):
+            _end_cancelled(self._shared, task^)
+            return
+        task._mark_queued(now_ns())
+        var global_q = self._shared[].global_q.clone()
+        global_q.push(task^)
+        var idle = ArcPointer[_Idle](copy=self._shared[].idle)
+        _notify_one(idle)
 
     def join(var self) -> TaskOutcome[Self.T.Output]:
         """Wait for the task's outcome: DONE with its value, ERR with its
@@ -228,7 +281,10 @@ def _stop[T: StealableTask](
     _shut_down_idle(idle)
     for i in range(started):
         _ = _join_worker_thread(thread_ids[i])
-    # No worker thread runs now; this thread alone touches the queues.
+    # No worker thread runs now; this thread alone touches the queues. A
+    # cancel from a join handle can still push to the global queue until
+    # `closed` is set below; its task waits there, and its join gives
+    # CANCELLED.
     for i in range(len(cores)):
         while True:
             var task = cores[i].local.pop()
@@ -240,6 +296,9 @@ def _stop[T: StealableTask](
         if not task:
             break
         _end_cancelled(shared, task.take())
+    # A task still parked never runs again; drop the runtime's reference to
+    # it, so it lives only as long as its join handle.
+    shared[].slots.retire_all()
     shared[].closed[].store(Int32(1))
     _ = shared[].completions[].fetch_add(Int32(1))
     _ = wake_all_by_address(shared[].completions[])
@@ -271,11 +330,13 @@ struct WorkStealingRuntime[T: StealableTask](Runtime):
     var _stopped: Bool
 
     def __init__(out self, config: WorkStealingConfig) raises:
-        """Start the workers: `config.worker_threads` of them, or
+        """Make the shared reactor and start the workers:
+        `config.worker_threads` of them, or
         `host_probe.service_worker_count()`. Raises for a `max_tasks` below
-        1, for a `worker_threads` below 1 (`host_probe`'s message), and when
-        a worker thread cannot be started (after stopping the ones that
-        did)."""
+        1, for a `worker_threads` below 1 (`host_probe`'s message), for a
+        `max_registrations` outside `[1, MAX_REGISTRATIONS]`, when the
+        reactor's epoll set (kqueue) cannot be made, and when a worker
+        thread cannot be started (after stopping the ones that did)."""
         if config.max_tasks < 1:
             raise Error(
                 "work-stealing runtime: max_tasks must be at least 1"
@@ -288,8 +349,13 @@ struct WorkStealingRuntime[T: StealableTask](Runtime):
             n = service_worker_count(config.worker_threads)
         except e:
             raise Error(String(e))
+        var reactor: SharedReactor
+        try:
+            reactor = SharedReactor(max_registrations=config.max_registrations)
+        except e:
+            raise Error(String(e))
 
-        var idle = ArcPointer[_Idle](_Idle(n))
+        var idle = ArcPointer[_Idle](_Idle(n, reactor.clone()))
         var global_q = GlobalQueue[Self.T]()
         var locals = Slab[LocalQueue[Self.T]].with_capacity(n)
         for _ in range(n):
@@ -311,6 +377,7 @@ struct WorkStealingRuntime[T: StealableTask](Runtime):
                 rings^,
                 global_q.clone(),
                 counters^,
+                reactor^,
             )
         )
         var cores = Slab[_WorkerCore[Self.T]].with_capacity(n)
@@ -381,6 +448,7 @@ struct WorkStealingRuntime[T: StealableTask](Runtime):
         if not _claim_task_slot(self._shared):
             raise TaskLimitError(self._shared[].max_tasks)
         var task = TaskRef[Self.T].new(body^)
+        task._set_waiter(self._shared[].slots.claim(task.clone()))
         var handle = WorkStealingJoinHandle[Self.T](
             task.clone(), ArcPointer[_Shared[Self.T]](copy=self._shared)
         )
@@ -394,6 +462,11 @@ struct WorkStealingRuntime[T: StealableTask](Runtime):
         _notify_one(self._idle)
         return handle^
 
+    def reactor(self) -> SharedReactor:
+        """A handle to the runtime's shared reactor, to register descriptors
+        with (`SharedReactor.register`). It may outlive the runtime."""
+        return self._shared[].reactor.clone()
+
     def metrics(self) -> WorkStealingMetrics:
         """A snapshot of the counters (metrics.mojo), read with atomic
         loads."""
@@ -406,11 +479,15 @@ struct WorkStealingRuntime[T: StealableTask](Runtime):
                 )
             )
         return WorkStealingMetrics(
+            driver_events=self._shared[].reactor._events(),
+            driver_polls=self._shared[].reactor._polls(),
             workers=workers^,
             global_queue_depth=self._shared[].global_q.len(),
             live_tasks=Int(self._shared[].live[].load()),
             spawn_refused=Int(self._shared[].spawn_refused[].load()),
             parked_workers=_parked_workers(self._idle),
+            registration_refused=self._shared[].reactor._refused(),
+            registrations=self._shared[].reactor._registrations(),
             searching_peak=_searching_peak(self._idle),
         )
 
@@ -435,12 +512,44 @@ struct WorkStealingRuntime[T: StealableTask](Runtime):
     def poll_completions(
         mut self, worker_idx: Int, timeout_us: Int32,
     ) raises -> Int:
-        """Runtime trait. The runtime has no reactor yet (step 5 of the
-        design), so there is nothing to poll: returns 0. A `worker_idx`
-        outside `[0, worker_count())` raises."""
+        """Runtime trait. One poll of the shared reactor from this thread, if
+        no one holds its driver: wait up to `timeout_us` (rounded up to
+        milliseconds; negative: no limit) for events, wake the tasks they
+        free onto the global queue, and return the events. Returns 0 at once
+        when a worker holds the driver, or the runtime has shut down. Every
+        worker shares the one reactor, so `worker_idx` only has to be in
+        `[0, worker_count())`; outside it, this raises. Raises when the poll
+        fails."""
         self._check_worker("poll_completions", worker_idx)
-        _ = timeout_us
-        return 0
+        if self._stopped:
+            return 0
+        var reactor = self._shared[].reactor.clone()
+        if not reactor._try_take_driver(_DRIVER_OUTSIDE):
+            return 0
+        var tokens = List[UInt64](capacity=_TOKENS_PER_POLL)
+        var events = 0
+        try:
+            events = reactor._poll(_timeout_ms(timeout_us), tokens)
+        except e:
+            reactor._release_driver()
+            raise Error(String(e))
+        reactor._release_driver()
+        for i in range(len(tokens)):
+            var found = self._shared[].slots.task(tokens[i])
+            if not found:
+                continue
+            var task = found.take()
+            var woken = task.wake()
+            if woken:
+                var queued = woken.take()
+                queued._mark_queued(now_ns())
+                self._global.push(queued^)
+        # Wake a parked worker even when no task was queued: while this
+        # thread held the driver a worker that parked could not take it, so
+        # perhaps no one waits in it now. The woken worker finds no task,
+        # parks again and takes the driver.
+        _notify_one(self._idle)
+        return events
 
     def timer_advance(
         mut self, worker_idx: Int, now_ns: Int64,

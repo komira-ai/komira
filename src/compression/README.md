@@ -50,21 +50,23 @@ A raw snappy block, compressed and decompressed by the snappy library this
 package links (from an installed package, the static archive
 `lib/libsnappy.a` it ships, linked into the program with libc++):
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from compression.snappy_block import snappy_compress_into, snappy_max_compressed_length
 from compression.snappy_block import snappy_uncompress_into, snappy_uncompressed_length
 
-var src: List[UInt8] = [104, 105, 104, 105, 104, 105, 104, 105, 104, 105, 104, 105]
-var packed = List[UInt8](length=snappy_max_compressed_length(len(src)), fill=0)
-var n = snappy_compress_into(Span(packed), Span(src))
-packed.resize(unsafe_uninit_length=n)
-assert_equal(snappy_uncompressed_length(Span(packed)), len(src))
 
-var out = List[UInt8](length=len(src), fill=0)  # the destination's length is its capacity
-assert_equal(snappy_uncompress_into(Span(out), Span(packed)), len(src))
-for i in range(len(src)):
-    assert_equal(out[i], src[i])
+def main() raises:
+    var src: List[UInt8] = [104, 105, 104, 105, 104, 105, 104, 105, 104, 105, 104, 105]
+    var packed = List[UInt8](length=snappy_max_compressed_length(len(src)), fill=0)
+    var n = snappy_compress_into(Span(packed), Span(src))
+    packed.resize(unsafe_uninit_length=n)
+    assert_equal(snappy_uncompressed_length(Span(packed)), len(src))
+
+    var out = List[UInt8](length=len(src), fill=0)  # the destination's length is its capacity
+    assert_equal(snappy_uncompress_into(Span(out), Span(packed)), len(src))
+    for i in range(len(src)):
+        assert_equal(out[i], src[i])
 ```
 
 The other codecs, each a round trip: zstd and the LZ4 frame (both linked into
@@ -73,45 +75,47 @@ bzip2 (libbz2) and xz (liblzma), both opened at run time, through the block
 API. From an installed package, each library opened at run time is the one
 its conda dependency put in the environment:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from compression.bzip2_buffer import BZIP2_DEFAULT_BLOCK_SIZE_100K, BZIP2_DEFAULT_WORK_FACTOR
 from compression.bzip2_buffer import bzip2_compress_into, bzip2_decompress_into
 from compression.compression_codecs import Gzip, Lz4Frame, Zstd
 from compression.xz_buffer import XZ_CHECK_CRC64, XZ_DEFAULT_MEMLIMIT, XZ_PRESET_DEFAULT
 from compression.xz_buffer import xz_compress_into, xz_decompress_into
 
-var src = List[UInt8]()
-for i in range(1000):
-    src.append(UInt8(97 + i % 7))
 
-var zstd_frame = Zstd[3].compress(Span(src))
-var gzip_stream = Gzip[6].compress(Span(src))
-var lz4_frame = Lz4Frame.compress(Span(src))
-var decoded = List[List[UInt8]]()
-decoded.append(Zstd[3].decompress(Span(zstd_frame), len(src)))
-decoded.append(Gzip[6].decompress(Span(gzip_stream), len(src)))
-decoded.append(Lz4Frame.decompress(Span(lz4_frame), len(src)))
+def main() raises:
+    var src = List[UInt8]()
+    for i in range(1000):
+        src.append(UInt8(97 + i % 7))
 
-var packed = List[UInt8](length=4096, fill=0)
-var n = bzip2_compress_into(
-    Span(packed), Span(src), BZIP2_DEFAULT_BLOCK_SIZE_100K, BZIP2_DEFAULT_WORK_FACTOR
-)
-var from_bzip2 = List[UInt8](length=len(src), fill=0)
-assert_equal(bzip2_decompress_into(Span(from_bzip2), Span(packed)[0:n]).value(), len(src))
-decoded.append(from_bzip2^)
+    var zstd_frame = Zstd[3].compress(Span(src))
+    var gzip_stream = Gzip[6].compress(Span(src))
+    var lz4_frame = Lz4Frame.compress(Span(src))
+    var decoded = List[List[UInt8]]()
+    decoded.append(Zstd[3].decompress(Span(zstd_frame), len(src)))
+    decoded.append(Gzip[6].decompress(Span(gzip_stream), len(src)))
+    decoded.append(Lz4Frame.decompress(Span(lz4_frame), len(src)))
 
-n = xz_compress_into(Span(packed), Span(src), XZ_PRESET_DEFAULT, XZ_CHECK_CRC64)
-var from_xz = List[UInt8](length=len(src), fill=0)
-assert_equal(
-    xz_decompress_into(Span(from_xz), Span(packed)[0:n], XZ_DEFAULT_MEMLIMIT).value(), len(src)
-)
-decoded.append(from_xz^)
+    var packed = List[UInt8](length=4096, fill=0)
+    var n = bzip2_compress_into(
+        Span(packed), Span(src), BZIP2_DEFAULT_BLOCK_SIZE_100K, BZIP2_DEFAULT_WORK_FACTOR
+    )
+    var from_bzip2 = List[UInt8](length=len(src), fill=0)
+    assert_equal(bzip2_decompress_into(Span(from_bzip2), Span(packed)[0:n]).value(), len(src))
+    decoded.append(from_bzip2^)
 
-for d in range(len(decoded)):
-    assert_equal(len(decoded[d]), len(src))
-    for i in range(len(src)):
-        assert_equal(decoded[d][i], src[i])
+    n = xz_compress_into(Span(packed), Span(src), XZ_PRESET_DEFAULT, XZ_CHECK_CRC64)
+    var from_xz = List[UInt8](length=len(src), fill=0)
+    assert_equal(
+        xz_decompress_into(Span(from_xz), Span(packed)[0:n], XZ_DEFAULT_MEMLIMIT).value(), len(src)
+    )
+    decoded.append(from_xz^)
+
+    for d in range(len(decoded)):
+        assert_equal(len(decoded[d]), len(src))
+        for i in range(len(src)):
+            assert_equal(decoded[d][i], src[i])
 ```
 
 A library missing from the host ends the process at its first use, because
@@ -119,22 +123,24 @@ the handle is opened in an initializer that cannot raise. A caller that must
 not die (libkomira) probes libz first, the one library a Parquet, CSV or JSON
 read or write opens; a missing library is a raise naming it:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from compression.codec_libraries import (
     codec_probe_sonames,
     probe_codec_libraries,
     probe_libraries,
 )
 
-assert_equal(len(codec_probe_sonames()), 1)  # libz
-probe_codec_libraries()
-var refused = String("")
-try:
-    probe_libraries([String("libkomira-no-such-codec.so.0")])
-except e:
-    refused = String(e)
-assert_true(refused.startswith("compression: cannot load libkomira-no-such-codec.so.0: "))
+
+def main() raises:
+    assert_equal(len(codec_probe_sonames()), 1)  # libz
+    probe_codec_libraries()
+    var refused = String("")
+    try:
+        probe_libraries([String("libkomira-no-such-codec.so.0")])
+    except e:
+        refused = String(e)
+    assert_true(refused.startswith("compression: cannot load libkomira-no-such-codec.so.0: "))
 ```
 
 ## Build files

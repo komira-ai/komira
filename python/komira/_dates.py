@@ -78,7 +78,11 @@ def article(word: str) -> str:
 
 
 def timestamp_unit(dtype: str) -> str | None:
-    """The unit of a `timestamp_<unit>` type name, or None."""
+    """The unit of a `timestamp_<unit>` type name, "us" for `timestamp` (the
+    plan's TIMESTAMP is microseconds, as DuckDB's is: docs/design/
+    query_semantics.md, "Timestamp units"), or None."""
+    if dtype == "timestamp":
+        return "us"
     return dtype[len("timestamp_") :] if dtype.startswith("timestamp_") else None
 
 
