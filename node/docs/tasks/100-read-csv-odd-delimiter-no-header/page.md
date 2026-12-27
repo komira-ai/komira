@@ -10,7 +10,7 @@ The whole program is [example.ts](example.ts), and what it prints is [expected_o
 - `scanCsv` reads the file when the frame is collected, with `collect()`; the frame runs on the default session, so the program makes no `Session`.
 - A delimiter is one ASCII character: `|`, `;`, a tab, or any other single ASCII character.
 - A file with no header line: `hasHeader: false` reads every line as a row, and names the columns `column0`, `column1`, ... (with eleven or more columns the index is padded to the same width: `column00`, `column01`, ..., `column10`). A quoted cell keeps its delimiter (`"Bo, Jr."`).
-- Skipping lines above the header is not read yet: `scanCsv` has no option for it. komira-ai/komira#2365 tracks it.
+- Skipping lines above the header is not read yet: `scanCsv` has no option for it. The Python frame reads it as pandas' `skiprows` (`komira.read_csv(..., skiprows=1)`), and the SQL page with `read_csv('<file>', skip = n)`.
 - `toArrow()` gives an `apache-arrow` `Table`. An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`.
 - Rows come back in no promised order unless the frame sorts them, so every frame that returns more than one row ends in `sort`.
 

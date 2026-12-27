@@ -68,36 +68,40 @@ Every example below runs as a test when the package is built.
 An amount in major units becomes a count of the currency's minor unit, and
 a value that is not a whole number of minor units is refused:
 
-```mojo
+```mojo module
 from crm import ERR_FRACTIONAL_AMOUNT, ERR_UNKNOWN_CURRENCY, parse_amount
 from std.testing import assert_equal
 
-assert_equal(parse_amount("1250.50", "EUR"), Int64(125050))
-assert_equal(parse_amount("1250", "JPY"), Int64(1250))
-assert_equal(parse_amount("0.125", "BHD"), Int64(125))
 
-var refusal = String()
-try:
-    _ = parse_amount("12.345", "USD")
-except e:
-    refusal = String(e)
-assert_equal(refusal, ERR_FRACTIONAL_AMOUNT)
+def main() raises:
+    assert_equal(parse_amount("1250.50", "EUR"), Int64(125050))
+    assert_equal(parse_amount("1250", "JPY"), Int64(1250))
+    assert_equal(parse_amount("0.125", "BHD"), Int64(125))
 
-try:
-    _ = parse_amount("10", "XAU")
-except e:
-    refusal = String(e)
-assert_equal(refusal, ERR_UNKNOWN_CURRENCY)
+    var refusal = String()
+    try:
+        _ = parse_amount("12.345", "USD")
+    except e:
+        refusal = String(e)
+    assert_equal(refusal, ERR_FRACTIONAL_AMOUNT)
+
+    try:
+        _ = parse_amount("10", "XAU")
+    except e:
+        refusal = String(e)
+    assert_equal(refusal, ERR_UNKNOWN_CURRENCY)
 ```
 
 A new dataset starts with one pipeline of six stages:
 
-```mojo
+```mojo module
 from crm import default_pipeline
 from std.testing import assert_equal
 
-var p = default_pipeline()
-assert_equal(len(p.stages), 6)
-assert_equal(p.stages[0].key, "qualification")
-assert_equal(p.stages[5].key, "closed_lost")
+
+def main() raises:
+    var p = default_pipeline()
+    assert_equal(len(p.stages), 6)
+    assert_equal(p.stages[0].key, "qualification")
+    assert_equal(p.stages[5].key, "closed_lost")
 ```
