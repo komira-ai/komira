@@ -59,6 +59,11 @@ older than ABI 1.12). No SQL text is written or read anywhere on this path.
   lines=True)` run the plan once and write its rows to a file through the same
   plan door, with a write target in the envelope (komira/_write.py); they
   return None. The format follows the verb, not the file's extension.
+- `to_sql` is not defined here: komira/_db.py defines it and attaches it to
+  the class, because it parses a connection string and a frame module does not
+  name SQL. It writes the plan's rows to a table of a SQLite file through the
+  same plan door, with a database table as the write target, and returns the
+  number of rows written.
 - No dunder runs a query, no attribute is a column, and a name the class does
   not define raises `AttributeError` (komira/_refusals.py).
 

@@ -312,7 +312,9 @@ def test_a_missing_partition_column_is_refused_by_name() raises:
     env.format_version = PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION
     # Wire numbers are engine codes + 1: parquet 1, snappy 1.
     env.write_target = Optional(
-        WireWriteTarget(out, WriteFormat(1), WriteCompression(1), [String("day")])
+        WireWriteTarget(
+            WriteFormat(1), WriteCompression(1), [String("day")], 1, Optional(out), None
+        )
     )
     var refusal = String("")
     try:
