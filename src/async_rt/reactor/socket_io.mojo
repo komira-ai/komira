@@ -76,30 +76,27 @@ def msg_dontwait() -> Int32:
 #           construction: it cannot be missed on an fd this module did not
 #           create, because it is a property of the CALL, not of the socket.
 #
-#   macOS   has NO MSG_NOSIGNAL. The equivalent is `SO_NOSIGPIPE` (0x1022), a
+#   macOS   has NO MSG_NOSIGNAL. The equivalent is `SO_NOSIGPIPE`, a
 #           PER-SOCKET option, so `msg_nosignal()` folds to 0 there and the work
-#           moves to `set_nosigpipe(fd)`, applied to every fd this reactor
-#           creates (`try_io_accept` below; `socket_setup.socket_tcp_nonblocking`).
-#           ⚠ SO_NOSIGPIPE is NOT inherited across accept(), which is exactly why
-#           `try_io_accept` sets it on each accepted fd instead of relying on the
-#           listener. ⚠ AND IT IS NOT COMPLETE: an fd created SOMEWHERE ELSE (a
-#           socketpair, a TLS library's own socket, a caller's fd) reaches
-#           `try_send` without it. On macOS such a caller must either call
-#           `set_nosigpipe(fd)` itself or install the process-level backstop
-#           `graceful_shutdown.ignore_sigpipe()`. On Linux neither is required.
+#           moves to `set_nosigpipe(fd)` (the C shim `komira_set_nosigpipe`,
+#           which takes the option's value from <sys/socket.h>). It is set on
+#           every socket this library makes or wraps: each fd `try_io_accept`
+#           accepts (SO_NOSIGPIPE is NOT inherited across accept()),
+#           `socket_setup.socket_tcp_nonblocking`, and every descriptor a
+#           caller hands to `TcpStream`, `UnixStream` or `UnixListener` (a
+#           socketpair end, a socket made by other code). A socket written
+#           with `try_send` through none of these (a raw fd passed straight to
+#           `try_io_write`) needs `set_nosigpipe(fd)` from its caller, or the
+#           process-level backstop `graceful_shutdown.ignore_sigpipe()`. On
+#           Linux neither is required.
 #
-# ⚠ THE macOS ARM IS UNVERIFIED. The test runners are linux-x86_64
-#   only, so the SO_NOSIGPIPE arm is asserted from the Darwin headers and reviewed, NOT measured. The Linux arm IS
-#   measured — tests/test_socket_write_no_sigpipe.mojo.
+# Both arms are measured: tests/test_socket_write_no_sigpipe.mojo (Linux) and
+# tests/test_wrapped_socket_departed_peer.mojo (every platform, a departed
+# peer on sockets the library wrapped but did not make).
 
 # MSG_NOSIGNAL — Linux-only send() flag: return EPIPE instead of raising
 # SIGPIPE. Verified against <sys/socket.h> on glibc/x86_64: 0x4000.
 comptime _MSG_NOSIGNAL_LINUX: Int32 = Int32(0x4000)
-
-# SO_NOSIGPIPE — the macOS per-socket equivalent (<sys/socket.h>: 0x1022).
-# Unused on Linux.
-comptime _SO_NOSIGPIPE_MACOS: Int32 = Int32(0x1022)
-comptime _SOL_SOCKET_MACOS: Int32 = Int32(0xFFFF)
 
 
 @always_inline
@@ -118,40 +115,24 @@ def msg_nosignal() -> Int32:
 
 
 def set_nosigpipe(fd: Int32) -> Bool:
-    """macOS: `setsockopt(SOL_SOCKET, SO_NOSIGPIPE, 1)` so a write to a departed
-    peer returns EPIPE instead of raising SIGPIPE. Linux: a NO-OP returning True
-    — `msg_nosignal()` already covers every send `try_send` issues.
+    """macOS: sets SO_NOSIGPIPE on the socket `fd`, so a write to a departed
+    peer returns EPIPE instead of raising SIGPIPE. Linux: sets nothing and
+    returns True — `msg_nosignal()` already covers every send `try_send`
+    issues.
 
-    Call on any socket fd created OUTSIDE this reactor that will be written
-    through `try_send` / `try_io_write`. The reactor's own fd factories
-    (`try_io_accept` here, `socket_setup.socket_tcp_nonblocking`) already call
-    it; SO_NOSIGPIPE is NOT inherited across `accept()`, which is why it is
-    applied per accepted fd rather than once on the listener.
+    `TcpStream`, `UnixStream`, `UnixListener`, `try_io_accept` and
+    `socket_setup.socket_tcp_nonblocking` call it on every socket they make or
+    wrap; call it yourself only on a socket written through `try_send` /
+    `try_io_write` without one of them.
 
-    Returns True on success (always, on Linux), False if the setsockopt failed.
-    Never raises: a caller in an accept loop must not be pushed into an error
-    path by a hardening call.
-
-    ⚠ UNVERIFIED on macOS — this repo's lanes are linux-x86_64 only.
+    Returns True on success (always, on Linux), and on macOS False when
+    setsockopt refused (a descriptor that is no socket, or -1). Never raises: a caller in an
+    accept loop or a constructor must not be pushed into an error path by it.
     """
-    comptime if CompilationTarget.is_macos():
-        if fd < Int32(0):
-            return False
-        # SAFETY: FFI-BOUNDARY. `optval` is a stack-local int32 the kernel only
-        # READS, for the duration of the syscall. No pointer escapes this fn.
-        var optval = Array[Int32, 1](fill=Int32(1))
-        var rc = external_call["setsockopt", Int32](
-            fd,
-            _SOL_SOCKET_MACOS,
-            _SO_NOSIGPIPE_MACOS,
-            optval.unsafe_ptr(),
-            UInt32(4),  # sizeof(int32)
-        )
-        return rc == Int32(0)
-    else:
-        # Linux: nothing to do. `try_send` passes MSG_NOSIGNAL on EVERY call,
-        # which is strictly more complete than a per-socket option.
-        return True
+    # FFI-BOUNDARY: `komira_set_nosigpipe` is the C shim of
+    # reactor/_posix_shim.c (komira_async_native); it takes a descriptor the
+    # caller keeps owning and returns 0 or -1 as an int. No pointer crosses.
+    return external_call["komira_set_nosigpipe", Int32](fd) == Int32(0)
 
 
 @always_inline
@@ -593,6 +574,6 @@ def try_io_accept(listen_fd: Int32) -> TryIoResult:
         # effort by design: an accept loop must not be pushed into an error
         # path by a hardening call, and a failure here degrades to exactly the
         # behaviour without SO_NOSIGPIPE rather than dropping the connection.
-        # ⚠ UNVERIFIED — no macOS lane in this repo.
+        # Measured by tests/test_wrapped_socket_departed_peer.mojo on macOS.
         _ = set_nosigpipe(new_fd)
         return TryIoResult(_state=TRY_IO_READY, _value=Int64(Int(new_fd)))

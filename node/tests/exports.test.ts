@@ -33,9 +33,13 @@ const PUBLIC_NAMES = [
   "UnsupportedCpuError",
   "UnsupportedOperation",
   "abiVersion",
+  "coalesce",
   "col",
   "concat",
+  "concatString",
+  "date",
   "files",
+  "len",
   "lit",
   "registerParquet",
   "scanCsv",
@@ -43,6 +47,7 @@ const PUBLIC_NAMES = [
   "scanParquet",
   "sql",
   "version",
+  "when",
 ];
 
 const manifest = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")) as Record<string, unknown>;
