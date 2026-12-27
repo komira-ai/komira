@@ -12,9 +12,11 @@
 #   var rt = WorkStealingRuntime[MyTask](
 #       WorkStealingConfig(max_registrations=4096, max_tasks=1024)
 #   )
-#   var reg = rt.reactor().register(fd)  # a descriptor, for a task to own
-#   var handle = rt.spawn(MyTask(...))   # raises TaskLimitError past max_tasks
-#   var outcome = handle^.join()         # from a thread outside the runtime
+#   var reactor = rt.reactor()
+#   var reg = reactor.register(fd)             # a descriptor, for a task to own
+#   var timer = Timer(reactor, deadline_ns=d)  # a deadline (timers.mojo)
+#   var handle = rt.spawn(MyTask(...))  # raises TaskLimitError past max_tasks
+#   var outcome = handle^.join()        # from a thread outside the runtime
 #
 # One runtime runs one body type `T: StealableTask`, the type of the queues
 # it is built on. A service with several kinds of task gives them one body
@@ -27,8 +29,10 @@
 #     field; the workers take turns at the driver (worker.mojo). A
 #     `Registration` is made from `reactor()`, by any thread. A step is
 #     handed the worker's `StepIo`, with the cooperative budget.
-#   - `timer_advance` and `timer_now_ns` are stubs, as on the other
-#     conformers, until the timers come (step 6).
+#   - Timers are on the shared reactor's one timer wheel (timers.mojo): a
+#     task parks on a `Timer`, and whoever holds the driver fires it. A
+#     `Timer` takes an entry of the registration table. `timer_advance`
+#     moves the wheel's time by hand and `timer_now_ns` reads it.
 #   - Every spawn comes from outside the workers and goes to the global
 #     queue. A spawn inside a step, to the LIFO slot of its worker, needs a
 #     step that is handed its worker (step 9).
@@ -39,9 +43,9 @@
 # Bounds. The number of tasks alive is at most `max_tasks`: past it `spawn`
 # raises `TaskLimitError` at once, and nothing is queued. That is the only
 # place the runtime refuses a task; a push to a queue never fails ("Why a
-# wake never fails"). The registrations in use are at most
-# `max_registrations`: past it `register` raises with
-# `RegistrationLimitError`'s message. The workers, the rings, the task slots,
+# wake never fails"). The registrations and timers in use are at most
+# `max_registrations` together: past it `register`, or making a `Timer`,
+# raises with `RegistrationLimitError`'s message. The workers, the rings, the task slots,
 # the registration table and the counters are made once, at start, and never
 # grow.
 #
@@ -99,6 +103,11 @@ from async_rt.work_stealing.task_cell import (
     StealableTask,
     TaskOutcome,
     TaskRef,
+)
+from async_rt.work_stealing.timers import (
+    _advance_timers,
+    _driver_turn,
+    _timer_now_ns,
 )
 from async_rt.work_stealing.worker import (
     _Shared,
@@ -236,6 +245,29 @@ struct WorkStealingJoinHandle[T: StealableTask](Movable, Deinitable):
         _ = self._shared[].joiners[].fetch_sub(Int32(1))
         var outcome = self._task.take_outcome()
         return outcome.take()
+
+
+def _queue_woken[T: StealableTask](
+    mut shared: ArcPointer[_Shared[T]],
+    mut global_q: GlobalQueue[T],
+    tokens: List[UInt64],
+) -> Int:
+    """Wake the tasks `tokens` name onto the global queue, from a thread
+    outside the workers. Returns the tasks queued: a token of a task that
+    completed, or a task already queued or running, queues none."""
+    var queued = 0
+    for i in range(len(tokens)):
+        var found = shared[].slots.task(tokens[i])
+        if not found:
+            continue
+        var task = found.take()
+        var woken = task.wake()
+        if woken:
+            var ready = woken.take()
+            ready._mark_queued(now_ns())
+            global_q.push(ready^)
+            queued += 1
+    return queued
 
 
 def _claim_task_slot[T: StealableTask](mut shared: ArcPointer[_Shared[T]]) -> Bool:
@@ -512,14 +544,15 @@ struct WorkStealingRuntime[T: StealableTask](Runtime):
     def poll_completions(
         mut self, worker_idx: Int, timeout_us: Int32,
     ) raises -> Int:
-        """Runtime trait. One poll of the shared reactor from this thread, if
-        no one holds its driver: wait up to `timeout_us` (rounded up to
-        milliseconds; negative: no limit) for events, wake the tasks they
-        free onto the global queue, and return the events. Returns 0 at once
-        when a worker holds the driver, or the runtime has shut down. Every
-        worker shares the one reactor, so `worker_idx` only has to be in
-        `[0, worker_count())`; outside it, this raises. Raises when the poll
-        fails."""
+        """Runtime trait. One turn of the shared reactor's driver from this
+        thread, if no one holds it: fire the timers that are due, wait up to
+        `timeout_us` (rounded up to milliseconds; negative: no limit) and no
+        longer than the next timer's deadline for events, wake the tasks
+        they free onto the global queue, and return the events (a timer that
+        fired is not one). Returns 0 at once when a worker holds the driver,
+        or the runtime has shut down. Every worker shares the one reactor,
+        so `worker_idx` only has to be in `[0, worker_count())`; outside it,
+        this raises. Raises when the poll fails."""
         self._check_worker("poll_completions", worker_idx)
         if self._stopped:
             return 0
@@ -529,21 +562,15 @@ struct WorkStealingRuntime[T: StealableTask](Runtime):
         var tokens = List[UInt64](capacity=_TOKENS_PER_POLL)
         var events = 0
         try:
-            events = reactor._poll(_timeout_ms(timeout_us), tokens)
+            events = _driver_turn(reactor, _timeout_ms(timeout_us), tokens)
         except e:
             reactor._release_driver()
+            # The timers that fired before the poll failed still wake.
+            if _queue_woken(self._shared, self._global, tokens) > 0:
+                _notify_one(self._idle)
             raise Error(String(e))
         reactor._release_driver()
-        for i in range(len(tokens)):
-            var found = self._shared[].slots.task(tokens[i])
-            if not found:
-                continue
-            var task = found.take()
-            var woken = task.wake()
-            if woken:
-                var queued = woken.take()
-                queued._mark_queued(now_ns())
-                self._global.push(queued^)
+        _ = _queue_woken(self._shared, self._global, tokens)
         # Wake a parked worker even when no task was queued: while this
         # thread held the driver a worker that parked could not take it, so
         # perhaps no one waits in it now. The woken worker finds no task,
@@ -554,17 +581,30 @@ struct WorkStealingRuntime[T: StealableTask](Runtime):
     def timer_advance(
         mut self, worker_idx: Int, now_ns: Int64,
     ) raises:
-        """Runtime trait. A stub until the timer wheel comes (step 6 of the
-        design), as on the other conformers. A `worker_idx` outside
-        `[0, worker_count())` raises."""
+        """Runtime trait. Advance the runtime's one timer wheel to `now_ns`
+        now, whoever holds the driver: the wheel never moves back, the
+        timers whose deadlines it reaches fire, and the tasks parked on them
+        are woken onto the global queue before this returns. A test moves
+        the wheel's time with it. Every worker shares the one wheel, so
+        `worker_idx` only has to be in `[0, worker_count())`; outside it,
+        this raises. After shutdown it does nothing."""
         self._check_worker("timer_advance", worker_idx)
-        _ = now_ns
+        if self._stopped:
+            return
+        var reactor = self._shared[].reactor.clone()
+        var tokens = List[UInt64](capacity=_TOKENS_PER_POLL)
+        _advance_timers(reactor, now_ns, tokens)
+        if _queue_woken(self._shared, self._global, tokens) > 0:
+            _notify_one(self._idle)
 
     def timer_now_ns(self, worker_idx: Int) -> Int64:
-        """Runtime trait. A stub until the timer wheel comes (step 6 of the
-        design): returns 0, as on the other conformers."""
+        """Runtime trait. The time of the runtime's one timer wheel, in
+        monotonic nanoseconds: the time of its last advance, by the driver
+        or by `timer_advance`. It starts at the time the runtime started.
+        Every worker shares the one wheel, so `worker_idx` names none."""
         _ = worker_idx
-        return Int64(0)
+        var reactor = self._shared[].reactor.clone()
+        return _timer_now_ns(reactor)
 
     def signal_shutdown_all(mut self):
         """Runtime trait: shut the runtime down (module header). Waits for

@@ -700,8 +700,8 @@ def main() raises:
 
 The runtime conforms to `Runtime`: `worker_count` is fixed at start,
 `poll_completions` polls the shared reactor once if no worker holds its
-driver (with nothing registered it finds no event), and until the timer
-wheel comes the timer calls are stubs. `is_finished` asks whether
+driver (with nothing registered it finds no event), and the timer calls move
+and read the runtime's one timer wheel, which never moves back. `is_finished` asks whether
 a join would return at once. `metrics()` gives each worker a histogram of how
 long its tasks waited on a queue, bucketed by `ready_wait_bucket`:
 
@@ -738,8 +738,9 @@ def main() raises:
     )
     assert_equal(rt.worker_count(), 3)
     assert_equal(rt.poll_completions(0, Int32(0)), 0)  # nothing registered
-    rt.timer_advance(0, Int64(1000))  # no timer wheel yet
-    assert_equal(rt.timer_now_ns(0), Int64(0))
+    var start = rt.timer_now_ns(0)  # the time the runtime started
+    rt.timer_advance(0, start + Int64(1000))
+    assert_equal(rt.timer_now_ns(0), start + Int64(1000))
 
     var waiting = rt.spawn(Wait(1))
     assert_false(waiting.is_finished())
@@ -855,4 +856,72 @@ def main() raises:
     _ = taken^  # drop a registration before its descriptor closes
     _ = pair^
     _ = quiet^
+```
+
+A task waits for a deadline on a `Timer` of the shared reactor: it takes an
+entry of the registration table, so timers and registrations share
+`max_registrations`. The task parks on the timer, and whichever worker holds
+the driver fires it, in a wait that lasts until the next deadline or in the
+maintenance poll of a busy worker; a deadline that has passed fires at the
+next turn. `timer_advance` moves the wheel's time by hand. Dropping a timer
+takes it off the wheel: its task is not woken by it after that.
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from clock.clock import now_ns
+from async_rt.runtime.wake_primitives import cpu_pause
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.shared_reactor import SharedReactor
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import StealableTask, TaskStep
+from async_rt.work_stealing.timers import Timer
+
+struct Nap(StealableTask):
+    comptime Output = Int
+    var reactor: SharedReactor
+    var after_ns: Int64
+    var timer: Optional[Timer]
+    var steps: Int
+
+    def __init__(out self, reactor: SharedReactor, after_ns: Int64):
+        self.reactor = reactor.clone()
+        self.after_ns = after_ns
+        self.timer = Optional[Timer]()
+        self.steps = 0
+
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
+        self.steps += 1
+        if not self.timer:
+            var deadline = Int64(now_ns()) + self.after_ns
+            try:
+                self.timer = Optional[Timer](Timer(self.reactor, deadline_ns=deadline))
+            except e:
+                return TaskStep[Int].error(String(e))  # the table is full
+        if self.timer.value().park(io):
+            return TaskStep[Int].parked()  # the turn that fires it wakes the task
+        return TaskStep[Int].done(self.steps)  # it has fired
+
+
+def main() raises:
+    var rt = WorkStealingRuntime[Nap](
+        WorkStealingConfig(
+            max_registrations=4, max_tasks=4, worker_threads=Optional[Int](2)
+        )
+    )
+    var reactor = rt.reactor()
+    var short = rt.spawn(Nap(reactor, after_ns=Int64(2_000_000)))  # 2 ms
+    var steps = short^.join().take_value()
+    # It parked once and the driver fired it: 2 steps; or its thread was held
+    # past the deadline before the park, which then found it fired: 1.
+    assert_true(steps == 1 or steps == 2)
+
+    var hour = Int64(3_600_000_000_000)
+    var long = rt.spawn(Nap(reactor, after_ns=hour))
+    while rt.metrics().parked_workers != 2:  # it has parked, and its worker
+        cpu_pause()
+    rt.timer_advance(0, rt.timer_now_ns(0) + 2 * hour)  # no one waits an hour
+    assert_equal(long^.join().take_value(), 2)
 ```

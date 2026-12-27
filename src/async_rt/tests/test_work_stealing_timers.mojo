@@ -41,6 +41,7 @@ from async_rt.runtime.wake_primitives import (
 )
 from async_rt.timer.timer_wheel import (
     TimerCallback,
+    TimerHandle,
     TimerWheel,
 )
 from async_rt.work_stealing.runtime import (
@@ -64,6 +65,7 @@ from async_rt.work_stealing.timers import (
     Timer,
     _advance_timers,
     _driver_timeout_ms,
+    _shorter_wait,
 )
 
 
@@ -344,7 +346,10 @@ def test_timer_fires_when_every_worker_is_parked() raises:
     """A task sets a timer a few milliseconds away and parks on it; then
     every worker parks, one of them in the driver. The driver waits in its
     poll only until the timer's deadline, advances the wheel, and the task
-    finishes in its second step."""
+    finishes. It finishes in its second step, or in its first when its
+    thread was held off its CPU past the deadline before it parked (the park
+    then finds the timer fired): the test asserts no time, so it takes
+    either."""
     var board = ArcPointer[_Board](_Board())
     var rt = _runtime(2, 4)
     var reactor = rt.reactor()
@@ -357,7 +362,8 @@ def test_timer_fires_when_every_worker_is_parked() raises:
     )
     _await_steps(board, 0, 1)
     _await_parked(rt, 2)
-    assert_equal(_join(waiter^), 2)
+    var steps = _join(waiter^)
+    assert_true(steps == 1 or steps == 2, String(steps))
     assert_equal(_word(board, 0), Int32(1))
     _await_registrations(rt, 0)
     _ = rt^
@@ -523,27 +529,85 @@ def test_driver_wait_rounds_up_to_the_next_millisecond() raises:
     assert_equal(_driver_timeout_ms(_MS + 1, Int64(0)), Int32(2))
     assert_equal(_driver_timeout_ms(_HOUR, Int64(0)), Int32(3_600_000))
     assert_equal(_driver_timeout_ms(NO_TIMER - 1, Int64(0)), Int32.MAX)
+    # A turn waits the shorter of its caller's limit and the timer's, where
+    # a negative limit is none.
+    assert_equal(_shorter_wait(Int32(-1), Int32(5)), Int32(5))
+    assert_equal(_shorter_wait(Int32(3), Int32(-1)), Int32(3))
+    assert_equal(_shorter_wait(Int32(-1), Int32(-1)), Int32(-1))
+    assert_equal(_shorter_wait(Int32(3), Int32(5)), Int32(3))
+    assert_equal(_shorter_wait(Int32(7), Int32(5)), Int32(5))
 
 
 def test_next_deadline_skips_cancelled_entries_on_every_level() raises:
     """The wheel's next deadline is the earliest deadline of an entry not
-    cancelled, wherever in the wheel's levels it sits; an empty wheel, or
-    one whose entries are all cancelled, has none. An advance that fires
-    the earliest moves the next deadline to the one after it."""
+    cancelled, on whichever of the wheel's six levels it sits; an empty
+    wheel, or one whose entries are all cancelled, has none. An advance that
+    fires the earliest moves the next deadline to the one after it."""
     var wheel = TimerWheel(Int64(0))
     assert_equal(wheel._next_deadline_ns(), NO_TIMER)
     var cb = TimerCallback(_fn=_never_called, _arg=UInt64(0))
-    var far = wheel.schedule(Int64(10) * _HOUR, cb)  # a high level
-    var mid = wheel.schedule(Int64(100) * _MS, cb)  # level 1
-    var near = wheel.schedule(Int64(5) * _MS, cb)  # level 0
-    assert_equal(wheel._next_deadline_ns(), Int64(5) * _MS)
-    wheel.cancel(near)
-    assert_equal(wheel._next_deadline_ns(), Int64(100) * _MS)
-    _ = wheel.advance(Int64(100) * _MS)  # `mid` fires
-    assert_equal(wheel._next_deadline_ns(), Int64(10) * _HOUR)
-    wheel.cancel(far)
+    # One deadline per level, latest first: 30 days, 10 hours, 10 minutes,
+    # 10 seconds, 100 ms, 5 ms.
+    var deadlines: List[Int64] = [
+        Int64(720) * _HOUR,
+        Int64(10) * _HOUR,
+        Int64(600_000) * _MS,
+        Int64(10_000) * _MS,
+        Int64(100) * _MS,
+        Int64(5) * _MS,
+    ]
+    var handles = List[TimerHandle]()
+    for i in range(len(deadlines)):
+        handles.append(wheel.schedule(deadlines[i], cb))
+        assert_equal(Int(handles[i]._level), 5 - i)
+        assert_equal(wheel._next_deadline_ns(), deadlines[i])
+    # Cancel the earliest, one at a time, down to the 10-minute entry.
+    var i = len(deadlines) - 1
+    while i > 2:
+        wheel.cancel(handles[i])
+        assert_equal(wheel._next_deadline_ns(), deadlines[i - 1])
+        i -= 1
+    # A purge drops the cancelled entries: the buckets of the three
+    # earliest levels are empty now, the others keep their entries.
+    wheel._purge_cancelled()
+    for level in range(6):
+        assert_equal(wheel._occupied[level] == UInt64(0), level < 3)
+    assert_equal(wheel._next_deadline_ns(), deadlines[2])
+    _ = wheel.advance(deadlines[2])  # the 10-minute entry fires
+    assert_equal(wheel._next_deadline_ns(), deadlines[1])
+    wheel.cancel(handles[1])
+    assert_equal(wheel._next_deadline_ns(), deadlines[0])
+    wheel.cancel(handles[0])
     assert_equal(wheel._next_deadline_ns(), NO_TIMER)
-    _ = mid
+
+
+def test_dropped_timers_do_not_pile_up_in_the_wheel() raises:
+    """The wheel only marks a cancelled entry, and an advance drops the
+    marks. Timers dropped before they fire, with no advance between, leave
+    at most `max_registrations` marks: the drop that makes that many drops
+    them all, and the wheel is empty again. A timer that fired is off the
+    wheel already, and its drop leaves no mark."""
+    var reactor = SharedReactor(max_registrations=2)
+    var base = Int64(now_ns())
+    var woken = List[UInt64]()
+    var fired = Timer(reactor, deadline_ns=base)
+    _advance_timers(reactor, base + _MS, woken)
+    assert_true(fired.fired())
+    for i in range(10):
+        var timer = Timer(reactor, deadline_ns=base + _HOUR)
+        _ = timer^
+        assert_equal(reactor._state[].cancelled, (i + 1) % 2)
+        var empty = True
+        for level in range(6):
+            if reactor._state[].wheel._occupied[level] != UInt64(0):
+                empty = False
+        assert_equal(empty, i % 2 == 1)
+    var last = Timer(reactor, deadline_ns=base + _HOUR)
+    _ = last^
+    assert_equal(reactor._state[].cancelled, 1)
+    _ = fired^  # it fired: no mark
+    assert_equal(reactor._state[].cancelled, 1)
+    assert_equal(len(woken), 0)
 
 
 def main() raises:
@@ -554,4 +618,5 @@ def main() raises:
     test_timer_takes_a_registration_entry_and_refuses_past_the_limit()
     test_driver_wait_rounds_up_to_the_next_millisecond()
     test_next_deadline_skips_cancelled_entries_on_every_level()
+    test_dropped_timers_do_not_pile_up_in_the_wheel()
     print("PASS async_rt.work_stealing timers")
