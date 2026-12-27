@@ -453,6 +453,7 @@ mojo_shared_lib(
         "//src/tests/e2e/komira_sql_shell_e2e:",
         "//src/tests/e2e/pandas_e2e:",
         "//src/tests/e2e/polars_e2e:",
+        "//src/tests/helpers/komira_so_door:",
     ],
     **_LIBKOMIRA
 )

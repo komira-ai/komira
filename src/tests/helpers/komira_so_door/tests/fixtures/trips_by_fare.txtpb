@@ -1,0 +1,144 @@
+# proto-message: komira.plan.v1.WirePlanEnvelope
+# The rows of trips.csv (fixtures/trips.csv, staged beside the test), sorted by
+# `fare` from the highest down, NULL last. trips_by_fare.tsv is its answer.
+# `fingerprint`, `structural_id` and `snapshot_token` are the plan cache's
+# identity of the file, which no run reads: any value but 0 stands here.
+format_version: 4
+plan {
+  output_schema {
+    fields {
+      name: "id"
+      arrow_type_id: 5
+      dtype_code: _DT_INT64
+      nullable: true
+      dict_index_type_id: 4
+    }
+    fields {
+      name: "city"
+      arrow_type_id: 13
+      nullable: true
+      dict_index_type_id: 4
+    }
+    fields {
+      name: "fare"
+      arrow_type_id: 12
+      dtype_code: _DT_FLOAT64
+      nullable: true
+      dict_index_type_id: 4
+    }
+  }
+  sort {
+    keys: "fare"
+    descending: true
+    nulls_first: false
+    child {
+      output_schema {
+        fields {
+          name: "id"
+          arrow_type_id: 5
+          dtype_code: _DT_INT64
+          nullable: true
+          dict_index_type_id: 4
+        }
+        fields {
+          name: "city"
+          arrow_type_id: 13
+          nullable: true
+          dict_index_type_id: 4
+        }
+        fields {
+          name: "fare"
+          arrow_type_id: 12
+          dtype_code: _DT_FLOAT64
+          nullable: true
+          dict_index_type_id: 4
+        }
+      }
+      scan {
+        source {
+          binding {
+            kind_id: 2103513342
+            kind_name: "komira.csv"
+            name: "trips.csv"
+            params {
+              key: "delimiter"
+              tag: PARAM_I64
+              i: 44
+            }
+            params {
+              key: "has_header"
+              tag: PARAM_I64
+              i: 1
+            }
+            params {
+              key: "path"
+              tag: PARAM_STR
+              s: "trips.csv"
+            }
+            params {
+              key: "quote_style_tag"
+              tag: PARAM_I64
+            }
+            schema {
+              fields {
+                name: "id"
+                arrow_type_id: 5
+                dtype_code: _DT_INT64
+                nullable: true
+                dict_index_type_id: 4
+              }
+              fields {
+                name: "city"
+                arrow_type_id: 13
+                nullable: true
+                dict_index_type_id: 4
+              }
+              fields {
+                name: "fare"
+                arrow_type_id: 12
+                dtype_code: _DT_FLOAT64
+                nullable: true
+                dict_index_type_id: 4
+              }
+            }
+            fingerprint: 1
+            structural_id: 1
+            pushdown_gate {
+              mode: GATE_REJECT_ALL
+            }
+            snapshot_policy: SNAPSHOT_PINNED
+            snapshot_token: 1
+            orientation: SOURCE_KIND_ROW
+            legacy_source_type: SOURCE_CSV
+            variant_tag: SOURCE_VARIANT_CSV
+            has_legacy_source_type: true
+          }
+        }
+        has_schema: true
+        schema {
+          fields {
+            name: "id"
+            arrow_type_id: 5
+            dtype_code: _DT_INT64
+            nullable: true
+            dict_index_type_id: 4
+          }
+          fields {
+            name: "city"
+            arrow_type_id: 13
+            nullable: true
+            dict_index_type_id: 4
+          }
+          fields {
+            name: "fare"
+            arrow_type_id: 12
+            dtype_code: _DT_FLOAT64
+            nullable: true
+            dict_index_type_id: 4
+          }
+        }
+        source_kind: SOURCE_KIND_UNSET
+      }
+    }
+  }
+}

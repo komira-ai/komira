@@ -1,0 +1,99 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
+load("@komira//tools/build/mojo:proto_fixture.bzl", "proto_encode")
+
+# Test-only: the client a test runs the published libkomira with. `SoDoor`
+# (so_door.mojo) opens the library by its file name from the loader's search
+# path, holds it to the ABI version the test expects, opens a context with a
+# worker count and a memory budget, and runs plan bytes through
+# komira_plan_stream, giving an arrow Table or the refusal's status, step,
+# code and message. The foreign calls are komira_plan_harness's
+# door_ffi.mojo, which PlanDoor uses too: this package holds no pointer. A
+# result is compared with a committed answer by komira_plan_harness
+# (require_table_matches).
+#
+# It imports no engine code, so a test over it compiles in about the time its
+# own file takes: the engine is compiled once, into libkomira.
+#
+# `lib_dirs` gives every run of the welded tests, and of the tests of any
+# library that depends on this one, libkomira's directory as `--lib-dir`. So no
+# library libkomira is built from may name this package, in `test_deps`
+# either (//tools/build/selftest/graph:libkomira_no_cycle); such a library's
+# tests use komira_plan_harness, which names no library.
+#
+# The welded tests (each file's header says what each case holds):
+#   test_libkomira   libkomira itself: a stored plan against its committed
+#                    answer, the ABI version, a malformed plan's code and
+#                    message, the context options.
+#   test_standins    libraries that are not it: one that answers a wrong row,
+#                    one of another ABI version, one that lacks a call, and
+#                    each way an error can fail to be read.
+#
+# The stored plan is protobuf text (tests/fixtures/trips_by_fare.txtpb), which
+# protoc encodes in a build action; its answer, trips_by_fare.tsv, is
+# written by hand from trips.csv.
+proto_encode(
+    name = "trips_by_fare",
+    proto_deps = ["//src/plan_proto:plan_proto_gen"],
+    root = "komira.plan.v1.WirePlanEnvelope",
+    txtpb = "tests/fixtures/trips_by_fare.txtpb",
+)
+
+mojo_library(
+    name = "komira_so_door",
+    srcs = glob(["*.mojo"]),
+    conda = False,
+    deps = [
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/byte_buffer:byte_buffer",
+        "//src/containers:containers",
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+    ],
+    lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
+    test_data = {
+        "tests/test_libkomira.mojo": {
+            "trips.csv": "tests/fixtures/trips.csv",
+            "trips_by_fare.hex": ":trips_by_fare",
+            "trips_by_fare.tsv": "tests/fixtures/trips_by_fare.tsv",
+        },
+        # The stand-in libraries, at one file name on every platform: the
+        # loader reads the file, not its extension.
+        "tests/test_standins.mojo": {
+            "standin/modes.lib": "//src/komira:standin_modes",
+            "standin/not_komira.lib": "//src/komira:standin_not_komira",
+            "standin/old_abi.lib": "//src/komira:standin_old_abi",
+            "standin/partial.lib": "//src/komira:standin_partial",
+            "standin/wrong_row.lib": ":standin_wrong_row",
+            "trips_by_fare.hex": ":trips_by_fare",
+            "trips_by_fare.tsv": "tests/fixtures/trips_by_fare.tsv",
+        },
+    },
+    test_srcs = [
+        "tests/test_libkomira.mojo",
+        "tests/test_standins.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+# A stand-in for libkomira whose every call succeeds and whose one answer has
+# a wrong cell (tests/standin/wrong_row.mojo), opened by test_standins.
+mojo_shared_lib(
+    name = "standin_wrong_row",
+    srcs = ["tests/standin/wrong_row.mojo"],
+    exports = [
+        "komira_abi_version",
+        "komira_ctx_free",
+        "komira_ctx_new_with_options",
+        "komira_last_error",
+        "komira_last_error_code",
+        "komira_last_error_step",
+        "komira_plan_stream",
+    ],
+    exports_exact = True,
+    deps = [
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/byte_buffer:byte_buffer",
+        "//src/containers:containers",
+    ],
+)
