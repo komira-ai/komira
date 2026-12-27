@@ -214,7 +214,7 @@ location (a file path, or host, port and database), the TLS mode, the schema and
 name (`WireSourceAccess access`, field 10 of `WireDatabaseTable`: held in the first slice, which writes SQLite
 and has no credential, and declared with the Postgres slice, **EXISTS**). It never carries a connection string. An old
 reader that skipped the case would run the plan and write nothing, so a plan with this case declares
-`format_version` 7 (6 is held by the partitioned file write), and older libraries refuse it by version, as
+`format_version` 8 (7 is the partitioned file write), and older libraries refuse it by version, as
 they do the `path` and `iceberg` cases: the existing exception for write targets. A file target keeps
 version 5. The decoder refuses by name a kind other than SQLite or Postgres, a SQLite target with a field
 only a server kind has, a Postgres target with a path, an empty host, a port outside 1 to 65535, an empty
@@ -302,7 +302,7 @@ The task directories are under `python/docs/tasks/`.
      the plan holds no password. The decoder of a Postgres target refuses an empty host, a port
      outside 1 to 65535, an empty database, a TLS mode other than verify-full and require, a
      missing credential name and an access that sets anything but the credential, each by a named
-     token. A SQLite target that sets `access` is refused. The envelope version stays 7.
+     token. A SQLite target that sets `access` is refused. The envelope version stays 8.
    - `PgCopyRows` builds the binary `COPY` tuples, and `pg_copy_in_*` in `db_postgres/wire` runs the
      `COPY ... FROM STDIN (FORMAT binary)` as a simple Query. The writer sends the tuples as one
      `CopyData` each time 64 KiB have gathered and at the end of each batch.

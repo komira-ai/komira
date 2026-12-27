@@ -154,9 +154,9 @@ def test_each_explicit_codec_is_its_wire_value():
         assert out.write_target.codec == wire, codec
 
 
-def test_a_database_table_target_is_format_7_with_only_the_database_case():
+def test_a_database_table_target_is_format_8_with_only_the_database_case():
     out = encode_plan(Write(ORDERS, DatabaseTable("/db/o.db", "orders", "append")), ORDERS_SOURCES)
-    assert out.format_version == 7
+    assert out.format_version == 8
     assert [d.name for d, _ in out.ListFields()] == ["format_version", "plan", "write_target"]
     assert [d.name for d, _ in out.write_target.ListFields()] == ["database"]
     assert out.write_target.WhichOneof("destination") == "database"

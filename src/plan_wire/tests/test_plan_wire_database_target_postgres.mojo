@@ -155,8 +155,8 @@ def _plan_field() raises -> List[UInt8]:
 
 
 def _database_envelope(var record: List[UInt8]) raises -> List[UInt8]:
-    """A version-7 envelope whose target is the database arm (field 14)."""
-    var out = _varint_field(1, UInt64(7))
+    """A version-8 envelope whose target is the database arm (field 14)."""
+    var out = _varint_field(1, UInt64(8))
     out.extend(_plan_field())
     out.extend(_len_field(3, _len_field(14, record^)))
     return out^
@@ -339,7 +339,7 @@ def test_postgres_target_describes_its_location() raises:
 def test_postgres_target_wire_record_holds_the_credential_name_only() raises:
     """The record is kind POSTGRES with the server fields and
     `access.credential`; no path, no other access field, and the envelope still
-    declares version 7."""
+    declares version 8."""
     var bytes = plan_to_bytes_with_database_target(
         _plan(),
         _postgres(
@@ -350,7 +350,7 @@ def test_postgres_target_wire_record_holds_the_credential_name_only() raises:
         ),
     )
     var env = decode_proto[WirePlanEnvelope](bytes.copy())
-    assert_equal(Int(env.format_version), 7, "format_version")
+    assert_equal(Int(env.format_version), 8, "format_version")
     var wt = env.write_target.value().copy()
     assert_equal(wt._oneof0_case, 2, "the database arm is the one set")
     assert_equal(wt.format.number(), 0, "format stays unset")
@@ -615,7 +615,7 @@ def test_a_postgres_target_with_no_table_or_mode_is_refused() raises:
 
 
 def test_a_postgres_target_with_a_file_format_is_refused() raises:
-    var out = _varint_field(1, UInt64(7))
+    var out = _varint_field(1, UInt64(8))
     out.extend(_plan_field())
     var target = _len_field(14, _good_record())
     target.extend(_varint_field(2, UInt64(1)))

@@ -5,8 +5,8 @@
 # `WireWriteTarget.destination` carries a file (`path = 1`) or a table of a
 # database (`database = 14`). This file holds what the second arm promises:
 #
-#   VERSION   An envelope whose target is the database arm declares 7. The
-#             previous release's reader (`{4, 5, 6}`) refuses it by version, this
+#   VERSION   An envelope whose target is the database arm declares 8. The
+#             previous release's reader (`{4, 5, 6, 7}`) refuses it by version, this
 #             release reads the previous release's envelopes unchanged, and a
 #             file target still declares 5.
 #   ROUND TRIP Every field of the SQLite arm survives encode and decode, for
@@ -45,6 +45,7 @@ from plan_wire import (
     DATABASE_WRITE_REPLACE,
     DatabaseTableTarget,
     PLAN_WIRE_ACCESS_MIN_VERSION,
+    PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION,
     PLAN_WIRE_DATABASE_FIELD_NOT_ALLOWED,
     PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED,
     PLAN_WIRE_DATABASE_KIND_UNSPECIFIED,
@@ -189,8 +190,8 @@ def _sqlite_record() -> List[UInt8]:
 
 
 def _database_envelope(var record: List[UInt8]) raises -> List[UInt8]:
-    """A version-7 envelope whose target is the database arm (field 14)."""
-    return _envelope(UInt64(7), _len_field(14, record^))
+    """A version-8 envelope whose target is the database arm (field 14)."""
+    return _envelope(UInt64(8), _len_field(14, record^))
 
 
 def _refusal_of(bytes: List[UInt8]) raises -> String:
@@ -224,16 +225,19 @@ def test_plan_wire_database_target_version() raises:
         PlanWireVersionSet.only(PLAN_WIRE_FORMAT_VERSION)
         .plus(PLAN_WIRE_WRITE_TARGET_MIN_VERSION)
         .plus(PLAN_WIRE_ACCESS_MIN_VERSION)
+        .plus(PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION)
     )
     assert_equal(
-        previous.render(), "{4, 5, 6}", "the previous release reads {4, 5, 6}"
+        previous.render(),
+        "{4, 5, 6, 7}",
+        "the previous release reads {4, 5, 6, 7}",
     )
     assert_equal(
         plan_wire_supported_versions().render(),
-        "{4, 5, 6, 7}",
-        "this release reads {4, 5, 6, 7}",
+        "{4, 5, 6, 7, 8}",
+        "this release reads {4, 5, 6, 7, 8}",
     )
-    assert_equal(Int(PLAN_WIRE_DATABASE_WRITE_MIN_VERSION), 7, "the database version")
+    assert_equal(Int(PLAN_WIRE_DATABASE_WRITE_MIN_VERSION), 8, "the database version")
 
     # The previous release's reader meets the database envelope.
     var database = plan_to_bytes_with_database_target(
@@ -249,15 +253,15 @@ def test_plan_wire_database_target_version() raises:
         refusal = String(e)
     assert_true(
         refusal.startswith(
-            "PLAN_WIRE_VERSION_MISMATCH: these bytes declare format_version=7;"
-            " this build speaks {4, 5, 6}. Refused BEFORE the plan was parsed"
+            "PLAN_WIRE_VERSION_MISMATCH: these bytes declare format_version=8;"
+            " this build speaks {4, 5, 6, 7}. Refused BEFORE the plan was parsed"
         ),
         "the previous release did not refuse the database envelope by"
         " version, got: " + refusal,
     )
     # This release admits the same bytes.
     plan_wire_admit(database, plan_wire_supported_versions())
-    assert_equal(Int(database[1]), 7, "the database arm declares version 7")
+    assert_equal(Int(database[1]), 8, "the database arm declares version 8")
 
     # This release reads the previous release's envelopes: a plain plan at 4
     # and a file target (fields 1 to 3 only) at 5, both built by hand.
@@ -334,7 +338,7 @@ def test_database_target_round_trips_every_field_of_the_sqlite_arm() raises:
             ),
         )
     )
-    assert_equal(Int(env.format_version), 7, "format_version")
+    assert_equal(Int(env.format_version), 8, "format_version")
     var wt = env.write_target.value().copy()
     assert_equal(wt._oneof0_case, 2, "the database arm is the one set")
     assert_false(Bool(wt.path), "the file arm stays unset")
@@ -358,7 +362,7 @@ def test_the_later_destination_arm_wins_on_decode() raises:
     table and no file."""
     var target = _string_field(1, String("/data/out.parquet"))
     target.extend(_len_field(14, _sqlite_record()))
-    var back = _decodes_sqlite_target(_envelope(UInt64(7), target^))
+    var back = _decodes_sqlite_target(_envelope(UInt64(8), target^))
     assert_equal(back.table, "orders", "the database arm is the destination")
 
 
@@ -389,11 +393,11 @@ def test_a_database_arm_under_version_five_is_refused_as_understated() raises:
         PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED
         + ": these bytes carry `WireWriteTarget.database` (field 14) and"
         " declare format_version=5, but a database write target MUST declare"
-        " at least 7. A reader that does not know field 14 skips it, runs the"
-        " query and writes no row. Set format_version=7 on the envelope.",
+        " at least 8. A reader that does not know field 14 skips it, runs the"
+        " query and writes no row. Set format_version=8 on the envelope.",
         "the database arm under version 5",
     )
-    # The same record under 7 is accepted.
+    # The same record under 8 is accepted.
     _ = _decodes_sqlite_target(_database_envelope(_sqlite_record()))
 
 
@@ -406,9 +410,25 @@ def test_a_database_arm_under_version_six_is_refused_as_understated() raises:
         PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED
         + ": these bytes carry `WireWriteTarget.database` (field 14) and"
         " declare format_version=6, but a database write target MUST declare"
-        " at least 7. A reader that does not know field 14 skips it, runs the"
-        " query and writes no row. Set format_version=7 on the envelope.",
+        " at least 8. A reader that does not know field 14 skips it, runs the"
+        " query and writes no row. Set format_version=8 on the envelope.",
         "the database arm under version 6",
+    )
+
+
+def test_a_database_arm_under_version_seven_is_refused_as_understated() raises:
+    """7 is the floor of a write with partition columns, not of the database
+    arm: a database target that declares 7 is refused as understated, and the
+    plan is not run."""
+    var seven = _envelope(UInt64(7), _len_field(14, _sqlite_record()))
+    assert_equal(
+        _refusal_of(seven),
+        PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED
+        + ": these bytes carry `WireWriteTarget.database` (field 14) and"
+        " declare format_version=7, but a database write target MUST declare"
+        " at least 8. A reader that does not know field 14 skips it, runs the"
+        " query and writes no row. Set format_version=8 on the envelope.",
+        "the database arm under version 7",
     )
 
 
@@ -531,21 +551,28 @@ def test_a_database_target_with_no_mode_or_an_unknown_one_is_refused() raises:
         )
 
 
-def test_a_database_target_with_a_file_format_or_codec_is_refused() raises:
+def test_a_database_target_with_a_file_format_codec_or_partition_by_is_refused() raises:
     var message = (
         PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED
-        + ": the database write target sets a file `format` or `codec`; both"
-        " belong to the file arm and must be unset here."
+        + ": the database write target sets a file `format`, `codec` or"
+        " `partition_by`; each belongs to the file arm and must be unset here."
     )
     var with_format = _len_field(14, _sqlite_record())
     with_format.extend(_varint_field(2, UInt64(1)))
     assert_equal(
-        _refusal_of(_envelope(UInt64(7), with_format^)), message, "format set"
+        _refusal_of(_envelope(UInt64(8), with_format^)), message, "format set"
     )
     var with_codec = _len_field(14, _sqlite_record())
     with_codec.extend(_varint_field(3, UInt64(2)))
     assert_equal(
-        _refusal_of(_envelope(UInt64(7), with_codec^)), message, "codec set"
+        _refusal_of(_envelope(UInt64(8), with_codec^)), message, "codec set"
+    )
+    var with_partition = _len_field(14, _sqlite_record())
+    with_partition.extend(_string_field(5, String("day")))
+    assert_equal(
+        _refusal_of(_envelope(UInt64(8), with_partition^)),
+        message,
+        "partition_by set",
     )
 
 
@@ -663,6 +690,7 @@ def main() raises:
     suite.test[test_the_later_destination_arm_wins_on_decode]()
     suite.test[test_a_database_arm_under_version_five_is_refused_as_understated]()
     suite.test[test_a_database_arm_under_version_six_is_refused_as_understated]()
+    suite.test[test_a_database_arm_under_version_seven_is_refused_as_understated]()
     suite.test[test_a_database_arm_with_no_kind_is_refused]()
     suite.test[test_a_kind_this_build_does_not_write_is_refused]()
     suite.test[test_a_sqlite_target_with_no_path_is_refused]()
@@ -670,7 +698,7 @@ def main() raises:
     suite.test[test_a_sqlite_target_with_a_server_field_is_refused]()
     suite.test[test_a_database_target_with_no_table_is_refused]()
     suite.test[test_a_database_target_with_no_mode_or_an_unknown_one_is_refused]()
-    suite.test[test_a_database_target_with_a_file_format_or_codec_is_refused]()
+    suite.test[test_a_database_target_with_a_file_format_codec_or_partition_by_is_refused]()
     suite.test[test_a_write_target_with_no_destination_is_still_the_empty_path_refusal]()
     suite.test[test_the_encoder_refuses_the_targets_the_decoder_refuses]()
     suite.test[test_plan_from_bytes_refuses_a_database_envelope_and_names_the_table]()

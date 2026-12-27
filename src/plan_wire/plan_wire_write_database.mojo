@@ -79,8 +79,8 @@ does not publish."""
 comptime PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED: String = (
     "PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED"
 )
-"""A database write target with a file `format` or `codec` set. Both belong to
-the file arm."""
+"""A database write target with a file `format`, `codec` or `partition_by`
+set. Each belongs to the file arm."""
 
 comptime PLAN_WIRE_DATABASE_CREDENTIAL_MISSING: String = (
     "PLAN_WIRE_DATABASE_CREDENTIAL_MISSING"
@@ -330,7 +330,7 @@ def database_target_to_wire(
     """The `WireWriteTarget` of a database table: the database arm, with nothing
     set that the target's kind does not have. A Postgres target writes the
     credential's name as `access.credential` and no other access field.
-    `format` and `codec` stay 0."""
+    `format` and `codec` stay 0 and `partition_by` stays empty."""
     check_database_table_target(target)
     var table: WireDatabaseTable
     if target.kind == DATABASE_TARGET_POSTGRES:
@@ -370,6 +370,7 @@ def database_target_to_wire(
     return WireWriteTarget(
         WriteFormat(0),
         WriteCompression(0),
+        List[String](),
         2,
         None,
         Optional(table^),
@@ -400,9 +401,9 @@ def database_target_from_wire(
     write, a field the kind does not have, an empty or relative SQLite path, an
     empty Postgres host or database, a Postgres port outside 1 to 65535, a
     `tls` that is not verify-full or require, a missing credential name, an
-    empty table, a mode that is unset or unknown, and a file `format` or
-    `codec` on a database target. The caller has checked that the database arm
-    is the one set."""
+    empty table, a mode that is unset or unknown, and a file `format`, `codec`
+    or `partition_by` on a database target. The caller has checked that the
+    database arm is the one set."""
     ref d = w.database.value()
     var kind = d.kind.number()
     if kind == DatabaseKind.DATABASE_KIND_UNSPECIFIED:
@@ -481,11 +482,16 @@ def database_target_from_wire(
             d.mode.number(),
             credential,
         )
-    if w.format.number() != 0 or w.codec.number() != 0:
+    if (
+        w.format.number() != 0
+        or w.codec.number() != 0
+        or len(w.partition_by) > 0
+    ):
         raise Error(
             PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED
-            + ": the database write target sets a file `format` or `codec`;"
-            " both belong to the file arm and must be unset here."
+            + ": the database write target sets a file `format`, `codec` or"
+            " `partition_by`; each belongs to the file arm and must be unset"
+            " here."
         )
     return result^
 
@@ -495,7 +501,7 @@ def database_envelope_bytes(
 ) raises -> List[UInt8]:
     """The envelope bytes of a plan and a database table to write it to.
 
-    The envelope declares `PLAN_WIRE_DATABASE_WRITE_MIN_VERSION` (7), so a
+    The envelope declares `PLAN_WIRE_DATABASE_WRITE_MIN_VERSION` (8), so a
     reader that does not know the database arm refuses these bytes by version
     instead of running the query and writing no row. The target is checked
     with the checks the decoder runs (`check_database_table_target`)."""
@@ -518,7 +524,7 @@ def database_arm_target(
     The database arm under a `format_version` below
     `PLAN_WIRE_DATABASE_WRITE_MIN_VERSION` is refused by
     `PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED`: the version-4 prescan has
-    refused any target under 5 already, so this meets 5 and 6. A reader that
+    refused any target under 5 already, so this meets 5, 6 and 7. A reader that
     does not know field 14 skips it, runs the query and writes no row."""
     if not write_target or write_target.value()._oneof0_case != 2:
         return None

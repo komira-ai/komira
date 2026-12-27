@@ -89,7 +89,7 @@ WRITE_FORMAT_VERSION = 5
 
 # The format version of a plan whose target is a database table
 # (`PLAN_WIRE_DATABASE_WRITE_MIN_VERSION`, src/plan_wire/plan_wire_admit.mojo).
-DATABASE_WRITE_FORMAT_VERSION = 7
+DATABASE_WRITE_FORMAT_VERSION = 8
 
 # The `DatabaseKind` number of a database held in one local file (plan.proto).
 # The encoder spells it as its number: its enum name holds the word this
