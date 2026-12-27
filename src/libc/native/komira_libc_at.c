@@ -43,7 +43,6 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
-#include <sys/xattr.h>
 #include <unistd.h>
 
 #if defined(__linux__)
@@ -58,6 +57,15 @@
 #else
 #include <sys/mount.h>
 #include <sys/param.h>
+// getxattr(2) and the one option this file passes, as macOS's sys/xattr.h
+// declares them. Declared here because zig's macOS headers, which every
+// darwin-arm64 C compile uses, carry no sys/xattr.h; the symbol is
+// libSystem's.
+#ifndef XATTR_NOFOLLOW
+#define XATTR_NOFOLLOW 0x0001
+#endif
+ssize_t getxattr(const char *path, const char *name, void *value, size_t size,
+                 uint32_t position, int options);
 #endif
 
 // komira_libc_posix.c: the stat facts of `st` into `out`, in the order the

@@ -14,8 +14,8 @@
 #   real (700), double precision (701)    FLOAT, DOUBLE
 #   numeric(p, s) (1700), p <= 38         DECIMAL(p, s)
 #   numeric with no precision, p > 38     DOUBLE
-#   text (25), varchar (1043),            VARCHAR
-#     bpchar (1042), name (19)
+#   text (25), varchar (1043),            VARCHAR (a bpchar value without
+#     bpchar (1042), name (19)              its trailing spaces)
 #   bytea (17)                            BLOB
 #   date (1082)                           DATE
 #   time (1083)                           TIME
