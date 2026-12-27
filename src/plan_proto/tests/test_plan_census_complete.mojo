@@ -71,6 +71,9 @@ from plan_proto.optimized_plan import (
 from plan_proto.plan import (
     CodeDigest,
     CodeForm,
+    DatabaseKind,
+    DatabaseTlsMode,
+    DatabaseWriteMode,
     RecordedFields,
     UdfCode,
     UdfKind,
@@ -92,6 +95,7 @@ from plan_proto.plan import (
     WireColRef,
     WireCorrelatedSubquery,
     WireCseRefNode,
+    WireDatabaseTable,
     WireDateAdd,
     WireDistinctNode,
     WireExpr,
@@ -523,6 +527,8 @@ def _fields_of(message: String) raises -> _Shape:
         return _vocabulary[WirePlan]()
     elif message == "WireWriteTarget":
         return _vocabulary[WireWriteTarget]()
+    elif message == "WireDatabaseTable":
+        return _vocabulary[WireDatabaseTable]()
     elif message == "WirePlanEnvelope":
         return _vocabulary[WirePlanEnvelope]()
     elif message == "DeclaredNeeds":
@@ -637,6 +643,12 @@ def _values_of(enum_name: String) raises -> String:
         return SnapshotPolicy.known_json_names()
     elif enum_name == "DTypeCode":
         return DTypeCode.known_json_names()
+    elif enum_name == "DatabaseKind":
+        return DatabaseKind.known_json_names()
+    elif enum_name == "DatabaseTlsMode":
+        return DatabaseTlsMode.known_json_names()
+    elif enum_name == "DatabaseWriteMode":
+        return DatabaseWriteMode.known_json_names()
     elif enum_name == "UdfKind":
         return UdfKind.known_json_names()
     elif enum_name == "CodeForm":

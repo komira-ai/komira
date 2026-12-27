@@ -47,6 +47,7 @@ from komira._ops import (
     SortKey,
     StructField,
     TopN,
+    When,
     WindowExpr,
     and_all,
     distinct,
@@ -57,6 +58,7 @@ from komira._ops import (
     scan,
     select,
     sort,
+    walk,
     with_columns,
 )
 from komira._session import (
@@ -94,6 +96,22 @@ def _encoder():
             f"installation of komira does not have: {e}"
         ) from e
     return _plan
+
+
+def _kept(plan, predicate):
+    """The rows of `plan` where `predicate` is true. A window's value can be a
+    CASE (a rank is null where its value is), and the engine's filter takes no
+    CASE in its predicate, so such a predicate is a column of its own, 1 where
+    it holds and 0 elsewhere, and the filter reads that column (as the pandas
+    frame's `filter_plan` does)."""
+    if not any(isinstance(node, When) for node in walk(predicate)):
+        return filter_(plan, predicate)
+    name = "_keep"
+    while name in plan.columns:
+        name = "_" + name
+    flag = When(((predicate, Lit(1)),), Lit(0))
+    kept = Project(plan, tuple((c, ColRef(c)) for c in plan.columns) + ((name, flag),))
+    return filter_(kept, Compare("eq", ColRef(name), Lit(1)))
 
 
 class LazyFrame:
@@ -328,7 +346,7 @@ class LazyFrame:
         predicate = and_all(tuple(nodes))
         if windows.pre or windows.wins:
             out = tuple((c, ColRef(c)) for c in self._plan.columns)
-            return self._windowed(windows, lambda p: Project(filter_(p, predicate), out), out)
+            return self._windowed(windows, lambda p: Project(_kept(p, predicate), out), out)
         return self._row_verb(filter_(self._plan, predicate))
 
     def drop(self, *columns: str, strict: bool = True) -> LazyFrame:
