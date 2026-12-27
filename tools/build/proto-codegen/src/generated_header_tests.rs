@@ -335,6 +335,43 @@ fn the_aws_header_pins_the_model_and_the_generator_version() {
     }
 }
 
+/// The files of `thing.proto`, whose one message is `message`, with
+/// `one_declaration_per_file=true`, or the error of the response.
+fn per_declaration(extra_field: bool, message: &str) -> Result<Emitted, String> {
+    let mut request = proto_request(extra_field);
+    request.parameter = Some(
+        "package_prefix=example_pkg,messages_only=true,layout_probe=true,one_declaration_per_file=true".into(),
+    );
+    request.proto_file[0].message_type[0].name = Some(message.to_string());
+    request.proto_file[0].service.clear();
+    let response = crate::respond_with_bytes(&request, &request.encode_to_vec());
+    match response.error {
+        Some(e) => Err(e),
+        None => Ok(response.file.into_iter().map(|f| (f.name().to_string(), f.content().to_string())).collect()),
+    }
+}
+
+#[test]
+fn one_declaration_per_file_writes_the_messages_apart_and_the_probe_whole() {
+    let base = by_name(per_declaration(false, "Thing").unwrap());
+    let names: Vec<&str> = base.keys().map(String::as_str).collect();
+    assert_eq!(
+        names,
+        ["_layout_probe.mojo", "_parts/thing__Thing_decl.mojo", "_parts/thing__Thing_next.mojo", "thing.mojo"]
+    );
+    // A new field changes the message's own file (and the probe, which pins
+    // its input).
+    let changed = by_name(per_declaration(true, "Thing").unwrap());
+    let differ: Vec<&str> = base.iter().filter(|(k, v)| changed[*k] != **v).map(|(k, _)| k.as_str()).collect();
+    assert_eq!(differ, ["_layout_probe.mojo", "_parts/thing__Thing_decl.mojo"]);
+}
+
+#[test]
+fn a_module_one_declaration_per_file_cannot_hold_is_an_error_that_names_it() {
+    let e = per_declaration(false, "_Thing").unwrap_err();
+    assert!(e.starts_with("protoc-gen-mojo: thing.mojo: `_Thing` starts with an underscore"), "{e}");
+}
+
 fn by_name(files: Emitted) -> std::collections::BTreeMap<String, String> {
     files.into_iter().collect()
 }

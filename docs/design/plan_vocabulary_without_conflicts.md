@@ -208,8 +208,15 @@ Generated code will not be committed. The "generated-source input" option of
 design covers mopm's unit graph and buildrules, and removes every committed generated Mojo tree
 from this repository, `plan_proto`'s included. Once it lands, no generated file is part of any
 pull request, so no generated file can conflict: that is all 105 generated files measured above,
-and their lines in the lock. Until then, an author regenerates after each merge of main, as today.
-This document adds nothing to the generator.
+and their lines in the lock.
+
+Until then the files stay committed, and the generator writes `plan_proto` as one file per message
+or enum, with no digest of the input in the header (`one_declaration_per_file`,
+[tools/build/mojo/README.md](../../tools/build/mojo/README.md), "Generated files under 1000 lines").
+Two pull requests on different enums or messages then no longer conflict in the generated files or in
+those files' lines in the lock; `tests//functional/plan_proto_merge:merge` holds that. The conflicts
+measured above are of the split by size that came before it. The lock line of a ledger test that both
+pull requests edit still conflicts: that is what slice 2 removes.
 
 ## What a pull request that adds one member looks like
 

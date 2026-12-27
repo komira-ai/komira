@@ -31,6 +31,10 @@
 //! declaration or an import, a name declared twice) is an error: the text is
 //! not cut where it cannot be cut.
 //!
+//! A library whose `.proto` files several changes edit at once is written the
+//! other way, [`split_by_declaration`]: a file per declaration, whatever the
+//! module's size.
+//!
 //! The parts directory exists whether or not a module needed it: the rules
 //! that compile a generated package name their sources before the generator
 //! has run, so `_parts` is a fixed name, and the rule actions write its
@@ -40,6 +44,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::header::{DO_NOT_EDIT, GENERATED_TOKEN};
+
+mod by_declaration;
+
+pub use by_declaration::split_by_declaration;
 
 /// A generated file holds fewer lines than this.
 pub const MAX_FILE_LINES: usize = 1000;
@@ -71,6 +79,9 @@ pub enum SplitError {
     RelativeImport(String),
     /// A declaration that does not fit in a file with its header and imports.
     DeclarationTooLarge { name: String, lines: usize },
+    /// A declaration whose name a star import leaves out (it starts with `_`),
+    /// in a module written a file per declaration.
+    PrivateName(String),
     /// The facade (documentation and the re-export of every name) reaches the
     /// limit.
     FacadeTooLarge { lines: usize },
@@ -104,6 +115,11 @@ impl fmt::Display for SplitError {
                 f,
                 "`{name}` is {lines} lines, which with a header and its imports does not fit \
                  in a file under {MAX_FILE_LINES} lines; a declaration is never cut"
+            ),
+            SplitError::PrivateName(n) => write!(
+                f,
+                "`{n}` starts with an underscore, so the star imports that re-export a module \
+                 written one declaration per file would leave it out"
             ),
             SplitError::FacadeTooLarge { lines } => write!(
                 f,
@@ -626,27 +642,42 @@ impl Module {
         out.push(format!(
             "# that no generated file reaches {max_lines} lines. Import them from `{stem}`; it re-exports all."
         ));
-        out.push(String::new());
-        let before = out.len();
-        for imp in &self.imports {
-            out.extend(render_import(imp, &refs));
-        }
         // The names this part uses that another part declares, by part.
         let mut wanted: BTreeMap<usize, Vec<&str>> = BTreeMap::new();
+        let mut siblings: Vec<String> = Vec::new();
         for u in groups.iter().flatten() {
             if refs.contains(u.name.as_str()) && owner[u.name.as_str()] != p {
                 wanted.entry(owner[u.name.as_str()]).or_default().push(u.name.as_str());
             }
         }
         for (q, names) in &wanted {
-            out.extend(render_from(&format!(".{}", module_of[*q]), names));
+            siblings.extend(render_from(&format!(".{}", module_of[*q]), names));
         }
+        self.finish_part(out, &refs, siblings, g)
+    }
+
+    /// The text of a part that starts with the lines `out`: then the module's
+    /// own imports that bind a name of `refs`, the imports `siblings` from
+    /// other parts, and the declarations `units`.
+    fn finish_part(
+        &self,
+        mut out: Vec<String>,
+        refs: &BTreeSet<&str>,
+        siblings: Vec<String>,
+        units: &[&Unit],
+    ) -> String {
+        out.push(String::new());
+        let before = out.len();
+        for imp in &self.imports {
+            out.extend(render_import(imp, refs));
+        }
+        out.extend(siblings);
         if out.len() > before {
             out.push(String::new());
         }
         out.push(String::new());
         let mut first = true;
-        for u in g {
+        for u in units {
             let mut lead: &[String] = &u.lead;
             if first {
                 let skip = lead.iter().take_while(|l| l.trim().is_empty()).count();

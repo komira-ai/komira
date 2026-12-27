@@ -909,7 +909,7 @@ built by the scenario
 load("@komira//tools/build/mojo:proto.bzl", "mojo_proto_library")
 ```
 
-`mojo_proto_library(name, srcs, deps, proto_deps, import_prefix, strip_import_prefix, bundle_proto_deps, module_names, messages_only, test_srcs)`
+`mojo_proto_library(name, srcs, deps, proto_deps, import_prefix, strip_import_prefix, bundle_proto_deps, module_names, messages_only, one_declaration_per_file, test_srcs)`
 runs protoc with the `protoc-gen-mojo` plugin over `srcs` (`.proto` files)
 and precompiles the generated directory, one `<stem>.mojo` per `.proto` plus
 an `__init__.mojo`, into `<name>.mojoc`.
@@ -924,6 +924,10 @@ an `__init__.mojo`, into `<name>.mojoc`.
   `strip_import_prefix = "proto"` the file above is imported as
   `agent/v1/host.proto`. A source that does not lie under the prefix is
   refused at analysis, naming the file and the prefix.
+- **`one_declaration_per_file`**: each module is written as one file per
+  declaration, so that changes of different declarations merge ("Generated
+  files under 1000 lines" below). Only for a library with that need: it is
+  two files per message and enum.
 - **`module_names`** (import path -> module): the module a generated file is
   written as, in place of its basename's stem. The generated package is flat,
   so two files with one basename (`agent/v1/maintenance.proto` and
@@ -1184,6 +1188,32 @@ byte. It refuses (naming why) a declaration that does not fit a file by
 itself, a top-level statement that is neither an import nor a declaration,
 a name declared twice, and a module whose facade would reach the limit (about
 four thousand names).
+
+**One file per declaration.** The split by size moves declarations between
+files, and every header holds the sha256 of its input, so any two changes of
+one `.proto` conflict in the committed files, and in a mopm package's lock,
+which holds a line with the sha256 of each. A library whose `.proto` files
+several changes edit at once sets `one_declaration_per_file = True`
+(`src/plan_proto`). Every module of it, whatever its size, is then written by
+`split_by_declaration`
+([`proto-codegen/src/split/by_declaration.rs`](../proto-codegen/src/split/by_declaration.rs)):
+
+| file | holds | changes when |
+|---|---|---|
+| `<stem>.mojo` | the documentation, and a star import of the first `_next` file | the first declaration in name order does |
+| `_parts/<stem>__<Name>_decl.mojo` | the declaration `<Name>` and the imports it uses | that declaration does |
+| `_parts/<stem>__<Name>_next.mojo` | a re-export of `<Name>` and a star import of the next `_next` file | the declaration after it is added or removed |
+
+The headers name the inputs without a digest: `<name>_fresh` compares the bytes
+of the files and never read it. The `_next` files are also what keeps the lock
+lines of two declarations from being neighbours, which git treats as one
+place. What still conflicts is two changes of one declaration, and a
+declaration added directly before or after one that the other change adds or
+edits.
+`tests//functional/plan_proto_merge:merge` holds this with git over the files of
+`src/plan_proto`. The rule refuses a declaration whose name starts with `_`,
+which a star import leaves out. Every import from `<stem>` names what it
+named before.
 
 `_parts/` is in every generated package, split or not, because the rules
 name a library's sources before the generator has run: its `__init__.mojo`

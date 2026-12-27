@@ -153,6 +153,12 @@ The `.proto` files are the inputs of the generator. `komira_plan_proto_generated
 `./buck2 run komira//tools/build/gen:regen -- komira//src/plan_proto:komira_plan_proto_generated`.
 `mojo_package` does not run that check itself, so the gate is a target beside it (`BUCK`).
 
+The generator writes one file per message and enum (`one_declaration_per_file` in `BUCK`), so two changes of
+different messages or enums rewrite different files and different lines of `buildrules.mojo.lock.bzl`, and merge:
+`tests//functional/plan_proto_merge:merge` holds that with git. Import from `plan_proto.plan` and its siblings, never from
+`_parts`. Two changes that edit the same test of `tests/` still conflict in that test's line of the lock: take
+main's lock and run the sync again.
+
 After any change to a `.proto` file, a test, or a manifest of this package or of a sibling, regenerate, run
 `buildrules mojo sync` with the packages staged, commit what it writes, and build `komira//src/plan_proto:lib`
 on the farm.
