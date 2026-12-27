@@ -17,7 +17,7 @@ to find its defect.
 wrote, and returns a `Report` with one line per case. The third argument says
 how the store answers a create of the bytes a key already holds.
 
-```mojo
+```mojo module
 from objectstore.shared_in_memory_conditional_store import SharedInMemoryConditionalStore
 from komira_objectstore_conformance import IdenticalPut, run_suite
 
@@ -34,7 +34,7 @@ def main() raises:
 `Violation`: the case, the call, the key (with the range, for a ranged read),
 what was wanted and what the store did.
 
-```mojo
+```mojo module
 from objectstore.shared_in_memory_conditional_store import SharedInMemoryConditionalStore
 from komira_objectstore_conformance import CASE_CREATE_ONLY, IdenticalPut, check_case
 
@@ -53,7 +53,7 @@ def main() raises:
 defect (`DEFECT_*`) changes the answer. With `DEFECT_NONE` it is the store it
 wraps.
 
-```mojo
+```mojo module
 from objectstore.shared_in_memory_conditional_store import SharedInMemoryConditionalStore
 from komira_objectstore_conformance import DEFECT_OVERWRITES, DefectStore, IdenticalPut, run_suite
 

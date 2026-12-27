@@ -157,8 +157,8 @@ def _last_error(lib: OwnedDLHandle, ctx: Int) raises -> List[UInt8]:
     var text = List[UInt8]()
     for i in range(Int(out_len[0])):
         text.append(buf[i])
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return text^
 
 
@@ -212,8 +212,8 @@ def _check_protocol(
 
     # A call that succeeded leaves no error behind from an earlier refusal.
     _expect(len(_last_error(lib, ctx)) == 0, "a good call left an error")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
     return first^
 
 
@@ -251,8 +251,8 @@ def _check_refusals(
     _expect(rc == -3, "a bad input returned " + String(rc) + ", want -3")
     _expect(len(_last_error(lib, ctx)) > 0, "a bad input stored no error")
     _expect(out_len[0] == 77, "a refused call set the length")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
 
 
 def _last_error_text(lib: OwnedDLHandle, ctx: Int) raises -> String:
@@ -280,8 +280,8 @@ def main() raises:
         "a text file's last error is not the footer message",
     )
     _expect(lib.call["komira_last_error_step", Int32](ctx) == 2, "the refusal is not at step bind")
-    buf.free()
-    out_len.free()
+    buf.unsafe_free()
+    out_len.unsafe_free()
 
     var bytes = _check_protocol(lib, ctx, good_c, good)
     _expect(_contains(bytes, String("komira.orc")), "the binding does not name the ORC kind")
