@@ -185,6 +185,19 @@ test "what-ran of a rerun: only the named target's actions, each executed on the
     try t.expectEqual(@as(usize, 0), lib.whatran.ranOf(two, "komira//tools/build/markdown:importer_unit"));
 }
 
+test "what-ran by category: the target's actions of that category, whole word, on the farm or not" {
+    const w = WHATRAN_RERUN ++
+        "build\t" ++ LIBGATE ++ " (cfg) (mojo_gated_test other)\tcache\tab:141\n" ++
+        "build\t" ++ LIBGATE ++ " (cfg) (mojo_gated_test_x y)\tre(pool=mojo-sized)\tab:141\n" ++
+        "build\t" ++ LIBGATE ++ " (cfg) (mojo_precompile)\tre(pool=mojo-sized)\tab:141\n" ++
+        "build\t" ++ LIBGATE ++ "_x (cfg) (mojo_gated_test z)\tre(pool=mojo-sized)\tab:141\n";
+    try t.expectEqual(@as(usize, 2), lib.whatran.ofIn(w, LIBGATE, "mojo_gated_test"));
+    try t.expectEqual(@as(usize, 1), lib.whatran.ranIn(w, LIBGATE, "mojo_gated_test"));
+    try t.expectEqual(@as(usize, 1), lib.whatran.ranIn(w, LIBGATE, "mojo_precompile"));
+    try t.expectEqual(@as(usize, 0), lib.whatran.ofIn(w, LIBGATE, "mojo_build_test"));
+    try t.expectEqual(@as(usize, 0), lib.whatran.ofIn("", LIBGATE, "mojo_gated_test"));
+}
+
 test "a refusal passes only when the command failed with the exact text" {
     const want = "pointer_lint tests//negative/pointer_lint:no_tree: name the files in exactly one of `tree` and `files`";
     try t.expectEqual(lib.refusals.Verdict.refused, lib.refusals.verdict(false, "", "Caused by:\n  " ++ want ++ "\n", want, &.{}));

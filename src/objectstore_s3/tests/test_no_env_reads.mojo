@@ -36,6 +36,7 @@ comptime _FILES: List[String] = [
     "s3_scan_fs.mojo",
     "s3express.mojo",
     "store.mojo",
+    "stream.mojo",
     "url_decode.mojo",
 ]
 

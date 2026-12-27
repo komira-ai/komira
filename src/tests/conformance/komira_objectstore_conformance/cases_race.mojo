@@ -31,7 +31,6 @@ from fork_join import ForkJoinBody, fork_join
 from sync import SpinMutex
 
 from objectstore.path import Path
-from objectstore.refined_store import RefinedStore
 from objectstore.types import (
     STORE_ERR_ALREADY_EXISTS,
     STORE_ERR_CONFLICT,
@@ -41,6 +40,7 @@ from objectstore.types import (
 
 from .bodies import PieceSource, body, bytes_got, same_bytes
 from .calls import (
+    ConformingStore,
     WRITE_CHUNK,
     holds,
     path_of,
@@ -78,7 +78,7 @@ struct _Answers(Movable, Deinitable):
         self.texts = List[String](length=n, fill=String(""))
 
 
-struct _Writers[S: RefinedStore](ForkJoinBody, Movable, Deinitable):
+struct _Writers[S: ConformingStore](ForkJoinBody, Movable, Deinitable):
     """The writers of one race: writer `tid` creates `key` with
     `bodies[tid]`, whole or streamed, through a clone of its own of the
     store, and records its answer."""
@@ -130,7 +130,7 @@ struct _Writers[S: RefinedStore](ForkJoinBody, Movable, Deinitable):
         answers.lock.unlock()
 
 
-def race[S: RefinedStore](
+def race[S: ConformingStore](
     store: S, key: String, var bodies: List[List[UInt8]], streamed: Bool, want: Int
 ) raises Violation:
     """Runs one race for `key` (module header) and checks its answers and
@@ -183,7 +183,7 @@ def race[S: RefinedStore](
     )
 
 
-def create_race[S: RefinedStore](store: S, p: String, identical: IdenticalPut) raises Violation:
+def create_race[S: ConformingStore](store: S, p: String, identical: IdenticalPut) raises Violation:
     """Concurrent writers of one key (module header)."""
     var different = List[List[UInt8]]()
     var streamed = List[List[UInt8]]()
