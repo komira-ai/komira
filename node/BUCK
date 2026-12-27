@@ -315,6 +315,7 @@ _TESTS = [
     "tests/frame_window.test.ts",
     "tests/load.test.ts",
     "tests/missing_runtime.test.ts",
+    "tests/no_sql.test.ts",
     "tests/package.test.ts",
     "tests/plan_tree.test.ts",
     "tests/plan_wire.test.ts",
@@ -418,6 +419,7 @@ tsc_check(
     srcs = [
         "types_test/files.types.ts",
         "types_test/frame.types.ts",
+        "types_test/no_sql.types.ts",
         "types_test/tsconfig.json",
     ],
     project = "types_test/tsconfig.json",
