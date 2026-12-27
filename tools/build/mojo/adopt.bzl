@@ -116,6 +116,7 @@ load("@prelude//cxx:cxx_toolchain_types.bzl", "CxxToolchainInfo")
 load("@prelude//linking:link_info.bzl", "Archive", "ArchiveLinkable", "LibOutputStyle", "LinkInfo", "LinkInfos", "MergedLinkInfo", "create_merged_link_info", "create_merged_link_info_for_propagation")
 load("@prelude//linking:types.bzl", "Linkage")
 load(":defs.bzl", "adopt_link_tail", "adopt_readme_test")
+load(":coverage_linked.bzl", "mojo_sources")
 load(":dlopen.bzl", "DLOPEN_ATTRS", "dlopen_closure", "dlopen_refusal", "dlopen_rows")
 load(":graph.bzl", "GRAPH_ATTRS", "library_graph", "tests_graph")
 load(":native_facts.bzl", "native_facts")
@@ -308,6 +309,7 @@ def _impl(ctx):
             system_libs = system_libs,
         ),
         MojoRunLibsInfo(dirs = system_libs),
+        mojo_sources(ctx, import_name, src_dir, root),
         welded_tests_info(ctx.attrs.test_srcs),
     ]
 

@@ -8,8 +8,8 @@
 # decided after the tree-wide -O0/ptrace sweep (a library whose test fails at
 # -O0 or under kcov leaves its conda package unbuilt in coverage mode), not here.
 #
-# Two jobs, so that the job holding a write token runs no code of the pull
-# request:
+# Three jobs, so that the job holding a write token runs no code of the pull
+# request, and the linked census holds back no check run:
 #   measure  contents: read and id-token: write (the farm connection), no
 #            write token: checks out the pull request's HEAD commit and runs
 #            .github/ci/coverage_measure.sh, which builds the coverage reports
@@ -25,13 +25,19 @@
 #            downloads the artifact and sends the bodies (POST, then PATCHes
 #            in file order); a run it created and did not complete (a failed
 #            PATCH, a cancelled job) is completed by its last step.
+#   linked   the permissions of `measure`, after it and beside `post`, which
+#            does not wait for it: the linked census
+#            (tools/build/coverage/README.md), what the tests that load a
+#            shared library ran in the changed libraries compiled into it, on
+#            this job's summary page and in an artifact. A test that fails is
+#            listed; no other job reads the result.
 # A head commit cut before this workflow existed (it has no
 # .github/ci/coverage_measure.sh) still runs this file, which on
 # `pull_request` is the merge commit's: `measure` checks the head's tree
 # first (the function between the `# head_measured:` markers), and for such a
 # head prints a notice to merge main, writes the summary and skips every
-# later step and the whole `post` job: `measure` is green with the notice,
-# `post` is skipped and no `coverage` check run is posted; nothing is red.
+# later step and the `linked` and `post` jobs: `measure` is green with the
+# notice, both are skipped and no `coverage` check run is posted; nothing is red.
 # The check reads two paths of the checkout and runs nothing from it.
 # Like pr.yml it runs only for a pull request from a branch of this
 # repository (a fork's run gets no farm credential) whose base is main (a
@@ -171,8 +177,74 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 30
+      # What the `linked` job reads: the changed packages and the list of the
+      # commit's files.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: steps.head.outputs.measured == 'yes'
+        with:
+          name: linked-inputs-${{ github.event.pull_request.head.sha }}
+          path: |
+            ${{ runner.temp }}/coverage/packages.txt
+            ${{ runner.temp }}/coverage/repo-files
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
       - name: Stop buck2
         if: always() && steps.head.outputs.measured == 'yes'
+        run: ./buck2 kill || true
+
+  linked:
+    needs: measure
+    if: github.event.pull_request.head.repo.full_name == github.repository && needs.measure.outputs.measured == 'yes'
+    runs-on: ubuntu-24.04
+    # As `measure`: a changed engine library compiles libkomira's coverage
+    # build, over an hour, before the first test runs against it.
+    timeout-minutes: 330
+    permissions:
+      contents: read
+      # for farm-connect only: the token Tailscale trusts
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: linked-inputs-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/coverage
+      - uses: ./.github/actions/farm-connect
+        with:
+          ts-client-id: ${{ vars.TS_CLIENT_ID }}
+          ts-audience: ${{ vars.TS_AUDIENCE }}
+          farm-address: ${{ vars.FARM_ADDRESS }}
+          farm-instance: ${{ vars.FARM_INSTANCE }}
+          farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
+          tls: ${{ vars.FARM_TLS || 'false' }}
+      - name: the buckconfig names the farm
+        run: |
+          for key in linux_x86_64_properties; do
+            ./buck2 audit config "komira_re.$key" --style json | grep -q '": *"[^"]' ||
+              { echo "the machine buckconfig sets no [komira_re] $key: this job would build on the runner"; exit 1; }
+          done
+      - name: build covcheck
+        run: ./buck2 build '//tools/build/coverage:covcheck_bin[runnable]' --out "$RUNNER_TEMP/covcheck"
+      - name: the linked runs
+        run: ./buck2 bxl komira//tools/build/coverage/linked.bxl:runs -c komira.coverage=true @tools/build/coverage/linked_packages.args "@$RUNNER_TEMP/coverage/packages.txt" >"$RUNNER_TEMP/linked_runs.tsv"
+      - name: the linked census
+        run: |
+          "$RUNNER_TEMP/covcheck/covcheck_bin" linked --runs "$RUNNER_TEMP/linked_runs.tsv" \
+            --repo-files "$RUNNER_TEMP/coverage/repo-files" --source-root . \
+            --summary-out "$GITHUB_STEP_SUMMARY" --result-out "$RUNNER_TEMP/linked.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linked-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/linked.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+      - name: Stop buck2
+        if: always()
         run: ./buck2 kill || true
 
   post:

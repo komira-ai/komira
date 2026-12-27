@@ -186,7 +186,8 @@ compares a binary across two checkouts.
 
 ```
 cov_normalize --in <report.xml> --out <file> --map <ABS>=<REPO>...
-              [--exclude <PREFIX>]... --must-contain <REPO_PATH>... [--forbid <S>]...
+              [--map-file <ABS>=<REPO>]... [--exclude <PREFIX>]...
+              --must-contain <REPO_PATH>... [--forbid <S>]...
 ```
 
 Reads the report kcov writes with `cobertura-full-paths=1`, where every
@@ -194,14 +195,16 @@ Reads the report kcov writes with `cobertura-full-paths=1`, where every
 
 1. dropped if it starts with an `--exclude` prefix (generated sources, for
    example), even when a map also covers it; the count is printed;
-2. else rewritten by the longest `--map` ABS it starts with, ABS replaced by
+2. else, when it is exactly a `--map-file` ABS, that file's REPO, whatever
+   `--map` covers it;
+3. else rewritten by the longest `--map` ABS it starts with, ABS replaced by
    REPO (a directory relative to the repository root, or empty for the root);
-3. else refused (exit 1), naming it. An unmapped file is a report the caller
+4. else refused (exit 1), naming it. An unmapped file is a report the caller
    did not expect; passing it through would give the coverage check a path
    that names nothing.
 
-ABS and the exclude prefixes are absolute and end with `/`, so they match
-whole directory names. A mapped path must be a clean relative path (no empty,
+A `--map` ABS and the exclude prefixes are absolute and end with `/`, so they
+match whole directory names; a `--map-file` ABS and its REPO name files. A mapped path must be a clean relative path (no empty,
 `.` or `..` segment, no control byte) in UTF-8 (covcheck decodes a name
 lossily, so another byte would name a different file there).
 
@@ -247,6 +250,8 @@ Exit status, both tools: 0 done, 1 refused, 2 bad usage.
 busybox sh <cov_run dir>/cov_run <busybox> <gate> <compiler_dir> <label>
     <test_binary> <share> <src_dir> <xml_out> <marker_out>
     <src_repo> <test> <test_repo> <import> [--solib <file> [--solib-src <path>]...]
+    [--linked [--linked-src <path> <file> <repo path>]...
+     [--owner <import> <dir> <repo dir>]... [--owner-gen <import>/<path>]...]
     [--gen <file>]... [--env NAME=VALUE]...
 ```
 
@@ -353,6 +358,31 @@ would read as not run (fewer hits, never a failed run). covso's driver
 calls into the library right after loading it, and nine fresh runs of it,
 and the run after each change of `cov_run` since, gave its golden
 report byte for byte.
+
+**A linked test** (`--linked`; `[coverage][linked][<test>]` of a library whose
+tests load a shared library, [Coverage builds](../../mojo/coverage.md)): the
+test loads the shared library's coverage build from a `--lib-dir`, and the
+report holds the lines it runs there. What differs from a library test's run:
+
+- kcov runs without `--skip-solibs`, as for a driver, so the test's
+  environment holds `LD_PRELOAD`;
+- the shared library's own sources (`--linked-src`) and those of every Mojo
+  library compiled into it (`--owner`) are staged in `share/` and in `lost/`
+  where its line tables name them, an owner's at `<import>/`, and mapped to
+  their own repository paths. An owner's generated sources (`--owner-gen`)
+  are moved out as `--gen`'s are;
+- `--include-path` is all of `share/` and `lost/`: one naming each of a
+  hundred libraries would be longer than kcov takes. So the standard
+  library's names, which resolve to no file, are kept out by an
+  `--exclude-path` of `lost/oss/`, and a name of any other library (one
+  the test links and the shared library does not hold) is dropped, since no
+  file is there;
+- nothing requires a line of the shared library: a test may load none. The
+  census names such a run
+  ([The linked census](../README.md#the-linked-census)).
+
+The race described above applies here too: code that ran before kcov had
+patched the library reads as not run.
 
 **The run is bounded.** kcov waits for every process the test started
 before it writes the report, so a test that leaves a child running would

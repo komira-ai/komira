@@ -51,9 +51,10 @@ COVERAGE_TARGET_BP = 9900
 # its `[coverage]` (`[coverage][gate][summary]`) when built by name: the pull
 # request's coverage workflow (.github/ci/coverage_measure.sh) selects
 # mojo_library targets only, so no workflow reports a shared library's gate
-# yet. Its report counts the shared library's own sources (its C ABI), not
+# yet. That gate counts the shared library's own sources (its C ABI), not
 # the code compiled into it from its Mojo dependencies, which their own
-# tests measure.
+# tests measure; what a test that loads the library runs of them is reported
+# by the linked census (README.md, "The linked census").
 COVERAGE_SHARED_LIB_MODE = "census"
 
 # The directories of test-only packages, relative to a cell's root (the
