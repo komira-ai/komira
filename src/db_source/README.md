@@ -12,13 +12,19 @@ and opens no connection. The SQLite kinds are in `db_source_sqlite`.
   - `DATABASE_AUTH_FAILED`
   - `DATABASE_AUTH_METHOD_UNSUPPORTED`
   - `DATABASE_BUSY`
+  - `DATABASE_CAST_FAILED`
+  - `DATABASE_COLUMN_MISMATCH`
+  - `DATABASE_COMMIT_UNKNOWN`
+  - `DATABASE_CONSTRAINT_VIOLATED`
   - `DATABASE_FILE_NOT_A_DATABASE`
   - `DATABASE_LOCATION_REFUSED`
   - `DATABASE_PARTITION_UNSUPPORTED`
+  - `DATABASE_PRIVILEGE_DENIED`
   - `DATABASE_PROTOCOL_UNSUPPORTED`
   - `DATABASE_QUERY_NOT_ONE_RESULT`
   - `DATABASE_SCHEMA_CHANGED`
   - `DATABASE_SERVER_ERROR`
+  - `DATABASE_TABLE_EXISTS`
   - `DATABASE_TABLE_NOT_FOUND`
   - `DATABASE_TLS_REQUIRED`
   - `DATABASE_TLS_VERIFY_FAILED`
@@ -27,7 +33,13 @@ and opens no connection. The SQLite kinds are in `db_source_sqlite`.
   - `DATABASE_VALUE_TYPE_MISMATCH`
   - `DATABASE_VALUE_UNREPRESENTABLE`
 
-  A message starts with its code, then `: `.
+  A message starts with its code, then `: `. The write codes
+  (`DATABASE_CAST_FAILED`, `DATABASE_COLUMN_MISMATCH`,
+  `DATABASE_COMMIT_UNKNOWN`, `DATABASE_CONSTRAINT_VIOLATED`,
+  `DATABASE_PRIVILEGE_DENIED`, `DATABASE_TABLE_EXISTS`,
+  `DATABASE_TYPE_UNSUPPORTED`) are raised by `db_sqlite`'s `SqliteTableWriter`,
+  which spells them as literals because `db_source` is not one of its
+  dependencies.
 - The param keys, one per line:
   - `DB_PARAM_ARG_PREFIX`
   - `DB_PARAM_DATABASE`
