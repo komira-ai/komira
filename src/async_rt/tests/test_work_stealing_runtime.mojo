@@ -300,9 +300,10 @@ def test_work_stealing_runtime_conforms_runtime() raises:
     """`WorkStealingRuntime` conforms to `Runtime`: its model is
     MODEL_WORK_STEALING, its tasks are not thread-pinned, and code generic
     over the trait monomorphizes over it. With nothing registered a
-    `poll_completions` that does not wait finds no event; until step 6 the
-    timer calls are stubs. A worker index outside `[0, worker_count())`
-    raises with its full message, as on the other conformers."""
+    `poll_completions` that does not wait finds no event; the timer calls
+    move and read the runtime's one timer wheel. A worker index outside
+    `[0, worker_count())` raises with its full message, as on the other
+    conformers."""
     assert_equal(_Generic[WorkStealingRuntime[_Probe]].model(), MODEL_WORK_STEALING)
     assert_false(_Generic[WorkStealingRuntime[_Probe]].pinned())
 
@@ -337,14 +338,23 @@ def test_work_stealing_runtime_conforms_runtime() raises:
             " 3); got "
             + String(bad),
         )
+    # Every worker shares the one timer wheel. It starts at the monotonic
+    # time the runtime started; with no timer nothing else moves it, and it
+    # never moves back.
+    var start = rt.timer_now_ns(1)
+    assert_true(start > Int64(0))
     rt.timer_advance(1, Int64(5))
-    assert_equal(rt.timer_now_ns(1), Int64(0))
+    assert_equal(rt.timer_now_ns(1), start)
+    rt.timer_advance(1, start + Int64(1000))
+    assert_equal(rt.timer_now_ns(2), start + Int64(1000))
 
     # The runtime runs tasks before and after the trait calls.
     var board = ArcPointer[_Board](_Board())
     assert_equal(_join_value(rt.spawn(_Probe(_DONE, board, a=41))), 41)
     rt.signal_shutdown_all()
     rt.signal_shutdown_all()  # a second call does nothing
+    rt.timer_advance(0, start + Int64(2000))  # after shutdown it does nothing
+    assert_equal(rt.timer_now_ns(0), start + Int64(1000))
     # After shutdown a spawn ends its task cancelled at once; it never runs.
     assert_equal(_join_kind(rt.spawn(_Probe(_DONE, board, a=1))), OUTCOME_CANCELLED)
     assert_equal(rt.metrics().live_tasks, 0)

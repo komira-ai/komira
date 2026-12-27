@@ -23,8 +23,9 @@
 # work_stealing_runtime.md "I/O: one shared reactor"):
 #
 #   - a worker that parks takes the driver if no one holds it, and waits in
-#     the reactor's poll with no timeout; else it waits on its own word. So
-#     the last worker to park always waits in the driver.
+#     the reactor's poll until the next timer's deadline (with no limit while
+#     no timer is set); else it waits on its own word. So the last worker to
+#     park always waits in the driver.
 #   - the holder runs no task while it holds the driver. After a poll it
 #     wakes the tasks whose waiters the events took, onto its own ring,
 #     releases the driver, and only then runs them.
@@ -33,6 +34,9 @@
 #     take the driver while this one runs a task that may be long.
 #   - a busy worker polls with timeout 0 every `_EVENT_INTERVAL` (61) turns,
 #     if no one holds the driver (tokio's maintenance step).
+#   - each turn at the driver, a wait or a maintenance poll, first fires the
+#     timers that are due (timers.mojo, `_driver_turn`). So a timer fires
+#     while every worker is busy, at the next maintenance poll.
 #
 # Each step gets this worker's `StepIo` (step_io.mojo), refilled with the
 # cooperative budget; a step that ran out of it counts one `budget_yields`.
@@ -100,6 +104,7 @@ from async_rt.work_stealing.task_cell import (
     StealableTask,
 )
 from async_rt.work_stealing.task_slots import _TaskSlots
+from async_rt.work_stealing.timers import _driver_turn
 
 
 # -----------------------------------------------------------------------------
@@ -117,8 +122,10 @@ comptime _STEP_TIME_WEIGHT: Float64 = 0.1
 # `event_interval`).
 comptime _EVENT_INTERVAL: UInt32 = 61
 
-# The most tokens one poll can hand back: two waiters for each of the 64
-# events a poll reads.
+# The tokens one poll can hand back: two waiters for each of the 64 events a
+# poll reads. A turn of the driver also hands back one for each timer that
+# fired with a waiter, so the list grows past this only when more timers fire
+# at once, and never past the `max_registrations` entries they hold.
 comptime _TOKENS_PER_POLL: Int = 128
 
 
@@ -260,8 +267,8 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
     var random: UInt32
     var reactor: SharedReactor
     var io: StepIo
-    # The tokens a poll of the driver hands back; at most
-    # `_TOKENS_PER_POLL`, emptied after each poll.
+    # The tokens a turn of the driver hands back (`_TOKENS_PER_POLL`),
+    # emptied after each turn.
     var tokens: List[UInt64]
 
     def __init__(
@@ -437,12 +444,14 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
         self.searching = True
 
     def _wait_in_driver(mut self) -> Int:
-        """Poll the shared reactor with no timeout until a poll wakes a task
-        onto this worker's ring, a wake clears this worker's word, or the
-        runtime shuts down. Returns the tasks woken, or 0. A poll that fails
-        (epoll_wait or kevent failing other than EINTR) ends the wait with 0;
-        the worker then waits on its word, and the next worker to park takes
-        the driver."""
+        """Take turns at the driver (timers.mojo), each waiting until the
+        next timer's deadline (no limit while no timer is set), until a turn
+        wakes a task onto this worker's ring, a wake clears this worker's
+        word, or the runtime shuts down. Returns the tasks woken, or 0. A
+        poll that fails (epoll_wait or kevent failing other than EINTR) ends
+        the wait, with the tasks of the timers that fired before it, or 0;
+        with 0 the worker then waits on its word, and the next worker to
+        park takes the driver."""
         while True:
             # Read after the driver was taken: the handshake with
             # `notify_one` (idle.mojo).
@@ -451,31 +460,33 @@ struct _WorkerCore[T: StealableTask](Movable, Deinitable):
             if _is_shut_down(self.idle):
                 return 0
             try:
-                _ = self.reactor._poll(Int32(-1), self.tokens)
+                _ = _driver_turn(self.reactor, Int32(-1), self.tokens)
             except:
-                self.tokens.clear()
-                return 0
+                # The timers that fired before the poll failed still wake.
+                return self._wake_tokens()
             var pushed = self._wake_tokens()
             if pushed > 0:
                 return pushed
 
     def _maintain(mut self):
-        """The maintenance poll: if no one holds the driver, poll with
-        timeout 0, and wake a parked worker for the tasks it woke."""
+        """The maintenance poll: if no one holds the driver, take a turn at
+        it with timeout 0 (the timers that are due fire), and wake a parked
+        worker for the tasks it woke."""
         if not self.reactor._try_take_driver(self.index):
             return
         var pushed = 0
         try:
-            _ = self.reactor._poll(Int32(0), self.tokens)
+            _ = _driver_turn(self.reactor, Int32(0), self.tokens)
             pushed = self._wake_tokens()
         except:
-            self.tokens.clear()
+            # The timers that fired before the poll failed still wake.
+            pushed = self._wake_tokens()
         self.reactor._release_driver()
         if pushed > 0:
             _notify_one(self.idle)
 
     def _wake_tokens(mut self) -> Int:
-        """Wake the tasks the tokens of the last poll name, onto this
+        """Wake the tasks the tokens of the last turn name, onto this
         worker's ring (half of it to the global queue when it is full), and
         empty the tokens. Returns the tasks queued: a token of a task that
         completed, or a task already queued or running, queues none."""
