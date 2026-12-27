@@ -7,13 +7,12 @@ The whole program is [example.ts](example.ts), and what it prints is [expected_o
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV file is read in the query, with `read_csv('orders.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- The Python example also loops over the rows of a pandas-shaped frame after `materialize()`; the TypeScript package has no frame API, so the example loops over the answers of SQL.
-- Looping row by row is slow in any engine: when the work is a calculation, write it in SQL (`SELECT amount * 2 ...`), and loop only to hand rows to other code.
-- `for await` hands over a `Result`'s record batches in order, one at a time, without making one `Table` of them all. The answer is already computed, and held in native memory, when `sql` resolves: to keep a large answer small, filter or `LIMIT` it in the query. The batch sizes are the engine's: rely on the order of the rows, not on where a batch ends. Leaving the loop early with `break` releases the batches not read.
+- The CSV file is scanned with `scanCsv('orders.csv', { session: s })`; each `collect()` reads it again.
+- Looping row by row is slow in any engine: when the work is a calculation, write it on the frame (`withColumns(col('amount').mul(2))`), and loop only to hand rows to other code.
+- `for await` hands over a `Result`'s record batches in order, one at a time, without making one `Table` of them all. The answer is already computed, and held in native memory, when `collect()` resolves: to keep a large answer small, `filter` or `head` the frame. The batch sizes are the engine's: rely on the order of the rows, not on where a batch ends. Leaving the loop early with `break` releases the batches not read.
 - A `Result` is read once: use `toArrow()` or `for await`, not both; a second read rejects with `KomiraError`.
 - An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`; a template string writes it without the `n`. An answer with no row loops zero times.
-- Rows come back in no promised order unless the query sorts them, so every query that returns rows ends in `ORDER BY`.
+- Rows come back in no promised order unless the frame sorts them, so every frame that returns more than one row ends in `sort`.
 
 ## Related
 

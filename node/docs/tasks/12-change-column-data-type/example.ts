@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { DataType, col, scanCsv, type Result } from "@komira-ai/komira";
 
 // A small CSV file of whole numbers: tenths is a length in tenths of a metre.
 writeFileSync("items.csv", "id,tenths,qty\n1,25,3\n2,35,4\n3,100,5\n");
@@ -16,20 +16,19 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const items = scanCsv("items.csv").sort("id");
 
-// CAST(x AS type) and x::type change a column's type. An integer goes to
-// text with VARCHAR and to another integer width with INTEGER or BIGINT.
-await print(await s.sql(
-  "SELECT CAST(id AS VARCHAR) AS id_text, qty::BIGINT AS qty_big," +
-    " CAST(qty AS INTEGER) AS qty_int FROM read_csv('items.csv') ORDER BY id",
-));
+// cast(type) changes a column's type. An integer goes to text with Utf8 and
+// to another integer width with Int32 or Int64.
+await print(await items.select(
+  col("id").cast(DataType.Utf8).alias("id_text"),
+  col("qty").cast(DataType.Int64).alias("qty_big"),
+  col("qty").cast(DataType.Int32).alias("qty_int"),
+).collect());
 
-// A number goes through DOUBLE and back to BIGINT: the cast to BIGINT
+// A number goes through Float64 and back to Int64: the cast to Int64
 // rounds a half to the even integer, so 2.5 gives 2 and 3.5 gives 4.
-await print(await s.sql(
-  "SELECT id, CAST(CAST(tenths AS DOUBLE) / 10 AS BIGINT) AS metres" +
-    " FROM read_csv('items.csv') ORDER BY id",
-));
-
-s.close();
+await print(await items.select(
+  "id",
+  col("tenths").cast(DataType.Float64).div(10).cast(DataType.Int64).alias("metres"),
+).collect());

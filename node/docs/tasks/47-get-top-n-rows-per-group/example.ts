@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { Session, type Result } from "@komira-ai/komira";
+import { col, scanCsv, type Result } from "@komira-ai/komira";
 
 // Sales per rep, in three regions.
 writeFileSync(
@@ -20,23 +20,23 @@ async function print(result: Result): Promise<void> {
   }
 }
 
-const s = new Session();
+const sales = scanCsv("sales.csv");
 
-// Number the rows in each group with ROW_NUMBER, then keep numbers up to 2.
-await print(await s.sql(
-  "SELECT region, rep, amount FROM (" +
-    " SELECT region, rep, amount," +
-    " ROW_NUMBER() OVER (PARTITION BY region ORDER BY amount DESC) AS rn" +
-    " FROM read_csv('sales.csv')) ranked" +
-    " WHERE rn <= 2 ORDER BY region, amount DESC",
-));
+// Rank the rows of each region by amount, highest first, and keep ranks up
+// to 2.
+await print(
+  await sales
+    .filter(col("amount").rank("ordinal", true).over("region").ltEq(2))
+    .sort(["region", "amount"], [false, true])
+    .collect(),
+);
 
-// The same rows with QUALIFY, which filters on the window's result without
-// the subquery.
-await print(await s.sql(
-  "SELECT region, rep, amount FROM read_csv('sales.csv')" +
-    " QUALIFY ROW_NUMBER() OVER (PARTITION BY region ORDER BY amount DESC) <= 2" +
-    " ORDER BY region, amount DESC",
-));
-
-s.close();
+// The same rows by sorting first and taking the first two of each group with
+// a running count over the sorted rows.
+await print(
+  await sales
+    .sort("amount", true)
+    .filter(col("amount").cumCount().over("region").ltEq(2))
+    .sort(["region", "amount"], [false, true])
+    .collect(),
+);

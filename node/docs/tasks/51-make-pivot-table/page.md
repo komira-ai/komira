@@ -1,20 +1,18 @@
 # How do I make a pivot table?
 
-Use `PIVOT (sum(amount) FOR product IN ('pen', 'ink'))` in the SQL text: one column per listed value, one row per value of the other columns. A `CASE WHEN` per column does the same by hand. The `PIVOT` statement that finds the columns in the data is not served yet.
+Make one conditional aggregate per new column in a `groupBy(...).agg(...)`: `when(col("product").eq(lit("pen"))).then(col("amount")).sum()` is the pen column, one row per region. The frame has no pivot verb.
 
 The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The CSV file is read in the query, with `read_csv('sales.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
-- The Python example also pivots with the polars-shaped `when/then/otherwise`; the package's lazy frame has that too, and this example pivots in SQL.
-- `PIVOT` groups by every column it does not name: here `region`, since `product` is the `FOR` column and `amount` is inside the aggregate. Select the columns you want in a derived table first (`FROM (SELECT ...) PIVOT (...)`) to group by fewer.
-- The new columns are the values listed after `IN`, named by them. A product that is not listed adds no column, and its rows still form their group: `south`, which sells only caps, has a row of NULLs.
-- A pair that never occurs is NULL with `sum` (`north` has no `pen`), 0 with `count`, and 0 with the `CASE WHEN ... ELSE 0` form.
-- `PIVOT` takes one aggregate; one with more is refused by name. Pivot each aggregate on its own and join the results.
-- This form is partial: the `PIVOT` statement, `PIVOT read_csv('sales.csv') ON product USING sum(amount)`, whose new columns are the values found in the data, is refused by name today (komira-ai/komira#2606). `probe_pivot_statement.ts` beside this page tries it and must fail with the line in `probe_pivot_statement.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
-- `toArrow()` gives an `apache-arrow` `Table`. A `sum()` of an integer column is a `DECIMAL(38, 0)`, and `String` writes its value as its digits; `count()` is a 64-bit integer, which a row gives as a `bigint`, and `String` writes it without the `n`.
+- The CSV file is read with `scanCsv('sales.csv')`.
+- A `when` with no `otherwise` is null on the rows it does not match, so a sum over only such rows is null (`north` has no `pen`) and a count is 0. With `otherwise(0)` the same pair sums to 0.
+- `groupBy("region")` makes one row for each region, and `agg` gives each new column its own aggregate. A product that is not listed adds no column, and its rows still form their group: `south`, which sells only caps, has a row of nulls (or zeros).
+- The new columns are the ones the program writes, each named by `alias`; the values are not found in the data, so a new product needs a new line.
+- `sum` of an integer column is a 64-bit integer, and so is `count`, which a row gives as a `bigint`; `String` writes it without the `n`.
+- Rows come back in no promised order unless the frame sorts them, so every frame ends in `sort("region")`.
 
 ## Related
 

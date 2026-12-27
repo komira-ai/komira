@@ -1,22 +1,25 @@
 // The komira backend (backend_komira.ts): which engine errors are a refusal of
-// the query and which a failed run, how the session is made and closed, and
-// every corpus key run through the real engine over the tiny reference. A
-// refusal of the engine is recorded and printed; a wrong answer fails.
+// the program and which a failed run, how the session is made and closed and
+// the files read at prepare, and every corpus key run through the real engine
+// over the tiny reference. A refusal of the engine is recorded and printed; a
+// wrong answer fails.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { KomiraError, Session, UnsupportedOperation, version } from "@komira-ai/komira";
+import * as komira from "@komira-ai/komira";
+import { KomiraError, Session, UnsupportedOperation } from "@komira-ai/komira";
 
 import { komiraBackend, refusalOf } from "../backend_komira.ts";
 import { Refusal, rowsText } from "../convert.ts";
+import type { Query } from "../queries_komira.ts";
 import { parseJson } from "./json.ts";
 import { difference, loadAnswers, tablesOf } from "./reference.ts";
 
 const ANSWERS = loadAnswers();
 const KEYS = Object.keys(ANSWERS).sort();
 
-const request = (sql: string) => ({ key: "k", suite: "s", id: "i", sql, materialize: true });
+const request = (key: string) => ({ key, suite: "s", id: "i", sql: "", materialize: true });
 
 test("an error from a step before the run, or an UnsupportedOperation, is the engine refusing the query, named <step>.<CODE>", () => {
   const cases: [Error, string][] = [
@@ -44,80 +47,118 @@ test("an error of the run itself, or no engine error, is not a refusal", () => {
   assert.equal(refusalOf("text"), null);
 });
 
-/** A stand-in session that records what the backend does with it. */
-function fakeSessions(sql: (text: string) => Promise<unknown>): {
-  factory: (options: { threads: number; memoryLimit?: number }) => Session;
-  log: string[];
-} {
-  const log: string[] = [];
+/** Sessions the backend made, as it made them. */
+function recordedSessions(): { factory: (options: { threads: number; memoryLimit?: number }) => Session; made: { options: unknown; session: Session }[] } {
+  const made: { options: unknown; session: Session }[] = [];
   const factory = (options: { threads: number; memoryLimit?: number }): Session => {
-    log.push(`session ${JSON.stringify(options)}`);
-    return {
-      registerParquet: (name: string, path: string) => (log.push(`register ${name} ${path}`), Promise.resolve()),
-      sql: (text: string) => (log.push(`sql ${text}`), sql(text)),
-      [Symbol.asyncDispose]: () => (log.push("dispose"), Promise.resolve()),
-    } as unknown as Session;
+    const session = new Session(options);
+    made.push({ options, session });
+    return session;
   };
-  return { factory, log };
+  return { factory, made };
 }
 
-test("prepare makes one session with the threads and the memory limit it was given and registers each table by name", async () => {
-  const { factory, log } = fakeSessions(() => Promise.reject(new Error("unused")));
-  const backend = komiraBackend("9.9.9", factory);
-  const tables = [
-    { name: "a", path: "/d/a.parquet", rows: 1 },
-    { name: "b", path: "/d/b.parquet", rows: 2 },
-  ];
-  const prepared = await backend.prepare({ threads: 4, memoryLimitBytes: 2048, tables });
+test("prepare makes one session with the threads and the memory limit it was given and reads the schema of each table's file", async () => {
+  const { factory, made } = recordedSessions();
+  const backend = komiraBackend(komira, factory);
+  const prepared = await backend.prepare({ threads: 4, memoryLimitBytes: 1 << 28, tables: await tablesOf("h2o/j1") });
   assert.deepEqual(prepared, {
     lane: "typescript",
     library: "komira",
-    version: "9.9.9",
+    version: komira.version,
     threads: "4 (Session threads)",
-    memoryLimit: "2048 bytes (Session memoryLimit)",
-    compare: "typed",
+    memoryLimit: "268435456 bytes (Session memoryLimit)",
+    compare: "values",
   });
-  assert.deepEqual(log, ['session {"threads":4,"memoryLimit":2048}', "register a /d/a.parquet", "register b /d/b.parquet"]);
+  assert.deepEqual(
+    made.map((m) => m.options),
+    [{ threads: 4, memoryLimit: 1 << 28 }],
+  );
+  await backend.close();
 });
 
 test("without a memory limit the session is made without one, and the reply says so", async () => {
-  const { factory, log } = fakeSessions(() => Promise.reject(new Error("unused")));
-  const prepared = await komiraBackend("1", factory).prepare({ threads: 2, memoryLimitBytes: 0, tables: [] });
+  const { factory, made } = recordedSessions();
+  const prepared = await komiraBackend(komira, factory).prepare({ threads: 2, memoryLimitBytes: 0, tables: [] });
   assert.equal(prepared.memoryLimit, "none given (the Session default)");
-  assert.deepEqual(log, ['session {"threads":2}']);
+  assert.deepEqual(
+    made.map((m) => m.options),
+    [{ threads: 2 }],
+  );
+  made[0]?.session.close();
+});
+
+test("prepare of a file that cannot be read rejects with the engine's error", async () => {
+  const backend = komiraBackend(komira);
+  await assert.rejects(backend.prepare({ threads: 2, memoryLimitBytes: 0, tables: [{ name: "x", path: "/nonexistent/x.parquet", rows: 1 }] }), KomiraError);
+  await backend.close();
 });
 
 test("close drops the session, a second prepare drops the first, and close without a session does nothing", async () => {
-  const { factory, log } = fakeSessions(() => Promise.reject(new Error("unused")));
-  const backend = komiraBackend("1", factory);
+  const { factory, made } = recordedSessions();
+  const backend = komiraBackend(komira, factory);
   await backend.close();
-  assert.deepEqual(log, []);
+  assert.equal(made.length, 0);
   await backend.prepare({ threads: 2, memoryLimitBytes: 0, tables: [] });
   await backend.prepare({ threads: 2, memoryLimitBytes: 0, tables: [] });
+  assert.deepEqual(
+    made.map((m) => m.session.closed),
+    [true, false],
+  );
   await backend.close();
   await backend.close();
-  assert.deepEqual(log, ['session {"threads":2}', "dispose", 'session {"threads":2}', "dispose"]);
+  assert.deepEqual(
+    made.map((m) => m.session.closed),
+    [true, true],
+  );
 });
 
-test("run gives the SQL text to the session and turns an engine refusal into a Refusal and any other error into itself", async () => {
+test("run executes the program of the key and turns an engine refusal into a Refusal and any other error into itself", async () => {
   const errors: Record<string, Error> = {
-    refuse: new KomiraError("no such table", { status: -3, step: "bind", code: "SQL_UNKNOWN_TABLE" }),
     fail: new KomiraError("out of memory", { status: -3, step: "execute", code: "MEMORY_LIMIT_EXCEEDED" }),
     crash: new Error("addon crashed"),
   };
-  const { factory, log } = fakeSessions((text) => Promise.reject(errors[text]));
-  const backend = komiraBackend("1", factory);
+  const collecting = (error: Error): Query => () => ({ collect: () => Promise.reject(error) }) as never;
+  const queries: Record<string, Query> = {
+    building: () => {
+      throw new UnsupportedOperation("no such verb", { code: "UNSUPPORTED_VERB" });
+    },
+    refuse: collecting(new KomiraError("no such table", { status: -3, step: "bind", code: "SQL_UNKNOWN_TABLE" })),
+    fail: collecting(errors["fail"] as Error),
+    crash: collecting(errors["crash"] as Error),
+  };
+  const backend = komiraBackend(komira, undefined, queries);
   await backend.prepare({ threads: 2, memoryLimitBytes: 0, tables: [] });
+  await assert.rejects(backend.run(request("building")), (e: unknown) => e instanceof Refusal && e.construct === "UNSUPPORTED_VERB");
   await assert.rejects(backend.run(request("refuse")), (e: unknown) => e instanceof Refusal && e.construct === "bind.SQL_UNKNOWN_TABLE");
   await assert.rejects(backend.run(request("fail")), (e: unknown) => e === errors["fail"]);
   await assert.rejects(backend.run(request("crash")), (e: unknown) => e === errors["crash"]);
-  assert.deepEqual(log.slice(1), ["sql refuse", "sql fail", "sql crash"]);
+  await backend.close();
+});
+
+test("a key with no program is refused as no_query, whatever its spelling", async () => {
+  const backend = komiraBackend(komira);
+  await backend.prepare({ threads: 2, memoryLimitBytes: 0, tables: [] });
+  for (const key of ["tpch/q23", "h2o/q11", "clickbench/q1", "", "constructor", "__proto__", "hasOwnProperty"]) {
+    await assert.rejects(backend.run(request(key)), (e: unknown) => e instanceof Refusal && e.construct === "no_query", key);
+  }
+  await backend.close();
+});
+
+test("a program over a table that was not registered fails by naming it; after close no table is registered", async () => {
+  const backend = komiraBackend(komira);
+  await backend.prepare({ threads: 2, memoryLimitBytes: 0, tables: [] });
+  await assert.rejects(backend.run(request("h2o/q1")), /the table x is not registered/);
+  await backend.prepare({ threads: 2, memoryLimitBytes: 0, tables: await tablesOf("h2o/q1") });
+  assert.equal((await backend.run(request("h2o/q1"))).rowCount, ANSWERS["h2o/q1"]?.rows.length);
+  await backend.close();
+  await assert.rejects(backend.run(request("h2o/q1")), /the table x is not registered/);
 });
 
 test("every corpus key runs through the real engine: refusals and execution errors are printed and recorded, a wrong answer fails", async (t) => {
   const refused: string[] = [];
   const failed: string[] = [];
-  const backend = komiraBackend(version, (options) => new Session(options));
+  const backend = komiraBackend(komira);
   let dataset = "";
   for (const key of KEYS) {
     await t.test(key, async () => {
@@ -129,10 +170,9 @@ test("every corpus key runs through the real engine: refusals and execution erro
         await backend.prepare({ threads: 2, memoryLimitBytes: 1 << 30, tables });
       }
       const expected = ANSWERS[key]!;
-      assert.equal(typeof expected.sql, "string", `answers.json holds the SQL of ${key}`);
       let answer;
       try {
-        answer = await backend.run(request(expected.sql as string));
+        answer = await backend.run(request(key));
       } catch (e) {
         if (e instanceof Refusal) {
           refused.push(`${key}: ${e.construct}`);
@@ -148,7 +188,7 @@ test("every corpus key runs through the real engine: refusals and execution erro
         throw e;
       }
       const rows = parseJson(rowsText(answer)) as Record<string, unknown>[];
-      assert.equal(difference(expected, { row_count: answer.rowCount, types: answer.columns.map((c) => c.type) }, rows, "typed"), null);
+      assert.equal(difference(expected, { row_count: answer.rowCount, types: answer.columns.map((c) => c.type) }, rows, "values"), null);
     });
   }
   await backend.close();
@@ -156,10 +196,11 @@ test("every corpus key runs through the real engine: refusals and execution erro
   console.log(`komira failed while running ${failed.length} of ${KEYS.length} keys: ${failed.join(", ")}`);
 });
 
-test("SQL the engine cannot parse or bind is a refusal named by its step", async () => {
-  const backend = komiraBackend(version, (options) => new Session(options));
-  await backend.prepare({ threads: 2, memoryLimitBytes: 0, tables: [] });
-  await assert.rejects(backend.run(request("selec 1")), (e: unknown) => e instanceof Refusal && /^parse(\.[A-Z_]+)?$/.test(e.construct));
-  await assert.rejects(backend.run(request("select * from no_such_table")), (e: unknown) => e instanceof Refusal && /^bind(\.[A-Z_]+)?$/.test(e.construct));
+test("a program the engine refuses by name is a refusal: a median of a group", async () => {
+  const backend = komiraBackend(komira, undefined, {
+    median: (k, scan) => scan("x", ["id4", "id5", "v3"]).groupBy(["id4", "id5"]).agg(k.col("v3").median().alias("median_v3")),
+  });
+  await backend.prepare({ threads: 2, memoryLimitBytes: 0, tables: await tablesOf("h2o/q6") });
+  await assert.rejects(backend.run(request("median")), (e: unknown) => e instanceof Refusal && e.message.length > 0);
   await backend.close();
 });
