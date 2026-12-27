@@ -1,5 +1,5 @@
 // The temporal functions of a lazy frame's expressions: `Expr.dt`'s
-// `truncate`, `epoch`, `totalDays` and `totalSeconds`, the difference of two
+// `year`, `month`, `day`, `truncate`, `epoch`, `totalDays` and `totalSeconds`, the difference of two
 // Dates or two Datetimes, and the reading of text that `Expr.str`'s
 // `toDate`, `toDatetime` and `strptime` do: komira's polars-shaped Python
 // frame's (python/komira/pl/_dt.py and python/komira/_dates.py), rule for
@@ -14,15 +14,18 @@
 // - `truncate("1d" | "1w" | "1mo")` is the engine's `date_trunc` to the day,
 //   the Monday that starts the ISO week, or the first day of the month, of
 //   the input's type; a multiple or another unit is refused naming it;
+// - `year()`, `month()` and `day()` are the engine's extract, cast to an
+//   Int32 (polars gives the month and the day as an Int8, to which the engine
+//   has no cast);
 // - `epoch(unit)` is the count of "ns", "us", "ms" or "s" since the Unix
 //   epoch, an Int64 rounded toward minus infinity, or of whole days ("d"), an
 //   Int32;
 // - `totalDays()` and `totalSeconds()` of a Duration are Int64, truncated
 //   toward zero; `fractional` gives the Float64 length;
 // - `a.minus(b)` of two Dates is a Duration('us'), of two Datetimes of one
-//   unit a Duration of that unit. A TypeScript frame has no date, datetime
-//   or duration literals, so any other operator or operand with a date or a
-//   time in it is refused by name;
+//   unit a Duration of that unit, either side a literal (`date(...)`, a
+//   JavaScript Date). A TypeScript frame has no duration literals, so any
+//   other operator with a date or a time in it is refused by name;
 // - the text functions read a format of `%Y %m %d %H %M %S %.f %%` and other
 //   text as it is, or ISO 8601 without one: one `regexp_extract` per field,
 //   each cast to int64, the calendar checks (a month of 1 to 12, a day the
@@ -196,13 +199,43 @@ const article = (word: string): string => (/^[aeio]/i.test(word) ? "an" : "a");
 const SYMBOL: Readonly<Record<string, string>> = { add: "+", sub: "-", mul: "*", div: "/", mod: "%" };
 
 /**
+ * The type of an operand: '' for a literal with no date or time in it.
+ */
+function operandType(node: Node, scope: Scope): string {
+  if (node.k !== "lit") {
+    return scope.arrowType(node);
+  }
+  const v = node.value;
+  if (typeof v !== "object" || v === null || "float" in v) {
+    return "";
+  }
+  return "days" in v ? "date32" : "timestamp_us";
+}
+
+/** `node`, of the type `dtype`, as an int64 count of `unit` ticks since the epoch; a literal is counted here. */
+function point(node: Node, dtype: string, unit: TimeUnit): Node {
+  if (node.k !== "lit") {
+    return ticks(node, dtype, unit);
+  }
+  const v = node.value as { days: number } | { micros: bigint };
+  if ("days" in v) {
+    return n(BigInt(v.days) * DAY_SECONDS * TICKS[unit]);
+  }
+  const scaled = v.micros * TICKS[unit];
+  if (scaled % TICKS.us !== 0n) {
+    throw new UnsupportedOperation(`Datetime('${unit}') - a Datetime literal that is not a whole number of its ticks is not supported`);
+  }
+  return n(scaled / TICKS.us);
+}
+
+/**
  * `a <op> b` when either side is a Date, a Datetime or a Duration: the
  * difference of two Dates or two Datetimes of one unit; null when neither
  * side is temporal, for the numeric operators to build.
  */
 export function temporalArith(op: string, a: Node, b: Node, scope: Scope): Node | null {
-  const ta = a.k === "lit" ? "" : scope.arrowType(a);
-  const tb = b.k === "lit" ? "" : scope.arrowType(b);
+  const ta = operandType(a, scope);
+  const tb = operandType(b, scope);
   if (!isTemporal(ta) && !isTemporal(tb)) {
     return null;
   }
@@ -215,27 +248,28 @@ export function temporalArith(op: string, a: Node, b: Node, scope: Scope): Node 
     }
   }
   if (op === "sub" && ta === "date32" && tb === "date32") {
-    return asDuration(arith("sub", ticks(a, ta, "us"), ticks(b, tb, "us")), "us");
+    return asDuration(arith("sub", point(a, ta, "us"), point(b, tb, "us")), "us");
   }
   const ua = timestampUnit(ta);
   const ub = timestampUnit(tb);
   if (op === "sub" && ua !== null && ub !== null) {
-    if (ua !== ub) {
+    const unit = a.k === "lit" ? ub : ua;
+    if (a.k !== "lit" && b.k !== "lit" && ua !== ub) {
       throw new UnsupportedOperation(
         `${polarsType(ta)} - ${polarsType(tb)} is not supported: the two Datetimes have different units; cast one to the other's unit first`,
       );
     }
-    return asDuration(arith("sub", ticks(a, ta, ua), ticks(b, tb, ua)), ua);
+    return asDuration(arith("sub", point(a, ta, unit), point(b, tb, unit)), unit);
   }
-  const describe = (node: Node, t: string): string => {
-    if (node.k === "lit") {
+  const describe = (t: string): string => {
+    if (t === "") {
       return "a literal";
     }
     const name = polarsType(t);
     return `${article(name)} ${name}`;
   };
   throw new UnsupportedOperation(
-    `${describe(a, ta)} ${SYMBOL[op] as string} ${describe(b, tb)} is not supported: a Date or a Datetime takes - of one of its own kind, which gives a Duration`,
+    `${describe(ta)} ${SYMBOL[op] as string} ${describe(tb)} is not supported: a Date or a Datetime takes - of one of its own kind, which gives a Duration`,
   );
 }
 
@@ -533,6 +567,28 @@ export class ExprDateTimeNameSpace {
   #unary(build: (a: Node, s: Scope) => Node): Expr {
     const { lower, name, hasAgg } = this.#parts;
     return this.#wrap((s) => build(lower(s), s), name, hasAgg);
+  }
+
+  /** The year of a Date or a Datetime, an Int32. */
+  year(): Expr {
+    return this.#part("year");
+  }
+
+  /** The month, 1 to 12, of a Date or a Datetime, an Int32 (polars: Int8). */
+  month(): Expr {
+    return this.#part("month");
+  }
+
+  /** The day of the month, 1 to 31, of a Date or a Datetime, an Int32 (polars: Int8). */
+  day(): Expr {
+    return this.#part("day");
+  }
+
+  #part(unit: "year" | "month" | "day"): Expr {
+    return this.#unary((a, s) => {
+      needTemporal(`dt.${unit}`, a, s);
+      return cast(extract(unit, a), "int32");
+    });
   }
 
   /**

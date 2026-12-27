@@ -23,12 +23,19 @@ import {
   encodePlan,
   envelope,
   exprField,
+  extract,
   field,
   isPredicate,
   litNode,
   planFields,
   same,
+  pow,
+  regexp,
+  roundDigits,
   scalar,
+  sqrt,
+  stringFnN,
+  substring,
   unary,
   when,
   type Field,
@@ -234,4 +241,39 @@ test("the predicates, the column references, and the comparison of trees", () =>
     refused(() => encodeExpr(col("nope"), [field("a", id("int64"), true)]), RangeError),
     "no column named 'nope' in this frame; the frame's columns are: a",
   );
+});
+
+test("the functions of one row: each one's field, its message and its column references", () => {
+  const ref = (name: string): Message => ({ col_ref: { name, side: 1 } });
+  const [i, y, str] = [ref("i"), ref("y"), ref("s")];
+  const cases: [Node, string, ArrowName, Message, string[]][] = [
+    [sqrt(col("y")), "math_fn", "float64", { math_fn: { op: 3, child: y } }, ["y"]],
+    [pow(col("y"), col("i")), "math_fn", "float64", { math_fn2: { op: 2, left: y, right: i } }, ["y", "i"]],
+    [roundDigits("round", col("y"), 2), "round", "float64", { round_digits: { op: 1, child: y, digits: 2 } }, ["y"]],
+    [roundDigits("round_half_even", col("y"), 0), "round", "float64", { round_digits: { op: 3, child: y, digits: 0 } }, ["y"]],
+    [unary("abs", col("i")), "abs", "int64", { unary_op: { op: 5, child: i } }, ["i"]],
+    [substring(col("s"), -2, -1), "substring", "string", { substring: { child: str, start: -2, length: -1 } }, ["s"]],
+    [stringFnN("concat", [col("s"), col("i")]), "string_fn_n", "string", { string_fn_n: { op: 1, args: [str, i] } }, ["s", "i"]],
+    [extract("year", col("ts")), "extract", "int64", { extract: { unit: 1, child: ref("ts") } }, ["ts"]],
+  ];
+  for (const [node, name, type, message, refs] of cases) {
+    assert.deepEqual(exprField(node, FIELDS), field(name, id(type), true), name);
+    assert.deepEqual(encodeExpr(node, FIELDS), message, name);
+    assert.deepEqual(columnRefs(node), refs, name);
+    assert.equal(isPredicate(node), false, name);
+  }
+  assert.equal(exprField(unary("abs", col("z")), FIELDS).nullable, false);
+  assert.deepEqual(exprField(regexp("full_match", col("s"), "a"), FIELDS), field("regexp_full_match", id("bool"), true));
+  assert.deepEqual(exprField(regexp("like", col("s"), "a"), FIELDS), field("regexp_like", id("bool"), true));
+  assert.deepEqual(exprField(regexp("substr", col("s"), "a"), FIELDS), field("regexp_substr", id("string"), true));
+  assert.equal(isPredicate(regexp("like", col("s"), "a")), true);
+});
+
+test("a date and a time literal: the days and the microseconds since the epoch, before it too, and their fields", () => {
+  assert.deepEqual([scalar({ days: -1 }).kind, scalar({ days: -1 }).date32_val], [3, -1]);
+  assert.deepEqual([scalar({ micros: -5n }).kind, scalar({ micros: -5n }).ts_micros], [4, -5n]);
+  assert.deepEqual(exprField(litNode({ days: 0 }), FIELDS), field("literal", id("date32"), false));
+  assert.deepEqual(exprField(litNode({ micros: 0n }), FIELDS), field("literal", id("timestamp_us"), false));
+  assert.equal(same(litNode({ float: NaN }), litNode({ float: NaN })), true);
+  assert.equal(same(litNode({ float: 0 }), litNode({ float: -0 })), false);
 });

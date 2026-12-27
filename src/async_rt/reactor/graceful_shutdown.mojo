@@ -1,15 +1,17 @@
 # =============================================================================
-# async_rt.reactor.graceful_shutdown — SIGTERM-driven graceful-drain seam
+# async_rt.reactor.graceful_shutdown — signal-driven graceful-drain seam
 # =============================================================================
-# The Mojo-side wrapper over the SIGTERM
-# handler installed in the statically-linked posix shim
-# (`_posix_shim.c:komira_install_sigterm_handler` /
-# `komira_shutdown_requested`).
+# The Mojo-side wrapper over the SIGTERM, SIGINT and SIGHUP handlers installed
+# in the statically-linked posix shim (`_posix_shim.c`:
+# `komira_install_sigterm_handler`, `komira_install_sighup_handler`,
+# `komira_shutdown_requested` and the per-signal `komira_sig*_received`).
 #
 # WHY THIS IS A SEPARATE TINY MODULE: a server main built on this runtime is
 # an infinite non-blocking serve loop, and without a SIGTERM handler a
 # `docker stop` / an SO_REUSEPORT blue-green swap SIGKILLs it mid-session.
-# This module exposes the two primitives a main needs to drain gracefully:
+# This module exposes the two primitives a main needs to drain gracefully
+# (the per-signal flags further down are for a main that must tell the signals
+# apart):
 #   * `install_sigterm_handler()` — install the handler ONCE at boot.
 #   * `shutdown_requested()` — poll the flag once per serve-loop iteration; when
 #     it flips true the main stops accepting (closes the listener fd), drives the
@@ -20,12 +22,17 @@
 # library links, so these `external_call` symbols resolve in every binary
 # that depends on it with no extra link wiring.
 #
-# ENCAPSULATION + destroy-recreate: the FFI surface is two scalar-only
-# `external_call`s (Int -> Int / () -> Int). NO UnsafePointer crosses the
+# ONE FLAG PER SIGNAL: SIGTERM, SIGINT and SIGHUP each set a flag of their own
+# (`sigterm_received`, `sigint_received`, `sighup_received`); the drain flag
+# `shutdown_requested` is still SIGTERM or SIGINT. SIGHUP is caught only after
+# `install_sighup_handler()`; until then its default action ends the process.
+#
+# ENCAPSULATION + destroy-recreate: every `external_call` here is scalar-only
+# (() -> Int). NO UnsafePointer crosses the
 # boundary; NO wildcard origins; NO unsafe_from_address; NO heap; NO Mojo struct
-# field. The shutdown state is a process-resident C static scalar, never a Mojo
+# field. The signal state is process-resident C static scalars, never a Mojo
 # struct field — so it is outside the destroy-recreate byte-slab/wildcard trap
-# entirely. The handler does only an async-signal-safe sig_atomic_t store.
+# entirely. The handlers do only async-signal-safe sig_atomic_t stores.
 # =============================================================================
 
 from std.ffi import external_call
@@ -64,7 +71,9 @@ def install_sigterm_handler() -> Bool:
     Call this ONCE at server boot (on the main thread, before the serve loop).
     After it returns, a SIGTERM (`docker stop`, the blue-green SIGTERM-blue step)
     or a SIGINT (Ctrl-C) sets a process-local flag that `shutdown_requested()`
-    reports — it does NOT terminate the process, so the serve loop can drain.
+    reports, and the signal's own flag (`sigterm_received()`,
+    `sigint_received()`) — it does NOT terminate the process, so the serve loop
+    can drain.
 
     Idempotent (a second call re-points to the same handler). Returns True on
     success, False if the underlying `sigaction` install failed (the caller logs
@@ -108,3 +117,34 @@ def shutdown_requested() -> Bool:
     """
     var v = external_call["komira_shutdown_requested", Int32]()
     return v != Int32(0)
+
+
+def install_sighup_handler() -> Bool:
+    """Install the process-wide SIGHUP handler: a SIGHUP then sets the flag
+    `sighup_received()` reports instead of ending the process. It does not
+    set `shutdown_requested()`: a hangup asks for something else than a
+    drain (jobscheduler's agent takes it as "run yourself again in place").
+
+    Idempotent. Returns True on success, False if the `sigaction` install
+    failed (SIGHUP then keeps its default action, which ends the process).
+    """
+    var rc = external_call["komira_install_sighup_handler", Int32]()
+    return rc == Int32(0)
+
+
+def sigterm_received() -> Bool:
+    """True once a SIGTERM has been received, after `install_sigterm_handler`.
+    Never cleared."""
+    return external_call["komira_sigterm_received", Int32]() != Int32(0)
+
+
+def sigint_received() -> Bool:
+    """True once a SIGINT has been received, after `install_sigterm_handler`.
+    Never cleared."""
+    return external_call["komira_sigint_received", Int32]() != Int32(0)
+
+
+def sighup_received() -> Bool:
+    """True once a SIGHUP has been received, after `install_sighup_handler`.
+    Never cleared."""
+    return external_call["komira_sighup_received", Int32]() != Int32(0)
