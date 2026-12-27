@@ -16,7 +16,6 @@
 # hang that the build's time limit stops.
 # =============================================================================
 
-from std.ffi import external_call
 from std.memory import (
     ArcPointer,
     OwnedPointer,
@@ -32,8 +31,14 @@ from atomic_alias import (
     AtomicI32,
     AtomicI64,
 )
+from containers.slab import Slab
 
 from async_rt.reactor.reactor import OP_ID_ALLOC_BASE
+from async_rt.runtime.named_thread import (
+    NamedThread,
+    ThreadBody,
+    _thread_self,
+)
 from async_rt.runtime.wake_primitives import (
     cpu_pause,
     wait_on_address,
@@ -92,14 +97,14 @@ def _new_value() -> OwnedPointer[AtomicI64]:
 
 
 struct _Board(Movable, Deinitable):
-    var words: List[OwnedPointer[AtomicI32]]
-    var values: List[OwnedPointer[AtomicI64]]
+    var words: Slab[OwnedPointer[AtomicI32]]
+    var values: Slab[OwnedPointer[AtomicI64]]
 
     def __init__(out self):
-        self.words = List[OwnedPointer[AtomicI32]](capacity=_WORDS)
+        self.words = Slab[OwnedPointer[AtomicI32]].with_capacity(_WORDS)
         for _ in range(_WORDS):
             self.words.append(_new_word())
-        self.values = List[OwnedPointer[AtomicI64]](capacity=_VALUES)
+        self.values = Slab[OwnedPointer[AtomicI64]].with_capacity(_VALUES)
         for _ in range(_VALUES):
             self.values.append(_new_value())
 
@@ -132,8 +137,8 @@ def _value(board: ArcPointer[_Board], v: Int) -> Int64:
 
 
 def _thread_id() -> Int64:
-    """The calling thread's `pthread_self()`, as an identity only."""
-    return Int64(external_call["pthread_self", UInt64]())
+    """The calling thread's identity (`named_thread._thread_self`)."""
+    return Int64(_thread_self())
 
 
 # -----------------------------------------------------------------------------
@@ -559,6 +564,73 @@ def test_late_blocking_result_does_not_reach_a_reused_entry() raises:
     _ = rt^
 
 
+struct _ReleaseOnStop(ThreadBody):
+    """A thread that waits until the pool has been told to stop, then raises
+    word `release` of the board: it lets a held job end only once the pool
+    stops, while the test's own thread waits in `signal_shutdown_all`."""
+
+    var pool: BlockingPool[_Job]
+    var board: ArcPointer[_Board]
+    var release: Int
+
+    def __init__(
+        out self, pool: BlockingPool[_Job], board: ArcPointer[_Board], release: Int
+    ):
+        self.pool = pool.clone()
+        self.board = ArcPointer[_Board](copy=board)
+        self.release = release
+
+    def run(mut self) raises:
+        while self.pool._state[].stopping[].load() == Int32(0):
+            cpu_pause()
+        _raise(self.board, self.release)
+
+
+def test_shutdown_ends_the_running_job_and_drops_the_queued_one() raises:
+    """The one pool thread runs a held job, and a task's job waits in the
+    queue behind it. The runtime shuts down; the held job is let go only
+    once the pool has been told to stop. The running job ends and its result
+    is written; the queued job is dropped without running; its task, parked
+    on it, joins CANCELLED; and the queue is empty."""
+    var board = ArcPointer[_Board](_Board())
+    var rt = _runtime(workers=2, blocking_threads=1, blocking_queue=4)
+    var pool = rt.blocking_pool()
+    var io = StepIo()
+
+    var held = pool.spawn_blocking(
+        io, _Job(_JOB_HOLD, board, base=8, value=1, start=0, release=1)
+    )
+    _wait_until(board, 0, Int32(1))
+    var task = rt.spawn(
+        _Task(
+            _WAIT,
+            board,
+            pool,
+            _Job(_JOB_RUN, board, base=10, value=7),
+            base=0,
+            signal=2,
+        )
+    )
+    _wait_until(board, 2, Int32(1))
+    _await_depth(rt, 1)
+    var releaser = NamedThread[_ReleaseOnStop](
+        "ws-test-release", _ReleaseOnStop(pool, board, release=1)
+    )
+
+    rt.signal_shutdown_all()
+    _ = releaser.join()
+    assert_equal(_value(board, 8 + _J_RAN), Int64(1))  # the running job ended
+    assert_equal(_await_result(held), 1)
+    assert_equal(_value(board, 10 + _J_RAN), Int64(0))  # the queued job
+    assert_equal(rt.metrics().blocking_queue_depth, 0)
+    assert_equal(rt.metrics().blocking_busy, 0)
+    var outcome = task^.join()
+    assert_equal(outcome.kind(), OUTCOME_CANCELLED)
+    _ = held^
+    _ = pool^
+    _ = rt^
+
+
 # -----------------------------------------------------------------------------
 # Boundaries.
 # -----------------------------------------------------------------------------
@@ -659,6 +731,7 @@ def main() raises:
     test_blocking_result_wakes_its_task()
     test_blocking_job_of_cancelled_task_does_not_run()
     test_late_blocking_result_does_not_reach_a_reused_entry()
+    test_shutdown_ends_the_running_job_and_drops_the_queued_one()
     test_blocking_pool_sizes_below_one_are_refused()
     test_spawn_blocking_with_registration_table_full_raises()
     test_blocking_poll_with_spent_budget_yields()

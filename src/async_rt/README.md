@@ -873,7 +873,7 @@ entry, and the step parks; the result, written on a pool thread, wakes the
 task. A full queue refuses the job by name at once:
 
 ```mojo module
-from std.testing import assert_equal
+from std.testing import assert_equal, assert_true
 from async_rt.work_stealing.blocking_pool import (
     BLOCKING_DONE,
     BLOCKING_YIELD,
@@ -944,11 +944,33 @@ def main() raises:
     var task = rt.spawn(Summer(pool, 100))
     var outcome = task^.join()
     assert_equal(outcome.take_value(), 5050)
-    assert_equal(rt.metrics().blocking_refused, 0)
+
+    # A thread outside the runtime may hand jobs over too; its `StepIo`
+    # names no task, so nothing is woken, and it polls until the result is
+    # there. Each call's op id names its own completion entry.
+    var io = StepIo()
+    var first = pool.spawn_blocking(io, Sum(10))
+    var second = pool.spawn_blocking(io, Sum(20))
+    assert_true(first.op_id() != second.op_id())
+    var got = first.poll(io)
+    while got.kind() != BLOCKING_DONE:
+        got = first.poll(io)
+    assert_equal(got.take_value(), 55)
+    var also = second.poll(io)
+    while also.kind() != BLOCKING_DONE:
+        also = second.poll(io)
+    assert_equal(also.take_value(), 210)
+    while rt.metrics().blocking_busy != 0:  # a thread counts its job done
+        pass  # after it wrote the result
+    var m = rt.metrics()
+    assert_equal(m.blocking_queue_depth, 0)
+    assert_equal(m.blocking_refused, 0)
     assert_equal(
         String(BlockingQueueFullError(4)),
         "work-stealing runtime: blocking queue full (blocking_queue=4)",
     )
+    _ = first^
+    _ = second^
     _ = pool^
     _ = rt^
 ```
