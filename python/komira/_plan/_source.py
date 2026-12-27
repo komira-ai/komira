@@ -15,7 +15,8 @@ own readers:
     binding_source   the `WireScanBinding` bytes of `komira_csv_binding`,
                      `komira_json_binding` or `komira_arrow_binding`, or of a
                      database read (komira/_db.py), whole: its fingerprint and
-                     snapshot token are the file's identity
+                     snapshot token are the file's identity; the bytes of
+                     `komira_orc_binding` too
 
 `encode_plan` takes these keyed by the scan's path. A `Scan` names its columns
 and their types itself; `encode_scan` checks them against the source, column
