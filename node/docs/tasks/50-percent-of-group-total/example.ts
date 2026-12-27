@@ -21,9 +21,11 @@ async function print(result: Result): Promise<void> {
 const sales = scanCsv("sales.csv");
 
 // sum().over("region") is each row's group total, beside the row, and the
-// division reads it in the same select. round() gives a whole percent, a
-// Float64, which the cast makes an integer.
+// division reads it in the same select. div of two integers truncates, so the
+// amount is made a Float64 first, as SQL's amount * 100.0 is a DOUBLE.
+// round() gives a whole percent, a Float64, which the cast makes an integer.
 const total = col("amount").sum().over("region");
+const amount100 = col("amount").cast(DataType.Float64).mul(100);
 await print(
   await sales
     .select(
@@ -31,7 +33,7 @@ await print(
       "rep",
       "amount",
       total.alias("total"),
-      col("amount").mul(100).div(total).round(0).cast(DataType.Int64).alias("pct"),
+      amount100.div(total).round(0).cast(DataType.Int64).alias("pct"),
     )
     .sort(["region", "rep"])
     .collect(),
@@ -40,7 +42,7 @@ await print(
 // The percent with its decimals, a Float64, rounded to one decimal when
 // printing: a row gives a Float64 as a number, and toFixed(1) writes it.
 const shares = await (
-  await sales.select("rep", col("amount").mul(100).div(total).alias("pct")).sort("rep").collect()
+  await sales.select("rep", amount100.div(total).alias("pct")).sort("rep").collect()
 ).toArrow();
 console.log("rep\tpct");
 for (const row of shares) {
@@ -56,7 +58,7 @@ await print(
     .select(
       "rep",
       "amount",
-      col("amount").mul(100).div(col("amount").sum()).round(0).cast(DataType.Int64).alias("pct_of_all"),
+      amount100.div(col("amount").sum()).round(0).cast(DataType.Int64).alias("pct_of_all"),
     )
     .sort("rep")
     .collect(),

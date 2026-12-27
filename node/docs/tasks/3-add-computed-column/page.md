@@ -10,7 +10,7 @@ The whole program is [example.ts](example.ts), and what it prints is [expected_o
 - The CSV file is read with `scanCsv("orders.csv")`, and the frame is run by `collect()`.
 - A computed column is any expression given to `select` or `withColumns`; `alias` names it. `select` keeps only the columns it lists, while `withColumns` keeps the frame's columns and adds the new ones, so the second query adds `stock` with one `withColumns` and reads it in the next.
 - `String()` writes a value as JavaScript does, which differs from Python for a float: `24.0` prints as `24` and `3.0` as `3`, while `21.75` and `1.5` print as they are. The Python output shows `24.0` and `3.0`.
-- An integer column is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. `div` gives a float even for two integers.
+- An integer column is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. `div` of two integers truncates toward zero, as polars divides, so the example casts the sum to `Float64` before it divides by 2 and ink's half is 1.5.
 - The pandas-shaped `assign` of the Python page has no TypeScript form; `withColumns` is the form shown here.
 - Rows come back in no promised order unless the frame is sorted, so every frame ends in `sort("item")`.
 
