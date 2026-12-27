@@ -21,11 +21,12 @@
 #          page size of 0 taken, and a deleted key listed.
 # =============================================================================
 
-from objectstore.refined_store import RefinedStore, key_less
+from objectstore.refined_store import key_less
 from objectstore.types import ObjectMeta, STORE_ERR_MALFORMED
 
 from .bodies import body
 from .calls import (
+    ConformingStore,
     LIST_ALL_KEYS,
     create,
     holds,
@@ -50,7 +51,7 @@ struct Live(Copyable, Movable, Deinitable):
     var bytes: List[UInt8]
 
 
-def put_live[S: RefinedStore](
+def put_live[S: ConformingStore](
     store: S, mut live: List[Live], key: String, var bytes: List[UInt8]
 ) raises Violation:
     """Create `key` with `bytes` and hold it as live."""
@@ -58,7 +59,7 @@ def put_live[S: RefinedStore](
     live.append(Live(key, bytes^))
 
 
-def drop_live[S: RefinedStore](store: S, mut live: List[Live], key: String) raises Violation:
+def drop_live[S: ConformingStore](store: S, mut live: List[Live], key: String) raises Violation:
     """Delete `key` and hold it as gone."""
     remove(CASE_LIST, store, key)
     for i in range(len(live)):
@@ -83,7 +84,7 @@ def live_under(live: List[Live], prefix: String) -> List[ObjectMeta]:
     return out^
 
 
-def list_case[S: RefinedStore](store: S, p: String) raises Violation:
+def list_case[S: ConformingStore](store: S, p: String) raises Violation:
     """The listing of a prefix (module header)."""
     var case_id = CASE_LIST
     var live = List[Live]()
@@ -118,7 +119,7 @@ comptime PAGED = 5
 """How many keys the pages case writes."""
 
 
-def pages_case[S: RefinedStore](store: S, p: String) raises Violation:
+def pages_case[S: ConformingStore](store: S, p: String) raises Violation:
     """Pages of a listing (module header)."""
     var case_id = CASE_PAGES
     var want = List[ObjectMeta]()
