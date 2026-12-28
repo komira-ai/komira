@@ -10,6 +10,7 @@ per-package numbers and the findings. `held`: the metrics a package holds
 (coverage_held). `analyze`: the
 one computation `report` and `gate` share. `annotate`: touched packages,
 changed-line coverage, annotations. `summary`: the Markdown. `checkrun`: the
-check-run request bodies. `result`: the result JSON (`jsonw`: its writer).
+check-run request bodies. `linked`: the linked
+census. `result`: the result JSON (`jsonw`: its writer).
 `cli`: the command line. `text`: bytes, numbers, sorting, file I/O.
 """

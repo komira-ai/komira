@@ -1,5 +1,5 @@
-//! The cases of the pull request's check on both of its events, //:pr_workflow_cases: a `zig_test`
-//! run as a build action. The subjects are the bytes of the workflows (the zig_test's `data`, under
+//! The cases of the pull request's check on both of its events, and of the coverage run after each
+//! merge, //:pr_workflow_cases: a `zig_test` run as a build action. The subjects are the bytes of the workflows (the zig_test's `data`, under
 //! KOMIRA_TEST_WORK/workflows/<name>.yml) and of docs/ci.md (KOMIRA_TEST_WORK/ci.md).
 //!
 //! The decision these hold: main takes pull requests only through GitHub's merge queue, and the one
@@ -26,7 +26,12 @@
 //!    merge group and on nothing else, may cancel its run, builds the watch tool
 //!    (tools/build/ci/group_watch, whose own cases run its reads and its cancel) before the step that
 //!    runs it, and that step runs it alone, with this run, the group's ref and head, a read every two
-//!    minutes, and a bound the step outlasts, so the tool ends by itself.
+//!    minutes, and a bound the step outlasts, so the tool ends by itself;
+//!  - coverage.yml runs on each push to main and on nothing else, with no path filter; it measures from
+//!    main before the push to the pushed commit, so every merge of a push of several (the queue moves
+//!    main past up to five at once) is measured; it has no concurrency group, so a newer merge neither
+//!    cancels nor replaces a run; and the job that holds the write token checks nothing out and has no
+//!    farm identity, while the job that runs the repository's code cannot write.
 //! Each case writes one defect into the real text and expects the refusal with its message.
 
 const std = @import("std");
@@ -57,6 +62,18 @@ const WATCH_PATH = "          GROUP_WATCH: ${{ steps.group_watch.outputs.path }}
 const WATCH_TOKEN = "          GH_TOKEN: ${{ github.token }}";
 const WATCH_MINUTES = 320;
 const RUN_WATCH = std.fmt.comptimePrint("        run: '\"$GROUP_WATCH\" --repo \"$GITHUB_REPOSITORY\" --run \"$GITHUB_RUN_ID\" --ref \"$GITHUB_REF\" --head \"$GITHUB_SHA\" --every 120 --minutes {d}'", .{WATCH_MINUTES});
+
+const COVERAGE_ON = [_][]const u8{
+    "  push:",
+    "    branches: [main]",
+};
+const COVERAGE_BASE = "          BASE_SHA: ${{ github.event.before }}";
+const COVERAGE_HEAD = "          HEAD_SHA: ${{ github.sha }}";
+const COVERAGE_REF = "          ref: ${{ github.sha }}";
+const COVERAGE_HISTORY = "          fetch-depth: 0";
+const COVERAGE_RUN = "          .github/ci/coverage_measure.sh --base \"$BASE_SHA\" --head \"$HEAD_SHA\" \\";
+const COVERAGE_MEASURE_PERMISSIONS = [_][]const u8{ "      contents: read", "      id-token: write" };
+const COVERAGE_POST_PERMISSIONS = [_][]const u8{"      checks: write"};
 
 fn indentOf(line: []const u8) usize {
     return line.len - std.mem.trimLeft(u8, line, " ").len;
@@ -244,6 +261,53 @@ fn checkWatch(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     return null;
 }
 
+/// Whether the job's own `permissions:` (at four spaces) hold exactly `want`, in that order.
+fn permissionsAre(job: []const []const u8, want: []const []const u8) bool {
+    const at = for (job, 0..) |line, i| {
+        if (std.mem.eql(u8, line, "    permissions:")) break i;
+    } else return false;
+    var n: usize = 0;
+    for (job[at + 1 ..]) |line| {
+        if (indentOf(line) <= 4) break;
+        if (n == want.len or !std.mem.eql(u8, line, want[n])) return false;
+        n += 1;
+    }
+    return n == want.len;
+}
+
+/// Null if coverage.yml measures every push to main, whole, and posts on the pushed commit from a job
+/// that runs none of its code, else the refusal.
+fn checkCoverage(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
+    const on = (try topLines(ar, text, "on")) orelse return "coverage.yml has no on:";
+    const on_refusal = "coverage.yml's on: is not exactly push to main, with no path filter";
+    if (on.len != COVERAGE_ON.len) return on_refusal;
+    for (on, COVERAGE_ON) |got, want| if (!std.mem.eql(u8, got, want)) return on_refusal;
+
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        const trimmed = std.mem.trimLeft(u8, line, " ");
+        if (std.mem.startsWith(u8, trimmed, "#")) continue;
+        if (std.mem.startsWith(u8, trimmed, "concurrency:")) return "coverage.yml has a concurrency group: a newer merge would cancel or replace a run, and what that merge changed would go unmeasured";
+        if (std.mem.indexOf(u8, line, "github.event.pull_request") != null) return "coverage.yml reads the pull request, which a push does not have";
+    }
+
+    var count: usize = 0;
+    const measure = (try jobLines(ar, text, "measure", &count)) orelse return "coverage.yml has no job measure";
+    const post = (try jobLines(ar, text, "post", &count)) orelse return "coverage.yml has no job post";
+    if (count != 2) return "coverage.yml defines a job more than once";
+    if (!permissionsAre(measure, &COVERAGE_MEASURE_PERMISSIONS)) return "the job measure's permissions are not contents: read and id-token: write alone: it runs the repository's code";
+    if (!permissionsAre(post, &COVERAGE_POST_PERMISSIONS)) return "the job post's permissions are not checks: write alone";
+    if (mentions(post, "actions/checkout@") or mentions(post, "uses: ./")) return "the job post reads the repository's code beside its write token";
+
+    if (!has(measure, COVERAGE_REF) or !has(measure, COVERAGE_HISTORY)) return "the job measure does not check out the pushed commit with its history";
+    const step = stepLines(measure, "name: measure") orelse return "the job measure has no step measure";
+    if (!has(step, COVERAGE_BASE)) return "the step measure's base is not main before the push: a push of several merges would be measured in part";
+    if (!has(step, COVERAGE_HEAD) or !has(step, COVERAGE_RUN)) return "the step measure does not measure from its base to the pushed commit";
+    const send = stepLines(post, "name: post the check run") orelse return "the job post has no step post the check run";
+    if (!has(send, COVERAGE_HEAD)) return "the check run is not posted on the pushed commit";
+    return null;
+}
+
 /// Null if no workflow other than pr.yml has a job `check`, else the refusal.
 fn checkOneSource(ar: std.mem.Allocator, name: []const u8, text: []const u8) !?[]const u8 {
     if (std.mem.eql(u8, name, "pr.yml")) return null;
@@ -425,6 +489,59 @@ test "each edit of the real pr.yml that leaves a dropped group's run building is
     const step_bound = "      - name: stop when the queue drops the group\n        timeout-minutes: 325\n";
     try expectWatchRefused(ar, try replaced(ar, pr, step_bound, "      - name: stop when the queue drops the group\n        timeout-minutes: 320\n"), "ends before the watch's own bound");
     try expectWatchRefused(ar, try replaced(ar, pr, step_bound, "      - name: stop when the queue drops the group\n"), "has no timeout-minutes");
+}
+
+fn expectCoverageRefused(ar: std.mem.Allocator, text: []const u8, want: []const u8) !void {
+    const got = (try checkCoverage(ar, text)) orelse {
+        std.debug.print("accepted a coverage.yml that must be refused with: {s}\n", .{want});
+        return error.Accepted;
+    };
+    if (std.mem.indexOf(u8, got, want) == null) {
+        std.debug.print("refused with \"{s}\", wanted \"{s}\"\n", .{ got, want });
+        return error.WrongRefusal;
+    }
+}
+
+test "the real coverage.yml measures each push to main from main before it to the pushed commit, in a run no newer merge cancels" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    if (try checkCoverage(ar, try readData(ar, &.{ "workflows", "coverage.yml" }))) |why| {
+        std.debug.print("coverage.yml: {s}\n", .{why});
+        return error.Refused;
+    }
+}
+
+test "each edit of the real coverage.yml that leaves a merge unmeasured, or gives its code the write token, is refused with its message" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const cov = try readData(ar, &.{ "workflows", "coverage.yml" });
+    const on = "  push:\n    branches: [main]\n";
+    // the trigger: a pull request instead or as well, another branch, a push left out by its paths
+    try expectCoverageRefused(ar, try replaced(ar, cov, on, "  pull_request:\n    branches: [main]\n"), "on: is not exactly");
+    try expectCoverageRefused(ar, try replaced(ar, cov, on, on ++ "  pull_request:\n"), "on: is not exactly");
+    try expectCoverageRefused(ar, try replaced(ar, cov, on, "  push:\n    branches: [release]\n"), "on: is not exactly");
+    try expectCoverageRefused(ar, try replaced(ar, cov, on, on ++ "    paths-ignore: ['**.md']\n"), "on: is not exactly");
+    // a concurrency group, of the workflow (even one that cancels no running run: its pending run is
+    // replaced) or of a job
+    try expectCoverageRefused(ar, try replaced(ar, cov, "\njobs:\n", "\nconcurrency:\n  group: coverage\n  cancel-in-progress: false\n\njobs:\n"), "has a concurrency group");
+    try expectCoverageRefused(ar, try replaced(ar, cov, "\n  measure:\n", "\n  measure:\n    concurrency: coverage\n"), "has a concurrency group");
+    // the range: the last merge of a push alone, or nothing
+    try expectCoverageRefused(ar, try replaced(ar, cov, COVERAGE_BASE, "          BASE_SHA: HEAD^1"), "measured in part");
+    try expectCoverageRefused(ar, try replaced(ar, cov, COVERAGE_BASE, "          BASE_SHA: ${{ github.sha }}"), "measured in part");
+    try expectCoverageRefused(ar, try replaced(ar, cov, COVERAGE_BASE, "          BASE_SHA: ${{ github.event.pull_request.base.sha }}"), "reads the pull request");
+    try expectCoverageRefused(ar, try replaced(ar, cov, COVERAGE_RUN, "          .github/ci/coverage_measure.sh --base \"$HEAD_SHA\" --head \"$HEAD_SHA\" \\"), "from its base to the pushed commit");
+    // the checkout: a moving branch, or no history to find the base in
+    try expectCoverageRefused(ar, try replaced(ar, cov, COVERAGE_REF, "          ref: main"), "does not check out the pushed commit");
+    try expectCoverageRefused(ar, try replaced(ar, cov, COVERAGE_HISTORY, "          fetch-depth: 1"), "does not check out the pushed commit");
+    // the commit the check run is posted on (each HEAD_SHA in turn is replaced: measure's is read first)
+    const send = std.mem.indexOf(u8, cov, "      - name: post the check run\n") orelse return error.NoAnchor;
+    try expectCoverageRefused(ar, try std.mem.concat(ar, u8, &.{ cov[0..send], try replaced(ar, cov[send..], COVERAGE_HEAD, "          HEAD_SHA: ${{ github.event.before }}") }), "not posted on the pushed commit");
+    // the two jobs' permissions, and the code beside the write token
+    try expectCoverageRefused(ar, try replaced(ar, cov, "      id-token: write\n", "      id-token: write\n      checks: write\n"), "the job measure's permissions");
+    try expectCoverageRefused(ar, try replaced(ar, cov, "      checks: write\n", "      checks: write\n      contents: read\n"), "the job post's permissions");
+    try expectCoverageRefused(ar, try replaced(ar, cov, "      - name: post the check run\n", "      - uses: actions/checkout@v7\n      - name: post the check run\n"), "beside its write token");
 }
 
 test "a job check in a workflow other than pr.yml is refused, and pr.yml's own is not" {

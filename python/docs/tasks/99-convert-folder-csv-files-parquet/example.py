@@ -9,18 +9,17 @@ folder.mkdir()
 (folder / "feb.csv").write_text("order_id,item,qty\n3,apple,2\n4,fig,7\n5,pear,1\n")
 (folder / "mar.csv").write_text("order_id,item,qty\n6,fig,4\n")
 
-# One Parquet file per CSV file: COPY writes the rows read_csv reads.
+# One Parquet file per CSV file: read_csv reads the rows and to_parquet writes
+# them; reading the new file back counts the rows it holds.
 out = Path("parquet").resolve()
 out.mkdir()
-with komira.Session() as s:
-    for src in sorted(folder.glob("*.csv")):
-        dest = out / (src.stem + ".parquet")
-        copied = s.sql(
-            f"COPY (SELECT * FROM read_csv('{src}')) TO '{dest}' (FORMAT parquet)"
-        ).to_arrow().to_pylist()
-        print(src.name, "->", dest.name, copied[0]["Count"], "rows")
+for src in sorted(folder.glob("*.csv")):
+    dest = out / (src.stem + ".parquet")
+    komira.read_csv(src).to_parquet(dest)
+    written = komira.read_parquet(dest).agg(n=("order_id", "size")).materialize().to_arrow().to_pylist()
+    print(src.name, "->", dest.name, written[0]["n"], "rows")
 
-    # Read one of the new files back.
-    s.register_parquet("feb", str(out / "feb.parquet"))
-    for row in s.sql("SELECT * FROM feb ORDER BY order_id").to_arrow().to_pylist():
-        print(row)
+# Read one of the new files back.
+feb = komira.read_parquet(out / "feb.parquet")
+for row in feb.sort_values("order_id").materialize().to_arrow().to_pylist():
+    print(row)

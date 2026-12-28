@@ -1,16 +1,16 @@
 # How do I filter rows by a date range?
 
-Compare the date column with `DATE '...'` literals in `WHERE` (`BETWEEN` keeps both ends; `>=` with `<` leaves the end out), or compare a pandas-shaped column with `datetime.date` values, or call its `between`.
+On the pandas-shaped frame, call the date column's `between` with two `datetime.date` values (it keeps both ends; `inclusive="left"` leaves the end out), or compare the column with `datetime.date` values and join the comparisons with `&`.
 
 The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
 - A CSV column whose every value is `YYYY-MM-DD` reads as a DATE (`date32`), and comes back to Python as `datetime.date`.
-- `BETWEEN a AND b` means `>= a AND <= b`, so both ends are kept. The half-open form `>= start AND < next_start` has no end to get wrong when a range runs to the end of a day or a month.
-- `DATE '...' + INTERVAL '7' DAY` is worked out when the query is prepared, so the date it starts from is a literal, as in the example.
-- `Series.between(left, right)` on the pandas-shaped frame keeps both ends, as `BETWEEN` does; `inclusive="left"` is the half-open range, and `"right"` and `"neither"` the others. A missing date is missing, not False as in pandas, so a filter drops it. The example checks both against the SQL rows. Two comparisons joined with `&`, each side in parentheses, do the same.
-- Rows come back in no promised order unless the query sorts them: add `ORDER BY` or `sort_values`.
+- `Series.between(left, right)` means `>= left` and `<= right`, so both ends are kept; `inclusive="left"` is the half-open range `>= start` and `< next_start`, and `"right"` and `"neither"` the others. The half-open form has no end to get wrong when a range runs to the end of a day or a month.
+- The end of a range can be worked out in Python: `start + timedelta(days=7)` is a `datetime.date`, as in the example.
+- A missing date is missing, not False as in pandas, so a filter drops it. Two comparisons joined with `&`, each side in parentheses, filter as `between` does.
+- Rows come back in no promised order unless the frame is sorted: add `sort_values`.
 
 ## Related
 

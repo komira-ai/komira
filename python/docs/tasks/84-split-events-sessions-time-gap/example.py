@@ -7,8 +7,8 @@ import komira
 from komira import pl
 
 # Events as (user, time), out of order. The times go into a Parquet file as
-# a timestamp column: komira reads CSV datetimes as text, and date_diff
-# needs timestamps.
+# a timestamp column: komira reads CSV datetimes as text, and the frame forms
+# need timestamps.
 events = [
     (1, dt.datetime(2026, 9, 1, 10, 30)),
     (1, dt.datetime(2026, 9, 1, 9, 0)),
@@ -31,44 +31,17 @@ pq.write_table(
 )
 
 # A new session starts when the gap to the user's previous event is over 30
-# minutes (1800 seconds). One CTE per step: seconds since a fixed start, the
-# previous event's seconds, a 1/0 flag for "starts a session", and the running
-# sum of the flag, which numbers the sessions.
-SESSIONS = """
-WITH a AS (
-    SELECT user_id, ts, date_diff('second', TIMESTAMP '2026-09-01 00:00:00', ts) AS secs
-    FROM events
-), b AS (
-    SELECT user_id, ts, secs,
-           lag(secs) OVER (PARTITION BY user_id ORDER BY secs) AS prev_secs
-    FROM a
-), c AS (
-    SELECT user_id, ts, secs,
-           CASE WHEN prev_secs IS NULL OR secs - prev_secs > 1800 THEN 1 ELSE 0 END AS is_new
-    FROM b
-)
-SELECT user_id, ts,
-       sum(is_new) OVER (PARTITION BY user_id ORDER BY secs
-                         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS session_no
-FROM c
-ORDER BY user_id, ts
-"""
-
-with komira.Session() as s:
-    s.register_parquet("events", "events.parquet")
-    sessions = [(r["user_id"], r["ts"], r["session_no"]) for r in s.sql(SESSIONS).to_arrow().to_pylist()]
-for user_id, ts, session_no in sessions:
-    print(user_id, ts, session_no)
-
-# pandas-shaped: the same steps as frame verbs on the frame sorted by user and
-# time. groupby diff of the timestamps is a timedelta, compared with one; the
-# running sum of the flag per user numbers the sessions.
+# minutes. pandas-shaped: sort by user and time; groupby diff of the
+# timestamps is a timedelta, compared with one, and the running sum of the
+# flag per user numbers the sessions.
 df = komira.read_parquet("events.parquet").sort_values(["user_id", "ts"])
 df["gap"] = df.groupby("user_id")["ts"].diff()
 df["is_new"] = (df["gap"].isna() | (df["gap"] > dt.timedelta(minutes=30))).astype("int64")
 df["session_no"] = df.groupby("user_id")["is_new"].cumsum()
 rows = df[["user_id", "ts", "session_no"]].materialize().to_arrow().to_pylist()
-assert [(r["user_id"], r["ts"], r["session_no"]) for r in rows] == sessions
+sessions = [(r["user_id"], r["ts"], r["session_no"]) for r in rows]
+for user_id, ts, session_no in sessions:
+    print(user_id, ts, session_no)
 
 # polars-shaped: shift reads the previous event's time per user, and a
 # timestamp less a timestamp is a duration.
