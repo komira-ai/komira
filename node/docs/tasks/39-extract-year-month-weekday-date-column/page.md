@@ -7,7 +7,7 @@ The whole program is [example.ts](example.ts), and what it prints is [expected_o
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- This form is partial: komira's TypeScript frame has no weekday, and no weekday name, in its `dt` namespace (komira-ai/komira#2393). The example finds the weekday number from the day count instead, and maps it to a name with an array in TypeScript.
+- This form is partial: komira's TypeScript frame has no weekday, and no weekday name, in its `dt` namespace. The example finds the weekday number from the day count instead, and maps it to a name with an array in TypeScript.
 - `scanCsv("days.csv")` reads the file when the frame is collected. A CSV column whose every value is `YYYY-MM-DD` is read as a date, so no conversion is needed first.
 - 1970-01-01 was a Thursday, isodow 4, so `(days + 3) % 7 + 1` is the ISO weekday and `(days + 4) % 7` counts Sunday as 0, as JavaScript's `Date.prototype.getDay` does. The remainder is negative for a date before 1970, so these two expressions are for dates from 1970 on.
 - `dt.year()`, `dt.month()` and `dt.day()` are 32-bit integers, which a row gives as a number.

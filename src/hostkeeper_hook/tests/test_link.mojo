@@ -549,7 +549,7 @@ def test_a_link_with_a_bare_name_is_swapped_in_the_current_folder() raises:
     var here = _real(".")
     var path = tmp
     # SAFETY: `path` pins the NUL-terminated folder name for the synchronous call.
-    var moved = external_call["chdir", Int32](path.as_c_string_slice().unsafe_ptr())
+    var moved = external_call["chdir", Int32](path.as_c_string_span().ptr())
     assert_equal(Int(moved), 0)
     var swapped = _swap_fails("current", "t")
     # Read without raising: the working folder is put back before any assert.
@@ -560,7 +560,7 @@ def test_a_link_with_a_bare_name_is_swapped_in_the_current_folder() raises:
         pass
     var back = here
     # SAFETY: `back` pins the NUL-terminated folder name for the synchronous call.
-    _ = external_call["chdir", Int32](back.as_c_string_slice().unsafe_ptr())
+    _ = external_call["chdir", Int32](back.as_c_string_span().ptr())
     assert_false(swapped)
     assert_equal(after, "Some(t)")
     assert_equal(_target_of(tmp + "/current"), "Some(t)")

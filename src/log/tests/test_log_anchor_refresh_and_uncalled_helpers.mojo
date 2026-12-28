@@ -282,7 +282,7 @@ def test_structured_log_line_emit_writes_render_and_one_newline_to_fd1() raises:
     # syscall; the kernel copies the path and the pointer does not escape.
     var fd = external_call["komira_openat_creat", Int32](
         _at_fdcwd(),
-        p.as_c_string_slice().unsafe_ptr(),
+        p.as_c_string_span().ptr(),
         _O_WRONLY | _o_creat() | _o_trunc(),
         Int32(0o644),
     )

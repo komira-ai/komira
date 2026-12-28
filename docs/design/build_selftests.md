@@ -186,7 +186,8 @@ rules. Graph checks are BXL scripts that the gate runs, following the test_weld 
     libkomira. Its facts are the unconfigured closure, so an edge in a branch another platform takes counts;
     buck2 refuses a cycle of the configuration it builds by itself. `graph/libkomira_loads.zig` says what
     is refused; the fixtures of both are `tests//negative/libkomira_loads`, run by the scenario
-    `graph_check_refusals_libkomira`.
+    `graph_check_refusals_libkomira`. The scenario `libkomira_release_tests` runs what a release of
+    libkomira runs over the same kind of target: the list of `release/libkomira_tests.bxl`, then the tests.
   - `readme_coverage` (no row): `release/README_COVERAGE.md` is the text the graph and the READMEs make.
     The facts are the mojo_adopted_library, mojo_library and readme_e2e targets of `//src/...` and
     `//release/readme_e2e/verify:` (unconfigured: each one's rule kind and its `readme` or `package`),
