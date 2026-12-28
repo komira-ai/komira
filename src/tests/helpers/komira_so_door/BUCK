@@ -8,7 +8,8 @@ load("@komira//tools/build/mojo:proto_fixture.bzl", "proto_encode")
 # komira_plan_stream, giving an arrow Table or the refusal's status, step,
 # code and message. The foreign calls are komira_plan_harness's
 # door_ffi.mojo, which PlanDoor uses too: the library holds no pointer (the
-# stand-in under tests/ takes its caller's, as libkomira does). A result is compared with a committed answer by komira_plan_harness
+# stand-in under tests/ takes its caller's, as libkomira does). A result is
+# compared with a committed answer by komira_plan_harness
 # (require_table_matches).
 #
 # It imports no engine code, so a test over it compiles in about the time its
@@ -76,7 +77,8 @@ mojo_library(
 )
 
 # A stand-in for libkomira whose every call succeeds and whose one answer has
-# a wrong cell (tests/standin/wrong_row.mojo), opened by test_standins.
+# a wrong cell, or fails to read when asked to (tests/standin/wrong_row.mojo),
+# opened by test_standins.
 mojo_shared_lib(
     name = "standin_wrong_row",
     srcs = ["tests/standin/wrong_row.mojo"],

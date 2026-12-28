@@ -9,7 +9,9 @@
 """A stand-in libkomira that answers every plan with the answer of
 trips_by_fare.txtpb (tests/fixtures), one cell changed: Bergen's fare is 7.5
 where trips.csv has 7.75. Its every call succeeds, so only a comparison of the
-rows can tell it from libkomira. It reports ABI version 1.16, whatever
+rows can tell it from libkomira. Two worker counts make the stream of that
+answer fail instead, after komira_plan_stream returned success: 1 when its
+schema is read, 2 when its rows are. It reports ABI version 1.16, whatever
 libkomira's is; the test expects that number of it.
 """
 
@@ -21,6 +23,12 @@ from arrow.schema import Field, RecordBatch, Schema, SchemaBuilder
 from arrow.string_array import StringArray
 from arrow_ipc.c_data_stream import CArrowArrayStream, build_record_batch_stream
 from containers.slab import Slab
+
+
+comptime _SCHEMA_FAILS = 2
+"""The context of 1 worker."""
+comptime _ROWS_FAIL = 3
+"""The context of 2 workers."""
 
 
 def _schema() -> Schema:
@@ -57,7 +65,7 @@ def komira_abi_version() abi("C") -> Int32:
 
 @export
 def komira_ctx_new_with_options(workers: Int64, budget: Int64) abi("C") -> Int:
-    return 1
+    return Int(workers) + 1
 
 
 @export
@@ -98,6 +106,12 @@ def komira_plan_stream(
         var batches = Slab[RecordBatch].with_capacity(1)
         batches.append(_answer())
         build_record_batch_stream(batches^, _schema(), out_stream)
+        # A stream with no producer behind it answers each read with EINVAL.
+        var failing = CArrowArrayStream()
+        if ctx == _SCHEMA_FAILS:
+            out_stream[].get_schema = failing.get_schema
+        if ctx == _ROWS_FAIL:
+            out_stream[].get_next = failing.get_next
         return 0
     except:
         return -3

@@ -24,12 +24,19 @@
 #       an error call that fails on the first or the second call, or whose
 #       length changes between them, raises, naming the call.
 #   test_an_ok_that_wrote_no_stream_is_named
+#   test_a_stream_that_fails_when_read_is_an_error
+#       a plan that was accepted and whose schema or rows then fail to read
+#       raises the stream's error: never a table without the rows.
+#   test_each_status_has_a_name
+#       the name an error gives each status of the C ABI the shared calls know,
+#       and the number of one they do not.
 #   test_plan_hex_is_read_or_refused
 #       hex digits of either case and white space are the plan's bytes; another
 #       character, an odd digit and an empty text are refused.
 from std.testing import TestSuite, assert_equal, assert_true
 
 from komira_plan_harness import check_table, require_table_matches
+from komira_plan_harness.door_ffi import code_name
 from komira_so_door import KOMIRA_ABI, SoDoor, plan_from_hex, stored_plan
 
 comptime MODES = "standin/modes.lib"
@@ -142,6 +149,31 @@ def test_an_error_that_cannot_be_read_is_an_error() raises:
 def test_an_ok_that_wrote_no_stream_is_named() raises:
     var text = _refusal_error(1000)
     assert_true(text.startswith("PLAN_DOOR_OUT_NOT_WRITTEN: "), text)
+
+
+def _stream_error(workers: Int) raises -> String:
+    var door = SoDoor.open_at("standin/wrong_row.lib", expected_abi=WRONG_ROW_ABI, workers=workers)
+    try:
+        _ = door.run(_any_plan())
+    except e:
+        return String(e)
+    return String("a table was read")
+
+
+def test_a_stream_that_fails_when_read_is_an_error() raises:
+    var schema = _stream_error(1)
+    assert_true("get_schema failed (rc=22)" in schema, schema)
+    var rows = _stream_error(2)
+    assert_true("get_next failed (rc=22)" in rows, rows)
+
+
+def test_each_status_has_a_name() raises:
+    assert_equal(code_name(0), "DOOR_OK")
+    assert_equal(code_name(-1), "DOOR_ERR_NULL_CTX")
+    assert_equal(code_name(-2), "DOOR_ERR_NULL_ARG")
+    assert_equal(code_name(-3), "DOOR_ERR_ENGINE")
+    assert_equal(code_name(-4), "DOOR_ERR_BUFFER_TOO_SMALL")
+    assert_equal(code_name(-9), "unknown code -9")
 
 
 def _hex_error(text: String) -> String:

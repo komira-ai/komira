@@ -71,7 +71,7 @@ def test_a_malformed_plan_is_refused_with_its_code_and_message() raises:
     var refusal = door.refusal(garbage)
     assert_equal(refusal.status, -3)
     assert_equal(refusal.step, 0)
-    assert_true(refusal.code.startswith("PLAN_WIRE_"), String(refusal))
+    assert_equal(refusal.code, "PLAN_WIRE_MALFORMED", String(refusal))
     assert_true(refusal.message.startswith("decode: "), String(refusal))
     assert_true(refusal.code in refusal.message, String(refusal))
     assert_equal(_run_error(door, garbage), String("SO_DOOR_REFUSED: ") + String(refusal))
