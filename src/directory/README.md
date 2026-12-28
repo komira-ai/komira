@@ -126,59 +126,65 @@ Every `mojo` example below runs as a test when the package is built.
 An email is normalized for codes and invites; a role decodes only from a value
 it knows:
 
-```mojo
+```mojo module
 from directory import ERR_UNKNOWN_ROLE, Role, normalize_email
 from std.testing import assert_equal, assert_false, assert_true
 
-assert_equal(normalize_email("  Ann.Lee@Example.COM\n"), "ann.lee@example.com")
 
-assert_true(Role.from_str("admin").at_least(Role.developer()))
-assert_false(Role.viewer().is_admin())
+def main() raises:
+    assert_equal(normalize_email("  Ann.Lee@Example.COM\n"), "ann.lee@example.com")
 
-var refusal = String()
-try:
-    _ = Role.from_int(7)
-except e:
-    refusal = String(e)
-assert_equal(refusal, String(ERR_UNKNOWN_ROLE) + "7")
+    assert_true(Role.from_str("admin").at_least(Role.developer()))
+    assert_false(Role.viewer().is_admin())
+
+    var refusal = String()
+    try:
+        _ = Role.from_int(7)
+    except e:
+        refusal = String(e)
+    assert_equal(refusal, String(ERR_UNKNOWN_ROLE) + "7")
 ```
 
 An invite lasts 7 days, and its token is the `oi_` class of `login_tokens`:
 
-```mojo
+```mojo module
 from directory import INVITE_PENDING, INVITE_REDEEMED, INVITE_REVOKED, INVITE_TTL_US
 from login_tokens import INVITE_PREFIX, InviteToken, SystemTokenEntropy, hash_token
 from std.testing import assert_equal, assert_true
 
-assert_equal(INVITE_TTL_US, Int64(7 * 24 * 3600 * 1_000_000))
-assert_true(INVITE_PENDING != INVITE_REDEEMED and INVITE_REDEEMED != INVITE_REVOKED)
 
-var entropy = SystemTokenEntropy()
-var token = InviteToken.generate(entropy)
-assert_true(token.as_str().startswith(INVITE_PREFIX))
-# The invite row keeps this, never the token.
-assert_equal(token.hashed(), hash_token(token.as_str()))
+def main() raises:
+    assert_equal(INVITE_TTL_US, Int64(7 * 24 * 3600 * 1_000_000))
+    assert_true(INVITE_PENDING != INVITE_REDEEMED and INVITE_REDEEMED != INVITE_REVOKED)
+
+    var entropy = SystemTokenEntropy()
+    var token = InviteToken.generate(entropy)
+    assert_true(token.as_str().startswith(INVITE_PREFIX))
+    # The invite row keeps this, never the token.
+    assert_equal(token.hashed(), hash_token(token.as_str()))
 ```
 
 A machine principal's email is a placeholder under `.system.invalid`, and a
 person's kind is refused for one:
 
-```mojo
+```mojo module
 from db import from_hyphenated
 from directory import ERR_PRINCIPAL_KIND, PRINCIPAL_HUMAN, PRINCIPAL_SERVICE, principal_email
 from std.testing import assert_equal
 
-var org = from_hyphenated("019a0000-0000-7000-8000-000000000020")
-assert_equal(
-    principal_email(PRINCIPAL_SERVICE, "deploy", org),
-    "svc.deploy@019a0000-0000-7000-8000-000000000020.system.invalid",
-)
-var refusal = String()
-try:
-    _ = principal_email(PRINCIPAL_HUMAN, "deploy", org)
-except e:
-    refusal = String(e)
-assert_equal(refusal, String(ERR_PRINCIPAL_KIND) + "0")
+
+def main() raises:
+    var org = from_hyphenated("019a0000-0000-7000-8000-000000000020")
+    assert_equal(
+        principal_email(PRINCIPAL_SERVICE, "deploy", org),
+        "svc.deploy@019a0000-0000-7000-8000-000000000020.system.invalid",
+    )
+    var refusal = String()
+    try:
+        _ = principal_email(PRINCIPAL_HUMAN, "deploy", org)
+    except e:
+        refusal = String(e)
+    assert_equal(refusal, String(ERR_PRINCIPAL_KIND) + "0")
 ```
 
 The store on SQLite (the shape of a call; `db_sqlite` is not a dependency of

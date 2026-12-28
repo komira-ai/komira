@@ -146,7 +146,7 @@ def _open_for_read(path: String) raises -> Optional[_OpenFile]:
     # SAFETY: `p` pins the NUL-terminated path; `fd`, `size` and `stage` are
     # locals the shim writes through during this synchronous call only.
     var rc = external_call["komira_objstore_open_for_read", Int32](
-        p.as_c_string_slice().unsafe_ptr(),
+        p.as_c_string_span().ptr(),
         UnsafePointer(to=fd),
         UnsafePointer(to=size),
         UnsafePointer(to=stage),
@@ -182,14 +182,14 @@ def _remove_quietly(path: String):
     """remove(3) on a path this module made, on a path already failing."""
     var p = path
     # SAFETY: `p` pins the NUL-terminated path across the synchronous call.
-    _ = external_call["komira_objstore_remove", Int32](p.as_c_string_slice().unsafe_ptr())
+    _ = external_call["komira_objstore_remove", Int32](p.as_c_string_span().ptr())
 
 
 def _ensure_dir(dir: String) raises:
     """mkdir `dir`; an existing name there is taken as the directory."""
     var d = dir
     # SAFETY: `d` pins the NUL-terminated path across the synchronous call.
-    var rc = external_call["komira_objstore_mkdir", Int32](d.as_c_string_slice().unsafe_ptr())
+    var rc = external_call["komira_objstore_mkdir", Int32](d.as_c_string_span().ptr())
     if rc != 0 and rc != _eexist():
         raise _errno_error("mkdir", dir, rc)
 
@@ -342,7 +342,7 @@ def _publish(
         # SAFETY: `src` and `dst` pin both NUL-terminated paths across the
         # synchronous call; the kernel copies them and C keeps nothing.
         var rc = external_call["komira_objstore_link", Int32](
-            src.as_c_string_slice().unsafe_ptr(), dst.as_c_string_slice().unsafe_ptr()
+            src.as_c_string_span().ptr(), dst.as_c_string_span().ptr()
         )
         _remove_quietly(st.path)
         if rc == _eexist():
@@ -363,7 +363,7 @@ def _publish(
     # SAFETY: `src` and `dst` pin both NUL-terminated paths across the
     # synchronous call; the kernel copies them and C keeps nothing.
     var rc = external_call["komira_objstore_rename", Int32](
-        src.as_c_string_slice().unsafe_ptr(), dst.as_c_string_slice().unsafe_ptr()
+        src.as_c_string_span().ptr(), dst.as_c_string_span().ptr()
     )
     if rc != 0:
         _remove_quietly(st.path)
@@ -545,7 +545,7 @@ def local_create_upload(root: String, path: Path) raises -> UploadId:
         var dir = parent + "/" + id
         var d = dir
         # SAFETY: `d` pins the NUL-terminated path across the synchronous call.
-        var rc = external_call["komira_objstore_mkdir", Int32](d.as_c_string_slice().unsafe_ptr())
+        var rc = external_call["komira_objstore_mkdir", Int32](d.as_c_string_span().ptr())
         if rc == 0:
             var key_bytes = List[UInt8]()
             key_bytes.extend(Span(key.as_bytes()))
@@ -579,7 +579,7 @@ def local_upload_part[S: ChunkSource](
     # SAFETY: `src` and `dst` pin both NUL-terminated paths across the
     # synchronous call; the kernel copies them and C keeps nothing.
     var rc = external_call["komira_objstore_rename", Int32](
-        src.as_c_string_slice().unsafe_ptr(), dst.as_c_string_slice().unsafe_ptr()
+        src.as_c_string_span().ptr(), dst.as_c_string_span().ptr()
     )
     if rc != 0:
         _remove_quietly(st.path)
