@@ -59,8 +59,8 @@ from std.builtin.swap import swap
 from std.memory import (
     ArcPointer,
     OwnedPointer,
-    alloc,
 )
+from std.memory.alloc import unsafe_alloc
 
 from atomic_alias import (
     AtomicI32,
@@ -169,7 +169,7 @@ struct BlockingPoll[T: Movable & Deinitable](Movable):
 
 
 def _new_i32() -> OwnedPointer[AtomicI32]:
-    var raw = alloc[AtomicI32](1)
+    var raw = unsafe_alloc[AtomicI32](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicI32 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
     # which frees it.
@@ -178,7 +178,7 @@ def _new_i32() -> OwnedPointer[AtomicI32]:
 
 
 def _new_i64() -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicI64 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
     # which frees it.
