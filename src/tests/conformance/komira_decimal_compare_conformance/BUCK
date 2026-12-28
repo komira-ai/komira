@@ -1,9 +1,22 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 
-# Test-only: DECIMAL column vs literal comparisons through run_sql (the SQL
-# door of sdk_exec) against the answers of the pinned DuckDB. oracle/
-# holds the SQL that DuckDB runs: table.sql builds the table `t` (nine nullable
+# Test-only: DECIMAL column vs literal comparisons against the answers of the
+# pinned DuckDB. Three libraries, by what their tests need:
+#
+#   :decimal_compare_linked   the published libkomira, loaded when the test
+#                             runs: the SQL text is bound in the test's process
+#                             and its plan bytes run through the library
+#                             (komira_so_door). No engine code is compiled.
+#   :decimal_compare_lowered  the engine compiled into the test. The lowered
+#                             plan that test_folded_constants reads has no call
+#                             in libkomira's C interface; test_where_texts runs
+#                             through run_sql (the SQL door of sdk_exec).
+#   :komira_decimal_compare_conformance
+#                             neither: what the two above share (answers.mojo),
+#                             its own tests, and the conversion checks.
+#
+# oracle/ holds the SQL that DuckDB runs: table.sql builds the table `t` (nine nullable
 # DECIMAL columns of precision 15 to 38 and scale 0 to 10, with NULLs and
 # extreme rows) and table_x.sql the table `tx` (four columns that hold values
 # so large that DuckDB cannot widen them to the scale of a longer literal);
@@ -18,6 +31,7 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 # predicate. A test reads the literal and the predicate text from DuckDB's own
 # answer, so a predicate has one source.
 #
+# :decimal_compare_linked
 #   test_column_<col>[_n]        for every literal of compare_<col>.tsv (part n
 #                                of it, for the columns with many literals) and
 #                                each operator, the rows `<col> <op> <literal>`
@@ -33,6 +47,10 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 #   test_avg_sites               every place the engine finalizes an avg() of an
 #                                integer or a DECIMAL (grouped, ungrouped)
 #                                answers the bits of DuckDB's own avg()
+#   test_wrong_answers           the checks of the tests above report every
+#                                comparison and query over a library that answers
+#                                wrong rows, and one changed cell of an answer
+# :decimal_compare_lowered
 #   test_where_texts             the rows each WHERE text of where.tsv keeps
 #                                are DuckDB's
 #   test_folded_constants        the plan holds each folded constant as the
@@ -40,8 +58,22 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 #                                cannot fold is refused, and Q6's range bounds
 #                                are DECIMAL literals
 #
-# The checks are in checks.mojo (library code), so each test is its own action.
-# Nothing depends on this package.
+# :komira_decimal_compare_conformance
+#   test_answers                 the verdict (`judge`) over answers written in the
+#                                test
+#   test_double_conversion       the conversions of a DECIMAL column and of a
+#                                decimal literal to a DOUBLE, called directly,
+#                                give DuckDB's DOUBLE for each value of
+#                                double_sweep.tsv
+#
+# The checks are library code, so each test is its own action. Nothing outside
+# this package depends on it but the readers of every library's documentation.
+_T_COLUMNS = ["a", "b", "c", "d", "e", "f", "g", "h", "m"]
+
+_TF_COLUMNS = ["fb", "fc", "fd", "fe", "ff", "fg", "fh"]
+
+_TX_COLUMNS = ["xq", "xr", "xs", "xw"]
+
 sql_oracle(
     name = "table",
     srcs = ["oracle/table.sql", "oracle/write.sql"],
@@ -88,19 +120,19 @@ sql_oracle(
     name = "compare_" + col,
     srcs = ["oracle/table.sql", "oracle/compare_" + col + ".sql"],
     outputs = ["compare_" + col + ".tsv"],
-) for col in ["a", "b", "c", "d", "e", "f", "m", "g", "h"]]
+) for col in _T_COLUMNS]
 
 [sql_oracle(
     name = "compare_" + col,
     srcs = ["oracle/table_f.sql", "oracle/compare_" + col + ".sql"],
     outputs = ["compare_" + col + ".tsv"],
-) for col in ["fb", "fc", "fd", "fe", "ff", "fg", "fh"]]
+) for col in _TF_COLUMNS]
 
 [sql_oracle(
     name = "compare_" + col,
     srcs = ["oracle/table_x.sql", "oracle/compare_" + col + ".sql"],
     outputs = ["compare_" + col + ".tsv"],
-) for col in ["xq", "xr", "xs", "xw"]]
+) for col in _TX_COLUMNS]
 
 [sql_oracle(
     name = name,
@@ -120,89 +152,96 @@ sql_oracle(
     outputs = ["errors.tsv"],
 )
 
+# The closure of sql, jsonl and scalar_arithmetic.
+_DEPS = [
+    "//src/arrow:arrow",
+    "//src/arrow_ipc:arrow_ipc",
+    "//src/async_api:async_api",
+    "//src/async_rt:async_rt",
+    "//src/atomic_alias:atomic_alias",
+    "//src/avro:avro",
+    "//src/byte_buffer:byte_buffer",
+    "//src/clock:clock",
+    "//src/column_kernels:column_kernels",
+    "//src/compression:compression",
+    "//src/containers:containers",
+    "//src/counters:counters",
+    "//src/csv:csv",
+    "//src/decimal_literal:decimal_literal",
+    "//src/dynamic_filter:dynamic_filter",
+    "//src/fork_join:fork_join",
+    "//src/fs:fs",
+    "//src/hashing:hashing",
+    "//src/host_probe:host_probe",
+    "//src/join_assembly:join_assembly",
+    "//src/json_index:json_index",
+    "//src/jsonl:jsonl",
+    "//src/libc:libc",
+    "//src/log:log",
+    "//src/lz4:lz4",
+    "//src/metrics:metrics",
+    "//src/name_registry:name_registry",
+    "//src/orc:orc",
+    "//src/parquet_api:parquet_api",
+    "//src/parquet_codec:parquet_codec",
+    "//src/plan_expr:plan_expr",
+    "//src/plan_ir:plan_ir",
+    "//src/plan_stats:plan_stats",
+    "//src/protobuf:protobuf",
+    "//src/retry:retry",
+    "//src/row_format:row_format",
+    "//src/scalar_arithmetic:scalar_arithmetic",
+    "//src/scan_source:scan_source",
+    "//src/simd_ops:simd_ops",
+    "//src/spsc_ring:spsc_ring",
+    "//src/sql:sql",
+    "//src/sync:sync",
+    "//src/trace:trace",
+    "//src/udf:udf",
+    "//src/zlib:zlib",
+    "//tools/build/mojo/runtime_paths:runtime_paths",
+]
+
 mojo_library(
     name = "komira_decimal_compare_conformance",
-    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
-    deps = [
-        "//src/agg:agg",
-        "//src/agg_api:agg_api",
-        "//src/arrow:arrow",
-        "//src/arrow_ipc:arrow_ipc",
-        "//src/async_rt:async_rt",
-        "//src/async_api:async_api",
-        "//src/atomic_alias:atomic_alias",
-        "//src/avro:avro",
-        "//src/batch_eval:batch_eval",
-        "//src/byte_buffer:byte_buffer",
-        "//src/clock:clock",
-        "//src/containers:containers",
-        "//src/column_kernels:column_kernels",
-        "//src/compression:compression",
-        "//src/counters:counters",
-        "//src/crypto:crypto",
-        "//src/csv:csv",
-        "//src/dynamic_filter:dynamic_filter",
-        "//src/encoding:encoding",
-        "//src/engine_runtime:engine_runtime",
-        "//src/exec_types:exec_types",
-        "//src/expr:expr",
-        "//src/fork_join:fork_join",
-        "//src/fs:fs",
-        "//src/hashing:hashing",
-        "//src/host_probe:host_probe",
-        "//src/host_profile:host_profile",
-        "//src/join_assembly:join_assembly",
-        "//src/json:json",
-        "//src/json_index:json_index",
-        "//src/jsonl:jsonl",
-        "//src/kernels:kernels",
-        "//src/libc:libc",
-        "//src/log:log",
-        "//src/lowering:lowering",
-        "//src/lz4:lz4",
-        "//src/metrics:metrics",
-        "//src/morsel:morsel",
-        "//src/name_registry:name_registry",
-        "//src/objectstore:objectstore",
-        "//src/op_agg_state:op_agg_state",
-        "//src/op_sources:op_sources",
-        "//src/operator_api:operator_api",
-        "//src/optimizer:optimizer",
-        "//src/parquet:parquet",
-        "//src/parquet_api:parquet_api",
-        "//src/parquet_codec:parquet_codec",
-        "//src/parquet_footers:parquet_footers",
-        "//src/parquet_scan:parquet_scan",
-        "//src/physical_plan:physical_plan",
-        "//src/pipeline_exec:pipeline_exec",
-        "//src/plan_expr:plan_expr",
-        "//src/plan_ir:plan_ir",
-        "//src/plan_proto:plan_proto",
-        "//src/plan_stats:plan_stats",
-        "//src/plan_wire:plan_wire",
-        "//src/proto_codec:proto_codec",
-        "//src/protobuf:protobuf",
-        "//src/row_format:row_format",
-        "//src/scalar_arithmetic:scalar_arithmetic",
-        "//src/scan_planning:scan_planning",
-        "//src/scan_source:scan_source",
-        "//src/sdk:sdk",
-        "//src/sdk_exec:sdk_exec",
-        "//src/secret_registry:secret_registry",
-        "//src/secret_store:secret_store",
-        "//src/shuffle:shuffle",
-        "//src/simd_ops:simd_ops",
-        "//src/spsc_ring:spsc_ring",
-        "//src/sql:sql",
-        "//src/sync:sync",
-        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
-        "//src/trace:trace",
-        "//src/udf:udf",
-        "//src/zlib:zlib",
-        "//tools/build/mojo/runtime_paths:runtime_paths",
-    ],
+    srcs = glob(["*.mojo"]),
+    deps = _DEPS,
     conda = False,
     test_srcs = [
+        "tests/test_answers.mojo",
+        "tests/test_double_conversion.mojo",
+    ],
+    test_data = {
+        "tests/test_double_conversion.mojo": {
+            "double_sweep.tsv": ":double_sweep[double_sweep.tsv]",
+        },
+    },
+    visibility = ["PUBLIC"],
+)
+
+mojo_library(
+    name = "decimal_compare_linked",
+    srcs = glob(["decimal_compare_linked/*.mojo"]),
+    deps = _DEPS + [
+        ":komira_decimal_compare_conformance",
+        "//src/encoding:encoding",
+        "//src/host_profile:host_profile",
+        "//src/iceberg_scan:iceberg_scan",
+        "//src/json:json",
+        "//src/lowering:lowering",
+        "//src/parquet:parquet",
+        "//src/parquet_footers:parquet_footers",
+        "//src/physical_plan:physical_plan",
+        "//src/plan_proto:plan_proto",
+        "//src/plan_wire:plan_wire",
+        "//src/proto_codec:proto_codec",
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+        "//src/tests/helpers/komira_so_door:komira_so_door",
+    ],
+    conda = False,
+    lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
+    test_srcs = [
+        "tests/test_avg_sites.mojo",
         "tests/test_column_a_1.mojo",
         "tests/test_column_a_2.mojo",
         "tests/test_column_a_3.mojo",
@@ -217,10 +256,6 @@ mojo_library(
         "tests/test_column_e_1.mojo",
         "tests/test_column_e_2.mojo",
         "tests/test_column_f.mojo",
-        "tests/test_column_m.mojo",
-        "tests/test_column_g.mojo",
-        "tests/test_column_h_1.mojo",
-        "tests/test_column_h_2.mojo",
         "tests/test_column_fb.mojo",
         "tests/test_column_fc.mojo",
         "tests/test_column_fd.mojo",
@@ -228,15 +263,16 @@ mojo_library(
         "tests/test_column_ff.mojo",
         "tests/test_column_fg.mojo",
         "tests/test_column_fh.mojo",
+        "tests/test_column_g.mojo",
+        "tests/test_column_h_1.mojo",
+        "tests/test_column_h_2.mojo",
+        "tests/test_column_m.mojo",
         "tests/test_column_xq.mojo",
         "tests/test_column_xr.mojo",
         "tests/test_column_xs.mojo",
         "tests/test_column_xw.mojo",
-        "tests/test_folded_constants.mojo",
-        "tests/test_where_texts.mojo",
-        "tests/test_double_conversion.mojo",
         "tests/test_double_sites.mojo",
-        "tests/test_avg_sites.mojo",
+        "tests/test_wrong_answers.mojo",
     ],
     test_data = {
         "tests/test_column_a_1.mojo": {
@@ -355,14 +391,6 @@ mojo_library(
             "tx.parquet": ":table_x[tx.parquet]",
             "compare_xw.tsv": ":compare_xw[compare_xw.tsv]",
         },
-        "tests/test_folded_constants.mojo": {
-            "t.parquet": ":table[t.parquet]",
-            "types.tsv": ":types[types.tsv]",
-            "errors.tsv": ":errors[errors.tsv]",
-        },
-        "tests/test_double_conversion.mojo": {
-            "double_sweep.tsv": ":double_sweep[double_sweep.tsv]",
-        },
         "tests/test_double_sites.mojo": {
             "pj.parquet": ":table_s[pj.parquet]",
             "pd.parquet": ":table_s[pd.parquet]",
@@ -374,6 +402,118 @@ mojo_library(
             "pd.parquet": ":table_s[pd.parquet]",
             "pa.parquet": ":table_a[pa.parquet]",
             "avg_sites.tsv": ":avg_sites[avg_sites.tsv]",
+        },
+        "tests/test_wrong_answers.mojo": {
+            "compare_{}.tsv".format(col): ":compare_{0}[compare_{0}.tsv]".format(col)
+            for col in _T_COLUMNS + _TF_COLUMNS + _TX_COLUMNS
+        } | {
+            "avg_sites.tsv": ":avg_sites[avg_sites.tsv]",
+            "double_sites.tsv": ":double_sites[double_sites.tsv]",
+            "pa.parquet": ":table_a[pa.parquet]",
+            "pd.parquet": ":table_s[pd.parquet]",
+            "pg.parquet": ":table_s[pg.parquet]",
+            "pj.parquet": ":table_s[pj.parquet]",
+            "standin/wrong_row.lib": "//src/tests/helpers/komira_so_door:standin_wrong_row",
+            "t.parquet": ":table[t.parquet]",
+            "tf.parquet": ":table_f[tf.parquet]",
+            "tx.parquet": ":table_x[tx.parquet]",
+        },
+    },
+    visibility = ["PUBLIC"],
+)
+
+mojo_library(
+    name = "decimal_compare_lowered",
+    srcs = glob(["decimal_compare_lowered/*.mojo"]),
+    deps = [
+        ":komira_decimal_compare_conformance",
+        "//src/agg:agg",
+        "//src/agg_api:agg_api",
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/async_rt:async_rt",
+        "//src/async_api:async_api",
+        "//src/atomic_alias:atomic_alias",
+        "//src/avro:avro",
+        "//src/batch_eval:batch_eval",
+        "//src/byte_buffer:byte_buffer",
+        "//src/clock:clock",
+        "//src/containers:containers",
+        "//src/column_kernels:column_kernels",
+        "//src/compression:compression",
+        "//src/counters:counters",
+        "//src/crypto:crypto",
+        "//src/csv:csv",
+        "//src/dynamic_filter:dynamic_filter",
+        "//src/encoding:encoding",
+        "//src/engine_runtime:engine_runtime",
+        "//src/exec_types:exec_types",
+        "//src/expr:expr",
+        "//src/fork_join:fork_join",
+        "//src/fs:fs",
+        "//src/hashing:hashing",
+        "//src/host_probe:host_probe",
+        "//src/host_profile:host_profile",
+        "//src/join_assembly:join_assembly",
+        "//src/json:json",
+        "//src/json_index:json_index",
+        "//src/jsonl:jsonl",
+        "//src/kernels:kernels",
+        "//src/libc:libc",
+        "//src/log:log",
+        "//src/lowering:lowering",
+        "//src/lz4:lz4",
+        "//src/metrics:metrics",
+        "//src/morsel:morsel",
+        "//src/name_registry:name_registry",
+        "//src/objectstore:objectstore",
+        "//src/op_agg_state:op_agg_state",
+        "//src/op_sources:op_sources",
+        "//src/operator_api:operator_api",
+        "//src/optimizer:optimizer",
+        "//src/parquet:parquet",
+        "//src/parquet_api:parquet_api",
+        "//src/parquet_codec:parquet_codec",
+        "//src/parquet_footers:parquet_footers",
+        "//src/parquet_scan:parquet_scan",
+        "//src/physical_plan:physical_plan",
+        "//src/pipeline_exec:pipeline_exec",
+        "//src/plan_expr:plan_expr",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_proto:plan_proto",
+        "//src/plan_stats:plan_stats",
+        "//src/plan_wire:plan_wire",
+        "//src/proto_codec:proto_codec",
+        "//src/protobuf:protobuf",
+        "//src/row_format:row_format",
+        "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/scan_planning:scan_planning",
+        "//src/scan_source:scan_source",
+        "//src/sdk:sdk",
+        "//src/sdk_exec:sdk_exec",
+        "//src/secret_registry:secret_registry",
+        "//src/secret_store:secret_store",
+        "//src/shuffle:shuffle",
+        "//src/simd_ops:simd_ops",
+        "//src/spsc_ring:spsc_ring",
+        "//src/sql:sql",
+        "//src/sync:sync",
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+        "//src/trace:trace",
+        "//src/udf:udf",
+        "//src/zlib:zlib",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    conda = False,
+    test_srcs = [
+        "tests/test_folded_constants.mojo",
+        "tests/test_where_texts.mojo",
+    ],
+    test_data = {
+        "tests/test_folded_constants.mojo": {
+            "t.parquet": ":table[t.parquet]",
+            "types.tsv": ":types[types.tsv]",
+            "errors.tsv": ":errors[errors.tsv]",
         },
         "tests/test_where_texts.mojo": {
             "t.parquet": ":table[t.parquet]",

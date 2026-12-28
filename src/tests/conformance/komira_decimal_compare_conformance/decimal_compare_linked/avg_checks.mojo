@@ -1,5 +1,5 @@
 """The checks of the AVG site tests: each query of avg_sites.tsv is run through
-`run_sql` against the tables pj, pd and pa (the Parquet files the test
+libkomira against the tables pj, pd and pa (the Parquet files the test
 declares), and the DOUBLE it answers for each group k is compared, bit for bit,
 with the DOUBLE DuckDB's own avg() printed (`printf('%.17e')`: eighteen
 significant digits, which read back to the same double)."""
@@ -8,35 +8,26 @@ from std.memory import bitcast
 from std.testing import assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
-from komira_decimal_compare_conformance.checks import (
-    _assert_no_problems,
-    _rows,
-)
+from decimal_compare_linked.session import Session
+from komira_decimal_compare_conformance.answers import assert_no_problems
 from jsonl.value_parsers.parse_float import parse_float_f64
-from runtime_paths import data_path
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
 
 
-def _new_avg_context() raises -> EngineContext:
-    var ctx = EngineContext(EngineOptions(worker_count=2))
-    register_parquet(ctx, "pj", data_path("pj.parquet"))
-    register_parquet(ctx, "pd", data_path("pd.parquet"))
-    register_parquet(ctx, "pa", data_path("pa.parquet"))
-    return ctx^
+def avg_tables() -> List[String]:
+    """The tables the queries of avg_sites.tsv read."""
+    return ["pj", "pd", "pa"]
 
 
 def _bits_text(x: Float64) -> String:
     return String(bitcast[DType.uint64](x))
 
 
-def check_avg_query(name: String) raises:
-    """Every row the query `name` of avg_sites.tsv answers has DuckDB's DOUBLE
-    for its group, as the same 64 bits, and every group DuckDB answers has a
-    row."""
-    var rows = _rows("avg_sites.tsv")
+def check_avg_query(
+    mut session: Session, rows: List[List[String]], name: String
+) raises:
+    """Every row the query `name` of `rows`, the rows of avg_sites.tsv, answers
+    has DuckDB's DOUBLE for its group, as the same 64 bits, and every group
+    DuckDB answers has a row."""
     var text = String("")
     var want_k = List[Int]()
     var want_text = List[String]()
@@ -50,23 +41,13 @@ def check_avg_query(name: String) raises:
         want_text.append(cells[3])
     assert_true(len(want_k) >= 1, name + ": avg_sites.tsv holds no group")
 
-    var ctx = _new_avg_context()
-    var outcome = run_sql(ctx, text)
-    if outcome.refusal:
-        assert_true(
-            False,
-            name
-            + ": refused at "
-            + outcome.refusal.value().step
-            + ": "
-            + outcome.refusal.value().reason,
-        )
+    var answer = session.run(text)
     var problems = List[String]()
     var found = List[Bool]()
     for _ in range(len(want_k)):
         found.append(False)
-    for b in range(len(outcome.batches)):
-        ref batch = outcome.batches[b]
+    for b in range(answer.num_chunks()):
+        ref batch = answer.chunk(b)
         ref kcol = batch.column_at(0)
         ref xcol = batch.column_at(1)
         if xcol.arrow_type != ArrowType.FLOAT64:
@@ -108,4 +89,4 @@ def check_avg_query(name: String) raises:
     for j in range(len(want_k)):
         if not found[j]:
             problems.append(name + ": group " + String(want_k[j]) + " has no row")
-    _assert_no_problems(problems)
+    assert_no_problems(problems)
