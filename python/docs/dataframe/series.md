@@ -79,4 +79,42 @@ Series indexed by the values, and a komira Series has no index. Count the rows
 per value with `df.groupby(column).size()`, and sort them with
 `sort_values("size", ascending=False)`.
 
+`s.map(f)` (newer than 0.1.1623) is the Series of a Python function called
+on each value, and `df.assign(y=df["x"].map(f))` adds it as a column. `f` is
+declared with `@komira.udf`, which takes its return type from the function's
+hint or `return_dtype=`, or is a plain function with a return hint; either is
+defined at the top level of a `.py` module, which the engine's worker
+processes import from a copy of it when the frame runs:
+
+```python
+# scores.py
+import komira
+
+@komira.udf
+def grade(points: int) -> str:
+    return "pass" if points >= 50 else "fail"
+```
+
+```python
+import komira
+from scores import grade
+
+df = komira.read_parquet("results.parquet")
+df = df.assign(grade=df["points"].map(grade))
+```
+
+- A null is given no call and gives a null under `komira.udf`'s default
+  `null_mode="propagate"`; `null_mode="manual"` calls the function with None.
+  A plain function takes pandas' `na_action`: None calls it with None,
+  `"ignore"` gives a null.
+- A function that raises fails the frame's run with `UDF_RAISED`, naming the
+  row in its batch; a worker that dies fails it with `UDF_WORKER_CRASHED`, and
+  the session's next run starts a new worker.
+- Refused by name: a dict or a Series as the mapping, a lambda or a function
+  nested in another, a function of more than one argument, a `row` or
+  `map_batches_frame` function, and a call inside a larger expression or a
+  filter (`LOWERING_UDF_UNSERVED`, when the frame runs). The macOS wheel does
+  not carry the workers yet, so a frame with a Python function is refused
+  there.
+
 Back to [the DataFrame overview](overview.md).
