@@ -117,7 +117,7 @@ def test_a_plain_function_takes_its_null_mode_from_na_action(df):
     calls = df.assign(y=df["a"].map(mapped.plain))
     ref = the_ref(calls)
     assert ref.code.entry == "fixtures.udfs.mapped:plain" and ref.kind == pb.SCALAR, ref
-    assert ref.null_mode == pb.UDF_NULL_MANUAL and calls.dtypes["y"] == "string", (ref, calls.dtypes)
+    assert ref.null_mode == pb.UDF_NULL_MANUAL and calls.dtypes["y"] == "large_string", (ref, calls.dtypes)
     ignored = the_ref(df.assign(y=df["a"].map(mapped.plain, na_action="ignore")))
     assert ignored.null_mode == pb.UDF_NULL_PROPAGATE, ignored
     defaulted = df.assign(y=df["a"].map(mapped.plain_with_default))
@@ -139,6 +139,11 @@ def test_na_action_is_pandas_and_only_for_a_plain_function(df):
         lambda: df["a"].map(mapped.plain, na_action="skip"),
         ValueError,
         "na_action must either be 'ignore' or None, 'skip' was passed",
+    )
+    refuses(
+        lambda: df["a"].map(mapped.plain, na_action=["ignore"]),
+        ValueError,
+        "na_action must either be 'ignore' or None, ['ignore'] was passed",
     )
     refuses(
         lambda: df["a"].map(mapped.double, na_action="ignore"),

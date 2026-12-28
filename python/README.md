@@ -412,7 +412,7 @@ by `import komira`.
   on a URL string (a `komira.files` source is read, for Parquet), `COPY ... TO` a URL, the process's own identity (`AMBIENT`),
   `ANONYMOUS` or `AwsProfile` on `s3://`, and `ANONYMOUS` or
   `GcpServiceAccount` on `gs://` (komira-ai/komira#2337).
-- Python user functions of a row, a frame, a group or an aggregate: `Series.map(f)` calls a `komira.udf` or a plain function on the values of one Series, and no verb takes the other kinds yet. The macOS wheel does not carry the worker runtime yet, so a frame with a Python function is refused there by name.
+- Python user functions of a row, a frame, a group or an aggregate: `Series.map(f)` (newer than 0.1.1623) calls a `komira.udf` or a plain function on the values of one Series, and no verb takes the other kinds yet. The macOS wheel does not carry the worker runtime yet, so a frame with a Python function is refused there by name.
 
 The DataFrame verbs not built yet come in later releases of this same package.
 

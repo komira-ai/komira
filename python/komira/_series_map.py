@@ -46,12 +46,10 @@ def _name(fn: object) -> str:
 
 
 def _check_one_argument(fn: object, name: str) -> None:
-    """A `TypeError` unless `fn` can be called with one positional argument.
-    A callable whose signature Python cannot read is left to the capture."""
-    try:
-        signature = inspect.signature(fn)
-    except (TypeError, ValueError):
-        return
+    """A `TypeError` unless `fn`, a plain function the capture took (so its
+    hints resolve and its signature reads), can be called with one positional
+    argument."""
+    signature = inspect.signature(fn)
     try:
         signature.bind(None)
     except TypeError:
@@ -68,7 +66,7 @@ def map_call(node: _ops.Node, arg: object, na_action: object) -> _ops.UdfCall:
             f"Series.map(arg) takes a function, not a {type(arg).__name__}: a lookup of the values in a dict or a "
             "Series is not supported; replace(to_replace, value) puts values where listed ones are"
         )
-    if na_action not in _NULL_MODES:
+    if not (na_action is None or (isinstance(na_action, str) and na_action == "ignore")):
         raise ValueError(f"na_action must either be 'ignore' or None, {na_action!r} was passed")
     if isinstance(arg, Udf):
         fn = arg
@@ -87,6 +85,7 @@ def map_call(node: _ops.Node, arg: object, na_action: object) -> _ops.UdfCall:
             f"Series.map(f) calls f on the values of one Series, and `{name}()` is a {kind} function, which reads "
             "columns of the frame: no verb runs a row or map_batches_frame function yet"
         )
+    fn.spec()
     _check_one_argument(fn._fn, name)
     return fn.expr(node)
 
