@@ -454,6 +454,8 @@ def _select_mojo(ctx):
     ]
     if ctx.attrs.messages_only:
         opt.append("messages_only=true")
+    if ctx.attrs.one_declaration_per_file:
+        opt.append("one_declaration_per_file=true")
     if module_names:
         opt.append(module_names_opt(module_names))
     return tree, trees, own_paths, dep_paths, generate, names, ",".join(opt)
@@ -480,6 +482,10 @@ _MOJO_ATTRS = {
     "messages_only": attrs.bool(default = False),
     # Import path -> the module that file is generated as (check_module_names).
     "module_names": attrs.dict(attrs.string(), attrs.string(), default = {}),
+    # Write each module as a facade and two files per declaration, whatever its size, so that
+    # changes of different declarations change different files (README.md,
+    # "Generated files under 1000 lines").
+    "one_declaration_per_file": attrs.bool(default = False),
     # A leading directory removed from each source's path (proto_import_path).
     "strip_import_prefix": attrs.string(default = ""),
 }
@@ -560,6 +566,7 @@ _WELDED_KWARGS = [
     "import_prefix",
     "messages_only",
     "module_names",
+    "one_declaration_per_file",
     "package_name",
     "proto_deps",
     "readme",
@@ -585,6 +592,7 @@ def _gen_kwargs(kwargs):
         "import_prefix": kwargs.get("import_prefix", ""),
         "messages_only": kwargs.get("messages_only", False),
         "module_names": kwargs.get("module_names", {}),
+        "one_declaration_per_file": kwargs.get("one_declaration_per_file", False),
         "package_name": kwargs.get("package_name"),
         "proto_deps": kwargs.get("proto_deps", []),
         "strip_import_prefix": kwargs.get("strip_import_prefix", ""),
