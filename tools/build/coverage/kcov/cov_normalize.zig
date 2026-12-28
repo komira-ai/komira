@@ -3,6 +3,7 @@
 //!
 //! usage: cov_normalize --in <report.xml> --out <file>
 //!            --map <ABS>=<REPO>...          (at least one)
+//!            [--map-file <ABS>=<REPO>]...
 //!            [--exclude <PREFIX>]...
 //!            --must-contain <REPO_PATH>...  (at least one)
 //!            [--forbid <S>]...
@@ -11,13 +12,16 @@
 //! every `<class filename=...>` is an absolute path. Each is, in this order:
 //!   1. dropped when it starts with an --exclude PREFIX (counted on stderr);
 //!   2. rewritten by the longest --map ABS it starts with: ABS is replaced by
-//!      REPO, giving a path relative to the repository root;
+//!      REPO, giving a path relative to the repository root. A name that is
+//!      exactly a --map-file ABS is that file's REPO instead, whatever --map
+//!      covers it;
 //!   3. otherwise refused: an unmapped file is a report the caller did not
 //!      expect, and passing it through would hand covcheck a path that names
 //!      nothing.
 //! ABS and PREFIX are absolute and end with '/', so a prefix matches whole
 //! directory names only; REPO is empty (the repository root) or a relative
-//! directory ending with '/'.
+//! directory ending with '/'. A --map-file ABS and its REPO are files: neither
+//! ends with '/'.
 //!
 //! The output is canonical Cobertura, the subset covcheck reads
 //! (tools/build/coverage): the XML declaration, `<coverage timestamp="0">`
@@ -63,7 +67,7 @@ const Alloc = std.mem.Allocator;
 
 const usage =
     \\usage: cov_normalize --in <report.xml> --out <file> --map <ABS>=<REPO>...
-    \\           [--exclude <PREFIX>]... --must-contain <REPO_PATH>... [--forbid <S>]...
+    \\           [--map-file <ABS>=<REPO>]... [--exclude <PREFIX>]... --must-contain <REPO_PATH>... [--forbid <S>]...
     \\
 ;
 
@@ -382,8 +386,12 @@ const Map = struct {
     repo: []const u8,
 };
 
-/// The repository path of `filename`, or null when no --map covers it.
-fn mapPath(alloc: Alloc, maps: []const Map, filename: []const u8) ?[]const u8 {
+/// The repository path of `filename`: of the --map-file naming it, else of the
+/// longest --map covering it; null when there is neither.
+fn mapPath(alloc: Alloc, files: []const Map, maps: []const Map, filename: []const u8) ?[]const u8 {
+    for (files) |f| {
+        if (std.mem.eql(u8, filename, f.abs)) return f.repo;
+    }
     var best: ?Map = null;
     for (maps) |m| {
         if (std.mem.startsWith(u8, filename, m.abs) and (best == null or m.abs.len > best.?.abs.len)) best = m;
@@ -526,6 +534,7 @@ fn writeOut(dir: std.fs.Dir, path: []const u8, bytes: []const u8) !void {
 const Options = struct {
     in_file: []const u8,
     out_file: []const u8,
+    map_files: []const Map,
     maps: []const Map,
     excludes: []const []const u8,
     musts: []const []const u8,
@@ -537,6 +546,7 @@ const Options = struct {
 fn parseArgs(alloc: Alloc, diag: *Diag, args: []const []const u8) Error!Options {
     var in_path: ?[]const u8 = null;
     var out_path: ?[]const u8 = null;
+    var map_files = std.ArrayList(Map).empty;
     var maps = std.ArrayList(Map).empty;
     var excludes = std.ArrayList([]const u8).empty;
     var musts = std.ArrayList([]const u8).empty;
@@ -562,6 +572,16 @@ fn parseArgs(alloc: Alloc, diag: *Diag, args: []const []const u8) Error!Options 
                 if (std.mem.eql(u8, m.abs, abs)) return diag.usageFail("--map ABS '{s}' given twice", .{abs});
             }
             maps.append(alloc, .{ .abs = abs, .repo = repo }) catch oom();
+        } else if (std.mem.eql(u8, flag, "--map-file")) {
+            const eq = std.mem.indexOfScalar(u8, v, '=') orelse return diag.usageFail("--map-file '{s}' is not ABS=REPO", .{v});
+            const abs = v[0..eq];
+            const repo = v[eq + 1 ..];
+            if (abs.len < 2 or abs[0] != '/' or abs[abs.len - 1] == '/') return diag.usageFail("--map-file ABS '{s}' must be absolute and name a file", .{abs});
+            if (repo.len == 0 or repo[0] == '/' or repo[repo.len - 1] == '/') return diag.usageFail("--map-file REPO '{s}' must be a relative file path", .{repo});
+            for (map_files.items) |m| {
+                if (std.mem.eql(u8, m.abs, abs)) return diag.usageFail("--map-file ABS '{s}' given twice", .{abs});
+            }
+            map_files.append(alloc, .{ .abs = abs, .repo = repo }) catch oom();
         } else if (std.mem.eql(u8, flag, "--exclude")) {
             if (v.len < 2 or v[0] != '/' or v[v.len - 1] != '/') return diag.usageFail("--exclude '{s}' must be absolute and end with '/'", .{v});
             excludes.append(alloc, v) catch oom();
@@ -582,6 +602,7 @@ fn parseArgs(alloc: Alloc, diag: *Diag, args: []const []const u8) Error!Options 
     return .{
         .in_file = in_file,
         .out_file = out_file,
+        .map_files = map_files.items,
         .maps = maps.items,
         .excludes = excludes.items,
         .musts = musts.items,
@@ -614,7 +635,7 @@ fn run(alloc: Alloc, diag: *Diag, dir: std.fs.Dir, args: []const []const u8) Err
             excluded += 1;
             continue;
         }
-        const repo = mapPath(alloc, opt.maps, c.filename) orelse {
+        const repo = mapPath(alloc, opt.map_files, opt.maps, c.filename) orelse {
             diag.print("cov_normalize: unmapped file name '{s}': no --map or --exclude prefix covers it\n", .{c.filename});
             unmapped += 1;
             continue;

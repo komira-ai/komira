@@ -208,8 +208,27 @@ Generated code will not be committed. The "generated-source input" option of
 design covers mopm's unit graph and buildrules, and removes every committed generated Mojo tree
 from this repository, `plan_proto`'s included. Once it lands, no generated file is part of any
 pull request, so no generated file can conflict: that is all 105 generated files measured above,
-and their lines in the lock. Until then, an author regenerates after each merge of main, as today.
-This document adds nothing to the generator.
+and their lines in the lock.
+
+Until then the files stay committed, and the generator writes `plan_proto` as a facade per `.proto`
+file and two files per message or enum, `_decl` and `_next`, with no digest of the input in the
+header (`one_declaration_per_file`, [tools/build/mojo/README.md](../../tools/build/mojo/README.md),
+"Generated files under 1000 lines"). Two pull requests on different enums or messages then no longer
+conflict in the generated files or in those files' lines in the lock, but for the cases below;
+`tests//functional/plan_proto_merge:merge` holds that. The conflicts measured above are of the split
+by size that came before it.
+
+What still conflicts:
+
+- Two pull requests that edit the same message or enum: in its `_decl` file and that file's lock
+  line, and in the `.proto` when they edit the same lines.
+- Two pull requests that add declarations next to each other in the order of the files, or one that
+  adds a declaration next to one the other edits: in the `_next` file before the added one, or in
+  the lock, where the lines are neighbours.
+- Two pull requests that edit the same ledger test: in that test's lock line. Slice 2 removes this.
+
+The fix is the same for each: merge the `.proto` files and the tests by hand, take main's
+`generated/plan_proto/` and `buildrules.mojo.lock.bzl`, regenerate, and run `buildrules mojo sync`.
 
 ## What a pull request that adds one member looks like
 
@@ -225,7 +244,7 @@ Engine code, `plan_wire` code and goldens come on top.
 **The merge, shown with git.** A shallow clone of main got one commit with four claims:
 `StringFnN` 15 and 16, `StringFn` 20, and `AggFn` 39. Branches were made from it. Each declares a
 claimed value in the `.proto` and deletes its claim, which is the slice 1 form. The generated files
-were left out, as they will be once generated code is not committed.
+were left out; how they merge is in "Generated files" above.
 
 | Branch | Does |
 |---|---|
@@ -276,8 +295,9 @@ Its claim gave it a different number, so nothing has to be renumbered.
 
    It removes the ledger test's line in the lock from member pull requests.
 3. **Outside this document:**
-   - the mopm design that stops committing generated code;
+   - the mopm design that stops committing generated code (the conflicts of the generated files are
+     already gone, see "Generated files");
    - the change that makes the `plan_wire` total no longer hand-written.
 
-Member pull requests on different enums merge cleanly in `src/plan_proto` once slices 1 and 2 and
-both outside changes have landed.
+Member pull requests on different enums merge cleanly in `src/plan_proto` once slice 2 and the
+change of the total have landed.

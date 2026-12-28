@@ -206,6 +206,18 @@ MojoRunLibsInfo = provider(fields = {
     "dirs": provider_field(list[Artifact]),
 })
 
+# The hand-written and generated sources of a Mojo library and of every
+# library its `deps` reach, as {import name: struct}: `dir`, the staged
+# directory whose name is the import name (a compile names the sources
+# `<import name>/<file>` in its line tables); `gen`, the paths in it of the
+# generated ones; `repo`, its repository directory (ending in `/`, or empty);
+# `package`, the repository directory of the package that owns them. A linked
+# coverage run (coverage_linked.bzl) reads it. A library with no source of the
+# repository (a bare proto library) returns none.
+MojoSourcesInfo = provider(fields = {
+    "libs": provider_field(typing.Any),
+})
+
 def welded_tests_info(srcs):
     """WeldedTestsInfo of `srcs`, the test source artifacts a target runs."""
     return WeldedTestsInfo(srcs = [s for s in srcs if s.is_source])

@@ -11,6 +11,7 @@ mojo = ["1.1.0"]
 kind = "static"
 srcs = [
     "native/komira_libc_at.c",
+    "native/komira_libc_datagram.c",
     "native/komira_libc_host.c",
     "native/komira_libc_posix.c",
 ]
