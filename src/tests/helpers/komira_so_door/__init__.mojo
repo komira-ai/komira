@@ -5,5 +5,15 @@
 #
 #     var door = SoDoor.open(workers=2)
 #     require_table_matches(answer, door.run(stored_plan("query.hex")))
-from .so_door import KOMIRA_ABI, SONAME, SoDoor, SoRefusal
+from .so_door import (
+    KOMIRA_ABI,
+    REFUSED_AT_BIND,
+    REFUSED_AT_DECODE,
+    REFUSED_AT_EXECUTE,
+    REFUSED_AT_LOWER,
+    SONAME,
+    STATUS_CANCELLED,
+    SoDoor,
+    SoRefusal,
+)
 from .stored_plan import plan_from_hex, stored_plan

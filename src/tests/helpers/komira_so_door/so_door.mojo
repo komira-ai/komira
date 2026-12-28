@@ -13,14 +13,23 @@
 #   SO_DOOR_NO_CONTEXT     the engine did not start
 #
 # A plan libkomira refuses is SO_DOOR_REFUSED, with the refusal's status, step,
-# code and message; `refusal` gives them as fields. A library that breaks the
+# code and message; `refusal` gives them as fields. A plan can run under a run
+# handle (`new_run`), which cancels it and counts its segments; a library without
+# those calls is SO_DOOR_MISSING_CALL there, not on opening. A library that breaks the
 # contract of a call is one of door_ffi.mojo's PLAN_DOOR_ errors.
 # =============================================================================
 
 from std.sys import CompilationTarget
 
 from arrow.table import Table
-from komira_plan_harness.door_ffi import DOOR_OK, DoorLibrary, DoorSession
+from komira_plan_harness.door_ffi import (
+    DOOR_OK,
+    DoorLibrary,
+    DoorRun,
+    DoorSession,
+    PlanAnswer,
+    run_calls,
+)
 
 # src/so/tests/gate/gate_version.mojo holds libkomira to the same number.
 comptime KOMIRA_ABI = 1018
@@ -31,6 +40,17 @@ until it does."""
 
 comptime SONAME: StaticString = "libkomira.dylib" if CompilationTarget.is_macos() else "libkomira.so"
 """The library's file name, opened from the loader's search path (`lib_dirs`)."""
+
+
+comptime STATUS_CANCELLED = -6
+"""KOMIRA_ERR_CANCELLED: the status of a plan a cancelled run stopped."""
+
+# The steps of `SoRefusal.step`, KOMIRA_STEP_* of src/so/abi/komira.tsv.
+comptime REFUSED_AT_DECODE = 0
+"""KOMIRA_STEP_NONE, which libkomira gives a plan it cannot decode."""
+comptime REFUSED_AT_BIND = 2
+comptime REFUSED_AT_LOWER = 4
+comptime REFUSED_AT_EXECUTE = 5
 
 
 struct SoRefusal(Copyable, Movable, Writable):
@@ -129,19 +149,39 @@ struct SoDoor(Movable):
             self._s.copied_text["komira_last_error"](),
         )
 
+    def new_run(self) raises -> DoorRun:
+        """A run handle: it cancels the plans run under it and counts their
+        segments. SO_DOOR_MISSING_CALL when the library has no such calls."""
+        for name in run_calls():
+            if not self._s.has_symbol(name):
+                raise Error(String("SO_DOOR_MISSING_CALL: ") + self.path + " has no " + name)
+        return DoorRun(self._s)
+
     def run(mut self, plan: List[UInt8]) raises -> Table:
         """The rows of `plan` (`WirePlanEnvelope` bytes), every buffer copied:
         they outlive the session. Raises SO_DOOR_REFUSED when libkomira refuses
         the plan."""
-        var answer = self._s.plan_stream(plan)
-        if answer.status != DOOR_OK:
-            raise Error(String("SO_DOOR_REFUSED: ") + String(self._last_refusal(answer.status)))
-        return answer.table.take()
+        return self._rows(self._s.plan_stream(plan))
+
+    def run(mut self, plan: List[UInt8], under: DoorRun) raises -> Table:
+        """`run` under a run handle of this library."""
+        return self._rows(self._s.plan_stream_run(plan, under))
 
     def refusal(mut self, plan: List[UInt8]) raises -> SoRefusal:
         """The refusal of a plan the test expects libkomira to refuse. Raises
         SO_DOOR_ANSWERED when the plan answers."""
-        var answer = self._s.plan_stream(plan)
+        return self._refused(self._s.plan_stream(plan))
+
+    def refusal(mut self, plan: List[UInt8], under: DoorRun) raises -> SoRefusal:
+        """`refusal` under a run handle of this library."""
+        return self._refused(self._s.plan_stream_run(plan, under))
+
+    def _rows(self, var answer: PlanAnswer) raises -> Table:
+        if answer.status != DOOR_OK:
+            raise Error(String("SO_DOOR_REFUSED: ") + String(self._last_refusal(answer.status)))
+        return answer.table.take()
+
+    def _refused(self, var answer: PlanAnswer) raises -> SoRefusal:
         if answer.status == DOOR_OK:
             raise Error(
                 String("SO_DOOR_ANSWERED: the plan was expected to be refused and answered ")

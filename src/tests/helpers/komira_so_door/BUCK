@@ -6,7 +6,7 @@ load("@komira//tools/build/mojo:proto_fixture.bzl", "proto_encode")
 # path, holds it to the ABI version the test expects, opens a context with a
 # worker count and a memory budget, and runs plan bytes through
 # komira_plan_stream, giving an arrow Table or the refusal's status, step,
-# code and message. The foreign calls are komira_plan_harness's
+# code and message; under a run handle, through komira_plan_stream_run. The foreign calls are komira_plan_harness's
 # door_ffi.mojo, which PlanDoor uses too: the library holds no pointer (the
 # stand-in under tests/ takes its caller's, as libkomira does). A result is
 # compared with a committed answer by komira_plan_harness
@@ -24,7 +24,7 @@ load("@komira//tools/build/mojo:proto_fixture.bzl", "proto_encode")
 # The welded tests (each file's header says what each case holds):
 #   test_libkomira   libkomira itself: a stored plan against its committed
 #                    answer, the ABI version, a malformed plan's code and
-#                    message, the context options.
+#                    message, the context options, a run handle.
 #   test_standins    libraries that are not it: one that answers a wrong row,
 #                    one of another ABI version, one that lacks a call, and
 #                    each way an error can fail to be read.
@@ -91,6 +91,11 @@ mojo_shared_lib(
         "komira_last_error_code",
         "komira_last_error_step",
         "komira_plan_stream",
+        "komira_plan_stream_run",
+        "komira_run_cancel",
+        "komira_run_free",
+        "komira_run_new",
+        "komira_run_progress",
     ],
     exports_exact = True,
     deps = [
@@ -114,7 +119,9 @@ mojo_shared_lib(
 # parses and binds a query in the test's process (sql, parquet_footers),
 # encodes its plan (plan_wire) and runs the bytes through libkomira with
 # komira_so_door, so a test over it compiles none of the engine. An answer is
-# an Arrow table, or the step that refused and its message.
+# an Arrow table, or the step that refused and its message. A test that builds
+# a plan of its own runs it with `run`, and `open_sql_door` opens the library a
+# check of checks.mojo is given.
 #
 # libkomira's directory reaches every run of the welded tests, and of the tests
 # of any library that depends on this one, through komira_so_door's `lib_dirs`.
@@ -125,7 +132,7 @@ mojo_shared_lib(
 # The welded test (its header says what each case holds):
 #   test_sql_door   an answer over a registered Parquet table, a refusal of each
 #                   step, an answer that is not one batch, the wrong-row
-#                   stand-in.
+#                   stand-in, a plan built here, a check held to the stand-in.
 #
 # `deps` is the full transitive closure of the imports.
 mojo_library(

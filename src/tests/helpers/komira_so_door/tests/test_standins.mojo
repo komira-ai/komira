@@ -16,6 +16,10 @@
 #   test_what_is_not_libkomira_is_refused
 #       no file, no komira_abi_version, and a call missing are each a named
 #       error.
+#   test_a_run_handle_needs_its_calls
+#       a library without the run calls opens, and new_run() names the first
+#       one missing; the wrong-row stand-in has them, and answers a plan under
+#       a cancelled handle with its rows.
 #   test_a_context_that_does_not_start_is_named
 #   test_a_refusal_is_read_whole
 #       status, step, code and message as the library gives them; an error with
@@ -105,6 +109,22 @@ def test_what_is_not_libkomira_is_refused() raises:
         _open_error("standin/partial.lib", MODES_ABI),
         "SO_DOOR_MISSING_CALL: standin/partial.lib has no komira_ctx_new_with_options",
     )
+
+
+def test_a_run_handle_needs_its_calls() raises:
+    var without = SoDoor.open_at(MODES, expected_abi=MODES_ABI, workers=30)
+    var text = String("a run handle was made")
+    try:
+        _ = without.new_run()
+    except e:
+        text = String(e)
+    assert_equal(text, "SO_DOOR_MISSING_CALL: standin/modes.lib has no komira_run_new")
+    var door = SoDoor.open_at("standin/wrong_row.lib", expected_abi=WRONG_ROW_ABI)
+    var run = door.new_run()
+    run.cancel()
+    assert_equal(door.run(_any_plan(), run).num_rows(), 4)
+    assert_equal(run.progress().done, 0)
+    assert_equal(run.progress().total, 0)
 
 
 def test_a_context_that_does_not_start_is_named() raises:

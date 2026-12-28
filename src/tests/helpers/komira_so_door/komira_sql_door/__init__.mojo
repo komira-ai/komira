@@ -5,4 +5,14 @@
 #     var door = SqlDoor.open(workers=2)
 #     door.register_parquet("t", data_path("t.parquet"))
 #     var batch = door.ask("SELECT k FROM t ORDER BY k").only_batch()
-from .sql_door import STEP_BIND, STEP_ENCODE, STEP_PARSE, STEP_RUN, SqlAnswer, SqlDoor, open_wrong_row
+from .sql_door import (
+    STEP_BIND,
+    STEP_ENCODE,
+    STEP_PARSE,
+    STEP_RUN,
+    SqlAnswer,
+    SqlDoor,
+    only_batch,
+    open_sql_door,
+    open_wrong_row,
+)
