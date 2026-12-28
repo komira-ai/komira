@@ -72,6 +72,9 @@ reader builds its scan from (`Session._bind_frame_source`). `csv_binding` takes
 a `skip` of lines to skip at the start of the file: 0 calls
 `komira_csv_binding`, which every library has, and a positive one
 `komira_csv_binding_with_skip` of ABI 1.17.
+`udf_runtime_set` (ABI 1.18) opens a UDF runtime library on the context,
+which a plan carrying UDFs (`WirePlanEnvelope.udfs`) runs through
+(komira/_udf_runtime.py).
 """
 
 from __future__ import annotations
@@ -215,6 +218,11 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         17,
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint8, ctypes.c_int32, ctypes.c_int32, ctypes.c_int64] + _Out,
+    ),
+    "komira_udf_runtime_set": (
+        18,
+        ctypes.c_int32,
+        [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int64, ctypes.c_char_p, ctypes.c_uint64],
     ),
 }
 
@@ -830,6 +838,23 @@ class Native:
         local one. Needs ABI 1.15."""
         c_name = _c_string("name", name)
         return self._out("komira_bound_source", ctx, lambda fn, b, c, n: fn(ctx, c_name, b, c, n))
+
+    def udf_runtime_set(
+        self, ctx: int, library: str | os.PathLike[str], code_root: str | os.PathLike[str], batch_deadline_ms: int, options: list[str]
+    ) -> None:
+        """Opens the UDF runtime library `library` on the context (replacing
+        the session's runtime), with the code objects of `code_root` (files
+        named by the hex sha256 of their bytes), a bound of `batch_deadline_ms`
+        for one batch's call (0 is the engine's default) and the runtime's own
+        `options` (`key=value` lines). Needs ABI 1.18; the engine's refusal
+        (`bind: UDF_RUNTIME_OPEN_FAILED: ...`) raises KomiraError."""
+        op = "komira_udf_runtime_set"
+        fn = self._fn(op)
+        for option in options:
+            if "\n" in option or "\0" in option:
+                raise ValueError("a runtime option holds a newline or NUL: {!r}".format(option))
+        blob = "\n".join(options).encode("utf-8")
+        self._check(op, ctx, fn(ctx, _c_path(library), _c_path(code_root), batch_deadline_ms, blob, len(blob)))
 
     def _out(self, op: str, ctx: int, call: Callable[[ctypes._CFuncPtr, object, int, object], int]) -> bytes:
         """The bytes of the two-call `op`, or its KomiraError."""

@@ -1060,7 +1060,7 @@ cov_branch_check(
 # tests//negative/coverage:covso_skip[coverage][tests][covso_one_driver]
 cov_plant(
     name = "covso_skip_run_src",
-    expr = 's#^    if (args.solib == null) try kcov_args.append("--skip-solibs");$#    try kcov_args.append("--skip-solibs");#',
+    expr = 's#^    if (args.solib == null and !args.linked) try kcov_args#    try kcov_args#',
     out = "cov_run.zig",
     src = "komira//tools/build/coverage/kcov:cov_run.zig",
 )

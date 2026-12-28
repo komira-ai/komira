@@ -1,4 +1,4 @@
-"""The command line: `covcheck report`, `covcheck gate` and
+"""The command line: `covcheck report`, `covcheck gate`, `covcheck linked` and
 `covcheck program-query` (see README.md).
 
 Exit codes: 0 the outputs were written (whatever they conclude); 1 an input
@@ -27,6 +27,7 @@ from covcheck.annotate import (
 from covcheck.checkrun import body_name, checkrun_bodies, valid_sha
 from covcheck.diff import parse_diff
 from covcheck.paths import RepoFiles, package_of, parse_repo_files
+from covcheck.linked import linked_census, linked_json, linked_summary, parse_linked_runs, read_reports
 from covcheck.programs import parse_program_targets, program_query
 from covcheck.held import Held, add_hold
 from covcheck.result import gate_json, report_json
@@ -54,6 +55,7 @@ comptime USAGE_GATE = (
     + " [--strip-prefix P]... [--held F] --mode census|neutral|enforce --target-bp N"
     + " [--include-tests] [--test-source P]... [--info-package DIR]... [--program-targets F] --result-out F --summary-out F"
 )
+comptime USAGE_LINKED = "covcheck linked --runs F --repo-files F --source-root DIR --summary-out F --result-out F"
 comptime USAGE_PROGRAM_QUERY = "covcheck program-query --repo-files F --packages F --out F"
 
 
@@ -119,15 +121,18 @@ def parse_args(args: List[String]) raises -> Args:
     """`args` without the program name. Raises `usage: ...` on bad usage."""
     var a = Args()
     if len(args) == 0:
-        _usage(String("give a command: report, gate or program-query"))
+        _usage(String("give a command: report, gate, linked or program-query"))
     a.command = args[0]
     var report = a.command == String("report")
     var query = a.command == String("program-query")
-    if not report and not query and a.command != String("gate"):
-        _usage(String("unknown command '") + a.command + String("' (report, gate or program-query)"))
+    var linked = a.command == String("linked")
+    if not report and not query and not linked and a.command != String("gate"):
+        _usage(String("unknown command '") + a.command + String("' (report, gate, linked or program-query)"))
     var single = split_on(String("--repo-files --source-root --mode --target-bp --summary-out --result-out --program-targets"), 32)
     if query:
         single = split_on(String("--repo-files --packages --out"), 32)
+    elif linked:
+        single = split_on(String("--runs --repo-files --source-root --summary-out --result-out"), 32)
     elif report:
         single.extend(split_on(String("--diff --head-sha --name --checkrun-dir --max-annotations --annotations-out"), 32))
     else:
@@ -135,7 +140,7 @@ def parse_args(args: List[String]) raises -> Args:
     var i = 1
     while i < len(args):
         var flag = args[i]
-        if flag == String("--include-tests") and not query:
+        if flag == String("--include-tests") and not query and not linked:
             a.include_tests = True
             i += 1
             continue
@@ -143,7 +148,7 @@ def parse_args(args: List[String]) raises -> Args:
             flag == String("--cobertura") or flag == String("--lcov") or flag == String("--branch-lcov")
             or flag == String("--mutants") or flag == String("--strip-prefix") or flag == String("--info-package")
             or flag == String("--held")
-        ) and not query
+        ) and not query and not linked
         if flag == String("--test-source") and a.command == String("gate"):
             known = True
         for k in range(len(single)):
@@ -191,7 +196,7 @@ def parse_args(args: List[String]) raises -> Args:
                 _usage(String("'") + flag + String("' is given twice"))
             a.values[flag] = v
     var required = split_on(String("--repo-files --source-root --target-bp --summary-out --result-out"), 32)
-    if query:
+    if query or linked:
         required = single.copy()
     elif report:
         required.extend(split_on(String("--diff --head-sha --checkrun-dir"), 32))
@@ -201,7 +206,7 @@ def parse_args(args: List[String]) raises -> Args:
     for k in range(len(required)):
         if required[k] not in a.values:
             _usage(a.command + String(" needs ") + required[k])
-    if query:
+    if query or linked:
         return a^
     # `gate` takes none: a library with no test has no report, and its
     # package, always measured by the gate, is then NotMeasured. A branch
@@ -375,6 +380,20 @@ def run_program_query(a: Args) raises -> Int:
     return EXIT_OK
 
 
+def run_linked(a: Args) raises -> Int:
+    """Writes the linked census (linked.mojo) of the runs `--runs` names."""
+    var runs_path = a.get(String("--runs"))
+    var runs = parse_linked_runs(read_text(runs_path), runs_path)
+    var repo_path = a.get(String("--repo-files"))
+    var repo = parse_repo_files(read_bytes(repo_path), repo_path)
+    var c = linked_census(
+        runs, read_reports(runs.linked), read_reports(runs.own), repo, Sources(a.get(String("--source-root")))
+    )
+    write_text(a.get(String("--summary-out")), linked_summary(c, runs))
+    write_text(a.get(String("--result-out")), linked_json(c, runs))
+    return EXIT_OK
+
+
 def run(args: List[String]) -> Int:
     """Runs the command line `args` (without the program name); errors go
     to stderr. Returns the exit code."""
@@ -384,6 +403,8 @@ def run(args: List[String]) -> Int:
         try:
             if parsed.command == String("report"):
                 return run_report(parsed)
+            if parsed.command == String("linked"):
+                return run_linked(parsed)
             if parsed.command == String("program-query"):
                 return run_program_query(parsed)
             return run_gate(parsed)
@@ -394,5 +415,6 @@ def run(args: List[String]) -> Int:
         print(String("covcheck: ") + String(e), file=err)
         print(String("usage: ") + String(USAGE_REPORT), file=err)
         print(String("       ") + String(USAGE_GATE), file=err)
+        print(String("       ") + String(USAGE_LINKED), file=err)
         print(String("       ") + String(USAGE_PROGRAM_QUERY), file=err)
         return EXIT_USAGE

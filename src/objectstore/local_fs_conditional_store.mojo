@@ -158,6 +158,7 @@ from objectstore.types import (
     ObjectMeta,
     WritePrecondition,
 )
+from objectstore.user_metadata import PutOptions
 
 
 # =============================================================================
@@ -817,9 +818,16 @@ struct LocalFsConditionalStore(
         return local_get_stream(self._root, path, byte_range, chunk_bytes, sink)
 
     def put_stream[S: ChunkSource](
-        self, path: Path, precond: WritePrecondition, chunk_bytes: Int, mut body: S
+        self,
+        path: Path,
+        precond: WritePrecondition,
+        chunk_bytes: Int,
+        mut body: S,
+        opts: PutOptions = PutOptions(),
     ) raises -> ObjectMeta:
-        return local_put_stream(self._root, path, precond, chunk_bytes, body)
+        """Refuses non-empty user metadata (NOT_IMPLEMENTED,
+        local_fs_refined.mojo)."""
+        return local_put_stream(self._root, path, precond, chunk_bytes, body, opts)
 
     def list_page(self, prefix: Path, start: Optional[ListCursor], max_keys: Int) raises -> ListPage:
         return local_list_page(self._root, prefix, start, max_keys)
@@ -827,8 +835,9 @@ struct LocalFsConditionalStore(
     def delete_if_match(self, path: Path, etag: String) raises:
         local_delete_if_match(self._root, path, etag)
 
-    def create_upload(self, path: Path) raises -> UploadId:
-        return local_create_upload(self._root, path)
+    def create_upload(self, path: Path, opts: PutOptions = PutOptions()) raises -> UploadId:
+        """Refuses non-empty user metadata (NOT_IMPLEMENTED)."""
+        return local_create_upload(self._root, path, opts)
 
     def upload_part[S: ChunkSource](
         self, path: Path, upload: UploadId, number: Int, chunk_bytes: Int, mut body: S

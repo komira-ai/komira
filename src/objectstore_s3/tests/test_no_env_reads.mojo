@@ -35,6 +35,7 @@ comptime _FILES: List[String] = [
     "s3_fs.mojo",
     "s3_fs_jobs.mojo",
     "s3_fs_options.mojo",
+    "s3_metadata.mojo",
     "s3_scan_fs.mojo",
     "s3express.mojo",
     "store.mojo",

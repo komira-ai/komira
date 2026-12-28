@@ -24,6 +24,16 @@ it feeds is [The build gate](../coverage/README.md#the-build-gate).
   did not finish. komira's kcov exits with the test's status (128+N for
   signal N), so a test that fails at `-O0` or traced fails this action,
   whatever its gated run did;
+- for a library whose runs are given a shared library of this build
+  (`lib_dirs`, its own or one its `deps` or `test_deps` carry), one more run
+  of that binary with the shared library's coverage build in place of the
+  shipped one: `[coverage][linked][<test>]` (`cov/linked/<test>.xml`, action
+  category `mojo_cov_run`, `linked/<test>`; [`coverage_linked.bzl`](coverage_linked.bzl)).
+  Its report also holds the lines the test ran in the shared library's own
+  sources and in every Mojo library compiled into it, each under its own
+  repository path. `[coverage]` does not include it, no gate reads it and
+  nothing waits for it
+  ([The linked census](../coverage/README.md#the-linked-census));
 - its branch coverage, which the gate reads when the library's
   `coverage_branch_gate` is set (a library of `COVERAGE_BRANCH_GATE` in
   [`policy.bzl`](../coverage/policy.bzl), or a fixture of the tests cell
@@ -191,8 +201,9 @@ of the tests cell included (in analysis). Nothing waits for any of it: the publi
 library ships no conda package. No workflow reports it yet: the coverage
 workflow (`.github/ci/coverage_measure.sh`) selects `mojo_library` targets
 only, so a shared library's `[coverage]` is built by name. For a shared
-library over an engine, the report covers its own C-ABI sources only, not
-the engine code compiled in from its dependencies. A source under the package's `tests/` (a
+library over an engine, that gate covers its own C-ABI sources only, not
+the engine code compiled in from its dependencies; the linked runs of the
+tests that load it do (above). A source under the package's `tests/` (a
 probe library such as `arrow_ipc`'s `arrow_c_abi_probe`) is set aside
 by covcheck like a test, so such a library's gate is `NotMeasured`.
 

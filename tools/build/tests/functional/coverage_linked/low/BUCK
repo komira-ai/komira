@@ -1,0 +1,23 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@tests//functional/coverage:defs.bzl", "cov_plant")
+
+# See ../BUCK. covlow_gen is a generated source: covtop runs it, and no
+# report may name it.
+cov_plant(
+    name = "covlow_gen",
+    expr = "s/@N@/4/",
+    out = "covlow/gen.mojo",
+    src = "gen.mojo.in",
+)
+
+mojo_library(
+    name = "covlow",
+    srcs = [
+        ":covlow_gen",
+        "covlow/__init__.mojo",
+        "covlow/arith.mojo",
+    ],
+    conda = False,
+    readme = False,
+    visibility = ["PUBLIC"],
+)
