@@ -184,11 +184,15 @@ def linked_census(
     into the test, are in no row."""
     var out = LinkedCensus()
     var loaded = List[Input]()
+    var idle = List[Input]()
     for i in range(len(linked)):
         if _names_any(linked[i].text, runs.mains):
             loaded.append(linked[i].copy())
         else:
+            idle.append(linked[i].copy())
             out.not_loaded.append(runs.linked[i].name)
+    # Read for its checks only: a path of no repository file is refused here too.
+    _ = _measure(idle, repo, sources)
     var both = loaded.copy()
     for i in range(len(own)):
         both.append(own[i].copy())
