@@ -2,13 +2,12 @@
 # sql_e2e_shell/capability.mojo -- one capability's cases through the shell.
 # =============================================================================
 #
-# The test_sql_<capability>_shell tests of BUCK: the staging of the cases is
-# checked (sql_e2e/capability.mojo), then each case is run through the shell
+# The test_sql_<capability> tests of BUCK that run through the shell, all but
+# test_sql_scan_in_memory: the staging of the cases is checked (sql_e2e/capability.mojo), then each case is run through the shell
 # (`check_corpus_shell`). A case the shell answers must equal DuckDB's answer;
 # a case the shell does not answer yet (shell_gaps.tsv) must be refused with
 # the text that list holds. No refusal list is staged, so a case komira
-# refuses is a problem. The same cases through run_sql are
-# sql_e2e_run_sql's test_sql_<capability>.
+# refuses is a problem.
 # =============================================================================
 
 from sql_shell import SqlShell

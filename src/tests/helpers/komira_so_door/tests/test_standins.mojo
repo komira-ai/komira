@@ -27,6 +27,14 @@
 #   test_a_stream_that_fails_when_read_is_an_error
 #       a plan that was accepted and whose schema or rows then fail to read
 #       raises the stream's error: never a table without the rows.
+#   test_a_path_call_that_breaks_the_protocol_is_an_error
+#       a library without the call, one whose second call fails and one whose
+#       length changes between the two calls are each a named error.
+#   test_the_refusing_stand_in_refuses_plans_and_paths
+#       status, step, code and message of a plan's and of a path's refusal.
+#   test_a_check_that_passes_on_a_wrong_library_is_named
+#       require_each_fails names the check and the mode it passed in, a check
+#       that ignores the library in both, and refuses lists that do not pair.
 #   test_each_status_has_a_name
 #       the name an error gives each status of the C ABI the shared calls know,
 #       and the number of one they do not.
@@ -37,13 +45,22 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 from komira_plan_harness import check_table, require_table_matches
 from komira_plan_harness.door_ffi import code_name
-from komira_so_door import KOMIRA_ABI, SoDoor, plan_from_hex, stored_plan
+from komira_so_door import (
+    KOMIRA_ABI,
+    WRONG_REFUSALS,
+    WRONG_ROW,
+    WRONG_ROW_ABI,
+    Check,
+    SoDoor,
+    open_door,
+    plan_from_hex,
+    require_each_fails,
+    stored_plan,
+)
 
 comptime MODES = "standin/modes.lib"
 comptime MODES_ABI = 1011
 """What the stand-ins `modes` and `partial` report."""
-comptime WRONG_ROW_ABI = 1016
-"""What the stand-in `wrong_row` reports."""
 
 
 def _open_error(path: String, expected_abi: Int, workers: Int = 0) -> String:
@@ -71,7 +88,7 @@ def test_a_wrong_row_is_a_failed_comparison() raises:
     var expected: String
     with open("trips_by_fare.tsv", "r") as f:
         expected = f.read()
-    var door = SoDoor.open_at("standin/wrong_row.lib", expected_abi=WRONG_ROW_ABI)
+    var door = SoDoor.open_at(WRONG_ROW, expected_abi=WRONG_ROW_ABI)
     var plan = stored_plan("trips_by_fare.hex")
     var report = check_table(expected, door.run(plan))
     assert_equal(report.count(), 1, String(report))
@@ -152,7 +169,7 @@ def test_an_ok_that_wrote_no_stream_is_named() raises:
 
 
 def _stream_error(workers: Int) raises -> String:
-    var door = SoDoor.open_at("standin/wrong_row.lib", expected_abi=WRONG_ROW_ABI, workers=workers)
+    var door = SoDoor.open_at(WRONG_ROW, expected_abi=WRONG_ROW_ABI, workers=workers)
     try:
         _ = door.run(_any_plan())
     except e:
@@ -165,6 +182,86 @@ def test_a_stream_that_fails_when_read_is_an_error() raises:
     assert_true("get_schema failed (rc=22)" in schema, schema)
     var rows = _stream_error(2)
     assert_true("get_next failed (rc=22)" in rows, rows)
+
+
+def _binding_error(path: String, abi: Int, workers: Int) raises -> String:
+    var door = SoDoor.open_at(path, expected_abi=abi, workers=workers)
+    try:
+        _ = door.arrow_binding("any.arrow")
+    except e:
+        return String(e)
+    return String("a binding was read")
+
+
+def test_a_path_call_that_breaks_the_protocol_is_an_error() raises:
+    assert_equal(
+        _binding_error(MODES, MODES_ABI, 1),
+        "SO_DOOR_MISSING_CALL: standin/modes.lib has no komira_arrow_binding",
+    )
+    assert_equal(
+        _binding_error(WRONG_ROW, WRONG_ROW_ABI, 3),
+        "PLAN_DOOR_BAD_RETURN: komira_arrow_binding returned DOOR_ERR_NULL_ARG to the fill (cap = the probe's length)",
+    )
+    assert_equal(
+        _binding_error(WRONG_ROW, WRONG_ROW_ABI, 4),
+        "PLAN_DOOR_LENGTH_MISMATCH: the probe of komira_arrow_binding reported 15 bytes, the fill reported 16",
+    )
+
+
+def test_the_refusing_stand_in_refuses_plans_and_paths() raises:
+    var door = open_door(WRONG_REFUSALS)
+    var want = "status -3, step 2, code `WRONG_REFUSAL`: WRONG_REFUSAL: everything is refused"
+    assert_equal(String(door.refusal(_any_plan())), want)
+    assert_equal(String(door.arrow_binding_refusal("any")), want)
+    assert_equal(String(door.orc_binding_refusal("any")), want)
+    assert_equal(String(door.parquet_source_refusal("any", 0)), want)
+
+
+def _needs_an_answer(library: Int) raises:
+    var door = open_door(library)
+    _ = door.arrow_binding("any")
+
+
+def _needs_a_refusal(library: Int) raises:
+    var door = open_door(library)
+    _ = door.arrow_binding_refusal("any")
+
+
+def _reads_nothing(library: Int) raises:
+    pass
+
+
+def _always_fails(library: Int) raises:
+    raise Error("fails")
+
+
+def _unheld(names: List[String], checks: List[Check]) -> String:
+    try:
+        require_each_fails(names, checks)
+    except e:
+        return String(e)
+    return String("held")
+
+
+def test_a_check_that_passes_on_a_wrong_library_is_named() raises:
+    var names: List[String] = [String("answer"), String("refusal"), String("nothing"), String("fails")]
+    var checks = List[Check]()
+    checks.append(_needs_an_answer)
+    checks.append(_needs_a_refusal)
+    checks.append(_reads_nothing)
+    checks.append(_always_fails)
+    assert_equal(
+        _unheld(names, checks),
+        "passed on a wrong library: answer (wrong answers) refusal (wrong refusals)"
+        " nothing (wrong answers) nothing (wrong refusals)",
+    )
+    var one = List[Check]()
+    one.append(_always_fails)
+    assert_equal(_unheld([String("fails")], one), "held")
+    assert_equal(_unheld(names, one), "4 names for 1 checks: name each check, at least one")
+    assert_equal(
+        _unheld(List[String](), List[Check]()), "0 names for 0 checks: name each check, at least one"
+    )
 
 
 def test_each_status_has_a_name() raises:

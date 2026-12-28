@@ -193,8 +193,8 @@ Other SQL-driven suites move with their subject:
 - The end-to-end SQL suite (`src/sql_shell/sql_e2e`) runs through two doors, a library each: the
   shell door (`sql_e2e_shell`) calls the SQL library and the plan door, and the run_sql door
   (`sql_e2e_run_sql`) calls `so.sql_result`; the cases the shell does not answer yet are listed in
-  its `shell_gaps.tsv`, which the shell door holds to the shell's refusal. Each door holds every case
-  to the same DuckDB answer file, so no target holds libkomira's directory and the engine. Its case
+  its `shell_gaps.tsv`, which the shell door holds to the shell's refusal, and only those run through
+  the run_sql door. Both doors read the same DuckDB answer files, so no target holds libkomira's directory and the engine. Its case
   list and DuckDB answers are unchanged.
 - Benchmarks: the TPC-H and h2o query text (`src/bench_corpus`) stays as data. `bench_plans`
   feeds each query to the SQL library at build time and stores its plan; the komira arm of

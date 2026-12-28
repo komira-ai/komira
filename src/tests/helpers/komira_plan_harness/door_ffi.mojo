@@ -26,6 +26,13 @@
 #                             uint64_t *out_len)                      SoDoor
 #   int32_t komira_last_error_code(...)     as komira_last_error      SoDoor
 #   int32_t komira_last_error_step(void *ctx)                         SoDoor
+#   int32_t komira_arrow_binding(void *ctx, const char *path, uint8_t *out,
+#                                uint64_t cap, uint64_t *out_len)     SoDoor
+#   int32_t komira_orc_binding(...)         as komira_arrow_binding   SoDoor
+#   int32_t komira_parquet_schema(...)      as komira_arrow_binding   SoDoor
+#   int32_t komira_parquet_source(void *ctx, const char *path,
+#                                 int32_t hive_partitioning, uint8_t *out,
+#                                 uint64_t cap, uint64_t *out_len)    SoDoor
 #
 # komira_last_error has two C signatures under one name: a plan door's and
 # libkomira's. A client calls the method of the library it opened:
@@ -42,6 +49,8 @@
 #   - a `const char *` last error: owned by the library's session, valid until
 #     the next call on it; copied into a String at once.
 #   - the plan bytes: the caller's List, borrowed for one synchronous call.
+#   - a path: a NUL-terminated copy in a List of the call, borrowed by the
+#     library until the call returns.
 #   - the ArrowArrayStream box: allocated and freed here, around one call; the
 #     stream's own buffers belong to the library until its release callback
 #     runs, and drain_record_batch_stream calls it.
@@ -178,6 +187,18 @@ struct PlanAnswer(Movable):
         self.table = table^
 
 
+struct PathAnswer(Movable):
+    """What a call that describes the file at a path answered: its status, and
+    the bytes when that is DOOR_OK."""
+
+    var status: Int32
+    var bytes: List[UInt8]
+
+    def __init__(out self, status: Int32, var bytes: List[UInt8]):
+        self.status = status
+        self.bytes = bytes^
+
+
 struct BytesAnswer(Movable):
     """What one komira_plan_bytes call answered: its status, what its
     `*out_len` slot then held (UNWRITTEN when the library left it alone), the
@@ -291,6 +312,53 @@ struct DoorSession(Movable):
                 + String(n) + " bytes, the fill reported " + String(need[0])
             )
         return String(from_utf8_lossy=Span(text))
+
+    def path_bytes[symbol: StaticString](self, path: String, mode: Optional[Int32] = None) raises -> PathAnswer:
+        """The bytes of `int32_t <symbol>(ctx, path, out, cap, out_len)`, or
+        with a `mode` of `int32_t <symbol>(ctx, path, mode, out, cap,
+        out_len)`, by the two-call protocol of `copied_text`. A status the
+        probe answers other than DOOR_OK (no bytes) and "too small" is an
+        answer with no bytes. Raises PLAN_DOOR_BAD_RETURN and
+        PLAN_DOOR_LENGTH_MISMATCH for the fill."""
+        var c_path = List[UInt8](capacity=path.byte_length() + 1)
+        c_path.extend(path.as_bytes())
+        c_path.append(0)
+        var need: List[UInt64] = [0]
+        var rc: Int32
+        # SAFETY: `c_path` ends in the NUL appended above and `need` is this
+        # call's List; both are read after it. The probe's `out` is NULL with
+        # `cap` 0, so the library may write only `need[0]`.
+        if mode:
+            rc = self._lib[].call[symbol, Int32](
+                self._ctx, c_path.unsafe_ptr(), mode.value(), _null_bytes(), UInt64(0), need.unsafe_ptr()
+            )
+        else:
+            rc = self._lib[].call[symbol, Int32](
+                self._ctx, c_path.unsafe_ptr(), _null_bytes(), UInt64(0), need.unsafe_ptr()
+            )
+        if rc != DOOR_ERR_BUFFER_TOO_SMALL:
+            return PathAnswer(rc, List[UInt8]())
+        var n = Int(need[0])
+        var bytes = List[UInt8](length=n, fill=0)
+        # SAFETY: `bytes` holds `n` bytes and `cap` says `n`; the three Lists
+        # are this call's and are read after it, and the library keeps no
+        # pointer.
+        if mode:
+            rc = self._lib[].call[symbol, Int32](
+                self._ctx, c_path.unsafe_ptr(), mode.value(), bytes.unsafe_ptr(), UInt64(n), need.unsafe_ptr()
+            )
+        else:
+            rc = self._lib[].call[symbol, Int32](
+                self._ctx, c_path.unsafe_ptr(), bytes.unsafe_ptr(), UInt64(n), need.unsafe_ptr()
+            )
+        if rc != DOOR_OK:
+            raise bad_return(String(symbol), rc, String(FILL_STEP))
+        if need[0] != UInt64(n):
+            raise Error(
+                String("PLAN_DOOR_LENGTH_MISMATCH: the probe of ") + String(symbol) + " reported "
+                + String(n) + " bytes, the fill reported " + String(need[0])
+            )
+        return PathAnswer(DOOR_OK, bytes^)
 
     def last_error_step(self) -> Int32:
         """libkomira's komira_last_error_step(ctx)."""

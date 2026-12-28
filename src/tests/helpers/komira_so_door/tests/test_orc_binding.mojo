@@ -1,4 +1,4 @@
-# orc_binding_bytes: the scan binding of one ORC file, on values.
+# komira_orc_binding: the scan binding of one ORC file, from libkomira.
 #
 # Rows: under every codec the ORC writer writes, the bytes are exactly the
 # `komira.orc` binding of an OrcSource over the file's path, the columns the
@@ -10,7 +10,11 @@
 # that is not ORC (the footer message), a column of a type the scan does not
 # read (the column and its type), a glob, and a URL (STORAGE_URL_REFUSED
 # naming ORC, before anything is read). Files are written with the ORC writer
-# under the test's scratch directory.
+# under the test's scratch directory. Each refusal is status -3 at step bind.
+#
+# Each check runs on the published libkomira. test_a_wrong_library_fails_every_check
+# runs all of them on the wrong-row stand-in (checks.mojo), once answering
+# every call and once refusing every call, and each has to fail both times.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -20,6 +24,7 @@ from arrow.record_batch import RecordBatch, RecordBatchBuilder
 from arrow.schema import Field, Schema, SchemaBuilder
 from arrow.string_array import StringArray
 from byte_buffer.file_identity import FileIdentity
+from komira_so_door import LIBKOMIRA, Check, SoDoor, open_door, require_each_fails
 from orc import (
     ORC_COMPRESSION_LZ4,
     ORC_COMPRESSION_NONE,
@@ -40,8 +45,6 @@ from scan_source.orc_source import OrcSource
 from scan_source.source_variant import SourceVariant
 from sql.sql_ast import FromRelation, TvfOptions, TVF_ORC
 from sql.sql_tvf_bind import tvf_relation_scan
-
-from so import orc_binding_bytes
 
 
 def _path(name: String) raises -> String:
@@ -104,19 +107,19 @@ def _sql_leaf_binding(path: String) raises -> List[UInt8]:
     return binding_to_bytes(source.binding_ref(), source.tag)
 
 
-def _refusal(path: String) -> String:
-    try:
-        _ = orc_binding_bytes(path)
-    except e:
-        return String(e)
-    return String("")
+def _refusal(mut door: SoDoor, path: String) raises -> String:
+    var refusal = door.orc_binding_refusal(path)
+    assert_equal(refusal.status, -3)
+    assert_equal(refusal.step, 2)
+    return refusal.message.copy()
 
 
 def _footer_message(path: String) -> String:
     return "SQL bind error: read_orc('" + path + "') cannot read the file's footer: "
 
 
-def test_the_binding_is_the_orc_source_of_the_file_under_every_codec() raises:
+def _check_the_binding_is_the_orc_source_of_the_file_under_every_codec(library: Int) raises:
+    var door = open_door(library)
     var codecs: List[Int] = [
         ORC_COMPRESSION_NONE,
         ORC_COMPRESSION_ZLIB,
@@ -127,27 +130,31 @@ def test_the_binding_is_the_orc_source_of_the_file_under_every_codec() raises:
     for c in range(len(codecs)):
         var path = _path("codec_" + String(codecs[c]) + ".orc")
         write_orc_file(_batch(), path, OrcWriterOptions(codecs[c], 2, "UTC"))
-        assert_true(orc_binding_bytes(path) == _expected(path), "codec " + String(codecs[c]))
+        assert_true(door.orc_binding(path) == _expected(path), "codec " + String(codecs[c]))
 
 
-def test_the_binding_is_the_one_sql_read_orc_scans() raises:
+def _check_the_binding_is_the_one_sql_read_orc_scans(library: Int) raises:
+    var door = open_door(library)
     var path = _path("same.orc")
     write_orc_file(_batch(), path, OrcWriterOptions(ORC_COMPRESSION_ZSTD, 10000, "UTC"))
-    assert_true(orc_binding_bytes(path) == _sql_leaf_binding(path))
+    assert_true(door.orc_binding(path) == _sql_leaf_binding(path))
 
 
-def test_the_file_mtime_is_in_the_binding() raises:
+def _check_the_file_mtime_is_in_the_binding(library: Int) raises:
+    var door = open_door(library)
     var path = _path("mtime.orc")
     write_orc_file(_batch(), path, OrcWriterOptions(ORC_COMPRESSION_NONE, 10000, "UTC"))
     var other = SourceVariant(
         OrcSource(String(path), _schema(), List[Int](), mtime_ns=UInt64(1))
     )
+    assert_true(door.orc_binding(path) == _expected(path))
     # The same path and columns at another mtime are another binding, so a
     # file rewritten after the frame was made is not read under the old one.
-    assert_false(orc_binding_bytes(path) == binding_to_bytes(other.binding_ref(), other.tag))
+    assert_false(door.orc_binding(path) == binding_to_bytes(other.binding_ref(), other.tag))
 
 
-def test_missing_empty_and_non_orc_files_are_refused_with_the_footer_message() raises:
+def _check_missing_empty_and_non_orc_files_are_refused_with_the_footer_message(library: Int) raises:
+    var door = open_door(library)
     var missing = _path("no_such_file.orc")
     var empty = _path("empty.orc")
     _write_bytes(empty, List[UInt8]())
@@ -158,13 +165,14 @@ def test_missing_empty_and_non_orc_files_are_refused_with_the_footer_message() r
     _write_bytes(text, junk)
     var paths: List[String] = [missing.copy(), empty.copy(), text.copy()]
     for i in range(len(paths)):
-        var message = _refusal(paths[i])
+        var message = _refusal(door, paths[i])
         var prefix = _footer_message(paths[i])
         assert_true(message.startswith(prefix), message)
         assert_true(message.byte_length() > prefix.byte_length(), message)
 
 
-def test_a_column_the_scan_does_not_read_is_refused_naming_it() raises:
+def _check_a_column_the_scan_does_not_read_is_refused_naming_it(library: Int) raises:
+    var door = open_door(library)
     # A footer-only file (no stripe) of `struct<c: timestamp>`.
     var types = List[List[UInt8]]()
     var children: List[Int] = [1]
@@ -179,7 +187,7 @@ def test_a_column_the_scan_does_not_read_is_refused_naming_it() raises:
     out.append(UInt8(len(ps)))
     var path = _path("timestamp.orc")
     _write_bytes(path, out)
-    var message = _refusal(path)
+    var message = _refusal(door, path)
     assert_true(
         message.startswith("SQL not supported: read_orc('" + path + "'): column 'c' is "),
         message,
@@ -192,26 +200,76 @@ def test_a_column_the_scan_does_not_read_is_refused_naming_it() raises:
     )
 
 
-def test_a_glob_is_refused_by_name() raises:
+def _check_a_glob_is_refused_by_name(library: Int) raises:
+    var door = open_door(library)
     assert_equal(
-        _refusal("data/*.orc"),
+        _refusal(door, "data/*.orc"),
         "SQL not supported: read_orc('data/*.orc') names a glob; read_orc reads one file. Name the file.",
     )
 
 
-def test_a_url_is_refused_by_name_before_anything_is_read() raises:
+def _check_a_url_is_refused_by_name_before_anything_is_read(library: Int) raises:
+    var door = open_door(library)
     var store = String("s3://b/k.orc")
     assert_equal(
-        _refusal(store),
+        _refusal(door, store),
         "STORAGE_URL_REFUSED: '" + store + "' is a URL, and a local file path"
         " is read here; ORC objects are not read from an object store yet",
     )
     var other = String("https://example.com/k.orc")
     assert_equal(
-        _refusal(other),
+        _refusal(door, other),
         "STORAGE_URL_REFUSED: '" + other + "' is a URL, and a local file path"
         " is read here; no store of this library reads 'https://' locations",
     )
+
+
+def test_the_binding_is_the_orc_source_of_the_file_under_every_codec() raises:
+    _check_the_binding_is_the_orc_source_of_the_file_under_every_codec(LIBKOMIRA)
+
+
+def test_the_binding_is_the_one_sql_read_orc_scans() raises:
+    _check_the_binding_is_the_one_sql_read_orc_scans(LIBKOMIRA)
+
+
+def test_the_file_mtime_is_in_the_binding() raises:
+    _check_the_file_mtime_is_in_the_binding(LIBKOMIRA)
+
+
+def test_missing_empty_and_non_orc_files_are_refused_with_the_footer_message() raises:
+    _check_missing_empty_and_non_orc_files_are_refused_with_the_footer_message(LIBKOMIRA)
+
+
+def test_a_column_the_scan_does_not_read_is_refused_naming_it() raises:
+    _check_a_column_the_scan_does_not_read_is_refused_naming_it(LIBKOMIRA)
+
+
+def test_a_glob_is_refused_by_name() raises:
+    _check_a_glob_is_refused_by_name(LIBKOMIRA)
+
+
+def test_a_url_is_refused_by_name_before_anything_is_read() raises:
+    _check_a_url_is_refused_by_name_before_anything_is_read(LIBKOMIRA)
+
+
+def test_a_wrong_library_fails_every_check() raises:
+    var names = List[String]()
+    var checks = List[Check]()
+    names.append("the_binding_is_the_orc_source_of_the_file_under_every_codec")
+    checks.append(_check_the_binding_is_the_orc_source_of_the_file_under_every_codec)
+    names.append("the_binding_is_the_one_sql_read_orc_scans")
+    checks.append(_check_the_binding_is_the_one_sql_read_orc_scans)
+    names.append("the_file_mtime_is_in_the_binding")
+    checks.append(_check_the_file_mtime_is_in_the_binding)
+    names.append("missing_empty_and_non_orc_files_are_refused_with_the_footer_message")
+    checks.append(_check_missing_empty_and_non_orc_files_are_refused_with_the_footer_message)
+    names.append("a_column_the_scan_does_not_read_is_refused_naming_it")
+    checks.append(_check_a_column_the_scan_does_not_read_is_refused_naming_it)
+    names.append("a_glob_is_refused_by_name")
+    checks.append(_check_a_glob_is_refused_by_name)
+    names.append("a_url_is_refused_by_name_before_anything_is_read")
+    checks.append(_check_a_url_is_refused_by_name_before_anything_is_read)
+    require_each_fails(names, checks)
 
 
 def main() raises:

@@ -6,11 +6,14 @@ load("@komira//tools/build/mojo:proto_fixture.bzl", "proto_encode")
 # path, holds it to the ABI version the test expects, opens a context with a
 # worker count and a memory budget, and runs plan bytes through
 # komira_plan_stream, giving an arrow Table or the refusal's status, step,
-# code and message. The foreign calls are komira_plan_harness's
-# door_ffi.mojo, which PlanDoor uses too: the library holds no pointer (the
-# stand-in under tests/ takes its caller's, as libkomira does). A result is
-# compared with a committed answer by komira_plan_harness
-# (require_table_matches).
+# code and message. It also asks libkomira for the binding of an Arrow IPC or
+# ORC file and for the schema and the files of a Parquet path. The foreign
+# calls are komira_plan_harness's door_ffi.mojo, which PlanDoor uses too: the
+# library holds no pointer (the stand-in under tests/ takes its caller's, as
+# libkomira does). A result is compared with a committed answer by
+# komira_plan_harness (require_table_matches). checks.mojo runs a test file's
+# checks on libkomira and holds that each fails on a library of wrong answers
+# and on one of wrong refusals.
 #
 # It imports no engine code, so a test over it compiles in about the time its
 # own file takes: the engine is compiled once, into libkomira.
@@ -21,10 +24,21 @@ load("@komira//tools/build/mojo:proto_fixture.bzl", "proto_encode")
 # either (//tools/build/selftest/graph:libkomira_no_cycle); such a library's
 # tests use komira_plan_harness, which names no library.
 #
-# The welded tests (each file's header says what each case holds):
+# The welded tests (each file's header says what each case holds). Those of a
+# call run every check on the wrong-row stand-in too, where each must fail:
+#   test_arrow_binding   komira_arrow_binding: the binding of an Arrow IPC file
+#                    under each codec, and each refusal.
 #   test_libkomira   libkomira itself: a stored plan against its committed
 #                    answer, the ABI version, a malformed plan's code and
-#                    message, the context options.
+#                    message, the context options, a path described and
+#                    one refused.
+#   test_orc_binding   komira_orc_binding: the binding of an ORC file under
+#                    each codec, the one SQL's read_orc scans, each refusal.
+#   test_parquet_source   komira_parquet_source: the files, the schema and the
+#                    Hive columns of a path, and each refusal.
+#   test_plan_result   komira_plan_stream over plans bound here from SQL text:
+#                    rows, writes, and refusals by step and code.
+#   test_sqlite_plan   komira_plan_stream over scans of a SQLite file.
 #   test_standins    libraries that are not it: one that answers a wrong row,
 #                    one of another ABI version, one that lacks a call, and
 #                    each way an error can fail to be read.
@@ -39,6 +53,9 @@ proto_encode(
     txtpb = "tests/fixtures/trips_by_fare.txtpb",
 )
 
+_TWO_COLUMNS = {"two_columns.parquet": "//src/so:tests/fixtures/two_columns.parquet"}
+_WRONG_ROW = {"standin/wrong_row.lib": ":standin_wrong_row"}
+
 mojo_library(
     name = "komira_so_door",
     srcs = glob(["*.mojo"]),
@@ -52,11 +69,17 @@ mojo_library(
     ],
     lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
     test_data = {
+        "tests/test_arrow_binding.mojo": _WRONG_ROW,
         "tests/test_libkomira.mojo": {
             "trips.csv": "tests/fixtures/trips.csv",
             "trips_by_fare.hex": ":trips_by_fare",
             "trips_by_fare.tsv": "tests/fixtures/trips_by_fare.tsv",
+            "two_columns.parquet": "//src/so:tests/fixtures/two_columns.parquet",
         },
+        "tests/test_orc_binding.mojo": _WRONG_ROW,
+        "tests/test_parquet_source.mojo": _WRONG_ROW | _TWO_COLUMNS,
+        "tests/test_plan_result.mojo": _WRONG_ROW | _TWO_COLUMNS,
+        "tests/test_sqlite_plan.mojo": _WRONG_ROW,
         # The stand-in libraries, at one file name on every platform: the
         # loader reads the file, not its extension.
         "tests/test_standins.mojo": {
@@ -69,27 +92,57 @@ mojo_library(
             "trips_by_fare.tsv": "tests/fixtures/trips_by_fare.tsv",
         },
     },
+    # What the tests encode their plans, files and expected bindings with; none
+    # of it is the engine.
+    test_deps = [
+        "//src/async_rt:async_rt",
+        "//src/compression:compression",
+        "//src/db:db",
+        "//src/db_source_sqlite:db_source_sqlite",
+        "//src/db_sqlite:db_sqlite",
+        "//src/orc:orc",
+        "//src/parquet_footers:parquet_footers",
+        "//src/parquet_writer:parquet_writer",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_proto:plan_proto",
+        "//src/plan_wire:plan_wire",
+        "//src/proto_codec:proto_codec",
+        "//src/scan_source:scan_source",
+        "//src/sql:sql",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
     test_srcs = [
+        "tests/test_arrow_binding.mojo",
         "tests/test_libkomira.mojo",
+        "tests/test_orc_binding.mojo",
+        "tests/test_parquet_source.mojo",
+        "tests/test_plan_result.mojo",
+        "tests/test_sqlite_plan.mojo",
         "tests/test_standins.mojo",
     ],
     visibility = ["PUBLIC"],
 )
 
 # A stand-in for libkomira whose every call succeeds and whose one answer has
-# a wrong cell, or fails to read when asked to (tests/standin/wrong_row.mojo),
-# opened by test_standins and by the tests of the packages its visibility names,
-# which hold their own checks to it.
+# a wrong cell, or fails to read when asked to; it describes every path as
+# another one, and for one worker count refuses everything with an error of its
+# own (tests/standin/wrong_row.mojo). It is opened by tests of this
+# package and of the packages its visibility names, which hold their own checks
+# to it.
 mojo_shared_lib(
     name = "standin_wrong_row",
     srcs = ["tests/standin/wrong_row.mojo"],
     exports = [
         "komira_abi_version",
+        "komira_arrow_binding",
         "komira_ctx_free",
         "komira_ctx_new_with_options",
         "komira_last_error",
         "komira_last_error_code",
         "komira_last_error_step",
+        "komira_orc_binding",
+        "komira_parquet_schema",
+        "komira_parquet_source",
         "komira_plan_stream",
     ],
     exports_exact = True,
@@ -101,6 +154,7 @@ mojo_shared_lib(
     ],
     visibility = [
         "komira//release:",
+        "//src/sql_shell:",
         "//src/tests/conformance/komira_decimal_compare_conformance:",
         "//src/tests/conformance/komira_engine_linked_conformance:",
         "//src/tests/conformance/komira_multifile_scan_conformance:",

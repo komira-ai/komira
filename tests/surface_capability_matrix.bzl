@@ -217,7 +217,7 @@ MATRIX = [
     ("sql", "scan_az", "-", "no sql_e2e test target for this capability yet"),
     ("sql", "filter", "komira//src/sql_shell:test_sql_filter", "its cases held to the pinned DuckDB: comparison, IS NULL, three-valued AND/OR/NOT and a boolean column as WHERE"),
     ("sql", "project", "komira//src/sql_shell:test_sql_project", "its cases held to the pinned DuckDB: columns selected, reordered and renamed"),
-    ("sql", "computed_column", "komira//src/sql_shell:test_sql_computed_column", "its cases held to the pinned DuckDB: arithmetic, comparison, division and typed literals as columns"),
+    ("sql", "computed_column", "komira//src/sql_shell:test_sql_computed_column", "its cases held to the pinned DuckDB: arithmetic, comparison, division and typed literals as columns (the case of a query with no FROM is held through run_sql, by test_sql_e2e_run_sql)"),
     ("sql", "cast", "komira//src/sql_shell:test_sql_cast", "its cases held to the pinned DuckDB: CAST between integer, double, decimal and VARCHAR"),
     ("sql", "case_when", "komira//src/sql_shell:test_sql_case_when", "its cases held to the pinned DuckDB: a searched CASE WHEN with ELSE"),
     ("sql", "in_list", "komira//src/sql_shell:test_sql_in_list", "its cases held to the pinned DuckDB: IN and NOT IN a list, as a filter and as a value"),
