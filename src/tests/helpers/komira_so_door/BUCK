@@ -154,6 +154,7 @@ mojo_shared_lib(
     ],
     visibility = [
         "komira//release:",
+        "//src/tests/conformance/komira_decimal_compare_conformance:",
         "//src/tests/conformance/komira_engine_linked_conformance:",
     ],
 )

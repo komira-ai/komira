@@ -1,5 +1,5 @@
 """The checks of the DECIMAL-to-DOUBLE site tests: each query of
-double_sites.tsv is run through `run_sql` against the tables pj, pd and pg (the
+double_sites.tsv is run through libkomira against the tables pj, pd and pg (the
 Parquet files the test declares), and the DOUBLE it answers for each group k
 is compared with the DOUBLE DuckDB printed: bit for bit, except that a query
 that calls a transcendental function is held within a few ulp on a platform
@@ -8,11 +8,8 @@ whose libm is not the oracle's (komira_plan_harness.libm_rule)."""
 from std.testing import assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
-from arrow.schema import RecordBatch
-from komira_decimal_compare_conformance.checks import (
-    _assert_no_problems,
-    _rows,
-)
+from decimal_compare_linked.session import Session
+from komira_decimal_compare_conformance.answers import assert_no_problems
 from jsonl.value_parsers.parse_float import parse_float_f64
 from komira_plan_harness import (
     FloatCell,
@@ -22,26 +19,19 @@ from komira_plan_harness import (
     ulp_distance,
 )
 from std.memory import bitcast
-from runtime_paths import data_path
-from sdk_exec.engine_catalog import register_parquet
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import run_sql
 
 
-def _new_site_context() raises -> EngineContext:
-    var ctx = EngineContext(EngineOptions(worker_count=2))
-    register_parquet(ctx, "pj", data_path("pj.parquet"))
-    register_parquet(ctx, "pd", data_path("pd.parquet"))
-    register_parquet(ctx, "pg", data_path("pg.parquet"))
-    return ctx^
+def site_tables() -> List[String]:
+    """The tables the queries of double_sites.tsv read."""
+    return ["pj", "pd", "pg"]
 
 
-def check_double_site(name: String) raises:
-    """Every group of the query `name` of double_sites.tsv answers the DOUBLE
-    DuckDB answers (the text DuckDB prints reads back exactly), and no group is
-    missing or extra."""
-    var rows = _rows("double_sites.tsv")
+def check_double_site(
+    mut session: Session, rows: List[List[String]], name: String
+) raises:
+    """Every group of the query `name` of `rows`, the rows of double_sites.tsv,
+    answers the DOUBLE DuckDB answers (the text DuckDB prints reads back
+    exactly), and no group is missing or extra."""
     var text = String("")
     var want_k = List[Int]()
     var want_text = List[String]()
@@ -56,21 +46,11 @@ def check_double_site(name: String) raises:
     assert_true(len(want_k) >= 9, name + ": double_sites.tsv holds too few groups")
 
     var tol = transcendental_tolerance(text, is_oracle_host())
-    var ctx = _new_site_context()
-    var outcome = run_sql(ctx, text)
-    if outcome.refusal:
-        assert_true(
-            False,
-            name
-            + ": refused at "
-            + outcome.refusal.value().step
-            + ": "
-            + outcome.refusal.value().reason,
-        )
+    var answer = session.run(text)
     var problems = List[String]()
     var seen = 0
-    for b in range(len(outcome.batches)):
-        ref batch = outcome.batches[b]
+    for b in range(answer.num_chunks()):
+        ref batch = answer.chunk(b)
         ref kcol = batch.column_at(0)
         ref xcol = batch.column_at(1)
         if xcol.arrow_type != ArrowType.FLOAT64:
@@ -124,24 +104,21 @@ def check_double_site(name: String) raises:
             + " groups, komira "
             + String(seen)
         )
-    _assert_no_problems(problems)
+    assert_no_problems(problems)
 
 
-def check_reviewer_group_sums() raises:
+def check_reviewer_group_sums(mut session: Session) raises:
     """DuckDB's own numbers for the two integer sums at which a one-rounding
     conversion differs: group 7 sums to -(2^64) - 2^11 - 1 and group 10 to
     -(2^70) - 2^17 - 1, and `sum(v) * 1e0` over them is -1.8446744073709552e+19
     and -1.1805916207174113e+21 (a single correctly rounded conversion gives
     ...556e+19 and ...116e+21)."""
-    var ctx = _new_site_context()
-    var outcome = run_sql(
-        ctx, "select k, sum(v) * 1e0 as x from pj where k = 7 or k = 10 group by k"
+    var answer = session.run(
+        "select k, sum(v) * 1e0 as x from pj where k = 7 or k = 10 group by k"
     )
-    if outcome.refusal:
-        assert_true(False, "refused: " + outcome.refusal.value().reason)
     var seen = 0
-    for b in range(len(outcome.batches)):
-        ref batch = outcome.batches[b]
+    for b in range(answer.num_chunks()):
+        ref batch = answer.chunk(b)
         var ks = batch.column_at(0).as_primitive[DType.int64]()
         var xs = batch.column_at(1).as_primitive[DType.float64]()
         for i in range(batch.num_rows()):
