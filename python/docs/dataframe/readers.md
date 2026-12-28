@@ -1,9 +1,9 @@
 # Readers
 
 `komira.read_parquet(path)`, `komira.read_csv(path, *, sep=",",
-header="infer")` (`header=None` for a file with no header line, whose
-columns are named `column0`, `column1`, ... as DuckDB names them; pandas
-would name them `0`, `1`, ...) and
+header="infer", skiprows=None)` (`header=None` for a file with no header
+line, whose columns are named `column0`, `column1`, ... as DuckDB names them;
+pandas would name them `0`, `1`, ...) and
 `komira.read_json(path, *, orient=None, lines=False)`: with `lines=False`
 (the default, as in pandas) a file that is one JSON array of records,
 `[{...}, {...}]`; with `lines=True` a file of one object per line. The file
@@ -19,6 +19,11 @@ reader; paths are taken as `register_parquet` takes them. A URL (`s3://...`,
 or `az://` the message says to bind the objects with `komira.files` and
 `Session.add_sql_binding` and query the name; CSV, Arrow IPC and JSON objects
 are not read from an object store yet.
+
+`read_csv`'s `skiprows` (newer than 0.1.1623) is the number of lines to skip at
+the start of the file, before the header (with `header=None`, before the first
+record), and None is 0; a list of row numbers or a function, which pandas reads
+as rows to drop, raises `UnsupportedOperation`.
 
 A `komira.files` source takes the place of the path. `read_parquet` and
 `komira.pl.scan_parquet` read a source of a local path or of an `s3://`,
