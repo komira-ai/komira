@@ -54,7 +54,8 @@
 #     January 31 clamps to February 29 and answers a TIMESTAMP, an integer
 #     added answers a DATE, and a NULL date stays NULL.
 #   * test_make_date_over_columns_answers_and_refuses_at_execute: valid rows
-#     give their day numbers, and a row that is out of range is refused at `execute` with `make_date: Date out of range`.
+#     give their day numbers, and a row that is out of range is refused at
+#     `execute` with `make_date: Date out of range`.
 #   * test_union_all_orders_limits_and_repeats_a_branch: a UNION ALL under
 #     ORDER BY and LIMIT answers the smallest rows of both branches; the same
 #     branch twice doubles a count.

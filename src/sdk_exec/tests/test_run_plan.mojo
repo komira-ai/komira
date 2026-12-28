@@ -8,8 +8,8 @@
 # test_run_plan* files of komira_engine_linked_conformance, which compile no
 # engine. Here are: run_plan beside run_sql and the statements_parsed count;
 # what optimize_for_run and lower_for_context make of a plan; a registered
-# directory whose file changes schema; the registration of an Iceberg table; the plans whose bytes plan_wire refuses (the one-row
-# relation of a query with no FROM, an in-memory source, a NULL literal of
+# directory whose file changes schema; the registration of an Iceberg table; the
+# plans whose bytes plan_wire refuses (the one-row relation of a query with no FROM, an in-memory source, a NULL literal of
 # make_date); a plan's partition tree beside SQL COPY's; a TIME column, which
 # only an in-memory table holds; and a full disk, injected through the file
 # system's test seam of this binary.
@@ -320,6 +320,10 @@ def test_a_decoded_and_a_refused_plan_parse_nothing() raises:
     var refused = run_plan(fresh, plan_from_bytes(bytes^))
     assert_true(not refused.ok(), "a plan over a removed file ran")
     assert_equal(refused.refusal.value().step, String(STEP_LOWER))
+    assert_equal(fresh.statements_parsed, 0)
+    register_parquet(authoring, "again", _three_row_parquet(test_tmpdir() + "/run_plan_again.parquet"))
+    var again = _i64_rows(run_plan(fresh, _plan(authoring, "select k from again order by k")))
+    _assert_rows(again, [[Int64(1)], [Int64(2)], [Int64(3)]])
     assert_equal(fresh.statements_parsed, 0)
 
 

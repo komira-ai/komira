@@ -25,7 +25,8 @@
 #     directory with nothing in it, and answers 0.
 #   * test_a_missing_partition_column_is_refused_by_name: an envelope whose
 #     partition column is not a column of the plan's output is refused when
-#     the library decodes it with PLAN_WIRE_PARTITION_COLUMN_MISSING and its whole message,
+#     the library decodes it with PLAN_WIRE_PARTITION_COLUMN_MISSING and its
+#     whole message,
 #     and nothing is made at the target.
 #   * test_a_refused_target_touches_nothing: a target directory holding a
 #     file, a target that is a file and a missing parent directory are

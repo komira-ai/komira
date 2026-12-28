@@ -456,7 +456,11 @@ struct DoorSession(Movable):
 
     def plan_stream_run(mut self, plan: List[UInt8], run: DoorRun) raises -> PlanAnswer:
         """`plan_stream` through komira_plan_stream_run: the plan runs under
-        `run`, whose cancel stops it and which counts its segments."""
+        `run`, whose cancel stops it and which counts its segments. A handle
+        made through another DoorLibrary is PLAN_DOOR_FOREIGN_RUN: only the
+        library that made a handle can read it."""
+        if run._lib != self._lib:
+            raise Error("PLAN_DOOR_FOREIGN_RUN: the run handle was made through another DoorLibrary than the session's")
         return self._plan_stream(plan, run._run)
 
     # SAFETY: `run`, when given, is the live handle of a DoorRun its caller

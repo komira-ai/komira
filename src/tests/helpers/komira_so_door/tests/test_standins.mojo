@@ -19,7 +19,8 @@
 #   test_a_run_handle_needs_its_calls
 #       a library without the run calls opens, and new_run() names the first
 #       one missing; the wrong-row stand-in has them, and answers a plan under
-#       a cancelled handle with its rows.
+#       a cancelled handle with its rows. A handle another opened library
+#       made is refused before the plan is sent.
 #   test_a_context_that_does_not_start_is_named
 #   test_a_refusal_is_read_whole
 #       status, step, code and message as the library gives them; an error with
@@ -142,6 +143,16 @@ def test_a_run_handle_needs_its_calls() raises:
     assert_equal(door.run(_any_plan(), run).num_rows(), 4)
     assert_equal(run.progress().done, 0)
     assert_equal(run.progress().total, 0)
+    var other = SoDoor.open()
+    try:
+        _ = other.run(_any_plan(), run)
+        text = String("a plan ran under another library's handle")
+    except e:
+        text = String(e)
+    assert_equal(
+        text,
+        "PLAN_DOOR_FOREIGN_RUN: the run handle was made through another DoorLibrary than the session's",
+    )
 
 
 def test_a_context_that_does_not_start_is_named() raises:

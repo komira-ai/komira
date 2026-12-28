@@ -552,8 +552,11 @@ beside the calls named here it makes only the context, version and error calls.
 A case that expects a parse or bind refusal gets it from the SQL library.
 
 The verdict of a file that has not moved comes from reading it, not from running
-it through libkomira: a move can still meet a plan that `plan_wire` refuses. Cases are `def test_` lines and assertions are `assert_*(` calls in the
-file.
+it through libkomira: a move can still meet a plan that `plan_wire` refuses.
+
+Cases are `def test_` lines and assertions are `assert_*(` calls in the file, as
+this counts them: `grep -c '^def test_' <file>` and
+`grep -oE '\bassert_[a-z_]+\(' <file> | wc -l`.
 
 The tests of this package:
 
@@ -568,7 +571,7 @@ The tests of this package:
 | `test_resolved_cache_lru_eviction_stress` | `PlanCompileCache` | none fits | 2 / 8 | stays: internal cache |
 | `test_resolved_cache_pin_count` | `PlanCompileCache` | none fits | 3 / 10 | stays: internal cache |
 | `test_run_control` | `run_sql`, `run_sql_with`, `RunControl` | `komira_plan_stream_run`, `komira_run_*` | 8 / 33 | moves in part (its queries have no FROM and need one). Stay: `test_a_fresh_control_is_not_cancelled_and_counts_nothing`, `test_a_cancel_is_one_way_and_shared`, `test_a_cancel_through_a_share_reaches_the_original` (`RunControl` itself); `test_run_sql_with_is_cancelled_the_same_way` (`run_sql_with`) |
-| `test_run_plan` | `run_plan`, `run_plan_write`, `run_sql`, `optimize_for_run`, `lower_for_context`, `register_iceberg_table` | none fits | 14 / 91 | stays: this file holds what the moved files left (see below) |
+| `test_run_plan` | `run_plan`, `run_plan_write`, `run_sql`, `optimize_for_run`, `lower_for_context`, `register_iceberg_table` | none fits | 14 / 92 | stays: this file holds what the moved files left (see below) |
 | `test_run_plan_context` | `run_plan`, `EngineOptions`, the footer cache, `phase_timers` | `komira_plan_stream` | 10 / 61 | moves in part. Move: `test_a_tiny_memory_budget_is_refused_at_execute`, `test_contexts_can_be_created_and_dropped_repeatedly`, `test_the_same_budget_without_a_spill_directory_is_refused_at_execute`. The rest stay: timers, footer cache counts, `EngineOptions` checks, spill directory |
 | `test_run_plan_into_sink` | `run_plan_into_sink`, a `Sink` of its own | none fits | 8 / 17 | stays: internal function; the ABI takes no sink |
 | `test_run_plan_remote` | `run_plan_with`, the S3, GCS and Azure openers | none fits | 9 / 19 | stays: fake object stores |
