@@ -77,7 +77,7 @@ def komira_ctx_free(ctx: Int) abi("C"):
 def komira_last_error(
     # SAFETY: `out_len` is the caller's one UInt64 slot, alive for this call
     # and written once; no pointer is kept.
-    ctx: Int, buf: Int, cap: UInt64, out_len: UnsafePointer[UInt64, MutUntrackedOrigin]
+    ctx: Int, buf: Int, cap: UInt64, out_len: Pointer[UInt64, MutUntrackedOrigin]
 ) abi("C") -> Int32:
     out_len[] = 0
     return 0
@@ -86,7 +86,7 @@ def komira_last_error(
 @export
 def komira_last_error_code(
     # SAFETY: as komira_last_error, which this forwards to.
-    ctx: Int, buf: Int, cap: UInt64, out_len: UnsafePointer[UInt64, MutUntrackedOrigin]
+    ctx: Int, buf: Int, cap: UInt64, out_len: Pointer[UInt64, MutUntrackedOrigin]
 ) abi("C") -> Int32:
     return komira_last_error(ctx, buf, cap, out_len)
 
@@ -100,7 +100,7 @@ def komira_last_error_step(ctx: Int) abi("C") -> Int32:
 def komira_plan_stream(
     # SAFETY: `out_stream` is the caller's ArrowArrayStream, writable for this
     # call; build_record_batch_stream fills it whole and keeps no pointer to it.
-    ctx: Int, plan: Int, plan_len: UInt64, out_stream: UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+    ctx: Int, plan: Int, plan_len: UInt64, out_stream: Pointer[CArrowArrayStream, MutUntrackedOrigin]
 ) abi("C") -> Int32:
     try:
         var batches = Slab[RecordBatch].with_capacity(1)
