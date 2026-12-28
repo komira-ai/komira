@@ -600,7 +600,7 @@ def proc_launch(
     var path_ptr = path_local.as_c_string_span().ptr()
     var cwd_local = cwd
     var cwd_ptr = cwd_local.as_c_string_span().ptr()
-    var pid_ptr = UnsafePointer(to=out_pid)
+    var pid_ptr = Pointer(to=out_pid)
     var rc = external_call["komira_proc_launch", Int32](
         path_ptr,
         argv_blob.unsafe_ptr(),
@@ -644,7 +644,7 @@ def proc_bsd_identity(
     # SAFETY: out_start / out_zombie are caller stack slots the shim writes
     # during the call and keeps no pointer to; both outlive the call.
     var rc = external_call["komira_proc_bsd_identity", Int32](
-        pid, UnsafePointer(to=out_start), UnsafePointer(to=out_zombie)
+        pid, Pointer(to=out_start), Pointer(to=out_zombie)
     )
     _ = out_start
     _ = out_zombie
@@ -674,7 +674,7 @@ def proc_pipe(mut out_read: Int32, mut out_write: Int32) -> Int32:
     # SAFETY: out_read / out_write are caller slots that outlive the call; the
     # shim writes them once each and keeps no pointer.
     var rc = external_call["komira_proc_pipe", Int32](
-        UnsafePointer(to=out_read), UnsafePointer(to=out_write)
+        Pointer(to=out_read), Pointer(to=out_write)
     )
     _ = out_read
     _ = out_write

@@ -412,8 +412,8 @@ def _csv_binding_call(
 @export
 def komira_csv_binding(
     ctx: Handle, path: CStr, delimiter: UInt8, has_header: Int32, all_varchar: Int32,
-    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin], out_cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_buf: Pointer[UInt8, MutUntrackedOrigin], out_cap: UInt64,
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """Write the `WireScanBinding` of the CSV file at `path` (two-call protocol), its schema inferred from a bounded
     prefix (a compressed file is read whole); non-zero `has_header`, `all_varchar` are true; errors as `komira_parquet_schema`."""
@@ -424,8 +424,8 @@ def komira_csv_binding(
 @export
 def komira_csv_binding_with_skip(
     ctx: Handle, path: CStr, delimiter: UInt8, has_header: Int32, all_varchar: Int32,
-    skip: Int64, out_buf: UnsafePointer[UInt8, MutUntrackedOrigin], out_cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    skip: Int64, out_buf: Pointer[UInt8, MutUntrackedOrigin], out_cap: UInt64,
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """`komira_csv_binding` with the first `skip` lines skipped (ABI 1.17; 0 is the same). A negative
     `skip` (`CSV_SKIP_NEGATIVE`) or one leaving no line (`CSV_SKIP_PAST_END`): KOMIRA_ERR_ENGINE, bind."""
@@ -435,8 +435,8 @@ def komira_csv_binding_with_skip(
 
 @export
 def komira_json_binding(
-    ctx: Handle, path: CStr, out_buf: UnsafePointer[UInt8, MutUntrackedOrigin], out_cap: UInt64,
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    ctx: Handle, path: CStr, out_buf: Pointer[UInt8, MutUntrackedOrigin], out_cap: UInt64,
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """Write the `WireScanBinding` of the JSON file at `path`, JSON Lines or one array of records
     (two-call protocol); errors as `komira_parquet_schema`."""
@@ -979,10 +979,10 @@ def komira_add_sql_binding(
 def komira_bound_source(
     ctx: Handle, name: CStr,
     # SAFETY: the caller's buffer of `out_cap` writable bytes, alive for the call, not kept; `_emit` writes at most `out_cap`.
-    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    out_buf: Pointer[UInt8, MutUntrackedOrigin],
     out_cap: UInt64,
     # SAFETY: the caller's one `uint64_t` slot, alive for the call, not kept, written after `_nulls` refuses NULL.
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """The `WireParquetSource` of the table `name` bound by `komira_bind_source` (two-call); -3 (bind) if unbound or not Parquet."""
     var refused = _nulls(ctx, Int(name), Int(out_len), "komira_bound_source: name or out_len is NULL")

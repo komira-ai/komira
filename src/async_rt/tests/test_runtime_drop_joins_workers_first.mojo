@@ -34,7 +34,8 @@
 #     to join) releases them all.
 # =============================================================================
 
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_equal, assert_false, assert_true
 
 from atomic_alias import AtomicI64
@@ -97,7 +98,7 @@ struct _CounterState(KeepAlive, Movable, Deinitable):
     def __init__(out self):
         # SAFETY: a fresh one-element allocation; the OwnedPointer below takes
         # it over at once and is its only owner, which frees it once.
-        var raw = alloc[AtomicI64](1)
+        var raw = unsafe_alloc[AtomicI64](1)
         raw[] = AtomicI64(Int64(0))
         self.counter = OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 
@@ -117,7 +118,7 @@ struct _CountSegment(Segment, Deinitable):
         # SAFETY: `state` is the `_CounterState` this file passes to
         # run_with_state, borrowed for this call; the pointer does not
         # outlive it.
-        var sp = UnsafePointer(to=state).bitcast[_CounterState]()
+        var sp = Pointer(to=state).unsafe_bitcast[_CounterState]()
         _ = sp[].counter[].fetch_add(Int64(1))
         _ = worker_id
         _ = task_id

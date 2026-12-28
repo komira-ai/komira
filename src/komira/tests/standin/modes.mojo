@@ -185,7 +185,7 @@ def komira_credential_add(
     name: Int,
     # SAFETY: the caller's one Int32 id slot (a List[Int32] of length 1), alive
     # for this call; written once, and no pointer is kept after it returns.
-    out_id: UnsafePointer[Int32, MutUntrackedOrigin],
+    out_id: Pointer[Int32, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     if _digit(ctx, 100000) != 0:
         return -3
@@ -216,11 +216,11 @@ def komira_bound_source(
     # alive for this call and writable for `cap` bytes; forwarded to
     # komira_parquet_source, which writes at most `cap` bytes into it and keeps
     # no pointer after it returns.
-    buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    buf: Pointer[UInt8, MutUntrackedOrigin],
     cap: UInt64,
     # SAFETY: the caller's one UInt64 length slot (a List[UInt64] of length 1),
     # alive for this call; forwarded to komira_parquet_source, which writes it
     # once and keeps no pointer after it returns.
-    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+    out_len: Pointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     return komira_parquet_source(ctx, name, 0, buf, cap, out_len)

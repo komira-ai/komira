@@ -71,8 +71,8 @@
 from std.memory import (
     ArcPointer,
     OwnedPointer,
-    alloc,
 )
+from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 
 from atomic_alias import (
@@ -303,7 +303,7 @@ comptime DRIVER_FREE: Int = -1
 
 
 def _new_u64() -> OwnedPointer[AtomicU64]:
-    var raw = alloc[AtomicU64](1)
+    var raw = unsafe_alloc[AtomicU64](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicU64 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
     # which frees it.
@@ -312,7 +312,7 @@ def _new_u64() -> OwnedPointer[AtomicU64]:
 
 
 def _new_i64(value: Int64) -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: `raw` is a fresh allocation of one AtomicI64 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
     # which frees it.

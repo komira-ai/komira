@@ -7,7 +7,6 @@
 # table_writer.mojo.
 # =============================================================================
 
-from std.memory import UnsafePointer
 
 from db_sqlite.ffi import (
     SqliteHandle,
@@ -262,7 +261,7 @@ def _open_read_write(
         path_buf.unsafe_ptr().unsafe_mut_cast[False]().unsafe_origin_cast[
             _FFI_ORIGIN
         ](),
-        UnsafePointer(to=handle_local).unsafe_mut_cast[False]().unsafe_origin_cast[
+        Pointer(to=handle_local).unsafe_mut_cast[False]().unsafe_origin_cast[
             _FFI_ORIGIN
         ](),
         flags,
