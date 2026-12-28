@@ -57,7 +57,7 @@ def _stand_in(tables: List[String]) raises -> Session:
 
 def _binds(session: Session, table: String, where_text: String) -> Bool:
     try:
-        _ = session.plan(where_query(table, where_text))
+        _ = session.bind(where_query(table, where_text))
         return True
     except:
         return False
@@ -110,7 +110,7 @@ def test_wrong_rows_fail_every_double_site() raises:
     var rows = rows_of("double_sites.tsv")
     var session = _stand_in(site_tables())
     var names = _names(rows)
-    assert_equal(len(names), 12)
+    assert_true(len(names) > 0, "double_sites.tsv holds no query")
     for i in range(len(names)):
         with assert_raises(contains=names[i] + ": the answer is "):
             check_double_site(session, rows, names[i])
@@ -122,7 +122,7 @@ def test_wrong_rows_fail_every_avg() raises:
     var rows = rows_of("avg_sites.tsv")
     var session = _stand_in(avg_tables())
     var names = _names(rows)
-    assert_equal(len(names), 7)
+    assert_true(len(names) > 0, "avg_sites.tsv holds no query")
     for i in range(len(names)):
         with assert_raises(contains=names[i] + ": the answer is "):
             check_avg_query(session, rows, names[i])

@@ -10,6 +10,7 @@ from komira_decimal_compare_conformance.answers import (
 )
 from komira_so_door import SoDoor
 from parquet_footers.parquet_footers import ParquetFooters, register_parquet_table
+from plan_ir.logical_plan import LogicalPlan
 from plan_wire import plan_to_bytes
 from runtime_paths import data_path
 from sql.sql_catalog import SqlCatalog
@@ -42,26 +43,30 @@ struct Session(Movable):
         """A session on the libkomira the build made."""
         return Session(SoDoor.open(workers=WORKERS), tables)
 
-    def plan(self, text: String) raises -> List[UInt8]:
-        """The plan bytes of the query `text`. Raises the SQL front end's
-        refusal."""
-        return plan_to_bytes(plan_from_sql(text, self._catalog, self._footers))
+    def bind(self, text: String) raises -> LogicalPlan:
+        """The plan of the query `text`. Raises the SQL front end's refusal."""
+        return plan_from_sql(text, self._catalog, self._footers)
 
     def run(mut self, text: String) raises -> Table:
         """The rows libkomira answers `text` with. Raises the front end's
         refusal, or the library's (SO_DOOR_REFUSED)."""
-        var plan = self.plan(text)
-        return self._door.run(plan)
+        return self._door.run(plan_to_bytes(self.bind(text)))
 
     def ask(mut self, table: String, where_text: String) -> Answer:
-        """The rows of `table` that `where_text` keeps. A refusal, the front
-        end's or libkomira's, carries the refusal's message alone, without its
-        code and status: `judge` looks for the type the message names."""
-        var plan: List[UInt8]
+        """The rows of `table` that `where_text` keeps. A refusal is the front
+        end's or libkomira's, and holds none of the library's error code and
+        status: `judge` looks for the type the message names. Any other error
+        is a failure."""
+        var bound: LogicalPlan
         try:
-            plan = self.plan(where_query(table, where_text))
+            bound = self.bind(where_query(table, where_text))
         except e:
             return Answer.refused("bind: " + String(e))
+        var plan: List[UInt8]
+        try:
+            plan = plan_to_bytes(bound)
+        except e:
+            return Answer.failed(String(e))
         try:
             var rows = self._door.run(plan)
             if rows.num_chunks() != 1:

@@ -7,7 +7,8 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 #   :decimal_compare_linked   the published libkomira, loaded when the test
 #                             runs: the SQL text is bound in the test's process
 #                             and its plan bytes run through the library
-#                             (komira_so_door). No engine code is compiled.
+#                             (komira_so_door). The test links no executor
+#                             (//tools/build/selftest/graph:libkomira_engine_free).
 #   :decimal_compare_lowered  the engine compiled into the test. The lowered
 #                             plan that test_folded_constants reads has no call
 #                             in libkomira's C interface; test_where_texts runs
@@ -16,8 +17,8 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 #                             neither: what the two above share (answers.mojo),
 #                             its own tests, and the conversion checks.
 #
-# oracle/ holds the SQL that DuckDB runs: table.sql builds the table `t` (nine nullable
-# DECIMAL columns of precision 15 to 38 and scale 0 to 10, with NULLs and
+# oracle/ holds the SQL that DuckDB runs: table.sql builds the table `t` (nine
+# nullable DECIMAL columns of precision 15 to 38 and scale 0 to 10, with NULLs and
 # extreme rows) and table_x.sql the table `tx` (four columns that hold values
 # so large that DuckDB cannot widen them to the scale of a longer literal);
 # write.sql and write_x.sql write them as t.parquet and tx.parquet; every
@@ -66,8 +67,7 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 #                                give DuckDB's DOUBLE for each value of
 #                                double_sweep.tsv
 #
-# The checks are library code, so each test is its own action. Nothing outside
-# this package depends on it but the readers of every library's documentation.
+# The checks are library code, so each test is its own action.
 _T_COLUMNS = ["a", "b", "c", "d", "e", "f", "g", "h", "m"]
 
 _TF_COLUMNS = ["fb", "fc", "fd", "fe", "ff", "fg", "fh"]
