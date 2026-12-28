@@ -17,23 +17,16 @@ for (yr, region), (ids, amounts) in parts.items():
     folder.mkdir(parents=True)
     pq.write_table(pa.table({"order_id": ids, "amount": amounts}), folder / "part-0.parquet")
 
-with komira.Session() as s:
-    # The glob finds every file; yr and region become columns.
-    s.register_parquet("sales", "sales/**/*.parquet")
+# pandas-shaped: the glob finds every file; yr and region become columns.
+sales = komira.read_parquet("sales/**/*.parquet")
 
-    # A WHERE on a partition column keeps only the matching directories.
-    recent = s.sql("SELECT order_id, yr, region FROM sales WHERE yr = 2029 ORDER BY order_id")
-    print(recent.to_arrow().to_pylist())
+# A filter on a partition column keeps only the matching directories' rows.
+recent = sales[sales["yr"] == 2029]
+print(recent[["order_id", "yr", "region"]].sort_values("order_id").materialize().to_arrow().to_pylist())
 
-    per_region = s.sql(
-        "SELECT region, count(*) AS n FROM sales WHERE yr = 2029 GROUP BY region ORDER BY region"
-    )
-    print(per_region.to_arrow().to_pylist())
+per_region = recent.groupby("region").agg(n=("order_id", "size"))
+print(per_region.materialize().to_arrow().to_pylist())
 
-    # The same without registering a table: name the glob in the query.
-    root = Path("sales").resolve()
-    every = s.sql(
-        f"SELECT order_id, region FROM read_parquet('{root}/**/*.parquet', hive_partitioning = true)"
-        " ORDER BY order_id"
-    )
-    print(every.to_arrow().to_pylist())
+# The same from the folder alone: every Parquet file under it, keys as columns.
+every = komira.read_parquet(Path("sales").resolve())
+print(every[["order_id", "region"]].sort_values("order_id").materialize().to_arrow().to_pylist())
