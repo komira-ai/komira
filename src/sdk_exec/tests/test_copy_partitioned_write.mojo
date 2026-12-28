@@ -439,7 +439,7 @@ def test_the_target_check() raises:
 
 def _dialect_batch(ts: Bool) raises -> RecordBatch:
     """Rows k = a, b, a with data columns v 0, 1, 2; s "p;q", NULL, "z"; and
-    d a date (1970-01-01, NULL, 2022-01-08) or, when `ts`, a TIMESTAMP_MS."""
+    d a date (day 0, NULL, day 19000) or, when `ts`, a TIMESTAMP_MS."""
     var v = PrimitiveArray[DType.int64].allocate(3)
     for i in range(3):
         v.set(i, Int64(i))
