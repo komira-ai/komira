@@ -46,7 +46,7 @@ src/sql_shell/_libkomira.mojo	the libkomira shared library the SQL shell opens a
 src/tests/helpers/komira_plan_harness/door_ffi.mojo	the C ABI of a library that runs plans, a plan door or libkomira, that it dlopens (the handle slot, the context, the error calls, the ArrowArrayStream box, a probe's NULL buffer)
 src/tests/helpers/komira_plan_harness/tests/door_stub/plan_door_stub.mojo	the C ABI (session, ArrowArrayStream, Door B buffers) of the plan_door_stub shared library
 src/tests/helpers/komira_plan_harness/tests/door_stub/plan_door_tiny.mojo	the C ABI (NULL session, unread plan and out pointers) of the plan_door_null_ctx and plan_door_no_bytes shared libraries
-src/tests/helpers/komira_so_door/tests/standin/wrong_row.mojo	a stand-in libkomira for komira_so_door's test_standins: the length slot of the error calls and the ArrowArrayStream its caller passes it to fill
+src/tests/helpers/komira_so_door/tests/standin/wrong_row.mojo	a stand-in libkomira for the tests of komira_so_door: the length slot and the byte buffer of the error and path calls and the ArrowArrayStream its caller passes it to fill
 src/tests/helpers/komira_test_arrow_c_consumer/c_consumer.mojo	the ArrowArrayStream struct it allocates and hands to the test C consumer, and the text buffer and length slot the C writes
 src/tests/helpers/komira_udf_spike_abi/_cabi.mojo	the Mojo mirror of the UDF runtime C ABI structs (komira_udf_runtime.h) and the layout probe
 src/tests/helpers/komira_udf_spike_abi/_host.mojo	the host side of the UDF runtime C ABI: the Arrow arrays, schemas and streams it exports to a runtime and the arrays it imports back
