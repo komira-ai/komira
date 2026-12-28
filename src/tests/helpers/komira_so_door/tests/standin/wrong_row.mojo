@@ -1,7 +1,8 @@
-# FFI-BOUNDARY: a stand-in libkomira for komira_so_door's test_standins, which
-# opens it with SoDoor.open_at and calls it as it calls libkomira. The caller
+# FFI-BOUNDARY: a stand-in libkomira for the tests of komira_so_door, which
+# open it with SoDoor.open_at and call it as they call libkomira. The caller
 # owns every pointer passed in; this library writes only the length slot of the
-# error calls and, on a plan, the caller's ArrowArrayStream, and keeps none of
+# error and path calls, the byte buffer of either up to the capacity given with
+# it and, on a plan, the caller's ArrowArrayStream, and keeps none of
 # them. What the stream holds is this library's until the stream's release
 # callback, which the caller calls once, frees it (arrow_ipc's
 # build_record_batch_stream). The context is a word, not a pointer, so nothing
@@ -11,8 +12,20 @@ trips_by_fare.txtpb (tests/fixtures), one cell changed: Bergen's fare is 7.5
 where trips.csv has 7.75. Its every call succeeds, so only a comparison of the
 rows can tell it from libkomira. Two worker counts make the stream of that
 answer fail instead, after komira_plan_stream returned success: 1 when its
-schema is read, 2 when its rows are. It reports ABI version 1.16, whatever
-libkomira's is; the test expects that number of it.
+schema is read, 2 when its rows are.
+
+It describes every path, whatever is there, with the same bytes: a
+WireParquetSource of the one path `wrong.parquet`, so no binding, schema or
+file list it gives is that of the path asked. Two worker counts break the
+second call of that protocol: 3 fails it, 4 reports another length than the
+first call did.
+
+A context of 5 workers refuses every plan and every path instead, as
+libkomira refuses (status -3, an error that reads whole), at step bind with the
+code `WRONG_REFUSAL` and a message that is that of no refusal of libkomira.
+
+It reports ABI version 1.16, whatever libkomira's is; the test expects that
+number of it.
 """
 
 from arrow.arrow_types import ArrowType
@@ -29,6 +42,13 @@ comptime _SCHEMA_FAILS = 2
 """The context of 1 worker."""
 comptime _ROWS_FAIL = 3
 """The context of 2 workers."""
+comptime _FILL_FAILS = 4
+"""The context of 3 workers."""
+comptime _FILL_GROWS = 5
+"""The context of 4 workers."""
+comptime _REFUSES = 6
+"""The context of 5 workers."""
+comptime _WRONG_PATH: StaticString = "wrong.parquet"
 
 
 def _schema() -> Schema:
@@ -73,27 +93,108 @@ def komira_ctx_free(ctx: Int) abi("C"):
     pass
 
 
+def _error_text(
+    # SAFETY: `buf` is the caller's buffer of `cap` bytes (NULL when `cap` is
+    # 0) and `out_len` its one UInt64 slot, both alive for the export's call;
+    # `buf` is written only when `cap` holds all the text. None is kept.
+    ctx: Int, text: StaticString, buf: UnsafePointer[UInt8, MutUntrackedOrigin], cap: UInt64,
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) -> Int32:
+    """The text by the two-call protocol; none unless the context refuses."""
+    if ctx != _REFUSES:
+        out_len[] = 0
+        return 0
+    var bytes = text.as_bytes()
+    out_len[] = UInt64(len(bytes))
+    if cap < UInt64(len(bytes)):
+        return -4
+    for i in range(len(bytes)):
+        buf[i] = bytes[i]
+    return 0
+
+
 @export
 def komira_last_error(
-    # SAFETY: `out_len` is the caller's one UInt64 slot, alive for this call
-    # and written once; no pointer is kept.
-    ctx: Int, buf: Int, cap: UInt64, out_len: UnsafePointer[UInt64, MutUntrackedOrigin]
+    # SAFETY: as _error_text, which this forwards to.
+    ctx: Int, buf: UnsafePointer[UInt8, MutUntrackedOrigin], cap: UInt64,
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
-    out_len[] = 0
-    return 0
+    return _error_text(ctx, "WRONG_REFUSAL: everything is refused", buf, cap, out_len)
 
 
 @export
 def komira_last_error_code(
-    # SAFETY: as komira_last_error, which this forwards to.
-    ctx: Int, buf: Int, cap: UInt64, out_len: UnsafePointer[UInt64, MutUntrackedOrigin]
+    # SAFETY: as _error_text, which this forwards to.
+    ctx: Int, buf: UnsafePointer[UInt8, MutUntrackedOrigin], cap: UInt64,
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
-    return komira_last_error(ctx, buf, cap, out_len)
+    return _error_text(ctx, "WRONG_REFUSAL", buf, cap, out_len)
 
 
 @export
 def komira_last_error_step(ctx: Int) abi("C") -> Int32:
+    return 2 if ctx == _REFUSES else 0
+
+
+def _describe(
+    # SAFETY: `buf` is the caller's buffer of `cap` bytes (NULL when `cap` is
+    # 0) and `out_len` its one UInt64 slot, both alive for the export's call;
+    # `buf` is written only when `cap` holds all the bytes. None is kept.
+    ctx: Int, buf: UnsafePointer[UInt8, MutUntrackedOrigin], cap: UInt64,
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) -> Int32:
+    if ctx == _REFUSES:
+        return -3
+    var path = _WRONG_PATH.as_bytes()
+    # Field 1, length-delimited: WireParquetSource.paths.
+    var bytes: List[UInt8] = [0x0A, UInt8(len(path))]
+    bytes.extend(path)
+    out_len[] = UInt64(len(bytes))
+    if cap < UInt64(len(bytes)):
+        return -4
+    if ctx == _FILL_FAILS:
+        return -2
+    if ctx == _FILL_GROWS:
+        out_len[] += 1
+    for i in range(len(bytes)):
+        buf[i] = bytes[i]
     return 0
+
+
+@export
+def komira_arrow_binding(
+    # SAFETY: as _describe, which this forwards to.
+    ctx: Int, path: Int, buf: UnsafePointer[UInt8, MutUntrackedOrigin], cap: UInt64,
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    return _describe(ctx, buf, cap, out_len)
+
+
+@export
+def komira_orc_binding(
+    # SAFETY: as _describe, which this forwards to.
+    ctx: Int, path: Int, buf: UnsafePointer[UInt8, MutUntrackedOrigin], cap: UInt64,
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    return _describe(ctx, buf, cap, out_len)
+
+
+@export
+def komira_parquet_schema(
+    # SAFETY: as _describe, which this forwards to.
+    ctx: Int, path: Int, buf: UnsafePointer[UInt8, MutUntrackedOrigin], cap: UInt64,
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    return _describe(ctx, buf, cap, out_len)
+
+
+@export
+def komira_parquet_source(
+    # SAFETY: as _describe, which this forwards to.
+    ctx: Int, path: Int, mode: Int32, buf: UnsafePointer[UInt8, MutUntrackedOrigin], cap: UInt64,
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    return _describe(ctx, buf, cap, out_len)
 
 
 @export
@@ -102,6 +203,8 @@ def komira_plan_stream(
     # call; build_record_batch_stream fills it whole and keeps no pointer to it.
     ctx: Int, plan: Int, plan_len: UInt64, out_stream: UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
 ) abi("C") -> Int32:
+    if ctx == _REFUSES:
+        return -3
     try:
         var batches = Slab[RecordBatch].with_capacity(1)
         batches.append(_answer())
