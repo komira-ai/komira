@@ -1,0 +1,9 @@
+# The scalar_fn cases the plan codec refuses, so that libkomira cannot run them
+# (README.md, "Function coverage"): <case> TAB the refusal's token TAB the
+# outcome run_sql measures for the case. :function_coverage_lowered selects the
+# cases the codec refuses and holds them, and each outcome, to these lines;
+# :function_coverage_linked credits each outcome to the table and fails, naming
+# the case, on a case the codec refuses that is not here and on a line whose
+# case the codec carries. One line per case, in byte order.
+last_day_of_make_date	PLAN_WIRE_TOO_DEEP	equal
+make_date_null_argument	PLAN_WIRE_INCOMPARABLE_LITERAL	equal

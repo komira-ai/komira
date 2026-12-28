@@ -205,16 +205,34 @@ query calling a function DuckDB does not have.
 function table and for a list of common analysis functions, what running it
 measured. A count of the table's lines or rows says none of this: a row can
 bind and never run, or run and answer another value than DuckDB.
-`tests/test_function_coverage.mojo` writes the table by running the
-`scalar_fn` cases through `run_sql` over the corpus's tables T and E
-(written as Parquet by the pinned DuckDB, `:scalar_fn_t`; E holds the edge
-values: integer extremes, ±0.0, NaN, ±inf, leap days, year ends, a Sunday
-and a Monday, days before the epoch, JSON documents) and fails unless the text equals
-the committed file; the failure message holds each line that changes it
+`tests/test_function_coverage.mojo` (`:function_coverage_linked`) writes
+the table by running the `scalar_fn` cases through the published libkomira
+over the corpus's tables T and E (written as Parquet by the pinned DuckDB,
+`:scalar_fn_t`; E holds the edge values: integer extremes, ±0.0, NaN, ±inf,
+leap days, year ends, a Sunday and a Monday, days before the epoch, JSON
+documents): each case is parsed, bound and encoded in the test's process and
+its plan bytes run by the library (`komira_sql_door`), so the test compiles
+none of the engine. It fails unless the text equals the committed file; the failure message holds each line that changes it
 (`- ` the committed line, `+ ` the measured one), which is what to apply to
 the file after a change (the test runner prints only the last 200 lines of a
 failing test, fewer than the table has). Its rows come from the source text
 of `sql_scalar_fn_spec`, so a row added to the table is a line here.
+
+A case the plan codec refuses cannot reach libkomira: the encoder refuses its
+plan in the test's process, or libkomira's decoder refuses its bytes.
+`codec_refused.tsv` holds each such case with the refusal's token and the
+outcome `run_sql` measures for it, and the table credits that outcome.
+`tests/test_codec_refused_cases.mojo` (`:function_coverage_lowered`, the one
+test here that compiles the engine) binds, encodes and decodes every case in
+its own process, and fails unless the cases the codec refuses, with their
+tokens, are the file's lines, and each one runs through `run_sql` to its
+line's outcome. The linked test fails, naming the case, on a case the codec
+refuses that the file does not list and on a listed case the codec carries.
+So the file follows the codec: a case that starts or stops travelling on the
+wire is a line to add or delete. The linked test also runs every case the
+codec carries over komira_so_door's wrong-row stand-in, a library whose every
+call answers with the same wrong rows, and fails unless each ends as a
+difference from DuckDB's answer, never as equal and never as a refusal.
 
 The committed table is measured on linux-x86_64, where the pinned DuckDB runs
 on the same libm (glibc) as the engine, and there the test holds it byte for
@@ -251,7 +269,7 @@ Columns: `name`; `row`, the lowering kind of the name's row (`FNK_*`),
 | `equal:n` | n cases ran and their rows are DuckDB's committed answer (same values, same row order when the case has ORDER BY); floats compared bit for bit |
 | `equal_within_4_ulps:n` | n cases ran and differ from DuckDB only in floats, by at most 4 ulps |
 | `differs:n` | n cases ran and an answer differs from DuckDB's |
-| `refused_<step>:n` | n cases ended at that `run_sql` step (parse, bind, optimize, lower, execute) with a refusal: at bind the name does not bind, at a later step it bound and could not run |
+| `refused_<step>:n` | n cases ended at that step with a refusal: parse or bind in the test's process, or the step libkomira names (bind, optimize, lower, execute; `run_sql`'s for a case of `codec_refused.tsv`): at bind the name does not bind, at a later step it bound and could not run |
 | `batches_n` | the case ran but answered n result batches, not one |
 | `unreadable:n` | n cases ran and answered one batch, and the comparison raised (any raise lands here: an answer type the answer parser does not read, such as a list of a type other than strings, or a spelling of a value DuckDB does not write): the function executes, its values are not yet compared |
 | `no_case` | the row lowers, and no case calls the name: bound by the table, never run by this measurement |
@@ -320,7 +338,12 @@ Each carries its reason family in `detail`.
 
 | path | what it holds |
 |---|---|
-| `function_coverage.mojo` | the measurement: reads the rows of `sql_scalar_fn_spec`, runs the cases, writes the table |
+| `codec_refused.tsv` | the cases the plan codec refuses, each with its token and its outcome through `run_sql` |
+| `function_coverage.mojo` | the table's text: reads the rows of `sql_scalar_fn_spec` and the staged cases, compares an answer, writes the table from the outcomes it is given (`:komira_sql_conformance`) |
 | `function_coverage.tsv` | the committed table |
-| `tests/test_function_coverage.mojo` | the gated test; `./buck2 test` on `:komira_sql_conformance` runs it |
+| `function_coverage_linked/door_measure.mojo` | runs the cases and the probes through libkomira (`:function_coverage_linked`) |
+| `function_coverage_lowered/engine_measure.mojo` | selects the cases the codec refuses and runs them through `run_sql` (`:function_coverage_lowered`) |
+| `tests/test_codec_refused_cases.mojo` | the gated test of `:function_coverage_lowered` |
+| `tests/test_coverage_text.mojo` | the gated test of `:komira_sql_conformance`: the table's text, with nothing run |
+| `tests/test_function_coverage.mojo` | the gated test of `:function_coverage_linked`: the measured table is the committed one |
 | `sql/write_scalar_fn_t.sql` | writes the corpus tables T and E as Parquet (`:scalar_fn_t`) |
