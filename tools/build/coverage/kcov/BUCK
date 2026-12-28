@@ -2,7 +2,7 @@
 # with the pinned zig, each gated by its cases, which run as build actions.
 load("@komira//tools/build/mojo:toolchain.bzl", "zig_exe", "zig_test")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
-load(":defs.bzl", "cov_link_dir", "cov_run_dir", "kcov_tool")
+load(":defs.bzl", "COV_LINKED_RUN_LIMIT_S", "cov_link_dir", "cov_run_dir", "kcov_tool")
 
 # Built with zig 0.15.2 (`:zig_next`); the executables are built behind the check
 # that the pin is that release.
@@ -193,6 +193,14 @@ cov_link_dir(
 cov_run_dir(
     name = "cov_run",
     exec_compatible_with = LINUX_X86_64,
+    visibility = ["PUBLIC"],
+)
+
+# The same, for the linked runs (tools/build/mojo/coverage_linked.bzl).
+cov_run_dir(
+    name = "cov_linked_run",
+    exec_compatible_with = LINUX_X86_64,
+    limit_s = COV_LINKED_RUN_LIMIT_S,
     visibility = ["PUBLIC"],
 )
 

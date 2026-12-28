@@ -12,6 +12,7 @@
 const std = @import("std");
 pub const args = @import("args.zig");
 pub const consumer = @import("consumer.zig");
+pub const eventlog = @import("eventlog.zig");
 pub const expect = @import("expect.zig");
 pub const guard = @import("guard.zig");
 pub const parse = @import("parse.zig");

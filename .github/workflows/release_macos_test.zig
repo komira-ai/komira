@@ -41,11 +41,11 @@
 //!    never ran or stalled is not green or merely cancelled; only a run cancelled as a whole (by hand)
 //!    skips the job;
 //!  - it is not triggered on a pull request: neither macOS-naming workflow's `on:` names one, and no
-//!    workflow that runs on a pull request or a merge group (pr.yml, coverage.yml, any workflow whose `on:`
+//!    workflow that runs on a pull request or a merge group (pr.yml, any workflow whose `on:`
 //!    names pull_request or merge_group) has a non-comment line naming darwin, macOS, osx or
 //!    `--target-platforms`, with no line excepted: the lines pr.yml once held for its macOS part (the farm's
 //!    macOS keys, `darwin-config-file`, the selection and the build of the macOS targets) and for its
-//!    analysis of the macOS set are each refused, in pr.yml and in coverage.yml;
+//!    analysis of the macOS set are each refused, in pr.yml and in any other such workflow;
 //!  - release-macos.yml does analyse the macOS set: the analysis line (a `bxl` of release/darwin_analysis.bxl,
 //!    which configures and analyses and runs no action) is there once, in a buck2-farm step with its remote
 //!    assertion, the id `analysis` and a bound of 15 minutes, so a change that makes the set unanalysable is
@@ -403,7 +403,7 @@ const PR_MACOS_REFUSAL = "a workflow that runs on a pull request or a merge grou
 
 /// Null if a workflow that runs on a pull request or a merge group names macOS nowhere, else the refusal.
 /// A workflow that runs on neither is not read here (null). Any non-comment line naming darwin, macOS, osx
-/// or `--target-platforms` is refused, in pr.yml, coverage.yml or any other such workflow, with no line
+/// or `--target-platforms` is refused, in pr.yml or any other such workflow, with no line
 /// excepted: the macOS build, its farm keys and the analysis of the macOS set are release-macos.yml's.
 fn checkPullRequestWorkflow(text: []const u8) ?[]const u8 {
     if (!runsOnPullRequest(text)) return null;
@@ -1102,8 +1102,8 @@ test "a workflow that runs on a pull request holds no macOS build, and the real 
         // and so is pypi.yml, which builds both wheels
         if (std.mem.eql(u8, name, "pypi.yml")) try t.expect(!runsOnPullRequest(text));
     }
-    // the check reads pr.yml and coverage.yml: were the trigger reader broken, nothing would be read
-    try t.expect(on_pr >= 2);
+    // the check reads pr.yml: were the trigger reader broken, nothing would be read
+    try t.expect(on_pr >= 1);
 }
 
 test "the reader of pull request workflows sees each macOS line added to the real pr.yml, with no exception" {
@@ -1133,8 +1133,11 @@ test "the reader of pull request workflows sees each macOS line added to the rea
         const bad = try std.fmt.allocPrint(ar, "{s}\n{s}\n", .{ pr, line });
         try expectMsg(checkPullRequestWorkflow(bad), PR_MACOS_REFUSAL);
     }
-    // each line pr.yml once held for its macOS part and its analysis is refused, in pr.yml and in coverage.yml
-    const coverage = try readData(ar, &.{ "workflows", "coverage.yml" });
+    // each line pr.yml once held for its macOS part and its analysis is refused, in pr.yml and in another
+    // workflow: coverage.yml, which runs after the merge, put back on pull requests
+    const merged = try readData(ar, &.{ "workflows", "coverage.yml" });
+    try t.expect(!runsOnPullRequest(merged));
+    const coverage = try std.mem.replaceOwned(u8, ar, merged, "\n  push:\n", "\n  pull_request:\n");
     try t.expect(runsOnPullRequest(coverage));
     try t.expect(checkPullRequestWorkflow(coverage) == null);
     for (PR_REFUSED_LINES) |line| {

@@ -6,8 +6,8 @@
 //! reads the build configuration. It captures the exit status, stdout and
 //! stderr of each command into a log file under the scenario's log
 //! directory (its argv and working directory are written before it starts, so
-//! a command that never ends is named in the log directory; the build action
-//! that runs the scenario has the time limit), and stops every
+//! a command that never ends is named in the log directory; the scenario's
+//! time limit is the test runner's timeout, README.md), and stops every
 //! daemon it started (`buck2 [--isolation-dir ...] kill`) when the scenario
 //! ends, failed or not.
 const std = @import("std");

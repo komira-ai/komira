@@ -41,7 +41,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   kind, with the values read back.
 # - test_sqlite_table_sink: the table sink (`SqliteTableSink`) without an
 #   engine: batches written and counted at `finish`, a dropped sink writing
-#   nothing, a sink used before `init_sink`, the writer's refusal unchanged.
+#   nothing, a sink whose batch was refused rolling back and removing the file
+#   it created when dropped, a sink used before `init_sink`, the writer's
+#   refusal unchanged.
 #   src/so's test_sqlite_write_plan runs the sink through the plan door.
 mojo_library(
     name = "db_source_sqlite",

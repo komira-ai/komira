@@ -31,6 +31,7 @@ load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/docs_readmes:defs.bzl", "docs_readmes_for")
 load("@komira//tools/build/package:conda.bzl", "conda_package")
 load(":coverage.bzl", "COVERAGE_ATTRS", "COVERAGE_SHARED_LIB_ATTRS", "COVERAGE_TEST_ATTRS", "coverage_gate", "coverage_kwargs", "coverage_link_dir", "coverage_readme", "coverage_run", "coverage_branch_of", "coverage_shared_lib", "coverage_shared_lib_macro", "coverage_sub_targets", "coverage_test", "coverage_test_kwargs")
+load(":coverage_linked.bzl", "coverage_linked", "mojo_sources")
 load(":test_deps.bzl", "check_test_deps", "test_c_link", "test_closure")
 load(":mutation.bzl", "MUTATION_ATTRS", "mutation_kwargs", "mutation_sub_targets")
 load(":system_libs.bzl", "dep_system_libs", "merge_system_libs", "run_args")
@@ -193,7 +194,8 @@ def _library_impl(ctx):
     # `lib_dirs` are this library's own: directories the build makes, first.
     system_libs = merge_system_libs([list(ctx.attrs.lib_dirs), dep_system_libs(ctx.attrs.deps)])
     run_libs = merge_system_libs([system_libs, dep_system_libs(ctx.attrs.test_deps)])
-    env_args = run_args(_env_args("{}: test_env".format(ctx.label.raw_target()), ctx.attrs.test_env), run_libs)
+    test_env = _env_args("{}: test_env".format(ctx.label.raw_target()), ctx.attrs.test_env)
+    env_args = run_args(test_env, run_libs)
     where = str(ctx.label.raw_target())
     test_defines = define_args(where, "test_assert_level", ctx.attrs.test_assert_level, "test_defines", ctx.attrs.test_defines)
     cap = memory_cap(where, "test_memory_cap_mib", ctx.attrs.test_memory_cap_mib, ctx.attrs.test_assert_level)
@@ -209,6 +211,7 @@ def _library_impl(ctx):
     # cov/. None when coverage is off.
     cov_link = coverage_link_dir(ctx)
     cov_bins, cov_runs, cov_branch = {}, {}, {}  # cov_branch: coverage_branch.bzl
+    cov_tests = {}  # the tests with a coverage binary, for their linked runs (coverage_linked.bzl)
     for t in ctx.attrs.test_srcs:
         stem = _stem(t)
         if stem in test_subtargets:
@@ -243,6 +246,7 @@ def _library_impl(ctx):
         test_subtargets[stem] = [DefaultInfo(default_output = marker, other_outputs = [test_dir])]
         markers.append(marker)
         if cov_link:
+            cov_tests[stem] = (t, test_data.get(key, {}))
             cov_bins[stem] = _build_executable(ctx, tc, "cov/tests/{}/{}".format(stem, stem), [t], t, tests_closure, "0", "mojo_build_cov_test", stem, tests_c_link, debug_link = cov_link, defines = test_defines)
             cov_runs[stem] = coverage_run(ctx, tc, t, stem, cov_bins[stem], src_dir, import_name, root, test_data.get(key, {}), env_args)
             cov_branch.update(coverage_branch_of(ctx, tc, t, stem, tests_closure, mojo_compile_cmd, _link_tail(tests_c_link), test_data.get(key, {}), env_args, src_dir, root, test_defines))
@@ -280,6 +284,7 @@ def _library_impl(ctx):
     # With coverage on, the README's run (above) and the gate (coverage.bzl);
     # only the conda package waits for them and the runs, never this package.
     cov_gate, cov_providers = coverage_gate(ctx, tc, cov_runs, cov_branch, src_dir, import_name, root) if cov_link else (None, [])
+    cov_linked, cov_loads = coverage_linked(ctx, tc, cov_tests, cov_bins, src_dir, import_name, root, test_env, run_libs) if cov_link else ({}, [])
     reach = native_reach(ctx, src_dir, deps)  # native_reach.bzl: (providers, sub-targets)
     mutation = mutation_sub_targets(ctx, tc, mojo_compile_cmd, src_dir, root, deps, tests_closure[1:], _link_tail(tests_c_link), test_data, env_args, test_defines, cap)  # mutation.bzl
     if markers or first:
@@ -309,7 +314,7 @@ def _library_impl(ctx):
                 # gated package. The tests above use the ungated package
                 # in-rule, never through a label.
                 "ungated": [DefaultInfo(default_output = ungated)],
-            } | ({"gen": [ctx.attrs.gen[DefaultInfo]]} if ctx.attrs.gen else {}) | (coverage_sub_targets(cov_bins, cov_runs, cov_gate, cov_branch) if cov_link else {}) | mutation | reach[1] | lib_graph,
+            } | ({"gen": [ctx.attrs.gen[DefaultInfo]]} if ctx.attrs.gen else {}) | (coverage_sub_targets(cov_bins, cov_runs, cov_gate, cov_branch, cov_linked) if cov_link else {}) | mutation | reach[1] | lib_graph,
         ),
         MojoInfo(
             c_link = c_link,
@@ -331,6 +336,7 @@ def _library_impl(ctx):
             system_libs = system_libs,
         ),
         MojoRunLibsInfo(dirs = run_libs),
+        mojo_sources(ctx, import_name, src_dir, root),
         welded_tests_info(ctx.attrs.test_srcs),
         MojoOptLevelInfo(levels = levels),
         MojoDefinesInfo(defines = defines_seen),
@@ -339,7 +345,7 @@ def _library_impl(ctx):
         # setting source check (setting_reads.bzl): a rule returns one
         # ValidationInfo.
         ValidationInfo(validations = [spec for v in reach[0] for spec in v.validations] + [setting_reads(ctx)]),
-    ] + cov_providers
+    ] + cov_providers + cov_loads
 
 # ---- README examples ----------------------------------------------------------
 #
