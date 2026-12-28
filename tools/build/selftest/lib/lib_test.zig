@@ -241,6 +241,12 @@ test "a welded test re-run over a changed library: no run listed, a compile list
     try t.expectEqualStrings("mojo_build_test", built.compiled.?);
     const pre = lib.whatran.weldedRerun(WHATRAN_CHANGED ++ "build\t" ++ LIB_DIRS_CONSUMER ++ " (cfg) (mojo_precompile)\tre(pool=mojo-sized)\tab:141\n", LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
     try t.expectEqualStrings("mojo_precompile", pre.compiled.?);
+    // Both compiles listed: the first of `compiles` is named.
+    const both = lib.whatran.weldedRerun(WHATRAN_CHANGED ++ "build\t" ++ LIB_DIRS_CONSUMER ++ " (cfg) (mojo_build_test t)\tcache\tab:141\n" ++ "build\t" ++ LIB_DIRS_CONSUMER ++ " (cfg) (mojo_precompile)\tcache\tab:141\n", LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
+    try t.expectEqualStrings("mojo_precompile", both.compiled.?);
+    // A category another one starts with is not that one.
+    const near = lib.whatran.weldedRerun(WHATRAN_CHANGED ++ "build\t" ++ LIB_DIRS_CONSUMER ++ " (cfg) (mojo_precompile_x)\tre(pool=mojo-sized)\tab:141\n", LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
+    try t.expect(near.ok());
     // Another target's run, and another target's compile, are not the consumer's.
     const other = WHATRAN_DOOR ++ "build\t" ++ LIB_DIRS_CONSUMER ++ "_x (cfg) (mojo_gated_test t)\tre(pool=mojo-sized)\tab:141\n" ++
         "build\t" ++ LIB_DIRS_CONSUMER ++ "_x (cfg) (mojo_precompile)\tre(pool=mojo-sized)\tab:141\n";
@@ -345,16 +351,24 @@ test "the event log: an action's end that cannot be read fails, naming its line"
         // No commands, and commands that are not a list.
         "{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":{\"name\":{\"category\":\"k\"}}}}}}}",
         "{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":{\"name\":{\"category\":\"k\"},\"commands\":{}}}}}}}",
-        // A command of no kind, and of two.
-        "{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":{\"name\":{\"category\":\"k\"},\"commands\":[{\"details\":{}}]}}}}}}",
+        // A command of two kinds, of none, and of a kind that is no object.
         "{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":{\"name\":{\"category\":\"k\"},\"commands\":[{\"details\":{\"command_kind\":{\"command\":{\"LocalCommand\":{},\"RemoteCommand\":{}}}}}]}}}}}}",
         "{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":{\"name\":{\"category\":\"k\"},\"commands\":[{\"details\":{\"command_kind\":{\"command\":{}}}}]}}}}}}",
+        "{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":{\"name\":{\"category\":\"k\"},\"commands\":[{\"details\":{\"command_kind\":{\"command\":\"LocalCommand\"}}}]}}}}}}",
     };
     for (ends) |e| {
         why = "";
         try t.expectError(error.EventLog, lib.eventlog.whatRan(a, try std.mem.concat(a, u8, &.{ "{}\n{}\n", e }), &why));
         try t.expectEqualStrings("line 3 of the event log ends an action with no name or commands", why);
     }
+    // A command that errored before it had a kind (no `command_kind`, or a
+    // null one) is no row, and the read goes on to the next action.
+    why = "";
+    const errored =
+        "{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":{\"name\":{\"category\":\"k\"},\"commands\":[{\"details\":{}},{\"details\":{\"command_kind\":null}},{\"details\":{\"command_kind\":{\"command\":null}}}]}}}}}}\n" ++
+        "{\"Event\":{\"data\":{\"SpanEnd\":{\"data\":{\"ActionExecution\":{\"name\":{\"category\":\"k\"},\"commands\":[{\"details\":{\"command_kind\":{\"command\":{\"LocalCommand\":{}}}}}]}}}}}}\n";
+    try t.expectEqualStrings("build\t(no owner) (k)\tlocal\t\n", try lib.eventlog.whatRan(a, errored, &why));
+    try t.expectEqualStrings("", why);
 }
 
 test "a refusal passes only when the command failed with the exact text" {

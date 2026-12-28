@@ -10,7 +10,7 @@
 //! ran, executed or answered from a cache, whatever the farm reported on the
 //! way: one row per command here. An action that ran no command (a write, a
 //! symlinked directory, an output already on disk) has no row, as in
-//! what-ran.
+//! what-ran, and neither has a command that errored before it had a kind.
 //!
 //! A row is `build\t<identity>\t<executor>\t<digest>`: the identity is what
 //! what-ran prints (`<target> (<configuration>) (<category>[ <identifier>])`),
@@ -36,9 +36,12 @@ pub fn whatRan(a: std.mem.Allocator, text: []const u8, why: *[]const u8) Error![
     while (it.next()) |line| {
         n += 1;
         if (std.mem.indexOf(u8, line, "\"SpanEnd\"") == null or std.mem.indexOf(u8, line, "\"ActionExecution\"") == null) continue;
-        const root = std.json.parseFromSliceLeaky(Value, a, line, .{}) catch {
-            why.* = try std.fmt.allocPrint(a, "line {d} of the event log is not JSON", .{n});
-            return error.EventLog;
+        const root = std.json.parseFromSliceLeaky(Value, a, line, .{}) catch |e| switch (e) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {
+                why.* = try std.fmt.allocPrint(a, "line {d} of the event log is not JSON", .{n});
+                return error.EventLog;
+            },
         };
         const action = field(root, &.{ "Event", "data", "SpanEnd", "data", "ActionExecution" }) orelse continue;
         rows(a, &out, action) catch |e| switch (e) {
@@ -58,7 +61,10 @@ fn rows(a: std.mem.Allocator, out: *std.ArrayList(u8), action: Value) Error!void
     const commands = field(action, &.{"commands"}) orelse return error.EventLog;
     if (commands != .array) return error.EventLog;
     for (commands.array.items) |c| {
-        const kind = field(c, &.{ "details", "command_kind", "command" }) orelse return error.EventLog;
+        // A command that errored before it had a kind (buck2 leaves
+        // `command_kind` out or null): no row, as what-ran prints none.
+        const kind = field(c, &.{ "details", "command_kind", "command" }) orelse continue;
+        if (kind == .null) continue;
         if (kind != .object or kind.object.count() != 1) return error.EventLog;
         var kinds = kind.object.iterator();
         const entry = kinds.next() orelse return error.EventLog;
