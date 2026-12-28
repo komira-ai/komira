@@ -75,14 +75,15 @@ fn changedBytes(c: *lib.Ctx) !void {
         c.fail("{s}: {s} failed without `{s}` and `{s}` (see {s}); its last lines:\n{s}", .{ name, CONSUMER, banner, value, s.res.log, lib.text.tail(s.res.stderr, 12) });
         return;
     }
-    if (lib.whatran.ranIn(s.ran, CONSUMER, RUN) == 0) {
+    const w = lib.whatran.weldedRerun(s.ran, CONSUMER, RUN, &COMPILES);
+    if (w.runs == 0) {
         c.fail("{s}: what-ran lists no {s} of {s} on the farm (see {s})", .{ name, RUN, CONSUMER, s.res.log });
         return;
     }
-    for (COMPILES) |k| if (lib.whatran.ofIn(s.ran, CONSUMER, k) != 0) {
+    if (w.compiled) |k| {
         c.fail("{s}: {s} of {s} ran again: the library must be an input of the run only (see {s})", .{ name, k, CONSUMER, s.res.log });
         return;
-    };
+    }
     c.pass("{s}: the welded test ran again over the changed library, with no compile, and failed on its value", .{name});
 }
 

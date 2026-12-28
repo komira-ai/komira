@@ -137,3 +137,26 @@ pub fn ofIn(text: []const u8, target: []const u8, category: []const u8) usize {
 pub fn ranIn(text: []const u8, target: []const u8, category: []const u8) usize {
     return countIn(text, target, category, true);
 }
+
+/// What a build that changed an input of `target`'s `run` actions alone (a
+/// library its welded test loads at run time) lists: an action of `run`, and
+/// none of the `compiles` categories.
+pub const WeldedRerun = struct {
+    /// The listed actions of `target` in `run`.
+    runs: usize = 0,
+    /// The first of `compiles` that a listed action of `target` is in.
+    compiled: ?[]const u8 = null,
+
+    pub fn ok(w: WeldedRerun) bool {
+        return w.runs > 0 and w.compiled == null;
+    }
+};
+
+pub fn weldedRerun(text: []const u8, target: []const u8, run: []const u8, compiles: []const []const u8) WeldedRerun {
+    var w = WeldedRerun{ .runs = ranIn(text, target, run) };
+    for (compiles) |k| if (ofIn(text, target, k) != 0) {
+        w.compiled = k;
+        break;
+    };
+    return w;
+}

@@ -198,6 +198,56 @@ test "what-ran by category: the target's actions of that category, whole word, o
     try t.expectEqual(@as(usize, 0), lib.whatran.ofIn("", LIBGATE, "mojo_gated_test"));
 }
 
+// `buck2 log what-ran` of tests//functional/lib_dirs:consumer built over
+// `-c lib_dirs.case=wrong_value` after the committed library: the library's
+// actions from the cache, and the welded test executed on the farm, where it
+// failed on the value.
+const LIB_DIRS_CONSUMER = "tests//functional/lib_dirs:consumer";
+const LIB_DIRS_COMPILES = [_][]const u8{ "mojo_precompile", "mojo_build_test" };
+const WHATRAN_DOOR =
+    "build\ttests//functional/lib_dirs:door (komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be) (mojo_build_shared_lib)\tcache\t08bee6c44623446c3b584f83a5c65d1dc7e1bb7ddebc1afa4ba2b2d09b5e5fc3:141\n" ++
+    "build\ttests//functional/lib_dirs:door (komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be) (mojo_shared_lib_join)\tcache\tadeb549bf15505f7352a8b750fd814d46889d17487e4c2da77c668d39ca9687e:141\n";
+const WHATRAN_CHANGED = WHATRAN_DOOR ++
+    "build\ttests//functional/lib_dirs:consumer (komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be) (mojo_gated_test test_consumer)\tre(ISA=x86-64,OSFamily=Linux,container-image=docker://docker.io/library/ubuntu@sha256:f610ab94648195aa356059f5b41d6085c9d4d903c072430cdd1af7bdb646106b)\t33148750193def5a748688f821b3750b1edcaf6057cbc320f18014999c31f1d2:141\n";
+
+test "a welded test re-run over a changed library: its run executed on the farm and no compile" {
+    const w = lib.whatran.weldedRerun(WHATRAN_CHANGED, LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
+    try t.expect(w.ok());
+    try t.expectEqual(@as(usize, 1), w.runs);
+    try t.expect(w.compiled == null);
+}
+
+test "a welded test re-run over a changed library: its run answered from the farm's cache is a re-run too" {
+    // A warm farm already holds the result of the run over these bytes: the
+    // run's key is new to this daemon all the same, so it is listed.
+    const warm = WHATRAN_DOOR ++
+        "build\ttests//functional/lib_dirs:consumer (komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be) (mojo_gated_test test_consumer)\tcache\t33148750193def5a748688f821b3750b1edcaf6057cbc320f18014999c31f1d2:141\n";
+    const w = lib.whatran.weldedRerun(warm, LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
+    try t.expect(w.ok());
+    try t.expectEqual(@as(usize, 1), w.runs);
+}
+
+test "a welded test re-run over a changed library: no run listed, a compile listed, another target's run" {
+    // Only the library's actions: the run's key did not change.
+    const none = lib.whatran.weldedRerun(WHATRAN_DOOR, LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
+    try t.expect(!none.ok());
+    try t.expectEqual(@as(usize, 0), none.runs);
+    try t.expect(!lib.whatran.weldedRerun("", LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES).ok());
+    // The test's program compiled again, from the cache or not: the library
+    // reached a compile.
+    const built = lib.whatran.weldedRerun(WHATRAN_CHANGED ++ "build\t" ++ LIB_DIRS_CONSUMER ++ " (cfg) (mojo_build_test test_consumer)\tcache\tab:141\n", LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
+    try t.expect(!built.ok());
+    try t.expectEqualStrings("mojo_build_test", built.compiled.?);
+    const pre = lib.whatran.weldedRerun(WHATRAN_CHANGED ++ "build\t" ++ LIB_DIRS_CONSUMER ++ " (cfg) (mojo_precompile)\tre(pool=mojo-sized)\tab:141\n", LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
+    try t.expectEqualStrings("mojo_precompile", pre.compiled.?);
+    // Another target's run, and another target's compile, are not the consumer's.
+    const other = WHATRAN_DOOR ++ "build\t" ++ LIB_DIRS_CONSUMER ++ "_x (cfg) (mojo_gated_test t)\tre(pool=mojo-sized)\tab:141\n" ++
+        "build\t" ++ LIB_DIRS_CONSUMER ++ "_x (cfg) (mojo_precompile)\tre(pool=mojo-sized)\tab:141\n";
+    const o = lib.whatran.weldedRerun(other, LIB_DIRS_CONSUMER, "mojo_gated_test", &LIB_DIRS_COMPILES);
+    try t.expectEqual(@as(usize, 0), o.runs);
+    try t.expect(o.compiled == null);
+}
+
 test "a refusal passes only when the command failed with the exact text" {
     const want = "pointer_lint tests//negative/pointer_lint:no_tree: name the files in exactly one of `tree` and `files`";
     try t.expectEqual(lib.refusals.Verdict.refused, lib.refusals.verdict(false, "", "Caused by:\n  " ++ want ++ "\n", want, &.{}));
