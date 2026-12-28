@@ -23,6 +23,7 @@ from plan_expr.expr import (
     BIN_MUL,
     BIN_SUB,
     EXTRACT_DAY,
+    EXTRACT_DAYNAME,
     EXTRACT_DAYOFWEEK,
     EXTRACT_DAYOFYEAR,
     EXTRACT_HOUR,
@@ -32,6 +33,7 @@ from plan_expr.expr import (
     EXTRACT_MILLISECOND,
     EXTRACT_MINUTE,
     EXTRACT_MONTH,
+    EXTRACT_MONTHNAME,
     EXTRACT_QUARTER,
     EXTRACT_SECOND,
     EXTRACT_WEEK,
@@ -335,6 +337,8 @@ def test_lowering_rows_3() raises:
     _lowers("yearweek", FNK_EXTRACT_FIELD, EXTRACT_YEARWEEK, 1, 1)
     _lowers("millisecond", FNK_EXTRACT_FIELD, EXTRACT_MILLISECOND, 1, 1)
     _lowers("microsecond", FNK_EXTRACT_FIELD, EXTRACT_MICROSECOND, 1, 1)
+    _lowers("dayname", FNK_EXTRACT_FIELD, EXTRACT_DAYNAME, 1, 1)
+    _lowers("monthname", FNK_EXTRACT_FIELD, EXTRACT_MONTHNAME, 1, 1)
     _lowers("date_add", FNK_DESUGAR, DSG_DATE_ADD, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("date_diff", FNK_DESUGAR, DSG_DATE_DIFF, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("datediff", FNK_DESUGAR, DSG_DATE_DIFF, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
