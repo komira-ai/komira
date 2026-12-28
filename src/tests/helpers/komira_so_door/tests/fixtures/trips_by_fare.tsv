@@ -1,0 +1,10 @@
+#! komira-plan-conformance v1
+#  order: total
+#  float: ulps=0
+# derivation: the four rows of trips.csv, highest fare first; Oslo has no fare
+# (an empty cell is NULL) and NULL sorts last. The types are the plan's.
+id:int64?	city:string?	fare:float64?
+2	Paris	30.25
+1	Lyon	12.5
+4	Bergen	7.75
+3	Oslo	\N
