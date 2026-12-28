@@ -31,6 +31,7 @@ comptime _FILES: List[String] = [
     "inflight.mojo",
     "presign.mojo",
     "ranges.mojo",
+    "request_headers.mojo",
     "s3_endpoint.mojo",
     "s3_fs.mojo",
     "s3_fs_jobs.mojo",
