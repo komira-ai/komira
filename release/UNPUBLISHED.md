@@ -1,6 +1,7 @@
 # The Mojo libraries not published on mopm
 
-A Mojo library is a directory `src/<name>` with a `BUCK` file and a `.mojo` file outside its `tests/`.
+A Mojo library is a directory `src/<name>` with a `BUCK` file and either a `.mojo` file outside its `tests/`
+or, in that `BUCK` file, a call of a macro that generates its sources (such as `mojo_aws_client`).
 The release publishes a library when it is a member of `PACKAGES` in
 [readme_e2e/packages.bzl](readme_e2e/packages.bzl) (a package with a `mopm.toml`, whose README examples
 the release's README e2e runs against the installed copy). Every other library has a row here, with

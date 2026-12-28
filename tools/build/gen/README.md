@@ -50,7 +50,10 @@ Two groups of libraries are built from a directory of the checkout instead,
   directory. Either half alone is refused: a committed directory of a library
   that is not listed fails at load, and a listed library with no directory fails
   when it is built. `:transition_lint` holds the list sorted and free of
-  duplicates, and `:transition` is the list as a file.
+  duplicates, and `:transition` is the list as a file. The same commit adds the
+  library's line to `//:mojo_tree` (the root `BUCK`), so that `//:pointer_lint`
+  and `//:runtime_choice_lint` go on reading its generated sources; no check
+  refuses a library whose line is missing there.
 - those of a package with a `mopm.toml`. mopm reads a package's sources from its
   committed files, so these commit theirs, and need no line in the list.
 

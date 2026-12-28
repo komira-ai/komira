@@ -5,6 +5,7 @@ load("@komira//tools/build/coverage:census.bzl", "coverage_census")
 load("@komira//tools/build/coverage:defs.bzl", "coverage_ci_cases")
 load("@komira//tools/build/lint:doc_tree.bzl", "doc_tree", "docs_checked")
 load("@komira//tools/build/lint:defs.bzl", "action_pins", "design_index", "lint_suite", "markdown_docs", "no_endpoint", "pointer_lint", "public_boundary", "retired_names", "shell_lint", "src_layout", "target_suite", "workflow_lint")
+load("@komira//tools/build/lint:generated_tree.bzl", "generated_tree")
 load("@komira//tools/build/lint:readme_api_coverage.bzl", "readme_api_coverage")
 load("@komira//tools/build/lint:runtime_choice_lint.bzl", "runtime_choice_lint")
 load("@komira//tools/build/lint:surface_capability_matrix.bzl", "surface_capability_matrix")
@@ -565,9 +566,22 @@ _TESTS_LINTS = [
     tree = ":doc_tree",
 ) for _ in _TESTS_LINTS[:1]]
 
+# What the two lints below read: every file of the cell, and the sources of each
+# library that is built from its generator's output and commits none
+# (tools/build/gen/README.md), at the path a library that commits them has. One
+# line per library, sorted: a library that stops committing its generated sources
+# gets its line in the same change.
+[generated_tree(
+    name = "mojo_tree",
+    generated = {
+        "src/aws_logs/generated/aws_logs": "//src/aws_logs:aws_logs[gen]",
+    },
+    tree = ":doc_tree",
+) for _ in _TESTS_LINTS[:1]]
+
 # The Mojo pointer rules (docs/design/mojo_safety_and_idioms.md, "What must
 # always hold?"; tools/build/lint/defs.bzl, pointer_lint): over every .mojo
-# file of the cell (`:doc_tree`), no wildcard origin outside an FFI module, no
+# file of the cell and the generated ones (`:mojo_tree`), no wildcard origin outside an FFI module, no
 # `unsafe_from_address=`, no partial move through a pointer, no `parallelize[`,
 # no second declaration of libc read/open, and no public function of a library
 # under src/ taking or returning a pointer. tests/pointer_lint_ffi.tsv lists
@@ -578,7 +592,7 @@ _TESTS_LINTS = [
     name = "pointer_lint",
     ffi = "tests/pointer_lint_ffi.tsv",
     holds = "tests/pointer_lint_holds.tsv",
-    tree = ":doc_tree",
+    tree = ":mojo_tree",
 ) for _ in _TESTS_LINTS[:1]]
 
 # A library never picks or starts a runtime
@@ -599,7 +613,7 @@ _TESTS_LINTS = [
         "engine_runtime",
         "sdk_exec",
     ],
-    tree = ":doc_tree",
+    tree = ":mojo_tree",
 ) for _ in _TESTS_LINTS[:1]]
 
 # The public boundary (tools/build/lint/defs.bzl, public_boundary; the tool's

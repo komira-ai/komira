@@ -2,8 +2,10 @@
 //!
 //! Every Mojo library under src/ is either published (a member of PACKAGES in
 //! release/readme_e2e/packages.bzl) or has a row in release/UNPUBLISHED.md that says why it is not, so
-//! the ledger cannot go stale. A Mojo library is a directory `src/<name>` with a `BUCK` file and at
-//! least one `.mojo` file outside its `tests/` (the paths come from `src_library_paths`, unpublished.bzl).
+//! the ledger cannot go stale. A Mojo library is a directory `src/<name>` with a `BUCK` file and either a
+//! `.mojo` file outside its `tests/` or, in that BUCK file, a call of a macro that generates its sources
+//! (GENERATORS): a library built from its generator's output commits no source of its own. The paths come
+//! from `src_library_paths` and the BUCK files from `src_library_bucks` (unpublished.bzl).
 //! What it refuses, each with a message naming the library and the fix:
 //!  - a library that is neither a member nor in the ledger;
 //!  - a ledger row for a member (published: delete the row), or for a directory that is no library;
@@ -38,7 +40,47 @@ const REASONS = [_][]const u8{
 };
 const DEPENDS = "depends on an unpublished library";
 
-/// The names `n` that have `src/<n>/BUCK` and a `src/<n>/...mojo` outside `src/<n>/tests/`, sorted.
+/// The macros that generate a Mojo library's sources in the build (tools/build/gen/README.md).
+const GENERATORS = [_][]const u8{
+    "mojo_aws_client",
+    "mojo_db_proto_library",
+    "mojo_gcp_client",
+    "mojo_proto_library",
+};
+
+/// Whether a line of the BUCK file `text` starts a call of one of GENERATORS. A `load` or a comment that
+/// names one is no call.
+fn generates(text: []const u8) bool {
+    var it = std.mem.splitScalar(u8, text, '\n');
+    while (it.next()) |raw| {
+        const line = std.mem.trimLeft(u8, raw, " \t");
+        for (GENERATORS) |g| {
+            if (std.mem.startsWith(u8, line, g) and line.len > g.len and line[g.len] == '(') return true;
+        }
+    }
+    return false;
+}
+
+/// What marks, after the path of a `src/<n>/BUCK`, that the file calls one of GENERATORS.
+const GENERATED = "\tgenerated";
+
+/// `paths` with GENERATED after each `src/<n>/BUCK` whose file `bucks` holds at `<n>/BUCK` generates its sources.
+fn markGenerated(ar: Allocator, paths: []const u8, bucks: std.fs.Dir) ![]const u8 {
+    var out = std.ArrayList(u8){};
+    var it = std.mem.splitScalar(u8, paths, '\n');
+    while (it.next()) |p| {
+        if (p.len == 0) continue;
+        try out.appendSlice(ar, p);
+        if (std.mem.startsWith(u8, p, "src/") and std.mem.endsWith(u8, p, "/BUCK") and std.mem.count(u8, p, "/") == 2) {
+            if (generates(try bucks.readFileAlloc(ar, p["src/".len..], 1 << 20))) try out.appendSlice(ar, GENERATED);
+        }
+        try out.append(ar, '\n');
+    }
+    return out.toOwnedSlice(ar);
+}
+
+/// The names `n` that have `src/<n>/BUCK` and either a `src/<n>/...mojo` outside `src/<n>/tests/` or the mark
+/// GENERATED after their BUCK, sorted.
 fn libraries(ar: Allocator, paths: []const u8) ![]const []const u8 {
     var bucks = std.StringHashMap(void).init(ar);
     var mojo = std.StringHashMap(void).init(ar);
@@ -52,6 +94,10 @@ fn libraries(ar: Allocator, paths: []const u8) ![]const []const u8 {
         const inner = rest[slash + 1 ..];
         if (name.len == 0) continue;
         if (std.mem.eql(u8, inner, "BUCK")) try bucks.put(name, {});
+        if (std.mem.eql(u8, inner, "BUCK" ++ GENERATED)) {
+            try bucks.put(name, {});
+            try mojo.put(name, {});
+        }
         if (std.mem.endsWith(u8, inner, ".mojo") and !std.mem.startsWith(u8, inner, "tests/")) try mojo.put(name, {});
     }
     var out = std.ArrayList([]const u8){};
@@ -169,7 +215,7 @@ fn check(ar: Allocator, paths: []const u8, bzl: []const u8, md: []const u8) !?[]
     };
     const rows = ledger.rows;
     for (published) |name| {
-        if (!contains(libs, name)) return try std.fmt.allocPrint(ar, "{s} is in {s} and src/{s} is no Mojo library (no BUCK, or no .mojo outside tests/)", .{ name, PACKAGES, name });
+        if (!contains(libs, name)) return try std.fmt.allocPrint(ar, "{s} is in {s} and src/{s} is no Mojo library (no BUCK, or neither a .mojo outside tests/ nor a call of a macro that generates its sources)", .{ name, PACKAGES, name });
     }
     for (rows, 0..) |r, i| {
         if (i > 0) {
@@ -178,7 +224,7 @@ fn check(ar: Allocator, paths: []const u8, bzl: []const u8, md: []const u8) !?[]
             if (std.mem.order(u8, prev, r.name) != .lt) return try std.fmt.allocPrint(ar, "{s}:{d}: {s} is not in sorted order (it follows {s})", .{ LEDGER, r.line, r.name, prev });
         }
         if (contains(published, r.name)) return try std.fmt.allocPrint(ar, "{s}:{d}: {s} is published (it is in {s}): delete its row", .{ LEDGER, r.line, r.name, PACKAGES });
-        if (!contains(libs, r.name)) return try std.fmt.allocPrint(ar, "{s}:{d}: src/{s} is no Mojo library (no BUCK, or no .mojo outside tests/): delete its row", .{ LEDGER, r.line, r.name });
+        if (!contains(libs, r.name)) return try std.fmt.allocPrint(ar, "{s}:{d}: src/{s} is no Mojo library (no BUCK, or neither a .mojo outside tests/ nor a call of a macro that generates its sources): delete its row", .{ LEDGER, r.line, r.name });
     }
     for (libs) |name| {
         if (!contains(published, name) and rowOf(rows, name) == null) return try std.fmt.allocPrint(
@@ -209,8 +255,11 @@ fn read(ar: Allocator, name: []const u8) ![]const u8 {
 const Real = struct { paths: []const u8, bzl: []const u8, md: []const u8 };
 
 fn real(ar: Allocator) !Real {
+    const work = try std.process.getEnvVarOwned(ar, "KOMIRA_TEST_WORK");
+    var bucks = try std.fs.cwd().openDir(try std.fs.path.join(ar, &.{ work, "src_library_bucks" }), .{});
+    defer bucks.close();
     return .{
-        .paths = try read(ar, "src_library_paths.txt"),
+        .paths = try markGenerated(ar, try read(ar, "src_library_paths.txt"), bucks),
         .bzl = try read(ar, "packages.bzl"),
         .md = try read(ar, "UNPUBLISHED.md"),
     };
@@ -303,7 +352,7 @@ test "a row whose library directory is gone is refused" {
     const bzl = "PACKAGES = {\n}\n";
     const md = "| [`a_lib`](../src/a_lib/) | none | every import is published |\n" ++
         "| [`b_gone`](../src/b_gone/) | none | x |\n";
-    try expectRefusal(ar, paths, bzl, md, "release/UNPUBLISHED.md:2: src/b_gone is no Mojo library (no BUCK, or no .mojo outside tests/): delete its row");
+    try expectRefusal(ar, paths, bzl, md, "release/UNPUBLISHED.md:2: src/b_gone is no Mojo library (no BUCK, or neither a .mojo outside tests/ nor a call of a macro that generates its sources): delete its row");
 }
 
 test "what makes a directory a Mojo library: a BUCK and a .mojo outside tests/, directly under src/" {
@@ -328,6 +377,40 @@ test "what makes a directory a Mojo library: a BUCK and a .mojo outside tests/, 
     try t.expectEqualStrings("both", libs[0]);
 }
 
+test "a library that commits no source is one when its BUCK calls a macro that generates its sources, not when it only names the macro" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const files = [_][2][]const u8{
+        .{ "aws", "load(\"x.bzl\", \"mojo_aws_client\")\n\nmojo_aws_client(\n    name = \"aws\",\n)\n" },
+        .{ "db", "mojo_db_proto_library(name = \"db\")\n" },
+        .{ "gcp", "[\n    mojo_gcp_client(\n        name = n,\n    )\n    for n in [\"gcp\"]\n]\n" },
+        .{ "named", "load(\"x.bzl\", \"mojo_aws_client\")\n# mojo_aws_client( is not called here\nmojo_aws_client_docs(name = \"d\")\n" },
+        .{ "proto", "mojo_proto_library(name = \"proto\")\n" },
+    };
+    var paths = std.ArrayList(u8){};
+    for (files) |f| {
+        try tmp.dir.makeDir(f[0]);
+        try tmp.dir.writeFile(.{ .sub_path = try std.fmt.allocPrint(ar, "{s}/BUCK", .{f[0]}), .data = f[1] });
+        try paths.appendSlice(ar, try std.fmt.allocPrint(ar, "src/{s}/BUCK\nsrc/{s}/tests/test_x.mojo\n", .{ f[0], f[0] }));
+    }
+    // A BUCK deeper than src/<name>/ is no library's and is not read.
+    try paths.appendSlice(ar, "src/tests/e2e/deep/BUCK\n");
+    const libs = try libraries(ar, try markGenerated(ar, paths.items, tmp.dir));
+    try t.expectEqualStrings("aws db gcp proto", try std.mem.join(ar, " ", libs));
+}
+
+test "aws_logs, which commits no source, is a library of the real tree" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    // By its paths alone it is none; the mark its BUCK file gives it makes it one.
+    try t.expect(!contains(try libraries(ar, try read(ar, "src_library_paths.txt")), "aws_logs"));
+    try t.expect(contains(try libraries(ar, (try real(ar)).paths), "aws_logs"));
+}
+
 test "a member of PACKAGES that is no library is refused, so an empty path list is never vacuous" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
@@ -336,7 +419,7 @@ test "a member of PACKAGES that is no library is refused, so an empty path list 
     const first = (try members(ar, r.bzl))[0];
     try expectRefusal(ar, "", r.bzl, r.md, try std.fmt.allocPrint(
         ar,
-        "{s} is in PACKAGES in release/readme_e2e/packages.bzl and src/{s} is no Mojo library (no BUCK, or no .mojo outside tests/)",
+        "{s} is in PACKAGES in release/readme_e2e/packages.bzl and src/{s} is no Mojo library (no BUCK, or neither a .mojo outside tests/ nor a call of a macro that generates its sources)",
         .{ first, first },
     ));
 }

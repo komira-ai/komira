@@ -93,7 +93,8 @@ Two groups of libraries are still built from a committed `generated/<name>/` dir
 
 1. **The libraries [transition.bzl](../../tools/build/gen/transition.bzl) lists**: the other AWS clients, the Google
    Cloud clients, `db_sqlite`'s row types and the generators' own fixtures. Nothing but this repository's rules kept
-   them committed. Converting one is a commit that deletes its line and its directory. The list only shrinks: a new
+   them committed. Converting one is a commit that deletes its line and its directory, and adds its line to
+   `//:mojo_tree`, the files that the pointer lint and the runtime lint read. The list only shrinks: a new
    generated library commits nothing and is never listed. A library whose BUCK file hands its committed files to a test
    (`committed_data`, the Google Cloud clients' environment scans) hands the test its `<name>_gen` instead, in the same
    commit.
