@@ -13,3 +13,8 @@ Count
 column0	column1	column2
 1	Ana	3
 2	Bo, Jr.	5
+Count
+4
+id	name
+1	Ana
+2	Bo

@@ -114,6 +114,10 @@ answer it or because another twin holds it:
   (`select`, `make_graph`, `without_left_out`, `_twin_cases`) and the
   `root_marker_cases`: they are the affected selector's, which another twin
   replaces;
+- `lib_dirs_cases`: a change to the engine selects a package that only loads
+  libkomira, which is the selector's too;
+- `libkomira_tests_cases`: it asks the analysis which targets are given
+  libkomira's directory;
 - `docs_readmes_cases`: the selection of each README's `:docs_readmes`, which is the selector's.
 - `docblocks_only_cases` over the committed root files (`_committed_labels`):
   it reads `ci/roots` and `ci/test_roots` from the checkout, not the graph.

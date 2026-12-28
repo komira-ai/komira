@@ -419,7 +419,6 @@ def test_recv_ring_conforms_to_response_body() raises:
     """Verify RecvRingBody[ScriptedStream] satisfies the ResponseBody
     trait bound. If trait conformance breaks, this test fails to
     COMPILE."""
-    @parameter
     def _conforms[RB: ResponseBody]() -> Bool:
         return True
     var ok = _conforms[RecvRingBody[ScriptedStream]]()

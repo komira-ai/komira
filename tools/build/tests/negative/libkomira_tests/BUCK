@@ -1,0 +1,55 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_shared_lib", "mojo_test")
+load(":fixture.bzl", "door_lib")
+
+# The tests that load libkomira hold back its release (release/libkomira_tests.bxl), over a
+# stand-in library of one export. The scenario tools/build/selftest:libkomira_release_tests asks
+# the release's query for the targets of this package that load `:door`, and runs them as the
+# release's workflows do.
+#
+#   :door              what libkomira is to a release: its own build runs none of the tests below
+#   :client            loads :door: its `lib_dirs` names the directory
+#   :carried           is given it by what its `deps` carry
+#   :carried_by_tests  is given it by what its `test_deps` carry
+#   :program           a mojo_test, which a build compiles and does not run
+#   :reads_data        depends on :door through a test's data: no run is given a directory
+#
+# Every test passes as committed. `-c libkomira_tests.case=<case>` changes one thing:
+#
+#   red_library  the welded test of :carried_by_tests fails
+#   red_program  :program fails
+#   added        one more library, :added, that loads :door and whose welded test fails
+_CASE = read_config("libkomira_tests", "case", "")
+_DIR = ":door[mojo_host_dist]"
+_PASSES = "tests/test_answers_seven.mojo"
+_FAILS = "tests/test_answers_eight.mojo"
+
+mojo_shared_lib(
+    name = "door",
+    srcs = ["door.mojo"],
+    exports = ["door_value"],
+    out_name = "libdoor",
+)
+
+door_lib("client", lib_dirs = [_DIR])
+
+door_lib("carried", deps = [":client"])
+
+door_lib(
+    "carried_by_tests",
+    test_deps = [":client"],
+    test_srcs = [_FAILS if _CASE == "red_library" else _PASSES],
+)
+
+door_lib("reads_data", test_data = {"tests/test_no_library.mojo": {"door": ":door"}}, test_srcs = ["tests/test_no_library.mojo"])
+
+mojo_test(
+    name = "program",
+    srcs = [_FAILS if _CASE == "red_program" else _PASSES],
+    deps = [":client"],
+)
+
+[
+    door_lib("added", lib_dirs = [_DIR], test_deps = [":client"], test_srcs = [_FAILS])
+    for _ in [1]
+    if _CASE == "added"
+]

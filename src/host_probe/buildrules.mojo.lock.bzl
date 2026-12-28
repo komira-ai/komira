@@ -50,11 +50,11 @@ GRAPH_JSON = r'''{
         {"path": "src/host_probe/src/host_probe/__init__.mojo", "sha256": "68cb9c9fa114665d4a127e1701188599fd11815a18178fa3bac40831ed217698"},
         {"path": "src/host_probe/src/host_probe/_probe_count.mojo", "sha256": "69be2c479cefeae20b072db8d8a983afb952394a2ebeb14037bb04a5824ed89e"},
         {"path": "src/host_probe/src/host_probe/cpu_max.mojo", "sha256": "e7dedf9bc06901c36542c7cddcc1cc06e4f25c799efc7b19d9d7d804e5e95d1d"},
-        {"path": "src/host_probe/src/host_probe/cpu_topology.mojo", "sha256": "70e27e9b5c9d054ee338fa1d8b59b924f31588a2dafb39c3c22b95d8642395b1"},
+        {"path": "src/host_probe/src/host_probe/cpu_topology.mojo", "sha256": "f8d30c1b4ad9321310db1721f79b5935a8579939eb2f6c4bbb5c90818af4b47f"},
         {"path": "src/host_probe/src/host_probe/engine_placement.mojo", "sha256": "af427e86253bd1b7897acf01721335f380685fd8acf2d35bbb5321fa2bf9c3f9"},
-        {"path": "src/host_probe/src/host_probe/proc_probe.mojo", "sha256": "e1e5df5e395e5e239e41b11563e24d595ad87f40edcde2ee906d03b197b9e8b0"},
+        {"path": "src/host_probe/src/host_probe/proc_probe.mojo", "sha256": "25db0a7c1430735d7a7a5d58236b28b4469a0545e55324fcafb0740fe1b52414"},
         {"path": "src/host_probe/src/host_probe/service_workers.mojo", "sha256": "9d0c0caade94b4dd1a2bd29e0a3e221d56fe67ab34f3e6a0057d892830bfecc9"},
-        {"path": "src/host_probe/src/host_probe/thp_policy.mojo", "sha256": "c374752073e2143a256eda0813520e11eb24612a1db8afdbda23351704cdbaf2"}
+        {"path": "src/host_probe/src/host_probe/thp_policy.mojo", "sha256": "d31a54798218d1222440c8b3eaf415187beb1be3df7978fcc69e112008f253d9"}
       ],
       "deps": ["komira-ai/cgroup@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -315,11 +315,11 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/host_probe/src/host_probe/__init__.mojo", "sha256": "68cb9c9fa114665d4a127e1701188599fd11815a18178fa3bac40831ed217698"},
         {"path": "src/host_probe/src/host_probe/_probe_count.mojo", "sha256": "69be2c479cefeae20b072db8d8a983afb952394a2ebeb14037bb04a5824ed89e"},
         {"path": "src/host_probe/src/host_probe/cpu_max.mojo", "sha256": "e7dedf9bc06901c36542c7cddcc1cc06e4f25c799efc7b19d9d7d804e5e95d1d"},
-        {"path": "src/host_probe/src/host_probe/cpu_topology.mojo", "sha256": "70e27e9b5c9d054ee338fa1d8b59b924f31588a2dafb39c3c22b95d8642395b1"},
+        {"path": "src/host_probe/src/host_probe/cpu_topology.mojo", "sha256": "f8d30c1b4ad9321310db1721f79b5935a8579939eb2f6c4bbb5c90818af4b47f"},
         {"path": "src/host_probe/src/host_probe/engine_placement.mojo", "sha256": "af427e86253bd1b7897acf01721335f380685fd8acf2d35bbb5321fa2bf9c3f9"},
-        {"path": "src/host_probe/src/host_probe/proc_probe.mojo", "sha256": "e1e5df5e395e5e239e41b11563e24d595ad87f40edcde2ee906d03b197b9e8b0"},
+        {"path": "src/host_probe/src/host_probe/proc_probe.mojo", "sha256": "25db0a7c1430735d7a7a5d58236b28b4469a0545e55324fcafb0740fe1b52414"},
         {"path": "src/host_probe/src/host_probe/service_workers.mojo", "sha256": "9d0c0caade94b4dd1a2bd29e0a3e221d56fe67ab34f3e6a0057d892830bfecc9"},
-        {"path": "src/host_probe/src/host_probe/thp_policy.mojo", "sha256": "c374752073e2143a256eda0813520e11eb24612a1db8afdbda23351704cdbaf2"}
+        {"path": "src/host_probe/src/host_probe/thp_policy.mojo", "sha256": "d31a54798218d1222440c8b3eaf415187beb1be3df7978fcc69e112008f253d9"}
       ],
       "deps": ["komira-ai/cgroup@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -577,11 +577,11 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/host_probe/src/host_probe/__init__.mojo", "sha256": "68cb9c9fa114665d4a127e1701188599fd11815a18178fa3bac40831ed217698"},
         {"path": "src/host_probe/src/host_probe/_probe_count.mojo", "sha256": "69be2c479cefeae20b072db8d8a983afb952394a2ebeb14037bb04a5824ed89e"},
         {"path": "src/host_probe/src/host_probe/cpu_max.mojo", "sha256": "e7dedf9bc06901c36542c7cddcc1cc06e4f25c799efc7b19d9d7d804e5e95d1d"},
-        {"path": "src/host_probe/src/host_probe/cpu_topology.mojo", "sha256": "70e27e9b5c9d054ee338fa1d8b59b924f31588a2dafb39c3c22b95d8642395b1"},
+        {"path": "src/host_probe/src/host_probe/cpu_topology.mojo", "sha256": "f8d30c1b4ad9321310db1721f79b5935a8579939eb2f6c4bbb5c90818af4b47f"},
         {"path": "src/host_probe/src/host_probe/engine_placement.mojo", "sha256": "af427e86253bd1b7897acf01721335f380685fd8acf2d35bbb5321fa2bf9c3f9"},
-        {"path": "src/host_probe/src/host_probe/proc_probe.mojo", "sha256": "e1e5df5e395e5e239e41b11563e24d595ad87f40edcde2ee906d03b197b9e8b0"},
+        {"path": "src/host_probe/src/host_probe/proc_probe.mojo", "sha256": "25db0a7c1430735d7a7a5d58236b28b4469a0545e55324fcafb0740fe1b52414"},
         {"path": "src/host_probe/src/host_probe/service_workers.mojo", "sha256": "9d0c0caade94b4dd1a2bd29e0a3e221d56fe67ab34f3e6a0057d892830bfecc9"},
-        {"path": "src/host_probe/src/host_probe/thp_policy.mojo", "sha256": "c374752073e2143a256eda0813520e11eb24612a1db8afdbda23351704cdbaf2"}
+        {"path": "src/host_probe/src/host_probe/thp_policy.mojo", "sha256": "d31a54798218d1222440c8b3eaf415187beb1be3df7978fcc69e112008f253d9"}
       ],
       "deps": ["komira-ai/cgroup@0.1.0#mojo1.1.0/lib"],
       "natives": [],
