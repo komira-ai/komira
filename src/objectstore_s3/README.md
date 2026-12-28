@@ -43,6 +43,18 @@ the generated `aws_s3` client:
   precondition, like a 412; a 400 `BadDigest` is `BAD_DIGEST`, a 400
   `InvalidPart` `INVALID_PART`) and the one message shape every verb
   raises.
+- A request that got no answer, on every verb (buffered or streamed, copy,
+  delete, ranges and multipart included), is named by how far it got, as
+  the HTTP client recorded it by where it failed
+  (`HttpClient.last_send_outcome`), never from the error's text:
+  `NOT_SENT` when the name lookup, the TCP connect or the TLS handshake
+  failed, the endpoint's scheme did not match the connector, or the
+  credential source had no credential (nothing was dialed); `STALLED` when
+  it was sent and no byte of an answer came within the HTTP client's
+  request timeout (`HttpClientConfig.request_timeout_us`), on any attempt
+  of a retried request; `TRANSPORT` for anything else: an answer cut short,
+  a peer that closed before answering, a retried request one attempt of
+  which was answered. A 5xx answer is `TRANSPORT` too.
 - `S3ByteRange` and the Content-Range checks: the one place a half-open byte
   window becomes HTTP's closed `Range` header, and the checks a 206 answer
   must pass.
@@ -130,6 +142,25 @@ assert_false(classify_http_status(412, "PreconditionFailed", "").is_retryable())
 var message = String(s3_store_error("HeadObject", "lake", "k", 404, "404", ""))
 assert_equal(message, "StoreError[NOT_FOUND] HeadObject s3://lake/k status=404 s3_code=404")
 assert_equal(store_error_kind_from_message(message), STORE_ERR_NOT_FOUND)
+```
+
+A request that got no answer: its kind from how far the HTTP client
+recorded it got:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from http_client.error import HTTP_ERROR_CONNECT_FAILED, HTTP_ERROR_NONE, HTTP_ERROR_STALLED
+from objectstore import STORE_ERR_NOT_SENT, STORE_ERR_STALLED, STORE_ERR_TRANSPORT
+from objectstore_s3 import store_error_kind_from_message
+from objectstore_s3.errors import s3_send_error
+
+var unsent = String(s3_send_error(HTTP_ERROR_CONNECT_FAILED, "GetObject", "s3://lake/k", "connect refused"))
+assert_equal(unsent, "StoreError[NOT_SENT] GetObject s3://lake/k: connect refused")
+assert_equal(store_error_kind_from_message(unsent), STORE_ERR_NOT_SENT)
+var stalled = String(s3_send_error(HTTP_ERROR_STALLED, "GetObject", "s3://lake/k", "deadline"))
+assert_equal(store_error_kind_from_message(stalled), STORE_ERR_STALLED)
+var cut = String(s3_send_error(HTTP_ERROR_NONE, "GetObject", "s3://lake/k", "peer closed"))
+assert_equal(store_error_kind_from_message(cut), STORE_ERR_TRANSPORT)
 ```
 
 A refused checksum and a refused part are kinds of their own; the size of

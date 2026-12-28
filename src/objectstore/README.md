@@ -20,6 +20,15 @@ A vendor-neutral object-storage layer, with no network code of its own:
   create that lost (`ALREADY_EXISTS`) from a stale If-Match (`PRECONDITION`)
   and from a concurrent change (`CONFLICT`), and names `BAD_DIGEST`,
   `TOO_LARGE`, `INVALID_PART` and `INVALID_KEY`.
+- A request that got no answer is one of three `StoreError` kinds, by how
+  far it got: `NOT_SENT` (it never reached a store: the name lookup, the
+  connect or the TLS handshake failed, the URL was refused, or no
+  credential could be had; sending it again, or elsewhere, cannot apply it
+  twice), `STALLED` (it was sent and no byte of an answer came within the
+  request timeout) and `TRANSPORT` (an answer that started and was cut
+  short, or any other failure on the way). A stalled or transport failure
+  may have been applied. All three are `is_retryable`, as are `THROTTLED`
+  and `CONFLICT`.
 - Test wrappers over a `RefinedStore`: `FaultStore` fails the calls it is
   told to and counts every call; `GateStore` holds one call before or after
   the wrapped store answers until the test releases it.
@@ -62,6 +71,22 @@ try:
 except:
     refused = True
 assert_true(refused)
+```
+
+A request that got no answer, by how far it got:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
+```mojo
+from objectstore import STORE_ERR_NOT_SENT, STORE_ERR_STALLED, StoreError
+
+var unsent = StoreError.not_sent(String("GetObject s3://lake/k: connect refused"))
+assert_equal(String(unsent.to_error()), "StoreError[NOT_SENT] GetObject s3://lake/k: connect refused")
+assert_equal(StoreError.kind_of(String(unsent.to_error())), STORE_ERR_NOT_SENT)
+assert_true(unsent.is_not_sent() and unsent.is_retryable())
+var stalled = StoreError.stalled(String("GetObject s3://lake/k: no answer"))
+assert_equal(StoreError.kind_of(String(stalled.to_error())), STORE_ERR_STALLED)
+assert_true(stalled.is_stalled() and stalled.is_retryable())
+assert_false(stalled.is_transport())
 ```
 
 Conditional writes against the in-memory store, the same contract the cloud

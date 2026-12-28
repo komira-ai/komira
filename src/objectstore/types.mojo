@@ -505,6 +505,15 @@ struct CoalescePolicy(
 #                       uploaded, under another etag, or out of order
 #   InvalidKey        — a key the store cannot hold an object under (a local
 #                       store's file name past the name limit)
+#   NotSent           — the request never reached a store: the name lookup,
+#                       the connect or the TLS handshake failed, the URL was
+#                       refused, or no credential could be had; sending it
+#                       again (elsewhere) cannot apply it twice
+#   Stalled           — the request was sent and no byte of an answer came
+#                       within the request timeout; it may have been applied
+#
+# Transport is an answer that started and was cut short, or any other
+# failure on the way; a request that failed so may have been applied.
 #
 # On the wire of a raised `Error` a kind is the leading `StoreError[<NAME>]`
 # token (`StoreError.to_error`, read back by `StoreError.kind_of`), the
@@ -523,6 +532,10 @@ comptime STORE_ERR_BAD_DIGEST = UInt8(9)
 comptime STORE_ERR_TOO_LARGE = UInt8(10)
 comptime STORE_ERR_INVALID_PART = UInt8(11)
 comptime STORE_ERR_INVALID_KEY = UInt8(12)
+comptime STORE_ERR_NOT_SENT = UInt8(13)
+comptime STORE_ERR_STALLED = UInt8(14)
+comptime _STORE_ERR_LAST = STORE_ERR_STALLED
+"""The highest kind; `kind_of` reads every kind up to it."""
 
 
 @fieldwise_init
@@ -589,6 +602,14 @@ struct StoreError(Movable, Copyable, Deinitable):
         return self.kind == STORE_ERR_INVALID_KEY
 
     @always_inline
+    def is_not_sent(self) -> Bool:
+        return self.kind == STORE_ERR_NOT_SENT
+
+    @always_inline
+    def is_stalled(self) -> Bool:
+        return self.kind == STORE_ERR_STALLED
+
+    @always_inline
     def is_retryable(self) -> Bool:
         """True iff this error class is safe to retry.
 
@@ -596,12 +617,15 @@ struct StoreError(Movable, Copyable, Deinitable):
         precondition (412) or a refusal of the request itself (already
         exists, bad digest, too large, invalid part or key). A conflict
         retries: the store could not decide the write, and a retry gets the
-        answer.
+        answer. A request that was not sent, or stalled, retries as a
+        transport failure does.
         """
         return (
             self.kind == STORE_ERR_THROTTLED
             or self.kind == STORE_ERR_TRANSPORT
             or self.kind == STORE_ERR_CONFLICT
+            or self.kind == STORE_ERR_NOT_SENT
+            or self.kind == STORE_ERR_STALLED
         )
 
     def to_error(self) -> Error:
@@ -642,6 +666,10 @@ struct StoreError(Movable, Copyable, Deinitable):
             return "INVALID_PART"
         if kind == STORE_ERR_INVALID_KEY:
             return "INVALID_KEY"
+        if kind == STORE_ERR_NOT_SENT:
+            return "NOT_SENT"
+        if kind == STORE_ERR_STALLED:
+            return "STALLED"
         return "UNKNOWN"
 
     @staticmethod
@@ -659,7 +687,7 @@ struct StoreError(Movable, Copyable, Deinitable):
             return UInt8(0)
         var name = String(message[byte=start:end])
         var kind = UInt8(1)
-        while kind <= STORE_ERR_INVALID_KEY:
+        while kind <= _STORE_ERR_LAST:
             if StoreError.kind_name(kind) == name:
                 return kind
             kind += 1
@@ -689,6 +717,16 @@ struct StoreError(Movable, Copyable, Deinitable):
     @always_inline
     def transport(var message: String) -> StoreError:
         return StoreError(STORE_ERR_TRANSPORT, message^, 0)
+
+    @staticmethod
+    @always_inline
+    def not_sent(var message: String) -> StoreError:
+        return StoreError(STORE_ERR_NOT_SENT, message^, 0)
+
+    @staticmethod
+    @always_inline
+    def stalled(var message: String) -> StoreError:
+        return StoreError(STORE_ERR_STALLED, message^, 0)
 
     @staticmethod
     @always_inline

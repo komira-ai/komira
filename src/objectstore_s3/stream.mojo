@@ -54,8 +54,10 @@
 #
 # ONE ATTEMPT. Each request is sent once (aws_core's streaming transport
 # retries nothing, aws_stream.mojo): a failure raises, and the caller sends
-# again. A transport failure raises TRANSPORT; an S3 error answer raises
-# the kind errors.mojo gives its status. A directory bucket's requests are
+# again. A request that got no answer raises NOT_SENT, STALLED or TRANSPORT
+# by how far it got (errors.mojo, `s3_send_error`), a body cut short after
+# its head TRANSPORT; an S3 error answer raises the kind errors.mojo gives
+# its status. A directory bucket's requests are
 # signed with its S3 Express session (`S3Store.stream_signing`); one S3
 # refuses as signed with an expired session is not resent here.
 #
@@ -65,6 +67,8 @@
 # builds its own (conditional_store.mojo). The store's own buffered
 # transport is used only for the HEAD that settles a range S3 answered 416.
 # =============================================================================
+
+from std.memory import ArcPointer
 
 from aws_core import (
     AwsClock,
@@ -126,8 +130,9 @@ from objectstore.refined_store import (
 from objectstore.types import GetRange, ObjectMeta, StoreError, WritePrecondition
 
 from .config import S3Config, S3StreamConfig
-from .errors import s3_malformed, s3_store_error, s3_transport_error, s3_write_error
+from .errors import s3_malformed, s3_send_error, s3_store_error, s3_transport_error, s3_write_error
 from .ranges import s3_offset_range_header, s3_parse_content_range, s3_suffix_range_header
+from .request_headers import s3_request_headers
 from .store import S3Store, S3_MAX_PART_NUMBER
 from .trust import _S3Dial
 
@@ -278,22 +283,15 @@ def _send_streamed[
 ) raises -> AwsStreamingResponse[C.Stream]:
     """`req` with `body`, signed as `store` signs a request of `bucket` and
     sent once through `transport` where `resolved` says. The headers are the
-    endpoint's, the request's (Content-Type passed on its own), then `more`.
-    A failure to send raises TRANSPORT. A free function, not a method of
-    S3Streams: a body borrows the pieces of the S3Streams whose transport
-    sends it."""
+    endpoint's, the request's (Content-Type passed on its own;
+    `s3_request_headers`), then `more`. No answer raises `s3_send_error`,
+    NOT_SENT, STALLED or TRANSPORT by how far the request got. A free
+    function, not a method of S3Streams: a body borrows the pieces of the
+    S3Streams whose transport sends it."""
     var signing = store.stream_signing(bucket, resolved)
     ref target = signing[0]
     var extra = List[Header]()
-    for i in range(len(target.header_names)):
-        extra.append(Header(target.header_names[i].copy(), target.header_values[i].copy()))
-    var content_type = String("")
-    for i in range(len(req.header_names)):
-        var n = req.header_names[i].copy()
-        if n.lower() == String("content-type"):
-            content_type = req.header_values[i].copy()
-        else:
-            extra.append(Header(n^, req.header_values[i].copy()))
+    var content_type = s3_request_headers(req, target, extra)
     for i in range(len(more)):
         extra.append(more[i].copy())
     try:
@@ -313,7 +311,8 @@ def _send_streamed[
             s3express_session=target.s3express_session,
         )
     except e:
-        raise s3_transport_error(op, bucket, key, String(e))
+        var where = String("s3://") + bucket + "/" + key
+        raise s3_send_error(transport.last_outcome(), op, where, String(e))
 
 
 struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
@@ -361,6 +360,12 @@ struct S3Streams[C: Connector, K: AwsClock & Movable & Deinitable](Movable):
         )
         self._pieces = List[List[UInt8]]()
         self._small_cap = http_config.max_response_body_bytes
+
+    def set_test_clock(mut self, clock_cell: ArcPointer[Int]):
+        """Drive the request deadline of these streams' HTTP client from
+        `clock_cell` (microseconds) instead of the system clock. Production
+        code never calls this."""
+        self._transport.set_test_clock(clock_cell)
 
     def read_window(ref self) -> ref [self._window] BodyPieceWindow:
         """The window a GET's body is read in: `held()` is the pieces lent
