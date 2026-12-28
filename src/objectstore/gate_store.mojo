@@ -79,6 +79,7 @@ from objectstore.types import (
     StoreError,
     WritePrecondition,
 )
+from objectstore.user_metadata import PutOptions
 
 
 comptime GATE_PRE = UInt8(1)
@@ -357,13 +358,18 @@ struct GateStore[S: RefinedStore](
         return out^
 
     def put_stream[B: ChunkSource](
-        self, path: Path, precond: WritePrecondition, chunk_bytes: Int, mut body: B
+        self,
+        path: Path,
+        precond: WritePrecondition,
+        chunk_bytes: Int,
+        mut body: B,
+        opts: PutOptions = PutOptions(),
     ) raises -> ObjectMeta:
         var key = path.raw()
         self._hold(STORE_OP_PUT, key, GATE_PRE)
         var out: ObjectMeta
         try:
-            out = self._inner.put_stream(path, precond, chunk_bytes, body)
+            out = self._inner.put_stream(path, precond, chunk_bytes, body, opts)
         except e:
             self._hold(STORE_OP_PUT, key, GATE_POST)
             raise e^
@@ -394,12 +400,12 @@ struct GateStore[S: RefinedStore](
             raise e^
         self._hold(STORE_OP_DELETE_IF_MATCH, key, GATE_POST)
 
-    def create_upload(self, path: Path) raises -> UploadId:
+    def create_upload(self, path: Path, opts: PutOptions = PutOptions()) raises -> UploadId:
         var key = path.raw()
         self._hold(STORE_OP_CREATE_UPLOAD, key, GATE_PRE)
         var out: UploadId
         try:
-            out = self._inner.create_upload(path)
+            out = self._inner.create_upload(path, opts)
         except e:
             self._hold(STORE_OP_CREATE_UPLOAD, key, GATE_POST)
             raise e^
