@@ -327,6 +327,17 @@ Two graph checks hold a package that loads libkomira to that shape ([`libkomira_
   included. A test helper that a library of the engine names in `test_deps` therefore takes no `lib_dirs` on libkomira: that library's tests would
   wait for the libkomira built from it.
 
+A release of libkomira runs those tests. They depend on the library, so building the wheel or an npm package does not run them:
+`pypi.yml` and `npm.yml` list them from the build graph and run the list, and a failing test stops the release. A package that names libkomira in
+`lib_dirs`, or depends on one that does, is on the list with nothing to edit
+([`libkomira_tests.bxl`](../../../release/libkomira_tests.bxl), held by the scenario
+[`libkomira_release_tests`](../selftest/libkomira_release_tests.zig)):
+
+```sh
+./buck2 bxl //release/libkomira_tests.bxl:labels > <file>
+./buck2 test --build-default-info @<file>
+```
+
 **The CPU level a test loads.** Plain `//src/so:libkomira` is the build for the platform row's own `target_cpu`
 ([`table.bzl`](../platforms/table.bzl)): x86-64-v3 on linux x86_64, `apple-m1` on macOS arm64. A test that loads it exercises the Mojo code of that level and no other (the C archives in
 every link are built for the row's floor).
