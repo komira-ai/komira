@@ -7,6 +7,8 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import (
     AwsCredential,
     Header,
@@ -19,18 +21,21 @@ from aws_core import (
 from crypto import hex_lower_array_32, sha256
 from s3_server import FakeS3, S3AccessKey, S3ServerConfig
 
+# The runtime type the fake serves under: a test program picks it.
+comptime _Fake = FakeS3[BlockingRuntime[NoopSink]]
+
 comptime _KEY_ID = "AKIDEXAMPLE"
 comptime _SECRET = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
 comptime _NOW = 1790000000
 
 
-def _fake() raises -> FakeS3:
+def _fake() raises -> _Fake:
     var keys = List[S3AccessKey]()
     keys.append(S3AccessKey(String(_KEY_ID), String(_SECRET)))
     var domains = List[String]()
     domains.append(String("s3.test"))
     domains.append(String("eu.s3.test"))
-    return FakeS3.start(S3ServerConfig(String("us-east-1"), String("b"), keys^, virtual_host_domains=domains^), _NOW)
+    return _Fake.start(S3ServerConfig(String("us-east-1"), String("b"), keys^, virtual_host_domains=domains^), _NOW)
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -62,7 +67,7 @@ def _wire(method: String, target: String, headers: List[Header], added: List[Hea
 
 
 def _send(
-    fake: FakeS3,
+    fake: _Fake,
     method: String,
     target: String,
     host: String = "",

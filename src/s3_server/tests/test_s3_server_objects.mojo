@@ -6,20 +6,25 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, Header, SigV4SigningContext, amz_date_from_unix, sigv4_sign_payload_hash
 from crypto import hex_lower_array_32, sha256
 from objectstore.path import Path
 from s3_server import FakeS3, S3AccessKey, S3ServerConfig
+
+# The runtime type the fake serves under: a test program picks it.
+comptime _Fake = FakeS3[BlockingRuntime[NoopSink]]
 
 comptime _KEY_ID = "AKIDEXAMPLE"
 comptime _SECRET = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
 comptime _NOW = 1790000000
 
 
-def _fake() raises -> FakeS3:
+def _fake() raises -> _Fake:
     var keys = List[S3AccessKey]()
     keys.append(S3AccessKey(String(_KEY_ID), String(_SECRET)))
-    return FakeS3.start(S3ServerConfig(String("us-east-1"), String("b"), keys^, max_get_bytes=64), _NOW)
+    return _Fake.start(S3ServerConfig(String("us-east-1"), String("b"), keys^, max_get_bytes=64), _NOW)
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -29,7 +34,7 @@ def _bytes(s: String) -> List[UInt8]:
 
 
 def _send(
-    fake: FakeS3, method: String, target: String, extra: List[Header] = List[Header](), body: String = ""
+    fake: _Fake, method: String, target: String, extra: List[Header] = List[Header](), body: String = ""
 ) raises -> String:
     """`method target` with the headers `extra` and `body`, header-signed
     with the fake's key; the whole answer."""
@@ -120,7 +125,7 @@ def test_a_put_object_is_answered_by_get_and_head() raises:
     _ = fake^.stop()
 
 
-def _range(fake: FakeS3, method: String, spec: String) raises -> String:
+def _range(fake: _Fake, method: String, spec: String) raises -> String:
     return _send(fake, method, "/b/digits", _h(String("Range"), spec))
 
 
@@ -277,7 +282,7 @@ def test_copy_object_copies_within_the_bucket() raises:
     _ = fake^.stop()
 
 
-def _copy_code(fake: FakeS3, source: String, extra_name: String = "", extra_value: String = "") raises -> String:
+def _copy_code(fake: _Fake, source: String, extra_name: String = "", extra_value: String = "") raises -> String:
     var h = List[Header]()
     h.append(Header(String("x-amz-copy-source"), source))
     if extra_name.byte_length() > 0:

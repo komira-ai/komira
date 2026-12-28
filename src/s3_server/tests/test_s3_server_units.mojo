@@ -6,6 +6,8 @@
 
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from objectstore.refined_store import ListCursor
 from objectstore.types import StoreError
 from s3_server import FakeS3, S3AccessKey, S3Error, S3ServerConfig, error_document, s3_error_status
@@ -15,6 +17,9 @@ from s3_server.objects import etag_matches, parse_range, window_of
 from s3_server.request import S3Query, percent_decode
 from s3_server.s3_error import store_refusal
 from s3_server.xml_bodies import DeleteOutcome, delete_result_document
+
+# The runtime type the fake serves under: a test program picks it.
+comptime _Fake = FakeS3[BlockingRuntime[NoopSink]]
 
 
 def _keys(id: String = "AKID", secret: String = "s") -> List[S3AccessKey]:
@@ -191,7 +196,7 @@ def test_the_delete_result_document() raises:
 
 
 def test_a_fake_names_its_port_and_stops_when_dropped() raises:
-    var fake = FakeS3.start(S3ServerConfig(String("r"), String("b"), _keys()), 0)
+    var fake = _Fake.start(S3ServerConfig(String("r"), String("b"), _keys()), 0)
     assert_true(fake.port() > 0)
     assert_equal(fake.endpoint(), String("http://127.0.0.1:") + String(Int(fake.port())))
     _ = fake^

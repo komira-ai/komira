@@ -8,7 +8,7 @@ S3 that checks every request's signature.
 | `S3ServerConfig`, `S3AccessKey` | the bucket, region, accepted keys, virtual-host domains and sizes, fixed at start (`config.mojo`) |
 | `S3Handler` | one request: SigV4 through aws_core, the target, the operation, the answer; an http_server `StreamedRequestDispatcher` (`handler.mojo`) |
 | `S3Error`, `s3_error_status`, `error_document` | a refusal, its status, S3's error document (`s3_error.mojo`) |
-| `FakeS3` | the handler over an in-memory store on 127.0.0.1, served from its own thread (`fake.mojo`) |
+| `FakeS3` | the handler over an in-memory store on 127.0.0.1, served from its own thread under the runtime type its caller names (`fake.mojo`) |
 
 What a request may name (`request.mojo`), how a body is checked as it
 passes (`body.mojo`), the listing walk (`listing.mojo`), the object verbs

@@ -11,6 +11,8 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import (
     AWS_CHUNKED_SIGNED,
     AWS_CHUNKED_UNSIGNED_TRAILER,
@@ -28,15 +30,18 @@ from hashing import crc32c_append
 from objectstore.path import Path
 from s3_server import FakeS3, S3AccessKey, S3ServerConfig
 
+# The runtime type the fake serves under: a test program picks it.
+comptime _Fake = FakeS3[BlockingRuntime[NoopSink]]
+
 comptime _KEY_ID = "AKIDEXAMPLE"
 comptime _SECRET = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
 comptime _NOW = 1790000000
 
 
-def _fake(piece_bytes: Int = 1 << 20) raises -> FakeS3:
+def _fake(piece_bytes: Int = 1 << 20) raises -> _Fake:
     var keys = List[S3AccessKey]()
     keys.append(S3AccessKey(String(_KEY_ID), String(_SECRET)))
-    return FakeS3.start(
+    return _Fake.start(
         S3ServerConfig(String("us-east-1"), String("b"), keys^, piece_bytes=piece_bytes, max_xml_bytes=64), _NOW
     )
 
@@ -48,7 +53,7 @@ def _bytes(s: String) -> List[UInt8]:
 
 
 def _put(
-    fake: FakeS3,
+    fake: _Fake,
     target: String,
     body: String,
     extra: List[Header] = List[Header](),
@@ -110,7 +115,7 @@ def _outcome(answer: String) -> String:
     return _status(answer) + " " + _code(answer)
 
 
-def _stored(fake: FakeS3) raises -> Int:
+def _stored(fake: _Fake) raises -> Int:
     return len(fake.store().list_with_delimiter(Path(String(""))).objects)
 
 
@@ -271,10 +276,10 @@ comptime _DOC_SIG2 = "0055627c9e194cb4542bae2aa5492e3c1575bbb81b612b7d234b86a503
 comptime _DOC_SIG3 = "b6c6ea8a5354eaf15b3cb7646744f4275b71ea724fed81ceb9323e279d449df9"
 
 
-def _doc_fake() raises -> FakeS3:
+def _doc_fake() raises -> _Fake:
     var keys = List[S3AccessKey]()
     keys.append(S3AccessKey(String(_DOC_KEY), String(_DOC_SECRET)))
-    return FakeS3.start(S3ServerConfig(String("us-east-1"), String("examplebucket"), keys^, piece_bytes=4096), _DOC_NOW)
+    return _Fake.start(S3ServerConfig(String("us-east-1"), String("examplebucket"), keys^, piece_bytes=4096), _DOC_NOW)
 
 
 def _doc_request(sig2: String) raises -> List[UInt8]:
@@ -323,7 +328,7 @@ def test_a_changed_chunk_signature_is_refused_and_nothing_is_stored() raises:
     _ = fake^.stop()
 
 
-def _trailer_put(fake: FakeS3, key: String, trailer_name: String, trailer_value: String, declared: String = "") raises -> String:
+def _trailer_put(fake: _Fake, key: String, trailer_name: String, trailer_value: String, declared: String = "") raises -> String:
     var body = String("5\r\nhello\r\n6\r\n world\r\n0\r\n") + trailer_name + ":" + trailer_value + "\r\n\r\n"
     var h = List[Header]()
     h.append(Header(String("Content-Encoding"), String("aws-chunked")))

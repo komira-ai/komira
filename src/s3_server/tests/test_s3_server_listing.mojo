@@ -6,20 +6,25 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, Header, SigV4SigningContext, amz_date_from_unix, sigv4_sign_payload_hash
 from crypto import hex_lower_array_32, sha256
 from encoding import hex_encode
 from s3_server import FakeS3, S3AccessKey, S3ServerConfig
+
+# The runtime type the fake serves under: a test program picks it.
+comptime _Fake = FakeS3[BlockingRuntime[NoopSink]]
 
 comptime _KEY_ID = "AKIDEXAMPLE"
 comptime _SECRET = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
 comptime _NOW = 1790000000
 
 
-def _fake() raises -> FakeS3:
+def _fake() raises -> _Fake:
     var keys = List[S3AccessKey]()
     keys.append(S3AccessKey(String(_KEY_ID), String(_SECRET)))
-    return FakeS3.start(S3ServerConfig(String("us-east-1"), String("b"), keys^), _NOW)
+    return _Fake.start(S3ServerConfig(String("us-east-1"), String("b"), keys^), _NOW)
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -29,7 +34,7 @@ def _bytes(s: String) -> List[UInt8]:
 
 
 def _send(
-    fake: FakeS3, method: String, target: String, extra: List[Header] = List[Header](), body: String = ""
+    fake: _Fake, method: String, target: String, extra: List[Header] = List[Header](), body: String = ""
 ) raises -> String:
     """`method target` with the headers `extra` and `body`, header-signed
     with the fake's key; the whole answer."""
@@ -125,14 +130,14 @@ def _keys(answer: String) -> String:
     return out^
 
 
-def _seeded() raises -> FakeS3:
+def _seeded() raises -> _Fake:
     var fake = _fake()
     for key in [String("a/1"), String("a/2"), String("b"), String("c/d/e"), String("sp%20ace")]:
         assert_equal(_status(_send(fake, "PUT", "/b/" + key, body="x")), "200 OK")
     return fake^
 
 
-def _list(fake: FakeS3, query: String) raises -> String:
+def _list(fake: _Fake, query: String) raises -> String:
     return _send(fake, "GET", "/b?list-type=2" + query)
 
 
@@ -178,7 +183,7 @@ def test_a_delimiter_folds_keys_into_common_prefixes() raises:
     _ = fake^.stop()
 
 
-def _walk(fake: FakeS3, query: String) raises -> String:
+def _walk(fake: _Fake, query: String) raises -> String:
     """Every page of a listing joined, each page's keys and prefixes then
     `;`."""
     var out = String("")

@@ -12,6 +12,8 @@
 
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import AwsCredential, FixedClock, StaticCredsSource
 from http_client.client import HttpClientConfig
 from http_core.transport.kernel_tcp import KernelTcpConnector
@@ -20,6 +22,9 @@ from objectstore.path import Path
 from objectstore_s3 import AddressingStyle, S3ConditionalStore, S3Config
 from retry import Backoff, Jitter, RetryPolicy
 from s3_server import FakeS3, S3AccessKey, S3ServerConfig
+
+# The runtime type the fake serves under: a test program picks it.
+comptime _Fake = FakeS3[BlockingRuntime[NoopSink]]
 
 
 comptime ALL_PASS = (
@@ -47,13 +52,13 @@ def _mk_tcp() raises -> KernelTcpConnector:
     return KernelTcpConnector.new()
 
 
-def _fake(bucket: String) raises -> FakeS3:
+def _fake(bucket: String) raises -> _Fake:
     var keys = List[S3AccessKey]()
     keys.append(S3AccessKey(String(_KEY_ID), String(_SECRET)))
-    return FakeS3.start(S3ServerConfig(String("us-east-1"), bucket, keys^), _NOW)
+    return _Fake.start(S3ServerConfig(String("us-east-1"), bucket, keys^), _NOW)
 
 
-def _store(fake: FakeS3, bucket: String) raises -> _Cond:
+def _store(fake: _Fake, bucket: String) raises -> _Cond:
     var config = S3Config(
         "us-east-1",
         endpoint=fake.endpoint(),

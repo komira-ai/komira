@@ -6,6 +6,8 @@
 
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import (
     AwsCredential,
     Header,
@@ -20,15 +22,18 @@ from objectstore.store_ops import STORE_OP_CREATE_UPLOAD, STORE_OP_DELETE, STORE
 from objectstore.types import StoreError
 from s3_server import FakeS3, S3AccessKey, S3ServerConfig
 
+# The runtime type the fake serves under: a test program picks it.
+comptime _Fake = FakeS3[BlockingRuntime[NoopSink]]
+
 comptime _KEY_ID = "AKIDEXAMPLE"
 comptime _SECRET = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
 comptime _NOW = 1790000000
 
 
-def _fake() raises -> FakeS3:
+def _fake() raises -> _Fake:
     var keys = List[S3AccessKey]()
     keys.append(S3AccessKey(String(_KEY_ID), String(_SECRET)))
-    return FakeS3.start(S3ServerConfig(String("us-east-1"), String("b"), keys^), _NOW)
+    return _Fake.start(S3ServerConfig(String("us-east-1"), String("b"), keys^), _NOW)
 
 
 def _bytes(s: String) -> List[UInt8]:
@@ -37,7 +42,7 @@ def _bytes(s: String) -> List[UInt8]:
     return out^
 
 
-def _send(fake: FakeS3, method: String, target: String, body: String = "", checksum: Bool = False) raises -> String:
+def _send(fake: _Fake, method: String, target: String, body: String = "", checksum: Bool = False) raises -> String:
     var headers = List[Header]()
     headers.append(Header(String("Host"), fake.endpoint().replace("http://", "")))
     if checksum:

@@ -2,13 +2,17 @@
 # fake.mojo -- FakeS3: s3_server on a loopback port, for tests of S3 clients
 # =============================================================================
 #
-# `FakeS3.start` binds an http_server on 127.0.0.1, port 0 (the kernel picks
-# it), over objectstore's `SharedInMemoryConditionalStore` behind its
-# `FaultStore`, and serves it
-# from a thread of its own: the one I/O worker of an async_rt runtime the
-# fake owns, stepping `serve_one_iteration_streamed` with an `S3Handler`
-# until it is told to stop. So a client on the test's thread (or on several)
-# can block on its requests to `endpoint()`. Every request is answered as
+# `FakeS3[RT].start` binds an http_server on 127.0.0.1, port 0 (the kernel
+# picks it), over objectstore's `SharedInMemoryConditionalStore` behind its
+# `FaultStore`, and serves it from a thread of its own (an async_rt
+# `NamedThread` the fake owns), stepping `serve_one_iteration_streamed` with
+# an `S3Handler` until it is told to stop. So a client on the test's thread
+# (or on several) can block on its requests to `endpoint()`. The fake never
+# picks a runtime (docs/design/work_stealing_runtime.md, "A library never
+# picks or starts a runtime"): `RT` is the runtime type its caller, a test
+# program, serves under, as http_server's `serve_one_iteration_streamed`
+# takes it; it is generic over `Runtime`, whose `Sink` that call requires to
+# be `NoopSink`. Every request is answered as
 # s3_server answers it, with its signature checked against the configured
 # keys at the fixed time `now_unix_seconds` the fake was started with.
 #
@@ -22,8 +26,9 @@
 # request early does. `stop` ends the serving thread and gives the number
 # of requests it answered, or raises what stopped the thread. The serving
 # thread runs until its stop flag is raised: by `stop`, or by a fake dropped
-# without `stop`, whose `_Lane` raises the flag before its runtime joins the
-# thread, so a test that fails early does not leave the thread serving.
+# without `stop`, whose `_StopOnDrop` raises the flag; the thread, not
+# joined, is then detached and ends at its next poll, so a test that fails
+# early does not leave the thread serving.
 #
 # Bounds: the serving thread polls at most `_POLL_US` at a time and gives a
 # body `_BODY_IDLE_MS` per byte; `exchange` waits at most `_ANSWER_WAIT_MS`
@@ -35,12 +40,11 @@ from std.memory import ArcPointer
 from std.sys.info import CompilationTarget
 
 from async_rt.ops.waker_sink import NoopSink
-from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, BACKEND_MOCK, Reactor
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.reactor.socket_io import try_io_read
 from async_rt.reactor.socket_setup import wait_readable
-from async_rt.runtime.blocking_runtime import BlockingRuntime
-from async_rt.runtime.io_lane import IoTicket, IoWork, submit_blocking
-from async_rt.runtime.runtime import PLACEMENT_FIXED, PerCoreAsyncRuntime
+from async_rt.runtime.named_thread import NamedThread, ThreadBody
+from async_rt.runtime.runtime_trait import Runtime
 from async_rt.runtime.tcp_stream import TcpStream
 from atomic_alias import AtomicI64
 from aws_core import FixedClock
@@ -57,6 +61,7 @@ comptime _POLL_US: Int32 = 5_000
 comptime _BODY_IDLE_MS = 10_000
 comptime _ANSWER_WAIT_MS = 30_000
 comptime _READ_BYTES = 1024
+comptime _THREAD_NAME = "s3-fake"
 
 comptime FakeStore = FaultStore[SharedInMemoryConditionalStore]
 """The fake's store: an in-memory store behind objectstore's FaultStore."""
@@ -75,7 +80,7 @@ def _noop_sink() -> NoopSink:
     return NoopSink(_placeholder=UInt8(0))
 
 
-struct _ServeLoop(IoWork):
+struct _ServeLoop[RT: Runtime](ThreadBody):
     """The serving thread's work (module header)."""
 
     var server: HttpServer[NoopGrpcDispatch]
@@ -89,24 +94,19 @@ struct _ServeLoop(IoWork):
 
     def run(mut self) raises:
         while self.flag[].stop.load() == Int64(0):
-            _ = serve_one_iteration_streamed[FakeHandler, BlockingRuntime[NoopSink]](
+            _ = serve_one_iteration_streamed[FakeHandler, Self.RT](
                 self.server, self.handler, _POLL_US, _BODY_IDLE_MS
             )
 
 
-struct _Lane(Movable):
-    """The runtime whose I/O worker serves, and the stop flag, which is
-    raised before the runtime joins its threads (module header)."""
+struct _StopOnDrop(Movable):
+    """The serving thread's stop flag, raised when the fake is dropped
+    (module header)."""
 
     var flag: ArcPointer[_StopFlag]
-    var runtime: PerCoreAsyncRuntime[NoopSink]
 
-    def __init__(out self) raises:
+    def __init__(out self):
         self.flag = ArcPointer[_StopFlag](_StopFlag())
-        self.runtime = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
-        self.runtime.attach_workers(1, _noop_sink, BACKEND_MOCK)
-        self.runtime.attach_io_workers(1, _noop_sink, BACKEND_MOCK)
-        self.runtime.start()
 
     def raise_stop(self):
         _ = self.flag[].stop.fetch_add(Int64(1))
@@ -160,34 +160,40 @@ def _send_all(mut stream: TcpStream, mut reactor: Reactor[NoopSink], request: Li
         sent += Int(stream.write[NoopSink](reactor, Span(request)[sent:]))
 
 
-struct FakeS3(Movable):
-    """An s3_server on a loopback port over an in-memory store (module header)."""
+struct FakeS3[RT: Runtime](Movable):
+    """An s3_server on a loopback port over an in-memory store, served
+    under the runtime type `RT` its caller picks (module header)."""
 
-    var _lane: _Lane
-    var _ticket: Optional[IoTicket[_ServeLoop]]
+    var _stop: _StopOnDrop
+    var _thread: Optional[NamedThread[_ServeLoop[Self.RT]]]
     var _port: UInt16
     var _store: FakeStore
 
     def __init__(
-        out self, var lane: _Lane, var ticket: IoTicket[_ServeLoop], port: UInt16, var store: FakeStore
+        out self,
+        var stop: _StopOnDrop,
+        var thread: NamedThread[_ServeLoop[Self.RT]],
+        port: UInt16,
+        var store: FakeStore,
     ):
-        self._lane = lane^
-        self._ticket = Optional[IoTicket[_ServeLoop]](ticket^)
+        self._stop = stop^
+        self._thread = Optional[NamedThread[_ServeLoop[Self.RT]]](thread^)
         self._port = port
         self._store = store^
 
     @staticmethod
-    def start(var config: S3ServerConfig, now_unix_seconds: Int) raises -> FakeS3:
+    def start(var config: S3ServerConfig, now_unix_seconds: Int) raises -> FakeS3[Self.RT]:
         """Serve `config` from a new thread, over an empty store, with every
         signature checked at the time `now_unix_seconds`."""
         var store = FakeStore(SharedInMemoryConditionalStore())
         var server = HttpServer(config=HttpServerConfig.default_ephemeral(), router=Router())
         var port = server.local_port()
         var handler = FakeHandler(config^, store.clone(), FixedClock(now_unix_seconds))
-        var lane = _Lane()
-        var sub = submit_blocking(lane.runtime.dispatcher(), _ServeLoop(server^, handler^, lane.flag))
-        var ticket = sub.take_ticket()
-        return FakeS3(lane^, ticket^, port, store^)
+        var stop = _StopOnDrop()
+        var thread = NamedThread[_ServeLoop[Self.RT]](
+            String(_THREAD_NAME), _ServeLoop[Self.RT](server^, handler^, stop.flag)
+        )
+        return FakeS3[Self.RT](stop^, thread^, port, store^)
 
     def port(self) -> UInt16:
         return self._port
@@ -253,8 +259,7 @@ struct FakeS3(Movable):
 
     def stop(var self) raises -> Int:
         """Stop serving; the number of requests answered."""
-        self._lane.raise_stop()
-        var ticket = self._ticket.take()
-        var loop = ticket^.wait()
-        self._lane.runtime.shutdown()
+        self._stop.raise_stop()
+        var thread = self._thread.take()
+        var loop = thread.join()
         return loop.handler.requests

@@ -98,7 +98,7 @@ assert_equal(
 
 ## FakeS3
 
-`FakeS3.start(config, now_unix_seconds)` serves the configuration on
+`FakeS3[RT].start(config, now_unix_seconds)` serves the configuration on
 127.0.0.1 (the kernel picks the port) from a thread of its own, over an
 empty in-memory store, and checks every signature at the fixed time it was
 given. A client is pointed at `endpoint()`; `store()` is a handle on the
@@ -106,16 +106,20 @@ objects it serves; `faults()` is objectstore's `FaultStore` in front of
 them, to fail chosen store calls (answered as s3_server answers that
 store's refusal) and count them; `exchange(bytes)` sends one request
 written by hand and gives back the whole answer; `stop()` ends the thread
-and gives the number of requests answered:
+and gives the number of requests answered. The fake never picks a runtime:
+the program that uses it names the runtime type `RT` it serves under (here
+`BlockingRuntime[NoopSink]`), as a library takes its runtime from its caller:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from objectstore import STORE_OP_GET, Path
 from s3_server import FakeS3, S3AccessKey, S3ServerConfig
 
 var keys = List[S3AccessKey]()
 keys.append(S3AccessKey(String("AKIDEXAMPLE"), String("wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY")))
-var fake = FakeS3.start(S3ServerConfig(String("us-east-1"), String("photos"), keys^), 1790000000)
+var fake = FakeS3[BlockingRuntime[NoopSink]].start(S3ServerConfig(String("us-east-1"), String("photos"), keys^), 1790000000)
 assert_true(fake.endpoint().startswith("http://127.0.0.1:"))
 
 var request = String("GET /photos/a.jpg HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\n\r\n")

@@ -11,6 +11,8 @@
 
 from std.testing import assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
 from aws_core import (
     AwsCredential,
     FixedClock,
@@ -28,6 +30,9 @@ from objectstore_s3 import AddressingStyle, S3ConditionalStore, S3Config
 from retry import Backoff, Jitter, RetryPolicy
 from s3_server import FakeS3, S3AccessKey, S3ServerConfig
 
+# The runtime type the fake serves under: a test program picks it.
+comptime _Fake = FakeS3[BlockingRuntime[NoopSink]]
+
 
 comptime _KEY_ID = "AKIDEXAMPLE"
 comptime _SECRET = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
@@ -44,13 +49,13 @@ def _mk_tcp() raises -> KernelTcpConnector:
     return KernelTcpConnector.new()
 
 
-def _fake(bucket: String) raises -> FakeS3:
+def _fake(bucket: String) raises -> _Fake:
     var keys = List[S3AccessKey]()
     keys.append(S3AccessKey(String(_KEY_ID), String(_SECRET)))
-    return FakeS3.start(S3ServerConfig(String("us-east-1"), bucket, keys^), _NOW)
+    return _Fake.start(S3ServerConfig(String("us-east-1"), bucket, keys^), _NOW)
 
 
-def _store(fake: FakeS3, bucket: String, secret: String) raises -> _Cond:
+def _store(fake: _Fake, bucket: String, secret: String) raises -> _Cond:
     var config = S3Config(
         "us-east-1",
         endpoint=fake.endpoint(),
@@ -75,7 +80,7 @@ def _text(b: List[UInt8]) -> String:
     return String(unsafe_from_utf8=Span(b))
 
 
-def _signed_get(fake: FakeS3, target: String) raises -> String:
+def _signed_get(fake: _Fake, target: String) raises -> String:
     """A GET of `target`, header-signed with the fake's key as an S3 client
     signs it, as the text sent on the wire."""
     var host = fake.endpoint().replace("http://", "")
