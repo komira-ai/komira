@@ -9,10 +9,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # engine.
 #
 # The welded tests (each file's header says what each case holds):
-#   test_hive_scan   the Hive queries of komira_multifile_scan_conformance's
-#                    test_hive_scan, over the same files and held to the same
-#                    answers, which are that package's `:files` and
-#                    `:answers`; the wrong-row stand-in fails every one of them.
+#   test_hive_scan   a glob registered over a Hive tree: the h_* queries of
+#                    komira_multifile_scan_conformance's `:answers` over its
+#                    `:files`; the wrong-row stand-in fails every one of them.
 _MULTIFILE = "//src/tests/conformance/komira_multifile_scan_conformance:"
 
 mojo_library(

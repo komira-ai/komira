@@ -1,6 +1,6 @@
 -- answers.tsv: DuckDB's answer to each query of the multi-file scan tests, one row
 -- per result row: the block's name, the query text the test runs through
--- run_sql (the blocks g_* are read through SQL text the test builds itself, since
+-- libkomira (the blocks g_* are read through SQL text the test builds itself, since
 -- it holds the file paths), the row's position and the row as its cells
 -- joined by '|' (a DATE as its days since 1970-01-01, a DECIMAL as DuckDB casts
 -- it, a count and a sum as integers). dir3, dir02, hv and hv_off are views

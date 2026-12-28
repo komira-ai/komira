@@ -2,11 +2,10 @@
 # A Hive tree registered by a glob and read by libkomira, against DuckDB
 # =============================================================================
 #
-# The queries, files and answers are those of
-# komira_multifile_scan_conformance's test_hive_scan, which runs them through
-# `run_sql` in its own process. Here the SQL text is bound in this process and
-# its plan bytes run through the published libkomira, loaded by file name; no
-# engine code is imported.
+# The queries, files and answers are built by komira_multifile_scan_conformance
+# (its oracle/). The SQL text is bound in this process and its plan bytes run
+# through the published libkomira, loaded by file name; no engine code is
+# imported.
 #
 # The tree is hive/yr=<int>/tag=<string>/dt=<date>/part-0.parquet: four leaf
 # files, and the directory order (yr, tag, dt) is not the key order (dt, tag, yr).
