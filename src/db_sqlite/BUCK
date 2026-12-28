@@ -76,7 +76,8 @@ mojo_library(
         "tests/test_sqlite_reader_where.mojo",
         # The writer's refusals and failures by whole message: a refused path,
         # type or frame, a STRICT table's cast failure, each constraint kind at
-        # its row, an unwritable file, and the pure result-code mapping.
+        # its row, an unwritable file, a COMMIT refused as busy removing the
+        # file the write created, and the pure result-code mapping.
         "tests/test_sqlite_writer_failures.mojo",
         # The four write modes on a missing file, a missing table and an
         # existing table, one prepared INSERT over many batches, the rollback

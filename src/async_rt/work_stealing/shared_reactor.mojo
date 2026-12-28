@@ -15,7 +15,8 @@
 #
 #   bits  0-15   readiness tick: one more at each event; it wraps
 #   bits 16-19   readiness: READY_READ, READY_WRITE, READY_HUP, READY_ERROR
-#   bits 20-21   state: FREE or ACTIVE
+#   bits 20-21   state: FREE, ACTIVE, or FILLING (a completion entry whose
+#                result is being written)
 #   bits 32-63   generation: one more each time the entry is freed
 #
 # Every change to the word is one compare-and-swap of the whole word, so a
@@ -53,6 +54,16 @@
 #          then frees the entry with a compare-and-swap that sets FREE and
 #          adds 1 to the generation. The descriptor's owner closes it after
 #          that, never before.
+#
+# A completion entry (`_Completion`) is an entry with no descriptor, for a
+# wait whose result comes from another thread: the blocking pool
+# (blocking_pool.mojo). The producer moves it from ACTIVE to FILLING with a
+# compare-and-swap that also checks the generation (`_fill_begin`), writes
+# the result, then sets ACTIVE with READY_READ, "result ready", one more tick
+# (`_fill_end`), and takes the read waiter. A compare-and-swap that fails
+# means the entry was freed, and perhaps taken again: the producer drops the
+# result. Freeing an entry waits while it is FILLING, so a result never lands
+# in an entry that has a new owner.
 #
 # The cooperative budget: a try that does not get EAGAIN spends one unit of
 # the step's `StepIo`; a try made with the budget spent does not run and
@@ -120,6 +131,7 @@ from async_rt.reactor.socket_io import (
 from async_rt.runtime.wake_primitives import (
     OP_ID_WAKE_EVENTFD,
     close_eventfd,
+    cpu_pause,
     create_eventfd,
     drain_eventfd,
     write_eventfd,
@@ -178,7 +190,9 @@ struct IoAttempt(Copyable, ImplicitlyCopyable, Movable):
 
 struct RegistrationLimitError(Copyable, Movable, Writable):
     """The registration table is full: `max_registrations` entries are in
-    use. `SharedReactor.register` raises with this error's message."""
+    use. `SharedReactor.register` raises with this error's message, and so
+    does `BlockingPool.spawn_blocking` (blocking_pool.mojo), whose completion
+    entry is one of the table's."""
 
     var max_registrations: Int
 
@@ -214,6 +228,7 @@ comptime _GEN_SHIFT: UInt64 = 32
 comptime _GEN_MASK: UInt64 = 0xFFFF_FFFF
 comptime _FREE: UInt64 = 0
 comptime _ACTIVE: UInt64 = 1
+comptime _FILLING: UInt64 = 2
 
 
 def _tick(word: UInt64) -> UInt16:
@@ -499,10 +514,14 @@ def _entry_generation(state: ArcPointer[_ReactorState], index: Int) -> UInt64:
 
 def _release_entry(mut state: ArcPointer[_ReactorState], index: Int):
     """Free entry `index`: FREE, the next generation, no readiness and no
-    waiter; then back on the free stack."""
+    waiter; then back on the free stack. Waits while the entry is FILLING:
+    a producer that has begun to write a result ends its write first."""
     ref entry = state[].entries.get_mut_interior(index)
     while True:
         var cur = entry.word[].load()
+        if _entry_state(cur) == _FILLING:
+            cpu_pause()
+            continue
         var next = _pack(_generation(cur) + 1, _FREE, UInt64(0), UInt64(_tick(cur)))
         var expected = cur
         if entry.word[].compare_exchange(expected, next):
@@ -620,6 +639,60 @@ struct SharedReactor(Movable):
         )
 
     # -- for the runtime ------------------------------------------------------
+
+    def _take_completion(mut self) raises -> _Completion:
+        """A completion entry, ACTIVE with no result, for as long as the
+        returned `_Completion` lives. Raises with `RegistrationLimitError`'s
+        message when every entry is in use."""
+        var taken = _take_entry(self._state)
+        _ = self._state[].registrations[].fetch_add(Int64(1))
+        return _Completion(
+            ArcPointer[_ReactorState](copy=self._state),
+            taken,
+            _entry_generation(self._state, taken),
+        )
+
+    def _fill_begin(mut self, index: Int, generation: UInt64) -> Bool:
+        """Begin to write the result of completion entry `index`: ACTIVE to
+        FILLING with one compare-and-swap, if the entry is still of
+        `generation`. False, and no change, when it was freed (and perhaps
+        taken again): the result is dropped. The caller writes the result,
+        then calls `_fill_end`, with no wait in between."""
+        ref entry = self._state[].entries.get_mut_interior(index)
+        while True:
+            var cur = entry.word[].load()
+            if _generation(cur) != generation or _entry_state(cur) != _ACTIVE:
+                return False
+            var expected = cur
+            if entry.word[].compare_exchange(
+                expected,
+                _pack(generation, _FILLING, _readiness(cur), UInt64(_tick(cur))),
+            ):
+                return True
+
+    def _fill_end(mut self, index: Int, mut woken: List[UInt64]):
+        """End the write `_fill_begin` began: ACTIVE with READY_READ and one
+        more tick, then move the read waiter's token, if any, to `woken`.
+
+        The bit is set before the token is taken, so a park that stores its
+        token first sees the bit, or leaves the token for this call. The
+        owner may free the entry, and another task take it and park, between
+        the two: the token taken is then the new owner's, whose wake finds
+        nothing new, and its step polls and parks again, as after any wake
+        that comes while nothing is ready."""
+        ref entry = self._state[].entries.get_mut_interior(index)
+        while True:
+            var cur = entry.word[].load()
+            var next = _pack(
+                _generation(cur),
+                _ACTIVE,
+                _readiness(cur) | READY_READ,
+                UInt64(_tick(cur)) + 1,
+            )
+            var expected = cur
+            if entry.word[].compare_exchange(expected, next):
+                break
+        _take_waiter(entry.read_waiter[], woken)
 
     def _try_take_driver(mut self, holder: Int) -> Bool:
         """Take the driver for `holder` if no one holds it."""
@@ -822,3 +895,63 @@ struct Registration(Movable):
     def _tick(self) -> UInt16:
         """The readiness tick of the entry now."""
         return _tick(self._state[].entries.get_mut_interior(self._index).word[].load())
+
+
+# -----------------------------------------------------------------------------
+# A completion entry
+# -----------------------------------------------------------------------------
+
+
+struct _Completion(Movable):
+    """One completion entry of the table, from `_take_completion` until it is
+    dropped: the wait for a result that another thread writes
+    (`_fill_begin`, `_fill_end`). Dropping it frees the entry, after any
+    write that has begun."""
+
+    var _state: ArcPointer[_ReactorState]
+    var _index: Int
+    var _generation: UInt64
+
+    def __init__(
+        out self,
+        var state: ArcPointer[_ReactorState],
+        index: Int,
+        generation: UInt64,
+    ):
+        self._state = state^
+        self._index = index
+        self._generation = generation
+
+    def __deinit__(deinit self):
+        _release_entry(self._state, self._index)
+        _ = self._state[].registrations[].fetch_sub(Int64(1))
+
+    def op_id(self) -> Int64:
+        """The op id of this entry."""
+        return _op_id(self._generation, self._index)
+
+    def index(self) -> Int:
+        return self._index
+
+    def generation(self) -> UInt64:
+        return self._generation
+
+    def is_ready(self) -> Bool:
+        """Whether the result has been written (`_fill_end`)."""
+        var word = self._state[].entries.get_mut_interior(self._index).word[].load()
+        return (_readiness(word) & READY_READ) != UInt64(0)
+
+    def park(mut self, waiter: UInt64) -> Bool:
+        """Leave `waiter` in the read waiter field until the result comes.
+        True when it is parked: the result is not written yet, and
+        `_fill_end` takes the token. False when the result is there already:
+        the token is cleared again, and the caller takes the result now. The
+        token is stored before the ready bit is read, and `_fill_end` sets
+        the bit before it takes the token, so one of the two always sees the
+        other."""
+        ref entry = self._state[].entries.get_mut_interior(self._index)
+        entry.read_waiter[].store(waiter)
+        if not self.is_ready():
+            return True
+        _clear_own_waiter(entry.read_waiter[], waiter)
+        return False

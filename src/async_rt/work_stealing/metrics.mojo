@@ -15,8 +15,8 @@
 #
 # The driver, registration and budget counters came with the shared reactor;
 # the reactor's own are read from its atomics (shared_reactor.mojo). The
-# design's blocking-pool counters come with the step that builds the pool,
-# as new fields.
+# blocking-pool counters came with the pool, and are read from its atomics
+# (blocking_pool.mojo).
 # =============================================================================
 
 from std.bit import count_leading_zeros
@@ -78,6 +78,12 @@ struct WorkerMetrics(Copyable, Movable):
 struct WorkStealingMetrics(Copyable, Movable):
     """A snapshot of a `WorkStealingRuntime`'s counters."""
 
+    var blocking_busy: Int
+    """Blocking-pool threads running a job now."""
+    var blocking_queue_depth: Int
+    """Jobs waiting in the blocking queue."""
+    var blocking_refused: Int
+    """Jobs refused because the blocking queue was full."""
     var driver_events: Int
     """Events of registrations that driver polls returned (a wake of the
     driver is not one)."""

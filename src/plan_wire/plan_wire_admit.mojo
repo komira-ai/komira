@@ -385,8 +385,9 @@ struct PlanWireVersionSet(Copyable, Movable, Deinitable):
         return (self._mask & (UInt32(1) << v)) != 0
 
     def render(self) -> String:
-        """`{4, 5, 6, 7, 8}` — for the refusal message. A reader that says only "wrong
-        version" tells a frontend author nothing about what to write."""
+        """`{4, 5, 6, 7, 8}` — for the refusal message. A reader that says
+        only "wrong version" tells a frontend author nothing about what to
+        write."""
         var out = String("{")
         var first = True
         for v in range(32):
@@ -715,8 +716,9 @@ target declares 8 whether or not a scan carries an access (a database target
 carries no partition columns). The prescan cannot see field 14, which is inside
 field 3, so the floor is enforced after the decode (`_decode_envelope`) with the
 same `PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED` token. A reader that speaks
-only `{4, 5, 6, 7}` refuses version 8 by `PLAN_WIRE_VERSION_MISMATCH` before it reads
-the arm, and that is what keeps it from running the query and writing no row."""
+only `{4, 5, 6, 7}` refuses version 8 by `PLAN_WIRE_VERSION_MISMATCH` before it
+reads the arm, and that is what keeps it from running the query and writing no
+row."""
 
 
 def plan_wire_admit(bytes: List[UInt8], accepted: PlanWireVersionSet) raises:
