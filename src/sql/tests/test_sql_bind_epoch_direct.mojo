@@ -11,9 +11,11 @@
 #      EXTRACT_EPOCH_US (30).
 #   2. `epoch_ms` of an integer is the other DuckDB overload, the same
 #      lowering as `make_timestamp_ms` (an INT32 is widened first).
-#   3. An integer operand of `epoch` / `epoch_us`, a float, a string, an
-#      untyped NULL and a wrong argument count are refused by name.
-#   4. `date_part('epoch', x)` and `EXTRACT(epoch FROM x)` bind to the same
+#   3. An integer operand of `epoch` / `epoch_us`, a float, a string and a
+#      wrong argument count are refused by name.
+#   4. An untyped NULL: `epoch_ms(NULL)` is a NULL TIMESTAMP, as in DuckDB;
+#      `epoch(NULL)` and `epoch_us(NULL)` are refused, as DuckDB refuses them.
+#   5. `date_part('epoch', x)` and `EXTRACT(epoch FROM x)` bind to the same
 #      EXTRACT_EPOCH node as `epoch(x)`.
 
 from std.testing import TestSuite, assert_equal
@@ -160,27 +162,43 @@ def test_an_integer_has_no_epoch_or_epoch_us_overload() raises:
     """DuckDB refuses epoch(42) and epoch_us(42::BIGINT) at bind; so does this."""
     _check(
         "SELECT epoch(k) FROM t",
-        "ERR: SQL not supported: `epoch` takes a TIMESTAMP or a DATE, but this argument is of type int64. The TIME and INTERVAL overloads DuckDB also has are not served, and an untyped NULL matches more than one overload: cast it, as in `NULL::TIMESTAMP`.",
+        "ERR: SQL not supported: `epoch` takes a TIMESTAMP or a DATE, but this argument is of type int64. The TIME and INTERVAL overloads DuckDB also has are not served.",
     )
     _check(
         "SELECT epoch_us(k) FROM t",
-        "ERR: SQL not supported: `epoch_us` takes a TIMESTAMP or a DATE, but this argument is of type int64. The TIME and INTERVAL overloads DuckDB also has are not served, and an untyped NULL matches more than one overload: cast it, as in `NULL::TIMESTAMP`.",
+        "ERR: SQL not supported: `epoch_us` takes a TIMESTAMP or a DATE, but this argument is of type int64. The TIME and INTERVAL overloads DuckDB also has are not served.",
     )
 
 
 def test_other_operands_are_refused_by_type() raises:
-    """A float, a string and an untyped NULL are refused, naming the type."""
+    """A float and a string are refused, naming the type."""
     _check(
         "SELECT epoch_ms(v) FROM t",
-        "ERR: SQL not supported: `epoch_ms` takes a TIMESTAMP, a DATE, or a BIGINT millisecond count, but this argument is of type float64. The TIME and INTERVAL overloads DuckDB also has are not served, and an untyped NULL matches more than one overload: cast it, as in `NULL::TIMESTAMP`.",
+        "ERR: SQL not supported: `epoch_ms` takes a TIMESTAMP, a DATE, or a BIGINT millisecond count, but this argument is of type float64. The TIME and INTERVAL overloads DuckDB also has are not served.",
     )
     _check(
         "SELECT epoch(s) FROM t",
-        "ERR: SQL not supported: `epoch` takes a TIMESTAMP or a DATE, but this argument is of type string. The TIME and INTERVAL overloads DuckDB also has are not served, and an untyped NULL matches more than one overload: cast it, as in `NULL::TIMESTAMP`.",
+        "ERR: SQL not supported: `epoch` takes a TIMESTAMP or a DATE, but this argument is of type string. The TIME and INTERVAL overloads DuckDB also has are not served.",
+    )
+
+
+def test_an_untyped_null_is_served_only_where_duckdb_picks_an_overload() raises:
+    """DuckDB v1.5.5 answers epoch_ms(NULL) with a NULL TIMESTAMP (the BIGINT
+    overload) and refuses epoch(NULL) and epoch_us(NULL) as ambiguous: the
+    first lowers as epoch_ms(NULL::BIGINT), the other two are refused by
+    name, not with the generic bare-NULL refusal."""
+    _check(
+        "SELECT epoch_ms(NULL) AS a FROM t",
+        "Project(exprs=[Alias(Cast(Cast(Literal(ScalarValue(null, int64)), int64, arrow=timestamp[ms]), int64, arrow=timestamp[us]), \"a\")])\n"
+        + _SCAN,
+    )
+    _check(
+        "SELECT epoch(NULL) FROM t",
+        "ERR: SQL not supported: `epoch` of an untyped NULL matches more than one of DuckDB's overloads (TIMESTAMP, DATE, TIME, INTERVAL), so DuckDB refuses it too: cast it, as in `epoch(NULL::TIMESTAMP)`.",
     )
     _check(
         "SELECT epoch_us(NULL) FROM t",
-        "ERR: SQL not supported: `epoch_us` takes a TIMESTAMP or a DATE, but this argument is of type null. The TIME and INTERVAL overloads DuckDB also has are not served, and an untyped NULL matches more than one overload: cast it, as in `NULL::TIMESTAMP`.",
+        "ERR: SQL not supported: `epoch_us` of an untyped NULL matches more than one of DuckDB's overloads (TIMESTAMP, DATE, TIME, INTERVAL), so DuckDB refuses it too: cast it, as in `epoch_us(NULL::TIMESTAMP)`.",
     )
 
 

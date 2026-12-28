@@ -13,7 +13,7 @@ from plan_expr.expr_walk import (
     PlanColRefFields, walk_expr_field,
 )
 from plan_expr.scalar_value import ScalarValue
-from sql.sql_ast import SqlExpr
+from sql.sql_ast import SX_NULL, SqlExpr
 from sql.sql_bind_civil import bind_make_timestamp_parts
 from sql.sql_bind_expr import _bind_scalar
 from sql.sql_bind_scope import (
@@ -246,9 +246,15 @@ def _bind_epoch_count(
     `EXTRACT_EPOCH` / `_EPOCH_MS` / `_EPOCH_US`. An integer operand of
     `epoch_ms` lowers exactly as `make_timestamp_ms` does. Every other operand
     is refused here, naming its type: DuckDB's TIME, TIME WITH TIME ZONE and
-    INTERVAL overloads are not served, an integer has no `epoch` or
-    `epoch_us` overload in DuckDB either, and an untyped NULL is ambiguous
-    between the overloads.
+    INTERVAL overloads are not served, and an integer has no `epoch` or
+    `epoch_us` overload in DuckDB either.
+
+    An untyped NULL follows DuckDB v1.5.5 (measured): `epoch_ms(NULL)` takes
+    the BIGINT overload and answers a NULL TIMESTAMP, so it lowers as
+    `epoch_ms(NULL::BIGINT)`; `epoch(NULL)` and `epoch_us(NULL)` are a Binder
+    Error there ("Could not choose a best candidate function"), so they are
+    refused here, before the generic bare-NULL refusal `_bind_scalar` would
+    give.
     """
     ref cargs = sx._call.value().args
     var n = len(cargs)
@@ -257,6 +263,19 @@ def _bind_epoch_count(
         raise Error(
             "SQL bind error: `" + fname + "` takes exactly ONE argument — a"
             " TIMESTAMP or DATE — but got " + String(n) + "."
+        )
+    if cargs[0].tag == SX_NULL:
+        if dsg == DSG_EPOCH_MS:
+            return _relabel_tick_count(
+                Expr.literal(ScalarValue.null(DType.int64)),
+                ArrowType.INT64,
+                DSG_MAKE_TS_MS,
+            )
+        raise Error(
+            "SQL not supported: `" + fname + "` of an untyped NULL matches"
+            " more than one of DuckDB's overloads (TIMESTAMP, DATE, TIME,"
+            " INTERVAL), so DuckDB refuses it too: cast it, as in"
+            " `" + fname + "(NULL::TIMESTAMP)`."
         )
     var child = _bind_scalar(cargs[0], schema, scope, catalog, cte_scope, prebound)
     var missing = String("")
@@ -275,8 +294,7 @@ def _bind_epoch_count(
     raise Error(
         "SQL not supported: `" + fname + "` takes " + takes + ", but this"
         " argument is of type " + String(at) + ". The TIME and INTERVAL"
-        " overloads DuckDB also has are not served, and an untyped NULL"
-        " matches more than one overload: cast it, as in `NULL::TIMESTAMP`."
+        " overloads DuckDB also has are not served."
     )
 
 

@@ -156,7 +156,7 @@ enum_last	FNK_REFUSED	_R_ENUMT	-	0	probe:refused_bind
 enum_range	FNK_REFUSED	_R_ENUMT	-	0	probe:refused_bind
 enum_range_boundary	FNK_REFUSED	_R_ENUMT	-	0	probe:refused_bind
 epoch	FNK_DESUGAR	-	yes	4	equal:4
-epoch_ms	FNK_DESUGAR	-	yes	6	equal:6
+epoch_ms	FNK_DESUGAR	-	yes	7	equal:7
 epoch_ns	FNK_REFUSED	_R_EPOCHCONV	-	0	probe:refused_bind
 epoch_us	FNK_DESUGAR	-	-	5	equal:5
 equi_width_bins	FNK_REFUSED	_R_LISTCTOR	-	0	probe:refused_bind
