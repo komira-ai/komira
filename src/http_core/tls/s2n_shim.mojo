@@ -935,13 +935,13 @@ struct TlsConfig(Copyable, Movable, Deinitable):
         # its static table and stores a pointer to the STATIC policy
         # struct on the config; it does not retain the `version` buffer.
         # The String borrow is held alive across the external_call via the
-        # `version_local` rebind (as_c_string_slice is mutating; can't be
-        # called on a function-arg rvalue). `as_c_string_slice().unsafe_ptr()`
+        # `version_local` rebind (as_c_string_span is mutating; can't be
+        # called on a function-arg rvalue). `as_c_string_span().ptr()`
         # returns Int8*; s2n's `const char *version` matches that ABI. We
         # bitcast to UInt8 to satisfy our typed FFI binding's UInt8*
         # signature (same pattern as add_trust_pem / set_server_name).
         var version_local = version
-        var version_ptr = version_local.as_c_string_slice().unsafe_ptr(
+        var version_ptr = version_local.as_c_string_span().ptr(
         ).bitcast[UInt8]().unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
         var rc = s2n_config_set_cipher_preferences(
             self._handle[]._raw, version_ptr
@@ -1031,7 +1031,7 @@ struct TlsConfig(Copyable, Movable, Deinitable):
 
         `pem` must be a NUL-terminated PEM-encoded cert. The String
         type stores its bytes with a trailing NUL (per Mojo's String
-        contract), so we pass `as_c_string_slice().unsafe_ptr()`
+        contract), so we pass `as_c_string_span().ptr()`
         directly.
 
         Raises on s2n FFI failure (malformed PEM, OOM, etc).
@@ -1040,7 +1040,7 @@ struct TlsConfig(Copyable, Movable, Deinitable):
         # its config arena before returning, so the `pem` String can be
         # released after this call. The String borrow is alive across
         # the external_call.
-        # `as_c_string_slice().unsafe_ptr()` returns `UnsafePointer[Int8]`
+        # `as_c_string_span().ptr()` returns `UnsafePointer[Int8]`
         # (the C `char *` ABI); s2n's `const char *pem` expects the same
         # byte ABI. We bitcast to `UInt8` to match our typed FFI binding
         # signature (which uses UInt8 throughout for consistency with
@@ -1048,7 +1048,7 @@ struct TlsConfig(Copyable, Movable, Deinitable):
         # Order: unsafe_mut_cast[True]() BEFORE unsafe_origin_cast
         # (matches existing _span_ptr / load_cert pattern).
         var pem_local = pem
-        var pem_ptr = pem_local.as_c_string_slice().unsafe_ptr(
+        var pem_ptr = pem_local.as_c_string_span().ptr(
         ).bitcast[UInt8]().unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
         var rc = s2n_config_add_pem_to_trust_store(
             self._handle[]._raw, pem_ptr
@@ -1314,14 +1314,14 @@ struct TlsConnection(Movable, Deinitable):
         """
         # SAFETY: synchronous FFI call. s2n copies the bytes synchronously;
         # the `host` String borrow is alive across the external_call via
-        # the `host_local` rebind (as_c_string_slice is mutating; can't
+        # the `host_local` rebind (as_c_string_span is mutating; can't
         # be called on a function-arg rvalue).
-        # `as_c_string_slice().unsafe_ptr()` returns Int8*; s2n's
+        # `as_c_string_span().ptr()` returns Int8*; s2n's
         # `const char *server_name` matches that ABI. We bitcast to
         # UInt8 to satisfy our typed FFI binding's UInt8* signature
         # (same pattern as TlsConfig.add_trust_pem above).
         var host_local = host
-        var host_ptr = host_local.as_c_string_slice().unsafe_ptr(
+        var host_ptr = host_local.as_c_string_span().ptr(
         ).bitcast[UInt8]().unsafe_mut_cast[False]().unsafe_origin_cast[_S2N_FFI_ORIGIN]()
         var rc = s2n_set_server_name(self._handle[]._raw, host_ptr)
         if rc != S2N_SUCCESS:

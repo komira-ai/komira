@@ -78,7 +78,7 @@ def _open_fd(path: String) -> Int32:
     # syscall; the kernel copies the path and the pointer does not escape.
     return external_call["komira_openat_creat", Int32](
         _at_fdcwd(),
-        p.as_c_string_slice().unsafe_ptr(),
+        p.as_c_string_span().ptr(),
         _O_WRONLY | _o_creat() | _o_trunc(),
         Int32(0o644),
     )
@@ -230,8 +230,8 @@ def _fsync_case() raises:
     # SAFETY: both NUL-terminated views are owned by locals held alive across
     # the synchronous syscall.
     var rc = external_call["symlink", Int32](
-        target.as_c_string_slice().unsafe_ptr(),
-        link.as_c_string_slice().unsafe_ptr(),
+        target.as_c_string_span().ptr(),
+        link.as_c_string_span().ptr(),
     )
     assert_equal(Int(rc), 0, "symlink to /dev/null")
     var eng = _trace_engine()

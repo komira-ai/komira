@@ -299,7 +299,7 @@ def _fnmatch_segment(pattern: String, name: String) -> Bool:
     int flags)`.
     # SAFETY: `c_pat` and `c_name` are NUL-terminated C strings owned by THIS
     # function's stack frame (`pattern` / `name` are borrowed args; the
-    # `.as_c_string_slice()` materializes a NUL-terminated view backed by the
+    # `.as_c_string_span()` materializes a NUL-terminated view backed by the
     # caller's owned String for the duration of the call). `fnmatch` READS
     # both and never retains either pointer. Neither pointer escapes this
     # function — no UnsafePointer crosses the module boundary. Mirrors the
@@ -309,14 +309,14 @@ def _fnmatch_segment(pattern: String, name: String) -> Bool:
         True iff libc `fnmatch` returns 0 (match). FNM_NOMATCH (and any
         error rc) -> False.
     """
-    # `as_c_string_slice` is a mutating method (it NUL-terminates in place), so
+    # `as_c_string_span` is a mutating method (it NUL-terminates in place), so
     # we materialize owned mutable locals first — matches the `local_fs.mojo`
     # `var path` / `var mode_str` idiom (:88-90). The C strings are backed by
     # THESE locals and outlive the `external_call` (which only reads them).
     var pat_local = pattern.copy()
     var name_local = name.copy()
-    var c_pat = pat_local.as_c_string_slice().unsafe_ptr()
-    var c_name = name_local.as_c_string_slice().unsafe_ptr()
+    var c_pat = pat_local.as_c_string_span().ptr()
+    var c_name = name_local.as_c_string_span().ptr()
     var rc = external_call["fnmatch", Int32](c_pat, c_name, FNM_PERIOD)
     return rc == 0
 
