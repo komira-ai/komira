@@ -542,7 +542,7 @@ struct ErasedHandleBase[Ctx: Movable & Deinitable = NoContext](
         pointer is dereferenced synchronously on this stack; W is used IN-PLACE
         (not moved/freed) so the handle stays runnable. The wildcard origin is
         confined to this cast-site body — it is NOT a struct field."""
-        var p = self._home.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+        var p = self._home.ptr().unsafe_origin_cast[MutUntrackedOrigin]()
         self._run_fn(p)
 
     def step(mut self, mut ctx: Self.Ctx) raises -> ErasedStepResult:
@@ -558,7 +558,7 @@ struct ErasedHandleBase[Ctx: Movable & Deinitable = NoContext](
         W the producer bound `_erased_step_for[W]` / `_erased_handler_step_for[H,
         S]` to; W is used in-place. The wildcard origin is confined to this
         cast-site body."""
-        var p = self._home.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+        var p = self._home.ptr().unsafe_origin_cast[MutUntrackedOrigin]()
         return self._step_fn(p, ctx)
 
 

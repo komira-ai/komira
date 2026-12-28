@@ -96,14 +96,14 @@ def _read_small_file_to_string(var path: String) -> String:
       (c) `fread(buf, 1, count, fp)` writes at most `count` bytes; we
           read `n_read` (the actual count) into `String`. The buffer is
           guaranteed to contain `n_read` valid bytes after the call.
-      (d) `path` is taken by value so `.as_c_string_slice()` may
+      (d) `path` is taken by value so `.as_c_string_span()` may
           NUL-append; the C-string pointer remains valid until the end
           of the frame (after fopen returns).
     """
     comptime if CompilationTarget.is_linux():
-        var c_path = path.as_c_string_slice().unsafe_ptr()
+        var c_path = path.as_c_string_span().ptr()
         var mode_str = String("rb")
-        var c_mode = mode_str.as_c_string_slice().unsafe_ptr()
+        var c_mode = mode_str.as_c_string_span().ptr()
         var fp = external_call["fopen", Int64](c_path, c_mode)
         if fp == 0:
             return String("")

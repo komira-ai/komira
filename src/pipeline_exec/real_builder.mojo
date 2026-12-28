@@ -40,6 +40,7 @@
 #            OP_JOIN_PROBE        `HashProbeOp` (`op_hash_probe`), over the
 #                                 index made from the rows the build segment
 #                                 it names published
+#            OP_UDF_APPLY         `UdfApplyOp` (`op_udf_apply`), on `set_udfs`'s UDFs
 #   sink     SINK_COLLECT         `CollectSink` (`sink_collect`)
 #            SINK_AGG, key NONE   `AggSink` (`sink_agg`), from the `AggSinkData`
 #                                 the descriptor's `sink_param_id` names; it
@@ -138,7 +139,7 @@
 # none until set, and then those sinks refuse a table the pool cannot grow
 # instead of spilling it).
 
-from std.memory import Pointer
+from std.memory import ArcPointer, Pointer
 
 from arrow.concat import concat_record_batches_nway
 from arrow.schema import RecordBatch, Schema, SchemaBuilder
@@ -166,6 +167,7 @@ from physical_plan.physical_plan import (
     OP_JOIN_PROBE,
     OP_LIMIT,
     OP_PROJECT,
+    OP_UDF_APPLY,
     ORDER_ROW_RANGE,
     AggSinkData,
     AsofJoinSinkData,
@@ -199,15 +201,18 @@ from physical_plan.physical_plan import (
 from containers.slab import Slab
 from fs.scan_fs import ScanFsOpener, scan_fs_unserved
 from plan_expr.expr_pool import ExprPool
+from udf_host.runtime import UdfBinding
 
 from .op_filter import FilterOp, FilterShared
 from .op_hash_probe import HashProbeOp, HashProbeShared
 from .op_limit import LimitOp, LimitShared
 from .op_project import ProjectShared
+from .op_udf_apply import UdfApplyOp, UdfApplyShared
 from .op_variant import OpVariant
 from .pipeline_sink import PipelineSink
 from .published_outputs import PublishedOutputs
 from .segment_builder import SegmentBuilder
+from .segment_deps import check_reads_a_dependency, is_dependency
 from .segment_pool import SegmentPool
 from .sink_agg import AggSink
 from .sink_asof_join import AsofSink
@@ -238,21 +243,7 @@ from .source_parquet import (
 )
 from .source_sink_output import SinkOutputSource
 from .source_variant import SourceVariant
-from .unused_members import NoSource
-
-
-def _check_reads_a_dependency(ref desc: SegmentDescPod, producer: Int) raises:
-    """Raise unless `producer` is among the dependencies of `desc`."""
-    for i in range(len(desc.deps)):
-        if desc.deps[i] == producer:
-            return
-    raise Error(
-        "pipeline_exec: segment "
-        + String(desc.seg_id)
-        + " reads the output of segment "
-        + String(producer)
-        + ", which is not among its dependencies"
-    )
+from .unused_members import NoOperator, NoSource
 
 
 def _nullable_union(ref batches: Slab[RecordBatch]) raises -> Schema:
@@ -292,6 +283,7 @@ struct _OpParts(Movable):
     var project: Optional[ProjectShared]
     var limit: Optional[LimitShared]
     var probe: Optional[HashProbeShared]
+    var udf: Optional[UdfApplyShared]
 
     def __init__(out self, seg_id: Int, op_index: Int):
         self.seg_id = seg_id
@@ -300,6 +292,7 @@ struct _OpParts(Movable):
         self.project = None
         self.limit = None
         self.probe = None
+        self.udf = None
 
 
 struct RealBuilder[
@@ -329,7 +322,9 @@ struct RealBuilder[
         BatchSource,
         Self.OutputArm,
     ]
-    comptime Op = OpVariant[FilterOp, MapOp, LimitOp, HashProbeOp]
+    comptime ProbeOrUdf = OpVariant[HashProbeOp, UdfApplyOp, NoOperator]
+    """A join probe (first) or a UDF apply (second): `Op`'s fourth slot."""
+    comptime Op = OpVariant[FilterOp, MapOp, LimitOp, Self.ProbeOrUdf]
     comptime Sink = PipelineSink[
         CollectSink,
         AnyAggSink,
@@ -356,6 +351,7 @@ struct RealBuilder[
     var _segment_pool: SegmentPool
     var _opener: Optional[Self.R]
     var _spill_dir: String
+    var _udfs: ArcPointer[UdfBinding]
 
     def __init__(
         out self,
@@ -377,6 +373,7 @@ struct RealBuilder[
         self._segment_pool = SegmentPool()
         self._opener = None
         self._spill_dir = String("")
+        self._udfs = ArcPointer(UdfBinding())
 
     def __init__(
         out self,
@@ -411,6 +408,10 @@ struct RealBuilder[
         `sink_param_id` names."""
         self._window_sinks.append(data^)
         return len(self._window_sinks) - 1
+
+    def set_udfs(mut self, binding: ArcPointer[UdfBinding]):
+        """The UDFs OP_UDF_APPLY calls name (unset: each call refused by name); before the run."""
+        self._udfs = binding
 
     def add_partition_topn_sink(mut self, var data: PartitionTopNSinkData) -> Int:
         """Keep `data` for SINK_PARTITION_TOPN segments; returns the id their
@@ -449,7 +450,7 @@ struct RealBuilder[
             return
         var at = self._asof_data_index(desc)
         var right_seg = self._asof_sinks[at].right_seg_id
-        if not _is_dep(desc, right_seg):
+        if not is_dependency(desc, right_seg):
             raise Error(
                 "pipeline_exec: the as-of join of segment "
                 + String(desc.seg_id)
@@ -518,14 +519,16 @@ struct RealBuilder[
             parts.project = Optional(ProjectShared(spec))
         elif spec.tag == OP_LIMIT:
             parts.limit = Optional(LimitShared(spec))
+        elif spec.tag == OP_UDF_APPLY:
+            parts.udf = Optional(UdfApplyShared(spec, self._udfs))
         else:
             raise Error(
                 "pipeline_exec: operator tag "
                 + String(Int(spec.tag))
                 + " of segment "
                 + String(desc.seg_id)
-                + " is not served (OP_FILTER, OP_PROJECT and OP_LIMIT are,"
-                " and OP_JOIN_PROBE once its segment's source is built)"
+                + " is not served (OP_FILTER, OP_PROJECT, OP_LIMIT and OP_UDF_APPLY"
+                " are, and OP_JOIN_PROBE once its segment's source is built)"
             )
         self._parts.append(parts^)
         return len(self._parts) - 1
@@ -540,7 +543,7 @@ struct RealBuilder[
             if spec.tag != OP_JOIN_PROBE:
                 continue
             var build_seg = spec.probe_build_seg
-            if not _is_dep(desc, build_seg):
+            if not is_dependency(desc, build_seg):
                 raise Error(
                     "pipeline_exec: the join probe of segment "
                     + String(desc.seg_id)
@@ -663,7 +666,7 @@ struct RealBuilder[
                     + " segments; a SOURCE_SINK_OUTPUT reads one"
                 )
             var producer = spec.dep_seg_ids[0]
-            _check_reads_a_dependency(desc, producer)
+            check_reads_a_dependency(desc, producer)
             return Self.Source.third(
                 Self.OutputArm.first(
                     SinkOutputSource(
@@ -681,7 +684,7 @@ struct RealBuilder[
             # Every producer is checked before any output is taken, so a
             # refused segment leaves every published output in place.
             for i in range(len(spec.dep_seg_ids)):
-                _check_reads_a_dependency(desc, spec.dep_seg_ids[i])
+                check_reads_a_dependency(desc, spec.dep_seg_ids[i])
             var batches = Slab[RecordBatch]()
             for i in range(len(spec.dep_seg_ids)):
                 batches.append(published.take(spec.dep_seg_ids[i]))
@@ -720,7 +723,9 @@ struct RealBuilder[
         if parts.project:
             return Self.Op.second(parts.project.value().make())
         if parts.probe:
-            return Self.Op.fourth(parts.probe.value().make())
+            return Self.Op.fourth(Self.ProbeOrUdf.first(parts.probe.value().make()))
+        if parts.udf:
+            return Self.Op.fourth(Self.ProbeOrUdf.second(parts.udf.value().make(worker_id)))
         return Self.Op.third(parts.limit.value().make())
 
     def build_sink(
@@ -958,14 +963,17 @@ struct RealBuilder[
     ) raises -> Schema:
         """The schema of the rows that reach operator `upto` of the chain (the
         segment's output for `upto` = the operator count): the source's, as
-        each projection and join probe before it reshapes it. A projection is
-        asked by running it over a batch of no rows; a probe gives its output
-        schema."""
+        each projection (run over a batch of no rows), join probe and UDF
+        apply (their output schemas) before it reshapes it."""
         var schema = source_schema.copy()
         for i in range(upto):
             if desc.ops[i].tag == OP_JOIN_PROBE:
                 var at = self._parts_index(desc, i)
                 schema = self._parts[at].probe.value().output_schema(schema)
+                continue
+            if desc.ops[i].tag == OP_UDF_APPLY:
+                var at = self._parts_index(desc, i)
+                schema = self._parts[at].udf.value().output_schema(schema)
                 continue
             if desc.ops[i].tag != OP_PROJECT:
                 continue
@@ -987,11 +995,3 @@ struct RealBuilder[
             )
         except:
             return None
-
-
-def _is_dep(ref desc: SegmentDescPod, seg_id: Int) -> Bool:
-    """True when `seg_id` is among `desc`'s dependencies."""
-    for i in range(len(desc.deps)):
-        if desc.deps[i] == seg_id:
-            return True
-    return False

@@ -14,7 +14,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 
 ### Postgres
 
-Until komira writes Postgres, the same shape works with `psycopg` (`pip install psycopg`) and a Postgres server, which streams each batch's rows through `COPY`; `reader` is the Arrow reader of a query's answer (`to_reader()` of a `Session.sql` result).
+Until komira writes Postgres, the same shape works with `psycopg` (`pip install psycopg`) and a Postgres server, which streams each batch's rows through `COPY`; `reader` is the Arrow reader of the frame's answer, `loaded.materialize().to_reader()`.
 
 ```python ignore (needs a Postgres server, which the check does not have)
 import psycopg

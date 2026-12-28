@@ -78,7 +78,7 @@ def _dir_path(path: String, pass_only: Bool) -> Int32:
     var p = path
     # SAFETY: `p` pins the NUL-terminated path for the synchronous call.
     return external_call["komira_hostkeeper_hook_open_dir_path", Int32](
-        p.as_c_string_slice().unsafe_ptr(), Int32(1) if pass_only else Int32(0)
+        p.as_c_string_span().ptr(), Int32(1) if pass_only else Int32(0)
     )
 
 
@@ -87,7 +87,7 @@ def _dir_at(dirfd: Int32, name: String, pass_only: Bool) -> Int32:
     # SAFETY: `n` pins the NUL-terminated name for the synchronous call.
     return external_call["komira_hostkeeper_hook_open_dir_at", Int32](
         dirfd,
-        n.as_c_string_slice().unsafe_ptr(),
+        n.as_c_string_span().ptr(),
         Int32(1) if pass_only else Int32(0),
     )
 
@@ -117,7 +117,7 @@ def _open_file_at(dirfd: Int32, name: String, how: Int32) -> Int32:
     var n = name
     # SAFETY: `n` pins the NUL-terminated name for the synchronous call.
     return external_call["komira_hostkeeper_hook_open_file_at", Int32](
-        dirfd, n.as_c_string_slice().unsafe_ptr(), how
+        dirfd, n.as_c_string_span().ptr(), how
     )
 
 
@@ -135,7 +135,7 @@ def _is_symlink_at(dirfd: Int32, name: String) -> Int32:
     var n = name
     # SAFETY: `n` pins the NUL-terminated name for the synchronous call.
     return external_call["komira_hostkeeper_hook_is_symlink_at", Int32](
-        dirfd, n.as_c_string_slice().unsafe_ptr()
+        dirfd, n.as_c_string_span().ptr()
     )
 
 
@@ -143,7 +143,7 @@ def _mkdirat(dirfd: Int32, name: String, mode: Int) -> Int32:
     var n = name
     # SAFETY: `n` pins the NUL-terminated name for the synchronous call.
     return external_call["komira_hostkeeper_hook_mkdirat", Int32](
-        dirfd, n.as_c_string_slice().unsafe_ptr(), Int32(mode)
+        dirfd, n.as_c_string_span().ptr(), Int32(mode)
     )
 
 
@@ -162,8 +162,8 @@ def _renameat(dirfd: Int32, src: String, dst: String, noreplace: Bool) -> Int32:
     # synchronous call.
     return external_call["komira_hostkeeper_hook_renameat", Int32](
         dirfd,
-        a.as_c_string_slice().unsafe_ptr(),
-        b.as_c_string_slice().unsafe_ptr(),
+        a.as_c_string_span().ptr(),
+        b.as_c_string_span().ptr(),
         Int32(1) if noreplace else Int32(0),
     )
 
@@ -172,7 +172,7 @@ def _unlinkat(dirfd: Int32, name: String) -> Int32:
     var n = name
     # SAFETY: `n` pins the NUL-terminated name for the synchronous call.
     return external_call["komira_hostkeeper_hook_unlinkat", Int32](
-        dirfd, n.as_c_string_slice().unsafe_ptr()
+        dirfd, n.as_c_string_span().ptr()
     )
 
 
@@ -229,7 +229,7 @@ def _symlink(target: String, path: String) -> Int32:
     # SAFETY: `t` and `p` pin the two NUL-terminated strings for the
     # synchronous call.
     return external_call["komira_hostkeeper_hook_symlink", Int32](
-        t.as_c_string_slice().unsafe_ptr(), p.as_c_string_slice().unsafe_ptr()
+        t.as_c_string_span().ptr(), p.as_c_string_span().ptr()
     )
 
 
@@ -239,7 +239,7 @@ def _rename(src: String, dst: String) -> Int32:
     # SAFETY: `a` and `b` pin the two NUL-terminated paths for the
     # synchronous call.
     return external_call["komira_hostkeeper_hook_rename", Int32](
-        a.as_c_string_slice().unsafe_ptr(), b.as_c_string_slice().unsafe_ptr()
+        a.as_c_string_span().ptr(), b.as_c_string_span().ptr()
     )
 
 
@@ -247,7 +247,7 @@ def _unlink(path: String) -> Int32:
     var p = path
     # SAFETY: `p` pins the NUL-terminated path for the synchronous call.
     return external_call["komira_hostkeeper_hook_unlink", Int32](
-        p.as_c_string_slice().unsafe_ptr()
+        p.as_c_string_span().ptr()
     )
 
 
@@ -259,7 +259,7 @@ def _readlink(path: String, mut out: String) -> Int:
     # `_PATH_CAP` bytes, both for the synchronous call only.
     var n = Int(
         external_call["komira_hostkeeper_hook_readlink", Int64](
-            p.as_c_string_slice().unsafe_ptr(), buf.unsafe_ptr(), Int64(len(buf))
+            p.as_c_string_span().ptr(), buf.unsafe_ptr(), Int64(len(buf))
         )
     )
     if n >= 0:
@@ -275,7 +275,7 @@ def _realpath(path: String, mut out: String) -> Int:
     # `_PATH_CAP` bytes, both for the synchronous call only.
     var n = Int(
         external_call["komira_hostkeeper_hook_realpath", Int64](
-            p.as_c_string_slice().unsafe_ptr(), buf.unsafe_ptr(), Int64(len(buf))
+            p.as_c_string_span().ptr(), buf.unsafe_ptr(), Int64(len(buf))
         )
     )
     if n >= 0:
@@ -287,5 +287,5 @@ def _sync_dir(path: String) -> Int32:
     var p = path
     # SAFETY: `p` pins the NUL-terminated path for the synchronous call.
     return external_call["komira_hostkeeper_hook_sync_dir", Int32](
-        p.as_c_string_slice().unsafe_ptr()
+        p.as_c_string_span().ptr()
     )

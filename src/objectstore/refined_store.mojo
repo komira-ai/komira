@@ -21,6 +21,12 @@
 #   RefinedStore            every one of the above, on a clone-shared store:
 #                           the bound of the fault and gate test wrappers.
 #
+# THE OPTIONS. `put_stream` and `create_upload` take a `PutOptions` (types.mojo),
+# defaulted to none, so a call that names none is the write it was. Its user
+# metadata is kept with the object, and `head` answers it; a store that cannot
+# keep it refuses a non-empty one with `NOT_IMPLEMENTED` before it writes
+# anything.
+#
 # THE ERRORS. Every verb raises `StoreError(...).to_error()`, so its kind
 # reads back with `StoreError.kind_of(String(e))`. The kinds each verb
 # raises are in its docstring; `MALFORMED` is also raised for an argument
@@ -34,6 +40,7 @@
 from objectstore.path import Path
 from objectstore.store import CloneableConditionalWriteStore, ConditionalWriteStore, ObjectStore
 from objectstore.types import GetRange, ObjectMeta, StoreError, WritePrecondition
+from objectstore.user_metadata import PutOptions
 
 
 comptime MULTIPART_MAX_PARTS = 10000
@@ -191,12 +198,13 @@ trait StreamingStore(ConditionalWriteStore):
         precond: WritePrecondition,
         chunk_bytes: Int,
         mut body: S,
+        opts: PutOptions = PutOptions(),
     ) raises -> ObjectMeta:
         """Write the object at `path` from `body`, read in chunks of at most
-        `chunk_bytes`, and return its meta. The object appears under the key
-        only after the body has ended without an error, and only if
-        `precond` holds then; otherwise the key is left as it was and nothing
-        of the body stays behind.
+        `chunk_bytes`, with the user metadata of `opts`, and return its
+        meta. The object appears under the key only after the body has ended
+        without an error, and only if `precond` holds then; otherwise the key
+        is left as it was and nothing of the body stays behind.
 
         `precond`: `none()` creates or replaces; a create form
         (`if_none_match_star()` / `if_none_match(etag)`) only creates;
@@ -206,7 +214,8 @@ trait StreamingStore(ConditionalWriteStore):
         `NOT_FOUND` for an `if_match` on a key with no object;
         `PRECONDITION` for an `if_match` on an object with another etag;
         `INVALID_KEY` for a key the store cannot hold; `MALFORMED` for
-        `chunk_bytes` below 1; the body's error, unchanged.
+        `chunk_bytes` below 1; `NOT_IMPLEMENTED` for user metadata the store
+        cannot keep; the body's error, unchanged.
         """
         ...
 
@@ -301,10 +310,12 @@ trait MultipartStore(ConditionalWriteStore):
     head or read finds them.
     """
 
-    def create_upload(self, path: Path) raises -> UploadId:
-        """Open an upload of the object `path` and return its id.
+    def create_upload(self, path: Path, opts: PutOptions = PutOptions()) raises -> UploadId:
+        """Open an upload of the object `path` and return its id. The object
+        its completion makes has the user metadata of `opts`.
 
-        Raises: `INVALID_KEY` for a key the store cannot hold.
+        Raises: `INVALID_KEY` for a key the store cannot hold;
+        `NOT_IMPLEMENTED` for user metadata the store cannot keep.
         """
         ...
 
@@ -394,7 +405,8 @@ trait CopyStore(ConditionalWriteStore):
         self, source: Path, source_etag: String, dest: Path
     ) raises -> ObjectMeta:
         """Copy the object at `source` to `dest`, replacing an object `dest`
-        holds, and return the meta of the copy. With a non-empty
+        holds, and return the meta of the copy. The copy has the source's
+        user metadata, as an S3 copy has. With a non-empty
         `source_etag` the copy is made only if the source has that etag.
 
         Raises: `NOT_FOUND` naming the source if it has no object;
