@@ -185,13 +185,15 @@ sql_oracle(
 #                                the plan codec refuses, which cannot reach
 #                                libkomira, run through run_sql.
 #
-# The cases the codec refuses are not a list kept by hand.
+# The cases the codec refuses are chosen by the codec, not by hand.
 # :function_coverage_lowered binds, encodes and decodes every case in its own
 # process and holds the cases the codec refuses, each with its token, to
 # codec_refused.tsv, and each one's run_sql outcome to the line's.
 # :function_coverage_linked credits those outcomes to the table, and fails,
 # naming the case, on a case the codec refuses that the file does not list and
-# on a listed case the codec carries. The cases it lists today:
+# on a listed case the codec carries. The cases codec_refused.tsv lists, by
+# its token, with why each cannot travel on the wire (a change to the file
+# changes this list in the same commit):
 #
 #   last_day_of_make_date      PLAN_WIRE_TOO_DEEP: last_day(make_date(yr, mo, 1))
 #                              is a tree of desugared expressions whose

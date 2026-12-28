@@ -385,18 +385,23 @@ struct DoorMeasured(Copyable, Movable):
     no outcome."""
 
     var outcome: String
+    var by_codec: Bool
+    """Whether the plan codec refused the case."""
     var codec: String
-    """The plan codec's token; "" when the plan was carried."""
+    """The plan codec's token ("" for a refusal whose message names none,
+    and when the plan was carried)."""
     var detail: String
     """The codec's message; "" when the plan was carried."""
 
     def __init__(out self, outcome: String):
         self.outcome = outcome
+        self.by_codec = False
         self.codec = String("")
         self.detail = String("")
 
     def __init__(out self, *, codec: String, detail: String):
         self.outcome = String("")
+        self.by_codec = True
         self.codec = codec
         self.detail = detail
 
@@ -428,7 +433,7 @@ def credited_outcomes(
         staged[names[i]] = True
         ref m = measured[i]
         var line = at.get(names[i])
-        if m.codec == "":
+        if not m.by_codec:
             out.append(m.outcome)
             if line:
                 problems += (

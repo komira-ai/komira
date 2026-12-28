@@ -212,8 +212,9 @@ over the corpus's tables T and E (written as Parquet by the pinned DuckDB,
 leap days, year ends, a Sunday and a Monday, days before the epoch, JSON
 documents): each case is parsed, bound and encoded in the test's process and
 its plan bytes run by the library (`komira_sql_door`), so the test compiles
-none of the engine. It fails unless the text equals the committed file; the failure message holds each line that changes it
-(`- ` the committed line, `+ ` the measured one), which is what to apply to
+none of the engine. It fails unless the text equals the committed file;
+the failure message holds each line that changes it (`- ` the committed
+line, `+ ` the measured one), which is what to apply to
 the file after a change (the test runner prints only the last 200 lines of a
 failing test, fewer than the table has). Its rows come from the source text
 of `sql_scalar_fn_spec`, so a row added to the table is a line here.

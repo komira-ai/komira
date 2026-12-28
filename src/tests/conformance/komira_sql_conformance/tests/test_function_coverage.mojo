@@ -160,7 +160,7 @@ def test_every_moved_case_differs_on_the_wrong_row_library() raises:
             continue
         moved += 1
         var m = door_outcome(door, cases[i])
-        if m.codec != "":
+        if m.by_codec:
             wrong += "\n  " + cases[i].name + ": refused by the plan codec: " + m.detail
         elif m.outcome != "differs" and m.outcome != "unreadable":
             wrong += "\n  " + cases[i].name + ": " + m.outcome
@@ -224,7 +224,7 @@ def test_a_refusal_is_named_by_its_step() raises:
     var no_bind = StagedCase("no_bind", "SELECT nosuch FROM T", "", False)
     assert_equal(door_outcome(door, no_bind).outcome, "refused_bind")
     var m = door_outcome(door, staged_case("to_hex_m"))
-    assert_equal(m.codec, "")
+    assert_true(not m.by_codec, m.detail)
     assert_equal(m.outcome, "refused_execute")
     assert_equal(libkomira_step_name(0), "decode")
     assert_equal(libkomira_step_name(1), "parse")

@@ -83,7 +83,7 @@ def door_probe(mut door: SqlDoor, name: String) -> String:
         return String("ok")
     if answer.step == STEP_RUN:
         var m = _run_refusal(door, sql)
-        if m.codec != "":
+        if m.by_codec:
             return String("refused_decode")
         return m.outcome
     return String("refused_") + answer.step

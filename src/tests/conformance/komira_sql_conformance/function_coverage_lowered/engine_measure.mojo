@@ -2,8 +2,12 @@
 and their outcomes through `run_sql`.
 
 `codec_refusals` binds each case in the test's process, as komira_sql_door
-does, encodes its plan (`plan_to_bytes`) and decodes the bytes as libkomira
-does (`plan_envelope_from_bytes`): a case either step refuses is the codec's.
+does (the footers read afresh for each query), encodes its plan
+(`plan_to_bytes`) and decodes the bytes as libkomira does
+(`plan_envelope_from_bytes`): a case either step refuses is the codec's.
+libkomira also passes the session's bound sources to the decoder; the corpus's
+tables are registered by their paths, and no case scans a bound source, so
+the decode here has none to pass.
 A case that does not parse or bind is not the codec's and is not selected.
 `engine_outcome` runs one case through `run_sql`, where the plan never takes
 the wire."""

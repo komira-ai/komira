@@ -39,7 +39,9 @@
 #   * test_every_break_of_the_list_is_named: a codec refusal the list lacks,
 #     a listed case the codec carries, a case listed under another token and
 #     a listed name that is no case are each named, all in one message, word
-#     for word; a measurement count that is not the case count is refused.
+#     for word; a codec refusal whose message names no token is still a
+#     refusal the list lacks, never a carried case; a measurement count that
+#     is not the case count is refused.
 #   * test_the_table_counts_outcomes_and_probes_by_line: a line's outcome is
 #     the count of each outcome of the cases that call it, sorted; a probed
 #     line takes its probe; a name held in a constant is `internal`; a row no
@@ -329,6 +331,20 @@ def test_every_break_of_the_list_is_named() raises:
         "\n  `literal` is listed as PLAN_WIRE_TOO_DEEP and the plan codec refuses it as"
         " PLAN_WIRE_INCOMPARABLE_LITERAL: PLAN_WIRE_INCOMPARABLE_LITERAL: null"
         "\n  `gone` is listed and is no staged case: delete its line",
+    )
+    var tokenless = List[DoorMeasured]()
+    tokenless.append(DoorMeasured(codec="", detail="a refusal that names no token"))
+    var one: List[String] = ["plain"]
+    var caught_tokenless = String("")
+    try:
+        _ = credited_outcomes(one, tokenless, List[CodecRefused]())
+    except e:
+        caught_tokenless = String(e)
+    assert_equal(
+        caught_tokenless,
+        "CODEC_REFUSED_LIST: codec_refused.tsv is not what the plan codec does:"
+        "\n  `plain` is refused by the plan codec and not listed, so nothing runs it: a refusal that names no token"
+        "\n    add the line `plain<TAB><TAB><its outcome through run_sql>`, which :function_coverage_lowered runs",
     )
     var short: List[String] = ["deep"]
     var caught = String("")
