@@ -244,7 +244,7 @@ GRAPH_JSON = r'''{
         {"path": "src/db_sqlite/src/db_sqlite/sqlite_condition.mojo", "sha256": "91699ab2c6dcaed0840b912f61113d0d766d7711956d19f0185eeafdac7a70ac"},
         {"path": "src/db_sqlite/src/db_sqlite/sqlite_driver.mojo", "sha256": "ed1cc29027a3d50c0ff1417ffe584476014db5eddad3ddeb026b46c658698091"},
         {"path": "src/db_sqlite/src/db_sqlite/table_reader.mojo", "sha256": "2dccdfd2f7a668c53993a1940d3f3e7e91da677918247d9d157373acc82c3dd9"},
-        {"path": "src/db_sqlite/src/db_sqlite/table_writer.mojo", "sha256": "99c144236a1583906c8ef24b09c73d4095e8fbe8f2caf4866f91ad63245c0423"},
+        {"path": "src/db_sqlite/src/db_sqlite/table_writer.mojo", "sha256": "693581a626d08e7472dcc185416a5dad4b58c571e066c2b973dee3cf833c4ad6"},
         {"path": "src/db_sqlite/src/db_sqlite/writer_cells.mojo", "sha256": "7309f309508c33a10000409a48889fca0e6993488e2e10ddf061d4bae2286f08"},
         {"path": "src/db_sqlite/src/db_sqlite/writer_support.mojo", "sha256": "318f7cd4b5f2fa98bafd73b03084a218451db2b712913576cf1339a3a9a14333"}
       ],
@@ -454,7 +454,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/db_sqlite/tests/test_sqlite_writer_failures.mojo", "sha256": "d195726f6d176e6663c2f639052b8cffe04ece65dff6bee4229705387721314c"}
+        {"path": "src/db_sqlite/tests/test_sqlite_writer_failures.mojo", "sha256": "5175dad3d8b29c7eae9fc30d0c099dfab5413f028393e6721ecb6fb3c5492dab"}
       ],
       "deps": ["komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1071,7 +1071,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/db_sqlite/src/db_sqlite/sqlite_condition.mojo", "sha256": "91699ab2c6dcaed0840b912f61113d0d766d7711956d19f0185eeafdac7a70ac"},
         {"path": "src/db_sqlite/src/db_sqlite/sqlite_driver.mojo", "sha256": "ed1cc29027a3d50c0ff1417ffe584476014db5eddad3ddeb026b46c658698091"},
         {"path": "src/db_sqlite/src/db_sqlite/table_reader.mojo", "sha256": "2dccdfd2f7a668c53993a1940d3f3e7e91da677918247d9d157373acc82c3dd9"},
-        {"path": "src/db_sqlite/src/db_sqlite/table_writer.mojo", "sha256": "99c144236a1583906c8ef24b09c73d4095e8fbe8f2caf4866f91ad63245c0423"},
+        {"path": "src/db_sqlite/src/db_sqlite/table_writer.mojo", "sha256": "693581a626d08e7472dcc185416a5dad4b58c571e066c2b973dee3cf833c4ad6"},
         {"path": "src/db_sqlite/src/db_sqlite/writer_cells.mojo", "sha256": "7309f309508c33a10000409a48889fca0e6993488e2e10ddf061d4bae2286f08"},
         {"path": "src/db_sqlite/src/db_sqlite/writer_support.mojo", "sha256": "318f7cd4b5f2fa98bafd73b03084a218451db2b712913576cf1339a3a9a14333"}
       ],
@@ -1281,7 +1281,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/db_sqlite/tests/test_sqlite_writer_failures.mojo", "sha256": "d195726f6d176e6663c2f639052b8cffe04ece65dff6bee4229705387721314c"}
+        {"path": "src/db_sqlite/tests/test_sqlite_writer_failures.mojo", "sha256": "5175dad3d8b29c7eae9fc30d0c099dfab5413f028393e6721ecb6fb3c5492dab"}
       ],
       "deps": ["komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1895,7 +1895,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/db_sqlite/src/db_sqlite/sqlite_condition.mojo", "sha256": "91699ab2c6dcaed0840b912f61113d0d766d7711956d19f0185eeafdac7a70ac"},
         {"path": "src/db_sqlite/src/db_sqlite/sqlite_driver.mojo", "sha256": "ed1cc29027a3d50c0ff1417ffe584476014db5eddad3ddeb026b46c658698091"},
         {"path": "src/db_sqlite/src/db_sqlite/table_reader.mojo", "sha256": "2dccdfd2f7a668c53993a1940d3f3e7e91da677918247d9d157373acc82c3dd9"},
-        {"path": "src/db_sqlite/src/db_sqlite/table_writer.mojo", "sha256": "99c144236a1583906c8ef24b09c73d4095e8fbe8f2caf4866f91ad63245c0423"},
+        {"path": "src/db_sqlite/src/db_sqlite/table_writer.mojo", "sha256": "693581a626d08e7472dcc185416a5dad4b58c571e066c2b973dee3cf833c4ad6"},
         {"path": "src/db_sqlite/src/db_sqlite/writer_cells.mojo", "sha256": "7309f309508c33a10000409a48889fca0e6993488e2e10ddf061d4bae2286f08"},
         {"path": "src/db_sqlite/src/db_sqlite/writer_support.mojo", "sha256": "318f7cd4b5f2fa98bafd73b03084a218451db2b712913576cf1339a3a9a14333"}
       ],
@@ -2105,7 +2105,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/db_sqlite/tests/test_sqlite_writer_failures.mojo", "sha256": "d195726f6d176e6663c2f639052b8cffe04ece65dff6bee4229705387721314c"}
+        {"path": "src/db_sqlite/tests/test_sqlite_writer_failures.mojo", "sha256": "5175dad3d8b29c7eae9fc30d0c099dfab5413f028393e6721ecb6fb3c5492dab"}
       ],
       "deps": ["komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
