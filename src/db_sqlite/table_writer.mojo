@@ -10,12 +10,14 @@
 # column of every row to it (a NULL is bound as NULL), steps it and resets it;
 # `commit` finalizes it and commits. The rows are in the file only after
 # `commit` returns: a writer that is dropped, or that failed, rolls back, and
-# removes the file if `begin` created it and no COMMIT was attempted (a COMMIT
-# that failed with an I/O error may have reached the disk, so the file stays).
+# removes the file if `begin` created it. The one exception is a COMMIT that
+# failed with an I/O error: it may have reached the disk, so the file stays. A
+# COMMIT refused with any other code did not happen (BUSY leaves the
+# transaction open, and the writer rolls it back), so the file goes.
 # "Created" is decided by whether the path existed when `begin` looked: a file
-# another process creates in that instant is treated as created. The public surface takes and returns
-# Strings, Ints, a Schema and RecordBatches, never a pointer (rule M1); the
-# FFI is in ffi.mojo (rule M9).
+# another process creates in that instant is treated as created. The public
+# surface takes and returns Strings, Ints, a Schema and RecordBatches, never a
+# pointer (rule M1); the FFI is in ffi.mojo (rule M9).
 #
 # ORDER OF `begin`, so that every check that needs no rows runs before the
 # file is touched:
@@ -64,6 +66,7 @@ from arrow.schema import Schema
 from db_sqlite.ffi import (
     SQLITE_OK,
     SQLITE_DONE,
+    SQLITE_IOERR,
     SqliteHandle,
     _FFI_ORIGIN,
     _ffi_null_byte,
@@ -150,7 +153,9 @@ def _bind_cell(
         .unsafe_origin_cast[_FFI_ORIGIN]()
     )
     if bind == _BIND_TEXT:
-        return sqlite3_bind_text(stmt.handle, index, p, length, _ffi_null_byte())
+        return sqlite3_bind_text(
+            stmt.handle, index, p, length, _ffi_null_byte()
+        )
     return sqlite3_bind_blob(stmt.handle, index, p, length, _ffi_null_byte())
 
 
@@ -174,7 +179,7 @@ struct SqliteTableWriter(Movable):
     var _created_file: Bool
     var _active: Bool
     var _committed: Bool
-    var _commit_tried: Bool
+    var _commit_rc: Int32
     var _rows: Int
     var _busy_timeout_ms: Int
 
@@ -197,7 +202,7 @@ struct SqliteTableWriter(Movable):
         self._created_file = False
         self._active = False
         self._committed = False
-        self._commit_tried = False
+        self._commit_rc = SQLITE_OK
         self._rows = 0
         self._busy_timeout_ms = busy_timeout_ms
 
@@ -227,10 +232,13 @@ struct SqliteTableWriter(Movable):
             DATABASE_FILE_NOT_A_DATABASE, DATABASE_SERVER_ERROR: see the
                 module header.
         """
-        if mode < TABLE_WRITE_CREATE or mode > TABLE_WRITE_DELETE_ROWS_OR_CREATE:
+        if (
+            mode < TABLE_WRITE_CREATE
+            or mode > TABLE_WRITE_DELETE_ROWS_OR_CREATE
+        ):
             raise Error(
-                String("SqliteTableWriter: mode must be one of the TABLE_WRITE_*")
-                + " constants, got "
+                String("SqliteTableWriter: mode must be one of the")
+                + " TABLE_WRITE_* constants, got "
                 + String(mode)
             )
         if table.byte_length() == 0:
@@ -372,10 +380,12 @@ struct SqliteTableWriter(Movable):
         in the file only now.
 
         Raises:
-            DATABASE_COMMIT_UNKNOWN: the commit failed with an I/O error.
+            DATABASE_COMMIT_UNKNOWN: the commit failed with an I/O error;
+                a file `begin` created stays.
             DATABASE_BUSY, DATABASE_PRIVILEGE_DENIED,
             DATABASE_SERVER_ERROR: the commit failed; the write is rolled
-                back.
+                back, and a file `begin` created is removed when the writer
+                is dropped.
         """
         if not self._active:
             raise Error(
@@ -384,10 +394,10 @@ struct SqliteTableWriter(Movable):
                 + " is no longer open"
             )
         self._stmt.finalize()
-        # From here the commit may reach the disk whatever it reports, so the
-        # file is never removed (see `_removes_file`).
-        self._commit_tried = True
+        # The code the COMMIT answers decides whether a file `begin` created
+        # is removed when the writer is dropped (see `_removes_file`).
         var rc = _run(self._conn, "COMMIT")
+        self._commit_rc = rc
         if rc != SQLITE_OK:
             self._roll_back()
             raise _write_failure(
@@ -408,9 +418,7 @@ struct SqliteTableWriter(Movable):
         self._stmt.finalize()
         if self._active:
             _ = _run(self._conn, "ROLLBACK")
-        if _removes_file(
-            self._created_file, self._committed, self._commit_tried
-        ):
+        if _removes_file(self._created_file, self._committed, self._commit_rc):
             _remove_file(self._path)
 
     # -- the steps of begin --------------------------------------------------
@@ -443,11 +451,17 @@ struct SqliteTableWriter(Movable):
             self._exec_or_raise(String("DELETE FROM ") + q)
 
     def _create_sql(self) -> String:
-        var sql = String("CREATE TABLE ") + _quote_identifier(self._table) + " ("
+        var sql = (
+            String("CREATE TABLE ") + _quote_identifier(self._table) + " ("
+        )
         for c in range(len(self._plans)):
             if c > 0:
                 sql += ", "
-            sql += _quote_identifier(self._plans[c].name) + " " + self._plans[c].declared
+            sql += (
+                _quote_identifier(self._plans[c].name)
+                + " "
+                + self._plans[c].declared
+            )
         return sql + ")"
 
     def _prepare_insert(mut self) raises:
@@ -512,11 +526,15 @@ def _empty_handle() -> SqliteHandle:
     return sqlite_null_handle()
 
 
-def _removes_file(created: Bool, committed: Bool, commit_tried: Bool) -> Bool:
-    """Whether a dropped writer removes its file: only when `begin` created it
-    and no COMMIT was ever attempted. A COMMIT that failed with an I/O error
-    (DATABASE_COMMIT_UNKNOWN) may have reached the disk."""
-    return created and not committed and not commit_tried
+def _removes_file(created: Bool, committed: Bool, commit_rc: Int32) -> Bool:
+    """Whether a dropped writer removes its file: only when `begin` created it,
+    the write did not commit, and the last COMMIT (`commit_rc`, SQLITE_OK when
+    none was tried) did not fail with an I/O error. An I/O error while
+    committing (DATABASE_COMMIT_UNKNOWN) may have reached the disk; any other
+    code means the COMMIT did not happen and the writer rolled it back."""
+    if not created or committed:
+        return False
+    return (commit_rc & 0xFF) != SQLITE_IOERR
 
 
 def _remove_file(path: String):

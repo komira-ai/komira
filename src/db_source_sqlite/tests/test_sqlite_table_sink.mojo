@@ -11,6 +11,12 @@
 #   * test_a_sink_dropped_before_finish_writes_nothing: a sink that took a
 #     batch and was dropped leaves no file when it created it. Catches a sink
 #     that commits as it is dropped.
+#   * test_a_sink_whose_batch_was_refused_rolls_back_and_removes_its_file_when_dropped:
+#     a sink that took one batch and then had `accept_batch` refused (a batch
+#     whose column is not the one `init_sink` was given) raises the writer's
+#     message word for word, keeps the file while it lives, and leaves no file
+#     and no journal once dropped. Catches a refused sink that commits the
+#     rows it took, or keeps the file it created, as it is dropped.
 #   * test_a_sink_used_before_init_sink_refuses_by_name: `accept_batch` and
 #     `finish` before `init_sink` raise `SqliteTableSink: init_sink has not
 #     been called`, word for word. Catches a sink that dereferences a writer
@@ -71,6 +77,20 @@ def _ids(path: String) raises -> String:
     return out
 
 
+def _other_schema() -> Schema:
+    var sb = SchemaBuilder()
+    sb.add_field(Field("other", ArrowType.INT64, True))
+    return sb.build()
+
+
+def _other_batch() raises -> RecordBatch:
+    var ib = ColumnBuilder[DType.int64].with_capacity(1)
+    ib.append(Int64(9))
+    var rbb = RecordBatchBuilder()
+    rbb.add_column(ib^.materialize())
+    return rbb.build(_other_schema())
+
+
 def _message_of_init(mut sink: SqliteTableSink) -> String:
     try:
         sink.init_sink(_schema())
@@ -99,6 +119,29 @@ def test_a_sink_dropped_before_finish_writes_nothing() raises:
     assert_true(exists(path), "the open write has no file")
     _ = sink^
     assert_false(exists(path), "a dropped sink left the file it created")
+
+
+def test_a_sink_whose_batch_was_refused_rolls_back_and_removes_its_file_when_dropped() raises:
+    var path = mkdtemp() + "/refused.db"
+    var sink = SqliteTableSink(path, String("t"), TABLE_WRITE_CREATE, 0)
+    sink.init_sink(_schema())
+    sink.accept_batch(_batch(1, 2))
+    var refused = String("<no error>")
+    try:
+        sink.accept_batch(_other_batch())
+    except e:
+        refused = String(e)
+    assert_equal(
+        refused,
+        String("SqliteTableWriter: a batch for sqlite:")
+        + path
+        + String(" table=t does not hold the columns and types begin was")
+        + String(" given"),
+    )
+    assert_true(exists(path), "the refused write has no file while it lives")
+    _ = sink^
+    assert_false(exists(path), "a refused, dropped sink left the file it created")
+    assert_false(exists(path + "-journal"), "a refused sink left its journal")
 
 
 def test_a_sink_used_before_init_sink_refuses_by_name() raises:
@@ -137,6 +180,7 @@ def main() raises:
     var suite = TestSuite()
     suite.test[test_a_finished_sink_has_written_its_batches_and_counts_them]()
     suite.test[test_a_sink_dropped_before_finish_writes_nothing]()
+    suite.test[test_a_sink_whose_batch_was_refused_rolls_back_and_removes_its_file_when_dropped]()
     suite.test[test_a_sink_used_before_init_sink_refuses_by_name]()
     suite.test[test_init_sink_refuses_with_the_writers_message]()
     suite^.run()

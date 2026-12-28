@@ -387,9 +387,9 @@ def test_a_database_arm_under_version_five_is_refused_as_understated() raises:
         " such reader. Set format_version=5 on the envelope.",
         "the database arm under version 4",
     )
-    var under_seven = _envelope(UInt64(5), _len_field(14, _sqlite_record()))
+    var five = _envelope(UInt64(5), _len_field(14, _sqlite_record()))
     assert_equal(
-        _refusal_of(under_seven),
+        _refusal_of(five),
         PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED
         + ": these bytes carry `WireWriteTarget.database` (field 14) and"
         " declare format_version=5, but a database write target MUST declare"
