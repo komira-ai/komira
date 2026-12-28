@@ -35,6 +35,7 @@ of `<name>_gen` there. See README.md.
 """
 
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
+load(":built.bzl", "BUILT")
 load(":transition.bzl", "COMMITTED")
 
 # The directory of a package that holds `<name>/`, the committed sources of
@@ -112,7 +113,7 @@ gen_fresh = rule(
 def _uncommitted_impl(ctx):
     # The generation is analysed first (a dependency): a refusal of the rule's
     # own, such as an operation the model does not have, is reported as itself.
-    fail("{}: no generated sources are committed in {}/. Generate them with `{} {}` and commit the directory; or, if tools/build/gen/transition.bzl lists the library, delete its line there to build it from the generator.".format(
+    fail("{}: no generated sources are committed in {}/. Generate them with `{} {}` and commit the directory; or, if tools/build/gen/transition.bzl lists the library, move its line to tools/build/gen/built.bzl to build it from the generator.".format(
         ctx.label.raw_target(),
         ctx.attrs.committed_dir,
         REGEN_COMMAND,
@@ -131,14 +132,16 @@ _uncommitted = rule(
 def _label(name):
     return "{}//{}:{}".format(native.repository_name().lstrip("@"), native.package_name(), name)
 
-def library_form(target, has_files, mopm_package, listed = COMMITTED):
+def library_form(target, has_files, mopm_package, listed = COMMITTED, built = BUILT):
     """What the generated library `target` is built from: (whether it is its committed directory, why the package is refused or None).
 
     `has_files` is whether its directory `generated/<name>/` holds a file, and
     `mopm_package` whether its package has a `mopm.toml`. In the cell `komira` a
     library commits its sources only when `listed` (transition.bzl) names it or
     its package is a mopm package, and a committed directory of any other is
-    refused. In every other cell (`tests`, and a repository that uses komira as
+    refused. A library of `komira//src/` that commits nothing has a line in
+    `built` (built.bzl), which the checks over every library read, and one that
+    commits its sources has none. In every other cell (`tests`, and a repository that uses komira as
     a cell) the directory decides: a library that has one is built from it.
     """
     if target.split("//")[0] != "komira":
@@ -146,6 +149,10 @@ def library_form(target, has_files, mopm_package, listed = COMMITTED):
     committed = mopm_package or target in listed
     if has_files and not committed:
         return False, "generated sources are build outputs and are not committed: delete the directory (tools/build/gen/README.md)"
+    if committed and target in built:
+        return True, "the library commits its generated sources and has a line in BUILT (tools/build/gen/built.bzl), the libraries that commit none: delete the line there; or, to build it from the generator, delete its directory and its line in tools/build/gen/transition.bzl"
+    if not committed and target.startswith("komira//src/") and target not in built:
+        return False, "the library is built from its generator's output and has no line in BUILT (tools/build/gen/built.bzl), so the checks over every library would not see it: add the line, in sorted order"
     return committed, None
 
 def generated_state(name, dir_name = None):
@@ -158,14 +165,14 @@ def generated_state(name, dir_name = None):
     A struct of: `committed` (built from its committed directory; otherwise from
     the generator's output: `library_form`), `dir` (the package-relative
     committed directory), `files` (the committed files, sorted) and `target`
-    (its label). Fails for a directory that must not be committed.
+    (its label). Fails when `library_form` refuses the library.
     """
     target = _label(name)
     directory = GENERATED_DIR + "/" + (dir_name or name)
     files = sorted(glob([directory + "/**"]))
     committed, refusal = library_form(target, bool(files), bool(glob(["mopm.toml"])))
     if refusal:
-        fail("{}: `{}/` is committed: {}".format(target, directory, refusal))
+        fail("{} (its committed directory would be `{}/`): {}".format(target, directory, refusal))
     return struct(committed = committed, dir = directory, files = files, target = target)
 
 def committed_data(name, at = "gen", suffix = ""):

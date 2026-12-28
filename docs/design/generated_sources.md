@@ -51,6 +51,15 @@ attributes and the generator, so a change to any of them regenerates the output,
 
 A change of an input (a model pin, a `.proto`) is reviewed as that input, with the tests of the library it feeds.
 
+## Do the checks still read the generated code?
+
+Yes. The checks that look for libraries or Mojo files in the checkout would not see a library that commits no source.
+Each such library of `src/` has a line in [built.bzl](../../tools/build/gen/built.bzl) and does not load without it.
+`//:pointer_lint_generated` and `//:runtime_choice_lint_generated` run the pointer lint and the runtime lint over the
+generator output of every library listed there, and
+`//release:unpublished_cases` counts each as a library that is published or says why not. The public boundary check
+reads the files of the checkout only: what a generator copies from its inputs is not in the repository.
+
 ## What stays committed?
 
 - The inputs: komira's own `.proto` files, and the pins of the third-party ones. The botocore service models and the
@@ -93,9 +102,9 @@ Two groups of libraries are still built from a committed `generated/<name>/` dir
 
 1. **The libraries [transition.bzl](../../tools/build/gen/transition.bzl) lists**: the other AWS clients, the Google
    Cloud clients, `db_sqlite`'s row types and the generators' own fixtures. Nothing but this repository's rules kept
-   them committed. Converting one is a commit that deletes its line and its directory, and adds its line to
-   `//:mojo_tree`, the files that the pointer lint and the runtime lint read. The list only shrinks: a new
-   generated library commits nothing and is never listed. A library whose BUCK file hands its committed files to a test
+   them committed. Converting one is a commit that moves its line to [built.bzl](../../tools/build/gen/built.bzl)
+   and deletes its directory. The list only shrinks: a new generated library commits nothing and has its line in
+   built.bzl from the start. A library whose BUCK file hands its committed files to a test
    (`committed_data`, the Google Cloud clients' environment scans) hands the test its `<name>_gen` instead, in the same
    commit.
 2. **The libraries of mopm packages** (a `mopm.toml` beside the BUCK file: `plan_proto` and the other `*_proto`

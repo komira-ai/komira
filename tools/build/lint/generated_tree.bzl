@@ -1,7 +1,7 @@
 """A doc_tree with generated sources in it, for the lints that read every Mojo file.
 
     generated_tree(name = "mojo_tree", tree = ":doc_tree", generated = {
-        "src/aws_logs/generated/aws_logs": "//src/aws_logs:aws_logs[gen]",
+        "src/x/generated/x": "//src/x:x_gen",
     })
 
 A library built from its generator's output (tools/build/gen/README.md) commits none of its sources, so a

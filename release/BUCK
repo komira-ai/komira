@@ -9,6 +9,7 @@
 # Changes need the release approver's review (.github/CODEOWNERS).
 
 load("@komira//tools/build/ci:roots.bzl", "labels_of")
+load("@komira//tools/build/gen:built.bzl", "BUILT")
 load("@komira//tools/build/lint:doc_tree.bzl", "docs_checked")
 load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
@@ -20,7 +21,7 @@ load(":mopm_artifacts.bzl", "merge_tree_cases", "mopm_artifacts", "mopm_release_
 load(":npm_packages.bzl", "npm_names_json", "npm_packages", "npm_packages_macos")
 load(":plan_expectation.bzl", "mopm_plan_expectation", "plan_expectation_cases")
 load(":release_set.bzl", "release_set")
-load(":unpublished.bzl", "src_library_bucks", "src_library_paths")
+load(":unpublished.bzl", "src_library_paths")
 load("//release/readme_e2e:packages.bzl", README_E2E_NAMESPACE = "NAMESPACE", README_E2E_PACKAGES = "PACKAGES")
 
 # Fails loading this package if `exec_tool_refusal` (exec_tools.bzl, the check of
@@ -233,16 +234,14 @@ zig_test(
 # UNPUBLISHED.md with the reason it is not, so that table cannot go stale: a new library, a
 # published one whose row stays, a row for a deleted directory, or a row that says it waits on a
 # library that has since been published fails this build action, naming the library
-# (unpublished_test.zig says what each case catches). The libraries are read from the paths and the
-# BUCK files of the cell's root doc_tree (unpublished.bzl), which only komira's own checkout declares.
+# (unpublished_test.zig says what each case catches). The libraries are read from the paths of the
+# cell's root doc_tree, which only komira's own checkout declares, and from BUILT
+# (tools/build/gen/built.bzl): unpublished.bzl.
 [
     (
-        src_library_bucks(
-            name = "src_library_bucks",
-            tree = "//:doc_tree",
-        ),
         src_library_paths(
             name = "src_library_paths",
+            built = BUILT,
             tree = "//:doc_tree",
         ),
         zig_test(
@@ -252,7 +251,6 @@ zig_test(
             data = {
                 "UNPUBLISHED.md": "UNPUBLISHED.md",
                 "packages.bzl": "//release/readme_e2e:packages.bzl",
-                "src_library_bucks": ":src_library_bucks",
                 "src_library_paths.txt": ":src_library_paths",
             },
             busybox = "komira//tools/build/toolchains:busybox",

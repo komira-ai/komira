@@ -7,14 +7,13 @@ from its committed directory `generated/<name>/` instead, held to the
 generator by `<name>_fresh`. The list only shrinks, and when it is empty it is
 deleted.
 
-Never add a line: a new generated library commits nothing and needs no entry.
+Never add a line: a new generated library commits nothing and has its line in
+built.bzl.
 
-To convert a library: delete its line here and its `generated/<name>/`
-directory, in one commit. Either half alone is refused: a committed directory
-of a library that is not listed fails at load, and a listed library with no
-directory fails when it is built. The same commit adds the library's line to
-//:mojo_tree (the root BUCK), so that the lints over every Mojo file go on
-reading its generated sources.
+To convert a library: move its line from here to built.bzl and delete its
+`generated/<name>/` directory, in one commit. Either half alone is refused: a
+committed directory of a library that is not listed fails at load, and a listed
+library with no directory fails when it is built.
 
 Not listed: a library of a package with a `mopm.toml`. mopm reads a package's
 sources from its committed files, so such a library commits its directory

@@ -943,7 +943,8 @@ or repeated line, and an empty file. It is a committed claim, not a live read: i
 registry lost, and `prod-stage` stays the last word.
 
 **Every library not published says why.** Every Mojo library under `src/` (a directory with a `BUCK` file and either
-a `.mojo` file outside its `tests/` or a call of a macro that generates its sources) is either a member or has a row in
+a `.mojo` file outside its `tests/` or a library built from its generator's output, listed in
+`tools/build/gen/built.bzl`) is either a member or has a row in
 [`release/UNPUBLISHED.md`](../release/UNPUBLISHED.md) with the reason it is not published, and
 `//release:unpublished_cases` refuses a pull request that leaves a library out of both, keeps the row of a member,
 keeps a row for a deleted directory, keeps a row that names a published library as the one it waits for, or holds a

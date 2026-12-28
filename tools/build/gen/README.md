@@ -40,20 +40,24 @@ merge the release's macOS build builds it for macOS too (`DARWIN_SRC_CHECKS` of
 macOS output to the Linux ones. The generators are Linux tools: a macOS build of
 the library compiles files generated on a Linux worker.
 
+A generated library of `src/` has one line in `BUILT` of [`built.bzl`](built.bzl),
+and does not load without it. A check that finds libraries or Mojo files in the
+checkout does not see a library that commits no source, so those checks read this
+list: `//:pointer_lint_generated` and `//:runtime_choice_lint_generated` lint the
+output of each, and `//release:unpublished_cases` counts each as a
+library.
+
 ## Libraries that still commit
 
 Two groups of libraries are built from a directory of the checkout instead,
 `generated/<name>/` of their package:
 
 - those [`transition.bzl`](transition.bzl) lists. The list only shrinks: never
-  add a line. Converting a library is one commit that deletes its line and its
-  directory. Either half alone is refused: a committed directory of a library
-  that is not listed fails at load, and a listed library with no directory fails
-  when it is built. `:transition_lint` holds the list sorted and free of
-  duplicates, and `:transition` is the list as a file. The same commit adds the
-  library's line to `//:mojo_tree` (the root `BUCK`), so that `//:pointer_lint`
-  and `//:runtime_choice_lint` go on reading its generated sources; no check
-  refuses a library whose line is missing there.
+  add a line. Converting a library is one commit that moves its line to
+  [`built.bzl`](built.bzl) and deletes its directory. Either half alone is
+  refused: a committed directory of a library that is not listed fails at load,
+  and a listed library with no directory fails when it is built. `:transition_lint` holds the list sorted and free of
+  duplicates, and `:transition` is the list as a file.
 - those of a package with a `mopm.toml`. mopm reads a package's sources from its
   committed files, so these commit theirs, and need no line in the list.
 
