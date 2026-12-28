@@ -242,8 +242,8 @@ rebuild them for today's numbers:
 floor; this page does not copy the counts, so a change that fills a cell
 changes only its row below. A filled `sql` cell
 is named by its own `test_sql_<capability>` target of `src/sql_shell`
-(the cases of its `sql_e2e` corpus held to DuckDB's answer through run_sql;
-`test_sql_<capability>_shell` holds the same cases through the SQL shell);
+(the cases of its `sql_e2e` corpus held to DuckDB's answer through the SQL
+shell and libkomira, and through run_sql for `scan_in_memory`);
 a filled `pandas` or `polars` cell by its own `test_<capability>_equals_pandas`
 or `test_<capability>_equals_polars` target of `src/tests/e2e/pandas_e2e` or
 `polars_e2e`, a `python_binding_test` that holds komira's skin to the pinned

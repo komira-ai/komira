@@ -1,10 +1,11 @@
 # One capability of the SQL surface end to end through run_sql: the cases BUCK
 # names for it (`--cases`), each through so.sql_result over komira_test_oracle's
 # datasets and the regression tables, held to the pinned DuckDB's answer by
-# value and in row order. The test of one cell of the surface capability matrix:
-# BUCK declares it once per capability, as test_sql_<capability>, with only that
-# capability's cases staged. The same cases through the SQL shell are
-# test_sql_<capability>_shell.
+# value and in row order. BUCK declares it as test_sql_scan_in_memory, with only
+# that capability's cases staged: the test its cell of the surface capability
+# matrix names. Its cases read tables registered from memory, which no plan
+# carries to libkomira; the other capabilities run through the SQL shell
+# (sql_e2e_shell/tests/test_sql_capability_shell.mojo).
 #
 # Catches: run_sql answering one of the capability's cases otherwise than
 # DuckDB, or refusing it; a case named for the capability but not staged, or

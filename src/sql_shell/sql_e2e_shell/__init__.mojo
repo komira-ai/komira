@@ -6,7 +6,7 @@
 # listed in shell_gaps.tsv to the refusal that list holds (runner.mojo). One
 # capability's cases run as a test of their own (capability.mojo). The
 # library links no engine: it reaches libkomira through `:sql_shell`'s
-# `lib_dirs`, and the same cases through run_sql are sql_e2e_run_sql's.
+# `lib_dirs`. The gap cases' answers are held to DuckDB's by sql_e2e_run_sql.
 # Test-only; nothing ships.
 from .capability import check_capability
 from .runner import (
@@ -14,4 +14,5 @@ from .runner import (
     check_corpus_shell,
     check_gap_case_shell,
     open_shell,
+    with_tables,
 )

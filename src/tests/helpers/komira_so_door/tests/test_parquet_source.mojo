@@ -1,5 +1,5 @@
-# parquet_source_bytes: the Parquet files a path names, resolved as
-# register_parquet resolves them, as WireParquetSource bytes.
+# komira_parquet_source: the Parquet files a path names, as the
+# WireParquetSource bytes libkomira answers.
 #
 # Rows: a glob gives every file it matches in sorted order (written out of
 # order) and no partition column with KOMIRA_HIVE_OFF; one file is its own
@@ -12,15 +12,20 @@
 # word for word, naming the pattern; files of two schemas are refused
 # (PARQUET_FILES_SCHEMA_MISMATCH); a mode that is no KOMIRA_HIVE_* value is
 # refused word for word before anything is read; files with a string column
-# (the fixture pyarrow wrote) give the schema parquet_schema_bytes gives, and
-# a string key column.
+# (the fixture pyarrow wrote) give the schema komira_parquet_schema gives, and
+# a string key column. Each refusal is status -3 at step bind.
+#
+# Each check runs on the published libkomira. test_a_wrong_library_fails_every_check
+# runs all of them on the wrong-row stand-in (checks.mojo), once answering
+# every call and once refusing every call, and each has to fail both times.
 from std.os import makedirs
-from std.testing import assert_equal, assert_true
+from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
+from komira_so_door import LIBKOMIRA, Check, SoDoor, open_door, require_each_fails
 from parquet_footers.parquet_files import (
     HIVE_PARTITION_LAYOUT_MISMATCH,
     PARQUET_FILES_SCHEMA_MISMATCH,
@@ -34,17 +39,13 @@ from proto_codec import decode_proto, encode_proto
 
 from runtime_paths import test_tmpdir
 
-from so import (
-    HIVE_PARTITIONING_UNKNOWN,
-    KOMIRA_HIVE_AUTO,
-    KOMIRA_HIVE_OFF,
-    KOMIRA_HIVE_ON,
-    Session,
-    parquet_schema_bytes,
-    parquet_source_bytes,
-)
 
-comptime PARQUET = "src/so/tests/fixtures/two_columns.parquet"
+comptime PARQUET = "two_columns.parquet"
+comptime HIVE_PARTITIONING_UNKNOWN = "HIVE_PARTITIONING_UNKNOWN"
+# The modes of komira.h (src/so/abi/komira.tsv).
+comptime KOMIRA_HIVE_AUTO = Int32(0)
+comptime KOMIRA_HIVE_ON = Int32(1)
+comptime KOMIRA_HIVE_OFF = Int32(2)
 
 
 def _int_file(path: String, column: String) raises -> String:
@@ -69,26 +70,24 @@ def _dir(name: String) raises -> String:
     return d^
 
 
-def _source(path: String, mode: Int32) raises -> WireParquetSource:
-    var s = Session()
-    return decode_proto[WireParquetSource](parquet_source_bytes(s, path, mode))
+def _source(mut door: SoDoor, path: String, mode: Int32) raises -> WireParquetSource:
+    return decode_proto[WireParquetSource](door.parquet_source(path, mode))
 
 
-def _refusal(path: String, mode: Int32) raises -> String:
-    var s = Session()
-    try:
-        _ = parquet_source_bytes(s, path, mode)
-    except e:
-        return String(e)
-    return String("")
+def _refusal(mut door: SoDoor, path: String, mode: Int32) raises -> String:
+    var refusal = door.parquet_source_refusal(path, mode)
+    assert_equal(refusal.status, -3)
+    assert_equal(refusal.step, 2)
+    return refusal.message.copy()
 
 
-def test_a_glob_gives_its_files_sorted() raises:
+def _check_a_glob_gives_its_files_sorted(library: Int) raises:
+    var door = open_door(library)
     var d = _dir("glob_sorted")
     _ = _int_file(d + "/b.parquet", String("k"))
     _ = _int_file(d + "/a.parquet", String("k"))
     _ = _int_file(d + "/c.txt", String("k"))
-    var w = _source(d + "/*.parquet", KOMIRA_HIVE_OFF)
+    var w = _source(door, d + "/*.parquet", KOMIRA_HIVE_OFF)
     assert_equal(len(w.paths), 2)
     assert_equal(w.paths[0], d + "/a.parquet")
     assert_equal(w.paths[1], d + "/b.parquet")
@@ -99,10 +98,11 @@ def test_a_glob_gives_its_files_sorted() raises:
     assert_true(w.fs_is_local)
 
 
-def test_one_file_is_its_own_path() raises:
+def _check_one_file_is_its_own_path(library: Int) raises:
+    var door = open_door(library)
     var d = _dir("one_file")
     var f = _int_file(d + "/only.parquet", String("k"))
-    var w = _source(f, KOMIRA_HIVE_OFF)
+    var w = _source(door, f, KOMIRA_HIVE_OFF)
     assert_equal(len(w.paths), 1)
     assert_equal(w.paths[0], f)
     assert_equal(w.schema.value().fields[0].name, "k")
@@ -130,55 +130,60 @@ def _assert_keyed(w: WireParquetSource, d: String) raises:
     assert_equal(w.partition_values[1].values[0], "2")
 
 
-def test_a_directory_gives_its_keys_as_columns() raises:
+def _check_a_directory_gives_its_keys_as_columns(library: Int) raises:
+    var door = open_door(library)
     var d = _partitioned("hive_keys")
-    _assert_keyed(_source(d, KOMIRA_HIVE_AUTO), d)
-    _assert_keyed(_source(d, KOMIRA_HIVE_ON), d)
-    var off = _source(d, KOMIRA_HIVE_OFF)
+    _assert_keyed(_source(door, d, KOMIRA_HIVE_AUTO), d)
+    _assert_keyed(_source(door, d, KOMIRA_HIVE_ON), d)
+    var off = _source(door, d, KOMIRA_HIVE_OFF)
     assert_equal(len(off.paths), 2)
     assert_equal(len(off.partition_cols), 0)
     assert_equal(len(off.partition_values), 0)
 
 
-def test_keys_that_differ_between_files() raises:
+def _check_keys_that_differ_between_files(library: Int) raises:
+    var door = open_door(library)
     var d = _dir("hive_mixed")
     makedirs(d + "/part=1", exist_ok=True)
     makedirs(d + "/other=1", exist_ok=True)
     _ = _int_file(d + "/part=1/x.parquet", String("k"))
     _ = _int_file(d + "/other=1/y.parquet", String("k"))
-    var auto = _source(d, KOMIRA_HIVE_AUTO)
+    var auto = _source(door, d, KOMIRA_HIVE_AUTO)
     assert_equal(len(auto.paths), 2)
     assert_equal(len(auto.partition_cols), 0)
-    var refused = _refusal(d, KOMIRA_HIVE_ON)
+    var refused = _refusal(door, d, KOMIRA_HIVE_ON)
     assert_true(refused.startswith(String(HIVE_PARTITION_LAYOUT_MISMATCH) + ": "), refused)
 
 
-def test_a_glob_matching_nothing_is_refused_by_name() raises:
+def _check_a_glob_matching_nothing_is_refused_by_name(library: Int) raises:
+    var door = open_door(library)
     var d = _dir("glob_nothing")
     var pattern = d + "/*.parquet"
     assert_equal(
-        _refusal(pattern, KOMIRA_HIVE_AUTO),
+        _refusal(door, pattern, KOMIRA_HIVE_AUTO),
         String(PARQUET_GLOB_NO_MATCH) + ": no file matches '" + pattern + "'",
     )
 
 
-def test_files_of_two_schemas_are_refused() raises:
+def _check_files_of_two_schemas_are_refused(library: Int) raises:
+    var door = open_door(library)
     var d = _dir("two_schemas")
     _ = _int_file(d + "/a.parquet", String("k"))
     _ = _int_file(d + "/b.parquet", String("j"))
-    var refused = _refusal(d + "/*.parquet", KOMIRA_HIVE_OFF)
+    var refused = _refusal(door, d + "/*.parquet", KOMIRA_HIVE_OFF)
     assert_true(refused.startswith(String(PARQUET_FILES_SCHEMA_MISMATCH) + ": '" + d + "/b.parquet'"), refused)
 
 
-def test_an_unknown_mode_is_refused_before_reading() raises:
+def _check_an_unknown_mode_is_refused_before_reading(library: Int) raises:
+    var door = open_door(library)
     assert_equal(
-        _refusal(String("/no/such/dir/*.parquet"), Int32(3)),
+        _refusal(door, String("/no/such/dir/*.parquet"), Int32(3)),
         String(HIVE_PARTITIONING_UNKNOWN)
         + ": hive_partitioning 3 is none of KOMIRA_HIVE_AUTO (0), KOMIRA_HIVE_ON (1) and"
         + " KOMIRA_HIVE_OFF (2)",
     )
     assert_equal(
-        _refusal(String("/no/such/dir/*.parquet"), Int32(-1)),
+        _refusal(door, String("/no/such/dir/*.parquet"), Int32(-1)),
         String(HIVE_PARTITIONING_UNKNOWN)
         + ": hive_partitioning -1 is none of KOMIRA_HIVE_AUTO (0), KOMIRA_HIVE_ON (1) and"
         + " KOMIRA_HIVE_OFF (2)",
@@ -193,35 +198,82 @@ def _copy_fixture(path: String) raises:
         f.write_bytes(Span(bytes))
 
 
-def test_a_string_column_has_the_schema_of_one_file() raises:
+def _check_a_string_column_has_the_schema_of_one_file(library: Int) raises:
+    var door = open_door(library)
     var d = _dir("strings")
     makedirs(d + "/region=emea", exist_ok=True)
     makedirs(d + "/region=apac", exist_ok=True)
     _copy_fixture(d + "/region=emea/a.parquet")
     _copy_fixture(d + "/region=apac/b.parquet")
     var one = encode_proto[WireSchema](
-        decode_proto[WireSchema](parquet_schema_bytes(String(PARQUET)))
+        decode_proto[WireSchema](door.parquet_schema(String(PARQUET)))
     )
-    var glob = _source(d + "/*/*.parquet", KOMIRA_HIVE_OFF)
+    var glob = _source(door, d + "/*/*.parquet", KOMIRA_HIVE_OFF)
     assert_equal(len(glob.paths), 2)
     assert_true(encode_proto[WireSchema](glob.schema.value()) == one, "the glob's schema is not the file's")
-    var keyed = _source(d, KOMIRA_HIVE_AUTO)
+    var keyed = _source(door, d, KOMIRA_HIVE_AUTO)
     assert_true(encode_proto[WireSchema](keyed.schema.value()) == one, "the folder's schema is not the file's")
     assert_equal(len(keyed.partition_cols), 1)
     assert_equal(keyed.partition_cols[0].name, "region")
     assert_equal(keyed.partition_values[0].values[0], "apac")
     assert_equal(keyed.partition_values[1].values[0], "emea")
-    var single = _source(d + "/region=emea/a.parquet", KOMIRA_HIVE_OFF)
+    var single = _source(door, d + "/region=emea/a.parquet", KOMIRA_HIVE_OFF)
     assert_true(encode_proto[WireSchema](single.schema.value()) == one, "one file's schema is not the file's")
 
 
+def test_a_glob_gives_its_files_sorted() raises:
+    _check_a_glob_gives_its_files_sorted(LIBKOMIRA)
+
+
+def test_one_file_is_its_own_path() raises:
+    _check_one_file_is_its_own_path(LIBKOMIRA)
+
+
+def test_a_directory_gives_its_keys_as_columns() raises:
+    _check_a_directory_gives_its_keys_as_columns(LIBKOMIRA)
+
+
+def test_keys_that_differ_between_files() raises:
+    _check_keys_that_differ_between_files(LIBKOMIRA)
+
+
+def test_a_glob_matching_nothing_is_refused_by_name() raises:
+    _check_a_glob_matching_nothing_is_refused_by_name(LIBKOMIRA)
+
+
+def test_files_of_two_schemas_are_refused() raises:
+    _check_files_of_two_schemas_are_refused(LIBKOMIRA)
+
+
+def test_an_unknown_mode_is_refused_before_reading() raises:
+    _check_an_unknown_mode_is_refused_before_reading(LIBKOMIRA)
+
+
+def test_a_string_column_has_the_schema_of_one_file() raises:
+    _check_a_string_column_has_the_schema_of_one_file(LIBKOMIRA)
+
+
+def test_a_wrong_library_fails_every_check() raises:
+    var names = List[String]()
+    var checks = List[Check]()
+    names.append("a_glob_gives_its_files_sorted")
+    checks.append(_check_a_glob_gives_its_files_sorted)
+    names.append("one_file_is_its_own_path")
+    checks.append(_check_one_file_is_its_own_path)
+    names.append("a_directory_gives_its_keys_as_columns")
+    checks.append(_check_a_directory_gives_its_keys_as_columns)
+    names.append("keys_that_differ_between_files")
+    checks.append(_check_keys_that_differ_between_files)
+    names.append("a_glob_matching_nothing_is_refused_by_name")
+    checks.append(_check_a_glob_matching_nothing_is_refused_by_name)
+    names.append("files_of_two_schemas_are_refused")
+    checks.append(_check_files_of_two_schemas_are_refused)
+    names.append("an_unknown_mode_is_refused_before_reading")
+    checks.append(_check_an_unknown_mode_is_refused_before_reading)
+    names.append("a_string_column_has_the_schema_of_one_file")
+    checks.append(_check_a_string_column_has_the_schema_of_one_file)
+    require_each_fails(names, checks)
+
+
 def main() raises:
-    test_a_glob_gives_its_files_sorted()
-    test_one_file_is_its_own_path()
-    test_a_directory_gives_its_keys_as_columns()
-    test_keys_that_differ_between_files()
-    test_a_glob_matching_nothing_is_refused_by_name()
-    test_files_of_two_schemas_are_refused()
-    test_an_unknown_mode_is_refused_before_reading()
-    test_a_string_column_has_the_schema_of_one_file()
-    print("OK")
+    TestSuite.discover_tests[__functions_in_module()]().run()

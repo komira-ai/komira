@@ -537,7 +537,7 @@ the SQL library's, in `src/sql_shell`.
 A test that links `sdk_exec` compiles the engine again. A test that needs only
 its answers can run plan bytes through the published libkomira instead
 (`komira_so_door` and `komira_sql_door`; the
-[`komira_engine_linked_conformance`](../tests/conformance/komira_engine_linked_conformance/)
+`komira_engine_linked_conformance`
 package holds them), and compiles none of it. The tables below say of each test
 file that links the engine which it is: `moves`, `moves in part` (the cases that
 stay, or the ones that move, are named) or `stays`, with the reason.
