@@ -39,6 +39,7 @@ from db_sqlite.ffi import (
     SQLITE_IOERR,
     SQLITE_LOCKED,
     SQLITE_NOTADB,
+    SQLITE_OK,
     SQLITE_PERM,
     SQLITE_READONLY,
     SQLITE_READONLY_DIRECTORY,
@@ -553,14 +554,51 @@ def test_a_nul_byte_in_the_table_or_a_column_name_is_refused_before_a_file_exist
     assert_false(exists(path))
 
 
-def test_a_dropped_writer_removes_its_file_only_when_no_commit_was_attempted() raises:
+def test_a_dropped_writer_keeps_the_file_it_created_only_after_an_io_error_commit() raises:
     # A COMMIT that fails with an I/O error cannot be provoked without a
-    # faulty disk, so the decision `__deinit__` takes is held here.
-    assert_true(_removes_file(True, False, False))
-    assert_false(_removes_file(True, False, True))
-    assert_false(_removes_file(True, True, True))
-    assert_false(_removes_file(False, False, False))
-    assert_false(_removes_file(False, False, True))
+    # faulty disk, so the decision `__deinit__` takes is held here. The last
+    # argument is the code the COMMIT answered, SQLITE_OK when none was tried.
+    assert_true(_removes_file(True, False, SQLITE_OK))
+    assert_true(_removes_file(True, False, SQLITE_BUSY))
+    assert_true(_removes_file(True, False, Int32(5 | (2 << 8))))
+    assert_true(_removes_file(True, False, SQLITE_LOCKED))
+    assert_true(_removes_file(True, False, SQLITE_READONLY))
+    assert_true(_removes_file(True, False, Int32(13)))
+    assert_false(_removes_file(True, False, SQLITE_IOERR))
+    assert_false(_removes_file(True, False, Int32(10 | (2 << 8))))
+    assert_false(_removes_file(True, True, SQLITE_OK))
+    assert_false(_removes_file(False, False, SQLITE_OK))
+    assert_false(_removes_file(False, False, SQLITE_BUSY))
+
+
+def test_a_commit_refused_as_busy_rolls_back_and_removes_the_file_it_created() raises:
+    var path = _db_file("busy_commit.db")
+    var w = SqliteTableWriter.begin(path, "t", TABLE_WRITE_CREATE, _schema(), 0)
+    w.append(_batch([1, 2], ["a", "b"]))
+    # A second connection reads the file inside a transaction of its own and
+    # so holds a shared lock until it ends: the writer's COMMIT cannot take
+    # the file, and its busy timeout of 0 refuses it at once.
+    var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var reader = SqliteDatabase(path)
+    _ = reader.execute[RT](reactor, "BEGIN", List[DbValue]())
+    _ = reader.query[RT](
+        reactor, "SELECT count(*) FROM sqlite_master", List[DbValue]()
+    )
+    var message = String("<no error>")
+    try:
+        _ = w.commit()
+    except e:
+        message = String(e)
+    assert_equal(
+        message,
+        "DATABASE_BUSY: write sqlite:" + path + " table=t: the database"
+        + " stayed locked past the busy timeout of 0 ms",
+    )
+    _ = w^
+    assert_false(exists(path), "a COMMIT refused as busy left its file")
+    assert_false(exists(path + "-journal"), "a busy COMMIT left its journal")
+    _ = reader.execute[RT](reactor, "ROLLBACK", List[DbValue]())
 
 
 def test_a_constraint_refusing_the_delete_of_the_rows_says_so_not_a_row() raises:
