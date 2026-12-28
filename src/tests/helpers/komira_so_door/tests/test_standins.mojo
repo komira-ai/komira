@@ -218,11 +218,13 @@ def test_the_refusing_stand_in_refuses_plans_and_paths() raises:
 
 
 def _needs_an_answer(library: Int) raises:
-    _ = open_door(library).arrow_binding("any")
+    var door = open_door(library)
+    _ = door.arrow_binding("any")
 
 
 def _needs_a_refusal(library: Int) raises:
-    _ = open_door(library).arrow_binding_refusal("any")
+    var door = open_door(library)
+    _ = door.arrow_binding_refusal("any")
 
 
 def _reads_nothing(library: Int) raises:
