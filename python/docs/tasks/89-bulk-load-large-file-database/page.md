@@ -14,10 +14,10 @@ The program is [example.py](example.py). komira's tests run it against the built
 
 ### Postgres
 
-The Postgres form is the same call with a `postgresql://` string.
+The Postgres form is the same call on the frame, `loaded`, with a `postgresql://` string: komira sends the rows of the frame's answer through its own binary `COPY`, so neither `psycopg` nor the Arrow reader `loaded.materialize().to_reader()` is needed for the load.
 
 ```python ignore (needs a Postgres server, which the check does not have)
-df[df["cents"] > 0].to_sql("sales", "postgresql://app:secret@db.example.com/app", if_exists="append", index=False)
+loaded.to_sql("sales", "postgresql://app:secret@db.example.com/app", if_exists="append", index=False)
 ```
 
 ## Related
