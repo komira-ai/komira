@@ -337,7 +337,8 @@ without moving them.
 1. The site's build, with its source: the generator, the reference and its docstring check, the
    two "See it work" programs, the performance benchmark and its first recorded run, the browser
    script and the deploy workflow.
-2. Every example of `python/docs/tasks/` passing on Linux and macOS at a commit PyPI promoted.
+2. Every example of `python/docs/tasks/` passing on Linux and macOS at the commit the private
+   repository pins.
 3. The one-time hosting steps above.
 
 **What it does not wait for**: TypeScript, Mojo and Mojo direct; a site per release; analytics.
@@ -391,8 +392,8 @@ the examples design, as a tab on the same example pages:
 5. **"See it work" is two programs of its own**, one folder per syntax, run like the
    task examples. Splitting one task's `example.py` into tabs would need markers in a task file and a
    rule for which output lines belong to which part.
-6. **The examples live at `/examples/<slug>/`**, the name the owner's rule uses. Nothing is published
-   yet, so no URL changes.
+6. **The examples live at `/examples/<slug>/`**, the name the owner's rule uses. The URL of an example
+   does not change once it is published.
 7. **The performance numbers are a recorded run, not a build output.** A timing measured in a build
    action would change with the worker that ran it; the recorded `results.tsv` is a measurement
    record of the machine it ran on, and the program checks the three answers are equal before it

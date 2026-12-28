@@ -94,7 +94,7 @@ the HTML pages: the catalogue and each task's `page.md`, `example.py` and `expec
   page's own directory.
 - **The copies sit at `index.md`**, which the llms.txt format allows for a URL that ends in `/`, and
   which the site design already names.
-- **No content negotiation.** GitHub Pages serves a file for a path and cannot answer
+- **No content negotiation.** A static host serves a file for a path and cannot answer
   `Accept: text/markdown` with another body. The copy's own URL reaches every agent, including the
   three that negotiate.
 - **No page needs JavaScript.** The site design's pages read in full without the browser script;
@@ -130,7 +130,7 @@ to the tested files. What this design adds and does not add:
 
 ## Agents that use tools
 
-- **No MCP server of komira's own.** The site is static files on GitHub Pages, which can host
+- **No MCP server of komira's own.** The site is static files on a static host, which can host
   neither transport, and a server users install would be a second program to release and test
   besides the package, for a reader that Context7 already serves.
 - **Context7 is the documented equivalent.** It is an MCP server that coding agents install once
