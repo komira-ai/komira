@@ -32,6 +32,19 @@ expanded.
   its order), and refuses `compression_level`, `mkdir=True`, `lazy=True` and a
   file object in place of a path, each by name. A keyword of polars the sink
   does not take is Python's `TypeError`.
+- `sink_parquet(kpl.PartitionBy(path, key=..., include_key=False))`, polars'
+  own path object, writes `path` as a Hive-partitioned directory instead of
+  one file, the tree SQL `COPY ... (PARTITION_BY (...))` writes: one level of
+  `column=value` directories per name of `key` (a column name or a list of
+  them), in order, one `data_0.parquet` in each, the partition columns kept
+  out of the files. `include_key=False` says so, and is required. The
+  directory must not exist or be empty; the checks of `key` and the tree are
+  those of the pandas-shaped
+  [`to_parquet(partition_cols=...)`](../dataframe/writing_files.md#a-partitioned-dataset).
+  `file_path_provider`, `max_rows_per_file` and `approximate_bytes_per_file`
+  are refused by name: komira writes one file per partition.
+  `lf.sink_parquet(kpl.PartitionBy("out/by_month", key=["year", "month"], include_key=False))`
+  writes `out/by_month/year=2027/month=1/data_0.parquet`, and so on.
 - `write_csv`, `write_parquet` and `write_ndjson` are polars' eager
   `DataFrame`'s, which `komira.pl` does not have: each raises `AttributeError`
   naming the sink to call.

@@ -204,11 +204,13 @@ bytes `komira_plan_render` renders, and the format the SDKs' plan builders write
   is a -3 at `execute` named `UDF_RAISED`, `UDF_WORKER_CRASHED`,
   `UDF_DEADLINE_EXCEEDED` and the like ([src/udf_host](../../src/udf_host/README.md)).
   A UDF kind the lowering does not serve is refused by name at `lower`.
-- **Envelopes it writes.** An envelope with a write target (format version 5)
-  is run by `run_plan_write` instead of `run_plan`, as
+- **Envelopes it writes.** An envelope with a write target (format version 5,
+  or 7 when the target carries partition columns) is run by `run_plan_write`
+  instead of `run_plan`, as
   [credentials_and_writes.md](credentials_and_writes.md#10-writes) decides: the
-  plan's rows go to a local Parquet, CSV or newline-delimited JSON file, and the
-  stream answers the one-row BIGINT `Count` that `COPY ... TO` answers. The
+  plan's rows go to a local Parquet, CSV or newline-delimited JSON file, or with
+  partition columns to a Hive-partitioned directory of Parquet or CSV files, and
+  the stream answers the one-row BIGINT `Count` that `COPY ... TO` answers. The
   destination is checked at `bind` before the plan runs (a URL is
   `STORAGE_URL_REFUSED`, CSV or JSON with lz4 `COPY_COMPRESSION_UNSUPPORTED`),
   and the file is written all or nothing at `execute`. The signature of

@@ -854,6 +854,7 @@ pandas-shaped (`km`):
 
 - `s.dt.date`
 - `s.dt.day`
+- `s.dt.day_name()`: the English name of the weekday, a string; `locale=` refused
 - `s.dt.dayofweek`
 - `s.dt.dayofyear`
 - `s.dt.floor(freq)` for one fixed unit; `floor("W")` and the other calendar rules refused, as pandas refuses them (use `df.resample`)
@@ -861,6 +862,7 @@ pandas-shaped (`km`):
 - `s.dt.microsecond`
 - `s.dt.minute`
 - `s.dt.month`
+- `s.dt.month_name()`: the English name of the month, a string; `locale=` refused
 - `s.dt.quarter`
 - `s.dt.second`
 - `s.dt.year`
@@ -1065,15 +1067,18 @@ polars-shaped (`kpl`):
 
 Plan: the envelope's `write_target`, Parquet.
 
-Engine today: run by `run_plan_write`: libkomira's plan entry writes a local Parquet file, the bytes SQL's `COPY ... TO` writes, and answers `Count`.
+Engine today: run by `run_plan_write`: libkomira's plan entry writes a local Parquet file, the bytes SQL's `COPY ... TO` writes, and answers `Count`. With partition columns on the write target (`WireWriteTarget.partition_by`, format version 7) it writes the Hive-partitioned directory SQL's `COPY ... (PARTITION_BY (...))` writes.
 
 pandas-shaped (`km`):
 
 - `df.to_parquet(path)`
+- `df.to_parquet(path, partition_cols=[...])`, or one name as a str
 
 polars-shaped (`kpl`):
 
 - `lf.sink_parquet(path)`; `compression` zstd by default
+- `lf.sink_parquet(kpl.PartitionBy(path, key=[...], include_key=False))`, polars' own path object; `key`
+  may be one name as a str
 
 ### `write_database`
 

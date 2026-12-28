@@ -1,6 +1,7 @@
 """The argument checks of komira.pl's write terminals, `sink_csv`,
 `sink_parquet` and `sink_ndjson` (komira/pl/_frame.py), with polars' own
-parameter names and defaults.
+parameter names and defaults, and `PartitionBy`, the path polars'
+`sink_parquet` takes to write a partitioned dataset.
 
 Each check returns what the engine is given, the destination and the codec, or
 raises before the library is called: a value komira writes otherwise is
@@ -16,10 +17,88 @@ import os
 from komira import _write
 from komira._errors import UnsupportedOperation
 
-__all__ = ["csv_options", "destination", "parquet_codec", "text_codec", "write_options"]
+__all__ = [
+    "PartitionBy",
+    "csv_options",
+    "destination",
+    "parquet_codec",
+    "partitioned",
+    "text_codec",
+    "write_options",
+]
 
 _TEXT_NAMES = ("uncompressed", "gzip", "zstd")
 _PARQUET_NAMES = ("zstd", "snappy", "gzip", "lz4", "uncompressed")
+
+_KEYS_OUT = (
+    "komira keeps the partition columns out of the files, as SQL COPY ... PARTITION_BY writes them: "
+    "pass include_key=False"
+)
+
+
+class PartitionBy:
+    """Where `sink_parquet` writes a partitioned dataset, with polars'
+    `pl.PartitionBy` parameters: `sink_parquet(PartitionBy(base_path,
+    key=..., include_key=False))` writes `base_path` as a Hive-partitioned
+    directory, the tree SQL `COPY ... (PARTITION_BY (...))` writes: one
+    `column=value` level per name of `key`, in order, and one
+    `data_0.parquet` in each directory, which holds the other columns.
+
+    `key` is a column name or a list of them; an expression or a mapping is
+    a `TypeError`. `include_key` must be False, since the files leave the
+    partition columns out. komira does not split files by size or name them
+    by a callable, so `file_path_provider`, `max_rows_per_file` and
+    `approximate_bytes_per_file` other than their defaults are refused by
+    name with `UnsupportedOperation`. polars' own `ValueError`s are kept: a
+    `PartitionBy` with no key and no limit, and `include_key` without a key.
+    The columns of `key` are checked against the frame when it is written."""
+
+    def __init__(
+        self,
+        base_path: str | os.PathLike[str],
+        *,
+        file_path_provider: object = None,
+        key: str | list[str] | tuple[str, ...] | None = None,
+        include_key: bool | None = None,
+        max_rows_per_file: int | None = None,
+        approximate_bytes_per_file: int | str | None = "auto",
+    ) -> None:
+        if key is None and max_rows_per_file is None and approximate_bytes_per_file == "auto":
+            raise ValueError(
+                "at least one of ('key', 'max_rows_per_file', 'approximate_bytes_per_file') "
+                "must be specified for PartitionBy"
+            )
+        if key is None and include_key is not None:
+            raise ValueError("cannot use 'include_key' without specifying 'key'")
+        if file_path_provider is not None:
+            raise _write.unsupported(
+                "PartitionBy", "file_path_provider", file_path_provider, "komira names each file data_0.parquet"
+            )
+        if max_rows_per_file is not None:
+            raise _write.unsupported(
+                "PartitionBy", "max_rows_per_file", max_rows_per_file, "komira writes one file per partition"
+            )
+        if approximate_bytes_per_file != "auto":
+            raise _write.unsupported(
+                "PartitionBy",
+                "approximate_bytes_per_file",
+                approximate_bytes_per_file,
+                "komira writes one file per partition",
+            )
+        if include_key is not False:
+            raise _write.unsupported("PartitionBy", "include_key", include_key, _KEYS_OUT)
+        self._base_path = base_path
+        self._key = key
+
+
+def partitioned(path: object, columns: tuple[str, ...]) -> tuple[object, tuple[str, ...]]:
+    """`sink_parquet`'s `path` and its partition columns over a frame of
+    `columns`: a `PartitionBy`'s base path and key, checked as the
+    pandas-shaped `to_parquet(partition_cols=...)` checks its own
+    (komira/_write.py, `partition_columns`), or `path` itself and none."""
+    if not isinstance(path, PartitionBy):
+        return path, ()
+    return path._base_path, _write.partition_columns("PartitionBy", "key", path._key, columns)
 
 
 def destination(verb: str, path: object) -> str:
@@ -28,6 +107,10 @@ def destination(verb: str, path: object) -> str:
     polars writes into, is refused; any other value is a `TypeError`."""
     if path is None:
         raise TypeError("path must be a str or os.PathLike[str], not NoneType")
+    if isinstance(path, PartitionBy):
+        raise UnsupportedOperation(
+            f"{verb}() of a PartitionBy is not supported: komira writes a partitioned dataset with sink_parquet"
+        )
     if not isinstance(path, (str, os.PathLike)) and hasattr(path, "write"):
         raise UnsupportedOperation(
             f"{verb}() of a {type(path).__name__} is not supported: komira writes to a file path, "
