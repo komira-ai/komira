@@ -1414,7 +1414,7 @@ _E2E_CASES = [p[len("sql_e2e/cases/"):-len(".sql")] for p in glob(["sql_e2e/case
     outputs = ["expected.tsv"],
 ) for case in _E2E_CASES]
 
-# The tables under tables/, as open_doors reads them.
+# The tables under tables/, as the shell and run_sql doors read them.
 _E2E_TABLE_DATA = {"tables/" + t: src for t, src in _E2E_TABLES.items()}
 
 # The corpus as test_sql_e2e_shell reads it: cases/, answers/, refusals.tsv,
