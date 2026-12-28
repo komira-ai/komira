@@ -1,4 +1,4 @@
-# covcheck: coverage numbers, the PR check run and the build gate
+# covcheck: coverage numbers, the check run and the build gate
 
 `covcheck` reads coverage reports (kcov's Cobertura XML first, lcov
 tracefiles too, and the branch records of `branch/`), maps every file in them to a file of the repository and its
@@ -9,7 +9,7 @@ among the mutation results it is given: no build action gives it any today) and 
 reviewer's approval (it does not check approval itself), and writes:
 
 - `covcheck report`: a Markdown summary, the request bodies of a GitHub check
-  run (annotations included) and a JSON result, for a pull request;
+  run (annotations included) and a JSON result, for a change;
 - `covcheck gate`: one package's numbers and findings, for the build gate
   ([The build gate](#the-build-gate));
 - `covcheck linked`: per package, the lines that tests loading a shared
@@ -17,9 +17,9 @@ reviewer's approval (it does not check approval itself), and writes:
   ([The linked census](#the-linked-census)).
 
 The first two run the same computation (`covcheck/analyze.mojo`),
-so the PR check and the build gate cannot disagree on the same reports; a
+so the check run and the build gate cannot disagree on the same reports; a
 welded test holds the gate's JSON entry for a package equal to the
-report's. The PR check reads the same reports, a library's `coverage_tests`
+report's. The check run reads the same reports, a library's `coverage_tests`
 runs included ([The coverage workflow](#the-coverage-workflow), step 4).
 
 | target | what it is |
@@ -107,7 +107,7 @@ Every input is a flag; nothing is read from the environment.
 ### Exit codes
 
 `report` exits 0 whenever it wrote its outputs, whatever they conclude: in
-enforce mode a failing package fails the PR through the check run's
+enforce mode a failing package fails the check run through its
 `conclusion: "failure"`, never through the exit code. `gate` exits 3 when
 its conclusion is `failure` (in enforce mode a finding; in every mode a
 `Regression`, a held metric below the target or not measured), so the build
@@ -765,7 +765,7 @@ packages are under `src/tests/<kind>/`: e2e tests, conformance suites, test
 helpers). A library whose package's directory, relative to its cell's root,
 is one of these or under one is held to no target: the rule passes its
 package to covcheck as `--info-package`, so it is measured and shown (the
-gate's summary and result, and the pull request's check run) and what
+gate's summary and result, and the check run `coverage`) and what
 covcheck finds is information, never a finding (Test-only packages): its
 gate never fails on a finding, in any mode, so its conda package is never
 held back by a finding (a test failing at -O0 or under kcov, or an input
@@ -871,7 +871,7 @@ branches measured with none to take. In a package whose branch records are
 read, a file with line records that no branch record file names is
 `BranchUnmeasuredFile`: its branches were not read, so the package's
 branch number would leave it out. The
-pull request's check run (`coverage_measure.sh`, [The coverage
+check run `coverage` (`coverage_measure.sh`, [The coverage
 workflow](#the-coverage-workflow)) reads the same branch records for the
 same libraries, so for a library of `COVERAGE_BRANCH_GATE` its summary
 shows the branch number the gate measures (unless the records or the gate
@@ -1046,7 +1046,7 @@ list, in that order, and the summary then says
 `N annotations omitted (cap M); the full list is in the annotations file`
 (or, without `--annotations-out`, that the full list was not written).
 The order is what makes the cap safe: the changed files come first, so the
-"Files changed" view, where a reviewer reads them, keeps its annotations
+lines the change touched keep their annotations
 when a large package's other files are cut. `--annotations-out` writes the
 whole list, uncapped.
 
@@ -1092,33 +1092,31 @@ finding about a whole file has `line` 0, and `count` is the lines an
 
 ## The coverage workflow
 
-`.github/workflows/coverage.yml` (workflow `coverage`) shows a pull
-request's line coverage, and the branch coverage of the libraries whose
+`.github/workflows/coverage.yml` (workflow `coverage`) runs on each push to
+`main` and shows, on the merged commit, the line coverage of what the push
+touched, and the branch coverage of the libraries whose
 gate reads branch records, as the check run `coverage`: covcheck's summary and
-its annotations on the lines of the "Files changed" view. It is
-informational. It is not `pr / check`, it is not a required check, and its
-result cannot make `pr / check` red; its conclusion is `neutral` in census
+its annotations on the commit's lines. It is
+informational: it runs after the merge and on no pull request, so it blocks
+nothing, and a drop is fixed forward. Its conclusion is `neutral` in census
 mode (the policy's today), and `failure` when a measured package is under
-the target on a metric it holds (a `Regression` fails in every mode; the check run is not
-required, so the failure is a signal on the pull request, not a block). Making it required, or switching coverage on in
-`pr / check` itself, waits for the tree-wide sweep of tests that fail at
+the target on a metric it holds (a `Regression` fails in every mode).
+Switching coverage on in `pr / check` waits for the tree-wide sweep of tests that fail at
 `-O0` or under kcov: today such a library's conda package is unbuilt in a
-coverage build (its dependents build). Like `pr / check` it runs only for a
-pull request from a branch of this repository, and only for one whose base
-is `main` (`pull_request: branches: [main]` filters on the base): a pull
-request stacked on another branch gets no coverage run until it is
-retargeted to `main` and then pushed to (a retarget alone is an `edited`
-event, which the workflow does not listen for). A pull request whose head
-commit predates the workflow (it has no `.github/ci/coverage_measure.sh`)
-is not measured: `measure` prints a notice to merge `main` into the branch
-and skips its later steps and the `post` job: `measure` is green with the
-notice, `post` is skipped, and no `coverage` check run is posted.
+coverage build (its dependents build).
+
+A run measures its whole push: from `main` before it to the merged commit,
+which for a push of one merge is that commit against its first parent, and for
+a merge queue group that reached `main` in one push is every merge of the
+group. The workflow has no concurrency group, so a newer merge neither cancels
+nor replaces a run; runs overlap instead. Why, and what was weighed, is in the
+workflow's header.
 
 Job `measure` (`contents: read`, and `id-token: write` for the farm
-connection) checks out the pull request's head commit with its history and
+connection) checks out the merged commit with its history and
 runs `.github/ci/coverage_measure.sh` (its header has the details):
 
-1. the diff from the merge base of the base and head commits to the head,
+1. the diff from the base (`main` before the push) to the merged commit,
    as `--diff` above;
 2. the packages of the changed paths (old and new), each the nearest
    directory holding a BUCK file, leaving out the paths of the other cells'
@@ -1212,27 +1210,26 @@ and adds [the linked census](#the-linked-census) of the changed packages (step
 linked` appends its table to the job's own summary page and writes `linked.json`,
 the job's artifact. None of it is in the check run. When the change reaches a
 library compiled into a shared library, this is where that shared library's
-coverage build is compiled, once for the commit; libkomira's takes over an hour.
+coverage build is compiled, once for the push; libkomira's takes over an hour.
 
 Job `post` has `checks: write` and nothing else. It checks nothing out and
-runs no file of the pull request: it downloads the artifact and sends the
-bodies with `gh api`, `000.json` as the POST for the head commit and every
+runs no file of the repository's tree: it downloads the artifact and sends the
+bodies with `gh api`, `000.json` as the POST for the merged commit and every
 later body as a PATCH, in file order, one second apart. The poster is
 written in the workflow (between its `# post_checkrun:` marker lines) and
 first checks the bodies' shape: numbered from `000.json` with no gap,
-`000.json` naming the check `coverage` and the head commit, the last body
-completing the run. This is a check of shape, not a trust boundary: the
-bodies come from the pull request's code, which can edit the workflow too. A
+`000.json` naming the check `coverage` and the merged commit, the last body
+completing the run. This is a check of shape, not a trust boundary. A
 failed POST sends nothing more; a failed PATCH fails the job. The poster
 keeps the created run's id in a file until its last PATCH; the job's last
 step (`if: failure() || cancelled()`, its function between the
 `# complete_checkrun:` markers) PATCHes a run that file still names to
 completed, `neutral` with the title `coverage: posting failed`, or
-`cancelled` when the job was cancelled (a newer push cancels the older
-run), so that no run stays in progress on the head commit. A cancel that
+`cancelled` when the job was cancelled, so that no run stays in progress
+on the merged commit. A cancel that
 ends the job before that step's PATCH is sent still leaves the run in
 progress. The artifact has one name in every attempt of the run
-(`coverage-<head sha>`, uploaded with `overwrite`), so "Re-run failed jobs"
+(`coverage-<merged commit>`, uploaded with `overwrite`), so "Re-run failed jobs"
 on `post` alone finds what the first attempt's `measure` uploaded.
 
 What only a run on GitHub shows: the welded cases (`//:coverage_ci_cases`,
@@ -1243,17 +1240,15 @@ and buck2 (whose query answers and build reports have buck2's shape; two
 reports are ones buck2 wrote, for a library failing in its gate alone and
 for one whose branch records failed to build beside its built runs) with
 the real covcheck, a listed library's branch records included; and they hold the workflow's text for the calls and the artifact
-name. First seen on a real pull request: GitHub's API answers, the
+name. First seen on a real push to `main`: GitHub's API answers, the
 artifact's round trip and a re-run of `post` alone, whether the `if:`
 conditions run the completing step after a failure, a cancel or a
 timeout, the farm build of real coverage targets from the runner, how GitHub
 draws the annotations, and which check suite the run is drawn under (a run
-created with the workflow's token joins a GitHub Actions suite of the head
-commit, possibly shown beside `pr / check`). The cases run under busybox
+created with the workflow's token joins a GitHub Actions suite of the
+commit, possibly shown beside another workflow's jobs). The cases run under busybox
 `sh` and `awk`; on the runner the measure script runs under dash and mawk
-and the poster under bash. The first such run is that of the first pull
-request to `main` after the workflow exists there, or of the one adding it
-once it is retargeted to `main` and pushed to.
+and the poster under bash.
 
 Welded tests outside a package's `tests/`
 (named to `gate` with `--test-source`) have no `report` flag yet, so the

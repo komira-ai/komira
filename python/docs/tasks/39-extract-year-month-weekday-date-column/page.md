@@ -1,6 +1,6 @@
 # How do I extract year, month and weekday from a date column?
 
-Read `.dt.year`, `.dt.month` and `.dt.weekday` of a date column on a pandas-shaped frame.
+Read `.dt.year`, `.dt.month` and `.dt.weekday` of a date column on a pandas-shaped frame; `.dt.day_name()` and `.dt.month_name()` give the weekday and the month as a name.
 
 The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
@@ -8,9 +8,9 @@ The program is [example.py](example.py). komira's tests run it against the built
 
 - A CSV column whose every value is `YYYY-MM-DD` is read as a date, so no conversion is needed first.
 - `.dt.weekday` (also `.dt.dayofweek`) counts Monday as 0 and Sunday as 6, as pandas does; `.dt.weekday + 1` is the ISO number, Monday 1 to Sunday 7, the example's `dow`. pandas' `.dt.isocalendar()` is not available yet.
-- `.dt` also has `quarter`, `day` and `dayofyear`, and for a timestamp column `hour`, `minute` and `second`. Every part is an int64 column.
+- `.dt` also has `quarter`, `day` and `dayofyear`, and for a timestamp column `hour`, `minute` and `second`. Every part is an int64 column, except the names, which are string columns.
 - The example sorts by `id`; `sort_values("d")` sorts by the date, earliest first, with missing dates last.
-- The weekday as a name (`Monday`) is not available yet: `.dt.day_name()` and `.dt.month_name()` are refused. `probe_day_name.py` beside this page tries `.dt.day_name()` and must fail with the line in `probe_day_name.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it. komira-ai/komira#2393 tracks it. Until then, map the number to a name in Python.
+- The names are English, as pandas' default and DuckDB's `dayname` and `monthname` are: `Monday` to `Sunday` and `January` to `December`. `.dt.day_name(locale=...)` and `.dt.month_name(locale=...)` are refused, since there is no other language to give. A missing date gives a missing name, and a timestamp gives the name of its date.
 
 ## Related
 
