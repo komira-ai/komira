@@ -153,6 +153,22 @@ The `.proto` files are the inputs of the generator. `komira_plan_proto_generated
 `./buck2 run komira//tools/build/gen:regen -- komira//src/plan_proto:komira_plan_proto_generated`.
 `mojo_package` does not run that check itself, so the gate is a target beside it (`BUCK`).
 
+The generator writes a facade per `.proto` file and, under `_parts/`, two files per message and enum
+(`one_declaration_per_file` in `BUCK`): `<module>__<Name>_decl.mojo` holds the declaration, and
+`<module>__<Name>_next.mojo` re-exports it and the declarations after it. Import from the facades, `plan_proto.plan`
+and its siblings, never from `_parts`. Two changes of different messages or enums rewrite different files and
+different lines of `buildrules.mojo.lock.bzl`, and merge: `tests//functional/plan_proto_merge:merge` holds that with
+git. These still conflict:
+
+- two changes of the same message or enum, in its `_decl` file and that file's line of the lock;
+- two changes that add declarations next to each other in the order of the files, or one that adds a declaration next
+  to one the other edits, in a `_next` file or in neighbouring lines of the lock;
+- two changes that edit the same test of `tests/`, in that test's line of the lock.
+
+To resolve one, merge the `.proto` files and the tests by hand, take main's `generated/plan_proto/` and
+`buildrules.mojo.lock.bzl` (the package does not load while its lock names a file that is not there), regenerate, and
+run `buildrules mojo sync`.
+
 After any change to a `.proto` file, a test, or a manifest of this package or of a sibling, regenerate, run
 `buildrules mojo sync` with the packages staged, commit what it writes, and build `komira//src/plan_proto:lib`
 on the farm.
