@@ -58,6 +58,10 @@
 # the step's `StepIo`; a try made with the budget spent does not run and
 # reports IO_YIELD.
 #
+# The reactor's state also holds its one timer wheel, behind the timer lock,
+# and `next_wake`, the time the driver will wake; timers.mojo has the timers
+# (`Timer`), which take entries of this table, and the driver's turn.
+#
 # Ownership. `SharedReactor` and `Registration` reach the reactor's state
 # through their own `ArcPointer` shares. The epoll set, the wake channel and
 # the table are freed with the last share, so a registration that outlives
@@ -75,6 +79,7 @@ from atomic_alias import (
     AtomicI64,
     AtomicU64,
 )
+from clock.clock import now_ns
 from containers.slab import Slab
 from sync import SpinMutex
 
@@ -119,6 +124,7 @@ from async_rt.runtime.wake_primitives import (
     drain_eventfd,
     write_eventfd,
 )
+from async_rt.timer.timer_wheel import TimerWheel
 from async_rt.work_stealing.step_io import StepIo
 
 
@@ -428,6 +434,14 @@ struct _ReactorState(Movable, Deinitable):
     # The buffers of a poll, used only by the driver's holder.
     var epoll_events: List[EpollEvent]
     var kqueue_events: List[KEvent]
+    # The timer lock, and what it guards (timers.mojo): the timer wheel, on
+    # the monotonic clock from the time the reactor was made; the time the
+    # driver will wake, `Int64.MAX` while no timer is set; and the entries
+    # cancelled on the wheel since it last dropped them.
+    var timer_lock: SpinMutex
+    var wheel: TimerWheel
+    var next_wake: Int64
+    var cancelled: Int
 
     def __init__(
         out self, poll_fd: Int32, wake_fd: Int32, max_registrations: Int
@@ -449,9 +463,38 @@ struct _ReactorState(Movable, Deinitable):
         self.events = _new_i64(Int64(0))
         self.epoll_events = List[EpollEvent](capacity=64)
         self.kqueue_events = List[KEvent](capacity=64)
+        self.timer_lock = SpinMutex()
+        self.wheel = TimerWheel(Int64(now_ns()))
+        self.next_wake = Int64.MAX
+        self.cancelled = 0
 
     def __deinit__(deinit self):
         _close_poll_set(self.poll_fd, self.wake_fd)
+
+
+def _take_entry(mut state: ArcPointer[_ReactorState]) raises -> Int:
+    """Take a free entry and make it ACTIVE; returns its index. Raises with
+    `RegistrationLimitError`'s message, and counts the refusal, when every
+    entry is in use."""
+    state[].free_lock.lock()
+    var taken = state[].free.pop() if len(state[].free) > 0 else -1
+    state[].free_lock.unlock()
+    if taken < 0:
+        _ = state[].refused[].fetch_add(Int64(1))
+        raise Error(String(RegistrationLimitError(state[].max_registrations)))
+    ref entry = state[].entries.get_mut_interior(taken)
+    while True:
+        var cur = entry.word[].load()
+        var expected = cur
+        if entry.word[].compare_exchange(
+            expected, _pack(_generation(cur), _ACTIVE, UInt64(0), UInt64(_tick(cur)))
+        ):
+            return taken
+
+
+def _entry_generation(state: ArcPointer[_ReactorState], index: Int) -> UInt64:
+    """The generation of entry `index` now."""
+    return _generation(state[].entries.get_mut_interior(index).word[].load())
 
 
 def _release_entry(mut state: ArcPointer[_ReactorState], index: Int):
@@ -558,24 +601,8 @@ struct SharedReactor(Movable):
         in use, and with `work-stealing runtime: registering descriptor
         <fd> failed: ...` when the kernel refuses `fd`; neither takes an
         entry."""
-        self._state[].free_lock.lock()
-        var taken = self._state[].free.pop() if len(self._state[].free) > 0 else -1
-        self._state[].free_lock.unlock()
-        if taken < 0:
-            _ = self._state[].refused[].fetch_add(Int64(1))
-            raise Error(
-                String(RegistrationLimitError(self._state[].max_registrations))
-            )
-        ref entry = self._state[].entries.get_mut_interior(taken)
-        var generation = UInt64(0)
-        while True:
-            var cur = entry.word[].load()
-            generation = _generation(cur)
-            var expected = cur
-            if entry.word[].compare_exchange(
-                expected, _pack(generation, _ACTIVE, UInt64(0), UInt64(_tick(cur)))
-            ):
-                break
+        var taken = _take_entry(self._state)
+        var generation = _entry_generation(self._state, taken)
         var op_id = _op_id(generation, taken)
         try:
             _kernel_add(self._state[].poll_fd, fd, UInt64(op_id))

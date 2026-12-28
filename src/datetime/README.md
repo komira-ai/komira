@@ -23,89 +23,101 @@ are not modelled, and a zone with leap-second records is refused.
 
 Days, dates and weekdays:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from datetime import civil_from_days, days_from_civil, format_iso_date, is_leap_year, weekday_from_days
 
-var leap_day = days_from_civil(2028, 2, 29)
-assert_equal(leap_day, 21243)
-assert_equal(weekday_from_days(leap_day), 2)  # 0 = Sunday, so a Tuesday
-assert_equal(format_iso_date(leap_day + 1), "2028-03-01")
-assert_equal(civil_from_days(leap_day + 366).year, 2029)
-assert_true(is_leap_year(2400) and not is_leap_year(2100))
+
+def main() raises:
+    var leap_day = days_from_civil(2028, 2, 29)
+    assert_equal(leap_day, 21243)
+    assert_equal(weekday_from_days(leap_day), 2)  # 0 = Sunday, so a Tuesday
+    assert_equal(format_iso_date(leap_day + 1), "2028-03-01")
+    assert_equal(civil_from_days(leap_day + 366).year, 2029)
+    assert_true(is_leap_year(2400) and not is_leap_year(2100))
 ```
 
 Read an RFC 3339 timestamp with an offset, and write it back in UTC:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from datetime import format_rfc3339, parse_rfc3339, seconds_from_fields
 
-var ts = parse_rfc3339("2026-09-15T14:00:00.25+02:00")
-assert_equal(ts.seconds, seconds_from_fields(2026, 9, 15, hour=12))
-assert_equal(ts.nanos, 250_000_000)
-assert_equal(format_rfc3339(ts), "2026-09-15T12:00:00Z")
-assert_equal(format_rfc3339(ts, fraction_digits=3), "2026-09-15T12:00:00.250Z")
+
+def main() raises:
+    var ts = parse_rfc3339("2026-09-15T14:00:00.25+02:00")
+    assert_equal(ts.seconds, seconds_from_fields(2026, 9, 15, hour=12))
+    assert_equal(ts.nanos, 250_000_000)
+    assert_equal(format_rfc3339(ts), "2026-09-15T12:00:00Z")
+    assert_equal(format_rfc3339(ts, fraction_digits=3), "2026-09-15T12:00:00.250Z")
 ```
 
 The HTTP-date, both ways:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from datetime import format_http_date, parse_http_date
 
-assert_equal(format_http_date(1793954977), "Fri, 06 Nov 2026 08:49:37 GMT")
-assert_equal(parse_http_date("Fri, 06 Nov 2026 08:49:37 GMT"), 1793954977)
+
+def main() raises:
+    assert_equal(format_http_date(1793954977), "Fri, 06 Nov 2026 08:49:37 GMT")
+    assert_equal(parse_http_date("Fri, 06 Nov 2026 08:49:37 GMT"), 1793954977)
 ```
 
 A date that does not exist is refused:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from datetime import days_from_date
 
-var message = String()
-try:
-    _ = days_from_date(2027, 2, 29)
-except e:
-    message = String(e)
-assert_equal(message, "day 29 does not exist in month 2 of year 2027")
+
+def main() raises:
+    var message = String()
+    try:
+        _ = days_from_date(2027, 2, 29)
+    except e:
+        message = String(e)
+    assert_equal(message, "day 29 does not exist in month 2 of year 2027")
 ```
 
 A zone from a POSIX TZ string, and the offset at an instant:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from datetime import posix_zone, seconds_from_fields
 
-var ny = posix_zone("America/New_York", "EST5EDT,M3.2.0,M11.1.0")
-var summer = ny.offset_at(seconds_from_fields(2030, 7, 4, 16))
-assert_equal(summer.utc_offset, -14400)
-assert_equal(summer.abbreviation, "EDT")
-assert_true(summer.is_dst)
-assert_equal(ny.local_fields(seconds_from_fields(2030, 7, 4, 16)).hour, 12)
+
+def main() raises:
+    var ny = posix_zone("America/New_York", "EST5EDT,M3.2.0,M11.1.0")
+    var summer = ny.offset_at(seconds_from_fields(2030, 7, 4, 16))
+    assert_equal(summer.utc_offset, -14400)
+    assert_equal(summer.abbreviation, "EDT")
+    assert_true(summer.is_dst)
+    assert_equal(ny.local_fields(seconds_from_fields(2030, 7, 4, 16)).hour, 12)
 ```
 
 Local time to UTC. On 10 March 2030 New York's clocks skip from 02:00 to
 03:00, and on 3 November they show 01:00 to 02:00 twice:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from datetime import FoldPolicy, GapPolicy, LocalKind, local_seconds, posix_zone, seconds_from_fields
 
-var ny = posix_zone("America/New_York", "EST5EDT,M3.2.0,M11.1.0")
-var skipped = local_seconds(2030, 3, 10, 2, 30)
-assert_true(ny.resolve(skipped).kind == LocalKind.GAP)
-# SHIFT_FORWARD reads 02:30 in the offset before the gap: 03:30 EDT.
-assert_equal(
-    ny.to_utc(skipped, GapPolicy.SHIFT_FORWARD, FoldPolicy.EARLIER),
-    seconds_from_fields(2030, 3, 10, 7, 30),
-)
-var twice = local_seconds(2030, 11, 3, 1, 30)
-assert_equal(
-    ny.to_utc(twice, GapPolicy.SHIFT_FORWARD, FoldPolicy.LATER),
-    seconds_from_fields(2030, 11, 3, 6, 30),
-)
+
+def main() raises:
+    var ny = posix_zone("America/New_York", "EST5EDT,M3.2.0,M11.1.0")
+    var skipped = local_seconds(2030, 3, 10, 2, 30)
+    assert_true(ny.resolve(skipped).kind == LocalKind.GAP)
+    # SHIFT_FORWARD reads 02:30 in the offset before the gap: 03:30 EDT.
+    assert_equal(
+        ny.to_utc(skipped, GapPolicy.SHIFT_FORWARD, FoldPolicy.EARLIER),
+        seconds_from_fields(2030, 3, 10, 7, 30),
+    )
+    var twice = local_seconds(2030, 11, 3, 1, 30)
+    assert_equal(
+        ny.to_utc(twice, GapPolicy.SHIFT_FORWARD, FoldPolicy.LATER),
+        seconds_from_fields(2030, 11, 3, 6, 30),
+    )
 ```
 
 ## The policies

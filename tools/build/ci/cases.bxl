@@ -29,6 +29,11 @@
 #   root markers   a change to a marker of ci/roots/ or ci/test_roots/
 #                  selects its root and the readers of the markers
 #                  (root_marker_cases.bxl).
+#   lib_dirs       a change to the engine selects a package that reaches
+#                  libkomira only through `lib_dirs` (lib_dirs_cases.bxl).
+#   libkomira_tests
+#                  a release of libkomira runs every package that names it
+#                  in `lib_dirs` (libkomira_tests_cases.bxl).
 #
 # Each case names what it proves.
 
@@ -38,6 +43,8 @@ load("//python/tests:families_cases.bzl", "python_tests_cases")
 load("//release:darwin_src.bxl", darwin_src_real_cases = "real_cases")
 load(":docs_readmes_cases.bzl", "docblocks_only_cases", "docs_readmes_cases")
 load(":heavy_cases.bzl", "heavy_cases")
+load(":lib_dirs_cases.bxl", "lib_dirs_cases")
+load(":libkomira_tests_cases.bxl", "libkomira_tests_cases")
 load(":python_platform_cases.bzl", "python_platform_cases")
 load(":root_marker_cases.bxl", "root_marker_cases")
 load(":rust_platform_cases.bzl", "rust_platform_cases")
@@ -820,6 +827,8 @@ def _run(ctx):
     real += docblocks_only_cases(_committed_labels(ctx))
     failures = table + real
     failures += root_marker_cases(ctx)
+    failures += lib_dirs_cases(ctx)
+    failures += libkomira_tests_cases(ctx)
     if failures:
         fail("{} case(s) failed:\n  ".format(len(failures)) + "\n  ".join(failures))
     ctx.output.print("cases: table and real cases all passed")

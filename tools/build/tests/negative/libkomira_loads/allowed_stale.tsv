@@ -1,0 +1,2 @@
+# The allowlist of :engine_free_stale (BUCK): its test imports nothing of the engine.
+tests//negative/libkomira_loads:loads	tools/build/tests/negative/libkomira_loads/tests/test_light.mojo	no longer true

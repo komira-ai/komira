@@ -28,8 +28,8 @@ def _setenv(name: String, value: String):
     var name_str = name
     var value_str = value
     # SAFETY: both Strings outlive the setenv(3) call, which copies them.
-    var name_ptr = name_str.as_c_string_slice().unsafe_ptr()
-    var value_ptr = value_str.as_c_string_slice().unsafe_ptr()
+    var name_ptr = name_str.as_c_string_span().ptr()
+    var value_ptr = value_str.as_c_string_span().ptr()
     var _rc = external_call["setenv", Int32](name_ptr, value_ptr, Int32(1))
 
 
