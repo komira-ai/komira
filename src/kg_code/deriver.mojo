@@ -1,5 +1,5 @@
-"""The code deriver: `buck2 uquery` JSON, `mojo doc` JSON, Mojo sources and
-Markdown documents in, a `CodeGraph` out.
+"""The code deriver: `buck2 uquery` JSON, `mojo doc` JSON, Mojo sources,
+BUCK, RULES and `.bzl` files and Markdown documents in, a `CodeGraph` out.
 
 `CodeGraphBuilder` collects the inputs in any order and `build()` resolves
 them together, so the graph depends on the inputs only, not on the order
@@ -25,25 +25,48 @@ they give are all kept. What each input contributes:
   (the compiler lists the whole closure: a struct conforming to `B: A`
   conforms to both). Re-exports are not declarations. Private names
   (leading `_`) are not in the JSON, except dunder methods.
-- **a Mojo source** of a listed file: `imports` edges to the library
+- **a Mojo source** of a file the uquery output lists (a Starlark
+  target's `srcs` do not count): `imports` edges to the library
   targets whose packages it imports (a relative import, an import of a
   package that lists the file in `srcs`, and a package no target provides
   give none), and the line of each declaration in it. A method the JSON
   lists but its struct or trait does not write (a lifecycle method of a
   parent trait) keeps line 0.
+- **a Starlark file** (a BUCK, RULES or `.bzl` file, read by its syntax
+  alone; starlark_parse.mojo says what it reads): a `file` node. A BUCK or
+  RULES file holds the same language, and gives the same graph for the
+  same text. For each target it defines, a `target` node with the label
+  `<package>:<name>` (its text the function called and the name, its line
+  the call's), a `declares` edge from the file, a `srcs` and a `tests` edge
+  to each path it lists in `srcs` and `test_srcs` (a label there, `:x` or
+  one holding `//`, is not a path), and a `calls` edge to the macro or rule
+  it calls when the file loads it and the graph holds it. A `.bzl` file
+  gives a node per top-level `def` (a `macro`, or a `function` when its
+  name starts with `_`, which no file can load) and per
+  `<name> = rule(...)` (a `rule`), with the id `<file>%<name>` and a
+  `declares` edge from the file. (Buck2 runs no `def` in a BUCK or RULES
+  file and defines no target in a `.bzl` file; the graph takes neither.)
+  A `load` gives a `loads` edge to the
+  `.bzl` file (a `file` node) and one to each symbol it loads that the
+  graph holds (a `_` name, private to its file, is none). A Starlark file only adds: a target the uquery output has
+  already is left as it is, with the edges added. A statement with a
+  syntax error is left out, the rest of the file is read, and
+  `add_starlark` returns the errors.
 - **a Markdown document**: a `doc` node, and `governs` edges to the targets
   and files its front matter names.
 
 Every input the deriver cannot place raises an error naming it, rather
 than dropping it: a JSON document that is not uquery or `mojo doc` output,
 a doc JSON for a label that is no library, a module with no source file, a
-source that no target lists, a `governs` entry that names nothing or
-several targets or files, two nodes with one id and another kind, file
+source that no target of the uquery output lists, a Starlark file whose id is not a label of
+a BUCK, RULES or `.bzl` file, a target or `.bzl` symbol two Starlark
+statements define, a `governs` entry that names nothing or several
+targets or files, two nodes with one id and another kind, file
 or text (a symbol two libraries declare in two files), a target listed
 twice with a different rule (any `buck.type`, one the deriver skips too),
 `srcs`, `test_srcs`, `deps` or import name,
-and a source, a document or a label's doc JSON added twice with different
-text (compared byte for byte).
+and a source, a Starlark file, a document or a label's doc JSON added
+twice with different text (compared byte for byte).
 """
 
 from std.collections import Dict
@@ -56,22 +79,27 @@ from .graph import (
     CodeGraph,
     KgEdge,
     KgNode,
+    EDGE_CALLS,
     EDGE_CONFORMS,
     EDGE_DECLARES,
     EDGE_DEPS,
     EDGE_GOVERNS,
     EDGE_IMPORTS,
+    EDGE_LOADS,
     EDGE_SRCS,
     EDGE_TESTS,
     NODE_ALIAS,
     NODE_DOC,
     NODE_FILE,
     NODE_FUNCTION,
+    NODE_MACRO,
     NODE_METHOD,
+    NODE_RULE,
     NODE_STRUCT,
     NODE_TARGET,
     NODE_TRAIT,
 )
+from .starlark_parse import StarlarkFile, StarlarkSyntaxError, parse_starlark
 from .text_scan import declaration_line, imported_modules, read_front_matter, split_lines
 
 comptime _LIBRARY = "mojo_library_rule"
@@ -160,6 +188,15 @@ struct _Text(Copyable, Movable):
 
 
 @fieldwise_init
+struct _Starlark(Copyable, Movable):
+    """A Starlark file as added, and what its syntax declares."""
+
+    var path: String
+    var text: String
+    var parsed: StarlarkFile
+
+
+@fieldwise_init
 struct _Listing(Copyable, Movable):
     """The attributes a target was first listed with, which every later
     listing of it must repeat."""
@@ -209,8 +246,10 @@ struct _Graph(Movable):
         declare in one file both list) is kept once; one with the same id
         and another kind, path or text is refused, so no input added
         later replaces one added earlier. The label is not compared: every
-        caller derives it from the id and kind. Nor is the line: every node
-        is put with line 0 (lines are set after the last symbol is put)."""
+        caller derives it from the id and kind. Nor is the line: a Mojo
+        symbol is put with line 0 (lines are set after the last symbol is
+        put), and a Starlark symbol is put once (two definitions of one are
+        refused before)."""
         if node.id in self.index:
             var i = self.index[node.id]
             ref old = self.nodes[i]
@@ -239,12 +278,14 @@ struct CodeGraphBuilder(Movable):
     var _uquery: List[String]
     var _docs: List[_Doc]
     var _sources: List[_Text]
+    var _starlark: List[_Starlark]
     var _markdown: List[_Text]
 
     def __init__(out self):
         self._uquery = List[String]()
         self._docs = List[_Doc]()
         self._sources = List[_Text]()
+        self._starlark = List[_Starlark]()
         self._markdown = List[_Text]()
 
     def add_uquery_json(mut self, text: String):
@@ -260,6 +301,16 @@ struct CodeGraphBuilder(Movable):
         """The text of the Mojo source `file_id`, as the uquery output names
         it (`cell//path/to/file.mojo`)."""
         self._sources.append(_Text(file_id, text))
+
+    def add_starlark(mut self, file_id: String, text: String) -> List[StarlarkSyntaxError]:
+        """The text of the BUCK, RULES or `.bzl` file `file_id`
+        (`cell//path/to/BUCK`). Returns its syntax errors, in order, empty
+        when it parses: each top-level statement with one is left out of
+        the graph, and the statements before and after it are read."""
+        var parsed = parse_starlark(text)
+        var errors = parsed.errors.copy()
+        self._starlark.append(_Starlark(file_id, text, parsed^))
+        return errors^
 
     def add_markdown(mut self, path: String, text: String):
         """A Markdown document; `path` is its node id and path."""
@@ -365,6 +416,8 @@ struct CodeGraphBuilder(Movable):
                             own = True
                 if not own:
                     g.link(src.path, EDGE_IMPORTS, lib)
+
+        _read_starlark(self._starlark, g)
 
         var markdown_texts = Dict[String, String]()
         for i in range(len(self._markdown)):
@@ -661,3 +714,154 @@ def _read_markdown(path: String, text: String, mut g: _Graph) raises:
         if hits > 1:
             raise _err(path + ": governs `" + want + "`, which names " + String(hits) + " targets or files; give the cell")
         g.link(path, EDGE_GOVERNS, found)
+
+
+def _starlark_package(file_id: String) raises -> String:
+    """The package of the BUCK, RULES or `.bzl` file `file_id`
+    (`cell//a/b/BUCK` -> `cell//a/b`, `cell//BUCK` -> `cell//`)."""
+    var at = file_id.find("//")
+    if at < 0:
+        raise _err("Starlark file " + file_id + " is not a label `cell//path`")
+    var slash = file_id.rfind("/")
+    if slash == at + 1:
+        return String(file_id[byte = 0 : at + 2])
+    return String(file_id[byte=0:slash])
+
+
+def _in_package(package: String, path: String) -> String:
+    """The file label of `path`, relative to `package`."""
+    if package.endswith("//"):
+        return package + path
+    return package + "/" + path
+
+
+def _is_build_file(file_id: String) raises -> Bool:
+    """True for a BUCK or RULES file, False for a `.bzl` file; refuses any
+    other."""
+    var base = _basename(file_id)
+    if base == "BUCK" or base == "RULES":
+        return True
+    if not base.endswith(".bzl"):
+        raise _err("Starlark file " + file_id + " is not a BUCK, RULES or .bzl file")
+    return False
+
+
+def _load_file_id(file_id: String, module: String) raises -> String:
+    """The file label of the module a `load` in `file_id` names:
+    `@cell//a:b.bzl` and `cell//a:b.bzl` are `cell//a/b.bzl`, `//a:b.bzl` is
+    in the cell of `file_id`, and `:b.bzl` (or `b.bzl`) in its package."""
+    var m = String(module[byte = 1 : module.byte_length()]) if module.startswith("@") else module
+    var at = m.find("//")
+    var cut = file_id.find("//")
+    var cell = String(file_id[byte=0:cut])
+    var rest: String
+    if at < 0:
+        var name = String(m[byte = 1 : m.byte_length()]) if m.startswith(":") else m
+        rest = _cell_path(_starlark_package(file_id)) + ":" + name
+    else:
+        if at > 0:
+            cell = String(m[byte=0:at])
+        rest = String(m[byte = at + 2 : m.byte_length()])
+    var path = rest.replace(":", "/")
+    var first = 1 if path.startswith("/") else 0
+    return cell + "//" + String(path[byte = first : path.byte_length()])
+
+
+def _is_path(s: String) -> Bool:
+    """Whether a `srcs` entry is a path, not a label (`:x`, `//a:b`,
+    `cell//a:b`)."""
+    return s.byte_length() > 0 and not s.startswith(":") and s.find("//") < 0
+
+
+def _define(mut defined: Dict[String, String], id: String, file_id: String) raises:
+    """Records that `file_id` defines `id`; refuses a second definition."""
+    if id in defined:
+        raise _err(id + " is defined twice, in " + defined[id] + " and in " + file_id)
+    defined[id] = file_id
+
+
+def _read_starlark(files: List[_Starlark], mut g: _Graph) raises:
+    """The nodes and edges of the Starlark files (see the module header):
+    first every file's definitions, then the edges, which look up the
+    definitions of every file."""
+    var texts = Dict[String, String]()
+    # The index of each file read (a file added twice is read once), and
+    # whether it is a BUCK or RULES file.
+    var kept = List[Int]()
+    var is_build = List[Bool]()
+    var defined = Dict[String, String]()
+    for i in range(len(files)):
+        ref sf = files[i]
+        if sf.path in texts:
+            if texts[sf.path] != sf.text:
+                raise _err("Starlark file " + sf.path + " is added twice with different text")
+            continue
+        texts[sf.path] = sf.text
+        var package = _starlark_package(sf.path)
+        var build_file = _is_build_file(sf.path)
+        kept.append(i)
+        is_build.append(build_file)
+        _put_file(g, sf.path)
+        var path = _cell_path(sf.path)
+        if build_file:
+            ref targets = sf.parsed.targets
+            for t in range(len(targets)):
+                var id = package + ":" + targets[t].name
+                _define(defined, id, sf.path)
+                if not g.has(id):
+                    var text = targets[t].rule + " " + targets[t].name
+                    _ = g.put(KgNode(id, NODE_TARGET, targets[t].name, _cell_path(package), targets[t].line, text^))
+                elif g.nodes[g.at(id)].kind != NODE_TARGET:
+                    raise _err("two nodes have the id " + id + ": a " + g.nodes[g.at(id)].kind + " and a target")
+                g.link(sf.path, EDGE_DECLARES, id)
+            continue
+        ref defs = sf.parsed.defs
+        ref rules = sf.parsed.rules
+        for d in range(len(defs)):
+            var id = sf.path + "%" + defs[d].name
+            _define(defined, id, sf.path)
+            var kind = String(NODE_FUNCTION) if defs[d].name.startswith("_") else String(NODE_MACRO)
+            var text = _symbol_text(defs[d].signature, defs[d].summary)
+            _ = g.put(KgNode(id, kind, defs[d].name, path, defs[d].line, text^))
+            g.link(sf.path, EDGE_DECLARES, id)
+        for r in range(len(rules)):
+            var id = sf.path + "%" + rules[r].name
+            _define(defined, id, sf.path)
+            var text = _symbol_text("rule " + rules[r].name, rules[r].doc)
+            _ = g.put(KgNode(id, NODE_RULE, rules[r].name, path, rules[r].line, text^))
+            g.link(sf.path, EDGE_DECLARES, id)
+
+    for k in range(len(kept)):
+        ref sf = files[kept[k]]
+        # Local name -> the id of the symbol a load binds it to.
+        var bound = Dict[String, String]()
+        ref loads = sf.parsed.loads
+        for l in range(len(loads)):
+            var module = _load_file_id(sf.path, loads[l].module)
+            _put_file(g, module)
+            g.link(sf.path, EDGE_LOADS, module)
+            for s in range(len(loads[l].symbols)):
+                # A `_` name is private to its file: no load reaches it.
+                if loads[l].symbols[s].startswith("_"):
+                    continue
+                var id = module + "%" + loads[l].symbols[s]
+                bound[loads[l].locals[s]] = id
+                if g.has(id):
+                    g.link(sf.path, EDGE_LOADS, id)
+        if not is_build[k]:
+            continue
+        var package = _starlark_package(sf.path)
+        ref targets = sf.parsed.targets
+        for t in range(len(targets)):
+            var id = package + ":" + targets[t].name
+            for which in range(2):
+                var paths = targets[t].srcs.copy() if which == 0 else targets[t].test_srcs.copy()
+                var kind = String(EDGE_SRCS) if which == 0 else String(EDGE_TESTS)
+                for p in range(len(paths)):
+                    if _is_path(paths[p]):
+                        var file = _in_package(package, paths[p])
+                        _put_file(g, file)
+                        g.link(id, kind, file)
+            var callee = targets[t].rule
+            if callee in bound and g.has(bound[callee]):
+                g.link(id, EDGE_CALLS, bound[callee])

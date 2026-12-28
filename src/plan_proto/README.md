@@ -39,7 +39,10 @@ the Mojo structs generated from it. Four files:
   so far is a `WireFileSource` (a location, a `WireSourceAccess` and
   `hive_partitioning`). `WireSourceAccess` carries the NAME of a credential
   and the store's endpoint, region, `AddressingStyleWire` and signing
-  service, never a value. No plan carries these messages.
+  service, never a value. No plan carries a `WireBoundSource`; a plan carries
+  `WireSourceAccess` in one place, `WireScanBinding.access` (plan.proto, field
+  17), where a database scan names its credential and nothing else of it. A
+  plan with that field declares `format_version` 6.
 
 This package is the schema, not the codec. `plan_wire` converts a
 `LogicalPlan` to and from these messages and checks sizes, versions and

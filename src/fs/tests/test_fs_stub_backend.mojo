@@ -12,8 +12,8 @@
 #     brace glob whose alternatives overlap keeps each match once; a path
 #     whose directory probe raises is one literal file; the partition hooks
 #     report no partition columns; an unbalanced `{` is literal;
-#   * `PathDiscovery.open` / `list_files`: directory listing and the single
-#     path fallback;
+#   * `PathDiscovery.open` / `list_files`: directory listing, sorted when
+#     the backend lists out of key order, and the single path fallback;
 #   * `PrunedHiveDiscovery.open` (no predicate) infers the partition schema
 #     and keeps every file; `partition_fields` / `partition_col_name_at`;
 #     `open_pruned` raises when the targeted prefixes list nothing (and
@@ -268,6 +268,25 @@ def test_path_discovery_directory_and_file() raises:
     assert_equal(listed[1], "d/y.parquet")
 
 
+def test_path_discovery_sorts_an_unordered_listing() raises:
+    """A backend that lists out of key order (an S3 Express directory
+    bucket lists in none): the discovered paths are in key order, from
+    `open` and from `list_files` alike."""
+    var fs = _StubFs(
+        _strs("d/y.parquet", "d/w.parquet", "d/x.parquet"), _strs("d/"), False
+    )
+    var disc = PathDiscovery.open(fs, "d/")
+    assert_equal(disc.num_paths(), 3)
+    assert_equal(disc.path_at(0), "d/w.parquet")
+    assert_equal(disc.path_at(1), "d/x.parquet")
+    assert_equal(disc.path_at(2), "d/y.parquet")
+    var listed = disc.list_files(fs, "d/")
+    assert_equal(len(listed), 3)
+    assert_equal(listed[0], "d/w.parquet")
+    assert_equal(listed[1], "d/x.parquet")
+    assert_equal(listed[2], "d/y.parquet")
+
+
 def test_path_discovery_single_file() raises:
     """A path the backend says is not a directory is taken as one file."""
     var fs = _StubFs(_strs("d/x.parquet", "d/y.parquet"), _strs("d/"), False)
@@ -401,6 +420,7 @@ def main() raises:
     suite.test[test_eager_directory_mode_sorted]()
     suite.test[test_eager_overlapping_braces_dedupe]()
     suite.test[test_path_discovery_directory_and_file]()
+    suite.test[test_path_discovery_sorts_an_unordered_listing]()
     suite.test[test_path_discovery_single_file]()
     suite.test[test_eager_missing_path_is_single_file]()
     suite.test[test_brace_unbalanced_is_literal]()

@@ -1,0 +1,13 @@
+Count
+6
+Count
+3
+id	reading	band
+1	5	low
+2	10	mid
+3	19	mid
+4	25	high
+id	band
+1	low
+2	mid
+4	high

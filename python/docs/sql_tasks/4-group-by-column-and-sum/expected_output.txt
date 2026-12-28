@@ -1,0 +1,10 @@
+Count
+5
+region	total
+east	165
+north	200
+west	230
+region	orders	total	largest
+east	2	165	120
+north	1	200	200
+west	2	230	150

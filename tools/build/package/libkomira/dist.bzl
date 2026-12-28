@@ -20,8 +20,8 @@ no library path, no Python, nothing of Modular's. The driver opens the C++
 runtime the host provides (the toolchain's `libstdc++.so.6` and
 `libgcc_s.so.1`, standing in for the system's: a build worker has none), then
 `<copy>/libkomira.so` with `RTLD_NOW | RTLD_LOCAL`, calls
-`komira_abi_version()` against komira.h, and requires libkomira, its native
-owners and the three Mojo runtime libraries to be mapped from the copy. The
+`komira_abi_version()` against komira.h, and requires libkomira and the three
+Mojo runtime libraries to be mapped from the copy. The
 output `<name>.pass` exists only if that passed, or, with `expect_failure`,
 only if the first failure was exactly that line (the copy written `<dir>`).
 Building the target is running the check. Linux x86_64 only: another target

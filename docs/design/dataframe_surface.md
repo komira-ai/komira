@@ -7,9 +7,9 @@ capture of a user function (`komira._capture`) and the UDF worker runtime (`komi
 in part, in `python/komira/_frame.py` and `python/komira/pl/`, and `materialize` and `collect` run the plan
 through `komira_plan_stream`. What each skin does today is one page per feature under
 [python/docs/](../../python/docs/dataframe/overview.md), and what each capability has and lacks is its
-row of the capability map in [dataframe_surface_verbs.md](dataframe_surface_verbs.md); this paragraph lists
+section of the capability map in [dataframe_surface_verbs.md](dataframe_surface_verbs.md); this paragraph lists
 neither. The verbs, the plan each one builds and
-its matrix row are in [dataframe_surface_verbs.md](dataframe_surface_verbs.md). This document gives
+its matrix cell are in [dataframe_surface_verbs.md](dataframe_surface_verbs.md). This document gives
 the rules those verbs follow.
 
 ## What problem does this solve?
@@ -42,7 +42,8 @@ The evidence that the surface is missing today:
 - The plan shapes that a pandas-shaped and a polars-shaped frontend emit for seventeen programs are
   pinned, without Python, by [komira_pandas_door_e2e](../../src/tests/e2e/komira_pandas_door_e2e/).
 - The pandas and polars rows of the [surface capability matrix](../surface_capability_matrix.md) are
-  empty: no `pandas_e2e` or `polars_e2e` package exists.
+  filled, a cell at a time, by the tests of `src/tests/e2e/pandas_e2e` and `polars_e2e` (section 10);
+  the matrix's census lists the cells still empty.
 
 These are fixed before this design and not reopened here:
 
@@ -78,8 +79,13 @@ The public names of each module:
 
 | module | names it adds |
 |---|---|
-| `komira` | `DataFrame`, `Series`, `GroupBy`, `col` (pandas 3's `pd.col`), `concat`, `merge_asof`, `from_arrow`, `add_sql_binding`; the readers `read_parquet`, `read_csv`, `read_json`, `read_feather`, `read_orc`, `read_avro` |
+| `komira` | `DataFrame`, `Series`, `GroupBy`, `col` (pandas 3's `pd.col`), `concat`, `melt`, `merge_asof`, `from_arrow`, `add_sql_binding`; the readers `read_parquet`, `read_csv`, `read_json`, `read_feather`, `read_orc`, `read_avro` |
+| `komira` | the database reader `read_sql` |
+| `komira` | the database reader `read_sql_query` |
+| `komira` | the database reader `read_sql_table` |
 | `komira.pl` | `LazyFrame`, `LazyGroupBy`, `Expr`, `col`, `lit`, `when`, `len`, `concat`, `concat_str`, `from_arrow`; the readers `scan_parquet`, `scan_csv`, `scan_ndjson`, `scan_ipc`, `scan_orc`, `scan_avro` |
+| `komira.pl` | the database reader `read_database` |
+| `komira.pl` | the database reader `read_database_uri` |
 
 The names `files`, `iceberg`, the credential classes, `AMBIENT`, `ANONYMOUS` and `read_table`'s catalog
 argument belong to [credentials_and_writes.md](credentials_and_writes.md), and are reserved here.
@@ -89,7 +95,10 @@ argument belong to [credentials_and_writes.md](credentials_and_writes.md), and a
 - There is no eager frame class. A frame is a plan, and running it gives the first release's `Result`.
 - The polars-shaped readers keep polars' lazy word `scan_*`. polars' eager `read_*` names are refused
   in `komira.pl` with the `scan_*` spelling (the refusal tables). `scan_orc` and `scan_avro` are komira's
-  own: polars has no lazy reader for either.
+  own: polars has no lazy reader for either. The one exception is the database readers
+  `read_database` and `read_database_uri`: polars has no lazy database reader, so there is no `scan_*`
+  name to point at, and the two keep polars' names and return a `LazyFrame`
+  ([database_source.md](database_source.md), decision 12).
 
 ### 2. Every frame is lazy
 
@@ -100,6 +109,7 @@ runs only at a **terminal**:
 |---|---|---|
 | run, and return the rows as a `Result` | `DataFrame.materialize()` | `LazyFrame.collect()` |
 | run, and write the rows to a file | `to_parquet`, `to_csv`, `to_json(orient="records", lines=True)` | `sink_parquet`, `sink_csv`, `sink_ndjson` |
+| run, and write the rows to a database table | `to_sql` | |
 | render the plan without running it | `explain()` | `explain()` |
 
 - **Each skin has one verb that runs a frame, and it returns `Result`**, the class `sql()` returns. A
@@ -124,6 +134,12 @@ runs only at a **terminal**:
   `Series` aggregate works inside `assign`, inside `df[...]` and inside `agg`. The number comes from a
   terminal: `df.agg(total=("v", "sum")).materialize()`. This is a departure from pandas (section 8,
   ruling 1).
+  The exceptions are the Series statistics `median()`, `quantile(q)`, `std(ddof=1)` and
+  `var(ddof=1)`: pandas gives a number, so each runs a one-row aggregate (`median`, `quantile_cont`,
+  `stddev_samp` or `stddev_pop`, `var_samp` or `var_pop`) over the Series' frame at once and returns a
+  Python float (NaN when there is no answer, as for a Series with no values). `quantile` takes one
+  `q` in [0, 1] and `interpolation="linear"`; `std` and `var` take `ddof` 0 or 1. A list of fractions,
+  another interpolation, another `ddof` and `skipna=False` are refused by name.
 - **`explain()` returns the engine's render of the plan** (`komira_plan_render`) as text. No SQL text
   exists anywhere on this path (section 3).
 - **The schema is known at every step.** A reader reads the file's schema when it is called, through
@@ -236,7 +252,7 @@ behind a method of the same name. komira's skins do not do this:
   `AttributeError`, naming `df["x"] = ...` (pandas-shaped) or `with_columns` (polars-shaped). It does
   not set an attribute the plan never sees.
 - **The modules do the same.** `komira` and `komira.pl` each define a module `__getattr__` (PEP 562)
-  over their own refusal table. So `km.pivot_table` and `kpl.read_parquet` raise `AttributeError` with
+  over their own refusal table. So `km.get_dummies` and `kpl.read_parquet` raise `AttributeError` with
   the replacement, while `km.Timestamp` raises Python's own.
 
 The rule covers every public class of both skins: the frames, the group-bys, `Expr`, `Series`, and the
@@ -295,8 +311,8 @@ whether the frame is **ordered**.
 
   The skin keeps the sort at the root of the plan: it places a filter or projection below the sort,
   and a limit above it.
-- **Every other verb makes the frame unordered:** group-by, join, merge, `concat`, `unique`,
-  `drop_duplicates`, and a projection that drops a sort key.
+- **Every other verb makes the frame unordered:** group-by, join, merge, `concat`, `melt` and
+  `unpivot`, `unique`, `drop_duplicates`, and a projection that drops a sort key.
 
 The rules that follow from this:
 
@@ -309,13 +325,17 @@ The rules that follow from this:
   - pandas: the frame's sort (`df.sort_values(o).groupby(k)[c].cumsum()`).
 
   With no order, they raise `UnsupportedOperation`. The verbs are `cumsum` and `cum_sum`, `cum_count`,
-  `cummin`/`cum_min`, `cummax`/`cum_max`, `rolling`, and `rolling_*`.
-- `rank` orders by the ranked values. `method="min"` and `method="dense"` are supported. `method="first"`
-  (pandas) and `method="ordinal"` (polars) break ties by row order, so they are refused. pandas'
-  default `method="average"` and `method="max"` have no plan function yet, so the pandas skin refuses
-  them. The polars skin builds both from plan functions: `"max"` is the count of the values less the
-  descending `RANK`, plus 1, and `"average"` is the mean of the `"min"` and `"max"` ranks. A null
-  ranks null in the polars skin, as in polars.
+  `cummin`/`cum_min`, `cummax`/`cum_max`, `rolling`, `rolling_*`, `shift` (both), `diff` (both) and
+  `pct_change` (pandas).
+- `rank` orders by the ranked values. `method="min"` is `RANK` and `method="dense"` is `DENSE_RANK`.
+  `"max"` is `"min"` plus the count of rows with an equal value, less 1, and `"average"` is the mean
+  of the `"min"` and `"max"` ranks. `method="first"` (pandas) and `method="ordinal"` (polars) are
+  `ROW_NUMBER` ordered by the value, with ties broken by the order the frame is sorted in (or
+  `over(order_by=...)` in polars), as pandas breaks them by order of appearance. They are refused on
+  a frame with no order. pandas' `pct=True` divides each rank by the partition's count of non-missing
+  values (`na_option="keep"`), by its row count (`"top"` and `"bottom"`), or, for `"dense"`, by the
+  number of distinct values ranked. polars has no `pct`. A null ranks null under `na_option="keep"`
+  in the pandas skin and in the polars skin, as in each library.
 - **Ties picked by row order.** pandas `drop_duplicates(subset=...)` and `nlargest`/`nsmallest`, and
   polars `unique(subset=...)` and `top_k`/`bottom_k`, choose which of several tied rows to return.
   - The library's default choice is accepted, and the skin returns any one of the tied rows. This is a
@@ -519,8 +539,10 @@ The matrix lint requires a surface's tests in `src/tests/e2e/<surface>_e2e` and 
 Python only inside its surface entries.
 
 So `src/tests/e2e/pandas_e2e` and `src/tests/e2e/polars_e2e` hold `python_binding_test` targets, and
-those two paths join the Python surface entries in the pull request that adds the first cell. That entry
-is a ruling the owner approves, as the Python package design's entry was.
+those two paths are Python surface entries (`tests/python_closure_allowlist.bzl`), by the owner's ruling,
+as the Python package design's entry was; they joined with the first cells. The matrix lint counts a
+`python_binding_test` or `py_test` as a test (both give `PythonTestInfo`), and the Python closure check
+does not walk the matrix's edges to the tests it names, since the matrix only reads their providers.
 
 The alternative was to move the Python surfaces' packages under `python/`. That would change the matrix
 lint and its tests, and would put two surfaces' tests somewhere other than the other four surfaces'.
@@ -633,11 +655,11 @@ package design). D4 to D18 are this design's own.
   capability in what the builders make
   ([dataframe_surface_verbs.md](dataframe_surface_verbs.md#grounding-that-no-surface-reaches)).
 - `subquery` has no spelling in either library, and `json_extract` has none in pandas. So the
-  polars-shaped skin leaves 2 of its 52 cells empty by decision, and the pandas-shaped skin leaves 3
-  (counted from the verbs document's table).
+  polars-shaped skin leaves `between` and `subquery` empty by decision, and the pandas-shaped skin
+  `json_extract` too (the verbs document's capability map lists them).
 - The early engine refuses at `lower` some of what the skins can build:
-  a distinct over an explicit column list, a source other than Parquet, in memory, CSV, JSON Lines or an
-  Iceberg table, and a CSV scan with `header=false` ([src/lowering/README.md](../../src/lowering/README.md)); a whole-row distinct runs only
+  a distinct over an explicit column list, a source other than Parquet, in memory, CSV, JSON Lines, one Arrow IPC file or an
+  Iceberg table ([src/lowering/README.md](../../src/lowering/README.md)); a whole-row distinct runs only
   over one fixed-width or string column, or several dictionary-encoded string columns. These plans raise at the terminal with the engine's code
   until the engine runs them.
 

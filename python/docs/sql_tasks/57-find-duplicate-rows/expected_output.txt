@@ -1,0 +1,16 @@
+Count
+6
+email	n
+ana@example.com	2
+bo@example.com	3
+name	email	n
+Bo	bo@example.com	3
+id	name	email
+1	Ana	ana@example.com
+2	Bo	bo@example.com
+3	Ana B	ana@example.com
+5	Bo	bo@example.com
+6	Bo	bo@example.com
+id	name	email
+5	Bo	bo@example.com
+6	Bo	bo@example.com

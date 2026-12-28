@@ -17,6 +17,8 @@ load(":pins.bzl", "NODE", "NODE_DARWIN_ARM64", "NODE_LINES", "NODE_MACOS", "NPM"
 # node_test hands its dependents nothing but its pass marker (README.md, Never
 # shipped). A new consumer is a new line here.
 _TEST_ONLY = [
+    # The ts_polars cells of the surface capability matrix: the TypeScript package's lazy frame end to end.
+    "komira//src/tests/e2e/ts_polars_e2e:",
     "komira//src/tests/helpers/komira_test_node/...",
     # The node_modules rules (tools/build/node/modules.bzl) and their tests.
     "komira//src/tests/helpers/komira_test_npm_modules/...",
@@ -28,15 +30,29 @@ _TEST_ONLY = [
 ]
 
 # The planted defects of test 54 (tools/build/tests/negative/node), which must
-# fail: the runtime, the packages and the downloads behind them are visible
-# there too. That package is in the `tests` cell, which only komira's own
-# checkout has; a label naming it would fail to load in a repository that
+# fail, and the stand-in node test of test 53 (the surface capability matrix):
+# the runtime, the packages and the downloads behind them are visible there
+# too. Those packages are in the `tests` cell, which only komira's own
+# checkout has; a label naming one would fail to load in a repository that
 # uses komira as a cell, so it is named only when the cell exists.
-_NEGATIVE = ["tests//negative/node:", "tests//negative/npm_modules:"] if read_root_config("cells", "tests") else []
+_NEGATIVE = [
+    "tests//negative/node:",
+    "tests//negative/npm_modules:",
+    "tests//negative/surface_capability_matrix/node/src/tests/e2e/polars_e2e:",
+] if read_root_config("cells", "tests") else []
 
 # The install test of the npm packages (node/BUCK, :install_test), the one
 # consumer of the other Node.js lines, of npm and of the tarballs npm installs.
 _INSTALL_TEST = ["komira//node:"]
+
+# The TypeScript common-task examples (node/docs/tasks/BUCK) and the SQL tree's
+# Node run (node/docs/BUCK), both through node/task_examples.bzl, install the
+# same npm tarballs with the same npm, and run `:node` (visible to node/...
+# above).
+_TASK_EXAMPLES = [
+    "komira//node/docs:",
+    "komira//node/docs/tasks:",
+]
 
 pinned_file(
     name = NODE["archive"],
@@ -142,9 +158,10 @@ alias(
 
 # `:node_22_macos_arm64`, `:node_macos_arm64` and `:node_26_macos_arm64`, the
 # same lines' darwin-arm64 archives (pins.bzl, NODE_MACOS), for the macOS
-# install test of the npm packages alone: unpacked and run (`node --version`)
-# by the macOS build of node_act on a macOS worker. A macOS node links only the
-# system's libraries: no native_libs.
+# install test of the npm packages and the macOS registry install of the
+# TypeScript task examples (`:node_macos_arm64`) alone: unpacked and run
+# (`node --version`) by the macOS build of node_act on a macOS worker. A macOS
+# node links only the system's libraries: no native_libs.
 [pinned_file(
     name = n["archive"],
     url = n["url"],
@@ -163,7 +180,7 @@ alias(
     target_compatible_with = DARWIN_ARM64,  # komira-limit:darwin-node
     top = n["top"],
     version = n["version"],
-    visibility = _INSTALL_TEST,
+    visibility = _INSTALL_TEST + _TASK_EXAMPLES,
 ) for n in NODE_MACOS]
 
 # The packages' tarballs are also what the install test hands npm.
@@ -172,7 +189,7 @@ alias(
     url = p["url"],
     sha256 = p["sha256"],
     size_bytes = p["size"],
-    visibility = _INSTALL_TEST + _NEGATIVE,
+    visibility = _INSTALL_TEST + _TASK_EXAMPLES + _NEGATIVE,
 ) for p in NPM + NPM_INSTALL_ONLY]
 
 # `:npm`, the npm CLI (pins.bzl, NPM_CLI): its tarball's package/ directory,
@@ -192,7 +209,7 @@ npm_package(
     version = NPM_CLI["version"],
     integrity = NPM_CLI["integrity"],
     tarball = ":" + NPM_CLI["file"],
-    visibility = _INSTALL_TEST + _NEGATIVE,
+    visibility = _INSTALL_TEST + _TASK_EXAMPLES + _NEGATIVE,
 )
 
 # One target per package, named by npm_target (`:apache-arrow`,

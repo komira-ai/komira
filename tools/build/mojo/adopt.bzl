@@ -27,9 +27,7 @@ With a `readme`, the README's examples are compiled and run as a `mojo_library`'
 example fails that target. The examples compile against `lib`, the gated file, so they run once the
 package's tests have passed; the package's tests are not run again, and the README gate does not
 gate `lib` or the dependents (it is part of `[tests]`, as in a `mojo_library`). The `readme_tool`
-is set by this macro, as `mojo_library`'s is. A source-first README lists its example files with
-`readme_examples = glob(["examples/*.mojo"])`, as a `mojo_library`'s does: each file is then its own
-welded test against `lib`, and the README is held to the files (`readme.bzl`).
+is set by this macro, as `mojo_library`'s is.
 
 What it does not carry, because buildrules' rules do not: the branch coverage gate, the coverage runs
 of the README and the mutation sub-targets of a `mojo_library`. A library adopted here has none of
@@ -111,16 +109,18 @@ every package that depends on it has no conda package. `native` and `native_stat
 """
 
 load("@buildrules//rules/mojo:providers.bzl", "MojoLibInfo", "MojoNativeArchiveInfo")
+load("@komira//tools/build/docs_readmes:defs.bzl", "docs_readmes_for")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/rerun:rerun.bzl", "RERUN_ATTRS", "rerun_env")
 load("@prelude//cxx:cxx_toolchain_types.bzl", "CxxToolchainInfo")
 load("@prelude//linking:link_info.bzl", "Archive", "ArchiveLinkable", "LibOutputStyle", "LinkInfo", "LinkInfos", "MergedLinkInfo", "create_merged_link_info", "create_merged_link_info_for_propagation")
 load("@prelude//linking:types.bzl", "Linkage")
 load(":defs.bzl", "adopt_link_tail", "adopt_readme_test")
-load(":dlopen.bzl", "DLOPEN_ATTRS", "dlopen_refusal", "dlopen_rows")
+load(":dlopen.bzl", "DLOPEN_ATTRS", "dlopen_closure", "dlopen_refusal", "dlopen_rows")
+load(":graph.bzl", "GRAPH_ATTRS", "library_graph", "tests_graph")
 load(":native_facts.bzl", "native_facts")
 load(":opt_level.bzl", "TEST_OPT_LEVEL")
-load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "MojoToolchainInfo", "mojo_pkg_children", "welded_tests_info")
+load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "MojoRunLibsInfo", "MojoToolchainInfo", "mojo_pkg_children", "welded_tests_info")
 load(":readme.bzl", "readme_gate")
 load(":system_libs.bzl", "dep_system_libs", "merge_system_libs", "own_system_libs", "run_args")
 load(":test_limit.bzl", "HANG_LIMIT_ATTRS")
@@ -272,6 +272,11 @@ def _impl(ctx):
     system_libs = merge_system_libs([own_system_libs(ctx.attrs.lib), dep_system_libs(deps)])
     gate = readme_gate(ctx, ctx.attrs.toolchain[MojoToolchainInfo], import_name, pkgs, adopt_link_tail(c_link), run_args([], system_libs), True, adopt_readme_test, owner = bool(native.c_direct), rerun = rerun_env(ctx))
     test_subtargets = {}
+    # The graph of the sources and of the test files (graph.bzl), as a mojo_library's.
+    lib_graph = library_graph(ctx, ctx.attrs.srcs, deps)
+    test_graph = tests_graph(ctx, lib_graph, ctx.attrs.test_srcs, deps)
+    if test_graph != None:
+        test_subtargets["graph"] = test_graph
     if gate != None:
         markers = markers + [gate.marker]
         test_subtargets["readme"] = [DefaultInfo(
@@ -285,13 +290,14 @@ def _impl(ctx):
             sub_targets = {
                 "src": [DefaultInfo(default_output = src_dir)],
                 "tests": [DefaultInfo(default_outputs = markers, sub_targets = test_subtargets)],
-            },
+            } | lib_graph,
         ),
         MojoInfo(
             c_link = c_link,
             conda_name = ctx.attrs.conda_name or import_name,
             conda_refusal = _conda_refusal(ctx, deps),
             dlopen = dlopen_rows(ctx),
+            opens = dlopen_closure(ctx, import_name, deps),
             direct = sorted([i.import_name for i in infos]),
             direct_conda = {i.import_name: struct(name = i.conda_name, refusal = i.conda_refusal) for i in infos},
             import_name = import_name,
@@ -301,6 +307,7 @@ def _impl(ctx):
             readme = ctx.attrs.readme,
             system_libs = system_libs,
         ),
+        MojoRunLibsInfo(dirs = system_libs),
         welded_tests_info(ctx.attrs.test_srcs),
     ]
 
@@ -317,15 +324,13 @@ _adopted = rule(
         "native": attrs.option(attrs.label(), default = None),
         "native_static": attrs.bool(default = False),
         "readme": attrs.option(attrs.source(), default = None),
-        # A source-first README's example files (readme.bzl).
-        "readme_examples": attrs.option(attrs.list(attrs.source()), default = None),
         "readme_tool": attrs.option(attrs.exec_dep(providers = [RunInfo]), default = None),
         "srcs": attrs.list(attrs.source()),
         "test_optimization_level": attrs.string(default = TEST_OPT_LEVEL),
         "test_srcs": attrs.list(attrs.source()),
         "test_runs": attrs.dep(),
         "toolchain": attrs.toolchain_dep(default = "toolchains//:mojo", providers = [MojoToolchainInfo]),
-    } | DLOPEN_ATTRS | HANG_LIMIT_ATTRS | RERUN_ATTRS,
+    } | DLOPEN_ATTRS | GRAPH_ATTRS | HANG_LIMIT_ATTRS | RERUN_ATTRS,
 )
 
 def _mojo_adopted_library(**kwargs):
@@ -338,8 +343,8 @@ def _mojo_adopted_library(**kwargs):
         if "readme_tool" in kwargs:
             fail("{}: `readme_tool` is set by mojo_adopted_library with the README; do not pass it".format(kwargs.get("name", "mojo_adopted_library")))
         kwargs["readme_tool"] = _README_TOOL
-    elif kwargs.get("readme_examples") != None:
-        fail("{}: `readme_examples` lists the files a README shows, and there is no `readme`".format(kwargs.get("name", "mojo_adopted_library")))
     _adopted(**kwargs)
+    # docblocks over the README, held to its gate (tools/build/docs_readmes).
+    docs_readmes_for(kwargs["name"], kwargs.get("readme"))
 
 mojo_adopted_library = declares_docs(_mojo_adopted_library)

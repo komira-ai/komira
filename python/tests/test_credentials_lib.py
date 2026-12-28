@@ -1,4 +1,4 @@
-"""Credentials on the real libkomira (ABI 1.2): every kind the package builds
+"""Credentials on the real libkomira (ABI 1.15 for the Password kind): every kind the package builds
 seals on a session, the boundaries the package accepts are accepted by the
 library, and every refusal of the library's credential calls is raised as a
 `CredentialsError` carrying the library's named message,
@@ -25,11 +25,14 @@ from komira._credentials import (
     GcpServiceAccount,
     GcpToken,
     OAuth2ClientCredentials,
+    _PasswordCredential,
 )
 from komira._errors import CredentialsError
 
 AWS_KEYS = 1
 FIELD_KEY_ID, FIELD_SECRET, FIELD_TOKEN = 1, 2, 6
+PASSWORD = 9
+FIELD_USER = 14
 SECRET = "wJalrXUtnFEMI/K7MDENG"
 
 
@@ -77,6 +80,7 @@ def main(args):
             OAuth2ClientCredentials(
                 "oauth2", client_id="etl", client_secret="cs", scope="read", token_url="https://token.example/x"
             ),
+            _PasswordCredential("pg", user="app", password=SECRET),
             AMBIENT,
             ANONYMOUS,
         ):
@@ -134,6 +138,22 @@ def main(args):
         refused(
             lambda: native.credential_seal(ctx, cred_id),
             "CREDENTIALS_INVALID: seal credential: id {} is not an open definition".format(cred_id),
+        )
+        # A Password missing user= or password= is refused at seal, by name.
+        cred_id = native.credential_add(ctx, PASSWORD, "pg-half")
+        refused(
+            lambda: native.credential_seal(ctx, cred_id),
+            "CREDENTIALS_INVALID: seal credential=pg-half: Password needs user=",
+        )
+        cred_id = native.credential_add(ctx, PASSWORD, "pg-half")
+        native.credential_set(ctx, cred_id, FIELD_USER, b"app")
+        refused(
+            lambda: native.credential_seal(ctx, cred_id),
+            "CREDENTIALS_INVALID: seal credential=pg-half: Password needs password=",
+        )
+        refused(
+            lambda: native.credential_set(ctx, native.credential_add(ctx, PASSWORD, "pg-half"), FIELD_TOKEN, b"t"),
+            "CREDENTIALS_INVALID: set credential=pg-half: Password has no token=",
         )
         # A refused set discards its definition too.
         cred_id = opened("k")

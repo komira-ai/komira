@@ -1,6 +1,7 @@
 # `decode_column_pages` (column_decoder) on every column chunk of Parquet
 # files pyarrow wrote: parquet_codec's fixtures (its
-# tests/fixtures/parquet, staged at parquet/; gen_pyarrow_fixtures.py there
+# tests/fixtures/parquet, staged at pyarrow/, a directory no import name
+# uses; gen_pyarrow_fixtures.py there
 # is their provenance and says what each holds). The footer is read with
 # `parse_full_metadata`; each chunk's bytes run from its first page
 # (dictionary_page_offset when there is one, else data_page_offset) for
@@ -38,7 +39,7 @@ from parquet.column_decoder import (
 )
 from parquet.metadata_parser import parse_full_metadata
 
-comptime _DIR = "parquet/"
+comptime _DIR = "pyarrow/"
 
 
 struct _File(Movable):

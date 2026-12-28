@@ -1,0 +1,2240 @@
+{
+ "komira//src/json:build": {
+  "buck.type": "mojo_group",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib"
+  ]
+ },
+ "komira//src/json:check": {
+  "buck.type": "mojo_check_rule",
+  "buck.deps": [
+   "komira//src/json:mopm-toolchain.toml",
+   "komira//src/json:mopm.lock",
+   "komira//src/json:mopm.toml",
+   "buildrules//rules/mojo:files_check",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64"
+  ]
+ },
+ "komira//src/json:ci": {
+  "buck.type": "mojo_group",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:build",
+   "komira//src/json:test"
+  ]
+ },
+ "komira//src/json:conda": {
+  "buck.type": "_mojo_conda",
+  "buck.deps": [
+   "komira//src/json:lib",
+   "toolchains//:mopm_0_0_138"
+  ]
+ },
+ "komira//src/json:coverage": {
+  "buck.type": "mojo_cov_summary_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_duplicate_keys__info",
+   "komira//src/json:test_json_list_copy__info",
+   "komira//src/json:test_json_nonascii_roundtrip__info",
+   "komira//src/json:test_json_parse_edges__info",
+   "komira//src/json:test_json_parse_malformed__info",
+   "komira//src/json:test_json_parse_rfc8259__info",
+   "komira//src/json:test_json_value__info",
+   "komira//src/json:test_json_value_edges__info",
+   "komira//src/json:test_json_write__info",
+   "komira//src/json:check",
+   "komira//src/json:test_json_duplicate_keys__cov",
+   "komira//src/json:test_json_list_copy__cov",
+   "komira//src/json:test_json_nonascii_roundtrip__cov",
+   "komira//src/json:test_json_parse_edges__cov",
+   "komira//src/json:test_json_parse_malformed__cov",
+   "komira//src/json:test_json_parse_rfc8259__cov",
+   "komira//src/json:test_json_value__cov",
+   "komira//src/json:test_json_value_edges__cov",
+   "komira//src/json:test_json_write__cov",
+   "buildrules//rules/coverage:cov_summary"
+  ]
+ },
+ "komira//src/json:coverage_floor": {
+  "buck.type": "zig_coverage_floor_rule",
+  "buck.deps": [
+   "komira//src/json:coverage",
+   "buildrules//rules/coverage:cov_floor"
+  ]
+ },
+ "komira//src/json:doc_tree": {
+  "buck.type": "doc_tree",
+  "buck.deps": []
+ },
+ "komira//src/json:docs_readmes": {
+  "buck.type": "_docs_readmes",
+  "buck.deps": [
+   "komira//:docs.toml",
+   "komira//src/json:json",
+   "buildrules//tools/docs/docblocks:docblocks_linux_x86_64",
+   "komira//tools/build/docs_readmes:docs_readmes"
+  ]
+ },
+ "komira//src/json:json": {
+  "buck.type": "_adopted",
+  "buck.deps": [
+   "komira//src/json:lib",
+   "komira//src/json:test",
+   "komira//tools/build/mojo/graph:graph_index",
+   "komira//tools/build/mojo/graph:syntactic",
+   "komira//tools/build/readme_examples:tool",
+   "toolchains//:mojo"
+  ]
+ },
+ "komira//src/json:json_conda": {
+  "buck.type": "_conda_package",
+  "buck.deps": [
+   "komira//:LICENSE",
+   "komira//src/json:json",
+   "komira//tools/build/package:kcov_guard",
+   "komira//tools/build/package:komira_pack",
+   "komira//tools/build/package:pkg_act",
+   "komira//tools/build/readme_examples:tool"
+  ],
+  "coverage_gate": null
+ },
+ "komira//src/json:lib": {
+  "buck.type": "mojo_gated_lib_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "komira//src/json:test_json_duplicate_keys",
+   "komira//src/json:test_json_list_copy",
+   "komira//src/json:test_json_nonascii_roundtrip",
+   "komira//src/json:test_json_parse_edges",
+   "komira//src/json:test_json_parse_malformed",
+   "komira//src/json:test_json_parse_rfc8259",
+   "komira//src/json:test_json_value",
+   "komira//src/json:test_json_value_edges",
+   "komira//src/json:test_json_write",
+   "buildrules//rules/check:check_for_host"
+  ]
+ },
+ "komira//src/json:lib_ungated": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:mopm-toolchain.toml": {
+  "buck.type": "export_file",
+  "buck.deps": []
+ },
+ "komira//src/json:mopm.lock": {
+  "buck.type": "export_file",
+  "buck.deps": []
+ },
+ "komira//src/json:mopm.toml": {
+  "buck.type": "export_file",
+  "buck.deps": []
+ },
+ "komira//src/json:table": {
+  "buck.type": "mojo_table_rule",
+  "buck.deps": [
+   "komira//src/json:workspace",
+   "buildrules//rules/mojo:table_check",
+   "toolchains//:mopm_0_0_138"
+  ]
+ },
+ "komira//src/json:test": {
+  "buck.type": "mojo_group",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_duplicate_keys",
+   "komira//src/json:test_json_list_copy",
+   "komira//src/json:test_json_nonascii_roundtrip",
+   "komira//src/json:test_json_parse_edges",
+   "komira//src/json:test_json_parse_malformed",
+   "komira//src/json:test_json_parse_rfc8259",
+   "komira//src/json:test_json_value",
+   "komira//src/json:test_json_value_edges",
+   "komira//src/json:test_json_write"
+  ]
+ },
+ "komira//src/json:test_json_duplicate_keys": {
+  "buck.type": "mojo_test_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_duplicate_keys__bin",
+   "komira//src/json:check",
+   "buildrules//rules/check:check_for_host",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64"
+  ]
+ },
+ "komira//src/json:test_json_duplicate_keys__bc": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_duplicate_keys__bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_duplicate_keys__cov": {
+  "buck.type": "mojo_cov_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_duplicate_keys__cov_bin",
+   "komira//src/json:check",
+   "buildrules//rules/rust:exec_isa",
+   "buildrules//rules/coverage:kcov",
+   "buildrules//rules/coverage:cov_normalize",
+   "buildrules//rules/coverage:cov_run",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_duplicate_keys__cov_bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host",
+   "toolchains//:mojo_1_1_0_cov_link"
+  ]
+ },
+ "komira//src/json:test_json_duplicate_keys__info": {
+  "buck.type": "mojo_cov_branch_classify_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_duplicate_keys__ir",
+   "buildrules//rules/coverage/branch:cov_branch_classify"
+  ]
+ },
+ "komira//src/json:test_json_duplicate_keys__ir": {
+  "buck.type": "mojo_cov_branch_annotate_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_duplicate_keys__bc",
+   "komira//src/json:check",
+   "komira//src/json:test_json_duplicate_keys__pgo",
+   "komira//src/json:test_json_duplicate_keys__profdata",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch"
+  ]
+ },
+ "komira//src/json:test_json_duplicate_keys__pgo": {
+  "buck.type": "mojo_cov_pgo_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_duplicate_keys__bc",
+   "komira//src/json:check",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_duplicate_keys__profdata": {
+  "buck.type": "mojo_cov_branch_run_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_duplicate_keys__pgo",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_list_copy": {
+  "buck.type": "mojo_test_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_list_copy__bin",
+   "komira//src/json:check",
+   "buildrules//rules/check:check_for_host",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64"
+  ]
+ },
+ "komira//src/json:test_json_list_copy__bc": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_list_copy__bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_list_copy__cov": {
+  "buck.type": "mojo_cov_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_list_copy__cov_bin",
+   "komira//src/json:check",
+   "buildrules//rules/rust:exec_isa",
+   "buildrules//rules/coverage:kcov",
+   "buildrules//rules/coverage:cov_normalize",
+   "buildrules//rules/coverage:cov_run",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_list_copy__cov_bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host",
+   "toolchains//:mojo_1_1_0_cov_link"
+  ]
+ },
+ "komira//src/json:test_json_list_copy__info": {
+  "buck.type": "mojo_cov_branch_classify_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_list_copy__ir",
+   "buildrules//rules/coverage/branch:cov_branch_classify"
+  ]
+ },
+ "komira//src/json:test_json_list_copy__ir": {
+  "buck.type": "mojo_cov_branch_annotate_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_list_copy__bc",
+   "komira//src/json:check",
+   "komira//src/json:test_json_list_copy__pgo",
+   "komira//src/json:test_json_list_copy__profdata",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch"
+  ]
+ },
+ "komira//src/json:test_json_list_copy__pgo": {
+  "buck.type": "mojo_cov_pgo_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_list_copy__bc",
+   "komira//src/json:check",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_list_copy__profdata": {
+  "buck.type": "mojo_cov_branch_run_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_list_copy__pgo",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_nonascii_roundtrip": {
+  "buck.type": "mojo_test_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_nonascii_roundtrip__bin",
+   "komira//src/json:check",
+   "buildrules//rules/check:check_for_host",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64"
+  ]
+ },
+ "komira//src/json:test_json_nonascii_roundtrip__bc": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_nonascii_roundtrip__bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_nonascii_roundtrip__cov": {
+  "buck.type": "mojo_cov_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_nonascii_roundtrip__cov_bin",
+   "komira//src/json:check",
+   "buildrules//rules/rust:exec_isa",
+   "buildrules//rules/coverage:kcov",
+   "buildrules//rules/coverage:cov_normalize",
+   "buildrules//rules/coverage:cov_run",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_nonascii_roundtrip__cov_bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host",
+   "toolchains//:mojo_1_1_0_cov_link"
+  ]
+ },
+ "komira//src/json:test_json_nonascii_roundtrip__info": {
+  "buck.type": "mojo_cov_branch_classify_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_nonascii_roundtrip__ir",
+   "buildrules//rules/coverage/branch:cov_branch_classify"
+  ]
+ },
+ "komira//src/json:test_json_nonascii_roundtrip__ir": {
+  "buck.type": "mojo_cov_branch_annotate_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_nonascii_roundtrip__bc",
+   "komira//src/json:check",
+   "komira//src/json:test_json_nonascii_roundtrip__pgo",
+   "komira//src/json:test_json_nonascii_roundtrip__profdata",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch"
+  ]
+ },
+ "komira//src/json:test_json_nonascii_roundtrip__pgo": {
+  "buck.type": "mojo_cov_pgo_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_nonascii_roundtrip__bc",
+   "komira//src/json:check",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_nonascii_roundtrip__profdata": {
+  "buck.type": "mojo_cov_branch_run_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_nonascii_roundtrip__pgo",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_parse_edges": {
+  "buck.type": "mojo_test_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_parse_edges__bin",
+   "komira//src/json:check",
+   "buildrules//rules/check:check_for_host",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64"
+  ]
+ },
+ "komira//src/json:test_json_parse_edges__bc": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_parse_edges__bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_parse_edges__cov": {
+  "buck.type": "mojo_cov_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_parse_edges__cov_bin",
+   "komira//src/json:check",
+   "buildrules//rules/rust:exec_isa",
+   "buildrules//rules/coverage:kcov",
+   "buildrules//rules/coverage:cov_normalize",
+   "buildrules//rules/coverage:cov_run",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_parse_edges__cov_bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host",
+   "toolchains//:mojo_1_1_0_cov_link"
+  ]
+ },
+ "komira//src/json:test_json_parse_edges__info": {
+  "buck.type": "mojo_cov_branch_classify_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_parse_edges__ir",
+   "buildrules//rules/coverage/branch:cov_branch_classify"
+  ]
+ },
+ "komira//src/json:test_json_parse_edges__ir": {
+  "buck.type": "mojo_cov_branch_annotate_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_parse_edges__bc",
+   "komira//src/json:check",
+   "komira//src/json:test_json_parse_edges__pgo",
+   "komira//src/json:test_json_parse_edges__profdata",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch"
+  ]
+ },
+ "komira//src/json:test_json_parse_edges__pgo": {
+  "buck.type": "mojo_cov_pgo_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_parse_edges__bc",
+   "komira//src/json:check",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_parse_edges__profdata": {
+  "buck.type": "mojo_cov_branch_run_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_parse_edges__pgo",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_parse_malformed": {
+  "buck.type": "mojo_test_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_parse_malformed__bin",
+   "komira//src/json:check",
+   "buildrules//rules/check:check_for_host",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64"
+  ]
+ },
+ "komira//src/json:test_json_parse_malformed__bc": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_parse_malformed__bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_parse_malformed__cov": {
+  "buck.type": "mojo_cov_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_parse_malformed__cov_bin",
+   "komira//src/json:check",
+   "buildrules//rules/rust:exec_isa",
+   "buildrules//rules/coverage:kcov",
+   "buildrules//rules/coverage:cov_normalize",
+   "buildrules//rules/coverage:cov_run",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_parse_malformed__cov_bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host",
+   "toolchains//:mojo_1_1_0_cov_link"
+  ]
+ },
+ "komira//src/json:test_json_parse_malformed__info": {
+  "buck.type": "mojo_cov_branch_classify_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_parse_malformed__ir",
+   "buildrules//rules/coverage/branch:cov_branch_classify"
+  ]
+ },
+ "komira//src/json:test_json_parse_malformed__ir": {
+  "buck.type": "mojo_cov_branch_annotate_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_parse_malformed__bc",
+   "komira//src/json:check",
+   "komira//src/json:test_json_parse_malformed__pgo",
+   "komira//src/json:test_json_parse_malformed__profdata",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch"
+  ]
+ },
+ "komira//src/json:test_json_parse_malformed__pgo": {
+  "buck.type": "mojo_cov_pgo_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_parse_malformed__bc",
+   "komira//src/json:check",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_parse_malformed__profdata": {
+  "buck.type": "mojo_cov_branch_run_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_parse_malformed__pgo",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_parse_rfc8259": {
+  "buck.type": "mojo_test_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_parse_rfc8259__bin",
+   "komira//src/json:check",
+   "buildrules//rules/check:check_for_host",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64"
+  ]
+ },
+ "komira//src/json:test_json_parse_rfc8259__bc": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_parse_rfc8259__bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_parse_rfc8259__cov": {
+  "buck.type": "mojo_cov_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_parse_rfc8259__cov_bin",
+   "komira//src/json:check",
+   "buildrules//rules/rust:exec_isa",
+   "buildrules//rules/coverage:kcov",
+   "buildrules//rules/coverage:cov_normalize",
+   "buildrules//rules/coverage:cov_run",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_parse_rfc8259__cov_bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host",
+   "toolchains//:mojo_1_1_0_cov_link"
+  ]
+ },
+ "komira//src/json:test_json_parse_rfc8259__info": {
+  "buck.type": "mojo_cov_branch_classify_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_parse_rfc8259__ir",
+   "buildrules//rules/coverage/branch:cov_branch_classify"
+  ]
+ },
+ "komira//src/json:test_json_parse_rfc8259__ir": {
+  "buck.type": "mojo_cov_branch_annotate_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_parse_rfc8259__bc",
+   "komira//src/json:check",
+   "komira//src/json:test_json_parse_rfc8259__pgo",
+   "komira//src/json:test_json_parse_rfc8259__profdata",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch"
+  ]
+ },
+ "komira//src/json:test_json_parse_rfc8259__pgo": {
+  "buck.type": "mojo_cov_pgo_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_parse_rfc8259__bc",
+   "komira//src/json:check",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_parse_rfc8259__profdata": {
+  "buck.type": "mojo_cov_branch_run_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_parse_rfc8259__pgo",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_value": {
+  "buck.type": "mojo_test_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_value__bin",
+   "komira//src/json:check",
+   "buildrules//rules/check:check_for_host",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64"
+  ]
+ },
+ "komira//src/json:test_json_value__bc": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_value__bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_value__cov": {
+  "buck.type": "mojo_cov_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_value__cov_bin",
+   "komira//src/json:check",
+   "buildrules//rules/rust:exec_isa",
+   "buildrules//rules/coverage:kcov",
+   "buildrules//rules/coverage:cov_normalize",
+   "buildrules//rules/coverage:cov_run",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_value__cov_bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host",
+   "toolchains//:mojo_1_1_0_cov_link"
+  ]
+ },
+ "komira//src/json:test_json_value__info": {
+  "buck.type": "mojo_cov_branch_classify_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_value__ir",
+   "buildrules//rules/coverage/branch:cov_branch_classify"
+  ]
+ },
+ "komira//src/json:test_json_value__ir": {
+  "buck.type": "mojo_cov_branch_annotate_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_value__bc",
+   "komira//src/json:check",
+   "komira//src/json:test_json_value__pgo",
+   "komira//src/json:test_json_value__profdata",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch"
+  ]
+ },
+ "komira//src/json:test_json_value__pgo": {
+  "buck.type": "mojo_cov_pgo_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_value__bc",
+   "komira//src/json:check",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_value__profdata": {
+  "buck.type": "mojo_cov_branch_run_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_value__pgo",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_value_edges": {
+  "buck.type": "mojo_test_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_value_edges__bin",
+   "komira//src/json:check",
+   "buildrules//rules/check:check_for_host",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64"
+  ]
+ },
+ "komira//src/json:test_json_value_edges__bc": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_value_edges__bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_value_edges__cov": {
+  "buck.type": "mojo_cov_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_value_edges__cov_bin",
+   "komira//src/json:check",
+   "buildrules//rules/rust:exec_isa",
+   "buildrules//rules/coverage:kcov",
+   "buildrules//rules/coverage:cov_normalize",
+   "buildrules//rules/coverage:cov_run",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_value_edges__cov_bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host",
+   "toolchains//:mojo_1_1_0_cov_link"
+  ]
+ },
+ "komira//src/json:test_json_value_edges__info": {
+  "buck.type": "mojo_cov_branch_classify_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_value_edges__ir",
+   "buildrules//rules/coverage/branch:cov_branch_classify"
+  ]
+ },
+ "komira//src/json:test_json_value_edges__ir": {
+  "buck.type": "mojo_cov_branch_annotate_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_value_edges__bc",
+   "komira//src/json:check",
+   "komira//src/json:test_json_value_edges__pgo",
+   "komira//src/json:test_json_value_edges__profdata",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch"
+  ]
+ },
+ "komira//src/json:test_json_value_edges__pgo": {
+  "buck.type": "mojo_cov_pgo_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_value_edges__bc",
+   "komira//src/json:check",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_value_edges__profdata": {
+  "buck.type": "mojo_cov_branch_run_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_value_edges__pgo",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_write": {
+  "buck.type": "mojo_test_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_write__bin",
+   "komira//src/json:check",
+   "buildrules//rules/check:check_for_host",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64"
+  ]
+ },
+ "komira//src/json:test_json_write__bc": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_write__bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "toolchains//:mojo_1_1_0_linux_aarch64",
+   "toolchains//:mojo_1_1_0_osx_arm64",
+   "buildrules//rules/mojo:mojo_compile_host"
+  ]
+ },
+ "komira//src/json:test_json_write__cov": {
+  "buck.type": "mojo_cov_run_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_write__cov_bin",
+   "komira//src/json:check",
+   "buildrules//rules/rust:exec_isa",
+   "buildrules//rules/coverage:kcov",
+   "buildrules//rules/coverage:cov_normalize",
+   "buildrules//rules/coverage:cov_run",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_write__cov_bin": {
+  "buck.type": "mojo_unit_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:lib_ungated",
+   "buildrules//tools/graph_index:graph_index_for_host",
+   "buildrules//tools/graph_index:syntactic_for_host",
+   "buildrules//rules/mojo:mojo_launch",
+   "toolchains//:mopm_0_0_138",
+   "toolchains//:mojo_1_1_0",
+   "buildrules//rules/mojo:mojo_compile_host",
+   "toolchains//:mojo_1_1_0_cov_link"
+  ]
+ },
+ "komira//src/json:test_json_write__info": {
+  "buck.type": "mojo_cov_branch_classify_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_write__ir",
+   "buildrules//rules/coverage/branch:cov_branch_classify"
+  ]
+ },
+ "komira//src/json:test_json_write__ir": {
+  "buck.type": "mojo_cov_branch_annotate_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_write__bc",
+   "komira//src/json:check",
+   "komira//src/json:test_json_write__pgo",
+   "komira//src/json:test_json_write__profdata",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch"
+  ]
+ },
+ "komira//src/json:test_json_write__pgo": {
+  "buck.type": "mojo_cov_pgo_rule",
+  "buck.deps": [
+   "komira//src/json:test_json_write__bc",
+   "komira//src/json:check",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:test_json_write__profdata": {
+  "buck.type": "mojo_cov_branch_run_rule",
+  "buck.deps": [
+   "komira//src/json:check",
+   "komira//src/json:test_json_write__pgo",
+   "buildrules//rules/rust:exec_isa",
+   "toolchains//:mojo_1_1_0_cov_branch",
+   "buildrules//rules/coverage/branch:cov_branch",
+   "toolchains//:mojo_1_1_0"
+  ]
+ },
+ "komira//src/json:workspace": {
+  "buck.type": "mojo_workspace_rule",
+  "buck.deps": []
+ },
+ "komira//third_party/mojo_compiler_rt:entries.tsv": {
+  "buck.type": "export_file",
+  "buck.deps": []
+ },
+ "komira//third_party/mojo_compiler_rt:mojo_compiler_rt": {
+  "buck.type": "mojo_static_runtime",
+  "buck.deps": [
+   "komira//tools/build/mojo:zig_launch",
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch": {
+  "buck.type": "_cov_branch_dir",
+  "buck.deps": [
+   "komira//tools/build/coverage/branch:cov_branch_classify",
+   "komira//tools/build/coverage/branch:cov_branch_tool",
+   "komira//tools/build/toolchains/llvm_branch:llvm_branch"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch_annotate_stub": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch_classify": {
+  "buck.type": "_kcov_tool",
+  "buck.deps": [
+   "komira//tools/build/coverage/branch:cov_branch_source_test",
+   "komira//tools/build/coverage/branch:cov_branch_classify_andor_test",
+   "komira//tools/build/coverage/branch:cov_branch_classify_case_test",
+   "komira//tools/build/coverage/branch:cov_branch_classify_files_test",
+   "komira//tools/build/coverage/branch:cov_branch_classify_main_test",
+   "komira//tools/build/coverage/branch:cov_branch_classify_rules_test",
+   "komira//tools/build/coverage/branch:cov_branch_classify_try_test",
+   "komira//tools/build/coverage/branch:cov_branch_classify_exe"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch_classify_andor_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch",
+   "komira//tools/build/coverage/branch:cov_branch_classify_exe"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch_classify_case_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch",
+   "komira//tools/build/coverage/branch:cov_branch_classify_exe"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch_classify_exe": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch_classify_files_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch",
+   "komira//tools/build/coverage/branch:cov_branch_classify_exe"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch_classify_main_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch",
+   "komira//tools/build/coverage/branch:cov_branch_classify_exe"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch_classify_rules_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch",
+   "komira//tools/build/coverage/branch:cov_branch_classify_exe"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch_classify_try_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch",
+   "komira//tools/build/coverage/branch:cov_branch_classify_exe"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch_exe": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/dir_match:dir_match",
+   "komira//tools/build/coverage/branch:cov_branch_unit",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch_exe_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch",
+   "komira//tools/build/coverage/branch:cov_branch_exe",
+   "komira//tools/build/coverage/branch:cov_branch_annotate_stub"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch_link_exe_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch",
+   "komira//tools/build/coverage/branch:cov_branch_exe",
+   "komira//tools/build/coverage/branch:cov_branch_link_stub"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch_link_stub": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch_source_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch",
+   "komira//tools/build/coverage/branch:cov_branch_classify_exe"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch_tool": {
+  "buck.type": "_kcov_tool",
+  "buck.deps": [
+   "komira//tools/build/coverage/branch:cov_branch_exe_test",
+   "komira//tools/build/coverage/branch:cov_branch_link_exe_test",
+   "komira//tools/build/coverage/branch:cov_branch_exe"
+  ]
+ },
+ "komira//tools/build/coverage/branch:cov_branch_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/dir_match:dir_match",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:cov_link": {
+  "buck.type": "_cov_link_dir",
+  "buck.deps": [
+   "komira//tools/build/coverage/kcov:debug_relocate",
+   "komira//tools/build/coverage/kcov:cov_zig",
+   "toolchains//:mojo"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:cov_normalize": {
+  "buck.type": "_kcov_tool",
+  "buck.deps": [
+   "komira//tools/build/coverage/kcov:cov_normalize_exe_test",
+   "komira//tools/build/coverage/kcov:cov_normalize_exe"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:cov_normalize_exe": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/coverage/kcov:cov_normalize_unit",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:cov_normalize_exe_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch",
+   "komira//tools/build/coverage/kcov:cov_normalize_exe"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:cov_normalize_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:cov_run": {
+  "buck.type": "_cov_run_dir",
+  "buck.deps": [
+   "komira//tools/build/toolchains/kcov:kcov",
+   "komira//tools/build/coverage/kcov:cov_normalize",
+   "komira//tools/build/coverage/kcov:cov_run_bin"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:cov_run_bin": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/coverage/kcov:cov_run_unit",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:cov_run_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:cov_zig": {
+  "buck.type": "_kcov_tool",
+  "buck.deps": [
+   "komira//tools/build/coverage/kcov:cov_zig_exe_test",
+   "komira//tools/build/coverage/kcov:cov_zig_exe"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:cov_zig_exe": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/coverage/kcov:cov_zig_unit",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:cov_zig_exe_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch",
+   "komira//tools/build/coverage/kcov:cov_zig_exe",
+   "komira//tools/build/coverage/kcov:cov_zig_stub",
+   "komira//tools/build/coverage/kcov:debug_relocate",
+   "komira//tools/build/toolchains:zig"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:cov_zig_stub": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:cov_zig_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch",
+   "komira//tools/build/coverage/kcov:cov_zig_stub",
+   "komira//tools/build/coverage/kcov:debug_relocate"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:debug_relocate": {
+  "buck.type": "_kcov_tool",
+  "buck.deps": [
+   "komira//tools/build/coverage/kcov:debug_relocate_exe_test",
+   "komira//tools/build/coverage/kcov:debug_relocate_exe"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:debug_relocate_exe": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/coverage/kcov:debug_relocate_unit",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:debug_relocate_exe_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch",
+   "komira//tools/build/coverage/kcov:debug_relocate_exe"
+  ]
+ },
+ "komira//tools/build/coverage/kcov:debug_relocate_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage:branch_gate_rows": {
+  "buck.type": "_branch_gate_rows",
+  "buck.deps": [
+   "komira//src/agg:agg",
+   "komira//src/app_framework:app_framework",
+   "komira//src/app_registry_http:app_registry_http",
+   "komira//src/async_api:async_api",
+   "komira//src/bench:bench",
+   "komira//src/byte_buffer:byte_buffer",
+   "komira//src/cli_flags:cli_flags",
+   "komira//src/clock:clock",
+   "komira//src/column_format:column_format",
+   "komira//src/compression:compression",
+   "komira//src/counters:counters",
+   "komira//src/db_source:db_source",
+   "komira//src/db_source_sqlite:db_source_sqlite",
+   "komira//src/device_login:device_login",
+   "komira//src/dynamic_filter:dynamic_filter",
+   "komira//src/exec_types:exec_types",
+   "komira//src/fork_join:fork_join",
+   "komira//src/fuse:fuse",
+   "komira//src/hashing:hashing",
+   "komira//src/hostkeeper_hook:hostkeeper_hook",
+   "komira//src/json:json",
+   "komira//src/jwks:jwks",
+   "komira//src/komira:komira",
+   "komira//src/komira_error:komira_error",
+   "komira//src/libc:libc",
+   "komira//src/lz4:lz4",
+   "komira//src/name_registry:name_registry",
+   "komira//src/optimized_plan:optimized_plan",
+   "komira//src/parquet_api:parquet_api",
+   "komira//src/parquet_codec:parquet_codec",
+   "komira//src/password:password",
+   "komira//src/physical_plan:physical_plan",
+   "komira//src/plan_ir:plan_ir",
+   "komira//src/plan_stats:plan_stats",
+   "komira//src/plist:plist",
+   "komira//src/protobuf:protobuf",
+   "komira//src/resources:resources",
+   "komira//src/retry:retry",
+   "komira//src/row_format:row_format",
+   "komira//src/scalar_arithmetic:scalar_arithmetic",
+   "komira//src/secret_registry:secret_registry",
+   "komira//src/secret_store:secret_store",
+   "komira//src/snapshotter:snapshotter",
+   "komira//src/spsc_ring:spsc_ring",
+   "komira//src/ssh_client:ssh_client",
+   "komira//src/ssh_keys:ssh_keys",
+   "komira//src/sync:sync",
+   "komira//src/tar:tar",
+   "komira//src/test_run_id:test_run_id",
+   "komira//src/tests/e2e/komira_udf_e2e:komira_udf_e2e",
+   "komira//src/tests/helpers/komira_test_minio:komira_test_minio",
+   "komira//src/toml:toml",
+   "komira//src/trace:trace",
+   "komira//src/tstr_codec:tstr_codec",
+   "komira//src/udf:udf",
+   "komira//src/unicode_norm:unicode_norm",
+   "komira//src/uuid:uuid",
+   "komira//src/wkt:wkt",
+   "komira//src/zip:zip",
+   "komira//src/zip_testing:zip_testing",
+   "komira//src/zlib:zlib"
+  ]
+ },
+ "komira//tools/build/coverage:census_files": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/coverage:census_files_unit",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage:census_files_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage:census_render": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/coverage:census_render_unit",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage:census_render_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage:cov_gate": {
+  "buck.type": "_cov_gate_dir",
+  "buck.deps": [
+   "komira//tools/build/coverage:covcheck_bin",
+   "komira//tools/build/coverage:cov_gate_bin"
+  ]
+ },
+ "komira//tools/build/coverage:cov_gate_bin": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/coverage:cov_gate_unit",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage:cov_gate_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/coverage:covcheck": {
+  "buck.type": "mojo_library_rule",
+  "buck.deps": [
+   "komira//src/json:json",
+   "komira//tools/build/mojo/graph:graph_index",
+   "komira//tools/build/mojo/graph:syntactic",
+   "komira//tools/build/coverage/branch:cov_branch",
+   "komira//tools/build/coverage/kcov:cov_link",
+   "komira//tools/build/coverage/kcov:cov_run",
+   "komira//tools/build/mojo/native_reach:native_reach",
+   "komira//tools/build/readme_examples:tool",
+   "toolchains//:mojo"
+  ],
+  "coverage_gate": null
+ },
+ "komira//tools/build/coverage:covcheck_bin": {
+  "buck.type": "mojo_binary_rule",
+  "buck.deps": [
+   "komira//third_party/mojo_compiler_rt:entries.tsv",
+   "komira//tools/build/coverage:covcheck",
+   "komira//src/json:json",
+   "komira//tools/build/mojo:rt_entries",
+   "komira//tools/build/mojo:sbom_check",
+   "komira//tools/build/native:static_elf",
+   "komira//third_party/mojo_compiler_rt:mojo_compiler_rt",
+   "komira//tools/build/mojo:zig_launch",
+   "toolchains//:mojo"
+  ]
+ },
+ "komira//tools/build/coverage:covcheck_conda": {
+  "buck.type": "_conda_package",
+  "buck.deps": [
+   "komira//:LICENSE",
+   "komira//tools/build/coverage:covcheck_cov_gate",
+   "komira//tools/build/coverage:covcheck",
+   "komira//tools/build/package:kcov_guard",
+   "komira//tools/build/package:komira_pack",
+   "komira//tools/build/package:pkg_act",
+   "komira//tools/build/readme_examples:tool"
+  ],
+  "coverage_gate": "komira//tools/build/coverage:covcheck_cov_gate"
+ },
+ "komira//tools/build/coverage:covcheck_cov_gate": {
+  "buck.type": "_mojo_cov_gate",
+  "buck.deps": [
+   "komira//tools/build/coverage:covcheck",
+   "komira//tools/build/coverage:cov_gate",
+   "toolchains//:mojo"
+  ]
+ },
+ "komira//tools/build/coverage:doc_tree": {
+  "buck.type": "doc_tree",
+  "buck.deps": [
+   "komira//tools/build/coverage/branch:doc_tree",
+   "komira//tools/build/coverage/kcov:doc_tree",
+   "komira//tools/build/coverage/mutate:doc_tree"
+  ]
+ },
+ "komira//tools/build/coverage:policy.bzl": {
+  "buck.type": "export_file",
+  "buck.deps": []
+ },
+ "komira//tools/build/coverage:shell_lint": {
+  "buck.type": "shell_lint_rule",
+  "buck.deps": [
+   "komira//tools/build/lint/tool:lint",
+   "komira//tools/build/lint:shellcheck"
+  ]
+ },
+ "komira//tools/build/dir_match:dir_match": {
+  "buck.type": "zig_module_rule",
+  "buck.deps": [
+   "komira//tools/build/dir_match:dir_match_unit",
+   "komira//tools/build/toolchains:zig_next_version"
+  ]
+ },
+ "komira//tools/build/dir_match:dir_match_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/markdown:markdown": {
+  "buck.type": "zig_module_rule",
+  "buck.deps": [
+   "komira//tools/build/markdown:markdown_unit"
+  ]
+ },
+ "komira//tools/build/markdown:markdown_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/mojo/graph:buildrules.tar.gz": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/mojo/graph:graph_index": {
+  "buck.type": "graph_tool_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/mojo/graph:source",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/mojo/graph:source": {
+  "buck.type": "graph_source_rule",
+  "buck.deps": [
+   "komira//tools/build/mojo/graph:buildrules.tar.gz",
+   "komira//tools/build/toolchains:busybox"
+  ]
+ },
+ "komira//tools/build/mojo/graph:syntactic": {
+  "buck.type": "graph_tool_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/mojo/graph:source",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/mojo/native_reach:native_reach": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/mojo/native_reach:native_reach_unit",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/mojo/native_reach:native_reach_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/mojo:rt_entries": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/native:native_objects",
+   "komira//tools/build/mojo:rt_entries_unit",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/mojo:rt_entries_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/native:native_objects",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/mojo:sbom_check": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/mojo:sbom_check_unit",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/mojo:sbom_check_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/mojo:unified_diff": {
+  "buck.type": "zig_module_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/mojo:zig_launch": {
+  "buck.type": "zig_bootstrap_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:zig_next"
+  ]
+ },
+ "komira//tools/build/native:native_objects": {
+  "buck.type": "zig_module_rule",
+  "buck.deps": [
+   "komira//tools/build/native:native_so_unit"
+  ]
+ },
+ "komira//tools/build/native:native_so_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/native:static_elf": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/native:static_elf_unit",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/native:static_elf_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/readme_examples:readme_examples_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/markdown:markdown",
+   "komira//tools/build/mojo:unified_diff",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/readme_examples:tool": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/markdown:markdown",
+   "komira//tools/build/mojo:unified_diff",
+   "komira//tools/build/readme_examples:readme_examples_unit",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/kcov:bzip2_1.0.8_linux-64.conda": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains/kcov:conda_payload": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/kcov:elf_rpath": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/kcov:elfutils_0.194_linux-64.conda": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains/kcov:kcov": {
+  "buck.type": "_kcov_tool",
+  "buck.deps": [
+   "komira//tools/build/toolchains/kcov:kcov_check",
+   "komira//tools/build/toolchains/kcov:kcov_check_cases",
+   "komira//tools/build/toolchains/kcov:kcov_closure",
+   "komira//tools/build/toolchains/kcov:kcov_identity",
+   "komira//tools/build/toolchains/kcov:kcov_reproducible",
+   "komira//tools/build/toolchains/kcov:kcov_dist"
+  ]
+ },
+ "komira//tools/build/toolchains/kcov:kcov-v42.tar.gz": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains/kcov:kcov_build": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains/kcov:kcov_build_unit",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/kcov:kcov_build_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/kcov:kcov_check": {
+  "buck.type": "_kcov_check",
+  "buck.deps": [
+   "komira//tools/build/toolchains/kcov:kcov-v42.tar.gz",
+   "komira//tools/build/toolchains/kcov:kcov_check_bin",
+   "komira//tools/build/toolchains:zig",
+   "komira//tools/build/toolchains/kcov:kcov_dist"
+  ]
+ },
+ "komira//tools/build/toolchains/kcov:kcov_check_bin": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/mojo:unified_diff",
+   "komira//tools/build/toolchains/kcov:kcov_check_unit",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/kcov:kcov_check_cases": {
+  "buck.type": "_kcov_check_cases",
+  "buck.deps": [
+   "komira//tools/build/toolchains/kcov:kcov_check_bin",
+   "komira//tools/build/toolchains:zig",
+   "komira//tools/build/toolchains/kcov:conda_payload",
+   "komira//tools/build/toolchains/kcov:elf_rpath"
+  ]
+ },
+ "komira//tools/build/toolchains/kcov:kcov_check_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/mojo:unified_diff",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/kcov:kcov_closure": {
+  "buck.type": "_loader_closure_check",
+  "buck.deps": [
+   "komira//tools/build/toolchains/loader_closure:loader_closure",
+   "komira//tools/build/toolchains/kcov:kcov_dist"
+  ]
+ },
+ "komira//tools/build/toolchains/kcov:kcov_dist": {
+  "buck.type": "_kcov_dist",
+  "buck.deps": [
+   "komira//tools/build/toolchains/kcov:kcov-v42.tar.gz",
+   "komira//tools/build/toolchains/kcov:bzip2_1.0.8_linux-64.conda",
+   "komira//tools/build/toolchains/kcov:elfutils_0.194_linux-64.conda",
+   "komira//tools/build/toolchains:libgcc_15.3.0_linux-64.conda",
+   "komira//tools/build/toolchains/kcov:liblzma-static_5.8.3_linux-64.conda",
+   "komira//tools/build/toolchains/kcov:zlib_1.3.2_linux-64.conda",
+   "komira//tools/build/toolchains/kcov:zstd-static_1.5.7_linux-64.conda",
+   "komira//tools/build/toolchains/kcov:kcov_build",
+   "komira//tools/build/toolchains:zig",
+   "komira//tools/build/toolchains/kcov:conda_payload",
+   "komira//tools/build/toolchains/kcov:elf_rpath"
+  ]
+ },
+ "komira//tools/build/toolchains/kcov:kcov_dist_again": {
+  "buck.type": "_kcov_dist",
+  "buck.deps": [
+   "komira//tools/build/toolchains/kcov:kcov-v42.tar.gz",
+   "komira//tools/build/toolchains/kcov:bzip2_1.0.8_linux-64.conda",
+   "komira//tools/build/toolchains/kcov:elfutils_0.194_linux-64.conda",
+   "komira//tools/build/toolchains:libgcc_15.3.0_linux-64.conda",
+   "komira//tools/build/toolchains/kcov:liblzma-static_5.8.3_linux-64.conda",
+   "komira//tools/build/toolchains/kcov:zlib_1.3.2_linux-64.conda",
+   "komira//tools/build/toolchains/kcov:zstd-static_1.5.7_linux-64.conda",
+   "komira//tools/build/toolchains/kcov:kcov_build",
+   "komira//tools/build/toolchains:zig",
+   "komira//tools/build/toolchains/kcov:conda_payload",
+   "komira//tools/build/toolchains/kcov:elf_rpath"
+  ]
+ },
+ "komira//tools/build/toolchains/kcov:kcov_identity": {
+  "buck.type": "_kcov_identity",
+  "buck.deps": [
+   "komira//tools/build/toolchains/kcov:kcov_check_bin",
+   "komira//tools/build/toolchains/kcov:kcov_dist"
+  ]
+ },
+ "komira//tools/build/toolchains/kcov:kcov_reproducible": {
+  "buck.type": "_kcov_same",
+  "buck.deps": [
+   "komira//tools/build/toolchains/kcov:kcov_check_bin",
+   "komira//tools/build/toolchains/kcov:kcov_dist",
+   "komira//tools/build/toolchains/kcov:kcov_dist_again"
+  ]
+ },
+ "komira//tools/build/toolchains/kcov:liblzma-static_5.8.3_linux-64.conda": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains/kcov:zlib_1.3.2_linux-64.conda": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains/kcov:zstd-static_1.5.7_linux-64.conda": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains/llvm_branch:compiler-rt23_linux-64_23.1.3_noarch.conda": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains/llvm_branch:libiconv_1.18_linux-64.conda": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains/llvm_branch:libllvm23_23.1.3_linux-64.conda": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains/llvm_branch:libstdcxx_15.3.0_linux-64.conda": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains/llvm_branch:libxml2-16_2.15.4_linux-64.conda": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains/llvm_branch:libzlib_1.3.1_linux-64.conda": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains/llvm_branch:lld24": {
+  "buck.type": "_llvm_branch_unpack",
+  "buck.deps": [
+   "komira//tools/build/toolchains:libgcc_15.3.0_linux-64.conda",
+   "komira//tools/build/toolchains/llvm_branch:libstdcxx_15.3.0_linux-64.conda",
+   "komira//tools/build/toolchains/llvm_branch:mojo_compiler_1.1.0_linux-64.conda",
+   "komira//tools/build/toolchains/llvm_branch:llvm_branch_bin",
+   "komira//tools/build/toolchains/kcov:conda_payload"
+  ]
+ },
+ "komira//tools/build/toolchains/llvm_branch:lld24_check": {
+  "buck.type": "_llvm_branch_check",
+  "buck.deps": [
+   "komira//tools/build/toolchains/llvm_branch:llvm_branch_bin",
+   "komira//tools/build/toolchains:zig",
+   "komira//tools/build/toolchains/llvm_branch:lld24"
+  ]
+ },
+ "komira//tools/build/toolchains/llvm_branch:lld24_closure": {
+  "buck.type": "_loader_closure_check",
+  "buck.deps": [
+   "komira//tools/build/toolchains/loader_closure:loader_closure",
+   "komira//tools/build/toolchains/llvm_branch:lld24"
+  ]
+ },
+ "komira//tools/build/toolchains/llvm_branch:llvm-tools-23_23.1.3_linux-64.conda": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains/llvm_branch:llvm23": {
+  "buck.type": "_llvm_branch_unpack",
+  "buck.deps": [
+   "komira//tools/build/toolchains:libgcc_15.3.0_linux-64.conda",
+   "komira//tools/build/toolchains/llvm_branch:libiconv_1.18_linux-64.conda",
+   "komira//tools/build/toolchains/llvm_branch:libllvm23_23.1.3_linux-64.conda",
+   "komira//tools/build/toolchains/llvm_branch:libstdcxx_15.3.0_linux-64.conda",
+   "komira//tools/build/toolchains/llvm_branch:libxml2-16_2.15.4_linux-64.conda",
+   "komira//tools/build/toolchains/llvm_branch:libzlib_1.3.1_linux-64.conda",
+   "komira//tools/build/toolchains/llvm_branch:compiler-rt23_linux-64_23.1.3_noarch.conda",
+   "komira//tools/build/toolchains/llvm_branch:llvm-tools-23_23.1.3_linux-64.conda",
+   "komira//tools/build/toolchains/llvm_branch:zstd_1.5.7_linux-64.conda",
+   "komira//tools/build/toolchains/llvm_branch:llvm_branch_bin",
+   "komira//tools/build/toolchains/kcov:conda_payload"
+  ]
+ },
+ "komira//tools/build/toolchains/llvm_branch:llvm23_check": {
+  "buck.type": "_llvm_branch_check",
+  "buck.deps": [
+   "komira//tools/build/toolchains/llvm_branch:llvm_branch_bin",
+   "komira//tools/build/toolchains:zig",
+   "komira//tools/build/toolchains/llvm_branch:llvm23"
+  ]
+ },
+ "komira//tools/build/toolchains/llvm_branch:llvm23_closure": {
+  "buck.type": "_loader_closure_check",
+  "buck.deps": [
+   "komira//tools/build/toolchains/loader_closure:loader_closure",
+   "komira//tools/build/toolchains/llvm_branch:llvm23"
+  ]
+ },
+ "komira//tools/build/toolchains/llvm_branch:llvm_branch": {
+  "buck.type": "_llvm_branch_tool",
+  "buck.deps": [
+   "komira//tools/build/toolchains/llvm_branch:lld24_check",
+   "komira//tools/build/toolchains/llvm_branch:lld24_closure",
+   "komira//tools/build/toolchains/llvm_branch:llvm23_check",
+   "komira//tools/build/toolchains/llvm_branch:llvm23_closure",
+   "komira//tools/build/toolchains/llvm_branch:raw_version_check",
+   "komira//tools/build/toolchains/llvm_branch:lld24",
+   "komira//tools/build/toolchains/llvm_branch:llvm23"
+  ]
+ },
+ "komira//tools/build/toolchains/llvm_branch:llvm_branch_bin": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains/llvm_branch:llvm_branch_unit",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/llvm_branch:llvm_branch_unit": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/llvm_branch:mojo_compiler_1.1.0_linux-64.conda": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains/llvm_branch:raw_version_check": {
+  "buck.type": "_llvm_branch_check",
+  "buck.deps": [
+   "komira//tools/build/toolchains/llvm_branch:llvm_branch_bin",
+   "komira//tools/build/toolchains:zig",
+   "komira//tools/build/toolchains/llvm_branch:lld24",
+   "komira//tools/build/toolchains/llvm_branch:llvm23"
+  ]
+ },
+ "komira//tools/build/toolchains/llvm_branch:zstd_1.5.7_linux-64.conda": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains/loader_closure:glibc_floor_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/loader_closure:glibc_named_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/loader_closure:green_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/loader_closure:interp_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/loader_closure:loader_closure": {
+  "buck.type": "zig_exe_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains/loader_closure:glibc_floor_test",
+   "komira//tools/build/toolchains/loader_closure:glibc_named_test",
+   "komira//tools/build/toolchains/loader_closure:green_test",
+   "komira//tools/build/toolchains/loader_closure:interp_test",
+   "komira//tools/build/toolchains/loader_closure:malformed_test",
+   "komira//tools/build/toolchains/loader_closure:missing_needed_test",
+   "komira//tools/build/toolchains/loader_closure:rpath_absolute_test",
+   "komira//tools/build/toolchains/loader_closure:rpath_escape_test",
+   "komira//tools/build/toolchains/loader_closure:runpath_test",
+   "komira//tools/build/toolchains:zig_next_version",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/loader_closure:malformed_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/loader_closure:missing_needed_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/loader_closure:rpath_absolute_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/loader_closure:rpath_escape_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains/loader_closure:runpath_test": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig_next",
+   "komira//tools/build/mojo:zig_launch"
+  ]
+ },
+ "komira//tools/build/toolchains:busybox": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains:libgcc_15.3.0_linux-64.conda": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains:zig": {
+  "buck.type": "zig_dist_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:zig_linux_x86_64.tar.xz",
+   "komira//tools/build/toolchains:busybox"
+  ]
+ },
+ "komira//tools/build/toolchains:zig_linux_x86_64.tar.xz": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains:zig_next": {
+  "buck.type": "zig_dist_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:zig_next_linux_x86_64.tar.xz",
+   "komira//tools/build/toolchains:busybox"
+  ]
+ },
+ "komira//tools/build/toolchains:zig_next_linux_x86_64.tar.xz": {
+  "buck.type": "pinned_file_rule",
+  "buck.deps": []
+ },
+ "komira//tools/build/toolchains:zig_next_version": {
+  "buck.type": "zig_test_rule",
+  "buck.deps": [
+   "komira//tools/build/toolchains:busybox",
+   "komira//tools/build/toolchains:zig",
+   "komira//tools/build/mojo:zig_launch",
+   "komira//tools/build/toolchains:zig_next"
+  ]
+ }
+}

@@ -16,20 +16,24 @@
 #            SOURCE_SINK_OUTPUT   the output of the producer the spec names,
 #                                 moved out of `PublishedOutputs`
 #                                 (`source_sink_output`)
-#            SOURCE_CSV           the CSV file the spec names, decoded at its
-#                                 bound column types and served as a resident
-#                                 batch (`source_csv`)
-#            SOURCE_ICEBERG       the data files the spec names, each with the
-#                                 delete files that apply to it, decoded at the
-#                                 spec's bound columns and served as a resident
-#                                 batch (`source_iceberg`)
 #            SOURCE_CONCAT        the outputs of the producers the spec names,
 #                                 moved out of `PublishedOutputs` and
 #                                 concatenated in the spec's order into one
 #                                 batch read like a sink output (a UNION ALL)
-#            SOURCE_JSONL         the batches the spec's file is read into at
-#                                 the spec's schema, served as a `BatchSource`
-#                                 (`source_jsonl`)
+#            SOURCE_GENERATE_SERIES
+#                                 the column of a generate_series / range
+#                                 spec, computed a morsel at a time as the
+#                                 workers claim them (`source_generate_series`)
+#            a file source        the file or files its spec names, read at the
+#                                 spec's columns and types by the kind's own
+#                                 module (the package README says what each
+#                                 checks) and served as a `BatchSource`:
+#                                   SOURCE_ARROW_IPC   `source_arrow_ipc`
+#                                   SOURCE_AVRO        `source_avro`
+#                                   SOURCE_CSV         `source_csv`
+#                                   SOURCE_ICEBERG     `source_iceberg`
+#                                   SOURCE_JSONL       `source_jsonl`
+#                                   SOURCE_ORC         `source_orc`
 #   op       OP_FILTER            `FilterOp`  (`op_filter`)
 #            OP_PROJECT           `MapOp`     (`op_project`)
 #            OP_LIMIT             `LimitOp`   (`op_limit`)
@@ -65,8 +69,18 @@
 #                                 `sink_param_id` names: the rows sorted by the
 #                                 partition and order keys with one column per
 #                                 window expression
+#            SINK_PARTITION_TOPN, `PartitionTopNPipelineSink`
+#            key NONE             (`sink_partition_topn`), from the
+#                                 `PartitionTopNSinkData` the descriptor's
+#                                 `sink_param_id` names: per partition, the
+#                                 rows numbered at most k
 #            SINK_HASH_BUILD,     `CollectSink`: the build side's rows, which the
 #            key NONE             probe segment takes and indexes
+#            SINK_ASOF_JOIN,      `AsofSink` (`sink_asof_join`), from the
+#            key NONE             `AsofJoinSinkData` the descriptor's
+#                                 `sink_param_id` names: the segment's rows
+#                                 as-of joined with the rows of the right
+#                                 segment that data names
 #
 # Anything else (the other sinks) is refused by name, because no member
 # serves it yet.
@@ -90,7 +104,10 @@
 # OP_JOIN_PROBE of the segment, because it is the one call that sees the
 # published outputs: it takes the build segment's rows (the build segment must
 # be among the segment's dependencies) and indexes them once, before any
-# worker starts (`op_hash_probe.HashProbeShared`).
+# worker starts (`op_hash_probe.HashProbeShared`). For a SINK_ASOF_JOIN
+# segment it takes the rows of the right segment its sink data names (which
+# must be among the segment's dependencies too) and keeps them for the sink
+# `build_sink` makes next.
 #
 # `op_tail` gives a RIGHT or FULL join probe's tail: the build rows its
 # workers marked as matched by no probe row, in batches of the segment's
@@ -151,23 +168,31 @@ from physical_plan.physical_plan import (
     OP_PROJECT,
     ORDER_ROW_RANGE,
     AggSinkData,
+    AsofJoinSinkData,
     SegmentDescPod,
     SINK_AGG,
+    SINK_ASOF_JOIN,
     SINK_COLLECT,
     SINK_HASH_BUILD,
     SINK_PARTITION_BY,
+    SINK_PARTITION_TOPN,
     SINK_SORT,
     SINK_TOPN,
     SortSinkData,
     TopNSinkData,
     PartitionBySinkData,
+    PartitionTopNSinkData,
     SINK_ORIENT_COLUMNAR,
     SINK_ORIENT_DICT_ENCODED,
+    SOURCE_ARROW_IPC,
     SOURCE_BATCH,
     SOURCE_CONCAT,
     SOURCE_CSV,
+    SOURCE_GENERATE_SERIES,
     SOURCE_ICEBERG,
     SOURCE_JSONL,
+    SOURCE_ORC,
+    SOURCE_AVRO,
     SOURCE_PARQUET,
     SOURCE_SINK_OUTPUT,
 )
@@ -185,16 +210,25 @@ from .published_outputs import PublishedOutputs
 from .segment_builder import SegmentBuilder
 from .segment_pool import SegmentPool
 from .sink_agg import AggSink
+from .sink_asof_join import AsofSink
 from .sink_agg_any import AnyAggSink
 from .sink_collect import CollectSink
 from .sink_group_agg import GroupAggSink
 from .sink_sort import SortSink
+from .sink_partition_topn import PartitionTopNPipelineSink
 from .sink_window import WindowSink
 from .sink_string_group_agg import StringGroupAggSink
+from .source_arrow_ipc import build_arrow_ipc_source
 from .source_batch import BatchSource
 from .source_csv import build_csv_source
+from .source_generate_series import (
+    GenerateSeriesSource,
+    build_generate_series_source,
+)
 from .source_iceberg import build_iceberg_source
 from .source_jsonl import build_jsonl_source
+from .source_orc import build_orc_source
+from .source_avro import build_avro_source
 from .source_parquet import (
     LocalOnlyScanFs,
     LocalParquetSource,
@@ -234,6 +268,21 @@ def _nullable_union(ref batches: Slab[RecordBatch]) raises -> Schema:
     return builder.build()
 
 
+struct _AsofRight(Movable):
+    """The right rows a SINK_ASOF_JOIN segment's source took, until its sink
+    is built."""
+
+    var seg_id: Int
+    var rows: RecordBatch
+
+    def __init__(out self, seg_id: Int, var rows: RecordBatch):
+        self.seg_id = seg_id
+        self.rows = rows^
+
+    def take_rows(deinit self) -> RecordBatch:
+        return self.rows^
+
+
 struct _OpParts(Movable):
     """The parts the per-worker instances of one operator share."""
 
@@ -259,10 +308,9 @@ struct RealBuilder[
     filter_o: Origin[mut=True],
     R: ScanFsOpener = LocalOnlyScanFs,
 ](SegmentBuilder):
-    """Builds the real members of a segment: Parquet (local, or on the store
-    `R` opens), batch, sink-output, CSV, concatenation and JSONL sources;
-    filter, project, limit and join probe operators; the collect, aggregation,
-    sort, window and hash build sinks."""
+    """Builds the real members of a segment: each source, operator and sink
+    the table in this file's header lists, a Parquet source over the local
+    file system or over the store `R` opens."""
 
     comptime ParquetArm = SourceVariant[
         LocalParquetSource[Self.cache_o, Self.pool_o, Self.filter_o],
@@ -271,14 +319,24 @@ struct RealBuilder[
     ]
     """A Parquet source: over the local file system (first) or over the
     remote store's (second)."""
+    comptime OutputArm = SourceVariant[
+        SinkOutputSource, GenerateSeriesSource, NoSource
+    ]
+    """A source that reads no file: the output of a producer segment (first)
+    or a generated series (second)."""
     comptime Source = SourceVariant[
         Self.ParquetArm,
         BatchSource,
-        SinkOutputSource,
+        Self.OutputArm,
     ]
     comptime Op = OpVariant[FilterOp, MapOp, LimitOp, HashProbeOp]
     comptime Sink = PipelineSink[
-        CollectSink, AnyAggSink, SortSink, WindowSink
+        CollectSink,
+        AnyAggSink,
+        SortSink,
+        WindowSink,
+        PartitionTopNPipelineSink,
+        AsofSink,
     ]
 
     # The borrowed cache and pool, kept as pointers (private) because a struct
@@ -292,6 +350,9 @@ struct RealBuilder[
     var _sort_sinks: List[SortSinkData]
     var _topn_sinks: List[TopNSinkData]
     var _window_sinks: List[PartitionBySinkData]
+    var _partition_topn_sinks: List[PartitionTopNSinkData]
+    var _asof_sinks: List[AsofJoinSinkData]
+    var _asof_right: Optional[_AsofRight]
     var _segment_pool: SegmentPool
     var _opener: Optional[Self.R]
     var _spill_dir: String
@@ -310,6 +371,9 @@ struct RealBuilder[
         self._sort_sinks = List[SortSinkData]()
         self._topn_sinks = List[TopNSinkData]()
         self._window_sinks = List[PartitionBySinkData]()
+        self._partition_topn_sinks = List[PartitionTopNSinkData]()
+        self._asof_sinks = List[AsofJoinSinkData]()
+        self._asof_right = None
         self._segment_pool = SegmentPool()
         self._opener = None
         self._spill_dir = String("")
@@ -347,6 +411,55 @@ struct RealBuilder[
         `sink_param_id` names."""
         self._window_sinks.append(data^)
         return len(self._window_sinks) - 1
+
+    def add_partition_topn_sink(mut self, var data: PartitionTopNSinkData) -> Int:
+        """Keep `data` for SINK_PARTITION_TOPN segments; returns the id their
+        `sink_param_id` names."""
+        self._partition_topn_sinks.append(data^)
+        return len(self._partition_topn_sinks) - 1
+
+    def add_asof_sink(mut self, var data: AsofJoinSinkData) -> Int:
+        """Keep `data` for SINK_ASOF_JOIN segments; returns the id their
+        `sink_param_id` names."""
+        self._asof_sinks.append(data^)
+        return len(self._asof_sinks) - 1
+
+    def _asof_data_index(self, ref desc: SegmentDescPod) raises -> Int:
+        """The index of the as-of join sink data `desc` names."""
+        var id = desc.sink_param_id
+        if id < 0 or id >= len(self._asof_sinks):
+            raise Error(
+                "pipeline_exec: segment "
+                + String(desc.seg_id)
+                + " names as-of join sink data "
+                + String(id)
+                + ", and the builder holds "
+                + String(len(self._asof_sinks))
+            )
+        return id
+
+    def _take_asof_right(
+        mut self, ref desc: SegmentDescPod, mut published: PublishedOutputs
+    ) raises:
+        """Drop right rows a segment run that failed left and, for a
+        SINK_ASOF_JOIN segment, take the rows of its right segment (which must
+        be among its dependencies) for its sink."""
+        self._asof_right = None
+        if desc.sink_kind != SINK_ASOF_JOIN:
+            return
+        var at = self._asof_data_index(desc)
+        var right_seg = self._asof_sinks[at].right_seg_id
+        if not _is_dep(desc, right_seg):
+            raise Error(
+                "pipeline_exec: the as-of join of segment "
+                + String(desc.seg_id)
+                + " reads its right side from segment "
+                + String(right_seg)
+                + ", which is not among its dependencies"
+            )
+        self._asof_right = Optional(
+            _AsofRight(desc.seg_id, published.take(right_seg))
+        )
 
     def set_memory_budget(mut self, bytes: Int):
         """Bound the memory the sinks of later segment runs may draw, in
@@ -451,6 +564,7 @@ struct RealBuilder[
         # this segment shared (a limit's spent row budget) is not theirs.
         self._drop_parts_of(desc.seg_id)
         self._make_probe_parts(desc, published)
+        self._take_asof_right(desc, published)
         ref spec = desc.source_spec
         var morsel_rows = desc.morsel_rows
         if desc.source_kind == SOURCE_PARQUET:
@@ -525,6 +639,20 @@ struct RealBuilder[
             return Self.Source.second(build_iceberg_source(spec, morsel_rows))
         if desc.source_kind == SOURCE_JSONL:
             return Self.Source.second(build_jsonl_source(spec, morsel_rows))
+        if desc.source_kind == SOURCE_ARROW_IPC:
+            return Self.Source.second(
+                build_arrow_ipc_source(spec, morsel_rows)
+            )
+        if desc.source_kind == SOURCE_GENERATE_SERIES:
+            return Self.Source.third(
+                Self.OutputArm.second(
+                    build_generate_series_source(spec, morsel_rows)
+                )
+            )
+        if desc.source_kind == SOURCE_ORC:
+            return Self.Source.second(build_orc_source(spec, morsel_rows))
+        if desc.source_kind == SOURCE_AVRO:
+            return Self.Source.second(build_avro_source(spec, morsel_rows))
         if desc.source_kind == SOURCE_SINK_OUTPUT:
             if len(spec.dep_seg_ids) != 1:
                 raise Error(
@@ -537,8 +665,10 @@ struct RealBuilder[
             var producer = spec.dep_seg_ids[0]
             _check_reads_a_dependency(desc, producer)
             return Self.Source.third(
-                SinkOutputSource(
-                    published.take(producer), producer, morsel_rows
+                Self.OutputArm.first(
+                    SinkOutputSource(
+                        published.take(producer), producer, morsel_rows
+                    )
                 )
             )
         if desc.source_kind == SOURCE_CONCAT:
@@ -561,10 +691,12 @@ struct RealBuilder[
             var concatenated = concat_record_batches_nway(batches^)
             concatenated.schema = merged^
             return Self.Source.third(
-                SinkOutputSource(
-                    concatenated^,
-                    spec.dep_seg_ids[0],
-                    morsel_rows,
+                Self.OutputArm.first(
+                    SinkOutputSource(
+                        concatenated^,
+                        spec.dep_seg_ids[0],
+                        morsel_rows,
+                    )
                 )
             )
         raise Error(
@@ -573,8 +705,9 @@ struct RealBuilder[
             + " of segment "
             + String(desc.seg_id)
             + " is not served (SOURCE_PARQUET, SOURCE_BATCH,"
-            " SOURCE_SINK_OUTPUT, SOURCE_CSV, SOURCE_ICEBERG, SOURCE_CONCAT and"
-            " SOURCE_JSONL are)"
+            " SOURCE_SINK_OUTPUT, SOURCE_CSV, SOURCE_ICEBERG, SOURCE_CONCAT,"
+            " SOURCE_JSONL, SOURCE_ARROW_IPC, SOURCE_GENERATE_SERIES, SOURCE_ORC"
+            " and SOURCE_AVRO are)"
         )
 
     def build_op(
@@ -724,6 +857,26 @@ struct RealBuilder[
                         rows_schema^,
                     )
                 )
+            if desc.sink_kind == SINK_ASOF_JOIN and key == KEY_DTYPE_NONE:
+                var id = self._asof_data_index(desc)
+                if (
+                    not self._asof_right
+                    or self._asof_right.value().seg_id != desc.seg_id
+                ):
+                    raise Error(
+                        "pipeline_exec: the as-of join sink of segment "
+                        + String(desc.seg_id)
+                        + " was built before its source took the right rows"
+                    )
+                var right = self._asof_right.take()
+                var left_schema = self._result_schema(desc, source_schema)
+                return Self.Sink.sixth(
+                    AsofSink(
+                        self._asof_sinks[id],
+                        right^.take_rows(),
+                        left_schema^,
+                    )
+                )
             if desc.sink_kind == SINK_PARTITION_BY and key == KEY_DTYPE_NONE:
                 var id = desc.sink_param_id
                 if id < 0 or id >= len(self._window_sinks):
@@ -742,6 +895,24 @@ struct RealBuilder[
                         desc.seg_id,
                     )
                 )
+            if desc.sink_kind == SINK_PARTITION_TOPN and key == KEY_DTYPE_NONE:
+                var id = desc.sink_param_id
+                if id < 0 or id >= len(self._partition_topn_sinks):
+                    raise Error(
+                        "pipeline_exec: segment "
+                        + String(desc.seg_id)
+                        + " names partition top-n sink data "
+                        + String(id)
+                        + ", and the builder holds "
+                        + String(len(self._partition_topn_sinks))
+                    )
+                return Self.Sink.fifth(
+                    PartitionTopNPipelineSink(
+                        self._partition_topn_sinks[id],
+                        self._segment_pool.share(),
+                        desc.seg_id,
+                    )
+                )
         raise Error(
             "pipeline_exec: the sink of segment "
             + String(desc.seg_id)
@@ -753,7 +924,9 @@ struct RealBuilder[
             " (SINK_AGG, KEY_DTYPE_COMPOSITE, SINK_ORIENT_COLUMNAR),"
             " (SINK_SORT, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR),"
             " (SINK_TOPN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR),"
-            " (SINK_PARTITION_BY, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR) and"
+            " (SINK_PARTITION_BY, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR),"
+            " (SINK_PARTITION_TOPN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR),"
+            " (SINK_ASOF_JOIN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR) and"
             " (SINK_HASH_BUILD, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR) are"
         )
 

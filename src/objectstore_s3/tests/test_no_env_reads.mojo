@@ -34,7 +34,10 @@ comptime _FILES: List[String] = [
     "s3_fs_jobs.mojo",
     "s3_fs_options.mojo",
     "s3_scan_fs.mojo",
+    "s3express.mojo",
     "store.mojo",
+    "stream.mojo",
+    "url_decode.mojo",
 ]
 
 
@@ -80,6 +83,8 @@ def test_the_scan_saw_the_package() raises:
     assert_equal(_count(_read("s3_fs.mojo"), "\nstruct S3Fs["), 1)
     assert_equal(_count(_read("s3_endpoint.mojo"), "\ndef s3_prod_fs["), 1)
     assert_equal(_count(_read("s3_scan_fs.mojo"), "\nstruct S3ScanFs["), 1)
+    assert_equal(_count(_read("s3express.mojo"), "\nstruct S3ExpressSessions("), 1)
+    assert_equal(_count(_read("url_decode.mojo"), "\ndef s3_url_decode("), 1)
     assert_true(_read("store.mojo").byte_length() > 10000)
 
 

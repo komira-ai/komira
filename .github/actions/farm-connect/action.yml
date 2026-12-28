@@ -1,9 +1,7 @@
 # Connects a GitHub-hosted job to the build farm: joins the tailnet as
 # `tag:ci`, waits (at most `farm-wait-minutes`) for the farm to answer and
 # refuses to go on unless it does, and writes the farm's machine buckconfig for
-# buck2 (docs/ci.md, "The runner"). The buckconfig also carries that wait, as
-# `farm_wait_seconds` under `[komira_ci]`, for the buck2-farm action's wait
-# before it runs a cut command again.
+# buck2 (docs/ci.md, "The runner").
 #
 # Nothing here names the farm. Its address, instance name and worker property
 # sets arrive as inputs, which a workflow takes from repository variables, so no
@@ -22,6 +20,13 @@
 #
 # and a pull request from a fork gets neither the token nor the variables, so
 # the caller skips a fork's job (a composite action cannot see the event).
+#
+# With `run-token: true` the writer also asks GitHub for a second OIDC token of
+# the job, for the audience `kbf-job-class`, and sends it to the farm as the
+# request header `x-ci-oidc-token`: the farm's front end verifies it and picks
+# the run's job class from what GitHub signed (the event, the workflow, the
+# repository), which orders the farm's job queue. The same `id-token: write`
+# covers it.
 name: farm-connect
 description: Join the tailnet, wait (bounded) for the farm to answer and refuse unless it does, write the farm's machine buckconfig.
 
@@ -57,16 +62,20 @@ inputs:
     description: Absolute directories, separated by `:` or spaces, that a macOS test run searches for a library it opens by its bare name, before /usr/local/lib:/usr/lib (buildrules' `macos_library_dirs`). Only with darwin-properties; left out, dyld's own defaults apply.
     required: false
     default: ""
+  run-token:
+    description: Whether to send the run's GitHub OIDC token, for the audience `kbf-job-class`, as the request header `x-ci-oidc-token` (buck2's `http_headers`, after x-kbf-qos), `true` or `false`. The farm picks the run's job class from it, which orders its job queue; a run that sends none is the default class. The token is masked in the log. A failed request writes no token header and one warning, and the step still succeeds. Needs the permission `id-token` set to `write`, which the tailnet join needs already.
+    required: false
+    default: "false"
   darwin-config-file:
-    description: An absolute path, on the runner, to write the macOS keys (darwin-properties, darwin-macos-hosts, macos-library-dirs) to, as a buckconfig of their own, instead of into the machine buckconfig. Only with darwin-properties. Set, the job's buck2 commands configure no macOS platform unless they name the file with `--config-file`, so a job builds for macOS in the one step that asks and every other step keeps the linux-only configuration (pr.yml's step `build for macOS`). Left out, the keys go into the machine buckconfig.
+    description: An absolute path, on the runner, to write the macOS keys (darwin-properties, darwin-macos-hosts, macos-library-dirs) to, as a buckconfig of their own, instead of into the machine buckconfig. Only with darwin-properties. Set, the job's buck2 commands configure no macOS platform unless they name the file with `--config-file`, so a job builds for macOS in the one step that asks and every other step keeps the linux-only configuration (release.yml's mopm-stage). Left out, the keys go into the machine buckconfig.
     required: false
     default: ""
   farm-qos:
-    description: The priority class the farm queues this job's actions in, `ci` or `batch` (a `batch` action starts after every queued `ci` action, so the pull-request checks go first when the farm is full). Written as the request header `x-kbf-qos` (buck2's `http_headers`); it is no platform property, so it does not change an action's digest or its cache entry. Left out, no header is sent and the farm queues the actions as `ci`. It takes effect only on a farm whose front end reads the header; one that does not ignores it.
+    description: A priority class, `ci` or `batch`, written as the request header `x-kbf-qos` (buck2's `http_headers`). The farm does not read this header today (it strips every `x-kbf-` header a client sends), so it changes nothing about the order the farm runs actions in; what orders the farm's queue is the run token (run-token). It is no platform property, so it does not change an action's digest or its cache entry. Left out, no x-kbf-qos header is written.
     required: false
     default: ""
   farm-wait-minutes:
-    description: How long, in whole minutes from 1 to 120, to wait for the farm's port to answer before refusing to build (here, after joining the tailnet), and before the buck2-farm action runs a command cut by a lost connection again (it reads the value from the machine buckconfig). Every wait is reported in the job summary.
+    description: How long, in whole minutes from 1 to 120, to wait for the farm's port to answer before refusing to build (here, after joining the tailnet). Every wait is reported in the job summary.
     required: false
     default: "20"
   tls:
@@ -99,6 +108,7 @@ runs:
         TLS: ${{ inputs.tls }}
         TLS_CA_CERTS: ${{ inputs.tls-ca-certs }}
         FARM_QOS: ${{ inputs.farm-qos }}
+        RUN_TOKEN: ${{ inputs.run-token }}
         FARM_WAIT_MINUTES: ${{ inputs.farm-wait-minutes }}
       run: |
         set -eu
@@ -124,7 +134,7 @@ runs:
         nl='
         '
         cr=$(printf '\r')
-        for v in "$FARM_ADDRESS" "$FARM_INSTANCE" "$FARM_PROPERTIES" "$DARWIN_PROPERTIES" "$DARWIN_MACOS_HOSTS" "$MACOS_LIBRARY_DIRS" "$DARWIN_CONFIG_FILE" "$TLS" "$TLS_CA_CERTS" "$FARM_QOS"; do
+        for v in "$FARM_ADDRESS" "$FARM_INSTANCE" "$FARM_PROPERTIES" "$DARWIN_PROPERTIES" "$DARWIN_MACOS_HOSTS" "$MACOS_LIBRARY_DIRS" "$DARWIN_CONFIG_FILE" "$TLS" "$TLS_CA_CERTS" "$FARM_QOS" "$RUN_TOKEN"; do
           case "$v" in
             *"$nl"* | *"$cr"*) refuse "an input holds a line break; each value must be one line of the buckconfig" ;;
           esac
@@ -135,10 +145,14 @@ runs:
           '' | *[!0-9]* | 0*) refuse "farm-wait-minutes is '$FARM_WAIT_MINUTES', not a whole number of minutes from 1 to 120" ;;
         esac
         [ "$FARM_WAIT_MINUTES" -le 120 ] || refuse "farm-wait-minutes is '$FARM_WAIT_MINUTES', not a whole number of minutes from 1 to 120"
-        # The one header the action writes: its value is a level name and nothing else.
+        # The x-kbf-qos header's value is a level name and nothing else.
         case "$FARM_QOS" in
           ''|ci|batch) ;;
           *) refuse "farm-qos is neither ci nor batch" ;;
+        esac
+        case "$RUN_TOKEN" in
+          true | false) ;;
+          *) refuse "run-token is '$RUN_TOKEN', not true or false" ;;
         esac
         # The macOS platform needs both: buck2 refuses a macOS property set
         # without host identities, and hosts without a set configure nothing.
@@ -274,12 +288,60 @@ runs:
         TLS: ${{ inputs.tls }}
         TLS_CA_CERTS: ${{ inputs.tls-ca-certs }}
         FARM_QOS: ${{ inputs.farm-qos }}
-        FARM_WAIT_MINUTES: ${{ inputs.farm-wait-minutes }}
+        RUN_TOKEN: ${{ inputs.run-token }}
       run: |
         set -eu
         case "$CONCURRENCY" in
           ''|*[!0-9]*) echo "::error title=farm-connect::execution-concurrency-limit is not a number"; exit 1 ;;
         esac
+        # The run token: GitHub's OIDC token of this job for the audience
+        # kbf-job-class, which the farm's front end verifies to pick the run's
+        # job class. GitHub sets the two request variables in a job with
+        # id-token: write. Without a token the farm takes the run as its default
+        # class and never refuses it, so a failed request is one warning and no
+        # header, never a failed step. Nothing of GitHub's answer is printed.
+        token=""
+        if [ "$RUN_TOKEN" = true ]; then
+          why=""
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+            why="the job has no token request variables (it needs permissions: id-token: write)"
+          else
+            status=0
+            answer=$(curl --silent --fail --max-time 30 \
+              -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=kbf-job-class" 2>/dev/null) || status=$?
+            if [ "$status" -ne 0 ]; then
+              why="the token request failed (curl exit $status)"
+            else
+              # {"count":...,"value":"<token>"}; a JWT is three base64url parts
+              # joined by dots, and anything else (a comma would start a header
+              # of its own in buck2's list) is no token.
+              token=$(printf '%s' "$answer" | sed -n 's/.*"value" *: *"\([^"]*\)".*/\1/p')
+              case "$token" in
+                '' | *[!A-Za-z0-9._-]*)
+                  token=""
+                  why="GitHub's answer held no token"
+                  ;;
+              esac
+            fi
+          fi
+          if [ -n "$token" ]; then
+            echo "::add-mask::$token"
+          else
+            echo "::warning title=farm-connect::no run token sent: $why; the farm queues this run's actions in its default class"
+          fi
+        fi
+        # buck2 reads http_headers as a list of name:value pairs separated by
+        # commas, each name and value trimmed (komira-ai/buck2,
+        # app/buck2_re_configuration/src/lib.rs, HttpHeader, and
+        # LegacyBuckConfig::parse_list_value in app/buck2_common).
+        headers=""
+        if [ -n "$FARM_QOS" ]; then
+          headers="x-kbf-qos:$FARM_QOS"
+        fi
+        if [ -n "$token" ]; then
+          headers="${headers:+$headers,}x-ci-oidc-token:$token"
+        fi
         darwin_keys() {
           echo "  darwin_arm64_properties = $DARWIN_PROPERTIES"
           echo "  darwin_macos_hosts = $DARWIN_MACOS_HOSTS"
@@ -290,15 +352,25 @@ runs:
         dir="$HOME/.buckconfig.d"
         mkdir -p "$dir"
         {
-          # The CI's own key, which buck2 does not read: the buck2-farm action's
-          # longest wait for the farm before it runs a cut command again.
-          echo "[komira_ci]"
-          echo "  farm_wait_seconds = $((FARM_WAIT_MINUTES * 60))"
           echo "[buck2_re_client]"
           echo "  engine_address = $FARM_ADDRESS"
           echo "  action_cache_address = $FARM_ADDRESS"
           echo "  cas_address = $FARM_ADDRESS"
           echo "  instance_name = $FARM_INSTANCE"
+          # How long buck2 takes a blob as held in the farm's CAS without asking
+          # again: an output it was told of (an action-cache hit or a finished
+          # Execute), and a "present" answer to FindMissingBlobs, which it keeps
+          # in a cache emptied once it is older than cas_ttl_secs. buck2
+          # 2026-11-15 defaults to
+          # 3 h, and asks again only for a blob whose time runs out within 45
+          # min, so for over two hours it names a blob the farm no longer holds
+          # in an Execute, which the farm refuses (FAILED_PRECONDITION) and buck2
+          # fails the action. The farm promises no time a blob stays: 300 s is
+          # the window its own design gives a client (komira-ai/kbf
+          # docs/design/pack-index-over-the-store.md, "VERIFIED_FOR"), and under
+          # 45 min buck2 asks before every Execute that names an earlier output.
+          # 0 is no choice: buck2 2026-11-15 reads a TTL of 0 as "not held".
+          echo "  cas_ttl_secs = 300"
           echo "  tls = $TLS"
           if [ -n "$TLS_CA_CERTS" ]; then
             echo "  tls_ca_certs = $TLS_CA_CERTS"
@@ -310,17 +382,22 @@ runs:
           # behind the upload data the client already wrote to the connection.
           # With buck2's default 10 s to answer, a slow but working connection is
           # dropped with every stream on it (KeepAliveTimedOut), and each retry
-          # resends its file from the start. 60 s lets the PING through that
-          # queue; a connection that is really gone is still dropped, 90 s after
-          # its last read.
-          echo "  grpc_keepalive_timeout_secs = 60"
+          # resends its file from the start. A longer wait also carries the
+          # connection through a freeze of the farm's uplink, which stops all
+          # traffic for up to about 70 s at a time: the farm sends progress on a
+          # running action every 10 s (komira-ai/kbf#2507), so after a freeze
+          # the PING's answer arrives with the first bytes through, and a 120 s
+          # wait outlasts a 70 s freeze. A connection that is really gone is
+          # still dropped, 150 s after its last read (30 s to the PING, 120 s
+          # to its answer).
+          echo "  grpc_keepalive_timeout_secs = 120"
           # At most 4 blobs of one action in flight at once (buck2 sends them all
           # at once by default). Fewer streams share the connection, so each blob
           # finishes sooner, and the answers the client reads keep it from
           # needing a PING at all.
           echo "  max_concurrent_uploads_per_action = 4"
-          if [ -n "$FARM_QOS" ]; then
-            echo "  http_headers = x-kbf-qos:$FARM_QOS"
+          if [ -n "$headers" ]; then
+            echo "  http_headers = $headers"
           fi
           echo "[komira_re]"
           echo "  linux_x86_64_properties = $FARM_PROPERTIES"

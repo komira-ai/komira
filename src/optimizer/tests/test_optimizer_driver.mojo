@@ -250,7 +250,7 @@ def test_or_factoring_runs_before_cse() raises:
     Project under the Filter, which no pushdown can route into a scan."""
     var out = _run(_shared_conjunct_or())
     var r = _render(out)
-    assert_equal(r.find("_cse_"), -1, r)
+    assert_true("_cse_" not in r, r)
     assert_equal(Int(out.tag), Int(PLAN_FILTER), r)
     assert_equal(Int(out._filter.value()[].child[].tag), Int(PLAN_SCAN), r)
     assert_true(r.startswith("Filter(predicate=BinaryOp(AND, BinaryOp(GT, BinaryOp(ADD, ColRef(a)"), r)
@@ -296,7 +296,7 @@ def test_node_kinds_are_scanned_after_subquery_lowering() raises:
     var deps = ScalarDepTable()
     var out = optimize(_scalar_subquery_filter(_grouped_agg()), OptimizerConfig(), deps)
     var r = _render(out)
-    assert_equal(r.find("Project("), -1, r)
+    assert_true("Project(" not in r, r)
     assert_true(r.find("Join(type=LEFT") >= 0, r)
 
 
@@ -326,7 +326,7 @@ def test_predicates_are_simplified_before_pushdown() raises:
     var pred = Expr.unary(UN_NOT, Expr.unary(UN_NOT, Expr.binary(BIN_GT, Expr.col_ref("a"), _lit(3))))
     var out = _run(_filter_over_scan(pred^))
     var r = _render(out)
-    assert_equal(r.find("NOT"), -1, r)
+    assert_true("NOT" not in r, r)
     assert_true(r.find("filter=BinaryOp(GT, ColRef(a), Literal(ScalarValue(int64, 3)))") >= 0, r)
 
 
@@ -341,7 +341,7 @@ def test_filter_gate_is_rescanned_after_join_residual_pushdown() raises:
     var out = _run(_or_of_equalities_residual_join())
     var r = _render(out)
     assert_true(r.find("filter=InList(ColRef(o_orderkey)") >= 0, r)
-    assert_equal(r.find("BinaryOp(OR"), -1, r)
+    assert_true("BinaryOp(OR" not in r, r)
 
 
 def test_fd_key_elision_runs_before_identity_project_elimination() raises:
@@ -399,7 +399,7 @@ def test_eager_agg_off_leaves_the_aggregate_above_the_join() raises:
     config.eager_agg = False
     var out = _run(_star_aggregate(), config)
     var r = _render(out)
-    assert_equal(r.find("__eager"), -1, r)
+    assert_true("__eager" not in r, r)
     assert_equal(Int(out.tag), Int(PLAN_AGGREGATE), r)
     assert_equal(Int(out._aggregate.value()[].child[].tag), Int(PLAN_JOIN), r)
 

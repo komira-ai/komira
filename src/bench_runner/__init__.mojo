@@ -7,6 +7,7 @@ anything is timed, times warm and cold runs, and fills a `BenchResult`
 |---|---|
 | `EngineArm`, `ArmAnswer`, `RefusalArm`, `ARM_ROWS`, `ARM_REFUSED`, `ARM_BIND_FAIL`, `ARM_EXEC_FAIL` | the komira side as the runner drives it: prepare, run (rows, a named refusal or a failure), close; and the arm that refuses every query |
 | `KomiraArm`, `outcome_of_refusal`, `refusal_token`, `result_set_of`, `arrow_declared_type`, `decimal_cell`, `date32_text` | the komira engine as an arm (`run_sql`), the token a refusal is recorded under, and the engine's result batches as the typed rows (with each column's declared type) the comparison reads |
+| `WorkerArm`, `ArmIdentity`, `is_refusal_token`, `prepare_request`, `run_request`, `values_only_rows`, `arm_json` | a library of a lane (pandas, polars, a komira SDK) in a worker process as the arm, over the line protocol of worker_arm.mojo; who an arm is (`arm.json`); and the comparison by value alone of an arm whose library holds decimals as floats |
 | `QuerySpec` | one query: suite, id, dataset, text, ORDER BY keys, and the sha256 of the text |
 | `TableBinding`, `Scale`, `tables_of`, `scale_of`, `table_name_of` | a dataset manifest as named tables and a stated scale |
 | `CacheDropper`, `NoCacheDropper`, `ProcDropCaches` | the file-cache drop before a cold run |
@@ -24,7 +25,9 @@ from .arm import (
     ARM_REFUSED,
     ARM_ROWS,
     ArmAnswer,
+    ArmIdentity,
     EngineArm,
+    LANE_IN_PROCESS,
     REFUSAL_NO_ARM,
     RefusalArm,
 )
@@ -43,11 +46,13 @@ from .komira_arm import (
 from .faults import process_faults
 from .measure import CheckRun, EngineRuns, KomiraCheck, Sweeps, Timed, check_komira, duckdb_check_run, measure, time_duckdb, time_komira
 from .output import (
+    ARM_FILE,
     COMPARISON_FILE,
     JS_MEASURE_MAX_BYTES,
     JS_MEASURE_PREFIX,
     QUERIES_FILE,
     TPCH_NOTICE,
+    arm_json,
     comparison_text,
     console_text,
     format_run,
@@ -69,3 +74,5 @@ from .runner import (
 )
 from .settings import HostFacts, RunInputs, RunSettings
 from .tables import Scale, TableBinding, scale_of, table_name_of, tables_of
+from .values import values_only_rows
+from .worker_arm import COMPARE_TYPED, COMPARE_VALUES, WorkerArm, is_refusal_token, prepare_request, run_request

@@ -1,61 +1,15 @@
 # How do I get the top N rows per group?
 
-Number the rows in each group with `ROW_NUMBER() OVER (PARTITION BY ... ORDER BY ...)` in a subquery and keep the first N, or on the pandas-shaped frame rank within each group and keep the rows ranked N or better.
+On the pandas-shaped frame, rank within each group and keep the rows ranked N or better: `groupby(key)[column].rank(method="first")` on a sorted frame numbers the rows of each group. On the polars-shaped frame, filter on `rank("ordinal").over(key)`.
 
-<!-- include example.py -->
-```python
-from pathlib import Path
-
-import komira
-
-Path("sales.csv").write_text(
-    "region,rep,amount\n"
-    "east,Ana,120\n"
-    "east,Bo,80\n"
-    "east,Cy,200\n"
-    "east,Di,150\n"
-    "west,Ed,90\n"
-    "west,Flo,60\n"
-    "west,Gus,300\n"
-    "north,Hal,50\n"
-)
-
-# SQL: number the rows in each group with ROW_NUMBER, then keep numbers 1 to 2.
-# BETWEEN 1 AND 2 stands where most people write rn <= 2 (see the notes).
-with komira.Session() as s:
-    s.register_csv("sales", "sales.csv")
-    top2 = s.sql(
-        "SELECT region, rep, amount FROM ("
-        " SELECT region, rep, amount,"
-        " ROW_NUMBER() OVER (PARTITION BY region ORDER BY amount DESC) AS rn"
-        " FROM sales) ranked"
-        " WHERE rn BETWEEN 1 AND 2 ORDER BY region, amount DESC"
-    )
-    print(top2.to_arrow().to_pylist())
-
-# pandas-shaped: rank within each group, keep the rows ranked 2 or better.
-df = komira.read_csv("sales.csv")
-rank = df.groupby("region")["amount"].rank(method="min", ascending=False)
-top2 = df[rank <= 2].sort_values(["region", "amount"], ascending=[True, False])
-print(top2.materialize().to_arrow().to_pylist())
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-[{'region': 'east', 'rep': 'Cy', 'amount': 200}, {'region': 'east', 'rep': 'Di', 'amount': 150}, {'region': 'north', 'rep': 'Hal', 'amount': 50}, {'region': 'west', 'rep': 'Gus', 'amount': 300}, {'region': 'west', 'rep': 'Ed', 'amount': 90}]
-[{'region': 'east', 'rep': 'Cy', 'amount': 200}, {'region': 'east', 'rep': 'Di', 'amount': 150}, {'region': 'north', 'rep': 'Hal', 'amount': 50}, {'region': 'west', 'rep': 'Gus', 'amount': 300}, {'region': 'west', 'rep': 'Ed', 'amount': 90}]
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
-- Write the filter as `rn BETWEEN 1 AND 2` (or `rn IN (1, 2)`), not `rn <= 2`. The plain `rn <= N` form, the one most people write, fails today with `UnsupportedOperation: lower: LOWERING_UNCUTTABLE_NODE: PartitionTopN (no cutter arm for this node) is not cut`, because the optimizer turns that exact shape into a node komira cannot run yet (komira-ai/komira#2377). `probe_rn_at_most.py` beside this page tries it and must fail with the line in `probe_rn_at_most.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
-- `QUALIFY` is refused by name; the message points to this subquery form.
-- The subquery needs an alias (`ranked` above), and `SELECT *` next to a window function in the same select list is refused, so name the columns.
-- On the pandas-shaped frame, `groupby("region")["amount"].rank(method="min", ascending=False)` ranks each row within its group. `method="min"` gives tied rows the same rank, so a tie at the cut keeps more than N rows; `method="first"` is refused because a frame has no row order. `groupby().head(n)`, `groupby().cumcount()`, `groupby().nlargest(n)` and `DataFrame.nlargest` are not there.
-- Rows come back in no promised order unless sorted: add `ORDER BY` or `sort_values`.
-- For the single top row per group, `rn = 1` runs as written, or take the group's `max` and join it back.
+- `rank <= 2` keeps the first two rows of each group. Rows tied on every sort key are numbered in no promised order: sort by a key that tells them apart (`["region", "amount", "rep"]`) when the cut can fall inside a tie.
+- `groupby("region")["amount"].rank(method="min", ascending=False)` ranks each row within its group. `method="min"` gives tied rows the same rank, so a tie at the cut keeps more than N rows; `method="first"` gives tied rows the order of the frame's sort, so sort the frame first (it is refused on a frame that is not sorted, which has no row order). On the polars-shaped frame `rank("ordinal").over("region")` does the same. `groupby().head(n)`, `groupby().cumcount()`, `groupby().nlargest(n)` and `DataFrame.nlargest` are not there: pandas' `head` keeps each group's first rows in the frame's row order and index, and `nlargest(keep="first")` breaks ties by that order, and a frame has neither (komira-ai/komira#2377).
+- Rows come back in no promised order unless the frame is sorted: add `sort_values` or `sort`.
+- For the single top row per group, keep `rank == 1`, or take the group's `max` and merge it back.
 
 ## Related
 

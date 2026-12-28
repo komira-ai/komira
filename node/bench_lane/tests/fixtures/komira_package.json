@@ -1,0 +1,13 @@
+{
+  "name": "@komira-ai/komira",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The komira TypeScript package as the lane's tests lay it out: dist/ beside this manifest.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  }
+}

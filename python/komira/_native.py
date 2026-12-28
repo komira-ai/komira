@@ -2,7 +2,7 @@
 
 `load` opens the library from a directory, once per process, checks that its
 ABI major version is the one this package was written for, and binds the
-calls of `_FUNCTIONS` (the newest from ABI 1.10); every failure is a `LibraryLoadError` that says which
+calls of `_FUNCTIONS` (each with the ABI minor that added it); every failure is a `LibraryLoadError` that says which
 library and why. `Native` holds the bound calls and turns their status codes
 into `KomiraError`, with the context's last error, read with the two-call
 protocol, as the message, and, from ABI 1.7, its code and step as the error's
@@ -33,7 +33,7 @@ directory.
 The library is found only where `load` is told: the directory a test passes
 (`--lib-dir` of a `python_binding_test`), or, with no directory, the
 package's own `_lib/`, where a wheel stages it (`libkomira.so`, or
-`libkomira.dylib` on macOS) with its native owners (Linux only) and the Mojo
+`libkomira.dylib` on macOS) with the Mojo
 runtime in `_lib/lib/`. The library's own run path (`$ORIGIN/lib` on Linux,
 `@loader_path/lib` on macOS; a variant under `variants/<level>/` also has
 `$ORIGIN/../../lib`) finds those. No environment variable and no
@@ -46,8 +46,8 @@ does not support unloading, so a refused library stays mapped too, and ctypes
 never closes one.
 
 The calls that return protobuf bytes or plan text (`parquet_schema`,
-`csv_binding`, `json_binding`, `plan_render`) are private: they have no
-Python type yet and no stability promise. So are the three credential calls
+`csv_binding`, `json_binding`, `arrow_binding`, `plan_render`) are private: they have no
+Python type yet and no stability promise; so is `orc_binding`. So are the three credential calls
 (`credential_add`, `credential_set`, `credential_seal`), which
 `Session._seal_credential` makes; the engine refusing one of them
 (`KOMIRA_ERR_ENGINE`, which the library answers only with
@@ -58,13 +58,20 @@ statement and returns its filled `_arrow.ArrowArrayStream`, which
 DataFrame's terminal sends (komira/_frame.py). The run handle calls of ABI 1.6 (`run_new`, `run_free`,
 `run_cancel`, `run_progress`) and `sql_stream_run`, which runs a statement
 under a handle that another thread cancels and reads the progress of, are what
-`_run.run_sql` makes; `has` says whether the library has a call.
+`_run.run_sql` makes; `plan_stream_run` (ABI 1.12) runs a serialized plan the
+same way, for `_run.run_plan`; `has` says whether the library has a call.
 `register_arrow_stream` (ABI 1.9) drains an Arrow C stream into a table
 held in memory, which `Session.register` hands it from a frame or any object
 with the Arrow PyCapsule stream interface.
 `add_sql_binding` (ABI 1.10) binds a SQL name to the bytes of a
 `WireBoundSource`, which `Session.add_sql_binding` makes of a `komira.files`
-source after it seals the source's credential.
+source after it seals the source's credential. `bind_source` (ABI 1.14) is
+the same call under the name of what it does, and `bound_source` (ABI 1.15)
+answers the `WireParquetSource` bytes of a name so bound, which a frame
+reader builds its scan from (`Session._bind_frame_source`). `csv_binding` takes
+a `skip` of lines to skip at the start of the file: 0 calls
+`komira_csv_binding`, which every library has, and a positive one
+`komira_csv_binding_with_skip` of ABI 1.17.
 """
 
 from __future__ import annotations
@@ -97,6 +104,13 @@ KOMIRA_ERR_CANCELLED = -6
 # (src/so/abi/komira.tsv).
 KOMIRA_BIND_SESSION = 1
 
+# The Hive partitioning modes of komira_parquet_source (the KOMIRA_HIVE_*
+# constants of src/so/abi/komira.tsv): partition columns when every file has
+# the same keys, partition columns with files whose keys differ refused, none.
+KOMIRA_HIVE_AUTO = 0
+KOMIRA_HIVE_ON = 1
+KOMIRA_HIVE_OFF = 2
+
 # The step of a refusal, komira_last_error_step's answer, as the name the
 # error's `step` carries (the KOMIRA_STEP_* constants of src/so/abi/komira.tsv).
 # KOMIRA_STEP_NONE, and a number a later library adds, have no name.
@@ -122,8 +136,10 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
     "komira_last_error": (0, ctypes.c_int32, [ctypes.c_void_p] + _Out),
     "komira_last_error_code": (7, ctypes.c_int32, [ctypes.c_void_p] + _Out),
     "komira_last_error_step": (7, ctypes.c_int32, [ctypes.c_void_p]),
+    "komira_orc_binding": (16, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
     "komira_register_parquet": (1, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]),
     "komira_parquet_schema": (1, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
+    "komira_parquet_source": (11, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int32] + _Out),
     "komira_csv_binding": (
         1,
         ctypes.c_int32,
@@ -171,11 +187,34 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.POINTER(_arrow.ArrowArrayStream)],
     ),
+    "komira_plan_stream_run": (
+        12,
+        ctypes.c_int32,
+        [
+            ctypes.c_void_p,
+            ctypes.c_char_p,
+            ctypes.c_uint64,
+            ctypes.c_void_p,
+            ctypes.POINTER(_arrow.ArrowArrayStream),
+        ],
+    ),
     "komira_register_arrow_stream": (9, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]),
     "komira_add_sql_binding": (
         10,
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_int32],
+    ),
+    "komira_arrow_binding": (13, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
+    "komira_bind_source": (
+        14,
+        ctypes.c_int32,
+        [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_int32],
+    ),
+    "komira_bound_source": (15, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
+    "komira_csv_binding_with_skip": (
+        17,
+        ctypes.c_int32,
+        [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint8, ctypes.c_int32, ctypes.c_int32, ctypes.c_int64] + _Out,
     ),
 }
 
@@ -468,6 +507,15 @@ def _flag(what: str, value: object) -> int:
     return int(value)
 
 
+def _skip(value: object) -> int:
+    """A CSV skip argument: the number of lines to skip at the start of the file."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError("skip must be an int, not {}".format(type(value).__name__))
+    if value < 0 or value > 2**63 - 1:
+        raise ValueError("skip must be 0 or more, and fit in 64 bits, not {}".format(value))
+    return int(value)
+
+
 class Native:
     """The calls of one loaded libkomira. `path` is the file it was loaded
     from and `abi_version` its komira_abi_version(). A context is the integer
@@ -577,8 +625,9 @@ class Native:
         self._check(op, ctx, fn(ctx, c_name, c_path, d, h, a))
 
     def register_json(self, ctx: int, name: str, path: str | os.PathLike[str]) -> None:
-        """Registers the newline-delimited JSON file at `path` in the context
-        as the table `name`. The library infers the schema now."""
+        """Registers the JSON file at `path` (one object per line, or one
+        array of records) in the context as the table `name`. The library
+        infers the schema now."""
         op = "komira_register_json"
         fn = self._fn(op)
         self._check(op, ctx, fn(ctx, _c_string("name", name), _c_path(path)))
@@ -588,18 +637,49 @@ class Native:
         c_path = _c_path(path)
         return self._out("komira_parquet_schema", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
 
+    def parquet_source(self, ctx: int, path: str | os.PathLike[str], hive_partitioning: int) -> bytes:
+        """The `WireParquetSource` bytes of the Parquet files at `path` (one
+        file, a glob or a directory), with the Hive partition columns the
+        `KOMIRA_HIVE_*` mode `hive_partitioning` asks for. Needs ABI 1.11."""
+        c_path = _c_path(path)
+        return self._out(
+            "komira_parquet_source", ctx, lambda fn, b, c, n: fn(ctx, c_path, hive_partitioning, b, c, n)
+        )
+
     def csv_binding(
-        self, ctx: int, path: str | os.PathLike[str], *, delimiter: str, has_header: bool, all_varchar: bool
+        self,
+        ctx: int,
+        path: str | os.PathLike[str],
+        *,
+        delimiter: str,
+        has_header: bool,
+        all_varchar: bool,
+        skip: int = 0,
     ) -> bytes:
-        """The `WireScanBinding` bytes of the CSV file at `path`."""
+        """The `WireScanBinding` bytes of the CSV file at `path`, read after
+        its first `skip` lines; a non-zero `skip` needs ABI 1.17."""
+        k = _skip(skip)
         c_path = _c_path(path)
         d, h, a = _delimiter(delimiter), _flag("has_header", has_header), _flag("all_varchar", all_varchar)
-        return self._out("komira_csv_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, d, h, a, b, c, n))
+        if k == 0:
+            return self._out("komira_csv_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, d, h, a, b, c, n))
+        return self._out("komira_csv_binding_with_skip", ctx, lambda fn, b, c, n: fn(ctx, c_path, d, h, a, k, b, c, n))
 
     def json_binding(self, ctx: int, path: str | os.PathLike[str]) -> bytes:
-        """The `WireScanBinding` bytes of the newline-delimited JSON file at `path`."""
+        """The `WireScanBinding` bytes of the JSON file at `path`; a file that
+        is one array of records carries the param `format` = "array"."""
         c_path = _c_path(path)
         return self._out("komira_json_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
+
+    def arrow_binding(self, ctx: int, path: str | os.PathLike[str]) -> bytes:
+        """The `WireScanBinding` bytes of the Arrow IPC file at `path` (ABI 1.13)."""
+        c_path = _c_path(path)
+        return self._out("komira_arrow_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
+
+    def orc_binding(self, ctx: int, path: str | os.PathLike[str]) -> bytes:
+        """The `WireScanBinding` bytes of the ORC file at `path` (ABI 1.16)."""
+        c_path = _c_path(path)
+        return self._out("komira_orc_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
 
     def plan_render(self, ctx: int, plan: bytes) -> str:
         """The text of the serialized plan `plan` (which may hold NUL bytes)."""
@@ -702,6 +782,17 @@ class Native:
         self._check(op, ctx, fn(ctx, data, len(data), ctypes.byref(stream)))
         return stream
 
+    def plan_stream_run(self, ctx: int, plan: bytes, run: int) -> _arrow.ArrowArrayStream:
+        """`plan_stream` under the run handle `run` (ABI 1.12): a cancel of
+        `run` while the plan runs raises KomiraError with status
+        KOMIRA_ERR_CANCELLED and the library's `QUERY_CANCELLED: ...`
+        message, and makes no stream."""
+        op = "komira_plan_stream_run"
+        fn = self._fn(op)
+        stream = _arrow.ArrowArrayStream()
+        self._check(op, ctx, fn(ctx, plan, len(plan), run, ctypes.byref(stream)))
+        return stream
+
     def register_arrow_stream(self, ctx: int, name: str, stream: int) -> None:
         """Drains the Arrow C stream at the address `stream` into a table the
         context holds in memory and registers it as `name`, replacing any
@@ -721,6 +812,25 @@ class Native:
         if not isinstance(source, bytes):
             raise TypeError("source must be bytes, not {}".format(type(source).__name__))
         self._check(op, ctx, fn(ctx, _c_string("name", name), source, len(source), scope))
+
+    def bind_source(self, ctx: int, name: str, source: bytes, scope: int = KOMIRA_BIND_SESSION) -> None:
+        """Binds the name `name` on the context to the source `source`, the
+        bytes of a `WireBoundSource` (which may hold NUL bytes), in `scope`,
+        so that a plan can scan it: `add_sql_binding` under the name of what
+        it does. Needs ABI 1.14."""
+        op = "komira_bind_source"
+        fn = self._fn(op)
+        if not isinstance(source, bytes):
+            raise TypeError("source must be bytes, not {}".format(type(source).__name__))
+        self._check(op, ctx, fn(ctx, _c_string("name", name), source, len(source), scope))
+
+    def bound_source(self, ctx: int, name: str) -> bytes:
+        """The `WireParquetSource` bytes of the table `name` that
+        `bind_source` bound on the context: the object keys, the schema and
+        the binding's name for an object-store source, the local files for a
+        local one. Needs ABI 1.15."""
+        c_name = _c_string("name", name)
+        return self._out("komira_bound_source", ctx, lambda fn, b, c, n: fn(ctx, c_name, b, c, n))
 
     def _out(self, op: str, ctx: int, call: Callable[[ctypes._CFuncPtr, object, int, object], int]) -> bytes:
         """The bytes of the two-call `op`, or its KomiraError."""

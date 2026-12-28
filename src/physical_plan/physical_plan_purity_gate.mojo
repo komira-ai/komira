@@ -93,6 +93,7 @@ from plan_expr.expr import (
     EXPR_COL_IDX,
     EXPR_COL_REF,
     EXPR_CORRELATED_SUBQUERY,
+    EXPR_DATE_ADD,
     EXPR_EXTRACT,
     EXPR_IN_LIST,
     EXPR_JSON_EXTRACT,
@@ -101,6 +102,7 @@ from plan_expr.expr import (
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_REGEXP,
+    EXPR_ROUND_DIGITS,
     EXPR_SORT_KEY,
     EXPR_STRING_OP,
     EXPR_STRUCT_FIELD,
@@ -250,10 +252,18 @@ def expr_carries_correlated_subquery(expr: Expr) raises -> Bool:
         if not expr._extract:
             return False
         return expr_carries_correlated_subquery(expr.extract_child_ref())
+    if tag == EXPR_DATE_ADD:
+        if not expr._date_add:
+            return False
+        return expr_carries_correlated_subquery(expr.date_add_child_ref())
     if tag == EXPR_MATH_FN:
         if not expr._math_fn:
             return False
         return expr_carries_correlated_subquery(expr.math_fn_child_ref())
+    if tag == EXPR_ROUND_DIGITS:
+        if not expr._round_digits:
+            return False
+        return expr_carries_correlated_subquery(expr.round_digits_child_ref())
     if tag == EXPR_SUBSTRING:
         if not expr._substring:
             return False

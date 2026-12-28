@@ -294,7 +294,7 @@ def plan_telemetry_scan[
     step 2 cannot be replaced by "list the data prefix and see"."""
     var days = days_covering(t0_ns, t1_ns)
 
-    var union = List[TelemetrySegmentEntry]()
+    var union_entries = List[TelemetrySegmentEntry]()
     var shards_replayed = 0
     var entries_replayed = 0
     var pruned_by_time = 0
@@ -322,23 +322,23 @@ def plan_telemetry_scan[
                 ):
                     pruned_by_series += 1
                     continue
-                union.append(entries[i].copy())
+                union_entries.append(entries[i].copy())
 
     # STEP 4c: the merge-input skip over the UNION. Without it, a reader in the
     # window between a compaction's publish and its tombstone returns the merged
     # segment AND every input it absorbed, i.e. every merged row TWICE.
     var absorbed = List[UInt8]()
-    for i in range(len(union)):
-        if union[i].merge_ops > Int64(0):
-            for k in range(len(union[i].merge_input_uuids)):
-                absorbed.append(union[i].merge_input_uuids[k])
+    for i in range(len(union_entries)):
+        if union_entries[i].merge_ops > Int64(0):
+            for k in range(len(union_entries[i].merge_input_uuids)):
+                absorbed.append(union_entries[i].merge_input_uuids[k])
     var kept = List[TelemetrySegmentEntry]()
     var skipped_absorbed = 0
-    for i in range(len(union)):
-        if uuid_in_flat(absorbed, union[i].segment_uuid):
+    for i in range(len(union_entries)):
+        if uuid_in_flat(absorbed, union_entries[i].segment_uuid):
             skipped_absorbed += 1
             continue
-        kept.append(union[i].copy())
+        kept.append(union_entries[i].copy())
 
     # Deterministic order: ascending `min_ts_ns`, `object_key` breaking a tie.
     # A TIE-BREAK IS REQUIRED, NOT COSMETIC: two segments flushed in the same

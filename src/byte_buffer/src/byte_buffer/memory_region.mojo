@@ -14,6 +14,9 @@
 #   * `HeapRegion` — owned `List[UInt8]`. Used by cloud FS
 #     conformers (S3Fs / GcsFs / AzureFs) for the response-body
 #     bytes of one ranged GET.
+#   * `PooledRegion` (`buffer_pool.mojo`) — one leased buffer of a
+#     `BufferPool`'s anonymous mapping; dropping it returns the buffer
+#     to the pool.
 #
 # Future plug-points (one struct + trait conformance each,
 # zero change to MmapAlignedBuffer or any caller):

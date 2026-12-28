@@ -2,8 +2,10 @@
 # test_token_wire.mojo: the token endpoint wire of token_wire.mojo: the
 #   exact request and answer bytes; every refusal of the request parse with
 #   its RFC 6749 error code, in order, with near-miss tables for the two
-#   fixed values; every refusal of the answer parse at its boundary; and the
-#   error code read from an error body, which never repeats any other byte.
+#   fixed values; every refusal of the answer parse at its boundary; the
+#   error code read from an error body, which never repeats any other byte;
+#   and the device authorization grant's codes (RFC 8628 section 3.5), each
+#   written and read back beside the unchanged codes of RFC 6749.
 # =============================================================================
 #
 # main runs every test and reports every failure.
@@ -13,8 +15,13 @@ from std.testing import assert_equal, assert_false, assert_true
 
 from oauth import (
     OAUTH_ASSERTION_TYPE_JWT_BEARER,
+    OAUTH_ERROR_ACCESS_DENIED,
+    OAUTH_ERROR_AUTHORIZATION_PENDING,
+    OAUTH_ERROR_EXPIRED_TOKEN,
+    OAUTH_ERROR_SLOW_DOWN,
     OAUTH_RESPONSE_MAX_BYTES,
     ClientCredentialsRequest,
+    oauth_device_error_codes,
     oauth_error_code,
     oauth_error_codes,
     parse_client_credentials_request,
@@ -380,6 +387,76 @@ def test_error_codec() raises:
     assert_equal(oauth_error_code('{"error":"invalid_client","error":"invalid_client"}'), "")
 
 
+def test_device_error_codes() raises:
+    """Each RFC 8628 section 3.5 code is written as `{"error":"<code>"}`
+    and read back as itself; a near miss of one is still not a known code;
+    the RFC 6749 list is left as it was, and the two lists share no code."""
+    var want = List[String]()
+    for c in [
+        "authorization_pending",
+        "slow_down",
+        "access_denied",
+        "expired_token",
+    ]:
+        want.append(String(c))
+    var named = List[String]()
+    named.append(OAUTH_ERROR_AUTHORIZATION_PENDING)
+    named.append(OAUTH_ERROR_SLOW_DOWN)
+    named.append(OAUTH_ERROR_ACCESS_DENIED)
+    named.append(OAUTH_ERROR_EXPIRED_TOKEN)
+    var codes = oauth_device_error_codes()
+    assert_equal(len(codes), len(want))
+    var misses = String("")
+    for i in range(len(want)):
+        if codes[i] != want[i]:
+            misses += String("codes[") + String(i) + "]\n"
+        if named[i] != want[i]:
+            misses += String("constant ") + String(i) + "\n"
+        var body = render_oauth_error(want[i])
+        if body != String('{"error":"') + want[i] + '"}':
+            misses += want[i] + " rendered as " + body + "\n"
+        if oauth_error_code(body) != want[i]:
+            misses += want[i] + " not read back\n"
+        for near in _near_misses(want[i]):
+            if near == "":
+                continue
+            var got = oauth_error_code(render_oauth_error(near))
+            if got != "not a known code":
+                misses += near + " -> " + got + "\n"
+    # The RFC 6749 list keeps its seven codes in their order, none of them
+    # one of the device codes.
+    var base = oauth_error_codes()
+    var base_want = List[String]()
+    for c in [
+        "invalid_request",
+        "invalid_client",
+        "invalid_grant",
+        "unauthorized_client",
+        "unsupported_grant_type",
+        "invalid_scope",
+        "invalid_target",
+    ]:
+        base_want.append(String(c))
+    assert_equal(len(base), len(base_want))
+    for i in range(len(base_want)):
+        if base[i] != base_want[i]:
+            misses += String("base codes[") + String(i) + "]\n"
+        for j in range(len(want)):
+            if base[i] == want[j]:
+                misses += base[i] + " in both lists\n"
+    assert_equal(misses, "")
+    # A device code beside a description repeats the code only; a code the
+    # RFCs do not define is still refused.
+    assert_equal(
+        oauth_error_code('{"error":"slow_down","error_description":"secret-xyz"}'),
+        "slow_down",
+    )
+    for other in ["authorization_declined", "expired", "pending", "denied"]:
+        assert_equal(
+            oauth_error_code(render_oauth_error(other)), "not a known code", other
+        )
+
+
 def main() raises:
     var failures = String("")
     try:
@@ -422,6 +499,10 @@ def main() raises:
         test_error_codec()
     except e:
         failures += String("test_error_codec: ") + String(e) + "\n"
+    try:
+        test_device_error_codes()
+    except e:
+        failures += String("test_device_error_codes: ") + String(e) + "\n"
     if failures != "":
         print(failures)
         raise Error("test_token_wire failed")

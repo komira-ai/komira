@@ -8,7 +8,7 @@ The governing rule, same SQL, same result as DuckDB, was ruled by the maintainer
 
 | Item | Topic | Mark | Ruling |
 |---|---|---|---|
-| §1.6 | `IS [NOT] DISTINCT FROM` | PARITY GAP | DuckDB's null-safe equality, as a value and as a join key; refused by name until the plan has it ([komira#1218](https://github.com/komira-ai/komira/issues/1218)). |
+| §1.6 | `IS [NOT] DISTINCT FROM` | PARITY GAP | DuckDB's null-safe equality; served as a value (SELECT, WHERE, HAVING) by lowering, and as a join key it waits for a plan operator ([komira#1218](https://github.com/komira-ai/komira/issues/1218)). |
 | §2.8 | MEDIAN and quantiles over NaN | MATCHES | NaN takes part (it sorts above +inf); an all-NaN group answers NaN. |
 | §2.14 | MEDIAN interpolation | MATCHES | DuckDB's formula `lo + d * (hi - lo)`, including its answers at infinite and near-overflow pairs. |
 | §3.7 | ASOF `NEAREST` | EXTENSION | No DuckDB SQL reaches it; expectations are hand-derived from the item. |
@@ -20,7 +20,7 @@ The governing rule, same SQL, same result as DuckDB, was ruled by the maintainer
 | §4.9 | Zeros and NaNs in a sorted column | MATCHES | A float sort key comes back with `-0.0` as `0.0`, as DuckDB returns it; other values unchanged. |
 | §5.1 | `BIN_DIV` on two integers | MATCHES | At the SQL surface: the plan's operator is DuckDB's `//`, and the frontend lowers `/` to a DOUBLE division. |
 | §6.6 | String-to-integer grammar | MATCHES | DuckDB's grammar with all its extensions, each measured. |
-| §6.7 | String-to-double out of range | MATCHES | DuckDB's answer, measured (expected: an error). |
+| §6.7 | String-to-double out of range | MATCHES | DuckDB's answer, measured: ±inf. |
 | §6.8 | Casts between timestamp units | MATCHES | DuckDB's rounding, measured before the Unix epoch; out of range is an error. |
 | §6.9 | Time zones and the session zone | MATCHES | DuckDB with `TimeZone = 'UTC'`, the oracle's setting. |
 | §6.10 | CAST_TO_VARCHAR rendering | MATCHES | DuckDB's `CAST(x AS VARCHAR)` per type, measured row by row. |
@@ -95,15 +95,15 @@ These are places where the rule is settled (it matches DuckDB) and some code pat
 15. **A scan drops a projected name its schema lacks (§13.2).** `LogicalPlan.scan_from_source` and the positional `scan` factory skip it silently (`src/plan_ir/logical_plan.mojo:925-930`, `:775-780`); only the wire's value gate refuses it.
 16. **MEDIAN excludes NaN (§2.8).** `src/op_agg_state/columnar_acc_agg.mojo:79-82` drops NaN rows and answers NULL for an all-NaN group; the rule keeps NaN and answers NaN.
 17. **IEEE comparisons over NaN (§4.5).** The comparison kernels answer FALSE for every ordered comparison with a NaN and TRUE for `NaN <> x` (`src/column_kernels/comparison.mojo:316-325`); the rule is DuckDB's, where `NaN = NaN` is TRUE.
-18. **The strict string-to-integer grammar (§6.6).** `src/kernels/cast_to_varchar_kernels.mojo:40-50` rejects DuckDB's fractional, exponent, underscore, hexadecimal and binary forms.
-19. **String-to-double saturates (§6.7).** `src/kernels/cast_to_varchar_kernels.mojo:48` gives ±inf for an out-of-range value, unless the oracle shows DuckDB does the same.
+18. **The string-to-integer grammar (§6.6).** Followed: `src/kernels/cast_string_to_number.mojo` reads DuckDB's fractional, exponent, underscore, hexadecimal and binary forms. The number is kept so the items after it keep theirs.
+19. **String-to-double out of range (§6.7).** Followed: DuckDB saturates to ±inf too (measured), and `src/kernels/cast_string_to_number.mojo` rounds each width correctly. The number is kept so the items after it keep theirs.
 20. **SUBSTRING with a negative start or length (§7.16).** The IR defines the standard-SQL meaning (`src/plan_expr/expr.mojo:1821-1838`), so `substring('hello', -1, 3)` is `'h'` where the rule gives `'o'`, and a negative `length` is the two-argument sentinel.
 21. **"Left operand wins" in arithmetic result types (§8.9).** `src/plan_expr/expr_walk.mojo:968-975` and `src/plan_expr/typed_schema.mojo:1296-1325`.
 22. **Decimal addition, subtraction and multiplication types (§8.11, §8.12).** `src/scalar_arithmetic/decimal_arith.mojo:150-183` has no 18-digit case, and multiplication adds 1 to the precision.
 23. **CASE and COALESCE take the first branch's type (§8.14).** `src/plan_expr/expr_walk.mojo:1146-1159`.
 24. **MEDIAN is typed FLOAT64 for every input (§8.17).** `src/plan_expr/typed_schema.mojo:1173-1180`, with a Float64 accumulator (`src/op_agg_state/columnar_acc_agg.mojo:60-80`).
 25. **Avro timestamps with the adjust-to-UTC flag read unzoned (§13.5).** `src/avro/avro_schema.mojo:1009-1020`; DuckDB reads them zoned, once the oracle confirms it.
-26. **MEDIAN interpolates with another formula (§2.14).** `src/op_agg_state/columnar_acc_agg.mojo:255` returns `lower * (1 - frac) + upper * frac`; the rule is DuckDB's `lo + d * (hi - lo)`. They differ at the extremes: a middle pair (+inf, +inf) answers inf where the rule gives NaN, and (-DBL_MAX, DBL_MAX) answers 0 where the rule gives +inf.
+26. **Resolved: MEDIAN's interpolation (§2.14).** This item said `src/op_agg_state/columnar_acc_agg.mojo:255` (`lower * (1 - frac) + upper * frac`) departed from a rule of `lo + d * (hi - lo)`. The pinned DuckDB answers the extremes with `lo * (1 - d) + hi * d` (the sql_e2e case `aggregate_quantile_cont_extremes`: (-DBL_MAX, DBL_MAX) gives 0.0, not +inf), so the rule now says so and the accumulator follows it.
 27. **A DATE result outside DuckDB's range is not an error (§12.4).** The DATE `date_trunc` kernel converts with `Int32(trunc_days)` and no range check (`src/kernels/temporal_extract.mojo:986`), so a truncation below the first `date32` day wraps; nothing checks a result against DuckDB's narrower DATE range. The rule is DuckDB's range and DuckDB's error.
 28. **The SQL parser reads a decimal literal as a Float64 (§8.19).** `src/sql/sql_parser.mojo:2322-2325` builds `SqlExpr.float_lit` from the token's `float_val`, so `2.5` loses its digits before binding; the rule types it as DuckDB does, DECIMAL(2,1).
 29. **Avro `uuid`, `timestamp-nanos` and reader-schema `enum` read as values instead of being refused (§13.5).** `uuid` reads as STRING or BINARY (`src/avro/avro_schema.mojo:1024-1033`, `src/avro/action_table.mojo:400-408`); `timestamp-nanos` falls through to INT64 (`src/avro/avro_schema.mojo:1034`); an `enum` read through a reader schema returns a STRING column (`src/avro/action_table.mojo:2320-2340`). DuckDB reads them as UUID, TIMESTAMP_NS and ENUM; until komira does, the rule refuses each by name ([komira#1230](https://github.com/komira-ai/komira/issues/1230)).

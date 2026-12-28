@@ -7,6 +7,6 @@
   and `ANONYMOUS`. A credential has a name; binding seals its value on the session under that name,
   and the library is given only the name to bind. A secret is never in a log record, an error
   message or a `repr` (which shows it as `<set>`), and a credential or a source refuses `pickle` and
-  `copy`. What the engine does not read yet is refused by name when the source is bound: `gs://`
-  locations, `AMBIENT` on an object store, `ANONYMOUS` and `AwsProfile` on `s3://`. Needs the
+  `copy`. What the engine does not read yet is refused by name when the source is bound: `AMBIENT`
+  on an object store, `ANONYMOUS` and `AwsProfile` on `s3://`. Needs the
   library of this release (ABI 1.10).

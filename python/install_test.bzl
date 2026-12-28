@@ -1,5 +1,6 @@
 """The rules of the Python package's wheel and its clean-environment install
-test (python/BUCK): `picked_files`, `wheel_install_test` and `python_versions`.
+test (python/BUCK): `picked_files`, `wheel_install_build`, `wheel_install_test`
+and `python_versions`.
 
 `python_versions(name, versions)` writes, for each platform of `versions`
 ({platform: [version]}), the sub-target `:<name>[<platform>]`: a JSON list of
@@ -36,6 +37,13 @@ running the test. It runs on `exec_compatible_with`, Linux x86_64 unless given
 (python/BUCK passes the macOS arm64 platform for the macOS wheel's test, with
 the interpreter built for it), and on Linux x86_64 it is compatible with that
 platform only, so a darwin-arm64 build skips it unless the call names its own.
+
+`wheel_install_build(name, python, wheels, script, args, files, out,
+skip_requirements)` is the same run as a generator, on Linux x86_64: the
+script is also given `<out> <absolute path>`, a directory it must write, and
+the target is that directory, which exists only if the run passed. It has no
+`expect_failure` and no `upgrade`: a run that must fail writes nothing to keep
+(python/docs/reference/BUCK builds the API reference with it).
 """
 
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
@@ -64,10 +72,8 @@ _picked_files = rule(
     },
 )
 
-def _wheel_install_test_impl(ctx):
+def _wheel_install_cmd(ctx, out, tmp, upgrade):
     dist = ctx.attrs.python[PythonDistInfo]
-    out = ctx.actions.declare_output(ctx.label.name + ".pass")
-    tmp = ctx.actions.declare_output(ctx.label.name + ".tmp", dir = True)
     cmd = cmd_args(
         cmd_args(dist.root, format = "{}/" + dist.exe),
         "-I",
@@ -84,7 +90,7 @@ def _wheel_install_test_impl(ctx):
         cmd.add("--wheel", w)
     if ctx.attrs.skip_requirements:
         cmd.add("--skip-requirements")
-    if ctx.attrs.upgrade:
+    if upgrade:
         cmd.add("--upgrade")
     for lib in dist.preload:
         cmd.add("--host-lib", cmd_args(dist.native_libs, format = "{}/" + lib))
@@ -94,11 +100,30 @@ def _wheel_install_test_impl(ctx):
         if not flag.startswith("--") or "{" in flag or "}" in flag:
             fail("{}: files key {} is not a flag".format(ctx.label, flag))
         cmd.add("--path-arg", cmd_args(f, format = flag + "={}"))
+    return cmd
+
+def _wheel_install_test_impl(ctx):
+    out = ctx.actions.declare_output(ctx.label.name + ".pass")
+    tmp = ctx.actions.declare_output(ctx.label.name + ".tmp", dir = True)
+    cmd = _wheel_install_cmd(ctx, out, tmp, ctx.attrs.upgrade)
     if ctx.attrs.expect_failure != None:
         cmd.add("--expect-failure", ctx.attrs.expect_failure)
     cmd.add("--script", ctx.attrs.script)
     ctx.actions.run(cmd, env = {"LC_ALL": "C", "TZ": "UTC0"}, category = "wheel_install_test")
     return [DefaultInfo(default_output = out, other_outputs = [tmp])]
+
+def _wheel_install_build_impl(ctx):
+    flag = ctx.attrs.out
+    if not flag.startswith("--") or "{" in flag or "}" in flag or flag in ctx.attrs.files:
+        fail("{}: out {} is not a flag of its own".format(ctx.label, flag))
+    passed = ctx.actions.declare_output(ctx.label.name + ".pass")
+    tmp = ctx.actions.declare_output(ctx.label.name + ".tmp", dir = True)
+    out = ctx.actions.declare_output(ctx.label.name, dir = True)
+    cmd = _wheel_install_cmd(ctx, passed, tmp, False)
+    cmd.add("--path-arg", cmd_args(out.as_output(), format = flag + "={}"))
+    cmd.add("--script", ctx.attrs.script)
+    ctx.actions.run(cmd, env = {"LC_ALL": "C", "TZ": "UTC0"}, category = "wheel_install_build")
+    return [DefaultInfo(default_output = out, other_outputs = [passed, tmp])]
 
 _wheel_install_test = rule(
     impl = _wheel_install_test_impl,
@@ -111,6 +136,22 @@ _wheel_install_test = rule(
         "script": attrs.source(),
         "skip_requirements": attrs.bool(default = False),
         "upgrade": attrs.bool(default = False),
+        "wheels": attrs.list(attrs.source()),
+        "_driver": attrs.source(default = "komira//python/tests:wheel_install_run.py"),
+        "_installer": attrs.source(default = "komira//tools/build/python:wheel_install.py"),
+    },
+)
+
+_wheel_install_build = rule(
+    impl = _wheel_install_build_impl,
+    doc = "Installs `wheels` into an empty virtual environment of `python` and runs `script` there as `wheel_install_test` does, giving it `<out> <directory>`; the target is that directory, which exists only if the run passed (python/install_test.bzl).",
+    attrs = {
+        "args": attrs.list(attrs.string(), default = []),
+        "files": attrs.dict(attrs.string(), attrs.source(), default = {}),
+        "out": attrs.string(),
+        "python": attrs.exec_dep(providers = [PythonDistInfo]),
+        "script": attrs.source(),
+        "skip_requirements": attrs.bool(default = False),
         "wheels": attrs.list(attrs.source()),
         "_driver": attrs.source(default = "komira//python/tests:wheel_install_run.py"),
         "_installer": attrs.source(default = "komira//tools/build/python:wheel_install.py"),
@@ -142,9 +183,15 @@ def _wheel_install_test_macro(exec_compatible_with = LINUX_X86_64, **kwargs):
         kwargs.setdefault("target_compatible_with", LINUX_X86_64)  # komira-limit:manylinux-wheel-linux-x86-64
     _wheel_install_test(exec_compatible_with = exec_compatible_with, **kwargs)
 
+def _wheel_install_build_macro(**kwargs):
+    # The wheels it installs are Linux wheels, into the Linux interpreter.
+    kwargs.setdefault("target_compatible_with", LINUX_X86_64)  # komira-limit:manylinux-wheel-linux-x86-64
+    _wheel_install_build(exec_compatible_with = LINUX_X86_64, **kwargs)
+
 def _python_versions_macro(**kwargs):
     _python_versions(**kwargs)
 
 picked_files = declares_docs(_picked_files_macro)
 python_versions = declares_docs(_python_versions_macro)
+wheel_install_build = declares_docs(_wheel_install_build_macro)
 wheel_install_test = declares_docs(_wheel_install_test_macro)

@@ -4,8 +4,9 @@
 load("@komira//tools/build/coverage:census.bzl", "coverage_census")
 load("@komira//tools/build/coverage:defs.bzl", "coverage_ci_cases")
 load("@komira//tools/build/lint:doc_tree.bzl", "doc_tree", "docs_checked")
-load("@komira//tools/build/lint:defs.bzl", "action_pins", "lint_suite", "markdown_docs", "no_endpoint", "pointer_lint", "public_boundary", "retired_names", "shell_lint", "src_layout", "target_suite", "workflow_lint")
+load("@komira//tools/build/lint:defs.bzl", "action_pins", "design_index", "lint_suite", "markdown_docs", "no_endpoint", "pointer_lint", "public_boundary", "retired_names", "shell_lint", "src_layout", "target_suite", "workflow_lint")
 load("@komira//tools/build/lint:readme_api_coverage.bzl", "readme_api_coverage")
+load("@komira//tools/build/lint:runtime_choice_lint.bzl", "runtime_choice_lint")
 load("@komira//tools/build/lint:surface_capability_matrix.bzl", "surface_capability_matrix")
 load("@komira//tools/build/lint:test_weld.bzl", "test_weld")
 load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
@@ -23,6 +24,10 @@ export_file(name = "LICENSE", visibility = ["PUBLIC"])
 
 # The notices the wheel carries beside LICENSE (tools/build/package/wheel.bzl).
 export_file(name = "NOTICE", visibility = ["PUBLIC"])
+
+# The manifest of the docs of the repository's pages (docs.toml): the README of each package of src/ is checked
+# by docblocks against it (tools/build/docs_readmes, `//src/<package>:docs_readmes`).
+export_file(name = "docs.toml", visibility = ["PUBLIC"])
 
 # The install page, whose python and text blocks the smoke driver's
 # install_page_shows_quickstart test holds to the quickstart (python/smoke/BUCK).
@@ -86,8 +91,12 @@ zig_test(
     name = "farm_connect_cases",
     exec_compatible_with = LINUX_X86_64,
     src = ".github/actions/farm-connect/action_test.zig",
-    # The cases of the step that waits for the farm, imported by action_test.zig.
-    imports = [".github/actions/farm-connect/probe_test.zig"],
+    # The cases of the step that waits for the farm and of the run token, imported by
+    # action_test.zig.
+    imports = [
+        ".github/actions/farm-connect/probe_test.zig",
+        ".github/actions/farm-connect/run_token_test.zig",
+    ],
     data = dict(
         {"action.yml": ".github/actions/farm-connect/action.yml"},
         **{w.removeprefix(".github/"): w for w in WORKFLOWS}
@@ -160,8 +169,9 @@ zig_test(
 # The cases of the pull request's check on its two events (.github/workflows/pr_workflow_test.zig
 # says what each catches): pr.yml runs the job `check`, the one required status check, on a pull
 # request and on a merge group of the merge queue, with a concurrency group per merge group, the
-# change base of each event and a bound below the queue's check timeout that docs/ci.md sets; and no
-# other workflow has a job `check`. A build action.
+# change base of each event and a bound below the queue's check timeout that docs/ci.md sets; no
+# other workflow has a job `check`; and the job `group_watch` runs on every merge group alone and runs
+# the group watch (tools/build/ci/group_watch) with its flags. A build action.
 zig_test(
     name = "pr_workflow_cases",
     exec_compatible_with = LINUX_X86_64,
@@ -214,13 +224,15 @@ zig_test(
 )
 
 # The cases of npm.yml, the publish of the npm packages (.github/workflows/npm_workflow_test.zig says what
-# each catches): a push to main of code alone, top-level permissions {}, the five jobs build, test,
-# build-macos-arm64, publish and smoke on the hosted runner, each job's exact condition, needs, environment
-# and permissions (the environment npm and its id-token for the publish alone, the farm's for build, test and
-# the macOS job, nothing for the smoke), the publish and the smoke gated on the build job's output of
-# release/npm_publish.txt, the set with the macOS package taken exactly when the macOS job succeeded and
-# kept by that job alone after its install test, the publish command in the publish job alone, no checkout
-# or farm in the publish or the smoke, and no token or secret. A build action.
+# each catches): a push to main of code alone, top-level permissions {}, the jobs build, test,
+# build-macos-arm64, publish, smoke, staged-test, staged-test-macos-arm64 and promote on the hosted runner,
+# each job's exact condition, needs, environment and permissions (the environment npm and its id-token for the
+# publish and the promotion alone, the farm's for build, test, the macOS job and the two staged tests, nothing
+# for the smoke), every job after the build gated on its output of release/npm_publish.txt, the set with the
+# macOS package taken exactly when the macOS job succeeded and kept by that job alone after its install test,
+# the publish command in the publish job alone, the staged tests' download of the published version and their
+# examples against it, the promotion in the promote job alone after the smoke and both staged tests, no
+# checkout or farm in the publish, the smoke or the promotion, and no token or secret. A build action.
 zig_test(
     name = "npm_workflow_cases",
     exec_compatible_with = LINUX_X86_64,
@@ -255,14 +267,18 @@ zig_test(
 )
 
 # The cases of the macOS builds of the release workflows (.github/workflows/release_macos_test.zig
-# says what each catches): the workflow release-macos.yml builds the macOS set on the farm, in a
-# concurrency group of its own, and release.yml holds no macOS job; pypi.yml's macOS jobs build only when
-# TestPyPI lacks the wheel and share no needs, artifact or record with its Linux jobs; the
-# builds hold up nothing, no workflow that runs on a pull request names a macOS platform outside
-# pr.yml's macOS part (which holds its contract: the macOS keys in a file only its build step names,
-# that step bounded and through the buck2-farm action), the check set holds no macOS build or macOS
-# wheel target, and the set's definition is one list; release-macos-result's script, run for each
-# result of the build job, passes only a build that succeeded. A build action.
+# says what each catches): macOS is built, configured and analysed only after the merge. The workflow
+# release-macos.yml builds the macOS set on the farm, in a concurrency group of its own, and as its last
+# step configures and analyses the macOS release set (bounded, through the buck2-farm action, after the
+# daemon of a failed step is stopped), then runs that analysis beside its buildrules-query twin
+# (`side_by_side --set macos`, its tools built before the macOS set), and release.yml holds no macOS job; pypi.yml's macOS jobs build
+# only when TestPyPI lacks the wheel and share no needs, artifact or record with its Linux jobs; the
+# builds hold up nothing; no workflow that runs on a pull request or a merge group names a macOS platform,
+# with no line excepted; the check set holds no macOS build or macOS wheel target, and the set's
+# definition is one list; the step before the analysis builds every //src library
+# (//release:darwin_src_libs) for darwin-arm64 and is reported by name when it fails;
+# release-macos-result's script, run for each result of the build job, passes only a build that
+# succeeded. A build action.
 zig_test(
     name = "release_macos_cases",
     exec_compatible_with = LINUX_X86_64,
@@ -270,6 +286,7 @@ zig_test(
     imports = [
         ".github/workflows/release_macos_harness_test.zig",
         ".github/workflows/release_macos_result_test.zig",
+        ".github/workflows/release_macos_src_test.zig",
     ],
     data = dict(
         {
@@ -286,19 +303,18 @@ zig_test(
 
 # The cases of the buck2-farm action (.github/actions/buck2-farm/action_test.zig
 # says what each catches): action.yml's shape, and its two run lines run
-# end to end over recorded buck2 output with the real //tools/build/ci:assert_remote,
-# a cut connection to the farm, or a job the farm failed to start for an
-# unavailable input, run again once a farm on a loopback port of the case's
-# own answers (at most three runs) and every other failure not, and a run that
-# hangs on a fake farm that goes silent ended by the watchdog and run again,
-# while one on a slow but live fake farm is never ended.
+# end to end over recorded buck2 output with the real //tools/build/ci:assert_remote:
+# each step runs buck2 once, and a run that failed, a cut connection to the
+# farm or a job the farm failed to start included, fails the step. They also
+# hold pr.yml's step bounds under its job's, and the job's under the merge
+# queue's check timeout that docs/ci.md gives.
 zig_test(
     name = "buck2_farm_cases",
     exec_compatible_with = LINUX_X86_64,
     src = ".github/actions/buck2-farm/action_test.zig",
-    imports = [".github/actions/buck2-farm/watchdog_cases.zig"],
     data = {
         "action.yml": ".github/actions/buck2-farm/action.yml",
+        "ci.md": "docs/ci.md",
         "pr.yml": ".github/workflows/pr.yml",
         "fixtures": "//tools/build/ci:assert_remote_fixtures",
     },
@@ -354,8 +370,10 @@ no_endpoint(
 # src/), so a new one is checked with no edit here. `map` is the module map:
 # every one of those packages has exactly one row there, and no row names a
 # directory that is not a package, so a new, moved or deleted package fails
-# here until the map says so. Declared in every checkout, so a repository
-# using komira as a cell builds it by name.
+# here until the map says so. The rows of each table of the map are in name
+# order, so two changes that each add a package edit different lines.
+# Declared in every checkout, so a repository using komira as a cell builds
+# it by name.
 src_layout(
     name = "src_layout",
     map = "docs/architecture.md",
@@ -365,6 +383,16 @@ src_layout(
         "test_run_id",
         "test_verdict",
     ],
+)
+
+# The design docs and the docs index (tools/build/lint/defs.bzl,
+# design_index): every docs/design/*.md is linked from docs/index.md, so a
+# design doc that lands without its row fails the build. Declared in every
+# checkout, so a repository using komira as a cell builds it by name.
+design_index(
+    name = "design_index",
+    docs = glob(["docs/design/*.md"]),
+    index = "docs/index.md",
 )
 
 # The shell lints of the tests cell (tools/build/tests: run_tests.sh and
@@ -426,8 +454,12 @@ _TESTS_LINTS = [
     packages = [":doc_tree"],
     # A directory source does not descend into another cell.
     cells = {"tools/build/tests": "tests//:doc_tree"},
-    # The planted dead links of test 17.
-    unchecked = ["tools/build/tests/negative/doc_links/dead.md"],
+    unchecked = [
+        # A copy of mopm's spec, byte for byte: its links are to mopm's files.
+        "tools/build/mojo/spec/build-settings.md",
+        # The planted dead links of test 17.
+        "tools/build/tests/negative/doc_links/dead.md",
+    ],
 ) for _ in _TESTS_LINTS[:1]]
 
 # Retired names: a package or type that was renamed may appear only in a
@@ -508,7 +540,7 @@ _TESTS_LINTS = [
 [surface_capability_matrix(
     name = "surface_capability_matrix",
     capabilities = CAPABILITIES,
-    floor = 31,
+    floor = 86,
     grounding = {
         "src/arrow/write_target.mojo": ["WFMT_"],
         "src/plan_expr/expr.mojo": ["EXPR_"],
@@ -546,6 +578,27 @@ _TESTS_LINTS = [
     name = "pointer_lint",
     ffi = "tests/pointer_lint_ffi.tsv",
     holds = "tests/pointer_lint_holds.tsv",
+    tree = ":doc_tree",
+) for _ in _TESTS_LINTS[:1]]
+
+# A library never picks or starts a runtime
+# (docs/design/work_stealing_runtime.md; tools/build/lint/runtime_choice_lint.bzl):
+# no library file under src/ names a concrete runtime type in code, outside
+# the packages of tools/build/lint/runtime_choice_known.tsv, which only
+# shrinks. Not read: async_rt, which defines the runtimes; the engine's entry
+# points engine_runtime and sdk_exec, which build one; and app_entry, the komira
+# entry point the build setting drives, which builds the runtime of the place
+# the setting names (komira-ai/mopm docs/design/build-settings.md, "A library
+# stays runtime-neutral").
+[runtime_choice_lint(
+    name = "runtime_choice_lint",
+    known = "tools/build/lint/runtime_choice_known.tsv",
+    not_read = [
+        "app_entry",
+        "async_rt",
+        "engine_runtime",
+        "sdk_exec",
+    ],
     tree = ":doc_tree",
 ) for _ in _TESTS_LINTS[:1]]
 
@@ -599,13 +652,22 @@ _WINDOW_FROM = 2025
 # the build says it builds for one platform only carries a `komira-limit:<id>`
 # marker naming a row of tools/build/platforms/limits.tsv, every row has a
 # marker, and the rows are well formed, over every file of the repository but
-# Markdown and the check's own directory (its sources and fixtures spell
-# both). Whether a row's retiring PR has merged is the platform table's
-# check, which reads git (tests//functional/platform_table).
+# Markdown, the check's own directory (its sources and fixtures spell
+# both) and the files of targets.bxl's twin and its fixtures, which read the
+# attribute as data of a buildrules query and declare no limit
+# (tools/build/ci/query/README.md).
+# Whether a row's retiring PR has merged is the platform table's check, which
+# reads git (tests//functional/platform_table).
 limits(
     name = "limits",
     cells = {"tools/build/tests": "tests//:doc_tree"},
-    exclude = ["tools/build/platforms/limits/"],
+    exclude = [
+        "tools/build/ci/query/cases_test.zig",
+        "tools/build/ci/query/roots.zig",
+        "tools/build/ci/query/roots_test.zig",
+        "tools/build/ci/query/testdata/",
+        "tools/build/platforms/limits/",
+    ],
     limits = "tools/build/platforms/limits.tsv",
     srcs = [".buckconfig", ".buckconfig.local.example", ".gitignore"] + glob([".github/**"]),
     tree = ":doc_tree",

@@ -8,7 +8,10 @@ wheel for CPython 3.13 on manylinux x86_64 (glibc 2.28 or older) or a
 pure-Python one, and every wheel of WHEELS_314 one for CPython 3.14 (`cp314`)
 or free-threaded 3.14 (`cp314t`), or a pure-Python one; there is no source
 distribution. CPython 3.10, 3.11 and 3.12 (PYTHON_310, PYTHON_311,
-PYTHON_312) have no closure here; PYARROW_311_312 is their one pinned wheel. `license` is the SPDX expression of the
+PYTHON_312) have no closure here; PYARROW_311_312 is their one pinned wheel.
+The macOS arm64 interpreters of 3.11, 3.12 and 3.14 (PYTHONS_MACOS_OTHER)
+have none either; PYARROW_MACOS_OTHER is theirs, and python/tests/BUCK
+declares its downloads. `license` is the SPDX expression of the
 distribution as recorded in README.md (Licences); `deps` are the
 distributions it requires on linux, by `name`.
 """
@@ -108,6 +111,41 @@ PYTHON_MACOS = {
     "size": 25246115,
     "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261003/cpython-3.13.16%2B20261003-aarch64-apple-darwin-install_only_stripped.tar.gz",
     "version": "3.13.16",
+}
+
+# CPython 3.11, 3.12 and 3.14 (with the GIL) for macOS arm64, from the same
+# python-build-standalone release, by ABI tag: the other supported minors
+# (python/pythons.bzl) on which the common-task examples run on the macOS
+# arm64 wheel (python/docs/tasks/BUCK). Like PYTHON_MACOS they load only the
+# operating system's libraries; their one binary wheel is PYARROW_MACOS_OTHER.
+PYTHONS_MACOS_OTHER = {
+    "cp311": {
+        "archive": "cpython-3.11.17-20261003-aarch64-apple-darwin-install_only_stripped.tar.gz",
+        "license": "PSF-2.0",
+        "name": "cpython311_macos",
+        "sha256": "0c9fbd0b2ddfbb6877493a650259bf379ee71a91b17f0f5f06dd2dcd52fbcade",
+        "size": 26974674,
+        "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261003/cpython-3.11.17%2B20261003-aarch64-apple-darwin-install_only_stripped.tar.gz",
+        "version": "3.11.17",
+    },
+    "cp312": {
+        "archive": "cpython-3.12.15-20261003-aarch64-apple-darwin-install_only_stripped.tar.gz",
+        "license": "PSF-2.0",
+        "name": "cpython312_macos",
+        "sha256": "ad8d0c637c0a36b967b310e2c07254f4d2ca8cabaa7699e55ed6290aceb481a2",
+        "size": 25013243,
+        "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261003/cpython-3.12.15%2B20261003-aarch64-apple-darwin-install_only_stripped.tar.gz",
+        "version": "3.12.15",
+    },
+    "cp314": {
+        "archive": "cpython-3.14.8-20261003-aarch64-apple-darwin-install_only_stripped.tar.gz",
+        "license": "PSF-2.0",
+        "name": "cpython314_macos",
+        "sha256": "ed14e9042f36c0aa18383f5d9729bcbf17847e842666a793b5a5a5d8505c0ca1",
+        "size": 26663219,
+        "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261003/cpython-3.14.8%2B20261003-aarch64-apple-darwin-install_only_stripped.tar.gz",
+        "version": "3.14.8",
+    },
 }
 
 def _wheel(name, version, url, sha256, size, license, deps = []):
@@ -373,6 +411,37 @@ PYARROW_311_312 = {
         _PYPI + "60/c9/711ca85d79f1ec98f29a5eae2b051e25b4ecec5de3e3c0e2d5c5dcb15664/pyarrow-25.0.1-cp312-cp312-manylinux_2_28_x86_64.whl",
         "5389cdf79447ed1515c9e31620e6e1e2302249564d603f2ad727d4f6d313e4c3",
         50102437,
+        "Apache-2.0",
+    ),
+}
+
+# pyarrow 25.0.1 for macOS arm64 on the minors of PYTHONS_MACOS_OTHER, by ABI
+# tag (`macosx_12_0_arm64`, the floor of PYARROW_MACOS): python/tests/BUCK
+# declares their downloads, which the macOS runs of the common-task examples
+# on those minors install beside the wheel.
+PYARROW_MACOS_OTHER = {
+    "cp311": _wheel(
+        "pyarrow",
+        "25.0.1",
+        _PYPI + "ee/8b/0d23b47702fcfe8b3618d5292035099675c5a1c48258932350c08020f7b5/pyarrow-25.0.1-cp311-cp311-macosx_12_0_arm64.whl",
+        "51093dd9e10325fbdb3c10a2ae7c4806e5c822d94e74ae4938b26524a3323fee",
+        35946180,
+        "Apache-2.0",
+    ),
+    "cp312": _wheel(
+        "pyarrow",
+        "25.0.1",
+        _PYPI + "a6/e2/9ab15b88cbfac28e16419ce5439ec29234c5172cb8259301b4ba639bdec0/pyarrow-25.0.1-cp312-cp312-macosx_12_0_arm64.whl",
+        "df961f2e7ae9cf496459259d798652c70625f6c080650d6952f8c04053c58ee9",
+        35861559,
+        "Apache-2.0",
+    ),
+    "cp314": _wheel(
+        "pyarrow",
+        "25.0.1",
+        _PYPI + "36/4c/b525824ad3094076919273cd97db61fb3d78252dee76fa3b8dc8f76774aa/pyarrow-25.0.1-cp314-cp314-macosx_12_0_arm64.whl",
+        "bf0b672390cdcb640d7288f96b826d71ff4e9abb254a86c89890baf51a29cee6",
+        35885255,
         "Apache-2.0",
     ),
 }

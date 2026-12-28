@@ -16,6 +16,7 @@
 from arrow.arrow_types import ArrowType
 from arrow.bitmap import Bitmap
 from arrow.boolean_array import BooleanArray
+from arrow.column import Column
 from arrow.schema import RecordBatch
 from arrow.string_array import StringArray
 from byte_buffer.heap_region import HeapRegion
@@ -56,6 +57,19 @@ from .predicate_binary import _predicate_binary_op
 from .predicate_compare import _eval_bool_col_vs_literal
 from .predicate_logic import _eval_string_op_on_column, _null_mask_of
 from .string_bytes import string_array_of
+
+
+def _regexp_predicate_subject(col: Column[HeapRegion]) raises -> StringArray[HeapRegion]:
+    """The strings a `regexp_like` / `regexp_full_match` predicate reads from
+    `col`: a STRING column read in place, a DICTIONARY decoded; any other type
+    raises."""
+    var col_at = col.arrow_type
+    if col_at == ArrowType.DICTIONARY:
+        return _materialize_dict_to_string(col)
+    if col_at != ArrowType.STRING:
+        raise Error("PipelineCompiler: regexp_like / regexp_full_match require a STRING or DICTIONARY column, got " + String(col_at))
+    # Lane G L1: read in place, as the comparison arm does.
+    return string_array_of(col)
 
 
 def _eval_predicate(expr: Expr, batch: RecordBatch) raises -> BooleanArray:
@@ -252,17 +266,15 @@ def _eval_predicate(expr: Expr, batch: RecordBatch) raises -> BooleanArray:
         var rop = expr.regexp_op()
         if rop != REGEXP_LIKE and rop != REGEXP_FULL_MATCH:
             raise Error("PipelineCompiler: regexp_extract / regexp_match / regexp_split_to_array / regexp_extract_all / regexp_replace / regexp_count / regexp_instr / regexp_substr produce non-boolean values; cannot be used as a predicate (use them in a projection)")
-        var col_idx = resolve_col_index(expr.regexp_child_ref(), batch.schema)
-        ref col_ptr = batch.column_at(col_idx)
-        var col_at = col_ptr.arrow_type
-        if col_at != ArrowType.STRING and col_at != ArrowType.DICTIONARY:
-            raise Error("PipelineCompiler: regexp_like / regexp_full_match require a STRING or DICTIONARY column, got " + String(col_at))
         var arr: StringArray[HeapRegion]
-        if col_at == ArrowType.DICTIONARY:
-            arr = _materialize_dict_to_string(col_ptr)
+        if expr_resolves_to_column(expr.regexp_child_ref()):
+            var col_idx = resolve_col_index(expr.regexp_child_ref(), batch.schema)
+            arr = _regexp_predicate_subject(batch.column_at(col_idx))
         else:
-            # Lane G L1: read in place, as the comparison arm above does.
-            arr = string_array_of(col_ptr)
+            # A COMPUTED operand is materialized first, as the
+            # `EXPR_STRING_OP` arm above does.
+            var computed = _eval_column_expr(expr.regexp_child_ref(), batch)
+            arr = _regexp_predicate_subject(computed)
         # `g` (replace-all) is not a pattern flag — strip it (harmless here).
         var gsplit = split_g_flag(expr.regexp_flags())
         var pattern_flags = gsplit[0]

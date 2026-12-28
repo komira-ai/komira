@@ -168,7 +168,7 @@ def test_put_empty_blob_signs_an_empty_length_slot() raises:
     assert_equal(svc.authorization, EMPTY_GOLDEN)
     var wire = _wire_text(svc.wire)
     assert_true(wire.find("\r\nContent-Length: 0\r\n") > 0, wire)
-    assert_equal(wire.find("content-type"), -1, wire)
+    assert_true("content-type" not in wire, wire)
     assert_true(wire.endswith("\r\n\r\n"), wire)
 
 

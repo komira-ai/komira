@@ -284,6 +284,37 @@ test "packagesUnder: directories holding a file, not tests/, not files at the ro
     try t.expectEqual(@as(usize, 0), (try C.packagesUnder(a, tmp.dir, "nosuch")).len);
 }
 
+test "packagesUnder: a root that cannot be opened is an error, not a tree with no package" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    var tmp = t.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    try touch(tmp.dir, "src");
+    try t.expectError(error.NotDir, C.packagesUnder(a, tmp.dir, "src"));
+}
+
+test "isFile: a file is one, a directory or a missing path is not; a path that cannot be looked up is an error" {
+    var tmp = t.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    try touch(tmp.dir, "src/p/__init__.mojo");
+    try tmp.dir.makePath("src/p/README.md");
+    try t.expect(try C.isFile(tmp.dir, "src/p/__init__.mojo"));
+    try t.expect(!try C.isFile(tmp.dir, "src/p/README.md"));
+    try t.expect(!try C.isFile(tmp.dir, "src/q/README.md"));
+    // A link to itself: the lookup fails (ELOOP), which is no answer to
+    // whether a file is there.
+    try tmp.dir.symLink("loop.md", "src/p/loop.md", .{});
+    try t.expectError(error.SymLinkLoop, C.isFile(tmp.dir, "src/p/loop.md"));
+}
+
+test "readmeRefused: exit 1 is a refusal and 0 is none; exit 2 (a file it cannot read or write) or a signal is the tool failing" {
+    try t.expect(!try C.readmeRefused(.{ .Exited = 0 }));
+    try t.expect(try C.readmeRefused(.{ .Exited = 1 }));
+    try t.expectError(error.ToolFailed, C.readmeRefused(.{ .Exited = 2 }));
+    try t.expectError(error.ToolFailed, C.readmeRefused(.{ .Signal = 9 }));
+}
+
 test "sourcesOf: the .mojo files of a package outside any tests/ directory, sorted" {
     var ar = arena();
     defer ar.deinit();
@@ -300,4 +331,54 @@ test "sourcesOf: the .mojo files of a package outside any tests/ directory, sort
     const want = [_][]const u8{ "src/p/a.mojo", "src/p/b.mojo", "src/p/sub/c.mojo" };
     try t.expectEqual(want.len, fs.len);
     for (want, fs) |w, f| try t.expectEqualStrings(w, f);
+}
+
+/// generate over a package `p` with a README, `tool` the readme tool: the
+/// busybox applets on the test's PATH stand in for it.
+fn generateWith(a: std.mem.Allocator, tmp: *t.TmpDir, tool: []const u8, failure: *[]const u8) !C.Generated {
+    try touch(tmp.dir, "src/p/README.md");
+    const root = try tmp.dir.realpathAlloc(a, ".");
+    const examples = try std.fs.path.join(a, &.{ root, "gen/p.examples" });
+    const out_dir = try std.fs.path.join(a, &.{ root, "gen/p" });
+    return C.generate(a, tmp.dir, tool, "src/p/README.md", "p", out_dir, examples, failure);
+}
+
+test "generate: a tool that passes but writes no examples list fails, naming the list, instead of a README with no example" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    var tmp = t.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    var failure: []const u8 = "";
+    try t.expectError(error.FileNotFound, generateWith(a, &tmp, "true", &failure));
+    const root = try tmp.dir.realpathAlloc(a, ".");
+    try t.expectEqualStrings(try std.fmt.allocPrint(a, "cannot read {s}/gen/p.examples: FileNotFound", .{root}), failure);
+}
+
+test "generate: exit 1 is the README's refusal, with what the tool printed" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    var tmp = t.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    var failure: []const u8 = "";
+    const g = try generateWith(a, &tmp, "false", &failure);
+    try t.expect(g == .refused);
+    try t.expectEqualStrings("", failure);
+}
+
+test "generate: an exit that is neither 0 nor 1, or a tool that cannot be run, fails, saying so" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    var tmp = t.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    var failure: []const u8 = "";
+    // `sh generate ...`: sh cannot open a script named generate.
+    try t.expectError(error.ToolFailed, generateWith(a, &tmp, "sh", &failure));
+    try t.expect(std.mem.startsWith(u8, failure, "the readme tool failed on src/p/README.md (exit "));
+    failure = "";
+    const missing = try std.fs.path.join(a, &.{ try tmp.dir.realpathAlloc(a, "."), "no_tool" });
+    try t.expectError(error.FileNotFound, generateWith(a, &tmp, missing, &failure));
+    try t.expectEqualStrings(try std.fmt.allocPrint(a, "cannot run {s}: FileNotFound", .{missing}), failure);
 }

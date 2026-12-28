@@ -1,0 +1,34 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@komira//tools/build/mojo:readme.bzl", "mojo_readme_example_failure")
+
+# README examples that run with data (test 38): the library lists
+# fixtures/listed.txt in `readme_data`, so each example of its inline README
+# runs in a tree that holds the file at its path from the cell root, as a
+# test's `test_data` is staged, and opens it by that relative path; the
+# examples also show that fixtures/unlisted.txt, beside it in the repository
+# and not listed, is not in that tree. The target must build.
+mojo_library(
+    name = "data",
+    srcs = ["__init__.mojo"],
+    conda = False,
+    readme_data = ["fixtures/listed.txt"],
+)
+
+# An example that opens fixtures/listed.txt, run as a README example of a
+# library that lists no `readme_data`: the file is not in its tree, so the run
+# fails. The target builds only when it does.
+mojo_readme_example_failure(
+    name = "not_listed",
+    example = "failures/read_listed.mojo",
+    expect = "GATED TEST FAILED: tests//functional/readme_examples/data:not_listed:failures/read_listed.mojo (exit 1)",
+)
+
+# An example that opens fixtures/unlisted.txt, run with `readme_data` listing
+# fixtures/listed.txt only: what is staged is what is listed, so the run
+# fails. The target builds only when it does.
+mojo_readme_example_failure(
+    name = "unlisted",
+    example = "failures/read_unlisted.mojo",
+    readme_data = ["fixtures/listed.txt"],
+    expect = "GATED TEST FAILED: tests//functional/readme_examples/data:unlisted:failures/read_unlisted.mojo (exit 1)",
+)

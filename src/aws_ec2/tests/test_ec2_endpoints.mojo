@@ -44,13 +44,19 @@ from aws_ec2.aws_ec2 import (
     EC2CancelSpotInstanceRequestsRequest,
     EC2CreateSecurityGroupRequest,
     EC2DeleteSecurityGroupRequest,
+    EC2DescribeCapacityBlockOfferingsRequest,
+    EC2DescribeCapacityReservationsRequest,
+    EC2DescribeInstanceTypeOfferingsRequest,
+    EC2DescribeInstanceTypesRequest,
     EC2DescribeInstancesRequest,
     EC2DescribeSecurityGroupsRequest,
     EC2DescribeSpotInstanceRequestsRequest,
+    EC2DescribeSpotPriceHistoryRequest,
     EC2DescribeSubnetsRequest,
     EC2DescribeVpcsRequest,
     EC2EndpointConfig,
     EC2Filter,
+    EC2PurchaseCapacityBlockRequest,
     EC2RevokeSecurityGroupIngressRequest,
     EC2RunInstancesRequest,
     EC2TerminateInstancesRequest,
@@ -61,11 +67,17 @@ from aws_ec2.aws_ec2 import (
     resolve_cancel_spot_instance_requests_endpoint,
     resolve_create_security_group_endpoint,
     resolve_delete_security_group_endpoint,
+    resolve_describe_capacity_block_offerings_endpoint,
+    resolve_describe_capacity_reservations_endpoint,
+    resolve_describe_instance_type_offerings_endpoint,
+    resolve_describe_instance_types_endpoint,
     resolve_describe_instances_endpoint,
     resolve_describe_security_groups_endpoint,
     resolve_describe_spot_instance_requests_endpoint,
+    resolve_describe_spot_price_history_endpoint,
     resolve_describe_subnets_endpoint,
     resolve_describe_vpcs_endpoint,
+    resolve_purchase_capacity_block_endpoint,
     resolve_revoke_security_group_ingress_endpoint,
     resolve_run_instances_endpoint,
     resolve_terminate_instances_endpoint,
@@ -176,12 +188,30 @@ def _resolve_all(rules: EndpointRuleSet, config: EC2EndpointConfig) raises -> Re
         )
     )
     others.append(resolve_delete_security_group_endpoint(rules, config, EC2DeleteSecurityGroupRequest()))
+    others.append(
+        resolve_describe_capacity_block_offerings_endpoint(
+            rules, config, EC2DescribeCapacityBlockOfferingsRequest(Int32(24))
+        )
+    )
+    others.append(
+        resolve_describe_capacity_reservations_endpoint(rules, config, EC2DescribeCapacityReservationsRequest())
+    )
+    others.append(
+        resolve_describe_instance_type_offerings_endpoint(rules, config, EC2DescribeInstanceTypeOfferingsRequest())
+    )
+    others.append(resolve_describe_instance_types_endpoint(rules, config, EC2DescribeInstanceTypesRequest()))
     others.append(resolve_describe_security_groups_endpoint(rules, config, EC2DescribeSecurityGroupsRequest()))
     others.append(
         resolve_describe_spot_instance_requests_endpoint(rules, config, EC2DescribeSpotInstanceRequestsRequest())
     )
+    others.append(resolve_describe_spot_price_history_endpoint(rules, config, EC2DescribeSpotPriceHistoryRequest()))
     others.append(resolve_describe_subnets_endpoint(rules, config, EC2DescribeSubnetsRequest()))
     others.append(resolve_describe_vpcs_endpoint(rules, config, EC2DescribeVpcsRequest()))
+    others.append(
+        resolve_purchase_capacity_block_endpoint(
+            rules, config, EC2PurchaseCapacityBlockRequest(String("cbr-0123456789abcdef0"), String("Linux/UNIX"))
+        )
+    )
     others.append(
         resolve_revoke_security_group_ingress_endpoint(rules, config, EC2RevokeSecurityGroupIngressRequest())
     )

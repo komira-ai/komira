@@ -1,0 +1,18 @@
+Count
+5
+sensor	count	level
+a	12	12.5
+b	oops	n/a
+c	7	7
+d	NULL	NULL
+e	3	3.25
+Count
+5
+sensor	count	level_x100
+a	12	1250
+b	NULL	NULL
+c	7	700
+d	NULL	NULL
+e	3	325
+count_sum	level_mean_x100
+22	758

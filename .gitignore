@@ -2,9 +2,15 @@
 /.buckconfig.local
 # zig's cache of a local C/C++ compile (tools/build/mojo/tools/zig_cc_launcher.zig).
 /.zig-cache/
+# The npm tarballs npm.yml's staged tests download from the registry (node/docs/tasks/BUCK, install_from_npmjs).
+/node/docs/tasks/npmjs/
 # The staged set the release workflow writes with `mopm stage` (release/staged_set/BUCK).
 /release/staged_set/*
 !/release/staged_set/BUCK
 # A private list of words the public boundary lint refuses (root BUCK,
 # public_boundary): kept by the repository that passes it, never here.
 /.public_boundary_deny
+
+# Python bytecode
+__pycache__/
+*.pyc

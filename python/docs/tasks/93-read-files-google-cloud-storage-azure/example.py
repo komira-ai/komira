@@ -6,6 +6,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 import komira
+import komira.pl as kpl
 
 
 # A stand-in for Azure Blob Storage on this machine, so the program runs with
@@ -80,8 +81,16 @@ with komira.Session() as s:
     for row in totals.to_arrow().to_pylist():
         print(row)
 
-    # Google Cloud Storage is not read yet: binding a gs:// location is
-    # refused by name.
+    # The frame readers take the same source; the credential is sealed on the
+    # session under its name, and the frame's plan holds only the name the
+    # source is bound under.
+    reports = komira.read_parquet(komira.files("az://reports/2026/*.parquet", credential=sas, endpoint=endpoint), session=s)
+    print(reports.columns)
+    q1 = kpl.scan_parquet(komira.files("az://reports/2026/q1.parquet", credential=sas, endpoint=endpoint), session=s)
+    print(q1.sort("units").collect().to_arrow().to_pylist())
+
+    # Google Cloud Storage is read with komira.GcpToken, an OAuth access
+    # token; an unsigned read of a gs:// location is refused by name.
     try:
         s.add_sql_binding("events", komira.files("gs://events/2026/*.parquet", credential=komira.ANONYMOUS))
     except komira.KomiraError as e:

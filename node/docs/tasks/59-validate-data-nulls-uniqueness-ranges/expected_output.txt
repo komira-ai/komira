@@ -1,0 +1,13 @@
+ok   id is null: 0
+FAIL name is null: 1
+FAIL age is null: 1
+FAIL age outside 0..120: 2
+FAIL id repeated: 1
+id	name	age
+2	Bo	NULL
+3	Di	150
+5	NULL	41
+6	Ed	-2
+id	name	age
+3	Cy	29
+3	Di	150

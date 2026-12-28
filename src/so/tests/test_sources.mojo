@@ -45,6 +45,7 @@ from so import (
     json_binding_bytes,
     parquet_schema_bytes,
     plan_render_text,
+    register_json,
     register_parquet,
     sql_result,
 )
@@ -53,6 +54,21 @@ comptime PARQUET = "src/so/tests/fixtures/two_columns.parquet"
 # A serialized plan: one scan of "/data/orders.orc" (the plan wire's frozen
 # scan example).
 comptime SCAN_PLAN_HEX = "080412a903124c0a200a0161100518052000280030003a00400450005a04756e6974620563656e74730a130a0162100518052001280030003a00400450000a130a0173100d18002001280030003a004004500022d8020af90112f60108c0c2d2f703120a6b6f6d6972612e6f72631a066f7264657273221b0a0a6861735f666f6f74657210051a00200129000000000000000022250a047061746810011a102f646174612f6f72646572732e6f72632000290000000000000000221d0a0c7374726970655f636f756e7410021a0020072900000000000000002a4c0a200a0161100518052000280030003a00400450005a04756e6974620563656e74730a130a0162100518052001280030003a00400450000a130a0173100d18002001280030003a004004500030effdb6f50d38cef5b7f70f420a0803103f180120012801500258d285d8cc04600180010068007008780010011a4c0a200a0161100518052000280030003a00400450005a04756e6974620563656e74730a130a0162100518052001280030003a00400450000a130a0173100d18002001280030003a0040045000200030004000480050015800"
+
+
+def _count(haystack: List[UInt8], needle: String) -> Int:
+    """How many times `needle`'s bytes occur in `haystack`."""
+    var nb = needle.as_bytes()
+    var found = 0
+    for i in range(len(haystack) - len(nb) + 1):
+        var ok = True
+        for j in range(len(nb)):
+            if haystack[i + j] != nb[j]:
+                ok = False
+                break
+        if ok:
+            found += 1
+    return found
 
 
 def _contains(haystack: List[UInt8], needle: String) -> Bool:
@@ -246,6 +262,20 @@ def test_csv_binding() raises:
     assert_false(csv_binding_bytes(path, UInt8(ord(",")), True, True) == base)
 
 
+def test_csv_binding_of_skip_zero_is_the_binding_without_skip() raises:
+    # The same file at skip 0 and 1: the skip-1 binding names "skip" once more (the param),
+    # whatever the scratch path holds.
+    var path = _write(String("plain_dialect.csv"), String("a,b\n1,x\n2,y\n"))
+    var comma = UInt8(ord(","))
+    var base = csv_binding_bytes(path, comma, True, False)
+    assert_true(csv_binding_bytes(path, comma, True, False, 0) == base)
+    # A non-zero skip is part of the scan's identity.
+    # At skip 1 the file's first record is the header, so it reads either way.
+    var skipped = csv_binding_bytes(path, comma, True, False, 1)
+    assert_equal(_count(skipped, String("skip")), _count(base, String("skip")) + 1)
+    assert_false(csv_binding_bytes(path, comma, True, False, 1) == base)
+
+
 def test_csv_binding_missing_file() raises:
     var raised = False
     try:
@@ -270,6 +300,65 @@ def test_json_binding() raises:
         _ = json_binding_bytes(String("/no/such/file.jsonl"))
     except:
         raised = True
+    assert_true(raised)
+
+
+def test_json_array_file_binding_says_format_array() raises:
+    var arr = _write(
+        String("t_arr.json"), String('[{"a":1,"b":"x"},{"a":2,"b":"y"}]')
+    )
+    var bytes = json_binding_bytes(arr)
+    assert_true(_contains(bytes, String("komira.json")))
+    assert_true(_contains(bytes, String("format")))
+    assert_true(_contains(bytes, String("array")))
+    var lines = _write(
+        String("t_lines.jsonl"), String('{"a":1,"b":"x"}\n{"a":2,"b":"y"}\n')
+    )
+    assert_false(_contains(json_binding_bytes(lines), String("format")))
+
+
+def test_select_over_an_array_file_equals_select_over_its_lines_file() raises:
+    var s = Session()
+    var arr = _write(
+        String("e2e_arr.json"),
+        String('[\n {"a":1,"b":"x"},\n {"a":2,"b":"y"},\n {"a":3}\n]\n'),
+    )
+    var lines = _write(
+        String("e2e_lines.jsonl"),
+        String('{"a":1,"b":"x"}\n{"a":2,"b":"y"}\n{"a":3}\n'),
+    )
+    register_json(s, String("arr"), arr)
+    register_json(s, String("lns"), lines)
+    var q = String(" where a >= 1 order by a")
+    var ra = run_sql(s.engine, String("select a, b from arr") + q)
+    var rl = run_sql(s.engine, String("select a, b from lns") + q)
+    assert_true(ra.ok(), "a select over an array file was refused")
+    assert_true(rl.ok(), "a select over a lines file was refused")
+    assert_equal(len(ra.batches), 1)
+    assert_equal(ra.batches[0].num_rows(), 3)
+    assert_equal(rl.batches[0].num_rows(), 3)
+    var aa = ra.batches[0].column_at(0).as_primitive[DType.int64]()
+    var al = rl.batches[0].column_at(0).as_primitive[DType.int64]()
+    for i in range(3):
+        assert_equal(aa.get(i), al.get(i))
+        assert_equal(aa.get(i), Int64(i + 1))
+    var ca = run_sql(s.engine, String("select count(*) as c from arr"))
+    assert_true(ca.ok())
+    assert_equal(
+        ca.batches[0].column_at(0).as_primitive[DType.int64]().get(0),
+        Int64(3),
+    )
+
+
+def test_a_malformed_array_file_is_refused_naming_the_problem() raises:
+    var s = Session()
+    var bad = _write(String("t_bad.json"), String('[{"a":1},'))
+    var raised = False
+    try:
+        register_json(s, String("bad"), bad)
+    except e:
+        raised = True
+        assert_true(String(e).find("json array:") >= 0, String(e))
     assert_true(raised)
 
 
@@ -415,7 +504,11 @@ def main() raises:
     test_parquet_schema_bytes()
     test_csv_binding()
     test_csv_binding_missing_file()
+    test_csv_binding_of_skip_zero_is_the_binding_without_skip()
     test_json_binding()
+    test_json_array_file_binding_says_format_array()
+    test_select_over_an_array_file_equals_select_over_its_lines_file()
+    test_a_malformed_array_file_is_refused_naming_the_problem()
     test_plan_render()
     test_plan_render_refuses_garbage()
     test_sql_result_answers_a_query_with_its_rows()

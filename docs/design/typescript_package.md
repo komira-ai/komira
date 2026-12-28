@@ -2,9 +2,9 @@
 
 Status: design, not built. **EXISTS** names code on `main`. **PROPOSED** is new. Statements the
 author deduced rather than read are marked *(inferred)*. The choices only the owner can make are
-collected under [Decisions for the owner](#decisions-for-the-owner). D2, where the Mojo runtime
-comes from, is ruled. D1, D3 and D4 are open, so until the owner answers them, the npm names below
-are the recommended ones, not settled ones.
+collected under [Decisions for the owner](#decisions-for-the-owner). All four are ruled: D1, the
+npm name, is A (`@komira-ai/komira`); D2, where the Mojo runtime comes from, is D; D3, the first
+release's API, is approved as written; D4, when npm publishing starts, is A.
 
 ## What problem does this solve?
 
@@ -27,14 +27,14 @@ Fixed before this design, and not reopened here:
   stream as the result ([libkomira_run_abi.md](libkomira_run_abi.md)). This design adds no
   libkomira call.
 - **The package is self-contained.** The owner ruled that every language package carries one
-  self-contained native directory: `libkomira`, its native owners and the three Mojo runtime
+  self-contained native directory: `libkomira` (its native owners linked in, one file like macOS) and the three Mojo runtime
   libraries (`libKGENCompilerRTShared`, `libAsyncRTRuntimeGlobals`, `libMSupportGlobals`), which
   loads from any location with nothing installed beyond the host's system C and C++ libraries.
   The owner also ruled that komira may redistribute those libraries. Their licence files and
   notice are the wheel's (§3).
   - The directory is one build output, the self-contained directory of the libkomira target
     (`//src/so:libkomira[dist]`). The wheel is its first user: `//python:komira_wheel` copies it whole
-    to `komira/_lib/`, with `libkomira.so` at the top and the native owners and the three Mojo runtime
+    to `komira/_lib/`, with `libkomira.so` at the top (the native owners are linked into it) and the three Mojo runtime
     libraries in `lib/`, and requires no distribution of Modular's ([python/BUCK](../../python/BUCK),
     komira-ai/komira#2139, komira-ai/komira#2151).
   - The npm platform packages copy the same directory (§3).
@@ -48,20 +48,25 @@ Fixed before this design, and not reopened here:
 
 ### The addon
 
-- **EXISTS** [node/komira_addon.c](../../node/komira_addon.c) (1059 lines) is a Node-API addon in C, with
-  its Arrow import in [node/arrow_import.c](../../node/arrow_import.c).
+- **EXISTS** [node/komira_addon.c](../../node/komira_addon.c) is a Node-API addon in C, with
+  its Arrow import in [node/arrow_import.c](../../node/arrow_import.c); the addon's comment names
+  the other C files it is made of.
   - It defines `NAPI_VERSION 8` and uses `NAPI_MODULE_INIT`, so it is context-aware. Its function
     table is process-wide, and a worker thread shares it (the comment at the table). `:thread_test`
     loads it in worker threads.
-  - It exports thirteen functions: `load`, `abiVersion`, `newSession`, `freeSession`,
-    `registerParquet`, `parquetSchema`, `planRender`, `sql`, `sessionStats`, and the Arrow import's
-    `importArrowStream`, `arrowSchema`, `arrowNextBatch` and `arrowClose` (below).
+  - It exports `load`, `abiVersion`, `newSession`, `freeSession`, `registerParquet`,
+    `parquetSchema`, `planRender`, `sql`, `addSqlBinding`, `sessionStats`, the calls a frame needs
+    (`bindSource`, `planStream`, `planStreamRun`, `parquetSource`, `csvBinding`, `jsonBinding` and
+    `sealCredential`), and the Arrow import's `importArrowStream`, `arrowSchema`, `arrowNextBatch`
+    and `arrowClose` (below). [node/README.md](../../node/README.md) lists each with what it does.
 - **How it binds libkomira.** `load(path)` opens the library with `dlopen(RTLD_NOW | RTLD_LOCAL)`
   and requires `komira_abi_version()` major 1. It then resolves seven symbols by name, and a
   missing one is named in a `KOMIRA_MISSING_SYMBOL` error. It also resolves
   `komira_sql_stream` (1.3), `komira_ctx_new_with_options` (1.4), `komira_last_error_code` and `komira_last_error_step`
-  (1.7): each is required when the library's minor includes it and may be missing from an older
-  library, where `sql` and options are refused naming both versions and a refusal has no code or step.
+  (1.7), `komira_plan_stream` (1.8), `komira_add_sql_binding` (1.10), `komira_parquet_source` (1.11)
+  and `komira_plan_stream_run` (1.12): each is required when the library's minor includes it and may
+  be missing from an older library, where the call that needs it is refused naming both versions
+  and a refusal has no code or step.
   - The library is never `dlclose`d, because the Mojo runtime cannot be unloaded.
   - There is one library per process: loading the same path again does nothing, and loading
     another path is refused.
@@ -86,14 +91,17 @@ Fixed before this design, and not reopened here:
   table gives the code. Misuse of the addon
   throws an error with a `code` and no `status`: `KOMIRA_ARG`, `KOMIRA_NOT_LOADED`,
   `KOMIRA_SESSION_FREED`, `KOMIRA_LOAD_FAILED`, `KOMIRA_ABI_MISMATCH`, `KOMIRA_MISSING_SYMBOL`,
-  `KOMIRA_LOADED`, and from `newSession` `KOMIRA_ABI_TOO_OLD` and `KOMIRA_CTX_REFUSED`, and from `sql`
-  `KOMIRA_ABI_TOO_OLD`.
+  `KOMIRA_LOADED`, and from `newSession` `KOMIRA_ABI_TOO_OLD` and `KOMIRA_CTX_REFUSED`, and from a
+  call that needs a newer minor than the library's (`sql`, `planStream`, `planStreamRun`,
+  `parquetSource`, `sealCredential`, `addSqlBinding`, `bindSource`) `KOMIRA_ABI_TOO_OLD`.
 - **`sql`.** `sql(session, text)` runs `komira_sql_stream` on the session thread into a zeroed
   stream and drains it there (step 1 of [Arrow: from the C stream to
   JavaScript](#arrow-from-the-c-stream-to-javascript)). Its Promise resolves with the drained result
   the Arrow import's calls read, which needs no context, so it reads after `freeSession`.
-- **Calls it does not bind.** `komira_csv_binding` and `komira_json_binding` have no function in
-  the addon, nor do `komira_sql_stream_run`'s run handle and `komira_plan_stream`.
+- **Calls it does not bind.** `komira_register_csv`, `komira_register_json`,
+  `komira_register_arrow_stream`, `komira_arrow_binding` and `komira_sql_stream_run` have no function
+  in the addon; the run
+  handle serves `planStreamRun` only. Nor has `komira_orc_binding`.
 - **EXISTS** The Arrow import of [Arrow: from the C stream to
   JavaScript](#arrow-from-the-c-stream-to-javascript), steps 1 to 3, over the stream
   `komira_sql_stream` fills (drained on the session thread) and over a stream handed to
@@ -107,7 +115,7 @@ Fixed before this design, and not reopened here:
 
 ### Tests and CI
 
-- **EXISTS** [node/BUCK](../../node/BUCK) has five `node_binding_test` targets.
+- **EXISTS** [node/BUCK](../../node/BUCK) has these `node_binding_test` targets, among others.
   - `:load_test` runs [load.test.mjs](../../node/load.test.mjs) and
     [capacity.test.mjs](../../node/capacity.test.mjs). They cover the load refusals, using
     stand-ins built from [tests/fake_libkomira.c](../../node/tests/fake_libkomira.c): ABI 2.0,
@@ -132,6 +140,11 @@ Fixed before this design, and not reopened here:
     with their codes and steps) and over a stand-in of ABI 1.9
     ([tests/fake_sql.c](../../node/tests/fake_sql.c)) whose `komira_sql_stream` answers fixed
     queries.
+  - `:plan_test` runs [plan.test.mjs](../../node/plan.test.mjs) and
+    [plan_abi.test.mjs](../../node/plan_abi.test.mjs) over the same stand-in at ABI 1.12 and 1.9:
+    plans run to Arrow results, a run cancelled by an `AbortSignal` and its progress given to a
+    callback, the run handle freed once per call, the source bindings, a credential sealed, and the
+    calls a library of 1.9 lacks refused naming both versions.
 - **EXISTS** The tests are in the pull request's check set (`ci/roots/komira/node:*`).
   - `node_binding_test` runs `node --test` as a build action, under `env -i`, with no network.
   - It passes only if TAP reports tests, all passed, and none skipped
@@ -147,7 +160,7 @@ Fixed before this design, and not reopened here:
 ### Toolchain
 
 - **EXISTS** Node 24.21.0 pinned for every node rule on linux-x64 (`third_party/node/pins.bzl`).
-  The install test of §5 also has 22.23.5 and 26.13.1 (`:node_22`, `:node_26`), and npm 11.20.0
+  The install test of §5 also has 22.23.5 and 26.13.1 (`:node_22`, `:node_26`), and npm 11.21.3
   (`:npm`), visible to `//node` alone; the macOS install test has the same three lines' darwin-arm64
   archives (`NODE_MACOS`: `:node_22_macos_arm64`, `:node_macos_arm64`, `:node_26_macos_arm64`).
   The 24.21.0 one is also `NODE_DARWIN_ARM64`, which `//third_party/node:node_runtime` stages beside
@@ -161,7 +174,9 @@ Fixed before this design, and not reopened here:
     (`:node_macos_arm64`, `:node_22_macos_arm64`, `:node_26_macos_arm64`), unpacked and run by the
     macOS build of `node_act` on a macOS worker, for the macOS install test alone, and the addon
     linked for the target platform's OS (`target_os`: Mach-O with `-undefined dynamic_lookup` on
-    macOS). linux-arm64 has neither a
+    macOS). On both, the loader check of `c_shared_lib` fails the build when the addon leaves a
+    name other than `napi_*` or `node_api_*` for `node` to define, and `//node:komira_addon_macho`
+    links the macOS addon in the pull request check. linux-arm64 has neither a
     Node pin nor a registered build platform (`tools/build/platforms/table.bzl`,
     `komira-limit:linux-arm64-unregistered`).
 - **EXISTS** The Node rules also hold `npm_modules` (an offline `npm ci --ignore-scripts` from a
@@ -179,23 +194,25 @@ Fixed before this design, and not reopened here:
 
 ### Release state
 
-- **Nothing is released.** **EXISTS** The package of parts 3 and 4 (below, "Where the work lands"):
-  `node/package.json` (`"private": true`, named by D1's option A as a placeholder), the TypeScript
+- **Published from `main`.** **EXISTS** The package of parts 3 and 4 (below, "Where the work lands"):
+  `node/package.json` (`"private": true`, named `@komira-ai/komira` as D1 ruled), the TypeScript
   sources in `node/src/`, `Session.sql` and `Result` among them, and the `.js` and `.d.ts` files
   `//node:dist` compiles from them. The private Arrow import of part 2
-  (`node/src/arrow_import.ts`) is one of those sources, read by `Result`. Nothing is published:
+  (`node/src/arrow_import.ts`) is one of those sources, read by `Result`.
   `.github/workflows/npm.yml` (§4) builds the release set and runs the install test on every push to
-  `main`, and its publish job stays off until the owner's go (D4), which is the change of
-  `release/npm_publish.txt` to `publish: on`.
+  `main`, and publishes it: the owner's go (D4, ruled A) was the change of `release/npm_publish.txt`
+  to `publish: on` in the pull request where `sql` first worked from the installed package on Linux
+  and on macOS.
 
 ### The library under it
 
-- **EXISTS** `libkomira` is at ABI 1.10, with twenty-six exports
+- **EXISTS** `libkomira` is at ABI 1.17, with the exports of its golden
   ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)).
   - `komira_sql_stream` (1.3) runs SQL text and answers an Arrow C stream.
     `komira_sql_stream_run` (1.6) runs it under a run handle that another thread cancels
     (`komira_run_cancel`, status -6) and reads the progress of (`komira_run_progress`).
   - `komira_plan_stream` (1.8) runs a serialized logical plan and answers the same way.
+    `komira_plan_stream_run` (1.12) runs it under a run handle, as `komira_sql_stream_run` runs SQL.
   - `komira_ctx_new_with_options` (1.4) creates a context with the engine's worker count and
     memory budget as arguments (0 is the host's own value).
   - `komira_register_csv` and `komira_register_json` (1.5) bind a CSV or newline-delimited JSON
@@ -206,8 +223,20 @@ Fixed before this design, and not reopened here:
     memory and registers it by name, replacing a table of that name; it releases the stream.
   - `komira_add_sql_binding` (1.10) binds a table name to the protobuf bytes of a
     `WireBoundSource` (a Parquet location), replacing a table of that name.
-  - On linux-x86_64 it is 3.8 MB, with run path `$ORIGIN/lib:$ORIGIN`, and its eleven native owners
-    sit in `lib/` beside it ([src/so/README.md](../../src/so/README.md)).
+  - `komira_parquet_source` (1.11) answers the `WireParquetSource` of the Parquet files a glob or
+    a directory names: the sorted files, their schema and their Hive partition columns.
+  - `komira_arrow_binding` (1.13) answers the scan binding of an Arrow IPC file, as
+    `komira_json_binding` does for a JSON Lines file. The addon does not bind it.
+  - `komira_bind_source` (1.14) is `komira_add_sql_binding` under the name of what it does; a
+    plan's Parquet scan reads the source by that name (`WireParquetSource.bound_source`).
+  - `komira_bound_source` (1.15) answers the `WireParquetSource` of a table bound that way, with
+    its keys, schema and that name. The addon does not bind it.
+  - `komira_orc_binding` (1.16) answers the scan binding of an ORC file, the one SQL's
+    `read_orc('path')` scans. The addon does not bind it.
+  - `komira_csv_binding_with_skip` (1.17) is `komira_csv_binding` for a CSV file whose first
+    `skip` lines are not data; `skip` is an `int64_t`.
+  - On linux-x86_64 it is one file with its native owners' C linked in, as on macOS, with run path
+    `$ORIGIN/lib:$ORIGIN`; its size is in the table of [src/so/README.md](../../src/so/README.md).
   - It needs the three Mojo runtime libraries at load time: `libKGENCompilerRTShared`,
     `libAsyncRTRuntimeGlobals` and `libMSupportGlobals`
     ([mojo_runtime_pypi_vs_conda.md](mojo_runtime_pypi_vs_conda.md)). The self-contained directory
@@ -224,7 +253,7 @@ decision 3). The names are the same words in camelCase
 behaviour is the same except where Node's idiom differs, as noted in each item.
 
 ```ts
-import * as km from "@komira-ai/komira";          // the name is decision D1
+import * as km from "@komira-ai/komira";          // the name D1 ruled
 
 await using s = new km.Session({ threads: 8 });
 await s.registerParquet("trips", "data/trips.parquet");
@@ -243,6 +272,9 @@ The package exports these names and nothing else. The test `exports_test` holds 
 | `session.registerParquet(name, path): Promise<void>` | `komira_register_parquet`. `path` is a `string` or a `file:` `URL`. A relative path resolves against the working directory when the call is made, as Node's `fs` does, and `~` is not expanded. Registering a name again replaces it |
 | `session.registerCsv(name, path, options?)`, `session.registerNdjson(name, path)` | CSV and newline-delimited JSON. They arrive with libkomira calls that register those formats by name. No design has those calls yet: [libkomira_run_abi.md](libkomira_run_abi.md) §7 says only "the later source calls", and today's `komira_csv_binding` and `komira_json_binding` return bindings, not registrations. The CSV options are the ones `komira_csv_binding` takes: `{ delimiter?: string, header?: boolean, allVarchar?: boolean }` |
 | `session.sql(query): Promise<Result>` | runs one SQL statement through `komira_sql_stream`. **The official door of the first release**. A later second argument, `sql(query, bindings?)`, binds sources for one statement ([credentials_and_writes.md](credentials_and_writes.md) decision 12) |
+| `session.addSqlBinding(name, source): Promise<void>` | binds a SQL name to a `files` source, replacing a table of that name, as Python's `add_sql_binding` (decision 12 of [credentials_and_writes.md](credentials_and_writes.md)). On the session's thread the source's credential is sealed under its name (`komira_credential_add`, `_set`, `_seal`), then `komira_add_sql_binding` (ABI 1.10) binds the `WireBoundSource` bytes, which carry the credential's name and never a value. A refusal rejects with the library's `KomiraError`, step `bind`, naming no secret |
+| `files(location, options?): FileSource` | Parquet files at a local path or glob, or at an `s3://`, `gs://` or `az://` location, as Python's `komira.files`. The options are `{ credential?, endpoint?, region?, urlStyle? }`; `credential` defaults to `AMBIENT`. A local path resolves as `registerParquet`'s does. A credential of another store, or a credential or setting on a local path, is a `RangeError` |
+| `AwsKeys`, `AwsProfile`, `GcpServiceAccount`, `GcpToken`, `AzureKey`, `AzureSas`, `AMBIENT`, `ANONYMOUS` | the credentials, as Python's: `new AwsKeys(name, { keyId, secret, sessionToken? })` and so on, the options in camelCase, and the two built-in values. The type they share is `Credential`. A credential's fields are held off the object, so it has no own property; `String` and `util.inspect` show each secret as `<set>`, and `JSON.stringify` gives `{}` |
 | `session.close()`, `session.closed`, `session[Symbol.dispose]()`, `session[Symbol.asyncDispose]()` | closing is idempotent, and `using` / `await using` close the session |
 | `Result` | the answer of one `sql` call: `toArrow(): Promise<Table>`, and `[Symbol.asyncIterator]()`, which yields `apache-arrow` `RecordBatch`es |
 | `sql(query)`, `registerParquet(name, path)` | the same calls on a default session (below) |
@@ -369,9 +401,13 @@ every buffer, and it would put an IPC writer in C beside the engine's own.
 ### Cancellation
 
 The first release has no cancel, and its README says so. libkomira has one since ABI 1.6: a run
-handle passed to `komira_sql_stream_run`, cancelled by `komira_run_cancel` from any thread, and a
-cancelled run returns `KOMIRA_ERR_CANCELLED` (-6) ([libkomira_run_abi.md](libkomira_run_abi.md)
-§10). The addon does not bind it yet.
+handle passed to `komira_sql_stream_run` (and, since 1.12, `komira_plan_stream_run`), cancelled by
+`komira_run_cancel` from any thread, and a cancelled run returns `KOMIRA_ERR_CANCELLED` (-6)
+([libkomira_run_abi.md](libkomira_run_abi.md) §10). The addon binds it for plans: its
+`planStreamRun` cancels the run when an `AbortSignal` aborts and gives a callback the run's
+progress ([node/README.md](../../node/README.md#cancel-and-progress)). The package offers it on a
+lazy frame's terminal, `collect({ signal, progress })`
+([node/README.md](../../node/README.md#lazy-frames)); `sql` does not take it yet.
 
 An `AbortSignal` that only rejected the promise would leave the engine running and holding the
 session's thread, so it is not offered.
@@ -381,19 +417,28 @@ session's thread, so it is not offered.
 
 ### Explicitly later
 
-- **A DataFrame-style builder.** The matrix already names its surface: `ts_polars`, polars-shaped
-  (`tests/surface_capability_matrix.bzl`). It builds a `WirePlanEnvelope` and submits it through
-  `komira_plan_stream`, as the Python surfaces do. It needs a TypeScript encoder of
-  `komira.plan.v1`, shared with the Excel SDK.
+- **The rest of the DataFrame-style builder.** Its first verbs are in the package: the readers
+  `scanParquet`, `scanCsv` and `scanNdjson`; `filter`, `select`, `withColumns`, `sort`, `head`,
+  `limit`, `unique`, `dropNulls`, `unpivot`, `groupBy` with `agg` and `len`, `join` of every kind and
+  `concat`; `Expr.cast` with its
+  `DataType`s, `over` and the window functions, the `str` and `dt` namespaces, `when`, `coalesce`,
+  `concatString`, `date`, `fillNull`, `isIn` and the math functions; `collect`, which builds a
+  `WirePlanEnvelope` with the TypeScript encoder of
+  `komira.plan.v1` (`node/src/plan_wire.ts`, to be shared with the Excel SDK) and submits it
+  through `komira_plan_stream_run`, as the Python surfaces do (the `ts_polars` cells of
+  `tests/surface_capability_matrix.bzl`); and `sinkCSV`, `sinkParquet` and `sinkNdJson`, which
+  submit the same envelope with a write target and resolve with the rows written. `scanParquet`
+  reads an object store by a `files` source or by `cloudOptions`. The other nodejs-polars verbs (`pivot`, `tail`,
+  `quantile`, `explode`, ...) follow.
 - **The Excel SDK** (§6).
 - **UDFs written in TypeScript.** They run in Node worker processes, the `komira/node` runtime of
   [udf_runtime_interface.md](udf_runtime_interface.md), never in the engine's process or in an
   isolate. The plan door refuses an envelope with UDFs by name until then.
 - **Remote jobs.** These submit an `OptimizedPlan` to a job manager, after its codec exists
   ([optimized_plan.md](optimized_plan.md)).
-- **Also later:** object stores and credentials, bound as in every SDK
-  (`s.addSqlBinding(name, source)`, and `s.sql(query, { orders_table })` for one statement,
-  [credentials_and_writes.md](credentials_and_writes.md) decision 12); writes; progress; `explain()`
+- **Also later:** a source bound for one statement, `s.sql(query, { orders_table })`
+  ([credentials_and_writes.md](credentials_and_writes.md) decision 12; `s.addSqlBinding(name,
+  source)` binds one to the session, above); writes; progress; `explain()`
   through `komira_plan_render`.
 
 ## 3. Packaging
@@ -408,7 +453,7 @@ the host.
 | package (decision D1) | holds | `os` / `cpu` / `libc` |
 |---|---|---|
 | `@komira-ai/komira` | the compiled JavaScript, `.d.ts` types, `README.md`, `LICENSE`, `NOTICE` | none |
-| `@komira-ai/komira-linux-x64-gnu` | `komira_addon.node` and the self-contained native directory: `libkomira.so`, the eleven native owners and the three Mojo runtime libraries, laid out as the directory lays them out; the licence files | `linux` / `x64` / `glibc` |
+| `@komira-ai/komira-linux-x64-gnu` | `komira_addon.node` and the self-contained native directory: `libkomira.so` (its native owners linked in) and the three Mojo runtime libraries, laid out as the directory lays them out; the licence files | `linux` / `x64` / `glibc` |
 | `@komira-ai/komira-linux-arm64-gnu` | the same, for aarch64 | `linux` / `arm64` / `glibc` |
 | `@komira-ai/komira-darwin-arm64` | `komira_addon.node` and the directory, with `libkomira.dylib`; the licence files | `darwin` / `arm64` |
 
@@ -428,7 +473,7 @@ the host.
   install scripts by default, `--ignore-scripts` skips them, and the files would come from
   somewhere no test of the package ran.
 - **Size.** A platform package is about 6 MB unpacked on linux-x64: the library is 3.5 MB, the
-  owners 0.5 MB and the three runtime libraries about 2 MB *(inferred: the first two from the
+  owners 0.5 MB (they are now linked into the library, not shipped beside it) and the three runtime libraries about 2 MB *(inferred: the first two from the
   linux-x86_64 table of [src/so/README.md](../../src/so/README.md), the third from the sizes in
   [mojo_runtime_pypi_vs_conda.md](mojo_runtime_pypi_vs_conda.md); nothing has been packed)*.
 
@@ -472,7 +517,7 @@ the host.
   2. it loads `komira_addon.node` from that directory;
   3. it calls the addon's `load` with the path of `libkomira` in the copied directory.
 - The directory loads from any location with nothing else installed: the library's run path
-  (`$ORIGIN/lib:$ORIGIN`, `@loader_path/lib` on macOS) finds its owners and the three runtime
+  (`$ORIGIN/lib:$ORIGIN`, `@loader_path/lib` on macOS) finds the three runtime
   libraries inside it. That is the directory's own property, and its own test in the change that
   builds it holds it. The npm package adds no preload, no search for a runtime, and no second
   directory.
@@ -524,7 +569,7 @@ is under [D2](#d2-where-the-mojo-runtime-comes-from). What follows from the ruli
   and its License-Expression is `Apache-2.0 AND LicenseRef-Modular-Proprietary`
   ([python/README.md](../../python/README.md)). The npm package rule copies the wheel's licence files
   rather than keeping a second set.
-- `NOTICE` reproduces the notices of snappy, Brotli and libc++, which are inside the native owners
+- `NOTICE` reproduces the notices of snappy, Brotli and libc++, which are inside libkomira's linked-in native owners
   ([wheel_licence_audit.md](wheel_licence_audit.md)), and its last section is on the Mojo runtime
   libraries the wheel carries. Whatever `NOTICE` holds, the npm packages copy. No npm change edits
   `NOTICE`.
@@ -565,7 +610,7 @@ top-level `pypi.yml` and the macOS arm64 wheel by `pypi-macos-arm64.yml`, each t
     `NOTICE`.
   - Its native input is the self-contained directory of the libkomira target, the one the wheel
     copies. The rule takes the directory as one input and copies it
-    whole; it never assembles the library, owners and runtime from separate targets.
+    whole; it never assembles the library and runtime from separate targets.
   - It reads the tarball back. The ELF policy of `wheel_file` for that directory
     (`DIST_NATIVE_NEEDS` in [packaged.bzl](../../tools/build/package/libkomira/packaged.bzl), which python/BUCK and node/BUCK load) applies to the platform packages: the glibc floor; every run path at
     `$ORIGIN` or under it; every NEEDED a member or a system library, so the three runtime
@@ -607,7 +652,7 @@ top-level `pypi.yml` and the macOS arm64 wheel by `pypi-macos-arm64.yml`, each t
 ### The workflow
 
 A top-level `.github/workflows/npm.yml` (**EXISTS**, [docs/ci.md](../ci.md#npmyml-publishing-the-npm-packages);
-its publish job is gated off until D4's go, by `release/npm_publish.txt`). Trusted publishing names a
+its publish job runs while `release/npm_publish.txt` says `publish: on`, which it does since D4's go). Trusted publishing names a
 workflow file, so publishing has a file of its own, as PyPI does. It runs on push to `main` and has
 `permissions: {}` at the top. Its jobs:
 
@@ -621,21 +666,31 @@ workflow file, so publishing has a file of its own, as PyPI does. It runs on pus
      the install test it then builds from the same stamp installs tarballs the farm builds, which are
      those bytes because the tarballs are reproducible.
 3. **publish** (environment `npm`, `contents: read` and `id-token: write`, no token). Each
-   platform tarball first, then the main package, with `npm publish <file> --access public`.
+   platform tarball first, then the main package, with `npm publish <file> --access public --tag next`:
+   the version is staged under `next`, and `latest` moves to it only in step 5.
    - Trusted publishing exchanges the job's OIDC token, so no `NPM_TOKEN` exists anywhere.
    - Provenance is generated automatically for a public repository and a public package.
    - The CLI must be npm 11.5.1 or later, under Node 22.14 or later (npm's trusted-publishing page,
      read 2026-11-20).
    - The CLI is a pin, by URL and SHA-256 (rule B10). It is the npm tarball from the registry, run
      by the pinned Node, and visible only to the install test's target. **EXISTS**:
-     `//third_party/node:npm`, npm 11.20.0 (the npm Node 26.13.1 bundles), which
-     `//node:install_test` runs.
+     `//third_party/node:npm`, npm 11.21.3 (11.21.0 is the first npm whose `npm dist-tag` takes the
+     OIDC token, which step 5 needs), which `//node:install_test` runs.
 4. **smoke** (no identity): one named Zig tool, `//release/ci:npm_smoke` (**EXISTS**), run as one
    step (rule B4).
    - It installs the exact version from the registry into an empty directory, compares each
      package's `integrity` with `npm_set.json`, and runs `SELECT 1`. There is no step between the
      install and the query.
    - This job is the one place a test reaches the network, and it reaches only the npm registry.
+5. **staged tests, then promote** (**EXISTS**; [docs/ci.md, Staged, then latest](../ci.md#staged-then-latest)).
+   - `staged-test` and `staged-test-macos-arm64` download every package of the published set from
+     the registry by name (`npm_smoke fetch`, held to `npm_set.json`) and run every TypeScript task
+     example against those bytes on the farm, on Linux and on a macOS worker
+     (`//node/docs/tasks:install_from_npmjs`, `:install_from_npmjs_macos_arm64`).
+   - `promote` (environment `npm`, `id-token: write`) then moves `latest` of each package to the
+     version with `npm dist-tag add` (`npm_smoke promote`); it never moves `latest` back.
+   - npm's staged publishing (`npm stage publish`) is not used: a staged version cannot be
+     installed or tagged until a maintainer approves it with 2FA, and OIDC cannot approve.
 
 How it holds the rules:
 - Hosted runners only, every action pinned by SHA, no `pull_request_target`, actionlint clean
@@ -781,8 +836,9 @@ and copies none of them.
   negative case of rule T15.
 - **The matrix.** The `sql` cells of `tests/surface_capability_matrix.bzl` are filled by the
   per-capability tests of `src/tests/e2e/sql_e2e`, which run each case through `so.sql_result`, the
-  call libkomira's `komira_sql_stream` wraps. The Python runner's targets can fill a cell once the
-  matrix lint counts a Python test as a test. The Node runner checks the binding, not a new surface: SQL is one surface,
+  call libkomira's `komira_sql_stream` wraps. The matrix lint counts a `py_test` or
+  `python_binding_test` as a test, as the pandas and polars cells' tests (`src/tests/e2e/pandas_e2e`,
+  `polars_e2e`) are. The Node runner checks the binding, not a new surface: SQL is one surface,
   however it is reached. The `ts_polars` and `excel` cells are filled by those SDKs.
 
 ## 6. The Excel SDK
@@ -816,9 +872,9 @@ Where the port differs, and why:
 3. **Inputs are named tables or literals.** A range is a table the host registers, and a cell value
    is a literal in the plan. The earlier in-memory bindings to batches had no wire form, and the
    wire already carries named scan bindings.
-4. **The SDK needs a TypeScript encoder of `komira.plan.v1`.** It is generated from
-   `src/plan_proto/plan.proto` with its goldens (rule T19), and it is shared with the `ts_polars`
-   builder. New expression arms on the wire are additive (rule B8).
+4. **The SDK needs a TypeScript encoder of `komira.plan.v1`.** The `ts_polars` builder's,
+   `node/src/plan_wire.ts`, is shared with it: a table of the messages it writes, held field by
+   field to `src/plan_proto/plan.proto` by its test, and held to the plan goldens (rule T19). New expression arms on the wire are additive (rule B8).
 5. **Excel semantics are engine work.** Some answers differ from SQL's. Excel `UPPER` folds `ß` to
    `SS`, where DuckDB's maps one code point to one. These functions are plan expressions with Excel
    behaviour, never a reused SQL kernel. How a result column carries an error value is decided with
@@ -835,6 +891,9 @@ Where the port differs, and why:
 ## Decisions for the owner
 
 ### D1. The npm name
+
+**Ruled: A.** `npm install @komira-ai/komira`, with the platform packages
+`@komira-ai/komira-<platform>`. The rest of this section records the options compared.
 
 This is one question: the install line.
 
@@ -877,6 +936,8 @@ What a user learns: `npm install @komira-ai/komira`, and nothing else.
 
 ### D3. The public API of the first release
 
+**Ruled: approved as written.**
+
 The names and behaviour of §2:
 - asynchronous calls, with a native thread per session;
 - the default session per environment;
@@ -891,7 +952,12 @@ Recommendation: approve as written. The CSV and NDJSON names should be the Pytho
 
 ### D4. When npm publishing starts
 
-The owner gave the go for PyPI releases from the workflow. npm has no go yet.
+**Ruled: A.** `npm.yml` publishes on every push to `main` from the first version in which `sql`
+works. The go is the reviewed change of `release/npm_publish.txt` from `publish: off` to
+`publish: on`, made in the pull request where `sql` first works from the installed package on Linux
+and on macOS. The rest of this section records the options compared.
+
+The owner gave the go for PyPI releases from the workflow.
 - Option A: publish from `npm.yml` on every push to `main`, from the first version in which `sql`
   works.
 - Option B: publish before then, as Python's release 1 does, with no query call.
@@ -905,7 +971,7 @@ Whichever option is ruled, the go itself is one reviewed change: `release/npm_pu
 
 ## What must always hold?
 
-- The packages carry the self-contained native directory (`libkomira`, its native owners and the
+- The packages carry the self-contained native directory (`libkomira`, with its native owners linked in, and the
   three Mojo runtime libraries), the addon, the licence files and the compiled JavaScript, and no
   other file of Modular's distribution.
 - `npm install` is the only step. Nothing is downloaded after it, at install time or at run time.

@@ -40,6 +40,11 @@
 #     under a taken name answers the second file (it used to keep the first).
 #   * test_each_refusal_is_named_word_for_word: every refusal of the module,
 #     exact text, and none binds the name.
+#   * test_csv_and_json_object_locations_are_refused_by_name: an object whose
+#     last segment ends .csv, .json, .jsonl or .ndjson (in any case, after one
+#     of .gz, .zst, .lz4, with a glob, or on Azure) is BIND_SOURCE_UNSUPPORTED
+#     naming CSV or JSON, before the credential is looked at; .csv.bz2, a
+#     glob with no extension and a bucket with no key are not that refusal.
 #   * test_no_refusal_carries_a_secret: with a known key id, secret, account
 #     key and SAS sealed, no refusal text holds any of them, and a location
 #     with user information is refused without being echoed; Azure's
@@ -77,6 +82,7 @@ from sdk_exec.run_control import RunControl
 
 from komira_test_fake_azure import FakeAzureConnector
 from komira_test_fake_s3 import FakeS3Connector
+from objectstore_gcs import FakeGcsStorageBackend
 from so import (
     KOMIRA_BIND_SESSION,
     KOMIRA_CRED_AWS_KEYS,
@@ -90,6 +96,7 @@ from so import (
     KOMIRA_FIELD_SAS,
     KOMIRA_FIELD_SECRET,
     KOMIRA_STEP_BIND,
+    GcsAccess,
     Session,
     StoreConnectors,
     add_sql_binding_with,
@@ -98,7 +105,7 @@ from so import (
 )
 
 comptime _Connectors = StoreConnectors[
-    FakeS3Connector, FakeAzureConnector, FixedClock
+    FakeS3Connector, FakeAzureConnector, FakeGcsStorageBackend, FixedClock
 ]
 
 comptime _RIGHT_KEY = "AKIDRIGHT"
@@ -171,8 +178,15 @@ def _mk_azure() raises -> FakeAzureConnector:
     return c^
 
 
+def _mk_gcs(access: GcsAccess) raises -> FakeGcsStorageBackend:
+    """An empty bucket: the gs:// binding is test_gcs_binding's."""
+    return FakeGcsStorageBackend()
+
+
 def _connectors() -> _Connectors:
-    return _Connectors(_mk_s3, _mk_s3, _mk_azure, _mk_azure, FixedClock(1790000000))
+    return _Connectors(
+        _mk_s3, _mk_s3, _mk_azure, _mk_azure, _mk_gcs, FixedClock(1790000000)
+    )
 
 
 # ---- the session -------------------------------------------------------------
@@ -453,14 +467,16 @@ def test_each_refusal_is_named_word_for_word() raises:
         "BIND_SOURCE_MALFORMED: add_sql_binding name=t: the source names no kind",
     )
     assert_equal(
-        _refused(s, "t", _source("gs://lake/t/a.parquet", "s3-etl")),
+        _refused(s, "t", _source("hdfs://lake/t/a.parquet", "s3-etl")),
         "STORAGE_URL_REFUSED: add_sql_binding name=t: no store of this library"
-        " reads 'gs://' locations; s3:// and az:// (abfs://, abfss://) are read",
+        " reads 'hdfs://' locations; s3://, gs:// and az:// (abfs://, abfss://)"
+        " are read",
     )
     assert_equal(
         _refused(s, "t", _source("https://example.com/a.parquet", "s3-etl")),
         "STORAGE_URL_REFUSED: add_sql_binding name=t: no store of this library"
-        " reads 'https://' locations; s3:// and az:// (abfs://, abfss://) are read",
+        " reads 'https://' locations; s3://, gs:// and az:// (abfs://, abfss://)"
+        " are read",
     )
     assert_equal(
         _refused(s, "t", _source("s3://lake/t/a.parquet?x=1", "s3-etl", "", "us-east-1")),
@@ -554,6 +570,91 @@ def test_each_refusal_is_named_word_for_word() raises:
         " endpoint, region or addressing",
     )
     # None of them bound the name.
+    assert_equal(_sql_refusal(s, "SELECT * FROM t").startswith("bind: "), True)
+
+
+def _mk_s3_with_text_names() raises -> FakeS3Connector:
+    """Bucket `lake` as `_mk_s3` has it, and Parquet objects at keys that end
+    like a compressed CSV (`t/x.csv.bz2`) and in a glob's `part-` prefix."""
+    var c = _mk_s3()
+    c.seed_bytes("t/x.csv.bz2", _bytes_c())
+    c.seed_bytes("p/part-1", _bytes_b())
+    return c^
+
+
+def test_csv_and_json_object_locations_are_refused_by_name() raises:
+    var s = _session()
+    var at = String("add_sql_binding name=t: ")
+    var tail = String(
+        " objects, and a files source reads Parquet objects only; CSV and JSON"
+        " objects are not read from an object store yet"
+    )
+    var locations = List[String]()
+    var formats = List[String]()
+    locations.append("s3://lake/t/a.csv")
+    formats.append("CSV")
+    locations.append("s3://lake/t/A.CSV.GZ")
+    formats.append("CSV")
+    locations.append("s3://lake/t/*.jsonl.zst")
+    formats.append("JSON")
+    locations.append("s3://lake/t/a.json.lz4")
+    formats.append("JSON")
+    for i in range(len(locations)):
+        assert_equal(
+            _refused(s, "t", _s3(locations[i])),
+            "BIND_SOURCE_UNSUPPORTED: " + at + "'" + locations[i] + "' names "
+            + formats[i] + tail,
+        )
+    assert_equal(
+        _refused(s, "t", _az("az://box/t/a.ndjson")),
+        "BIND_SOURCE_UNSUPPORTED: " + at + "'az://box/t/a.ndjson' names JSON"
+        + tail,
+    )
+    # The check comes before the credential: none, ambient, a name that holds
+    # no value and a kind the store does not take are all this refusal.
+    var csv = String("BIND_SOURCE_UNSUPPORTED: " + at) + "'s3://lake/t/a.csv' names CSV" + tail
+    assert_equal(_refused(s, "t", _s3("s3://lake/t/a.csv", "")), csv)
+    assert_equal(_refused(s, "t", _s3("s3://lake/t/a.csv", "ambient")), csv)
+    assert_equal(_refused(s, "t", _s3("s3://lake/t/a.csv", "nobody")), csv)
+    assert_equal(_refused(s, "t", _s3("s3://lake/t/a.csv", "az-key")), csv)
+    # A query or a fragment is refused first, as for any location.
+    assert_equal(
+        _refused(s, "t", _source("s3://lake/t/a.csv?x=1", "s3-etl", "", "us-east-1")),
+        "STORAGE_URL_REFUSED: " + at + "a location must not carry a query or a"
+        " fragment",
+    )
+    # Not this refusal: .bz2 is not a suffix that is stripped, a segment with
+    # no extension is read as Parquet, and a bucket with no key is a scope.
+    var other = _Connectors(
+        _mk_s3_with_text_names,
+        _mk_s3_with_text_names,
+        _mk_azure,
+        _mk_azure,
+        _mk_gcs,
+        FixedClock(1790000000),
+    )
+    add_sql_binding_with(
+        s, "bz", _s3("s3://lake/t/x.csv.bz2"), KOMIRA_BIND_SESSION, other.copy()
+    )
+    add_sql_binding_with(
+        s, "parts", _s3("s3://lake/p/part-*"), KOMIRA_BIND_SESSION, other.copy()
+    )
+    _same(
+        _ints(sql_result_with(s, "SELECT id FROM bz ORDER BY id", RunControl(), other.copy())),
+        _range(500, 3),
+        "t/x.csv.bz2",
+    )
+    _same(
+        _ints(sql_result_with(s, "SELECT id FROM parts ORDER BY id", RunControl(), other.copy())),
+        _range(100, 9),
+        "p/part-*",
+    )
+    assert_equal(
+        _refused(s, "t", _s3("s3://lake.csv")),
+        "BIND_SCOPE_NOT_A_TABLE: " + at + "s3://lake.csv is a scope, not a"
+        " table; name an object or a glob",
+    )
+    # Nothing refused bound the name.
     assert_equal(_sql_refusal(s, "SELECT * FROM t").startswith("bind: "), True)
 
 

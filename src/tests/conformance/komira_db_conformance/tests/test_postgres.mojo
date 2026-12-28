@@ -42,6 +42,7 @@ from db_postgres import PgDatabase
 from db_postgres.wire.connection import PgConfig
 
 from komira_db_conformance import (
+    DUE,
     ERR_NO_TABLE,
     ERR_NOT_NULL,
     ERR_SYNTAX,
@@ -68,6 +69,7 @@ def _connect_clean(config: PgConfig) raises -> PgDatabase:
     """A connection with none of the conformance tables."""
     var db = PgDatabase.connect_blocking(config.copy())
     var tables = List[String]()
+    tables.append(String(DUE))
     tables.append(String(ITEMS))
     tables.append(String(TYPES))
     tables.append(String(PAIRS))
@@ -112,6 +114,13 @@ struct PgNeutral(NeutralTarget):
             String(
                 "CREATE TABLE conf_pairs (a TEXT NOT NULL, b TEXT NOT NULL,"
                 " v BIGINT, UNIQUE (a, b))"
+            ),
+        )
+        _exec(
+            db,
+            String(
+                "CREATE TABLE conf_due (id TEXT PRIMARY KEY, due_at BIGINT,"
+                " version BIGINT NOT NULL, note TEXT)"
             ),
         )
         return db^

@@ -638,6 +638,14 @@ mod tests {
         assert!(check_module_names(&kw_file, &lower::ModuleNames::new())
             .unwrap_err()
             .contains("module `struct`, a Mojo keyword"));
+        // enum and union are keywords from Mojo 1.3.
+        for word in ["enum", "union"] {
+            let mut kw13 = names.clone();
+            kw13.insert("g/rpc/status.proto".into(), word.into());
+            assert!(check_module_names(&files, &kw13)
+                .unwrap_err()
+                .contains(&format!("module `{word}`, a Mojo keyword")));
+        }
         let mut stray = names.clone();
         stray.insert("g/other.proto".into(), "other".into());
         assert!(check_module_names(&files, &stray)

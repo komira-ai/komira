@@ -18,13 +18,21 @@
 #     refused with a CONFIGURABLE status (`tag_conflict_status`: real
 #     registries answer 400, 403 or 409, and the client must not depend on
 #     which); re-putting the SAME digest is accepted unless told otherwise;
-#   * an `Authorization` that does not match `required_authorization` is a 401.
+#   * an `Authorization` that does not match `required_authorization` is a 401;
+#   * a token realm (`token_path`) on the registry's own host answers a GET
+#     with `token_answer`, when its `Authorization` matches
+#     `token_required_authorization` (401 otherwise), before the registry's
+#     own credential is checked; with `www_authenticate` naming it, that is a
+#     registry's bearer sign-in;
+#   * `fetch_into` hands a 2xx body over in pieces of `piece_bytes`.
 #
 # FAULT INJECTION (to drive the retry and classification paths): `add_fault`
 # answers the next N matching calls with a given status (or a transport fault),
 # `expire_next_sessions` makes freshly opened sessions already dead, `race_tag`
 # plants a tag the moment a PUT to it arrives (a racing publisher), and
-# `location_mode` chooses what the upload `Location` looks like.
+# `location_mode` chooses what the upload `Location` looks like, and
+# `seed_blob_as` stores bytes under a digest they do not hash to (a registry
+# serving a corrupt or substituted blob).
 #
 # Everything is owned Strings / Lists. No pointer, no wildcard origin.
 # =============================================================================
@@ -38,7 +46,13 @@ from http_core.codec.types import (
 
 from .oci_copy import image_blob_digests
 from .oci_digest import digest_of_bytes
-from .oci_transport import OciRequest, OciResponse, OciTransport
+from .oci_blob_receiver import OciBlobReceiver
+from .oci_transport import (
+    OciRequest,
+    OciResponse,
+    OciTransport,
+    _deliver_in_pieces,
+)
 
 
 # What the upload-session `Location` looks like.
@@ -67,6 +81,13 @@ struct FakeOciRegistry(OciTransport, Movable, Deinitable):
     # The `Docker-Content-Digest` a blob PUT answers with: "" = the right one,
     # "omit" = no header, anything else = that value verbatim.
     var blob_put_digest_header: String
+    # The token realm: its path ("" = none), its answer, and the
+    # `Authorization` it requires ("" = none).
+    var token_path: String
+    var token_answer: String
+    var token_required_authorization: String
+    # The piece size `fetch_into` hands a body over in.
+    var piece_bytes: Int
     var _expire_new_sessions: Int
 
     # ---- storage ----
@@ -112,6 +133,10 @@ struct FakeOciRegistry(OciTransport, Movable, Deinitable):
         self.required_authorization = String("")
         self.www_authenticate = String("")
         self.blob_put_digest_header = String("")
+        self.token_path = String("")
+        self.token_answer = String("")
+        self.token_required_authorization = String("")
+        self.piece_bytes = 4096
         self._expire_new_sessions = 0
         self._blob_repo = List[String]()
         self._blob_digest = List[String]()
@@ -151,6 +176,13 @@ struct FakeOciRegistry(OciTransport, Movable, Deinitable):
             self._blob_digest.append(d.copy())
             self._blob_data.append(data.copy())
         return d^
+
+    def seed_blob_as(mut self, repo: String, digest: String, data: List[UInt8]):
+        """Store `data` as the blob `digest` of `repo`, whether or not it
+        hashes to it."""
+        self._blob_repo.append(repo.copy())
+        self._blob_digest.append(digest.copy())
+        self._blob_data.append(data.copy())
 
     def seed_manifest(
         mut self, repo: String, media_type: String, data: List[UInt8]
@@ -277,6 +309,15 @@ struct FakeOciRegistry(OciTransport, Movable, Deinitable):
 
         if request.registry != self.host:
             return _plain(404)
+        if self.token_path.byte_length() > 0 and (
+            request.path == self.token_path
+            or request.path.startswith(self.token_path + String("?"))
+        ):
+            if request.header_value(String("authorization")) != self.token_required_authorization:
+                return _plain(401)
+            var answer = OciResponse(200)
+            answer.with_body(_bytes_of(self.token_answer))
+            return answer^
         if (
             self.required_authorization.byte_length() > 0
             and request.header_value(String("authorization")) != self.required_authorization
@@ -324,6 +365,13 @@ struct FakeOciRegistry(OciTransport, Movable, Deinitable):
                 return self._get_manifest(repo, reference, request.method == HTTP_METHOD_GET)
             return _plain(405)
         return _plain(404)
+
+    def fetch_into(
+        mut self, var request: OciRequest, mut receiver: OciBlobReceiver
+    ) raises -> OciResponse:
+        var response = self.send(request^)
+        _deliver_in_pieces(response, receiver, self.piece_bytes)
+        return response^
 
     def _open_session(mut self, repo: String) -> OciResponse:
         var id = String("sess-") + String(self._next_session)
@@ -449,6 +497,14 @@ struct FakeOciRegistry(OciTransport, Movable, Deinitable):
         self._tag_repo.append(repo.copy())
         self._tag_name.append(tag.copy())
         self._tag_digest.append(digest.copy())
+
+
+def _bytes_of(text: String) -> List[UInt8]:
+    var out = List[UInt8]()
+    var src = text.as_bytes()
+    for i in range(len(src)):
+        out.append(src[i])
+    return out^
 
 
 def _plain(status: Int) -> OciResponse:

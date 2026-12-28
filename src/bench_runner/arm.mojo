@@ -9,6 +9,14 @@
 #   * a hand-built-plan arm: `run` looks the query up by `query.key()` or
 #     `query.sha256()`, runs the plan it has for it and refuses the rest.
 #   * `run_sql`, once it exists: `run` hands `query.text` to the engine.
+#   * `WorkerArm` (worker_arm.mojo): a library of a lane (pandas, polars, the
+#     komira Python or TypeScript SDK) in a worker process of its own.
+#
+# The arm names itself (`identity`: its lane, library, version and what it was
+# given) for the run's `arm.json`, and says how its answer is compared
+# (`values_only`): exactly, declared column types included, or by value alone
+# with decimals read as floats, for a library that holds decimal columns as
+# floats.
 
 from bench_duckdb import FaultCount, ResultSet
 
@@ -22,6 +30,38 @@ comptime ARM_EXEC_FAIL: Int = 3
 
 comptime REFUSAL_NO_ARM: String = "no_engine_arm"
 """The construct `RefusalArm` names by default."""
+
+comptime LANE_IN_PROCESS: String = "in_process"
+"""The lane of an arm that runs inside the runner's own process."""
+
+
+struct ArmIdentity(Copyable, Movable):
+    """Who the arm is, for the run's `arm.json`: its `lane` (`in_process`, or
+    the lane of a worker: `python`, `typescript`), its `library`, the
+    library's `version`, and one line each of what it was given: `threads` and
+    `memory_limit`. An empty `version`, `threads` or `memory_limit` is filled
+    by the runner from what it knows (the komira version of the run and the
+    numbers of its settings)."""
+
+    var lane: String
+    var library: String
+    var version: String
+    var threads: String
+    var memory_limit: String
+
+    def __init__(
+        out self,
+        var lane: String,
+        var library: String,
+        var version: String,
+        var threads: String,
+        var memory_limit: String,
+    ):
+        self.lane = lane^
+        self.library = library^
+        self.version = version^
+        self.threads = threads^
+        self.memory_limit = memory_limit^
 
 
 struct ArmAnswer(Copyable, Movable):
@@ -106,6 +146,19 @@ trait EngineArm(Movable, Deinitable):
         arm that cannot read them reports none, and the result then says the
         faults of its runs were not measured."""
         return Optional[FaultCount]()
+
+    def identity(self) -> ArmIdentity:
+        """Who the arm is (`ArmIdentity`). An arm that does not say is the
+        in-process arm of its `label`, with what the runner gave it."""
+        return ArmIdentity(String(LANE_IN_PROCESS), self.label(), String(""), String(""), String(""))
+
+    def values_only(self) -> Bool:
+        """Whether its answers are compared by value alone: decimals, on both
+        sides, read as floats under the float tolerance, and declared column
+        types not compared. False (the default): every value exactly as its
+        kind says and the declared types too. The runner asks after
+        `prepare`."""
+        return False
 
 
 struct RefusalArm(EngineArm):

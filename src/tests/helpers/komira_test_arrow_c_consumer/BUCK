@@ -34,6 +34,7 @@ mojo_library(
     ],
     test_srcs = ["tests/test_c_consumer.mojo"],
     visibility = [
+        "//release:",
         "//src/sdk_exec:",
     ],
 )

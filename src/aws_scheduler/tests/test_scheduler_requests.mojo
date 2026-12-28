@@ -25,7 +25,7 @@ from aws_scheduler.aws_scheduler import (
     build_update_schedule_request,
 )
 from aws_core import AwsRequest
-from std.testing import assert_equal, assert_raises
+from std.testing import assert_equal, assert_false, assert_raises
 
 
 comptime _FN = "arn:aws:lambda:us-east-1:123456789012:function:reaper"
@@ -164,11 +164,11 @@ def test_the_builder_omits_an_unset_client_token() raises:
     var create = SchedulerCreateScheduleInput(
         _off(), String("nightly-reap"), String("cron(0 3 * * ? *)"), _target()
     )
-    assert_equal(build_create_schedule_request(create).body_text().find("ClientToken"), -1)
+    assert_false("ClientToken" in build_create_schedule_request(create).body_text())
     var update = SchedulerUpdateScheduleInput(
         _off(), String("nightly-reap"), String("cron(0 3 * * ? *)"), _target()
     )
-    assert_equal(build_update_schedule_request(update).body_text().find("ClientToken"), -1)
+    assert_false("ClientToken" in build_update_schedule_request(update).body_text())
     var delete = SchedulerDeleteScheduleInput(String("nightly-reap"))
     assert_equal(build_delete_schedule_request(delete).uri, "/schedules/nightly-reap")
 

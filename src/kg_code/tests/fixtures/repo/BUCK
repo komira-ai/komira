@@ -33,10 +33,12 @@ mojo_doc_json(
     visibility = ["//src/kg_code:"],
 )
 
-# Every file of the fixture repo, staged whole for the golden test.
+# Every file of the fixture repo, staged whole for the golden tests (this
+# BUCK file too, which the Starlark indexer reads).
 filegroup(
     name = "files",
     srcs = [
+        "BUCK",
         "docs/kgfix.md",
         "kgfix/__init__.mojo",
         "kgfix/shapes.mojo",

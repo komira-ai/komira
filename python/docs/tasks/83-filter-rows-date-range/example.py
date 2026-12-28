@@ -23,7 +23,8 @@ with komira.Session() as s:
         " WHERE order_date BETWEEN DATE '2026-09-03' AND DATE '2026-09-07'"
         " ORDER BY id"
     )
-    for row in both.to_arrow().to_pylist():
+    sql_both = both.to_arrow().to_pylist()
+    for row in sql_both:
         print(row)
 
     # Half-open: from a date up to, not including, seven days later.
@@ -33,10 +34,18 @@ with komira.Session() as s:
         " AND order_date < DATE '2026-09-05' + INTERVAL '7' DAY"
         " ORDER BY id"
     )
-    print([row["id"] for row in week.to_arrow().to_pylist()])
+    sql_week = [row["id"] for row in week.to_arrow().to_pylist()]
+    print(sql_week)
 
 # pandas-shaped: compare the column with datetime.date values.
 df = komira.read_csv("orders.csv")
 print(df.dtypes["order_date"])
 window = df[(df["order_date"] >= date(2026, 9, 3)) & (df["order_date"] < date(2026, 9, 10))]
 print(window[["id", "item"]].sort_values("id").materialize().to_arrow().to_pylist())
+
+# Series.between keeps both ends by default, as BETWEEN does; inclusive="left"
+# is the half-open range, from a date up to, not including, the end.
+inside = df[df["order_date"].between(date(2026, 9, 3), date(2026, 9, 7))]
+assert inside[["id", "item", "order_date"]].sort_values("id").materialize().to_arrow().to_pylist() == sql_both
+half_open = df[df["order_date"].between(date(2026, 9, 5), date(2026, 9, 12), inclusive="left")]
+assert [r["id"] for r in half_open[["id"]].sort_values("id").materialize().to_arrow().to_pylist()] == sql_week

@@ -15,10 +15,17 @@
 //!   * changed.txt: `git diff --no-renames --name-only <base>...HEAD` (renames as a delete and an add);
 //!   * held.txt: `git grep -n '' <base> HEAD -- '*coverage_held'` (`rev:path:line:text`; empty when
 //!     neither side holds any).
-//! Both files are written only when every git command succeeded.
+//! Before it writes them, it reads the files that only shrink (`only_shrinks`) on both sides,
+//! `git grep -a -n '' <base> HEAD -- <files>`, and refuses the change when a row of one at HEAD (a
+//! line that is not blank or a `#` comment) is of a package, the text before the row's first tab,
+//! that no row of the base's copy of the same file is of: a library cannot pass a lint by adding its
+//! own row. It prints one `::error::<path>:<line>:` line per such row. A file the base does not hold
+//! has every row of HEAD added; a removed row, a reordered file and a changed reason pass.
+//! Both files are written only when every git command succeeded and no row was added.
 //!
-//! Exit 0: written. Exit 1: refused (the reason is on stderr as a `::error::` line). Exit 2: usage, or an
-//! output directory that cannot be opened. git's own stderr is passed through.
+//! Exit 0: written. Exit 1: refused (the reason is on stderr as a `::error::` line, after the lines
+//! naming each row added). Exit 2: usage, or an output directory that cannot be opened. git's own
+//! stderr is passed through.
 const std = @import("std");
 
 pub const Event = enum { pull_request, merge_group };
@@ -49,6 +56,16 @@ pub const Refusal = error{
     GroupBaseNotAncestor,
     /// A git command could not run or failed.
     GitFailed,
+    /// A file that only shrinks holds a row at HEAD for a package its base's copy has no row for.
+    RowAdded,
+    /// The git grep of the files that only shrink printed a line that is not
+    /// `<revision>:<path>:<line>:<text>` of one of them, at one of the two revisions it read.
+    UnreadableGrep,
+};
+
+/// The files that only shrink (see the header): one path per line, in byte order.
+pub const only_shrinks = [_][]const u8{
+    "tools/build/lint/runtime_choice_known.tsv",
 };
 
 pub const Usage = error{ UnknownArgument, MissingValue, MissingArgument, RepeatedArgument };
@@ -128,12 +145,74 @@ pub fn change(a: std.mem.Allocator, git: Git, from: []const u8) (Refusal || std.
     return .{ .changed = diff.stdout, .held = held.stdout };
 }
 
+/// A row of a file that only shrinks, at HEAD, of a package no row of the base's copy is of.
+pub const Added = struct { path: []const u8, line: []const u8, package: []const u8 };
+
+/// A line that is a comment of a file that only shrinks: `^[[:space:]]*(#|$)`, as the runtime
+/// choice lint reads its known-uses file.
+fn isComment(text: []const u8) bool {
+    for (text) |ch| {
+        if (std.ascii.isWhitespace(ch)) continue;
+        return ch == '#';
+    }
+    return true;
+}
+
+/// The rows of the files of `only_shrinks` at HEAD whose package no row of the same file at
+/// `from` is of, in the order git prints them (by file, then by line).
+pub fn addedRows(a: std.mem.Allocator, git: Git, from: []const u8) (Refusal || std.mem.Allocator.Error)![]const Added {
+    var args = std.ArrayList([]const u8).empty;
+    try args.appendSlice(a, &.{ "grep", "-a", "-n", "", from, "HEAD", "--" });
+    try args.appendSlice(a, &only_shrinks);
+    const r = try git.run(args.items);
+    const code = r.code orelse return error.GitFailed;
+    // git grep exits 1 when nothing matched: neither side holds a line of any of the files
+    if (code == 1) return &.{};
+    if (code != 0) return error.GitFailed;
+    // `<path>\x00<package>` of every row of the base
+    var at_base = std.StringHashMap(void).init(a);
+    var at_head = std.ArrayList(Added).empty;
+    var lines = std.mem.splitScalar(u8, r.stdout, '\n');
+    while (lines.next()) |l| {
+        if (l.len == 0) continue; // after the last newline
+        // `<rev>:`: the base's (which may hold no `:`, like HEAD^1, or be a commit id) or HEAD's
+        const is_base = l.len > from.len and std.mem.startsWith(u8, l, from) and l[from.len] == ':';
+        const rest = if (is_base) l[from.len + 1 ..] else if (std.mem.startsWith(u8, l, "HEAD:")) l["HEAD:".len..] else return error.UnreadableGrep;
+        // `<path>:` of one of the files asked for
+        const path = for (only_shrinks) |p| {
+            if (rest.len > p.len and std.mem.startsWith(u8, rest, p) and rest[p.len] == ':') break p;
+        } else return error.UnreadableGrep;
+        // `<line>:<text>`
+        const numbered = rest[path.len + 1 ..];
+        const colon = std.mem.indexOfScalar(u8, numbered, ':') orelse return error.UnreadableGrep;
+        const line = numbered[0..colon];
+        _ = std.fmt.parseInt(u32, line, 10) catch return error.UnreadableGrep;
+        const text = numbered[colon + 1 ..];
+        if (isComment(text)) continue;
+        const package = text[0 .. std.mem.indexOfScalar(u8, text, '\t') orelse text.len];
+        if (is_base) {
+            try at_base.put(try std.fmt.allocPrint(a, "{s}\x00{s}", .{ path, package }), {});
+        } else try at_head.append(a, .{ .path = path, .line = line, .package = package });
+    }
+    var added = std.ArrayList(Added).empty;
+    for (at_head.items) |row| {
+        if (!at_base.contains(try std.fmt.allocPrint(a, "{s}\x00{s}", .{ row.path, row.package }))) try added.append(a, row);
+    }
+    return added.items;
+}
+
 /// The whole step: the base of `opts`' event, the change against it, and changed.txt and held.txt
-/// written into `out` (nothing written when anything before fails).
-pub fn run(a: std.mem.Allocator, git: Git, opts: Options, out: std.fs.Dir) !void {
+/// written into `out` (nothing written when anything before fails, or when a file that only
+/// shrinks gained a row). `err` takes the lines that name each row added.
+pub fn run(a: std.mem.Allocator, git: Git, opts: Options, out: std.fs.Dir, err: *std.Io.Writer) !void {
     const event = try parseEvent(opts.event);
     const from = try base(git, event, opts.group_base);
     const c = try change(a, git, from);
+    const added = try addedRows(a, git, from);
+    for (added) |row| {
+        try err.print("::error::{s}:{s}: a row for {s}, a package the change base's copy of the file has no row for: the file only shrinks, so no row is added\n", .{ row.path, row.line, row.package });
+    }
+    if (added.len != 0) return error.RowAdded;
     try out.writeFile(.{ .sub_path = "changed.txt", .data = c.changed });
     try out.writeFile(.{ .sub_path = "held.txt", .data = c.held });
 }
@@ -147,6 +226,8 @@ pub fn describe(e: anyerror) ?[]const u8 {
         error.NoGroupBase => "::error::the change base is the merge group's base_sha, and it is not a full commit id",
         error.GroupBaseNotAncestor => "::error::the change base is the merge group's base_sha, and it is not an ancestor of HEAD",
         error.GitFailed => "::error::a git command of the change failed",
+        error.RowAdded => "::error::the change adds a row to a file that only shrinks (the lines above name each)",
+        error.UnreadableGrep => "::error::git grep of the files that only shrink printed a line that is not <revision>:<path>:<line>:<text>",
         else => null,
     };
 }
@@ -189,7 +270,7 @@ pub fn main() !u8 {
     };
     defer out.close();
     var real = Real{ .a = a };
-    run(a, .{ .ctx = &real, .runFn = Real.runFn }, opts, out) catch |e| {
+    run(a, .{ .ctx = &real, .runFn = Real.runFn }, opts, out, &err.interface) catch |e| {
         const line = describe(e) orelse return e;
         try err.interface.print("{s}\n", .{line});
         try err.interface.flush();

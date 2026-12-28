@@ -677,7 +677,7 @@ def test_the_refusal_token_is_the_step_and_the_code() raises:
     assert_equal(refusal_token(String("execute"), String("AB: short code")), String("execute"))
     var t = refusal_token(String("bind"), String("STATEMENT_NOT_A_QUERY: only a query runs here"))
     assert_equal(t, String("bind.STATEMENT_NOT_A_QUERY"))
-    assert_equal(t.find(String("/")), -1)
+    assert_true(String("/") not in t)
 
 
 # --- tests: the conversion ----------------------------------------------------------

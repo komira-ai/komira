@@ -12,8 +12,11 @@
 //! of files read otherwise. A finding names its file <name prefix><path>; the
 //! ledgers are named by their <name>s.
 //!
-//! Exit status: 0 the result is written (either status); 1 the tree or a
-//! ledger cannot be read, or the result cannot be written; 2 bad usage.
+//! Exit status: 0 the result is written (either status); 1 the tree, a file
+//! of it or a ledger cannot be read, or the result cannot be written, and no
+//! result is written; 2 bad usage. A file of the tree that cannot be read is
+//! named on one line (check.unreadLine): the action fails, so the error is
+//! not cached as the tree's result (a file too large to read is a finding).
 //!
 //! A static executable: it runs with no shell, no PATH and no network.
 
@@ -81,8 +84,15 @@ pub fn main() void {
     // File contents are freed as soon as each is read, so the arena holds
     // only the paths and the findings.
     const reader = check.DirReader{ .dir = dir, .alloc = std.heap.page_allocator };
-    const report = check.run(alloc, cfg, ledgers, paths, reader) catch |err|
+    var unread: ?[]const u8 = null;
+    const report = check.run(alloc, cfg, ledgers, paths, reader, &unread) catch |err| {
+        if (unread) |p| {
+            const line = check.unreadLine(alloc, cfg, p, err) catch fail("out of memory", .{});
+            std.debug.print("{s}\n", .{line});
+            std.process.exit(1);
+        }
         fail("cannot check the tree: {s}", .{@errorName(err)});
+    };
     const json = check.result(alloc, report) catch fail("out of memory", .{});
     std.fs.cwd().writeFile(.{ .sub_path = out_path, .data = json }) catch |err|
         fail("cannot write {s}: {s}", .{ out_path, @errorName(err) });

@@ -1,9 +1,11 @@
 """`gcp_fcm`: Firebase Cloud Messaging HTTP v1 `messages:send`, the
 content-blind wake of one device.
 
-  message.mojo  `FcmWake` (`id`, `kind`, `source`: the whole data map), the
-                request body `fcm_message_json` (data-only, Android priority
-                HIGH), `fcm_send_path`, `FCM_SCOPE` and `fcm_adc_options`.
+  message.mojo  `FcmWake` (`id`, `kind` and an optional `source`: the whole
+                data map), the request body `fcm_message_json` (data-only,
+                with the Android, APNs and Web Push stanzas that wake an app
+                in the background), `fcm_send_path`, `FCM_SCOPE` and
+                `fcm_adc_options`.
   outcome.mojo  `FcmOutcome` and `classify_fcm_response`: ACCEPTED, DEAD
                 (HTTP 404 or FcmError UNREGISTERED), TRANSIENT (HTTP 429,
                 5xx, or no answer) or REFUSED (any other status), with the

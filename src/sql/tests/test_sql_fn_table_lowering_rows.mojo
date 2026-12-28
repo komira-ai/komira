@@ -2,7 +2,7 @@
 # Row pins: every LOWERING row of sql_scalar_fn_spec, one call per spelling
 # =============================================================================
 #
-# What it proves: each of the 191 spellings on the table's 160 lowering rows
+# What it proves: each spelling on the table's lowering rows
 # (every kind except FNK_REFUSED) resolves to its row's kind, op and
 # inclusive arity, claims the name (`lowers_to_a_node` True) and carries no
 # reason. Every alias of a row is called, so every `name == ...` operand of
@@ -23,6 +23,7 @@ from plan_expr.expr import (
     BIN_MUL,
     BIN_SUB,
     EXTRACT_DAY,
+    EXTRACT_DAYNAME,
     EXTRACT_DAYOFWEEK,
     EXTRACT_DAYOFYEAR,
     EXTRACT_HOUR,
@@ -32,6 +33,7 @@ from plan_expr.expr import (
     EXTRACT_MILLISECOND,
     EXTRACT_MINUTE,
     EXTRACT_MONTH,
+    EXTRACT_MONTHNAME,
     EXTRACT_QUARTER,
     EXTRACT_SECOND,
     EXTRACT_WEEK,
@@ -120,6 +122,7 @@ from sql.sql_fn_table import (
     DSG_CAST,
     DSG_CENTURY,
     DSG_COALESCE,
+    DSG_DATE_ADD,
     DSG_DATE_DIFF,
     DSG_DATE_PART,
     DSG_DATE_SUB,
@@ -141,7 +144,9 @@ from sql.sql_fn_table import (
     DSG_EPOCH_MS,
     DSG_EPOCH_US,
     DSG_LEAST,
+    DSG_LAST_DAY,
     DSG_LEFT,
+    DSG_MAKE_DATE,
     DSG_MAKE_TS_MS,
     DSG_MAKE_TS_NS,
     DSG_MAKE_TS_US,
@@ -247,8 +252,8 @@ def test_lowering_rows_2() raises:
     _lowers("power", FNK_MATH_FN2, MATH2_POW, 2, 2)
     _lowers("abs", FNK_UNARY_NUM, UN_ABS, 1, 1)
     _lowers("sign", FNK_UNARY_NUM, UN_SIGN, 1, 1)
-    _lowers("trunc", FNK_UNARY_NUM, UN_TRUNC, 1, 1)
-    _lowers("round", FNK_UNARY_NUM, UN_ROUND, 1, 1)
+    _lowers("trunc", FNK_UNARY_NUM, UN_TRUNC, 1, 2)
+    _lowers("round", FNK_UNARY_NUM, UN_ROUND, 1, 2)
     _lowers("bit_count", FNK_UNARY_NUM, UN_BIT_COUNT, 1, 1)
     _lowers("add", FNK_BINARY_OP, BIN_ADD, 1, 2)
     _lowers("subtract", FNK_BINARY_OP, BIN_SUB, 1, 2)
@@ -335,6 +340,9 @@ def test_lowering_rows_3() raises:
     _lowers("yearweek", FNK_EXTRACT_FIELD, EXTRACT_YEARWEEK, 1, 1)
     _lowers("millisecond", FNK_EXTRACT_FIELD, EXTRACT_MILLISECOND, 1, 1)
     _lowers("microsecond", FNK_EXTRACT_FIELD, EXTRACT_MICROSECOND, 1, 1)
+    _lowers("dayname", FNK_EXTRACT_FIELD, EXTRACT_DAYNAME, 1, 1)
+    _lowers("monthname", FNK_EXTRACT_FIELD, EXTRACT_MONTHNAME, 1, 1)
+    _lowers("date_add", FNK_DESUGAR, DSG_DATE_ADD, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("date_diff", FNK_DESUGAR, DSG_DATE_DIFF, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("datediff", FNK_DESUGAR, DSG_DATE_DIFF, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("coalesce", FNK_DESUGAR, DSG_COALESCE, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
@@ -386,6 +394,8 @@ def test_lowering_rows_4() raises:
     _lowers("make_timestamp", FNK_DESUGAR, DSG_MAKE_TS_US, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("make_timestamp_ms", FNK_DESUGAR, DSG_MAKE_TS_MS, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("make_timestamp_ns", FNK_DESUGAR, DSG_MAKE_TS_NS, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers("make_date", FNK_DESUGAR, DSG_MAKE_DATE, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers("last_day", FNK_DESUGAR, DSG_LAST_DAY, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("epoch", FNK_DESUGAR, DSG_EPOCH, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("epoch_ms", FNK_DESUGAR, DSG_EPOCH_MS, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("epoch_us", FNK_DESUGAR, DSG_EPOCH_US, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)

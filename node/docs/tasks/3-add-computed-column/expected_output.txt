@@ -1,0 +1,8 @@
+item	stock	total	half
+ink	3	21.75	1.5
+pad	6	24	3
+pen	6	12.5	3
+item	stock	doubled
+ink	3	6
+pad	6	12
+pen	6	12

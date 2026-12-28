@@ -10,6 +10,7 @@ Public surface (what a generated `*_db.mojo` imports):
   Database             — the backend-NEUTRAL tx + 9-structured-op trait (any backend)
   SqlDatabase          — the SQL-specific sub-trait (execute/query + dialect + claim)
   Pred/Filter/Order/DbColVal/PodNameMinter — the neutral structured-op value types
+  DueQueue / DueClaim  — claim the next due row under a lease; release by compare-and-set
   sql_op_*/render_*    — the shared byte-identical SQL impl of the 9 neutral ops
   Store                — the typed store over a `SqlDatabase` backend
   DbValue / DbColumn   — the backend-neutral logical value + column descriptor
@@ -45,6 +46,7 @@ from db.db_value import (
 )
 from db.db_row import DbRow, DbRows
 from db.database import Database, SqlDatabase
+from db.due_claim import DUE_CLAIM_CANDIDATES, DueClaim, DueQueue
 from db.neutral_ops import (
     Pred,
     Filter,

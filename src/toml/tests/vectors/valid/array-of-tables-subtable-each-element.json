@@ -1,0 +1,28 @@
+{
+ "a": [
+  {
+   "b": {
+    "x": {
+     "type": "integer",
+     "value": "1"
+    }
+   }
+  },
+  {
+   "b": {
+    "x": {
+     "type": "integer",
+     "value": "2"
+    }
+   }
+  }
+ ],
+ "c": [
+  {
+   "y": {
+    "type": "integer",
+    "value": "3"
+   }
+  }
+ ]
+}

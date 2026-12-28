@@ -1,5 +1,5 @@
 """Window functions of the pandas-shaped DataFrame (docs/design/dataframe_surface.md,
-section 7; docs/design/dataframe_surface_verbs.md, the `window` row).
+section 7; docs/design/dataframe_surface_verbs.md, the `window` section).
 
 A window gives one value per row, computed over other rows. In the plan it is
 a `WindowExpr` item of a projection (komira/_ops), which the encoder sends as a
@@ -40,11 +40,37 @@ The verbs, each of one column but the last, and what each builds:
   missing when fewer than `min_periods` (by default `window`) of those rows
   hold a value: a second window counts them. The answer is float64, as
   pandas gives it.
-- `rank(method="min" | "dense", ascending=True, na_option="keep")` of a
-  column or of `groupby(keys)["c"]`: RANK or DENSE_RANK ordered by the column
-  itself, as float64, as pandas gives it; a missing value has a missing rank
-  (`na_option="keep"`), or ranks after every value (`"bottom"`) or before
-  every value (`"top"`).
+- `rank(method, ascending=True, na_option="keep", pct=False)` of a column or
+  of `groupby(keys)["c"]`, as float64, as pandas gives it; a missing value has
+  a missing rank (`na_option="keep"`), or ranks after every value (`"bottom"`)
+  or before every value (`"top"`). `"min"` is RANK and `"dense"` DENSE_RANK,
+  ordered by the column itself. `"max"` is the minimum rank plus the rows of
+  an equal value (NULLs equal to NULLs) less 1, taken from a RANK in the
+  reverse order and a count of the partition's rows; `"average"` is
+  `(min + max) / 2`; `"first"` is ROW_NUMBER ordered by the column and then by
+  the frame's sort, so a frame that is not sorted is refused. `pct=True`
+  divides each rank by a count: the values that are not missing for
+  `na_option="keep"` and every row for `"top"` and `"bottom"`; for
+  `"dense"` by the number of distinct values (two DENSE_RANKs, in the two
+  orders, less 1). The frame's sort is no order of `"min"`, `"max"`,
+  `"average"` or `"dense"`.
+- `shift(periods=1)` of a column, or of `groupby(keys)["c"]` (within each
+  group): the value `periods` rows before this one in the frame's sort order
+  (LAG), or `-periods` rows after it when `periods` is negative (LEAD), the
+  column itself for 0; missing where there is no such row. The column keeps
+  its type. LAG and LEAD read int64, float64, string and timestamp columns
+  (of any unit); another type is refused.
+- `diff(periods=1)` of a number column, or of `groupby(keys)["c"]`: the
+  column less its `shift(periods)`, computed in the column's type and given
+  as float64, as pandas gives it. Of a timestamp column the difference is a
+  duration of the column's unit (`duration_us` for `timestamp` and
+  `timestamp_us`), with no cast.
+- `pct_change(periods=1)` of a number column: the column over its
+  `shift(periods)`, less 1, as float64. Over a previous value of 0 the answer
+  is pandas' division by zero: inf for a positive value, -inf for a negative
+  one and NaN for 0 or NaN (the engine's division answers NULL there, so a
+  CASE gives these). A previous value of -0.0 is taken as 0, where pandas'
+  division by -0.0 flips the sign of the infinity.
 - `df.duplicated(subset, keep)`: `ROW_NUMBER() > 1` over the rows of each
   value of the subset (keep "first" or "last"; the row numbered 1 is any one
   of them, as a plan has no row order), or `COUNT(*) > 1` (keep=False), the
@@ -56,6 +82,14 @@ The verbs, each of one column but the last, and what each builds:
 
 Under `groupby(dropna=True)`, pandas' default, a row whose key is missing
 belongs to no group, and its value is missing.
+
+A window may read the column of an earlier window of the same Series: its
+argument, a partition key or an order key may be that window's placeholder,
+and so may a plain expression entry (a `Node` beside the windows, projected as
+a column of its layer). Each entry has a layer, 1 more than the greatest layer
+of the entries it reads (plain columns are layer 0), and `_computed` builds one
+projection per layer, each keeping every column below it. Windows that read no
+other window are all of layer 1 and give one projection, as they always have.
 """
 
 from __future__ import annotations
@@ -63,8 +97,9 @@ from __future__ import annotations
 import hashlib
 from typing import TYPE_CHECKING
 
-from . import _ops
+from . import _dates, _ops
 from ._errors import UnsupportedOperation
+from ._missing import not_nan
 
 if TYPE_CHECKING:
     from ._frame import DataFrame
@@ -73,29 +108,38 @@ if TYPE_CHECKING:
 __all__ = [
     "Rolling",
     "Windows",
+    "check_shift_arguments",
     "cumulative",
+    "diff",
     "duplicates",
     "filter_plan",
     "merged",
     "project_plan",
+    "pct_change",
     "rank",
+    "shift",
     "transform",
     "unique_rows",
 ]
 
-# The windows a Series reads: (placeholder, WindowExpr) pairs, in the order
-# they first appear.
-Windows = tuple[tuple[str, _ops.WindowExpr], ...]
+# The windows a Series reads: (placeholder, entry) pairs, in the order they
+# first appear, an entry being a WindowExpr or a plain expression node. An
+# entry that reads the placeholder of another comes after it.
+Windows = tuple[tuple[str, object], ...]
 
 _PLACEHOLDER = "__komira_window_"
 _RUNNING = _ops.Frame("rows", "unbounded_preceding", "current_row")
 _TRANSFORMS = {"sum": "sum", "mean": "avg", "min": "min", "max": "max", "count": "count"}
 _TRANSFORM_NAMES = ", ".join(sorted(_TRANSFORMS))
-_RANKS = {"min": "rank", "dense": "dense_rank"}
+_RANKS = {"min": "rank", "max": "rank", "average": "rank", "first": "row_number", "dense": "dense_rank"}
+_RANK_METHODS = "'average', 'min', 'max', 'first' or 'dense'"
 _NUMBERS = frozenset(
     {"int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "float16", "float32", "float64"}
 )
 _CASE_NULLS = frozenset({"int64", "float64"})
+_TIMESTAMPS = frozenset({"timestamp", "timestamp_s", "timestamp_ms", "timestamp_us", "timestamp_ns"})
+# The types the engine's LAG and LEAD read.
+_SHIFTED = frozenset({"int64", "float64", "string"}) | _TIMESTAMPS
 # The argument of a count window that counts every row of its partition, NULLs
 # and all: `_computed` reads it from a column of the literal 1.
 _EVERY_ROW = "__komira_every_row"
@@ -104,15 +148,16 @@ _EVERY_ROW = "__komira_every_row"
 # ---- the windows of a Series ---------------------------------------------------
 
 
-def _placeholder(win: _ops.WindowExpr) -> str:
-    """The name a Series reads `win` by: the same for equal windows, so a
-    window read twice is computed once."""
+def _placeholder(win: object) -> str:
+    """The name a Series reads `win` (a window, or an expression node held
+    beside the windows) by: the same for equal entries, so one read twice is
+    computed once."""
     return _PLACEHOLDER + hashlib.sha256(repr(win).encode("utf-8")).hexdigest()[:20]
 
 
 def merged(*groups: Windows) -> Windows:
     """The windows of `groups`, each once, in the order they first appear."""
-    out: dict[str, _ops.WindowExpr] = {}
+    out: dict[str, object] = {}
     for group in groups:
         for name, win in group:
             out.setdefault(name, win)
@@ -127,11 +172,32 @@ def _counting(win: _ops.WindowExpr, column: str) -> _ops.WindowExpr:
     return _ops.WindowExpr(win.func, column, win.offset, win.partition_by, win.order_by, win.frame)
 
 
+def _reads(entry: object) -> tuple[str, ...]:
+    """The columns `entry`, a window or an expression node, reads."""
+    if isinstance(entry, _ops.WindowExpr):
+        names = (entry.arg,) if entry.arg else ()
+        return names + entry.partition_by + tuple(key.column for key in entry.order_by)
+    return tuple(sorted(_ops.referenced_columns(entry)))
+
+
+def _renamed(win: _ops.WindowExpr, names: dict[str, str]) -> _ops.WindowExpr:
+    """`win` reading the columns `names` gives for the placeholders it names."""
+    return _ops.WindowExpr(
+        win.func,
+        names.get(win.arg, win.arg) if win.arg else win.arg,
+        win.offset,
+        tuple(names.get(c, c) for c in win.partition_by),
+        tuple(_ops.SortKey(names.get(k.column, k.column), k.descending, k.nulls_first) for k in win.order_by),
+        win.frame,
+    )
+
+
 def _computed(plan: _ops.Plan, windows: Windows) -> tuple[_ops.Plan, dict[str, _ops.Node]]:
-    """The projection of `plan`'s columns and one column per window, and the
-    reference that replaces each placeholder. A count of every row (its
-    argument `_EVERY_ROW`) reads a column of the literal 1, `_one`, projected
-    below the windows."""
+    """The projections of `plan`'s columns and one column per window entry, and
+    the reference that replaces each placeholder: one projection per layer (see
+    the module docstring), the entries of a layer after the ones they read. A
+    count of every row (its argument `_EVERY_ROW`) reads a column of the
+    literal 1, `_one`, projected below the windows."""
     taken = set(plan.columns)
 
     def free(name: str) -> str:
@@ -140,20 +206,29 @@ def _computed(plan: _ops.Plan, windows: Windows) -> tuple[_ops.Plan, dict[str, _
         taken.add(name)
         return name
 
-    if any(win.arg == _EVERY_ROW for _, win in windows):
+    if any(isinstance(win, _ops.WindowExpr) and win.arg == _EVERY_ROW for _, win in windows):
         one = free("_one")
         plan = _ops.Project(plan, tuple((c, _ops.ColRef(c)) for c in plan.columns) + ((one, _ops.Lit(1)),))
         windows = tuple(
-            (placeholder, _counting(win, one) if win.arg == _EVERY_ROW else win)
+            (placeholder, _counting(win, one) if isinstance(win, _ops.WindowExpr) and win.arg == _EVERY_ROW else win)
             for placeholder, win in windows
         )
-    subs: dict[str, _ops.Node] = {}
-    items: list[tuple[str, object]] = [(c, _ops.ColRef(c)) for c in plan.columns]
-    for i, (placeholder, win) in enumerate(windows):
-        name = free(f"_w{i}")
-        subs[placeholder] = _ops.ColRef(name)
-        items.append((name, win))
-    return _ops.Project(plan, tuple(items)), subs
+    columns = {placeholder: free(f"_w{i}") for i, (placeholder, _) in enumerate(windows)}
+    subs: dict[str, _ops.Node] = {placeholder: _ops.ColRef(name) for placeholder, name in columns.items()}
+    layer: dict[str, int] = {}
+    for placeholder, entry in windows:
+        layer[placeholder] = 1 + max((layer[n] for n in _reads(entry) if n in layer), default=0)
+    for depth in range(1, max(layer.values(), default=0) + 1):
+        items: list[tuple[str, object]] = [(c, _ops.ColRef(c)) for c in plan.columns]
+        for placeholder, entry in windows:
+            if layer[placeholder] != depth:
+                continue
+            if isinstance(entry, _ops.WindowExpr):
+                items.append((columns[placeholder], _renamed(entry, columns)))
+            else:
+                items.append((columns[placeholder], _ops.substitute(entry, subs)))
+        plan = _ops.Project(plan, tuple(items))
+    return plan, subs
 
 
 def project_plan(plan: _ops.Plan, items: tuple[tuple[str, _ops.Node], ...], windows: Windows) -> _ops.Plan:
@@ -312,40 +387,206 @@ def rank(
     na_option: object,
     pct: object,
 ) -> _Built:
-    """`rank(method, ascending, na_option, pct)` of `column`."""
-    if method in ("average", "max"):
-        raise UnsupportedOperation(
-            f'rank(method="{method}") has no window function in the plan: use method="min" (ties take '
-            'the lowest rank) or method="dense"'
-        )
-    if method == "first":
-        raise UnsupportedOperation(
-            'rank(method="first") breaks ties by row order, which a frame does not have: '
-            'use method="min" or method="dense"'
-        )
+    """`rank(method, ascending, na_option, pct)` of `column`.
+
+    Every window is partitioned by `keys`. `min` is RANK and `dense` is
+    DENSE_RANK, ordered by the column (its direction and its NULL placement);
+    `first` is ROW_NUMBER ordered by the column and then by the frame's sort,
+    so ties are numbered in the frame's order. `max` is the number of rows of
+    the partition less the RANK in the reverse order, plus 1, which is the
+    minimum rank plus the rows of an equal value less 1; `average` is
+    `(min + max) / 2`. With `pct` each rank is divided by the count of the
+    values (the rows, for `na_option` "top" and "bottom"); for `dense` by the
+    number of distinct values, the sum of the DENSE_RANKs in the two orders
+    less 1."""
     if method not in _RANKS:
-        raise ValueError("method must be one of 'average', 'min', 'max', 'first' or 'dense'")
+        raise ValueError(f"method must be one of {_RANK_METHODS}")
     if not isinstance(ascending, bool):
         raise TypeError(f"rank ascending must be a bool, not {type(ascending).__name__}")
     if na_option not in ("keep", "top", "bottom"):
         raise ValueError("na_option must be one of 'keep', 'top', or 'bottom'")
     if not isinstance(pct, bool):
         raise TypeError(f"rank pct must be a bool, not {type(pct).__name__}")
-    if pct:
-        raise UnsupportedOperation(
-            "rank(pct=True) divides each rank by the count of values, which this release does not build: "
-            "use pct=False"
-        )
-    order = _ops.SortKey(column, descending=not ascending, nulls_first=na_option == "top")
-    win = _ops.WindowExpr(_RANKS[method], None, partition_by=keys, order_by=(order,))
+    value_key = _ops.SortKey(column, descending=not ascending, nulls_first=na_option == "top")
+    if method == "first":
+        order = (value_key,) + _order(frame, 'rank(method="first")')
+    else:
+        order = (value_key,)
+    wins = [_ops.WindowExpr(_RANKS[method], None, partition_by=keys, order_by=order)]
+    if method in ("max", "average"):
+        # The rows at or before a row in the reverse order are the rows at or
+        # after it in this one.
+        reverse = _ops.SortKey(column, descending=ascending, nulls_first=not value_key.nulls_first)
+        wins.append(_ops.WindowExpr("rank", None, partition_by=keys, order_by=(reverse,)))
+        wins.append(_ops.WindowExpr("count", _EVERY_ROW, partition_by=keys))
+    if pct and method == "dense":
+        # Under "keep" the NULLs of both orders come last, so neither counts them.
+        reverse = _ops.SortKey(column, descending=ascending, nulls_first=na_option == "bottom")
+        wins.append(_ops.WindowExpr("dense_rank", None, partition_by=keys, order_by=(reverse,)))
+    elif pct and na_option == "keep":
+        wins.append(_ops.WindowExpr("count", column, partition_by=keys))
+    elif pct and method not in ("max", "average"):
+        wins.append(_ops.WindowExpr("count", _EVERY_ROW, partition_by=keys))
 
-    def value(w):
-        ranked = _ops.Cast(w, "float64")
+    def value(*refs):
+        smallest = refs[0]
+        if method in ("max", "average"):
+            _, behind, rows = refs[:3]
+            largest = _ops.Arith("add", _ops.Arith("sub", rows, behind), _ops.Lit(1))
+            if method == "max":
+                number = _ops.Cast(largest, "float64")
+            else:
+                both = _ops.Cast(_ops.Arith("add", smallest, largest), "float64")
+                number = _ops.Arith("div", both, _ops.Lit(2.0))
+        else:
+            number = _ops.Cast(smallest, "float64")
+        if pct:
+            if method == "dense":
+                count = _ops.Arith("sub", _ops.Arith("add", smallest, refs[1]), _ops.Lit(1))
+            else:
+                count = refs[-1]
+            number = _ops.Arith("div", number, _ops.Cast(count, "float64"))
         if na_option == "keep":
-            ranked = _ops.When(((_present((column,)), ranked),), _ops.Lit(None))
-        return ranked
+            number = _ops.When(((_present((column,)), number),), _ops.Lit(None))
+        return number
 
-    return _build(frame, (win,), value, keys, dropna)
+    return _build(frame, tuple(wins), value, keys, dropna)
+
+
+def _periods(periods: object, verb: str) -> int:
+    if isinstance(periods, bool) or not isinstance(periods, int):
+        raise TypeError(f"{verb} periods must be an int, the number of rows, not a {type(periods).__name__}")
+    return periods
+
+
+def check_shift_arguments(axis: object, freq: object, fill_value: object, suffix: object) -> None:
+    """Refuse the arguments of `shift` that komira does not build: an axis
+    but 0, and a `freq`, `fill_value` or `suffix`."""
+    if axis not in (None, 0, "index") or isinstance(axis, bool):
+        raise UnsupportedOperation(f"shift(axis={axis!r}) runs along a row, and a Series has one column: use axis=0")
+    if freq is not None:
+        raise UnsupportedOperation(
+            f"shift(freq={freq!r}) moves a time index, which komira frames do not have: leave freq=None"
+        )
+    if fill_value is not None:
+        raise UnsupportedOperation(
+            f"shift(fill_value={fill_value!r}) is not supported: a row with no row to read is missing, "
+            "leave fill_value at its default"
+        )
+    if suffix is not None:
+        raise UnsupportedOperation(
+            f"shift(suffix={suffix!r}) names the columns of a frame shifted by several periods; "
+            "a Series shifts once: leave suffix=None"
+        )
+
+
+def _shifted(
+    frame: DataFrame,
+    column: str,
+    periods: int,
+    verb: str,
+    keys: tuple[str, ...],
+    dropna: bool,
+    use: object,
+) -> _Built:
+    """`use(before)`, where `before` is the value of `column` `periods` rows
+    before each row of its partition `keys` in the frame's sort order (after
+    it when `periods` is negative), missing where there is no such row; under
+    `groupby(dropna=True)` missing where a key is."""
+    dtype = frame.dtypes[column]
+    if dtype not in _SHIFTED:
+        raise UnsupportedOperation(
+            f"{verb} reads the column {column!r} of type {dtype}, and the window reads int64, float64, string "
+            f'and timestamp columns: assign it as one of those first, as df.assign({column}=df["{column}"].astype("int64"))'
+        )
+    order = _order(frame, verb)
+    if periods == 0:
+        return _build(frame, (), lambda: use(_ops.ColRef(column)), keys, dropna)
+    func = "lag" if periods > 0 else "lead"
+    win = _ops.WindowExpr(func, column, offset=abs(periods), partition_by=keys, order_by=order)
+    return _build(frame, (win,), lambda w: use(w), keys, dropna)
+
+
+def _previous(frame: DataFrame, column: str, periods: int, verb: str) -> tuple[_ops.Node, Windows]:
+    """The value of `column` `periods` rows before each row in the frame's
+    sort order (after it when `periods` is negative), missing where there is
+    no such row, and the windows it reads."""
+    built = _shifted(frame, column, periods, verb, (), False, lambda before: before)
+    return built.node, built.windows
+
+
+def shift(
+    frame: DataFrame, column: str, periods: object, keys: tuple[str, ...] = (), dropna: bool = False
+) -> _Built:
+    """`shift(periods)` of `column`, within each partition `keys`."""
+    n = _periods(periods, "shift()")
+    return _shifted(frame, column, n, f"shift({n})", keys, dropna, lambda before: before)
+
+
+def _as_float(frame: DataFrame, column: str, verb: str) -> bool:
+    """Whether `column`, a number column `verb` reads, is cast to float64."""
+    _need_number(frame, column, verb)
+    return frame.dtypes[column] != "float64"
+
+
+def diff(
+    frame: DataFrame, column: str, periods: object, keys: tuple[str, ...] = (), dropna: bool = False
+) -> _Built:
+    """`diff(periods)` of `column`, within each partition `keys`: pandas
+    subtracts in the column's type and stores the answer as float64; a
+    timestamp column's answer is a duration of its unit, the node a timestamp
+    less a timestamp gives (komira/_series_dates.py), so `s.diff()` is
+    `s - s.shift()`."""
+    n = _periods(periods, "diff()")
+    verb = f"diff({n})"
+    dtype = frame.dtypes[column]
+    if dtype in _TIMESTAMPS:
+        unit = _dates.timestamp_unit(dtype)
+
+        def timestamp_use(before: _ops.Node) -> _ops.Node:
+            ticks = _ops.Arith(
+                "sub", _dates.ticks(_ops.ColRef(column), dtype, unit), _dates.ticks(before, dtype, unit)
+            )
+            return _dates.as_duration(ticks, unit)
+
+        return _shifted(frame, column, n, verb, keys, dropna, timestamp_use)
+    cast = _as_float(frame, column, verb)
+
+    def use(before: _ops.Node) -> _ops.Node:
+        node = _ops.Arith("sub", _ops.ColRef(column), before)
+        return _ops.Cast(node, "float64") if cast else node
+
+    return _shifted(frame, column, n, verb, keys, dropna, use)
+
+
+def pct_change(frame: DataFrame, column: str, periods: object) -> _Built:
+    """`pct_change(periods)` of `column`: `x / x.shift(periods) - 1` as
+    float64, with pandas' answer where the previous value is 0."""
+    n = _periods(periods, "pct_change()")
+    verb = f"pct_change({n})"
+    cast = _as_float(frame, column, verb)
+    before, windows = _previous(frame, column, n, verb)
+    x = _ops.ColRef(column)
+    if cast:
+        x, before = _ops.Cast(x, "float64"), _ops.Cast(before, "float64")
+    zero = _ops.Lit(0.0)
+    at_zero = _ops.Compare("eq", before, zero)
+    ratio = _ops.Arith("sub", _ops.Arith("div", x, before), _ops.Lit(1.0))
+    # The engine may order NaN above every value, as DuckDB does, so `x > 0`
+    # is checked with `x` not NaN (komira/_missing.py); `x < 0` does not hold
+    # for a NaN in either order, and a NaN over 0 is NaN.
+    positive = _ops.and_all((at_zero, not_nan(x, "float64"), _ops.Compare("gt", x, zero)))
+    negative = _ops.and_all((at_zero, _ops.Compare("lt", x, zero)))
+    other = _ops.and_all((at_zero, _ops.Unary("is_not_null", x)))
+    node = _ops.When(
+        (
+            (positive, _ops.Lit(float("inf"))),
+            (negative, _ops.Lit(float("-inf"))),
+            (other, _ops.Lit(float("nan"))),
+        ),
+        ratio,
+    )
+    return _Built(node, windows)
 
 
 def duplicates(names: tuple[str, ...], keep: object) -> _Built:

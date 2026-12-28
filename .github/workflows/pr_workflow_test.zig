@@ -21,8 +21,13 @@
 //!    base_sha and the output directory; the job never reads the moving `pull_request.base.sha`;
 //!  - the job's `timeout-minutes` is below the queue's `check_response_timeout_minutes` that docs/ci.md
 //!    sets, so a stalled check ends red before the queue gives up on it;
-//!  - no other workflow has a job `check`, so the required context has one source.
-//! Every defect above is planted in the real text and must be refused with its message.
+//!  - no other workflow has a job `check`, so the required context has one source;
+//!  - a merge group's run stops once the queue drops its group: the job `group_watch` runs on every
+//!    merge group and on nothing else, may cancel its run, builds the watch tool
+//!    (tools/build/ci/group_watch, whose own cases run its reads and its cancel) before the step that
+//!    runs it, and that step runs it alone, with this run, the group's ref and head, a read every two
+//!    minutes, and a bound the step outlasts, so the tool ends by itself.
+//! Each case writes one defect into the real text and expects the refusal with its message.
 
 const std = @import("std");
 const t = std.testing;
@@ -43,6 +48,15 @@ const CHANGE_ID = "        id: change";
 const CHANGE_PATH = "          CHANGE: ${{ steps.change.outputs.path }}";
 const RUN_CHANGE = "        run: '\"$CHANGE\" --event \"$GITHUB_EVENT_NAME\" --group-base \"$GROUP_BASE\" --out \"$RUNNER_TEMP\"'";
 const QUEUE_TIMEOUT_KEY = "\"check_response_timeout_minutes\": ";
+const WATCH_JOB = "group_watch";
+const WATCH_CONDITION = "    if: github.event_name == 'merge_group'";
+const WATCH_CANCEL = "      actions: write";
+const BUILD_WATCH = "        run: echo \"path=$(./buck2 build komira//tools/build/ci:group_watch --show-full-simple-output)\" >> \"$GITHUB_OUTPUT\"";
+const WATCH_ID = "        id: group_watch";
+const WATCH_PATH = "          GROUP_WATCH: ${{ steps.group_watch.outputs.path }}";
+const WATCH_TOKEN = "          GH_TOKEN: ${{ github.token }}";
+const WATCH_MINUTES = 320;
+const RUN_WATCH = std.fmt.comptimePrint("        run: '\"$GROUP_WATCH\" --repo \"$GITHUB_REPOSITORY\" --run \"$GITHUB_RUN_ID\" --ref \"$GITHUB_REF\" --head \"$GITHUB_SHA\" --every 120 --minutes {d}'", .{WATCH_MINUTES});
 
 fn indentOf(line: []const u8) usize {
     return line.len - std.mem.trimLeft(u8, line, " ").len;
@@ -198,6 +212,38 @@ fn checkPr(ar: std.mem.Allocator, text: []const u8, doc: []const u8) !?[]const u
     return null;
 }
 
+/// The step's own `timeout-minutes` (at eight spaces), or null.
+fn stepMinutes(step: []const []const u8) !?u32 {
+    const key = "        timeout-minutes: ";
+    for (step) |line| if (std.mem.startsWith(u8, line, key)) return try std.fmt.parseInt(u32, line[key.len..], 10);
+    return null;
+}
+
+/// Null if pr.yml stops a merge group's run once the queue drops the group, else the refusal.
+fn checkWatch(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
+    var count: usize = 0;
+    const job = (try jobLines(ar, text, WATCH_JOB, &count)) orelse return "pr.yml has no job group_watch: a merge group's run would build to its bound after the queue dropped the group";
+    if (count != 1) return "pr.yml has more than one job group_watch";
+    var ifs: usize = 0;
+    for (job) |line| {
+        if (std.mem.startsWith(u8, line, "    if:")) ifs += 1;
+    }
+    if (ifs != 1 or !has(job, WATCH_CONDITION)) return "the job group_watch does not run on every merge group and on nothing else";
+    if (!has(job, WATCH_CANCEL)) return "the job group_watch has no actions: write: it could not cancel its run";
+    const tool = stepLines(job, "name: build the group watch") orelse return "the job group_watch does not build the watch tool";
+    if (!has(tool, WATCH_ID) or !has(tool, BUILD_WATCH)) return "the job group_watch does not build the watch tool";
+    const watch = stepLines(job, "name: stop when the queue drops the group") orelse return "the job group_watch has no step stop when the queue drops the group";
+    var runs: usize = 0;
+    for (watch) |line| {
+        if (std.mem.startsWith(u8, std.mem.trimLeft(u8, line, " "), "run:")) runs += 1;
+    }
+    if (runs != 1 or !has(watch, WATCH_PATH) or !has(watch, WATCH_TOKEN) or !has(watch, RUN_WATCH)) return "the step stop when the queue drops the group does not run the watch tool, alone, with the run, the group's ref and head, a read every two minutes and its bound";
+    if (@intFromPtr(tool.ptr) > @intFromPtr(watch.ptr)) return "the job group_watch runs the watch before it builds the watch tool";
+    const minutes = (try stepMinutes(watch)) orelse return "the step stop when the queue drops the group has no timeout-minutes";
+    if (minutes <= WATCH_MINUTES) return "the step stop when the queue drops the group ends before the watch's own bound: the tool would not end by itself";
+    return null;
+}
+
 /// Null if no workflow other than pr.yml has a job `check`, else the refusal.
 fn checkOneSource(ar: std.mem.Allocator, name: []const u8, text: []const u8) !?[]const u8 {
     if (std.mem.eql(u8, name, "pr.yml")) return null;
@@ -249,6 +295,10 @@ test "the real pr.yml reports the check on a pull request and on a merge group, 
     const pr = try readData(ar, &.{ "workflows", "pr.yml" });
     const doc = try readData(ar, &.{"ci.md"});
     if (try checkPr(ar, pr, doc)) |why| {
+        std.debug.print("pr.yml: {s}\n", .{why});
+        return error.Refused;
+    }
+    if (try checkWatch(ar, pr)) |why| {
         std.debug.print("pr.yml: {s}\n", .{why});
         return error.Refused;
     }
@@ -310,10 +360,71 @@ test "each edit of the real pr.yml that leaves a merge group without the check i
     try expectRefused(ar, try replaced(ar, pr, "      - name: the change\n", "      - name: the files\n"), doc, "has no step the change");
     try expectRefused(ar, try replaced(ar, pr, GROUP_BASE ++ "\n", GROUP_BASE ++ "\n          PR_BASE: ${{ github.event.pull_request.base.sha }}\n"), doc, "reads pull_request.base.sha");
     // the job's bound against the queue's
-    try expectRefused(ar, try replaced(ar, pr, "    timeout-minutes: 330\n", "    timeout-minutes: 360\n"), doc, "not below the queue's");
-    try expectRefused(ar, try replaced(ar, pr, "    timeout-minutes: 330\n", ""), doc, "has no timeout-minutes");
+    try expectRefused(ar, try replaced(ar, pr, "    timeout-minutes: 350\n", "    timeout-minutes: 360\n"), doc, "not below the queue's");
+    try expectRefused(ar, try replaced(ar, pr, "    timeout-minutes: 350\n", ""), doc, "has no timeout-minutes");
     try expectRefused(ar, pr, try replaced(ar, doc, QUEUE_TIMEOUT_KEY ++ "360", QUEUE_TIMEOUT_KEY ++ "300"), "not below the queue's");
     try expectRefused(ar, pr, try replaced(ar, doc, QUEUE_TIMEOUT_KEY, "\"check_timeout\": "), "sets no check_response_timeout_minutes");
+}
+
+fn expectWatchRefused(ar: std.mem.Allocator, text: []const u8, want: []const u8) !void {
+    const got = (try checkWatch(ar, text)) orelse {
+        std.debug.print("accepted a pr.yml that must be refused with: {s}\n", .{want});
+        return error.Accepted;
+    };
+    if (std.mem.indexOf(u8, got, want) == null) {
+        std.debug.print("refused with \"{s}\", wanted \"{s}\"\n", .{ got, want });
+        return error.WrongRefusal;
+    }
+}
+
+test "each edit of the real pr.yml that leaves a dropped group's run building is refused with its message" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const pr = try readData(ar, &.{ "workflows", "pr.yml" });
+    const doc = try readData(ar, &.{"ci.md"});
+    // the whole job gone, as pr.yml was before it: the check alone is still accepted, the watch is not
+    const at = std.mem.indexOf(u8, pr, "\n  # A merge group's run stops once the queue") orelse return error.NoAnchor;
+    const without = pr[0 .. at + 1];
+    try t.expect(try checkPr(ar, without, doc) == null);
+    try expectWatchRefused(ar, without, "has no job group_watch");
+    try expectWatchRefused(ar, try replaced(ar, pr, "\n  group_watch:\n", "\n  watch:\n"), "has no job group_watch");
+    try expectWatchRefused(ar, try std.fmt.allocPrint(ar, "{s}\n  group_watch:\n    runs-on: ubuntu-24.04\n", .{pr}), "more than one job group_watch");
+    // its condition: on a pull request too, on no event, or on none at all
+    try expectWatchRefused(ar, try replaced(ar, pr, WATCH_CONDITION ++ "\n", "    if: always()\n"), "on every merge group and on nothing else");
+    try expectWatchRefused(ar, try replaced(ar, pr, WATCH_CONDITION ++ "\n", "    if: github.event_name == 'pull_request'\n"), "on every merge group and on nothing else");
+    try expectWatchRefused(ar, try replaced(ar, pr, WATCH_CONDITION ++ "\n", ""), "on every merge group and on nothing else");
+    try expectWatchRefused(ar, try replaced(ar, pr, WATCH_CONDITION ++ "\n", WATCH_CONDITION ++ "\n    if: false\n"), "on every merge group and on nothing else");
+    // its permission to cancel
+    try expectWatchRefused(ar, try replaced(ar, pr, WATCH_CANCEL ++ "\n", "      actions: read\n"), "has no actions: write");
+    // the tool: built, and run alone with this run, the group's ref and head, the reads and the bound
+    try expectWatchRefused(ar, try replaced(ar, pr, "      - name: build the group watch\n", "      - name: build the tools\n"), "does not build the watch tool");
+    try expectWatchRefused(ar, try replaced(ar, pr, BUILD_WATCH ++ "\n", "        run: echo \"path=$(./buck2 build komira//tools/build/ci:change --show-full-simple-output)\" >> \"$GITHUB_OUTPUT\"\n"), "does not build the watch tool");
+    try expectWatchRefused(ar, try replaced(ar, pr, WATCH_ID ++ "\n", "        id: watch\n"), "does not build the watch tool");
+    try expectWatchRefused(ar, try replaced(ar, pr, "      - name: stop when the queue drops the group\n", "      - name: watch\n"), "has no step stop when the queue drops the group");
+    const changed = [_][]const u8{
+        "--head \"$GITHUB_SHA\"", "--head \"$GROUP_BASE\"", // the group's base, not its head
+        "--ref \"$GITHUB_REF\"", "--ref \"$GITHUB_HEAD_REF\"",
+        "--run \"$GITHUB_RUN_ID\"", "--run \"$GITHUB_RUN_NUMBER\"",
+        "--every 120", "--every 3600", // a read an hour: hours, not minutes
+        "--repo \"$GITHUB_REPOSITORY\"", "--repo komira-ai/other",
+    };
+    var i: usize = 0;
+    while (i < changed.len) : (i += 2) {
+        try expectWatchRefused(ar, try replaced(ar, pr, RUN_WATCH, try std.mem.replaceOwned(u8, ar, RUN_WATCH, changed[i], changed[i + 1])), "does not run the watch tool");
+    }
+    try expectWatchRefused(ar, try replaced(ar, pr, RUN_WATCH ++ "\n", RUN_WATCH ++ "\n        run: gh run cancel \"$GITHUB_RUN_ID\"\n"), "does not run the watch tool");
+    try expectWatchRefused(ar, try replaced(ar, pr, WATCH_PATH ++ "\n", "          GROUP_WATCH: ./group_watch\n"), "does not run the watch tool");
+    try expectWatchRefused(ar, try replaced(ar, pr, WATCH_TOKEN ++ "\n", ""), "does not run the watch tool");
+    // the tool run before it is built: the build step moved after the watch, the job's last step
+    const build_at = std.mem.indexOf(u8, pr, "      - name: build the group watch\n") orelse return error.NoAnchor;
+    const watch_at = std.mem.indexOf(u8, pr, "      - name: stop when the queue drops the group\n") orelse return error.NoAnchor;
+    const swapped = try std.mem.concat(ar, u8, &.{ pr[0..build_at], pr[watch_at..], pr[build_at..watch_at] });
+    try expectWatchRefused(ar, swapped, "runs the watch before it builds the watch tool");
+    // the step's bound against the watch's own
+    const step_bound = "      - name: stop when the queue drops the group\n        timeout-minutes: 325\n";
+    try expectWatchRefused(ar, try replaced(ar, pr, step_bound, "      - name: stop when the queue drops the group\n        timeout-minutes: 320\n"), "ends before the watch's own bound");
+    try expectWatchRefused(ar, try replaced(ar, pr, step_bound, "      - name: stop when the queue drops the group\n"), "has no timeout-minutes");
 }
 
 test "a job check in a workflow other than pr.yml is refused, and pr.yml's own is not" {

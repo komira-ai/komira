@@ -1,0 +1,18 @@
+// A copy of ../../../../functional/proto/messages_only/svc/v1/svc.proto:
+// a service and its messages, generated here without `messages_only`.
+syntax = "proto3";
+
+package example.svc.v1;
+
+service PingService {
+  rpc Ping(PingRequest) returns (PingResponse);
+}
+
+message PingRequest {
+  string text = 1;
+}
+
+message PingResponse {
+  string text = 1;
+  int64 count = 2;
+}

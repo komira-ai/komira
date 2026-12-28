@@ -1,0 +1,36 @@
+2026-11-29T01:40:17.7896611Z [2026-11-29T01:40:17.788+00:00] Build ID: 00000000-0000-0000-0000-000000000000
+2026-11-29T01:40:18.1911586Z [2026-11-29T01:40:18.190+00:00] RE Session: GRPC-SESSION-ID
+2026-11-29T01:40:25.2888700Z [2026-11-29T01:40:25.288+00:00] Waiting on komira//src/join_assembly:join_assembly (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) -- mojo_precompile, and 74 other actions
+2026-11-29T01:40:32.2889497Z [2026-11-29T01:40:32.288+00:00] Waiting on komira//src/pipeline_exec:pipeline_exec (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) -- mojo_precompile, and 1 other actions
+2026-11-29T01:40:39.3890054Z [2026-11-29T01:40:39.388+00:00] Waiting on komira//src/sdk_exec:sdk_exec (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) -- mojo_gated_test test_run_sql_make_date [re_execute]
+2026-11-29T01:40:40.9241436Z [2026-11-29T01:40:40.923+00:00] Action failed: komira//src/sdk_exec:sdk_exec (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) (mojo_gated_test test_run_sql_make_date)
+2026-11-29T01:40:40.9243118Z [2026-11-29T01:40:40.923+00:00] Remote command returned non-zero exit code 132
+2026-11-29T01:40:40.9245390Z [2026-11-29T01:40:40.923+00:00] Remote action digest: '1fff9b51e4cddd86dcacc20d29282b8fa4990ed3ad1d8f2897ae48c33ef1d95b:141'
+2026-11-29T01:40:40.9246989Z [2026-11-29T01:40:40.923+00:00] Stdout: <empty>
+2026-11-29T01:40:40.9247715Z [2026-11-29T01:40:40.923+00:00] Stderr:
+2026-11-29T01:40:40.9248308Z ==================================================================
+2026-11-29T01:40:40.9249086Z GATED TEST FAILED: komira//src/sdk_exec:sdk_exec:tests/test_run_sql_make_date.mojo (exit 132)
+2026-11-29T01:40:40.9250321Z The library's package is not produced until this test passes.
+2026-11-29T01:40:40.9251375Z ------------------------------------------------------------------ output
+2026-11-29T01:40:40.9252184Z ==================================================================
+2026-11-29T01:40:40.9252844Z 
+2026-11-29T01:40:40.9501170Z [2026-11-29T01:40:40.949+00:00] Cache hits: 99%
+2026-11-29T01:40:40.9501705Z [2026-11-29T01:40:40.949+00:00] Commands: 9437 (cached: 9436, remote: 1, local: 0)
+2026-11-29T01:40:40.9502263Z [2026-11-29T01:40:40.949+00:00] Network: up 3.0MiB  down 25MiB  session GRPC-SESSION-ID
+2026-11-29T01:40:40.9504601Z [2026-11-29T01:40:40.950+00:00]
+2026-11-29T01:40:40.9505153Z [2026-11-29T01:40:40.950+00:00] BUILD ERRORS (1)
+2026-11-29T01:40:40.9506135Z [2026-11-29T01:40:40.950+00:00] The following actions failed during the execution of this command:
+2026-11-29T01:40:40.9507683Z [2026-11-29T01:40:40.950+00:00] Action failed: komira//src/sdk_exec:sdk_exec (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) (mojo_gated_test test_run_sql_make_date)
+2026-11-29T01:40:40.9509107Z [2026-11-29T01:40:40.950+00:00] Remote command returned non-zero exit code 132
+2026-11-29T01:40:40.9510236Z [2026-11-29T01:40:40.950+00:00] Remote action digest: '1fff9b51e4cddd86dcacc20d29282b8fa4990ed3ad1d8f2897ae48c33ef1d95b:141'
+2026-11-29T01:40:40.9511259Z [2026-11-29T01:40:40.950+00:00] Stdout: <empty>
+2026-11-29T01:40:40.9511760Z [2026-11-29T01:40:40.950+00:00] Stderr:
+2026-11-29T01:40:40.9512256Z ==================================================================
+2026-11-29T01:40:40.9513065Z GATED TEST FAILED: komira//src/sdk_exec:sdk_exec:tests/test_run_sql_make_date.mojo (exit 132)
+2026-11-29T01:40:40.9513971Z The library's package is not produced until this test passes.
+2026-11-29T01:40:40.9514671Z ------------------------------------------------------------------ output
+2026-11-29T01:40:40.9515322Z ==================================================================
+2026-11-29T01:40:40.9515860Z 
+2026-11-29T01:40:40.9516010Z [2026-11-29T01:40:40.950+00:00]
+2026-11-29T01:40:40.9523571Z BUILD FAILED
+2026-11-29T01:40:40.9524560Z Failed to build 'komira//src/sdk_exec:sdk_exec (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024)'

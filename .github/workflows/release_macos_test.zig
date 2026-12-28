@@ -4,17 +4,17 @@
 //! empty file per root, named by its label, tools/build/ci/roots.bzl) and the macOS set's own
 //! definition (darwin_libs.bzl).
 //!
-//! The decision these hold: before the merge, macOS is built only by pr.yml's macOS part (the libraries of
-//! the macOS set a change reaches, on the farm's Macs, through a config file no other step names, bounded),
-//! and the release workflows build it after the merge:
-//! release-macos.yml once per release (a push to main, a manual run), in a concurrency group of its own
-//! so that a stalled Mac build never holds the next release, and pypi.yml's build-macos-arm64 on
-//! a push to main, building only when TestPyPI lacks that version's macOS wheel; the daily promotion builds
-//! nothing.
+//! The decision these hold: macOS is built, configured and analysed only after the merge, never in a
+//! pull request or a merge group. The workflows that do it are release-macos.yml once per release (a push
+//! to main, a manual run: it builds the macOS set, the macOS Python harness tests and every //src library,
+//! then configures and analyses the macOS release set), in a concurrency group of its own so that a stalled
+//! Mac build never holds the next release, and pypi.yml's build-macos-arm64 on a push to main, building only
+//! when TestPyPI lacks that version's macOS wheel; the daily promotion builds nothing.
 //! What the cases catch:
 //!  - the workflow release-macos.yml exists, runs on push to main and workflow_dispatch only (never
 //!    pull_request, pull_request_target or merge_group, never a schedule), its concurrency group is not
-//!    release.yml's and it cancels a running build in favour of a newer push;
+//!    release.yml's and it never cancels a running build (`cancel-in-progress: false`): every push is
+//!    built, and the pushes that come during a build wait, GitHub keeping only the newest;
 //!  - release.yml holds no macOS job: no job `release-macos`, no job `needs` it or reads its result;
 //!    the one place it names macOS is its job `mopm-stage`, which publishes the packages of both platforms:
 //!    the lines of MOPM_STAGE_MACOS, exactly as written, each once in the file and all in that job (the macOS
@@ -29,29 +29,37 @@
 //!    anything locally), and says in its buckconfig step that the macOS worker keys must be set;
 //!  - it does not hold up the Linux path: it `needs` nothing (nothing in release.yml `needs` it, so the prod
 //!    publish never waits on this workflow; the publish waits on its own build of the macOS packages, in
-//!    mopm-stage), and it is bounded (`timeout-minutes` at most 120, the longest of the other jobs);
+//!    mopm-stage), and it is bounded (`timeout-minutes` at most 185: room for the bounds of its farm steps);
 //!  - a stalled step ends the run failed, not cancelled: the steps that wait on the farm (farm-connect, the
-//!    macOS set, the Python harness tests) each carry a `timeout-minutes` of their own, and the step bounds
+//!    macOS set, the Python harness tests, every //src library, the analysis) each carry a `timeout-minutes` of their
+//!    own, as does the step that stops the daemon before the analysis, and the step bounds
 //!    add up to less than the job's (a step past its bound fails; a job past its bound is cancelled);
 //!  - a failed, skipped or stalled macOS build ends the run failed: the job is not `continue-on-error`, and a
 //!    last job `release-macos-result` (`needs: release-macos`, `if: ${{ !cancelled() }}`) fails with "the macOS
 //!    build did not run" when the build's result is skipped, and with "the macOS build was cancelled while the
 //!    run went on" when the build job alone was cancelled (its timeout-minutes ran out), so a run whose build
-//!    never ran or stalled is not green or merely cancelled; only a run cancelled as a whole (a newer push)
+//!    never ran or stalled is not green or merely cancelled; only a run cancelled as a whole (by hand)
 //!    skips the job;
 //!  - it is not triggered on a pull request: neither macOS-naming workflow's `on:` names one, and no
-//!    workflow that runs on a pull request (pr.yml, coverage.yml) has a non-comment line naming darwin,
-//!    macOS, osx or `--target-platforms`, with two exceptions, both in pr.yml and exactly as written: the
-//!    lines of its macOS part (PR_MACOS_PART) and the line that analyses the macOS set (ANALYSIS_ARGS, a
-//!    `bxl` of release/darwin_analysis.bxl, which configures and analyses and runs no action); the same
-//!    lines in coverage.yml are refused;
-//!  - pr.yml's macOS part holds its contract: each of its lines once; the macOS keys passed to
-//!    farm-connect with `darwin-config-file`, so they reach no step but the build, which names the file;
-//!    the targets chosen by darwin.bxl from the linux part's list; the build of darwin-arm64 through the
-//!    buck2-farm action with its remote assertion, only when there is a target, bounded at 60 minutes,
-//!    never with --no-remote-cache; and the part after the step `test` and before the analysis;
-//!  - pr.yml does analyse the macOS set: that line is there once, in a buck2-farm step with its remote
-//!    assertion, so a change that makes the set unanalysable fails its own pull request;
+//!    workflow that runs on a pull request or a merge group (pr.yml, coverage.yml, any workflow whose `on:`
+//!    names pull_request or merge_group) has a non-comment line naming darwin, macOS, osx or
+//!    `--target-platforms`, with no line excepted: the lines pr.yml once held for its macOS part (the farm's
+//!    macOS keys, `darwin-config-file`, the selection and the build of the macOS targets) and for its
+//!    analysis of the macOS set are each refused, in pr.yml and in coverage.yml;
+//!  - release-macos.yml does analyse the macOS set: the analysis line (a `bxl` of release/darwin_analysis.bxl,
+//!    which configures and analyses and runs no action) is there once, in a buck2-farm step with its remote
+//!    assertion, the id `analysis` and a bound of 15 minutes, so a change that makes the set unanalysable is
+//!    named by that step; the step runs after a red or timed-out step (`!cancelled()`), after the step
+//!    `what the build said` (its buck2-farm log replaces the failed build's), just after a step that stops the
+//!    daemon when an earlier step failed (a step past its timeout-minutes ends its buck2 client, not the
+//!    daemon's command, and the analysis, of another configuration, would wait on it), and just before the
+//!    analysis beside its buildrules-query twin and Stop buck2, the job's last step, which runs always; a
+//!    failure of it is named in the job's report;
+//!  - the analysis runs again beside its buildrules-query twin (`side_by_side --set macos`,
+//!    tools/build/side_by_side/README.md): the step `the macOS analysis agrees with its buildrules-query
+//!    twin`, as written, just after the analysis and just before Stop buck2, bounded at 4 minutes, whose
+//!    tools are built once, by the step `build the side-by-side tools` before the macOS set's build (in the
+//!    builds' configuration, so the last step builds nothing); a failure of either is named in the report;
 //!  - pypi.yml, the release workflow of both wheels, runs on no pull request or merge group; its ten Linux jobs
 //!    and its nine macOS jobs (build, testpypi, testpypi-smoke, testpypi-passed, result-testpypi on a push;
 //!    promote, pypi, pypi-smoke, result-pypi on the promotion) exist once each, each macOS job gated on its
@@ -72,14 +80,18 @@
 //!  - the macOS set is the packages of packages.bzl without the excluded ones, in one place: the
 //!    set's definition builds each member's `:lib`, and each excluded package is a package.
 //!  - the step `build the macOS Python harness tests` builds DARWIN_PYTHON_HARNESS of darwin_libs.bzl, the
-//!    list pr.yml analyses with the set (release_macos_harness_test.zig).
+//!    list the analysis step analyses with the set (release_macos_harness_test.zig);
+//!  - the step `build every //src library for macOS` builds //release:darwin_src_libs for darwin-arm64,
+//!    once, last, through the buck2-farm action with its assertion and a bound of its own, and a failure
+//!    of it is reported by name (release_macos_src_test.zig); the check set's roots name neither it nor
+//!    the mopm set.
 //! Every defect above is written into the real text and must be refused with its message.
 //! The result step's script is also run, for each result of the build job (release_macos_result_test.zig).
 
 const std = @import("std");
 const t = std.testing;
 
-// The harness step builds the list pr.yml analyses (release_macos_harness_test.zig says what each case catches).
+// The harness step builds the list the analysis step analyses (release_macos_harness_test.zig says what each case catches).
 test {
     _ = @import("release_macos_harness_test.zig");
 }
@@ -88,6 +100,11 @@ test {
 // case catches).
 test {
     _ = @import("release_macos_result_test.zig");
+}
+
+// The step that builds every //src library (release_macos_src_test.zig says what each case catches).
+test {
+    _ = @import("release_macos_src_test.zig");
 }
 
 const JOB = "release-macos";
@@ -106,29 +123,31 @@ const PACKAGES_BUILD = "          args: build --config-file ${{ runner.temp }}/d
 /// packages, the one step that names that file.
 const MOPM_STAGE = "mopm-stage";
 const MOPM_STAGE_MACOS = [_][]const u8{ DARWIN_PROPS, DARWIN_HOSTS, MACOS_LIBS, MAC_CONFIG_INPUT, PACKAGES_BUILD };
-const BOUND = "    timeout-minutes: 90";
+const BOUND = "    timeout-minutes: 185";
 const CONTINUE_ON_ERROR = "    continue-on-error: true";
 const RESULT_JOB = "release-macos-result";
 const RESULT_REASON = "the macOS build did not run";
 /// The condition of release-macos-result: it runs whatever the build's result, except in a run cancelled as a
-/// whole (a newer push), where the newer run builds.
+/// whole (by hand).
 const RESULT_IF = "    if: ${{ !cancelled() }}";
 /// The arm for a build job cancelled while the run went on (its timeout-minutes ran out): an error, and a failure.
 const CANCELLED_ARM = "            cancelled)";
 const CANCELLED_REASON = "the macOS build was cancelled while the run went on";
 const CANCELLED_EXIT = "              exit 1 ;;";
 const SAID_RUN = "        run: '\"$RUNNER_TEMP/buck2_failure\" --log \"$RUNNER_TEMP/buck2-farm.log\" --step \"$FAILED_STEP\" --github-output \"$GITHUB_OUTPUT\" --summary-file \"$GITHUB_STEP_SUMMARY\"'";
-const SAID_IF = "        if: failure() && steps.reader.outcome == 'success' && (steps.build.outcome == 'failure' || steps.python.outcome == 'failure')";
+const SAID_IF = "        if: failure() && steps.reader.outcome == 'success' && (steps.build.outcome == 'failure' || steps.python.outcome == 'failure' || steps.src.outcome == 'failure')";
 const REPORT_OUTPUT = "      report: ${{ steps.said.outputs.message || ";
 const REPORT_ENV = "          REPORT: ${{ needs.release-macos.outputs.report }}";
 const REPORT_SET = "(steps.build.outcome == 'failure' && 'step `build the macOS set` failed (its log says why)')";
 const REPORT_PYTHON = "(steps.python.outcome == 'failure' && 'step `build the macOS Python harness tests` failed (its log says why)')";
 const REPORT_ECHO = "              echo \"::error title=release-macos::the macOS build did not pass: ${REPORT:-";
 const GUESS = "farm-connect refuses when a repository variable is empty";
-const MAX_MINUTES = 120;
+const MAX_MINUTES = 185;
 const STEP_BOUND = "        timeout-minutes: ";
 /// The steps that wait on the farm, by the line each starts with or holds just above its bound.
-const BOUNDED_STEPS = [_][]const u8{ FARM_CONNECT, "        id: build", "        id: python" };
+/// (The step that stops the daemon carries its bound among the lines STOP_AFTER_FAILURE, which checkAnalysisStep holds
+/// as written.)
+const BOUNDED_STEPS = [_][]const u8{ FARM_CONNECT, "        id: build", "        id: python", "        id: src", ANALYSIS_ID, "        id: side_by_side" };
 
 fn isComment(line: []const u8) bool {
     const trimmed = std.mem.trim(u8, line, " ");
@@ -283,7 +302,7 @@ fn checkMacos(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     if (!mentionsLine(text, "\n  push:\n") or !mentionsLine(text, "\n  workflow_dispatch:\n")) return "release-macos.yml is not triggered by push and workflow_dispatch";
     if (mentionsLine(text, "\n  schedule:") or mentionsLine(text, "\n  workflow_run:")) return "release-macos.yml has a trigger beyond push and workflow_dispatch";
     const cancel = concurrencyValue(text, "cancel-in-progress") orelse return "release-macos.yml has no cancel-in-progress";
-    if (!std.mem.eql(u8, cancel, "true")) return "release-macos.yml does not cancel a running build for a newer push (cancel-in-progress: true)";
+    if (!std.mem.eql(u8, cancel, "false")) return "release-macos.yml cancels a running build for a newer push (cancel-in-progress: false keeps it, and the newest waiting push is built after it)";
     var n: usize = 0;
     const job = (try jobLines(ar, text, JOB, &n)) orelse return "release-macos.yml has no job release-macos";
     if (n != 1) return "release-macos is defined more than once";
@@ -301,8 +320,8 @@ fn checkMacos(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     const bound = (for (job) |l| {
         if (std.mem.startsWith(u8, l, "    timeout-minutes: ")) break std.fmt.parseInt(u32, std.mem.trim(u8, l["    timeout-minutes: ".len..], " "), 10) catch return "release-macos: timeout-minutes is not a number";
     } else return "release-macos has no timeout-minutes (a stalled macOS build would hold the next release)");
-    if (bound == 0 or bound > MAX_MINUTES) return "release-macos: timeout-minutes is not bounded at 120 or less";
-    if (!has(job, BOUND)) return "release-macos: timeout-minutes is not the 90 the comment and docs/ci.md state";
+    if (bound == 0 or bound > MAX_MINUTES) return "release-macos: timeout-minutes is not bounded at 185 or less";
+    if (!has(job, BOUND)) return "release-macos: timeout-minutes is not the 185 the comment and docs/ci.md state";
     // a stalled farm step fails (its own bound), before the job's bound cancels it and the run ends cancelled
     for (BOUNDED_STEPS) |step| {
         const at = lineAt(job, step) orelse continue;
@@ -338,13 +357,17 @@ fn checkMacos(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     if (build_at + 1 >= job.len or !std.mem.eql(u8, job[build_at + 1], ASSERT)) return "release-macos does not assert the build remote";
     if (mentions(job, "--no-remote-cache") or mentions(job, "--isolation-dir")) return "release-macos builds with --no-remote-cache or --isolation-dir";
     if (mentions(job, "|| true") and !has(job, "        run: ./buck2 kill || true")) return "release-macos ignores a failure";
+    // the analysis of the macOS set: last, after the log reader, once the daemon of a failed step is stopped
+    if (checkAnalysisStep(job)) |why| return why;
+    // the analysis beside its twin: its tools built before the macOS set, and both steps named in the report
+    if (checkSideBySideTools(job, build_at)) |why| return why;
 
     // the run ends failed when the build did not run: a last job reads the build's result
     var rn: usize = 0;
     const res = (try jobLines(ar, text, RESULT_JOB, &rn)) orelse return "release-macos.yml has no job release-macos-result (a skipped macOS build would end the run green)";
     if (rn != 1) return "release-macos-result is defined more than once";
     if (!has(res, "    needs: release-macos")) return "release-macos-result does not need exactly release-macos";
-    if (!has(res, RESULT_IF)) return "release-macos-result is not if: ${{ !cancelled() }} (with no condition or failure() a skipped build skips it and the run ends green; always() fails a run a newer push cancelled)";
+    if (!has(res, RESULT_IF)) return "release-macos-result is not if: ${{ !cancelled() }} (with no condition or failure() a skipped build skips it and the run ends green; always() fails a run cancelled by hand)";
     if (!has(res, "    runs-on: ubuntu-24.04")) return "release-macos-result does not run on ubuntu-24.04";
     if (mentions(res, "continue-on-error")) return "release-macos-result is continue-on-error: its failure would read as success";
     if (!mentions(res, "needs.release-macos.result")) return "release-macos-result does not read the result of release-macos";
@@ -373,152 +396,110 @@ fn checkMacos(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     return null;
 }
 
-/// Null if a workflow that runs on a pull request names macOS nowhere but where it may, else the refusal.
-/// A workflow that does not run on a pull request is not read here (null). `name` is the file's name: the
-/// lines of pr.yml's macOS part (PR_MACOS_PART, exactly as written) are pr.yml's alone, and the analysis
-/// line (ANALYSIS_ARGS) builds nothing; any other line naming darwin, macOS, osx or `--target-platforms`
-/// is refused, in coverage.yml or any other pull request workflow too.
-fn checkPullRequestWorkflow(name: []const u8, text: []const u8) ?[]const u8 {
+/// The refusal of a workflow that runs on a pull request or a merge group and names macOS.
+const PR_MACOS_REFUSAL = "a workflow that runs on a pull request or a merge group names a macOS platform, worker set or runner (macOS is built, configured and analysed only after the merge, by release-macos.yml)";
+
+/// Null if a workflow that runs on a pull request or a merge group names macOS nowhere, else the refusal.
+/// A workflow that runs on neither is not read here (null). Any non-comment line naming darwin, macOS, osx
+/// or `--target-platforms` is refused, in pr.yml, coverage.yml or any other such workflow, with no line
+/// excepted: the macOS build, its farm keys and the analysis of the macOS set are release-macos.yml's.
+fn checkPullRequestWorkflow(text: []const u8) ?[]const u8 {
     if (!runsOnPullRequest(text)) return null;
-    const is_pr = std.mem.eql(u8, name, "pr.yml");
     var it = std.mem.splitScalar(u8, text, '\n');
     while (it.next()) |line| {
         if (isComment(line)) continue;
-        // the analysis of the macOS set runs no action: the one line that may name it, as written
-        if (std.mem.eql(u8, line, ANALYSIS_ARGS)) continue;
-        if (is_pr and isMacosPartLine(line)) continue;
-        if (namesMacos(line)) return "a workflow that runs on a pull request names a macOS platform, worker set or runner outside pr.yml's macOS part (its lines are PR_MACOS_PART, as written)";
+        if (namesMacos(line)) return PR_MACOS_REFUSAL;
     }
     return null;
 }
 
-/// The non-comment lines of pr.yml that name macOS: the job's macOS part (docs/ci.md, "The macOS part of
-/// the check"), each exactly as written. checkMacosPart holds where they stand and what surrounds them.
-const PR_MACOS_PART = [_][]const u8{
-    DARWIN_PROPS,
+/// Non-comment lines that pr.yml held while it had a macOS part and an analysis of the macOS set, exactly as
+/// they were written. Each is refused in any workflow that runs on a pull request or a merge group.
+const PR_REFUSED_LINES = [_][]const u8{
+    ANALYSIS_ARGS,
     DARWIN_HOSTS,
-    "          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}",
-    DARWIN_FILE,
-    SELECT_NAME,
-    SELECT_ARGS,
-    TOOL_NAME,
-    TOOL_ID,
-    TOOL_RUN,
-    TARGETS_NAME,
-    TARGETS_ID,
-    TARGETS_ENV,
-    TARGETS_RUN,
-    PR_BUILD_NAME,
-    PR_BUILD_IF,
-    PR_BUILD_ARGS,
+    DARWIN_PROPS,
+    MAC_CONFIG_INPUT,
+    MACOS_LIBS,
+    "      - name: build for macOS",
+    "      - name: select the macOS targets",
+    "          args: bxl komira//tools/build/ci/darwin.bxl:select @tools/build/ci/darwin_affected.args @${{ runner.temp }}/targets.txt",
+    "          args: build --config-file ${{ runner.temp }}/darwin.buckconfig --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going @${{ runner.temp }}/darwin_targets.txt",
+    "        run: echo \"path=$(./buck2 build komira//tools/build/ci:darwin_targets --show-full-simple-output)\" >> \"$GITHUB_OUTPUT\"",
 };
-const DARWIN_FILE = "          darwin-config-file: ${{ runner.temp }}/darwin.buckconfig";
-const SELECT_NAME = "      - name: select the macOS targets";
-const SELECT_ARGS = "          args: bxl komira//tools/build/ci/darwin.bxl:select @tools/build/ci/darwin_affected.args @${{ runner.temp }}/targets.txt";
-const TARGETS_NAME = "      - name: the macOS targets to build";
-const TARGETS_ID = "        id: darwin";
-const TARGETS_ENV = "          DARWIN_TARGETS: ${{ steps.darwin_tool.outputs.path }}";
-const TARGETS_RUN = "        run: '\"$DARWIN_TARGETS\" --log \"$RUNNER_TEMP/buck2-farm.log\" --out \"$RUNNER_TEMP/darwin_targets.txt\" --github-output \"$GITHUB_OUTPUT\"'";
-const TOOL_NAME = "      - name: build the macOS targets tool";
-const TOOL_ID = "        id: darwin_tool";
-const TOOL_RUN = "        run: echo \"path=$(./buck2 build komira//tools/build/ci:darwin_targets --show-full-simple-output)\" >> \"$GITHUB_OUTPUT\"";
-const PR_BUILD_NAME = "      - name: build for macOS";
-const PR_BUILD_IF = "        if: steps.darwin.outputs.any == 'true'";
-const PR_BUILD_BOUND = "        timeout-minutes: 60";
-const PR_BUILD_ARGS = "          args: build --config-file ${{ runner.temp }}/darwin.buckconfig --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going @${{ runner.temp }}/darwin_targets.txt";
-const PR_TEST_NAME = "      - name: test";
 
-fn isMacosPartLine(line: []const u8) bool {
-    for (PR_MACOS_PART) |l| if (std.mem.eql(u8, line, l)) return true;
-    return false;
-}
+/// The args line of the step of release-macos.yml that configures and analyses the release's macOS set for
+/// its platform (release/darwin_analysis.bxl): a `bxl` script that asks for no build, so no action runs and
+/// no macOS worker is asked for anything.
+const ANALYSIS_ARGS = "          args: bxl --config-file release/darwin_analysis.buckconfig komira//release/darwin_analysis.bxl:check";
+const ANALYSIS_NAME = "      - name: the macOS release set configures and analyses";
+const ANALYSIS_ID = "        id: analysis";
+const ANALYSIS_BOUND = "        timeout-minutes: 15";
+/// The analysis step's condition: it runs after a red or timed-out step, unless the run was cancelled or the
+/// remote assertion was not built.
+const ANALYSIS_IF = "        if: ${{ !cancelled() && steps.assert.outcome == 'success' }}";
+const SAID_NAME = "      - name: what the build said";
+const REPORT_ANALYSIS = "(steps.analysis.outcome == 'failure' && 'step `the macOS release set configures and analyses` failed (its log says why)')";
+/// The step just before the analysis step, as written (comments and blank lines left out).
+const STOP_AFTER_FAILURE = [_][]const u8{
+    "      - name: stop the daemon after a failed step",
+    "        if: failure()",
+    "        timeout-minutes: 5",
+    "        run: ./buck2 kill",
+};
+/// The job's last step, as written.
+const STOP_ALWAYS = [_][]const u8{
+    "      - name: Stop buck2",
+    "        if: always()",
+    "        run: ./buck2 kill || true",
+};
+/// The analysis beside its buildrules-query twin, as written: just after the analysis step, in its
+/// configuration.
+const SIDE_BY_SIDE = [_][]const u8{
+    "      - name: the macOS analysis agrees with its buildrules-query twin",
+    "        id: side_by_side",
+    "        timeout-minutes: 4",
+    "        if: ${{ !cancelled() && steps.side_by_side_tools.outcome == 'success' }}",
+    "        env:",
+    "          TOOLS: ${{ steps.side_by_side_tools.outputs.path }}",
+    "        run: '\"$TOOLS/side_by_side\" --tools \"$TOOLS\" --buck2 ./buck2 --exclusions tools/build/side_by_side/exclusions.tsv --work \"$RUNNER_TEMP/side_by_side\" --set macos'",
+};
+/// The steps after the analysis step, to the end of the job.
+const AFTER_ANALYSIS = SIDE_BY_SIDE ++ STOP_ALWAYS;
+/// The step that builds the side-by-side check's tools, as written.
+const SIDE_BY_SIDE_TOOLS = [_][]const u8{
+    "      - name: build the side-by-side tools",
+    "        id: side_by_side_tools",
+    "        run: echo \"path=$(./buck2 build komira//tools/build/side_by_side:tools --show-full-simple-output)\" >> \"$GITHUB_OUTPUT\"",
+};
+const REPORT_SIDE_BY_SIDE = "(steps.side_by_side.outcome == 'failure' && 'step `the macOS analysis agrees with its buildrules-query twin` failed (its log says why)')";
+const REPORT_SIDE_BY_SIDE_TOOLS = "(steps.side_by_side_tools.outcome == 'failure' && 'step `build the side-by-side tools` failed (its log says why)')";
 
-/// Null if pr.yml's macOS part holds its contract, else the refusal: every line of it is there once; the
-/// macOS keys go to farm-connect as a file of their own (so no other step configures a macOS platform);
-/// the targets are chosen by darwin.bxl from the linux part's list; the build names that file, the
-/// darwin-arm64 platform and that list, runs through the buck2-farm action with its remote assertion,
-/// only when there is a target, and is bounded at 60 minutes; and it comes after the linux part's test
-/// step and before the analysis of the set (whose own config file replaces the macOS keys).
-fn checkMacosPart(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
-    var lines = std.ArrayList([]const u8).empty;
-    var it = std.mem.splitScalar(u8, text, '\n');
-    while (it.next()) |l| if (!isComment(l)) try lines.append(ar, l);
-    const ls = lines.items;
-    for (PR_MACOS_PART) |want| {
-        var n: usize = 0;
-        for (ls) |l| if (std.mem.eql(u8, l, want)) {
-            n += 1;
-        };
-        if (n != 1) return try std.fmt.allocPrint(ar, "pr.yml holds {d} times, not once, the line of its macOS part: {s}", .{ n, std.mem.trim(u8, want, " ") });
-    }
-    if (mentions(ls, "--no-remote-cache")) return "pr.yml builds with --no-remote-cache";
-    // the macOS keys are farm-connect's inputs, the file among them
-    const connect = lineAt(ls, FARM_CONNECT) orelse return "pr.yml does not join the farm";
-    for ([_][]const u8{ DARWIN_PROPS, DARWIN_HOSTS, DARWIN_FILE }) |want| {
-        const at = lineAt(ls, want).?;
-        if (at < connect or stepStartBetween(ls, connect, at)) return try std.fmt.allocPrint(ar, "pr.yml passes `{s}` outside its farm-connect step", .{std.mem.trim(u8, want, " ")});
-    }
-    // the selection: a buck2-farm step over the linux part's list
-    const sel = lineAt(ls, SELECT_ARGS).?;
-    if (!stepIs(ls, sel, SELECT_NAME, &.{})) return "pr.yml selects the macOS targets outside its buck2-farm step `select the macOS targets` (a step that ran an action locally would pass)";
-    // the tool that reads the selection, built on the farm and its path the step's output
-    const tool = lineAt(ls, TOOL_ID).?;
-    if (!consecutive(ls, tool, &.{ TOOL_NAME, TOOL_ID, TOOL_RUN }))
-        return "pr.yml's step `build the macOS targets tool` is not its name, `id: darwin_tool` and the build of //tools/build/ci:darwin_targets";
-    // the targets: that tool over the selection's log, writing the labels and whether there is any
-    const ids = lineAt(ls, TARGETS_ID).?;
-    if (!consecutive(ls, ids, &.{ TARGETS_NAME, TARGETS_ID, "        env:", TARGETS_ENV, TARGETS_RUN }))
-        return "pr.yml's step `the macOS targets to build` is not its name, `id: darwin`, the tool's path and the one command that writes darwin_targets.txt";
-    // the build
-    const build = lineAt(ls, PR_BUILD_ARGS).?;
-    if (!stepIs(ls, build, PR_BUILD_NAME, &.{ PR_BUILD_IF, PR_BUILD_BOUND }))
-        return "pr.yml's step `build for macOS` is not: its name, `if: steps.darwin.outputs.any == 'true'`, `timeout-minutes: 60`, the buck2-farm action with the build and its remote assertion";
-    // the order: after the linux part's test step, before the analysis of the set
-    const tst = lineAt(ls, PR_TEST_NAME) orelse return "pr.yml has no step `test`";
-    const analysis = lineAt(ls, ANALYSIS_ARGS) orelse return "pr.yml does not analyse the release's macOS set";
-    if (!(tst < sel and sel < ids and ids < build and build < analysis))
-        return "pr.yml's macOS part is not after the step `test` and before the analysis of the macOS set, in the order select, targets, build";
-    if (!(tool < ids)) return "pr.yml builds the macOS targets tool after the step that runs it";
+/// Null if the job's lines `ls` build the side-by-side tools once, as written, before the macOS set's build at
+/// line `build_at`, and name a failure of that step and of the run beside the twin in the report; else the
+/// refusal. (The run's own place, after the analysis, is checkAnalysisStep's.)
+fn checkSideBySideTools(ls: []const []const u8, build_at: usize) ?[]const u8 {
+    var n: usize = 0;
+    var at: usize = 0;
+    for (ls, 0..) |l, i| if (std.mem.eql(u8, l, SIDE_BY_SIDE_TOOLS[0])) {
+        n += 1;
+        at = i;
+    };
+    if (n != 1 or at + SIDE_BY_SIDE_TOOLS.len > ls.len) return "release-macos does not build the side-by-side tools in exactly one step `build the side-by-side tools`";
+    for (SIDE_BY_SIDE_TOOLS, ls[at .. at + SIDE_BY_SIDE_TOOLS.len]) |want, l| if (!std.mem.eql(u8, l, want))
+        return "release-macos's step `build the side-by-side tools` is not as written (its id, or the build of komira//tools/build/side_by_side:tools into its output `path`)";
+    if (at > build_at) return "release-macos builds the side-by-side tools after the macOS set (in the analysis's configuration it would build again, or wait on a stalled build)";
+    if (!mentions(ls, REPORT_SIDE_BY_SIDE_TOOLS)) return "release-macos's report does not name the step `build the side-by-side tools` when it failed";
+    if (!mentions(ls, REPORT_SIDE_BY_SIDE)) return "release-macos's report does not name the step `the macOS analysis agrees with its buildrules-query twin` when it failed";
     return null;
 }
 
-/// Whether `want` are lines of `ls`, one after the other, with `want[1]` at `at`.
-fn consecutive(ls: []const []const u8, at: usize, want: []const []const u8) bool {
-    if (at == 0 or at - 1 + want.len > ls.len) return false;
-    for (want, 0..) |w, i| if (!std.mem.eql(u8, ls[at - 1 + i], w)) return false;
-    return true;
-}
-
-/// Whether a step starts (`      - `) after line `from` and up to line `to`.
-fn stepStartBetween(ls: []const []const u8, from: usize, to: usize) bool {
-    var i = from + 1;
-    while (i <= to) : (i += 1) if (std.mem.startsWith(u8, ls[i], "      - ")) return true;
-    return false;
-}
-
-/// Whether the `args:` line at `at` is the step `name`, then `between` in that order, then the buck2-farm
-/// action, `with:`, the line itself and the remote assertion, with nothing else in between.
-fn stepIs(ls: []const []const u8, at: usize, name: []const u8, between: []const []const u8) bool {
-    const first = at -| (3 + between.len);
-    if (at < 3 + between.len or !std.mem.eql(u8, ls[first], name)) return false;
-    for (between, 0..) |want, i| if (!std.mem.eql(u8, ls[first + 1 + i], want)) return false;
-    if (!std.mem.eql(u8, ls[at - 2], BUCK2_FARM) or !std.mem.eql(u8, ls[at - 1], "        with:")) return false;
-    return at + 1 < ls.len and std.mem.eql(u8, ls[at + 1], ASSERT);
-}
-
-/// The args line of pr.yml's step that configures and analyses the release's macOS set for its platform
-/// (release/darwin_analysis.bxl): a `bxl` script that asks for no build, so no action runs and no macOS
-/// worker is asked for anything. The one non-comment line of a pull request workflow that may name the
-/// macOS set; a `build` or `test` of it, or another spelling, names a macOS platform and is refused.
-const ANALYSIS_ARGS = "          args: bxl --config-file release/darwin_analysis.buckconfig komira//release/darwin_analysis.bxl:check";
-
-/// Null if pr.yml analyses the macOS set exactly once, in a buck2-farm step that asserts the run was
-/// remote, else the refusal.
-fn checkAnalysisStep(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
-    var lines = std.ArrayList([]const u8).empty;
-    var it = std.mem.splitScalar(u8, text, '\n');
-    while (it.next()) |l| try lines.append(ar, l);
-    const ls = lines.items;
+/// Null if the lines `ls` of the job release-macos configure and analyse the macOS set exactly once, in a
+/// buck2-farm step that asserts the run was remote, bounded at 15 minutes, with the id `analysis`, that runs
+/// after a red step, follows `what the build said` and the stop of the daemon after a failed step and
+/// precedes the analysis beside its buildrules-query twin and Stop buck2, the job's last step, and whose
+/// failure the job's report names, else the refusal.
+fn checkAnalysisStep(ls: []const []const u8) ?[]const u8 {
     var at: usize = 0;
     var n: usize = 0;
     for (ls, 0..) |l, i| {
@@ -527,12 +508,60 @@ fn checkAnalysisStep(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
             at = i;
         }
     }
-    if (n == 0) return "pr.yml does not analyse the release's macOS set (release/darwin_analysis.bxl): a change that makes it unanalysable would pass its pull request";
-    if (n > 1) return "pr.yml analyses the release's macOS set more than once";
+    if (n == 0) return "release-macos does not configure and analyse the release's macOS set (release/darwin_analysis.bxl): a change that makes it unanalysable would be seen only as a failed build";
+    if (n > 1) return "release-macos configures and analyses the release's macOS set more than once";
     if (at < 2 or !std.mem.eql(u8, ls[at - 1], "        with:") or !std.mem.eql(u8, ls[at - 2], BUCK2_FARM))
-        return "pr.yml analyses the macOS set outside the buck2-farm action (a step that ran an action locally would pass)";
-    if (at + 1 >= ls.len or !std.mem.eql(u8, ls[at + 1], ASSERT)) return "pr.yml does not assert the analysis of the macOS set remote";
+        return "release-macos analyses the macOS set outside the buck2-farm action (a step that ran an action locally would pass)";
+    if (at + 1 >= ls.len or !std.mem.eql(u8, ls[at + 1], ASSERT)) return "release-macos does not assert the analysis of the macOS set remote";
+    // the analysis step's own lines, from its name to its args
+    var start = at;
+    while (start > 0 and !std.mem.startsWith(u8, ls[start], "      - ")) start -= 1;
+    if (!std.mem.eql(u8, ls[start], ANALYSIS_NAME)) return "release-macos's analysis of the macOS set is not the step `the macOS release set configures and analyses`";
+    if (!has(ls[start..at], ANALYSIS_ID)) return "release-macos's analysis of the macOS set has no `id: analysis` (the report names it by that id)";
+    if (!has(ls[start..at], ANALYSIS_BOUND)) return "release-macos's analysis of the macOS set is not bounded at `timeout-minutes: 15`";
+    if (!has(ls[start..at], ANALYSIS_IF)) return "release-macos's analysis of the macOS set is not if: ${{ !cancelled() && steps.assert.outcome == 'success' }} (a red or timed-out step above would hide its answer)";
+    // the step before it: the daemon stopped after a failed step, so the analysis never waits on the
+    // command of a step that ran out its timeout-minutes
+    if (!stepBefore(ls, start, &STOP_AFTER_FAILURE))
+        return "the step before release-macos's analysis of the macOS set is not `stop the daemon after a failed step` (if: failure(), timeout-minutes: 5, ./buck2 kill): after a timed-out step the analysis would wait on that step's buck2 command";
+    // after the log reader: the analysis's buck2-farm log replaces the failed build's
+    const said_at = lineAt(ls, SAID_NAME) orelse return "release-macos has no step `what the build said`";
+    if (said_at > start) return "release-macos's analysis of the macOS set is not after the step `what the build said` (it would replace the failed build's log before it is read)";
+    // the step after it, and the job's last: Stop buck2, whatever the outcome
+    if (!stepAfter(ls, at + 1, &AFTER_ANALYSIS)) return "the steps after release-macos's analysis of the macOS set are not the analysis beside its buildrules-query twin (side_by_side --set macos, as written) and then the job's last, Stop buck2 with if: always()";
+    if (!mentions(ls, REPORT_ANALYSIS)) return "release-macos's report does not name the step `the macOS release set configures and analyses` when it failed";
     return null;
+}
+
+fn isBlankOrComment(line: []const u8) bool {
+    return std.mem.trim(u8, line, " ").len == 0 or isComment(line);
+}
+
+/// Whether the step that ends just before line `start` (comments and blank lines left out) is `want`.
+fn stepBefore(ls: []const []const u8, start: usize, want: []const []const u8) bool {
+    var n: usize = 0;
+    var i = start;
+    while (i > 0) {
+        i -= 1;
+        if (isBlankOrComment(ls[i])) continue;
+        if (n == want.len or !std.mem.eql(u8, ls[i], want[want.len - 1 - n])) return false;
+        n += 1;
+        if (n == want.len) return true;
+    }
+    return false;
+}
+
+/// Whether the lines after line `end` (comments and blank lines left out) are `want` and then the end
+/// of the job (the end of the text or a line at less than six spaces of indent).
+fn stepAfter(ls: []const []const u8, end: usize, want: []const []const u8) bool {
+    var n: usize = 0;
+    for (ls[end + 1 ..]) |l| {
+        if (isBlankOrComment(l)) continue;
+        if (n == want.len) return !std.mem.startsWith(u8, l, "      ");
+        if (!std.mem.eql(u8, l, want[n])) return false;
+        n += 1;
+    }
+    return n == want.len;
 }
 
 /// Whether the workflow's `on:` names pull_request, pull_request_target or merge_group (the three
@@ -932,12 +961,12 @@ test "each edit of the real workflows that breaks the macOS build's separation i
     try expectRefused(ar, try replaced(ar, text, "    branches: [main]\n", "    branches: [main, 'release/**']\n"), "does not run on push to main");
 
     // the group: release.yml's own would queue the macOS build behind a release and a release behind it
-    try expectRefused(ar, try replaced(ar, text, "  cancel-in-progress: true\n", "  cancel-in-progress: false\n"), "cancel-in-progress: true");
-    try expectRefused(ar, try replaced(ar, text, "  cancel-in-progress: true\n", ""), "no cancel-in-progress");
+    try expectRefused(ar, try replaced(ar, text, "  cancel-in-progress: false\n", "  cancel-in-progress: true\n"), "cancels a running build for a newer push");
+    try expectRefused(ar, try replaced(ar, text, "  cancel-in-progress: false\n", ""), "no cancel-in-progress");
     const rel_group = concurrencyValue(rel, "group").?;
     try expectRefusedGroups(try replaced(ar, text, "  group: release-macos-${{ github.ref }}\n", try std.fmt.allocPrint(ar, "  group: {s}\n", .{rel_group})), rel, "release.yml's concurrency group");
     try expectRefusedGroups(try replaced(ar, text, "  group: release-macos-${{ github.ref }}\n", "  group: release-main\n"), rel, "release-main");
-    try expectRefusedGroups(try replaced(ar, text, "concurrency:\n  group: release-macos-${{ github.ref }}\n  cancel-in-progress: true\n", ""), rel, "no concurrency group");
+    try expectRefusedGroups(try replaced(ar, text, "concurrency:\n  group: release-macos-${{ github.ref }}\n  cancel-in-progress: false\n", ""), rel, "no concurrency group");
 
     // release.yml holds no macOS job
     try expectRefusedRelease(ar, try replaced(ar, rel, "  mopm-stage:\n", "  release-macos:\n    runs-on: ubuntu-24.04\n\n  mopm-stage:\n"), "has a job release-macos");
@@ -973,7 +1002,7 @@ test "each edit of the real release-macos.yml that breaks the macOS build's cont
     // on the farm's workers, not a hosted macOS runner
     try expectRefused(ar, try replaced(ar, text, head, "  release-macos:\n    runs-on: macos-15\n"), "does not run on ubuntu-24.04");
     try expectRefused(ar, try replaced(ar, text, head, head ++ "    runs-on: macos-15\n"), "names a hosted macOS runner");
-    try expectRefused(ar, try replaced(ar, text, "    environment: build\n    timeout-minutes: 90\n", "    timeout-minutes: 90\n"), "not in the environment build");
+    try expectRefused(ar, try replaced(ar, text, "    environment: build\n    timeout-minutes: 185\n", "    timeout-minutes: 185\n"), "not in the environment build");
 
     // it does not hold up the Linux path
     try expectRefused(ar, try intoJob(ar, text, "    needs: release"), "waits on another job");
@@ -981,21 +1010,21 @@ test "each edit of the real release-macos.yml that breaks the macOS build's cont
     try expectRefused(ar, try intoJob(ar, text, CONTINUE_ON_ERROR), "would end the run green");
     try expectRefused(ar, try intoJob(ar, text, "    continue-on-error: false"), "would end the run green");
     try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", ""), "no timeout-minutes");
-    try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", "    timeout-minutes: 360\n"), "not bounded at 120");
-    try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", "    timeout-minutes: 0\n"), "not bounded at 120");
-    try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", "    timeout-minutes: 100\n"), "not the 90");
+    try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", "    timeout-minutes: 360\n"), "not bounded at 185");
+    try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", "    timeout-minutes: 0\n"), "not bounded at 185");
+    try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", "    timeout-minutes: 100\n"), "not the 185");
     // each farm step carries its own bound, and the bounds fit inside the job's
     try expectRefused(ar, try replaced(ar, text, FARM_CONNECT ++ "\n        timeout-minutes: 5\n", FARM_CONNECT ++ "\n"), "no timeout-minutes of its own");
     try expectRefused(ar, try replaced(ar, text, "        id: build\n        timeout-minutes: 65\n", "        id: build\n"), "no timeout-minutes of its own");
-    try expectRefused(ar, try replaced(ar, text, "        id: python\n        timeout-minutes: 10\n", "        id: python\n"), "no timeout-minutes of its own");
-    try expectRefused(ar, try replaced(ar, text, "        id: build\n        timeout-minutes: 65\n", "        id: build\n        timeout-minutes: 75\n"), "add up to the job's or more");
+    try expectRefused(ar, try replaced(ar, text, "        id: python\n        timeout-minutes: 45\n", "        id: python\n"), "no timeout-minutes of its own");
+    try expectRefused(ar, try replaced(ar, text, "        id: build\n        timeout-minutes: 65\n", "        id: build\n        timeout-minutes: 70\n"), "add up to the job's or more");
     try expectRefused(ar, try replaced(ar, text, "        id: build\n        timeout-minutes: 65\n", "        id: build\n        timeout-minutes: sixty\n"), "is not a number");
 
     // the farm connection and its priority
     try expectRefused(ar, try replaced(ar, text, DARWIN_PROPS ++ "\n", ""), "darwin-properties");
     try expectRefused(ar, try replaced(ar, text, DARWIN_HOSTS ++ "\n", ""), "darwin-macos-hosts");
     try expectRefused(ar, try replaced(ar, text, DARWIN_PROPS ++ "\n" ++ DARWIN_HOSTS ++ "\n", ""), "darwin-properties");
-    try expectRefused(ar, try replaced(ar, text, "          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n          # main's release work queues behind the pull-request checks when the farm is full\n          farm-qos: batch\n      # Without", "          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n      # Without"), "farm-qos: batch");
+    try expectRefused(ar, try replaced(ar, text, "          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n          # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)\n          farm-qos: batch\n      # Without", "          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n      # Without"), "farm-qos: batch");
     try expectRefused(ar, try replaced(ar, text, "          darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}\n          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n          tls: ${{ vars.FARM_TLS || 'false' }}\n", "          darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}\n          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}\n"), "tls from FARM_TLS");
     try expectRefused(ar, try replaced(ar, text, "linux_x86_64_properties darwin_arm64_properties darwin_macos_hosts", "linux_x86_64_properties"), "macOS set and the macOS hosts");
     // the report of a failed build: what buck2 said, the failed step, and no guess
@@ -1051,7 +1080,7 @@ test "a workflow that runs on a pull request holds no macOS build, and the real 
     var on_pr: usize = 0;
     for (try listDir(ar, "workflows")) |name| {
         const text = try readData(ar, &.{ "workflows", name });
-        if (checkPullRequestWorkflow(name, text)) |why| {
+        if (checkPullRequestWorkflow(text)) |why| {
             std.debug.print("{s}: {s}\n", .{ name, why });
             return error.MacosInPullRequest;
         }
@@ -1065,52 +1094,49 @@ test "a workflow that runs on a pull request holds no macOS build, and the real 
     try t.expect(on_pr >= 2);
 }
 
-test "the reader of pull request workflows sees each macOS line added to the real pr.yml" {
+test "the reader of pull request workflows sees each macOS line added to the real pr.yml, with no exception" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const ar = arena.allocator();
     const pr = try readData(ar, &.{ "workflows", "pr.yml" });
     try t.expect(runsOnPullRequest(pr));
-    try t.expect(checkPullRequestWorkflow("pr.yml", pr) == null);
+    try t.expect(checkPullRequestWorkflow(pr) == null);
     const added = [_][]const u8{
-        // a build for macOS spelled other than the macOS part's own line: without its config file, over
-        // another list, or with a cold cache
+        // a build for macOS, spelled any way: over another list, with a cold cache, of the set
         "          args: build --target-platforms komira//tools/build/platforms:darwin-arm64 @targets.txt",
-        "          args: build --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going @${{ runner.temp }}/darwin_targets.txt",
-        PR_BUILD_ARGS ++ " --no-remote-cache",
+        "          args: build --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going @${{ runner.temp }}/darwin_targets.txt --no-remote-cache",
         "          args: build //release:mopm_darwin_libs",
-        // the macOS keys under another input name than the part's
+        // the macOS keys under another input name
         "          darwin-config: ${{ runner.temp }}/darwin.buckconfig",
         "    runs-on: macos-15",
         "          args: build komira//tools/build/mojo:act_darwin",
         "          args: build toolchains//:mojo_compiler_1.1.0_osx-arm64",
-        // the analysis line's exception is that line only: a build of the set, or a target platform
-        // added to it, is a macOS build
+        // the analysis of the macOS set, written as release-macos.yml writes it or otherwise: a build of the
+        // set, a target platform added to it, a test
         "          args: build --config-file release/darwin_analysis.buckconfig //release:mopm_darwin_libs",
         "          args: bxl --config-file release/darwin_analysis.buckconfig --target-platforms komira//tools/build/platforms:darwin-arm64 komira//release/darwin_analysis.bxl:check",
         "          args: test --config-file release/darwin_analysis.buckconfig komira//release/darwin_analysis.bxl:check",
-        ANALYSIS_ARGS ++ " //release:mopm_darwin_libs",
     };
     for (added) |line| {
         const bad = try std.fmt.allocPrint(ar, "{s}\n{s}\n", .{ pr, line });
-        if (checkPullRequestWorkflow("pr.yml", bad) == null) {
-            std.debug.print("a pull request workflow with this line was accepted: {s}\n", .{line});
-            return error.Accepted;
-        }
+        try expectMsg(checkPullRequestWorkflow(bad), PR_MACOS_REFUSAL);
     }
-    // a comment may speak of it, and a workflow that is not run by a pull request may name it
-    try t.expect(checkPullRequestWorkflow("pr.yml", try std.fmt.allocPrint(ar, "{s}\n# the macOS build is the workflow release-macos.yml\n", .{pr})) == null);
-    // the lines of pr.yml's macOS part are pr.yml's alone: in coverage.yml each is refused
+    // each line pr.yml once held for its macOS part and its analysis is refused, in pr.yml and in coverage.yml
     const coverage = try readData(ar, &.{ "workflows", "coverage.yml" });
-    try t.expect(checkPullRequestWorkflow("coverage.yml", coverage) == null);
-    for (PR_MACOS_PART) |line| {
-        if (checkPullRequestWorkflow("coverage.yml", try std.fmt.allocPrint(ar, "{s}\n{s}\n", .{ coverage, line })) == null) {
-            std.debug.print("coverage.yml with a line of pr.yml's macOS part was accepted: {s}\n", .{line});
-            return error.Accepted;
-        }
+    try t.expect(runsOnPullRequest(coverage));
+    try t.expect(checkPullRequestWorkflow(coverage) == null);
+    for (PR_REFUSED_LINES) |line| {
+        try expectMsg(checkPullRequestWorkflow(try std.fmt.allocPrint(ar, "{s}\n{s}\n", .{ pr, line })), PR_MACOS_REFUSAL);
+        try expectMsg(checkPullRequestWorkflow(try std.fmt.allocPrint(ar, "{s}\n{s}\n", .{ coverage, line })), PR_MACOS_REFUSAL);
     }
+    // the lines of the analysis step of release-macos.yml, put into a workflow that runs on a merge group alone
+    try expectMsg(checkPullRequestWorkflow("name: x\non:\n  merge_group:\njobs:\n  a:\n    steps:\n      - uses: ./.github/actions/buck2-farm\n        with:\n" ++ ANALYSIS_ARGS ++ "\n"), PR_MACOS_REFUSAL);
+    // a comment may speak of it, and a workflow that is not run by a pull request may name it
+    try t.expect(checkPullRequestWorkflow(try std.fmt.allocPrint(ar, "{s}\n# the macOS build is the workflow release-macos.yml\n", .{pr})) == null);
     const release = try readData(ar, &.{ "workflows", "release.yml" });
-    try t.expect(checkPullRequestWorkflow("release.yml", release) == null);
+    try t.expect(checkPullRequestWorkflow(release) == null);
+    const mac = try readData(ar, &.{ "workflows", "release-macos.yml" });
+    try t.expect(checkPullRequestWorkflow(mac) == null);
     // every spelling of the trigger is seen
     try t.expect(runsOnPullRequest("name: x\non: pull_request\njobs:\n"));
     try t.expect(runsOnPullRequest("name: x\non: [push, pull_request]\njobs:\n"));
@@ -1326,18 +1352,25 @@ test "an edit of the real pypi.yml that lets a Mac build start before the indexe
     try expectRefusedPypi(ar, try inJob(ar, text, "build-macos-arm64", "      version: ${{ steps.dist.outputs.version }}\n", "      version: 0.1.0\n"), "does not publish the version");
 }
 
-test "pr.yml analyses the macOS set once, through the buck2-farm action, and each edit that loses it is refused" {
+/// Fails unless the lines of the job release-macos in `text` are refused by checkAnalysisStep with `want`.
+fn expectAnalysisRefused(ar: std.mem.Allocator, text: []const u8, want: []const u8) !void {
+    return expectMsg(checkAnalysisStep(try jobOf(ar, text, JOB)), want);
+}
+
+test "release-macos.yml analyses the macOS set once, last, through the buck2-farm action, and each edit that loses it is refused" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const ar = arena.allocator();
-    const pr = try readData(ar, &.{ "workflows", "pr.yml" });
-    try t.expect((try checkAnalysisStep(ar, pr)) == null);
-    const step = BUCK2_FARM ++ "\n        with:\n" ++ ANALYSIS_ARGS ++ "\n" ++ ASSERT ++ "\n";
+    const text = try readData(ar, &.{ "workflows", "release-macos.yml" });
+    try t.expect(checkAnalysisStep(try jobOf(ar, text, JOB)) == null);
+    const step = ANALYSIS_NAME ++ "\n" ++ ANALYSIS_ID ++ "\n" ++ ANALYSIS_BOUND ++ "\n" ++ ANALYSIS_IF ++ "\n" ++ BUCK2_FARM ++ "\n        with:\n" ++ ANALYSIS_ARGS ++ "\n" ++ ASSERT ++ "\n";
+    const stop = STOP_AFTER_FAILURE[0] ++ "\n" ++ STOP_AFTER_FAILURE[1] ++ "\n" ++ STOP_AFTER_FAILURE[2] ++ "\n" ++ STOP_AFTER_FAILURE[3] ++ "\n";
+    const last = STOP_ALWAYS[0] ++ "\n" ++ STOP_ALWAYS[1] ++ "\n" ++ STOP_ALWAYS[2] ++ "\n";
     const cases = [_]struct { from: []const u8, to: []const u8, want: []const u8 }{
         // the step deleted: the set is no longer analysed
-        .{ .from = step, .to = "", .want = "does not analyse the release's macOS set" },
+        .{ .from = step, .to = "", .want = "does not configure and analyse the release's macOS set" },
         // the line commented out
-        .{ .from = ANALYSIS_ARGS, .to = "          # args: bxl komira//release/darwin_analysis.bxl:check", .want = "does not analyse the release's macOS set" },
+        .{ .from = ANALYSIS_ARGS, .to = "          # args: bxl komira//release/darwin_analysis.bxl:check", .want = "does not configure and analyse the release's macOS set" },
         // twice
         .{ .from = step, .to = step ++ step, .want = "more than once" },
         // run directly, where a local action would not be caught
@@ -1345,76 +1378,94 @@ test "pr.yml analyses the macOS set once, through the buck2-farm action, and eac
         .{ .from = "        with:\n" ++ ANALYSIS_ARGS, .to = "        env:\n" ++ ANALYSIS_ARGS, .want = "outside the buck2-farm action" },
         // the remote assertion dropped
         .{ .from = ANALYSIS_ARGS ++ "\n" ++ ASSERT, .to = ANALYSIS_ARGS, .want = "does not assert the analysis" },
+        // renamed, without its id (the report names it by the id), or its bound changed or dropped
+        .{ .from = ANALYSIS_NAME ++ "\n", .to = "      - name: analyse\n", .want = "is not the step `the macOS release set configures and analyses`" },
+        .{ .from = ANALYSIS_ID ++ "\n", .to = "", .want = "has no `id: analysis`" },
+        .{ .from = ANALYSIS_BOUND ++ "\n", .to = "        timeout-minutes: 30\n", .want = "is not bounded at `timeout-minutes: 15`" },
+        .{ .from = ANALYSIS_BOUND ++ "\n", .to = "", .want = "is not bounded at `timeout-minutes: 15`" },
+        // skipped after a red or timed-out step, or its condition dropped
+        .{ .from = ANALYSIS_IF ++ "\n", .to = "", .want = "is not if: ${{ !cancelled()" },
+        .{ .from = ANALYSIS_IF ++ "\n", .to = "        if: ${{ success() && steps.assert.outcome == 'success' }}\n", .want = "is not if: ${{ !cancelled()" },
+        // the daemon not stopped before it: a timed-out step's buck2 command would hold it (the step
+        // deleted, its condition changed or dropped, its bound dropped, the kill run elsewhere or another
+        // command run)
+        .{ .from = stop, .to = "", .want = "is not `stop the daemon after a failed step`" },
+        .{ .from = STOP_AFTER_FAILURE[1] ++ "\n" ++ STOP_AFTER_FAILURE[2] ++ "\n", .to = "        if: cancelled()\n" ++ STOP_AFTER_FAILURE[2] ++ "\n", .want = "is not `stop the daemon after a failed step`" },
+        .{ .from = STOP_AFTER_FAILURE[1] ++ "\n" ++ STOP_AFTER_FAILURE[2] ++ "\n", .to = STOP_AFTER_FAILURE[2] ++ "\n", .want = "is not `stop the daemon after a failed step`" },
+        .{ .from = STOP_AFTER_FAILURE[2] ++ "\n", .to = "", .want = "is not `stop the daemon after a failed step`" },
+        .{ .from = STOP_AFTER_FAILURE[3] ++ "\n", .to = "        run: ./buck2 kill --isolation-dir mac\n", .want = "is not `stop the daemon after a failed step`" },
+        .{ .from = STOP_AFTER_FAILURE[3] ++ "\n", .to = "        run: ./buck2 status\n", .want = "is not `stop the daemon after a failed step`" },
+        // a step put between the stop and the analysis (it would start a daemon the analysis waits on)
+        .{ .from = stop, .to = stop ++ "      - name: between\n        run: ./buck2 build //x:y\n", .want = "is not `stop the daemon after a failed step`" },
+        // Stop buck2 not the job's last step, not run always, or gone
+        .{ .from = last, .to = "", .want = "and then the job's last, Stop buck2" },
+        .{ .from = last, .to = "      - name: Stop buck2\n        if: success()\n        run: ./buck2 kill || true\n", .want = "and then the job's last, Stop buck2" },
+        .{ .from = last, .to = last ++ "      - name: after\n        run: ./buck2 build //x:y\n", .want = "and then the job's last, Stop buck2" },
+        // a failure of the analysis not named in the report
+        .{ .from = " || " ++ REPORT_ANALYSIS, .to = "", .want = "report does not name the step `the macOS release set configures and analyses`" },
+        // the reader of the failed build's log gone (nothing says it ran before the analysis)
+        .{ .from = SAID_NAME ++ "\n", .to = "      - name: the build said\n", .want = "has no step `what the build said`" },
     };
-    for (cases) |c| try expectMsg(try checkAnalysisStep(ar, try replaced(ar, pr, c.from, c.to)), c.want);
+    for (cases) |c| try expectAnalysisRefused(ar, try replaced(ar, text, c.from, c.to), c.want);
+    // the stop and the analysis moved before the step `what the build said` (the analysis's log would replace the
+    // failed build's before it is read)
+    const failed = "      - name: the macOS build failed\n";
+    const moved = try replaced(ar, try replaced(ar, text, stop ++ step, ""), failed, stop ++ step ++ failed);
+    try expectAnalysisRefused(ar, moved, "is not after the step `what the build said`");
+    // the stop moved after the analysis (it would stop the daemon only once the analysis waited)
+    const after = try replaced(ar, try replaced(ar, text, stop ++ step, step), last, stop ++ last);
+    try expectAnalysisRefused(ar, after, "is not `stop the daemon after a failed step`");
+    // the same edits reach the whole job's check
+    try expectRefused(ar, try replaced(ar, text, step, ""), "does not configure and analyse the release's macOS set");
 }
 
-test "pr.yml's macOS part holds its contract, and each edit that breaks it is refused with its message" {
+test "release-macos.yml runs the analysis beside its buildrules-query twin, its tools built first, and each edit that loses it is refused" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const ar = arena.allocator();
-    const pr = try readData(ar, &.{ "workflows", "pr.yml" });
-    try t.expect((try checkMacosPart(ar, pr)) == null);
-    const build_step = PR_BUILD_NAME ++ "\n" ++ PR_BUILD_IF ++ "\n" ++ PR_BUILD_BOUND ++ "\n" ++ BUCK2_FARM ++ "\n        with:\n" ++ PR_BUILD_ARGS ++ "\n" ++ ASSERT ++ "\n";
-    const select_step = SELECT_NAME ++ "\n" ++ BUCK2_FARM ++ "\n        with:\n" ++ SELECT_ARGS ++ "\n" ++ ASSERT ++ "\n";
+    const text = try readData(ar, &.{ "workflows", "release-macos.yml" });
+    try t.expect(try checkMacos(ar, text) == null);
+    const run = SIDE_BY_SIDE[SIDE_BY_SIDE.len - 1] ++ "\n";
+    const tools = SIDE_BY_SIDE_TOOLS[0] ++ "\n" ++ SIDE_BY_SIDE_TOOLS[1] ++ "\n" ++ SIDE_BY_SIDE_TOOLS[2] ++ "\n";
     const cases = [_]struct { from: []const u8, to: []const u8, want: []const u8 }{
-        // a line of the part lost, or written twice
-        .{ .from = DARWIN_FILE ++ "\n", .to = "", .want = "0 times, not once, the line of its macOS part: darwin-config-file" },
-        .{ .from = build_step, .to = "", .want = "0 times, not once, the line of its macOS part: - name: build for macOS" },
-        .{ .from = build_step, .to = build_step ++ build_step, .want = "2 times, not once" },
-        // the build unguarded (it would run with an empty list), unbounded, or bounded otherwise
-        .{ .from = PR_BUILD_IF ++ "\n", .to = "", .want = "0 times, not once, the line of its macOS part: if: steps.darwin.outputs.any" },
-        .{ .from = PR_BUILD_NAME ++ "\n" ++ PR_BUILD_IF ++ "\n" ++ PR_BUILD_BOUND ++ "\n", .to = PR_BUILD_NAME ++ "\n" ++ PR_BUILD_IF ++ "\n", .want = "is not: its name, `if: steps.darwin.outputs.any == 'true'`, `timeout-minutes: 60`" },
-        .{ .from = PR_BUILD_BOUND ++ "\n", .to = "        timeout-minutes: 300\n", .want = "`timeout-minutes: 60`" },
-        // the build run directly, where a local action would not be caught, or not asserted remote
-        .{ .from = PR_BUILD_BOUND ++ "\n" ++ BUCK2_FARM, .to = PR_BUILD_BOUND ++ "\n        run: ./buck2 build @darwin_targets.txt", .want = "the buck2-farm action with the build and its remote assertion" },
-        .{ .from = PR_BUILD_ARGS ++ "\n" ++ ASSERT, .to = PR_BUILD_ARGS, .want = "the buck2-farm action with the build and its remote assertion" },
-        .{ .from = SELECT_ARGS ++ "\n" ++ ASSERT, .to = SELECT_ARGS, .want = "outside its buck2-farm step `select the macOS targets`" },
-        // the macOS file dropped from farm-connect (its keys would go into the machine buckconfig, and
-        // every step would configure macOS)
-        .{ .from = DARWIN_FILE ++ "\n", .to = "", .want = "the line of its macOS part: darwin-config-file" },
-        // the targets written otherwise
-        .{ .from = TARGETS_ENV ++ "\n" ++ TARGETS_RUN, .to = TARGETS_RUN ++ "\n" ++ TARGETS_ENV, .want = "is not its name, `id: darwin`, the tool's path and the one command" },
-        .{ .from = TARGETS_RUN ++ "\n", .to = "        run: grep -E '^[a-z_]+//[^ ]+$' \"$RUNNER_TEMP/buck2-farm.log\" > \"$RUNNER_TEMP/darwin_targets.txt\"\n", .want = "0 times, not once, the line of its macOS part: run: '\"$DARWIN_TARGETS\" --log" },
-        // the tool not built, or built otherwise
-        .{ .from = TOOL_NAME ++ "\n" ++ TOOL_ID ++ "\n" ++ TOOL_RUN ++ "\n", .to = "", .want = "0 times, not once, the line of its macOS part: - name: build the macOS targets tool" },
-        .{ .from = TOOL_ID ++ "\n" ++ TOOL_RUN, .to = TOOL_RUN ++ "\n" ++ TOOL_ID, .want = "is not its name, `id: darwin_tool` and the build" },
-        // the selection removed, or the linux test step renamed
-        .{ .from = select_step, .to = "", .want = "0 times" },
-        .{ .from = PR_TEST_NAME ++ "\n", .to = "      - name: tests\n", .want = "has no step `test`" },
-        // a cold cache
-        .{ .from = "      - name: Stop buck2\n", .to = "      - name: cold\n        run: ./buck2 build --no-remote-cache //x:y\n      - name: Stop buck2\n", .want = "--no-remote-cache" },
+        // the run deleted, or without --set macos (it would run the pull request's set, configuring nothing for macOS)
+        .{ .from = run, .to = "", .want = "are not the analysis beside its buildrules-query twin" },
+        .{ .from = " --set macos'\n", .to = "'\n", .want = "are not the analysis beside its buildrules-query twin" },
+        // its bound dropped (a stall would run into the job's bound) or raised past the job's room, or its
+        // condition changed so a refused analysis skips it
+        .{ .from = SIDE_BY_SIDE[2] ++ "\n", .to = "", .want = "has no timeout-minutes of its own" },
+        .{ .from = SIDE_BY_SIDE[2] ++ "\n", .to = "        timeout-minutes: 10\n", .want = "add up to the job's or more" },
+        .{ .from = SIDE_BY_SIDE[2] ++ "\n", .to = "        timeout-minutes: 3\n", .want = "are not the analysis beside its buildrules-query twin" },
+        .{ .from = SIDE_BY_SIDE[3] ++ "\n", .to = "        if: ${{ success() }}\n", .want = "are not the analysis beside its buildrules-query twin" },
+        // the tools step deleted, renamed, doubled, or building another target
+        .{ .from = tools, .to = "", .want = "does not build the side-by-side tools in exactly one step" },
+        .{ .from = SIDE_BY_SIDE_TOOLS[0] ++ "\n", .to = "      - name: build the tools\n", .want = "does not build the side-by-side tools in exactly one step" },
+        .{ .from = tools, .to = tools ++ tools, .want = "does not build the side-by-side tools in exactly one step" },
+        .{ .from = "komira//tools/build/side_by_side:tools --show", .to = "komira//tools/build/side_by_side:side_by_side --show", .want = "`build the side-by-side tools` is not as written" },
+        // a failure of either step not named in the report
+        .{ .from = " || " ++ REPORT_SIDE_BY_SIDE_TOOLS, .to = "", .want = "does not name the step `build the side-by-side tools`" },
+        .{ .from = " || " ++ REPORT_SIDE_BY_SIDE, .to = "", .want = "does not name the step `the macOS analysis agrees with its buildrules-query twin`" },
     };
-    for (cases) |c| try expectMsg(try checkMacosPart(ar, try replacedPr(ar, pr, c.from, c.to)), c.want);
-    // the macOS file passed to a step other than farm-connect's
-    const elsewhere = try replacedPr(ar, try replacedPr(ar, pr, DARWIN_FILE ++ "\n", ""), "      - name: the buckconfig names the farm\n", "      - name: the buckconfig names the farm\n        with:\n" ++ DARWIN_FILE ++ "\n");
-    try expectMsg(try checkMacosPart(ar, elsewhere), "passes `darwin-config-file: ${{ runner.temp }}/darwin.buckconfig` outside its farm-connect step");
-    // the order: the whole part moved after the analysis step, or the build before the selection
-    const analysis_step = BUCK2_FARM ++ "\n        with:\n" ++ ANALYSIS_ARGS ++ "\n" ++ ASSERT ++ "\n";
-    const moved = try replacedPr(ar, try replacedPr(ar, pr, build_step, ""), analysis_step, analysis_step ++ build_step);
-    try expectMsg(try checkMacosPart(ar, moved), "is not after the step `test` and before the analysis of the macOS set");
-    const early = try replacedPr(ar, try replacedPr(ar, pr, build_step, ""), select_step, build_step ++ select_step);
-    try expectMsg(try checkMacosPart(ar, early), "in the order select, targets, build");
-    // the selection moved before the linux test step (it would read the list before `test` ran, and the
-    // macOS part would no longer follow the whole linux part)
-    const before_test = try replacedPr(ar, try replacedPr(ar, pr, select_step, ""), PR_TEST_NAME ++ "\n", select_step ++ PR_TEST_NAME ++ "\n");
-    try expectMsg(try checkMacosPart(ar, before_test), "is not after the step `test`");
-    // the targets step moved before the selection (it would read the log of another step)
-    const targets_step = TARGETS_NAME ++ "\n" ++ TARGETS_ID ++ "\n        env:\n" ++ TARGETS_ENV ++ "\n" ++ TARGETS_RUN ++ "\n";
-    const targets_first = try replacedPr(ar, try replacedPr(ar, pr, targets_step, ""), select_step, targets_step ++ select_step);
-    try expectMsg(try checkMacosPart(ar, targets_first), "in the order select, targets, build");
-    // the tool built after the step that runs it (that step would run an empty path)
-    const tool_step = TOOL_NAME ++ "\n" ++ TOOL_ID ++ "\n" ++ TOOL_RUN ++ "\n";
-    const tool_late = try replacedPr(ar, try replacedPr(ar, pr, tool_step, ""), PR_BUILD_NAME ++ "\n", tool_step ++ PR_BUILD_NAME ++ "\n");
-    try expectMsg(try checkMacosPart(ar, tool_late), "builds the macOS targets tool after the step that runs it");
+    for (cases) |c| try expectRefused(ar, try replaced(ar, text, c.from, c.to), c.want);
+    // the tools built after the macOS set: in another configuration than the builds', or after a stalled one
+    const src = "      - name: the macOS build failed\n";
+    const late = try replaced(ar, try replaced(ar, text, tools, ""), src, tools ++ src);
+    try expectRefused(ar, late, "builds the side-by-side tools after the macOS set");
+    // the tools step as the job's last lines: no room for its run line
+    const job = try jobOf(ar, text, JOB);
+    const cut = job[0 .. lineAt(job, SIDE_BY_SIDE_TOOLS[0]).? + 2];
+    try t.expectEqualStrings("release-macos does not build the side-by-side tools in exactly one step `build the side-by-side tools`", checkSideBySideTools(cut, cut.len).?);
 }
 
-fn replacedPr(ar: std.mem.Allocator, text: []const u8, from: []const u8, to: []const u8) ![]const u8 {
-    if (std.mem.indexOf(u8, text, from) == null) {
-        std.debug.print("the case's anchor is not in pr.yml: {s}\n", .{from});
-        return error.NoAnchor;
-    }
-    return std.mem.replaceOwned(u8, ar, text, from, to);
+test "release-macos.yml bounds the analysis and the daemon's stop inside the job's bound" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const text = try readData(ar, &.{ "workflows", "release-macos.yml" });
+    // the step bounds are among those that add up below the job's
+    try expectRefused(ar, try replaced(ar, text, ANALYSIS_ID ++ "\n" ++ ANALYSIS_BOUND ++ "\n", ANALYSIS_ID ++ "\n"), "no timeout-minutes of its own");
+    try expectRefused(ar, try replaced(ar, text, ANALYSIS_ID ++ "\n" ++ ANALYSIS_BOUND ++ "\n", ANALYSIS_ID ++ "\n        timeout-minutes: 20\n"), "add up to the job's or more");
+    try expectRefused(ar, try replaced(ar, text, STOP_AFTER_FAILURE[1] ++ "\n" ++ STOP_AFTER_FAILURE[2] ++ "\n", STOP_AFTER_FAILURE[1] ++ "\n        timeout-minutes: 25\n"), "add up to the job's or more");
 }
 
 test "the pull request's check set names neither the macOS set, the macOS wheel's targets nor a macOS runner" {
@@ -1429,8 +1480,8 @@ test "the pull request's check set names neither the macOS set, the macOS wheel'
         roots += 1;
         // the roots are labels only: the macOS set (a darwin-arm64 build of the packages), its
         // definition and a runner of a pull request would each be one of these paths
-        if (std.mem.indexOf(u8, name, "mopm_darwin_libs") != null) {
-            std.debug.print("{s} names the macOS set\n", .{name});
+        if (std.mem.indexOf(u8, name, "mopm_darwin_libs") != null or std.mem.indexOf(u8, name, "darwin_src_libs") != null) {
+            std.debug.print("{s} names a macOS set\n", .{name});
             return error.MacosSetInCheck;
         }
         for ([_][]const u8{ "komira_wheel_macos_arm64", "wheel_install_test_macos_arm64", "wheel_libs_macos_arm64", "wheel_same_macos_arm64", "pypi_smoke_macos_arm64" }) |target| {

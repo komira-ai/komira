@@ -66,11 +66,11 @@
 #   * it lowers to a node this binder already builds -> ONE LINE here, and
 #     NOTHING in the `sql_bind_*` modules.
 #   * it is a pure binder DESUGAR (the route most functions not yet served
-#     will take) -> ONE LINE here naming a new `DSG_*`, plus one new `_bind_*`
-#     helper function APPENDED to the desugar helper modules
-#     and one line in the `FNK_DESUGAR` switch of the scalar-call binder's
-#     `_bind_scalar_call`. Two changes adding two desugars append two
-#     DIFFERENT functions and two DIFFERENT rows; they do not collide.
+#     will take) -> ONE LINE here naming a new `DSG_*`, one `_bind_*` helper
+#     in a desugar helper module after the helper that sorts last before it,
+#     and one line in the `FNK_DESUGAR` switch of `_bind_scalar_call`; each
+#     name it imports on its own line. Two such changes still both take the
+#     next free `DSG_*` number: the second to merge renumbers its own.
 #   * it is a real DuckDB function this engine deliberately does NOT serve, or
 #     one it CANNOT serve yet -> ONE LINE here with `FNK_REFUSED` and the
 #     measured reason. A refusal whose reason lives only in a docstring is a
@@ -125,7 +125,9 @@ from plan_expr.expr import (
     EXTRACT_MINUTE, EXTRACT_SECOND,
     EXTRACT_DAYOFWEEK, EXTRACT_ISODOW, EXTRACT_DAYOFYEAR,
     EXTRACT_WEEK, EXTRACT_ISOYEAR, EXTRACT_YEARWEEK,
-    EXTRACT_MILLISECOND, EXTRACT_MICROSECOND, EXTRACT_EPOCH,
+    EXTRACT_MILLISECOND, EXTRACT_MICROSECOND,
+    EXTRACT_DAYNAME, EXTRACT_MONTHNAME,
+    EXTRACT_EPOCH,
     EXTRACT_TRUNC_YEAR, EXTRACT_TRUNC_QUARTER, EXTRACT_TRUNC_MONTH,
     EXTRACT_TRUNC_WEEK, EXTRACT_TRUNC_DAY, EXTRACT_TRUNC_HOUR,
     EXTRACT_TRUNC_MINUTE, EXTRACT_TRUNC_SECOND, EXTRACT_TRUNC_MILLISECOND,
@@ -205,11 +207,12 @@ Routing these through it would be a silent type divergence — a column read
 at the wrong width (int32 data read at an 8-byte stride) gives a plausible
 value and no error, so it is worth a kind of its own.
 
-⚠ ONE ARGUMENT, AND THE TWO-ARGUMENT FORMS ARE REFUSED WITH THEIR OWN MESSAGE
-rather than by a generic count. DuckDB has `round(x, digits)` and
-`trunc(x, digits)`; `EXPR_UNARY_OP` is unary and cannot carry the second
-operand, and silently rounding to zero digits would answer a different
-question. See `_fn_arity_msg`."""
+⚠ `abs`, `sign` AND `bit_count` TAKE ONE ARGUMENT; `round` AND `trunc` TAKE ONE
+OR TWO. The 1-argument call is `EXPR_UNARY_OP`. The 2-argument call
+`round(x, digits)` / `trunc(x, digits)` is `EXPR_ROUND_DIGITS` (`RDG_ROUND` /
+`RDG_TRUNC`) with the digit count as an INT32 literal in the node; the binder
+branches on the argument count and refuses a digit count that is not an
+integer literal. Arity text is in `_fn_arity_msg`."""
 
 comptime FNK_BINARY_OP: UInt8 = 11
 """`Expr.binary(op, left, right)` — EXPR_BINARY_OP, with the `op` read in the
@@ -414,15 +417,27 @@ selector carrying "the timestamp unit" would have made `make_timestamp_ms`
 answer 1000x small, and 1000x small is a plausible instant rather than a
 visible failure.
 
-⛔ THESE ARE THE EPOCH OVERLOADS ONLY. The CALENDAR-COMPONENT forms (the 6-ary
-`make_timestamp`, `make_date(y, m, d)`, `make_time`) still refuse through
-`_R_TSMINT`, whose missing primitive — civil-calendar-to-days — is REAL and is
-untouched by this. See `_bind_make_timestamp_epoch`."""
+⛔ THESE ARE THE EPOCH OVERLOADS ONLY. The CALENDAR-COMPONENT forms are
+computed, not relabelled: the 6-ary `make_timestamp` (an arity branch of
+`_bind_make_timestamp_epoch`) and `make_date(y, m, d)` (`DSG_MAKE_DATE` below)
+by `sql_bind_civil`; `make_time` still refuses through `_R_TSMINT`."""
 
-comptime DSG_EPOCH: UInt8 = 36
-comptime DSG_EPOCH_MS: UInt8 = 37
-comptime DSG_EPOCH_US: UInt8 = 38
-"""The epoch-count conversion selectors, the inverse of the three above:
+comptime DSG_MAKE_DATE: UInt8 = 36
+comptime DSG_LAST_DAY: UInt8 = 37
+"""The calendar-parts selectors: `make_date(y, m, d)` and `last_day(x)`, built
+from a day count of their parts by `sql_bind_civil` (the six-argument
+`make_timestamp` is the same arithmetic, reached through `DSG_MAKE_TS_US`'s
+arity-6 branch)."""
+
+comptime DSG_DATE_ADD: UInt8 = 38
+"""`date_add(d, INTERVAL ...)`: a DATE shifted by a constant interval, bound
+by `_bind_date_add` (sql_bind_fn_nested) to the same plan as `d + INTERVAL ...`."""
+
+comptime DSG_EPOCH: UInt8 = 39
+comptime DSG_EPOCH_MS: UInt8 = 40
+comptime DSG_EPOCH_US: UInt8 = 41
+"""The epoch-count conversion selectors, the inverse of the `DSG_MAKE_TS_*`
+selectors:
 `epoch(x)` (DOUBLE seconds), `epoch_ms(x)` and `epoch_us(x)` (BIGINT) of a
 TIMESTAMP or DATE, lowered to `EXPR_EXTRACT` with `EXTRACT_EPOCH` /
 `_EPOCH_MS` / `_EPOCH_US`. They are desugars rather than `FNK_EXTRACT_FIELD`
@@ -656,9 +671,8 @@ comptime _R_NULLC: String = (
     "'\"NULL\"'). THE MISSING PRIMITIVE IS A NULL-TYPED NULL: "
     "`broadcast_scalar`'s null arm carries exactly TWO logical types, "
     "float64 and int64, so the closest this engine can answer is a "
-    "BIGINT NULL. Every VALUE would agree and every TYPE would not — "
-    "the same wall that keeps `dayname`/`monthname` unbound. Bound on "
-    "that approximation this would be a silent type divergence, which "
+    "BIGINT NULL. Every VALUE would agree and every TYPE would not. "
+    "Bound on that approximation this would be a silent type divergence, which "
     "is worth less than the missing name."
 )
 
@@ -777,36 +791,28 @@ comptime _R_JSONMAP: String = (
 )
 
 comptime _R_INTERVAL: String = (
-    "SQL not supported: this name is a DuckDB v1.5.3 MACRO over the "
-    "INTERVAL type (measured bodies: `date_add(date, interval)` is "
-    "`(date + \"interval\")`, `ago(i)` is `(current_timestamp - CAST(i AS "
-    "INTERVAL))`). THE MISSING PRIMITIVE IS AN INTERVAL OPERAND: this "
-    "engine has no INTERVAL VALUE: an `INTERVAL '<n>' <unit>` literal is "
-    "accepted only as the interval operand of a constant `DATE +/- INTERVAL` "
-    "or `INTERVAL + DATE` that folds to a DATE at bind time (`sql_bind_interval`), so there is "
-    "no interval operand to hand a macro and no non-constant date+interval "
-    "arm. ⚠ NOT the "
-    "same as `date_diff`/`date_sub`, whose output is an INT64 COUNT of "
-    "units and which read no interval at all: they fold two DATE literals, "
-    "and over columns they lower to integer arithmetic on the operands' "
-    "calendar fields (`plan_expr.temporal_delta`). "
-    "Either way the OUTPUT is an integer, "
-    "which is why neither of them unblocks this family."
+    "SQL not supported: `ago(i)` is a DuckDB v1.5.3 MACRO over the INTERVAL "
+    "type (measured body: `(current_timestamp - CAST(i AS INTERVAL))`). THE "
+    "MISSING PRIMITIVE IS AN INTERVAL VALUE: this engine has none. An "
+    "`INTERVAL '<n>' <unit>` literal is accepted only as the interval operand "
+    "of a DATE `+` / `-` or as the second argument of `date_add(date, "
+    "INTERVAL ...)`, where it is folded into a constant months-and-days shift "
+    "at bind time (`sql_bind_interval`), so there is no interval value to hand "
+    "to `ago`, and `current_timestamp` is not served either. ⚠ NOT the same "
+    "as `date_diff`/`date_sub`, whose output is an INT64 COUNT of units and "
+    "which read no interval at all: they fold two DATE literals, and over "
+    "columns they lower to integer arithmetic on the operands' calendar "
+    "fields (`plan_expr.temporal_delta`)."
 )
 
 comptime _R_ROUNDN: String = (
     "SQL not supported: `round_even`/`roundbankers` are DuckDB v1.5.3 "
-    "MACROs and THREE separate things block them, of which arity is the "
-    "weakest. (1) Measured, they are 2-ARGUMENT-ONLY there — "
-    "`round_even(2.5)` is a Binder Error naming `round_even(x, n)` — so "
-    "there is no unary form to bind. (2) This engine's `UN_ROUND` is "
-    "UNARY: `EXPR_UNARY_OP` cannot carry a digits operand, so `round(x, "
-    "n)` is inexpressible whatever the arity check says. (3) The "
-    "published body needs `%` (`(abs(x) * power(10, n+1)) % 10 = 5`); "
-    "`BIN_MOD` has a `compiler_eval_column` projection arm, so this "
-    "one is NOT A BLOCKER and is recorded as discharged rather than "
-    "omitted — (1) and (2) are what "
-    "refuse this name, and widening the `round` row fixes neither."
+    "MACROs with their own body and their own rounding rule (banker's "
+    "rounding on a digit test of `abs(x) * power(10, n+1)`), and this "
+    "engine does not serve that body under these names. Measured, they "
+    "are 2-ARGUMENT-ONLY there — `round_even(2.5)` is a Binder Error "
+    "naming `round_even(x, n)`. `round(x, n)` is a different function "
+    "(half away from zero) and widening it does not answer these names."
 )
 
 comptime _R_TABLEFN: String = (
@@ -870,8 +876,8 @@ comptime _R_PGCASE: String = (
     "that ELSE and never NULL. THE TWO HALVES OF THIS PAIR ARE EASY TO "
     "SWAP: it is `map_to_pg_oid` whose ELSE is NULL (19 INTEGER "
     "arms; `map_to_pg_oid('nope')` -> NULL), and INTEGER arms ride the "
-    "int64 null arm — so the string-NULL wall that keeps "
-    "`dayname`/`monthname` unbound applies to NEITHER of these two. "
+    "int64 null arm — so the missing string NULL literal "
+    "applies to NEITHER of these two. "
     "⭐ THE REAL BLOCKER FOR `format_pg_type` IS A STRING-LITERAL CASE "
     "ARM. Its THEN arms are string LITERALS ('float4', 'float8', ...) "
     "and this engine's Utf8 CASE evaluator states its offsets "
@@ -1191,13 +1197,15 @@ comptime _R_TSFORMAT: String = (
     "TEMPORAL FORMAT DIRECTIVE string — `strftime` renders a temporal value "
     "to VARCHAR and the other two PARSE a VARCHAR to TIMESTAMP on DuckDB "
     "v1.5.3. TWO MISSING PRIMITIVES, one per direction. (1) RENDER: no "
-    "expression here converts a temporal column to text — `EXPR_EXTRACT` "
-    "answers INT64 for field units and, for trunc units, carries the CHILD's "
-    "own temporal type through unchanged, so there is no temporal-to-string "
-    "route at all. (2) PARSE: a string-to-timestamp conversion needs a "
+    "expression here renders a temporal column through a format directive — "
+    "`EXPR_EXTRACT` answers INT64 for field units, the CHILD's own temporal "
+    "type for trunc units, and text only for the two calendar names "
+    "(`dayname`, `monthname`), so there is no directive-driven "
+    "temporal-to-string route. (2) PARSE: a string-to-timestamp conversion needs a "
     "CALENDAR-FIELDS-TO-INSTANT step — the parsed year/month/day have to "
-    "become a tick count — which is the SAME civil-calendar-to-days primitive "
-    "`_R_TSMINT` measures absent for `make_date(y, m, d)`. ⚠ THE EPOCH-COUNT "
+    "become a tick count. The civil-calendar-to-days arithmetic that step needs "
+    "exists (`sql_bind_civil`, serving `make_date(y, m, d)`), but the parse "
+    "before it does not. ⚠ THE EPOCH-COUNT "
     "`make_timestamp` OVERLOADS DO NOT SERVE THIS: `make_timestamp(<n>)` labels a "
     "tick count that is ALREADY an instant, and a format directive never "
     "produces one — it produces fields. ⚠ `try_strptime` DIFFERS FROM "
@@ -1218,35 +1226,20 @@ comptime _R_TOTIMESTAMP: String = (
 )
 
 comptime _R_TSMINT: String = (
-    "SQL not supported: this name MINTS A TEMPORAL VALUE from non-temporal "
-    "parts by CALENDAR ARITHMETIC or in a ZONE-AWARE type — `make_date(y, m, "
-    "d)`, `make_time(h, m, s)`, the SIX-ARY `make_timestamp(y, m, d, h, mi, "
-    "s)` and `make_timestamptz` on DuckDB "
-    "v1.5.5 (`to_timestamp` has its own row, `_R_TOTIMESTAMP`). TWO MISSING PRIMITIVES, one per half. (1) CIVIL-CALENDAR-TO-DAYS "
-    "— `make_date(y, m, d)` needs month lengths and leap years, and no "
-    "`EXPR_*` tag or binder desugar computes it. (2) A ZONE-AWARE TEMPORAL "
-    "VALUE — `make_timestamptz` returns TIMESTAMP WITH "
-    "TIME ZONE, and no `sql_bind_*` module produces a value that carries a "
+    "SQL not supported: this name MINTS A TEMPORAL VALUE this engine has no "
+    "type for — `make_time(h, m, s)` returns TIME, and `make_timestamptz` "
+    "returns TIMESTAMP WITH TIME ZONE on DuckDB v1.5.6 (`to_timestamp` has "
+    "its own row, `_R_TOTIMESTAMP`). TWO MISSING PRIMITIVES. (1) A TIME VALUE: "
+    "no `sql_bind_*` module produces a time-of-day column. (2) A ZONE-AWARE "
+    "TEMPORAL VALUE: no `sql_bind_*` module produces a value that carries a "
     "zone: a `TIMESTAMPTZ '...'` literal binds to zone-less UTC microseconds "
     "(`ScalarValue` has no tz field) (the same wall `_R_TZFN` measures). "
-    "⛔ THE RELABEL IS NOT A SERVING ROUTE FOR EITHER HALF, AND THAT IS WHY "
-    "THEY STAY REFUSED WHILE THEIR EPOCH SIBLINGS ARE SERVED: `CAST(<an "
-    "integer> AS DATE)` reinterprets whatever the integer is as a day count, "
-    "which for `make_date(2026, 10, 4)` would answer a wrong date rather "
-    "than raising. "
-    "⭐ THIS ROW IS NARROW BY OVERLOAD, NOT BY NAME. It does not refuse "
-    "`make_timestamp`/`make_timestamp_ms`/`make_timestamp_ns` on this "
-    "calendar-arithmetic ground, because their ARITY-1 overloads carry NO "
-    "calendar arithmetic at all. MEASURED "
-    "v1.5.5: `make_timestamp(1)` is `1970-01-01 00:00:00.000001`, i.e. the "
-    "argument is MICROSECONDS SINCE EPOCH and not a year (the catalog names "
-    "that parameter `year`, which is a red herring). A tick count relabelled "
-    "as the unit it is already in is exactly `EXPR_CAST`'s `INT64 -> "
-    "TIMESTAMP_*` arm. Refusing them by NAME would decline three overloads "
-    "for a missing primitive those overloads never need (ClickBench Q18 and "
-    "Q42 call them). Those three lower through "
-    "`DSG_MAKE_TS_US`/`_MS`/`_NS`; what is refused here is the half the "
-    "measurement supports."
+    "⭐ THE CALENDAR ARITHMETIC IS NOT THE GAP: `make_date(y, m, d)` and the "
+    "six-argument `make_timestamp(y, m, d, h, mi, s)` compute a day count "
+    "from their parts (`sql_bind_civil`), and the one-argument "
+    "`make_timestamp`/`make_timestamp_ms`/`make_timestamp_ns` relabel a "
+    "tick count (`DSG_MAKE_TS_US`/`_MS`/`_NS`); what is refused here is the "
+    "output type."
 )
 
 comptime _R_EPOCHCONV: String = (
@@ -1276,20 +1269,6 @@ comptime _R_TZFN: String = (
     "0 on a NAIVE timestamp: the same gap seen from the other namespace."
 )
 
-comptime _R_DATENAME: String = (
-    "SQL not supported: `dayname` and `monthname` are `VARCHAR(DATE)` "
-    "CALENDAR NAME LOOKUPs on DuckDB v1.5.3 — a temporal value in, a "
-    "locale-independent English name out. THE MISSING PRIMITIVE IS A "
-    "STRING-PRODUCING TEMPORAL EXPRESSION: `EXPR_EXTRACT` is the only tag "
-    "that reads a temporal operand and `expr_walk.walk_expr_field` types it "
-    "INT64 for every field unit, so the seven-element and twelve-element "
-    "name tables have nowhere to be returned to. ⚠ THIS IS THE SAME WALL "
-    "`_R_NULLC` NAMES IN PASSING ('the same wall that keeps "
-    "dayname/monthname unbound') and this row is where it is measured rather "
-    "than mentioned; it is NOT the string-LITERAL wall, which is fixed "
-    "and must not be quoted here."
-)
-
 comptime _R_INTERVALCTOR: String = (
     "SQL not supported: this name has an INTERVAL-TYPED OUTPUT or operand — "
     "the fourteen `to_<unit>` constructors (`to_years` .. `to_microseconds`), "
@@ -1300,15 +1279,15 @@ comptime _R_INTERVALCTOR: String = (
     "`expr_walk` has an INTERVAL_MDN arm for interval +/- interval, so this "
     "is NOT a columnar gap — it is that no `EXPR_*` tag MINTS one from a "
     "number, and the `sql_bind_*` modules have no INTERVAL VALUE (the literal "
-    "folds away inside a constant `DATE +/- INTERVAL`), so the SQL door "
+    "is folded into a constant months-and-days shift of a DATE), so the SQL door "
     "cannot reach the arms that exist. VERIFIED: "
     "`Column` builds an INTERVAL_MDN column (the (int32 months, int32 days, "
     "int64 nanos) triple), "
     "`compiler_eval_column` adds and subtracts two of them, and "
     "`ScalarValue.interval_month_day_nano` constructs the literal — all "
     "live, all unreachable. ⛔ THREE THINGS ARE MISSING AND ONLY THE FIRST "
-    "IS OBVIOUS: (1) `SX_INTERVAL` exists but only the bind-time `DATE +/- "
-    "INTERVAL` fold and the output-name deparse read it, never as a value; (2) an interval LITERAL would still be SIX INT64 ZEROS — "
+    "IS OBVIOUS: (1) `SX_INTERVAL` exists but only the bind-time DATE shift (`DATE +/- "
+    "INTERVAL`, `date_add(date, INTERVAL ...)`) and the output-name deparse read it, never as a value; (2) an interval LITERAL would still be SIX INT64 ZEROS — "
     "`broadcast_scalar` has no interval arm and `walk_expr_field` declares "
     "`ArrowType.NULL` for it, the matched-pair defect that DATE32 and "
     "TIMESTAMP are fixed out of and INTERVAL is NOT (the recipe is "
@@ -1317,22 +1296,19 @@ comptime _R_INTERVALCTOR: String = (
     "so even a literal would not serve them — `to_days(n)` over a column "
     "needs a kernel that builds the month/day/nano triple per row, and "
     "there is no `EXPR_*` tag that does. ⚠ DISTINCT FROM `_R_INTERVAL`, WHICH "
-    "IS THE OTHER HALF: that reason is about macros needing an interval "
-    "OPERAND to add to a date; these names are about the interval VALUE "
+    "IS THE OTHER HALF: that reason is about `ago`, a macro "
+    "over an interval VALUE subtracted from `current_timestamp`; these names are about the interval VALUE "
     "itself having no producer."
 )
 
 comptime _R_DATEMINT: String = (
-    "SQL not supported: `last_day` and `julian` return a CALENDAR "
-    "ARITHMETIC RESULT that is not a field of the input — `last_day(DATE) -> "
-    "DATE` (the month's final day, needing month-length and leap-year "
-    "arithmetic) and `julian(TIMESTAMP) -> DOUBLE` (a fractional Julian day "
-    "number) on DuckDB v1.5.3. TWO DIFFERENT MISSING PRIMITIVES under one "
-    "family because both are temporal arithmetic with no `EXTRACT_*` unit: "
-    "`last_day` needs the temporal-MINTING route `_R_TSMINT` measures "
-    "absent, and `julian` needs a fractional Julian-day conversion, which "
-    "no `EXTRACT_*` unit carries (`EXTRACT_EPOCH` counts seconds since 1970, "
-    "a different origin and unit). ⚠ `julian` IS ALSO A `date_trunc` "
+    "SQL not supported: `julian` returns a CALENDAR ARITHMETIC RESULT that "
+    "is not a field of the input — `julian(TIMESTAMP) -> DOUBLE` (a "
+    "fractional Julian day number) on DuckDB v1.5.3. It needs a fractional "
+    "Julian-day conversion, which no `EXTRACT_*` unit carries "
+    "(`EXTRACT_EPOCH` counts seconds since the Unix epoch, a different "
+    "origin and unit). (`last_day`, the other calendar-arithmetic result, is "
+    "served: `sql_bind_civil`.) ⚠ `julian` IS ALSO A `date_trunc` "
     "PERIOD IN THIS FILE — `sql_date_trunc_unit` maps it to "
     "EXTRACT_TRUNC_DAY — and that is a DIFFERENT NAMESPACE with a different "
     "meaning; the FUNCTION `julian(x)` has no row until this one."
@@ -1600,22 +1576,15 @@ comptime _R_AGGSTRCAT: String = (
 
 
 comptime _R_AGGQUANTILE: String = (
-    "SQL not supported: this name is a DuckDB v1.5.3 PARAMETERISED QUANTILE. "
-    "ONE MISSING PRIMITIVE, THE PARAMETER: `AGG_MEDIAN` (10) hardcodes "
-    "p = 0.5 — it is the only order-statistic tag here and it takes no "
-    "percentile argument. THE RETENTION IS NOT MISSING: the route every "
-    "door's `median(x)` reaches, the extended fold's `_ext_median_inplace`, "
-    "keeps EVERY value of a group and selects exactly at any group size "
-    "(MEASURED at every user-facing door "
-    "over groups of 189-389 values arriving largest first, and a "
-    "route-witness mutation of each median body), as does the typed "
-    "catalog's `MedianOp[dt]`. So the gap is the PARAMETER and its plumbing "
-    "(a tag or tag argument, the wire, the binder, a q threaded to that "
-    "finalize), not the state. (The 64-value `MedianState` reservoir still "
-    "in the tree is reached by NO plan route.) A per-group state is held in "
-    "memory; a group larger than "
-    "memory is a separate, unsolved limit. ⚠ THE ORDINARY DEFAULT IS "
-    "SERVED: `median(x)` binds and executes, exactly."
+    "SQL not supported: `quantile_disc` returns a value of the INPUT'S OWN "
+    "TYPE (a BIGINT column's quantile is a BIGINT, a DECIMAL column's is a "
+    "DECIMAL), and this path does not produce that: its one quantile tag, "
+    "`AGG_QUANTILE_CONT`, answers a nullable DOUBLE for every input. `quantile` "
+    "is DuckDB's alias of `quantile_disc`, so it is refused for the same "
+    "reason. ⚠ THE CONTINUOUS QUANTILE IS SERVED: `quantile_cont(x, q)` with "
+    "`q` a constant number in [0, 1] binds and executes, as does `median(x)`, "
+    "which is `quantile_cont(x, 0.5)`. A list of fractions "
+    "(`quantile_cont(x, [0.25, 0.75])`) is not served."
     " ⛔ AND THE `register_scalar` REMEDY THE BINDER APPENDS BELOW CANNOT "
     "SERVE THIS NAME. `SqlCatalog` declares exactly ONE UDF door — "
     "`declare_udf[U: DeclaredScalarUdf]` (`sql/sql_catalog.mojo`) — "
@@ -1944,9 +1913,11 @@ comptime _R_LISTCTOR: String = (
     "scalars, no way to concatenate two list cells and no way to "
     "flatten a nested one. ⚠ `range` and `generate_series` are "
     "DUAL-TIER on v1.5.3 (`function_type` is both 'scalar' and "
-    "'table'); the TABLE spelling is blocked by the separate `unnest` "
-    "gap `_R_TABLEFN` names, and the SCALAR spelling measured above is "
-    "blocked HERE, so serving either one does not serve the other. "
+    "'table'); the TABLE spelling in FROM is SERVED (a scan of the "
+    "`komira.generate_series` source, bound in `sql_series_bind`), and "
+    "the SCALAR spelling measured above, which yields a list cell, is "
+    "still refused HERE: it needs the list cell constructor this row "
+    "names, which the table spelling does not. "
     "⭐⭐ AND THE THING EVERYONE ASSUMES BLOCKS THIS FIRST — A RECURSIVE "
     "`Field` — MOSTLY DOES NOT. MEASURED against the pinned Mojo compiler, "
     "three spellings: "
@@ -2653,11 +2624,12 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     # negative absolute value (DuckDB: `Out of Range Error`). The kernel gets
     # both right; see `UN_ABS` in `plan_expr/expr.mojo`.
     #
-    # ⚠ `round`/`trunc` ARE 1-ARG HERE AND DuckDB ALSO HAS A 2-ARG FORM. The
-    # max_args of 1 makes that a NAMED refusal via `_fn_arity_msg`, not a
-    # silent zero-digit round.
+    # ⚠ `round`/`trunc` TAKE 1 OR 2 ARGUMENTS. The 1-argument call is
+    # `UN_ROUND` / `UN_TRUNC`; the 2-argument call binds to
+    # `EXPR_ROUND_DIGITS` (`RDG_ROUND` / `RDG_TRUNC`) with an integer-literal
+    # digit count (`_round_digits_literal`).
     #
-    # ⛔⛔ DO NOT CLOSE THE 2-ARG FORM WITH THE OBVIOUS DESUGAR
+    # ⛔⛔ THE 2-ARG FORM IS A KERNEL AND NOT THE OBVIOUS DESUGAR
     # `round(x * power(10,n)) / power(10,n)`. IT OVERFLOWS TO ±inf AND DuckDB
     # DOES NOT. MEASURED v1.5.3 over a real DOUBLE column (not a
     # literal — `values (2.345)` is DECIMAL(4,3) there and rounds by a
@@ -2677,22 +2649,19 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     # visibly wrong in one cell. `trunc(x, n)` has the identical shape and
     # DIVERGES on 6 of 45 cells for the identical reason.
     #
-    # ⇒ THE 2-ARG FORM NEEDS A REAL KERNEL, not a desugar. Held out as a
-    # NAMED refusal until one exists, because "we have round(x,n)" that answers
-    # inf on a large column is worse than "we do not have it". A spot check
-    # of the desugar passes if its probes are all small magnitudes at small n,
-    # the region where it is genuinely exact — so a handful of green probes is
-    # not evidence for it.
+    # ⇒ THE 2-ARG FORM IS A REAL KERNEL, which is why it is not a desugar: a
+    # spot check of the desugar passes if its probes are all small magnitudes
+    # at small n, the region where it is genuinely exact — so a handful of
+    # green probes is not evidence for it.
     #
     # ⛔ NOT ROWS, DELIBERATELY: `round_even` / `roundbankers` are DuckDB
-    # MACROS that take (x, n) — a two-argument, banker's-rounding shape that
-    # shares neither this arity nor this rounding rule (measured: they are
-    # 2-arg-only on v1.5.3, so there is no unary form to bind). `@` is DuckDB's
+    # MACROS with their own body and rounding rule (banker's rounding) that
+    # this engine does not serve under these names. `@` is DuckDB's
     # prefix ABS OPERATOR, a grammar entry rather than a function name.
     if name == "abs": return SqlFnSpec(FNK_UNARY_NUM, UN_ABS, 1, 1)
     if name == "sign": return SqlFnSpec(FNK_UNARY_NUM, UN_SIGN, 1, 1)
-    if name == "trunc": return SqlFnSpec(FNK_UNARY_NUM, UN_TRUNC, 1, 1)
-    if name == "round": return SqlFnSpec(FNK_UNARY_NUM, UN_ROUND, 1, 1)
+    if name == "trunc": return SqlFnSpec(FNK_UNARY_NUM, UN_TRUNC, 1, 2)
+    if name == "round": return SqlFnSpec(FNK_UNARY_NUM, UN_ROUND, 1, 2)
     # ---- `bit_count`: THE ONE BIT FUNCTION THAT NEEDS NEITHER THE BIT TYPE
     #      NOR A BITWISE BINARY NODE, and it is served
     #      here and not through `FNK_MATH_FN` because `EXPR_MATH_FN` is ALWAYS
@@ -2764,10 +2733,10 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     # PLAIN truncating `year / 10`. Three functions, two different rules, and
     # applying either rule to all three is wrong for a third of all years.
     #
-    # ⚠ THE `-1` MAKES THESE CORRECT ONLY FOR AD YEARS, WHICH IS EVERY YEAR
-    # THIS ENGINE CAN REPRESENT. `BIN_DIV` over I64 truncates toward zero, so
-    # a BC year (year <= 0, unrepresentable in this engine's DATE) would round
-    # the wrong way; DuckDB's own answers there are a separate measurement.
+    # ⚠ THE `-1` MAKES THESE CORRECT ONLY FOR AD YEARS. `BIN_DIV` over I64
+    # truncates toward zero, so a BC year (year <= 0: `make_date` of such a
+    # year, or a TIMESTAMP from raw microseconds) would round the wrong way,
+    # and `scalar_desugar.year_derived_of` gives it its own arm.
     #
     # ⛔ `nanosecond` FOLDS THE SECONDS IN, exactly as `millisecond` and
     # `microsecond` do. MEASURED on `12:30:45.123456`: `second` = 45,
@@ -2973,8 +2942,7 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     # ⚠ `nullif`'s NULL IS TYPED, AND THE TYPE IS PICKED FROM THE FIRST
     # OPERAND. `broadcast_scalar`'s null arm has exactly two types — float64
     # and int64 — so a STRING operand has no expressible NULL and is REFUSED BY
-    # NAME rather than raising mid-execution. Same wall that keeps
-    # `dayname`/`monthname` unbound.
+    # NAME rather than raising mid-execution.
     #
     # ⛔ `split_part` IS A MACRO AND IS REACHABLE THERE — a measurement against
     # the scalar tier ONLY reports it as "does not exist in v1.5.3, it is a
@@ -2983,14 +2951,9 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     # BLOCKED, not absent. ⇒ IT IS A ROW — an `FNK_REFUSED` one carrying that
     # sentence, in the blocked macro tier at the bottom of this table.
     #
-    # ⛔ `round_even` / `roundbankers` are also `FNK_REFUSED` ROWS, and their
-    # reason names THREE candidate blockers where the note above `abs` names
-    # only the weakest. Arity is real (measured 2-ARGUMENT-ONLY on v1.5.3;
-    # `round_even(2.5)` is a Binder Error naming `round_even(x, n)`) but a
-    # future reader could "fix" it by widening the `round` row, and that would
-    # not close the other one that still holds: `UN_ROUND` is unary and cannot
-    # carry a digits operand at all. (The published body's `%` is served; see
-    # `_R_ROUNDN`.)
+    # ⛔ `round_even` / `roundbankers` are also `FNK_REFUSED` ROWS: they are
+    # DuckDB macros with their own body and rounding rule, which widening the
+    # `round` row would not serve (see `_R_ROUNDN`).
     if name == "fdiv": return SqlFnSpec(FNK_DESUGAR, DSG_FDIV, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     if name == "fmod": return SqlFnSpec(FNK_DESUGAR, DSG_FMOD, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     if name == "nullif": return SqlFnSpec(FNK_DESUGAR, DSG_NULLIF, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
@@ -3322,10 +3285,25 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     # a `date_part` specifier there (`date_part('nanosecond', ...)` is a
     # Conversion Error). It is absent because a TIMESTAMP_NS column is the
     # only input for which it carries information this engine does not
-    # already expose, and the unit space below 16 has ONE slot left — see
-    # `expr.mojo`. Its absence is a decision, not an oversight.
+    # already expose. Its absence is a decision, not an oversight.
     if name == "millisecond": return SqlFnSpec(FNK_EXTRACT_FIELD, EXTRACT_MILLISECOND, 1, 1)
     if name == "microsecond": return SqlFnSpec(FNK_EXTRACT_FIELD, EXTRACT_MICROSECOND, 1, 1)
+    #
+    # ---- CALENDAR NAMES — VARCHAR, not BIGINT
+    #
+    # DuckDB's `dayname(x)` / `monthname(x)` over a DATE or a TIMESTAMP
+    # (https://duckdb.org/docs/stable/sql/functions/date): the English name of
+    # the weekday ('Sunday' .. 'Saturday') or the month ('January' ..
+    # 'December'), whatever the locale; a timestamp names its date
+    # (`dayname(TIMESTAMP '2028-02-29 23:59:59.999999')` = 'Tuesday'), and
+    # `dayname(NULL::DATE)` is NULL. The answers are held to the pinned DuckDB
+    # by the `scalar_fn` corpus (`dayname_*` / `monthname_*` cases). The unit is
+    # typed STRING by `walk_expr_field` (`_is_name_unit`), not INT64 as every
+    # other field unit. ⚠ NEITHER IS A `date_part` SPECIFIER: DuckDB refuses
+    # `date_part('dayname', d)` ('extract specifier "dayname" not
+    # recognized'), so `sql_date_part_unit` has no row for them.
+    if name == "dayname": return SqlFnSpec(FNK_EXTRACT_FIELD, EXTRACT_DAYNAME, 1, 1)
+    if name == "monthname": return SqlFnSpec(FNK_EXTRACT_FIELD, EXTRACT_MONTHNAME, 1, 1)
 
     # -- BINDER DESUGARS — no new tag, no kernel, no pinned counter --
     #
@@ -3585,11 +3563,10 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     #
     # ---- HIGHER MOMENTS — the Welford state has no M3/M4 slot
     #
-    # ---- PARAMETERISED QUANTILE — AGG_MEDIAN hardcodes p=0.5 (its routes keep
-    #      EVERY value; the 64-row `MedianState` reservoir is reached by no
-    #      plan route)
+    # ---- QUANTILE — `quantile_cont` has NO ROW: it is served (`AGG_QUANTILE_CONT`,
+    #      named in `sql_ast.sql_call_is_aggregate`). `quantile` and
+    #      `quantile_disc` return the input's own type and stay refused.
     if name == "quantile": return SqlFnSpec(FNK_REFUSED, _R_AGGQUANTILE)
-    if name == "quantile_cont": return SqlFnSpec(FNK_REFUSED, _R_AGGQUANTILE)
     if name == "quantile_disc": return SqlFnSpec(FNK_REFUSED, _R_AGGQUANTILE)
     #
     # ---- FULL-SAMPLE / PER-DISTINCT-VALUE STATE
@@ -3627,7 +3604,7 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     #
     # ---- THE INTERVAL TYPE
     if name == "ago": return SqlFnSpec(FNK_REFUSED, _R_INTERVAL)
-    if name == "date_add": return SqlFnSpec(FNK_REFUSED, _R_INTERVAL)
+    if name == "date_add": return SqlFnSpec(FNK_DESUGAR, DSG_DATE_ADD, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     #
     # ---- TWO-ARGUMENT ROUNDING
     if name == "round_even": return SqlFnSpec(FNK_REFUSED, _R_ROUNDN)
@@ -3937,23 +3914,23 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     if name == "strptime": return SqlFnSpec(FNK_REFUSED, _R_TSFORMAT)
     if name == "try_strptime": return SqlFnSpec(FNK_REFUSED, _R_TSFORMAT)
     #
-    # ---- TEMPORAL CONSTRUCTORS — 7 names, SPLIT 3 SERVED / 4 REFUSED
+    # ---- TEMPORAL CONSTRUCTORS — 7 names, SPLIT 4 SERVED / 3 REFUSED
     #
-    # ⭐ THE SPLIT IS BY OVERLOAD SHAPE, NOT BY NAME, AND IT IS THE WHOLE POINT
-    # OF THIS BLOCK. An EPOCH-COUNT constructor takes a tick count that is
-    # ALREADY a temporal quantity and only has to be labelled with its unit; a
-    # CALENDAR-COMPONENT constructor has to do civil-calendar arithmetic this
-    # engine cannot do. Refusing all seven on the second ground would be false
-    # of the first three — see `_R_TSMINT`'s own text.
+    # ⭐ THE SPLIT IS BY OUTPUT TYPE. An EPOCH-COUNT constructor takes a tick
+    # count that is ALREADY a temporal quantity and only has to be labelled
+    # with its unit; a CALENDAR-COMPONENT constructor computes a day count
+    # from its parts (`sql_bind_civil`). Both answer DATE or TIMESTAMP. The
+    # three refused names answer TIME or TIMESTAMP WITH TIME ZONE, which this
+    # engine has no value for — see `_R_TSMINT`'s own text.
     #
-    # ⚠ `make_timestamp` IS IN BOTH CATEGORIES AT ONCE: v1.5.5 gives it an
+    # ⚠ `make_timestamp` IS IN BOTH CATEGORIES AT ONCE: DuckDB gives it an
     # arity-1 epoch overload AND an arity-6 component overload. The row cannot
     # decide that, so it is `FN_ARITY_OWN` and `_bind_make_timestamp_epoch`
-    # refuses the 6-ary spelling with the calendar reason.
+    # branches on the arity.
     if name == "make_timestamp": return SqlFnSpec(FNK_DESUGAR, DSG_MAKE_TS_US, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     if name == "make_timestamp_ms": return SqlFnSpec(FNK_DESUGAR, DSG_MAKE_TS_MS, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     if name == "make_timestamp_ns": return SqlFnSpec(FNK_DESUGAR, DSG_MAKE_TS_NS, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
-    if name == "make_date": return SqlFnSpec(FNK_REFUSED, _R_TSMINT)
+    if name == "make_date": return SqlFnSpec(FNK_DESUGAR, DSG_MAKE_DATE, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     if name == "make_time": return SqlFnSpec(FNK_REFUSED, _R_TSMINT)
     if name == "make_timestamptz": return SqlFnSpec(FNK_REFUSED, _R_TSMINT)
     if name == "to_timestamp": return SqlFnSpec(FNK_REFUSED, _R_TOTIMESTAMP)
@@ -3970,10 +3947,6 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     if name == "timezone": return SqlFnSpec(FNK_REFUSED, _R_TZFN)
     if name == "timezone_hour": return SqlFnSpec(FNK_REFUSED, _R_TZFN)
     if name == "timezone_minute": return SqlFnSpec(FNK_REFUSED, _R_TZFN)
-    #
-    # ---- CALENDAR NAME lookups — 2 names
-    if name == "dayname": return SqlFnSpec(FNK_REFUSED, _R_DATENAME)
-    if name == "monthname": return SqlFnSpec(FNK_REFUSED, _R_DATENAME)
     #
     # ---- INTERVAL producers and consumers — 16 names
     if name == "age": return SqlFnSpec(FNK_REFUSED, _R_INTERVALCTOR)
@@ -3993,9 +3966,9 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     if name == "to_weeks": return SqlFnSpec(FNK_REFUSED, _R_INTERVALCTOR)
     if name == "to_years": return SqlFnSpec(FNK_REFUSED, _R_INTERVALCTOR)
     #
-    # ---- CALENDAR ARITHMETIC results — 2 names
+    # ---- CALENDAR ARITHMETIC results — 2 names, `last_day` served
     if name == "julian": return SqlFnSpec(FNK_REFUSED, _R_DATEMINT)
-    if name == "last_day": return SqlFnSpec(FNK_REFUSED, _R_DATEMINT)
+    if name == "last_day": return SqlFnSpec(FNK_DESUGAR, DSG_LAST_DAY, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     #
     # ---- BIT type and integer-bitwise ops — 6 names
     if name == "bit_position": return SqlFnSpec(FNK_REFUSED, _R_BITFN)

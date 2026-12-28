@@ -33,6 +33,7 @@ from komira._ops._expr import (
     MathFn2,
     Node,
     Regexp,
+    RoundDigits,
     StringFn,
     StringFnN,
     StringOp,
@@ -46,7 +47,7 @@ from komira._ops._walk import column_refs
 
 from ._scalar import literal_field, scalar
 from ._udf import udf_ref
-from ._wire import arrow_id, dtype_code, field, pb, physical_dtype
+from ._wire import arrow_id, arrow_name, dtype_code, field, pb, physical_dtype
 
 __all__ = [
     "call_ref",
@@ -70,11 +71,23 @@ _STRUCT = arrow_id("struct")
 _DECIMAL128 = arrow_id("decimal128")
 _INTERVAL_MDN = arrow_id("interval_month_day_nano")
 
+# The duration a timestamp less a timestamp of the same Arrow type is, by the
+# timestamp's type id.
+_TIMESTAMP_DIFFERENCE = {
+    arrow_id("timestamp"): arrow_id("duration_us"),
+    arrow_id("timestamp_s"): arrow_id("duration_s"),
+    arrow_id("timestamp_ms"): arrow_id("duration_ms"),
+    arrow_id("timestamp_us"): arrow_id("duration_us"),
+    arrow_id("timestamp_ns"): arrow_id("duration_ns"),
+}
+
 _DEC128_MAX_PRECISION = 38
 _INT32_MIN = -(2**31)
 _INT64_MIN = -(2**63)
 
 _STRING_FN_INT = frozenset({"length", "ascii", "unicode", "strlen", "bit_length"})
+# The extract units whose value is a name (a string), not a number.
+_EXTRACT_NAMES = frozenset({"dayname", "monthname"})
 _STRING_FN_N_INT = frozenset({"strpos", "levenshtein", "damerau_levenshtein", "hamming"})
 _STRING_FN_N_FLOAT = frozenset({"jaro", "jaro_winkler", "jaccard"})
 
@@ -231,6 +244,14 @@ def _arith(node: Arith, columns: dict[str, pb.WireField]) -> pb.WireField:
     left = field_of(node.left, columns)
     right = field_of(node.right, columns)
     lt, rt, op = left.arrow_type_id, right.arrow_type_id, node.op
+    if op == "sub" and lt in _TIMESTAMP_DIFFERENCE and rt in _TIMESTAMP_DIFFERENCE:
+        # `timestamp` and `timestamp_us` are both microseconds.
+        if _TIMESTAMP_DIFFERENCE[lt] != _TIMESTAMP_DIFFERENCE[rt]:
+            raise UnsupportedOperation(
+                "subtracting timestamps of different units is not supported: "
+                f"{arrow_name(lt)} - {arrow_name(rt)}; cast one to the other's unit first"
+            )
+        return field("expr", _TIMESTAMP_DIFFERENCE[lt], left.nullable or right.nullable)
     if lt == _INTERVAL_MDN and rt == _INTERVAL_MDN and op in ("add", "sub"):
         return field("expr", _INTERVAL_MDN, True)
     if lt == _DECIMAL128 and rt == _DECIMAL128:
@@ -271,6 +292,20 @@ def _unary(node: Unary, columns: dict[str, pb.WireField]) -> pb.WireField:
         return field(node.op, _BOOL, False)
     child = field_of(node.child, columns)
     return field(_UNARY_KEEPS_TYPE[node.op], child.arrow_type_id, child.nullable)
+
+
+def _round_digits(node: RoundDigits, columns: dict[str, pb.WireField]) -> pb.WireField:
+    """The type of a digit-count round of an integer or float operand is the
+    operand's, named `trunc` for `trunc` and `round` otherwise, as the engine
+    names it. A DECIMAL operand, whose scale the engine derives from the digit
+    count, is refused here: no verb of this package builds one."""
+    child = field_of(node.child, columns)
+    if child.arrow_type_id == _DECIMAL128:
+        raise UnsupportedOperation(
+            "a digit-count round of a decimal128 operand cannot be encoded here"
+        )
+    name = "trunc" if node.op == "trunc" else "round"
+    return field(name, child.arrow_type_id, child.nullable)
 
 
 def _cast(node: Cast, columns: dict[str, pb.WireField]) -> pb.WireField:
@@ -342,6 +377,8 @@ def field_of(node: Node, columns: dict[str, pb.WireField]) -> pb.WireField:
         return _arith(node, columns)
     if isinstance(node, Unary):
         return _unary(node, columns)
+    if isinstance(node, RoundDigits):
+        return _round_digits(node, columns)
     if isinstance(node, Cast):
         return _cast(node, columns)
     if isinstance(node, When):
@@ -363,6 +400,8 @@ def field_of(node: Node, columns: dict[str, pb.WireField]) -> pb.WireField:
             f = field_of(node.child, columns)
             f.name = "date_trunc"
             return f
+        if node.unit in _EXTRACT_NAMES:
+            return field("extract", _STRING, True)
         return field("extract", _INT64, True)
     if isinstance(node, UdfCall):
         return call_ref(node, columns).return_type

@@ -1,0 +1,34 @@
+load("@komira//tools/build/lint:surface_capability_matrix.bzl", "surface_capability_matrix")
+load(
+    "//functional/surface_capability_matrix:fixture.bzl",
+    "SCM_CAPABILITIES",
+    "SCM_FILES",
+    "SCM_GROUNDING",
+    "SCM_NOT_CAPABILITIES",
+    "SCM_SURFACES",
+    "scm_set",
+)
+
+# Test 53 (the surface capability matrix), its Node tests: the fixture's
+# vocabulary over the stand-in package src/tests/e2e/polars_e2e of this
+# directory, which holds a node_binding_test.
+# //tools/build/selftest:analysis_refusals_lint analyses `counted`, which must
+# analyse: the node_binding_test fills (polars, filter), counted against a
+# floor of 1.
+
+_E2E = "tests//negative/surface_capability_matrix/node/src/tests/e2e/polars_e2e:"
+
+# Every pair of the fixture's vocabulary, none filled.
+_EMPTY = [(s, c, "-", "") for s in SCM_SURFACES for c, _, _ in SCM_CAPABILITIES]
+
+surface_capability_matrix(
+    name = "counted",
+    capabilities = SCM_CAPABILITIES,
+    files = SCM_FILES,
+    floor = 1,
+    grounding = SCM_GROUNDING,
+    not_capabilities = SCM_NOT_CAPABILITIES,
+    root = "negative/surface_capability_matrix/node/src",
+    rows = scm_set(_EMPTY, "polars", "filter", _E2E + "test_node"),
+    surfaces = SCM_SURFACES,
+)

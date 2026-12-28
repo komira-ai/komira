@@ -39,8 +39,16 @@ prefix. In order:
 4. Every installed distribution's `Requires-Python` must hold for this
    interpreter, and, unless `--skip-requirements` (pip's `--no-deps`), every
    one of its `Requires-Dist` must be met by an installed distribution. A
-   requirement with an environment marker other than an extra is refused:
-   none of the pinned wheels has one, and this is not a marker evaluator.
+   requirement that an extra turns on (a marker with an `extra == "<name>"`
+   clause, alone or joined by `and` to any other, urllib3's
+   `(platform_python_implementation == 'CPython') and extra == 'brotli'`) is
+   not one: no extra is installed. A
+   requirement whose marker is `sys_platform` or `python_version` compared
+   with one quoted value, or clauses of those joined by `and`
+   (`sys_platform == "win32"`, `python_version < "3.9"`, what Sphinx and
+   babel declare), is one only where the marker holds, for this
+   interpreter's platform and minor; any other marker (`or`, parentheses,
+   another variable) is refused: this is not a full marker evaluator.
 5. `--script` runs as `<prefix>/bin/python3.<minor> -I <script>`, from the
    empty directory `<tmpdir>/run`, with this process's environment unchanged
    (the rule sets no library path), and the arguments `--site <site directory>`,
@@ -146,28 +154,111 @@ _OPS = {
 }
 
 
+def _prefix_match(have, prefix):
+    """Whether the release `have` starts with the release `prefix`, PEP 440's
+    `==<prefix>.*` (`3.0.1` and `3.0` start with `3.0`; `3.10` does not)."""
+    have = have + (0,) * (len(prefix) - len(have))
+    return have[: len(prefix)] == prefix
+
+
 def satisfies(version, specifier):
     """Whether `version` (a plain release, `1.0.0`) meets every clause of
-    `specifier` (`>=3.13`, `==1.0.0`, `>=1,<2`); an empty one is met."""
+    `specifier` (`>=3.13`, `==1.0.0`, `>=1,<2`, and PEP 440's prefix
+    clauses `==3.*` and `!=3.0.*`, which python-dateutil's and six's
+    `Requires-Python` hold); an empty one is met."""
     have = _version_tuple(version)
     for clause in [c.strip() for c in specifier.split(",") if c.strip()]:
-        m = re.fullmatch(r"(==|!=|>=|<=|>|<)\s*([0-9.]+)", clause)
-        if not m:
-            raise Refused("specifier clause {} is not one of ==, !=, >=, <=, >, < and a version".format(clause))
-        if not _OPS[m.group(1)](_cmp(have, _version_tuple(m.group(2)))):
+        m = re.fullmatch(r"(==|!=|>=|<=|>|<)\s*([0-9.]+?)(\.\*)?", clause)
+        if not m or (m.group(3) and m.group(1) not in ("==", "!=")):
+            raise Refused("specifier clause {} is not one of ==, !=, >=, <=, >, < and a version, or == or != and a version prefix".format(clause))
+        want = _version_tuple(m.group(2))
+        if m.group(3):
+            if _prefix_match(have, want) != (m.group(1) == "=="):
+                return False
+        elif not _OPS[m.group(1)](_cmp(have, want)):
             return False
     return True
 
 
-def parse_requirement(line):
+_EXTRA = r"extra\s*==\s*(['\"])[^'\"]*\1"
+
+
+def and_clauses(marker):
+    """The clauses of `marker` joined by `and` outside parentheses (a
+    parenthesized clause kept whole), or None when it has an `or` outside
+    them or its parentheses do not balance."""
+    clauses, depth, start, i = [], 0, 0, 0
+    text = marker.strip()
+    while i < len(text):
+        c = text[i]
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth < 0:
+                return None
+        elif depth == 0:
+            m = re.match(r"\s+(and|or)\s+", text[i:])
+            if m:
+                if m.group(1) == "or":
+                    return None
+                clauses.append(text[start:i].strip())
+                i += m.end()
+                start = i
+                continue
+        i += 1
+    if depth != 0:
+        return None
+    clauses.append(text[start:].strip())
+    return clauses
+
+
+def marker_holds(marker, python_version, sys_platform):
+    """Whether the environment marker `marker` holds for an interpreter of
+    `python_version` (`3.13.16`) on `sys_platform` (`linux`), or None when it
+    is not one this evaluates: clauses joined by `and`, each `sys_platform`
+    compared with `==` or `!=`, or `python_version` (the major.minor) with any
+    version operator, against one quoted value."""
+    clauses = and_clauses(marker)
+    if clauses is None or any("(" in c or ")" in c for c in clauses):
+        return None
+    holds = True
+    for clause in clauses:
+        one = _clause_holds(clause.strip(), python_version, sys_platform)
+        if one is None:
+            return None
+        holds = holds and one
+    return holds
+
+
+def _clause_holds(clause, python_version, sys_platform):
+    m = re.fullmatch(r"(sys_platform|python_version)\s*(==|!=|>=|<=|>|<)\s*(['\"])([^'\"]*)\3", clause)
+    if not m:
+        return None
+    var, op, value = m.group(1), m.group(2), m.group(4)
+    if var == "sys_platform":
+        if op not in ("==", "!="):
+            return None
+        return (sys_platform == value) == (op == "==")
+    minor = ".".join(python_version.split(".")[:2])
+    return _OPS[op](_cmp(_version_tuple(minor), _version_tuple(value)))
+
+
+def parse_requirement(line, python_version, sys_platform):
     """(normalized name, specifier) of a `Requires-Dist` line, or None for one
-    that only an extra turns on; refuses any other environment marker."""
+    that only an extra turns on or whose marker does not hold for this
+    interpreter (marker_holds); refuses any other environment marker."""
     text, _, marker = line.partition(";")
     marker = marker.strip()
     if marker:
-        if re.fullmatch(r"extra\s*==\s*['\"][^'\"]*['\"]", marker):
+        clauses = and_clauses(marker)
+        if clauses is not None and any(re.fullmatch(_EXTRA, c) for c in clauses):
             return None
-        raise Refused("the requirement {} has the environment marker {}, which is not evaluated here".format(line.strip(), marker))
+        holds = marker_holds(marker, python_version, sys_platform)
+        if holds is None:
+            raise Refused("the requirement {} has the environment marker {}, which is not evaluated here".format(line.strip(), marker))
+        if not holds:
+            return None
     m = re.fullmatch(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(\[[^\]]*\])?\s*\(?([^)]*)\)?\s*", text)
     if not m:
         raise Refused("the requirement {} is not <name><specifier>".format(line.strip()))
@@ -266,7 +357,7 @@ def installed(site):
     return out
 
 
-def check_installed(dists, python_version, skip_requirements):
+def check_installed(dists, python_version, skip_requirements, sys_platform=sys.platform):
     """Refuses the first distribution of `dists` (installed()) whose
     Requires-Python `python_version` does not meet, or, unless
     `skip_requirements`, one of whose requirements no installed distribution
@@ -278,7 +369,7 @@ def check_installed(dists, python_version, skip_requirements):
         if skip_requirements:
             continue
         for line in requires:
-            req = parse_requirement(line)
+            req = parse_requirement(line, python_version, sys_platform)
             if req is None:
                 continue
             want, spec = req

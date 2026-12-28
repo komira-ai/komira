@@ -1,0 +1,8 @@
+n
+5
+id	city	km	fare
+1	Oslo	3	12.5
+2	Lima	8	20
+id	city	km	fare
+rows_total	fare_values
+5	4

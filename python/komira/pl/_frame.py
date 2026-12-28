@@ -4,11 +4,13 @@ A frame is a plan of the private node tree (komira._ops), the session it runs
 on, the sources its scans read, and whether its rows are ordered. A verb
 returns a new frame with a larger plan and runs nothing; `collect()` encodes
 the plan as a `komira.plan.v1.WirePlanEnvelope` (komira._plan) and runs it on
-the frame's session through the plan entry, `komira_plan_stream`, which
+the frame's session through the plan entry, `komira_plan_stream_run` under a
+run handle (`komira_plan_stream` on a library older than ABI 1.12), which
 answers a `Result`. No SQL text is made anywhere on this path.
 
 A reader reads its file's schema when it is called, through libkomira (the
-schema of a Parquet file, the binding of a CSV or NDJSON file), so every verb
+schema of a Parquet file or the source of the Parquet files a glob or a
+directory names, the binding of a CSV or NDJSON file), so every verb
 knows its frame's columns and their types, and a column the frame lacks is
 refused at the verb that names it.
 
@@ -16,7 +18,7 @@ Row order (rules section 7): `sort` makes a frame ordered; `filter`, a
 projection that keeps every sort key, `rename`, `head`, `limit`, `slice` and
 `tail` keep it ordered, and the plan's root stays a sort (a filter or projection goes
 below it, a limit above it; over a limit, the sort is written again on top).
-Every other verb makes the frame unordered. `tail` and `slice` with an offset
+Every other verb makes the frame unordered, `unpivot` too. `tail` and `slice` with an offset
 need an ordered frame.
 
 The sinks, `sink_csv`, `sink_parquet` and `sink_ndjson`, run the plan once with
@@ -28,6 +30,7 @@ comes back into Python.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 
 from komira import _write
 from komira._errors import UnsupportedOperation
@@ -42,7 +45,9 @@ from komira._ops import (
     Project,
     Sort,
     SortKey,
+    StructField,
     TopN,
+    When,
     WindowExpr,
     and_all,
     distinct,
@@ -53,16 +58,30 @@ from komira._ops import (
     scan,
     select,
     sort,
+    walk,
     with_columns,
 )
-from komira._session import Result, Session, _local_path, default_session
+from komira._session import (
+    _HIVE_AUTO,
+    _HIVE_OFF,
+    _HIVE_ON,
+    Result,
+    Session,
+    _local_files_path,
+    _local_path,
+    _names_many_files,
+    default_session,
+)
+from komira._sources import _FileSource
 
-from . import _join, _names, _sink, _window
+from . import _join, _names, _pivot, _sink, _window
+from ._dt import truncate_unit
 from ._expr import Expr, col, lit
 from ._group import LazyGroupBy, group_keys
 from ._scope import Broadcast, Scope, Windows
+from ._struct import struct_fields
 
-__all__ = ["LazyFrame", "LazyGroupBy", "concat", "scan_csv", "scan_ndjson", "scan_parquet"]
+__all__ = ["LazyFrame", "LazyGroupBy", "concat", "scan_csv", "scan_ipc", "scan_ndjson", "scan_parquet"]
 
 
 def _encoder():
@@ -79,10 +98,26 @@ def _encoder():
     return _plan
 
 
+def _kept(plan, predicate):
+    """The rows of `plan` where `predicate` is true. A window's value can be a
+    CASE (a rank is null where its value is), and the engine's filter takes no
+    CASE in its predicate, so such a predicate is a column of its own, 1 where
+    it holds and 0 elsewhere, and the filter reads that column (as the pandas
+    frame's `filter_plan` does)."""
+    if not any(isinstance(node, When) for node in walk(predicate)):
+        return filter_(plan, predicate)
+    name = "_keep"
+    while name in plan.columns:
+        name = "_" + name
+    flag = When(((predicate, Lit(1)),), Lit(0))
+    kept = Project(plan, tuple((c, ColRef(c)) for c in plan.columns) + ((name, flag),))
+    return filter_(kept, Compare("eq", ColRef(name), Lit(1)))
+
+
 class LazyFrame:
     """A lazy, polars-shaped frame: a plan, run at `collect()`.
 
-    Made by `scan_parquet`, `scan_ndjson` or `scan_csv`, and by the verbs of a
+    Made by `scan_parquet`, `scan_ndjson`, `scan_csv` or `scan_ipc`, and by the verbs of a
     frame. No verb, attribute or dunder runs a query: `len()`, `bool()`,
     `iter()` and the array protocols raise `UnsupportedOperation` naming
     `collect()`. `columns` and `schema` run nothing.
@@ -298,16 +333,20 @@ class LazyFrame:
         its `over(...)`), as polars broadcasts it."""
         if not predicates:
             raise ValueError("filter needs at least one predicate")
-        scope, windows = self._rows_scope("filter", ())
+        return self._filter("filter", predicates)
+
+    def _filter(self, verb: str, predicates: tuple) -> LazyFrame:
+        """`filter(*predicates)`, its messages naming `verb`."""
+        scope, windows = self._rows_scope(verb, ())
         nodes = []
         for p in predicates:
             if not isinstance(p, Expr):
-                raise TypeError(f"filter takes komira.pl expressions, not {type(p).__name__}")
-            nodes.append(scope.predicate(p._lower(scope), "filter"))
+                raise TypeError(f"{verb} takes komira.pl expressions, not {type(p).__name__}")
+            nodes.append(scope.predicate(p._lower(scope), verb))
         predicate = and_all(tuple(nodes))
         if windows.pre or windows.wins:
             out = tuple((c, ColRef(c)) for c in self._plan.columns)
-            return self._windowed(windows, lambda p: Project(filter_(p, predicate), out), out)
+            return self._windowed(windows, lambda p: Project(_kept(p, predicate), out), out)
         return self._row_verb(filter_(self._plan, predicate))
 
     def drop(self, *columns: str, strict: bool = True) -> LazyFrame:
@@ -418,6 +457,67 @@ class LazyFrame:
             )
         return LazyGroupBy(self, group_keys(self, "group_by", by))
 
+    def group_by_dynamic(
+        self,
+        index_column,
+        *,
+        every: str,
+        period: str | None = None,
+        offset: str | None = None,
+        include_boundaries: bool = False,
+        closed: str = "left",
+        label: str = "left",
+        group_by=None,
+        start_by: str = "window",
+    ) -> LazyGroupBy:
+        """The groups of the rows by the day (`every="1d"`), the week from
+        Monday (`"1w"`) or the month (`"1mo"`) of the Date or Datetime column
+        `index_column`, to aggregate with `agg(...)`: the window's start,
+        `col(index_column).dt.truncate(every)`, is the key, under the column's
+        name, after the `group_by` keys. A row whose index is null is in no
+        window; a window with no rows has no row; the windows come out in no
+        order (komira/pl/_dt.py). Only polars' default windows are built: one
+        `every` long, closed and labelled on the left, starting at a window
+        boundary."""
+        verb = "group_by_dynamic"
+        unit = truncate_unit(verb, every)
+        for name, value, default in (
+            ("closed", closed, "left"),
+            ("label", label, "left"),
+            ("start_by", start_by, "window"),
+            ("include_boundaries", include_boundaries, False),
+        ):
+            if value != default or type(value) is not type(default):
+                raise UnsupportedOperation(
+                    f"{verb}: {name}={value!r} is not supported; the windows built are polars' default, "
+                    f"{name}={default!r}"
+                )
+        if (period is not None and period != every) or offset is not None:
+            raise UnsupportedOperation(
+                f"{verb}: period and offset move the windows off whole days, weeks and months, which is "
+                "not supported; leave them at their default"
+            )
+        if not isinstance(index_column, (str, Expr)):
+            raise TypeError(
+                f"{verb}: index_column is a column name or komira.pl.col(...), not {type(index_column).__name__}"
+            )
+        (index,) = group_keys(self, verb, (index_column,))
+        keys = group_keys(self, verb, (group_by,)) if group_by is not None else ()
+        if index in keys:
+            raise ValueError(f"{verb}: the column '{index}' is both the index and a group_by key")
+        frame = self.filter(col(index).is_not_null())
+        scope = frame._scope(verb)
+        from ._dt import truncated
+
+        node = truncated(verb, ColRef(index), scope, unit)
+        arrow = scope.arrow_type(ColRef(index))
+        if arrow == "date32":
+            return LazyGroupBy(frame._with(with_columns(frame._plan, ((index, node),)), None), keys + (index,))
+        # The engine groups by no timestamp key: the window is grouped as its
+        # count of ticks and cast back to the Datetime above the aggregate.
+        ticks = frame._with(with_columns(frame._plan, ((index, Cast(node, "int64")),)), None)
+        return LazyGroupBy(ticks, keys + (index,), ((index, arrow),))
+
     def join(
         self,
         other: LazyFrame,
@@ -441,6 +541,17 @@ class LazyFrame:
         return _join.join(
             self, other, on, how, left_on, right_on, suffix, validate, nulls_equal, coalesce, maintain_order
         )
+
+    def join_where(self, other: LazyFrame, *predicates: Expr, suffix: str = "_right") -> LazyFrame:
+        """This frame joined with `other`, a frame of the same session, on
+        conditions that need not be equalities: every row of this frame with
+        every row of `other` for which each predicate is true (a null is not
+        true), as polars' inner `join_where`. The columns are this frame's,
+        then `other`'s, a name this frame has named with `suffix`, as the
+        predicates name it (`col("id_right")`). It is the cross join of the
+        two frames filtered by the predicates (komira/pl/_join.py), so it
+        compares every pair of rows. The frame is unordered."""
+        return _join.join_where(self, other, predicates, suffix)
 
     def unique(self, subset=None, *, keep: str = "any", maintain_order: bool = False) -> LazyFrame:
         """The frame with one row for each distinct value of the columns
@@ -474,6 +585,114 @@ class LazyFrame:
         ref = windows.window(win)
         kept = filter_(_window.windowed(base, windows), Compare("eq", ref, Lit(1)))
         return self._with(Project(kept, tuple((c, ColRef(c)) for c in base.columns)), None)
+
+    def unnest(self, columns: str | list[str], *more_columns: str) -> LazyFrame:
+        """The frame with each named struct column replaced, in its place, by
+        its fields, each a column named by the field (a null struct gives a
+        null in each). A name that is not a struct column is refused, and so
+        is a field named like another column of the result."""
+        names = _names_of("unnest", (columns, *more_columns))
+        require_columns(names, self._plan.columns)
+        fields = {f.name: f for f in self._wire_fields()}
+        items = []
+        for c in self._plan.columns:
+            if c in names:
+                for name in struct_fields("unnest", fields[c]):
+                    items.append((name, StructField(ColRef(c), name)))
+            else:
+                items.append((c, ColRef(c)))
+        seen = set()
+        for name, _ in items:
+            if name in seen:
+                raise UnsupportedOperation(
+                    f"unnest: the column '{name}' would appear twice; rename the column or the "
+                    "struct's field first"
+                )
+            seen.add(name)
+        return self._row_verb(_project(self._plan, tuple(items)))
+
+    def unpivot(
+        self,
+        on: str | list[str] | tuple[str, ...] | None = None,
+        *,
+        index: str | list[str] | tuple[str, ...] | None = None,
+        variable_name: str | None = None,
+        value_name: str | None = None,
+    ) -> LazyFrame:
+        """The frame from wide to long, as polars' `unpivot`: the `index`
+        columns, then `variable_name` ("variable" when None) holding a column
+        of `on`'s name, then `value_name` ("value" when None) holding its
+        value, the rows of each column of `on` (every column not in `index`
+        when None), nulls kept. The columns of `on` are of one type (polars
+        would cast them to a supertype). The plan is a union of one projection
+        per column of `on`, in its order (komira/_unpivot.py); the frame is
+        unordered, as polars leaves the row order unspecified.
+
+        Columns are named by str; a selector or an expression is a
+        `TypeError`. Refused by name: a column named twice, or in both `on`
+        and `index`, an `on` of no column (polars gives no rows and a value
+        column of type Null), and an output name used twice (`ValueError`)."""
+        ids = _names_of("unpivot", (index,)) if index is not None else []
+        named = None if on is None else _names_of("unpivot", (on,))
+        for label, names in (("index", ids), ("on", named or [])):
+            require_columns(names, self._plan.columns)
+            twice = sorted({n for n in names if names.count(n) > 1})
+            if twice:
+                raise UnsupportedOperation(
+                    f"unpivot: {label} names the column '{twice[0]}' twice; name each column once"
+                )
+        both = [n for n in named or [] if n in ids]
+        if both:
+            raise UnsupportedOperation(
+                f"unpivot: the column '{both[0]}' is in both on and index; a column is either "
+                "unpivoted or kept beside the values"
+            )
+        values = [c for c in self._plan.columns if c not in ids] if named is None else named
+        if not values:
+            raise UnsupportedOperation(
+                "unpivot: on names no column, and polars would give no rows and a value column of "
+                "type Null, which a komira.pl frame cannot hold; name at least one column"
+            )
+        variable = _out_name("variable_name", variable_name, "variable")
+        value = _out_name("value_name", value_name, "value")
+        out = ids + [variable, value]
+        for name in out:
+            if out.count(name) > 1:
+                raise ValueError(
+                    f"unpivot: the output name '{name}' is given to more than one column; "
+                    "pick another variable_name or value_name"
+                )
+        from komira._unpivot import unpivot_plan
+
+        from ._schema import arrow_type
+
+        plan = unpivot_plan(
+            self._plan,
+            self._wire_fields(),
+            ids,
+            values,
+            variable,
+            value,
+            verb="unpivot",
+            type_text=lambda f: str(arrow_type(f)),
+        )
+        return self._with(plan, None)
+
+    def pivot(
+        self,
+        on: str | list[str],
+        on_columns: list | tuple,
+        *,
+        index: str | list[str] | None = None,
+        values: str | list[str] | None = None,
+        aggregate_function: str | None = None,
+        maintain_order: bool = False,
+        separator: str = "_",
+        column_naming: str = "auto",
+    ) -> LazyFrame:
+        """The frame from long to wide, a column per value of `on_columns`: runs nothing (komira/pl/_pivot.py)."""
+        rest = (aggregate_function, maintain_order, separator, column_naming)
+        return _pivot.pivot_frame(self, on, on_columns, index, values, *rest)
 
     def head(self, n: int = 5) -> LazyFrame:
         """The first `n` rows of an ordered frame; of an unordered one, some
@@ -518,12 +737,16 @@ class LazyFrame:
     def _encode(self) -> bytes:
         return _encoder().encode_plan(self._plan, self._sources).SerializeToString()
 
-    def collect(self) -> Result:
+    def collect(self, *, progress: Callable[[int, int], object] | None = None) -> Result:
         """Runs the plan on the frame's session and returns its answer, a
         `Result` read once (`to_arrow`, `to_polars`, ...). Each call runs the
         plan again. A plan the engine cannot run raises `KomiraError` (or
-        `UnsupportedOperation`) with the engine's code and step."""
-        return self._session._plan_stream(self._encode())
+        `UnsupportedOperation`) with the engine's code and step.
+
+        Ctrl-C while the plan runs cancels it, and `progress`, when given, is
+        called as `progress(done, total)` with the plan segments, as
+        `DataFrame.materialize` and `Session.sql` do (libkomira ABI 1.12)."""
+        return self._session._plan_stream(self._encode(), progress)
 
     def _komira_rows(self) -> Result:
         """The frame's rows, run now: what `Session.register` registers."""
@@ -674,6 +897,14 @@ def _names_of(verb: str, values: tuple) -> list[str]:
     return out
 
 
+def _out_name(what: str, value: object, default: str) -> str:
+    if value is None:
+        return default
+    if not isinstance(value, str):
+        raise TypeError(f"unpivot: {what} must be a str, not {type(value).__name__}")
+    return value
+
+
 def _per_key(verb: str, what: str, value, count: int) -> list[bool]:
     if isinstance(value, bool):
         return [value] * count
@@ -720,38 +951,127 @@ def _scan_frame(session: Session, path: str, fmt: str, source, schema) -> LazyFr
     return LazyFrame(session, scan(path, fmt, fields), {path: source}, None)
 
 
-def scan_parquet(source: str | os.PathLike[str], *, session: Session | None = None) -> LazyFrame:
-    """A frame of the local Parquet file `source`, whose schema is read now
-    (a missing or unreadable file raises here). It runs on `session`, the
-    process's default session when None."""
+def _hive_mode(hive_partitioning: object, directory: bool) -> int:
+    """The `KOMIRA_HIVE_*` mode of polars' `hive_partitioning`: None is on
+    for a directory and off otherwise, True is on (files whose keys differ
+    are refused), False is off."""
+    if hive_partitioning is None:
+        return _HIVE_AUTO if directory else _HIVE_OFF
+    if not isinstance(hive_partitioning, bool):
+        raise TypeError(f"hive_partitioning must be a bool or None, not {type(hive_partitioning).__name__}")
+    return _HIVE_ON if hive_partitioning else _HIVE_OFF
+
+
+def scan_parquet(
+    source: str | os.PathLike[str] | _FileSource,
+    *,
+    hive_partitioning: bool | None = None,
+    session: Session | None = None,
+) -> LazyFrame:
+    """A frame of the Parquet files `source`: a `komira.files` source (below),
+    or local files: one file, a glob (`*`,
+    `?`, `[...]`, `{a,b}`, `**`), whose matches are read as one frame in
+    byte-wise sorted order, or a directory, whose `.parquet` files below it
+    are (names starting with `.` skipped). The schema is read now: a missing
+    or unreadable file, a glob that matches nothing (`PARQUET_GLOB_NO_MATCH`,
+    naming it) and files whose schemas differ raise here.
+
+    `hive_partitioning`, as in polars: the `key=value` folders of the files'
+    paths are columns after the files' own. None, the default, reads them
+    for a directory when every file has the same keys, and not for a glob or
+    a file; True reads them (files whose keys differ are refused,
+    `HIVE_PARTITION_LAYOUT_MISMATCH`); False does not. The frame runs on
+    `session`, the process's default session when None.
+
+    A `komira.files` source, local or of an object store (`s3://`, `az://`,
+    `gs://`), is bound on the session under a new name, `#frame-source-<n>`:
+    the source's credential is sealed on the session as the session's value of
+    its name (a later seal of the name replaces it, for every frame read with
+    it), the library reads the footers now and lists a glob, and the frame
+    scans what the name is bound to. For an object store the plan holds the
+    name, the object keys and the schema, and no credential, endpoint or
+    bucket, and the objects are read through the session's store with the
+    sealed value when the frame runs; for a local path it holds the files'
+    paths, as for a path read. The library
+    reads the Hive columns of a source's files as it binds them, so a source
+    takes `hive_partitioning=None` only (anything else raises
+    `UnsupportedOperation`). A source the library refuses raises its named
+    error, as `Session.add_sql_binding`'s do. A library older than ABI 1.15
+    raises `KomiraError` naming `komira_bound_source`, before anything is
+    sealed. A string URL is refused (`STORAGE_URL_REFUSED`): pass
+    `komira.files(url, ...)`."""
     s = _session_of(session)
+    if isinstance(source, _FileSource):
+        if hive_partitioning is not None:
+            raise UnsupportedOperation(
+                f"scan_parquet(hive_partitioning={hive_partitioning!r}) with a komira.files source: the library "
+                "reads the Hive columns of a source's files as it binds them; leave hive_partitioning=None"
+            )
+        name, wire = s._bind_frame_source(source)
+        src = _encoder().parquet_files_source(wire)
+        return _scan_frame(s, name, "parquet", src, _encoder().scan_schema(src))
     path = _path_of("scan_parquet", source)
+    directory = os.path.isdir(path)
+    mode = _hive_mode(hive_partitioning, directory)
     plan = _encoder()
-    data = s._parquet_schema(path)
-    src = plan.parquet_source(path, data)
-    return _scan_frame(s, path, "parquet", src, src.parquet.schema)
+    if mode == _HIVE_OFF and not _names_many_files(path):
+        src = plan.parquet_source(path, s._parquet_schema(path))
+    else:
+        src = plan.parquet_files_source(s._parquet_source(path, mode))
+    return _scan_frame(s, path, "parquet", src, plan.scan_schema(src))
 
 
-def scan_ndjson(source: str | os.PathLike[str], *, session: Session | None = None) -> LazyFrame:
+def scan_ndjson(source: str | os.PathLike[str] | _FileSource, *, session: Session | None = None) -> LazyFrame:
     """A frame of the local newline-delimited JSON file `source`, with the
-    column types the engine infers now. It runs on `session`, the process's
-    default session when None."""
+    column types the engine infers now. A `komira.files` source of a local
+    path is read as that path; one of an object store raises
+    `UnsupportedOperation` (code `BIND_SOURCE_UNSUPPORTED`) before any library
+    call: the engine does not read JSON objects from an object store yet. A
+    source of any other URL, `https://` among them, raises
+    `UnsupportedOperation` (code `STORAGE_URL_REFUSED`). It runs on `session`, the process's default session when None."""
+    if isinstance(source, _FileSource):
+        source = _local_files_path("scan_ndjson", "JSON", source)
     s = _session_of(session)
     path = _path_of("scan_ndjson", source)
     src = _encoder().binding_source(s._json_binding(path))
+    if _encoder().json_binding_is_array(src.binding):
+        name = os.path.basename(os.fspath(source)) or os.fspath(source)
+        raise UnsupportedOperation(
+            f"scan_ndjson reads one JSON object per line, and '{name}' is one JSON array of "
+            "records: read it with komira.read_json(path, lines=False)"
+        )
     return _scan_frame(s, path, "ndjson", src, src.binding.schema)
 
 
+def scan_ipc(source: str | os.PathLike[str], *, session: Session | None = None) -> LazyFrame:
+    """A frame of the local Arrow IPC file (Feather v2, the File format that
+    starts and ends with ARROW1) `source`, with the column types its footer
+    states, timestamp unit and timezone included. A missing file, an Arrow IPC
+    stream, a Parquet file or a column komira does not read raises here with
+    the engine's message. It runs on `session`, the process's default session
+    when None."""
+    s = _session_of(session)
+    path = _path_of("scan_ipc", source)
+    src = _encoder().binding_source(s._arrow_binding(path))
+    return _scan_frame(s, path, "arrow", src, src.binding.schema)
+
+
 def scan_csv(
-    source: str | os.PathLike[str],
+    source: str | os.PathLike[str] | _FileSource,
     *,
     separator: str = ",",
     has_header: bool = True,
     session: Session | None = None,
 ) -> LazyFrame:
     """A frame of the local CSV file `source`, with the column types the
-    engine infers now; `separator` is one ASCII character. It runs on
-    `session`, the process's default session when None."""
+    engine infers now; `separator` is one ASCII character. A `komira.files`
+    source of a local path is read as that path; one of an object store
+    raises `UnsupportedOperation` (code `BIND_SOURCE_UNSUPPORTED`) before any
+    library call: the engine does not read CSV objects from an object store
+    yet. A source of any other URL, `https://` among them, raises
+    `UnsupportedOperation` (code `STORAGE_URL_REFUSED`). It runs on `session`, the process's default session when None."""
+    if isinstance(source, _FileSource):
+        source = _local_files_path("scan_csv", "CSV", source)
     s = _session_of(session)
     path = _path_of("scan_csv", source)
     src = _encoder().binding_source(s._csv_binding(path, delimiter=separator, header=has_header))
@@ -796,7 +1116,11 @@ def concat(items, *, how: str = "vertical", rechunk: bool = False, parallel: boo
                     f"{t} in frame 0; cast it to one type first"
                 )
         for path, src in f._sources.items():
-            sources.setdefault(path, src)
+            if sources.setdefault(path, src) != src:
+                raise UnsupportedOperation(
+                    f"concat: two frames read {path!r} in two ways (other reader options, or files that "
+                    "changed between the reads): read it once, and take both frames from that one"
+                )
     from komira._ops import concat as union
 
     return LazyFrame(first._session, union([f._plan for f in frames]), sources, None)

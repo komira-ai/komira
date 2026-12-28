@@ -34,6 +34,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #   wrong answer is recorded and not timed, an uncounted run returns the checked
 #   run's row count, cold reps prepare a new context, and the conversion of the
 #   engine's batches (DECIMAL exact, DATE as text, NULLs).
+# - test_worker_arm: a lane's worker as the arm over a worker that lives in the
+#   test: the line protocol both ways, every broken reply a fault by name, and
+#   a whole run where a values-only arm meets DuckDB's decimals as floats while
+#   a typed one is a wrong answer; the arm named in arm.json.
 mojo_library(
     name = "bench_runner",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo", "main/**/*.mojo"]),
@@ -61,6 +65,7 @@ mojo_library(
         "tests/test_js_measure.mojo",
         "tests/test_komira_arm.mojo",
         "tests/test_runner.mojo",
+        "tests/test_worker_arm.mojo",
     ],
     visibility = ["PUBLIC"],
 )

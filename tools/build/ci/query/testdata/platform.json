@@ -1,0 +1,13 @@
+{
+  "komira//tools/build/platforms:host": {
+    "buck.type": "alias",
+    "actual": "komira//tools/build/platforms:linux-x86_64"
+  },
+  "komira//tools/build/platforms:linux-x86_64": {
+    "buck.type": "platform",
+    "constraint_values": [
+      "prelude//os/constraints:linux",
+      "prelude//cpu/constraints:x86_64"
+    ]
+  }
+}

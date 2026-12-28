@@ -13,7 +13,9 @@
 //!  - a row whose reason is "depends on an unpublished library" whose detail names no library in
 //!    backticks (in such a detail only library names are in backticks), or names one that is published or is no library: that reason goes stale the day the
 //!    dependency is published, and this is the day it is refused;
-//!  - a count table that does not hold one row per reason with the number of rows that give it.
+//!  - a line that counts the rows of a reason (`| <reason> | <number> |`): every change that adds a
+//!    row would edit that line, so two such changes would conflict; the ledger's prose gives the
+//!    command that counts them.
 //! The cases take the real files and change one thing each, or take small texts, and expect the exact
 //! message.
 
@@ -84,9 +86,8 @@ fn members(ar: Allocator, bzl: []const u8) ![]const []const u8 {
 }
 
 const Row = struct { name: []const u8, reason: []const u8, detail: []const u8, line: usize };
-const Count = struct { reason: []const u8, n: usize, line: usize };
 
-const Ledger = struct { rows: []const Row, counts: []const Count };
+const Ledger = struct { rows: []const Row };
 
 const Parsed = union(enum) { ok: Ledger, refused: []const u8 };
 
@@ -111,20 +112,16 @@ fn isNumber(s: []const u8) bool {
     return true;
 }
 
-/// The library rows (first cell a link `[`<name>`](../src/<name>/)`) and the count rows (first cell a
-/// reason, second a number) of the ledger.
+/// The library rows (first cell a link `[`<name>`](../src/<name>/)`) of the ledger. A line whose
+/// first cell is a reason and whose second is a number is a count, which the ledger does not hold.
 fn parse(ar: Allocator, md: []const u8) !Parsed {
     var rows = std.ArrayList(Row){};
-    var counts = std.ArrayList(Count){};
     var it = std.mem.splitScalar(u8, md, '\n');
     var n: usize = 0;
     while (it.next()) |line| {
         n += 1;
         const cs = (try cells(ar, line)) orelse continue;
-        if (cs.len == 2 and isReason(cs[0]) and isNumber(cs[1])) {
-            try counts.append(ar, .{ .reason = cs[0], .n = try std.fmt.parseInt(usize, cs[1], 10), .line = n });
-            continue;
-        }
+        if (cs.len == 2 and isReason(cs[0]) and isNumber(cs[1])) return .{ .refused = try std.fmt.allocPrint(ar, "{s}:{d}: the line counts the rows of \"{s}\"; every change that adds a row would edit it, so delete it (the ledger's prose gives the command that counts them)", .{ LEDGER, n, cs[0] }) };
         if (cs.len == 0 or !std.mem.startsWith(u8, cs[0], "[`")) continue;
         if (cs.len != 3) return .{ .refused = try std.fmt.allocPrint(ar, "{s}:{d}: a library row has three cells (library, reason, detail), this one has {d} (a `|` in the detail splits it: write it another way)", .{ LEDGER, n, cs.len }) };
         const close = std.mem.indexOf(u8, cs[0], "`]") orelse
@@ -136,7 +133,7 @@ fn parse(ar: Allocator, md: []const u8) !Parsed {
         if (cs[2].len == 0) return .{ .refused = try std.fmt.allocPrint(ar, "{s}:{d}: {s} has no detail: say what the reason is, in this library", .{ LEDGER, n, name }) };
         try rows.append(ar, .{ .name = name, .reason = cs[1], .detail = cs[2], .line = n });
     }
-    return .{ .ok = .{ .rows = try rows.toOwnedSlice(ar), .counts = try counts.toOwnedSlice(ar) } };
+    return .{ .ok = .{ .rows = try rows.toOwnedSlice(ar) } };
 }
 
 fn contains(names: []const []const u8, name: []const u8) bool {
@@ -198,20 +195,6 @@ fn check(ar: Allocator, paths: []const u8, bzl: []const u8, md: []const u8) !?[]
             if (contains(published, d)) return try std.fmt.allocPrint(ar, "{s}:{d}: {s} names `{s}` as an unpublished dependency, and {s} is published: drop it from the detail, and give the reason that is left", .{ LEDGER, r.line, r.name, d, d });
             if (rowOf(rows, d) == null) return try std.fmt.allocPrint(ar, "{s}:{d}: {s} names `{s}` as an unpublished dependency, and the ledger has no row for {s}", .{ LEDGER, r.line, r.name, d, d });
         }
-    }
-    for (REASONS) |reason| {
-        var have: usize = 0;
-        for (rows) |r| {
-            if (std.mem.eql(u8, r.reason, reason)) have += 1;
-        }
-        var found: ?Count = null;
-        for (ledger.counts) |c| {
-            if (!std.mem.eql(u8, c.reason, reason)) continue;
-            if (found != null) return try std.fmt.allocPrint(ar, "{s}:{d}: the count of \"{s}\" is given twice", .{ LEDGER, c.line, reason });
-            found = c;
-        }
-        const c = found orelse return try std.fmt.allocPrint(ar, "{s}: the count table has no row for \"{s}\" ({d} rows give it)", .{ LEDGER, reason, have });
-        if (c.n != have) return try std.fmt.allocPrint(ar, "{s}:{d}: the count of \"{s}\" says {d}, and {d} rows give that reason", .{ LEDGER, c.line, reason, c.n, have });
     }
     return null;
 }
@@ -282,7 +265,6 @@ test "a library whose row is deleted is refused, naming it and the fix" {
     const r = try real(ar);
     const first = (try parse(ar, r.md)).ok.rows[0];
     const dropped = try edit(ar, r.md, try lineOf(ar, r.md, first.name), "");
-    // Its count no longer matches either, but the missing row is said first.
     try expectRefusal(ar, r.paths, r.bzl, dropped, try std.fmt.allocPrint(
         ar,
         "src/{s} is a Mojo library that is neither in PACKAGES in release/readme_e2e/packages.bzl nor in release/UNPUBLISHED.md: publish it, or add its row with the reason it is not published",
@@ -320,17 +302,8 @@ test "a row whose library directory is gone is refused" {
     const paths = "src/a_lib/BUCK\nsrc/a_lib/a.mojo\n";
     const bzl = "PACKAGES = {\n}\n";
     const md = "| [`a_lib`](../src/a_lib/) | none | every import is published |\n" ++
-        "| [`b_gone`](../src/b_gone/) | none | x |\n" ++ comptime countTable("none", 2);
+        "| [`b_gone`](../src/b_gone/) | none | x |\n";
     try expectRefusal(ar, paths, bzl, md, "release/UNPUBLISHED.md:2: src/b_gone is no Mojo library (no BUCK, or no .mojo outside tests/): delete its row");
-}
-
-/// A count table giving `n` to `reason` and 0 to every other reason.
-fn countTable(comptime reason: []const u8, comptime n: usize) []const u8 {
-    comptime var s: []const u8 = "\n| Reason | Libraries |\n|---|---|\n";
-    inline for (REASONS) |r| {
-        s = s ++ "| " ++ r ++ " | " ++ (if (std.mem.eql(u8, r, reason)) std.fmt.comptimePrint("{d}", .{n}) else "0") ++ " |\n";
-    }
-    return s;
 }
 
 test "what makes a directory a Mojo library: a BUCK and a .mojo outside tests/, directly under src/" {
@@ -376,16 +349,16 @@ test "rows out of order, listed twice, or that do not parse are refused, naming 
     const bzl = "PACKAGES = {\n}\n";
     const a = "| [`a`](../src/a/) | none | d |\n";
     const b = "| [`b`](../src/b/) | none | d |\n";
-    try t.expect((try check(ar, paths, bzl, a ++ b ++ comptime countTable("none", 2))) == null);
-    try expectRefusal(ar, paths, bzl, b ++ a ++ comptime countTable("none", 2), "release/UNPUBLISHED.md:2: a is not in sorted order (it follows b)");
-    try expectRefusal(ar, paths, bzl, a ++ a ++ b ++ comptime countTable("none", 3), "release/UNPUBLISHED.md:2: a is listed twice");
+    try t.expect((try check(ar, paths, bzl, a ++ b)) == null);
+    try expectRefusal(ar, paths, bzl, b ++ a, "release/UNPUBLISHED.md:2: a is not in sorted order (it follows b)");
+    try expectRefusal(ar, paths, bzl, a ++ a ++ b, "release/UNPUBLISHED.md:2: a is listed twice");
     try expectRefusal(ar, paths, bzl, a ++ "| [`b`](../src/c/) | none | d |\n", "release/UNPUBLISHED.md:2: the library cell of b is not [`b`](../src/b/)");
     try expectRefusal(ar, paths, bzl, a ++ "| [`b`](../src/b/) | lazy | d |\n", "release/UNPUBLISHED.md:2: b gives the reason \"lazy\", which is not one of the reasons the ledger lists");
     try expectRefusal(ar, paths, bzl, a ++ "| [`b`](../src/b/) | none | |\n", "release/UNPUBLISHED.md:2: b has no detail: say what the reason is, in this library");
     try expectRefusal(ar, paths, bzl, a ++ "| [`b`](../src/b/) | none |\n", "release/UNPUBLISHED.md:2: a library row has three cells (library, reason, detail), this one has 2 (a `|` in the detail splits it: write it another way)");
     try expectRefusal(ar, paths, bzl, a ++ "| [`b`](../src/b/) | none | x | y |\n", "release/UNPUBLISHED.md:2: a library row has three cells (library, reason, detail), this one has 4 (a `|` in the detail splits it: write it another way)");
     // A row ending in a carriage return or trailing blanks reads as the same row.
-    try t.expect((try check(ar, paths, bzl, "| [`a`](../src/a/) | none | d |  \r\n" ++ b ++ comptime countTable("none", 2))) == null);
+    try t.expect((try check(ar, paths, bzl, "| [`a`](../src/a/) | none | d |  \r\n" ++ b)) == null);
     try expectRefusal(ar, paths, bzl, a ++ "| [`b](../src/b/) | none | d |\n", "release/UNPUBLISHED.md:2: the library cell is not [`<name>`](../src/<name>/)");
 }
 
@@ -396,40 +369,38 @@ test "an unpublished-dependency reason must name unpublished libraries, so publi
     const paths = "src/a/BUCK\nsrc/a/a.mojo\nsrc/b/BUCK\nsrc/b/b.mojo\nsrc/p/BUCK\nsrc/p/p.mojo\n";
     const bzl = "PACKAGES = {\n    \"p\": \"0.1.0\",\n}\n";
     const b = "| [`b`](../src/b/) | no README example | its README has no example |\n";
-    const tail = "\n| no README example | 1 |\n| test-only | 0 |\n| internal | 0 |\n| native dependency pending | 0 |\n| renamed or superseded | 0 |\n| depends on an unpublished library | 1 |\n| none | 0 |\n";
-    try t.expect((try check(ar, paths, bzl, "| [`a`](../src/a/) | depends on an unpublished library | imports `b` |\n" ++ b ++ tail)) == null);
-    try expectRefusal(ar, paths, bzl, "| [`a`](../src/a/) | depends on an unpublished library | imports b |\n" ++ b ++ tail, "release/UNPUBLISHED.md:1: a says it depends on an unpublished library and names none in backticks");
-    try expectRefusal(ar, paths, bzl, "| [`a`](../src/a/) | depends on an unpublished library | imports `b`, `p` |\n" ++ b ++ tail, "release/UNPUBLISHED.md:1: a names `p` as an unpublished dependency, and p is published: drop it from the detail, and give the reason that is left");
-    try expectRefusal(ar, paths, bzl, "| [`a`](../src/a/) | depends on an unpublished library | imports `zz` |\n" ++ b ++ tail, "release/UNPUBLISHED.md:1: a names `zz` as an unpublished dependency, and the ledger has no row for zz");
+    try t.expect((try check(ar, paths, bzl, "| [`a`](../src/a/) | depends on an unpublished library | imports `b` |\n" ++ b)) == null);
+    try expectRefusal(ar, paths, bzl, "| [`a`](../src/a/) | depends on an unpublished library | imports b |\n" ++ b, "release/UNPUBLISHED.md:1: a says it depends on an unpublished library and names none in backticks");
+    try expectRefusal(ar, paths, bzl, "| [`a`](../src/a/) | depends on an unpublished library | imports `b`, `p` |\n" ++ b, "release/UNPUBLISHED.md:1: a names `p` as an unpublished dependency, and p is published: drop it from the detail, and give the reason that is left");
+    try expectRefusal(ar, paths, bzl, "| [`a`](../src/a/) | depends on an unpublished library | imports `zz` |\n" ++ b, "release/UNPUBLISHED.md:1: a names `zz` as an unpublished dependency, and the ledger has no row for zz");
 }
 
-test "the count table must give every reason the number of rows that give it" {
+test "a line that counts the rows of a reason is refused, naming its line and the reason" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const ar = arena.allocator();
     const paths = "src/a/BUCK\nsrc/a/a.mojo\n";
     const bzl = "PACKAGES = {\n}\n";
     const a = "| [`a`](../src/a/) | none | d |\n";
-    try t.expect((try check(ar, paths, bzl, a ++ comptime countTable("none", 1))) == null);
-    try expectRefusal(ar, paths, bzl, a ++ comptime countTable("none", 2), "release/UNPUBLISHED.md:11: the count of \"none\" says 2, and 1 rows give that reason");
-    try expectRefusal(ar, paths, bzl, a ++ comptime countTable("test-only", 1), "release/UNPUBLISHED.md:6: the count of \"test-only\" says 1, and 0 rows give that reason");
-    const no_internal = try edit(ar, a ++ comptime countTable("none", 1), "| internal | 0 |\n", "");
-    try expectRefusal(ar, paths, bzl, no_internal, "release/UNPUBLISHED.md: the count table has no row for \"internal\" (0 rows give it)");
-    try expectRefusal(ar, paths, bzl, a ++ comptime countTable("none", 1) ++ "| none | 1 |\n", "release/UNPUBLISHED.md:12: the count of \"none\" is given twice");
+    try t.expect((try check(ar, paths, bzl, a)) == null);
+    // A count that is right is refused too: what is refused is the line, not its number.
+    try expectRefusal(ar, paths, bzl, a ++ "\n| Reason | Libraries |\n|---|---|\n| none | 1 |\n", "release/UNPUBLISHED.md:5: the line counts the rows of \"none\"; every change that adds a row would edit it, so delete it (the ledger's prose gives the command that counts them)");
+    try expectRefusal(ar, paths, bzl, "| test-only | 0 |\n" ++ a, "release/UNPUBLISHED.md:1: the line counts the rows of \"test-only\"; every change that adds a row would edit it, so delete it (the ledger's prose gives the command that counts them)");
+    try expectRefusal(ar, paths, bzl, a ++ "|  depends on an unpublished library | 12  |\r\n", "release/UNPUBLISHED.md:2: the line counts the rows of \"depends on an unpublished library\"; every change that adds a row would edit it, so delete it (the ledger's prose gives the command that counts them)");
+    // A two-cell line that is not a reason and a number is prose, not a count.
+    try t.expect((try check(ar, paths, bzl, a ++ "| none | some |\n| lazy | 3 |\n| none | |\n")) == null);
 }
 
-test "the real ledger's counts are refused when one is changed" {
+test "the real ledger with a count of a reason put back is refused" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const ar = arena.allocator();
     const r = try real(ar);
-    const l = (try parse(ar, r.md)).ok;
-    const c = l.counts[0];
-    const from = try std.fmt.allocPrint(ar, "| {s} | {d} |\n", .{ c.reason, c.n });
-    const to = try std.fmt.allocPrint(ar, "| {s} | {d} |\n", .{ c.reason, c.n + 1 });
-    try expectRefusal(ar, r.paths, r.bzl, try edit(ar, r.md, from, to), try std.fmt.allocPrint(
+    const at = std.mem.indexOf(u8, r.md, "## The libraries\n").?;
+    const md = try std.mem.concat(ar, u8, &.{ r.md[0..at], "## Counts\n\n| Reason | Libraries |\n|---|---|\n| none | 7 |\n\n", r.md[at..] });
+    try expectRefusal(ar, r.paths, r.bzl, md, try std.fmt.allocPrint(
         ar,
-        "release/UNPUBLISHED.md:{d}: the count of \"{s}\" says {d}, and {d} rows give that reason",
-        .{ c.line, c.reason, c.n + 1, c.n },
+        "release/UNPUBLISHED.md:{d}: the line counts the rows of \"none\"; every change that adds a row would edit it, so delete it (the ledger's prose gives the command that counts them)",
+        .{std.mem.count(u8, r.md[0..at], "\n") + 5},
     ));
 }

@@ -138,6 +138,7 @@ from arrow.schema import Field, Schema, SchemaBuilder
 from containers.slab import Slab
 from plan_expr.agg_expr import (
     AGG_UDF,
+    AGG_QUANTILE_CONT,
     AggExpr, AGG_SUM, AGG_COUNT, AGG_MIN, AGG_MAX, AGG_MEAN,
     AGG_COUNT_DISTINCT, AGG_FIRST, AGG_LAST, AGG_STDDEV_SAMP, AGG_CORR,
     AGG_MEDIAN, AGG_LARGEST_K, AGG_VAR_SAMP,
@@ -188,6 +189,7 @@ from plan_expr.expr import (
     EXTRACT_DAYOFWEEK, EXTRACT_ISODOW, EXTRACT_DAYOFYEAR,
     EXTRACT_WEEK, EXTRACT_ISOYEAR, EXTRACT_YEARWEEK,
     EXTRACT_MILLISECOND, EXTRACT_MICROSECOND,
+    EXTRACT_DAYNAME, EXTRACT_MONTHNAME,
     EXTRACT_EPOCH, EXTRACT_EPOCH_MS, EXTRACT_EPOCH_US,
     REGEXP_SPLIT_TO_ARRAY, REGEXP_EXTRACT_ALL, REGEXP_COUNT, REGEXP_INSTR,
     REGEXP_SUBSTR, REGEXP_FULL_MATCH,
@@ -252,7 +254,11 @@ from arrow.write_target import (
     WCOMP_SNAPPY,
 )
 from plan_wire import (
+    DATABASE_WRITE_CREATE,
+    DATABASE_WRITE_DELETE_ROWS_OR_CREATE,
+    DatabaseTableTarget,
     plan_to_bytes,
+    plan_to_bytes_with_database_target,
     plan_to_bytes_with_write_target,
     plan_from_bytes,
     plan_envelope_from_bytes,
@@ -2288,16 +2294,19 @@ def test_every_agg_fn_member_round_trips() raises:
         # argument is a call of a `UdfRef` (test_plan_wire_udf_plans.mojo);
         # here it is the expression form, whose child is any expression.
         AGG_UDF,
+        # ⭐ `quantile_cont(x, q)` (38): the value in slot 0, a FLOAT64
+        # literal fraction in slot 1.
+        AGG_QUANTILE_CONT,
     ]
     assert_equal(
-        len(ops), 38,
+        len(ops), 39,
         "the corpus does not carry thirteen AggFn members. The engine has no"
         + " count constant for this space, so this list IS the enumeration and"
         + " a short one silently stops testing the members it omits.",
     )
     assert_equal(
-        AGG_FN_WIRE_MEMBERS, 38,
-        "the DERIVED AggFn vocabulary no longer has thirty-eight members, and this"
+        AGG_FN_WIRE_MEMBERS, 39,
+        "the DERIVED AggFn vocabulary no longer has thirty-nine members, and this"
         + " corpus still enumerates thirteen. `agg_expr.mojo` declares its"
         + " AGG_* constants free-standing with NO count constant — the stated"
         + " drift hazard — so this literal is the only thing that notices. Add"
@@ -2306,7 +2315,7 @@ def test_every_agg_fn_member_round_trips() raises:
     for i in range(len(ops)):
         assert_equal(
             Int(ops[i]), i,
-            "AggFn engine values are not 0..37 in declaration order. The wire"
+            "AggFn engine values are not 0..38 in declaration order. The wire"
             + " number is engine+1, so a renumbering silently retypes every"
             + " encoded aggregate; it must not happen quietly.",
         )
@@ -2637,22 +2646,19 @@ def test_every_math_fn2_member_round_trips_with_asymmetric_operands() raises:
 
 
 def test_every_declared_extract_unit_round_trips() raises:
-    """★ TWENTY-EIGHT UNITS ACROSS THREE DISJOINT RUNS, WITH HOLES.
+    """★ THIRTY UNITS ACROSS TWO DISJOINT RUNS, WITH A ONE-VALUE HOLE.
 
     `EXTRACT_*` is the sparsest space in the format: fields are 0..14,
-    truncations are 16..25, epoch counts are 28..30, and **15, 26 and 27 are
-    declared by NOTHING** (26 and 27 are held for the weekday and month name
-    units). A corpus that swept `range(EXTRACT_FIELD_WIRE_MEMBERS)` would
-    therefore be testing units 0..27 — three of which do not exist, and
-    missing all three epoch units — so the sweep enumerates the CONSTANTS, and the count is pinned against the derived
-    `EXTRACT_FIELD_WIRE_MEMBERS` so a new unit cannot arrive untested.
+    truncations are 16..25, the calendar names 26..27, the epoch counts
+    28..30, and **15 alone is declared by NOTHING**. A corpus that swept
+    `range(EXTRACT_FIELD_WIRE_MEMBERS)` would therefore be testing units
+    0..29 — one of which does not exist and one of which (30) it would miss —
+    so the sweep enumerates the CONSTANTS, and the count is pinned against the
+    derived `EXTRACT_FIELD_WIRE_MEMBERS` so a new unit cannot arrive untested.
 
     ⚠ THE HOLES ARE SMALL. A new unit arrives with a new line here because
     the assertion below goes RED, not because anyone remembered — that is the
     event this count exists to force a reader through.
-
-    `_is_trunc_unit` is the BOUNDED range 16..25, so the epoch units above it
-    are not read as truncations by the type ladder or the executor.
 
     ⚠ `_infer_expr_field` HAS NO EXTRACT ARM — it falls through to
     `Field("expr", NULL, True)` — so LEG 2 types every one of these the same
@@ -2673,13 +2679,15 @@ def test_every_declared_extract_unit_round_trips() raises:
     # this file restating five constants it does not otherwise use.
     for u in range(21, 26):
         units.append(UInt8(u))
+    units.append(EXTRACT_DAYNAME)
+    units.append(EXTRACT_MONTHNAME)
     units.append(EXTRACT_EPOCH)
     units.append(EXTRACT_EPOCH_MS)
     units.append(EXTRACT_EPOCH_US)
     assert_equal(
         len(units), EXTRACT_FIELD_WIRE_MEMBERS,
         "the corpus does not sweep every DECLARED ExtractField unit. The space"
-        + " is SPARSE — 0..14, 16..25 and 28..30 — so `range(count)` is the wrong"
+        + " is SPARSE — 0..14 and 16..30 — so `range(count)` is the wrong"
         + " enumeration and this list is the right one; a member added to"
         + " either run must be added here too.",
     )
@@ -2708,7 +2716,7 @@ def test_an_extract_unit_in_the_sparse_hole_is_refused() raises:
     """★ THE HOLE IS REACHABLE FROM THE ENGINE'S OWN FACTORY.
 
     ⚠⚠ THE VALUE IS 15: the ONLY value between the field run (0..14) and the
-    truncation run (16..25). If a unit ever takes it, this test would exercise
+    truncation run (16..25, followed by the calendar names 26..27). If a unit ever takes it, this test would exercise
     a unit that round-trips — a green assertion about the opposite of its own
     subject — so the assertion immediately below refuses that in its message.
     When 15 is taken this test has to be re-founded, not re-pointed, because a
@@ -5745,6 +5753,15 @@ def _wire_slot_registry() -> List[String]:
     r.append(String("WireCorrelatedSubquery|4|in_lhs_col||"))
     r.append(String("WireCorrelatedSubquery|5|in_rhs_col||"))
     r.append(String("WireCseRefNode|1|canonical_hash||"))
+    r.append(String("WireDatabaseTable|1|kind||DatabaseKind"))
+    r.append(String("WireDatabaseTable|2|path||"))
+    r.append(String("WireDatabaseTable|3|host||"))
+    r.append(String("WireDatabaseTable|4|port||"))
+    r.append(String("WireDatabaseTable|5|database||"))
+    r.append(String("WireDatabaseTable|6|tls||DatabaseTlsMode"))
+    r.append(String("WireDatabaseTable|7|schema||"))
+    r.append(String("WireDatabaseTable|8|table||"))
+    r.append(String("WireDatabaseTable|9|mode||DatabaseWriteMode"))
     r.append(String("WireDistinctNode|1|has_columns||"))
     r.append(String("WireDistinctNode|2|columns||"))
     r.append(String("WireDistinctNode|3|child|WirePlan|"))
@@ -5841,6 +5858,7 @@ def _wire_slot_registry() -> List[String]:
     r.append(String("WireParquetSource|8|hive_dir_scan||"))
     r.append(String("WireParquetSource|9|has_hive_predicate||"))
     r.append(String("WireParquetSource|10|fs_is_local||"))
+    r.append(String("WireParquetSource|12|bound_source||"))
     r.append(String("WirePartitionByNode|1|partition_keys||"))
     r.append(String("WirePartitionByNode|2|order_keys||"))
     r.append(String("WirePartitionByNode|3|descending||"))
@@ -6010,6 +6028,8 @@ def _wire_slot_registry() -> List[String]:
     r.append(String("WireWriteTarget|1|path||"))
     r.append(String("WireWriteTarget|2|format||WriteFormat"))
     r.append(String("WireWriteTarget|3|codec||WriteCompression"))
+    r.append(String("WireWriteTarget|5|partition_by||"))
+    r.append(String("WireWriteTarget|14|database|WireDatabaseTable|"))
     return r^
 
 
@@ -6024,6 +6044,9 @@ def _wire_enum_members() -> List[String]:
     r.append(String("ColSide|0,1,2,3"))
     r.append(String("CorrelatedKind|0,1,2,3,4"))
     r.append(String("DTypeCode|0,1,2,3,4,5,6,7,8,9,10,11,12"))
+    r.append(String("DatabaseKind|0,1,2,3"))
+    r.append(String("DatabaseTlsMode|0,1,2"))
+    r.append(String("DatabaseWriteMode|0,1,2,3,4"))
     r.append(String("ExtractField|0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,17,18,19,20,21,22,23,24,25,26"))
     r.append(String("FrameBound|0,1,2,3,4,5"))
     r.append(String("FrameUnits|0,1,2"))
@@ -6082,6 +6105,51 @@ def _slot_exemptions() -> List[String]:
         + " where LEFT and RIGHT are written, is asserted slot by slot in"
         + " test_plan_wire_optimized_context.mojo (wire numbers 1 and 2, the"
         + " round trip of each, the refusal of an unspecified or undeclared value)."
+    )
+    # `WireDatabaseTable`'s server-only slots. A SQLite target leaves them at
+    # their defaults and the decoder refuses a set one by name, so the corpus
+    # can write each at ONE value only, the default. `database_target_from_wire`
+    # is asserted slot by slot in test_plan_wire_database_target.mojo.
+    r.append(
+        String("WireDatabaseTable|1|CENSUS:")
+        + "`kind` is SQLITE in every plan this build encodes, because"
+        + " SQLite is the only database it writes and the decoder refuses"
+        + " every other kind by name (PLAN_WIRE_DATABASE_KIND_UNSUPPORTED,"
+        + " asserted for kinds 2, 3 and 9 and the unset kind in"
+        + " test_plan_wire_database_target.mojo)."
+    )
+    r.append(
+        String("WireDatabaseTable|3|BOTH:")
+        + "`host` is a server-kind slot. A SQLite target leaves it empty and"
+        + " the decoder refuses a set one (PLAN_WIRE_DATABASE_FIELD_NOT_ALLOWED,"
+        + " asserted in test_plan_wire_database_target.mojo); an empty string"
+        + " has no payload byte for this probe to patch."
+    )
+    r.append(
+        String("WireDatabaseTable|4|CENSUS:")
+        + "`port` is a server-kind slot. A SQLite target leaves it 0 and the"
+        + " decoder refuses a set one (PLAN_WIRE_DATABASE_FIELD_NOT_ALLOWED,"
+        + " asserted in test_plan_wire_database_target.mojo)."
+    )
+    r.append(
+        String("WireDatabaseTable|5|BOTH:")
+        + "`database` is a server-kind slot. A SQLite target leaves it empty"
+        + " and the decoder refuses a set one (PLAN_WIRE_DATABASE_FIELD_NOT_ALLOWED,"
+        + " asserted in test_plan_wire_database_target.mojo); an empty string"
+        + " has no payload byte for this probe to patch."
+    )
+    r.append(
+        String("WireDatabaseTable|6|CENSUS:")
+        + "`tls` is a server-kind slot. A SQLite target leaves it unset and"
+        + " the decoder refuses a set one (PLAN_WIRE_DATABASE_FIELD_NOT_ALLOWED,"
+        + " asserted in test_plan_wire_database_target.mojo)."
+    )
+    r.append(
+        String("WireDatabaseTable|7|BOTH:")
+        + "`schema` is a Postgres slot. A SQLite target leaves it empty and"
+        + " the decoder refuses a set one (PLAN_WIRE_DATABASE_FIELD_NOT_ALLOWED,"
+        + " asserted in test_plan_wire_database_target.mojo); an empty string"
+        + " has no payload byte for this probe to patch."
     )
     return r^
 
@@ -6707,10 +6775,17 @@ def _decode_obs(var bytes: List[UInt8]) raises -> String:
     var target = Optional[WriteTarget](None)
     if decoded.write_target:
         target = Optional(decoded.write_target.value().copy())
-    return _obs_env(decoded.take_plan(), target^)
+    var database = Optional[DatabaseTableTarget](None)
+    if decoded.database_target:
+        database = Optional(decoded.database_target.value().copy())
+    return _obs_env(decoded.take_plan(), target^, database^)
 
 
-def _obs_env(p: LogicalPlan, target: Optional[WriteTarget]) raises -> String:
+def _obs_env(
+    p: LogicalPlan,
+    target: Optional[WriteTarget],
+    database: Optional[DatabaseTableTarget] = None,
+) raises -> String:
     """`_obs` PLUS THE ENVELOPE'S DESTINATION.
 
     ★ WITHOUT THIS, EVERY `WireWriteTarget` SLOT IS UNOBSERVABLE BY
@@ -6723,7 +6798,7 @@ def _obs_env(p: LogicalPlan, target: Optional[WriteTarget]) raises -> String:
     UNOBSERVABLE — the exact vacuity this whole file exists to refuse, arriving
     through the comparison rather than through the corpus.
 
-    ⚠ IT READS THE THREE FIELDS DIRECTLY AND MUST NOT DELEGATE TO
+    ⚠ IT READS THE FOUR FIELDS DIRECTLY AND MUST NOT DELEGATE TO
     `WriteTarget.describe()`. Delegating would be a real weakness rather than a
     style point: `describe()` is a DIAGNOSTIC renderer
     whose stated job is to read back as the COPY that produced it, so it is
@@ -6734,8 +6809,24 @@ def _obs_env(p: LogicalPlan, target: Optional[WriteTarget]) raises -> String:
     slot scores PROVEN while being invisible. An observation is a contract; a
     human-facing description is not one. Naming `fmt` and `codec` here is also
     what lets a field-coverage check SEE them compared, which a call through a
-    helper in another file structurally cannot."""
+    helper in another file structurally cannot.
+
+    A DATABASE TARGET IS READ THE SAME WAY, field by field (`path`, `table`,
+    `mode`), and never through `DatabaseTableTarget.describe()`."""
+    if database:
+        return (
+            _obs(p)
+            + String("\x01D\x01")
+            + database.value().path
+            + String("\x01")
+            + database.value().table
+            + String("\x01")
+            + String(database.value().mode)
+        )
     if target:
+        var partition_by = String("")
+        for i in range(len(target.value().partition_by)):
+            partition_by += String("\x02") + target.value().partition_by[i]
         return (
             _obs(p)
             + String("\x01W\x01")
@@ -6744,6 +6835,8 @@ def _obs_env(p: LogicalPlan, target: Optional[WriteTarget]) raises -> String:
             + String(Int(target.value().fmt))
             + String("\x01")
             + String(Int(target.value().codec))
+            + String("\x01")
+            + partition_by
         )
     return _obs(p) + String("\x01-")
 
@@ -6759,6 +6852,7 @@ def _census_env(
     var write_target: Optional[WriteTarget],
     reg: _SlotRegistry,
     mut led: _SlotLedger,
+    database_target: Optional[DatabaseTableTarget] = None,
 ) raises:
     """`_census` over a whole ENVELOPE rather than a bare plan.
 
@@ -6770,12 +6864,12 @@ def _census_env(
     version set shows up as `format_version` becoming observable or not,
     rather than as nothing at all."""
     var has_write = Bool(write_target)
-    var bytes = (
-        plan_to_bytes_with_write_target(plan, write_target.value())
-        if has_write
-        else plan_to_bytes(plan)
-    )
-    var obs0 = _obs_env(plan, write_target)
+    var bytes = plan_to_bytes(plan)
+    if database_target:
+        bytes = plan_to_bytes_with_database_target(plan, database_target.value())
+    elif has_write:
+        bytes = plan_to_bytes_with_write_target(plan, write_target.value())
+    var obs0 = _obs_env(plan, write_target, database_target)
 
     # ★ THE CLEAN ROUND TRIP. `_observability_corpus`'s docstring says every
     # plan here is "round-tripped by `_census` on the way in", and without
@@ -7654,7 +7748,7 @@ def _parquet_leaf_b() raises -> LogicalPlan:
     )
 
 
-comptime _WIRE_SLOTS_REACHED_FLOOR: Int = 289
+comptime _WIRE_SLOTS_REACHED_FLOOR: Int = 300
 # ⚠ `WireExpr.col_idx` AND `WireColIdx.index` ARE NOT REACHED, AND THE FORMAT
 # DID NOT LOSE THEM — the encoder still writes both and `plan.proto` still
 # declares them. A DECODED plan carrying one is refused by the value gate
@@ -8154,12 +8248,14 @@ def _observability_corpus(reg: _SlotRegistry, mut led: _SlotLedger) raises:
         # `_WIRE_SLOTS_PARTIAL_PIN` together with the slot counts and then
         # neither number is attributable. What differs is the ENVELOPE.
         #
-        # ⚠ ALL THREE FIELDS DIFFER BETWEEN v=0 AND v=1, and that is what the
+        # ⚠ ALL FOUR FIELDS DIFFER BETWEEN v=0 AND v=1, and that is what the
         # CENSUS half needs — a slot that takes ONE value over the whole corpus
         # is one an encoder could HARDCODE, producing byte-identical output with
         # this suite green. The pairs are (parquet, snappy) and (csv, gzip):
         # both are in `write_target_supported`'s 13, they share NO member, and
-        # the format/codec cross is what makes the pair-check reachable.
+        # the format/codec cross is what makes the pair-check reachable. v=1
+        # also carries two partition columns, so `partition_by` moves and the
+        # envelope declares 7 there, 5 at v=0 and 4 on every plain envelope.
         #
         # ⚠ AND THIS IS WHAT KEEPS `WirePlanEnvelope.format_version`
         # OBSERVABLE. On a plain envelope (version 4) the perturbation 4 -> 5
@@ -8174,9 +8270,34 @@ def _observability_corpus(reg: _SlotRegistry, mut led: _SlotLedger) raises:
             Optional(
                 WriteTarget(String("/w/out.parquet"), WFMT_PARQUET, WCOMP_SNAPPY)
                 if v == 0
-                else WriteTarget(String("/w2/out.csv.gz"), WFMT_CSV, WCOMP_GZIP)
+                else WriteTarget(
+                    String("/w2/out"), WFMT_CSV, WCOMP_GZIP, [String("s"), String("b")]
+                )
             ),
             reg, led,
+        )
+
+        # ★ THE DATABASE WRITE TARGET, `WireWriteTarget.database`. Same plan
+        # SHAPE as `:write`, so the only new slots are the arm's own. The two
+        # values share no field (path, table and mode all differ), which is
+        # what makes each of them two-valued over the corpus. `kind` is SQLITE
+        # in both, so it is a constant the way a one-kind vocabulary slot is;
+        # the server-only fields (`host`, `port`, `database`, `tls`, `schema`)
+        # are never written, because a SQLite target must leave them unset.
+        _census_env(
+            tag + ":write(database)",
+            leaf.copy(),
+            None,
+            reg, led,
+            Optional(
+                DatabaseTableTarget(
+                    String("/d/app.db"), String("orders"), DATABASE_WRITE_CREATE
+                )
+                if v == 0
+                else DatabaseTableTarget(
+                    String("/d2/other.db"), String("events"), DATABASE_WRITE_DELETE_ROWS_OR_CREATE
+                )
+            ),
         )
 
         # ★ THE THIRD AND FOURTH `PushdownGate` VALUES. Same plan SHAPE as `:scan` on purpose — a new shape would
@@ -8582,7 +8703,8 @@ def _append_varint_field_to_the_envelopes_plan(
     return out^
 
 
-comptime _ENUM_SLOTS_PIN: Int = 39
+# 39 -> 42: `WireDatabaseTable.kind`, `.tls` and `.mode`.
+comptime _ENUM_SLOTS_PIN: Int = 42
 """How many wire slots carry a DECLARED enum.
 
 The number is a property of the FORMAT, so it moves only when the format does.
@@ -8612,7 +8734,9 @@ with no length prefix. A bare `uint32` there would be a slot that can name a
 column type, or an arity, that nobody wrote.
 """
 
-comptime _FLIP_VACUOUS_ENUM_SLOTS_PIN: Int = 5
+# 5 -> 6: `WireDatabaseTable.tls` (DatabaseTlsMode {0, 1, 2}): no live value has a
+# declared member one bit away.
+comptime _FLIP_VACUOUS_ENUM_SLOTS_PIN: Int = 6
 """How many of them a plain `bytes[off] ^ 1` mutation could not lie to.
 
 A space whose live wire numbers are such that flipping bit 0 never lands on
@@ -8631,7 +8755,10 @@ moves."""
 
 # 2794 -> 2796: the corpus holds two joins, and each now writes the new
 # `WireJoinNode.build_side` slot (JoinBuildSide), one enum site apiece.
-comptime _ENUM_MUTATION_SITES_PIN: Int = 2796
+# 2796 -> 2888: the corpus holds two database write targets (`:write(database)`),
+# each over the same leaf as `:write`, and each writes the enum slots of the
+# leaf and of the arm (`WireDatabaseTable.kind`, `.tls`, `.mode`).
+comptime _ENUM_MUTATION_SITES_PIN: Int = 2888
 """How many perturbation sites `_census` mutated with the ENUM operator.
 
 The reach is per-column, not per-node: `WireField.dtype_code` IS ON EVERY

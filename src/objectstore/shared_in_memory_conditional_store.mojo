@@ -38,6 +38,22 @@ from atomic_alias import AtomicI32
 from std.memory import alloc, ArcPointer, OwnedPointer, UnsafePointer
 
 from objectstore.path import Path
+from objectstore.refined_store import (
+    ChunkSink,
+    ChunkSource,
+    CompletedPart,
+    ListCursor,
+    ListPage,
+    RefinedStore,
+    UploadId,
+    check_chunk_bytes,
+    check_completed_order,
+    check_part_number,
+    give_chunks,
+    page_of,
+    read_body,
+    resolve_window,
+)
 from objectstore.store import (
     CloneableConditionalWriteStore,
     ConditionalWriteStore,
@@ -45,8 +61,10 @@ from objectstore.store import (
 )
 from objectstore.types import (
     CoalescePolicy,
+    GetRange,
     ListResult,
     ObjectMeta,
+    StoreError,
     WritePrecondition,
 )
 
@@ -56,6 +74,25 @@ struct _SharedEntry(Movable, Copyable, Deinitable):
     var key: String
     var bytes: List[UInt8]
     var etag: String
+
+
+@fieldwise_init
+struct _SharedPart(Movable, Copyable, Deinitable):
+    """One stored part of an open multipart upload."""
+
+    var number: Int
+    var bytes: List[UInt8]
+    var etag: String
+
+
+@fieldwise_init
+struct _SharedUpload(Movable, Copyable, Deinitable):
+    """An open multipart upload: its id, its key and the parts it holds.
+    Kept apart from `entries`, so no listing, head or read finds a part."""
+
+    var id: String
+    var key: String
+    var parts: List[_SharedPart]
 
 
 struct _SharedMap(Movable, Deinitable):
@@ -113,6 +150,10 @@ struct _SharedMap(Movable, Deinitable):
     # from elapsed time. Test-substrate-only, additive.
     var n_rtt_sleeps: Int64
     var rtt_slept_us: Int64
+    # The open multipart uploads (`MultipartStore`), and the counter their
+    # ids are drawn from.
+    var uploads: List[_SharedUpload]
+    var upload_counter: Int64
 
     def __init__(out self):
         self.entries = List[_SharedEntry]()
@@ -132,12 +173,15 @@ struct _SharedMap(Movable, Deinitable):
         self.n_list_lineage = Int64(0)
         self.n_rtt_sleeps = Int64(0)
         self.rtt_slept_us = Int64(0)
+        self.uploads = List[_SharedUpload]()
+        self.upload_counter = Int64(0)
 
 
 struct SharedInMemoryConditionalStore(
     CloneableConditionalWriteStore,
     ConditionalWriteStore,
     ObjectStore,
+    RefinedStore,
     Movable,
     Deinitable,
 ):
@@ -467,6 +511,258 @@ struct SharedInMemoryConditionalStore(
                 keep.append(m.entries[i].copy())
         m.entries = keep^
         self._release()
+
+    # ---- Refining verbs (refined_store.mojo) ----
+    # A body is read from its source BEFORE the lock is taken, and the bytes
+    # of a read are handed to the sink AFTER it is released, so a source or a
+    # sink that calls this store again never spins on its own lock. The
+    # verbs count into the same tallies: a streamed read is a GET, a streamed
+    # write a PUT, a page a LIST.
+
+    def _write_refusal(
+        self, idx: Int, precond: WritePrecondition, key: String, verb: String
+    ) -> Optional[StoreError]:
+        """Why `precond` refuses a write of `key` (entry `idx`, -1 if none),
+        or nothing. The caller holds the lock."""
+        if precond.is_create():
+            if idx >= 0:
+                return StoreError.already_exists(
+                    verb + ": the key holds an object: " + key
+                )
+        elif precond.is_if_match():
+            if idx < 0:
+                return StoreError.not_found(
+                    verb + ": If-Match on a key with no object: " + key
+                )
+            if self._map[].entries[idx].etag != precond.etag:
+                return StoreError.precondition(
+                    verb + ": If-Match etag mismatch: " + key
+                )
+        return None
+
+    def _put_locked(
+        self, idx: Int, key: String, var bytes: List[UInt8]
+    ) -> ObjectMeta:
+        """Write `bytes` as the object `key` (entry `idx`, -1 if none) under a
+        fresh etag. The caller holds the lock."""
+        var etag = self._next_etag()
+        var size = Int64(len(bytes))
+        ref m = self._map[]
+        if idx >= 0:
+            m.entries[idx].bytes = bytes^
+            m.entries[idx].etag = etag
+        else:
+            m.entries.append(_SharedEntry(key, bytes^, etag))
+        return ObjectMeta(key, size, etag^, Int64(-1), String(""))
+
+    def _find_upload(self, key: String, id: String) -> Int:
+        ref m = self._map[]
+        for i in range(len(m.uploads)):
+            if m.uploads[i].id == id and m.uploads[i].key == key:
+                return i
+        return -1
+
+    def get_stream[K: ChunkSink](
+        self,
+        path: Path,
+        byte_range: Optional[GetRange],
+        chunk_bytes: Int,
+        mut sink: K,
+    ) raises -> ObjectMeta:
+        var verb = String("SharedInMemoryConditionalStore.get_stream")
+        check_chunk_bytes(chunk_bytes, verb)
+        var key = path.raw()
+        self._acquire()
+        self._map[].n_get += Int64(1)
+        var idx = self._find(key)
+        if idx < 0:
+            self._release()
+            raise StoreError.not_found(verb + ": no object at " + key).to_error()
+        var bytes = self._map[].entries[idx].bytes.copy()
+        var etag = self._map[].entries[idx].etag
+        self._release()
+        var meta = ObjectMeta(key, Int64(len(bytes)), etag^, Int64(-1), String(""))
+        var window = resolve_window(byte_range, meta.size, key)
+        self._acquire()
+        self._map[].b_get += window.length()
+        self._release()
+        give_chunks(bytes, window, chunk_bytes, sink)
+        return meta^
+
+    def put_stream[S: ChunkSource](
+        self,
+        path: Path,
+        precond: WritePrecondition,
+        chunk_bytes: Int,
+        mut body: S,
+    ) raises -> ObjectMeta:
+        var verb = String("SharedInMemoryConditionalStore.put_stream")
+        check_chunk_bytes(chunk_bytes, verb)
+        var bytes = read_body(chunk_bytes, body, verb)
+        var key = path.raw()
+        self._acquire()
+        self._map[].n_put += Int64(1)
+        self._map[].b_put += Int64(len(bytes))
+        var idx = self._find(key)
+        var refusal = self._write_refusal(idx, precond, key, verb)
+        if refusal:
+            self._release()
+            raise refusal.value().to_error()
+        var meta = self._put_locked(idx, key, bytes^)
+        self._release()
+        return meta^
+
+    def list_page(
+        self, prefix: Path, start: Optional[ListCursor], max_keys: Int
+    ) raises -> ListPage:
+        var p = prefix.raw()
+        var metas = List[ObjectMeta]()
+        self._acquire()
+        self._map[].n_list += Int64(1)
+        ref m = self._map[]
+        for i in range(len(m.entries)):
+            ref e = m.entries[i]
+            if _starts_with(e.key, p):
+                metas.append(
+                    ObjectMeta(e.key, Int64(len(e.bytes)), e.etag, Int64(-1), String(""))
+                )
+        self._release()
+        return page_of(metas, start, max_keys)
+
+    def delete_if_match(self, path: Path, etag: String) raises:
+        var verb = String("SharedInMemoryConditionalStore.delete_if_match")
+        var key = path.raw()
+        self._acquire()
+        var idx = self._find(key)
+        if idx < 0:
+            self._release()
+            raise StoreError.not_found(verb + ": no object at " + key).to_error()
+        if self._map[].entries[idx].etag != etag:
+            self._release()
+            raise StoreError.precondition(
+                verb + ": the object has another etag: " + key
+            ).to_error()
+        _ = self._map[].entries.pop(idx)
+        self._release()
+
+    def create_upload(self, path: Path) raises -> UploadId:
+        self._acquire()
+        ref m = self._map[]
+        m.upload_counter += Int64(1)
+        var id = String("upload-") + String(m.upload_counter)
+        m.uploads.append(_SharedUpload(id, path.raw(), List[_SharedPart]()))
+        self._release()
+        return UploadId(id^)
+
+    def upload_part[S: ChunkSource](
+        self,
+        path: Path,
+        upload: UploadId,
+        number: Int,
+        chunk_bytes: Int,
+        mut body: S,
+    ) raises -> String:
+        var verb = String("SharedInMemoryConditionalStore.upload_part")
+        var key = path.raw()
+        check_part_number(number, key)
+        check_chunk_bytes(chunk_bytes, verb)
+        var bytes = read_body(chunk_bytes, body, verb)
+        self._acquire()
+        var u = self._find_upload(key, upload.text)
+        if u < 0:
+            self._release()
+            raise StoreError.not_found(
+                verb + ": no open upload " + upload.text + " of " + key
+            ).to_error()
+        var etag = self._next_etag()
+        ref parts = self._map[].uploads[u].parts
+        var at = -1
+        for i in range(len(parts)):
+            if parts[i].number == number:
+                at = i
+        if at >= 0:
+            parts[at] = _SharedPart(number, bytes^, etag)
+        else:
+            parts.append(_SharedPart(number, bytes^, etag))
+        self._release()
+        return etag^
+
+    def complete_upload(
+        self,
+        path: Path,
+        upload: UploadId,
+        parts: List[CompletedPart],
+        precond: WritePrecondition,
+    ) raises -> ObjectMeta:
+        var verb = String("SharedInMemoryConditionalStore.complete_upload")
+        var key = path.raw()
+        check_completed_order(parts, key)
+        self._acquire()
+        var u = self._find_upload(key, upload.text)
+        if u < 0:
+            self._release()
+            raise StoreError.not_found(
+                verb + ": no open upload " + upload.text + " of " + key
+            ).to_error()
+        var body = List[UInt8]()
+        for i in range(len(parts)):
+            var found = False
+            ref held = self._map[].uploads[u].parts
+            for j in range(len(held)):
+                if held[j].number == parts[i].number and held[j].etag == parts[i].etag:
+                    body.extend(Span(held[j].bytes))
+                    found = True
+            if not found:
+                self._release()
+                raise StoreError.invalid_part(
+                    verb + ": part " + String(parts[i].number) + " with etag "
+                    + parts[i].etag + " was not uploaded to " + upload.text
+                ).to_error()
+        var idx = self._find(key)
+        var refusal = self._write_refusal(idx, precond, key, verb)
+        if refusal:
+            self._release()
+            raise refusal.value().to_error()
+        self._map[].n_put += Int64(1)
+        var meta = self._put_locked(idx, key, body^)
+        _ = self._map[].uploads.pop(u)
+        self._release()
+        return meta^
+
+    def abort_upload(self, path: Path, upload: UploadId) raises:
+        var key = path.raw()
+        self._acquire()
+        var u = self._find_upload(key, upload.text)
+        if u < 0:
+            self._release()
+            raise StoreError.not_found(
+                "SharedInMemoryConditionalStore.abort_upload: no open upload "
+                + upload.text + " of " + key
+            ).to_error()
+        _ = self._map[].uploads.pop(u)
+        self._release()
+
+    def copy_object(
+        self, source: Path, source_etag: String, dest: Path
+    ) raises -> ObjectMeta:
+        var verb = String("SharedInMemoryConditionalStore.copy_object")
+        var src = source.raw()
+        self._acquire()
+        var s = self._find(src)
+        if s < 0:
+            self._release()
+            raise StoreError.not_found(verb + ": no source object at " + src).to_error()
+        if source_etag.byte_length() > 0 and self._map[].entries[s].etag != source_etag:
+            self._release()
+            raise StoreError.precondition(
+                verb + ": the source has another etag: " + src
+            ).to_error()
+        var bytes = self._map[].entries[s].bytes.copy()
+        var d = self._find(dest.raw())
+        self._map[].n_put += Int64(1)
+        var meta = self._put_locked(d, dest.raw(), bytes^)
+        self._release()
+        return meta^
 
 
 @always_inline

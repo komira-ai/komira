@@ -53,6 +53,11 @@ from sql.sql_ast import (
     TVF_AVRO,
 )
 from sql.sql_parser import parse_sql
+from sql.sql_tvf_options import (
+    JSON_FORMAT_ARRAY,
+    JSON_FORMAT_AUTO,
+    JSON_FORMAT_NEWLINE_DELIMITED,
+)
 
 
 def _parse(sql: String) raises -> SqlStatement:
@@ -253,6 +258,20 @@ def test_neutral_options_are_accepted() raises:
     _json_ok("format = 'newline_delimited'")
     _json_ok("format = 'ND'")
     _json_ok("format = 'auto'")
+    _json_ok("format = 'ARRAY'")
+
+
+def test_json_format_is_recorded() raises:
+    var d = _tvf("read_json('f.json')")
+    assert_equal(Int(d.query.from_tables[0].tvf_opts.json_format), Int(JSON_FORMAT_AUTO))
+    var a = _tvf("read_json('f.json', format = 'Array')")
+    assert_equal(Int(a.query.from_tables[0].tvf_opts.json_format), Int(JSON_FORMAT_ARRAY))
+    var n = _tvf("read_json('f.json', format = 'nd')")
+    assert_equal(Int(n.query.from_tables[0].tvf_opts.json_format), Int(JSON_FORMAT_NEWLINE_DELIMITED))
+    var l = _tvf("read_json('f.json', format = 'newline_delimited')")
+    assert_equal(Int(l.query.from_tables[0].tvf_opts.json_format), Int(JSON_FORMAT_NEWLINE_DELIMITED))
+    var u = _tvf("read_json('f.json', format = 'auto')")
+    assert_equal(Int(u.query.from_tables[0].tvf_opts.json_format), Int(JSON_FORMAT_AUTO))
 
 
 def test_options_refused_by_name_and_kind() raises:
@@ -272,14 +291,44 @@ def test_options_refused_by_name_and_kind() raises:
     _refuses("SELECT * FROM read_csv('f', format = 'csv')", "'format' is a read_json option")
     _refuses("SELECT * FROM read_csv('f', header = maybe)", "read_csv option 'header' expects TRUE or FALSE")
     _refuses("SELECT * FROM read_csv('f', header = 1)", "read_csv option 'header' expects TRUE or FALSE")
+    # A double-quoted "true" is a name, not the boolean value.
+    _refuses("SELECT * FROM read_csv('f', header = \"true\")", "read_csv option 'header' expects TRUE or FALSE")
+    _refuses("SELECT * FROM read_csv('f', header = \"false\")", "read_csv option 'header' expects TRUE or FALSE")
     _refuses("SELECT * FROM read_csv('f', delim = '||')", "'delim'='||' — only a SINGLE-byte delimiter is supported")
     _refuses("SELECT * FROM read_csv('f', delim = 5)", "read_csv option 'delim' expects a quoted string")
     _refuses("SELECT * FROM read_csv('f', quote = '''')", "read_csv quote=''' — this reader is RFC-4180")
     _refuses("SELECT * FROM read_csv('f', escape = '\\')", "read_csv escape='\\' — this reader is RFC-4180")
     _refuses("SELECT * FROM read_csv('f', autodetect = false)", "auto_detect=false requires an explicit columns={...} list")
     _refuses("SELECT * FROM read_csv('f', compression = 'brotli')", "compression='brotli' — this reader derives the codec")
-    _refuses("SELECT * FROM read_json('f', format = 'array')", "read_json format='array' — this reader is newline-delimited")
-    _refuses("SELECT * FROM read_csv('f', skip = 1)", "read_csv option 'skip' is not implemented")
+    _refuses("SELECT * FROM read_json('f', format = 'xml')", "read_json format='xml' — the formats are 'auto', 'array' and 'newline_delimited'")
+    _refuses("SELECT * FROM read_csv('f', comment = '#')", "read_csv option 'comment' is not implemented")
+    _refuses("SELECT * FROM read_parquet('f', skip = 1)", "read_parquet option 'skip' is a read_csv option and means nothing here")
+    _refuses("SELECT * FROM read_json('f', skip = 1)", "read_json option 'skip' is a read_csv option and means nothing here")
+    _refuses("SELECT * FROM read_avro('f', skip = 1)", "read_avro('f', ...) takes NO options")
+    _refuses("SELECT * FROM iceberg_scan('f', skip = 1)", "iceberg_scan option 'skip' is a read_csv option and means nothing here")
+    _refuses(
+        "SELECT * FROM read_csv('f', skip = -1)",
+        "SQL not supported: read_csv skip=-1 — skip is the number of lines to skip at the start of the file and must be 0 or more (DuckDB refuses a negative skip too)",
+    )
+    _refuses(
+        "SELECT * FROM read_csv('f', skip = - 12)",
+        "SQL not supported: read_csv skip=-12 — skip is the number of lines",
+    )
+    var bad: List[String] = ["'x'", "true", "1.5", "-x", "-"]
+    for i in range(len(bad)):
+        _refuses(
+            "SELECT * FROM read_csv('f', skip = " + bad[i] + ")",
+            "SQL syntax error: read_csv option 'skip' expects a whole number of lines (0 or more)",
+        )
+
+
+def test_csv_skip_option_is_recorded() raises:
+    var two = _tvf("read_csv('f.csv', skip = 2)")
+    assert_equal(two.query.from_tables[0].tvf_opts.skip, 2)
+    var zero = _tvf("read_csv('f.csv', skip = 0, header = false)")
+    assert_equal(zero.query.from_tables[0].tvf_opts.skip, 0)
+    assert_false(zero.query.from_tables[0].tvf_opts.has_header)
+    assert_equal(_tvf("read_csv('f.csv')").query.from_tables[0].tvf_opts.skip, 0)
 
 
 def test_replacement_scans_by_extension() raises:

@@ -1,0 +1,11 @@
+[
+	{"id":1,"inside":false},
+	{"id":2,"inside":true},
+	{"id":3,"inside":true},
+	{"id":4,"inside":true},
+	{"id":5,"inside":false},
+	{"id":6,"inside":null},
+	{"id":7,"inside":false},
+	{"id":8,"inside":false},
+	{"id":9,"inside":true}
+]

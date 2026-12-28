@@ -1,0 +1,3 @@
+-- order: query
+-- LazyFrame.pivot(values=['amount', 'price'], aggregate_function='sum'): columns named value_onvalue.
+SELECT region, coalesce(sum(amount) FILTER (WHERE product = 'ink'), 0) AS amount_ink, coalesce(sum(amount) FILTER (WHERE product = 'pen'), 0) AS amount_pen, coalesce(sum(amount) FILTER (WHERE product = 'cap'), 0) AS amount_cap, coalesce(sum(amount) FILTER (WHERE product = 'zzz'), 0) AS amount_zzz, coalesce(sum(price) FILTER (WHERE product = 'ink'), 0) AS price_ink, coalesce(sum(price) FILTER (WHERE product = 'pen'), 0) AS price_pen, coalesce(sum(price) FILTER (WHERE product = 'cap'), 0) AS price_cap, coalesce(sum(price) FILTER (WHERE product = 'zzz'), 0) AS price_zzz FROM sales GROUP BY region ORDER BY region NULLS LAST

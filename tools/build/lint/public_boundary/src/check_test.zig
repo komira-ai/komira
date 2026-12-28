@@ -3,7 +3,9 @@
 //! cases are those of a tree's paths (a date, a home directory or a deny-list
 //! word in a path, the path of binary data), of the holds over the findings
 //! (one over a hold, a hold over its findings), of each ledger defect, of the
-//! window, and of an empty tree. rules_test.zig holds the spellings.
+//! window, and of an empty tree. A file that cannot be read is no case: the
+//! check returns that read's error, naming the file, and no report.
+//! rules_test.zig holds the spellings.
 //!
 //! Planted findings are masked as in rules_test.zig: every `~` is dropped
 //! before the tree is read.
@@ -14,7 +16,9 @@ const check = @import("check.zig");
 const File = struct { path: []const u8, text: []const u8 };
 
 /// The tree of each case, from memory: a file whose text is `unreadable`
-/// cannot be read.
+/// cannot be read (AccessDenied), nor one whose text is `unexpected`
+/// (Unexpected, the error of a read that failed for no reason of the file);
+/// one whose text is `toobig` is larger than the most the lint reads.
 const Mem = struct {
     files: []const File,
 
@@ -22,6 +26,8 @@ const Mem = struct {
         for (self.files) |f| {
             if (!std.mem.eql(u8, f.path, p)) continue;
             if (std.mem.eql(u8, f.text, "unreadable")) return error.AccessDenied;
+            if (std.mem.eql(u8, f.text, "unexpected")) return error.Unexpected;
+            if (std.mem.eql(u8, f.text, "toobig")) return error.FileTooBig;
             return f.text;
         }
         return error.FileNotFound;
@@ -104,7 +110,8 @@ const CASES = [_]Case{
     .{ .name = "held_new_site", .plant = &.{.{ .path = "src/komira_a/held.mojo", .text = "# 2031-08-31\n# /ho~me/jdoe/x\nx = 1\n# Aug 31, 2031 and 1a2b3c~4d\n# one more 2031-08-30\n" }}, .want = "tests//neg/src/komira_a/held.mojo:5: date: 2031-08-30 -- a date before 2031-09-01, when the public history starts (3 findings, held 2)" },
     .{ .name = "deny", .plant = &.{.{ .path = "docs/plant.md", .text = "The Zanzibar ledger.\n" }}, .deny = DENY, .want = "tests//neg/docs/plant.md:1: deny: zanzibar -- a word of the private deny list" },
     .{ .name = "deny_held", .plant = &.{.{ .path = "docs/plant.md", .text = "The Zanzibar ledger.\n" }}, .deny = DENY, .holds = HOLDS ++ "deny\tdocs/plant.md\t1\tplanted\n", .want = "tests//neg/holds.tsv:5: unknown rule `deny` (the rules a row can hold: date, home_path, ip, host, email, commit_sha)" },
-    .{ .name = "unreadable", .plant = &.{.{ .path = "docs/plant.md", .text = "unreadable" }}, .want = "tests//neg/docs/plant.md: cannot be read (AccessDenied); the lint read nothing of it" },
+    // A file larger than the lint reads: a property of its bytes, so a finding.
+    .{ .name = "too_big", .plant = &.{.{ .path = "docs/big.md", .text = "toobig" }}, .want = "tests//neg/docs/big.md: larger than the 1 GiB the lint reads; it read nothing of it" },
     // The holds ledger, one row changed or added.
     .{ .name = "holds_malformed", .holds = HOLDS ++ "date\tdocs/near.md\t1\n", .want = "tests//neg/holds.tsv:5: a row has 4 tab-separated fields (rule, file, count, reason), not 3" },
     .{ .name = "holds_rule", .holds = HOLDS ++ "date_time\tdocs/near.md\t1\tplanted\n", .want = "tests//neg/holds.tsv:5: unknown rule `date_time` (the rules a row can hold: date, home_path, ip, host, email, commit_sha)" },
@@ -152,13 +159,13 @@ fn tree(alloc: std.mem.Allocator, c: Case) ![]const File {
     return out.items;
 }
 
-fn runCase(alloc: std.mem.Allocator, c: Case) !check.Report {
+fn runCase(alloc: std.mem.Allocator, c: Case, unread: *?[]const u8) !check.Report {
     const files = try tree(alloc, c);
     var paths = std.ArrayList([]const u8).empty;
     for (files) |f| try paths.append(alloc, f.path);
     var cfg = CFG;
     cfg.public = c.public;
-    return check.run(alloc, cfg, .{ .holds = c.holds, .hosts = c.hosts, .deny = c.deny }, paths.items, Mem{ .files = files });
+    return check.run(alloc, cfg, .{ .holds = c.holds, .hosts = c.hosts, .deny = c.deny }, paths.items, Mem{ .files = files }, unread);
 }
 
 fn dump(r: check.Report) void {
@@ -168,7 +175,9 @@ fn dump(r: check.Report) void {
 test "the planted tree passes: every finding held at its count, binary data not read, the hosts row used" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const r = try runCase(arena.allocator(), .{ .name = "green", .want = "" });
+    var unread: ?[]const u8 = null;
+    const r = try runCase(arena.allocator(), .{ .name = "green", .want = "" }, &unread);
+    try std.testing.expectEqual(@as(?[]const u8, null), unread);
     if (r.lines.len != 0) {
         dump(r);
         return error.TestUnexpectedResult;
@@ -183,7 +192,8 @@ test "each planted defect is reported, naming it" {
     defer arena.deinit();
     const alloc = arena.allocator();
     for (CASES) |c| {
-        const r = try runCase(alloc, c);
+        var unread: ?[]const u8 = null;
+        const r = try runCase(alloc, c, &unread);
         const want = try unmask(alloc, c.want);
         var found = false;
         for (r.lines) |l| {
@@ -197,6 +207,44 @@ test "each planted defect is reported, naming it" {
             return error.TestUnexpectedResult;
         }
     }
+}
+
+test "a file that cannot be read fails the check: the read's error, naming the file, and no report" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var unread: ?[]const u8 = null;
+    const got = runCase(alloc, .{ .name = "unreadable", .plant = &.{.{ .path = "docs/plant.md", .text = "unreadable" }}, .want = "" }, &unread);
+    try std.testing.expectError(error.AccessDenied, got);
+    try std.testing.expectEqualStrings("docs/plant.md", unread orelse return error.TestUnexpectedResult);
+    try std.testing.expectEqualStrings(
+        "public_boundary: cannot read tests//neg/docs/plant.md (AccessDenied); no result is written, so the check fails and is not cached",
+        try check.unreadLine(alloc, CFG, unread.?, error.AccessDenied),
+    );
+}
+
+test "one unreadable file among readable ones with findings fails the check with the read's error, not a partial report" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    // docs/plant.md, read before docs/q.md, has a date finding; docs/zz.md,
+    // read after it, has another. Neither is reported.
+    var unread: ?[]const u8 = null;
+    const got = runCase(alloc, .{
+        .name = "unreadable_among",
+        .plant = &.{
+            .{ .path = "docs/plant.md", .text = "Released 2031-08-31.\n" },
+            .{ .path = "docs/q.md", .text = "unexpected" },
+            .{ .path = "docs/zz.md", .text = "Released 2031-08-30.\n" },
+        },
+        .want = "",
+    }, &unread);
+    try std.testing.expectError(error.Unexpected, got);
+    try std.testing.expectEqualStrings("docs/q.md", unread orelse return error.TestUnexpectedResult);
+    try std.testing.expectEqualStrings(
+        "public_boundary: cannot read tests//neg/docs/q.md (Unexpected); no result is written, so the check fails and is not cached",
+        try check.unreadLine(alloc, CFG, unread.?, error.Unexpected),
+    );
 }
 
 test "a failing report is a failure result of at most 200 lines" {

@@ -15,6 +15,10 @@
     which it still carries;
   - the memory budget's refusal, MEMORY_BUDGET_EXCEEDED, is a MemoryLimitError
     at the execute step, and the same code at another step is one too;
+  - the codes of a database write (DATABASE_TABLE_EXISTS and five more) are a
+    DatabaseError, which is also a ValueError, whether the refusal comes at a
+    call or while the stream is read, and DATABASE_TYPE_UNSUPPORTED is an
+    UnsupportedOperation;
   - a credential refusal is a CredentialsError with its code and the bind step;
   - the last error's code and step read as None when there is no error;
 - on an ABI 1.3 stand-in, which has neither call: `code` and `step` are None,
@@ -34,7 +38,7 @@ import os
 import sys
 
 import komira
-from komira import _errors, _native
+from komira import _errors, _native, _session
 
 PARSE, BIND, OPTIMIZE, LOWER, EXECUTE = 1, 2, 3, 4, 5
 
@@ -59,13 +63,40 @@ TABLE = {
         "COPY_TYPE_UNSUPPORTED",
         "TABLE_TYPE_UNSUPPORTED",
         "COPY_COMPRESSION_UNSUPPORTED",
+        "COPY_TARGET_EXISTS",
         "STORAGE_URL_REFUSED",
         "STORAGE_RANGE_NOT_SUPPORTED",
         "STORAGE_WRITE_UNSUPPORTED",
         "PLAN_URL_QUERY_REFUSED",
+        "DATABASE_LOCATION_REFUSED",
+        "DATABASE_PARTITION_UNSUPPORTED",
+        "DATABASE_TYPE_UNSUPPORTED",
+    ],
+    # The refusals of a database write; the class is also a ValueError.
+    "DatabaseError": [
+        "DATABASE_CAST_FAILED",
+        "DATABASE_COLUMN_MISMATCH",
+        "DATABASE_COMMIT_UNKNOWN",
+        "DATABASE_CONSTRAINT_VIOLATED",
+        "DATABASE_PRIVILEGE_DENIED",
+        "DATABASE_TABLE_EXISTS",
+    ],
+    # Named rows, so that a refusal at the bind step stays a KomiraError.
+    "KomiraError": [
+        "DATABASE_BUSY",
+        "DATABASE_FILE_NOT_A_DATABASE",
+        "DATABASE_PROTOCOL_UNSUPPORTED",
+        "DATABASE_QUERY_NOT_ONE_RESULT",
+        "DATABASE_SCHEMA_CHANGED",
+        "DATABASE_SERVER_ERROR",
+        "DATABASE_TABLE_NOT_FOUND",
+        "DATABASE_VALUE_TYPE_MISMATCH",
+        "DATABASE_VALUE_UNREPRESENTABLE",
     ],
     "MemoryLimitError": ["MEMORY_BUDGET_EXCEEDED"],
     "CredentialsError": [
+        "DATABASE_AUTH_FAILED",
+        "DATABASE_AUTH_METHOD_UNSUPPORTED",
         "CREDENTIAL_UNBOUND",
         "CREDENTIAL_NAME_CONFLICT",
         "CREDENTIAL_KIND_MISMATCH",
@@ -81,6 +112,9 @@ TABLE = {
         "STORAGE_MALFORMED",
         "STORAGE_OBJECT_CHANGED",
         "STORAGE_IO",
+        "DATABASE_TLS_REQUIRED",
+        "DATABASE_TLS_VERIFY_FAILED",
+        "DATABASE_TRANSPORT",
     ],
 }
 
@@ -118,6 +152,29 @@ def check_classes():
     assert _errors.error_class(-2, "SQL_SYNTAX_ERROR", "parse", komira.CredentialsError) is komira.KomiraError
     e = komira.KomiraError("m")
     assert (e.status, e.code, e.step) == (None, None, None)
+    assert issubclass(komira.DatabaseError, ValueError)
+    check_stream_failures()
+
+
+def check_stream_failures():
+    """The error of a stream that fails while it is read has the code and step
+    of a database read's failure, and neither for any other failure."""
+    text = "DATABASE_VALUE_TYPE_MISMATCH: read sqlite:/d/a.db table=t column=n: declared as 'INTEGER' (BIGINT)"
+    for message, step in ((text, "execute"), ("execute: " + text, "execute"), ("bind: " + text, "bind")):
+        e = _session._stream_failure(OSError(5, message))
+        assert type(e) is komira.KomiraError, repr(e)
+        assert str(e) == "[Errno 5] " + message, str(e)
+        assert (e.status, e.code, e.step) == (None, "DATABASE_VALUE_TYPE_MISMATCH", step), (e.status, e.code, e.step)
+    e = _session._stream_failure(OSError(5, "DATABASE_LOCATION_REFUSED: open sqlite:/d/a.db"))
+    assert type(e) is komira.UnsupportedOperation and e.code == "DATABASE_LOCATION_REFUSED", repr(e)
+    text = "DATABASE_CONSTRAINT_VIOLATED: write sqlite:/d/a.db table=t: row 3 broke a NOT NULL constraint"
+    e = _session._stream_failure(OSError(5, text))
+    assert type(e) is komira.DatabaseError and isinstance(e, ValueError), repr(e)
+    assert (e.status, e.code, e.step) == (None, "DATABASE_CONSTRAINT_VIOLATED", "execute"), (e.status, e.code, e.step)
+    for message in ("execute: the stand-in fails at batch 2", "MEMORY_BUDGET_EXCEEDED: Sort"):
+        e = _session._stream_failure(OSError(5, message))
+        assert type(e) is komira.KomiraError, repr(e)
+        assert (e.status, e.code, e.step) == (None, None, None), (e.status, e.code, e.step)
 
 
 def check_v1_7(native):
@@ -150,6 +207,14 @@ def check_v1_7(native):
     assert (e.status, e.code, e.step) == (-3, "MEMORY_BUDGET_EXCEEDED", "execute"), (e.status, e.code, e.step)
     e = refusal(native, ctx, -3, LOWER, "MEMORY_BUDGET_EXCEEDED")
     assert type(e) is komira.MemoryLimitError and e.step == "lower", repr(e)
+
+    # A database code keeps its own class at the bind step, where a code-less
+    # refusal is a BindError.
+    e = refusal(native, ctx, -3, BIND, "DATABASE_TABLE_NOT_FOUND")
+    assert type(e) is komira.KomiraError, repr(e)
+    assert (e.status, e.code, e.step) == (-3, "DATABASE_TABLE_NOT_FOUND", "bind"), (e.status, e.code, e.step)
+    e = refusal(native, ctx, -3, BIND, "DATABASE_LOCATION_REFUSED")
+    assert type(e) is komira.UnsupportedOperation and e.step == "bind", repr(e)
 
     # With no code, the step: parse and bind have a class, the rest do not.
     e = refusal(native, ctx, -3, PARSE)

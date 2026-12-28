@@ -9,16 +9,18 @@
 #   1. CAST to VARCHAR is served from an INTEGER / BIGINT / VARCHAR operand
 #      (a VARCHAR operand is the identity) and refused from a float; CAST to
 #      INTEGER from a BIGINT narrows through an exact DOUBLE; the served
-#      targets and their aliases; every other target, TRY_CAST, a string
-#      operand and a temporal operand are refused by name.
+#      targets and their aliases, from a string operand too; TRY_CAST binds
+#      the same casts with the TRY flag; every other target, TRY_CAST over a
+#      DECIMAL and a temporal operand are refused by name.
 #   2. CAST('<digits>' AS DECIMAL(p,s)) folds to one exact DECIMAL128 literal,
 #      rounding half away from zero on the first dropped digit, with the
 #      bare spelling meaning (18, 3); overflow after rounding, malformed text,
 #      an exponent, a float or column operand, TRY_CAST, a width past 38 and a
 #      scale past the precision are refused.
 #   3. make_timestamp / _ms / _ns label an integer tick count with its unit
-#      (`_ms` then scales to microseconds); the six-argument overload, a
-#      non-integer operand and a wrong count are refused.
+#      (`_ms` then scales to microseconds); the six-argument overload of
+#      constants folds to a TIMESTAMP literal; a non-integer operand and a
+#      wrong count are refused.
 #   4. TIMESTAMP / TIMESTAMPTZ literals: separators, partial times, a
 #      truncated sub-microsecond tail, `Z` / +HH / -HH:MM / +HHMM offsets,
 #      and every malformed shape.
@@ -152,17 +154,43 @@ def test_cast_targets() raises:
         "ERR: SQL not supported: CAST to SMALLINT. This engine converts to INTEGER / BIGINT / REAL / DOUBLE — the four targets its cast kernels reach from every numeric source — and refuses every other target BY NAME rather than approximating it with the nearest one: a CAST that answered a number of the wrong type would be a wrong answer with a success code."
     )
     _check(
-        "SELECT TRY_CAST(k AS INTEGER) FROM t",
-        "ERR: SQL not supported: TRY_CAST. Its contract is to answer NULL where the cast fails, so a gap in the underlying cast becomes an INVISIBLE wrong answer rather than an error. Two known ones: TRY_CAST('3.5' AS BIGINT) is 4 in DuckDB v1.5.3 and would be NULL here (`cast_string_to_int64` in kernels parses an integer spelling only), and TRY_CAST(<INT64_MIN> AS INTEGER) is NULL there and would not be here (`eval_cast`, the integer cast in column_kernels, has no null-on-overflow arm). Use CAST(x AS INTEGER), which refuses loudly instead."
+        "SELECT CAST(s AS BIGINT) AS a, CAST(s AS INTEGER) AS b, CAST(s AS DOUBLE) AS c, CAST(s AS REAL) AS d, CAST('3.5' AS BIGINT) AS e, s::BIGINT AS f FROM t",
+        "Project(exprs=[Alias(Cast(ColRef(s), int64), \"a\"), Alias(Cast(ColRef(s), int32), \"b\"), Alias(Cast(ColRef(s), float64), \"c\"), Alias(Cast(ColRef(s), float32), \"d\"), Alias(Cast(Literal(ScalarValue(utf8, \"3.5\")), int64), \"e\"), Alias(Cast(ColRef(s), int64), \"f\")])\n"
+        "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+
+
+def test_try_cast_carries_the_try_flag() raises:
+    """TRY_CAST binds the cast CAST would bind, with the TRY flag on the cast
+    that can fail: over a string, a float, BIGINT -> INTEGER (the outer,
+    narrowing cast of the two) and the widening casts that cannot fail."""
+    _check(
+        "SELECT TRY_CAST(s AS BIGINT) AS a, TRY_CAST(s AS INTEGER) AS b, TRY_CAST(s AS DOUBLE) AS c, TRY_CAST(s AS REAL) AS d, TRY_CAST('x' AS BIGINT) AS e FROM t",
+        "Project(exprs=[Alias(Cast(ColRef(s), int64, try), \"a\"), Alias(Cast(ColRef(s), int32, try), \"b\"), Alias(Cast(ColRef(s), float64, try), \"c\"), Alias(Cast(ColRef(s), float32, try), \"d\"), Alias(Cast(Literal(ScalarValue(utf8, \"x\")), int64, try), \"e\")])\n"
+        "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
     )
     _check(
-        "SELECT CAST(s AS BIGINT) FROM t",
-        "ERR: SQL not supported: CAST from a STRING to BIGINT. What is refused is the ROUNDING: DuckDB v1.5.3 answers 4 for CAST('3.5' AS BIGINT) and 3 for CAST('2.5' AS BIGINT), rounding half AWAY FROM ZERO — a third model, different again from the half-to-even it uses for CAST(<double> AS BIGINT) — and `cast_string_to_int64` in kernels parses an integer spelling only, so serving this would raise where DuckDB answers a number. Convert in your application, or cast a numeric column instead."
+        "SELECT TRY_CAST(k AS INTEGER) AS a, TRY_CAST(v AS BIGINT) AS b, TRY_CAST(v AS REAL) AS c, TRY_CAST(i32 AS BIGINT) AS d, TRY_CAST(k AS DOUBLE) AS e, TRY_CAST(f32 AS INTEGER) AS f FROM t",
+        "Project(exprs=[Alias(Cast(Cast(ColRef(k), float64), int32, try), \"a\"), Alias(Cast(ColRef(v), int64, try), \"b\"), Alias(Cast(ColRef(v), float32, try), \"c\"), Alias(Cast(ColRef(i32), int64, try), \"d\"), Alias(Cast(ColRef(k), float64, try), \"e\"), Alias(Cast(ColRef(f32), int32, try), \"f\")])\n"
+        "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+
+
+def test_try_cast_refusals() raises:
+    """TRY_CAST over a DECIMAL is refused by name: its casts raise on a value
+    out of range where TRY_CAST answers NULL. A temporal operand keeps the
+    CAST refusal."""
+    _check(
+        "SELECT TRY_CAST(dc AS INTEGER) FROM t",
+        "ERR: SQL not supported: TRY_CAST from a DECIMAL value to INTEGER. TRY_CAST answers NULL where the cast fails, and the cast from this operand has no NULL-on-failure form here: a value out of range would raise instead. Use CAST(x AS INTEGER), which raises on the same rows, or TRY_CAST a STRING, a float or an integer operand."
     )
     _check(
-        "SELECT CAST('3' AS BIGINT) FROM t",
-        "ERR: SQL not supported: CAST from a STRING to BIGINT. What is refused is the ROUNDING: DuckDB v1.5.3 answers 4 for CAST('3.5' AS BIGINT) and 3 for CAST('2.5' AS BIGINT), rounding half AWAY FROM ZERO — a third model, different again from the half-to-even it uses for CAST(<double> AS BIGINT) — and `cast_string_to_int64` in kernels parses an integer spelling only, so serving this would raise where DuckDB answers a number. Convert in your application, or cast a numeric column instead."
+        "SELECT TRY_CAST(d AS BIGINT) FROM t",
+        "ERR: SQL not supported: CAST from a date32 value to BIGINT. DuckDB v1.5.3 has no cast from a DATE, TIME, TIMESTAMP or INTERVAL to a number (it raises `Conversion Error: Unimplemented type for cast`, and TRY_CAST answers NULL); this engine would answer the value's stored epoch count. For a day count write date_diff('day', DATE '1970-01-01', <date>)."
     )
+
+
+def test_cast_temporal_refusals() raises:
     _check(
         "SELECT CAST(d AS BIGINT) FROM t",
         "ERR: SQL not supported: CAST from a date32 value to BIGINT. DuckDB v1.5.3 has no cast from a DATE, TIME, TIMESTAMP or INTERVAL to a number (it raises `Conversion Error: Unimplemented type for cast`, and TRY_CAST answers NULL); this engine would answer the value's stored epoch count. For a day count write date_diff('day', DATE '1970-01-01', <date>)."
@@ -318,9 +346,13 @@ def test_make_timestamp() raises:
         "Project(exprs=[Alias(Cast(Literal(ScalarValue(int64, 1)), int64, arrow=timestamp[us]), \"a\"), Alias(Cast(Cast(ColRef(k), int64, arrow=timestamp[ms]), int64, arrow=timestamp[us]), \"b\"), Alias(Cast(Cast(ColRef(i32), int64), int64, arrow=timestamp[ns]), \"c\")])\n"
         "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
     )
+    # The six-argument overload computes the instant from its parts
+    # (sql_bind_civil; tested there): constants fold to DuckDB's
+    # `epoch_us(make_timestamp(2024, 10, 4, 12, 0, 0.0))`.
     _check(
         "SELECT make_timestamp(2024, 10, 4, 12, 0, 0.0) FROM t",
-        "ERR: SQL not supported: the SIX-ARGUMENT `make_timestamp(year, month, day, hour, minute, seconds)` MINTS A TEMPORAL VALUE from CALENDAR COMPONENTS, and THE MISSING PRIMITIVE IS CIVIL-CALENDAR-TO-DAYS — month lengths and the Gregorian leap rule — which no `EXPR_*` tag or binder desugar in this engine computes. THE ONE-ARGUMENT OVERLOAD OF THE SAME NAME IS SERVED, and the difference is not arity for its own sake: `make_timestamp(<n>)` is a MICROSECOND COUNT SINCE 1970-01-01 (measured DuckDB v1.5.5: `make_timestamp(1)` is `1970-01-01 00:00:00.000001`), i.e. a temporal quantity that only has to be LABELLED, while the six-argument form has to be COMPUTED. DO NOT 'FIX' THIS BY LOWERING IT TO THE SAME RELABEL: that reinterprets the YEAR as a microsecond count and answers a wrong instant with a success code. Spell the instant as a microsecond count, or use a TIMESTAMP literal."
+        "Project(exprs=[Literal(ScalarValue(timestamp[us], 1728043200000000))])\n"
+        "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
     )
     _check(
         "SELECT make_timestamp(v) FROM t",
@@ -328,11 +360,11 @@ def test_make_timestamp() raises:
     )
     _check(
         "SELECT make_timestamp(k, k) FROM t",
-        "ERR: SQL bind error: `make_timestamp` takes exactly ONE argument here — an INTEGER tick count since 1970-01-01 — but got 2. (DuckDB v1.5.5 also gives `make_timestamp` a six-argument calendar overload; this engine refuses that one by name, because it needs civil-calendar arithmetic this engine does not have.)"
+        "ERR: SQL bind error: `make_timestamp` takes exactly ONE argument — an INTEGER tick count since 1970-01-01 (or six: make_timestamp(year, month, day, hour, minute, seconds)) — but got 2."
     )
     _check(
         "SELECT make_timestamp_ms() FROM t",
-        "ERR: SQL bind error: `make_timestamp_ms` takes exactly ONE argument here — an INTEGER tick count since 1970-01-01 — but got 0. (DuckDB v1.5.5 also gives `make_timestamp` a six-argument calendar overload; this engine refuses that one by name, because it needs civil-calendar arithmetic this engine does not have.)"
+        "ERR: SQL bind error: `make_timestamp_ms` takes exactly ONE argument — an INTEGER tick count since 1970-01-01 — but got 0."
     )
 
 

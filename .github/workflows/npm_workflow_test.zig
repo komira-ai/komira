@@ -7,32 +7,50 @@
 //!  - the triggers: `on:` is exactly a push to main with the documentation paths ignored; a pull request, a
 //!    pull_request_target, a merge group, a schedule or a manual run anywhere in it is red;
 //!  - the top-level `permissions` is `{}`, so a job holds only what it names;
-//!  - the jobs are exactly `build`, `test`, `build-macos-arm64`, `publish` and `smoke`, each on the hosted
-//!    runner ubuntu-24.04;
+//!  - the jobs are exactly `build`, `test`, `build-macos-arm64`, `publish`, `smoke`, `staged-test`,
+//!    `staged-test-macos-arm64` and `promote`, each on the hosted runner ubuntu-24.04;
 //!  - each job's exact `if:` (a push to main; for `publish` also `build` and `test` passed and the gate's
-//!    output `true`, and for `smoke` the publish passed, whatever the macOS job did), its exact `needs`
-//!    (`test` and `build-macos-arm64` need `build`, `publish` needs those three, `smoke` needs `build` and
-//!    `publish`), its environment (`build` for the three farm jobs, `npm` for `publish` alone,
-//!    none for `smoke`) and its exact permissions (`contents: read` and `id-token: write` for the farm jobs
-//!    and `publish`, `{}` for `smoke`);
+//!    output `true`; for `smoke` and `staged-test` the publish passed, whatever the macOS job did; for
+//!    `staged-test-macos-arm64` the publish and the macOS job passed; for `promote` the publish, the smoke and
+//!    both staged tests passed), its exact `needs` (`test` and `build-macos-arm64` need `build`, `publish`
+//!    needs those three, `smoke` and `staged-test` need `build` and `publish`, `staged-test-macos-arm64` also
+//!    `build-macos-arm64`, `promote` the publish, the smoke and both staged tests), its environment (`build`
+//!    for the five farm jobs, `npm` for `publish` and `promote` alone, none for `smoke`) and its exact
+//!    permissions (`contents: read` and `id-token: write` for the farm jobs, `publish` and `promote`, `{}` for
+//!    `smoke`);
 //!  - the macOS package: `publish` takes the set with the macOS package exactly when `build-macos-arm64`
 //!    succeeded, and the set without it otherwise, and hands that choice on as its output `set`, which
 //!    `smoke` downloads (so a re-run cannot point the smoke at another set); only that job keeps that set, after
-//!    its install test (//node:install_test_macos_arm64) and then the set's build, with no step it may skip or
-//!    pass over (no `continue-on-error`, no step condition but the `always()` of Stop buck2): so the main
-//!    package names the macOS package only when its install test passed;
+//!    its install test (//node:install_test_macos_arm64) and the run of the TypeScript examples against it
+//!    installed from a registry (//node/docs/tasks:install_from_registry_macos_arm64), both on the farm's macOS
+//!    workers, and then the set's build, with no step it may skip or pass over (no `continue-on-error`, no step
+//!    condition but the `always()` of Stop buck2): so the main package names the macOS package only when both
+//!    passed;
+//!  - the examples on Linux: `test`, which the publish needs, runs the TypeScript examples against the package
+//!    installed from a registry (//node/docs/tasks:install_from_registry) from the build job's stamp;
 //!  - the gate: `build` reads release/npm_publish.txt with `npm_smoke gate` in the step `gate`, and its output
 //!    `publish` is that step's, so the publish cannot run while the file says off;
 //!  - the publish: `publish` is the only job that runs `npm_smoke publish`, with the set the build kept, and it
 //!    has no checkout, no farm and no build; no other job names the publish command, and `smoke` holds no
 //!    identity and reaches no farm;
+//!  - the staging: `staged-test` and `staged-test-macos-arm64` download the set the publish took, run
+//!    `npm_smoke fetch` into node/docs/tasks/npmjs and then build //node/docs/tasks:install_from_npmjs (the macOS
+//!    one //node/docs/tasks:install_from_npmjs_macos_arm64 for darwin-arm64), in that order, with no step they
+//!    may skip or pass over; `promote` is the only job that runs `npm_smoke promote`, with the set the publish
+//!    took, and it has no checkout, no farm and no build;
 //!  - no token: no line outside a comment names NPM_TOKEN, NODE_AUTH_TOKEN, an npm auth token or `secrets`.
 //! Each defect is written into the real text and must be refused with its exact message.
 
 const std = @import("std");
 const t = std.testing;
 
-const JOBS = [_][]const u8{ "build", "test", "build-macos-arm64", "publish", "smoke" };
+const JOBS = [_][]const u8{ "build", "test", "build-macos-arm64", "publish", "smoke", "staged-test", "staged-test-macos-arm64", "promote" };
+
+/// The jobs as a refusal lists them.
+const JOBS_TEXT = "build, test, build-macos-arm64, publish, smoke, staged-test, staged-test-macos-arm64, promote";
+
+const STAGED_JOB = "staged-test";
+const STAGED_MAC_JOB = "staged-test-macos-arm64";
 
 const MACOS_JOB = "build-macos-arm64";
 
@@ -48,6 +66,10 @@ const ON_BLOCK = [_][]const u8{
 const PUSH_GATE = "    if: github.ref == 'refs/heads/main' && github.event_name == 'push'";
 const PUBLISH_GATE = "    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.build.result == 'success' && needs.test.result == 'success' && needs.build.outputs.publish == 'true' }}";
 const SMOKE_GATE = "    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.publish.result == 'success' && needs.build.outputs.publish == 'true' }}";
+/// The Linux staged test runs when the smoke does: after the publish passed, whatever the macOS job did.
+const STAGED_GATE = SMOKE_GATE;
+const STAGED_MAC_GATE = "    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.publish.result == 'success' && needs.build-macos-arm64.result == 'success' && needs.build.outputs.publish == 'true' }}";
+const PROMOTE_GATE = "    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.publish.result == 'success' && needs.smoke.result == 'success' && needs.staged-test.result == 'success' && needs.staged-test-macos-arm64.result == 'success' && needs.build.outputs.publish == 'true' }}";
 const RUNNER = "    runs-on: ubuntu-24.04";
 
 const FARM_PERMISSIONS = [_][]const u8{ "    permissions:", "      contents: read", "      id-token: write" };
@@ -67,12 +89,24 @@ const SET_OUTPUT = "      set: " ++ CHOICE;
 const SMOKE_SET = "          name: ${{ needs.publish.outputs.set }}";
 /// The macOS job's install test, the set it then builds, and the artifact it keeps, in that order.
 const MAC_INSTALL_TEST = "          args: build --target-platforms komira//tools/build/platforms:darwin-arm64 -c komira_release.mac_tree=true -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node:install_test_macos_arm64";
+/// The run of the TypeScript examples against the macOS package installed from a registry, in the install
+/// test's configuration.
+const MAC_EXAMPLES = "          args: build --target-platforms komira//tools/build/platforms:darwin-arm64 -c komira_release.mac_tree=true -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks:install_from_registry_macos_arm64";
+/// The same on Linux, in the test job.
+const LINUX_EXAMPLES = "          args: build -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks:install_from_registry";
 const MAC_SET_BUILD = "          args: build -c komira_release.mac_tree=true -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} -c komira.release_revision=${{ github.sha }} -c komira.release_run_id=gh-${{ github.run_id }} -c komira.release_attempt=${{ github.run_attempt }} //release:npm_packages_macos_arm64 --out ${{ runner.temp }}/npm/macos-set";
 const MAC_KEEP = "          name: npm-set-macos-arm64-${{ github.sha }}";
 const MAC_SET_WORD = "npm-set-macos-arm64-";
 const STOP_STEP = "      - name: Stop buck2";
 const STOP_IF = "        if: always()";
 const SMOKE_WORD = "npm_smoke\" smoke";
+/// The download of the staged version from the registry, and the run of the examples against it, in each staged
+/// test; the promotion.
+const FETCH_RUN = "        run: '\"$RUNNER_TEMP/npm/tools/npm_smoke\" fetch --set \"$RUNNER_TEMP/npm/set/npm_set.json\" --node \"$RUNNER_TEMP/npm/tools/node/bin/node\" --npm \"$RUNNER_TEMP/npm/tools/npm\" --work \"$RUNNER_TEMP/npm/fetch\" --out \"$GITHUB_WORKSPACE/node/docs/tasks/npmjs\" --attempts 5 --delay 30'";
+const STAGED_EXAMPLES = "          args: build //node/docs/tasks:install_from_npmjs";
+const STAGED_MAC_EXAMPLES = "          args: build --target-platforms komira//tools/build/platforms:darwin-arm64 -c komira_release.mac_tree=true //node/docs/tasks:install_from_npmjs_macos_arm64";
+const PROMOTE_RUN = "        run: '\"$RUNNER_TEMP/npm/tools/npm_smoke\" promote --set \"$RUNNER_TEMP/npm/set/npm_set.json\" --node \"$RUNNER_TEMP/npm/tools/node/bin/node\" --npm \"$RUNNER_TEMP/npm/tools/npm\" --work \"$RUNNER_TEMP/npm/promote\"'";
+const PROMOTE_WORD = "npm_smoke\" promote";
 
 /// Words no line outside a comment may hold: a token, a secret, a trigger of another event.
 const BANNED = [_][]const u8{ "NPM_TOKEN", "NODE_AUTH_TOKEN", "_authToken", "secrets", "pull_request", "merge_group", "workflow_dispatch", "schedule", "self-hosted" };
@@ -98,6 +132,9 @@ const WANT = [_]Want{
     .{ .name = MACOS_JOB, .needs = "    needs: build", .gate = PUSH_GATE, .environment = "build", .permissions = &FARM_PERMISSIONS, .permissions_text = "contents: read and id-token: write", .farmless = false },
     .{ .name = "publish", .needs = "    needs: [build, test, build-macos-arm64]", .gate = PUBLISH_GATE, .environment = "npm", .permissions = &FARM_PERMISSIONS, .permissions_text = "contents: read and id-token: write", .farmless = true },
     .{ .name = "smoke", .needs = "    needs: [build, publish]", .gate = SMOKE_GATE, .environment = null, .permissions = &NO_PERMISSIONS, .permissions_text = "{}", .farmless = true },
+    .{ .name = STAGED_JOB, .needs = "    needs: [build, publish]", .gate = STAGED_GATE, .environment = "build", .permissions = &FARM_PERMISSIONS, .permissions_text = "contents: read and id-token: write", .farmless = false },
+    .{ .name = STAGED_MAC_JOB, .needs = "    needs: [build, build-macos-arm64, publish]", .gate = STAGED_MAC_GATE, .environment = "build", .permissions = &FARM_PERMISSIONS, .permissions_text = "contents: read and id-token: write", .farmless = false },
+    .{ .name = "promote", .needs = "    needs: [build, publish, smoke, staged-test, staged-test-macos-arm64]", .gate = PROMOTE_GATE, .environment = "npm", .permissions = &FARM_PERMISSIONS, .permissions_text = "contents: read and id-token: write", .farmless = true },
 };
 
 fn isComment(line: []const u8) bool {
@@ -197,13 +234,32 @@ fn indexOfLine(lines: []const []const u8, exact: []const u8) ?usize {
 fn macosRefusal(job: []const []const u8) ?[]const u8 {
     const tested = indexOfLine(job, MAC_INSTALL_TEST) orelse return "npm.yml: build-macos-arm64 does not run the macOS install test (//node:install_test_macos_arm64) on the farm's macOS workers";
     const built = indexOfLine(job, MAC_SET_BUILD) orelse return "npm.yml: build-macos-arm64 does not build //release:npm_packages_macos_arm64 from the build job's stamp";
+    const examples = indexOfLine(job, MAC_EXAMPLES) orelse return "npm.yml: build-macos-arm64 does not run the TypeScript examples against the macOS package installed from a registry (//node/docs/tasks:install_from_registry_macos_arm64) on the farm's macOS workers";
     const kept = indexOfLine(job, MAC_KEEP) orelse return "npm.yml: build-macos-arm64 does not keep the set with the macOS package";
     if (!(tested < built and built < kept)) return "npm.yml: build-macos-arm64 keeps the set with the macOS package before its install test passed: the install test, the set's build and the artifact are in that order";
+    if (!(examples < built)) return "npm.yml: build-macos-arm64 builds the set with the macOS package before the TypeScript examples passed against it: the examples run before the set's build";
     if (mentions(job, "continue-on-error")) return "npm.yml: build-macos-arm64 has continue-on-error: a failed install test would leave the job green and the set kept";
     for (job, 0..) |line, i| {
         if (indentOf(line) < 6 or !std.mem.startsWith(u8, std.mem.trimLeft(u8, line, " "), "if:")) continue;
         if (!(std.mem.eql(u8, line, STOP_IF) and i > 0 and std.mem.eql(u8, job[i - 1], STOP_STEP)))
             return "npm.yml: a step of build-macos-arm64 has a condition: only Stop buck2 runs always(), and no step of the install test or the set is skipped";
+    }
+    return null;
+}
+
+/// Null if staged test `name` downloads the set the publish took, then the staged version from the registry, and
+/// then builds `examples` (its target, the label as `what` names it) with no step it may skip or pass over, else
+/// the refusal.
+fn stagedRefusal(ar: std.mem.Allocator, job: []const []const u8, name: []const u8, examples: []const u8, what: []const u8) !?[]const u8 {
+    if (!has(job, SMOKE_SET)) return try std.fmt.allocPrint(ar, "npm.yml: {s} does not download the set the publish took (needs.publish.outputs.set)", .{name});
+    const fetched = indexOfLine(job, FETCH_RUN) orelse return try std.fmt.allocPrint(ar, "npm.yml: {s} does not download the staged version from the registry into node/docs/tasks/npmjs with npm_smoke fetch", .{name});
+    const ran = indexOfLine(job, examples) orelse return try std.fmt.allocPrint(ar, "npm.yml: {s} does not run the TypeScript examples against the staged version ({s})", .{ name, what });
+    if (!(fetched < ran)) return try std.fmt.allocPrint(ar, "npm.yml: {s} runs the examples before it downloaded the staged version", .{name});
+    if (mentions(job, "continue-on-error")) return try std.fmt.allocPrint(ar, "npm.yml: {s} has continue-on-error: a failed example would leave the job green and the version promoted", .{name});
+    for (job, 0..) |line, i| {
+        if (indentOf(line) < 6 or !std.mem.startsWith(u8, std.mem.trimLeft(u8, line, " "), "if:")) continue;
+        if (!(std.mem.eql(u8, line, STOP_IF) and i > 0 and std.mem.eql(u8, job[i - 1], STOP_STEP)))
+            return try std.fmt.allocPrint(ar, "npm.yml: a step of {s} has a condition: only Stop buck2 runs always(), and no step of the download or the examples is skipped", .{name});
     }
     return null;
 }
@@ -225,7 +281,7 @@ pub fn check(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     if (!sameLines(perms, &.{"permissions: {}"})) return "npm.yml: the top-level permissions are not {}";
 
     const names = try jobNames(ar, text);
-    if (!sameLines(names, &JOBS)) return try std.fmt.allocPrint(ar, "npm.yml: the jobs are {s}, not build, test, build-macos-arm64, publish, smoke", .{try std.mem.join(ar, ", ", names)});
+    if (!sameLines(names, &JOBS)) return try std.fmt.allocPrint(ar, "npm.yml: the jobs are {s}, not " ++ JOBS_TEXT, .{try std.mem.join(ar, ", ", names)});
 
     for (WANT) |w| {
         const job = (try jobLines(ar, text, w.name)).?;
@@ -253,6 +309,10 @@ pub fn check(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
             if (!has(job, PUBLISH_RUN)) return "npm.yml: publish does not run npm_smoke publish on the set the build kept";
         } else if (runs_publish) return try std.fmt.allocPrint(ar, "npm.yml: {s} runs npm_smoke publish: only the job publish publishes", .{w.name});
         if (std.mem.eql(u8, w.name, "smoke") and !mentions(job, SMOKE_WORD)) return "npm.yml: smoke does not run npm_smoke smoke";
+        if (std.mem.eql(u8, w.name, "promote")) {
+            if (!has(job, PROMOTE_RUN)) return "npm.yml: promote does not run npm_smoke promote on the set the publish took";
+            if (!has(job, SMOKE_SET)) return "npm.yml: promote does not download the set the publish took (needs.publish.outputs.set)";
+        } else if (mentions(job, PROMOTE_WORD)) return try std.fmt.allocPrint(ar, "npm.yml: {s} runs npm_smoke promote: only the job promote moves latest", .{w.name});
         // the set with the macOS package: taken by the publish and the smoke exactly when the macOS job
         // succeeded, and kept by that job alone
         const takes = std.mem.eql(u8, w.name, "publish");
@@ -265,6 +325,9 @@ pub fn check(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
         }
     }
     if (macosRefusal((try jobLines(ar, text, MACOS_JOB)).?)) |why| return why;
+    if (!has((try jobLines(ar, text, "test")).?, LINUX_EXAMPLES)) return "npm.yml: test does not run the TypeScript examples against the package installed from a registry (//node/docs/tasks:install_from_registry) from the build job's stamp";
+    if (try stagedRefusal(ar, (try jobLines(ar, text, STAGED_JOB)).?, STAGED_JOB, STAGED_EXAMPLES, "//node/docs/tasks:install_from_npmjs")) |why| return why;
+    if (try stagedRefusal(ar, (try jobLines(ar, text, STAGED_MAC_JOB)).?, STAGED_MAC_JOB, STAGED_MAC_EXAMPLES, "//node/docs/tasks:install_from_npmjs_macos_arm64 for darwin-arm64")) |why| return why;
 
     // the gate: the build job's output `publish` is the gate step's, which reads the committed file
     const build = (try jobLines(ar, text, "build")).?;
@@ -352,13 +415,17 @@ test "a trigger other than the push to main, or top-level permissions other than
     try expectRefused(ar, try edit(ar, text, "\npermissions: {}\n", "\npermissions:\n  contents: read\n"), "npm.yml: the top-level permissions are not {}");
 }
 
-test "the jobs are exactly build, test, build-macos-arm64, publish and smoke, each on the hosted runner" {
+test "the jobs are exactly build, test, build-macos-arm64, publish, smoke, staged-test, staged-test-macos-arm64 and promote, each on the hosted runner" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const ar = arena.allocator();
     const text = try read(ar);
-    try expectRefused(ar, try std.fmt.allocPrint(ar, "{s}\n  stage:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n", .{text}), "npm.yml: the jobs are build, test, build-macos-arm64, publish, smoke, stage, not build, test, build-macos-arm64, publish, smoke");
-    try expectRefused(ar, try edit(ar, text, "\n  smoke:\n", "\n  smoke-registry:\n"), "npm.yml: the jobs are build, test, build-macos-arm64, publish, smoke-registry, not build, test, build-macos-arm64, publish, smoke");
+    try expectRefused(ar, try std.fmt.allocPrint(ar, "{s}\n  stage:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n", .{text}), "npm.yml: the jobs are " ++ JOBS_TEXT ++ ", stage, not " ++ JOBS_TEXT);
+    try expectRefused(ar, try edit(ar, text, "\n  smoke:\n", "\n  smoke-registry:\n"), "npm.yml: the jobs are build, test, build-macos-arm64, publish, smoke-registry, staged-test, staged-test-macos-arm64, promote, not " ++ JOBS_TEXT);
+    // the promotion dropped: the version would stay on next forever, and a reader would think it released
+    const promote_at = std.mem.indexOf(u8, text, "\n  # The release: `latest` of every package").?;
+    try expectRefused(ar, text[0 .. promote_at + 1], "npm.yml: the jobs are build, test, build-macos-arm64, publish, smoke, staged-test, staged-test-macos-arm64, not " ++ JOBS_TEXT);
+    try expectRefused(ar, try editJob(ar, text, STAGED_MAC_JOB, RUNNER ++ "\n", "    runs-on: macos-15\n"), "npm.yml: staged-test-macos-arm64 does not run on the hosted runner ubuntu-24.04");
     try expectRefused(ar, try editJob(ar, text, "publish", RUNNER ++ "\n", "    runs-on: ubuntu-latest\n"), "npm.yml: publish does not run on the hosted runner ubuntu-24.04");
     try expectRefused(ar, try editJob(ar, text, "build", RUNNER ++ "\n", "    runs-on: [self-hosted, linux]\n"), try banned(ar, text, RUNNER, "self-hosted"));
     // the macOS job on a hosted Mac: the farm's Macs build it, reached from the Linux runner
@@ -451,7 +518,8 @@ test "the macOS job keeps its set only after its install test passed on the farm
     // the install test left out, or another target in its place
     try expectRefused(ar, try editJob(ar, text, MACOS_JOB, " //node:install_test_macos_arm64\n", " //node:package_macos_arm64\n"), "npm.yml: build-macos-arm64 does not run the macOS install test (//node:install_test_macos_arm64) on the farm's macOS workers");
     // built for the Linux platform: the install test would not run on a Mac
-    try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "args: build --target-platforms komira//tools/build/platforms:darwin-arm64 -c", "args: build -c"), "npm.yml: build-macos-arm64 does not run the macOS install test (//node:install_test_macos_arm64) on the farm's macOS workers");
+    const linux_line = try std.mem.replaceOwned(u8, ar, MAC_INSTALL_TEST, "--target-platforms komira//tools/build/platforms:darwin-arm64 ", "");
+    try expectRefused(ar, try editJob(ar, text, MACOS_JOB, MAC_INSTALL_TEST ++ "\n", try std.mem.concat(ar, u8, &.{ linux_line, "\n" })), "npm.yml: build-macos-arm64 does not run the macOS install test (//node:install_test_macos_arm64) on the farm's macOS workers");
     // the set from another stamp, and no set kept
     try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "-c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} -c komira.release_revision", "-c komira.release_revision"), "npm.yml: build-macos-arm64 does not build //release:npm_packages_macos_arm64 from the build job's stamp");
     try expectRefused(ar, try editJob(ar, text, MACOS_JOB, MAC_KEEP ++ "\n", "          name: npm-macos-${{ github.sha }}\n"), "npm.yml: build-macos-arm64 does not keep the set with the macOS package");
@@ -468,6 +536,38 @@ test "the macOS job keeps its set only after its install test passed on the farm
     try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "      - name: the install test of the macOS package on each pinned Node.js, on the farm's macOS workers\n", "      - name: the install test of the macOS package on each pinned Node.js, on the farm's macOS workers\n        continue-on-error: true\n"), "npm.yml: build-macos-arm64 has continue-on-error: a failed install test would leave the job green and the set kept");
     try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "      - name: the install test of the macOS package on each pinned Node.js, on the farm's macOS workers\n", "      - name: the install test of the macOS package on each pinned Node.js, on the farm's macOS workers\n        if: false\n"), "npm.yml: a step of build-macos-arm64 has a condition: only Stop buck2 runs always(), and no step of the install test or the set is skipped");
     try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "      - name: build the npm packages with the macOS package\n", "      - name: build the npm packages with the macOS package\n        if: always()\n"), "npm.yml: a step of build-macos-arm64 has a condition: only Stop buck2 runs always(), and no step of the install test or the set is skipped");
+}
+
+test "the macOS job builds its set only after the TypeScript examples passed against the macOS package installed from a registry" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const text = try read(ar);
+    const left_out = "npm.yml: build-macos-arm64 does not run the TypeScript examples against the macOS package installed from a registry (//node/docs/tasks:install_from_registry_macos_arm64) on the farm's macOS workers";
+    // the examples left out, another target in their place, or built for the Linux platform
+    try expectRefused(ar, try editJob(ar, text, MACOS_JOB, " //node/docs/tasks:install_from_registry_macos_arm64\n", " //node/docs/tasks:install_from_registry\n"), left_out);
+    try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "args: build --target-platforms komira//tools/build/platforms:darwin-arm64 -c komira_release.mac_tree=true -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks", "args: build -c komira_release.mac_tree=true -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks"), left_out);
+    // the examples from no stamp: they would install other bytes than the set's
+    try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "-c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks:install_from_registry_macos_arm64", "//node/docs/tasks:install_from_registry_macos_arm64"), left_out);
+    // the examples' step moved after the set's build
+    const job = try jobText(text, MACOS_JOB);
+    const ex_at = std.mem.indexOf(u8, job, "      # The catalogue's TypeScript examples against the same packages").?;
+    const set_at = std.mem.indexOf(u8, job, "      - name: build the npm packages with the macOS package").?;
+    const keep_at = std.mem.indexOf(u8, job, "      - name: the directory holds the set with the macOS package, stamped").?;
+    const moved = try std.mem.concat(ar, u8, &.{ job[0..ex_at], job[set_at..keep_at], job[ex_at..set_at], job[keep_at..] });
+    try expectRefused(ar, try std.mem.replaceOwned(u8, ar, text, job, moved), "npm.yml: build-macos-arm64 builds the set with the macOS package before the TypeScript examples passed against it: the examples run before the set's build");
+    // the examples passed over
+    try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "      - name: the TypeScript examples against the macOS package installed by name from a registry, on the farm's macOS workers\n", "      - name: the TypeScript examples against the macOS package installed by name from a registry, on the farm's macOS workers\n        if: false\n"), "npm.yml: a step of build-macos-arm64 has a condition: only Stop buck2 runs always(), and no step of the install test or the set is skipped");
+}
+
+test "the test job, which the publish needs, runs the TypeScript examples against the package installed from a registry" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const text = try read(ar);
+    const left_out = "npm.yml: test does not run the TypeScript examples against the package installed from a registry (//node/docs/tasks:install_from_registry) from the build job's stamp";
+    try expectRefused(ar, try editJob(ar, text, "test", " //node/docs/tasks:install_from_registry\n", " //node/docs/tasks:examples\n"), left_out);
+    try expectRefused(ar, try editJob(ar, text, "test", "-c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks:install_from_registry\n", "//node/docs/tasks:install_from_registry\n"), left_out);
 }
 
 test "only the publish job publishes, and it and the smoke have no checkout, no farm and no build" {
@@ -521,4 +621,79 @@ fn bannedAt(ar: std.mem.Allocator, n: usize, word: []const u8) ![]const u8 {
 /// The refusal of a line naming `word` written where the line `at` of the real text was.
 fn banned(ar: std.mem.Allocator, text: []const u8, at: []const u8, word: []const u8) ![]const u8 {
     return bannedAt(ar, lineStarting(text, at), word);
+}
+
+test "the staged tests run when the publish passed, the macOS one also only when the macOS job did, and promote only after both and the smoke" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const text = try read(ar);
+    const promote_refused = "npm.yml: the condition of promote is not `" ++ PROMOTE_GATE[4..] ++ "`";
+    // the promotion after a failed smoke, staged test or macOS staged test, or with the macOS one skipped
+    try expectRefused(ar, try editJob(ar, text, "promote", " && needs.smoke.result == 'success'", ""), promote_refused);
+    try expectRefused(ar, try editJob(ar, text, "promote", " && needs.staged-test.result == 'success'", ""), promote_refused);
+    try expectRefused(ar, try editJob(ar, text, "promote", " && needs.staged-test-macos-arm64.result == 'success'", ""), promote_refused);
+    try expectRefused(ar, try editJob(ar, text, "promote", "needs.staged-test-macos-arm64.result == 'success'", "needs.staged-test-macos-arm64.result != 'failure'"), promote_refused);
+    try expectRefused(ar, try editJob(ar, text, "promote", PROMOTE_GATE ++ "\n", "    if: always()\n"), promote_refused);
+    // the promotion not waiting for a staged test, or for the smoke
+    try expectRefused(ar, try editJob(ar, text, "promote", "    needs: [build, publish, smoke, staged-test, staged-test-macos-arm64]\n", "    needs: [build, publish, smoke, staged-test]\n"), "npm.yml: promote does not have `needs: [build, publish, smoke, staged-test, staged-test-macos-arm64]`");
+    try expectRefused(ar, try editJob(ar, text, "promote", "    needs: [build, publish, smoke, staged-test, staged-test-macos-arm64]\n", "    needs: [build, publish, staged-test, staged-test-macos-arm64]\n"), "npm.yml: promote does not have `needs: [build, publish, smoke, staged-test, staged-test-macos-arm64]`");
+    // the macOS staged test without the macOS job's success: the set the publish took names no macOS package
+    try expectRefused(ar, try editJob(ar, text, STAGED_MAC_JOB, " && needs.build-macos-arm64.result == 'success'", ""), "npm.yml: the condition of staged-test-macos-arm64 is not `" ++ STAGED_MAC_GATE[4..] ++ "`");
+    try expectRefused(ar, try editJob(ar, text, STAGED_MAC_JOB, "    needs: [build, build-macos-arm64, publish]\n", "    needs: [build, publish]\n"), "npm.yml: staged-test-macos-arm64 does not have `needs: [build, build-macos-arm64, publish]`");
+    // the Linux staged test before the publish passed
+    try expectRefused(ar, try editJob(ar, text, STAGED_JOB, " && needs.publish.result == 'success'", ""), "npm.yml: the condition of staged-test is not `" ++ STAGED_GATE[4..] ++ "`");
+    try expectRefused(ar, try editJob(ar, text, STAGED_JOB, "    needs: [build, publish]\n", "    needs: [build, test]\n"), "npm.yml: staged-test does not have `needs: [build, publish]`");
+}
+
+test "promote alone runs in the environment npm beside the publish, and the staged tests hold only the farm's identity" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const text = try read(ar);
+    try expectRefused(ar, try editJob(ar, text, "promote", "    environment: npm\n", "    environment: build\n"), "npm.yml: promote does not run in the environment npm");
+    try expectRefused(ar, try editJob(ar, text, "promote", "      id-token: write\n", ""), "npm.yml: the permissions of promote are not exactly contents: read and id-token: write");
+    try expectRefused(ar, try editJob(ar, text, STAGED_JOB, "    environment: build\n", "    environment: npm\n"), "npm.yml: staged-test does not run in the environment build");
+    try expectRefused(ar, try editJob(ar, text, STAGED_MAC_JOB, "      contents: read\n", "      contents: write\n"), "npm.yml: the permissions of staged-test-macos-arm64 are not exactly contents: read and id-token: write");
+    // no checkout, farm or build in the promotion
+    try expectRefused(ar, try editJob(ar, text, "promote", "    steps:\n", "    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"), "npm.yml: promote names actions/checkout: it has no checkout, no farm and no build");
+    try expectRefused(ar, try editJob(ar, text, "promote", "    steps:\n", "    steps:\n      - uses: ./.github/actions/farm-connect\n"), "npm.yml: promote names farm-connect: it has no checkout, no farm and no build");
+}
+
+test "only promote moves latest, with the set the publish took" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const text = try read(ar);
+    const step = "      - name: promote early\n" ++ PROMOTE_RUN ++ "\n";
+    try expectRefused(ar, try editJob(ar, text, "publish", "      - name: publish the platform packages, then the main package, under the tag next\n", step ++ "      - name: publish the platform packages, then the main package, under the tag next\n"), "npm.yml: publish runs npm_smoke promote: only the job promote moves latest");
+    try expectRefused(ar, try editJob(ar, text, STAGED_JOB, "      - name: Stop buck2\n", step ++ "      - name: Stop buck2\n"), "npm.yml: staged-test runs npm_smoke promote: only the job promote moves latest");
+    try expectRefused(ar, try editJob(ar, text, "promote", PROMOTE_RUN ++ "\n", "        run: npm dist-tag add @komira-ai/komira@0.1.7 latest\n"), "npm.yml: promote does not run npm_smoke promote on the set the publish took");
+    // the promotion of the set without the macOS package, whatever the publish took
+    try expectRefused(ar, try editJob(ar, text, "promote", SMOKE_SET ++ "\n", "          name: npm-set-${{ github.sha }}\n"), "npm.yml: promote does not download the set the publish took (needs.publish.outputs.set)");
+}
+
+test "each staged test downloads the set the publish took and the staged version, then runs the examples against it on the farm" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const text = try read(ar);
+    // another set than the publish's
+    try expectRefused(ar, try editJob(ar, text, STAGED_JOB, SMOKE_SET ++ "\n", "          name: npm-set-${{ github.sha }}\n"), "npm.yml: staged-test does not download the set the publish took (needs.publish.outputs.set)");
+    // no download from the registry: the examples would run on nothing, or on bytes from elsewhere
+    try expectRefused(ar, try editJob(ar, text, STAGED_JOB, FETCH_RUN ++ "\n", "        run: true\n"), "npm.yml: staged-test does not download the staged version from the registry into node/docs/tasks/npmjs with npm_smoke fetch");
+    try expectRefused(ar, try editJob(ar, text, STAGED_MAC_JOB, "--out \"$GITHUB_WORKSPACE/node/docs/tasks/npmjs\"", "--out \"$RUNNER_TEMP/npmjs\""), "npm.yml: staged-test-macos-arm64 does not download the staged version from the registry into node/docs/tasks/npmjs with npm_smoke fetch");
+    // the examples against the tarballs built here, or on Linux in the macOS job
+    try expectRefused(ar, try editJob(ar, text, STAGED_JOB, STAGED_EXAMPLES ++ "\n", "          args: build //node/docs/tasks:install_from_registry\n"), "npm.yml: staged-test does not run the TypeScript examples against the staged version (//node/docs/tasks:install_from_npmjs)");
+    try expectRefused(ar, try editJob(ar, text, STAGED_MAC_JOB, "args: build --target-platforms komira//tools/build/platforms:darwin-arm64 -c komira_release.mac_tree=true //node", "args: build -c komira_release.mac_tree=true //node"), "npm.yml: staged-test-macos-arm64 does not run the TypeScript examples against the staged version (//node/docs/tasks:install_from_npmjs_macos_arm64 for darwin-arm64)");
+    // the examples before the download
+    const job = try jobText(text, STAGED_JOB);
+    const fetch_at = std.mem.indexOf(u8, job, "      - name: download the staged version from the registry by name, held to the set\n").?;
+    const connect_at = std.mem.indexOf(u8, job, "      - uses: ./.github/actions/farm-connect\n").?;
+    const stop_at = std.mem.indexOf(u8, job, STOP_STEP ++ "\n").?;
+    const moved = try std.mem.concat(ar, u8, &.{ job[0..fetch_at], job[connect_at..stop_at], job[fetch_at..connect_at], job[stop_at..] });
+    try expectRefused(ar, try std.mem.replaceOwned(u8, ar, text, job, moved), "npm.yml: staged-test runs the examples before it downloaded the staged version");
+    // a failed example passed over, or a step skipped
+    try expectRefused(ar, try editJob(ar, text, STAGED_JOB, "      - name: the TypeScript examples against the staged version as the registry serves it\n", "      - name: the TypeScript examples against the staged version as the registry serves it\n        continue-on-error: true\n"), "npm.yml: staged-test has continue-on-error: a failed example would leave the job green and the version promoted");
+    try expectRefused(ar, try editJob(ar, text, STAGED_MAC_JOB, "      - name: download the staged version from the registry by name, held to the set\n", "      - name: download the staged version from the registry by name, held to the set\n        if: false\n"), "npm.yml: a step of staged-test-macos-arm64 has a condition: only Stop buck2 runs always(), and no step of the download or the examples is skipped");
 }

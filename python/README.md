@@ -41,8 +41,8 @@ What it needs:
 
 libkomira needs three Mojo runtime libraries, which are Modular's and come
 under Modular's licence. The wheel carries libkomira in `komira/_lib/` and, in `komira/_lib/lib/`,
-its native owner libraries (Linux only: on macOS they are linked into the
-dylib) and those three Mojo runtime libraries, with Modular's licence and
+those three Mojo runtime libraries (the native owners are linked into libkomira, on Linux
+as on macOS, so it is one file), with Modular's licence and
 third-party notices beside komira's own. The Linux wheel also carries, beside
 libkomira, `libkomira_udf_python.so`, the runtime that will run Python UDFs in
 worker processes; no query opens it yet. It requires two other
@@ -70,7 +70,7 @@ import pyarrow.parquet as pq
 import komira
 
 print(komira.__version__)     # the installed version
-print(komira.abi_version())   # the engine's C ABI version: 1010 is 1.10
+print(komira.abi_version())   # the engine's C ABI version: 1017 is 1.17
 
 # A small Parquet file to query: six days of weather in three cities.
 weather = pa.table({
@@ -117,7 +117,7 @@ It prints:
 
 ```text
 0.1.1623
-1010
+1017
 [{'days': 6, 'rain': 9.5}]
 city: string
 days: int64 not null
@@ -165,18 +165,22 @@ package, and each compares what it prints with that file, every line.
     names the file by its absolute path:
     `parquet footer '<path>': no such file, or it cannot be read`.
   - Registering a name again replaces the table.
+  - A URL (`s3://...`, `https://...`) is not a path: it raises
+    `komira.UnsupportedOperation` (`STORAGE_URL_REFUSED`) saying to bind the
+    objects with `add_sql_binding` and `komira.files` and query the name.
 - `register_csv(name, path, *, delimiter=",", header=True, all_varchar=False)`
   registers a CSV file as the table `name`, the table SQL's `read_csv` makes
-  of the same file, and `register_json(name, path)` a newline-delimited JSON
-  file (one object per line), the table `read_json` makes.
+  of the same file, and `register_json(name, path)` a JSON file, the table
+  `read_json` makes.
   - The engine infers the column names and types when the call is made, and
     every later query reads the file with them. An empty CSV field and a JSON
     `null` or missing key read as NULL.
   - `delimiter` is the one ASCII character between fields, and
-    `all_varchar=True` makes every column a string. A table registered with
-    `header=False` raises `KomiraError` when a query reads it: the engine
-    does not name the columns of a file with no header yet.
-  - Paths are taken as `register_parquet` takes them.
+    `all_varchar=True` makes every column a string. With `header=False`
+    every line is a row and the columns are named `column0`, `column1`, ...
+    as DuckDB names them.
+  - Paths are taken as `register_parquet` takes them, and a URL is refused
+    with `STORAGE_URL_REFUSED` as it does there.
   - A missing, empty or unreadable file raises `komira.KomiraError` with the
     engine's message, which names the file. So does a name the session
     already has a table under, in any case, and nothing is registered.
@@ -216,11 +220,14 @@ package, and each compares what it prints with that file, every line.
   Parquet objects of an object store, one key or a glob of keys.
   - `s3://bucket/key` (`s3a://` too) is read with
     `komira.AwsKeys(name, *, key_id, secret, session_token=None)` and a
-    `region`; `az://container/blob` (`abfs://`, `abfss://`) with
-    `komira.AzureKey(name, *, account, key)` or
+    `region`; `gs://bucket/object` (`gcs://` too) with
+    `komira.GcpToken(name, *, token)`, an OAuth access token, over gRPC on
+    TLS, with no `region` or `url_style`; `az://container/blob` (`abfs://`,
+    `abfss://`) with `komira.AzureKey(name, *, account, key)` or
     `komira.AzureSas(name, *, account, sas)`. `endpoint` reaches a store
-    that is not the provider's (`http://` for an emulator, in plaintext), and
-    `url_style` is `"vhost"` or `"path"`, as DuckDB's S3 settings are named.
+    that is not the provider's (`http://` for an S3 or Azure emulator, in
+    plaintext; `https://host[:port]` only for `gs://`), and `url_style` is
+    `"vhost"` or `"path"`, as DuckDB's S3 settings are named.
   - A credential has a name of your choice. Binding seals the credential's
     value on the session under that name, then binds the source, which the
     library is given with the name only; every table bound under that name
@@ -233,13 +240,27 @@ package, and each compares what it prints with that file, every line.
     named refusal: `CredentialsError` for `AMBIENT` on an object store
     (`CREDENTIALS_NOT_FOUND`: the engine does not read the process's own
     identity yet) or a credential the engine refuses, `UnsupportedOperation`
-    for a location no store reads (`STORAGE_URL_REFUSED`: `gs://` among
-    them), `StorageError` for an S3 source with no region, `BindError` for
-    the rest (`ANONYMOUS` or `AwsProfile` on `s3://`, a location ending in
-    `/`, a bucket another table reads with other settings).
+    for a location no store reads (`STORAGE_URL_REFUSED`: `https://` among
+    them) or an `http://` endpoint for `gs://`, `StorageError` for an S3
+    source with no region, `BindError` for the rest (`ANONYMOUS` or
+    `AwsProfile` on `s3://`, `ANONYMOUS`, `GcpServiceAccount` or a region on
+    `gs://`, a location ending in `/`, a bucket another table reads with
+    other settings).
   - A credential of another store than the location's, and a setting or a
     credential other than `AMBIENT` on a local path, raise `ValueError` when
     the source is built.
+  - A source is also what the Parquet readers take: `komira.read_parquet(source)` and
+    `komira.pl.scan_parquet(source)`, local or of an object store. The reader
+    seals the credential and binds the source on the session under a new
+    name, `#frame-source-<n>`. For an object store the frame's plan holds that
+    name, the object keys and the schema, never a credential, an endpoint or
+    a bucket; for a local path it holds the files' paths.
+    `komira.read_csv`, `read_json`, `komira.pl.scan_csv` and `scan_ndjson`
+    read a source of a local path as that path, and refuse one of an object
+    store (`UnsupportedOperation`, `BIND_SOURCE_UNSUPPORTED`: the engine does
+    not read CSV or JSON objects from an object store yet) and one of any
+    other URL, `https://` among them (`STORAGE_URL_REFUSED`). A frame source
+    needs libkomira ABI 1.15.
   - The page [How do I read Parquet or CSV files from S3?](https://github.com/komira-ai/komira/blob/main/python/docs/tasks/31-read-parquet-csv-files-s3/page.md)
     shows a complete program, which the pull request check runs.
 - `Session.sql(query)` runs one SQL statement over the session's tables and
@@ -353,12 +374,20 @@ answer's schema is read; neither on `import komira`.
 A DataFrame is a lazy plan: no verb runs a query, `materialize()` (pandas-shaped,
 `komira.read_parquet`) and `collect()` (polars-shaped, `komira.pl`) encode the
 plan and run it through the engine's plan entry, which takes no SQL, and the
-answer is a `Result`. Each thing a DataFrame can do has a page, with its
+answer is a `Result`. Both run the plan under a run handle, as `Session.sql`
+runs a query: Ctrl-C cancels it, and `progress=callback` is given the plan
+segments, as above. Each thing a DataFrame can do has a page, with its
 examples, in
 [python/docs](https://github.com/komira-ai/komira/tree/main/python/docs/): start
 with the overview in `dataframe/` for the pandas-shaped one and with `pl/` for
 `komira.pl`. The install test runs the overview's first program on the
 installed wheel.
+
+`komira.read_json(path)` reads a file that is one JSON array of records, as
+pandas does by default, and `lines=True` a file of one object per line. A
+record's nested object is a struct column: `df["s"].struct.field("name")`
+takes one field out, and in `komira.pl` `col("s").struct.field("name")` does
+the same and `lf.unnest("s")` replaces the column by its fields.
 
 protobuf and the generated plan modules are imported by the first reader, not
 by `import komira`.
@@ -377,10 +406,11 @@ by `import komira`.
   has and lacks is recorded in
   [docs/design/dataframe_surface_verbs.md](https://github.com/komira-ai/komira/blob/main/docs/design/dataframe_surface_verbs.md).
 - Iceberg tables: reading one, and writing to one by its name in a catalog.
-- Of object stores: `gs://` and `https://` locations, CSV or JSON objects,
+- Of object stores: `https://` locations, CSV or JSON objects,
   a URL written in the SQL text (`FROM 's3://...'`), the DataFrame readers
-  on a URL, `COPY ... TO` a URL, the process's own identity (`AMBIENT`), and
-  `ANONYMOUS` or `AwsProfile` on `s3://` (komira-ai/komira#2337).
+  on a URL string (a `komira.files` source is read, for Parquet), `COPY ... TO` a URL, the process's own identity (`AMBIENT`),
+  `ANONYMOUS` or `AwsProfile` on `s3://`, and `ANONYMOUS` or
+  `GcpServiceAccount` on `gs://` (komira-ai/komira#2337).
 - Python user functions: no verb takes one and no query runs one yet.
 
 The DataFrame verbs not built yet come in later releases of this same package.
@@ -396,33 +426,39 @@ The package's layout and API are designed in
 | path | what it is |
 |---|---|
 | `komira/__init__.py` | the public names, exactly `__all__`, and the module's `__getattr__`, which refuses the pandas names of `_refusals.MODULE` with their message |
-| `komira/_frame.py` | the pandas-shaped `DataFrame` and its readers: a plan of `komira/_ops` nodes, the sources its scans read and the session it runs on; the verbs build nodes with `_ops`'s builder, derive the output schema with the encoder, and `materialize()` sends the encoded plan to the session's plan door, and `to_parquet`, `to_csv` and `to_json` send a plan with a write target there. It writes no SQL text, and imports `_plan`, so protobuf, only when the first frame is made. The verbs are described, one page each, in `python/docs/dataframe/` |
-| `komira/_display.py` | the HTML of the notebook display (`_repr_html_`): a frame's column names over their types, and the first ten rows a result read (`python/docs/dataframe/display.md`). It reads no stream and calls no library |
-| `komira/_series.py` | `Series`: an expression node over its frame's columns and the field the engine derives for it, bound to the frame and its generation |
-| `komira/_groupby.py` | `GroupBy` and the frame's reductions: each builds one `Aggregate` node, and `drop_duplicates` a `Distinct` or an `Aggregate` (over a `subset` of fewer columns, the window of `komira/_windows.py`); it writes no SQL text |
-| `komira/_verbs.py` | the bodies of `fillna`'s fill literals, the label-axis check of `rename`, `add_prefix` and `add_suffix`, and `concat` (the session, column-set, type and nullability checks, the projection that reorders a later frame's columns, and the `Union` node) |
-| `komira/_missing.py` | pandas' "missing" as plan nodes: `IS NOT NULL`, and for a float column also not NaN, built from comparisons with infinity since the plan has no NaN test |
-| `komira/_cast.py` | the dtype names `astype` takes (the design's table, pandas' spellings, Python's types and pyarrow types) and the `Cast` node of each |
-| `komira/_accessors.py` | `s.str` and `s.dt`: each method one expression node (`StringFn`, `StringOp`, `StringFnN`, `Substring`, `Regexp`, `Extract`) over the Series' node |
-| `komira/_write.py` | the write terminals' shared path: the destination (`None` refused, a URL passed on for the engine to refuse by name, any other path made absolute at the call with `~` expanded), each verb's `compression` to the engine's codec (`'infer'` from the extension), `unsupported`, the refusal of an argument at a value komira does not write, and `write`, which encodes the frame's plan under a `WriteTarget` and runs it through the session's `_plan_write` |
-| `komira/_refusals.py` | the refusal tables of the frame, the GroupBy, the Series, the `.str` and `.dt` accessors and the module ([docs/design/dataframe_surface_verbs.md](https://github.com/komira-ai/komira/blob/main/docs/design/dataframe_surface_verbs.md)) |
-| `komira/_capture/` | the capture of Python user functions (private; no query runs them yet): `udf`, the decorator that records a function's call shape (`scalar`, `map_batches_column`, `row`, `map_batches_frame`), its return type (`return_dtype=`, `schema=` or the type hints) and, for `row` and `map_batches_frame`, its read set (`columns=`, a `TypedDict` or dataclass annotation, or for `row` a scan of the function's bytecode, refused with `UDF_READ_SET_REQUIRED` when the reads are not bounded); `Udf.spec()`, the `UdfSpec` the plan encodes, with the function's code as a bundle named by its sha256 or as a reference into an installed distribution; and `write_code`, which writes each code object under its digest. Calling a decorated function calls the function, which is how the komira/python worker runs it. It imports no `ctypes` |
-| `komira/_credentials.py` | the credential objects, which `komira.files` takes (public: those a file source takes; `BearerToken` and `OAuth2ClientCredentials`, for a catalog, stay private): `AwsKeys`, `AwsProfile`, `GcpServiceAccount`, `GcpToken`, `AzureKey`, `AzureSas`, `BearerToken` and `OAuth2ClientCredentials`, each a name and its fields, checked when built (the name's grammar and reserved names; each value a non-empty `str` of at most 4096 bytes of UTF-8), with every secret shown as `<set>` by `repr` and no pickle or copy; and the built-in `AMBIENT` and `ANONYMOUS` ([docs/design/credentials_and_writes.md](https://github.com/komira-ai/komira/blob/main/docs/design/credentials_and_writes.md), decision 1) |
-| `komira/_iceberg.py` | the Iceberg sources (private; nothing public takes one yet): `iceberg(uri, *, warehouse=None, credential=AMBIENT, signing=None, access_delegation="vended-credentials")`, an `IcebergCatalog`; `catalog.table(name)`, an `IcebergTable`, with `name` as `"namespace.table"` or a tuple of namespace levels and the table; and `SigV4(region, service)`. Each is checked when built (an http or https URI with a host and no user, password, query or fragment; a credential that fits the catalog: `AMBIENT` or `AwsKeys` with SigV4, and `AMBIENT`, `ANONYMOUS`, `BearerToken` or `OAuth2ClientCredentials` without; `access_delegation` `vended-credentials` or `none`), does no I/O and loads no library; a catalog or a table shows its credential's secrets as `<set>` and refuses pickle and copy ([docs/design/iceberg_tables.md](https://github.com/komira-ai/komira/blob/main/docs/design/iceberg_tables.md), "What the user sees") |
+| `komira/_accessors.py` | `s.str`, `s.dt` and `s.struct`: each method one expression node (`StringFn`, `StringOp`, `StringFnN`, `Substring`, `Regexp`, `Extract`, `StructField`) over the Series' node |
 | `komira/_arrow.py` | the Arrow C stream of a query: `ArrowArrayStream`, the C struct for `ctypes`, and `import_stream`, which hands a filled stream to pyarrow's public `RecordBatchReader.from_stream` through a PyCapsule with no destructor, and releases it itself if pyarrow did not take it |
+| `komira/_capture/` | the capture of Python user functions (private; no query runs them yet): `udf`, the decorator that records a function's call shape (`scalar`, `map_batches_column`, `row`, `map_batches_frame`), its return type (`return_dtype=`, `schema=` or the type hints) and, for `row` and `map_batches_frame`, its read set (`columns=`, a `TypedDict` or dataclass annotation, or for `row` a scan of the function's bytecode, refused with `UDF_READ_SET_REQUIRED` when the reads are not bounded); `Udf.spec()`, the `UdfSpec` the plan encodes, with the function's code as a bundle named by its sha256 or as a reference into an installed distribution; and `write_code`, which writes each code object under its digest. Calling a decorated function calls the function, which is how the komira/python worker runs it. It imports no `ctypes` |
+| `komira/_cast.py` | the dtype names `astype` takes (the design's table, pandas' spellings, Python's types and pyarrow types) and the `Cast` node of each |
+| `komira/_credentials.py` | the credential objects, which `komira.files` takes (public: those a file source takes; `BearerToken` and `OAuth2ClientCredentials`, for a catalog, stay private): `AwsKeys`, `AwsProfile`, `GcpServiceAccount`, `GcpToken`, `AzureKey`, `AzureSas`, `BearerToken` and `OAuth2ClientCredentials`, each a name and its fields, checked when built (the name's grammar and reserved names; each value a non-empty `str` of at most 4096 bytes of UTF-8), with every secret shown as `<set>` by `repr` and no pickle or copy; and the built-in `AMBIENT` and `ANONYMOUS` ([docs/design/credentials_and_writes.md](https://github.com/komira-ai/komira/blob/main/docs/design/credentials_and_writes.md), decision 1) |
+| `komira/_display.py` | the HTML of the notebook display (`_repr_html_`): a frame's column names over their types, and the first ten rows a result read (`python/docs/dataframe/display.md`). It reads no stream and calls no library |
 | `komira/_errors.py` | `KomiraError`, its subclasses, and `error_class`, which picks one from an engine refusal's code and step |
-| `komira/_native.py` | the `ctypes` loader: `load(lib_dir=None)` and the `Native` it returns, with the calls up to ABI 1.10 (`sql_stream`, `register_csv`, `register_json`, `register_arrow_stream` of 1.9, the run handle calls `run_new`, `run_cancel`, `run_progress` and `sql_stream_run` of 1.6, the last error's code and step, `plan_stream`, the plan door of 1.8, and `add_sql_binding` of 1.10 among them) |
-| `komira/_run.py` | `run_sql`, which `Session.sql` runs a query with on ABI 1.6: the call `komira_sql_stream_run` on a helper thread under a run handle of its own, while the calling thread waits, reads the handle's progress for the `progress` callback, and cancels the handle when anything is raised on it (a Ctrl-C's `KeyboardInterrupt`, the callback's exception) |
+| `komira/_frame.py` | the pandas-shaped `DataFrame` and its readers: a plan of `komira/_ops` nodes, the sources its scans read and the session it runs on; the verbs build nodes with `_ops`'s builder, derive the output schema with the encoder, and `materialize()` sends the encoded plan to the session's plan door, and `to_parquet`, `to_csv` and `to_json` send a plan with a write target there (`to_sql`, a verb of the same class, is defined in `komira/_db.py`, which sends a plan whose write target is a table of a SQLite file). It writes no SQL text, and imports `_plan`, so protobuf, only when the first frame is made. The verbs are described, one page each, in `python/docs/dataframe/` |
+| `komira/_groupby.py` | `GroupBy` and the frame's reductions: each builds one `Aggregate` node, and `drop_duplicates` a `Distinct` or an `Aggregate` (over a `subset` of fewer columns, the window of `komira/_windows.py`); it writes no SQL text |
+| `komira/_iceberg.py` | the Iceberg sources (private; nothing public takes one yet): `iceberg(uri, *, warehouse=None, credential=AMBIENT, signing=None, access_delegation="vended-credentials")`, an `IcebergCatalog`; `catalog.table(name)`, an `IcebergTable`, with `name` as `"namespace.table"` or a tuple of namespace levels and the table; and `SigV4(region, service)`. Each is checked when built (an http or https URI with a host and no user, password, query or fragment; a credential that fits the catalog: `AMBIENT` or `AwsKeys` with SigV4, and `AMBIENT`, `ANONYMOUS`, `BearerToken` or `OAuth2ClientCredentials` without; `access_delegation` `vended-credentials` or `none`), does no I/O and loads no library; a catalog or a table shows its credential's secrets as `<set>` and refuses pickle and copy ([docs/design/iceberg_tables.md](https://github.com/komira-ai/komira/blob/main/docs/design/iceberg_tables.md), "What the user sees") |
+| `komira/_missing.py` | pandas' "missing" as plan nodes: `IS NOT NULL`, and for a float column also not NaN, built from comparisons with infinity since the plan has no NaN test |
+| `komira/_native.py` | the `ctypes` loader: `load(lib_dir=None)` and the `Native` it returns, one method for each call of `_FUNCTIONS`, which names the minor version of ABI 1 that added each call |
+| `komira/_orc.py` | `read_orc`, pandas' `read_orc` over one local ORC file: the binding the session's private `_orc_binding` reads through `komira_orc_binding` (ABI 1.16), the binding SQL's `read_orc('path')` scans, and `columns=` as a projection in the file's order |
 | `komira/_plan/` | the plan encoder: `encode_plan`, a plan of `komira/_ops` as the `komira.plan.v1` `WirePlanEnvelope` the plan door takes, every node with the output schema the engine derives for it and every scan reading a source libkomira described (`parquet_source`, `binding_source`); calls of user functions (`UdfCall`, `MapBatches`) as `WireUdfApply` and `WireMapBatchesNode` over the envelope's `UdfRef` list, one per distinct function, each with the komira/python descriptor; `encode_expr`, an expression node as a `WireExpr`; and `expr_field`, the output field the engine derives for it. It writes no SQL text. It imports the generated plan modules, which the wheel ships at `komira/plan/v1/`; `import komira` does not import it |
-| `komira/pl/` | `komira.pl`, the polars-shaped DataFrame surface ([docs/design/dataframe_surface.md](https://github.com/komira-ai/komira/blob/main/docs/design/dataframe_surface.md)): lazy frames and expressions over a plan of `komira/_ops`; `collect()` encodes it with `komira/_plan` and runs it through `komira_plan_stream`, and `sink_csv`, `sink_parquet` and `sink_ndjson` run it there with a write target through `komira/_write.py`, their polars arguments checked in `komira/pl/_sink.py`. It writes no SQL text and imports no polars. A name it does not define raises `AttributeError`, with the refusal tables' message for theirs. Its verbs are described, one page each, in `python/docs/pl/` |
+| `komira/_refusals.py` | the refusal tables of the frame, the GroupBy, the Series, the `.str` and `.dt` accessors and the module ([docs/design/dataframe_surface_verbs.md](https://github.com/komira-ai/komira/blob/main/docs/design/dataframe_surface_verbs.md)) |
+| `komira/_replace.py` | `DataFrame.replace` and `Series.replace`: pandas' argument forms read into each column's (old, new) pairs, which values each column type can hold, and the CASE of each changed column, computed in int64 or float64 and cast back for an int32 or float32 one |
+| `komira/_run.py` | `run_sql`, which `Session.sql` runs a query with on ABI 1.6, and `run_plan`, which a frame's terminal runs its plan with on ABI 1.12: the call `komira_sql_stream_run` or `komira_plan_stream_run` on a helper thread under a run handle of its own, while the calling thread waits, reads the handle's progress for the `progress` callback, and cancels the handle when anything is raised on it (a Ctrl-C's `KeyboardInterrupt`, the callback's exception) |
 | `komira/_runtime.py` | `check_loaded_runtime`, called before libkomira is opened: it compares the Mojo runtime libraries already loaded in the process with komira's copies by build id, and the GNU build id reader it uses |
+| `komira/_series.py` | `Series`: an expression node over its frame's columns and the field the engine derives for it, bound to the frame and its generation |
+| `komira/_session.py` | `Session` with `register_parquet`, `register_csv`, `register_json`, `register` (a frame's rows, or an object's Arrow C stream, drained by `komira_register_arrow_stream`), `add_sql_binding` (which seals the source's credential, then calls `komira_add_sql_binding`, under one hold of the lock) and `sql`, `Result` (whose notebook display reads its stream at most one batch past the tenth row and puts back a reader that replays those batches before the rest, so the result stays unread), and the session's private `_seal_credential`, which defines a credential on the session through `komira_credential_add`, `_set` and `_seal`; the private calls a frame makes (`_parquet_schema`, `_csv_binding`, `_json_binding`, `_arrow_binding`, `_plan_stream`, `_plan_write`, `_plan_render`), each under the session's lock; and `default_session()`, the process's default session |
 | `komira/_sources.py` | `files(location, *, credential=AMBIENT, endpoint=None, region=None, url_style=None)`, a file source: checked when built (types; a credential that fits the location's store; no setting on a local path, which is made absolute), its credential's secrets shown as `<set>`, no pickle or copy, and `_wire()`, its `WireBoundSource` bytes (src/plan_proto/bound_source.proto), which carry the credential's name and never a value |
-| `komira/_session.py` | `Session` with `register_parquet`, `register_csv`, `register_json`, `register` (a frame's rows, or an object's Arrow C stream, drained by `komira_register_arrow_stream`), `add_sql_binding` (which seals the source's credential, then calls `komira_add_sql_binding`, under one hold of the lock) and `sql`, `Result` (whose notebook display reads its stream at most one batch past the tenth row and puts back a reader that replays those batches before the rest, so the result stays unread), and the session's private `_seal_credential`, which defines a credential on the session through `komira_credential_add`, `_set` and `_seal`; the private calls a frame makes (`_parquet_schema`, `_csv_binding`, `_json_binding`, `_plan_stream`, `_plan_write`, `_plan_render`), each under the session's lock; and `default_session()`, the process's default session |
+| `komira/_text_numbers.py` | a cast from a string to a number as each skin's library reads text: `pandas_cast` holds the text to Python's `int()` and `float()` grammar and `polars_cast` to polars', each with a `Regexp` before the engine's `Cast`, so other text fails the query naming it (or is null under polars' `strict=False`) |
+| `komira/_unpivot.py` | the plan of `melt` and of `komira.pl`'s `unpivot`: a `Union` of one `Project` per value column, the value columns checked to be of one type, and an integer, float or bool one that never holds a missing value read through a `try_cast` to its own type when another can (other types of mixed nullability refused) |
+| `komira/_verbs.py` | argument checks, literals and nodes of the pandas-shaped frame's verbs that the verbs share or that are too long for `komira/_frame.py`, which calls them; its module docstring describes the longer ones, one bullet per verb |
+| `komira/_write.py` | the write terminals' shared path: the destination (`None` refused, a URL passed on for the engine to refuse by name, any other path made absolute at the call with `~` expanded), each verb's `compression` to the engine's codec (`'infer'` from the extension), `unsupported`, the refusal of an argument at a value komira does not write, `write`, which encodes the frame's plan under a `WriteTarget` and runs it through the session's `_plan_write`, and `write_table`, which does the same under a `DatabaseTable` and returns the rows written |
+| `komira/pl/` | `komira.pl`, the polars-shaped DataFrame surface ([docs/design/dataframe_surface.md](https://github.com/komira-ai/komira/blob/main/docs/design/dataframe_surface.md)): lazy frames and expressions over a plan of `komira/_ops`; `collect()` encodes it with `komira/_plan` and runs it through `komira_plan_stream`, and `sink_csv`, `sink_parquet` and `sink_ndjson` run it there with a write target through `komira/_write.py`, their polars arguments checked in `komira/pl/_sink.py`. It writes no SQL text and imports no polars. A name it does not define raises `AttributeError`, with the refusal tables' message for theirs. Its verbs are described, one page each, in `python/docs/pl/` |
 | `komira/py.typed` | the PEP 561 marker |
 | `BUCK` | `:komira`, the package's files as the directory its tests import from; `:komira_with_plan_modules`, the same with the generated plan modules at `komira/plan/v1/`, for the tests that encode or run a plan; `:komira_wheel`, the wheel; `:komira_wheel_macos_arm64`, the macOS wheel; `:wheel_install_test` and `:wheel_install_test_macos_arm64`, each installed into an empty environment; and the `refuses_*` and `beside_*` targets |
-| `install_test.bzl` | the rules of the wheel's files and of the install test, and `python_versions`, the supported Pythons as JSON for the workflows |
-| `task_examples.bzl` | `task_pages_check`, the check of the common-task pages against the catalogue (`docs/tasks/catalogue.json`) |
+| `install_test.bzl` | the rules of the wheel's files and of the install test, `wheel_install_build` (the same run, keeping the directory the script writes: the API reference), and `python_versions`, the supported Pythons as JSON for the workflows |
+| `task_examples.bzl` | `task_examples`, the wheel test of each common-task example and probe of `docs/tasks/`; the pages' check against the catalogue (`docs/tasks/catalogue.json`) is `task_pages_check` of `tools/build/readme_examples/task_pages.bzl`, shared with the other forms' trees |
+| `docs/reference/` | the API reference, generated by Sphinx autodoc from the installed wheel's docstrings, exactly `komira.__all__` and `komira.pl.__all__`; it fails on a public name with no docstring and on any Sphinx warning ([docs/reference/README.md](https://github.com/komira-ai/komira/blob/main/python/docs/reference/README.md)) |
 | `docs/tasks/` | the Python examples of the common data-analysis tasks, one directory `<rank>-<slug>/` per task with `example.py`, `expected_output.txt` and `page.md`, and `BUCK`, which runs each example against the installed wheel ([docs/tasks/README.md](https://github.com/komira-ai/komira/blob/main/docs/tasks/README.md)) |
+| `site/` | the site's output, `:site`: the Python and TypeScript references, each built from source by its generator, and `:site_test`, which holds the output to them; nothing generated is checked in ([site/README.md](https://github.com/komira-ai/komira/blob/main/python/site/README.md)) |
 | `pythons.bzl` | the supported Pythons, the one list of them (Supported Pythons, below) |
 | `CHANGELOG.md` | what the releases it keeps added or changed, newest first, and how a change gets an entry (Changelog entries, below) |
 | `changelog.d/` | the entries no kept release holds yet, one file `<slug>.md` for each change |
@@ -517,9 +553,9 @@ How the loader behaves:
   With no directory, it opens the package's own `_lib/` copy. No environment
   variable and no search of the working directory picks the library. It opens
   the file with `RTLD_LOCAL`. libkomira's run path (`$ORIGIN/lib:$ORIGIN` on Linux,
-  `@loader_path/lib` on macOS) finds the native owner libraries (Linux only:
-  on macOS they are linked into the dylib) in `_lib/lib/`, and the three Mojo
-  runtime libraries there too. A file of the package that
+  `@loader_path/lib` on macOS) finds the three Mojo
+  runtime libraries in `_lib/lib/`. The native owners are linked into libkomira,
+  so no owner library is loaded beside it. A file of the package that
   is missing is a `LibraryLoadError` with the loader's message, which names
   the file; when a Mojo runtime library is missing from `_lib/lib/`, the
   message first says the package is incomplete and names each missing one.
@@ -584,11 +620,11 @@ How the loader behaves:
   own default (`CredentialsError` for the credential calls, which a library
   older than 1.7 answers only with `CREDENTIALS_INVALID`). The package never
   parses the message to choose the class.
-- **Private calls.** `parquet_schema`, `csv_binding`, `json_binding`,
-  `plan_render`, `plan_stream`, `credential_add`, `credential_set` and
+- **Private calls.** `parquet_schema`, `parquet_source`, `csv_binding`, `json_binding`,
+  `arrow_binding`, `plan_render`, `plan_stream`, `credential_add`, `credential_set` and
   `credential_seal` exist only on `_native.Native`, and so does
   `Native.add_sql_binding`, which the public `Session.add_sql_binding` makes. They have no public API and no stability
-  promise.
+  promise. So has `orc_binding`, which `komira.read_orc` reads through.
 
 The tests run on Linux x86_64 as build actions, so building a test's target
 runs it. `./buck2 build //python/tests:all` builds and runs every test of the
@@ -629,8 +665,7 @@ test `BUCK` declares, so the check set lists the package as that one
 target and a new test changes no generated list.
 
 The Linux wheel is `./buck2 build //python:komira_wheel`: the package and, in
-`komira/_lib/`, `libkomira[dist]` whole: `libkomira.so`, and in `lib/` its
-native owner libraries and the three Mojo runtime libraries, taken from the
+`komira/_lib/`, `libkomira[dist]` whole: `libkomira.so` (the native owners are linked into it), and in `lib/` the three Mojo runtime libraries, taken from the
 toolchain's Mojo package so that runtime and compiler are one build; beside
 `libkomira.so`, the komira/python UDF runtime `libkomira_udf_python.so`
 (`//src/udf_python:komira_udf_python`), which no query opens yet
@@ -649,7 +684,7 @@ expression and the licence files, which are those of the pinned Linux package, t
 being under the same Modular licence), and `libkomira[dist]` for macOS arm64,
 which is `libkomira.dylib` and, in `lib/`, the three Mojo runtime libraries
 (`libAsyncRTRuntimeGlobals.dylib`, `libKGENCompilerRTShared.dylib`,
-`libMSupportGlobals.dylib`) and no native owner libraries. It is tagged
+`libMSupportGlobals.dylib`) and no native owner libraries, as on Linux. It is tagged
 `py3-none-macosx_11_0_arm64`. It is
 built and tested only in the macOS jobs of `.github/workflows/pypi.yml`,
 never in a pull request, and a run publishes it only from main. After the upload, a GitHub-hosted macOS runner installs it from the
@@ -671,12 +706,11 @@ interpreter pinned), from the release workflow only. That test holds:
 | nothing else | no `modular/` directory and no distribution in the environment but komira, pyarrow and protobuf; `import komira` imports neither protobuf nor the plan modules |
 | the library | `abi_version()` is the version of `src/so/abi/komira.tsv`; a Parquet file registers, a missing one raises `KomiraError`; `SELECT 1 AS n` and an aggregate over `tests/fixtures/readings.parquet` answer their rows through pyarrow; a DataFrame of `tests/fixtures/readings.parquet`, filtered, projected, given a computed column, sorted and cut with `head`, answers its two rows through the plan door; a serialized plan renders |
 | the quickstart | `examples/quickstart.py`, run in an empty directory, prints exactly `examples/quickstart.expected` (its version, ABI version and directory filled in) and leaves only the `weather.parquet` it wrote |
-| where it loaded from | `/proc/self/maps` (on macOS, the images dyld has loaded) lists libkomira and its owners (none on macOS, where `lib/` holds exactly the three runtime `.dylib` files) from `komira/_lib`, and the three Mojo runtime libraries from `komira/_lib/lib` |
+| where it loaded from | `/proc/self/maps` (on macOS, the images dyld has loaded) lists libkomira from `komira/_lib` (no owner library is mapped, on either platform), and the three Mojo runtime libraries from `komira/_lib/lib` |
 
 Each `//python:refuses_*` target runs the same install and test on one broken
 case and passes only if it fails with the line it names: no `libkomira.so` in
-the wheel (`refuses_missing_libkomira`), owner libraries off libkomira's run
-path (`refuses_owners_off_run_path`), a Mojo runtime library missing from the
+the wheel (`refuses_missing_libkomira`), a Mojo runtime library missing from the
 wheel (`refuses_missing_runtime_library`), a wheel tagged for another platform
 (`refuses_wheel_of_another_platform`), another distribution installed with the
 wheel (`refuses_other_distribution`), an unmet requirement

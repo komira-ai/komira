@@ -5,9 +5,17 @@ def _include_arg(pkg):
     # `.mojoc`. The artifact itself becomes an input of the action.
     return cmd_args(pkg, format = "-I{}", parent = 1)
 
+def _pkg_arg(pkg):
+    # The package file itself, one `--pkg=` each: what a check of the closure
+    # reads (sbom.bzl). The artifact becomes an input of the action.
+    return cmd_args(pkg, format = "--pkg={}")
+
 # The transitive closure of precompiled packages a consumer must see. The
 # compiler needs the FULL closure on `-I`, not only direct deps.
-MojoPkgTSet = transitive_set(args_projections = {"include": _include_arg})
+MojoPkgTSet = transitive_set(args_projections = {
+    "include": _include_arg,
+    "pkg": _pkg_arg,
+})
 
 MojoInfo = provider(fields = {
     # The definition `pkgs` was built with: this module as buck2 loaded it for
@@ -38,6 +46,11 @@ MojoInfo = provider(fields = {
     # declared soname that tools/build/package/system_libs.bzl names, in
     # soname order. Its conda package requires each requirement.
     "dlopen": provider_field(typing.Any, default = []),
+    # The sonames the library and every library of its closure open at run
+    # time (their `dlopen`), each mapped to the sorted import names of the
+    # libraries that declare it: {soname: [import name]}, {} for a closure
+    # that opens none (dlopen.bzl, dlopen_closure).
+    "opens": provider_field(typing.Any, default = {}),
     "import_name": provider_field(str),
     # The directories of the pinned shared libraries the library's code opens at run time, with those of every package it depends on
     # (tools/build/mojo/system_libs.bzl): what a test run that loads this package must find on its library path. Artifacts (directories) in the order
@@ -101,6 +114,13 @@ MojoToolchainInfo = provider(fields = {
     # flags that name and limit its symbols) read it here, so the target
     # platform is decided by the toolchain, never by a second attribute.
     "os": provider_field(str, default = "linux"),
+    # The Mojo compiler package `compiler` and `runtime` are cut from, as its
+    # pin in tools/build/platforms/table.bzl gives it (`mojo_compiler_pin`):
+    # its version, the sha256 of the conda package and the URL it is
+    # downloaded from. A program's SBOM names it (sbom.bzl).
+    "mojo_sha256": provider_field(str),
+    "mojo_url": provider_field(str),
+    "mojo_version": provider_field(str),
 })
 
 # What a `zig_exe` was built for: zig's -target triple of the executable
@@ -173,6 +193,17 @@ def mojo_pkg_children(ctx, infos):
 # counts as welded by what the rule received, however the BUCK file spelt it.
 WeldedTestsInfo = provider(fields = {
     "srcs": provider_field(list[Artifact]),
+})
+
+# The directories of shared libraries the runs of a target are given as
+# `--lib-dir` (system_libs.bzl), as the rule resolved them: for a mojo_library
+# its own `lib_dirs`, those its `deps` carry and those its `test_deps` carry,
+# which its MojoInfo.system_libs leaves out; for a mojo_test and a
+# mojo_shared_lib those of `deps`; for an adopted library those of `lib` and
+# `deps`. The graph check libkomira_engine_free
+# (tools/build/selftest/graph/libkomira_loads.zig) reads it.
+MojoRunLibsInfo = provider(fields = {
+    "dirs": provider_field(list[Artifact]),
 })
 
 def welded_tests_info(srcs):

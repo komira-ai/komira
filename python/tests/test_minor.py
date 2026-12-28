@@ -2,8 +2,10 @@
 calls 1.1, 1.2 and 1.3 added, and a 1.3 library, which has the credential
 calls of 1.2 and komira_sql_stream. A call the library's minor does not
 include raises when it is used, never at load: on both, the registration
-calls of 1.5 (komira_register_csv and komira_register_json) raise, naming
-the call and both versions.
+calls of 1.5 (komira_register_csv and komira_register_json), the Arrow IPC
+binding of 1.13 (komira_arrow_binding, and so read_feather) and the ORC
+binding of 1.16 (komira_orc_binding, and so read_orc) raise, naming the call
+and both versions.
 
     test_minor.py --lib-dir <dir> --runtime-dir <dir> --fake <name> --version <n>
 
@@ -35,6 +37,8 @@ def main(args):
     assert _native._FUNCTIONS["komira_sql_stream"][0] == 3
     assert _native._FUNCTIONS["komira_register_csv"][0] == 5
     assert _native._FUNCTIONS["komira_register_json"][0] == 5
+    assert _native._FUNCTIONS["komira_arrow_binding"][0] == 13
+    assert _native._FUNCTIONS["komira_orc_binding"][0] == 16
 
     with komira.Session() as s:
         if version % 1000 == 0:
@@ -59,6 +63,14 @@ def main(args):
                     assert "needs libkomira ABI version 1.1; the library at {} is 1.0".format(path) in str(e), str(e)
                 else:
                     raise AssertionError("a 1.0 library ran a 1.1 call")
+            # The source of a glob or a directory needs 1.11.
+            want = "komira_parquet_source needs libkomira ABI version 1.11; the library at {} is 1.0".format(path)
+            try:
+                native.parquet_source(ctx, "p/*.parquet", _native.KOMIRA_HIVE_AUTO)
+            except KomiraError as e:
+                assert type(e) is KomiraError and str(e) == want and e.status is None, repr(e)
+            else:
+                raise AssertionError("a 1.0 library ran komira_parquet_source")
             native.ctx_free(ctx)
             # Sealing a credential needs the calls of 1.2; a built-in one
             # calls nothing, so it needs none.
@@ -116,6 +128,32 @@ def main(args):
                 assert type(e) is KomiraError and str(e) == want and e.status is None, repr(e)
             else:
                 raise AssertionError("a {} library ran {}".format(have, op))
+        # Neither has komira_arrow_binding (1.13): the private session call
+        # and the reader built on it raise the same way, before any file is
+        # read.
+        want = "komira_arrow_binding needs libkomira ABI version 1.13; the library at {} is {}".format(path, have)
+        for call in (
+            lambda: s._arrow_binding("a.arrow"),
+            lambda: komira.read_feather("a.arrow", session=s),
+        ):
+            try:
+                call()
+            except KomiraError as e:
+                assert type(e) is KomiraError and str(e) == want and e.status is None, repr(e)
+            else:
+                raise AssertionError("a {} library ran komira_arrow_binding".format(have))
+        # Neither has komira_orc_binding (1.16): the same, for read_orc.
+        want = "komira_orc_binding needs libkomira ABI version 1.16; the library at {} is {}".format(path, have)
+        for call in (
+            lambda: s._orc_binding("a.orc"),
+            lambda: komira.read_orc("a.orc", session=s),
+        ):
+            try:
+                call()
+            except KomiraError as e:
+                assert type(e) is KomiraError and str(e) == want and e.status is None, repr(e)
+            else:
+                raise AssertionError("a {} library ran komira_orc_binding".format(have))
     print("minor: libkomira {} loaded".format(version))
 
 

@@ -1,0 +1,32 @@
+# The docs.toml of komira's skill: the manifest the docs tools of buildrules read (pinned by the buildrules cell's commit_hash in
+# .buckconfig) for the docs_site `docs` of skills/komira/BUCK. Written by hand; every path is relative to the repository root.
+#
+# It sits in skills/komira, beside the skill's text, because docs_site reads the pages of the package that calls it. The text is the
+# one page of the site and its home, and `skillbundle assemble` makes the bundle an agent installs from it (`:docs_skill`), which the
+# site carries under skills/. The text links the tested examples of python/docs/tasks by their URLs in the repository, not by relative
+# paths: those files are of another package, and every task's program is named example.py, which one bundle cannot hold twice. The
+# check `//python/docs/tasks:skill_examples_link_existing_tested_files` (tools/build/skill_links) holds each of those links to a
+# doc_examples target of that package.
+schema = 1
+name = "komira"
+summary = "An open source query engine with a Python package: SQL and pandas- or polars-shaped frames over local files."
+domain = "komira.dev"
+repo = "https://github.com/komira-ai/komira"
+license = "Apache-2.0"
+lang = "en"
+home = "skills/komira/skill.md"
+
+[pages]
+roots = ["skills/komira"]
+
+[[section]]
+name = "Skill"
+pages = [
+    "skills/komira/skill.md",
+]
+
+[skill]
+name = "komira"
+use_when = "Use when a data task (reading CSV or Parquet files, filtering, joining, grouping, writing tables) is to be written in Python with komira, or when you run SQL over local files and read the answer as Arrow, pandas or polars."
+text = "skills/komira/skill.md"
+compatibility = "Python 3.11 to 3.14 on Linux x86_64 (glibc 2.35 or newer) or macOS 11 or newer on Apple silicon; pip install komira."

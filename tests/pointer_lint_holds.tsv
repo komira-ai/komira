@@ -74,7 +74,7 @@ wildcard_origin	src/async_rt/runtime/parallel_fork_join.mojo	2	predates the lint
 wildcard_origin	src/async_rt/runtime/parallel_fork_join_shared.mojo	5	predates the lint
 wildcard_origin	src/async_rt/runtime/parallel_multiphase.mojo	2	predates the lint
 wildcard_origin	src/async_rt/runtime/parallel_steal.mojo	2	predates the lint
-wildcard_origin	src/async_rt/runtime/pthread_worker.mojo	7	predates the lint
+wildcard_origin	src/async_rt/runtime/pthread_worker.mojo	6	predates the lint
 wildcard_origin	src/async_rt/runtime/shared_erasure.mojo	15	predates the lint
 wildcard_origin	src/async_rt/runtime/wake_primitives.mojo	15	predates the lint
 wildcard_origin	src/async_rt/tests/test_bench_channel_throughput_mt_smoke.mojo	18	predates the lint

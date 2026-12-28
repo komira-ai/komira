@@ -29,6 +29,7 @@ from arrow.bitmap import Bitmap
 from arrow.bitmap_ops import select_into, blend_into, bitmap_blend_into
 from byte_buffer.heap_region import HeapRegion
 from plan_expr.expr import Expr
+from plan_expr.expr_walk import ExecColRefFields, walk_expr_field
 from scalar_arithmetic.int_overflow import is_int_overflow_error
 
 from .eval_dict import _densify_dict_column
@@ -163,6 +164,24 @@ def _eval_when_expr(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion]
     # Utf8 support. Until then, all branches must share a single dtype.
     var out_type: ArrowType = default_col.arrow_type
 
+    # A timestamp or duration CASE (int64 storage): its type is the declared
+    # one (the field walk: the first THEN's), every arm is that type or an
+    # all-NULL INT64 (a NULL the evaluator leaves untyped), and the INT64
+    # overlay runs with the answer stamped with the declared type.
+    var temporal = _temporal_case_type(expr, batch)
+    if temporal != ArrowType.NULL:
+        if not _fits_temporal(default_col, temporal):
+            raise Error(
+                "PipelineCompiler: CASE/WHEN ELSE type mismatch: expected "
+                + String(temporal)
+                + ", got "
+                + String(default_col.arrow_type)
+            )
+        var stamped = _run_case_overlay[DType.int64](
+            num_rows, cond_masks, default_col^, expr, batch, temporal
+        )
+        return stamped^
+
     # ----- Step 3: dispatch on out_type ----------------------------------
     # Phase 1a supports INT64/FLOAT64 via column-overlay (SIMD select_into).
     # Phase 1b adds STRING via single-pass materialization (variable-width).
@@ -229,6 +248,28 @@ def _eval_when_expr(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegion]
     return result^
 
 
+def _temporal_case_type(expr: Expr, batch: RecordBatch) -> ArrowType:
+    """The declared type of the CASE `expr` when it is a timestamp or a
+    duration (int64 storage), else `ArrowType.NULL`."""
+    var missing = String("")
+    var declared = walk_expr_field[ExecColRefFields](
+        expr, batch.schema, missing
+    ).arrow_type
+    if missing.byte_length() > 0:
+        return ArrowType.NULL
+    if declared.is_timestamp() or declared.is_duration():
+        return declared
+    return ArrowType.NULL
+
+
+def _fits_temporal(col: Column[HeapRegion], temporal: ArrowType) -> Bool:
+    """Whether an arm of a `temporal` CASE can be overlaid as its int64
+    storage: the arm is that type, or an INT64 that is NULL on every row."""
+    if col.arrow_type == temporal:
+        return True
+    return col.arrow_type == ArrowType.INT64 and col.null_count() == col.length()
+
+
 def _run_case_overlay[
     dtype: DType,
 ](
@@ -237,8 +278,11 @@ def _run_case_overlay[
     var default_col: Column[HeapRegion],
     expr: Expr,
     batch: RecordBatch,
+    temporal: ArrowType = ArrowType.NULL,
 ) raises -> Column[HeapRegion]:
     """Dtype-specialized forward-overlay for fixed-width numeric output.
+    `temporal`, when not NULL, is the timestamp or duration type of an int64
+    CASE: an arm is that type or an all-NULL INT64, and the answer carries it.
 
     Borrows the condition masks (one per WHEN). Consumes `default_col`.
 
@@ -307,7 +351,17 @@ def _run_case_overlay[
         # type (e.g. Int32 / Utf8). We check arrow_type — Phase 1a requires
         # all branches share `dtype`. Phase 1b may relax this for widening.
         var expected_arrow = ArrowType.from_dtype(dtype)
-        if then_col.arrow_type != expected_arrow:
+        if temporal != ArrowType.NULL:
+            if not _fits_temporal(then_col, temporal):
+                raise Error(
+                    "PipelineCompiler: CASE/WHEN THEN type mismatch at case "
+                    + String(i)
+                    + ": expected "
+                    + String(temporal)
+                    + ", got "
+                    + String(then_col.arrow_type)
+                )
+        elif then_col.arrow_type != expected_arrow:
             raise Error(
                 "PipelineCompiler: CASE/WHEN THEN type mismatch at case "
                 + String(i)
@@ -372,6 +426,8 @@ def _run_case_overlay[
         out.null_count = out.validity.value().null_count()
     else:
         out.null_count = 0
+    if temporal != ArrowType.NULL:
+        return Column.from_primitive_with_arrow_type[dtype](out, temporal)
     return Column.from_primitive[dtype](out)
 
 

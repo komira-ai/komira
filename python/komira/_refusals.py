@@ -10,7 +10,7 @@ listed here (docs/design/dataframe_surface.md, section 5).
 
 from __future__ import annotations
 
-__all__ = ["DATETIME", "FRAME", "GROUPBY", "MODULE", "SERIES", "STRING", "refused"]
+__all__ = ["DATETIME", "FRAME", "GROUPBY", "MODULE", "SERIES", "STRING", "TIMEDELTA", "refused"]
 
 
 def _rows(*rows: tuple[tuple[str, ...], str]) -> dict[str, str]:
@@ -31,7 +31,7 @@ _BOTH = _rows(
     (("index", "set_index", "reset_index", "sort_index", "reindex"), "komira frames have no index"),
     (("sample",), ".sample() is not supported: it picks rows at random, and a plan names no random rows"),
     (
-        ("shift", "diff", "pct_change", "ffill", "bfill", "interpolate", "expanding"),
+        ("expanding",),
         ".{name}() is not supported yet",
     ),
     (
@@ -42,6 +42,21 @@ _BOTH = _rows(
 )
 
 FRAME = _BOTH | _rows(
+    (
+        (
+            "bfill",
+            "diff",
+            "ffill",
+            "interpolate",
+            "pct_change",
+            "shift",
+        ),
+        'DataFrame.{name}() of every column is not supported yet: take one column, as df["column"].{name}()',
+    ),
+    (
+        ("shift", "diff", "pct_change"),
+        'DataFrame.{name}() of every column is not supported yet: take one column, as df["column"].{name}()',
+    ),
     (
         ("join",),
         "DataFrame.join joins on the index, which komira frames do not have; use merge(other, on=...)",
@@ -55,11 +70,17 @@ FRAME = _BOTH | _rows(
         '.{name} needs a query to run: count rows with df.agg(n=(column, "size")).materialize()',
     ),
     (
-        ("to_dict", "to_records", "to_excel", "to_sql", "to_string", "to_markdown"),
+        ("to_dict", "to_records", "to_excel", "to_string", "to_markdown"),
         ".{name}() is pandas' own: run with materialize(), then call to_pandas().{name}()",
     ),
     (
-        ("pivot", "pivot_table", "melt", "stack", "unstack", "explode", "transpose", "T"),
+        (
+            "T",
+            "explode",
+            "stack",
+            "transpose",
+            "unstack",
+        ),
         ".{name}() is not supported yet: the plan has no node for it",
     ),
     (
@@ -93,19 +114,34 @@ SERIES = _BOTH | _rows(
 )
 
 GROUPBY = _rows(
-    (("first", "last", "nth", "cumcount"), ".{name}() is not supported yet; use min() or max() of an ordered key"),
+    (
+        (
+            "cumcount",
+            "first",
+            "last",
+            "nth",
+        ),
+        ".{name}() is not supported yet; use min() or max() of an ordered key",
+    ),
     (("filter",), "GroupBy.filter() is not supported yet; aggregate, then filter the result"),
     (
         ("ngroups", "groups", "indices", "get_group"),
         ".{name} needs a query to run; aggregate with .size() and materialize()",
     ),
-    (("ohlc", "resample"), ".{name}() is not supported: komira has no time index"),
+    (("ohlc",), ".{name}() is not supported: komira has no time index"),
+    (
+        ("resample",),
+        "GroupBy.resample() is not supported yet: resample the frame with df.resample(rule, on=column), "
+        "which groups by the bucket alone",
+    ),
 )
 
 MODULE = _rows(
     (("Index", "MultiIndex", "RangeIndex"), "komira frames have no index"),
     (
-        ("pivot_table", "melt", "crosstab", "get_dummies"),
+        (
+            "get_dummies",
+        ),
         "komira.{name}() is not supported yet: the plan has no node for it",
     ),
     (
@@ -120,40 +156,70 @@ MODULE = _rows(
 # The names the `.str` accessor of a Series does not define.
 STRING = _rows(
     (
-        ("strip", "lstrip", "rstrip"),
-        ".str.{name}() is not supported yet: the engine trims spaces only, and pandas trims all whitespace",
-    ),
-    (
-        ("split", "rsplit", "cat", "get", "join", "findall", "extractall", "get_dummies", "partition", "rpartition"),
+        (
+            "extractall",
+            "findall",
+            "get",
+            "get_dummies",
+            "join",
+            "rpartition",
+            "rsplit",
+        ),
         ".str.{name}() is not supported yet: the plan has no node for it",
     ),
     (
-        ("ljust", "rjust"),
+        (
+            "ljust",
+            "rjust",
+        ),
         ".str.{name}() is not supported yet: use .str.pad(width, side=...), which pads to one side",
     ),
     (
-        ("center", "zfill", "wrap", "normalize", "translate", "slice_replace", "encode", "decode"),
+        (
+            "center",
+            "decode",
+            "encode",
+            "normalize",
+            "slice_replace",
+            "translate",
+            "wrap",
+            "zfill",
+        ),
         ".str.{name}() is not supported yet: the plan has no node for it",
     ),
     (
-        ("title", "capitalize", "swapcase", "casefold"),
+        (
+            "capitalize",
+            "casefold",
+            "swapcase",
+            "title",
+        ),
         ".str.{name}() is not supported yet: use .str.lower() or .str.upper()",
     ),
     (
-        ("count", "find", "rfind", "index", "rindex", "repeat", "removeprefix", "removesuffix"),
+        (
+            "count",
+            "find",
+            "index",
+            "removeprefix",
+            "removesuffix",
+            "repeat",
+            "rfind",
+            "rindex",
+        ),
         ".str.{name}() is not supported yet",
     ),
     (
         (
-            "isalpha",
-            "isdigit",
             "isalnum",
-            "isnumeric",
+            "isalpha",
             "isdecimal",
-            "isspace",
+            "isdigit",
             "islower",
-            "isupper",
+            "isnumeric",
+            "isspace",
             "istitle",
+            "isupper",
         ),
         ".str.{name}() is not supported yet: test the text with .str.fullmatch(pattern)",
     ),
@@ -162,20 +228,28 @@ STRING = _rows(
 # The names the `.dt` accessor of a Series does not define.
 DATETIME = _rows(
     (
-        ("date", "time", "timetz"),
-        ".dt.{name} is not supported yet: the engine cannot cast a timestamp to a date or a time of day; "
-        '.dt.floor("D") cuts the time off and stays a timestamp',
+        (
+            "time",
+            "timetz",
+        ),
+        ".dt.{name} is not supported yet: the engine has no time-of-day type; read .dt.hour, .dt.minute "
+        "and .dt.second",
     ),
     (
         ("tz", "tz_localize", "tz_convert"),
         ".dt.{name} is not supported: a komira timestamp carries no time zone to convert",
     ),
     (
-        ("strftime", "day_name", "month_name"),
+        (
+            "strftime",
+        ),
         ".dt.{name}() is not supported yet: the engine does not format a timestamp as text",
     ),
     (
-        ("round", "ceil"),
+        (
+            "ceil",
+            "round",
+        ),
         ".dt.{name}() is not supported yet: only .dt.floor() has a plan node",
     ),
     (
@@ -187,30 +261,76 @@ DATETIME = _rows(
         ".dt.{name}() is not supported: a komira Series is part of a plan, and has no such object",
     ),
     (
-        ("total_seconds", "days", "seconds", "microseconds", "nanoseconds", "components"),
-        ".dt.{name} is of a timedelta, and komira has no timedelta type",
+        (
+            "days",
+            "total_seconds",
+        ),
+        ".dt.{name} is of a duration: take it of the difference of two dates or two timestamps, "
+        "as (b - a).dt.days or (b - a).dt.total_seconds()",
+    ),
+    (
+        (
+            "components",
+            "microseconds",
+            "nanoseconds",
+            "seconds",
+        ),
+        ".dt.{name} is of a timedelta; a komira duration has .dt.days and .dt.total_seconds()",
     ),
     (
         ("nanosecond",),
         ".dt.nanosecond is not supported yet: the plan's extract has no nanosecond part",
     ),
     (
-        ("week", "weekofyear", "isocalendar", "isocalendar_week"),
+        (
+            "isocalendar",
+            "isocalendar_week",
+            "week",
+            "weekofyear",
+        ),
         ".dt.{name} is not supported yet",
     ),
     (
         (
-            "is_month_start",
-            "is_month_end",
-            "is_quarter_start",
-            "is_quarter_end",
-            "is_year_start",
-            "is_year_end",
-            "is_leap_year",
             "days_in_month",
             "daysinmonth",
+            "is_leap_year",
+            "is_month_end",
+            "is_month_start",
+            "is_quarter_end",
+            "is_quarter_start",
+            "is_year_end",
+            "is_year_start",
         ),
         ".dt.{name} is not supported yet: the plan has no node for it",
+    ),
+)
+
+# The names the `.dt` accessor of a duration Series does not define.
+TIMEDELTA = _rows(
+    (
+        (
+            "microseconds",
+            "seconds",
+        ),
+        ".dt.{name} is not supported: over an Arrow duration pandas gives a part of the clock, not the "
+        "timedelta's component; take .dt.days and .dt.total_seconds()",
+    ),
+    (
+        (
+            "as_unit",
+            "ceil",
+            "components",
+            "floor",
+            "nanoseconds",
+            "round",
+            "unit",
+        ),
+        ".dt.{name} is not supported yet: a komira duration has .dt.days and .dt.total_seconds()",
+    ),
+    (
+        ("to_pytimedelta",),
+        ".dt.{name}() is not supported: a komira Series is part of a plan, and has no such object",
     ),
 )
 

@@ -22,8 +22,10 @@
 #
 # STRICT ON INPUT. The reader and the tree refuse what is not a well-formed,
 # namespace-well-formed XML 1.0 document, and refuse every DTD, so no entity
-# beyond the five predefined ones can be expanded (no XXE). Nesting is bounded
-# by `XML_MAX_DEPTH`. See `xml_reader.mojo` and `xml_tree.mojo`.
+# beyond the five predefined ones can be expanded (no XXE). A mode for Apple
+# property lists (`skip_doctype=True`) steps over a DOCTYPE with no internal
+# subset instead, and still expands no entity. Nesting is bounded by
+# `XML_MAX_DEPTH`. See `xml_reader.mojo` and `xml_tree.mojo`.
 #
 # Encapsulation: no `UnsafePointer` crosses this module boundary.
 # =============================================================================

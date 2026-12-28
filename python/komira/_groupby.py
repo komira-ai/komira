@@ -15,9 +15,13 @@ by nothing and give one row. No SQL text is written.
 - A reduction's pandas name maps to one engine aggregate: `sum`, `mean`,
   `median`, `min`, `max`, `count` (values that are not missing), `size`
   (rows), `nunique` (distinct values that are not missing), `std` and `var`
-  (the sample ones, ddof=1).
-- `sum`, `mean`, `median`, `std` and `var` need a numeric or boolean column
-  (ruling 4): a reduction of every column names the first one that is not,
+  (`ddof=1`, the default, is the sample one, `stddev_samp` and `var_samp`;
+  `ddof=0` is the population one, `stddev_pop` and `var_pop`; another ddof is
+  refused by name), and `quantile(q)`, `quantile_cont` with the fraction `q`
+  (one number in [0, 1], interpolated linearly as pandas' default; a list of
+  fractions and another interpolation are refused by name).
+- `sum`, `mean`, `median`, `quantile`, `std` and `var` need a numeric or
+  boolean column (ruling 4): a reduction of every column names the first one that is not,
   unless `numeric_only=True` leaves it out. pandas counts True as 1: a
   boolean column is cast to int64 for `sum` (a missing value stays missing,
   so the sum skips it) and to float64 for the others. The cast, not
@@ -29,8 +33,11 @@ by nothing and give one row. No SQL text is written.
 - Missing values are NULL. A NaN is a value in these reductions (ruling 6).
 - A Python function as an aggregate is an aggregate UDF, which no query runs
   yet: it is refused by name, as are the choices that need row order.
-- On one selected column, `transform`, `cumsum`, `cummin`, `cummax` and
-  `rank` give a Series of the frame `groupby` was called on, one value per
+- `df.resample(rule, on=column)` (komira/_resample.py) is a `GroupBy` by the
+  bucket of a date column, `sort=False` and `dropna=True`; its window verbs
+  are refused, since its rows are its buckets.
+- On one selected column, `transform`, `cumsum`, `cummin`, `cummax`, `rank`,
+  `shift` and `diff` give a Series of the frame `groupby` was called on, one value per
   row, computed over the row's group by a window (komira/_windows.py). Under
   `dropna=True` a row whose key is missing is in no group, and its value is
   missing, as in pandas.
@@ -59,6 +66,7 @@ _FUNCS = {
     "sum": "sum",
     "mean": "mean",
     "median": "median",
+    "quantile": "quantile_cont",
     "std": "stddev_samp",
     "var": "var_samp",
     "min": "min",
@@ -68,8 +76,10 @@ _FUNCS = {
     "size": "count",
 }
 _SUPPORTED = ", ".join(sorted(_FUNCS))
+# The engine aggregate of `std` and `var` for ddof=0, the population ones.
+_POPULATION = {"std": "stddev_pop", "var": "var_pop"}
 # The reductions defined only over numbers (ruling 4).
-_NUMERIC_ONLY = frozenset({"sum", "mean", "median", "std", "var"})
+_NUMERIC_ONLY = frozenset({"sum", "mean", "median", "quantile", "std", "var"})
 _NUMERIC_TYPES = frozenset(
     {
         "bool",
@@ -97,15 +107,20 @@ _ROW_ORDER = frozenset({"first", "last", "nth", "cumcount"})
 
 class _Item:
     """One output column of an aggregate: its name, the reduction and the
-    column it reads (None for `size`), and whether an empty sum is 0."""
+    column it reads (None for `size`), whether an empty sum is 0, the ddof of
+    `std` and `var`, and the fraction of `quantile`."""
 
-    __slots__ = ("name", "how", "column", "zero")
+    __slots__ = ("name", "how", "column", "zero", "ddof", "q")
 
-    def __init__(self, name: str, how: str, column: str | None, zero: bool = True) -> None:
+    def __init__(
+        self, name: str, how: str, column: str | None, zero: bool = True, ddof: int = 1, q: float = 0.5
+    ) -> None:
         self.name = name
         self.how = how
         self.column = column
         self.zero = zero
+        self.ddof = ddof
+        self.q = q
 
 
 def _is_numeric(dtype: str) -> bool:
@@ -144,7 +159,15 @@ def _agg_node(dtypes: dict[str, str], item: _Item, where: str, hint: str) -> _op
             )
         if dtype == "bool":
             ref = _ops.Cast(ref, "int64" if item.how == "sum" else "float64")
-    return _ops.Agg(_FUNCS[item.how], (ref,))
+        elif dtype == "float32" and item.how in ("median", "quantile"):
+            # The engine's median and quantile keep the values as doubles and
+            # refuse a FLOAT32 column (DuckDB's answer there is a FLOAT): the
+            # frame's are float64, so the column is widened, exactly, first.
+            ref = _ops.Cast(ref, "float64")
+    if item.how == "quantile":
+        return _ops.Agg("quantile_cont", (ref, _ops.Lit(item.q)))
+    func = _POPULATION[item.how] if item.ddof == 0 and item.how in _POPULATION else _FUNCS[item.how]
+    return _ops.Agg(func, (ref,))
 
 
 def _zero(dtype: str, precision: int, scale: int) -> _ops.Node:
@@ -231,11 +254,32 @@ def _check_skipna(skipna: object, verb: str) -> None:
         )
 
 
-def _check_ddof(ddof: object, verb: str) -> None:
+def _check_ddof(ddof: object, verb: str) -> int:
+    """`ddof` once checked: 1 is the sample statistic, 0 the population one."""
     if isinstance(ddof, bool) or not isinstance(ddof, int):
         raise TypeError(f"{verb} ddof must be an int, not {type(ddof).__name__}")
-    if ddof != 1:
-        raise UnsupportedOperation(f"{verb}(ddof={ddof}) is not supported: the sample one, ddof=1, is")
+    if ddof not in (0, 1):
+        raise UnsupportedOperation(
+            f"{verb}(ddof={ddof}) is not supported: use ddof=1, the sample {verb}, or ddof=0, the population {verb}"
+        )
+    return ddof
+
+
+def check_quantile(q: object, interpolation: object, verb: str, several: str) -> float:
+    """`q` once checked, as a float: one number from 0 to 1, interpolated
+    linearly (pandas' default, SQL's `quantile_cont`). `several` is the
+    refusal of a list of fractions, which pandas answers with an index."""
+    if isinstance(q, (list, tuple, set, range)) or hasattr(q, "__array__"):
+        raise UnsupportedOperation(several)
+    if isinstance(q, bool) or not isinstance(q, (int, float)):
+        raise TypeError(f"{verb} q must be a number from 0 to 1, not {type(q).__name__}")
+    if not 0 <= q <= 1:
+        raise ValueError("percentiles should all be in the interval [0, 1]")
+    if interpolation != "linear":
+        raise UnsupportedOperation(
+            f"{verb}(interpolation={interpolation!r}) is not supported: only 'linear' is, which is SQL's quantile_cont"
+        )
+    return float(q)
 
 
 def _sum_zero(min_count: object, verb: str) -> bool:
@@ -368,7 +412,7 @@ class GroupBy:
     `df.groupby(by)`: each reduction is a frame of the keys and one column
     per output, and runs nothing."""
 
-    __slots__ = ("_frame", "_keys", "_sort", "_dropna", "_selection", "_single", "_origin")
+    __slots__ = ("_frame", "_keys", "_sort", "_dropna", "_selection", "_single", "_origin", "_restore")
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         raise TypeError('a komira GroupBy is made by a frame: df.groupby("key")')
@@ -383,6 +427,7 @@ class GroupBy:
         selection: tuple[str, ...] | None = None,
         single: bool = False,
         origin: tuple[DataFrame, int] | None = None,
+        restore: tuple[tuple[str, str], ...] = (),
     ) -> GroupBy:
         out = object.__new__(cls)
         object.__setattr__(out, "_frame", frame)
@@ -392,8 +437,13 @@ class GroupBy:
         object.__setattr__(out, "_selection", selection)
         object.__setattr__(out, "_single", single)
         # The frame groupby() was called on and its generation then: a
-        # window verb's Series is a Series of that frame.
+        # window verb's Series is a Series of that frame. None for the groups
+        # of df.resample() (komira/_resample.py), whose window verbs are refused.
         object.__setattr__(out, "_origin", origin)
+        # (key, Arrow type) of each key grouped as its integer count and cast
+        # back to its type above the aggregate: the engine has no group key
+        # sink for a timestamp (komira/_resample.py).
+        object.__setattr__(out, "_restore", restore)
         return out
 
     @classmethod
@@ -433,23 +483,31 @@ class GroupBy:
                 raise ValueError(f"the column {name!r} is a group key, and its groups already hold it once")
         if len(set(names)) != len(names):
             raise ValueError("a GroupBy subscript names a column twice: " + ", ".join(names))
-        return GroupBy._of(self._frame, self._keys, self._sort, self._dropna, names, single, self._origin)
+        return GroupBy._of(
+            self._frame, self._keys, self._sort, self._dropna, names, single, self._origin, self._restore
+        )
 
     # ---- agg -------------------------------------------------------------
 
     def _run(self, items: list[_Item], where: str, hint: str) -> DataFrame:
-        return _aggregate(
+        out = _aggregate(
             self._frame, self._keys, items, sort=self._sort, dropna=self._dropna, where=where, hint=hint
         )
+        if not self._restore:
+            return out
+        back = tuple((key, _ops.Cast(_ops.ColRef(key), None, arrow=arrow)) for key, arrow in self._restore)
+        return out._derive(_ops.with_columns(out._plan, back))
 
-    def _reduce(self, how: str, numeric_only: bool = False, zero: bool = True) -> DataFrame:
+    def _reduce(
+        self, how: str, numeric_only: bool = False, zero: bool = True, ddof: int = 1, q: float = 0.5
+    ) -> DataFrame:
         where = f"{how}()"
         _check_bool(numeric_only, "numeric_only", how)
         columns = self._values
         if numeric_only and how in _NUMERIC_ONLY | {"min", "max", "count"}:
             dtypes = self._frame.dtypes
             columns = tuple(c for c in columns if _is_numeric(dtypes[c]))
-        return self._run([_Item(c, how, c, zero) for c in columns], where, _REDUCTION_HINT)
+        return self._run([_Item(c, how, c, zero, ddof, q) for c in columns], where, _REDUCTION_HINT)
 
     def agg(self, arg: object = None, **named: object) -> DataFrame:
         """The groups reduced: by named aggregates, `agg(total=("v", "sum"))`
@@ -484,19 +542,34 @@ class GroupBy:
         _check_skipna(skipna, "median")
         return self._reduce("median", numeric_only)
 
+    def quantile(self, q: float = 0.5, interpolation: str = "linear", numeric_only: bool = False) -> DataFrame:
+        """Each group's `q` quantile, as float64, by linear interpolation
+        between the two nearest values (SQL's `quantile_cont`); missing for a
+        group with no values. `q` is one number from 0 to 1."""
+        q = check_quantile(
+            q,
+            interpolation,
+            "quantile",
+            "quantile() of several fractions gives one row per group and fraction in pandas, indexed by both, "
+            "and a komira frame has no index: ask for one fraction at a time, as quantile(0.25)",
+        )
+        return self._reduce("quantile", numeric_only, q=q)
+
     def std(self, ddof: int = 1, numeric_only: bool = False, skipna: bool = True) -> DataFrame:
-        """Each group's sample standard deviation (ddof=1), as float64;
-        missing for a group of one value."""
-        _check_ddof(ddof, "std")
+        """Each group's standard deviation, as float64: the sample one
+        (`ddof=1`, missing for a group of one value) or the population one
+        (`ddof=0`, 0.0 for a group of one value)."""
+        ddof = _check_ddof(ddof, "std")
         _check_skipna(skipna, "std")
-        return self._reduce("std", numeric_only)
+        return self._reduce("std", numeric_only, ddof=ddof)
 
     def var(self, ddof: int = 1, numeric_only: bool = False, skipna: bool = True) -> DataFrame:
-        """Each group's sample variance (ddof=1), as float64; missing for a
-        group of one value."""
-        _check_ddof(ddof, "var")
+        """Each group's variance, as float64: the sample one (`ddof=1`,
+        missing for a group of one value) or the population one (`ddof=0`,
+        0.0 for a group of one value)."""
+        ddof = _check_ddof(ddof, "var")
         _check_skipna(skipna, "var")
-        return self._reduce("var", numeric_only)
+        return self._reduce("var", numeric_only, ddof=ddof)
 
     def min(self, numeric_only: bool = False, min_count: int = -1, skipna: bool = True) -> DataFrame:
         """Each group's least value of every column, of the column's type."""
@@ -534,6 +607,11 @@ class GroupBy:
             raise UnsupportedOperation(
                 f"{verb} of a GroupBy gives one value per row, as a Series of one column: "
                 f'select the column first, as df.groupby(...)["column"].{verb}'
+            )
+        if self._origin is None:
+            raise UnsupportedOperation(
+                f"{verb} of a resample gives one value per row, and a resample's rows are its buckets: "
+                "reduce the buckets with agg() or one of the reductions"
             )
         frame, generation = self._origin
         if frame._generation != generation:
@@ -576,6 +654,25 @@ class GroupBy:
         return self._windowed(
             frame, _windows.cumulative(frame, column, self._keys, self._dropna, how, skipna)
         )
+
+    def shift(
+        self, periods: int = 1, freq: object = None, axis: object = 0, fill_value: object = None, suffix: object = None
+    ) -> Series:
+        """The value `periods` rows before each row within its group, in the
+        frame's sort order (after it when `periods` is negative; the frame
+        must be sorted); missing where the group has no such row. The Series
+        keeps the column's type: int64, float64, string or timestamp."""
+        frame, column = self._window_column("shift()")
+        _windows.check_shift_arguments(axis, freq, fill_value, suffix)
+        return self._windowed(frame, _windows.shift(frame, column, periods, self._keys, self._dropna))
+
+    def diff(self, periods: int = 1) -> Series:
+        """Each value less the value `periods` rows before it within its
+        group, in the frame's sort order (the frame must be sorted): float64
+        for a number column, a duration of the column's unit for a timestamp
+        column."""
+        frame, column = self._window_column("diff()")
+        return self._windowed(frame, _windows.diff(frame, column, periods, self._keys, self._dropna))
 
     def rank(
         self, method: str = "average", ascending: bool = True, na_option: str = "keep", pct: bool = False
@@ -622,9 +719,11 @@ class GroupBy:
 # ---- the frame's own reductions ----------------------------------------------
 
 
-def reduce_frame(frame: DataFrame, how: str, numeric_only: bool = False, zero: bool = True) -> DataFrame:
+def reduce_frame(
+    frame: DataFrame, how: str, numeric_only: bool = False, zero: bool = True, ddof: int = 1, q: float = 0.5
+) -> DataFrame:
     """`df.<how>()`: one row, one column per column of the frame."""
-    return GroupBy._of(frame, (), False, False)._reduce(how, numeric_only, zero)
+    return GroupBy._of(frame, (), False, False)._reduce(how, numeric_only, zero, ddof, q)
 
 
 def agg_frame(frame: DataFrame, arg: object, named: dict[str, object]) -> DataFrame:

@@ -20,8 +20,11 @@
 //! file given, the output must equal it byte for byte (a fixture's assertion).
 //! Fails, checking nothing, when <root> holds no package.
 //!
-//! Exit status: 0; 2 for a usage error or a failure of the tool's own. The
-//! findings, not the status, make the lint red.
+//! Exit status: 0; 2 for a usage error or a failure of the tool's own: an
+//! input it cannot read or look up, or the readme tool exiting with neither a
+//! pass (0) nor a refusal (1). Then no output is written, so the action fails
+//! and the error is not cached as the census. The findings, not the status,
+//! make the lint red.
 
 const std = @import("std");
 const scan = @import("readme_api_scan.zig");
@@ -155,9 +158,73 @@ fn readAll(a: A, dir: std.fs.Dir, path: []const u8) []u8 {
     return dir.readFileAlloc(a, path, 1 << 28) catch |e| die("cannot read {s}: {s}", .{ path, @errorName(e) });
 }
 
+/// Whether `path` under `dir` is a regular file: false when there is nothing
+/// at `path`, an error when it cannot be looked up.
+pub fn isFile(dir: std.fs.Dir, path: []const u8) !bool {
+    const st = dir.statFile(path) catch |e| switch (e) {
+        error.FileNotFound => return false,
+        else => return e,
+    };
+    return st.kind == .file;
+}
+
+/// Whether the readme tool's `generate`, ended by `term`, refused the README
+/// (exit 1). Exit 2 (a file it cannot read or write) or a signal is the tool
+/// failing, not a verdict on the README: error.ToolFailed.
+pub fn readmeRefused(term: std.process.Child.Term) error{ToolFailed}!bool {
+    return switch (term) {
+        .Exited => |c| switch (c) {
+            0 => false,
+            1 => true,
+            else => error.ToolFailed,
+        },
+        else => error.ToolFailed,
+    };
+}
+
+/// What the readme tool's `generate` made of a README: its refusal, with what
+/// the tool printed, or the examples list (the README line of each example,
+/// one per line; empty when it has none).
+pub const Generated = union(enum) { refused: []const u8, examples: []const u8 };
+
+/// Runs `tool generate` on package `p`'s README (`readme_path`, under
+/// `tree`), its programs into `out_dir` and its examples list into
+/// `examples`, and reads that list. A tool that cannot be run, that exits
+/// with neither 0 nor 1 or is ended by a signal (error.ToolFailed), and a list
+/// it cannot read are errors, each with `failure` set to the line that says
+/// so: a census row is never made of them.
+pub fn generate(a: A, tree: std.fs.Dir, tool: []const u8, readme_path: []const u8, p: []const u8, out_dir: []const u8, examples: []const u8, failure: *[]const u8) !Generated {
+    const r = std.process.Child.run(.{
+        .allocator = a,
+        .argv = &.{ tool, "generate", "--readme", readme_path, "--display", readme_path, "--package", p, "--links", "allow", "--out-dir", out_dir, "--examples", examples },
+        .cwd_dir = tree,
+        .max_output_bytes = 1 << 24,
+    }) catch |e| {
+        failure.* = try std.fmt.allocPrint(a, "cannot run {s}: {s}", .{ tool, @errorName(e) });
+        return e;
+    };
+    const log = try std.mem.concat(a, u8, &.{ r.stdout, r.stderr });
+    const refused = readmeRefused(r.term) catch |e| {
+        failure.* = switch (r.term) {
+            .Exited => |c| try std.fmt.allocPrint(a, "the readme tool failed on {s} (exit {d}): {s}", .{ readme_path, c, log }),
+            else => try std.fmt.allocPrint(a, "the readme tool failed on {s} (ended by a signal): {s}", .{ readme_path, log }),
+        };
+        return e;
+    };
+    if (refused) return .{ .refused = log };
+    const ex = std.fs.cwd().readFileAlloc(a, examples, 1 << 24) catch |e| {
+        failure.* = try std.fmt.allocPrint(a, "cannot read {s}: {s}", .{ examples, @errorName(e) });
+        return e;
+    };
+    return .{ .examples = ex };
+}
+
 pub fn packagesUnder(a: A, tree: std.fs.Dir, root: []const u8) ![][]const u8 {
     var names = std.StringHashMap(void).init(a);
-    var d = tree.openDir(root, .{ .iterate = true }) catch return &.{};
+    var d = tree.openDir(root, .{ .iterate = true }) catch |e| switch (e) {
+        error.FileNotFound => return &.{},
+        else => return e,
+    };
     defer d.close();
     var w = try d.walk(a);
     while (try w.next()) |e| {
@@ -241,9 +308,7 @@ fn census(a: A, argv: []const []const u8) !void {
         const dir = try std.fmt.allocPrint(a, "{s}/{s}", .{ root, p });
         var init = false;
         const init_path = try std.fmt.allocPrint(a, "{s}/__init__.mojo", .{dir});
-        if (tree.statFile(init_path)) |st| {
-            init = st.kind == .file;
-        } else |_| {}
+        init = isFile(tree, init_path) catch |e| die("cannot look up {s}: {s}", .{ init_path, @errorName(e) });
         if (init) {
             const exps = try scan.exports(a, p, readAll(a, tree, init_path));
             for (exps) |e| {
@@ -255,48 +320,40 @@ fn census(a: A, argv: []const []const u8) !void {
         }
         var readme: []const u8 = "none";
         const readme_path = try std.fmt.allocPrint(a, "{s}/README.md", .{dir});
-        const has_readme = if (tree.statFile(readme_path)) |st| st.kind == .file else |_| false;
+        const has_readme = isFile(tree, readme_path) catch |e| die("cannot look up {s}: {s}", .{ readme_path, @errorName(e) });
         if (has_readme) {
             const out_dir = try std.fmt.allocPrint(a, "{s}/gen/{s}", .{ scratch, p });
             const examples = try std.fmt.allocPrint(a, "{s}/gen/{s}.examples", .{ scratch, p });
-            const r = std.process.Child.run(.{
-                .allocator = a,
-                .argv = &.{ tool, "generate", "--readme", readme_path, "--display", readme_path, "--package", p, "--links", "allow", "--out-dir", out_dir, "--examples", examples },
-                .cwd_dir = tree,
-                .max_output_bytes = 1 << 24,
-            }) catch |e| die("cannot run {s}: {s}", .{ tool, @errorName(e) });
-            const rc: u32 = switch (r.term) {
-                .Exited => |c| c,
-                .Signal => |s| 128 + s,
-                else => 255,
-            };
-            if (rc != 0) {
-                readme = "refused";
-                const log = try std.mem.concat(a, u8, &.{ r.stdout, r.stderr });
-                try notes.writer(a).print("{s}: the readme tool refused {s}/README.md (exit {d}): {s}\n", .{ p, dir, rc, try firstLines(a, log) });
-            } else {
-                const ex = cwd.readFileAlloc(a, examples, 1 << 24) catch "";
-                var count: usize = 0;
-                var lines = std.mem.splitScalar(u8, ex, '\n');
-                while (lines.next()) |l| {
-                    if (l.len > 0) count += 1;
-                }
-                if (ex.len == 0) {
-                    readme = "no-example";
-                } else {
-                    readme = try std.fmt.allocPrint(a, "examples:{d}", .{count});
-                    var keys = std.StringHashMap(void).init(a);
-                    var state = scan.Ids{};
-                    lines = std.mem.splitScalar(u8, ex, '\n');
+            var failure: []const u8 = "";
+            const gen = generate(a, tree, tool, readme_path, p, out_dir, examples, &failure) catch die("{s}", .{failure});
+            switch (gen) {
+                .refused => |log| {
+                    readme = "refused";
+                    try notes.writer(a).print("{s}: the readme tool refused {s}/README.md (exit 1): {s}\n", .{ p, dir, try firstLines(a, log) });
+                },
+                .examples => |ex| {
+                    var count: usize = 0;
+                    var lines = std.mem.splitScalar(u8, ex, '\n');
                     while (lines.next()) |l| {
-                        if (l.len == 0) continue;
-                        const prog = try std.fmt.allocPrint(a, "{s}/readme_{s}_{s}.mojo", .{ out_dir, p, l });
-                        const text = cwd.readFileAlloc(a, prog, 1 << 26) catch |e| die("cannot read {s}: {s}", .{ prog, @errorName(e) });
-                        for (try scan.records(a, text)) |line| try state.feed(a, line, &keys);
+                        if (l.len > 0) count += 1;
                     }
-                    var kit = keys.keyIterator();
-                    while (kit.next()) |k| try ids.put(try std.fmt.allocPrint(a, "{s}\t{s}", .{ p, k.* }), {});
-                }
+                    if (ex.len == 0) {
+                        readme = "no-example";
+                    } else {
+                        readme = try std.fmt.allocPrint(a, "examples:{d}", .{count});
+                        var keys = std.StringHashMap(void).init(a);
+                        var state = scan.Ids{};
+                        lines = std.mem.splitScalar(u8, ex, '\n');
+                        while (lines.next()) |l| {
+                            if (l.len == 0) continue;
+                            const prog = try std.fmt.allocPrint(a, "{s}/readme_{s}_{s}.mojo", .{ out_dir, p, l });
+                            const text = cwd.readFileAlloc(a, prog, 1 << 26) catch |e| die("cannot read {s}: {s}", .{ prog, @errorName(e) });
+                            for (try scan.records(a, text)) |line| try state.feed(a, line, &keys);
+                        }
+                        var kit = keys.keyIterator();
+                        while (kit.next()) |k| try ids.put(try std.fmt.allocPrint(a, "{s}\t{s}", .{ p, k.* }), {});
+                    }
+                },
             }
         }
         try pkgs.append(a, .{ .name = p, .init = init, .readme = readme });

@@ -45,8 +45,11 @@ WINDOW_ARGS = frozenset({"int8", "int16", "int32", "int64", "float64"})
 _POLARS_NAME = {
     "count_distinct": "n_unique",
     "median": "median",
+    "quantile_cont": "quantile",
     "stddev_samp": "std",
     "var_samp": "var",
+    "stddev_pop": "std",
+    "var_pop": "var",
 }
 
 
@@ -60,7 +63,9 @@ class Windows:
     frame's: an argument computed into a column of its own, and a window.
 
     `pre` holds the (name, node) argument columns, computed over the frame;
-    `wins` the (name, WindowExpr) windows, computed over the frame and `pre`.
+    `wins` the (name, WindowExpr) windows, computed over the frame and `pre`;
+    a window may name, as its argument, partition key or order key, the column
+    of an earlier window, which `windowed` then computes one layer above it.
     `fields` are the frame's fields, then theirs, so that an expression over
     any of them is typed. `order` is the frame's sort keys, or None."""
 
@@ -119,7 +124,7 @@ class Windows:
         from komira._plan._window import window_field
 
         name = self._slot("__komira_win")
-        self.fields.append(window_field(name, win, self.fields[: self._frame + len(self.pre)]))
+        self.fields.append(window_field(name, win, self.fields))
         self.wins.append((name, win))
         return ColRef(name)
 
@@ -184,21 +189,30 @@ class Scope:
             raise Broadcast()
         return ColRef(name)
 
-    def arrow_type(self, node: Node) -> str:
-        """The name of the Arrow type the engine derives for `node`: over the
-        frame's columns and the columns gathered for windows, or, in a scope
-        that gathers aggregates, over the aggregates gathered so far, which
-        are all such a node reads."""
+    def _field(self, node: Node):
         from komira._plan import expr_field
         from komira._plan._agg import agg_field
-        from komira._plan._wire import arrow_name
 
         fields = self._fields
         if self._aggregates is not None:
             fields = tuple(agg_field(slot, agg, self._fields) for slot, agg in self._aggregates)
         elif self._windows is not None:
             fields = tuple(self._windows.fields)
-        return arrow_name(expr_field(node, fields).arrow_type_id)
+        return expr_field(node, fields)
+
+    def arrow_type(self, node: Node) -> str:
+        """The name of the Arrow type the engine derives for `node`: over the
+        frame's columns and the columns gathered for windows, or, in a scope
+        that gathers aggregates, over the aggregates gathered so far, which
+        are all such a node reads."""
+        from komira._plan._wire import arrow_name
+
+        return arrow_name(self._field(node).arrow_type_id)
+
+    def zone(self, node: Node) -> str:
+        """The time zone of a timestamp `node`, as `arrow_type` derives its
+        type; '' for none."""
+        return self._field(node).tz
 
     def predicate(self, node: Node, what: str) -> Node:
         """`node` as a predicate: a boolean column or value is compared with
@@ -276,13 +290,27 @@ class Scope:
                 self.column(key.column)
         return Scope(self._fields, self._verb, windows=windows, over=(keys, order))
 
-    def window(self, func: str, arg: Node | None, what: str, *, order=(), frame=None) -> ColRef:
+    def window(self, func: str, arg: Node | None, what: str, *, order=(), frame=None, offset: int = 0) -> ColRef:
         """A reference to the window `func` of `arg` (a node, or None for a
         ranking) over the partition of the enclosing `over()`, ordered by
-        `order` and reading `frame`."""
+        `order` and reading `frame`; `offset` is the row distance of a lag or
+        lead."""
         windows = self._need_windows(what)
         column = None if arg is None else windows.column(arg)
         partition = self._over[0] if self._over is not None else ()
+        return windows.window(WindowExpr(func, column, offset, partition, tuple(order), frame))
+
+    def named(self, node: Node, what: str) -> str:
+        """The name of a column that holds `node`, computed into one when it
+        is not a column of the frame."""
+        return self._need_windows(what).column(node)
+
+    def window_by(self, func: str, column: str, what: str, *, extra=(), order=(), frame=None) -> ColRef:
+        """A reference to the window `func` of the column `column` (of the
+        frame, or of an earlier window) over the partition of the enclosing
+        `over()` and of the columns `extra`, the columns of earlier windows."""
+        windows = self._need_windows(what)
+        partition = (self._over[0] if self._over is not None else ()) + tuple(extra)
         return windows.window(WindowExpr(func, column, 0, partition, tuple(order), frame))
 
     def sort_key(self, node: Node, what: str, descending: bool) -> SortKey:

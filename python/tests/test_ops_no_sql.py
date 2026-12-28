@@ -36,6 +36,7 @@ from komira._ops import (
     Cast,
     ColRef,
     Compare,
+    DatabaseTable,
     Distinct,
     Extract,
     Field,
@@ -49,6 +50,7 @@ from komira._ops import (
     MathFn2,
     Project,
     Regexp,
+    RoundDigits,
     Scan,
     Sort,
     SortKey,
@@ -145,6 +147,7 @@ EXPR_INSTANCES = [
     Arith("add", A, B),
     BoolOp("and", P, P),
     Unary("negate", A),
+    RoundDigits("round", A, 1),
     Cast(A, "int64"),
     When(((P, A),), B),
     StringOp("contains", A, "x"),
@@ -182,6 +185,7 @@ SUPPORT_INSTANCES = [
     Frame("rows", "unbounded_preceding", "current_row"),
     WindowExpr("sum", arg="a"),
     WriteTarget("out.parquet", "parquet"),
+    DatabaseTable("/out/o.db", "t", "append"),
     SCALAR,
     _dtype.parse("struct<a: int64, b: timestamp[us]>"),
 ]
@@ -304,7 +308,7 @@ def test_the_search_finds_the_modules_and_classes_it_must_look_at():
         "komira._ops._walk",
     }, sorted(names)
     classes = set(ops_classes())
-    for cls in list(EXPR_NODES) + list(PLAN_NODES) + [Field, SortKey, Agg, Frame, WindowExpr, WriteTarget]:
+    for cls in list(EXPR_NODES) + list(PLAN_NODES) + [Field, SortKey, Agg, Frame, WindowExpr, WriteTarget, DatabaseTable]:
         assert cls in classes, cls.__name__
 
 
@@ -424,14 +428,19 @@ def test_the_source_scan_reads_every_file_of_komira_pl():
     names = [name for name, _ in pl_sources()]
     assert names == [
         "__init__.py",
+        "_database.py",
+        "_dt.py",
         "_expr.py",
+        "_fill.py",
         "_frame.py",
         "_group.py",
         "_join.py",
         "_names.py",
+        "_pivot.py",
         "_schema.py",
         "_scope.py",
         "_sink.py",
+        "_struct.py",
         "_types.py",
         "_window.py",
     ], names

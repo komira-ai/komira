@@ -1,8 +1,10 @@
 //! kind shellcheck: a planted warning is refused, naming its file, line and
-//! code; an excluded code passes. Runs the pinned shellcheck (LINT_SHELLCHECK).
+//! code; an excluded code passes; an exit that is no verdict fails the run.
+//! Runs the pinned shellcheck (LINT_SHELLCHECK).
 
 const std = @import("std");
 const fx = @import("fixture.zig");
+const lint = @import("lint.zig");
 const tools = @import("tools.zig");
 
 // An unused variable: SC2034, severity warning.
@@ -26,6 +28,19 @@ test "shellcheck: the code a file excludes passes, and clean files pass" {
     const s = try f.write("stage/run.sh", planted);
     const b = try f.write("stage/lib.sh", "# a sourced script, run as busybox sh\nx=$1\necho \"$x\"\n");
     try fx.expectPass(try f.run("shellcheck", "stage", &.{sc}, &.{ s, "SC2034", b, "-" }), 2);
+}
+
+fn ran(code: ?u32) lint.Ran {
+    return .{ .code = code, .stdout = "", .stderr = "run.sh: openBinaryFile: does not exist (No such file or directory)\n" };
+}
+
+test "shellcheck: exit 0 and 1 are verdicts; 2 (a file it cannot read), 3, 4 and a signal fail the run" {
+    try lint.expectVerdict("shellcheck", ran(0), &tools.shellcheck_verdicts);
+    try lint.expectVerdict("shellcheck", ran(1), &tools.shellcheck_verdicts);
+    try std.testing.expectError(error.ToolFailed, lint.expectVerdict("shellcheck", ran(2), &tools.shellcheck_verdicts));
+    try std.testing.expectError(error.ToolFailed, lint.expectVerdict("shellcheck", ran(3), &tools.shellcheck_verdicts));
+    try std.testing.expectError(error.ToolFailed, lint.expectVerdict("shellcheck", ran(4), &tools.shellcheck_verdicts));
+    try std.testing.expectError(error.ToolFailed, lint.expectVerdict("shellcheck", ran(null), &tools.shellcheck_verdicts));
 }
 
 test "shellcheck: a file with no shebang or directive is read as busybox" {

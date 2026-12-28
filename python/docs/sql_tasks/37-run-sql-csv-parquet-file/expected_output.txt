@@ -1,0 +1,20 @@
+Count
+5
+Count
+3
+region	orders	smallest	biggest
+east	2	45	120
+north	1	200	200
+west	2	80	150
+region	target
+east	100
+north	150
+west	100
+id	region	amount	target
+1	east	120	100
+4	north	200	150
+5	west	150	100
+id	amount
+1	120
+4	200
+5	150

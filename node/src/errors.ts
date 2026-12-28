@@ -12,8 +12,11 @@ export type Step = "parse" | "bind" | "optimize" | "lower" | "execute";
 
 /** The fields a KomiraError carries beside its message; each defaults to null. */
 export interface KomiraErrorFields {
+  /** The status number of the C call that failed (negative; -3 when the engine refused). */
   readonly status?: number | null;
+  /** The named code of the engine's refusal, as `SQL_SYNTAX_ERROR`. */
   readonly code?: string | null;
+  /** The step of the query that refused. */
   readonly step?: Step | null;
 }
 
@@ -30,10 +33,20 @@ export interface KomiraErrorFields {
  * unchanged, when the library gave one.
  */
 export class KomiraError extends Error {
+  /**
+   * The status number of the C call that failed (negative; -3 when the engine
+   * refused), or null when no call returned one.
+   */
   readonly status: number | null;
+  /**
+   * The named code of the refusal (`SQL_SYNTAX_ERROR`, ...), or null when the
+   * library gave none; never the empty string.
+   */
   readonly code: string | null;
+  /** The step of the query that refused, or null when the library gave none. */
   readonly step: Step | null;
 
+  /** An error with the text `message` and the fields `fields`, each null when not given. */
   constructor(message: string, fields: KomiraErrorFields = {}) {
     super(message);
     this.name = new.target.name;

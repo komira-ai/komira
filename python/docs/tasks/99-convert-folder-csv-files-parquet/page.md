@@ -2,47 +2,7 @@
 
 Loop over the folder and run `COPY (SELECT * FROM read_csv('<file>')) TO '<file>.parquet' (FORMAT parquet)` for each CSV file; each COPY writes one Parquet file and reports how many rows it wrote.
 
-<!-- include example.py -->
-```python
-from pathlib import Path
-
-import komira
-
-# A folder of CSV files with the same columns.
-folder = Path("sales").resolve()
-folder.mkdir()
-(folder / "jan.csv").write_text("order_id,item,qty\n1,apple,3\n2,pear,5\n")
-(folder / "feb.csv").write_text("order_id,item,qty\n3,apple,2\n4,fig,7\n5,pear,1\n")
-(folder / "mar.csv").write_text("order_id,item,qty\n6,fig,4\n")
-
-# One Parquet file per CSV file: COPY writes the rows read_csv reads.
-out = Path("parquet").resolve()
-out.mkdir()
-with komira.Session() as s:
-    for src in sorted(folder.glob("*.csv")):
-        dest = out / (src.stem + ".parquet")
-        copied = s.sql(
-            f"COPY (SELECT * FROM read_csv('{src}')) TO '{dest}' (FORMAT parquet)"
-        ).to_arrow().to_pylist()
-        print(src.name, "->", dest.name, copied[0]["Count"], "rows")
-
-    # Read one of the new files back.
-    s.register_parquet("feb", str(out / "feb.parquet"))
-    for row in s.sql("SELECT * FROM feb ORDER BY order_id").to_arrow().to_pylist():
-        print(row)
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-feb.csv -> feb.parquet 3 rows
-jan.csv -> jan.parquet 2 rows
-mar.csv -> mar.parquet 1 rows
-{'order_id': 3, 'item': 'apple', 'qty': 2}
-{'order_id': 4, 'item': 'fig', 'qty': 7}
-{'order_id': 5, 'item': 'pear', 'qty': 1}
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 

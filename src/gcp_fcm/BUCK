@@ -1,8 +1,9 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # Firebase Cloud Messaging HTTP v1: `messages:send` of a content-blind wake
-# (`id`, `kind`, `source`, nothing else) to one registration token, with the
-# answer read as ACCEPTED, DEAD, TRANSIENT or REFUSED.
+# (`id`, `kind`, and `source` when given, nothing else) to one registration
+# token, with the stanzas that wake an app in the background on Android, iOS
+# and the web, and the answer read as ACCEPTED, DEAD, TRANSIENT or REFUSED.
 #
 # FCM v1 has no googleapis proto (only a discovery document), so the one REST
 # call is written here over http_client, with its bearer token from a
@@ -12,7 +13,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #
 # Welded tests:
 #   test_fcm_message   the request body byte for byte (data-only, the data
-#                      map exactly id/kind/source), escaping, every refusal,
+#                      map exactly id/kind/source, or id/kind for a wake
+#                      with no source), the Android, APNs and Web Push
+#                      background-wake stanzas, escaping, every refusal,
 #                      the path; and the token request ADC sends carrying
 #                      exactly the firebase.messaging scope (over a scripted
 #                      metadata server).

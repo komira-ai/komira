@@ -50,58 +50,64 @@ Every example below runs as a test when the package is built.
 
 A send request as a client writes it; an `int64` is a JSON string:
 
-```mojo
+```mojo module
 from chat_proto.chat import SendMessageRequest
 from proto_codec import encode_json
 from std.testing import assert_equal
 
-var files = List[String]()
-var send = SendMessageRequest(
-    String("c-general"),  # channel_id
-    String("hi @bob"),  # body
-    Int64(40),  # thread_root_seq: a reply in the thread of message 40
-    String("m-0001"),  # client_msg_id
-    files^,  # file_ids
-)
-assert_equal(
-    encode_json(send),
-    '{"channelId":"c-general","body":"hi @bob","threadRootSeq":"40","clientMsgId":"m-0001"}',
-)
+
+def main() raises:
+    var files = List[String]()
+    var send = SendMessageRequest(
+        String("c-general"),  # channel_id
+        String("hi @bob"),  # body
+        Int64(40),  # thread_root_seq: a reply in the thread of message 40
+        String("m-0001"),  # client_msg_id
+        files^,  # file_ids
+    )
+    assert_equal(
+        encode_json(send),
+        '{"channelId":"c-general","body":"hi @bob","threadRootSeq":"40","clientMsgId":"m-0001"}',
+    )
 ```
 
 The server reads a request strictly: a key that is not a field is refused.
 
-```mojo
+```mojo module
 from chat_proto.chat import MarkReadRequest
 from proto_codec import decode_json
 from std.testing import assert_equal, assert_true
 
-var read = decode_json[MarkReadRequest]('{"channelId": "c-general", "readSeq": "43"}')
-assert_equal(read.read_seq, Int64(43))
 
-var message = String()
-try:
-    _ = decode_json[MarkReadRequest]('{"channelId": "c-general", "seq": "43"}')
-except e:
-    message = String(e)
-assert_true(message.startswith('JsonError: unknown field "seq" at $'))
+def main() raises:
+    var read = decode_json[MarkReadRequest]('{"channelId": "c-general", "readSeq": "43"}')
+    assert_equal(read.read_seq, Int64(43))
+
+    var message = String()
+    try:
+        _ = decode_json[MarkReadRequest]('{"channelId": "c-general", "seq": "43"}')
+    except e:
+        message = String(e)
+    assert_true(message.startswith('JsonError: unknown field "seq" at $'))
 ```
 
 An `optional` field that is present is written even when it holds its
 default, so an update can clear a channel's topic:
 
-```mojo
+```mojo module
 from chat_proto.chat import UpdateChannelRequest
 from proto_codec import encode_json
 from std.testing import assert_equal
 
-var clear = UpdateChannelRequest(
-    String("c-general"),  # channel_id
-    None,  # name: unchanged
-    Optional[String](String("")),  # topic: cleared
-    None,  # archived: unchanged
-)
-assert_equal(encode_json(clear), '{"channelId":"c-general","topic":""}')
+
+def main() raises:
+    var clear = UpdateChannelRequest(
+        String("c-general"),  # channel_id
+        None,  # name: unchanged
+        Optional[String](String("")),  # topic: cleared
+        None,  # archived: unchanged
+    )
+    assert_equal(encode_json(clear), '{"channelId":"c-general","topic":""}')
 ```
 
 ## Build files

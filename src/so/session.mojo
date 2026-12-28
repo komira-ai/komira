@@ -1,5 +1,11 @@
 """The state behind a context handle."""
 
+from db_source_postgres import postgres_query_resolver, postgres_table_resolver
+from db_source_sqlite.sqlite_scan_kind import (
+    SQLITE_BUSY_TIMEOUT_MS,
+    sqlite_query_resolver,
+    sqlite_table_resolver,
+)
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
 from sdk_exec.engine_sql import (
@@ -12,7 +18,11 @@ from sdk_exec.engine_sql import (
 
 from .bound_store import BoundStores
 from .credentials import SessionCredentials
+from .session_logins import SessionLogins
 from .status import (
+    KOMIRA_ERR_ENGINE,
+    KOMIRA_ERR_TOO_LARGE,
+    KOMIRA_MAX_INPUT_BYTES,
     KOMIRA_STEP_BIND,
     KOMIRA_STEP_EXECUTE,
     KOMIRA_STEP_LOWER,
@@ -118,9 +128,9 @@ struct Session(Movable):
     `_set`, `_seal`), by name; their values are wiped when the session is
     dropped."""
     var bound_stores: BoundStores
-    """The object store each table bound to an `s3://` or `az://` location
-    reads (`add_sql_binding`): the bucket, the credential's name and the
-    settings, never a value."""
+    """The object store each table bound to an `s3://`, `az://` or `gs://`
+    location reads (`add_sql_binding`): the bucket, the credential's name and
+    the settings, never a value."""
 
     def __init__(out self, options: EngineOptions = EngineOptions()) raises:
         """A session with no error, no table and no credential, over an engine
@@ -135,8 +145,23 @@ struct Session(Movable):
         self._last_error = String()
         self._last_error_step = KOMIRA_STEP_NONE
         self._last_error_code = String()
+        var credentials = SessionCredentials()
+        var logins = SessionLogins(credentials)
         self.engine = EngineContext(options)
-        self.credentials = SessionCredentials()
+        # A Postgres scan reads its splits on at most as many connections as
+        # the engine has workers (and never more than the kind's cap of 8).
+        var workers = self.engine.host_profile.thread_count
+        self.engine.register_scan_kind(
+            postgres_query_resolver(logins.copy(), workers)
+        )
+        self.engine.register_scan_kind(postgres_table_resolver(logins^, workers))
+        self.engine.register_scan_kind(
+            sqlite_table_resolver(SQLITE_BUSY_TIMEOUT_MS)
+        )
+        self.engine.register_scan_kind(
+            sqlite_query_resolver(SQLITE_BUSY_TIMEOUT_MS)
+        )
+        self.credentials = credentials^
         self.bound_stores = BoundStores()
 
     def set_error(mut self, var message: String, step: Int32 = KOMIRA_STEP_NONE):
@@ -153,6 +178,19 @@ struct Session(Movable):
         self._last_error_code = error_code(reason)
         self._last_error_step = step_number(step)
         self._last_error = step + ": " + reason
+
+    def refuse_at_bind(mut self, e: Error) -> Int32:
+        """`KOMIRA_ERR_ENGINE`, with the text of `e` stored as the last error
+        at step bind: how a C call answers a source or binding it cannot
+        read."""
+        self.set_error(String(e), KOMIRA_STEP_BIND)
+        return KOMIRA_ERR_ENGINE
+
+    def refuse_too_large(mut self, refusal: String) -> Int32:
+        """`KOMIRA_ERR_TOO_LARGE`, with `<refusal> is above
+        <KOMIRA_MAX_INPUT_BYTES> bytes` stored as the last error (no step)."""
+        self.set_error(refusal + " is above " + String(KOMIRA_MAX_INPUT_BYTES) + " bytes")
+        return KOMIRA_ERR_TOO_LARGE
 
     def clear_error(mut self):
         """Forget the last error, its step and its code."""

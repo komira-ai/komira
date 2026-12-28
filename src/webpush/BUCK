@@ -2,8 +2,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # Web Push message encryption: the "aes128gcm" HTTP content coding (RFC 8188)
 # and Web Push's key derivation on P-256 ECDH (RFC 8291), over crypto's
-# p256_ecdh, HKDF-SHA-256 and AES-128-GCM. Sending a message (RFC 8030, VAPID)
-# is not here.
+# p256_ecdh, HKDF-SHA-256 and AES-128-GCM; and sending (RFC 8030) as the
+# push_provider seam's Web Push transport, `WebPushProvider`, signed with a
+# VAPID key (RFC 8292, ES256) over http_client.
 #
 # Welded tests:
 #   test_rfc8291_vector      the RFC 8291 section 5 example and its appendix A
@@ -26,12 +27,39 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   test_key_seams           the sender-key draw skips n and 0, wipes each
 #                            refused candidate and refuses after 8 draws;
 #                            an all-zero derived point is refused.
+#   test_vapid               the VAPID token byte for byte (header, claims,
+#                            a signature that verifies under the key) and
+#                            the Authorization header; the audience of each
+#                            endpoint form; each key and subject refusal
+#                            (a key failure raises) and the accepting side
+#                            of each limit.
+#   test_webpush_outcome     the outcome map: 2xx accepted, 404 and 410
+#                            dead, every other status transient; serves
+#                            only webpush; each refusal of an endpoint and
+#                            of a subscription's keys, and the forms
+#                            accepted.
+#   test_webpush_loopback    WebPushProvider over a real socket against a
+#                            fake push service on 127.0.0.1: the request as
+#                            it arrived (headers, a token that verifies for
+#                            the endpoint's origin, a body that decrypts to
+#                            exactly {id, kind}), each status's outcome
+#                            through the registry's fan-out, a malformed
+#                            credential DEAD with nothing sent, a closed
+#                            port TRANSIENT, and the raises (a clock that
+#                            reads 0, an oversized wake, an https endpoint
+#                            over a plaintext connector) with nothing sent.
 mojo_library(
     name = "webpush",
     srcs = glob(["*.mojo"]),
     deps = [
+        "//src/async_rt:async_rt",
+        "//src/clock:clock",
         "//src/crypto:crypto",
         "//src/encoding:encoding",
+        "//src/http_client:http_client",
+        "//src/http_core:http_core",
+        "//src/json:json",
+        "//src/push_provider:push_provider",
     ],
     test_srcs = [
         "tests/test_rfc8291_vector.mojo",
@@ -39,6 +67,13 @@ mojo_library(
         "tests/test_webpush_round_trip.mojo",
         "tests/test_refusals.mojo",
         "tests/test_key_seams.mojo",
+        "tests/test_vapid.mojo",
+        "tests/test_webpush_loopback.mojo",
+        "tests/test_webpush_outcome.mojo",
+    ],
+    test_deps = [
+        "//src/http_server:http_server",
+        "//src/tests/e2e/komira_http_tls_e2e:komira_http_tls_e2e",
     ],
     visibility = ["PUBLIC"],
 )

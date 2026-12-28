@@ -125,6 +125,7 @@ from .s3_fs_options import S3FsOptions
 from .errors import store_error_kind_from_message
 from .inflight import inflight_workers, run_bounded_inflight
 from .s3_fs_jobs import S3PartJobs, S3SpanJobs
+from .s3express import S3ExpressSessions
 from .store import S3RangeRead, S3Store, S3UploadedPart
 
 
@@ -289,6 +290,9 @@ struct S3Fs[
     var _clock: Self.K
     # Store 0 serves every verb; stores 1.. are the workers' (module header).
     var _stores: ArcPointer[List[S3Store[Self.C, Self.T, Self.K]]]
+    # The S3 Express sessions every store of this file system, and of its
+    # clones, signs a directory bucket's requests with (s3express.mojo).
+    var _sessions: S3ExpressSessions
     # None in production. See `set_test_clock`.
     var _test_clock: Optional[ArcPointer[Int]]
 
@@ -301,6 +305,7 @@ struct S3Fs[
         var creds: Self.T,
         var clock: Self.K,
         options: S3FsOptions = S3FsOptions.standard(),
+        sessions: S3ExpressSessions = S3ExpressSessions(),
     ):
         """A file system on `bucket`. Nothing is built or dialed here: the
         store is built on the first verb.
@@ -315,6 +320,8 @@ struct S3Fs[
             creds: The credential source requests are signed with.
             clock: The signing clock.
             options: The file system's settings (`S3FsOptions`).
+            sessions: The S3 Express sessions of a directory bucket, shared
+                with every holder of a copy of the handle.
         """
         self._bucket = bucket^
         self._config = config^
@@ -326,6 +333,7 @@ struct S3Fs[
         self._stores = ArcPointer[List[S3Store[Self.C, Self.T, Self.K]]](
             List[S3Store[Self.C, Self.T, Self.K]]()
         )
+        self._sessions = sessions.copy()
         self._test_clock = None
 
     def set_test_clock(mut self, clock_cell: ArcPointer[Int]):
@@ -347,12 +355,13 @@ struct S3Fs[
         var creds: Self.T,
         var clock: Self.K,
         options: S3FsOptions = S3FsOptions.standard(),
+        sessions: S3ExpressSessions = S3ExpressSessions(),
     ) raises -> Self:
         """A file system whose store is built now, so a failure to build it
         (a bad endpoint, a connector that cannot be made) raises here rather
         than on the first verb."""
         var fs = Self(
-            bucket^, config^, mk_connector, http_config, creds^, clock^, options
+            bucket^, config^, mk_connector, http_config, creds^, clock^, options, sessions
         )
         fs._build_if_absent()
         return fs^
@@ -361,7 +370,8 @@ struct S3Fs[
 
     def clone(self) -> Self:
         """A file system on the same bucket, configuration and options with
-        its OWN, not yet built, store (a new Arc). Infallible."""
+        its OWN, not yet built, store (a new Arc), sharing this one's S3
+        Express sessions. Infallible."""
         var out = Self(
             self._bucket.copy(),
             self._config.copy(),
@@ -370,6 +380,7 @@ struct S3Fs[
             self._creds.copy(),
             self._clock.copy(),
             self._options,
+            self._sessions,
         )
         out._test_clock = self._test_clock.copy()
         return out^
@@ -394,6 +405,7 @@ struct S3Fs[
                 self._http_config,
                 self._creds.copy(),
                 self._clock.copy(),
+                self._sessions,
             )
             if self._test_clock:
                 store.set_test_clock(self._test_clock.value())
@@ -423,7 +435,8 @@ struct S3Fs[
         """Every key under `prefix`, at any depth, as bare object keys (the
         form `open` takes). Recursive: no delimiter, every page drained; the
         trait carries no recursion flag, and a caller filtering by glob
-        re-filters the keys itself."""
+        re-filters the keys itself. In S3's order: key order for a general
+        purpose bucket, none for a directory bucket (`S3Store.list`)."""
         self._build_if_absent()
         var result = self._stores[][0].list(self._bucket, prefix, String(""))
         var out = List[String](capacity=len(result.objects))
@@ -677,7 +690,9 @@ struct S3Fs[
         empty prefix (the bucket root) is left as is. The zero-byte
         placeholder object named exactly the prefix is the directory itself
         and is skipped. Every page is drained; the directories come first,
-        then the files, each in S3's (name) order."""
+        then the files, each in the order S3 listed them: key order for a
+        general purpose bucket, none for a directory bucket
+        (`S3Store.list`)."""
         var probe = prefix
         if probe.byte_length() > 0 and not probe.endswith(String("/")):
             probe = probe + String("/")

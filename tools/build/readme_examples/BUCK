@@ -17,37 +17,54 @@ _ZIG_VERSION = "komira//tools/build/toolchains:zig_next_version"
 # with what the packer wrote (cli.zig, link.zig); `release-check` refuses a
 # release member that packages no README or one with no example
 # (tools/build/package/release_set.bzl); `tasks-check` holds the catalogue of
-# common tasks to a language's task pages (tasks.zig; python/docs/tasks/BUCK);
-# `check` and `fill` are a source-first README's freshness check and the patch
-# that mends it (include.zig), `migrate` turns an inline README into files and
-# includes and `migrate --verify` proves it the same programs (migrate.zig),
+# common tasks to each language's task pages, one profile per language
+# (tasks.zig, task_page.zig, profiles.zig, sql_statements.zig;
+# python/docs/tasks/BUCK, node/docs/tasks/BUCK, python/docs/sql_tasks/BUCK);
 # and `expect-failure` passes only when a command fails with a given text
 # (expect_failure.zig; tools/build/mojo/readme.bzl's failure fixture).
-# mojo_library runs `generate` on its package's README.md as an action, and so do the coverage build and the README API
-# census. Zig, as every build tool under tools/build is;
-# what is code, a fence and a link is the shared Markdown reader's
-# (//tools/build/markdown:markdown).
+# mojo_library runs `generate` on its package's README.md as an action, and
+# so do the coverage build and the README API census. Zig, as every build
+# tool under tools/build is; what is code, a fence and a link is the shared
+# Markdown reader's (//tools/build/markdown:markdown).
 
-_SRCS = glob(["*.zig"])
+# The tool's sources; hygiene_test.zig is a test of its own (below), which
+# the tool does not import.
+_SRCS = glob(["*.zig"], exclude = ["hygiene_test.zig"])
 
 # The unit tests (the `*_test.zig` files main.zig imports): `zig test` of
-# main.zig, run as a build action. Their data: the migrated README of
-# src/anomaly and its files, with the README as it was (the source-first
-# fixture library of the tests cell, which builds and runs the same files),
-# and the marker-comment cases a renderer is held to (marker_comments.json).
+# main.zig, run as a build action. Nothing of the tests cell: every library
+# with a README reaches this target through `:tool`, in a repository that uses
+# komira as a cell too, and such a repository has no tests cell.
 zig_test(
     name = "readme_examples_unit",
     exec_compatible_with = TOOL_EXEC,
     imports = _SRCS,
     src = "main.zig",
+    deps = ["//tools/build/markdown:markdown"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+)
+
+# no_include_marker_support_remains (hygiene_test.zig): no line of code of a
+# tool that reads Markdown pages or READMEs handles the include marker of the
+# retired model, in which a page showed a copy of a file that a tool filled in
+# (docs/design/documentation_tests.md, "Pages link their files"). Its data is
+# the doc tree of each such package, every file of it and of its subpackages;
+# hygiene_test.zig lists the same trees (TREES) and refuses one that stages no
+# code. The pull request check builds it as a root of `//ci:pr`.
+zig_test(
+    name = "no_include_marker_support_remains",
+    exec_compatible_with = TOOL_EXEC,
+    src = "hygiene_test.zig",
     data = {
-        "anomaly": "tests//functional/readme_examples/source_first:fixture",
-        "marker_comments.json": "marker_comments.json",
+        "docs_readmes": "//tools/build/docs_readmes:doc_tree",
+        "llms": "//tools/build/llms:doc_tree",
+        "markdown": "//tools/build/markdown:doc_tree",
+        "mojo": "//tools/build/mojo:doc_tree",
+        "node_tools": "//tools/build/node_tools:doc_tree",
+        "readme_e2e": "//tools/build/readme_e2e:doc_tree",
+        "readme_examples": ":doc_tree",
     },
-    deps = [
-        "//tools/build/markdown:markdown",
-        "//tools/build/mojo:unified_diff",
-    ],
     busybox = "komira//tools/build/toolchains:busybox",
     zig = _ZIG,
 )
@@ -72,10 +89,7 @@ zig_exe(
         "prelude//os/constraints:macos": row("darwin-arm64")["zig_triple"],
         "DEFAULT": "x86_64-linux-musl",
     }),
-    deps = [
-        "//tools/build/markdown:markdown",
-        "//tools/build/mojo:unified_diff",
-    ],
+    deps = ["//tools/build/markdown:markdown"],
     unit_tests = [":readme_examples_unit", _ZIG_VERSION],
     busybox = "komira//tools/build/toolchains:busybox",
     zig = _ZIG,
@@ -86,15 +100,28 @@ zig_exe(
 # tool that asks what the tool's `generate` would take from a README without
 # making programs of it: the graph check `readme_coverage`
 # (tools/build/selftest/graph/readme_coverage.zig) counts each README's
-# examples with it. Imported only once `:readme_examples_unit` passed.
+# examples with it, and docs_readmes (tools/build/docs_readmes) holds docblocks
+# to it. Imported only once `:readme_examples_unit` passed.
 zig_module(
     name = "examples",
     src = "examples.zig",
-    # The marker words (examples.zig reads an include marker).
-    imports = ["task_page.zig"],
     deps = ["//tools/build/markdown:markdown"],
     unit_tests = [":readme_examples_unit"],
-    visibility = ["//tools/build/selftest/graph:"],
+    visibility = [
+        "//tools/build/docs_readmes:",
+        "//tools/build/selftest/graph:",
+    ],
+)
+
+# The exact output compare (output.zig) as a module, for a Zig tool that
+# holds what a program printed to its expected-output file: node_act's
+# `run-task-example` (tools/build/node_tools). Imported only once
+# `:readme_examples_unit` passed.
+zig_module(
+    name = "output",
+    src = "output.zig",
+    unit_tests = [":readme_examples_unit"],
+    visibility = ["//tools/build/node_tools:"],
 )
 
 # What is left in Mojo: the Markdown reader `buildtools.doc_links`

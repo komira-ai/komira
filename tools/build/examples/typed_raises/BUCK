@@ -1,0 +1,8 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_test")
+
+# The pinned compiler's typed raises, the uses komira_error and komira make of them, with no
+# komira code (the Mojo SDK design, komira-ai/komira#2496, "Typed raises"; rule M13).
+mojo_test(
+    name = "test_typed_raises",
+    srcs = ["test_typed_raises.mojo"],
+)

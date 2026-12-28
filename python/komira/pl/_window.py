@@ -1,4 +1,5 @@
-"""Windows of komira.pl: `over`, `rank`, `cum_*` and `rolling_*`, and the plan
+"""Windows of komira.pl: `over`, `rank`, `cum_*`, `rolling_*`, `shift` and
+`diff`, and the plan
 a row-wise verb builds for the windows its expressions gather.
 
 A window is a `WindowExpr` item of a `Project`, which the plan encoder writes
@@ -23,8 +24,10 @@ How each polars answer is built (rules sections 7 and 8):
   `"min"` is RANK, `"dense"` DENSE_RANK; `"max"` is the count of the
   partition's values that are not null, less the RANK in the other direction,
   plus 1; `"average"` is the mean of the `"min"` and `"max"` ranks.
-  `"ordinal"` and `"random"` break ties by row order or at random and are
-  refused;
+  `"ordinal"` is ROW_NUMBER ordered by the value and then by the order of
+  `over(order_by=...)` or the frame's sort, so that ties go by row order, and
+  is refused where there is no such order; `"random"` breaks ties at random
+  and is refused;
 - `cum_sum`, `cum_min` and `cum_max` are the window over the rows from the
   partition's first to the current one, in the order of `over(order_by=...)`
   or the frame's sort, and null where the value is null; `cum_count` counts
@@ -32,22 +35,32 @@ How each polars answer is built (rules sections 7 and 8):
   rows in the other order;
 - `rolling_*` is the window over the `window_size` rows up to the current
   one, null where fewer than `min_samples` of them (`window_size` when not
-  given) are not null.
+  given) are not null;
+- `shift(n)` is LAG by `n` rows in that order, or LEAD by `-n` when `n` is
+  negative, null where there is no such row; `diff(n)` is the value less
+  its `shift(n)` (`null_behavior="ignore"`, polars' default). LAG and LEAD
+  read int64, float64, string and timestamp columns, so an int8 to int32 or a
+  float32 column is shifted through int64 or float64 and cast back; a
+  timestamp is shifted as it is, and its `diff` is the column less its shift,
+  a Duration of the column's unit.
 
 The types are polars' (komira/pl/_types.py): a rank is an Int64 (polars:
 UInt32), an `"average"` rank a Float64, a cumulative or rolling sum is typed as
 `sum`, a rolling mean is a Float64 (Float32 over a Float32), and a minimum or
-maximum keeps the column's type.
+maximum keeps the column's type, and so do `shift` and `diff` (except the
+`diff` of a timestamp, a Duration). polars' diff of an unsigned column is
+signed, and is refused here.
 """
 
 from __future__ import annotations
 
+from komira import _dates
 from komira._errors import UnsupportedOperation
 from komira._ops import Arith, Cast, ColRef, Compare, Frame, Lit, Project, SortKey, Unary, When
 
 from ._scope import WINDOW_ARGS
 
-__all__ = ["carried", "cumulative", "over", "rank", "rolling", "windowed"]
+__all__ = ["carried", "cumulative", "diff", "over", "rank", "rolling", "shift", "windowed"]
 
 _RUNNING = Frame("rows", "unbounded_preceding", "current_row")
 
@@ -141,10 +154,9 @@ def rank(inner, method, descending, seed):
     E = _expr()
     if method not in _RANK_METHODS:
         raise ValueError(f"rank: method must be one of {', '.join(map(repr, _RANK_METHODS))}, not {method!r}")
-    if method in ("ordinal", "random"):
-        how = "by row order" if method == "ordinal" else "at random"
+    if method == "random":
         raise UnsupportedOperation(
-            f"rank: method={method!r} breaks ties {how}, and a plan has no row order; use "
+            "rank: method='random' breaks ties at random, and a plan has no row order; use "
             "method='min', 'max', 'dense' or 'average'"
         )
     if seed is not None:
@@ -160,7 +172,10 @@ def rank(inner, method, descending, seed):
         def ranked(func, d):
             return scope.window(func, None, what, order=(SortKey(key, d, False),))
 
-        if method == "min":
+        if method == "ordinal":
+            order = (SortKey(key, down, False),) + scope.order(what)
+            value = scope.window("row_number", None, what, order=order)
+        elif method == "min":
             value = ranked("rank", down)
         elif method == "dense":
             value = ranked("dense_rank", down)
@@ -278,6 +293,112 @@ def rolling(inner, func: str, window_size, weights, min_samples, center):
     return E.Expr(lower, inner._name, False)
 
 
+# The type LAG and LEAD read a column of each type through, None for the
+# column's own: polars' shift keeps the type, and so does its diff of a number.
+_SHIFTS = {
+    "int8": "int64",
+    "int16": "int64",
+    "int32": "int64",
+    "int64": None,
+    "float32": "float64",
+    "float64": None,
+    "string": None,
+    "timestamp": None,
+    "timestamp_s": None,
+    "timestamp_ms": None,
+    "timestamp_us": None,
+    "timestamp_ns": None,
+}
+_DIFFS = frozenset(
+    {
+        "float32",
+        "float64",
+        "int16",
+        "int32",
+        "int64",
+        "int8",
+        "timestamp",
+        "timestamp_ms",
+        "timestamp_ns",
+        "timestamp_s",
+        "timestamp_us",
+    }
+)
+
+
+def _rows_arg(verb: str, value) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{verb}: n must be an int, the number of rows, not {type(value).__name__}")
+    return value
+
+
+def _previous(scope, arg, n: int, verb: str, what: str, types):
+    """`arg` `n` rows before each row in the scope's order (after it when
+    `n` is negative), null where there is no such row, read through the
+    wider type of `_SHIFTS`; and that read type of `arg` itself."""
+    order = scope.order(what)
+    found = scope.arrow_type(arg)
+    if found not in types:
+        to = "int64, float64, string or a timestamp" if "string" in types else "int64, float64 or a timestamp"
+        raise UnsupportedOperation(f"{verb} of a column of type {found} is not supported yet; cast it to {to}")
+    read = _SHIFTS[found]
+    wide = arg if read is None else Cast(arg, read)
+    if n == 0:
+        return wide, wide
+    func = "lag" if n > 0 else "lead"
+    return scope.window(func, wide, what, order=order, offset=abs(n)), wide
+
+
+def _narrowed(scope, node, found: str):
+    return node if scope.arrow_type(node) == found else Cast(node, found)
+
+
+def shift(inner, n, fill_value):
+    """`inner.shift(n, fill_value=...)`."""
+    E = _expr()
+    rows = _rows_arg("shift", n)
+    if fill_value is not None:
+        raise UnsupportedOperation("shift: fill_value= is not supported; a row with no row to read is null")
+    inner._no_agg("shift")
+    what = f"shift({rows})"
+
+    def lower(scope):
+        arg = inner._lower(scope)
+        before, _ = _previous(scope, arg, rows, "shift", what, _SHIFTS)
+        return _narrowed(scope, before, scope.arrow_type(arg))
+
+    return E.Expr(lower, inner._name, False)
+
+
+def diff(inner, n, null_behavior):
+    """`inner.diff(n, null_behavior)`."""
+    E = _expr()
+    rows = _rows_arg("diff", n)
+    if null_behavior == "drop":
+        raise UnsupportedOperation(
+            "diff: null_behavior='drop' leaves out the first rows, which changes the number of rows; "
+            "only null_behavior='ignore' is supported"
+        )
+    if null_behavior != "ignore":
+        raise ValueError(f"diff: null_behavior must be 'ignore' or 'drop', not {null_behavior!r}")
+    inner._no_agg("diff")
+    what = f"diff({rows})"
+
+    def lower(scope):
+        arg = inner._lower(scope)
+        before, wide = _previous(scope, arg, rows, "diff", what, _DIFFS)
+        found = scope.arrow_type(arg)
+        unit = _dates.timestamp_unit(found)
+        if unit is not None:
+            # The node a Datetime less a Datetime gives (komira/pl/_dt.py), so
+            # diff() is the column less its shift().
+            ticks = Arith("sub", _dates.ticks(wide, found, unit), _dates.ticks(before, found, unit))
+            return _dates.as_duration(ticks, unit)
+        return _narrowed(scope, Arith("sub", wide, before), found)
+
+    return E.Expr(lower, inner._name, False)
+
+
 # ---- the plan ------------------------------------------------------------------
 
 
@@ -295,11 +416,30 @@ def carried(order, items) -> tuple[SortKey, ...] | None:
     return tuple(out)
 
 
+def _layers(wins) -> list[list[tuple[str, object]]]:
+    """The windows `wins` ((name, WindowExpr) pairs) grouped by layer: a
+    window is one layer above the greatest layer of the windows whose columns
+    it names, and layer one when it names none."""
+    layer_of: dict[str, int] = {}
+    layers: list[list[tuple[str, object]]] = []
+    for name, win in wins:
+        named = (win.arg,) + tuple(win.partition_by) + tuple(k.column for k in win.order_by)
+        level = 1 + max((layer_of[n] for n in named if n in layer_of), default=0)
+        layer_of[name] = level
+        while len(layers) < level:
+            layers.append([])
+        layers[level - 1].append((name, win))
+    return layers
+
+
 def windowed(base, windows):
     """`base` with the argument columns, then the windows, of `windows`
-    appended (rules above)."""
+    appended (rules above): one Project for the argument columns, and one for
+    each layer of windows, a window over another window's column coming a
+    layer above it."""
     plan = base
-    for added in (windows.pre, windows.wins):
-        if added:
-            plan = Project(plan, tuple((c, ColRef(c)) for c in plan.columns) + tuple(added))
+    if windows.pre:
+        plan = Project(plan, tuple((c, ColRef(c)) for c in plan.columns) + tuple(windows.pre))
+    for layer in _layers(windows.wins):
+        plan = Project(plan, tuple((c, ColRef(c)) for c in plan.columns) + tuple(layer))
     return plan

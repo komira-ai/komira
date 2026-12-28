@@ -83,10 +83,20 @@ from async_rt.reactor.reactor import (
     BACKEND_KQUEUE,
     Reactor,
 )
+from async_rt.runtime.nested_runtime import refuse_nested_runtime
 from async_rt.runtime.runtime_trait import (
     MODEL_CURRENT_THREAD_BLOCKING,
     Runtime,
 )
+
+
+def _refuse_on_runtime_thread(call: String) raises:
+    """`refuse_nested_runtime(call)`, its `NestedRuntimeError` raised as an
+    `Error` holding the full message, for the untyped `raises` of this file."""
+    try:
+        refuse_nested_runtime(call)
+    except e:
+        raise Error(String(e))
 
 
 # =============================================================================
@@ -153,7 +163,12 @@ struct BlockingRuntime[
         raises (Reactor's ctor enforces "BACKEND_EPOLL requires Linux" /
         "BACKEND_KQUEUE requires macOS"). Prefer the `.new(sink)` factory
         which comptime-selects the right backend for the host.
+
+        On a thread that drives a runtime (`nested_runtime.mojo`) it raises
+        `NestedRuntimeError: BlockingRuntime: cannot start a runtime on a
+        thread that drives one` and builds nothing.
         """
+        _refuse_on_runtime_thread("BlockingRuntime")
         self._reactor = Reactor[Self.S](sink^, backend)
 
     @staticmethod
@@ -296,10 +311,15 @@ def block_on[
     Returns `work`'s result by move (`T: Movable`). Re-raises any error the
     closure raises (connect refused, I/O error, parse error, ...).
 
+    On a thread that drives a runtime (`nested_runtime.mojo`) it raises
+    `NestedRuntimeError: block_on: cannot start a runtime on a thread that
+    drives one` and does not call `work`.
+
     Pointer discipline: `work` takes `mut reactor: Reactor[S]` — a typed
     reference, no UnsafePointer crosses the boundary. The reactor is owned
     by `rt` for the call's duration; the closure borrows it.
     """
+    _refuse_on_runtime_thread("block_on")
     # SAFETY/LIVENESS: `ref r` borrows rt's reactor for the duration of the
     # `work` call. rt (and thus its reactor) outlives this scope — it's a
     # `mut`-borrowed parameter the caller owns. The closure cannot retain

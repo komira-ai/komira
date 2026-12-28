@@ -36,7 +36,7 @@ Run buck2 through [`./buck2`](buck2), at the repository root:
 ```
 
 The first run downloads the release pinned in [`tools/buck2`](tools/buck2)
-(**2026-09-15**), refuses it unless its size and sha256 match the pin,
+(**2026-11-15**), refuses it unless its size and sha256 match the pin,
 decompresses it and caches it at
 `~/.cache/komira/buck2/<sha256>/buck2` (under `$XDG_CACHE_HOME` when set);
 later runs start the cached binary directly. It needs `sh`, `curl`, `zstd`

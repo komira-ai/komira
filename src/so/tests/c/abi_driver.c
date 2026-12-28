@@ -21,7 +21,8 @@
  * It also registers CSV and newline-delimited JSON files it writes under
  * $TEST_TMPDIR with komira_register_csv and komira_register_json and queries
  * each table by name through komira_sql_stream; every answer is checked
- * against the rows the driver wrote.
+ * against the rows the driver wrote. The binding of a CSV file with a note line
+ * above its header comes from komira_csv_binding_with_skip.
  * And it runs SQL through komira_sql_stream_run under a run handle: a handle
  * cancelled before the call refuses the run with KOMIRA_ERR_CANCELLED and the
  * QUERY_CANCELLED last error; a second thread reads the progress of a run in
@@ -40,11 +41,16 @@
  * And it runs plans through komira_plan_stream: a WirePlanEnvelope it encodes
  * by hand (a scan of a Parquet file, its schema the bytes komira_parquet_schema
  * answers), run on a context with no table registered, answers what
- * komira_sql_stream answers for the same file.
+ * komira_sql_stream answers for the same file. And it runs that plan through
+ * komira_plan_stream_run under a run handle, the cases above through the plan
+ * door (plan_run_cases.h).
  *
- * And it binds tables with komira_add_sql_binding: a WireBoundSource it
- * encodes by hand names a local Parquet file, SQL reads the table by name, and
- * a second binding of the name replaces it (binding_cases.h).
+ * And it binds tables with komira_bind_source and with komira_add_sql_binding,
+ * the same call under two names: a WireBoundSource it encodes by hand names a
+ * local Parquet file, SQL reads the table by name, and a second binding of the
+ * name replaces it (binding_cases.h, run through each name). It reads a bound
+ * table back with komira_bound_source: a local binding answers its source, an
+ * unbound name and a CSV table are refused by name.
  *
  * Exit 0 only if every check holds; each failure prints one line. */
 #include <dlfcn.h>
@@ -74,10 +80,13 @@ DECLARE(komira_ctx_free);
 DECLARE(komira_last_error);
 DECLARE(komira_last_error_code);
 DECLARE(komira_last_error_step);
+DECLARE(komira_orc_binding);
 DECLARE(komira_register_parquet);
 DECLARE(komira_parquet_schema);
+DECLARE(komira_parquet_source);
 DECLARE(komira_csv_binding);
 DECLARE(komira_json_binding);
+DECLARE(komira_arrow_binding);
 DECLARE(komira_plan_render);
 DECLARE(komira_credential_add);
 DECLARE(komira_credential_set);
@@ -91,8 +100,12 @@ DECLARE(komira_run_cancel);
 DECLARE(komira_run_progress);
 DECLARE(komira_sql_stream_run);
 DECLARE(komira_plan_stream);
+DECLARE(komira_plan_stream_run);
 DECLARE(komira_register_arrow_stream);
+DECLARE(komira_bind_source);
+DECLARE(komira_bound_source);
 DECLARE(komira_add_sql_binding);
+DECLARE(komira_csv_binding_with_skip);
 
 static int bind_all(void *lib) {
     int missing = 0;
@@ -112,10 +125,13 @@ static int bind_all(void *lib) {
     BIND(komira_last_error);
     BIND(komira_last_error_code);
     BIND(komira_last_error_step);
+    BIND(komira_orc_binding);
     BIND(komira_register_parquet);
     BIND(komira_parquet_schema);
+    BIND(komira_parquet_source);
     BIND(komira_csv_binding);
     BIND(komira_json_binding);
+    BIND(komira_arrow_binding);
     BIND(komira_plan_render);
     BIND(komira_credential_add);
     BIND(komira_credential_set);
@@ -129,8 +145,12 @@ static int bind_all(void *lib) {
     BIND(komira_run_progress);
     BIND(komira_sql_stream_run);
     BIND(komira_plan_stream);
+    BIND(komira_plan_stream_run);
     BIND(komira_register_arrow_stream);
+    BIND(komira_bind_source);
+    BIND(komira_bound_source);
     BIND(komira_add_sql_binding);
+    BIND(komira_csv_binding_with_skip);
 #undef BIND
     return missing;
 }
@@ -153,9 +173,12 @@ _Static_assert(KOMIRA_MAX_INPUT_BYTES == 64 * 1024 * 1024, "KOMIRA_MAX_INPUT_BYT
 _Static_assert(KOMIRA_BIND_SESSION == 1, "KOMIRA_BIND_SESSION");
 _Static_assert(KOMIRA_CRED_AWS_KEYS == 1, "KOMIRA_CRED_AWS_KEYS");
 _Static_assert(KOMIRA_CRED_OAUTH2_CLIENT == 8, "KOMIRA_CRED_OAUTH2_CLIENT");
+_Static_assert(KOMIRA_CRED_PASSWORD == 9, "KOMIRA_CRED_PASSWORD");
 _Static_assert(KOMIRA_FIELD_KEY_ID == 1, "KOMIRA_FIELD_KEY_ID");
 _Static_assert(KOMIRA_FIELD_SECRET == 2, "KOMIRA_FIELD_SECRET");
 _Static_assert(KOMIRA_FIELD_TOKEN_URL == 13, "KOMIRA_FIELD_TOKEN_URL");
+_Static_assert(KOMIRA_FIELD_USER == 14, "KOMIRA_FIELD_USER");
+_Static_assert(KOMIRA_FIELD_PASSWORD == 15, "KOMIRA_FIELD_PASSWORD");
 /* The header's Arrow structs have the layout of the Arrow specification. */
 _Static_assert(sizeof(struct ArrowArrayStream) == 5 * sizeof(void *), "ArrowArrayStream");
 _Static_assert(sizeof(struct ArrowSchema) == 9 * 8, "ArrowSchema");
@@ -671,16 +694,13 @@ static void text_source_cases(void) {
         CHECK(a.n_fields == 2 && strcmp(a.names[1], "name") == 0 && strcmp(a.formats[1], "u") == 0);
         CHECK(a.rows == 2 && a.n_values == 2 && a.values[0] == 4 && a.values[1] == 5);
     }
-    /* No header: the table registers, and a query on it is refused by name
-       at lower (as read_csv(..., header=false) is), *out left as written. */
+    /* No header: every line is a row, and the columns are named column0,
+       column1 as DuckDB names them. */
     CHECK(p_komira_register_csv(ctx, "bare", bare, ',', 0, 0) == KOMIRA_OK);
-    {
-        struct ArrowArrayStream untouched;
-        memset(&untouched, 0, sizeof untouched);
-        CHECK(p_komira_sql_stream(ctx, "SELECT count(*) AS n FROM bare", &untouched) == KOMIRA_ERR_ENGINE);
-        CHECK(untouched.release == NULL);
-        const char *why = last_error_text(ctx, text, sizeof text);
-        CHECK(starts_with(why, "lower: ") && strstr(why, "header=false") != NULL);
+    if (query(ctx, "SELECT column1, column0 FROM bare ORDER BY column1", &a) == 0) {
+        CHECK(a.n_fields == 2 && strcmp(a.names[0], "column1") == 0 && strcmp(a.names[1], "column0") == 0);
+        CHECK(strcmp(a.formats[0], "l") == 0 && strcmp(a.formats[1], "l") == 0);
+        CHECK(a.rows == 2 && a.n_values == 2 && a.values[0] == 8 && a.values[1] == 10);
     }
     CHECK(p_komira_register_csv(ctx, "people_text", people, ',', 1, 1) == KOMIRA_OK);
     if (query(ctx, "SELECT id, score FROM people_text", &a) == 0) {
@@ -725,6 +745,27 @@ static void text_source_cases(void) {
     }
     /* A refused name stays free. */
     CHECK(p_komira_register_csv(ctx, "gone", people, ',', 1, 0) == KOMIRA_OK);
+
+    /* A file with a note line above the header: its binding with skip 1 comes
+       through the two-call protocol; a negative skip and one past the last
+       line are refused at step bind and write no length. */
+    char noted[512];
+    if (write_file(tmp, "noted.csv", "exported by hand\nid,score\n1,10\n2,20\n", noted, sizeof noted) != 0) return;
+    static uint8_t binding[8192];
+    uint64_t binding_len = 0;
+    CHECK(p_komira_csv_binding_with_skip(ctx, noted, ',', 1, 0, 1, NULL, 0, &binding_len) == KOMIRA_ERR_BUFFER_TOO_SMALL);
+    CHECK(binding_len > 0 && binding_len <= sizeof binding);
+    CHECK(p_komira_csv_binding_with_skip(ctx, noted, ',', 1, 0, 1, binding, sizeof binding, &binding_len) == KOMIRA_OK);
+    binding_len = 77;
+    CHECK(p_komira_csv_binding_with_skip(ctx, noted, ',', 1, 0, -1, binding, sizeof binding, &binding_len) == KOMIRA_ERR_ENGINE);
+    CHECK(starts_with(last_error_text(ctx, text, sizeof text), "CSV_SKIP_NEGATIVE: skip=-1 is negative"));
+    CHECK(p_komira_last_error_step(ctx) == KOMIRA_STEP_BIND);
+    CHECK(p_komira_csv_binding_with_skip(ctx, noted, ',', 1, 0, 4, binding, sizeof binding, &binding_len) == KOMIRA_ERR_ENGINE);
+    CHECK(starts_with(last_error_text(ctx, text, sizeof text), "CSV_SKIP_PAST_END: skip=4 skips every line"));
+    CHECK(binding_len == 77);
+    CHECK(p_komira_csv_binding_with_skip(NULL, noted, ',', 1, 0, 1, binding, sizeof binding, &binding_len) == KOMIRA_ERR_NULL_CTX);
+    CHECK(p_komira_csv_binding_with_skip(ctx, NULL, ',', 1, 0, 1, binding, sizeof binding, &binding_len) == KOMIRA_ERR_NULL_ARG);
+    CHECK(strcmp(last_error_text(ctx, text, sizeof text), "komira_csv_binding_with_skip: path or out_len is NULL") == 0);
     p_komira_ctx_free(ctx);
 }
 
@@ -1068,6 +1109,10 @@ static void options_cases(void) {
    file stays under 1000 lines. */
 #include "plan_cases.h"
 
+/* The run-handle cases of komira_plan_stream_run, after the plan helpers they
+   use, in a file of their own for the same reason. */
+#include "plan_run_cases.h"
+
 /* The cases of komira_add_sql_binding, in a file of their own for the same
    reason. */
 #include "binding_cases.h"
@@ -1136,8 +1181,35 @@ int main(void) {
     uint8_t out[16];
     uint64_t out_len = 0;
     CHECK(p_komira_parquet_schema(ctx, "no_such_file.parquet", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    CHECK(p_komira_parquet_source(ctx, "no_such_dir/*.parquet", KOMIRA_HIVE_AUTO, out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    CHECK(p_komira_parquet_source(ctx, "no_such_file.parquet", KOMIRA_HIVE_OFF, out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    CHECK(p_komira_parquet_source(ctx, "no_such_file.parquet", KOMIRA_HIVE_ON, out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
     CHECK(p_komira_csv_binding(ctx, "no_such_file.csv", ',', 1, 0, out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
     CHECK(p_komira_json_binding(ctx, "no_such_file.json", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    CHECK(p_komira_arrow_binding(ctx, "no_such_file.arrow", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    expect_error_step_code(ctx, KOMIRA_STEP_BIND, "");
+    /* A Parquet file is not an Arrow IPC file: refused by name, at bind. */
+    CHECK(p_komira_arrow_binding(ctx, "two_columns.parquet", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    {
+        char refused[512];
+        CHECK(strcmp(last_error_text(ctx, refused, sizeof refused),
+                     "arrow ipc: 'two_columns.parquet' is not an Arrow IPC file (it does not start and end with ARROW1); an Arrow IPC stream is not read") == 0);
+    }
+    expect_error_step_code(ctx, KOMIRA_STEP_BIND, "");
+    CHECK(p_komira_arrow_binding(ctx, NULL, out, sizeof out, &out_len) == KOMIRA_ERR_NULL_ARG);
+    CHECK(p_komira_arrow_binding(NULL, "two_columns.parquet", out, sizeof out, &out_len) == KOMIRA_ERR_NULL_CTX);
+    CHECK(p_komira_orc_binding(ctx, "no_such_file.orc", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    expect_error_step_code(ctx, KOMIRA_STEP_BIND, "SQL_BIND_ERROR");
+    /* A Parquet file is not ORC: its footer cannot be read, refused naming the path, at bind. */
+    CHECK(p_komira_orc_binding(ctx, "two_columns.parquet", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    {
+        char refused[512];
+        CHECK(starts_with(last_error_text(ctx, refused, sizeof refused),
+                          "SQL bind error: read_orc('two_columns.parquet') cannot read the file's footer: "));
+    }
+    expect_error_step_code(ctx, KOMIRA_STEP_BIND, "SQL_BIND_ERROR");
+    CHECK(p_komira_orc_binding(ctx, NULL, out, sizeof out, &out_len) == KOMIRA_ERR_NULL_ARG);
+    CHECK(p_komira_orc_binding(NULL, "two_columns.parquet", out, sizeof out, &out_len) == KOMIRA_ERR_NULL_CTX);
 
     /* The input bound is the header's: one byte over is refused before any read. */
     static const uint8_t plan[1] = {0};
@@ -1187,7 +1259,10 @@ int main(void) {
     text_source_cases();
     options_cases();
     plan_stream_cases();
+    plan_run_cases();
     arrow_stream_cases();
-    binding_cases();
+    binding_cases(p_komira_bind_source, "komira_bind_source");
+    binding_cases(p_komira_add_sql_binding, "komira_add_sql_binding");
+    bound_source_cases();
     return failures == 0 ? 0 : 1;
 }

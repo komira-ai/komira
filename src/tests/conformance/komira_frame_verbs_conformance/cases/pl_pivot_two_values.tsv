@@ -1,0 +1,6 @@
+region	amount_ink	amount_pen	amount_cap	amount_zzz	price_ink	price_pen	price_cap	price_zzz
+east	0	15	0	0	0.5	3.5	0.0	0.0
+north	0	0	0	0	0.0	0.0	0.0	0.0
+south	0	0	2	0	0.0	0.0	3.0	0.0
+west	3	7	0	0	1.0	0.0	0.0	0.0
+	0	4	0	0	0.0	1.0	0.0	0.0

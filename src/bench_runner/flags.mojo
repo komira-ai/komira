@@ -12,7 +12,10 @@ comptime DEFAULT_MEMORY_PERCENT: Int = 80
 struct RunFlags(Copyable, Movable):
     """The parsed flags. `memory_limit_bytes` is the flag, or when absent
     `DEFAULT_MEMORY_PERCENT` percent of `mem_total_bytes`, rounded down to a
-    whole KiB; `threads` is the flag, or `cores`."""
+    whole KiB; `threads` is the flag, or `cores`. `worker` is the program of
+    a lane's worker (`--worker`), empty for the in-process komira arm, and
+    `worker_args` its arguments in order (each `--worker-arg`, which may
+    repeat and whose value may start with `--`)."""
 
     var duckdb_path: String
     var duckdb_version: String
@@ -40,6 +43,8 @@ struct RunFlags(Copyable, Movable):
     var drop_caches_file: String
     var max_silence_ms: Int
     var js_measure_result: Bool
+    var worker: String
+    var worker_args: List[String]
 
     def __init__(out self):
         self.duckdb_path = String("")
@@ -68,6 +73,8 @@ struct RunFlags(Copyable, Movable):
         self.drop_caches_file = String("")
         self.max_silence_ms = DEFAULT_MAX_SILENCE_MS
         self.js_measure_result = False
+        self.worker = String("")
+        self.worker_args = List[String]()
 
 
 def usage() -> String:
@@ -84,6 +91,7 @@ def usage() -> String:
         "  [--cold-sweeps N --cold-reps N --drop-caches-file PATH]\n"
         "  [--pass-max X] [--max-silence-ms N]\n"
         "  [--js-measure-result]   (print one final summary line of JSON)\n"
+        "  [--worker PATH [--worker-arg WORD]...]   (a lane's worker as the arm, in place of komira in process)\n"
     )
 
 
@@ -152,7 +160,7 @@ def parse_flags(args: List[String]) raises -> RunFlags:
             raise Error(flag + " needs a value")
         var v = args[i + 1].copy()
         i += 2
-        if flag != "--order-key":
+        if flag != "--order-key" and flag != "--worker-arg":
             for j in range(len(seen)):
                 if seen[j] == flag:
                     raise Error(flag + " given twice")
@@ -209,6 +217,10 @@ def parse_flags(args: List[String]) raises -> RunFlags:
             f.drop_caches_file = v^
         elif flag == "--max-silence-ms":
             f.max_silence_ms = _int(v, flag)
+        elif flag == "--worker":
+            f.worker = v^
+        elif flag == "--worker-arg":
+            f.worker_args.append(v^)
         else:
             raise Error("unknown flag " + flag)
     var required = List[Tuple[String, Bool]]()
@@ -233,6 +245,8 @@ def parse_flags(args: List[String]) raises -> RunFlags:
         f.threads = f.cores
     if not memory_given:
         f.memory_limit_bytes = (f.mem_total_bytes // 100 * DEFAULT_MEMORY_PERCENT) // 1024 * 1024
+    if len(f.worker_args) > 0 and f.worker.byte_length() == 0:
+        raise Error("--worker-arg needs --worker")
     if f.cold_sweeps > 0 and f.drop_caches_file.byte_length() == 0:
         raise Error("--cold-sweeps needs --drop-caches-file")
     return f^
