@@ -10,7 +10,7 @@
 # key in it.
 #
 # VERBS, each over S3Store (store.mojo):
-#   head                 -> HeadObject
+#   head                 -> HeadObject, with the x-amz-meta-* user metadata
 #   list_with_delimiter  -> ListObjectsV2, delimiter "/", every page
 #   conditional_put      -> PutObject with If-None-Match / If-Match
 #   compare_and_swap     -> PutObject with If-Match: <etag>
@@ -27,9 +27,10 @@
 #   list_page            -> ListObjectsV2, no delimiter, one page
 #   get_stream           -> GetObject, its body in pieces (stream.mojo)
 #   put_stream           -> PutObject, or a multipart upload, drawn in
-#                           pieces, each with its SHA-256 (stream.mojo)
+#                           pieces, each with its SHA-256 (stream.mojo); the
+#                           user metadata of its PutOptions as x-amz-meta-*
 #   put_stream_sha256    -> put_stream of a body that must have a SHA-256
-#   create_upload        -> CreateMultipartUpload
+#   create_upload        -> CreateMultipartUpload, with the user metadata
 #   upload_part          -> UploadPart, drawn in pieces (stream.mojo)
 #   complete_upload      -> CompleteMultipartUpload with If-None-Match /
 #                           If-Match (stream.mojo)
@@ -104,6 +105,7 @@ from objectstore.types import (
     StoreError,
     WritePrecondition,
 )
+from objectstore.user_metadata import PutOptions
 
 from .config import S3Config
 from .copy import _copy_object
@@ -247,7 +249,8 @@ struct S3ConditionalStore[
     # ---- ObjectStore ----------------------------------------------------
 
     def head(self, path: Path) raises -> ObjectMeta:
-        """Size, ETag and last-modified time of the object at `path`."""
+        """Size, ETag, last-modified time and user metadata of the object at
+        `path`."""
         self._build_if_absent()
         return self._store[].value().head(self._bucket, path.raw())
 
@@ -444,13 +447,16 @@ struct S3ConditionalStore[
         precond: WritePrecondition,
         chunk_bytes: Int,
         mut body: S,
+        opts: PutOptions = PutOptions(),
     ) raises -> ObjectMeta:
-        """`body` written as `path` under `precond`, drawn in at most
-        `S3Config.streams.part_pieces` pieces: one PutObject, or a multipart
-        upload of parts of `S3Config.streams.part_bytes()` (S3Streams.put)."""
+        """`body` written as `path` under `precond`, with the user metadata
+        of `opts`, drawn in at most `S3Config.streams.part_pieces` pieces:
+        one PutObject, or a multipart upload of parts of
+        `S3Config.streams.part_bytes()` (S3Streams.put)."""
         self._build_streams_if_absent()
         return self._streams[].value().put(
-            self._store[].value(), self._bucket, path.raw(), precond, chunk_bytes, body
+            self._store[].value(), self._bucket, path.raw(), precond, chunk_bytes, body,
+            None, opts.user_metadata,
         )
 
     def put_stream_sha256[S: ChunkSource](
@@ -460,23 +466,27 @@ struct S3ConditionalStore[
         chunk_bytes: Int,
         mut body: S,
         sha256: Array[UInt8, 32],
+        opts: PutOptions = PutOptions(),
     ) raises -> ObjectMeta:
-        """`put_stream` of a body whose SHA-256 must be `sha256`: a body
-        that does not have it raises BAD_DIGEST and nothing is stored (S3
-        refuses one PutObject; a multipart upload is aborted before its
-        completion)."""
+        """`put_stream` of a body whose SHA-256 must be `sha256`, with the
+        user metadata of `opts`: a body that does not have it raises
+        BAD_DIGEST and nothing is stored (S3 refuses one PutObject; a
+        multipart upload is aborted before its completion)."""
         self._build_streams_if_absent()
         return self._streams[].value().put(
             self._store[].value(), self._bucket, path.raw(), precond, chunk_bytes, body,
-            Optional[Array[UInt8, 32]](sha256.copy()),
+            Optional[Array[UInt8, 32]](sha256.copy()), opts.user_metadata,
         )
 
     # ---- MultipartStore -------------------------------------------------------
 
-    def create_upload(self, path: Path) raises -> UploadId:
-        """CreateMultipartUpload of `path`: the upload's id."""
+    def create_upload(self, path: Path, opts: PutOptions = PutOptions()) raises -> UploadId:
+        """CreateMultipartUpload of `path`, with the user metadata of `opts`:
+        the upload's id."""
         self._build_if_absent()
-        return UploadId(self._store[].value().create_multipart_upload(self._bucket, path.raw()))
+        return UploadId(
+            self._store[].value().create_multipart_upload(self._bucket, path.raw(), opts.user_metadata)
+        )
 
     def upload_part[S: ChunkSource](
         self,
