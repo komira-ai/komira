@@ -16,6 +16,7 @@ from plan_expr.scalar_value import ScalarValue
 from sql.sql_ast import SX_NULL, SqlExpr
 from sql.sql_bind_civil import bind_make_timestamp_parts
 from sql.sql_bind_expr import _bind_scalar
+from sql.sql_bind_ops import _BARE_NULL_REFUSAL
 from sql.sql_bind_scope import (
     CteScope, _date_to_days, BindScope,
 )
@@ -249,12 +250,13 @@ def _bind_epoch_count(
     INTERVAL overloads are not served, and an integer has no `epoch` or
     `epoch_us` overload in DuckDB either.
 
-    An untyped NULL follows DuckDB v1.5.5 (measured): `epoch_ms(NULL)` takes
-    the BIGINT overload and answers a NULL TIMESTAMP, so it lowers as
-    `epoch_ms(NULL::BIGINT)`; `epoch(NULL)` and `epoch_us(NULL)` are a Binder
-    Error there ("Could not choose a best candidate function"), so they are
-    refused here, before the generic bare-NULL refusal `_bind_scalar` would
-    give.
+    An untyped NULL is refused before `_bind_scalar` sees it. DuckDB v1.5.5
+    (measured) refuses `epoch(NULL)` and `epoch_us(NULL)` itself ("Could not
+    choose a best candidate function"), and the message says so.
+    `epoch_ms(NULL)` is a NULL TIMESTAMP there (the BIGINT overload), a
+    column of one typed NULL this engine's plan does not carry (a NULL
+    literal is declared non-nullable), so it gets `_BARE_NULL_REFUSAL`, as
+    any other function argument does.
     """
     ref cargs = sx._call.value().args
     var n = len(cargs)
@@ -266,11 +268,7 @@ def _bind_epoch_count(
         )
     if cargs[0].tag == SX_NULL:
         if dsg == DSG_EPOCH_MS:
-            return _relabel_tick_count(
-                Expr.literal(ScalarValue.null(DType.int64)),
-                ArrowType.INT64,
-                DSG_MAKE_TS_MS,
-            )
+            raise Error(_BARE_NULL_REFUSAL)
         raise Error(
             "SQL not supported: `" + fname + "` of an untyped NULL matches"
             " more than one of DuckDB's overloads (TIMESTAMP, DATE, TIME,"

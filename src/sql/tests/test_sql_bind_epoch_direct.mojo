@@ -13,8 +13,8 @@
 #      lowering as `make_timestamp_ms` (an INT32 is widened first).
 #   3. An integer operand of `epoch` / `epoch_us`, a float, a string and a
 #      wrong argument count are refused by name.
-#   4. An untyped NULL: `epoch_ms(NULL)` is a NULL TIMESTAMP, as in DuckDB;
-#      `epoch(NULL)` and `epoch_us(NULL)` are refused, as DuckDB refuses them.
+#   4. An untyped NULL is refused: `epoch(NULL)` and `epoch_us(NULL)` as
+#      DuckDB refuses them, `epoch_ms(NULL)` with the bare-NULL refusal.
 #   5. `date_part('epoch', x)` and `EXTRACT(epoch FROM x)` bind to the same
 #      EXTRACT_EPOCH node as `epoch(x)`.
 
@@ -25,6 +25,7 @@ from arrow.schema import Field, SchemaBuilder
 from plan_expr.expr import Expr
 
 from sql.sql_bind_expr import _bind_scalar
+from sql.sql_bind_ops import _BARE_NULL_REFUSAL
 from sql.sql_bind_parquet import ParquetFacts
 from sql.sql_bind_scope import CteScope, _build_bind_scope
 from sql.sql_catalog import SqlCatalog
@@ -182,15 +183,14 @@ def test_other_operands_are_refused_by_type() raises:
     )
 
 
-def test_an_untyped_null_is_served_only_where_duckdb_picks_an_overload() raises:
-    """DuckDB v1.5.5 answers epoch_ms(NULL) with a NULL TIMESTAMP (the BIGINT
-    overload) and refuses epoch(NULL) and epoch_us(NULL) as ambiguous: the
-    first lowers as epoch_ms(NULL::BIGINT), the other two are refused by
-    name, not with the generic bare-NULL refusal."""
+def test_an_untyped_null_is_refused_naming_why() raises:
+    """DuckDB v1.5.5 refuses epoch(NULL) and epoch_us(NULL) as ambiguous, and
+    the message says so. It answers epoch_ms(NULL) with a NULL TIMESTAMP, a
+    projected typed NULL this plan does not carry, so that one gets the
+    bare-NULL refusal every other function argument gets."""
     _check(
         "SELECT epoch_ms(NULL) AS a FROM t",
-        "Project(exprs=[Alias(Cast(Cast(Literal(ScalarValue(null, int64)), int64, arrow=timestamp[ms]), int64, arrow=timestamp[us]), \"a\")])\n"
-        + _SCAN,
+        "ERR: " + _BARE_NULL_REFUSAL,
     )
     _check(
         "SELECT epoch(NULL) FROM t",
