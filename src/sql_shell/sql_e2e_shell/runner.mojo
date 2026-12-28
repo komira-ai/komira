@@ -36,12 +36,17 @@ from sql_e2e import (
 
 
 def open_shell(tables_dir: String) raises -> SqlShell:
-    """A shell with every `<table>.parquet` of `tables_dir` registered as
+    """A shell on the libkomira the build made, over the tables of
+    `tables_dir` (`with_tables`)."""
+    return with_tables(SqlShell(), tables_dir)
+
+
+def with_tables(var shell: SqlShell, tables_dir: String) raises -> SqlShell:
+    """`shell` with every `<table>.parquet` of `tables_dir` registered as
     `<table>` (`SqlShell.register_parquet`), and each table with a resident
     twin (`has_resident_twin`) registered a second time as `<table>_mem`: its
     rows read through the shell and added to its catalog from memory. Raises
     when the directory holds no Parquet file."""
-    var shell = SqlShell()
     var registered = 0
     for entry in listdir(tables_dir):
         var f = String(entry)
