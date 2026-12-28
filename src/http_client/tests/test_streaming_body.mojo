@@ -184,7 +184,6 @@ def test_streaming_body_1mib_post_byte_identical() raises:
 def test_streaming_body_conforms_to_request_body() raises:
     """Verify StreamingBody satisfies the RequestBody trait. Compile-
     time check."""
-    @parameter
     def _conforms[B: RequestBody]() -> Bool:
         return True
     var ok = _conforms[StreamingBody]()

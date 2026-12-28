@@ -196,7 +196,7 @@ def _remove_temps(root: String) raises -> Int:
             var p = root + "/" + names[i]
             # SAFETY: `p` pins the NUL-terminated path across the call.
             var rc = external_call["komira_objstore_remove", Int32](
-                p.as_c_string_slice().unsafe_ptr()
+                p.as_c_string_span().ptr()
             )
             assert_equal(Int(rc), 0, "could not remove " + names[i])
             n += 1

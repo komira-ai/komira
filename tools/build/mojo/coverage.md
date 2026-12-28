@@ -149,7 +149,7 @@ Scope, for now:
   the same actions (test 41's `coverage_platforms.sh`): it has no
   `[coverage]` sub-target, so asking for one is an "unknown subtarget" error,
   not an empty result. Whatever collects coverage asks only on linux-x86_64,
-  as the pull request's `coverage` workflow does
+  as the `coverage` workflow does
   ([The coverage workflow](../coverage/README.md#the-coverage-workflow)).
 - A library's `test_srcs`, written or generated: a generated test (an
   entry that is a build output) has its coverage binary and run as a written
