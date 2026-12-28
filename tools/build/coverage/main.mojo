@@ -1,6 +1,6 @@
 """covcheck: coverage reports to a GitHub check run, and the build gate.
 
-    covcheck report ...   the PR check: summary, check-run bodies, result JSON
+    covcheck report ...   the check run: summary, check-run bodies, result JSON
     covcheck gate ...     one package's numbers and findings; exit 3 on a
                           Regression (a held metric below the target), or
                           with --mode enforce on any finding
