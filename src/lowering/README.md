@@ -1,7 +1,7 @@
 # lowering
 
 Lowering: a bound `LogicalPlan`, a `HostProfile` and the resolved inputs go in;
-the physical plan (`physical_plan`, IR version 24) and the `ParamTable`
+the physical plan (`physical_plan`, IR version 25) and the `ParamTable`
 its segments index come out. It is pure. `lower` opens no file, reads no clock
 and no environment variable and touches no global, so equal arguments give a
 `LoweredPlan` that renders byte-equal.
@@ -33,7 +33,10 @@ and no environment variable and touches no global, so equal arguments give a
   is not in the spec, the file says how each batch is compressed), whose spec
   names the file and the schema it is read at, cut as the JSON scan is;
   `SOURCE_ORC` for a scan of one ORC file, cut the same way (a spec of the path
-  and the schema it is read at); the
+  and the schema it is read at), and `SOURCE_AVRO` for a scan of one Avro
+  object container file (`read_avro`), cut the same way: the spec names the
+  file and the columns it delivers, the projection at the types the file's
+  header gives, and a pushed filter is an operator over every column; the
   pushed filter and projection of the batch, CSV and Iceberg arms
   become operators, and so do those of
   a Parquet scan with Hive partition columns, over the files' columns followed
@@ -80,7 +83,7 @@ and no environment variable and touches no global, so equal arguments give a
   segment unless the top node is a breaker, which is then the result.
   `cut_walk` is the dispatch on the node's tag and the resolution of shared
   subplans around it (below); each arm is its own module (`cut_scan` and
-  its JSON arm `cut_scan_jsonl`, Arrow IPC arm `cut_scan_arrow_ipc` and ORC arm `cut_scan_orc`, `cut_filter`, `cut_project`, `cut_limit`,
+  its JSON arm `cut_scan_jsonl`, Arrow IPC arm `cut_scan_arrow_ipc`, ORC arm `cut_scan_orc` and Avro arm `cut_scan_avro`, `cut_filter`, `cut_project`, `cut_limit`,
   `cut_aggregate`, `cut_distinct`, `cut_sort`, `cut_topn`, `cut_window`,
   `cut_partition_topn`, `cut_union`, `cut_join`, `cut_asof`,
   `cut_shared`), and `cut_state` holds
@@ -186,10 +189,9 @@ shape:
   window with a partition or order key; see Order); a partial or final
   aggregation; an aggregation with a group top-k; a distinct over an explicit
   column list, over no column or over two columns of one name; a source other
-  than Parquet, in memory, CSV, JSON, Arrow IPC, ORC or an Iceberg table (an
-  Avro scan is refused as `LOWERING_UNCUTTABLE_NODE: Scan (a avro source) is
-  not cut`); a JSON, Arrow IPC or ORC scan whose projection names a column its
-  schema does not hold; an ORC scan bound with no column; a union with no
+  than Parquet, in memory, CSV, JSON, Arrow IPC, ORC, Avro or an Iceberg
+  table; a JSON, Arrow IPC, ORC or Avro scan whose projection names a column
+  its schema does not hold; an ORC scan bound with no column; a union with no
   branch, or with a branch whose
   schema is not the union's (column count, and per column the name, Arrow
   type, decimal precision and scale and timezone; the concatenation reads
@@ -198,13 +200,14 @@ shape:
 - `LOWERING_WINDOW_UNSERVED`, naming the reason, raised before the child of
   the window is walked: a descending list whose length is not the order keys';
   a partition or order key that is not a column of the child or whose type is
-  not INT64, INT32, FLOAT64, BOOL or STRING; an `NTILE` bucket count or an
+  not INT64, INT32, FLOAT64, DECIMAL128, BOOL or STRING (an order key may
+  also be a TIMESTAMP of any unit); an `NTILE` bucket count or an
   `NTH_VALUE` n that is not above 0; a `LAG`, `LEAD`, `FIRST_VALUE`,
-  `LAST_VALUE` or `NTH_VALUE` argument that is not an INT64, FLOAT64 or STRING
-  column; a `SUM`, `AVG`, `MIN` or `MAX` argument that is not an INT8,
+  `LAST_VALUE` or `NTH_VALUE` argument that is not an INT64, FLOAT64, STRING
+  or TIMESTAMP column; a `SUM`, `AVG`, `MIN` or `MAX` argument that is not an INT8,
   INT16, INT32, INT64 or FLOAT64 column; an argument that is not a column of the child; a `LAG` or
   `LEAD` default the column would change (a float over INT64, a string over a
-  number, anything but a string over STRING); a function the sink does not
+  number, anything but a string over STRING, anything over a TIMESTAMP); a function the sink does not
   compute; and, for a value function or aggregate, a frame SQL refuses (a
   start of `UNBOUNDED FOLLOWING`, an end of `UNBOUNDED PRECEDING`, a
   `FOLLOWING` start ending at `CURRENT ROW` or `PRECEDING`, a `CURRENT ROW`

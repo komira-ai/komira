@@ -6,6 +6,7 @@ load("@komira//tools/build/coverage:defs.bzl", "coverage_ci_cases")
 load("@komira//tools/build/lint:doc_tree.bzl", "doc_tree", "docs_checked")
 load("@komira//tools/build/lint:defs.bzl", "action_pins", "design_index", "lint_suite", "markdown_docs", "no_endpoint", "pointer_lint", "public_boundary", "retired_names", "shell_lint", "src_layout", "target_suite", "workflow_lint")
 load("@komira//tools/build/lint:readme_api_coverage.bzl", "readme_api_coverage")
+load("@komira//tools/build/lint:runtime_choice_lint.bzl", "runtime_choice_lint")
 load("@komira//tools/build/lint:surface_capability_matrix.bzl", "surface_capability_matrix")
 load("@komira//tools/build/lint:test_weld.bzl", "test_weld")
 load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
@@ -269,7 +270,8 @@ zig_test(
 # says what each catches): macOS is built, configured and analysed only after the merge. The workflow
 # release-macos.yml builds the macOS set on the farm, in a concurrency group of its own, and as its last
 # step configures and analyses the macOS release set (bounded, through the buck2-farm action, after the
-# daemon of a failed step is stopped), and release.yml holds no macOS job; pypi.yml's macOS jobs build
+# daemon of a failed step is stopped), then runs that analysis beside its buildrules-query twin
+# (`side_by_side --set macos`, its tools built before the macOS set), and release.yml holds no macOS job; pypi.yml's macOS jobs build
 # only when TestPyPI lacks the wheel and share no needs, artifact or record with its Linux jobs; the
 # builds hold up nothing; no workflow that runs on a pull request or a merge group names a macOS platform,
 # with no line excepted; the check set holds no macOS build or macOS wheel target, and the set's
@@ -579,6 +581,27 @@ _TESTS_LINTS = [
     tree = ":doc_tree",
 ) for _ in _TESTS_LINTS[:1]]
 
+# A library never picks or starts a runtime
+# (docs/design/work_stealing_runtime.md; tools/build/lint/runtime_choice_lint.bzl):
+# no library file under src/ names a concrete runtime type in code, outside
+# the packages of tools/build/lint/runtime_choice_known.tsv, which only
+# shrinks. Not read: async_rt, which defines the runtimes; the engine's entry
+# points engine_runtime and sdk_exec, which build one; and app_entry, the komira
+# entry point the build setting drives, which builds the runtime of the place
+# the setting names (komira-ai/mopm docs/design/build-settings.md, "A library
+# stays runtime-neutral").
+[runtime_choice_lint(
+    name = "runtime_choice_lint",
+    known = "tools/build/lint/runtime_choice_known.tsv",
+    not_read = [
+        "app_entry",
+        "async_rt",
+        "engine_runtime",
+        "sdk_exec",
+    ],
+    tree = ":doc_tree",
+) for _ in _TESTS_LINTS[:1]]
+
 # The public boundary (tools/build/lint/defs.bzl, public_boundary; the tool's
 # tools/build/lint/public_boundary/src/rules.zig says what each rule matches): no file of
 # the repository (the cell's `:doc_tree`, the dotfiles a glob skips, and the
@@ -629,13 +652,22 @@ _WINDOW_FROM = 2025
 # the build says it builds for one platform only carries a `komira-limit:<id>`
 # marker naming a row of tools/build/platforms/limits.tsv, every row has a
 # marker, and the rows are well formed, over every file of the repository but
-# Markdown and the check's own directory (its sources and fixtures spell
-# both). Whether a row's retiring PR has merged is the platform table's
-# check, which reads git (tests//functional/platform_table).
+# Markdown, the check's own directory (its sources and fixtures spell
+# both) and the files of targets.bxl's twin and its fixtures, which read the
+# attribute as data of a buildrules query and declare no limit
+# (tools/build/ci/query/README.md).
+# Whether a row's retiring PR has merged is the platform table's check, which
+# reads git (tests//functional/platform_table).
 limits(
     name = "limits",
     cells = {"tools/build/tests": "tests//:doc_tree"},
-    exclude = ["tools/build/platforms/limits/"],
+    exclude = [
+        "tools/build/ci/query/cases_test.zig",
+        "tools/build/ci/query/roots.zig",
+        "tools/build/ci/query/roots_test.zig",
+        "tools/build/ci/query/testdata/",
+        "tools/build/platforms/limits/",
+    ],
     limits = "tools/build/platforms/limits.tsv",
     srcs = [".buckconfig", ".buckconfig.local.example", ".gitignore"] + glob([".github/**"]),
     tree = ":doc_tree",

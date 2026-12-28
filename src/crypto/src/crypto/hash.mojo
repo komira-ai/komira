@@ -246,6 +246,75 @@ def sha1(data: Span[UInt8, _]) -> Array[UInt8, 20]:
 
 
 # -----------------------------------------------------------------------------
+# Md5 — streaming MD5, a PROTOCOL CHECKSUM. Deliberately NOT a `Hash`.
+# -----------------------------------------------------------------------------
+#
+# WHY IT EXISTS. S3 carries MD5 where a client and a store check the bytes of a
+# body: the Content-MD5 header of a put, and the ETag of a single-part object,
+# which is the hex MD5 of the object's bytes. An object body arrives in pieces
+# and can be many gigabytes, so the digest streams through AWS-LC's EVP_MD_CTX
+# like `Sha1`, with no copy of the input and a fixed-size state.
+#
+# ⛔ WHY IT IS NOT A `Hash`. MD5 is collision-broken, more thoroughly than
+# SHA-1. It is kept out of `Hash` for the reason `Sha1` is (see above): no
+# HMAC, HKDF, signature or transcript can be spelled over it. Its method
+# surface is `Sha1`'s — `update` / `finalize_into` / `reset` / `fork`.
+
+
+struct Md5(Movable, Deinitable):
+    """Streaming MD5 (RFC 1321) backed by AWS-LC's EVP_MD_CTX.
+
+    A PROTOCOL CHECKSUM (S3's Content-MD5 and single-part ETag), not a
+    security primitive — see the block comment above for why this is not a
+    `Hash` conformer.
+
+    Usage:
+
+        var h = Md5()
+        h.update(chunk_a)
+        h.update(chunk_b)
+        var digest = Array[UInt8, 16](fill=0)
+        h.finalize_into(digest)
+
+    How the bytes are cut into `update` calls never changes the digest.
+    `finalize_into` is idempotent (it finalizes a clone of the state), so a
+    caller may read the digest and keep absorbing. `fork` clones the state.
+    """
+
+    comptime OUTPUT_SIZE: Int = 16
+    comptime BLOCK_SIZE: Int = 64
+
+    var _inner: Sha2Hasher[16]
+
+    def __init__(out self):
+        """Construct an empty MD5 streaming state."""
+        self._inner = Sha2Hasher[16]()
+
+    def update(mut self, data: Span[UInt8, _]):
+        """Absorb `data` into the streaming state. No copy of `data` is made."""
+        self._inner.update(data)
+
+    def finalize_into[o: Origin[mut=True]](
+        mut self,
+        dst: Span[UInt8, o],
+    ):
+        """Emit the final digest into `dst` (>= 16 bytes). Idempotent."""
+        self._inner.finalize_into(dst)
+
+    def reset(mut self):
+        """Reset the streaming state to empty (post-init state)."""
+        self._inner.reset()
+
+    def fork(self) -> Self:
+        """Clone the streaming state."""
+        return Self(_inner=self._inner.fork())
+
+    def __init__(out self, *, var _inner: Sha2Hasher[16]):
+        """Private ctor used by `fork()`."""
+        self._inner = _inner^
+
+
+# -----------------------------------------------------------------------------
 # blake2b_256 — one-shot BLAKE2b-256. A REGISTRY-PROTOCOL digest.
 # -----------------------------------------------------------------------------
 #

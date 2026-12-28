@@ -17,6 +17,7 @@ from komira._ops import (
     Aggregate,
     ColRef,
     Compare,
+    DatabaseTable,
     Distinct,
     Field,
     Filter,
@@ -151,6 +152,33 @@ def test_each_explicit_codec_is_its_wire_value():
     ):
         out = encode_plan(Write(ORDERS, WriteTarget("/out/o.parquet", "parquet", codec)), ORDERS_SOURCES)
         assert out.write_target.codec == wire, codec
+
+
+def test_a_database_table_target_is_format_8_with_only_the_database_case():
+    out = encode_plan(Write(ORDERS, DatabaseTable("/db/o.db", "orders", "append")), ORDERS_SOURCES)
+    assert out.format_version == 8
+    assert [d.name for d, _ in out.ListFields()] == ["format_version", "plan", "write_target"]
+    assert [d.name for d, _ in out.write_target.ListFields()] == ["database"]
+    assert out.write_target.WhichOneof("destination") == "database"
+    assert out.write_target.format == vocab.WFMT_WIRE_UNSPECIFIED and out.write_target.codec == vocab.WCOMP_WIRE_UNSPECIFIED
+    assert out.write_target.database == pb.WireDatabaseTable(
+        kind=pb.DATABASE_KIND_SQLITE,
+        path="/db/o.db",
+        table="orders",
+        mode=pb.DATABASE_WRITE_MODE_APPEND_OR_CREATE,
+    )
+    assert out.plan == encode_plan(ORDERS, ORDERS_SOURCES).plan
+
+
+def test_each_database_write_mode_is_its_wire_value():
+    for mode, wire in (
+        ("create", pb.DATABASE_WRITE_MODE_CREATE),
+        ("replace", pb.DATABASE_WRITE_MODE_REPLACE),
+        ("append", pb.DATABASE_WRITE_MODE_APPEND_OR_CREATE),
+        ("delete_rows", pb.DATABASE_WRITE_MODE_DELETE_ROWS_OR_CREATE),
+    ):
+        out = encode_plan(Write(ORDERS, DatabaseTable("/db/o.db", "t", mode)), ORDERS_SOURCES)
+        assert out.write_target.database.mode == wire, mode
 
 
 def test_a_write_over_a_composed_plan_encodes_the_plan_under_it():
@@ -529,6 +557,28 @@ def test_regression_and_covariance_slots_hold_x_first_and_corr_keeps_order():
         e = root(Aggregate(ORDERS, (), (("r", Agg(func, (y, x))),))).aggregate.agg_exprs[0]
         names = (e.child0.col_ref.name, e.child1.col_ref.name)
         assert names == (first, "qty" if first == "price" else "price"), func
+
+
+def test_quantile_cont_fills_the_value_slot_then_the_fraction_slot_and_is_a_nullable_float64():
+    plan = root(Aggregate(ORDERS, (), (("q", Agg("quantile_cont", (ColRef("qty"), Lit(0.25)))),)))
+    e = plan.aggregate.agg_exprs[0]
+    assert e.func == vocab.AGG_QUANTILE_CONT and e.has_child0 and e.has_child1
+    assert not e.has_child2 and not e.has_child3
+    assert e.child0.col_ref.name == "qty"
+    assert (e.child1.literal.dtype_code, e.child1.literal.float_val) == (vocab._DT_FLOAT64, 0.25)
+    f = plan.output_schema.fields[0]
+    assert (f.name, arrow_name(f), f.nullable) == ("q", "float64", True)
+
+
+def test_quantile_cont_refuses_a_fraction_that_is_not_a_float_literal_in_range():
+    for bad in (ColRef("price"), Lit(1), Lit(True), Lit("0.5"), Lit(1.5), Lit(-0.1), Lit(float("nan"))):
+        node = Aggregate(ORDERS, (), (("q", Agg("quantile_cont", (ColRef("qty"), bad))),))
+        refuses(
+            lambda: encode_plan(node, ORDERS_SOURCES),
+            UnsupportedOperation,
+            "the aggregate 'q' is quantile_cont, whose second argument is the "
+            f"fraction: a float literal in [0, 1], not {bad!r}",
+        )
 
 
 def test_largest_k_is_the_engines_two_only():

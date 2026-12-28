@@ -137,6 +137,8 @@ EXTRACT_UNITS = frozenset(
         "yearweek",
         "millisecond",
         "microsecond",
+        "dayname",
+        "monthname",
         "trunc_year",
         "trunc_quarter",
         "trunc_month",
@@ -261,10 +263,12 @@ AGG_FUNCS = frozenset(
         "skewness",
         "kurtosis",
         "kurtosis_pop",
+        "quantile_cont",
     }
 )
 AGG_TWO_ARG = frozenset(
     {
+        "quantile_cont",
         "corr",
         "covar_pop",
         "covar_samp",
@@ -324,6 +328,9 @@ KEYLESS_HOWS = frozenset({"cross"})
 LEFT_ONLY_HOWS = frozenset({"semi", "anti"})
 
 SOURCE_FORMATS = frozenset({"parquet", "csv", "ndjson", "json", "orc", "avro", "arrow", "database"})
+# The modes of a write to a database table (komira/_ops/_rel.py,
+# `DatabaseTable`): the `if_exists` of `to_sql` that each is.
+DATABASE_WRITE_MODES = frozenset({"create", "replace", "append", "delete_rows"})
 WRITE_FORMATS = frozenset({"parquet", "csv", "jsonl"})
 # The compressions a write target names; the formats that write each are in
 # komira/_ops/_rel.py (`WriteTarget`).

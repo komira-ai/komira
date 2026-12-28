@@ -5,7 +5,9 @@ The morsel layer of the query engine. A `Morsel` is a chunk of rows (a
 worker processes at a time; `split_record_batch` cuts a batch into a
 `MorselArray` of morsels of at most a given number of rows, sharing the
 column buffers instead of copying them where it can, and `split_into_views`
-does the same as row ranges over one batch.
+does the same as row ranges over one batch. A STRUCT column is cut into the
+same window of each field and of its own validity (`struct_slice`); a LIST,
+MAP or UNION column is refused by name.
 
 The package also holds what the scheduler side and the operator side of the
 engine both need:

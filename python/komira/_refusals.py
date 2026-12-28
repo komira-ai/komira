@@ -70,7 +70,7 @@ FRAME = _BOTH | _rows(
         '.{name} needs a query to run: count rows with df.agg(n=(column, "size")).materialize()',
     ),
     (
-        ("to_dict", "to_records", "to_excel", "to_sql", "to_string", "to_markdown"),
+        ("to_dict", "to_records", "to_excel", "to_string", "to_markdown"),
         ".{name}() is pandas' own: run with materialize(), then call to_pandas().{name}()",
     ),
     (
@@ -150,7 +150,6 @@ MODULE = _rows(
     ),
     (("to_numeric",), "komira.{name}() is not supported; cast a column with s.astype(...)"),
     (("NamedAgg",), 'use a tuple: agg(out=("column", "func"))'),
-    (("read_orc",), "komira.{name}() is not supported yet: the engine does not run an ORC scan"),
 )
 
 
@@ -242,8 +241,6 @@ DATETIME = _rows(
     ),
     (
         (
-            "day_name",
-            "month_name",
             "strftime",
         ),
         ".dt.{name}() is not supported yet: the engine does not format a timestamp as text",

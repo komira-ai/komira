@@ -24,69 +24,73 @@ go stale.
 
 ## Arithmetic, a predicate and a filtered sum
 
-```mojo
+```mojo module
 from arrow.primitive_array import PrimitiveArray
 from column_kernels.arithmetic import eval_add_scalar, eval_mul, filtered_sum
 from column_kernels.comparison import eval_gt, filter_to_indices
 from std.testing import assert_equal, assert_true
 
-var price: List[Int64] = [12, 5, 40, 7, 30]
-var quantity: List[Int64] = [3, 10, 1, 2, 4]
-var revenue = eval_mul(
-    PrimitiveArray[DType.int64].from_list(price),
-    PrimitiveArray[DType.int64].from_list(quantity),
-)
-assert_equal(revenue.length, 5)
-assert_equal(revenue.get(0), Int64(36))
-assert_equal(revenue.get(4), Int64(120))
 
-var with_fee = eval_add_scalar(revenue, Int64(1))
-assert_equal(with_fee.get(3), Int64(15))
-
-# revenue = [36, 50, 40, 14, 120]: rows over 39 are 1, 2 and 4.
-var big = eval_gt(revenue, Int64(39))
-assert_equal(big.true_count(), 3)
-var rows = filter_to_indices(big)
-assert_equal(len(rows), 3)
-assert_equal(rows[0], 1)
-assert_equal(rows[1], 2)
-assert_equal(rows[2], 4)
-assert_equal(filtered_sum(revenue, big), Int64(210))
-
-# Integer overflow is refused, not wrapped.
-var huge: List[Int64] = [Int64.MAX]
-var two: List[Int64] = [2]
-var raised = False
-try:
-    _ = eval_mul(
-        PrimitiveArray[DType.int64].from_list(huge),
-        PrimitiveArray[DType.int64].from_list(two),
+def main() raises:
+    var price: List[Int64] = [12, 5, 40, 7, 30]
+    var quantity: List[Int64] = [3, 10, 1, 2, 4]
+    var revenue = eval_mul(
+        PrimitiveArray[DType.int64].from_list(price),
+        PrimitiveArray[DType.int64].from_list(quantity),
     )
-except e:
-    raised = True
-    assert_true("Overflow" in String(e))
-assert_true(raised)
+    assert_equal(revenue.length, 5)
+    assert_equal(revenue.get(0), Int64(36))
+    assert_equal(revenue.get(4), Int64(120))
+
+    var with_fee = eval_add_scalar(revenue, Int64(1))
+    assert_equal(with_fee.get(3), Int64(15))
+
+    # revenue = [36, 50, 40, 14, 120]: rows over 39 are 1, 2 and 4.
+    var big = eval_gt(revenue, Int64(39))
+    assert_equal(big.true_count(), 3)
+    var rows = filter_to_indices(big)
+    assert_equal(len(rows), 3)
+    assert_equal(rows[0], 1)
+    assert_equal(rows[1], 2)
+    assert_equal(rows[2], 4)
+    assert_equal(filtered_sum(revenue, big), Int64(210))
+
+    # Integer overflow is refused, not wrapped.
+    var huge: List[Int64] = [Int64.MAX]
+    var two: List[Int64] = [2]
+    var raised = False
+    try:
+        _ = eval_mul(
+            PrimitiveArray[DType.int64].from_list(huge),
+            PrimitiveArray[DType.int64].from_list(two),
+        )
+    except e:
+        raised = True
+        assert_true("Overflow" in String(e))
+    assert_true(raised)
 ```
 
 ## String predicates
 
-```mojo
+```mojo module
 from arrow.string_array import StringArray
 from column_kernels.comparison import filter_to_indices
 from column_kernels.string_comparison import eval_string_eq, eval_string_starts_with
 from std.testing import assert_equal, assert_false, assert_true
 
-var paths: List[String] = ["/api/users", "/static/app.js", "/api/orders", "/health"]
-var col = StringArray.from_strings(paths)
 
-var api = eval_string_starts_with(col, "/api/")
-assert_true(api.get(0))
-assert_false(api.get(1))
-var api_rows = filter_to_indices(api)
-assert_equal(len(api_rows), 2)
-assert_equal(api_rows[1], 2)
+def main() raises:
+    var paths: List[String] = ["/api/users", "/static/app.js", "/api/orders", "/health"]
+    var col = StringArray.from_strings(paths)
 
-var health = eval_string_eq(col, "/health")
-assert_equal(health.true_count(), 1)
-assert_true(health.get(3))
+    var api = eval_string_starts_with(col, "/api/")
+    assert_true(api.get(0))
+    assert_false(api.get(1))
+    var api_rows = filter_to_indices(api)
+    assert_equal(len(api_rows), 2)
+    assert_equal(api_rows[1], 2)
+
+    var health = eval_string_eq(col, "/health")
+    assert_equal(health.true_count(), 1)
+    assert_true(health.get(3))
 ```

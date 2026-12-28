@@ -1,0 +1,23 @@
+# The cases of the tests a release of libkomira runs, over the real graph, run
+# by cases.bxl:run. The release lists them with release/libkomira_tests.bxl,
+# from what the rules resolved. Held here against what the BUCK files say:
+# every target of the check set that names a target of src/so in its own
+# `lib_dirs` is listed, `_LOADER` (tools/build/ci/lib_dirs_cases.bxl's package)
+# among them.
+
+load("//release:libkomira_tests.bxl", "library_tests")
+load(":rules.bzl", "UNIVERSE")
+
+_LOADER = "komira//src/komira:komira"
+
+def libkomira_tests_cases(ctx):
+    scope = " + ".join(["(" + p + ")" for p in UNIVERSE])
+    named = [str(t.label) for t in ctx.uquery().eval("attrregexfilter(lib_dirs, 'komira//src/so:', {})".format(scope))]
+    out = []
+    if _LOADER not in named:
+        out.append("libkomira_tests: {} names no target of src/so in `lib_dirs`: these cases would prove nothing".format(_LOADER))
+    listed = library_tests(ctx)
+    for l in named:
+        if l not in listed:
+            out.append("libkomira_tests: a release does not run the tests of {}, whose `lib_dirs` names libkomira".format(l))
+    return out

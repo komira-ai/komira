@@ -8,7 +8,7 @@ MANIFEST_SHA256 = {
     "../atomic_alias/mopm.toml": "397daeb6e28dc079575eeb7efc7155ab0afc5eecf3a9c888e95201b1fe5e3f7c",
     "../fork_join/mopm.toml": "c2d13f541439271aee01128eb53eb39398ce9e7ca1d3d9baf710b1b3f19a3978",
     "../host_probe/mopm.toml": "420afc534dca76710fb278af369b7829eeea599e7959ad95c8d07316f3c9f33a",
-    "../libc/mopm.toml": "c2eb5dd7575155a8379aee806642ebb45f20797e3265fad8ae50ae780bc22719",
+    "../libc/mopm.toml": "3e752072061d2d40a1db770e21b238adf9e9c2f1b7e60708f8179426e0c4d7f1",
     "../simd_ops/mopm.toml": "247b0195039f9478b16cf99fc3e4c13adeebd7c6a468301a2e0c372d63a6420d",
     "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
     "mopm.lock": "e8d12dbfb31c553ab4a68c93f4e709673dff5a08c6ad03261fbf094e441cd652",
@@ -58,11 +58,11 @@ GRAPH_JSON = r'''{
         {"path": "src/byte_buffer/src/byte_buffer/byte_view.mojo", "sha256": "e9dcba96cebfdbeb168324f133f4cc2265073901b0b117a5a459209aff7f25ed"},
         {"path": "src/byte_buffer/src/byte_buffer/constants.mojo", "sha256": "a4b8a5f50e7b2269599c73b82215a295777bc65730677b8279efd32f0b54e56e"},
         {"path": "src/byte_buffer/src/byte_buffer/copyable_shared_aligned_buffer.mojo", "sha256": "13b0c8bfd22eaaeb87d0eae1c4cdbf9a302d66edeb6fadd3b60ff1e4132e50c8"},
-        {"path": "src/byte_buffer/src/byte_buffer/file_identity.mojo", "sha256": "0d9712e7d124676dfdff918237794a0a66d5bc0482a53654c90ab7560cf3abfa"},
+        {"path": "src/byte_buffer/src/byte_buffer/file_identity.mojo", "sha256": "a9772b46ce4d2d61e45e1a1a628c4700cfd39d362a207eb623b82ea82d589b03"},
         {"path": "src/byte_buffer/src/byte_buffer/heap_region.mojo", "sha256": "1a132b3e587f69633c32ddb1c743c8fad855dff7fe9faafe2a58a7f3e29a0932"},
         {"path": "src/byte_buffer/src/byte_buffer/hugepage_span.mojo", "sha256": "7bf7599e03c848ad9f53eee5c922f5d11bfea6667f7605a8c4667df23b0ca69e"},
         {"path": "src/byte_buffer/src/byte_buffer/memory_region.mojo", "sha256": "d48ec48a4c3ab204eb74f372e4a0031f7ea2f2924478f72e29510262a1fb95fa"},
-        {"path": "src/byte_buffer/src/byte_buffer/mmap_region.mojo", "sha256": "0fa5217f385eb59b53bb163c8571ba0691c782d4060f7e059eab3e2740e222d4"},
+        {"path": "src/byte_buffer/src/byte_buffer/mmap_region.mojo", "sha256": "5d48332612c334a293f2d3b478655bdf529ef3f2eb50be2e943e44f192e06beb"},
         {"path": "src/byte_buffer/src/byte_buffer/owned_aligned_buffer.mojo", "sha256": "4788a3f97c34881ecebed96b65155aed5d6d677950b383927d705903a736246d"},
         {"path": "src/byte_buffer/src/byte_buffer/shared_aligned_buffer.mojo", "sha256": "5a329fd58be57ae738030e486182d9fea45c919973cd56670bc61eafe008559f"}
       ],
@@ -467,12 +467,14 @@ GRAPH_JSON = r'''{
       "kind": "native",
       "soname": "libkomira_libc_posix.a",
       "srcs": [
-        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "ece77ffcab665e1c04dfc8848e79aee33560166925d641a6038c6344ee83847d"}
+        {"path": "src/libc/native/komira_libc_at.c", "sha256": "f5ff23322c13cadb26f4c98c60e19edff6ef31c7a50191ea5baa0a50d2a82890"},
+        {"path": "src/libc/native/komira_libc_host.c", "sha256": "5ed49efed20a6b94036b814f5a7ecf1e6f5e8c5a10552c416aeba4a3ba3eb313"},
+        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "2feffefd09cf01ec5de7884ebbee274c45ab56bf29c224f7bcdc6acc169f68c8"}
       ],
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "2c31573e9b854950717400de4d9be9f8b9e11e918f9db0f40079b05ce5d2ab1e"
+      "key": "43ded1ac3bc4d8cfba42f0337912e664b3fee8067feb4eb2798b808a750a4fb5"
     }
   ]
 }
@@ -522,11 +524,11 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/byte_buffer/src/byte_buffer/byte_view.mojo", "sha256": "e9dcba96cebfdbeb168324f133f4cc2265073901b0b117a5a459209aff7f25ed"},
         {"path": "src/byte_buffer/src/byte_buffer/constants.mojo", "sha256": "a4b8a5f50e7b2269599c73b82215a295777bc65730677b8279efd32f0b54e56e"},
         {"path": "src/byte_buffer/src/byte_buffer/copyable_shared_aligned_buffer.mojo", "sha256": "13b0c8bfd22eaaeb87d0eae1c4cdbf9a302d66edeb6fadd3b60ff1e4132e50c8"},
-        {"path": "src/byte_buffer/src/byte_buffer/file_identity.mojo", "sha256": "0d9712e7d124676dfdff918237794a0a66d5bc0482a53654c90ab7560cf3abfa"},
+        {"path": "src/byte_buffer/src/byte_buffer/file_identity.mojo", "sha256": "a9772b46ce4d2d61e45e1a1a628c4700cfd39d362a207eb623b82ea82d589b03"},
         {"path": "src/byte_buffer/src/byte_buffer/heap_region.mojo", "sha256": "1a132b3e587f69633c32ddb1c743c8fad855dff7fe9faafe2a58a7f3e29a0932"},
         {"path": "src/byte_buffer/src/byte_buffer/hugepage_span.mojo", "sha256": "7bf7599e03c848ad9f53eee5c922f5d11bfea6667f7605a8c4667df23b0ca69e"},
         {"path": "src/byte_buffer/src/byte_buffer/memory_region.mojo", "sha256": "d48ec48a4c3ab204eb74f372e4a0031f7ea2f2924478f72e29510262a1fb95fa"},
-        {"path": "src/byte_buffer/src/byte_buffer/mmap_region.mojo", "sha256": "0fa5217f385eb59b53bb163c8571ba0691c782d4060f7e059eab3e2740e222d4"},
+        {"path": "src/byte_buffer/src/byte_buffer/mmap_region.mojo", "sha256": "5d48332612c334a293f2d3b478655bdf529ef3f2eb50be2e943e44f192e06beb"},
         {"path": "src/byte_buffer/src/byte_buffer/owned_aligned_buffer.mojo", "sha256": "4788a3f97c34881ecebed96b65155aed5d6d677950b383927d705903a736246d"},
         {"path": "src/byte_buffer/src/byte_buffer/shared_aligned_buffer.mojo", "sha256": "5a329fd58be57ae738030e486182d9fea45c919973cd56670bc61eafe008559f"}
       ],
@@ -931,12 +933,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "kind": "native",
       "soname": "libkomira_libc_posix.a",
       "srcs": [
-        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "ece77ffcab665e1c04dfc8848e79aee33560166925d641a6038c6344ee83847d"}
+        {"path": "src/libc/native/komira_libc_at.c", "sha256": "f5ff23322c13cadb26f4c98c60e19edff6ef31c7a50191ea5baa0a50d2a82890"},
+        {"path": "src/libc/native/komira_libc_host.c", "sha256": "5ed49efed20a6b94036b814f5a7ecf1e6f5e8c5a10552c416aeba4a3ba3eb313"},
+        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "2feffefd09cf01ec5de7884ebbee274c45ab56bf29c224f7bcdc6acc169f68c8"}
       ],
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "8ce9b16548ce3ff4e65d779de19b5d6a294d3d3ad3f2e68c671eb57f09e4d404"
+      "key": "58e29a3f15ee10803a7d1245afa752fc544dc7d98574b7073aa9f72491fd5eca"
     }
   ]
 }
@@ -983,11 +987,11 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/byte_buffer/src/byte_buffer/byte_view.mojo", "sha256": "e9dcba96cebfdbeb168324f133f4cc2265073901b0b117a5a459209aff7f25ed"},
         {"path": "src/byte_buffer/src/byte_buffer/constants.mojo", "sha256": "a4b8a5f50e7b2269599c73b82215a295777bc65730677b8279efd32f0b54e56e"},
         {"path": "src/byte_buffer/src/byte_buffer/copyable_shared_aligned_buffer.mojo", "sha256": "13b0c8bfd22eaaeb87d0eae1c4cdbf9a302d66edeb6fadd3b60ff1e4132e50c8"},
-        {"path": "src/byte_buffer/src/byte_buffer/file_identity.mojo", "sha256": "0d9712e7d124676dfdff918237794a0a66d5bc0482a53654c90ab7560cf3abfa"},
+        {"path": "src/byte_buffer/src/byte_buffer/file_identity.mojo", "sha256": "a9772b46ce4d2d61e45e1a1a628c4700cfd39d362a207eb623b82ea82d589b03"},
         {"path": "src/byte_buffer/src/byte_buffer/heap_region.mojo", "sha256": "1a132b3e587f69633c32ddb1c743c8fad855dff7fe9faafe2a58a7f3e29a0932"},
         {"path": "src/byte_buffer/src/byte_buffer/hugepage_span.mojo", "sha256": "7bf7599e03c848ad9f53eee5c922f5d11bfea6667f7605a8c4667df23b0ca69e"},
         {"path": "src/byte_buffer/src/byte_buffer/memory_region.mojo", "sha256": "d48ec48a4c3ab204eb74f372e4a0031f7ea2f2924478f72e29510262a1fb95fa"},
-        {"path": "src/byte_buffer/src/byte_buffer/mmap_region.mojo", "sha256": "0fa5217f385eb59b53bb163c8571ba0691c782d4060f7e059eab3e2740e222d4"},
+        {"path": "src/byte_buffer/src/byte_buffer/mmap_region.mojo", "sha256": "5d48332612c334a293f2d3b478655bdf529ef3f2eb50be2e943e44f192e06beb"},
         {"path": "src/byte_buffer/src/byte_buffer/owned_aligned_buffer.mojo", "sha256": "4788a3f97c34881ecebed96b65155aed5d6d677950b383927d705903a736246d"},
         {"path": "src/byte_buffer/src/byte_buffer/shared_aligned_buffer.mojo", "sha256": "5a329fd58be57ae738030e486182d9fea45c919973cd56670bc61eafe008559f"}
       ],
@@ -1392,12 +1396,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "kind": "native",
       "soname": "libkomira_libc_posix.a",
       "srcs": [
-        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "ece77ffcab665e1c04dfc8848e79aee33560166925d641a6038c6344ee83847d"}
+        {"path": "src/libc/native/komira_libc_at.c", "sha256": "f5ff23322c13cadb26f4c98c60e19edff6ef31c7a50191ea5baa0a50d2a82890"},
+        {"path": "src/libc/native/komira_libc_host.c", "sha256": "5ed49efed20a6b94036b814f5a7ecf1e6f5e8c5a10552c416aeba4a3ba3eb313"},
+        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "2feffefd09cf01ec5de7884ebbee274c45ab56bf29c224f7bcdc6acc169f68c8"}
       ],
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "8e69ff4589af17f556e8255f6c25d20e3de465169e49f6c8b468c485a483bdcb"
+      "key": "3c9a3acc93c0a4ab9082b5421fdfd65d138f302d2678cadde89d2ecfd11f6b01"
     }
   ]
 }

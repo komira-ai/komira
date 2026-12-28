@@ -19,11 +19,12 @@ where to read the environment the compiler sees) and
 | `mojo_library(srcs, deps, test_srcs, import_name, test_optimization_level, readme)` | `<name>.mojoc` via `mojo precompile`. Each file in `test_srcs` is built against the package and run, and so are the ```` ```mojo ```` examples of the package's `README.md` (see [README examples](#readme-examples)); the package is published only if every one passes. `[ungated]` is the package file before its tests; it carries no `MojoInfo`, so it cannot be named in `deps`. | [`hellopkg`](../examples/BUCK), [`libgate_ok`](../examples/libgate_ok/BUCK) |
 | `mojo_binary(srcs, deps, main, optimization_level, expected_stdout, helpers, static)` | an executable via `mojo build`, and `RunInfo` for `buck2 run`. `[runnable]` is the binary together with its runtime libraries and its `helpers` (programs it runs, beside it: [helpers.bzl](helpers.bzl)). `[run_check]` runs it remotely and, with `expected_stdout`, fails unless its stdout matches exactly. `[shared]` is the same program as `lib<name>.so`, for a bundle (see [Packaging](../package/README.md)). `[sbom]` is its CycloneDX SBOM, `<name>.cdx.json` ([below](#the-sbom-of-a-program-sbom)). With `static = True`, one ELF file with no program interpreter and no shared library ([Static programs](#static-programs)). | [`hello`, `hello_pkg_user`](../examples/BUCK), [`static`](../examples/static/BUCK) |
 | `mojo_test(srcs, deps, main, optimization_level, data, env, args, labels)` | a test executable for `buck2 test`; `buck2 run` and `[runnable]` as for `mojo_binary`. | [`test_hellopkg`](../examples/BUCK) |
+| `mopm_build_parity(manifest, srcs, deps, binary, mopm)` ([`mopm_build_parity.bzl`](mopm_build_parity.bzl)) | `<name>.stdout`: the stdout of the program a real `mopm build` makes of `manifest` and `srcs`, built only if it is what the mojo_binary `binary` printed (see [The same program from mopm build](#the-same-program-from-mopm-build-mopm_build_parity)). `[mopm_build]` is that program beside its runtime libraries. | [`mopm_machine_owned`](../../../tests/app_entry/BUCK) |
 | `mojo_shared_lib(srcs, main, deps, out_name, exports, c_exports, unlisted_exports, exports_exact, gate_srcs, force_load, native_owners, extra_runpath, optimization_level, toolchain)` | `<out_name>.so` (Linux) or `<out_name>.dylib` (macOS arm64): a C-ABI shared library via `mojo build --emit shared-lib` from one file of `@export` functions, published only if its gate passes (see [C-ABI shared libraries](#c-abi-shared-libraries)). | [`spike`](../examples/shared_lib/BUCK), [`mid`](../examples/shared_lib_mid/BUCK), [`spike_native`](../examples/shared_lib_native/README.md) |
 | `komira_abi_golden(src, golden, header_name, constants_src)` ([`abi_golden.bzl`](abi_golden.bzl)) | `<header_name>` (default `<name>.h`): the C header of a golden list of C-ABI symbols and constants, built only if the `@export abi("C")` functions of `src` are exactly its rows, with the same types, and the constants match `constants_src` (see [The ABI golden and the C header](#the-abi-golden-and-the-c-header)). | [`abi_header`](../examples/abi_golden/BUCK) |
 | `komira_c_abi_check(driver, lib, native_owners, data)` ([`c_abi_check.bzl`](c_abi_check.bzl)) | `<name>.passed`: the marker of a C program (`driver`, a `cxx_binary` that includes the generated header, or a `mojo_binary` where no C program links, as on macOS arm64) run against the `mojo_shared_lib` `lib` from a staged tree, with the `data` files beside it; it exists only if the program exited 0. | [`c_abi_check`](../../../src/so/BUCK) |
 | `mojo_doc_json(lib, golden, symbols)` ([`doc.bzl`](doc.bzl)) | `<name>.json`: the `mojo doc` JSON of the `mojo_library` `lib`, optionally checked against a golden file and for named declarations (see [API JSON](doc.md)). | [`hellopkg_doc`](../examples/BUCK) |
-| `mojo_compile_refusals(fixtures, srcs)` ([`compile_refusals.bzl`](compile_refusals.bzl)) | a directory per fixture holding `refused.txt`, built only if the compiler refuses each fixture with its message (see [Compile refusals](#compile-refusals-mojo_compile_refusals)). | [`probe`](compile_refusals_testdata/BUCK) |
+| `mojo_compile_refusals(fixtures, srcs, deps)` ([`compile_refusals.bzl`](compile_refusals.bzl)) | a directory per fixture holding `refused.txt`, built only if the compiler refuses each fixture with its message (see [Compile refusals](#compile-refusals-mojo_compile_refusals)). | [`probe`](compile_refusals_testdata/BUCK) |
 
 ## Libraries and the `test_srcs` gate
 
@@ -308,6 +309,40 @@ the sha256-pinned packages of the graph, so a run finds the pinned file and noth
 run check is not (it runs with no library path at all), and a package that pins nothing changes no command. The proof is `tests//negative/adopt_system_libs`: its positive targets are ordinary builds (a library's welded test, its kcov run `[coverage][tests]` and branch run `[coverage][branch]`, a `mojo_test` under `buck2 test`, and a `mojo_shared_lib` whose driver calls an export that opens the library; a `mojo_shared_lib`'s gate and coverage drivers are given the directories of its `deps` too), and the scenario `planted_red_builds_adopt_system_libs` asserts that the same dependent of a `:lib` that forgot its pins fails its welded test and its `mojo_test` with the loader's refusal, that a library naming the adopted label in `test_deps` only builds, and that its dependent then fails its own welded test (it gets no directories). A library two levels below the adopted label (`:consumer2`) is an ordinary green target: the directories travel through `deps` of `deps`. The kcov, branch and shared-library runs are not asserted red.
 
 A `mojo_library` whose code opens a shared library the build makes, rather than a pinned conda-forge one, names that library's directory in `lib_dirs` (`lib_dirs = ["//src/so:libkomira[mojo_host_dist]"]` in src/komira). The directories join the library's `MojoInfo.system_libs` ahead of those of its `deps`, so its welded tests, its README examples, its coverage and mutation runs, and those of every library or test that depends on it, get each as `--lib-dir`, as for the pinned files above. A compile is never given them.
+
+This is how a test consumes a `.so` the build makes: it opens the library by its file name through the loader when it runs (`OwnedDLHandle`), and its
+package names the directory in `lib_dirs`. The directory is an input of the run action alone. So the test waits for the library's gate, runs again
+when the library's bytes change, with no compile, and does not run when the library does not build or its gate fails
+(`tests//functional/lib_dirs`, held by the scenario [`lib_dirs_runs`](../selftest/lib_dirs_runs.zig)); and a change to a source of the library selects
+the test in the pull request's check ([`lib_dirs_cases.bxl`](../ci/lib_dirs_cases.bxl)). Linking a `.so` from `deps` is not supported (the end of
+[C-ABI shared libraries](#c-abi-shared-libraries)).
+
+Two graph checks hold a package that loads libkomira to that shape ([`libkomira_loads.zig`](../selftest/graph/libkomira_loads.zig)):
+
+- `//tools/build/selftest/graph:libkomira_engine_free`: a target whose runs are given a directory of libkomira (its own `lib_dirs`, or one its
+  `deps` or `test_deps` carry) links none of `//src/pipeline_exec`, `//src/sdk_exec` and `//src/so`; otherwise its tests compile the whole engine
+  again, which loading the library is there to avoid. The tests that may link it are named, each with its reason, in
+  [`libkomira_engine_allowed.tsv`](../selftest/graph/libkomira_engine_allowed.tsv); a row whose test links the engine no more is refused.
+- `//tools/build/selftest/graph:libkomira_no_cycle`: no target libkomira is built from depends on it, `test_deps` and every branch of a `select`
+  included. A test helper that a library of the engine names in `test_deps` therefore takes no `lib_dirs` on libkomira: that library's tests would
+  wait for the libkomira built from it.
+
+A release of libkomira runs those tests. They depend on the library, so building the wheel or an npm package does not run them:
+`pypi.yml` and `npm.yml` list them from the build graph and run the list, and a failing test stops the release. A package that names libkomira in
+`lib_dirs`, or depends on one that does, is on the list with nothing to edit
+([`libkomira_tests.bxl`](../../../release/libkomira_tests.bxl), held by the scenario
+[`libkomira_release_tests`](../selftest/libkomira_release_tests.zig)):
+
+```sh
+./buck2 bxl //release/libkomira_tests.bxl:labels > <file>
+./buck2 test --build-default-info @<file>
+```
+
+**The CPU level a test loads.** Plain `//src/so:libkomira` is the build for the platform row's own `target_cpu`
+([`table.bzl`](../platforms/table.bzl)): x86-64-v3 on linux x86_64, `apple-m1` on macOS arm64. A test that loads it exercises the Mojo code of that level and no other (the C archives in
+every link are built for the row's floor).
+On linux x86_64 it is not the floor: the floor is x86-64-v2, `//src/so:libkomira_x86_64_v2`, which a package installs at the plain path of its native directory
+([`../package/libkomira`](../package/libkomira/README.md)).
 
 ## Binaries and tests
 
@@ -708,6 +743,42 @@ held by the selftest scenarios
 [`analysis_refusals_mojo`](../selftest/analysis_refusals_mojo.zig) and
 [`config_refusals`](../selftest/config_refusals.zig).
 
+### The same program from mopm build: mopm_build_parity
+
+```python
+load("@komira//tools/build/mojo:mopm_build_parity.bzl", "mopm_build_parity")
+
+mopm_build_parity(
+    name = "mopm_cloud_run",
+    srcs = ["show_choice.mojo"],
+    binary = ":cloud_run",
+    deps = ["//src/app_entry:app_entry"],
+    manifest = "mopm/cloud_run.toml",
+    mopm = "toolchains//:mopm_0_0_168",
+)
+```
+
+The other build path of a setting: `manifest` (a mopm.toml whose
+`[targets] bins` names one program, a path of `srcs`, and whose `[build]`
+says where it runs) is staged as `mopm.toml` beside `srcs`, and the pinned
+`mopm` (a release with `[build]`, 0.0.157 or later) runs `mopm build` in that
+package. mopm resolves the setting and writes its defines onto the program's
+`mojo build` itself. The action, the Zig tool
+[`tools/mopm_build.zig`](tools/mopm_build.zig), gives mopm an environment
+(`--prefix`) whose `lib/mojo` is empty and whose `bin/mojo` is the compile
+wrapper, with `--target-cpu` and one `-I` per package of the closure of `deps`
+after `build`: those, and the wrapper, are what differ from a user's
+`mopm build`, whose environment holds its installed packages. The program is
+run as a mojo_binary's run check runs (`act run-check`), with the stdout of
+`binary`'s `[run_check]` as the stdout it must print, so the target builds
+only when both build paths gave a program that prints the same bytes.
+[`tests/app_entry`](../../../tests/app_entry/BUCK) builds `show_choice.mojo`
+both ways for each value of the setting. The rule's negative cases, a
+manifest that names another place than `binary` and one with no `[build]`,
+are [`tests//negative/mopm_build_parity`](../tests/negative/mopm_build_parity/BUCK),
+built by the scenario
+[`red_builds_mopm_build_parity`](../selftest/red_builds_mopm_build_parity.zig).
+
 ## Test data, environment and scratch
 
 Every test, a `test_srcs` test of a `mojo_library` or a `mojo_test` run by
@@ -822,7 +893,9 @@ mojo_compile_refusals(
 A check made at compile time (a `comptime assert`, a parameter's type) is
 tested by programs that must not compile. `fixtures` maps each such program,
 a path in the package, to text the compiler's refusal must hold; `srcs` are
-modules the fixtures import, staged beside them with the staged tree on `-I`.
+modules the fixtures import, staged beside them with the staged tree on `-I`;
+`deps` are Mojo libraries the fixtures import, whose full closure is on `-I`
+as on a `mojo_binary`'s compile, one directory per `.mojoc`.
 Each fixture is one action: `mojo build --emit object` of it through the
 compile wrapper (the hermetic environment and the [compile
 watchdog](#the-compile-watchdog)), run by the Zig tool
@@ -846,14 +919,18 @@ reports the first it meets, so each fixture holds one fault. The target's
 output is a directory per fixture holding `refused.txt`, the line naming the
 fixture and its text. Analysis refuses a target with no fixture, a fixture
 with an empty text (every refusal would hold it), a fixture that is not a
-`.mojo` file, and a fixture that is also in `srcs`.
+`.mojo` file, a fixture that is also in `srcs`, and a dep that is not a Mojo
+library.
 
 The first fixtures are the probe of
 [komira_direct](../../../docs/design/komira_direct.md#2-what-the-compiler-checks)
 ([`compile_refusals_testdata`](compile_refusals_testdata/BUCK)): a toy typed
 plan whose builders check their arguments with `reflect[S]` and `comptime
 assert`, its fault-free program (`probe_main`, whose printed plan is its
-`expected_stdout`), and that program with one line changed per fault. The
+`expected_stdout`), and that program with one line changed per fault. Its
+`deps` target refuses a fixture with the `comptime assert` of a library it
+imports through `deps`; `tests/app_entry` refuses programs that call
+`app_entry` with no build setting. The
 rule's negative cases, a fixture that compiles and a fixture refused with
 another message, are
 [`tests//negative/mojo_compile_refusals`](../tests/negative/mojo_compile_refusals/BUCK),
@@ -1264,7 +1341,9 @@ generated entry file and no `komira_main`; that is `mojo_binary[shared]`.
 - **`[dist]`** (Linux x86_64 and macOS arm64). On Linux: `[runnable]` without the C++ runtime (`libstdc++.so.6` and `libgcc_s.so.1`, `HOST_CXX_RUNTIME` in [shared_lib.bzl](shared_lib.bzl)): the library, its `native_owners` closure and the three Mojo runtime libraries in `lib/`, taken from the toolchain's `mojo_runtime`, the pinned download that compiled the library. On macOS arm64 it is `libkomira.dylib` (install name `@rpath/libkomira.dylib`, run path `@loader_path/lib`) and, in `lib/`, the three Mojo runtime libraries of the darwin row (`libAsyncRTRuntimeGlobals.dylib`, `libKGENCompilerRTShared.dylib`, `libMSupportGlobals.dylib`) and the closure of each `native_owners` library (`libkomira` has none: its C archives are linked in on both platforms), with no C++ runtime (libc++ and libSystem are the system's). It is the directory a language package carries as it is (the Python wheel copies it to `komira/_lib/`, on Linux and macOS arm64, [python/BUCK](../../../python/BUCK)); a host provides the C++ runtime, as it provides glibc. On Linux, `[runnable]` keeps the C++ runtime because a build worker has none. `komira//tools/build/package/libkomira:libkomira_dist_load` copies it elsewhere and loads it from a C caller with no library path.
 - **`[mojo_host_dist]`** (Linux x86_64 and macOS arm64): `[dist]` without the Mojo runtime libraries. On Linux, the library and its `native_owners` closure in `lib/`; on macOS arm64, the same (none for `libkomira`, which is one file on both platforms). It is the directory a package for a Mojo program carries: the program has the runtime of the same pin loaded already, and the loader binds the library's runtime entries to the loaded images. `src/komira` runs its welded tests and README examples against `//src/so:libkomira[mojo_host_dist]` (`lib_dirs`, below).
 - **`native_owners`** names `native_shared_library` targets (a library's own shared library, [`../native`](../native/README.md)), linked ahead of the C archives of the closure: the `.so` is NEEDED on each owner's SONAME and the owner's names are bound there instead of to a static copy. The gate stages each owner and what it needs in `lib/` beside the library (the run path `$ORIGIN/lib` finds them). On macOS arm64 the link line is the same: ld64 records each owner by its install name (`@rpath/libkomira_<library>_native.1.dylib`) as an `LC_LOAD_DYLIB`, binds the owner's names to it through the two-level namespace, and the library's run path `@loader_path/lib` finds the staged copy; an owner that needs another finds it beside itself (`@loader_path`). No codesign step is needed: ld64 signs an arm64 output ad hoc (`linker-signed`) as it writes it, and nothing rewrites the file afterwards, so every copy keeps a valid signature. The archives stay on the link line, so a name the owner does not export is still embedded silently; [`examples/shared_lib_native`](../examples/shared_lib_native/README.md) measures it, its driver (`call_driver.mojo`) opens the owner's SONAME and checks that the library's own dynamic symbol table leaves the owner's names undefined (on macOS, that each is undefined and bound to the owner's install name, and that the library carries `LC_CODE_SIGNATURE`). `tests//negative/shared_lib:owner_embedded` is the same library without the attribute with a smaller driver (`owner_embedded_driver.mojo`) that only opens the owner's SONAME, so it is red on the missing NEEDED edge and does not read the symbol table; `tests//negative/shared_lib:owner_embedded_bound` runs `call_driver.mojo` itself against that library and is red on the symbol table.
-- **Not yet:** consuming a `.so` from a `deps` edge (a consumer linking it, or generating its `@extern` declarations).
+- **Consuming one.** A test, or a library, opens the `.so` by its file name when it runs, from a directory named in `lib_dirs`
+  (`lib_dirs = ["//src/so:libkomira[mojo_host_dist]"]`; [above](#libraries-built-with-buildrules) and `tests//functional/lib_dirs`).
+- **Not yet:** consuming a `.so` from a `deps` edge at link time (a consumer linking it, or generating its `@extern` declarations).
 
 ### The ABI golden and the C header
 
@@ -1527,6 +1606,9 @@ rules, sub-targets, scope and fixtures are in [coverage.md](coverage.md).
 | ``mojo_compile_refusals: <target>: <fixture> is refused (exit N), but its output does not hold `<text>` `` | [`compile_refusals.bzl`](compile_refusals.bzl) | the fixture fails to compile for another reason than its fault (a mistake in the fixture, a check that reports another message, or another check met first); the compiler's last lines follow |
 | ``mojo_compile_refusals <target>: `fixtures` is empty ...`` / `fixture <f> has an empty message ...` / `fixture <f> is not a .mojo file` / `<f> is both a fixture and in` `` `srcs` `` | [`compile_refusals.bzl`](compile_refusals.bzl) | analysis refused the target: a target that would check nothing, a text every refusal holds, a fixture that is not a Mojo source, or a fixture also staged as a module |
 | `mojo_compile_refusals: <target>: <fixture>: the compile watchdog stopped an idle compiler (exit 124)` / `the compiler crashed (...)` / `the compile wrapper failed (exit N)` | [`compile_refusals.bzl`](compile_refusals.bzl) | the compile ended without a verdict on the fixture; none of these is a refusal |
+| `mopm_build: <target>: mopm build exited N in the package <dir>` | [`mopm_build_parity.bzl`](mopm_build_parity.bzl) | mopm refused the package (its message, and the compiler's when the compile failed, follow): a manifest mopm does not accept, or a program that does not compile with the setting mopm wrote |
+| `mopm_build: <target>: mopm build exited 0 but wrote no program ...` / `mopm build wrote N files to its out dir ...` | [`mopm_build_parity.bzl`](mopm_build_parity.bzl) | the manifest's `[targets] bins` does not name exactly one program |
+| `run_check: stdout of <program> differs from <file>` (from a `mopm_build_parity`) | [`mopm_build_parity.bzl`](mopm_build_parity.bzl) | the program mopm built printed other bytes than `binary` did: the two build paths gave it another setting (`--- expected` is the mojo_binary's stdout, `--- actual` mopm's program's) |
 | `unable to locate module '<pkg>'` | the compiler | the importing target does not list that package in `deps` |
 
 ## Not yet supported

@@ -113,7 +113,7 @@ struct RowSelectionVector(Movable):
 
     Fields:
         _data: OwnedPointer[UInt8] over the raw heap allocation. The
-            aligned working pointer is `_data.unsafe_ptr() + _align_offset`.
+            aligned working pointer is `_data.ptr() + _align_offset`.
             Storage is `_capacity * sizeof(UInt32)` bytes of usable
             payload plus 63 bytes of alignment padding (rounded up to
             the next 64-byte boundary) plus a `+ 8` reservation for
@@ -175,7 +175,7 @@ struct RowSelectionVector(Movable):
         # Compute the 64-byte-aligned offset from the raw base. The
         # +63 / &~63 trick rounds the base address UP to the next 64-byte
         # boundary; the OwnedPointer's underlying address is the
-        # `unsafe_ptr()` we expose later.
+        # `ptr()` we expose later.
         var raw_addr = Int(raw)
         var aligned_addr = (raw_addr + 63) // 64 * 64
         self._align_offset = aligned_addr - raw_addr
@@ -232,7 +232,7 @@ struct RowSelectionVector(Movable):
         # from the OwnedPointer base + alignment offset; the typed UInt32
         # store goes through a bitcast on the local pointer (no new
         # field-level Pointer). The origin of the local pointer is
-        # `origin_of(self)` via `self._data.unsafe_ptr()`.
+        # `origin_of(self)` via `self._data.ptr()`.
         var base = self._data.ptr() + self._align_offset
         var typed = base.unsafe_bitcast[UInt32]()
         (typed + self._len)[] = idx

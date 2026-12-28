@@ -25,12 +25,19 @@
 #
 # The body runs on whichever thread holds the `Notified`, so a task must keep
 # no state of the thread. `StealableTask` states that; its rule on fields is
-# below.
+# below. A step is handed the `StepIo` of the worker that runs it
+# (step_io.mojo): its cooperative budget, and the task's waiter token, which a
+# runtime that keeps the task in a slot (task_slots.mojo) writes in the cell.
+#
+# The global queue is a list linked through the cells (`_TaskList`): each
+# cell holds the queue reference of the task after it. A task is in at most
+# one queue, so one link field is enough, and a push needs no storage.
 # =============================================================================
 
 from std.builtin.swap import swap
 from std.memory import ArcPointer
 
+from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_state import TaskState, TaskStateWord
 
 
@@ -134,14 +141,19 @@ trait StealableTask(Movable, Deinitable):
     plain values); an owned heap value (`OwnedPointer[T]`) of a type that
     keeps this rule; a shared value whose shared part is atomic (an
     `ArcPointer` of atomics, a `CancellationToken` clone, the producer side of
-    an `mpsc` channel); or an op id of the shared reactor. It holds no
+    an `mpsc` channel); or an op id of the shared reactor, or the
+    `Registration` that owns one, or a `SharedReactor` handle. It holds no
     `UnsafePointer` or `Pointer` borrow, no worker id or reactor address, no
     `Reactor`, and no per-thread pool."""
 
     comptime Output: Movable & Deinitable
 
-    def step(mut self) -> TaskStep[Self.Output]:
-        """Run until the task parks, yields or finishes."""
+    def step(mut self, mut io: StepIo) -> TaskStep[Self.Output]:
+        """Run until the task parks, yields or finishes. `io` carries the
+        step's budget: an operation of the shared reactor that reports
+        IO_YIELD means the step returns YIELDED. A step may run again with
+        nothing new to find (a wake can come while it runs); it then tries
+        its operations again."""
         ...
 
 
@@ -150,20 +162,39 @@ trait StealableTask(Movable, Deinitable):
 # -----------------------------------------------------------------------------
 
 
-struct _TaskCell[T: StealableTask](Movable):
+struct _TaskCell[T: StealableTask](Movable, Deinitable):
     var state: TaskStateWord
     var body: Self.T
     # The join slot. Written once, by the thread that completes the task,
     # before COMPLETE is published; taken only after COMPLETE is read.
     var outcome: Optional[TaskOutcome[Self.T.Output]]
+    # The next task of the `_TaskList` this task is in, if any. Touched only
+    # by the holder of that list (under the global queue's lock, or by the
+    # one thread that builds a batch), and empty when the task is in no list.
+    var queue_next: Optional[Notified[Self.T]]
+    # When the task was last put on a queue, in monotonic nanoseconds; the
+    # runtime's ready-wait histogram reads it when a worker takes the task.
+    # Written and read only by the holder of the task's queue reference.
+    var queued_at_ns: UInt64
+    # The task's waiter token (task_slots.mojo), 0 when no runtime holds it
+    # in a slot. Written once, before the task is first queued.
+    var waiter: UInt64
 
     def __init__(out self, var body: Self.T):
         self.state = TaskStateWord()
         self.body = body^
         self.outcome = Optional[TaskOutcome[Self.T.Output]]()
+        self.queue_next = Optional[Notified[Self.T]]()
+        self.queued_at_ns = UInt64(0)
+        self.waiter = UInt64(0)
+
+    def __deinit__(deinit self):
+        # A cell is freed only when no list links to it, and a list unlinks
+        # a task before it drops it, so `queue_next` is empty here.
+        _ = self.queue_next^
 
 
-struct TaskRef[T: StealableTask](Movable):
+struct TaskRef[T: StealableTask](Movable, Deinitable):
     """A reference to a task: it wakes and cancels the task and reads its
     state. `clone` makes another; the task's cell is freed when its last
     reference, of either kind, is dropped."""
@@ -211,6 +242,10 @@ struct TaskRef[T: StealableTask](Movable):
             return Optional[TaskOutcome[Self.T.Output]]()
         return self._take_slot()
 
+    def _set_waiter(mut self, token: UInt64):
+        """Record the task's waiter token; before its first wake."""
+        self._cell[].waiter = token
+
     def _take_slot(mut self) -> Optional[TaskOutcome[Self.T.Output]]:
         var slot = Optional[TaskOutcome[Self.T.Output]]()
         swap(slot, self._cell[].outcome)
@@ -220,7 +255,7 @@ struct TaskRef[T: StealableTask](Movable):
         return Notified[Self.T](ArcPointer[_TaskCell[Self.T]](copy=self._cell))
 
 
-struct Notified[T: StealableTask](Movable):
+struct Notified[T: StealableTask](Movable, Deinitable):
     """The queue reference of a task. Running it consumes it.
 
     It is made only by `TaskRef.wake`, `TaskRef.cancel` and `run` (its
@@ -241,42 +276,200 @@ struct Notified[T: StealableTask](Movable):
         (the run reference is dropped) or completed.
 
         A task found cancelled completes with the outcome CANCELLED and runs
-        no step."""
+        no step. The step gets a full budget and no waiter token: a park
+        through it leaves no waiter."""
+        var io = StepIo()
+        var ran = self^._run(io)
+        var finished = ran.take_finished()
+        if finished:
+            finished.take()._publish_complete()
+        return ran.take_again()
+
+    def _run(var self, mut io: StepIo) -> _Ran[Self.T]:
+        """`run`, except that a run that ends the task stores its outcome
+        and hands the task back in `_Ran.finished` without setting COMPLETE:
+        the runtime first counts the task gone (`live_tasks`), then
+        publishes COMPLETE with `_publish_complete`, so a join that returns
+        never sees a count that still holds its task. `io` is refilled for
+        this step and names the task's waiter token."""
         var started = self._cell[].state.start_run()
         if started.is_cancelled():
-            self._complete(
+            self._store_outcome(
                 TaskOutcome[Self.T.Output](
                     OUTCOME_CANCELLED, Optional[Self.T.Output](), String()
                 )
             )
-            return Optional[Notified[Self.T]]()
-        var result = self._cell[].body.step()
+            return _Ran[Self.T].completed(self^)
+        io._begin(self._cell[].waiter)
+        var result = self._cell[].body.step(io)
         var kind = result.kind()
         if kind == TASK_STEP_PARKED:
             if self._cell[].state.to_idle():
-                return Optional[Notified[Self.T]](self^)
-            return Optional[Notified[Self.T]]()
+                return _Ran[Self.T].requeue(self^)
+            return _Ran[Self.T].idle()
         if kind == TASK_STEP_YIELDED:
             self._cell[].state.to_yield()
-            return Optional[Notified[Self.T]](self^)
+            return _Ran[Self.T].requeue(self^)
         if kind == TASK_STEP_DONE:
-            self._complete(
+            self._store_outcome(
                 TaskOutcome[Self.T.Output](
                     OUTCOME_DONE,
                     Optional[Self.T.Output](result._value.take()),
                     String(),
                 )
             )
-            return Optional[Notified[Self.T]]()
-        self._complete(
+            return _Ran[Self.T].completed(self^)
+        self._store_outcome(
             TaskOutcome[Self.T.Output](
                 OUTCOME_ERR, Optional[Self.T.Output](), String(result._message)
             )
         )
-        return Optional[Notified[Self.T]]()
+        return _Ran[Self.T].completed(self^)
 
-    def _complete(mut self, var outcome: TaskOutcome[Self.T.Output]):
-        """Publish the outcome to the join slot, then set COMPLETE. The slot is
-        written first, so a thread that reads COMPLETE finds it filled."""
+    def _cancel_queued(var self) -> _Ran[Self.T]:
+        """End a queued task without a step: mark it cancelled (it stays
+        NOTIFIED, so no second queue reference is made), then run it, which
+        completes it CANCELLED. For a runtime that shuts down with the task
+        still in a queue."""
+        _ = self._cell[].state.cancel()
+        var io = StepIo()
+        return self^._run(io)
+
+    def _waiter(self) -> UInt64:
+        """The task's waiter token (`TaskRef._set_waiter`)."""
+        return self._cell[].waiter
+
+    def _queued_at(self) -> UInt64:
+        """When the task was put on the queue it came from (`_mark_queued`)."""
+        return self._cell[].queued_at_ns
+
+    def _mark_queued(mut self, now_ns: UInt64):
+        """Record that the task goes on a queue at `now_ns`."""
+        self._cell[].queued_at_ns = now_ns
+
+    def _store_outcome(mut self, var outcome: TaskOutcome[Self.T.Output]):
+        """Write the outcome to the join slot. COMPLETE is set later, by
+        `_publish_complete`, so a thread that reads COMPLETE finds the slot
+        filled."""
         self._cell[].outcome = Optional[TaskOutcome[Self.T.Output]](outcome^)
+
+    def _publish_complete(var self):
+        """Set COMPLETE on a task whose outcome is stored; joins may then
+        take it."""
         self._cell[].state.complete()
+
+
+struct _Ran[T: StealableTask](Movable, Deinitable):
+    """What `Notified._run` did: the queue reference again when the task must
+    go back on a queue, or the task whose outcome is stored and whose
+    COMPLETE is still to be published."""
+
+    var again: Optional[Notified[Self.T]]
+    var finished: Optional[Notified[Self.T]]
+
+    def __init__(
+        out self,
+        var again: Optional[Notified[Self.T]],
+        var finished: Optional[Notified[Self.T]],
+    ):
+        self.again = again^
+        self.finished = finished^
+
+    @staticmethod
+    def requeue(var task: Notified[Self.T]) -> Self:
+        return Self(
+            Optional[Notified[Self.T]](task^), Optional[Notified[Self.T]]()
+        )
+
+    @staticmethod
+    def idle() -> Self:
+        return Self(Optional[Notified[Self.T]](), Optional[Notified[Self.T]]())
+
+    @staticmethod
+    def completed(var task: Notified[Self.T]) -> Self:
+        return Self(
+            Optional[Notified[Self.T]](), Optional[Notified[Self.T]](task^)
+        )
+
+    def take_finished(mut self) -> Optional[Notified[Self.T]]:
+        var out = Optional[Notified[Self.T]]()
+        swap(out, self.finished)
+        return out^
+
+    def take_again(mut self) -> Optional[Notified[Self.T]]:
+        var out = Optional[Notified[Self.T]]()
+        swap(out, self.again)
+        return out^
+
+
+# -----------------------------------------------------------------------------
+# A list of queued tasks, linked through their cells.
+# -----------------------------------------------------------------------------
+
+
+struct _TaskList[T: StealableTask](Movable, Deinitable):
+    """Queue references in FIFO order, linked through `_TaskCell.queue_next`.
+
+    The head is the first task's queue reference, and each cell holds the
+    next one, so the list owns every task in it. `_tail` is one more share of
+    the last cell, so a push links in without a walk. The list is not
+    thread-safe: the global queue holds it under its lock, and a batch is
+    built by one thread before it is handed over."""
+
+    var _head: Optional[Notified[Self.T]]
+    var _tail: Optional[ArcPointer[_TaskCell[Self.T]]]
+    var _len: Int
+
+    def __init__(out self):
+        self._head = Optional[Notified[Self.T]]()
+        self._tail = Optional[ArcPointer[_TaskCell[Self.T]]]()
+        self._len = 0
+
+    def __deinit__(deinit self):
+        """Drop the tasks one link at a time: dropping the head with its
+        links still in place would drop the cells recursively, as deep as
+        the list is long."""
+        var next = self._head^
+        while next:
+            var task = next.take()
+            swap(next, task._cell[].queue_next)
+            _ = task^
+        _ = self._tail^
+
+    def len(self) -> Int:
+        return self._len
+
+    def push_back(mut self, var task: Notified[Self.T]):
+        var cell = ArcPointer[_TaskCell[Self.T]](copy=task._cell)
+        if self._tail:
+            self._tail.value()[].queue_next = Optional[Notified[Self.T]](
+                task^
+            )
+        else:
+            self._head = Optional[Notified[Self.T]](task^)
+        self._tail = Optional[ArcPointer[_TaskCell[Self.T]]](cell^)
+        self._len += 1
+
+    def pop_front(mut self) -> Optional[Notified[Self.T]]:
+        if not self._head:
+            return Optional[Notified[Self.T]]()
+        var task = self._head.take()
+        swap(self._head, task._cell[].queue_next)
+        self._len -= 1
+        if not self._head:
+            self._tail = Optional[ArcPointer[_TaskCell[Self.T]]]()
+        return Optional[Notified[Self.T]](task^)
+
+    def append(mut self, mut other: Self):
+        """Move every task of `other` to the back of this list, in order;
+        `other` is left empty."""
+        if not other._head:
+            return
+        if self._tail:
+            swap(self._tail.value()[].queue_next, other._head)
+        else:
+            swap(self._head, other._head)
+        swap(self._tail, other._tail)
+        other._tail = Optional[ArcPointer[_TaskCell[Self.T]]]()
+        self._len += other._len
+        other._len = 0

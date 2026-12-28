@@ -8,7 +8,9 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 # key on one line only, integers in a float column, escapes and non-ASCII text.
 # oracle/<case>.sql is one query, written by DuckDB as <case>.tsv; the test
 # runs the text between `COPY (` and `) TO` of the same file, so a query has
-# one source. types.sql records the type DuckDB gives each column.
+# one source. types.sql records the type DuckDB gives each column. rows_array.json
+# is the same ten records as one JSON array, and nested.jsonl and nested.json
+# hold records with a nested object (a struct column), as lines and as an array.
 #
 #   test_read_json_equals_duckdb  the names, order and types of `SELECT *` are
 #                                 DuckDB's (BIGINT, DOUBLE, BOOLEAN, VARCHAR),
@@ -29,12 +31,27 @@ _CASES = [
     "aggregate",
     "group_by",
     "order_by",
+    "scan_array_format",
+    "scan_array_auto",
+    "scan_lines_format",
+    "nested_fields",
+    "nested_fields_array",
+    "nested_unnest",
+    "nested_filter",
+    "nested_types",
 ]
+
+_DATA = {
+    "rows.jsonl": "data/rows.jsonl",
+    "rows_array.json": "data/rows_array.json",
+    "nested.jsonl": "data/nested.jsonl",
+    "nested.json": "data/nested.json",
+}
 
 [sql_oracle(
     name = case,
     srcs = ["oracle/" + case + ".sql"],
-    inputs = {"rows.jsonl": "data/rows.jsonl"},
+    inputs = _DATA,
     outputs = [case + ".tsv"],
 ) for case in _CASES + ["types"]]
 
@@ -125,7 +142,7 @@ mojo_library(
     ],
     test_data = {
         "tests/test_read_json_equals_duckdb.mojo": dict(
-            [("rows.jsonl", "data/rows.jsonl"), ("types.tsv", ":types[types.tsv]")] +
+            _DATA.items() + [("types.tsv", ":types[types.tsv]")] +
             [(case + ".sql", "oracle/" + case + ".sql") for case in _CASES] +
             [(case + ".tsv", ":" + case + "[" + case + ".tsv]") for case in _CASES],
         ),

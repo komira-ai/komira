@@ -1,0 +1,48 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
+
+# A welded test that loads, at run time, a shared library the build makes
+# (`lib_dirs` of mojo_library, tools/build/mojo/README.md): the shape of a test
+# that loads libkomira, over a stand-in of one export.
+#
+#   :door      a mojo_shared_lib whose `door_value` returns 7, published behind
+#              its gate (the driver door/driver.mojo)
+#   :consumer  a mojo_library whose code opens libdoor by its file name; its
+#              welded test asserts the 7
+#
+# Both build. `-c lib_dirs.case=<case>` changes `:door` alone, and
+# `:consumer` must then fail:
+#
+#   wrong_value  `door_value` returns 8 and the gate still passes: the welded
+#                test runs again and fails on the value
+#   gate_red     the same library behind a driver that fails: the welded test
+#                does not run
+#   no_compile   a source that does not compile: the welded test does not run
+#
+# tools/build/selftest:lib_dirs_runs builds each case and reads which actions ran.
+_CASE = read_config("lib_dirs", "case", "")
+
+_DOORS = {
+    "": ("door/door.mojo", "door/driver.mojo"),
+    "gate_red": ("door/door.mojo", "door/driver_fails.mojo"),
+    "no_compile": ("door/no_compile.mojo", "door/driver.mojo"),
+    "wrong_value": ("door/wrong_value.mojo", "door/driver.mojo"),
+}
+
+mojo_shared_lib(
+    name = "door",
+    srcs = [_DOORS[_CASE][0]],
+    exports = ["door_value"],
+    exports_exact = True,
+    gate_srcs = [_DOORS[_CASE][1]],
+    out_name = "libdoor",
+)
+
+mojo_library(
+    name = "consumer",
+    srcs = ["lib_dirs_consumer/__init__.mojo"],
+    conda = False,
+    import_name = "lib_dirs_consumer",
+    lib_dirs = [":door[mojo_host_dist]"],
+    readme = False,
+    test_srcs = ["tests/test_consumer.mojo"],
+)

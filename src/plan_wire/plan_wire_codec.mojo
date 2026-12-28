@@ -201,7 +201,8 @@
 #   is to drive it; see the falsification record in the round-trip test.
 #
 #   ⚠ EXTRACT'S UNIT SPACE IS THE SPARSEST IN THE FORMAT: two disjoint runs,
-#   0..6 (fields) and 16..25 (truncations), with 7..15 DECLARED BY NOTHING. So
+#   0..14 (fields) and 16..27 (truncations 16..25, calendar names 26..27),
+#   with 15 DECLARED BY NOTHING. So
 #   both directions go through `extract_field_{to,from}_wire`, which test
 #   MEMBERSHIP rather than a bound — exactly the distinction the ArrowType
 #   narrowing turns on. A hole value narrows into a `UInt8` losslessly and is
@@ -650,7 +651,13 @@ from plan_wire.plan_wire_vocabulary import (
     write_compression_to_wire,
     write_compression_from_wire,
 )
-from arrow.write_target import WriteTarget, write_target_supported
+from arrow.write_target import (
+    WFMT_CSV,
+    WFMT_PARQUET,
+    WriteTarget,
+    write_format_name,
+    write_target_supported,
+)
 
 # ★ THE STRUCTURAL REFUSALS. Everything below in this file is a PER-FIELD
 # refusal on a value a successful parse produced; `plan_wire_admit` is the
@@ -670,11 +677,18 @@ from .plan_wire_admit import (
     PLAN_WIRE_TOO_MANY_NODES,
     PLAN_WIRE_TOO_LARGE,
     PLAN_WIRE_VERSION_MISMATCH,
+    PLAN_WIRE_DATABASE_WRITE_MIN_VERSION,
+    PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION,
     PLAN_WIRE_WRITE_TARGET_MIN_VERSION,
     PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED,
     _walk,
 )
 from .plan_wire_bound import PlanBoundSources
+from .plan_wire_write_database import (
+    DatabaseTableTarget,
+    database_arm_target,
+    database_envelope_bytes,
+)
 
 # THE THIRD PASS. `plan_wire_admit` bounds FRAMING before the parse; the ledger
 # in this file refuses SHAPES the format cannot carry; this one refuses VALUES
@@ -729,8 +743,11 @@ comptime PLAN_WIRE_FORMAT_VERSION: UInt32 = 4
 """THE VERSION A PLAIN (non-write) ENVELOPE DECLARES.
 
 ⚠ THIS IS NO LONGER "THE" VERSION — it is the FLOOR, and reading it as the only
-one is now a bug. A write-carrying envelope declares
-`PLAN_WIRE_WRITE_TARGET_MIN_VERSION` (5) instead; see
+one is now a bug. A database write target declares
+`PLAN_WIRE_DATABASE_WRITE_MIN_VERSION` (8), a write with partition columns
+`PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION` (7), an envelope whose scan carries a
+credential name `PLAN_WIRE_ACCESS_MIN_VERSION` (6), and any other write-carrying
+envelope `PLAN_WIRE_WRITE_TARGET_MIN_VERSION` (5); see
 `plan_wire_supported_versions()` for what this build READS, and
 `_envelope_version_for` for what it WRITES.
 
@@ -784,8 +801,8 @@ envelope by name instead of executing half of it.
 
 VERSIONS 4 AND 5 DELETE `WireScalar.error_code` (field 20; its number and name
 are reserved). Both envelope shapes carry scalars, so both move: a plain
-envelope declares 4 and a write-carrying one declares 5, and this build reads
-only `{4, 5}`. A reader of `{2, 3}` refuses either by
+envelope declares 4 and a write-carrying one declares 5, and until version 6
+this build read only `{4, 5}`. A reader of `{2, 3}` refuses either by
 `PLAN_WIRE_VERSION_MISMATCH`, and this build refuses 2 and 3 the same way.
 5 is still a minimum reader capability over 4: a write target under 4 is
 refused as understated.
@@ -800,12 +817,32 @@ declares 6 too), a reader that speaks only `{4, 5}` refuses it by name before
 the parse, and this build refuses an access under a lower declared version after
 the parse (`PLAN_WIRE_ACCESS_VERSION_UNDERSTATED`). Declaring 6 with no access is
 accepted. A plan with no access still declares 4 or 5, so a reader of `{4, 5}`
-keeps reading every plan that needs no credential. This build reads `{4, 5, 6}`.
+keeps reading every plan that needs no credential.
+
+VERSION 7 IS THE THIRD ADDED-FIELD BUMP, BY THE SAME RULE.
+`WireWriteTarget.partition_by` (field 5) is a field whose omission is the
+failure: a reader of `{4, 5, 6}` that skips it writes one file where the
+producer asked for a Hive-partitioned directory, and raises nothing. So an
+envelope whose write target carries partition columns declares
+`PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION` (7), the highest floor, with or
+without an access. Partition columns under a version below 7 are refused as
+understated.
+
+VERSION 8 IS THE DATABASE WRITE TARGET (`WireWriteTarget.database`, field 14).
+The same argument as version 3: a reader that skips the case runs the query and
+writes no row. An envelope whose target is that arm declares
+`PLAN_WIRE_DATABASE_WRITE_MIN_VERSION` (8), the highest of its floors even when
+a scan carries an access, and a file target still declares 5 (6 with an access,
+7 with partition columns). A database target carries no partition columns: one
+that does is refused by `PLAN_WIRE_DATABASE_FORMAT_NOT_ALLOWED`. A reader of
+`{4, 5, 6, 7}` refuses a version-8 envelope by `PLAN_WIRE_VERSION_MISMATCH`, and
+a database arm under a version below 8 is refused as understated. This build
+reads `{4, 5, 6, 7, 8}`.
 """
 
 
 def plan_wire_supported_versions() raises -> PlanWireVersionSet:
-    """THE VERSIONS THIS BUILD READS. `{4, 5, 6}`.
+    """THE VERSIONS THIS BUILD READS. `{4, 5, 6, 7, 8}`.
 
     ⚠ A FUNCTION AND NOT A `comptime`, because `PlanWireVersionSet` construction
     is `raises` (it refuses a version >= 32 rather than shifting past the end of
@@ -815,24 +852,34 @@ def plan_wire_supported_versions() raises -> PlanWireVersionSet:
     ⚠ AND IT IS A SET, WHICH IS THE WHOLE POINT. `>=` would claim that any
     reader speaking a lower version can read a higher one, which is precisely
     false for the CHANGE-A-MEANING case this format's version field exists for.
-    A DELETE-a-field bump needs the same: this build reads `{4, 5, 6}` and
+    A DELETE-a-field bump needs the same: this build reads `{4, 5, 6, 7, 8}` and
     refuses 2 and 3, which an ordering could not express.
     """
-    return PlanWireVersionSet.only(PLAN_WIRE_FORMAT_VERSION).plus(
-        PLAN_WIRE_WRITE_TARGET_MIN_VERSION
-    ).plus(PLAN_WIRE_ACCESS_MIN_VERSION)
+    return (
+        PlanWireVersionSet.only(PLAN_WIRE_FORMAT_VERSION)
+        .plus(PLAN_WIRE_WRITE_TARGET_MIN_VERSION)
+        .plus(PLAN_WIRE_ACCESS_MIN_VERSION)
+        .plus(PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION)
+        .plus(PLAN_WIRE_DATABASE_WRITE_MIN_VERSION)
+    )
 
 
-def _envelope_version_for(has_write_target: Bool, has_access: Bool) -> UInt32:
+def _envelope_version_for(
+    has_write_target: Bool, has_access: Bool, partitioned: Bool = False
+) -> UInt32:
     """The version an envelope of this SHAPE must declare: the highest floor of
-    what it carries, 6 for a scan binding with an access, else 5 for a write
-    target, else 4.
+    what it carries, 7 for a write target with partition columns, else 6 for a
+    scan binding with an access, else 5 for a write target, else 4.
 
     ★ DERIVED FROM THE CONTENT, NEVER PASSED IN. The writer cannot choose a
     version, so the writer cannot get it wrong — and the reader's
     `PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED` check is this same function
     read in the other direction. Two independent statements of one rule is how
-    the rule rots; one function used by both sides is how it does not."""
+    the rule rots; one function used by both sides is how it does not.
+    `partitioned` (the target carries `partition_by`) raises the floor to
+    `PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION`, above the access floor."""
+    if partitioned:
+        return PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION
     if has_access:
         return PLAN_WIRE_ACCESS_MIN_VERSION
     if has_write_target:
@@ -893,10 +940,21 @@ information, so the return type is where the refusal belongs.
 `plan_envelope_from_bytes` is the entry point that CAN carry it, and every
 caller that might meet a write envelope must use it."""
 
+comptime PLAN_WIRE_PARTITION_COLUMN_MISSING: String = (
+    "PLAN_WIRE_PARTITION_COLUMN_MISSING"
+)
+"""A write target's partition column (`WireWriteTarget.partition_by`) that is
+not a column of the plan's output. Refused when the envelope is encoded and
+when it is decoded, before anything runs: the column names a directory level,
+and a level with no column to read its values from cannot be written. Names
+are compared exactly, as the plan's output spells them."""
+
 comptime PLAN_WIRE_UNSUPPORTED_WRITE_TARGET: String = (
     "PLAN_WIRE_UNSUPPORTED_WRITE_TARGET"
 )
-"""A `(format, compression)` pair with no file sink, or an empty destination.
+"""A `(format, compression)` pair with no file sink, an empty destination, or
+partition columns the partitioned writer cannot write: with JSON, a name given
+twice, or a list naming every column of the plan's output.
 
 ⚠ THE PER-SPACE `*_from_wire` CHECKS CANNOT CATCH THIS, and that is why the
 token exists. `WriteFormat` and `WriteCompression` are INDEPENDENT enums on the
@@ -1704,8 +1762,8 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
         # Arm ordinal, not field number — `extract` is field 13 and arm 12.
         arm = 12
         # ⚠ THE UNIT GOES THROUGH `extract_field_to_wire`, WHICH IS A
-        # MEMBERSHIP TEST OVER TWO DISJOINT RUNS (0..6 and 16..25), not a
-        # bound. An `ExtractData` built with unit 12 — reachable, because
+        # MEMBERSHIP TEST OVER TWO DISJOINT RUNS (0..14 and 16..27), not a
+        # bound. An `ExtractData` built with unit 15 — reachable, because
         # `Expr.extract(unit, child)` and `Expr.date_trunc(unit, child)` both
         # take a raw `UInt8` — is REFUSED at encode rather than written as a
         # number the reader would have to invent a meaning for.
@@ -4467,7 +4525,8 @@ def plan_to_bytes_with_write_target(
     """Encode a plan AND A DESTINATION — `COPY <plan> TO <target>` on the wire.
 
     The envelope declares `format_version = 5` (6 when a scan of the plan also
-    carries a credential name), which is not decoration: it is
+    carries a credential name, 7 when the target carries partition columns),
+    which is not decoration: it is
     what makes a reader that does not know field 3 REFUSE these bytes instead of
     skipping the field, running the query, returning rows and writing nothing.
     The version is derived from the shape (`_envelope_version_for`) rather than
@@ -4476,13 +4535,17 @@ def plan_to_bytes_with_write_target(
 
     ⚠ THE PAIR IS VALIDATED HERE TOO, not only on decode. A producer that emits
     `(csv, snappy)` has bytes no receiver will run, and learning that on the
-    machine holding the SQL that caused it is worth one table lookup."""
+    machine holding the SQL that caused it is worth one table lookup. So are
+    the partition columns: each must be a column of the plan's output
+    (`PLAN_WIRE_PARTITION_COLUMN_MISSING`), and a target that carries them
+    declares version 7."""
     _check_write_target(target)
+    _check_partition_columns(target, p.output_schema)
     var has_access = False
     var wire_plan = _plan_to_wire(p, False, has_access)
     return encode_proto[WirePlanEnvelope](
         WirePlanEnvelope(
-            _envelope_version_for(True, has_access),
+            _envelope_version_for(True, has_access, len(target.partition_by) > 0),
             Optional(wire_plan^),
             Optional(_write_target_to_wire(target)),
             List[WireUdfRef](),
@@ -4490,11 +4553,26 @@ def plan_to_bytes_with_write_target(
     )
 
 
+def plan_to_bytes_with_database_target(
+    p: LogicalPlan, target: DatabaseTableTarget
+) raises -> List[UInt8]:
+    """Encode a plan AND A DATABASE TABLE to write it to, at format_version 8
+    (`database_envelope_bytes`, plan_wire_write_database.mojo). 8 is above the
+    access floor (6), so whether a scan carries an access does not change the
+    version."""
+    var has_access = False
+    var wire_plan = _plan_to_wire(p, False, has_access)
+    return database_envelope_bytes(wire_plan^, target)
+
+
 def _check_write_target(target: WriteTarget) raises:
-    """The two things about a destination that are wrong REGARDLESS of the
-    receiver's filesystem. Everything else — does the directory exist, is it
-    writable, is it already a file — is a question only the receiver can answer
-    and is deliberately not asked here."""
+    """The things about a destination that are wrong REGARDLESS of the
+    receiver's filesystem and of the plan: an empty path, a (format, codec)
+    pair no sink writes, and partition columns with JSON or with a name given
+    twice. Everything else — does the directory exist, is it writable, is it
+    already a file — is a question only the receiver can answer and is
+    deliberately not asked here; whether each partition column is a column of
+    the plan's output is `_check_partition_columns`."""
     if target.path.byte_length() == 0:
         raise Error(
             PLAN_WIRE_UNSUPPORTED_WRITE_TARGET
@@ -4514,13 +4592,63 @@ def _check_write_target(target: WriteTarget) raises:
             " usual cause is snappy, which is a Parquet PAGE codec and not a"
             " whole-file wrapper, so it pairs with parquet and nothing else."
         )
+    if len(target.partition_by) == 0:
+        return
+    if target.fmt != WFMT_PARQUET and target.fmt != WFMT_CSV:
+        raise Error(
+            PLAN_WIRE_UNSUPPORTED_WRITE_TARGET + ": " + target.describe()
+            + ": partition columns are written for FORMAT 'parquet' or 'csv',"
+            " not '" + String(write_format_name(target.fmt)) + "'"
+        )
+    for i in range(len(target.partition_by)):
+        for j in range(i):
+            if target.partition_by[j] == target.partition_by[i]:
+                raise Error(
+                    PLAN_WIRE_UNSUPPORTED_WRITE_TARGET + ": "
+                    + target.describe() + ": the partition column '"
+                    + target.partition_by[i] + "' is named twice"
+                )
+
+
+def _check_partition_columns(target: WriteTarget, schema: Schema) raises:
+    """Each partition column of `target` names a column of `schema` (the
+    plan's output), exactly as the schema spells it, and at least one column
+    is left to write in the files."""
+    if len(target.partition_by) == 0:
+        return
+    var columns = String("")
+    for c in range(schema.num_columns()):
+        if c > 0:
+            columns += ", "
+        columns += schema.field_name(c)
+    for i in range(len(target.partition_by)):
+        var found = False
+        for c in range(schema.num_columns()):
+            if schema.field_name(c) == target.partition_by[i]:
+                found = True
+                break
+        if not found:
+            raise Error(
+                PLAN_WIRE_PARTITION_COLUMN_MISSING + ": " + target.describe()
+                + ": the partition column '" + target.partition_by[i]
+                + "' is not a column of the plan's output (" + columns + ")"
+            )
+    if len(target.partition_by) >= schema.num_columns():
+        raise Error(
+            PLAN_WIRE_UNSUPPORTED_WRITE_TARGET + ": " + target.describe()
+            + ": the partition columns name every column of the plan's output ("
+            + columns + "): no column is left to write in the files"
+        )
 
 
 def _write_target_to_wire(target: WriteTarget) raises -> WireWriteTarget:
     return WireWriteTarget(
-        target.path,
         WriteFormat(Int(write_format_to_wire(target.fmt))),
         WriteCompression(Int(write_compression_to_wire(target.codec))),
+        target.partition_by.copy(),
+        1,
+        Optional(target.path),
+        None,
     )
 
 
@@ -4530,10 +4658,13 @@ def _write_target_from_wire(w: WireWriteTarget) raises -> WriteTarget:
     does not publish — which is the `_params_from_wire` lesson (a wire tag of
     256 narrowed to 0 and decoded as a VALID member). Then the PAIR is checked,
     because the two spaces are independent and their product is not."""
+    # A target with neither arm set is refused as the empty path it always was.
+    var path = w.path.value() if w.path else String("")
     var target = WriteTarget(
-        w.path,
+        path,
         write_format_from_wire(Int32(w.format.number())),
         write_compression_from_wire(Int32(w.codec.number())),
+        w.partition_by.copy(),
     )
     _check_write_target(target)
     return target^
@@ -4557,6 +4688,11 @@ struct DecodedPlanEnvelope(Movable):
 
     var _plan: Optional[LogicalPlan]
     var write_target: Optional[WriteTarget]
+    # The database table a write goes to, when the target is the database arm.
+    # `write_target` and this are never both set; a consumer that reads only
+    # `write_target` would run a database write as a plain query, so every
+    # consumer checks both.
+    var database_target: Optional[DatabaseTableTarget]
     # The `UdfRef` list the plan's UDF calls index, in order
     # (`WirePlanEnvelope.udfs`); empty for a plan that calls none.
     var udfs: List[UdfRef]
@@ -4566,9 +4702,11 @@ struct DecodedPlanEnvelope(Movable):
         var plan: LogicalPlan,
         var write_target: Optional[WriteTarget],
         var udfs: List[UdfRef] = List[UdfRef](),
+        var database_target: Optional[DatabaseTableTarget] = None,
     ):
         self._plan = Optional(plan^)
         self.write_target = write_target^
+        self.database_target = database_target^
         self.udfs = udfs^
 
     def take_plan(mut self) -> LogicalPlan:
@@ -4632,11 +4770,15 @@ def plan_from_bytes(var bytes: List[UInt8], bound: PlanBoundSources) raises -> L
     """`plan_from_bytes`, resolving each scan of a bound source against
     `bound` (`plan_envelope_from_bytes`)."""
     var decoded = _decode_envelope(bytes^, bound.copy())
-    if decoded.write_target:
+    if decoded.write_target or decoded.database_target:
+        var described = (
+            decoded.write_target.value().describe() if decoded.write_target
+            else decoded.database_target.value().describe()
+        )
         raise Error(
             PLAN_WIRE_WRITE_TARGET_DROPPED
             + ": these bytes carry a write target ("
-            + decoded.write_target.value().describe()
+            + described
             + ") and `plan_from_bytes` returns a `LogicalPlan`, which cannot"
             " express one. Returning the plan alone would run the query and"
             " return rows with NOTHING WRITTEN and no error — call"
@@ -4698,8 +4840,32 @@ def _decode_envelope(
             " the prescan and the decoder disagree about whether field 3 is"
             " present."
         )
+    # ★ THE PARTITION FLOOR. Field 5 of the target sits inside field 3, which
+    # the prescan does not parse, so this is where version 7 is enforced:
+    # before the target is read and before anything runs.
+    if (
+        env.write_target
+        and len(env.write_target.value().partition_by) > 0
+        and env.format_version < PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION
+    ):
+        raise Error(
+            PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED
+            + ": these bytes carry `WireWriteTarget.partition_by` (field 5) and"
+            " declare format_version="
+            + String(Int(env.format_version))
+            + ", but a write with partition columns MUST declare at least "
+            + String(Int(PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION))
+            + ": a reader of an earlier version skips the field and writes one"
+            " file where a partitioned directory was asked for. Set"
+            " format_version="
+            + String(Int(PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION))
+            + " on the envelope."
+        )
+    # Field 14 is inside field 3, where the prescan does not look: its floor
+    # is checked on what the decoder bound (`database_arm_target`).
+    var database_target = database_arm_target(env.write_target, env.format_version)
     var write_target = Optional[WriteTarget](None)
-    if env.write_target:
+    if not database_target and env.write_target:
         write_target = Optional(_write_target_from_wire(env.write_target.value()))
     var udfs = List[UdfRef]()
     for i in range(len(env.udfs)):
@@ -4725,7 +4891,13 @@ def _decode_envelope(
     # (`plan_wire_udf_check.mojo`). After the value gate, for the same reason
     # that gate runs after `_check_output_schema`.
     plan_wire_check_udfs(plan, ctx.udfs)
-    return DecodedPlanEnvelope(plan^, write_target^, _copy_udfs(ctx.udfs))
+    # ★ THE PARTITION COLUMNS against the schema the value gate just
+    # reconciled: each names a column of the plan's output.
+    if write_target:
+        _check_partition_columns(write_target.value(), plan.output_schema)
+    return DecodedPlanEnvelope(
+        plan^, write_target^, _copy_udfs(ctx.udfs), database_target^
+    )
 
 
 def _copy_udfs(udfs: List[UdfRef]) -> List[UdfRef]:
@@ -4851,11 +5023,11 @@ def binding_to_bytes(b: ScanBinding, variant_tag: UInt8) raises -> List[UInt8]:
 
       * `fingerprint` / `structural_id` are folds over a SPECIFIC field set —
         `CsvSource.__init__` folds path length, path bytes, mtime,
-        `quote_style_tag`, `delimiter`, `has_header`, in that order, with
-        FNV-1a-64 — and a frontend reimplementation of that would be a second
-        copy of an identity the source ctor already owns. A wrong value there
-        is not a decode error: it is a plan-cache identity that silently
-        collides or never hits.
+        `quote_style_tag`, `delimiter`, `has_header`, then `skip` when it is
+        not 0, in that order, with FNV-1a-64 — and a frontend reimplementation
+        of that would be a second copy of an identity the source ctor already
+        owns. A wrong value there is not a decode error: it is a plan-cache
+        identity that silently collides or never hits.
       * `kind_id` is `scan_kind_id(kind_name)`, an FNV-1a-32 the registry
         validates against.
       * `snapshot_policy` / `snapshot_token` / `orientation` are the kind's

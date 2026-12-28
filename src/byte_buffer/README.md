@@ -51,140 +51,148 @@ Write little-endian values into an aligned buffer, read them back through a
 view, then share an 8-byte window of it without copying. A range outside the
 buffer is refused:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from byte_buffer.heap_region import HeapRegion
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from byte_buffer.shared_aligned_buffer import SharedAlignedBuffer
 
-var buf = OwnedAlignedBuffer(100)
-assert_equal(buf.len(), 100)
-assert_equal(buf.capacity(), 128)  # rounded up to a multiple of 64
-assert_true(buf.is_aligned())
-buf.set_length(16)
-buf.write_u32_le_at(0, 0x04030201)
-buf.write_i64_le_at(8, -2)
-assert_equal(buf.read_u8_at(0), 0x01)  # little-endian: low byte first
 
-var view = buf.view_ro()
-assert_equal(view.len(), 16)
-assert_equal(view.sub(0, 4).read_u32_le_at(0), 0x04030201)
-assert_equal(view.read_i64_le_at(8), -2)
+def main() raises:
+    var buf = OwnedAlignedBuffer(100)
+    assert_equal(buf.len(), 100)
+    assert_equal(buf.capacity(), 128)  # rounded up to a multiple of 64
+    assert_true(buf.is_aligned())
+    buf.set_length(16)
+    buf.write_u32_le_at(0, 0x04030201)
+    buf.write_i64_le_at(8, -2)
+    assert_equal(buf.read_u8_at(0), 0x01)  # little-endian: low byte first
 
-var shared = SharedAlignedBuffer[HeapRegion].from_owned(buf^)
-var window = shared.share_range_as[HeapRegion](8, 8)
-assert_equal(window.len(), 8)
-assert_equal(window.read_i64_le_at(0), -2)  # the same bytes, no copy
+    var view = buf.view_ro()
+    assert_equal(view.len(), 16)
+    assert_equal(view.sub(0, 4).read_u32_le_at(0), 0x04030201)
+    assert_equal(view.read_i64_le_at(8), -2)
 
-var message = String()
-try:
-    _ = shared.share_range_as[HeapRegion](12, 8)
-except e:
-    message = String(e)
-assert_equal(message, "SharedAlignedBuffer.share_range_as: range [12, 20) exceeds buffer length 16")
+    var shared = SharedAlignedBuffer[HeapRegion].from_owned(buf^)
+    var window = shared.share_range_as[HeapRegion](8, 8)
+    assert_equal(window.len(), 8)
+    assert_equal(window.read_i64_le_at(0), -2)  # the same bytes, no copy
+
+    var message = String()
+    try:
+        _ = shared.share_range_as[HeapRegion](12, 8)
+    except e:
+        message = String(e)
+    assert_equal(message, "SharedAlignedBuffer.share_range_as: range [12, 20) exceeds buffer length 16")
 ```
 
 Encode varints and read them back with a cursor:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from byte_buffer.byte_buffer import ByteBuffer, write_uleb128
 
-var bytes = List[UInt8]()
-write_uleb128(300, bytes)
-assert_equal(bytes, [UInt8(0xAC), UInt8(0x02)])
-write_uleb128(5, bytes)  # zigzag of -3
-bytes.append(0x2A)
 
-var cursor = ByteBuffer(bytes^)
-assert_equal(cursor.read_uleb128(), 300)
-assert_equal(cursor.read_zigzag_varint(), -3)
-assert_equal(cursor.remaining(), 1)
-assert_equal(cursor.read_byte(), 0x2A)
-assert_true(cursor.is_empty())
+def main() raises:
+    var bytes = List[UInt8]()
+    write_uleb128(300, bytes)
+    assert_equal(bytes, [UInt8(0xAC), UInt8(0x02)])
+    write_uleb128(5, bytes)  # zigzag of -3
+    bytes.append(0x2A)
 
-var message = String()
-try:
-    _ = cursor.read_byte()
-except e:
-    message = String(e)
-assert_equal(message, "ByteBuffer: read_byte past end of buffer")
+    var cursor = ByteBuffer(bytes^)
+    assert_equal(cursor.read_uleb128(), 300)
+    assert_equal(cursor.read_zigzag_varint(), -3)
+    assert_equal(cursor.remaining(), 1)
+    assert_equal(cursor.read_byte(), 0x2A)
+    assert_true(cursor.is_empty())
+
+    var message = String()
+    try:
+        _ = cursor.read_byte()
+    except e:
+        message = String(e)
+    assert_equal(message, "ByteBuffer: read_byte past end of buffer")
 ```
 
 Lease buffers from a fixed pool. An empty pool answers `None`; a buffer
 goes back when the last of its shares drops, and the pool maps its size
 once, at start:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from byte_buffer.buffer_pool import BufferPool, PooledRegion
 from libc.anonymous_map import AnonymousMap
 
-var before = AnonymousMap.mapped_bytes()
-var pool = BufferPool(buffer_size=4096, count=2)
-assert_equal(AnonymousMap.mapped_bytes(), before + 2 * 4096)
 
-var first = pool.lease()
-var second = pool.lease()
-assert_true(Bool(first) and Bool(second))
-var a = first.take()
-assert_false(Bool(pool.lease()))  # every buffer is out: wait, do not allocate
+def main() raises:
+    var before = AnonymousMap.mapped_bytes()
+    var pool = BufferPool(buffer_size=4096, count=2)
+    assert_equal(AnonymousMap.mapped_bytes(), before + 2 * 4096)
 
-a.write_u32_le_at(0, 0xC0FFEE)
-var half = a.share_range_as[PooledRegion](0, 2048)
-_ = a^
-assert_false(Bool(pool.lease()))  # `half` still shares the buffer
-assert_equal(half.read_u32_le_at(0), 0xC0FFEE)
-_ = half^
+    var first = pool.lease()
+    var second = pool.lease()
+    assert_true(Bool(first) and Bool(second))
+    var a = first.take()
+    assert_false(Bool(pool.lease()))  # every buffer is out: wait, do not allocate
 
-var again = pool.lease()  # the last share returned it
-assert_true(Bool(again))
-var c = again.take()
-assert_equal(c.len(), 4096)
-assert_true(c.is_aligned())
-assert_equal(AnonymousMap.mapped_bytes(), before + 2 * 4096)  # never more
-_ = c^
-_ = second^
-_ = pool^
-assert_equal(AnonymousMap.mapped_bytes(), before)  # gone with the last of them
+    a.write_u32_le_at(0, 0xC0FFEE)
+    var half = a.share_range_as[PooledRegion](0, 2048)
+    _ = a^
+    assert_false(Bool(pool.lease()))  # `half` still shares the buffer
+    assert_equal(half.read_u32_le_at(0), 0xC0FFEE)
+    _ = half^
+
+    var again = pool.lease()  # the last share returned it
+    assert_true(Bool(again))
+    var c = again.take()
+    assert_equal(c.len(), 4096)
+    assert_true(c.is_aligned())
+    assert_equal(AnonymousMap.mapped_bytes(), before + 2 * 4096)  # never more
+    _ = c^
+    _ = second^
+    _ = pool^
+    assert_equal(AnonymousMap.mapped_bytes(), before)  # gone with the last of them
 ```
 
 Map a file read-only and read it in place; then `FileIdentity` tells that a
 rewrite changed the file. The example works in a temporary directory it
 removes even if a step fails:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from std.os import remove, rmdir
 from std.os.path import exists
 from std.tempfile import mkdtemp
 from byte_buffer.file_identity import FileIdentity
 from byte_buffer.mmap_region import MmapRegion
 
-var dir = mkdtemp()
-var path = dir + "/mapped.txt"
-try:
-    with open(path, "w") as f:
-        f.write("komira!")
 
-    var region = MmapRegion.open_readonly(path)
-    var view = region.data()
-    assert_equal(view.len(), 7)
-    assert_equal(view.read_u8_at(0), UInt8(ord("k")))
-    assert_equal(String(from_utf8=view.into_span()), "komira!")
-    _ = region^  # unmapped here
+def main() raises:
+    var dir = mkdtemp()
+    var path = dir + "/mapped.txt"
+    try:
+        with open(path, "w") as f:
+            f.write("komira!")
 
-    var before = FileIdentity.stat_path(path)
-    assert_true(before.same_file_as(FileIdentity.stat_path(path)))
-    with open(path, "w") as f:
-        f.write("komira, rewritten")
-    assert_false(before.same_file_as(FileIdentity.stat_path(path)))  # the size changed
-    remove(path)
-    assert_false(FileIdentity.stat_path(path).valid)  # gone
-finally:
-    if exists(path):
+        var region = MmapRegion.open_readonly(path)
+        var view = region.data()
+        assert_equal(view.len(), 7)
+        assert_equal(view.read_u8_at(0), UInt8(ord("k")))
+        assert_equal(String(from_utf8=view.into_span()), "komira!")
+        _ = region^  # unmapped here
+
+        var before = FileIdentity.stat_path(path)
+        assert_true(before.same_file_as(FileIdentity.stat_path(path)))
+        with open(path, "w") as f:
+            f.write("komira, rewritten")
+        assert_false(before.same_file_as(FileIdentity.stat_path(path)))  # the size changed
         remove(path)
-    rmdir(dir)
+        assert_false(FileIdentity.stat_path(path).valid)  # gone
+    finally:
+        if exists(path):
+            remove(path)
+        rmdir(dir)
 ```
 
 ## Build files

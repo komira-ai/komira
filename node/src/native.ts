@@ -49,6 +49,12 @@ export interface Addon extends ArrowAddon {
    * of the first call that failed.
    */
   addSqlBinding(session: Handle, name: string, source: Uint8Array, credential: Definition | null): Promise<void>;
+  /**
+   * On the session's thread, as one call: seals `credential` and binds
+   * `source` as addSqlBinding does, then komira_bound_source (ABI 1.15) of
+   * `name`: the `WireParquetSource` bytes a scan names what it bound by.
+   */
+  bindSource(session: Handle, name: string, source: Uint8Array, credential: Definition | null): Promise<Uint8Array>;
   /** komira_sql_stream on the session's thread, its stream drained there: a result the Arrow calls read. */
   sql(session: Handle, query: string): Promise<object>;
   /** komira_parquet_schema: the `WireSchema` bytes of the Parquet file at `path`. */

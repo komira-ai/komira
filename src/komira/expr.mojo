@@ -6,8 +6,9 @@ literal, and a Bool too for `==` and `!=`), combines with `&`, `|` and `~`,
 computes with `+`, `-`, `*`, `//` and `%` (an Int or Float64 on either side
 is a literal; `//` and `%` floor as Python's do; `+` of two String
 expressions, or of one and a String, joins them, NULL where either is), tests
-a range with `is_between`, renames with `alias`, and aggregates with `sum`, `mean`, `min`, `max`
-(over Int64 and Float64) and `count`; the package's `len()` counts rows.
+a range with `is_between`, renames with `alias`, and aggregates with `sum`,
+`mean`, `median`, `quantile`, `std`, `var`, `min`, `max` (over Int64 and
+Float64) and `count`; the package's `len()` counts rows.
 `is_null`, `is_not_null`, `fill_null` and `cast` handle NULLs and types as
 komira's Python frames do, and so do the string functions under `.str` and
 the temporal ones under `.dt`. `-` of two Dates or of two Datetimes of one
@@ -320,7 +321,7 @@ struct Expr(Copyable, Movable):
         return Namespace[StringLiteral[v]() == "dt"](_of=self)
 
     def _agg(self, op: Int) -> Expr:
-        var out = Expr(_kind=_AGG, _op=op)
+        var out = Expr(_kind=_AGG, _op=op, _int=1)
         out._args.append(self.copy())
         return out^
 
@@ -331,6 +332,43 @@ struct Expr(Copyable, Movable):
     def mean(self) -> Expr:
         """The mean of the values, a float64; NULL when there are none."""
         return self._agg(AggFn.AGG_MEAN)
+
+    def median(self) -> Expr:
+        """The median, a float64: the mean of the two middle values of an
+        even count; NULL when there are none."""
+        return self._agg(AggFn.AGG_MEDIAN)
+
+    def quantile(self, quantile: Float64, interpolation: String = "nearest") -> Expr:
+        """The `quantile` quantile, a float64, by linear interpolation
+        between the two nearest values (SQL's quantile_cont); NULL when there
+        are none. Only `interpolation="linear"` is served: polars' default,
+        "nearest", and its other methods are refused when the frame is
+        collected (EXPRESSION_UNSUPPORTED), and so is a `quantile` outside 0
+        to 1 (ARGUMENT_INVALID)."""
+        var out = self._agg(AggFn.AGG_QUANTILE_CONT)
+        out._float = quantile
+        out._text = interpolation
+        return out^
+
+    def std(self, ddof: Int = 1) -> Expr:
+        """The standard deviation, a float64: the sample one (`ddof=1`, NULL
+        for one value) or the population one (`ddof=0`); NULL when there are
+        none. Another `ddof` is refused when the frame is collected
+        (EXPRESSION_UNSUPPORTED)."""
+        return self._spread(AggFn.AGG_STDDEV_SAMP, AggFn.AGG_STDDEV_POP, ddof)
+
+    def var(self, ddof: Int = 1) -> Expr:
+        """The variance, a float64: the sample one (`ddof=1`, NULL for one
+        value) or the population one (`ddof=0`); NULL when there are none.
+        Another `ddof` is refused when the frame is collected
+        (EXPRESSION_UNSUPPORTED)."""
+        return self._spread(AggFn.AGG_VAR_SAMP, AggFn.AGG_VAR_POP, ddof)
+
+    def _spread(self, sample: Int, population: Int, ddof: Int) -> Expr:
+        # The ddof is kept for the refusal of one that is neither 0 nor 1.
+        var out = self._agg(population if ddof == 0 else sample)
+        out._int = Int64(ddof)
+        return out^
 
     def min(self) -> Expr:
         """The least value, over Int64 and Float64; NULL when there are
@@ -414,8 +452,9 @@ struct Expr(Copyable, Movable):
         aggregate inside is the aggregate of its partition, broadcast over the
         partition's rows, and a `rank` ranks within the partition. The rows
         keep their number. `order_by` (with `descending` and `nulls_last`)
-        names columns of the frame and changes no aggregate or rank: an
-        aggregate is over the whole partition, as in polars. `collect` refuses
+        names columns of the frame and changes no aggregate: an aggregate is
+        over the whole partition, as in polars. It is the order a
+        `rank("ordinal")` inside breaks its ties in. `collect` refuses
         no partition key and no `order_by` (ARGUMENT_INVALID), a key named
         twice (ARGUMENT_INVALID), a column that is not there
         (COLUMN_NOT_FOUND), `over` inside `over`, and a `mapping_strategy`
@@ -438,11 +477,11 @@ struct Expr(Copyable, Movable):
     ) -> Expr:
         """`over` with the partition keys as a list."""
         # The partition keys, then the order keys, follow the expression; `_int`
-        # counts the partition keys. No window of this package reads rows in
-        # an order yet, so `descending` and `nulls_last` change nothing.
-        _ = descending
-        _ = nulls_last
-        var out = Expr(_kind=_OVER, _text=mapping_strategy, _int=Int64(len(partition_by)))
+        # counts the partition keys, `_bool` is `descending` and `_op` 1 for
+        # `nulls_last`, for every order key.
+        var out = Expr(
+            _kind=_OVER, _text=mapping_strategy, _int=Int64(len(partition_by)), _bool=descending, _op=1 if nulls_last else 0
+        )
         out._args.append(self.copy())
         for k in partition_by:
             out._args.append(col(k))
@@ -453,10 +492,12 @@ struct Expr(Copyable, Movable):
     def rank(self, method: String = "average", *, descending: Bool = False, seed: Optional[Int] = None) -> Expr:
         """The rank of each value among the frame's rows (or, inside `over`,
         its partition's), smallest first unless `descending`: "average" (the
-        mean of the tied ranks, a Float64), "min", "max" or "dense" (an Int64;
-        polars: UInt32). A NULL ranks NULL and takes no rank. `collect`
-        refuses "ordinal" and "random", which break ties by row order or at
-        random, a `seed`, and the rank of an aggregate
+        mean of the tied ranks, a Float64), "min", "max", "dense" or
+        "ordinal" (an Int64; polars: UInt32). "ordinal" numbers the rows one
+        by one, its ties in the order of the `over(order_by=...)` around it,
+        else of the frame's sort. A NULL ranks NULL and takes no rank.
+        `collect` refuses "ordinal" with no such order and "random", which
+        breaks ties at random, a `seed`, and the rank of an aggregate
         (EXPRESSION_UNSUPPORTED), and another method (ARGUMENT_INVALID)."""
         var out = Expr(_kind=_RANK, _text=method, _bool=descending, _op=1 if seed else 0)
         out._args.append(self.copy())

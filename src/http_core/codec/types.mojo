@@ -578,6 +578,9 @@ def _write_status_text[W: Writer](mut writer: W, status: Int32):
     an `--emit shared-lib` link binds INDEPENDENTLY, and a pair bound
     CROSSED takes the process down with it."""
     var s = Int(status)
+    if s == 101:
+        writer.write("Switching Protocols")  # RFC 9110 §15.2.2 — an upgrade.
+        return
     if s == 200:
         writer.write("OK")
         return
@@ -594,6 +597,9 @@ def _write_status_text[W: Writer](mut writer: W, status: Int32):
         return
     if s == 204:
         writer.write("No Content")
+        return
+    if s == 206:
+        writer.write("Partial Content")  # RFC 9110 §15.3.7 — a byte range.
         return
     if s == 207:
         writer.write("Multi-Status")  # RFC 4918 §11.1 — WebDAV multistatus body.
@@ -636,6 +642,9 @@ def _write_status_text[W: Writer](mut writer: W, status: Int32):
         return
     if s == 415:
         writer.write("Unsupported Media Type")
+        return
+    if s == 416:
+        writer.write("Range Not Satisfiable")  # RFC 9110 §15.5.17.
         return
     if s == 431:
         writer.write("Request Header Fields Too Large")

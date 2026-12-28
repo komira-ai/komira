@@ -1,0 +1,18 @@
+<AssumeRoleResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/">
+  <AssumeRoleResult>
+    <AssumedRoleUser>
+      <Arn>arn:aws:sts::123456789012:assumed-role/example-log-role/js-0123456789abcdef</Arn>
+      <AssumedRoleId>AROAEXAMPLELOGROLEID:js-0123456789abcdef</AssumedRoleId>
+    </AssumedRoleUser>
+    <Credentials>
+      <AccessKeyId>ASIASESSIONPOLICYEXA</AccessKeyId>
+      <SecretAccessKey>FAKEsessionPolicySecretKeyEXAMPLEKEY0000</SecretAccessKey>
+      <SessionToken>FAKE-SESSION-POLICY-SESSION-TOKEN</SessionToken>
+      <Expiration>2026-09-15T13:00:00Z</Expiration>
+    </Credentials>
+    <PackedPolicySize>7</PackedPolicySize>
+  </AssumeRoleResult>
+  <ResponseMetadata>
+    <RequestId>00000000-0000-4000-8000-000000000003</RequestId>
+  </ResponseMetadata>
+</AssumeRoleResponse>

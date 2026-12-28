@@ -205,7 +205,8 @@ Fixed before this design and not reopened:
   them at `bind` with `STATEMENT_NOT_A_QUERY` ([src/sdk_exec/engine_sql.mojo](../../src/sdk_exec/engine_sql.mojo)).
   The (format, codec) pairs a sink exists for are `write_target_supported`'s 13
   ([src/arrow/write_target.mojo](../../src/arrow/write_target.mojo)). `WireWriteTarget` is `path` = 1,
-  `format` = 2, `codec` = 3.
+  `format` = 2, `codec` = 3, and `partition_by` = 5 (the partition columns of a Hive-partitioned
+  write; an envelope carrying them declares format version 7, `src/plan_wire/README.md`).
 - **FIXED.** With no `FORMAT`, the `COPY` parser takes the format from the extension as DuckDB does
   (`sql.sql_copy_format`), and `run_sql` writes Parquet, CSV and newline-delimited JSON
   ([src/sdk_exec/README.md](../../src/sdk_exec/README.md)).
@@ -549,6 +550,7 @@ message WireWriteTarget {
   WriteCompression codec  = 3;     // path only; must be the default with `iceberg`
   WireSourceAccess access = 4;     // path only: the destination's credential name and store settings;
                                    // absent = a local destination; must be absent with `iceberg`
+  repeated string  partition_by = 5; // EXISTS: path only; the columns of a Hive-partitioned write
 }
 //
 // optimized_plan.proto, DeclaredNeeds (EXISTS; data_scopes = 5 EXISTS, this field PROPOSED):
@@ -614,7 +616,10 @@ message WireWriteTarget {
     - an `IcebergTableRef`, whose catalog holds `access`.
   - Consequences, the same number and rule as the Iceberg design's:
     - a scan-only Iceberg plan, a `COPY ... TO 's3://...'` and an Iceberg write all declare 6;
-    - the accepted set becomes `{4, 5, 6}`;
+    - 6 is in the accepted set, which is `{4, 5, 6, 7, 8}`: 7 is a write with partition columns
+      (`WireWriteTarget.partition_by`), and such a write declares 7 even when it also carries an
+      access; 8 is a write to a database table (`WireWriteTarget.database`,
+      [database_table_write.md](database_table_write.md)), the highest floor;
     - an understated version is refused, and an overstated one is accepted, as today.
   - An older reader therefore refuses such a plan by name instead of dropping the field.
   - That version raise is a deliberate exception to B8's "no version floor". It is the same exception
@@ -942,9 +947,9 @@ catalog, with `write_table`. There is no
   - `PARTITION_BY (<columns>)`, with `FORMAT parquet` or `csv`, writes a local Hive-partitioned
     directory, the tree DuckDB writes (`sdk_exec/engine_write_partitioned.mojo` says what it holds).
     The target must not exist or must be an empty directory; anything else is `COPY_TARGET_EXISTS`.
-    Only `COPY` writes a tree: `WireWriteTarget` has no partition columns, so the write terminals
-    (pandas' `partition_cols=`, polars' `sink_parquet(partition_by=)`) come with a later optional
-    field of it (rule B8).
+    A plan writes the same tree when its `WireWriteTarget` carries `partition_by` (field 5, format
+    version 7), which is what the write terminals (pandas' `partition_cols=`, polars'
+    `sink_parquet(partition_by=)`) will set.
   - SQL `COPY` to CSV also takes DuckDB's CSV options: `DELIMITER` (`DELIM`, `SEP`), `QUOTE`,
     `ESCAPE`, `NULL` (`NULLSTR`), `HEADER false`, `DATEFORMAT` and `TIMESTAMPFORMAT`
     (`sql_copy_options`, `csv.csv_write_dialect`). They are not fields of `WireWriteTarget`: the plan
@@ -1109,7 +1114,7 @@ var result = session.sql("SELECT * FROM sales_catalog.sales.orders LIMIT 10")
 | bindings | `komira_add_sql_binding`, `Session.add_sql_binding`, `sql` with call bindings and the unnamed source, `komira.files` for local files and frames, `BIND_NAME_UNBOUND`. `register_parquet` becomes `add_sql_binding` underneath, which fixes its re-registration defect |
 | object stores | credentials and their ABI calls; `WireSourceAccess` on the wire; the S3 read arm with `ambient`; `https://` reads; the S3 write arm; GCS and Azure reads. Built: the credential calls, the S3 and Azure read arms of a bound `files` source at ABI 1.10 (S3 with `AwsKeys`, Azure with `AzureKey`, `AzureSas` or `anonymous`), and the GCS read arm with `GcpToken`, which adds no ABI row; not built: `ambient`, `AwsProfile`, `GcpServiceAccount`, `https://` reads and every write |
 | catalogs | `komira.iceberg` and the Iceberg statements ([the Iceberg design](#reconciling-with-the-iceberg-design)) |
-| DataFrame surface | built: the pandas-shaped write terminals (`to_parquet`, `to_csv`, `to_json`) with `compression=`, through `komira_plan_stream`, which no longer refuses a write target. Built too: the polars-shaped `sink_parquet`, `sink_csv` and `sink_ndjson` of `komira.pl`. To come: `write_table`, and readers taking `komira.files` sources |
+| DataFrame surface | built: the pandas-shaped write terminals (`to_parquet`, `to_csv`, `to_json`) with `compression=`, through `komira_plan_stream`, which no longer refuses a write target. Built too: the polars-shaped `sink_parquet`, `sink_csv` and `sink_ndjson` of `komira.pl`. Built too: `komira.read_parquet` and `komira.pl.scan_parquet` take `komira.files` sources, bound on the session under a name (ABI 1.15). Built too: `to_sql`, which writes a table of a SQLite file ([database_table_write.md](database_table_write.md)). To come: `write_table`, and the CSV and JSON readers over object stores |
 | job manager | the resolver interface of decision 5, with its header check, kind check and endpoint allow-list; `DeclaredNeeds.credentials`; `PLAN_URL_QUERY_REFUSED` |
 
 Every step is additive:
@@ -1398,7 +1403,10 @@ and `OAuth2ClientCredentials` stay private until a catalog can be bound.
 the source's `WireBoundSource` bytes, under one hold of its lock. `files` checks types, a
 credential that fits the location's store, and no setting on a local path when it is built;
 `hive_partitioning=` is not taken yet, since the library reads a local path's partitioning by itself
-and refuses it on an object store. The module-level `komira.add_sql_binding`, call bindings
+and refuses it on an object store. `komira.read_parquet(source)` and `komira.pl.scan_parquet(source)`
+bind the source the same way under a name `#frame-source-<n>` (`komira_bind_source`) and scan the
+bytes of `komira_bound_source`; `read_csv`, `read_json`, `scan_csv` and `scan_ndjson` read a source of
+a local path as a path and refuse an object store's with `BIND_SOURCE_UNSUPPORTED`. The module-level `komira.add_sql_binding`, call bindings
 (`sql(query, **sources)`) and the unnamed source are not built.
 Section 1's `komira.iceberg`, `catalog.table` and `komira.SigV4` are built as Python values, checked when
 built and private until `add_sql_binding` exports them (`python/komira/_iceberg.py`).
@@ -1409,7 +1417,7 @@ only; a local path, or Parquet objects (one key or a glob) of an `s3://`/`s3a://
 `anonymous`, or of a `gs://`/`gcs://` location read with `GcpToken` (its token is each call's bearer
 token, over google.storage.v2 gRPC on TLS at Google's endpoint or an `https://host[:port]` endpoint
 of the source's own; `so.gcs_access`), footers read through the store at the call;
-`komira_bind_source` (ABI 1.14) is the same call under the name of what it does, and a plan's
+`komira_bind_source` (ABI 1.14) is the same call under the name of what it does, `komira_bound_source` (ABI 1.15) answers the `WireParquetSource` of a table so bound, and a plan's
 Parquet scan that names a bound source (`WireParquetSource.bound_source`) is run by
 `komira_plan_stream` through the same stores (`so.plan_result_with`, decision 4).
 `komira_sql_stream` reads those tables through `so.store_fs`, revealing the sealed values for each

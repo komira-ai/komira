@@ -1,0 +1,63 @@
+{
+  "tests//functional/abi_golden:ok": {
+    "buck.type": "komira_abi_golden_rule",
+    "buck.deps": [
+      "komira//tools/build/mojo:abi_golden"
+    ],
+    "target_compatible_with": []
+  },
+  "tests//functional/surface_capability_matrix/src/tests/e2e/pandas_e2e:pandas_e2e": {
+    "buck.type": "mojo_library_rule",
+    "buck.deps": [
+      "komira//tools/build/mojo/graph:graph_index",
+      "komira//tools/build/mojo/graph:syntactic",
+      "komira//tools/build/mojo/native_reach:native_reach",
+      "toolchains//:mojo"
+    ],
+    "target_compatible_with": []
+  },
+  "tests//functional/surface_capability_matrix/src/tests/e2e/pandas_e2e:test_filter": {
+    "buck.type": "mojo_test_rule",
+    "buck.deps": [
+      "komira//tools/build/mojo/graph:graph_index",
+      "komira//tools/build/mojo/graph:syntactic",
+      "toolchains//:mojo"
+    ],
+    "labels": [],
+    "target_compatible_with": []
+  },
+  "tests//functional/surface_capability_matrix/src/tests/e2e/polars_e2e:test_filter": {
+    "buck.type": "mojo_test_rule",
+    "buck.deps": [
+      "komira//tools/build/mojo/graph:graph_index",
+      "komira//tools/build/mojo/graph:syntactic",
+      "toolchains//:mojo"
+    ],
+    "labels": [],
+    "target_compatible_with": []
+  },
+  "tests//functional/surface_capability_matrix:ok": {
+    "buck.type": "_surface_capability_matrix_rule",
+    "buck.deps": [
+      "tests//functional/surface_capability_matrix:plan.txt",
+      "tests//functional/surface_capability_matrix:udf.txt",
+      "tests//functional/surface_capability_matrix/src/tests/e2e/pandas_e2e:pandas_e2e",
+      "tests//functional/surface_capability_matrix/src/tests/e2e/pandas_e2e:test_filter",
+      "tests//functional/surface_capability_matrix/src/tests/e2e/polars_e2e:test_filter",
+      "komira//tools/build/lint/surface_grounding:surface_grounding"
+    ],
+    "target_compatible_with": []
+  },
+  "tests//functional/surface_capability_matrix:plan.txt": {
+    "buck.type": "export_file",
+    "buck.deps": [],
+    "labels": [],
+    "target_compatible_with": []
+  },
+  "tests//functional/surface_capability_matrix:udf.txt": {
+    "buck.type": "export_file",
+    "buck.deps": [],
+    "labels": [],
+    "target_compatible_with": []
+  }
+}

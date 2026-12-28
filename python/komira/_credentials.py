@@ -1,10 +1,11 @@
 """Credentials: who reads a source (docs/design/credentials_and_writes.md, decision 1).
 
 A credential is a value the user builds and holds; building one does no I/O
-and calls no library. Every credential has a name, which is what a plan
-carries; its fields are what `Session._seal_credential` copies into the
-session's secret store through `komira_credential_add`, `_set` and `_seal`
-(src/so/README.md, Credentials). `komira.files` takes one as its
+and calls no library. Every credential has a name, which a source's binding
+carries (the binding reads with the value sealed under it); a frame's plan
+carries the binding's name and never the credential's. Its fields are what
+`Session._seal_credential` copies into the session's secret store through
+`komira_credential_add`, `_set` and `_seal` (src/so/README.md, Credentials). `komira.files` takes one as its
 `credential=`, and `Session.add_sql_binding` seals it when it binds the
 source. The package exports the kinds a file source takes (`AwsKeys`,
 `AwsProfile`, `GcpServiceAccount`, `GcpToken`, `AzureKey`, `AzureSas`,

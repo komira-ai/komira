@@ -59,9 +59,9 @@ zig_exe(
 
 # change: writes the change of the pull request's check (pr.yml, step `the change`), the files it
 # touches and the coverage holds of both sides, against the base of its event: HEAD^1 of a pull
-# request's merge commit, a merge group's base_sha (change/change.zig says what it runs and
-# refuses). The pull request's check builds it on the farm and runs it on the runner, in the
-# checkout. Its cases run the whole selection against a fake git in a scratch directory; welded:
+# request's merge commit, a merge group's base_sha, and refuses a change that adds a row to a file
+# that only shrinks (change/change.zig says what it runs and refuses). The pull request's check
+# builds it on the farm and runs it on the runner, in the checkout. Its cases run the whole selection against a fake git in a scratch directory; welded:
 # the tool is built only when they pass.
 zig_test(
     name = "change_unit",

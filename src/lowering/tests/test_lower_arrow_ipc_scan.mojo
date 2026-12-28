@@ -29,9 +29,9 @@
 #     over an Arrow scan takes the COLUMNAR row, and a count(*) over no column
 #     reads a spec of no column.
 #   * test_an_unbounded_arrow_scan_is_refused: LOWERING_SCAN_NOT_TOTAL.
-#   * test_an_avro_scan_is_refused_and_an_orc_scan_takes_its_own_arm: the arm
-#     is Arrow's only: an Avro scan is not cut, and an ORC scan lowers to a
-#     SOURCE_ORC segment of its own file, never to SOURCE_ARROW_IPC.
+#   * test_an_avro_and_an_orc_scan_take_their_own_arms: the arm is Arrow's
+#     only: an Avro scan is a SOURCE_AVRO segment and an ORC scan a SOURCE_ORC
+#     segment of its own file, neither with an Arrow IPC path or schema.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true
@@ -55,6 +55,7 @@ from physical_plan.physical_plan import (
     SINK_AGG,
     SINK_COLLECT,
     SOURCE_ARROW_IPC,
+    SOURCE_AVRO,
     SOURCE_ORC,
 )
 from plan_expr.agg_expr import AggExpr, AGG_COUNT
@@ -301,19 +302,18 @@ def test_an_unbounded_arrow_scan_is_refused() raises:
     assert_true(message.startswith(String(LOWERING_SCAN_NOT_TOTAL) + ": "), message)
 
 
-def test_an_avro_scan_is_refused_and_an_orc_scan_takes_its_own_arm() raises:
+def test_an_avro_and_an_orc_scan_take_their_own_arms() raises:
     var schema = _schema()
-    var avro = _message(
+    var avro = _lowered(
         LogicalPlan.scan_from_source(
             SourceVariant(AvroSource(String("t.avro"), schema.copy())),
             schema.copy(),
         )
     )
-    assert_equal(
-        avro,
-        String(LOWERING_UNCUTTABLE_NODE)
-        + ": Scan (a avro source) is not cut",
-    )
+    ref seg = avro.segments[0]
+    assert_equal(seg.source_kind, SOURCE_AVRO)
+    assert_equal(seg.source_spec.arrow_ipc_path, "")
+    assert_equal(seg.source_spec.arrow_ipc_schema.num_columns(), 0)
     var lp = _lowered(
         LogicalPlan.scan_from_source(
             SourceVariant(

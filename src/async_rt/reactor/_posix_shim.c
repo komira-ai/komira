@@ -88,7 +88,7 @@
 #include <string.h>   // memcpy/memset
 
 // =============================================================================
-// Process-global graceful-shutdown flag — SIGTERM handler for serve loops
+// Process-global signal flags — SIGTERM, SIGINT and SIGHUP handlers
 // =============================================================================
 //
 // Why this exists
@@ -104,27 +104,51 @@
 //
 // Concurrency / async-signal-safety
 // ---------------------------------
-// The handler does the ONE async-signal-safe thing: a store to a
-// `volatile sig_atomic_t` flag (POSIX guarantees sig_atomic_t stores are atomic
-// w.r.t. signal delivery). It calls NOTHING else — no malloc, no printf, no
-// libc that isn't async-signal-safe. The serve loop POLLS the flag once per
-// outer iteration on its own thread; the volatile read sees the handler's store.
-// This is the canonical "signal sets a flag, the main loop reacts" pattern.
+// The handlers do only async-signal-safe things: stores to `volatile
+// sig_atomic_t` flags (POSIX guarantees sig_atomic_t stores are atomic w.r.t.
+// signal delivery). They call NOTHING else — no malloc, no printf, no libc that
+// isn't async-signal-safe. The serve loop POLLS a flag once per outer iteration
+// on its own thread; the volatile read sees the handler's store. This is the
+// canonical "signal sets a flag, the main loop reacts" pattern.
 //
-// Pointer discipline: no pointers cross the FFI boundary; the
-// `&_shutdown_requested` taken by sigaction is TU-internal. Lifetime:
-// process-resident static; no heap; no Mojo origin interaction (a plain
-// process-global scalar, NOT a Mojo struct field). The Mojo callers
-// (`komira_install_sigterm_handler` / `komira_shutdown_requested`) exchange
-// only `int` scalars, so the external_call ABI is correct on Darwin + Linux.
+// Pointer discipline: no pointers cross the FFI boundary; the handlers'
+// addresses taken by sigaction are TU-internal. Lifetime: process-resident
+// statics; no heap; no Mojo origin interaction (plain process-global scalars,
+// NOT Mojo struct fields). The Mojo callers (`komira_install_sigterm_handler`,
+// `komira_install_sighup_handler`, `komira_shutdown_requested` and the three
+// `komira_sig*_received`) exchange only `int` scalars, so the external_call
+// ABI is correct on Darwin + Linux.
+// ---------------------------------------------------------------------------
+//
+// One flag per signal: SIGTERM, SIGINT and SIGHUP each set a flag of their
+// own (`komira_sigterm_received`, `komira_sigint_received`,
+// `komira_sighup_received`), so a program can tell "stop" from "interrupted"
+// from "hang up". `_shutdown_requested` keeps its meaning: SIGTERM or SIGINT,
+// never SIGHUP. SIGHUP is caught only once `komira_install_sighup_handler` ran
+// (its default action ends the process); a program that catches it is asking
+// for something other than a stop, such as running itself again in place.
+// Every flag is set once and never cleared.
 // ---------------------------------------------------------------------------
 static volatile sig_atomic_t _shutdown_requested = 0;
+static volatile sig_atomic_t _sigterm_received = 0;
+static volatile sig_atomic_t _sigint_received = 0;
+static volatile sig_atomic_t _sighup_received = 0;
 
-// The SIGTERM (and SIGINT) handler: set the flag and return. Async-signal-safe
-// (a single sig_atomic_t store; no other libc calls).
+// The SIGTERM (and SIGINT) handler: set the signal's own flag and the drain
+// flag, and return. Async-signal-safe (sig_atomic_t stores; no libc calls).
 static void _shutdown_signal_handler(int signo) {
-    (void)signo;
+    if (signo == SIGTERM) {
+        _sigterm_received = 1;
+    } else if (signo == SIGINT) {
+        _sigint_received = 1;
+    }
     _shutdown_requested = 1;
+}
+
+// The SIGHUP handler: set its flag and return. Async-signal-safe.
+static void _hangup_signal_handler(int signo) {
+    (void)signo;
+    _sighup_received = 1;
 }
 
 // Install the graceful-shutdown handler for SIGTERM + SIGINT. Idempotent (a
@@ -155,6 +179,33 @@ int komira_install_sigterm_handler(void) {
 // observes the handler's store.
 int komira_shutdown_requested(void) {
     return (int)_shutdown_requested;
+}
+
+// Install the SIGHUP handler: a SIGHUP then sets its own flag instead of ending
+// the process. Idempotent. sigaction with SA_RESTART, as above. Returns 0 on
+// success, -1 if sigaction failed.
+int komira_install_sighup_handler(void) {
+    struct sigaction sa;
+    sa.sa_handler = _hangup_signal_handler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESTART;
+    if (sigaction(SIGHUP, &sa, 0) != 0) {
+        return -1;
+    }
+    return 0;
+}
+
+// Read one signal's flag (0 = not received, 1 = received at least once).
+int komira_sigterm_received(void) {
+    return (int)_sigterm_received;
+}
+
+int komira_sigint_received(void) {
+    return (int)_sigint_received;
+}
+
+int komira_sighup_received(void) {
+    return (int)_sighup_received;
 }
 
 // ---------------------------------------------------------------------------
@@ -442,6 +493,15 @@ long long komira_socket_unsent(int fd) {
 }
 
 // ---------------------------------------------------------------------------
+// komira_shutdown_write -- shutdown(fd, SHUT_WR), with <sys/socket.h>'s
+// SHUT_WR: the socket sends no more (the peer reads an end of stream) and
+// still reads. Returns 0, or -errno. Scalars only.
+// ---------------------------------------------------------------------------
+int komira_shutdown_write(int fd) {
+    return shutdown(fd, SHUT_WR) == 0 ? 0 : -errno;
+}
+
+// ---------------------------------------------------------------------------
 // komira_errno_econnrefused / komira_errno_eisconn / komira_errno_ealready --
 // the platform's values, from <errno.h>, of three errnos a retried
 // non-blocking connect reports: the peer refused it (Linux 111, macOS 61),
@@ -451,6 +511,26 @@ long long komira_socket_unsent(int fd) {
 int komira_errno_econnrefused(void) { return ECONNREFUSED; }
 int komira_errno_eisconn(void) { return EISCONN; }
 int komira_errno_ealready(void) { return EALREADY; }
+
+// ---------------------------------------------------------------------------
+// komira_set_nosigpipe -- where the platform has SO_NOSIGPIPE (macOS), set it
+// on the socket `fd`, so that a write to a peer that has closed fails with
+// EPIPE instead of raising SIGPIPE, whose default ends the process. 0 on
+// success, -1 when setsockopt refuses (errno says why; a descriptor that is no
+// socket, say). A platform without the option (Linux, where every send passes
+// MSG_NOSIGNAL) has nothing to set and returns 0.
+// ---------------------------------------------------------------------------
+int komira_set_nosigpipe(int fd) {
+#if defined(SO_NOSIGPIPE)
+    int one = 1;
+    return setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one)) == 0
+               ? 0
+               : -1;
+#else
+    (void)fd;
+    return 0;
+#endif
+}
 
 // =============================================================================
 // Mach / Darwin probes for leak-detection tests.
@@ -626,6 +706,27 @@ int komira_pthread_create_sized(pthread_t *thread, void *(*entry)(void *),
     }
     pthread_attr_destroy(&attr);
     return rc;
+}
+
+// =============================================================================
+// The per-thread "drives a runtime" mark
+// =============================================================================
+//
+// `komira_mark_thread_drives_runtime()` marks the calling thread as one that
+// drives a runtime; `komira_thread_drives_runtime()` returns 1 on a marked
+// thread and 0 on any other. A thread starts unmarked and the mark is never
+// cleared: it ends with the thread. `BlockingRuntime` refuses to start or run
+// on a marked thread (`async_rt/runtime/nested_runtime.mojo`), as tokio's
+// `Runtime::block_on` refuses a thread that already drives a runtime. Thread-
+// local storage is per thread by definition, so the two need no lock.
+static __thread int32_t komira_drives_runtime_mark = 0;
+
+void komira_mark_thread_drives_runtime(void) {
+    komira_drives_runtime_mark = 1;
+}
+
+int32_t komira_thread_drives_runtime(void) {
+    return komira_drives_runtime_mark;
 }
 
 // =============================================================================

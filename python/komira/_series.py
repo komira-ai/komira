@@ -4,7 +4,10 @@ columns (docs/design/dataframe_surface.md).
 A Series is bound to the frame it was taken from, and to that frame's plan at
 the time: it holds an expression node of the private node tree (komira/_ops)
 over the frame's columns and the field the engine derives for it. It runs
-nothing. It is used inside its own frame's verbs: `df[s]` filters by it and
+nothing, with one exception: the statistics `median`, `quantile`, `std` and
+`var` run a one-row aggregate of its frame now and return a Python float
+(komira/_series.py, `Series._statistic`). Otherwise it is used inside its own
+frame's verbs: `df[s]` filters by it and
 `df.assign(name=s)` and `df["name"] = s` make a column of it.
 
 - A Series of another frame, or of a frame whose plan `df["x"] = ...` replaced
@@ -43,6 +46,10 @@ nothing. It is used inside its own frame's verbs: `df[s]` filters by it and
   `diff`, `pct_change`) give a
   Series that reads windows (komira/_windows.py); operators combine it with
   others as any Series, carrying the windows along.
+- A duration Series (a timestamp less a timestamp of the same unit, or
+  `diff` of a timestamp; `timestamp` is `timestamp_us`) compared with a
+  `datetime.timedelta` is compared with that timedelta as an integer of the
+  column's ticks (komira/_duration.py).
 - Numeric operands of an operator or a comparison are widened to one type
   first, as SQL's binder widens them, since the plan door runs the plan as
   given: integers to the wider integer type (a signed and an unsigned one to
@@ -52,6 +59,14 @@ nothing. It is used inside its own frame's verbs: `df[s]` filters by it and
   so `s * 2` and `2 * s` have the type of an int32 `s`. The engine's
   arithmetic runs on int64 and float64, so an operator over a narrower type
   is computed there and cast back to that type.
+- `median()`, `quantile(q, interpolation="linear")`, `std(ddof=1)` and
+  `var(ddof=1)` are the methods that run a query: each is pandas' scalar
+  answer, a float, so it reads the rows at once, through a one-row AGGREGATE
+  (`median`, `quantile_cont`, `stddev_samp` or `stddev_pop`, `var_samp` or
+  `var_pop`) over the frame's plan, and gives NaN where the aggregate is
+  missing (no values; one value for the sample deviation). `q` is one number
+  in [0, 1]; a list of them, an interpolation other than "linear", a ddof
+  other than 0 and 1, and `skipna=False` are refused by name.
 - No dunder runs a query: `bool`, `len`, `iter`, `__array__` and the Arrow
   stream raise `UnsupportedOperation`. A name the class does not define raises
   `AttributeError` (komira/_refusals.py), and no attribute can be set.
@@ -59,9 +74,19 @@ nothing. It is used inside its own frame's verbs: `df[s]` filters by it and
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from . import _accessors, _cast, _ops, _refusals, _series_dates, _text, _windows
+from . import (
+    _accessors,
+    _cast,
+    _groupby,
+    _ops,
+    _refusals,
+    _series_dates,
+    _text,
+    _windows,
+)
 from ._errors import UnsupportedOperation
 from ._missing import present
 from ._windows import Windows, merged
@@ -277,6 +302,15 @@ class Series:
             raise AttributeError(_accessors.accessor_message("dt", self._type), name="dt", obj=self)
         return _accessors.DatetimeMethods._of(self)
 
+    @property
+    def struct(self) -> _accessors.StructMethods:
+        """The field access of a struct Series (komira/_accessors.py);
+        `AttributeError` for a Series of another type."""
+        self._check_current()
+        if not _accessors.is_struct(self._type):
+            raise AttributeError(_accessors.accessor_message("struct", self._type), name="struct", obj=self)
+        return _accessors.StructMethods._of(self)
+
     def isin(self, values: object) -> Series:
         """Whether each value equals one of `values`, a list or tuple of at
         most 64 literals, as the OR of one comparison per value (each widened
@@ -374,6 +408,84 @@ class Series:
         self._check_current()
         return present(self._node, self._type)
 
+    # ---- the statistics (the methods that run) ---------------------------
+
+    def median(self, axis: object = None, skipna: bool = True, numeric_only: bool = False) -> float:
+        """The median of the values that are not missing, as a Python float:
+        the mean of the two middle values of an even count; NaN when the
+        Series has no values. It runs now (`Series._statistic`)."""
+        self._check_statistic(axis, skipna, numeric_only, "median")
+        return self._statistic("median", lambda value: _ops.Agg("median", (value,)))
+
+    def quantile(self, q: float = 0.5, interpolation: str = "linear") -> float:
+        """The `q` quantile of the values that are not missing, as a Python
+        float, by linear interpolation between the two nearest values (SQL's
+        `quantile_cont`); NaN when the Series has no values. `q` is one number
+        from 0 to 1 (0.5 is the median); a list of fractions, and any
+        `interpolation` other than "linear", are refused by name. It runs now
+        (`Series._statistic`)."""
+        self._check_current()
+        fraction = _groupby.check_quantile(
+            q,
+            interpolation,
+            "quantile",
+            "quantile() of several fractions gives a Series indexed by them in pandas, and a komira Series "
+            "has no index: ask for one fraction at a time, as s.quantile(0.25)",
+        )
+        return self._statistic(
+            "quantile", lambda value: _ops.Agg("quantile_cont", (value, _ops.Lit(fraction))), name="q"
+        )
+
+    def std(self, axis: object = None, skipna: bool = True, ddof: int = 1, numeric_only: bool = False) -> float:
+        """The standard deviation of the values that are not missing, as a
+        Python float: the sample one (`ddof=1`, NaN for one value) or the
+        population one (`ddof=0`); NaN when the Series has no values. It runs
+        now (`Series._statistic`)."""
+        ddof = _groupby._check_ddof(ddof, "std")
+        self._check_statistic(axis, skipna, numeric_only, "std")
+        func = "stddev_samp" if ddof == 1 else "stddev_pop"
+        return self._statistic("std", lambda value: _ops.Agg(func, (value,)))
+
+    def var(self, axis: object = None, skipna: bool = True, ddof: int = 1, numeric_only: bool = False) -> float:
+        """The variance of the values that are not missing, as a Python float:
+        the sample one (`ddof=1`, NaN for one value) or the population one
+        (`ddof=0`); NaN when the Series has no values. It runs now
+        (`Series._statistic`)."""
+        ddof = _groupby._check_ddof(ddof, "var")
+        self._check_statistic(axis, skipna, numeric_only, "var")
+        func = "var_samp" if ddof == 1 else "var_pop"
+        return self._statistic("var", lambda value: _ops.Agg(func, (value,)))
+
+    def _check_statistic(self, axis: object, skipna: object, numeric_only: object, verb: str) -> None:
+        self._check_current()
+        if axis not in (None, 0, "index") or isinstance(axis, bool):
+            raise ValueError(f"No axis named {axis!r} for object type Series")
+        _groupby._check_skipna(skipna, verb)
+        _groupby._check_bool(numeric_only, "numeric_only", verb)
+
+    def _statistic(self, verb: str, build: Callable[[_ops.Node], _ops.Agg], name: str | None = None) -> float:
+        """`build(value)`, the aggregate `verb` of this Series' values, run
+        now as a one-row aggregate (its one column named `name`, or `verb`)
+        over its frame's plan: pandas gives a scalar, so the statistic reads
+        the rows at once, as `.materialize()` runs a frame, and returns its
+        value, NaN for a missing one. The
+        Series must be numeric or boolean (a boolean counts as 0 and 1)."""
+        if self._windows:
+            raise UnsupportedOperation(
+                f"{verb}() of a Series that reads windows is not supported: assign it as a column first, "
+                'as df.assign(x=...), then take df["x"]'
+            )
+        dtype = self._type
+        if dtype not in _groupby._NUMERIC_TYPES:
+            raise UnsupportedOperation(f"{verb}() needs a numeric or boolean Series, and this one is {dtype}")
+        # A boolean counts as 0 and 1; a float32 is widened, exactly, since the
+        # engine's median and quantile read doubles and refuse a FLOAT32 column.
+        node = _ops.Cast(self._node, "float64") if dtype in ("bool", "float32") else self._node
+        plan = _ops.aggregate(self._frame._plan, (), ((name or verb, build(node)),))
+        table = self._frame._derive(plan).materialize().to_arrow()
+        value = table.column(0).to_pylist()[0]
+        return float("nan") if value is None else float(value)
+
     # ---- windows (komira/_windows.py) -----------------------------------
 
     def cumsum(self, axis: object = None, skipna: bool = True) -> Series:
@@ -406,12 +518,12 @@ class Series:
         ascending: bool = True,
         pct: bool = False,
     ) -> Series:
-        """The rank of each value among the column's values, as float64:
-        `method="min"` gives tied values the lowest rank of their run,
-        `method="dense"` numbers the distinct values 1, 2, ...; pandas'
-        default `method="average"` is refused (no window function computes
-        it). A missing value has a missing rank (`na_option="keep"`), or
-        ranks after every value (`"bottom"`) or before every value
+        """The rank of each value among the column's values, as float64, with
+        pandas' methods: `"average"` (the default), `"min"`, `"max"`, `"first"`
+        and `"dense"`. `"first"` breaks ties in the frame's sort order, so it
+        needs a sorted frame. `pct=True` divides each rank by the count of
+        the values. A missing value has a missing rank (`na_option="keep"`),
+        or ranks after every value (`"bottom"`) or before every value
         (`"top"`)."""
         _check_axis(axis, "rank")
         if numeric_only is not False:
@@ -466,24 +578,10 @@ class Series:
         `-periods`). pandas' API reference documents `Series.shift` as
         shifting the data by `periods`, with a missing value where no data is
         shifted in. The frame must be sorted (`sort_values`). The Series keeps the
-        column's type, an int64, float64 or string column; `freq`,
+        column's type, an int64, float64, string or timestamp column; `freq`,
         `fill_value` and `suffix` are refused."""
-        _check_axis(axis, "shift")
         column = self._column("shift()")
-        if freq is not None:
-            raise UnsupportedOperation(
-                f"shift(freq={freq!r}) moves a time index, which komira frames do not have: leave freq=None"
-            )
-        if fill_value is not None:
-            raise UnsupportedOperation(
-                f"shift(fill_value={fill_value!r}) is not supported: a row with no row to read is missing, "
-                "leave fill_value at its default"
-            )
-        if suffix is not None:
-            raise UnsupportedOperation(
-                f"shift(suffix={suffix!r}) names the columns of a frame shifted by several periods; "
-                "a Series shifts once: leave suffix=None"
-            )
+        _windows.check_shift_arguments(axis, freq, fill_value, suffix)
         built = _windows.shift(self._frame, column, periods)
         return self._windowed(built.node, built.windows)
 
@@ -492,7 +590,8 @@ class Series:
         sort order (after it when negative): `s - s.shift(periods)`, as
         pandas' API reference documents `Series.diff`; missing where there is
         no such row. The answer is float64, as pandas
-        gives it for an int64 column. The frame must be sorted."""
+        gives it for an int64 column, and a duration of the column's unit for
+        a timestamp column. The frame must be sorted."""
         column = self._column("diff()")
         built = _windows.diff(self._frame, column, periods)
         return self._windowed(built.node, built.windows)
@@ -697,6 +796,7 @@ class Series:
         return self._frame._type_name(self._frame._field_of(node, windows))
 
     def _compare(self, op: str, other: object) -> Series:
+        other = _ops.duration_ticks_of(self._type, other, "Series")
         right, theirs = self._other(other)
         windows = merged(self._windows, theirs)
         left, right = self._widened(self._node, right, windows)
@@ -856,9 +956,9 @@ class Series:
     # ---- attributes never fall through ----------------------------------
 
     def __getattr__(self, name: str) -> object:
-        # Python calls this after the `str` or `dt` property raised its
-        # AttributeError: the message is the accessor's, not "no attribute".
-        if name in ("str", "dt"):
+        # Python calls this after the `str`, `dt` or `struct` property raised
+        # its AttributeError: the message is the accessor's, not "no attribute".
+        if name in ("str", "dt", "struct"):
             raise AttributeError(_accessors.accessor_message(name, self._type), name=name, obj=self)
         message = None if name.startswith("_") else _refusals.refused(_refusals.SERIES, name)
         if message is None:

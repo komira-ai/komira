@@ -52,7 +52,7 @@ function protoFields(text: string, name: string): Map<string, ProtoField> {
   let depth = 1;
   let oneof: string | null = null;
   let at = start.index + start[0].length;
-  const statement = /\s*(?:oneof\s+(\w+)\s*\{|\}|(?:(repeated)\s+)?([\w.]+)\s+(\w+)\s*=\s*(\d+)[^;]*;|reserved[^;]*;|[^;{}]*;)/y;
+  const statement = /\s*(?:oneof\s+(\w+)\s*\{|\}|(?:(repeated|optional)\s+)?([\w.]+)\s+(\w+)\s*=\s*(\d+)[^;]*;|reserved[^;]*;|[^;{}]*;)/y;
   while (depth > 0) {
     statement.lastIndex = at;
     const m = statement.exec(text);
@@ -65,7 +65,7 @@ function protoFields(text: string, name: string): Map<string, ProtoField> {
       depth -= 1;
       oneof = null;
     } else if (m[4] !== undefined) {
-      out.set(m[4], { type: m[3] as string, number: Number(m[5]), repeated: m[2] !== undefined, oneof });
+      out.set(m[4], { type: m[3] as string, number: Number(m[5]), repeated: m[2] === "repeated", oneof: m[2] === "optional" ? `_${m[4]}` : oneof });
     }
   }
   return out;
@@ -102,10 +102,12 @@ test("every field the codec knows is plan.proto's field of that name: its number
 test("the check of the descriptors refuses a message plan.proto does not declare", () => {
   refused(() => protoFields("message A { int32 x = 1; }", "WireField"), assert.AssertionError);
   assert.deepEqual(
-    [...protoFields("message A { reserved 2; oneof n { B b = 3; } repeated int64 r = 4 [packed = true]; }", "A")],
+    [...protoFields("message A { reserved 2; oneof n { B b = 3; } repeated int64 r = 4 [packed = true]; optional string s = 5; }", "A")],
     [
       ["b", { type: "B", number: 3, repeated: false, oneof: "n" }],
       ["r", { type: "int64", number: 4, repeated: true, oneof: null }],
+      // An optional field is protoc's oneof of one.
+      ["s", { type: "string", number: 5, repeated: false, oneof: "_s" }],
     ],
   );
 });

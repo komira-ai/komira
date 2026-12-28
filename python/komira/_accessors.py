@@ -1,8 +1,9 @@
-"""The `.str` and `.dt` accessors of a `Series` (docs/design/dataframe_surface_verbs.md).
+"""The `.str`, `.dt` and `.struct` accessors of a `Series` (docs/design/dataframe_surface_verbs.md).
 
-`s.str` is a `StringMethods` for a string column and `s.dt` a `DatetimeMethods`
-for a timestamp or date32 column; on a Series of another type the attribute
-raises `AttributeError`, so `hasattr(s, "str")` is False. Every method returns a
+`s.str` is a `StringMethods` for a string column, `s.dt` a `DatetimeMethods`
+for a timestamp or date32 column and `s.struct` a `StructMethods` for a struct
+column; on a Series of another type the attribute raises `AttributeError`, so
+`hasattr(s, "str")` is False. Every method returns a
 Series of the same frame (`Series._derive`): it builds one expression node over
 the Series' node and runs nothing. The verbs that give one column per piece
 (`split(expand=True)`, `partition`, `extract(expand=True)`) return a DataFrame
@@ -43,14 +44,22 @@ the frame is refused at the terminal; assign the computed column first.
 
 `.dt` builds `year`, `quarter`, `month`, `day`, `dayofweek` (Monday is 0),
 `dayofyear` of a timestamp or a date, `hour`, `minute`, `second` and
-`microsecond` (the part of the second, as pandas) of a timestamp only, each int64,
-`floor(freq)` of a timestamp to one fixed unit, and `date`, the day of a
-timestamp as a date32 (a date32 Series is its own `date`).
+`microsecond` (the part of the second, as pandas) of a timestamp only, each int64;
+`day_name()` and `month_name()` of a timestamp or a date, the English name
+('Monday', 'October') as a string; `floor(freq)` of a timestamp to one fixed
+unit; and `date`, the day of a timestamp as a date32 (a date32 Series is its
+own `date`).
 
 `s.dt` of a duration column (`b - a` of two dates or two timestamps) is a
 `TimedeltaMethods`: `days`, the whole days rounded toward minus infinity as
 pandas' `Timedelta.days` is (-0.5 s is -1 day), int64, and `total_seconds()`,
 the length in seconds, float64 (komira/_dates.py builds both).
+
+`.struct` builds `field(name_or_index)`, one field of each struct value, by its
+name or its position among the struct's fields, as pandas'
+`Series.struct.field` takes it; a missing struct gives a missing value. A name
+the struct does not have raises `KeyError`, a position out of range
+`IndexError`, each listing the fields.
 
 Arguments pandas has that this release cannot honour raise
 `UnsupportedOperation` at the call and name what to write instead. A method
@@ -74,10 +83,12 @@ if TYPE_CHECKING:
 __all__ = [
     "DatetimeMethods",
     "StringMethods",
+    "StructMethods",
     "TimedeltaMethods",
     "accessor_message",
     "is_datetimelike",
     "is_string",
+    "is_struct",
     "is_timedelta",
 ]
 
@@ -92,15 +103,22 @@ def is_datetimelike(dtype: str) -> bool:
     return dtype == "date32" or dtype.startswith("timestamp")
 
 
+def is_struct(dtype: str) -> bool:
+    """Whether a column of the Arrow type `dtype` has the `.struct` accessor."""
+    return dtype == "struct"
+
+
 def is_timedelta(dtype: str) -> bool:
     """Whether a column of the Arrow type `dtype` has the timedelta `.dt`."""
     return _dates.is_duration(dtype)
 
 
 def accessor_message(name: str, dtype: str) -> str:
-    """The `AttributeError` message of `.str` or `.dt` on a Series of `dtype`."""
+    """The `AttributeError` message of `.str`, `.dt` or `.struct` on a Series of `dtype`."""
     if name == "str":
         return f"Can only use .str accessor with string values, not {dtype}"
+    if name == "struct":
+        return f"Can only use .struct accessor with struct values, not {dtype}"
     return f"Can only use .dt accessor with datetimelike values, not {dtype}"
 
 
@@ -138,13 +156,13 @@ _FLAGS_WITH_CASE = f"{_NO_FLAGS}; pass case=False to ignore case"
 
 
 class _Accessor:
-    """What `StringMethods` and `DatetimeMethods` share: the Series they work
-    on, and the attribute rules."""
+    """What the accessors share: the Series they work on, and the attribute
+    rules."""
 
     __slots__ = ("_series",)
 
     def __init__(self, *args: object, **kwargs: object) -> None:
-        raise TypeError('an accessor is taken from a Series: s.str or s.dt')
+        raise TypeError('an accessor is taken from a Series: s.str, s.dt or s.struct')
 
     @classmethod
     def _of(cls, series: Series) -> _Accessor:
@@ -579,6 +597,14 @@ def _dayofweek(child: _ops.Node) -> _ops.Node:
     return _ops.Arith("sub", _ops.Extract("isodow", child), _ops.Lit(1))
 
 
+def _check_locale(locale: object, verb: str) -> None:
+    if locale is not None:
+        raise UnsupportedOperation(
+            f"{verb}(locale={locale!r}) is not supported: the engine names days and months in English "
+            "only; leave locale out"
+        )
+
+
 class DatetimeMethods(_Accessor):
     """`s.dt` of a timestamp or date32 Series."""
 
@@ -598,6 +624,20 @@ class DatetimeMethods(_Accessor):
     weekday = _part("weekday", _dayofweek)
     dayofyear = _part("dayofyear", _extract("dayofyear"))
     day_of_year = _part("day_of_year", _extract("dayofyear"))
+
+    def day_name(self, locale: str | None = None) -> Series:
+        """The English name of each value's weekday ('Monday' .. 'Sunday'),
+        a string Series; a missing value gives a missing name."""
+        child = self._child()
+        _check_locale(locale, ".dt.day_name")
+        return self._derive(_ops.Extract("dayname", child))
+
+    def month_name(self, locale: str | None = None) -> Series:
+        """The English name of each value's month ('January' .. 'December'),
+        a string Series; a missing value gives a missing name."""
+        child = self._child()
+        _check_locale(locale, ".dt.month_name")
+        return self._derive(_ops.Extract("monthname", child))
 
     @property
     def date(self) -> Series:
@@ -644,6 +684,37 @@ class DatetimeMethods(_Accessor):
                 f".dt.floor({freq!r}) is not a unit this release cuts to: use {_FLOOR_LISTED}"
             )
         return self._derive(_ops.Extract("trunc_" + unit, child))
+
+
+class StructMethods(_Accessor):
+    """`s.struct` of a struct Series."""
+
+    __slots__ = ()
+
+    def field(self, name_or_index: str | int) -> Series:
+        """The field `name_or_index` of each struct value, by its name or by
+        its position (from 0; a negative one counts from the end) among the
+        struct's fields; a missing struct gives a missing value. As pandas,
+        the result has the field's type."""
+        child = self._child()
+        names = list(self._series._field.child_names)
+        listed = ", ".join(names)
+        if isinstance(name_or_index, bool) or not isinstance(name_or_index, (str, int)):
+            raise TypeError(
+                f".struct.field() takes a field name or position, not {type(name_or_index).__name__}"
+            )
+        if isinstance(name_or_index, int):
+            if not -len(names) <= name_or_index < len(names):
+                raise IndexError(
+                    f".struct.field({name_or_index}) is out of range: the struct has {len(names)} "
+                    f"fields: {listed}"
+                )
+            name = names[name_or_index]
+        else:
+            name = name_or_index
+            if name not in names:
+                raise KeyError(f"the struct has no field named '{name}'; its fields are: {listed}")
+        return self._derive(_ops.StructField(child, name))
 
 
 class TimedeltaMethods(_Accessor):

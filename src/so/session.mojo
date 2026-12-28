@@ -20,6 +20,9 @@ from .bound_store import BoundStores
 from .credentials import SessionCredentials
 from .session_logins import SessionLogins
 from .status import (
+    KOMIRA_ERR_ENGINE,
+    KOMIRA_ERR_TOO_LARGE,
+    KOMIRA_MAX_INPUT_BYTES,
     KOMIRA_STEP_BIND,
     KOMIRA_STEP_EXECUTE,
     KOMIRA_STEP_LOWER,
@@ -145,8 +148,13 @@ struct Session(Movable):
         var credentials = SessionCredentials()
         var logins = SessionLogins(credentials)
         self.engine = EngineContext(options)
-        self.engine.register_scan_kind(postgres_query_resolver(logins.copy()))
-        self.engine.register_scan_kind(postgres_table_resolver(logins^))
+        # A Postgres scan reads its splits on at most as many connections as
+        # the engine has workers (and never more than the kind's cap of 8).
+        var workers = self.engine.host_profile.thread_count
+        self.engine.register_scan_kind(
+            postgres_query_resolver(logins.copy(), workers)
+        )
+        self.engine.register_scan_kind(postgres_table_resolver(logins^, workers))
         self.engine.register_scan_kind(
             sqlite_table_resolver(SQLITE_BUSY_TIMEOUT_MS)
         )
@@ -170,6 +178,19 @@ struct Session(Movable):
         self._last_error_code = error_code(reason)
         self._last_error_step = step_number(step)
         self._last_error = step + ": " + reason
+
+    def refuse_at_bind(mut self, e: Error) -> Int32:
+        """`KOMIRA_ERR_ENGINE`, with the text of `e` stored as the last error
+        at step bind: how a C call answers a source or binding it cannot
+        read."""
+        self.set_error(String(e), KOMIRA_STEP_BIND)
+        return KOMIRA_ERR_ENGINE
+
+    def refuse_too_large(mut self, refusal: String) -> Int32:
+        """`KOMIRA_ERR_TOO_LARGE`, with `<refusal> is above
+        <KOMIRA_MAX_INPUT_BYTES> bytes` stored as the last error (no step)."""
+        self.set_error(refusal + " is above " + String(KOMIRA_MAX_INPUT_BYTES) + " bytes")
+        return KOMIRA_ERR_TOO_LARGE
 
     def clear_error(mut self):
         """Forget the last error, its step and its code."""

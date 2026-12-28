@@ -12,6 +12,19 @@ mojo_compile_refusals(
     fixtures = {"compiles.mojo": "mojo_compile_refusals negative: a message no compile prints"},
 )
 
+# REFUSED at analysis: a dep that is not a Mojo library, whose package
+# could not reach the fixtures' `-I`.
+filegroup(
+    name = "not_mojo_files",
+    srcs = ["not_a_fixture.txt"],
+)
+
+mojo_compile_refusals(
+    name = "dep_not_mojo",
+    deps = [":not_mojo_files"],
+    fixtures = {"compiles.mojo": "a message"},
+)
+
 # RED (`other_message.mojo is refused (exit N), but its output does not hold
 # ...`): a fixture refused with another message than its own fails.
 mojo_compile_refusals(

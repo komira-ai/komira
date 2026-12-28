@@ -63,7 +63,7 @@ from .sql_series_ast import (
 from .sql_window_keys import _select_is_grouped, _window_key_name
 from .sql_tvf_options import (
     TVF_PARQUET, TVF_CSV, TVF_JSON, TVF_AVRO, TVF_ICEBERG, TVF_ORC,
-    hive_partitioning_value, _replacement_scan_kind, _file_stem,
+    json_format_value, hive_partitioning_value, _replacement_scan_kind, _file_stem,
 )
 from .sql_ast import (
     SqlExpr, SelectItem, OrderKey, SelectStmt, FromRelation, CteDef, SubqueryDef,
@@ -1115,7 +1115,7 @@ struct _Parser(Movable):
             # `_refuse_option_for_kind`.
             #
             # ⛔ AN OPTION THE KIND DOES NOT READ MUST NOT PARSE CLEAN. A key in
-            # `_parse_tvf_options`' allowlist (`header`, `delim`/`sep`,
+            # `_parse_tvf_options`' allowlist (`header`, `delim`/`sep`, `skip`,
             # `quote`, `escape`, `parallel`, `compression`, `auto_detect`)
             # that is accepted for ANY kind is recorded on a `TvfOptions` the
             # avro or parquet binder never reads, so
@@ -1326,7 +1326,7 @@ struct _Parser(Movable):
         one of them:
 
           1. SEMANTIC — it changes what the result IS (`all_varchar`, `header`,
-             `delim`, `hive_partitioning`, and for `iceberg_scan`
+             `delim`, `skip`, `hive_partitioning`, and for `iceberg_scan`
              `allow_moved_paths` and `snapshot_from_id`). Recorded on `TvfOptions`; the binder honors it.
           2. NEUTRAL-BY-VALUE — it changes only HOW the engine gets there
              (`parallel`, `auto_detect=true`), or it restates something our
@@ -1485,17 +1485,38 @@ struct _Parser(Movable):
                     self._small_int_tok("snapshot_from_id")
                 )
                 self._advance()
+            elif key == "skip":
+                if kind != TVF_CSV:
+                    self._refuse_option_for_kind(fname, key, kind, "read_csv")
+                if self._kind() == TK_MINUS:
+                    self._advance()  # '-'
+                    if self._kind() == TK_INT:
+                        var digits = String(self.tokens[self.pos].int_val)
+                        if self.tokens[self.pos].text.byte_length() > 0:
+                            digits = String(self.tokens[self.pos].text)
+                        raise Error(
+                            "SQL not supported: " + fname + " skip=-" + digits
+                            + " — skip is the number of lines to skip at the"
+                            + " start of the file and must be 0 or more"
+                            + " (DuckDB refuses a negative skip too)"
+                        )
+                    raise Error(
+                        "SQL syntax error: " + fname + " option 'skip' expects"
+                        + " a whole number of lines (0 or more)"
+                    )
+                if self._kind() != TK_INT:
+                    raise Error(
+                        "SQL syntax error: " + fname + " option 'skip' expects"
+                        + " a whole number of lines (0 or more)"
+                    )
+                opts.skip = Int(self._small_int_tok("skip"))
+                self._advance()
             elif key == "format":
                 if kind != TVF_JSON:
                     raise Error(
                         "SQL not supported: 'format' is a read_json option"
                     )
-                var f = self._tvf_str_arg(fname, key).lower()
-                if f != "newline_delimited" and f != "nd" and f != "auto":
-                    raise Error(
-                        "SQL not supported: read_json format='" + f
-                        + "' — this reader is newline-delimited (JSONL) only"
-                    )
+                opts.json_format = json_format_value(self._tvf_str_arg(fname, key))
             else:
                 raise Error(
                     "SQL not supported: " + fname + " option '" + key

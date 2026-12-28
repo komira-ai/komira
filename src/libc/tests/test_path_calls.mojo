@@ -102,6 +102,10 @@ def test_lstat_reports_a_file() raises:
     assert_equal(st.link_count, 1)
     assert_true(st.mtime_ns > 0)
     assert_true(st.inode > 0)
+    # The owner and the group are the ones the host's own stat(2) reads.
+    var host = stat(d + "/f")
+    assert_equal(Int(st.uid), Int(host.st_uid))
+    assert_equal(Int(st.gid), Int(host.st_gid))
     # The set-user-id bit is a permission bit too, but a host may clear it
     # (a job sandbox that refuses set-user-id files does): lstat must report
     # the bits the file really has, as the host's own stat(2) reads them back.
@@ -239,10 +243,16 @@ def test_errno_text_names_the_errno() raises:
 
 
 def test_file_stats_and_kinds_compare_by_value() raises:
-    var a = FileStat(FileKind.REGULAR, 0o644, 1, 2, 3, 4, 1)
-    var b = FileStat(FileKind.REGULAR, 0o644, 1, 2, 3, 4, 2)
+    var a = FileStat(FileKind.REGULAR, 0o644, 1, 2, 3, 4, 1, 1000, 1000)
+    var b = FileStat(FileKind.REGULAR, 0o644, 1, 2, 3, 4, 2, 1000, 1000)
     assert_true(a != b)
     assert_false(a == b)
+    # The owner and the group are facts of their own.
+    var other_owner = FileStat(FileKind.REGULAR, 0o644, 1, 2, 3, 4, 1, 0, 1000)
+    var other_group = FileStat(FileKind.REGULAR, 0o644, 1, 2, 3, 4, 1, 1000, 0)
+    assert_true(a != other_owner)
+    assert_true(a != other_group)
+    assert_true(a == FileStat(FileKind.REGULAR, 0o644, 1, 2, 3, 4, 1, 1000, 1000))
     assert_true(FileKind.REGULAR != FileKind.DIRECTORY)
 
 

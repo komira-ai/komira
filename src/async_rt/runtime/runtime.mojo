@@ -113,20 +113,15 @@ def _runtime_teardown_join[
     mut workers: Slab[OwnedPointer[Worker[S]]],
     mut thread_ids: Slab[Int64],
 ):
-    """Teardown helper — out-of-line helper for the
-    `__del__` shutdown path.
+    """Teardown helper for the `__deinit__` shutdown path.
 
     Signals shutdown to every worker, then pthread_joins every thread.
-    Refactored into a free function (NOT a `mut self` method) so that
-    `__del__(deinit self)` can drive teardown without re-entering a
-    `mut self` method on `self`. Empirically this eliminates the EPOLL
-    teardown-cycle tcmalloc corruption that fired when the same logic
-    was inlined into `__del__` (see commentary in
-    `PerCoreAsyncRuntime.__del__`).
+    A free function taking only the two slabs it needs; `__deinit__`
+    calls it before it releases any field.
 
     Both arguments are taken `mut` (not `var` — we do NOT consume the
-    slabs; the caller's destructor still runs the field-drops afterward
-    in declaration order).
+    slabs; the caller's destructor releases every field after this
+    returns, producers before the workers).
 
     Errors are SWALLOWED: this is a destructor helper that cannot raise.
     pthread_join rc is ignored (ESRCH on already-exited threads is
@@ -219,17 +214,20 @@ struct PerCoreAsyncRuntime[
     """
 
     # Field-drop ordering (prevents an fd-reuse race).
-    # Producers (_dispatcher, _spawner, _io_block) MUST drop BEFORE
-    # _workers so the WorkerWakeHandle slabs are deallocated BEFORE
-    # any Reactor's eventfd is closed. Otherwise a stale producer-side
-    # WorkerWakeHandle could write to a closed fd that has been reused
-    # for an unrelated file. Mojo's field-drop order is REVERSE
-    # declaration order, so producers are declared FIRST.
+    # Producers (_dispatcher, _spawner, _io_block and the sender slabs)
+    # MUST drop BEFORE _workers so the WorkerWakeHandle slabs are
+    # deallocated BEFORE any Reactor's eventfd is closed. Otherwise a stale
+    # producer-side WorkerWakeHandle could write to a closed fd that has
+    # been reused for an unrelated file.
     #
-    # IMPORTANT: pthread join (via _runtime_teardown_join) runs in
-    # __del__ BEFORE any field drop, so worker pthreads are already
-    # joined when this drop sequence starts; the reorder is purely
-    # about eliminating the producer→consumer fd-reuse race window.
+    # IMPORTANT: every worker thread is joined before ANY of these fields
+    # is destroyed: a worker reaches the dispatcher, the spawner and the
+    # IO block while it runs (a fork-join shard bumps the dispatcher's wake
+    # word after the driver's barrier may already have returned). Mojo
+    # drops the fields a `deinit self` body never names when the body
+    # starts, and the rest in declaration order after their last use, so
+    # `__deinit__` names every one of them after the join, in this order
+    # (tests/test_runtime_drop_joins_workers_first.mojo).
     # Runtime trait conformance — comptime associated members.
     # The Sink is the type parameter S; PerCoreAsync is the share-nothing
     # per-core runtime; its workers are thread-pinned (no migration).
@@ -422,72 +420,37 @@ struct PerCoreAsyncRuntime[
              RAII fast path — caller went out of scope without an
              explicit shutdown.
 
-        Ordering invariant: pthreads MUST be joined before the
-        `_workers` / `_worker_senders` slabs drop. Otherwise the
-        worker pthreads could observe their Worker[S] memory free'd
-        mid-iteration (the FFI-laundered `Int(addr)` they hold becomes
-        stale). The destructor drops fields in declaration order; we
-        complete the join cycle here BEFORE the slab fields' implicit
-        drops fire.
+        Ordering invariant: pthreads MUST be joined before ANY field
+        drops. Otherwise a worker pthread could observe its Worker[S]
+        memory freed mid-iteration (the FFI-laundered `Int(addr)` it
+        holds becomes stale), or write the dispatcher's wake word after
+        the dispatcher was freed. Mojo destroys the fields a `deinit
+        self` body does not name when the body starts, so the body joins
+        first and then names every field a worker can reach, producers
+        before `_workers` (the field-drop comment above).
 
         Cannot raise (Mojo destructors are noexcept). pthread_join
         rc is ignored — same contract as the explicit `shutdown()`
         method (ESRCH on already-exited threads is benign).
         """
-        # Teardown:
-        # ----------------------------------------------------------------
-        # Empirically, doing the shutdown signal + pthread_join inline in
-        # `__del__(deinit self)` triggers a non-deterministic tcmalloc heap
-        # corruption on subsequent process-level allocations under
-        # BACKEND_EPOLL with N>=2 workers. The crash signature is a tcmalloc
-        # delete-path abort during a later `alloc()` call (typically the
-        # `_PthreadArg` heap-alloc inside the next runtime's `start()`).
-        #
-        # Empirical evidence (a RAII cycle probe):
-        #   * BACKEND_MOCK + RAII teardown:                 100/100 cycles.
-        #   * BACKEND_EPOLL + N=1 + RAII teardown:          100/100 cycles.
-        #   * BACKEND_EPOLL + N>=2 + INLINED RAII teardown: 2-3 cycles
-        #                                                   before crash.
-        #   * BACKEND_EPOLL + N>=2 + explicit shutdown()
-        #     before drop:                                  100/100 cycles.
-        #   * BACKEND_EPOLL + N>=2 + this fix
-        #     (out-of-line free-fn helper):                 100/100 cycles.
-        #
-        # Symptom: the worker pthreads' `epoll_wait()` raises (the WARN
-        # line `_worker_pthread_entry: run_until_shutdown raised:
-        # epoll_wait() failed` is the diagnostic). The exception-unwind
-        # path in the worker thread corrupts tcmalloc's per-thread cache,
-        # and the corruption surfaces on the next process-level
-        # allocation in the SECOND or THIRD ctor cycle.
-        #
-        # Mechanism (best understanding without compiler-internals
-        # inspection): when `mut self` methods are dispatched on `self`
-        # from inside `deinit self`, Mojo's destructor lowering appears
-        # to interact differently with the optimizer's view of field
-        # liveness vs. an equivalent `mut self`-method call from a
-        # normal `mut self` site. The worker side observes a transient
-        # state where `_shutdown_flag` reads zero (so the loop continues)
-        # AND the underlying `epoll_fd` returns a wait-error — both at
-        # the SAME moment as the destructor body is signaling+joining.
-        # Pulling the signal+join logic out into a free function whose
-        # arguments are explicit Slab references (NOT `mut self`)
-        # eliminates whatever interaction `deinit self` has with
-        # `mut self` method dispatch on `self` — and makes the test
-        # deterministically green across all worker counts.
-        #
-        # Note: the explicit `shutdown(mut self)` API does NOT exhibit
-        # the bug because it is invoked from a normal `mut self` site,
-        # not from `deinit self`. By the time the destructor sees the
-        # runtime, `_shutdown_done == True` and the body short-circuits.
+        # Teardown: signal and join first; the fields a worker can reach
+        # are named only after the join, so none is destroyed while a
+        # worker runs. (A worker finishing a fork-join shard bumps the
+        # dispatcher's wake word; written into freed memory, that bump
+        # corrupts the allocator's free list and a later, unrelated
+        # allocation crashes.)
         if self._started and not self._shutdown_done:
             _runtime_teardown_join(self._workers, self._thread_ids)
-            # State updates are technically dead stores in `deinit self`
-            # (no one reads them after this point) — `_ =` reads suppress
-            # the dead-store warning without changing semantics.
-            self._started = False
-            self._shutdown_done = True
-            _ = self._started
-            _ = self._shutdown_done
+        # Every worker thread is joined (or was never started, or
+        # `shutdown()` joined it): only now release what the workers
+        # reached, producers first, then the workers themselves.
+        _ = self._dispatcher^
+        _ = self._spawner^
+        _ = self._io_block^
+        _ = self._worker_senders^
+        _ = self._io_worker_senders^
+        _ = self._thread_ids^
+        _ = self._workers^
 
     def _attach_one_worker(
         mut self, var sink: Self.S, backend: UInt8

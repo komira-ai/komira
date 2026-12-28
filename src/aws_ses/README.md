@@ -30,98 +30,104 @@ classic SES operations are not generated. The package reads no environment.
 Build a CreateReceiptRule request: mail for a domain stored to an S3 bucket,
 then the rule set stopped. Nothing is sent:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false
 from aws_ses.aws_ses import SESCreateReceiptRuleRequest, SESReceiptAction, SESReceiptRule
 from aws_ses.aws_ses import SESS3Action, SESStopAction, build_create_receipt_rule_request
 
-var s3 = SESS3Action(String("inbound-mail"))
-s3.set_object_key_prefix(String("inbound/"))
-var store = SESReceiptAction()
-store.set_s3_action(s3^)
-var stop = SESReceiptAction()
-stop.set_stop_action(SESStopAction(String("RuleSet")))
-var actions = List[SESReceiptAction]()
-actions.append(store^)
-actions.append(stop^)
-var rule = SESReceiptRule(String("mail-example-com"))
-rule.set_recipients([String("mail.example.com")])
-rule.set_actions(actions^)
-var req = build_create_receipt_rule_request(SESCreateReceiptRuleRequest(String("inbound-rules"), rule^))
-assert_equal(req.method, "POST")
-assert_equal(req.uri, "/")
-assert_equal(
-    req.header(String("Content-Type")),
-    "application/x-www-form-urlencoded; charset=utf-8",
-)
-assert_equal(
-    req.body_text(),
-    "Action=CreateReceiptRule&Version=2010-12-01&RuleSetName=inbound-rules"
-    + "&Rule.Name=mail-example-com&Rule.Recipients.member.1=mail.example.com"
-    + "&Rule.Actions.member.1.S3Action.BucketName=inbound-mail"
-    + "&Rule.Actions.member.1.S3Action.ObjectKeyPrefix=inbound%2F"
-    + "&Rule.Actions.member.2.StopAction.Scope=RuleSet",
-)
+
+def main() raises:
+    var s3 = SESS3Action(String("inbound-mail"))
+    s3.set_object_key_prefix(String("inbound/"))
+    var store = SESReceiptAction()
+    store.set_s3_action(s3^)
+    var stop = SESReceiptAction()
+    stop.set_stop_action(SESStopAction(String("RuleSet")))
+    var actions = List[SESReceiptAction]()
+    actions.append(store^)
+    actions.append(stop^)
+    var rule = SESReceiptRule(String("mail-example-com"))
+    rule.set_recipients([String("mail.example.com")])
+    rule.set_actions(actions^)
+    var req = build_create_receipt_rule_request(SESCreateReceiptRuleRequest(String("inbound-rules"), rule^))
+    assert_equal(req.method, "POST")
+    assert_equal(req.uri, "/")
+    assert_equal(
+        req.header(String("Content-Type")),
+        "application/x-www-form-urlencoded; charset=utf-8",
+    )
+    assert_equal(
+        req.body_text(),
+        "Action=CreateReceiptRule&Version=2010-12-01&RuleSetName=inbound-rules"
+        + "&Rule.Name=mail-example-com&Rule.Recipients.member.1=mail.example.com"
+        + "&Rule.Actions.member.1.S3Action.BucketName=inbound-mail"
+        + "&Rule.Actions.member.1.S3Action.ObjectKeyPrefix=inbound%2F"
+        + "&Rule.Actions.member.2.StopAction.Scope=RuleSet",
+    )
 ```
 
 Decode a DescribeActiveReceiptRuleSet answer, and read an `<ErrorResponse>`
 with aws_core's `aws_query_error`:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false
 from aws_core import AwsResponse, aws_query_error
 from aws_ses.aws_ses import parse_describe_active_receipt_rule_set_response
 
-var active = parse_describe_active_receipt_rule_set_response(
-    AwsResponse.of_text(
-        200,
-        String(
-            '<DescribeActiveReceiptRuleSetResponse xmlns="http://ses.amazonaws.com/doc/2010-12-01/">'
-            + "<DescribeActiveReceiptRuleSetResult><Metadata><Name>inbound-rules</Name></Metadata>"
-            + "<Rules><member><Name>mail-example-com</Name></member></Rules>"
-            + "</DescribeActiveReceiptRuleSetResult><ResponseMetadata><RequestId>req-1</RequestId>"
-            + "</ResponseMetadata></DescribeActiveReceiptRuleSetResponse>"
-        ),
-    )
-)
-assert_equal(active.metadata.value().name.value(), "inbound-rules")
-assert_equal(active.rules.value()[0].name, "mail-example-com")
-assert_false(Bool(active.rules.value()[0].actions))
 
-var e = aws_query_error(
-    AwsResponse.of_text(
-        400,
-        String(
-            '<ErrorResponse xmlns="http://ses.amazonaws.com/doc/2010-12-01/">'
-            + "<Error><Type>Sender</Type><Code>RuleSetDoesNotExist</Code>"
-            + "<Message>Rule set does not exist: inbound-rules</Message></Error>"
-            + "<RequestId>req-2</RequestId></ErrorResponse>"
-        ),
+def main() raises:
+    var active = parse_describe_active_receipt_rule_set_response(
+        AwsResponse.of_text(
+            200,
+            String(
+                '<DescribeActiveReceiptRuleSetResponse xmlns="http://ses.amazonaws.com/doc/2010-12-01/">'
+                + "<DescribeActiveReceiptRuleSetResult><Metadata><Name>inbound-rules</Name></Metadata>"
+                + "<Rules><member><Name>mail-example-com</Name></member></Rules>"
+                + "</DescribeActiveReceiptRuleSetResult><ResponseMetadata><RequestId>req-1</RequestId>"
+                + "</ResponseMetadata></DescribeActiveReceiptRuleSetResponse>"
+            ),
+        )
     )
-)
-assert_equal(e.status, 400)
-assert_equal(e.code, "RuleSetDoesNotExist")
-assert_equal(e.message, "Rule set does not exist: inbound-rules")
+    assert_equal(active.metadata.value().name.value(), "inbound-rules")
+    assert_equal(active.rules.value()[0].name, "mail-example-com")
+    assert_false(Bool(active.rules.value()[0].actions))
+
+    var e = aws_query_error(
+        AwsResponse.of_text(
+            400,
+            String(
+                '<ErrorResponse xmlns="http://ses.amazonaws.com/doc/2010-12-01/">'
+                + "<Error><Type>Sender</Type><Code>RuleSetDoesNotExist</Code>"
+                + "<Message>Rule set does not exist: inbound-rules</Message></Error>"
+                + "<RequestId>req-2</RequestId></ErrorResponse>"
+            ),
+        )
+    )
+    assert_equal(e.status, 400)
+    assert_equal(e.code, "RuleSetDoesNotExist")
+    assert_equal(e.message, "Rule set does not exist: inbound-rules")
 ```
 
 Resolve the endpoint a call goes to:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from aws_ses.aws_ses import SESDescribeActiveReceiptRuleSetRequest, SESEndpointConfig
 from aws_ses.aws_ses import aws_ses_endpoint_rules
 from aws_ses.aws_ses import resolve_describe_active_receipt_rule_set_endpoint
 
-var rules = aws_ses_endpoint_rules()
-var describe = SESDescribeActiveReceiptRuleSetRequest()
-assert_equal(
-    resolve_describe_active_receipt_rule_set_endpoint(rules, SESEndpointConfig(String("us-west-2")), describe).url,
-    "https://email.us-west-2.amazonaws.com",
-)
-var fips = SESEndpointConfig(String("us-east-1"))
-fips.use_fips = Optional[Bool](True)
-assert_equal(
-    resolve_describe_active_receipt_rule_set_endpoint(rules, fips, describe).url,
-    "https://email-fips.us-east-1.amazonaws.com",
-)
+
+def main() raises:
+    var rules = aws_ses_endpoint_rules()
+    var describe = SESDescribeActiveReceiptRuleSetRequest()
+    assert_equal(
+        resolve_describe_active_receipt_rule_set_endpoint(rules, SESEndpointConfig(String("us-west-2")), describe).url,
+        "https://email.us-west-2.amazonaws.com",
+    )
+    var fips = SESEndpointConfig(String("us-east-1"))
+    fips.use_fips = Optional[Bool](True)
+    assert_equal(
+        resolve_describe_active_receipt_rule_set_endpoint(rules, fips, describe).url,
+        "https://email-fips.us-east-1.amazonaws.com",
+    )
 ```

@@ -208,8 +208,15 @@ mojo_library(
     visibility = ["PUBLIC"],
 )
 
+export_file(name = "tests/fixtures/tls/client_cert.pem", visibility = ["PUBLIC"])
+export_file(name = "tests/fixtures/tls/client_key.pem", visibility = ["PUBLIC"])
 export_file(name = "tests/fixtures/tls/leaf_cert.pem", visibility = ["PUBLIC"])
 export_file(name = "tests/fixtures/tls/leaf_key.pem", visibility = ["PUBLIC"])
+export_file(name = "tests/fixtures/tls/other_ca.pem", visibility = ["PUBLIC"])
+export_file(name = "tests/fixtures/tls/other_client_cert.pem", visibility = ["PUBLIC"])
+export_file(name = "tests/fixtures/tls/other_client_key.pem", visibility = ["PUBLIC"])
+export_file(name = "tests/fixtures/tls/other_leaf_cert.pem", visibility = ["PUBLIC"])
+export_file(name = "tests/fixtures/tls/other_leaf_key.pem", visibility = ["PUBLIC"])
 export_file(name = "tests/fixtures/tls/root_ca.pem", visibility = ["PUBLIC"])
 export_file(name = "tests/fixtures/smoke_cert.pem", visibility = ["PUBLIC"])
 

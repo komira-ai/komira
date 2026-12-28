@@ -1,7 +1,9 @@
 """The readers of a database: `read_sql`, `read_sql_query` and `read_sql_table`
-over a SQLite file (docs/design/database_source.md, "Python surface"), and the
+over a SQLite file (docs/design/database_source.md, "Python surface"), the
 connection string, binding and probe that `komira.pl`'s `read_database` and
-`read_database_uri` (komira/pl/_database.py) share with them.
+`read_database_uri` (komira/pl/_database.py) share with them, and
+`DataFrame.to_sql`, which writes a frame's rows to a table of one
+(docs/design/database_table_write.md).
 
 The connection string is read here and nowhere else. `parse_sqlite_connection`
 turns a `sqlite:` string into the absolute path of the file, and the plan
@@ -24,11 +26,19 @@ A `postgresql:` string is read the same way: `parse_postgres_connection` turns
 it into the host, port, database, user, password and TLS mode, the plan
 carries a binding of the kind `komira.postgres.table` (params `host`, `port`,
 `database`, `tls`, `schema` and `table`) or `komira.postgres.query` (params
-`host`, `port`, `database`, `tls` and `query`) and, as `access.credential`, the
-name of the login, and nothing else of the string. The reader seals the user
+`host`, `port`, `database`, `tls` and `query`; a read split on an integer
+column, which only `komira.pl`'s `read_database_uri` asks for, adds
+`partition_column`, `partition_num`, and `partition_lo` and `partition_hi`
+when a range places the cuts) and, as `access.credential`, the name of the
+login, and nothing else of the string. The reader seals the user
 and password in the session as a password credential under that generated
 name before the probe, so they reach the library through the credential calls
 and never through a plan, a message or a log.
+
+`to_sql` is defined here and attached to `DataFrame` at the end of the module,
+since a frame module may not name SQL and `_frame` cannot import this module.
+The write's plan carries a `DatabaseTable` target of typed fields (the
+absolute path, the table name, the mode), never the connection string.
 
 The module imports no database library and no protobuf at import: the plan
 modules are imported on the first reader.
@@ -50,11 +60,12 @@ from ._credentials import MAX_VALUE_BYTES, _PasswordCredential
 from ._errors import CredentialsError, KomiraError, UnsupportedOperation
 from ._frame import DataFrame, _encoder, _scan_frame, _session_of, _wire
 from ._session import Session
+from ._write import unsupported, write_table
 
 if TYPE_CHECKING:
     from .plan.v1 import plan_pb2
 
-__all__ = ["read_sql", "read_sql_query", "read_sql_table"]
+__all__ = ["read_sql", "read_sql_query", "read_sql_table", "to_sql"]
 
 TABLE_KIND_NAME = "komira.sqlite.table"
 QUERY_KIND_NAME = "komira.sqlite.query"
@@ -66,7 +77,10 @@ LOCATION_REFUSED = "DATABASE_LOCATION_REFUSED"
 TABLE_NOT_FOUND = "DATABASE_TABLE_NOT_FOUND"
 URL_REFUSED = "STORAGE_URL_REFUSED"
 
-_PG_SPELLING = 'pass con="postgresql://<user>:<password>@<host>[:<port>]/<database>"'
+
+def _pg_spelling(arg: str) -> str:
+    """How to write a Postgres string, for the messages of the argument `arg`."""
+    return f'pass {arg}="postgresql://<user>:<password>@<host>[:<port>]/<database>"'
 
 _MASK = (1 << 64) - 1
 _FNV64_OFFSET = 14695981039346656037
@@ -154,7 +168,11 @@ def _type_name(value: object) -> str:
     return cls.__qualname__ if cls.__module__ == "builtins" else f"{cls.__module__}.{cls.__qualname__}"
 
 
-def parse_sqlite_connection(con: object, reader: str, arg: str = "con") -> str:
+_READING = ("read", "reads", "read from")
+_WRITING = ("write", "writes", "written to")
+
+
+def parse_sqlite_connection(con: object, reader: str, arg: str = "con", *, writing: bool = False) -> str:
     """The absolute path of the SQLite file the connection string `con` names.
 
     `sqlite:///<path>` is relative to the working directory now,
@@ -167,32 +185,36 @@ def parse_sqlite_connection(con: object, reader: str, arg: str = "con") -> str:
     Another library's connection object is `UnsupportedOperation`; a string
     that is not a SQLite URL komira reads is `UnsupportedOperation` with the
     code `DATABASE_LOCATION_REFUSED` (a path holding `://`:
-    `STORAGE_URL_REFUSED`), step "bind". No message holds the string."""
+    `STORAGE_URL_REFUSED`), step "bind". No message holds the string. With
+    `writing` the messages say write where they say read."""
+    verb, verbs, verbed = _WRITING if writing else _READING
     spelling = f'pass {arg}="sqlite:///<path>"'
     if not isinstance(con, str):
-        raise UnsupportedOperation(f"{reader}({arg}=<{_type_name(con)}>) reads through komira's own driver: {spelling}")
+        raise UnsupportedOperation(
+            f"{reader}({arg}=<{_type_name(con)}>) {verbs} through komira's own driver: {spelling}"
+        )
     head = _URL_HEAD.fullmatch(con)
     if head is None:
         raise _refused(reader, arg, f"is not a URL: {spelling}")
     scheme = head.group(1).lower()
     if scheme.startswith("sqlite+"):
         raise _refused(
-            reader, arg, f"names a driver after sqlite: komira reads through its own driver, so {spelling}"
+            reader, arg, f"names a driver after sqlite: komira {verbs} through its own driver, so {spelling}"
         )
     if scheme != "sqlite":
         base = scheme.split("+", 1)[0]
         if base in _SERVERS:
-            raise _refused(reader, arg, f"is a {base} URL, which komira does not read yet: {spelling}")
-        raise _refused(reader, arg, f"is a {scheme} URL, which komira does not read: {spelling}")
+            raise _refused(reader, arg, f"is a {base} URL, which komira does not {verb} yet: {spelling}")
+        raise _refused(reader, arg, f"is a {scheme} URL, which komira does not {verb}: {spelling}")
     rest, hash_, _ = head.group(2).partition("#")
     rest, question, query = rest.partition("?")
     if question:
         name = query.split("&", 1)[0].partition("=")[0]
         if name == "":
-            raise _refused(reader, arg, "has a query string, which komira does not read on sqlite: remove it")
+            raise _refused(reader, arg, f"has a query string, which komira does not {verb} on sqlite: remove it")
         name = _decode(name, reader, arg)
         raise _refused(
-            reader, arg, f"has the query parameter '{name}', which komira does not read on sqlite: remove it"
+            reader, arg, f"has the query parameter '{name}', which komira does not {verb} on sqlite: remove it"
         )
     if hash_:
         raise _refused(reader, arg, "has a fragment: remove it, and write a '#' in the path as %23")
@@ -206,10 +228,10 @@ def parse_sqlite_connection(con: object, reader: str, arg: str = "con") -> str:
     if "\0" in path:
         raise _refused(reader, arg, "has a path that holds a NUL character")
     if path.startswith("file:"):
-        raise _refused(reader, arg, "has a path that starts with 'file:', a SQLite URI, which komira does not read")
+        raise _refused(reader, arg, f"has a path that starts with 'file:', a SQLite URI, which komira does not {verb}")
     if "://" in path:
         raise _refused(
-            reader, arg, "names a database file at a URL, and a SQLite file is read from a local path", URL_REFUSED
+            reader, arg, f"names a database file at a URL, and a SQLite file is {verbed} a local path", URL_REFUSED
         )
     return os.path.abspath(path)
 
@@ -258,24 +280,25 @@ def names_postgres(con: object) -> bool:
     return head is not None and _POSTGRES_SCHEME.fullmatch(head.group(1).lower()) is not None
 
 
-def _split_host(hostport: str, reader: str) -> tuple[str, str | None]:
+def _split_host(hostport: str, reader: str, arg: str) -> tuple[str, str | None]:
     """The raw host and the raw port (None when there is none) of `hostport`."""
+    spelling = _pg_spelling(arg)
     if hostport.startswith("["):
         host, close, tail = hostport[1:].partition("]")
         if not close or (tail and not tail.startswith(":")):
             raise _refused(
-                reader, "con", f"has a host that opens a '[' and does not close it before the port: {_PG_SPELLING}"
+                reader, arg, f"has a host that opens a '[' and does not close it before the port: {spelling}"
             )
         return host, tail[1:] if tail else None
     host, colon, port = hostport.rpartition(":")
     if not colon:
         return hostport, None
     if ":" in host:
-        raise _refused(reader, "con", "has a host with a ':' outside brackets: write an IPv6 address as [::1]")
+        raise _refused(reader, arg, "has a host with a ':' outside brackets: write an IPv6 address as [::1]")
     return host, port
 
 
-def parse_postgres_connection(con: str, reader: str) -> PostgresConnection:
+def parse_postgres_connection(con: str, reader: str, arg: str = "con") -> PostgresConnection:
     """The parts of the Postgres connection string `con`: `postgres://`,
     `postgresql://` or `postgresql+<driver>://` (the driver is ignored, in any
     case of the scheme), `<user>:<password>@<host>[:<port>]/<database>` with
@@ -290,61 +313,64 @@ def parse_postgres_connection(con: str, reader: str) -> PostgresConnection:
     that is too long or holds a NUL is `UnsupportedOperation`
     (`DATABASE_LOCATION_REFUSED`, step "bind"); no password is
     `CredentialsError` (`CREDENTIAL_UNBOUND`, step "bind"). No message holds
-    the string, a user or a password."""
+    the string, a user or a password. `arg` is the name of the argument the
+    messages give for the string (`con` for pandas' readers, `connection` and
+    `uri` for polars')."""
+    spelling = _pg_spelling(arg)
     head = _URL_HEAD.fullmatch(con)
     if head is None or _POSTGRES_SCHEME.fullmatch(head.group(1).lower()) is None:
-        raise _refused(reader, "con", f"is not a Postgres URL: {_PG_SPELLING}")
+        raise _refused(reader, arg, f"is not a Postgres URL: {spelling}")
     rest, hash_, _ = head.group(2).partition("#")
     if hash_:
-        raise _refused(reader, "con", "has a fragment: remove it, and write a '#' in the password as %23")
+        raise _refused(reader, arg, "has a fragment: remove it, and write a '#' in the password as %23")
     rest, question, query = rest.partition("?")
     authority, slash, path = rest.partition("/")
     userinfo, at, hostport = authority.rpartition("@")
-    raw_host, raw_port = _split_host(hostport, reader)
-    host = _decode(raw_host, reader, "con")
+    raw_host, raw_port = _split_host(hostport, reader, arg)
+    host = _decode(raw_host, reader, arg)
     if host == "":
-        raise _refused(reader, "con", f"has no host: {_PG_SPELLING}")
+        raise _refused(reader, arg, f"has no host: {spelling}")
     if host.startswith("/"):
         raise _refused(
-            reader, "con", "has a Unix-domain socket as its host, which komira does not read: name a host and a port"
+            reader, arg, "has a Unix-domain socket as its host, which komira does not read: name a host and a port"
         )
     if _SHAPED.search(host):
-        raise _refused(reader, "con", "has a host that holds one of @ / ? # = a space or a control character")
+        raise _refused(reader, arg, "has a host that holds one of @ / ? # = a space or a control character")
     port = _POSTGRES_PORT
     if raw_port is not None:
         if not (raw_port.isascii() and raw_port.isdigit() and 1 <= int(raw_port) <= 65535):
-            raise _refused(reader, "con", "has a port that is not a number from 1 to 65535")
+            raise _refused(reader, arg, "has a port that is not a number from 1 to 65535")
         port = int(raw_port)
     if "/" in path:
-        raise _refused(reader, "con", "has more than one segment after the host: the database name is the only one")
-    database = _decode(path, reader, "con")
+        raise _refused(reader, arg, "has more than one segment after the host: the database name is the only one")
+    database = _decode(path, reader, arg)
     if database == "":
-        raise _refused(reader, "con", f"names no database: {_PG_SPELLING}")
+        raise _refused(reader, arg, f"names no database: {spelling}")
     if _SHAPED.search(database):
-        raise _refused(reader, "con", "has a database name that holds one of @ / ? # = a space or a control character")
+        raise _refused(reader, arg, "has a database name that holds one of @ / ? # = a space or a control character")
     raw_user, _, raw_password = userinfo.partition(":") if at else ("", "", "")
-    user = _decode(raw_user, reader, "con")
+    user = _decode(raw_user, reader, arg)
     if user == "":
-        raise _refused(reader, "con", f"has no user: {_PG_SPELLING}")
-    tls = _sslmode(query, reader) if question else "verify-full"
-    password = _decode(raw_password, reader, "con")
+        raise _refused(reader, arg, f"has no user: {spelling}")
+    tls = _sslmode(query, reader, arg) if question else "verify-full"
+    password = _decode(raw_password, reader, arg)
     if password == "":
         raise _refused(
             reader,
-            "con",
+            arg,
             "has no password, which komira reads from the URL alone (no ~/.pgpass, no environment): "
-            + _PG_SPELLING,
+            + spelling,
             CREDENTIAL_UNBOUND,
             CredentialsError,
         )
     if "\0" in user or "\0" in password:
-        raise _refused(reader, "con", "has a user or password that holds a NUL character")
+        raise _refused(reader, arg, "has a user or password that holds a NUL character")
     if max(len(user.encode("utf-8")), len(password.encode("utf-8"))) > MAX_VALUE_BYTES:
-        raise _refused(reader, "con", f"has a user or password longer than {MAX_VALUE_BYTES} bytes of UTF-8")
+        raise _refused(reader, arg, f"has a user or password longer than {MAX_VALUE_BYTES} bytes of UTF-8")
     return PostgresConnection(host=host, port=port, database=database, user=user, password=password, tls=tls)
 
 
-def _sslmode(query: str, reader: str) -> str:
+def _sslmode(query: str, reader: str, arg: str) -> str:
     """The TLS mode of the query string `query`: `sslmode` is the only option
     read, once, as `verify-full` or `require`; `verify-full` when it is not
     given. A parameter of another name is named by its position (from 1),
@@ -352,23 +378,23 @@ def _sslmode(query: str, reader: str) -> str:
     tls = None
     for position, pair in enumerate(query.split("&"), start=1):
         name, _, value = pair.partition("=")
-        name = _decode(name, reader, "con")
+        name = _decode(name, reader, arg)
         if name == "":
-            raise _refused(reader, "con", "has an empty query parameter: remove it")
+            raise _refused(reader, arg, "has an empty query parameter: remove it")
         if name != "sslmode":
             raise _refused(
                 reader,
-                "con",
+                arg,
                 f"has a query parameter other than sslmode at position {position}, "
                 "which komira does not read on postgres: remove it",
             )
         if tls is not None:
-            raise _refused(reader, "con", "has sslmode more than once: write it once")
-        tls = _decode(value, reader, "con")
+            raise _refused(reader, arg, "has sslmode more than once: write it once")
+        tls = _decode(value, reader, arg)
         if tls not in _TLS_MODES:
             raise _refused(
                 reader,
-                "con",
+                arg,
                 "has an sslmode other than verify-full or require, which komira does not read: "
                 "write sslmode=verify-full (the default) or sslmode=require",
             )
@@ -547,11 +573,7 @@ def query_binding(
     for i, arg in enumerate(args):
         params[f"arg.{i}"] = arg
     if partition is not None:
-        params["partition_column"] = ("str", _utf8(partition.column, "partition_on"))
-        params["partition_num"] = ("i64", partition.num)
-        if partition.range is not None:
-            params["partition_lo"] = ("i64", partition.range[0])
-            params["partition_hi"] = ("i64", partition.range[1])
+        _partition_params(params, partition)
     return _binding(QUERY_KIND_NAME, f"sqlite:{path} query", params, fields)
 
 
@@ -578,13 +600,28 @@ def postgres_table_binding(
     return _binding(POSTGRES_TABLE_KIND_NAME, name, params, fields, conn.credential_name())
 
 
+def _partition_params(params: dict[str, tuple[str, object]], partition: Partition) -> None:
+    params["partition_column"] = ("str", _utf8(partition.column, "partition_on"))
+    params["partition_num"] = ("i64", partition.num)
+    if partition.range is not None:
+        params["partition_lo"] = ("i64", partition.range[0])
+        params["partition_hi"] = ("i64", partition.range[1])
+
+
 def postgres_query_binding(
-    conn: PostgresConnection, query: str, fields: Iterable[plan_pb2.WireField] = ()
+    conn: PostgresConnection,
+    query: str,
+    fields: Iterable[plan_pb2.WireField] = (),
+    *,
+    partition: Partition | None = None,
 ) -> plan_pb2.WireScanBinding:
     """The binding of a read of the query `query` over the database `conn`
-    names, whose columns are `fields` (as `postgres_table_binding`)."""
+    names, whose columns are `fields` (as `postgres_table_binding`), read in
+    the ranges of `partition` when it is given."""
     params = _postgres_params(conn)
     params["query"] = ("str", _utf8(query, "query"))
+    if partition is not None:
+        _partition_params(params, partition)
     return _binding(POSTGRES_QUERY_KIND_NAME, f"{conn.location()} query", params, fields, conn.credential_name())
 
 
@@ -895,3 +932,89 @@ def read_sql_table(
     path = parse_sqlite_connection(con, "read_sql_table")
     session = _session_of(session)
     return _table_frame(session, path, table_name, selected)
+
+
+# ---- the writer ---------------------------------------------------------------------
+
+_IF_EXISTS = {
+    "fail": "create",
+    "replace": "replace",
+    "append": "append",
+    "delete_rows": "delete_rows",
+}
+
+_METHODS = 'use method=None or method="multi"'
+
+
+def to_sql(
+    self: DataFrame,
+    name: str,
+    con: str,
+    *,
+    schema: str | None = None,
+    if_exists: str = "fail",
+    index: bool = True,
+    index_label: object = None,
+    chunksize: int | None = None,
+    dtype: object = None,
+    method: object = None,
+) -> int:
+    """Runs the frame's plan and writes all its rows to the table `name` of the
+    SQLite file `con` names, as pandas' `to_sql`, and returns the number of
+    rows written. `con` is `sqlite:///<path>` (relative to the working
+    directory now), `sqlite:////<absolute path>` or `sqlite://<path>`; a
+    connection object and any other string are `UnsupportedOperation`. The
+    write is one transaction: all the rows or none, and a failed write leaves
+    the table as it was, and removes a file it created. `if_exists` is "fail"
+    (the default: an existing table raises `DatabaseError`,
+    `DATABASE_TABLE_EXISTS`), "replace" (drop the table, then create it),
+    "append" or "delete_rows" (add the rows to the table, or delete its rows
+    first; both create a missing table). The table is created with the SQLite
+    type each column's type is written as. A row a constraint of the table
+    refuses, a column the table lacks and a column type SQLite cannot hold
+    raise `DatabaseError` or `UnsupportedOperation` with the engine's code.
+    `index` is accepted and changes nothing, since a frame has no index, and
+    `chunksize` is accepted and changes nothing but speed. `schema`,
+    `index_label`, `dtype` and a `method` other than None and "multi" raise
+    `UnsupportedOperation`, before the library is called and before any file
+    exists."""
+    _need_str(name, "to_sql name")
+    if name == "":
+        raise unsupported("to_sql", "name", name, "name the table")
+    _utf8(name, "to_sql name")
+    if "\x00" in name:
+        raise unsupported("to_sql", "name", name, "a table name holds no NUL byte")
+    if not isinstance(if_exists, str):
+        raise TypeError(f"to_sql if_exists must be a str, not {type(if_exists).__name__}")
+    if if_exists not in _IF_EXISTS:
+        raise unsupported("to_sql", "if_exists", if_exists, "use 'fail', 'replace', 'append' or 'delete_rows'")
+    if schema is not None:
+        raise unsupported("to_sql", "schema", schema, "SQLite has no schemas: write the table without a schema")
+    if not isinstance(index, bool):
+        raise TypeError(f"to_sql index must be a bool, not {type(index).__name__}")
+    if index_label is not None:
+        raise unsupported(
+            "to_sql", "index_label", index_label, "komira writes no index column, so none has a label: leave it out"
+        )
+    if chunksize is not None:
+        if isinstance(chunksize, bool) or not isinstance(chunksize, int):
+            raise TypeError(f"to_sql chunksize must be a positive int or None, not {type(chunksize).__name__}")
+        if chunksize < 1:
+            raise unsupported("to_sql", "chunksize", chunksize, "pass a positive int or None")
+    if dtype is not None:
+        raise UnsupportedOperation(
+            "to_sql(dtype=...) is not supported: komira writes each column with the SQLite type of its "
+            "own type: cast the column with astype instead"
+        )
+    if callable(method):
+        raise UnsupportedOperation(
+            f"to_sql(method=<{_type_name(method)}>) is not supported: komira runs no Python on the rows "
+            f"it writes: {_METHODS}"
+        )
+    if method is not None and method != "multi":
+        raise unsupported("to_sql", "method", method, _METHODS)
+    path = parse_sqlite_connection(con, "to_sql", writing=True)
+    return write_table(self._session, self._plan, self._sources, path, name, _IF_EXISTS[if_exists])
+
+
+DataFrame.to_sql = to_sql  # type: ignore[attr-defined]

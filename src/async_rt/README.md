@@ -17,7 +17,8 @@ async code is built from, in one package:
   `BCAST_RECV_OK`, `BCAST_RECV_EMPTY`, `BCAST_RECV_CLOSED` or
   `BCAST_RECV_LAGGED`; LAGGED means the subscriber fell more than a ring's
   capacity behind and lost values, and its cursor jumps to the oldest value
-  still held.
+  still held. MPSC's receiver also has one blocking call, `recv_until`,
+  which waits for a value until a time limit read from a `Clock`.
 - `cancellation`: `CancellationToken` (re-exported from
   `async_api.token`, where it is defined; both import paths name the
   same type), a tree of tokens where cancelling a parent cancels every child
@@ -29,13 +30,15 @@ async code is built from, in one package:
   timer wheel; `SleepWheel`, whose `WheelSleeper` is retry's `Sleeper` on
   it), `spawner` (fork-join spawning, join handles, task scopes), `stream`
   (a `Stream[T]` trait and adapters), `morsel` (`MorselPool`) and `runtime`
-  (`PerCoreAsyncRuntime`, `Worker`, `UnixListener` and `UnixStream`, and
-  `submit_blocking` for blocking work on the fixed I/O lane).
-- `work_stealing`: the first pieces of the work-stealing runtime
-  ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)): a task cell whose
-  atomic state word lets any thread wake, cancel or run the task
-  (`TaskRef`, `Notified`), and the `StealableTask` trait a task's body
-  states. There is no runtime on it yet: whoever holds a `Notified` runs it.
+  (`PerCoreAsyncRuntime`, `Worker`, `TcpListener` and `TcpStream` over IPv4
+  and IPv6, `UnixListener` and `UnixStream`, `submit_blocking` for blocking
+  work on the fixed I/O lane, `FixedLane` for named lanes of fixed threads
+  outside a runtime, and `NamedThread`).
+- `work_stealing`: `WorkStealingRuntime`, unpinned workers that steal work,
+  for a service that shares its host
+  ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)); its tasks
+  (`StealableTask`, `TaskRef`, `Notified`) only yield or finish yet. Also its
+  queues (`LocalQueue`, `Stealer`, `GlobalQueue`) and `WorkStealingMetrics`.
 - `errors`: `IoError`, `AsyncError`, `CancelledError`, `TimeoutError`,
   `ChannelClosed`.
 
@@ -159,7 +162,12 @@ sent bytes the peer has not taken yet (0 once they reached its socket):
 from std.testing import assert_equal, assert_false, assert_true
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.socket_io import try_send
-from async_rt.reactor.socket_setup import close_fd, socket_unsent_bytes, wait_readable
+from async_rt.reactor.socket_setup import (
+    close_fd,
+    shutdown_write,
+    socket_unsent_bytes,
+    wait_readable,
+)
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.tcp_stream import TcpListener, TcpStream
 
@@ -179,8 +187,56 @@ def main() raises:
     var byte = List[UInt8](length=1, fill=UInt8(120))
     _ = try_send(client_fd, Span(byte))
     assert_true(wait_readable(server_fd, Int32(-1), -1))  # the byte arrived
+    # shutdown_write ends what one end sends (SHUT_WR, from <sys/socket.h>),
+    # and the other end reads an end of stream:
+    assert_false(wait_readable(client_fd, Int32(-1), 0))
+    shutdown_write(server_fd)
+    assert_true(wait_readable(client_fd, Int32(-1), -1))
     close_fd(server_fd)
     close_fd(client_fd)
+```
+
+IPv6 TCP (`runtime/tcp_stream.mojo` over `reactor/socket_setup.mojo`): an
+address is its 16 bytes in network order (`inet6_loopback()` is `::1`);
+`TcpListener.bind_v6` and `TcpStream.connect_v6` are `bind` and `connect` on
+an AF_INET6 socket, with the same deadline and errors. `sockaddr_in6_bytes`
+lays out the `sockaddr_in6` they pass, and `socket_tcp6_nonblocking` and
+`bind_inet6` are the steps of `bind_v6`:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.socket_setup import (
+    bind_inet6,
+    close_fd,
+    getsockname_port,
+    inet6_loopback,
+    sockaddr_in6_bytes,
+    socket_tcp6_nonblocking,
+)
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.tcp_stream import TcpListener, TcpStream
+
+
+def main() raises:
+    var sa = sockaddr_in6_bytes(inet6_loopback(), UInt16(443))
+    assert_equal(Int(sa[3]), 0xBB)  # the port, network order
+    assert_equal(Int(sa[23]), 1)  # the last address byte of ::1
+
+    var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var listener = TcpListener.bind_v6(inet6_loopback(), port=UInt16(0), backlog=Int32(1))
+    var client = TcpStream.connect_v6[NoopSink](reactor, inet6_loopback(), listener.local_port())
+    var server = listener.accept[NoopSink](reactor)
+    _ = server^
+    _ = client^
+    _ = listener^
+    _ = rt^
+
+    var fd = socket_tcp6_nonblocking()
+    bind_inet6(fd, inet6_loopback(), UInt16(0))
+    assert_true(getsockname_port(fd) > UInt16(0))
+    close_fd(fd)
 ```
 
 Reading the errno of a retried non-blocking connect by the platform's own
@@ -261,7 +317,10 @@ from async_rt.runtime.io_lane import (
     IoWork,
     submit_blocking,
 )
-from async_rt.runtime.runtime import PLACEMENT_FIXED, PerCoreAsyncRuntime
+from async_rt.runtime.runtime import (
+    PLACEMENT_FIXED,
+    PerCoreAsyncRuntime,
+)
 
 
 struct Stat(IoWork):
@@ -331,12 +390,149 @@ def main() raises:
     _ = sleeper^
 ```
 
+A receive with a time limit (`channel/mpsc.mojo`): `recv_until(clock,
+deadline_ns)` returns a value as soon as one is in the ring, "closed" once the
+sender closed and the ring is empty, and "empty" when `clock` reached the limit
+first. A send or a close ends the wait; on a `ManualClock` the machine's time
+passing never does, only the clock reaching the limit:
+
+```mojo module
+from std.testing import assert_equal
+from clock import ManualClock
+from async_rt.channel.mpsc import channel as mpsc_channel
+from async_rt.channel.spsc import TRY_RECV_EMPTY, TRY_RECV_OK
+
+
+def main() raises:
+    var pair = mpsc_channel[Int](capacity=UInt(4))
+    var tx = pair.take_sender()
+    var rx = pair.take_receiver()
+    var clock = ManualClock(start_ns=UInt64(1_000))
+    assert_equal(rx.recv_until(clock, UInt64(1_000)).status, TRY_RECV_EMPTY)  # the limit has come
+    _ = tx.try_send(5)
+    var got = rx.recv_until(clock, UInt64(2_000))  # a value is there: at once
+    assert_equal(got.status, TRY_RECV_OK)
+    assert_equal(got.take_value(), 5)
+```
+
+A long-lived thread with a name (`runtime/named_thread.mojo`): `NamedThread`
+starts one thread that runs its body's `run` once, under a name of at most 15
+bytes that the system reports for it (`current_thread_name`). `join` waits for
+`run` to return and hands the body back, or raises what `run` raised; a handle
+dropped without `join` leaves its thread running to its end:
+
+```mojo module
+from std.testing import assert_equal
+
+from async_rt.runtime.named_thread import (
+    NamedThread,
+    ThreadBody,
+    current_thread_name,
+)
+
+
+struct Lifecycle(ThreadBody):
+    var steps: Int
+    var ran_on: String
+
+    def __init__(out self):
+        self.steps = 0
+        self.ran_on = String()
+
+    def run(mut self) raises:
+        self.ran_on = current_thread_name()
+        for _ in range(3):
+            self.steps += 1  # one order or step of the worker
+
+
+def main() raises:
+    var worker = NamedThread[Lifecycle]("js-lifecycle", Lifecycle())
+    assert_equal(worker.name(), "js-lifecycle")
+    var body = worker.join()  # waits until `run` returned
+    assert_equal(body.steps, 3)
+    assert_equal(body.ran_on, "js-lifecycle")
+```
+
+Named lanes of fixed threads (`runtime/fixed_lane.mojo`), one per kind of call,
+so a call that hangs in one lane never delays another: `FixedLane(name,
+threads, queue_capacity)` starts exactly `threads` threads named `name`, with
+one bounded queue (a power of two), and never adds one. `submit(work,
+deadline_ns)` returns at once with a `LaneCall`, or the work handed back when
+the queue is full. The deadline is on the caller's own clock: `poll(now_ns)`
+answers `LANE_ANSWERED`, `LANE_FAILED` (`run` raised), `LANE_LATE` (no answer
+by the deadline) or `LANE_WAITING`, and `wait(clock)` waits until one of the
+first three:
+
+```mojo module
+from std.testing import assert_equal
+
+from clock import MonotonicClock
+from async_rt.runtime.fixed_lane import (
+    FixedLane,
+    LANE_ANSWERED,
+    LANE_SUBMIT_OK,
+)
+from async_rt.runtime.io_lane import IoWork
+
+
+struct Lookup(IoWork):
+    var path: String
+    var size: Int
+
+    def __init__(out self, path: String):
+        self.path = path
+        self.size = -1
+
+    def run(mut self) raises:
+        self.size = self.path.byte_length()  # a call that may block (`stat`) goes here
+
+
+def main() raises:
+    var lookups = FixedLane[Lookup]("js-lookups", threads=80, queue_capacity=128)
+    assert_equal(lookups.thread_count(), 80)
+    var sub = lookups.submit(Lookup("jobs/7/root"), deadline_ns=UInt64.MAX)
+    assert_equal(sub.status, LANE_SUBMIT_OK)
+    var call = sub.take_call()
+    assert_equal(call.deadline_ns(), UInt64.MAX)  # the deadline given to submit
+    assert_equal(call.wait(MonotonicClock()), LANE_ANSWERED)
+    assert_equal(call.take_work().size, 11)
+    assert_equal(call.poll(UInt64(0)), LANE_ANSWERED)  # an answer stays an answer
+    assert_equal(lookups.thread_count(), 80)  # still the threads it started with
+```
+
+One flag per signal (`reactor/graceful_shutdown.mojo` over its signal shim):
+SIGTERM, SIGINT and SIGHUP each set a flag of their own, which never clears.
+`shutdown_requested` is still SIGTERM or SIGINT. SIGHUP is caught only once
+`install_sighup_handler` ran; until then it ends the process:
+
+```mojo module
+from std.testing import assert_false, assert_true
+from async_rt.reactor.graceful_shutdown import (
+    install_sighup_handler,
+    sighup_received,
+    sigint_received,
+    sigterm_received,
+)
+
+
+def main() raises:
+    assert_true(install_sighup_handler())
+    assert_false(sighup_received())  # no hangup yet
+    assert_false(sigint_received())
+    assert_false(sigterm_received())
+```
+
 A work-stealing task, run by hand: a wake hands back the queue reference
 (`Notified`) only when the task was idle, and a run of it returns the
 reference again when the task must go back on a queue:
 
 ```mojo module
-from std.testing import assert_equal, assert_false, assert_true
+from std.testing import (
+    assert_equal,
+    assert_false,
+    assert_true,
+)
+from async_rt.work_stealing.step_io import StepIo
 from async_rt.work_stealing.task_cell import (
     OUTCOME_DONE,
     StealableTask,
@@ -351,7 +547,7 @@ struct Countdown(StealableTask):
     def __init__(out self, left: Int):
         self.left = left
 
-    def step(mut self) -> TaskStep[String]:
+    def step(mut self, mut io: StepIo) -> TaskStep[String]:
         self.left -= 1
         if self.left > 0:
             return TaskStep[String].yielded()
@@ -371,4 +567,411 @@ def main() raises:
     var outcome = finished.take()
     assert_equal(outcome.kind(), OUTCOME_DONE)
     assert_equal(outcome.take_value(), "lift-off")
+```
+
+The queues of a work-stealing worker, filled and emptied by hand. A push
+never fails: the LIFO slot hands its task on to the ring, and a full ring
+hands half of itself to the global queue. A steal takes the older half of
+another worker's ring and never its LIFO slot:
+
+```mojo module
+from std.testing import (
+    assert_equal,
+    assert_false,
+    assert_true,
+)
+from async_rt.work_stealing.global_queue import GlobalQueue
+from async_rt.work_stealing.local_queue import (
+    LOCAL_RING_CAPACITY,
+    LocalQueue,
+)
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import (
+    Notified,
+    StealableTask,
+    TaskRef,
+    TaskStep,
+)
+
+struct Job(StealableTask):
+    comptime Output = Int
+    var n: Int
+
+    def __init__(out self, n: Int):
+        self.n = n
+
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
+        return TaskStep[Int].done(self.n)
+
+
+def queued(n: Int) -> Notified[Job]:
+    var task = TaskRef[Job].new(Job(n))
+    var woken = task.wake()
+    return woken.take()
+
+
+def main() raises:
+    var global_q = GlobalQueue[Job]()  # clone() gives each thread a handle
+    var mine = LocalQueue[Job]()
+    for n in range(4):
+        mine.push_back(queued(n), global_q)  # the back of my ring
+    assert_false(mine.push_lifo(queued(4), global_q))  # the slot was empty
+    assert_equal(mine.len(), 4)  # the LIFO slot is not in the ring
+    assert_equal(mine.remaining_slots(), LOCAL_RING_CAPACITY - 4)
+
+    var theirs = LocalQueue[Job]()  # another worker's queues
+    var stealer = mine.stealer()  # a handle for the other worker
+    var stolen = stealer.steal_into(theirs)  # half: tasks 0 and 1
+    assert_equal(theirs.len(), 1)  # task 1 runs now, task 0 waits
+    assert_equal(stealer.len(), 2)  # tasks 2 and 3 are left
+    var waiting = theirs.pop()  # task 0, from the front of their ring
+    assert_false(Bool(waiting.take().run()))  # done: off every queue
+
+    var outside = global_q.clone()  # the handle of a thread outside
+    outside.push(queued(5))  # a wake from outside a worker
+    outside.push(queued(6))
+    var first = global_q.pop()  # task 5: the queue is FIFO
+    assert_false(Bool(first.take().run()))
+    var pulled = mine.pull_from(global_q, 8)  # task 6; at most 8 at once
+    assert_equal(global_q.len(), 0)
+    assert_false(Bool(pulled.take().run()))
+    assert_false(Bool(stolen.take().run()))
+    var next = mine.pop_lifo()  # task 4
+    assert_false(Bool(next.take().run()))
+```
+
+A runtime is never started on a thread that drives one. A thread that drives
+a runtime marks itself with `mark_thread_drives_runtime()` (the workers of
+`WorkStealingRuntime` do; `PerCoreAsyncRuntime`'s do not yet, because an engine
+scan of S3 objects still builds a `BlockingRuntime` on a worker); on a marked
+thread, building a `BlockingRuntime` or calling `block_on` raises
+`NestedRuntimeError` instead of blocking the worker and every task queued behind
+it.
+`refuse_nested_runtime(call)` is the check itself. A program's thread starts
+unmarked and keeps a mark until it ends, so this example marks its own thread
+last:
+
+```mojo module
+from std.testing import (
+    assert_equal,
+    assert_false,
+    assert_true,
+)
+from async_rt.runtime.nested_runtime import (
+    mark_thread_drives_runtime,
+    refuse_nested_runtime,
+    thread_drives_runtime,
+)
+
+
+def attempt(call: String) -> String:
+    """`returned`, or the text of the NestedRuntimeError it raised."""
+    try:
+        refuse_nested_runtime(call)
+    except e:
+        return String(e)
+    return String("returned")
+
+
+def main() raises:
+    assert_false(thread_drives_runtime())
+    assert_equal(attempt("BlockingRuntime"), "returned")  # no runtime here
+    mark_thread_drives_runtime()  # the mark a worker is meant to set
+    assert_true(thread_drives_runtime())
+    var expected = String("NestedRuntimeError: block_on: ")
+    expected += "cannot start a runtime on a thread that drives one"
+    assert_equal(attempt("block_on"), expected)
+```
+
+A `WorkStealingRuntime` runs tasks of one body type on its workers. A spawn
+past `max_tasks` live tasks raises `TaskLimitError` at once; a join waits, on
+a thread outside the runtime, for the task's outcome. Shutting the runtime
+down (or dropping it) ends every task that has not finished CANCELLED:
+
+```mojo module
+from std.testing import assert_equal
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import (
+    OUTCOME_CANCELLED,
+    StealableTask,
+    TaskStep,
+)
+
+struct Job(StealableTask):
+    comptime Output = Int
+    var n: Int
+
+    def __init__(out self, n: Int):
+        self.n = n
+
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
+        if self.n < 0:
+            return TaskStep[Int].parked()  # nothing wakes it in this example
+        if self.n > 0:
+            self.n -= 1
+            return TaskStep[Int].yielded()  # any worker may run the next step
+        return TaskStep[Int].done(42)
+
+
+def main() raises:
+    var rt = WorkStealingRuntime[Job](
+        WorkStealingConfig(
+            max_registrations=8, max_tasks=2, worker_threads=Optional[Int](2)
+        )
+    )
+    var quick = rt.spawn(Job(3))
+    var answer = quick^.join()
+    assert_equal(answer.take_value(), 42)
+    var stuck = rt.spawn(Job(-1))
+    var also_stuck = rt.spawn(Job(-1))
+    var refused = String()
+    try:
+        _ = rt.spawn(Job(0))
+    except e:
+        refused = String(e)
+    assert_equal(
+        refused, "work-stealing runtime: task limit reached (max_tasks=2)"
+    )
+    assert_equal(rt.metrics().live_tasks, 2)
+    rt.signal_shutdown_all()  # dropping `rt` does the same
+    assert_equal(stuck^.join().kind(), OUTCOME_CANCELLED)
+    assert_equal(also_stuck^.join().kind(), OUTCOME_CANCELLED)
+```
+
+The runtime conforms to `Runtime`: `worker_count` is fixed at start,
+`poll_completions` polls the shared reactor once if no worker holds its
+driver (with nothing registered it finds no event), and the timer calls move
+and read the runtime's one timer wheel, which never moves back. `is_finished` asks whether
+a join would return at once. `metrics()` gives each worker a histogram of how
+long its tasks waited on a queue, bucketed by `ready_wait_bucket`:
+
+```mojo module
+from std.testing import assert_equal, assert_false
+from async_rt.work_stealing.metrics import READY_WAIT_BUCKETS, ready_wait_bucket
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import (
+    OUTCOME_CANCELLED,
+    StealableTask,
+    TaskStep,
+)
+
+struct Wait(StealableTask):
+    comptime Output = Int
+    var id: Int
+
+    def __init__(out self, id: Int):
+        self.id = id
+
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
+        return TaskStep[Int].parked()  # nothing wakes it in this example
+
+
+def main() raises:
+    var rt = WorkStealingRuntime[Wait](
+        WorkStealingConfig(
+            max_registrations=8, max_tasks=4, worker_threads=Optional[Int](3)
+        )
+    )
+    assert_equal(rt.worker_count(), 3)
+    assert_equal(rt.poll_completions(0, Int32(0)), 0)  # nothing registered
+    var start = rt.timer_now_ns(0)  # the time the runtime started
+    rt.timer_advance(0, start + Int64(1000))
+    assert_equal(rt.timer_now_ns(0), start + Int64(1000))
+
+    var waiting = rt.spawn(Wait(1))
+    assert_false(waiting.is_finished())
+
+    # A wait of 1000 ns lands in bucket 9 (512 to 1023 ns).
+    assert_equal(ready_wait_bucket(UInt64(1000)), 9)
+    var m = rt.metrics()
+    assert_equal(len(m.workers), 3)
+    assert_equal(len(m.workers[0].ready_wait_ns), READY_WAIT_BUCKETS)
+
+    rt.signal_shutdown_all()
+    assert_equal(waiting^.join().kind(), OUTCOME_CANCELLED)
+```
+
+A work-stealing task does I/O through the runtime's shared reactor. A
+`Registration` (from `rt.reactor().register(fd)`) owns one descriptor's
+entry in the reactor's registration table; the task tries the read, and on
+EAGAIN parks in the entry's waiter field. Whichever worker holds the driver
+reads the edge and wakes the task, and any worker may run its next step. A
+park that finds an edge came since the read refuses, and the step reads
+again. Each read that finds data spends one unit of the step's budget
+(`COOP_BUDGET`, 128); once it is spent, a read reports `IO_YIELD` and the
+step yields. A cancel ends a parked task; a full table refuses a
+registration by name:
+
+```mojo module
+from std.testing import assert_equal
+from libc.unix_socket import unix_socketpair
+from async_rt.reactor.socket_io import try_io_write
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.shared_reactor import (
+    IO_READY,
+    IO_WOULD_BLOCK,
+    IO_YIELD,
+    Registration,
+    RegistrationLimitError,
+    SharedReactor,
+)
+from async_rt.work_stealing.step_io import COOP_BUDGET, StepIo
+from async_rt.work_stealing.task_cell import (
+    OUTCOME_CANCELLED,
+    StealableTask,
+    TaskStep,
+)
+
+struct Reader(StealableTask):
+    comptime Output = Int
+    var reg: Registration
+    var want: Int
+    var got: Int
+    var buf: List[UInt8]
+
+    def __init__(out self, var reg: Registration, want: Int):
+        self.reg = reg^
+        self.want = want
+        self.got = 0
+        self.buf = List[UInt8](length=64, fill=UInt8(0))
+
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
+        while self.got < self.want:
+            var attempt = self.reg.try_read(io, Span(self.buf))
+            if attempt.kind() == IO_READY:
+                if attempt.bytes() == 0:
+                    return TaskStep[Int].error(String("the peer closed"))
+                self.got += attempt.bytes()
+            elif attempt.kind() == IO_YIELD:
+                return TaskStep[Int].yielded()  # the budget is spent
+            elif attempt.kind() == IO_WOULD_BLOCK:
+                if self.reg.park_read(io, attempt):
+                    return TaskStep[Int].parked()  # the next edge wakes it
+                # an edge came since the read: read again
+            else:
+                return TaskStep[Int].error(
+                    String("read failed, errno ") + String(attempt.errno())
+                )
+        return TaskStep[Int].done(self.got)
+
+
+def main() raises:
+    assert_equal(COOP_BUDGET, 128)
+    assert_equal(StepIo().budget(), COOP_BUDGET)
+    var rt = WorkStealingRuntime[Reader](
+        WorkStealingConfig(
+            max_registrations=4, max_tasks=4, worker_threads=Optional[Int](2)
+        )
+    )
+    var reactor = rt.reactor()
+    var pair = unix_socketpair()
+    var reader = rt.spawn(Reader(reactor.register(pair.first.raw()), want=200))
+    var bytes = List[UInt8](length=200, fill=UInt8(7))
+    _ = try_io_write(pair.second.raw(), Span(bytes))
+    var read = reader^.join()
+    assert_equal(read.take_value(), 200)
+
+    var quiet = unix_socketpair()  # nothing is ever written to it
+    var parked = rt.spawn(Reader(reactor.register(quiet.first.raw()), want=1))
+    parked.cancel()  # from this thread; the task ends with no further step
+    assert_equal(parked^.join().kind(), OUTCOME_CANCELLED)
+    assert_equal(rt.metrics().workers[0].budget_yields, 0)
+    _ = rt^  # every task's body, and with it its registration, is dropped
+
+    var small = SharedReactor(max_registrations=1)
+    var taken = small.register(pair.second.raw())
+    var refused = String()
+    try:
+        _ = small.register(quiet.second.raw())
+    except e:
+        refused = String(e)
+    assert_equal(refused, String(RegistrationLimitError(1)))
+    _ = taken^  # drop a registration before its descriptor closes
+    _ = pair^
+    _ = quiet^
+```
+
+A task waits for a deadline on a `Timer` of the shared reactor: it takes an
+entry of the registration table, so timers and registrations share
+`max_registrations`. The task parks on the timer, and whichever worker holds
+the driver fires it, in a wait that lasts until the next deadline or in the
+maintenance poll of a busy worker; a deadline that has passed fires at the
+next turn. `timer_advance` moves the wheel's time by hand. Dropping a timer
+takes it off the wheel: its task is not woken by it after that.
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from clock.clock import now_ns
+from async_rt.runtime.wake_primitives import cpu_pause
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.shared_reactor import SharedReactor
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import StealableTask, TaskStep
+from async_rt.work_stealing.timers import Timer
+
+struct Nap(StealableTask):
+    comptime Output = Int
+    var reactor: SharedReactor
+    var after_ns: Int64
+    var timer: Optional[Timer]
+    var steps: Int
+
+    def __init__(out self, reactor: SharedReactor, after_ns: Int64):
+        self.reactor = reactor.clone()
+        self.after_ns = after_ns
+        self.timer = Optional[Timer]()
+        self.steps = 0
+
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
+        self.steps += 1
+        if not self.timer:
+            var deadline = Int64(now_ns()) + self.after_ns
+            try:
+                self.timer = Optional[Timer](Timer(self.reactor, deadline_ns=deadline))
+            except e:
+                return TaskStep[Int].error(String(e))  # the table is full
+        if self.timer.value().park(io):
+            return TaskStep[Int].parked()  # the turn that fires it wakes the task
+        return TaskStep[Int].done(self.steps)  # it has fired
+
+
+def main() raises:
+    var rt = WorkStealingRuntime[Nap](
+        WorkStealingConfig(
+            max_registrations=4, max_tasks=4, worker_threads=Optional[Int](2)
+        )
+    )
+    var reactor = rt.reactor()
+    var hour = Int64(3_600_000_000_000)
+    var long = rt.spawn(Nap(reactor, after_ns=hour))
+    while rt.metrics().registrations != 1:  # its step has set its timer
+        cpu_pause()
+    while rt.metrics().parked_workers != 2:  # and has returned: it is parked
+        cpu_pause()
+
+    var short = rt.spawn(Nap(reactor, after_ns=Int64(2_000_000)))  # 2 ms
+    var napped = short^.join()
+    var steps = napped.take_value()
+    # It parked once and the driver fired it: 2 steps; or its thread was held
+    # past the deadline before the park, which then found it fired: 1.
+    assert_true(steps == 1 or steps == 2)
+
+    rt.timer_advance(0, rt.timer_now_ns(0) + 2 * hour)  # no one waits an hour
+    var woke = long^.join()
+    assert_equal(woke.take_value(), 2)
+    _ = rt^  # keep the runtime alive until the joins have returned
 ```

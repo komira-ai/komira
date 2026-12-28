@@ -109,6 +109,7 @@ runs only at a **terminal**:
 |---|---|---|
 | run, and return the rows as a `Result` | `DataFrame.materialize()` | `LazyFrame.collect()` |
 | run, and write the rows to a file | `to_parquet`, `to_csv`, `to_json(orient="records", lines=True)` | `sink_parquet`, `sink_csv`, `sink_ndjson` |
+| run, and write the rows to a database table | `to_sql` | |
 | render the plan without running it | `explain()` | `explain()` |
 
 - **Each skin has one verb that runs a frame, and it returns `Result`**, the class `sql()` returns. A
@@ -133,6 +134,12 @@ runs only at a **terminal**:
   `Series` aggregate works inside `assign`, inside `df[...]` and inside `agg`. The number comes from a
   terminal: `df.agg(total=("v", "sum")).materialize()`. This is a departure from pandas (section 8,
   ruling 1).
+  The exceptions are the Series statistics `median()`, `quantile(q)`, `std(ddof=1)` and
+  `var(ddof=1)`: pandas gives a number, so each runs a one-row aggregate (`median`, `quantile_cont`,
+  `stddev_samp` or `stddev_pop`, `var_samp` or `var_pop`) over the Series' frame at once and returns a
+  Python float (NaN when there is no answer, as for a Series with no values). `quantile` takes one
+  `q` in [0, 1] and `interpolation="linear"`; `std` and `var` take `ddof` 0 or 1. A list of fractions,
+  another interpolation, another `ddof` and `skipna=False` are refused by name.
 - **`explain()` returns the engine's render of the plan** (`komira_plan_render`) as text. No SQL text
   exists anywhere on this path (section 3).
 - **The schema is known at every step.** A reader reads the file's schema when it is called, through
@@ -320,12 +327,15 @@ The rules that follow from this:
   With no order, they raise `UnsupportedOperation`. The verbs are `cumsum` and `cum_sum`, `cum_count`,
   `cummin`/`cum_min`, `cummax`/`cum_max`, `rolling`, `rolling_*`, `shift` (both), `diff` (both) and
   `pct_change` (pandas).
-- `rank` orders by the ranked values. `method="min"` and `method="dense"` are supported. `method="first"`
-  (pandas) and `method="ordinal"` (polars) break ties by row order, so they are refused. pandas'
-  default `method="average"` and `method="max"` have no plan function yet, so the pandas skin refuses
-  them. The polars skin builds both from plan functions: `"max"` is the count of the values less the
-  descending `RANK`, plus 1, and `"average"` is the mean of the `"min"` and `"max"` ranks. A null
-  ranks null in the polars skin, as in polars.
+- `rank` orders by the ranked values. `method="min"` is `RANK` and `method="dense"` is `DENSE_RANK`.
+  `"max"` is `"min"` plus the count of rows with an equal value, less 1, and `"average"` is the mean
+  of the `"min"` and `"max"` ranks. `method="first"` (pandas) and `method="ordinal"` (polars) are
+  `ROW_NUMBER` ordered by the value, with ties broken by the order the frame is sorted in (or
+  `over(order_by=...)` in polars), as pandas breaks them by order of appearance. They are refused on
+  a frame with no order. pandas' `pct=True` divides each rank by the partition's count of non-missing
+  values (`na_option="keep"`), by its row count (`"top"` and `"bottom"`), or, for `"dense"`, by the
+  number of distinct values ranked. polars has no `pct`. A null ranks null under `na_option="keep"`
+  in the pandas skin and in the polars skin, as in each library.
 - **Ties picked by row order.** pandas `drop_duplicates(subset=...)` and `nlargest`/`nsmallest`, and
   polars `unique(subset=...)` and `top_k`/`bottom_k`, choose which of several tied rows to return.
   - The library's default choice is accepted, and the skin returns any one of the tied rows. This is a

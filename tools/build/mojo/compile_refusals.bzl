@@ -14,7 +14,9 @@ of the fixture, through the compile wrapper (`mojo_compile_cmd`: the hermetic
 environment and the compile watchdog), run by the Zig tool
 tools/mojo_compile_refusals.zig. The fixture and `srcs` are staged at their
 paths in the package, and that tree is on `-I`, so a fixture imports a module
-of `srcs` by its name. The action passes only when the compiler refuses the
+of `srcs` by its name. `deps` are Mojo libraries the fixtures import: the full
+transitive closure of their packages is on `-I` too, one directory per
+`.mojoc`, as on a mojo_binary's compile. The action passes only when the compiler refuses the
 fixture and its output holds the fixture's message byte for byte; a fixture
 that compiles, a refusal with another message, a compile the watchdog stopped
 (exit 124), a compiler crash and a failure of the wrapper each fail it, naming
@@ -26,8 +28,8 @@ package of fixtures builds green in the pull request's check. The rule's own
 negative case, a fixture that compiles, is tests//negative/mojo_compile_refusals.
 """
 
-load(":compile.bzl", "mojo_compile_cmd")
-load(":providers.bzl", "MojoToolchainInfo")
+load(":compile.bzl", "dep_closure", "mojo_compile_cmd")
+load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "MojoToolchainInfo")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/bench_salt:bench_salt.bzl", "salted")
 
@@ -36,6 +38,10 @@ def _impl(ctx):
     if not ctx.attrs.fixtures:
         fail("mojo_compile_refusals {}: `fixtures` is empty; a target that checks nothing would build green".format(label))
     tc = ctx.attrs.toolchain[MojoToolchainInfo]
+    for d in ctx.attrs.deps:
+        if MojoInfo not in d:
+            fail("mojo_compile_refusals {}: dep {} is not a Mojo library (it provides no MojoInfo)".format(label, d.label.raw_target()))
+    closure = ctx.actions.tset(MojoPkgTSet, children = dep_closure(ctx))
     srcs = {s.short_path: s for s in ctx.attrs.srcs}
     outs = []
     for i in range(len(ctx.attrs.fixtures)):
@@ -67,6 +73,7 @@ def _impl(ctx):
                     "object",
                     "--target-cpu",
                     tc.target_cpu,
+                    closure.project_as_args("include"),
                     cmd_args(staged, format = "-I{}"),
                     staged.project(f.short_path),
                 ]),
@@ -82,6 +89,7 @@ _mojo_compile_refusals_rule = rule(
     impl = _impl,
     doc = "Mojo programs that must not compile: each fixture is compiled in an action that passes only when the compiler refuses it with its message. See compile_refusals.bzl.",
     attrs = {
+        "deps": attrs.list(attrs.dep(), default = [], doc = "Mojo libraries the fixtures import; their full closure is on `-I`."),
         "fixtures": attrs.list(attrs.source(), doc = "The programs, one action each; the macro takes them as the keys of a dict."),
         "messages": attrs.list(attrs.string(), doc = "The text each fixture's refusal must hold, in the order of `fixtures`."),
         "srcs": attrs.list(attrs.source(), default = [], doc = "Modules the fixtures import, staged beside them."),

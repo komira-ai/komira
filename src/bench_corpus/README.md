@@ -11,7 +11,7 @@ The TPC-H suite follows the TPC-H specification. Its fair-use statement is: **"d
 | `tpch` | `q1` .. `q22` | `tpch`: the eight TPC-H tables, 61 columns, with the types of the specification (`DECIMAL(15,2)`, `DATE`) | the specification's text with the validation-run parameters |
 | `h2o` | `q1` .. `q10` (groupby), `j1` .. `j5` (join) | `h2o_groupby`: table `x`; `h2o_join`: tables `x`, `small`, `medium`, `big` | the benchmark's DuckDB script, with the table name `x` |
 
-```mojo
+```mojo module
 from bench_corpus import (
     DATASET_H2O_JOIN,
     DATASET_TPCH,
@@ -29,41 +29,43 @@ from bench_corpus import (
 )
 from std.testing import assert_equal, assert_true
 
-# The suites and their ids.
-var ids = suite_ids()
-assert_equal(len(ids), 2)
-assert_equal(ids[0], SUITE_TPCH)
-assert_equal(ids[1], SUITE_H2O)
-var all_suites = suites()
-assert_equal(len(all_suites[0].queries), 22)
-assert_equal(len(all_suites[1].queries), 15)
 
-# One query: its key, the dataset it reads, its text and the hash of the text.
-var q6 = find_query("tpch/q6")
-assert_equal(q6.key(), "tpch/q6")
-assert_equal(q6.dataset, DATASET_TPCH)
-assert_true(q6.text.startswith("select\n  sum(l_extendedprice * l_discount)"))
-assert_equal(q6.sha256(), sha256_hex(q6.text))
-assert_equal(q6.sha256().byte_length(), 64)
-assert_equal(suite("tpch").query("q6").sha256(), q6.sha256())
-assert_equal(find_query("h2o/j2").dataset, DATASET_H2O_JOIN)
+def main() raises:
+    # The suites and their ids.
+    var ids = suite_ids()
+    assert_equal(len(ids), 2)
+    assert_equal(ids[0], SUITE_TPCH)
+    assert_equal(ids[1], SUITE_H2O)
+    var all_suites = suites()
+    assert_equal(len(all_suites[0].queries), 22)
+    assert_equal(len(all_suites[1].queries), 15)
 
-# One suite: its hash covers every id and every text, in order.
-var tpch = suite("tpch")
-assert_equal(tpch.sha256().byte_length(), 64)
-assert_equal(tpch.notice, TPCH_NOTICE)
-assert_equal(tpch.notice, "derived from TPC-H; not comparable to published TPC-H results")
-assert_equal(tpch.title, "TPC-H, 22 queries, validation parameters")
+    # One query: its key, the dataset it reads, its text and the hash of the text.
+    var q6 = find_query("tpch/q6")
+    assert_equal(q6.key(), "tpch/q6")
+    assert_equal(q6.dataset, DATASET_TPCH)
+    assert_true(q6.text.startswith("select\n  sum(l_extendedprice * l_discount)"))
+    assert_equal(q6.sha256(), sha256_hex(q6.text))
+    assert_equal(q6.sha256().byte_length(), 64)
+    assert_equal(suite("tpch").query("q6").sha256(), q6.sha256())
+    assert_equal(find_query("h2o/j2").dataset, DATASET_H2O_JOIN)
 
-# The dataset a suite expects: tables, columns and types, as DDL.
-assert_equal(len(dataset_names()), 3)
-var x = dataset("h2o_groupby")
-assert_equal(x.table("x").columns[0].name, "id1")
-assert_equal(x.sha256().byte_length(), 64)
+    # One suite: its hash covers every id and every text, in order.
+    var tpch = suite("tpch")
+    assert_equal(tpch.sha256().byte_length(), 64)
+    assert_equal(tpch.notice, TPCH_NOTICE)
+    assert_equal(tpch.notice, "derived from TPC-H; not comparable to published TPC-H results")
+    assert_equal(tpch.title, "TPC-H, 22 queries, validation parameters")
 
-# Query 11 holds the fraction of scale factor 1; other scale factors divide it.
-assert_equal(tpch_q11_at_scale(1), suite("tpch").query("q11").text)
-assert_true(tpch_q11_at_scale(10).find("* 0.0000100000") >= 0)
+    # The dataset a suite expects: tables, columns and types, as DDL.
+    assert_equal(len(dataset_names()), 3)
+    var x = dataset("h2o_groupby")
+    assert_equal(x.table("x").columns[0].name, "id1")
+    assert_equal(x.sha256().byte_length(), 64)
+
+    # Query 11 holds the fraction of scale factor 1; other scale factors divide it.
+    assert_equal(tpch_q11_at_scale(1), suite("tpch").query("q11").text)
+    assert_true(tpch_q11_at_scale(10).find("* 0.0000100000") >= 0)
 ```
 
 ## The text

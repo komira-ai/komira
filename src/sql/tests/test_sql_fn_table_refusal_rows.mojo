@@ -16,6 +16,7 @@
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from sql.sql_fn_table import (
+    FNK_NONE,
     FNK_REFUSED,
     FN_ARITY_OWN,
     FN_ARITY_UNBOUNDED,
@@ -41,7 +42,6 @@ from sql.sql_fn_table import (
     _R_CLOCK,
     _R_CODEPOINT,
     _R_DATEMINT,
-    _R_DATENAME,
     _R_DUCKINTERNAL,
     _R_ENUMT,
     _R_EPOCHCONV,
@@ -197,7 +197,7 @@ def test_refusal_families_1() raises:
     _refused(
         _R_AGGQUANTILE,
         [
-            "quantile", "quantile_cont", "quantile_disc",
+            "quantile", "quantile_disc",
         ],
     )
 
@@ -428,12 +428,6 @@ def test_refusal_families_4() raises:
         _R_TZFN,
         [
             "timezone", "timezone_hour", "timezone_minute",
-        ],
-    )
-    _refused(
-        _R_DATENAME,
-        [
-            "dayname", "monthname",
         ],
     )
     _refused(
@@ -682,6 +676,27 @@ def test_refusal_families_7() raises:
         [
             "constant_or_null",
         ],
+    )
+
+
+def test_quantile_cont_has_no_refusal_row_and_its_siblings_keep_one() raises:
+    assert_equal(
+        Int(sql_scalar_fn_spec("quantile_cont").kind),
+        Int(FNK_NONE),
+        "quantile_cont is served as an aggregate, so the scalar table has no row",
+    )
+    assert_true(
+        "returns a value of the INPUT'S OWN TYPE"
+        in sql_scalar_fn_spec("quantile_disc").reason,
+        "quantile_disc's refusal says why: it returns the input's own type",
+    )
+    assert_true(
+        "alias of `quantile_disc`" in sql_scalar_fn_spec("quantile").reason,
+        "quantile's refusal says it is DuckDB's alias of quantile_disc",
+    )
+    assert_true(
+        "`quantile_cont(x, q)`" in sql_scalar_fn_spec("quantile").reason,
+        "the refusal names the served continuous quantile",
     )
 
 

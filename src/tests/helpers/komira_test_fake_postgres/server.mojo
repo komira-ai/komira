@@ -21,6 +21,15 @@
 #     server reads on to Sync, as Postgres does.
 #   * Terminate ends the connection.
 #
+# CONNECTIONS AT THE SAME TIME. `serve` starts one thread per scripted
+# connection (`fork_join`); each waits on the listener and the wake fd,
+# accepts one connection and serves it on its own reactor. Accepting and
+# numbering a connection happen under one lock, so connections are numbered
+# from 0 in the order accepted, and every write to the log is under that lock,
+# so the log is in the order the fake received what it holds. A thread that is
+# woken with nothing to accept goes back to waiting, unless the wake fd is
+# readable, when it ends.
+#
 # THE ENDS OF A CONNECTION. A client that has gone (end of stream, a reset, a
 # failed TLS record) ends the connection it was on, without a failure: the
 # test says what the client should have seen. The fake fails on what is its
@@ -31,6 +40,7 @@
 # closes when the client body is done: the accept wait ends on it.
 # =============================================================================
 
+from std.memory import Pointer
 from std.pathlib import Path
 
 from async_rt.ops.waker_sink import NoopSink
@@ -42,6 +52,7 @@ from crypto.hmac import constant_time_eq_32, hmac_sha256
 from crypto.pbkdf2 import pbkdf2_hmac_sha256_32
 from crypto.sha256 import sha256
 from encoding import base64_decode, base64_encode
+from fork_join import ForkJoinBody, fork_join
 from http_core.tls import (
     TLS_OUTCOME_BLOCKED_ON_READ,
     TLS_OUTCOME_DONE,
@@ -50,15 +61,20 @@ from http_core.tls import (
     TlsConnection,
     tls_init,
 )
+from sync import SpinMutex
 
 from .script import (
     FAKE_PG_AUTH_MD5,
     FAKE_PG_AUTH_SCRAM,
     FAKE_PG_PARSE_COLUMNS,
     FAKE_PG_PARSE_ERROR,
+    FAKE_PG_PARSE_HANG_UP,
     FakePgCopy,
     FakePgLog,
+    FakePgQuery,
     FakePgScript,
+    FAKE_PG_QUERY_COMMAND,
+    FAKE_PG_QUERY_ERROR,
 )
 
 comptime BRT = BlockingRuntime[NoopSink]
@@ -367,16 +383,35 @@ struct _Session(Movable):
     var status: UInt8
     var skipping: Bool
     var parse: Int
+    var hung_up: Bool
 
     def __init__(out self):
         self.status = UInt8(ord("I"))
         self.skipping = False
         self.parse = -1
+        self.hung_up = False
 
     def fail(mut self, mut out: List[UInt8], sqlstate: String, text: String):
         _error(out, "ERROR", sqlstate, text)
         if self.status == UInt8(ord("T")):
             self.status = UInt8(ord("E"))
+
+
+struct _Workers[so: MutOrigin](ForkJoinBody):
+    """The body of `serve`: every thread runs one worker of the server."""
+
+    # SAFETY: `server` borrows the `FakePgServer` that `serve` runs on, with
+    # a concrete origin; `serve` joins every thread (`fork_join`) before it
+    # returns, so the server outlives them. The threads share it: the script
+    # is only read, the listener and the log are touched under `_lock`, and
+    # everything else a worker uses is its own.
+    var server: Pointer[FakePgServer, Self.so]
+
+    def __init__(out self, server: Pointer[FakePgServer, Self.so]):
+        self.server = server
+
+    def run(self, tid: Int) raises:
+        self.server[]._worker()
 
 
 struct FakePgServer(Movable):
@@ -387,6 +422,7 @@ struct FakePgServer(Movable):
     var listener: Optional[TcpListener]
     var wake_fd: Int32
     var log: FakePgLog
+    var _lock: SpinMutex
 
     def __init__(
         out self,
@@ -398,24 +434,78 @@ struct FakePgServer(Movable):
         self.listener = Optional[TcpListener](listener^)
         self.wake_fd = wake_fd
         self.log = FakePgLog()
+        self._lock = SpinMutex()
 
     def serve(mut self) raises:
-        """Serve `script.connections` connections in sequence. Ends early,
-        without a failure, when the wake end of the runner's pair becomes
-        readable (the client body is done) and no client is waiting to be
-        accepted. The listener is closed when this returns."""
-        var listener = self.listener.take()
+        """Serve `script.connections` connections, up to that many at the
+        same time, each on its own thread. A thread ends without a failure
+        when the wake end of the runner's pair becomes readable (the client
+        body is done) and no client is waiting to be accepted. The listener
+        is closed when this returns."""
+        if self.script.connections <= 0:
+            _ = self.listener.take()
+            return
         tls_init()
+        var workers = _Workers(Pointer(to=self))
+        try:
+            fork_join(workers, self.script.connections)
+        finally:
+            _ = self.listener.take()
+
+    def _record_user(mut self, connection: Int, var user: String):
+        self._lock.lock()
+        self.log.record_user(connection, user^)
+        self._lock.unlock()
+
+    def _record_database(mut self, connection: Int, var database: String):
+        self._lock.lock()
+        self.log.record_database(connection, database^)
+        self._lock.unlock()
+
+    def _record_sql(mut self, connection: Int, var sql: String):
+        self._lock.lock()
+        self.log.record_sql(connection, sql^)
+        self._lock.unlock()
+
+    def _record_tls(mut self, connection: Int):
+        self._lock.lock()
+        self.log.record_tls(connection)
+        self._lock.unlock()
+
+    def _record_ready(mut self, connection: Int):
+        self._lock.lock()
+        self.log.record_ready(connection)
+        self._lock.unlock()
+
+    def _worker(mut self) raises:
+        """One thread: wait for a client, accept it, serve it."""
         var rt = BRT.new(NoopSink(_placeholder=UInt8(0)))
         ref reactor = rt.reactor()
-        for _ in range(self.script.connections):
-            _ = wait_readable(listener.fd(), self.wake_fd, -1)
-            var accepted = listener.try_accept()
-            if not accepted.is_ready():
+        var listen_fd = self.listener.value().fd()
+        while True:
+            _ = wait_readable(listen_fd, self.wake_fd, -1)
+            # Accepting and numbering are one step, so the numbers follow the
+            # order of accept.
+            var index = -1
+            var fd = Int32(-1)
+            self._lock.lock()
+            try:
+                var accepted = self.listener.value().try_accept()
+                if accepted.is_ready():
+                    fd = Int32(Int(accepted.value()))
+                    index = self.log.open_connection()
+            except e:
+                self._lock.unlock()
+                raise e^
+            self._lock.unlock()
+            if index >= 0:
+                var chan = _Chan(TcpStream(fd))
+                self._connection(index, chan, reactor)
                 return
-            var chan = _Chan(TcpStream(Int32(Int(accepted.value()))))
-            var index = self.log.open_connection()
-            self._connection(index, chan, reactor)
+            if self.wake_fd >= 0 and wait_readable(
+                self.wake_fd, Int32(-1), 0
+            ):
+                return
 
     def _connection(
         mut self,
@@ -448,7 +538,7 @@ struct FakePgServer(Movable):
             if self.script.tls_accept:
                 if not chan.start_tls():
                     return
-                self.log.record_tls(index)
+                self._record_tls(index)
 
         var user = String("")
         var database = String("")
@@ -463,8 +553,8 @@ struct FakePgServer(Movable):
                 user = fields[i + 1]
             elif fields[i] == "database":
                 database = fields[i + 1]
-        self.log.record_user(index, user)
-        self.log.record_database(index, database)
+        self._record_user(index, user)
+        self._record_database(index, database)
 
         var out = List[UInt8]()
         if self.script.auth != FAKE_PG_AUTH_SCRAM:
@@ -481,7 +571,7 @@ struct FakePgServer(Movable):
             var body = List[UInt8]()
             _ = chan.read_frame(reactor, kind, body)
             return
-        var login = self._scram(chan, reactor, user)
+        var login = self._scram(index, chan, reactor, user)
         if login != _LOGIN_OK:
             return
 
@@ -499,11 +589,12 @@ struct FakePgServer(Movable):
         _ready(out, UInt8(ord("I")))
         if not chan.send(reactor, out):
             return
-        self.log.record_ready(index)
+        self._record_ready(index)
         self._session(index, chan, reactor)
 
     def _scram(
         mut self,
+        index: Int,
         mut chan: _Chan,
         mut reactor: Reactor[NoopSink],
         user: String,
@@ -552,7 +643,11 @@ struct FakePgServer(Movable):
             self.script.password, _field(client_final, "p="), auth_message
         )
         out = List[UInt8]()
-        if verdict[0] and user == self.script.user:
+        if (
+            verdict[0]
+            and user == self.script.user
+            and index != self.script.refuse_login_connection
+        ):
             _auth(out, _AUTH_SASL_FINAL, "v=" + verdict[1])
             _auth(out, _AUTH_OK)
             if not chan.send(reactor, out):
@@ -587,6 +682,8 @@ struct FakePgServer(Movable):
                 _ready(out, session.status)
             elif kind == UInt8(ord("P")):
                 self._parse(index, session, body, out)
+                if session.hung_up:
+                    return
             elif kind == UInt8(ord("D")) and session.parse >= 0:
                 self._describe(session, out)
             else:
@@ -609,7 +706,7 @@ struct FakePgServer(Movable):
         while body[end] != 0:
             end += 1
         var sql = _text_of(body, at + 1, end)
-        self.log.record_sql(index, sql)
+        self._record_sql(index, sql)
         session.parse = -1
         for i in range(len(self.script.parses)):
             if self.script.parses[i].sql == sql:
@@ -617,6 +714,8 @@ struct FakePgServer(Movable):
         if session.parse < 0:
             session.fail(out, "42601", "a statement the fake does not hold")
             session.skipping = True
+        elif self.script.parses[session.parse].kind == FAKE_PG_PARSE_HANG_UP:
+            session.hung_up = True
         elif self.script.parses[session.parse].kind == FAKE_PG_PARSE_ERROR:
             session.fail(out, self.script.parses[session.parse].sqlstate, "scripted")
             session.skipping = True
@@ -651,7 +750,7 @@ struct FakePgServer(Movable):
         sql: String,
         mut out: List[UInt8],
     ):
-        self.log.record_sql(index, sql)
+        self._record_sql(index, sql)
         if sql.startswith("BEGIN"):
             if len(self.script.begin_sqlstate.as_bytes()) > 0:
                 session.fail(out, self.script.begin_sqlstate, "scripted")
@@ -659,7 +758,14 @@ struct FakePgServer(Movable):
             session.status = UInt8(ord("T"))
             _complete(out, "BEGIN")
             return
-        if sql.startswith("COMMIT") and len(self.script.commit_sqlstate.as_bytes()) > 0:
+        if (
+            sql.startswith("COMMIT")
+            and len(self.script.commit_sqlstate.as_bytes()) > 0
+            and (
+                self.script.commit_connection < 0
+                or self.script.commit_connection == index
+            )
+        ):
             session.status = UInt8(ord("I"))
             session.fail(out, self.script.commit_sqlstate, "scripted")
             return
@@ -671,11 +777,48 @@ struct FakePgServer(Movable):
                 out, "ROLLBACK" if failed or sql.startswith("ROLLBACK") else "COMMIT"
             )
             return
+        for i in range(len(self.script.queries)):
+            if self.script.queries[i].sql == sql:
+                self._answer(session, self.script.queries[i], out)
+                return
         for i in range(len(self.script.copies)):
             if self.script.copies[i].sql == sql:
                 self._copy(session, self.script.copies[i], out)
                 return
         session.fail(out, "42601", "a statement the fake does not hold")
+
+    def _answer(
+        self, mut session: _Session, query: FakePgQuery, mut out: List[UInt8]
+    ):
+        if query.kind == FAKE_PG_QUERY_ERROR:
+            session.fail(out, query.text, "scripted")
+            return
+        if query.kind == FAKE_PG_QUERY_COMMAND:
+            _complete(out, query.text)
+            return
+        var desc = List[UInt8]()
+        _put_i16(desc, len(query.names))
+        for name in query.names:
+            _put_cstr(desc, name)
+            _put_i32(desc, 0)  # table oid
+            _put_i16(desc, 0)  # attribute number
+            _put_i32(desc, 25)  # text
+            _put_i16(desc, -1)  # type size
+            _put_i32(desc, -1)  # type modifier
+            _put_i16(desc, 0)  # text format
+        _message(out, "T", desc)
+        for r in range(query.row_count):
+            var row = List[UInt8]()
+            _put_i16(row, query.width)
+            for c in range(query.width):
+                ref cell = query.values[r * query.width + c]
+                if cell:
+                    _put_i32(row, len(cell.value().as_bytes()))
+                    _put_text(row, cell.value())
+                else:
+                    _put_i32(row, -1)
+            _message(out, "D", row)
+        _complete(out, "SELECT " + String(query.row_count))
 
     def _copy(
         self, mut session: _Session, copy: FakePgCopy, mut out: List[UInt8]

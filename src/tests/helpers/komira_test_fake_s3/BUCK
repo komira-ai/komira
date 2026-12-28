@@ -15,8 +15,14 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # The welded test, test_fake_s3_names, pins how the fake reads a URL-encoded
 # name. The rest of the fake is exercised by the tests that use it.
 #
-# Deps: async_rt (the Reactor and Runtime of the stream methods) and
-# http_core (Connector, IoStream and ScriptedStream).
+# One fake can be shared by every connector of a process
+# (`FakeS3Connector.shared()`), so the connectors of a store's streamed
+# verbs and of its clones reach the same objects; its state is locked while
+# a request is answered.
+#
+# Deps: async_rt (the Reactor and Runtime of the stream methods), http_core
+# (Connector, IoStream and ScriptedStream) and sync (the SpinMutex of the
+# state).
 mojo_library(
     name = "komira_test_fake_s3",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -24,6 +30,7 @@ mojo_library(
     deps = [
         "//src/async_rt:async_rt",
         "//src/http_core:http_core",
+        "//src/sync:sync",
     ],
     test_srcs = ["tests/test_fake_s3_names.mojo"],
     visibility = ["//release:", "//src/objectstore_s3:", "//src/sdk_exec:", "//src/so:"],

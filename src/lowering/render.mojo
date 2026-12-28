@@ -30,6 +30,7 @@ from physical_plan.physical_plan import (
     SOURCE_ARROW_IPC,
     SOURCE_GENERATE_SERIES,
     SOURCE_ORC,
+    SOURCE_AVRO,
     OP_FILTER,
     OP_PROJECT,
     OP_LIMIT,
@@ -70,6 +71,8 @@ def _source_name(kind: UInt8) -> String:
         return "SOURCE_GENERATE_SERIES"
     if kind == SOURCE_ORC:
         return "SOURCE_ORC"
+    if kind == SOURCE_AVRO:
+        return "SOURCE_AVRO"
     return "SOURCE_" + String(Int(kind))
 
 
@@ -254,6 +257,8 @@ def _segment_text(seg: SegmentDescPod) -> String:
         out += " delimiter=" + String(Int(s.csv_spec.delimiter))
         out += " header=" + String(s.csv_spec.has_header)
         out += " quote_style=" + String(s.csv_spec.quote_style_tag)
+        if s.csv_spec.skip != 0:
+            out += " skip=" + String(s.csv_spec.skip)
         out += " columns=["
         for i in range(len(s.csv_spec.column_names)):
             if i > 0:
@@ -299,6 +304,15 @@ def _segment_text(seg: SegmentDescPod) -> String:
                 out += ", "
             out += s.orc_schema.field_name(i) + ":"
             out += String(s.orc_schema.field_arrow_type(i))
+        out += "]"
+    elif seg.source_kind == SOURCE_AVRO:
+        ref s = seg.source_spec
+        out += " path=" + s.avro_path + " columns=["
+        for i in range(s.avro_schema.num_columns()):
+            if i > 0:
+                out += ", "
+            out += s.avro_schema.field_name(i) + ":"
+            out += String(s.avro_schema.field_arrow_type(i))
         out += "]"
     else:
         out += " from="

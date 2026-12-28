@@ -10,6 +10,7 @@ from .script import (
     FakePgCopy,
     FakePgLog,
     FakePgParse,
+    FakePgQuery,
     FakePgScript,
 )
 from .server import (

@@ -14,6 +14,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #
 #   source  `source_arrow_ipc`       the columns of an Arrow IPC file the plan
 #                                    names, served as a batch source
+#   source  `source_avro`            the columns a spec names of one Avro file,
+#                                    its column types checked first, served as
+#                                    a resident batch
 #   source  `source_batch`
 #   source  SOURCE_CONCAT            the outputs of the producers a spec names,
 #                                    concatenated into one batch; built in
@@ -169,6 +172,16 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #                                 Arrow IPC stream and no path refused naming
 #                                 the file; through run_plan with a filter and a
 #                                 projection, on one worker and on three.
+# test_source_avro                the Avro source built from a spec: the spec's
+#                                 columns in its order, a NULL union branch, an
+#                                 unread column dropped, a spec of no column, a
+#                                 file of no block; every column type outside
+#                                 the envelope refused by name; a missing or
+#                                 mistyped column, a missing file, a file that
+#                                 is not an OCF, a block that does not decode
+#                                 and no path refused naming the file; through
+#                                 run_plan with a filter and a projection, on
+#                                 one worker and on three.
 # test_source_generate_series     the generate_series source: integer values
 #                                 across several morsels in order, an exclusive
 #                                 range, a negative step, timestamp series by
@@ -265,6 +278,15 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #                                 a STRING) against a dict oracle, NULL per column,
 #                                 workers numbering strings differently, a mask,
 #                                 RealBuilder, and the refusals by name.
+# test_sink_stat_agg              MEDIAN, QUANTILE_CONT, STDDEV_SAMP, STDDEV_POP,
+#                                 VAR_SAMP and VAR_POP in the ungrouped sink held to
+#                                 DuckDB's answers: odd and even counts, NULLs, no
+#                                 row, one value, workers and dealing, by position,
+#                                 integer, float and decimal columns, a large mean,
+#                                 NaN and the ends of the double range, refusals.
+# test_sink_group_stat_agg        the same aggregates in the fixed-width and string
+#                                 grouped sinks, each group equal to the ungrouped
+#                                 sink over its rows; one-value and all-NULL groups.
 # test_sink_group_agg_keys        the grouped sink over DATE32, BOOL and DECIMAL128
 #                                 keys against a dict oracle, empty input, the
 #                                 refusals by name, decimal scale and precision.
@@ -280,8 +302,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #                                 tables give the oracle's groups on 1 to 4 workers,
 #                                 the same budget refused without one, no spill
 #                                 when the pool has room, the merge's refusals,
-#                                 COUNT(DISTINCT) and the group limit, the chunk
-#                                 format round trip, files deleted.
+#                                 COUNT(DISTINCT), MEDIAN and the group limit, a
+#                                 VAR_POP through the spill, the chunk format
+#                                 round trip, files deleted.
 # test_group_agg_plan             scan, filter and grouped sink over Parquet,
 #                                 inline and on threads, a budget refusal, and the
 #                                 same budget spilled with a spill directory.
@@ -484,8 +507,10 @@ mojo_library(
         "tests/test_sink_group_agg_keys.mojo",
         "tests/test_sink_group_float_agg.mojo",
         "tests/test_sink_group_float_agg_edges.mojo",
+        "tests/test_sink_group_stat_agg.mojo",
         "tests/test_sink_int_sum_decimal.mojo",
         "tests/test_sink_sort.mojo",
+        "tests/test_sink_stat_agg.mojo",
         "tests/test_sink_string_group_agg.mojo",
         "tests/test_sink_topn.mojo",
         "tests/test_sink_window.mojo",
@@ -493,6 +518,7 @@ mojo_library(
         "tests/test_sort_plan.mojo",
         "tests/test_sort_plan_concurrent.mojo",
         "tests/test_source_arrow_ipc.mojo",
+        "tests/test_source_avro.mojo",
         "tests/test_source_csv.mojo",
         "tests/test_source_generate_series.mojo",
         "tests/test_source_iceberg.mojo",

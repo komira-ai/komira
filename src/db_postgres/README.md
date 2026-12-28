@@ -23,7 +23,9 @@ The Postgres driver for `db`, over its own pgwire v3 client.
   `pg_describe_columns` reads the columns a SELECT returns, `pg_copy_columns`
   maps their types (refusing a type komira does not read, by name), and the
   reactor-driven `PgCopyOutOp` runs `COPY (...) TO STDOUT (FORMAT binary)`
-  and hands its rows out in `PgCopyBatch`es, decoded by `PgCopyFrame`.
+  and hands its rows out in `PgCopyBatch`es, decoded by `PgCopyFrame`. A
+  `bpchar` (`char(n)`) value is read without its trailing spaces, as DuckDB's
+  postgres extension reads it; a `text` or `varchar` value keeps them.
   `pg_cancel` cancels the statement a session runs, with the `PgCancelKey`
   its startup kept.
 
@@ -93,73 +95,77 @@ need no server: SQL rendering, parameter encoding and result decoding.
 The SQL the structured operations send to Postgres, and how a parameter list
 binds:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from db import DbValue, Filter, LOGICAL_INT4, Order, Pred, render_query_rows
 from db_postgres import PgDatabase, to_pg_params
 from db_postgres.wire import OID_INT4, OID_INT8, OID_TEXT, OID_UUID
 
-var preds = List[Pred]()
-preds.append(Pred.eq("owner", DbValue.text("ana")))
-preds.append(Pred.lt("attempts", DbValue.int4(Int32(3))))
-var order = List[Order]()
-order.append(Order.descending("created_at"))
-var next_bind = 0
-var sql = render_query_rows[PgDatabase](
-    "tasks", ["id", "state"], Filter.all_of(preds^), order, True, next_bind
-)
-assert_equal(
-    sql,
-    "SELECT id, state FROM tasks WHERE owner = $1 AND attempts < $2"
-    + " ORDER BY created_at DESC LIMIT $3",
-)
-assert_equal(next_bind, 3)
 
-var params = List[DbValue]()
-params.append(DbValue.text("ana"))
-params.append(DbValue.int4(Int32(3)))
-params.append(DbValue.int8(Int64(-2)))
-params.append(DbValue.null(LOGICAL_INT4))
-var pg = to_pg_params(params)
-assert_equal(pg[0].oid, OID_TEXT)
-assert_equal(pg[1].oid, OID_INT4)
-assert_equal(pg[3].is_null, True)
+def main() raises:
+    var preds = List[Pred]()
+    preds.append(Pred.eq("owner", DbValue.text("ana")))
+    preds.append(Pred.lt("attempts", DbValue.int4(Int32(3))))
+    var order = List[Order]()
+    order.append(Order.descending("created_at"))
+    var next_bind = 0
+    var sql = render_query_rows[PgDatabase](
+        "tasks", ["id", "state"], Filter.all_of(preds^), order, True, next_bind
+    )
+    assert_equal(
+        sql,
+        "SELECT id, state FROM tasks WHERE owner = $1 AND attempts < $2"
+        + " ORDER BY created_at DESC LIMIT $3",
+    )
+    assert_equal(next_bind, 3)
 
-# int8 binds as 8 big-endian bytes; a NULL has no body.
-var body = pg[2].binary_body()
-assert_equal(len(body), 8)
-assert_equal(body[0], 0xFF)
-assert_equal(body[7], 0xFE)
-assert_equal(len(pg[3].binary_body()), 0)
+    var params = List[DbValue]()
+    params.append(DbValue.text("ana"))
+    params.append(DbValue.int4(Int32(3)))
+    params.append(DbValue.int8(Int64(-2)))
+    params.append(DbValue.null(LOGICAL_INT4))
+    var pg = to_pg_params(params)
+    assert_equal(pg[0].oid, OID_TEXT)
+    assert_equal(pg[1].oid, OID_INT4)
+    assert_equal(pg[3].is_null, True)
+
+    # int8 binds as 8 big-endian bytes; a NULL has no body.
+    var body = pg[2].binary_body()
+    assert_equal(len(body), 8)
+    assert_equal(body[0], 0xFF)
+    assert_equal(body[7], 0xFE)
+    assert_equal(len(pg[3].binary_body()), 0)
 ```
 
 A binary-format result row, as the server sends it, rendered to `DbRows`:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_true
 from db_postgres import pg_rows_to_db_rows
 from db_postgres.wire import OID_INT8, OID_TEXT, PgRow, PgRows
 
-# Two columns: int8 42 (8 big-endian bytes) and the text "done".
-var data: List[UInt8] = [0, 0, 0, 0, 0, 0, 0, 42, 0x64, 0x6F, 0x6E, 0x65]
-var offsets: List[Int] = [0, 8, 12]
-var nulls: List[Bool] = [False, False]
-var oids: List[UInt32] = [OID_INT8, OID_TEXT]
-var rows = List[PgRow]()
-rows.append(PgRow(data^, offsets^, nulls^, oids.copy(), True))
-var pg_rows = PgRows(rows^, ["n", "state"])
 
-var db_rows = pg_rows_to_db_rows(pg_rows, oids, ["n", "state"])
-assert_equal(db_rows.__len__(), 1)
-assert_equal(db_rows.row(0).get_int8(0), Int64(42))
-assert_equal(db_rows.row(0).get_text(db_rows.column_index("state")), "done")
+def main() raises:
+    # Two columns: int8 42 (8 big-endian bytes) and the text "done".
+    var data: List[UInt8] = [0, 0, 0, 0, 0, 0, 0, 42, 0x64, 0x6F, 0x6E, 0x65]
+    var offsets: List[Int] = [0, 8, 12]
+    var nulls: List[Bool] = [False, False]
+    var oids: List[UInt32] = [OID_INT8, OID_TEXT]
+    var rows = List[PgRow]()
+    rows.append(PgRow(data^, offsets^, nulls^, oids.copy(), True))
+    var pg_rows = PgRows(rows^, ["n", "state"])
+
+    var db_rows = pg_rows_to_db_rows(pg_rows, oids, ["n", "state"])
+    assert_equal(db_rows.__len__(), 1)
+    assert_equal(db_rows.row(0).get_int8(0), Int64(42))
+    assert_equal(db_rows.row(0).get_text(db_rows.column_index("state")), "done")
 ```
 
 A binary COPY of one integer column, as the server sends it, read into a
 batch:
 
-<!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
+from std.testing import assert_equal
 from db_postgres.wire import (
     OID_INT4,
     PG_COL_INTEGER,
@@ -170,38 +176,40 @@ from db_postgres.wire import (
     PgTlsMode,
 )
 
-var columns = List[PgCopyColumn]()
-columns.append(PgCopyColumn("n", OID_INT4, PG_COL_INTEGER))
-var site = PgSite.of("db.example.com", 5432, "crm", PgTlsMode.verify_full())
-var frame = PgCopyFrame(columns^, site^, 1024)
-var wire: List[UInt8] = [
-    # CopyOutResponse: binary, one column, binary.
-    0x48, 0, 0, 0, 9, 1, 0, 1, 0, 1,
-    # CopyData: the signature, flags, extension length, one tuple of one
-    # 4-byte field holding 42, and the trailer.
-    0x64, 0, 0, 0, 35,
-    0x50, 0x47, 0x43, 0x4F, 0x50, 0x59, 0x0A, 0xFF, 0x0D, 0x0A, 0x00,
-    0, 0, 0, 0, 0, 0, 0, 0,
-    0, 1, 0, 0, 0, 4, 0, 0, 0, 42,
-    0xFF, 0xFF,
-    # CopyDone, CommandComplete "COPY 1", ReadyForQuery.
-    0x63, 0, 0, 0, 4,
-    0x43, 0, 0, 0, 11, 0x43, 0x4F, 0x50, 0x59, 0x20, 0x31, 0,
-    0x5A, 0, 0, 0, 5, 0x49,
-]
-frame.feed(wire)
-assert_equal(frame.drain(), PG_COPY_READY)
-var batch = frame.take_batch()
-assert_equal(batch.row_count(), 1)
-assert_equal(batch.get_int64(0, 0), Int64(42))
+
+def main() raises:
+    var columns = List[PgCopyColumn]()
+    columns.append(PgCopyColumn("n", OID_INT4, PG_COL_INTEGER))
+    var site = PgSite.of("db.example.com", 5432, "crm", PgTlsMode.verify_full())
+    var frame = PgCopyFrame(columns^, site^, 1024)
+    var wire: List[UInt8] = [
+        # CopyOutResponse: binary, one column, binary.
+        0x48, 0, 0, 0, 9, 1, 0, 1, 0, 1,
+        # CopyData: the signature, flags, extension length, one tuple of one
+        # 4-byte field holding 42, and the trailer.
+        0x64, 0, 0, 0, 35,
+        0x50, 0x47, 0x43, 0x4F, 0x50, 0x59, 0x0A, 0xFF, 0x0D, 0x0A, 0x00,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 1, 0, 0, 0, 4, 0, 0, 0, 42,
+        0xFF, 0xFF,
+        # CopyDone, CommandComplete "COPY 1", ReadyForQuery.
+        0x63, 0, 0, 0, 4,
+        0x43, 0, 0, 0, 11, 0x43, 0x4F, 0x50, 0x59, 0x20, 0x31, 0,
+        0x5A, 0, 0, 0, 5, 0x49,
+    ]
+    frame.feed(wire)
+    assert_equal(frame.drain(), PG_COPY_READY)
+    var batch = frame.take_batch()
+    assert_equal(batch.row_count(), 1)
+    assert_equal(batch.get_int64(0, 0), Int64(42))
 ```
 
 The TLS modes, the statements a session runs once it is opened, the
 `LISTEN` query a listener sends, a listener with no server, and a notice
 read off the wire:
 
-<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
+from std.testing import assert_equal, assert_false, assert_true
 from db_postgres.wire import (
     PgConfig,
     PgListener,
@@ -213,48 +221,50 @@ from db_postgres.wire import (
 )
 from db_postgres.wire.pgwire import BackendMessage, MSG_NOTIFICATION
 
-var ca = PgTlsMode.verify_ca("/etc/komira/pg-root.pem")
-assert_equal(ca.name(), "verify-ca")
-assert_true(ca.verifies())
-assert_false(ca.checks_host_name())
 
-# `prefer` takes TLS when the server offers it and plaintext when it does
-# not; `disable` never asks. Neither checks a certificate.
-var prefer = PgTlsMode.prefer()
-assert_equal(prefer.name(), "prefer")
-assert_true(prefer.asks_for_tls())
-assert_true(prefer.takes_plaintext())
-var plain = PgTlsMode.disable()
-assert_equal(plain.name(), "disable")
-assert_false(plain.asks_for_tls())
-assert_false(plain.verifies())
+def main() raises:
+    var ca = PgTlsMode.verify_ca("/etc/komira/pg-root.pem")
+    assert_equal(ca.name(), "verify-ca")
+    assert_true(ca.verifies())
+    assert_false(ca.checks_host_name())
 
-var config = PgConfig("db.example.com", 5432, "app", "secret", "crm")
-config.tls = ca^
-config.session.application_name = String("app-server")
-config.session.search_path = String("app_state")
-config.session.statement_timeout_ms = UInt32(30000)
-config.session.lock_timeout_ms = UInt32(5000)
-config.session.require_synchronous_commit = True
-assert_equal(
-    pg_session_sql(config.session),
-    "SET statement_timeout = 30000; SET lock_timeout = 5000;"
-    + " SHOW synchronous_commit",
-)
+    # `prefer` takes TLS when the server offers it and plaintext when it does
+    # not; `disable` never asks. Neither checks a certificate.
+    var prefer = PgTlsMode.prefer()
+    assert_equal(prefer.name(), "prefer")
+    assert_true(prefer.asks_for_tls())
+    assert_true(prefer.takes_plaintext())
+    var plain = PgTlsMode.disable()
+    assert_equal(plain.name(), "disable")
+    assert_false(plain.asks_for_tls())
+    assert_false(plain.verifies())
 
-assert_equal(pg_listen_sql(["jobs", "Leases"]), 'LISTEN "jobs";LISTEN "Leases";')
+    var config = PgConfig("db.example.com", 5432, "app", "secret", "crm")
+    config.tls = ca^
+    config.session.application_name = String("app-server")
+    config.session.search_path = String("app_state")
+    config.session.statement_timeout_ms = UInt32(30000)
+    config.session.lock_timeout_ms = UInt32(5000)
+    config.session.require_synchronous_commit = True
+    assert_equal(
+        pg_session_sql(config.session),
+        "SET statement_timeout = 30000; SET lock_timeout = 5000;"
+        + " SHOW synchronous_commit",
+    )
 
-# A listener is made without a server, and answers LOST until a connection
-# is handed in; its config leaves the limits and the check off.
-var listener = PgListener(config.copy(), ["jobs"])
-assert_false(listener.connected())
-assert_false(Bool(listener.config().session.statement_timeout_ms))
-assert_equal(listener.config().session.search_path.value(), "app_state")
+    assert_equal(pg_listen_sql(["jobs", "Leases"]), 'LISTEN "jobs";LISTEN "Leases";')
 
-# A NotificationResponse body: process id 7, channel "jobs", payload "done".
-var body: List[UInt8] = [0, 0, 0, 7, 0x6A, 0x6F, 0x62, 0x73, 0, 0x64, 0x6F, 0x6E, 0x65, 0]
-var notice = pg_notification(BackendMessage(MSG_NOTIFICATION, body^))
-assert_equal(Int(notice.pid), 7)
-assert_equal(notice.channel, "jobs")
-assert_equal(notice.payload, "done")
+    # A listener is made without a server, and answers LOST until a connection
+    # is handed in; its config leaves the limits and the check off.
+    var listener = PgListener(config.copy(), ["jobs"])
+    assert_false(listener.connected())
+    assert_false(Bool(listener.config().session.statement_timeout_ms))
+    assert_equal(listener.config().session.search_path.value(), "app_state")
+
+    # A NotificationResponse body: process id 7, channel "jobs", payload "done".
+    var body: List[UInt8] = [0, 0, 0, 7, 0x6A, 0x6F, 0x62, 0x73, 0, 0x64, 0x6F, 0x6E, 0x65, 0]
+    var notice = pg_notification(BackendMessage(MSG_NOTIFICATION, body^))
+    assert_equal(Int(notice.pid), 7)
+    assert_equal(notice.channel, "jobs")
+    assert_equal(notice.payload, "done")
 ```

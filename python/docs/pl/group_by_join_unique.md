@@ -3,8 +3,9 @@
 > **Newer than 0.1.1623.** komira 0.1.1623 and older releases do not have what this page describes. [The changelog](../../CHANGELOG.md) lists what each release added.
 
 - **`lf.group_by(keys)`** gives a `LazyGroupBy`: `agg(...)`, `len`, `sum`,
-  `mean`, `median`, `min`, `max` and `n_unique` give one row per group, the
-  null key a group of its own.
+  `mean`, `median`, `quantile(q, "linear")`, `min`, `max` and `n_unique` give
+  one row per group, the null key a group of its own. `quantile` takes only
+  `interpolation="linear"` (see [expressions](expressions.md)).
 - **`lf.group_by_dynamic(index, every=..., group_by=None)`** gives a
   `LazyGroupBy` by the window of the Date or Datetime column `index`: the
   day (`"1d"`), the week from Monday (`"1w"`) or the month (`"1mo"`), each

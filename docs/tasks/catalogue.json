@@ -175,12 +175,12 @@
     "question": "How do I read a JSON file into a table?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2338"
+      "komira-ai/komira#2515"
     ],
     "forms": {
-      "sql": {"status": "partial", "issues": ["komira-ai/komira#2338"]},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2515"]},
       "python": {"status": "partial"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2338"]},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2515"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -278,10 +278,16 @@
     "slug": "write-dataframe-database-table",
     "category": "Databases",
     "question": "How do I write a DataFrame to a database table?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
       "komira-ai/komira#2335"
-    ]
+    ],
+    "forms": {
+      "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
+      "python": {"status": "partial"},
+      "typescript": {"status": "not-shown", "reason": "the database write is Python only until the names of the other SDKs are approved (docs/design/database_table_write.md)"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 22,
@@ -290,11 +296,10 @@
     "question": "How do I read a JSON file and write the records to a database?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2335",
-      "komira-ai/komira#2338"
+      "komira-ai/komira#2335"
     ],
     "forms": {
-      "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2335"]},
       "python": {"status": "partial"},
       "typescript": {"status": "not-shown", "reason": "Node.js writes SQLite with node:sqlite, which the pinned @types/node 20 does not declare, so an example using it does not type-check"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
@@ -321,12 +326,9 @@
     "slug": "compute-summary-statistics-column",
     "category": "Aggregate",
     "question": "How do I compute summary statistics of a column?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2367"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "partial"},
+      "sql": {"status": "works"},
       "python": {"status": "partial"},
       "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
@@ -519,13 +521,10 @@
     "slug": "extract-year-month-weekday-date-column",
     "category": "Time",
     "question": "How do I extract year, month and weekday from a date column?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2393"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "partial"},
-      "python": {"status": "partial"},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
       "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
@@ -606,10 +605,16 @@
     "slug": "flatten-nested-json-columns",
     "category": "Nested/JSON",
     "question": "How do I flatten nested JSON into columns?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
-      "komira-ai/komira#2338"
-    ]
+      "komira-ai/komira#2515"
+    ],
+    "forms": {
+      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "python": {"status": "partial", "issues": ["komira-ai/komira#2515"]},
+      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 46,
@@ -746,14 +751,11 @@
     "slug": "detect-outliers",
     "category": "Clean",
     "question": "How do I detect outliers?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2367"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "partial", "issues": ["komira-ai/komira#2367"]},
-      "python": {"status": "partial"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2367"]},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -1160,10 +1162,16 @@
     "slug": "append-rows-existing-database-table",
     "category": "Databases",
     "question": "How do I append rows to an existing database table?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
       "komira-ai/komira#2335"
-    ]
+    ],
+    "forms": {
+      "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
+      "python": {"status": "partial"},
+      "typescript": {"status": "not-shown", "reason": "the database write is Python only until the names of the other SDKs are approved (docs/design/database_table_write.md)"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 89,
@@ -1175,7 +1183,7 @@
       "komira-ai/komira#2335"
     ],
     "forms": {
-      "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2335"]},
       "python": {"status": "partial"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
@@ -1216,10 +1224,16 @@
     "slug": "export-table-sqlite-duckdb-file",
     "category": "Databases",
     "question": "How do I export a table to a SQLite or DuckDB file?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
       "komira-ai/komira#2335"
-    ]
+    ],
+    "forms": {
+      "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
+      "python": {"status": "partial"},
+      "typescript": {"status": "not-shown", "reason": "the database write is Python only until the names of the other SDKs are approved (docs/design/database_table_write.md)"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 93,
@@ -1311,14 +1325,11 @@
     "slug": "read-csv-odd-delimiter-no-header",
     "category": "Read",
     "question": "How do I read a CSV with an odd delimiter, no header or extra lines?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2365"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "partial", "issues": ["komira-ai/komira#2365"]},
-      "python": {"status": "partial"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2365"]},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   }

@@ -26,7 +26,8 @@
 #     over an ORC scan takes the COLUMNAR row, and a count(*) over no column
 #     reads a spec of no column.
 #   * test_an_unbounded_orc_scan_is_refused: LOWERING_SCAN_NOT_TOTAL.
-#   * test_an_avro_scan_is_still_refused: the arm is ORC's only.
+#   * test_an_avro_scan_is_not_cut_as_orc: the arm is ORC's only: an Avro
+#     scan is a SOURCE_AVRO segment with no ORC path or schema.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true
@@ -49,6 +50,7 @@ from physical_plan.physical_plan import (
     OP_PROJECT,
     SINK_AGG,
     SINK_COLLECT,
+    SOURCE_AVRO,
     SOURCE_ORC,
 )
 from plan_expr.agg_expr import AggExpr, AGG_COUNT
@@ -250,15 +252,18 @@ def test_an_unbounded_orc_scan_is_refused() raises:
     assert_true(message.startswith(String(LOWERING_SCAN_NOT_TOTAL) + ": "), message)
 
 
-def test_an_avro_scan_is_still_refused() raises:
+def test_an_avro_scan_is_not_cut_as_orc() raises:
     var schema = _schema()
-    var message = _message(
+    var lp = _lowered(
         LogicalPlan.scan_from_source(
             SourceVariant(AvroSource(String("t.avro"), schema.copy())), schema^
         )
     )
-    assert_true(message.startswith(String(LOWERING_UNCUTTABLE_NODE) + ": "), message)
-    assert_true("avro" in message, message)
+    assert_equal(len(lp.segments), 1)
+    assert_equal(lp.segments[0].source_kind, SOURCE_AVRO)
+    assert_equal(lp.segments[0].source_spec.avro_path, "t.avro")
+    assert_equal(lp.segments[0].source_spec.orc_path, "")
+    assert_equal(lp.segments[0].source_spec.orc_schema.num_columns(), 0)
 
 
 def main() raises:

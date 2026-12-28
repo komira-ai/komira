@@ -61,6 +61,7 @@ from scalar_arithmetic.decimal_arith import (
     decimal_mul_result_ps_checked,
 )
 from plan_expr.literal_domain import int_literal_fits
+from plan_expr.timestamp_difference import timestamp_difference_field
 from plan_expr.udf_type_field import udf_type_to_field
 from plan_expr.expr import (
     Expr,
@@ -93,6 +94,7 @@ from plan_expr.expr import (
     EXPR_DATE_ADD,
     EXPR_EXTRACT,
     EXPR_JSON_EXTRACT,
+    _is_name_unit,
     _is_trunc_unit,
     string_fn_returns_int,
     string_fn_n_returns_int,
@@ -877,6 +879,12 @@ def walk_expr_field[P: ColRefFieldPolicy](
                     "expr", ArrowType.INTERVAL_MONTH_DAY_NANO, True
                 )
 
+        # timestamp - timestamp of one unit (timestamp_difference.mojo).
+        if bop == BIN_SUB:
+            var duration = timestamp_difference_field(left_field, right_field)
+            if duration:
+                return duration.value().copy()
+
         # decimal {+,-,*,/} decimal — compute (p,s).
         if (
             left_field.arrow_type == ArrowType.DECIMAL128
@@ -1323,12 +1331,14 @@ def walk_expr_field[P: ColRefFieldPolicy](
         # ★ The eval arm computes `extract(year from d)` and `date_trunc(...)`;
         # without this arm both would be typed `null`.
         #
-        # ⚠ THE RULE IS NOT RESTATED HERE, IT IS DELEGATED. `_is_trunc_unit`
-        # in `expr.mojo` is the SINGLE discriminator between the two
-        # families, and it is the same one `_eval_column_expr` branches on —
-        # copying the unit list into this file would be the very defect this
-        # module exists to delete.
+        # ⚠ THE RULE IS NOT RESTATED HERE, IT IS DELEGATED. `_is_name_unit`
+        # and `_is_trunc_unit` in `expr.mojo` are the discriminators between
+        # the three families, and they are the same ones `_eval_column_expr`
+        # branches on — copying the unit list into this file would be the
+        # very defect this module exists to delete.
         #
+        #   name units   -> STRING (`dayname` / `monthname`), nullable: a
+        #                   NULL value is a NULL name.
         #   trunc units  -> the CHILD's own temporal type. The eval arm
         #                   explicitly re-stamps `col_out.arrow_type` to
         #                   DATE32 / the source TIMESTAMP unit, so the
@@ -1352,6 +1362,8 @@ def walk_expr_field[P: ColRefFieldPolicy](
         #     RENAMED instead, exactly as the alias arm does, which also
         #     carries decimal (p,s), `_dict_index_type`, `_flags`, kv-metadata
         #     and nested children for free.
+        if _is_name_unit(expr.extract_unit()):
+            return Field("extract", ArrowType.STRING, True)
         if _is_trunc_unit(expr.extract_unit()):
             var trunc_child = walk_expr_field[P](
                 expr.extract_child_ref(), schema, missing

@@ -14,7 +14,7 @@
 # schema (the files' columns, then the partition columns). An in-memory scan
 # opens a SOURCE_BATCH pipeline over a ParamTable batch handle. A CSV scan
 # (`read_csv`) opens a SOURCE_CSV pipeline whose spec carries the file's path,
-# its dialect (delimiter, header, quote style) and every column of the file
+# its dialect (delimiter, header, quote style, lines skipped) and every column of the file
 # with the type the plan bound it at, so the reader decodes at the bound
 # schema and never infers a second one. A scan of an Iceberg table (a binding
 # of kind `komira.iceberg.table`) opens a SOURCE_ICEBERG pipeline whose spec is
@@ -33,22 +33,26 @@
 # (`SeriesSpec`: type, first value, bound, step, whether the bound is a
 # value); it reads no file and takes no scan facts. It pushes nothing, so a
 # filter or projection becomes operators over its one column. A scan of one
-# ORC file opens a SOURCE_ORC pipeline (`cut_scan_orc`).
+# ORC file opens a SOURCE_ORC pipeline (`cut_scan_orc`), and a scan of one
+# Avro object container file a SOURCE_AVRO pipeline (`cut_scan_avro`).
 #
 # Refused: an unbounded scan, a Hive-partitioned scan that lists its files
 # lazily (a directory scan or a partition predicate) or a Parquet scan on a
 # store other than the local file system, S3, GCS and Azure (a scheme code
 # that names none of them), or with an explicit local binding
 # (LOWERING_SCAN_NOT_TOTAL); a scan
-# beyond the inputs' count (LOWERING_INPUTS_SCAN_COUNT); any other source
-# (LOWERING_UNCUTTABLE_NODE: Avro is among them; an ORC scan bound with no
-# column, or projecting a column its schema lacks, is refused in its arm); an
-# Iceberg scan whose files the inputs do not carry (LOWERING_SCAN_NOT_TOTAL).
+# beyond the inputs' count (LOWERING_INPUTS_SCAN_COUNT); a source other than
+# Parquet, in-memory, CSV, JSON, Arrow IPC, ORC, Avro, generate_series and
+# Iceberg, such as a binding of another kind (LOWERING_UNCUTTABLE_NODE); an
+# ORC scan bound with no column, or projecting a column its schema lacks, in
+# its arm; an Iceberg scan whose files the inputs do not carry
+# (LOWERING_SCAN_NOT_TOTAL).
 # =============================================================================
 
 from arrow.schema import Field
 from containers.slab import Slab
 from lowering.cut_scan_arrow_ipc import _open_arrow_ipc_scan
+from lowering.cut_scan_avro import _open_avro_scan
 from lowering.cut_scan_jsonl import _open_jsonl_scan
 from lowering.cut_scan_orc import _open_orc_scan
 from lowering.cut_state import _Cutter, _Pipe, _uncuttable
@@ -80,7 +84,11 @@ from physical_plan.physical_plan import (
 from scan_source.series_scan import is_series_binding, series_spec_of
 from arrow.arrow_types import ArrowType
 from arrow.schema import Schema
-from scan_source.csv_source import CSV_DEFAULT_DELIMITER, CSV_DEFAULT_HAS_HEADER
+from scan_source.csv_source import (
+    CSV_DEFAULT_DELIMITER,
+    CSV_DEFAULT_HAS_HEADER,
+    CSV_DEFAULT_SKIP,
+)
 from scan_source.source_variant import (
     SOURCE_VARIANT_PARQUET,
     SOURCE_VARIANT_IN_MEMORY,
@@ -90,6 +98,7 @@ from scan_source.source_variant import (
     SOURCE_VARIANT_ARROW_UNCOMPRESSED,
     SOURCE_VARIANT_ARROW_LZ4_FRAME,
     SOURCE_VARIANT_ARROW_ZSTD,
+    SOURCE_VARIANT_AVRO,
     SOURCE_VARIANT_ORC,
 )
 
@@ -231,6 +240,8 @@ def _open_scan(
         return _open_arrow_ipc_scan(node, idx, proj^, pushed^)
     if sd.source.tag == SOURCE_VARIANT_ORC:
         return _open_orc_scan(node, idx, proj^, pushed^)
+    if sd.source.tag == SOURCE_VARIANT_AVRO:
+        return _open_avro_scan(node, idx, proj^, pushed^)
     raise _uncuttable(node, "a " + sd.source.kind_name() + " source")
 
 
@@ -292,7 +303,7 @@ def _csv_spec(source: SourceVariant, full: Schema) -> SourceSpecPod:
     A missing dialect parameter means the CSV default (a comma, a header row,
     RFC 4180), as the row reader's options walker reads it, never the
     parameter table's own default of 0, which would be a NUL delimiter and no
-    header."""
+    header, and no line skipped."""
     ref params = source.binding_ref().params
     var names = List[String]()
     var types = List[ArrowType]()
@@ -316,4 +327,5 @@ def _csv_spec(source: SourceVariant, full: Schema) -> SourceSpecPod:
         Int(params.get_i64(String("quote_style_tag"), Int64(0))),
         names^,
         types^,
+        Int(params.get_i64(String("skip"), Int64(CSV_DEFAULT_SKIP))),
     ))

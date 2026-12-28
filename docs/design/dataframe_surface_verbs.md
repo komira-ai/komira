@@ -468,11 +468,12 @@ Engine today: in its node.
 
 pandas-shaped (`km`):
 
-- `s.struct.field(name)` (not built)
+- `s.struct.field(name)`, or a position, `s.struct.field(0)`
 
 polars-shaped (`kpl`):
 
-- `expr.struct.field(name)` (not built)
+- `expr.struct.field(name)`, named by the field
+- `lf.unnest(columns)`, each struct column replaced in its place by one column per field
 
 ### `null_semantics`
 
@@ -594,7 +595,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN, `SOURCE_AVRO`.
 
-Engine today: refused at lower, with `LOWERING_UNCUTTABLE_NODE: Scan (a avro source) is not cut`.
+Engine today: cut (`SOURCE_AVRO`, one local file).
 
 pandas-shaped (`km`):
 
@@ -626,7 +627,7 @@ Engine today: cut (`SOURCE_CSV`, one local file); a file with no header row (`he
 
 pandas-shaped (`km`):
 
-- `km.read_csv(path, sep=",", header="infer")`
+- `km.read_csv(path, sep=",", header="infer", skiprows=None)`
 
 polars-shaped (`kpl`):
 
@@ -668,7 +669,7 @@ Engine today: cut (`SOURCE_JSONL`, one local file).
 
 pandas-shaped (`km`):
 
-- `km.read_json(path, lines=True)`; `lines=False` refused
+- `km.read_json(path, lines=True)`; `lines=False` reads one JSON array of records
 
 polars-shaped (`kpl`):
 
@@ -682,7 +683,7 @@ Engine today: cut (`SOURCE_ORC`, one local file) when the scan's columns were bo
 
 pandas-shaped (`km`):
 
-- `km.read_orc(path)` (not built): refused by name in the Python skin before a plan is built
+- `km.read_orc(path, columns=None, *, session=None)`: the binding of `komira_orc_binding` (ABI 1.16), the one SQL's `read_orc('path')` scans; `columns=` keeps the named columns in the file's order, as pandas' `read_orc` does; `dtype_backend` and `filesystem` refused
 
 polars-shaped (`kpl`):
 
@@ -700,6 +701,7 @@ pandas-shaped (`km`):
 - `km.read_parquet(directory)`, a directory (`komira_parquet_source`)
 - `km.read_parquet(glob)`, a glob (`komira_parquet_source`)
 - `km.read_parquet(path)`, one local file
+- `km.read_parquet(komira.files(...))`, a local or object-store source bound on the session (`komira_bind_source`)
 - Hive columns when every file has the same keys
 
 polars-shaped (`kpl`):
@@ -708,6 +710,7 @@ polars-shaped (`kpl`):
 - `kpl.scan_parquet(directory)`, a directory
 - `kpl.scan_parquet(glob)`, a glob
 - `kpl.scan_parquet(path, hive_partitioning=None)`, one local file
+- `kpl.scan_parquet(komira.files(...))`, a local or object-store source bound on the session (`hive_partitioning=None` only)
 - Hive columns as polars reads them (a directory by default, a glob with `hive_partitioning=True`)
 
 ### `scan_s3`
@@ -750,12 +753,13 @@ pandas-shaped (`km`):
 
 polars-shaped (`kpl`):
 
-- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of SQLite's own SQL;
+- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of the database's own SQL, over a SQLite file or a
+  Postgres database (the strings `km.read_sql_query` reads);
   `iter_batches`, `batch_size`, `execute_options` and an `infer_schema_length` other than 100 refused
 - `kpl.read_database_uri(query, uri, partition_on=None, partition_range=None, partition_num=None,
   schema_overrides=None)`, the same, read in `partition_num` ranges of an integer column with
-  `partition_on`; a list of queries, `protocol`, `engine`, `execute_options` and
-  `pre_execution_query` refused
+  `partition_on` (on Postgres on several connections that share one exported snapshot); a list of
+  queries, `protocol`, `engine`, `execute_options` and `pre_execution_query` refused
 
 ### `sort`
 
@@ -850,6 +854,7 @@ pandas-shaped (`km`):
 
 - `s.dt.date`
 - `s.dt.day`
+- `s.dt.day_name()`: the English name of the weekday, a string; `locale=` refused
 - `s.dt.dayofweek`
 - `s.dt.dayofyear`
 - `s.dt.floor(freq)` for one fixed unit; `floor("W")` and the other calendar rules refused, as pandas refuses them (use `df.resample`)
@@ -857,6 +862,7 @@ pandas-shaped (`km`):
 - `s.dt.microsecond`
 - `s.dt.minute`
 - `s.dt.month`
+- `s.dt.month_name()`: the English name of the month, a string; `locale=` refused
 - `s.dt.quarter`
 - `s.dt.second`
 - `s.dt.year`
@@ -991,7 +997,7 @@ polars-shaped (`kpl`):
 
 Plan: PARTITION_BY (`select_broadcasting_aggregates` for a broadcast; LAG and LEAD for a shift); rules section 7 for the order.
 
-Engine today: cut; a key or argument type the window sink does not serve is refused (`LOWERING_WINDOW_UNSERVED`).
+Engine today: cut; a key or argument type the window sink does not serve is refused (`LOWERING_WINDOW_UNSERVED`). A TIMESTAMP of any unit is an order key and an argument of LAG, LEAD, FIRST_VALUE, LAST_VALUE and NTH_VALUE (with no default); it is not a partition key.
 
 pandas-shaped (`km`):
 
@@ -1001,9 +1007,11 @@ pandas-shaped (`km`):
 - `.ffill()` on an ordered frame
 - `.interpolate()` on an ordered frame
 - `.pct_change(periods)` on an ordered frame
-- `.rank(method="min"|"dense")`
+- `.rank(method="average"|"dense"|"first"|"max"|"min", pct=False|True)`; `"first"` on an ordered frame
 - `.rolling(n, min_periods=1).mean()` on an ordered frame
 - `.shift(periods)` on an ordered frame
+- `GroupBy.diff(periods)` on an ordered frame
+- `GroupBy.shift(periods)` on an ordered frame
 - `df.groupby(k)[c].transform("sum")`
 - a `Series` aggregate used inside `assign`
 
@@ -1018,7 +1026,8 @@ polars-shaped (`kpl`):
 - `expr.over(keys)`
 - `forward_fill` with an order (`order_by=` or an ordered frame)
 - `interpolate` with an order (`order_by=` or an ordered frame)
-- `rank(method="min"|"max"|"dense"|"average")`
+- `rank(method="average"|"dense"|"max"|"min")`
+- `rank(method="ordinal")` with an order (`order_by=` or an ordered frame)
 - `rolling_max` with an order (`order_by=` or an ordered frame)
 - `rolling_mean` with an order (`order_by=` or an ordered frame)
 - `rolling_min` with an order (`order_by=` or an ordered frame)
@@ -1068,6 +1077,16 @@ polars-shaped (`kpl`):
 
 - `lf.sink_parquet(path)`; `compression` zstd by default
 
+### `write_database`
+
+Plan: the envelope's `write_target`, the `database` case (a SQLite file, a table name and one of four modes), under `format_version` 8 ([database_table_write.md](database_table_write.md)).
+
+Engine today: run by the plan door's database write: the rows are written in one transaction through `db_sqlite`, and the engine answers `Count`.
+
+pandas-shaped (`km`):
+
+- `df.to_sql(name, con, *, schema=None, if_exists="fail", index=True, index_label=None, chunksize=None, dtype=None, method=None)` returns the rows written; `con` is a `sqlite:` connection string; `schema`, `index_label`, `dtype` and a callable `method` are refused, and `index` and `chunksize` are accepted and change nothing
+
 ## Verbs that reach a capability through another row
 
 These verbs have no capability of their own. Each one builds the plan of the capability named:
@@ -1082,7 +1101,7 @@ These verbs have no capability of their own. Each one builds the plan of the cap
 | replace values, or turn them into NULL | `df.replace(to_replace, value)` with a value, a list, `{col: old}` or, with no value, `{old: new}` and `{col: {old: new}}`; `s.replace(...)`; `regex=True` and `inplace=True` refused | `kpl.when(c.is_in([...])).then(None).otherwise(c)`; `expr.replace` not built | `computed_column` (`EXPR_WHEN`) |
 | count values per key | `df.groupby(c).size().sort_values("size", ascending=False)`: `s.value_counts()` is refused by name, since pandas gives a `Series` indexed by value and a komira `Series` has no index (rules section 8, ruling 1) | `lf.group_by(c).len()` | `group_by`, `sort` |
 | distinct count | `nunique()` | `n_unique()` | `aggregate`, `group_by` |
-| median, standard deviation, variance | `median()`, `std()`, `var()` (`ddof=1`); other `ddof` refused | `median()`, `std()`, `var()` (`ddof=1`) | `aggregate`, `group_by` |
+| median, standard deviation, variance | `median()`, `std()`, `var()` (`ddof=1` the sample one, `ddof=0` the population one; other `ddof` refused by name); `Series.quantile(q)`, which runs at once and returns a float | `median()`, `std()`, `var()` (`ddof=1` or `0`; other `ddof` refused by name) | `aggregate`, `group_by` |
 | last rows of an ordered frame | `tail(n)` | `tail(n)` | `topn` (rules section 7) |
 | copy | `df.copy()` returns an equal frame | none: frames are values | none |
 | render the plan | `explain()` | `explain()` | none |
@@ -1151,8 +1170,8 @@ A verb that does exist but refuses some arguments, or an unordered frame, is not
 
 In the lazy `read_*` message, `<format>` is the format of the name looked up (`parquet`, `csv`,
 `ndjson`). `read_avro` and `read_ipc` name no `scan_*`, since `komira.pl` has none for those formats:
-the first says komira does not read Avro files (SQL's `read_avro` binds, and lowering refuses its
-scan), the second points at `Session.register` of a table pyarrow reads.
+the first says komira does not read Avro files (SQL's `read_avro` reads one local Avro file; the
+frame verbs do not), the second points at `Session.register` of a table pyarrow reads.
 
 ### `DataFrame` and `Series`
 
@@ -1205,7 +1224,6 @@ scan), the second points at `Session.register` of a table pyarrow reads.
 | `to_pandas` | `DataFrame` | `a komira DataFrame is a plan: run it with .materialize(), then call .<name>() on the Result` |
 | `to_polars` | `DataFrame` | `a komira DataFrame is a plan: run it with .materialize(), then call .<name>() on the Result` |
 | `to_records` | `DataFrame` | `.<name>() is pandas' own: run with materialize(), then call to_pandas().<name>()` |
-| `to_sql` | `DataFrame` | `.<name>() is pandas' own: run with materialize(), then call to_pandas().<name>()` |
 | `to_string` | `DataFrame` | `.<name>() is pandas' own: run with materialize(), then call to_pandas().<name>()` |
 | `tolist` | both | `.<name> needs the rows: run the frame with materialize(), then convert the Result with to_pandas()` |
 | `transpose` | `DataFrame` | `.<name>() is not supported yet: the plan has no node for it` |

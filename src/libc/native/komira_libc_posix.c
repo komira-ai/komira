@@ -275,64 +275,6 @@ int komira_prefetch_file(const char *path, long long max_bytes) {
 // duration of the call only; none is kept.
 // ---------------------------------------------------------------------------
 
-// The symbolic name of errno `e` ("ENOENT", "EACCES", ...), written
-// NUL-terminated into `buf` (capacity `cap`, truncated to fit). Returns the
-// length written. An errno this table does not name is written as "E?".
-// An if-chain, not a switch: EAGAIN and EWOULDBLOCK, and ENOTSUP and
-// EOPNOTSUPP, are one value on Linux, and the first name listed wins.
-long long komira_libc_errno_name(int e, char *buf, long long cap) {
-    const char *name = "E?";
-#define KOMIRA_LIBC_ERRNO(x) else if (e == (x)) name = #x;
-    if (0) {
-    }
-    KOMIRA_LIBC_ERRNO(EACCES)
-    KOMIRA_LIBC_ERRNO(EAGAIN)
-    KOMIRA_LIBC_ERRNO(EBADF)
-    KOMIRA_LIBC_ERRNO(EBUSY)
-    KOMIRA_LIBC_ERRNO(EDQUOT)
-    KOMIRA_LIBC_ERRNO(EEXIST)
-    KOMIRA_LIBC_ERRNO(EFAULT)
-    KOMIRA_LIBC_ERRNO(EFBIG)
-    KOMIRA_LIBC_ERRNO(EILSEQ)
-    KOMIRA_LIBC_ERRNO(EINTR)
-    KOMIRA_LIBC_ERRNO(EINVAL)
-    KOMIRA_LIBC_ERRNO(EIO)
-    KOMIRA_LIBC_ERRNO(EISDIR)
-    KOMIRA_LIBC_ERRNO(ELOOP)
-    KOMIRA_LIBC_ERRNO(EMFILE)
-    KOMIRA_LIBC_ERRNO(EMLINK)
-    KOMIRA_LIBC_ERRNO(ENAMETOOLONG)
-    KOMIRA_LIBC_ERRNO(ENFILE)
-    KOMIRA_LIBC_ERRNO(ENODEV)
-    KOMIRA_LIBC_ERRNO(ENOENT)
-    KOMIRA_LIBC_ERRNO(ENOLCK)
-    KOMIRA_LIBC_ERRNO(ENOMEM)
-    KOMIRA_LIBC_ERRNO(ENOSPC)
-    KOMIRA_LIBC_ERRNO(ENOSYS)
-    KOMIRA_LIBC_ERRNO(ENOTDIR)
-    KOMIRA_LIBC_ERRNO(ENOTSUP)
-    KOMIRA_LIBC_ERRNO(EOPNOTSUPP)
-    KOMIRA_LIBC_ERRNO(EOVERFLOW)
-    KOMIRA_LIBC_ERRNO(EPERM)
-    KOMIRA_LIBC_ERRNO(ERANGE)
-    KOMIRA_LIBC_ERRNO(EROFS)
-    KOMIRA_LIBC_ERRNO(ESPIPE)
-    KOMIRA_LIBC_ERRNO(ETXTBSY)
-    KOMIRA_LIBC_ERRNO(EWOULDBLOCK)
-    KOMIRA_LIBC_ERRNO(EXDEV)
-#undef KOMIRA_LIBC_ERRNO
-    if (buf == NULL || cap <= 0) {
-        return 0;
-    }
-    size_t len = strlen(name);
-    if ((long long)len > cap - 1) {
-        len = (size_t)(cap - 1);
-    }
-    memcpy(buf, name, len);
-    buf[len] = '\0';
-    return (long long)len;
-}
-
 // The platform's ENOENT and EEXIST, the two errnos the Mojo side answers
 // with a value rather than an error (a missing path, a taken name).
 int komira_libc_enoent(void) { return ENOENT; }
@@ -498,10 +440,13 @@ int komira_libc_link(const char *existing, const char *new_path) {
 #define KOMIRA_LIBC_KIND_OTHER 4
 
 // The stat facts, in the order the Mojo side reads them: {kind, permission
-// bits (st_mode & 07777), size, mtime in ns, inode, device, link count}.
-#define KOMIRA_LIBC_STAT_FACTS 7
+// bits (st_mode & 07777), size, mtime in ns, inode, device, link count,
+// owner uid, owner gid}.
+#define KOMIRA_LIBC_STAT_FACTS 9
 
-static void _fill_stat_facts(const struct stat *st, long long *out) {
+// Writes the KOMIRA_LIBC_STAT_FACTS facts of `st` into `out`. Not static:
+// komira_libc_at.c describes the files of its *at calls and fstat with it.
+void komira_libc_stat_facts(const struct stat *st, long long *out) {
     long long kind = KOMIRA_LIBC_KIND_OTHER;
     if (S_ISREG(st->st_mode)) {
         kind = KOMIRA_LIBC_KIND_REGULAR;
@@ -525,11 +470,13 @@ static void _fill_stat_facts(const struct stat *st, long long *out) {
     out[4] = (long long)st->st_ino;
     out[5] = (long long)st->st_dev;
     out[6] = (long long)st->st_nlink;
+    out[7] = (long long)st->st_uid;
+    out[8] = (long long)st->st_gid;
 }
 
 // lstat(2) of `path` (a symbolic link is described, not followed), as the
-// seven stat facts in `out7`.
-int komira_libc_lstat(const char *path, long long *out7) {
+// nine stat facts in `out9`.
+int komira_libc_lstat(const char *path, long long *out9) {
     struct stat st;
     int rc;
     do {
@@ -538,7 +485,7 @@ int komira_libc_lstat(const char *path, long long *out7) {
     if (rc != 0) {
         return errno;
     }
-    _fill_stat_facts(&st, out7);
+    komira_libc_stat_facts(&st, out9);
     return 0;
 }
 
@@ -566,7 +513,7 @@ int komira_libc_readlink(const char *path, char *buf, long long cap,
 // no symbolic link is followed. Each entry is one record in `buf`:
 //   4 bytes   the name's length in bytes (host order)
 //   n bytes   the name
-//   56 bytes  the seven stat facts, 8 bytes each (host order)
+//   72 bytes  the nine stat facts, 8 bytes each (host order)
 // Records are written while they fit in `cap`; `*out_needed` is the size all
 // of them take and `*out_count` their number. Answers ERANGE when they did
 // not all fit (the caller grows its buffer and asks again). An entry removed
@@ -624,7 +571,7 @@ int komira_libc_list_dir(const char *path, unsigned char *buf, long long cap,
                            8LL * KOMIRA_LIBC_STAT_FACTS;
         if (used + record <= cap) {
             long long facts[KOMIRA_LIBC_STAT_FACTS];
-            _fill_stat_facts(&st, facts);
+            komira_libc_stat_facts(&st, facts);
             memcpy(buf + used, &name_len, 4);
             memcpy(buf + used + 4, name, name_len);
             memcpy(buf + used + 4 + name_len, facts, sizeof(facts));
