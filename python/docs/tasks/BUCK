@@ -300,6 +300,7 @@ wheel_install_test(
 _FRAMES_ONLY = [
     "1-read-csv-file",
     "10-join-two-tables-on-key",
+    "100-read-csv-odd-delimiter-no-header",
     "12-change-column-data-type",
     "13-remove-duplicate-rows",
     "14-read-json-file-table",
@@ -355,6 +356,7 @@ _FRAMES_ONLY = [
     "70-compare-two-datasets-show-differences",
     "8-sort-rows-by-columns",
     "9-count-each-value",
+    "90-keep-history-changing-rows",
     "71-cross-join-two-tables",
     "73-join-multiple-columns",
     "74-join-many-tables-query",
@@ -364,8 +366,15 @@ _FRAMES_ONLY = [
     "79-add-days-date-take-difference-dates",
     "80-group-month-week",
     "82-convert-unix-timestamp-datetime-back",
+    "83-filter-rows-date-range",
+    "84-split-events-sessions-time-gap",
     "88-append-rows-existing-database-table",
+    "89-bulk-load-large-file-database",
     "92-export-table-sqlite-duckdb-file",
+    "93-read-files-google-cloud-storage-azure",
+    "97-write-dataset-partitioned-column",
+    "98-read-partitioned-dataset-skip-partitions-need",
+    "99-convert-folder-csv-files-parquet",
 ]
 
 filegroup(
