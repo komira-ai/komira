@@ -171,7 +171,6 @@ def test_buffered_conformance_with_trait_bound() raises:
     """Verify BufferedResponseBody satisfies the ResponseBody trait
     bound — this is a comptime check; if the trait conformance is
     broken, this test fails to COMPILE."""
-    @parameter
     def _conforms[RB: ResponseBody]() -> Bool:
         return True
     var ok = _conforms[BufferedResponseBody]()

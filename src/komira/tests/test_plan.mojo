@@ -45,9 +45,9 @@ from komira._plan import (
     scalar,
     scan_binding,
     verb,
-    write_target,
 )
 from komira._types import ARROW_BOOL, ARROW_FLOAT64, ARROW_INT64, ARROW_LARGE_STRING, ARROW_STRING, type_name
+from komira._write_target import write_target
 from komira.expr import Expr
 from komira_error import KomiraError, Stage
 from plan_proto.plan import WireField, WireParquetSource, WirePlan, WirePlanEnvelope, WireScanBinding, WireSchema

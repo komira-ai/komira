@@ -4621,9 +4621,9 @@ def plan_to_bytes_with_database_target(
     """Encode a plan AND A DATABASE TABLE to write it to, at format_version 8
     (`database_envelope_bytes`, plan_wire_write_database.mojo). 8 is above the
     access floor (6), so whether a scan carries an access does not change the
-    version."""
-    var has_access = False
-    var wire_plan = _plan_to_wire(p, False, has_access)
+    version: `_plan_to_wire` reports whether one does, and it is not read."""
+    var unread_access = False
+    var wire_plan = _plan_to_wire(p, False, unread_access)
     return database_envelope_bytes(wire_plan^, target)
 
 

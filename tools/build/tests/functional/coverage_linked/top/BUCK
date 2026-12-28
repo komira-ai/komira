@@ -1,0 +1,11 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# See ../BUCK.
+mojo_library(
+    name = "covtop",
+    srcs = ["covtop/__init__.mojo"],
+    conda = False,
+    deps = ["//functional/coverage_linked/low:covlow"],
+    readme = False,
+    visibility = ["PUBLIC"],
+)

@@ -539,15 +539,15 @@ def test_unresolvable_bare_name_still_fails() raises:
 # REPLACES IN PLACE.
 # -----------------------------------------------------------------------------
 def _setenv(name: String, value: String):
-    # SAFETY: both locals are rebound to `var` so `as_c_string_slice()` (a
+    # SAFETY: both locals are rebound to `var` so `as_c_string_span()` (a
     # mutating method) can be called; `setenv` COPIES both strings into
     # environ-managed storage before returning, and both locals are anchored
     # past the call.
     var n = name
     var v = value
     _ = external_call["setenv", Int32](
-        n.as_c_string_slice().unsafe_ptr(),
-        v.as_c_string_slice().unsafe_ptr(),
+        n.as_c_string_span().ptr(),
+        v.as_c_string_span().ptr(),
         Int32(1),  # overwrite
     )
     _ = n
