@@ -371,7 +371,6 @@ _FRAMES_ONLY = [
     "88-append-rows-existing-database-table",
     "89-bulk-load-large-file-database",
     "92-export-table-sqlite-duckdb-file",
-    "93-read-files-google-cloud-storage-azure",
     "97-write-dataset-partitioned-column",
     "98-read-partitioned-dataset-skip-partitions-need",
     "99-convert-folder-csv-files-parquet",
