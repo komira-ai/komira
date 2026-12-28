@@ -51,9 +51,10 @@ COVERAGE_TARGET_BP = 9900
 # its `[coverage]` (`[coverage][gate][summary]`) when built by name: the
 # coverage workflow (.github/ci/coverage_measure.sh) selects
 # mojo_library targets only, so no workflow reports a shared library's gate
-# yet. Its report counts the shared library's own sources (its C ABI), not
+# yet. That gate counts the shared library's own sources (its C ABI), not
 # the code compiled into it from its Mojo dependencies, which their own
-# tests measure.
+# tests measure; what a test that loads the library runs of them is reported
+# by the linked census (README.md, "The linked census").
 COVERAGE_SHARED_LIB_MODE = "census"
 
 # The directories of test-only packages, relative to a cell's root (the
@@ -161,7 +162,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/exec_types:exec_types": "its test's branches all classify (58 arms of 1 file)",
     "komira//src/fork_join:fork_join": "its test's branches all classify (26 arms of 1 file, 2 of them `try` arms)",
     "komira//src/fuse:fuse": "its tests' branches all classify",
-    "komira//src/hashing:hashing": "its test's branches all classify (4 arms of 1 file)",
+    "komira//src/hashing:hashing": "its tests' branches all classify",
     "komira//src/hostkeeper_hook:hostkeeper_hook": "its tests' branches all classify",
     "komira//src/json:json": "its six tests' branches all classify (564 arms of 3 files)",
     "komira//src/jwks:jwks": "its test's branches all classify (6 arms of 2 files)",
@@ -193,7 +194,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/protobuf:protobuf": "its two tests' branches all classify (106 arms of 2 files)",
     "komira//src/resources:resources": "its test's branches all classify (2 arms of 1 file)",
     "komira//src/retry:retry": "its six tests' branches all classify (74 arms of 4 files)",
-    "komira//src/row_format:row_format": "its nine tests' branches all classify (682 arms of 5 files)",
+    "komira//src/row_format:row_format": "its tests' branches all classify",
     "komira//src/scalar_arithmetic:scalar_arithmetic": "its test's branches all classify (24 arms of 1 file)",
     "komira//src/secret_registry:secret_registry": "its test's branches all classify (16 arms of 2 files)",
     "komira//src/secret_store:secret_store": "its test's branches all classify (10 arms of 2 files)",

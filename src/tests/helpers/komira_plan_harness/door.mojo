@@ -1,12 +1,12 @@
 # =============================================================================
-# FFI-BOUNDARY: komira_plan_harness/door.mojo -- a plan door, behind a safe API.
+# komira_plan_harness/door.mojo -- a plan door, behind a safe API.
 # =============================================================================
 #
 # A plan door is a shared library that executes a serialized plan
 # (`komira.plan.v1.WirePlanEnvelope` bytes) and returns the result. This file
 # dlopens one, whose path is given on the command line (`--plan-door=<path>`,
-# door_path_from_args), and is the only code of the harness that touches its
-# C ABI. Everything public here takes and returns values: plan bytes in,
+# door_path_from_args), through door_ffi.mojo, which makes the C calls and says
+# who owns each pointer. Everything here takes and returns values: plan bytes in,
 # a arrow Table (or an Arrow IPC byte list) out, a named error on any
 # refusal or protocol fault. No pointer type appears in a public signature.
 #
@@ -34,7 +34,7 @@
 #
 # Door A. The library fills a caller-owned ArrowArrayStream; the caller owns
 # the stream from then on and releases it exactly once (Arrow C Stream
-# Interface). This file drains it with arrow_ipc's
+# Interface). door_ffi.mojo drains it with arrow_ipc's
 # drain_record_batch_stream, which copies every buffer and calls the
 # stream's own release callback, then checks that the callback marked the
 # struct released (PLAN_DOOR_STREAM_NOT_RELEASED otherwise).
@@ -57,40 +57,21 @@
 # refused before any call. The refusal itself
 # is PLAN_DOOR_REFUSED: <the library's last_error text>; parse_endpoint_refusal
 # reads the name and the code back out of it.
-#
-# Who owns and frees each pointer:
-#   - the OwnedDLHandle: allocated here, never freed, so the library is never
-#     dlclosed. A Mojo library closed while its runtime's globals or threads
-#     are live kills the process at exit (the same reason the dlopen gate
-#     drivers of arrow_ipc never close theirs). One leaked handle and
-#     one loader reference per PlanDoor.open.
-#   - ctx: created by komira_ctx_new, owned by the PlanDoor, freed exactly
-#     once by komira_ctx_free in PlanDoor's destructor.
-#   - the last_error text: owned by the library's session, valid until the
-#     next call on it; copied into a String at once.
-#   - the plan bytes: the caller's List, borrowed for one synchronous call.
-#   - the ArrowArrayStream box (Door A): allocated and freed here, around one
-#     call; the stream's own buffers belong to the library until its release
-#     callback runs, and drain_record_batch_stream calls it.
-#   - the `*out_len` slot and the output buffer (Door B): two Lists of the
-#     call, passed by their own (tracked) pointers; the output List is
-#     returned.
 # =============================================================================
 
-from std.ffi import OwnedDLHandle
-from std.memory import alloc
-from std.sys import size_of
-
-from arrow.schema import RecordBatch, Schema
 from arrow.table import Table
-from arrow_ipc.c_data_stream import (
-    CArrowArrayStream,
-    c_abi_stream_schema,
-    consumer_release_c_stream,
-    drain_record_batch_stream,
-)
-from containers.slab import Slab
 
+from .door_ffi import (
+    DOOR_ERR_BUFFER_TOO_SMALL,
+    DOOR_ERR_ENGINE,
+    DOOR_OK,
+    FILL_STEP,
+    PROBE_STEP,
+    UNWRITTEN,
+    DoorLibrary,
+    DoorSession,
+    bad_return,
+)
 from .door_ipc import decode_ipc_stream
 
 comptime PLAN_DOOR_ABI_VERSION: Int32 = 1
@@ -99,21 +80,7 @@ comptime PLAN_DOOR_ABI_VERSION: Int32 = 1
 comptime PLAN_DOOR_FLAG = "--plan-door"
 """The flag naming the plan-door library: `--plan-door=<path>`."""
 
-comptime DOOR_OK: Int32 = 0
-comptime DOOR_ERR_NULL_CTX: Int32 = -1
-comptime DOOR_ERR_NULL_ARG: Int32 = -2
-comptime DOOR_ERR_ENGINE: Int32 = -3
-comptime DOOR_ERR_BUFFER_TOO_SMALL: Int32 = -4
-
-comptime _Void = UnsafePointer[NoneType, MutUntrackedOrigin]
-comptime _Bytes = UnsafePointer[UInt8, MutUntrackedOrigin]
-
-comptime _SENTINEL: UInt64 = 0xA5A5A5A5A5A5A5A5
-comptime _STREAM_WORDS = 5
-comptime _GUARD = 8
-comptime _GUARD_BYTE: UInt8 = 0xCD
 comptime _MAX_RESULT = 1 << 34
-comptime _MAX_ERROR = 1 << 20
 
 
 def door_path_from_args(args: List[String]) raises -> String:
@@ -194,62 +161,6 @@ def parse_endpoint_refusal(text: String) raises -> EndpointRefusal:
     return EndpointRefusal(name^, code, String(s[byte = close + 3 :]))
 
 
-def _code_name(rc: Int32) -> String:
-    if rc == DOOR_OK:
-        return String("DOOR_OK")
-    if rc == DOOR_ERR_NULL_CTX:
-        return String("DOOR_ERR_NULL_CTX")
-    if rc == DOOR_ERR_NULL_ARG:
-        return String("DOOR_ERR_NULL_ARG")
-    if rc == DOOR_ERR_ENGINE:
-        return String("DOOR_ERR_ENGINE")
-    if rc == DOOR_ERR_BUFFER_TOO_SMALL:
-        return String("DOOR_ERR_BUFFER_TOO_SMALL")
-    return String("unknown code ") + String(Int(rc))
-
-
-def _bad_return(symbol: String, rc: Int32, step: String) -> Error:
-    return Error(
-        String("PLAN_DOOR_BAD_RETURN: ") + symbol + " returned " + _code_name(rc)
-        + " " + step
-    )
-
-
-def _require_plan(plan: List[UInt8]) raises:
-    if len(plan) == 0:
-        raise Error("PLAN_DOOR_EMPTY_PLAN: a plan is at least one byte (an empty List has no buffer to pass)")
-
-
-def _null_bytes() -> _Bytes:
-    # SAFETY: Optional of a pointer has the layout of the bare pointer, and
-    # None is the all-zero (NULL) pattern; the result is only passed as a C
-    # NULL argument, never dereferenced.
-    var none: Optional[_Bytes] = None
-    return UnsafePointer(to=none).bitcast[_Bytes]()[]
-
-
-struct _DoorSession(Movable):
-    """The two raw handles of a session; private to this file.
-
-    # SAFETY: `lib` is a heap slot holding the library's OwnedDLHandle,
-    # written once by `PlanDoor.open` and never freed (the file header says
-    # why); `ctx` is the library's session, from komira_ctx_new, freed once
-    # in `__deinit__`. Neither leaves this file.
-    """
-
-    var lib: UnsafePointer[OwnedDLHandle, MutUntrackedOrigin]
-    var ctx: _Void
-
-    def __init__(out self, lib: UnsafePointer[OwnedDLHandle, MutUntrackedOrigin], ctx: _Void):
-        self.lib = lib
-        self.ctx = ctx
-
-    def __deinit__(deinit self):
-        # SAFETY: `ctx` came from komira_ctx_new and is freed only here; the
-        # handle stays open (never dlclosed), so the symbol is still mapped.
-        self.lib[].call["komira_ctx_free", NoneType](self.ctx)
-
-
 def _door_symbols() -> List[String]:
     return [
         "komira_abi_version",
@@ -265,11 +176,11 @@ struct PlanDoor(Movable):
     """One session on a plan-door library: the handshake done, a context
     open. Not Copyable: it owns the context, which its destructor frees."""
 
-    var _s: _DoorSession
+    var _s: DoorSession
     var path: String
     var abi_version: Int32
 
-    def __init__(out self, var session: _DoorSession, var path: String, abi_version: Int32):
+    def __init__(out self, var session: DoorSession, var path: String, abi_version: Int32):
         self._s = session^
         self.path = path^
         self.abi_version = abi_version
@@ -281,72 +192,48 @@ struct PlanDoor(Movable):
         PLAN_DOOR_ABI_MISMATCH, PLAN_DOOR_MISSING_SYMBOL or
         PLAN_DOOR_CTX_NEW_FAILED. komira_abi_version is the first and, on a
         mismatch, the only symbol called."""
-        # SAFETY: one heap slot for the OwnedDLHandle, re-originated to the
-        # untracked origin because it outlives every Mojo scope: it is never
-        # freed once written (the file header says why). Every `lib[]` below
-        # reads that slot, which `unsafe_write` initialised before the first
-        # one; on a raise the slot (and the library) leak by design.
-        var lib = alloc[OwnedDLHandle](1).unsafe_origin_cast[MutUntrackedOrigin]()
+        var lib: DoorLibrary
         try:
-            # SAFETY: `lib` is a fresh one-element allocation; written once.
-            lib.unsafe_write(OwnedDLHandle(path))
+            lib = DoorLibrary(path)
         except e:
-            lib.free()
             raise Error(String("PLAN_DOOR_OPEN_FAILED: ") + path + ": " + String(e))
-        if not lib[].check_symbol("komira_abi_version"):
+        if not lib.has_symbol("komira_abi_version"):
             raise Error(
                 String("PLAN_DOOR_MISSING_SYMBOL: ") + path + " has no komira_abi_version"
             )
-        var version = lib[].call["komira_abi_version", Int32]()
+        var version = lib.abi_version()
         if version != expected_abi:
             raise Error(
                 String("PLAN_DOOR_ABI_MISMATCH: ") + path + " reports door ABI "
                 + String(Int(version)) + ", the harness speaks "
                 + String(Int(expected_abi))
             )
-        var symbols = _door_symbols()
-        for i in range(len(symbols)):
-            if not lib[].check_symbol(symbols[i]):
-                raise Error(
-                    String("PLAN_DOOR_MISSING_SYMBOL: ") + path + " has no " + symbols[i]
-                )
-        # SAFETY: komira_ctx_new takes nothing and returns the session handle
-        # this PlanDoor then owns (freed once by _DoorSession.__deinit__).
-        var ctx = lib[].call["komira_ctx_new", _Void]()
-        if Int(ctx) == 0:
-            raise Error(String("PLAN_DOOR_CTX_NEW_FAILED: ") + path + ": komira_ctx_new returned NULL")
-        return PlanDoor(_DoorSession(lib, ctx), path.copy(), version)
+        var missing = lib.first_missing(_door_symbols())
+        if missing:
+            raise Error(
+                String("PLAN_DOOR_MISSING_SYMBOL: ") + path + " has no " + missing.value()
+            )
+        var session: DoorSession
+        try:
+            session = DoorSession(lib)
+        except e:
+            raise Error(String("PLAN_DOOR_CTX_NEW_FAILED: ") + path + ": " + String(e))
+        return PlanDoor(session^, path.copy(), version)
 
     def last_error(self) -> String:
         """The library's last error text for this session ("" when none)."""
-        # SAFETY: `lib[]` is the handle slot `open` wrote (never freed);
-        # `ctx` is this session's live handle. The result is borrowed text.
-        var p = self._s.lib[].call["komira_last_error", _Bytes](self._s.ctx)
-        if Int(p) == 0:
-            return String("")
-        # SAFETY: a NUL-terminated string owned by the session, valid until
-        # the next call on it; read up to its NUL (or _MAX_ERROR bytes) and
-        # copied before anything else is called.
-        var out = List[UInt8]()
-        var i = 0
-        while i < _MAX_ERROR and p[i] != 0:
-            out.append(p[i])
-            i += 1
-        return String(from_utf8_lossy=Span(out))
+        return self._s.last_error_text()
 
     def instrument[symbol: StaticString](self) raises -> Int64:
         """Call `int64_t <symbol>(void *ctx)`: a counter a test library
         exports beside the door symbols (a stub's release count, say). A
         library without the symbol is PLAN_DOOR_MISSING_SYMBOL, not a crash."""
-        # SAFETY: `lib[]` is the handle slot `open` wrote (never freed); the
-        # symbol is checked before the call, which passes this session's ctx.
-        if not self._s.lib[].check_symbol(String(symbol)):
+        if not self._s.has_symbol(String(symbol)):
             raise Error(String("PLAN_DOOR_MISSING_SYMBOL: ") + self.path + " has no " + String(symbol))
-        return self._s.lib[].call[symbol, Int64](self._s.ctx)
+        return self._s.counter[symbol]()
 
     def has_symbol(self, name: String) -> Bool:
-        # SAFETY: `lib[]` is the handle slot `open` wrote (never freed).
-        return self._s.lib[].check_symbol(name)
+        return self._s.has_symbol(name)
 
     def _refused(self) -> Error:
         return Error(String("PLAN_DOOR_REFUSED: ") + self.last_error())
@@ -355,157 +242,56 @@ struct PlanDoor(Movable):
         """Door A: execute `plan`, drain the Arrow C stream it returns into a
         Table (every buffer copied), the stream released exactly once.
         Raises PLAN_DOOR_EMPTY_PLAN for an empty plan, before any call."""
-        _require_plan(plan)
-        # SAFETY: one heap slot for the ArrowArrayStream, untracked because
-        # arrow_ipc's C-stream functions take that origin; freed on
-        # every path below. `words` views the same five pointer-sized slots as
-        # UInt64s (size asserted next); every `words[i]` and `box[]` below
-        # stays inside that one slot.
-        var box = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
-        var words = box.bitcast[UInt64]()
-        comptime assert size_of[CArrowArrayStream]() == _STREAM_WORDS * 8, "ArrowArrayStream is five pointer slots"
-        for i in range(_STREAM_WORDS):
-            # SAFETY: the box holds _STREAM_WORDS words (asserted above).
-            words[i] = _SENTINEL
-        # SAFETY: `plan`'s buffer is borrowed for this synchronous call; the
-        # library copies `len(plan)` bytes and keeps no pointer to them. The
-        # box is ours, written by the library only on DOOR_OK.
-        var rc = self._s.lib[].call["komira_plan_stream", Int32](
-            self._s.ctx, plan.unsafe_ptr(), UInt64(len(plan)), box
-        )
-        if rc != DOOR_OK:
-            var touched = False
-            for i in range(_STREAM_WORDS):
-                if words[i] != _SENTINEL:
-                    touched = True
-            box.free()
-            if touched:
-                raise Error(
-                    "PLAN_DOOR_OUT_TOUCHED_ON_REFUSAL: komira_plan_stream returned "
-                    + _code_name(rc) + " and wrote its out_stream"
-                )
-            if rc == DOOR_ERR_ENGINE:
-                raise self._refused()
-            raise _bad_return("komira_plan_stream", rc, "for a non-NULL plan and out_stream")
-        # DOOR_OK must mean a live stream: every slot written, release set.
-        # Calling get_schema through an unwritten slot would jump to the
-        # sentinel address.
-        var unwritten = False
-        for i in range(_STREAM_WORDS):
-            if words[i] == _SENTINEL:
-                unwritten = True
-        if unwritten:
-            box.free()
-            raise Error(
-                "PLAN_DOOR_OUT_NOT_WRITTEN: komira_plan_stream returned DOOR_OK and"
-                " left out_stream (or a slot of it) as the caller wrote it"
-            )
-        if box[].is_released():
-            box.free()
-            raise Error(
-                "PLAN_DOOR_STREAM_RELEASED_ON_RETURN: komira_plan_stream returned"
-                " DOOR_OK with a released out_stream (release is NULL)"
-            )
-        # SAFETY (both calls): on DOOR_OK the library filled the box with a
-        # live stream that this call now owns. c_abi_stream_schema calls
-        # get_schema and does not release; drain_record_batch_stream calls
-        # get_schema and get_next, copies every buffer, and calls the stream's
-        # own release callback on every path, the raising ones included.
-        var schema: Schema
-        try:
-            schema = c_abi_stream_schema(
-                box.bitcast[NoneType](), box[].get_schema, box[].get_last_error
-            )
-        except e:
-            consumer_release_c_stream(box)
-            box.free()
-            raise e^
-        var batches: Slab[RecordBatch]
-        try:
-            batches = drain_record_batch_stream(box)
-        except e:
-            # SAFETY: the box is still allocated; after the drain it holds the
-            # struct the release callback left (only `release` is read).
-            var live = not box[].is_released()
-            box.free()
-            if live:
-                raise Error(
-                    String("PLAN_DOOR_STREAM_NOT_RELEASED: the drain failed and left the stream live: ")
-                    + String(e)
-                )
-            raise e^
-        # SAFETY: as above; the box is freed right after this read.
-        var released = box[].is_released()
-        box.free()
-        if not released:
-            raise Error(
-                "PLAN_DOOR_STREAM_NOT_RELEASED: the stream's release callback ran"
-                " and left its release slot set"
-            )
-        return Table.from_chunks(batches^, schema^)
+        var answer = self._s.plan_stream(plan)
+        if answer.status == DOOR_ERR_ENGINE:
+            raise self._refused()
+        if answer.status != DOOR_OK:
+            raise bad_return("komira_plan_stream", answer.status, "for a non-NULL plan and out_stream")
+        return answer.table.take()
 
     def plan_ipc_bytes(mut self, plan: List[UInt8]) raises -> List[UInt8]:
         """Door B: execute `plan` through the probe-then-fill protocol and
         return the Arrow IPC stream bytes it fills. Raises
         PLAN_DOOR_EMPTY_PLAN for an empty plan, before any call."""
-        _require_plan(plan)
-        # The `*out_len` slot and the output buffer are Lists of this call:
-        # their pointers carry the Lists' own origins, and the Lists outlive
-        # both calls (each is read after them).
-        var len_slot: List[UInt64] = [_SENTINEL]
-        # SAFETY: `plan` borrowed for the call (the library copies `len(plan)`
-        # bytes and keeps no pointer); the probe's `out` is NULL with `cap`
-        # 0, so the library may write only `len_slot[0]`.
-        var rc = self._s.lib[].call["komira_plan_bytes", Int32](
-            self._s.ctx, plan.unsafe_ptr(), UInt64(len(plan)), _null_bytes(), UInt64(0),
-            len_slot.unsafe_ptr(),
-        )
-        var reported = len_slot[0]
+        var probe = self._s.plan_bytes(plan, None)
+        var rc = probe.status
+        var reported = probe.out_len
         if rc == DOOR_ERR_ENGINE:
-            if reported != _SENTINEL:
+            if reported != UNWRITTEN:
                 raise Error(
                     "PLAN_DOOR_OUT_TOUCHED_ON_REFUSAL: komira_plan_bytes refused the probe"
                     " and wrote out_len = " + String(reported)
                 )
             raise self._refused()
         if rc != DOOR_ERR_BUFFER_TOO_SMALL:
-            raise _bad_return("komira_plan_bytes", rc, "to the probe (out NULL, cap 0)")
-        if reported == _SENTINEL or reported > UInt64(_MAX_RESULT):
+            raise bad_return("komira_plan_bytes", rc, String(PROBE_STEP))
+        if reported == UNWRITTEN or reported > UInt64(_MAX_RESULT):
             raise Error(
                 "PLAN_DOOR_LENGTH_MISMATCH: the probe reported out_len = " + String(reported)
             )
         var need = Int(reported)
-        # `need` bytes for the library, then _GUARD bytes it must not touch.
-        var buf = List[UInt8](length=need + _GUARD, fill=_GUARD_BYTE)
-        len_slot[0] = _SENTINEL
-        # SAFETY: `buf` holds `need + _GUARD` bytes and `cap` says `need`, so
-        # a conforming library writes `buf[0, need)` and `len_slot[0]` only.
-        var rc2 = self._s.lib[].call["komira_plan_bytes", Int32](
-            self._s.ctx, plan.unsafe_ptr(), UInt64(len(plan)), buf.unsafe_ptr(), UInt64(need),
-            len_slot.unsafe_ptr(),
-        )
-        var filled = len_slot[0]
-        for i in range(_GUARD):
-            if buf[need + i] != _GUARD_BYTE:
-                raise Error(
-                    String("PLAN_DOOR_OVERRUN: komira_plan_bytes wrote past cap = ") + String(need)
-                )
+        var fill = self._s.plan_bytes(plan, need)
+        var rc2 = fill.status
+        var filled = fill.out_len
+        if fill.overran:
+            raise Error(
+                String("PLAN_DOOR_OVERRUN: komira_plan_bytes wrote past cap = ") + String(need)
+            )
         if rc2 == DOOR_ERR_ENGINE:
-            if filled != _SENTINEL:
+            if filled != UNWRITTEN:
                 raise Error(
                     "PLAN_DOOR_OUT_TOUCHED_ON_REFUSAL: komira_plan_bytes refused the fill"
                     " and wrote out_len = " + String(filled)
                 )
             raise self._refused()
         if rc2 != DOOR_OK:
-            raise _bad_return("komira_plan_bytes", rc2, "to the fill (cap = the probe's length)")
+            raise bad_return("komira_plan_bytes", rc2, String(FILL_STEP))
         if filled != UInt64(need):
             raise Error(
                 String("PLAN_DOOR_LENGTH_MISMATCH: the probe reported ") + String(need)
                 + " bytes, the fill reported " + String(filled)
             )
-        buf.resize(need, 0)
-        return buf^
+        return fill.bytes.copy()
 
     def plan_bytes(mut self, plan: List[UInt8]) raises -> Table:
         """Door B, decoded: the Table its Arrow IPC stream holds."""

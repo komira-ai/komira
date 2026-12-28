@@ -59,6 +59,13 @@ mojo_library(
         "//src/json:json",
     ],
     test_srcs = [
+        # the linked census: a dependency's lines that only a linked test ran
+        # counted for the dependency, not for the test's package; a line both
+        # sides ran; a package with no report of its own tests; a run that
+        # loaded no shared library, an owner with no line, failed runs and
+        # unattributed libraries named; the records it refuses, the summary
+        # and JSON whole, and the command's exit codes
+        "tests/test_linked.mojo",
         # the lcov reader: lines, branches ('-' not taken), summary records that
         # lie are ignored, duplicate SF summed, and every refusal
         "tests/test_lcov.mojo",
