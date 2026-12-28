@@ -140,9 +140,11 @@ pub fn ranIn(text: []const u8, target: []const u8, category: []const u8) usize {
 
 /// What a build that changed an input of `target`'s `run` actions alone (a
 /// library its welded test loads at run time) lists: an action of `run`, and
-/// none of the `compiles` categories.
+/// none of the `compiles` categories. A listed action is one whose key is new
+/// to the daemon, whether the farm executed it or answered from its cache:
+/// on a warm farm the run over the changed input is a cache hit.
 pub const WeldedRerun = struct {
-    /// The listed actions of `target` in `run`.
+    /// The listed actions of `target` in `run`, executed or a cache hit.
     runs: usize = 0,
     /// The first of `compiles` that a listed action of `target` is in.
     compiled: ?[]const u8 = null,
@@ -153,7 +155,7 @@ pub const WeldedRerun = struct {
 };
 
 pub fn weldedRerun(text: []const u8, target: []const u8, run: []const u8, compiles: []const []const u8) WeldedRerun {
-    var w = WeldedRerun{ .runs = ranIn(text, target, run) };
+    var w = WeldedRerun{ .runs = ofIn(text, target, run) };
     for (compiles) |k| if (ofIn(text, target, k) != 0) {
         w.compiled = k;
         break;
