@@ -298,7 +298,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/db_sqlite/tests/test_sqlite_reader_open.mojo", "sha256": "75d6ee2d65fc1f6dd8e8d71d366f5a1f8cce091c8b4a8b965ee85af89b2b7846"}
+        {"path": "src/db_sqlite/tests/test_sqlite_reader_open.mojo", "sha256": "b73b889032fc304a9a5abbbb5d684154e315b61c0c49aef2529975b59fe759b5"}
       ],
       "deps": ["komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1125,7 +1125,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/db_sqlite/tests/test_sqlite_reader_open.mojo", "sha256": "75d6ee2d65fc1f6dd8e8d71d366f5a1f8cce091c8b4a8b965ee85af89b2b7846"}
+        {"path": "src/db_sqlite/tests/test_sqlite_reader_open.mojo", "sha256": "b73b889032fc304a9a5abbbb5d684154e315b61c0c49aef2529975b59fe759b5"}
       ],
       "deps": ["komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1949,7 +1949,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/db_sqlite/tests/test_sqlite_reader_open.mojo", "sha256": "75d6ee2d65fc1f6dd8e8d71d366f5a1f8cce091c8b4a8b965ee85af89b2b7846"}
+        {"path": "src/db_sqlite/tests/test_sqlite_reader_open.mojo", "sha256": "b73b889032fc304a9a5abbbb5d684154e315b61c0c49aef2529975b59fe759b5"}
       ],
       "deps": ["komira-ai/db_sqlite@0.1.0#mojo1.1.0/lib"],
       "natives": [
