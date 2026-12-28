@@ -9,7 +9,7 @@ MANIFEST_SHA256 = {
     "../clock/mopm.toml": "55b74c814c581331cd62ba36c48da4797214786d5fca974c0ba52e92233c9c34",
     "../containers/mopm.toml": "75c3a389c31eaa4bf2d8e3c8fbb25902d32a6009992cf0c3c5aefa1ce348ae9c",
     "../fork_join/mopm.toml": "0984461409ddf5d9545f38477f15c135ac450ffb53c0942b470d55320d2c503d",
-    "../hashing/mopm.toml": "cf1869766f8bb99104c87a0b50e0835ea568fbdd1e13422578654e4b81b537bd",
+    "../hashing/mopm.toml": "9128bde3aa3be40498ebe8d9665c0ed2691c9a965775e6a4d67f9d5de627d3bd",
     "../name_registry/mopm.toml": "06f6261edf338a7c8e7e57b30fdf18d67bb95c062e41ea25604ff67217f636de",
     "mopm-toolchain.toml": "980ddeee6157383a98d210e7bb5e4320ad4695d94cf85ba90df6bb72d2c0d9b4",
     "mopm.lock": "0091a13f67665c358909ba92c38505a5a73db97a7c7683c0dce1e034553cefef",

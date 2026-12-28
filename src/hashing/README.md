@@ -1,13 +1,16 @@
 # hashing
 
-FNV-1a, 32 and 64 bit, and CRC-32C, with no dependencies: `fnv1a_32` and
-`fnv1a_64` hash a byte span with the published FNV parameters (the four
-constants are exported too), so the same bytes hash to the same value in every
-program and on every machine. It is a cheap, stable hash for identifiers, table
-keys and sharding over names you trust. `crc32c` is the Castagnoli CRC that
+FNV-1a, 32 and 64 bit, the xxh3-64 scalar reference, and CRC-32C, with no
+dependencies. `fnv1a_32` and `fnv1a_64` hash a byte span with the published
+FNV parameters (the four constants are exported too). `xxh3_64_scalar_span`
+and `xxh3_64_scalar_bytes` hash up to `XXH3_MAX_KEY_LEN` (240) bytes with
+xxh3-64, seed 0, and refuse longer input; the row format hashes its row keys
+with it. The same bytes hash to the same value in every program and on every
+machine. These are cheap, stable hashes for identifiers, table keys and
+sharding over names you trust. `crc32c` is the Castagnoli CRC that
 checksummed formats store (iSCSI, ext4 and Btrfs metadata, Kafka record
 batches, the header of tierstore's L2 tree lists), and `crc32c_append` carries
-a CRC over more bytes. Neither is a cryptographic hash, and neither resists
+a CRC over more bytes. None of them is a cryptographic hash, and none resists
 collisions an adversary chooses.
 
 ## Examples
@@ -57,12 +60,33 @@ var whole: List[UInt8] = [0x68, 0x65, 0x61, 0x64, 0, 0, 0, 0, 0x74, 0x61, 0x69, 
 assert_equal(crc, crc32c(Span(whole)))  # "head", four zero bytes, "tail"
 ```
 
+xxh3-64 against the published vector for the empty input, and the 240-byte
+limit:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from hashing import XXH3_MAX_KEY_LEN, xxh3_64_scalar_bytes, xxh3_64_scalar_span
+
+assert_equal(xxh3_64_scalar_span("".as_bytes()), 0x2D06800538D394C2)
+var key: List[UInt8] = [1, 2, 3, 4]
+assert_equal(xxh3_64_scalar_bytes(key), xxh3_64_scalar_span(Span(key)))
+
+var too_long = List[UInt8](length=XXH3_MAX_KEY_LEN + 1, fill=7)
+var refused = False
+try:
+    _ = xxh3_64_scalar_bytes(too_long)
+except:
+    refused = True
+assert_true(refused)
+```
+
 ## Files
 
 | file | what it holds |
 |---|---|
 | `crc32c.mojo` | `crc32c` and `crc32c_append`: CRC-32C (Castagnoli), one byte at a time through a compile-time table |
 | `fnv1a.mojo` | `fnv1a_32`, `fnv1a_64` and the four FNV constants |
+| `xxh3.mojo` | `xxh3_64_scalar_span`, `xxh3_64_scalar_bytes` and `XXH3_MAX_KEY_LEN`: the xxh3-64 scalar reference, ported from upstream xxHash (BSD-2-Clause; the notice is in the file) |
 
 ## Build files
 

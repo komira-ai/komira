@@ -5,8 +5,10 @@
 # `NamedThread[B]` starts one thread that runs `body.run()` once, under a
 # name the system reports for it (`ps -L`, a debugger, `current_thread_name`).
 # It is for a thread that lives as long as a service does, such as the worker
-# that owns a lifecycle, not for a pool: one handle is one thread, and nothing
-# starts another.
+# that owns a lifecycle, not for a pool that grows: one handle is one thread,
+# and nothing starts another. The blocking pool of the work-stealing runtime
+# (work_stealing/blocking_pool.mojo) is a fixed set of them, each started
+# once, when the runtime starts.
 #
 # START. The constructor returns once the thread runs under its name: it
 # waits until the new thread has taken its reference to the shared cell and

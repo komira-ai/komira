@@ -12,7 +12,7 @@ counter counts firings and resets to zero. The two gather counters add the
 number of column rows they are given, not one per call, and one reset clears
 both.
 
-```mojo
+```mojo module
 from dispatch_join_kernels.join_gather_unrolled import (
     join_gather_rolled_colrows,
     join_gather_unrolled_colrows,
@@ -27,20 +27,22 @@ from dispatch_join_kernels.mark_semi_anti_route_counter import (
 )
 from std.testing import assert_equal
 
-reset_mark_semi_anti_fire_count()
-for _ in range(4):
-    mark_semi_anti_fire_incr()
-assert_equal(mark_semi_anti_fire_count(), 4)
 
-reset_join_gather_counters()
-note_gather_unrolled(100)
-note_gather_unrolled(23)
-note_gather_rolled(7)
-assert_equal(join_gather_unrolled_colrows(), 123)
-assert_equal(join_gather_rolled_colrows(), 7)
-reset_join_gather_counters()
-assert_equal(join_gather_unrolled_colrows(), 0)
-assert_equal(join_gather_rolled_colrows(), 0)
+def main() raises:
+    reset_mark_semi_anti_fire_count()
+    for _ in range(4):
+        mark_semi_anti_fire_incr()
+    assert_equal(mark_semi_anti_fire_count(), 4)
+
+    reset_join_gather_counters()
+    note_gather_unrolled(100)
+    note_gather_unrolled(23)
+    note_gather_rolled(7)
+    assert_equal(join_gather_unrolled_colrows(), 123)
+    assert_equal(join_gather_rolled_colrows(), 7)
+    reset_join_gather_counters()
+    assert_equal(join_gather_unrolled_colrows(), 0)
+    assert_equal(join_gather_rolled_colrows(), 0)
 ```
 
 ## Build-key extraction arms
@@ -48,7 +50,7 @@ assert_equal(join_gather_rolled_colrows(), 0)
 The build-key extraction counts whether it shared the column's memory or had
 to copy it. The two counts move independently.
 
-```mojo
+```mojo module
 from dispatch_join_kernels.hbs_key_share_counter import (
     hbs_key_decline_shape_count,
     hbs_key_decline_shape_incr,
@@ -57,11 +59,13 @@ from dispatch_join_kernels.hbs_key_share_counter import (
 )
 from std.testing import assert_equal
 
-var share0 = hbs_key_share_count()
-var shape0 = hbs_key_decline_shape_count()
-hbs_key_share_incr()
-hbs_key_share_incr()
-hbs_key_decline_shape_incr()
-assert_equal(hbs_key_share_count() - share0, 2)
-assert_equal(hbs_key_decline_shape_count() - shape0, 1)
+
+def main() raises:
+    var share0 = hbs_key_share_count()
+    var shape0 = hbs_key_decline_shape_count()
+    hbs_key_share_incr()
+    hbs_key_share_incr()
+    hbs_key_decline_shape_incr()
+    assert_equal(hbs_key_share_count() - share0, 2)
+    assert_equal(hbs_key_decline_shape_count() - shape0, 1)
 ```

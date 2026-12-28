@@ -84,7 +84,7 @@ files: installing `test_run_id` installs both with it. The files that are not so
 | `mopm.lock` | the toolchain pins and the path dependencies, as `mopm lock` writes them (no registry is reached: both dependencies are siblings) |
 | `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses (written by hand) |
 | `coverage_floor.txt` | `lines NN.NN` and `branches NN.NN`: the least line and branch coverage `:coverage` may measure; `:coverage_floor` fails when either falls below, and above it passes and prints a hint to raise the figure |
-| `coverage_held` | the metrics this package holds at the coverage target (`line`, `branch`), read by the pull request's coverage job |
+| `coverage_held` | the metrics this package holds at the coverage target (`line`, `branch`), read by the coverage job that runs after each merge |
 | `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the siblings; `buildrules mojo check` fails when they are stale |
 
 `:lib` is the library file, built from the `:lib` of both siblings, and exists only once the tests of `tests/` have
