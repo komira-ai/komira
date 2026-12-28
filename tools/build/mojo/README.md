@@ -282,7 +282,7 @@ coverage is the package's own: `:coverage` (line and branch counts per file), `:
 repository paths), `:coverage[branches]` (one lcov file per test, the branch records from the compiler's IR) and, when
 `coverage_floor.txt` (`lines NN.NN`, and `branches NN.NN` when the package has branches) sits beside the BUCK file,
 `:coverage_floor`, which is a minimum: the build fails when the line or the branch coverage falls below its figure; above it, it passes and prints a hint to raise
-the floor (the pull request check builds it). `coverage.yml` selects these packages as well as `mojo_library` targets, and feeds their reports and branch records to `covcheck`, which
+the floor (the pull request check builds it). `coverage.yml`, which runs after each merge, selects these packages as well as `mojo_library` targets, and feeds their reports and branch records to `covcheck`, which
 counts the library's sources only, for lines and for branches (the tests' own sources are in the reports and left out); a `branch` line of the
 package's `coverage_held` is checked against those branch records. `conda_package` takes the adopted library as it takes a
 `mojo_library`, so the conda packages of the libraries that depend on it still name it. The mopm package's `.conda` is
@@ -326,6 +326,17 @@ Two graph checks hold a package that loads libkomira to that shape ([`libkomira_
 - `//tools/build/selftest/graph:libkomira_no_cycle`: no target libkomira is built from depends on it, `test_deps` and every branch of a `select`
   included. A test helper that a library of the engine names in `test_deps` therefore takes no `lib_dirs` on libkomira: that library's tests would
   wait for the libkomira built from it.
+
+A release of libkomira runs those tests. They depend on the library, so building the wheel or an npm package does not run them:
+`pypi.yml` and `npm.yml` list them from the build graph and run the list, and a failing test stops the release. A package that names libkomira in
+`lib_dirs`, or depends on one that does, is on the list with nothing to edit
+([`libkomira_tests.bxl`](../../../release/libkomira_tests.bxl), held by the scenario
+[`libkomira_release_tests`](../selftest/libkomira_release_tests.zig)):
+
+```sh
+./buck2 bxl //release/libkomira_tests.bxl:labels > <file>
+./buck2 test --build-default-info @<file>
+```
 
 **The CPU level a test loads.** Plain `//src/so:libkomira` is the build for the platform row's own `target_cpu`
 ([`table.bzl`](../platforms/table.bzl)): x86-64-v3 on linux x86_64, `apple-m1` on macOS arm64. A test that loads it exercises the Mojo code of that level and no other (the C archives in

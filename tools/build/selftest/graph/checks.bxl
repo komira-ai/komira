@@ -47,7 +47,8 @@
 #                     is not the text they make (readme_coverage.zig).
 
 load("@komira//tools/build/lint:doc_tree.bzl", "DocTreeInfo")
-load("@komira//tools/build/mojo:providers.bzl", "MojoRunLibsInfo", "WeldedTestsInfo")
+load("@komira//tools/build/mojo:loaders.bzl", "loaders")
+load("@komira//tools/build/mojo:providers.bzl", "WeldedTestsInfo")
 load("@komira//tools/build/selftest/graph:graph_check_info.bzl", "GraphCheckInfo")
 
 def _closure_labels(ctx, info, _actions):
@@ -154,26 +155,17 @@ def _libkomira_engine_free(ctx, info, actions):
     universe = "(" + " + ".join(["(" + p + ")" for p in info.targets]) + ")"
     # Only a target that depends on the library can be given its directory.
     dependents = ctx.uquery().eval("rdeps({}, set({})) intersect {}".format(universe, " ".join(info.library), universe))
-    labels = [str(t.label) for t in dependents]
-    loaders = {}
+    given = loaders(ctx, [str(t.label) for t in dependents], library)
     facts = {}
     scan = {}
-    if labels:
-        for label, result in ctx.analysis(ctx.cquery().eval("set({})".format(" ".join(labels)))).items():
-            providers = result.providers()
-            if MojoRunLibsInfo not in providers:
-                continue
-            if not any([d.owner != None and str(d.owner.raw_target()) in library for d in providers[MojoRunLibsInfo].dirs]):
-                continue
-            loader = str(label.raw_target())
-            loaders[loader] = True
-            facts["loader\t" + loader] = True
-            for s in providers[WeldedTestsInfo].srcs if WeldedTestsInfo in providers else []:
-                path = _path(ctx, s)
-                facts["test\t{}\t{}".format(loader, path)] = True
-                scan[path] = s
-    if loaders:
-        for t in ctx.cquery().eval("deps(set({}))".format(" ".join(loaders.keys()))):
+    for loader, providers in given.items():
+        facts["loader\t" + loader] = True
+        for s in providers[WeldedTestsInfo].srcs if WeldedTestsInfo in providers else []:
+            path = _path(ctx, s)
+            facts["test\t{}\t{}".format(loader, path)] = True
+            scan[path] = s
+    if given:
+        for t in ctx.cquery().eval("deps(set({}))".format(" ".join(given.keys()))):
             label = str(t.label.raw_target())
             if t.rule_type.split(":")[-1] in _MOJO_LIBRARIES:
                 name = t.attrs_lazy().get("import_name")

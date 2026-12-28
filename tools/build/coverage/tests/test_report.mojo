@@ -28,7 +28,7 @@ from covcheck.paths import RepoFiles, repo_files_of
 from covcheck.held import Held
 from covcheck.summary import MAX_SUMMARY, md_code, render_summary, truncate_summary
 
-# What the PR check adds: check-run batching, annotations (scope, order,
+# What the check run adds: check-run batching, annotations (scope, order,
 # ranges, kinds, levels), changed-line coverage, the summary's size limit,
 # and JSON escaping.
 

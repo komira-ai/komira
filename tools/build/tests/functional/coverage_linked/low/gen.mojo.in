@@ -1,0 +1,2 @@
+def low_generated(x: Int) -> Int:
+    return x + @N@

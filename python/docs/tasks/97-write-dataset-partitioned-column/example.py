@@ -30,3 +30,15 @@ with komira.Session() as s:
 
     # A WHERE on a partition column reads only the matching directory.
     print(s.sql("SELECT order_id FROM back WHERE year = 2027 AND month = 1 ORDER BY order_id").to_arrow().to_pylist())
+
+    # A frame writes the same tree: to_parquet with partition_cols.
+    frame_tree = Path("sales_by_month_frame")
+    sales = komira.read_csv("sales.csv", session=s).sort_values("order_id")
+    sales.to_parquet(frame_tree, partition_cols=["year", "month"])
+    frame_files = sorted(p.relative_to(frame_tree).as_posix() for p in frame_tree.rglob("*.parquet"))
+    assert frame_files == sorted(p.relative_to(tree).as_posix() for p in tree.rglob("*.parquet")), frame_files
+
+    # Read back, the frame's tree holds the rows the COPY tree holds.
+    frame_back = komira.read_parquet("sales_by_month_frame/**/*.parquet", session=s).sort_values("order_id")
+    rows = frame_back[["order_id", "amount", "year", "month"]].materialize().to_arrow().to_pylist()
+    assert rows == s.sql("SELECT order_id, amount, year, month FROM back ORDER BY order_id").to_arrow().to_pylist(), rows
