@@ -1,4 +1,4 @@
-"""What the PR check adds to `analyze`: the packages a change touches, the
+"""What the check run adds to `analyze`: the packages a change touches, the
 coverage of its changed lines (informational), and the annotations.
 
 Touched packages: the package of every path the diff names (old and new
@@ -36,7 +36,7 @@ analyze.mojo step 8), whose findings are information.
 The list can be long (a package's first run, a file nobody tests), so the
 check run carries at most `--max-annotations` of them (`cap_annotations`):
 the first ones in this order, which is why changed files come first: the
-cap must never empty the "Files changed" view, where a reviewer reads the
+cap must never empty the changed files' lines, where a reader looks for the
 annotations. The full list can be written apart (`annotations_json`).
 """
 
