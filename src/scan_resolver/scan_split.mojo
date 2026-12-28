@@ -515,7 +515,7 @@ struct ErasedSplitReader(SplitReader, Movable, Deinitable):
             )
         # SAFETY: see the docstring: only the bound `_poll_fn` reaches the
         # home, for this call only.
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+        var p = self._home.ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         var out = self._poll_fn(p, max_rows, max_bytes)
