@@ -1,0 +1,46 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Test-only: SQL answers of the published libkomira held to the pinned
+# DuckDB's. A test here compiles none of the engine: it binds the SQL text in
+# its own process (sql, parquet_footers), encodes the plan (plan_wire) and runs
+# the bytes through libkomira's komira_plan_stream (komira_so_door), which it
+# loads when it runs. So it runs after libkomira is built and gated, and
+# //tools/build/selftest/graph:libkomira_engine_free refuses an import of the
+# engine.
+#
+# The welded tests (each file's header says what each case holds):
+#   test_hive_scan   the Hive queries of komira_multifile_scan_conformance's
+#                    test_hive_scan, over the same files and held to the same
+#                    answers, which are that package's `:files` and
+#                    `:answers`; the wrong-row stand-in fails every one of them.
+_MULTIFILE = "//src/tests/conformance/komira_multifile_scan_conformance:"
+
+mojo_library(
+    name = "komira_engine_linked_conformance",
+    srcs = ["__init__.mojo"],
+    conda = False,
+    lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
+    test_data = {
+        "tests/test_hive_scan.mojo": {
+            "answers.tsv": _MULTIFILE + "answers[answers.tsv]",
+            "hive/yr=2028/tag=blue/dt=2028-01-02/part-0.parquet": _MULTIFILE + "files[hive_1.parquet]",
+            "hive/yr=2028/tag=red/dt=2028-01-01/part-0.parquet": _MULTIFILE + "files[hive_0.parquet]",
+            "hive/yr=2029/tag=blue/dt=2028-03-05/part-0.parquet": _MULTIFILE + "files[hive_3.parquet]",
+            "hive/yr=2029/tag=red/dt=2028-01-01/part-0.parquet": _MULTIFILE + "files[hive_2.parquet]",
+            "standin/wrong_row.lib": "//src/tests/helpers/komira_so_door:standin_wrong_row",
+        },
+    },
+    test_deps = [
+        "//src/arrow:arrow",
+        "//src/parquet_footers:parquet_footers",
+        "//src/plan_wire:plan_wire",
+        "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/sql:sql",
+        "//src/tests/helpers/komira_so_door:komira_so_door",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_srcs = [
+        "tests/test_hive_scan.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
