@@ -84,6 +84,13 @@
 #       `optimized_plan_from_bytes` returns; both refuse what the bytes forms
 #       refuse (an UNSET join on encode, an unspecified side on decode).
 #       Catches: a struct form that skips a check its bytes form runs.
+#
+#   test_a_row_sample_is_written_by_the_optimized_context_and_refused_by_the_raw_one
+#       The `EXPR_ROW_SAMPLE` arm round-trips through `optimized_plan_to_bytes`
+#       and is refused `PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION` by
+#       `plan_to_bytes`. (test_plan_wire_row_sample.mojo holds the rest.)
+#       Catches: the arm written into a raw envelope, or refused in an
+#       optimized body.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true
@@ -91,7 +98,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
 from plan_expr.agg_expr import AggExpr, AGG_SUM
-from plan_expr.expr import Expr
+from plan_expr.expr import Expr, EXPR_ROW_SAMPLE
 from plan_ir.logical_plan import (
     LogicalPlan,
     ExprArray,
@@ -545,6 +552,29 @@ def test_struct_forms_agree_with_the_bytes_forms() raises:
     _assert_refused(
         "from_wire", refused_decode, OPTIMIZED_JOIN_BUILD_SIDE_MISSING,
         "states no build_side",
+    )
+
+
+def test_a_row_sample_is_written_by_the_optimized_context_and_refused_by_the_raw_one() raises:
+    var exprs = ExprArray()
+    exprs.append(Expr.row_sample_key(UInt64(5), Expr.col_ref("a")))
+    var p = LogicalPlan.project(exprs^, _scan("/d/t.parquet", "a", "b"))
+    var back = optimized_plan_from_bytes(
+        optimized_plan_to_bytes(p, _no_udfs()), _no_udfs()
+    )
+    assert_equal(back.structural_hash(), p.structural_hash())
+    assert_equal(Int(back.project_data_ref().exprs[0].tag), Int(EXPR_ROW_SAMPLE))
+    var refused = String("")
+    try:
+        _ = plan_to_bytes(p)
+    except e:
+        refused = String(e)
+    assert_equal(
+        refused,
+        PLAN_WIRE_UNSUPPORTED_OPTIMIZER_DECISION
+        + ": EXPR_ROW_SAMPLE (WireExpr.row_sample, field 30) is the expansion"
+        + " of a row sample, which only an optimized plan carries; a RAW plan"
+        + " never holds it",
     )
 
 

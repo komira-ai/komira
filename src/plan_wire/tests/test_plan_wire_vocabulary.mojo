@@ -41,7 +41,7 @@
 from std.testing import TestSuite, assert_equal, assert_true
 
 from plan_ir.logical_plan import PLAN_TAG_COUNT, plan_tag_is_retired
-from plan_expr.expr import EXPR_TAG_COUNT, RDG_OP_COUNT
+from plan_expr.expr import EXPR_TAG_COUNT, RDG_OP_COUNT, RSM_OP_COUNT
 from plan_wire.plan_wire_vocabulary import (
     PLAN_WIRE_SPACE_COUNT,
     PLAN_WIRE_VOCABULARY_MEMBERS,
@@ -51,6 +51,8 @@ from plan_wire.plan_wire_vocabulary import (
     EXPR_TAG_ENGINE_MAX,
     ROUND_DIGITS_OP_WIRE_MEMBERS,
     ROUND_DIGITS_OP_ENGINE_MAX,
+    ROW_SAMPLE_OP_WIRE_MEMBERS,
+    ROW_SAMPLE_OP_ENGINE_MAX,
     AGG_FN_WIRE_MEMBERS,
     ARROW_TYPE_WIRE_MEMBERS,
     JOIN_TYPE_WIRE_MEMBERS,
@@ -58,6 +60,7 @@ from plan_wire.plan_wire_vocabulary import (
     PLAN_WIRE_SPACE_PLAN_TAG,
     PLAN_WIRE_SPACE_EXPR_TAG,
     PLAN_WIRE_SPACE_JOIN_TYPE,
+    PLAN_WIRE_SPACE_ROW_SAMPLE_OP,
     PLAN_WIRE_SPACE_WINDOW_FN,
     PLAN_WIRE_SPACE_BINARY_OP,
     PLAN_WIRE_SPACE_UNARY_OP,
@@ -73,6 +76,7 @@ from plan_wire.plan_wire_vocabulary import (
     plan_tag_wire_name,
     expr_tag_wire_name,
     join_type_wire_name,
+    row_sample_op_wire_name,
     binary_op_wire_name,
     window_fn_wire_name,
     source_orientation_to_wire,
@@ -152,6 +156,30 @@ def test_round_digits_op_vocabulary_is_complete_against_engine_count() raises:
     )
 
 
+def test_row_sample_op_vocabulary_is_complete_against_engine_count() raises:
+    assert_equal(
+        ROW_SAMPLE_OP_WIRE_MEMBERS,
+        RSM_OP_COUNT,
+        "the wire vocabulary must publish exactly RSM_OP_COUNT sample ops",
+    )
+    assert_equal(
+        Int(ROW_SAMPLE_OP_ENGINE_MAX),
+        RSM_OP_COUNT - 1,
+        "the highest published sample op must be RSM_OP_COUNT - 1",
+    )
+    assert_equal(
+        plan_wire_space_name(PLAN_WIRE_SPACE_ROW_SAMPLE_OP),
+        "RowSampleOp",
+        "the sample op space is addressed by its own index",
+    )
+    assert_equal(row_sample_op_wire_name(0), "RSM_WIRE_UNSPECIFIED")
+    assert_equal(row_sample_op_wire_name(1), "RSM_KEY")
+    assert_equal(row_sample_op_wire_name(2), "RSM_IN_RANGE")
+    assert_equal(row_sample_op_wire_name(3), "RSM_MIX")
+    assert_equal(row_sample_op_wire_name(4), "RowSampleOp#4")
+    assert_equal(expr_tag_wire_name(31), "EXPR_ROW_SAMPLE")
+
+
 def test_countless_space_totals_are_pinned() raises:
     """A pin per space, and labelled as one.
 
@@ -195,7 +223,11 @@ def test_countless_space_totals_are_pinned() raises:
     # by test_plan_wire_vocabulary_names.mojo, which holds every space's
     # members to protoc's reading of the .proto.
     assert_equal(AGG_FN_WIRE_MEMBERS, 39, "AGG_* has no engine count constant")
-    assert_equal(PLAN_WIRE_SPACE_COUNT, 34, "enumerated tag spaces")
+    assert_equal(
+        PLAN_WIRE_SPACE_COUNT,
+        PLAN_WIRE_SPACE_ROW_SAMPLE_OP + 1,
+        "enumerated tag spaces: the last space is the highest index",
+    )
     # ArrowType has no engine count constant either, and it is the space LEG 2
     # of the round trip compares. Its members are declared in a shape a
     # module-level regex matches zero of — `    comptime NULL = ArrowType(0)`:
@@ -557,6 +589,7 @@ def main() raises:
     suite.test[test_published_total_is_the_sum_of_every_space]()
     suite.test[test_expr_tag_vocabulary_is_complete_against_engine_count]()
     suite.test[test_round_digits_op_vocabulary_is_complete_against_engine_count]()
+    suite.test[test_row_sample_op_vocabulary_is_complete_against_engine_count]()
     suite.test[test_countless_space_totals_are_pinned]()
     suite.test[test_every_space_round_trips_every_declared_tag]()
     suite.test[test_every_space_refuses_the_four_bad_wire_values]()

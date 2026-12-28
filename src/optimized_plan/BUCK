@@ -37,6 +37,7 @@ mojo_library(
         "tests/test_canonical_encoder.mojo",
         "tests/test_canonical_goldens.mojo",
         "tests/test_canonical_wire_plan.mojo",
+        "tests/test_format_versions.mojo",
         "tests/test_optimized_golden.mojo",
         "tests/test_round_trip.mojo",
     ],

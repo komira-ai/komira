@@ -31,7 +31,8 @@
 #   test_contract: contract version 1 passes step 4; 0 and 2 are
 #     OPTIMIZED_PLAN_CONTRACT_UNSUPPORTED naming the accepted set; step 4 on a
 #     header with no producer is OPTIMIZED_PLAN_PRODUCER_MISSING.
-#   test_accepted_sets: the sets a scheduler routes by are {1} and {1}, and
+#   test_accepted_sets: the sets a scheduler routes by are {1, 2} (format) and {1}
+#     (contract), and
 #     a set prints as `{1, 2}`.
 # =============================================================================
 
@@ -258,7 +259,7 @@ def test_contract() raises:
 
 
 def test_accepted_sets() raises:
-    assert_equal(version_set_text(optimized_plan_format_versions()), "{1}", "format_version set")
+    assert_equal(version_set_text(optimized_plan_format_versions()), "{1, 2}", "format_version set")
     assert_equal(version_set_text(optimized_plan_contract_versions()), "{1}", "contract set")
     assert_equal(version_set_text([UInt32(1), 2]), "{1, 2}", "a two-member set")
     assert_equal(version_set_text(List[UInt32]()), "{}", "the empty set")

@@ -180,6 +180,11 @@ def test_a_call_under_every_one_child_expression_is_found() raises:
     _found(_project(Expr.extract(EXTRACT_YEAR, _bad())), "EXTRACT")
     _found(_project(Expr.sqrt(_bad())), "MATH_FN")
     _found(_project(Expr.round_digits(RDG_ROUND, _bad(), 2)), "ROUND_DIGITS")
+    _found(_project(Expr.row_sample_key(UInt64(7), _bad())), "ROW_SAMPLE key")
+    _found(
+        _project(Expr.row_sample_in_range(UInt64(7), UInt64(0), UInt64(9), True, _bad())),
+        "ROW_SAMPLE in_range",
+    )
     _found(_project(Expr.agg_fn(AGG_SUM, _bad())), "AGG_FN")
     var vals = List[ScalarValue]()
     vals.append(ScalarValue.from_int(1))
@@ -197,6 +202,8 @@ def test_a_call_under_either_child_of_a_two_child_expression_is_found() raises:
     _found(_project(Expr.atan2(_c(), _bad())), "MATH_FN2 right")
     _found(_project(Expr.map_get(_bad(), _c())), "MAP_GET parent")
     _found(_project(Expr.map_get(_c(), _bad())), "MAP_GET key")
+    _found(_project(Expr.row_sample_mix(_bad(), _c())), "ROW_SAMPLE mix first")
+    _found(_project(Expr.row_sample_mix(_c(), _bad())), "ROW_SAMPLE mix second")
 
 
 def test_a_call_under_every_n_child_expression_is_found() raises:

@@ -14,7 +14,7 @@
 # themselves are pinned field by field above them.
 # =============================================================================
 
-from std.testing import assert_equal, assert_true
+from std.testing import assert_equal, assert_false, assert_true
 
 from proto_codec import decode_proto, encode_proto
 from plan_proto.plan import (
@@ -37,6 +37,7 @@ from plan_proto.plan import (
     WireMathFn2,
     WireRegexp,
     WireRoundDigits,
+    WireRowSample,
     WireStringFn,
     WireStringFnN,
     WireStringOp,
@@ -606,6 +607,56 @@ def test_date_add(mut L: _Ledger) raises:
     _same(encode_proto(m), b, "WireDateAdd")
 
 
+def test_row_sample(mut L: _Ledger) raises:
+    """WireRowSample: 1 op, 2 seed, 3 lo, 4 hi, 5 has_hi, 6 sample_version,
+    7 args. The 64-bit fields are unsigned varints, so the top of the range is
+    a ten-byte record; `hi` of zero with `has_hi` set is a real bound; the
+    arguments are a repeated field."""
+    var b = List[UInt8]()
+    _u(L, b, "WireRowSample.op", 2)
+    _u(L, b, "WireRowSample.seed", 0xFFFFFFFFFFFFFFFF)
+    _u(L, b, "WireRowSample.lo", 0x9E3779B185EBCA8D)
+    _u(L, b, "WireRowSample.hi", 0xFFFFFFFFFFFFFFFF)
+    _u(L, b, "WireRowSample.has_hi", 1)
+    _u(L, b, "WireRowSample.sample_version", 1)
+    _m(L, b, "WireRowSample.args", _expr(L, 81))
+    var m = decode_proto[WireRowSample](b.copy())
+    assert_equal(m.op.number(), 2, "WireRowSample: m.op.number()")
+    assert_equal(m.seed, UInt64(0xFFFFFFFFFFFFFFFF), "WireRowSample: m.seed")
+    assert_equal(m.lo, UInt64(0x9E3779B185EBCA8D), "WireRowSample: m.lo")
+    assert_equal(m.hi, UInt64(0xFFFFFFFFFFFFFFFF), "WireRowSample: m.hi")
+    assert_true(m.has_hi, "WireRowSample: m.has_hi")
+    assert_equal(m.sample_version, UInt32(1), "WireRowSample: m.sample_version")
+    assert_equal(len(m.args), 1, "WireRowSample: len(m.args)")
+    assert_equal(_idx(m.args[0]), 81, "WireRowSample: _idx(m.args[0])")
+    _same(encode_proto(m), b, "WireRowSample")
+
+    # has_hi set with a hi of zero: the bound is zero, not absent.
+    var z = List[UInt8]()
+    _u(L, z, "WireRowSample.op", 2)
+    _u(L, z, "WireRowSample.has_hi", 1)
+    _u(L, z, "WireRowSample.sample_version", 1)
+    _m(L, z, "WireRowSample.args", _expr(L, 82))
+    var zm = decode_proto[WireRowSample](z.copy())
+    assert_true(zm.has_hi, "WireRowSample zero hi: zm.has_hi")
+    assert_equal(zm.hi, UInt64(0), "WireRowSample zero hi: zm.hi")
+    assert_equal(zm.seed, UInt64(0), "WireRowSample zero hi: zm.seed")
+    _same(encode_proto(zm), z, "WireRowSample zero hi")
+
+    # A mix carries two arguments, in order.
+    var x = List[UInt8]()
+    _u(L, x, "WireRowSample.op", 3)
+    _u(L, x, "WireRowSample.sample_version", 1)
+    _m(L, x, "WireRowSample.args", _expr(L, 83))
+    _m(L, x, "WireRowSample.args", _expr(L, 84))
+    var xm = decode_proto[WireRowSample](x.copy())
+    assert_equal(len(xm.args), 2, "WireRowSample mix: len(xm.args)")
+    assert_equal(_idx(xm.args[0]), 83, "WireRowSample mix: _idx(xm.args[0])")
+    assert_equal(_idx(xm.args[1]), 84, "WireRowSample mix: _idx(xm.args[1])")
+    assert_false(xm.has_hi, "WireRowSample mix: xm.has_hi")
+    _same(encode_proto(xm), x, "WireRowSample mix")
+
+
 def test_substring_and_string_op(mut L: _Ledger) raises:
     var b = List[UInt8]()
     _m(L, b, "WireSubstring.child", _expr(L, 34))
@@ -794,6 +845,8 @@ def _arm_of(e: WireExpr) -> String:
         out.append("round_digits")
     if len(e.date_add) > 0:
         out.append("date_add")
+    if len(e.row_sample) > 0:
+        out.append("row_sample")
     var joined = String("")
     for i in range(len(out)):
         joined += (String(",") if i > 0 else String("")) + out[i]
@@ -801,14 +854,14 @@ def _arm_of(e: WireExpr) -> String:
 
 
 def test_expr_arms(mut L: _Ledger) raises:
-    """oneof node { 2 col_ref .. 29 date_add } (1 is reserved): each arm,
+    """oneof node { 2 col_ref .. 30 row_sample } (1 is reserved): each arm,
     written under its ledger number, decodes as that arm by name."""
     var arms = _names(
         "col_ref col_idx literal binary_op unary_op alias in_list cast"
         + " correlated_subquery when agg_fn extract math_fn math_fn2 substring"
         + " string_op regexp struct_field struct_field_idx map_get json_extract"
         + " window_fn string_fn string_fn_n udf_call udf_apply"
-        + " round_digits date_add"
+        + " round_digits date_add row_sample"
     )
     for k in range(len(arms)):
         var q = "WireExpr." + arms[k]
@@ -873,6 +926,7 @@ def main() raises:
     test_round_digits(L)
     test_udf_call(L)
     test_date_add(L)
+    test_row_sample(L)
     test_substring_and_string_op(L)
     test_regexp(L)
     test_struct_and_map_access(L)
@@ -883,7 +937,7 @@ def main() raises:
     print("ALL komira.plan.v1 EXPRESSION FIELD NUMBERS PINNED:", len(L.names), "fields")
 
 
-# ---- THE LEDGER: every field of the 29 expression messages, numbers written by hand --------
+# ---- THE LEDGER: every field of the expression messages, numbers written by hand --------
 # Change a number here only with the .proto, and only one that never
 # shipped: a shipped number is permanent.
 
@@ -930,6 +984,13 @@ WireMathFn2.right 3
 WireRoundDigits.op 1
 WireRoundDigits.child 2
 WireRoundDigits.digits 3
+WireRowSample.op 1
+WireRowSample.seed 2
+WireRowSample.lo 3
+WireRowSample.hi 4
+WireRowSample.has_hi 5
+WireRowSample.sample_version 6
+WireRowSample.args 7
 WireStringFn.op 1
 WireStringFn.child 2
 WireStringFnN.op 1
@@ -1001,6 +1062,7 @@ WireExpr.udf_call 26
 WireExpr.udf_apply 27
 WireExpr.round_digits 28
 WireExpr.date_add 29
+WireExpr.row_sample 30
 WireAggExpr.func 1
 WireAggExpr.has_child0 2
 WireAggExpr.child0 3
