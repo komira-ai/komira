@@ -78,7 +78,8 @@ mojo_library(
 
 # A stand-in for libkomira whose every call succeeds and whose one answer has
 # a wrong cell, or fails to read when asked to (tests/standin/wrong_row.mojo),
-# opened by test_standins.
+# opened by test_standins and by the tests of the packages its visibility names,
+# which hold their own checks to it.
 mojo_shared_lib(
     name = "standin_wrong_row",
     srcs = ["tests/standin/wrong_row.mojo"],
@@ -97,5 +98,10 @@ mojo_shared_lib(
         "//src/arrow_ipc:arrow_ipc",
         "//src/byte_buffer:byte_buffer",
         "//src/containers:containers",
+    ],
+    visibility = [
+        "komira//release:",
+        "//src/tests/conformance/komira_decimal_compare_conformance:",
+        "//src/tests/conformance/komira_engine_linked_conformance:",
     ],
 )

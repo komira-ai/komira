@@ -25,7 +25,13 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 #                              SQL text answer DuckDB's rows
 #
 # The checks are in checks.mojo (library code), so each test is its own action.
-# Nothing depends on this package.
+# No library depends on this package. `:files` and `:answers` are visible to
+# what a target of src/ is by default, and to the package whose tests read them.
+_USERS = [
+    "komira//release:",
+    "//src/tests/conformance/komira_engine_linked_conformance:",
+]
+
 sql_oracle(
     name = "files",
     srcs = ["oracle/table_dir.sql", "oracle/table_hive.sql", "oracle/write.sql"],
@@ -38,6 +44,7 @@ sql_oracle(
         "hive_2.parquet",
         "hive_3.parquet",
     ],
+    visibility = _USERS,
 )
 
 sql_oracle(
@@ -53,6 +60,7 @@ sql_oracle(
         "hive/yr=2029/tag=blue/dt=2028-03-05/part-0.parquet": ":files[hive_3.parquet]",
     },
     outputs = ["answers.tsv"],
+    visibility = _USERS,
 )
 
 mojo_library(
