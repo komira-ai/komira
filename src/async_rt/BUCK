@@ -197,6 +197,7 @@ mojo_library(
         "tests/test_wheel_sleeper.mojo",
         "tests/test_work_stealing_blocking_pool.mojo",
         "tests/test_work_stealing_driver.mojo",
+        "tests/test_work_stealing_handler_task.mojo",
         "tests/test_work_stealing_runtime.mojo",
         "tests/test_work_stealing_timers.mojo",
         "tests/test_worker_adaptive_spin_tuning.mojo",
