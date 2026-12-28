@@ -250,35 +250,41 @@ failure ends with and review the diff.
 
 ## The SQL end-to-end suite
 
-`//src/sql_shell:sql_e2e` (`sql_e2e/`) holds komira's SQL surface to the pinned DuckDB, case by
-case. It is test-only: a library of this package with no conda package and no README of its own.
-A case is `sql_e2e/cases/<case>.sql`, one SELECT whose outermost `ORDER BY` is total, over
-`komira_test_oracle`'s datasets or the library's regression tables (`lj_customer` and `lj_orders`
-also as `lj_customer_mem` and `lj_orders_mem`, the same rows added to the catalog from memory). Its
-answer is a `sql_oracle` build action: the pinned DuckDB reads the same Parquet files and writes
-`expected.tsv`. Its modules:
+`//src/sql_shell:sql_e2e` (`sql_e2e/`) and its two doors hold komira's SQL surface to the pinned
+DuckDB, case by case. They are test-only: libraries of this package with no conda package and no
+README of their own. A case is `sql_e2e/cases/<case>.sql`, one SELECT whose outermost `ORDER BY` is
+total, over `komira_test_oracle`'s datasets or the library's regression tables (`lj_customer` and
+`lj_orders` also as `lj_customer_mem` and `lj_orders_mem`, the same rows added to the catalog from
+memory). Its answer is a `sql_oracle` build action: the pinned DuckDB reads the same Parquet files
+and writes `expected.tsv`. Both doors hold each case to that same file. Each door is a library of
+its own, so that no target holds libkomira's directory and links the engine:
 
-| module | does |
+| library | does |
 |---|---|
-| `corpus` | `load_corpus(root)`: the cases of `cases/` paired with their answers of `answers/`, the refusal list `refusals.tsv` (`<case> TAB <step>: <reason>`) and the gap list `shell_gaps.tsv` (`<case> TAB <refusal>`); every misplaced file, case with no answer, answer with no case, malformed or repeated line and refusal for no case is a named problem |
-| `runner` | `open_doors(tables_dir)`: a `SqlShell` with every table registered, resident twins included, and a `so.Session` with the same tables; `check_corpus(doors, corpus)` runs each case through the shell and holds its answer to DuckDB's by value and in row order, or its refusal to `refusals.tsv` word for word; every problem is reported, naming its case |
-| `capability` | `check_capability(doors, corpus, capability, cases)`: one capability's cases run as one test, each answered and equal to DuckDB's, with no refusal list staged |
+| `//src/sql_shell:sql_e2e` | what neither door needs, with no engine and no `lib_dirs`: `corpus` (`load_corpus(root)`: the cases of `cases/` paired with their answers of `answers/`, the refusal list `refusals.tsv` (`<case> TAB <step>: <reason>`) and the gap list `shell_gaps.tsv` (`<case> TAB <refusal>`); every misplaced file, case with no answer, answer with no case, malformed or repeated line and refusal for no case is a named problem), `compare` (an answer held to DuckDB's by value and in row order, a refusal to the list's text word for word) and `capability` (the flags and the staging of one capability's cases) |
+| `//src/sql_shell:sql_e2e_shell` | the shell door, which depends on `:sql_shell` (libkomira reaches its tests through `lib_dirs`) and links no engine: `open_shell(tables_dir)`, a `SqlShell` with every table registered, resident twins included; `check_corpus_shell` runs each case through the shell and holds its answer to DuckDB's, or its refusal to `refusals.tsv`, and a case of `shell_gaps.tsv` to the refusal that list holds; `check_capability` runs one capability's cases |
+| `//src/sql_shell:sql_e2e_run_sql` | the run_sql door, which links the engine and does not depend on `:sql_shell`: `open_session(tables_dir)`, a `so.Session` with the same tables; `check_corpus_run_sql` runs every case through `so.sql_result`, the cases the shell does not answer yet included, and holds its answer to DuckDB's or its refusal to `refusals.tsv`; `check_capability` runs one capability's cases |
 
 The shell does not answer every case yet. A case it refuses is listed in `sql_e2e/shell_gaps.tsv`
 with the shell's refusal, word for word (the in-memory twins are refused `PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY`,
-since a plan cannot carry live rows). A listed case must be refused by the shell with exactly that
-text, and it still runs through `so.sql_result` over the session, held to DuckDB's answer or to its
-line of `refusals.tsv`, so every case keeps its DuckDB check. A listed case the shell answers, a
-different refusal, a refusal the list does not hold and a line naming no case each fail, so closing
-a gap shows as a line to remove. libkomira reaches the library's tests through `lib_dirs` of
-`:sql_shell`, which `:sql_e2e` and the `test_sql_<capability>` targets depend on.
+since a plan cannot carry live rows). The shell door must refuse a listed case with exactly that
+text, and the run_sql door still holds it to DuckDB's answer or to its line of `refusals.tsv`, so
+every case keeps its DuckDB check. A listed case the shell answers, a different refusal, a refusal
+the list does not hold and a line naming no case each fail, so closing a gap shows as a line to
+remove.
 
 | test | what it proves |
 |---|---|
-| `test_sql_e2e` | every case equals DuckDB's answer or is refused as listed, through the shell or, for a listed gap, through `so.sql_result`; the staged corpus holds as many cases as `cases/` does; every gap line names a case; one DuckDB answer changed in one cell fails that case alone |
-| `test_sql_e2e_checks` | the runner and the readers fed wrong answers, refusal lists and gap lists: a wrong cell, row, row order or column name; a refusal unlisted, listed but answered or worded otherwise; a gap case the shell answers or words otherwise, a shell refusal no gap lists, a gap line naming no case, and a gap case still held to DuckDB through `so.sql_result`; malformed lists; a shell and a session with no table; resident twins held in memory |
-| `test_sql_capability_checks` | the check of one capability's cases fed wrong flags and stagings, a refused or wrong case, and a gap case answered through the old door with the gap lines of other capabilities left alone |
-| `test_sql_<capability>` | one capability's cases alone, each equal to DuckDB's answer: the target the capability's `sql` cell of the [surface capability matrix](https://github.com/komira-ai/komira/blob/main/docs/surface_capability_matrix.md) names (`mojo_test`, run by `buck2 test`) |
+| `test_sql_e2e_core_checks` (`:sql_e2e`) | the reader and the lists fed broken input: malformed or repeated lines, a refusal or gap for no case, a case with no answer, an answer with no case, a file that is no case; a refusal unlisted, listed but answered or worded otherwise |
+| `test_sql_capability_core_checks` (`:sql_e2e`) | the flags and the staging of one capability's cases: a flag absent, empty or given twice, a case named but not staged, staged but not named, named twice or empty, a staged refusal list |
+| `test_sql_e2e_shell` (`:sql_e2e_shell`) | every case equals DuckDB's answer or is refused as listed through the shell, or is a gap refused as `shell_gaps.tsv` lists; the staged corpus holds as many cases as `cases/` does; every gap line names a case; one DuckDB answer changed in one cell fails that case alone |
+| `test_sql_e2e_shell_checks` (`:sql_e2e_shell`) | the shell runner fed wrong answers and lists: a wrong cell, row, row order or column name; a refusal unlisted, listed but answered or worded otherwise; a gap case the shell answers or words otherwise, a shell refusal no gap lists, a gap line naming no case; a shell with no table; resident twins held in memory |
+| `test_sql_capability_shell_checks` (`:sql_e2e_shell`) | the check of one capability's cases through the shell fed wrong stagings, a refused or wrong case, and a gap case with the gap lines of other capabilities left alone |
+| `test_sql_e2e_run_sql` (`:run_sql_tests`) | every case, the shell's gaps included, equals DuckDB's answer through `so.sql_result` or is refused as `refusals.tsv` lists; the staged corpus holds as many cases as `cases/` does; one DuckDB answer changed in one cell fails that case alone |
+| `test_sql_e2e_run_sql_checks` (`:run_sql_tests`) | the run_sql runner fed wrong answers and lists: a wrong cell, row, row order or column name; a refusal unlisted, listed but answered or worded otherwise; a case over a resident twin held to DuckDB; a session with no table; resident twins registered from memory |
+| `test_sql_capability_run_sql_checks` (`:run_sql_tests`) | the check of one capability's cases through run_sql fed wrong stagings, a refused or wrong case, and a case over a resident twin |
+| `test_sql_<capability>` | one capability's cases alone, through run_sql, each equal to DuckDB's answer: the target the capability's `sql` cell of the [surface capability matrix](https://github.com/komira-ai/komira/blob/main/docs/surface_capability_matrix.md) names (`mojo_test`, run by `buck2 test`) |
+| `test_sql_<capability>_shell` | the same cases through the shell, each equal to DuckDB's answer, a case the shell does not answer yet refused as `shell_gaps.tsv` lists (`mojo_test`) |
 
 ## The benchmark runner, its Q6 probe and the stored plans
 

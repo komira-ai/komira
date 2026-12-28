@@ -1178,95 +1178,6 @@ mojo_library(
     visibility = ["PUBLIC"],
 )
 
-# Test-only: the test_run_sql_* tests, which drive the engine's SQL door
-# (sdk_exec's `run_sql`) from SQL text in process. They are a library of
-# their own, not welded in `sql_shell`, because they never open libkomira:
-# `sql_shell` carries `lib_dirs` for every run of its tests and of any library
-# that depends on it, and a target whose runs get libkomira's directory may
-# not link the engine (tools/build/selftest/graph/libkomira_loads.zig). This
-# library has no `lib_dirs` and does not depend on `:sql_shell`. Nothing
-# depends on it. Each test file's header says what it holds; the data blocks
-# above are theirs.
-mojo_library(
-    name = "run_sql_tests",
-    srcs = glob(["run_sql_tests/*.mojo"]),
-    conda = False,
-    readme = False,
-    test_data = {
-        "tests/test_run_sql_correlated.mojo": _CORRELATED_TEST_DATA,
-        "tests/test_run_sql_csv.mojo": _CSV_TEST_DATA,
-        "tests/test_run_sql_cte.mojo": _CTE_TEST_DATA,
-        "tests/test_run_sql_date_shift.mojo": _DATE_SHIFT_TEST_DATA,
-        "tests/test_run_sql_expr_beside_agg.mojo": _EXPR_BESIDE_AGG_TEST_DATA,
-        "tests/test_run_sql_generate_series.mojo": _GENERATE_SERIES_TEST_DATA,
-        "tests/test_run_sql_group_keys_mixed.mojo": _MIXED_TEST_DATA,
-        "tests/test_run_sql_join_kinds.mojo": _JOIN_KINDS_TEST_DATA,
-        "tests/test_run_sql_make_date.mojo": _MAKE_DATE_TEST_DATA,
-        "tests/test_run_sql_partition_topn.mojo": _PARTITION_TOPN_TEST_DATA,
-        "tests/test_run_sql_set_ops.mojo": _SET_OPS_TEST_DATA,
-        "tests/test_run_sql_star_exclude.mojo": _STAR_EXCLUDE_TEST_DATA,
-        "tests/test_run_sql_subquery.mojo": _SUBQUERY_TEST_DATA,
-        "tests/test_run_sql_topn.mojo": _TOPN_TEST_DATA,
-        "tests/test_run_sql_window.mojo": _WINDOW_TEST_DATA,
-        "tests/test_run_sql_window_frames.mojo": _WINDOW_FRAMES_TEST_DATA,
-    },
-    test_deps = [
-        "//src/aws_core:aws_core",
-        "//src/azure_blob:azure_blob",
-        "//src/azure_core:azure_core",
-        "//src/bench_corpus:bench_corpus",
-        "//src/objectstore_gcs:objectstore_gcs",
-        "//src/objectstore_s3:objectstore_s3",
-        "//src/sdk_exec:sdk_exec",
-        "//src/source_url:source_url",
-        "//src/tests/helpers/komira_corpus_answer:komira_corpus_answer",
-        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
-        "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure",
-        "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3",
-        "//tools/build/mojo/runtime_paths:runtime_paths",
-    ],
-    test_srcs = [
-        "tests/test_run_sql_copy_csv_options.mojo",
-        "tests/test_run_sql_copy_parquet.mojo",
-        "tests/test_run_sql_copy_partitioned.mojo",
-        "tests/test_run_sql_copy_text.mojo",
-        "tests/test_run_sql_correlated.mojo",
-        "tests/test_run_sql_csv.mojo",
-        "tests/test_run_sql_cte.mojo",
-        "tests/test_run_sql_date_shift.mojo",
-        "tests/test_run_sql_distinct.mojo",
-        "tests/test_run_sql_expr_beside_agg.mojo",
-        "tests/test_run_sql_float_sum_workers.mojo",
-        "tests/test_run_sql_gcs_azure.mojo",
-        "tests/test_run_sql_generate_series.mojo",
-        "tests/test_run_sql_group_keys.mojo",
-        "tests/test_run_sql_group_keys_mixed.mojo",
-        "tests/test_run_sql_grouped_float_workers.mojo",
-        "tests/test_run_sql_iceberg.mojo",
-        "tests/test_run_sql_int_sum.mojo",
-        "tests/test_run_sql_join_kinds.mojo",
-        "tests/test_run_sql_joins.mojo",
-        "tests/test_run_sql_make_date.mojo",
-        "tests/test_run_sql_multifile.mojo",
-        "tests/test_run_sql_no_from.mojo",
-        "tests/test_run_sql_partition_topn.mojo",
-        "tests/test_run_sql_q6.mojo",
-        "tests/test_run_sql_refusal_position.mojo",
-        "tests/test_run_sql_s3.mojo",
-        "tests/test_run_sql_set_ops.mojo",
-        "tests/test_run_sql_spill.mojo",
-        "tests/test_run_sql_star_exclude.mojo",
-        "tests/test_run_sql_subquery.mojo",
-        "tests/test_run_sql_timers_off.mojo",
-        "tests/test_run_sql_topn.mojo",
-        "tests/test_run_sql_union_all.mojo",
-        "tests/test_run_sql_url_refused.mojo",
-        "tests/test_run_sql_window.mojo",
-        "tests/test_run_sql_window_frames.mojo",
-    ],
-    visibility = ["PUBLIC"],
-)
-
 # Test-only: the pinned DuckDB reading back the files run_sql's COPY writes
 # (copy_readback/__init__.mojo says why this is a library of its own).
 # Nothing depends on it. Its
@@ -1354,46 +1265,80 @@ mojo_library(
 # run.sql writes the answer as expected.tsv. Nothing komira builds is an
 # input of an answer.
 #
-# The library (sql_e2e/corpus.mojo, runner.mojo, capability.mojo) runs each
-# case through the SQL shell (`SqlShell`: the SQL library binds and encodes
-# it, libkomira's plan door runs it) and holds komira's answer to DuckDB's by
-# value and in row order; a case komira refuses must be listed in
-# sql_e2e/refusals.tsv with its refusal, word for word. A case the shell does
-# not answer yet is listed in sql_e2e/shell_gaps.tsv with the shell's refusal,
-# word for word, and runs through `so.sql_result` (the call on values
-# libkomira's komira_sql_stream wraps, the resident twins registered from
-# memory) held to the same answer or refusal. libkomira reaches the runs of
-# the library and of the tests below through `:sql_shell`'s `lib_dirs`, which
-# every library or test that depends on it carries. Nothing ships, so
+# The corpus runs through two doors, a library each, so that no target holds
+# both libkomira's directory and the engine
+# (tools/build/selftest/graph/libkomira_loads.zig):
+#   - sql_e2e (sql_e2e/): what neither door needs: reading the corpus and its
+#     two lists (corpus.mojo), holding an answer to DuckDB's by value and in
+#     row order and a refusal to the list's text (compare.mojo), the flags and
+#     staging of one capability's cases (capability.mojo). It links no engine
+#     and has no `lib_dirs`.
+#   - sql_e2e_shell (sql_e2e_shell/): each case through the SQL shell
+#     (`SqlShell`: the SQL library binds and encodes it, libkomira's plan door
+#     runs it). It depends on `:sql_shell`, whose `lib_dirs` give every run
+#     libkomira's directory, and links no engine. A case the shell does not
+#     answer yet is listed in sql_e2e/shell_gaps.tsv with the shell's refusal,
+#     word for word, and the shell must refuse it with exactly that text.
+#   - sql_e2e_run_sql (sql_e2e_run_sql/): each case through `so.sql_result` on
+#     a `so.Session` (the call on values libkomira's komira_sql_stream wraps,
+#     the resident twins registered from memory), held to DuckDB's answer or to
+#     sql_e2e/refusals.tsv, the cases the shell does not answer included. It
+#     links the engine and does not depend on `:sql_shell`, so its runs get no
+#     libkomira directory. Its tests are tests of `:run_sql_tests`, the library
+#     of the tests that drive run_sql.
+# Both doors hold a case to the same expected answer file. Nothing ships, so
 # `conda = False`.
 #
-# The tests, each run as a build action:
-#   test_sql_e2e -- every case equals DuckDB's answer or is refused as
-#     listed; the staged corpus holds as many cases as sql_e2e/cases/ does
-#     (the count is `len(_E2E_CASES)`, given to the test as the define
-#     SQL_E2E_CASES); every line of shell_gaps.tsv names a case the shell
-#     refuses with that text; the whole corpus with one DuckDB answer changed
-#     in one cell fails that case alone, by name.
-#   test_sql_e2e_checks -- the runner and the corpus reader fed wrong
-#     answers and broken lists: a wrong cell, a missing or extra row, another
-#     row order or column name; a refusal not listed, listed but answered, or
-#     worded otherwise; a malformed refusal or gap list; a gap case the shell
-#     answers or words otherwise, a shell refusal no gap lists, a gap line
-#     naming no case; a case with no answer, an answer with no case, a file
-#     that is no case; a session or shell with no table; a resident twin not
-#     registered from memory or not holding its rows.
-#   test_sql_capability_checks -- the check of one capability's cases
-#     (capability.mojo) fed wrong flags and stagings: a flag absent, empty or
-#     given twice; a case named but not staged, staged but not named, named
-#     twice or empty; a staged refusal list; a refused or wrong case; a gap
-#     case answered through the old door and the gap lines of other
-#     capabilities' cases left alone.
-#   test_sql_<capability> (below, mojo_test, run by `buck2 test`) -- one
-#     capability's cases alone, each equal to DuckDB's answer: the test the
-#     capability's cell of the surface capability matrix names.
+# The tests, each run as a build action. Those of sql_e2e need neither door:
+#   test_sql_e2e_core_checks -- the corpus reader and the two lists fed broken
+#     lists and trees: a refusal or gap line with no case, a case named twice,
+#     a case with no answer, an answer with no case, a file that is no case; a
+#     refusal not listed, listed but answered or worded otherwise; a gap line
+#     naming no case.
+#   test_sql_capability_core_checks -- the flags and the staging of one
+#     capability's cases: a flag absent, empty or given twice; a case named but
+#     not staged, staged but not named, named twice or empty; a staged refusal
+#     list.
+# Those of sql_e2e_shell (library tests):
+#   test_sql_e2e_shell -- every case equals DuckDB's answer or is refused as
+#     listed, or is a gap the shell refuses with the listed text; the staged
+#     corpus holds as many cases as sql_e2e/cases/ does (the count is
+#     `len(_E2E_CASES)`, given to the test as the define SQL_E2E_CASES); every
+#     line of shell_gaps.tsv names a case; the whole corpus with one DuckDB
+#     answer changed in one cell fails that case alone, by name.
+#   test_sql_e2e_shell_checks -- the shell runner fed wrong answers and broken
+#     lists: a wrong cell, a missing or extra row, another row order or column
+#     name; a refusal not listed, listed but answered, or worded otherwise; a
+#     gap case the shell answers or words otherwise, a shell refusal no gap
+#     lists, a gap line naming no case; a shell with no table; a resident twin
+#     not added from memory.
+#   test_sql_capability_shell_checks -- the check of one capability's cases
+#     through the shell fed wrong stagings: a case named but not staged,
+#     staged but not named; a staged refusal list; a refused or wrong case; a
+#     gap case answered by the shell and the gap lines of other capabilities'
+#     cases left alone.
+# Those of sql_e2e_run_sql (tests of `:run_sql_tests`):
+#   test_sql_e2e_run_sql -- every case, the shell's gaps included, equals
+#     DuckDB's answer through run_sql or is refused as refusals.tsv lists; the
+#     staged corpus holds every case; one DuckDB answer changed in one cell
+#     fails that case alone, by name.
+#   test_sql_e2e_run_sql_checks -- the run_sql runner fed wrong answers and
+#     broken lists: a wrong cell, a missing or extra row, another row order or
+#     column name; a refusal not listed, listed but answered, or worded
+#     otherwise; a session with no table; a resident twin not registered from
+#     memory or not holding its rows.
+#   test_sql_capability_run_sql_checks -- the check of one capability's cases
+#     through run_sql fed wrong stagings, answers and refusals.
+# And a pair of tests per capability (below, mojo_test, run by `buck2 test`),
+# one capability's cases alone, each equal to DuckDB's answer:
+#   test_sql_<capability> -- through run_sql: the test the capability's cell of
+#     the surface capability matrix names, which holds every one of its cases
+#     to DuckDB's answer.
+#   test_sql_<capability>_shell -- through the shell: each case it answers
+#     equal to DuckDB's answer, each gap refused as listed.
 #
-# `deps` is the full transitive closure: the shell's, so's, so itself and
-# komira_plan_harness.
+# `deps` is the full transitive closure: the shell's for sql_e2e_shell, so's
+# and sdk_exec's for sql_e2e_run_sql, and komira_plan_harness.
 
 _E2E_DATASETS = [
     "types",
@@ -1472,7 +1417,7 @@ _E2E_CASES = [p[len("sql_e2e/cases/"):-len(".sql")] for p in glob(["sql_e2e/case
 # The tables under tables/, as open_doors reads them.
 _E2E_TABLE_DATA = {"tables/" + t: src for t, src in _E2E_TABLES.items()}
 
-# The corpus as test_sql_e2e reads it: cases/, answers/, refusals.tsv,
+# The corpus as test_sql_e2e_shell reads it: cases/, answers/, refusals.tsv,
 # shell_gaps.tsv and the tables under tables/.
 _E2E_CORPUS = dict(
     [("cases/" + c + ".sql", "sql_e2e/cases/" + c + ".sql") for c in _E2E_CASES] +
@@ -1481,7 +1426,14 @@ _E2E_CORPUS = dict(
     [("refusals.tsv", "sql_e2e/refusals.tsv"), ("shell_gaps.tsv", "sql_e2e/shell_gaps.tsv")],
 )
 
-_E2E_DEPS = [":sql_shell"] + _DEPS + [
+# The corpus as the run_sql door reads it: the same, without the shell's gap
+# list, which is the shell's alone.
+_E2E_RUN_SQL_CORPUS = {k: v for k, v in _E2E_CORPUS.items() if k != "shell_gaps.tsv"}
+
+# What the engine adds to `_DEPS`: so, sdk_exec and pipeline_exec and their
+# closure. Only the run_sql door (and the tests of `:run_sql_tests`) may hold
+# it.
+_E2E_ENGINE_DEPS = [
     "//src/agg:agg",
     "//src/agg_api:agg_api",
     "//src/awslc:awslc",
@@ -1523,26 +1475,70 @@ _E2E_DEPS = [":sql_shell"] + _DEPS + [
     "//tools/build/mojo/runtime_paths:runtime_paths",
 ]
 
+# What the corpus, the comparison with DuckDB and the tests' tables need and
+# the doors share.
+_E2E_CORE_DEPS = [
+    "//src/arrow:arrow",
+    "//src/arrow_ipc:arrow_ipc",
+    "//src/byte_buffer:byte_buffer",
+    "//src/containers:containers",
+    "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+    "//tools/build/mojo/runtime_paths:runtime_paths",
+]
+
+# The shell door: sql_shell's closure, no engine.
+_E2E_SHELL_DEPS = [":sql_e2e", ":sql_shell"] + sorted({d: None for d in _DEPS + _E2E_CORE_DEPS}.keys())
+
+# The run_sql door: the engine, with none of `_DEPS`: `:sql_shell` and
+# `//src/komira:komira` give every run libkomira's directory.
+_E2E_RUN_SQL_DEPS = [":sql_e2e"] + sorted({d: None for d in _E2E_CORE_DEPS + _E2E_ENGINE_DEPS}.keys())
+
+# The same for `test_deps` (of `:run_sql_tests`).
+_E2E_RUN_SQL_TEST_DEPS = _E2E_RUN_SQL_DEPS
+
+# Test-only: what both doors share (see above). It has no `lib_dirs` and links
+# no engine.
 mojo_library(
     name = "sql_e2e",
     srcs = glob(["sql_e2e/**/*.mojo"], exclude = ["sql_e2e/tests/**/*.mojo"]),
     readme = False,
     conda = False,
-    deps = _E2E_DEPS,
-    # The number of cases under cases/, for test_sql_e2e: derived here, so a
-    # change that adds a case edits no count.
-    test_defines = ["SQL_E2E_CASES=" + str(len(_E2E_CASES))],
+    deps = _E2E_CORE_DEPS,
     test_srcs = [
-        "sql_e2e/tests/test_sql_e2e.mojo",
-        "sql_e2e/tests/test_sql_capability_checks.mojo",
-        "sql_e2e/tests/test_sql_e2e_checks.mojo",
+        "sql_e2e/tests/test_sql_capability_core_checks.mojo",
+        "sql_e2e/tests/test_sql_e2e_core_checks.mojo",
     ],
     test_data = {
-        "sql_e2e/tests/test_sql_capability_checks.mojo": _E2E_TABLE_DATA,
-        "sql_e2e/tests/test_sql_e2e.mojo": _E2E_CORPUS,
-        # The tables, and a tree for load_corpus at tree/ (case a with its
-        # answer and a gap, case b with none, answer c with no case, notes.txt).
-        "sql_e2e/tests/test_sql_e2e_checks.mojo": dict(
+        # A tree for load_corpus at tree/ (case a with its answer and a gap,
+        # case b with none, answer c with no case, notes.txt).
+        "sql_e2e/tests/test_sql_e2e_core_checks.mojo": dict(
+            [(f[len("sql_e2e/tests/data/"):], f) for f in glob(["sql_e2e/tests/data/tree/**"])],
+        ),
+    },
+    visibility = ["PUBLIC"],
+)
+
+# Test-only: the shell door of the corpus. Its runs get libkomira's directory
+# through `:sql_shell`'s `lib_dirs`; it links no engine.
+mojo_library(
+    name = "sql_e2e_shell",
+    srcs = glob(["sql_e2e_shell/**/*.mojo"], exclude = ["sql_e2e_shell/tests/**/*.mojo"]),
+    readme = False,
+    conda = False,
+    deps = _E2E_SHELL_DEPS,
+    # The number of cases under cases/, for test_sql_e2e_shell: derived here,
+    # so a change that adds a case edits no count.
+    test_defines = ["SQL_E2E_CASES=" + str(len(_E2E_CASES))],
+    test_srcs = [
+        "sql_e2e_shell/tests/test_sql_capability_shell_checks.mojo",
+        "sql_e2e_shell/tests/test_sql_e2e_shell.mojo",
+        "sql_e2e_shell/tests/test_sql_e2e_shell_checks.mojo",
+    ],
+    test_data = {
+        "sql_e2e_shell/tests/test_sql_capability_shell_checks.mojo": _E2E_TABLE_DATA,
+        "sql_e2e_shell/tests/test_sql_e2e_shell.mojo": _E2E_CORPUS,
+        # The tables, and a tree for the missing-table check at tree/cases.
+        "sql_e2e_shell/tests/test_sql_e2e_shell_checks.mojo": dict(
             _E2E_TABLE_DATA.items() +
             [(f[len("sql_e2e/tests/data/"):], f) for f in glob(["sql_e2e/tests/data/tree/**"])],
         ),
@@ -1550,19 +1546,35 @@ mojo_library(
     visibility = ["PUBLIC"],
 )
 
-# One test per capability of the SQL surface, for the surface capability
+# Test-only: the run_sql door of the corpus. It links the engine and does not
+# depend on `:sql_shell`. Its tests are those of `:run_sql_tests`.
+mojo_library(
+    name = "sql_e2e_run_sql",
+    srcs = glob(["sql_e2e_run_sql/**/*.mojo"], exclude = ["sql_e2e_run_sql/tests/**/*.mojo"]),
+    readme = False,
+    conda = False,
+    deps = _E2E_RUN_SQL_DEPS,
+    visibility = ["PUBLIC"],
+)
+
+# Two tests per capability of the SQL surface, for the surface capability
 # matrix (docs/surface_capability_matrix.md), whose lint takes one test target
-# for each filled cell: test_sql_<capability> runs the cases below through
-# the SQL shell (so.sql_result for a case the shell does not answer yet), each
-# held to its DuckDB answer by value and in row order
-# (sql_e2e/capability.mojo, sql_e2e/tests/test_sql_capability.mojo). Only those
-# cases and their answers are staged, with the tables, the shell's gap list
-# (its lines for other capabilities' cases are left alone) and no refusal
-# list, so a case komira refuses fails its capability, and the staged cases
-# must be exactly the ones named. A case may serve more than one capability; a refused case
-# (refusals.tsv) serves none. Each row of tests/surface_capability_matrix.bzl
-# whose surface is sql names one of these targets. The whole corpus, refusals
-# included, is still test_sql_e2e above.
+# for each filled cell. test_sql_<capability> runs the cases below through
+# run_sql (so.sql_result), each held to its DuckDB answer by value and in row
+# order (sql_e2e_run_sql/capability.mojo,
+# sql_e2e_run_sql/tests/test_sql_capability.mojo); it is the test the matrix
+# names. test_sql_<capability>_shell runs the same cases through the SQL shell
+# (sql_e2e_shell/capability.mojo,
+# sql_e2e_shell/tests/test_sql_capability_shell.mojo), each held to the same
+# answer, a case the shell does not answer yet to its refusal in the shell's
+# gap list. Only those cases and their answers are staged, with the tables,
+# the shell's gap list (its lines for other capabilities' cases are left
+# alone) and no refusal list, so a case komira refuses fails its capability,
+# and the staged cases must be exactly the ones named. A case may serve more
+# than one capability; a refused case (refusals.tsv) serves none. Each row of
+# tests/surface_capability_matrix.bzl whose surface is sql names the run_sql
+# target. The whole corpus, refusals included, is still test_sql_e2e_run_sql
+# and test_sql_e2e_shell above.
 _E2E_CAPABILITY_CASES = {
     "aggregate": [
         "aggregate_avg",
@@ -1765,7 +1777,25 @@ _E2E_CAPABILITY_CASES = {
 
 [mojo_test(
     name = "test_sql_" + capability,
-    srcs = ["sql_e2e/tests/test_sql_capability.mojo"],
+    srcs = ["sql_e2e_run_sql/tests/test_sql_capability.mojo"],
+    args = [
+        "--capability=" + capability,
+        "--cases=" + ",".join(cases),
+    ],
+    data = dict(
+        _E2E_TABLE_DATA,
+        **dict(
+            [("cases/" + c + ".sql", "sql_e2e/cases/" + c + ".sql") for c in cases] +
+            [("answers/" + c + ".tsv", ":oracle/" + c + "[expected.tsv]") for c in cases],
+        )
+    ),
+    deps = [":sql_e2e_run_sql"] + _E2E_RUN_SQL_DEPS,
+    visibility = ["PUBLIC"],
+) for capability, cases in _E2E_CAPABILITY_CASES.items()]
+
+[mojo_test(
+    name = "test_sql_" + capability + "_shell",
+    srcs = ["sql_e2e_shell/tests/test_sql_capability_shell.mojo"],
     args = [
         "--capability=" + capability,
         "--cases=" + ",".join(cases),
@@ -1778,9 +1808,112 @@ _E2E_CAPABILITY_CASES = {
             [("shell_gaps.tsv", "sql_e2e/shell_gaps.tsv")],
         )
     ),
-    deps = [":sql_e2e"] + _E2E_DEPS,
+    deps = [":sql_e2e_shell"] + _E2E_SHELL_DEPS,
     visibility = ["PUBLIC"],
 ) for capability, cases in _E2E_CAPABILITY_CASES.items()]
+
+# Test-only: the test_run_sql_* tests, which drive the engine's SQL door
+# (sdk_exec's `run_sql`) from SQL text in process. They are a library of
+# their own, not welded in `sql_shell`, because they never open libkomira:
+# `sql_shell` carries `lib_dirs` for every run of its tests and of any library
+# that depends on it, and a target whose runs get libkomira's directory may
+# not link the engine (tools/build/selftest/graph/libkomira_loads.zig). This
+# library has no `lib_dirs` and does not depend on `:sql_shell`. Nothing
+# depends on it. Each test file's header says what it holds; the data blocks
+# above are theirs. The tests of the run_sql door of the corpus
+# (sql_e2e_run_sql/tests/) are here too, with their data (_E2E_RUN_SQL_CORPUS).
+mojo_library(
+    name = "run_sql_tests",
+    srcs = glob(["run_sql_tests/*.mojo"]),
+    conda = False,
+    readme = False,
+    test_data = {
+        "tests/test_run_sql_correlated.mojo": _CORRELATED_TEST_DATA,
+        "tests/test_run_sql_csv.mojo": _CSV_TEST_DATA,
+        "tests/test_run_sql_cte.mojo": _CTE_TEST_DATA,
+        "tests/test_run_sql_date_shift.mojo": _DATE_SHIFT_TEST_DATA,
+        "tests/test_run_sql_expr_beside_agg.mojo": _EXPR_BESIDE_AGG_TEST_DATA,
+        "tests/test_run_sql_generate_series.mojo": _GENERATE_SERIES_TEST_DATA,
+        "tests/test_run_sql_group_keys_mixed.mojo": _MIXED_TEST_DATA,
+        "tests/test_run_sql_join_kinds.mojo": _JOIN_KINDS_TEST_DATA,
+        "tests/test_run_sql_make_date.mojo": _MAKE_DATE_TEST_DATA,
+        "tests/test_run_sql_partition_topn.mojo": _PARTITION_TOPN_TEST_DATA,
+        "tests/test_run_sql_set_ops.mojo": _SET_OPS_TEST_DATA,
+        "tests/test_run_sql_star_exclude.mojo": _STAR_EXCLUDE_TEST_DATA,
+        "tests/test_run_sql_subquery.mojo": _SUBQUERY_TEST_DATA,
+        "tests/test_run_sql_topn.mojo": _TOPN_TEST_DATA,
+        "tests/test_run_sql_window.mojo": _WINDOW_TEST_DATA,
+        "tests/test_run_sql_window_frames.mojo": _WINDOW_FRAMES_TEST_DATA,
+        "sql_e2e_run_sql/tests/test_sql_capability_run_sql_checks.mojo": _E2E_TABLE_DATA,
+        "sql_e2e_run_sql/tests/test_sql_e2e_run_sql.mojo": _E2E_RUN_SQL_CORPUS,
+        # The tables, and a tree for the missing-table check at tree/cases.
+        "sql_e2e_run_sql/tests/test_sql_e2e_run_sql_checks.mojo": dict(
+            _E2E_TABLE_DATA.items() +
+            [(f[len("sql_e2e/tests/data/"):], f) for f in glob(["sql_e2e/tests/data/tree/**"])],
+        ),
+    },
+    # The number of cases under cases/, for test_sql_e2e_run_sql.
+    test_defines = ["SQL_E2E_CASES=" + str(len(_E2E_CASES))],
+    test_deps = sorted({d: None for d in _E2E_RUN_SQL_TEST_DEPS + [
+        ":sql_e2e_run_sql",
+        "//src/aws_core:aws_core",
+        "//src/azure_blob:azure_blob",
+        "//src/azure_core:azure_core",
+        "//src/bench_corpus:bench_corpus",
+        "//src/objectstore_gcs:objectstore_gcs",
+        "//src/objectstore_s3:objectstore_s3",
+        "//src/sdk_exec:sdk_exec",
+        "//src/source_url:source_url",
+        "//src/tests/helpers/komira_corpus_answer:komira_corpus_answer",
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+        "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure",
+        "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ]}.keys()),
+    test_srcs = [
+        "tests/test_run_sql_copy_csv_options.mojo",
+        "tests/test_run_sql_copy_parquet.mojo",
+        "tests/test_run_sql_copy_partitioned.mojo",
+        "tests/test_run_sql_copy_text.mojo",
+        "tests/test_run_sql_correlated.mojo",
+        "tests/test_run_sql_csv.mojo",
+        "tests/test_run_sql_cte.mojo",
+        "tests/test_run_sql_date_shift.mojo",
+        "tests/test_run_sql_distinct.mojo",
+        "tests/test_run_sql_expr_beside_agg.mojo",
+        "tests/test_run_sql_float_sum_workers.mojo",
+        "tests/test_run_sql_gcs_azure.mojo",
+        "tests/test_run_sql_generate_series.mojo",
+        "tests/test_run_sql_group_keys.mojo",
+        "tests/test_run_sql_group_keys_mixed.mojo",
+        "tests/test_run_sql_grouped_float_workers.mojo",
+        "tests/test_run_sql_iceberg.mojo",
+        "tests/test_run_sql_int_sum.mojo",
+        "tests/test_run_sql_join_kinds.mojo",
+        "tests/test_run_sql_joins.mojo",
+        "tests/test_run_sql_make_date.mojo",
+        "tests/test_run_sql_multifile.mojo",
+        "tests/test_run_sql_no_from.mojo",
+        "tests/test_run_sql_partition_topn.mojo",
+        "tests/test_run_sql_q6.mojo",
+        "tests/test_run_sql_refusal_position.mojo",
+        "tests/test_run_sql_s3.mojo",
+        "tests/test_run_sql_set_ops.mojo",
+        "tests/test_run_sql_spill.mojo",
+        "tests/test_run_sql_star_exclude.mojo",
+        "tests/test_run_sql_subquery.mojo",
+        "tests/test_run_sql_timers_off.mojo",
+        "tests/test_run_sql_topn.mojo",
+        "tests/test_run_sql_union_all.mojo",
+        "tests/test_run_sql_url_refused.mojo",
+        "tests/test_run_sql_window.mojo",
+        "tests/test_run_sql_window_frames.mojo",
+        "sql_e2e_run_sql/tests/test_sql_capability_run_sql_checks.mojo",
+        "sql_e2e_run_sql/tests/test_sql_e2e_run_sql.mojo",
+        "sql_e2e_run_sql/tests/test_sql_e2e_run_sql_checks.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
 
 # The program. It finds libkomira as the package's tests do not: by its file
 # name from the loader's search path, or at `--libkomira PATH`.

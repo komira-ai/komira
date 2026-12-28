@@ -549,7 +549,7 @@ _TESTS_LINTS = [
         "src/plan_ir/logical_plan.mojo": ["PLAN_", "SOURCE_", "JOIN_"],
     },
     not_capabilities = NOT_CAPABILITIES,
-    # The sql surface's end-to-end tests are src/sql_shell's sql_e2e; every
+    # The sql surface's end-to-end tests are src/sql_shell's sql_e2e libraries; every
     # other surface keeps src/tests/e2e/<surface>_e2e.
     packages = {"sql": "src/sql_shell"},
     rows = MATRIX,

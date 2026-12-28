@@ -1,23 +1,26 @@
 # =============================================================================
-# sql_e2e/capability.mojo -- one capability's cases, run as one test.
+# sql_e2e/capability.mojo -- one capability's cases: the flags and the staging.
 # =============================================================================
 #
 # The surface capability matrix (docs/surface_capability_matrix.md) names one
-# test target for each filled cell. BUCK declares one mojo_test per
-# capability of the SQL surface, test_sql_<capability>. It stages only that
-# capability's cases with their DuckDB answers, the tables, and no refusal
-# list, and with the whole gap list (runner.mojo), whose lines for other
-# capabilities' cases are left alone. Each case it names must be answered and
-# equal DuckDB's answer, through the shell or, for a case the SQL shell does
-# not answer yet (shell_gaps.tsv), through `so.sql_result`: a case komira
-# refuses is a problem, because a refusal is not the capability exercised. The test's arguments name the capability and its cases
-# (`--capability=<name>`, `--cases=<a>,<b>,...`). The staged corpus must hold
-# exactly those cases, so a case lost or added on the way is a problem, never
-# a smaller test.
+# test target for each filled cell. BUCK declares, for each capability of the
+# SQL surface, a pair of tests: test_sql_<capability> runs its cases through
+# run_sql (sql_e2e_run_sql) and test_sql_<capability>_shell through the SQL
+# shell (sql_e2e_shell). Each stages only that capability's cases with their
+# DuckDB answers, the tables, and no refusal list (the shell's also the gap
+# list, whose lines for other capabilities' cases are left alone). Every case
+# the run_sql test names must be answered and equal DuckDB's answer: a case
+# komira refuses is a problem, because a refusal is not the capability
+# exercised. The shell test holds each case the shell answers to DuckDB's
+# answer too, and each case the shell does not answer yet (shell_gaps.tsv) to
+# the refusal the list holds. The tests' arguments name the capability and its
+# cases (`--capability=<name>`, `--cases=<a>,<b>,...`). The staged corpus must
+# hold exactly those cases, so a case lost or added on the way is a problem,
+# never a smaller test. This file reads the flags and checks the staging, which
+# needs neither door.
 # =============================================================================
 
 from .corpus import Corpus
-from .runner import Doors, check_corpus
 
 
 def flag_value(args: List[String], name: String) raises -> String:
@@ -55,15 +58,12 @@ def _count(names: List[String], name: String) -> Int:
     return n
 
 
-def check_capability(
-    mut doors: Doors, corpus: Corpus, capability: String, want: List[String]
-) -> List[String]:
-    """Every problem of running the cases `want` of `capability`, each line
-    naming the capability: a name that is empty, named twice or not staged;
-    a staged case that is not named; a staged refusal list; and every problem
-    check_corpus reports. A case komira refuses is one of those, since no
-    refusal is listed. No problem means each named case was answered and
-    equal to DuckDB's answer."""
+def check_staging(corpus: Corpus, capability: String, want: List[String]) -> List[String]:
+    """Every problem of how the cases `want` of `capability` are staged, each
+    line naming the capability: a name that is empty, named twice or not
+    staged; a staged case that is not named; a staged refusal list. A door's
+    check_capability (sql_e2e_shell, sql_e2e_run_sql) adds what running the
+    cases finds."""
     var problems = List[String]()
     var prefix = capability + ": "
     var seen = List[String]()
@@ -88,7 +88,4 @@ def check_capability(
             problems.append(prefix + "case " + c.name + " is staged but not named")
     if len(corpus.refusals) > 0:
         problems.append(prefix + "a refusal list is staged; every case of a capability must be answered")
-    var report = check_corpus(doors, corpus, False)
-    for p in report.problems:
-        problems.append(prefix + p)
     return problems^
