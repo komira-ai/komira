@@ -8,7 +8,7 @@
 # drop are appended to a log the test keeps, so the order of the calls and the
 # drop is asserted whole. The plan is built from SQL on one context
 # (`plan_from_sql`) over a three-row Parquet file and run on a second, fresh
-# context, as test_run_plan_control does.
+# context.
 #
 # What each test proves:
 #   * test_the_answer_reaches_the_sink_in_slices_in_order_and_is_counted: the

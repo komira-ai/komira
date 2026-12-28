@@ -4,9 +4,10 @@
 # =============================================================================
 #
 # Covers: a PLAN_ASOF_JOIN node (`LogicalPlan.asof_join`) over the plans of
-# `read_parquet(...)` and `read_csv(...)` leaves runs through run_plan
-# (optimize, lower to a right SINK_COLLECT segment and a left SINK_ASOF_JOIN
-# segment, run on the pipeline), Parquet on 3 workers and CSV on 1, and its
+# `read_parquet(...)` and `read_csv(...)` leaves, built in this process, runs
+# through the published libkomira (`komira_plan_stream`: optimize, lower to a
+# right SINK_COLLECT segment and a left SINK_ASOF_JOIN segment, run on the
+# pipeline), Parquet on 3 workers and CSV on 1, and its
 # rows equal the pinned DuckDB's answer to the same ASOF LEFT JOIN over the
 # same files, as a multiset (the node emits its left rows in its sorted
 # order).
@@ -52,10 +53,14 @@
 #     the tests above, and every case they name has an answer.
 #   * test_an_asof_column_of_another_type_is_refused_at_lower: ASOF columns of
 #     VARCHAR are a LOWERING_ASOF_UNSERVED refusal at step lower, not run.
+#   * test_a_wrong_library_fails_every_check: each test above but
+#     test_every_case_is_run, which runs no plan, fails on the wrong-row
+#     stand-in, once answering every call and once refusing every call.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true
 
+from arrow.record_batch import RecordBatch
 from komira_plan_harness import (
     CanonPolicy,
     compare_canon,
@@ -63,6 +68,13 @@ from komira_plan_harness import (
     parse_duckdb_tsv,
     render_batch,
 )
+from komira_so_door import (
+    LIBKOMIRA,
+    REFUSED_AT_LOWER,
+    Check,
+    require_each_fails,
+)
+from komira_sql_door import SqlDoor, only_batch, open_sql_door
 from plan_ir.logical_plan import (
     ASOF_BACKWARD,
     ASOF_FORWARD,
@@ -70,10 +82,6 @@ from plan_ir.logical_plan import (
     LogicalPlan,
 )
 from runtime_paths import data_path, read_data
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_plan import STEP_LOWER, run_plan
-from sql.sql_frontend import plan_from_sql
 
 # The column shapes of the cases: the left side's and the right side's
 # columns, and the ASOF column of both.
@@ -175,16 +183,14 @@ def _kinds(name: String) -> List[String]:
     return out^
 
 
-def _side(ctx: EngineContext, cols: String, stem: String, kind: String) raises -> LogicalPlan:
+def _side(door: SqlDoor, cols: String, stem: String, kind: String) raises -> LogicalPlan:
     var file = stem + "." + kind
-    return plan_from_sql(
-        "SELECT " + cols + " FROM read_" + kind + "('" + data_path(file) + "')",
-        ctx.catalog,
-        ctx.footers,
+    return door.bind(
+        "SELECT " + cols + " FROM read_" + kind + "('" + data_path(file) + "')"
     )
 
 
-def _node(ctx: EngineContext, c: _Case, kind: String) raises -> LogicalPlan:
+def _node(door: SqlDoor, c: _Case, kind: String) raises -> LogicalPlan:
     var lcols = String("id, sym, ts")
     var rcols = String("sym, ts, px, qid")
     var on = String("ts")
@@ -202,8 +208,8 @@ def _node(ctx: EngineContext, c: _Case, kind: String) raises -> LogicalPlan:
         lkeys.append("id")
         rkeys.append("qid")
     return LogicalPlan.asof_join(
-        _side(ctx, lcols, c.left, kind),
-        _side(ctx, rcols, c.right, kind),
+        _side(door, lcols, c.left, kind),
+        _side(door, rcols, c.right, kind),
         lkeys^,
         rkeys^,
         on,
@@ -213,21 +219,20 @@ def _node(ctx: EngineContext, c: _Case, kind: String) raises -> LogicalPlan:
     )
 
 
-def _check(c: _Case, kind: String, workers: Int, mut problems: List[String]) raises:
+def _check(
+    library: Int, c: _Case, kind: String, workers: Int, mut problems: List[String]
+) raises:
     var name = c.name + "_" + kind
     var label = name + " on " + String(workers) + " workers"
-    var ctx = EngineContext(EngineOptions(worker_count=workers))
-    var out = run_plan(ctx, _node(ctx, c, kind))
-    if out.refusal:
-        problems.append(
-            label + ": refused at " + out.refusal.value().step + ": "
-            + out.refusal.value().reason
-        )
+    var door = open_sql_door(library, workers=workers)
+    var plan = _node(door, c, kind)
+    var batch: RecordBatch
+    try:
+        batch = only_batch(door.run(plan))
+    except e:
+        problems.append(label + ": " + String(e))
         return
-    if len(out.batches) != 1:
-        problems.append(label + ": " + String(len(out.batches)) + " batches")
-        return
-    var actual = render_batch(out.batches[0], CanonPolicy.unordered())
+    var actual = render_batch(batch, CanonPolicy.unordered())
     try:
         var expected = duckdb_tsv_canon(
             parse_duckdb_tsv(read_data(name + ".tsv")), actual
@@ -248,36 +253,36 @@ def _workers(kind: String) -> Int:
     return 1
 
 
-def _check_all(cases: List[_Case]) raises:
+def _check_all(library: Int, cases: List[_Case]) raises:
     var problems = List[String]()
     for i in range(len(cases)):
         var kinds = _kinds(cases[i].name)
         for k in range(len(kinds)):
-            _check(cases[i], kinds[k], _workers(kinds[k]), problems)
+            _check(library, cases[i], kinds[k], _workers(kinds[k]), problems)
     var text = String("")
     for i in range(len(problems)):
         text += "\n  " + problems[i]
     assert_equal(len(problems), 0, text)
 
 
-def test_backward_and_forward_keyed_match_duckdb() raises:
-    _check_all(_keyed())
+def _backward_and_forward_keyed_match_duckdb(library: Int) raises:
+    _check_all(library, _keyed())
 
 
-def test_no_key_matches_duckdb() raises:
-    _check_all(_no_key())
+def _no_key_matches_duckdb(library: Int) raises:
+    _check_all(library, _no_key())
 
 
-def test_timestamp_asof_column_matches_duckdb() raises:
-    _check_all(_timestamp())
+def _timestamp_asof_column_matches_duckdb(library: Int) raises:
+    _check_all(library, _timestamp())
 
 
-def test_two_keys_match_duckdb() raises:
-    _check_all(_two_keys())
+def _two_keys_match_duckdb(library: Int) raises:
+    _check_all(library, _two_keys())
 
 
-def test_tied_right_rows_match_duckdb() raises:
-    _check_all(_ties())
+def _tied_right_rows_match_duckdb(library: Int) raises:
+    _check_all(library, _ties())
     # The answers themselves differ: trade 4 (B at 15) takes quote 4 from q
     # and quote 5 from q2, in both directions.
     var names: List[String] = [
@@ -297,8 +302,8 @@ def test_tied_right_rows_match_duckdb() raises:
         assert_true(found, names[i] + " holds trade 4")
 
 
-def test_empty_sides_match_duckdb() raises:
-    _check_all(_empty())
+def _empty_sides_match_duckdb(library: Int) raises:
+    _check_all(library, _empty())
 
 
 def test_every_case_is_run() raises:
@@ -334,12 +339,12 @@ def test_every_case_is_run() raises:
     assert_equal(answered, 18)
 
 
-def test_an_asof_column_of_another_type_is_refused_at_lower() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=1))
+def _an_asof_column_of_another_type_is_refused_at_lower(library: Int) raises:
+    var door = open_sql_door(library, workers=1)
     var keys = List[String]()
     var plan = LogicalPlan.asof_join(
-        _side(ctx, "id, sym", "t", "parquet"),
-        _side(ctx, "sym, qid", "q", "parquet"),
+        _side(door, "id, sym", "t", "parquet"),
+        _side(door, "sym, qid", "q", "parquet"),
         keys.copy(),
         keys.copy(),
         "sym",
@@ -347,47 +352,88 @@ def test_an_asof_column_of_another_type_is_refused_at_lower() raises:
         ASOF_BACKWARD,
         AsofTolerance.none(),
     )
-    var out = run_plan(ctx, plan^)
-    assert_true(not out.ok(), "an ASOF column of VARCHAR ran")
-    ref r = out.refusal.value()
-    assert_equal(r.step, String(STEP_LOWER))
+    var r = door.refusal(plan)
+    assert_equal(r.step, REFUSED_AT_LOWER)
+    assert_equal(r.code, "LOWERING_ASOF_UNSERVED")
     assert_true(
-        r.reason.startswith("LOWERING_ASOF_UNSERVED: "), r.reason
+        r.message.startswith("lower: LOWERING_ASOF_UNSERVED: "), r.message
     )
-    assert_true("ASOF columns are" in r.reason, r.reason)
+    assert_true("ASOF columns are" in r.message, r.message)
+
+
+def _a_csv_timestamp_column_is_refused_at_lower(library: Int) raises:
+    var door = open_sql_door(library, workers=1)
+    var keys: List[String] = ["sym"]
+    var plan = LogicalPlan.asof_join(
+        _side(door, "id, sym, tts", "t", "csv"),
+        _side(door, "sym, tts, px, qid", "q", "csv"),
+        keys.copy(),
+        keys.copy(),
+        "tts",
+        "tts",
+        ASOF_BACKWARD,
+        AsofTolerance.none(),
+    )
+    var r = door.refusal(plan)
+    assert_equal(r.step, REFUSED_AT_LOWER)
+    assert_true(
+        "the ASOF columns are string and string" in r.message, r.message
+    )
+
+
+def test_backward_and_forward_keyed_match_duckdb() raises:
+    _backward_and_forward_keyed_match_duckdb(LIBKOMIRA)
+
+
+def test_no_key_matches_duckdb() raises:
+    _no_key_matches_duckdb(LIBKOMIRA)
+
+
+def test_timestamp_asof_column_matches_duckdb() raises:
+    _timestamp_asof_column_matches_duckdb(LIBKOMIRA)
+
+
+def test_two_keys_match_duckdb() raises:
+    _two_keys_match_duckdb(LIBKOMIRA)
+
+
+def test_tied_right_rows_match_duckdb() raises:
+    _tied_right_rows_match_duckdb(LIBKOMIRA)
+
+
+def test_empty_sides_match_duckdb() raises:
+    _empty_sides_match_duckdb(LIBKOMIRA)
+
+
+def test_an_asof_column_of_another_type_is_refused_at_lower() raises:
+    _an_asof_column_of_another_type_is_refused_at_lower(LIBKOMIRA)
 
 
 def test_a_csv_timestamp_column_is_refused_at_lower() raises:
-    var ctx = EngineContext(EngineOptions(worker_count=1))
-    var keys: List[String] = ["sym"]
-    var plan = LogicalPlan.asof_join(
-        _side(ctx, "id, sym, tts", "t", "csv"),
-        _side(ctx, "sym, tts, px, qid", "q", "csv"),
-        keys.copy(),
-        keys.copy(),
-        "tts",
-        "tts",
-        ASOF_BACKWARD,
-        AsofTolerance.none(),
-    )
-    var out = run_plan(ctx, plan^)
-    assert_true(not out.ok(), "a CSV timestamp column ran as text")
-    ref r = out.refusal.value()
-    assert_equal(r.step, String(STEP_LOWER))
-    assert_true(
-        "the ASOF columns are string and string" in r.reason, r.reason
-    )
+    _a_csv_timestamp_column_is_refused_at_lower(LIBKOMIRA)
+
+
+def test_a_wrong_library_fails_every_check() raises:
+    var names = List[String]()
+    var checks = List[Check]()
+    names.append("backward_and_forward_keyed_match_duckdb")
+    checks.append(_backward_and_forward_keyed_match_duckdb)
+    names.append("no_key_matches_duckdb")
+    checks.append(_no_key_matches_duckdb)
+    names.append("timestamp_asof_column_matches_duckdb")
+    checks.append(_timestamp_asof_column_matches_duckdb)
+    names.append("two_keys_match_duckdb")
+    checks.append(_two_keys_match_duckdb)
+    names.append("tied_right_rows_match_duckdb")
+    checks.append(_tied_right_rows_match_duckdb)
+    names.append("empty_sides_match_duckdb")
+    checks.append(_empty_sides_match_duckdb)
+    names.append("an_asof_column_of_another_type_is_refused_at_lower")
+    checks.append(_an_asof_column_of_another_type_is_refused_at_lower)
+    names.append("a_csv_timestamp_column_is_refused_at_lower")
+    checks.append(_a_csv_timestamp_column_is_refused_at_lower)
+    require_each_fails(names, checks)
 
 
 def main() raises:
-    var suite = TestSuite()
-    suite.test[test_backward_and_forward_keyed_match_duckdb]()
-    suite.test[test_no_key_matches_duckdb]()
-    suite.test[test_timestamp_asof_column_matches_duckdb]()
-    suite.test[test_two_keys_match_duckdb]()
-    suite.test[test_tied_right_rows_match_duckdb]()
-    suite.test[test_empty_sides_match_duckdb]()
-    suite.test[test_every_case_is_run]()
-    suite.test[test_an_asof_column_of_another_type_is_refused_at_lower]()
-    suite.test[test_a_csv_timestamp_column_is_refused_at_lower]()
-    suite^.run()
+    TestSuite.discover_tests[__functions_in_module()]().run()
