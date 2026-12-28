@@ -1,5 +1,5 @@
 # =============================================================================
-# DECIMAL column `xs` vs literal comparisons through run_sql, against DuckDB
+# DECIMAL column `xs` vs literal comparisons through libkomira, against DuckDB
 # =============================================================================
 #
 # Column xs is DECIMAL(15, 2) and holds +-9999999999999.99: widening it overflows from scale 26 on (scale 25 answers).
@@ -22,7 +22,7 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.checks import check_compare_column
+from decimal_compare_linked.checks import check_compare_column
 
 
 def test_column_xs_matches_duckdb() raises:
