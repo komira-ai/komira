@@ -183,6 +183,9 @@ assert_true(KOMIRA_ERR_ENGINE < KOMIRA_OK)
 Adding a symbol raises the minor version; changing or removing one raises the
 major version and resets the minor to 0. The minor version stays below 1000.
 
+A test that loads the library holds it to the exact version: a change that raises it also raises
+`KOMIRA_ABI` in `src/tests/helpers/komira_so_door/so_door.mojo`.
+
 ```mojo
 from so import ABI_MAJOR, ABI_MINOR, abi_version
 from std.testing import assert_equal
