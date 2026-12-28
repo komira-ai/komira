@@ -1,6 +1,6 @@
 # Row sampling: DataFrame.sample, LazyFrame.sample and a repeatable random split
 
-Status: design; slice 1 (xxh3 in `hashing`) is built, the rest is not. **EXISTS** marks code on `main`. **PROPOSED** marks something new.
+Status: design; slices 1 (xxh3 in `hashing`) and 2 (the hash and `EXPR_ROW_SAMPLE`) are built, the rest is not. **EXISTS** marks code on `main`. **PROPOSED** marks something new.
 *(inferred)* marks a statement the author deduced rather than read. *(to confirm)* marks a fact the
 named slice checks first. No slice is built before the owner approves this document. Tracked by
 komira-ai/komira#2340, which blocks rank 64 of the
@@ -70,7 +70,9 @@ All **EXISTS**, checked on `main`:
 - **The plan has no sample node.**
   - `src/plan_ir/logical_plan.mojo` declares `PLAN_SCAN` (0) to `PLAN_STEP` (20). Ids 16 and 17 are
     retired.
-  - The plan has no expression that hashes (`EXPR_*` 0 to 27 in `src/plan_expr/expr.mojo`).
+  - The plan's one expression that hashes is `EXPR_ROW_SAMPLE` (engine tag 30 in
+    `src/plan_expr/expr.mojo`). Nothing in this tree produces it yet: no node expands into it, and
+    only an OPTIMIZED plan carries it.
   - No scan produces a row-position column.
 - **The Python skins refuse it.**
   - `python/komira/_refusals.py` holds `.sample() is not supported: it picks rows at random, and a
@@ -95,9 +97,10 @@ All **EXISTS**, checked on `main`:
     - `src/hashing/src/hashing/xxh3.mojo` is an xxh3-64 scalar reference for row-block keys, in
       `hashing` since slice 1 (it was `src/row_format/xxh3.mojo`). Its header promises
       cross-version and cross-architecture stability for inputs up to 240 bytes.
-    - Its seeded entry, `_xxh3_64_dispatch(base, len, seed)`, is private. The public
-      `xxh3_64_scalar_bytes` takes no seed, and the header promises seed 0 only. A seeded public
-      entry, with vectors for nonzero seeds, is new (slice 2).
+    - Its public seeded entry, `xxh3_64_seeded_span(bytes, seed)`, takes any seed and has the same
+      240-byte limit and refusal as `xxh3_64_scalar_span`, which is the seed 0 case. It has vectors
+      for nonzero seeds. `hashing` also holds `H`, the key, the in-range test and the mix
+      (`src/hashing/src/hashing/row_sample.mojo`).
     - `src/hashing` holds `fnv1a_64`, which uses the published constants.
     - `crypto.system_entropy` (`src/crypto/src/crypto/rng.mojo`) reads the operating system's random
       source.
@@ -222,11 +225,13 @@ rows that collide share their fate. The user docs do not mention this.
 Its numbers are not fixed here. It takes the next free engine tag and `PlanTag` when its slice
 lands. [optimized_plan_sources.md](optimized_plan_sources.md) already reserves:
 
-- engine tags 21 and 22 (wire 22 and 23) for index lookup and expand;
-- expr tag 28 for vector distance.
+- engine tags 21 and 22 (wire 22 and 23) for index lookup and expand.
 
-So if those land first, the sample takes engine tag 23 (`PlanTag` 24), and its expression takes
-expr tag 29.
+So if those land first, the sample takes engine tag 23 (`PlanTag` 24).
+
+The expression took its numbers in slice 2: `EXPR_ROW_SAMPLE` is engine tag 30 and `ExprTag` 31, the
+`WireExpr` arm is field 30, and the OPTIMIZED plan's `format_version` is 2. Vector distance, which
+the same document reserves, takes the next free numbers when it lands.
 
 | field | meaning |
 |---|---|
@@ -258,8 +263,8 @@ each `PLAN_SAMPLE` into nodes the engine already runs:
    - `HASH_RANGE(lo, hi)` becomes `FILTER(row_sample_in_range(seed, lo, hi, id))`.
 4. It adds a projection on top that drops the helper columns.
 
-`row_sample_key`, `row_sample_in_range` and `mix` are the three ops of one **PROPOSED** expression
-kind, `EXPR_ROW_SAMPLE`.
+`row_sample_key`, `row_sample_in_range` and `mix` are the three ops of one **EXISTS** expression
+kind, `EXPR_ROW_SAMPLE`. The pass that builds it from `PLAN_SAMPLE` is still **PROPOSED**.
 `row_sample_key` returns `H xor 2^63` as `Int64`, so signed order is `H`'s unsigned order, and no
 unsigned column type is needed.
 
@@ -288,8 +293,9 @@ it became.
   and so is a `WireSampleNode` message.
 - **The OPTIMIZED plan.** It never carries the node. It carries the expansion: the `EXPR_ROW_SAMPLE`
   arm, the scan's `row_id` field and the count-relative range.
-  - These are new fields under a new `format_version` (§9.2), which slice 2 adds with the first of
-    them.
+  - These are new fields under a new `format_version` (§9.2). Slice 2 added `format_version` 2
+    with the first of them, the `EXPR_ROW_SAMPLE` arm (optimized_plan.md §5.2 and §9.2). The
+    scan's `row_id` and the count-relative range are still **PROPOSED**.
   - The RAW plan refuses all three by name, so a producer has one way to write a sample.
   - A plan that does not sample keeps its older `format_version`.
 
@@ -605,6 +611,10 @@ catalogue.
      render-in-hash test, RAW
      refusing the arm, and the two compatibility tests of
      [How is it tested?](#how-is-it-tested) item 7.
+   - Built. `EXPR_ROW_SAMPLE` is engine tag 30, `ExprTag` 31 and `WireExpr` field 30, and an
+     OPTIMIZED plan that holds it declares `format_version` 2. The RAW plan refuses the arm by
+     name. A plan without it keeps `format_version` 1. Nothing produces the expression yet: slice 4
+     does.
 3. **Row identity at the scans** (`plan_ir`, `parquet_scan`, `op_sources`, `pipeline_exec`,
    `plan_wire`):
    - `ScanData.row_id` for Parquet, CSV, JSON lines and resident tables, and the scan-root rule.
@@ -693,6 +703,6 @@ Dependencies:
 | TopN and the sort sink | `src/pipeline_exec/sink_sort.mojo`, `src/op_sort/` |
 | the optimizer's pass order | `src/optimizer/optimizer_driver.mojo` |
 | the Python refusal today | `python/komira/_refusals.py`, [dataframe_surface_verbs.md](dataframe_surface_verbs.md) |
-| the hashes and entropy | `src/hashing/` (`xxh3.mojo`, `fnv1a.mojo`), `src/crypto/src/crypto/rng.mojo` |
+| the hashes and entropy | `src/hashing/` (`fnv1a.mojo`, `row_sample.mojo`, `xxh3.mojo`), `src/crypto/src/crypto/rng.mojo` |
 | the SQL refusals, unchanged | `src/sql/sql_parser.mojo` (`_refuse_unsupported_clause`), `src/sql/sql_fn_table.mojo` (`_R_NONDET`) |
 | the task framework | [docs/tasks/README.md](../tasks/README.md), `python/docs/tasks/BUCK` |

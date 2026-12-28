@@ -103,6 +103,7 @@ from plan_expr.expr import (
     EXPR_MATH_FN2,
     EXPR_REGEXP,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_SORT_KEY,
     EXPR_STRING_OP,
     EXPR_STRUCT_FIELD,
@@ -256,6 +257,15 @@ def expr_carries_correlated_subquery(expr: Expr) raises -> Bool:
         if not expr._date_add:
             return False
         return expr_carries_correlated_subquery(expr.date_add_child_ref())
+    if tag == EXPR_ROW_SAMPLE:
+        # One child for KEY / IN_RANGE, two for MIX; a subquery may hide in
+        # either, so the LOOP is the arm.
+        if not expr._row_sample:
+            return False
+        for i in range(expr.row_sample_num_children()):
+            if expr_carries_correlated_subquery(expr.row_sample_child_ref(i)):
+                return True
+        return False
     if tag == EXPR_MATH_FN:
         if not expr._math_fn:
             return False

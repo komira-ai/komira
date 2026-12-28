@@ -23,6 +23,8 @@ from .plan_wire_codec import (
     # optimized plan declares, refusing the named UDF forms.
     plan_to_bytes_with_udfs,
     optimized_plan_from_bytes,
+    optimized_plan_read,
+    OptimizedPlanRead,
     optimized_plan_to_bytes,
     optimized_plan_to_wire,
     optimized_plan_from_wire,
@@ -48,6 +50,7 @@ from .plan_wire_codec import (
     # assertion tracks the constant rather than a STRING LITERAL that does not.
     PLAN_WIRE_MALFORMED,
     PLAN_WIRE_OUTPUT_SCHEMA_DIVERGED,
+    PLAN_WIRE_SAMPLE_VERSION_UNSUPPORTED,
     PLAN_WIRE_UNSUPPORTED_PLAN_TAG,
     PLAN_WIRE_UNSUPPORTED_EXPR_TAG,
     PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY,

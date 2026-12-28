@@ -121,6 +121,7 @@ from plan_expr.expr import (
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_ROUND_DIGITS,
+    EXPR_ROW_SAMPLE,
     EXPR_SUBSTRING,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
@@ -1241,6 +1242,17 @@ def resolve_expr_binding_leaves(
         )
 
     # ---- N CHILDREN -------------------------------------------------------------
+    if tag == EXPR_ROW_SAMPLE:
+        # One child (KEY, IN_RANGE) or two (MIX): every one.
+        if not expr._row_sample:
+            return 0
+        var ns = 0
+        for i in range(expr.row_sample_num_children()):
+            ns += resolve_expr_binding_leaves(
+                expr._row_sample.value().children[i], resolvers,
+                scan_registry, snapshots,
+            )
+        return ns
     if tag == EXPR_UDF_APPLY:
         # A call of a `UdfRef`: every argument.
         if not expr._udf_apply:

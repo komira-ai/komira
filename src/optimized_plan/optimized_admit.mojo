@@ -22,6 +22,12 @@
 #        PLAN_WIRE_TOO_DEEP, PLAN_WIRE_TOO_MANY_NODES, the value checks,
 #        OPTIMIZED_JOIN_BUILD_SIDE_MISSING, OPTIMIZED_FIELD_UNSUPPORTED for a
 #        scan statistic);
+#   --   an understated version, once the body has decoded: a body that holds
+#        the sample expansion (`WireExpr.row_sample`) under a header that
+#        declares format_version 1 is OPTIMIZED_PLAN_VERSION_UNSUPPORTED
+#        (the header library never reads the body, so only this step can see
+#        it). It sits after steps 5-6 and before step 7, so the version is
+#        refused whatever the digest says;
 #   7    OPTIMIZED_PLAN_NOT_CANONICAL when the decoded body, encoded
 #        canonically, is not the body's bytes (unknown fields, explicit
 #        defaults and reordered fields all land here), then
@@ -39,13 +45,15 @@
 # =============================================================================
 
 from optimized_plan_header import (
+    OPTIMIZED_PLAN_FORMAT_VERSION_2,
+    OPTIMIZED_PLAN_VERSION_UNSUPPORTED,
     admit_optimized_plan_header,
     check_optimized_plan_contract,
 )
 from plan_ir.logical_plan import LogicalPlan
 from plan_ir.udf_ref import UdfRef
 from plan_proto.optimized_plan import OptimizedPlan, OptimizedPlanBody
-from plan_wire import OPTIMIZED_FIELD_UNSUPPORTED, optimized_plan_from_bytes
+from plan_wire import OPTIMIZED_FIELD_UNSUPPORTED, optimized_plan_read
 from proto_codec import decode_proto
 
 from .canonical_encoder import encode_canonical
@@ -121,12 +129,20 @@ def admit_optimized_plan(
             OPTIMIZED_FIELD_UNSUPPORTED
             + ": needs names "
             + String(len(needs.runtimes))
-            + " runtimes; format_version 1 of this reader carries no UDF, so no runtime"
+            + " runtimes; format_versions 1 and 2 of this reader carry no UDF, so no runtime"
         )
     var frame = frame_optimized_body(Span(header.body))
     var plan_bytes = List[UInt8](capacity=frame.plan_end - frame.plan_start)
     plan_bytes.extend(Span(header.body)[frame.plan_start : frame.plan_end])
-    var plan = optimized_plan_from_bytes(plan_bytes^, List[UdfRef]())
+    var decoded = optimized_plan_read(plan_bytes^, List[UdfRef]())
+    if decoded.sample_expansion and header.format_version < OPTIMIZED_PLAN_FORMAT_VERSION_2:
+        raise Error(
+            OPTIMIZED_PLAN_VERSION_UNSUPPORTED
+            + ": format_version "
+            + String(Int(header.format_version))
+            + " does not include the sample expansion (WireExpr.row_sample, field 30); a plan that carries it declares format_version 2"
+        )
+    var plan = decoded.take_plan()
     _check_canonical(header.body)
     var digest = header_plan_digest(header)
     if digest != header.plan_digest:
@@ -142,6 +158,6 @@ def admit_optimized_plan(
             OPTIMIZED_NEEDS_UNBOUNDED_MISMATCH
             + ": needs.unbounded is "
             + String(needs.unbounded)
-            + ", and format_version 1 bodies hold only bounded scans, so the header must say false"
+            + ", and format_version 1 and 2 bodies hold only bounded scans, so the header must say false"
         )
     return AdmittedOptimizedPlan(header^, plan^)
