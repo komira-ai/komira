@@ -26,7 +26,7 @@ staged source directory can never shadow a package.
 """
 
 load("@prelude//linking:link_info.bzl", "LinkStrategy", "MergedLinkInfo", "create_merged_link_info_for_propagation")
-load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "mojo_pkg_children", "MojoProgramInfo", "MojoRunnableInfo", "MojoToolchainInfo", "welded_tests_info")
+load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "mojo_pkg_children", "MojoProgramInfo", "MojoRunLibsInfo", "MojoRunnableInfo", "MojoToolchainInfo", "welded_tests_info")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/docs_readmes:defs.bzl", "docs_readmes_for")
 load("@komira//tools/build/package:conda.bzl", "conda_package")
@@ -192,7 +192,8 @@ def _library_impl(ctx):
     # `deps`, so a library or test that depends on it gets them too.
     # `lib_dirs` are this library's own: directories the build makes, first.
     system_libs = merge_system_libs([list(ctx.attrs.lib_dirs), dep_system_libs(ctx.attrs.deps)])
-    env_args = run_args(_env_args("{}: test_env".format(ctx.label.raw_target()), ctx.attrs.test_env), merge_system_libs([system_libs, dep_system_libs(ctx.attrs.test_deps)]))
+    run_libs = merge_system_libs([system_libs, dep_system_libs(ctx.attrs.test_deps)])
+    env_args = run_args(_env_args("{}: test_env".format(ctx.label.raw_target()), ctx.attrs.test_env), run_libs)
     where = str(ctx.label.raw_target())
     test_defines = define_args(where, "test_assert_level", ctx.attrs.test_assert_level, "test_defines", ctx.attrs.test_defines)
     cap = memory_cap(where, "test_memory_cap_mib", ctx.attrs.test_memory_cap_mib, ctx.attrs.test_assert_level)
@@ -329,6 +330,7 @@ def _library_impl(ctx):
             readme = ctx.attrs.readme,
             system_libs = system_libs,
         ),
+        MojoRunLibsInfo(dirs = run_libs),
         welded_tests_info(ctx.attrs.test_srcs),
         MojoOptLevelInfo(levels = levels),
         MojoDefinesInfo(defines = defines_seen),
@@ -603,7 +605,8 @@ def _test_impl(ctx):
     tc, exe = _executable(ctx, "mojo_build_test", levels, False, defines_seen)
     where = str(ctx.label.raw_target())
     data = _data_map(ctx, where + ": data", ctx.attrs.data)
-    env_args = run_args(_env_args(where + ": env", ctx.attrs.env), dep_system_libs(ctx.attrs.deps))
+    run_libs = dep_system_libs(ctx.attrs.deps)
+    env_args = run_args(_env_args(where + ": env", ctx.attrs.env), run_libs)
     root, staged = _test_root(ctx, ctx.label.name + ".testroot", exe, data)
     cap = memory_cap(where, "memory_cap_mib", ctx.attrs.memory_cap_mib, ctx.attrs.assert_level)
     command = cmd_args(
@@ -640,6 +643,7 @@ def _test_impl(ctx):
             env = rerun_env(ctx),
             labels = ctx.attrs.labels,
         ),
+        MojoRunLibsInfo(dirs = run_libs),
         welded_tests_info([_main_src(ctx)]),
         MojoOptLevelInfo(levels = levels),
         MojoDefinesInfo(defines = defines_seen),

@@ -120,7 +120,7 @@ load(":dlopen.bzl", "DLOPEN_ATTRS", "dlopen_closure", "dlopen_refusal", "dlopen_
 load(":graph.bzl", "GRAPH_ATTRS", "library_graph", "tests_graph")
 load(":native_facts.bzl", "native_facts")
 load(":opt_level.bzl", "TEST_OPT_LEVEL")
-load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "MojoToolchainInfo", "mojo_pkg_children", "welded_tests_info")
+load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "MojoRunLibsInfo", "MojoToolchainInfo", "mojo_pkg_children", "welded_tests_info")
 load(":readme.bzl", "readme_gate")
 load(":system_libs.bzl", "dep_system_libs", "merge_system_libs", "own_system_libs", "run_args")
 load(":test_limit.bzl", "HANG_LIMIT_ATTRS")
@@ -307,6 +307,7 @@ def _impl(ctx):
             readme = ctx.attrs.readme,
             system_libs = system_libs,
         ),
+        MojoRunLibsInfo(dirs = system_libs),
         welded_tests_info(ctx.attrs.test_srcs),
     ]
 

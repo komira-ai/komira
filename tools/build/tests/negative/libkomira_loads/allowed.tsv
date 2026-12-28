@@ -1,0 +1,2 @@
+# The allowlist of :engine_free_allowed (BUCK).
+tests//negative/libkomira_loads:loads_test_deps	tools/build/tests/negative/libkomira_loads/tests/test_oracle.mojo	compares the loaded library with the engine in its own process
