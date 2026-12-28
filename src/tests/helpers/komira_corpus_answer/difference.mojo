@@ -24,6 +24,13 @@
 #   digits further apart, digits apart in a case that calls no transcendental
 #   function, a cell that is not a DOUBLE as the corpus spells one (an integer,
 #   a decimal, text), and the header line all stay byte for byte.
+#
+# `listed_difference_holds` says whether a path's line holds the line
+# differences.tsv lists for its case. The listed lines are the reference
+# host's, so it also holds when the row lines the listed line names are alike
+# under the host's rule and the path's line is the listed line without that
+# row part: the host's libm answers that row as DuckDB's does, or within the
+# rule of it.
 # =============================================================================
 
 from std.memory import bitcast
@@ -118,6 +125,135 @@ def cells_alike(got: String, want: String, rule: AnswerRule) -> Bool:
         rule.tolerance,
         64,
     )
+
+
+def _hex_digit(b: UInt8) -> Int:
+    """The value of a lower-case hex digit, -1 for any other byte."""
+    if b >= 48 and b <= 57:
+        return Int(b) - 48
+    if b >= 97 and b <= 102:
+        return Int(b) - 87
+    return -1
+
+
+def _read_json_string(text: String, at: Int) -> Optional[Tuple[String, Int]]:
+    """The string `_json_string` spelled at byte `at` of `text`, and the byte
+    after its closing quote; None when no such spelling starts there."""
+    var raw = text.as_bytes()
+    if at >= len(raw) or raw[at] != 34:
+        return None
+    var out = List[UInt8]()
+    var i = at + 1
+    while i < len(raw):
+        var b = raw[i]
+        if b == 34:
+            return Tuple[String, Int](_text_of(out), i + 1)
+        if b != 92:
+            out.append(b)
+            i += 1
+            continue
+        if i + 1 >= len(raw):
+            return None
+        var e = raw[i + 1]
+        if e == 34 or e == 92:
+            out.append(e)
+        elif e == 98:
+            out.append(8)
+        elif e == 102:
+            out.append(12)
+        elif e == 114:
+            out.append(13)
+        elif e == 116:
+            out.append(9)
+        elif e == 117:
+            if i + 5 >= len(raw) or raw[i + 2] != 48 or raw[i + 3] != 48:
+                return None
+            var hi = _hex_digit(raw[i + 4])
+            var lo = _hex_digit(raw[i + 5])
+            # `_json_string` writes `\\u00xx` for a control byte only.
+            if hi < 0 or hi > 1 or lo < 0:
+                return None
+            out.append(UInt8(hi * 16 + lo))
+            i += 6
+            continue
+        else:
+            return None
+        i += 2
+    return None
+
+
+def _skip(text: String, at: Int, word: String) -> Int:
+    """The byte after `word` when `text` holds it at byte `at`, else -1."""
+    var n = word.byte_length()
+    if at + n > text.byte_length() or String(text[byte = at : at + n]) != word:
+        return -1
+    return at + n
+
+
+def _row_part_start(listed: String) -> Int:
+    """Where the row part (`line <n>: ...`) of the line `listed` starts: 0
+    with no header part, after the header part and its `; ` otherwise; -1
+    when `listed` names no row line (a header part alone, or no line this
+    module writes)."""
+    var at = _skip(listed, 0, "header: got ")
+    if at < 0:
+        return 0
+    var got = _read_json_string(listed, at)
+    if not got:
+        return -1
+    at = _skip(listed, got.value()[1], ", want ")
+    if at < 0:
+        return -1
+    var want = _read_json_string(listed, at)
+    if not want:
+        return -1
+    return _skip(listed, want.value()[1], "; ")
+
+
+def _row_part_alike(listed: String, at: Int, rule: AnswerRule) -> Bool:
+    """Is the row part of `listed` at byte `at`, `line <n>: got "<line>", want
+    "<line>"` and nothing after it, two row lines alike under `rule`? A side
+    that is `no line` is never alike."""
+    var i = _skip(listed, at, "line ")
+    if i < 0:
+        return False
+    var raw = listed.as_bytes()
+    var digits = i
+    while i < len(raw) and raw[i] >= 48 and raw[i] <= 57:
+        i += 1
+    if i == digits:
+        return False
+    i = _skip(listed, i, ": got ")
+    if i < 0:
+        return False
+    var got = _read_json_string(listed, i)
+    if not got:
+        return False
+    i = _skip(listed, got.value()[1], ", want ")
+    if i < 0:
+        return False
+    var want = _read_json_string(listed, i)
+    if not want or want.value()[1] != len(raw):
+        return False
+    return _lines_alike(got.value()[0], want.value()[0], rule)
+
+
+def listed_difference_holds(line: String, listed: String, rule: AnswerRule) -> Bool:
+    """Does an answer whose line under `rule` is `line` (empty for an answer
+    alike DuckDB's) hold `listed`, the line differences.tsv has for its case?
+    It does when `line` is `listed`. It also does when the row lines that
+    `listed` names are alike under `rule` and `line` is `listed` without its
+    row part: its header part, or empty when it has none. Under the
+    reference host's rule two row lines that differ are never alike, so
+    there `line` must be `listed`."""
+    if line == listed:
+        return True
+    var at = _row_part_start(listed)
+    if at < 0 or not _row_part_alike(listed, at, rule):
+        return False
+    if at == 0:
+        return line.byte_length() == 0
+    return line == String(listed[byte = 0 : at - 2])
 
 
 def _split_tab(line: String) -> List[String]:

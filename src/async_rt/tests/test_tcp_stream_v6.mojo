@@ -101,12 +101,18 @@ def test_bind_v6_to_a_port_in_use_is_refused() raises:
 
 
 def test_connect_v6_to_a_port_without_listener_is_refused() raises:
-    """A socket bound to a loopback port but not listening holds the port, so
-    a dial to it meets a reset and raises."""
+    """A loopback port is taken by binding a socket, then the socket is closed
+    so nothing holds the port, and a dial to it meets a reset and raises.
+
+    The socket is closed before the dial, not after: a SYN to a port that a
+    bound socket still holds without listening is answered with a reset by
+    Linux, but macOS drops it, so there the dial would wait out its budget.
+    With no socket on the port both kernels reset."""
     var holder = socket_tcp6_nonblocking()
     bind_inet6(holder, inet6_loopback(), UInt16(0))
     var port = getsockname_port(holder)
     assert_true(port > UInt16(0))
+    close_fd(holder)
     var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
     ref reactor = rt.reactor()
     var message = String()
@@ -122,7 +128,6 @@ def test_connect_v6_to_a_port_without_listener_is_refused() raises:
         "dial message: '" + message + "'",
     )
     _ = rt^
-    close_fd(holder)
 
 
 def test_socket_setup_refuses_a_bad_descriptor() raises:
