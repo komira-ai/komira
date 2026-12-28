@@ -464,9 +464,9 @@ the word is one compare-and-swap of the whole word, so a generation check and a 
 never be split. An entry also has two waiter fields, one for read and one for write, each a task's
 waiter token or none ([references](#tasks-and-the-task-state-word)). Each waiter field is one
 atomic word: an event takes a waiter with one compare-and-swap to none, and a park that gives up
-clears its own token with one compare-and-swap. So there is no per-entry lock. (Step 5 has
-descriptor entries only, so the state is `FREE` or `ACTIVE`; `FILLING` comes with the completion
-entries.)
+clears its own token with one compare-and-swap. So there is no per-entry lock. (Step 5 had
+descriptor entries only, so the state was `FREE` or `ACTIVE`; `FILLING` came with the completion
+entries of step 7, `_Completion` in `src/async_rt/work_stealing/shared_reactor.mojo`.)
 
 The kernel cookie of an entry is its op id: `OP_ID_ALLOC_BASE + (generation << 24 | entry index)`.
 The base keeps op ids apart from the descriptor cookies of today's reactor. The generation wraps
@@ -692,9 +692,12 @@ of every worker.
 
 ### Blocking work: a fixed pool with a bounded queue
 
-**Decision.** The runtime owns a **blocking pool** (NEW) of `blocking_threads` threads and a queue
-of `blocking_queue` entries. Both come from config. The threads start with the runtime and stop
-with it. The pool never adds a thread.
+**Decision.** The runtime owns a **blocking pool** (EXISTS since step 7,
+`src/async_rt/work_stealing/blocking_pool.mojo`) of `blocking_threads` threads and a queue of
+`blocking_queue` entries. Both come from config. The threads start with the runtime and stop with
+it. The pool never adds a thread. A job is a value of the runtime's job type (`BlockingJob`), as a
+task is a value of its body type: `WorkStealingRuntime[T, J]`, and a service with several kinds of
+job gives them one type.
 
 - `spawn_blocking(job)` from a task takes a completion entry, puts the job and the entry's op id
   on the queue, and returns the op id. The task parks on the entry. When a pool thread finishes the
@@ -702,10 +705,13 @@ with it. The pool never adds a thread.
   generation, writes the result, sets `ACTIVE` with the result-ready bit, and wakes the waiter. If
   the compare-and-swap fails, the entry was freed or reused, and the result is dropped. Freeing an
   entry waits while it is `FILLING`, so a result never lands in an entry that has a new owner. The
-  wake comes from outside a worker, so the task goes on the global queue.
-- A job carries a clone of its task's cancellation token. A pool thread that takes a job whose
-  token is cancelled drops it without running it. A job that has started runs to its end; its
-  result is dropped if the entry was freed.
+  wake comes from outside a worker, so the task goes on the global queue. The task holds the
+  `BlockingCall` that owns the entry, and polls it; a poll that finds the result spends one unit of
+  the step's budget.
+- A job carries its task's waiter token ([references](#tasks-and-the-task-state-word)). A pool
+  thread that takes a job whose task is cancelled, or has completed (its token names no task now),
+  drops it without running it. A job that has started runs to its end; its result is dropped if
+  the entry was freed.
 - A full queue makes `spawn_blocking` raise `BlockingQueueFullError` ("work-stealing runtime:
   blocking queue full (blocking_queue=N)") at once. The caller decides what to do: answer the
   client with "busy", or try again later.

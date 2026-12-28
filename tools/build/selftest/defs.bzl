@@ -44,6 +44,7 @@ _SELFTEST = "komira//tools/build/selftest"
 LIB_SRCS = [
     "lib/args.zig",
     "lib/consumer.zig",
+    "lib/eventlog.zig",
     "lib/expect.zig",
     "lib/guard.zig",
     "lib/lib.zig",

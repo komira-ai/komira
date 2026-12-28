@@ -216,6 +216,7 @@ mojo_library(
         "tests/test_s3_store.mojo",
         "tests/test_s3_stream_answers.mojo",
         "tests/test_s3_streams.mojo",
+        "tests/test_s3_user_metadata.mojo",
         "tests/test_s3_wire.mojo",
     ],
     visibility = ["PUBLIC"],

@@ -45,10 +45,10 @@ def test_every_kind_reads_back_from_its_text() raises:
 
 
 def test_not_sent_and_stalled() raises:
-    """The kinds of a request that got no answer: numbers 13 and 14, their
+    """The kinds of a request that got no answer: numbers 14 and 15, their
     names, factories (no HTTP status) and predicates."""
-    assert_equal(Int(STORE_ERR_NOT_SENT), 13)
-    assert_equal(Int(STORE_ERR_STALLED), 14)
+    assert_equal(Int(STORE_ERR_NOT_SENT), 14)
+    assert_equal(Int(STORE_ERR_STALLED), 15)
     var n = StoreError.not_sent(String("x"))
     assert_true(n.is_not_sent())
     assert_false(n.is_stalled())
@@ -60,8 +60,8 @@ def test_not_sent_and_stalled() raises:
     assert_equal(s.http_status, 0)
     assert_equal(String(n.to_error()), String("StoreError[NOT_SENT] x"))
     assert_equal(String(s.to_error()), String("StoreError[STALLED] x"))
-    assert_equal(Int(StoreError.kind_of(String("StoreError[NOT_SENT] x"))), 13)
-    assert_equal(Int(StoreError.kind_of(String("StoreError[STALLED] x"))), 14)
+    assert_equal(Int(StoreError.kind_of(String("StoreError[NOT_SENT] x"))), 14)
+    assert_equal(Int(StoreError.kind_of(String("StoreError[STALLED] x"))), 15)
 
 
 def test_the_new_kinds() raises:
