@@ -19,9 +19,9 @@
 # floats.
 
 from bench_duckdb import FaultCount, ResultSet
+from bench_plan_index import TableBinding
 
 from .query import QuerySpec
-from .tables import TableBinding
 
 comptime ARM_ROWS: Int = 0
 comptime ARM_REFUSED: Int = 1

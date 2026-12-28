@@ -29,10 +29,10 @@
 
 from bench_duckdb import DuckDbTransport, FaultCount, ResultSet, duckdb_declared_type, parse_json_rows
 from json import JsonValue, parse_json_value
+from bench_plan_index import TableBinding
 
 from .arm import ArmAnswer, ArmIdentity, EngineArm
 from .query import QuerySpec
-from .tables import TableBinding
 
 comptime COMPARE_TYPED: String = "typed"
 comptime COMPARE_VALUES: String = "values"

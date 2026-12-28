@@ -121,6 +121,7 @@ from pipeline_exec.tpch_q6 import (
 from runtime_paths import test_tmpdir
 from scalar_arithmetic.decimal_arith import I128
 
+from bench_plan_index import TableBinding
 from bench_runner import (
     ARM_BIND_FAIL,
     ARM_EXEC_FAIL,
@@ -137,7 +138,6 @@ from bench_runner import (
     OUTCOME_BIND_FAILURE,
     OUTCOME_EXEC_FAILURE,
     OUTCOME_UNSUPPORTED,
-    TableBinding,
     outcome_of_refusal,
     date32_text,
     decimal_cell,

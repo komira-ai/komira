@@ -35,6 +35,7 @@
 from std.testing import TestSuite, assert_equal, assert_false, assert_raises, assert_true
 
 from bench_data import find_manifest
+from bench_plan_index import TableBinding, scale_of, table_name_of, tables_of
 from bench_runner import (
     ARM_REFUSED,
     RefusalArm,
@@ -46,10 +47,6 @@ from bench_runner import (
     plans_dir_of,
     queries_file_text,
     queries_listing,
-    TableBinding,
-    scale_of,
-    table_name_of,
-    tables_of,
     usage,
 )
 from bench_data import DatasetFile, DatasetManifest

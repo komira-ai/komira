@@ -28,8 +28,8 @@ from std.testing import TestSuite
 
 from bench_corpus import Query, suite
 from bench_duckdb import OrderKey, ReferenceSet, check_order, compare_signatures, parse_references, signature_of
-from bench_plans import h2o_bindings, tpch_bindings
-from bench_runner import ARM_ROWS, ArmAnswer, QuerySpec, StoredPlanArm, TableBinding
+from bench_plan_index import TableBinding, h2o_bindings, tpch_bindings
+from bench_runner import ARM_ROWS, ArmAnswer, QuerySpec, StoredPlanArm
 from runtime_paths import data_path, read_data
 
 comptime _GAPS = "stored_plan_gaps.tsv"

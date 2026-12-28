@@ -11,22 +11,18 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_raises, assert_true
 
-from bench_runner import (
-    ARM_REFUSED,
+from bench_plan_index import (
     PlanIndexEntry,
-    QuerySpec,
-    RefusalArm,
-    StoredPlanArm,
     TableBinding,
     bind_plan_paths,
     format_plan_index,
     holds_placeholder,
     padded_path,
-    parse_flags,
     parse_plan_index,
     placeholder_path,
     plan_file_of,
 )
+from bench_runner import ARM_REFUSED, QuerySpec, RefusalArm, StoredPlanArm, parse_flags
 
 
 def test_the_flags_a_query_and_the_refusal_arm_of_the_readme() raises:

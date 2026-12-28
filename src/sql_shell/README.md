@@ -282,16 +282,17 @@ a gap shows as a line to remove. libkomira reaches the library's tests through `
 
 ## The benchmark runner, its Q6 probe and the stored plans
 
-Three more libraries of this package serve the benchmarks. None has a conda package or a README
+More libraries of this package serve the benchmarks. None has a conda package or a README
 that the build runs; each README below is read as text, and the examples of each are run by a
 welded test (`tests/test_readme_examples.mojo`).
 
 | library | what it is |
 |---|---|
 | `//src/sql_shell:bench_runner` ([README](bench_runner/README.md)) | the benchmark runner: one query on the pinned DuckDB and the komira arm, the answers compared before anything is timed. The program's komira arm is `StoredPlanArm`, which runs the plan the SQL library made for the query before the run (`--plans DIR`); `KomiraArm` hands the text to `run_sql`. The program is `komira_bench_runner_main` |
+| `//src/sql_shell:bench_plan_index` | the layout of a directory of stored plans (the index, the placeholder path of each table, the binding of real paths over it), `TableBinding` and the tables of the benchmark datasets, with no SQL library and no engine behind it: the planner (`bench_plans`) and the runner (`bench_runner`) both import it, and its welded test is `test_plan_paths` |
 | `//src/sql_shell:bench_q6_phases` ([README](bench_q6_phases/README.md)) | a profiling probe of TPC-H Q6 on the engine, per phase and thread count, run through `run_sql` because its subject is the engine's per-phase timers including parse and bind. The programs are `komira_bench_q6_phases_main` and `komira_bench_q6_stage_main`; `q6_phase_probe` runs both on the farm |
-| `//src/sql_shell:bench_plans` | test-only: the plan writer. For every query of `bench_corpus` it binds and encodes the text with this package's `plan_statement` over tables registered at placeholder paths, with no engine and no libkomira, and writes the plans and an index that also lists each query the SQL library refuses, with its refusal. `bench_plan_files` builds them on the farm over the staged TPC-H scale factor 1 files and the tiny h2o files the writer generates, and records DuckDB's answers to the h2o queries over those files |
-| `//src/sql_shell:bench_plan_answers` | test-only: every stored plan run by `StoredPlanArm` and held to DuckDB's recorded answers, TPC-H over scale factor 1 and h2o over the tiny files; a query the arm does not answer is listed in `bench_plan_answers/tests/stored_plan_gaps.tsv` with its refusal word for word. It is a library of its own because its test data comes from programs built from `bench_plans`, which depends on `bench_runner` |
+| `//src/sql_shell:bench_plans` | test-only: the plan writer. For every query of `bench_corpus` it binds and encodes the text with this package's `plan_statement` over tables registered at placeholder paths, with no engine and no libkomira, and writes the plans and an index that also lists each query the SQL library refuses, with its refusal. `bench_plan_files` builds them on the farm over the staged TPC-H scale factor 1 files and the tiny h2o files the writer generates, and records DuckDB's answers to the h2o queries over those files; the writer also makes three small plans of their own (`arm_plans`) for the stored-plan arm's test. It depends on `bench_plan_index`, not on `bench_runner`, so no program made from it links the engine |
+| `//src/sql_shell:bench_plan_answers` | test-only: every stored plan run by `StoredPlanArm` and held to DuckDB's recorded answers, TPC-H over scale factor 1 and h2o over the tiny files; a query the arm does not answer is listed in `bench_plan_answers/tests/stored_plan_gaps.tsv` with its refusal word for word. It depends on neither `bench_plans` nor `sql_shell`: its test data comes from programs built from `bench_plans`, and its tests open no libkomira directory |
 
 | test of `:bench_plans` | what it proves |
 |---|---|
@@ -299,6 +300,7 @@ welded test (`tests/test_readme_examples.mojo`).
 
 | test of `:bench_plan_answers` | what it proves |
 |---|---|
+| `test_stored_plan_arm` | the stored-plan arm over the three small plans the writer made at build time, run on the real engine over a tiny h2o file: the answer of a plan equals the expected rows, a key with no plan, a query whose text changed and a recorded refusal are refused as their tokens say, a plan that cannot be bound is an execution failure naming the query, a path too long for its placeholder ends `prepare` naming the table, and cold reps prepare again |
 | `test_stored_plan_answers` | q1 to q22 of TPC-H run from their stored plans over scale factor 1, and the h2o queries over the tiny files, equal the answers DuckDB recorded (signature with the runner's float tolerance, and `ORDER BY` order), or are the refusals the gap list holds word for word |
 
 ## Tests

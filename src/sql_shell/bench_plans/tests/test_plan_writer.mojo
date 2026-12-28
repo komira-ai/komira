@@ -34,6 +34,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_raises, as
 
 from bench_corpus import Query, find_query
 from bench_data import generate_h2o_groupby_files, generate_h2o_join_files, h2o_groupby_manifest, h2o_join_manifest
+from bench_plan_index import TableBinding, placeholder_path, placeholder_root, tables_of
 from bench_plans import (
     PlaceholderFooters,
     plan_queries,
@@ -42,7 +43,6 @@ from bench_plans import (
     verify_plan_paths,
     write_plans,
 )
-from bench_runner import TableBinding, placeholder_path, placeholder_root, tables_of
 from parquet_footers.parquet_footers import ParquetFooters
 from plan_wire import plan_from_bytes
 from runtime_paths import test_tmpdir

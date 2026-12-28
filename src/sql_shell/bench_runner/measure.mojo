@@ -20,11 +20,11 @@
 from bench_duckdb import BenchClock, DuckDbSession, DuckDbTransport, FaultCount
 
 from bench_duckdb import FetchResult
+from bench_plan_index import TableBinding
 
 from .arm import ArmAnswer, EngineArm
 from .cache import CacheDropper
 from .query import QuerySpec
-from .tables import TableBinding
 
 comptime _NS_PER_MS: Float64 = 1_000_000.0
 

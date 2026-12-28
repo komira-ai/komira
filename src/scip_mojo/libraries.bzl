@@ -318,6 +318,7 @@ LIBRARIES = [
     "//src/source_url:source_url",
     "//src/spsc_ring:spsc_ring",
     "//src/sql:sql",
+    "//src/sql_shell:bench_plan_index",
     "//src/sql_shell:bench_q6_phases",
     "//src/sql_shell:bench_runner",
     "//src/sql_shell:copy_readback",

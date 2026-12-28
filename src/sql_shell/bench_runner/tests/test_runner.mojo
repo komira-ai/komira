@@ -140,6 +140,7 @@ from bench_report import (
 from json import parse_json_value
 from runtime_paths import test_tmpdir
 
+from bench_plan_index import TableBinding
 from bench_runner import (
     ARM_BIND_FAIL,
     ARM_EXEC_FAIL,
@@ -154,7 +155,6 @@ from bench_runner import (
     RunOutput,
     RunInputs,
     RunSettings,
-    TableBinding,
     comparison_text,
     format_run,
     run_status,

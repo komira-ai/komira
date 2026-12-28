@@ -32,7 +32,8 @@ from bench_corpus import Query, suite
 from bench_report import parse_result_json
 from runtime_paths import data_path, test_tmpdir
 
-from bench_runner import PLAN_INDEX_FILE, run_entrypoint
+from bench_plan_index import PLAN_INDEX_FILE
+from bench_runner import run_entrypoint
 
 comptime _QUERY = "q6"
 

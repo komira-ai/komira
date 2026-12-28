@@ -1,6 +1,6 @@
 # bench_plans
 
-The stored plans of the benchmark corpus, and the two programs that make the data the plans are checked against. For each query of the corpus (`bench_corpus`: TPC-H q1 to q22 and the h2o queries) the SQL library binds and encodes the text as plan bytes, with no engine and no libkomira, over tables registered at placeholder paths (`bench_runner.placeholder_path`). The plan is written under a directory beside an index (`plans.tsv`); a query the SQL library refuses is listed in the index with the refusal instead of a plan. `bench_runner.StoredPlanArm` runs such a directory.
+The stored plans of the benchmark corpus, and the two programs that make the data the plans are checked against. For each query of the corpus (`bench_corpus`: TPC-H q1 to q22 and the h2o queries) the SQL library binds and encodes the text as plan bytes, with no engine and no libkomira, over tables registered at placeholder paths (`bench_plan_index.placeholder_path`). The plan is written under a directory beside an index (`plans.tsv`); a query the SQL library refuses is listed in the index with the refusal instead of a plan. `bench_runner.StoredPlanArm` runs such a directory.
 
 Test-only: no package. Its examples run as `tests/test_readme_examples.mojo`; each test there is the body of one block below.
 
@@ -8,7 +8,6 @@ Test-only: no package. Its examples run as `tests/test_readme_examples.mojo`; ea
 |---|---|
 | `PlannedQuery`, `plan_queries`, `write_plans`, `verify_plan_paths` | a corpus query as its plan and its index line; the planning of a list of queries over tables; the files of a directory of plans; the check that a plan holds placeholder paths and nothing of the machine that made it |
 | `PlaceholderFooters`, `catalog_over` | the footer reader that answers for a placeholder path from the real file, and the catalog of tables registered at placeholders |
-| `H2O_ROWS`, `H2O_GROUPS`, `H2O_SEED`, `h2o_bindings`, `tpch_bindings` | the tiny h2o data the writer generates, and the tables of the two datasets over a directory |
 | `run_plan_writer`, `plan_writer_usage` | the plan writer program: the flags and the run |
 | `h2o_answers_text`, `run_h2o_answers` | DuckDB's recorded answers to the h2o queries over the tiny h2o data, and the program that writes them |
 
@@ -23,7 +22,7 @@ from std.testing import assert_equal, assert_raises, assert_true
 from bench_corpus import Query, find_query
 from bench_data import generate_h2o_groupby_files, h2o_groupby_manifest
 from bench_plans import PlaceholderFooters, catalog_over, plan_queries, verify_plan_paths, write_plans
-from bench_runner import placeholder_path, tables_of
+from bench_plan_index import placeholder_path, tables_of
 from runtime_paths import test_tmpdir
 
 # Tiny h2o files in a scratch directory: 200 rows, 10 groups, seed 1.
@@ -75,21 +74,13 @@ with assert_raises(contains="a directory of plans is made once"):
 
 ## Example: the tables of the datasets and the two programs
 
-`h2o_bindings` and `tpch_bindings` name the tables of a dataset over a directory (the h2o data is `H2O_ROWS` rows, `H2O_GROUPS` groups, seed `H2O_SEED`). `run_plan_writer` (`bench_plan_writer --tpch-data DIR --out DIR`) writes the plans and the h2o files, and `run_h2o_answers` (`bench_h2o_answers --duckdb FILE --data-dir DIR --out FILE`) records the pinned DuckDB's answers to the h2o queries; both refuse a bad command line by name before they do anything. `h2o_answers_text` is the recording itself over an open DuckDB session, so it runs only where the pinned DuckDB does: `bench_plan_answers` holds its answers against the stored plans'.
+`bench_plan_index`'s `h2o_bindings` and `tpch_bindings` name the tables of a dataset over a directory (the h2o data is `H2O_ROWS` rows, `H2O_GROUPS` groups, seed `H2O_SEED`). `run_plan_writer` (`bench_plan_writer --tpch-data DIR --out DIR`) writes the plans and the h2o files, and `run_h2o_answers` (`bench_h2o_answers --duckdb FILE --data-dir DIR --out FILE`) records the pinned DuckDB's answers to the h2o queries; both refuse a bad command line by name before they do anything. `h2o_answers_text` is the recording itself over an open DuckDB session, so it runs only where the pinned DuckDB does: `bench_plan_answers` holds its answers against the stored plans'.
 
 ```mojo
 from std.pathlib import Path
 from std.testing import assert_equal, assert_raises, assert_true
-from bench_plans import (
-    H2O_GROUPS,
-    H2O_ROWS,
-    H2O_SEED,
-    h2o_bindings,
-    plan_writer_usage,
-    run_h2o_answers,
-    run_plan_writer,
-    tpch_bindings,
-)
+from bench_plan_index import H2O_GROUPS, H2O_ROWS, H2O_SEED, h2o_bindings, tpch_bindings
+from bench_plans import plan_writer_usage, run_h2o_answers, run_plan_writer
 from runtime_paths import test_tmpdir
 
 # The tables of the datasets over a directory.

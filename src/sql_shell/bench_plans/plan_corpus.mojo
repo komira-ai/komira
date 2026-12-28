@@ -2,7 +2,7 @@
 # library (`sql_shell.plan_statement`), nothing run.
 #
 # A plan is made over tables registered at placeholder paths
-# (`bench_runner.placeholder_path`), one per table name, whatever the files are
+# (`bench_plan_index.placeholder_path`), one per table name, whatever the files are
 # and wherever they will be. The catalog (`catalog_over`) holds each table at
 # its placeholder with the schema of the real file's footer; the footer reader
 # the binder asks (`PlaceholderFooters`) answers a placeholder path from the
@@ -11,7 +11,7 @@
 # corpus hold no NULL at any scale, so a plan made over the small files is the
 # plan of the large ones.
 #
-# `write_plans` writes the directory `bench_runner.StoredPlanArm` reads:
+# `write_plans` writes the directory `bench_runner.StoredPlanArm` reads (the layout is `bench_plan_index`'s):
 # `<suite>/<id>.plan` for each query planned and `plans.tsv`, one line per
 # query in byte order of its key. `verify_plan_paths` is the check that a plan
 # holds its tables at placeholder paths and no path of the machine that made it.
@@ -21,8 +21,7 @@ from std.pathlib import Path
 
 from arrow.schema import Schema
 from bench_corpus import Query
-from bench_data import h2o_groupby_manifest, h2o_join_manifest, tpch_manifest
-from bench_runner import (
+from bench_plan_index import (
     PLAN_INDEX_FILE,
     PlanIndexEntry,
     TableBinding,
@@ -31,36 +30,12 @@ from bench_runner import (
     placeholder_path,
     placeholder_root,
     plan_file_of,
-    tables_of,
 )
 from parquet_footers.parquet_footers import ParquetFooters
 from scan_source.parquet_source import ParquetSource
 from sql.sql_bind_parquet import SqlParquetFooters
 from sql.sql_catalog import SqlCatalog
 from sql_shell import ShellPlan, plan_statement
-
-comptime H2O_ROWS: Int = 20_000
-"""The rows of the h2o group-by table and of the join's x and big tables."""
-comptime H2O_GROUPS: Int = 100
-"""The group count of the h2o group-by table."""
-comptime H2O_SEED: UInt64 = 1
-"""The seed of the h2o generators."""
-
-
-def tpch_bindings(data_dir: String) raises -> List[TableBinding]:
-    """The eight TPC-H tables of scale factor 1 under `data_dir`
-    (`data_dir/tpch/sf1/<table>.parquet`)."""
-    return tables_of(tpch_manifest(1), data_dir)
-
-
-def h2o_bindings(data_dir: String, dataset: String) raises -> List[TableBinding]:
-    """The tables of the h2o dataset `dataset` (`h2o_groupby` or `h2o_join`)
-    the writer generates under `data_dir`."""
-    if dataset == String("h2o_groupby"):
-        return tables_of(h2o_groupby_manifest(H2O_ROWS, H2O_GROUPS, H2O_SEED), data_dir)
-    if dataset == String("h2o_join"):
-        return tables_of(h2o_join_manifest(H2O_ROWS, H2O_SEED), data_dir)
-    raise Error("no h2o dataset " + dataset)
 
 
 struct PlaceholderFooters(SqlParquetFooters, Copyable, Movable):

@@ -67,7 +67,7 @@ Not mapped yet, and so refused: dictionary-encoded strings, booleans, timestamps
 
 The program's komira arm is `StoredPlanArm` (`stored_plan_arm.mojo`): it runs the plan the SQL library made for each query before the run, so what it times is the plan door, the optimizer, lowering and the run, and not the parser or the binder. The runner still hands the query text to DuckDB.
 
-The plans are a directory (`plan_paths.mojo` says its layout), built by `//src/sql_shell:bench_plan_files` on the farm from `bench_corpus` (TPC-H q1 to q22 and the h2o queries) by the plan writer of the `bench_plans` library, which binds and encodes each text with the SQL library alone:
+The plans are a directory (`bench_plan_index`'s `plan_paths.mojo` says its layout), built by `//src/sql_shell:bench_plan_files` on the farm from `bench_corpus` (TPC-H q1 to q22 and the h2o queries) by the plan writer of the `bench_plans` library, which binds and encodes each text with the SQL library alone:
 
 ```text
 plans.tsv             one line per query key, in byte order: key, the sha256 of the query's text,
@@ -181,7 +181,7 @@ Exit status: 0 only when every query ran and its values matched, 1 otherwise (a 
 
 ## Tests
 
-`tests/test_inputs.mojo` (digests, tables and scale, flags, the refusal arm, settings), `tests/test_plan_paths.mojo` (placeholder paths, the index, padded paths, binding paths into a plan's bytes), `tests/test_stored_plan_arm.mojo` (the stored-plan arm over plans written in the test), the answers of every stored plan against DuckDB's in `bench_plan_answers`, `tests/test_js_measure.mojo` (the summary line and the flag), `tests/test_runner.mojo` (the run over a DuckDB transport, an arm and a cache dropper that live in the test, with a manual clock) and `tests/test_worker_arm.mojo` (a lane's worker as the arm, over a worker that lives in the test: the protocol, every broken reply a fault by name, a values-only arm against DuckDB's decimals in a whole run, and arm.json), `tests/test_komira_arm.mojo` (the real engine arm over a lineitem-shaped Parquet file and a DuckDB stand-in whose Q6 answer is computed in the test, and the conversion of result batches). No test asserts a duration the machine produced: every time is a number the fakes add to the clock. Each test file's header says what each test proves.
+`tests/test_inputs.mojo` (digests, tables and scale, flags, the refusal arm, settings), the layout of stored plans (placeholder paths, the index, padded paths, binding paths into a plan's bytes) in `bench_plan_index`'s `tests/test_plan_paths.mojo`, the stored-plan arm over small plans made at build time (`tests/test_stored_plan_arm.mojo`) and the answers of every stored plan against DuckDB's in `bench_plan_answers`, `tests/test_js_measure.mojo` (the summary line and the flag), `tests/test_runner.mojo` (the run over a DuckDB transport, an arm and a cache dropper that live in the test, with a manual clock) and `tests/test_worker_arm.mojo` (a lane's worker as the arm, over a worker that lives in the test: the protocol, every broken reply a fault by name, a values-only arm against DuckDB's decimals in a whole run, and arm.json), `tests/test_komira_arm.mojo` (the real engine arm over a lineitem-shaped Parquet file and a DuckDB stand-in whose Q6 answer is computed in the test, and the conversion of result batches). No test asserts a duration the machine produced: every time is a number the fakes add to the clock. Each test file's header says what each test proves.
 
 ## Example: flags, a query and the refusal arm
 
@@ -189,7 +189,8 @@ Exit status: 0 only when every query ran and its values matched, 1 otherwise (a 
 
 ```mojo module
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
-from bench_runner import ARM_REFUSED, QuerySpec, RefusalArm, TableBinding, parse_flags
+from bench_plan_index import TableBinding
+from bench_runner import ARM_REFUSED, QuerySpec, RefusalArm, parse_flags
 
 
 def main() raises:
@@ -229,9 +230,8 @@ def main() raises:
 
 ```mojo
 from std.testing import assert_equal, assert_false, assert_true
-from bench_runner import (
+from bench_plan_index import (
     PlanIndexEntry,
-    StoredPlanArm,
     TableBinding,
     bind_plan_paths,
     format_plan_index,
@@ -241,6 +241,7 @@ from bench_runner import (
     placeholder_path,
     plan_file_of,
 )
+from bench_runner import StoredPlanArm
 
 # An index line: the key, the digest of the text, the tables the plan reads.
 var read = List[String]()

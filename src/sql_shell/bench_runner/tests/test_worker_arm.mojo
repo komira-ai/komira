@@ -67,6 +67,7 @@ from bench_report import DuckDbPin
 from json import parse_json_value
 from runtime_paths import test_tmpdir
 
+from bench_plan_index import TableBinding
 from bench_runner import (
     ARM_BIND_FAIL,
     ARM_EXEC_FAIL,
@@ -78,7 +79,6 @@ from bench_runner import (
     RefusalArm,
     RunInputs,
     RunSettings,
-    TableBinding,
     WorkerArm,
     arm_json,
     format_run,

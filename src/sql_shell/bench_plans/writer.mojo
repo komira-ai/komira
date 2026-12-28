@@ -9,9 +9,12 @@
 # footers give the tables' schemas, nothing else is read from them. `--out`
 # receives
 #
-#   plans/    the directory of plans: `plans.tsv` and `<suite>/<id>.plan`
-#   data/     the h2o files the writer generates (`H2O_ROWS` rows, the same
-#             generators as the benchmark's staging), under `h2o/`
+#   plans/      the directory of plans: `plans.tsv` and `<suite>/<id>.plan`
+#   data/       the h2o files the writer generates (`H2O_ROWS` rows, the same
+#               generators as the benchmark's staging), under `h2o/`
+#   arm_plans/  a directory of plans of its own: three counts over a group-by
+#               file of `ARM_ROWS` rows (written under `arm_data/`), which the
+#               stored-plan arm's tests run
 #
 # Each plan is checked before it is written (`verify_plan_paths`): it holds its
 # tables' placeholder paths and none of the paths of the files this program
@@ -22,25 +25,31 @@ from std.os import makedirs
 from std.os.path import realpath
 
 from bench_corpus import Query, suite
-from bench_data import generate_h2o_groupby_files, generate_h2o_join_files
-from bench_runner import TableBinding
-
-from .plan_corpus import (
+from bench_data import generate_h2o_groupby_files, generate_h2o_join_files, h2o_groupby_manifest
+from bench_plan_index import (
     H2O_GROUPS,
     H2O_ROWS,
     H2O_SEED,
-    PlannedQuery,
+    TableBinding,
     h2o_bindings,
-    plan_queries,
+    tables_of,
     tpch_bindings,
-    verify_plan_paths,
-    write_plans,
 )
+
+from .plan_corpus import PlannedQuery, plan_queries, verify_plan_paths, write_plans
 
 comptime PLANS_DIR = "plans"
 """The directory of plans inside the output directory."""
 comptime DATA_DIR = "data"
 """The directory of the generated h2o files inside the output directory."""
+comptime ARM_PLANS_DIR = "arm_plans"
+"""The directory of the three small plans of the stored-plan arm's tests."""
+comptime ARM_DATA_DIR = "arm_data"
+"""The directory of the tiny h2o group-by file those three plans are made over."""
+comptime ARM_ROWS: Int = 1000
+"""The rows of the file the three small plans are made over."""
+comptime ARM_GROUPS: Int = 10
+"""The group count of that file."""
 
 
 def plan_writer_usage() -> String:
@@ -54,6 +63,16 @@ def _queries_of(dataset: String) raises -> List[Query]:
     for i in range(len(corpus)):
         if corpus[i].dataset == dataset:
             out.append(corpus[i].copy())
+    return out^
+
+
+def _arm_queries() -> List[Query]:
+    """Three counts over the h2o group-by table `x`: all its rows, none above
+    the largest `v1`, and those with `v1` of at least 1."""
+    var out = List[Query]()
+    out.append(Query(String("h2o"), String("all"), String("h2o_groupby"), String("select count(*) as n from x")))
+    out.append(Query(String("h2o"), String("none"), String("h2o_groupby"), String("select count(*) as n from x where v1 > 5")))
+    out.append(Query(String("h2o"), String("some"), String("h2o_groupby"), String("select count(*) as n from x where v1 >= 1")))
     return out^
 
 
@@ -117,4 +136,11 @@ def run_plan_writer(args: List[String]) raises -> String:
             refused += 1
     var total = len(planned)
     write_plans(plans_dir, planned^)
+
+    var arm_data = out_real + String("/") + String(ARM_DATA_DIR)
+    _ = generate_h2o_groupby_files(arm_data, ARM_ROWS, ARM_GROUPS, H2O_SEED)
+    var arm_tables = tables_of(h2o_groupby_manifest(ARM_ROWS, ARM_GROUPS, H2O_SEED), arm_data)
+    var arm_planned = plan_queries(_arm_queries(), arm_tables)
+    _checked(arm_planned, arm_tables, machine)
+    write_plans(out_real + String("/") + String(ARM_PLANS_DIR), arm_planned^)
     return String("planned ") + String(total - refused) + String(" queries, listed ") + String(refused) + String(" refused, of ") + String(total)

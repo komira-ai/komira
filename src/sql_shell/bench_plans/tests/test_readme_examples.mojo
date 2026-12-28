@@ -21,22 +21,17 @@ from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 
 from bench_corpus import Query, find_query
 from bench_data import generate_h2o_groupby_files, h2o_groupby_manifest
+from bench_plan_index import H2O_GROUPS, H2O_ROWS, H2O_SEED, h2o_bindings, tables_of, tpch_bindings
 from bench_plans import (
-    H2O_GROUPS,
-    H2O_ROWS,
-    H2O_SEED,
     PlaceholderFooters,
     catalog_over,
-    h2o_bindings,
     plan_queries,
     plan_writer_usage,
     run_h2o_answers,
     run_plan_writer,
-    tpch_bindings,
     verify_plan_paths,
     write_plans,
 )
-from bench_runner import tables_of
 from runtime_paths import test_tmpdir
 
 

@@ -37,12 +37,12 @@ from sdk_exec.engine_plan import SqlOutcome
 from sdk_exec.engine_sql import run_sql
 
 from bench_duckdb import FaultCount
+from bench_plan_index import TableBinding
 
 from .arm import ArmAnswer, EngineArm
 from .convert import RESULT_TYPE_UNSUPPORTED, result_set_of
 from .faults import process_faults
 from .query import QuerySpec
-from .tables import TableBinding
 
 comptime REFUSAL_RESULT_TYPE: String = "result_type_unsupported"
 """The construct of a run whose result has a column type the conversion lacks."""

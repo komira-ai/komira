@@ -46,13 +46,13 @@ from bench_report import (
     ValueVerdict as ReportVerdict,
     validate_result,
 )
+from bench_plan_index import TableBinding, scale_of, tables_of
 
 from .arm import ARM_BIND_FAIL, ARM_EXEC_FAIL, ARM_REFUSED, ArmAnswer, ArmIdentity, EngineArm, LANE_IN_PROCESS
 from .cache import CacheDropper
 from .measure import CheckRun, EngineRuns, KomiraCheck, Sweeps, check_komira, duckdb_check_run, measure
 from .query import QuerySpec
 from .settings import HostFacts, RunInputs, RunSettings
-from .tables import TableBinding, scale_of, tables_of
 from .values import values_only_rows
 
 comptime CAUSE_NOT_RUN: String = "komira did not run"

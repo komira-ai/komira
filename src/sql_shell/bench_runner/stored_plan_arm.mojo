@@ -36,21 +36,21 @@ from sdk_exec.engine_plan import run_plan
 from plan_wire import plan_from_bytes
 
 from bench_duckdb import FaultCount
-
-from .arm import ArmAnswer, EngineArm
-from .faults import process_faults
-from .komira_arm import answer_of_outcome, answer_of_refusal
-from .plan_paths import (
+from bench_plan_index import (
     PLAN_INDEX_FILE,
     PlanIndexEntry,
+    TableBinding,
     bind_plan_paths,
     padded_path,
     parse_plan_index,
     placeholder_path,
     plan_file_of,
 )
+
+from .arm import ArmAnswer, EngineArm
+from .faults import process_faults
+from .komira_arm import answer_of_outcome, answer_of_refusal
 from .query import QuerySpec
-from .tables import TableBinding
 
 comptime REFUSAL_NO_STORED_PLAN: String = "no_stored_plan"
 """The token of a query whose key the index of the plans does not hold."""

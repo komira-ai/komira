@@ -26,7 +26,7 @@ from bench_duckdb import (
 )
 from tpch_answers import register_tables
 
-from .plan_corpus import H2O_GROUPS, H2O_ROWS, H2O_SEED, h2o_bindings
+from bench_plan_index import H2O_GROUPS, H2O_ROWS, H2O_SEED, h2o_bindings
 
 comptime _GIB: Int = 1024 * 1024 * 1024
 comptime _MEMORY_GIB: Int = 2

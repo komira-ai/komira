@@ -1,7 +1,11 @@
 # The stored-plan arm (`StoredPlanArm`) over a directory of plans this test
-# writes: the SQL library plans three queries over a tiny h2o group-by file
-# (the generator of bench_data) registered at the placeholder path of its
-# table, and the arm runs them on the real engine over the file's real path.
+# builds from the three small plans `bench_plan_writer` made at build time
+# (`arm_plans`, //src/sql_shell:bench_plan_files): the SQL library planned
+# three counts over a tiny h2o group-by file (the generator of bench_data) at
+# the placeholder path of its table, and the arm runs them on the real engine
+# over the real path of a file this test generates with the same generator.
+# The test copies the plans it needs, adds the index lines of its own (a
+# recorded refusal, a plan file that is not a plan) and never plans anything.
 #
 # What each test proves:
 # - test_a_stored_plan_answers_with_the_expected_rows: three counts over the
@@ -31,27 +35,27 @@ from std.pathlib import Path
 from std.testing import TestSuite, assert_equal, assert_false, assert_raises, assert_true
 
 from bench_data import generate_h2o_groupby_files, h2o_groupby_manifest
-from parquet_footers.parquet_footers import ParquetFooters
-from runtime_paths import test_tmpdir
-from sql.sql_catalog import SqlCatalog
-from sql_shell import plan_statement
-
 from bench_duckdb import KIND_INT
+from runtime_paths import data_path, test_tmpdir
+
+from bench_plan_index import (
+    PLAN_INDEX_FILE,
+    PlanIndexEntry,
+    TableBinding,
+    format_plan_index,
+    parse_plan_index,
+    plan_file_of,
+    tables_of,
+)
 from bench_runner import (
     ARM_BIND_FAIL,
     ARM_EXEC_FAIL,
     ARM_REFUSED,
     ARM_ROWS,
-    PlanIndexEntry,
     QuerySpec,
     REFUSAL_NO_STORED_PLAN,
     REFUSAL_STORED_PLAN_STALE,
     StoredPlanArm,
-    TableBinding,
-    format_plan_index,
-    placeholder_path,
-    plan_file_of,
-    tables_of,
 )
 
 comptime _ROWS = 1000
@@ -72,21 +76,25 @@ def _tables(name: String) raises -> List[TableBinding]:
     return tables_of(h2o_groupby_manifest(_ROWS, 10, UInt64(1)), dir + "/data")
 
 
-def _write_plans(name: String, tables: List[TableBinding], queries: List[QuerySpec], extra: List[PlanIndexEntry]) raises -> String:
-    """The directory of plans of `queries`, planned by the SQL library over the
-    table `x` at its placeholder, and the `extra` index lines."""
+def _write_plans(name: String, queries: List[QuerySpec], extra: List[PlanIndexEntry]) raises -> String:
+    """The directory of plans of `queries`, copied from the plans made at build
+    time (each query's digest must be the one its plan was made from), and the
+    `extra` index lines."""
+    var made = data_path(String("arm_plans"))
+    var built = parse_plan_index(Path(made + "/" + PLAN_INDEX_FILE).read_text())
     var plans = test_tmpdir() + "/" + name + "/plans"
-    var footers = ParquetFooters()
-    var catalog = SqlCatalog()
-    catalog.add_parquet(String("x"), placeholder_path(String("x")), footers.footer_schema(tables[0].path))
     var entries = List[PlanIndexEntry]()
     for i in range(len(queries)):
-        var planned = plan_statement(queries[i].text, catalog, footers)
-        makedirs(plans + "/h2o", exist_ok=True)
-        Path(plan_file_of(plans, queries[i].key())).write_bytes(Span(planned.bytes))
-        var read = List[String]()
-        read.append(String("x"))
-        entries.append(PlanIndexEntry(queries[i].key(), queries[i].sha256(), read^))
+        var found = False
+        for k in range(len(built)):
+            if built[k].key == queries[i].key():
+                assert_equal(built[k].sha256, queries[i].sha256())
+                makedirs(plans + "/h2o", exist_ok=True)
+                var bytes = Path(plan_file_of(made, built[k].key)).read_bytes()
+                Path(plan_file_of(plans, queries[i].key())).write_bytes(Span(bytes))
+                entries.append(built[k].copy())
+                found = True
+        assert_true(found)
     for i in range(len(extra)):
         entries.append(extra[i].copy())
     # the index is in byte order of the keys
@@ -98,7 +106,7 @@ def _write_plans(name: String, tables: List[TableBinding], queries: List[QuerySp
             entries[j - 1] = held^
             j -= 1
     makedirs(plans, exist_ok=True)
-    Path(plans + "/plans.tsv").write_text(format_plan_index(entries))
+    Path(plans + "/" + PLAN_INDEX_FILE).write_text(format_plan_index(entries))
     return plans^
 
 
@@ -112,7 +120,7 @@ def _three() -> List[QuerySpec]:
 
 def test_a_stored_plan_answers_with_the_expected_rows() raises:
     var tables = _tables(String("arm_answers"))
-    var plans = _write_plans(String("arm_answers"), tables, _three(), List[PlanIndexEntry]())
+    var plans = _write_plans(String("arm_answers"), _three(), List[PlanIndexEntry]())
     var arm = StoredPlanArm(plans)
     assert_equal(arm.label(), String("stored_plan"))
     assert_false(arm.is_prepared())
@@ -141,7 +149,7 @@ def test_a_stored_plan_answers_with_the_expected_rows() raises:
 
 def test_a_key_with_no_stored_plan_is_refused_by_a_token() raises:
     var tables = _tables(String("arm_missing"))
-    var plans = _write_plans(String("arm_missing"), tables, _three(), List[PlanIndexEntry]())
+    var plans = _write_plans(String("arm_missing"), _three(), List[PlanIndexEntry]())
     var arm = StoredPlanArm(plans)
     arm.prepare(tables, 1, _MEMORY)
     var answer = arm.run(_spec(String("other"), String("select 1")), True)
@@ -153,7 +161,7 @@ def test_a_key_with_no_stored_plan_is_refused_by_a_token() raises:
 
 def test_a_query_whose_text_changed_is_refused_by_a_token() raises:
     var tables = _tables(String("arm_stale"))
-    var plans = _write_plans(String("arm_stale"), tables, _three(), List[PlanIndexEntry]())
+    var plans = _write_plans(String("arm_stale"), _three(), List[PlanIndexEntry]())
     var arm = StoredPlanArm(plans)
     arm.prepare(tables, 1, _MEMORY)
     var answer = arm.run(_spec(String("all"), String(_COUNT_ALL) + String(" ")), True)
@@ -174,7 +182,7 @@ def test_a_recorded_refusal_is_answered_as_the_engines_refusal_is() raises:
     extra.append(_refusal(String("b_bind"), String("bind: SQL bind error: unknown column q")))
     extra.append(_refusal(String("c_lower"), String("lower: LOWERING_JOIN_UNSERVED: a residual")))
     extra.append(_refusal(String("d_execute"), String("execute: out of memory")))
-    var plans = _write_plans(String("arm_refusals"), tables, List[QuerySpec](), extra)
+    var plans = _write_plans(String("arm_refusals"), List[QuerySpec](), extra)
     var arm = StoredPlanArm(plans)
     arm.prepare(tables, 1, _MEMORY)
     var parse = arm.run(_spec(String("a_parse"), String("select a_parse")), True)
@@ -200,7 +208,7 @@ def test_a_plan_that_cannot_be_bound_is_an_execution_failure_naming_the_query() 
     read.append(String("x"))
     var extra = List[PlanIndexEntry]()
     extra.append(PlanIndexEntry(spec.key(), spec.sha256(), read^))
-    var plans = _write_plans(String("arm_unbound"), tables, List[QuerySpec](), extra)
+    var plans = _write_plans(String("arm_unbound"), List[QuerySpec](), extra)
     makedirs(plans + "/h2o", exist_ok=True)
     Path(plan_file_of(plans, spec.key())).write_text("junk")
     var arm = StoredPlanArm(plans)
@@ -213,7 +221,7 @@ def test_a_plan_that_cannot_be_bound_is_an_execution_failure_naming_the_query() 
 
 def test_a_path_too_long_for_its_placeholder_ends_prepare_naming_the_table() raises:
     var tables = _tables(String("arm_long"))
-    var plans = _write_plans(String("arm_long"), tables, _three(), List[PlanIndexEntry]())
+    var plans = _write_plans(String("arm_long"), _three(), List[PlanIndexEntry]())
     var long = String("/")
     for _ in range(300):
         long += String("abcdefg/")
@@ -239,7 +247,7 @@ def test_prepare_needs_the_index_and_run_needs_prepare() raises:
 
 def test_cold_reps_prepare_a_new_context() raises:
     var tables = _tables(String("arm_cold"))
-    var plans = _write_plans(String("arm_cold"), tables, _three(), List[PlanIndexEntry]())
+    var plans = _write_plans(String("arm_cold"), _three(), List[PlanIndexEntry]())
     var arm = StoredPlanArm(plans)
     arm.prepare(tables, 1, _MEMORY)
     var first = arm.run(_spec(String("all"), String(_COUNT_ALL)), True)

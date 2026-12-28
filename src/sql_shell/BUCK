@@ -1791,6 +1791,32 @@ mojo_binary(
     visibility = ["PUBLIC"],
 )
 
+# ---- bench_plan_index (bench_plan_index/) ----
+
+# What a stored plan, the planner that makes it (`bench_plans`) and the runner
+# that runs it (`bench_runner`) agree on: the layout of a directory of plans
+# (the index `plans.tsv`, `<suite>/<id>.plan`, the placeholder path a plan holds
+# for each table and the binding of real paths over it), `TableBinding` and the
+# tables of the benchmark datasets. It needs only `bench_data`: no SQL library,
+# no engine and no libkomira directory, so the planner and the data built from
+# it link no engine.
+#
+# The welded test (its header says what each test proves):
+# - test_plan_paths: the layout of a directory of stored plans: the placeholder
+#   path of each table, the index text and its refusals, a real path padded to
+#   a placeholder's length naming the same file, and the placeholders of a
+#   plan's bytes replaced by real paths and nothing else.
+mojo_library(
+    name = "bench_plan_index",
+    srcs = glob(["bench_plan_index/*.mojo"]),
+    deps = ["//src/bench_data:bench_data"],
+    test_deps = ["//tools/build/mojo/runtime_paths:runtime_paths"],
+    test_srcs = ["bench_plan_index/tests/test_plan_paths.mojo"],
+    conda = False,
+    readme = False,
+    visibility = ["PUBLIC"],
+)
+
 # ---- bench_runner (bench_runner/, moved here from its own package) ----
 
 # The benchmark runner: for a query, it registers the dataset in the pinned
@@ -1799,7 +1825,8 @@ mojo_binary(
 # same thread count and memory limit, and fills a `BenchResult`
 # (bench_report) written as result.json. The komira side is a trait
 # (`EngineArm`); the arm of the program is `StoredPlanArm`, which runs the
-# plan the SQL library made for the query before the run (`bench_plans`, below)
+# plan the SQL library made for the query before the run (`bench_plans`, below,
+# in the layout of `bench_plan_index`)
 # on an `EngineContext` (sdk_exec) and refuses by name what the engine
 # refuses; `KomiraArm` hands the query text to `run_sql` instead, and
 # `RefusalArm` refuses everything and is for tests. See
@@ -1825,15 +1852,6 @@ mojo_binary(
 #   engines, and the first-run and steady-state figures come from them.
 # - test_readme_examples: the examples of README.md as tests: the flags, a
 #   query and the refusal arm, and the layout of stored plans.
-# - test_plan_paths: the layout of a directory of stored plans: the placeholder
-#   path of each table, the index text and its refusals, a real path padded to
-#   a placeholder's length naming the same file, and the placeholders of a
-#   plan's bytes replaced by real paths and nothing else.
-# - test_stored_plan_arm: the stored-plan arm over plans written in the test
-#   with the SQL library and tiny h2o files: the answer of a plan equals the
-#   expected rows, a key with no plan, a query whose text changed and a
-#   recorded refusal are refused as their tokens say, a path too long for its
-#   placeholder ends `prepare` naming the table, and cold reps prepare again.
 # - test_komira_arm: the real engine arm in the same run over a lineitem-shaped
 #   Parquet file and a DuckDB stand-in: TPC-H Q6's corpus text equals an
 #   independently computed answer and is timed, a LEFT JOIN with a residual over both sides is listed as refused, a
@@ -1844,6 +1862,9 @@ mojo_binary(
 #   test: the line protocol both ways, every broken reply a fault by name, and
 #   a whole run where a values-only arm meets DuckDB's decimals as floats while
 #   a typed one is a wrong answer; the arm named in arm.json.
+# The layout of stored plans (`bench_plan_index`, above) and the stored-plan
+# arm's own test (`bench_plan_answers`, below) are libraries of their own, so
+# that these tests need no SQL library.
 mojo_library(
     name = "bench_runner",
     srcs = glob(["bench_runner/**/*.mojo"], exclude = ["bench_runner/tests/**/*.mojo", "bench_runner/main/**/*.mojo"]),
@@ -1852,6 +1873,7 @@ mojo_library(
         "//src/bench_data:bench_data",
         "//src/bench_duckdb:bench_duckdb",
         "//src/bench_report:bench_report",
+        ":bench_plan_index",
         "//src/arrow:arrow",
         "//src/byte_buffer:byte_buffer",
         "//src/crypto:crypto",
@@ -1861,7 +1883,6 @@ mojo_library(
         "//src/sdk_exec:sdk_exec",
     ],
     test_deps = [
-        ":sql_shell",
         "//src/bench_corpus:bench_corpus",
         "//src/parquet_footers:parquet_footers",
         "//src/parquet_writer:parquet_writer",
@@ -1874,10 +1895,8 @@ mojo_library(
         "bench_runner/tests/test_inputs.mojo",
         "bench_runner/tests/test_js_measure.mojo",
         "bench_runner/tests/test_komira_arm.mojo",
-        "bench_runner/tests/test_plan_paths.mojo",
         "bench_runner/tests/test_readme_examples.mojo",
         "bench_runner/tests/test_runner.mojo",
-        "bench_runner/tests/test_stored_plan_arm.mojo",
         "bench_runner/tests/test_worker_arm.mojo",
     ],
     conda = False,
@@ -2023,13 +2042,16 @@ q6_phase_probe(
 # `bench_corpus` (TPC-H q1 to q22, the h2o group-by and join queries) it binds
 # and encodes the text with the SQL library alone (`sql_shell.plan_statement`
 # over a `SqlCatalog` and the Parquet footers; no engine, no libkomira is
-# opened) over tables registered at placeholder paths (`bench_runner`'s
+# opened) over tables registered at placeholder paths (`bench_plan_index`'s
 # `placeholder_path`), and writes the plan bytes and an index
-# (`bench_runner`'s `PLAN_INDEX_FILE`) that also lists each query the SQL
+# (`bench_plan_index`'s `PLAN_INDEX_FILE`) that also lists each query the SQL
 # library refuses, with its refusal. `bench_runner`'s `StoredPlanArm` runs such a
-# directory. Two programs: `bench_plan_writer` writes the plans and the tiny h2o
-# files, and `bench_h2o_answers` records DuckDB's answers to the h2o queries over
-# those files. `bench_plan_files` runs both on the build farm.
+# directory. It does not depend on `bench_runner`, so no program made from it
+# links the engine. Two programs: `bench_plan_writer` writes the plans, the
+# tiny h2o files and three small plans of their own (`arm_plans`, for the
+# stored-plan arm's tests), and `bench_h2o_answers` records DuckDB's answers to
+# the h2o queries over those files. `bench_plan_files` runs both on the build
+# farm.
 #
 # The welded tests (each file's header says what each test proves):
 # - test_plan_writer: a corpus subset planned over tiny h2o files: the index
@@ -2046,7 +2068,7 @@ mojo_library(
     conda = False,
     readme = False,
     deps = [
-        ":bench_runner",
+        ":bench_plan_index",
         ":sql_shell",
         "//src/arrow:arrow",
         "//src/bench_corpus:bench_corpus",
@@ -2107,11 +2129,13 @@ bench_plans(
 # held to DuckDB's answers (bench_plan_answers/tests, whose header says what
 # each test holds), and the benchmark program's whole command line with
 # `--plans` over them (test_entrypoint_plans: the exit status and result files of
-# a completed run, and the refusal of a directory of plans without the query).
-# It is a library of its own because its test data is built by
-# programs made from `bench_plans`, which depends on `bench_runner`: in
-# `bench_runner`'s own tests the data would make a cycle. Test-only: no code, no
-# package, no README.
+# a completed run, and the refusal of a directory of plans without the query),
+# and the arm over the three small plans the plan writer makes (`arm_plans`) with
+# the index lines its test adds (test_stored_plan_arm).
+# It is a library of its own because its test data is built by programs made
+# from `bench_plans`, which `bench_runner` does not depend on, and the plans are
+# only read: it depends on neither `:bench_plans` nor `:sql_shell`, so its tests
+# open no libkomira directory. Test-only: no code, no package, no README.
 mojo_library(
     name = "bench_plan_answers",
     srcs = glob(["bench_plan_answers/*.mojo"]),
@@ -2123,6 +2147,9 @@ mojo_library(
             "plans": ":bench_plan_files[plans]",
             "tpch_data": "//src/tpch_answers:tpch_sf1[data]",
         },
+        "bench_plan_answers/tests/test_stored_plan_arm.mojo": {
+            "arm_plans": ":bench_plan_files[arm_plans]",
+        },
         "bench_plan_answers/tests/test_stored_plan_answers.mojo": {
             "h2o_answers.txt": ":bench_plan_files[h2o_answers.txt]",
             "h2o_data": ":bench_plan_files[data]",
@@ -2133,9 +2160,10 @@ mojo_library(
         },
     },
     test_deps = [
-        ":bench_plans",
+        ":bench_plan_index",
         ":bench_runner",
         "//src/bench_corpus:bench_corpus",
+        "//src/bench_data:bench_data",
         "//src/bench_duckdb:bench_duckdb",
         "//src/bench_report:bench_report",
         "//tools/build/mojo/runtime_paths:runtime_paths",
@@ -2143,6 +2171,7 @@ mojo_library(
     test_srcs = [
         "bench_plan_answers/tests/test_entrypoint_plans.mojo",
         "bench_plan_answers/tests/test_stored_plan_answers.mojo",
+        "bench_plan_answers/tests/test_stored_plan_arm.mojo",
     ],
     visibility = ["PUBLIC"],
 )

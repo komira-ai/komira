@@ -34,7 +34,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_raises, as
 
 from runtime_paths import test_tmpdir
 
-from bench_runner import (
+from bench_plan_index import (
     PlanIndexEntry,
     TableBinding,
     bind_plan_paths,
