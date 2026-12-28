@@ -244,7 +244,10 @@ def test_read_sql_table_columns_are_the_frames_own_selection_in_the_order_given(
         assert df.columns == ["price", "id"], df.columns
         got = sorted(df.materialize().to_arrow().to_pylist(), key=lambda r: r["id"])
         assert got == [{"price": 2.5, "id": 1}, {"price": 3.25, "id": 2}, {"price": None, "id": 3}], got
-        assert selects(fake, len(fake.log) - 1) == ["SELECT `price`, `id` FROM `orders`"], fake.log[-1]
+        # The scan reads only the selected columns, in the table's order (the
+        # optimizer pushes a scan's projection in schema order); the frame's
+        # own order is the selection's, as asserted above.
+        assert selects(fake, len(fake.log) - 1) == ["SELECT `id`, `price` FROM `orders`"], fake.log[-1]
 
 
 def test_a_filter_and_head_are_pushed_into_the_remote_select():
