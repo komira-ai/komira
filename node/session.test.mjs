@@ -30,8 +30,8 @@ function session() {
   return addon.newSession();
 }
 
-test('abiVersion is 1.17', () => {
-  assert.equal(addon.abiVersion(), 1017);
+test('abiVersion is 1.18', () => {
+  assert.equal(addon.abiVersion(), 1018);
 });
 
 test('a missing Parquet file rejects with an Error with status -3 and the last error text', async () => {

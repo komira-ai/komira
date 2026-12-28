@@ -673,6 +673,9 @@ they run in `pr / check`). Files stay under 1000 lines. It offers only what the 
     configs and an absolute-path scanner.
   - cquery configurations, `audit execution-platform-resolution`, uquery label sets, `audit config`
     values, and a BXL runner.
+  - the event log (`buck2 log show`) into what-ran rows, one per command at the end of each action
+    (`lib/eventlog.zig`). `log what-ran` lists a farm execution only when the farm reported the action
+    as executing; the end of an action records its commands either way. `lib_dirs_runs` reads it.
 - **Scratch tree.** It snapshots the tracked files (`git ls-files`), plus the local farm config if
   present, under `buck-out/selftest_tmp/<scenario>`, inside the checkout. Without a `.buckroot`,
   buck2 takes the topmost directory holding a `.buckconfig` as the project root, so such a tree would

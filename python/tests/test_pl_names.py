@@ -46,6 +46,7 @@ PUBLIC = [
     "ExprStringNameSpace",
     "ExprStructNameSpace",
     "LazyFrame",
+    "PartitionBy",
     "col",
     "concat",
     "concat_str",

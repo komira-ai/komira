@@ -947,7 +947,7 @@ polars-shaped (`kpl`):
 
 Plan: a `UdfRef` called by `WireUdfApply`.
 
-Engine today: not wired: libkomira's plan entry refuses an envelope that carries `UdfRef` entries at step `decode` (`PLAN_WIRE_UDFS_DROPPED`). Lowering, for a Mojo caller of `plan_envelope_from_bytes`, cuts a call that is a whole projection column (`OP_UDF_APPLY`) and refuses one inside a larger expression (`LOWERING_UDF_UNSERVED`).
+Engine today: not wired in the DataFrame: no verb builds the call. libkomira's plan entry runs an envelope that carries `UdfRef` entries (`SCALAR` or `MAP_BATCHES_COLUMN`) when the session holds a UDF runtime (`komira_udf_runtime_set`) and refuses it with `OPTIMIZED_ENV_RUNTIME_MISSING` at step `bind` when it holds none. Lowering cuts a call that is a whole projection column (`OP_UDF_APPLY`, which the pipeline serves) and refuses one inside a larger expression (`LOWERING_UDF_UNSERVED`).
 
 pandas-shaped (`km`):
 
@@ -1067,15 +1067,18 @@ polars-shaped (`kpl`):
 
 Plan: the envelope's `write_target`, Parquet.
 
-Engine today: run by `run_plan_write`: libkomira's plan entry writes a local Parquet file, the bytes SQL's `COPY ... TO` writes, and answers `Count`.
+Engine today: run by `run_plan_write`: libkomira's plan entry writes a local Parquet file, the bytes SQL's `COPY ... TO` writes, and answers `Count`. With partition columns on the write target (`WireWriteTarget.partition_by`, format version 7) it writes the Hive-partitioned directory SQL's `COPY ... (PARTITION_BY (...))` writes.
 
 pandas-shaped (`km`):
 
 - `df.to_parquet(path)`
+- `df.to_parquet(path, partition_cols=[...])`, or one name as a str
 
 polars-shaped (`kpl`):
 
 - `lf.sink_parquet(path)`; `compression` zstd by default
+- `lf.sink_parquet(kpl.PartitionBy(path, key=[...], include_key=False))`, polars' own path object; `key`
+  may be one name as a str
 
 ### `write_database`
 

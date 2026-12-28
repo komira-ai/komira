@@ -1,6 +1,6 @@
 """From the reports, the repository and the policy to the per-package numbers
 and the findings: the one computation both `covcheck report` and
-`covcheck gate` run, so the PR check and the build gate cannot disagree.
+`covcheck gate` run, so the check run and the build gate cannot disagree.
 
 1. Each report is read (lcov or Cobertura) and each of its paths mapped
    (paths.mojo): a path outside the repository is counted and set aside, a
