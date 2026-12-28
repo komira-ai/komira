@@ -7,9 +7,9 @@
 #     by its path is read by libkomira, and the answer is DuckDB's row of the
 #     scalar_fn corpus (cases/scalar_fn/upper.tsv).
 #   * test_each_refusal_names_its_step: text that does not parse, a column that
-#     is not there, a write, a plan the codec cannot carry and a run libkomira
-#     refuses each name their step and keep that step's message, and the session
-#     answers afterwards.
+#     is not there, a write, a plan the codec cannot carry (a scan of a table
+#     registered from memory) and a run libkomira refuses each name their step
+#     and keep that step's message, and the session answers afterwards.
 #   * test_a_refused_answer_has_no_batch: only_batch of a refusal raises with
 #     the step and the reason, and never gives rows.
 #   * test_an_answer_of_no_batch_or_two_is_refused: only_batch does not pick one
@@ -19,7 +19,9 @@
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from arrow.arrow_types import ArrowType
 from arrow.record_batch import RecordBatch
+from arrow.schema import Field, Schema, SchemaBuilder
 from arrow.table import Table
 from containers.slab import Slab
 from komira_sql_door import (
@@ -39,6 +41,13 @@ comptime QUERY = "SELECT upper(s) AS u FROM t WHERE k = 12"
 def _with_table(var door: SqlDoor) raises -> SqlDoor:
     door.register_parquet("t", data_path("t.parquet"))
     return door^
+
+
+def _mem_schema() -> Schema:
+    """One INT64 column `k`: the schema of a table registered from memory."""
+    var sb = SchemaBuilder()
+    sb.add_field(Field(String("k"), ArrowType.INT64, False))
+    return sb.build()
 
 
 def _expect_refusal(mut door: SqlDoor, text: String, step: String, words: String) raises:
@@ -72,7 +81,8 @@ def test_each_refusal_names_its_step() raises:
     _expect_refusal(door, "SELECT k FROM t GROUP k", STEP_PARSE, "SQL syntax error")
     _expect_refusal(door, "SELECT nosuch FROM t", STEP_BIND, "nosuch")
     _expect_refusal(door, "COPY (SELECT k FROM t) TO 'x.csv'", STEP_BIND, "STATEMENT_NOT_A_QUERY")
-    _expect_refusal(door, "SELECT 1", STEP_ENCODE, "PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY")
+    door.catalog.add_in_memory("mem", RecordBatch.empty_from_schema(_mem_schema()))
+    _expect_refusal(door, "SELECT k FROM mem", STEP_ENCODE, "PLAN_WIRE_UNSUPPORTED_SOURCE_IN_MEMORY")
     assert_false(door.ask(QUERY).refused())
     var starved = _with_table(SqlDoor.open(workers=2, memory_budget_bytes=1))
     _expect_refusal(starved, "SELECT k, s FROM t ORDER BY s", STEP_RUN, "MEMORY_BUDGET_EXCEEDED")

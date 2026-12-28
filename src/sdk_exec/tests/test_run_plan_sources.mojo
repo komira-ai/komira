@@ -12,7 +12,7 @@
 # (refused at lower, naming the file); an Iceberg table registered with
 # register_iceberg_table or read by iceberg_scan (schema, no rows, a filter, a
 # join with a Parquet table) and the refusals of its registration; a plan with
-# no FROM (the binder's one-row relation, held as a resident batch); a plan
+# no FROM (the binder's one-row relation, a `range(0, 1)` series binding); a plan
 # that scans an in-memory source of two batches and of none; generate_series
 # in FROM; a DATE shifted by an INTERVAL and by an integer; make_date over
 # columns, refused at execute on a row out of range; a UNION ALL, a star with
@@ -55,7 +55,7 @@
 #   * test_iceberg_registration_refusals_register_nothing: an unknown table, an
 #     s3 location and a file URI with a host are refused by exact message and
 #     add no name to the catalog; allow_moved_paths reaches the binding.
-#   * test_a_from_less_plan_runs_on_its_resident_batch: SELECT 1 AS n is one
+#   * test_a_from_less_plan_runs_on_its_one_row: SELECT 1 AS n is one
 #     INT32 row, 7 / 2 is the DOUBLE 3.5, count(*) is the BIGINT 1 and a false
 #     WHERE is no row with the column kept.
 #   * test_an_in_memory_scan_of_two_batches_is_read_whole: a scan of a source of
@@ -691,7 +691,7 @@ def test_iceberg_registration_refusals_register_nothing() raises:
 # ---------------------------------------------------------------------------
 
 
-def test_a_from_less_plan_runs_on_its_resident_batch() raises:
+def test_a_from_less_plan_runs_on_its_one_row() raises:
     var one = _fresh_answer("select 1 as n")
     assert_equal(one.num_rows(), 1)
     assert_equal(one.schema.field_name(0), "n")
@@ -985,7 +985,7 @@ def main() raises:
     suite.test[test_an_iceberg_table_has_its_schema_and_no_rows]()
     suite.test[test_an_iceberg_table_joins_a_parquet_table]()
     suite.test[test_iceberg_registration_refusals_register_nothing]()
-    suite.test[test_a_from_less_plan_runs_on_its_resident_batch]()
+    suite.test[test_a_from_less_plan_runs_on_its_one_row]()
     suite.test[test_an_in_memory_scan_of_two_batches_is_read_whole]()
     suite.test[test_generate_series_in_from_answers_its_values]()
     suite.test[test_a_date_shifted_by_an_interval_or_an_integer]()

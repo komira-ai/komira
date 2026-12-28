@@ -1342,7 +1342,8 @@ struct SqlExpr(Movable):
 # ★ THE FROM-LESS SELECT (2026-09-25). `SELECT 7/2` (no FROM at all)
 # reads ONE row with no columns in DuckDB. The parser records it as a FROM
 # relation of THIS name and the binder reads it as a one-row, one-column
-# in-memory relation (`sql_catalog.from_less_relation_scan`). ⚠ THE SPACE IS
+# relation, the `komira.generate_series` binding of `range(0, 1)`
+# (`sql_catalog.from_less_relation_scan`). ⚠ THE SPACE IS
 # LOAD-BEARING: no tokenizer produces an identifier with a space, so no CTE,
 # catalog table or `FROM x` can collide with it (the `CAST_DESUGAR_NAME` trick).
 comptime FROM_LESS_RELATION: String = "from-less select"

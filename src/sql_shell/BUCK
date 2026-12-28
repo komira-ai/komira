@@ -1283,9 +1283,9 @@ mojo_library(
 #     yet, through `so.sql_result` on a `so.Session` (the call on values
 #     libkomira's komira_sql_stream wraps, the resident twins registered from
 #     memory), held to DuckDB's answer or to sql_e2e/refusals.tsv. Each reads
-#     rows held in memory, which no plan carries, so libkomira cannot be asked
-#     for them. It links the engine and does not depend on `:sql_shell`, so its
-#     runs get no libkomira directory. Its welded test is a test of
+#     a table registered from memory, whose rows no plan carries, so libkomira
+#     cannot be asked for them. It links the engine and does not depend on
+#     `:sql_shell`, so its runs get no libkomira directory. Its welded test is a test of
 #     `:run_sql_tests`, the library of the tests that drive run_sql.
 # Both doors hold a case to the same expected answer file. Nothing ships, so
 # `conda = False`.

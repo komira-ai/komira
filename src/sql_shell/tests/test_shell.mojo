@@ -29,9 +29,29 @@
 #   * test_a_missing_file_is_not_registered: register_parquet of a path with
 #     no file raises the engine's registration text, naming the path, and
 #     registers nothing.
+#   * test_a_from_less_select_answers_its_row: SELECT 1 AS n, with no FROM,
+#     runs through libkomira and is one row, an INT32 column `n` that is not
+#     NULL, holding 1.
+#   * test_from_less_literal_columns_keep_their_types: one row of an integer
+#     (INT32 42), a decimal (DECIMAL(4, 2) 2.50), a string ("x"), a boolean
+#     (true) and a NULL (a CASE with no branch taken: INT64, NULL), each with
+#     its value and its type.
+#   * test_a_union_all_of_literal_rows: three FROM-less SELECTs joined by
+#     UNION ALL are three rows (1, a), (2, b), (3, c) of an INT32 and a STRING
+#     column.
+#   * test_a_copy_of_a_from_less_select_reads_back: COPY of a UNION ALL of
+#     literal rows to a CSV file writes run_sql's bytes, `n,s`, `1,x`, `2,y`;
+#     COPY of typed literals to a Parquet file reads back through the shell
+#     with each column's type and value.
+#   * test_from_less_refusals_stay_refusals: SELECT * with no FROM (DuckDB's
+#     "* expression without FROM clause") and a bare NULL column (a NULL
+#     literal with no type) are still refused at `bind` with run_sql's text,
+#     each naming its reason.
 from std.os import remove
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from arrow.arrow_types import ArrowType
+from arrow.record_batch import RecordBatch
 from arrow.table import Table
 from komira_plan_harness import CanonPolicy, render_batch, render_table
 from runtime_paths import test_tmpdir
@@ -213,6 +233,119 @@ def test_a_missing_file_is_not_registered() raises:
     assert_false(pair.shell.catalog.has("absent"), "a missing file was registered")
 
 
+def _answer(mut pair: _Pair, sql: String) raises -> RecordBatch:
+    """The shell's answer to `sql` as one batch, after checking that run_sql
+    answers the same."""
+    var old = pair.same(sql)
+    assert_false(old.startswith("refused "), old)
+    return pair.shell.run(sql).to_record_batch()
+
+
+def test_a_from_less_select_answers_its_row() raises:
+    var pair = _Pair()
+    var batch = _answer(pair, "SELECT 1 AS n")
+    assert_equal(batch.num_rows(), 1)
+    assert_equal(batch.num_columns(), 1)
+    assert_equal(batch.schema.field_name(0), "n")
+    assert_true(batch.schema.field_arrow_type(0) == ArrowType.INT32)
+    assert_false(batch.schema.field_nullable(0))
+    assert_equal(batch.column_at(0).as_primitive[DType.int32]().get(0), Int32(1))
+
+
+def test_from_less_literal_columns_keep_their_types() raises:
+    var pair = _Pair()
+    var batch = _answer(
+        pair,
+        "SELECT 42 AS i, CAST('2.5' AS DECIMAL(4, 2)) AS d, 'x' AS s, true AS b,"
+        " CASE WHEN 1 = 0 THEN CAST(7 AS BIGINT) END AS z",
+    )
+    assert_equal(batch.num_rows(), 1)
+    assert_equal(batch.num_columns(), 5)
+    assert_true(batch.schema.field_arrow_type(0) == ArrowType.INT32)
+    assert_equal(batch.column_at(0).as_primitive[DType.int32]().get(0), Int32(42))
+    assert_true(batch.schema.field_arrow_type(1) == ArrowType.DECIMAL128)
+    assert_equal(batch.schema.field_decimal_precision(1), 4)
+    assert_equal(batch.schema.field_decimal_scale(1), 2)
+    assert_equal(batch.column_at(1).as_decimal128().get_as_int(0), 250)
+    assert_true(batch.schema.field_arrow_type(2) == ArrowType.STRING)
+    assert_equal(String(batch.column_as_string(2).get(0)), "x")
+    assert_true(batch.schema.field_arrow_type(3) == ArrowType.BOOL)
+    assert_true(batch.column_as_boolean(3).get(0))
+    assert_true(batch.schema.field_arrow_type(4) == ArrowType.INT64)
+    assert_true(batch.schema.field_nullable(4))
+    assert_true(batch.column_at(4).is_null_at(0))
+
+
+def test_a_union_all_of_literal_rows() raises:
+    var pair = _Pair()
+    var batch = _answer(
+        pair,
+        "SELECT 1 AS n, 'a' AS s UNION ALL SELECT 2, 'b' UNION ALL SELECT 3, 'c'"
+        " ORDER BY n",
+    )
+    assert_equal(batch.num_rows(), 3)
+    assert_equal(batch.schema.field_name(0), "n")
+    assert_true(batch.schema.field_arrow_type(0) == ArrowType.INT32)
+    assert_equal(batch.schema.field_name(1), "s")
+    assert_true(batch.schema.field_arrow_type(1) == ArrowType.STRING)
+    var names = ["a", "b", "c"]
+    for r in range(3):
+        assert_equal(
+            batch.column_at(0).as_primitive[DType.int32]().get(r), Int32(r + 1)
+        )
+        assert_equal(String(batch.column_as_string(1).get(r)), String(names[r]))
+
+
+def test_a_copy_of_a_from_less_select_reads_back() raises:
+    var pair = _Pair()
+    var rows = String(
+        "(SELECT 1 AS n, 'x' AS s UNION ALL SELECT 2, 'y' ORDER BY n) TO '"
+    )
+    var old_csv = _scratch("old_literals.csv")
+    var new_csv = _scratch("new_literals.csv")
+    var old = _old(pair.ctx, "COPY " + rows + old_csv + "'")
+    assert_equal(_new(pair.shell, "COPY " + rows + new_csv + "'"), old)
+    assert_true(pair.shell.plan_bytes("COPY " + rows + new_csv + "'").writes)
+    var written = _read(new_csv)
+    assert_true(written == _read(old_csv), "the CSV files differ")
+    assert_equal(String(unsafe_from_utf8=Span(written)), "n,s\n1,x\n2,y\n")
+    var parquet = _scratch("literals.parquet")
+    _ = _new(
+        pair.shell,
+        "COPY (SELECT 42 AS i, CAST('2.5' AS DECIMAL(4, 2)) AS d, 'x' AS s,"
+        " true AS b) TO '" + parquet + "'",
+    )
+    var back = _answer(
+        pair, "SELECT i, d, s, b FROM read_parquet('" + parquet + "')"
+    )
+    assert_equal(back.num_rows(), 1)
+    assert_true(back.schema.field_arrow_type(0) == ArrowType.INT32)
+    assert_equal(back.column_at(0).as_primitive[DType.int32]().get(0), Int32(42))
+    assert_true(back.schema.field_arrow_type(1) == ArrowType.DECIMAL128)
+    assert_equal(back.schema.field_decimal_precision(1), 4)
+    assert_equal(back.schema.field_decimal_scale(1), 2)
+    assert_equal(back.column_at(1).as_decimal128().get_as_int(0), 250)
+    assert_true(back.schema.field_arrow_type(2) == ArrowType.STRING)
+    assert_equal(String(back.column_as_string(2).get(0)), "x")
+    assert_true(back.schema.field_arrow_type(3) == ArrowType.BOOL)
+    assert_true(back.column_as_boolean(3).get(0))
+
+
+def test_from_less_refusals_stay_refusals() raises:
+    var pair = _Pair()
+    var star = pair.same("SELECT *")
+    assert_equal(
+        star,
+        "refused bind: SQL bind error: * expression without FROM clause (a"
+        " FROM-less SELECT has no columns to expand)",
+    )
+    var null = pair.same("SELECT NULL AS z")
+    assert_true(
+        null.startswith("refused bind: SQL not supported: a NULL literal "),
+        null,
+    )
+
+
 def main() raises:
     var suite = TestSuite()
     suite.test[test_queries_answer_what_run_sql_answers]()
@@ -220,4 +353,9 @@ def main() raises:
     suite.test[test_refusals_are_run_sqls_text]()
     suite.test[test_a_removed_file_is_refused_and_the_shell_runs_on]()
     suite.test[test_a_missing_file_is_not_registered]()
+    suite.test[test_a_from_less_select_answers_its_row]()
+    suite.test[test_from_less_literal_columns_keep_their_types]()
+    suite.test[test_a_union_all_of_literal_rows]()
+    suite.test[test_a_copy_of_a_from_less_select_reads_back]()
+    suite.test[test_from_less_refusals_stay_refusals]()
     suite^.run()

@@ -12,14 +12,14 @@
 # sources: one of two batches is read whole and one of none gives no rows with
 # its schema.
 #
-# A FROM-less SELECT reads the binder's one-row in-memory relation, so its plan
-# carries the batch in `params.batches` and `run_lowered_plan` hands it to the
-# builder as a resident batch. The expected answers are DuckDB's for the
+# A FROM-less SELECT reads the binder's one-row relation, the
+# `komira.generate_series` binding of `range(0, 1)`, which lowering serves as a
+# generated series of one row. The expected answers are DuckDB's for the
 # same SQL: `SELECT 1 AS n` is one row, a column `n` of type INTEGER holding 1.
 #
 # What each test proves:
 #   * test_select_1_as_n_is_one_int32_row: one batch, one row, one column `n`,
-#     INT32, value 1, not NULL. Catches the in-memory scan being refused at
+#     INT32, value 1, not NULL. Catches the one-row scan being refused at
 #     execute, and the result literal being typed BIGINT.
 #   * test_int32_range_bounds_of_a_result_literal: 2147483647, -1 and
 #     -2147483647 are INT32; 2147483648, -2147483648 (DuckDB negates the
