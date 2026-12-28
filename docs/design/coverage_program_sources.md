@@ -40,7 +40,7 @@ test ran the program on every build.
 
 ## Report and gate
 
-The report (`covcheck report`, the pull request's coverage check) gets the evidence. The build gate of a
+The report (`covcheck report`, the check run `coverage`) gets the evidence. The build gate of a
 `mojo_library` (`tools/build/mojo/coverage.bzl`) does not: no `mojo_library` package declares `bins`, and the
 packages that ship programs are built with buildrules' `mojo_package`, whose numbers come from the report. A
 `bins` entry in a `mojo_library` is therefore an input error at its gate (no answer is given) until the gate is
