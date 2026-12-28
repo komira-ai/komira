@@ -9,6 +9,8 @@
 //! usage: <run_dir>/cov_run <busybox> <gate> <compiler_dir> <label>
 //!            <test_binary> <share> <src_dir> <xml_out> <marker_out>
 //!            <src_repo> <test> <test_repo> <import> [--solib <file> [--solib-src <path>]...]
+//!            [--linked [--linked-src <path> <file> <repo path>]...
+//!             [--owner <import> <dir> <repo dir>]... [--owner-gen <import>/<path>]...]
 //!            [--gen <file>]... [--env NAME=VALUE | --lib-dir <dir>]...
 //!
 //!   <run_dir>      the cov_run_dir: this program, kcov/ (bin/kcov, lib/),
@@ -36,6 +38,16 @@
 //!                  <share>: measured, and mapped to the package's repository
 //!                  directory; the report must hold the first. --solib with none
 //!                  (every source generated) is refused
+//!   --linked       the test loads a shared library from a --lib-dir (a linked test,
+//!                  README.md, "A linked test"): kcov measures the libraries it loads,
+//!                  and the report holds the lines of --linked-src and --owner too.
+//!                  Not with --solib
+//!   --linked-src   a source of that library: <path> is how its line tables name it,
+//!                  <file> the source, <repo path> its path in the repository
+//!   --owner        the sources of a Mojo library compiled into it: <dir> holds them,
+//!                  the line tables name them <import>/<file>, and <repo dir> is their
+//!                  repository directory (as <src_repo>). None is <import> of the test
+//!   --owner-gen    a generated source of an owner: not measured
 //!   --gen <file>   a generated source in <src_dir> (its path there): not measured
 //!   <gate>         the gate (tools/build/run), which runs kcov as `gate mojo`
 //!   --env          passed to the gate as given
@@ -54,7 +66,9 @@
 //!      realpath): bin/kcov and lib/, bin/<test>, share/ (the test's data, its
 //!      source at <test> and the library's sources at <import>/) and lost/, a
 //!      second copy of the sources where a name that does not resolve lands. Each
-//!      generated source (--gen) is moved to gen/ and linked from both.
+//!      linked test's --linked-src and --owner sources are staged in both too, each
+//!      where the line tables name it. Each
+//!      generated source (--gen, --owner-gen) is moved to gen/ and linked from both.
 //!   2. `gate mojo` runs bin/kcov as the program of the test root, bounded by
 //!      the limit (the gate kills the session and prints COVERAGE RUN FAILED).
 //!      kcov exits with the test's status.
@@ -73,6 +87,9 @@ const std = @import("std");
 
 pub const kcov_arg_max = 2047;
 
+/// The directory the line tables name the Mojo standard library's sources under.
+const std_dir = "oss";
+
 pub const Args = struct {
     busybox: []const u8,
     gate: []const u8,
@@ -89,10 +106,20 @@ pub const Args = struct {
     import: []const u8,
     solib: ?[]const u8,
     solib_srcs: []const []const u8,
+    linked: bool,
+    linked_srcs: []const LinkedSrc,
+    owners: []const Owner,
+    owner_gen: []const []const u8,
     gen: []const []const u8,
     /// What is left, for the gate: `--env NAME=VALUE`...
     rest: []const []const u8,
 };
+
+/// A source of the shared library a linked test loads (--linked-src).
+pub const LinkedSrc = struct { path: []const u8, file: []const u8, repo: []const u8 };
+
+/// The sources of a Mojo library compiled into that shared library (--owner).
+pub const Owner = struct { import: []const u8, dir: []const u8, repo: []const u8 };
 
 pub const UsageError = error{Usage};
 
@@ -113,7 +140,7 @@ pub fn parse(a: std.mem.Allocator, argv: []const []const u8, diag: *[]const u8) 
     var r = Args{
         .busybox = argv[0], .gate = argv[1], .compiler = argv[2], .label = argv[3], .binary = argv[4], .share = argv[5],
         .src_rel = argv[6], .xml = argv[7], .marker = argv[8], .src_repo = argv[9], .test_ = argv[10], .test_repo = argv[11],
-        .import = argv[12], .solib = null, .solib_srcs = &.{}, .gen = &.{}, .rest = &.{},
+        .import = argv[12], .solib = null, .solib_srcs = &.{}, .linked = false, .linked_srcs = &.{}, .owners = &.{}, .owner_gen = &.{}, .gen = &.{}, .rest = &.{},
     };
     if (!relativeFile(r.src_rel)) {
         diag.* = try std.fmt.allocPrint(a, "<src_dir> {s} must be a relative path from the action's directory", .{r.src_rel});
@@ -182,6 +209,14 @@ pub fn parse(a: std.mem.Allocator, argv: []const []const u8, diag: *[]const u8) 
         diag.* = try std.fmt.allocPrint(a, "with --solib, <test_repo> {s} must be a directory then <test> {s}", .{ r.test_repo, r.test_ });
         return error.Usage;
     }
+    if (i < argv.len and std.mem.eql(u8, argv[i], "--linked")) {
+        if (r.solib != null) {
+            diag.* = "--linked and --solib: a linked test is no shared library's driver";
+            return error.Usage;
+        }
+        r.linked = true;
+        i = try parseLinked(a, argv, i + 1, &r, diag);
+    }
     var gens = std.ArrayList([]const u8).empty;
     while (i < argv.len and std.mem.eql(u8, argv[i], "--gen")) {
         if (i + 1 >= argv.len) {
@@ -199,6 +234,65 @@ pub fn parse(a: std.mem.Allocator, argv: []const []const u8, diag: *[]const u8) 
     r.gen = try gens.toOwnedSlice(a);
     r.rest = argv[i..];
     return r;
+}
+
+fn isImport(s: []const u8) bool {
+    for (s) |c| {
+        if (!wordChar(c)) return false;
+    }
+    return s.len > 0;
+}
+
+/// The arguments after `--linked`, from `argv[from]`, into `r`; returns the index of
+/// the first that is none of them.
+fn parseLinked(a: std.mem.Allocator, argv: []const []const u8, from: usize, r: *Args, diag: *[]const u8) (UsageError || std.mem.Allocator.Error)!usize {
+    var srcs = std.ArrayList(LinkedSrc).empty;
+    var owners = std.ArrayList(Owner).empty;
+    var gens = std.ArrayList([]const u8).empty;
+    var i = from;
+    while (i < argv.len) {
+        const flag = argv[i];
+        const is_src = std.mem.eql(u8, flag, "--linked-src");
+        const is_owner = std.mem.eql(u8, flag, "--owner");
+        const is_gen = std.mem.eql(u8, flag, "--owner-gen");
+        if (!is_src and !is_owner and !is_gen) break;
+        const n: usize = if (is_gen) 1 else 3;
+        if (argv.len - i <= n) {
+            diag.* = try std.fmt.allocPrint(a, "{s} needs {d} value(s)", .{ flag, n });
+            return error.Usage;
+        }
+        const v = argv[i + 1 .. i + 1 + n];
+        if (is_owner) {
+            if (!isImport(v[0]) or std.mem.eql(u8, v[0], r.import)) {
+                diag.* = try std.fmt.allocPrint(a, "--owner {s} is not the import name of another library", .{v[0]});
+                return error.Usage;
+            }
+            if (v[2].len > 0 and (v[2][0] == '/' or v[2][v[2].len - 1] != '/')) {
+                diag.* = try std.fmt.allocPrint(a, "--owner {s}: the repository directory {s} must be empty or relative with a trailing /", .{ v[0], v[2] });
+                return error.Usage;
+            }
+            try owners.append(a, .{ .import = v[0], .dir = v[1], .repo = v[2] });
+        } else {
+            if (!relativeFile(v[0]) or hasAny(v[0], ",: ")) {
+                diag.* = try std.fmt.allocPrint(a, "{s} {s} must be a relative file path without a space, , or :", .{ flag, v[0] });
+                return error.Usage;
+            }
+            if (is_gen) {
+                try gens.append(a, v[0]);
+            } else {
+                if (!relativeFile(v[2])) {
+                    diag.* = try std.fmt.allocPrint(a, "--linked-src {s}: the repository path {s} must be a relative file path", .{ v[0], v[2] });
+                    return error.Usage;
+                }
+                try srcs.append(a, .{ .path = v[0], .file = v[1], .repo = v[2] });
+            }
+        }
+        i += 1 + n;
+    }
+    r.linked_srcs = try srcs.toOwnedSlice(a);
+    r.owners = try owners.toOwnedSlice(a);
+    r.owner_gen = try gens.toOwnedSlice(a);
+    return i;
 }
 
 /// The package's repository directory ("" or ending in `/`) when `test_repo` is
@@ -515,6 +609,33 @@ fn realpath(a: std.mem.Allocator, p: []const u8) []u8 {
     return std.fs.cwd().realpathAlloc(a, p) catch |e| die("cannot resolve {s}: {s}", .{ p, @errorName(e) });
 }
 
+/// Moves the generated source at `gp` of the share directory `s` under `g`, outside both
+/// source trees, and links it from `s` and from `l`, so that kcov's realpath takes its name
+/// out of every --include-path.
+fn hideGenerated(a: std.mem.Allocator, label: []const u8, s: []const u8, l: []const u8, g: []const u8, gp: []const u8) void {
+    const in_share = join(a, &.{ s, gp });
+    // A generated source is a file, or a directory of them (the parts of a
+    // split generated module): either is moved whole and linked back.
+    const is_dir = isDir(in_share);
+    if (!(isFile(in_share) or is_dir) or isSymlink(in_share)) red(label, "the generated source {s} is not a file or a directory of the staged sources", .{gp});
+    const moved = join(a, &.{ g, gp });
+    if (std.fs.path.dirname(moved)) |d| mkdirs(d);
+    std.fs.cwd().rename(in_share, moved) catch |e| die("cannot move {s}: {s}", .{ in_share, @errorName(e) });
+    std.fs.cwd().symLink(moved, in_share, .{ .is_directory = is_dir }) catch |e| die("cannot link {s}: {s}", .{ in_share, @errorName(e) });
+    const in_lost = join(a, &.{ l, gp });
+    if (is_dir) std.fs.cwd().deleteTree(in_lost) catch {} else std.fs.cwd().deleteFile(in_lost) catch {};
+    std.fs.cwd().symLink(moved, in_lost, .{ .is_directory = is_dir }) catch |e| die("cannot link {s}: {s}", .{ in_lost, @errorName(e) });
+}
+
+fn join(a: std.mem.Allocator, parts: []const []const u8) []u8 {
+    return std.fs.path.join(a, parts) catch die("out of memory", .{});
+}
+
+/// Refuses to stage a source over what the share directory holds already.
+fn refuseStaged(label: []const u8, path: []const u8, name: []const u8) void {
+    if (std.fs.cwd().statFile(path)) |_| red(label, "the share directory already holds {s} (a data file under it?)", .{name}) else |_| {}
+}
+
 pub fn main() !void {
     var arena_state = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     const a = arena_state.allocator();
@@ -599,12 +720,24 @@ pub fn main() !void {
         if (!isFile(try std.fs.path.join(a, &.{ r0, "share", p }))) red(label, "the shared library's source {s} (--solib-src) is not in the test's share directory", .{p});
     }
     const staged_share = try std.fs.path.join(a, &.{ r0, "share", stage });
-    if (std.fs.cwd().statFile(staged_share)) |_| red(label, "the share directory already holds {s} (a data file under it?)", .{stage}) else |_| {}
+    refuseStaged(label, staged_share, stage);
     copyTreeTo(src, staged_share);
     copyTreeTo(src, try std.fs.path.join(a, &.{ l0, stage }));
     mkdirs(try std.fs.path.join(a, &.{ l0, test_dir }));
     copyFileTo(try std.fs.path.join(a, &.{ share, args.test_ }), try std.fs.path.join(a, &.{ l0, args.test_ }));
     for (args.solib_srcs) |p| copyFileTo(try std.fs.path.join(a, &.{ share, p }), try std.fs.path.join(a, &.{ l0, p }));
+    for (args.linked_srcs) |f| {
+        const at = join(a, &.{ r0, "share", f.path });
+        refuseStaged(label, at, f.path);
+        copyFileTo(f.file, at);
+        copyFileTo(f.file, join(a, &.{ l0, f.path }));
+    }
+    for (args.owners) |o| {
+        const at = join(a, &.{ r0, "share", o.import });
+        refuseStaged(label, at, o.import);
+        copyTreeTo(o.dir, at);
+        copyTreeTo(o.dir, join(a, &.{ l0, o.import }));
+    }
     const r = realpath(a, r0);
     const l = realpath(a, l0);
     const s = try std.fs.path.join(a, &.{ r, "share" });
@@ -615,24 +748,14 @@ pub fn main() !void {
 
     // The generated sources: each is a link to a copy under gen/, outside both trees.
     const g = try std.fs.path.join(a, &.{ k, "gen" });
-    for (args.gen) |gp| {
-        const in_share = try std.fs.path.join(a, &.{ s, stage, gp });
-        // A generated source is a file, or a directory of them (the parts of a
-        // split generated module): either is moved whole and linked back.
-        const is_dir = isDir(in_share);
-        if (!(isFile(in_share) or is_dir) or isSymlink(in_share)) red(label, "the generated source {s} is not a file or a directory in {s}/", .{ gp, stage });
-        const moved = try std.fs.path.join(a, &.{ g, gp });
-        if (std.fs.path.dirname(moved)) |d| mkdirs(d);
-        std.fs.cwd().rename(in_share, moved) catch |e| die("cannot move {s}: {s}", .{ in_share, @errorName(e) });
-        std.fs.cwd().symLink(moved, in_share, .{ .is_directory = is_dir }) catch |e| die("cannot link {s}: {s}", .{ in_share, @errorName(e) });
-        const in_lost = try std.fs.path.join(a, &.{ l, stage, gp });
-        if (is_dir) std.fs.cwd().deleteTree(in_lost) catch {} else std.fs.cwd().deleteFile(in_lost) catch {};
-        std.fs.cwd().symLink(moved, in_lost, .{ .is_directory = is_dir }) catch |e| die("cannot link {s}: {s}", .{ in_lost, @errorName(e) });
-    }
+    for (args.gen) |gp| hideGenerated(a, label, s, l, g, try std.fs.path.join(a, &.{ stage, gp }));
+    for (args.owner_gen) |gp| hideGenerated(a, label, s, l, g, gp);
 
     // 2. kcov under the gate's runner.
     var inc = std.ArrayList(u8).empty;
-    try inc.writer(a).print("{s}/{s},{s}/{s},{s}/{s},{s}/{s}", .{ s, stage, s, args.test_, l, stage, l, args.test_ });
+    // A linked test's report holds every library of the shared library's closure: the two
+    // trees whole, since an --include-path naming each would be longer than kcov takes.
+    if (args.linked) try inc.writer(a).print("{s}/,{s}/", .{ s, l }) else try inc.writer(a).print("{s}/{s},{s}/{s},{s}/{s},{s}/{s}", .{ s, stage, s, args.test_, l, stage, l, args.test_ });
     for (args.solib_srcs) |p| try inc.writer(a).print(",{s}/{s},{s}/{s}", .{ s, p, l, p });
     var gate_args = std.ArrayList([]const u8).empty;
     try gate_args.appendSlice(a, &.{
@@ -643,7 +766,14 @@ pub fn main() !void {
     try gate_args.appendSlice(a, args.rest);
     var kcov_args = std.ArrayList([]const u8).empty;
     try kcov_args.append(a, "--cobertura-only");
-    if (args.solib == null) try kcov_args.append(a, "--skip-solibs");
+    if (args.solib == null and !args.linked) try kcov_args.append(a, "--skip-solibs");
+    if (args.linked) {
+        // The standard library's names fall through to lost/, where no copy of them is. kcov
+        // would set a breakpoint on each of their lines before dropping them.
+        const std_lost = join(a, &.{ l, std_dir });
+        mkdirs(std_lost);
+        try kcov_args.append(a, try std.fmt.allocPrint(a, "--exclude-path={s}/", .{std_lost}));
+    }
     try kcov_args.appendSlice(a, &.{
         "--configure=cobertura-full-paths=1",
         try std.fmt.allocPrint(a, "--include-path={s}", .{inc.items}),
@@ -729,6 +859,8 @@ pub fn main() !void {
         if (test_dir.len > 0) try norm.appendSlice(a, &.{ "--map", try std.fmt.allocPrint(a, "{s}/={s}", .{ s, pkg_repo }) });
         try norm.appendSlice(a, &.{ "--must-contain", try std.fmt.allocPrint(a, "{s}{s}", .{ pkg_repo, args.solib_srcs[0] }) });
     }
+    for (args.linked_srcs) |f| try norm.appendSlice(a, &.{ "--map-file", try std.fmt.allocPrint(a, "{s}/{s}={s}", .{ s, f.path, f.repo }) });
+    for (args.owners) |o| try norm.appendSlice(a, &.{ "--map", try std.fmt.allocPrint(a, "{s}/{s}/={s}", .{ s, o.import, o.repo }) });
     const p_real = realpath(a, pwd);
     if (!std.mem.eql(u8, p_real, pwd)) try norm.appendSlice(a, &.{ "--forbid", p_real });
     var nchild = std.process.Child.init(norm.items, a);

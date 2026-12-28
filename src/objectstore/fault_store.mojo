@@ -71,6 +71,7 @@ from objectstore.types import (
     StoreError,
     WritePrecondition,
 )
+from objectstore.user_metadata import PutOptions
 
 
 @fieldwise_init
@@ -273,10 +274,15 @@ struct FaultStore[S: RefinedStore](
         return self._inner.get_stream(path, byte_range, chunk_bytes, sink)
 
     def put_stream[B: ChunkSource](
-        self, path: Path, precond: WritePrecondition, chunk_bytes: Int, mut body: B
+        self,
+        path: Path,
+        precond: WritePrecondition,
+        chunk_bytes: Int,
+        mut body: B,
+        opts: PutOptions = PutOptions(),
     ) raises -> ObjectMeta:
         self._enter(STORE_OP_PUT, path.raw())
-        return self._inner.put_stream(path, precond, chunk_bytes, body)
+        return self._inner.put_stream(path, precond, chunk_bytes, body, opts)
 
     def list_page(
         self, prefix: Path, start: Optional[ListCursor], max_keys: Int
@@ -288,9 +294,9 @@ struct FaultStore[S: RefinedStore](
         self._enter(STORE_OP_DELETE_IF_MATCH, path.raw())
         self._inner.delete_if_match(path, etag)
 
-    def create_upload(self, path: Path) raises -> UploadId:
+    def create_upload(self, path: Path, opts: PutOptions = PutOptions()) raises -> UploadId:
         self._enter(STORE_OP_CREATE_UPLOAD, path.raw())
-        return self._inner.create_upload(path)
+        return self._inner.create_upload(path, opts)
 
     def upload_part[B: ChunkSource](
         self, path: Path, upload: UploadId, number: Int, chunk_bytes: Int, mut body: B

@@ -1,0 +1,115 @@
+# The linked runs a change needs (README.md, "The linked census"), built, and the
+# records `covcheck linked --runs` reads, one per line on stdout.
+#
+#   ./buck2 bxl komira//tools/build/coverage/linked.bxl:runs \
+#       -c komira.coverage=true @tools/build/coverage/linked_packages.args @packages.txt
+#
+# `packages.txt` is the repository directories of the changed packages, one per
+# line (coverage_measure.sh writes it). Buck2's client expands `@file` before
+# the `--` that linked_packages.args spells, as for tools/build/ci/affected.bxl.
+#
+# The loaders are the mojo_library targets of `--scope` whose runs are given a
+# shared library with a coverage build (tools/build/mojo/coverage_linked.bzl).
+# Each one the change reaches (linked_runs.bzl, `needed_loads`) has its linked
+# runs built, and each changed package compiled into a library they load has its own
+# tests' coverage runs built (cached from the measure step). When the change
+# reaches none, nothing is built and nothing printed.
+#
+# A run that does not build is a `failed` record: the census reports and never
+# fails on what it measures. The script fails without the coverage switch, or
+# when a query does.
+
+load("@komira//tools/build/mojo:coverage.bzl", "coverage_on")
+load("@komira//tools/build/mojo:coverage_linked.bzl", "MojoCoverageLoadsInfo")
+load(":linked_runs.bzl", "needed_loads", "owned_packages", "run_records")
+
+def _package(label):
+    return label.split("//", 1)[1].split(":", 1)[0]
+
+def _load(label, info):
+    return struct(
+        label = label,
+        libs = [struct(
+            label = s.label,
+            mains = [s.srcs[0][2]] if s.srcs else [],
+            owners = [(name, o.package) for name, o in s.owners.items()],
+            package = s.package,
+            unattributed = s.unattributed,
+        ) for s in info.libs],
+        package = _package(label),
+    )
+
+def _build(ctx, names):
+    """Builds `names` ([(name, target)]; two targets may have one name) and
+    returns {target: [(name, report path)]}, a row per Cobertura report of the
+    target, or the one row (name, None) when any part of it failed."""
+    if not names:
+        return {}
+    built = {str(k).split(" ")[0]: v for k, v in ctx.build([t for _, t in names]).items()}
+    out = {}
+    for name, target in names:
+        result = built[target]
+        reports = [a for a in result.artifacts() if a.basename.endswith(".xml")]
+        if list(result.failures()) or not reports:
+            out[target] = [(name, None)]
+        else:
+            # A record is text, so it holds the path; ensure puts the report there.
+            for a in reports:
+                ctx.output.ensure(a)
+            out[target] = [(name, get_path_without_materialization(a, ctx)) for a in reports]
+    return out
+
+def _own_targets(ctx, package):
+    """{name: target} of the coverage runs of the tests in `package`: per test
+    of a mojo_library (and of its `<name>_cov_gate`), and the reports of a
+    package built with mojo_package."""
+    out = {}
+    for t in ctx.cquery().eval("kind('^(mojo_library_rule|_mojo_cov_gate|mojo_cov_summary_rule)$', //{}:)".format(package)):
+        label = str(t.label.raw_target())
+        sub = ctx.analysis(t).providers()[DefaultInfo].sub_targets
+        if "reports" in sub:
+            out[label] = label + "[reports]"
+            continue
+        at = label
+        if "coverage" in sub:
+            at += "[coverage]"
+            sub = sub["coverage"][DefaultInfo].sub_targets
+        for test in sorted(sub["tests"][DefaultInfo].sub_targets) if "tests" in sub else []:
+            out[label + " " + test] = "{}[tests][{}]".format(at, test)
+    return out
+
+def _impl(ctx):
+    if not coverage_on():
+        fail("linked.bxl: run it with `-c komira.coverage=true`: without it no library has a linked run")
+    scope = "kind('^mojo_library_rule$', {})".format(ctx.cli_args.scope)
+    loads = []
+    tests = {}
+    for t in ctx.cquery().eval("kind('^mojo_library_rule$', rdeps({0}, attrregexfilter(coverage_solibs, '.', {0})))".format(scope)):
+        info = ctx.analysis(t).providers()[MojoCoverageLoadsInfo]
+        if info.runs:
+            label = str(t.label.raw_target())
+            loads.append(_load(label, info))
+            tests[label] = {"{} {}".format(label, k): "{}[coverage][linked][{}]".format(label, k) for k in sorted(info.runs)}
+    loads = needed_loads(loads, ctx.cli_args.packages)
+    linked = {}
+    for l in loads:
+        linked.update(tests[l.label])
+    own = {p: _own_targets(ctx, p) for p in owned_packages(loads, ctx.cli_args.packages)}
+
+    # One build of both, so the farm runs them side by side.
+    built = _build(ctx, linked.items() + [item for names in own.values() for item in names.items()])
+    for line in run_records(
+        loads,
+        [row for target in linked.values() for row in built[target]],
+        {p: [row for target in names.values() for row in built[target]] for p, names in own.items()},
+    ):
+        ctx.output.print(line)
+
+runs = bxl_main(
+    impl = _impl,
+    cli_args = {
+        # The changed packages' repository directories.
+        "packages": cli_args.list(cli_args.string(), default = []),
+        "scope": cli_args.string(default = "//src/..."),
+    },
+)
