@@ -175,6 +175,14 @@ selftest_scenario(
     in_check = True,
 )
 
+# Run by the pull request check (`in_check`): the commands a release of libkomira
+# runs over the tests that load it, over a stand-in library
+# (tests//negative/libkomira_tests).
+selftest_scenario(
+    name = "libkomira_release_tests",
+    in_check = True,
+)
+
 # Run by the pull request check (`in_check`): a welded test that loads a shared
 # library through `lib_dirs` waits for it and runs again when it changes. It
 # builds one small library, its loader and one test.

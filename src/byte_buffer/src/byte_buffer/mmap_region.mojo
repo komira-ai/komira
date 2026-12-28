@@ -260,7 +260,7 @@ struct MmapRegion(MemoryRegion, Movable, Deinitable):
               raise rather than relying on POSIX behavior).
         """
         # ---- 1. open(2) read-only via the fixed-arity C shim ----------------
-        # The path string needs a NUL-terminated C string. `as_c_string_slice`
+        # The path string needs a NUL-terminated C string. `as_c_string_span`
         # is a mutating method (appends a NUL); needs an owned local.
         #
         # FFI-BOUNDARY: `komira_open_ro(const char *path) -> int` (the posix
@@ -275,7 +275,7 @@ struct MmapRegion(MemoryRegion, Movable, Deinitable):
         # write path's komira_openat_creat).
         var p = path
         var fd = external_call["komira_open_ro", Int32](
-            p.as_c_string_slice().unsafe_ptr(),
+            p.as_c_string_span().ptr(),
         )
         if Int(fd) < 0:
             raise Error(

@@ -254,6 +254,29 @@ test "among the Linux jobs, the farm, buck2 and a checkout are in the build job 
     try expectRefused(ar, x, try inJob(ar, text, "testpypi-smoke", "    steps:\n", "    steps:\n" ++ c.CHECKOUT ++ "\n"), "testpypi-smoke: checks out");
 }
 
+test "build runs the tests that load libkomira, listed from the build graph, before it makes the dist directory" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const x = try texts(ar);
+    const text = x.pypi;
+    const lines = "build: build, stamp, dist, record and artifacts";
+    const list = c.BUILD_LOADERS_LIST ++ "\n";
+    const run = c.BUILD_LOADERS_RUN ++ "\n";
+    // a list written by hand, the list never run, and the list only built, which runs no mojo_test
+    try expectRefused(ar, x, try inJob(ar, text, "build", list, "        run: echo //src/komira:komira > \"$RUNNER_TEMP/libkomira_tests.txt\"\n"), lines);
+    try expectRefused(ar, x, try inJob(ar, text, "build", run, "          args: build //src/so:libkomira\n"), lines);
+    try expectRefused(ar, x, try inJob(ar, text, "build", run, "          args: build @${{ runner.temp }}/libkomira_tests.txt\n"), lines);
+    // each step whole: run before it is listed, skipped, and run after the dist directory is made
+    const step = "      - name: the tests that load libkomira\n";
+    const list_step = "      - name: list the tests that load libkomira\n" ++ list;
+    const run_step = step ++ "        uses: ./.github/actions/buck2-farm\n        with:\n" ++ run ++ "          assert-remote: ${{ steps.assert.outputs.path }}\n";
+    try expectRefused(ar, x, try inJob(ar, text, "build", list_step ++ run_step, run_step ++ list_step), "build: it runs the tests that load libkomira before it listed them");
+    try expectRefused(ar, x, try inJob(ar, text, "build", step, step ++ "        if: false\n"), "build: a step other than Stop buck2 has a condition");
+    const late = try inJob(ar, try inJob(ar, text, "build", run_step, ""), "build", "      - name: Stop buck2\n", run_step ++ "      - name: Stop buck2\n");
+    try expectRefused(ar, x, late, "build: it makes the dist directory before the tests that load libkomira passed");
+}
+
 test "build builds the wheel, the install test and the driver from one stamp, writes the record, and keeps exactly two artifacts" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
