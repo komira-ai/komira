@@ -192,7 +192,7 @@ mojo_library(
         "//src/zlib:zlib",
     ],
     test_data = {
-        "komira_sql_door/tests/test_sql_door.mojo": {
+        "tests/test_sql_door.mojo": {
             "standin/wrong_row.lib": ":standin_wrong_row",
             "t.parquet": "//src/tests/conformance/komira_sql_conformance:scalar_fn_t[scalar_fn_t.parquet]",
         },
@@ -201,7 +201,7 @@ mojo_library(
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
-        "komira_sql_door/tests/test_sql_door.mojo",
+        "tests/test_sql_door.mojo",
     ],
     visibility = ["PUBLIC"],
 )
