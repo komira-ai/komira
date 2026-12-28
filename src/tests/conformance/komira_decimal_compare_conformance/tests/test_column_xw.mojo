@@ -1,5 +1,5 @@
 # =============================================================================
-# DECIMAL column `xw` vs literal comparisons through run_sql, against DuckDB
+# DECIMAL column `xw` vs literal comparisons through libkomira, against DuckDB
 # =============================================================================
 #
 # Column xw is DECIMAL(38, 10) and holds +-10^27: widening it overflows from scale 11 on (scale 10 answers, even when it is written with trailing zeros as 13 digits: that is scale 13 and raises).
@@ -22,7 +22,7 @@
 
 from std.testing import TestSuite
 
-from komira_decimal_compare_conformance.checks import check_compare_column
+from decimal_compare_linked.checks import check_compare_column
 
 
 def test_column_xw_matches_duckdb() raises:
