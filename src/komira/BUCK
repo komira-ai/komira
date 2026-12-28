@@ -205,7 +205,8 @@ cxx_library(
 )
 
 # Stand-ins for libkomira, each a file of its own under tests/standin/ (its
-# header says what it answers), opened by test_library and test_run_handle.
+# header says what it answers), opened by test_library and test_run_handle,
+# and by the tests of the packages each one's `visibility` names.
 mojo_shared_lib(
     name = "standin_modes",
     srcs = ["tests/standin/modes.mojo"],
@@ -231,6 +232,7 @@ mojo_shared_lib(
     visibility = [
         "komira//release:",
         "//src/sql_shell:",
+        "//src/tests/helpers/komira_so_door:",
     ],
 )
 
@@ -242,6 +244,7 @@ mojo_shared_lib(
     visibility = [
         "komira//release:",
         "//src/sql_shell:",
+        "//src/tests/helpers/komira_so_door:",
     ],
 )
 
@@ -253,6 +256,7 @@ mojo_shared_lib(
     visibility = [
         "komira//release:",
         "//src/sql_shell:",
+        "//src/tests/helpers/komira_so_door:",
     ],
 )
 
@@ -267,6 +271,7 @@ mojo_shared_lib(
     visibility = [
         "komira//release:",
         "//src/sql_shell:",
+        "//src/tests/helpers/komira_so_door:",
     ],
 )
 
