@@ -224,6 +224,45 @@ test "exclusion over a longer map: the exclusion wins" {
 // 3c. Merging branch lines of two classes that map to one path: true wins over
 // false (either order), false over none, and two true with the same n keep the
 // larger k.
+// A linked test's report (README.md, "A linked test"): the shared library's own source
+// sits at the top of the directory whose tests/ holds another package's test.
+test "map-file: one exact name goes to its own path, a longer name and a sibling do not" {
+    var c = try Case.init();
+    defer c.deinit();
+    try c.mk(
+        \\<class filename="/w/share/abi.mojo"><lines><line number="3" hits="2"/></lines></class>
+        \\<class filename="/w/share/tests/test_x.mojo"><lines><line number="1" hits="1"/></lines></class>
+    );
+    const maps = [_][]const u8{ "--map", "/w/share/=src/loader/", "--map-file", "/w/share/abi.mojo=src/so/abi.mojo", "--must-contain", "src/so/abi.mojo", "--must-contain", "src/loader/tests/test_x.mojo" };
+    _ = try c.ok("map-file", c.cat(&.{ &BAD, &maps }));
+    // With no --map the sibling is unmapped: the exact name covers nothing else.
+    _ = try c.refused("map-file covers one name", "unmapped file name '/w/share/abi.mojo.x'", blk: {
+        try c.mk("<class filename=\"/w/share/abi.mojo.x\"><lines><line number=\"3\" hits=\"2\"/></lines></class>");
+        break :blk c.cat(&.{ &BAD, &.{ "--map", "/w/other/=o/", "--map-file", "/w/share/abi.mojo=src/so/abi.mojo", "--must-contain", "src/so/abi.mojo" } });
+    });
+}
+
+test "usage: a --map-file that is not one absolute file to one repository file" {
+    var c = try Case.init();
+    defer c.deinit();
+    const cases = [_]struct { v: []const u8, want: []const u8 }{
+        .{ .v = "/w/a.mojo", .want = "--map-file '/w/a.mojo' is not ABS=REPO" },
+        .{ .v = "w/a.mojo=a.mojo", .want = "--map-file ABS 'w/a.mojo' must be absolute and name a file" },
+        .{ .v = "/w/a/=a.mojo", .want = "--map-file ABS '/w/a/' must be absolute and name a file" },
+        .{ .v = "/w/a.mojo=", .want = "--map-file REPO '' must be a relative file path" },
+        .{ .v = "/w/a.mojo=/a.mojo", .want = "--map-file REPO '/a.mojo' must be a relative file path" },
+        .{ .v = "/w/a.mojo=a/", .want = "--map-file REPO 'a/' must be a relative file path" },
+    };
+    for (cases) |k| {
+        const r = try c.run(c.cat(&.{ &IO, &M1, &MUST, &.{ "--map-file", k.v } }));
+        try std.testing.expectEqual(@as(u8, 2), r.status);
+        try has(k.v, r.err, k.want);
+    }
+    const twice = try c.run(c.cat(&.{ &IO, &M1, &MUST, &.{ "--map-file", "/w/a=a", "--map-file", "/w/a=b" } }));
+    try std.testing.expectEqual(@as(u8, 2), twice.status);
+    try has("twice", twice.err, "--map-file ABS '/w/a' given twice");
+}
+
 test "branch merge: true over false either way, false over none, the larger k" {
     var c = try Case.init();
     defer c.deinit();

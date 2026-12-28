@@ -14,15 +14,15 @@ Nothing is compiled on the runner.
 |---|---|
 | push to `main` | [`release.yml`](#releaseyml-the-release): builds the release set and publishes the mopm packages to the prod registry, on every push (no schedule, no switch); when that run ends, [`main_red.yml`](#main_redyml-the-main-red-alert). And, when the push changes more than documentation, the TestPyPI half of [`pypi.yml`](#pypiyml-publishing-the-python-package): builds the `komira` wheel on the farm, installs the wheel file on a fresh runner per supported Python, uploads it to TestPyPI, installs it from there per supported Python and runs the quickstart, and records the version when all of that passed. And, on the same pushes, [the macOS arm64 wheel in `pypi.yml`](#the-macos-arm64-wheel-in-pypiyml): the same for the macOS arm64 wheel of the same version, in jobs of the same run. And, on the same pushes, [`npm.yml`](#npmyml-publishing-the-npm-packages): builds the npm packages on the farm and runs their install test on each pinned Node.js, the macOS arm64 package's on the farm's macOS workers ([the macOS package in `npm.yml`](#the-macos-package-in-npmyml)); it publishes them while `release/npm_publish.txt` says `publish: on`, which it does |
 | push to `main` that changes more than documentation, and manual (`workflow_dispatch`) | [`release-macos.yml`](#the-macos-build-of-the-release): builds the macOS set with its welded tests, the macOS Python harness tests and every `//src` library for darwin-arm64 on the farm's Macs, then configures and analyses the release's macOS set; the only macOS check of the code, after the merge |
-| pull request from a branch of this repository | `pr / check`, which builds nothing for macOS; and `coverage`, informational, not required ([below](#coverageyml-the-pull-requests-coverage-not-a-gate)) |
-| merge group of the [merge queue](#the-merge-queue) (`merge_group`) | `pr / check` on the group's head commit, which is what `main` becomes, and in the same run the job `group_watch`, which cancels the run once the queue drops the group ([A dropped group's run stops](#a-dropped-groups-run-stops)); `coverage` does not run |
+| push to `main` | [`coverage.yml`](#coverageyml-the-coverage-of-each-merge-not-a-gate): the coverage of the Mojo packages the push touches, as the check run `coverage` on the merged commit; informational |
+| pull request from a branch of this repository | `pr / check`, which builds nothing for macOS |
+| merge group of the [merge queue](#the-merge-queue) (`merge_group`) | `pr / check` on the group's head commit, which is what `main` becomes, and in the same run the job `group_watch`, which cancels the run once the queue drops the group ([A dropped group's run stops](#a-dropped-groups-run-stops)) |
 | pull request from a fork | nothing: no farm job runs ([below](#pull-requests-from-forks)) |
 | manual (`workflow_dispatch`) | [`release.yml`](#releaseyml-the-release), on the chosen ref, with a reason |
 | daily at 05:17 UTC (schedule) and manual (`workflow_dispatch`), on `main` | [the promotion of `pypi.yml`](#the-promotion): the newest version whose TestPyPI smoke passed, downloaded from TestPyPI and held to the sha256 its build recorded, is uploaded to PyPI and installed from there per supported Python; no build. At the same time, [the macOS wheel's promotion jobs in `pypi.yml`](#the-macos-arm64-wheel-in-pypiyml): the same for the macOS arm64 wheel, smoked on a hosted macOS runner |
 | weekly (schedule) and manual | [`kpin-update.yml`](../tools/build/kpin/README.md#the-weekly-update): updates the pins and opens one pull request; no farm, and its pull request does not start `pr / check` by itself. A manual run with `real_hosts` instead checks kpin against the real registries |
 
-There is no separate static or lint job, and no other pull request check
-that can block a merge: the `coverage` workflow only reports. The scheduled
+There is no separate static or lint job, and no other pull request check. The scheduled
 runs are the [build-system self-tests](#build-system-self-tests), which are not
 the gate, the weekly [`kpin-update.yml`](../tools/build/kpin/README.md#the-weekly-update),
 which opens a pull request and gates nothing, and the daily
@@ -470,8 +470,8 @@ leaves to `node`): nothing in it runs on a Mac, and it is a committed root like 
 macOS job, after the merge. And the committed list of the `//src` libraries that `release-macos.yml` builds is
 held to the graph by `cases.bxl` in the check ([below](#the-macos-build-of-every-src-library)).
 
-- **No macOS build in a pull request.** `pr.yml` and `coverage.yml`, the workflows that run on a pull
-  request or a merge group, pass no macOS worker set and name no darwin platform or runner. `//ci:pr` is built for the client's own platform
+- **No macOS build in a pull request.** `pr.yml`, the workflow that runs on a pull
+  request or a merge group, passes no macOS worker set and names no darwin platform or runner. `//ci:pr` is built for the client's own platform
   only: none of the targets it reaches has a macOS execution platform. A
   `cquery` of `attrregexfilter(exec_compatible_with, "macos", deps(//ci:pr))` is
   empty, and the same query for `--target-platforms
@@ -2184,8 +2184,8 @@ PR_TITLE` and `squash_merge_commit_message: BLANK`. Why each:
   run token (`run-token` of farm-connect, [Priority](#how-it-reaches-the-farm)),
   from which the farm places it in the merge-queue class, ahead of the checks of
   pull requests still being written; a pull request's check sends none.
-- **`coverage` does not run on a merge group.** It reports on a pull request's
-  "Files changed" view and is not required, so the queue does not wait for it.
+- **`coverage` does not run on a merge group.** It measures what reached `main`, after the push
+  ([coverage.yml](#coverageyml-the-coverage-of-each-merge-not-a-gate)), so the queue does not wait for it.
 
 A merge group runs the queued change's code on the farm with the farm
 credential, as a push to `main` does. Queue only pull requests from branches of
@@ -2240,11 +2240,12 @@ The job holds `actions: write` (the cancel, and the job's status), `pull-request
 tool's cases are `//tools/build/ci:group_watch_unit` and
 `//tools/build/ci:group_watch_cli_cases`.
 
-## coverage.yml: the pull request's coverage (not a gate)
+## coverage.yml: the coverage of each merge (not a gate)
 
-[`.github/workflows/coverage.yml`](../.github/workflows/coverage.yml) posts
-the check run `coverage`: the line coverage of the `mojo_library` targets and of
-the `mojo_package` packages the change touches (the latter from their
+[`.github/workflows/coverage.yml`](../.github/workflows/coverage.yml) runs on
+each push to `main`, never on a pull request or a merge group, and posts
+the check run `coverage` on the merged commit: the line coverage of the `mojo_library` targets and of
+the `mojo_package` packages the push touches (the latter from their
 `:coverage[reports]`, one kcov report per test), and the branch coverage of
 the libraries whose coverage gate reads branch records
 (`COVERAGE_BRANCH_GATE`) and of the packages with `:coverage[branches]` (one
@@ -2252,31 +2253,36 @@ lcov file per test, from the compiler's IR; a `branch` line of such a
 package's `coverage_held` is checked against it, and only a package whose
 tests link a native library, which has no branch records, has that line left
 out of what covcheck reads), as covcheck's summary and
-annotations on the lines of the "Files changed" view. It is **informational**: not a required check, its
+annotations on the lines of the commit. It is **informational**: it runs after the merge, so it
+blocks nothing, and a coverage drop it shows is fixed forward. Its
 conclusion is `neutral` in the policy's census mode, except that a touched
 package under the 99.00% target on a metric it holds (its `coverage_held`: a
-`Regression`, which fails in every mode) makes it `failure`; it cannot make
-`pr / check` red, so that failure shows on the pull request without
-blocking it. Job `measure` (the same farm connection and permissions as
-`pr / check`) builds the touched libraries' `[coverage][tests]`, and
+`Regression`, which fails in every mode) makes it `failure`. That is the check run's
+conclusion, not the workflow run's, and `main_red.yml` does not watch this workflow, so it opens no
+`main red` issue.
+
+**What a run measures** is its push: from `main` before it (`github.event.before`)
+to the merged commit. For a push of one merge the base is that commit's first
+parent; the [merge queue](#the-merge-queue) can move `main` past up to five merges in one
+push, which starts one run for all of them. **Every run is kept**: the workflow has no concurrency
+group, so runs overlap when merges come faster than a run finishes, and no newer merge cancels or
+replaces one. A run that failed, because the farm was unreachable for instance, is
+measured by re-running it, over the same range.
+
+Job `measure` (the farm connection of `pr / check`, with `contents: read` and `id-token: write`)
+builds the touched libraries' `[coverage][tests]`, and
 `[coverage][branch_info]` of those whose gate reads branch records, with
 `-c komira.coverage=true` on the farm, in one call, and runs `covcheck
 report` over the reports and those records (`--branch-lcov`); a library
 whose coverage build fails is listed as not measured, one whose branch
 records (or gate) fail as branch not measured, and the job stays green. Job `post` holds the only write permission
 (`checks: write`), checks nothing out and sends the bodies `measure`
-uploaded. A pull request from a fork runs neither, and nor does one whose
-base is not `main`: a stacked pull request gets no coverage run until it is
-retargeted to `main` and then pushed to (a retarget alone is an `edited`
-event, which neither workflow listens for; the pull request adding the
-workflow sees its first real run then). A pull request whose head predates the workflow (no
-`.github/ci/coverage_measure.sh`) is not measured: job `measure` is green
-with a notice to merge `main`, job `post` is skipped, and no `coverage` check
-run is posted. Making it a required check, or switching coverage on in
-`pr / check`, waits for the sweep of tests that fail at `-O0` or under kcov
+uploaded. Switching coverage on in
+`pr / check` waits for the sweep of tests that fail at `-O0` or under kcov
 (in a coverage build one such test leaves its library's conda package
 unbuilt: a coverage run or gate blocks only the package it measures from
-shipping, never the library or its dependents) and is the CEO's decision. Details:
+shipping, never the library or its dependents). `//:pr_workflow_cases` holds the trigger, the range,
+the absence of a concurrency group and the two jobs' permissions. Details:
 [The coverage workflow](../tools/build/coverage/README.md#the-coverage-workflow).
 
 ## main_red.yml: the main red alert
@@ -2304,7 +2310,8 @@ and from TestPyPI (its scheduled and manual runs are not push runs and are never
 push run builds the npm packages and runs their install test (and, once its gate is on, publishes and smokes
 them). The macOS
 workflow `release-macos` is not named: a Mac build is reported, not blocking
-([The macOS build of the release](#the-macos-build-of-the-release)), so its red run opens no issue. The macOS
+([The macOS build of the release](#the-macos-build-of-the-release)), so its red run opens no issue. Nor is
+`coverage` named: it reports each push's coverage and breaks nothing. The macOS
 wheel's jobs are in `pypi.yml`, so a red macOS chain makes the `pypi` run red and is reported; the
 macOS packages the release publishes are built by `release`'s own `mopm-stage`, so a macOS build of them
 that fails there is a red `release` run. A green run of
