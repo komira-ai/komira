@@ -50,9 +50,6 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 # - test_library: the checks before libkomira is used and every way a
 #   refusal of the plan door is read, against komira's stand-in libraries.
 # - test_output: the table, CSV and Arrow output of answers built in process.
-# - test_run_sql_*: the engine's SQL door (sdk_exec's `run_sql`) driven
-#   from SQL text, held to DuckDB's answers (the oracle blocks below) or to
-#   answers the test computes; each file's header says what it covers.
 # - test_script: SQL text split into statements at `;`, with their positions.
 # - test_shell: queries, COPY files and refusals against libkomira itself,
 #   each held to what `run_sql` answers or refuses.
@@ -65,8 +62,9 @@ load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 # read of the input). sdk_exec (the engine's `run_sql`, the old path
 # the tests compare with), komira_corpus_answer (an answer as the corpus
 # writes DuckDB's), komira_plan_harness (the canonical result text),
-# runtime_paths, and the object-store fakes and clients the test_run_sql_*
-# files read a bucket through are for the welded tests only.
+# runtime_paths, and the object-store fakes and clients are for the welded
+# tests only. The test_run_sql_* tests are not welded here: they are the
+# library `run_sql_tests` below, which has no `lib_dirs`.
 _CONFORMANCE = "//src/tests/conformance/komira_sql_conformance:"
 
 # The corpus as its runners read it: every case and its answer, the refusal
@@ -164,7 +162,8 @@ _DEPS = [
     "//src/zlib:zlib",
 ]
 
-# The test data of the test_run_sql_* tests below is a block per test (its
+# The test data of the test_run_sql_* tests (the library `run_sql_tests`
+# below) is a block per test (its
 # cases, its oracle, its *_TEST_DATA map) and one `test_data` entry per test.
 # The existing blocks keep the order they were added in and are not
 # re-sorted. A new one is placed by name all the same: a new block directly
@@ -1157,6 +1156,43 @@ mojo_library(
         },
         "tests/test_interrupt.mojo": _STANDINS,
         "tests/test_library.mojo": _STANDINS,
+    },
+    test_deps = [
+        "//src/sdk_exec:sdk_exec",
+        "//src/tests/helpers/komira_corpus_answer:komira_corpus_answer",
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_srcs = [
+        "tests/test_cli.mojo",
+        "tests/test_corpus_slice.mojo",
+        "tests/test_corpus_whole.mojo",
+        "tests/test_input.mojo",
+        "tests/test_interrupt.mojo",
+        "tests/test_library.mojo",
+        "tests/test_output.mojo",
+        "tests/test_script.mojo",
+        "tests/test_shell.mojo",
+        "tests/test_statement.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+# Test-only: the test_run_sql_* tests, which drive the engine's SQL door
+# (sdk_exec's `run_sql`) from SQL text in process. They are a library of
+# their own, not welded in `sql_shell`, because they never open libkomira:
+# `sql_shell` carries `lib_dirs` for every run of its tests and of any library
+# that depends on it, and a target whose runs get libkomira's directory may
+# not link the engine (tools/build/selftest/graph/libkomira_loads.zig). This
+# library has no `lib_dirs` and does not depend on `:sql_shell`. Nothing
+# depends on it. Each test file's header says what it holds; the data blocks
+# above are theirs.
+mojo_library(
+    name = "run_sql_tests",
+    srcs = glob(["run_sql_tests/*.mojo"]),
+    conda = False,
+    readme = False,
+    test_data = {
         "tests/test_run_sql_correlated.mojo": _CORRELATED_TEST_DATA,
         "tests/test_run_sql_csv.mojo": _CSV_TEST_DATA,
         "tests/test_run_sql_cte.mojo": _CTE_TEST_DATA,
@@ -1190,13 +1226,6 @@ mojo_library(
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
-        "tests/test_cli.mojo",
-        "tests/test_corpus_slice.mojo",
-        "tests/test_corpus_whole.mojo",
-        "tests/test_input.mojo",
-        "tests/test_interrupt.mojo",
-        "tests/test_library.mojo",
-        "tests/test_output.mojo",
         "tests/test_run_sql_copy_csv_options.mojo",
         "tests/test_run_sql_copy_parquet.mojo",
         "tests/test_run_sql_copy_partitioned.mojo",
@@ -1234,9 +1263,6 @@ mojo_library(
         "tests/test_run_sql_url_refused.mojo",
         "tests/test_run_sql_window.mojo",
         "tests/test_run_sql_window_frames.mojo",
-        "tests/test_script.mojo",
-        "tests/test_shell.mojo",
-        "tests/test_statement.mojo",
     ],
     visibility = ["PUBLIC"],
 )

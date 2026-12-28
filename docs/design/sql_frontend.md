@@ -187,7 +187,7 @@ full corpus, the old path has nothing left to prove.
 Other SQL-driven suites move with their subject:
 
 - The tests named `test_run_sql_*` test parse, bind and run together. They are in the SQL
-  process's package (`src/sql_shell/tests/`), with the `COPY` read-back against DuckDB and
+  process's package (`src/sql_shell/tests/`, built as `//src/sql_shell:run_sql_tests`, a library with no libkomira directory), with the `COPY` read-back against DuckDB and
   `copy_runner`; they call `run_sql` until it leaves the engine. The engine-only coverage they gave is
   plan tests in `sdk_exec`, next to `test_run_plan` (`test_run_plan_*`).
 - The end-to-end SQL suite (`src/sql_shell/sql_e2e`) has a runner that calls the SQL library and
