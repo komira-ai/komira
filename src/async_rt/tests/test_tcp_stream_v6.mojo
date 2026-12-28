@@ -112,10 +112,11 @@ def test_connect_v6_to_a_port_without_listener_is_refused() raises:
     closed. The accepted end keeps the port bound for the whole test, so no
     other socket is handed it as an ephemeral port in between, and neither
     is this dial's own socket (a self-connect would succeed). With no
-    listener and no connection from the dial's address and port, Linux and
-    macOS both answer the SYN with a reset. A socket bound but not listening
-    does not serve on both: Linux resets a SYN to it, but macOS drops the SYN
-    and the dial waits out its whole timeout."""
+    listener and no connection with the dial's source and destination
+    address and port, Linux and macOS both answer the SYN with a reset. A
+    socket bound but not listening does not serve on both: Linux resets a
+    SYN to it, but macOS drops the SYN and the dial waits out its whole
+    timeout."""
     var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
     ref reactor = rt.reactor()
     var listener = TcpListener.bind_v6(
