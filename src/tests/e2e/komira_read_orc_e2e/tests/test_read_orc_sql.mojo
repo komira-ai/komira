@@ -1,6 +1,10 @@
 # =============================================================================
-# read_orc through run_sql, by value
+# read_orc through libkomira, by value
 # =============================================================================
+#
+# The SQL text is bound in this process and its plan bytes run through the
+# published libkomira, loaded by file name; no engine code is imported. A file
+# or an option the binder refuses is refused here, before the library is called.
 #
 # The six input files were written by pyarrow's ORC C++ writer
 # (komira_formats_e2e's tests/fixtures/orc; gen_pyarrow_orc_fixtures.py there
@@ -45,6 +49,9 @@
 #     test_a_struct_column_is_refused, test_a_list_column_is_refused and
 #     test_a_timestamp_column_is_refused: each is a refusal (never a crash or
 #     rows) whose step and text name what was refused.
+#   * test_a_library_of_wrong_rows_fails_every_check_of_rows: over the
+#     wrong-row stand-in, whose every call succeeds, the check behind each test
+#     above that reads rows fails. (A refusal never reaches the library.)
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true
@@ -73,10 +80,8 @@ from orc import (
     encode_type_node,
     write_orc_file,
 )
+from komira_sql_door import STEP_BIND, STEP_PARSE, SqlDoor, open_wrong_row
 from runtime_paths import data_path, test_tmpdir
-from sdk_exec.engine_context import EngineContext
-from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_sql import STEP_BIND, STEP_PARSE, run_sql
 
 comptime _MIXED_ROWS = 1200
 comptime _MULTI_ROWS = 3000
@@ -123,8 +128,8 @@ def _flag(r: Int) -> Optional[Bool]:
 # ---- running a query --------------------------------------------------------
 
 
-def _ctx() raises -> EngineContext:
-    return EngineContext(EngineOptions(worker_count=2))
+def _door() raises -> SqlDoor:
+    return SqlDoor.open(workers=2)
 
 
 def _q(path: String) -> String:
@@ -132,25 +137,21 @@ def _q(path: String) -> String:
     return "'" + path.replace("'", "''") + "'"
 
 
-def _rows(sql: String) raises -> RecordBatch:
-    var ctx = _ctx()
-    var outcome = run_sql(ctx, sql)
-    if outcome.refusal:
-        ref r = outcome.refusal.value()
-        raise Error(sql + ": refused at " + r.step + ": " + r.reason)
-    assert_equal(len(outcome.batches), 1, sql + ": one batch")
-    return outcome.batches.pop()
+def _rows(mut door: SqlDoor, sql: String) raises -> RecordBatch:
+    var answer = door.ask(sql)
+    if answer.refused():
+        raise Error(sql + ": refused at " + answer.step + ": " + answer.reason)
+    return answer^.only_batch()
 
 
 def _refusal(sql: String, step: String) raises -> String:
     """The reason `sql` is refused with, after checking it is refused at
     `step`."""
-    var ctx = _ctx()
-    var outcome = run_sql(ctx, sql)
-    assert_true(Bool(outcome.refusal), sql + ": expected a refusal")
-    ref r = outcome.refusal.value()
-    assert_equal(r.step, step, sql + ": " + r.reason)
-    return r.reason
+    var door = _door()
+    var answer = door.ask(sql)
+    assert_true(answer.refused(), sql + ": expected a refusal")
+    assert_equal(answer.step, step, sql + ": " + answer.reason)
+    return answer.reason.copy()
 
 
 def _columns(schema: Schema) -> String:
@@ -195,8 +196,9 @@ def _check_str(
         assert_true(a.is_null(row), what + ": want NULL")
 
 
-def _check_mixed(name: String) raises:
+def _check_mixed(mut door: SqlDoor, name: String) raises:
     var b = _rows(
+        door,
         "SELECT * FROM read_orc(" + _q(data_path(name)) + ") ORDER BY id"
     )
     assert_equal(
@@ -221,28 +223,33 @@ def _check_mixed(name: String) raises:
 
 
 def test_none_file_reads_every_row_and_null() raises:
-    _check_mixed("pyarrow_nullable_mixed.orc")
+    var door = _door()
+    _check_mixed(door, "pyarrow_nullable_mixed.orc")
 
 
 def test_zlib_file_reads_every_row_and_null() raises:
-    _check_mixed("pyarrow_nullable_codec_zlib.orc")
+    var door = _door()
+    _check_mixed(door, "pyarrow_nullable_codec_zlib.orc")
 
 
 def test_snappy_file_reads_every_row_and_null() raises:
-    _check_mixed("pyarrow_nullable_codec_snappy.orc")
+    var door = _door()
+    _check_mixed(door, "pyarrow_nullable_codec_snappy.orc")
 
 
 def test_zstd_file_reads_every_row_and_null() raises:
-    _check_mixed("pyarrow_nullable_codec_zstd.orc")
+    var door = _door()
+    _check_mixed(door, "pyarrow_nullable_codec_zstd.orc")
 
 
 def test_lz4_file_reads_every_row_and_null() raises:
-    _check_mixed("pyarrow_nullable_codec_lz4.orc")
+    var door = _door()
+    _check_mixed(door, "pyarrow_nullable_codec_lz4.orc")
 
 
-def test_a_file_of_three_stripes_reads_every_row() raises:
+def _check_three_stripes(mut door: SqlDoor) raises:
     var path = data_path("pyarrow_multistripe_nullable.orc")
-    var b = _rows("SELECT * FROM read_orc(" + _q(path) + ") ORDER BY id")
+    var b = _rows(door, "SELECT * FROM read_orc(" + _q(path) + ") ORDER BY id")
     assert_equal(
         _columns(b.schema),
         "id:"
@@ -266,12 +273,17 @@ def test_a_file_of_three_stripes_reads_every_row() raises:
             assert_true(flags.is_null(r), at + " flag: want NULL")
 
 
+def test_a_file_of_three_stripes_reads_every_row() raises:
+    var door = _door()
+    _check_three_stripes(door)
+
+
 def _mixed() raises -> String:
     return _q(data_path("pyarrow_nullable_codec_zstd.orc"))
 
 
-def test_a_projection_is_only_its_columns_in_query_order() raises:
-    var b = _rows("SELECT nflt, label FROM read_orc(" + _mixed() + ") ORDER BY id")
+def _check_projection(mut door: SqlDoor) raises:
+    var b = _rows(door, "SELECT nflt, label FROM read_orc(" + _mixed() + ") ORDER BY id")
     assert_equal(
         _columns(b.schema),
         "nflt:" + String(ArrowType.FLOAT64) + ", label:" + String(ArrowType.STRING),
@@ -282,8 +294,14 @@ def test_a_projection_is_only_its_columns_in_query_order() raises:
         _check_str(b, 1, r, _label_mixed(r), "row " + String(r) + " label")
 
 
-def test_a_filter_keeps_its_rows() raises:
+def test_a_projection_is_only_its_columns_in_query_order() raises:
+    var door = _door()
+    _check_projection(door)
+
+
+def _check_filter(mut door: SqlDoor) raises:
     var b = _rows(
+        door,
         "SELECT id, nint FROM read_orc(" + _mixed() + ") WHERE id > 3 ORDER BY id"
     )
     assert_equal(
@@ -297,8 +315,14 @@ def test_a_filter_keeps_its_rows() raises:
         _check_i64(b, 1, i, _nint(r), "row " + String(r) + " nint")
 
 
-def test_a_filter_on_a_column_left_out_keeps_its_rows() raises:
+def test_a_filter_keeps_its_rows() raises:
+    var door = _door()
+    _check_filter(door)
+
+
+def _check_filter_left_out(mut door: SqlDoor) raises:
     var b = _rows(
+        door,
         "SELECT label FROM read_orc("
         + _mixed()
         + ") WHERE nint > 11000 ORDER BY id"
@@ -314,8 +338,14 @@ def test_a_filter_on_a_column_left_out_keeps_its_rows() raises:
         _check_str(b, 0, i, _label_mixed(kept[i]), "row " + String(kept[i]))
 
 
-def test_count_star_and_count_of_a_column() raises:
+def test_a_filter_on_a_column_left_out_keeps_its_rows() raises:
+    var door = _door()
+    _check_filter_left_out(door)
+
+
+def _check_counts(mut door: SqlDoor) raises:
     var b = _rows(
+        door,
         "SELECT count(*) AS n, count(label) AS labelled FROM read_orc("
         + _mixed()
         + ")"
@@ -330,8 +360,14 @@ def test_count_star_and_count_of_a_column() raises:
     assert_equal(b.column_as_primitive_int64(1).get(0), Int64(labelled))
 
 
-def test_a_grouped_aggregate_has_a_null_group() raises:
+def test_count_star_and_count_of_a_column() raises:
+    var door = _door()
+    _check_counts(door)
+
+
+def _check_groups(mut door: SqlDoor) raises:
     var b = _rows(
+        door,
         "SELECT label, count(*) AS n, max(nint) AS m FROM read_orc("
         + _mixed()
         + ") GROUP BY label ORDER BY label NULLS FIRST"
@@ -361,6 +397,11 @@ def test_a_grouped_aggregate_has_a_null_group() raises:
         assert_equal(maxes.get(g), m, "max of group " + String(g))
 
 
+def test_a_grouped_aggregate_has_a_null_group() raises:
+    var door = _door()
+    _check_groups(door)
+
+
 # ---- files written here -----------------------------------------------------
 
 
@@ -368,7 +409,7 @@ def _scratch(name: String) raises -> String:
     return test_tmpdir() + "/" + name
 
 
-def test_the_other_column_types_read_by_value() raises:
+def _check_other_types(mut door: SqlDoor) raises:
     var sb = SchemaBuilder()
     sb.add_field(Field("b", ArrowType.BOOL, True))
     sb.add_field(Field("i8", ArrowType.INT8, True))
@@ -419,7 +460,7 @@ def test_the_other_column_types_read_by_value() raises:
         path,
         OrcWriterOptions(ORC_COMPRESSION_NONE, 10000, "UTC"),
     )
-    var b = _rows("SELECT * FROM read_orc(" + _q(path) + ") ORDER BY s")
+    var b = _rows(door, "SELECT * FROM read_orc(" + _q(path) + ") ORDER BY s")
     assert_equal(
         _columns(b.schema),
         "b:" + String(ArrowType.BOOL)
@@ -440,6 +481,11 @@ def test_the_other_column_types_read_by_value() raises:
         assert_true(b.column_as_primitive[DType.float32](4).get(r) == f32s[r], at)
         assert_equal(b.column_as_primitive[DType.int32](5).get(r), days[r], at)
         assert_equal(String(b.column_as_string(6).get(r)), strs[r], at + " s")
+
+
+def test_the_other_column_types_read_by_value() raises:
+    var door = _door()
+    _check_other_types(door)
 
 
 def _write(path: String, bytes: List[UInt8]) raises:
@@ -556,6 +602,48 @@ def test_a_glob_is_refused() raises:
         String(STEP_BIND),
     )
     assert_true("glob" in reason, reason)
+
+
+# ---- the wrong-row stand-in ---------------------------------------------------
+
+
+def _expect_wrong_rows(
+    mut door: SqlDoor, what: String, check: def (mut door: SqlDoor) raises thin -> None
+) raises:
+    """`check` fails over `door`, and as a difference, not as a refusal."""
+    var error = String("")
+    try:
+        check(door)
+    except e:
+        error = String(e)
+    assert_true(error.byte_length() > 0, what + " passed over the wrong rows")
+    assert_true("refused at" not in error and "SQL_DOOR_" not in error, what + ": " + error)
+
+
+def test_a_library_of_wrong_rows_fails_every_check_of_rows() raises:
+    var door = open_wrong_row(data_path("standin/wrong_row.lib"))
+    var files: List[String] = [
+        "pyarrow_nullable_mixed.orc",
+        "pyarrow_nullable_codec_zlib.orc",
+        "pyarrow_nullable_codec_snappy.orc",
+        "pyarrow_nullable_codec_zstd.orc",
+        "pyarrow_nullable_codec_lz4.orc",
+    ]
+    for i in range(len(files)):
+        var error = String("")
+        try:
+            _check_mixed(door, files[i])
+        except e:
+            error = String(e)
+        assert_true(error.byte_length() > 0, files[i] + " passed over the wrong rows")
+        assert_true("refused at" not in error and "SQL_DOOR_" not in error, error)
+    _expect_wrong_rows(door, "three stripes", _check_three_stripes)
+    _expect_wrong_rows(door, "projection", _check_projection)
+    _expect_wrong_rows(door, "filter", _check_filter)
+    _expect_wrong_rows(door, "filter on a column left out", _check_filter_left_out)
+    _expect_wrong_rows(door, "counts", _check_counts)
+    _expect_wrong_rows(door, "groups", _check_groups)
+    _expect_wrong_rows(door, "the other types", _check_other_types)
 
 
 def main() raises:

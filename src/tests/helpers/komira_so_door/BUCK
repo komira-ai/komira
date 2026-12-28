@@ -78,7 +78,8 @@ mojo_library(
 
 # A stand-in for libkomira whose every call succeeds and whose one answer has
 # a wrong cell, or fails to read when asked to (tests/standin/wrong_row.mojo),
-# opened by test_standins.
+# opened by test_standins and by the tests of the packages its visibility names,
+# which hold their own checks to it.
 mojo_shared_lib(
     name = "standin_wrong_row",
     srcs = ["tests/standin/wrong_row.mojo"],
@@ -98,4 +99,110 @@ mojo_shared_lib(
         "//src/byte_buffer:byte_buffer",
         "//src/containers:containers",
     ],
+    visibility = [
+        "komira//release:",
+        "//src/tests/conformance/komira_decimal_compare_conformance:",
+        "//src/tests/conformance/komira_engine_linked_conformance:",
+        "//src/tests/conformance/komira_multifile_scan_conformance:",
+        "//src/tests/conformance/komira_read_json_conformance:",
+        "//src/tests/e2e/komira_read_orc_e2e:",
+    ],
+)
+
+# Test-only: SQL text run by the published libkomira. `SqlDoor`
+# (komira_sql_door/sql_door.mojo)
+# parses and binds a query in the test's process (sql, parquet_footers),
+# encodes its plan (plan_wire) and runs the bytes through libkomira with
+# komira_so_door, so a test over it compiles none of the engine. An answer is
+# an Arrow table, or the step that refused and its message.
+#
+# libkomira's directory reaches every run of the welded tests, and of the tests
+# of any library that depends on this one, through komira_so_door's `lib_dirs`.
+# So no library libkomira is built from may name this package, in `test_deps`
+# either (//tools/build/selftest/graph:libkomira_no_cycle). It is a target of its
+# own so that a test which brings its own plan bytes links no SQL front end.
+#
+# The welded test (its header says what each case holds):
+#   test_sql_door   an answer over a registered Parquet table, a refusal of each
+#                   step, an answer that is not one batch, the wrong-row
+#                   stand-in.
+#
+# `deps` is the full transitive closure of the imports.
+mojo_library(
+    name = "komira_sql_door",
+    srcs = glob(["komira_sql_door/*.mojo"]),
+    conda = False,
+    deps = [
+        ":komira_so_door",
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/async_api:async_api",
+        "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
+        "//src/avro:avro",
+        "//src/byte_buffer:byte_buffer",
+        "//src/clock:clock",
+        "//src/column_kernels:column_kernels",
+        "//src/compression:compression",
+        "//src/containers:containers",
+        "//src/counters:counters",
+        "//src/csv:csv",
+        "//src/decimal_literal:decimal_literal",
+        "//src/dynamic_filter:dynamic_filter",
+        "//src/encoding:encoding",
+        "//src/fork_join:fork_join",
+        "//src/fs:fs",
+        "//src/hashing:hashing",
+        "//src/host_probe:host_probe",
+        "//src/host_profile:host_profile",
+        "//src/iceberg_scan:iceberg_scan",
+        "//src/join_assembly:join_assembly",
+        "//src/json:json",
+        "//src/json_index:json_index",
+        "//src/jsonl:jsonl",
+        "//src/libc:libc",
+        "//src/log:log",
+        "//src/lowering:lowering",
+        "//src/lz4:lz4",
+        "//src/metrics:metrics",
+        "//src/name_registry:name_registry",
+        "//src/orc:orc",
+        "//src/parquet:parquet",
+        "//src/parquet_api:parquet_api",
+        "//src/parquet_codec:parquet_codec",
+        "//src/parquet_footers:parquet_footers",
+        "//src/physical_plan:physical_plan",
+        "//src/plan_expr:plan_expr",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_proto:plan_proto",
+        "//src/plan_stats:plan_stats",
+        "//src/plan_wire:plan_wire",
+        "//src/proto_codec:proto_codec",
+        "//src/protobuf:protobuf",
+        "//src/retry:retry",
+        "//src/row_format:row_format",
+        "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/scan_source:scan_source",
+        "//src/simd_ops:simd_ops",
+        "//src/spsc_ring:spsc_ring",
+        "//src/sql:sql",
+        "//src/sync:sync",
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+        "//src/trace:trace",
+        "//src/udf:udf",
+        "//src/zlib:zlib",
+    ],
+    test_data = {
+        "tests/test_sql_door.mojo": {
+            "standin/wrong_row.lib": ":standin_wrong_row",
+            "t.parquet": "//src/tests/conformance/komira_sql_conformance:scalar_fn_t[scalar_fn_t.parquet]",
+        },
+    },
+    test_deps = [
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_srcs = [
+        "tests/test_sql_door.mojo",
+    ],
+    visibility = ["PUBLIC"],
 )

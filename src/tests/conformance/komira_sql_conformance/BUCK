@@ -44,9 +44,9 @@ _WRITE = read_config("komira_sql_conformance", "write", "false") == "true"
     ),
     outputs = ["answer.tsv"],
     # pipeline_exec's test_sink_float_agg_duckdb reads the answers of the
-    # agg_float_ungrouped corpus; sdk_exec's test_run_sql_topn those of the
+    # agg_float_ungrouped corpus; sql_shell's test_run_sql_topn those of the
     # order_by_limit corpus.
-    visibility = ["//src/tests/...", "//src/pipeline_exec/...", "//src/sdk_exec/..."],
+    visibility = ["//src/tests/...", "//src/pipeline_exec/...", "//src/sql_shell/..."],
 ) for case in _CASES]
 
 # Each corpus's answers as one directory, <case>.tsv each: what
@@ -62,20 +62,20 @@ _WRITE = read_config("komira_sql_conformance", "write", "false") == "true"
 ) for corpus in _CORPORA]
 
 # The SELECT of each order_by_limit case as `:order_by_limit_sql/<case>`, for
-# sdk_exec's test_run_sql_topn (which runs the text through komira beside the
+# sql_shell's test_run_sql_topn (which runs the text through komira beside the
 # answer).
 [export_file(
     name = "order_by_limit_sql/" + c[len("order_by_limit/"):],
     src = "cases/" + c + ".sql",
-    visibility = ["//src/sdk_exec/..."],
+    visibility = ["//src/sql_shell/..."],
 ) for c in _CASES if c.split("/")[0] == "order_by_limit"]
 
 # The SELECT of each make_date, last_day and make_timestamp scalar_fn case as
-# `:scalar_fn_sql/<case>`, for sdk_exec's test_run_sql_make_date.
+# `:scalar_fn_sql/<case>`, for sql_shell's test_run_sql_make_date.
 [export_file(
     name = "scalar_fn_sql/" + c[len("scalar_fn/"):],
     src = "cases/" + c + ".sql",
-    visibility = ["//src/sdk_exec/..."],
+    visibility = ["//src/sql_shell/..."],
 ) for c in _CASES if c.split("/")[0] == "scalar_fn" and c.split("/")[1].startswith(("make_date", "last_day", "make_timestamp"))]
 
 # `:<corpus>` builds every case of a corpus, `:corpus` every case. A
@@ -168,7 +168,7 @@ sql_oracle(
         "scalar_fn_t.parquet",
         "scalar_fn_e.parquet",
     ],
-    visibility = ["//src/tests/...", "//src/sdk_exec/..."],
+    visibility = ["//src/tests/...", "//src/sql_shell/..."],
 )
 
 _COVERAGE_DATA = {
