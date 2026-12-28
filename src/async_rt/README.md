@@ -750,6 +750,8 @@ struct Job(StealableTask):
 def main() raises:
     var rt = WorkStealingRuntime[Job](
         WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
             max_registrations=8, max_tasks=2, worker_threads=Optional[Int](2)
         )
     )
@@ -807,6 +809,8 @@ struct Wait(StealableTask):
 def main() raises:
     var rt = WorkStealingRuntime[Wait](
         WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
             max_registrations=8, max_tasks=4, worker_threads=Optional[Int](3)
         )
     )
@@ -901,6 +905,8 @@ def main() raises:
     assert_equal(StepIo().budget(), COOP_BUDGET)
     var rt = WorkStealingRuntime[Reader](
         WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
             max_registrations=4, max_tasks=4, worker_threads=Optional[Int](2)
         )
     )
@@ -982,6 +988,8 @@ struct Nap(StealableTask):
 def main() raises:
     var rt = WorkStealingRuntime[Nap](
         WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
             max_registrations=4, max_tasks=4, worker_threads=Optional[Int](2)
         )
     )
@@ -1004,4 +1012,116 @@ def main() raises:
     var woke = long^.join()
     assert_equal(woke.take_value(), 2)
     _ = rt^  # keep the runtime alive until the joins have returned
+```
+
+Blocking work (file I/O, file-system requests, hashing a large buffer) goes
+to the runtime's blocking pool: `blocking_threads` threads, fixed at start,
+and a queue of `blocking_queue` jobs. A job is a value of the runtime's job
+type, a `BlockingJob`. A task hands it to the pool with
+`BlockingPool.spawn_blocking` and polls the `BlockingCall` it gets back. A
+poll with no result yet leaves the task waiting in the call's completion
+entry, and the step parks; the result, written on a pool thread, wakes the
+task. A full queue refuses the job by name at once:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from async_rt.work_stealing.blocking_pool import (
+    BLOCKING_DONE,
+    BLOCKING_YIELD,
+    BlockingCall,
+    BlockingJob,
+    BlockingPool,
+    BlockingQueueFullError,
+)
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.step_io import StepIo
+from async_rt.work_stealing.task_cell import StealableTask, TaskStep
+
+struct Sum(BlockingJob):
+    comptime Output = Int
+    var upto: Int
+
+    def __init__(out self, upto: Int):
+        self.upto = upto
+
+    def run(mut self) -> Int:  # on a pool thread
+        var total = 0
+        for i in range(self.upto + 1):
+            total += i
+        return total
+
+
+struct Summer(StealableTask):
+    comptime Output = Int
+    var pool: BlockingPool[Sum]
+    var call: Optional[BlockingCall[Sum]]
+    var upto: Int
+
+    def __init__(out self, pool: BlockingPool[Sum], upto: Int):
+        self.pool = pool.clone()
+        self.call = Optional[BlockingCall[Sum]]()
+        self.upto = upto
+
+    def step(mut self, mut io: StepIo) -> TaskStep[Int]:
+        if not self.call:
+            try:
+                self.call = Optional[BlockingCall[Sum]](
+                    self.pool.spawn_blocking(io, Sum(self.upto))
+                )
+            except e:
+                return TaskStep[Int].error(String(e))  # the queue is full
+        var got = self.call.value().poll(io)
+        if got.kind() == BLOCKING_DONE:
+            return TaskStep[Int].done(got.take_value())
+        if got.kind() == BLOCKING_YIELD:
+            return TaskStep[Int].yielded()
+        return TaskStep[Int].parked()  # the result wakes the task
+
+
+def main() raises:
+    var rt = WorkStealingRuntime[Summer, Sum](
+        WorkStealingConfig(
+            blocking_queue=4,
+            blocking_threads=2,
+            max_registrations=8,
+            max_tasks=4,
+            worker_threads=Optional[Int](2),
+        )
+    )
+    var pool = rt.blocking_pool()
+    var task = rt.spawn(Summer(pool, 100))
+    var outcome = task^.join()
+    assert_equal(outcome.take_value(), 5050)
+
+    # A thread outside the runtime may hand jobs over too; its `StepIo`
+    # names no task, so nothing is woken, and it polls until the result is
+    # there. Each call's op id names its own completion entry.
+    var io = StepIo()
+    var first = pool.spawn_blocking(io, Sum(10))
+    var second = pool.spawn_blocking(io, Sum(20))
+    assert_true(first.op_id() != second.op_id())
+    var got = first.poll(io)
+    while got.kind() != BLOCKING_DONE:
+        got = first.poll(io)
+    assert_equal(got.take_value(), 55)
+    var also = second.poll(io)
+    while also.kind() != BLOCKING_DONE:
+        also = second.poll(io)
+    assert_equal(also.take_value(), 210)
+    while rt.metrics().blocking_busy != 0:  # a thread counts its job done
+        pass  # after it wrote the result
+    var m = rt.metrics()
+    assert_equal(m.blocking_queue_depth, 0)
+    assert_equal(m.blocking_refused, 0)
+    assert_equal(
+        String(BlockingQueueFullError(4)),
+        "work-stealing runtime: blocking queue full (blocking_queue=4)",
+    )
+    _ = first^
+    _ = second^
+    _ = pool^
+    _ = rt^
 ```
