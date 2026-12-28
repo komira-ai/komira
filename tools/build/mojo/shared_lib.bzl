@@ -10,6 +10,7 @@ load("@komira//tools/build/platforms:table.bzl", "row")
 load("@komira//tools/build/rerun:rerun.bzl", "RERUN_ATTRS", "rerun_env", "rerun_info")
 load(":compile.bzl", _TOOLCHAIN_ATTR = "toolchain_attr", _build_executable = "build_executable", _c_link = "c_link", _check_deps = "check_deps", _dep_closure = "dep_closure", _link_tail = "link_tail", _main_src = "main_src", _stem = "stem", _toolchain = "toolchain")
 load(":coverage.bzl", "COVERAGE_SHARED_LIB_ATTRS", "coverage_shared_lib")
+load(":coverage_linked.bzl", "coverage_shared_info")
 load(":opt_level.bzl", "SHIPPED_OPT_LEVEL", "TEST_OPT_LEVEL")
 load(":test_limit.bzl", "HANG_LIMIT_ATTRS", "hang_limit_flags")
 load(":providers.bzl", "MojoRunLibsInfo")
@@ -316,7 +317,8 @@ def _shared_lib_impl(ctx):
         # NEEDED entries to those loaded libraries by soname, so a second copy
         # is never mapped.
         host = {dest: f for dest, f in dist.items() if dest not in ["lib/" + n for n in runtime_libs]}
-        sub_targets["mojo_host_dist"] = [DefaultInfo(default_output = ctx.actions.copied_dir(out_name + ".mojo_host_dist", host))]
+        host_dist = ctx.actions.copied_dir(out_name + ".mojo_host_dist", host)
+        sub_targets["mojo_host_dist"] = [DefaultInfo(default_output = host_dist)]
     else:
         # macOS arm64: the gated .dylib and, in lib/ (its run path,
         # `@loader_path/lib`), the three Mojo runtime libraries of the darwin
@@ -339,11 +341,15 @@ def _shared_lib_impl(ctx):
         # package, as on Linux: dyld binds the library's `@rpath/` runtime
         # entries to the images of the same install names the program loaded.
         host = {so_file: public} | owner_files
-        sub_targets["mojo_host_dist"] = [DefaultInfo(default_output = ctx.actions.copied_dir(out_name + ".mojo_host_dist", host))]
-    return [DefaultInfo(
-        default_output = public,
-        sub_targets = sub_targets | coverage_shared_lib(ctx, tc, _build_executable, srcs, main, _dep_closure(ctx), _c_link(ctx), link_extra, so_file, defines = setting, define_record = defines_seen),
-    ), MojoRunLibsInfo(dirs = run_libs), MojoDefinesInfo(defines = defines_seen), rerun_info(ctx)]
+        host_dist = ctx.actions.copied_dir(out_name + ".mojo_host_dist", host)
+        sub_targets["mojo_host_dist"] = [DefaultInfo(default_output = host_dist)]
+    coverage, cov_so = coverage_shared_lib(ctx, tc, _build_executable, srcs, main, _dep_closure(ctx), _c_link(ctx), link_extra, so_file, defines = setting, define_record = defines_seen)
+    return [
+        DefaultInfo(default_output = public, sub_targets = sub_targets | coverage),
+        MojoRunLibsInfo(dirs = run_libs),
+        MojoDefinesInfo(defines = defines_seen),
+        rerun_info(ctx),
+    ] + coverage_shared_info(ctx, cov_so, so_file, out_name, srcs, main, _dep_closure(ctx), host_dist, owner_files)
 
 mojo_shared_lib_rule = rule(
     impl = _shared_lib_impl,
