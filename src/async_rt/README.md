@@ -37,7 +37,8 @@ async code is built from, in one package:
 - `work_stealing`: `WorkStealingRuntime`, unpinned workers that steal work,
   for a service that shares its host
   ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)); its tasks
-  (`StealableTask`, `TaskRef`, `Notified`) only yield or finish yet. Also its
+  (`StealableTask`, `TaskRef`, `Notified`, and `HandlerTask`, which runs a
+  `SuspendableHandler` with a `TaskReactor` as its `ReactorHandle`). Also its
   queues (`LocalQueue`, `Stealer`, `GlobalQueue`) and `WorkStealingMetrics`.
 - `errors`: `IoError`, `AsyncError`, `CancelledError`, `TimeoutError`,
   `ChannelClosed`.
@@ -982,6 +983,106 @@ def main() raises:
     var woke = long^.join()
     assert_equal(woke.take_value(), 2)
     _ = rt^  # keep the runtime alive until the joins have returned
+```
+
+A `SuspendableHandler` runs as a work-stealing task through `HandlerTask`.
+Each step is handed a `ReactorHandle`: on the per-core runtime that is the
+worker's `Reactor`; in a `HandlerTask` it is the task's `TaskReactor`, which
+holds the registrations and timers the handler made through it and frees
+them with the task. The handler parks by returning PARKED with the op id of
+one of them, and whichever worker polls the shared reactor wakes the task.
+Code that needs more of the per-core `Reactor` than the handle's calls
+reaches it with `per_core_reactor`, and then compiles for the per-core
+runtime only:
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from libc.unix_socket import unix_socketpair
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.per_core_reactor import per_core_reactor
+from async_rt.reactor.reactor import (
+    BACKEND_MOCK,
+    OP_ID_ALLOC_BASE,
+    Reactor,
+)
+from async_rt.reactor.reactor_handle import ReactorHandle
+from async_rt.reactor.socket_io import try_io_write
+from async_rt.runtime.suspendable_handler import (
+    HandlerStepResult,
+    PollPgRead,
+    SuspendableHandler,
+)
+from async_rt.work_stealing.handler_task import HandlerTask, TaskReactor
+from async_rt.work_stealing.runtime import (
+    WorkStealingConfig,
+    WorkStealingRuntime,
+)
+from async_rt.work_stealing.shared_reactor import (
+    RegistrationLimitError,
+    SharedReactor,
+)
+
+struct ReadThree(SuspendableHandler):
+    comptime Resp = Int
+    var read: PollPgRead
+    var started: Bool
+
+    def __init__(out self, fd: Int32):
+        self.read = PollPgRead(fd, 3)
+        self.started = False
+
+    def step[
+        RH: ReactorHandle
+    ](mut self, mut reactor: RH) raises -> HandlerStepResult[Int]:
+        if self.started:
+            _ = self.read.poll(reactor)
+        else:
+            self.started = True
+            _ = self.read.start(reactor)  # registers through the handle
+        if self.read.is_ready():
+            return HandlerStepResult[Int].done(len(self.read.take_result()))
+        return HandlerStepResult[Int].parked(self.read.op_id())
+
+
+def next_op_id[RH: ReactorHandle](mut reactor: RH) -> Int64:
+    return per_core_reactor(reactor).alloc_op_id()  # the per-core runtime only
+
+
+def main() raises:
+    var rt = WorkStealingRuntime[HandlerTask[ReadThree]](
+        WorkStealingConfig(
+            blocking_queue=1,
+            blocking_threads=1,
+            max_registrations=4, max_tasks=4, worker_threads=Optional[Int](2)
+        )
+    )
+    var pair = unix_socketpair()
+    var task = rt.spawn(
+        HandlerTask[ReadThree](ReadThree(pair.first.raw()), rt.reactor())
+    )
+    var bytes = List[UInt8](length=3, fill=UInt8(1))
+    _ = try_io_write(pair.second.raw(), Span(bytes))
+    var outcome = task^.join()
+    assert_equal(outcome.take_value(), 3)
+    _ = rt^
+
+    # A TaskReactor's waits are entries of the shared reactor's table.
+    var handle = TaskReactor(SharedReactor(max_registrations=1))
+    var timer = handle.register_timer(Int64(1_000_000))
+    var refused = String()
+    try:
+        _ = handle.register_read(pair.first.raw())
+    except e:
+        refused = String(e)
+    assert_equal(refused, String(RegistrationLimitError(1)))
+    handle.deregister(timer)
+
+    var per_core = Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_MOCK)
+    var read_id = per_core.register_read(pair.first.raw())
+    assert_true(read_id >= OP_ID_ALLOC_BASE)
+    assert_equal(next_op_id(per_core), read_id + 1)
+    per_core.deregister(read_id)
+    _ = pair^
 ```
 
 Blocking work (file I/O, file-system requests, hashing a large buffer) goes

@@ -847,7 +847,7 @@ def _erased_drop_for[W: ErasableWork](
 # `_erased_drop_for[H]` onto the SAME family struct — ONE type-erasure mechanism,
 # two instantiations (`NoContext` task arm / `Reactor[S]` handler arm).
 #
-# The step trampoline calls `H.step[S](reactor) -> HandlerStepResult[H.Resp]` and
+# The step trampoline calls `H.step(reactor) -> HandlerStepResult[H.Resp]` and
 # ERASES the result through the EXHAUSTIVE switch into the unified
 # `ErasedStepResult`: a DONE response is heap-boxed into the `_result_blob` slot
 # (so the result carries no `Resp` param), PARKED carries the op_id, ERR carries
@@ -876,7 +876,7 @@ def _erased_handler_step_for[
     mut r: Reactor[S],
 ) raises -> ErasedStepResult:
     """Per-(H, S) handler-frame step trampoline (`Ctx == Reactor[S]`). Reinterpret
-    the byte ptr to `H` IN-PLACE, call `H.step[S](r)`, and ERASE the result
+    the byte ptr to `H` IN-PLACE, call `H.step(r)`, and ERASE the result
     through an EXHAUSTIVE switch into the unified `ErasedStepResult` (no `else:
     done` fall-through — the same hazard the driver's switch closes): a
     DONE response is heap-boxed into the `_result_blob` slot (so the result
@@ -893,7 +893,7 @@ def _erased_handler_step_for[
     `_erased_handler_drop_for[H]` destroys it later. The pointer is dereferenced
     synchronously on this stack; it never escapes."""
     var sm_ptr = p.bitcast[H]()
-    var sr = sm_ptr[].step[S](r)
+    var sr = sm_ptr[].step(r)
     if sr.is_parked():
         return ErasedStepResult.parked(sr.op_id())
     elif sr.is_done():

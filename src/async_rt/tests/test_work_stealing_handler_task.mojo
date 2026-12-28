@@ -22,6 +22,7 @@
 # the build's time limit stops.
 # =============================================================================
 
+from std.builtin.swap import swap
 from std.memory import (
     ArcPointer,
     OwnedPointer,
@@ -40,12 +41,12 @@ from clock.clock import now_ns
 from libc.unix_socket import unix_socketpair
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.per_core_reactor import per_core_reactor
 from async_rt.reactor.reactor import (
     BACKEND_EPOLL,
     BACKEND_KQUEUE,
     OP_ID_ALLOC_BASE,
     Reactor,
-    per_core_reactor,
 )
 from async_rt.reactor.reactor_handle import ReactorHandle
 from async_rt.reactor.socket_io import try_io_write
@@ -194,8 +195,8 @@ struct _ReadBytes(SuspendableHandler):
         self._started = False
 
     def step[
-        R: ReactorHandle
-    ](mut self, mut reactor: R) raises -> HandlerStepResult[String]:
+        RH: ReactorHandle
+    ](mut self, mut reactor: RH) raises -> HandlerStepResult[String]:
         if not self._started:
             self._started = True
             _ = self._read.start(reactor)
@@ -228,8 +229,8 @@ struct _Sleeps(SuspendableHandler):
         self._timer = Int64(0)
 
     def step[
-        R: ReactorHandle
-    ](mut self, mut reactor: R) raises -> HandlerStepResult[Int]:
+        RH: ReactorHandle
+    ](mut self, mut reactor: RH) raises -> HandlerStepResult[Int]:
         if self._timer != Int64(0):
             reactor.deregister(self._timer)
             self._timer = Int64(0)
@@ -254,10 +255,10 @@ struct _ReadOp(AsyncOp):
         self._read = PollPgRead(fd, want)
         self._prefix = prefix^
 
-    def start[R: ReactorHandle](mut self, mut reactor: R) raises -> Int64:
+    def start[RH: ReactorHandle](mut self, mut reactor: RH) raises -> Int64:
         return self._read.start(reactor)
 
-    def poll[R: ReactorHandle](mut self, mut reactor: R) raises -> UInt8:
+    def poll[RH: ReactorHandle](mut self, mut reactor: RH) raises -> UInt8:
         _ = self._read.poll(reactor)
         return self.op_state()
 
@@ -359,8 +360,8 @@ struct _Scripted(SuspendableHandler):
         self._started = False
 
     def step[
-        R: ReactorHandle
-    ](mut self, mut reactor: R) raises -> HandlerStepResult[Int]:
+        RH: ReactorHandle
+    ](mut self, mut reactor: RH) raises -> HandlerStepResult[Int]:
         if self._kind == _S_PARK_UNKNOWN:
             return HandlerStepResult[Int].parked(Int64(77))
         if self._kind == _S_ERR:
@@ -434,7 +435,9 @@ def _step_on_new_thread[
     var thread = NamedThread[_StepThread[T]](name, _StepThread[T](task^))
     var body = thread.join()
     threads.append(body.thread_name)
-    return body.again.take()
+    var again = Optional[Notified[T]]()
+    swap(again, body.again)
+    return again^
 
 
 struct _Feed(Movable):
@@ -693,7 +696,8 @@ def test_edge_during_a_handler_step_runs_it_again() raises:
         body.again.take(), String("hstep-2"), threads
     )
     assert_false(Bool(again))
-    var outcome = task.take_outcome().take()
+    var finished = task.take_outcome()
+    var outcome = finished.take()
     assert_equal(outcome.kind(), OUTCOME_DONE)
     assert_equal(outcome.take_value(), Int(ord("q")))
     _ = task^
@@ -713,7 +717,8 @@ def _end_of(kind: Int) raises -> TaskOutcome[Int]:
     var queued = task.wake()
     assert_false(Bool(queued.take().run()))
     assert_true(task.state().is_complete())
-    return task.take_outcome().take()
+    var finished = task.take_outcome()
+    return finished.take()
 
 
 def test_a_handler_that_cannot_go_on_ends_its_task_with_err() raises:
@@ -770,7 +775,8 @@ def test_cancel_of_a_parked_handler_task_frees_its_entries() raises:
 
     var cancelled = task.cancel()
     assert_false(Bool(cancelled.take().run()))
-    var outcome = task.take_outcome().take()
+    var finished = task.take_outcome()
+    var outcome = finished.take()
     assert_equal(outcome.kind(), OUTCOME_CANCELLED)
     assert_equal(_word(board, 0), Int32(0))  # no second step ran
     _ = task^
@@ -820,8 +826,8 @@ def test_task_reactor_refuses_past_max_registrations() raises:
 
 
 def _register_and_deregister[
-    R: ReactorHandle
-](mut reactor: R, fd: Int32) raises -> Int64:
+    RH: ReactorHandle
+](mut reactor: RH, fd: Int32) raises -> Int64:
     """Code generic over the handle: register a read and a timer, drop both,
     and hand back the read's op id."""
     var read_id = reactor.register_read(fd)
@@ -832,7 +838,7 @@ def _register_and_deregister[
     return read_id
 
 
-def _next_op_id[R: ReactorHandle](mut reactor: R) -> Int64:
+def _next_op_id[RH: ReactorHandle](mut reactor: RH) -> Int64:
     """Per-core code generic over the handle reaches the `Reactor` itself."""
     return per_core_reactor(reactor).alloc_op_id()
 
