@@ -9,7 +9,8 @@
 # The cases:
 #   * a datagram sent to a path reaches the socket bound there, whole;
 #   * a send to a path where nothing is answers ENOENT, and to a file that
-#     is no socket ECONNREFUSED, each naming the path;
+#     is no socket ECONNREFUSED on Linux and ENOTSOCK on macOS, each naming
+#     the path;
 #   * a send to a socket whose queue is full answers EAGAIN at once (the send
 #     never waits: a readiness notice must not hang a start);
 #   * an empty path (EINVAL), a path too long for an AF_UNIX address
@@ -192,19 +193,29 @@ def test_a_send_to_a_missing_socket_path_answers_enoent() raises:
 
 
 def test_a_send_to_a_file_that_is_no_socket_is_refused() raises:
-    """A send to a regular file is refused with ECONNREFUSED (nothing is
-    bound there), naming the path; the file is left as it was."""
+    """A send to a regular file is refused, naming the path; the file is left
+    as it was. Each kernel names the refusal its own way: Linux answers
+    ECONNREFUSED (nothing is bound there), XNU answers ENOTSOCK (sendto(2)
+    on macOS: the path names a file that is no socket)."""
     var scratch = _Scratch()
     with open("plain", "w") as f:
         f.write("x")
     var data = _bytes("READY=1")
     var e = _send_error(UnixAddress.path("plain"), Span(data))
-    assert_true(e.code == Int32(ErrNo.ECONNREFUSED.value))
-    assert_equal(
-        String(e),
-        "unix_datagram_send('plain'): "
-        + _errno_text("ECONNREFUSED", ErrNo.ECONNREFUSED),
-    )
+    comptime if CompilationTarget.is_macos():
+        assert_true(e.code == Int32(ErrNo.ENOTSOCK.value))
+        assert_equal(
+            String(e),
+            "unix_datagram_send('plain'): "
+            + _errno_text("ENOTSOCK", ErrNo.ENOTSOCK),
+        )
+    else:
+        assert_true(e.code == Int32(ErrNo.ECONNREFUSED.value))
+        assert_equal(
+            String(e),
+            "unix_datagram_send('plain'): "
+            + _errno_text("ECONNREFUSED", ErrNo.ECONNREFUSED),
+        )
     with open("plain", "r") as f:
         assert_equal(f.read(), "x")
     scratch.leave(_names("plain"))

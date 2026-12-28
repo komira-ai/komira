@@ -55,7 +55,7 @@ GRAPH_JSON = r'''{
         {"path": "src/libc/src/libc/sys_error.mojo", "sha256": "6cc40eca957d6d25953bf72fa08aaf9e502dc8697d4ca26385c24abda538ee37"},
         {"path": "src/libc/src/libc/trusted_open.mojo", "sha256": "4943bbab75ec95d32d02b3b94f995bff349469de71beb620de2316b834684df1"},
         {"path": "src/libc/src/libc/udp_socket.mojo", "sha256": "4577f4fa398059992922209985ae2f0f344f02272cf4fad405c528e19f0162b7"},
-        {"path": "src/libc/src/libc/unix_datagram.mojo", "sha256": "7b6814c48ec4df95dce13a2dab5425023342cbde34aff9434a3ea4ae09769d1a"},
+        {"path": "src/libc/src/libc/unix_datagram.mojo", "sha256": "67c08988a378b8f58d431838cf90f99037ca3c9157ca2c837a78fbf03fe5e7f2"},
         {"path": "src/libc/src/libc/unix_socket.mojo", "sha256": "f2ef89c85423a5675dde3755cbb9f7d65e398a23832458bfcdab82ee5fa87fb3"},
         {"path": "src/libc/src/libc/xattr_calls.mojo", "sha256": "0de6671b844f4e1af2f962c187df6f5519cc274db4b9b90cd0e2043e561800f4"},
         {"path": "src/libc/src/libc/xfs_quota.mojo", "sha256": "c77ea0821fde047c3ea95e36467754041d2bb4a1ca3864c1a2565cff4cef8169"}
@@ -66,7 +66,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["libc.mojoc"],
-      "key": "b1186b8c34260bd31ed994667e2e47e835f7e05cc588b6ac4dbef46a05589d7d"
+      "key": "b0242a20064205c4d40df850b9de4503e2f239dcdfd94e61081bf6bbcd34ae75"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_anonymous_map.mojo",
@@ -83,7 +83,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_anonymous_map.pass"],
-      "key": "ac6cbb94362cd322a9ced9ea750dc1e6cea7878d997f20bd61d8c5b6644536cf"
+      "key": "f07f332fd62ae1b6756d68712a90a4e5f1fe689a9770ce450faf5f7db6ccf50c"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_at_calls.mojo",
@@ -100,7 +100,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_at_calls.pass"],
-      "key": "fa07a6e2791164f7437783621340b5f9781896148dd3eed2af69397aaf6da477"
+      "key": "83e71c362e77ab6721cddce6bb953343700d328a6b4484a639bdbcf3d3cf9ea4"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_chunked_write.mojo",
@@ -117,7 +117,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chunked_write.pass"],
-      "key": "b91255460fb35250fcd592140678b42ddced66ebef6976691b5721c0dfe76a81"
+      "key": "4787f2c4c7a6b14c7ca7850e075ed911b959fbc6ea627f8202bcaecc0ea03842"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_dir_walk.mojo",
@@ -134,7 +134,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dir_walk.pass"],
-      "key": "61bcb011d983697e7453639d8618696153c25dcd77b01d5c667994e1f2b260c5"
+      "key": "48067f76971787dd8a3e5c0366ac5424bf3e79736d0e6d6d0cec62bef55fda1c"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_fd_calls.mojo",
@@ -151,7 +151,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_fd_calls.pass"],
-      "key": "253b7b369d2be01f804716658775fbc947410d583de7aa6c9f701375a3dcaea9"
+      "key": "09f66d53ccffae718a90825c32ba609b20648e71a748024256313681937898b5"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_fd_write_all_clamps_per_call_length.mojo",
@@ -168,7 +168,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_fd_write_all_clamps_per_call_length.pass"],
-      "key": "86b8a746393c3f22637a48a24c2bac1a2090bf6c4b51bb14112d98b3528ffc6a"
+      "key": "0fd29b515702ab4981393c0bb8b08b28002b3a8519bc9ce16f2646a454159522"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_file_calls.mojo",
@@ -185,7 +185,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_file_calls.pass"],
-      "key": "f930482e7ba62bbe9c15aab6fd633831a9a7cf2b09eb48e1e2940b1ba1f0e38e"
+      "key": "cecec046510f2ea8186f1b4e3bb20cf19a5f53484540a327bd294a9480a9e507"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_flock.mojo",
@@ -202,7 +202,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_flock.pass"],
-      "key": "cdd12254cd157af2cc4ce8ef6260cc579cc97b3571c2e84a983779159ec99188"
+      "key": "43484dd8d7d2b47453ab32c6f2c7d45b1b927f719b05f4f5df15683219f98240"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_getxattr.mojo",
@@ -219,7 +219,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_getxattr.pass"],
-      "key": "388eed52fa3488695b880113fc94a140476157d879d73af2a2738dddf697fd6a"
+      "key": "bc04a0f19ed893279c36703e6b63567e905a714e22dc8e44787fe72bc390c00c"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_ioctl.mojo",
@@ -236,7 +236,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ioctl.pass"],
-      "key": "73f1891313d9c87f055004455dedb04e0e6567759a62eb1eee31571d1057d4c5"
+      "key": "ca66c91355866de3d9f0611b58a6b69067687ca732cee22a73208004832d0439"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_link_create_only.mojo",
@@ -253,7 +253,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_link_create_only.pass"],
-      "key": "9e63472f60227f635e2405e531e557df994ae32c53e813a5298cc7959ccd0ec6"
+      "key": "c8a615655a58fce454fc853bee79d7e4e74731570b22fd33f8c6ef6abccfe019"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_namespaces_and_mounts.mojo",
@@ -270,7 +270,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_namespaces_and_mounts.pass"],
-      "key": "09d8a92b7dbcf9dc9ca5c0a8e5a9f0356f56d2b4e8cda10a5f1ed51af71fc8ff"
+      "key": "74991d5497006b25712bc98e5d0a48980b81c886d9078570628c210ce3ba318f"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_openat2.mojo",
@@ -287,7 +287,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_openat2.pass"],
-      "key": "48421ecf5a49d1fdcb4ed3a8b1952305360e99cce42e33ba0968b9f209afaba5"
+      "key": "9dc6e10214a9c39e2b95ec3a3cb916f4c5ac02e0c825a679adff363e9922f943"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_owned_fd.mojo",
@@ -304,7 +304,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_owned_fd.pass"],
-      "key": "ab28d7794aaa0a2f5019c70497e1cf090fadbde7adea42728cf8e016d0bc644c"
+      "key": "a9633051f2d8b1c3e841f2dc4b5df95e2d059200b8c7f8064054f54bce7b3859"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_path_calls.mojo",
@@ -321,7 +321,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_path_calls.pass"],
-      "key": "cd2e72ee2c12e78033581b815606b839206670bc346d1bdad1a2ce60427e0ce2"
+      "key": "1ff31447992cd10ca68a110bcb5f300d6fb805c8143078bbc71c08451e32a685"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_pipe_splice.mojo",
@@ -338,7 +338,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_pipe_splice.pass"],
-      "key": "4c95126100c0a719c22c073ff8d6df334a6800e03cfebad811dc6ca84c9ada3d"
+      "key": "90ef3dfde5f084acb888381f49a6752cd0ba2b89b686c03bda9128892b924a75"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_posix_io_relative_path_open.mojo",
@@ -355,7 +355,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_posix_io_relative_path_open.pass"],
-      "key": "67adee65627e614e31313c0d9a445bb6eaf35faeca3b08983f34f63f652a27f4"
+      "key": "219c133d1c7abe84af5cd9e73a2ca7fae1b0730141e46e5147df746bd9e3231f"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_posix_io_writev.mojo",
@@ -372,7 +372,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_posix_io_writev.pass"],
-      "key": "9322c64139ce58ba32b134e77213f97222df53eec0d7c8909dc0d88e27136e26"
+      "key": "d1bb10fe50180a6ca9eea70e20f828e34d2ec7e139586da4e8997fbc937944d0"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_posix_read_env.mojo",
@@ -389,7 +389,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_posix_read_env.pass"],
-      "key": "66e4c1f3ec8b51e82929d4e66be4783ec743f678bf298a0549ed52e6fd8a4a51"
+      "key": "5fcb214c08b815ae2178e9c4dc1c4a4d151388a4ed26fa3baeb52baeb3729d19"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_posix_unset_env.mojo",
@@ -406,7 +406,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_posix_unset_env.pass"],
-      "key": "650b3db22e427d90fda0ecd52b40667632ae000d3f7b618b51a18bc1441a1e13"
+      "key": "0c5cccdefded859fc5e25eb1bc77ad636ee4fd04a69088b2a3f3ac4f7f2a3eff"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_process_calls.mojo",
@@ -423,7 +423,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_process_calls.pass"],
-      "key": "b47b45929d1774dd2b9b4e034af7ee4fd161e864e74196f651ee7ef4e58cfcbb"
+      "key": "c2b5045b4ce5026c73951b92e74c649b7272843417ad3583f15585dc80a4a2c8"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_pwrite_at.mojo",
@@ -440,7 +440,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_pwrite_at.pass"],
-      "key": "5da37936010bcff770a5b56d15634ccb6016e95a5a419aaace55c8d90bf09fae"
+      "key": "a9dc8c88c6027cac551ad5a15e6428de62880e3f0b043afb05b011f5d792c55f"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_thread_self_discriminates.mojo",
@@ -457,7 +457,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_thread_self_discriminates.pass"],
-      "key": "14d3afce3e6e83caffd92f2fdc13aa1cd442ccdfeb680c4d03ec4349110d5dd1"
+      "key": "38066c55dacdb98dc9d5b0db643e8d48ce18027e4fefdd30af8074c4a3b6f725"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_trusted_open.mojo",
@@ -474,7 +474,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_trusted_open.pass"],
-      "key": "cd3e847183ecdb9ce415e65ff772ee0bd69f749ae91d76577335877332c07eeb"
+      "key": "1292d35eea4be7410cbca2c10a1167d5cf51fda5e97fa31cdbb6a96589638b06"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_udp_socket.mojo",
@@ -491,7 +491,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_udp_socket.pass"],
-      "key": "2336673b59f6e60f657f1e90205dcf8673f5df51d40748d2f3e0ac2437537895"
+      "key": "994f4b4838ffb33fd09f3ee7ad43fb81ccba89b711781807c468aa17442248ec"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_datagram.mojo",
@@ -500,7 +500,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_unix_datagram.mojo", "sha256": "9b9f0675775b2ccec553ee529b9a93725ea6e4e29c910f7f259ff54c7fb38b10"}
+        {"path": "src/libc/tests/test_unix_datagram.mojo", "sha256": "5c19b9e39cfb58d43b8866992e5e316bc988dd2095b273613bd067e4e726b305"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -508,7 +508,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_datagram.pass"],
-      "key": "99f2dca97c00b3f723785abe16dac1196b6d5c7304bdf3fdc87133bb1ea66f1a"
+      "key": "df4a0003a812df6f15dcf0d2134bdd2688db07db162a98af9dd0d2c16bdfc2ca"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_socket_descriptor_passing.mojo",
@@ -525,7 +525,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_socket_descriptor_passing.pass"],
-      "key": "ea9d2bf477e079a789987201273f55647a120f68afddc1609247b5d6f01ccf84"
+      "key": "527b7f00b63ea6d1284b2c995fdaf5200c245435c35a7259a060648f29764301"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_socket_listen.mojo",
@@ -542,7 +542,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_socket_listen.pass"],
-      "key": "3c18c8b6ef20883fce22276cd096f8157132cbf2190255800767c45918955d37"
+      "key": "34de55be6825bc9fbb6a616b892974effbf7ece1c14f3f9de08c36ffb151247f"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_xfs_quota.mojo",
@@ -559,7 +559,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_xfs_quota.pass"],
-      "key": "a1b5a84025ad524bdaebd210cc2ef7a58d2364b5b575c2248e78d6bbf0ed18e1"
+      "key": "49d0788102e7bddcff8702cfde5cd3c8ef835deb7a57e3d540ba13f36f833c54"
     },
     {
       "id": "native:komira-ai/libc/komira_libc_posix",
@@ -569,7 +569,7 @@ GRAPH_JSON = r'''{
       "kind": "native",
       "soname": "libkomira_libc_posix.a",
       "srcs": [
-        {"path": "src/libc/native/komira_libc_at.c", "sha256": "94698cbd951abe2e0567b1a3103f3e482e9fda99e9130b22835e86cbd3fa0656"},
+        {"path": "src/libc/native/komira_libc_at.c", "sha256": "2b680c833d69601227b73968df38c528db2d5ef7f7d9503b3c28355992a80475"},
         {"path": "src/libc/native/komira_libc_datagram.c", "sha256": "07aa90bd54b4fa2b62d9dd2d4498835065aa56ebb2baa5a78f4d2595ba99da5a"},
         {"path": "src/libc/native/komira_libc_host.c", "sha256": "5ed49efed20a6b94036b814f5a7ecf1e6f5e8c5a10552c416aeba4a3ba3eb313"},
         {"path": "src/libc/native/komira_libc_posix.c", "sha256": "2feffefd09cf01ec5de7884ebbee274c45ab56bf29c224f7bcdc6acc169f68c8"}
@@ -577,7 +577,7 @@ GRAPH_JSON = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "543b12e8e1c34e424b3e96fb62d712069868440d6d3ed563f26b9361a065723c"
+      "key": "57b5b78e75a8d3ca68cd2b4c56fdb82455fc2cbc432f541697f02b661b9b1525"
     }
   ]
 }
@@ -629,7 +629,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/libc/src/libc/sys_error.mojo", "sha256": "6cc40eca957d6d25953bf72fa08aaf9e502dc8697d4ca26385c24abda538ee37"},
         {"path": "src/libc/src/libc/trusted_open.mojo", "sha256": "4943bbab75ec95d32d02b3b94f995bff349469de71beb620de2316b834684df1"},
         {"path": "src/libc/src/libc/udp_socket.mojo", "sha256": "4577f4fa398059992922209985ae2f0f344f02272cf4fad405c528e19f0162b7"},
-        {"path": "src/libc/src/libc/unix_datagram.mojo", "sha256": "7b6814c48ec4df95dce13a2dab5425023342cbde34aff9434a3ea4ae09769d1a"},
+        {"path": "src/libc/src/libc/unix_datagram.mojo", "sha256": "67c08988a378b8f58d431838cf90f99037ca3c9157ca2c837a78fbf03fe5e7f2"},
         {"path": "src/libc/src/libc/unix_socket.mojo", "sha256": "f2ef89c85423a5675dde3755cbb9f7d65e398a23832458bfcdab82ee5fa87fb3"},
         {"path": "src/libc/src/libc/xattr_calls.mojo", "sha256": "0de6671b844f4e1af2f962c187df6f5519cc274db4b9b90cd0e2043e561800f4"},
         {"path": "src/libc/src/libc/xfs_quota.mojo", "sha256": "c77ea0821fde047c3ea95e36467754041d2bb4a1ca3864c1a2565cff4cef8169"}
@@ -640,7 +640,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["libc.mojoc"],
-      "key": "224b905bcde6023c9e3b16edcca16870174a86974745110287ddd5d0d0afa57b"
+      "key": "1510a65052044b04b12ee1f91b5657c6f5d51b98e07c1b7f928c57d998b9f35a"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_anonymous_map.mojo",
@@ -657,7 +657,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_anonymous_map.pass"],
-      "key": "1d4ffb63216475ed113394a25d93fa848ec5cc3401c5e9c6856e731dca6794f6"
+      "key": "48494b4650ae6bdf96a1fb7e5532d9d132b9d97376ecaaed08d2ed64614c9e40"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_at_calls.mojo",
@@ -674,7 +674,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_at_calls.pass"],
-      "key": "c5d1305f7be1376686837af0ac99473cfbd9999451231c189bfe7c9933235a91"
+      "key": "527ad41a175d65abaae3ec06f2cd765c5faa656f2e629d048979f8fc20be27e4"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_chunked_write.mojo",
@@ -691,7 +691,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chunked_write.pass"],
-      "key": "e618fba6a5d60bbf9f7d5f25ac828782c8d26eabef0dd08cdc8023ac42de8832"
+      "key": "47d22a397d78e0f7fda02cbd42128f33f195c2913e45ca6c9efb8bdd8bc66bb8"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_dir_walk.mojo",
@@ -708,7 +708,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dir_walk.pass"],
-      "key": "e30dcaa3784cea1e2063805f662d60328fd28c10e0eecd4754dc0d50e2b96f80"
+      "key": "55fe61cf07166fa61c1555912f2937d410698be443cacea3db33718595cb0192"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_fd_calls.mojo",
@@ -725,7 +725,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_fd_calls.pass"],
-      "key": "0d8a60badd3f8d51507a3d1a39aa16327bfd4fc6ba2d5fe535a5f470a2d9f2cf"
+      "key": "1aeaea5e9e6fe448c39040c58e4fd17acec225001f4cc7eb12d9363880ea0f1d"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_fd_write_all_clamps_per_call_length.mojo",
@@ -742,7 +742,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_fd_write_all_clamps_per_call_length.pass"],
-      "key": "b269856717368e75aba559cb7de3f0c4cd0660597b28ca871122fb532eefb6bd"
+      "key": "785f7a78dc355b308ccd34d3ea59699f8633a37246c2dc2914706ae983d09e1c"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_file_calls.mojo",
@@ -759,7 +759,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_file_calls.pass"],
-      "key": "735c2c676b1845f88947627b8414617961966868ec8223c69c672bc9c7b4a0f4"
+      "key": "ec1656ffbb01d7c616afa64aea55f9531644df4e6ad0f90b49d09a39cabdacc7"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_flock.mojo",
@@ -776,7 +776,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_flock.pass"],
-      "key": "530cca674560aec372a7e1af38ba8fc7fc4055d6748bf0dc46562961e9b4a9d0"
+      "key": "982d77f4f5204fbfdf0a52cd830c95677229ffee107689469c76c283db15d42d"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_getxattr.mojo",
@@ -793,7 +793,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_getxattr.pass"],
-      "key": "ebc3f53de6e4870331148115c34ced799ed9f3f58652598dc8d6b0668b333687"
+      "key": "b31a5f4e3172ef5a55cb0834791ee4371103f8e4b2f2286b3439a74edd206870"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_ioctl.mojo",
@@ -810,7 +810,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ioctl.pass"],
-      "key": "c66328c9bc0966486ee06f689f4f178207a789553e36857719dd232ef7e852ce"
+      "key": "8e062d77c600d72b8eb1aa8b884d42737c47b60f6d751e29cef13e41ce9af1c5"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_link_create_only.mojo",
@@ -827,7 +827,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_link_create_only.pass"],
-      "key": "dbfc7d08176827d48afbd0212b2b90b8ab9c1a31a86502574ce5d12bbfd8fa9e"
+      "key": "06c0e147b4b216234f0746f7c860be814b9aea4bbd7431b79b12285239fcdce2"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_namespaces_and_mounts.mojo",
@@ -844,7 +844,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_namespaces_and_mounts.pass"],
-      "key": "77f88b35fc0eec0a32495891ee67192e9cab4c0bfb90b95b5577fa741100b72b"
+      "key": "ae583a2b2df3edddd101dcf75a193270a6f1080a1d8347786f8431d4681ec297"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_openat2.mojo",
@@ -861,7 +861,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_openat2.pass"],
-      "key": "44867a23d93cbc506cdd38d70a1cfed1546d4dc8f3a9c45f6489127f905f7784"
+      "key": "93a5c82bd8f24544fd3356c443981497bc4a4bcc275b3ed9809a3415e1916d7b"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_owned_fd.mojo",
@@ -878,7 +878,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_owned_fd.pass"],
-      "key": "03c84779bdfd2e6457693003789ea41d36d18a386590dfc9e039a3ab45e3908c"
+      "key": "1c9ca5bf765f4dfb271db4c11a638d3928b033804a627e75b5a9e31c3ceea927"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_path_calls.mojo",
@@ -895,7 +895,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_path_calls.pass"],
-      "key": "2c51c72c7ca780b67f5fb0d6816598cb41a16dc2c1ae4e587e4f33ad8ed32ff1"
+      "key": "40f29f488931a0f27758f9e8e4d115932437567baca39ae1b02a4348e7beb3d9"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_pipe_splice.mojo",
@@ -912,7 +912,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_pipe_splice.pass"],
-      "key": "a4c10c0555235ff16db0ffabe839974cc0c6638c28de79f3d9ad1fa50bdd2f0e"
+      "key": "7fc57cedf82b756f991e8704a21b4e6d6e6477beefe9f19c968bb206ecc10141"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_posix_io_relative_path_open.mojo",
@@ -929,7 +929,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_posix_io_relative_path_open.pass"],
-      "key": "c69d992f831d45234b08d4a062489a89e11c6142b60b6812cd635c165906a910"
+      "key": "be85e2d21c3fd525bb947523fe7951af2bf1729c92018107dc0d6eb544c0ad7e"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_posix_io_writev.mojo",
@@ -946,7 +946,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_posix_io_writev.pass"],
-      "key": "3a7f136e6b974ed7848b8c5f234d4267abb217ae4c6ce6d25837a401103cbded"
+      "key": "05e0ae45347ad05becb0156bbe49d65fbf2fd8ee566cab565fc67ba73a988de5"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_posix_read_env.mojo",
@@ -963,7 +963,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_posix_read_env.pass"],
-      "key": "9b719d572e7d1c2bba68efda1784883e909a0377f44cca6fd609bbc07896dbe7"
+      "key": "81a4336dd7ea9413f4f84155a5bf1727ff469db8270b353d63c408363a5cbbdc"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_posix_unset_env.mojo",
@@ -980,7 +980,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_posix_unset_env.pass"],
-      "key": "315d825dcf044e5669a6f5bead0201a439ca629575d10822fe57a585f748a8ca"
+      "key": "3fb7fb65d9366e48ac83ff5e302b1cc17baed7bd6fda4d3e759dcbf10005b0ca"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_process_calls.mojo",
@@ -997,7 +997,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_process_calls.pass"],
-      "key": "fb2687dd64bc5b4cb2a07bf28388a37ec9c56136619e91750bb57ca967d6fb5d"
+      "key": "eac5b9fac103a367fcc9d738428fe9a5d50a75b7d51a06542172c7416047216e"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_pwrite_at.mojo",
@@ -1014,7 +1014,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_pwrite_at.pass"],
-      "key": "64b72c19b689a250a77c2c62e44535238200784e1adb0918770dfa7534c45bee"
+      "key": "fc76f1869bb06fc39b62f5616713b11d2da7c33abd72e2bab12629306e369785"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_thread_self_discriminates.mojo",
@@ -1031,7 +1031,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_thread_self_discriminates.pass"],
-      "key": "206a6853211b61c15c0fe535834a73f878289532fa5746508ee95e9bab663529"
+      "key": "08b6cb55bd3aba0d8c3f638ba57b717f3805a14324dc99648433d0016c123714"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_trusted_open.mojo",
@@ -1048,7 +1048,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_trusted_open.pass"],
-      "key": "2ac96940ab5a70a643d3b3a76888d475b4cabecf4178692d47949ab21dcc9dae"
+      "key": "0a6ac358c2937231bbcf96823957b4ead0959db506ef88cad891e058c3c0f183"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_udp_socket.mojo",
@@ -1065,7 +1065,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_udp_socket.pass"],
-      "key": "471e30088ac41649437c93756dfc1eac0e3e54aa1f5ba546497772b4305c377f"
+      "key": "f74e661e9dd0c565c13b331929835b654941d9e07d9884135ebe92f77f19885b"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_datagram.mojo",
@@ -1074,7 +1074,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_unix_datagram.mojo", "sha256": "9b9f0675775b2ccec553ee529b9a93725ea6e4e29c910f7f259ff54c7fb38b10"}
+        {"path": "src/libc/tests/test_unix_datagram.mojo", "sha256": "5c19b9e39cfb58d43b8866992e5e316bc988dd2095b273613bd067e4e726b305"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1082,7 +1082,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_datagram.pass"],
-      "key": "4250bfde5fccec5b574e40eb9b88ece50c687d5560537ddb5fc18af60ba09c09"
+      "key": "8c2ce00698e61b05c36e183257a4ba2cc5d68c3eb89f011e2d5507e7ee236b4a"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_socket_descriptor_passing.mojo",
@@ -1099,7 +1099,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_socket_descriptor_passing.pass"],
-      "key": "ecf3141389c9de1391f18d7c4cb69179d411c42fddfa0a0db78b7b17e2a1895c"
+      "key": "e75616fbefa722bb4dcabffe4497e404ae19de3cdd557f71e527ef6335505dbc"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_socket_listen.mojo",
@@ -1116,7 +1116,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_socket_listen.pass"],
-      "key": "8ac7b8a655ddb45b648427cd495f2ad79d6eaa8859373bdb0bfaf6c7221c9879"
+      "key": "0589683a61ac6656ad542c50b83dfc57ff3a0b17ff5140ecefdf8f6087cb9ccf"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_xfs_quota.mojo",
@@ -1133,7 +1133,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_xfs_quota.pass"],
-      "key": "af1f7215708f0a866562af2f875892dd89981b2bc3b72672b680aea28687473e"
+      "key": "7ddce6d6ee651b9162ead1daff756c2e5f3467b2894ba052d4db59fc71378b5f"
     },
     {
       "id": "native:komira-ai/libc/komira_libc_posix",
@@ -1143,7 +1143,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "kind": "native",
       "soname": "libkomira_libc_posix.a",
       "srcs": [
-        {"path": "src/libc/native/komira_libc_at.c", "sha256": "94698cbd951abe2e0567b1a3103f3e482e9fda99e9130b22835e86cbd3fa0656"},
+        {"path": "src/libc/native/komira_libc_at.c", "sha256": "2b680c833d69601227b73968df38c528db2d5ef7f7d9503b3c28355992a80475"},
         {"path": "src/libc/native/komira_libc_datagram.c", "sha256": "07aa90bd54b4fa2b62d9dd2d4498835065aa56ebb2baa5a78f4d2595ba99da5a"},
         {"path": "src/libc/native/komira_libc_host.c", "sha256": "5ed49efed20a6b94036b814f5a7ecf1e6f5e8c5a10552c416aeba4a3ba3eb313"},
         {"path": "src/libc/native/komira_libc_posix.c", "sha256": "2feffefd09cf01ec5de7884ebbee274c45ab56bf29c224f7bcdc6acc169f68c8"}
@@ -1151,7 +1151,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "1487a6ad389235d96c9f8471013d0f23b4f770edb25059a6d3ffbba50a68178f"
+      "key": "ee5df40446b958182af553a6c05475fcab868c2e605f7d0f344b4f595a104a07"
     }
   ]
 }
@@ -1200,7 +1200,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/libc/src/libc/sys_error.mojo", "sha256": "6cc40eca957d6d25953bf72fa08aaf9e502dc8697d4ca26385c24abda538ee37"},
         {"path": "src/libc/src/libc/trusted_open.mojo", "sha256": "4943bbab75ec95d32d02b3b94f995bff349469de71beb620de2316b834684df1"},
         {"path": "src/libc/src/libc/udp_socket.mojo", "sha256": "4577f4fa398059992922209985ae2f0f344f02272cf4fad405c528e19f0162b7"},
-        {"path": "src/libc/src/libc/unix_datagram.mojo", "sha256": "7b6814c48ec4df95dce13a2dab5425023342cbde34aff9434a3ea4ae09769d1a"},
+        {"path": "src/libc/src/libc/unix_datagram.mojo", "sha256": "67c08988a378b8f58d431838cf90f99037ca3c9157ca2c837a78fbf03fe5e7f2"},
         {"path": "src/libc/src/libc/unix_socket.mojo", "sha256": "f2ef89c85423a5675dde3755cbb9f7d65e398a23832458bfcdab82ee5fa87fb3"},
         {"path": "src/libc/src/libc/xattr_calls.mojo", "sha256": "0de6671b844f4e1af2f962c187df6f5519cc274db4b9b90cd0e2043e561800f4"},
         {"path": "src/libc/src/libc/xfs_quota.mojo", "sha256": "c77ea0821fde047c3ea95e36467754041d2bb4a1ca3864c1a2565cff4cef8169"}
@@ -1211,7 +1211,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["libc.mojoc"],
-      "key": "1672f70a1189287261b6a7b5a5fc190ba49d3d2c03be7382fe59bd01248ebd5d"
+      "key": "7ae0c0760341b28fec873906494829f8ccd677d44124e72f177102dd7a74e1d0"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_anonymous_map.mojo",
@@ -1228,7 +1228,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_anonymous_map.pass"],
-      "key": "b884c5dbc45f89180210c0a5658c2927ac6bbab971f154e5bc4df512499d5eaa"
+      "key": "be3ce310480d218bdd442f5d619eb68fde927cbb5fa5159e2f8357f72355b954"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_at_calls.mojo",
@@ -1245,7 +1245,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_at_calls.pass"],
-      "key": "2860309d0086086970f7df77543bd885b29f2700cf004a7583dc81e4dbf165cb"
+      "key": "483c6a7f7dce19215b23019ba1beb6f5051040f1871e06d9db366ed4f6a4ca1f"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_chunked_write.mojo",
@@ -1262,7 +1262,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chunked_write.pass"],
-      "key": "d7e121cc3c0a7e3baf5f509262b4c6a026a19c710fce53d3c109bee8eda39ceb"
+      "key": "c6197a15f1dc6fc0541adef52fb2cbb4be986c04b3b5bbb1bbe854caa97e254f"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_dir_walk.mojo",
@@ -1279,7 +1279,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_dir_walk.pass"],
-      "key": "e94e8843f79c2c24f7367aed33db92bf836484b54e6d5a2e9964a6b66a13243c"
+      "key": "d8a3fcb70ac5c65f554e016f79486309d4f239a2642f02ff57677c507ef75bf4"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_fd_calls.mojo",
@@ -1296,7 +1296,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_fd_calls.pass"],
-      "key": "46e9be2f10ba297b1b7e4aa3d7c1d9a157319ce089555d8468d6793aa442a72f"
+      "key": "85c810713b2a1311c42f99bfb85f9f020573d23bf067e55f6eefaa93d2ae9a1f"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_fd_write_all_clamps_per_call_length.mojo",
@@ -1313,7 +1313,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_fd_write_all_clamps_per_call_length.pass"],
-      "key": "4fbd33fb64737cf9e8e43e094fd9f4a1bebd9eaa19da02d98ff6a42ea3ae7152"
+      "key": "2636c22e1ccfd7cd37bad1d03f4b6136915b114e71663d289cb17daf5361320f"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_file_calls.mojo",
@@ -1330,7 +1330,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_file_calls.pass"],
-      "key": "72ac357b4ecf705c3cec53ca86d579f59c1c1144d3faad1a51c3fb7ffdcf9b75"
+      "key": "1b0bf6e76a980246a74073d95721dbe656181cf17aa3585e544a33e9adb7c369"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_flock.mojo",
@@ -1347,7 +1347,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_flock.pass"],
-      "key": "28c52b5d16dc0b1dd447632300428d404617fde8cb9d5634263947a50388d05b"
+      "key": "a346a9da385de291c8ab1c0d655bcabc7fcec52235b41e44b7063a1945bff6b9"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_getxattr.mojo",
@@ -1364,7 +1364,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_getxattr.pass"],
-      "key": "1bb7c0866573214986059a063a6bc6c665c3307a601d4c3204ca1b442abec062"
+      "key": "207c5a67ecb34272d7a97cf299db5929f59f13ccb6f7e93de4acecafab089cfc"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_ioctl.mojo",
@@ -1381,7 +1381,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ioctl.pass"],
-      "key": "555cda68031cb2152b4fa926347a0926a83c1f49404e3e8cb719fef8c2d199d3"
+      "key": "63d1b7141dcececff37d2e5822654b479a582380c26f5d1e987bb430fc186465"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_link_create_only.mojo",
@@ -1398,7 +1398,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_link_create_only.pass"],
-      "key": "620fe7d8d7b99dff816f9db381b1c1ca5400f1dce2767454b9f71f1b646ff591"
+      "key": "e29149a374dd16f74d54821d0ac00a73fd23c59a5731227c2b19b12c64c25dc6"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_namespaces_and_mounts.mojo",
@@ -1415,7 +1415,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_namespaces_and_mounts.pass"],
-      "key": "0b6ebab047a92c56576b1e15a8abb93f032bb8e35552003b4c61ae89673c8d14"
+      "key": "23f4ca0a0819daa4178e0df460bca38c4dd96113ac831f9d0e74a362fe87eb99"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_openat2.mojo",
@@ -1432,7 +1432,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_openat2.pass"],
-      "key": "9032195d00e4fff0b2b9a9c25aaf0a68aad7dcc6559e15b9e3900439b2464bd3"
+      "key": "57f79a7c82cec74156d32a7cf8ec43dceece11d46a0a9a526cc6d7453c502bc6"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_owned_fd.mojo",
@@ -1449,7 +1449,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_owned_fd.pass"],
-      "key": "86852b2b0dc6003a4f595a36ed1604dade5ad315983ea4fb379cd405be8281cd"
+      "key": "c21b8017268d82177c092d2ee4a7be19447c68adfc0a9c791470c432cd7889fc"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_path_calls.mojo",
@@ -1466,7 +1466,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_path_calls.pass"],
-      "key": "0c60d3bc96f1c06ecbe9930229ee085d27913639a5eaad4f6ea1fbca39c71b81"
+      "key": "aef4755146acc076539ed6ee4679a7bb19978e2fb3e9d8e304630885aff21513"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_pipe_splice.mojo",
@@ -1483,7 +1483,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_pipe_splice.pass"],
-      "key": "0d6bc51b661ac6db8c78206a3495a7950d038a2332254f5d86e4890e8c4f5f61"
+      "key": "9beb2186782b20e84adc42e8bfc9a87a00a2d43827217ae16dcdbabf603c8919"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_posix_io_relative_path_open.mojo",
@@ -1500,7 +1500,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_posix_io_relative_path_open.pass"],
-      "key": "b151f8ff9f2e6fe7f35bd002b6eda39e3d3e044f916a9d2c51c5c84b21755119"
+      "key": "6edea302e04a9c03865bebb092e8664fe0c921bcb387428da730a803af633bdb"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_posix_io_writev.mojo",
@@ -1517,7 +1517,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_posix_io_writev.pass"],
-      "key": "f766453d4c3bc2ae7085c54719812118dd2e476b11341af7e6993eaddce6e1b7"
+      "key": "33ce7f05f84b51a6521775c4320f998eac76ded5e5525a7228d552ec2d78265a"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_posix_read_env.mojo",
@@ -1534,7 +1534,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_posix_read_env.pass"],
-      "key": "59ee237819cfc2b64af9947a65693a34267b4bb30ea095f9b91106b0e292006f"
+      "key": "8b8643911f1e5e19dc0026951b8a810664fd31b6d19bb284fec3cb71492321a0"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_posix_unset_env.mojo",
@@ -1551,7 +1551,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_posix_unset_env.pass"],
-      "key": "353584875ffa8c6891c9c1e993c0248e4005eff26b961335c807b6cdd24073cc"
+      "key": "844b285885d2cfb7d00233e525d156b6efdd5dd3e4b0795a3c4324505331c03f"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_process_calls.mojo",
@@ -1568,7 +1568,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_process_calls.pass"],
-      "key": "c7a4421398c5f2579f91d506766987ba8d321d25106e532273e4f879d85ff432"
+      "key": "acd1ef8fc49bae8b4dbd3b6908a1e862d1effd1bf08aef8614f7831a91753a1d"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_pwrite_at.mojo",
@@ -1585,7 +1585,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_pwrite_at.pass"],
-      "key": "53f10c1a7222ae2a35f77a3b3e7a4ba5b9f2773310b46c6ffd841a69c2142227"
+      "key": "6f96f1927919870e4fb1bbbac0db6793563f4aae2d5602f8a3ec95872c1e9e03"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_thread_self_discriminates.mojo",
@@ -1602,7 +1602,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_thread_self_discriminates.pass"],
-      "key": "9ff5d4c3ea495ab9856e6f7f56adbd012928c61e3049e99519af479c44c83a98"
+      "key": "b02b840395e5038db69337e346b248ff3267599db840444b0af4ebcdac04b808"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_trusted_open.mojo",
@@ -1619,7 +1619,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_trusted_open.pass"],
-      "key": "39650bc4921931625f6d71a88b0b55682a1348802ca5e05a07449c045c6d67a7"
+      "key": "1c5cbde5cbccf8bb3758101af53d8734018c1013316150c0e770a4f77a392711"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_udp_socket.mojo",
@@ -1636,7 +1636,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_udp_socket.pass"],
-      "key": "3b797d0d12561a124e8e1367ada11e9792dd44feb94b41296bad00fd5194d8ea"
+      "key": "cd4fcd8281b216c7c2470088c0ae3fdfa1af8a504fbc4227484aeaa4509d108c"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_datagram.mojo",
@@ -1645,7 +1645,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_unix_datagram.mojo", "sha256": "9b9f0675775b2ccec553ee529b9a93725ea6e4e29c910f7f259ff54c7fb38b10"}
+        {"path": "src/libc/tests/test_unix_datagram.mojo", "sha256": "5c19b9e39cfb58d43b8866992e5e316bc988dd2095b273613bd067e4e726b305"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -1653,7 +1653,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_datagram.pass"],
-      "key": "7030fa95d1b1991b3c4d9253b96879bbf85879e6bd927d600e0614b1c24f5da6"
+      "key": "46d25eea90b847ee3c25fb2dd7c78c97510109c9b2c5910d9f37d30e7a473d4f"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_socket_descriptor_passing.mojo",
@@ -1670,7 +1670,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_socket_descriptor_passing.pass"],
-      "key": "ea3db6bbc6ded509b6eaa392938554f6fce6af463664e074ace22eb1c21a3891"
+      "key": "374c5bf3017ff097b0e8330ddd33373918b2506052242eb9364162544c656fe4"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_socket_listen.mojo",
@@ -1687,7 +1687,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_socket_listen.pass"],
-      "key": "685c2da19d129f0e5a2643444e0871c7b14c79bf551d34787552f29ff6477b60"
+      "key": "9bd641e568f24012faa9cd0e5be7e08bd7c53f371a86ad70d7bbfdbe938d4adb"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_xfs_quota.mojo",
@@ -1704,7 +1704,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_xfs_quota.pass"],
-      "key": "4ff21412f0554940d4ca676394eac7f01e87883abb301314297d223f26c66dec"
+      "key": "fdf716d87b8e8cc570c6de77acf5ced8c8b0c96d4aa486259991bf6984c99e02"
     },
     {
       "id": "native:komira-ai/libc/komira_libc_posix",
@@ -1714,7 +1714,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "kind": "native",
       "soname": "libkomira_libc_posix.a",
       "srcs": [
-        {"path": "src/libc/native/komira_libc_at.c", "sha256": "94698cbd951abe2e0567b1a3103f3e482e9fda99e9130b22835e86cbd3fa0656"},
+        {"path": "src/libc/native/komira_libc_at.c", "sha256": "2b680c833d69601227b73968df38c528db2d5ef7f7d9503b3c28355992a80475"},
         {"path": "src/libc/native/komira_libc_datagram.c", "sha256": "07aa90bd54b4fa2b62d9dd2d4498835065aa56ebb2baa5a78f4d2595ba99da5a"},
         {"path": "src/libc/native/komira_libc_host.c", "sha256": "5ed49efed20a6b94036b814f5a7ecf1e6f5e8c5a10552c416aeba4a3ba3eb313"},
         {"path": "src/libc/native/komira_libc_posix.c", "sha256": "2feffefd09cf01ec5de7884ebbee274c45ab56bf29c224f7bcdc6acc169f68c8"}
@@ -1722,7 +1722,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "f5e18a1e7f4b3bc5ee8fc0844189f8f1ef534c709cacc9c0534ec5fb25193576"
+      "key": "6508fba2f503efbf332c692948bd1d6cb457899ff6f2e430431ba882c430a778"
     }
   ]
 }
