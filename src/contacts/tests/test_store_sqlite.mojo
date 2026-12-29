@@ -33,7 +33,6 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
-from db.blocking import db_blocking_execute
 from db_sqlite import SqliteDatabase
 from proto_codec import decode_json
 from contacts_proto.contacts import BookKind, Card
@@ -80,8 +79,10 @@ def _uid_card(uid: StaticString, full: StaticString) raises -> Card:
 def _store() raises -> Store:
     var db = SqliteDatabase(String(":memory:"))
     var ddl = sqlite_schema()
+    var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
     for i in range(len(ddl)):
-        _ = db_blocking_execute(db, ddl[i], List[DbValue]())
+        _ = db.execute[Rt](reactor, ddl[i], List[DbValue]())
     return Store(db^)
 
 

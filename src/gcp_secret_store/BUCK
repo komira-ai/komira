@@ -1,9 +1,9 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
-# The resolve seam over GCP Secret Manager: `GcpSecretManagerStore`, a
-# secret_store `SecretStore` (AccessSecretVersion, its payload's
-# CRC32C required and checked) over the generated gcp_secretmanager
-# `SecretManagerServiceClient` it is given, the handle grammar
+# The resolve seam over GCP Secret Manager: `GcpSecretManagerStore`
+# (AccessSecretVersion, its payload's CRC32C required and checked, sent on
+# the reactor its caller passes; it starts no runtime) over the generated
+# gcp_secretmanager `SecretManagerServiceClient` it is given, the handle grammar
 # (`parse_gcp_secret_ref`) and `crc32c`. Hand-written; it reads no
 # environment. It has no write verb, so a resolve-only closure
 # holds no writer.
@@ -14,7 +14,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # its refusals, never quoting the handle; CRC32C against published values; a resolve's request line for
 # `latest` and for a version number; a payload decoded; a checksum mismatch,
 # an answer with no checksum and an answer with no payload raised; an error
-# answer raised naming the handle without the body's canary.
+# answer raised naming the handle without the body's canary; a resolve from a
+# task on WorkStealingRuntime ending with the value, no NestedRuntimeError.
 #
 # No test here talks to the service.
 mojo_library(

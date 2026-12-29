@@ -72,7 +72,6 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue, MigrationRunner
-from db.blocking import db_blocking_execute, db_blocking_query
 from db_sqlite import SqliteDatabase
 from login_tokens import TokenEntropy
 
@@ -178,11 +177,11 @@ def _issue(
     return store.issue[Rt](reactor, e, email, purpose, T0)
 
 
-def _codes(mut store: Store) raises -> String:
+def _codes(mut store: Store, mut reactor: Reactor[Rt.Sink]) raises -> String:
     """Every email_code row, one per line, by hash:
     `hash email purpose status attempts expires_at created_at`."""
-    var rows = db_blocking_query(
-        store.database(),
+    var rows = store.database().query[Rt](
+        reactor,
         String(
             "SELECT code_hash, email, purpose, status, attempts, expires_at, created_at FROM email_code"
             " ORDER BY code_hash"
@@ -199,15 +198,15 @@ def _codes(mut store: Store) raises -> String:
     return out^
 
 
-def _status_of_only_row(mut store: Store) raises -> Int64:
-    var rows = db_blocking_query(store.database(), String("SELECT status FROM email_code"), List[DbValue]())
+def _status_of_only_row(mut store: Store, mut reactor: Reactor[Rt.Sink]) raises -> Int64:
+    var rows = store.database().query[Rt](reactor, String("SELECT status FROM email_code"), List[DbValue]())
     assert_equal(rows.__len__(), 1, "one code row")
     return rows.row(0).get_int8(0)
 
 
-def _count(mut store: Store, table: StaticString) raises -> Int:
-    var rows = db_blocking_query(
-        store.database(), String("SELECT COUNT(*) FROM ") + String(table), List[DbValue]()
+def _count(mut store: Store, mut reactor: Reactor[Rt.Sink], table: StaticString) raises -> Int:
+    var rows = store.database().query[Rt](
+        reactor, String("SELECT COUNT(*) FROM ") + String(table), List[DbValue]()
     )
     return Int(rows.row(0).get_int8(0))
 
@@ -222,8 +221,8 @@ def test_migration_chain_applies_once() raises:
     assert_equal(runner.run[Rt](reactor, steps), len(steps), "every step applies on an empty database")
     assert_equal(runner.run[Rt](reactor, steps), 0, "a second run applies nothing")
     assert_equal(runner.current_version[Rt](reactor), len(steps))
-    var rows = db_blocking_query(
-        runner.db(),
+    var rows = runner.db().query[Rt](
+        reactor,
         String(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
             " AND name != '_komira_email_code_migrations' ORDER BY name"
@@ -244,7 +243,7 @@ def test_migration_chain_applies_once() raises:
     _ = _issue(store, reactor, "123456", "ann@example.com", _verify())
     store.mark_verified[Rt](reactor, "ann@example.com", T0)
     var again = Store(migrate[Rt, SqliteDatabase](store^.into_database(), reactor), _key())
-    assert_equal(_count(again, "email_code"), 1, "a re-run keeps the codes")
+    assert_equal(_count(again, reactor, "email_code"), 1, "a re-run keeps the codes")
     assert_true(again.is_verified[Rt](reactor, "ann@example.com"), "a re-run keeps the markers")
 
 
@@ -256,7 +255,7 @@ def test_issue_stores_only_the_hash() raises:
     assert_equal(code, "042317", "the code is the drawn digits, leading zero kept")
     assert_equal(EMAIL_CODE_LIFETIME_US, Int64(600_000_000), "a code lasts 10 minutes")
     assert_equal(
-        _codes(store),
+        _codes(store, reactor),
         String(ANN_VERIFY_042317)
         + " ann@example.com 0 "
         + String(CODE_PENDING)
@@ -267,7 +266,7 @@ def test_issue_stores_only_the_hash() raises:
         + "\n",
         "one row: the keyed hash, the normalized email, verify, pending, no attempts, expiry 10 minutes on",
     )
-    assert_false("042317" in _codes(store), "no column holds the plaintext code")
+    assert_false("042317" in _codes(store, reactor), "no column holds the plaintext code")
 
 
 def test_used_once() raises:
@@ -276,9 +275,9 @@ def test_used_once() raises:
     ref reactor = rt.reactor()
     var code = _issue(store, reactor, "654321", "me@example.com", _sign_in())
     assert_true(store.redeem[Rt](reactor, "me@example.com", _sign_in(), code, T1), "the first redeem wins")
-    assert_equal(_status_of_only_row(store), CODE_USED)
+    assert_equal(_status_of_only_row(store, reactor), CODE_USED)
     assert_false(store.redeem[Rt](reactor, "me@example.com", _sign_in(), code, T1), "a second redeem is refused")
-    assert_equal(_status_of_only_row(store), CODE_USED)
+    assert_equal(_status_of_only_row(store, reactor), CODE_USED)
 
 
 def test_ten_minute_expiry() raises:
@@ -291,7 +290,7 @@ def test_ten_minute_expiry() raises:
     assert_false(
         store.redeem[Rt](reactor, "x@example.com", _sign_in(), code, expires_at + 1), "refused after expires_at"
     )
-    assert_equal(_status_of_only_row(store), CODE_PENDING, "an expired redeem writes nothing")
+    assert_equal(_status_of_only_row(store, reactor), CODE_PENDING, "an expired redeem writes nothing")
 
     var fresh = _store()
     var late = _issue(fresh, reactor, "222222", "x@example.com", _sign_in())
@@ -309,7 +308,7 @@ def test_verify_code_refused_for_sign_in() raises:
     assert_false(
         store.redeem[Rt](reactor, "user@example.com", _sign_in(), verify, T1), "a verify code never signs in"
     )
-    assert_equal(_status_of_only_row(store), CODE_PENDING, "the refused redeem did not use it")
+    assert_equal(_status_of_only_row(store, reactor), CODE_PENDING, "the refused redeem did not use it")
     assert_true(store.redeem[Rt](reactor, "user@example.com", _verify(), verify, T1), "it still verifies")
     assert_false(store.is_verified[Rt](reactor, "user@example.com"), "a redeem alone does not mark the email")
     store.mark_verified[Rt](reactor, "user@example.com", T1)
@@ -329,7 +328,7 @@ def test_code_bound_to_its_email() raises:
     ref reactor = rt.reactor()
     var code = _issue(store, reactor, "555555", "alice@example.com", _verify())
     assert_false(store.redeem[Rt](reactor, "bob@example.com", _verify(), code, T1), "another email is refused")
-    assert_equal(_status_of_only_row(store), CODE_PENDING)
+    assert_equal(_status_of_only_row(store, reactor), CODE_PENDING)
     assert_true(
         store.redeem[Rt](reactor, " Alice@EXAMPLE.com\t", _verify(), code, T1),
         "the same email in another case and with whitespace redeems",
@@ -346,14 +345,14 @@ def test_wrong_or_unknown_code_refused() raises:
     assert_false(store.redeem[Rt](reactor, "a@example.com", _verify(), "", T1), "an empty code")
     assert_false(store.redeem[Rt](reactor, "", _verify(), code, T1), "an empty email")
     assert_false(store.redeem[Rt](reactor, " \t ", _verify(), code, T1), "an all-whitespace email")
-    assert_equal(_status_of_only_row(store), CODE_PENDING)
+    assert_equal(_status_of_only_row(store, reactor), CODE_PENDING)
     assert_true(store.redeem[Rt](reactor, "a@example.com", _verify(), code, T1), "the right code still redeems")
 
 
-def _statuses(mut store: Store) raises -> String:
+def _statuses(mut store: Store, mut reactor: Reactor[Rt.Sink]) raises -> String:
     """`email purpose status attempts` of every code, in insertion order."""
-    var rows = db_blocking_query(
-        store.database(),
+    var rows = store.database().query[Rt](
+        reactor,
         String("SELECT email, purpose, status, attempts FROM email_code ORDER BY created_at, rowid"),
         List[DbValue](),
     )
@@ -383,7 +382,7 @@ def test_new_code_voids_the_earlier_one() raises:
     var other = _issue(store, reactor, "400000", "b@example.com", _sign_in())
     var second = _issue(store, reactor, "200000", "A@example.com", _sign_in())
     assert_equal(
-        _statuses(store),
+        _statuses(store, reactor),
         String("a@example.com 1 ")
         + String(CODE_VOID)
         + " 0\na@example.com 0 0 0\nb@example.com 1 0 0\na@example.com 1 0 0\n",
@@ -417,7 +416,7 @@ def test_attempt_limit() raises:
     assert_false(other.redeem[Rt](reactor, "a@example.com", _verify(), live, T1), "void after five attempts")
     assert_false(other.redeem[Rt](reactor, "A@example.com", _verify(), live, T1))
     assert_equal(
-        _statuses(other),
+        _statuses(other, reactor),
         String("a@example.com 0 0 5\na@example.com 1 0 0\nb@example.com 0 0 0\n"),
         "attempts stop at the limit and count only against the guessed email and purpose",
     )
@@ -428,25 +427,25 @@ def test_attempt_limit() raises:
     # out of attempts is refused even when a sibling's attempt is claimed.
     var twin = _store()
     var spent = _issue(twin, reactor, "818181", "d@example.com", _verify())
-    _ = db_blocking_execute(
-        twin.database(),
+    _ = twin.database().execute[Rt](
+        reactor,
         String(
             "INSERT INTO email_code (code_hash, email, purpose, status, attempts, expires_at, created_at)"
             " VALUES ('sibling', 'd@example.com', 0, 0, 3, ?1, ?2)"
         ),
         _times(T0 + EMAIL_CODE_LIFETIME_US, T0),
     )
-    _ = db_blocking_execute(
-        twin.database(), String("UPDATE email_code SET attempts = 5 WHERE code_hash != 'sibling'"), List[DbValue]()
+    _ = twin.database().execute[Rt](
+        reactor, String("UPDATE email_code SET attempts = 5 WHERE code_hash != 'sibling'"), List[DbValue]()
     )
     assert_false(twin.redeem[Rt](reactor, "d@example.com", _verify(), spent, T1), "its own count is checked")
-    assert_equal(_statuses(twin), String("d@example.com 0 0 5\nd@example.com 0 0 4\n"))
+    assert_equal(_statuses(twin, reactor), String("d@example.com 0 0 5\nd@example.com 0 0 4\n"))
 
     # An expired code takes no attempts.
     var late = _store()
     _ = _issue(late, reactor, "777777", "c@example.com", _verify())
     assert_false(late.redeem[Rt](reactor, "c@example.com", _verify(), "000000", T0 + EMAIL_CODE_LIFETIME_US))
-    assert_equal(_statuses(late), String("c@example.com 0 0 0\n"))
+    assert_equal(_statuses(late, reactor), String("c@example.com 0 0 0\n"))
 
 
 def test_hash_key_binds_the_table() raises:
@@ -469,7 +468,7 @@ def test_same_digits_under_another_purpose_or_email() raises:
     assert_equal(_issue(store, reactor, "777777", "a@example.com", _verify()), "777777")
     assert_equal(_issue(store, reactor, "777777", "a@example.com", _sign_in()), "777777")
     assert_equal(_issue(store, reactor, "777777", "b@example.com", _verify()), "777777")
-    assert_equal(_count(store, "email_code"), 3)
+    assert_equal(_count(store, reactor, "email_code"), 3)
     assert_true(store.redeem[Rt](reactor, "a@example.com", _sign_in(), "777777", T1))
     assert_true(store.redeem[Rt](reactor, "b@example.com", _verify(), "777777", T1))
     assert_true(store.redeem[Rt](reactor, "a@example.com", _verify(), "777777", T1))
@@ -484,7 +483,7 @@ def test_held_hash_draws_again() raises:
     var second = store.issue[Rt](reactor, e, "Ann@example.com", _verify(), T1)
     assert_equal(second, "900001", "the digits a void code holds are drawn again")
     assert_equal(e.next, 12, "two codes drawn")
-    assert_equal(_count(store, "email_code"), 2)
+    assert_equal(_count(store, reactor, "email_code"), 2)
     assert_false(store.redeem[Rt](reactor, "ann@example.com", _verify(), first, T1), "the earlier code is void")
     assert_true(store.redeem[Rt](reactor, "ann@example.com", _verify(), second, T1))
 
@@ -511,8 +510,8 @@ def test_no_free_code_after_every_draw() raises:
         got = String(err)
     assert_equal(got, String(ERR_NO_FREE_CODE))
     assert_equal(e.next, 6 * CODE_DRAW_ATTEMPTS, "it drew CODE_DRAW_ATTEMPTS codes")
-    assert_equal(_count(store, "email_code"), 1, "nothing new was written")
-    assert_equal(_status_of_only_row(store), CODE_PENDING, "the earlier code was not voided")
+    assert_equal(_count(store, reactor, "email_code"), 1, "nothing new was written")
+    assert_equal(_status_of_only_row(store, reactor), CODE_PENDING, "the earlier code was not voided")
 
 
 def test_empty_email_refused() raises:
@@ -535,8 +534,8 @@ def test_empty_email_refused() raises:
             marked = String(err)
         assert_equal(marked, String(ERR_EMPTY_EMAIL))
         assert_false(store.is_verified[Rt](reactor, email))
-    assert_equal(_count(store, "email_code"), 0)
-    assert_equal(_count(store, "email_verified"), 0)
+    assert_equal(_count(store, reactor, "email_code"), 0)
+    assert_equal(_count(store, reactor, "email_verified"), 0)
 
 
 def test_failed_draw_writes_nothing() raises:
@@ -550,7 +549,7 @@ def test_failed_draw_writes_nothing() raises:
     except err:
         got = String(err)
     assert_equal(got, String(SCRIPT_EXHAUSTED))
-    assert_equal(_count(store, "email_code"), 0)
+    assert_equal(_count(store, reactor, "email_code"), 0)
 
     # A failed draw for a second code leaves the first one live.
     var code = _issue(store, reactor, "123456", "ann@example.com", _verify())
@@ -561,13 +560,13 @@ def test_failed_draw_writes_nothing() raises:
     except err:
         got = String(err)
     assert_equal(got, String(SCRIPT_EXHAUSTED))
-    assert_equal(_status_of_only_row(store), CODE_PENDING, "the rolled-back issue voided nothing")
+    assert_equal(_status_of_only_row(store, reactor), CODE_PENDING, "the rolled-back issue voided nothing")
     assert_true(store.redeem[Rt](reactor, "ann@example.com", _verify(), code, T1))
 
 
-def _verified_rows(mut store: Store) raises -> String:
-    var rows = db_blocking_query(
-        store.database(), String("SELECT email, verified_at FROM email_verified ORDER BY email"), List[DbValue]()
+def _verified_rows(mut store: Store, mut reactor: Reactor[Rt.Sink]) raises -> String:
+    var rows = store.database().query[Rt](
+        reactor, String("SELECT email, verified_at FROM email_verified ORDER BY email"), List[DbValue]()
     )
     var out = String()
     for i in range(rows.__len__()):
@@ -583,11 +582,11 @@ def test_marker_idempotent() raises:
     store.mark_verified[Rt](reactor, " New@Example.com", T0)
     assert_true(store.is_verified[Rt](reactor, "new@example.com"), "verified under the normalized email")
     assert_true(store.is_verified[Rt](reactor, "NEW@EXAMPLE.COM"))
-    assert_equal(_verified_rows(store), String("new@example.com ") + String(T0) + "\n")
+    assert_equal(_verified_rows(store, reactor), String("new@example.com ") + String(T0) + "\n")
     store.mark_verified[Rt](reactor, "new@example.com", T1)
     assert_true(store.is_verified[Rt](reactor, "new@example.com"), "a second mark keeps it verified")
     assert_equal(
-        _verified_rows(store), String("new@example.com ") + String(T1) + "\n", "one row, verified_at moved"
+        _verified_rows(store, reactor), String("new@example.com ") + String(T1) + "\n", "one row, verified_at moved"
     )
     assert_false(store.is_verified[Rt](reactor, "other@example.com"), "another email stays unverified")
 

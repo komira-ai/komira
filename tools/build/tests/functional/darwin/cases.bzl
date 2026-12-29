@@ -1,6 +1,7 @@
 """Load-time cases of `darwin_properties_refusal` (run by tools/build/tests/functional/darwin/BUCK)."""
 
-load("@komira//tools/build/platforms:defs.bzl", "DARWIN_LOCAL_HOST", "darwin_local_hosts_refusal", "darwin_properties_refusal", "darwin_toolchain_hosts", "tool_exec_row")
+load("@komira//tools/build/mojo:access.bzl", "access_refusal", "loopback_key_refusal")
+load("@komira//tools/build/platforms:defs.bzl", "DARWIN_LOCAL_HOST", "darwin_local_hosts_refusal", "darwin_loopback_properties", "darwin_properties_refusal", "darwin_toolchain_hosts", "tool_exec_row")
 load("@komira//tools/build/platforms:with_buildrules.bzl", "extra_platform_kinds", "first_platform_refusal")
 
 # Load-time cases of `darwin_properties_refusal`: a macOS property set is
@@ -18,6 +19,38 @@ _CASES = [
     ({"pool": "macos"}, ["26.5-"], True),
     # Regression pin: the local sentinel has no `-`, so it is no identity and a worker set cannot list it.
     ({"pool": "macos"}, [DARWIN_LOCAL_HOST], True),
+]
+
+# (access, refused?): `access` of a Mojo library (tools/build/mojo/access.bzl).
+_ACCESS_CASES = [
+    ([], False),
+    (["loopback"], False),
+    (["loopback", "loopback"], True),
+    (["mount"], True),
+    (["Loopback"], True),
+    ("loopback", True),
+]
+
+# (execution mode, `[komira_re] darwin_arm64_loopback_properties`, refused?):
+# a library asking for `loopback` built for macOS.
+_LOOPBACK_KEY_CASES = [
+    ("remote", "net=loopback", False),
+    ("remote", "", True),
+    ("remote", "  ", True),
+    ("local", "", False),
+]
+
+# (macOS workers' set, loopback pairs) -> (the loopback platform's set, refused?).
+_LOOPBACK_PROPERTY_CASES = [
+    ({"pool": "macos"}, {"net": "loopback"}, ({"net": "loopback", "pool": "macos"}, False)),
+    ({"pool": "macos"}, {"net": "loopback", "x": "1"}, ({"net": "loopback", "pool": "macos", "x": "1"}, False)),
+    # No pairs, or no macOS workers: no such platform, and nothing refused.
+    ({"pool": "macos"}, None, (None, False)),
+    ({"pool": "macos"}, {}, (None, False)),
+    (None, {"net": "loopback"}, (None, False)),
+    # The pairs only add: one that names a key of the workers' set is refused.
+    ({"pool": "macos"}, {"pool": "other"}, (None, True)),
+    ({"pool": "macos"}, {"net": "loopback", "pool": "macos"}, (None, True)),
 ]
 
 # (hosts, local_execution) -> refused? The toolchain rule's guard.
@@ -85,6 +118,21 @@ _EXTRA_CASES = [
 ]
 
 def darwin_properties_cases():
+    for access, refused in _ACCESS_CASES:
+        got = access_refusal("//x:y", access)
+        if (got != None) != refused:
+            fail("access_refusal({}) = {}, expected {}".format(repr(access), repr(got), "a refusal" if refused else "None"))
+
+    for mode, value, refused in _LOOPBACK_KEY_CASES:
+        got = loopback_key_refusal("//x:y", mode, value)
+        if (got != "") != refused:
+            fail("loopback_key_refusal({}, {}) = {}, expected {}".format(repr(mode), repr(value), repr(got), "a refusal" if refused else "\"\""))
+
+    for darwin, loopback, want in _LOOPBACK_PROPERTY_CASES:
+        props, refusal = darwin_loopback_properties(darwin, loopback)
+        if (props, refusal != None) != want:
+            fail("darwin_loopback_properties({}, {}) = {}, expected {}".format(repr(darwin), repr(loopback), repr((props, refusal)), repr(want)))
+
     for mode, host_name, want in _TOOL_EXEC_CASES:
         got = tool_exec_row(mode, host_name)
         if got != want:
