@@ -77,10 +77,13 @@ struct _ProbeMiddleware(Movable, Deinitable, Middleware):
     def __init__(out self, short_circuit: Bool):
         self._short_circuit = short_circuit
 
-    def before(
+    def before[
+        RT: Runtime
+    ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         if self._short_circuit:
             var r = HttpResponse(status=Int32(401))

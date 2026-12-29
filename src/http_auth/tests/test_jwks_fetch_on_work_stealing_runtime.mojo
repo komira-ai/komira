@@ -5,10 +5,11 @@
 #
 # A worker thread of WorkStealingRuntime is marked as one that drives a
 # runtime, so building a runtime on it raises NestedRuntimeError
-# (async_rt/runtime/nested_runtime.mojo). A fetch that started a private
-# runtime of its own could therefore never run in a task there. This test
-# fetches a JWK Set from a task on that runtime, and the fetch must reach the
-# issuer and bring back its answer.
+# (async_rt/runtime/nested_runtime.mojo). A worker refuses only the building
+# of a runtime: the task builds a plain Reactor (not a runtime) in its step,
+# drives it, and passes it to the fetch, which runs on the reactor its caller
+# passes in. This test fetches a JWK Set from a task on that runtime, and the
+# fetch must reach the issuer and bring back its answer.
 #
 # The issuer is a TLS server on 127.0.0.1 at a port the kernel picks, run on
 # the test's own thread (not a worker) after the task is spawned: it serves
@@ -23,8 +24,11 @@
 # =============================================================================
 
 from std.pathlib import Path
+from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE, Reactor
 from async_rt.reactor.socket_setup import inet_loopback_be
 from async_rt.runtime.tcp_stream import TcpListener, TcpStream
 from async_rt.work_stealing.runtime import (
@@ -54,6 +58,12 @@ comptime _FIXTURES = "src/http_core/tests/fixtures/tls/"
 # The server's waits spin on non-blocking calls; this bounds each one.
 comptime _SPIN_CAP = 1 << 26
 comptime _JWKS = '{"keys":[]}'
+
+
+def _reactor() raises -> Reactor[NoopSink]:
+    comptime if CompilationTarget.is_linux():
+        return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_EPOLL)
+    return Reactor[NoopSink](NoopSink(_placeholder=UInt8(0)), BACKEND_KQUEUE)
 
 
 def _fixture(name: String) raises -> String:
@@ -94,7 +104,13 @@ struct _FetchTask(StealableTask):
     def step(mut self, mut io: StepIo) -> TaskStep[JwksFetchResult]:
         try:
             var fetcher = HttpsJwksFetcher(_test_ca)
-            return TaskStep[JwksFetchResult].done(fetcher.fetch(self.url))
+            # The reactor is a local of the step: a task holds no Reactor.
+            var reactor = _reactor()
+            return TaskStep[JwksFetchResult].done(
+                fetcher.fetch[WorkStealingRuntime[_FetchTask]](
+                    self.url, reactor
+                )
+            )
         except e:
             return TaskStep[JwksFetchResult].error(String(e))
 
@@ -179,7 +195,7 @@ def _serve_one(listener: TcpListener) raises -> String:
     _ = conn.shutdown()
     _ = conn^
     _ = socket^
-    return String(head[0 : head.find("\r\n")])
+    return String(head[byte = 0 : head.find("\r\n")])
 
 
 # -----------------------------------------------------------------------------
