@@ -21,7 +21,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # reading a canned reply (and, for the COPY input, sending its COPY) over an
 # in-process TLS session on a socketpair (with http_core's throwaway test
 # certificate), and sessions with and without TLS
-# against a fake server in a forked child on a loopback port.
+# against a fake server in a forked child on a loopback port, among them a
+# PgPool opened on its caller's reactor from a task of WorkStealingRuntime.
 
 # http_core's throwaway leaf certificate and key, for the tests that run a TLS
 # session in process.
@@ -43,6 +44,7 @@ mojo_library(
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     deps = [
         "//src/async_rt:async_rt",
+        "//src/containers:containers",
         "//src/crypto:crypto",
         "//src/db:db",
         "//src/encoding:encoding",
@@ -62,6 +64,7 @@ mojo_library(
         "tests/test_pg_driver_mappers.mojo",
         "tests/test_pg_listen.mojo",
         "tests/test_pg_plaintext.mojo",
+        "tests/test_pg_pool_caller_reactor.mojo",
         "tests/test_pg_pool_lease.mojo",
         "tests/test_pg_query_op_poll.mojo",
         "tests/test_pg_session.mojo",

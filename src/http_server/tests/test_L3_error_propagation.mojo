@@ -17,6 +17,10 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.codec import HttpMethod, HttpRequest, HttpResponse
 from http_server.middleware import (
     ErrorMappingMiddleware,
@@ -26,6 +30,9 @@ from http_server.middleware import (
     RequestContext,
     TracingMiddleware,
 )
+
+
+comptime _Rt = BlockingRuntime[NoopSink]
 
 
 # -----------------------------------------------------------------------------
@@ -48,10 +55,13 @@ struct RaisingMiddleware(Middleware, Movable, Deinitable):
     def new() -> RaisingMiddleware:
         return RaisingMiddleware(calls_before=0)
 
-    def before(
+    def before[
+        RT: Runtime
+    ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         self.calls_before = self.calls_before + 1
         raise Error("simulated handler error: <script>pwn</script>")
@@ -80,8 +90,10 @@ def test_error_from_user_mw_maps_to_500() raises:
     var chain = MiddlewareChain.default()
     var req = _make_get_request(String("/handler"))
     var raising = RaisingMiddleware.new()
-    var outcome = chain.run_with_user_mw[RaisingMiddleware](
-        req^, _canned_200(), raising
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var outcome = chain.run_with_user_mw[RaisingMiddleware, _Rt](
+        req^, _canned_200(), raising, reactor
     )
     assert_equal(Int(outcome.response.status), 500)
     assert_true(outcome.short_circuited)
@@ -101,8 +113,10 @@ def test_error_response_body_is_static() raises:
     var chain = MiddlewareChain.default()
     var req = _make_get_request(String("/handler"))
     var raising = RaisingMiddleware.new()
-    var outcome = chain.run_with_user_mw[RaisingMiddleware](
-        req^, _canned_200(), raising
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var outcome = chain.run_with_user_mw[RaisingMiddleware, _Rt](
+        req^, _canned_200(), raising, reactor
     )
     var body = String("")
     var i = 0
@@ -123,8 +137,10 @@ def test_after_chain_still_runs_on_error() raises:
     var chain = MiddlewareChain.default()
     var req = _make_get_request(String("/handler"))
     var raising = RaisingMiddleware.new()
-    var _outcome = chain.run_with_user_mw[RaisingMiddleware](
-        req^, _canned_200(), raising
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var _outcome = chain.run_with_user_mw[RaisingMiddleware, _Rt](
+        req^, _canned_200(), raising, reactor
     )
     ref logging_opt = chain.logging_ref()
     assert_true(Bool(logging_opt))
@@ -141,8 +157,10 @@ def test_error_mapper_captures_diagnostic_log() raises:
     var chain = MiddlewareChain.default()
     var req = _make_get_request(String("/handler"))
     var raising = RaisingMiddleware.new()
-    var _outcome = chain.run_with_user_mw[RaisingMiddleware](
-        req^, _canned_200(), raising
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var _outcome = chain.run_with_user_mw[RaisingMiddleware, _Rt](
+        req^, _canned_200(), raising, reactor
     )
     ref em_opt = chain.error_mapper_ref()
     assert_true(Bool(em_opt))
@@ -166,8 +184,10 @@ def test_chain_without_error_mapper_still_attributes() raises:
     # No error_mapper, no other middlewares.
     var req = _make_get_request(String("/x"))
     var raising = RaisingMiddleware.new()
-    var outcome = chain.run_with_user_mw[RaisingMiddleware](
-        req^, _canned_200(), raising
+    var rt = _Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var outcome = chain.run_with_user_mw[RaisingMiddleware, _Rt](
+        req^, _canned_200(), raising, reactor
     )
     assert_equal(Int(outcome.response.status), 500)
     assert_true(outcome.short_circuited)

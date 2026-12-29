@@ -33,6 +33,8 @@
 # is at the call site — see `chain.run_with_user_mw[MyMiddleware](...)`).
 # =============================================================================
 
+from async_rt.reactor.reactor import Reactor
+from async_rt.runtime.runtime_trait import Runtime
 from http_core.codec.types import HttpRequest, HttpResponse, status_text
 from http_server.middleware.cors import CorsMiddleware
 from http_server.middleware.error_mapper import ErrorMappingMiddleware
@@ -86,7 +88,9 @@ struct MiddlewareChain(Movable, Deinitable):
         var outcome = chain.run_with_canned(req^, canned_response_bytes)
 
         # User extension — parametric Middleware conformer:
-        var outcome = chain.run_with_user_mw[MyMW](req^, my_mw)
+        var outcome = chain.run_with_user_mw[MyMW, RT](
+            req^, fallback^, my_mw, reactor
+        )
 
     The 4 builtins are Optional-wrapped so the chain works with any
     subset enabled. ErrorMappingMiddleware is conventionally always
@@ -213,24 +217,28 @@ struct MiddlewareChain(Movable, Deinitable):
     # --------------------------------------------------------------------------
 
     def run_with_user_mw[
-        M: Middleware
+        M: Middleware, RT: Runtime
     ](
         mut self,
         var req: HttpRequest,
         var fallback: HttpResponse,
         mut user_mw: M,
+        mut reactor: Reactor[RT.Sink],
     ) -> ChainOutcome:
         """Drive the chain with ONE additional user-Middleware conformer
         at the innermost layer (closest to the handler).
 
         The user middleware's `before` is the last `before` invoked
         before the canned response (which acts as the "handler" stand-in);
-        its `after` is the first `after` invoked after the handler.
+        its `after` is the first `after` invoked after the handler. The
+        caller's `reactor` is passed to the user middleware's `before`.
 
         Errors from the user middleware are caught by the chain's
         ErrorMappingMiddleware.
         """
-        return _drive_chain_user_mw[M](self, req^, fallback^, user_mw)
+        return _drive_chain_user_mw[M, RT](
+            self, req^, fallback^, user_mw, reactor
+        )
 
     # --------------------------------------------------------------------------
     # legs — the building blocks for driving the chain
@@ -245,13 +253,14 @@ struct MiddlewareChain(Movable, Deinitable):
     # --------------------------------------------------------------------------
 
     def run_before_legs[
-        M: Middleware
+        M: Middleware, RT: Runtime
     ](
         mut self,
         mut req: HttpRequest,
         mut ctx: RequestContext,
         mut user_mw: M,
         mut user_before_ran: Bool,
+        mut reactor: Reactor[RT.Sink],
     ) raises -> Optional[HttpResponse]:
         """Run the `before` legs in outer→inner order:
             CORS.before → Tracing.before → Logging.before → user_mw.before.
@@ -268,7 +277,9 @@ struct MiddlewareChain(Movable, Deinitable):
         stamp their fields) and sets `user_before_ran = True` IFF the innermost
         user/auth `before` actually executed (i.e. no OUTER leg short-circuited
         first) — the caller gates `run_after_legs`' user `after` on it for a
-        precise symmetric before/after pairing. May `raises` — the caller's
+        precise symmetric before/after pairing. `reactor` is the serve
+        round's reactor; it goes to the user middleware's `before` and to no
+        other leg. May `raises` — the caller's
         ErrorMapper try catches it.
 
         The ErrorMapper is NOT run here (it is the outermost try in the
@@ -296,7 +307,7 @@ struct MiddlewareChain(Movable, Deinitable):
         # Innermost: the user / auth middleware. Its `before` sets
         # `ctx.principal` (continue) OR short-circuits 401.
         user_before_ran = True
-        var ur = user_mw.before(req, ctx)
+        var ur = user_mw.before[RT](req, ctx, reactor)
         if ur:
             ctx.short_circuit = True
             return ur^
@@ -468,12 +479,13 @@ def _drive_chain_canned(
 
 
 def _drive_chain_user_mw[
-    M: Middleware
+    M: Middleware, RT: Runtime
 ](
     mut chain: MiddlewareChain,
     var req: HttpRequest,
     var fallback: HttpResponse,
     mut user_mw: M,
+    mut reactor: Reactor[RT.Sink],
 ) -> ChainOutcome:
     """Drive the chain with a user Middleware at the innermost position.
 
@@ -512,7 +524,7 @@ def _drive_chain_user_mw[
         if not ctx.short_circuit:
             # User middleware - innermost layer.
             user_before_ran = True
-            var ur = user_mw.before(req, ctx)
+            var ur = user_mw.before[RT](req, ctx, reactor)
             if ur:
                 response = ur.take()
                 ctx.short_circuit = True
