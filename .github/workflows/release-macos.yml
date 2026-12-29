@@ -51,7 +51,8 @@
 # hand) skips that job, and a waiting run a newer push replaced never starts.
 #
 # It needs the repository variables FARM_DARWIN_ARM64_PROPERTIES and FARM_DARWIN_MACOS_HOSTS (and may
-# take FARM_MACOS_LIBRARY_DIRS), docs/ci.md; without them the step after the connection fails the job
+# take FARM_MACOS_LIBRARY_DIRS, and FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES, without which a library
+# that asks for Unix sockets fails analysis naming its key), docs/ci.md; without them the step after the connection fails the job
 # and says so, instead of building on the runner.
 #
 # The job holds `contents: read` and the `id-token: write` that the farm connection exchanges for the
@@ -103,6 +104,7 @@ jobs:
           darwin-properties: ${{ vars.FARM_DARWIN_ARM64_PROPERTIES }}
           darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}
           macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}
+          darwin-loopback-properties: ${{ vars.FARM_DARWIN_ARM64_LOOPBACK_PROPERTIES }}
           tls: ${{ vars.FARM_TLS || 'false' }}
           # writes x-kbf-qos: batch, a header the farm does not read today (docs/ci.md, Priority)
           farm-qos: batch

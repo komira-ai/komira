@@ -61,7 +61,6 @@ PACKAGES = {
     "hashing": "0.1.0",
     "host_probe": "0.1.0",
     "http_core": "0.1.0",
-    "http_server": "0.1.0",
     "identity_token": "0.1.0",
     "job_report_proto": "0.1.0",
     "jose": "0.1.0",

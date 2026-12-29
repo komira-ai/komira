@@ -31,12 +31,13 @@ grep -c '^| \[`[a-z0-9_]*`\](../src/[a-z0-9_]*/) | none |' release/UNPUBLISHED.m
 | test-only | it exists only to test or benchmark komira itself; nobody would depend on it |
 | internal | it belongs to a hosted service and is not meant to be a public package |
 | native dependency pending | it owns C, or links a vendored library, through a native shared library; a mopm package declares its native code as a static archive, and that move is not made yet |
+| build option pending | its tests need an option of komira's `mojo_library` that buildrules' `mojo_package`, which builds a package, does not take yet |
 | renamed or superseded | another library replaces it |
 | depends on an unpublished library | its own sources and README are ready, and it imports a library that is not published (named in the detail) |
 | none | nothing holds it back: every library it imports is published and its README has examples |
 
 A library is given the first reason of this order that applies to it: test-only, native dependency
-pending, no README example, depends on an unpublished library, none. The imports counted are those of
+pending, build option pending, no README example, depends on an unpublished library, none. The imports counted are those of
 the library's own sources, not of its tests, docstrings or comments. "internal" and "renamed or
 superseded" are read from the code by hand, and no library has either today. In the detail of a
 "depends on an unpublished library" row, only library names are in backticks.
@@ -48,14 +49,14 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`agg`](../src/agg/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`agg_api`](../src/agg_api/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`apns`](../src/apns/) | depends on an unpublished library | imports `http_client`, `push_provider` |
-| [`app_entry`](../src/app_entry/) | depends on an unpublished library | imports `aws_lambda_http` |
+| [`app_entry`](../src/app_entry/) | depends on an unpublished library | imports `aws_lambda_http`, `http_server` |
 | [`app_framework`](../src/app_framework/) | depends on an unpublished library | imports `authz_live`, `http_auth` |
 | [`app_record`](../src/app_record/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`app_registry`](../src/app_registry/) | none | every library it imports is published, and its README.md holds 3 examples |
-| [`app_registry_http`](../src/app_registry_http/) | depends on an unpublished library | imports `app_framework`, `app_registry`, `authz_live`, `http_auth` |
+| [`app_registry_http`](../src/app_registry_http/) | depends on an unpublished library | imports `app_framework`, `app_registry`, `authz_live`, `http_auth`, `http_server` |
 | [`arrow_ipc`](../src/arrow_ipc/) | none | every library it imports is published, and its README.md holds 2 examples |
-| [`authz_api`](../src/authz_api/) | none | every library it imports is published, and its README.md holds 2 examples |
-| [`authz_live`](../src/authz_live/) | depends on an unpublished library | imports `authz_api` |
+| [`authz_api`](../src/authz_api/) | depends on an unpublished library | imports `http_server` |
+| [`authz_live`](../src/authz_live/) | depends on an unpublished library | imports `authz_api`, `http_server` |
 | [`avro`](../src/avro/) | depends on an unpublished library | imports `fs`, `row_format` |
 | [`aws_apigatewayv2`](../src/aws_apigatewayv2/) | depends on an unpublished library | imports `aws_core`, `http_client`; its client is generated at build time by the AWS client generator |
 | [`aws_core`](../src/aws_core/) | depends on an unpublished library | imports `http_client` |
@@ -66,7 +67,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`aws_ecs`](../src/aws_ecs/) | depends on an unpublished library | imports `aws_core`, `http_client`; its client is generated at build time by the AWS client generator |
 | [`aws_iam`](../src/aws_iam/) | depends on an unpublished library | imports `aws_core`, `http_client`; its client is generated at build time by the AWS client generator |
 | [`aws_lambda`](../src/aws_lambda/) | depends on an unpublished library | imports `aws_core`, `http_client`; its client is generated at build time by the AWS client generator |
-| [`aws_lambda_http`](../src/aws_lambda_http/) | depends on an unpublished library | imports `http_client`, `net` |
+| [`aws_lambda_http`](../src/aws_lambda_http/) | depends on an unpublished library | imports `http_client`, `http_server`, `net` |
 | [`aws_logs`](../src/aws_logs/) | depends on an unpublished library | imports `aws_core`; its client is generated at build time by the AWS client generator |
 | [`aws_metrics`](../src/aws_metrics/) | depends on an unpublished library | imports `aws_core`, `metrics_reader` |
 | [`aws_pricing`](../src/aws_pricing/) | depends on an unpublished library | imports `aws_core`; its client is generated at build time by the AWS client generator |
@@ -88,7 +89,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`bench_duckdb`](../src/bench_duckdb/) | test-only | the DuckDB comparison arm of komira's own benchmarks |
 | [`broker`](../src/broker/) | depends on an unpublished library | imports `arrow_ipc`, `column_kernels`, `objectstore`, `plan_expr`, `scan_resolver`, `scan_source` |
 | [`broker_compaction`](../src/broker_compaction/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`broker_coordinator`](../src/broker_coordinator/) | depends on an unpublished library | imports `broker`, `objectstore` |
+| [`broker_coordinator`](../src/broker_coordinator/) | depends on an unpublished library | imports `broker`, `http_server`, `objectstore` |
 | [`calendar_store`](../src/calendar_store/) | none | every library it imports is published, and its README.md holds 1 example |
 | [`cdc_ingest`](../src/cdc_ingest/) | depends on an unpublished library | imports `iceberg`, `objectstore` |
 | [`chat_store`](../src/chat_store/) | none | every library it imports is published, and its README.md holds 4 examples |
@@ -97,7 +98,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`column_format`](../src/column_format/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`column_kernels`](../src/column_kernels/) | depends on an unpublished library | imports `plan_expr` |
 | [`comms_index`](../src/comms_index/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`connect`](../src/connect/) | none | every library it imports is published, and its README.md holds 2 examples |
+| [`connect`](../src/connect/) | depends on an unpublished library | imports `http_server` |
 | [`contacts`](../src/contacts/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`crm`](../src/crm/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`csv`](../src/csv/) | depends on an unpublished library | imports `fs`, `row_format`, `scan_source` |
@@ -147,8 +148,9 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`grpc`](../src/grpc/) | depends on an unpublished library | imports `connect`, `http_client` |
 | [`host_profile`](../src/host_profile/) | depends on an unpublished library | imports `physical_plan` |
 | [`hostkeeper_hook`](../src/hostkeeper_hook/) | native dependency pending | owns C (_hook_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
-| [`http_auth`](../src/http_auth/) | depends on an unpublished library | imports `http_client` |
+| [`http_auth`](../src/http_auth/) | depends on an unpublished library | imports `http_client`, `http_server` |
 | [`http_client`](../src/http_client/) | depends on an unpublished library | imports `net` |
+| [`http_server`](../src/http_server/) | build option pending | its tests bind Unix sockets, so its `mojo_library` takes `access = ["loopback"]` for macOS, which `mojo_package` does not take yet |
 | [`iceberg`](../src/iceberg/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`iceberg_catalog`](../src/iceberg_catalog/) | depends on an unpublished library | imports `fs`, `http_client`, `iceberg`, `objectstore` |
 | [`iceberg_scan`](../src/iceberg_scan/) | depends on an unpublished library | imports `avro`, `column_kernels`, `fs`, `parquet`, `physical_plan`, `plan_expr`, `scan_source` |
@@ -160,7 +162,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`kafka_broker`](../src/kafka_broker/) | depends on an unpublished library | imports `objectstore` |
 | [`kernels`](../src/kernels/) | depends on an unpublished library | imports `column_kernels`, `plan_expr`, `udf` |
 | [`kg`](../src/kg/) | depends on an unpublished library | imports `kg_format`, `objectstore`, `parquet` |
-| [`kg_capture`](../src/kg_capture/) | depends on an unpublished library | imports `kg`, `kg_format`, `kg_sources`, `objectstore` |
+| [`kg_capture`](../src/kg_capture/) | depends on an unpublished library | imports `http_server`, `kg`, `kg_format`, `kg_sources`, `objectstore` |
 | [`kg_code`](../src/kg_code/) | none | every library it imports is published, and its README.md holds 4 examples |
 | [`kg_enrich`](../src/kg_enrich/) | depends on an unpublished library | imports `objectstore` |
 | [`kg_fileindex`](../src/kg_fileindex/) | depends on an unpublished library | imports `kg_scip` |
@@ -232,9 +234,9 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`rate_limit`](../src/rate_limit/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`relay`](../src/relay/) | depends on an unpublished library | imports `websocket` |
 | [`relay_sdk`](../src/relay_sdk/) | depends on an unpublished library | imports `http_auth`, `http_client`, `oauth`, `relay` |
-| [`resource_gate`](../src/resource_gate/) | depends on an unpublished library | imports `authz_api` |
+| [`resource_gate`](../src/resource_gate/) | depends on an unpublished library | imports `authz_api`, `http_server` |
 | [`row_format`](../src/row_format/) | depends on an unpublished library | imports `scan_source`, `udf` |
-| [`s3_server`](../src/s3_server/) | depends on an unpublished library | imports `aws_core`, `objectstore` |
+| [`s3_server`](../src/s3_server/) | depends on an unpublished library | imports `aws_core`, `http_server`, `objectstore` |
 | [`scan_planning`](../src/scan_planning/) | depends on an unpublished library | imports `fs`, `plan_expr` |
 | [`scan_resolver`](../src/scan_resolver/) | depends on an unpublished library | imports `plan_expr`, `scan_source` |
 | [`scan_source`](../src/scan_source/) | native dependency pending | owns C (native/komira_scan_source_inmem_id.c) linked through a native shared library; it is not yet the static archive a mopm package declares |

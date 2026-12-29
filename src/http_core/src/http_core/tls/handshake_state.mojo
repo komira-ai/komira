@@ -8,7 +8,7 @@
 #
 #   1. **L0 conn state-machine extensions.** The plaintext L0 state set
 #      (`CONN_STATE_READING`, `CONN_STATE_WAITING_FOR_WRITABLE` —
-#      `src/http_server/src/http_server/connection.mojo:29-30`) gains two TLS
+#      `src/http_server/connection.mojo:29-30`) gains two TLS
 #      variants — `CONN_STATE_TLS_HANDSHAKE_IN` and
 #      `CONN_STATE_TLS_HANDSHAKE_OUT`. These are LOCAL to the TLS
 #      pipeline; the plaintext path is unchanged and is unaware of them.

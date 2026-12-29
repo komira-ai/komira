@@ -49,7 +49,7 @@ from http_core.tls.handshake_state import (
 # Phase-2-compat L0 plaintext-state alias
 # =============================================================================
 # `CONN_STATE_READING` is defined at
-# `src/http_server/src/http_server/connection.mojo:29` as the entry plaintext
+# `src/http_server/connection.mojo:29` as the entry plaintext
 # state. The TLS path resumes here after the handshake completes —
 # pluging straight into the existing parser/writer pipeline. We re-alias
 # it locally to avoid a transport→tls circular import (transport already

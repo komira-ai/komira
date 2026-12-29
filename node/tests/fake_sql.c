@@ -42,7 +42,13 @@
 // From ABI 1.10 the credential calls write to the journal: `add <kind>
 // <name> <id>;`, `set <id> <field> <length>;` (never the value) and `seal
 // <id> <scope>;`. A name "refuse <code> <step>" refuses the add, field 99
-// the set, and kind 98 the seal. komira_add_sql_binding refuses every source.
+// the set, and kind 98 the seal.
+//
+// From ABI 1.14 komira_bind_source writes `bind <name> <length> <scope>;` to
+// the journal, and refuses a source whose bytes are the text "refuse <code>
+// <step>", writing nothing. From ABI 1.15 komira_bound_source answers
+// `bound:<name>` through the two-call protocol, and refuses a name "refuse
+// <code> <step>".
 //
 // From ABI 1.12 the run handle calls and komira_plan_stream_run. A run
 // handle is a cancel flag and the progress counts; the journal gets `run
@@ -51,9 +57,9 @@
 // code QUERY_CANCELLED) when its handle is cancelled, and otherwise answers
 // as komira_plan_stream does with the progress at 2 of 2.
 //
-// FAKE_OMIT_PLAN_STREAM, FAKE_OMIT_PARQUET_SOURCE and
-// FAKE_OMIT_PLAN_STREAM_RUN leave that call out, for a library whose version
-// promises a call it lacks.
+// FAKE_OMIT_PLAN_STREAM, FAKE_OMIT_PARQUET_SOURCE, FAKE_OMIT_PLAN_STREAM_RUN,
+// FAKE_OMIT_BIND_SOURCE and FAKE_OMIT_BOUND_SOURCE leave that call out, for a
+// library whose version promises a call it lacks.
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stdarg.h>
@@ -428,11 +434,30 @@ EXPORT int32_t komira_credential_seal(void *ctx, int32_t id, int32_t scope) {
   note("seal %d %d;", (int)id, (int)scope);
   return 0;
 }
+#endif
 
-EXPORT int32_t komira_add_sql_binding(void *ctx, const char *name, const uint8_t *src, uint64_t len, int32_t scope) {
-  (void)ctx; (void)name; (void)src; (void)len; (void)scope;
-  set_error("bind: the stand-in binds nothing", "", 2);
-  return -3;
+// ---- the source binding (ABI 1.14 and 1.15) ---------------------------------------
+
+#if FAKE_VERSION >= 1014 && !defined(FAKE_OMIT_BIND_SOURCE)
+EXPORT int32_t komira_bind_source(void *ctx, const char *name, const uint8_t *src, uint64_t len, int32_t scope) {
+  (void)ctx;
+  set_error("", "", 0);
+  char text[256];
+  size_t m = len < sizeof text - 1 ? (size_t)len : sizeof text - 1;
+  if (m > 0) memcpy(text, src, m);
+  text[m] = '\0';
+  if (refused(text)) return -3;
+  note("bind %s %llu %d;", name, (unsigned long long)len, (int)scope);
+  return 0;
+}
+#endif
+
+#if FAKE_VERSION >= 1015 && !defined(FAKE_OMIT_BOUND_SOURCE)
+EXPORT int32_t komira_bound_source(void *ctx, const char *name, uint8_t *b, uint64_t cap, uint64_t *n) {
+  (void)ctx;
+  char text[512];
+  snprintf(text, sizeof text, "bound:%s", name);
+  return source_answer(name, text, b, cap, n);
 }
 #endif
 

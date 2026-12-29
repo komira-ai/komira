@@ -170,12 +170,20 @@ c_shared_lib(
     out = "libkomira_fake_v1_12_no_run.so",
 )
 
-# And 1.15 without komira_bound_source, which the stand-in never has.
+# And 1.14 without komira_bind_source, and 1.15 without komira_bound_source.
+c_shared_lib(
+    name = "fake_v1_14_no_bind",
+    srcs = ["tests/fake_sql.c"],
+    headers = ["arrow_c.h"],
+    copts = ["-DFAKE_VERSION=1014", "-DFAKE_OMIT_BIND_SOURCE"],
+    out = "libkomira_fake_v1_14_no_bind.so",
+)
+
 c_shared_lib(
     name = "fake_v1_15_no_bound",
     srcs = ["tests/fake_sql.c"],
     headers = ["arrow_c.h"],
-    copts = ["-DFAKE_VERSION=1015"],
+    copts = ["-DFAKE_VERSION=1015", "-DFAKE_OMIT_BOUND_SOURCE"],
     out = "libkomira_fake_v1_15_no_bound.so",
 )
 
@@ -207,6 +215,7 @@ node_binding_test(
         "fake/libkomira_fake_v1_8_no_plan.so": ":fake_v1_8_no_plan",
         "fake/libkomira_fake_v1_11_no_source.so": ":fake_v1_11_no_source",
         "fake/libkomira_fake_v1_12_no_run.so": ":fake_v1_12_no_run",
+        "fake/libkomira_fake_v1_14_no_bind.so": ":fake_v1_14_no_bind",
         "fake/libkomira_fake_v1_15_no_bound.so": ":fake_v1_15_no_bound",
     },
 )
@@ -672,6 +681,25 @@ c_shared_lib(
     out = "libkomira_fake_plan.so",
 )
 
+# The same stand-in at ABI 1.15, whose komira_bind_source writes to the
+# journal and whose komira_bound_source answers the name it is given, and at
+# ABI 1.14, which has komira_bind_source and not komira_bound_source.
+c_shared_lib(
+    name = "fake_bind",
+    srcs = ["tests/fake_sql.c"],
+    headers = ["arrow_c.h"],
+    copts = ["-DFAKE_VERSION=1015"],
+    out = "libkomira_fake_bind.so",
+)
+
+c_shared_lib(
+    name = "fake_v1_14",
+    srcs = ["tests/fake_sql.c"],
+    headers = ["arrow_c.h"],
+    copts = ["-DFAKE_VERSION=1014"],
+    out = "libkomira_fake_v1_14.so",
+)
+
 c_shared_lib(
     name = "fake_unknown_status",
     srcs = ["tests/fake_libkomira.c"],
@@ -753,13 +781,23 @@ node_binding_test(
 # AbortSignal cancels and whose progress a callback reads; the Parquet, CSV
 # and JSON source bindings; a credential sealed on the session; and the
 # arguments each refuses. Over the stand-in of ABI 1.9 (plan_abi.test.mjs),
-# the calls it lacks refused naming both versions.
+# the calls it lacks refused naming both versions. Over the stand-in of ABI
+# 1.15 (bind.test.mjs), bindSource's credential, komira_bind_source and
+# komira_bound_source calls in order, and each refusal; over the one of ABI
+# 1.14, bindSource refused before anything is sealed or bound.
 node_binding_test(
     name = "plan_test",
-    srcs = ["plan.test.mjs", "plan_abi.test.mjs"],
+    srcs = [
+        "bind.test.mjs",
+        "bind_abi.test.mjs",
+        "plan.test.mjs",
+        "plan_abi.test.mjs",
+    ],
     data = {
+        "fake/libkomira_fake_bind.so": ":fake_bind",
         "fake/libkomira_fake_plan.so": ":fake_plan",
         "fake/libkomira_fake_sql.so": ":fake_sql",
+        "fake/libkomira_fake_v1_14.so": ":fake_v1_14",
         "komira_addon.node": ":komira_addon",
     },
 )
